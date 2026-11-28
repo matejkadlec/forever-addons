@@ -30,7 +30,7 @@ The metadata says which kind of round this is (`AGENTS.md`, Pull Requests and Co
 
 Never report again a finding the bundle marks as ticketed or dropped, or as rejected and confirmed by the maintainer, unless the code it concerns changed since.
 
-The metadata also says whether the pull request is **low-risk**: every change in it is Markdown or other documentation, player-visible text, the layout or colors of an AddOn, or tests. Only a P1 and the in-game QA finding (In-game QA classification below) hold the merge of such a pull request, but you report as always: the severities below do not depend on it. When its diff holds a change of another kind (logic, saved data, anything that changes what the AddOn does and not only how it looks or reads), say so in a line after the verdict: the pull request is then no longer treated as low-risk.
+The metadata also says whether the pull request is **low-risk**: every change in it is Markdown or other documentation, player-visible text, the layout or colors of an AddOn, or tests. A change of the rules themselves is never low-risk: the root `AGENTS.md` and `CLAUDE.md`, `docs/ai-development-flow.md` and everything in `.claude/`; the nested guides and all other documents stay low-risk. Only a P1 and the in-game QA finding (In-game QA classification below) hold the merge of such a pull request, but you report as always: the severities below do not depend on it. When its diff holds a change of another kind (logic, saved data, anything that changes what the AddOn does and not only how it looks or reads, a change of the rules themselves), say so in a line after the verdict: the pull request is then no longer treated as low-risk.
 
 ## What to review
 
@@ -69,7 +69,7 @@ Leave out matters of taste, pre-existing problems the change does not touch, and
 
 ## Severity
 
-- **P1:** unsafe to merge. A Lua error or wrong behavior in normal use, a secret value or taint error, lost SavedVariables data, gold spent wrongly, a broken feed deploy, or a rule of `AGENTS.md` lost or weakened.
+- **P1:** unsafe to merge. A Lua error or wrong behavior in normal use, a secret value or taint error, lost SavedVariables data, gold spent wrongly, a broken feed deploy, or a rule lost or weakened in any `AGENTS.md`, the root one or a nested guide.
 - **P2:** a real defect or missing guard to fix before the merge, with a narrower reach. Also: a missing test for changed logic, and a document that is wrong about behavior in a way that misleads the player or the next agent.
 - **P3:** what is no defect: documentation and comment wording, naming, style, documentation that is missing but harmless. Never a merge blocker.
 

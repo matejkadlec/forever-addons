@@ -200,7 +200,7 @@ For a gated batch `finalize-pr` stops before the merge, once the independent rev
 - the first round on the whole diff against `origin/master`, every later round only on the diff since the last reviewed head, with the earlier findings and what was done about them
 - fixes for the valid P1s and P2s of a round that did not pass
 - a passing round (no P1, no P2) is final: its P3s go into one follow-up ticket per pull request or are dropped with a reason, never onto the branch
-- one round for a low-risk pull request (only documentation, player-visible text, layout or colors, or tests), which only a P1 fails
+- one round for a low-risk pull request (only documentation, player-visible text, layout or colors, or tests; never a change of the rules themselves), which only a P1 fails
 - three rounds in a row without a pass stop the run for the maintainer
 - green checks, a merge commit, only your own pull requests
 

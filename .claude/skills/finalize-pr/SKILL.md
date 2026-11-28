@@ -38,7 +38,7 @@ The run is not finished at a passed review or a green check. It ends only at one
 
 ### Low-risk or not
 
-Before the first round, decide from the changed files and the diff whether the pull request is **low-risk**: every change in it is Markdown or other documentation, player-visible text, the layout or colors of an AddOn, or tests (the version bump such a change needs counts with it). In doubt it is not. The kind goes into the bundle's metadata and into each round's comment, and it holds for the later rounds too, unless a later commit brings in another kind of change.
+Before the first round, decide from the changed files and the diff whether the pull request is **low-risk**: every change in it is Markdown or other documentation, player-visible text, the layout or colors of an AddOn, or tests (the version bump such a change needs counts with it). A change of the rules themselves is never low-risk: the root `AGENTS.md` and `CLAUDE.md`, `docs/ai-development-flow.md` and everything in `.claude/`; the nested guides and all other documents stay low-risk. In doubt it is not. The kind goes into the bundle's metadata and into each round's comment, and it holds for the later rounds too, unless a later commit brings in another kind of change.
 
 The reviewer is told the kind and says so in a line after the verdict when the diff holds another kind of change. That line is a doubt, and it decides: from that round on the pull request is not low-risk, so that round's P2s fail it like any other pull request's.
 
