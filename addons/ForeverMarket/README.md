@@ -646,16 +646,17 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     * **Exclude vendor flips** [ ] (Picks; was "Ignore vendor"): the plan buys nothing from vendors to resell
     * **Exclude AH flips** [ ] (Picks, 1.56, FRV-209): the plan buys nothing on the AH to list again (the Flip tab's
       kind); "Also good, but out of scope" follows, the reason says "AH flips are off (Exclude AH flips)"
-      * **Exclude dip flips** [x] (Picks and Flip, 1.74, FRV-259; **checked by default**, also in sets saved before it),
-        indented under Exclude AH flips: no Dip flip (FRV-135: flips that buy now and list only once the price is back,
-        "wait until the price is ..."; its tooltip says that). In Picks no Dip pick, the reason "dip flips are off
-        (Exclude dip flips)" (an item whose listings left for a pick now make a Dip too; your set amount keeps it, and
-        units of a Dip you hold still wait as a Stock, wait at its target: they buy nothing); on
-        the Flip tab no Dip row, the footer says "dip flips hidden (Exclude dip flips, Filters)". Greyed out and not
-        clickable while Exclude AH flips is checked (every AH flip is excluded, dips too; the tooltip says why), its
-        own value kept. The Flip tab has the filter row since (Filters, Global filters, Use global filters; no
-        profession dropdown): with Use global filters the global set decides for it, else its own set, whose only
-        option this is, at the top
+    * **Exclude dip flips** [x] (Picks and Flip, 1.74, FRV-259; **checked by default**, also in sets saved before it),
+      right below Exclude AH flips: no Dip flip (FRV-135: flips that buy now and list only once the price is back,
+      "wait until the price is ..."; its tooltip says that). In Picks no Dip pick, the reason "dip flips are off
+      (Exclude dip flips)" (an item whose listings left for a pick now make a Dip too; your set amount keeps it, and
+      units of a Dip you hold still wait as a Stock, wait at its target: they buy nothing); on
+      the Flip tab no Dip row, the footer says "dip flips hidden (Exclude dip flips, Filters)". An option of its own,
+      not indented and always clickable (1.74.3, FRV-261; 1.74.0 to 1.74.2 indented it under Exclude AH flips and
+      greyed it out while that was checked): with Exclude AH flips checked it does not matter for Picks (every AH flip
+      is excluded already) but still decides the Flip tab when the Flip tab uses the same set. The Flip tab has the
+      filter row since (Filters, Global filters, Use global filters; no profession dropdown): with Use global filters
+      the global set decides for it, else its own set, whose only option this is, at the top
     * With all three of them checked in the set Picks uses, Picks shows no rows and no sections, only "You've excluded
       all kinds of profits. Include them again in filter settings to see picks." where the rows would be, also while a
       pass runs (no "Computing...") (`FM.PicksAllExcluded` in core/Core.lua)

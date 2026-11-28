@@ -137,10 +137,10 @@ local function LoadMeasured()
     return FM, env, view
 end
 
--- FRV-259: Exclude dip flips right below Exclude AH flips, indented as its sub-option, checked by default; greyed out
--- (not clickable) while Exclude AH flips is checked, its own value kept; "(Picks, Flip)" in the global set; on the Flip
--- tab's own filters it stands alone at the top
-H.test("filters dialog: Exclude dip flips sits under Exclude AH flips, indented, on by default", function()
+-- FRV-259: Exclude dip flips right below Exclude AH flips, checked by default; FRV-261: not indented and always
+-- clickable, also while Exclude AH flips is checked (it still decides the Flip tab); "(Picks, Flip)" in the global set;
+-- on the Flip tab's own filters it stands alone at the top
+H.test("filters dialog: Exclude dip flips sits below Exclude AH flips, not indented, always clickable, on by default", function()
     local FM, env, view = LoadMeasured()
     view.open = true
     FM.FiltersDialogSync("picks")
@@ -148,23 +148,28 @@ H.test("filters dialog: Exclude dip flips sits under Exclude AH flips, indented,
     for i, row in ipairs(env.ForeverMarketFilters.rows) do at[row.opt.key] = i end
     H.eq(at.noFlip + 1, at.noDip, "right below Exclude AH flips")
     local flip, dip = RowOf(env, "noFlip"), RowOf(env, "noDip")
-    H.eq(dip.label.pt[4] - flip.label.pt[4], 18, "indented one step")
+    H.same({ flip.label.pt[4], dip.label.pt[4] }, { 14, 14 }, "not indented: both at the left edge")
     H.eq(dip.label:GetText(), "Exclude dip flips", "Picks' own dialog: no mark")
     H.eq(dip.check:GetChecked(), true, "checked by default")
     H.eq(Enabled(dip), true, "on while Exclude AH flips is unchecked")
-    -- Exclude AH flips checked: greyed out, its value kept
+    -- Exclude AH flips checked: still clickable, its value its own
     FM.FilterSet("picks").noDip = false
     FM.FilterSet("picks").noFlip = true
     FM.FiltersDialogSync("picks")
-    H.eq(Enabled(dip), false, "greyed out, not clickable")
-    H.same({ dip.check:GetChecked(), FM.FilterSet("picks").noDip }, { false, false }, "its own value stays")
+    H.eq(Enabled(dip), true, "still clickable with Exclude AH flips checked")
+    H.same({ dip.check:GetChecked(), FM.FilterSet("picks").noDip }, { false, false }, "its own value shown")
     FM.FilterSet("picks").noFlip = false
     FM.FiltersDialogSync("picks")
-    H.eq(Enabled(dip), true, "back on")
     -- the global set marks the tabs it applies to
     FM.GetSettings().tableUseGlobal.picks = true
     FM.FiltersDialogSync("picks")
     H.eq(dip.label:GetText(), "Exclude dip flips|cFF9D9D9D (Picks, Flip)|r", "the global set: Picks and Flip")
+    H.eq(dip.label.pt[4], 14, "the global set: not indented either")
+    -- the global set with Exclude AH flips checked: still clickable, it decides the Flip tab
+    FM.FilterSet("global").noFlip = true
+    FM.FiltersDialogSync("picks")
+    H.eq(Enabled(dip), true, "the global set: clickable with Exclude AH flips checked")
+    FM.FilterSet("global").noFlip = false
     -- the Flip tab's own filters: Exclude dip flips alone, at the top
     view.tab = "flips"
     FM.FiltersDialogSync("flips")

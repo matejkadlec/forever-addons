@@ -507,7 +507,7 @@ FM.FILTER_DEFAULTS = {
     noVendor = false,     -- Exclude vendor flips (Picks)
     noFlip = false,       -- Exclude AH flips (Picks, FRV-209): no flip of the Flip tab
     noDip = true,         -- Exclude dip flips (Picks and the Flip tab, FRV-259): no Dip flip (FRV-135), checked by
-                          -- default; greyed out in the dialog while Exclude AH flips is checked
+                          -- default; its own option, always clickable (FRV-261)
     noListed = false,     -- Exclude already listed items (Picks)
     listedCount = 1,      -- ... at least this many units listed
     listedValue = 1,      -- ... worth at least this much (copper) at your listing prices
