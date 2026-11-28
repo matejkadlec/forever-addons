@@ -55,9 +55,15 @@ A ticket is **in flight** while it is In Progress or In Review. It belongs to th
   - **Labels:** the AddOn's label; `fable-5.2` when he says so; `decision` for his decision
   - **Priority:** the one the maintainer names. When he names none, his order "a fix of broken behavior >>> a change of how it works >>> a change of the look" decides: High for a fix of broken behavior, Medium for a change of how something works, Low for a change of the look only. This holds for every new ticket: `flow2`, follow-ups, the tickets an analysis proposes
   - **Description:** English Markdown: a bug has `## Problem`, `## Reproduction`, `## Proposed fix`, `## Acceptance criteria`; any other ticket `## Scope` (or `## Context` and `## Task`), `## Acceptance criteria`
+  - **Acceptance criteria** ask for a test, a README change or an inventory update only where [AGENTS.md, Tests and Documentation](../AGENTS.md#tests-and-documentation) requires one:
+    - a test for logic (calculations, plans, prices, parsing, saved data and migrations, sniper and purchase decisions), never for layout, colors or text
+    - `README.md` for what the player sees and does
+    - the AddOn's inventory in `AGENTS.md` only when files, modules or shared functions are added, removed or renamed
+    - so a ticket for a change of the look asks for no test and no inventory update
   - **Dependencies:** every "after FRV-n" is also a `Blocks` link
 - New tickets go to To Do; where they sit on the board (the order within one priority) is the maintainer's planning
 - **Follow-ups:** work worth doing that a pull request leaves undone (a valid review finding that is out of its scope included) becomes an FRV ticket, linked to the ticket it came from; never a GitHub issue or a TODO in the code. A wrong or dropped finding needs only its recorded reason. When Jira cannot be reached even after waiting, the follow-up goes into the response under "Follow-ups not ticketed"
+  - **Review findings** that are not fixed on the branch ([AGENTS.md, Pull Requests and Code Review](../AGENTS.md#pull-requests-and-code-review): the P3s worth doing, a low-risk pull request's P2s) share one follow-up ticket per pull request: a Task with priority Low and the AddOn's label (`tooling` for the repository itself), titled `Review follow-ups of pull request <n>: ...`, linked to the pull request's tickets, with each finding's file, what is wrong and the smallest fix. A pull request whose findings were all fixed or dropped gets none
 
 ### Tickets waiting on the maintainer
 
@@ -134,10 +140,10 @@ When the maintainer closes a pull request without merging it, or drops every tic
 
 ## Implementation and verification
 
-- Follow [AGENTS.md](../AGENTS.md) (Development Workflow, Coding Rules, API verification) and the nearest nested guide; keep the guides and `README.md` current in the same batch
+- Follow [AGENTS.md](../AGENTS.md) (Development Workflow, Coding Rules, API verification) and the nearest nested guide; write the tests and documents the batch owes in the same batch, and no others ([AGENTS.md, Tests and Documentation](../AGENTS.md#tests-and-documentation))
 - **The gate**, run before every push and reported command by command:
   - `luac5.1 -p` on every changed Lua file (a file with a byte order mark through `tail -c +4`)
-  - `tests/run.sh` ([tests/README.md](../tests/README.md)): the Lua tests, the feed parity test, the listings and flip rule parity tests and the tests of the issue labeler and the release script; a change of logic they cover updates or adds tests in the same batch
+  - `tests/run.sh` ([tests/README.md](../tests/README.md)): the Lua tests, the feed parity test, the listings and flip rule parity tests and the tests of the issue labeler and the release script; a change of logic updates or adds tests in the same batch, a change of layout, colors or text needs none
   - The version bump, checked directly (the Git hooks are optional and may not be installed): every AddOn with a changed file in `git diff --name-only origin/master...HEAD` (its top level `AGENTS.md` and `CLAUDE.md` aside) has a changed `## Version:` in its `.toc`, Skada in all three tocs. Running `.githooks/pre-commit` on the staged change does the same check; report the hook only when it actually ran. Never `--no-verify`
   - For `services/forever-market-feed/`: the checks in [its guide](../services/forever-market-feed/AGENTS.md)
   - `git diff --check`, and for Markdown the relative links
@@ -166,7 +172,7 @@ When the maintainer closes a pull request without merging it, or drops every tic
 
 ## In-game QA handoff
 
-For a gated batch `finalize-pr` stops before the merge, once the independent review of the head is clean and the checks are green:
+For a gated batch `finalize-pr` stops before the merge, once the independent review has passed and the checks are green on the head:
 
 1. Each ticket gets the label `in-game-qa` and a `🎮 In-game QA handoff` comment: the head, `independent review clean on <sha>` (the record a later session's `qa1` relies on), what to test, and whether the game needs `/reload` or a restart; for a batch that changes saved data also where the backup is, or, from a cloud run, that he copies the file before the `/reload`
 2. The response ends in the shape of [AGENTS.md, Ending a response](../AGENTS.md#ending-a-response) with `What to test (needed before the merge)`, and its last line tells him how to answer: `qa1` when it works, `qa2` with what is wrong
@@ -182,21 +188,31 @@ For a gated batch `finalize-pr` stops before the merge, once the independent rev
 
 - Find the batch as `qa1` does, and remove the label `in-game-qa` from its tickets: they wait for the agent now. Feedback that changes the plan or needs his decision goes back to him as a question first
 - Stay on the same branch: no new branch, no new pull request. Apply his feedback and nothing beyond it, run the gate, sync, push. A revision that changes a migration of saved data takes a new backup before the sync and a new version mark (_Implementation and verification_)
-- The new head gets its independent review through `finalize-pr`, then a new `🎮 In-game QA handoff` limited to what the revision changed. The tickets stay In Review; the handoff sets the label `in-game-qa` again
+- The revision gets its independent review through `finalize-pr` (a round on the diff since the last reviewed head, with the earlier findings), then a new `🎮 In-game QA handoff` limited to what the revision changed. The tickets stay In Review; the handoff sets the label `in-game-qa` again
 
 ---
 
 ## After publication
 
-`finalize-pr` is the only skill that merges. It follows [AGENTS.md, Pull Requests and Code Review](../AGENTS.md#pull-requests-and-code-review): a fresh, independent reviewer for every head, fixes for valid findings, the whole diff against `origin/master` in the last review, green checks, a merge commit, only your own pull requests. A pull request that needs the maintainer (his in-game test, a step on the host, a secret, his decision) stays open and the response says what it waits for. After the merge: the tickets go to Done, a merge that touches the feed's paths is followed to the end of its deploy run, and the session cleans up the batch ([AGENTS.md, Branches and Worktrees](../AGENTS.md#branches-and-worktrees)): the remote branch unless GitHub already deleted it, the worktree, the local branch, then `git worktree prune` and `git fetch --prune`.
+`finalize-pr` is the only skill that merges. It follows [AGENTS.md, Pull Requests and Code Review](../AGENTS.md#pull-requests-and-code-review):
+
+- a fresh, independent reviewer for every round
+- the first round on the whole diff against `origin/master`, every later round only on the diff since the last reviewed head, with the earlier findings and what was done about them
+- fixes for the valid P1s and P2s of a round that did not pass
+- a passing round (no P1, no P2) is final: its P3s go into one follow-up ticket per pull request or are dropped with a reason, never onto the branch
+- one round for a low-risk pull request (only documentation, player-visible text, layout or colors, or tests), which only a P1 fails
+- three rounds in a row without a pass stop the run for the maintainer
+- green checks, a merge commit, only your own pull requests
+
+A pull request that needs the maintainer (his in-game test, a step on the host, a secret, his decision) stays open and the response says what it waits for. After the merge: the tickets go to Done, a merge that touches the feed's paths is followed to the end of its deploy run, and the session cleans up the batch ([AGENTS.md, Branches and Worktrees](../AGENTS.md#branches-and-worktrees)): the remote branch unless GitHub already deleted it, the worktree, the local branch, then `git worktree prune` and `git fetch --prune`.
 
 ---
 
 ## Remediation and escalation
 
-- A failing check, a review finding or a narrow defect found on the way is part of finishing the batch, not a reason to stop
+- A failing check, a review finding that fails its round or a narrow defect found on the way is part of finishing the batch, not a reason to stop. A P3 is not part of it: it is ticketed or dropped, and fixed on the branch only where [AGENTS.md, Pull Requests and Code Review](../AGENTS.md#pull-requests-and-code-review) lets it ride along with a P1 or P2 fix
 - **Escalate at once** when the next step needs something only the maintainer can change: a decision, credentials, a GitHub or Jira setting, the feed's host. Do every safe step first, then say what you saw, the exact action, where to do it and how you will verify it. Never ask for a secret in Jira, git or a log
-- **Technical judgment is never an escalation.** Whether a finding or cleanup is worth doing is the agent's call: do it, ticket it, or drop it with a concrete reason, and report the decision. So is whether a change is major ([AGENTS.md, In-Game QA](../AGENTS.md#in-game-qa))
+- **Technical judgment is never an escalation.** Whether a finding or cleanup is worth doing is the agent's call: do it (where the review rules allow a fix on the branch), ticket it, or drop it with a concrete reason, and report the decision. So is whether a change is major ([AGENTS.md, In-Game QA](../AGENTS.md#in-game-qa))
 
 ## Run boundaries
 

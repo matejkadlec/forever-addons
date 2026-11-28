@@ -50,8 +50,9 @@ The shared configuration is versioned in [`.claude/settings.json`](.claude/setti
 
 - The reviewer required by [Pull Requests and Code Review](AGENTS.md#pull-requests-and-code-review) is a fresh [`pr-reviewer`](.claude/agents/pr-reviewer.md) subagent per round (Agent tool with `subagent_type: pr-reviewer`, never a fork: a fork inherits the author's reasoning), started by `finalize-pr`
 - Claude Code reads `.claude/agents/` when a session starts: a session that began before the agent file existed uses a fresh general-purpose agent instead, tells it to read that file as its instructions and that it is read-only
-- Give it the diff (`git diff origin/master...<branch>` after a fetch), the worktree path, the maintainer's request and the guides to read; do not give it your own explanation of why the change is right
-- Verify each finding yourself before fixing or rejecting it
+- Give it the round's diff (the first round: the whole diff, `git diff origin/master...<branch>` after a fetch; a later round: only the diff since the last reviewed head, with the earlier findings and what was done about each), the worktree path, the maintainer's request and the guides to read; do not give it your own explanation of why the change is right
+- Verify each finding yourself before fixing, ticketing or rejecting it
+- A round with no P1 and no P2 is final: its P3s are not fixed on the branch, they go into one follow-up ticket per pull request or are dropped with a reason. A low-risk pull request gets one round that only a P1 fails, and three rounds in a row without a pass stop the run for the maintainer
 
 ## Ending a response
 

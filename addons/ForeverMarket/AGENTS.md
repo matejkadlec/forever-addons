@@ -2,7 +2,7 @@
 
 > **Scope:** the ForeverMarket AddOn (shortname `FM`, `/fm`). The root [`AGENTS.md`](../../AGENTS.md) and [`addons/AGENTS.md`](../AGENTS.md) apply here.
 >
-> **Maintenance:** update the inventory below whenever a feature, tab, command, setting or data rule of ForeverMarket changes; user-facing detail belongs in [`README.md`](README.md) in this folder and in the root `README.md`. This file and the one line loader next to it (`@AGENTS.md`) are agent guide files, not AddOn files: they are not synced into the game and need no version bump.
+> **Maintenance:** update the inventory below when files, modules or shared functions of ForeverMarket are added, removed or renamed, and correct every entry a change makes wrong (a command, a setting, a data rule); a change of layout, colors or text adds nothing here (root [`AGENTS.md`, Tests and Documentation](../../AGENTS.md#tests-and-documentation)); user-facing detail belongs in [`README.md`](README.md) in this folder and in the root `README.md`. This file and the one line loader next to it (`@AGENTS.md`) are agent guide files, not AddOn files: they are not synced into the game and need no version bump.
 
 Jira label: `forever-marketplace`.
 

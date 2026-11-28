@@ -35,6 +35,7 @@ Nothing here is synced into the game: the sync script copies only the AddOn fold
 
 ## Writing tests
 
+- What gets a test: logic (calculations, plans, prices, parsing, saved data and migrations, sniper and purchase decisions). A change of layout, colors or text needs no new test ([`AGENTS.md`, Tests and Documentation](../AGENTS.md#tests-and-documentation))
 - A test states a rule: the expected values come from the rule (written out in the fixture or the test), never from running the code under test
 - Expected records are built from the record format with the fixtures' own base36 encoder, not with `FM.Enc`
 - A change of `scan/Diff.lua`, `FM.FinalizeSnapshot` or the record format updates the shared fixtures, and both the Lua and the feed side must pass them (`addons/ForeverMarket/AGENTS.md`, Coupling with the feed service)

@@ -4,7 +4,7 @@ This index names the maintained source for each topic. Jira project `FRV` is the
 
 | Topic | Authoritative document | Holds |
 | ----- | ---------------------- | ----- |
-| Repository rules for agents | [`../AGENTS.md`](../AGENTS.md) | API verification, coding rules, inventory, automatic sync, Jira, worktrees, pull requests and code review |
+| Repository rules for agents | [`../AGENTS.md`](../AGENTS.md) | API verification, coding rules, inventory, automatic sync, which tests and documents a change owes, Jira, worktrees, pull requests and code review |
 | Claude Code specifics | [`../CLAUDE.md`](../CLAUDE.md) | What Claude Code sessions need on top of `AGENTS.md`: hooks, Jira tools, worktrees, the reviewer |
 | Reusable workflows | [`../SKILLS.md`](../SKILLS.md) | How the common tasks are done, step by step |
 | Contributing | [`../CONTRIBUTING.md`](../CONTRIBUTING.md) | For outside contributors: issue first, pull requests, the rules for code in short, checks, the development sync and the Git hooks |

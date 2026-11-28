@@ -43,7 +43,7 @@ This file holds the rules for the whole repository. Before changing a subtree, a
   - API documentation: `Interface/AddOns/Blizzard_APIDocumentationGenerated/` (functions, events, secret value flags, restrictions)
   - Camelot overrides: `Camelot/` folders and `[Game]` entries in Blizzard `.toc` files take precedence over `Mainline/`
 - Read `docs/forever-api-notes.md` before writing code, it lists verified Forever-specific behavior
-- IMPORTANT: Keep this file, the nested guides, `README.md` and `CONTRIBUTING.md` updated when AddOns are added, removed, renamed, backported, or when user-facing behavior, slash commands, settings, installation/sync behavior, screenshots, or documentation-relevant details change
+- IMPORTANT: Keep this file, the nested guides, `README.md` and `CONTRIBUTING.md` updated when AddOns are added, removed, renamed, backported, or when user-facing behavior, slash commands, settings, installation/sync behavior, screenshots, or documentation-relevant details change; [Tests and Documentation](#tests-and-documentation) says which document a change owes
 
 ### Interpretation Rules
 
@@ -183,13 +183,28 @@ When implementing features:
 3. Adapt minimally
 4. Keep compatibility over elegance
 5. Bump the `.toc` version of every changed AddOn
-6. Update `AGENTS.md` (this file or the nested guide that holds the topic) and `README.md` in the same change when the work changes AddOn inventory, commands, settings, setup/sync behavior, or documented user-facing behavior
+6. Update the documents the change owes in the same change ([Tests and Documentation](#tests-and-documentation)): `README.md` when what the player sees or does changes (features, commands, settings, setup/sync behavior), the AddOn's inventory in `AGENTS.md` (this file and its nested guide) when files, modules or shared functions are added, removed or renamed, and every text the change makes wrong
 7. Check the changed files: `luac5.1 -p <file>` for every changed Lua file (syntax in the Lua 5.1 dialect); for `services/`, the checks in its guide
    - A few third-party files start with a UTF-8 byte order mark, which WoW accepts and `luac5.1` rejects (`unexpected symbol near '\xEF'`): check those with `tail -c +4 <file> | luac5.1 -p -` and keep the mark
-   - Run `tests/run.sh` (needs `lua5.1` and `python3`; the `Tests` workflow runs it on every pull request); a change of logic it covers updates or adds tests in the same change ([`tests/README.md`](tests/README.md))
+   - Run `tests/run.sh` (needs `lua5.1` and `python3`; the `Tests` workflow runs it on every pull request); a change of logic updates or adds tests in the same change, a change of layout, colors or text needs none ([Tests and Documentation](#tests-and-documentation), [`tests/README.md`](tests/README.md))
 8. Sync the changed AddOns automatically (see Communication Rules)
 9. Classify the change (see In-Game QA) and ship it through a pull request (see Pull Requests and Code Review)
 10. End the response with What changed, What to test, Verification and Tickets (see Communication Rules)
+
+---
+
+## Tests and Documentation
+
+Tests and documents are required where they pay off, and only there. A ticket's acceptance criteria ask for no more ([flow document, Issues](docs/ai-development-flow.md#issues)), and the independent review reports a missing test or document only by this rule ([Pull Requests and Code Review](#pull-requests-and-code-review)).
+
+- **Tests** ([`tests/README.md`](tests/README.md)): for logic: calculations, plans, prices, parsing, saved data and migrations, sniper and purchase decisions. A change of such logic updates or adds its tests in the same change
+  - Not for layout, colors or text: such a change needs no new test (a test it breaks is still brought back to green)
+  - What only the live client can show (frames, secret values, taint, combat restrictions) has no test here: that is in-game QA
+- **`README.md`** (the root one, and the AddOn's own where it has one): for what the player sees and does: a feature, a window or tab, a command, a setting, installation and sync
+- **The AddOn's inventory in `AGENTS.md`** (its row in [Current AddOn Inventory](#current-addon-inventory), and the inventory and file tables of its own guide): only when files, modules or shared functions are added, removed or renamed; a new, renamed or removed AddOn is such a change
+  - A change of layout, colors or text adds nothing there
+- A text the change makes wrong is corrected in the same change, in whichever document it stands: one that still describes what the change removed misleads the player or the next agent
+- The rules a guide holds (conventions, safety rules, data formats, port details, `docs/forever-api-notes.md`) are not inventory: they are kept as each guide's Maintenance line says
 
 ---
 
@@ -299,13 +314,29 @@ Players report bugs and ideas as GitHub issues through the two issue forms (`.gi
 
 - Never commit to `master` directly: every new piece of work goes on its own branch from the latest `origin/master` and into a pull request; fixes for an open pull request go on its branch
   - Work on an AddOn that still has an open pull request builds on that pull request's branch (or tell the maintainer), so the in-game sync and the version bump don't undo it, and is merged only after that pull request (or targets its branch)
-- Every commit gets a code review by an independent agent before its pull request is merged: a fresh agent that did not write the change; it gets the diff, the repository, these rules and the maintainer's request, but not the author's reasoning
-  - The review checks correctness, Forever API use (verified against wow-ui-source `forever`), taint and secret value safety, Lua 5.1 compatibility, version bump and documentation
-  - A review passes when the reviewer reports nothing that needs a change (nits are optional)
-  - Fix valid findings, commit the fix and have it reviewed the same way; the re-review also gets the earlier findings
-  - The last review before a merge always covers the whole pull request diff against `origin/master` (after a fetch, `git diff origin/master...<branch>`, three dots)
-  - A finding that is wrong, contradicts the maintainer's request or needs his decision is not applied but reported to him and noted in a pull request comment; the pull request stays open until he answers
-- Once the review of the last commit passes and the pull request's checks are green, merge your own pull request yourself (merge commit, the way the maintainer merges) without waiting for the maintainer
+- Every pull request gets a code review by an independent agent before it is merged: for each round a fresh agent that did not write the change; it gets the round's diff, the repository, these rules and the maintainer's request, but not the author's reasoning
+  - The review checks correctness, Forever API use (verified against wow-ui-source `forever`), taint and secret value safety, Lua 5.1 compatibility, the version bump, and tests and documentation by [Tests and Documentation](#tests-and-documentation): a missing test or document is a finding only where that rule asks for one
+  - **Severity:** every finding is a P1, a P2 or a P3
+    - **P1:** unsafe to merge
+    - **P2:** a real defect or a missing guard with a narrower reach, to fix before the merge; a test that Tests and Documentation asks for and the change lacks is one
+    - **P3:** what is no defect: documentation and comment wording, naming, style, documentation that is missing but harmless
+    - A documentation issue is a P3, unless the document is wrong about behavior in a way that misleads the player or the next agent: then it is a P2
+  - **A passing round is final:** a round with no P1 and no P2 passes, and it ends the review of the pull request
+    - Its P3s are never fixed on the branch afterwards (no new head for a nit): those worth doing go into one follow-up ticket per pull request (Low, the AddOn's label; [flow document, Issues](docs/ai-development-flow.md#issues)), the others are dropped with a one-line reason each
+    - Only a round that did not pass may take small P3s inside the pull request's scope along, in the commits that fix its P1s and P2s; its other P3s go the same two ways
+  - **Rounds:** only the first round reads the whole pull request diff against `origin/master` (after a fetch, `git diff origin/master...<branch>`, three dots)
+    - After a round that did not pass: fix its valid P1s and P2s, commit, and have the next round read only the diff since the last reviewed head, together with the earlier findings and what was done about each. The chain of reviewed rounds counts as covering the whole pull request
+    - A clean rebase onto `master` (no conflict, none of the pull request's own changes touched) needs no new round, only green checks; a rebase with conflicts gets a round on the conflicting parts
+    - Work that comes after a passed review (a `qa2` revision, a fix for a failing check) gets a round on the diff since the last reviewed head
+    - Three rounds in a row without a pass stop the run: the pull request stays open and the maintainer gets the open findings
+  - **Low-risk pull requests** get one round, and only a P1 fails it: a pull request whose every change is Markdown or other documentation, player-visible text, the layout or colors of an AddOn, or tests (the version bump such a change needs counts with it)
+    - Its P2s go to the follow-up ticket, unless the fix is a one-liner: that one is fixed on the branch and needs no new round, only green checks
+    - A P1 there is fixed, and the fix gets a round on the diff since the reviewed head, which again only a P1 fails
+    - In doubt a pull request is not low-risk, and the reviewer's word that its diff holds another kind of change is such a doubt: from that round on it is not low-risk, and its P2s fail the round
+    - The in-game QA gate is not lowered: the reviewer's finding that a plainly major change is not marked for the maintainer's test ([In-Game QA](#in-game-qa)) fails a low-risk round too
+  - A finding that is wrong, contradicts the maintainer's request or needs his decision is not applied but reported to him and noted in a pull request comment; when it is a finding that fails its round, the pull request stays open until he answers
+  - These rules (FRV-256) apply to a pull request that was already open from its next round: its recorded rounds count as reviewed, so that round reads only the diff since the last reviewed head
+- Once the review has passed and the pull request's checks are green, merge your own pull request yourself (merge commit, the way the maintainer merges) without waiting for the maintainer
   - A pull request that needs the maintainer before it may be merged (a step on the host, a new secret or config file, his decision, his in-game test (see In-Game QA), a "do not merge before ..." note in its description) is not merged: leave it open and tell him what it waits for
   - Your own = GitHub shows `matejkadlec` as the author, the head branch is in this repository (not a fork) and the Claude Code attribution ends the description; anyone else's pull requests, made with Claude Code or not, are left to the maintainer
   - Checks: the REST endpoint `repos/{owner}/{repo}/commits/{sha}/check-runs`; every pull request waits for its `Tests` run to appear and pass (`.github/workflows/tests.yml`), and one touching the `market-feed.yml` paths also for its `Checks` run; other checks not reported count as green, pending checks are waited for, failing checks keep the pull request open like a failed review

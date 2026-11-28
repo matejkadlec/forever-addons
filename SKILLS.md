@@ -18,10 +18,10 @@ The steps below are what those skills do, for work done without them.
 1. **Ticket:** find or create the FRV ticket, label it, give a new one its priority ([docs/ai-development-flow.md](docs/ai-development-flow.md#issues)), move it to In Progress ([Issue Tracking](AGENTS.md#issue-tracking-jira)). Jira tools missing at session start: wait and retry each minute
 2. **Worktree:** a branch named after the ticket, in its own worktree from a fresh `origin/master` ([Branches and Worktrees](AGENTS.md#branches-and-worktrees))
 3. **Implement:** follow the [Development Workflow](AGENTS.md#development-workflow) and the nearest nested guide
-4. **Check:** `luac5.1 -p` on every changed Lua file, `tests/run.sh` ([tests/README.md](tests/README.md)), the version bump of every changed AddOn, the documentation
+4. **Check:** `luac5.1 -p` on every changed Lua file, `tests/run.sh` ([tests/README.md](tests/README.md)), the version bump of every changed AddOn, the tests and documents the change owes ([Tests and Documentation](AGENTS.md#tests-and-documentation))
 5. **Sync** the changed AddOns into the game ([Communication Rules](AGENTS.md#communication-rules)) and classify the change: his test before the merge, an optional test, or nothing to test ([In-Game QA](AGENTS.md#in-game-qa))
 6. **Pull request:** title starts with the ticket key and links the ticket; move the ticket to In Review
-7. **Independent review**, fixes, then merge your own pull request once the review and the checks pass ([Pull Requests and Code Review](AGENTS.md#pull-requests-and-code-review)); a change that needs the maintainer's in-game test waits for his answer first; move the ticket to Done
+7. **Independent review:** the first round reads the whole diff, a later one only the diff since the last reviewed head; fix the P1s and P2s; a round with none is final, and its P3s go into one follow-up ticket or are dropped. Then merge your own pull request once the review has passed and the checks are green ([Pull Requests and Code Review](AGENTS.md#pull-requests-and-code-review)); a change that needs the maintainer's in-game test waits for his answer first; move the ticket to Done
 8. **Clean up:** delete the remote branch unless GitHub already did, remove your worktree, delete the local branch, `git fetch --prune`; withdrawn work records the branch's tip SHA on the ticket first ([Branches and Worktrees](AGENTS.md#branches-and-worktrees))
 9. **End the response** with What changed, What to test, Verification and Tickets ([Communication Rules](AGENTS.md#ending-a-response))
 
@@ -39,7 +39,7 @@ When the maintainer asks: read the issue (its form's AddOn, versions, steps, err
 
 ## Change a first-party AddOn
 
-Read [addons/AGENTS.md](addons/AGENTS.md) (and [addons/ForeverMarket/AGENTS.md](addons/ForeverMarket/AGENTS.md) for ForeverMarket, [addons/ForeverCraftQueue/AGENTS.md](addons/ForeverCraftQueue/AGENTS.md) for ForeverCraftQueue, [addons/ForeverEnhancedMailbox/AGENTS.md](addons/ForeverEnhancedMailbox/AGENTS.md) for ForeverEnhancedMailbox, [addons/ForeverGamepadRebind/AGENTS.md](addons/ForeverGamepadRebind/AGENTS.md) for ForeverGamepadRebind). Keep the chat, slash command and settings panel conventions; everything settable by slash command is also in the panel. Bump `## Version:`, update the inventory and `README.md` when user-facing behavior changes, sync.
+Read [addons/AGENTS.md](addons/AGENTS.md) (and [addons/ForeverMarket/AGENTS.md](addons/ForeverMarket/AGENTS.md) for ForeverMarket, [addons/ForeverCraftQueue/AGENTS.md](addons/ForeverCraftQueue/AGENTS.md) for ForeverCraftQueue, [addons/ForeverEnhancedMailbox/AGENTS.md](addons/ForeverEnhancedMailbox/AGENTS.md) for ForeverEnhancedMailbox, [addons/ForeverGamepadRebind/AGENTS.md](addons/ForeverGamepadRebind/AGENTS.md) for ForeverGamepadRebind). Keep the chat, slash command and settings panel conventions; everything settable by slash command is also in the panel. Bump `## Version:`, update `README.md` when what the player sees or does changes and the inventory when files, modules or shared functions are added, removed or renamed ([Tests and Documentation](AGENTS.md#tests-and-documentation)), sync.
 
 ## Add a first-party AddOn
 
