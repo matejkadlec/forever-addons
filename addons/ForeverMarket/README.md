@@ -1176,7 +1176,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     A flip pick follows the Flip tab's rule (1.73, FRV-135: `FM.FlipRule` on the listings left, with the row's
     signals; Expected, Worst case and the chance are the rule's, a Dip's steps are "buy 13 up to 65s > wait until the
     price is 95s (estimated 5h, 90% within a day) > list at 95s for 8h" and its score counts 8 / (8 + 5) of its
-    Expected, as a Stock, wait; units it bought are a Stock, wait pick after) within its own batch and gold (1.46,
+    Expected, as a Stock, wait; the units it bought are a Stock, wait pick while the market is still in the dip, at
+    the rule's target, chance and hours, "A Dip (the Flip tab's rule): ..." in its tooltip; once the market is out of
+    the dip the item is no Flip row and they are yours to list, the Sell tab) within its own batch and gold (1.46,
     FRV-172, `EvaluateFlip`): when
     they buy fewer units than the flip row, it takes fewer whole price levels and lists under the level above those
     (its "List at", Expected profit, "Sells", Gold needed and steps line follow that buy), and when no such buy earns

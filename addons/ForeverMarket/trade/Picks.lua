@@ -1259,7 +1259,8 @@ end
 local function WaitLines(list, row, w, costNow, costUsual, sellNow)
     list[#list + 1] = { "h", "Why wait" }
     list[#list + 1] = { "l", "Price now", M(w.p) .. GREY .. string_format("  %d%% under usual|r", Pct(1 - w.p / w.U)) }
-    list[#list + 1] = { "l", "Usual price", M(w.U) .. GREY .. "  median daily low, last week|r" }
+    list[#list + 1] = { "l", "Usual price", M(w.U) .. GREY .. (w.dip and "  the lower of 72h and 8 days|r"
+        or "  median daily low, last week|r") }
     list[#list + 1] = { "l", "At the low price", string_format("%s of %s listed%s", Count(NearMin(row.key)),
         Count(OthersListed(row.key)), w.flood and ", more listed than usual" or "") }
     list[#list + 1] = { "l", "Back at " .. M(w.T), WaitChance(w) }
@@ -1268,6 +1269,13 @@ local function WaitLines(list, row, w, costNow, costUsual, sellNow)
             Pct(costNow / costUsual)) }
     end
     if sellNow then list[#list + 1] = { "l", "Listing now", Signed(sellNow) .. GREY .. "  at " .. M(row.sell) .. "|r" } end
+    -- the units of a Dip (FRV-135): the flip rule's wait
+    if w.dip then
+        list[#list + 1] = { "n", string_format("A Dip (the Flip tab's rule): the price was back at 95%% of usual within "
+            .. "2 days in %d%% of the backtest's dips. Each plan judges it again; once the market is out of the dip the "
+            .. "units are yours to list.", Pct(w.P48)), GREY }
+        return
+    end
     list[#list + 1] = { "n", string_format("Waits until %s at the latest: the price was last back at 95%% of usual a day "
         .. "before. Then the pick is judged again at that moment's price, as Craft and sell or a held stock, and stays "
         .. "no pick while that price is under what its units cost.", WhenText(w.freshUntil)), GREY }
@@ -2182,7 +2190,16 @@ local function EvaluateFlip(c)
             if left[1] and left[1][1] <= row.sell then
                 under = setmetatable({ sell = math_max(st.floor, left[1][1] - 1) }, { __index = row })
             end
-            return StockPick(c, under, held, heldAll, d, room, b, cheapest, conf, notes, HeldWait(under, d))
+            -- units of a Dip you hold (its batch, bought for it): they wait for the price as the rule says, its target,
+            -- chance and hours (review round 1 of PR 102: Picks' own wait wants a record at 95% of usual within the
+            -- day, which a dip the rule takes may not have, and listed them at once at the dip price)
+            local rule = whole or row
+            local w = HeldWait(under, d)
+            if dip and rule.kind == "dip" then
+                w = { pays = true, dip = true, U = rule.U or row.usual, p = rule.rp or cheapest, T = rule.sell,
+                    P48 = rule.p48 or rule.chance, hours = rule.hours, freshUntil = P.now + 48 * 3600 }
+            end
+            return StockPick(c, under, held, heldAll, d, room, b, cheapest, conf, notes, w)
         end
         if n < 1 then return nil, NoGold() end
         if dip then return nil, "a dip pick of this batch and gold earns no margin (" .. tostring(fWhy) .. ")" end

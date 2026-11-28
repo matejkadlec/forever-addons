@@ -254,25 +254,28 @@ end)
 
 ---------------------------------------------------------------- Picks
 
--- Four deep scan records, 6h apart, 27 bought in each: 108 buyers a day
-local function Buyers()
+-- Four deep scan records, 6h apart, 27 bought in each: 108 buyers a day; their cheapest price 1g (or minPrice)
+local function Buyers(minPrice)
     local list = {}
     for i = 3, 0, -1 do
-        list[#list + 1] = Record(i * 360, { [2] = 10000, [3] = 50, [9] = 360, [10] = 27, [11] = 3, [22] = 27 })
+        list[#list + 1] = Record(i * 360, { [2] = minPrice or 10000, [3] = 50, [9] = 360, [10] = 27, [11] = 3, [22] = 27 })
     end
     return table.concat(list, ";")
 end
 
 -- The plan of one flip row on its ladder, from a snapshot taken at t (a minute ago by default)
-local function PickPass(row, ladder, t)
+local function PickPass(row, ladder, t, held, minPrice)
     local FM, env = Load(PICK_FILES)
     env.GetMoney = function() return 1000000 end
-    FM.Owned = function() return 0, 0, 0 end
+    FM.Owned = function(key)
+        if held and key == row.key then return held, held, held, held end
+        return 0, 0, 0, 0
+    end
     FM.VendorUnit = function() return nil end
     FM.IsExcluded = function() return false end
     FM.SuffixUnknown = function() return false end
     FM.ItemStacks = function() return false end
-    FM.R().items[row.key] = { d = Buyers() }
+    FM.R().items[row.key] = { d = Buyers(minPrice) }
     local qty = 0
     for _, level in ipairs(ladder) do qty = qty + level[2] end
     local view = { t = t or env.clock - 60, Get = function(key)
@@ -319,6 +322,24 @@ H.test("flip picks: a row with old prices is no pick, the reason says how old", 
     H.eq(out.picks[1], nil, "no pick")
     H.eq(out.pickWhy["810"], "its prices are from " .. os.date("%H:%M", t)
         .. ": too old for a Dip flip (a new scan or an AH search of it helps)", "the reason")
+end)
+
+-- Review round 1 of PR 102: the batch of a Dip bought and held, planned again while the market is still in the dip, waits
+-- for the rule's target as a Stock, wait; never listed at once at the dip price. The day's scans saw 80s at most: the
+-- rule's dip (above 75% of usual within the day), not Picks' own wait (95% within the day)
+H.test("flip picks: a Dip's batch you hold waits for the rule's target as a Stock, wait", function()
+    local FM = Load()
+    local row, ladder = DipRow(FM)
+    local pick, out, PFM = PickPass(row, ladder, nil, 13, 8000)
+    H.eq(pick ~= nil, true, "a pick, not " .. tostring(out.pickWhy and out.pickWhy["810"]))
+    H.same({ PFM.PickKind(pick), pick.listAt, pick.invest }, { "swait", 9500, 0 }, "Stock, wait at 95s, nothing to buy")
+    H.eq(pick.steps[1]:find("^wait until the price is " .. PFM.FormatMoney(9500):gsub("%p", "%%%0")) ~= nil, true,
+        "its wait step: " .. tostring(pick.steps[1]))
+    local note
+    for _, r in ipairs(pick.reasons) do
+        if r[1] == "n" and r[2]:find("^A Dip %(the Flip tab's rule%)") then note = r[2] end
+    end
+    H.eq(note ~= nil, true, "the tooltip says it is the Dip's wait")
 end)
 
 -- Review round 1 of PR 102: an item's signals are read once per snapshot; a pass after a post or a bag change parses no
