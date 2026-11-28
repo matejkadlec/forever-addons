@@ -1186,13 +1186,29 @@ function FM.FlipOf(key, ladder, st, lim)
     return nil, VENDOR_SOLD
 end
 
+-- The signals of the items of one snapshot (review round 1 of PR 102): the trade pass runs again after a post, a bag
+-- change or an AH search, and an item's records change only with a scan or a feed import. So its signals are kept while
+-- the snapshot and its record and rollup strings are the same, and they are those of the snapshot's moment (as
+-- FRV-137's backtest read them), not of the pass's
+local flipSignals = { t = nil, items = {} }
+local function FlipSignalsOf(key, t, p)
+    if flipSignals.t ~= t then flipSignals.t, flipSignals.items = t, {} end
+    local item = FM.R().items[key]
+    local d, rolls = item and item.d, item and item.r
+    local e = flipSignals.items[key]
+    if e and e.d == d and e.r == rolls then return e.st end
+    local st = FM.FlipSignals(key, t, p)
+    flipSignals.items[key] = { d = d, r = rolls, st = st }
+    return st
+end
+
 -- A row of the Flip tab: the flip rule on the item's whole ladder (FM.FlipOf: FM.FlipRule, and never an item vendors
 -- sell, FRV-233), with the signals of its records. t = the snapshot's time (how old the prices are). any: a flip whose
 -- amount you set (FRV-188, review round 2 of PR 90): its row also where the market's gates (usual price under 20c, few
 -- buyers, stock, the batch, a fresh dip) leave none, which only the tab leaves out.
 -- The second value: why vendors took the flip (FM.FlipOf), for the "Not in the picks" reason
 local function FlipRow(key, p, now, t, any)
-    local st = FM.FlipSignals(key, now, p)
+    local st = FlipSignalsOf(key, t or now, p)
     st.floor = FM.MinListPrice(key, p)
     local f, vendorWhy, under = FM.FlipOf(key, p.ladder, st, any and { any = true } or nil)
     if not f then return nil, vendorWhy end

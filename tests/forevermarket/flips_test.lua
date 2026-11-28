@@ -320,3 +320,38 @@ H.test("flip picks: a row with old prices is no pick, the reason says how old", 
     H.eq(out.pickWhy["810"], "its prices are from " .. os.date("%H:%M", t)
         .. ": too old for a Dip flip (a new scan or an AH search of it helps)", "the reason")
 end)
+
+-- Review round 1 of PR 102: an item's signals are read once per snapshot; a pass after a post or a bag change parses no
+-- records again, a new record or a new snapshot does
+H.test("flip pass: an item's signals are kept for the snapshot while its records are the same", function()
+    local FM, env = Load({ "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua",
+        "scan/Ledger.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua" })
+    env.GetMoney = function() return 100000 end
+    local r = FM.R()
+    -- one listing at 50s and five at 1g of item 700 (fingerprints "owner:count:buyout:band")
+    local fp = ":1:" .. B(5000) .. ":1,:5:" .. B(50000) .. ":1"
+    r.items["700"] = { d = Buyers() }
+    r.last = { t = env.clock, fp = { ["700"] = fp } }
+    local calls = 0
+    local signals = FM.FlipSignals
+    FM.FlipSignals = function(...)
+        calls = calls + 1
+        return signals(...)
+    end
+    local function Pass()
+        FM.ComputeTrade(false)
+        env.FlushTimers()
+        H.eq(FM.trade.err, nil, "the pass ran through")
+    end
+    Pass()
+    H.eq(calls, 1, "the first pass reads the item's records")
+    Pass()
+    H.eq(calls, 1, "a second pass on the same snapshot reads nothing again")
+    r.items["700"].d = r.items["700"].d .. ";" .. Record(0, { [2] = 10000, [3] = 50 })
+    Pass()
+    H.eq(calls, 2, "a new record of the item: read again")
+    env.clock = env.clock + 600
+    r.last = { t = env.clock, fp = { ["700"] = fp } }
+    Pass()
+    H.eq(calls, 3, "a new snapshot: read again")
+end)
