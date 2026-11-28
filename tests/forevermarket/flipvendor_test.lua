@@ -26,6 +26,12 @@ local QTY, USUAL = 43, 2500
 -- two cheap levels, 10s and 14s, under the same market
 local TWO = { { 1000, 2 }, { 1400, 2 }, { 2500, 40 } }
 
+-- The signals of the flip rule (FM.FlipSignals, FRV-135) for these ladders: the usual price 25s, 108 buyers a day, a
+-- steady price; a new table each time (FM.FlipOf sets st.under)
+local function St()
+    return { u72 = USUAL, buyers = 108, listed72 = QTY, swing = 0.2, fresh = true, floor = 1 }
+end
+
 -- opts: contacts (vendor items of one vendor), seen ([key] = unit price a merchant was seen selling at), qdb ([itemID] =
 -- { NPC IDs }), faction
 local function Load(opts)
@@ -91,36 +97,36 @@ end)
 
 H.test("flip vendor rule: an item a vendor sells without a limit is no AH flip", function()
     local FM = Load({ contacts = { Offer(301, 1500) } })
-    local plain = FM.FlipPlan(LADDER, QTY, USUAL, 1)
+    local plain = FM.FlipRule(LADDER, St())
     H.same({ plain.units, plain.top, plain.sell }, { 3, 1200, 2499 }, "the AH alone would flip the 3 cheap units")
-    local f, why = FM.FlipOf("301", LADDER, QTY, USUAL, 1, 0)
+    local f, why = FM.FlipOf("301", LADDER, St())
     H.eq(f, nil, "Balanced Throwing Dagger: no flip, although the AH is cheaper than the vendor")
     H.eq(why, "sold by vendors: a vendor flip, not an AH flip", "the reason")
-    local other = FM.FlipOf("999", LADDER, QTY, USUAL, 1, 0)
+    local other = FM.FlipOf("999", LADDER, St())
     H.eq(other.units, 3, "an item no vendor sells flips as before")
 end)
 
 H.test("flip vendor rule: an item QuestieDB alone names a vendor for is no AH flip", function()
     local FM = Load({ qdb = { [305] = { 100 }, [306] = { 200 } } })
-    local f, why = FM.FlipOf("305", LADDER, QTY, USUAL, 1, 0)
+    local f, why = FM.FlipOf("305", LADDER, St())
     H.same({ f, why }, { nil, "sold by vendors: a vendor flip, not an AH flip" }, "a vendor not visited yet sells it")
-    H.eq(FM.FlipOf("306", LADDER, QTY, USUAL, 1, 0).units, 3, "the other faction's vendor is none of yours: a flip")
+    H.eq(FM.FlipOf("306", LADDER, St()).units, 3, "the other faction's vendor is none of yours: a flip")
 end)
 
 H.test("flip vendor rule: limited stock, the AH cheaper than the vendor: a flip of the levels under the vendor's price", function()
     local FM = Load({ contacts = { Offer(302, 1300, 2) } })
-    local f, why, under = FM.FlipOf("302", LADDER, QTY, USUAL, 1, 0)
+    local f, why, under = FM.FlipOf("302", LADDER, St())
     H.same({ f.units, f.top, why, under }, { 3, 1200, nil, 1300 }, "12s on the AH is under the vendor's 13s: a flip")
     -- two levels, the vendor between them: only the level under the vendor's price is bought
-    local g = FM.FlipOf("302", TWO, 44, USUAL, 1, 0)
+    local g = FM.FlipOf("302", TWO, St())
     H.same({ g.units, g.top, g.sell }, { 2, 1000, 1399 }, "the 14s level is no cheaper than the vendor: it stays, listed under it")
-    local all = FM.FlipPlan(TWO, 44, USUAL, 1)
+    local all = FM.FlipRule(TWO, St())
     H.same({ all.units, all.top }, { 4, 1400 }, "without the vendor both levels were bought")
 end)
 
 H.test("flip vendor rule: limited stock, the AH no cheaper than the vendor: no flip, and why", function()
     local FM = Load({ contacts = { Offer(302, 1200, 2) } })
-    local f, why = FM.FlipOf("302", LADDER, QTY, USUAL, 1, 0)
+    local f, why = FM.FlipOf("302", LADDER, St())
     H.eq(f, nil, "12s on the AH against 12s at the vendor: the vendor flip is the better one")
     H.eq(why, "a vendor sells it for " .. FM.FormatMoney(1200) .. " (limited stock): an AH flip only under that price", "the reason")
 end)
@@ -128,7 +134,7 @@ end)
 H.test("flip vendor rule: no reason where the AH alone makes no flip either", function()
     local FM = Load({ contacts = { Offer(301, 1500) } })
     -- 3 units at 24s under 40 at 25s earn no margin
-    local f, why = FM.FlipOf("301", { { 2400, 3 }, { 2500, 40 } }, QTY, USUAL, 1, 0)
+    local f, why = FM.FlipOf("301", { { 2400, 3 }, { 2500, 40 } }, St())
     H.same({ f, why }, { nil, nil }, "nothing to say: it never was a flip")
 end)
 
@@ -209,9 +215,9 @@ H.test("flip vendor rule: a Flip pick of an item with limited vendor stock buys 
         FM.R().items["302"] = { d = Records(27) }
         FM.GetSettings().tableInvestPicks = 1
         -- the flip row as FM.FlipOf makes it with the vendor (the 40s level, listed under 80s) and without (both levels)
-        local row = under and { key = "302", sell = 7999, usual = 10000, top = 4000, units = 2, support = 18, wall = 10500,
-            qty = 20, sold12 = 10, under = under }
-            or { key = "302", sell = 10499, usual = 10000, top = 8000, units = 4, support = 16, wall = 10500, qty = 20, sold12 = 10 }
+        local row = under and { key = "302", kind = "under", sell = 7999, usual = 10000, top = 4000, units = 2, support = 18,
+            wall = 10500, qty = 20, sold12 = 10, under = under, st = { u72 = 10000, buyers = 108, listed72 = 20, swing = 0.2, fresh = true } }
+            or { key = "302", kind = "under", sell = 10499, usual = 10000, top = 8000, units = 4, support = 16, wall = 10500, qty = 20, sold12 = 10, st = { u72 = 10000, buyers = 108, listed72 = 20, swing = 0.2, fresh = true } }
         local out = { flips = { row } }
         Compute(FM, env, out, market)
         local pick = out.picks[1]

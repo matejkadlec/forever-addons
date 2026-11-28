@@ -307,8 +307,8 @@ H.test("picks: vendor resells and flips are capped the same way", function()
     local vendor = { key = "104", sell = 10000, usual = 10000, vendorUnit = 1000, offer = { where = "Vendor, Zone" }, qty = 200,
         own = 0, sold12 = 10 }
     -- the flip row as FM.FlipPlan makes it (FRV-172): the 5 cheap units of 60 listed, listed under the 1g that stays
-    local flip = { key = "105", sell = 9999, usual = 10000, top = 4000, units = 5, support = 55, wall = 10000, qty = 60,
-        sold12 = 10 }
+    local flip = { key = "105", kind = "under", sell = 9999, usual = 10000, top = 4000, units = 5, support = 55, wall = 10000, qty = 60,
+        sold12 = 10, st = { u72 = 10000, buyers = 108, listed72 = 60, swing = 0.2, fresh = true } }
     local view = View({
         ["104"] = { ladder = { { 10000, 200 } }, qty = 200, own = 0 },
         ["105"] = { ladder = { { 4000, 5 }, { 10000, 55 } }, qty = 60, own = 0 }
@@ -342,7 +342,7 @@ H.test("picks: a flip with gold for one of four cheap units is no pick, the reas
     -- 50s and the 2 at 51s and lists under the 1g 05s that stays; 90s of gold buy one unit
     local FM, env = Setup({ ["105"] = 27 }, { tableInvestPicks = 1 }, 10000)
     local ladder = { { 5000, 2 }, { 5100, 2 }, { 10500, 16 } }
-    local flip = { key = "105", sell = 10499, usual = 10000, top = 5100, units = 4, support = 16, wall = 10500, qty = 20, sold12 = 10 }
+    local flip = { key = "105", kind = "under", sell = 10499, usual = 10000, top = 5100, units = 4, support = 16, wall = 10500, qty = 20, sold12 = 10, st = { u72 = 10000, buyers = 108, listed72 = 20, swing = 0.2, fresh = true } }
     local out = { flips = { flip } }
     local picks = Compute(FM, env, out, View({ ["105"] = { ladder = ladder, qty = 20, own = 0 } }))
     H.eq(picks["105"], nil, "no pick: it would list at 1g 04s 99c over the 50s and the two at 51s it cannot buy")
@@ -361,7 +361,7 @@ H.test("picks: a flip that can buy only the cheapest level lists under the level
     -- 40s, 80s, then 18 at 1g 05s: the row buys both cheap units and lists under 1g 05s; 90s of gold buy the first
     local FM, env = Setup({ ["105"] = 27 }, { tableInvestPicks = 1 }, 10000)
     local ladder = { { 4000, 1 }, { 8000, 1 }, { 10500, 18 } }
-    local flip = { key = "105", sell = 10499, usual = 10000, top = 8000, units = 2, support = 18, wall = 10500, qty = 20, sold12 = 10 }
+    local flip = { key = "105", kind = "under", sell = 10499, usual = 10000, top = 8000, units = 2, support = 18, wall = 10500, qty = 20, sold12 = 10, st = { u72 = 10000, buyers = 108, listed72 = 20, swing = 0.2, fresh = true } }
     local out = { flips = { flip } }
     local picks = Compute(FM, env, out, View({ ["105"] = { ladder = ladder, qty = 20, own = 0 } }))
     local pick = picks["105"]
@@ -380,7 +380,7 @@ H.test("picks: units of a flip's item you hold, with no gold to buy more, list u
     local FM, env = Setup({ ["105"] = 27 }, { tableInvestPicks = 1 }, 100) -- 1s of gold: nothing can be bought
     FM.Owned = function(key) if key == "105" then return 3, 3, 3, 3 end return 0, 0, 0, 0 end
     local ladder = { { 9000, 2 }, { 9100, 2 }, { 20000, 16 } }
-    local flip = { key = "105", sell = 11000, usual = 10000, top = 9100, units = 4, support = 16, wall = 20000, qty = 20, sold12 = 10 }
+    local flip = { key = "105", kind = "under", sell = 11000, usual = 10000, top = 9100, units = 4, support = 16, wall = 20000, qty = 20, sold12 = 10, st = { u72 = 10000, buyers = 108, listed72 = 20, swing = 0.2, fresh = true } }
     local out = { flips = { flip } }
     local picks = Compute(FM, env, out, View({ ["105"] = { ladder = ladder, qty = 20, own = 0 } }))
     -- units without a known cost count at the 90s one more costs now: under the 90s of others they earn nothing
@@ -416,8 +416,8 @@ H.test("picks: with a place, vendor flips buy only from a vendor there; crafts a
         local dear = { where = "Darnassus vendor, Darnassus", mapID = 1457, unit = 1500 }
         local vendor = { key = "104", sell = 10000, usual = 10000, vendorUnit = 1000, offer = cheap, offers = { cheap, dear },
             qty = 200, own = 0, sold12 = 10 }
-        local flip = { key = "105", sell = 9999, usual = 10000, top = 4000, units = 5, support = 55, wall = 10000, qty = 60,
-            sold12 = 10 }
+        local flip = { key = "105", kind = "under", sell = 9999, usual = 10000, top = 4000, units = 5, support = 55, wall = 10000, qty = 60,
+            sold12 = 10, st = { u72 = 10000, buyers = 108, listed72 = 60, swing = 0.2, fresh = true } }
         local view = View({
             ["104"] = { ladder = { { 10000, 200 } }, qty = 200, own = 0 },
             ["105"] = { ladder = { { 4000, 5 }, { 10000, 55 } }, qty = 60, own = 0 }
@@ -1808,8 +1808,8 @@ end)
 local function AllKinds()
     local vendor = { key = "104", sell = 10000, usual = 10000, vendorUnit = 1000, offer = { where = "Vendor, Zone" }, qty = 200,
         own = 0, sold12 = 10 }
-    local flip = { key = "105", sell = 9999, usual = 10000, top = 4000, units = 5, support = 55, wall = 10000, qty = 60,
-        sold12 = 10 }
+    local flip = { key = "105", kind = "under", sell = 9999, usual = 10000, top = 4000, units = 5, support = 55, wall = 10000, qty = 60,
+        sold12 = 10, st = { u72 = 10000, buyers = 108, listed72 = 60, swing = 0.2, fresh = true } }
     local view = View({
         ["104"] = { ladder = { { 10000, 200 } }, qty = 200, own = 0 },
         ["105"] = { ladder = { { 4000, 5 }, { 10000, 55 } }, qty = 60, own = 0 }
@@ -2359,21 +2359,24 @@ H.test("held: a Stock pick earns at least your Profit against what you paid, a l
 end)
 
 ---------------------------------------------------------------- price falling today (FRV-239)
--- Rule: a flip pick's "price falling today" is judged on what stays after its buy, never on the cheap listings it buys
--- (while they are listed they are the minimum of every scan of the day): the cheapest listing of others above the dearest
--- unit the flip buys (the Flip tab's rule, FM.FlipPlan, on the listings left) under 80% of the usual price, or today's
--- scans whose minimum was above that unit with a median minimum under it. The Flip tab's rule is not touched.
+-- Rule: an Underpriced flip pick's "price falling today" is judged on what stays after its buy, never on the cheap
+-- listings it buys (while they are listed they are the minimum of every scan of the day): the cheapest listing of others
+-- above the dearest unit the flip buys (the Flip tab's rule, FM.FlipRule, on the listings left) under 80% of the usual
+-- price, or today's scans whose minimum was above that unit with a median minimum under it. The Flip tab's rule is not
+-- touched. Since FRV-135 the rule buys every level under a real wall that earns the margin up to its cap (110% of
+-- usual), so what stays starts that low only where a vendor's price stops the buy (row.under)
 
--- A flip of item 500 on `ladder` (the flip row as FM.FlipPlan makes it) with today's scans at `mins` = { { minutes ago,
--- the lowest price } }: the pick, the plan and the flip
-local function FlipToday(ladder, usual, mins, settings, gold)
+-- A flip of item 500 on `ladder` (the flip row as FM.FlipRule makes it) with today's scans at `mins` = { { minutes ago,
+-- the lowest price } }: the pick, the plan and the flip. under: a vendor's limited price (FRV-233)
+local function FlipToday(ladder, usual, mins, settings, gold, under)
     local FM, env, r = Setup({}, settings, gold)
     r.items["500"] = { d = PricedRecords(27, mins) }
     local qty = 0
     for _, level in ipairs(ladder) do qty = qty + level[2] end
-    local f = FM.FlipPlan(ladder, qty, usual, 1)
-    local row = { key = "500", sell = f.sell, usual = usual, top = f.top, units = f.units, support = f.support, wall = f.wall,
-        qty = qty, sold12 = 10 }
+    local st = { u72 = usual, buyers = 108, listed72 = qty, swing = 0.2, fresh = true, floor = 1, under = under }
+    local f = FM.FlipRule(ladder, st)
+    local row = { key = "500", kind = f.kind, sell = f.sell, usual = usual, top = f.top, units = f.units, support = f.support,
+        wall = f.wall, next = f.next, nextQty = f.nextQty, qty = qty, sold12 = 10, st = st, under = under }
     local out = { flips = { row } }
     local picks = Compute(FM, env, out, View({ ["500"] = { ladder = ladder, qty = qty, own = 0 } }))
     return picks["500"], out, f, FM
@@ -2387,37 +2390,38 @@ local TRUESILVER_DAY = { { 240, 50090 }, { 180, 50090 }, { 120, 50090 }, { 60, 5
 H.test("price falling today: Truesilver Champion's cheap listings do not refuse its flip, with Picks 1 or Picks 5", function()
     -- gold 30g 34s, budget 27g 31s (90%), Profit 10%
     local pick, out, f, FM = FlipToday(TRUESILVER, 108900, TRUESILVER_DAY, { tableInvestPicks = 1 }, 303400)
-    H.same({ f.units, f.top, f.sell, math.floor(f.profit) }, { 2, 50090, 89997, 70814 },
-        "the Flip tab's rule: buy 2 up to 5g 0s 90c, list under the 8g 99s 98c that stays, +7g 8s 14c")
+    -- FRV-135: the 8g 99s 98c unit earns the 20% margin at the cap too (until 1.72 the 25% share stopped at two units)
+    H.same({ f.kind, f.units, f.top, f.sell, f.promised }, { "under", 3, 89998, 119790, 151224 },
+        "the Flip tab's rule: buy 3 up to 8g 99s 98c, list at 110% of usual under the 14g 0s 90c that stays")
     H.eq(pick ~= nil, true, "Picks 1: a pick, not " .. tostring(out.pickWhy and out.pickWhy["500"]))
-    H.same({ pick.invest, pick.listAt }, { 100180, 89997 }, "the flip's buy and list price")
+    H.same({ pick.invest, pick.listAt }, { 190178, 119790 }, "the flip's buy and list price")
     H.eq(LineOf(pick, "Today"), Uncolored(FM.FormatMoney(50090)), "today's scans' minimum is still shown: the cheap listings")
-    -- Picks 5: one share is 5g 46s, the flip needs 10g 1s 80c: no pick, and not because the price falls
+    -- Picks 5: one share is 5g 46s, the flip needs 19g 1s 78c: no pick, and not because the price falls
     pick, out = FlipToday(TRUESILVER, 108900, TRUESILVER_DAY, { tableInvestPicks = 5 }, 303400)
     H.eq(pick, nil, "Picks 5: no pick")
-    H.eq(Uncolored(out.pickWhy["500"]), "1 cheaper listing would stay under 8g 99s 97c: this pick can buy 1 of the 2",
+    H.eq(Uncolored(out.pickWhy["500"]), "2 cheaper listings would stay under 11g 97s 90c: this pick can buy 1 of the 3",
         "its gold is the reason")
 end)
 
 H.test("price falling today: two cheap units under a ladder that holds at 85% all day are a pick", function()
     -- 2 at 50s under 1 at 85s and 5 at 1g 40s; the usual price 1g. Three of today's scans had the two cheap units as
-    -- their minimum, the two before them 85s
+    -- their minimum, the two before them 85s. The rule buys the 85s unit too: listed at 1g 10s under the 1g 40s
     local mins = { { 240, 8500 }, { 180, 8500 }, { 120, 5000 }, { 60, 5000 }, { 0, 5000 } }
     local pick, out = FlipToday({ { 5000, 2 }, { 8500, 1 }, { 14000, 5 } }, 10000, mins)
     H.eq(pick ~= nil, true, "a pick, not " .. tostring(out.pickWhy and out.pickWhy["500"]))
-    H.same({ pick.invest, pick.listAt }, { 10000, 8499 }, "buy the two, list under the 85s that stays")
+    H.same({ pick.invest, pick.listAt }, { 18500, 11000 }, "buy the three, list at 110% of usual under the 1g 40s that stays")
 end)
 
-H.test("price falling today: the whole ladder under 80%, now or in today's scans above the buy, still refuses it", function()
-    -- what stays after the buy starts at 75s: the market fell, whatever today's scans say
+H.test("price falling today: what stays under 80%, now or in today's scans above the buy, still refuses it", function()
+    -- a vendor with limited stock at 70s stops the buy at the 50s (FRV-233): what stays after it starts at 75s
     local mins = { { 240, 7500 }, { 180, 7500 }, { 120, 5000 }, { 60, 5000 }, { 0, 5000 } }
-    local pick, out = FlipToday({ { 5000, 2 }, { 7500, 1 }, { 14000, 5 } }, 10000, mins)
+    local pick, out = FlipToday({ { 5000, 2 }, { 7500, 1 }, { 14000, 5 } }, 10000, mins, nil, nil, 7000)
     H.eq(pick, nil, "no pick")
     H.eq(Uncolored(out.pickWhy["500"]), "price falling today: what stays after its buy starts at 75s 0c, 75% of the usual price",
         "the reason")
-    -- the ladder holds at 85% now, but most of today's scans above the flip's 50s had 70s as their minimum
+    -- the ladder holds at 1g 40s now, but most of today's scans above the flip's 50s had 70s as their minimum
     mins = { { 240, 7000 }, { 180, 7000 }, { 120, 7000 }, { 60, 5000 }, { 0, 5000 } }
-    pick, out = FlipToday({ { 5000, 2 }, { 8500, 1 }, { 14000, 5 } }, 10000, mins)
+    pick, out = FlipToday({ { 5000, 2 }, { 14000, 5 } }, 10000, mins)
     H.eq(pick, nil, "no pick")
     H.eq(Uncolored(out.pickWhy["500"]), "price falling today: today's scans above its buy were at 70s 0c, 70% of the usual price",
         "the reason")

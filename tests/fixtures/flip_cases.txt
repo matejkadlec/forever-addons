@@ -1,0 +1,153 @@
+# The flip rule (FRV-135): FM.FlipRule in addons/ForeverMarket/trade/Calc.lua and its port flip_rule in
+# addons/ForeverMarket/tools/fm_analyze.py (FRV-139) must give the same result for every case: tests/forevermarket/
+# flips_test.lua and tests/tools/test_flip_rule.py read this file. Money in copper.
+#   case <name>                  the item of the saved data the case comes from where it has one (FRV-137, no character)
+#   ladder <unit>x<units> ...    the listings of others now, cheapest first
+#   st <name>=<value> ...        the signals (FM.FlipSignals): commodity and fresh 1/0, none = not known; dep8 = the 8h
+#                                deposit of one unit (none: 7% of the list price); floor, under as FM.FlipRule reads
+#   lim <name>=<value> ...       what a pick may buy: maxUnits, maxCost, any (1)
+#   expect <name>=<value> ...    the row: kind, units, top, cost, sell (the list price), chance, hours, expected, worst,
+#                                wall; or
+#   none <why>                   no flip, and the rule's reason
+# The first 14 cases are FRV-137's (untracked/frv-137/fixtures.txt, made with its rule.py on the saved data of
+# 2026-11-24); the rest are lines of the rule the handover asked to cover.
+
+case Deepfury_Bracers
+ladder 65599x1 88999x4
+st commodity=0 u72=84000 u8d=112947.9318 buyers=15.1446 listed72=7 swing=1.0296 fresh=1 dep8=6229.86
+expect kind=under units=1 top=65599 cost=65599 sell=88998 chance=0.75 hours=0 expected=14221 worst=37 wall=88999
+
+case Barbaric_Iron_Helm
+ladder 5566x3 7122x23
+st commodity=0 u72=7122 u8d=17700.0 buyers=21.1702 listed72=33 swing=1.8553 fresh=1 dep8=498.47
+expect kind=under units=3 top=5566 cost=16698 sell=7121 chance=0.75 hours=0 expected=2462 worst=-943 wall=7122
+
+case Runn_Tum_Tuber_Surprise
+ladder 1094x6 3200x25
+st commodity=1 u72=1682.5 u8d=1847.0 buyers=394.0799 listed72=305.5 swing=0.529 fresh=1 dep8=129.5
+expect kind=under units=6 top=1094 cost=6564 sell=1850 chance=0.4 hours=0 expected=2566 worst=1622 wall=3200
+
+case Shining_Mithril_Breastplate
+ladder 30004x1
+st commodity=0 u72=44000.0 u8d=41342.5 buyers=14.7815 listed72=11 swing=0.4565 fresh=1 dep8=2749.25
+expect kind=dip units=1 top=30004 cost=30004 sell=39275 chance=0.95 hours=5 expected=4533 worst=-8525
+
+case Imperial_Plate_Chest
+ladder 65098x9
+st commodity=0 u72=106678.8 u8d=132823.0199 buyers=11.5669 listed72=29 swing=0.5146 fresh=1 dep8=7094.08
+expect kind=dip units=1 top=65098 cost=65098 sell=101344 chance=0.95 hours=5 expected=23524 worst=-19625
+
+case Elixir_of_Wicked_Regeneration
+ladder 8097x28 8098x81
+st commodity=1 u72=17696 u8d=16146.0 buyers=134.1981 listed72=136 swing=0.5426 fresh=1 dep8=1073.66
+expect kind=dip units=2 top=8097 cost=16194 sell=15338 chance=0.84 hours=14 expected=6749 worst=-5265
+
+case Prehistoric_Pulled_Raptor
+ladder 1499x96 2432x104 2435x188
+st commodity=1 u72=2435 u8d=2499.8889 buyers=804.9518 listed72=297 swing=0.538 fresh=1 dep8=161.91
+expect kind=dip units=16 top=1499 cost=23984 sell=2313 chance=0.95 hours=5 expected=5772 worst=-7207
+
+case Gnomish_Shrink_Ray
+ladder 11099x12 18999x8
+st commodity=0 u72=13679.0 u8d=16017.087 buyers=10.3424 listed72=23.5 swing=0.9066 fresh=1 dep8=none
+none the cheap units are more than one listing sells
+
+case Long_Soft_Tail
+ladder 805x20 806x115
+st commodity=1 u72=806 u8d=806.0 buyers=158.177 listed72=190 swing=0.0062 fresh=1 dep8=none
+none no cheap units under a wall
+
+case Arcane_Bands
+ladder 18299x24 20097x1
+st commodity=0 u72=18299.0 u8d=16766.8524 buyers=11.3351 listed72=17.5 swing=1.3771 fresh=1 dep8=none
+none more than 2 days of stock listed
+
+case Cured_Leather_Armor
+ladder 5000x1 6000x2
+st commodity=0 u72=5908 u8d=5253.4 buyers=1.3833 listed72=3 swing=0.5403 fresh=1 dep8=none
+none too few buyers
+
+case Greater_Shadow_Protection_Potion
+ladder 7500x113 10968x80
+st commodity=1 u72=12968.0 u8d=19992.0 buyers=171.2813 listed72=105.5 swing=0.9636 fresh=1 dep8=none
+none a flood: 1.5 times the usual units listed
+
+case Three_of_Elementals
+ladder 20999x11 29897x1
+st commodity=0 u72=30100 u8d=35168.4 buyers=10.2436 listed72=19 swing=0.9235 fresh=1 dep8=none
+none the price swings too much for a usual price
+
+case Cloudy_Windraveled_Footwraps
+ladder 1300x9 1400x9
+st commodity=0 u72=2300.0 u8d=2200.0 buyers=16.5668 listed72=20.0 swing=1.3043 fresh=0 dep8=none
+none under usual for over a day: a new price, not a dip
+
+# without the 8 days' price the usual price is the 72h one
+case u8d_missing
+ladder 5000x2 9000x10
+st commodity=0 u72=9000 u8d=none buyers=30 listed72=12 swing=0.3 fresh=1 dep8=none
+expect kind=under units=2 top=5000 cost=10000 sell=8999 wall=9000
+
+# the lower of the two is the usual price: the list price stops at 110% of it
+case u8d_lower
+ladder 5000x2 9000x10
+st commodity=0 u72=9000 u8d=6000 buyers=30 listed72=12 swing=0.3 fresh=1 dep8=none
+expect kind=under units=2 top=5000 cost=10000 sell=6600 wall=9000
+
+# the cap (the Confluence page's Skystriker Bow): the wall at 5g 00s 88c is far above the usual 3g 94s 99c
+case Skystriker_Bow_cap
+ladder 20000x1 50088x5
+st commodity=0 u72=39499 u8d=none buyers=12 listed72=6 swing=0.3 fresh=1 dep8=none
+expect kind=under units=1 top=20000 cost=20000 sell=43448 wall=50088
+
+# FRV-172: never above a listing that stays. The 90s unit earns no margin under 1g 05s, so it stays and the 40s one
+# lists under it (FRV-137's rule.py listed under the wall, 1g 04s 99c, above it)
+case thin_level_stays
+ladder 4000x1 9000x1 10500x18
+st commodity=0 u72=10000 u8d=none buyers=108 listed72=20 swing=0.2 fresh=1 dep8=none
+expect kind=under units=1 top=4000 cost=4000 sell=8999 wall=10500
+
+# the thin level earns the margin under the wall: both are bought, listed under the 1g 05s
+case thin_level_bought
+ladder 4000x1 8000x1 10500x18
+st commodity=0 u72=10000 u8d=none buyers=108 listed72=20 swing=0.2 fresh=1 dep8=none
+expect kind=under units=2 top=8000 cost=12000 sell=10499 wall=10500
+
+# a Dip's buy is one batch: the last level in part
+case dip_last_level_in_part
+ladder 6000x3 6500x10
+st commodity=0 u72=10000 u8d=none buyers=30 listed72=13 swing=0.3 fresh=1 dep8=none
+expect kind=dip units=5 top=6500 cost=31000 sell=9500 chance=0.95 hours=5
+
+# FRV-233: a vendor with limited stock at 13s: only the level under it is bought, listed under the 14s that stays
+case vendor_under
+ladder 1000x2 1400x2 2500x40
+st commodity=0 u72=2500 u8d=none buyers=108 listed72=44 swing=0.2 fresh=1 dep8=none under=1300
+expect kind=under units=2 top=1000 cost=2000 sell=1399 wall=2500
+
+# a pick's limits: two units buy only the 40s level, listed under the 60s that stays
+case limit_units
+ladder 4000x2 6000x3 10000x55
+st commodity=0 u72=10000 u8d=none buyers=108 listed72=60 swing=0.2 fresh=1 dep8=none
+lim maxUnits=2
+expect kind=under units=2 top=4000 cost=8000 sell=5999 wall=10000
+
+# gold for none of the levels: no buy within the limits, and no Dip in their place
+case limit_gold
+ladder 4000x2 6000x3 10000x55
+st commodity=0 u72=10000 u8d=none buyers=108 listed72=60 swing=0.2 fresh=1 dep8=none
+lim maxCost=5000
+none the limits leave no buy that earns the margin under the listing that stays
+
+# an amount you set (FRV-188): too few buyers do not stop it, the price rule holds
+case set_amount_any
+ladder 4000x2 10000x10
+st commodity=0 u72=10000 u8d=none buyers=3 listed72=12 swing=0.2 fresh=1 dep8=none
+lim maxUnits=5 any=1
+expect kind=under units=2 top=4000 cost=8000 sell=9999 wall=10000
+
+# the lowest price the AH allows (an item sold per auction: 1s): no Underpriced list price and no Dip target under it
+case under_the_floor
+ladder 40x2 89x10
+st commodity=0 u72=100 u8d=none buyers=30 listed72=12 swing=0.2 fresh=1 dep8=none floor=100
+none the target price is under the lowest price the AH allows

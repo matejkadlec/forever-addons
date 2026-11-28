@@ -11,7 +11,9 @@
 --     not locked, a pass plans again (FM.ComputeTrade, which keeps the craft picks' targets); locked, the pick shows
 --     the answer in place: gone (its steps line says so, grey), or confirmed (its confidence back, also in its tooltip
 --     and in the plan's expected)
---   * the list price follows today's price: the median of today's scans' cheapest (FM.UsualPrice's third value)
+--   * the list price no longer follows today's price (FRV-214 until 1.72; FRV-135: on the saved data the flips it lifted
+--     over 110% of the usual price lost money): at most 110% of the usual price, the tooltip says so;
+--     FM.UsualPrice's third value is still the median of today's scans' cheapest
 --   * while the AH is open the flip picks of the plan shown are searched one by one, at most one search every 3 s,
 --     each again after 2 minutes, never while the sniper searches, the AH is busy, Blizzard shows a Buy or Sell page,
 --     or in combat
@@ -58,7 +60,7 @@ local function Setup(records)
 end
 
 -- The flip of hidepick_test.lua: 2 at 40s and 3 at 60s under a usual price of 1g
-local FLIP = { key = "105", sell = 9999, usual = 10000, top = 6000, units = 5, support = 55, wall = 10000, qty = 60, sold12 = 10 }
+local FLIP = { key = "105", kind = "under", sell = 9999, usual = 10000, top = 6000, units = 5, support = 55, wall = 10000, qty = 60, sold12 = 10, st = { u72 = 10000, buyers = 108, listed72 = 60, swing = 0.2, fresh = true } }
 local LADDER = { { 4000, 2 }, { 6000, 3 }, { 10000, 55 } }
 local SNAPSHOT_AGE = 120 -- the snapshot the plan comes from: 2 minutes old
 
@@ -240,18 +242,18 @@ local function DayRecords()
     return table.concat(list, ";")
 end
 
-H.test("flip check: today's price is the median of today's scans' cheapest, the list price follows it", function()
+H.test("flip check: today's price is the median of today's scans' cheapest, the list price stays at 110% of usual", function()
     local FM, env = Setup(DayRecords())
     local usual, recent, today = FM.UsualPrice("105", env.clock)
     H.eq(usual, 10000, "usual: the days before today")
     H.eq(recent, 10000, "the last 2 days")
     H.eq(today, 15000, "today: the median of today's scans")
     H.eq(FM.UsualPrice("106", env.clock), nil, "no records: none")
-    -- the pick: 2 at 40s and 3 at 60s, then 55 at 2g
+    -- the pick: 2 at 40s and 3 at 60s, then 55 at 2g; today's price 1g 50s lifts nothing (FRV-135)
     local pick = PlanOn(FM, env, { { 4000, 2 }, { 6000, 3 }, { 20000, 55 } })
     H.eq(pick and pick.kind, "flip", "a flip pick")
-    H.eq(pick.listAt, 16500, "at most 110% of today's 1g 50s, under the 2g that stays (before: 1g 10s)")
-    H.eq(Note(pick, "a flip lists at most 110% of today's price") ~= nil, true, "the tooltip says why")
+    H.eq(pick.listAt, 11000, "at most 110% of the usual 1g, under the 2g that stays (1.56 to 1.72: 1g 65s, 110% of today's)")
+    H.eq(Note(pick, "a flip lists at most 110% of the usual price") ~= nil, true, "the tooltip says why")
 end)
 
 H.test("flip check: at the AH the flip picks are searched one by one, never while something else uses the AH", function()

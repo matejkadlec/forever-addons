@@ -313,7 +313,7 @@ end)
 H.test("amount: a flip buys whole price levels up to the number you set and lists under what stays", function()
     -- 2 at 40s, 3 at 60s, then 55 at 1g: the plan buys all 5 and lists under 1g
     local FM, env = Setup({ ["105"] = 27 })
-    local flip = { key = "105", sell = 9999, usual = 10000, top = 6000, units = 5, support = 55, wall = 10000, qty = 60, sold12 = 10 }
+    local flip = { key = "105", kind = "under", sell = 9999, usual = 10000, top = 6000, units = 5, support = 55, wall = 10000, qty = 60, sold12 = 10, st = { u72 = 10000, buyers = 108, listed72 = 60, swing = 0.2, fresh = true } }
     local ladders = { ["105"] = { ladder = { { 4000, 2 }, { 6000, 3 }, { 10000, 55 } }, qty = 60, own = 0 } }
     local out = { flips = { flip } }
     Shown(FM, env, out, ladders)
@@ -333,8 +333,8 @@ H.test("amount: a flip buys whole price levels up to the number you set and list
     H.eq(pick.amount, 5, "30: the flip rule allows the 5 cheap units")
     -- one level of 5: a number under it cannot list under the rest of that level
     FM, env = Setup({ ["105"] = 27 })
-    out = { flips = { { key = "105", sell = 9999, usual = 10000, top = 4000, units = 5, support = 55, wall = 10000, qty = 60,
-        sold12 = 10 } } }
+    out = { flips = { { key = "105", kind = "under", sell = 9999, usual = 10000, top = 4000, units = 5, support = 55, wall = 10000, qty = 60,
+        sold12 = 10, st = { u72 = 10000, buyers = 108, listed72 = 60, swing = 0.2, fresh = true } } } }
     Shown(FM, env, out, { ["105"] = { ladder = { { 4000, 5 }, { 10000, 55 } }, qty = 60, own = 0 } })
     local printed = #env.printed
     local _, _, kept = Set(FM, env, "105", 3)
@@ -716,7 +716,7 @@ end)
 -- sharing of purchases and its number counts from the edit
 H.test("amount: a flip's units stay whole for the sniper, its number counts from the edit", function()
     local FM, env = Setup({ ["105"] = 27 })
-    local flip = { key = "105", sell = 9999, usual = 10000, top = 6000, units = 5, support = 55, wall = 10000, qty = 60, sold12 = 10 }
+    local flip = { key = "105", kind = "under", sell = 9999, usual = 10000, top = 6000, units = 5, support = 55, wall = 10000, qty = 60, sold12 = 10, st = { u72 = 10000, buyers = 108, listed72 = 60, swing = 0.2, fresh = true } }
     local out = { flips = { flip } }
     Shown(FM, env, out, { ["105"] = { ladder = { { 4000, 2 }, { 6000, 3 }, { 10000, 55 } }, qty = 60, own = 0 } })
     local plan = out.picks[1]
@@ -733,7 +733,7 @@ end)
 H.test("amount: a flip in the plan takes nothing from a craft's purchases of the same item", function()
     -- the plan: a flip of item 900 first, then a craft that buys 11 of it as its material
     local FM, env = Setup({ ["900"] = 27, ["100"] = 27 }, nil, 100000) -- 10g: a small flip is worth a pick
-    local flip = { key = "900", sell = 1999, usual = 2000, top = 1000, units = 3, support = 60, wall = 2000, qty = 63, sold12 = 10 }
+    local flip = { key = "900", kind = "under", sell = 1999, usual = 2000, top = 1000, units = 3, support = 60, wall = 2000, qty = 63, sold12 = 10, st = { u72 = 2000, buyers = 108, listed72 = 63, swing = 0.2, fresh = true } }
     local ladders = { ["900"] = { ladder = { { 1000, 3 }, { 2000, 60 } }, qty = 63, own = 0 } }
     local out = { flips = { flip }, crafts = { Craft("100", 43) } }
     Plan(FM, env, out, ladders)

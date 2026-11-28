@@ -40,7 +40,7 @@ local LINE_Y = TOP + 24 - ROW_H / 2 -- the line above the header: Picks' budget 
 local SUMMARY_Y = LINE_Y - ROW_H -- Picks: the plan's summary, under its budget row
 local MAX_COLUMNS = 11 -- per tab, in W - 28 = 932 px (Picks has 11 since FRV-188, the other tabs up to 8)
 local H = -TOP + ROWS * ROW_H + 44
-local FLIP_STALE = 3600 -- Flip: from this age of the latest snapshot on, a line above the rows warns
+local FLIP_STALE = 15 * 60 -- Flip: from this age of the latest snapshot on a line above the rows warns (FM.FLIP.STALE)
 
 local GREY = "|cFF9D9D9D"
 local GREEN = "|cFF33FF66"
@@ -343,17 +343,33 @@ local VENDOR_COLUMNS = {
     { title = "Vendor", width = 220, align = "LEFT", text = VendorCell, sort = function(r) return r.offer and NoCoords(r.offer.where) or "" end }
 }
 
+-- Flip (FRV-135): one row per flip the rule finds (FM.FlipRule), the action in plain words. A row whose prices are old
+-- for its strategy (FM.FlipStale: 15 minutes Underpriced, an hour a Dip) is grey with "prices from 18:52" (Render)
 local FLIP_COLUMNS = {
-    { title = "Item", width = 300, align = "LEFT", text = NameCell, sort = function(r) return Name(r.key) end },
-    -- the whole flip ranks it: two cheap units at a high rate earn less than a big flip at a lower one (PPG in the tooltip)
-    { title = "Profit", tip = "Profit: the whole flip, every unit bought and listed again, after the 5% AH cut. PPG is in the row tooltip.",
-        width = 100, text = function(r) return P1g(r.profit) end, sort = function(r) return r.profit end, default = true },
-    { title = "Buy up to", width = 110, text = function(r) return Money(r.top) end, sort = function(r) return r.top end },
-    { title = "List at", tip = LIST_TIP, width = 110, text = function(r) return Money(r.sell) end, sort = function(r) return r.sell end },
-    { title = "Units", width = 66, text = function(r) return Count(r.units) end, sort = function(r) return r.units end },
-    { title = "On AH", tip = ON_AH_TIP, width = 90, text = OnAH, sort = function(r) return r.qty end },
-    { title = "C/8h", tip = C8_TIP, width = 63, text = function(r) return Sold(r.sold12, r.soldWide, 8) end, sort = function(r) return r.sold12 end },
-    { title = "C/24h", tip = C24_TIP, width = 63, text = function(r) return Sold(r.sold12, r.soldWide, 24) end, sort = function(r) return r.sold12 end }
+    { title = "Item", width = 214, align = "LEFT", text = function(r)
+        local stale, _, at = FM.FlipStale(r)
+        return NameCell(r) .. (stale and at and (GREY .. "  prices from " .. date("%H:%M", at) .. "|r") or "")
+    end, sort = function(r) return Name(r.key) end },
+    { title = "Strategy", tip = "Strategy: Underpriced = cheap listings under the price that stays, bought and listed again now; Dip = the whole market is under its usual price: buy now, list once the price is back. The two the backtest kept (FRV-137).",
+        width = 86, align = "LEFT", text = function(r) return r.strategy or "?" end, sort = function(r) return r.strategy or "" end },
+    { title = "Buy", tip = "Buy: the units to buy and the price to buy up to (every listing of others up to it).", width = 150,
+        text = function(r) return Count(r.units) .. GREY .. " up to|r " .. Money(r.top) end, sort = function(r) return r.cost end },
+    { title = "List at", tip = "List at: the price to list them at, now for 8h (Underpriced: just under the cheapest listing that stays) or once the price is back (Dip, the hours estimated).",
+        width = 144, text = function(r)
+            return Money(r.sell) .. GREY .. (r.kind == "dip" and string_format("  wait ~%dh", r.hours or 0) or "  now, 8h") .. "|r"
+        end, sort = function(r) return r.sell end },
+    { title = "Sells", tip = "Sells: the chance it sells in that time: an Underpriced listing sells about 75% of an item's units in 8h (40% of a commodity's); a Dip, how often the price was back within a day in the backtest.",
+        width = 110, text = function(r)
+            if r.kind == "dip" then return string_format("%d%% back in a day", math_floor((r.p24 or 0) * 100 + 0.5)) end
+            return string_format("%d%% in 8h", math_floor((r.chance or 0) * 100 + 0.5))
+        end, sort = function(r) return r.kind == "dip" and r.p24 or r.chance end },
+    -- the expected profit; the sort counts a Dip's wait (FM.FlipRule's score: expected x 8 / (8 + the hours))
+    { title = "Profit", tip = "Profit: the expected profit of the whole flip after the 5% AH cut: what sells in the listing's time, the rest listed again at 85% with its deposit lost. Sorted by profit per 8 hours: a Dip's wait counts.",
+        width = 76, text = function(r) return P1g(r.expected) end, sort = function(r) return r.score end, default = true },
+    { title = "Worst", tip = "Worst: nothing sells in time (Underpriced) or the price does not come back (Dip): sold later at 85%, the deposit lost.",
+        width = 76, text = function(r) return P1g(r.worst) end, sort = function(r) return r.worst end },
+    { title = "Gold", tip = "Gold: what the buy costs.", width = 76, text = function(r) return Money(r.cost) end,
+        sort = function(r) return r.cost end },
 }
 
 local function FarmLevel(r)
@@ -1254,27 +1270,58 @@ local function VendorTooltip(row)
     MarketLines(row)
 end
 
+-- The Flip tab's row tooltip (FRV-135): what to do, then why (the usual price and its two parts, the price now, the
+-- ladder's cheap levels and the wall, the buyers and the batch, the units listed), the backtest's line of its strategy
+-- and kind, the market
 local function FlipTooltip(row)
-    Header("Price")
-    Line("Usual price", Money(row.usual) .. GREY .. "  median daily low, last week|r")
-    if row.recent then Line("Last 2 days", Money(row.recent)) end
-    Header("Buy")
-    Line("Cheap listings", string_format("%s of %s listed", FM.FormatCount(row.cheapQty), FM.FormatCount(row.qty)))
-    Line("Buy", string_format("%s up to %s", FM.FormatCount(row.units), Money(row.top)))
-    Line("Total cost", Money(row.cost))
-    Header("Sell")
-    -- the cheapest listing of others that stays after the buy (FRV-172: the list price is just under it)
-    Line("List at", Money(row.sell) .. GREY .. "  " .. FM.FlipNextText(row) .. "|r")
-    -- why it lists under the cheapest listing that stays (FRV-214)
-    local capText = FM.FlipCapText and FM.FlipCapText(row, row.usual, row.today)
-    if capText then Note(capText) end
-    Line("Expected profit", P1g(row.profit))
-    Line("PPG", P1g(row.p1g) .. GREY .. "  profit per 1g of the buy|r")
+    local dip = row.kind == "dip"
+    local pct = function(x) return math_floor((x or 0) * 100 + 0.5) end
+    local kind = row.st and row.st.commodity and "commodity" or "item"
+    Header(row.strategy or "Flip")
+    Line("Buy", string_format("%s up to %s", Count(row.units), Money(row.top)))
+    Line("Gold needed", Money(row.cost))
+    if dip then
+        Line("List at", Money(row.sell) .. GREY .. string_format("  once the price is back (95%% of usual), estimated %dh|r", row.hours or 0))
+        Line("Back at it", string_format("%d%% within 8h, %d%% within a day, %d%% within 2 days", pct(row.p8), pct(row.p24), pct(row.p48)))
+    else
+        -- the cheapest listing of others that stays after the buy (FRV-172: the list price is just under it)
+        Line("List at", Money(row.sell) .. GREY .. "  now, 8h;  " .. FM.FlipNextText(row) .. "|r")
+        -- why it lists under the cheapest listing that stays: the cap
+        local capText = FM.FlipCapText and FM.FlipCapText(row)
+        if capText then Note(capText) end
+        Line("Sells", string_format("about %d%% in 8h", pct(row.chance)))
+    end
+    Line("Expected profit", P1g(row.expected))
+    Line("Worst case", P1g(row.worst) .. GREY .. (dip and "  the price does not come back: sold near today's"
+        or "  nothing sells in 8h: listed again at 85%") .. "|r")
     Line("Min. price", Money(row.minSell) .. GREY .. "  break-even of your buy|r" .. DepNote(row))
+    Header("Why")
+    Line("Usual price", Money(row.usual) .. GREY .. "  the lower of 72h " .. Money(row.u72) .. GREY .. " and 8 days "
+        .. (row.u8d and Money(row.u8d) or "?") .. "|r")
+    local now = dip and row.rp or row.top
+    if now and row.usual and row.usual > 0 then
+        Line(dip and "Price now" or "Cheap units", Money(now) .. GREY .. string_format("  %d%% under usual%s|r",
+            pct(1 - now / row.usual), dip and "" or string_format(", the wall at %s", FM.FormatMoney(row.wall or 0))))
+    end
+    Line("Buyers", string_format("%s a day; one listing sells %s", Count(row.buyers or 0), Count(row.batch or 0)))
+    Line("Listed", string_format("%s by others; 2 days of buyers are %s", Count(row.listed or 0), Count(2 * (row.buyers or 0))))
+    local bt = FM.FLIP.BACKTEST[row.kind] and FM.FLIP.BACKTEST[row.kind][kind]
+    if bt then
+        Header("Backtest")
+        Line(string_format("%s, %s", row.strategy, kind == "commodity" and "commodities" or "items"), string_format(
+            "%d%% of the rows gained, %+d%% on the gold; strict count %d%%, %+d%%", bt[1], bt[2], bt[3], bt[4]))
+    end
     Header("Market")
     MarketLines(row)
     if row.today then Line("Today", Money(row.today)) end
-    Note("Cheap listings go fast: the deep scan saw them minutes ago. A click searches the AH; a Flip pick waits for such a search to confirm it.", ORANGE)
+    local stale, _, at = FM.FlipStale(row)
+    if stale and at then
+        Note(string_format("Prices from %s: %s. A click searches the AH; a new scan brings the row back.", date("%H:%M", at),
+            dip and "a dip's buy was still there an hour on in half the backtest's rows"
+            or "the cheap units of an Underpriced row were gone within the hour in 86% of the backtest's rows"), ORANGE)
+    else
+        Note("Cheap listings go fast: the deep scan saw them minutes ago. A click searches the AH; a Flip pick waits for such a search to confirm it.", ORANGE)
+    end
 end
 
 -- pick.reasons: { "h", text } heading, { "l", label, value } line, { "n", text, color } note, { "p", label } the Make
@@ -2130,7 +2177,10 @@ local function FlipStaleText(tab)
     if not last then return nil end
     local age = FM.Now() - last
     if age < FLIP_STALE then return nil end
-    return ORANGE .. "Prices are " .. Age(age) .. " old: cheap listings are probably gone|r"
+    -- FRV-135: Underpriced rows are old after 15 minutes, Dip rows after an hour (FM.FlipStale)
+    return ORANGE .. "Prices are " .. Age(age) .. " old (from " .. date("%H:%M", last) .. "): "
+        .. (age < FM.FLIP.STALE.dip and "Underpriced rows grey, their cheap listings are probably gone|r"
+        or "every row grey, the cheap listings are probably gone|r")
 end
 
 -- Columns shown: Learn hides its last one (Profession) while a profession is chosen in the dropdown
@@ -2329,8 +2379,8 @@ local function FooterText(total, short, tab)
         text = text .. (short and "  ·  circulated in the last 3 days, sold at most at the usual price"
             or "  ·  only items that circulated in the last 3 days, sold at most at the usual price")
     elseif tab.id == "flips" then
-        text = text .. (short and "  ·  relist under the cheapest listing that stays, 15%+ profit after the cut"
-            or "  ·  cheap listings to relist under the cheapest listing that stays, 15%+ profit after the cut, Profit = the whole flip")
+        text = text .. (short and "  ·  Underpriced: relist now; Dip: list once the price is back"
+            or "  ·  Underpriced: cheap listings relisted now under the one that stays; Dip: bought in a dip, listed once the price is back")
     elseif tab.learn then
         text = text .. "  ·  every recipe you can still learn, losing ones too  ·  7 days = usual prices"
     elseif tab.sell then
@@ -2708,8 +2758,8 @@ Render = function()
                 end
                 if col then
                     local ok, text = pcall(col.text, row)
-                    -- a flip pick found gone (FRV-214): its numbers grey
-                    if ok and row.gone then text = GREY .. tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") .. "|r" end
+                    -- a flip pick found gone (FRV-214), a Flip row with old prices (FRV-135): its numbers grey
+                    if ok and (row.gone or (tab.id == "flips" and FM.FlipStale(row))) then text = GREY .. tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") .. "|r" end
                     cell:SetText(ok and text or (RED .. "err|r"))
                     -- an amount that can be set is an input in place of the text (FRV-154)
                     if col.edit and row.amountEdit then
