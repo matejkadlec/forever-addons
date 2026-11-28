@@ -1,6 +1,7 @@
 local _, FM = ...
 
--- The filters dialog of the market table (FRV-89): one window for the filters of Picks, Craft and Learn. It shows the
+-- The filters dialog of the market table (FRV-89): one window for the filters of Picks, Craft, Flip (1.74, FRV-259) and
+-- Learn. It shows the
 -- set the current tab uses: its own (title "Picks filters") or the global one ("Global filters", with the tabs that
 -- use it). ui/Table.lua opens it with its "Filters" / "Global filters" buttons and keeps it in step on every render
 -- (FM.FiltersDialogSync): a tab switch shows the new tab's set, a tab without filters hides it until you are back,
@@ -25,14 +26,15 @@ local TOP = 30          -- the title row
 local ROW_H = 26
 local INDENT = 18
 local GREY = "|cFF9D9D9D"
-local TAB_NAME = { picks = "Picks", latest = "Craft", learn = "Learn" }
-local TAB_ORDER = { "picks", "latest", "learn" }
+local TAB_NAME = { picks = "Picks", latest = "Craft", flips = "Flip", learn = "Learn" }
+local TAB_ORDER = { "picks", "latest", "flips", "learn" } -- the order of the tab strip
 local BOX_W = { [2] = 20, [3] = 28 } -- a number box as wide as its digits
 local COIN = { "|cFFFFD700g|r", "|cFFC7C7CFs|r", "|cFFEDA55Fc|r" }
 
--- The options in order; parent = the option that greys it out; box = the digits of its number box; money = a value in
--- gold, silver and copper boxes; craftOnly = it only matters for crafting: greyed out in Picks' own dialog while
--- Exclude crafting is checked there (FRV-209; the global set keeps it, the Craft tab uses it)
+-- The options in order; parent = the option it is indented under, which greys it out while unchecked (parentOff: while
+-- checked); box = the digits of its number box; money = a value in gold, silver and copper boxes; craftOnly = it only
+-- matters for crafting: greyed out in Picks' own dialog while Exclude crafting is checked there (FRV-209; the global set
+-- keeps it, the Craft tab uses it)
 local OPTIONS = {
     { key = "learn", label = "Include not learned recipes", craftOnly = true,
         tip = "Recipes you have not learned yet: the ones you can learn now, and with the options below also those above your level or skill (default on)." },
@@ -50,6 +52,10 @@ local OPTIONS = {
         tip = "The plan buys nothing from vendors to resell on the AH; their gold goes to the other picks (default off)." },
     { key = "noFlip", label = "Exclude AH flips",
         tip = "The plan buys nothing on the AH to list again (the flips of the Flip tab); their gold goes to the other picks (default off)." },
+    -- FRV-259: a sub-option of Exclude AH flips, which excludes every AH flip, dips too: greyed out while that is checked,
+    -- its own value kept; on the Flip tab (which has no Exclude AH flips) it stands alone
+    { key = "noDip", parent = "noFlip", parentOff = true, label = "Exclude dip flips",
+        tip = "Flips that buy now and list only once the price is back ('wait until the price is ...')." },
     { key = "noListed", label = "Exclude already listed items",
         tip = "An item you list already (all your characters, as the room on the AH counts them) is no pick once your listings reach both thresholds below. With the defaults, any listing excludes it (default off)." },
     { key = "listedCount", parent = "noListed", label = "Listed items count threshold", box = 3,
@@ -196,6 +202,10 @@ local function Tip(frame, opt)
         if opt.craftOnly and dialog and dialog.setName == "picks" and FM.FilterSet("picks").noCraft == true then
             GameTooltip:AddLine("Off while Exclude crafting is checked: the plan crafts nothing.", 1, 0.82, 0, true)
         end
+        -- greyed out under a checked parent (Exclude dip flips under Exclude AH flips, FRV-259)
+        if opt.parentOff and frame.IsEnabled and not frame:IsEnabled() then
+            GameTooltip:AddLine("Off while Exclude AH flips is checked: every AH flip is excluded, dips too.", 1, 0.82, 0, true)
+        end
         GameTooltip:Show()
     end, "shift") -- the dialog holds only inputs and checkboxes
 end
@@ -267,7 +277,17 @@ local function CreateRow(w, opt)
                 self:ClearFocus()
             end)
         end
-        row.width = 10 + (BOX_W[3] + 2 + 10) + (BOX_W[2] + 2 + 10) + (BOX_W[2] + 2) + 10
+        -- the boxes, the gaps and the g / s / c after each box (FRV-260: without the labels the "c" stuck out of the
+        -- frame), and a margin; measured at layout, when the labels have their font
+        row.Width = function()
+            local width = 0
+            for i, b in ipairs(row.boxes) do
+                local coin = b.coin:GetStringWidth()
+                if type(coin) ~= "number" or coin <= 0 then coin = 8 end
+                width = width + 10 + (BOX_W[i == 1 and 3 or 2]) + 2 + coin
+            end
+            return width + 10
+        end
     elseif opt.box then
         row.label = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         row.label:SetText(opt.label)
@@ -290,8 +310,10 @@ local function CreateRow(w, opt)
         row.label = row.check.label
         row.check:SetScript("OnClick", function(self) Apply(opt.key, self:GetChecked() and true or false) end)
         Tip(row.check, opt)
-        -- greyed out by Exclude crafting, its tooltip still says why (FRV-209)
-        if opt.craftOnly and row.check.SetMotionScriptsWhileDisabled then row.check:SetMotionScriptsWhileDisabled(true) end
+        -- greyed out by Exclude crafting (FRV-209) or by its checked parent (FRV-259), its tooltip still says why
+        if (opt.craftOnly or opt.parentOff) and row.check.SetMotionScriptsWhileDisabled then
+            row.check:SetMotionScriptsWhileDisabled(true)
+        end
         row.width = 2 + 22
     end
     return row
@@ -427,15 +449,16 @@ local function Layout(w, tabId, setName)
             local x = PAD + depth[opt.key] * INDENT
             row.label:ClearAllPoints()
             row.label:SetPoint("LEFT", w, "TOPLEFT", x, -(y + ROW_H / 2))
-            width = math_max(width, x + row.label:GetStringWidth() + row.width + PAD)
+            width = math_max(width, x + row.label:GetStringWidth() + (row.Width and row.Width() or row.width) + PAD)
             y = y + ROW_H
         end
     end
     w:SetSize(math_floor(width + 0.5), y + PAD - 4)
 end
 
--- The values of the set shown, children greyed out while a parent is unchecked (and in Picks' own set the options for
--- crafting while Exclude crafting is checked); a box you type in keeps its text
+-- The values of the set shown, children greyed out while a parent is unchecked (Exclude dip flips while Exclude AH flips
+-- is checked, FRV-259; and in Picks' own set the options for crafting while Exclude crafting is checked); a box you type
+-- in keeps its text
 local function Refresh(w)
     local set = FM.FilterSet(w.setName)
     local enabled = {}
@@ -443,7 +466,9 @@ local function Refresh(w)
     local craftOff = w.setName == "picks" and set.noCraft == true
     for _, row in ipairs(w.rows) do
         local key = row.opt.key
-        local on = (not row.parent or (enabled[row.parent] and set[row.parent] == true)) and not (craftOff and row.opt.craftOnly)
+        local parentOn = row.parent and set[row.parent] == true
+        if row.opt.parentOff then parentOn = not parentOn end
+        local on = (not row.parent or (enabled[row.parent] and parentOn)) and not (craftOff and row.opt.craftOnly)
         enabled[key] = on
         if row.check then
             row.check:SetChecked(set[key] == true)
@@ -457,7 +482,7 @@ local function Refresh(w)
     end
 end
 
--- ui/Table.lua on every render: tabId = the tab shown when it has filters (Picks, Craft, Learn), else nil. The
+-- ui/Table.lua on every render: tabId = the tab shown when it has filters (Picks, Craft, Flip, Learn), else nil. The
 -- dialog is shown while the table wants it (FM.FiltersWanted: its button was clicked, not closed since) on such a tab
 function FM.FiltersDialogSync(tabId)
     local wanted = tabId and FM.FiltersWanted and FM.FiltersWanted()

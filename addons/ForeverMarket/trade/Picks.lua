@@ -2117,6 +2117,8 @@ local function EvaluateFlip(c)
     -- the Flip tab's rule on them, without this pick's batch and gold: the flip of the item now
     local whole = FM.FlipRule(left, st, anyLim)
     local dip = (whole and whole.kind or row.kind) == "dip"
+    -- Exclude dip flips (FRV-259): also an item whose listings left for it now make a Dip; your number keeps it
+    if dip and P.filters.noDip and not want then return nil, "dip flips are off (Exclude dip flips)" end
     -- an Underpriced flip needs the usual price to hold today: no falling price (judged on what stays after the flip's
     -- buy, FRV-239), no flood of new listings. A Dip is the falling price, with its own rule for both
     if not dip and not want then
@@ -2455,6 +2457,9 @@ local function Candidates(out, why)
         elseif P.filters.noFlip then
             -- Exclude AH flips (FRV-209)
             why[row.key] = "AH flips are off (Exclude AH flips)"
+        elseif P.filters.noDip and row.kind == "dip" then
+            -- Exclude dip flips (FRV-259, on by default): a Dip buys now and lists once the price is back
+            why[row.key] = "dip flips are off (Exclude dip flips)"
         elseif listedWhy then
             why[row.key] = listedWhy
         elseif FM.HasVariants(row.key) or FM.SuffixUnknown(row.key) then

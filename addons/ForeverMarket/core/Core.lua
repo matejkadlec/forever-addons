@@ -492,10 +492,10 @@ function FM.GetSettings()
     return settingsView
 end
 
----------------------------------------------------------------- filters of the Picks, Craft and Learn tabs (FRV-89)
--- Each of the three tabs has its own set (tableFilters.picks / .latest / .learn), or uses the shared set
--- (tableFilters.global) while its "Use global filters" is checked (tableUseGlobal[tab]). A tab reads only the options
--- it has (FM.FILTER_TABS), so an option of the global set that a tab lacks does not apply there.
+---------------------------------------------------------------- filters of the Picks, Craft, Flip and Learn tabs (FRV-89)
+-- Each of the four tabs has its own set (tableFilters.picks / .latest / .flips / .learn; Flip since 1.74, FRV-259), or
+-- uses the shared set (tableFilters.global) while its "Use global filters" is checked (tableUseGlobal[tab]). A tab reads
+-- only the options it has (FM.FILTER_TABS), so an option of the global set that a tab lacks does not apply there.
 
 FM.FILTER_DEFAULTS = {
     learn = true,         -- Include not learned recipes (Picks, Craft)
@@ -506,20 +506,22 @@ FM.FILTER_DEFAULTS = {
     noCraft = false,      -- Exclude crafting (Picks, FRV-209): no Craft and sell, Craft and wait or recipe to learn
     noVendor = false,     -- Exclude vendor flips (Picks)
     noFlip = false,       -- Exclude AH flips (Picks, FRV-209): no flip of the Flip tab
+    noDip = true,         -- Exclude dip flips (Picks and the Flip tab, FRV-259): no Dip flip (FRV-135), checked by
+                          -- default; greyed out in the dialog while Exclude AH flips is checked
     noListed = false,     -- Exclude already listed items (Picks)
     listedCount = 1,      -- ... at least this many units listed
     listedValue = 1,      -- ... worth at least this much (copper) at your listing prices
     noStock = false,      -- Exclude stock for crafting (Picks, FRV-90)
     allGold = false,      -- Gold of all characters (Picks, FRV-36): the budget counts your other characters' gold too
 }
-FM.FILTER_SETS = { "picks", "latest", "learn", "global" }
+FM.FILTER_SETS = { "picks", "latest", "flips", "learn", "global" }
 
--- The options each tab has (the global set has all of them)
+-- The options each tab has (the global set has all of them); the recipe options belong to the tabs with recipes
 local ALL_TABS = { picks = true, latest = true, learn = true }
 FM.FILTER_TABS = {
     learn = { picks = true, latest = true },
     overLevel = ALL_TABS, overLevelCap = ALL_TABS, overSkill = ALL_TABS, overSkillCap = ALL_TABS,
-    noCraft = { picks = true }, noVendor = { picks = true }, noFlip = { picks = true },
+    noCraft = { picks = true }, noVendor = { picks = true }, noFlip = { picks = true }, noDip = { picks = true, flips = true },
     noListed = { picks = true }, listedCount = { picks = true }, listedValue = { picks = true },
     noStock = { picks = true }, allGold = { picks = true },
 }
