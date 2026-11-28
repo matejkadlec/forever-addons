@@ -378,7 +378,7 @@ H.test("shift tooltips: every other tab's footer ends with what of it waits for 
         { "latest", "  ·  hold Shift over inputs and checkboxes for their tips" },  -- Craft: the search box, Use global filters
         { "learn", "  ·  hold Shift over inputs and checkboxes for their tips" },
         { "vendor", "  ·  hold Shift over inputs and dropdowns for their tips" },   -- the search box, the place dropdowns
-        { "flips", "  ·  hold Shift over the search box for its tip" },
+        { "flips", "  ·  hold Shift over inputs and checkboxes for their tips" },   -- the search box, Use global filters (FRV-259)
         -- the search box and the Marketplace / Gear dropdown (FRV-207), in both views
         { "favs", "  ·  hold Shift over the search box and the dropdown for their tips" },
         { "ignored", "  ·  hold Shift over the search box and the dropdown for their tips" },

@@ -268,7 +268,7 @@ local function Buyers(minPrice)
 end
 
 -- The plan of one flip row on its ladder, from a snapshot taken at t (a minute ago by default)
-local function PickPass(row, ladder, t, held, minPrice)
+local function PickPass(row, ladder, t, held, minPrice, dips)
     local FM, env = Load(PICK_FILES)
     env.GetMoney = function() return 1000000 end
     FM.Owned = function(key)
@@ -279,6 +279,8 @@ local function PickPass(row, ladder, t, held, minPrice)
     FM.IsExcluded = function() return false end
     FM.SuffixUnknown = function() return false end
     FM.ItemStacks = function() return false end
+    -- the Dip picks these tests plan: Exclude dip flips (FRV-259, on by default) off; its own test turns it on
+    FM.FilterSet("picks").noDip = dips == "excluded"
     FM.R().items[row.key] = { d = Buyers(minPrice) }
     local qty = 0
     for _, level in ipairs(ladder) do qty = qty + level[2] end
@@ -379,4 +381,84 @@ H.test("flip pass: an item's signals are kept for the snapshot while its records
     r.last = { t = env.clock, fp = { ["700"] = fp } }
     Pass()
     H.eq(calls, 3, "a new snapshot: read again")
+end)
+
+-- FRV-259: "Exclude dip flips" (on by default) in the set Picks uses keeps every Dip out of the plan, with its reason;
+-- an Underpriced flip stays
+H.test("flip picks: Exclude dip flips keeps a Dip out of the plan, an Underpriced flip stays", function()
+    local FM = Load()
+    local row, ladder = DipRow(FM)
+    local pick, out = PickPass(row, ladder, nil, nil, nil, "excluded")
+    H.eq(pick, nil, "no pick")
+    H.eq(out.pickWhy["810"], "dip flips are off (Exclude dip flips)", "the reason")
+    -- an Underpriced flip of the same item (5 at 40s under 55 at 1g) is a pick with the option on
+    local st = { u72 = 10000, buyers = 108, listed72 = 60, swing = 0.2, fresh = true, floor = 100 }
+    local under = { { 4000, 5 }, { 10000, 55 } }
+    local f = FM.FlipRule(under, st)
+    f.key, f.st, f.usual, f.qty, f.own, f.sold12 = "810", st, f.U, 60, 0, 10
+    pick, out = PickPass(f, under, nil, nil, nil, "excluded")
+    H.eq(pick ~= nil and pick.flipKind, "under", "the Underpriced flip is a pick: " .. tostring(out.pickWhy and out.pickWhy["810"]))
+end)
+
+-- FRV-259: the Flip tab follows "Exclude dip flips" of the set it uses (its own, or the global one while its "Use global
+-- filters" is checked), apart from Picks' set; the footer says when the dips are hidden
+H.test("flip tab: Exclude dip flips hides the Dip rows, the tab's own set or the global one decides", function()
+    local FM, env = Load({ "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
+        "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "ui/Table.lua" })
+    FM.IsExcluded = function() return false end
+    FM.IsFavorite = function() return false end
+    local st = { u72 = 10000, buyers = 108, listed72 = 60, swing = 0.2, fresh = true, floor = 100 }
+    local under = FM.FlipRule({ { 4000, 5 }, { 10000, 55 } }, st)
+    local dip = DipRow(FM)
+    under.key, dip.key = "811", "810"
+    for _, r in ipairs({ under, dip }) do r.profit, r.qty, r.own, r.t, r.st = r.expected, 60, 0, env.clock, st end
+    FM.trade = { flips = { under, dip } }
+    local function Kinds()
+        local kinds = {}
+        for _, r in ipairs(FM.TableRowsOf("flips", "")) do kinds[#kinds + 1] = r.kind end
+        table.sort(kinds)
+        return table.concat(kinds, ",")
+    end
+    H.eq(Kinds(), "under", "by default the Dip row is hidden")
+    H.eq(FM.TableFooterText(1, false, "flips"):find("dip flips hidden (Exclude dip flips, Filters)", 1, true) ~= nil, true,
+        "the footer says so")
+    FM.FilterSet("flips").noDip = false
+    H.eq(Kinds(), "dip,under", "its own filters: dips shown")
+    FM.FilterSet("picks").noDip = true
+    H.eq(Kinds(), "dip,under", "Picks' own set does not decide for the Flip tab")
+    FM.GetSettings().tableUseGlobal.flips = true
+    H.eq(Kinds(), "under", "with Use global filters the global set decides (dips excluded there by default)")
+    FM.FilterSet("global").noDip = false
+    H.eq(Kinds(), "dip,under", "the global set's value")
+end)
+
+-- Review round 1 of PR 105: units of a Dip you hold buy nothing, so Exclude dip flips leaves their Stock, wait at the
+-- Dip's target; and an Underpriced row whose listings left for it now make a Dip is no pick with the option on
+H.test("flip picks: with Exclude dip flips a Dip's units you hold still wait as a Stock, wait", function()
+    local FM = Load()
+    local row, ladder = DipRow(FM)
+    local pick, out, PFM = PickPass(row, ladder, nil, 13, 8000, "excluded")
+    H.eq(pick ~= nil, true, "a pick, not " .. tostring(out.pickWhy and out.pickWhy["810"]))
+    H.same({ PFM.PickKind(pick), pick.listAt, pick.invest }, { "swait", 9500, 0 }, "Stock, wait at 95s, nothing bought")
+    -- review round 2: 5 held of a batch of 10, so a Dip pick would buy the rest; with the option nothing is bought
+    pick, out, PFM = PickPass(row, ladder, nil, 5, 8000, "excluded")
+    H.eq(pick ~= nil, true, "a pick, not " .. tostring(out.pickWhy and out.pickWhy["810"]))
+    H.same({ PFM.PickKind(pick), pick.listAt, pick.invest }, { "swait", 9500, 0 }, "5 held: Stock, wait, nothing bought")
+    pick = PickPass(row, ladder, nil, 5, 8000)
+    H.eq(pick ~= nil and PFM.PickKind(pick) == "flip" and pick.invest > 0, true, "without the option the Dip buys the rest")
+end)
+
+H.test("flip picks: an Underpriced row whose listings now make a Dip follows Exclude dip flips", function()
+    local FM = Load()
+    local st = { u72 = 10000, buyers = 108, listed72 = 13, swing = 0.3, fresh = true, floor = 100 }
+    -- the snapshot's row: Underpriced (5 at 40s under 55 at 1g); the listings now: the market in a dip
+    local row = FM.FlipRule({ { 4000, 5 }, { 10000, 55 } }, st)
+    row.key, row.st, row.usual, row.qty, row.own, row.sold12 = "810", st, row.U, 13, 0, 20
+    H.eq(row.kind, "under", "the row is Underpriced")
+    local _, dipLadder = DipRow(FM)
+    local pick, out = PickPass(row, dipLadder, nil, nil, nil, "excluded")
+    H.eq(pick, nil, "no pick with the option on")
+    H.eq(out.pickWhy["810"], "dip flips are off (Exclude dip flips)", "the reason")
+    pick = PickPass(row, dipLadder)
+    H.eq(pick ~= nil and pick.flipKind, "dip", "with the option off: a Dip pick")
 end)

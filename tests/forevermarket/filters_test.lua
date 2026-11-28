@@ -1,4 +1,5 @@
--- ForeverMarket ui/Filters.lua: the filters dialog of the market table (FRV-89), kept in step by the table.
+-- ForeverMarket ui/Filters.lua: the filters dialog of the market table (FRV-89; the Flip tab's since 1.74, FRV-259), kept in
+-- step by the table.
 -- Rule: the dialog is shown while the table wants it (its "Filters" / "Global filters" button was clicked and it was
 -- not closed since) on a tab with filters; a change of an option or a tab switch shows it again with that tab's set,
 -- a tab without filters hides it until you are back; closing it yourself (X, Esc) is the only thing that ends the
@@ -113,4 +114,75 @@ H.test("filters dialog: Exclude crafting greys out the options for crafting in P
     FM.FilterSet("global").noCraft = true
     FM.FiltersDialogSync("picks")
     for _, key in ipairs(craftOnly) do H.eq(Enabled(RowOf(env, key)), true, key .. " on in the global set") end
+end)
+
+-- The dialog measured: label positions, sizes, checks and text widths (6 px a character, colour codes left out) kept,
+-- where the stubs make them no-ops
+local function LoadMeasured()
+    local FM, env, view = Load()
+    local create = env.CreateFrame
+    env.CreateFrame = function(...)
+        local f = create(...)
+        f.SetPoint = function(self, ...) self.pt = { ... } end
+        f.ClearAllPoints = function() end
+        f.SetSize = function(self, w, h) self.w, self.h = w, h end
+        f.SetChecked = function(self, on) self.checked = on and true or false end
+        f.GetChecked = function(self) return self.checked end
+        f.GetStringWidth = function(self)
+            local text = tostring(self.text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+            return #text * 6
+        end
+        return f
+    end
+    return FM, env, view
+end
+
+-- FRV-259: Exclude dip flips right below Exclude AH flips, indented as its sub-option, checked by default; greyed out
+-- (not clickable) while Exclude AH flips is checked, its own value kept; "(Picks, Flip)" in the global set; on the Flip
+-- tab's own filters it stands alone at the top
+H.test("filters dialog: Exclude dip flips sits under Exclude AH flips, indented, on by default", function()
+    local FM, env, view = LoadMeasured()
+    view.open = true
+    FM.FiltersDialogSync("picks")
+    local at = {}
+    for i, row in ipairs(env.ForeverMarketFilters.rows) do at[row.opt.key] = i end
+    H.eq(at.noFlip + 1, at.noDip, "right below Exclude AH flips")
+    local flip, dip = RowOf(env, "noFlip"), RowOf(env, "noDip")
+    H.eq(dip.label.pt[4] - flip.label.pt[4], 18, "indented one step")
+    H.eq(dip.label:GetText(), "Exclude dip flips", "Picks' own dialog: no mark")
+    H.eq(dip.check:GetChecked(), true, "checked by default")
+    H.eq(Enabled(dip), true, "on while Exclude AH flips is unchecked")
+    -- Exclude AH flips checked: greyed out, its value kept
+    FM.FilterSet("picks").noDip = false
+    FM.FilterSet("picks").noFlip = true
+    FM.FiltersDialogSync("picks")
+    H.eq(Enabled(dip), false, "greyed out, not clickable")
+    H.same({ dip.check:GetChecked(), FM.FilterSet("picks").noDip }, { false, false }, "its own value stays")
+    FM.FilterSet("picks").noFlip = false
+    FM.FiltersDialogSync("picks")
+    H.eq(Enabled(dip), true, "back on")
+    -- the global set marks the tabs it applies to
+    FM.GetSettings().tableUseGlobal.picks = true
+    FM.FiltersDialogSync("picks")
+    H.eq(dip.label:GetText(), "Exclude dip flips|cFF9D9D9D (Picks, Flip)|r", "the global set: Picks and Flip")
+    -- the Flip tab's own filters: Exclude dip flips alone, at the top
+    view.tab = "flips"
+    FM.FiltersDialogSync("flips")
+    H.eq(env.ForeverMarketFilters.title:GetText(), "Flip filters", "the Flip tab's own set")
+    H.same({ flip.label:IsShown(), dip.label:IsShown() }, { false, true }, "only Exclude dip flips")
+    H.eq(dip.label.pt[4], 14, "at the top: no parent on this tab")
+    H.same({ Enabled(dip), dip.check:GetChecked() }, { true, true }, "on, checked by default")
+end)
+
+-- FRV-260: a money row's width counts the g / s / c after its boxes: the "c" of "Listed items value threshold" stays
+-- inside the frame
+H.test("filters dialog: the window is wide enough for the copper label of the money row", function()
+    local FM, env, view = LoadMeasured()
+    view.open = true
+    FM.FiltersDialogSync("picks")
+    local row = RowOf(env, "listedValue")
+    local right = row.label.pt[4] + row.label:GetStringWidth()
+    for i, b in ipairs(row.boxes) do right = right + 10 + (i == 1 and 28 or 20) + 2 + b.coin:GetStringWidth() end
+    H.eq(env.ForeverMarketFilters.w >= right + 14, true, "the frame reaches past the copper label: "
+        .. tostring(env.ForeverMarketFilters.w) .. " against " .. right)
 end)

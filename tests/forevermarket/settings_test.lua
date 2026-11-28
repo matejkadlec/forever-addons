@@ -140,14 +140,15 @@ H.test("settings: Lock plan after refresh is on for a new install and for existi
     H.eq(Load({ settings = { tablePicksLock = false } }).GetSettings().tablePicksLock, false, "turned off stays off")
 end)
 
--- FRV-89: the filters of Picks, Craft and Learn. Rule: each tab its own set, the global set for the tabs with "Use
+-- FRV-89: the filters of Picks, Craft, Flip (FRV-259) and Learn. Rule: each tab its own set, the global set for the tabs with "Use
 -- global filters"; today's values carry over into each tab's own set where the meaning is the same ("Not learned" ->
 -- Include not learned recipes on Picks and Craft, "Ignore vendor" -> Exclude vendor flips on Picks, "Above current
 -- skill" / "Max. above current skill" -> Over skill level and its cap on all three); "Ignore stock" and the new
 -- options start at their defaults (Gold of all characters, FRV-36: off), so does the global set; the old keys go
 local DEFAULTS = { learn = true, overLevel = false, overLevelCap = 5, overSkill = true, overSkillCap = 10, noVendor = false,
     noListed = false, listedCount = 1, listedValue = 1, noStock = false, allGold = false,
-    noCraft = false, noFlip = false } -- Exclude crafting and Exclude AH flips (FRV-209): off
+    noCraft = false, noFlip = false, -- Exclude crafting and Exclude AH flips (FRV-209): off
+    noDip = true } -- Exclude dip flips (FRV-259): on, also in sets saved before it
 
 local function With(changes)
     local set = {}
@@ -158,7 +159,7 @@ end
 
 H.test("settings: a new install has every set at the defaults and no tab on the global filters", function()
     local s = Load(nil).GetSettings()
-    for _, name in ipairs({ "picks", "latest", "learn", "global" }) do H.same(s.tableFilters[name], DEFAULTS, name) end
+    for _, name in ipairs({ "picks", "latest", "flips", "learn", "global" }) do H.same(s.tableFilters[name], DEFAULTS, name) end
     H.same(s.tableUseGlobal, {}, "no tab uses the global set")
 end)
 

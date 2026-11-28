@@ -490,7 +490,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   above it is a dropdown like the others: while Shift is held), the item tooltips in your bags,
   the sniper window and the settings panel. The footer of every tab with a table ends with the hint of what of that
   tab waits for Shift (the Profit tab's keeps "hover a dot"): Picks "... · hover for why · hold Shift over inputs,
-  dropdowns and checkboxes for their tips", Craft and Learn "· hold Shift over inputs and checkboxes for their tips",
+  dropdowns and checkboxes for their tips", Craft, Flip (1.74, its Use global filters) and Learn "· hold Shift over inputs and checkboxes for their tips",
   Vendor "· hold Shift over inputs and dropdowns for their tips", the others "· hold Shift over the search box for its
   tip"; a line too long for the window takes a shorter form of its own note (Picks drops its note on the columns), so
   the hint is never cut (`FooterText(total, short)`, measured in `Render`). The settings panel's "Marketplace:
@@ -505,7 +505,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   that label's 14 px: `FILTER_Y` -74, `TOP` -134). Each tab keeps its own search text for the session (`view.search`
   in ui/Table.lua): a search typed on Craft no longer filters Farm (by mob and zone) too; switching tabs shows the
   tab's own text. Sticky row tooltips still look their row up without it.
-* Filter row: on Picks, Craft and Learn, right of the search box, **Filters**, **Global filters** and **Use global
+* Filter row: on Picks, Craft, Flip (1.74, FRV-259) and Learn, right of the search box, **Filters**, **Global filters** and **Use global
   filters [ ]** (1.29, FRV-89); on Vendor and Picks the place filter **Continent** / **Zone** (1.36, FRV-99, below:
   Vendor right of the search box, Picks right of "Use global filters"); the buttons on the right line up from the refresh icon (Blizzard's
   `RefreshButtonTemplate`) to the left, only the shown ones (`LayoutFilters`): the profession dropdown (Blizzard's
@@ -585,8 +585,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   * QuestieDB (`LibQuestieDB`, the database Questie installs, contract 3) is read once per session in slices, the
     first time the marketplace computes; its rows are let go after the read. Without QuestieDB only the patterns of
     vendors you opened are read. Not yet verified in game
-* **Filters** (1.29, FRV-89; `ui/Filters.lua`, the values in `core/Core.lua`): Picks, Craft and Learn each have their
-  own set (`settings.tableFilters.picks` / `.latest` / `.learn`), and one global set (`.global`) applies to every tab
+* **Filters** (1.29, FRV-89; `ui/Filters.lua`, the values in `core/Core.lua`): Picks, Craft, Flip (1.74, FRV-259) and
+  Learn each have their own set (`settings.tableFilters.picks` / `.latest` / `.flips` / `.learn`), and one global set
+  (`.global`) applies to every tab
   whose **Use global filters** is checked (`settings.tableUseGlobal[tab]`, default unchecked). While a tab uses its
   own set, its "Global filters" button is greyed out and disabled; while it uses the global set, its "Filters"
   button is. Changing one tab's set never changes another's (until 1.28 "Not learned" was shared by Craft and Picks,
@@ -594,7 +595,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   * **Per character** (1.68, FRV-228; the report: an AH character at level 1 without professions next to a hunter
     with Leatherworking, where "Exclude crafting" set for the one turned crafting off in the other's Picks): the
     settings that decide what a character's marketplace and plan show are that character's own. Its own:
-    * every filter set (Picks, Craft, Learn and the global one) and each tab's **Use global filters**; the Global
+    * every filter set (Picks, Craft, Flip, Learn and the global one) and each tab's **Use global filters**; the Global
       filters dialog says so in its subtitle, "Used by: Picks, Craft  ·  saved for this character"
     * the Picks row: Picks, Invest and Profit with their % and amounts and their four checkboxes, Auto-refresh, Keep
       edits
@@ -645,6 +646,16 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     * **Exclude vendor flips** [ ] (Picks; was "Ignore vendor"): the plan buys nothing from vendors to resell
     * **Exclude AH flips** [ ] (Picks, 1.56, FRV-209): the plan buys nothing on the AH to list again (the Flip tab's
       kind); "Also good, but out of scope" follows, the reason says "AH flips are off (Exclude AH flips)"
+      * **Exclude dip flips** [x] (Picks and Flip, 1.74, FRV-259; **checked by default**, also in sets saved before it),
+        indented under Exclude AH flips: no Dip flip (FRV-135: flips that buy now and list only once the price is back,
+        "wait until the price is ..."; its tooltip says that). In Picks no Dip pick, the reason "dip flips are off
+        (Exclude dip flips)" (an item whose listings left for a pick now make a Dip too; your set amount keeps it, and
+        units of a Dip you hold still wait as a Stock, wait at its target: they buy nothing); on
+        the Flip tab no Dip row, the footer says "dip flips hidden (Exclude dip flips, Filters)". Greyed out and not
+        clickable while Exclude AH flips is checked (every AH flip is excluded, dips too; the tooltip says why), its
+        own value kept. The Flip tab has the filter row since (Filters, Global filters, Use global filters; no
+        profession dropdown): with Use global filters the global set decides for it, else its own set, whose only
+        option this is, at the top
     * With all three of them checked in the set Picks uses, Picks shows no rows and no sections, only "You've excluded
       all kinds of profits. Include them again in filter settings to see picks." where the rows would be, also while a
       pass runs (no "Computing...") (`FM.PicksAllExcluded` in core/Core.lua)
@@ -1329,6 +1340,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     under, the wall, the buyers and one listing, the units listed against 2 days of buyers), the backtest's line of its
     strategy and kind (Underpriced items 86% of the rows gained, +21% on the gold, strict count 86%, +23%; commodities
     92%, +16%, 84%, +16%; Dip items 98%, +32%, 82%, +22%; commodities 91%, +32%, 88%, +30%), the market
+  * **Dip rows are hidden while Exclude dip flips is checked** (1.74, FRV-259, the default; the Flip tab's Filters or
+    Global filters, the footer says "dip flips hidden"): uncheck it to see both strategies
   * **Old prices**: the cheap units of an Underpriced row were gone within the hour in 86% of the backtest's rows, a
     Dip's buy was still there in 52%. A row whose prices are 15 minutes old (Underpriced) or an hour (Dip), counted from
     its snapshot or a newer AH search of its item that still shows its buy (`FM.FlipStale`), is grey with "prices from 18:52" after the item's

@@ -910,6 +910,8 @@ local function BuildRows(tab, lookup)
         filters = FM.TableFilters(tab.id)
         maxLevel = select(2, FM.RecipeLimits(filters, 0, FM.PlayerLevel()))
     end
+    -- Flip: Exclude dip flips of the set the tab uses (its own or the global one, FRV-259, on by default)
+    local noDip = tab.id == "flips" and FM.TableFilters("flips").noDip == true
     for _, row in ipairs(source) do
         local keep = true
         if place then
@@ -924,6 +926,7 @@ local function BuildRows(tab, lookup)
             if needle and not string_find(string_lower((row.mobName or "") .. " " .. (row.zone or "")), needle, 1, true) then keep = false end
         else
             if tab.learn and prof and row.craft.prof ~= prof then keep = false end
+            if noDip and row.kind == "dip" then keep = false end
             if tab.crafts then
                 -- Include not learned recipes (Craft only: Learn holds nothing else)
                 if row.learned == false and not filters.learn then keep = false end
@@ -2123,7 +2126,7 @@ local function Check(parent, label, x)
     return c
 end
 
--- Filter row of Picks, Craft and Learn: "Filters", "Global filters" and "Use global filters [ ]" right of the search
+-- Filter row of Picks, Craft, Flip and Learn: "Filters", "Global filters" and "Use global filters [ ]" right of the search
 -- box (FRV-89); the shown buttons line up from Refresh to the left, so nothing floats in the middle
 local function LayoutFilters(f)
     f.filtersButton:ClearAllPoints()
@@ -2303,7 +2306,7 @@ local function StatusText()
 end
 
 -- What of a tab waits for Shift (FRV-186): the elements of the "shift" kind it shows (the search box on every tab,
--- Picks' budget row, Amount inputs and lock, the Use global filters checkbox of Picks, Craft and Learn, the place
+-- Picks' budget row, Amount inputs and lock, the Use global filters checkbox of Picks, Craft, Flip and Learn, the place
 -- dropdowns of Vendor and Picks)
 local function ShiftHint(tab)
     -- Upgrades: the search box and the Level boxes, Rarities, Slots and Spec, Best per slot (FRV-203, FRV-205)
@@ -2311,7 +2314,8 @@ local function ShiftHint(tab)
     if tab.favs then return "  ·  hold Shift over the search box and the dropdown for their tips" end
     if tab.picks or tab.upgrades then return "  ·  hold Shift over inputs, dropdowns and checkboxes for their tips" end
     if tab.sell then return "  ·  hold Shift over inputs and the dropdown for their tips" end -- the post bar (FRV-50)
-    if tab.crafts or tab.learn then return "  ·  hold Shift over inputs and checkboxes for their tips" end
+    -- Craft, Learn and Flip (FRV-259): the search box and Use global filters
+    if tab.crafts or tab.learn or tab.id == "flips" then return "  ·  hold Shift over inputs and checkboxes for their tips" end
     if tab.id == "vendor" then return "  ·  hold Shift over inputs and dropdowns for their tips" end
     return "  ·  hold Shift over the search box for its tip"
 end
@@ -2378,6 +2382,10 @@ local function FooterText(total, short, tab)
         if where then text = text .. "  ·  " .. where end
         text = text .. (short and "  ·  circulated in the last 3 days, sold at most at the usual price"
             or "  ·  only items that circulated in the last 3 days, sold at most at the usual price")
+    elseif tab.id == "flips" and FM.TableFilters("flips").noDip == true then
+        -- Exclude dip flips (FRV-259): the Dip rows are hidden
+        text = text .. (short and "  ·  Underpriced: relist now; dips hidden (Filters)"
+            or "  ·  Underpriced: cheap listings relisted now under the one that stays; dip flips hidden (Exclude dip flips, Filters)")
     elseif tab.id == "flips" then
         text = text .. (short and "  ·  Underpriced: relist now; Dip: list once the price is back"
             or "  ·  Underpriced: cheap listings relisted now under the one that stays; Dip: bought in a dip, listed once the price is back")
@@ -2780,16 +2788,16 @@ Render = function()
         status:SetShown(statusKind ~= nil)
     end
     TAB_STRIP.Select(frame)
-    -- the filters of Picks, Craft and Learn (FRV-89): its own ("Filters") or the global ones ("Global filters"),
-    -- the button of the set it does not use greyed out
-    local filterTab = (tab.crafts or tab.picks or tab.learn) and true or false
+    -- the filters of Picks, Craft, Flip (FRV-259) and Learn (FRV-89): its own ("Filters") or the global ones ("Global
+    -- filters"), the button of the set it does not use greyed out
+    local filterTab = (tab.crafts or tab.picks or tab.learn or tab.id == "flips") and true or false
     local useGlobal = filterTab and FM.UsesGlobalFilters(tab.id)
     for _, w in ipairs({ frame.filtersButton, frame.globalButton, frame.useGlobal, frame.useGlobal.label }) do w:SetShown(filterTab) end
     frame.filtersButton:SetEnabled(filterTab and not useGlobal)
     frame.globalButton:SetEnabled(useGlobal and true or false)
     frame.useGlobal:SetChecked(useGlobal and true or false)
     if FM.FiltersDialogSync then FM.FiltersDialogSync(filterTab and tab.id or nil) end
-    frame.prof:SetShown(filterTab)
+    frame.prof:SetShown(filterTab and tab.id ~= "flips") -- the profession: recipes only
     -- the place filter (FRV-99): on Vendor, and on Picks only while vendor flips are on (greyed out, not hidden)
     local placeTab = FM.PLACE_TABS[tab.id] and true or false
     local placeOff = tab.picks and FM.TableFilters("picks").noVendor and true or false
@@ -2909,7 +2917,7 @@ function FM.FiltersDialogClosed()
     view.filtersOpen = false
 end
 
--- Whether the filters dialog should be open (the table shows it on Picks, Craft and Learn)
+-- Whether the filters dialog should be open (the table shows it on Picks, Craft, Flip and Learn)
 function FM.FiltersWanted()
     return view.filtersOpen and true or false
 end
@@ -3183,8 +3191,9 @@ local function CreateTable()
     end, "shift") -- an input
     f.search = search
 
-    -- the filters of Picks, Craft and Learn (FRV-89): the tab's own, or the global ones while "Use global filters" is
-    -- checked; each button opens the one dialog (ui/Filters.lua) on the set the tab uses, a click again closes it
+    -- the filters of Picks, Craft, Flip (FRV-259) and Learn (FRV-89): the tab's own, or the global ones while "Use global
+    -- filters" is checked; each button opens the one dialog (ui/Filters.lua) on the set the tab uses, a click again
+    -- closes it
     local function FilterTip(button, title, text, kind)
         FM.TableTip(button, function(self)
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -3203,12 +3212,12 @@ local function CreateTable()
         view.filtersOpen = not (view.filtersOpen and FM.FiltersDialogShown and FM.FiltersDialogShown())
         Render()
     end)
-    FilterTip(f.filtersButton, "Filters", "This tab's own filters: recipes to learn and how far above your skill and level, and on Picks what the plan leaves out. They change only this tab.", "hover")
+    FilterTip(f.filtersButton, "Filters", "This tab's own filters: recipes to learn and how far above your skill and level, on Picks what the plan leaves out, on Flip whether dip flips show. They change only this tab.", "hover")
     f.globalButton = Button(f, "Global filters", 100, function()
         view.filtersOpen = not (view.filtersOpen and FM.FiltersDialogShown and FM.FiltersDialogShown())
         Render()
     end)
-    FilterTip(f.globalButton, "Global filters", "One set of filters for every tab with Use global filters checked (Picks, Craft, Learn); an option a tab does not have does not apply there.", "hover")
+    FilterTip(f.globalButton, "Global filters", "One set of filters for every tab with Use global filters checked (Picks, Craft, Flip, Learn); an option a tab does not have does not apply there.", "hover")
     f.useGlobal = Check(f, "Use global filters", 0)
     f.useGlobal:SetScript("OnClick", function(self)
         local s = Settings()
