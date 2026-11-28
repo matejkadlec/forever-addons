@@ -158,4 +158,52 @@ function F.GearCases(path)
     return cases
 end
 
+-- flip_cases.txt -> list of { name, ladder = { { unit, units } }, st = { name = value }, lim = { ... } or nil,
+-- expect = { name = value } or nil, none = the reason or nil }. Values: numbers, "none" -> nil, kind stays a string,
+-- commodity / fresh / any 1 -> true and 0 -> false
+function F.FlipCases(path)
+    local cases, case = {}, nil
+    local flags = { commodity = true, fresh = true, any = true }
+    local function Values(words, first)
+        local out = {}
+        for i = first, #words do
+            local name, value = words[i]:match("^(%w+)=(%S+)$")
+            assert(name, "expected name=value, got " .. words[i])
+            if value == "none" then
+                out[name] = nil
+            elseif flags[name] then
+                out[name] = value == "1"
+            elseif name == "kind" then
+                out[name] = value
+            else
+                out[name] = assert(tonumber(value), "number: " .. words[i])
+            end
+        end
+        return out
+    end
+    for line in io.lines(path) do
+        line = line:gsub("#.*$", "")
+        local words = {}
+        for word in line:gmatch("%S+") do words[#words + 1] = word end
+        if words[1] == "case" then
+            case = { name = words[2], ladder = {} }
+            cases[#cases + 1] = case
+        elseif words[1] == "ladder" then
+            for i = 2, #words do
+                local u, q = words[i]:match("^(%d+)x(%d+)$")
+                table.insert(case.ladder, { tonumber(u), tonumber(q) })
+            end
+        elseif words[1] == "st" then
+            case.st = Values(words, 2)
+        elseif words[1] == "lim" then
+            case.lim = Values(words, 2)
+        elseif words[1] == "expect" then
+            case.expect = Values(words, 2)
+        elseif words[1] == "none" then
+            case.none = line:match("^%s*none%s+(.-)%s*$")
+        end
+    end
+    return cases
+end
+
 return F

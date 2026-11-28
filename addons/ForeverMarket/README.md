@@ -1158,19 +1158,26 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     from older records (confidence 50%).
   * Learn picks need a known price and an exact skill requirement (trainer, vendor, pattern tooltip), the
     price is in the plan and must pay back within 3 days of sales. Missing tools (Tanning Rack) are bought into
-    the plan. Flips skip falling prices and floods (listed over 2x the 3 day average), and an item vendors sell is
-    never a Flip pick (1.63, FRV-233, see Flip below). "Price falling today" is judged on what stays after the
+    the plan. Underpriced flips skip falling prices and floods (listed over 2x the 3 day average; a Dip has its own
+    rule for both), an item vendors sell is never a Flip pick (1.63, FRV-233, see Flip below), and a flip row whose
+    prices are old (1.73, FRV-135: 15 minutes for Underpriced, an hour for a Dip, `FM.FlipStale`) is no pick: "its
+    prices are from 18:52: too old for an Underpriced flip (a new scan or an AH search of it helps)". "Price falling today" is judged on what stays after the
     flip's buy, never on the cheap listings it buys (1.71, FRV-239, `FM.FlipFalling`): a scan's record keeps only its
     cheapest price, and while those listings are on the AH they are the cheapest of every scan, so until 1.70 the
     median of today's cheapest prices under 80% of the usual refused every dip that lasted a few scans (Truesilver
     Champion: 2 at 5g 0s 90c, the usual price 10g 89s, the Flip tab at +7g 08s, Picks "price falling today"). Now a
     flip is refused when the cheapest listing of others above the dearest unit it buys (the Flip tab's rule on the
-    listings left, `FM.FlipPlan`) is under 80% of the usual price ("price falling today: what stays after its buy
+    listings left, `FM.FlipRule`) is under 80% of the usual price ("price falling today: what stays after its buy
     starts at 7g 50s, 69% of the usual price"), or when today's scans whose cheapest price was above that unit had a
     median cheapest price under it ("today's scans above its buy were at ..."). The tooltip's "Today" line is still
-    the median of today's cheapest prices, the flip's own listings included, and the list price still follows it
-    only where it is higher (as on the Flip tab), so the Flip tab's numbers do not change.
-    A flip pick follows the Flip tab's rule within its own batch and gold (1.46, FRV-172, `EvaluateFlip`): when
+    the median of today's cheapest prices, the flip's own listings included (since 1.73 the list price no longer
+    follows it, see Flip below). Since 1.73 the rule buys every level under a real wall that earns the margin up to its
+    cap, so what stays after it starts that low mostly where a vendor's price stops the buy.
+    A flip pick follows the Flip tab's rule (1.73, FRV-135: `FM.FlipRule` on the listings left, with the row's
+    signals; Expected, Worst case and the chance are the rule's, a Dip's steps are "buy 13 up to 65s > wait until the
+    price is 95s (estimated 5h, 90% within a day) > list at 95s for 8h" and its score counts 8 / (8 + 5) of its
+    Expected, as a Stock, wait; units it bought are a Stock, wait pick after) within its own batch and gold (1.46,
+    FRV-172, `EvaluateFlip`): when
     they buy fewer units than the flip row, it takes fewer whole price levels and lists under the level above those
     (its "List at", Expected profit, "Sells", Gold needed and steps line follow that buy), and when no such buy earns
     the margin it is no pick: "3 cheaper listings would stay under 1g 04s 99c: this pick can buy 1 of the 4". Until
@@ -1274,33 +1281,64 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     picks out of scope follow the same rule. A change of either dropdown plans again (also with the plan held).
     While "Exclude vendor flips" is on in the set Picks uses (its own or the global one), both stay visible but are
     greyed out and disabled, and their tooltip says why
-* **Flip** columns (1.18): Item, **Profit** (the whole flip, `row.profit`, the default sort; PPG moved to the row
-  tooltip: two cheap units at a high rate no longer rank above a flip that earns ten times as much), Buy up to,
-  List at, Units, On AH, C/8h, C/24h. Once the latest snapshot is an hour old or more (`FLIP_STALE`), a line above
-  the header says "Prices are 2h 19m old: cheap listings are probably gone" (the header and the list move one row
-  down, as on Picks): Flip is the only tab where minutes matter.
-* **Flip** (until 1.10 "AH resell"): buy the cheapest price levels of others in full and relist the units 1c under the
-  cheapest listing that stays (the level above them), never above 110% of the usual price (median daily low, last
-  week, 3+ days of history) or, when it is higher, of today's price (the median of today's scans' cheapest) or the
-  last 2 days' (1.56, FRV-214: the report's Thunderwood, usual 4g 37s, today 5g 40s, listed at 4g 81s under the 7g
-  that stayed). When that cap, not the listing that stays, sets the price, the tooltip says why: "Under the cheapest
-  listing that stays (7g 0s 0c): a flip lists at most 110% of today's price 5g 40s 0c, an item listed far above it
-  may not sell." (`FM.FlipCapText`); the Flip tab's tooltip shows Today too. **A flip never lists above a listing of others that stays on the AH after its buy**
-  (1.46, FRV-172, `FM.FlipPlan` in `trade/Calc.lua`, one rule for this tab and for Flip picks). A flip needs 15%
-  profit after the 5% cut on every unit bought (buy <= list x 0.95 / 1.15), at least 1s in total, the bought units at
-  most 25% of all listed (else they are the market), a real market above (the wall, the price where max(3, 10% of
-  all listed) units of others wait, at least 85% of the usual price), no more units than others list from the
-  cheapest listing that stays up to the wall (min 5), and no new price level (last 2 days within 80-125% of usual).
-  Every split of the ladder is tried, the most profitable wins: a thin level between the cheap listings and the wall
-  is bought with them when all of that still holds, else the list price is just under it, else there is no flip.
-  The tooltip's "List at" line names what waits above: "8g 02s 01c  next: 16 at 9g 29s", or with a thin level
-  "79s 99c  next: 1 at 80s, 18 more up to 1g 05s" (`FM.FlipNextText`; "N wait at W" before, which counted the thin
-  levels as waiting at the wall).
+* **Flip** (1.73, FRV-135; until 1.10 "AH resell"): the flips of **the flip rule** (`FM.FlipRule` in
+  `trade/Calc.lua`, one rule for this tab and for Flip picks), measured and backtested on the saved data in FRV-137:
+  the Confluence page [ForeverMarket Flip: the strategies and the rule (Underpriced, Dip), with the
+  backtest](https://envelopment.atlassian.net/wiki/spaces/~712020b06cd5a60c92413493fad43098103a66/pages/24641538) has
+  every constant with its reason, the backtest and worked examples; `tools/fm_analyze.py flips` measures it again on
+  later data (FRV-139). Two strategies; rising prices and buying out a thin market above the usual price lost money in
+  every variant of the backtest and are not built:
+  * **Underpriced**: cheap listings of others under a wall (the first price above them where max(3, 10% of the units
+    listed) units of others wait, at least 85% of the usual price). Buy the k cheapest price levels in full and list
+    them now for 8h 1c under the cheapest listing that stays, at most 110% of the usual price ("Under the cheapest
+    listing that stays (7g 0s 0c): a flip lists at most 110% of the usual price 5g 40s 0c ..." says so,
+    `FM.FlipCapText`). From 1.56 to 1.72 the cap followed today's price and the last 2 days' where they were higher
+    (FRV-214, the report's Thunderwood); measured again on the saved data of FRV-137 (FRV-139), the 85 flips that cap
+    lifted over 110% of the usual price lost 6% where the rest gained 21%, so the rule caps at the usual price again,
+    which now follows the last 72 hours. **A flip never lists above a listing of
+    others that stays on the AH after its buy** (1.46, FRV-172): a thin level is bought too when the margin holds, else
+    the list price is just under it. Every k is tried, the one that promises the most wins; when its units are more
+    than one listing sells (the batch, below) they are the market, not a flip, and the item may still be a Dip
+  * **Dip**: the whole market is under its usual price: the robust price now (where 2% of the units listed, at least
+    2, are reached) at most 75% of usual, above that within the last day (else it is a new price, not a dip), fewer
+    than 1.5 times the usual units listed (else a flood) and a price that holds (the 72h robust prices' p90 - p10 under
+    60% of their median). Buy one batch of the cheapest units with the margin at the target (the last level in part)
+    and list them once the price is back at 95% of usual: about 5 hours (60% within 8h, 90% within a day, 95% within 2
+    days), for a commodity with a quarter or more of its units at the dip price 14 hours (40% / 65% / 84%)
+  * For both: the usual price is the lower of the median robust price of the last 72h records (24 records at least)
+    and the median of the 8 days before today (a day of records: their median robust price; an older day: its rollup's
+    average cheapest of others); a record's robust price is one a single cheap unit cannot move (`FM.FlipRobust`:
+    the cheapest when 2% of the listed, at least 2, are within 5% of it, else 1.1 x it with them within 20%, else 1.2 x
+    it plus 0.3 of how far the median is above that; never under the cheapest of others in a record with yours). The
+    buy earns 20% after the 5% cut on the dearest unit bought (buy <= list x 0.95 / 1.20) and 1s in all; the item needs
+    10 buyers a day (a commodity 100; Picks' buyers, `FM.Buyers`), others list at most 2 days of them, and one listing
+    is half the buyers of 8h (a commodity 6%). Expected (`FM.FlipOutcome`): 75% of an item's units sell in the listing
+    (40% of a commodity's), the rest later at 85% with the 8h deposit lost; a Dip that does not come back within 2 days
+    sells near the price now. Worst case: nothing sells in time (Underpriced) or the price does not come back (Dip).
+    The signals come from the item's records (`FM.FlipSignals`), so the pass parses every item's records (60 items a
+    frame). Never an item with random suffixes or gear not checked yet, never your own listings (they are not in the
+    ladder)
+  * Columns: Item, **Strategy** (Underpriced / Dip), **Buy** ("7 up to 1g 20s 07c"), **List at** (the price, grey "now,
+    8h" or "wait ~5h"), **Sells** ("75% in 8h", a Dip "90% back in a day"), **Profit** (Expected; the default sort, by
+    the profit per 8 hours of the gold tied up, a Dip's wait counted: expected x 8 / (8 + hours)), **Worst**, **Gold**.
+    On AH and the buyers are in the row tooltip: what to do (Buy, Gold needed, List at with what waits above it, "next:
+    16 at 9g 29s" or "79s 99c  next: 1 at 80s, 18 more up to 1g 05s", `FM.FlipNextText`; a Dip's chance within 8h / a
+    day / 2 days), Expected and Worst case, then why (the usual price and its two parts, the price now and how far
+    under, the wall, the buyers and one listing, the units listed against 2 days of buyers), the backtest's line of its
+    strategy and kind (Underpriced items 86% of the rows gained, +21% on the gold, strict count 86%, +23%; commodities
+    92%, +16%, 84%, +16%; Dip items 98%, +32%, 82%, +22%; commodities 91%, +32%, 88%, +30%), the market
+  * **Old prices**: the cheap units of an Underpriced row were gone within the hour in 86% of the backtest's rows, a
+    Dip's buy was still there in 52%. A row whose prices are 15 minutes old (Underpriced) or an hour (Dip), counted from
+    its snapshot or a newer AH search of its item (`FM.FlipStale`), is grey with "prices from 18:52" after the item's
+    name, stays clickable and is no Flip pick; from 15 minutes on a line above the header says it for the whole tab
+    ("Prices are 25m old (from 18:52): Underpriced rows grey, ...", `FLIP_STALE`)
+  * The actions stay: a click searches the item at the AH, Shift+click snipes the buy at its "up to" price
+    (`FM.SnipeFromTable`), Alt+click the sticky tooltip, the right-click menu
   **An item vendors sell is never an AH flip** (1.63, FRV-233; the report: Balanced Throwing Dagger as pick #1, "Buy 3
   up to 12s > list at 22s"): a vendor supplies it, usually cheaper and without limit, which is the Vendor tab's and
   the vendor picks' business, and the vendor's price caps what buyers pay on the AH. An item a vendor sells without a
   stock limit gets no row here and no Flip pick; an item whose every known vendor offer has limited stock is a flip
-  only of the price levels under the cheapest such offer (`FM.FlipPlan`'s `under`). Which items vendors sell
+  only of the price levels under the cheapest such offer (the rule's `under`). Which items vendors sell
   (`FM.VendorSold` in `trade/Sources.lua`): ForeverArtisan's Trade Contacts, a merchant you saw selling it without a
   limit (`vendorSeen`), and the vendors QuestieDB names that are friendly to your faction, also while you have not
   opened them (`FM.QuestieSells` in `trade/QuestieVendors.lua`; no price is known then, and QuestieDB does not say
@@ -1309,11 +1347,11 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   "Not in the picks" reason says "sold by vendors: a vendor flip, not an AH flip" (or "a vendor sells it for 13s 0c
   (limited stock): an AH flip only under that price"), unless the item is a vendor resell, which keeps its own reason
   (`FM.FlipOf`, `out.flipVendorWhy`).
-  Until 1.45 the list price was 1c under the wall, so thin levels stayed under it: Recipe: Cleric's Elixir (2026-11-25:
-  1g 03s 99c, 1g 04s, 1g 05s 09c, 1g 10s 98c, 1g 30s 99c, ...) read "buy 2 up to 1g 04s, list at 1g 30s" over the
-  listings at 1g 05s 09c and 1g 10s 98c; with 9 listed only two units are within the 25%, and two units earn no
-  margin under 1g 05s 09c, so it is no flip now.
-  Until 1.8 a flip had to be listed under 70% of the usual price, which almost never happened.
+  Before 1.73 the rule (`FM.FlipPlan`, FRV-172) took the cheapest units only up to 25% of the listed and with 15%
+  margin, priced by the median daily low of the week, listed whatever the buyers, and knew no dip: the tab was mostly
+  empty. Until 1.45 the list price was 1c under the wall, so thin levels stayed under it (Recipe: Cleric's Elixir,
+  2026-11-25: "buy 2 up to 1g 04s, list at 1g 30s" over the listings at 1g 05s 09c and 1g 10s 98c). Until 1.8 a flip
+  had to be listed under 70% of the usual price, which almost never happened.
 * **Min. price** (Craft, Vendor, Flip; 1.13, until 1.14 "Min item sell") includes one lost deposit per unit for listing a stack: the 8h deposit
   when 100+ units circulate in 24h (the C/24h column; 1.17, before: 200+), else (or unknown) the 24h one, since a slow item may not sell in 8h;
   the tooltip line says which and why
@@ -2435,7 +2473,8 @@ Picks skip).
   table gets a line with x = `e` (`xe` for one out of scope): its batch, invest and expected are those of your number,
   the plan's own line stays as it was. Since 1.57 (FRV-188) the plan made again around your amounts is logged whole:
   your set picks `e` / `xe`, the picks planned around them `r` / `xr` (also in a new plan that keeps set picks in the
-  plan); `tools/fm_analyze.py` leaves both out of measuring the formula
+  plan); `tools/fm_analyze.py` leaves both out of measuring the formula. Since 1.73 (FRV-135) a flip's line has an
+  11th field, its strategy: `under` (Underpriced) or `dip` (`fm_analyze.py flips` reads it, FRV-139)
 * `setPicks` (1.57, FRV-188) `{ [character] = { [key] = { key, n, from, pos, extra, since, at, held, held0, got, gotPlan } } }`: the
   picks whose amount you set, per character: your number, the candidate's kind (`craft`, `vendor`, `flip`), its place
   in its section (in the plan, or out of scope with `extra`), the plan time a craft's crafts count from, when it was
@@ -2636,7 +2675,7 @@ python3 tools/fm_analyze.py price "Camp Tent" --hours 8 --conf 0.9 --qty 20 --co
 python3 tools/fm_analyze.py movers
 python3 tools/fm_analyze.py sales --days 14
 python3 tools/fm_analyze.py craft --prof Leatherworking
-python3 tools/fm_analyze.py flips --budget 5g
+python3 tools/fm_analyze.py flips [--top 30] [--no-sweeps] [--feed <Feed.lua>] [--older <ForeverMarket.lua copy> ...]
 python3 tools/fm_analyze.py room ["Barbaric Bracers" ...] [--days 7] [--share 25]
 python3 tools/fm_analyze.py listings [--rows 40] [--resamples 1000] [--plans 5] [--older <ForeverMarket.lua copy> ...]
 ```
@@ -2674,9 +2713,31 @@ by mail and how many you sold per day you had it listed (and that as a share of 
 own pace Picks planned with until 1.39 (since 1.40 its batch comes from your proven listings, FRV-103); at the end
 the median share of C/24h you sold, for items sold per auction and for commodities.
 
+`flips` (1.73, FRV-139) measures the Flip rule of FRV-135 again on the days your saved variables hold, the analysis
+behind its constants (FRV-137; the Confluence page [ForeverMarket Flip: the strategies and the rule (Underpriced,
+Dip), with the backtest](https://envelopment.atlassian.net/wiki/spaces/~712020b06cd5a60c92413493fad43098103a66/pages/24641538)).
+`flip_rule` is `FM.FlipRule` rule for rule, held to the same cases by `tests/tools/test_flip_rule.py`
+(`tests/fixtures/flip_cases.txt`). It says which days the records cover and prints:
+- per strategy and kind (items, commodities): the rows (Underpriced on each full ladder: the last scan of the file
+  and of each `--older` copy; Dip on the hourly records, their ladders estimated from the record stats, one dip of an
+  item at a time), the gold they need, their Expected, and the backtest of those with 24 hours of records after:
+  the units the sale simulator sells (the buyers of the records, undercuts in front of the listing) and its gold, the
+  share of rows with a gain, the strict count (three 8h listings, each at the robust price then less 1c, what is
+  left at half its price) and the worst tenth
+- for dips: back at 95% of usual within 8h / 24h / 48h and the median hours, against the rule's wait cells
+- each constant (margin, buyers a day, days of stock, swing, cap, dip line) with the strict count's gold of each
+  value and the best one on the data at hand, so a change of the market shows (`--no-sweeps` leaves this slow part
+  out)
+- the plan log: the flip picks of the plans (their strategy is logged from 1.73) against what you bought of the item
+  within 12h (`buys`), listed, and what those listings sold within 8h
+- the newest full ladder's rows
+`--older` adds the deep records, rollups and last full ladder of older copies (the AddOn keeps 72 hours of records);
+random suffix items are left out by the mark `items[key].v` where the data was repaired (FRV-138) and by the feed's
+list (`--feed`, default the `ForeverMarket_Feed` AddOn's `Feed.lua` next to the AddOn). The feed server's 90 days of
+snapshot records are not read: no saved copy reaches them, and a dump needs a step on the host.
+
 Sales rates (sold/day) appear once there are 2 hours of deep scans or searches at most 8 hours apart;
-`price --rate <sold/day>` simulates with your own estimate before that. `flips` lists cheap listings
-below the usual price (median daily lowest price of the last week) with real stock above them.
+`price --rate <sold/day>` simulates with your own estimate before that.
 
 The saved variables are found automatically (Windows layout `_forever_/WTF`, or a WTF folder mounted at
 `~/mnt/WTF`); `--sv` overrides. Until 1.31 it could also write price notes into the AddOn's `data/` folder.

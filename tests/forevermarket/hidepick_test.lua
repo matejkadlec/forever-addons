@@ -47,7 +47,7 @@ local function Setup()
 end
 
 -- The flip of pickamount_test.lua: 2 at 40s and 3 at 60s under a usual price of 1g
-local FLIP = { key = "105", sell = 9999, usual = 10000, top = 6000, units = 5, support = 55, wall = 10000, qty = 60, sold12 = 10 }
+local FLIP = { key = "105", kind = "under", sell = 9999, usual = 10000, top = 6000, units = 5, support = 55, wall = 10000, qty = 60, sold12 = 10, st = { u72 = 10000, buyers = 108, listed72 = 60, swing = 0.2, fresh = true } }
 local LADDER = { { 4000, 2 }, { 6000, 3 }, { 10000, 55 } }
 
 -- A plan of the flip on this ladder: its pick of item 105 (or nil) and the plan; crafts: further rows of the pass (their

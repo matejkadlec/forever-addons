@@ -1,44 +1,87 @@
--- ForeverMarket trade/Calc.lua: the flip rule of the Flip tab and of Flip picks (FM.FlipPlan, FRV-172).
+-- ForeverMarket trade/Calc.lua: the flip rule of the Flip tab and of Flip picks (FM.FlipRule, FRV-135; measured in
+-- FRV-137, its Confluence page "ForeverMarket Flip: the strategies and the rule (Underpriced, Dip), with the backtest").
 -- Rules:
---   * a flip never lists above a listing of others that stays on the AH after its buy: it buys the cheapest price
---     levels in full and lists just under the level above them (never above 110% of the usual price)
---   * a thin level between the cheap listings and the next real price level (the wall: where 3 units or 10% of the
---     listed wait) is bought too when the 25% share, the margin of 15% after the cut on the dearest unit bought and
---     the limits of the buyer (units, gold) allow it; else the list price is just under it when the margin still
---     holds; else there is no flip
---   * the two ladders of the report (2026-11-25): Recipe: Cleric's Elixir listed at 1g 30s over the listings at
---     1g 05s 09c and 1g 10s 98c, Green Dragonscale Leggings listed at 8g 02s over those at 5g 98s. Both are no flip
---     now: with 9 and 8 units listed the 25% share allows two units, and two units do not earn the margin under the
---     listing that stays
---   * "next" is the cheapest listing that stays, "support" the units of others from there up to the wall: none of
---     them is priced under the list price
+--   * two strategies: Underpriced (cheap units of others under a wall at 85%+ of the usual price, bought in whole price
+--     levels when they fit one listing's buyers, listed now just under the cheapest listing that stays, at most 110% of
+--     the usual price) and Dip (the whole market at most 75% of usual, fresh, no flood, a steady price: one batch of the
+--     cheapest units with the margin, listed once the price is back at 95% of usual)
+--   * a flip never lists above a listing of others that stays on the AH after its buy (FRV-172): a thin level is bought
+--     too when the margin of 20% after the cut holds, else the list price is just under it
+--   * the usual price is the lower of the 72h robust price and the 8 days' price; the cases of tests/fixtures/
+--     flip_cases.txt hold FM.FlipRule and the port of tools/fm_analyze.py (FRV-139) to the same results
+--   * the signals come from the item's records (FM.FlipSignals): the robust price of a record, the usual prices, the
+--     units listed, the swing, a fresh price, the buyers (FM.Buyers, also Picks' Demand)
+--   * a row's prices are old after 15 minutes (Underpriced) or an hour (Dip), counted from its snapshot or a newer AH
+--     search of the item (FM.FlipStale): grey on the tab, no Flip pick
 -- The prices are copper. Whether the client's ladders look like this is the in-game test's job.
 
 local H = require("harness")
+local F = require("fixtures")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua" }
-local CUT, MARGIN = 0.05, 0.15
+local PICK_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua",
+    "trade/Listings.lua", "trade/Picks.lua" }
+local B = F.Base36
+local NOW_MINUTES = 400000
+local CUT = 0.05
+
+local function Load(files)
+    local FM, env = H.LoadAddon("addons/ForeverMarket", files or FILES)
+    FM.InitializeSavedData()
+    env.clock = FM.EPOCH + NOW_MINUTES * 60
+    return FM, env
+end
+
+-- A copy of a case's signals (FM.FlipOf sets under on them)
+local function Copy(t)
+    local out = {}
+    for k, v in pairs(t or {}) do out[k] = v end
+    return out
+end
+
+H.test("flip rule: every case of the shared file (FRV-137's and the rule's lines)", function()
+    local FM = Load()
+    local cases = F.FlipCases("tests/fixtures/flip_cases.txt")
+    H.eq(#cases >= 25, true, "the cases are read: " .. #cases)
+    for _, case in ipairs(cases) do
+        local f, why = FM.FlipRule(case.ladder, Copy(case.st), case.lim and Copy(case.lim) or nil)
+        if case.none then
+            H.eq(f and f.kind, nil, case.name .. ": no flip")
+            H.eq(why, case.none, case.name .. ": the reason")
+        else
+            H.eq(f ~= nil, true, case.name .. ": a flip, not " .. tostring(why))
+            for name, value in pairs(case.expect) do
+                H.eq(f[name], value, case.name .. ": " .. name)
+            end
+        end
+    end
+end)
 
 -- 1g 03s 99c, 1g 04s, 1g 05s 09c, 1g 10s 98c, 1g 30s 99c, 1g 35s, 1g 36s x2, 8g 20s 98c: 9 listed
 local ELIXIR = { { 10399, 1 }, { 10400, 1 }, { 10509, 1 }, { 11098, 1 }, { 13099, 1 }, { 13500, 1 }, { 13600, 2 }, { 82098, 1 } }
-local ELIXIR_USUAL = 13000
 -- 5g 88s x2, 5g 98s x2, 9g 29s x4: 8 listed; 110% of the usual price is the 8g 02s of the report
 local LEGGINGS = { { 58800, 2 }, { 59800, 2 }, { 92900, 4 } }
-local LEGGINGS_USUAL = 72910
 
-local function Load()
-    local FM = H.LoadAddon("addons/ForeverMarket", FILES)
-    FM.InitializeSavedData()
-    return FM
+local function St(usual, listed, extra)
+    local st = { u72 = usual, buyers = 108, listed72 = listed, swing = 0.2, fresh = true, floor = 1 }
+    for k, v in pairs(extra or {}) do st[k] = v end
+    return st
 end
 
-local function Plain(text)
-    return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
-end
+H.test("flip rule: the two ladders of the report (2026-11-25) list above no listing that stays", function()
+    local FM = Load()
+    -- Recipe: Cleric's Elixir: no level is 20% under the next one, and the market is not under its usual price
+    local f, why = FM.FlipRule(ELIXIR, St(13000, 9))
+    H.same({ f, why }, { nil, "no cheap units under a wall" }, "Cleric's Elixir: no flip")
+    -- Green Dragonscale Leggings: the four units up to 5g 98s are bought, none of them stays under the 8g 02s 01c
+    f = FM.FlipRule(LEGGINGS, St(72910, 8, { floor = 100 }))
+    H.same({ f.kind, f.units, f.top, f.sell, f.next }, { "under", 4, 59800, 80201, 92900 },
+        "all four, listed at 110% of the usual price under the 9g 29s that stays")
+end)
 
--- The cheapest listing of others left after the plan's buy, and the units left priced at most `upTo`
-local function After(ladder, plan, upTo)
-    local skip, cheapest, units = plan.units, nil, 0
+-- The cheapest listing of others left after a buy of `units`, and the units left priced under `price`
+local function After(ladder, units, price)
+    local skip, cheapest, under = units, nil, 0
     for _, level in ipairs(ladder) do
         local q = level[2]
         if skip >= q then
@@ -47,129 +90,233 @@ local function After(ladder, plan, upTo)
             q = q - skip
             skip = 0
             cheapest = cheapest or level[1]
-            if level[1] <= upTo then units = units + q end
+            if level[1] < price then under = under + q end
         end
     end
-    return cheapest, units
+    return cheapest, under
 end
 
-H.test("flip rule: Cleric's Elixir of the report is no flip, nothing lists at 1g 30s over 1g 05s 09c and 1g 10s 98c", function()
+H.test("flip rule: on 2,000 generated ladders an Underpriced flip lists above no listing that stays, within its limits", function()
     local FM = Load()
-    -- two units are 25% of the 9 listed: listing them under 1g 05s 09c earns 1%, not the 15% margin; the four units up
-    -- to 1g 10s 98c are over the share
-    H.eq(FM.FlipPlan(ELIXIR, 9, ELIXIR_USUAL, 1), nil, "no flip")
-end)
-
-H.test("flip rule: Green Dragonscale Leggings of the report are no flip, nothing lists at 8g 02s over 5g 98s", function()
-    local FM = Load()
-    H.eq(FM.FlipPlan(LEGGINGS, 8, LEGGINGS_USUAL, 100), nil, "no flip: the two at 5g 98s would stay, all four are half the market")
-end)
-
-H.test("flip rule: with enough listed above, the thin level is bought too and the list price is under the next listing", function()
-    local FM = Load()
-    -- the same cheap listings with 16 at 9g 29s: 20 listed, the share allows 5 units
-    local ladder = { { 58800, 2 }, { 59800, 2 }, { 92900, 16 } }
-    local f = FM.FlipPlan(ladder, 20, LEGGINGS_USUAL, 100)
-    H.same({ f.units, f.top, f.cost }, { 4, 59800, 2 * 58800 + 2 * 59800 }, "all four units up to 5g 98s")
-    H.eq(f.sell, 80201, "listed at 110% of the usual price, under the 9g 29s that stays")
-    H.same({ f.next, f.nextQty, f.wall, f.support }, { 92900, 16, 92900, 16 }, "next: the 16 at 9g 29s")
-    H.eq(f.profit, 4 * 80201 * (1 - CUT) - f.cost, "the profit after the cut")
-    H.eq(Plain(FM.FlipNextText(f)), "next: 16 at 9g 29s 0c", "the tooltip's words")
-end)
-
-H.test("flip rule: a buyer with gold or room for fewer units lists lower, under the cheapest listing that stays", function()
-    local FM = Load()
-    local ladder = { { 10000, 1 }, { 20000, 1 }, { 90000, 10 } } -- 12 listed, the usual price 9g
-    local all = FM.FlipPlan(ladder, 12, 90000, 1)
-    H.same({ all.units, all.top, all.sell }, { 2, 20000, 89999 }, "without a limit: both cheap units, listed under 9g")
-    H.eq(Plain(FM.FlipNextText(all)), "next: 10 at 9g 0s 0c", "the wall is the next listing")
-    local gold = FM.FlipPlan(ladder, 12, 90000, 1, nil, 15000)
-    H.same({ gold.units, gold.cost, gold.sell }, { 1, 10000, 19999 }, "gold for one unit: it lists under the 2g that stays")
-    H.same({ gold.next, gold.nextQty, gold.wall, gold.support }, { 20000, 1, 90000, 11 }, "what waits above it")
-    H.eq(Plain(FM.FlipNextText(gold)), "next: 1 at 2g 0s 0c, 10 more up to 9g 0s 0c", "the tooltip names both")
-    local one = FM.FlipPlan(ladder, 12, 90000, 1, 1)
-    H.same({ one.units, one.sell }, { 1, 19999 }, "room for one unit: the same")
-    H.eq(FM.FlipPlan(ladder, 12, 90000, 1, nil, 9999), nil, "gold for none: no flip")
-    -- under a listing that leaves no margin there is no flip: 1g and 1g 10s under 9g, one unit affordable
-    local tight = { { 10000, 1 }, { 11000, 1 }, { 90000, 10 } }
-    H.eq(FM.FlipPlan(tight, 12, 90000, 1, 1), nil, "one unit listed under 1g 10s earns no margin: no flip")
-    H.eq(FM.FlipPlan(tight, 12, 90000, 1).units, 2, "both units: a flip")
-end)
-
-H.test("flip rule: the list price is never under the lowest price the AH allows", function()
-    local FM = Load()
-    local ladder = { { 10, 2 }, { 90, 1 }, { 2000, 20 } } -- 23 listed, the usual price 20s
-    H.eq(FM.FlipPlan(ladder, 23, 2000, 100, 2), nil, "under 90c is under 1s, the lowest price of a single item: no flip")
-    H.eq(FM.FlipPlan(ladder, 23, 2000, 100).sell, 1999, "all three units: listed under 20s")
-end)
-
-H.test("flip rule: on 2,000 generated ladders no listing of others is under a flip's list price", function()
-    local FM = Load()
-    -- a fixed sequence, so every run sees the same ladders
-    local seed = 20261125
-    local function Next(n)
+    local seed = 7
+    local function Rand(n)
         seed = (seed * 1103515245 + 12345) % 2147483648
         return seed % n
     end
-    local flips, limited = 0, 0
-    for i = 1, 2000 do
-        local usual = 2000 + Next(80000)
-        local ladder, price, qty = {}, math.floor(usual * (30 + Next(60)) / 100), 0
-        for level = 1, 3 + Next(8) do
-            local units = 1 + Next(level <= 2 and 4 or 30)
-            ladder[level] = { price, units }
-            qty = qty + units
-            price = price + 1 + math.floor(price * Next(40) / 100)
+    local flips, dips = 0, 0
+    for _ = 1, 2000 do
+        local ladder, price, listed = {}, 1000 + Rand(5000), 0
+        for _ = 1, 1 + Rand(7) do
+            local q = 1 + Rand(6)
+            ladder[#ladder + 1] = { price, q }
+            listed = listed + q
+            price = price + 1 + Rand(3000)
         end
-        local maxUnits = i % 3 == 0 and 1 + Next(6) or nil
-        local maxCost = i % 5 == 0 and ladder[1][1] * (1 + Next(4)) or nil
-        local f = FM.FlipPlan(ladder, qty, usual, 100, maxUnits, maxCost)
-        if f then
+        local usual = 2000 + Rand(6000)
+        local lim = Rand(3) == 0 and { maxUnits = 1 + Rand(6), maxCost = Rand(2) == 0 and 2000 + Rand(20000) or nil } or nil
+        local f = FM.FlipRule(ladder, St(usual, listed, { buyers = 40 + Rand(100) }), lim)
+        if f and f.kind == "under" then
             flips = flips + 1
-            if maxUnits or maxCost then limited = limited + 1 end
-            local cheapest, upToWall = After(ladder, f, f.wall)
-            H.eq(cheapest > f.sell, true, "ladder " .. i .. ": the cheapest listing that stays is above the list price")
-            H.eq(cheapest, f.next, "ladder " .. i .. ": and it is the one named as next")
-            H.eq(f.support, upToWall, "ladder " .. i .. ": the units up to the wall are all listings that stay")
-            H.eq(f.top <= f.sell * (1 - CUT) / (1 + MARGIN), true, "ladder " .. i .. ": the dearest unit bought leaves the margin")
-            H.eq(f.units <= 0.25 * qty, true, "ladder " .. i .. ": at most a quarter of the listed")
-            H.eq(f.sell <= math.floor(usual * 1.1), true, "ladder " .. i .. ": never above 110% of the usual price")
-            if maxUnits then H.eq(f.units <= maxUnits, true, "ladder " .. i .. ": within the units it may buy") end
-            if maxCost then H.eq(f.cost <= maxCost, true, "ladder " .. i .. ": within its gold") end
+            local cheapest, under = After(ladder, f.units, f.sell)
+            H.eq(under, 0, "no unit of others left under the list price")
+            H.eq(cheapest == nil or cheapest > f.sell, true, "the cheapest listing that stays is above it")
+            H.eq(f.top <= f.sell * (1 - CUT) / 1.2, true, "the margin on the dearest unit bought")
+            H.eq(f.sell <= math.floor(1.1 * usual), true, "at most 110% of the usual price")
+        elseif f then
+            dips = dips + 1
+            H.eq(f.top <= f.sell * (1 - CUT) / 1.2, true, "a dip's margin at its target")
+            H.eq(f.sell, math.floor(0.95 * usual), "a dip lists at 95% of usual")
+        end
+        if f and lim then
+            H.eq(f.units <= lim.maxUnits and (not lim.maxCost or f.cost <= lim.maxCost), true, "within the limits")
         end
     end
-    H.eq(flips >= 100, true, "enough of the ladders are flips for the check to mean something (" .. flips .. ")")
-    H.eq(limited >= 20, true, "also with a limit on units or gold (" .. limited .. ")")
+    H.eq(flips > 50, true, "enough Underpriced flips to mean something: " .. flips)
+    H.eq(dips > 10, true, "and dips: " .. dips)
 end)
 
--- FRV-214: the list price is at most 110% of the usual price, or of ref (today's price, the last 2 days') when that is
--- higher, so an item whose price has risen lists under the listing that stays only up to where it sells today; when the
--- cap, not that listing, sets the price, capped and level say so and FM.FlipCapText gives the reason. The report's
--- Thunderwood: usual 4g 37s, today 5g 40s, 2 cheap units, the next listing 4 at 7g; it listed at 4g 81s
-local THUNDERWOOD = { { 29900, 1 }, { 30000, 1 }, { 70000, 4 }, { 75000, 4 } }
-local THUNDERWOOD_USUAL = 43700
-
-H.test("flip rule: the list price follows today's price when it is higher, the cap says why", function()
+H.test("flip rule: what a flip earns, a Dip with its chance of coming back", function()
     local FM = Load()
-    local old = FM.FlipPlan(THUNDERWOOD, 10, THUNDERWOOD_USUAL, 100)
-    H.eq(old.sell, math.floor(THUNDERWOOD_USUAL * 1.1), "without a ref: 110% of the usual price, 4g 80s 70c")
-    H.eq(old.capped, true, "under the 7g that stays because of the cap")
-    H.eq(old.level, THUNDERWOOD_USUAL, "the cap's price is the usual one")
-    local f = FM.FlipPlan(THUNDERWOOD, 10, THUNDERWOOD_USUAL, 100, nil, nil, 54000)
-    H.eq(f.sell, 59400, "today 5g 40s: at most 110% of it, 5g 94s")
-    H.eq(f.units, 2, "it buys the two cheap units")
-    H.eq(f.capped, true, "still under the listing that stays")
-    H.eq(Plain(FM.FlipCapText(f, THUNDERWOOD_USUAL, 54000)),
-        "Under the cheapest listing that stays (7g 0s 0c): a flip lists at most 110% of today's price 5g 40s 0c, an item listed far above it may not sell.",
-        "the reason in the tooltip")
-    -- today at 6g 50s: 110% is above the 7g, the flip lists just under it
-    f = FM.FlipPlan(THUNDERWOOD, 10, THUNDERWOOD_USUAL, 100, nil, nil, 65000)
-    H.eq(f.sell, 69999, "just under the cheapest listing that stays")
-    H.eq(f.capped, nil, "not capped")
-    H.eq(FM.FlipCapText(f, THUNDERWOOD_USUAL, 65000), nil, "no reason needed")
-    -- a ref under the usual price changes nothing
-    f = FM.FlipPlan(THUNDERWOOD, 10, THUNDERWOOD_USUAL, 100, nil, nil, 30000)
-    H.eq(f.sell, old.sell, "the usual price stays the floor of the cap")
-    H.eq(Plain(FM.FlipCapText(f, THUNDERWOOD_USUAL, 30000)):find("of the usual price 4g 37s", 1, true) ~= nil, true,
-        "the reason names the usual price")
+    -- an item: 75% sells at 99s 99c, the rest later at 85% of it, its 7s deposit lost
+    local e, w, chance, hours = FM.FlipOutcome({ kind = "under", sell = 9999 }, false, 700, 2, 8000)
+    local late = 0.85 * 9999 * 0.95 - 700
+    H.eq(math.abs(e - (2 * (0.75 * 9999 * 0.95 + 0.25 * late) - 8000)) < 1e-6, true, "expected")
+    H.eq(math.abs(w - (2 * late - 8000)) < 1e-6, true, "worst: nothing sells in 8h")
+    H.same({ chance, hours }, { 0.75, 0 }, "75% in 8h, listed now")
+    -- a commodity with a quarter of its units at the dip price takes longer: 84% within 2 days, 14 hours
+    local _, _, c2, h2 = FM.FlipOutcome({ kind = "dip", sell = 9500, rp = 6000, atDip = 0.3 }, true, 100, 10, 50000)
+    H.same({ c2, h2 }, { 0.84, 14 }, "the slow wait")
+    local _, _, c3, h3 = FM.FlipOutcome({ kind = "dip", sell = 9500, rp = 6000, atDip = 0.3 }, false, 100, 10, 50000)
+    H.same({ c3, h3 }, { 0.95, 5 }, "an item is never slow")
+end)
+
+---------------------------------------------------------------- the signals
+
+-- A deep record `minutesAgo`: fields by number, base36 where numbers
+local function Record(minutesAgo, fields)
+    local f = {}
+    for k = 1, 22 do f[k] = "" end
+    f[1] = "r" .. B(NOW_MINUTES - minutesAgo)
+    for k, v in pairs(fields) do f[k] = type(v) == "number" and B(v) or v end
+    return table.concat(f, ",")
+end
+
+H.test("flip signals: a record's robust price is one a cheap unit cannot move", function()
+    local FM = Load()
+    local function Robust(fields)
+        local f = { "r1" }
+        for k = 2, 21 do f[k] = fields[k] and B(fields[k]) or "" end
+        return FM.FlipRobust(f)
+    end
+    -- 100 listed: 2 units are needed near the cheapest (2% of them, at least 2)
+    H.eq(Robust({ [2] = 1000, [3] = 100, [5] = 2, [6] = 10, [7] = 1500 }), 1000, "2 within 5%: the cheapest")
+    H.eq(Robust({ [2] = 1000, [3] = 100, [5] = 1, [6] = 2, [7] = 1500 }), 1100, "2 within 20%: 1.1 x the cheapest")
+    H.eq(Robust({ [2] = 1000, [3] = 100, [5] = 1, [6] = 1, [7] = 2200 }), 1200 + 0.3 * 1000, "else 1.2 x + 0.3 of the median above")
+    H.eq(Robust({ [2] = 1000, [3] = 100, [5] = 1, [6] = 1, [7] = 1100 }), 1200, "a median under 1.2 x adds nothing")
+    H.eq(Robust({ [2] = 1000, [3] = 1000, [5] = 15, [6] = 25, [7] = 1500 }), 1100, "1000 listed: 20 are needed")
+    -- your auction is the cheapest: never under the cheapest of others
+    H.eq(Robust({ [2] = 900, [3] = 100, [5] = 5, [6] = 10, [7] = 1500, [8] = 1, [21] = 1000 }), 1000, "others' cheapest")
+    H.eq(Robust({ [3] = 100 }), nil, "no price: none")
+end)
+
+H.test("flip signals: the usual prices, the units listed, the swing and a fresh price from the records", function()
+    local FM, env = Load()
+    FM.ItemStacks = function() return false end
+    FM.Deposit = function(_, n) return 70 * n end
+    local list = {}
+    -- 60 records over the last 5 days, 2h apart: robust price 1g (8 units within 5% of 1g), 40 listed, 3 bought
+    for i = 59, 0, -1 do
+        list[#list + 1] = Record(i * 120 + 30, { [2] = 10000, [3] = 40, [5] = 8, [6] = 20, [7] = 11000, [9] = 120, [10] = 3,
+            [11] = 2, [22] = 3 })
+    end
+    local r = FM.R()
+    r.items["700"] = { d = table.concat(list, ";") }
+    local st = FM.FlipSignals("700", env.clock)
+    H.eq(st.u72, 10000, "u72: the median robust price of the 72h records")
+    H.eq(st.listed72, 40, "the units listed")
+    H.eq(st.swing, 0, "a steady price")
+    H.eq(st.fresh, true, "above 75% of usual within the day")
+    H.eq(st.records, 60, "60 records")
+    -- buyers (the last 72 hours): 3 in an interval of 2h, 36 a day
+    H.eq(math.abs(st.buyers - 36) < 1e-9, true, "36 buyers a day: " .. tostring(st.buyers))
+    H.eq(st.deposit(4, 9500), 70, "the 8h deposit of one unit")
+    H.eq(st.u8d, 10000, "the days of the records give the 8 days' price")
+    -- an unchanged record ("=") is its full record before it; under 24 records the item has no 72h price
+    local few = {}
+    for i = 9, 0, -1 do
+        few[#few + 1] = i % 2 == 1 and Record(i * 120, { [2] = 10000, [3] = 40, [5] = 8 })
+            or ("r" .. B(NOW_MINUTES - i * 120) .. ",=,78")
+    end
+    r.items["701"] = { d = table.concat(few, ";") }
+    local st2 = FM.FlipSignals("701", env.clock)
+    H.same({ st2.records, st2.u72, st2.listed72 }, { 10, nil, 40 }, "10 records (5 unchanged, as their full one): no usual price yet")
+    H.eq(FM.FlipRule({ { 5000, 1 }, { 10000, 5 } }, st2), nil, "and no flip")
+end)
+
+H.test("flip signals: the 8 days' price from rollups where no record is left, others' cheapest where they have it", function()
+    local FM, env = Load()
+    FM.ItemStacks = function() return true end
+    -- the local day of a rollup is the day of its UTC day's noon (as FM.UsualPrice reads it)
+    local utcToday = math.floor((env.clock - FM.EPOCH) / 86400)
+    -- "d<day>,n,nMin,minMin,sumMin,..." with others' fields 11-13 on the second
+    local function Roll(daysAgo, nMin, sumMin, others)
+        local f = { "d" .. B(utcToday - daysAgo), B(nMin), B(nMin), B(1000), B(sumMin), "", "", "", "", "" }
+        if others then f[11], f[12], f[13] = B(others[1]), B(1000), B(others[2]) end
+        return table.concat(f, ",")
+    end
+    FM.R().items["702"] = { r = table.concat({ Roll(2, 4, 4000), Roll(3, 4, 4400, { 4, 6000 }), Roll(4, 2, 2400) }, ";") }
+    local st = FM.FlipSignals("702", env.clock)
+    -- the days: 10s, others' 15s (not 11s), 12s: the median 12s
+    H.eq(st.u8d, 1200, "the median of the days")
+    H.eq(st.commodity, true, "a commodity")
+    H.eq(st.u72, nil, "no records: no 72h price")
+end)
+
+---------------------------------------------------------------- old prices
+
+H.test("flip rule: a row's prices are old after 15 minutes (Underpriced) or an hour (Dip), a newer AH search makes them new", function()
+    local FM, env = Load()
+    local now = env.clock
+    local under = { key = "800", kind = "under", t = now - 14 * 60 }
+    H.eq(FM.FlipStale(under, now), false, "14 minutes: fresh")
+    under.t = now - 15 * 60
+    H.same({ FM.FlipStale(under, now) }, { true, 900, now - 900 }, "15 minutes: old, from then")
+    local dip = { key = "800", kind = "dip", t = now - 59 * 60 }
+    H.eq(FM.FlipStale(dip, now), false, "a Dip at 59 minutes: fresh")
+    dip.t = now - 60 * 60
+    H.eq(FM.FlipStale(dip, now), true, "an hour: old")
+    -- a search of the item after the snapshot (FRV-214)
+    FM.FlipLive = function(key, since) if key == "800" and since < now - 60 then return { t = now - 60 } end end
+    under.t = now - 3600
+    H.same({ FM.FlipStale(under, now) }, { false, 60, now - 60 }, "the search a minute ago: fresh")
+    H.eq(FM.FlipStale({ key = "801" }, now), false, "a row without a time is never old")
+end)
+
+---------------------------------------------------------------- Picks
+
+-- Four deep scan records, 6h apart, 27 bought in each: 108 buyers a day
+local function Buyers()
+    local list = {}
+    for i = 3, 0, -1 do
+        list[#list + 1] = Record(i * 360, { [2] = 10000, [3] = 50, [9] = 360, [10] = 27, [11] = 3, [22] = 27 })
+    end
+    return table.concat(list, ";")
+end
+
+-- The plan of one flip row on its ladder, from a snapshot taken at t (a minute ago by default)
+local function PickPass(row, ladder, t)
+    local FM, env = Load(PICK_FILES)
+    env.GetMoney = function() return 1000000 end
+    FM.Owned = function() return 0, 0, 0 end
+    FM.VendorUnit = function() return nil end
+    FM.IsExcluded = function() return false end
+    FM.SuffixUnknown = function() return false end
+    FM.ItemStacks = function() return false end
+    FM.R().items[row.key] = { d = Buyers() }
+    local qty = 0
+    for _, level in ipairs(ladder) do qty = qty + level[2] end
+    local view = { t = t or env.clock - 60, Get = function(key)
+        if key == row.key then return { ladder = ladder, qty = qty, own = 0 } end
+        return { ladder = { { 10000, 50 } }, qty = 50, own = 0 }
+    end }
+    local out = { flips = { row } }
+    FM.ComputePicks(out, { view = view, sources = { profs = {} }, now = env.clock, nowMinutes = NOW_MINUTES }, function() end)
+    env.FlushTimers()
+    return out.picks[1], out, FM
+end
+
+-- A Dip row as the pass makes it: 3 at 60s and 10 at 65s, the usual price 1g (FM.FlipRule on its signals)
+local function DipRow(FM, t)
+    local st = { u72 = 10000, buyers = 108, listed72 = 13, swing = 0.3, fresh = true, floor = 100 }
+    local ladder = { { 6000, 3 }, { 6500, 10 } }
+    local f = FM.FlipRule(ladder, st)
+    f.key, f.st, f.usual, f.qty, f.own, f.sold12, f.t = "810", st, f.U, 13, 0, 20, t
+    return f, ladder
+end
+
+H.test("flip picks: a Dip buys its batch and waits for the price, its score counts the wait", function()
+    local FM = Load()
+    local row, ladder = DipRow(FM)
+    H.same({ row.kind, row.units, row.sell }, { "dip", 13, 9500 }, "the row: all 13 units of one batch (18), listed at 95s")
+    local pick, out, PFM = PickPass(row, ladder)
+    H.eq(pick ~= nil, true, "a pick, not " .. tostring(out.pickWhy and out.pickWhy["810"]))
+    H.same({ pick.kind, pick.flipKind, pick.listAt }, { "flip", "dip", 9500 }, "a Flip pick of the Dip, listed at 95s")
+    H.eq(pick.steps[2], "wait until the price is " .. PFM.FormatMoney(9500) .. " (estimated 5h, 90% within a day)", "its wait step")
+    H.eq(pick.steps[3] ~= nil and pick.steps[3]:find("^list ") ~= nil, true, "then the listing: " .. tostring(pick.steps[3]))
+    -- the score: the expected profit at its confidence for 8 of the 13 hours its gold is tied up
+    H.eq(math.abs(pick.score - pick.expected * 8 / 13) < 1e-6, true, "score = expected x 8 / (8 + 5)")
+    H.eq(pick.waitHours, 5, "the hours of the wait")
+    -- the plan log names the strategy (FRV-139 reads it)
+    local plans = PFM.R().plans or {}
+    H.eq(plans[#plans] ~= nil and plans[#plans]:match(",dip$") ~= nil, true, "the plan's line ends with it: " .. tostring(plans[#plans]))
+end)
+
+H.test("flip picks: a row with old prices is no pick, the reason says how old", function()
+    local FM, env = Load()
+    local t = env.clock - 2 * 3600
+    local row, ladder = DipRow(FM, t)
+    local _, out = PickPass(row, ladder, t)
+    H.eq(out.picks[1], nil, "no pick")
+    H.eq(out.pickWhy["810"], "its prices are from " .. os.date("%H:%M", t)
+        .. ": too old for a Dip flip (a new scan or an AH search of it helps)", "the reason")
 end)
