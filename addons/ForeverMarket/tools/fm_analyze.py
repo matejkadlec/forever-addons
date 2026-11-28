@@ -1420,6 +1420,8 @@ class FlipSeries:
             B.append(units)
             prev_qty = self.Q[i]
         self.B = B
+        self._signals = {}   # i -> the signals of record i (they do not depend on the constants the sweeps change)
+        self._follows = {}   # the backtest of a listing, the same for each sweep that makes the same row
         self.rolls = {}
         for roll in rolls:
             n, s = roll.get('nOth'), roll.get('sumOth')
@@ -1440,8 +1442,18 @@ class FlipSeries:
             return None
         return bisect.bisect_right(self.T, t) - 1
 
-    def signals(self, i):
-        """FM.FlipSignals as of record i: the signals FM.FlipRule reads"""
+    def signals(self, i, c=FLIP):
+        """FM.FlipSignals as of record i: the signals FM.FlipRule reads (a copy: the caller adds floor); fresh with
+        the dip line of the constants c"""
+        st = self._signals.get(i)
+        if st is None:
+            st = self._signals[i] = self._signals_of(i)
+        out = dict(st)
+        U = st['_U']
+        out['fresh'] = bool(U) and st['_max24'] is not None and st['_max24'] > c['DIP'] * U
+        return out
+
+    def _signals_of(self, i):
         a72, a24 = self.lo(i, 72), self.lo(i, 24)
         rp72 = [p for p in self.RP[a72:i + 1] if p]
         st = {'commodity': self.commodity, 'records': i + 1 - a72}
@@ -1471,8 +1483,8 @@ class FlipSeries:
                 vals.append(v)
         st['u8d'] = statistics.median(vals) if len(vals) >= 3 else None
         st['today'] = _median(todays)
-        U = st['u72'] and (min(st['u72'], st['u8d']) if st['u8d'] is not None else st['u72'])
-        st['fresh'] = bool(U) and any(p and p > FLIP['DIP'] * U for p in self.RP[a24:i + 1])
+        st['_U'] = st['u72'] and (min(st['u72'], st['u8d']) if st['u8d'] is not None else st['u72'])
+        st['_max24'] = max((p for p in self.RP[a24:i + 1] if p), default=None)
         bought = cover = 0.0
         for j in range(a72, i + 1):
             g = self.GAP[j]
@@ -1554,6 +1566,12 @@ class FlipSeries:
         sold (your sell-through), and with 24.5h of records after it the strict count (three 8h listings, each at the
         robust price then less 1c, never above z, a failed unit's deposit lost each time, what is left at half its last
         price; else None)"""
+        key = (t1, n, z, cost, dep_unit)
+        if key not in self._follows:
+            self._follows[key] = self._follow(t1, n, z, cost, dep_unit)
+        return dict(self._follows[key])
+
+    def _follow(self, t1, n, z, cost, dep_unit):
         sold = self.simulate(t1, n, z)
         j8 = self.fwd(self.idx(t1), 8)
         late = min(z, (self.RP[j8] or z) - 1) if j8 is not None else z
@@ -1681,7 +1699,7 @@ def _flip_moments(series, moments, c=FLIP):
             i0 = s.idx(mo['t'] + 60)
             if i0 < 0:
                 continue
-            st = s.signals(i0)
+            st = s.signals(i0, c)
             st['floor'] = 1 if s.commodity else 100
             r, _ = flip_rule(lad, st, c=c)[:2]
             if not r:
@@ -1711,7 +1729,7 @@ def _flip_dips(series, c=FLIP, wait=48):
             lad = s.ladder(i)
             if not lad or not s.RP[i]:
                 continue
-            st = s.signals(i)
+            st = s.signals(i, c)
             st['floor'] = 1 if s.commodity else 100
             r, _ = flip_rule(lad, st, c=c, strategies=('dip',))[:2]
             if not r:
