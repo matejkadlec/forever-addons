@@ -440,6 +440,12 @@ H.test("flip picks: with Exclude dip flips a Dip's units you hold still wait as 
     local pick, out, PFM = PickPass(row, ladder, nil, 13, 8000, "excluded")
     H.eq(pick ~= nil, true, "a pick, not " .. tostring(out.pickWhy and out.pickWhy["810"]))
     H.same({ PFM.PickKind(pick), pick.listAt, pick.invest }, { "swait", 9500, 0 }, "Stock, wait at 95s, nothing bought")
+    -- review round 2: 5 held of a batch of 10, so a Dip pick would buy the rest; with the option nothing is bought
+    pick, out, PFM = PickPass(row, ladder, nil, 5, 8000, "excluded")
+    H.eq(pick ~= nil, true, "a pick, not " .. tostring(out.pickWhy and out.pickWhy["810"]))
+    H.same({ PFM.PickKind(pick), pick.listAt, pick.invest }, { "swait", 9500, 0 }, "5 held: Stock, wait, nothing bought")
+    pick = PickPass(row, ladder, nil, 5, 8000)
+    H.eq(pick ~= nil and PFM.PickKind(pick) == "flip" and pick.invest > 0, true, "without the option the Dip buys the rest")
 end)
 
 H.test("flip picks: an Underpriced row whose listings now make a Dip follows Exclude dip flips", function()
