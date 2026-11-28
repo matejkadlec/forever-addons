@@ -912,7 +912,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
       with "Auto-refresh" on) keeps every set pick with its number and in its place, in the plan or out of
       scope, even when the scan says it is no longer pick #1, and the tab's filters (the profession, the place, a
       maximum, Exclude crafting) do not drop it, nor do the Vendor and Flip tabs' own cuts (a vendor resell that earns
-      under 10c now, a flip at a new price level: it keeps your number with its status icon; a flip with nothing left
+      under 10c now, a flip whose market has too few buyers or too much stock now: it keeps your number with its status icon; a flip with nothing left
       to buy on the AH ends), nor an item that circulates too little now or has no sales known (the formula's room and
       batch: your number is the listing then); a craft's crafts since you set it count toward your number ("Make 3 /
       5", listed with it), a flip's AH purchases since you set it, a vendor resell's units you hold more than then.

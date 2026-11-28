@@ -1774,8 +1774,10 @@ function FM.ComputeTrade(record, onDone)
         end,
         function(done)
             -- the rows of your set picks the Vendor and Flip tabs left out (FRV-188, review round 2 of PR 90): a vendor
-            -- resell under the tab's 10c profit or without buyers or a usual price, a flip at a new price level, keeps your
-            -- number (its status says how it does); trade/Picks.lua's SetCandidate reads them (setFrom), no tab shows them.
+            -- resell under the tab's 10c profit or without buyers or a usual price, a flip the market's gates leave out
+            -- (FM.FlipRule with lim.any, FRV-135: a usual price under 20c, few buyers, stock, the batch, a Dip's fresh /
+            -- flood / swing), keeps your number (its status says how it does); trade/Picks.lua's SetCandidate reads them
+            -- (setFrom), no tab shows them.
             -- A flip with no flip left on the AH at all gets none: it ends (nothing could be bought)
             local have, rows = {}, {}
             for _, row in ipairs(out.vendor) do have["vendor:" .. row.key] = true end
