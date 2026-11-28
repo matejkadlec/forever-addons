@@ -462,9 +462,14 @@ local function ReadSoftTarget(way)
     end
 end
 
--- A nameplate came: does it name a camp feature that is a unit (the Engineering bots may be)?
+-- A nameplate came: does it name a camp feature that is a unit or an object (the Engineering bots may be)? Only a
+-- game object's or a creature's plate counts: a player or a pet can be named like a camp feature
 local function OnNamePlateAdded(unit)
-    if not ns.GetDB().enabled or IsSecret(unit) or type(unit) ~= "string" or not UnitName then
+    if not ns.GetDB().enabled or IsSecret(unit) or type(unit) ~= "string" or not (UnitName and UnitGUID) then
+        return
+    end
+    local okGUID, guid = pcall(UnitGUID, unit)
+    if not okGUID or IsSecret(guid) or not ns.GUIDInfo(guid) then
         return
     end
     local ok, name = pcall(UnitName, unit)

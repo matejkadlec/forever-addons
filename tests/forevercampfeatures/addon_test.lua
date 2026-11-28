@@ -775,11 +775,14 @@ end)
 -- Faster detection, timing, many finds, the arrow (FRV-262 to FRV-265)
 --------------------------------------------------------------------------------
 
--- The soft target and the nameplates as the test sets them: env.softGUID / env.softName, env.plateNames[unit]
+-- The soft target and the nameplates as the test sets them: env.softGUID / env.softName, env.plateNames[unit] and
+-- env.plateGUIDs[unit] (a creature's GUID unless the test gives one)
 local function FakeUnits(env)
     env.plateNames = {}
+    env.plateGUIDs = {}
     env.UnitGUID = function(unit)
         if unit == "softinteract" then return env.softGUID end
+        if env.plateNames[unit] then return env.plateGUIDs[unit] or "Creature-0-3299-0-12-1300050-0000A1B2C3" end
         return "Player-6842-00CB83C3"
     end
     env.UnitName = function(unit)
@@ -898,6 +901,17 @@ H.test("nameplates: a nameplate that names a camp feature alerts in sight (FRV-2
     H.eq(ns.Known()[1].source, "hover", "in sight from where you stand")
     H.eq(seen.waypoints[1].title, "Repair Bot (seen from here)", "its waypoint says so")
     H.eq(#seen.sent, 0, "not shared")
+    -- a player or a pet named like a camp feature is no find
+    env.plateNames.nameplate3, env.plateGUIDs.nameplate3 = "Loom", "Player-6842-00CB83C9"
+    env.FireEvent("NAME_PLATE_UNIT_ADDED", "nameplate3")
+    env.plateNames.nameplate4, env.plateGUIDs.nameplate4 = "Lodestone", "Pet-0-3299-0-12-416-0100A1B2C3"
+    env.FireEvent("NAME_PLATE_UNIT_ADDED", "nameplate4")
+    -- a secret GUID cannot tell what it is
+    local secret = {}
+    env.issecretvalue = function(value) return value == secret end
+    env.plateNames.nameplate5, env.plateGUIDs.nameplate5 = "Greenhouse", secret
+    env.FireEvent("NAME_PLATE_UNIT_ADDED", "nameplate5")
+    H.eq(#ns.Known(), 1, "only the bot")
 end)
 
 H.test("many finds: three lines by priority, a smaller line for the rest, one sound (FRV-265)", function()

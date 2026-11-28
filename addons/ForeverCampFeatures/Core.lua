@@ -591,8 +591,9 @@ function ns.CleanTimings(list, objectsByKey, max)
     return kept
 end
 
--- A unit's GUID read: its type ("GameObject", "Creature", ...) and the object's or creature's ID (the sixth field,
--- "GameObject-0-<server>-<instance>-<zone>-<ID>-<spawn>"); nil for anything else
+-- A unit's GUID read: its type ("GameObject", "Creature" or "Vehicle", what a camp feature can be) and the object's
+-- or creature's ID (the sixth field, "GameObject-0-<server>-<instance>-<zone>-<ID>-<spawn>"); nil for anything else,
+-- players and pets among them (a pet or a player can be named like a camp feature)
 function ns.GUIDInfo(guid)
     if type(guid) ~= "string" then
         return nil
@@ -602,7 +603,7 @@ function ns.GUIDInfo(guid)
         fields[#fields + 1] = field
     end
     local kind = fields[1]
-    if kind ~= "GameObject" and kind ~= "Creature" and kind ~= "Vehicle" and kind ~= "Pet" then
+    if kind ~= "GameObject" and kind ~= "Creature" and kind ~= "Vehicle" then
         return nil
     end
     return kind, tonumber(fields[6])
