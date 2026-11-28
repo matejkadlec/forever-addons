@@ -6,12 +6,14 @@ You can use another player's camp object when you know the recipe that needs it 
 
 ## How it finds objects
 
-The game gives AddOns no list of the objects around you, so the AddOn learns about them in three ways. Each has its limits.
+The game gives AddOns no list of the objects around you, so the AddOn learns about them in several ways. Each reports a camp feature as soon as the game lets the AddOn know about it (the AddOn looks 4 times a second), and each has its limits.
 
 | Way | Range | What it needs | Limits |
 | --- | --- | --- | --- |
 | **In range** | Where you stand | A recipe you know that needs the object nearby ("Requires: Iron Oven") | Only objects a recipe of yours needs; open each profession window once so the AddOn learns your recipes. Anvils are skipped: a city anvil answers the same |
-| **Hover** | As far as you can see | Point your cursor at the object | The game tells the AddOn the object's name, not where it is, so the place shown, and the TomTom waypoint ("Tanning Rack (seen from here)"), is where you stood; finding the object in range later moves the waypoint to the exact place. Anvils are skipped here too |
+| **Soft target** | The game's interact range | The game's interact key switched on (in its Controls options), or a gamepad | Only camp features you can interact with, and only the one the game offers you; nothing to point at. The AddOn changes no game setting. Counts as in range |
+| **Hover** | As far as you can see | Point your cursor at the object | The game tells the AddOn the object's name, not where it is, so the place shown, and the TomTom waypoint ("Tanning Rack (seen from here)"), is where you stood; finding the object in range later moves the waypoint to the exact place. A name the game is still loading is read the moment it arrives, and an object that comes under a cursor you do not move (you walk or turn the camera) is found too. Anvils are skipped here too |
+| **Nameplates** | As far as nameplates show | A camp feature that is a unit (the Engineering bots may be), with its kind of nameplates shown | Counts as in sight, like a hover |
 | **Shared** | The whole zone and beyond | Other players who run the AddOn | Only what others placed or found in range |
 
 When you place a camp object yourself, or find one in range, the AddOn sends it to the other players who run the AddOn (see Privacy below); an object you stay in range of goes out again every 5 minutes, for players who arrive later.
@@ -22,10 +24,25 @@ For an object in your current zone:
 
 - A text on a grey rounded background, a quarter of the screen above its center (above your character), for example `Iron Oven at 38.5, 73.6, Ironforge`, with the distance and the age for a shared one; the font, its size, both colors and the place can be changed in the settings
 - A sound, Raid Warning unless you pick another one of the game's sounds in the settings
-- With TomTom: a waypoint on it, with its pins on the minimap and the world map and, unless you switch "TomTom waypoint arrows" off, TomTom's arrow. Without TomTom: the coordinates in the chat. An object found by hovering gets its waypoint where you stood: the game only tells the AddOn that much. TomTom removes a waypoint by itself when you arrive at it (its "Clear waypoint distance"), and drops these waypoints at a `/reload`: the AddOn then sets them again for the objects it still knows, without an alert and without moving the arrow
+- With TomTom: a waypoint on it, with its pins on the minimap and the world map. Without TomTom: the coordinates in the chat. An object found by hovering gets its waypoint where you stood: the game only tells the AddOn that much. TomTom removes a waypoint by itself when you arrive at it (its "Clear waypoint distance"), and drops these waypoints at a `/reload`: the AddOn then sets them again for the objects it still knows, without an alert and without moving the arrow
 - The same object alerts once for as long as it is known, also when you leave its zone and come back ("Alert me only once per feature", on by default). It alerts again when it moved. With the option off it also alerts again every time you come back to its zone. A `/reload` keeps what has alerted, unless you check "Reset on reload". An object that expired is dropped and its waypoint removed
 
 Placing an object does not alert you at once; finding it in range or by hovering it does, like any other object.
+
+### Many camp features at once
+
+Every camp feature has a fixed priority, from 1 (the highest) to 3:
+
+- **1:** the Iron Oven, the Master Forge, the Arcane Forge (recipes need them nearby) and every other profession's skill 300 feature (Alchemy Laboratory, Anarchist's Workbench, Plague Doctor's Laboratory, Fishing Hut, Seed Hybridizer, Sewing Machine, Molten Foundry, Trapper's Workbench, Loom)
+- **2:** the skill 140 features (Fermenter, Anvil, Arcane Salvager, Repair Bot, Toxin Study, Fishing Rack, Greenhouse, Tanning Rack, Rock Garden, Field Guide, Spinning Wheel), the Expert Campfire and Cookie's Feast
+- **3:** the skill 20 features (Mana Well, Sharpening Wheel, Enchanted Lute, Reagent Bot, First Aid Kit, Fish Bowl, Incense Candle, Camp Tent, Lodestone, Camp Chair, Faction Banner), the Basic and the Journeyman Campfire
+
+In a big camp:
+
+- At most 3 alert lines show, the highest priority on top, then the newest. With more, a smaller line under them says `... and 2 more Camp Features`; when a line above ends, the next one moves up, and the line disappears when none are left
+- A burst of finds (each less than 1.5 seconds after the one before) plays the sound once
+- Without TomTom the chat gets the same: the 3 highest of a burst and one `... and X more Camp Features` line, printed together when the burst is over
+- Every find keeps its TomTom waypoint. Unless you switch "TomTom waypoint arrows" off, TomTom's arrow points to the highest-priority find of your zone, then the nearest one, then the newest: a lower-priority find never takes the arrow from a higher one. When you reach the arrow's camp feature, remove its waypoint or it expires, the arrow moves to the next one by the same rule
 
 ## Privacy
 
@@ -47,6 +64,7 @@ Disabling or deleting the AddOn does not leave the channel by itself: the game k
 | `/fcf options` | Opens the settings |
 | `/fcf debug` | Prints what each way of finding objects sees right now, and what TomTom did with the last waypoint (for bug reports) |
 | `/fcf debug objects` | Prints every camp object with its item and placement spell |
+| `/fcf debug timing` | Switches timing on or off: each alert then prints how fast it came and when each way noticed the object (the last 20 are kept) |
 | `/fcf help` | Shows the commands |
 | `/jfa` | Lists the Jim's Forever AddOns you have loaded, with their versions |
 
@@ -56,7 +74,7 @@ Disabling or deleting the AddOn does not leave the channel by itself: the game k
 
 - Enable the AddOn
 - Alerts: the text in the middle of the screen, the sound, and a TomTom waypoint instead of the coordinates in the chat (each on by default)
-  - "TomTom waypoint arrows" (on by default), under the waypoint option: the waypoint also takes TomTom's arrow; off leaves the arrow alone. A red note next to it tells you when TomTom's own arrow is disabled, because TomTom then shows none
+  - "TomTom waypoint arrows" (on by default), under the waypoint option: TomTom's arrow points to the highest-priority camp feature of your zone (see Many camp features at once); off leaves the arrow alone. A red note next to it tells you when TomTom's own arrow is disabled, because TomTom then shows none
   - "Alert me only once per feature" (on by default): a camp feature that alerted stays quiet for as long as it is known, also when you come back to its zone. "Reset on reload" under it (off by default) lets every known feature alert once more after a `/reload` or a login
   - Sound: a list of every sound of the game, A-Z, that scrolls; picking one plays it, resting the mouse on one plays it after a moment, and the ▶ button next to it plays the chosen one. Default: Raid Warning. Greyed out while "Sound" is off
   - Under the text: Font (the game's fonts, plus LibSharedMedia's when another AddOn loaded it), Size (10-40, default 20), Text color, Background (color and opacity; opacity 0 shows no background; default grey at 50%). Move shows the alerts as a preview you drag anywhere; Done (or a right-click on the preview) keeps the place, Reset position puts it back a quarter of the screen above the center. Test shows a sample alert. All greyed out while the text is off
@@ -71,6 +89,7 @@ Disabling or deleting the AddOn does not leave the channel by itself: the game k
 - Only English texts so far; every text is in `Locale.lua`, ready for translations
 - Object names are read from your game client for every object whose recipe or item the AddOn knows, so hover and in range work in any client language; the Fishing, Herbalism, Mining and Skinning objects are matched by their English names for now
 - The in-range check pauses in combat; whatever the game hides from AddOns (secret values) is skipped, never read
+- The AddOn never changes a game setting: the soft target works only when you switched the interact key on yourself (or play with a gamepad), and the nameplates only for the nameplates you show
 - TomTom is optional
 - The AddOn shares a small piece of code with the other Jim's Forever AddOns, so with one of them or several you get, once:
   - A minimap button "Jim's Forever AddOns" (an orange J): a click opens their overview page in the settings, a right-click a menu of their settings pages; drag it around the minimap's edge, or let MinimapButtonButton collect it. "Show minimap button" on the overview page (`Esc -> Options -> AddOns -> Jim's Forever AddOns`) hides it

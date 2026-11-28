@@ -4,19 +4,25 @@ local _, ns = ...
 -- center (font, size, colors and place come from the settings), and a sound picked from the game's sounds (each
 -- can be switched off), then a TomTom waypoint when TomTom is loaded, else the coordinates in the chat (a hover
 -- find's waypoint is where you stood: the game only gives your own position then). Only the AddOn's own frames
--- are drawn on; TomTom is called through its public AddWaypoint / IsValidWaypoint / RemoveWaypoint, and its own
--- arrow switch is only read.
+-- are drawn on; TomTom is called through its public AddWaypoint / IsValidWaypoint / RemoveWaypoint /
+-- SetCrazyArrow, and its own arrow switch is only read.
+-- Many finds at once (FRV-265): at most three lines show, by priority (Data.lua) and then the newest, with a smaller
+-- line under them for the rest; a burst of finds (each less than BURST_GAP after the one before) plays the sound
+-- once and prints its chat lines together when it ends, three by priority and one for the rest. The arrow
+-- (FRV-264) points to the highest-priority find of your zone whose waypoint TomTom holds, then the nearest, then
+-- the newest: chosen again at every alert and when its find ends, never by a waypoint itself.
 
 local L = ns.L
 
 local ipairs = ipairs
 local pairs = pairs
 local math_ceil = math.ceil
+local math_floor = math.floor
+local math_max = math.max
 local math_min = math.min
 local pcall = pcall
 local string_format = string.format
 local string_lower = string.lower
-local table_insert = table.insert
 local table_remove = table.remove
 local table_sort = table.sort
 local tostring = tostring
@@ -24,8 +30,13 @@ local type = type
 local GetTime = GetTime
 local time = time
 
--- At most this many alerts show at once, newest on top
+-- At most this many alerts show at once, the highest priority on top, then the newest; a smaller line under them
+-- counts the rest, its text this much of the alerts' size
 local MAX_LINES = 3
+local MORE_SCALE = 0.75
+local MORE_MIN_SIZE = 8
+-- Alerts that come less than this many seconds after the one before are one burst: one sound, one set of chat lines
+local BURST_GAP = 1.5
 local SHOW_SECONDS = 6
 local FADE_SECONDS = 1.5
 -- Room between a text and the edge of its background, and between two alerts
@@ -150,14 +161,18 @@ frame:SetClampedToScreen(true)
 frame:SetDontSavePosition(true)
 frame:Hide()
 
--- Shown alerts: { text, shownAt }, newest first
+-- Active alerts: { text, at (GetTime), priority, seq }, in the order they show (ns.AlertBefore); the first
+-- MAX_LINES show, the rest are counted on the line under them
 local messages = {}
+-- The number of the last alert (ties of the same moment: the later one is newer)
+local seq = 0
 -- Move mode: the boxes show a sample and a hint, stay, and can be dragged
 local moving = false
 local dragging = false
 
+-- The MAX_LINES alert boxes, then the smaller box of the "... and X more" line
 local boxes = {}
-for index = 1, MAX_LINES do
+for index = 1, MAX_LINES + 1 do
     -- the game's tooltip background: rounded corners, tinted with the background color of the settings
     local box = CreateFrame("Frame", nil, frame, "TooltipBackdropTemplate")
     box:SetSize(200, 40)
@@ -252,17 +267,18 @@ function ns.UpdateAlertStrata()
     frame:SetFrameStrata(onTop and "FULLSCREEN_DIALOG" or "HIGH")
 end
 
--- Fill the boxes: in Move mode a sample alert and the hint, else the shown alerts; the holder takes the newest
--- box's size (the area that is dragged and kept on the screen)
+-- Fill the boxes: in Move mode a sample alert and the hint, else the first MAX_LINES alerts and the line for the
+-- rest; the holder takes the top box's size (the area that is dragged and kept on the screen)
 local function Layout()
     local texts = {}
     if moving then
         texts[1] = AlertText(SampleEntry())
         texts[2] = L.MOVE_HINT
     else
-        for index, message in ipairs(messages) do
-            texts[index] = message.text
+        for index = 1, math_min(MAX_LINES, #messages) do
+            texts[index] = messages[index].text
         end
+        texts[MAX_LINES + 1] = ns.MoreText(#messages - MAX_LINES)
     end
     for index, box in ipairs(boxes) do
         local text = texts[index]
@@ -292,7 +308,7 @@ local function FadeAlerts()
     local now = GetTime()
     local removed = false
     for index = #messages, 1, -1 do
-        if now - messages[index].shownAt >= SHOW_SECONDS + FADE_SECONDS then
+        if now - messages[index].at >= SHOW_SECONDS + FADE_SECONDS then
             table_remove(messages, index)
             removed = true
         end
@@ -300,8 +316,9 @@ local function FadeAlerts()
     if removed then
         Layout()
     end
-    for index, message in ipairs(messages) do
-        local age = now - message.shownAt
+    -- the shown alerts fade by their own age, the line for the rest stays until it is gone
+    for index = 1, math_min(MAX_LINES, #messages) do
+        local age = now - messages[index].at
         local alpha = 1
         if age > SHOW_SECONDS then
             alpha = 1 - (age - SHOW_SECONDS) / FADE_SECONDS
@@ -312,12 +329,11 @@ end
 
 frame:SetScript("OnUpdate", FadeAlerts)
 
--- Show one line of text on the screen
-local function ShowText(text)
-    table_insert(messages, 1, { text = text, shownAt = GetTime() })
-    while #messages > MAX_LINES do
-        table_remove(messages)
-    end
+-- Show one line of text on the screen: it takes its place among the active alerts by its priority
+local function ShowText(text, priority)
+    seq = seq + 1
+    messages[#messages + 1] = { text = text, at = GetTime(), priority = priority or ns.LOWEST_PRIORITY, seq = seq }
+    table_sort(messages, ns.AlertBefore)
     PlaceFrame()
     Layout()
 end
@@ -331,10 +347,12 @@ function ns.ApplyAlertStyle()
     local background = ns.GetStyle("alertBackground")
     local path = ns.GetStyle("alertFont")
     local defaultPath, flags = DefaultFont()
-    for _, box in ipairs(boxes) do
+    for index, box in ipairs(boxes) do
         local fontString = box.text
-        if not TrySetFont(fontString, path, size, flags) then
-            TrySetFont(fontString, defaultPath, size, flags)
+        -- the line for the rest is smaller
+        local boxSize = index > MAX_LINES and math_max(MORE_MIN_SIZE, math_floor(size * MORE_SCALE + 0.5)) or size
+        if not TrySetFont(fontString, path, boxSize, flags) then
+            TrySetFont(fontString, defaultPath, boxSize, flags)
         end
         fontString:SetTextColor(color.r, color.g, color.b, 1)
         fontString:SetShadowColor(0, 0, 0, 1)
@@ -408,6 +426,19 @@ function ns.SetMoving(on)
     if ns.RefreshSettingsPanel then
         ns.RefreshSettingsPanel()
     end
+end
+
+-- The texts on the screen now, top to bottom (the alerts, then the line for the rest): what the tests read
+function ns.ShownAlertTexts()
+    local texts = {}
+    if frame:IsShown() then
+        for _, box in ipairs(boxes) do
+            if box:IsShown() then
+                texts[#texts + 1] = box.text:GetText()
+            end
+        end
+    end
+    return texts
 end
 
 -- True while Move shows the preview
@@ -509,6 +540,10 @@ end
 local waypoints = {}
 -- The last time a waypoint was asked for: { at, name, result } (/fcf debug)
 local lastWaypoint
+-- The find the AddOn last put on TomTom's arrow, and true when its waypoint went (removed, expired) so the next
+-- check picks the next one
+local arrowEntry
+local arrowLost = false
 
 -- Keep what the last waypoint request came to
 local function NoteWaypoint(entry, result)
@@ -528,6 +563,10 @@ end
 function ns.RemoveWaypoint(entry)
     local waypoint = waypoints[entry]
     waypoints[entry] = nil
+    if entry == arrowEntry then
+        arrowEntry = nil
+        arrowLost = true
+    end
     if waypoint and TomTom and type(TomTom.RemoveWaypoint) == "function" then
         pcall(TomTom.RemoveWaypoint, TomTom, waypoint.uid)
     end
@@ -549,15 +588,82 @@ local function IsCurrent(waypoint, entry)
     return waypoint.x == entry.x and waypoint.y == entry.y and waypoint.title == WaypointTitle(entry)
 end
 
+-- TomTom's profile table (TomTom.profile, else its database's), or nil
+local function TomTomProfile()
+    local profile = TomTom.profile
+    if type(profile) ~= "table" and type(TomTom.db) == "table" then
+        profile = TomTom.db.profile
+    end
+    return type(profile) == "table" and profile or nil
+end
+
+-- True when the AddOn may point TomTom's arrow: TomTom has the call, and both options are on
+local function MayPointArrow()
+    local db = ns.GetDB()
+    return db.waypoint and db.waypointArrow and HasTomTom() and type(TomTom.SetCrazyArrow) == "function"
+end
+
+-- Put an entry's waypoint on TomTom's arrow (with TomTom's own arrival distance, as its AddWaypoint does)
+local function PointArrow(entry)
+    local waypoint = waypoints[entry]
+    if not waypoint then
+        return
+    end
+    local profile = TomTomProfile()
+    local arrival = profile and type(profile.arrow) == "table" and profile.arrow.arrival
+    -- TomTom compares the distance with it every frame, so it is never nil (15 yards is TomTom's default)
+    local ok = pcall(TomTom.SetCrazyArrow, TomTom, waypoint.uid, type(arrival) == "number" and arrival or 15,
+        waypoint.title)
+    if ok then
+        arrowEntry = entry
+        arrowLost = false
+    end
+end
+
+-- Point the arrow at the best find of your zone whose waypoint TomTom holds: the highest priority, then the
+-- nearest, then the newest (ns.PickArrowTarget). A lower one never takes it from a higher one; the arrow is set
+-- only when the best one changed, so a target the player picked in TomTom stays until a better find comes
+function ns.UpdateArrow()
+    if not MayPointArrow() then
+        return
+    end
+    local zone = ns.CurrentZone()
+    local candidates = {}
+    for entry, waypoint in pairs(waypoints) do
+        if entry.map == zone and ns.IsEntryShown(entry) and IsHeld(waypoint.uid) then
+            candidates[#candidates + 1] = { entry = entry, priority = ns.PriorityOf(entry.key, ns.OBJECT_BY_KEY),
+                distance = ns.DistanceTo(entry) }
+        end
+    end
+    local best = ns.PickArrowTarget(candidates)
+    if best and best.entry ~= arrowEntry then
+        PointArrow(best.entry)
+    end
+end
+
+-- At every check: when the arrow's find is gone (TomTom removed its waypoint on arrival, the player removed it,
+-- it expired), the arrow moves to the next one by the same rule
+function ns.CheckArrow()
+    if arrowEntry and not (waypoints[arrowEntry] and HasTomTom() and IsHeld(waypoints[arrowEntry].uid)) then
+        arrowEntry = nil
+        arrowLost = true
+    end
+    if arrowLost then
+        arrowLost = false
+        ns.UpdateArrow()
+    end
+end
+
 -- Make sure an entry has its TomTom waypoint, set as /way does; true when TomTom holds one for it afterwards.
 -- The one set before counts while TomTom still has it; one TomTom removed, or one whose entry got its exact
--- place since, is set again. With "TomTom waypoint arrows" on it also takes TomTom's arrow, else (and when
--- quiet: a waypoint set again after a /reload) the arrow is left alone
-local function EnsureWaypoint(entry, quiet)
+-- place since, is set again. A waypoint never takes TomTom's arrow by itself (ns.UpdateArrow picks the arrow's
+-- find); one that was on the arrow and is set again in its new place keeps it
+local function EnsureWaypoint(entry)
     if not HasTomTom() then
         return false
     end
     local waypoint = waypoints[entry]
+    local hadArrow = entry == arrowEntry
     if waypoint then
         if IsCurrent(waypoint, entry) and IsHeld(waypoint.uid) then
             NoteWaypoint(entry, L.DEBUG_WAYPOINT_KEPT)
@@ -571,12 +677,15 @@ local function EnsureWaypoint(entry, quiet)
         persistent = false,
         minimap = true,
         world = true,
-        crazy = not quiet and ns.GetDB().waypointArrow == true,
+        crazy = false,
         from = ns.ADDON_FULL_NAME
     })
     if ok and type(uid) == "table" then
         waypoints[entry] = { uid = uid, x = entry.x, y = entry.y, title = title }
         NoteWaypoint(entry, L.DEBUG_WAYPOINT_SET)
+        if hadArrow and MayPointArrow() then
+            PointArrow(entry)
+        end
         return true
     end
     NoteWaypoint(entry, ok and L.DEBUG_WAYPOINT_REFUSED or string_format(L.DEBUG_WAYPOINT_ERROR, tostring(uid)))
@@ -606,7 +715,7 @@ function ns.RestoreWaypoints(entries, isShown)
     end
     for _, entry in ipairs(entries) do
         if entry.alerted and not entry.placedByYou and not waypoints[entry] and isShown(entry) then
-            EnsureWaypoint(entry, true)
+            EnsureWaypoint(entry)
         end
     end
 end
@@ -630,6 +739,12 @@ function ns.DebugWaypointLines()
     lines[#lines + 1] = string_format(L.DEBUG_TOMTOM, HasTomTom() and L.DEBUG_LOADED or L.DEBUG_NOT_LOADED,
         OnOff(db.waypoint), OnOff(db.waypointArrow), arrow == nil and L.DEBUG_UNKNOWN or OnOff(arrow))
     lines[#lines + 1] = string_format(L.DEBUG_WAYPOINTS_HELD, set, held)
+    local target = L.DEBUG_ARROW_NONE
+    if arrowEntry then
+        target = string_format(L.DEBUG_ARROW_TARGET, ns.ObjectName(ns.OBJECT_BY_KEY[arrowEntry.key]),
+            ns.PriorityOf(arrowEntry.key, ns.OBJECT_BY_KEY))
+    end
+    lines[#lines + 1] = string_format(L.DEBUG_ARROW, target)
     if lastWaypoint then
         lines[#lines + 1] = string_format(L.DEBUG_WAYPOINT_LAST, ns.FormatAge(GetTime() - lastWaypoint.at),
             lastWaypoint.name, lastWaypoint.result)
@@ -639,19 +754,51 @@ function ns.DebugWaypointLines()
     return lines
 end
 
--- Alert one entry: text, sound, then its waypoint, or the coordinates in the chat when the option is off, TomTom
--- is not loaded or TomTom did not take it
+-- The burst of alerts going on: the time of its last alert (GetTime), how many alerts it had, and its chat lines
+-- ({ text, priority, at, seq }) waiting for its end
+local burst = { last = nil, count = 0, chat = {} }
+
+-- The burst is over (BURST_GAP after its last alert): its chat lines, three by priority and one for the rest.
+-- Each alert asks for this with its number; only the last one's call finds no newer alert and prints
+local function EndBurst(count)
+    if count ~= burst.count or #burst.chat == 0 then
+        return
+    end
+    for _, line in ipairs(ns.BurstLines(burst.chat, MAX_LINES)) do
+        ns.Print(line)
+    end
+    burst.chat = {}
+end
+
+-- Alert one entry: text (in its place by priority), the sound with the first alert of a burst, then its waypoint
+-- and the arrow, or the coordinates in the chat (at the burst's end) when the option is off, TomTom is not loaded
+-- or TomTom did not take it
 function ns.ShowAlert(entry)
     local db = ns.GetDB()
+    local now = GetTime()
+    local firstOfBurst = burst.last == nil or now - burst.last >= BURST_GAP
+    burst.last = now
+    burst.count = burst.count + 1
+    ns.NoteAlert(entry)
     local text = AlertText(entry)
+    local priority = ns.PriorityOf(entry.key, ns.OBJECT_BY_KEY)
     if db.alertText then
-        ShowText(text)
+        ShowText(text, priority)
     end
-    if db.alertSound then
+    if db.alertSound and firstOfBurst then
         PlayAlertSound()
     end
-    if not (db.waypoint and EnsureWaypoint(entry)) then
-        ns.Print(text)
+    if db.waypoint and EnsureWaypoint(entry) then
+        ns.UpdateArrow()
+    else
+        seq = seq + 1
+        burst.chat[#burst.chat + 1] = { text = text, priority = priority, at = now, seq = seq }
+    end
+    if #burst.chat > 0 then
+        local count = burst.count
+        C_Timer.After(BURST_GAP, function()
+            EndBurst(count)
+        end)
     end
 end
 
@@ -660,7 +807,7 @@ function ns.ShowTestAlert()
     -- the preview of Move would hide it
     ns.SetMoving(false)
     local text = AlertText(SampleEntry()) .. " " .. L.TEST_SUFFIX
-    ShowText(text)
+    ShowText(text, ns.PriorityOf("ironoven", ns.OBJECT_BY_KEY))
     if ns.GetDB().alertSound then
         PlayAlertSound()
     end

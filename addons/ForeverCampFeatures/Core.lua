@@ -4,8 +4,9 @@ local L = ns.L
 
 -- Pure logic without game calls (tests/forevercampfeatures/ runs it outside the client): the shared message
 -- format and its validation, the rate limit per sender, the list of known objects (merging, expiry, alerting
--- once), distances, the texts of coordinates, ages and distances, the checks of the alert's sound and look, and
--- the match of the settings' feature search.
+-- once), distances, the texts of coordinates, ages and distances, the checks of the alert's sound and look, the
+-- match of the settings' feature search, the priorities (the order of the alerts, the arrow's target), the
+-- timing records of /fcf debug timing and the read of a unit's GUID.
 
 local math_floor = math.floor
 local math_max = math.max
@@ -405,4 +406,204 @@ function ns.CleanPosition(value)
         return { x = value.x, y = value.y }
     end
     return nil
+end
+
+--------------------------------------------------------------------------------
+-- Priorities: the order of the alerts and the TomTom arrow's target (FRV-263 to FRV-265)
+--------------------------------------------------------------------------------
+
+-- An object's priority, 1 (highest) to the lowest (Data.lua); objectsByKey maps keys to objects
+function ns.PriorityOf(key, objectsByKey)
+    local object = objectsByKey and objectsByKey[key]
+    if object and type(object.priority) == "number" then
+        return object.priority
+    end
+    return ns.LOWEST_PRIORITY or 3
+end
+
+-- True when alert a goes above alert b: the higher priority (the lower number) first, then the newer one (the later
+-- time, then the later number in the order they came). An alert is { priority, at, seq }
+function ns.AlertBefore(a, b)
+    if a.priority ~= b.priority then
+        return a.priority < b.priority
+    end
+    if a.at ~= b.at then
+        return a.at > b.at
+    end
+    return a.seq > b.seq
+end
+
+-- The line under the shown alerts: "... and 4 more Camp Features", "... and 1 more Camp Feature", nil for none
+function ns.MoreText(count)
+    if type(count) ~= "number" or count < 1 then
+        return nil
+    end
+    if count == 1 then
+        return L.ALERT_MORE_ONE
+    end
+    return string_format(L.ALERT_MORE, count)
+end
+
+-- The chat lines of a burst of alerts ({ text, priority, at, seq }): the max first in the order of AlertBefore, then
+-- one line for the rest
+function ns.BurstLines(alerts, max)
+    local sorted = {}
+    for index, alert in ipairs(alerts) do
+        sorted[index] = alert
+    end
+    table_sort(sorted, ns.AlertBefore)
+    local lines = {}
+    for index = 1, math_min(max, #sorted) do
+        lines[index] = sorted[index].text
+    end
+    local more = ns.MoreText(#sorted - #lines)
+    if more then
+        lines[#lines + 1] = more
+    end
+    return lines
+end
+
+-- True when candidate a takes the arrow before b: the higher priority, then the nearer one (no distance is the
+-- farthest), then the newer one (its entry's time), then the key (so equal finds never take turns)
+local function ArrowBefore(a, b)
+    if a.priority ~= b.priority then
+        return a.priority < b.priority
+    end
+    local da, db = a.distance or math.huge, b.distance or math.huge
+    if da ~= db then
+        return da < db
+    end
+    if a.entry.time ~= b.entry.time then
+        return a.entry.time > b.entry.time
+    end
+    return a.entry.key < b.entry.key
+end
+
+-- The find the TomTom arrow points to; candidates are { entry, priority, distance (yards or nil) }; nil for none
+function ns.PickArrowTarget(candidates)
+    local best
+    for _, candidate in ipairs(candidates) do
+        if not best or ArrowBefore(candidate, best) then
+            best = candidate
+        end
+    end
+    return best
+end
+
+--------------------------------------------------------------------------------
+-- Measuring how fast an object alerts (/fcf debug timing, FRV-262)
+--------------------------------------------------------------------------------
+
+-- The ways that notice an object, in the order /fcf debug prints them
+ns.WAYS = { "cursor", "data", "poll", "soft", "plate", "range", "placed", "shared" }
+
+-- Seconds with two decimals
+local function Round(seconds)
+    return math_floor(seconds * 100 + 0.5) / 100
+end
+
+-- Note that a way noticed an object at a moment (GetTime); notices is a table kept by the caller, key -> notice.
+-- A notice older than keep seconds since its last sighting starts again. A way that comes after the alert is added
+-- to the alert's record, so the record shows every way and when it came
+function ns.AddNotice(notices, key, way, at, keep)
+    local notice = notices[key]
+    if notice and at - notice.last > keep then
+        notice = nil
+    end
+    if not notice then
+        notice = { first = at, last = at, ways = {} }
+        notices[key] = notice
+    end
+    notice.last = at
+    if at < notice.first then
+        notice.first = at
+    end
+    if not notice.ways[way] then
+        notice.ways[way] = at
+        if notice.record then
+            notice.record.ways[way] = Round(at - notice.first)
+        end
+    end
+    return notice
+end
+
+-- The record of an alert from its notice: { key, at (time()), delay (seconds from the first notice), ways (way ->
+-- seconds from the first notice), source }; nil without a notice
+function ns.TimingRecord(notice, key, alertAt, now, source)
+    if not notice then
+        return nil
+    end
+    local record = { key = key, at = now, delay = Round(alertAt - notice.first), ways = {}, source = source }
+    for way, at in pairs(notice.ways) do
+        record.ways[way] = Round(at - notice.first)
+    end
+    notice.record = record
+    return record
+end
+
+-- "world cursor +0.00, name arrived +0.40" (the ways by their time, then in the order of WAYS)
+function ns.TimingWays(record)
+    local order = {}
+    for index, way in ipairs(ns.WAYS) do
+        order[way] = index
+    end
+    local ways = {}
+    for way in pairs(record.ways) do
+        if order[way] then
+            ways[#ways + 1] = way
+        end
+    end
+    table_sort(ways, function(a, b)
+        if record.ways[a] ~= record.ways[b] then
+            return record.ways[a] < record.ways[b]
+        end
+        return order[a] < order[b]
+    end)
+    local parts = {}
+    for index, way in ipairs(ways) do
+        parts[index] = string_format("%s +%.2f", L["WAY_" .. string_upper(way)], record.ways[way])
+    end
+    return table_concat(parts, ", ")
+end
+
+-- Saved timing records as a clean list of the newest max (SavedVariables can hold anything)
+function ns.CleanTimings(list, objectsByKey, max)
+    local kept = {}
+    if type(list) ~= "table" then
+        return kept
+    end
+    for _, record in ipairs(list) do
+        if type(record) == "table" and objectsByKey[record.key] and type(record.at) == "number"
+            and type(record.delay) == "number" and type(record.ways) == "table" then
+            local ways = {}
+            for way, seconds in pairs(record.ways) do
+                if type(way) == "string" and type(seconds) == "number" then
+                    ways[way] = seconds
+                end
+            end
+            kept[#kept + 1] = { key = record.key, at = record.at, delay = record.delay, ways = ways,
+                source = type(record.source) == "string" and record.source or nil }
+        end
+    end
+    while #kept > max do
+        table.remove(kept, 1)
+    end
+    return kept
+end
+
+-- A unit's GUID read: its type ("GameObject", "Creature", ...) and the object's or creature's ID (the sixth field,
+-- "GameObject-0-<server>-<instance>-<zone>-<ID>-<spawn>"); nil for anything else
+function ns.GUIDInfo(guid)
+    if type(guid) ~= "string" then
+        return nil
+    end
+    local fields = {}
+    for field in guid:gmatch("[^%-]+") do
+        fields[#fields + 1] = field
+    end
+    local kind = fields[1]
+    if kind ~= "GameObject" and kind ~= "Creature" and kind ~= "Vehicle" and kind ~= "Pet" then
+        return nil
+    end
+    return kind, tonumber(fields[6])
 end

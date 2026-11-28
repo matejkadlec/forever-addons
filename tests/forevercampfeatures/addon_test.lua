@@ -15,7 +15,7 @@ local LOBSTER_STEW = 18245
 local function Load(options)
     options = options or {}
     local ns, env = H.LoadAddon("addons/ForeverCampFeatures", FILES)
-    local seen = { sent = {}, waypoints = {}, crazy = {}, removed = {}, sounds = {}, joined = {} }
+    local seen = { sent = {}, waypoints = {}, crazy = {}, removed = {}, sounds = {}, joined = {}, arrow = {} }
     env.clock = 1795400000
     -- what a /reload finds in SavedVariables
     env.ForeverCampFeaturesSettings = options.saved
@@ -126,6 +126,10 @@ local function Load(options)
             RemoveWaypoint = function(_, uid)
                 seen.removed[#seen.removed + 1] = uid
                 Forget(uid)
+            end,
+            -- the arrow's target, as TomTom's SetCrazyArrow takes it
+            SetCrazyArrow = function(_, uid, distance, title)
+                seen.arrow[#seen.arrow + 1] = { uid = uid, distance = distance, title = title }
             end
         }
         seen.Drop = Forget
@@ -147,6 +151,13 @@ local function Printed(env, text)
         if line:find(text, 1, true) then found[#found + 1] = line end
     end
     return found
+end
+
+-- A moment later than a burst of alerts (FRV-265): the next alert plays its sound again, and the chat lines of the
+-- burst before are printed
+local function Later(env)
+    env.clock = env.clock + 2
+    env.FlushTimers()
 end
 
 -- The Iron Oven is in range for Lobster Stew
@@ -193,6 +204,8 @@ H.test("in range without TomTom: the coordinates go to the chat", function()
     local _, env = Load({ noTomTom = true })
     OvenInRange(env, true)
     env.tick()
+    H.eq(#Printed(env, "Iron Oven in range"), 0, "the chat line waits for the end of the burst")
+    env.FlushTimers()
     H.eq(#Printed(env, "Iron Oven in range at 38.5, 73.6, Ironforge"), 1, "chat line")
 end)
 
@@ -257,8 +270,10 @@ H.test("hover without TomTom: the coordinates go to the chat", function()
     local _, env = Load({ noTomTom = true })
     env.cursor = { type = 4, lines = { { leftText = "Tanning Rack" } } }
     env.FireEvent("WORLD_CURSOR_TOOLTIP_UPDATE", 0)
+    env.FlushTimers()
     H.eq(#Printed(env, "Tanning Rack in sight near 38.5, 73.6, Ironforge"), 1, "chat line")
     env.FireEvent("WORLD_CURSOR_TOOLTIP_UPDATE", 0)
+    Later(env)
     H.eq(#Printed(env, "Tanning Rack in sight"), 1, "one alert")
 end)
 
@@ -346,6 +361,7 @@ H.test("placed: your own Iron Oven alerts once when it is in range, your own Tan
     env.C_Spell.GetSpellName = function(id) if id == 1400000 then return "Tanning Rack" end end
     env.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-2", 1400000)
     H.eq(#seen.sounds, 1, "placing the rack")
+    Later(env)
     env.cursor = { type = 4, lines = { { leftText = "Tanning Rack" } } }
     env.FireEvent("WORLD_CURSOR_TOOLTIP_UPDATE", 0)
     H.eq(#seen.sounds, 2, "hovering your own rack")
@@ -396,6 +412,7 @@ H.test("shared: another player's report alerts with the distance and the age and
     local ns, env, seen = Load({ noTomTom = true })
     env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,loom,1455,485,736,p,60", "CHANNEL", "Someone", "", 0, 5,
         "ForeverCampFeatures", 0)
+    env.FlushTimers()
     H.eq(#Printed(env, "Loom at 48.5, 73.6, Ironforge · 100 yd · placed 1 min ago"), 1, "chat line")
     H.eq(ns.Known()[1].time, env.clock - 60, "placed a minute ago")
     H.eq(#seen.sent, 0, "a shared report is not passed on")
@@ -529,8 +546,9 @@ H.test("expiry: an object is gone 15 minutes after its placement, its waypoint t
     H.eq(#Printed(env, "No known camp objects in Ironforge."), 1, "the list is empty")
 end)
 
--- Walk into another zone and back
+-- Walk into another zone and back, a moment later than the alert before
 local function LeaveAndReturn(env, home)
+    Later(env)
     env.playerMap = home == DUN_MOROGH and IRONFORGE or DUN_MOROGH
     env.FireEvent("ZONE_CHANGED_NEW_AREA")
     env.playerMap = home
@@ -551,6 +569,7 @@ H.test("once: an object that alerted stays quiet when you come back to its zone,
     -- an object of another zone waits for you there, once
     env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,loom,1453,500,500,p,0", "CHANNEL", "Someone")
     H.eq(#seen.sounds, 1, "Stormwind's loom waits")
+    Later(env)
     env.playerMap = STORMWIND
     env.FireEvent("ZONE_CHANGED_NEW_AREA")
     H.eq(#seen.sounds, 2, "in Stormwind")
@@ -569,12 +588,14 @@ H.test("once off: an object alerts again only after you left its zone and came b
     env.playerMap = DUN_MOROGH
     env.FireEvent("ZONE_CHANGED_NEW_AREA")
     H.eq(#seen.sounds, 1, "Dun Morogh has none")
+    Later(env)
     env.playerMap = IRONFORGE
     env.FireEvent("ZONE_CHANGED_NEW_AREA")
     H.eq(#seen.sounds, 2, "back in Ironforge")
     -- an object of another zone waits for you there
     env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,loom,1453,500,500,p,0", "CHANNEL", "Someone")
     H.eq(#seen.sounds, 2, "Stormwind's loom waits")
+    Later(env)
     env.playerMap = STORMWIND
     env.FireEvent("ZONE_CHANGED_NEW_AREA")
     H.eq(#seen.sounds, 3, "in Stormwind")
@@ -694,6 +715,7 @@ H.test("waypoints: the option off, TomTom refusing or failing put the coordinate
     ns.SetOption("waypoint", false)
     env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,loom,1455,485,736,p,0", "CHANNEL", "Someone")
     H.eq(#seen.waypoints, 0, "option off: no waypoint")
+    env.FlushTimers()
     H.eq(#Printed(env, "Loom at 48.5, 73.6, Ironforge"), 1, "option off: chat line")
     env.SlashCmdList.FCF("debug")
     H.eq(#Printed(env, "waypoint option: off"), 1, "debug: the option")
@@ -702,6 +724,7 @@ H.test("waypoints: the option off, TomTom refusing or failing put the coordinate
     ns, env, seen = Load()
     env.tomTomRefuses = true
     env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,loom,1455,485,736,p,0", "CHANNEL", "Someone")
+    env.FlushTimers()
     H.eq(#Printed(env, "Loom at 48.5, 73.6, Ironforge"), 1, "refused: chat line")
     env.SlashCmdList.FCF("debug")
     H.eq(#Printed(env, "Loom -> TomTom returned no waypoint"), 1, "debug: refused")
@@ -711,6 +734,7 @@ H.test("waypoints: the option off, TomTom refusing or failing put the coordinate
     env.tomTomError = "attempt to index a nil value"
     env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,loom,1455,485,736,p,0", "CHANNEL", "Someone")
     H.eq(#seen.sounds, 1, "the alert itself")
+    env.FlushTimers()
     H.eq(#Printed(env, "Loom at 48.5, 73.6, Ironforge"), 1, "failed: chat line")
     env.SlashCmdList.FCF("debug")
     H.eq(#Printed(env, "Loom -> TomTom failed: attempt to index a nil value"), 1, "debug: the error")
@@ -721,14 +745,19 @@ H.test("waypoints: the option off, TomTom refusing or failing put the coordinate
         "debug: no TomTom")
 end)
 
-H.test("arrow: the waypoint takes TomTom's arrow unless \"TomTom waypoint arrows\" is off; TomTom's own switch is read (FRV-184)", function()
+H.test("arrow: the find takes TomTom's arrow unless \"TomTom waypoint arrows\" is off; TomTom's own switch is read (FRV-184, FRV-264)", function()
     local ns, env, seen = Load()
     H.eq(env.ForeverCampFeaturesSettings.waypointArrow, true, "on by default")
     env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,loom,1455,485,736,p,0", "CHANNEL", "Someone")
-    H.eq(seen.crazy[1], true, "on: the arrow is asked for")
+    H.eq(seen.crazy[1], false, "the waypoint never takes the arrow by itself")
+    H.eq(#seen.arrow, 1, "on: the AddOn points the arrow")
+    H.eq(seen.arrow[1].uid, seen.waypoints[1], "at the loom's waypoint")
+    H.eq(seen.arrow[1].title, "Loom", "with its title")
+    H.eq(seen.arrow[1].distance, 15, "TomTom's default arrival distance when its profile has none")
     ns.SetOption("waypointArrow", false)
     env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,ironoven,1455,200,200,p,0", "CHANNEL", "Someone")
-    H.eq(seen.crazy[2], false, "off: the arrow is left alone")
+    H.eq(seen.crazy[2], false, "off: no arrow from the waypoint")
+    H.eq(#seen.arrow, 1, "off: the arrow is left alone")
     -- TomTom's own "Enable floating waypoint arrow"
     H.eq(ns.TomTomArrowEnabled(), true, "enabled in TomTom")
     env.TomTom.profile.arrow.enable = false
@@ -740,6 +769,216 @@ H.test("arrow: the waypoint takes TomTom's arrow unless \"TomTom waypoint arrows
     H.eq(ns.TomTomArrowEnabled(), nil, "TomTom without readable settings")
     env.TomTom = nil
     H.eq(ns.TomTomArrowEnabled(), nil, "no TomTom")
+end)
+
+--------------------------------------------------------------------------------
+-- Faster detection, timing, many finds, the arrow (FRV-262 to FRV-265)
+--------------------------------------------------------------------------------
+
+-- The soft target and the nameplates as the test sets them: env.softGUID / env.softName, env.plateNames[unit]
+local function FakeUnits(env)
+    env.plateNames = {}
+    env.UnitGUID = function(unit)
+        if unit == "softinteract" then return env.softGUID end
+        return "Player-6842-00CB83C3"
+    end
+    env.UnitName = function(unit)
+        if unit == "softinteract" then return env.softName end
+        return env.plateNames[unit] or "Tester"
+    end
+end
+
+-- Another player's report of an object: "1,<key>,<map>,<x>,<y>,p,<age>", each from its own sender
+local reports = 0
+local function Report(env, key, x, age)
+    reports = reports + 1
+    env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", string.format("1,%s,1455,%d,736,p,%d", key, x, age or 0),
+        "CHANNEL", "Player" .. reports)
+end
+
+H.test("hover: a thing whose name comes later alerts when its data arrives; timing shows the wait (FRV-262)", function()
+    local ns, env, seen = Load()
+    env.SlashCmdList.FCF("debug timing")
+    H.eq(#Printed(env, "Timing is on"), 1, "timing on")
+    H.eq(env.ForeverCampFeaturesSettings.debugTiming, true, "kept in the settings")
+    -- the cursor is on a Fish Bowl whose name the client still looks up
+    env.cursor = { type = 4, dataInstanceID = 7, lines = {} }
+    env.FireEvent("WORLD_CURSOR_TOOLTIP_UPDATE", 0)
+    H.eq(#ns.Known(), 0, "no name yet")
+    env.clock = env.clock + 1
+    env.cursor = { type = 4, dataInstanceID = 7, lines = { { leftText = "Fish Bowl" } } }
+    env.FireEvent("TOOLTIP_DATA_UPDATE", 8)
+    H.eq(#ns.Known(), 0, "the data of another tooltip changes nothing")
+    env.FireEvent("TOOLTIP_DATA_UPDATE", 7)
+    H.eq(ns.Known()[1].key, "fishbowl", "found when its data arrived")
+    H.eq(#seen.sounds, 1, "the alert")
+    H.eq(#Printed(env, "Timing: Fish Bowl alerted 1.00 s after the first notice (world cursor +0.00, name arrived +1.00)"),
+        1, "the timing line")
+    local record = env.ForeverCampFeaturesSettings.timings[1]
+    H.same({ record.key, record.delay, record.source }, { "fishbowl", 1, "hover" }, "saved for the test's numbers")
+    env.printed = {}
+    env.SlashCmdList.FCF("debug")
+    H.eq(#Printed(env, "Timing of the last alerts (/fcf debug timing: on):"), 1, "the timing section")
+    H.eq(#Printed(env, "Fish Bowl 0 s ago: alert 1.00 s after the first notice; world cursor +0.00, name arrived +1.00"),
+        1, "its line")
+    H.eq(#Printed(env, "without a name at first: 1, named later: 1"), 1, "the hover counts")
+    env.SlashCmdList.FCF("debug timing")
+    H.eq(#Printed(env, "Timing is off"), 1, "off again")
+end)
+
+H.test("hover: a thing that comes under a cursor that does not move is found by the next check (FRV-262)", function()
+    local ns, env = Load()
+    env.cursor = { type = 4, lines = { { leftText = "Fish Bowl" } } }
+    env.tick()
+    H.eq(ns.Known()[1] and ns.Known()[1].source, "hover", "found without the event")
+    -- a name that arrives later is found by a check too
+    ns, env = Load()
+    env.cursor = { type = 4, lines = {} }
+    env.FireEvent("WORLD_CURSOR_TOOLTIP_UPDATE", 0)
+    env.cursor = { type = 4, lines = { { leftText = "First Aid Kit" } } }
+    env.tick()
+    H.eq(ns.Known()[1] and ns.Known()[1].key, "firstaidkit", "named later, read by the check")
+    -- the same thing at the next checks is read only once
+    env.tick()
+    env.tick()
+    env.printed = {}
+    env.SlashCmdList.FCF("debug")
+    H.eq(#Printed(env, "World tooltips: 2, camp objects: 1, hidden by the client: 0"), 1, "two reads")
+    H.eq(#Printed(env, "Read by the cursor timer: 1; without a name at first: 1, named later: 1"), 1, "one by the timer")
+end)
+
+H.test("soft target: the object the game offers to interact with alerts in range and is shared (FRV-262)", function()
+    local ns, env, seen = Load()
+    FakeUnits(env)
+    env.softGUID = "GameObject-0-3299-0-12-482901-0000A1B2C3"
+    env.softName = "Fish Bowl"
+    env.FireEvent("PLAYER_SOFT_INTERACT_CHANGED", "", env.softGUID)
+    H.eq(ns.Known()[1] and ns.Known()[1].source, "range", "in range: the interact range")
+    H.same(seen.waypoints[1], { IRONFORGE, 0.385, 0.736, title = "Fish Bowl" }, "its waypoint where you stand")
+    H.eq(#seen.sent, 1, "shared like an object in range")
+    env.tick()
+    H.eq(#ns.Known(), 1, "the same target at the next check: nothing new")
+    -- a name that comes a moment later, a secret name, a player and no target
+    env.softGUID = "GameObject-0-3299-0-12-482955-0000A1B2C4"
+    env.softName = nil
+    env.FireEvent("PLAYER_SOFT_INTERACT_CHANGED", "", env.softGUID)
+    H.eq(#ns.Known(), 1, "no name yet")
+    env.softName = "Camp Tent"
+    env.tick()
+    H.eq(ns.Known()[2] and ns.Known()[2].key, "camptent", "the name came, the check reads it")
+    local secret = {}
+    env.issecretvalue = function(value) return value == secret end
+    env.softGUID = "GameObject-0-3299-0-12-482999-0000A1B2C5"
+    env.softName = secret
+    env.FireEvent("PLAYER_SOFT_INTERACT_CHANGED", "", env.softGUID)
+    env.softGUID = "Player-6842-00CB83C4"
+    env.softName = "Tanning Rack"
+    env.FireEvent("PLAYER_SOFT_INTERACT_CHANGED", "", env.softGUID)
+    env.softGUID = nil
+    env.tick()
+    H.eq(#ns.Known(), 2, "nothing more")
+    env.C_CVar = { GetCVar = function(name) return name == "SoftTargetInteract" and "1" or nil end }
+    env.printed = {}
+    env.SlashCmdList.FCF("debug")
+    H.eq(#Printed(env, "Interact key (softTargetInteract): 1, gamepad only"), 1, "the player's setting, only read")
+    H.eq(#Printed(env, "Soft targets: 3, camp objects: 2, without a name at first: 1, hidden by the client: 1"), 1,
+        "the counts")
+    H.eq(#Printed(env, "GameObject 482999 \"secret\""), 1, "the last target with its object ID")
+end)
+
+H.test("nameplates: a nameplate that names a camp feature alerts in sight (FRV-262)", function()
+    local ns, env, seen = Load()
+    FakeUnits(env)
+    env.plateNames.nameplate1 = "Ironforge Guard"
+    env.FireEvent("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    H.eq(#ns.Known(), 0, "another unit")
+    env.plateNames.nameplate2 = "Repair Bot"
+    env.FireEvent("NAME_PLATE_UNIT_ADDED", "nameplate2")
+    H.eq(ns.Known()[1] and ns.Known()[1].key, "repairbot", "the bot")
+    H.eq(ns.Known()[1].source, "hover", "in sight from where you stand")
+    H.eq(seen.waypoints[1].title, "Repair Bot (seen from here)", "its waypoint says so")
+    H.eq(#seen.sent, 0, "not shared")
+end)
+
+H.test("many finds: three lines by priority, a smaller line for the rest, one sound (FRV-265)", function()
+    local ns, env, seen = Load()
+    Report(env, "basiccampfire", 400)
+    Report(env, "camptent", 410)
+    Report(env, "ironoven", 600)
+    Report(env, "tanningrack", 390)
+    Report(env, "campchair", 420)
+    local texts = ns.ShownAlertTexts()
+    H.eq(#texts, 4, "three alerts and the line for the rest")
+    H.eq(texts[1]:find("^Iron Oven at") ~= nil, true, "the highest priority on top")
+    H.eq(texts[2]:find("^Tanning Rack at") ~= nil, true, "then priority 2")
+    H.eq(texts[3]:find("^Camp Chair at") ~= nil, true, "then the newest of priority 3")
+    H.eq(texts[4], "... and 2 more Camp Features", "the rest")
+    H.eq(#seen.sounds, 1, "one sound for the burst")
+    -- 3 seconds later one more: its own burst, its own sound; it waits under the higher ones
+    env.clock = env.clock + 3
+    Report(env, "fishbowl", 430)
+    H.eq(#seen.sounds, 2, "a new burst")
+    H.eq(ns.ShownAlertTexts()[4], "... and 3 more Camp Features", "counted with the rest")
+    -- the first five end after 7.5 s; the Fish Bowl moves up, the line for the rest is gone
+    env.clock = env.clock + 5
+    env.ForeverCampFeaturesAlertFrame.scripts.OnUpdate()
+    texts = ns.ShownAlertTexts()
+    H.eq(#texts, 1, "only the Fish Bowl is left")
+    H.eq(texts[1]:find("^Fish Bowl at") ~= nil, true, "it shows now")
+    env.clock = env.clock + 3
+    env.ForeverCampFeaturesAlertFrame.scripts.OnUpdate()
+    H.same(ns.ShownAlertTexts(), {}, "all gone")
+end)
+
+H.test("many finds without TomTom: the chat gets three lines by priority and one for the rest (FRV-265)", function()
+    local _, env, seen = Load({ noTomTom = true })
+    Report(env, "basiccampfire", 400)
+    Report(env, "camptent", 410)
+    Report(env, "ironoven", 600)
+    Report(env, "tanningrack", 390)
+    Report(env, "campchair", 420)
+    H.eq(#env.printed, 0, "the lines wait for the end of the burst")
+    env.FlushTimers()
+    H.eq(#env.printed, 4, "three lines and one for the rest")
+    H.eq(env.printed[1]:find("Iron Oven at", 1, true) ~= nil, true, "the highest priority first")
+    H.eq(env.printed[2]:find("Tanning Rack at", 1, true) ~= nil, true, "then priority 2")
+    H.eq(env.printed[3]:find("Camp Chair at", 1, true) ~= nil, true, "then the newest of priority 3")
+    H.eq(env.printed[4]:find("... and 2 more Camp Features", 1, true) ~= nil, true, "the rest")
+    H.eq(#seen.sounds, 1, "one sound")
+end)
+
+H.test("arrow: the highest-priority find of your zone takes it, then the nearest; it moves on when its find ends (FRV-264)", function()
+    local _, env, seen = Load()
+    local function Arrow()
+        return seen.arrow[#seen.arrow] and seen.arrow[#seen.arrow].title
+    end
+    -- you stand at 38.5; a campfire 15 yards away takes the arrow
+    Report(env, "basiccampfire", 400)
+    H.eq(Arrow(), "Basic Campfire", "the only find")
+    -- an Iron Oven 215 yards away, placed 10 minutes ago: the higher priority takes it
+    Report(env, "ironoven", 600, 600)
+    H.eq(Arrow(), "Iron Oven", "the higher priority")
+    -- a Tanning Rack 5 yards away: a lower priority never takes it
+    local count = #seen.arrow
+    Report(env, "tanningrack", 390)
+    H.eq(#seen.arrow, count, "the arrow stays on the oven")
+    -- a Master Forge 65 yards away: the same priority as the oven, nearer
+    Report(env, "masterforge", 450)
+    H.eq(Arrow(), "Master Forge", "the same priority: the nearest")
+    -- another zone's loom never takes it
+    count = #seen.arrow
+    env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,loom,1453,500,500,p,0", "CHANNEL", "Elsewhere")
+    H.eq(#seen.arrow, count, "a find of another zone")
+    -- you arrive at the forge: TomTom removes its waypoint, the next check moves the arrow to the oven
+    seen.Drop(seen.arrow[#seen.arrow].uid)
+    env.tick()
+    H.eq(Arrow(), "Iron Oven", "the next one by the same rule")
+    -- the oven expires 5 minutes later: the rack is next
+    env.clock = env.clock + 301
+    env.tick()
+    H.eq(Arrow(), "Tanning Rack", "the oven expired")
+    env.SlashCmdList.FCF("debug")
+    H.eq(#Printed(env, "Arrow: Tanning Rack (priority 2)"), 1, "debug: the arrow's find")
 end)
 
 H.test("settings: an object switched off and shared objects while they are hidden leave the list and the alerts", function()
@@ -819,7 +1058,7 @@ H.test("slash commands: the list, help, debug, test and errors", function()
     env.SlashCmdList.FCF("list")
     H.eq(#Printed(env, "Failed to find subcommand 'list'"), 1, "no hidden list subcommand")
     env.SlashCmdList.FCF("debug things")
-    H.eq(#Printed(env, "Invalid value 'things' for 'debug' (expected objects)"), 1, "bad value")
+    H.eq(#Printed(env, "Invalid value 'things' for 'debug' (expected objects, timing)"), 1, "bad value")
     env.SlashCmdList.FCF("on now")
     H.eq(#Printed(env, "Wrong number of arguments for 'on' (expected 0)"), 1, "argument count")
     env.SlashCmdList.FCF("debug objects now")
@@ -860,11 +1099,13 @@ H.test("sound: Raid Warning by default, the sound picked in the settings on the 
     ns.SetStyle("alertSoundKit", "READY_CHECK")
     ns.PreviewSound("READY_CHECK")
     H.eq(seen.sounds[2], 8960, "the preview of the picked sound")
+    Later(env)
     env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,ironoven,1455,200,200,p,0", "CHANNEL", "Someone")
     H.eq(seen.sounds[3], 8960, "the next alert plays it")
     ns.SetStyle("alertSoundKit", "NO_SUCH_SOUND")
     H.eq(env.ForeverCampFeaturesSettings.alertSoundKit, "RAID_WARNING", "a sound the client lacks is the default")
     ns.SetOption("alertSound", false)
+    Later(env)
     env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,tanningrack,1455,300,300,p,0", "CHANNEL", "Someone")
     H.eq(#seen.sounds, 3, "no sound while Sound is off")
 end)
