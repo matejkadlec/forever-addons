@@ -952,15 +952,15 @@ H.test("arrow: the highest-priority find of your zone takes it, then the nearest
     local function Arrow()
         return seen.arrow[#seen.arrow] and seen.arrow[#seen.arrow].title
     end
-    -- you stand at 38.5; a campfire 15 yards away takes the arrow
-    Report(env, "basiccampfire", 400)
+    -- you stand at 38.5; a campfire 25 yards away takes the arrow
+    Report(env, "basiccampfire", 410)
     H.eq(Arrow(), "Basic Campfire", "the only find")
     -- an Iron Oven 215 yards away, placed 10 minutes ago: the higher priority takes it
     Report(env, "ironoven", 600, 600)
     H.eq(Arrow(), "Iron Oven", "the higher priority")
-    -- a Tanning Rack 5 yards away: a lower priority never takes it
+    -- a Tanning Rack 25 yards away: a lower priority never takes it
     local count = #seen.arrow
-    Report(env, "tanningrack", 390)
+    Report(env, "tanningrack", 360)
     H.eq(#seen.arrow, count, "the arrow stays on the oven")
     -- a Master Forge 65 yards away: the same priority as the oven, nearer
     Report(env, "masterforge", 450)
@@ -979,6 +979,44 @@ H.test("arrow: the highest-priority find of your zone takes it, then the nearest
     H.eq(Arrow(), "Tanning Rack", "the oven expired")
     env.SlashCmdList.FCF("debug")
     H.eq(#Printed(env, "Arrow: Tanning Rack (priority 2)"), 1, "debug: the arrow's find")
+    -- you walk to the rack: inside TomTom's arrival distance it is reached, and the campfire is next
+    env.px = 0.37
+    env.tick()
+    H.eq(Arrow(), "Basic Campfire", "reached: the next one")
+end)
+
+H.test("arrow: a find where you stand is reached at once and never takes the arrow from one elsewhere (FRV-264)", function()
+    local ns, env, seen = Load()
+    local function Arrow()
+        return seen.arrow[#seen.arrow] and seen.arrow[#seen.arrow].title
+    end
+    -- a Loom 100 yards away has the arrow
+    Report(env, "loom", 485)
+    H.eq(Arrow(), "Loom", "the loom")
+    -- you stand at an Iron Oven: the same priority and 0 yards away, but you are there already
+    Later(env)
+    OvenInRange(env, true)
+    env.tick()
+    H.eq(ns.Known()[2] and ns.Known()[2].key, "ironoven", "the oven alerted")
+    H.eq(#seen.waypoints, 2, "with its waypoint where you stand")
+    H.eq(Arrow(), "Loom", "the arrow stays on the loom")
+    -- a Tanning Rack you hover: its waypoint is where you stand too
+    Later(env)
+    env.cursor = { type = 4, lines = { { leftText = "Tanning Rack" } } }
+    env.FireEvent("WORLD_CURSOR_TOOLTIP_UPDATE", 0)
+    H.eq(#seen.waypoints, 3, "the rack's waypoint")
+    H.eq(Arrow(), "Loom", "still the loom")
+    -- you walk away from the oven: it stays reached, and the loom keeps the arrow
+    env.px = 0.30
+    env.tick()
+    H.eq(Arrow(), "Loom", "a reached find does not take the arrow back")
+    -- TomTom's own arrival distance counts: at 200 yards you have reached the loom 185 yards away, and every find
+    -- is reached, so the AddOn leaves the arrow
+    env.TomTom.profile.arrow.arrival = 200
+    env.tick()
+    env.printed = {}
+    env.SlashCmdList.FCF("debug")
+    H.eq(#Printed(env, "Arrow: not set by the AddOn"), 1, "nothing left to point at")
 end)
 
 H.test("settings: an object switched off and shared objects while they are hidden leave the list and the alerts", function()

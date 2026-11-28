@@ -544,6 +544,11 @@ local lastWaypoint
 -- check picks the next one
 local arrowEntry
 local arrowLost = false
+-- The finds whose waypoint you came to, within TomTom's arrival distance: entry -> true. TomTom keeps a waypoint
+-- that was set while you stood inside its clear distance, and every find in range, by the soft target, by hover or
+-- by a nameplate is set right where you stand, so the AddOn tells "reached" itself: a reached find never takes the
+-- arrow, and the arrow on one moves to the next
+local reached = {}
 
 -- Keep what the last waypoint request came to
 local function NoteWaypoint(entry, result)
@@ -563,6 +568,7 @@ end
 function ns.RemoveWaypoint(entry)
     local waypoint = waypoints[entry]
     waypoints[entry] = nil
+    reached[entry] = nil
     if entry == arrowEntry then
         arrowEntry = nil
         arrowLost = true
@@ -603,34 +609,58 @@ local function MayPointArrow()
     return db.waypoint and db.waypointArrow and HasTomTom() and type(TomTom.SetCrazyArrow) == "function"
 end
 
--- Put an entry's waypoint on TomTom's arrow (with TomTom's own arrival distance, as its AddWaypoint does)
+-- TomTom's arrival distance in yards (its arrow shows "arrived" inside it): its setting, else its default of 15
+local function ArrivalDistance()
+    local profile = TomTomProfile()
+    local arrival = profile and type(profile.arrow) == "table" and profile.arrow.arrival
+    return type(arrival) == "number" and arrival > 0 and arrival or 15
+end
+
+-- Mark the finds of your zone whose waypoint you are at now as reached
+local function MarkReached()
+    local map, x, y = ns.PlayerPosition()
+    if not x then
+        return
+    end
+    local width, height = ns.MapSize(map)
+    local limit = ArrivalDistance()
+    for entry, waypoint in pairs(waypoints) do
+        if not reached[entry] and entry.map == map then
+            local distance = ns.Distance(x, y, waypoint.x, waypoint.y, width, height)
+            if distance and distance <= limit then
+                reached[entry] = true
+            end
+        end
+    end
+end
+
+-- Put an entry's waypoint on TomTom's arrow (with TomTom's own arrival distance, as its AddWaypoint does: TomTom
+-- compares the distance with it every frame, so it is never nil)
 local function PointArrow(entry)
     local waypoint = waypoints[entry]
     if not waypoint then
         return
     end
-    local profile = TomTomProfile()
-    local arrival = profile and type(profile.arrow) == "table" and profile.arrow.arrival
-    -- TomTom compares the distance with it every frame, so it is never nil (15 yards is TomTom's default)
-    local ok = pcall(TomTom.SetCrazyArrow, TomTom, waypoint.uid, type(arrival) == "number" and arrival or 15,
-        waypoint.title)
+    local ok = pcall(TomTom.SetCrazyArrow, TomTom, waypoint.uid, ArrivalDistance(), waypoint.title)
     if ok then
         arrowEntry = entry
         arrowLost = false
     end
 end
 
--- Point the arrow at the best find of your zone whose waypoint TomTom holds: the highest priority, then the
--- nearest, then the newest (ns.PickArrowTarget). A lower one never takes it from a higher one; the arrow is set
--- only when the best one changed, so a target the player picked in TomTom stays until a better find comes
+-- Point the arrow at the best find of your zone whose waypoint TomTom holds and you have not reached yet: the
+-- highest priority, then the nearest, then the newest (ns.PickArrowTarget). A lower one never takes it from a higher
+-- one; the arrow is set only when the best one changed, so a target the player picked in TomTom stays until a
+-- better find comes
 function ns.UpdateArrow()
     if not MayPointArrow() then
         return
     end
+    MarkReached()
     local zone = ns.CurrentZone()
     local candidates = {}
     for entry, waypoint in pairs(waypoints) do
-        if entry.map == zone and ns.IsEntryShown(entry) and IsHeld(waypoint.uid) then
+        if entry.map == zone and not reached[entry] and ns.IsEntryShown(entry) and IsHeld(waypoint.uid) then
             candidates[#candidates + 1] = { entry = entry, priority = ns.PriorityOf(entry.key, ns.OBJECT_BY_KEY),
                 distance = ns.DistanceTo(entry) }
         end
@@ -641,10 +671,15 @@ function ns.UpdateArrow()
     end
 end
 
--- At every check: when the arrow's find is gone (TomTom removed its waypoint on arrival, the player removed it,
--- it expired), the arrow moves to the next one by the same rule
+-- At every check: when the arrow's find is reached (you came within TomTom's arrival distance of it), gone
+-- (TomTom removed its waypoint on arrival, the player removed it) or expired, the arrow moves to the next one by
+-- the same rule
 function ns.CheckArrow()
-    if arrowEntry and not (waypoints[arrowEntry] and HasTomTom() and IsHeld(waypoints[arrowEntry].uid)) then
+    if arrowEntry and MayPointArrow() then
+        MarkReached()
+    end
+    if arrowEntry and (reached[arrowEntry]
+        or not (waypoints[arrowEntry] and HasTomTom() and IsHeld(waypoints[arrowEntry].uid))) then
         arrowEntry = nil
         arrowLost = true
     end

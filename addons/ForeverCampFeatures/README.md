@@ -42,7 +42,7 @@ In a big camp:
 - At most 3 alert lines show, the highest priority on top, then the newest. With more, a smaller line under them says `... and 2 more Camp Features`; when a line above ends, the next one moves up, and the line disappears when none are left
 - A burst of finds (each less than 1.5 seconds after the one before) plays the sound once
 - Without TomTom the chat gets the same: the 3 highest of a burst and one `... and X more Camp Features` line, printed together when the burst is over
-- Every find keeps its TomTom waypoint. Unless you switch "TomTom waypoint arrows" off, TomTom's arrow points to the highest-priority find of your zone, then the nearest one, then the newest: a lower-priority find never takes the arrow from a higher one. When you reach the arrow's camp feature, remove its waypoint or it expires, the arrow moves to the next one by the same rule
+- Every find keeps its TomTom waypoint. Unless you switch "TomTom waypoint arrows" off, TomTom's arrow points to the highest-priority find of your zone, then the nearest one, then the newest: a lower-priority find never takes the arrow from a higher one. When you reach the arrow's camp feature (come within TomTom's arrival distance of it), remove its waypoint or it expires, the arrow moves to the next one by the same rule. A find right where you stand (in range, by the soft target, by hovering or by a nameplate: its waypoint is where you stand) counts as reached at once, so it never takes the arrow
 
 ## Privacy
 
