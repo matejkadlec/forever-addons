@@ -2306,7 +2306,7 @@ local function StatusText()
 end
 
 -- What of a tab waits for Shift (FRV-186): the elements of the "shift" kind it shows (the search box on every tab,
--- Picks' budget row, Amount inputs and lock, the Use global filters checkbox of Picks, Craft and Learn, the place
+-- Picks' budget row, Amount inputs and lock, the Use global filters checkbox of Picks, Craft, Flip and Learn, the place
 -- dropdowns of Vendor and Picks)
 local function ShiftHint(tab)
     -- Upgrades: the search box and the Level boxes, Rarities, Slots and Spec, Best per slot (FRV-203, FRV-205)
@@ -2314,7 +2314,8 @@ local function ShiftHint(tab)
     if tab.favs then return "  ·  hold Shift over the search box and the dropdown for their tips" end
     if tab.picks or tab.upgrades then return "  ·  hold Shift over inputs, dropdowns and checkboxes for their tips" end
     if tab.sell then return "  ·  hold Shift over inputs and the dropdown for their tips" end -- the post bar (FRV-50)
-    if tab.crafts or tab.learn then return "  ·  hold Shift over inputs and checkboxes for their tips" end
+    -- Craft, Learn and Flip (FRV-259): the search box and Use global filters
+    if tab.crafts or tab.learn or tab.id == "flips" then return "  ·  hold Shift over inputs and checkboxes for their tips" end
     if tab.id == "vendor" then return "  ·  hold Shift over inputs and dropdowns for their tips" end
     return "  ·  hold Shift over the search box for its tip"
 end

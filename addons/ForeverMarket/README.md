@@ -490,7 +490,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   above it is a dropdown like the others: while Shift is held), the item tooltips in your bags,
   the sniper window and the settings panel. The footer of every tab with a table ends with the hint of what of that
   tab waits for Shift (the Profit tab's keeps "hover a dot"): Picks "... · hover for why · hold Shift over inputs,
-  dropdowns and checkboxes for their tips", Craft and Learn "· hold Shift over inputs and checkboxes for their tips",
+  dropdowns and checkboxes for their tips", Craft, Flip (1.74, its Use global filters) and Learn "· hold Shift over inputs and checkboxes for their tips",
   Vendor "· hold Shift over inputs and dropdowns for their tips", the others "· hold Shift over the search box for its
   tip"; a line too long for the window takes a shorter form of its own note (Picks drops its note on the columns), so
   the hint is never cut (`FooterText(total, short)`, measured in `Render`). The settings panel's "Marketplace:
