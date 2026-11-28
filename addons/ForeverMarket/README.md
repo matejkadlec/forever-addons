@@ -1331,7 +1331,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     92%, +16%, 84%, +16%; Dip items 98%, +32%, 82%, +22%; commodities 91%, +32%, 88%, +30%), the market
   * **Old prices**: the cheap units of an Underpriced row were gone within the hour in 86% of the backtest's rows, a
     Dip's buy was still there in 52%. A row whose prices are 15 minutes old (Underpriced) or an hour (Dip), counted from
-    its snapshot or a newer AH search of its item (`FM.FlipStale`), is grey with "prices from 18:52" after the item's
+    its snapshot or a newer AH search of its item that still shows its buy (`FM.FlipStale`), is grey with "prices from 18:52" after the item's
     name, stays clickable and is no Flip pick; from 15 minutes on a line above the header says it for the whole tab
     ("Prices are 25m old (from 18:52): Underpriced rows grey, ...", `FLIP_STALE`)
   * The actions stay: a click searches the item at the AH, Shift+click snipes the buy at its "up to" price

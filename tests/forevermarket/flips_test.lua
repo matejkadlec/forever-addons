@@ -245,10 +245,14 @@ H.test("flip rule: a row's prices are old after 15 minutes (Underpriced) or an h
     H.eq(FM.FlipStale(dip, now), false, "a Dip at 59 minutes: fresh")
     dip.t = now - 60 * 60
     H.eq(FM.FlipStale(dip, now), true, "an hour: old")
-    -- a search of the item after the snapshot (FRV-214)
-    FM.FlipLive = function(key, since) if key == "800" and since < now - 60 then return { t = now - 60 } end end
-    under.t = now - 3600
+    -- a search of the item after the snapshot (FRV-214) that still shows the row's buy: 3 up to 40s
+    local search = { t = now - 60, ladder = { { 3900, 1 }, { 4000, 2 }, { 10000, 20 } } }
+    FM.FlipLive = function(key, since) if key == "800" and since < now - 60 then return search end end
+    under.t, under.top, under.units = now - 3600, 4000, 3
     H.same({ FM.FlipStale(under, now) }, { false, 60, now - 60 }, "the search a minute ago: fresh")
+    -- review round 3 of PR 102: a search without the buy (someone bought them) leaves the row as old as its snapshot
+    search.ladder = { { 3900, 1 }, { 10000, 20 } }
+    H.same({ FM.FlipStale(under, now) }, { true, 3600, now - 3600 }, "the cheap units gone: still from the snapshot")
     H.eq(FM.FlipStale({ key = "801" }, now), false, "a row without a time is never old")
 end)
 

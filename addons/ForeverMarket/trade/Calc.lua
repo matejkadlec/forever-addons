@@ -1232,14 +1232,23 @@ function FM.FlipCapText(f)
 end
 
 -- Whether a flip row's prices are old (FRV-135): the newer of its snapshot (row.t) and an AH search of its item since
--- (FRV-214, FM.FlipLive) is FLIP.STALE ago or more, 15 minutes for Underpriced (its cheap units were gone within the
--- hour in 86% of the backtest's rows), 60 for a Dip (its buy was still there in 52%). Such a row is grey on the Flip
--- tab ("prices from 18:52") and no Flip pick. Returns stale, the age in seconds, the time of the prices
+-- (FRV-214, FM.FlipLive) that still shows its buy (the row's units of others at or under its "up to" price; review
+-- round 3 of PR 102: a search without them made a gone buy look fresh) is FLIP.STALE ago or more, 15 minutes for
+-- Underpriced (its cheap units were gone within the hour in 86% of the backtest's rows), 60 for a Dip (its buy was
+-- still there in 52%). Such a row is grey on the Flip tab ("prices from 18:52") and no Flip pick. Returns stale, the
+-- age in seconds, the time of the prices
 function FM.FlipStale(row, now)
     local t = type(row) == "table" and row.t or nil
     if type(t) ~= "number" then return false, 0, nil end
     local live = FM.FlipLive and FM.FlipLive(row.key, t)
-    if live then t = live.t end
+    if live and type(live.ladder) == "table" and row.top and row.units then
+        local have = 0
+        for _, level in ipairs(live.ladder) do
+            if level[1] > row.top then break end
+            have = have + level[2]
+        end
+        if have >= row.units then t = live.t end
+    end
     local age = (now or FM.Now()) - t
     return age >= (FLIP.STALE[row.kind] or FLIP.STALE.under), age, t
 end
