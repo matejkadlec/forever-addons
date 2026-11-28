@@ -2117,8 +2117,10 @@ local function EvaluateFlip(c)
     -- the Flip tab's rule on them, without this pick's batch and gold: the flip of the item now
     local whole = FM.FlipRule(left, st, anyLim)
     local dip = (whole and whole.kind or row.kind) == "dip"
-    -- Exclude dip flips (FRV-259): also an item whose listings left for it now make a Dip; your number keeps it
-    if dip and P.filters.noDip and not want then return nil, "dip flips are off (Exclude dip flips)" end
+    -- Exclude dip flips (FRV-259): no Dip buy, also of an item whose listings left for it now make a Dip; your number
+    -- keeps it. Units of it you hold buy nothing: they stay a Stock, wait at the Dip's target (review round 1 of PR 105)
+    local dipOff = dip and P.filters.noDip and not want
+    if dipOff and HeldOf(row.key) <= 0 then return nil, "dip flips are off (Exclude dip flips)" end
     -- an Underpriced flip needs the usual price to hold today: no falling price (judged on what stays after the flip's
     -- buy, FRV-239), no flood of new listings. A Dip is the falling price, with its own rule for both
     if not dip and not want then
@@ -2147,6 +2149,7 @@ local function EvaluateFlip(c)
         if not f or f.sell == sell then break end
         sell = f.sell
     end
+    if dipOff then f = nil end -- nothing is bought: what you hold waits (below)
     -- a flip you hid (FRV-193): no pick while it buys the listings the hidden one bought
     local levels = f and FlipLevels(left, f.top) or nil
     if levels and FlipHidden(row.key, levels) then return nil, "hidden by you (Hide this pick) until its listings change" end
@@ -2167,7 +2170,7 @@ local function EvaluateFlip(c)
     if f then
         n, cost = f.units, f.cost
         trial.used[row.key], trial.top[row.key] = n, f.top
-    else
+    elseif not dipOff then
         -- no buy within the batch and the gold that earns the margin (an Underpriced one listed under every listing that
         -- stays): what it could buy of the row's cheap units, for the reason
         for _, level in ipairs(left) do
@@ -2457,8 +2460,9 @@ local function Candidates(out, why)
         elseif P.filters.noFlip then
             -- Exclude AH flips (FRV-209)
             why[row.key] = "AH flips are off (Exclude AH flips)"
-        elseif P.filters.noDip and row.kind == "dip" then
-            -- Exclude dip flips (FRV-259, on by default): a Dip buys now and lists once the price is back
+        elseif P.filters.noDip and row.kind == "dip" and HeldOf(row.key) <= 0 then
+            -- Exclude dip flips (FRV-259, on by default): a Dip buys now and lists once the price is back. Units of it you
+            -- hold buy nothing: they stay a candidate for their Stock, wait (review round 1 of PR 105)
             why[row.key] = "dip flips are off (Exclude dip flips)"
         elseif listedWhy then
             why[row.key] = listedWhy

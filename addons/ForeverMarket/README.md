@@ -505,7 +505,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   that label's 14 px: `FILTER_Y` -74, `TOP` -134). Each tab keeps its own search text for the session (`view.search`
   in ui/Table.lua): a search typed on Craft no longer filters Farm (by mob and zone) too; switching tabs shows the
   tab's own text. Sticky row tooltips still look their row up without it.
-* Filter row: on Picks, Craft and Learn, right of the search box, **Filters**, **Global filters** and **Use global
+* Filter row: on Picks, Craft, Flip (1.74, FRV-259) and Learn, right of the search box, **Filters**, **Global filters** and **Use global
   filters [ ]** (1.29, FRV-89); on Vendor and Picks the place filter **Continent** / **Zone** (1.36, FRV-99, below:
   Vendor right of the search box, Picks right of "Use global filters"); the buttons on the right line up from the refresh icon (Blizzard's
   `RefreshButtonTemplate`) to the left, only the shown ones (`LayoutFilters`): the profession dropdown (Blizzard's
@@ -649,7 +649,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
       * **Exclude dip flips** [x] (Picks and Flip, 1.74, FRV-259; **checked by default**, also in sets saved before it),
         indented under Exclude AH flips: no Dip flip (FRV-135: flips that buy now and list only once the price is back,
         "wait until the price is ..."; its tooltip says that). In Picks no Dip pick, the reason "dip flips are off
-        (Exclude dip flips)" (an item whose listings left for a pick now make a Dip too; your set amount keeps it); on
+        (Exclude dip flips)" (an item whose listings left for a pick now make a Dip too; your set amount keeps it, and
+        units of a Dip you hold still wait as a Stock, wait at its target: they buy nothing); on
         the Flip tab no Dip row, the footer says "dip flips hidden (Exclude dip flips, Filters)". Greyed out and not
         clickable while Exclude AH flips is checked (every AH flip is excluded, dips too; the tooltip says why), its
         own value kept. The Flip tab has the filter row since (Filters, Global filters, Use global filters; no
@@ -1339,6 +1340,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     under, the wall, the buyers and one listing, the units listed against 2 days of buyers), the backtest's line of its
     strategy and kind (Underpriced items 86% of the rows gained, +21% on the gold, strict count 86%, +23%; commodities
     92%, +16%, 84%, +16%; Dip items 98%, +32%, 82%, +22%; commodities 91%, +32%, 88%, +30%), the market
+  * **Dip rows are hidden while Exclude dip flips is checked** (1.74, FRV-259, the default; the Flip tab's Filters or
+    Global filters, the footer says "dip flips hidden"): uncheck it to see both strategies
   * **Old prices**: the cheap units of an Underpriced row were gone within the hour in 86% of the backtest's rows, a
     Dip's buy was still there in 52%. A row whose prices are 15 minutes old (Underpriced) or an hour (Dip), counted from
     its snapshot or a newer AH search of its item that still shows its buy (`FM.FlipStale`), is grey with "prices from 18:52" after the item's
