@@ -31,10 +31,10 @@ local TAB_ORDER = { "picks", "latest", "flips", "learn" } -- the order of the ta
 local BOX_W = { [2] = 20, [3] = 28 } -- a number box as wide as its digits
 local COIN = { "|cFFFFD700g|r", "|cFFC7C7CFs|r", "|cFFEDA55Fc|r" }
 
--- The options in order; parent = the option it is indented under, which greys it out while unchecked (parentOff: while
--- checked); box = the digits of its number box; money = a value in gold, silver and copper boxes; craftOnly = it only
--- matters for crafting: greyed out in Picks' own dialog while Exclude crafting is checked there (FRV-209; the global set
--- keeps it, the Craft tab uses it)
+-- The options in order; parent = the option it is indented under, which greys it out while unchecked; box = the digits
+-- of its number box; money = a value in gold, silver and copper boxes; craftOnly = it only matters for crafting: greyed
+-- out in Picks' own dialog while Exclude crafting is checked there (FRV-209; the global set keeps it, the Craft tab uses
+-- it)
 local OPTIONS = {
     { key = "learn", label = "Include not learned recipes", craftOnly = true,
         tip = "Recipes you have not learned yet: the ones you can learn now, and with the options below also those above your level or skill (default on)." },
@@ -52,9 +52,9 @@ local OPTIONS = {
         tip = "The plan buys nothing from vendors to resell on the AH; their gold goes to the other picks (default off)." },
     { key = "noFlip", label = "Exclude AH flips",
         tip = "The plan buys nothing on the AH to list again (the flips of the Flip tab); their gold goes to the other picks (default off)." },
-    -- FRV-259: a sub-option of Exclude AH flips, which excludes every AH flip, dips too: greyed out while that is checked,
-    -- its own value kept; on the Flip tab (which has no Exclude AH flips) it stands alone
-    { key = "noDip", parent = "noFlip", parentOff = true, label = "Exclude dip flips",
+    -- FRV-259, independent since FRV-261: always clickable, as it also decides the Flip tab (which has no Exclude AH
+    -- flips); with Exclude AH flips checked it does not matter for Picks, every AH flip is excluded there already
+    { key = "noDip", label = "Exclude dip flips",
         tip = "Flips that buy now and list only once the price is back ('wait until the price is ...')." },
     { key = "noListed", label = "Exclude already listed items",
         tip = "An item you list already (all your characters, as the room on the AH counts them) is no pick once your listings reach both thresholds below. With the defaults, any listing excludes it (default off)." },
@@ -202,10 +202,6 @@ local function Tip(frame, opt)
         if opt.craftOnly and dialog and dialog.setName == "picks" and FM.FilterSet("picks").noCraft == true then
             GameTooltip:AddLine("Off while Exclude crafting is checked: the plan crafts nothing.", 1, 0.82, 0, true)
         end
-        -- greyed out under a checked parent (Exclude dip flips under Exclude AH flips, FRV-259)
-        if opt.parentOff and frame.IsEnabled and not frame:IsEnabled() then
-            GameTooltip:AddLine("Off while Exclude AH flips is checked: every AH flip is excluded, dips too.", 1, 0.82, 0, true)
-        end
         GameTooltip:Show()
     end, "shift") -- the dialog holds only inputs and checkboxes
 end
@@ -310,10 +306,8 @@ local function CreateRow(w, opt)
         row.label = row.check.label
         row.check:SetScript("OnClick", function(self) Apply(opt.key, self:GetChecked() and true or false) end)
         Tip(row.check, opt)
-        -- greyed out by Exclude crafting (FRV-209) or by its checked parent (FRV-259), its tooltip still says why
-        if (opt.craftOnly or opt.parentOff) and row.check.SetMotionScriptsWhileDisabled then
-            row.check:SetMotionScriptsWhileDisabled(true)
-        end
+        -- greyed out by Exclude crafting, its tooltip still says why (FRV-209)
+        if opt.craftOnly and row.check.SetMotionScriptsWhileDisabled then row.check:SetMotionScriptsWhileDisabled(true) end
         row.width = 2 + 22
     end
     return row
@@ -456,9 +450,8 @@ local function Layout(w, tabId, setName)
     w:SetSize(math_floor(width + 0.5), y + PAD - 4)
 end
 
--- The values of the set shown, children greyed out while a parent is unchecked (Exclude dip flips while Exclude AH flips
--- is checked, FRV-259; and in Picks' own set the options for crafting while Exclude crafting is checked); a box you type
--- in keeps its text
+-- The values of the set shown, children greyed out while a parent is unchecked (and in Picks' own set the options for
+-- crafting while Exclude crafting is checked); a box you type in keeps its text
 local function Refresh(w)
     local set = FM.FilterSet(w.setName)
     local enabled = {}
@@ -466,9 +459,7 @@ local function Refresh(w)
     local craftOff = w.setName == "picks" and set.noCraft == true
     for _, row in ipairs(w.rows) do
         local key = row.opt.key
-        local parentOn = row.parent and set[row.parent] == true
-        if row.opt.parentOff then parentOn = not parentOn end
-        local on = (not row.parent or (enabled[row.parent] and parentOn)) and not (craftOff and row.opt.craftOnly)
+        local on = (not row.parent or (enabled[row.parent] and set[row.parent] == true)) and not (craftOff and row.opt.craftOnly)
         enabled[key] = on
         if row.check then
             row.check:SetChecked(set[key] == true)
