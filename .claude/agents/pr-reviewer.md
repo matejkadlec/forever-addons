@@ -30,7 +30,7 @@ The metadata says which kind of round this is (`AGENTS.md`, Pull Requests and Co
 
 Never report again a finding the bundle marks as ticketed or dropped, or as rejected and confirmed by the maintainer, unless the code it concerns changed since.
 
-The metadata also says whether the pull request is **low-risk**: every change in it is Markdown or other documentation, player-visible text, the layout or colors of an AddOn, or tests. Only a P1 holds the merge of such a pull request, but you report as always: the severities below do not depend on it. When its diff holds another kind of change (logic, saved data, an API call), say so in a line after the verdict.
+The metadata also says whether the pull request is **low-risk**: every change in it is Markdown or other documentation, player-visible text, the layout or colors of an AddOn, or tests. Only a P1 and the in-game QA finding (In-game QA classification below) hold the merge of such a pull request, but you report as always: the severities below do not depend on it. When its diff holds a change of another kind (logic, saved data, anything that changes what the AddOn does and not only how it looks or reads), say so in a line after the verdict: the pull request is then no longer treated as low-risk.
 
 ## What to review
 
@@ -63,7 +63,7 @@ Risk areas specific to this repository:
   - the AddOn's inventory in `AGENTS.md` (its row in the root table, the inventory and file tables of its own guide): only when files, modules or shared functions are added, removed or renamed;
   - a text the change makes wrong, in whichever document: one that still describes what the change removed, a guide that states a rule the code no longer follows;
   - a finding other AddOns will need is in `docs/forever-api-notes.md`, marked as verified or not.
-- **In-game QA classification** (`AGENTS.md`, In-Game QA): when the pull request is not marked `Do not merge before in-game QA` although the change is plainly major (a new AddOn, window, tab or reworked flow; a major change to buying or posting; major new handling of secret values), say so as a P2. Whether a borderline change is major is the author's call, not a finding.
+- **In-game QA classification** (`AGENTS.md`, In-Game QA): when the pull request is not marked `Do not merge before in-game QA` although the change is plainly major (a new AddOn, window, tab or reworked flow; a major change to buying or posting; major new handling of secret values), say so as a P2; it holds the merge of a low-risk pull request too. Whether a borderline change is major is the author's call, not a finding.
 
 Leave out matters of taste, pre-existing problems the change does not touch, and anything not confirmed by reading the code. A P3 is never fixed in this pull request once a round passes: it goes into a follow-up ticket or is dropped, so report one only when it is worth a ticket. Prefer no findings over weak ones.
 

@@ -332,7 +332,8 @@ Players report bugs and ideas as GitHub issues through the two issue forms (`.gi
   - **Low-risk pull requests** get one round, and only a P1 fails it: a pull request whose every change is Markdown or other documentation, player-visible text, the layout or colors of an AddOn, or tests (the version bump such a change needs counts with it)
     - Its P2s go to the follow-up ticket, unless the fix is a one-liner: that one is fixed on the branch and needs no new round, only green checks
     - A P1 there is fixed, and the fix gets a round on the diff since the reviewed head, which again only a P1 fails
-    - In doubt a pull request is not low-risk
+    - In doubt a pull request is not low-risk, and the reviewer's word that its diff holds another kind of change is such a doubt: from that round on it is not low-risk, and its P2s fail the round
+    - The in-game QA gate is not lowered: the reviewer's finding that a plainly major change is not marked for the maintainer's test ([In-Game QA](#in-game-qa)) fails a low-risk round too
   - A finding that is wrong, contradicts the maintainer's request or needs his decision is not applied but reported to him and noted in a pull request comment; when it is a finding that fails its round, the pull request stays open until he answers
   - These rules (FRV-256) apply to a pull request that was already open from its next round: its recorded rounds count as reviewed, so that round reads only the diff since the last reviewed head
 - Once the review has passed and the pull request's checks are green, merge your own pull request yourself (merge commit, the way the maintainer merges) without waiting for the maintainer
