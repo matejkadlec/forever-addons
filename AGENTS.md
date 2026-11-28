@@ -317,7 +317,7 @@ Players report bugs and ideas as GitHub issues through the two issue forms (`.gi
 - Every pull request gets a code review by an independent agent before it is merged: for each round a fresh agent that did not write the change; it gets the round's diff, the repository, these rules and the maintainer's request, but not the author's reasoning
   - The review checks correctness, Forever API use (verified against wow-ui-source `forever`), taint and secret value safety, Lua 5.1 compatibility, the version bump, and tests and documentation by [Tests and Documentation](#tests-and-documentation): a missing test or document is a finding only where that rule asks for one
   - **Severity:** every finding is a P1, a P2 or a P3
-    - **P1:** unsafe to merge
+    - **P1:** unsafe to merge; a rule lost or weakened in any `AGENTS.md`, the root one or a nested guide, is one
     - **P2:** a real defect or a missing guard with a narrower reach, to fix before the merge; a test that Tests and Documentation asks for and the change lacks is one
     - **P3:** what is no defect: documentation and comment wording, naming, style, documentation that is missing but harmless
     - A documentation issue is a P3, unless the document is wrong about behavior in a way that misleads the player or the next agent: then it is a P2
@@ -330,6 +330,7 @@ Players report bugs and ideas as GitHub issues through the two issue forms (`.gi
     - Work that comes after a passed review (a `qa2` revision, a fix for a failing check) gets a round on the diff since the last reviewed head
     - Three rounds in a row without a pass stop the run: the pull request stays open and the maintainer gets the open findings
   - **Low-risk pull requests** get one round, and only a P1 fails it: a pull request whose every change is Markdown or other documentation, player-visible text, the layout or colors of an AddOn, or tests (the version bump such a change needs counts with it)
+    - A change of the rules themselves is never low-risk: the root `AGENTS.md` and `CLAUDE.md`, `docs/ai-development-flow.md` and everything in `.claude/`; the nested guides and all other documents stay low-risk (FRV-257)
     - Its P2s go to the follow-up ticket, unless the fix is a one-liner: that one is fixed on the branch and needs no new round, only green checks
     - A P1 there is fixed, and the fix gets a round on the diff since the reviewed head, which again only a P1 fails
     - In doubt a pull request is not low-risk, and the reviewer's word that its diff holds another kind of change is such a doubt: from that round on it is not low-risk, and its P2s fail the round
