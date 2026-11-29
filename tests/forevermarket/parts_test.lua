@@ -6,8 +6,8 @@
 --     button) prints "The marketplace is disabled: /fm options"; its window closes; nothing of it runs (no plan in
 --     the background). The scans, the logs, the tooltips and Auctionator's prices are no part of it
 --   * the sniper off: the sniper window does not open (Y, the AH's button, /fm snipe) and closes, sniping does not
---     start (nothing on the mouse wheel), the market table's Shift+click and row menu say the sniper is off; its items
---     are kept
+--     start (nothing on the mouse wheel), the market table's Shift+click and row menu say the sniper is off (a pick of
+--     one material or of several); its items are kept
 --   * /fm on and /fm off switch both, /fm market <on|off> and /fm sniper <on|off> one; the help lists them after the
 --     bare /fm and ends with help
 --   * the login's key line names a part that is off as off
@@ -69,6 +69,14 @@ H.test("parts: the sniper off: its window does not open, the table's Shift+click
     env.printed = {}
     H.eq(FM.SnipeFromTable("2589", 1000, 5, nil, {}), false, "Shift+click: nothing sniped")
     H.same(env.printed, { SNIPER_OFF }, "and the line")
+    -- a pick of several AH materials (Shift+click, Shift+right-click, the row menu): refused the same way, nothing
+    -- added (review round 1 of PR 108)
+    env.printed = {}
+    local buys = { { key = "2589", price = 1000, units = 5 }, { key = "2592", price = 3000, units = 2 } }
+    H.eq(FM.SnipeFromPlan("Bolt of Linen Cloth", buys, "2996", "add", { pick = "2996", at = 1 }), false, "a pick of two materials: nothing sniped")
+    H.eq(FM.SnipeFromPlan("Bolt of Linen Cloth", buys, "2996", "restart"), false, "nor started again")
+    H.same({ FM.IsSniped("2589"), FM.IsSniped("2592") }, { false, false }, "neither material is on the sniper's list")
+    H.same(env.printed, { SNIPER_OFF, SNIPER_OFF }, "one line each")
     FM.ahOpen, FM.snipeWindowShown = true, true
     FM.SnipeStart()
     H.eq(FM.SnipeIsActive(), false, "sniping does not start, nothing on the mouse wheel")

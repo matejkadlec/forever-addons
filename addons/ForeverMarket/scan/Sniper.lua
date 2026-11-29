@@ -913,6 +913,11 @@ end
 -- open). trace = { pick = the pick's item key, at = its plan's time } (FRV-143): the picks each item is sniped for are
 -- remembered, the same pick of the same plan again adds nothing (its chat line says so)
 function FM.SnipeFromPlan(name, buys, mainKey, mode, trace)
+    -- the sniper off (FRV-253): a pick of several materials is refused too, nothing is added (review round 1 of PR 108)
+    if FM.SniperEnabled and not FM.SniperEnabled() then
+        FM.PrintPartOff("sniper")
+        return false
+    end
     if trace then
         -- a traced pick sends each material once: one listed twice sums up, at the dearer price
         local merged, byKey = {}, {}
