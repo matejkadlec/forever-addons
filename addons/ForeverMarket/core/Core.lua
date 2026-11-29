@@ -325,9 +325,10 @@ end
 --     All characters and its table goes (it held the account's values: nothing is lost, and a first switch copies
 --     the account's values as they are then). A character with no table starts on All characters
 --   * on This character a key its table does not hold (one added by a later version, a broken value dropped at load)
---     reads the account's value, then the default; a table among them is copied into the character's table first, so
---     the account's is never changed in place. Where nothing is a choice (FM.CHAR_NIL: the profession dropdown's
---     "all") a character's nothing stays nothing
+--     takes the account's value at its first read (the default when the account has none), copied into the character's
+--     table, so neither a later change on All characters reaches it nor the account's table is changed in place. Where
+--     nothing is a choice (FM.CHAR_NIL: the profession dropdown's "all", the Profit tab's character, no place) a
+--     character's nothing stays nothing
 --   * FM.GetSettings() is the one way in and out, for every key: it returns a view that reads and writes a key of
 --     FM.CHAR_SETTINGS in the table of the character's scope and every other key in the account's. No file reads
 --     ForeverMarketDB.settings itself (tests/forevermarket/charsettings_test.lua checks that)
@@ -353,8 +354,10 @@ FM.CHAR_SETTINGS = {
     tableCircPct = true, tableFirstPct = true, tableTimePct = true, tableMatRefHours = true,
 }
 
--- The keys of a character's settings where nil is a value it chose
-FM.CHAR_NIL = { tableProf = true }
+-- The keys of a character's settings where nil is a value it chose (or its own state): the profession dropdown's "all",
+-- the Profit tab's character before a choice (FM.PerfWho), no place on any tab (trade/Places.lua). On This character such
+-- a key never reads the account's value (review round 4 of PR 108: the account's is written by All characters since 1.75)
+FM.CHAR_NIL = { tableProf = true, perfChar = true, tablePlace = true }
 
 -- The two scopes (FRV-254) and the version of the rule that chose one for a character of before 1.75: a later
 -- change of that rule raises it, so a character the earlier rule placed is looked at again
@@ -555,10 +558,11 @@ local settingsView = setmetatable({}, {
                 if not own then return FM.db.settings[key] end -- All characters: the account's value
                 local value = own[key]
                 if value ~= nil or FM.CHAR_NIL[key] then return value end
-                -- none of its own: the account-wide value, a table as the character's copy (the callers change
-                -- such tables in place)
+                -- none of its own (a key a later version adds, a broken value dropped at load): the account's value as
+                -- it is now becomes the character's own, a table as a copy (the callers change such tables in place),
+                -- so a later change on All characters does not reach it (review round 4 of PR 108)
                 local shared = FM.db.settings[key]
-                if type(shared) == "table" then
+                if shared ~= nil then
                     shared = CopyValue(shared)
                     own[key] = shared
                 end
