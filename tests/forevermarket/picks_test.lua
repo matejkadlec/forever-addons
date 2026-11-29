@@ -2621,6 +2621,21 @@ H.test("empty places' gold: Picks 5, two cheap crafts and the Truesilver flip: t
     H.eq(line, nil, "the summary is ui/Table.lua's (picksrow_test.lua)")
 end)
 
+-- Review round 1 of PR 109: a candidate refused for its share in the first look is found in a later step too, where the
+-- share is larger than the one its reason names
+H.test("empty places' gold: Picks 5, two crafts held at 1g and a craft of 7g a craft: the dear one the third place", function()
+    local FM, env = Setup({ ["701"] = 600, ["702"] = 600, ["703"] = 600 },
+        { tableInvestPicks = 5, tableInvestManual = true, tableInvestPctOn = false, tableInvestAmount = 200000 }, 1000000)
+    local dear = Craft("703", 40, 1, 100000)
+    dear.cost, dear.parts[1].key, dear.parts[1].unit = 70000, "903", 70000
+    local out = { crafts = { Craft("701", 40, 1, 30000), Craft("702", 40, 1, 25000), dear } }
+    local picks = Compute(FM, env, out, View({ ["903"] = { ladder = { { 70000, 1000 } }, qty = 1000, own = 0 } }))
+    H.same({ picks["701"].rank, picks["702"].rank }, { 1, 2 }, "the crafts held at 1g first")
+    H.eq(picks["703"] ~= nil and not picks["703"].extra, true, "the dear craft is in the plan, not " .. tostring(out.pickWhy["703"]))
+    H.same({ picks["703"].rank, picks["703"].invest }, { 3, 140000 }, "the third place: 2 crafts of the 18g left")
+    H.eq(out.pickWide.got["703"], 60000, "the share of its own step that did not pay for it: 6g (its first look named 4g)")
+end)
+
 H.test("empty places' gold: a flip the empty places' gold does not pay for either is named, the plan is as before", function()
     -- gold 5g: budget 4g 50s, the flip's cheapest unit costs 5g 0s 90c
     local pick, out = FlipToday(TRUESILVER, 108900, TRUESILVER_DAY, { tableInvestPicks = 5 }, 50000)

@@ -2588,9 +2588,12 @@ local function IsGoldShort(reason)
 end
 
 -- Whether a candidate was refused for its share of the gold (FRV-243): too little gold, or a flip that can buy only part
--- of the cheap listings it must buy (its batch can limit that too: judged again, a larger share then does not help)
+-- of the cheap listings it must buy (its batch can limit that too: judged again, a larger share then does not help). By
+-- the reasons' fixed starts: a reason saved in an earlier step names that step's share (review round 1 of PR 109)
 local function ShareRefused(reason)
-    return IsGoldShort(reason) or (type(reason) == "string" and reason:find(": this pick can buy ", 1, true) ~= nil)
+    if type(reason) ~= "string" then return false end
+    return reason:find("^one pick's share %(") ~= nil or reason:find("^the plan's gold %(") ~= nil
+        or string_sub(reason, 1, #DEPOSIT_SHORT) == DEPOSIT_SHORT or reason:find(": this pick can buy ", 1, true) ~= nil
 end
 
 -- A pick whose gold the plan does not hold to it: your number of a set pick (FRV-188), a recipe to level for (no gold
