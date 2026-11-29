@@ -44,6 +44,7 @@ end)
 H.test("trade: a post or a new auction list makes the table plan again, nothing else does (plan not locked)", function()
     local FM = H.LoadAddon("addons/ForeverMarket", FILES)
     FM.InitializeSavedData()
+    FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     FM.GetSettings().tablePicksLock = false
     FM.R().last = { t = 1000, fp = {} }
     local computes = 0
@@ -68,6 +69,7 @@ H.test("trade: a plan stores the listings version it planned with", function()
     local FM, env = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua",
         "scan/Diff.lua", "scan/Snapshot.lua", "trade/Sources.lua", "trade/Calc.lua" })
     FM.InitializeSavedData()
+    FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     FM.GetSettings().tablePicksLock = false
     env.clock = FM.EPOCH + 1000 * 60
     FM.R().last = { t = env.clock, fp = {} }
@@ -100,6 +102,7 @@ end
 H.test("trade: a locked plan is not replaced by an automatic pass, a plan you ask for replaces it", function()
     local FM, env = H.LoadAddon("addons/ForeverMarket", PLAN_FILES)
     FM.InitializeSavedData()
+    FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     H.eq(FM.GetSettings().tablePicksLock, true, "on by default")
     env.clock = FM.EPOCH + 1000 * 60
     local gold = 100000
@@ -130,9 +133,32 @@ H.test("trade: a locked plan is not replaced by an automatic pass, a plan you as
     H.eq(FM.trade.pickGold, 20000, "lock off: the automatic pass planned again")
 end)
 
+H.test("trade: a held plan keeps its dynamic count and why over an automatic pass (FRV-268)", function()
+    local FM, env = H.LoadAddon("addons/ForeverMarket", PLAN_FILES)
+    FM.InitializeSavedData()
+    H.eq(FM.PicksDynamic(), true, "dynamic by default")
+    env.clock = FM.EPOCH + 1000 * 60
+    local gold = 100000
+    env.GetMoney = function() return gold end
+    FM.R().last = { t = env.clock, fp = {} }
+    Pass(FM, env, "plan")
+    local held = { FM.trade.pickDynamic, FM.trade.pickSlots, FM.trade.pickCountWhy }
+    H.eq(held[1], true, "a dynamic plan")
+    H.eq(type(held[2]) == "number" and type(held[3]) == "string", true, "with its count and why")
+    -- a planned count the held plan carries: an automatic pass of a new snapshot keeps it, whatever it would choose now
+    FM.trade.pickSlots, FM.trade.pickCountWhy = 7, "small"
+    gold = 50000
+    env.clock = env.clock + 3600
+    FM.R().last = { t = env.clock, fp = {} }
+    Pass(FM, env, "scan")
+    H.same({ FM.trade.pickDynamic, FM.trade.pickSlots, FM.trade.pickCountWhy, FM.trade.pickGold }, { true, 7, "small", 100000 },
+        "the held plan's count and why")
+end)
+
 H.test("trade: with the plan locked, the table shown on Picks without a plan plans once", function()
     local FM, env = H.LoadAddon("addons/ForeverMarket", PLAN_FILES)
     FM.InitializeSavedData()
+    FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     env.clock = FM.EPOCH + 1000 * 60
     FM.R().last = { t = env.clock, fp = {} }
     FM.PicksShown = function() return true end
@@ -146,6 +172,7 @@ end)
 H.test("trade: with the plan locked, a post or a new auction list computes nothing, a newer scan does", function()
     local FM = H.LoadAddon("addons/ForeverMarket", FILES)
     FM.InitializeSavedData()
+    FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     FM.R().last = { t = 1000, fp = {} }
     local computes = 0
     FM.ComputeTrade = function() computes = computes + 1 end

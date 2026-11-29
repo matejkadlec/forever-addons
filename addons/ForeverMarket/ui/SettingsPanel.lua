@@ -84,7 +84,8 @@ end
 -- rows under them ran past the settings canvas, about 600 px, Blizzard_SettingsPanel.xml; 27 until 1.59: the note under
 -- the window priority dropdowns needs the 10 px, FRV-219). part: the part of the AddOn an option belongs to (greyed
 -- while it is off, FRV-253); parent: the checkbox it depends on (indented under it, greyed while it is off, FRV-251);
--- tip: its tooltip
+-- tip: its tooltip; beside: on the row of the option before it, right of its text (FRV-268: the page had no free row
+-- for "Dynamic picks count", so the two short display options share one; the canvas is about 601 x 665 px)
 local CHECK_PITCH = 26
 local CHILD_INDENT = 20
 local OPTIONS = {
@@ -97,7 +98,7 @@ local OPTIONS = {
         tip = "Keeps Auctionator's prices fed from our data, so Auctionator needs no full scan of its own." },
     { key = "tooltip", label = "Show auction house pricing on item tooltips",
         tip = "The AH price, your cost and the sell prices on item tooltips." },
-    { key = "chatSummary", label = "One chat line after each saved scan" },
+    { key = "chatSummary", label = "One chat line after each saved scan", beside = true },
     { key = "tableNoOutliers", part = "market", label = "Marketplace: hide outliers (PPG far off the rest of a tab, vendor items listed at 10x+)" },
     -- FRV-155, FRV-186: on = the tooltips of the table's inputs, dropdowns and checkboxes only while Shift is held (rows,
     -- headers, tabs and buttons show theirs on hover either way); off = all of them on plain hover, as until 1.46
@@ -106,6 +107,9 @@ local OPTIONS = {
     -- gold; off, the % stays 1 to 100 and an amount over your gold is capped there (1 to 90 and 90% of it until 1.75)
     { key = "tablePicksOverGold", part = "market", label = "Allow picks budget over current gold (% over 100 up to 999, any amount set)", replan = true,
         tip = "Off (the default): the Picks row's Invest % is 1 to 100 and an amount set by hand is capped at your gold. On: up to 999% and any amount, the plan sized as if you had that gold. Turning it off brings a % over 100 back to 100." },
+    -- Picks (FRV-268): each new plan chooses how many picks it has; off, the Picks row's [N] sets it as before
+    { key = "tablePicksDynamic", part = "market", label = "Dynamic picks count", replan = true,
+        tip = "On (the default): each new plan chooses how many picks it has from the budget, the Profit and the candidates on the AH, and gold a pick cannot use goes to the picks that can. The Picks row's input shows that number and is greyed. Off: you set the number in the Picks row, as before; the last number you set is kept." },
     -- the sniper (FRV-45): its two sounds, and a second wheel step (or Confirm click) for every purchase, which the game
     -- may also switch on by itself when it blocks the automatic confirm
     { key = "snipeSound", part = "sniper", label = "Sniper: sounds for an offer and a purchase" },
@@ -473,10 +477,17 @@ function FM.RegisterSettingsPanel()
     commands:SetPoint("LEFT", prev.Text, "RIGHT", 24, 0)
     commands:SetText("Marketplace: " .. FM.SLASH_COMMAND .. "  ·  commands: " .. FM.SLASH_COMMAND .. " help")
 
+    local rows, before = 0, nil
     for index, option in ipairs(OPTIONS) do
         local checkbox = CreateFrame("CheckButton", "ForeverMarketOption" .. index, panel, "UICheckButtonTemplate")
         checkbox:SetSize(26, 26)
-        checkbox:SetPoint("TOPLEFT", panel, "TOPLEFT", 16 + (option.parent and CHILD_INDENT or 0), -66 - (index - 1) * CHECK_PITCH)
+        if option.beside and before then
+            checkbox:SetPoint("LEFT", before.Text, "RIGHT", 24, 0)
+        else
+            rows = rows + 1
+            checkbox:SetPoint("TOPLEFT", panel, "TOPLEFT", 16 + (option.parent and CHILD_INDENT or 0), -66 - (rows - 1) * CHECK_PITCH)
+        end
+        before = checkbox
         checkbox.Text:SetFontObject("GameFontHighlight")
         checkbox.Text:SetText(option.label)
         checkbox.settingKey = option.key
@@ -501,7 +512,7 @@ function FM.RegisterSettingsPanel()
         end
     end
 
-    local y = -66 - #OPTIONS * CHECK_PITCH - 6
+    local y = -66 - rows * CHECK_PITCH - 6
     -- a label at y and its input after it (suffix: the text after the input); the next row 32 lower (34 until 1.49: with
     -- the seventh row, FRV-196, the buttons under them ran past the settings canvas, about 601 px tall). part: greyed
     -- while that part is off (FRV-253)

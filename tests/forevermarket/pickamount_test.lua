@@ -79,6 +79,7 @@ local function Setup(buyers, settings, gold, extraFiles)
     end
     local FM, env = H.LoadAddon("addons/ForeverMarket", files)
     FM.InitializeSavedData()
+    FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     env.clock = FM.EPOCH + NOW_MINUTES * 60
     env.GetMoney = function() return gold or 1000000 end
     FM.Owned = function() return 0, 0, 0 end

@@ -380,7 +380,7 @@ local function Intake(r, char, cover)
     for _, byKey in pairs(posts) do
         for key, list in pairs(byKey) do
             for _, post in ipairs(list) do
-                post.deposit = FM.PostDeposit and FM.PostDeposit(key, post.qty, post.duration, post.kind, post.known) or 0
+                post.deposit = FM.PostDeposit and FM.PostDeposit(key, post.qty, post.duration, post.kind, post.known, post.t) or 0
             end
         end
     end

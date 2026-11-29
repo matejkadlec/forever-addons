@@ -276,6 +276,37 @@ H.test("shift tooltips: a call without a kind is an error", function()
     H.eq(ok, false, "FM.TableTip without a kind")
     H.eq(tostring(err):find("hover", 1, true) ~= nil, true, "the error names the kinds")
     H.eq((pcall(FM.TableTipHook, f, function() end, "always")), false, "FM.TableTipHook with an unknown kind")
+    -- a kind chosen as the mouse enters (FRV-268) names one of the two kinds: a function is a kind too
+    H.eq((pcall(FM.TableTip, f, function() end, function() return "hover" end)), true, "FM.TableTip with a kind function")
+end)
+
+H.test("shift tooltips: a kind function decides as the mouse enters: hover shows without Shift, shift waits for it (FRV-268)", function()
+    local FM, env = Load()
+    local kind = "hover"
+    local f = Element(FM, env, false, function() return kind end)
+    f.Enter()
+    H.eq(f.shown, 1, "hover: shown without Shift")
+    f.Leave()
+    kind = "shift"
+    f.Enter()
+    H.eq(f.shown, 1, "shift: nothing without Shift")
+    f.Leave()
+    env.shift = true
+    f.Enter()
+    H.eq(f.shown, 2, "shift: shown with Shift")
+    f.Leave()
+    env.shift = false
+    -- the typing rule holds for the hover kind too
+    kind = "hover"
+    env.focus = InputIn(env, "ForeverMarketTable")
+    f.Enter()
+    H.eq(f.shown, 2, "hover: nothing while you type in the window")
+    f.Leave()
+    env.focus = nil
+    -- the Picks input's kind: hover while the count is dynamic (the default), shift with the count set by hand
+    H.eq(FM.TablePicksTipKind(), "hover", "dynamic (the default): hover")
+    FM.GetSettings().tablePicksDynamic = false
+    H.eq(FM.TablePicksTipKind(), "shift", "set by hand: shift")
 end)
 
 -- The calls of the helpers in a source file: { first argument, last argument } each, in order (a small scanner that
@@ -337,7 +368,9 @@ H.test("shift tooltips: the window's elements have the kinds of FRV-186", functi
         "Table.lua search \"shift\"",            -- the search box
         "Table.lua button kind",                 -- FilterTip: Filters and Global filters "hover", Use global filters "shift"
         "Table.lua f.searchAll \"hover\"",       -- Favorites' Search all at the AH
-        "Table.lua widget \"shift\"",            -- the budget row's boxes and checkboxes (RowTip)
+        "Table.lua widget kind or \"shift\"",    -- the budget row's boxes and checkboxes (RowTip): the Picks input's
+                                                 -- kind is a function (FRV-268), the rest "shift"
+        "Table.lua f.slotsCover FM.PICKS_COUNT_UI.Kind", -- the cover over the greyed Picks input (FRV-268)
         "Table.lua refresh \"hover\"",
         "Table.lua header \"hover\"",
         "Table.lua summaryZone \"hover\"",       -- the plan's summary line

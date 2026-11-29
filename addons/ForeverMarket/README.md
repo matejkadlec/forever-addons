@@ -303,12 +303,15 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
     helm's 2g 88s + its 15s 56c 8h deposit) / 0.95, over the plan's 2g 87s; now (2g 40s 17c + 15s 56c) / 0.95 =
     2g 69s 19c. Deposit (`FM.Deposit`; the rule since 1.58, FRV-216, from the real deposits of the maintainer's
     sale mails): a share of the vendor sell price, 20% for 8h and 60% for 24h. A commodity pays for the whole post,
-    max(1s, share x price x units) (Medium Leather sells for 50c: 8h 1s up to 10 units, then 10c a unit, as measured
-    in game); an item that does not stack goes up one auction per unit, and each pays its share rounded down, at
-    least 1c and without the 1s floor (a Light Leather Reagent Bag of 1s: 20c; until 1.57 the estimate was 1s per
-    such auction). `C_AuctionHouse.CalculateCommodityDeposit` gives the rate of the stackable items in your bags
-    whenever the AH opens (once a week, `R.deposits[key][2|3] = { rate, floor }`); the 1s floor counts for it too
-    (the calculator answers 50c for one Mageweave Cloth, the AH takes 1s). The vendor price and the stack size come
+    max(1c, share x price x units) (one Mageweave Cloth, vendor price 2s 50c: 50c for 8h). A post made before
+    2026-11-18 06:11 CET paid at least 1s, and its estimate keeps that 1s (1.76.0, FRV-242: the AH stopped taking it
+    between a post of 2026-11-17 22:29 CET and one of 11-18 06:11 CET; Medium Leather, vendor price 50c, paid 1s up to
+    10 units for 8h then); an item that does not stack goes up one auction per unit, and each pays its share rounded
+    down, at least 1c and without the 1s floor (a Light Leather Reagent Bag of 1s: 20c; until 1.57 the estimate was 1s
+    per such auction). `C_AuctionHouse.CalculateCommodityDeposit` gives the rate of the stackable items in your bags
+    whenever the AH opens (once a week, `R.deposits[key][2|3] = { rate, floor }`: the answer per unit and the answer
+    for one unit, which no post of the item pays less than; the calculator never added the 1s, it answers 50c for one
+    Mageweave Cloth, and until 1.75 the estimate raised that to 1s). The vendor price and the stack size come
     from the client, which only answers for items it has loaded: both are kept once known (`R.facts[key]` =
     `"sell:stack"`), so a deposit is the same whatever the client has loaded (Profit tab, The numbers stand still)
 * Auctionator's price database (`scan/Auctionator.lua`, setting "Feed Auctionator from Forever Marketplace", "Keep
@@ -769,7 +772,12 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   11g 90s  ·  expected +1g 64s" (`FM.trade.pickGold`, `pickFunds`, `pickProfit`, `pickPlan`, `pickNeed`,
   `pickExpected`; "Plan for your 10g 22s: ..." until 1.34). A plan with fewer picks than "Picks [Y]" says why (1.42,
   FRV-133, `pickShort`): "3 of 5 picks (nothing else earns enough after these)", "(the budget ends here)", "(no other
-  candidate)"; hovering it shows the budget, whose gold, the minimum profit, the gold the plan needs and its Expected (the line can run past the window's width with both boxes of a pair checked) and that reason in full. The header and the list sit two rows lower on this tab (one until 1.34). Two sections (1.17, they replace the orange "beyond your gold now" and
+  candidate)"; a pick that took the gold of the empty places (FRV-243, below) adds "; 1 with the empty places' gold"
+  and the tooltip names it (and up to 3 candidates that are no pick even with that gold). With "Dynamic picks count"
+  (1.76, FRV-268, below) the line reads "N picks (why)" and never "n of Y": "(every good candidate is in)", "(they use
+  the budget)" ("it uses" for one pick), "(one more would add under 5%)", "(spread, not all into one pick)", "(the most
+  a plan has)", or FRV-133's reasons when the plan itself found fewer than the count it chose (`pickCountWhy`); its
+  tooltip says "N picks, chosen dynamically: ..." and why; hovering it shows the budget, whose gold, the minimum profit, the gold the plan needs and its Expected (the line can run past the window's width with both boxes of a pair checked) and that reason in full. The header and the list sit two rows lower on this tab (one until 1.34). Two sections (1.17, they replace the orange "beyond your gold now" and
   the footer sentence): **Plan, fitting parameters**, then **Also good, but out of scope** (1.20; "Plan: fits your gold" and
   "Also good, beyond your gold" before, which read as if the second could not be afforded. Each of its picks is
   judged on its own with one pick's share of the plan's gold, as if the plan did not exist, so it can take the place
@@ -1002,7 +1010,14 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     and "Keep edits" at its right end (1.59, FRV-221; "Lock plan after refresh" alone there from 1.35.5, the
     maintainer's layout after his test; first "Picks: [Y] | [X] % [x] |
     Invest: [g s c] [ ]"). Y (`tableInvestPicks`, default 3, 1 to 12) is how many picks the plan has at most; fewer
-    when fewer good picks exist (the summary says why). The two checkboxes of Invest and of Profit (1.42, FRV-126; one
+    when fewer good picks exist (the summary says why). With "Dynamic picks count" (1.76, FRV-268, the settings panel,
+    `tablePicksDynamic`, per character, **on by default**) the plan chooses Y itself (How many picks, below): the
+    input is greyed and disabled (alpha 0.45, focus cleared) and shows the number of picks of the plan shown (empty
+    without a plan); its tooltip shows on hover without Shift, the one exception to the Shift rule: "Picks count is
+    currently set dynamically. / Disable dynamic picks count in settings / to be able to set it manually." (a cover
+    frame over the greyed box carries it: a disabled edit box may get no `OnEnter`; `FM.TableTip`'s kind is a
+    function there, "hover" while dynamic, else "shift"). `tableInvestPicks` is never written while dynamic: off,
+    the input is yours again with the last number you set. The two checkboxes of Invest and of Profit (1.42, FRV-126; one
     choice of the two until 1.41): one or both checked, a click on the last checked one of a pair is refused (it stays
     checked, `FM.PicksToggle` in core/Core.lua), an unchecked one's boxes greyed out and disabled
     (`tableInvestPctOn` / `tableInvestManual`, `tableProfitPctOn` / `tableProfitManual`; a saved choice of 1.41 stays,
@@ -1047,7 +1062,32 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     amounts keep their numbers and places; the order keeps its floor of a quarter of one share of Picks, and a pick
     still needs 1% of one share of Picks; the summary keeps "3 of 5 picks" with the first pass's reason; the picks
     out of scope are judged with the share of the last pass (`pickShare`, also when one is made again on its own).
-    A pass that finds no pick at all stays as it is. From 1.14 to 1.19 the one box "% to invest" was the most of your gold one pick
+    A pass that finds no pick at all stays as it is. A candidate that wants more than one share (1.76, FRV-243): when no
+    candidate is a pick with one share while places are empty and gold is left, one refused for its share (one craft
+    or the whole price levels a flip must buy cost more, "one pick's share (...) does not pay for it", "N cheaper
+    listings would stay under ...") is judged again with the gold of all the empty places and takes the next place,
+    in the order by score per gold, when it earns more per gold than every pick of the plan that could still use that
+    gold (else FRV-240 gives the gold to those); its tooltip says "One pick's share (...) did not pay for it: it took
+    the gold of the plan's empty places." (`out.pickWide`; Picks 5, budget 27g 31s, the Truesilver Champion flip of
+    19g 1s 78c alone: a pick; two crafts held at 1g and the flip: the crafts first, the flip the third place). A plan
+    whose places all fill is the plan of before.
+    **How many picks** (1.76, FRV-268, `FM.PicksCount` in trade/Picks.lua; the rule, its constants and why are on the
+    formula page, section 6): with "Dynamic picks count" on, a new plan first reads every candidate of its own (not
+    removed, not an item with an amount you set, not a recipe to level for) on its own with the whole budget your set
+    picks leave: what it would invest, its score and the least gold it is a pick with (all of it for an Underpriced
+    flip and a recipe to learn, one craft or unit else, nothing for Stock); one reading per item, its best. Then the
+    plan is estimated for 1 to 12 places and the count is the fewest places that keep 95% of the best total score,
+    raised up to 3 places while the plan keeps 75% of it and its largest pick takes a tenth of the budget less; at most
+    12 less your set picks in the plan, each of which is one place more. Why (`pickCountWhy`): all (one more place would
+    stay empty), gold (under 1% of the budget left), small (one more adds under 5%), spread, most, empty. The plan is
+    then made with that count; the readings come a frame before the first look. While the count is dynamic gold also
+    flows back when every place is filled: a plan whose own picks include one that could not use more and one that
+    could is planned again with FRV-240's pass (3 places, 30g, two crafts held at 1g and one that can use 30g: the big
+    one gets 28g wherever it ranks, not 10g); with the count set by hand that stays as before. An edit (an amount, Remove
+    from Picks) keeps the plan's count (`ReplanContext` passes `slots`, `dynamic`, `countWhy`), a held plan keeps it
+    (`pickDynamic`, `pickCountWhy` in `PICK_FIELDS`); only a new plan chooses it anew, and with Auto-refresh on every
+    automatic plan does. "one pick's share (...) does not pay for it" names no "fewer picks" while the count is dynamic.
+    From 1.14 to 1.19 the one box "% to invest" was the most of your gold one pick
     may use and the number of picks fell out by itself: a saved value under 90 now limits the whole plan.
     The Picks filters ("Exclude vendor flips" and the others, Filters above) are inputs of the plan too. All of them
     recompute the picks.
@@ -1213,7 +1253,11 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     price is 95s (estimated 5h, 90% within a day) > list at 95s for 8h" and its score counts 8 / (8 + 5) of its
     Expected, as a Stock, wait; the units it bought are a Stock, wait pick while the market is still in the dip, at
     the rule's target, chance and hours, "A Dip (the Flip tab's rule): ..." in its tooltip; once the market is out of
-    the dip the item is no Flip row and they are yours to list, the Sell tab) within its own batch and gold (1.46,
+    the dip the item is no Flip row; since 1.76 (FRV-248) they still wait as a Stock, wait at the Dip's target with the
+    rule's chance once the item is off the Flip tab, while you hold them, the price is under the target and 48 hours
+    since the plan that had the Dip pick have not passed ("Bought for a Dip pick of the plan at 14:05: ... until 14:05
+    on Sunday (31h left)"; `R.dipWaits`, bought after that plan only); then, or once the price is back at the target,
+    they are ordinary stock, the Sell tab) within its own batch and gold (1.46,
     FRV-172, `EvaluateFlip`): when
     they buy fewer units than the flip row, it takes fewer whole price levels and lists under the level above those
     (its "List at", Expected profit, "Sells", Gold needed and steps line follow that buy), and when no such buy earns
@@ -1454,7 +1498,11 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   `tableMatRefHours`: "Material prices: average cheapest price of the last [N] hours", 0 to 24, default 8, 0 = the
   latest scan alone; see Material prices). Its checkbox "Allow picks budget over current gold (% over 100 up to 999,
   any amount set)" (1.35, FRV-95, `tablePicksOverGold`, off; "(% up to 999, any amount set)" until 1.75) is the budget
-  row's: see Picks; a click plans again, off brings a % over 100 back to 100. Under the
+  row's: see Picks; a click plans again, off brings a % over 100 back to 100. Right under it "Dynamic picks count"
+  (1.76, FRV-268, `tablePicksDynamic`, per character, on by default; see Picks, How many picks): a click plans again.
+  The page had no free row for it: "One chat line after each saved scan" now sits right of "Show auction house pricing
+  on item tooltips" on that one's row (`beside` in `OPTIONS`), so the rows below stay where they were (the canvas is
+  about 601 x 665 px, `Blizzard_SettingsPanel.xml`). Under the
   number inputs two dropdowns (1.42, FRV-126, Blizzard's `WowStyle1DropdownTemplate`): "% + manual invest logic"
   (`tableInvestLogic`, default "Both must apply") and "% + manual profit logic" (`tableProfitLogic`, default "Either
   must apply"), how the budget row's % and amount combine with both boxes checked (see Picks); each choice's meaning
@@ -1811,7 +1859,8 @@ Monday). Only the AH counts: loot, quests, vendors, trainers, repairs and flight
     1,791 sale mails: an item that does not stack pays its share of the vendor price per auction (20% for 8 hours,
     60% for 24, rounded down, at least 1c) and no 1s floor, where the tab had counted 1s per auction (a Light
     Leather Reagent Bag pays 20c: every unsold bag showed as a loss of 1s); a commodity pays the share for the whole
-    post and at least 1s, also where Blizzard's calculator answers less for a few units
+    post and at least 1s, also where Blizzard's calculator answers less for a few units (that 1s went for posts since
+    2026-11-18 with 1.76.0, FRV-242, below)
   * so what a reading counts changed, and the readings start again under the rule `c4`: the readings of 1.38 to 1.57
     (`c3`) no longer count for what you held, the days before the first new reading come from the logs (below), and
     the first new reading says again which bought units are gone
@@ -1820,8 +1869,9 @@ Monday). Only the AH counts: loot, quests, vendors, trainers, repairs and flight
 * **A post's deposit as it was really paid** (1.70, FRV-226): the rule above is still an estimate, and for an auction
   that expires the estimate was all the tab had (the "Expired deposit" loss). Now a post keeps its deposit:
   * **With the post** (`scan/Ledger.lua`): two fields at the end of its line, `paid` and `calc`. `calc` is what the
-    client's own calculator says for the post right when it is made (`C_AuctionHouse.CalculateCommodityDeposit` with
-    the 1s a commodity post pays at least, `C_AuctionHouse.CalculateItemDeposit` for single auctions: the number the
+    client's own calculator says for the post right when it is made (`C_AuctionHouse.CalculateCommodityDeposit`, at
+    least the 1c a commodity post pays; 1.70 to 1.75 raised it to 1s, below; `C_AuctionHouse.CalculateItemDeposit`
+    for single auctions: the number the
     AH's sell page shows). `paid` is the gold that left you after the post: every fall of your gold from the post on
     belongs to it until the next post, 3 quiet seconds (each auction a post of several makes, and each fall, starts
     them again), the AH closing or a logout. A post the AH answers late (a slow AH, a post it asks to confirm) is not
@@ -1836,8 +1886,21 @@ Monday). Only the AH counts: loot, quests, vendors, trainers, repairs and flight
     item that it can be of (as the lots below match them). A post's sold units count at what their mails gave back,
     its other units at the same deposit per unit (a post of 3 White Spider Meat that sold one for 33c back: 99c); a
     post that sold nothing takes the rate of the item's other posts of the same duration (a commodity: the lowest
-    deposit per unit any of them shows, with the 1s floor, since a small post's 1s is no rate; single auctions: the
-    deposit most of their mails name); with no such mail, the rule.
+    deposit per unit any of them shows, since a small post's 1s from before 2026-11-18 is no rate, with the 1s floor
+    for a post made before 2026-11-18 06:11 CET and at least 1c since; single auctions: the deposit most of their
+    mails name); with no such mail, the rule, as of the post's own time.
+  * **The 1s commodity floor is gone** (1.76.0, FRV-242): the AH took at least 1s for a commodity post until
+    2026-11-17 and stopped between a post of 11-17 22:29 CET (the last seen with it) and one of 11-18 06:11 CET (the
+    first seen without it; `docs/forever-api-notes.md`, Auction House). A new commodity post's `calc` is the
+    calculator's answer, at least 1c (one Giant Egg for 8 hours: 30c, where 1.70 to 1.75 wrote 1s). `FM.Deposit` and
+    the sale mails' rate estimate a commodity post made from 2026-11-18 06:11 CET on (`FLOOR_UNTIL` in
+    `trade/Cost.lua`, the post's own time: a mail of 11-18 can belong to an older post that paid the 1s) without the
+    floor, an older post with it; everything that estimates a post now (Picks, Flip, Sell, the item tooltip) has no
+    floor. Lines written by 1.70 to 1.75 keep the `calc` they saved: a commodity post of theirs under 1s reads 1s
+    there, which counts only where its `paid` is empty. Single auctions are unchanged: their estimate has had no
+    floor since 1.58 (before the change the AH took 1s per such auction; their sale mails give that back). The
+    readings' rule stays `c4`: a reading counts only the posts of the last 3 days, whose lines carry `paid` or `calc`
+    since 1.70 and are not rewritten, so a reading of a running auction stays as it was.
   * On the maintainer's data of 2026-11-27 (865 posts, 1,816 sale mails, 1,797 of them matched to a post): the sum of
     the differences between the deposit booked for a sold auction and the one its mail gave back falls from 89s 76c
     (the rule; 1,698 of 1,814 exact) to 22s 36c (1,806 exact); 796 posts get their deposit from mails, 69 keep the
@@ -2520,7 +2583,8 @@ Picks skip).
   not finished), `next` the next try (seconds)
 * `posts` `t,char,key,qty,unit,duration(1=2h 2=8h 3=24h),kind[,auctionID[,paid,calc]]`: `paid` and `calc` (1.70,
   FRV-226) are the post's deposit, the gold that left you after it (empty when that could not be told) and what the
-  client's calculator said (a commodity at least 1s). A line only grows at its end: the auction ID a moment after
+  client's calculator said (a commodity at least 1c; at least 1s in lines of 1.70 to 1.75, FRV-242). A line only
+  grows at its end: the auction ID a moment after
   the post, then both deposit fields together once the post is settled; without an auction ID its field is empty.
   Every reader takes the fields by their place from the start (`tools/fm_analyze.py` too)
 * `plans` (1.40, FRV-103) `t,char,key,kind,batch,invest,expected,conf,rank,x`: the picks of every plan (Picks, the
@@ -2534,6 +2598,14 @@ Picks skip).
   your set picks `e` / `xe`, the picks planned around them `r` / `xr` (also in a new plan that keeps set picks in the
   plan); `tools/fm_analyze.py` leaves both out of measuring the formula. Since 1.73 (FRV-135) a flip's line has an
   11th field, its strategy: `under` (Underpriced) or `dip` (`fm_analyze.py flips` reads it, FRV-139)
+* `dipWaits` (1.76, FRV-248) `{ ["key@character"] = { k, c, t, z, p, h, b } }`: the Dip picks of your plans, one entry
+  per item and character, so units bought for one wait at its target after the item leaves the Flip tab: k = the
+  item's key, c = the character, t = the time of the plan (seconds; a
+  plan with the Dip pick again keeps it while units were bought since, else starts it anew), z = the Dip's target
+  price (95% of the usual price), p = the rule's chance, h = its hours, b = `true` once you bought out an auction of
+  the item after t (scan/Search.lua: those buyouts are counted only for the session; a commodity's purchases are in
+  `buys`). An entry goes 48 hours after t (with the next plan); one keyed by the item alone (1.76.0 to 1.76.3) is
+  moved to its `key@character` with the next plan or buyout; none = no key
 * `setPicks` (1.57, FRV-188) `{ [character] = { [key] = { key, n, from, pos, extra, since, at, held, held0, got, gotPlan } } }`: the
   picks whose amount you set, per character: your number, the candidate's kind (`craft`, `vendor`, `flip`), its place
   in its section (in the plan, or out of scope with `extra`), the plan time a craft's crafts count from, when it was

@@ -100,6 +100,55 @@ H.test("picks row: the summary line names no time, and has a short budget for a 
     H.eq(#short < #line, true, "which is shorter")
 end)
 
+H.test("picks row: a dynamic count reads \"N picks (why)\" for each reason, never \"n of Y\" (FRV-268)", function()
+    local FM = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
+        "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "ui/Table.lua" })
+    FM.InitializeSavedData()
+    local function Plain(text)
+        return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+    end
+    local function Line(n, why, slots, short)
+        FM.trade = { picks = {}, pickGold = 77300, pickPlan = n, pickNeed = 14200, pickExpected = 2100, pickBudget = 69570,
+            pickFunds = { mode = "pct", pct = 90, budget = 69570, gold = 77300 }, pickDynamic = true, pickCountWhy = why,
+            pickSlots = slots or n, pickShort = short }
+        local line = Plain(FM.TablePickSummary())
+        return line:match(":   (.-)  ·  needs") or line:match(":   (.*)$")
+    end
+    H.eq(Line(4, "all"), "4 picks (every good candidate is in)", "all")
+    H.eq(Line(2, "gold"), "2 picks (they use the budget)", "gold")
+    H.eq(Line(1, "gold"), "1 pick (it uses the budget)", "gold, one pick")
+    H.eq(Line(9, "small"), "9 picks (one more would add under 5%)", "small")
+    H.eq(Line(3, "spread"), "3 picks (spread, not all into one pick)", "spread")
+    H.eq(Line(12, "most"), "12 picks (the most a plan has)", "most")
+    -- the plan itself found fewer than the count chose: FRV-133's reasons, still "N picks"
+    H.eq(Line(2, "earn", 3, "earn"), "2 picks (nothing else earns enough after these)", "earn")
+    H.eq(Line(2, "budget", 3, "budget"), "2 picks (the budget ends here)", "budget")
+    H.eq(Line(2, "none", 3, "none"), "2 picks (no other candidate)", "none")
+    H.eq(Line(0, "empty"), "no pick fits these parameters now", "no pick")
+    -- the count set by hand: as before
+    FM.trade = { picks = {}, pickGold = 77300, pickPlan = 2, pickNeed = 14200, pickExpected = 2100, pickBudget = 69570,
+        pickFunds = { mode = "pct", pct = 90, budget = 69570, gold = 77300 }, pickSlots = 5, pickShort = "earn" }
+    H.eq(Plain(FM.TablePickSummary()):find("2 of 5 picks (nothing else earns enough after these)", 1, true) ~= nil, true,
+        "set by hand: n of Y picks")
+    -- FRV-243: a pick that took the gold of the empty places is counted in the reason
+    FM.trade.pickPlan, FM.trade.pickShort, FM.trade.pickWide = 1, "none", { got = { ["500"] = 54612 }, no = {} }
+    H.eq(Plain(FM.TablePickSummary()):find("1 of 5 picks (no other candidate; 1 with the empty places' gold)", 1, true) ~= nil,
+        true, "the empty places' gold: " .. Plain(FM.TablePickSummary()))
+end)
+
+H.test("picks row: Dynamic picks count is on by default, per character, and a key of the plan's (FRV-268)", function()
+    local FM = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Calc.lua" })
+    FM.InitializeSavedData()
+    H.eq(FM.DEFAULTS.tablePicksDynamic, true, "on by default")
+    H.eq(FM.PicksDynamic(), true, "a character that never saw it: dynamic")
+    H.eq(FM.CHAR_SETTINGS.tablePicksDynamic, true, "saved per character")
+    FM.GetSettings().tablePicksDynamic = false
+    H.eq(FM.PicksDynamic(), false, "off")
+    local fields = {}
+    for _, field in ipairs(FM.PICK_FIELDS) do fields[field] = true end
+    H.same({ fields.pickDynamic, fields.pickCountWhy, fields.pickSlots }, { true, true, true }, "a held plan keeps its count and why")
+end)
+
 H.test("picks row: a budget set by hand takes up to 9999g 99s 99c", function()
     local FM = H.LoadAddon(ADDON, { "core/Core.lua" })
     local range = FM.SETTING_RANGE.tableInvestAmount

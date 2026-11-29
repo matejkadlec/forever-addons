@@ -38,6 +38,7 @@ local function Load(opts)
     opts = opts or {}
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
     FM.InitializeSavedData()
+    FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     env.ForeverArtisanContactsDB = { entries = { v1 = { kind = "vendor", name = "Thrower Bob", zone = "Stormwind City",
         items = opts.contacts or {} } } }
     env.UnitFactionGroup = function() return opts.faction or "Alliance", opts.faction or "Alliance" end
@@ -144,6 +145,7 @@ local NOW_MINUTES = 400000
 local function PickSetup(noVendor)
     local FM, env = H.LoadAddon("addons/ForeverMarket", PICK_FILES)
     FM.InitializeSavedData()
+    FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     env.clock = FM.EPOCH + NOW_MINUTES * 60
     env.GetMoney = function() return 1000000 end
     FM.Owned = function() return 0, 0, 0 end

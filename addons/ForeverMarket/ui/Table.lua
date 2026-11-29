@@ -2444,6 +2444,62 @@ local SHORT_TIP = {
     none = "No other candidate is a pick with these parameters.",
 }
 
+-- A dynamic count (FRV-268, trade.pickDynamic): why the plan has this many picks (trade.pickCountWhy from
+-- FM.PicksCount, or FRV-133's codes when the plan itself found fewer than the count), the line's text and its tooltip;
+-- the Picks input's tooltip while it is greyed. On FM: this file's main chunk and the window's function are at Lua's
+-- limit of 200 locals
+FM.PICKS_COUNT_UI = {
+    text = { all = "every good candidate is in", gold = "they use the budget", small = "one more would add under 5%",
+        spread = "spread, not all into one pick", most = "the most a plan has" },
+    tip = {
+        all = "Every candidate that is a pick with these parameters is in the plan.",
+        gold = "These picks take the plan's gold. One more pick would only take gold from them: the plan would not earn more.",
+        small = "Gold is left, but the next candidate would add under 5% of the plan's expected profit: too small for a place. It is listed under \"Also good, but out of scope\".",
+        spread = "One pick could take most of the budget. The gold is spread over up to 3 picks while the others earn about half as much per gold or more: no single item decides the plan.",
+        most = "A plan has at most 12 picks.",
+    },
+    slotsTip = { "Picks count is currently set dynamically.", "Disable dynamic picks count in settings",
+        "to be able to set it manually." },
+}
+-- The line's and the tooltip's text for a reason code (nil: none to name)
+function FM.PICKS_COUNT_UI.Text(why, n)
+    if why == "gold" and n == 1 then return "it uses the budget" end
+    return FM.PICKS_COUNT_UI.text[why] or SHORT_TEXT[why]
+end
+function FM.PICKS_COUNT_UI.Tip(why)
+    return FM.PICKS_COUNT_UI.tip[why] or SHORT_TIP[why]
+end
+-- The Picks input's tooltip kind (FM.TableTip): "hover" while the count is dynamic (its three lines, no Shift: it is
+-- greyed), else "shift" with its own tooltip
+function FM.PICKS_COUNT_UI.Kind()
+    return FM.PicksDynamic and FM.PicksDynamic() and "hover" or "shift"
+end
+FM.TablePicksTipKind = FM.PICKS_COUNT_UI.Kind -- for the tests
+-- The plan's picks that took the gold of its empty places (FRV-243, trade.pickWide.got): how many, for the line
+function FM.PICKS_COUNT_UI.Wide(trade)
+    local n = 0
+    for _ in pairs(type(trade.pickWide) == "table" and trade.pickWide.got or {}) do n = n + 1 end
+    return n
+end
+-- The Picks input as the setting wants it: greyed with the plan's number of picks (empty without a plan) while the
+-- count is dynamic, its cover over it carrying the tooltip (a disabled edit box may get no OnEnter); else yours
+function FM.PICKS_COUNT_UI.Refresh(frame, s)
+    local box, cover = frame.slots, frame.slotsCover
+    if FM.PicksDynamic and FM.PicksDynamic() then
+        if box:HasFocus() then box:ClearFocus() end
+        local trade = FM.trade
+        box:SetText(trade and trade.picks and tostring(trade.pickPlan or 0) or "")
+        box:SetEnabled(false)
+        box:SetAlpha(0.45)
+        if cover then cover:Show() end
+    else
+        box:SetEnabled(true)
+        box:SetAlpha(1)
+        if cover then cover:Hide() end
+        if not box:HasFocus() then box:SetText(tostring(s.tableInvestPicks or 3)) end
+    end
+end
+
 -- Picks, above the header: "Gold: 16g 53s  ·  Budget: 75% of your gold = 12g 40s  ·  Profit: 10%:   3 of 5 picks
 -- (nothing else earns enough after these)  ·  needs 9g 80s  ·  expected +1g 64s" (a plan made before 1.35 has no
 -- budget: "Plan for your 10g 22s"; one before FRV-126 no Profit; a plan that fills its slots: "5 picks"). The line
@@ -2465,8 +2521,15 @@ local function PickSummary(short)
         or ("Plan for your " .. Money(trade.pickGold) .. over)) .. profit .. ":   "
     if n == 0 then return text .. GREY .. "no pick fits these parameters now|r" end
     local count = string_format("%d pick%s", n, n == 1 and "" or "s")
-    if trade.pickShort and trade.pickSlots and n < trade.pickSlots then
-        count = string_format("%d of %d picks", n, trade.pickSlots) .. GREY .. " (" .. (SHORT_TEXT[trade.pickShort] or trade.pickShort) .. ")|r"
+    -- FRV-243: picks that took the gold of the empty places, named in the tooltip
+    local wide = FM.PICKS_COUNT_UI.Wide(trade)
+    wide = wide > 0 and string_format("; %d with the empty places' gold", wide) or ""
+    if trade.pickDynamic then
+        -- a dynamic count (FRV-268): "N picks (why)", never "n of Y"
+        local why = FM.PICKS_COUNT_UI.Text(trade.pickCountWhy, n)
+        if why then count = count .. GREY .. " (" .. why .. wide .. ")|r" end
+    elseif trade.pickShort and trade.pickSlots and n < trade.pickSlots then
+        count = string_format("%d of %d picks", n, trade.pickSlots) .. GREY .. " (" .. (SHORT_TEXT[trade.pickShort] or trade.pickShort) .. wide .. ")|r"
     end
     return text .. count .. sep .. "needs " .. Money(trade.pickNeed) .. sep .. "expected " .. P1g(trade.pickExpected)
 end
@@ -2850,7 +2913,7 @@ Render = function()
     frame.budget:SetShown(tab.picks and true or false)
     if tab.picks then
         local s = Settings()
-        if not frame.slots:HasFocus() then frame.slots:SetText(tostring(s.tableInvestPicks or 3)) end
+        FM.PICKS_COUNT_UI.Refresh(frame, s) -- greyed with the plan's count while it is dynamic (FRV-268)
         for _, w in ipairs({ frame.investPair, frame.profitPair }) do
             local pair = FM.PICK_PAIRS[w.pair]
             local manualOn = s[pair.manual] == true
@@ -3324,22 +3387,32 @@ local function CreateTable()
     f.budget = budget
     -- a widget's tooltip: its title and text, then what the plan shown (or a plan now) uses
     -- Extra: lines of the widget's state after its text (FRV-250: a value snapped to the most)
-    local function RowTip(widget, title, text, Details, Extra)
-        FM.TableTip(widget, function(self)
+    local function RowTip(widget, title, text, Details, Extra, kind)
+        local function Show(self)
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            -- the Picks input while the count is dynamic (FRV-268, kind "hover"): its three lines and nothing else
+            if kind and kind() == "hover" then
+                for i, line in ipairs(FM.PICKS_COUNT_UI.slotsTip) do
+                    if i == 1 then GameTooltip:AddLine(line) else GameTooltip:AddLine(line, 1, 1, 1) end
+                end
+                GameTooltip:Show()
+                return
+            end
             GameTooltip:AddLine(title)
             GameTooltip:AddLine(text, 1, 1, 1, true)
             if Extra then Extra() end
             GameTooltip:AddLine(" ")
             Details()
             GameTooltip:Show()
-        end, "shift") -- the budget row holds only inputs and checkboxes
+        end
+        FM.TableTip(widget, Show, kind or "shift") -- the budget row holds only inputs and checkboxes
         if widget.SetMotionScriptsWhileDisabled then widget:SetMotionScriptsWhileDisabled(true) end
+        if kind then f.slotsShow = Show end
     end
-    local function BudgetTip(widget, title, text, Extra)
+    local function BudgetTip(widget, title, text, Extra, kind)
         RowTip(widget, title, text, function()
             BudgetTooltip(FM.trade and FM.trade.pickFunds or nil, FM.trade and FM.trade.pickFunds and "The plan shown" or "A plan now")
-        end, Extra)
+        end, Extra, kind)
     end
     local function ProfitTip(widget, title, text)
         RowTip(widget, title, text, function()
@@ -3375,8 +3448,17 @@ local function CreateTable()
         self.restore = true
         self:ClearFocus()
     end)
-    BudgetTip(slots, "Picks", string_format("The plan has up to this many picks (default 3, 1 to %d). Each pick gets a fair share of the budget that is left; what one does not use goes to the later ones. 1 = everything into the best pick. The picks out of scope are sized with one pick's share. Enter or click elsewhere to apply.", slotsMax))
+    BudgetTip(slots, "Picks", string_format("The plan has up to this many picks (default 3, 1 to %d). Each pick gets a fair share of the budget that is left; what one does not use goes to the later ones. 1 = everything into the best pick. The picks out of scope are sized with one pick's share. Enter or click elsewhere to apply.", slotsMax),
+        nil, FM.PICKS_COUNT_UI.Kind)
     f.slots = slots
+    -- while the count is dynamic (FRV-268) a cover over the greyed box takes the mouse and shows its three lines on
+    -- hover (no Shift); hidden, the box is yours with its own tooltip
+    f.slotsCover = CreateFrame("Frame", nil, budget)
+    f.slotsCover:SetAllPoints(slots)
+    f.slotsCover:SetFrameLevel(slots:GetFrameLevel() + 3)
+    f.slotsCover:EnableMouse(true)
+    FM.TableTip(f.slotsCover, f.slotsShow, FM.PICKS_COUNT_UI.Kind)
+    f.slotsCover:Hide()
     -- one pair: "Label [X] % [x] | [g] [s] [c] [ ]" right of `after` (the maintainer's layout, 2026-11-22: the % right
     -- after the label, the money boxes behind the one separator). The money boxes are the sniper's (MoneyInputFrameTemplate,
     -- FM.MoneyInput in ui/SniperPanel.lua), narrower (the template's 70 / 48 / 48 px fit 7 digits of gold and leave
@@ -3608,12 +3690,35 @@ local function CreateTable()
             end
             GameTooltip:AddDoubleLine("Expected", P1g(FM.trade.pickExpected), 1, 0.82, 0, 1, 1, 1)
         end
-        -- fewer picks than "Picks [Y]" (FRV-133): why
+        -- fewer picks than "Picks [Y]" (FRV-133): why; a dynamic count (FRV-268): why it chose that many
         local short = FM.trade.pickShort
-        if short and SHORT_TIP[short] and (FM.trade.pickPlan or 0) > 0 then
+        local n = FM.trade.pickPlan or 0
+        if FM.trade.pickDynamic then
+            local why = FM.trade.pickCountWhy
+            if n > 0 and FM.PICKS_COUNT_UI.Text(why, n) and FM.PICKS_COUNT_UI.Tip(why) then
+                GameTooltip:AddLine(" ")
+                GameTooltip:AddLine(string_format("%d pick%s, chosen dynamically: %s", n, n == 1 and "" or "s", FM.PICKS_COUNT_UI.Text(why, n)))
+                GameTooltip:AddLine(FM.PICKS_COUNT_UI.Tip(why), 1, 1, 1, true)
+            end
+        elseif short and SHORT_TIP[short] and n > 0 then
             GameTooltip:AddLine(" ")
             GameTooltip:AddLine(string_format("%d of %d picks: %s", FM.trade.pickPlan, FM.trade.pickSlots or 0, SHORT_TEXT[short]))
             GameTooltip:AddLine(SHORT_TIP[short], 1, 1, 1, true)
+        end
+        -- FRV-243: a candidate refused for its share judged again with the gold of the empty places, and the result
+        local wide = type(FM.trade.pickWide) == "table" and FM.trade.pickWide or nil
+        if wide then
+            for key, share in pairs(wide.got or {}) do
+                GameTooltip:AddLine(string_format("%s took the gold of the empty places: one pick's share (%s) did not pay for it.",
+                    FM.GetName(key) or key, Money(share)), 1, 1, 1, true)
+            end
+            local shown = 0
+            for key, gold in pairs(wide.no or {}) do
+                shown = shown + 1
+                if shown > 3 then break end -- a few are enough to say why
+                GameTooltip:AddLine(string_format("%s is no pick even with the gold of the empty places (%s).",
+                    FM.GetName(key) or key, Money(gold)), 0.6, 0.6, 0.6, true)
+            end
         end
         if FM.PicksLocked() and FM.trade.pickAt then
             GameTooltip:AddLine(string_format("Planned at %s: with Auto-refresh off the plan keeps this gold and budget until you refresh it.", date("%H:%M", FM.trade.pickAt)), 0.6, 0.6, 0.6, true)

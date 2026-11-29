@@ -58,6 +58,8 @@ FM.DEFAULTS = {
     tableProfitLogic = "either", -- picks: "% + manual profit logic" (settings panel, FRV-126), both boxes checked:
                                  -- "either" = one of them is met (the lower), "both" = both are met (the higher)
     tablePicksOverGold = false, -- picks: "Allow picks budget over current gold" (settings panel, FRV-95)
+    tablePicksDynamic = true, -- picks: "Dynamic picks count" (settings panel, FRV-268): each new plan chooses how many
+                              -- picks it has; tableInvestPicks stays the last number set by hand and decides while off
     tableCircPct = 25, -- picks: the most of an item's C/24h one pick may add to the AH (your listings count), in percent
     tableFirstPct = 2, -- picks: a commodity without sales of yours plans a first batch of at most this share of C/24h, in percent
     tableTimePct = 2, -- craft materials: buying one you can craft may cost this many % more per second of crafting it saves (FRV-69)
@@ -350,7 +352,8 @@ FM.CHAR_SETTINGS = {
     -- the Profit tab's character dropdown (FRV-231)
     perfChar = true,
     -- the settings panel's inputs of the plan and of the tabs' rows
-    tableNoOutliers = true, tableMinProfit = true, tablePicksOverGold = true, tableInvestLogic = true, tableProfitLogic = true,
+    tableNoOutliers = true, tableMinProfit = true, tablePicksOverGold = true, tablePicksDynamic = true, tableInvestLogic = true,
+    tableProfitLogic = true,
     tableCircPct = true, tableFirstPct = true, tableTimePct = true, tableMatRefHours = true,
 }
 

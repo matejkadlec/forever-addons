@@ -6,8 +6,9 @@ local _, FM = ...
 --
 -- R.posts    "t,char,key,qty,unit,duration,kind[,auctionID[,paid,calc]]"    kind: i item, c commodity, b bid only
 --            paid, calc (1.70, FRV-226) = the post's deposit: paid the gold that left you after the post (empty when
---            that could not be told), calc what the client's calculator said at the post (with the 1s floor for a
---            commodity). A line only grows at its end (trade/Pool.lua's mark of the newest post relies on it): the
+--            that could not be told), calc what the client's calculator said at the post (a commodity at least 1c;
+--            1.70 to 1.75 raised it to the 1s the AH no longer took since 2026-11-18, FRV-242, and those lines keep
+--            it). A line only grows at its end (trade/Pool.lua's mark of the newest post relies on it): the
 --            auction ID, then both deposit fields together; without an auction ID its field is empty
 -- R.events   "t,char,kind,..."
 --              chat:  sold | expired | removed | won | outbid  ,itemName
@@ -62,8 +63,8 @@ local pendingPosts = {} -- indexes into R.posts waiting for their auction ID
 -- of the vendor price), which the sale mails showed to be off for about one auction in nine. Two numbers are kept
 -- with the post instead:
 --   * calc: what the client's own calculator says for the post right when it is made (the number Blizzard's sell
---     page shows): C_AuctionHouse.CalculateCommodityDeposit with the 1s the AH takes at least for a commodity post
---     (FRV-216: the calculator answers less for a cheap unit), C_AuctionHouse.CalculateItemDeposit for single auctions
+--     page shows): C_AuctionHouse.CalculateCommodityDeposit, at least the 1c a commodity post pays (until 1.75 the
+--     1s the AH took until 2026-11-17: FRV-216, FRV-242), C_AuctionHouse.CalculateItemDeposit for single auctions
 --   * paid: the gold that left you after the post: every fall of your gold (PLAYER_MONEY) from the post on belongs to
 --     it, until the next post, 3 quiet seconds (a post of several auctions makes them one after another: each new
 --     auction and each fall starts the 3 s again), the AH closing or a logout. A purchase or a cancel asked for in
@@ -78,7 +79,7 @@ local pendingPosts = {} -- indexes into R.posts waiting for their auction ID
 local POST_QUIET = 3   -- seconds without a new auction or a fall of your gold before a post's deposit is settled
 local POST_LONGEST = 60 -- and at most this long after the post
 local ID_WAIT = 30     -- seconds a post's auction ID is waited for (AUCTION_HOUSE_AUCTION_CREATED)
-local DEPOSIT_FLOOR = 100 -- 1s: the least a commodity post pays (trade/Cost.lua)
+local DEPOSIT_LEAST = 1 -- 1c: the least a commodity post pays (trade/Cost.lua; 1s until 2026-11-18, FRV-242)
 local moneyLast -- your gold at the last PLAYER_MONEY (or at the last post)
 local openPost  -- the post the next falls belong to: { index, base, at, touched, paid, calc, buys, cancels, aid, mixed }
 
@@ -103,7 +104,7 @@ local function CalculatedDeposit(itemLocation, key, duration, quantity, kind)
     end
     if not ok or type(value) ~= "number" or FM.IsSecret(value) or value ~= value or value < 0 then return nil end
     value = math_floor(value + 0.5)
-    if kind == "c" and value < DEPOSIT_FLOOR then value = DEPOSIT_FLOOR end
+    if kind == "c" and value < DEPOSIT_LEAST then value = DEPOSIT_LEAST end
     return value
 end
 

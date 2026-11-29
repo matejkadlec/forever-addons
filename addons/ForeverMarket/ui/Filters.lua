@@ -146,6 +146,8 @@ local function TipWanted(kind)
 end
 
 local function TipEnter(self, show, kind)
+    -- a kind chosen when the mouse enters (FRV-268: the Picks input is "hover" while the count is dynamic)
+    if type(kind) == "function" then kind = kind(self) == "hover" and "hover" or "shift" end
     tipOwner, tipShow, tipKind = self, show, kind
     if TipWanted(kind) then show(self) end
 end
@@ -155,13 +157,16 @@ local function TipLeave(self)
     GameTooltip:Hide()
 end
 
--- The kind is part of every call, so a new element has to choose (FRV-186)
+-- The kind is part of every call, so a new element has to choose (FRV-186); a function chooses it when the mouse enters
+-- and returns one of the two (FRV-268)
 local function CheckKind(kind)
-    if not TIP_KINDS[kind] then error("FM.TableTip: the kind must be \"hover\" or \"shift\", not " .. tostring(kind), 3) end
+    if not TIP_KINDS[kind] and type(kind) ~= "function" then
+        error("FM.TableTip: the kind must be \"hover\", \"shift\" or a function, not " .. tostring(kind), 3)
+    end
 end
 
--- frame's tooltip: show(frame) builds it (SetOwner, its lines, Show); kind "hover" (shows on hover) or "shift" (only
--- while Shift is held)
+-- frame's tooltip: show(frame) builds it (SetOwner, its lines, Show); kind "hover" (shows on hover), "shift" (only
+-- while Shift is held) or a function(frame) returning one of them as the mouse enters
 function FM.TableTip(frame, show, kind)
     CheckKind(kind)
     frame:SetScript("OnEnter", function(self) TipEnter(self, show, kind) end)

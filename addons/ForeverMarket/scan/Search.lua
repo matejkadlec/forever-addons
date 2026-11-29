@@ -443,6 +443,12 @@ FM.On("AUCTION_HOUSE_PURCHASE_COMPLETED", function(auctionID)
     local list = itemBuys[b.key] or {}
     itemBuys[b.key] = list
     list[#list + 1] = { t = FM.Now(), qty = b.qty }
+    -- a buyout for a Dip pick (FRV-248, trade/Picks.lua R.dipWaits): marked in its entry, since this count lasts only
+    -- the session (review round 1 of PR 109)
+    local dips = FM.R().dipWaits
+    if FM.MendDipWaits then FM.MendDipWaits(dips) end -- entries of 1.76.0 to 1.76.3 (trade/Picks.lua)
+    local e = type(dips) == "table" and dips[b.key .. "@" .. FM.PlayerName()]
+    if type(e) == "table" and type(e.t) == "number" and FM.Now() >= e.t then e.b = true end
 end)
 
 -- Units of an item you bought out per auction this session since a time
