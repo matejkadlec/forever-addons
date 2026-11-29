@@ -389,7 +389,7 @@ H.test("flip picks: units bought for a Dip pick wait at its target after the ite
     local pick = Pass({ row })
     H.same({ pick and pick.flipKind, pick and pick.listAt }, { "dip", 9500 }, "the Dip pick")
     local e = FM.R().dipWaits["810"]
-    H.same({ e.z, e.t, e.c, e.p, e.h }, { 9500, planAt, FM.PlayerName(), pick.chance, pick.waitHours }, "remembered")
+    H.same({ e.z, e.t, e.c, e.p, e.h, e.b }, { 9500, planAt, FM.PlayerName(), pick.chance, pick.waitHours, nil }, "remembered")
     -- not bought: the item off the Flip tab gives nothing, whatever you hold of it from before
     held, ladder = 13, { { 8000, 20 } }
     env.clock = env.clock + 3600
@@ -407,6 +407,13 @@ H.test("flip picks: units bought for a Dip pick wait at its target after the ite
         if r[1] == "n" and r[2]:find("^Bought for a Dip pick of the plan at ") then note = r[2] end
     end
     H.eq(note ~= nil and note:find("(47h left)", 1, true) ~= nil, true, "how long the wait has left: " .. tostring(note))
+    -- an item's buyouts are counted only for the session: after a /reload the entry's mark keeps it (review round 1 of
+    -- PR 109; scan/Search.lua sets it at the buyout)
+    FM.BoughtSince = function() return 0 end
+    H.eq(Pass({}), nil, "without the purchase in the logs and no mark: nothing")
+    FM.R().dipWaits["810"].b = true
+    pick = Pass({})
+    H.eq(pick ~= nil and FM.PickKind(pick), "swait", "the mark: still a Stock, wait")
     -- the price back at the target: ordinary stock
     ladder = { { 9600, 20 } }
     local _, out = Pass({})

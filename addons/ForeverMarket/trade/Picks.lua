@@ -2544,10 +2544,10 @@ local function Candidates(out, why)
     for key, e in pairs(type(dips) == "table" and not P.filters.noFlip and dips or EMPTY) do
         if not flipRow[key] and type(e) == "table" and e.c == me and type(e.t) == "number" and type(e.z) == "number"
             and P.now - e.t < 48 * 3600 and not FM.IsExcluded(key) and Yours(key) <= 0 and HeldOf(key) > 0
-            and BoughtSince(key, e.t) > 0 then
+            and (e.b or BoughtSince(key, e.t) > 0) then
             local v = P.view.Get(key) or EMPTY
             local ladder = Ladder(key)
-            local row = { key = key, usual = tonumber(e.u) or math_floor(e.z / TARGET + 0.5),
+            local row = { key = key, usual = math_floor(e.z / TARGET + 0.5), -- z is 95% of the usual price
                 sell = ladder[1] and math_max(1, ladder[1][1] - 1) or e.z, qty = tonumber(v.qty) or 0,
                 own = tonumber(v.own) or 0, sold12 = FM.SoldPer12h and FM.SoldPer12h(key, P.nowMinutes, 72 * 60) or nil }
             list[#list + 1] = { kind = "flip", row = row, dipHeld = e }
@@ -4025,9 +4025,10 @@ function FM.ComputePicks(out, ctx, done)
             if p.extra then out.pickExtra[p.key] = true end
         end
         -- FRV-248: the plan's Dip picks are remembered (R.dipWaits[key] = { c = character, t = the plan's time, z = its
-        -- target, p = the rule's chance, h = its hours, u = the usual price }), so units bought for one still wait at its
-        -- target once the item is no Flip row. A Dip pick again keeps the entry's time while units were bought since it;
-        -- entries 48 hours old go
+        -- target, p = the rule's chance, h = its hours, b = bought since: set at a buyout of an item, scan/Search.lua,
+        -- whose count lasts only the session; a commodity's purchases are in R.buys }), so units bought for one still wait
+        -- at its target once the item is no Flip row. A Dip pick again keeps the entry's time while units were bought
+        -- since it; entries 48 hours old go
         local remembered, rememberErr = pcall(function()
             local r, me = FM.R(), FM.PlayerName()
             local dips = type(r.dipWaits) == "table" and r.dipWaits or {}
@@ -4037,9 +4038,8 @@ function FM.ComputePicks(out, ctx, done)
             for _, p in ipairs(plan) do
                 if p.kind == "flip" and p.flipKind == "dip" and type(p.listAt) == "number" then
                     local e = dips[p.key]
-                    if not (e and e.c == me and BoughtSince(p.key, e.t) > 0) then e = { c = me, t = P.now } end
+                    if not (e and e.c == me and (e.b or BoughtSince(p.key, e.t) > 0)) then e = { c = me, t = P.now } end
                     e.z, e.p, e.h = p.listAt, p.chance, p.waitHours
-                    e.u = p.cand and p.cand.row and p.cand.row.usual or nil
                     dips[p.key] = e
                 end
             end

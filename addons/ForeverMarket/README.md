@@ -2598,11 +2598,12 @@ Picks skip).
   your set picks `e` / `xe`, the picks planned around them `r` / `xr` (also in a new plan that keeps set picks in the
   plan); `tools/fm_analyze.py` leaves both out of measuring the formula. Since 1.73 (FRV-135) a flip's line has an
   11th field, its strategy: `under` (Underpriced) or `dip` (`fm_analyze.py flips` reads it, FRV-139)
-* `dipWaits` (1.76, FRV-248) `{ [key] = { c, t, z, p, h, u } }`: the Dip picks of your plans, so units bought for one
+* `dipWaits` (1.76, FRV-248) `{ [key] = { c, t, z, p, h, b } }`: the Dip picks of your plans, so units bought for one
   wait at its target after the item leaves the Flip tab: c = the character, t = the time of the plan (seconds; a
   plan with the Dip pick again keeps it while units were bought since, else starts it anew), z = the Dip's target
-  price, p = the rule's chance, h = its hours, u = the usual price. An entry goes 48 hours after t (with the next
-  plan); none = no key
+  price (95% of the usual price), p = the rule's chance, h = its hours, b = `true` once you bought out an auction of
+  the item after t (scan/Search.lua: those buyouts are counted only for the session; a commodity's purchases are in
+  `buys`). An entry goes 48 hours after t (with the next plan); none = no key
 * `setPicks` (1.57, FRV-188) `{ [character] = { [key] = { key, n, from, pos, extra, since, at, held, held0, got, gotPlan } } }`: the
   picks whose amount you set, per character: your number, the candidate's kind (`craft`, `vendor`, `flip`), its place
   in its section (in the plan, or out of scope with `extra`), the plan time a craft's crafts count from, when it was

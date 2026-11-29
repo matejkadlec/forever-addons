@@ -373,6 +373,13 @@ H.test("flip check: your buyout of an item sold per auction counts as the flip's
     env.C_AuctionHouse.PlaceBid(999, 100)
     env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 999)
     H.eq(FM.ItemBoughtSince("105", pick.seenAt), 5, "still five")
+    -- FRV-248 (review round 1 of PR 109): a buyout of an item a plan's Dip pick buys marks its saved entry, since this
+    -- count lasts only the session; another character's entry, or one of a later plan, is not marked
+    FM.R().dipWaits = { ["105"] = { c = FM.PlayerName(), t = env.clock - 60, z = 9500 }, ["107"] = { c = "Other", t = 0, z = 1 } }
+    env.C_AuctionHouse.PlaceBid(105, 6000)
+    env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 105)
+    H.eq(FM.R().dipWaits["105"].b, true, "the Dip entry is marked bought")
+    H.eq(FM.R().dipWaits["107"].b, nil, "another character's is not")
     -- the refresh after the purchase shows only the 2g ones: not gone
     env.clock = env.clock + 5
     FM.SearchLive("105", { { aid = 6, auctionID = 106, qty = 55, buyout = 550000, left = 3600, owner = "?" } }, true, "i")
