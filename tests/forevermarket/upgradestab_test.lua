@@ -586,6 +586,8 @@ H.test("upgrades tab: Upgrade checked lists only upgrades, unchecked also the ge
     H.eq(Cell(FM, 5, legs), "|cFF9D9D9D-25%|r", "its Upgrade in grey")
     H.eq(Plain(Cell(FM, 6, legs)), "-", "no Cost-Benefit")
     H.eq(#all, #rows + 1, "every upgrade row is still there")
+    H.eq(Plain(FM.TableFooterText(#all)):find(" of " .. #all .. " items", 1, true) ~= nil, true,
+        "the footer counts items, not upgrades: " .. Plain(FM.TableFooterText(#all)))
     for id, value in pairs(cb) do H.eq(Find(all, id).cb, value, id .. ": its Cost-Benefit unchanged") end
     local tip = {}
     FM.UpgradeTooltipLines({ AddLine = function(_, text) tip[#tip + 1] = Plain(text) end }, legs)
@@ -598,6 +600,7 @@ H.test("upgrades tab: Upgrade checked lists only upgrades, unchecked also the ge
     -- checked again: as before, the saved key
     FM.GetSettings().upgradeOnly = true
     H.eq(Ids(Rows(FM, env)), Ids(rows), "checked again: the upgrades only")
+    H.eq(Plain(FM.TableFooterText(#rows)):find(" of " .. #rows .. " upgrades", 1, true) ~= nil, true, "the footer counts upgrades again")
     ITEMS[7544] = nil
 end)
 

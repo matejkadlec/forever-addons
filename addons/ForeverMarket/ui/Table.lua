@@ -2397,8 +2397,11 @@ local function FooterText(total, short, tab)
         -- "1-20 of 34 items  ·  your bags; ..." (FRV-50)
         text = text .. (total == 1 and " item" or " items") .. (FM.SellFooterNote and FM.SellFooterNote(short) or "")
     elseif tab.upgrades then
-        -- "1-20 of 214 upgrades  ·  scored with Pawn's scale Hunter: Marksmanship" (FRV-203)
-        text = text .. (total == 1 and " upgrade" or " upgrades") .. (FM.UpgradesFooterNote and FM.UpgradesFooterNote(short) or "")
+        -- "1-20 of 214 upgrades  ·  scored with Pawn's scale Hunter: Marksmanship" (FRV-203); "items" while Upgrade is
+        -- unchecked: the gear that is no upgrade is listed too (FRV-244)
+        local items = FM.UpgradesOnlyOn and not FM.UpgradesOnlyOn()
+        text = text .. (items and (total == 1 and " item" or " items") or (total == 1 and " upgrade" or " upgrades"))
+            .. (FM.UpgradesFooterNote and FM.UpgradesFooterNote(short) or "")
     end
     -- the qualities Rarities hides on Picks, Craft, Vendor and Flip (FRV-278): "  ·  Common hidden", before the hint
     return GREY .. text .. FM.TableRaritiesNote(tab.id) .. hint .. "|r"

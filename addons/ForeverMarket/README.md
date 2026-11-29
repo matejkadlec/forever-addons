@@ -1838,7 +1838,8 @@ The last tab of the group "what next" (Learn, Farm, Upgrades; Profit is the last
   character ...", "Waiting for Pawn to start...", "No gear data yet: run a deep scan ...", "Scoring gear with Pawn...
   420 / 2,900" (the title bar's "computing..." while rows are already shown), else "No upgrades in this level range and
   these rarities right now."; from an hour on a line above the list says the listings are that old; the footer reads
-  "1-20 of 214 upgrades  ·  scored with Pawn's scale Hunter: Marksmanship"
+  "1-20 of 214 upgrades  ·  scored with Pawn's scale Hunter: Marksmanship" ("1-20 of 530 items" while Upgrade is
+  unchecked, 1.78)
 * **Row tooltip:** the item's own tooltip (Pawn adds its lines to it), then the price ("the cheapest of 3 listed"),
   "Upgrade: 30% over [what you wear]" or "fills an empty slot", the scale, Cost-Benefit with the Pawn points gained and
   the typical price of the list it counts against, the time left when scanned and the snapshot's age, a red "Requires
