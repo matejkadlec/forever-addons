@@ -680,7 +680,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     * **Gold of all characters** [ ] (Picks, 1.35, FRV-36): your gold for the budget is that of all your characters
       of this realm and faction, the logged-in one's now and the others' as last recorded (`R.goldLast` through
       `FM.Characters`, the list `/fm chars` shows; `/fm forget` drops one); the % of the budget row applies to that
-      sum, the cap of 90% too (`FM.PicksGold` in trade/Picks.lua). Their gold has to be mailed to this character
+      sum, the cap at your gold too (`FM.PicksGold` in trade/Picks.lua; the cap was 90% of it until 1.75). Their gold has to be mailed to this character
       before you can spend it: the summary line says how many characters (`Gold: 412g (3 characters)`) and its tooltip
       lists each with its gold and the age of the reading. The sniper always spends the logged-in character's gold
   * In Learn the level and skill options are at the top level. Number boxes are as wide as their digits.

@@ -21,9 +21,9 @@ local _, FM = ...
 --     later at 95% of the usual price; units you hold wait as "Stock, wait". The gold is tied up longer: the score
 --     counts 8 / (8 + the hours it takes)
 --   * one plan for a budget: "Picks [Y] Invest [X] % [ ] | [g] [s] [c] [ ] Profit [P] % [ ] | [g] [s] [c] [ ]" (1.20;
---     1.35, FRV-95: Y = its picks at most, default 3; the budget X % of your gold, default and at most 90, or an amount
---     set by hand, capped at 90% of your gold unless "Allow picks budget over current gold" (settings panel; % up to 999
---     then), or both (1.42, FRV-126: the smaller by default, a setting); with "Gold of all characters" (FRV-36) your
+--     1.35, FRV-95: Y = its picks at most, default 3; the budget X % of your gold, default 90 and at most 100 (90 until
+--     1.75, FRV-250), or an amount set by hand, capped at your gold unless "Allow picks budget over current gold"
+--     (settings panel; % up to 999 then), or both (1.42, FRV-126: the smaller by default, a setting); with "Gold of all characters" (FRV-36) your
 --     gold counts your other characters' as last recorded). Picks are chosen greedily, each
 --     gets a fair share of the budget that is left (left / picks still open), so what one does not use goes to the
 --     later ones; a plan that fills fewer places than Y with gold left is planned again with the places it filled
