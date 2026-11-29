@@ -23,6 +23,7 @@ local SNIPER_OFF = ORANGE .. "[FM] " .. YELLOW .. "The sniper is disabled: " .. 
 H.test("parts: both on by default, each off and on again at once", function()
     local FM = H.LoadAddon(ADDON, { "core/Core.lua" })
     FM.InitializeSavedData()
+    FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     H.same({ FM.MarketEnabled(), FM.SniperEnabled() }, { true, true }, "both on")
     local closed, hidden, refreshed = 0, 0, 0
     FM.CloseTable = function() closed = closed + 1 end
@@ -43,6 +44,7 @@ H.test("parts: the marketplace off: the table does not open and says so, nothing
     local FM, env = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua",
         "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "ui/Table.lua" })
     FM.InitializeSavedData()
+    FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     FM.GetSettings().marketEnabled = false
     FM.OpenTable()
     FM.ToggleTable()
@@ -61,6 +63,7 @@ H.test("parts: the sniper off: its window does not open, the table's Shift+click
     local FM, env = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/SearchQueue.lua",
         "scan/Sniper.lua", "ui/Filters.lua", "ui/SniperPanel.lua" })
     FM.InitializeSavedData()
+    FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     FM.GetSettings().sniperEnabled = false
     FM.ShowSnipe()
     FM.ToggleSnipe()
@@ -86,6 +89,7 @@ H.test("parts: /fm on, /fm off, /fm market and /fm sniper, listed after the bare
     local FM, env = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua",
         "scan/Snapshot.lua", "core/SlashCommands.lua" })
     FM.InitializeSavedData()
+    FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     FM.RegisterSlashCommands()
     local slash = env.SlashCmdList.FOREVERMARKET
     slash("off")
@@ -118,6 +122,7 @@ end)
 H.test("parts: the login's key line names a part that is off", function()
     local FM, env = H.LoadAddon(ADDON, { "core/Core.lua" })
     FM.InitializeSavedData()
+    FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     env.GetBindingKey = function(action) return ({ FOREVERMARKET_TABLE = "U", FOREVERMARKET_SNIPE = "Y" })[action] end
     env.GetBindingText = function(key) return key end
     local chunk = assert(loadfile(ADDON .. "/ForeverMarket.lua"))

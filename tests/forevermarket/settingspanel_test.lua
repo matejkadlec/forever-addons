@@ -19,6 +19,8 @@ local function EditBoxes(env)
             function f:SetChecked(on) self.checked = on and true or false end
             function f:GetChecked() return self.checked == true end
             function f:SetEnabled(on) self.enabled = on and true or false end
+            -- and where it is anchored (FRV-268: two options share a row)
+            function f:SetPoint(point, rel, relPoint, x, y) self.point = { point, rel, relPoint, x, y } end
             table.insert(boxes.checks, f)
         end
         if kind == "DropdownButton" then
@@ -243,6 +245,25 @@ H.test("settings panel: Allow picks budget over current gold turned off brings 3
     option.scripts.OnClick(option)
     H.same({ FM.GetSettings().tablePicksOverGold, FM.GetSettings().tableInvestPct }, { false, 100 }, "off: 300% is 100%")
     H.eq(plans(), 1, "the picks plan again")
+end)
+
+-- FRV-268: "Dynamic picks count" on by default, right after the budget option, a change plans again; the page had no
+-- free row, so the two short display options share one and the rows below stay where they were
+H.test("settings panel: Dynamic picks count, checked by default, plans again, in a row the display options made free", function()
+    local FM, boxes, plans = Load(nil)
+    local option = CheckOf(boxes, "tablePicksDynamic")
+    H.eq(option ~= nil, true, "the checkbox")
+    H.same({ option.Text:GetText(), option.checked, option.replan }, { "Dynamic picks count", true, true }, "checked by default")
+    option.checked = false
+    option.scripts.OnClick(option)
+    H.same({ FM.GetSettings().tablePicksDynamic, plans() }, { false, 1 }, "off: saved, the picks plan again")
+    -- its row: the one after the budget option's
+    local over = CheckOf(boxes, "tablePicksOverGold")
+    H.same({ option.point[1], option.point[5] }, { "TOPLEFT", over.point[5] - 26 }, "the row under Allow picks budget over current gold")
+    -- One chat line after each saved scan right of the tooltips' option, on its row
+    local chat, tips = CheckOf(boxes, "chatSummary"), CheckOf(boxes, "tooltip")
+    H.same({ chat.point[1], chat.point[2], chat.point[3] }, { "LEFT", tips.Text, "RIGHT" }, "the chat option beside the tooltips' one")
+    H.eq(CheckOf(boxes, "snipeConfirmClick").point[5], -66 - 9 * 26, "the last option's row where it was: ten rows")
 end)
 
 -- FRV-251: the five inputs showed empty boxes in game: the panel fills them at load, before Settings gives the page a

@@ -1451,11 +1451,13 @@ local planKeep = false -- the plan asked for keeps the craft picks' progress (FR
 -- FRV-126, FRV-133), then when and with what it was made
 -- (pickNow, pickCarry, pickRemoved, pickListed: what the plan made again after an edit starts from; pickSetDropped: the
 -- set picks it could not plan, nil once FM.DropFailedSetPicks has dropped them; FRV-188; pickPlaces, pickShare: the
--- places its last pass shared the budget over and the share its picks out of scope were judged with, FRV-240)
+-- places its last pass shared the budget over and the share its picks out of scope were judged with, FRV-240;
+-- pickDynamic, pickCountWhy: a plan whose count the plan chose and why it chose that many, FRV-268; pickWide: the picks
+-- that took the gold of the empty places and the candidates no pick even with it, FRV-243)
 local PICK_FIELDS = { "picks", "pickLevels", "pickBudget", "pickSlots", "pickWhy", "pickRank", "pickExtra", "pickPlan",
     "pickNeed", "pickDeposits", "pickExpected", "pickGold", "pickFunds", "pickProfit", "pickShort", "pickAt", "pickT", "pickListings",
     "pickStock", "pickRecipes", "pickEdit", "pickOwned", "pickHidden", "pickNow", "pickCarry", "pickRemoved", "pickSetDropped", "pickListed",
-    "pickPlaces", "pickShare" }
+    "pickPlaces", "pickShare", "pickDynamic", "pickCountWhy", "pickWide" }
 FM.PICK_FIELDS = PICK_FIELDS
 
 -- The craft numbers "Past 3 days" averages stay the latest scan's alone (FRV-196): a row a material's reference
@@ -1496,6 +1498,12 @@ end
 -- since 1.59 (FRV-221), checked while this is false; "Lock plan after refresh" until then
 function FM.PicksLocked()
     return FM.GetSettings().tablePicksLock ~= false
+end
+
+-- "Dynamic picks count" (settings panel, per character, default on, FRV-268): each new plan chooses how many picks it
+-- has (FM.PicksCount in trade/Picks.lua); off, "Picks [Y]" (tableInvestPicks) decides as before
+function FM.PicksDynamic()
+    return FM.GetSettings().tablePicksDynamic ~= false
 end
 
 -- "Keep edits" (Picks tab, default on, FRV-188; "Lock manual plan changes" until 1.58): a new plan keeps the amounts
@@ -1941,7 +1949,10 @@ local function ReplanContext(trade, r, view)
     local now = FM.Now()
     return { view = view or FpView(r.last), sources = FM.sources or FM.BuildSources(), now = now, nowMinutes = Minutes(now),
         carry = next(carry) and carry or nil, set = FM.SetPickList and FM.SetPickList() or nil, owned = trade.pickOwned,
-        asOf = asOf, funds = trade.pickFunds, removed = trade.pickRemoved, listed = trade.pickListed }
+        asOf = asOf, funds = trade.pickFunds, removed = trade.pickRemoved, listed = trade.pickListed,
+        -- an edit keeps the plan's count, like its budget and moment (FRV-268): only a new plan chooses it anew
+        dynamic = trade.pickDynamic == true, slots = trade.pickDynamic == true and trade.pickSlots or nil,
+        countWhy = trade.pickDynamic == true and trade.pickCountWhy or nil }
 end
 
 -- A pick out of the plan shown (FRV-188: a pick out of scope that is no pick now, one you removed): the ranks after it

@@ -30,6 +30,7 @@ local AH_SPEC = "9002"     -- the same, its pattern on the AH says Dragonscale
 local function Load(spec)
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
     FM.InitializeSavedData()
+    FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     local function Recipe(itemId, id, learned) return { itemId = tonumber(itemId), id = id, learned = learned or false,
         reagents = { { id = 4304, n = 2 } } } end
     env.ForeverArtisanLeatherworkingDB = { chars = { ["Tester-TestRealm-1"] = { skill = 260, skillMax = 275, recipes = {

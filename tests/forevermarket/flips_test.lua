@@ -28,6 +28,7 @@ local CUT = 0.05
 local function Load(files)
     local FM, env = H.LoadAddon("addons/ForeverMarket", files or FILES)
     FM.InitializeSavedData()
+    FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     env.clock = FM.EPOCH + NOW_MINUTES * 60
     return FM, env
 end
@@ -346,6 +347,75 @@ H.test("flip picks: a Dip's batch you hold waits for the rule's target as a Stoc
         if r[1] == "n" and r[2]:find("^A Dip %(the Flip tab's rule%)") then note = r[2] end
     end
     H.eq(note ~= nil, true, "the tooltip says it is the Dip's wait")
+end)
+
+-- FRV-248: a Dip pick's batch bought, then a scan in which the item is no Dip row any more: its units still wait at the
+-- Dip's target as a Stock, wait (R.dipWaits remembers the plan's Dip pick), with how long the wait has left; 48 hours
+-- after that plan, or once the price is back at the target, they are ordinary stock
+H.test("flip picks: units bought for a Dip pick wait at its target after the item leaves the Flip tab, for 48 hours", function()
+    local FM, env = Load(PICK_FILES)
+    env.GetMoney = function() return 1000000 end
+    local held = 0
+    FM.Owned = function(key)
+        if key == "810" then return held, held, held, held end
+        return 0, 0, 0, 0
+    end
+    FM.VendorUnit = function() return nil end
+    FM.IsExcluded = function() return false end
+    FM.SuffixUnknown = function() return false end
+    FM.ItemStacks = function() return false end
+    FM.FilterSet("picks").noDip = false
+    FM.R().items["810"] = { d = Buyers(8000) }
+    local row, dipLadder = DipRow(FM)
+    -- the item's listings: the Dip's, then those of a market out of the dip (80s, under the 95s target), then back
+    local ladder = dipLadder
+    local function Pass(flips)
+        local qty = 0
+        for _, level in ipairs(ladder) do qty = qty + level[2] end
+        local view = { t = env.clock - 60, Get = function(key)
+            if key == "810" then return { ladder = ladder, qty = qty, own = 0 } end
+            return { ladder = { { 10000, 50 } }, qty = 50, own = 0 }
+        end }
+        local out = { flips = flips }
+        FM.ComputePicks(out, { view = view, sources = { profs = {} }, now = env.clock, nowMinutes = math.floor((env.clock - FM.EPOCH) / 60) },
+            function() end)
+        env.FlushTimers()
+        for _, p in ipairs(out.picks or {}) do
+            if p.key == "810" then return p, out end
+        end
+        return nil, out
+    end
+    local planAt = env.clock
+    local pick = Pass({ row })
+    H.same({ pick and pick.flipKind, pick and pick.listAt }, { "dip", 9500 }, "the Dip pick")
+    local e = FM.R().dipWaits["810"]
+    H.same({ e.z, e.t, e.c, e.p, e.h }, { 9500, planAt, FM.PlayerName(), pick.chance, pick.waitHours }, "remembered")
+    -- not bought: the item off the Flip tab gives nothing, whatever you hold of it from before
+    held, ladder = 13, { { 8000, 20 } }
+    env.clock = env.clock + 3600
+    H.eq(Pass({}), nil, "units not bought for it: no Stock, wait")
+    -- bought for it: 13 a minute after the plan (the purchase log, trade/Cost.lua's FM.BoughtSince)
+    local boughtAt = planAt + 60
+    FM.BoughtSince = function(key, since) return (key == "810" and boughtAt >= since) and 13 or 0 end
+    local why
+    pick, why = Pass({})
+    H.eq(pick ~= nil, true, "a pick, not " .. tostring(why.pickWhy and why.pickWhy["810"]))
+    H.same({ FM.PickKind(pick), pick.listAt, pick.invest, pick.held }, { "swait", 9500, 0, 13 }, "Stock, wait at the Dip's 95s")
+    H.eq(pick.steps[1]:find("^wait until the price is ") ~= nil, true, "its wait step: " .. pick.steps[1])
+    local note
+    for _, r in ipairs(pick.reasons) do
+        if r[1] == "n" and r[2]:find("^Bought for a Dip pick of the plan at ") then note = r[2] end
+    end
+    H.eq(note ~= nil and note:find("(47h left)", 1, true) ~= nil, true, "how long the wait has left: " .. tostring(note))
+    -- the price back at the target: ordinary stock
+    ladder = { { 9600, 20 } }
+    local _, out = Pass({})
+    H.eq(out.pickWhy["810"], "the price is back at the Dip's target: list them", "back at 95s")
+    -- 48 hours after the plan: ordinary stock, and the entry goes with the next plan
+    ladder = { { 8000, 20 } }
+    env.clock = planAt + 48 * 3600 + 60
+    H.eq(Pass({}), nil, "after 48 hours: no Stock, wait")
+    H.eq(FM.R().dipWaits, nil, "the entry is gone")
 end)
 
 -- Review round 1 of PR 102: an item's signals are read once per snapshot; a pass after a post or a bag change parses no
