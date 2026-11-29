@@ -65,7 +65,7 @@ local OPTIONS = {
     { key = "noStock", label = "Exclude stock for crafting", craftOnly = true,
         tip = "Checked: the plan buys every material, as if your bags and bank were empty (tools you own still count). Unchecked (default): the materials you hold are used first and only the rest is bought; the steps say what comes from your bags. Units of the pick's own item that you hold count either way: the pick makes that many fewer." },
     { key = "allGold", label = "Gold of all characters",
-        tip = "Checked: your gold for the budget is that of all your characters of this realm and faction, this one's now and the others' as last recorded (/fm chars); the % of the Picks row applies to that sum, the cap of 90% too. Their gold has to be mailed to this character before you can spend it: hover the plan's summary for each character's gold. Unchecked (default): this character's gold only. The sniper always spends this character's gold." },
+        tip = "Checked: your gold for the budget is that of all your characters of this realm and faction, this one's now and the others' as last recorded (/fm chars); the % of the Picks row applies to that sum, the cap at your gold too. Their gold has to be mailed to this character before you can spend it: hover the plan's summary for each character's gold. Unchecked (default): this character's gold only. The sniper always spends this character's gold." },
 }
 
 local dialog
@@ -412,8 +412,9 @@ local function Layout(w, tabId, setName)
         for _, id in ipairs(TAB_ORDER) do
             if FM.UsesGlobalFilters(id) then users[#users + 1] = TAB_NAME[id] end
         end
-        -- the values are this character's own (FRV-228), which the subtitle says once they are
-        local own = FM.SettingsPerCharacter and FM.SettingsPerCharacter() and "  ·  saved for this character" or ""
+        -- where the values are saved, the settings page's Settings scope (FRV-228, FRV-254), once it is known
+        local scope = FM.SettingsScope and FM.SettingsScope()
+        local own = (scope == "char" and "  ·  saved for this character") or (scope == "all" and "  ·  saved for all characters") or ""
         w.used:SetText(GREY .. (users[1] and ("Used by: " .. table.concat(users, ", "))
             or "Used by no tab yet: check Use global filters on a tab") .. own .. "|r")
         w.used:Show()

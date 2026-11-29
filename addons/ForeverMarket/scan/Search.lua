@@ -385,7 +385,8 @@ end
 
 -- One step of the loop: a search of the next flip pick when nothing holds it back. Returns the key searched
 function FM.FlipCheckTick()
-    if not FM.ahOpen then return nil end
+    -- the marketplace off (FRV-253): its plan's flips are not checked
+    if not FM.ahOpen or (FM.MarketEnabled and not FM.MarketEnabled()) then return nil end
     local now = GetTime()
     if check.waiting and now - check.waiting >= CHECK_WAIT then check.waiting = nil end
     if CheckHeld(now) then return nil end

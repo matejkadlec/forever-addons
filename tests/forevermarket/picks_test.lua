@@ -9,7 +9,7 @@
 -- unit prices, marked as yours or not, up to what you listed at each.
 -- A view as the scans produce it: ladder = the auctions not marked as yours, own / ownLevels = the marked ones.
 -- The plan's gold: the budget row "Picks [Y] Invest [X] % [ ] | [g] [s] [c] [ ]" (FRV-95; "Invest [X] % across [Y]
--- picks" before: tableInvestPct, default 90 and at most 90; tableInvestPicks, default 3). The plan has up to Y picks;
+-- picks" before: tableInvestPct, default 90 and at most 100, FRV-250, 90 before; tableInvestPicks, default 3). The plan has up to Y picks;
 -- each gets the budget left divided by the picks still open; a pick outside the plan is sized with one pick's share
 -- (the budget / Y).
 
@@ -58,6 +58,9 @@ local function Setup(buyers, settings, gold)
     FM.VendorUnit = function() return nil end
     FM.IsExcluded = function() return false end
     FM.SuffixUnknown = function() return false end
+    -- a deposit of 1c a unit: the test items have no vendor price, and the fallback (4% of the listing price for 8h)
+    -- would be paid from the plan's gold since FRV-250, which these plans of 1g are not about
+    FM.Deposit = function(_, n) return n or 1 end
     local r = FM.R()
     for key, perInterval in pairs(buyers) do r.items[key] = { d = Records(perInterval) } end
     for key, value in pairs(settings or {}) do FM.GetSettings()[key] = value end
@@ -587,16 +590,19 @@ H.test("picks: five good candidates for Picks 5 make the plan of before, 2g each
     H.same({ out.pickPlan, out.pickPlaces, out.pickShort }, { 5, 5, nil }, "one pass, every place filled")
 end)
 
-H.test("picks: X is the share of your gold the whole plan may use, at most 90%", function()
+H.test("picks: X is the share of your gold the whole plan may use, at most 100%", function()
     local function Need(pct)
         local FM, env = Setup(FOUR_BUYERS, { tableInvestPct = pct, tableInvestPicks = 1 }, 10000)
         local out = { crafts = FourCrafts() }
         Compute(FM, env, out)
-        return out.pickNeed
+        return out.pickNeed, out.pickBudget, out.pickDeposits
     end
     H.eq(Need(50), 5000, "50% of 1g")
     H.eq(Need(90), 9000, "90% of 1g")
-    H.eq(Need(100), 9000, "above 90 changes nothing: 10% stay for deposits")
+    -- FRV-250: 100% is the whole 1g; 10 crafts of 10s and their deposit (1c a unit) would need 1g 0s 10c
+    local need, budget, deposits = Need(100)
+    H.same({ budget, need, deposits }, { 10000, 9000, 9 }, "100%: the 1g, 9 crafts and their 9c of deposits")
+    H.eq(Need(150), 9000, "above 100 counts as 100")
 end)
 
 H.test("picks: a craft one pick's share cannot pay for says so, not that the gold is gone", function()
@@ -1964,11 +1970,13 @@ H.test("picks: Exclude already listed items with the defaults also excludes a li
 end)
 
 ---------------------------------------------------------------- the budget (FRV-95) and whose gold (FRV-36)
--- Rule: "%" checked (the default), the budget is X % of your gold, X from 1 to 90 (an older X above 90 counts as 90);
--- "Invest" checked, it is the amount set, capped at 90% of your gold. "Allow picks budget over current gold" (settings
--- panel): X up to 999, the amount uncapped, the plan sized as if you had that gold.
+-- Rule: "%" checked (the default), the budget is X % of your gold, X from 1 to 100 (FRV-250: a larger X counts as
+-- 100; 1 to 90 until 1.75); "Invest" checked, it is the amount set, capped at your gold (at 90% of it until 1.75).
+-- "Allow picks budget over current gold" (settings panel): X up to 999, the amount uncapped, the plan sized as if you
+-- had that gold. Without it the deposits of the plan's listings are paid from your gold too: what a pick buys and its
+-- deposit fit in the gold the picks before it left.
 
-H.test("budget: % of your gold, or the amount set, capped at 90% unless the option allows more", function()
+H.test("budget: % of your gold, or the amount set, capped at your gold unless the option allows more", function()
     local FM = Setup({})
     local function Budget(settings, gold)
         local s = {}
@@ -1978,17 +1986,22 @@ H.test("budget: % of your gold, or the amount set, capped at 90% unless the opti
     local b = Budget({ tableInvestPct = 75 })
     H.eq(b.mode, "pct", "% checked")
     H.eq(b.budget, 7500, "75% of 1g")
-    H.eq(Budget({ tableInvestPct = 100 }).budget, 9000, "an older 100: 90% counts")
-    H.eq(Budget({ tableInvestPct = 100 }).pct, 90, "and is shown as 90")
+    H.eq(Budget({ tableInvestPct = 95 }).budget, 9500, "95% stays 95% (FRV-250)")
+    H.eq(Budget({ tableInvestPct = 99 }).budget, 9900, "99% too")
+    H.eq(Budget({ tableInvestPct = 100 }).budget, 10000, "100%: all of your gold")
+    H.same({ Budget({ tableInvestPct = 150 }).budget, Budget({ tableInvestPct = 150 }).pct }, { 10000, 100 }, "150 counts as 100")
+    H.eq(Budget({ tableInvestPct = 150 }).cap, 10000, "the cap is your gold")
     H.eq(Budget({ tableInvestPct = 0 }).budget, 100, "at least 1%")
     H.eq(Budget({ tableInvestPct = 150, tablePicksOverGold = true }).budget, 15000, "over your gold: 150%")
     H.eq(Budget({ tableInvestPct = 5000, tablePicksOverGold = true }).pct, 999, "at most 999%")
     b = Budget({ tableInvestManual = true, tableInvestAmount = 5000, tableInvestPct = 10 })
     H.eq(b.mode, "manual", "Invest checked")
     H.eq(b.budget, 5000, "the 50s set, the % does not count")
-    H.eq(b.capped, nil, "under 90% of the gold: not capped")
+    H.eq(b.capped, nil, "under your gold: not capped")
+    b = Budget({ tableInvestManual = true, tableInvestAmount = 10000 })
+    H.same({ b.budget, b.capped }, { 10000, nil }, "1g set with 1g of gold: all of it, not capped")
     b = Budget({ tableInvestManual = true, tableInvestAmount = 20000 })
-    H.eq(b.budget, 9000, "2g set with 1g of gold: capped at 90s")
+    H.eq(b.budget, 10000, "2g set with 1g of gold: capped at the 1g")
     H.eq(b.capped, true, "and says so")
     H.eq(b.amount, 20000, "the amount set stays known")
     b = Budget({ tableInvestManual = true, tableInvestAmount = 20000, tablePicksOverGold = true })
@@ -2013,12 +2026,60 @@ H.test("budget: the plan uses the amount set, and with the option a plan for mor
     H.eq(need, 5000, "50s set: 5 crafts of 10s")
     H.eq(funds.budget, 5000, "the plan's budget")
     need, funds = Need({ tableInvestManual = true, tableInvestAmount = 20000 })
-    H.eq(need, 9000, "2g set, capped at 90s")
+    H.eq(need, 9000, "2g set, capped at the 1g: 9 crafts, a tenth with the deposits would need 1g 0s 10c")
     H.eq(funds.capped, true, "the plan says it was capped")
     need = Need({ tableInvestManual = true, tableInvestAmount = 20000, tablePicksOverGold = true })
     H.eq(need, 20000, "over your gold: 20 crafts for the 2g set")
     need = Need({ tableInvestPct = 150, tablePicksOverGold = true })
     H.eq(need, 15000, "150% of 1g: 15 crafts")
+end)
+
+-- FRV-250: a plan of all your gold pays its listings' deposits from it too (until 1.75 10% of it stayed free for them):
+-- what the plan buys and its deposits never need more gold than you have when you post; with "Allow picks budget over
+-- current gold" the plan is sized as if you had the budget and holds nothing back
+H.test("budget: a plan of all your gold leaves the deposits of its listings covered", function()
+    local function Plan(settings)
+        local FM, env = Setup(FOUR_BUYERS, settings, 10000)
+        FM.Deposit = nil -- the fallback deposit: 4% of the listing price for 8h, 20s a unit at 5g
+        local out = { crafts = FourCrafts() }
+        Compute(FM, env, out)
+        return out
+    end
+    for _, n in ipairs({ 1, 3 }) do
+        local out = Plan({ tableInvestPct = 100, tableInvestPicks = n })
+        H.eq(out.pickPlan > 0, true, n .. " picks: a plan")
+        H.eq(out.pickDeposits > 0, true, n .. " picks: its listings have deposits")
+        H.eq(out.pickNeed + out.pickDeposits <= 10000, true, string.format("%d picks: buys %d + deposits %d within the 1g",
+            n, out.pickNeed, out.pickDeposits))
+        for _, p in ipairs(out.picks) do
+            if not p.extra then
+                H.eq(p.deposit, math.floor(p.listUnits * p.listAt * 0.04 + 0.5), n .. " picks: " .. p.key .. "'s deposit, its units at 4%")
+            end
+        end
+    end
+    local over = Plan({ tableInvestPct = 100, tableInvestPicks = 1, tablePicksOverGold = true })
+    H.eq(over.pickNeed + over.pickDeposits > 10000, true, "with the option the deposits are not held back: the plan is sized for the budget")
+end)
+
+-- A Stock pick lists what you hold: with less gold than its deposit it cannot be posted, so it is none and says why
+H.test("budget: units you hold whose deposit your gold does not pay are no pick", function()
+    local ladder = { { 9000, 2 }, { 9100, 2 }, { 20000, 16 } }
+    local flip = { key = "105", kind = "under", sell = 11000, usual = 10000, top = 9100, units = 4, support = 16, wall = 20000, qty = 20, sold12 = 10, st = { u72 = 10000, buyers = 108, listed72 = 20, swing = 0.2, fresh = true } }
+    local function Plan(gold)
+        local FM, env = Setup({ ["105"] = 27 }, { tableInvestPicks = 1 }, gold)
+        FM.Owned = function(key) if key == "105" then return 3, 3, 3, 3 end return 0, 0, 0, 0 end
+        FM.PaidBasis = function(_, n) return n, n * 5000 end
+        local out = { flips = { flip } }
+        local picks = Compute(FM, env, out, View({ ["105"] = { ladder = ladder, qty = 20, own = 0 } }))
+        return picks["105"], out, FM
+    end
+    local pick, out = Plan(2) -- 2c of gold, the deposit of the 3 units is 3c
+    H.eq(pick, nil, "no pick")
+    H.eq(Uncolored(out.pickWhy["105"] or ""):find("^your gold left %(2c%) does not pay for it with the deposit of its listing %(3c%)") ~= nil,
+        true, "why: " .. tostring(out.pickWhy["105"]))
+    local FM
+    pick, out, FM = Plan(3)
+    H.eq(pick ~= nil and FM.PickKind(pick) or nil, "stock", "3c pay it: the Stock pick")
 end)
 
 -- Rule (FRV-36): with "Gold of all characters" (a Picks filter, default off) your gold is the logged-in character's
@@ -2034,6 +2095,7 @@ H.test("budget: Gold of all characters adds your other characters' last recorded
     FM.VendorUnit = function() return nil end
     FM.IsExcluded = function() return false end
     FM.SuffixUnknown = function() return false end
+    FM.Deposit = function(_, n) return n or 1 end -- 1c a unit, as Setup
     local r = FM.R()
     for key, perInterval in pairs(FOUR_BUYERS) do r.items[key] = { d = Records(perInterval) } end
     FM.GetSettings().tableInvestPicks = 1
@@ -2185,10 +2247,11 @@ H.test("budget: Invest 90% and 10g both checked: the smaller budget by default, 
     s.tableInvestLogic = "either"
     b = FM.PicksBudget(1000000, s)
     H.same({ b.mode, b.logic, b.budget, b.used }, { "both", "either", 900000, "pct" }, "Either must apply: 90g")
-    -- the amount over 90% of your gold is capped as before; the cap says so only while the amount is the budget
+    -- the amount over your gold is capped (at 90% of it until 1.75, FRV-250); the cap says so only while the amount is
+    -- the budget
     s.tableInvestAmount, s.tableInvestPct, s.tableInvestLogic = 2000000, 50, "either"
     b = FM.PicksBudget(1000000, s)
-    H.same({ b.budget, b.capped }, { 900000, true }, "Either: the capped amount, 90g")
+    H.same({ b.budget, b.capped }, { 1000000, true }, "Either: the capped amount, 100g")
     s.tableInvestLogic = "both"
     b = FM.PicksBudget(1000000, s)
     H.same({ b.budget, b.capped }, { 500000, nil }, "Both: the 50%, no cap in use")
