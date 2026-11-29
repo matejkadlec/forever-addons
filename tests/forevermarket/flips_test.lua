@@ -386,10 +386,16 @@ H.test("flip picks: units bought for a Dip pick wait at its target after the ite
         return nil, out
     end
     local planAt = env.clock
+    -- another character's entry of the same item, bought: a plan of this one with the item's Dip pick keeps it (review
+    -- round 2 of PR 109: entries were keyed by the item alone)
+    FM.R().dipWaits = { ["810@Other"] = { k = "810", c = "Other", t = planAt - 60, z = 9000, b = true } }
     local pick = Pass({ row })
     H.same({ pick and pick.flipKind, pick and pick.listAt }, { "dip", 9500 }, "the Dip pick")
-    local e = FM.R().dipWaits["810"]
-    H.same({ e.z, e.t, e.c, e.p, e.h, e.b }, { 9500, planAt, FM.PlayerName(), pick.chance, pick.waitHours, nil }, "remembered")
+    local id = "810@" .. FM.PlayerName()
+    local e = FM.R().dipWaits[id]
+    H.same({ e.k, e.z, e.t, e.c, e.p, e.h, e.b }, { "810", 9500, planAt, FM.PlayerName(), pick.chance, pick.waitHours, nil },
+        "remembered, by item and character")
+    H.same({ FM.R().dipWaits["810@Other"].c, FM.R().dipWaits["810@Other"].z }, { "Other", 9000 }, "the other character's kept")
     -- not bought: the item off the Flip tab gives nothing, whatever you hold of it from before
     held, ladder = 13, { { 8000, 20 } }
     env.clock = env.clock + 3600
@@ -411,9 +417,22 @@ H.test("flip picks: units bought for a Dip pick wait at its target after the ite
     -- PR 109; scan/Search.lua sets it at the buyout)
     FM.BoughtSince = function() return 0 end
     H.eq(Pass({}), nil, "without the purchase in the logs and no mark: nothing")
-    FM.R().dipWaits["810"].b = true
+    FM.R().dipWaits[id].b = true
     pick = Pass({})
     H.eq(pick ~= nil and FM.PickKind(pick), "swait", "the mark: still a Stock, wait")
+    -- the next day the note names the plan's day (review round 2 of PR 109: a past time is no "today")
+    local clock = env.clock
+    env.clock = planAt + 25 * 3600
+    pick = Pass({})
+    local said
+    for _, r in ipairs(pick and pick.reasons or {}) do
+        if r[1] == "n" and r[2]:find("^Bought for a Dip pick of the plan at ") then said = r[2] end
+    end
+    local day = os.date("*t", planAt)
+    local expectDay = os.date("*t", planAt + 25 * 3600).day - day.day == 1 and " yesterday" or (" on " .. os.date("%d.%m.", planAt))
+    H.eq(said ~= nil and said:find(os.date("%H:%M", planAt) .. expectDay, 1, true) ~= nil, true, "the plan's day: " .. tostring(said))
+    env.clock = clock
+    H.eq(FM.R().dipWaits["810@Other"] ~= nil and FM.R().dipWaits["810@Other"].z, 9000, "the other character's entry is kept")
     -- the price back at the target: ordinary stock
     ladder = { { 9600, 20 } }
     local _, out = Pass({})

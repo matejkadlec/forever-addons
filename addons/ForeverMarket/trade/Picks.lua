@@ -2542,8 +2542,9 @@ local function Candidates(out, why)
     for _, row in ipairs(out.flips or EMPTY) do flipRow[row.key] = true end
     local dips = FM.R().dipWaits
     local me = FM.PlayerName()
-    for key, e in pairs(type(dips) == "table" and not P.filters.noFlip and dips or EMPTY) do
-        if not flipRow[key] and type(e) == "table" and e.c == me and type(e.t) == "number" and type(e.z) == "number"
+    for _, e in pairs(type(dips) == "table" and not P.filters.noFlip and dips or EMPTY) do
+        local key = type(e) == "table" and e.k or nil
+        if type(key) == "string" and not flipRow[key] and e.c == me and type(e.t) == "number" and type(e.z) == "number"
             and P.now - e.t < 48 * 3600 and not FM.IsExcluded(key) and Yours(key) <= 0 and HeldOf(key) > 0
             and (e.b or BoughtSince(key, e.t) > 0) then
             local v = P.view.Get(key) or EMPTY
@@ -4025,7 +4026,8 @@ function FM.ComputePicks(out, ctx, done)
             out.pickRank[p.key] = p.rank
             if p.extra then out.pickExtra[p.key] = true end
         end
-        -- FRV-248: the plan's Dip picks are remembered (R.dipWaits[key] = { c = character, t = the plan's time, z = its
+        -- FRV-248: the plan's Dip picks are remembered (R.dipWaits[key .. "@" .. character] = { k = key, c = character,
+        -- one entry per item and character (review round 2 of PR 109), t = the plan's time, z = its
         -- target, p = the rule's chance, h = its hours, b = bought since: set at a buyout of an item, scan/Search.lua,
         -- whose count lasts only the session; a commodity's purchases are in R.buys }), so units bought for one still wait
         -- at its target once the item is no Flip row. A Dip pick again keeps the entry's time while units were bought
@@ -4033,15 +4035,19 @@ function FM.ComputePicks(out, ctx, done)
         local remembered, rememberErr = pcall(function()
             local r, me = FM.R(), FM.PlayerName()
             local dips = type(r.dipWaits) == "table" and r.dipWaits or {}
-            for key, e in pairs(dips) do
-                if type(e) ~= "table" or type(e.t) ~= "number" or P.now - e.t >= 48 * 3600 then dips[key] = nil end
+            for id, e in pairs(dips) do
+                -- 48 hours old, or of the format before (keyed by the item alone): gone
+                if type(e) ~= "table" or type(e.t) ~= "number" or type(e.k) ~= "string" or P.now - e.t >= 48 * 3600 then
+                    dips[id] = nil
+                end
             end
             for _, p in ipairs(plan) do
                 if p.kind == "flip" and p.flipKind == "dip" and type(p.listAt) == "number" then
-                    local e = dips[p.key]
-                    if not (e and e.c == me and (e.b or BoughtSince(p.key, e.t) > 0)) then e = { c = me, t = P.now } end
+                    local id = p.key .. "@" .. me
+                    local e = dips[id]
+                    if not (e and (e.b or BoughtSince(p.key, e.t) > 0)) then e = { k = p.key, c = me, t = P.now } end
                     e.z, e.p, e.h = p.listAt, p.chance, p.waitHours
-                    dips[p.key] = e
+                    dips[id] = e
                 end
             end
             r.dipWaits = next(dips) and dips or nil
