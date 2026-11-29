@@ -188,6 +188,8 @@ local function Collect(r, item, key)
         local f = FM.Split(line, ",")
         local t = FM.Unstamp(string_sub(f[1] or "", 2))
         local p = Dec(f[11])
+        -- an item search from before FRV-276's repair: its cheapest only when a single auction of one made it
+        if p and FM.OldItemSearch and FM.OldItemSearch(f[2], t) and FM.SearchLevelQty(f[5], p) ~= 1 then p = nil end
         if t and p and p > 0 then searches[#searches + 1] = { t = t, p = p, search = true } end
     end
     for i, s in ipairs(searches) do

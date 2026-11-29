@@ -1545,7 +1545,10 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   * Auctionator loaded: one shopping list in Auctionator's Shopping tab (`Auctionator.API.v1.MultiSearchExact`, the
     exact names, each once; an item whose name is not known yet is left out). Its list stays while you buy one item
     after another, which Blizzard's Buy list cannot do (a search for each). A shopping tab of ForeverMarket's own, to
-    replace Auctionator's, is FRV-97
+    replace Auctionator's, is FRV-97. An Upgrades or gear row (one variant of its item) and the Upgrades buy window's
+    "Search at the AH" search the name the row shows, with its random suffix (1.77, FRV-271: "Engraved Pauldrons of
+    Power"; the saved name of an item ID is its base name, "Engraved Pauldrons", which no listing has, so the exact
+    search found nothing); `FM.SearchAH` takes `{ key, name }` entries next to plain keys for it
   * Without Auctionator (1.33, FRV-47; up to 1.32 the click printed "Searching needs Auctionator."): Blizzard's own
     Buy list. `FM.SearchAH` sends one `C_AuctionHouse.SearchForItemKeys` with one item key of the bare item ID per
     item (`C_AuctionHouse.MakeItemKey(itemID)`) and the Buy list's own saved sorts (price, then name without them);
@@ -2552,6 +2555,16 @@ Picks skip).
   the month's last day is within a year
 * `items[key].s` searches `s<t>,kind,full,auctions,ladder,gap,sold,soldVal,reposted,new,othersMin` (the diff's
   fields empty without a diff; othersMin = the cheapest unit price of others, 1.26 on)
+* `items[key].a` the auctions of the item's last search, `<t>|<full>|aid:qty:buyout:secondsLeft:owner,...`: buyout
+  is all of the row's units. A row of an item search (kind `i`) groups `qty` auctions of one unit each and the AH
+  gives the price of one of them (FRV-276, [`docs/forever-api-notes.md`](../../docs/forever-api-notes.md#auction-house));
+  up to 1.76 that price was saved as the row's buyout, so its unit price was that divided by `qty` (Craftsman's Writ:
+  Golden Rod "buy up to 6s 56c" with the AH at 59s). The one-time repair (`itemSearchRepair` = 1,
+  `itemSearchRepaired` = { t, rows }, `FM.RepairItemSearches` in scan/Search.lua, from `FM.R` after the other
+  repairs) multiplies the buyout of each such row by its `qty` where an item search wrote `a` (its record of the same
+  minute has kind `i`). The search records of item searches before `itemSearchRepaired.t` keep the old unit (a
+  ladder level sums rows of one auction and grouped rows alike, so they cannot be mended): the price graph, the
+  tooltip's outlier check and `tools/fm_analyze.py` take from them only a level of one unit
 * `last.fp[key]` fingerprints `owner:count:buyout:band` of the last deep scan
 * `last.gear[key]` (1.53, FRV-200) a weapon's or armor's variants listed by others in the latest snapshot,
   `<variant>=<min>:<n>:<band>;...` sorted by variant: variant = `itemContext:numBonusIDs[:bonusID...]:numModifiers
@@ -2659,6 +2672,8 @@ Picks skip).
   list when the read ran (the list got shorter within the call, or the call's index holds another mail than before it:
   Open All takes nearly every mail at index 1, where the next mail moves up; such a mail is not logged, so any number
   above 0 means the read comes too late); `/fm status` prints it as its "AH mail" line
+* `quality[itemID]` (1.77, FRV-275) an item's quality (0 poor to 5 legendary), kept with its name when the client
+  knows it, so a name is drawn in its color before the client has loaded the item (it never changes)
 * `mailSeen`, `gold`, `scans`, `names`, `watch`; `inv` (the bag and bank counts of watched items, written
   only for reading outside the game) is dropped at load since 1.32 (FRV-85)
 * `chars[char]` = the class file (`true` before 1.23, which never read it); `charInfo[char]` = `{ guid, full, class,

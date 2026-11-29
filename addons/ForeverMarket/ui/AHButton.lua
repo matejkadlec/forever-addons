@@ -33,8 +33,15 @@ local function BrowseSorts()
     return sorts
 end
 
+-- An entry of a search: an item key, or { key = ..., name = ... } with the exact name of the variant a row shows (a random
+-- suffix, "Engraved Pauldrons of Power": FRV-271)
+local function EntryKey(entry)
+    if type(entry) == "table" then return entry.key end
+    return entry
+end
+
 -- Searches these items (keys) in Blizzard's Auction House by item ID: C_AuctionHouse.SearchForItemKeys, one item key
--- of the bare item ID each, in one call. The results arrive like any browse (AUCTION_HOUSE_BROWSE_RESULTS_UPDATED), so
+-- of the bare item ID each, in one call (its Buy list shows every variant of the item, a name is not needed). The results arrive like any browse (AUCTION_HOUSE_BROWSE_RESULTS_UPDATED), so
 -- Blizzard's Buy list shows them and a click there opens the item's Buy page. Another page of the AH open (a Buy page,
 -- Sell, Auctions): the list is shown, the way Blizzard's favorites search does (AuctionHouseFrameMixin:QueryAll);
 -- already on the list, the frame is left alone. Returns how many items it searched, or nil and why not
@@ -42,8 +49,9 @@ local function SearchBlizzard(keys)
     local api = C_AuctionHouse
     if not (api and api.SearchForItemKeys and api.MakeItemKey) then return nil, "this client has no search by item" end
     local itemKeys, seen = {}, {}
-    for _, key in ipairs(keys) do
-        local id = FM.ItemIDFromKey(key)
+    for _, entry in ipairs(keys) do
+        local key = EntryKey(entry)
+        local id = key and FM.ItemIDFromKey(key)
         if id and not seen[id] then
             seen[id] = true
             local ok, itemKey = pcall(api.MakeItemKey, id)
@@ -68,13 +76,26 @@ local function AuctionatorSearchAPI()
     return nil
 end
 
+-- The exact name Auctionator searches for an entry: the row's own name of its variant, else the item's name
+-- (FM.GetName: the base name, without a random suffix)
+local function EntryName(entry)
+    if type(entry) == "table" then
+        local name = entry.name
+        if type(name) == "string" and name ~= "" and not FM.IsSecret(name) then return name end
+        return entry.key and FM.GetName(entry.key) or nil
+    end
+    return FM.GetName(entry)
+end
+FM.SearchEntryName = EntryName -- for the tests
+
 -- Searches these items (keys) in Auctionator's Shopping tab: one temporary shopping list of their exact names, which
--- stays listed while you buy one after another (as up to 1.32); each name once, an item whose name is not known yet
--- (FM.GetName gives "item:...") is left out. Returns how many items it searched, or nil and why not
+-- stays listed while you buy one after another (as up to 1.32); each name once (two variants of one item, two
+-- names), an item whose name is not known yet (FM.GetName gives "item:...") is left out. Returns how many items it
+-- searched, or nil and why not
 local function SearchAuctionator(api, keys)
     local names, seen = {}, {}
-    for _, key in ipairs(keys) do
-        local name = FM.GetName(key)
+    for _, entry in ipairs(keys) do
+        local name = EntryName(entry)
         if type(name) == "string" and not seen[name] and not name:find("^item:") then
             seen[name] = true
             names[#names + 1] = name
@@ -88,7 +109,8 @@ end
 
 -- The market table's search at the AH (a row click, Favorites' "Search all at the AH"): Auctionator's shopping list
 -- when Auctionator is loaded, else Blizzard's Buy list by item ID (FRV-47; a shopping tab of ForeverMarket's own is
--- FRV-97). Returns how many items it searched, or nil and why not
+-- FRV-97). keys: item keys or { key, name } entries (EntryKey above). Returns how many items it searched, or nil and
+-- why not
 function FM.SearchAH(keys)
     local api = AuctionatorSearchAPI()
     if api then return SearchAuctionator(api, keys) end

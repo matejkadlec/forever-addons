@@ -134,6 +134,12 @@ local function RowName(row)
     return row.name or (FM.GetName and FM.GetName(row.key)) or tostring(row.key)
 end
 
+-- A row's quality: its variant's from the client once loaded, else the item's (the same for every suffix: the client's
+-- or the saved one, FRV-275, core/Store.lua)
+local function RowQuality(row)
+    return row.quality or (FM.ItemQuality and FM.ItemQuality(row.key)) or nil
+end
+
 ---------------------------------------------------------------- slots
 
 -- A slot's name as the game writes it: "Head", "One-Hand"
@@ -400,7 +406,7 @@ end
 local function ItemCell(row)
     if FM.UpgradeGone(row) then return GREY .. RowName(row) .. " (gone)|r" end
     local place = row.owned and (" " .. GREY .. "(" .. FM.UpgradePlaceText(row) .. ")|r") or ""
-    return QualityHex(row.quality) .. RowName(row) .. "|r" .. place
+    return QualityHex(RowQuality(row)) .. RowName(row) .. "|r" .. place
         .. ((FM.IsFavorite and FM.IsFavorite(row.key)) and FAVORITE or "")
 end
 
@@ -484,7 +490,7 @@ function FM.UpgradeTooltipLines(tip, row, withTitle)
             local ok, value = pcall(C_Item.GetItemIconByID, row.itemID)
             if ok and (type(value) == "number" or type(value) == "string") and not FM.IsSecret(value) then icon = value end
         end
-        tip:AddLine((icon and ("|T" .. icon .. ":16:16|t ") or "") .. QualityHex(row.quality) .. RowName(row) .. "|r")
+        tip:AddLine((icon and ("|T" .. icon .. ":16:16|t ") or "") .. QualityHex(RowQuality(row)) .. RowName(row) .. "|r")
     end
     tip:AddLine(" ")
     if row.owned then

@@ -828,8 +828,8 @@ function FM.RealmKey()
     return (FM.RealmName() or "?") .. "-" .. Faction()
 end
 
-local REALM_TABLES = { "scans", "items", "names", "watch", "posts", "events", "invoices", "invSeen", "owned", "gold", "chars", "farm",
-    "worth", "bank", "mailbox", "bags", "charInfo", "sent" }
+local REALM_TABLES = { "scans", "items", "names", "quality", "watch", "posts", "events", "invoices", "invSeen", "owned", "gold",
+    "chars", "farm", "worth", "bank", "mailbox", "bags", "charInfo", "sent" }
 
 -- What a stray bucket must not hold to be dropped: market data and logs that nothing else can bring back
 local STRAY_MARKET = { "items", "scans", "posts", "events", "invoices", "owned", "sent", "crafts", "buys",
@@ -925,7 +925,7 @@ local function MergeStrayLogs(r, stray)
             end
         end
     end
-    for _, name in ipairs({ "deposits", "names", "watch" }) do
+    for _, name in ipairs({ "deposits", "names", "quality", "watch" }) do
         if type(stray[name]) == "table" then
             if type(r[name]) ~= "table" then r[name] = {} end
             for key, value in pairs(stray[name]) do
@@ -983,7 +983,7 @@ local function MergeStrayLogs(r, stray)
     end
     -- what came over is the realm's now
     for name in pairs(STRAY_LOGS) do stray[name] = nil end
-    for _, name in ipairs({ "mailSeen", "deposits", "names", "watch" }) do stray[name] = nil end
+    for _, name in ipairs({ "mailSeen", "deposits", "names", "quality", "watch" }) do stray[name] = nil end
     return moved
 end
 
@@ -1049,6 +1049,7 @@ function FM.R()
     if FM.RepairBuys then FM.RepairBuys(r) end -- the purchase log mended once from your AH mail (FRV-102, FRV-113, trade/Cost.lua)
     if FM.RepairCrafts then FM.RepairCrafts(r) end -- the craft log's material cost worked out again (FRV-112, trade/Crafts.lua)
     if FM.RepairVariants then FM.RepairVariants(r) end -- the random suffix marks an empty name set go (FRV-138, core/Store.lua)
+    if FM.RepairItemSearches then FM.RepairItemSearches(r) end -- item searches' last auctions in one unit (FRV-276, scan/Search.lua)
     if FM.PruneHiddenFlips then FM.PruneHiddenFlips(r) end -- flip picks hidden 24 hours ago count no more (FRV-193, trade/Picks.lua)
     return r
 end
