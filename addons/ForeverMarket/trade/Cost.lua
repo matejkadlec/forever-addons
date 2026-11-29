@@ -880,9 +880,11 @@ local function PreviousMin(key, before)
         end
     end
     for record in (type(item.s) == "string" and item.s or ""):gmatch("[^;]+") do
-        local stamp, ladder = record:match("^s([^,]*),[^,]*,[^,]*,[^,]*,([^,]*)")
+        local stamp, kind, ladder = record:match("^s([^,]*),([^,]*),[^,]*,[^,]*,([^,]*)")
         local t = stamp and FM.Unstamp(stamp)
         local m = ladder and FM.Dec(ladder:match("^([^:/]+)"))
+        -- an item search from before FRV-276's repair: its cheapest only when a single auction of one made it
+        if m and FM.OldItemSearch and FM.OldItemSearch(kind, t) and FM.SearchLevelQty(ladder, m) ~= 1 then m = nil end
         if t and m and t <= before and (not bestT or t > bestT) then bestT, bestMin = t, m end
     end
     return bestMin, bestT

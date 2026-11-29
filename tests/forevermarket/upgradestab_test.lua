@@ -480,7 +480,12 @@ H.test("upgrades tab: clicks: search, link, buy window, Dressing Room, sticky wi
     local log = {}
     env.ChatEdit_InsertLink = function(link) log[#log + 1] = "chat " .. link end
     env.DressUpLink = function(link) log[#log + 1] = "dress " .. link return true end
-    FM.SearchAH = function(keys) log[#log + 1] = "search " .. table.concat(keys, ",") return #keys end
+    FM.SearchAH = function(keys)
+        local parts = {}
+        for i, k in ipairs(keys) do parts[i] = type(k) == "table" and (k.key .. " \"" .. tostring(k.name) .. "\"") or k end
+        log[#log + 1] = "search " .. table.concat(parts, ",")
+        return #keys
+    end
     FM.UpgradeBuyOpen = function(r) log[#log + 1] = "buy " .. r.id end
     FM.SnipeFromTable = function() log[#log + 1] = "snipe" end
     FM.SnipeFromPlan = function() log[#log + 1] = "snipe plan" end
@@ -509,7 +514,7 @@ H.test("upgrades tab: clicks: search, link, buy window, Dressing Room, sticky wi
     H.eq(Click(), "sticky 7542:12733 upgrades Upgrades Champion's Greaves of Power", "Alt+click: a sticky window of the row")
     H.eq(FM.StickyContent("upgrades", "7542:12733") ~= nil, true, "the sticky window finds its row again")
     alt = false
-    H.eq(Click(), "search 7542", "a click: the AH search of the item")
+    H.eq(Click(), "search 7542 \"Champion's Greaves of Power\"", "a click: the AH search of the item by the row's own name (FRV-271)")
     -- the menu
     local entries = {}
     env.MenuUtil = { CreateContextMenu = function(owner, generate)

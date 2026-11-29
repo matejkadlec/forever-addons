@@ -143,12 +143,12 @@ local function IconText(key)
     return icon and ("|T" .. icon .. ":16:16|t ") or ""
 end
 
+-- The color of an item's name: its quality from the client, else the one saved when it was last known (FRV-275,
+-- core/Store.lua FM.ItemQuality), else white until the client has loaded it (the rows are drawn again then)
 local function QualityColor(key)
-    local id = ItemID(key)
-    if not (id and C_Item and C_Item.GetItemQualityByID) then return WHITE end
-    local ok, quality = pcall(C_Item.GetItemQualityByID, id)
-    if not ok or type(quality) ~= "number" then return WHITE end
-    if C_Item.GetItemQualityColor then
+    local quality = type(key) == "string" and FM.ItemQuality and FM.ItemQuality(key)
+    if type(quality) ~= "number" then return WHITE end
+    if C_Item and C_Item.GetItemQualityColor then
         local ok2, _, _, _, hex = pcall(C_Item.GetItemQualityColor, quality)
         if ok2 and type(hex) == "string" then return "|c" .. hex end
     end
@@ -1792,8 +1792,10 @@ end
 
 -- What a click searches at the AH: only what you would buy there (FRV-79, trade/Picks.lua FM.ShoppingList): a
 -- pick its plan's AH purchases, a craft or recipe its AH materials (never the item), a flip, a vendor resell or
--- an item without a craft the item itself
+-- an item without a craft the item itself; an Upgrades or gear row (one variant of its item) with the name it shows,
+-- its random suffix too ("Engraved Pauldrons of Power"), so Auctionator's exact search finds it (FRV-271)
 local function ShoppingList(row)
+    if CurrentTab().upgrades and type(row.key) == "string" then return { { key = row.key, name = row.name } } end
     local tab, src = RowSource(row.stepsOf or row)
     if tab and tab.picks then return FM.ShoppingList("pick", src) end
     if tab and (tab.crafts or tab.learn) and src.craft then return FM.ShoppingList("craft", src) end
@@ -2992,6 +2994,18 @@ function FM.RefreshTable()
     if FM.PriceGraphRefresh then FM.PriceGraphRefresh() end
     -- and the sticky row tooltips, as "Auto-refresh" says (ui/StickyTooltip.lua)
     if FM.StickyRefresh then FM.StickyRefresh() end
+end
+
+-- The quality of an item drawn white arrived (FRV-275, core/Store.lua FM.ItemQuality): the shown rows are drawn again
+-- from the rows they have (no new plan, no new rows), at most four times a second (no locals: the file is at Lua's
+-- 200 locals of a chunk)
+function FM.QualityArrived()
+    if view.qualityRedraw or not (frame and frame:IsShown()) then return end
+    view.qualityRedraw = true
+    C_Timer.After(0.25, function()
+        view.qualityRedraw = false
+        if frame and frame:IsShown() and rowsCache then Render() end
+    end)
 end
 
 -- Favorites or Ignored switched between Marketplace and Gear (FRV-207): the list from its top, in the other view

@@ -216,12 +216,11 @@ local function ItemIcon(key)
     return icon
 end
 
--- The item's name in its quality color
+-- The item's name in its quality color: the client's quality, else the saved one (FRV-275, core/Store.lua)
 local function QualityName(key)
     local name = Name(key)
-    local id = FM.ItemIDFromKey(key)
-    local quality = id and C_Item and C_Item.GetItemQualityByID and Try(C_Item.GetItemQualityByID, id)
-    if IsNumber(quality) and C_Item.GetItemQualityColor then
+    local quality = FM.ItemQuality and FM.ItemQuality(key)
+    if IsNumber(quality) and C_Item and C_Item.GetItemQualityColor then
         local ok, _, _, _, hex = pcall(C_Item.GetItemQualityColor, quality)
         if ok and type(hex) == "string" then return "|c" .. hex .. name .. "|r" end
     end

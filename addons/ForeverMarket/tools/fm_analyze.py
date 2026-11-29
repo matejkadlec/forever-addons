@@ -493,14 +493,22 @@ class Market:
         return out
 
     def searches(self, key):
+        """The item's AH search records. One of an item search ('i') from before the AddOn's repair of FRV-276 (all
+        of them in data an older build saved) divided a grouped row's price by its count: its ladder keeps only the
+        levels of one unit, which a single auction made, and 'exact' is False when it had others."""
         item = self.items.get(str(key)) or {}
+        repaired = (self.r.get('itemSearchRepaired') or {}).get('t')
         out = []
         for raw in (item.get('s') or '').split(';'):
             f = raw.split(',')
             if len(f) < 5:
                 continue
             rec = {'t': stamp_to_epoch(f[0][1:]), 'kind': f[1], 'full': f[2] == '1', 'n': b36(f[3]) or 0,
-                   'ladder': parse_ladder(f[4])}
+                   'ladder': parse_ladder(f[4]), 'exact': True}
+            if rec['kind'] == 'i' and (repaired is None or rec['t'] < repaired):
+                kept = [level for level in rec['ladder'] if len(level) >= 2 and level[1] == 1]
+                rec['exact'] = len(kept) == len(rec['ladder'])
+                rec['ladder'] = kept
             if len(f) >= 10 and f[5]:
                 rec.update({'gap': b36(f[5]), 'sold': b36(f[6]) or 0, 'soldVal': b36(f[7]) or 0,
                             'rep': b36(f[8]) or 0, 'new': b36(f[9]) or 0})
@@ -567,7 +575,7 @@ class Market:
         recs = self.records(key)
         deep = next((r for r in reversed(recs) if r['kind'] == 'r'), None)
         browse = next((r for r in reversed(recs) if r['kind'] == 'b'), None)
-        search = next(iter(reversed(self.searches(key))), None)
+        search = next((s for s in reversed(self.searches(key)) if s['exact']), None)
         view = {'source': None, 't': None, 'min': None, 'qty': 0, 'ladder': None, 'approx': False}
         candidates = []
         if deep:

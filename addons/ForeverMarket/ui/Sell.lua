@@ -76,11 +76,10 @@ local function Name(key)
     return FM.GetName(key)
 end
 
+-- The item's name in its quality color: the client's quality, else the saved one (FRV-275, core/Store.lua)
 local function QualityName(key)
-    local id = FM.ItemIDFromKey(key)
-    local ok, quality = false, nil
-    if id and C_Item and C_Item.GetItemQualityByID then ok, quality = pcall(C_Item.GetItemQualityByID, id) end
-    if ok and IsNumber(quality) and C_Item.GetItemQualityColor then
+    local quality = FM.ItemQuality and FM.ItemQuality(key)
+    if IsNumber(quality) and C_Item and C_Item.GetItemQualityColor then
         local ok2, _, _, _, hex = pcall(C_Item.GetItemQualityColor, quality)
         if ok2 and type(hex) == "string" then return "|c" .. hex .. Name(key) .. "|r" end
     end
