@@ -585,6 +585,11 @@ H.test("upgrades tab: Upgrade checked lists only upgrades, unchecked also the ge
     H.same({ legs.noUp, legs.pct, legs.replaces, legs.cb }, { true, -0.25, "[Worn legs]", nil }, "-25% against what you wear, no Cost-Benefit")
     H.eq(Cell(FM, 5, legs), "|cFF9D9D9D-25%|r", "its Upgrade in grey")
     H.eq(Plain(Cell(FM, 6, legs)), "-", "no Cost-Benefit")
+    -- gear you own that is no upgrade: no green "owned" Cost-Benefit, not sorted above the upgrades (review round 4)
+    local ownedNone = { id = "1:own", key = "1", owned = true, noUp = true, pct = -0.1, equipLoc = "INVTYPE_LEGS" }
+    H.same({ Plain(Cell(FM, 6, ownedNone)), FM.UPGRADE_COLUMNS[6].sort(ownedNone) }, { "-", nil }, "owned, no upgrade: \"-\", no sort value")
+    local ownedUp = { id = "2:own", key = "2", owned = true, pct = 0.1, equipLoc = "INVTYPE_LEGS" }
+    H.eq(Plain(Cell(FM, 6, ownedUp)), "owned", "an owned upgrade keeps \"owned\"")
     H.eq(#all, #rows + 1, "every upgrade row is still there")
     H.eq(Plain(FM.TableFooterText(#all)):find(" of " .. #all .. " items", 1, true) ~= nil, true,
         "the footer counts items, not upgrades: " .. Plain(FM.TableFooterText(#all)))

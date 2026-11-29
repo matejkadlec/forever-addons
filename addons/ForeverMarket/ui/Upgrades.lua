@@ -470,11 +470,12 @@ FM.UPGRADE_COLUMNS = {
         end },
     { title = "Cost-Benefit", tip = CB_TIP, width = 142, default = true,
         text = function(r)
-            if r.owned then return GREEN .. "owned|r" end
+            -- gear you own that is no upgrade (Upgrade unchecked, FRV-244): no Cost-Benefit, not the free upgrade "owned" says
+            if r.owned and not r.noUp then return GREEN .. "owned|r" end
             return Shown(r, type(r.cb) == "number" and (r.cb .. "%") or (GREY .. "-|r"))
         end,
         sort = function(r)
-            if r.owned then return OWNED_SORT end
+            if r.owned and not r.noUp then return OWNED_SORT end
             return r.cb
         end },
 }
@@ -501,11 +502,11 @@ local function ClassNames()
     local names = {}
     if UnitClass then
         local ok, name, _, classID = pcall(UnitClass, "player")
-        if ok and type(name) == "string" and name ~= "" and not FM.IsSecret(name) then names[#names + 1] = name end
+        if ok and not FM.IsSecret(name) and type(name) == "string" and name ~= "" then names[#names + 1] = name end
         if ok and type(classID) == "number" and not FM.IsSecret(classID) and C_CreatureInfo and C_CreatureInfo.GetClassInfo then
             local okInfo, info = pcall(C_CreatureInfo.GetClassInfo, classID)
             local className = okInfo and type(info) == "table" and info.className
-            if type(className) == "string" and className ~= "" and not FM.IsSecret(className) then names[#names + 1] = className end
+            if not FM.IsSecret(className) and type(className) == "string" and className ~= "" then names[#names + 1] = className end
         end
     end
     return names

@@ -1809,7 +1809,8 @@ The last tab of the group "what next" (Learn, Farm, Upgrades; Profit is the last
   for a two-hander both hands, for a one-hander or an off-hand item the two-hander you wield (`FM.UpgradeReplaced` in
   `trade/Upgrades.lua`; read once per session per slot and spec, again after an equipment change). Usually 0% or
   below; above 0% where Pawn's own rules call it none (not your best armor type, a one-hander next to a two-hander,
-  under 0.5%). Such rows have no Cost-Benefit and stay out of its typical price, so checking or unchecking changes no
+  under 0.5%). Such rows have no Cost-Benefit and stay out of its typical price (gear you own among them, with Owned
+  checked, shows Price "owned" and Cost-Benefit "-", not the green "owned" of an owned upgrade), so checking or unchecking changes no
   number of the upgrades; BIS picks among the upgrades and leaves them listed; their tooltip says "Upgrade: none: -25%
   against [the item]". Its tooltip: "Only gear that is an upgrade for the chosen spec. Uncheck to see the other gear you
   can wear too." With it unchecked an empty list says "No gear you can wear in this level range and these rarities
