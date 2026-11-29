@@ -85,6 +85,9 @@ local function Setup(buyers, settings, gold, extraFiles)
     FM.VendorUnit = function() return nil end
     FM.IsExcluded = function() return false end
     FM.SuffixUnknown = function() return false end
+    -- a deposit of 1c a unit where trade/Cost.lua is not loaded: the test items have no vendor price, and the fallback
+    -- (4% of the listing price for 8h) would be paid from the plan's gold since FRV-250
+    if not FM.Deposit then FM.Deposit = function(_, n) return n or 1 end end
     local r = FM.R()
     for key, perInterval in pairs(buyers) do r.items[key] = { d = Records(perInterval) } end
     for key, value in pairs(settings or {}) do FM.GetSettings()[key] = value end
@@ -218,6 +221,7 @@ end)
 H.test("amount: your minimum profit no longer cuts a number you set, its status warns and a loss shows (FRV-188)", function()
     -- 5 materials at 10s, then 97s: the plan makes 5, the next craft would earn under the 10% of your minimum profit
     local FM, env = Setup({ ["100"] = 27 })
+    FM.Deposit = nil -- the fallback deposit, 4s a unit at 1g for 8h: the loss below counts it (100g of gold pay it)
     local out = { crafts = { Craft("100", 43) } }
     Shown(FM, env, out, { ["900"] = { ladder = { { 1000, 5 }, { 9700, 1000 } }, qty = 1005, own = 0 } })
     local plan = out.picks[1]

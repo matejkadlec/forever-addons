@@ -311,7 +311,8 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
     (the calculator answers 50c for one Mageweave Cloth, the AH takes 1s). The vendor price and the stack size come
     from the client, which only answers for items it has loaded: both are kept once known (`R.facts[key]` =
     `"sell:stack"`), so a deposit is the same whatever the client has loaded (Profit tab, The numbers stand still)
-* Auctionator's price database (`scan/Auctionator.lua`, setting "Keep Auctionator's prices fed from our data"):
+* Auctionator's price database (`scan/Auctionator.lua`, setting "Feed Auctionator from Forever Marketplace", "Keep
+  Auctionator's prices fed from our data" until 1.75):
   every refresh of our data writes the lowest unit price and the quantity per item ID into it the way
   Auctionator's own full scan does — deep scans, Battle.net feed imports (1.16) and full item searches (1.16;
   a search the AH did not finish may not hold the cheapest unit, so it is skipped rather than guessed).
@@ -345,7 +346,7 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
 * Your characters (1.23, scan/Characters.lua): `/fm chars` lists the characters of this realm and faction (name in
   its class color with the surname, gold as last recorded, last seen, how old their saved bags, bank and mailbox
   are); `/fm forget <name>` removes a deleted, renamed or moved character: its entry, saved bags, bank, mailbox,
-  auction list, inventory reading, last gold and its own settings (FRV-228), so it counts nowhere any more (its posts, invoices, events,
+  auction list, inventory reading, last gold and its own settings and scope (FRV-228, FRV-254), so it counts nowhere any more (its posts, invoices, events,
   purchases and Profit readings stay; the logged-in character is refused). Each character's bags are saved at
   logout and a few minutes after bag changes (`bags[char]`); a read at login (before the bags have loaded, read
   afresh) or at logout (the containers may be gone) that finds no item is not saved and keeps the last reading,
@@ -592,35 +593,43 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   own set, its "Global filters" button is greyed out and disabled; while it uses the global set, its "Filters"
   button is. Changing one tab's set never changes another's (until 1.28 "Not learned" was shared by Craft and Picks,
   "Above current skill" by Craft and Learn).
-  * **Per character** (1.68, FRV-228; the report: an AH character at level 1 without professions next to a hunter
-    with Leatherworking, where "Exclude crafting" set for the one turned crafting off in the other's Picks): the
-    settings that decide what a character's marketplace and plan show are that character's own. Its own:
+  * **Settings scope** (1.75, FRV-254; per character since 1.68, FRV-228, the report: an AH character at level 1
+    without professions next to a hunter with Leatherworking, where "Exclude crafting" set for the one turned crafting
+    off in the other's Picks): the settings that decide what a character's marketplace and plan show follow the
+    dropdown **Settings scope** at the top right of the settings page, which each character picks for itself:
+    **All characters** (the default) uses one set of values shared by every character on it, **This character** its
+    own. Its tooltip names what it covers and that the other scope's values are kept. It covers:
     * every filter set (Picks, Craft, Flip, Learn and the global one) and each tab's **Use global filters**; the Global
-      filters dialog says so in its subtitle, "Used by: Picks, Craft  ·  saved for this character"
+      filters dialog says where in its subtitle, "Used by: Picks, Craft  ·  saved for this character" (or "saved for
+      all characters")
     * the Picks row: Picks, Invest and Profit with their % and amounts and their four checkboxes, Auto-refresh, Keep
       edits
     * the tabs' own filters: Continent and Zone, the profession dropdown, the Upgrades tab's Rarities, Slots, Best per
-      slot and Owned gear (its Level and scale were the character's before), the Profit tab's character
+      slot and Owned gear (its Level and scale are the character's own anyway), the Profit tab's character
     * the settings panel's options that feed the plan and the tabs' rows: hide outliers, the minimum profit per item,
       "Allow picks budget over current gold", the two "% + manual" logics, the shares of C/24h, the crafting time rate
-      and the material prices' hours. Two small lines right of the panel's title say "Marketplace, Picks and material
-      options are saved per character"
-    * One value for the account, as before: the windows' places and priorities, the tooltip settings, the open tab,
-      every sort order, the views of Favorites and Ignored, Favorites and Ignored themselves, the sniper with its
-      items, the scans and the chat line.
-    * **What a character starts with:** its own saved value, else the account-wide value saved before 1.68, else the
-      default. Its own values are made at its first login with 1.68, from the account-wide ones as they are then, so
-      nothing changes for any character at the update, and a character logged in for the first time later starts
-      from the same values of before. From then on only the character's own values are written; the account-wide
-      ones stay in the saved data as they were and are only read.
-    * `ForeverMarketDB.realms[...].settings[char]` holds them, by the character's key (`FM.PlayerName`);
-      `FM.GetSettings()` (`core/Core.lua`) returns a view that reads and writes a key of `FM.CHAR_SETTINGS` there and
-      every other key in `ForeverMarketDB.settings`, so no other file knows where a setting is saved. Until the
-      character's key is known (its GUID and the realm, at login) the account-wide values are read, and what is set
-      in that time is kept for the session and becomes the character's once its key is known: the account-wide
-      values are never written. Two characters nobody can tell apart (the same first name without a surname) share
-      one key and so one set of values, like their other records. `/fm forget <name>` removes that character's
-      settings; `/fm wipe confirm` deletes market data and keeps them.
+      and the material prices' hours (until 1.75 two grey lines right of the page's title said "Marketplace, Picks and
+      material options are saved per character")
+    * One value for the account, whatever the scope: the windows' places and priorities, the tooltip settings, the
+      open tab, every sort order, the views of Favorites and Ignored, Favorites and Ignored themselves, the sniper with
+      its items, the scans, the chat line and Enable marketplace / Enable sniper.
+    * **Switching:** the first switch to This character starts its own values as a copy of the shared ones as they
+      are then; a switch back to All characters keeps them (the page and the table show the shared values at once), and
+      the next switch to This character brings them back unchanged.
+    * **After the update to 1.75:** from 1.68 to 1.74 every character had its own values. A character whose own values
+      differ from the shared ones (the account's values saved before 1.68, which those versions only read) starts on
+      This character, so nothing it shows changes; one whose values equal them starts on All characters (its copy of
+      them goes, nothing is lost). A character met later starts on All characters with the shared values.
+    * `ForeverMarketDB.realms[...].settings[char]` holds a character's own values and `settingsScope[char]` its scope
+      (`{ s = "all" | "char", m = 1 }`: `m` when the update chose it), by the character's key (`FM.PlayerName`); the
+      shared values are in `ForeverMarketDB.settings`. `FM.GetSettings()` (`core/Core.lua`) returns a view that reads
+      and writes a key of `FM.CHAR_SETTINGS` where the character's scope says and every other key in
+      `ForeverMarketDB.settings`, so no other file knows where a setting is saved. Until the character's key is known
+      (its GUID and the realm, at login) the shared values are read, and what is set in that time is kept for the
+      session and goes where the scope says once the key is known. Two characters nobody can tell apart (the same first
+      name without a surname) share one key and so one scope and one set of values, like their other records.
+      `/fm forget <name>` removes that character's settings and scope; `/fm wipe confirm` deletes market data and keeps
+      them.
   * The dialog: one window that shows the set the current tab uses, its title says which ("Picks filters", "Global
     filters" with the tabs that use it). Opaque, an X, movable anywhere; it opens where it was last closed
     (`settings.tableFiltersPos`, the screen position of its top left corner; the first time right of the table, or
@@ -691,7 +700,11 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   * Every checkbox of the table and its dialogs has its text first, the box after it ("Keep edits [x]"),
     like the number boxes ("Picks [3]"); a click on the text toggles it too (`FM.TextCheck`). The budget row's two
     checkboxes sit after their boxes ("Invest [90] % [x]", "| [g] [s] [c] [ ]", 1.35).
-* Title bar, right: "Latest snapshot Xh Ym ago" (deep scan or Battle.net snapshot, whichever is newer).
+* Title bar, right: "Latest snapshot Xh Ym ago" (deep scan or Battle.net snapshot, whichever is newer), then a gear
+  left of the close X (1.75, FRV-249): a gold gear on Blizzard's grey square button, the X's size and height, over the
+  window's edge like it; a click opens the Marketplace settings (`/fm options`; in combat a chat line says they cannot
+  open then; with the window priority Above anything the window closes first, since it would cover them), its tooltip
+  "Settings" on hover.
 * Right-click a row (plain actions since 1.14): on the Ignored tab's row of a flip pick you hid first **Show this pick
   again** (1.57, FRV-218, see Favorites and Ignored); on a pick whose amount you set first **Remove from Picks** (1.57,
   FRV-188, see Picks, Amount: it leaves the plan and the rest is planned again), on a Flip pick then **Hide this
@@ -994,10 +1007,19 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     checked, `FM.PicksToggle` in core/Core.lua), an unchecked one's boxes greyed out and disabled
     (`tableInvestPctOn` / `tableInvestManual`, `tableProfitPctOn` / `tableProfitManual`; a saved choice of 1.41 stays,
     the % or the amount alone). Invest: **%** (default) = the budget is X % of your gold (`tableInvestPct`, default 90,
-    1 to 90: 10% stay for deposits; an older X above 90 counts as 90), the money boxes = the amount typed in
+    1 to 100 since 1.75, FRV-250, 1 to 90 before; 999 with "Allow picks budget over current gold"; a number typed above
+    the most snaps to it and shows in orange until the next change, and the tooltip, with Shift, adds "At most 100% of
+    your gold: tick 'Allow picks budget over current gold' in the settings (/fm options) for more."), the money boxes = the amount typed in
     (`tableInvestAmount`, copper, up to 9999g 99s 99c; the sniper's money boxes, `MoneyInputFrameTemplate`, narrowed
     to 46 / 31 / 31 px, just wide enough for 4 and 2 digits with their coin icons, since 1.59, FRV-221; 60 / 34 / 34 px
-    and 6 digits of gold until 1.58, and a larger saved amount is clamped to 9999g 99s 99c at load), capped at 90% of your gold, which the row's tooltip says; both checked,
+    and 6 digits of gold until 1.58, and a larger saved amount is clamped to 9999g 99s 99c at load), capped at your gold
+    (at 90% of it until 1.75): an amount typed above your gold is saved as your gold, in orange with the same tooltip
+    line, and a saved amount above your gold now shows in orange while it counts, which the row's tooltip says. The
+    plan pays the deposits of its listings from your gold too (1.75, FRV-250; until then 10% of your gold stayed free
+    for them): without "Allow picks budget over current gold" what a pick buys and its 8h deposit fit in the gold the
+    picks before it left, else it is judged again with that much less, and a pick whose deposit you cannot pay (units
+    you hold) is none, "your gold left (2c) does not pay for it with the deposit of its listing (3c)". A pick's tooltip
+    names its "Deposit", the summary's tooltip the plan's "Deposits"; Invest and the budget stay what the picks buy. Both checked,
     the settings panel's "% + manual invest logic" decides (`tableInvestLogic`): "Both must apply" (default) = within
     both budgets, the smaller one, "Either must apply" = within one of them, the larger ("12g 40s (75% and 20g, the
     smaller)" in the summary). **Profit** is the minimum profit per item of a pick, after the AH cut, against what one
@@ -1400,6 +1422,25 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   import cut short by a /reload is safe to repeat; deep scans wait while an import runs (`FM.feedImporting`).
   Only the realm bucket the feed was matched to imports (`bucket`), `ForeverMarketDB.feedImported[bucket]` tells
   the feed what the game already has.
+* The settings page (`/fm options`, the gear in the window's title bar): at the top "Enable marketplace" and "Enable
+  sniper" (1.75, FRV-253, see below) with the commands after them, and Settings scope at the top right (1.75, FRV-254,
+  see Filters). "Deep scan again every 15 min while the Auction House stays open" sits indented under "Deep scan
+  automatically when the Auction House opens" and is greyed and cannot be clicked while that is off, its choice kept
+  (1.75, FRV-251: the scan repeats only with both on). "Feed Auctionator from Forever Marketplace" and "Show auction
+  house pricing on item tooltips" (until 1.75 "Keep Auctionator's prices fed from our data (no Auctionator full scan
+  needed)" and "AH price, cost and sell prices on item tooltips") explain themselves in their tooltips. The number
+  inputs show the value in use from the first look on (1.75, FRV-251: until then every box looked empty, since the
+  page filled them at load, before the game gave it a size, which leaves an edit box scrolled with its text out of
+  sight; each box now puts its cursor at the start after its text and is filled again a frame after the page shows).
+* **Enable marketplace / Enable sniper** (1.75, FRV-253; `/fm on`, `/fm off` for both, `/fm market <on|off>`,
+  `/fm sniper <on|off>`; account-wide, both on, no `/reload` needed): the marketplace off, the market table does not
+  open (`U`, the AH's "FM: table", `/fm`, `/fm upgrades` say "The marketplace is disabled: /fm options"), its window
+  closes and nothing of it runs (no plan in the background, no Upgrades scoring, no Profit tab); its options on the
+  page are greyed. The sniper off, its window does not open (`Y`, "FM: snipe", `/fm snipe` say so) and closes, it
+  puts nothing on the mouse wheel at the AH, the market table's Shift+click and row menu say the sniper is off instead
+  of sniping, and its options are greyed. The deep scans, the feed import, the logs (posts, sales, purchases), the item
+  tooltips and Auctionator's prices go on, and the sniper's items and budgets are kept, so a part turned on again works
+  at once with current data. The login line names a part that is off.
 * Outliers (settings panel, on by default, `tableNoOutliers`) hides rows whose PPG is beyond 3x the
   interquartile range of the tab, and vendor items listed at over 10x the vendor price. "Craft, Vendor and Flip tabs:
   minimum profit per item" (`tableMinProfit`, in copper; "Market table: ..." until 1.41) hides the rows of those tabs
@@ -1410,8 +1451,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   craftable material when it costs at most [N]% more per second of crafting it saves", 0 to 20, default 2, 0 = always
   the cheaper route; see Picks, buy or craft) and the materials' reference window (1.50, FRV-196,
   `tableMatRefHours`: "Material prices: average cheapest price of the last [N] hours", 0 to 24, default 8, 0 = the
-  latest scan alone; see Material prices). Its checkbox "Allow picks budget over current gold (% up to 999, any
-  amount set)" (1.35, FRV-95, `tablePicksOverGold`, off) is the budget row's: see Picks; a click plans again. Under the
+  latest scan alone; see Material prices). Its checkbox "Allow picks budget over current gold (% over 100 up to 999,
+  any amount set)" (1.35, FRV-95, `tablePicksOverGold`, off; "(% up to 999, any amount set)" until 1.75) is the budget
+  row's: see Picks; a click plans again, off brings a % over 100 back to 100. Under the
   number inputs two dropdowns (1.42, FRV-126, Blizzard's `WowStyle1DropdownTemplate`): "% + manual invest logic"
   (`tableInvestLogic`, default "Both must apply") and "% + manual profit logic" (`tableProfitLogic`, default "Either
   must apply"), how the budget row's % and amount combine with both boxes checked (see Picks); each choice's meaning
@@ -2396,7 +2438,7 @@ realm in the saved data (`FM.RealmName`): the bucket whose characters (`charInfo
 GUID, else one with a character of the same server (the GUID's second part), else the only realm saved for the
 faction when nothing says it is another server (no readable GUID, or its characters have none saved), else "Server
 <id>". `/fm wipe confirm` keeps the realm's `charInfo` (which characters are its), so the key stays, and `settings`
-(the characters' own settings, FRV-228: no market data). A bucket the
+and `settingsScope` (the characters' own settings and their scopes, FRV-228, FRV-254: no market data). A bucket the
 empty name made ("-Alliance", "?-Alliance") gives its gold lines to the realm's bucket and is removed. One that
 holds market data gives its logs too when its characters are the realm's own, the same keys with the same GUIDs
 (1.38, FRV-106: the sessions of 2026-11-20/21 wrote a night of sales there that the Profit tab never saw): AH mail,
@@ -2630,10 +2672,15 @@ Picks skip).
   item was sold on the AH after it (read that way, the line stays)
 * `bankBagSlots[char]` (1.65, FRV-222, optional, made at the first look at the bank) `t|id:n,...`: the bags in the
   character's bank bag slots at the last look with the bank open; `/fm forget` removes it
-* `settings[char]` (1.68, FRV-228, made at the character's first login) `{ [key] = value }`: the character's own
-  settings, the keys of `FM.CHAR_SETTINGS` as `ForeverMarketDB.settings` holds them for the account (filter sets,
-  the Picks row, the tabs' filters, the settings panel's plan inputs, `perfChar`). The account-wide values stay in
-  `ForeverMarketDB.settings` and are only read; `/fm forget` removes a character's, `/fm wipe confirm` keeps them
+* `settings[char]` (1.68, FRV-228; since 1.75 made at a character's first switch to This character, FRV-254)
+  `{ [key] = value }`: the character's own settings, the keys of `FM.CHAR_SETTINGS` as `ForeverMarketDB.settings`
+  holds them for the account (filter sets, the Picks row, the tabs' filters, the settings panel's plan inputs,
+  `perfChar`), used while its scope is This character and kept while it is All characters, which reads and writes
+  `ForeverMarketDB.settings`. `/fm forget` removes a character's, `/fm wipe confirm` keeps them
+* `settingsScope[char]` (1.75, FRV-254) `{ s = "all" | "char", m = 1 }`: the character's Settings scope, All
+  characters or This character; `m` = the version of the rule that chose it at the character's first login with 1.75
+  (its own values of 1.68 to 1.74 differed from the account's: "char", else "all" and its table went), absent when you
+  chose it. A character without an entry is on All characters. `/fm forget` removes it, `/fm wipe confirm` keeps it
 * `crafts` `t,key,units,crafts,char,spell,mats` the craft log (1.21): one line per Create / Create All batch, t =
   its start (epoch seconds), key = the product, units made, crafts done, char = the crafting character, spell =
   the recipe ID; `mats` = `key:units:copper:held` per material joined by `/`, copper = the used units' basis at the

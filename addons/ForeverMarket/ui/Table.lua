@@ -413,7 +413,7 @@ local function PickKind(p)
 end
 
 local RANK_TIP = "#: the pick's place in the plan, by its expected profit per gold it needs (a pick needing less than a quarter of one pick's share counts as needing that quarter)."
-local INVEST_TIP = "Invest: the gold the pick needs now: what you buy on the AH and at vendors, plus a recipe or tool it still needs."
+local INVEST_TIP = "Invest: the gold the pick needs now: what you buy on the AH and at vendors, plus a recipe or tool it still needs. The deposit of its listing comes on top (its tooltip)."
 local EXPECTED_TIP = "Expected: the profit of one 8h listing of the pick's units at its confidence: about 75% of an item's listing sells (40% of a commodity's), what doesn't sell loses its deposit. A Craft and wait or Stock, wait pick lists later, once the price is back."
 local AMOUNT_TIP = "Amount: what the pick makes (a craft's \"make N\") or buys (a vendor resell, a flip). Click the number, type yours and press Enter: the pick takes it by the plan's rules (its steps, Invest and Expected follow) and keeps its place, and the rest of the plan is made again around it with what is left of the budget. It may be more than the room on the AH, the pick's share of the gold or what earns your minimum profit (the icon after Expected says so). Set on a pick out of scope, it stays there and changes nothing. Empty it and press Enter for the plan's own number; with Keep edits on, new plans keep your numbers. A Stock pick shows the units you list, a recipe to learn none."
 local CONF_TIP = "Conf.: how far the numbers can be trusted: buyer counts estimated from older records, little price history, listings far above the usual price, days of stock listed by others, estimated prices, few units of a material at its price. The row tooltip says what lowered it."
@@ -2405,8 +2405,8 @@ function FM.TableFooterText(total, short, tabId)
     return FooterText(total, short, tabId and TAB_BY_ID[tabId] or nil)
 end
 
--- The plan's budget (FRV-95): "75% of your gold = 12g 40s", "20g (set manually)", "14g 88s (20g set manually, capped
--- at 90% of your gold)"; short (the summary line): "14g 88s (capped at 90% of your gold)". Both checked (FRV-126):
+-- The plan's budget (FRV-95): "75% of your gold = 12g 40s", "20g (set manually)", "16g 53s (20g set manually, capped
+-- at your gold)"; short (the summary line): "16g 53s (capped at your gold)" (at 90% of it until 1.75, FRV-250). Both checked (FRV-126):
 -- "12g 40s: 75% of your gold = 12g 40s and 20g set manually, the smaller one"; short "12g 40s (75% and 20g, the smaller)"
 local function BudgetText(funds, short)
     if funds.mode == "both" then
@@ -2421,8 +2421,8 @@ local function BudgetText(funds, short)
     end
     if funds.mode == "manual" then
         if funds.capped then
-            if short then return Money(funds.budget) .. " (capped at 90% of your gold)" end
-            return Money(funds.budget) .. " (" .. Money(funds.amount) .. " set manually, capped at 90% of your gold)"
+            if short then return Money(funds.budget) .. " (capped at your gold)" end
+            return Money(funds.budget) .. " (" .. Money(funds.amount) .. " set manually, capped at your gold)"
         end
         return Money(funds.budget) .. " (set manually)"
     end
@@ -2478,6 +2478,36 @@ local function ProfitTooltip(rule)
     GameTooltip:AddDoubleLine("Minimum profit", FM.PicksProfitText(rule, nil, "line"), 1, 0.82, 0, 1, 1, 1)
 end
 
+-- The Invest pair's values snapped to the most (FRV-250): a % typed above 100 (999 with Allow picks budget over current
+-- gold) is the most, an amount typed above your gold is your gold; each shows in orange until the next change of its
+-- box, an amount also while it is above your gold now (the plan caps it). FM fields: the file is at Lua's 200 locals
+FM.TABLE_SNAP_LINE = "At most 100% of your gold: tick 'Allow picks budget over current gold' in the settings (" .. FM.SLASH_COMMAND .. " options) for more."
+
+-- The most an amount set by hand may be: your gold as the plan counts it, nil with Allow picks budget over current gold
+function FM.TableBudgetGold()
+    if not FM.PicksGold or Settings().tablePicksOverGold == true then return nil end
+    return math_floor(tonumber((FM.PicksGold(FM.TableFilters("picks").allGold))) or 0)
+end
+
+-- Whether a pair's % ("pct") or amount ("amount") shows snapped
+function FM.TableBudgetSnapped(w, which)
+    if not (w and w.snaps) then return false end
+    local s = Settings()
+    if which == "pct" then
+        return w.pctSnapped ~= nil and tonumber(s[w.pctKey]) == w.pctSnapped and FM.PicksPctMax and FM.PicksPctMax() == w.pctSnapped
+    end
+    local amount = tonumber(s[w.amountKey]) or 0
+    if w.amountSnapped ~= nil and amount == w.amountSnapped and s.tablePicksOverGold ~= true then return true end
+    local gold = FM.TableBudgetGold()
+    return gold ~= nil and s.tableInvestManual == true and amount > gold
+end
+
+-- A budget box's text color: orange while snapped (the AddOns' warning color, ORANGE), else white
+function FM.TableBudgetColor(w, which)
+    if FM.TableBudgetSnapped(w, which) then return 1, 0.6, 0.2 end
+    return 1, 1, 1
+end
+
 -- The budget in a tooltip (the summary line and the budget row): which budget, whose gold, each character's with
 -- the age of its reading (FRV-36, FRV-95). funds: the plan's (nil: what a plan would use now)
 local function BudgetTooltip(funds, title)
@@ -2495,7 +2525,7 @@ local function BudgetTooltip(funds, title)
             or "Both checked, Both must apply (settings panel): the plan stays within both budgets, the smaller one.", 0.6, 0.6, 0.6, true)
     end
     if funds.capped then
-        GameTooltip:AddLine("The amount set is more than 90% of your gold: the plan uses 90% (the rest pays deposits). Allow picks budget over current gold (settings panel) lifts the cap.", 1, 0.6, 0.2, true)
+        GameTooltip:AddLine("The amount set is more than your gold: the plan uses your gold. Allow picks budget over current gold (settings panel) lifts the cap.", 1, 0.6, 0.2, true)
     elseif funds.over and funds.budget > funds.cap then
         GameTooltip:AddLine("Allow picks budget over current gold is on: the plan is sized as if you had this gold.", 1, 0.6, 0.2, true)
     end
@@ -2829,6 +2859,9 @@ Render = function()
             local money = FM.MoneyInput
             local amount = tonumber(s[w.amountKey]) or 0
             if money and not money.Focused(w.manual) and money.Read(w.manual) ~= amount then money.Write(w.manual, amount) end
+            -- a value snapped to the most in orange, until the next change (FRV-250)
+            w.pct:SetTextColor(FM.TableBudgetColor(w, "pct"))
+            for _, box in ipairs(money and money.Boxes(w.manual) or {}) do box:SetTextColor(FM.TableBudgetColor(w, "amount")) end
             w.pctCheck:SetChecked(pctOn)
             w.manualCheck:SetChecked(manualOn)
             w.pct:SetEnabled(pctOn)
@@ -3128,12 +3161,51 @@ local function CreateTable()
     local version = Text(f, "GameFontDisableSmall", "TOPLEFT", 12, -9)
     version:SetText("v" .. FM.GetVersion())
 
-    -- title bar, right: how old the market data is
-    f.status = Text(f, "GameFontDisableSmall", "TOPRIGHT", -32, -9)
-    if f.CloseButton then
-        f.status:ClearAllPoints()
-        f.status:SetPoint("RIGHT", f.CloseButton, "LEFT", -4, 0)
+    -- title bar, right: the gear left of the X (FRV-249) opens the Marketplace settings. The same size and height as
+    -- the X, over the frame's edge like it, 2 px apart as the sniper window's "?" sits by its X; a gold gear (the quest
+    -- log's settings gear, questlog-icon-setting) on Blizzard's grey square button (SquareIconButtonTemplate's
+    -- UI-SquareButton textures), pushed and highlighted like that template
+    local close = f.CloseButton
+    local gear = CreateFrame("Button", nil, f)
+    gear:SetSize(close and close:GetWidth() or 24, close and close:GetHeight() or 24)
+    if close then
+        gear:SetPoint("RIGHT", close, "LEFT", -2, 0)
+        gear:SetFrameLevel(close:GetFrameLevel())
+    else
+        gear:SetPoint("TOPRIGHT", f, "TOPRIGHT", -24, 2)
     end
+    gear:SetNormalTexture("Interface\\Buttons\\UI-SquareButton-Up")
+    gear:SetPushedTexture("Interface\\Buttons\\UI-SquareButton-Down")
+    gear:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+    gear.icon = gear:CreateTexture(nil, "ARTWORK")
+    gear.icon:SetAtlas("questlog-icon-setting")
+    gear.icon:SetSize(16, 16)
+    gear.icon:SetPoint("CENTER", 0, 0)
+    gear:SetScript("OnMouseDown", function(self) self.icon:SetPoint("CENTER", -1, -1) end)
+    gear:SetScript("OnMouseUp", function(self) self.icon:SetPoint("CENTER", 0, 0) end)
+    gear:SetScript("OnClick", function()
+        -- Settings opens only from a click and never in combat (FM.OpenSettings says so in the chat); with "Above
+        -- anything" the window would cover the settings (their HIGH strata, Blizzard_SettingsPanel.xml), so it closes
+        if InCombatLockdown() then
+            FM.OpenSettings()
+            return
+        end
+        if FM.WindowPriority and FM.WindowPriority("market") == "anything" then f:Hide() end
+        FM.OpenSettings()
+    end)
+    -- buttons show their tooltip on hover, without Shift (FRV-186)
+    FM.TableTip(gear, function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Settings")
+        GameTooltip:AddLine("Open the Marketplace settings (" .. FM.SLASH_COMMAND .. " options).", 0.6, 0.6, 0.6, true)
+        GameTooltip:Show()
+    end, "hover")
+    f.gear = gear
+
+    -- how old the market data is, left of the gear
+    f.status = Text(f, "GameFontDisableSmall", "TOPRIGHT", -32, -9)
+    f.status:ClearAllPoints()
+    f.status:SetPoint("RIGHT", gear, "LEFT", -4, 0)
     f.status:SetJustifyH("RIGHT")
 
     -- Blizzard's tabs at the bottom edge (FRV-25; until 1.71 tinted panel buttons in a row under the title bar, the
@@ -3251,21 +3323,23 @@ local function CreateTable()
     budget:Hide()
     f.budget = budget
     -- a widget's tooltip: its title and text, then what the plan shown (or a plan now) uses
-    local function RowTip(widget, title, text, Details)
+    -- Extra: lines of the widget's state after its text (FRV-250: a value snapped to the most)
+    local function RowTip(widget, title, text, Details, Extra)
         FM.TableTip(widget, function(self)
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
             GameTooltip:AddLine(title)
             GameTooltip:AddLine(text, 1, 1, 1, true)
+            if Extra then Extra() end
             GameTooltip:AddLine(" ")
             Details()
             GameTooltip:Show()
         end, "shift") -- the budget row holds only inputs and checkboxes
         if widget.SetMotionScriptsWhileDisabled then widget:SetMotionScriptsWhileDisabled(true) end
     end
-    local function BudgetTip(widget, title, text)
+    local function BudgetTip(widget, title, text, Extra)
         RowTip(widget, title, text, function()
             BudgetTooltip(FM.trade and FM.trade.pickFunds or nil, FM.trade and FM.trade.pickFunds and "The plan shown" or "A plan now")
-        end)
+        end, Extra)
     end
     local function ProfitTip(widget, title, text)
         RowTip(widget, title, text, function()
@@ -3313,7 +3387,15 @@ local function CreateTable()
     -- icon (13 px and its margins); 60 and 34 until 1.58. Here and not at the top: the file is at Lua's 200 locals
     local MONEY_GOLD_W, MONEY_COIN_W = 46, 31
     local function Pair(spec)
-        local w = { pair = spec.pair, pctKey = spec.pctKey, pctDefault = spec.pctDefault, amountKey = spec.amountKey }
+        local w = { pair = spec.pair, pctKey = spec.pctKey, pctDefault = spec.pctDefault, amountKey = spec.amountKey,
+            snaps = spec.snaps }
+        -- the Invest pair (FRV-250): a % typed above the most or an amount above your gold snaps to it and shows in orange
+        -- until the next change, its tooltip says how to allow more
+        local function SnapLine(which)
+            return function()
+                if FM.TableBudgetSnapped(w, which) then GameTooltip:AddLine(FM.TABLE_SNAP_LINE, 1, 0.6, 0.2, true) end
+            end
+        end
         local label = Text(budget, "GameFontHighlight", "LEFT", 16, 0, spec.after, "RIGHT")
         label:SetText(spec.label)
         local pct = FM.NumberBox(budget, 3)
@@ -3325,9 +3407,11 @@ local function CreateTable()
                 self:SetText(tostring(saved))
                 return
             end
-            local n = math_floor(tonumber(self:GetText() or "") or saved)
-            n = math_max(spec.pctMin, math_min(spec.PctMax(), n))
+            local typed = math_floor(tonumber(self:GetText() or "") or saved)
+            local n = math_max(spec.pctMin, math_min(spec.PctMax(), typed))
             self:SetText(tostring(n))
+            w.pctSnapped = (spec.snaps and typed > n) and n or nil
+            Render() -- the orange of a snapped value, or its end
             if n == Settings()[spec.pctKey] then return end
             Settings()[spec.pctKey] = n
             Replan()
@@ -3336,7 +3420,7 @@ local function CreateTable()
             self.restore = true
             self:ClearFocus()
         end)
-        spec.Tip(pct, spec.pctTitle, spec.pctTip)
+        spec.Tip(pct, spec.pctTitle, spec.pctTip, spec.snaps and SnapLine("pct") or nil)
         w.pct = pct
         local sign = Text(budget, "GameFontHighlight", "LEFT", 4, 0, pct, "RIGHT")
         sign:SetText("%")
@@ -3363,6 +3447,10 @@ local function CreateTable()
                     manual.restore = nil
                 elseif not money.Empty(manual) then
                     local value = FM.SettingClamp(spec.amountKey, money.Read(manual))
+                    -- without Allow picks budget over current gold an amount over your gold is your gold (FRV-250)
+                    local most = value and spec.snaps and FM.TableBudgetGold()
+                    w.amountSnapped = nil
+                    if most and value > most then value, w.amountSnapped = most, most end
                     if value and value ~= Settings()[spec.amountKey] then
                         Settings()[spec.amountKey] = value
                         -- it counts only while its box is checked
@@ -3376,7 +3464,7 @@ local function CreateTable()
                 manual.restore = true
                 self:ClearFocus()
             end)
-            spec.Tip(box, spec.manualTitle, spec.manualTip)
+            spec.Tip(box, spec.manualTitle, spec.manualTip, spec.snaps and SnapLine("amount") or nil)
         end
         w.manual = manual
         local manualCheck = CreateFrame("CheckButton", nil, budget, "UICheckButtonTemplate")
@@ -3395,12 +3483,12 @@ local function CreateTable()
     end
     local INVEST_BOTH = " Both boxes checked: the settings panel's \"% + manual invest logic\" combines them (default Both must apply: the plan stays within both, the smaller budget; Either must apply: the larger)."
     f.investPair = Pair({ label = "Invest", after = slots, pair = "invest", pctKey = "tableInvestPct", pctDefault = 90, pctMin = 1,
-        PctMax = function() return FM.PicksPctMax and FM.PicksPctMax() or 90 end, amountKey = "tableInvestAmount",
-        moneyName = "ForeverMarketPicksInvest", goldDigits = 4, Tip = BudgetTip,
+        PctMax = function() return FM.PicksPctMax and FM.PicksPctMax() or 100 end, amountKey = "tableInvestAmount",
+        moneyName = "ForeverMarketPicksInvest", goldDigits = 4, Tip = BudgetTip, snaps = true,
         pctTitle = "Budget: % of your gold",
-        pctTip = "The budget is this share of your gold (checked, the default): 1 to 90 (default 90; the rest of your gold pays deposits), 1 to 999 with Allow picks budget over current gold (settings panel). With Gold of all characters (Filters) your gold is that of all your characters." .. INVEST_BOTH .. " Enter or click elsewhere to apply.",
+        pctTip = "The budget is this share of your gold (checked, the default): 1 to 100 (default 90), 1 to 999 with Allow picks budget over current gold (settings panel). The deposits of the plan's listings are paid from your gold too, so a plan of 100% never needs more than you have. With Gold of all characters (Filters) your gold is that of all your characters." .. INVEST_BOTH .. " Enter or click elsewhere to apply.",
         manualTitle = "Budget: set manually",
-        manualTip = "The budget is this amount (checked): the plan is sized for it whatever your gold. Without Allow picks budget over current gold (settings panel) an amount over 90% of your gold is capped there, and this tooltip says so." .. INVEST_BOTH .. " Enter or click elsewhere to apply, Esc keeps the saved amount." })
+        manualTip = "The budget is this amount (checked): the plan is sized for it whatever your gold. Without Allow picks budget over current gold (settings panel) an amount over your gold is capped there (orange), and this tooltip says so." .. INVEST_BOTH .. " Enter or click elsewhere to apply, Esc keeps the saved amount." })
     local PROFIT_WHAT = "Minimum profit per item: a pick must earn at least this much on each unit it sells (after the AH cut). %: of what one unit costs you."
     local PROFIT_BOTH = " Both boxes checked: the settings panel's \"% + manual profit logic\" combines them (default Either must apply: a pick meeting one of them passes, the lower minimum; Both must apply: the higher)."
     f.profitPair = Pair({ label = "Profit", after = f.investPair.manualCheck, pair = "profit", pctKey = "tableProfitPct", pctDefault = 10,
@@ -3510,6 +3598,10 @@ local function CreateTable()
         -- width and lose its end (FRV-126, FRV-133)
         if (FM.trade.pickPlan or 0) > 0 then
             GameTooltip:AddDoubleLine("Needs", Money(FM.trade.pickNeed), 1, 0.82, 0, 1, 1, 1)
+            -- the deposits of its listings, paid from your gold too (FRV-250)
+            if (FM.trade.pickDeposits or 0) > 0 then
+                GameTooltip:AddDoubleLine("Deposits", Money(FM.trade.pickDeposits), 1, 0.82, 0, 1, 1, 1)
+            end
             -- over budget with your set picks (FRV-188)
             if (FM.trade.pickNeed or 0) > (FM.trade.pickBudget or math.huge) + 0.5 then
                 GameTooltip:AddLine("Over budget: the amounts you set need more than the budget (your choice).", 1, 0.6, 0.2, true)
@@ -3756,6 +3848,11 @@ local function CreateTable()
 end
 
 function FM.OpenTable(tab)
+    -- the marketplace off (FRV-253): every way in (U, the AH's button, /fm, /fm upgrades, the settings page) says so
+    if FM.MarketEnabled and not FM.MarketEnabled() then
+        FM.PrintPartOff("market")
+        return
+    end
     if not FM.realm then FM.R() end
     if not frame then
         local ok, err = pcall(CreateTable)
@@ -3768,6 +3865,11 @@ function FM.OpenTable(tab)
     frame:Show()
     rowsCache = nil
     Render()
+end
+
+-- The marketplace turned off (FRV-253): its window closes (its filters dialog with it)
+function FM.CloseTable()
+    if frame and frame:IsShown() then frame:Hide() end
 end
 
 function FM.ToggleTable()

@@ -107,3 +107,49 @@ H.test("picks row: a budget set by hand takes up to 9999g 99s 99c", function()
     H.eq(FM.SettingClamp("tableInvestAmount", 123456 * G), 9999 * G + 9999, "a larger amount is clamped to it")
     H.eq(FM.SettingClamp("tableInvestAmount", 250 * G), 250 * G, "an amount within it stays")
 end)
+
+-- FRV-250: without "Allow picks budget over current gold" the Invest % goes up to 100 (999 with it) and an amount set by
+-- hand up to your gold; a value typed above the most snaps to it and shows in orange until the next change of its box
+-- (an amount also while it is above your gold now), and its tooltip then names the setting
+H.test("picks row: a % or an amount snapped to the most shows in orange until the next change", function()
+    local FM = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
+        "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "ui/Table.lua" })
+    FM.InitializeSavedData()
+    FM.PicksGold = function() return 10 * G, {} end -- your gold: 10g
+    local s = FM.GetSettings()
+    H.same({ FM.PicksPctMax(), FM.PicksPctMax({ tablePicksOverGold = true }) }, { 100, 999 }, "the most: 100%, 999% with the setting")
+    local invest = { snaps = true, pctKey = "tableInvestPct", amountKey = "tableInvestAmount" }
+    local profit = { pctKey = "tableProfitPct", amountKey = "tableProfitAmount" }
+    local ORANGE = { 1, 0.6, 0.2 }
+    -- 150 typed: saved as 100, snapped
+    s.tableInvestPct, invest.pctSnapped = 100, 100
+    H.eq(FM.TableBudgetSnapped(invest, "pct"), true, "150 typed: 100 in orange")
+    H.same({ FM.TableBudgetColor(invest, "pct") }, ORANGE, "the orange of the AddOns' warnings")
+    H.eq(FM.TABLE_SNAP_LINE, "At most 100% of your gold: tick 'Allow picks budget over current gold' in the settings (/fm options) for more.",
+        "the tooltip's line")
+    -- the next change: 95 typed, nothing snapped
+    s.tableInvestPct, invest.pctSnapped = 95, nil
+    H.eq(FM.TableBudgetSnapped(invest, "pct"), false, "95 stays 95, white")
+    H.same({ FM.TableBudgetColor(invest, "pct") }, { 1, 1, 1 }, "white")
+    -- the setting turned on: 100 is no longer the most
+    s.tableInvestPct, invest.pctSnapped, s.tablePicksOverGold = 100, 100, true
+    H.eq(FM.TableBudgetSnapped(invest, "pct"), false, "with the setting 100 is no snapped value")
+    s.tablePicksOverGold = false
+    -- an amount typed above your gold: your 10g, orange
+    s.tableInvestManual, s.tableInvestAmount, invest.amountSnapped = true, 10 * G, 10 * G
+    H.eq(FM.TableBudgetGold(), 10 * G, "the most an amount may be: your gold")
+    H.eq(FM.TableBudgetSnapped(invest, "amount"), true, "snapped to your 10g: orange")
+    invest.amountSnapped = nil
+    H.eq(FM.TableBudgetSnapped(invest, "amount"), false, "the next change: white")
+    -- an amount above your gold now (your gold fell since): the plan caps it, orange while it counts
+    s.tableInvestAmount = 15 * G
+    H.eq(FM.TableBudgetSnapped(invest, "amount"), true, "15g with 10g of gold: capped, orange")
+    s.tableInvestManual = false
+    H.eq(FM.TableBudgetSnapped(invest, "amount"), false, "its box unchecked: it does not count, white")
+    s.tablePicksOverGold, s.tableInvestManual = true, true
+    H.eq(FM.TableBudgetGold(), nil, "with the setting any amount")
+    H.eq(FM.TableBudgetSnapped(invest, "amount"), false, "and nothing capped")
+    -- Profit's pair never snaps
+    profit.pctSnapped = 999
+    H.eq(FM.TableBudgetSnapped(profit, "pct"), false, "Profit: no snap")
+end)

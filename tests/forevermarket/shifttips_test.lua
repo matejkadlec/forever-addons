@@ -332,6 +332,7 @@ H.test("shift tooltips: the window's elements have the kinds of FRV-186", functi
     end
     H.same(seen, {
         "Table.lua dd \"shift\"",                -- the place dropdowns
+        "Table.lua gear \"hover\"",              -- the title bar's gear: the settings (FRV-249)
         "Table.lua ignoredTab \"hover\"",        -- the Ignored tab
         "Table.lua search \"shift\"",            -- the search box
         "Table.lua button kind",                 -- FilterTip: Filters and Global filters "hover", Use global filters "shift"

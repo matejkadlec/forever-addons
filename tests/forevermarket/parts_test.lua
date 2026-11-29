@@ -1,0 +1,130 @@
+-- ForeverMarket: "Enable marketplace" and "Enable sniper" (FRV-253): core/Core.lua, ui/Table.lua, trade/Calc.lua,
+-- scan/Sniper.lua, ui/SniperPanel.lua, core/SlashCommands.lua, ForeverMarket.lua.
+-- Rules:
+--   * both on by default, account-wide settings; each switches its part off and on at once, no reload
+--   * the marketplace off: every way into the market table (U, the AH's button, /fm, /fm upgrades, the settings page's
+--     button) prints "The marketplace is disabled: /fm options"; its window closes; nothing of it runs (no plan in
+--     the background). The scans, the logs, the tooltips and Auctionator's prices are no part of it
+--   * the sniper off: the sniper window does not open (Y, the AH's button, /fm snipe) and closes, sniping does not
+--     start (nothing on the mouse wheel), the market table's Shift+click and row menu say the sniper is off; its items
+--     are kept
+--   * /fm on and /fm off switch both, /fm market <on|off> and /fm sniper <on|off> one; the help lists them after the
+--     bare /fm and ends with help
+--   * the login's key line names a part that is off as off
+-- What the page and the windows look like with a part off is the in-game test's job.
+
+local H = require("harness")
+
+local ADDON = "addons/ForeverMarket"
+local ORANGE, YELLOW = "|cFFFF8000", "|cFFFFFF00"
+local MARKET_OFF = ORANGE .. "[FM] " .. YELLOW .. "The marketplace is disabled: " .. ORANGE .. "/fm options|r"
+local SNIPER_OFF = ORANGE .. "[FM] " .. YELLOW .. "The sniper is disabled: " .. ORANGE .. "/fm options|r"
+
+H.test("parts: both on by default, each off and on again at once", function()
+    local FM = H.LoadAddon(ADDON, { "core/Core.lua" })
+    FM.InitializeSavedData()
+    H.same({ FM.MarketEnabled(), FM.SniperEnabled() }, { true, true }, "both on")
+    local closed, hidden, refreshed = 0, 0, 0
+    FM.CloseTable = function() closed = closed + 1 end
+    FM.HideSnipe = function() hidden = hidden + 1 end
+    FM.RefreshSettingsPanel = function() refreshed = refreshed + 1 end
+    H.eq(FM.SetPartEnabled("market", false), true, "the marketplace off")
+    H.same({ FM.MarketEnabled(), FM.SniperEnabled(), closed, hidden }, { false, true, 1, 0 }, "its window closed, the sniper untouched")
+    H.eq(FM.SetPartEnabled("market", false), false, "off again changes nothing")
+    H.eq(FM.SetPartEnabled("sniper", false), true, "the sniper off")
+    H.same({ FM.SniperEnabled(), hidden }, { false, 1 }, "its window hidden")
+    H.eq(FM.SetPartEnabled("market", true), true, "the marketplace on")
+    H.same({ FM.MarketEnabled(), closed }, { true, 1 }, "on: nothing closes")
+    H.eq(refreshed, 3, "the settings page followed every change")
+    H.eq(FM.SetPartEnabled("tooltip", false), false, "no other part")
+end)
+
+H.test("parts: the marketplace off: the table does not open and says so, nothing of it is computed", function()
+    local FM, env = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua",
+        "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "ui/Table.lua" })
+    FM.InitializeSavedData()
+    FM.GetSettings().marketEnabled = false
+    FM.OpenTable()
+    FM.ToggleTable()
+    FM.OpenTable("upgrades")
+    H.same(env.printed, { MARKET_OFF, MARKET_OFF, MARKET_OFF }, "U, /fm and /fm upgrades: one line each")
+    H.eq(env.ForeverMarketTable, nil, "no window was made")
+    local done = false
+    FM.trade = nil
+    FM.ComputeTrade(true, function() done = true end)
+    FM.PlanPicks()
+    FM.EnsureTrade()
+    H.same({ FM.trade, done }, { nil, true }, "no plan and no numbers in the background")
+end)
+
+H.test("parts: the sniper off: its window does not open, the table's Shift+click does not snipe", function()
+    local FM, env = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/SearchQueue.lua",
+        "scan/Sniper.lua", "ui/Filters.lua", "ui/SniperPanel.lua" })
+    FM.InitializeSavedData()
+    FM.GetSettings().sniperEnabled = false
+    FM.ShowSnipe()
+    FM.ToggleSnipe()
+    H.same(env.printed, { SNIPER_OFF, SNIPER_OFF }, "Y and /fm snipe: one line each")
+    H.eq(FM.snipeWindowShown, nil, "no window shown")
+    env.printed = {}
+    H.eq(FM.SnipeFromTable("2589", 1000, 5, nil, {}), false, "Shift+click: nothing sniped")
+    H.same(env.printed, { SNIPER_OFF }, "and the line")
+    FM.ahOpen, FM.snipeWindowShown = true, true
+    FM.SnipeStart()
+    H.eq(FM.SnipeIsActive(), false, "sniping does not start, nothing on the mouse wheel")
+end)
+
+H.test("parts: /fm on, /fm off, /fm market and /fm sniper, listed after the bare /fm, help last", function()
+    local FM, env = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua",
+        "scan/Snapshot.lua", "core/SlashCommands.lua" })
+    FM.InitializeSavedData()
+    FM.RegisterSlashCommands()
+    local slash = env.SlashCmdList.FOREVERMARKET
+    slash("off")
+    H.same({ FM.MarketEnabled(), FM.SniperEnabled() }, { false, false }, "/fm off: both off")
+    slash("ON")
+    H.same({ FM.MarketEnabled(), FM.SniperEnabled() }, { true, true }, "/fm on: both on")
+    slash("market off")
+    H.same({ FM.MarketEnabled(), FM.SniperEnabled() }, { false, true }, "/fm market off")
+    slash("sniper off")
+    slash("market on")
+    H.same({ FM.MarketEnabled(), FM.SniperEnabled() }, { true, false }, "/fm sniper off, /fm market on")
+    env.printed = {}
+    slash("sniper maybe")
+    H.eq(env.printed[1]:find("Failed to execute command. Invalid value 'maybe' for 'sniper' (expected on or off)", 1, true) ~= nil,
+        true, "a wrong value: " .. tostring(env.printed[1]))
+    slash("market")
+    H.eq(env.printed[2]:find("Wrong number of arguments for 'market' (expected 1)", 1, true) ~= nil, true, "no value")
+    H.eq(FM.SniperEnabled(), false, "nothing changed")
+    env.printed = {}
+    slash("help")
+    local lines = env.printed
+    H.eq(lines[2]:find("/fm |cFFFFFF00- Open or close the marketplace", 1, true) ~= nil, true, "the bare /fm first")
+    H.eq(lines[3]:find("/fm on |", 1, true) ~= nil, true, "then on")
+    H.eq(lines[4]:find("/fm off |", 1, true) ~= nil, true, "then off")
+    H.eq(lines[5]:find("/fm market <on|off>", 1, true) ~= nil, true, "the marketplace's switch")
+    H.eq(lines[6]:find("/fm sniper <on|off>", 1, true) ~= nil, true, "the sniper's")
+    H.eq(lines[#lines]:find("/fm help |", 1, true) ~= nil, true, "help last")
+end)
+
+H.test("parts: the login's key line names a part that is off", function()
+    local FM, env = H.LoadAddon(ADDON, { "core/Core.lua" })
+    FM.InitializeSavedData()
+    env.GetBindingKey = function(action) return ({ FOREVERMARKET_TABLE = "U", FOREVERMARKET_SNIPE = "Y" })[action] end
+    env.GetBindingText = function(key) return key end
+    local chunk = assert(loadfile(ADDON .. "/ForeverMarket.lua"))
+    setfenv(chunk, env)
+    chunk("ForeverMarket", FM)
+    local function Key(k) return ORANGE .. k .. YELLOW end
+    local options = Key("/fm options")
+    H.eq(FM.KeyLine(), "Forever Marketplace: press " .. Key("U") .. " to open the marketplace, " .. Key("Y") .. " to open the sniper window",
+        "both on")
+    FM.GetSettings().sniperEnabled = false
+    H.eq(FM.KeyLine(), "Forever Marketplace: press " .. Key("U") .. " to open the marketplace (the sniper is disabled: " .. options .. ")",
+        "the sniper off")
+    FM.GetSettings().sniperEnabled, FM.GetSettings().marketEnabled = true, false
+    H.eq(FM.KeyLine(), "Forever Marketplace: press " .. Key("Y") .. " to open the sniper window (the marketplace is disabled: " .. options .. ")",
+        "the marketplace off")
+    FM.GetSettings().sniperEnabled = false
+    H.eq(FM.KeyLine(), "Forever Marketplace: the marketplace and the sniper are disabled: " .. options, "both off")
+end)

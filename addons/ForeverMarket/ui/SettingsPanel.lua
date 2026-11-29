@@ -19,10 +19,9 @@ local panel
 local checkboxes = {}
 local inputs = {}
 local infoText
-local charNote
--- Which of this page's options are the logged-in character's own (FRV-228, FM.CHAR_SETTINGS in core/Core.lua): the
--- ones that feed the marketplace's rows and the Picks plan. The rest is one value for the account
-local CHAR_NOTE = "Marketplace, Picks and material options|nare saved per character"
+-- the controls that belong to a part (FRV-253: greyed while it is off) or to a checkbox above them (FRV-251:
+-- "Deep scan again" while "Deep scan automatically" is off): { controls, part, parent, label, texts, fade }
+local dependents = {}
 
 local function GetCategoryID(category)
     if not category then return nil end
@@ -31,7 +30,7 @@ end
 
 local function OpenCategory(category)
     if InCombatLockdown() then
-        FM.PrintError("Settings cannot be opened in combat.")
+        FM.PrintError("Failed to open the settings: they cannot be opened in combat.")
         return
     end
     if Settings and Settings.OpenToCategory then
@@ -83,26 +82,49 @@ end
 
 -- The checkboxes' rows are 26 px apart, their own height (30 until 1.46, FRV-155 review round 1: with the tenth one the
 -- rows under them ran past the settings canvas, about 600 px, Blizzard_SettingsPanel.xml; 27 until 1.59: the note under
--- the window priority dropdowns needs the 10 px, FRV-219)
+-- the window priority dropdowns needs the 10 px, FRV-219). part: the part of the AddOn an option belongs to (greyed
+-- while it is off, FRV-253); parent: the checkbox it depends on (indented under it, greyed while it is off, FRV-251);
+-- tip: its tooltip
 local CHECK_PITCH = 26
+local CHILD_INDENT = 20
 local OPTIONS = {
     { key = "autoDeepScan", label = "Deep scan automatically when the Auction House opens (every 15 min at most)" },
-    { key = "rescanWhileOpen", label = "Deep scan again every 15 min while the Auction House stays open" },
-    { key = "feedAuctionator", label = "Keep Auctionator's prices fed from our data (no Auctionator full scan needed)" },
-    { key = "tooltip", label = "AH price, cost and sell prices on item tooltips" },
+    -- scan/DeepScan.lua scans again only while both are on (FRV-251)
+    { key = "rescanWhileOpen", label = "Deep scan again every 15 min while the Auction House stays open", parent = "autoDeepScan",
+        tip = "Works only with Deep scan automatically when the Auction House opens: greyed while it is off, its own choice kept." },
+    -- the labels of FRV-251; the old ones are the tooltips
+    { key = "feedAuctionator", label = "Feed Auctionator from Forever Marketplace",
+        tip = "Keeps Auctionator's prices fed from our data, so Auctionator needs no full scan of its own." },
+    { key = "tooltip", label = "Show auction house pricing on item tooltips",
+        tip = "The AH price, your cost and the sell prices on item tooltips." },
     { key = "chatSummary", label = "One chat line after each saved scan" },
-    { key = "tableNoOutliers", label = "Marketplace: hide outliers (PPG far off the rest of a tab, vendor items listed at 10x+)" },
+    { key = "tableNoOutliers", part = "market", label = "Marketplace: hide outliers (PPG far off the rest of a tab, vendor items listed at 10x+)" },
     -- FRV-155, FRV-186: on = the tooltips of the table's inputs, dropdowns and checkboxes only while Shift is held (rows,
     -- headers, tabs and buttons show theirs on hover either way); off = all of them on plain hover, as until 1.46
-    { key = "tableShiftTips", label = "Marketplace: tooltips of inputs, dropdowns and checkboxes only while Shift is held" },
-    -- Picks (FRV-95): the budget row's % up to 999 and any amount set by hand, the plan sized as if you had that gold;
-    -- off, the % stays 1 to 90 and an amount over 90% of your gold is capped there
-    { key = "tablePicksOverGold", label = "Allow picks budget over current gold (% up to 999, any amount set)", replan = true },
+    { key = "tableShiftTips", part = "market", label = "Marketplace: tooltips of inputs, dropdowns and checkboxes only while Shift is held" },
+    -- Picks (FRV-95, FRV-250): the budget row's % up to 999 and any amount set by hand, the plan sized as if you had that
+    -- gold; off, the % stays 1 to 100 and an amount over your gold is capped there (1 to 90 and 90% of it until 1.75)
+    { key = "tablePicksOverGold", part = "market", label = "Allow picks budget over current gold (% over 100 up to 999, any amount set)", replan = true,
+        tip = "Off (the default): the Picks row's Invest % is 1 to 100 and an amount set by hand is capped at your gold. On: up to 999% and any amount, the plan sized as if you had that gold. Turning it off brings a % over 100 back to 100." },
     -- the sniper (FRV-45): its two sounds, and a second wheel step (or Confirm click) for every purchase, which the game
     -- may also switch on by itself when it blocks the automatic confirm
-    { key = "snipeSound", label = "Sniper: sounds for an offer and a purchase" },
-    { key = "snipeConfirmClick", label = "Sniper: confirm every purchase with a second wheel step" }
+    { key = "snipeSound", part = "sniper", label = "Sniper: sounds for an offer and a purchase" },
+    { key = "snipeConfirmClick", part = "sniper", label = "Sniper: confirm every purchase with a second wheel step" }
 }
+
+-- The two parts' switches at the top of the page (FRV-253), both on by default
+local PARTS = {
+    { part = "market", label = "Enable marketplace",
+        tip = "Off: the market table does not open (U, the AH's FM: table button, " .. FM.SLASH_COMMAND .. ") and plans nothing; its options here are greyed. The scans, the feed, your logs, the item tooltips and Auctionator's prices go on, so it finds everything current when you turn it on again." },
+    { part = "sniper", label = "Enable sniper",
+        tip = "Off: the sniper window does not open (Y, the AH's FM: snipe button, " .. FM.SLASH_COMMAND .. " snipe), nothing goes on the mouse wheel at the AH and the market table's Shift+click does not snipe. Its items and budgets are kept." },
+}
+
+-- Settings scope (FRV-254): which values the marketplace's filters, the Picks row and this page's plan and row
+-- settings use on the logged-in character
+local SCOPE_CHOICES = { { value = "all", text = "All characters" }, { value = "char", text = "This character" } }
+local SCOPE_TIP = "All characters (default): this character uses the values every character on All characters shares. This character: its own values. It covers the filters, the Picks row, the tabs' own filters and this page's minimum profit, Picks, material and logic settings; the rest of the page is the same on every character."
+local SCOPE_KEPT = "The other scope's values are kept: switching back brings them back."
 
 -- The number inputs (FRV-86); the ranges are FM.SETTING_RANGE in core/Core.lua
 local COIN = { "|cFFFFD700g|r", "|cFFC7C7CFs|r", "|cFFEDA55Fc|r" }
@@ -120,6 +142,19 @@ local INPUT_TIPS = {
     -- Craft materials: buying a material you can craft saves its crafting time, so it may cost a little more (FRV-69)
     tableTimePct = "A material you can craft yourself is bought instead when buying it costs at most this many percent more than crafting it, per second of crafting one unit that buying saves (its cast time plus 0.5 s between crafts): at 2, a 3 s craft allows 6%. Craft, Picks and the item tooltips follow it. 0: always the cheaper route. A material whose cast time is not known yet (its recipe not read in the profession window) takes the cheaper route. Whole numbers 0 to 20 (default 2).",
 }
+
+-- A box's text with its cursor at the start (FRV-251): a box filled while its page has no size yet (the first refresh
+-- at load, before Settings gives the canvas a parent) stays scrolled and shows nothing until you type in it
+-- (docs/forever-api-notes.md, input boxes on canvas pages)
+local function ShowText(box, text)
+    box:SetText(text)
+    box:SetCursorPosition(0)
+end
+
+-- A setting's value in use: the saved one, else the default
+local function ValueOf(settingKey)
+    return tonumber(FM.GetSettings()[settingKey]) or tonumber(FM.DEFAULTS[settingKey]) or 0
+end
 
 -- A changed value of an input: an input of the picks plan, so it plans again (only when there are numbers already)
 local function SaveSetting(settingKey, value)
@@ -179,11 +214,13 @@ local function MoneyInput(label, text, settingKey)
         prev = box
     end
     function input.Show()
-        local value = FM.GetSettings()[settingKey]
-        input.boxes[1]:SetText(tostring(math_floor(value / 10000)))
-        input.boxes[2]:SetText(tostring(math_floor(value / 100) % 100))
-        input.boxes[3]:SetText(tostring(value % 100))
+        local value = ValueOf(settingKey)
+        ShowText(input.boxes[1], tostring(math_floor(value / 10000)))
+        ShowText(input.boxes[2], tostring(math_floor(value / 100) % 100))
+        ShowText(input.boxes[3], tostring(value % 100))
     end
+    input.coins = {}
+    for i, box in ipairs(input.boxes) do input.coins[i] = box.coin end
     -- an empty box counts 0; all three empty is no value
     return WireInput(input, function()
         local total, any = 0, false
@@ -241,8 +278,9 @@ local function LogicDropdown(label, text, settingKey)
 end
 
 -- A window priority dropdown at the panel's right edge, its label left of it (FRV-219): on the rows of the two logic
--- dropdowns, since the page has no room for rows of its own. A choice applies at once (FM.LayersApply)
-local function PriorityDropdown(text, settingKey, y)
+-- dropdowns, since the page has no room for rows of its own. A choice applies at once (FM.LayersApply). part: its
+-- window's part, greyed while it is off (FRV-253)
+local function PriorityDropdown(text, settingKey, y, part)
     local dd = CreateFrame("DropdownButton", nil, panel, "WowStyle1DropdownTemplate")
     dd:SetWidth(126)
     dd:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -16, y)
@@ -271,6 +309,7 @@ local function PriorityDropdown(text, settingKey, y)
     dd:HookScript("OnLeave", function() GameTooltip:Hide() end)
     dd.settingKey = settingKey
     dropdowns[#dropdowns + 1] = dd
+    if part then dependents[#dependents + 1] = { controls = { dd }, label = label, part = part } end
     return dd
 end
 
@@ -284,16 +323,31 @@ local function PercentInput(label, text, settingKey, suffix)
     InputTip(box, text, settingKey)
     local input = { settingKey = settingKey, boxes = { box } }
     function input.Show()
-        box:SetText(tostring(FM.GetSettings()[settingKey]))
+        ShowText(box, tostring(ValueOf(settingKey)))
     end
+    input.coins = { percent }
     return WireInput(input, function() return FM.SettingClamp(settingKey, box:GetText()) end)
+end
+
+-- A control greyed or not: its part of the AddOn on (FRV-253) and the checkbox it depends on checked (FRV-251)
+local function ShowEnabled(d, settings)
+    local on = (not d.part or FM.PartEnabled(d.part)) and (not d.parent or settings[d.parent] == true)
+    local font = on and "GameFontHighlight" or "GameFontDisable"
+    for _, control in ipairs(d.controls) do
+        if control.SetEnabled then control:SetEnabled(on) end
+        if control.Text and control.Text.SetFontObject then control.Text:SetFontObject(font) end
+        if d.fade then control:SetAlpha(on and 1 or 0.45) end
+    end
+    if d.label then d.label:SetFontObject(font) end
+    for _, text in ipairs(d.texts or {}) do text:SetAlpha(on and 1 or 0.45) end
 end
 
 local function Refresh()
     if not panel then return end
     local settings = FM.GetSettings()
     for _, checkbox in ipairs(checkboxes) do
-        checkbox:SetChecked(settings[checkbox.settingKey] and true or false)
+        if checkbox.settingKey then checkbox:SetChecked(settings[checkbox.settingKey] and true or false) end
+        if checkbox.part then checkbox:SetChecked(FM.PartEnabled(checkbox.part)) end
     end
     -- the saved values, except in an input you are typing in
     for _, input in ipairs(inputs) do
@@ -305,8 +359,7 @@ local function Refresh()
     for _, dd in ipairs(dropdowns) do
         if dd.GenerateMenu then dd:GenerateMenu() end
     end
-    -- the note only while the character's own settings are in use (its key is known at login)
-    if charNote then charNote:SetShown(FM.SettingsPerCharacter ~= nil and FM.SettingsPerCharacter()) end
+    for _, d in ipairs(dependents) do ShowEnabled(d, settings) end
     if infoText and FM.realm then
         local r = FM.realm
         local items = 0
@@ -315,6 +368,70 @@ local function Refresh()
         infoText:SetText(string_format("Realm: %s\nItems tracked: %s  ·  Last deep scan: %s",
             FM.realmKey or "?", FM.FormatCount(items), last))
     end
+end
+FM.RefreshSettingsPanel = Refresh
+
+-- The inputs once more a frame after the page is shown, now that it has its size (FRV-251: the fallback of
+-- docs/forever-api-notes.md for a box that still shows nothing)
+local function RefreshInputsLater()
+    C_Timer.After(0, function()
+        if not (panel and panel:IsVisible()) then return end
+        for _, input in ipairs(inputs) do
+            local typing = false
+            for _, box in ipairs(input.boxes) do typing = typing or box:HasFocus() end
+            if not typing then input.Show() end
+        end
+    end)
+end
+
+-- A tooltip on a checkbox: its label and its text (also while it is greyed, so it can say why)
+local function CheckTip(checkbox, label, tip)
+    if not tip then return end
+    checkbox:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(label)
+        GameTooltip:AddLine(tip, 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    checkbox:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    if checkbox.SetMotionScriptsWhileDisabled then checkbox:SetMotionScriptsWhileDisabled(true) end
+end
+
+-- After a change of the Settings scope (FRV-254): every view of those values shows the other scope's at once
+local function ScopeChanged()
+    if FM.trade and FM.PlanPicks then FM.PlanPicks() end
+    if FM.RefreshTable then FM.RefreshTable() end
+    Refresh()
+end
+
+-- "Settings scope [All characters]" at the page's top right, in place of the grey note of FRV-228 (FRV-254)
+local function ScopeDropdown()
+    local dd = CreateFrame("DropdownButton", nil, panel, "WowStyle1DropdownTemplate")
+    dd:SetWidth(130)
+    dd:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -16, -12)
+    local label = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    label:SetPoint("RIGHT", dd, "LEFT", -10, 0)
+    label:SetText("Settings scope")
+    if dd.SetupMenu then
+        dd:SetupMenu(function(_, root)
+            local function IsSelected(value) return (FM.SettingsScope and FM.SettingsScope() or "all") == value end
+            local function SetSelected(value)
+                if FM.SetSettingsScope and FM.SetSettingsScope(value) then ScopeChanged() end
+            end
+            for _, choice in ipairs(SCOPE_CHOICES) do root:CreateRadio(choice.text, IsSelected, SetSelected, choice.value) end
+        end)
+    end
+    -- the template has its own OnEnter / OnLeave: hooked, not replaced
+    dd:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:AddLine("Settings scope")
+        GameTooltip:AddLine(SCOPE_TIP, 1, 1, 1, true)
+        GameTooltip:AddLine(SCOPE_KEPT, 0.6, 0.6, 0.6, true)
+        GameTooltip:Show()
+    end)
+    dd:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    dropdowns[#dropdowns + 1] = dd
+    return dd
 end
 
 function FM.RegisterSettingsPanel()
@@ -328,21 +445,36 @@ function FM.RegisterSettingsPanel()
     title:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, -16)
     title:SetText("|cFFFF8000Forever|r Marketplace |cFF0070DD[Core]|r")
 
-    local subtitle = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    subtitle:SetPoint("TOPLEFT", panel, "TOPLEFT", 18, -40)
-    subtitle:SetText("Logs the Auction House over time to price, plan and snipe. Marketplace: " .. FM.SLASH_COMMAND .. ", commands: " .. FM.SLASH_COMMAND .. " help")
-
-    -- the options that feed the marketplace's rows and the Picks plan are the character's own (FRV-228): two small
-    -- lines right of the title, above the subtitle (the page has no free row)
-    charNote = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-    charNote:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -16, -14)
-    charNote:SetJustifyH("RIGHT")
-    charNote:SetText(CHAR_NOTE)
+    -- the two parts' switches first, on the row of the subtitle (FRV-253: the page has no free row; the sentence on
+    -- what the AddOn does is on the overview page), the commands after them
+    local prev
+    for _, def in ipairs(PARTS) do
+        local checkbox = CreateFrame("CheckButton", "ForeverMarketEnable" .. def.part, panel, "UICheckButtonTemplate")
+        checkbox:SetSize(26, 26)
+        if prev then
+            checkbox:SetPoint("LEFT", prev.Text, "RIGHT", 24, 0)
+        else
+            checkbox:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, -38)
+        end
+        checkbox.Text:SetFontObject("GameFontHighlight")
+        checkbox.Text:SetText(def.label)
+        checkbox.part = def.part
+        checkbox:SetScript("OnClick", function(self)
+            FM.SetPartEnabled(self.part, self:GetChecked())
+            Refresh()
+        end)
+        CheckTip(checkbox, def.label, def.tip)
+        checkboxes[#checkboxes + 1] = checkbox
+        prev = checkbox
+    end
+    local commands = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    commands:SetPoint("LEFT", prev.Text, "RIGHT", 24, 0)
+    commands:SetText("Marketplace: " .. FM.SLASH_COMMAND .. "  ·  commands: " .. FM.SLASH_COMMAND .. " help")
 
     for index, option in ipairs(OPTIONS) do
         local checkbox = CreateFrame("CheckButton", "ForeverMarketOption" .. index, panel, "UICheckButtonTemplate")
         checkbox:SetSize(26, 26)
-        checkbox:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, -64 - (index - 1) * CHECK_PITCH)
+        checkbox:SetPoint("TOPLEFT", panel, "TOPLEFT", 16 + (option.parent and CHILD_INDENT or 0), -66 - (index - 1) * CHECK_PITCH)
         checkbox.Text:SetFontObject("GameFontHighlight")
         checkbox.Text:SetText(option.label)
         checkbox.settingKey = option.key
@@ -350,40 +482,51 @@ function FM.RegisterSettingsPanel()
         checkbox:SetScript("OnClick", function(self)
             local settings = FM.GetSettings()
             settings[self.settingKey] = self:GetChecked() and true or false
-            FM.dataVersion = FM.dataVersion + 1 -- refresh tooltip lines
+            FM.dataVersion = (FM.dataVersion or 0) + 1 -- refresh tooltip lines
             if self.replan then
-                -- an input of the picks plan: off again, the % goes back within 1 to 90 (FRV-95), and the plan follows
+                -- an input of the picks plan: off again, the % goes back within 1 to 100 (FRV-95, FRV-250), and the plan follows
                 local most = FM.PicksPctMax and FM.PicksPctMax(settings)
                 if most and (tonumber(settings.tableInvestPct) or 0) > most then settings.tableInvestPct = most end
                 if FM.trade and FM.PlanPicks then FM.PlanPicks() end
             end
             if FM.RefreshTable then FM.RefreshTable() end
+            Refresh() -- an option that depends on this one follows (FRV-251)
         end)
+        CheckTip(checkbox, option.label, option.tip)
         checkboxes[#checkboxes + 1] = checkbox
+        if option.part or option.parent then
+            dependents[#dependents + 1] = { controls = { checkbox }, part = option.part, parent = option.parent }
+        end
     end
 
-    local y = -64 - #OPTIONS * CHECK_PITCH - 6
+    local y = -66 - #OPTIONS * CHECK_PITCH - 6
     -- a label at y and its input after it (suffix: the text after the input); the next row 32 lower (34 until 1.49: with
-    -- the seventh row, FRV-196, the buttons under them ran past the settings canvas, about 601 px tall)
-    local function InputRow(text, Make, settingKey, suffix)
+    -- the seventh row, FRV-196, the buttons under them ran past the settings canvas, about 601 px tall). part: greyed
+    -- while that part is off (FRV-253)
+    local function InputRow(text, Make, settingKey, suffix, part)
         local label = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
         label:SetPoint("TOPLEFT", panel, "TOPLEFT", 22, y - 6)
         label:SetText(text)
-        Make(label, text .. (suffix and (" [N]" .. suffix) or ""), settingKey, suffix)
+        local made = Make(label, text .. (suffix and (" [N]" .. suffix) or ""), settingKey, suffix)
+        if part then
+            local controls = made.boxes or { made }
+            dependents[#dependents + 1] = { controls = controls, label = label, texts = made.coins, part = part, fade = made.boxes ~= nil }
+        end
         y = y - 32
     end
-    InputRow("Craft, Vendor and Flip tabs: minimum profit per item", MoneyInput, "tableMinProfit")
-    InputRow("Picks: share of an item's C/24h one pick may plan", PercentInput, "tableCircPct")
-    InputRow("Picks: first batch of a commodity without your sales, share of C/24h", PercentInput, "tableFirstPct")
+    InputRow("Craft, Vendor and Flip tabs: minimum profit per item", MoneyInput, "tableMinProfit", nil, "market")
+    InputRow("Picks: share of an item's C/24h one pick may plan", PercentInput, "tableCircPct", nil, "market")
+    InputRow("Picks: first batch of a commodity without your sales, share of C/24h", PercentInput, "tableFirstPct", nil, "market")
+    -- these two feed the item tooltips' cost too: never greyed
     InputRow("Buy a craftable material when it costs at most", PercentInput, "tableTimePct",
         "% more per second of crafting it saves")
     InputRow("Material prices: average cheapest price of the last", PercentInput, "tableMatRefHours", " hours")
     -- the Picks row's pairs with both boxes checked (FRV-126), and right of them, at the panel's right edge, the two
     -- window priorities with their note under them (FRV-219)
-    PriorityDropdown("Marketplace window priority", "windowMarket", y - 1)
-    InputRow("% + manual invest logic", LogicDropdown, "tableInvestLogic")
-    PriorityDropdown("Sniper window priority", "windowSniper", y - 1)
-    InputRow("% + manual profit logic", LogicDropdown, "tableProfitLogic")
+    PriorityDropdown("Marketplace window priority", "windowMarket", y - 1, "market")
+    InputRow("% + manual invest logic", LogicDropdown, "tableInvestLogic", nil, "market")
+    PriorityDropdown("Sniper window priority", "windowSniper", y - 1, "sniper")
+    InputRow("% + manual profit logic", LogicDropdown, "tableProfitLogic", nil, "market")
     local note = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
     note:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -16, y + 2)
     note:SetText(PRIORITY_NOTE)
@@ -394,12 +537,14 @@ function FM.RegisterSettingsPanel()
     tableButton:SetPoint("TOPLEFT", panel, "TOPLEFT", 18, y)
     tableButton:SetText("Open marketplace")
     tableButton:SetScript("OnClick", function() FM.OpenTable() end)
+    dependents[#dependents + 1] = { controls = { tableButton }, part = "market" }
 
     local snipeButton = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
     snipeButton:SetSize(140, 24)
     snipeButton:SetPoint("LEFT", tableButton, "RIGHT", 12, 0)
     snipeButton:SetText("Open sniper")
     snipeButton:SetScript("OnClick", function() FM.ShowSnipe() end)
+    dependents[#dependents + 1] = { controls = { snipeButton }, part = "sniper" }
 
     -- the realm lines right of the buttons (FRV-126: under them they ran past the settings canvas, about 600 px tall
     -- in Blizzard_SettingsPanel.xml, once the two logic dropdowns came)
@@ -408,7 +553,13 @@ function FM.RegisterSettingsPanel()
     infoText:SetPoint("TOPLEFT", snipeButton, "TOPRIGHT", 20, -8)
     infoText:SetJustifyH("LEFT")
 
-    panel:SetScript("OnShow", Refresh)
+    -- Settings scope at the top right (FRV-254); made last, so the other dropdowns keep their order in the list
+    ScopeDropdown()
+
+    panel:SetScript("OnShow", function()
+        Refresh()
+        RefreshInputsLater()
+    end)
 
     local parentPanel = EnsureForeverAddOnsCategory()
     FM.settingsCategory = Settings.RegisterCanvasLayoutSubcategory(parentPanel.foreverCategory, panel, CHILD_CATEGORY_NAME)

@@ -273,6 +273,11 @@ H.test("flip check: at the AH the flip picks are searched one by one, never whil
     } }
     H.eq(FM.FlipCheckTick(), nil, "the AH closed: nothing")
     FM.ahOpen = true
+    -- the marketplace off (FRV-253): its plan's flips are not checked
+    FM.GetSettings().marketEnabled = false
+    H.eq(FM.FlipCheckTick(), nil, "the marketplace off: nothing")
+    H.same(sent, {}, "nothing searched")
+    FM.GetSettings().marketEnabled = true
     H.eq(FM.FlipCheckTick(), "105", "the first flip pick")
     H.same(sent, { 105 }, "searched")
     H.eq(FM.FlipCheckTick(), nil, "at once again: nothing (one every 3 s, and its answer first)")

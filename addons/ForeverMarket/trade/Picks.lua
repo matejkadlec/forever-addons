@@ -79,8 +79,8 @@ local table_sort = table.sort
 local table_concat = table.concat
 
 local AH_CUT = 0.05
-local GOLD_SHARE = 0.9          -- of your gold goes into the plan (the rest pays deposits)
-local PCT_MAX = 90              -- the highest "[X] %" (GOLD_SHARE)...
+local PCT_MAX = 100             -- the highest "[X] %": all your gold (FRV-250; 90 until 1.75, the rest kept for the
+                                -- deposits, which every pick now counts against your gold, Evaluate)...
 local OVER_PCT_MAX = 999        -- ...and with "Allow picks budget over current gold" (FRV-95)
 local PICK_SLOTS = 3            -- default "across [Y] picks": the plan has up to this many picks
 local PROFIT_PCT = 10           -- "Profit [P] %" (FRV-126): a pick earns at least 10% of a unit's cost per item...
@@ -2487,20 +2487,77 @@ local function Candidates(out, why)
     return list
 end
 
+local function EvaluateKind(c)
+    if c.kind == "vendor" then return EvaluateVendor(c) end
+    if c.kind == "flip" then return EvaluateFlip(c) end
+    return EvaluateCraft(c)
+end
+
+-- The deposit of a pick's listing (FRV-250): its units for 8h, as Deposit8 reads them (the deposits you paid, else the
+-- vendor price, else the share of the price your invoices show)
+local function ListingDeposit(pick)
+    local n = pick.listUnits or 0
+    if n <= 0 or not pick.listAt then return 0 end
+    return math_floor(n * Deposit8(pick.key, pick.listAt) + 0.5)
+end
+
+-- Why a pick is none when its deposit does not fit in your gold left (FRV-250); the start tells it from the others
+local DEPOSIT_SHORT = "your gold left"
+local function DepositShort(dep)
+    return string_format("%s (%s) does not pay for it with the deposit of its listing (%s)", DEPOSIT_SHORT, M(math_max(0, P.goldLeft)), M(dep))
+end
+local function IsGoldShort(reason)
+    return reason ~= nil and (reason == NoGold() or string_sub(reason, 1, #DEPOSIT_SHORT) == DEPOSIT_SHORT)
+end
+
+-- A pick whose gold the plan does not hold to it: your number of a set pick (FRV-188), a recipe to level for (no gold
+-- of the plan) and a carried pick with progress since its plan (its gold is spent already or due)
+local function GoldFree(c, pick)
+    local key = c.row and c.row.key
+    if (key and P.want[key]) or c.kind == "level" or pick.kind == "level" then return true end
+    local carry = key and P.carry and P.carry[key]
+    return carry ~= nil and carry.keep == true
+end
+
 -- One candidate judged in the plan's state now. The minimum profit per item is the Picks row's Profit (FRV-126,
 -- MinUnit in each evaluator); the settings panel's "Market table: minimum profit per item" no longer applies here.
 -- P.tried: what a craft or a flip would buy, kept for a candidate that drops out (FRV-133)
 local function Evaluate(c)
-    local pick, reason
     P.tried = nil
-    if c.kind == "vendor" then
-        pick, reason = EvaluateVendor(c)
-    elseif c.kind == "flip" then
-        pick, reason = EvaluateFlip(c)
-    else
-        pick, reason = EvaluateCraft(c)
-    end
+    local pick, reason = EvaluateKind(c)
     if not pick then return pick, reason end
+    -- the deposit of its listing (FRV-250): without "Allow picks budget over current gold" what a pick buys and its
+    -- deposit fit in the gold the plan has left (P.goldLeft: your gold less what the picks before it buy and their
+    -- deposits), so a plan of 100% never needs more gold than you have when you post. A pick over it is judged again
+    -- with that much less gold; none when it still does not fit
+    local dep = ListingDeposit(pick)
+    if dep > 0 and (pick.invest or 0) + dep > P.goldLeft and not GoldFree(c, pick) then
+        local perPick, left = P.perPick, P.budgetLeft
+        P.perPick = math_max(0, math_min(perPick, P.goldLeft - dep))
+        P.budgetLeft = math_max(0, math_min(left, P.goldLeft - dep))
+        local noGold = NoGold()
+        local ok, again, why = pcall(EvaluateKind, c)
+        P.perPick, P.budgetLeft = perPick, left
+        if not ok then error(again, 0) end
+        if again and (again.invest or 0) + ListingDeposit(again) > P.goldLeft then again, why = nil, nil end
+        if not again then
+            if why == nil or why == noGold then return nil, DepositShort(dep) end
+            return nil, why
+        end
+        pick, dep = again, ListingDeposit(again)
+    end
+    pick.deposit = dep
+    -- its tooltip names the deposit after the gold the pick needs (a Stock pick, which buys nothing: at the end of
+    -- its listing's lines)
+    if dep > 0 and type(pick.reasons) == "table" then
+        local at
+        for i, line in ipairs(pick.reasons) do
+            if line[2] == "Gold needed" then at = i + 1 break end
+            if i > 1 and line[1] == "h" and not at then at = i end
+        end
+        table.insert(pick.reasons, at or (#pick.reasons + 1),
+            { "l", "Deposit", M(dep) .. GREY .. string_format("  for %dh, paid from your gold|r", LISTING_HOURS) })
+    end
     -- what the buy step's purchases are, for FM.PickBuyStep (review round 1)
     if pick.buyStep and pick.trial then pick.purchases = Purchases(pick.trial) end
     -- the Amount column (FRV-154): what a craft makes ("make N") and what a vendor resell or a flip buys, both yours to
@@ -2614,13 +2671,14 @@ local function Apply(took, key, rank)
         end
     end
     P.budgetLeft = P.budgetLeft - took.invest
+    P.goldLeft = P.goldLeft - took.invest - took.deposit -- the deposit of its listing is paid from your gold (FRV-250)
     for _, name in ipairs(took.tools or EMPTY) do P.toolsBought[name] = true end
 end
 
 -- A pick joins the plan: what it takes is applied to the pass and kept on it (pick.took)
 local function Commit(pick, rank)
     local trial = pick.trial
-    local took = { used = {}, stock = {}, made = {}, invest = pick.invest or 0,
+    local took = { used = {}, stock = {}, made = {}, invest = pick.invest or 0, deposit = pick.deposit or 0,
         held = ((pick.held or 0) > 0 and not P.noStock) and pick.held or 0,
         tools = (pick.toolCost or 0) > 0 and pick.tools or nil }
     for key, n in pairs(trial.used) do took.used[key] = n end
@@ -2641,16 +2699,18 @@ local function Finish(p)
     p.trial, p.cand = nil, nil
 end
 
--- The plan's totals for the summary line: the gold its picks need and the sum of their Expected
+-- The plan's totals for the summary line: the gold its picks need, the deposits of their listings (FRV-250) and the
+-- sum of their Expected
 local function Totals(out)
-    local need, expected = 0, 0
+    local need, deposits, expected = 0, 0, 0
     for _, p in ipairs(out.picks or EMPTY) do
         if not p.extra then
             need = need + (p.invest or 0)
+            deposits = deposits + (p.deposit or 0)
             expected = expected + (p.expected or 0)
         end
     end
-    out.pickNeed, out.pickExpected = need, expected
+    out.pickNeed, out.pickDeposits, out.pickExpected = need, deposits, expected
 end
 
 ---------------------------------------------------------------- why a pick is out of scope (FRV-133)
@@ -2753,7 +2813,7 @@ end
 -- other good candidate). nil when the plan fills its slots
 local function ShortReason(candidates, taken, chosen)
     if #chosen >= P.slots then return nil end
-    if P.budgetLeft <= 0 then return "budget" end
+    if P.budgetLeft <= 0 or P.goldLeft <= 0 then return "budget" end
     local left, gold = 0, 0
     for i, c in ipairs(candidates) do
         if not taken[i] and c.valid and c.kind ~= "level" then
@@ -2785,8 +2845,8 @@ function FM.PicksGold(all)
     return total, chars
 end
 
--- The highest "[X] %" of the Picks row (FRV-95): 90 (the rest of your gold pays deposits), 999 with "Allow picks
--- budget over current gold" (settings panel)
+-- The highest "[X] %" of the Picks row (FRV-95, FRV-250): 100 (your whole gold; the plan keeps the deposits of its
+-- listings within it, Evaluate), 999 with "Allow picks budget over current gold" (settings panel)
 function FM.PicksPctMax(s)
     s = s or FM.GetSettings()
     return s.tablePicksOverGold == true and OVER_PCT_MAX or PCT_MAX
@@ -2795,15 +2855,16 @@ end
 -- The plan's budget of this gold (FRV-95, FRV-126): X % of it ("%" checked, tableInvestPctOn, the default:
 -- tableInvestPct, at most FM.PicksPctMax, an older X above it counts as the most), the amount set by hand ("[g] [s]
 -- [c]" checked: tableInvestManual, tableInvestAmount in copper, which without "Allow picks budget over current gold" is
--- capped at 90% of the gold), or both: tableInvestLogic "both" (the default) stays within both budgets (the smaller
--- one), "either" within one of them (the larger). Settings saved before FRV-126 have no tableInvestPctOn: the % then
--- counts when the amount is not checked. Returns { budget, gold, mode = "pct" | "manual" | "both", pct, pctBudget,
--- amount, manualBudget, logic (with both), capped (the amount capped and in use), cap = 90% of the gold, over }
+-- capped at the gold, FRV-250; at 90% of it until 1.75), or both: tableInvestLogic "both" (the default) stays within
+-- both budgets (the smaller one), "either" within one of them (the larger). Settings saved before FRV-126 have no
+-- tableInvestPctOn: the % then counts when the amount is not checked. Returns { budget, gold, mode = "pct" | "manual"
+-- | "both", pct, pctBudget, amount, manualBudget, logic (with both), capped (the amount capped and in use), cap = the
+-- gold, over }
 function FM.PicksBudget(gold, s)
     s = s or FM.GetSettings()
     gold = math_max(0, tonumber(gold) or 0)
     local over = s.tablePicksOverGold == true
-    local b = { gold = gold, over = over, cap = gold * GOLD_SHARE }
+    local b = { gold = gold, over = over, cap = gold }
     local manualOn = s.tableInvestManual == true
     local pctOn = s.tableInvestPctOn
     if pctOn == nil then pctOn = not manualOn end
@@ -3230,6 +3291,10 @@ local function StartPass(ctx)
     end
     P.budget = funds.budget
     P.budgetLeft = P.budget
+    -- the gold the plan's purchases and its listings' deposits fit in (FRV-250): your gold (all your characters' with
+    -- Gold of all characters), or no limit with "Allow picks budget over current gold" (the plan is sized as if you
+    -- had the budget)
+    P.goldLeft = funds.over and math.huge or math_max(0, tonumber(funds.gold) or tonumber(gold) or 0)
     local slots = tonumber(s.tableInvestPicks)
     P.slots = slots and math_max(1, math_min(MAX_PICKS, math_floor(slots))) or PICK_SLOTS
     -- the places this pass shares the budget over (FRV-240): Y, or for a plan planned again the places the pass before
@@ -3364,7 +3429,7 @@ function FM.ComputePicks(out, ctx, done)
                     if pick then
                         c.drop = nil
                     elseif not c.drop then
-                        c.drop = { why = reason, after = #chosen, tried = P.tried, gold = reason ~= nil and reason == NoGold() }
+                        c.drop = { why = reason, after = #chosen, tried = P.tried, gold = IsGoldShort(reason) }
                     end
                 end
                 if pick then pick.rate = Rate(pick) end

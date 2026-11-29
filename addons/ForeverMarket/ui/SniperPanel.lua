@@ -1451,8 +1451,12 @@ local function CreateWindow()
     return f
 end
 
--- Open the window (key: load that item into the add row)
+-- Open the window (key: load that item into the add row); the sniper off (FRV-253): one line instead
 function FM.ShowSnipe(key)
+    if FM.SniperEnabled and not FM.SniperEnabled() then
+        FM.PrintPartOff("sniper")
+        return
+    end
     if not frame then CreateWindow() end
     if not frame:IsShown() then frame:Show() end
     if key then Select(key) end
@@ -1465,6 +1469,12 @@ function FM.ToggleSnipe()
     else
         FM.ShowSnipe()
     end
+end
+
+-- The sniper turned off (FRV-253): its window closes as if by hand (it does not come back with the AH), sniping stops
+function FM.HideSnipe()
+    reopenWithAH = false
+    if frame and frame:IsShown() then frame:Hide() end
 end
 
 -- It follows the AH (FRV-39): it hides when the AH closes and comes back when the AH opens again in this session,
@@ -1482,6 +1492,10 @@ end)
 
 FM.On("AUCTION_HOUSE_SHOW", function()
     if not reopenWithAH or (frame and frame:IsShown()) then return end
+    if FM.SniperEnabled and not FM.SniperEnabled() then
+        reopenWithAH = false
+        return
+    end
     reopenWithAH = false
     -- a moment later, once Blizzard has shown the AH frame it opens next to
     C_Timer.After(0, function()

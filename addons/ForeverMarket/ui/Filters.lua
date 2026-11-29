@@ -412,8 +412,9 @@ local function Layout(w, tabId, setName)
         for _, id in ipairs(TAB_ORDER) do
             if FM.UsesGlobalFilters(id) then users[#users + 1] = TAB_NAME[id] end
         end
-        -- the values are this character's own (FRV-228), which the subtitle says once they are
-        local own = FM.SettingsPerCharacter and FM.SettingsPerCharacter() and "  ·  saved for this character" or ""
+        -- where the values are saved, the settings page's Settings scope (FRV-228, FRV-254), once it is known
+        local scope = FM.SettingsScope and FM.SettingsScope()
+        local own = (scope == "char" and "  ·  saved for this character") or (scope == "all" and "  ·  saved for all characters") or ""
         w.used:SetText(GREY .. (users[1] and ("Used by: " .. table.concat(users, ", "))
             or "Used by no tab yet: check Use global filters on a tab") .. own .. "|r")
         w.used:Show()

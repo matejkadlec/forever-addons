@@ -1453,7 +1453,7 @@ local planKeep = false -- the plan asked for keeps the craft picks' progress (FR
 -- set picks it could not plan, nil once FM.DropFailedSetPicks has dropped them; FRV-188; pickPlaces, pickShare: the
 -- places its last pass shared the budget over and the share its picks out of scope were judged with, FRV-240)
 local PICK_FIELDS = { "picks", "pickLevels", "pickBudget", "pickSlots", "pickWhy", "pickRank", "pickExtra", "pickPlan",
-    "pickNeed", "pickExpected", "pickGold", "pickFunds", "pickProfit", "pickShort", "pickAt", "pickT", "pickListings",
+    "pickNeed", "pickDeposits", "pickExpected", "pickGold", "pickFunds", "pickProfit", "pickShort", "pickAt", "pickT", "pickListings",
     "pickStock", "pickRecipes", "pickEdit", "pickOwned", "pickHidden", "pickNow", "pickCarry", "pickRemoved", "pickSetDropped", "pickListed",
     "pickPlaces", "pickShare" }
 FM.PICK_FIELDS = PICK_FIELDS
@@ -1542,6 +1542,12 @@ end
 
 -- record: store this scan's craft numbers in the 3 day history (after a deep scan)
 function FM.ComputeTrade(record, onDone)
+    -- the marketplace off (FRV-253): nothing of it runs, no plan in the background; the deep scans' records stay, so
+    -- the table computes everything once it opens again (FM.EnsureTrade, "Past 3 days" from the stored records)
+    if FM.MarketEnabled and not FM.MarketEnabled() then
+        if onDone then onDone() end
+        return
+    end
     if running then
         queued = true
         return
