@@ -1,6 +1,6 @@
 -- ForeverMarket ui/Filters.lua: the filters dialog of the market table (FRV-89; the Flip tab's since 1.74, FRV-259), kept in
 -- step by the table.
--- Rule: the dialog is shown while the table wants it (its "Filters" / "Global filters" button was clicked and it was
+-- Rule: the dialog is shown while the table wants it (its "Filters" button was clicked and it was
 -- not closed since) on a tab with filters; a change of an option or a tab switch shows it again with that tab's set,
 -- a tab without filters hides it until you are back; closing it yourself (X, Esc) is the only thing that ends the
 -- table's wish. The client creates a frame shown, so the stub frames here start shown too.
@@ -64,9 +64,9 @@ H.test("filters dialog: a tab without filters hides it until you are back, closi
     H.eq(FM.FiltersDialogShown(), false, "the next render leaves it closed")
 end)
 
--- FRV-209: Exclude crafting above Exclude vendor flips, Exclude AH flips below it, both Picks only ("(Picks only)" in the
--- global set). In Picks' own dialog the options for crafting (Include not learned recipes and its children, Exclude
--- stock for crafting) are off while Exclude crafting is checked; the global set keeps them on (the Craft tab uses them)
+-- FRV-209: Exclude crafting above Exclude vendor flips, Exclude AH flips below it, both Picks only. In Picks' dialog the
+-- options for crafting (Include not learned recipes and its children, Exclude stock for crafting) are off while Exclude
+-- crafting is checked. FRV-277: no global set, so no "(Picks only)" style marks and no "Used by" subtitle anywhere
 local function RowOf(env, key)
     for _, row in ipairs(env.ForeverMarketFilters.rows) do
         if row.opt.key == key then return row end
@@ -92,10 +92,11 @@ H.test("filters dialog: the two new options sit around Exclude vendor flips, Pic
     FM.FiltersDialogSync("latest")
     H.eq(RowOf(env, "noCraft").label:IsShown(), false, "not on Craft")
     H.eq(RowOf(env, "noFlip").label:IsShown(), false, "nor Exclude AH flips")
-    FM.GetSettings().tableUseGlobal.latest = true
-    FM.FiltersDialogSync("latest")
-    H.eq(RowOf(env, "noCraft").label:GetText(), "Exclude crafting|cFF9D9D9D (Picks only)|r", "the global set marks it")
-    H.eq(RowOf(env, "noFlip").label:GetText(), "Exclude AH flips|cFF9D9D9D (Picks only)|r", "and Exclude AH flips")
+    H.eq(env.ForeverMarketFilters.title:GetText(), "Craft filters", "Craft's own set")
+    for _, row in ipairs(env.ForeverMarketFilters.rows) do
+        H.eq(tostring(row.label:GetText()):find("(", 1, true), nil, row.opt.key .. ": no tab mark")
+    end
+    H.eq(env.ForeverMarketFilters.used, nil, "no subtitle of the tabs that use a set")
 end)
 
 H.test("filters dialog: Exclude crafting greys out the options for crafting in Picks' own dialog only", function()
@@ -109,11 +110,10 @@ H.test("filters dialog: Exclude crafting greys out the options for crafting in P
     for _, key in ipairs(craftOnly) do H.eq(Enabled(RowOf(env, key)), false, key .. " off with Exclude crafting") end
     H.eq(Enabled(RowOf(env, "noVendor")), true, "Exclude vendor flips stays on")
     H.eq(Enabled(RowOf(env, "noListed")), true, "Exclude already listed items stays on")
-    -- the global set: they stay on, the Craft tab uses them
-    FM.GetSettings().tableUseGlobal.picks = true
-    FM.FilterSet("global").noCraft = true
-    FM.FiltersDialogSync("picks")
-    for _, key in ipairs(craftOnly) do H.eq(Enabled(RowOf(env, key)), true, key .. " on in the global set") end
+    -- Craft's own dialog: Picks' Exclude crafting does not reach it
+    view.tab = "latest"
+    FM.FiltersDialogSync("latest")
+    for _, key in ipairs({ "learn", "overSkill", "overSkillCap" }) do H.eq(Enabled(RowOf(env, key)), true, key .. " on in Craft's dialog") end
 end)
 
 -- The dialog measured: label positions, sizes, checks and text widths (6 px a character, colour codes left out) kept,
@@ -138,8 +138,8 @@ local function LoadMeasured()
 end
 
 -- FRV-259: Exclude dip flips right below Exclude AH flips, checked by default; FRV-261: not indented and always
--- clickable, also while Exclude AH flips is checked (it still decides the Flip tab); "(Picks, Flip)" in the global set;
--- on the Flip tab's own filters it stands alone at the top
+-- clickable, also while Exclude AH flips is checked (it still decides the Flip tab); on the Flip tab's own filters it
+-- stands alone at the top
 H.test("filters dialog: Exclude dip flips sits below Exclude AH flips, not indented, always clickable, on by default", function()
     local FM, env, view = LoadMeasured()
     view.open = true
@@ -160,16 +160,6 @@ H.test("filters dialog: Exclude dip flips sits below Exclude AH flips, not inden
     H.same({ dip.check:GetChecked(), FM.FilterSet("picks").noDip }, { false, false }, "its own value shown")
     FM.FilterSet("picks").noFlip = false
     FM.FiltersDialogSync("picks")
-    -- the global set marks the tabs it applies to
-    FM.GetSettings().tableUseGlobal.picks = true
-    FM.FiltersDialogSync("picks")
-    H.eq(dip.label:GetText(), "Exclude dip flips|cFF9D9D9D (Picks, Flip)|r", "the global set: Picks and Flip")
-    H.eq(dip.label.pt[4], 14, "the global set: not indented either")
-    -- the global set with Exclude AH flips checked: still clickable, it decides the Flip tab
-    FM.FilterSet("global").noFlip = true
-    FM.FiltersDialogSync("picks")
-    H.eq(Enabled(dip), true, "the global set: clickable with Exclude AH flips checked")
-    FM.FilterSet("global").noFlip = false
     -- the Flip tab's own filters: Exclude dip flips alone, at the top
     view.tab = "flips"
     FM.FiltersDialogSync("flips")

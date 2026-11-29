@@ -478,11 +478,11 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
 * **Tooltips on hover, inputs with Shift** (1.48, FRV-186; 1.47, FRV-155 put every tooltip behind Shift, the
   maintainer wanted it only on the boxes): the tooltips of the marketplace and of its Filters dialogs are of two
   kinds. **On hover**, as until 1.46: the rows (the row's item tooltip with them), the column headers, the Ignored tab,
-  the buttons (Filters, Global filters, Refresh, Favorites' Search all at the AH), the Profit tab's header (where its
+  the buttons (Filters, Refresh, Favorites' Search all at the AH), the Profit tab's header (where its
   Held from the AH and Gold come from) and the summary line. **Only while Shift is held** with the mouse over them (FRV-155's rule): the inputs
   (the search box, the budget row's Picks / Invest / Profit boxes and their money boxes, the Amount inputs of the
-  rows, the dialog's boxes), the dropdowns (Continent, Zone) and the checkboxes (the budget row's, "Use global
-  filters", "Auto-refresh", "Keep edits", the dialog's), so a tooltip no longer covers the box you type in; Shift pressed
+  rows, the dialog's boxes), the dropdowns (Rarities, Continent, Zone) and the checkboxes (the budget row's,
+  "Auto-refresh", "Keep edits", the dialog's), so a tooltip no longer covers the box you type in; Shift pressed
   over such an element shows its tooltip at once (`MODIFIER_STATE_CHANGED`), Shift released hides it, and moving onto
   it with Shift already held shows it too, while Shift over a row or a header changes nothing. A row's Amount input is
   an input inside the row: over it neither the row's tooltip nor its own shows without Shift, the rest of the row
@@ -494,9 +494,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   above it is a dropdown like the others: while Shift is held), the item tooltips in your bags,
   the sniper window and the settings panel. The footer of every tab with a table ends with the hint of what of that
   tab waits for Shift (the Profit tab's keeps "hover a dot"): Picks "... · hover for why · hold Shift over inputs,
-  dropdowns and checkboxes for their tips", Craft, Flip (1.74, its Use global filters) and Learn "· hold Shift over inputs and checkboxes for their tips",
-  Vendor "· hold Shift over inputs and dropdowns for their tips", the others "· hold Shift over the search box for its
-  tip"; a line too long for the window takes a shorter form of its own note (Picks drops its note on the columns), so
+  dropdowns and checkboxes for their tips", Craft and Flip "· hold Shift over the search box and Rarities for their
+  tips" (1.78; "inputs and checkboxes" for Use global filters before), Vendor "· hold Shift over inputs and dropdowns
+  for their tips", the others (Learn since 1.78) "· hold Shift over the search box for its tip"; a line too long for the window takes a shorter form of its own note (Picks drops its note on the columns), so
   the hint is never cut (`FooterText(total, short)`, measured in `Render`). The settings panel's "Marketplace:
   tooltips of inputs, dropdowns and checkboxes only while Shift is held" (`tableShiftTips`, on by default) switches
   them to plain hover too (everything on hover, as until 1.46; Picks' footer "hover for why"). One helper holds the
@@ -509,9 +509,10 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   that label's 14 px: `FILTER_Y` -74, `TOP` -134). Each tab keeps its own search text for the session (`view.search`
   in ui/Table.lua): a search typed on Craft no longer filters Farm (by mob and zone) too; switching tabs shows the
   tab's own text. Sticky row tooltips still look their row up without it.
-* Filter row: on Picks, Craft, Flip (1.74, FRV-259) and Learn, right of the search box, **Filters**, **Global filters** and **Use global
-  filters [ ]** (1.29, FRV-89); on Vendor and Picks the place filter **Continent** / **Zone** (1.36, FRV-99, below:
-  Vendor right of the search box, Picks right of "Use global filters"); the buttons on the right line up from the refresh icon (Blizzard's
+* Filter row: on Picks, Craft, Flip (1.74, FRV-259) and Learn, right of the search box, **Filters** (1.29, FRV-89; until
+  1.78 also **Global filters** and **Use global filters [ ]**, FRV-277); on Picks, Craft and Flip **Rarities** right of
+  Filters, on Vendor right of the search box (1.78, FRV-278, below); on Vendor and Picks the place filter **Continent** /
+  **Zone** right of Rarities (1.36, FRV-99, below); the buttons on the right line up from the refresh icon (Blizzard's
   `RefreshButtonTemplate`) to the left, only the shown ones (`LayoutFilters`): the profession dropdown (Blizzard's
   `WowStyle1DropdownTemplate`; Craft, Picks, Learn). On Picks "Invest [X] % across [Y] picks" sat left of the
   dropdown from 1.20 to 1.34 ("% to invest" before); since 1.35 (FRV-95) the budget has a row of its own (Picks
@@ -590,25 +591,45 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     first time the marketplace computes; its rows are let go after the read. Without QuestieDB only the patterns of
     vendors you opened are read. Not yet verified in game
 * **Filters** (1.29, FRV-89; `ui/Filters.lua`, the values in `core/Core.lua`): Picks, Craft, Flip (1.74, FRV-259) and
-  Learn each have their own set (`settings.tableFilters.picks` / `.latest` / `.flips` / `.learn`), and one global set
-  (`.global`) applies to every tab
-  whose **Use global filters** is checked (`settings.tableUseGlobal[tab]`, default unchecked). While a tab uses its
-  own set, its "Global filters" button is greyed out and disabled; while it uses the global set, its "Filters"
-  button is. Changing one tab's set never changes another's (until 1.28 "Not learned" was shared by Craft and Picks,
-  "Above current skill" by Craft and Learn).
+  Learn each have their own set (`settings.tableFilters.picks` / `.latest` / `.flips` / `.learn`) and their own
+  **Filters** button. Changing one tab's set never changes another's (until 1.28 "Not learned" was shared by Craft and
+  Picks, "Above current skill" by Craft and Learn).
+  * **No global filters since 1.78** (FRV-277, the maintainer: almost every option of the global set was "(Picks
+    only)", and two sets with a greyed-out button per tab confused more than they helped): until 1.77 one global set
+    (`.global`) applied to every tab whose **Use global filters** was checked (`settings.tableUseGlobal[tab]`), with
+    its own **Global filters** button and dialog ("Used by: Picks, Craft", the options a tab lacked marked "(Picks
+    only)"). At the first load of 1.78, once (`ForeverMarketDB.globalFiltersGone = 1`, `FM.DropGlobalFilters`), a
+    tab that used the global set took its values for the options it has into its own set, a tab on its own set kept
+    it, and the global set and `tableUseGlobal` went, in the shared values and in every character's own values
+    (`realms[...].settings[char]`); a character's own values without a Use global filters of their own followed the
+    shared one, as they read it. So every tab shows the filters it had
+  * **Rarities** (1.78, FRV-278, the maintainer: "Common flip picks annoy me, they are mostly not worth it"): Picks,
+    Craft, Vendor and Flip have the Upgrades tab's dropdown (one helper, `FM.RaritiesDropdown` in `ui/Upgrades.lua`):
+    a checkbox per quality, Poor to Legendary, each in its quality's color, selection text "Rarities"; **every quality
+    checked by default**, each tab its own selection (`settings.tableRarities[tab][quality] = false` for an unchecked
+    one, `FM.TableRarityOn` / `FM.SetTableRarity` in `core/Core.lua`), under the Settings scope like the tabs' other
+    filters. It filters the item a row is about, never its materials: the crafted item (Craft; on Picks Craft and
+    sell, Craft and wait, the recipes to learn and Level for), the item bought to resell (Vendor, Flip, the vendor and
+    AH flip picks and the Dip units you hold), the item listed (Stock picks); an item whose quality the client has not
+    given yet stays listed. On Picks it is an input of the plan like the Filters dialog's options: a change plans
+    again at once, also while the plan is held; an item of an unchecked quality is no candidate (its reason "Common
+    items are hidden (Rarities)"), the plan fills from the others; a pick whose amount you set (Keep edits) stays.
+    While a quality is unchecked the tab's footer says so before the Shift hint, "· Common hidden" or "· 2 rarities
+    hidden" (`FM.TableRaritiesNote`). Its tooltip (with Shift): "Which item qualities this tab lists: the crafted,
+    resold or listed item, not its materials." and where it is saved ("Saved for this character." or "Saved for all
+    characters.", the Settings scope). Not yet verified in game
   * **Settings scope** (1.75, FRV-254; per character since 1.68, FRV-228, the report: an AH character at level 1
     without professions next to a hunter with Leatherworking, where "Exclude crafting" set for the one turned crafting
     off in the other's Picks): the settings that decide what a character's marketplace and plan show follow the
     dropdown **Settings scope** at the top right of the settings page, which each character picks for itself:
     **All characters** (the default) uses one set of values shared by every character on it, **This character** its
     own. Its tooltip names what it covers and that the other scope's values are kept. It covers:
-    * every filter set (Picks, Craft, Flip, Learn and the global one) and each tab's **Use global filters**; the Global
-      filters dialog says where in its subtitle, "Used by: Picks, Craft  ·  saved for this character" (or "saved for
-      all characters")
+    * every filter set (Picks, Craft, Flip, Learn; until 1.78 also the global one and each tab's **Use global
+      filters**, whose dialog said where in its subtitle) and the Rarities of Picks, Craft, Vendor and Flip
     * the Picks row: Picks, Invest and Profit with their % and amounts and their four checkboxes, Auto-refresh, Keep
       edits
-    * the tabs' own filters: Continent and Zone, the profession dropdown, the Upgrades tab's Rarities, Slots, Best per
-      slot and Owned gear (its Level and scale are the character's own anyway), the Profit tab's character
+    * the tabs' own filters: Continent and Zone, the profession dropdown, the Upgrades tab's Rarities, Slots, Upgrade,
+      BIS and Owned (its Level and scale are the character's own anyway), the Profit tab's character
     * the settings panel's options that feed the plan and the tabs' rows: hide outliers, the minimum profit per item,
       "Allow picks budget over current gold", the two "% + manual" logics, the shares of C/24h, the crafting time rate
       and the material prices' hours (until 1.75 two grey lines right of the page's title said "Marketplace, Picks and
@@ -633,16 +654,15 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
       name without a surname) share one key and so one scope and one set of values, like their other records.
       `/fm forget <name>` removes that character's settings and scope; `/fm wipe confirm` deletes market data and keeps
       them.
-  * The dialog: one window that shows the set the current tab uses, its title says which ("Picks filters", "Global
-    filters" with the tabs that use it). Opaque, an X, movable anywhere; it opens where it was last closed
+  * The dialog: one window that shows the current tab's set, its title says which ("Picks filters"), only the options
+    that tab has. Opaque, an X, movable anywhere; it opens where it was last closed
     (`settings.tableFiltersPos`, the screen position of its top left corner; the first time right of the table, or
     left of it when the screen ends there). Every change applies at once: the table shows it, Picks plans again
     (also while the plan is held). Switching tabs shows the new tab's set (a tab without filters hides it until you
     are back), closing the table closes it and opening the table again opens only the table, Esc closes it (with the
     table and every other ForeverMarket window, as Esc always does: they are all in `UISpecialFrames`). The
-    buttons open it, a click again closes it. A child option is greyed out and disabled while its parent is
-    unchecked. The global dialog marks an option some tabs lack ("(Picks only)", "(Picks, Craft)"); there it does
-    not apply.
+    button opens it, a click again closes it. A child option is greyed out and disabled while its parent is
+    unchecked.
   * Options (Picks has all; the default in brackets):
     * **Include not learned recipes** [x] (Picks, Craft; was "Not learned")
       * **Over character level** [ ] (Picks, Craft, Learn, FRV-91): recipes that need a higher character level than
@@ -654,7 +674,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
       crafts nothing), except with all three exclusions checked; "Also good, but out of scope" follows and the reason names it ("crafting is off (Exclude
       crafting)"). In Picks' own dialog the options
       that only matter for crafting (Include not learned recipes with its children, Exclude stock for crafting) are
-      greyed out while it is checked, their tooltip says why; in Global filters they stay on (the Craft tab uses them)
+      greyed out while it is checked, their tooltip says why
     * **Exclude vendor flips** [ ] (Picks; was "Ignore vendor"): the plan buys nothing from vendors to resell
     * **Exclude AH flips** [ ] (Picks, 1.56, FRV-209): the plan buys nothing on the AH to list again (the Flip tab's
       kind); "Also good, but out of scope" follows, the reason says "AH flips are off (Exclude AH flips)"
@@ -666,10 +686,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
       the Flip tab no Dip row, the footer says "dip flips hidden (Exclude dip flips, Filters)". An option of its own,
       not indented and always clickable (1.74.3, FRV-261; 1.74.0 to 1.74.2 indented it under Exclude AH flips and
       greyed it out while that was checked): with Exclude AH flips checked it does not matter for Picks (every AH flip
-      is excluded already) but still decides the Flip tab when the Flip tab uses the same set. The Flip tab has the
-      filter row since (Filters, Global filters, Use global filters; no profession dropdown): with Use global filters
-      the global set decides for it, else its own set, whose only option this is, at the top
-    * With all three of them checked in the set Picks uses, Picks shows no rows and no sections, only "You've excluded
+      is excluded already). The Flip tab has the filter row since (Filters; no profession dropdown): its own set
+      decides for it, whose only option this is, at the top
+    * With all three of them checked in Picks' set, Picks shows no rows and no sections, only "You've excluded
       all kinds of profits. Include them again in filter settings to see picks." where the rows would be, also while a
       pass runs (no "Computing...") (`FM.PicksAllExcluded` in core/Core.lua)
     * **Exclude already listed items** [ ] (Picks): an item is no pick once your listings of it (all characters, as
@@ -697,7 +716,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     an unknown level counts as none; learned recipes are never affected. Your level: `UnitLevel("player")`.
   * Saved values (1.29): "Not learned", "Ignore vendor", "Above current skill" and "Max. above current skill" carried
     over into each tab's own set where they applied; "Ignore stock" has no successor with its meaning, the new options
-    and the global set start at their defaults; the old keys (`tableLearn`, `tableIgnoreStock`, `tableIgnoreVendor`,
+    (and the global set, until 1.78) start at their defaults; the old keys (`tableLearn`, `tableIgnoreStock`, `tableIgnoreVendor`,
     `tableLearnHigher`, `tableLearnMaxAbove`) are dropped at load (`FM.MigrateFilters`). Broken values get their
     default, numbers their range (`FM.FilterClamp`).
   * Every checkbox of the table and its dialogs has its text first, the box after it ("Keep edits [x]"),
@@ -751,11 +770,11 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   own choice over a `/reload` (`settings.favoritesView`, `settings.ignoredView`), its tooltip (with Shift): "Marketplace:
   your items with the market columns. Gear: your gear with the Upgrades tab's columns." **Gear** lists the favorite (or
   ignored) items that are gear with the Upgrades tab's columns (Item, Slot, Lvl, Price, Upgrade, Cost-Benefit), whatever
-  that tab's Level, Rarities, Slots and Best per slot say (you picked these items): one row per variant listed in the
+  that tab's Level, Rarities, Slots, Upgrade and BIS say (you picked these items): one row per variant listed in the
   latest snapshot, an item not listed one row with grey "not listed" as its price; a trinket, shirt or tabard (Pawn
   scores none) one row per listed variant with its price and Upgrade "-". Upgrade is Pawn's % for the Spec
   chosen on Upgrades, "-" when it is no upgrade (the row stays); Cost-Benefit the number the Upgrades tab shows for that
-  row now, "-" where it lists none (its Level, Rarities, Slots or Best per slot, no upgrade, or ignored: on Ignored
+  row now, "-" where it lists none (its Level, Rarities, Slots or BIS, no upgrade, or ignored: on Ignored
   every row). Row
   tooltip, clicks and menu as on Upgrades; the menu keeps "Unfavorize this item" / "Stop ignoring this item", and an
   item not listed has nothing to buy (Shift+click links it). Favorize and Ignore stay per item ID: all variants go
@@ -1192,7 +1211,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     crafting counted the crafted units as yours and made the full number again (Hillman's Cloak: "make 51 > list 71 ...
     (20 you hold)" after 20 crafted).
   * Every filter of the tab is an input of the plan, never a filter of the finished plan (1.17; before, they hid
-    picks whose gold stayed reserved): the Picks filters (its own or the global ones; "Include not learned recipes"
+    picks whose gold stayed reserved): the Picks filters (its own set, and its Rarities since 1.78; "Include not learned recipes"
     off plans without recipes to learn, "Exclude already listed items" leaves out what you list, "Over skill level"
     and "Over character level" set which recipes to learn are "Level for" information), the profession dropdown
     limits crafts and recipes only (vendor resells and flips stay), the budget row's Profit leaves out picks that earn
@@ -1332,8 +1351,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   Vendor (the NPC and zone without the coordinates, "limited n" in orange first for limited stock: it decides how
   many you can buy).
 * **Place filter** (1.36, FRV-99, `trade/Places.lua`): **Continent [Any continent v]** and **Zone [Any zone v]**,
-  Blizzard's `WowStyle1DropdownTemplate`, on Vendor (right of the search box) and Picks (right of "Use global
-  filters"), each tab its own, saved in `settings.tablePlace[tab] = { c = continent map ID, z = zone map ID or "here" }`
+  Blizzard's `WowStyle1DropdownTemplate`, on Vendor and Picks (right of Rarities, 1.78; on Picks right of "Use global
+  filters" until then), each tab its own, saved in `settings.tablePlace[tab] = { c = continent map ID, z = zone map ID or "here" }`
   (nothing saved = Any / Any).
   * The places come from the game's map hierarchy: a vendor offer's map (ForeverArtisan_Contacts' `mapID`/`m`; one
     without it by its zone's name, `offer.zone`, among the maps under the continents the other vendors are on:
@@ -1360,7 +1379,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     in Darnassus sells it with a profit (Continent, Zone)"), except that units of it you hold stay a Stock pick (the
     place limits only what is bought); crafts and AH flips are not filtered by place, the
     picks out of scope follow the same rule. A change of either dropdown plans again (also with the plan held).
-    While "Exclude vendor flips" is on in the set Picks uses (its own or the global one), both stay visible but are
+    While "Exclude vendor flips" is on in Picks' filters, both stay visible but are
     greyed out and disabled, and their tooltip says why
 * **Flip** (1.73, FRV-135; until 1.10 "AH resell"): the flips of **the flip rule** (`FM.FlipRule` in
   `trade/Calc.lua`, one rule for this tab and for Flip picks), measured and backtested on the saved data in FRV-137:
@@ -1408,8 +1427,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     under, the wall, the buyers and one listing, the units listed against 2 days of buyers), the backtest's line of its
     strategy and kind (Underpriced items 86% of the rows gained, +21% on the gold, strict count 86%, +23%; commodities
     92%, +16%, 84%, +16%; Dip items 98%, +32%, 82%, +22%; commodities 91%, +32%, 88%, +30%), the market
-  * **Dip rows are hidden while Exclude dip flips is checked** (1.74, FRV-259, the default; the Flip tab's Filters or
-    Global filters, the footer says "dip flips hidden"): uncheck it to see both strategies
+  * **Dip rows are hidden while Exclude dip flips is checked** (1.74, FRV-259, the default; the Flip tab's Filters,
+    the footer says "dip flips hidden"): uncheck it to see both strategies
   * **Old prices**: the cheap units of an Underpriced row were gone within the hour in 86% of the backtest's rows, a
     Dip's buy was still there in 52%. A row whose prices are 15 minutes old (Underpriced) or an hour (Dip), counted from
     its snapshot or a newer AH search of its item that still shows its buy (`FM.FlipStale`), is grey with "prices from 18:52" after the item's
@@ -1772,20 +1791,49 @@ The last tab of the group "what next" (Learn, Farm, Upgrades; Profit is the last
   checked); **Slots** (one checkbox per slot, all by default, "Slots: 3" while not all are checked, saved in
   `settings.upgradeSlots`, an equipLoc set to false is not listed); **Spec** (the scales Pawn shows for this character, in
   Pawn's order, only while it shows more than one; saved for this character, a scale Pawn no longer shows falls back
-  to the first one); **Best per slot** (the best deal of each slot among the AH listings, the two best rings;
-  `settings.upgradeBestPerSlot`); **Owned gear** (1.55, FRV-206: also list the gear in your bags and bank that beats
-  what you wear; checked by default, saved in `settings.upgradeOwned`)
+  to the first one; its entries and its selection name the spec only, "Marksmanship" for Pawn's "Hunter:
+  Marksmanship", since 1.78, FRV-244: the prefix of the player's class name and ": " goes, the class's name as
+  `UnitClass` gives it or as `C_CreatureInfo.GetClassInfo` does, the one Pawn's names use; a custom scale without
+  that prefix keeps its full name; the footer keeps Pawn's full name); **Upgrade** (1.78, FRV-244, below; checked by
+  default, saved in `settings.upgradeOnly`); **BIS** ("Best per slot" until 1.78, the same saved key
+  `settings.upgradeBestPerSlot`: "Best in slot: only the best deal of each slot (the two best rings)", among the AH
+  upgrade rows); **Owned** ("Owned gear" until 1.78; 1.55, FRV-206: also list the gear in your bags and bank that beats
+  what you wear; checked by default, saved in `settings.upgradeOwned`). The row right of the search box: Level,
+  Rarities, Slots, Spec, Upgrade, BIS, Owned, before Refresh
+* **Upgrade** (1.78, FRV-244, the maintainer saw rows that are no upgrade for him on a level 51 Marksmanship hunter):
+  checked (the default) the tab lists only what Pawn calls an upgrade for the chosen spec, as until 1.77: Upgrade above
+  0% as Pawn's tooltip shows it (Pawn counts 0.5% and more), or an empty slot; gear above your level (red Lvl) stays,
+  you can wear it soon. Unchecked it also lists the wearable gear inside Level, Rarities and Slots that is no upgrade,
+  its Upgrade in grey: its % against what it would replace, from Pawn's values (`PawnGetSingleValueFromItem`, the
+  unenchanted value, as for the upgrades): the item you wear in that slot, of two rings or one-handers the weaker one,
+  for a two-hander both hands, for a one-hander or an off-hand item the two-hander you wield (`FM.UpgradeReplaced` in
+  `trade/Upgrades.lua`; read once per session per slot and spec, again after an equipment change). Usually 0% or
+  below; above 0% where Pawn's own rules call it none (not your best armor type, a one-hander next to a two-hander,
+  under 0.5%). Such rows have no Cost-Benefit and stay out of its typical price, so checking or unchecking changes no
+  number of the upgrades; BIS picks among the upgrades and leaves them listed; their tooltip says "Upgrade: none: -25%
+  against [the item]". Its tooltip: "Only gear that is an upgrade for the chosen spec. Uncheck to see the other gear you
+  can wear too." With it unchecked an empty list says "No gear you can wear in this level range and these rarities
+  right now." Not yet verified in game
+  * **What the rows that are no upgrade were:** no path of the code lists a row that Pawn does not call an upgrade
+    for the chosen scale: a row is listed only with a `PawnIsItemAnUpgrade` entry of that scale (`ApplyScale`), the
+    session's scores go at an equipment change, a level-up and a change of Pawn's scales, and the hover tooltip is
+    Pawn's own for the same link. They were Pawn's upgrades that are none for a Marksmanship hunter in play: Pawn (2.14.8,
+    the maintainer's copy) calls every off-hand item with a value an upgrade of an "empty slot" while the off-hand slot
+    is empty next to a one-hander (no worn item there: `PercentUpgrade` = `PawnBigUpgradeThreshold`), and compares a
+    thrown weapon with the bow in the ranged slot by its DPS (Marksmanship weighs ranged DPS 6.5, melee DPS 2). The
+    maintainer's hunter has Slots set to hide Off Hand (with Shield), Held In Off-hand and Thrown. Upgrade does not
+    change Pawn's answer for these: an empty off-hand slot is an empty slot
 * **Gear you own** (1.55, FRV-206): the item's name is followed by a grey "(bags)", "(bank)" or "(account bank)",
   Price and Cost-Benefit read a green "owned"; owned rows sort above every number while Cost-Benefit sorts largest first
   (and as costing nothing on Price). Level, Rarities and Slots apply to them as to every row: an item kept for a later
-  level shows once the level range takes it in, its level in red. Best per slot leaves them all in. Their tooltip has no
+  level shows once the level range takes it in, its level in red. BIS leaves them all in. Their tooltip has no
   price, Cost-Benefit or time left: "In your bags", or "In your bank (last seen 2d ago)" / "In your account bank (last
   seen 3h ago)" while the bank is closed. Shift+click at the AH buys nothing: one chat line says "Slayer's Skullcap is
   yours already: it is in your bank."; away from the AH Shift+click links it, and Ctrl+click, Alt+click and the menu
   (without Buy this listing) are as for the other rows
-* **Which numbers move:** Cost-Benefit is worked out over the rows inside Level and Rarities for the chosen spec. The
-  search (it matches the name with its suffix), Slots and Best per slot only pick which of those rows show, so they
-  never change a number; another spec does, at once and without scoring again
+* **Which numbers move:** Cost-Benefit is worked out over the upgrade rows inside Level and Rarities for the chosen
+  spec. The search (it matches the name with its suffix), Slots, Upgrade and BIS only pick which of those rows show, so
+  they never change a number; another spec does, at once and without scoring again
 * **Around the list:** an empty list says why: "Upgrades needs the Pawn AddOn ...", "Pawn shows no scale for this
   character ...", "Waiting for Pawn to start...", "No gear data yet: run a deep scan ...", "Scoring gear with Pawn...
   420 / 2,900" (the title bar's "computing..." while rows are already shown), else "No upgrades in this level range and

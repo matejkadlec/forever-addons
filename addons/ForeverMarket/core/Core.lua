@@ -72,11 +72,15 @@ FM.DEFAULTS = {
     -- amounts you set (FRV-188)
     tableShiftTips = true, -- market table: tooltips of its inputs, dropdowns and checkboxes only while Shift is held (FRV-155, FRV-186; false = all on plain hover)
     -- Upgrades tab (FRV-203, FRV-205): the rarities listed (item quality -> checked), the slots (an equipLoc set to false
-    -- is not listed: every slot by default), "Best per slot"
+    -- is not listed: every slot by default), "BIS" ("Best per slot" until 1.78, FRV-244)
     upgradeRarities = { [0] = false, [1] = false, [2] = true, [3] = true, [4] = true, [5] = true },
     upgradeSlots = {},
     upgradeBestPerSlot = false,
-    upgradeOwned = true, -- Upgrades: "Owned gear", the gear in your bags and bank listed too (FRV-206)
+    upgradeOwned = true, -- Upgrades: "Owned" ("Owned gear" until 1.78), the gear in your bags and bank listed too (FRV-206)
+    upgradeOnly = true, -- Upgrades: "Upgrade" (FRV-244): only real upgrades; unchecked also the gear that is none
+    -- Rarities of Picks, Craft, Vendor and Flip (FRV-278): per tab the qualities unchecked ({ [tab] = { [quality] =
+    -- false } }); every quality checked by default
+    tableRarities = {},
     -- Favorites and Ignored (FRV-207): the view of each, "market" (Marketplace, their market table) or "gear" (Gear, their
     -- gear with the Upgrades tab's columns), the dropdown left of Refresh
     favoritesView = "market",
@@ -284,6 +288,8 @@ function FM.InitializeSavedData()
     -- the Materials tab is gone (1.18): a table saved on it opens on the default tab, its saved sort goes
     if db.settings.tableTab == "mats" then db.settings.tableTab = nil end
     if type(db.settings.tableSort) == "table" then db.settings.tableSort.mats = nil end
+    -- the global filters go (FRV-277): every table of settings takes their values first, once
+    FM.DropGlobalFilters(db)
     FM.MigrateFilters(db.settings)
     for _, key in ipairs(REMOVED_SETTINGS) do db.settings[key] = nil end
     -- the dropdowns became inputs (1.32, FRV-86): a saved step stays, the old "Any" minimum profit (nothing saved)
@@ -339,16 +345,17 @@ end
 --     round 1 of PR 94). Two characters nobody can tell apart (the same first name without a surname) share one key
 --     and so one scope and one table, like their other records
 FM.CHAR_SETTINGS = {
-    -- the filters dialogs: each tab's own set, the global set, "Use global filters"
-    tableFilters = true, tableUseGlobal = true,
+    -- the filters dialogs: each tab's own set (the global set and "Use global filters" are gone since 1.78, FRV-277)
+    tableFilters = true,
     -- the Picks row
     tableInvestPicks = true, tableInvestPct = true, tableInvestPctOn = true, tableInvestManual = true, tableInvestAmount = true,
     tableProfitPct = true, tableProfitPctOn = true, tableProfitAmount = true, tableProfitManual = true,
     tablePicksLock = true, tablePicksLockManual = true,
-    -- the tabs' own filters: Continent and Zone, the profession dropdown, the Upgrades tab's rarities, slots, "Best
-    -- per slot" and "Owned gear" (its Level range and scale are the character's already, R.charInfo)
-    tablePlace = true, tableProf = true,
-    upgradeRarities = true, upgradeSlots = true, upgradeBestPerSlot = true, upgradeOwned = true,
+    -- the tabs' own filters: Continent and Zone, the profession dropdown, the Rarities of Picks, Craft, Vendor and Flip
+    -- (FRV-278), the Upgrades tab's rarities, slots, "Upgrade", "BIS" and "Owned" (FRV-244; its Level range and scale are
+    -- the character's already, R.charInfo)
+    tablePlace = true, tableProf = true, tableRarities = true,
+    upgradeRarities = true, upgradeSlots = true, upgradeBestPerSlot = true, upgradeOwned = true, upgradeOnly = true,
     -- the Profit tab's character dropdown (FRV-231)
     perfChar = true,
     -- the settings panel's inputs of the plan and of the tabs' rows
@@ -404,7 +411,7 @@ local function NormalizeCharSettings(own)
         end
         if own[pair.logic] ~= nil and not FM.PICK_LOGIC[own[pair.logic]] then own[pair.logic] = nil end
     end
-    for _, key in ipairs({ "tableFilters", "tableUseGlobal", "tablePlace", "upgradeRarities", "upgradeSlots" }) do
+    for _, key in ipairs({ "tableFilters", "tablePlace", "tableRarities", "upgradeRarities", "upgradeSlots" }) do
         if own[key] ~= nil and type(own[key]) ~= "table" then own[key] = nil end
     end
     if own.tableFilters then
@@ -647,9 +654,9 @@ function FM.SetPartEnabled(part, on)
 end
 
 ---------------------------------------------------------------- filters of the Picks, Craft, Flip and Learn tabs (FRV-89)
--- Each of the four tabs has its own set (tableFilters.picks / .latest / .flips / .learn; Flip since 1.74, FRV-259), or
--- uses the shared set (tableFilters.global) while its "Use global filters" is checked (tableUseGlobal[tab]). A tab reads
--- only the options it has (FM.FILTER_TABS), so an option of the global set that a tab lacks does not apply there.
+-- Each of the four tabs has its own set (tableFilters.picks / .latest / .flips / .learn; Flip since 1.74, FRV-259) and
+-- reads only the options it has (FM.FILTER_TABS). Until 1.78 a tab could use one shared set instead (tableFilters.global,
+-- "Use global filters", tableUseGlobal[tab]); FRV-277 removed it (FM.DropGlobalFilters).
 
 FM.FILTER_DEFAULTS = {
     learn = true,         -- Include not learned recipes (Picks, Craft)
@@ -668,9 +675,9 @@ FM.FILTER_DEFAULTS = {
     noStock = false,      -- Exclude stock for crafting (Picks, FRV-90)
     allGold = false,      -- Gold of all characters (Picks, FRV-36): the budget counts your other characters' gold too
 }
-FM.FILTER_SETS = { "picks", "latest", "flips", "learn", "global" }
+FM.FILTER_SETS = { "picks", "latest", "flips", "learn" }
 
--- The options each tab has (the global set has all of them); the recipe options belong to the tabs with recipes
+-- The options each tab has; the recipe options belong to the tabs with recipes
 local ALL_TABS = { picks = true, latest = true, learn = true }
 FM.FILTER_TABS = {
     learn = { picks = true, latest = true },
@@ -707,8 +714,8 @@ end
 -- 1.29 (FRV-89): the options of the filter row move into the filters dialogs. Today's values carry over into each
 -- tab's own set where the meaning is the same ("Not learned" -> Include not learned recipes on Picks and Craft,
 -- "Ignore vendor" -> Exclude vendor flips, "Above current skill" / "Max. above current skill" -> Over skill level /
--- its cap on all three); "Ignore stock" has no successor with its meaning, the new options and the global set start
--- at their defaults. The old keys go.
+-- its cap on all three); "Ignore stock" has no successor with its meaning, the new options start at their defaults.
+-- The old keys go.
 local OLD_FILTER_KEYS = { "tableLearn", "tableIgnoreStock", "tableIgnoreVendor", "tableLearnHigher", "tableLearnMaxAbove" }
 function FM.MigrateFilters(s)
     if type(s.tableFilters) ~= "table" then
@@ -724,17 +731,59 @@ function FM.MigrateFilters(s)
         s.tableFilters = sets
     end
     for _, name in ipairs(FM.FILTER_SETS) do s.tableFilters[name] = FillFilterSet(s.tableFilters[name]) end
-    if type(s.tableUseGlobal) ~= "table" then s.tableUseGlobal = {} end
     for _, key in ipairs(OLD_FILTER_KEYS) do s[key] = nil end
 end
 
--- The tab uses the global set ("Use global filters" checked)
-function FM.UsesGlobalFilters(tab)
-    local use = FM.GetSettings().tableUseGlobal
-    return type(use) == "table" and use[tab] == true
+-- 1.78 (FRV-277): the global filters go, and nothing a character sees changes. A tab that used the global set ("Use
+-- global filters" checked, tableUseGlobal[tab]) takes its values for the options the tab has into its own set; a tab on
+-- its own set keeps it; then the global set and tableUseGlobal go. Done once for the account's table and every
+-- character's own table of every realm (R.settings[char], FRV-228), marked by db.globalFiltersGone. A character's own
+-- table read the account's value for a key it did not hold (its first read copied it): its tabs follow the account's
+-- tableUseGlobal then, and a table that held only its own tableUseGlobal gets a copy of the account's sets to merge into.
+-- A set the global values come from that is missing or broken reads as the defaults, as FM.FilterSet read it
+local GLOBAL_FILTERS_GONE = 1
+local GLOBAL_TABS = { "picks", "latest", "flips", "learn" }
+
+-- The global set's values into the sets of the tabs that used it; then the global set goes
+local function MergeGlobal(sets, use)
+    local global = FillFilterSet(CopyValue(sets.global))
+    for _, tab in ipairs(GLOBAL_TABS) do
+        if use[tab] == true then
+            local set = type(sets[tab]) == "table" and sets[tab] or {}
+            for key, tabs in pairs(FM.FILTER_TABS) do
+                if tabs[tab] then set[key] = global[key] end
+            end
+            sets[tab] = set
+        end
+    end
+    sets.global = nil
 end
 
--- The stored set by name (picks, latest, learn, global), filled in
+function FM.DropGlobalFilters(db)
+    if type(db) ~= "table" or type(db.settings) ~= "table" then return end
+    if (tonumber(db.globalFiltersGone) or 0) >= GLOBAL_FILTERS_GONE then return end
+    local account = db.settings
+    local accountUse = type(account.tableUseGlobal) == "table" and account.tableUseGlobal or {}
+    local accountSets = type(account.tableFilters) == "table" and account.tableFilters or nil
+    -- the characters' own tables first, against the account's values as they were
+    for _, r in pairs(type(db.realms) == "table" and db.realms or {}) do
+        for _, own in pairs(type(r) == "table" and type(r.settings) == "table" and r.settings or {}) do
+            if type(own) == "table" then
+                local ownUse = type(own.tableUseGlobal) == "table" and own.tableUseGlobal or nil
+                if type(own.tableFilters) ~= "table" and ownUse and accountSets and not SameValue(ownUse, accountUse) then
+                    own.tableFilters = CopyValue(accountSets)
+                end
+                if type(own.tableFilters) == "table" then MergeGlobal(own.tableFilters, ownUse or accountUse) end
+                own.tableUseGlobal = nil
+            end
+        end
+    end
+    if accountSets then MergeGlobal(accountSets, accountUse) end
+    account.tableUseGlobal = nil
+    db.globalFiltersGone = GLOBAL_FILTERS_GONE
+end
+
+-- The stored set by name (picks, latest, flips, learn), filled in
 function FM.FilterSet(name)
     local s = FM.GetSettings()
     if type(s.tableFilters) ~= "table" then
@@ -749,14 +798,89 @@ function FM.FilterSet(name)
     return set
 end
 
--- The filters a tab applies now: its own set, or the global one while it uses that, and the set's name
+-- The filters a tab applies: its own set, and the set's name (the tab's id)
 function FM.TableFilters(tab)
-    local name = FM.UsesGlobalFilters(tab) and "global" or tab
-    return FM.FilterSet(name), name
+    return FM.FilterSet(tab), tab
+end
+
+---------------------------------------------------------------- Rarities of Picks, Craft, Vendor and Flip (FRV-278)
+-- Each of the four tabs has its own selection (tableRarities[tab]: a quality set to false is unchecked; every quality
+-- is checked by default), saved like the tabs' other filters (FM.CHAR_SETTINGS). It filters the item a row is about,
+-- never its materials: the crafted item (Craft, the crafting picks), the item bought to resell (Vendor, Flip, their
+-- picks), the item listed (Stock picks). Picks applies it in its plan (trade/Picks.lua), the other tabs in ui/Table.lua
+FM.RARITY_TABS = { picks = true, latest = true, vendor = true, flips = true }
+local RARITY_ENGLISH = { [0] = "Poor", "Common", "Uncommon", "Rare", "Epic", "Legendary" }
+
+-- A quality's name as the game writes it ("Common"), the English one without it
+function FM.RarityName(quality)
+    local name = _G["ITEM_QUALITY" .. tostring(quality) .. "_DESC"]
+    if type(name) == "string" and name ~= "" and not FM.IsSecret(name) then return name end
+    return RARITY_ENGLISH[quality] or tostring(quality)
+end
+
+-- The tab's saved selection, nil while every quality is checked
+local function RaritySet(tab)
+    local all = FM.GetSettings().tableRarities
+    local set = type(all) == "table" and all[tab]
+    return type(set) == "table" and next(set) ~= nil and set or nil
+end
+
+-- Whether the tab lists items of this quality (0 Poor to 5 Legendary)
+function FM.TableRarityOn(tab, quality)
+    local set = RaritySet(tab)
+    return not (set and set[quality] == false)
+end
+
+-- A quality checked or unchecked on a tab; true when it changed
+function FM.SetTableRarity(tab, quality, on)
+    on = on and true or false
+    if not FM.RARITY_TABS[tab] or type(quality) ~= "number" or FM.TableRarityOn(tab, quality) == on then return false end
+    local s = FM.GetSettings()
+    if type(s.tableRarities) ~= "table" then s.tableRarities = {} end
+    local set = s.tableRarities[tab]
+    if type(set) ~= "table" then
+        set = {}
+        s.tableRarities[tab] = set
+    end
+    if on then set[quality] = nil else set[quality] = false end
+    return true
+end
+
+-- The item's quality is unchecked on the tab (an item whose quality is not known yet stays listed); and that quality
+function FM.TableRarityHidden(tab, key)
+    if not FM.RARITY_TABS[tab] then return false end
+    local set = RaritySet(tab)
+    if not set then return false end
+    local quality = FM.ItemQuality and FM.ItemQuality(key)
+    if type(quality) == "number" and set[quality] == false then return true, quality end
+    return false
+end
+
+-- The footer's note while a quality is unchecked: "  ·  Common hidden", "  ·  2 rarities hidden"; "" else
+function FM.TableRaritiesNote(tab)
+    if not FM.RARITY_TABS[tab] then return "" end
+    local off, first = 0, nil
+    for quality = 0, 5 do
+        if not FM.TableRarityOn(tab, quality) then
+            off = off + 1
+            first = first or quality
+        end
+    end
+    if off == 0 then return "" end
+    if off == 1 then return "  ·  " .. FM.RarityName(first) .. " hidden" end
+    return string_format("  ·  %d rarities hidden", off)
+end
+
+-- Where a tab's filters are saved, for a tooltip: the settings page's Settings scope (FRV-254) once it is known
+function FM.SavedForText()
+    local scope = FM.SettingsScope and FM.SettingsScope()
+    if scope == "char" then return "Saved for this character." end
+    if scope == "all" then return "Saved for all characters." end
+    return "Saved."
 end
 
 -- Picks' filters exclude every kind of pick (FRV-209): Exclude crafting, Exclude vendor flips and Exclude AH flips are
--- all checked in the set Picks uses, so its list shows a message in place of rows
+-- all checked in Picks' set, so its list shows a message in place of rows
 function FM.PicksAllExcluded()
     local set = FM.TableFilters("picks")
     return set.noCraft == true and set.noVendor == true and set.noFlip == true

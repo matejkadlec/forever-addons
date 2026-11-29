@@ -502,9 +502,9 @@ H.test("flip picks: Exclude dip flips keeps a Dip out of the plan, an Underprice
     H.eq(pick ~= nil and pick.flipKind, "under", "the Underpriced flip is a pick: " .. tostring(out.pickWhy and out.pickWhy["810"]))
 end)
 
--- FRV-259: the Flip tab follows "Exclude dip flips" of the set it uses (its own, or the global one while its "Use global
--- filters" is checked), apart from Picks' set; the footer says when the dips are hidden
-H.test("flip tab: Exclude dip flips hides the Dip rows, the tab's own set or the global one decides", function()
+-- FRV-259: the Flip tab follows "Exclude dip flips" of its own set (the global set is gone since 1.78, FRV-277), apart
+-- from Picks' set; the footer says when the dips are hidden
+H.test("flip tab: Exclude dip flips hides the Dip rows, the tab's own set decides", function()
     local FM, env = Load({ "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
         "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "ui/Table.lua" })
     FM.IsExcluded = function() return false end
@@ -528,10 +528,53 @@ H.test("flip tab: Exclude dip flips hides the Dip rows, the tab's own set or the
     H.eq(Kinds(), "dip,under", "its own filters: dips shown")
     FM.FilterSet("picks").noDip = true
     H.eq(Kinds(), "dip,under", "Picks' own set does not decide for the Flip tab")
-    FM.GetSettings().tableUseGlobal.flips = true
-    H.eq(Kinds(), "under", "with Use global filters the global set decides (dips excluded there by default)")
-    FM.FilterSet("global").noDip = false
-    H.eq(Kinds(), "dip,under", "the global set's value")
+end)
+
+-- FRV-278: the Rarities of Craft, Vendor and Flip. Rule: a row goes while the quality of the item it is about (the item
+-- resold, the crafted item) is unchecked on that tab, never by its materials; each tab its own selection (Picks' does not
+-- reach them); an item whose quality is not known yet stays; the footer says what is hidden, before the Shift hint
+H.test("table: Rarities hide a Flip row by its item's quality, a Craft row by its crafted item's, each tab its own", function()
+    local FM, env = Load({ "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
+        "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "ui/Table.lua" })
+    FM.IsExcluded = function() return false end
+    FM.IsFavorite = function() return false end
+    local QUALITY = { ["811"] = 1, ["812"] = 2, ["700"] = 2, ["701"] = 1, ["900"] = 1 } -- 813: not known yet
+    FM.ItemQuality = function(key) return QUALITY[key] end
+    local st = { u72 = 10000, buyers = 108, listed72 = 60, swing = 0.2, fresh = true, floor = 100 }
+    local flips = {}
+    for _, key in ipairs({ "811", "812", "813" }) do
+        local r = FM.FlipRule({ { 4000, 5 }, { 10000, 55 } }, st)
+        r.key, r.profit, r.qty, r.own, r.t, r.st = key, r.expected, 60, 0, env.clock, st
+        flips[#flips + 1] = r
+    end
+    -- two crafts whose material 900 is Common: one makes an Uncommon item, one a Common item
+    local function Craft(key)
+        return { key = key, craft = { makes = 1, prof = "lw", recipe = "Recipe " .. key }, learned = true, sell = 10000,
+            usual = 10000, cost = 1000, profit = 8500, p1g = 8.5, qty = 50, own = 0, sold12 = 10,
+            parts = { { key = "900", n = 1, unit = 1000, src = "ah" } } }
+    end
+    FM.trade = { flips = flips, crafts = { Craft("700"), Craft("701") } }
+    FM.GetSettings().tableNoOutliers = false
+    local function Keys(tab)
+        local keys = {}
+        for _, r in ipairs(FM.TableRowsOf(tab, "")) do keys[#keys + 1] = r.key end
+        table.sort(keys)
+        return table.concat(keys, ",")
+    end
+    H.eq(Keys("flips"), "811,812,813", "every quality checked: every row")
+    H.eq(Keys("latest"), "700,701", "Craft: both")
+    H.eq(FM.TableRaritiesNote("flips"), "", "nothing hidden: no note")
+    FM.SetTableRarity("flips", 1, false)
+    H.eq(Keys("flips"), "812,813", "Common unchecked on Flip: the Common row goes, the one of no known quality stays")
+    H.eq(Keys("latest"), "700,701", "Craft keeps its own selection")
+    local footer = FM.TableFooterText(2, false, "flips"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    H.eq(footer:find("  ·  Common hidden  ·  hold Shift", 1, true) ~= nil, true, "the footer says so, before the Shift hint: " .. footer)
+    FM.SetTableRarity("latest", 1, false)
+    H.eq(Keys("latest"), "700", "Common unchecked on Craft: the Common product goes, the Uncommon one of Common materials stays")
+    FM.SetTableRarity("latest", 2, false)
+    H.eq(FM.TableRaritiesNote("latest"), "  ·  2 rarities hidden", "two unchecked: their count")
+    FM.SetTableRarity("picks", 2, false)
+    H.eq(Keys("flips"), "812,813", "Picks' selection does not reach Flip")
 end)
 
 -- Review round 1 of PR 105: units of a Dip you hold buy nothing, so Exclude dip flips leaves their Stock, wait at the

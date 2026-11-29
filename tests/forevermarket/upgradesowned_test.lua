@@ -8,7 +8,7 @@
 --   * its Item cell ends in grey "(bags)" / "(bank)" / "(account bank)", Price and Cost-Benefit read green "owned" and
 --     it sorts above every Cost-Benefit, largest first; Cost-Benefit and the typical price stay the AH rows' own
 --   * its tooltip says where it is ("In your bank (last seen 2d ago)") and has no price, Cost-Benefit or time left
---   * "Owned gear" (settings.upgradeOwned, on by default) lists them; unchecked they go
+--   * "Owned" ("Owned gear" until 1.78, settings.upgradeOwned, on by default) lists them; unchecked they go
 --   * Shift+click at the AH (and the menu) buys nothing: one chat line says where it is
 
 local H = require("harness")
@@ -200,14 +200,14 @@ H.test("owned gear: owning an upgrade changes no number of the AH rows; unchecke
     local rows = Rows(FM, env)
     H.eq(Sorted(rows), "11118: 13129::own 15638: 15638:12733:own 2826:", "the same item on the AH and in your bags: two rows")
     for id, cb in pairs(before) do H.eq(Find(rows, id).cb, cb, id .. ": the same Cost-Benefit") end
-    H.eq(FM.UpgradesFilter().owned, true, "Owned gear is on by default")
+    H.eq(FM.UpgradesFilter().owned, true, "Owned is on by default")
     H.eq(FM.DEFAULTS.upgradeOwned, true, "its default")
     -- the checkbox in the filter row
     local f = env.CreateFrame()
     f.search = env.CreateFrame()
     FM.UpgradesCreateFilters(f)
     local box = f.upgradeFilters.owned
-    H.eq(Plain(box.label:GetText()), "Owned gear", "its label")
+    H.eq(Plain(box.label:GetText()), "Owned", "its label (FRV-244: \"Owned gear\" until 1.78)")
     FM.UpgradesShowFilters(f, true)
     box.GetChecked = function() return false end
     box.scripts.OnClick(box)
@@ -218,9 +218,9 @@ H.test("owned gear: owning an upgrade changes no number of the AH rows; unchecke
     box.GetChecked = function() return true end
     box.scripts.OnClick(box)
     H.eq(Sorted(Rows(FM, env)), "11118: 13129::own 15638: 15638:12733:own 2826:", "checked again: back")
-    -- Best per slot picks among the AH rows; an owned row stays
+    -- BIS (Best per slot) picks among the AH rows; an owned row stays
     FM.GetSettings().upgradeBestPerSlot = true
-    H.eq(Find(Rows(FM, env), "13129::own") ~= nil, true, "Best per slot keeps the owned rows")
+    H.eq(Find(Rows(FM, env), "13129::own") ~= nil, true, "BIS keeps the owned rows")
 end)
 
 H.test("owned gear: the same filters apply; an item for a later level shows once the range takes it in", function()
