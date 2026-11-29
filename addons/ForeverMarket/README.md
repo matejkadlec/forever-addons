@@ -2604,8 +2604,8 @@ Picks skip).
   plan with the Dip pick again keeps it while units were bought since, else starts it anew), z = the Dip's target
   price (95% of the usual price), p = the rule's chance, h = its hours, b = `true` once you bought out an auction of
   the item after t (scan/Search.lua: those buyouts are counted only for the session; a commodity's purchases are in
-  `buys`). An entry goes 48 hours after t (with the next plan), and so does one keyed by the item alone (1.76.0 to
-  1.76.3); none = no key
+  `buys`). An entry goes 48 hours after t (with the next plan); one keyed by the item alone (1.76.0 to 1.76.3) is
+  moved to its `key@character` with the next plan or buyout; none = no key
 * `setPicks` (1.57, FRV-188) `{ [character] = { [key] = { key, n, from, pos, extra, since, at, held, held0, got, gotPlan } } }`: the
   picks whose amount you set, per character: your number, the candidate's kind (`craft`, `vendor`, `flip`), its place
   in its section (in the plan, or out of scope with `extra`), the plan time a craft's crafts count from, when it was

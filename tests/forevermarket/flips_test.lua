@@ -437,8 +437,14 @@ H.test("flip picks: units bought for a Dip pick wait at its target after the ite
     ladder = { { 9600, 20 } }
     local _, out = Pass({})
     H.eq(out.pickWhy["810"], "the price is back at the Dip's target: list them", "back at 95s")
-    -- 48 hours after the plan: ordinary stock, and the entry goes with the next plan
+    -- an entry of 1.76.0 to 1.76.3 (keyed by the item alone) is moved to its key@character, not dropped (review round
+    -- 3 of PR 109: those builds were synced into the game)
     ladder = { { 8000, 20 } }
+    FM.R().dipWaits = { ["810"] = { c = FM.PlayerName(), t = planAt, z = 9500, p = 0.9, h = 5, b = true } }
+    pick = Pass({})
+    H.eq(pick ~= nil and FM.PickKind(pick), "swait", "the old entry still gives the Stock, wait")
+    H.same({ FM.R().dipWaits["810"], FM.R().dipWaits[id] and FM.R().dipWaits[id].k }, { nil, "810" }, "moved to its new key")
+    -- 48 hours after the plan: ordinary stock, and the entry goes with the next plan
     env.clock = planAt + 48 * 3600 + 60
     H.eq(Pass({}), nil, "after 48 hours: no Stock, wait")
     H.eq(FM.R().dipWaits, nil, "the entry is gone")

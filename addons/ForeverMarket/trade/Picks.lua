@@ -2541,6 +2541,7 @@ local function Candidates(out, why)
     local flipRow = {}
     for _, row in ipairs(out.flips or EMPTY) do flipRow[row.key] = true end
     local dips = FM.R().dipWaits
+    FM.MendDipWaits(dips)
     local me = FM.PlayerName()
     for _, e in pairs(type(dips) == "table" and not P.filters.noFlip and dips or EMPTY) do
         local key = type(e) == "table" and e.k or nil
@@ -3421,6 +3422,24 @@ function COUNT.Reading(c, pick)
     return { gold = gold, score = math_max(0, pick.score or 0), min = least }
 end
 
+-- R.dipWaits entries of 1.76.0 to 1.76.3 (FRV-248), keyed by the item alone without k: moved to their key@character
+-- (review round 3 of PR 109: builds that wrote them were synced into the game); one already there wins
+function FM.MendDipWaits(dips)
+    if type(dips) ~= "table" then return end
+    local old = {}
+    for id, e in pairs(dips) do
+        if type(id) == "string" and type(e) == "table" and e.k == nil and type(e.c) == "string" then old[#old + 1] = id end
+    end
+    for _, id in ipairs(old) do
+        local e = dips[id]
+        dips[id] = nil
+        if not id:find("@", 1, true) and dips[id .. "@" .. e.c] == nil then
+            e.k = id
+            dips[id .. "@" .. e.c] = e
+        end
+    end
+end
+
 -- The state of one pass (P) from its context: the view, the sources, your listings, the Picks filters and the budget
 -- over the picks the plan has at most. Returns the budget (funds, with whose gold) and the gold. A plan made again after
 -- an edit (FRV-188, FM.ReplanPicks) is made as of the plan's own moment: ctx.asOf (its time: purchases and crafts since
@@ -4035,8 +4054,9 @@ function FM.ComputePicks(out, ctx, done)
         local remembered, rememberErr = pcall(function()
             local r, me = FM.R(), FM.PlayerName()
             local dips = type(r.dipWaits) == "table" and r.dipWaits or {}
+            FM.MendDipWaits(dips)
             for id, e in pairs(dips) do
-                -- 48 hours old, or of the format before (keyed by the item alone): gone
+                -- 48 hours old, or one that could not be mended: gone
                 if type(e) ~= "table" or type(e.t) ~= "number" or type(e.k) ~= "string" or P.now - e.t >= 48 * 3600 then
                     dips[id] = nil
                 end
