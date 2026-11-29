@@ -4001,15 +4001,17 @@ function FM.ComputePicks(out, ctx, done)
         -- FRV-243: the picks that took the empty places' gold (by key: the share that did not pay for them), and the
         -- candidates refused for their share that are no pick with it either (the gold of the empty places); a later
         -- pass carries the first pass's on
+        -- got: the plan's picks that took their place so in this pass (their tooltip says so); no: never a plan pick
+        -- (review round 1 of PR 109: one judged so in an earlier pass can be an ordinary pick of this one)
+        local got, no = {}, {}
+        for key, g in pairs(wide.no) do no[key] = g end
         local carried = ctx.again and ctx.again.wide
-        if carried then
-            for key, g in pairs(carried.got) do if not wide.got[key] then wide.got[key] = g end end
-            for key, g in pairs(carried.no) do if not wide.no[key] and not wide.got[key] then wide.no[key] = g end end
+        for key, g in pairs(carried and carried.no or EMPTY) do if not no[key] then no[key] = g end end
+        for _, p in ipairs(plan) do
+            no[p.key] = nil
+            if p.wideShare then got[p.key] = p.wideShare end
         end
-        for _, p in ipairs(picks) do
-            if p.extra then wide.got[p.key] = nil end
-        end
-        out.pickWide = (next(wide.got) or next(wide.no)) and wide or nil
+        out.pickWide = (next(got) or next(no)) and { got = got, no = no } or nil
         -- the flips you hid that this plan held back (FRV-193): each step judges every candidate again, with the gold and
         -- the units earlier picks take gone, so a flip held back in one step can be a pick in another (review round 2 of
         -- PR 79): one the plan shows is none
