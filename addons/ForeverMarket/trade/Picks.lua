@@ -1262,8 +1262,9 @@ end
 local function WhenText(t)
     local days = DayOf(t) - P.today
     local clock = date("%H:%M", t)
-    if days <= 0 then return clock .. " today" end
+    if days == 0 then return clock .. " today" end
     if days == 1 then return clock .. " tomorrow" end
+    if days == -1 then return clock .. " yesterday" end -- a past time (FRV-248: the plan of a Dip pick)
     return clock .. " on " .. date("%d.%m.", t)
 end
 
