@@ -1841,7 +1841,8 @@ The last tab of the group "what next" (Learn, Farm, Upgrades; Profit is the last
   "1-20 of 214 upgrades  ·  scored with Pawn's scale Hunter: Marksmanship" ("1-20 of 530 items" while Upgrade is
   unchecked, 1.78)
 * **Row tooltip:** the item's own tooltip (Pawn adds its lines to it), then the price ("the cheapest of 3 listed"),
-  "Upgrade: 30% over [what you wear]" or "fills an empty slot", the scale, Cost-Benefit with the Pawn points gained and
+  "Upgrade: 30% over [what you wear]" (the item's link; until 1.78.2 Pawn's raw item string, "item:11913::::...") or
+  "fills an empty slot", the scale, Cost-Benefit with the Pawn points gained and
   the typical price of the list it counts against, the time left when scanned and the snapshot's age, a red "Requires
   level 48" above your level. Hold Shift to see the item you wear beside it
 * **Clicks:** a click searches the item at the AH; Alt+click makes the tooltip a sticky window; Ctrl+click tries the

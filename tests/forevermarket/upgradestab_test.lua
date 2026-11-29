@@ -628,6 +628,12 @@ H.test("upgrades tab: what gear would replace: one slot, the weaker of two, a tw
     H.same({ FM.UpgradeReplaced("INVTYPE_HOLDABLE", MM) }, { 60, "[Two-hander]" }, "so does an off-hand item")
     H.same({ FM.UpgradeReplaced("INVTYPE_2HWEAPON", MM) }, { 60, "[Two-hander]" }, "a two-hander the two-hander")
     H.eq(FM.UpgradeReplaced("INVTYPE_HEAD", MM), nil, "an empty slot: nothing replaced")
+    -- the tooltip's "over ...": Pawn's unenchanted item string shown as the item's link (it showed as the raw string)
+    local raw = "item:15638::::::::53:1485::11::::::"
+    H.eq(FM.UpgradeReplacedText(raw), "|cff1eff00|H" .. raw .. "|h[Formidable Shoulder Pads]|h|r", "Pawn's item string: the item's link")
+    H.eq(FM.UpgradeReplacedText("item:99999::::::::53"), "what you wear", "an item the client does not know: no raw string")
+    H.eq(FM.UpgradeReplacedText("|cff1eff00|Hitem:1|h[A]|h|r"), "|cff1eff00|Hitem:1|h[A]|h|r", "a link as it is")
+    H.eq(FM.UpgradeReplacedText(nil), "what you wear", "nothing known")
     worn[12] = nil
     FM.ResetUpgrades() -- as an equipment change does
     H.eq(FM.UpgradeReplaced("INVTYPE_FINGER", MM), nil, "a ring slot empty: nothing replaced (an upgrade for Pawn)")

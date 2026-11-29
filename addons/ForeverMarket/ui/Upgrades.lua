@@ -523,6 +523,22 @@ function FM.UpgradeSpecName(localized, classNames)
     return localized
 end
 
+-- What an upgrade replaces, for the tooltip: a link as it is; Pawn's unenchanted item string ("item:11913::::::::53:
+-- 1485::11::::::", PawnIsItemAnUpgrade's ExistingItemLink) as the item's link from the client (FRV-244: it showed as that
+-- string); "what you wear" while neither is known
+local function ReplacedText(replaces)
+    if type(replaces) ~= "string" or replaces == "" then return "what you wear" end
+    if replaces:find("|H", 1, true) then return replaces end
+    if replaces:find("^item:%d") and C_Item and C_Item.GetItemInfo then
+        local ok, name, link = pcall(C_Item.GetItemInfo, replaces)
+        if ok and type(link) == "string" and link ~= "" and not FM.IsSecret(link) then return link end
+        if ok and type(name) == "string" and name ~= "" and not FM.IsSecret(name) then return name end
+        return "what you wear"
+    end
+    return replaces
+end
+FM.UpgradeReplacedText = ReplacedText -- for the tests
+
 -- The tab's own lines of a row's tooltip, with AddLine only, so a sticky window's recorder takes them too (FRV-80);
 -- withTitle: the row's name first (a sticky window, where the item's own tooltip is not shown)
 function FM.UpgradeTooltipLines(tip, row, withTitle)
@@ -560,13 +576,13 @@ function FM.UpgradeTooltipLines(tip, row, withTitle)
     elseif row.noUp then
         -- gear that is no upgrade, listed with Upgrade unchecked (FRV-244)
         Line(tip, "Upgrade", GREY .. "none: " .. Plain(FM.UpgradePctText(row)) .. " against "
-            .. (type(row.replaces) == "string" and row.replaces or "what you wear") .. "|r")
+            .. ReplacedText(row.replaces) .. "|r")
     elseif row.noUpgrade then
         Line(tip, "Upgrade", GREY .. "none: it does not beat what you wear, or your class cannot use it|r")
     elseif row.scoring then
         Line(tip, "Upgrade", GREY .. "not scored yet|r")
     else
-        Line(tip, "Upgrade", Plain(FM.UpgradePctText(row)) .. " over " .. (type(row.replaces) == "string" and row.replaces or "what you wear"))
+        Line(tip, "Upgrade", Plain(FM.UpgradePctText(row)) .. " over " .. ReplacedText(row.replaces))
     end
     local scale = ScaleText()
     if scale and not (row.notListed or row.unscored) then Line(tip, "Scored with", scale .. " (Pawn)") end
