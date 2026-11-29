@@ -436,3 +436,21 @@ H.test("set picks: a vendor resell set again after it was bought keeps what it h
     local v = PickOf(out, "301")
     H.same({ v and v.amount, v and v.amountSet }, { 6, true }, "still your 6 in the plan made again")
 end)
+
+-- FRV-250, review round 2 of PR 108: a plan of all your gold with a set pick still to come: the plan's own picks before
+-- it leave what your number needs with its deposit, so the plan's purchases and deposits stay within your gold
+H.test("set picks: with all your gold planned, the picks before your number leave its gold and its deposit", function()
+    local FM, env = Setup()
+    local s = FM.GetSettings()
+    s.tableInvestAmount, s.tableInvestPicks = 100 * G, 2 -- the budget is all of your 100g
+    local out = NewPlan(FM, env, Rows())
+    -- the deposits (the fallback: 4% of the listing price, 64s a unit at 16g) already come out of your gold
+    H.eq(Shape(out), "201 5, 202 4, x203 5", "the plan: X 5, Y 4")
+    H.same({ Set(FM, env, "202", 6) }, { true }, "Y set to 6, 60g")
+    H.eq(PickOf(out, "202").amount, 6, "your 6")
+    H.eq(out.pickNeed + out.pickDeposits <= 100 * G, true, string.format("purchases %d + deposits %d within the 100g",
+        out.pickNeed, out.pickDeposits))
+    -- X before it: 100g less Y's 60g and its deposit leave 36g 28s, 3 crafts with their deposits (the 40g share alone
+    -- would buy 4, and the plan would need more than the 100g)
+    H.eq(PickOf(out, "201").amount, 3, "X leaves Y's gold and its deposit: 3")
+end)

@@ -2504,7 +2504,8 @@ end
 -- Why a pick is none when its deposit does not fit in your gold left (FRV-250); the start tells it from the others
 local DEPOSIT_SHORT = "your gold left"
 local function DepositShort(dep)
-    return string_format("%s (%s) does not pay for it with the deposit of its listing (%s)", DEPOSIT_SHORT, M(math_max(0, P.goldLeft)), M(dep))
+    return string_format("%s (%s) does not pay for it with the deposit of its listing (%s)", DEPOSIT_SHORT,
+        M(math_max(0, P.goldLeft - (P.goldAhead or 0))), M(dep))
 end
 local function IsGoldShort(reason)
     return reason ~= nil and (reason == NoGold() or string_sub(reason, 1, #DEPOSIT_SHORT) == DEPOSIT_SHORT)
@@ -2528,18 +2529,20 @@ local function Evaluate(c)
     if not pick then return pick, reason end
     -- the deposit of its listing (FRV-250): without "Allow picks budget over current gold" what a pick buys and its
     -- deposit fit in the gold the plan has left (P.goldLeft: your gold less what the picks before it buy and their
-    -- deposits), so a plan of 100% never needs more gold than you have when you post. A pick over it is judged again
-    -- with that much less gold; none when it still does not fit
+    -- deposits; less too what your set picks still to come need with their deposits, P.goldAhead, review round 2 of
+    -- PR 108), so a plan of 100% never needs more gold than you have when you post. A pick over it is judged again with
+    -- that much less gold; none when it still does not fit
     local dep = ListingDeposit(pick)
-    if dep > 0 and (pick.invest or 0) + dep > P.goldLeft and not GoldFree(c, pick) then
+    local room = P.goldLeft - (P.goldAhead or 0)
+    if dep > 0 and (pick.invest or 0) + dep > room and not GoldFree(c, pick) then
         local perPick, left = P.perPick, P.budgetLeft
-        P.perPick = math_max(0, math_min(perPick, P.goldLeft - dep))
-        P.budgetLeft = math_max(0, math_min(left, P.goldLeft - dep))
+        P.perPick = math_max(0, math_min(perPick, room - dep))
+        P.budgetLeft = math_max(0, math_min(left, room - dep))
         local noGold = NoGold()
         local ok, again, why = pcall(EvaluateKind, c)
         P.perPick, P.budgetLeft = perPick, left
         if not ok then error(again, 0) end
-        if again and (again.invest or 0) + ListingDeposit(again) > P.goldLeft then again, why = nil, nil end
+        if again and (again.invest or 0) + ListingDeposit(again) > room then again, why = nil, nil end
         if not again then
             if why == nil or why == noGold then return nil, DepositShort(dep) end
             return nil, why
@@ -3295,6 +3298,7 @@ local function StartPass(ctx)
     -- Gold of all characters), or no limit with "Allow picks budget over current gold" (the plan is sized as if you
     -- had the budget)
     P.goldLeft = funds.over and math.huge or math_max(0, tonumber(funds.gold) or tonumber(gold) or 0)
+    P.goldAhead = 0 -- what your set picks still to come need with their deposits (Step sets it, review round 2 of PR 108)
     local slots = tonumber(s.tableInvestPicks)
     P.slots = slots and math_max(1, math_min(MAX_PICKS, math_floor(slots))) or PICK_SLOTS
     -- the places this pass shares the budget over (FRV-240): Y, or for a plan planned again the places the pass before
@@ -3476,6 +3480,7 @@ function FM.ComputePicks(out, ctx, done)
     -- scope judged on their own, and what each one in the plan needs on its own (reserved: the gold the plan keeps for it
     -- until its place comes, so a number you raise takes budget from every other pick, one you lower gives it back)
     local setChosen, setExtra, reserved, setNext = {}, {}, {}, 1
+    local reservedGold = {} -- the same with its listing's deposit: the gold the plan's own picks leave it (FRV-250)
     if setIn[1] or setOut[1] then
         Shares(0, 0)
         Look()
@@ -3490,6 +3495,7 @@ function FM.ComputePicks(out, ctx, done)
         for i, c in ipairs(setIn) do
             local pick = SetPick(c)
             reserved[i] = pick and math_max(0, pick.invest or 0) or 0
+            reservedGold[i] = pick and math_max(0, (pick.invest or 0) + (pick.deposit or 0)) or 0
         end
     end
     -- the gold your set picks still to come keep, and how many they are
@@ -3498,12 +3504,19 @@ function FM.ComputePicks(out, ctx, done)
         for i = setNext, #setIn do gold = gold + reserved[i] end
         return gold, #setIn - setNext + 1
     end
+    -- the gold they need with their deposits, which the plan's own picks before them leave (FRV-250)
+    local function AheadGold()
+        local gold = 0
+        for i = setNext, #setIn do gold = gold + (reservedGold[i] or 0) end
+        return gold
+    end
     -- the next set pick in its place, after the picks before it: they keep the materials they take in the plan (FRV-154's
     -- rule; one may have crafted with them since), your number takes what is left of them
     local function PlaceSet()
         local c = setIn[setNext]
         setNext = setNext + 1
         Shares(0, 0)
+        P.goldAhead = 0 -- your number is not held to the gold (GoldFree)
         local pick, reason = SetPick(c)
         if pick then
             Commit(pick, #chosen + 1)
@@ -3529,6 +3542,7 @@ function FM.ComputePicks(out, ctx, done)
         -- the plan's own picks (the first pass: one pick's share of all)
         local gold, ahead = Ahead()
         Shares(gold, ahead)
+        P.goldAhead = AheadGold()
         local best = Look()
         if best and #chosen + ahead < P.places and P.budgetLeft - gold > 0 then
             -- one pick per item

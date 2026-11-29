@@ -1017,7 +1017,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     line, and a saved amount above your gold now shows in orange while it counts, which the row's tooltip says. The
     plan pays the deposits of its listings from your gold too (1.75, FRV-250; until then 10% of your gold stayed free
     for them): without "Allow picks budget over current gold" what a pick buys and its 8h deposit fit in the gold the
-    picks before it left, else it is judged again with that much less, and a pick whose deposit you cannot pay (units
+    picks before it left, less what the picks whose amount you set still need after it with their deposits, else it is
+    judged again with that much less, and a pick whose deposit you cannot pay (units
     you hold) is none, "your gold left (2c) does not pay for it with the deposit of its listing (3c)". A pick's tooltip
     names its "Deposit", the summary's tooltip the plan's "Deposits"; Invest and the budget stay what the picks buy. Both checked,
     the settings panel's "% + manual invest logic" decides (`tableInvestLogic`): "Both must apply" (default) = within
