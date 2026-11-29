@@ -20,7 +20,7 @@ local checkboxes = {}
 local inputs = {}
 local infoText
 -- the controls that belong to a part (FRV-253: greyed while it is off) or to a checkbox above them (FRV-251:
--- "Deep scan again" while "Deep scan automatically" is off): { controls, part, parent, label, texts, fade }
+-- "Deep scan again" while "Deep scan automatically" is off): { controls, part, parent, label, texts, fade, checkbox }
 local dependents = {}
 
 local function GetCategoryID(category)
@@ -329,13 +329,15 @@ local function PercentInput(label, text, settingKey, suffix)
     return WireInput(input, function() return FM.SettingClamp(settingKey, box:GetText()) end)
 end
 
--- A control greyed or not: its part of the AddOn on (FRV-253) and the checkbox it depends on checked (FRV-251)
+-- A control greyed or not: its part of the AddOn on (FRV-253) and the checkbox it depends on checked (FRV-251). Only a
+-- checkbox's label gets the grey font (UICheckButtonTemplate has no disabled font); a button and a dropdown grey their
+-- own text when disabled (UIPanelButtonTemplate's disabled font, WowStyle1DropdownTemplate's OnDisable)
 local function ShowEnabled(d, settings)
     local on = (not d.part or FM.PartEnabled(d.part)) and (not d.parent or settings[d.parent] == true)
     local font = on and "GameFontHighlight" or "GameFontDisable"
     for _, control in ipairs(d.controls) do
         if control.SetEnabled then control:SetEnabled(on) end
-        if control.Text and control.Text.SetFontObject then control.Text:SetFontObject(font) end
+        if d.checkbox and control.Text and control.Text.SetFontObject then control.Text:SetFontObject(font) end
         if d.fade then control:SetAlpha(on and 1 or 0.45) end
     end
     if d.label then d.label:SetFontObject(font) end
@@ -495,7 +497,7 @@ function FM.RegisterSettingsPanel()
         CheckTip(checkbox, option.label, option.tip)
         checkboxes[#checkboxes + 1] = checkbox
         if option.part or option.parent then
-            dependents[#dependents + 1] = { controls = { checkbox }, part = option.part, parent = option.parent }
+            dependents[#dependents + 1] = { controls = { checkbox }, part = option.part, parent = option.parent, checkbox = true }
         end
     end
 
