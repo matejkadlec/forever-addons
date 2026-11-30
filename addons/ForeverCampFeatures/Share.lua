@@ -88,7 +88,7 @@ local blockedCall
 local channelChanges = 0
 -- The last join has not been seen yet: when it still is not there at the next check, the next try waits
 local freshJoin = false
--- Moves of the channel behind the player's channels tried this session (counted again from his own change)
+-- Moves of the channel behind the player's channels tried since it was last behind them (or his own change)
 local placeTries = 0
 -- Why the channel is not joined or had to be left (a key of L), nil while nothing stands in the way
 local channelProblem
@@ -258,6 +258,8 @@ end
 local function PlaceChannel(id)
     local _, last = OtherChannels(id)
     if id > last then
+        -- behind them: the last move took, only moves that fail one after another count toward the limit
+        placeTries = 0
         return true
     end
     if not CanSwap() or placeTries >= MAX_JOIN_TRIES then

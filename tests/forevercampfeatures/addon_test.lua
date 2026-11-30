@@ -620,6 +620,19 @@ H.test("the channel (FRV-287): on a free number between the player's channels it
     H.same(seen.swaps, { "4<>8" }, "one swap")
 end)
 
+H.test("the channel (FRV-287): moves that take never run out, however many channels join behind it", function()
+    local _, env, seen = Load()
+    -- each round a channel joins on the number right after the AddOn's (numbers 6, 8, 10, ... up to 18)
+    for round = 1, 7 do
+        local before = env.channel
+        env.others[before + 1] = "late" .. round
+        env.FireEvent("CHANNEL_UI_UPDATE")
+        env.FlushTimers()
+        H.eq(env.channel, before + 2, "behind the newest channel, round " .. round)
+    end
+    H.eq(#seen.swaps, 7, "one swap each")
+end)
+
 H.test("the channel (FRV-287): a move that does not take is tried 5 times, then the channel is left", function()
     local _, env, seen = Load({ channels = { [1] = "General", [3] = "LookingForGroup" }, swapIgnored = true })
     H.eq(#seen.swaps, 5, "five tries")
