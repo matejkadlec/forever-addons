@@ -2239,10 +2239,11 @@ local function EvaluateFlip(c)
     end
     local sell = f and f.sell or (whole and whole.sell) or row.sell
     -- Picks' batch (FRV-103): not the size of a flip, but its confidence and the units of it you hold that go with the
-    -- buy; "too few scans with sales of it yet" says its buyers are not known
+    -- buy, one at least (a commodity's first batch can be under one unit: review round 1 of PR 112); "too few scans with
+    -- sales of it yet" says its buyers are not known
     local b, noBatch = Batch(row, d, sell * (1 - AH_CUT) - cheapest, Deposit8(row.key, sell), room, want)
     if not b then return nil, noBatch end
-    local held = heldDip or math_min(heldAll, math_max(0, b.batch))
+    local held = heldDip or math_min(heldAll, math_max(1, b.batch))
     -- a flip you hid (FRV-193): no pick while it buys the listings the hidden one bought
     local levels = f and FlipLevels(left, f.top) or nil
     if levels and FlipHidden(row.key, levels) then return nil, "hidden by you (Hide this pick) until its listings change" end
@@ -2300,8 +2301,6 @@ local function EvaluateFlip(c)
             end
             return StockPick(c, under, held, heldAll, d, room, b, cheapest, conf, notes, w)
         end
-        -- units you hold that your listings leave no room for (Picks' batch): that is the reason
-        if heldAll > 0 and not want then return nil, BatchShort(b, room, 1) end
         if n < 1 then return nil, NoGold() end
         if dip then return nil, "a dip pick of this gold earns no margin (" .. tostring(fWhy) .. ")" end
         -- the units of others under the list price that this pick cannot buy
@@ -3614,6 +3613,17 @@ end
 -- (FRV-240): this function once more, a frame later, with ctx.again = { pass, places (the places it filled), keep (its
 -- picks that could not use more), short (why the first pass had fewer picks than Y) }; done() runs after the last pass
 function FM.ComputePicks(out, ctx, done)
+    -- FRV-282: the plan picks of the plan shown (FM.trade) before this plan is made, for out.pickLeft; read once, in the
+    -- first pass (a later pass's ctx inherits it), and copied: a plan made again after an edit writes into FM.trade
+    -- itself (review round 1 of PR 112)
+    if ctx.beforePicks == nil then
+        local shown = type(FM.trade) == "table" and type(FM.trade.picks) == "table" and FM.trade.picks or nil
+        local list = {}
+        for _, p in ipairs(shown or EMPTY) do
+            if type(p) == "table" and not p.extra and type(p.key) == "string" then list[#list + 1] = p.key end
+        end
+        ctx.beforePicks = shown and list or false
+    end
     local funds, gold = StartPass(ctx)
     out.pickGold = gold
     out.pickFunds = funds -- the summary line and its tooltip: which budget, whose gold
@@ -4103,26 +4113,25 @@ function FM.ComputePicks(out, ctx, done)
         -- a pick out of scope made again on its own, FM.RemakeExtra, takes the same)
         out.pickPlaces, out.pickShare = P.places, P.readShare
         out.pickWhy = why
-        -- FRV-282: the picks of the plan shown before (FM.trade) that this plan no longer has, each with why (the
-        -- summary says so: a plan made again, also by Auto-refresh, never drops picks silently). The plan's own picks,
-        -- not those out of scope; FM.trade is the plan shown until FM.ComputeTrade shows this one
-        local before = FM.trade
-        if type(before) == "table" and before ~= out and type(before.picks) == "table" then
+        -- FRV-282: the plan picks of the plan shown before (ctx.beforePicks, read at the first pass) that this plan no
+        -- longer has, each with why (the summary says so: a plan made again, by Auto-refresh or an edit, never drops
+        -- picks silently)
+        local gone = {}
+        if ctx.beforePicks then
             local inPlan, outScope = {}, {}
             for _, p in ipairs(plan) do inPlan[p.key] = true end
             for _, p in ipairs(picks) do
                 if p.extra then outScope[p.key] = true end
             end
-            local gone = {}
-            for _, p in ipairs(before.picks) do
-                if type(p) == "table" and not p.extra and type(p.key) == "string" and not inPlan[p.key] then
-                    gone[#gone + 1] = { key = p.key, why = why[p.key]
-                        or (outScope[p.key] and "out of scope now: other picks earn more per gold")
+            for _, key in ipairs(ctx.beforePicks) do
+                if not inPlan[key] then
+                    gone[#gone + 1] = { key = key, why = why[key]
+                        or (outScope[key] and "out of scope now: other picks earn more per gold")
                         or "no candidate of the plan now (not on the Craft, Vendor or Flip tab)" }
                 end
             end
-            out.pickLeft = gone[1] and gone or nil
         end
+        out.pickLeft = gone[1] and gone or nil
         -- FRV-243: the picks that took the empty places' gold (by key: the share that did not pay for them), and the
         -- candidates refused for their share that are no pick with it either (the gold of the empty places); a later
         -- pass carries the first pass's on

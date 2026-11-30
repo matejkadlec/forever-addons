@@ -1133,7 +1133,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     room = cap - your listings, on all your characters (what you hold of the item is the pick's own and takes its
     room with the new units). A room under one craft (the recipe's "makes") or one unit is no pick, and the row says why ("you list 10
     already (last seen 1h ago): the cap is 7 (25% of C/24h 28)", "too little circulation: ...", "circulation not known yet"). It holds
-    for crafts, recipes to learn, vendor resells and flips, in the plan and in "Also good, but out of scope", and it
+    for crafts, recipes to learn and vendor resells, in the plan and in "Also good, but out of scope" (a flip's size is
+    the flip rule's since 1.79, FRV-280: the room no longer cuts or refuses it, see Picks' flip paragraph), and it
     is an input of the plan: the gold a smaller pick leaves goes to the next ones. The pick tooltip's "Room on the AH"
     section has the batch lines (above), then "C/24h 43, cap 11 (25%), you list 0 -> make 11" and where "you list"
     comes from. A commodity's first batch (1.31, FRV-71) is at most the settings panel's "first batch of a commodity
@@ -1489,7 +1490,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     Dip's buy was still there in 52%. A row whose prices are 15 minutes old (Underpriced, Buy-out) or an hour (Dip), counted from
     its snapshot or a newer AH search of its item that still shows its buy (`FM.FlipStale`), is grey with "prices from 18:52" after the item's
     name, stays clickable and is no Flip pick; from 15 minutes on a line above the header says it for the whole tab
-    ("Prices are 25m old (from 18:52): Underpriced rows grey, ...", `FLIP_STALE`)
+    ("Prices are 25m old (from 18:52): Underpriced and Buy-out rows grey, ...", `FLIP_STALE`)
   * The actions stay: a click searches the item at the AH, Shift+click snipes the buy at its "up to" price
     (`FM.SnipeFromTable`), Alt+click the sticky tooltip, the right-click menu
   **An item vendors sell is never an AH flip** (1.63, FRV-233; the report: Balanced Throwing Dagger as pick #1, "Buy 3
@@ -2972,18 +2973,20 @@ by mail and how many you sold per day you had it listed (and that as a share of 
 own pace Picks planned with until 1.39 (since 1.40 its batch comes from your proven listings, FRV-103); at the end
 the median share of C/24h you sold, for items sold per auction and for commodities.
 
-`flips` (1.73, FRV-139) measures the Flip rule of FRV-135 again on the days your saved variables hold, the analysis
-behind its constants (FRV-137; the Confluence page [ForeverMarket Flip: the strategies and the rule (Underpriced,
-Dip), with the backtest](https://envelopment.atlassian.net/wiki/spaces/~712020b06cd5a60c92413493fad43098103a66/pages/24641538)).
+`flips` (1.73, FRV-139) measures the Flip rule of FRV-135 and FRV-279 again on the days your saved variables hold, the
+analysis behind its constants (FRV-137, FRV-274; the Confluence page [ForeverMarket Flip: the strategies and the rule
+(Underpriced, Buy-out, Dip), with the backtest](https://envelopment.atlassian.net/wiki/spaces/~712020b06cd5a60c92413493fad43098103a66/pages/24641538)).
 `flip_rule` is `FM.FlipRule` rule for rule, held to the same cases by `tests/tools/test_flip_rule.py`
 (`tests/fixtures/flip_cases.txt`). It says which days the records cover and prints:
-- per strategy and kind (items, commodities): the rows (Underpriced on each full ladder: the last scan of the file
-  and of each `--older` copy; Dip on the hourly records, their ladders estimated from the record stats, one dip of an
+- per strategy and kind (items, commodities): the rows (Underpriced and Buy-out on each full ladder: the last scan of
+  the file and of each `--older` copy; Dip on the hourly records, their ladders estimated from the record stats, one dip of an
   item at a time), the gold they need, their Expected, and the backtest of those with 24 hours of records after:
   the units the sale simulator sells (the buyers of the records, undercuts in front of the listing) and its gold, the
   share of rows with a gain, the strict count (three 8h listings, each at the robust price then less 1c, what is
   left at half its price) and the worst tenth
-- for dips: back at 95% of usual within 8h / 24h / 48h and the median hours, against the rule's wait cells
+- for dips: back at 95% of usual within 8h / 24h / 48h and the median hours, by the units of others under the target
+  (up to 8 hours of buyers, 8 to 24 hours: FRV-279's depth), against the rule's wait cells `FLIP.WAIT`; measuring the
+  constants FRV-279 added (the Buy-out's two batches, the depth, the cells) is FRV-281
 - each constant (margin, buyers a day, days of stock, swing, cap, dip line) with the strict count's gold of each
   value and the best one on the data at hand, so a change of the market shows (`--no-sweeps` leaves this slow part
   out)

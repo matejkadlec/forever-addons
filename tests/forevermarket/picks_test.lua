@@ -521,6 +521,30 @@ H.test("flip picks: a commodity whose first batch is under one unit is a pick of
     H.eq(Reason(pick, "The buy is every cheap unit under the listing that stays: 6") ~= nil, true, "Underpriced's size")
 end)
 
+-- Review round 1 of PR 112: units you hold of a commodity whose Picks batch is under one unit still go with the buy
+-- (one at least), and a short share is never refused with the first batch, which is no reason for a flip
+H.test("flip picks: a unit you hold of a commodity with a first batch under one unit goes with the buy", function()
+    local function Pass(gold, settings)
+        local FM, env = Setup({ ["106"] = 27 }, settings, gold)
+        FM.ItemStacks = function(key) return key == "106" end
+        FM.Owned = function(key) if key == "106" then return 1, 1, 1, 1 end return 0, 0, 0, 0 end
+        local ladder = { { 1094, 6 }, { 3200, 25 } }
+        local st = { commodity = true, u72 = 1682.5, u8d = 1847, buyers = 394.0799, listed72 = 305.5, swing = 0.529,
+            fresh = true, dep8 = 129.5 }
+        local row = FM.FlipRule(ladder, st)
+        row.key, row.st, row.usual, row.qty, row.own, row.sold12 = "106", st, row.U, 31, 0, 10
+        local out = { flips = { row } }
+        return Compute(FM, env, out, View({ ["106"] = { ladder = ladder, qty = 31, own = 0 } }))["106"], out
+    end
+    local pick, out = Pass(30000)
+    H.eq(pick ~= nil, true, "a pick, not " .. tostring(out.pickWhy and out.pickWhy["106"]))
+    H.same({ pick.invest, pick.held, pick.listUnits }, { 6 * 1094, 1, 7 }, "all 6 bought, the one you hold listed with them")
+    -- 40s of gold for Picks 1: the share does not pay for the 6; never "a first batch is <1"
+    pick, out = Pass(4000, { tableInvestPicks = 1, tableInvestPct = 100 })
+    local why = Uncolored(pick and "" or tostring(out.pickWhy["106"]))
+    H.eq(why:find("first batch", 1, true), nil, "no first batch in the reason: " .. why)
+end)
+
 -- A commodity in a dip: 30 at 70s and 50 at 80s, usual 1g, 240 buyers a day: one listing (4) bought, 76 of others under
 -- the 95s target (7.6 hours of buyers: 93% back within 2 days); no wall of the real market, so no Underpriced flip with
 -- a number you set either. Its margin at the target is 29% of the 70s, its Expected 8.8%
@@ -628,6 +652,15 @@ H.test("picks: a plan made again after a search keeps the picks whose listings a
     local third = { flips = Rows282(FM) }
     Compute(FM, env, third, view)
     H.eq(third.pickLeft, nil, "nothing left this time")
+    -- review round 1 of PR 112: a plan made again after an edit writes into the plan shown itself (FM.ReplanPicks):
+    -- what it drops is named, and an earlier line does not stay
+    FM.trade = third
+    FM.live["5002"] = { t = env.clock - 5, ladder = { { 8000, 9 }, { 10000, 1 } }, qty = 10 }
+    third.flips = Rows282(FM)
+    Compute(FM, env, third, view)
+    H.same({ #(third.pickLeft or {}), third.pickLeft and third.pickLeft[1].key }, { 1, "5002" }, "the Talisman left, named")
+    Compute(FM, env, third, view)
+    H.eq(third.pickLeft, nil, "made again once more: the line goes")
 end)
 
 -- Rule (FRV-99): the place filter of Picks (Continent, Zone) limits vendor flips to the vendors there: a vendor flip is

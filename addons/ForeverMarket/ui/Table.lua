@@ -2201,9 +2201,9 @@ local function FlipStaleText(tab)
     if not last then return nil end
     local age = FM.Now() - last
     if age < FLIP_STALE then return nil end
-    -- FRV-135: Underpriced rows are old after 15 minutes, Dip rows after an hour (FM.FlipStale)
+    -- FRV-135: Underpriced and Buy-out rows are old after 15 minutes, Dip rows after an hour (FM.FlipStale)
     return ORANGE .. "Prices are " .. Age(age) .. " old (from " .. date("%H:%M", last) .. "): "
-        .. (age < FM.FLIP.STALE.dip and "Underpriced rows grey, their cheap listings are probably gone|r"
+        .. (age < FM.FLIP.STALE.dip and "Underpriced and Buy-out rows grey, their cheap listings are probably gone|r"
         or "every row grey, the cheap listings are probably gone|r")
 end
 
