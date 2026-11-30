@@ -49,7 +49,7 @@ local OPTIONS = {
     -- FRV-259, independent since FRV-261: always clickable, as it also decides the Flip tab (which has no Exclude AH
     -- flips); with Exclude AH flips checked it does not matter for Picks, every AH flip is excluded there already
     { key = "noDip", label = "Exclude dip flips",
-        tip = "Flips that buy now and list only once the price is back ('wait until the price is ...')." },
+        tip = "Flips that wait for the price: they buy now and list only once the price is back ('wait until the price is ...'). A Buy-out lists now and stays." },
     { key = "noListed", label = "Exclude already listed items",
         tip = "An item you list already (all your characters, as the room on the AH counts them) is no pick once your listings reach both thresholds below. With the defaults, any listing excludes it (default off)." },
     { key = "listedCount", parent = "noListed", label = "Listed items count threshold", box = 3,

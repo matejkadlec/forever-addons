@@ -136,6 +136,36 @@ H.test("picks row: a dynamic count reads \"N picks (why)\" for each reason, neve
         true, "the empty places' gold: " .. Plain(FM.TablePickSummary()))
 end)
 
+-- FRV-282: a plan made again that dropped picks of the plan before says so on the line, and why in one line of its
+-- tooltip (FM.PICKS_COUNT_UI.Left)
+H.test("picks row: picks the plan before had and this one dropped are named, never a silent wipe (FRV-282)", function()
+    local FM = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
+        "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "ui/Table.lua" })
+    FM.InitializeSavedData()
+    FM.GetName = function(key) return ({ ["211855"] = "Scroll: Sthenic Lunate", ["5002"] = "Glowing Green Talisman" })[key] end
+    local function Plain(text)
+        return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+    end
+    local GONE = "its cheap listings are gone: the AH search at 10:19 shows none that earn the margin"
+    FM.trade = { picks = {}, pickGold = 412092, pickPlan = 2, pickNeed = 13907, pickExpected = 2407, pickBudget = 412092,
+        pickFunds = { mode = "pct", pct = 100, budget = 412092, gold = 412092 }, pickDynamic = true, pickCountWhy = "all",
+        pickSlots = 2, pickLeft = { { key = "211855", why = GONE } } }
+    H.eq(Plain(FM.TablePickSummary()):find("expected +24s 07c  ·  1 left the plan", 1, true) ~= nil, true,
+        "the line: " .. Plain(FM.TablePickSummary()))
+    H.same({ FM.PICKS_COUNT_UI.Left(FM.trade) }, { 1, "1 pick left the plan: Scroll: Sthenic Lunate, " .. GONE }, "why, in one line")
+    -- two with the same reason, then two with their own
+    FM.trade.pickLeft[2] = { key = "5002", why = GONE }
+    H.same({ FM.PICKS_COUNT_UI.Left(FM.trade) }, { 2, "2 picks left the plan: " .. GONE }, "one reason for both")
+    FM.trade.pickLeft[2].why = "you list it yourself"
+    H.same({ FM.PICKS_COUNT_UI.Left(FM.trade) }, { 2, "2 picks left the plan: each for its own reason" }, "their own")
+    -- an empty plan says it too
+    FM.trade.pickPlan = 0
+    H.eq(Plain(FM.TablePickSummary()):find("no pick fits these parameters now  ·  2 left the plan", 1, true) ~= nil, true,
+        "the empty plan's line: " .. Plain(FM.TablePickSummary()))
+    FM.trade.pickLeft = nil
+    H.eq(Plain(FM.TablePickSummary()):find("left the plan", 1, true), nil, "none left: nothing said")
+end)
+
 H.test("picks row: Dynamic picks count is on by default, per character, and a key of the plan's (FRV-268)", function()
     local FM = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Calc.lua" })
     FM.InitializeSavedData()
