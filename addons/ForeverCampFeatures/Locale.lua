@@ -31,6 +31,9 @@ local L = {
     SEEN_AGO = "seen %s ago",
     TEST_SUFFIX = "(test)",
     MOVE_HINT = "Drag to move · right-click or Done when finished",
+    -- the line under the three shown alerts, and the last chat line of a burst (FRV-265)
+    ALERT_MORE = "... and %d more Camp Features",
+    ALERT_MORE_ONE = "... and 1 more Camp Feature",
 
     -- how an object was found (the list)
     SOURCE_PLACED = "placed by you",
@@ -49,6 +52,7 @@ local L = {
     HELP_OPTIONS = "Open the settings",
     HELP_DEBUG = "Print what each way of finding objects sees right now",
     HELP_DEBUG_OBJECTS = "Print every camp object with its item and placement spell",
+    HELP_DEBUG_TIMING = "Measure how fast each alert comes (on or off)",
     HELP_HELP = "Show this help",
     TEST_DISABLED = "show a test alert. %s is disabled",
     OPTIONS_IN_COMBAT = "open settings. Not available in combat",
@@ -85,6 +89,35 @@ local L = {
     DEBUG_HOVER_LAST = "Last world tooltip %s ago: %s \"%s\" -> %s",
     DEBUG_HOVER_NONE = "No world tooltip since login",
     DEBUG_HOVER_COUNTS = "World tooltips: %d, camp objects: %d, hidden by the client: %d",
+    DEBUG_HOVER_LATE = "Read by the cursor timer: %d; without a name at first: %d, named later: %d",
+    DEBUG_SOFT = "4. Soft target (the interact key) and nameplates:",
+    DEBUG_SOFT_CVAR = "Interact key (softTargetInteract): %s",
+    DEBUG_SOFT_CVAR_VALUES = { [0] = "0, off", [1] = "1, gamepad only", [2] = "2, keyboard and mouse only",
+        [3] = "3, always" },
+    DEBUG_SOFT_LAST = "Last soft target %s ago: %s %s \"%s\" -> %s",
+    DEBUG_SOFT_NONE = "No soft target since login",
+    DEBUG_SOFT_COUNTS = "Soft targets: %d, camp objects: %d, without a name at first: %d, hidden by the client: %d",
+    DEBUG_PLATE_LAST = "Last nameplate %s ago: \"%s\" -> %s",
+    DEBUG_PLATE_NONE = "No nameplate since login",
+    DEBUG_PLATE_COUNTS = "Nameplates: %d, camp objects: %d, hidden by the client: %d",
+    DEBUG_TIMING = "Timing of the last alerts (/fcf debug timing: %s):",
+    DEBUG_TIMING_LINE = "%s %s ago: alert %.2f s after the first notice; %s",
+    DEBUG_TIMING_NONE = "No alert measured yet",
+    DEBUG_ARROW = "Arrow: %s",
+    DEBUG_ARROW_NONE = "not set by the AddOn",
+    DEBUG_ARROW_TARGET = "%s (priority %d)",
+    TIMING_ON = "Timing is on: each alert prints how fast it came (/fcf debug timing again to stop)",
+    TIMING_OFF = "Timing is off",
+    TIMING_ALERT = "Timing: %s alerted %.2f s after the first notice (%s)",
+    -- the ways that notice an object (the timing lines)
+    WAY_CURSOR = "world cursor",
+    WAY_DATA = "name arrived",
+    WAY_POLL = "cursor timer",
+    WAY_SOFT = "soft target",
+    WAY_PLATE = "nameplate",
+    WAY_RANGE = "in range",
+    WAY_PLACED = "placed",
+    WAY_SHARED = "shared",
     DEBUG_PLACE_LAST = "Last placement %s ago: spell %d \"%s\" -> %s",
     DEBUG_PLACE_NONE = "No placement since login",
     DEBUG_PLACE_COUNTS = "Placement spells known: %d of %d objects; casts hidden by the client: %d; crafting casts ignored: %d",
@@ -132,7 +165,9 @@ local L = {
     PANEL_SEARCH_TOOLTIP = "Greys out every camp feature whose name or profession does not contain this text",
     PANEL_PROFESSION_TOOLTIP = "Click to switch all %s features on, or off when all of them are on",
     PANEL_NOTE = "Placed camp features stay about 15 minutes. In range works for a feature that a recipe you know "
-        .. "needs nearby, such as the Iron Oven or a forge. Hover works for anything you can point at.",
+        .. "needs nearby, such as the Iron Oven or a forge. Hover works for anything you can point at. With the "
+        .. "interact key switched on in the game's Controls options, or with a gamepad, a feature you can use is "
+        .. "found as soon as the game offers it to interact with.",
     OPTION_ENABLED = "Enable Forever Camp Features",
     OPTION_ALERT_TEXT = "Text in the middle of the screen",
     OPTION_ALERT_SOUND = "Sound",
@@ -153,8 +188,9 @@ local L = {
     OPTION_WAYPOINT_TOOLTIP = "Needs the TomTom AddOn. Without it the coordinates go to the chat. A camp feature "
         .. "found by hovering gets its waypoint where you stood",
     OPTION_WAYPOINT_ARROW = "TomTom waypoint arrows",
-    OPTION_WAYPOINT_ARROW_TOOLTIP = "Also points TomTom's arrow at the camp feature. Off: only the pins on the "
-        .. "minimap and the world map, and the arrow keeps its target",
+    OPTION_WAYPOINT_ARROW_TOOLTIP = "Also points TomTom's arrow at the most important camp feature of your zone, "
+        .. "the highest priority first, then the nearest. Off: only the pins on the minimap and the world map, and "
+        .. "the arrow keeps its target",
     PANEL_ARROW_WARNING = "You have TomTom arrows disabled",
     OPTION_ALERT_ONCE = "Alert me only once per feature",
     OPTION_ALERT_ONCE_TOOLTIP = "A camp feature that alerted stays quiet for as long as it is known, also when you "

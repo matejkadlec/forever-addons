@@ -20,6 +20,7 @@ local strtrim = strtrim
 local table_concat = table.concat
 local table_sort = table.sort
 local CreateFrame = CreateFrame
+local GetTime = GetTime
 local time = time
 
 local COLOR = {
@@ -32,8 +33,13 @@ local COLOR = {
 local ADDON_PREFIX = "FCF"
 local ADDON_FULL_NAME = "ForeverCampFeatures"
 local SLASH_COMMAND = "/fcf"
--- Seconds between the checks (range, expiry, zone)
-local TICK = 1
+-- Seconds between the checks (range, the world cursor, the soft target, the arrow, expiry, zone): 4 a second, so
+-- what the client tells without an event is reported within a quarter of a second (FRV-262)
+local TICK = 0.25
+-- The timing records kept in the saved settings (/fcf debug timing)
+local MAX_TIMINGS = 20
+-- A notice starts again after this many seconds without a sighting of its object
+local NOTICE_KEEP = 30
 
 ns.ADDON_PREFIX = ADDON_PREFIX
 ns.ADDON_FULL_NAME = ADDON_FULL_NAME
@@ -201,6 +207,11 @@ local function InitializeSavedData()
             db.chars[charKey] = nil
         end
     end
+    -- /fcf debug timing: on or off, and the last alerts it measured
+    if type(db.debugTiming) ~= "boolean" then
+        db.debugTiming = false
+    end
+    db.timings = ns.CleanTimings(db.timings, ns.OBJECT_BY_KEY, MAX_TIMINGS)
     -- known objects: drop broken and expired entries (a /reload keeps the live ones and whether they alerted,
     -- unless "Reset on reload" lets each of them alert once more; your own placements stay quiet, as when placed)
     local resetAlerts = db.alertOnce and db.alertOnceReset
@@ -467,7 +478,58 @@ local function AlertDue()
     end
 end
 
--- Take a find of one of the three ways: find = { key, map, x, y, time, kind ("p"/"s"), source };
+--------------------------------------------------------------------------------
+-- How fast an object alerts (/fcf debug timing, FRV-262)
+--------------------------------------------------------------------------------
+
+-- The open notices: key -> { first, last, ways (way -> GetTime()), record }
+local notices = {}
+
+-- A way noticed an object at a moment (GetTime(), now when nil)
+function ns.NoticeObject(key, way, at)
+    ns.AddNotice(notices, key, way, at or GetTime(), NOTICE_KEEP)
+end
+
+-- An object alerts: keep how fast that was (the last MAX_TIMINGS), and with timing on say it in the chat
+function ns.NoteAlert(entry)
+    local notice = notices[entry.key]
+    local now = GetTime()
+    if not (db and notice) or now - notice.last > NOTICE_KEEP then
+        return
+    end
+    local record = ns.TimingRecord(notice, entry.key, now, time(), entry.source)
+    db.timings[#db.timings + 1] = record
+    while #db.timings > MAX_TIMINGS do
+        table.remove(db.timings, 1)
+    end
+    if db.debugTiming then
+        ns.Print(string_format(L.TIMING_ALERT, ns.ObjectName(ns.OBJECT_BY_KEY[entry.key]), record.delay,
+            ns.TimingWays(record)))
+    end
+end
+
+-- Switch /fcf debug timing on or off
+local function ToggleTiming()
+    db.debugTiming = not db.debugTiming
+    ns.Print(db.debugTiming and L.TIMING_ON or L.TIMING_OFF)
+end
+
+-- Debug lines of the last measured alerts, the newest first
+function ns.DebugTimingLines()
+    local lines = {}
+    for index = #db.timings, math.max(1, #db.timings - 4), -1 do
+        local record = db.timings[index]
+        lines[#lines + 1] = string_format(L.DEBUG_TIMING_LINE, ns.ObjectName(ns.OBJECT_BY_KEY[record.key]),
+            ns.FormatAge(time() - record.at), record.delay, ns.TimingWays(record))
+    end
+    if #lines == 0 then
+        lines[1] = L.DEBUG_TIMING_NONE
+    end
+    return lines
+end
+
+-- Take a find of one of the ways: find = { key, map, x, y, time, kind ("p"/"s"), source, way (the timing's name of
+-- the way that noticed it; a shared report's is its source) };
 -- returns the entry and true when it is new. New finds alert in your zone. Your own placement is shared once
 -- (also one that merged into a known entry);
 -- an object in range is shared when found and again every few minutes while you stay at it (Share.lua), so
@@ -476,6 +538,7 @@ function ns.ReportFind(find)
     if not (db and db.enabled) or not ns.IsObjectEnabled(find.key) then
         return nil, false
     end
+    ns.NoticeObject(find.key, find.way or find.source)
     local object = ns.OBJECT_BY_KEY[find.key]
     local entry, isNew, placed = ns.AddFind(db.known, find, object.duration, ns.MapSize)
     if not isNew then
@@ -528,8 +591,9 @@ end
 -- True once the waypoints of the known objects were set again after this login or /reload
 local waypointsRestored = false
 
--- The once-a-second work: expiry, zone, in-range check (Detect.lua); the first one after a login or /reload,
--- when every AddOn has loaded, also gives the known objects their waypoints back (Alert.lua)
+-- The work of every check (4 a second): expiry, zone, the in-range check, the world cursor and the soft target
+-- (Detect.lua), the arrow (Alert.lua); the first one after a login or /reload, when every AddOn has loaded, also
+-- gives the known objects their waypoints back (Alert.lua)
 local function Tick()
     if not (db and db.enabled) then
         return
@@ -541,6 +605,8 @@ local function Tick()
         ns.RestoreWaypoints(db.known, ns.IsEntryShown)
     end
     ns.PollRange()
+    ns.PollNear()
+    ns.CheckArrow()
 end
 
 --------------------------------------------------------------------------------
@@ -806,6 +872,7 @@ local function PrintHelp()
         { " options", L.HELP_OPTIONS },
         { " debug", L.HELP_DEBUG },
         { " debug objects", L.HELP_DEBUG_OBJECTS },
+        { " debug timing", L.HELP_DEBUG_TIMING },
         { " help", L.HELP_HELP }
     }
     for _, line in ipairs(lines) do
@@ -815,6 +882,10 @@ end
 
 -- Print what each way of finding objects sees right now (for the in-game test)
 local function PrintDebug(args)
+    if args == "timing" then
+        ToggleTiming()
+        return
+    end
     if args == "objects" then
         ns.Print(L.DEBUG_OBJECTS_HEADER)
         for _, line in ipairs(ns.DebugObjectLines()) do
@@ -837,7 +908,9 @@ local function PrintDebug(args)
         { L.DEBUG_HOVER, ns.DebugHoverLines() },
         { L.DEBUG_PLACED, ns.DebugPlaceLines() },
         { L.DEBUG_SHARED, ns.DebugShareLines() },
-        { L.DEBUG_WAYPOINTS, ns.DebugWaypointLines() }
+        { L.DEBUG_SOFT, ns.DebugSoftLines() },
+        { L.DEBUG_WAYPOINTS, ns.DebugWaypointLines() },
+        { string_format(L.DEBUG_TIMING, db.debugTiming and L.ON or L.OFF), ns.DebugTimingLines() }
     }
     for _, section in ipairs(sections) do
         ns.Print(section[1])
@@ -881,7 +954,7 @@ local SUBCOMMANDS = {
     ["off"] = { handler = DisableAddon, minArgs = 0, maxArgs = 0 },
     ["test"] = { handler = ShowTest, minArgs = 0, maxArgs = 0 },
     ["options"] = { handler = OpenOptions, minArgs = 0, maxArgs = 0 },
-    ["debug"] = { handler = PrintDebug, minArgs = 0, maxArgs = 1, values = { objects = true } },
+    ["debug"] = { handler = PrintDebug, minArgs = 0, maxArgs = 1, values = { objects = true, timing = true } },
     ["help"] = { handler = PrintHelp, minArgs = 0, maxArgs = 0 }
 }
 

@@ -434,3 +434,141 @@ H.test("the settings page's texts have no brackets and call the list Features (F
     H.eq(checked > 20, true, "the page's texts were found")
     H.eq(ns.L.PANEL_OBJECTS, "Features", "the list's header")
 end)
+
+--------------------------------------------------------------------------------
+-- Priorities, many finds, the arrow (FRV-263 to FRV-265)
+--------------------------------------------------------------------------------
+
+H.test("every camp object has a fixed priority of 1, 2 or 3; the Iron Oven is 1, the Basic Campfire 3 (FRV-263)", function()
+    local ns = Load()
+    for _, object in ipairs(ns.OBJECTS) do
+        H.eq(object.priority == 1 or object.priority == 2 or object.priority == 3, true, object.key)
+    end
+    H.eq(ns.OBJECT_BY_KEY.ironoven.priority, 1, "Iron Oven")
+    H.eq(ns.OBJECT_BY_KEY.basiccampfire.priority, 3, "Basic Campfire")
+    -- the features a recipe needs nearby are all the highest
+    H.eq(ns.OBJECT_BY_KEY.masterforge.priority, 1, "Master Forge")
+    H.eq(ns.OBJECT_BY_KEY.arcaneforge.priority, 1, "Arcane Forge")
+    H.eq(ns.PriorityOf("ironoven", ns.OBJECT_BY_KEY), 1, "read by key")
+    H.eq(ns.PriorityOf("nosuchthing", ns.OBJECT_BY_KEY), 3, "an unknown key is the lowest")
+end)
+
+-- An alert as the screen and the chat keep it
+local function Alert(text, priority, at, seq)
+    return { text = text, priority = priority, at = at, seq = seq }
+end
+
+H.test("alerts go by priority, the highest on top, then the newest, then the later in a moment (FRV-265)", function()
+    local ns = Load()
+    local list = { Alert("campfire", 3, 10, 1), Alert("oven", 1, 5, 2), Alert("rack", 2, 12, 3), Alert("forge", 1, 8, 4),
+        Alert("loom", 1, 8, 5) }
+    table.sort(list, ns.AlertBefore)
+    local texts = {}
+    for index, alert in ipairs(list) do
+        texts[index] = alert.text
+    end
+    H.same(texts, { "loom", "forge", "oven", "rack", "campfire" }, "order")
+end)
+
+H.test("the line for the rest says how many more, one in the singular, none for none (FRV-265)", function()
+    local ns = Load()
+    H.eq(ns.MoreText(0), nil, "none")
+    H.eq(ns.MoreText(-1), nil, "below none")
+    H.eq(ns.MoreText(1), "... and 1 more Camp Feature", "one")
+    H.eq(ns.MoreText(4), "... and 4 more Camp Features", "four")
+end)
+
+H.test("a burst's chat lines are the 3 highest by priority and one line for the rest (FRV-265)", function()
+    local ns = Load()
+    local burst = { Alert("campfire", 3, 1, 1), Alert("tent", 3, 1, 2), Alert("oven", 1, 1, 3), Alert("rack", 2, 1, 4),
+        Alert("chair", 3, 1, 5) }
+    H.same(ns.BurstLines(burst, 3), { "oven", "rack", "chair", "... and 2 more Camp Features" }, "five")
+    H.same(ns.BurstLines({ Alert("oven", 1, 1, 1), Alert("rack", 2, 1, 2) }, 3), { "oven", "rack" }, "two: no more line")
+    H.same(ns.BurstLines({ Alert("a", 3, 1, 1), Alert("b", 3, 1, 2), Alert("c", 3, 1, 3), Alert("d", 3, 1, 4) }, 3),
+        { "d", "c", "b", "... and 1 more Camp Feature" }, "four of one priority: the newest first")
+    H.eq(burst[1].text, "campfire", "the list itself keeps its order")
+end)
+
+-- A candidate for the arrow
+local function Candidate(key, priority, distance, time)
+    return { entry = { key = key, time = time }, priority = priority, distance = distance }
+end
+
+H.test("the arrow takes the highest priority, then the nearest, then the newest, then the key (FRV-264)", function()
+    local ns = Load()
+    H.eq(ns.PickArrowTarget({}), nil, "none")
+    local best = ns.PickArrowTarget({ Candidate("basiccampfire", 3, 5, 100), Candidate("ironoven", 1, 80, 50),
+        Candidate("tanningrack", 2, 10, 120) })
+    H.eq(best.entry.key, "ironoven", "a higher priority far away beats a lower one nearby")
+    best = ns.PickArrowTarget({ Candidate("masterforge", 1, 40, 100), Candidate("ironoven", 1, 20, 50) })
+    H.eq(best.entry.key, "ironoven", "the same priority: the nearest")
+    best = ns.PickArrowTarget({ Candidate("masterforge", 1, nil, 100), Candidate("ironoven", 1, 300, 50) })
+    H.eq(best.entry.key, "ironoven", "no distance counts as the farthest")
+    best = ns.PickArrowTarget({ Candidate("masterforge", 1, 20, 50), Candidate("ironoven", 1, 20, 100) })
+    H.eq(best.entry.key, "ironoven", "the same distance: the newest")
+    best = ns.PickArrowTarget({ Candidate("masterforge", 1, 20, 50), Candidate("ironoven", 1, 20, 50) })
+    H.eq(best.entry.key, "ironoven", "all the same: the key, so the pick never changes")
+    best = ns.PickArrowTarget({ Candidate("ironoven", 1, 20, 50), Candidate("masterforge", 1, 20, 50) })
+    H.eq(best.entry.key, "ironoven", "whatever the order")
+end)
+
+--------------------------------------------------------------------------------
+-- Timing (/fcf debug timing, FRV-262)
+--------------------------------------------------------------------------------
+
+H.test("a notice keeps when each way first noticed an object; the alert's record counts from the first (FRV-262)", function()
+    local ns = Load()
+    local notices = {}
+    ns.AddNotice(notices, "fishbowl", "cursor", 100, 30)
+    ns.AddNotice(notices, "fishbowl", "data", 100.4, 30)
+    ns.AddNotice(notices, "fishbowl", "cursor", 100.6, 30)
+    local record = ns.TimingRecord(notices.fishbowl, "fishbowl", 100.4, 1795400000, "hover")
+    H.eq(record.delay, 0.4, "the alert 0.4 s after the first notice")
+    H.same(record.ways, { cursor = 0, data = 0.4 }, "each way's first time")
+    H.eq(record.at, 1795400000, "when, as time()")
+    H.eq(record.source, "hover", "the entry's source")
+    -- a way that comes after the alert is added to its record
+    ns.AddNotice(notices, "fishbowl", "soft", 101.25, 30)
+    H.eq(record.ways.soft, 1.25, "the soft target a second later")
+    H.eq(ns.TimingWays(record), "world cursor +0.00, name arrived +0.40, soft target +1.25", "the text")
+    -- after 30 s without a sighting it starts again
+    local fresh = ns.AddNotice(notices, "fishbowl", "poll", 140, 30)
+    H.eq(fresh.first, 140, "a new notice")
+    H.same(fresh.ways, { poll = 140 }, "with only the new way")
+    H.eq(ns.TimingRecord(nil, "fishbowl", 1, 1, "hover"), nil, "no notice: no record")
+end)
+
+H.test("saved timing records are checked and only the newest are kept (FRV-262)", function()
+    local ns = Load()
+    H.same(ns.CleanTimings(nil, ns.OBJECT_BY_KEY, 20), {}, "nothing saved")
+    H.same(ns.CleanTimings("broken", ns.OBJECT_BY_KEY, 20), {}, "not a list")
+    local list = {
+        { key = "fishbowl", at = 1, delay = 0.4, ways = { cursor = 0, data = 0.4, [5] = 1, bad = "x" }, source = "hover" },
+        { key = "nosuchthing", at = 2, delay = 0, ways = {} },
+        { key = "ironoven", at = "3", delay = 0, ways = {} },
+        "broken",
+        { key = "ironoven", at = 4, delay = 0, ways = {} },
+        { key = "loom", at = 5, delay = 0.25, ways = { soft = 0 }, source = 7 },
+    }
+    local kept = ns.CleanTimings(list, ns.OBJECT_BY_KEY, 20)
+    H.eq(#kept, 3, "the valid ones")
+    H.same(kept[1], { key = "fishbowl", at = 1, delay = 0.4, ways = { cursor = 0, data = 0.4 }, source = "hover" },
+        "a clean copy")
+    H.eq(kept[3].source, nil, "a broken source is dropped")
+    kept = ns.CleanTimings(list, ns.OBJECT_BY_KEY, 2)
+    H.same({ kept[1].key, kept[2].key }, { "ironoven", "loom" }, "the newest two")
+end)
+
+H.test("a GUID gives the type and the ID of a game object or a creature, nothing for a player (FRV-262)", function()
+    local ns = Load()
+    local kind, id = ns.GUIDInfo("GameObject-0-3299-0-12-482901-0000A1B2C3")
+    H.same({ kind, id }, { "GameObject", 482901 }, "a game object")
+    kind, id = ns.GUIDInfo("Creature-0-3299-0-12-1300050-0000A1B2C3")
+    H.same({ kind, id }, { "Creature", 1300050 }, "a creature")
+    kind, id = ns.GUIDInfo("Vehicle-0-3299-0-12-1300051-0000A1B2C3")
+    H.same({ kind, id }, { "Vehicle", 1300051 }, "a vehicle")
+    H.eq(ns.GUIDInfo("Player-6842-00CB83C3"), nil, "a player")
+    H.eq(ns.GUIDInfo("Pet-0-3299-0-12-416-0100A1B2C3"), nil, "a pet")
+    H.eq(ns.GUIDInfo(nil), nil, "none")
+    H.eq(ns.GUIDInfo(""), nil, "empty")
+end)
