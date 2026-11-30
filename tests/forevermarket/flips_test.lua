@@ -643,6 +643,41 @@ H.test("flip picks: with Exclude dip flips a Dip's units you hold still wait as 
     H.eq(pick ~= nil and PFM.PickKind(pick) == "flip" and pick.invest > 0, true, "without the option the Dip buys the rest")
 end)
 
+-- Review round 4 of PR 112: units you hold of an item whose market is a Buy-out this pick's gold cannot pay for wait at
+-- the Dip's target as a Stock, wait (as they did while the same market was a Dip, review round 1 of PR 102), never
+-- listed at once at the dip price
+H.test("flip picks: units you hold of a Buy-out the gold cannot pay for wait at the Dip's target", function()
+    local FM, env = Load(PICK_FILES)
+    env.GetMoney = function() return 50000 end -- 5g: the plan's gold (90%) pays for none of the 8g 30s Buy-out
+    FM.Owned = function(key)
+        if key == "810" then return 5, 5, 5, 5 end
+        return 0, 0, 0, 0
+    end
+    FM.VendorUnit = function() return nil end
+    FM.IsExcluded = function() return false end
+    FM.SuffixUnknown = function() return false end
+    FM.ItemStacks = function() return false end
+    FM.R().items["810"] = { d = Buyers(8000) }
+    local st = { u72 = 10000, buyers = 108, listed72 = 13, swing = 0.3, fresh = true, floor = 100 }
+    local ladder = { { 6000, 3 }, { 6500, 10 } }
+    local row = FM.FlipRule(ladder, st)
+    row.key, row.st, row.usual, row.qty, row.own, row.sold12 = "810", st, row.U, 13, 0, 20
+    H.same({ row.kind, row.cost }, { "buyout", 83000 }, "the market: a Buy-out of all 13 for 8g 30s")
+    local view = { t = env.clock - 60, Get = function(key)
+        if key == "810" then return { ladder = ladder, qty = 13, own = 0 } end
+        return { ladder = { { 10000, 50 } }, qty = 50, own = 0 }
+    end }
+    local out = { flips = { row } }
+    FM.ComputePicks(out, { view = view, sources = { profs = {} }, now = env.clock, nowMinutes = NOW_MINUTES }, function() end)
+    env.FlushTimers()
+    local pick
+    for _, p in ipairs(out.picks or {}) do if p.key == "810" then pick = p end end
+    H.eq(pick ~= nil, true, "a pick, not " .. tostring(out.pickWhy and out.pickWhy["810"]))
+    H.same({ FM.PickKind(pick), pick.listAt, pick.invest, pick.held }, { "swait", 9500, 0, 5 },
+        "Stock, wait at 95s with the 5 you hold, nothing bought")
+    H.eq(pick.steps[1]:find("^wait until the price is ") ~= nil, true, "its wait step: " .. tostring(pick.steps[1]))
+end)
+
 H.test("flip picks: an Underpriced row whose listings now make a Dip follows Exclude dip flips", function()
     local FM = Load()
     local st = { u72 = 10000, buyers = 108, listed72 = 43, swing = 0.3, fresh = true, floor = 100 }

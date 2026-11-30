@@ -2300,6 +2300,14 @@ local function EvaluateFlip(c)
             if dip and rule.kind == "dip" then
                 w = { pays = true, dip = true, U = rule.U or row.usual, p = rule.rp or cheapest, T = rule.sell,
                     P48 = rule.p48 or rule.chance, hours = rule.hours, freshUntil = P.now + 48 * 3600 }
+            elseif rule.kind == "buyout" then
+                -- a Buy-out this pick's gold cannot pay for (FRV-279, review round 4 of PR 112): the market passed the
+                -- Dip's gates, so what you hold waits at the Dip's target as it did before the Buy-out, behind the cheap
+                -- units of others, two listings' worth at most (8 hours of buyers: the near cell of FLIP.WAIT)
+                local U = rule.U or row.usual
+                local cell = FM.FLIP.WAIT[st.commodity and "commodity" or "item"].near
+                w = { pays = true, dip = true, U = U, p = rule.rp or cheapest, T = math_floor(FM.FLIP.TARGET * U),
+                    P48 = cell.p48, hours = cell.hours, freshUntil = P.now + 48 * 3600 }
             end
             return StockPick(c, under, held, heldAll, d, room, b, cheapest, conf, notes, w)
         end
@@ -3484,8 +3492,8 @@ function FM.PicksCount(budget, readings, most)
 end
 
 -- One candidate's reading for the count (FRV-268): what it invests, its score and the least gold it is a pick with
--- (nothing for a pick that invests nothing; all of it for an Underpriced flip, which buys whole price levels, and for a
--- recipe to learn, whose price comes first; else one craft's or one unit's gold)
+-- (nothing for a pick that invests nothing; all of it for an Underpriced flip or a Buy-out, which buy whole price
+-- levels, and for a recipe to learn, whose price comes first; else one craft's or one unit's gold)
 function COUNT.Reading(c, pick)
     local gold = math_max(0, pick.invest or 0)
     local least = 0
