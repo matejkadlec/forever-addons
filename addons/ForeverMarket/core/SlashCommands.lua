@@ -18,9 +18,12 @@ end
 local function PrintHelp()
     FM.Print("Available commands:")
     PrintHelpLine("", "Open or close the marketplace")
+    PrintHelpLine("on", "Turn the marketplace and the sniper on")
+    PrintHelpLine("off", "Turn the marketplace and the sniper off (the scans, logs and tooltips go on)")
+    PrintHelpLine("market <on|off>", "Turn the marketplace on or off: the market table and its plan")
+    PrintHelpLine("sniper <on|off>", "Turn the sniper on or off: its window and its searches")
     PrintHelpLine("snipe", "Open or close the snipe window (sniping runs while it is open at the AH)")
     PrintHelpLine("upgrades", "Open the marketplace on Upgrades: gear on the AH that beats what you wear (needs Pawn)")
-    PrintHelpLine("help", "This list")
     PrintHelpLine("status", "What is stored, last scans")
     PrintHelpLine("scan", "Deep scan now (AH open, once per 15 min)")
     PrintHelpLine("scanlog [n]", "The last deep scan attempts (10 without n): what the AH was busy with and what came back")
@@ -33,12 +36,28 @@ local function PrintHelp()
     PrintHelpLine("forget <name>", "Forget a deleted, renamed or moved character (its logs stay)")
     PrintHelpLine("item <item link or ID>", "Market summary of one item (and your crafts of it) and its history window")
     PrintHelpLine("held", "What the Profit tab's \"Held from the AH\" is made of, now and in its last readings")
-    PrintHelpLine("tooltip <on|off>", "AH price, cost and sell prices on tooltips")
+    PrintHelpLine("tooltip <on|off>", "Show auction house pricing on item tooltips")
     PrintHelpLine("autoscan <on|off>", "Deep scan when the AH opens")
     PrintHelpLine("rescan <on|off>", "Deep scan again every 15 min while the AH is open")
-    PrintHelpLine("auctionator <on|off>", "Keep Auctionator's prices fed from our data")
+    PrintHelpLine("auctionator <on|off>", "Feed Auctionator from Forever Marketplace")
     PrintHelpLine("options", "Open the settings panel")
     PrintHelpLine("wipe confirm", "Delete all market data of this realm and faction")
+    PrintHelpLine("help", "This list")
+end
+
+-- The two parts on or off (FRV-253): /fm on and /fm off switch both, /fm market and /fm sniper one, without a reload
+local PART_NAMES = { market = "Marketplace", sniper = "Sniper" }
+local function SwitchPart(part, arg)
+    if arg == "" then
+        FM.PrintError("Failed to execute command. Wrong number of arguments for '" .. part .. "' (expected 1)")
+        return
+    end
+    if arg ~= "on" and arg ~= "off" then
+        FM.PrintError(string_format("Failed to execute command. Invalid value '%s' for '%s' (expected on or off)", arg, part))
+        return
+    end
+    FM.SetPartEnabled(part, arg == "on")
+    FM.Print(PART_NAMES[part] .. ":", arg)
 end
 
 local function Toggle(settingKey, arg, label)
@@ -174,6 +193,12 @@ local function HandleSlash(msg)
 
     if command == "" or command == "table" then
         FM.ToggleTable()
+    elseif command == "on" or command == "off" then
+        FM.SetPartEnabled("market", command == "on")
+        FM.SetPartEnabled("sniper", command == "on")
+        FM.Print("Marketplace and sniper:", command)
+    elseif command == "market" or command == "sniper" then
+        SwitchPart(command, arg)
     elseif command == "snipe" then
         FM.ToggleSnipe()
     elseif command == "upgrades" then
@@ -226,23 +251,24 @@ local function HandleSlash(msg)
     elseif command == "held" then
         FM.PrintHeld()
     elseif command == "tooltip" then
-        Toggle("tooltip", arg, "Tooltip AH price, cost and sell prices")
+        Toggle("tooltip", arg, "Auction house pricing on item tooltips")
     elseif command == "autoscan" then
         Toggle("autoDeepScan", arg, "Auto deep scan")
     elseif command == "rescan" then
         Toggle("rescanWhileOpen", arg, "Deep scan every 15 min while the AH is open")
     elseif command == "auctionator" then
-        Toggle("feedAuctionator", arg, "Our prices into Auctionator")
+        Toggle("feedAuctionator", arg, "Feed Auctionator from Forever Marketplace")
     elseif command == "options" or command == "config" then
         FM.OpenSettings()
     elseif command == "wipe" then
         if arg == "confirm" then
             -- which characters are this realm's (charInfo, no market data) stays: with GetRealmName() empty the realm
             -- is found by them (FM.RealmName, FRV-92), so the key and the feed import stay the same. Their own
-            -- settings (FRV-228: filters, the Picks row) are no market data either and stay
+            -- settings and scopes (FRV-228, FRV-254: filters, the Picks row) are no market data either and stay
             local old = FM.R()
             local key = FM.realmKey
-            FM.db.realms[key] = { charInfo = old and old.charInfo or {}, settings = old and old.settings or nil }
+            FM.db.realms[key] = { charInfo = old and old.charInfo or {}, settings = old and old.settings or nil,
+                settingsScope = old and old.settingsScope or nil }
             FM.realm = nil
             FM.R()
             FM.ResetSignatures()

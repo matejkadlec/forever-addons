@@ -61,6 +61,7 @@ end
 local function Setup()
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
     FM.InitializeSavedData()
+    FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     env.clock = FM.EPOCH + NOW_MINUTES * 60
     env.GetMoney = function() return 100 * G end
     FM.Owned = function() return 0, 0, 0 end
@@ -353,6 +354,7 @@ local PASS_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/
 H.test("set picks: a vendor resell the Vendor tab leaves out (no profit now) gets a row of its own in the pass", function()
     local FM, env = H.LoadAddon("addons/ForeverMarket", PASS_FILES)
     FM.InitializeSavedData()
+    FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     env.clock = FM.EPOCH + NOW_MINUTES * 60
     -- 50 listed at 10s 05c each, the vendor sells it at 10s: listed at 10s 04c it loses money after the cut
     FM.R().last = { t = env.clock, fp = { ["301"] = F.Fingerprint({ owner = "x1", count = 50, buyout = 50 * 1005, band = 3 }) } }
@@ -435,4 +437,72 @@ H.test("set picks: a vendor resell set again after it was bought keeps what it h
     H.eq(FM.SetPickEntry("301").gotPlan, 0, "set again: still what it had at the plan")
     local v = PickOf(out, "301")
     H.same({ v and v.amount, v and v.amountSet }, { 6, true }, "still your 6 in the plan made again")
+end)
+
+-- FRV-250, review round 2 of PR 108: a plan of all your gold with a set pick still to come: the plan's own picks before
+-- it leave what your number needs with its deposit, so the plan's purchases and deposits stay within your gold
+H.test("set picks: with all your gold planned, the picks before your number leave its gold and its deposit", function()
+    local FM, env = Setup()
+    local s = FM.GetSettings()
+    s.tableInvestAmount, s.tableInvestPicks = 100 * G, 2 -- the budget is all of your 100g
+    local out = NewPlan(FM, env, Rows())
+    -- the deposits (the fallback: 4% of the listing price, 64s a unit at 16g) already come out of your gold
+    H.eq(Shape(out), "201 5, 202 4, x203 5", "the plan: X 5, Y 4")
+    H.same({ Set(FM, env, "202", 6) }, { true }, "Y set to 6, 60g")
+    H.eq(PickOf(out, "202").amount, 6, "your 6")
+    H.eq(out.pickNeed + out.pickDeposits <= 100 * G, true, string.format("purchases %d + deposits %d within the 100g",
+        out.pickNeed, out.pickDeposits))
+    -- X before it: 100g less Y's 60g and its deposit leave 36g 28s, 3 crafts with their deposits (the 40g share alone
+    -- would buy 4, and the plan would need more than the 100g)
+    H.eq(PickOf(out, "201").amount, 3, "X leaves Y's gold and its deposit: 3")
+end)
+
+---------------------------------------------------------------- dynamic picks count (FRV-268)
+-- Rule: a new plan counts every set pick in it as one place and chooses the count of its own picks for the budget the
+-- set picks leave; a plan made again after an edit keeps its count (like its budget and moment); while the count is
+-- dynamic the gold a pick cannot use flows to the picks that can, and a set pick keeps its number and place
+
+local function Dynamic()
+    local FM, env, r = Setup()
+    FM.GetSettings().tablePicksDynamic = true
+    return FM, env, r
+end
+
+H.test("set picks, dynamic count: a new plan has your pick plus the count chosen for the budget it leaves", function()
+    local FM, env = Dynamic()
+    local out = NewPlan(FM, env, Rows())
+    H.same({ Shape(out), out.pickSlots, out.pickCountWhy }, { "201 2, 202 2, 203 3", 3, "spread" }, "the plan of 70g: 3 picks")
+    Set(FM, env, "201", 6)
+    out = NewPlan(FM, env, Rows()) -- Refresh: Keep edits keeps X 6
+    H.eq(Shape(out), "201 6, 202 1, x203 3", "X 6 and one pick for the 10g it leaves")
+    H.same({ out.pickSlots, out.pickCountWhy, out.pickNeed }, { 2, "all", 70 * G }, "2 places: yours and one of the plan's")
+end)
+
+H.test("set picks, dynamic count: an edit keeps the plan's count, also a second one that lowers the amount", function()
+    local FM, env = Dynamic()
+    local out = NewPlan(FM, env, Rows())
+    H.eq(out.pickSlots, 3, "the count chosen: 3")
+    Set(FM, env, "201", 6)
+    -- the count stays 3; the 10g left over its two places is 5g each, under one craft: Y takes the gold of both (FRV-243)
+    H.same({ Shape(out), out.pickSlots, out.pickDynamic }, { "201 6, 202 1, x203 2", 3, true }, "X 6: the count stays 3")
+    Set(FM, env, "201", 1)
+    H.same({ Shape(out), out.pickSlots, out.pickNeed }, { "201 1, 202 3, 203 3", 3, 70 * G }, "X 1: still 3, the gold back")
+end)
+
+H.test("set picks, dynamic count: your pick keeps its number and place when the gold flows back", function()
+    local FM, env = Dynamic()
+    -- Z (203) the best, Y (202) held at one craft by its room (4 circulate a day x 25%)
+    local function Flow()
+        local rows = { crafts = { Craft("201", 16 * G), Craft("202", 15 * G), Craft("203", 17 * G) } }
+        rows.crafts[2].sold12 = 2
+        return rows
+    end
+    local out = NewPlan(FM, env, Flow())
+    Set(FM, env, "201", 2)
+    out = NewPlan(FM, env, Flow())
+    -- first pass: Z its share of 25g (2 crafts), X 2 in its place, Y its one craft, 20g left; again: Y keeps its 10g,
+    -- Z takes what is left
+    H.same({ Shape(out), out.pickSlots, out.pickNeed }, { "203 4, 201 2, 202 1", 3, 70 * G }, "Z 4, X 2, Y 1: the 70g")
+    local x = PickOf(out, "201")
+    H.same({ x.amount, x.amountSet, x.rank }, { 2, true, 2 }, "X keeps your 2 and its second place")
 end)

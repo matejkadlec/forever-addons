@@ -626,24 +626,72 @@ local function QueueName(itemID)
     end
 end
 
+-- An item's quality from the client, nil while it has not loaded the item
+local function ClientQuality(itemID)
+    if not (itemID and C_Item and C_Item.GetItemQualityByID) then return nil end
+    local ok, quality = pcall(C_Item.GetItemQualityByID, itemID)
+    if ok and not FM.IsSecret(quality) and type(quality) == "number" then return quality end
+    return nil
+end
+
+-- An item's quality kept with its name (R.quality[itemID], FRV-275): it never changes, so a later session draws the
+-- name in its color before the client has loaded the item
+local function SaveQuality(r, itemID, quality)
+    if type(r) ~= "table" or not quality then return end
+    if type(r.quality) ~= "table" then r.quality = {} end
+    local key = tostring(itemID)
+    if r.quality[key] ~= quality then r.quality[key] = quality end
+end
+
+-- Items drawn while no quality of theirs was known (FM.ItemQuality): their arrival tells FM.QualityArrived
+local qualityWaiting = {}
+
 local function OnItemData(itemID, success)
-    if not namePending[itemID] then return end
-    namePending[itemID] = nil
+    local named, waited = namePending[itemID], qualityWaiting[itemID]
+    if not (named or waited) then return end
+    namePending[itemID], qualityWaiting[itemID] = nil, nil
     if success == false then return end
-    local name = BaseName(itemID)
-    if name and FM.realm then FM.realm.names[tostring(itemID)] = name end
+    if named then
+        local name = BaseName(itemID)
+        if name and FM.realm then FM.realm.names[tostring(itemID)] = name end
+    end
+    local quality = ClientQuality(itemID)
+    SaveQuality(FM.realm, itemID, quality)
+    if waited and quality and FM.QualityArrived then FM.QualityArrived(itemID) end
 end
 FM.On("ITEM_DATA_LOAD_RESULT", OnItemData)
 FM.On("GET_ITEM_INFO_RECEIVED", OnItemData)
 
+-- The quality of an item for its name's color (FRV-275): the client's (saved when it is new), else the one saved
+-- when it was last known, else nil; then the item is asked for through the name queue, and its arrival calls
+-- FM.QualityArrived(itemID) so whatever drew it white draws it again
+function FM.ItemQuality(key)
+    local itemID = key and FM.ItemIDFromKey(key)
+    if not itemID then return nil end
+    local r = FM.R()
+    local quality = ClientQuality(itemID)
+    if quality then
+        SaveQuality(r, itemID, quality)
+        return quality
+    end
+    local saved = r and type(r.quality) == "table" and r.quality[tostring(itemID)]
+    if type(saved) == "number" then return saved end
+    qualityWaiting[itemID] = true
+    QueueName(itemID)
+    return nil
+end
+
 -- Name of a scanned item: the client's base name wins over an auction's own name (which can carry
 -- a random suffix like "of the Wolf"); items the client does not know yet are loaded in the background.
+-- Its quality is kept with it (FRV-275)
 function FM.LearnName(key, auctionName)
-    local names = FM.R().names
+    local r = FM.R()
+    local names = r.names
     local itemID = FM.ItemIDFromKey(key)
     local base = BaseName(itemID)
     if base then
         if names[key] ~= base then names[key] = base end
+        SaveQuality(r, itemID, ClientQuality(itemID))
         return
     end
     if not names[key] and type(auctionName) == "string" and auctionName ~= "" and not FM.IsSecret(auctionName) then

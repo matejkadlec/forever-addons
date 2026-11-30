@@ -4,8 +4,9 @@ local _, FM = ...
 --   crafts  profit per 1g invested, max price of the main material, min sell price, listed, sold ~12h
 --   past    the same craft numbers averaged over the scans of the last 3 days
 --   vendor  items a vendor sells for clearly less than they go for on the AH (with buyers)
---   flips   the flip rule (FM.FlipRule, FRV-135): cheap listings to relist now under the cheapest listing that stays
---           (Underpriced), or a dip to buy into and list once the price is back (Dip)
+--   flips   the flip rule (FM.FlipRule, FRV-135, FRV-279): cheap listings to relist now under the cheapest listing that
+--           stays (Underpriced), a dip whose cheap units can all be bought and listed now (Buy-out), or a dip to buy
+--           into and list once the price is back (Dip)
 --   learn   every recipe still to learn, now or at a higher skill
 -- Prices come from the exact ladders of the latest deep scan (r.last.fp, your own auctions left out).
 -- One compact line of craft numbers per deep scan is kept for 72h in r.track.h; "Past 3 days"
@@ -768,8 +769,8 @@ end
 FM.UsualPrice = UsualPrice
 
 ---------------------------------------------------------------- the flip rule (FRV-135)
--- Two strategies, measured on the saved data and backtested in FRV-137: Confluence "ForeverMarket Flip: the strategies
--- and the rule (Underpriced, Dip), with the backtest",
+-- Three strategies, measured on the saved data and backtested in FRV-137 and FRV-274: Confluence "ForeverMarket Flip:
+-- the strategies and the rule (Underpriced, Buy-out, Dip), with the backtest",
 -- https://envelopment.atlassian.net/wiki/spaces/~712020b06cd5a60c92413493fad43098103a66/pages/24641538 (every constant
 -- with its reason). tools/fm_analyze.py flips measures them again on later data (FRV-139); its port of FM.FlipRule is
 -- held to this one by tests/fixtures/flip_cases.txt.
@@ -779,9 +780,14 @@ FM.UsualPrice = UsualPrice
 --                listing of others that stays after the buy), at most 110% of the usual price. Until 1.72 the cap
 --                followed today's price and the last 2 days' when they were higher (FRV-214): on the saved data of
 --                FRV-137 the rows that lifted made the Underpriced flips lose (-6% on 85 rows; without them +21%)
---   Dip          the whole market at most 75% of the usual price, above that within the last day (a dip, not a new
---                price), no flood of listings, a price that holds: buy one batch of the cheapest units with the margin
---                and list them once the price is back at 95% of the usual price
+--   Buy-out      (FRV-279) the whole market at most 75% of the usual price, above that within the last day, no flood, a
+--                price that holds (the Dip's gates), and the units under the list price fit two listings: buy them all,
+--                the k cheapest levels in full, and list now under the cheapest listing that stays (at most 110% of
+--                usual under a wall of the real market, else at most the Dip's target; nothing stays: the target). A flip
+--                never leaves cheap units of others under its list price when buying them all is affordable and pays
+--   Dip          the same gates, no Buy-out: buy one batch of the cheapest units with the margin and list them once the
+--                price is back at 95% of the usual price; only behind at most 24 hours of buyers (the units of others
+--                still under the target), its chances and hours from that depth (FLIP.WAIT)
 -- Rising prices and buying out a thin market above the usual price lost money in every variant: not built.
 local FLIP = {
     MARGIN = 0.20,     -- the list price after the cut is 20% over the dearest unit bought
@@ -799,17 +805,29 @@ local FLIP = {
     MISS = 0.85,       -- a unit the listing leaves sells later at 85% (Picks' MISS_PRICE), its deposit lost
     MIN_USUAL = 20, MIN_PROFIT = 100,
     DEPOSIT_SHARE = 0.07, -- the 8h deposit where none is known: 7% of the price (the median of your sale mails)
-    AT_DIP = 0.25,     -- a commodity with a quarter of its listed units at the dip price takes longer back
-    WAIT_FAST = { p8 = 0.60, p24 = 0.90, p48 = 0.95, hours = 5 },
-    WAIT_SLOW = { p8 = 0.40, p24 = 0.65, p48 = 0.84, hours = 14 },
-    MIN_RECORDS = 24,  -- an item needs 24 records for a usual price
-    STALE = { under = 15 * 60, dip = 60 * 60 }, -- a row's prices from then on are old: grey, not handed to Picks
-    -- the backtest (FRV-137) of each strategy and kind: rows with a gain, gold, and the strict count's two
-    BACKTEST = {
-        under = { item = { 86, 21, 86, 23 }, commodity = { 92, 16, 84, 16 } },
-        dip = { item = { 98, 32, 82, 22 }, commodity = { 91, 32, 88, 30 } },
+    BUYOUT = 2,        -- a Buy-out holds at most 2 batches (two listings' worth): 1 or 2 earned the same, 3 to 6 lost
+    HALF = 0.5,        -- a unit beyond one batch counts at half the list price (a buy over one batch sold 40% in 24h)
+    DEPTH_NEAR = 8,    -- hours of buyers under a Dip's target: up to 8 the near cell of WAIT, up to 24 the far one...
+    DEPTH_MAX = 24,    -- ...more: no Dip (it lost 25% by the strict count)
+    -- the chance the price is back at the target within 8h / 24h / 48h and the median hours (FRV-274, 128 dips of the
+    -- full ladders): items up to 8h of buyers 82% / 91% / 100%, 4h; items 8 to 24h 41% / 86% / 97%, 10h; commodities
+    -- 58% / 84% / 94%, 4h and 22% / 63% / 78%, 11h
+    WAIT = {
+        item = { near = { p8 = 0.70, p24 = 0.85, p48 = 0.95, hours = 4 },
+            far = { p8 = 0.40, p24 = 0.85, p48 = 0.95, hours = 10 } },
+        commodity = { near = { p8 = 0.60, p24 = 0.85, p48 = 0.93, hours = 4 },
+            far = { p8 = 0.20, p24 = 0.65, p48 = 0.78, hours = 11 } },
     },
-    NAME = { under = "Underpriced", dip = "Dip" },
+    MIN_RECORDS = 24,  -- an item needs 24 records for a usual price
+    -- a row's prices from then on are old: grey, not handed to Picks (a Buy-out lists now, as Underpriced)
+    STALE = { under = 15 * 60, buyout = 15 * 60, dip = 60 * 60 },
+    -- the backtest (FRV-274) of each strategy and kind: rows with a gain, gold, and the strict count's two
+    BACKTEST = {
+        under = { item = { 82, 17, 74, 0 }, commodity = { 97, 30, 92, 29 } },
+        buyout = { item = { 91, 55, 78, 43 }, commodity = { 100, 33, 100, 34 } },
+        dip = { item = { 96, 28, 78, 14 }, commodity = { 88, 27, 83, 24 } },
+    },
+    NAME = { under = "Underpriced", buyout = "Buy-out", dip = "Dip" },
 }
 FM.FLIP = FLIP
 
@@ -999,20 +1017,24 @@ local function WallAbove(ladder, k, need)
     return nil
 end
 
--- What a flip earns (FRV-137): the share of its units that sells (SELLS) at its list price after the cut, the rest
--- later at 85% of it less the lost deposit; a Dip with the chance P48 that the price is back within 2 days, else sold
--- near the price now (85% of the robust price rp). r = the rule's row (kind, sell, rp, atDip), units and cost those of
--- the buy (with units you hold, Picks' own), dep = the 8h deposit of one unit (nil: 7% of the list price). Returns
--- expected, worst, the chance, the hours of the wait and the wait's cell
+-- What a flip earns (FRV-137, FRV-279): one batch is one listing: the share of it that sells (SELLS) at its list price
+-- after the cut, the rest later at 85% of it less the lost deposit; every unit beyond one batch at half the list price
+-- (HALF) less its deposit. A Dip with the chance P48 of its cell (r.wait) that the price is back within 2 days, else
+-- sold near the price now (85% of the robust price rp). r = the rule's row (kind, sell, batch: nil = all units one
+-- batch; a Dip rp and wait), units and cost those of the buy (with units you hold, Picks' own), dep = the 8h deposit of
+-- one unit (nil: 7% of the list price). Returns expected, worst, the chance, the hours of the wait and the wait's cell
 function FM.FlipOutcome(r, commodity, dep, units, cost)
     local cut = 1 - AH_CUT
     local s = FLIP.SELLS[commodity and "commodity" or "item"]
     local z = r.sell
     dep = dep or FLIP.DEPOSIT_SHARE * z
     local late = FLIP.MISS * z * cut - dep
-    local one = units * (s * z * cut + (1 - s) * late) - cost
-    if r.kind == "under" then return one, units * late - cost, s, 0, nil end
-    local w = (commodity and (r.atDip or 0) >= FLIP.AT_DIP) and FLIP.WAIT_SLOW or FLIP.WAIT_FAST
+    local half = FLIP.HALF * z * cut - dep
+    local first = math_min(units, r.batch or units)
+    local extra = units - first
+    local one = first * (s * z * cut + (1 - s) * late) + extra * half - cost
+    if r.kind ~= "dip" then return one, first * late + extra * half - cost, s, 0, nil end
+    local w = r.wait or FLIP.WAIT[commodity and "commodity" or "item"].far
     local miss = units * (FLIP.MISS * r.rp * cut - dep) - cost
     return w.p48 * one + (1 - w.p48) * miss, miss, w.p48, w.hours, w
 end
@@ -1021,19 +1043,21 @@ local function Round(x)
     return math_floor(x + 0.5)
 end
 
--- The flip rule (FRV-135), one for the Flip tab (FlipRow below) and for Flip picks (EvaluateFlip in trade/Picks.lua).
--- Pure: no game API, the tests and tools/fm_analyze.py call it as it is. ladder = the levels of others now, cheapest
--- first ({ unit, units }; your own auctions left out), st = FM.FlipSignals (plus floor: the lowest list price the AH
--- allows, FM.MinListPrice; under: a vendor's price with limited stock, only cheaper levels are bought, FRV-233; dep8:
--- the deposit of one unit when no st.deposit tells). lim = what a
--- pick may buy: { maxUnits, maxCost, any } (any: an amount you set, FRV-188: the market's gates do not stop it, the
--- price rule holds); nil = the market's flip.
--- Returns the row { kind ("under" | "dip"), units, cost, top (the dearest unit bought), sell (the list price z), U
--- (the usual price), batch, listed, promised (all sold at z), expected, worst, chance, p8, p24, p48, hours (of the
--- wait, 0 = list now), score (expected x 8 / (8 + hours)), dep (per unit), and for Underpriced next / nextQty (the
--- cheapest listing that stays), wall, support (units from next up to the wall), capped (the cap, not the listing that
--- stays, set the price); for a Dip rp (the robust price now), atDip }, or nil and why. Within lim the third value is the market's
--- Underpriced flip the limits left no buy of (Picks words its reason)
+-- The flip rule (FRV-135, FRV-279), one for the Flip tab (FlipRow below) and for Flip picks (EvaluateFlip in
+-- trade/Picks.lua). Pure: no game API, the tests and tools/fm_analyze.py call it as it is. ladder = the levels of others
+-- now, cheapest first ({ unit, units }; your own auctions left out), st = FM.FlipSignals (plus floor: the lowest list
+-- price the AH allows, FM.MinListPrice; under: a vendor's price with limited stock, only cheaper levels are bought,
+-- FRV-233; dep8: the deposit of one unit when no st.deposit tells). lim = what a pick may buy: { maxUnits, maxCost,
+-- any } (any: an amount you set, FRV-188: the market's gates do not stop it, the price rule holds); nil = the market's
+-- flip.
+-- Returns the row { kind ("under" | "buyout" | "dip"), units, cost, top (the dearest unit bought), sell (the list price
+-- z), U (the usual price), batch, listed, promised (all sold at z), expected, worst, chance, p8, p24, p48, hours (of the
+-- wait, 0 = list now), score (expected x 8 / (8 + hours)), dep (per unit); Underpriced and Buy-out next / nextQty (the
+-- cheapest listing that stays; a Buy-out with nothing left: no next, nextQty 0), wall, support (units from next up to
+-- the wall), capped (the cap, not the listing that stays, set the price); a Buy-out atTarget (the Dip's target set it);
+-- a Buy-out and a Dip rp (the robust price now); a Dip depth (the units of others still under its target),
+-- depthHours (their hours of buyers), wait (its cell of FLIP.WAIT) }, or nil and why. Within lim the third value is the
+-- market's Underpriced flip or Buy-out the limits left no buy of (Picks words its reason)
 function FM.FlipRule(ladder, st, lim)
     if type(ladder) ~= "table" or not ladder[1] then return nil, "nothing listed" end
     if type(st) ~= "table" or not st.u72 then return nil, "no usual price yet" end
@@ -1050,9 +1074,12 @@ function FM.FlipRule(ladder, st, lim)
     local batch = math_max(1, math_floor(FLIP.BATCH[kind] * buyers * 8 / 24))
     local cut = 1 - AH_CUT
     local floor, under = st.floor or 1, st.under
+    local function Dep(units, sell)
+        return st.deposit and st.deposit(units, sell) or st.dep8
+    end
     local function finish(r)
         r.U, r.batch, r.listed = U, batch, listed
-        local dep = st.deposit and st.deposit(r.units, r.sell) or st.dep8
+        local dep = Dep(r.units, r.sell)
         r.dep = dep or FLIP.DEPOSIT_SHARE * r.sell
         local expected, worst, chance, hours, w = FM.FlipOutcome(r, st.commodity, dep, r.units, r.cost)
         r.expected, r.worst, r.chance, r.hours = Round(expected), Round(worst), chance, hours
@@ -1060,6 +1087,9 @@ function FM.FlipRule(ladder, st, lim)
         r.score = Round(expected * 8 / (8 + hours))
         r.promised = Round(r.promised)
         return r
+    end
+    local function Fits(units, cost)
+        return (not lim.maxUnits or units <= lim.maxUnits) and (not lim.maxCost or cost <= lim.maxCost)
     end
     -- Underpriced: every k cheapest levels under a wall, the k that promises the most; the market's (full) against the
     -- batch, the one within the pick's limits (best) bought
@@ -1082,23 +1112,21 @@ function FM.FlipRule(ladder, st, lim)
                     nextQty = ladder[k + 1][2], wall = wall, support = support, promised = units * sell * cut - cost,
                     capped = sell < nextPrice - 1 or nil }
                 if not full or c.promised > full.promised then full = c end
-                if (not lim.maxUnits or units <= lim.maxUnits) and (not lim.maxCost or cost <= lim.maxCost)
-                    and (not best or c.promised > best.promised) then
-                    best = c
-                end
+                if Fits(units, cost) and (not best or c.promised > best.promised) then best = c end
             end
         end
     end
     local why = "no cheap units under a wall"
     if full and full.units > batch and not any then
-        -- more cheap units than one listing sells: they are the market, not a flip (a Dip may still take one batch)
+        -- more cheap units than one listing sells: they are the market, not a flip (a Buy-out or a Dip may still take
+        -- them)
         why, full, best = "the cheap units are more than one listing sells", nil, nil
     elseif full and full.promised < FLIP.MIN_PROFIT then
         why, full, best = "profit under 1s", nil, nil
     end
     if best and best.promised >= FLIP.MIN_PROFIT then return finish(best) end
     if full then return nil, "the limits leave no buy that earns the margin under the listing that stays", full end
-    -- Dip: the market itself is under the usual price
+    -- the Dip's gates: the market itself is under the usual price
     local rp = RobustNow(ladder, listed)
     if rp > FLIP.DIP * U then return nil, why end
     if not any then
@@ -1109,8 +1137,49 @@ function FM.FlipRule(ladder, st, lim)
     local target = FLIP.TARGET * U
     local z = math_floor(target)
     if z < floor then return nil, "the target price is under the lowest price the AH allows" end
+    -- Buy-out (FRV-279): every unit under the list price bought, the k cheapest levels in full, listed now; at most two
+    -- batches, every unit with the margin, the k of the highest Expected
+    local most = FLIP.BUYOUT * batch
+    full, best = nil, nil
+    units, cost = 0, 0
+    for k = 1, #ladder do
+        if under and ladder[k][1] >= under then break end
+        units = units + ladder[k][2]
+        cost = cost + ladder[k][2] * ladder[k][1]
+        if units > most and not any then break end
+        local nextLevel = ladder[k + 1]
+        local nextPrice = nextLevel and nextLevel[1] or nil
+        local wall, support = WallAbove(ladder, k, need)
+        local sell, capped, atTarget
+        if not nextPrice then
+            sell = z -- nothing of others stays: the Dip's target
+        elseif wall and wall >= FLIP.WALL_MIN * U then
+            sell = math_min(cap, nextPrice - 1) -- a wall of the real market stays above
+            capped = sell < nextPrice - 1 or nil
+        else
+            sell = math_min(z, nextPrice - 1) -- thin or low listings stay: under them, at most the target
+            atTarget = sell < nextPrice - 1 or nil
+        end
+        if sell >= floor and ladder[k][1] <= sell * cut / (1 + FLIP.MARGIN) then
+            local c = { kind = "buyout", units = units, cost = cost, top = ladder[k][1], sell = sell, next = nextPrice,
+                nextQty = nextLevel and nextLevel[2] or 0, wall = wall, support = support,
+                promised = units * sell * cut - cost, rp = rp, batch = batch, capped = capped, atTarget = atTarget }
+            c.value = FM.FlipOutcome(c, st.commodity, Dep(units, sell), units, cost)
+            if c.promised >= FLIP.MIN_PROFIT and c.value > 0 then
+                if not full or c.value > full.value then full = c end
+                if Fits(units, cost) and (not best or c.value > best.value) then best = c end
+            end
+        end
+    end
+    if best then
+        best.value = nil
+        return finish(best)
+    end
+    -- the market has a Buy-out this pick's limits cannot pay for: no part of it and no wait behind the rest
+    if full then return nil, "the limits leave no buy-out of the units under the list price", full end
+    -- Dip: one batch of the cheapest units with the margin, listed once the price is back
     local ymax = target * cut / (1 + FLIP.MARGIN)
-    local most = batch
+    most = batch
     if lim.maxUnits then most = any and lim.maxUnits or math_min(batch, lim.maxUnits) end
     units, cost = 0, 0
     local top
@@ -1130,18 +1199,32 @@ function FM.FlipRule(ladder, st, lim)
     end
     local promised = units * z * cut - cost
     if promised < FLIP.MIN_PROFIT then return nil, "profit under 1s" end
-    local atDip = 0
+    -- the units of others still under the target after its buy: how many hours of buyers the Dip waits behind
+    local depth = -units
     for _, l in ipairs(ladder) do
-        if l[1] <= ladder[1][1] * 1.05 then atDip = atDip + l[2] end
+        if l[1] < z then depth = depth + l[2] end
     end
+    local depthHours = buyers > 0 and depth / (buyers / 24) or 0
+    if depthHours > FLIP.DEPTH_MAX and not any then
+        return nil, string_format("%d units of others under the target: about %dh of buyers (a Dip waits behind 24h at most)",
+            depth, math_floor(depthHours))
+    end
+    local wait = FLIP.WAIT[kind][depthHours <= FLIP.DEPTH_NEAR and "near" or "far"]
     return finish({ kind = "dip", units = units, cost = cost, top = top, sell = z, promised = promised, rp = rp,
-        atDip = atDip / listed })
+        depth = depth, depthHours = depthHours, wait = wait })
 end
 
 -- "next: 4 at 9g 29s" when the cheapest listing that stays is the wall's level, else "next: 1 at 1g 05s 09c, 2 more up
--- to 1g 30s 99c": what waits right above an Underpriced flip's list price (the Flip tab's and a Flip pick's "List at")
+-- to 1g 30s 99c": what waits right above a flip listed now (Underpriced, Buy-out) at its list price (the Flip tab's and
+-- a Flip pick's "List at"); a Buy-out with nothing left above: "nothing of others stays", with thin levels and no wall
+-- above them: "next: 2 at 18s"
 function FM.FlipNextText(f)
-    if not (f and f.next and f.wall) then return "" end
+    if not f or f.kind == "dip" then return "" end
+    if f.kind == "buyout" and not f.next then return "nothing of others stays" end
+    if not f.next then return "" end
+    if not f.wall then
+        return string_format("next: %s at %s", FM.FormatCount(f.nextQty or 0), FM.FormatMoney(f.next))
+    end
     if f.next >= f.wall or (f.support or 0) <= (f.nextQty or 0) then
         return string_format("next: %s at %s", FM.FormatCount(f.support or f.nextQty or 0), FM.FormatMoney(f.wall))
     end
@@ -1223,19 +1306,26 @@ local function FlipRow(key, p, now, t, any)
     return f
 end
 
--- Why an Underpriced flip lists under the cheapest listing of others that stays, nil when it lists just under it: "Under
--- the cheapest listing that stays (7g 00s): a flip lists at most 110% of the usual price 5g 40s, ..." (the tooltips)
+-- Why a flip listed now lists under the cheapest listing of others that stays, nil when it lists just under it: "Under
+-- the cheapest listing that stays (7g 00s): a flip lists at most 110% of the usual price 5g 40s, ..." (the tooltips); a
+-- Buy-out under thin listings lists at most at the Dip's target
 function FM.FlipCapText(f)
-    if not (f and f.capped and f.next and f.U) then return nil end
-    return string_format("Under the cheapest listing that stays (%s): a flip lists at most 110%% of the usual price %s, an item listed far above it may not sell.",
-        FM.FormatMoney(f.next), FM.FormatMoney(f.U))
+    if not (f and f.next and f.U) then return nil end
+    if f.capped then
+        return string_format("Under the cheapest listing that stays (%s): a flip lists at most 110%% of the usual price %s, an item listed far above it may not sell.",
+            FM.FormatMoney(f.next), FM.FormatMoney(f.U))
+    elseif f.atTarget then
+        return string_format("Under the cheapest listing that stays (%s): a Buy-out lists at most at 95%% of the usual price %s, where a dip's price comes back to.",
+            FM.FormatMoney(f.next), FM.FormatMoney(f.U))
+    end
+    return nil
 end
 
 -- Whether a flip row's prices are old (FRV-135): the newer of its snapshot (row.t) and an AH search of its item since
 -- (FRV-214, FM.FlipLive) that still shows its buy (the row's units of others at or under its "up to" price; review
 -- round 3 of PR 102: a search without them made a gone buy look fresh) is FLIP.STALE ago or more, 15 minutes for
--- Underpriced (its cheap units were gone within the hour in 86% of the backtest's rows), 60 for a Dip (its buy was
--- still there in 52%). Such a row is grey on the Flip tab ("prices from 18:52") and no Flip pick. Returns stale, the
+-- Underpriced (its cheap units were gone within the hour in 86% of the backtest's rows) and a Buy-out (listed now as
+-- well), 60 for a Dip (its buy was still there in 52%). Such a row is grey on the Flip tab ("prices from 18:52") and no Flip pick. Returns stale, the
 -- age in seconds, the time of the prices
 function FM.FlipStale(row, now)
     local t = type(row) == "table" and row.t or nil
@@ -1451,11 +1541,15 @@ local planKeep = false -- the plan asked for keeps the craft picks' progress (FR
 -- FRV-126, FRV-133), then when and with what it was made
 -- (pickNow, pickCarry, pickRemoved, pickListed: what the plan made again after an edit starts from; pickSetDropped: the
 -- set picks it could not plan, nil once FM.DropFailedSetPicks has dropped them; FRV-188; pickPlaces, pickShare: the
--- places its last pass shared the budget over and the share its picks out of scope were judged with, FRV-240)
+-- places its last pass shared the budget over and the share its picks out of scope were judged with, FRV-240;
+-- pickDynamic, pickCountWhy: a plan whose count the plan chose and why it chose that many, FRV-268; pickWide: the picks
+-- that took the gold of the empty places and the candidates no pick even with it, FRV-243; pickMinSlots: the places a
+-- dynamic count's minimum score is counted over when more than its picks, pickLeft: the picks of the plan before that
+-- this one dropped and why, FRV-282)
 local PICK_FIELDS = { "picks", "pickLevels", "pickBudget", "pickSlots", "pickWhy", "pickRank", "pickExtra", "pickPlan",
-    "pickNeed", "pickExpected", "pickGold", "pickFunds", "pickProfit", "pickShort", "pickAt", "pickT", "pickListings",
+    "pickNeed", "pickDeposits", "pickExpected", "pickGold", "pickFunds", "pickProfit", "pickShort", "pickAt", "pickT", "pickListings",
     "pickStock", "pickRecipes", "pickEdit", "pickOwned", "pickHidden", "pickNow", "pickCarry", "pickRemoved", "pickSetDropped", "pickListed",
-    "pickPlaces", "pickShare" }
+    "pickPlaces", "pickShare", "pickDynamic", "pickCountWhy", "pickWide", "pickMinSlots", "pickLeft" }
 FM.PICK_FIELDS = PICK_FIELDS
 
 -- The craft numbers "Past 3 days" averages stay the latest scan's alone (FRV-196): a row a material's reference
@@ -1496,6 +1590,12 @@ end
 -- since 1.59 (FRV-221), checked while this is false; "Lock plan after refresh" until then
 function FM.PicksLocked()
     return FM.GetSettings().tablePicksLock ~= false
+end
+
+-- "Dynamic picks count" (settings panel, per character, default on, FRV-268): each new plan chooses how many picks it
+-- has (FM.PicksCount in trade/Picks.lua); off, "Picks [Y]" (tableInvestPicks) decides as before
+function FM.PicksDynamic()
+    return FM.GetSettings().tablePicksDynamic ~= false
 end
 
 -- "Keep edits" (Picks tab, default on, FRV-188; "Lock manual plan changes" until 1.58): a new plan keeps the amounts
@@ -1542,6 +1642,12 @@ end
 
 -- record: store this scan's craft numbers in the 3 day history (after a deep scan)
 function FM.ComputeTrade(record, onDone)
+    -- the marketplace off (FRV-253): nothing of it runs, no plan in the background; the deep scans' records stay, so
+    -- the table computes everything once it opens again (FM.EnsureTrade, "Past 3 days" from the stored records)
+    if FM.MarketEnabled and not FM.MarketEnabled() then
+        if onDone then onDone() end
+        return
+    end
     if running then
         queued = true
         return
@@ -1935,7 +2041,11 @@ local function ReplanContext(trade, r, view)
     local now = FM.Now()
     return { view = view or FpView(r.last), sources = FM.sources or FM.BuildSources(), now = now, nowMinutes = Minutes(now),
         carry = next(carry) and carry or nil, set = FM.SetPickList and FM.SetPickList() or nil, owned = trade.pickOwned,
-        asOf = asOf, funds = trade.pickFunds, removed = trade.pickRemoved, listed = trade.pickListed }
+        asOf = asOf, funds = trade.pickFunds, removed = trade.pickRemoved, listed = trade.pickListed,
+        -- an edit keeps the plan's count, like its budget and moment (FRV-268): only a new plan chooses it anew
+        dynamic = trade.pickDynamic == true, slots = trade.pickDynamic == true and trade.pickSlots or nil,
+        countWhy = trade.pickDynamic == true and trade.pickCountWhy or nil,
+        minSlots = trade.pickDynamic == true and trade.pickMinSlots or nil }
 end
 
 -- A pick out of the plan shown (FRV-188: a pick out of scope that is no pick now, one you removed): the ranks after it

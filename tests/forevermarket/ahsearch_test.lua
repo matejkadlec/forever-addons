@@ -124,6 +124,27 @@ H.test("AH search: with Auctionator an item without a known name is left out, a 
     H.eq(#ah.searches, 0, "no search of Blizzard's Buy list")
 end)
 
+H.test("AH search: a row's own name of its variant goes to Auctionator, random suffix and all (FRV-271)", function()
+    local FM, env, ah = Load(BUY)
+    WithAuctionator(env, ah)
+    -- the saved name of an item ID is its base name, without the suffix
+    FM.R().names = { ["10077"] = "Engraved Pauldrons", ["6577"] = "Swamp Ring", ["12784"] = "Demonslayer" }
+    H.eq(FM.SearchAH({ { key = "10077", name = "Engraved Pauldrons of Power" } }), 1, "one item searched")
+    H.same(ah.lists[1].names, { "Engraved Pauldrons of Power" }, "the row's full name")
+    -- two variants of one item: both names; the same variant twice: once; a row without a name of its own: the item's
+    H.eq(FM.SearchAH({ { key = "6577", name = "Swamp Ring of the Falcon" }, { key = "6577", name = "Swamp Ring of the Owl" },
+        { key = "6577", name = "Swamp Ring of the Falcon" }, { key = "12784" }, "12784" }), 3, "three names")
+    H.same(ah.lists[2].names, { "Swamp Ring of the Falcon", "Swamp Ring of the Owl", "Demonslayer" }, "each name once")
+    H.eq(FM.SearchEntryName({ key = "12784", name = "" }), "Demonslayer", "an empty name is no name")
+end)
+
+H.test("AH search: without Auctionator a named entry searches its item ID once in Blizzard's Buy list", function()
+    local FM, _, ah = Load(BUY)
+    H.eq(FM.SearchAH({ { key = "10077", name = "Engraved Pauldrons of Power" }, { key = "10077", name = "Engraved Pauldrons of the Bear" } }),
+        1, "one item")
+    H.same(IDs(ah.searches[1].keys), { 10077 }, "by its item ID, which lists every variant")
+end)
+
 H.test("AH search: an Auctionator without its search API falls back to Blizzard's Buy list", function()
     local FM, env, ah = Load(BUY)
     env.Auctionator = { API = { v1 = {} } }

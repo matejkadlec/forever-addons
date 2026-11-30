@@ -10,18 +10,31 @@ local H = require("harness")
 -- Edit boxes keep their text and focus; ClearFocus runs the OnEditFocusLost hooks as the client does
 local function EditBoxes(env)
     local create = env.CreateFrame
-    local boxes = { dropdowns = {} }
+    local boxes = { dropdowns = {}, checks = {} }
     env.CreateFrame = function(kind, name, parent, template)
         local f = create(kind, name, parent, template)
         f.Text = create() -- a check button's label
+        if kind == "CheckButton" then
+            -- a checkbox keeps its state (FRV-250, FRV-251, FRV-253)
+            function f:SetChecked(on) self.checked = on and true or false end
+            function f:GetChecked() return self.checked == true end
+            function f:SetEnabled(on) self.enabled = on and true or false end
+            -- and where it is anchored (FRV-268: two options share a row)
+            function f:SetPoint(point, rel, relPoint, x, y) self.point = { point, rel, relPoint, x, y } end
+            table.insert(boxes.checks, f)
+        end
         if kind == "DropdownButton" then
-            -- a dropdown keeps its menu's generator (FRV-126)
+            -- a dropdown keeps its menu's generator (FRV-126) and whether it is enabled (FRV-253)
             function f:SetupMenu(generator) self.generator = generator end
+            function f:SetEnabled(on) self.enabled = on and true or false end
             table.insert(boxes.dropdowns, f)
         end
         if kind == "EditBox" then
             f.hooks = {}
-            function f:SetText(text) self.text = tostring(text) end
+            -- SetText leaves the cursor at the end, as the client does; SetCursorPosition(0) brings it back (FRV-251)
+            function f:SetText(text) self.text, self.cursor = tostring(text), nil end
+            function f:SetCursorPosition(pos) self.cursor = pos end
+            function f:SetEnabled(on) self.enabled = on and true or false end
             function f:GetText() return self.text or "" end
             function f:HasFocus() return self.focus == true end
             function f:HookScript(script, fn)
@@ -43,6 +56,14 @@ end
 -- The panel on saved settings; boxes 1-3 = gold, silver, copper of the minimum profit, 4 = share of C/24h,
 -- 5 = first batch, 6 = the buy or craft rate (FRV-69), 7 = the hours of the materials' reference price (FRV-196).
 -- plans() = how often the picks planned again
+-- The checkbox of a setting, or of a part's switch ("market", "sniper")
+local function CheckOf(boxes, key)
+    for _, f in ipairs(boxes.checks) do
+        if f.settingKey == key or f.part == key then return f end
+    end
+    return nil
+end
+
 local function Load(saved)
     local FM, env = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "ui/Layers.lua", "ui/Filters.lua" })
     env.ForeverMarketDB = saved
@@ -175,8 +196,9 @@ end
 -- choice is saved (it survives a /reload with the saved variables) and plans the picks again at once
 H.test("settings panel: the two logic dropdowns save their choice and plan the picks again", function()
     local FM, boxes, plans = Load(nil)
-    -- the window priority dropdowns (FRV-219) share the logic dropdowns' rows: Marketplace, Invest, Sniper, Profit
-    H.eq(#boxes.dropdowns, 4, "four dropdowns")
+    -- the window priority dropdowns (FRV-219) share the logic dropdowns' rows: Marketplace, Invest, Sniper, Profit; the
+    -- Settings scope (FRV-254) is made last
+    H.eq(#boxes.dropdowns, 5, "five dropdowns")
     local invest, profit = Radios(boxes.dropdowns[2]), Radios(boxes.dropdowns[4])
     H.same({ invest[1].text, invest[2].text }, { "Either must apply", "Both must apply" }, "the choices")
     H.same({ invest[1].IsSelected(invest[1].value), invest[2].IsSelected(invest[2].value) }, { false, true },
@@ -211,4 +233,108 @@ H.test("settings panel: the two window priority dropdowns save their choice and 
     H.eq(FM.GetSettings().windowMarket, "vanilla", "the other one untouched")
     H.eq(applied, 2, "applied at once")
     H.eq(plans(), 0, "no plan is made again for it")
+end)
+
+-- FRV-250: "Allow picks budget over current gold" turned off brings a saved Invest % above the most (100) back to it
+H.test("settings panel: Allow picks budget over current gold turned off brings 300% back to 100", function()
+    local FM, boxes, plans = Load({ settings = { tablePicksOverGold = true, tableInvestPct = 300 } })
+    FM.PicksPctMax = function(s) return s.tablePicksOverGold == true and 999 or 100 end -- trade/Picks.lua's rule
+    local option = CheckOf(boxes, "tablePicksOverGold")
+    H.eq(option ~= nil, true, "the checkbox")
+    option.checked = false
+    option.scripts.OnClick(option)
+    H.same({ FM.GetSettings().tablePicksOverGold, FM.GetSettings().tableInvestPct }, { false, 100 }, "off: 300% is 100%")
+    H.eq(plans(), 1, "the picks plan again")
+end)
+
+-- FRV-268: "Dynamic picks count" on by default, right after the budget option, a change plans again; the page had no
+-- free row, so the two short display options share one and the rows below stay where they were
+H.test("settings panel: Dynamic picks count, checked by default, plans again, in a row the display options made free", function()
+    local FM, boxes, plans = Load(nil)
+    local option = CheckOf(boxes, "tablePicksDynamic")
+    H.eq(option ~= nil, true, "the checkbox")
+    H.same({ option.Text:GetText(), option.checked, option.replan }, { "Dynamic picks count", true, true }, "checked by default")
+    option.checked = false
+    option.scripts.OnClick(option)
+    H.same({ FM.GetSettings().tablePicksDynamic, plans() }, { false, 1 }, "off: saved, the picks plan again")
+    -- its row: the one after the budget option's
+    local over = CheckOf(boxes, "tablePicksOverGold")
+    H.same({ option.point[1], option.point[5] }, { "TOPLEFT", over.point[5] - 26 }, "the row under Allow picks budget over current gold")
+    -- One chat line after each saved scan right of the tooltips' option, on its row
+    local chat, tips = CheckOf(boxes, "chatSummary"), CheckOf(boxes, "tooltip")
+    H.same({ chat.point[1], chat.point[2], chat.point[3] }, { "LEFT", tips.Text, "RIGHT" }, "the chat option beside the tooltips' one")
+    H.eq(CheckOf(boxes, "snipeConfirmClick").point[5], -66 - 9 * 26, "the last option's row where it was: ten rows")
+end)
+
+-- FRV-251: the five inputs showed empty boxes in game: the panel fills them at load, before Settings gives the page a
+-- size, and an edit box filled then stays scrolled with its text out of sight. Every box's cursor is set to its start
+-- after its text, and a frame after the page is shown they are filled once more
+H.test("settings panel: every box shows its value from its start, the values in use", function()
+    local _, boxes = Load(nil)
+    H.eq(Shown(boxes), "0 0 1 25 2 2 8", "0g 0s 1c, 25, 2, 2, 8")
+    for i, box in ipairs(boxes) do H.eq(box.cursor, 0, "box " .. i .. ": the cursor at its start") end
+    local FM2, boxes2 = Load({ settings = { tableMinProfit = 12345, tableCircPct = 40, tableFirstPct = 3, tableTimePct = 5, tableMatRefHours = 12 } })
+    H.eq(Shown(boxes2), "1 23 45 40 3 5 12", "a changed value after a /reload")
+    H.eq(FM2 ~= nil, true, "loaded")
+end)
+
+H.test("settings panel: Deep scan again is greyed while Deep scan automatically is off, its choice kept", function()
+    local FM, boxes = Load({ settings = { autoDeepScan = false, rescanWhileOpen = true } })
+    local auto, again = CheckOf(boxes, "autoDeepScan"), CheckOf(boxes, "rescanWhileOpen")
+    H.eq(again.enabled, false, "greyed and not clickable")
+    H.eq(again.checked, true, "its saved choice shown")
+    auto.checked = true
+    auto.scripts.OnClick(auto)
+    H.eq(FM.GetSettings().autoDeepScan, true, "Deep scan automatically on")
+    H.eq(again.enabled, true, "Deep scan again works again")
+    H.eq(FM.GetSettings().rescanWhileOpen, true, "and kept its choice")
+end)
+
+H.test("settings panel: the two clearer labels, the old texts in their tooltips", function()
+    local _, boxes = Load(nil)
+    H.eq(CheckOf(boxes, "feedAuctionator").Text:GetText(), "Feed Auctionator from Forever Marketplace", "Auctionator's label")
+    H.eq(CheckOf(boxes, "tooltip").Text:GetText(), "Show auction house pricing on item tooltips", "the tooltips' label")
+    H.eq(CheckOf(boxes, "feedAuctionator").scripts.OnEnter ~= nil, true, "a tooltip")
+    H.eq(CheckOf(boxes, "tooltip").scripts.OnEnter ~= nil, true, "a tooltip")
+    H.eq(CheckOf(boxes, "tablePicksOverGold").Text:GetText(), "Allow picks budget over current gold (% over 100 up to 999, any amount set)",
+        "FRV-250: the budget option's label")
+end)
+
+-- FRV-253: "Enable marketplace" and "Enable sniper" at the top, both on by default; a part that is off greys its options
+H.test("settings panel: Enable marketplace and Enable sniper, each greying its own options", function()
+    local FM, boxes = Load(nil)
+    FM.CloseTable, FM.HideSnipe = function() end, function() end
+    local market, sniper = CheckOf(boxes, "market"), CheckOf(boxes, "sniper")
+    H.eq(market.Text:GetText(), "Enable marketplace", "the marketplace's switch")
+    H.eq(sniper.Text:GetText(), "Enable sniper", "the sniper's switch")
+    H.same({ market.checked, sniper.checked }, { true, true }, "both on by default")
+    H.same({ CheckOf(boxes, "tableNoOutliers").enabled, CheckOf(boxes, "snipeSound").enabled }, { true, true }, "nothing greyed")
+    market.checked = false
+    market.scripts.OnClick(market)
+    H.eq(FM.GetSettings().marketEnabled, false, "the marketplace off")
+    H.same({ CheckOf(boxes, "tableNoOutliers").enabled, CheckOf(boxes, "tableShiftTips").enabled, CheckOf(boxes, "tablePicksOverGold").enabled },
+        { false, false, false }, "its checkboxes greyed")
+    H.same({ boxes[1].enabled, boxes[4].enabled, boxes[5].enabled }, { false, false, false }, "its inputs greyed")
+    H.same({ boxes[6].enabled ~= false, boxes[7].enabled ~= false }, { true, true }, "the material inputs, which the item tooltips use too, not")
+    H.same({ boxes.dropdowns[1].enabled, boxes.dropdowns[2].enabled, boxes.dropdowns[4].enabled }, { false, false, false },
+        "the Marketplace window priority and the logic dropdowns greyed")
+    H.same({ CheckOf(boxes, "snipeSound").enabled, boxes.dropdowns[3].enabled }, { true, true }, "the sniper's options stay")
+    H.same({ CheckOf(boxes, "autoDeepScan").enabled, CheckOf(boxes, "tooltip").enabled }, { nil, nil }, "the scans and tooltips are no part's")
+    sniper.checked = false
+    sniper.scripts.OnClick(sniper)
+    H.same({ FM.GetSettings().sniperEnabled, CheckOf(boxes, "snipeSound").enabled, CheckOf(boxes, "snipeConfirmClick").enabled,
+        boxes.dropdowns[3].enabled }, { false, false, false, false }, "the sniper off greys its own")
+    market.checked = true
+    market.scripts.OnClick(market)
+    H.same({ FM.GetSettings().marketEnabled, CheckOf(boxes, "tableNoOutliers").enabled }, { true, true }, "on again: at once")
+end)
+
+-- FRV-254: the grey note "saved per character" is gone; a dropdown Settings scope, All characters by default
+H.test("settings panel: Settings scope offers All characters and This character, All characters by default", function()
+    local _, boxes = Load(nil)
+    local scope = Radios(boxes.dropdowns[5])
+    H.same({ scope[1].text, scope[2].text }, { "All characters", "This character" }, "the choices")
+    H.same({ scope[1].IsSelected(scope[1].value), scope[2].IsSelected(scope[2].value) }, { true, false }, "All characters by default")
+    local source = io.open("addons/ForeverMarket/ui/SettingsPanel.lua"):read("*a")
+    H.eq(source:find("saved per character", 1, true), nil, "the note is gone")
 end)

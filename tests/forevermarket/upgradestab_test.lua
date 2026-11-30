@@ -480,7 +480,12 @@ H.test("upgrades tab: clicks: search, link, buy window, Dressing Room, sticky wi
     local log = {}
     env.ChatEdit_InsertLink = function(link) log[#log + 1] = "chat " .. link end
     env.DressUpLink = function(link) log[#log + 1] = "dress " .. link return true end
-    FM.SearchAH = function(keys) log[#log + 1] = "search " .. table.concat(keys, ",") return #keys end
+    FM.SearchAH = function(keys)
+        local parts = {}
+        for i, k in ipairs(keys) do parts[i] = type(k) == "table" and (k.key .. " \"" .. tostring(k.name) .. "\"") or k end
+        log[#log + 1] = "search " .. table.concat(parts, ",")
+        return #keys
+    end
     FM.UpgradeBuyOpen = function(r) log[#log + 1] = "buy " .. r.id end
     FM.SnipeFromTable = function() log[#log + 1] = "snipe" end
     FM.SnipeFromPlan = function() log[#log + 1] = "snipe plan" end
@@ -509,7 +514,7 @@ H.test("upgrades tab: clicks: search, link, buy window, Dressing Room, sticky wi
     H.eq(Click(), "sticky 7542:12733 upgrades Upgrades Champion's Greaves of Power", "Alt+click: a sticky window of the row")
     H.eq(FM.StickyContent("upgrades", "7542:12733") ~= nil, true, "the sticky window finds its row again")
     alt = false
-    H.eq(Click(), "search 7542", "a click: the AH search of the item")
+    H.eq(Click(), "search 7542 \"Champion's Greaves of Power\"", "a click: the AH search of the item by the row's own name (FRV-271)")
     -- the menu
     local entries = {}
     env.MenuUtil = { CreateContextMenu = function(owner, generate)
@@ -540,4 +545,134 @@ H.test("upgrades tab: /fm upgrades opens the marketplace on the tab", function()
         "the command")
     H.eq(src:find('PrintHelpLine("upgrades",', 1, true) ~= nil, true, "its help line")
     H.eq(FM.TableSortOf("upgrades") ~= nil, true, "the tab exists")
+end)
+
+-- FRV-244: the Upgrade checkbox. Rules: checked (the default) the tab lists only Pawn's upgrades for the chosen spec, as
+-- until 1.78; unchecked also the wearable gear inside Level, Rarities and Slots that is no upgrade, its Upgrade its % in
+-- grey against what it would replace (the worn item's Pawn value; a ring or a one-hander against the weaker of the two,
+-- the two-hander a one-hander or an off-hand item would replace), no Cost-Benefit and not in the typical price, so
+-- checking or unchecking changes no number of the upgrade rows; BIS picks among the upgrades, the others stay listed
+H.test("upgrades tab: Upgrade checked lists only upgrades, unchecked also the gear that is none, in grey (FRV-244)", function()
+    ITEMS[7544] = { name = "Worn Leggings", quality = 2, minLevel = 41, equipLoc = "INVTYPE_LEGS" }
+    local FM, env = Load({ [MM] = true })
+    FM.R().last.fp["7544"] = "?:1:" .. FM.Enc(4000) .. ":2"
+    local base = env.PawnGetItemData
+    -- Pawn calls the leggings no upgrade (no entry); their value is 30 on Marksmanship, the worn ones' 40
+    env.PawnGetItemData = function(link)
+        if link:match("item:7544") then return { values = { [MM] = 30 }, CanEquip = true } end
+        if link == "[Worn legs]" then return { values = { [MM] = 40 } } end
+        return base(link)
+    end
+    env.GetInventoryItemLink = function(_, slot) return slot == 7 and "[Worn legs]" or nil end
+    H.eq(FM.UpgradesOnlyOn(), true, "checked by default")
+    H.eq(FM.UpgradesFilter().all, false, "only upgrades")
+    local rows = Rows(FM, env)
+    local cb = CbOf(rows)
+    local function Find(list, id)
+        for _, row in ipairs(list) do
+            if row.id == id then return row end
+        end
+    end
+    H.eq(Find(rows, "7544:"), nil, "the leggings are no upgrade: not listed")
+    for _, row in ipairs(rows) do
+        H.eq(row.noUp, nil, row.id .. ": an upgrade")
+        H.eq(row.empty or (type(row.pct) == "number" and row.pct > 0), true, row.id .. ": above 0% or an empty slot")
+    end
+    FM.GetSettings().upgradeOnly = false
+    local all = Rows(FM, env)
+    local legs = Find(all, "7544:")
+    H.eq(legs ~= nil, true, "unchecked: the leggings are listed")
+    H.same({ legs.noUp, legs.pct, legs.replaces, legs.cb }, { true, -0.25, "[Worn legs]", nil }, "-25% against what you wear, no Cost-Benefit")
+    H.eq(Cell(FM, 5, legs), "|cFF9D9D9D-25%|r", "its Upgrade in grey")
+    H.eq(Plain(Cell(FM, 6, legs)), "-", "no Cost-Benefit")
+    -- gear you own that is no upgrade: no green "owned" Cost-Benefit, not sorted above the upgrades (review round 4)
+    local ownedNone = { id = "1:own", key = "1", owned = true, noUp = true, pct = -0.1, equipLoc = "INVTYPE_LEGS" }
+    H.same({ Plain(Cell(FM, 6, ownedNone)), FM.UPGRADE_COLUMNS[6].sort(ownedNone) }, { "-", nil }, "owned, no upgrade: \"-\", no sort value")
+    local ownedUp = { id = "2:own", key = "2", owned = true, pct = 0.1, equipLoc = "INVTYPE_LEGS" }
+    H.eq(Plain(Cell(FM, 6, ownedUp)), "owned", "an owned upgrade keeps \"owned\"")
+    H.eq(#all, #rows + 1, "every upgrade row is still there")
+    H.eq(Plain(FM.TableFooterText(#all)):find(" of " .. #all .. " items", 1, true) ~= nil, true,
+        "the footer counts items, not upgrades: " .. Plain(FM.TableFooterText(#all)))
+    for id, value in pairs(cb) do H.eq(Find(all, id).cb, value, id .. ": its Cost-Benefit unchanged") end
+    local tip = {}
+    FM.UpgradeTooltipLines({ AddLine = function(_, text) tip[#tip + 1] = Plain(text) end }, legs)
+    H.eq(table.concat(tip, "\n"):find("Upgrade:  none: -25% against [Worn legs]", 1, true) ~= nil, true,
+        "the tooltip names it: " .. table.concat(tip, " / "))
+    -- BIS picks among the upgrades; the gear that is none stays listed
+    FM.GetSettings().upgradeBestPerSlot = true
+    H.eq(Find(Rows(FM, env), "7544:") ~= nil, true, "BIS keeps the gear that is no upgrade")
+    FM.GetSettings().upgradeBestPerSlot = false
+    -- checked again: as before, the saved key
+    FM.GetSettings().upgradeOnly = true
+    H.eq(Ids(Rows(FM, env)), Ids(rows), "checked again: the upgrades only")
+    H.eq(Plain(FM.TableFooterText(#rows)):find(" of " .. #rows .. " upgrades", 1, true) ~= nil, true, "the footer counts upgrades again")
+    ITEMS[7544] = nil
+end)
+
+H.test("upgrades tab: what gear would replace: one slot, the weaker of two, a two-hander (FRV-244)", function()
+    local FM, env = Load({ [MM] = true })
+    local worn = { [11] = { "[Ring A]", 20 }, [12] = { "[Ring B]", 12 }, [16] = { "[Two-hander]", 60, "INVTYPE_2HWEAPON" },
+        [5] = { "[Chest]", 33 } }
+    env.GetInventoryItemLink = function(_, slot) return worn[slot] and worn[slot][1] or nil end
+    local base = env.C_Item.GetItemInfoInstant
+    env.C_Item.GetItemInfoInstant = function(id)
+        for _, w in pairs(worn) do
+            if w[1] == id then return 1, "Weapon", "Misc", w[3] or "INVTYPE_CHEST" end
+        end
+        return base(id)
+    end
+    env.PawnGetItemData = function(link)
+        for _, w in pairs(worn) do
+            if w[1] == link then return { values = { [MM] = w[2] } } end
+        end
+        return nil
+    end
+    H.same({ FM.UpgradeReplaced("INVTYPE_ROBE", MM) }, { 33, "[Chest]" }, "a robe replaces the chest")
+    H.same({ FM.UpgradeReplaced("INVTYPE_FINGER", MM) }, { 12, "[Ring B]" }, "a ring replaces the weaker ring")
+    H.same({ FM.UpgradeReplaced("INVTYPE_WEAPON", MM) }, { 60, "[Two-hander]" }, "a one-hander replaces the two-hander")
+    H.same({ FM.UpgradeReplaced("INVTYPE_HOLDABLE", MM) }, { 60, "[Two-hander]" }, "so does an off-hand item")
+    H.same({ FM.UpgradeReplaced("INVTYPE_2HWEAPON", MM) }, { 60, "[Two-hander]" }, "a two-hander the two-hander")
+    H.eq(FM.UpgradeReplaced("INVTYPE_HEAD", MM), nil, "an empty slot: nothing replaced")
+    -- the tooltip's "over ...": Pawn's unenchanted item string shown as the item's link (it showed as the raw string)
+    local raw = "item:15638::::::::53:1485::11::::::"
+    H.eq(FM.UpgradeReplacedText(raw), "|cff1eff00|H" .. raw .. "|h[Formidable Shoulder Pads]|h|r", "Pawn's item string: the item's link")
+    H.eq(FM.UpgradeReplacedText("item:99999::::::::53"), "what you wear", "an item the client does not know: no raw string")
+    H.eq(FM.UpgradeReplacedText("|cff1eff00|Hitem:1|h[A]|h|r"), "|cff1eff00|Hitem:1|h[A]|h|r", "a link as it is")
+    H.eq(FM.UpgradeReplacedText(nil), "what you wear", "nothing known")
+    worn[12] = nil
+    FM.ResetUpgrades() -- as an equipment change does
+    H.eq(FM.UpgradeReplaced("INVTYPE_FINGER", MM), nil, "a ring slot empty: nothing replaced (an upgrade for Pawn)")
+end)
+
+-- FRV-244: the Spec dropdown shows the spec without the class: Pawn's "<class>: " prefix goes (the class's names: what
+-- UnitClass says and the class's own, C_CreatureInfo); a custom scale without it keeps its full name; the BIS and Owned
+-- checkboxes (Best per slot and Owned gear until 1.78) keep their saved keys
+H.test("upgrades tab: the Spec dropdown names the spec only, a custom scale in full; BIS and Owned (FRV-244)", function()
+    local FM, env = Load({ [MM] = true })
+    H.eq(FM.UpgradeSpecName("Hunter: Marksmanship", { "Hunter" }), "Marksmanship", "the class's prefix goes")
+    H.eq(FM.UpgradeSpecName("Hunter: Beast Mastery", { "Hunter" }), "Beast Mastery", "Beast Mastery")
+    H.eq(FM.UpgradeSpecName("Hunter: Survival", { "Hunter" }), "Survival", "Survival")
+    H.eq(FM.UpgradeSpecName("My raid scale", { "Hunter" }), "My raid scale", "a custom scale keeps its full name")
+    H.eq(FM.UpgradeSpecName("Warrior: Fury", { "Hunter" }), "Warrior: Fury", "another class's prefix stays")
+    env.UnitClass = function() return "Jägerin", "HUNTER", 3 end
+    env.C_CreatureInfo = { GetClassInfo = function(id) return id == 3 and { className = "Jäger", classFile = "HUNTER", classID = 3 } or nil end }
+    H.eq(FM.UpgradeSpecName("Jäger: Treffsicherheit"), "Treffsicherheit", "the class's own name, as Pawn writes it")
+    H.eq(FM.UpgradeSpecName("Jägerin: Überleben"), "Überleben", "the name UnitClass gives")
+    -- the widgets: Upgrade, BIS, Owned, the saved keys of before (ui/Filters.lua's number box is not loaded here)
+    FM.NumberBox = FM.NumberBox or function() return env.CreateFrame() end
+    FM.TableTipHook = FM.TableTipHook or function() end
+    local f = env.CreateFrame()
+    f.search = env.CreateFrame()
+    FM.UpgradesCreateFilters(f)
+    local w = f.upgradeFilters
+    H.same({ Plain(w.only.label:GetText()), Plain(w.best.label:GetText()), Plain(w.owned.label:GetText()) }, { "Upgrade", "BIS", "Owned" },
+        "the checkboxes' labels")
+    FM.UpgradesShowFilters(f, true)
+    H.eq(FM.UpgradesOnlyOn(), true, "Upgrade checked by default")
+    w.only.GetChecked = function() return false end
+    w.only.scripts.OnClick(w.only)
+    H.eq(FM.GetSettings().upgradeOnly, false, "unchecked: saved")
+    H.eq(FM.UpgradesFilter().all, true, "the gear that is none too")
+    FM.GetSettings().upgradeBestPerSlot, FM.GetSettings().upgradeOwned = true, false
+    H.same({ FM.GetSettings().upgradeBestPerSlot, FM.UpgradesOwnedOn() }, { true, false }, "BIS and Owned read the keys of before")
 end)

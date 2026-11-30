@@ -216,12 +216,11 @@ local function ItemIcon(key)
     return icon
 end
 
--- The item's name in its quality color
+-- The item's name in its quality color: the client's quality, else the saved one (FRV-275, core/Store.lua)
 local function QualityName(key)
     local name = Name(key)
-    local id = FM.ItemIDFromKey(key)
-    local quality = id and C_Item and C_Item.GetItemQualityByID and Try(C_Item.GetItemQualityByID, id)
-    if IsNumber(quality) and C_Item.GetItemQualityColor then
+    local quality = FM.ItemQuality and FM.ItemQuality(key)
+    if IsNumber(quality) and C_Item and C_Item.GetItemQualityColor then
         local ok, _, _, _, hex = pcall(C_Item.GetItemQualityColor, quality)
         if ok and type(hex) == "string" then return "|c" .. hex .. name .. "|r" end
     end
@@ -1451,8 +1450,12 @@ local function CreateWindow()
     return f
 end
 
--- Open the window (key: load that item into the add row)
+-- Open the window (key: load that item into the add row); the sniper off (FRV-253): one line instead
 function FM.ShowSnipe(key)
+    if FM.SniperEnabled and not FM.SniperEnabled() then
+        FM.PrintPartOff("sniper")
+        return
+    end
     if not frame then CreateWindow() end
     if not frame:IsShown() then frame:Show() end
     if key then Select(key) end
@@ -1465,6 +1468,12 @@ function FM.ToggleSnipe()
     else
         FM.ShowSnipe()
     end
+end
+
+-- The sniper turned off (FRV-253): its window closes as if by hand (it does not come back with the AH), sniping stops
+function FM.HideSnipe()
+    reopenWithAH = false
+    if frame and frame:IsShown() then frame:Hide() end
 end
 
 -- It follows the AH (FRV-39): it hides when the AH closes and comes back when the AH opens again in this session,
@@ -1482,6 +1491,10 @@ end)
 
 FM.On("AUCTION_HOUSE_SHOW", function()
     if not reopenWithAH or (frame and frame:IsShown()) then return end
+    if FM.SniperEnabled and not FM.SniperEnabled() then
+        reopenWithAH = false
+        return
+    end
     reopenWithAH = false
     -- a moment later, once Blizzard has shown the AH frame it opens next to
     C_Timer.After(0, function()

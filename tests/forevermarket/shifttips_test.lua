@@ -276,6 +276,37 @@ H.test("shift tooltips: a call without a kind is an error", function()
     H.eq(ok, false, "FM.TableTip without a kind")
     H.eq(tostring(err):find("hover", 1, true) ~= nil, true, "the error names the kinds")
     H.eq((pcall(FM.TableTipHook, f, function() end, "always")), false, "FM.TableTipHook with an unknown kind")
+    -- a kind chosen as the mouse enters (FRV-268) names one of the two kinds: a function is a kind too
+    H.eq((pcall(FM.TableTip, f, function() end, function() return "hover" end)), true, "FM.TableTip with a kind function")
+end)
+
+H.test("shift tooltips: a kind function decides as the mouse enters: hover shows without Shift, shift waits for it (FRV-268)", function()
+    local FM, env = Load()
+    local kind = "hover"
+    local f = Element(FM, env, false, function() return kind end)
+    f.Enter()
+    H.eq(f.shown, 1, "hover: shown without Shift")
+    f.Leave()
+    kind = "shift"
+    f.Enter()
+    H.eq(f.shown, 1, "shift: nothing without Shift")
+    f.Leave()
+    env.shift = true
+    f.Enter()
+    H.eq(f.shown, 2, "shift: shown with Shift")
+    f.Leave()
+    env.shift = false
+    -- the typing rule holds for the hover kind too
+    kind = "hover"
+    env.focus = InputIn(env, "ForeverMarketTable")
+    f.Enter()
+    H.eq(f.shown, 2, "hover: nothing while you type in the window")
+    f.Leave()
+    env.focus = nil
+    -- the Picks input's kind: hover while the count is dynamic (the default), shift with the count set by hand
+    H.eq(FM.TablePicksTipKind(), "hover", "dynamic (the default): hover")
+    FM.GetSettings().tablePicksDynamic = false
+    H.eq(FM.TablePicksTipKind(), "shift", "set by hand: shift")
 end)
 
 -- The calls of the helpers in a source file: { first argument, last argument } each, in order (a small scanner that
@@ -332,11 +363,14 @@ H.test("shift tooltips: the window's elements have the kinds of FRV-186", functi
     end
     H.same(seen, {
         "Table.lua dd \"shift\"",                -- the place dropdowns
+        "Table.lua gear \"hover\"",              -- the title bar's gear: the settings (FRV-249)
         "Table.lua ignoredTab \"hover\"",        -- the Ignored tab
         "Table.lua search \"shift\"",            -- the search box
-        "Table.lua button kind",                 -- FilterTip: Filters and Global filters "hover", Use global filters "shift"
+        "Table.lua button kind",                 -- FilterTip: Filters "hover"
         "Table.lua f.searchAll \"hover\"",       -- Favorites' Search all at the AH
-        "Table.lua widget \"shift\"",            -- the budget row's boxes and checkboxes (RowTip)
+        "Table.lua widget kind or \"shift\"",    -- the budget row's boxes and checkboxes (RowTip): the Picks input's
+                                                 -- kind is a function (FRV-268), the rest "shift"
+        "Table.lua f.slotsCover FM.PICKS_COUNT_UI.Kind", -- the cover over the greyed Picks input (FRV-268)
         "Table.lua refresh \"hover\"",
         "Table.lua header \"hover\"",
         "Table.lua summaryZone \"hover\"",       -- the plan's summary line
@@ -349,11 +383,12 @@ H.test("shift tooltips: the window's elements have the kinds of FRV-186", functi
         "Filters.lua frame \"shift\"",           -- the dialog's boxes and checkboxes (Tip)
         "Performance.lua who \"shift\"",         -- the character dropdown (FRV-231)
         "Performance.lua p.source \"hover\"",    -- the header's Held from the AH / Gold: where they come from
-        "Upgrades.lua widget \"shift\"",         -- Upgrades: the Level boxes, Rarities, Slots, Spec, Best per slot (Tip)
+        "Upgrades.lua widget \"shift\"",         -- Upgrades: the Level boxes, Rarities (also the one of Picks, Craft,
+                                                 -- Vendor and Flip, FRV-278), Slots, Spec, Upgrade, BIS, Owned (Tip)
         "Upgrades.lua dd \"shift\"",             -- Favorites and Ignored: the Marketplace / Gear dropdown (FRV-207)
     }, "every helper call and its kind")
     local src = assert(io.open(base .. "Table.lua", "r")):read("*a")
-    for _, case in ipairs({ { "f.filtersButton", "hover" }, { "f.globalButton", "hover" }, { "f.useGlobal", "shift" } }) do
+    for _, case in ipairs({ { "f.filtersButton", "hover" } }) do
         local pattern = "FilterTip%(" .. case[1]:gsub("%.", "%%.") .. ",[^\n]*\"" .. case[2] .. "\"%)"
         H.eq(src:find(pattern) ~= nil, true, case[1] .. " is " .. case[2])
     end
@@ -375,10 +410,10 @@ H.test("shift tooltips: every other tab's footer ends with what of it waits for 
     local FM = Load()
     local function Ends(text, tail) return text:sub(-#tail) == tail end
     local CASES = {
-        { "latest", "  ·  hold Shift over inputs and checkboxes for their tips" },  -- Craft: the search box, Use global filters
-        { "learn", "  ·  hold Shift over inputs and checkboxes for their tips" },
-        { "vendor", "  ·  hold Shift over inputs and dropdowns for their tips" },   -- the search box, the place dropdowns
-        { "flips", "  ·  hold Shift over inputs and checkboxes for their tips" },   -- the search box, Use global filters (FRV-259)
+        { "latest", "  ·  hold Shift over the search box and Rarities for their tips" }, -- Craft: the search box, Rarities
+        { "learn", "  ·  hold Shift over the search box for its tip" },                  -- the search box alone (FRV-277)
+        { "vendor", "  ·  hold Shift over inputs and dropdowns for their tips" }, -- the search box, Rarities, the places
+        { "flips", "  ·  hold Shift over the search box and Rarities for their tips" },  -- the search box, Rarities
         -- the search box and the Marketplace / Gear dropdown (FRV-207), in both views
         { "favs", "  ·  hold Shift over the search box and the dropdown for their tips" },
         { "ignored", "  ·  hold Shift over the search box and the dropdown for their tips" },

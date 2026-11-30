@@ -1,16 +1,14 @@
 local _, FM = ...
 
 -- The filters dialog of the market table (FRV-89): one window for the filters of Picks, Craft, Flip (1.74, FRV-259) and
--- Learn. It shows the
--- set the current tab uses: its own (title "Picks filters") or the global one ("Global filters", with the tabs that
--- use it). ui/Table.lua opens it with its "Filters" / "Global filters" buttons and keeps it in step on every render
--- (FM.FiltersDialogSync): a tab switch shows the new tab's set, a tab without filters hides it until you are back,
--- closing the table closes it. Every change applies at once (FM.TableFiltersChanged: Picks plans again). Opaque,
--- movable, an X; Esc closes it (UISpecialFrames, like the table). It opens where it was last closed
+-- Learn. It shows the set of the current tab (title "Picks filters"), only the options that tab has; the global set
+-- and "Use global filters" are gone since 1.78 (FRV-277). ui/Table.lua opens it with its "Filters" button and keeps it
+-- in step on every render (FM.FiltersDialogSync): a tab switch shows the new tab's set, a tab without filters hides it
+-- until you are back, closing the table closes it. Every change applies at once (FM.TableFiltersChanged: Picks plans
+-- again). Opaque, movable, an X; Esc closes it (UISpecialFrames, like the table). It opens where it was last closed
 -- (tableFiltersPos, the screen position of its top left corner), the first time beside the table. A child option is
 -- greyed out while its parent is unchecked. The values live in core/Core.lua (FM.FilterSet, FM.FilterClamp), per
--- character since 1.68 (FRV-228: every set and "Use global filters"; the global set's subtitle ends in "saved for
--- this character"), while the dialog's place stays one for the account.
+-- character since 1.68 (FRV-228), while the dialog's place stays one for the account.
 
 local type = type
 local ipairs = ipairs
@@ -18,23 +16,19 @@ local tostring = tostring
 local tonumber = tonumber
 local math_floor = math.floor
 local math_max = math.max
-local string_format = string.format
 
 local NAME = "ForeverMarketFilters"
 local PAD = 14
 local TOP = 30          -- the title row
 local ROW_H = 26
 local INDENT = 18
-local GREY = "|cFF9D9D9D"
 local TAB_NAME = { picks = "Picks", latest = "Craft", flips = "Flip", learn = "Learn" }
-local TAB_ORDER = { "picks", "latest", "flips", "learn" } -- the order of the tab strip
 local BOX_W = { [2] = 20, [3] = 28 } -- a number box as wide as its digits
 local COIN = { "|cFFFFD700g|r", "|cFFC7C7CFs|r", "|cFFEDA55Fc|r" }
 
 -- The options in order; parent = the option it is indented under, which greys it out while unchecked; box = the digits
 -- of its number box; money = a value in gold, silver and copper boxes; craftOnly = it only matters for crafting: greyed
--- out in Picks' own dialog while Exclude crafting is checked there (FRV-209; the global set keeps it, the Craft tab uses
--- it)
+-- out in Picks' dialog while Exclude crafting is checked there (FRV-209)
 local OPTIONS = {
     { key = "learn", label = "Include not learned recipes", craftOnly = true,
         tip = "Recipes you have not learned yet: the ones you can learn now, and with the options below also those above your level or skill (default on)." },
@@ -47,7 +41,7 @@ local OPTIONS = {
     { key = "overSkillCap", parent = "overSkill", label = "Over skill level cap", box = 3, craftOnly = true,
         tip = "How many skill points above yours a recipe may need (default 10)." },
     { key = "noCraft", label = "Exclude crafting",
-        tip = "The plan crafts nothing: no Craft and sell, no Craft and wait, no recipe to learn; their gold goes to the other picks (default off). Crafted items you hold can still be a Stock pick: listing them crafts nothing. While it is checked, the options for crafting are off in Picks' own filters (Global filters keep them for the Craft tab)." },
+        tip = "The plan crafts nothing: no Craft and sell, no Craft and wait, no recipe to learn; their gold goes to the other picks (default off). Crafted items you hold can still be a Stock pick: listing them crafts nothing. While it is checked, the options for crafting are off here." },
     { key = "noVendor", label = "Exclude vendor flips",
         tip = "The plan buys nothing from vendors to resell on the AH; their gold goes to the other picks (default off)." },
     { key = "noFlip", label = "Exclude AH flips",
@@ -55,7 +49,7 @@ local OPTIONS = {
     -- FRV-259, independent since FRV-261: always clickable, as it also decides the Flip tab (which has no Exclude AH
     -- flips); with Exclude AH flips checked it does not matter for Picks, every AH flip is excluded there already
     { key = "noDip", label = "Exclude dip flips",
-        tip = "Flips that buy now and list only once the price is back ('wait until the price is ...')." },
+        tip = "Flips that wait for the price: they buy now and list only once the price is back ('wait until the price is ...'). A Buy-out lists now and stays." },
     { key = "noListed", label = "Exclude already listed items",
         tip = "An item you list already (all your characters, as the room on the AH counts them) is no pick once your listings reach both thresholds below. With the defaults, any listing excludes it (default off)." },
     { key = "listedCount", parent = "noListed", label = "Listed items count threshold", box = 3,
@@ -65,7 +59,7 @@ local OPTIONS = {
     { key = "noStock", label = "Exclude stock for crafting", craftOnly = true,
         tip = "Checked: the plan buys every material, as if your bags and bank were empty (tools you own still count). Unchecked (default): the materials you hold are used first and only the rest is bought; the steps say what comes from your bags. Units of the pick's own item that you hold count either way: the pick makes that many fewer." },
     { key = "allGold", label = "Gold of all characters",
-        tip = "Checked: your gold for the budget is that of all your characters of this realm and faction, this one's now and the others' as last recorded (/fm chars); the % of the Picks row applies to that sum, the cap of 90% too. Their gold has to be mailed to this character before you can spend it: hover the plan's summary for each character's gold. Unchecked (default): this character's gold only. The sniper always spends this character's gold." },
+        tip = "Checked: your gold for the budget is that of all your characters of this realm and faction, this one's now and the others' as last recorded (/fm chars); the % of the Picks row applies to that sum, the cap at your gold too. Their gold has to be mailed to this character before you can spend it: hover the plan's summary for each character's gold. Unchecked (default): this character's gold only. The sniper always spends this character's gold." },
 }
 
 local dialog
@@ -75,27 +69,10 @@ local function Settings()
     return FM.GetSettings()
 end
 
--- "(Picks only)", "(Picks, Craft)": the tabs that have an option, for the global set
-local function TabsMark(tabs)
-    local names = {}
-    for _, id in ipairs(TAB_ORDER) do
-        if tabs[id] then names[#names + 1] = TAB_NAME[id] end
-    end
-    if #names == #TAB_ORDER then return "" end
-    return GREY .. (#names == 1 and string_format(" (%s only)", names[1]) or (" (" .. table.concat(names, ", ") .. ")")) .. "|r"
-end
-
-local function SameTabs(a, b)
-    for _, id in ipairs(TAB_ORDER) do
-        if (a[id] and true or false) ~= (b[id] and true or false) then return false end
-    end
-    return true
-end
-
 ---------------------------------------------------------------- tooltips on hover or while Shift is held (FRV-155, FRV-186)
 -- One rule for every tooltip of the market table and its dialogs, in two kinds that every element chooses:
---   * "hover": the rows (their item tooltip too), the column headers, the tabs, the buttons (Filters, Global filters,
---     Refresh, Search all at the AH), the Profit tab's header (where its Held from the AH and Gold come from) and the
+--   * "hover": the rows (their item tooltip too), the column headers, the tabs, the buttons (Filters, Refresh,
+--     Search all at the AH), the Profit tab's header (where its Held from the AH and Gold come from) and the
 --     summary line show their tooltip on hover, as until 1.46
 --   * "shift": the inputs (the search box, the budget row's boxes, the Amount inputs of the rows, the dialog's boxes),
 --     the dropdowns (the Profit tab's character dropdown too, FRV-231) and the checkboxes show theirs only while Shift
@@ -146,6 +123,8 @@ local function TipWanted(kind)
 end
 
 local function TipEnter(self, show, kind)
+    -- a kind chosen when the mouse enters (FRV-268: the Picks input is "hover" while the count is dynamic)
+    if type(kind) == "function" then kind = kind(self) == "hover" and "hover" or "shift" end
     tipOwner, tipShow, tipKind = self, show, kind
     if TipWanted(kind) then show(self) end
 end
@@ -155,13 +134,16 @@ local function TipLeave(self)
     GameTooltip:Hide()
 end
 
--- The kind is part of every call, so a new element has to choose (FRV-186)
+-- The kind is part of every call, so a new element has to choose (FRV-186); a function chooses it when the mouse enters
+-- and returns one of the two (FRV-268)
 local function CheckKind(kind)
-    if not TIP_KINDS[kind] then error("FM.TableTip: the kind must be \"hover\" or \"shift\", not " .. tostring(kind), 3) end
+    if not TIP_KINDS[kind] and type(kind) ~= "function" then
+        error("FM.TableTip: the kind must be \"hover\", \"shift\" or a function, not " .. tostring(kind), 3)
+    end
 end
 
--- frame's tooltip: show(frame) builds it (SetOwner, its lines, Show); kind "hover" (shows on hover) or "shift" (only
--- while Shift is held)
+-- frame's tooltip: show(frame) builds it (SetOwner, its lines, Show); kind "hover" (shows on hover), "shift" (only
+-- while Shift is held) or a function(frame) returning one of them as the mouse enters
 function FM.TableTip(frame, show, kind)
     CheckKind(kind)
     frame:SetScript("OnEnter", function(self) TipEnter(self, show, kind) end)
@@ -390,9 +372,6 @@ local function Create()
     close:SetScript("OnClick", function() w:Hide() end)
     w.title = w:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     w.title:SetPoint("TOPLEFT", w, "TOPLEFT", PAD, -11)
-    w.used = w:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    w.used:SetPoint("TOPLEFT", w, "TOPLEFT", PAD, -TOP)
-    w.used:SetJustifyH("LEFT")
     w.rows = {}
     for i, opt in ipairs(OPTIONS) do w.rows[i] = CreateRow(w, opt) end
     tinsert(UISpecialFrames, NAME)
@@ -400,34 +379,17 @@ local function Create()
     return w
 end
 
--- The rows of a tab's set (setName "global": every option, each marked with the tabs that have it; a tab's own set:
--- its options, a child whose parent the tab lacks at the top, as Learn's level and skill options)
+-- The rows of a tab's set: its options, a child whose parent the tab lacks at the top (as Learn's level and skill
+-- options)
 local function Layout(w, tabId, setName)
     w.tabId, w.setName = tabId, setName
-    local global = setName == "global"
-    w.title:SetText(global and "Global filters" or (TAB_NAME[tabId] .. " filters"))
-    local top = TOP
-    if global then
-        local users = {}
-        for _, id in ipairs(TAB_ORDER) do
-            if FM.UsesGlobalFilters(id) then users[#users + 1] = TAB_NAME[id] end
-        end
-        -- the values are this character's own (FRV-228), which the subtitle says once they are
-        local own = FM.SettingsPerCharacter and FM.SettingsPerCharacter() and "  ·  saved for this character" or ""
-        w.used:SetText(GREY .. (users[1] and ("Used by: " .. table.concat(users, ", "))
-            or "Used by no tab yet: check Use global filters on a tab") .. own .. "|r")
-        w.used:Show()
-        top = top + 18
-    else
-        w.used:Hide()
-    end
+    w.title:SetText(TAB_NAME[tabId] .. " filters")
     local shown, depth = {}, {}
-    local y, width = top, w.title:GetStringWidth() + 40
-    if global then width = math_max(width, w.used:GetStringWidth() + 2 * PAD) end
+    local y, width = TOP, w.title:GetStringWidth() + 40
     for _, row in ipairs(w.rows) do
         local opt = row.opt
         local tabs = FM.FILTER_TABS[opt.key] or {}
-        local on = global or tabs[tabId] and true or false
+        local on = tabs[tabId] and true or false
         SetRowShown(row, on)
         row.parent = nil
         if on then
@@ -435,10 +397,7 @@ local function Layout(w, tabId, setName)
             local parent = opt.parent and shown[opt.parent] and opt.parent or nil
             row.parent = parent
             depth[opt.key] = parent and depth[parent] + 1 or 0
-            -- the global set says which tabs have an option (a child goes with its parent)
-            local mark = ""
-            if global and not (parent and SameTabs(tabs, FM.FILTER_TABS[parent] or {})) then mark = TabsMark(tabs) end
-            row.label:SetText(opt.label .. mark)
+            row.label:SetText(opt.label)
             if row.check then row.check.Fit() end
             local x = PAD + depth[opt.key] * INDENT
             row.label:ClearAllPoints()
@@ -450,12 +409,12 @@ local function Layout(w, tabId, setName)
     w:SetSize(math_floor(width + 0.5), y + PAD - 4)
 end
 
--- The values of the set shown, children greyed out while a parent is unchecked (and in Picks' own set the options for
+-- The values of the set shown, children greyed out while a parent is unchecked (and in Picks' set the options for
 -- crafting while Exclude crafting is checked); a box you type in keeps its text
 local function Refresh(w)
     local set = FM.FilterSet(w.setName)
     local enabled = {}
-    -- Picks' own set with Exclude crafting checked: the options for crafting are off (FRV-209)
+    -- Picks' set with Exclude crafting checked: the options for crafting are off (FRV-209)
     local craftOff = w.setName == "picks" and set.noCraft == true
     for _, row in ipairs(w.rows) do
         local key = row.opt.key
@@ -488,7 +447,7 @@ function FM.FiltersDialogSync(tabId)
     local w = dialog or Create()
     local _, setName = FM.TableFilters(tabId)
     local opening = not w:IsShown()
-    -- laid out again when the set or the tab changes, or the global set's users (its subtitle)
+    -- laid out again on every render: the tab may have changed
     Layout(w, tabId, setName)
     Refresh(w)
     if opening then

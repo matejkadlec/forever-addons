@@ -56,7 +56,9 @@ local table_sort = table.sort
 -- mailbox); "c3" 1.38.4 to 1.57.7; "c4" since 1.58.0 (FRV-216): until then a running auction's deposit counted only
 -- while the client had its item loaded (so a reading after a /reload held less, and the next one "rose" back and was
 -- left out), and an item that does not stack counted 1s per auction where the AH takes its share of the vendor
--- price (trade/Cost.lua)
+-- price (trade/Cost.lua). 1.76.0 (FRV-242) keeps "c4": the 1s commodity floor left calc and the estimates for posts
+-- since 2026-11-18, but a reading counts only posts of the last POSTS_BACK days, whose lines carry paid or calc since
+-- 1.70 and are not rewritten; only a post without both (no calculator answer) can count up to 99c less, once
 local RULE = "c4"
 FM.HELD_RULE = RULE
 
@@ -152,14 +154,15 @@ end
 
 -- Deposit of a post (duration index 1 = 2h, 2 = 8h, 3 = 24h; kind = the post's kind, "c" a commodity, else single
 -- auctions): known = what the post itself or your sale mails say it was (FM.PostDepositKnown, trade/Cost.lua, FRV-226),
--- which stands; else measured or estimated by the rule (trade/Cost.lua), 2h as a quarter of the 8h deposit; 0 while
--- unknown (the item's data is asked for then, FM.DepositsPending)
-local function PostDeposit(key, qty, duration, kind, known)
+-- which stands; else measured or estimated by the rule (trade/Cost.lua) as of the post's time t (a commodity post
+-- before 2026-11-18 paid at least 1s, FRV-242), 2h as a quarter of the 8h deposit; 0 while unknown (the item's data
+-- is asked for then, FM.DepositsPending)
+local function PostDeposit(key, qty, duration, kind, known, t)
     if type(known) == "number" then return known end
     if not FM.Deposit then return 0 end
     kind = kind or "?" -- a post of a kind nobody recorded: the item's stack size decides
-    if duration == 2 or duration == 3 then return FM.Deposit(key, qty, duration, kind) or 0 end
-    local d8 = FM.Deposit(key, qty, 2, kind)
+    if duration == 2 or duration == 3 then return FM.Deposit(key, qty, duration, kind, t) or 0 end
+    local d8 = FM.Deposit(key, qty, 2, kind, t)
     return d8 and d8 * (POST_HOURS[duration or 1] or 2) / 8 or 0
 end
 FM.PostDeposit = PostDeposit
@@ -267,7 +270,7 @@ local function Auctions(r, char, now, mailT, add, look, notes)
                 local aid, key = f[1], table_concat(f, ":", 2, n - 4)
                 local qty, buyout, status, left = Dec(f[n - 3]) or 1, Dec(f[n - 2]) or 0, f[n - 1], Dec(f[n]) or 0
                 local post = byAid[aid]
-                local deposit = post and PostDeposit(key, post.qty, post.duration, post.kind, post.known) * qty / math_max(post.qty, 1) or 0
+                local deposit = post and PostDeposit(key, post.qty, post.duration, post.kind, post.known, post.t) * qty / math_max(post.qty, 1) or 0
                 inList[aid] = true
                 if status == "s" then
                     -- a sold row holds the sale's total: lists since 1.38 (v = 2) store its price per unit, older
@@ -414,7 +417,7 @@ local function Auctions(r, char, now, mailT, add, look, notes)
         -- posted after the list (minute stamps: one of the same minute may be in it already, its ID tells)
         if not (post.aid and (inList[post.aid] or cancelled[post.aid])) and (not listT or post.t >= listT - 60) then
             running[#running + 1] = { t = post.t, key = post.key, qty = post.qty,
-                deposit = PostDeposit(post.key, post.qty, post.duration, post.kind, post.known),
+                deposit = PostDeposit(post.key, post.qty, post.duration, post.kind, post.known, post.t),
                 ends = post.t + (POST_HOURS[post.duration or 3] or 24) * 3600 }
         end
     end
@@ -454,7 +457,7 @@ local function Auctions(r, char, now, mailT, add, look, notes)
             if c.sale then
                 -- the unit price (commodities) or the auction's buyout (one item), and a sold auction's deposit
                 local post = c.kind == "osold" and c.aid and byAid[c.aid]
-                local deposit = post and PostDeposit(c.key, post.qty, post.duration, post.kind, post.known) * c.open / math_max(post.qty, 1) or 0
+                local deposit = post and PostDeposit(c.key, post.qty, post.duration, post.kind, post.known, post.t) * c.open / math_max(post.qty, 1) or 0
                 local money = c.unit * c.open * (1 - AH_CUT) + deposit
                 total = total + money
                 if notes then notes.sold[#notes.sold + 1] = { key = c.key, qty = c.open, money = money } end
@@ -1166,7 +1169,7 @@ local function SpentSince(r, char, since)
         local t = FM.Unstamp(f[1])
         if not t or t < since then break end
         if f[3] and (not char or f[2] == char) then
-            sum = sum + PostDeposit(f[3], Dec(f[4]) or 1, tonumber(f[6]), f[7], FM.PostDepositKnown and FM.PostDepositKnown(r, i) or nil)
+            sum = sum + PostDeposit(f[3], Dec(f[4]) or 1, tonumber(f[6]), f[7], FM.PostDepositKnown and FM.PostDepositKnown(r, i) or nil, t)
         end
     end
     return sum

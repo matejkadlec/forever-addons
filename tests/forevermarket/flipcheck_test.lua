@@ -46,6 +46,7 @@ end
 local function Setup(records)
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
     FM.InitializeSavedData()
+    FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     env.clock = FM.EPOCH + NOW_MINUTES * 60
     env.GetMoney = function() return 1000000 end
     FM.Owned = function() return 0, 0, 0 end
@@ -273,6 +274,11 @@ H.test("flip check: at the AH the flip picks are searched one by one, never whil
     } }
     H.eq(FM.FlipCheckTick(), nil, "the AH closed: nothing")
     FM.ahOpen = true
+    -- the marketplace off (FRV-253): its plan's flips are not checked
+    FM.GetSettings().marketEnabled = false
+    H.eq(FM.FlipCheckTick(), nil, "the marketplace off: nothing")
+    H.same(sent, {}, "nothing searched")
+    FM.GetSettings().marketEnabled = true
     H.eq(FM.FlipCheckTick(), "105", "the first flip pick")
     H.same(sent, { 105 }, "searched")
     H.eq(FM.FlipCheckTick(), nil, "at once again: nothing (one every 3 s, and its answer first)")
@@ -367,6 +373,15 @@ H.test("flip check: your buyout of an item sold per auction counts as the flip's
     env.C_AuctionHouse.PlaceBid(999, 100)
     env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 999)
     H.eq(FM.ItemBoughtSince("105", pick.seenAt), 5, "still five")
+    -- FRV-248 (review round 1 of PR 109): a buyout of an item a plan's Dip pick buys marks its saved entry, since this
+    -- count lasts only the session; another character's entry, or one of a later plan, is not marked
+    local me = "105@" .. FM.PlayerName()
+    FM.R().dipWaits = { [me] = { k = "105", c = FM.PlayerName(), t = env.clock - 60, z = 9500 },
+        ["105@Other"] = { k = "105", c = "Other", t = 0, z = 1 } }
+    env.C_AuctionHouse.PlaceBid(105, 6000)
+    env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 105)
+    H.eq(FM.R().dipWaits[me].b, true, "the Dip entry is marked bought")
+    H.eq(FM.R().dipWaits["105@Other"].b, nil, "another character's is not")
     -- the refresh after the purchase shows only the 2g ones: not gone
     env.clock = env.clock + 5
     FM.SearchLive("105", { { aid = 6, auctionID = 106, qty = 55, buyout = 550000, left = 3600, owner = "?" } }, true, "i")

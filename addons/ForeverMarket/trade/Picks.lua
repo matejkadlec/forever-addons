@@ -21,16 +21,23 @@ local _, FM = ...
 --     later at 95% of the usual price; units you hold wait as "Stock, wait". The gold is tied up longer: the score
 --     counts 8 / (8 + the hours it takes)
 --   * one plan for a budget: "Picks [Y] Invest [X] % [ ] | [g] [s] [c] [ ] Profit [P] % [ ] | [g] [s] [c] [ ]" (1.20;
---     1.35, FRV-95: Y = its picks at most, default 3; the budget X % of your gold, default and at most 90, or an amount
---     set by hand, capped at 90% of your gold unless "Allow picks budget over current gold" (settings panel; % up to 999
---     then), or both (1.42, FRV-126: the smaller by default, a setting); with "Gold of all characters" (FRV-36) your
+--     1.35, FRV-95: Y = its picks at most, default 3; the budget X % of your gold, default 90 and at most 100 (90 until
+--     1.75, FRV-250), or an amount set by hand, capped at your gold unless "Allow picks budget over current gold"
+--     (settings panel; % up to 999 then), or both (1.42, FRV-126: the smaller by default, a setting); with "Gold of all characters" (FRV-36) your
 --     gold counts your other characters' as last recorded). Picks are chosen greedily, each
 --     gets a fair share of the budget that is left (left / picks still open), so what one does not use goes to the
 --     later ones; a plan that fills fewer places than Y with gold left is planned again with the places it filled
 --     (1.71, FRV-240), a pick that cannot use more keeping its size, so the gold of the empty places goes to the
---     picks it found; each buys
+--     picks it found; when no candidate is a pick with one share while places are empty, one refused for its share
+--     is judged again with the gold of all the empty places and takes a place when it earns more per gold than the
+--     picks that could still use that gold (1.76, FRV-243); each buys
 --     from what the earlier ones left on the AH, materials are priced craft by craft (the ladder gets
 --     dearer), crafting stops where a craft no longer earns its margin
+--   * how many picks (1.76, FRV-268): with "Dynamic picks count" (settings panel, per character, on by default) a new
+--     plan reads every candidate on its own with the whole budget your set picks leave and FM.PicksCount chooses the
+--     count (the fewest places keeping 95% of the best plan's score, spread up to 3 places while it keeps 75%), each
+--     set pick one place more; Y is then that count, the Picks input shows it greyed, an edit keeps it. While the count
+--     is dynamic, gold a pick cannot use goes to the picks that can, also when every place is filled (FRV-240's pass)
 --   * your position first: units you already list count against the buyers; units of the pick's item you hold are
 --     the pick's own (1.29, FRV-89: it makes or buys only the rest and lists them all; when they cover it, the pick
 --     stays as "Stock": list them); your own materials are used first unless "Exclude stock for crafting" (FRV-90;
@@ -50,7 +57,7 @@ local _, FM = ...
 --     FRV-133: the plan pick that took what it would use and what it would pay after it), the summary why the plan has
 --     fewer picks than Y
 --   * every filter of the Picks tab is an input of the plan, never a filter of a finished plan: the Picks filters
---     (FM.TableFilters("picks"): its own or the global ones, FRV-89), "Invest [X] % across [Y] picks", the profession
+--     (FM.TableFilters("picks"), FRV-89; its Rarities, FRV-278), "Invest [X] % across [Y] picks", the profession
 --     (crafts and recipes only), its Profit, and the settings panel's share of C/24h and logic dropdowns
 --   * room on the AH (1.19): a batch is at most a share of what circulates of the item in 24h (the table's
 --     C/24h, default 25%); what you already list on all your characters (FM.OwnListings: the auction lists and the
@@ -60,9 +67,13 @@ local _, FM = ...
 --     "make 31 more"; an automatic plan (the lock off) keeps the target of a pick in progress and makes only the rest,
 --     whatever the batch says now (it was about that target)
 --   * every plan is logged (R.plans, LogPlan), so the order can be measured against what sold later
---   * AH flips (1.73, FRV-135): the Flip tab's rule (FM.FlipRule, trade/Calc.lua; measured in FRV-137, its Confluence
---     page is named there) on the listings left for the pick, within its batch and gold: Underpriced lists now under
---     the cheapest listing that stays, a Dip waits for the price; Expected is the rule's, a Dip's score counts its wait
+--   * AH flips (1.73, FRV-135, FRV-279, FRV-280): the Flip tab's rule (FM.FlipRule, trade/Calc.lua; measured in FRV-137
+--     and FRV-274, its Confluence page is named there) on the listings left for the pick, within its gold (the rule
+--     sizes the buy, not Picks' batch or room): Underpriced and a Buy-out list now under the cheapest listing that
+--     stays, a Dip waits for the price; Expected is the rule's, the Profit minimum is checked on it per item, a Dip's
+--     score counts its wait.
+--     A plan's Dip picks are remembered (R.dipWaits, 1.76, FRV-248): units bought for one wait as a Stock, wait at its
+--     target after the item leaves the Flip tab, until the price is back there or 48 hours after that plan
 
 local Dec = FM.Dec
 local type = type
@@ -79,14 +90,29 @@ local table_sort = table.sort
 local table_concat = table.concat
 
 local AH_CUT = 0.05
-local GOLD_SHARE = 0.9          -- of your gold goes into the plan (the rest pays deposits)
-local PCT_MAX = 90              -- the highest "[X] %" (GOLD_SHARE)...
+local PCT_MAX = 100             -- the highest "[X] %": all your gold (FRV-250; 90 until 1.75, the rest kept for the
+                                -- deposits, which every pick now counts against your gold, Evaluate)...
 local OVER_PCT_MAX = 999        -- ...and with "Allow picks budget over current gold" (FRV-95)
 local PICK_SLOTS = 3            -- default "across [Y] picks": the plan has up to this many picks
 local PROFIT_PCT = 10           -- "Profit [P] %" (FRV-126): a pick earns at least 10% of a unit's cost per item...
 local PROFIT_AMOUNT = 10        -- ...or, its amount checked, 10c (the defaults; 10c and 3% were built in before)
 local MIN_SCORE = 200           -- 2s expected profit, or 1% of one pick's share of the plan's gold when that is more
 local MAX_PICKS = 12
+-- "Dynamic picks count" (FRV-268, FM.PicksCount): how many picks a plan has, from the readings of its candidates (one
+-- table: the main chunk is at Lua's limit of 200 locals)
+local COUNT = {
+    KEEP = 0.95,        -- the fewest places that keep 95% of the best plan's score: a tail of picks that adds under 5%
+                        -- is not worth a place (on the logged plans this equals their own count in 82% of them, so it
+                        -- trims little; a choice)
+    SPREAD_MOST = 3,    -- spread up to 3 places, the default count since FRV-59 (a fourth equal share lowers the
+                        -- largest one by only 8 points of the budget)
+    SPREAD_KEEP = 0.75, -- one more place while the plan keeps 75% of the best score: Expected is an estimate (it ranks
+                        -- 20 crafts' real profit at +0.65), so a pick returning half of the best per gold can be as
+                        -- good, and an undercut hits one item (a choice, no backtest)
+    SPREAD_STEP = 0.10, -- and the largest pick takes at least a tenth of the budget less: a few silver off the largest
+                        -- one spread nothing (a choice)
+    USED_UP = 0.01,     -- under 1% of the budget left counts as used up (the threshold of FRV-240's passes)
+}
 local MAX_SHOWN = 20            -- plan picks and further good ones together
 local MAX_LEVEL = 3
 -- the batch (FRV-103, Batch; the Confluence page has why these values)
@@ -1158,6 +1184,10 @@ end
 -- FRV-240, names its larger share)
 local function NoGold()
     if P.places > 1 then
+        -- with a dynamic count (FRV-268) you do not set the count
+        if P.dynamic then
+            return string_format("one pick's share (%s) does not pay for it: a bigger budget in the Picks row", M(P.perPick))
+        end
         return string_format("one pick's share (%s) does not pay for it: fewer picks or a bigger budget in the Picks row", M(P.perPick))
     end
     return string_format("the plan's gold (%s) does not pay for it", M(P.budgetLeft))
@@ -1234,8 +1264,9 @@ end
 local function WhenText(t)
     local days = DayOf(t) - P.today
     local clock = date("%H:%M", t)
-    if days <= 0 then return clock .. " today" end
+    if days == 0 then return clock .. " today" end
     if days == 1 then return clock .. " tomorrow" end
+    if days == -1 then return clock .. " yesterday" end -- a past time (FRV-248: the plan of a Dip pick)
     return clock .. " on " .. date("%d.%m.", t)
 end
 
@@ -2090,18 +2121,79 @@ function FM.FlipFalling(left, top, usual, todayMins)
     return string_format("price falling today: %s %s, %d%% of the usual price", what, M(price), Pct(price / usual))
 end
 
--- A flip pick: the flip rule of the Flip tab (FM.FlipRule in trade/Calc.lua, FRV-135) on the listings left for it,
--- within what this pick may buy: its batch (less what you hold) and its gold. Underpriced buys whole price levels and
--- lists now under the cheapest listing that stays (FRV-172): a pick that can buy fewer units takes fewer levels and lists
--- under the level above those, and when no such buy earns the margin it is no pick (the units it cannot buy would stay
--- under its list price). A Dip buys up to its batch of the cheapest units with the margin and waits for the price to come
--- back at 95% of usual; its gold is tied up longer, its score counts 8 / (8 + the hours), as a Stock, wait. Expected is
--- the rule's (FM.FlipOutcome), worst case and chance with it
+-- A flip pick: the flip rule of the Flip tab (FM.FlipRule in trade/Calc.lua, FRV-135, FRV-279) on the listings left for
+-- it, within this pick's gold (and your number). The rule sizes the buy (FRV-280): Underpriced buys whole price levels
+-- and lists now under the cheapest listing that stays (FRV-172); a Buy-out buys every unit under its list price and
+-- lists now; a Dip buys one listing's worth of the cheapest units with the margin and waits for the price to come back
+-- at 95% of usual, its gold tied up longer (its score counts 8 / (8 + the hours), as a Stock, wait). A pick whose gold
+-- does not pay for the rule's buy is none (the units it cannot buy would stay under its list price). Picks' batch and
+-- room no longer cut or refuse it: they give its confidence and how many of the units you hold it lists. Expected is
+-- the rule's (FM.FlipOutcome), worst case and chance with it; the Profit minimum is checked on Expected per item
 local function EvaluateFlip(c)
     local row = c.row
+    -- The Size section of a flip pick's tooltip (FRV-280): the flip rule's own numbers, which size its buy; Picks' batch,
+    -- first batch and room do not (they would cut a Buy-out short or refuse a flip the rule's gates passed). f = the rule's
+    -- row, st its signals, n the units bought, b Picks' batch (what you list), want your number (FRV-188)
+    -- (local to EvaluateFlip: the main chunk is at Lua's 200 locals)
+    local function SizeLines(list, row, f, st, n, b, want)
+        list[#list + 1] = { "h", "Size" }
+        local b8 = (st.buyers or 0) * LISTING_HOURS / 24
+        list[#list + 1] = { "n", string_format("One listing sells about %s (%s of the %s buyers of 8h)", Count(f.batch),
+            st.commodity and "6%" or "half", Count(b8)), WHITE }
+        if want then
+            list[#list + 1] = { "n", string_format("The number you set decides the buy: %s", Count(n)), WHITE }
+        elseif f.kind == "buyout" then
+            list[#list + 1] = { "n", string_format("The buy is every unit under your list price: %s (two listings' worth at "
+                .. "most: %s). What one listing does not sell counts at half the list price", Count(n),
+                Count(FM.FLIP.BUYOUT * f.batch)), WHITE }
+        elseif f.kind == "dip" then
+            list[#list + 1] = { "n", string_format("The buy is one listing's worth: %s. Under your price stay %s of others: "
+                .. "about %dh of buyers", Count(n), Count(f.depth or 0), math_floor((f.depthHours or 0) + 0.5)), WHITE }
+        else
+            list[#list + 1] = { "n", string_format("The buy is every cheap unit under the listing that stays: %s", Count(n)), WHITE }
+        end
+        list[#list + 1] = { "n", ListingNote(row.key, b.listed) }
+    end
+
+    -- Why a flip's expected profit per item is under your minimum (FRV-280): "expected 8s 95c per item (7.7%) is under your
+    -- minimum profit per item, 15% = 17s 53c"
+    local function ExpectedUnderProfit(perItem, unitCost)
+        local pct = unitCost > 0 and string_format("%.1f", perItem / unitCost * 100):gsub("%.0$", "") or "0"
+        return string_format("expected %s per item (%s%%) is %s", M(math_floor(perItem + 0.5)), pct, UnderProfit(unitCost))
+    end
+    -- FRV-248: units bought for a Dip pick of an item no longer on the Flip tab wait at the Dip's target (z) as a Stock,
+    -- wait, with the rule's chance, until the price is back there or 48 hours after the plan that had the Dip pick
+    local e = c.dipHeld
+    if e then
+        local ladder = Ladder(row.key)
+        local cheapest = ladder[1] and ladder[1][1] or nil
+        if cheapest and cheapest >= e.z then return nil, "the price is back at the Dip's target: list them" end
+        local d = Demand(row.key)
+        local room, noRoom = Room(row, 1)
+        if not room then return nil, noRoom end
+        local price = cheapest or row.sell
+        local b, noBatch = Batch(row, d, e.z * (1 - AH_CUT) - price, Deposit8(row.key, e.z), room)
+        if not b then return nil, noBatch end
+        local heldAll = HeldOf(row.key)
+        local held = math_min(heldAll, math_max(1, b.batch))
+        local buyers = BuyersPerDay(d, b)
+        local notes = {}
+        local conf = TradeConfidence(d, b, buyers > 0 and (row.qty - (row.own or 0)) / buyers or 99, notes)
+        local untilT = e.t + 48 * 3600
+        local left = math_max(1, (untilT - P.now) / 3600)
+        local w = { pays = true, dip = true, U = row.usual, p = price, T = e.z, P48 = tonumber(e.p) or 0.5,
+            hours = math_min(left, math_max(1, (tonumber(e.h) or left) - (P.now - e.t) / 3600)), freshUntil = untilT }
+        local pick, why = StockPick(c, row, held, heldAll, d, room, b, price, conf, notes, w)
+        if pick then
+            table.insert(pick.reasons, 2, { "n", string_format("Bought for a Dip pick of the plan at %s: the market is no Dip "
+                .. "any more, so the units wait at its target until %s (%dh left), then they are ordinary stock.",
+                WhenText(e.t), WhenText(untilT), math_floor(left)), GREY })
+        end
+        return pick, why
+    end
     -- an amount you set for this pick in the table (FRV-154, FRV-188: P.want, what it still buys of your number): it
-    -- buys up to that many, whatever the batch, the room, its share of the gold, the market's mood and your minimum
-    -- profit say; the flip rule still holds (whole price levels listed under what stays; a dip's margin)
+    -- buys up to that many, whatever the market's mood, its share of the gold and your minimum profit say; the flip
+    -- rule still holds (whole price levels listed under what stays; a dip's margin)
     local want = P.want[row.key]
     if Yours(row.key) > 0 and not want then return nil, "you list it yourself" end
     local d = Demand(row.key)
@@ -2114,42 +2206,46 @@ local function EvaluateFlip(c)
     st.floor = FM.MinListPrice and FM.MinListPrice(row.key, P.view.Get(row.key)) or 1
     st.under = row.under
     local anyLim = want and { any = true } or nil
-    -- the Flip tab's rule on them, without this pick's batch and gold: the flip of the item now
+    -- the Flip tab's rule on them, without this pick's gold: the flip of the item now
     local whole = FM.FlipRule(left, st, anyLim)
-    local dip = (whole and whole.kind or row.kind) == "dip"
+    local kind = whole and whole.kind or row.kind
+    local dip = kind == "dip"
     -- Exclude dip flips (FRV-259): no Dip buy, also of an item whose listings left for it now make a Dip; your number
-    -- keeps it. Units of it you hold buy nothing: they stay a Stock, wait at the Dip's target (review round 1 of PR 105)
+    -- keeps it. A Buy-out lists now: the option does not touch it (FRV-279). Units of a Dip you hold buy nothing: they
+    -- stay a Stock, wait at the Dip's target (review round 1 of PR 105)
     local dipOff = dip and P.filters.noDip and not want
     if dipOff and HeldOf(row.key) <= 0 then return nil, "dip flips are off (Exclude dip flips)" end
     -- an Underpriced flip needs the usual price to hold today: no falling price (judged on what stays after the flip's
-    -- buy, FRV-239), no flood of new listings. A Dip is the falling price, with its own rule for both
-    if not dip and not want then
+    -- buy, FRV-239), no flood of new listings. A Buy-out and a Dip are the falling price: they passed the Dip's gates
+    if kind == "under" and not want then
         local falling = FM.FlipFalling(left, whole and whole.top or row.top or 0, row.usual, d.todayMins)
         if falling then return nil, falling end
         if d.avgQty and row.qty > 2 * d.avgQty then return nil, "twice as many listed as usual" end
     end
-    local room, noRoom = Room(row, 1, want)
+    -- the room on the AH is no limit of a flip (FRV-280): its circulation still has to be known
+    local room, noRoom = Room(row, 0, want)
     if not room then return nil, noRoom end
     local cheapest = ladder[1] and ladder[1][1] or row.top
     local heldAll = HeldOf(row.key)
     local cap = math_min(P.perPick, P.budgetLeft)
-    -- the batch depends on the margin at the list price, and an Underpriced list price on how many units the batch
-    -- allows: a smaller buy lists lower, which can halve the batch again (its eco factor has three values, so this
-    -- settles)
-    local sell = whole and whole.sell or row.sell
-    local b, noBatch, held, f, fWhy
-    for _ = 1, 4 do
-        b, noBatch = Batch(row, d, sell * (1 - AH_CUT) - cheapest, Deposit8(row.key, sell), room, want)
-        if not b then return nil, noBatch end
-        if b.batch < 1 and not want then return nil, BatchShort(b, room, 1) end
-        -- what you hold first: the flip buys only the rest of the batch
-        held = math_min(heldAll, b.batch)
-        f, fWhy = FM.FlipRule(left, st, { maxUnits = want or (b.batch - held), maxCost = not want and cap or nil,
-            any = want and true or nil })
-        if not f or f.sell == sell then break end
-        sell = f.sell
+    -- a Dip's one listing (the rule's batch, its last level bought in part anyway): what you hold of the item fills it
+    -- first and the Dip buys only the rest, so a Dip you hold already waits as a Stock, wait (review round 1 of PR 102).
+    -- Underpriced and a Buy-out buy whole price levels: what you hold goes with them and cuts nothing (FRV-280)
+    local heldDip = dip and not want and whole and math_min(heldAll, whole.batch) or nil
+    -- the rule within this pick's gold (or your number): its own size, whole price levels, never a buy that leaves units
+    -- of others under its list price (FRV-280); the third value is the market's flip the gold did not pay for
+    local f, fWhy, market
+    if not dipOff and not (heldDip and whole.batch - heldDip < 1) then
+        f, fWhy, market = FM.FlipRule(left, st, { maxUnits = want or (heldDip and whole.batch - heldDip) or nil,
+            maxCost = not want and cap or nil, any = want and true or nil })
     end
-    if dipOff then f = nil end -- nothing is bought: what you hold waits (below)
+    local sell = f and f.sell or (whole and whole.sell) or row.sell
+    -- Picks' batch (FRV-103): not the size of a flip, but its confidence and the units of it you hold that go with the
+    -- buy, one at least (a commodity's first batch can be under one unit: review round 1 of PR 112); "too few scans with
+    -- sales of it yet" says its buyers are not known
+    local b, noBatch = Batch(row, d, sell * (1 - AH_CUT) - cheapest, Deposit8(row.key, sell), room, want)
+    if not b then return nil, noBatch end
+    local held = heldDip or math_min(heldAll, math_max(1, b.batch))
     -- a flip you hid (FRV-193): no pick while it buys the listings the hidden one bought
     local levels = f and FlipLevels(left, f.top) or nil
     if levels and FlipHidden(row.key, levels) then return nil, "hidden by you (Hide this pick) until its listings change" end
@@ -2158,7 +2254,7 @@ local function EvaluateFlip(c)
     local trial = NewTrial()
     local n, cost = 0, 0
     -- a search newer than the snapshot holds no flip any more, whatever this pick could buy: gone (FRV-214; a flip
-    -- that is only too big for its batch or gold keeps the reasons below)
+    -- that is only too big for its gold keeps the reasons below)
     if live and not f and held <= 0 and not whole then
         -- you bought them yourself since the snapshot (review round 1): that is no "gone"
         local mine = BoughtSince(row.key, P.view.t)
@@ -2171,11 +2267,12 @@ local function EvaluateFlip(c)
         n, cost = f.units, f.cost
         trial.used[row.key], trial.top[row.key] = n, f.top
     elseif not dipOff then
-        -- no buy within the batch and the gold that earns the margin (an Underpriced one listed under every listing that
-        -- stays): what it could buy of the row's cheap units, for the reason
+        -- no buy within the gold that earns the margin (an Underpriced one or a Buy-out listed under every listing that
+        -- stays): what it could buy of the market's flip, for the reason
+        local ref = market or whole or row
         for _, level in ipairs(left) do
-            if level[1] > row.top then break end
-            local take = math_min(level[2], (want or (b.batch - held)) - n, want and level[2] or math_floor((cap - cost) / level[1]))
+            if level[1] > (ref.top or 0) then break end
+            local take = want and math_min(level[2], want - n) or math_min(level[2], math_floor((cap - cost) / level[1]))
             if take <= 0 then break end
             n = n + take
             cost = cost + take * level[1]
@@ -2203,22 +2300,44 @@ local function EvaluateFlip(c)
             if dip and rule.kind == "dip" then
                 w = { pays = true, dip = true, U = rule.U or row.usual, p = rule.rp or cheapest, T = rule.sell,
                     P48 = rule.p48 or rule.chance, hours = rule.hours, freshUntil = P.now + 48 * 3600 }
+            elseif rule.kind == "buyout" then
+                -- a Buy-out this pick's gold cannot pay for (FRV-279, review rounds 4 and 5 of PR 112): the market
+                -- passed the Dip's gates, so what you hold waits at the Dip's target as a Dip would, behind every unit of
+                -- others under it (the cheap ones and thin listings the Buy-out lists under), its cell by that depth;
+                -- over 24 hours of buyers no Dip waits (the rule's DEPTH_MAX), Picks' own wait stays
+                local F = FM.FLIP
+                local U = rule.U or row.usual
+                local T = math_floor(F.TARGET * U)
+                local depth = 0
+                for _, level in ipairs(left) do
+                    if level[1] >= T then break end
+                    depth = depth + level[2]
+                end
+                local buyers = st.buyers or 0
+                local hours = buyers > 0 and depth / (buyers / 24) or 0
+                if hours <= F.DEPTH_MAX then
+                    local cell = F.WAIT[st.commodity and "commodity" or "item"][hours <= F.DEPTH_NEAR and "near" or "far"]
+                    w = { pays = true, dip = true, U = U, p = rule.rp or cheapest, T = T, P48 = cell.p48, hours = cell.hours,
+                        freshUntil = P.now + 48 * 3600 }
+                end
             end
             return StockPick(c, under, held, heldAll, d, room, b, cheapest, conf, notes, w)
         end
         if n < 1 then return nil, NoGold() end
-        if dip then return nil, "a dip pick of this batch and gold earns no margin (" .. tostring(fWhy) .. ")" end
-        -- the units of others under the row's list price that this pick cannot buy
+        if dip then return nil, "a dip pick of this gold earns no margin (" .. tostring(fWhy) .. ")" end
+        -- the units of others under the list price that this pick cannot buy
+        local ref = market or row
         local stay = -n
         for _, level in ipairs(left) do
-            if level[1] >= row.sell then break end
+            if level[1] >= ref.sell then break end
             stay = stay + level[2]
         end
         if stay < 1 then return nil, "no profit left under the cheapest listing that stays" end
         return nil, string_format("%s cheaper listing%s would stay under %s: this pick can buy %s of the %s", Count(stay),
-            stay == 1 and "" or "s", M(row.sell), Count(n), Count(stay + n))
+            stay == 1 and "" or "s", M(ref.sell), Count(n), Count(stay + n))
     end
     dip = f.kind == "dip"
+    local buyout = f.kind == "buyout"
     -- a buy not confirmed by a search newer than the snapshot, or by one more than 5 minutes old: never full confidence
     -- (FRV-214; a Stock pick above buys nothing and keeps its own)
     local confirmed = Fresh(live)
@@ -2227,7 +2346,8 @@ local function EvaluateFlip(c)
     local unitCost = cost / n
     local m = sell * (1 - AH_CUT) - unitCost
     -- what you hold at what it cost you (FRV-134), else at what the flip pays per unit now: the rule's outcome counts
-    -- them at the flip's price, the difference is theirs
+    -- them at the flip's price, the difference is theirs. The rule counts every unit beyond its batch (one listing) at
+    -- half the list price, what you hold too (FRV-280)
     local heldUnit, heldKnown = HeldUnit(row.key, held, unitCost)
     local dep = st.deposit and st.deposit(items, sell) or nil
     local expected, worst, chance, hours = FM.FlipOutcome(f, st.commodity, dep, items, cost + held * unitCost)
@@ -2239,12 +2359,16 @@ local function EvaluateFlip(c)
     end
     -- what you hold at what you paid makes it none (FRV-134): that is the reason
     if expected <= 0 and not want then return nil, NoExpected(d.commodity, expected, heldPart, held, heldKnown, heldUnit) end
-    -- the Profit of the Picks row (FRV-126) holds for flips too, but not for your number (FRV-188: its status warns)
-    if m < MinUnit(unitCost) and not want then return nil, UnderProfit(unitCost) end
+    -- the Profit of the Picks row (FRV-126) holds for flips on what the pick expects to earn per item, before the
+    -- confidence (FRV-280: at the list price a Dip that may not come back passed it), but not for your number
+    -- (FRV-188: its status warns)
+    local perItem = expected / items
+    if perItem < MinUnit(unitCost) and not want then return nil, ExpectedUnderProfit(perItem, unitCost) end
     local score = expected * conf * LISTING_HOURS / (LISTING_HOURS + hours)
     if score < P.minScore and not want then return nil, TooSmall(score, conf) end
+    -- unitProfit: the expected profit per item, what the status checks against your minimum (FM.PickStatus)
     local pick = { key = row.key, kind = "flip", flipKind = f.kind, score = score, conf = conf, listAt = sell, invest = cost,
-        unitProfit = m, unitCost = unitCost, sellShare = q, cand = c, trial = trial, held = held, listUnits = items, batch = items, expected = expected * conf,
+        unitProfit = perItem, unitCost = unitCost, sellShare = q, cand = c, trial = trial, held = held, listUnits = items, batch = items, expected = expected * conf,
         worst = worst, chance = chance, waitHours = hours > 0 and hours or nil,
         seenAt = P.view.t, seenSource = P.view.source, unconfirmed = not confirmed or nil, -- the snapshot it came from (FRV-214)
         liveState = confirmed and "confirmed" or nil }
@@ -2254,19 +2378,22 @@ local function EvaluateFlip(c)
             .. "earn no margin", Count(n))
     end
     pick.steps = { string_format("buy %s up to %s", Count(n), M(trial.top[row.key])) }
-    -- a Dip lists once the price is back (Evaluate adds the list step)
+    -- a Dip lists once the price is back (Evaluate adds the list step); a Buy-out and Underpriced list now
     if dip then
-        pick.steps[2] = string_format("wait until the price is %s (estimated %dh, %d%% within a day)", M(sell), hours,
-            Pct(f.p24 or chance))
+        pick.steps[2] = string_format("wait until the price is %s (estimated %dh, %d%% within a day; %s of others under it)",
+            M(sell), hours, Pct(f.p24 or chance), Count(f.depth or 0))
     end
     pick.mainKey = row.key -- Shift-click and the row menu snipe its units at the plan's highest price
     pick.mainTop = trial.top[row.key]
     pick.flipLevels = levels -- the prices it buys at, what "Hide this pick" saves (FRV-193)
     pick.buys = AHBuys(trial)
+    local overOne = items > (f.batch or items)
+    local strategy = (dip and "  the price is under usual and comes back")
+        or (buyout and "  the price is under usual: every unit under your price, listed now")
+        or "  cheap listings under the price that stays"
     pick.reasons = {
         { "h", "One listing" },
-        { "l", "Strategy", FM.FLIP.NAME[f.kind] .. GREY .. (dip and "  the price is under usual and comes back"
-            or "  cheap listings under the price that stays") .. "|r" },
+        { "l", "Strategy", FM.FLIP.NAME[f.kind] .. GREY .. strategy .. "|r" },
         { "l", "Buy", string_format("%s up to %s", Count(n), M(trial.top[row.key])) },
     }
     if held > 0 then
@@ -2277,17 +2404,21 @@ local function EvaluateFlip(c)
     SellAtLeastNote(pick.reasons, row.key, held, heldUnit, heldKnown, sell)
     for _, line in ipairs({
         { "l", "Gold needed", M(cost) },
-        -- Underpriced: the cheapest listing of others that stays after the buy, and the units up to the next real price
+        -- listed now: the cheapest listing of others that stays after the buy, and the units up to the next real price
         -- level; a Dip: once the price is back
         { "l", "List at", M(sell) .. GREY .. "  " .. (dip and string_format("once the price is back, estimated %dh", hours)
             or FM.FlipNextText(f)) .. "|r" },
         { "l", "Expected profit", M(expected) },
-        { "l", "Worst case", M(worst) .. GREY .. (dip and "  the price does not come back" or "  what does not sell, later at 85%") .. "|r" },
-        { "l", "Sells", dip and string_format("back within 8h %d%%, a day %d%%, 2 days %d%%", Pct(f.p8), Pct(f.p24), Pct(f.p48))
-            or string_format("about %d%% of %s in 8h", Pct(chance), Count(items)) },
+        { "l", "Worst case", M(worst) .. GREY .. (dip and "  the price does not come back"
+            or ("  what does not sell, later at 85%" .. (overOne and "; beyond one listing at half" or ""))) .. "|r" },
+        { "l", "Sells", dip and string_format("back within 8h %d%%, a day %d%%, 2 days %d%%; %s of others under it (about %dh of buyers)",
+            Pct(f.p8), Pct(f.p24), Pct(f.p48), Count(f.depth or 0), math_floor((f.depthHours or 0) + 0.5))
+            or (overOne and string_format("about %d%% of one listing (%s) in 8h", Pct(chance), Count(f.batch))
+            or string_format("about %d%% of %s in 8h", Pct(chance), Count(items))) },
         { "h", "Market" },
         { "l", "Usual price", M(row.usual) .. GREY .. "  the lower of 72h and 8 days|r" },
-        { "l", "Profit per item", M(m) },
+        { "l", "Profit per item", M(m) .. GREY .. "  at the list price|r" },
+        { "l", "Expected per item", M(math_floor(perItem + 0.5)) .. GREY .. "  your minimum profit is checked on it|r" },
         { "l", "Today", d.todayMedian and M(d.todayMedian) or "?" },
         { "l", "Buyers", d.perDay and string_format("%s per day", Count(d.perDay)) or "?" },
         { "l", "Confidence", string_format("%d%%", Pct(conf)) },
@@ -2297,7 +2428,7 @@ local function EvaluateFlip(c)
     if capText then pick.reasons[#pick.reasons + 1] = { "n", capText, GREY } end
     pick.reasons[#pick.reasons + 1] = LiveNote(pick, confirmed and "confirmed" or nil, live)
     for _, note in ipairs(notes) do pick.reasons[#pick.reasons + 1] = { "n", note, ORANGE } end
-    RoomLines(pick.reasons, row, room, b, "buy", n)
+    SizeLines(pick.reasons, row, f, st, n, b, want)
     return pick
 end
 
@@ -2390,12 +2521,21 @@ end
 
 local function Candidates(out, why)
     local list = {}
+    -- Picks' Rarities (FRV-278): an item of an unchecked quality is no candidate (the crafted, resold or listed item;
+    -- materials of any quality are still bought). A pick you set stays (SetCandidate, whatever the filters say)
+    local function RarityOut(key)
+        local hidden, quality = FM.TableRarityHidden("picks", key)
+        if hidden then why[key] = string_format("%s items are hidden (Rarities)", FM.RarityName(quality)) end
+        return hidden
+    end
     local profSkill = {}
     for _, p in ipairs(P.sources.profs or EMPTY) do profSkill[p.short] = p.skill or 0 end
     for _, row in ipairs(out.crafts or EMPTY) do
         local listedWhy = ListedOut(row.key)
         if FM.IsExcluded(row.key) then
             why[row.key] = "excluded"
+        elseif RarityOut(row.key) then
+            -- the reason is set
         elseif P.filters.noCraft and (HeldOf(row.key) <= 0 or (P.filters.noVendor and P.filters.noFlip)) then
             -- Exclude crafting (FRV-209): no craft, wait or recipe to learn; units you hold stay a Stock pick (below),
             -- unless every kind is excluded: then the plan is empty (review round 5)
@@ -2441,6 +2581,8 @@ local function Candidates(out, why)
         local use = placed or row
         if FM.IsExcluded(row.key) then
             why[row.key] = "excluded"
+        elseif RarityOut(row.key) then
+            -- the reason is set
         elseif P.filters.noVendor then
             why[row.key] = "vendor resells are off (Exclude vendor flips)"
         elseif listedWhy then
@@ -2457,6 +2599,8 @@ local function Candidates(out, why)
         local listedWhy = ListedOut(row.key)
         if FM.IsExcluded(row.key) then
             why[row.key] = "excluded"
+        elseif RarityOut(row.key) then
+            -- the reason is set
         elseif P.filters.noFlip then
             -- Exclude AH flips (FRV-209)
             why[row.key] = "AH flips are off (Exclude AH flips)"
@@ -2472,9 +2616,30 @@ local function Candidates(out, why)
             -- old prices (FRV-135): the cheap units are probably gone; a search of the item at the AH makes them new
             local _, _, at = FM.FlipStale(row, P.now)
             why[row.key] = string_format("its prices are from %s: too old for %s flip (a new scan or an AH search of it helps)",
-                Clock(at), row.kind == "dip" and "a Dip" or "an Underpriced")
+                Clock(at), row.kind == "dip" and "a Dip" or (row.kind == "buyout" and "a Buy-out" or "an Underpriced"))
         else
             list[#list + 1] = { kind = "flip", row = row }
+        end
+    end
+    -- FRV-248: units you bought for a Dip pick (R.dipWaits, RememberDips) once the item is no Flip row: a Stock, wait
+    -- at the Dip's target while you hold them and the 48 hours since its plan last; bought after that plan only
+    local flipRow = {}
+    for _, row in ipairs(out.flips or EMPTY) do flipRow[row.key] = true end
+    local dips = FM.R().dipWaits
+    FM.MendDipWaits(dips)
+    local me = FM.PlayerName()
+    for _, e in pairs(type(dips) == "table" and not P.filters.noFlip and dips or EMPTY) do
+        local key = type(e) == "table" and e.k or nil
+        if type(key) == "string" and not flipRow[key] and e.c == me and type(e.t) == "number" and type(e.z) == "number"
+            and P.now - e.t < 48 * 3600 and not FM.IsExcluded(key) and not FM.TableRarityHidden("picks", key)
+            and Yours(key) <= 0 and HeldOf(key) > 0
+            and (e.b or BoughtSince(key, e.t) > 0) then
+            local v = P.view.Get(key) or EMPTY
+            local ladder = Ladder(key)
+            local row = { key = key, usual = math_floor(e.z / TARGET + 0.5), -- z is 95% of the usual price
+                sell = ladder[1] and math_max(1, ladder[1][1] - 1) or e.z, qty = tonumber(v.qty) or 0,
+                own = tonumber(v.own) or 0, sold12 = FM.SoldPer12h and FM.SoldPer12h(key, P.nowMinutes, 72 * 60) or nil }
+            list[#list + 1] = { kind = "flip", row = row, dipHeld = e }
         end
     end
     -- an item vendors sell is no AH flip (FRV-233, FM.FlipOf): said where nothing else speaks for the item, so a
@@ -2487,20 +2652,89 @@ local function Candidates(out, why)
     return list
 end
 
+local function EvaluateKind(c)
+    if c.kind == "vendor" then return EvaluateVendor(c) end
+    if c.kind == "flip" then return EvaluateFlip(c) end
+    return EvaluateCraft(c)
+end
+
+-- The deposit of a pick's listing (FRV-250): its units for 8h, as Deposit8 reads them (the deposits you paid, else the
+-- vendor price, else the share of the price your invoices show)
+local function ListingDeposit(pick)
+    local n = pick.listUnits or 0
+    if n <= 0 or not pick.listAt then return 0 end
+    return math_floor(n * Deposit8(pick.key, pick.listAt) + 0.5)
+end
+
+-- Why a pick is none when its deposit does not fit in your gold left (FRV-250); the start tells it from the others
+local DEPOSIT_SHORT = "your gold left"
+local function DepositShort(dep)
+    return string_format("%s (%s) does not pay for it with the deposit of its listing (%s)", DEPOSIT_SHORT,
+        M(math_max(0, P.goldLeft - (P.goldAhead or 0))), M(dep))
+end
+local function IsGoldShort(reason)
+    return reason ~= nil and (reason == NoGold() or string_sub(reason, 1, #DEPOSIT_SHORT) == DEPOSIT_SHORT)
+end
+
+-- Whether a candidate was refused for its share of the gold (FRV-243): too little gold, or a flip that can buy only part
+-- of the cheap listings it must buy (its batch can limit that too: judged again, a larger share then does not help). By
+-- the reasons' fixed starts: a reason saved in an earlier step names that step's share (review round 1 of PR 109)
+local function ShareRefused(reason)
+    if type(reason) ~= "string" then return false end
+    return reason:find("^one pick's share %(") ~= nil or reason:find("^the plan's gold %(") ~= nil
+        or string_sub(reason, 1, #DEPOSIT_SHORT) == DEPOSIT_SHORT or reason:find(": this pick can buy ", 1, true) ~= nil
+end
+
+-- A pick whose gold the plan does not hold to it: your number of a set pick (FRV-188), a recipe to level for (no gold
+-- of the plan) and a carried pick with progress since its plan (its gold is spent already or due)
+local function GoldFree(c, pick)
+    local key = c.row and c.row.key
+    if (key and P.want[key]) or c.kind == "level" or pick.kind == "level" then return true end
+    local carry = key and P.carry and P.carry[key]
+    return carry ~= nil and carry.keep == true
+end
+
 -- One candidate judged in the plan's state now. The minimum profit per item is the Picks row's Profit (FRV-126,
 -- MinUnit in each evaluator); the settings panel's "Market table: minimum profit per item" no longer applies here.
 -- P.tried: what a craft or a flip would buy, kept for a candidate that drops out (FRV-133)
 local function Evaluate(c)
-    local pick, reason
     P.tried = nil
-    if c.kind == "vendor" then
-        pick, reason = EvaluateVendor(c)
-    elseif c.kind == "flip" then
-        pick, reason = EvaluateFlip(c)
-    else
-        pick, reason = EvaluateCraft(c)
-    end
+    local pick, reason = EvaluateKind(c)
     if not pick then return pick, reason end
+    -- the deposit of its listing (FRV-250): without "Allow picks budget over current gold" what a pick buys and its
+    -- deposit fit in the gold the plan has left (P.goldLeft: your gold less what the picks before it buy and their
+    -- deposits; less too what your set picks still to come need with their deposits, P.goldAhead, review round 2 of
+    -- PR 108), so a plan of 100% never needs more gold than you have when you post. A pick over it is judged again with
+    -- that much less gold; none when it still does not fit
+    local dep = ListingDeposit(pick)
+    local room = P.goldLeft - (P.goldAhead or 0)
+    if dep > 0 and (pick.invest or 0) + dep > room and not GoldFree(c, pick) then
+        local perPick, left = P.perPick, P.budgetLeft
+        P.perPick = math_max(0, math_min(perPick, room - dep))
+        P.budgetLeft = math_max(0, math_min(left, room - dep))
+        local noGold = NoGold()
+        local ok, again, why = pcall(EvaluateKind, c)
+        P.perPick, P.budgetLeft = perPick, left
+        if not ok then error(again, 0) end
+        if again and (again.invest or 0) + ListingDeposit(again) > room then again, why = nil, nil end
+        if not again then
+            if why == nil or why == noGold then return nil, DepositShort(dep) end
+            return nil, why
+        end
+        pick, dep = again, ListingDeposit(again)
+    end
+    pick.deposit = dep
+    -- its tooltip names the deposit after the gold the pick needs (a Stock pick, which buys nothing: at the end of
+    -- its listing's lines)
+    if dep > 0 and type(pick.reasons) == "table" then
+        local at
+        for i, line in ipairs(pick.reasons) do
+            if line[2] == "Gold needed" then at = i + 1 break end
+            if i > 1 and line[1] == "h" and not at then at = i end
+        end
+        table.insert(pick.reasons, at or (#pick.reasons + 1),
+            { "l", "Deposit", M(dep) .. GREY .. string_format("  for %dh, paid from your gold|r", LISTING_HOURS) })
+    end
     -- what the buy step's purchases are, for FM.PickBuyStep (review round 1)
     if pick.buyStep and pick.trial then pick.purchases = Purchases(pick.trial) end
     -- the Amount column (FRV-154): what a craft makes ("make N") and what a vendor resell or a flip buys, both yours to
@@ -2552,7 +2786,7 @@ FM.PickKind = PlanKind
 -- copper; conf in %; x = "x" for a pick outside the plan, "also good"; FRV-188 adds to it "e" for a pick whose amount
 -- you set and "r" for a pick planned around your amounts (a plan with set picks in it, or made again after an edit:
 -- around), "xe" and "xr" out of scope, so the formula is measured on its own choices only; FRV-135 adds ",s" to a flip:
--- its strategy, "under" or "dip"). A plan with the same picks,
+-- its strategy, "under", "buyout" (FRV-279) or "dip"). A plan with the same picks,
 -- kinds, batches and marks as the one logged last is logged again only after an hour; lines older than 14 days go
 local lastPlan = { sig = nil, at = 0 }
 local function LogPlan(picks, around)
@@ -2571,7 +2805,8 @@ local function LogPlan(picks, around)
         local fields = { stamp, char, p.key, PlanKind(p), tostring(math_floor(p.batch or 0)),
             tostring(math_floor((p.invest or 0) + 0.5)), tostring(math_floor((p.expected or 0) + 0.5)),
             tostring(Pct(p.conf or 0)), tostring(p.rank or 0), marks[i] }
-        -- a flip's strategy (FRV-135): "under" (Underpriced) or "dip", for tools/fm_analyze.py flips (FRV-139)
+        -- a flip's strategy (FRV-135): "under" (Underpriced), "buyout" (Buy-out, FRV-279) or "dip", for
+        -- tools/fm_analyze.py flips (FRV-139)
         if p.kind == "flip" and p.flipKind then fields[11] = p.flipKind end
         r.plans[#r.plans + 1] = table_concat(fields, ",")
     end
@@ -2614,13 +2849,14 @@ local function Apply(took, key, rank)
         end
     end
     P.budgetLeft = P.budgetLeft - took.invest
+    P.goldLeft = P.goldLeft - took.invest - took.deposit -- the deposit of its listing is paid from your gold (FRV-250)
     for _, name in ipairs(took.tools or EMPTY) do P.toolsBought[name] = true end
 end
 
 -- A pick joins the plan: what it takes is applied to the pass and kept on it (pick.took)
 local function Commit(pick, rank)
     local trial = pick.trial
-    local took = { used = {}, stock = {}, made = {}, invest = pick.invest or 0,
+    local took = { used = {}, stock = {}, made = {}, invest = pick.invest or 0, deposit = pick.deposit or 0,
         held = ((pick.held or 0) > 0 and not P.noStock) and pick.held or 0,
         tools = (pick.toolCost or 0) > 0 and pick.tools or nil }
     for key, n in pairs(trial.used) do took.used[key] = n end
@@ -2641,16 +2877,18 @@ local function Finish(p)
     p.trial, p.cand = nil, nil
 end
 
--- The plan's totals for the summary line: the gold its picks need and the sum of their Expected
+-- The plan's totals for the summary line: the gold its picks need, the deposits of their listings (FRV-250) and the
+-- sum of their Expected
 local function Totals(out)
-    local need, expected = 0, 0
+    local need, deposits, expected = 0, 0, 0
     for _, p in ipairs(out.picks or EMPTY) do
         if not p.extra then
             need = need + (p.invest or 0)
+            deposits = deposits + (p.deposit or 0)
             expected = expected + (p.expected or 0)
         end
     end
-    out.pickNeed, out.pickExpected = need, expected
+    out.pickNeed, out.pickDeposits, out.pickExpected = need, deposits, expected
 end
 
 ---------------------------------------------------------------- why a pick is out of scope (FRV-133)
@@ -2753,7 +2991,7 @@ end
 -- other good candidate). nil when the plan fills its slots
 local function ShortReason(candidates, taken, chosen)
     if #chosen >= P.slots then return nil end
-    if P.budgetLeft <= 0 then return "budget" end
+    if P.budgetLeft <= 0 or P.goldLeft <= 0 then return "budget" end
     local left, gold = 0, 0
     for i, c in ipairs(candidates) do
         if not taken[i] and c.valid and c.kind ~= "level" then
@@ -2785,8 +3023,8 @@ function FM.PicksGold(all)
     return total, chars
 end
 
--- The highest "[X] %" of the Picks row (FRV-95): 90 (the rest of your gold pays deposits), 999 with "Allow picks
--- budget over current gold" (settings panel)
+-- The highest "[X] %" of the Picks row (FRV-95, FRV-250): 100 (your whole gold; the plan keeps the deposits of its
+-- listings within it, Evaluate), 999 with "Allow picks budget over current gold" (settings panel)
 function FM.PicksPctMax(s)
     s = s or FM.GetSettings()
     return s.tablePicksOverGold == true and OVER_PCT_MAX or PCT_MAX
@@ -2795,15 +3033,16 @@ end
 -- The plan's budget of this gold (FRV-95, FRV-126): X % of it ("%" checked, tableInvestPctOn, the default:
 -- tableInvestPct, at most FM.PicksPctMax, an older X above it counts as the most), the amount set by hand ("[g] [s]
 -- [c]" checked: tableInvestManual, tableInvestAmount in copper, which without "Allow picks budget over current gold" is
--- capped at 90% of the gold), or both: tableInvestLogic "both" (the default) stays within both budgets (the smaller
--- one), "either" within one of them (the larger). Settings saved before FRV-126 have no tableInvestPctOn: the % then
--- counts when the amount is not checked. Returns { budget, gold, mode = "pct" | "manual" | "both", pct, pctBudget,
--- amount, manualBudget, logic (with both), capped (the amount capped and in use), cap = 90% of the gold, over }
+-- capped at the gold, FRV-250; at 90% of it until 1.75), or both: tableInvestLogic "both" (the default) stays within
+-- both budgets (the smaller one), "either" within one of them (the larger). Settings saved before FRV-126 have no
+-- tableInvestPctOn: the % then counts when the amount is not checked. Returns { budget, gold, mode = "pct" | "manual"
+-- | "both", pct, pctBudget, amount, manualBudget, logic (with both), capped (the amount capped and in use), cap = the
+-- gold, over }
 function FM.PicksBudget(gold, s)
     s = s or FM.GetSettings()
     gold = math_max(0, tonumber(gold) or 0)
     local over = s.tablePicksOverGold == true
-    local b = { gold = gold, over = over, cap = gold * GOLD_SHARE }
+    local b = { gold = gold, over = over, cap = gold }
     local manualOn = s.tableInvestManual == true
     local pctOn = s.tableInvestPctOn
     if pctOn == nil then pctOn = not manualOn end
@@ -3173,6 +3412,133 @@ local function ShowSet(p, c)
     end
 end
 
+---------------------------------------------------------------- how many picks (FRV-268)
+
+-- The plan with n places as the readings tell it (each candidate judged on its own with the whole budget: gold, what
+-- it invests; score; min, the least gold it is a pick with): total score, places filled, gold left, the largest pick's
+-- gold. Places are filled as the plan fills them (the share is the gold left over the places still open, the best
+-- score per gold with the quarter-share floor), then the gold left goes in equal parts to the picks that can use more
+function COUNT.Simulate(budget, readings, n)
+    local USED_UP = COUNT.USED_UP
+    local left, taken, picks = budget, {}, {}
+    local minScore = math_max(MIN_SCORE, 0.01 * budget / n)
+    for place = 1, n do
+        local share = left / (n - place + 1)
+        local best, bestRate, bestTake
+        for i, r in ipairs(readings) do
+            if not taken[i] and share + 0.5 >= r.min then
+                local take = math_min(r.gold, share)
+                local score = r.gold > 0 and r.score * take / r.gold or r.score
+                if score >= minScore then
+                    local rate = score / math_max(take, RATE_FLOOR * share, 1)
+                    if not best or rate > bestRate then best, bestRate, bestTake = i, rate, take end
+                end
+            end
+        end
+        if not best then break end
+        taken[best] = true
+        left = left - bestTake
+        picks[#picks + 1] = { r = readings[best], take = bestTake }
+    end
+    -- the gold left goes to the picks that can use more, in equal parts (the passes of FRV-240 with the flow back of FRV-268)
+    for _ = 1, 4 do
+        local open = 0
+        for _, p in ipairs(picks) do
+            if p.r.gold - p.take > 0.5 then open = open + 1 end
+        end
+        if open == 0 or left < USED_UP * budget then break end
+        local part = left / open
+        for _, p in ipairs(picks) do
+            local more = math_min(part, p.r.gold - p.take)
+            if more > 0.5 then p.take, left = p.take + more, left - more end
+        end
+    end
+    local total, largest = 0, 0
+    for _, p in ipairs(picks) do
+        total = total + (p.r.gold > 0 and p.r.score * p.take / p.r.gold or p.r.score)
+        if p.take > largest then largest = p.take end
+    end
+    return total, #picks, left, largest
+end
+
+-- The number of picks for a budget: n (1 to most) and why ("empty", "all", "gold", "small", "spread", "most").
+-- readings = { { gold, score, min } } in copper. Only an n whose plan fills all n places counts: the fewest places that
+-- keep COUNT_KEEP of the best total, then up to SPREAD_MOST places while the plan keeps SPREAD_KEEP of it and its
+-- largest pick takes SPREAD_STEP of the budget less
+function FM.PicksCount(budget, readings, most)
+    local COUNT_KEEP, SPREAD_MOST, SPREAD_KEEP, SPREAD_STEP, USED_UP = COUNT.KEEP, COUNT.SPREAD_MOST, COUNT.SPREAD_KEEP,
+        COUNT.SPREAD_STEP, COUNT.USED_UP
+    most = math_max(1, math_min(MAX_PICKS, most or MAX_PICKS))
+    readings = type(readings) == "table" and readings or EMPTY
+    local T, F, L, G, best = {}, {}, {}, {}, 0
+    for n = 1, most + 1 do
+        T[n], F[n], L[n], G[n] = COUNT.Simulate(budget, readings, n)
+        if n <= most and F[n] == n and T[n] > best then best = T[n] end
+    end
+    if budget <= 0 or not readings[1] then return 1, "empty" end
+    -- FRV-282: candidates, but no count whose plan fills every place (a few small picks: each place's minimum score, 1%
+    -- of the budget over the places, is more than they earn at few places, and more places stay empty). The count is
+    -- the most places any count fills, and the minimum score that of the fewest places that fill them (the third value:
+    -- the places it is counted over; the readings' own floor, most, when none fills one), so the plan keeps every
+    -- candidate that is a pick at that floor (his plan with Auto-refresh after five of its flips were bought was empty)
+    if best <= 0 then
+        local fill, floorN = 0, most
+        for n = 1, most do
+            if F[n] > fill then fill, floorN = F[n], n end
+        end
+        return math_max(1, fill), "all", floorN
+    end
+    local n
+    for i = 1, most do
+        if F[i] == i and T[i] >= COUNT_KEEP * best then n = i; break end
+    end
+    local few = n
+    for i = few + 1, math_min(SPREAD_MOST, most) do
+        if F[i] == i and T[i] >= SPREAD_KEEP * best and G[i] <= G[n] - SPREAD_STEP * budget then n = i end
+    end
+    if n > few then return n, "spread" end
+    if n >= most then return n, "most" end
+    if F[n + 1] <= n then return n, "all" end
+    if L[n] < USED_UP * budget then return n, "gold" end
+    return n, "small"
+end
+
+-- One candidate's reading for the count (FRV-268): what it invests, its score and the least gold it is a pick with
+-- (nothing for a pick that invests nothing; all of it for an Underpriced flip or a Buy-out, which buy whole price
+-- levels, and for a recipe to learn, whose price comes first; else one craft's or one unit's gold)
+function COUNT.Reading(c, pick)
+    local gold = math_max(0, pick.invest or 0)
+    local least = 0
+    if gold > 0 then
+        if (pick.kind == "flip" and pick.flipKind ~= "dip") or c.kind == "learn" then
+            least = gold
+        elseif pick.kind == "craft" or pick.kind == "wait" then
+            least = gold / math_max(1, pick.runs or 1)
+        elseif pick.kind == "vendor" or pick.kind == "flip" then
+            least = gold / math_max(1, pick.amount or 1)
+        end
+    end
+    return { gold = gold, score = math_max(0, pick.score or 0), min = least }
+end
+
+-- R.dipWaits entries of 1.76.0 to 1.76.3 (FRV-248), keyed by the item alone without k: moved to their key@character
+-- (review round 3 of PR 109: builds that wrote them were synced into the game); one already there wins
+function FM.MendDipWaits(dips)
+    if type(dips) ~= "table" then return end
+    local old = {}
+    for id, e in pairs(dips) do
+        if type(id) == "string" and type(e) == "table" and e.k == nil and type(e.c) == "string" then old[#old + 1] = id end
+    end
+    for _, id in ipairs(old) do
+        local e = dips[id]
+        dips[id] = nil
+        if not id:find("@", 1, true) and dips[id .. "@" .. e.c] == nil then
+            e.k = id
+            dips[id .. "@" .. e.c] = e
+        end
+    end
+end
+
 -- The state of one pass (P) from its context: the view, the sources, your listings, the Picks filters and the budget
 -- over the picks the plan has at most. Returns the budget (funds, with whose gold) and the gold. A plan made again after
 -- an edit (FRV-188, FM.ReplanPicks) is made as of the plan's own moment: ctx.asOf (its time: purchases and crafts since
@@ -3187,7 +3553,7 @@ local function StartPass(ctx)
     -- whose crafts you posted since must not lose its batch to its own listing)
     local listed = type(ctx.listed) == "table" and type(ctx.listed.listings) == "table" and ctx.listed or nil
     if listed then listings, listInfo = listed.listings, listed.info end
-    -- the Picks filters (its own or the global ones) are inputs of the plan: a change plans again (FM.PlanPicks)
+    -- the Picks filters (and its Rarities, FRV-278) are inputs of the plan: a change plans again (FM.PlanPicks)
     local filters = FM.TableFilters("picks")
     local gold, chars = FM.PicksGold(filters.allGold)
     P = { view = ctx.view, sources = ctx.sources, now = ctx.now, nowMinutes = ctx.nowMinutes, today = DayOf(ctx.now),
@@ -3230,7 +3596,17 @@ local function StartPass(ctx)
     end
     P.budget = funds.budget
     P.budgetLeft = P.budget
-    local slots = tonumber(s.tableInvestPicks)
+    -- the gold the plan's purchases and its listings' deposits fit in (FRV-250): your gold (all your characters' with
+    -- Gold of all characters), or no limit with "Allow picks budget over current gold" (the plan is sized as if you
+    -- had the budget)
+    P.goldLeft = funds.over and math.huge or math_max(0, tonumber(funds.gold) or tonumber(gold) or 0)
+    P.goldAhead = 0 -- what your set picks still to come need with their deposits (Step sets it, review round 2 of PR 108)
+    -- "Dynamic picks count" (FRV-268): a later pass of the plan and a plan made again after an edit keep the plan's
+    -- way and count (ctx.dynamic, ctx.slots, ctx.countWhy); a new plan reads the setting, and while it is on Y is
+    -- provisional until FM.ComputePicks has chosen the count
+    if ctx.dynamic ~= nil then P.dynamic = ctx.dynamic == true else P.dynamic = FM.PicksDynamic and FM.PicksDynamic() or false end
+    P.countWhy = P.dynamic and type(ctx.countWhy) == "string" and ctx.countWhy or nil
+    local slots = tonumber(ctx.slots) or tonumber(s.tableInvestPicks)
     P.slots = slots and math_max(1, math_min(MAX_PICKS, math_floor(slots))) or PICK_SLOTS
     -- the places this pass shares the budget over (FRV-240): Y, or for a plan planned again the places the pass before
     -- filled; keep = its picks that could not use more, by key, with what they invested (they keep their size)
@@ -3241,8 +3617,10 @@ local function StartPass(ctx)
     P.limited = {} -- this pass's own picks that could not use more gold (CanUseMore)
     P.perPick = P.budget / P.places
     P.rateShare = P.budget / P.slots -- the order's floor (Rate) stays one share of Y in every pass
-    -- the smallest score stays 1% of one share of Y: a plan planned again keeps the picks it found
-    P.minScore = math_max(MIN_SCORE, 0.01 * P.budget / P.slots)
+    -- the smallest score stays 1% of one share of Y: a plan planned again keeps the picks it found. A dynamic count
+    -- may count it over more places than its picks (FRV-282, ctx.minSlots: FM.PicksCount's third value)
+    P.minSlots = math_max(P.slots, math_min(MAX_PICKS, math_floor(tonumber(ctx.minSlots) or P.slots)))
+    P.minScore = math_max(MIN_SCORE, 0.01 * P.budget / P.minSlots)
     -- "share of C/24h" (settings panel): the most of an item's daily circulation one pick may add to the AH
     local circPct = tonumber(s.tableCircPct)
     P.circShare = (circPct and math_max(1, math_min(100, circPct)) or CIRC_PCT) / 100
@@ -3257,6 +3635,17 @@ end
 -- (FRV-240): this function once more, a frame later, with ctx.again = { pass, places (the places it filled), keep (its
 -- picks that could not use more), short (why the first pass had fewer picks than Y) }; done() runs after the last pass
 function FM.ComputePicks(out, ctx, done)
+    -- FRV-282: the plan picks of the plan shown (FM.trade) before this plan is made, for out.pickLeft; read once, in the
+    -- first pass (a later pass's ctx inherits it), and copied: a plan made again after an edit writes into FM.trade
+    -- itself (review round 1 of PR 112)
+    if ctx.beforePicks == nil then
+        local shown = type(FM.trade) == "table" and type(FM.trade.picks) == "table" and FM.trade.picks or nil
+        local list = {}
+        for _, p in ipairs(shown or EMPTY) do
+            if type(p) == "table" and not p.extra and type(p.key) == "string" then list[#list + 1] = p.key end
+        end
+        ctx.beforePicks = shown and list or false
+    end
     local funds, gold = StartPass(ctx)
     out.pickGold = gold
     out.pickFunds = funds -- the summary line and its tooltip: which budget, whose gold
@@ -3364,7 +3753,7 @@ function FM.ComputePicks(out, ctx, done)
                     if pick then
                         c.drop = nil
                     elseif not c.drop then
-                        c.drop = { why = reason, after = #chosen, tried = P.tried, gold = reason ~= nil and reason == NoGold() }
+                        c.drop = { why = reason, after = #chosen, tried = P.tried, gold = IsGoldShort(reason) }
                     end
                 end
                 if pick then pick.rate = Rate(pick) end
@@ -3411,7 +3800,9 @@ function FM.ComputePicks(out, ctx, done)
     -- scope judged on their own, and what each one in the plan needs on its own (reserved: the gold the plan keeps for it
     -- until its place comes, so a number you raise takes budget from every other pick, one you lower gives it back)
     local setChosen, setExtra, reserved, setNext = {}, {}, {}, 1
-    if setIn[1] or setOut[1] then
+    local reservedGold = {} -- the same with its listing's deposit: the gold the plan's own picks leave it (FRV-250)
+    local function Reserve()
+        if not (setIn[1] or setOut[1]) then return end
         Shares(0, 0)
         Look()
         for _, c in ipairs(setOut) do
@@ -3425,7 +3816,59 @@ function FM.ComputePicks(out, ctx, done)
         for i, c in ipairs(setIn) do
             local pick = SetPick(c)
             reserved[i] = pick and math_max(0, pick.invest or 0) or 0
+            reservedGold[i] = pick and math_max(0, (pick.invest or 0) + (pick.deposit or 0)) or 0
         end
+    end
+
+    -- "Dynamic picks count" (FRV-268), the first pass of a new plan only: every candidate of the plan's own judged once
+    -- on its own with the whole budget your set picks leave (nothing committed), then FM.PicksCount chooses the count of
+    -- the plan's own picks for it; each set pick in the plan is one place more. A later pass and a plan made again after
+    -- an edit keep the count (ctx.slots). Returns whether it read (the first look then waits a frame)
+    local function ChooseCount()
+        if not P.dynamic or ctx.slots then return false end
+        local kept, keptGold = 0, 0
+        P.perPick = P.budget
+        for _, c in ipairs(setIn) do
+            local pick = SetPick(c)
+            if pick then
+                kept = kept + math_max(0, pick.invest or 0)
+                keptGold = keptGold + math_max(0, (pick.invest or 0) + (pick.deposit or 0))
+            end
+        end
+        local own = math_max(0, P.budget - kept)
+        P.perPick, P.budgetLeft, P.goldAhead = own, own, keptGold
+        P.minScore = math_max(MIN_SCORE, 0.01 * own / MAX_PICKS) -- the lowest any count gives
+        -- one reading per item (the plan has one pick per item): its candidate with the best score
+        local readings, byKey = {}, {}
+        for i, c in ipairs(candidates) do
+            if not taken[i] and c.kind ~= "level" then
+                local ok, pick = pcall(Evaluate, c)
+                if ok and pick then
+                    local r = COUNT.Reading(c, pick)
+                    local at = byKey[c.row.key]
+                    if not at then
+                        readings[#readings + 1] = r
+                        byKey[c.row.key] = #readings
+                    elseif r.score > readings[at].score then
+                        readings[at] = r
+                    end
+                elseif not ok and geterrorhandler then
+                    geterrorhandler()(pick)
+                end
+            end
+        end
+        P.tried, P.budgetLeft, P.goldAhead = nil, P.budget, 0
+        local n, why, floorN = FM.PicksCount(own, readings, MAX_PICKS - #setIn)
+        P.slots = math_max(1, math_min(MAX_PICKS, #setIn + n))
+        P.places = P.slots
+        P.perPick = P.budget / P.places
+        P.rateShare = P.budget / P.slots
+        -- the minimum score over the places the count was judged with (FRV-282: more than its picks when none filled
+        -- every place), kept by the plan's later passes and edits
+        P.minSlots = math_max(P.slots, math_min(MAX_PICKS, #setIn + (floorN or n)))
+        P.minScore = math_max(MIN_SCORE, 0.01 * P.budget / P.minSlots)
+        P.countWhy = why
+        return true
     end
     -- the gold your set picks still to come keep, and how many they are
     local function Ahead()
@@ -3433,12 +3876,19 @@ function FM.ComputePicks(out, ctx, done)
         for i = setNext, #setIn do gold = gold + reserved[i] end
         return gold, #setIn - setNext + 1
     end
+    -- the gold they need with their deposits, which the plan's own picks before them leave (FRV-250)
+    local function AheadGold()
+        local gold = 0
+        for i = setNext, #setIn do gold = gold + (reservedGold[i] or 0) end
+        return gold
+    end
     -- the next set pick in its place, after the picks before it: they keep the materials they take in the plan (FRV-154's
     -- rule; one may have crafted with them since), your number takes what is left of them
     local function PlaceSet()
         local c = setIn[setNext]
         setNext = setNext + 1
         Shares(0, 0)
+        P.goldAhead = 0 -- your number is not held to the gold (GoldFree)
         local pick, reason = SetPick(c)
         if pick then
             Commit(pick, #chosen + 1)
@@ -3449,6 +3899,52 @@ function FM.ComputePicks(out, ctx, done)
             -- your number gives no pick: the plan may pick the item by its own numbers
             SetFailed(c, reason)
         end
+    end
+
+    -- FRV-243: no candidate is a pick with one share while places are empty and gold is left. A candidate refused for its
+    -- share (one craft, or a flip that must buy whole price levels, costs more) is judged again with the gold of all the
+    -- empty places; the best score per gold takes the next place as before, but only over the plan's own picks that
+    -- could still use that gold (FRV-240 plans again to give it to them when they earn more per gold). pickWide: what got
+    -- its place this way, and what is no pick even with that gold (the summary says so)
+    local wide = { got = {}, no = {} }
+    local function WideLook(gold)
+        local share = P.perPick
+        local all = math_max(0, P.budgetLeft - gold)
+        if all <= share + 0.5 then return nil end -- one place left: no larger share
+        -- which were refused for their share, read with the share they were refused with (NoGold names it)
+        local again, refused = {}, {}
+        for i, c in ipairs(candidates) do
+            local reason = why[c.row.key] or (c.drop and c.drop.why)
+            if not taken[i] and c.kind ~= "level" and not cache[i] then
+                refused[i] = ShareRefused(reason)
+                if c.valid or refused[i] then again[#again + 1] = i end
+            end
+        end
+        -- the best score per gold of the plan's own picks that could use more (P.limited: those that could not)
+        local isSet, bar = {}, 0
+        for _, p in ipairs(setChosen) do isSet[p] = true end
+        for _, p in ipairs(chosen) do
+            if not isSet[p] and P.limited[p.key] == nil and (p.rate or 0) > bar then bar = p.rate end
+        end
+        P.perPick = all
+        local best
+        for _, i in ipairs(again) do
+            local c = candidates[i]
+            local ok, pick = pcall(Evaluate, c)
+            if not ok and geterrorhandler then geterrorhandler()(pick) end
+            if ok and pick then
+                pick.rate = Rate(pick)
+                if pick.rate > bar then
+                    pick.wideShare = share
+                    cache[i] = pick
+                    if not best or pick.rate > cache[best].rate then best = i end
+                end
+            elseif refused[i] and not wide.no[c.row.key] then
+                wide.no[c.row.key] = all
+            end
+        end
+        P.perPick = share
+        return best
     end
 
     local Finished
@@ -3464,13 +3960,23 @@ function FM.ComputePicks(out, ctx, done)
         -- the plan's own picks (the first pass: one pick's share of all)
         local gold, ahead = Ahead()
         Shares(gold, ahead)
+        P.goldAhead = AheadGold()
         local best = Look()
+        if not best and #chosen + ahead < P.places and P.budgetLeft - gold > 0 then best = WideLook(gold) end
         if best and #chosen + ahead < P.places and P.budgetLeft - gold > 0 then
             -- one pick per item
             for i, d in ipairs(candidates) do
                 if d.row.key == candidates[best].row.key then taken[i] = true end
             end
             local pick = cache[best]
+            -- one that got the empty places' gold (FRV-243): its tooltip says so, the summary names it
+            if pick.wideShare then
+                wide.got[pick.key], wide.no[pick.key] = pick.wideShare, nil
+                why[pick.key] = nil
+                pick.reasons = pick.reasons or {}
+                table.insert(pick.reasons, 1, { "n", string_format("One pick's share (%s) did not pay for it: it took the "
+                    .. "gold of the plan's empty places.", M(pick.wideShare)), GREY })
+            end
             -- one that could not use more keeps its size if the plan is planned again (FRV-240)
             if not CanUseMore(candidates[best], pick) then P.limited[pick.key] = pick.invest or 0 end
             Commit(pick, #chosen + 1)
@@ -3526,10 +4032,14 @@ function FM.ComputePicks(out, ctx, done)
                 if P.keep[key] == nil then changed = true end
             end
         end
+        -- while the count is dynamic (FRV-268) gold also flows back when every place is filled: one of its own picks
+        -- could not use more (its gold stays its own) while another could; with the count set by hand it stays as it is
+        if not changed and P.dynamic and P.pass == 1 and next(P.limited) ~= nil then changed = true end
         if P.pass < 4 and own > 0 and more and changed and P.budgetLeft > 0 and P.budgetLeft >= 0.01 * P.budget then
             local short = ctx.again and ctx.again.short or ShortReason(candidates, taken, chosen)
             local again = setmetatable({ funds = funds, owned = P.owned, listed = out.pickListed,
-                again = { pass = P.pass + 1, places = #chosen, keep = P.limited, short = short } }, { __index = ctx })
+                dynamic = P.dynamic == true, slots = P.slots, countWhy = P.countWhy, minSlots = P.minSlots,
+                again = { pass = P.pass + 1, places = #chosen, keep = P.limited, short = short, wide = wide } }, { __index = ctx })
             P = nil
             C_Timer.After(0, function() FM.ComputePicks(out, again, done) end)
             return
@@ -3616,10 +4126,48 @@ function FM.ComputePicks(out, ctx, done)
         out.pickLevels = levels
         out.pickBudget = P.budget
         out.pickSlots = P.slots
+        out.pickMinSlots = P.minSlots ~= P.slots and P.minSlots or nil
+        -- a dynamic count (FRV-268): why the plan has this many picks; fewer than the count chose = why the plan itself
+        -- found fewer (each reading was on its own: FRV-133's reasons)
+        out.pickDynamic = P.dynamic or nil
+        out.pickCountWhy = P.dynamic and (#plan < P.slots and out.pickShort or P.countWhy) or nil
         -- the places the last pass shared the budget over and the share the picks out of scope were judged with (FRV-240:
         -- a pick out of scope made again on its own, FM.RemakeExtra, takes the same)
         out.pickPlaces, out.pickShare = P.places, P.readShare
         out.pickWhy = why
+        -- FRV-282: the plan picks of the plan shown before (ctx.beforePicks, read at the first pass) that this plan no
+        -- longer has, each with why (the summary says so: a plan made again, by Auto-refresh or an edit, never drops
+        -- picks silently)
+        local gone = {}
+        if ctx.beforePicks then
+            local inPlan, outScope = {}, {}
+            for _, p in ipairs(plan) do inPlan[p.key] = true end
+            for _, p in ipairs(picks) do
+                if p.extra then outScope[p.key] = true end
+            end
+            for _, key in ipairs(ctx.beforePicks) do
+                if not inPlan[key] then
+                    gone[#gone + 1] = { key = key, why = why[key]
+                        or (outScope[key] and "out of scope now: other picks earn more per gold")
+                        or "no candidate of the plan now (not on the Craft, Vendor or Flip tab)" }
+                end
+            end
+        end
+        out.pickLeft = gone[1] and gone or nil
+        -- FRV-243: the picks that took the empty places' gold (by key: the share that did not pay for them), and the
+        -- candidates refused for their share that are no pick with it either (the gold of the empty places); a later
+        -- pass carries the first pass's on
+        -- got: the plan's picks that took their place so in this pass (their tooltip says so); no: never a plan pick
+        -- (review round 1 of PR 109: one judged so in an earlier pass can be an ordinary pick of this one)
+        local got, no = {}, {}
+        for key, g in pairs(wide.no) do no[key] = g end
+        local carried = ctx.again and ctx.again.wide
+        for key, g in pairs(carried and carried.no or EMPTY) do if not no[key] then no[key] = g end end
+        for _, p in ipairs(plan) do
+            no[p.key] = nil
+            if p.wideShare then got[p.key] = p.wideShare end
+        end
+        out.pickWide = (next(got) or next(no)) and { got = got, no = no } or nil
         -- the flips you hid that this plan held back (FRV-193): each step judges every candidate again, with the gold and
         -- the units earlier picks take gone, so a flip held back in one step can be a pick in another (review round 2 of
         -- PR 79): one the plan shows is none
@@ -3632,6 +4180,34 @@ function FM.ComputePicks(out, ctx, done)
             out.pickRank[p.key] = p.rank
             if p.extra then out.pickExtra[p.key] = true end
         end
+        -- FRV-248: the plan's Dip picks are remembered (R.dipWaits[key .. "@" .. character] = { k = key, c = character,
+        -- one entry per item and character (review round 2 of PR 109), t = the plan's time, z = its
+        -- target, p = the rule's chance, h = its hours, b = bought since: set at a buyout of an item, scan/Search.lua,
+        -- whose count lasts only the session; a commodity's purchases are in R.buys }), so units bought for one still wait
+        -- at its target once the item is no Flip row. A Dip pick again keeps the entry's time while units were bought
+        -- since it; entries 48 hours old go
+        local remembered, rememberErr = pcall(function()
+            local r, me = FM.R(), FM.PlayerName()
+            local dips = type(r.dipWaits) == "table" and r.dipWaits or {}
+            FM.MendDipWaits(dips)
+            for id, e in pairs(dips) do
+                -- 48 hours old, or one that could not be mended: gone
+                if type(e) ~= "table" or type(e.t) ~= "number" or type(e.k) ~= "string" or P.now - e.t >= 48 * 3600 then
+                    dips[id] = nil
+                end
+            end
+            for _, p in ipairs(plan) do
+                if p.kind == "flip" and p.flipKind == "dip" and type(p.listAt) == "number" then
+                    local id = p.key .. "@" .. me
+                    local e = dips[id]
+                    if not (e and (e.b or BoughtSince(p.key, e.t) > 0)) then e = { k = p.key, c = me, t = P.now } end
+                    e.z, e.p, e.h = p.listAt, p.chance, p.waitHours
+                    dips[id] = e
+                end
+            end
+            r.dipWaits = next(dips) and dips or nil
+        end)
+        if not remembered and geterrorhandler then geterrorhandler()(rememberErr) end
         -- the plan log marks the picks planned around your set picks, your removals or an edit (FRV-188): a plan made
         -- again after one (P.asOf) is no choice of the formula's own
         local ok, err = pcall(LogPlan, picks, P.asOf ~= nil or setChosen[1] ~= nil or next(P.removed) ~= nil)
@@ -3639,7 +4215,12 @@ function FM.ComputePicks(out, ctx, done)
         P = nil
         done()
     end
-    Step()
+    -- the first look a frame after the readings of the count, so no frame holds two full looks
+    local function Begin()
+        Reserve()
+        Step()
+    end
+    if ChooseCount() then C_Timer.After(0, Begin) else Begin() end
 end
 
 -- A pick out of scope made again on its own (FRV-188, review round 1 of PR 90): with your number (e, its set pick entry)

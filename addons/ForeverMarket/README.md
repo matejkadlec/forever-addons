@@ -303,15 +303,19 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
     helm's 2g 88s + its 15s 56c 8h deposit) / 0.95, over the plan's 2g 87s; now (2g 40s 17c + 15s 56c) / 0.95 =
     2g 69s 19c. Deposit (`FM.Deposit`; the rule since 1.58, FRV-216, from the real deposits of the maintainer's
     sale mails): a share of the vendor sell price, 20% for 8h and 60% for 24h. A commodity pays for the whole post,
-    max(1s, share x price x units) (Medium Leather sells for 50c: 8h 1s up to 10 units, then 10c a unit, as measured
-    in game); an item that does not stack goes up one auction per unit, and each pays its share rounded down, at
-    least 1c and without the 1s floor (a Light Leather Reagent Bag of 1s: 20c; until 1.57 the estimate was 1s per
-    such auction). `C_AuctionHouse.CalculateCommodityDeposit` gives the rate of the stackable items in your bags
-    whenever the AH opens (once a week, `R.deposits[key][2|3] = { rate, floor }`); the 1s floor counts for it too
-    (the calculator answers 50c for one Mageweave Cloth, the AH takes 1s). The vendor price and the stack size come
+    max(1c, share x price x units) (one Mageweave Cloth, vendor price 2s 50c: 50c for 8h). A post made before
+    2026-11-18 06:11 CET paid at least 1s, and its estimate keeps that 1s (1.76.0, FRV-242: the AH stopped taking it
+    between a post of 2026-11-17 22:29 CET and one of 11-18 06:11 CET; Medium Leather, vendor price 50c, paid 1s up to
+    10 units for 8h then); an item that does not stack goes up one auction per unit, and each pays its share rounded
+    down, at least 1c and without the 1s floor (a Light Leather Reagent Bag of 1s: 20c; until 1.57 the estimate was 1s
+    per such auction). `C_AuctionHouse.CalculateCommodityDeposit` gives the rate of the stackable items in your bags
+    whenever the AH opens (once a week, `R.deposits[key][2|3] = { rate, floor }`: the answer per unit and the answer
+    for one unit, which no post of the item pays less than; the calculator never added the 1s, it answers 50c for one
+    Mageweave Cloth, and until 1.75 the estimate raised that to 1s). The vendor price and the stack size come
     from the client, which only answers for items it has loaded: both are kept once known (`R.facts[key]` =
     `"sell:stack"`), so a deposit is the same whatever the client has loaded (Profit tab, The numbers stand still)
-* Auctionator's price database (`scan/Auctionator.lua`, setting "Keep Auctionator's prices fed from our data"):
+* Auctionator's price database (`scan/Auctionator.lua`, setting "Feed Auctionator from Forever Marketplace", "Keep
+  Auctionator's prices fed from our data" until 1.75):
   every refresh of our data writes the lowest unit price and the quantity per item ID into it the way
   Auctionator's own full scan does — deep scans, Battle.net feed imports (1.16) and full item searches (1.16;
   a search the AH did not finish may not hold the cheapest unit, so it is skipped rather than guessed).
@@ -345,7 +349,7 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
 * Your characters (1.23, scan/Characters.lua): `/fm chars` lists the characters of this realm and faction (name in
   its class color with the surname, gold as last recorded, last seen, how old their saved bags, bank and mailbox
   are); `/fm forget <name>` removes a deleted, renamed or moved character: its entry, saved bags, bank, mailbox,
-  auction list, inventory reading, last gold and its own settings (FRV-228), so it counts nowhere any more (its posts, invoices, events,
+  auction list, inventory reading, last gold and its own settings and scope (FRV-228, FRV-254), so it counts nowhere any more (its posts, invoices, events,
   purchases and Profit readings stay; the logged-in character is refused). Each character's bags are saved at
   logout and a few minutes after bag changes (`bags[char]`); a read at login (before the bags have loaded, read
   afresh) or at logout (the containers may be gone) that finds no item is not saved and keeps the last reading,
@@ -474,11 +478,11 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
 * **Tooltips on hover, inputs with Shift** (1.48, FRV-186; 1.47, FRV-155 put every tooltip behind Shift, the
   maintainer wanted it only on the boxes): the tooltips of the marketplace and of its Filters dialogs are of two
   kinds. **On hover**, as until 1.46: the rows (the row's item tooltip with them), the column headers, the Ignored tab,
-  the buttons (Filters, Global filters, Refresh, Favorites' Search all at the AH), the Profit tab's header (where its
+  the buttons (Filters, Refresh, Favorites' Search all at the AH), the Profit tab's header (where its
   Held from the AH and Gold come from) and the summary line. **Only while Shift is held** with the mouse over them (FRV-155's rule): the inputs
   (the search box, the budget row's Picks / Invest / Profit boxes and their money boxes, the Amount inputs of the
-  rows, the dialog's boxes), the dropdowns (Continent, Zone) and the checkboxes (the budget row's, "Use global
-  filters", "Auto-refresh", "Keep edits", the dialog's), so a tooltip no longer covers the box you type in; Shift pressed
+  rows, the dialog's boxes), the dropdowns (Rarities, Continent, Zone) and the checkboxes (the budget row's,
+  "Auto-refresh", "Keep edits", the dialog's), so a tooltip no longer covers the box you type in; Shift pressed
   over such an element shows its tooltip at once (`MODIFIER_STATE_CHANGED`), Shift released hides it, and moving onto
   it with Shift already held shows it too, while Shift over a row or a header changes nothing. A row's Amount input is
   an input inside the row: over it neither the row's tooltip nor its own shows without Shift, the rest of the row
@@ -490,9 +494,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   above it is a dropdown like the others: while Shift is held), the item tooltips in your bags,
   the sniper window and the settings panel. The footer of every tab with a table ends with the hint of what of that
   tab waits for Shift (the Profit tab's keeps "hover a dot"): Picks "... · hover for why · hold Shift over inputs,
-  dropdowns and checkboxes for their tips", Craft, Flip (1.74, its Use global filters) and Learn "· hold Shift over inputs and checkboxes for their tips",
-  Vendor "· hold Shift over inputs and dropdowns for their tips", the others "· hold Shift over the search box for its
-  tip"; a line too long for the window takes a shorter form of its own note (Picks drops its note on the columns), so
+  dropdowns and checkboxes for their tips", Craft and Flip "· hold Shift over the search box and Rarities for their
+  tips" (1.78; "inputs and checkboxes" for Use global filters before), Vendor "· hold Shift over inputs and dropdowns
+  for their tips", the others (Learn since 1.78) "· hold Shift over the search box for its tip"; a line too long for the window takes a shorter form of its own note (Picks drops its note on the columns), so
   the hint is never cut (`FooterText(total, short)`, measured in `Render`). The settings panel's "Marketplace:
   tooltips of inputs, dropdowns and checkboxes only while Shift is held" (`tableShiftTips`, on by default) switches
   them to plain hover too (everything on hover, as until 1.46; Picks' footer "hover for why"). One helper holds the
@@ -505,9 +509,10 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   that label's 14 px: `FILTER_Y` -74, `TOP` -134). Each tab keeps its own search text for the session (`view.search`
   in ui/Table.lua): a search typed on Craft no longer filters Farm (by mob and zone) too; switching tabs shows the
   tab's own text. Sticky row tooltips still look their row up without it.
-* Filter row: on Picks, Craft, Flip (1.74, FRV-259) and Learn, right of the search box, **Filters**, **Global filters** and **Use global
-  filters [ ]** (1.29, FRV-89); on Vendor and Picks the place filter **Continent** / **Zone** (1.36, FRV-99, below:
-  Vendor right of the search box, Picks right of "Use global filters"); the buttons on the right line up from the refresh icon (Blizzard's
+* Filter row: on Picks, Craft, Flip (1.74, FRV-259) and Learn, right of the search box, **Filters** (1.29, FRV-89; until
+  1.78 also **Global filters** and **Use global filters [ ]**, FRV-277); on Picks, Craft and Flip **Rarities** right of
+  Filters, on Vendor right of the search box (1.78, FRV-278, below); on Vendor and Picks the place filter **Continent** /
+  **Zone** right of Rarities (1.36, FRV-99, below); the buttons on the right line up from the refresh icon (Blizzard's
   `RefreshButtonTemplate`) to the left, only the shown ones (`LayoutFilters`): the profession dropdown (Blizzard's
   `WowStyle1DropdownTemplate`; Craft, Picks, Learn). On Picks "Invest [X] % across [Y] picks" sat left of the
   dropdown from 1.20 to 1.34 ("% to invest" before); since 1.35 (FRV-95) the budget has a row of its own (Picks
@@ -586,51 +591,78 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     first time the marketplace computes; its rows are let go after the read. Without QuestieDB only the patterns of
     vendors you opened are read. Not yet verified in game
 * **Filters** (1.29, FRV-89; `ui/Filters.lua`, the values in `core/Core.lua`): Picks, Craft, Flip (1.74, FRV-259) and
-  Learn each have their own set (`settings.tableFilters.picks` / `.latest` / `.flips` / `.learn`), and one global set
-  (`.global`) applies to every tab
-  whose **Use global filters** is checked (`settings.tableUseGlobal[tab]`, default unchecked). While a tab uses its
-  own set, its "Global filters" button is greyed out and disabled; while it uses the global set, its "Filters"
-  button is. Changing one tab's set never changes another's (until 1.28 "Not learned" was shared by Craft and Picks,
-  "Above current skill" by Craft and Learn).
-  * **Per character** (1.68, FRV-228; the report: an AH character at level 1 without professions next to a hunter
-    with Leatherworking, where "Exclude crafting" set for the one turned crafting off in the other's Picks): the
-    settings that decide what a character's marketplace and plan show are that character's own. Its own:
-    * every filter set (Picks, Craft, Flip, Learn and the global one) and each tab's **Use global filters**; the Global
-      filters dialog says so in its subtitle, "Used by: Picks, Craft  ·  saved for this character"
+  Learn each have their own set (`settings.tableFilters.picks` / `.latest` / `.flips` / `.learn`) and their own
+  **Filters** button. Changing one tab's set never changes another's (until 1.28 "Not learned" was shared by Craft and
+  Picks, "Above current skill" by Craft and Learn).
+  * **No global filters since 1.78** (FRV-277, the maintainer: almost every option of the global set was "(Picks
+    only)", and two sets with a greyed-out button per tab confused more than they helped): until 1.77 one global set
+    (`.global`) applied to every tab whose **Use global filters** was checked (`settings.tableUseGlobal[tab]`), with
+    its own **Global filters** button and dialog ("Used by: Picks, Craft", the options a tab lacked marked "(Picks
+    only)"). At the first load of 1.78, once (`ForeverMarketDB.globalFiltersGone = 1`, `FM.DropGlobalFilters`), a
+    tab that used the global set took its values for the options it has into its own set, a tab on its own set kept
+    it, and the global set and `tableUseGlobal` went, in the shared values and in every character's own values
+    (`realms[...].settings[char]`); a character's own values without a Use global filters of their own followed the
+    shared one, as they read it. So every tab shows the filters it had
+  * **Rarities** (1.78, FRV-278, the maintainer: "Common flip picks annoy me, they are mostly not worth it"): Picks,
+    Craft, Vendor and Flip have the Upgrades tab's dropdown (one helper, `FM.RaritiesDropdown` in `ui/Upgrades.lua`):
+    a checkbox per quality, Poor to Legendary, each in its quality's color, selection text "Rarities"; **every quality
+    checked by default**, each tab its own selection (`settings.tableRarities[tab][quality] = false` for an unchecked
+    one, `FM.TableRarityOn` / `FM.SetTableRarity` in `core/Core.lua`), under the Settings scope like the tabs' other
+    filters. It filters the item a row is about, never its materials: the crafted item (Craft; on Picks Craft and
+    sell, Craft and wait, the recipes to learn and Level for), the item bought to resell (Vendor, Flip, the vendor and
+    AH flip picks and the Dip units you hold), the item listed (Stock picks); an item whose quality the client has not
+    given yet stays listed. On Picks it is an input of the plan like the Filters dialog's options: a change plans
+    again at once, also while the plan is held; an item of an unchecked quality is no candidate (its reason "Common
+    items are hidden (Rarities)"), the plan fills from the others; a pick whose amount you set (Keep edits) stays.
+    While a quality is unchecked the tab's footer says so before the Shift hint, "· Common hidden" or "· 2 rarities
+    hidden" (`FM.TableRaritiesNote`). Its tooltip (with Shift): "Which item qualities this tab lists: the crafted,
+    resold or listed item, not its materials." and where it is saved ("Saved for this character." or "Saved for all
+    characters.", the Settings scope). Not yet verified in game
+  * **Settings scope** (1.75, FRV-254; per character since 1.68, FRV-228, the report: an AH character at level 1
+    without professions next to a hunter with Leatherworking, where "Exclude crafting" set for the one turned crafting
+    off in the other's Picks): the settings that decide what a character's marketplace and plan show follow the
+    dropdown **Settings scope** at the top right of the settings page, which each character picks for itself:
+    **All characters** (the default) uses one set of values shared by every character on it, **This character** its
+    own. Its tooltip names what it covers and that the other scope's values are kept. It covers:
+    * every filter set (Picks, Craft, Flip, Learn; until 1.78 also the global one and each tab's **Use global
+      filters**, whose dialog said where in its subtitle) and the Rarities of Picks, Craft, Vendor and Flip
     * the Picks row: Picks, Invest and Profit with their % and amounts and their four checkboxes, Auto-refresh, Keep
       edits
-    * the tabs' own filters: Continent and Zone, the profession dropdown, the Upgrades tab's Rarities, Slots, Best per
-      slot and Owned gear (its Level and scale were the character's before), the Profit tab's character
+    * the tabs' own filters: Continent and Zone, the profession dropdown, the Upgrades tab's Rarities, Slots, Upgrade,
+      BIS and Owned (its Level and scale are the character's own anyway), the Profit tab's character
     * the settings panel's options that feed the plan and the tabs' rows: hide outliers, the minimum profit per item,
       "Allow picks budget over current gold", the two "% + manual" logics, the shares of C/24h, the crafting time rate
-      and the material prices' hours. Two small lines right of the panel's title say "Marketplace, Picks and material
-      options are saved per character"
-    * One value for the account, as before: the windows' places and priorities, the tooltip settings, the open tab,
-      every sort order, the views of Favorites and Ignored, Favorites and Ignored themselves, the sniper with its
-      items, the scans and the chat line.
-    * **What a character starts with:** its own saved value, else the account-wide value saved before 1.68, else the
-      default. Its own values are made at its first login with 1.68, from the account-wide ones as they are then, so
-      nothing changes for any character at the update, and a character logged in for the first time later starts
-      from the same values of before. From then on only the character's own values are written; the account-wide
-      ones stay in the saved data as they were and are only read.
-    * `ForeverMarketDB.realms[...].settings[char]` holds them, by the character's key (`FM.PlayerName`);
-      `FM.GetSettings()` (`core/Core.lua`) returns a view that reads and writes a key of `FM.CHAR_SETTINGS` there and
-      every other key in `ForeverMarketDB.settings`, so no other file knows where a setting is saved. Until the
-      character's key is known (its GUID and the realm, at login) the account-wide values are read, and what is set
-      in that time is kept for the session and becomes the character's once its key is known: the account-wide
-      values are never written. Two characters nobody can tell apart (the same first name without a surname) share
-      one key and so one set of values, like their other records. `/fm forget <name>` removes that character's
-      settings; `/fm wipe confirm` deletes market data and keeps them.
-  * The dialog: one window that shows the set the current tab uses, its title says which ("Picks filters", "Global
-    filters" with the tabs that use it). Opaque, an X, movable anywhere; it opens where it was last closed
+      and the material prices' hours (until 1.75 two grey lines right of the page's title said "Marketplace, Picks and
+      material options are saved per character")
+    * One value for the account, whatever the scope: the windows' places and priorities, the tooltip settings, the
+      open tab, every sort order, the views of Favorites and Ignored, Favorites and Ignored themselves, the sniper with
+      its items, the scans, the chat line and Enable marketplace / Enable sniper.
+    * **Switching:** the first switch to This character starts its own values as a copy of the shared ones as they
+      are then; a switch back to All characters keeps them (the page and the table show the shared values at once), and
+      the next switch to This character brings them back unchanged.
+    * **After the update to 1.75:** from 1.68 to 1.74 every character had its own values. A character whose own values
+      differ from the shared ones (the account's values saved before 1.68, which those versions only read) starts on
+      This character, so nothing it shows changes; one whose values equal them starts on All characters (its copy of
+      them goes, nothing is lost). A character met later starts on All characters with the shared values.
+    * `ForeverMarketDB.realms[...].settings[char]` holds a character's own values and `settingsScope[char]` its scope
+      (`{ s = "all" | "char", m = 1 }`: `m` when the update chose it), by the character's key (`FM.PlayerName`); the
+      shared values are in `ForeverMarketDB.settings`. `FM.GetSettings()` (`core/Core.lua`) returns a view that reads
+      and writes a key of `FM.CHAR_SETTINGS` where the character's scope says and every other key in
+      `ForeverMarketDB.settings`, so no other file knows where a setting is saved. Until the character's key is known
+      (its GUID and the realm, at login) the shared values are read, and what is set in that time is kept for the
+      session and goes where the scope says once the key is known. Two characters nobody can tell apart (the same first
+      name without a surname) share one key and so one scope and one set of values, like their other records.
+      `/fm forget <name>` removes that character's settings and scope; `/fm wipe confirm` deletes market data and keeps
+      them.
+  * The dialog: one window that shows the current tab's set, its title says which ("Picks filters"), only the options
+    that tab has. Opaque, an X, movable anywhere; it opens where it was last closed
     (`settings.tableFiltersPos`, the screen position of its top left corner; the first time right of the table, or
     left of it when the screen ends there). Every change applies at once: the table shows it, Picks plans again
     (also while the plan is held). Switching tabs shows the new tab's set (a tab without filters hides it until you
     are back), closing the table closes it and opening the table again opens only the table, Esc closes it (with the
     table and every other ForeverMarket window, as Esc always does: they are all in `UISpecialFrames`). The
-    buttons open it, a click again closes it. A child option is greyed out and disabled while its parent is
-    unchecked. The global dialog marks an option some tabs lack ("(Picks only)", "(Picks, Craft)"); there it does
-    not apply.
+    button opens it, a click again closes it. A child option is greyed out and disabled while its parent is
+    unchecked.
   * Options (Picks has all; the default in brackets):
     * **Include not learned recipes** [x] (Picks, Craft; was "Not learned")
       * **Over character level** [ ] (Picks, Craft, Learn, FRV-91): recipes that need a higher character level than
@@ -642,22 +674,22 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
       crafts nothing), except with all three exclusions checked; "Also good, but out of scope" follows and the reason names it ("crafting is off (Exclude
       crafting)"). In Picks' own dialog the options
       that only matter for crafting (Include not learned recipes with its children, Exclude stock for crafting) are
-      greyed out while it is checked, their tooltip says why; in Global filters they stay on (the Craft tab uses them)
+      greyed out while it is checked, their tooltip says why
     * **Exclude vendor flips** [ ] (Picks; was "Ignore vendor"): the plan buys nothing from vendors to resell
     * **Exclude AH flips** [ ] (Picks, 1.56, FRV-209): the plan buys nothing on the AH to list again (the Flip tab's
       kind); "Also good, but out of scope" follows, the reason says "AH flips are off (Exclude AH flips)"
     * **Exclude dip flips** [x] (Picks and Flip, 1.74, FRV-259; **checked by default**, also in sets saved before it),
-      right below Exclude AH flips: no Dip flip (FRV-135: flips that buy now and list only once the price is back,
-      "wait until the price is ..."; its tooltip says that). In Picks no Dip pick, the reason "dip flips are off
+      right below Exclude AH flips: no Dip flip (FRV-135: the flips that wait for the price, they buy now and list only
+      once the price is back, "wait until the price is ..."; its tooltip says that). A Buy-out (1.79, FRV-279) lists
+      now and stays. In Picks no Dip pick, the reason "dip flips are off
       (Exclude dip flips)" (an item whose listings left for a pick now make a Dip too; your set amount keeps it, and
       units of a Dip you hold still wait as a Stock, wait at its target: they buy nothing); on
-      the Flip tab no Dip row, the footer says "dip flips hidden (Exclude dip flips, Filters)". An option of its own,
+      the Flip tab no Dip row, the footer says "flips that wait for the price hidden (Exclude dip flips, Filters)". An option of its own,
       not indented and always clickable (1.74.3, FRV-261; 1.74.0 to 1.74.2 indented it under Exclude AH flips and
       greyed it out while that was checked): with Exclude AH flips checked it does not matter for Picks (every AH flip
-      is excluded already) but still decides the Flip tab when the Flip tab uses the same set. The Flip tab has the
-      filter row since (Filters, Global filters, Use global filters; no profession dropdown): with Use global filters
-      the global set decides for it, else its own set, whose only option this is, at the top
-    * With all three of them checked in the set Picks uses, Picks shows no rows and no sections, only "You've excluded
+      is excluded already). The Flip tab has the filter row since (Filters; no profession dropdown): its own set
+      decides for it, whose only option this is, at the top
+    * With all three of them checked in Picks' set, Picks shows no rows and no sections, only "You've excluded
       all kinds of profits. Include them again in filter settings to see picks." where the rows would be, also while a
       pass runs (no "Computing...") (`FM.PicksAllExcluded` in core/Core.lua)
     * **Exclude already listed items** [ ] (Picks): an item is no pick once your listings of it (all characters, as
@@ -671,7 +703,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     * **Gold of all characters** [ ] (Picks, 1.35, FRV-36): your gold for the budget is that of all your characters
       of this realm and faction, the logged-in one's now and the others' as last recorded (`R.goldLast` through
       `FM.Characters`, the list `/fm chars` shows; `/fm forget` drops one); the % of the budget row applies to that
-      sum, the cap of 90% too (`FM.PicksGold` in trade/Picks.lua). Their gold has to be mailed to this character
+      sum, the cap at your gold too (`FM.PicksGold` in trade/Picks.lua; the cap was 90% of it until 1.75). Their gold has to be mailed to this character
       before you can spend it: the summary line says how many characters (`Gold: 412g (3 characters)`) and its tooltip
       lists each with its gold and the age of the reading. The sniper always spends the logged-in character's gold
   * In Learn the level and skill options are at the top level. Number boxes are as wide as their digits.
@@ -685,13 +717,17 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     an unknown level counts as none; learned recipes are never affected. Your level: `UnitLevel("player")`.
   * Saved values (1.29): "Not learned", "Ignore vendor", "Above current skill" and "Max. above current skill" carried
     over into each tab's own set where they applied; "Ignore stock" has no successor with its meaning, the new options
-    and the global set start at their defaults; the old keys (`tableLearn`, `tableIgnoreStock`, `tableIgnoreVendor`,
+    (and the global set, until 1.78) start at their defaults; the old keys (`tableLearn`, `tableIgnoreStock`, `tableIgnoreVendor`,
     `tableLearnHigher`, `tableLearnMaxAbove`) are dropped at load (`FM.MigrateFilters`). Broken values get their
     default, numbers their range (`FM.FilterClamp`).
   * Every checkbox of the table and its dialogs has its text first, the box after it ("Keep edits [x]"),
     like the number boxes ("Picks [3]"); a click on the text toggles it too (`FM.TextCheck`). The budget row's two
     checkboxes sit after their boxes ("Invest [90] % [x]", "| [g] [s] [c] [ ]", 1.35).
-* Title bar, right: "Latest snapshot Xh Ym ago" (deep scan or Battle.net snapshot, whichever is newer).
+* Title bar, right: "Latest snapshot Xh Ym ago" (deep scan or Battle.net snapshot, whichever is newer), then a gear
+  left of the close X (1.75, FRV-249): a gold gear on Blizzard's grey square button, the X's size and height, over the
+  window's edge like it; a click opens the Marketplace settings (`/fm options`; in combat a chat line says they cannot
+  open then; with the window priority Above anything the window closes first, since it would cover them), its tooltip
+  "Settings" on hover.
 * Right-click a row (plain actions since 1.14): on the Ignored tab's row of a flip pick you hid first **Show this pick
   again** (1.57, FRV-218, see Favorites and Ignored); on a pick whose amount you set first **Remove from Picks** (1.57,
   FRV-188, see Picks, Amount: it leaves the plan and the rest is planned again), on a Flip pick then **Hide this
@@ -735,11 +771,11 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   own choice over a `/reload` (`settings.favoritesView`, `settings.ignoredView`), its tooltip (with Shift): "Marketplace:
   your items with the market columns. Gear: your gear with the Upgrades tab's columns." **Gear** lists the favorite (or
   ignored) items that are gear with the Upgrades tab's columns (Item, Slot, Lvl, Price, Upgrade, Cost-Benefit), whatever
-  that tab's Level, Rarities, Slots and Best per slot say (you picked these items): one row per variant listed in the
+  that tab's Level, Rarities, Slots, Upgrade and BIS say (you picked these items): one row per variant listed in the
   latest snapshot, an item not listed one row with grey "not listed" as its price; a trinket, shirt or tabard (Pawn
   scores none) one row per listed variant with its price and Upgrade "-". Upgrade is Pawn's % for the Spec
   chosen on Upgrades, "-" when it is no upgrade (the row stays); Cost-Benefit the number the Upgrades tab shows for that
-  row now, "-" where it lists none (its Level, Rarities, Slots or Best per slot, no upgrade, or ignored: on Ignored
+  row now, "-" where it lists none (its Level, Rarities, Slots or BIS, no upgrade, or ignored: on Ignored
   every row). Row
   tooltip, clicks and menu as on Upgrades; the menu keeps "Unfavorize this item" / "Stop ignoring this item", and an
   item not listed has nothing to buy (Shift+click links it). Favorize and Ignore stay per item ID: all variants go
@@ -756,7 +792,12 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   11g 90s  ·  expected +1g 64s" (`FM.trade.pickGold`, `pickFunds`, `pickProfit`, `pickPlan`, `pickNeed`,
   `pickExpected`; "Plan for your 10g 22s: ..." until 1.34). A plan with fewer picks than "Picks [Y]" says why (1.42,
   FRV-133, `pickShort`): "3 of 5 picks (nothing else earns enough after these)", "(the budget ends here)", "(no other
-  candidate)"; hovering it shows the budget, whose gold, the minimum profit, the gold the plan needs and its Expected (the line can run past the window's width with both boxes of a pair checked) and that reason in full. The header and the list sit two rows lower on this tab (one until 1.34). Two sections (1.17, they replace the orange "beyond your gold now" and
+  candidate)"; a pick that took the gold of the empty places (FRV-243, below) adds "; 1 with the empty places' gold"
+  and the tooltip names it (and up to 3 candidates that are no pick even with that gold). With "Dynamic picks count"
+  (1.76, FRV-268, below) the line reads "N picks (why)" and never "n of Y": "(every good candidate is in)", "(they use
+  the budget)" ("it uses" for one pick), "(one more would add under 5%)", "(spread, not all into one pick)", "(the most
+  a plan has)", or FRV-133's reasons when the plan itself found fewer than the count it chose (`pickCountWhy`); its
+  tooltip says "N picks, chosen dynamically: ..." and why; hovering it shows the budget, whose gold, the minimum profit, the gold the plan needs and its Expected (the line can run past the window's width with both boxes of a pair checked) and that reason in full. The header and the list sit two rows lower on this tab (one until 1.34). Two sections (1.17, they replace the orange "beyond your gold now" and
   the footer sentence): **Plan, fitting parameters**, then **Also good, but out of scope** (1.20; "Plan: fits your gold" and
   "Also good, beyond your gold" before, which read as if the second could not be afforded. Each of its picks is
   judged on its own with one pick's share of the plan's gold, as if the plan did not exist, so it can take the place
@@ -989,15 +1030,32 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     and "Keep edits" at its right end (1.59, FRV-221; "Lock plan after refresh" alone there from 1.35.5, the
     maintainer's layout after his test; first "Picks: [Y] | [X] % [x] |
     Invest: [g s c] [ ]"). Y (`tableInvestPicks`, default 3, 1 to 12) is how many picks the plan has at most; fewer
-    when fewer good picks exist (the summary says why). The two checkboxes of Invest and of Profit (1.42, FRV-126; one
+    when fewer good picks exist (the summary says why). With "Dynamic picks count" (1.76, FRV-268, the settings panel,
+    `tablePicksDynamic`, per character, **on by default**) the plan chooses Y itself (How many picks, below): the
+    input is greyed and disabled (alpha 0.45, focus cleared) and shows the number of picks of the plan shown (empty
+    without a plan); its tooltip shows on hover without Shift, the one exception to the Shift rule: "Picks count is
+    currently set dynamically. / Disable dynamic picks count in settings / to be able to set it manually." (a cover
+    frame over the greyed box carries it: a disabled edit box may get no `OnEnter`; `FM.TableTip`'s kind is a
+    function there, "hover" while dynamic, else "shift"). `tableInvestPicks` is never written while dynamic: off,
+    the input is yours again with the last number you set. The two checkboxes of Invest and of Profit (1.42, FRV-126; one
     choice of the two until 1.41): one or both checked, a click on the last checked one of a pair is refused (it stays
     checked, `FM.PicksToggle` in core/Core.lua), an unchecked one's boxes greyed out and disabled
     (`tableInvestPctOn` / `tableInvestManual`, `tableProfitPctOn` / `tableProfitManual`; a saved choice of 1.41 stays,
     the % or the amount alone). Invest: **%** (default) = the budget is X % of your gold (`tableInvestPct`, default 90,
-    1 to 90: 10% stay for deposits; an older X above 90 counts as 90), the money boxes = the amount typed in
+    1 to 100 since 1.75, FRV-250, 1 to 90 before; 999 with "Allow picks budget over current gold"; a number typed above
+    the most snaps to it and shows in orange until the next change, and the tooltip, with Shift, adds "At most 100% of
+    your gold: tick 'Allow picks budget over current gold' in the settings (/fm options) for more."), the money boxes = the amount typed in
     (`tableInvestAmount`, copper, up to 9999g 99s 99c; the sniper's money boxes, `MoneyInputFrameTemplate`, narrowed
     to 46 / 31 / 31 px, just wide enough for 4 and 2 digits with their coin icons, since 1.59, FRV-221; 60 / 34 / 34 px
-    and 6 digits of gold until 1.58, and a larger saved amount is clamped to 9999g 99s 99c at load), capped at 90% of your gold, which the row's tooltip says; both checked,
+    and 6 digits of gold until 1.58, and a larger saved amount is clamped to 9999g 99s 99c at load), capped at your gold
+    (at 90% of it until 1.75): an amount typed above your gold is saved as your gold, in orange with the same tooltip
+    line, and a saved amount above your gold now shows in orange while it counts, which the row's tooltip says. The
+    plan pays the deposits of its listings from your gold too (1.75, FRV-250; until then 10% of your gold stayed free
+    for them): without "Allow picks budget over current gold" what a pick buys and its 8h deposit fit in the gold the
+    picks before it left, less what the picks whose amount you set still need after it with their deposits, else it is
+    judged again with that much less, and a pick whose deposit you cannot pay (units
+    you hold) is none, "your gold left (2c) does not pay for it with the deposit of its listing (3c)". A pick's tooltip
+    names its "Deposit", the summary's tooltip the plan's "Deposits"; Invest and the budget stay what the picks buy. Both checked,
     the settings panel's "% + manual invest logic" decides (`tableInvestLogic`): "Both must apply" (default) = within
     both budgets, the smaller one, "Either must apply" = within one of them, the larger ("12g 40s (75% and 20g, the
     smaller)" in the summary). **Profit** is the minimum profit per item of a pick, after the AH cut, against what one
@@ -1007,7 +1065,11 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     (default) = a pick meeting one of them passes, the lower minimum, "Both must apply" = the higher. It replaces the
     built-in 10c and 3% and the settings panel's table minimum for picks; it holds for every kind (crafts run by run,
     Stock picks against what you paid, vendor resells, flips), and the reason names it: "under your minimum profit per
-    item, 10% = 8c", "10% = 33c or 25c, the lower one". "Allow picks budget
+    item, 10% = 8c", "10% = 33c or 25c, the lower one". A flip pick is checked on its **expected** profit per item
+    (1.79, FRV-280: Expected before the confidence over the units bought and held; the share of one listing that sells,
+    the rest later at 85%, a unit beyond one listing at half the list price, a Dip's chance that the price is back), not
+    on its margin at the list price, which a Dip that may not come back passes: "expected 8s 95c per item (7.7%) is
+    under your minimum profit per item, 15% = 17s 53c"; an amount you set is not stopped and its status warns. "Allow picks budget
     over current gold" (settings panel, `tablePicksOverGold`, off) lets X go to 999 and the amount above your gold:
     the plan is sized as if you had it (turning it off brings X back to 90 at most). `FM.PicksBudget` in
     trade/Picks.lua; with "Gold of all characters" (Filters) your gold is that of all your characters. Every box
@@ -1024,7 +1086,39 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     amounts keep their numbers and places; the order keeps its floor of a quarter of one share of Picks, and a pick
     still needs 1% of one share of Picks; the summary keeps "3 of 5 picks" with the first pass's reason; the picks
     out of scope are judged with the share of the last pass (`pickShare`, also when one is made again on its own).
-    A pass that finds no pick at all stays as it is. From 1.14 to 1.19 the one box "% to invest" was the most of your gold one pick
+    A pass that finds no pick at all stays as it is. A candidate that wants more than one share (1.76, FRV-243): when no
+    candidate is a pick with one share while places are empty and gold is left, one refused for its share (one craft
+    or the whole price levels a flip must buy cost more, "one pick's share (...) does not pay for it", "N cheaper
+    listings would stay under ...") is judged again with the gold of all the empty places and takes the next place,
+    in the order by score per gold, when it earns more per gold than every pick of the plan that could still use that
+    gold (else FRV-240 gives the gold to those); its tooltip says "One pick's share (...) did not pay for it: it took
+    the gold of the plan's empty places." (`out.pickWide`; Picks 5, budget 27g 31s, the Truesilver Champion flip of
+    19g 1s 78c alone: a pick; two crafts held at 1g and the flip: the crafts first, the flip the third place). A plan
+    whose places all fill is the plan of before.
+    **How many picks** (1.76, FRV-268, `FM.PicksCount` in trade/Picks.lua; the rule, its constants and why are on the
+    formula page, section 6): with "Dynamic picks count" on, a new plan first reads every candidate of its own (not
+    removed, not an item with an amount you set, not a recipe to level for) on its own with the whole budget your set
+    picks leave: what it would invest, its score and the least gold it is a pick with (all of it for an Underpriced
+    flip or a Buy-out and a recipe to learn, one craft or unit else, nothing for Stock); one reading per item, its best. Then the
+    plan is estimated for 1 to 12 places and the count is the fewest places that keep 95% of the best total score,
+    raised up to 3 places while the plan keeps 75% of it and its largest pick takes a tenth of the budget less; at most
+    12 less your set picks in the plan, each of which is one place more. Why (`pickCountWhy`): all (one more place would
+    stay empty), gold (under 1% of the budget left), small (one more adds under 5%), spread, most, empty (no
+    candidate). Only a count whose plan fills all its places counts; when none does (1.79, FRV-282: a few small picks,
+    each place's minimum score, 1% of the budget over the places, more than they earn at few places), the count is the
+    most places any count fills ("all") and the minimum score is that of the fewest places that fill them
+    (`FM.PicksCount`'s third value, `pickMinSlots`, kept by the plan's later passes and edits). The maintainer's plan
+    with Auto-refresh was empty after five of its flips were bought: the two small flips left (15s and 9s of score on
+    41g 20s) filled no count's places, the count fell back to 1 place, and its minimum score of 41s refused both, also
+    out of scope. The plan is
+    then made with that count; the readings come a frame before the first look. While the count is dynamic gold also
+    flows back when every place is filled: a plan whose own picks include one that could not use more and one that
+    could is planned again with FRV-240's pass (3 places, 30g, two crafts held at 1g and one that can use 30g: the big
+    one gets 28g wherever it ranks, not 10g); with the count set by hand that stays as before. An edit (an amount, Remove
+    from Picks) keeps the plan's count (`ReplanContext` passes `slots`, `dynamic`, `countWhy`), a held plan keeps it
+    (`pickDynamic`, `pickCountWhy` in `PICK_FIELDS`); only a new plan chooses it anew, and with Auto-refresh on every
+    automatic plan does. "one pick's share (...) does not pay for it" names no "fewer picks" while the count is dynamic.
+    From 1.14 to 1.19 the one box "% to invest" was the most of your gold one pick
     may use and the number of picks fell out by itself: a saved value under 90 now limits the whole plan.
     The Picks filters ("Exclude vendor flips" and the others, Filters above) are inputs of the plan too. All of them
     recompute the picks.
@@ -1039,7 +1133,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     room = cap - your listings, on all your characters (what you hold of the item is the pick's own and takes its
     room with the new units). A room under one craft (the recipe's "makes") or one unit is no pick, and the row says why ("you list 10
     already (last seen 1h ago): the cap is 7 (25% of C/24h 28)", "too little circulation: ...", "circulation not known yet"). It holds
-    for crafts, recipes to learn, vendor resells and flips, in the plan and in "Also good, but out of scope", and it
+    for crafts, recipes to learn and vendor resells, in the plan and in "Also good, but out of scope" (a flip's size is
+    the flip rule's since 1.79, FRV-280: the room no longer cuts or refuses it, see Picks' flip paragraph), and it
     is an input of the plan: the gold a smaller pick leaves goes to the next ones. The pick tooltip's "Room on the AH"
     section has the batch lines (above), then "C/24h 43, cap 11 (25%), you list 0 -> make 11" and where "you list"
     comes from. A commodity's first batch (1.31, FRV-71) is at most the settings panel's "first batch of a commodity
@@ -1103,7 +1198,12 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     is not saved: after a `/reload` or a login the first view plans once. Checked: Picks plans again by itself as in
     1.20.3, and checking it plans at once (keeping what you crafted of its picks, below). An amount you set makes the
     plan again whatever this option says (an edit is yours), and "Keep edits" right of it (1.57, FRV-188)
-    decides whether a new plan keeps your amounts (see Amount).
+    decides whether a new plan keeps your amounts (see Amount). A plan made again that dropped picks of the plan
+    shown before says so (1.79, FRV-282, `pickLeft`): the summary line ends in an orange "  ·  2 left the plan" (also
+    after "no pick fits these parameters now") and its tooltip says why in one line, "1 pick left the plan: Scroll:
+    Sthenic Lunate, its cheap listings are gone: the AH search at 10:19 shows none that earn the margin", "3 picks left
+    the plan: <their reason>" or "each for its own reason" with a line per pick (the reason of "Not in the picks", or
+    "out of scope now", or "no candidate of the plan now"), so a plan never empties silently.
   * What you crafted counts toward a pick (1.45, FRV-104; `FM.PickProgress`, `FM.CraftedSince` in trade/Crafts.lua):
     a craft pick's Make is its plan's target, and the units of its item this character crafted since the plan was
     made (the craft log, `R.crafts`: batches started since, written again on every bag update) count toward it. The
@@ -1129,7 +1229,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     crafting counted the crafted units as yours and made the full number again (Hillman's Cloak: "make 51 > list 71 ...
     (20 you hold)" after 20 crafted).
   * Every filter of the tab is an input of the plan, never a filter of the finished plan (1.17; before, they hid
-    picks whose gold stayed reserved): the Picks filters (its own or the global ones; "Include not learned recipes"
+    picks whose gold stayed reserved): the Picks filters (its own set, and its Rarities since 1.78; "Include not learned recipes"
     off plans without recipes to learn, "Exclude already listed items" leaves out what you list, "Over skill level"
     and "Over character level" set which recipes to learn are "Level for" information), the profession dropdown
     limits crafts and recipes only (vendor resells and flips stay), the budget row's Profit leaves out picks that earn
@@ -1171,8 +1271,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   * Learn picks need a known price and an exact skill requirement (trainer, vendor, pattern tooltip), the
     price is in the plan and must pay back within 3 days of sales. Missing tools (Tanning Rack) are bought into
     the plan. Underpriced flips skip falling prices and floods (listed over 2x the 3 day average; a Dip has its own
-    rule for both), an item vendors sell is never a Flip pick (1.63, FRV-233, see Flip below), and a flip row whose
-    prices are old (1.73, FRV-135: 15 minutes for Underpriced, an hour for a Dip, `FM.FlipStale`) is no pick: "its
+    rule for both, and a Buy-out passed the Dip's), an item vendors sell is never a Flip pick (1.63, FRV-233, see Flip
+    below), and a flip row whose prices are old (1.73, FRV-135: 15 minutes for Underpriced and a Buy-out, an hour for
+    a Dip, `FM.FlipStale`) is no pick: "its
     prices are from 18:52: too old for an Underpriced flip (a new scan or an AH search of it helps)". "Price falling today" is judged on what stays after the
     flip's buy, never on the cheap listings it buys (1.71, FRV-239, `FM.FlipFalling`): a scan's record keeps only its
     cheapest price, and while those listings are on the AH they are the cheapest of every scan, so until 1.70 the
@@ -1186,15 +1287,38 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     follows it, see Flip below). Since 1.73 the rule buys every level under a real wall that earns the margin up to its
     cap, so what stays after it starts that low mostly where a vendor's price stops the buy.
     A flip pick follows the Flip tab's rule (1.73, FRV-135: `FM.FlipRule` on the listings left, with the row's
-    signals; Expected, Worst case and the chance are the rule's, a Dip's steps are "buy 13 up to 65s > wait until the
-    price is 95s (estimated 5h, 90% within a day) > list at 95s for 8h" and its score counts 8 / (8 + 5) of its
-    Expected, as a Stock, wait; the units it bought are a Stock, wait pick while the market is still in the dip, at
-    the rule's target, chance and hours, "A Dip (the Flip tab's rule): ..." in its tooltip; once the market is out of
-    the dip the item is no Flip row and they are yours to list, the Sell tab) within its own batch and gold (1.46,
-    FRV-172, `EvaluateFlip`): when
-    they buy fewer units than the flip row, it takes fewer whole price levels and lists under the level above those
+    signals; Expected, Worst case and the chance are the rule's, a Dip's steps are "buy 18 up to 65s > wait until the
+    price is 95s (estimated 4h, 85% within a day; 25 of others under it) > list at 95s for 8h" (1.79, FRV-279; until
+    1.78 "(estimated 5h, 90% within a day)") and its score counts 8 / (8 + 4) of its Expected, as a Stock, wait; the units it bought are a Stock, wait pick while the market is still in the dip, at
+    the rule's target, chance and hours, "A Dip (the Flip tab's rule): ..." in its tooltip (1.79, FRV-279: when the
+    market is now a Buy-out the pick's gold pays for, they go with that buy and are listed now; units you hold of a
+    Buy-out the gold cannot pay for wait at the Dip's target the same way, the cell of `FLIP.WAIT` by the units of others
+    under the target, none over 24 hours of buyers); once the market is out of
+    the dip the item is no Flip row; since 1.76 (FRV-248) they still wait as a Stock, wait at the Dip's target with the
+    rule's chance once the item is off the Flip tab, while you hold them, the price is under the target and 48 hours
+    since the plan that had the Dip pick have not passed ("Bought for a Dip pick of the plan at 14:05: ... until 14:05
+    on Sunday (31h left)"; `R.dipWaits`, bought after that plan only); then, or once the price is back at the target,
+    they are ordinary stock, the Sell tab) within its gold (1.46, FRV-172, `EvaluateFlip`): when
+    it buys fewer units than the flip row, it takes fewer whole price levels and lists under the level above those
     (its "List at", Expected profit, "Sells", Gold needed and steps line follow that buy), and when no such buy earns
-    the margin it is no pick: "3 cheaper listings would stay under 1g 04s 99c: this pick can buy 1 of the 4". Until
+    the margin it is no pick: "3 cheaper listings would stay under 1g 04s 99c: this pick can buy 1 of the 4". A
+    **Buy-out** (1.79, FRV-279) is a flip listed now: "buy 4 up to 11s > list at 27s 74c for 8h", no wait; within its
+    gold a pick buys the Buy-out of the most Expected it can pay for (fewer whole levels, listed under the next one), and
+    when none fits it is no pick with the same reason ("2 cheaper listings would stay under 27s 74c: this pick can buy 2
+    of the 4"; no Dip in its place), which the empty places' gold (FRV-243) can still make one; "Exclude dip flips"
+    does not touch it. A Dip pick's wait step and its Sells line name its depth: "wait until the price is 95s (estimated 4h, 85%
+    within a day; 25 of others under it)". **Its size is the flip rule's** (1.79, FRV-280): Picks' batch, first batch
+    and room (the share of C/24h) no longer cut or refuse a flip, only its gold may (and your amount sets it); "too
+    little circulation" and "a first batch is <1" are no reasons for a flip, "circulation not known yet" and "too few
+    scans with sales of it yet" still are (its buyers are not known). Units you hold go with the buy and no longer cut
+    it (Underpriced, Buy-out: whole price levels; the rule's Expected counts the units beyond one listing at half the
+    list price); a Dip's one listing is filled with what you hold first, so a Dip you hold already waits as a Stock,
+    wait. The tooltip's section **Size** has the rule's numbers only, in place of "Room on the AH": "One listing sells
+    about 2 (half of the 5 buyers of 8h)" (a commodity "6% of"), then "The buy is every unit under your list price: 4
+    (two listings' worth at most: 4). What one listing does not sell counts at half the list price" (Buy-out), "The buy
+    is every cheap unit under the listing that stays: 6" (Underpriced) or "The buy is one listing's worth: 18. Under
+    your price stay 25 of others: about 6h of buyers" (Dip), then your listings; its Market section adds "Expected per
+    item", what the Profit minimum is checked on. Until
     1.45 it bought what it could and kept the row's list price (Green Dragonscale Leggings: gold for one of the two
     at 5g 88s, listed at 8g 02s over the other one and the two at 5g 98s). Units of a flip's item you hold, when
     nothing is bought, are a Stock pick listed under the cheapest listing of others, not at the flip's price.
@@ -1265,8 +1389,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   Vendor (the NPC and zone without the coordinates, "limited n" in orange first for limited stock: it decides how
   many you can buy).
 * **Place filter** (1.36, FRV-99, `trade/Places.lua`): **Continent [Any continent v]** and **Zone [Any zone v]**,
-  Blizzard's `WowStyle1DropdownTemplate`, on Vendor (right of the search box) and Picks (right of "Use global
-  filters"), each tab its own, saved in `settings.tablePlace[tab] = { c = continent map ID, z = zone map ID or "here" }`
+  Blizzard's `WowStyle1DropdownTemplate`, on Vendor and Picks (right of Rarities, 1.78; on Picks right of "Use global
+  filters" until then), each tab its own, saved in `settings.tablePlace[tab] = { c = continent map ID, z = zone map ID or "here" }`
   (nothing saved = Any / Any).
   * The places come from the game's map hierarchy: a vendor offer's map (ForeverArtisan_Contacts' `mapID`/`m`; one
     without it by its zone's name, `offer.zone`, among the maps under the continents the other vendors are on:
@@ -1293,15 +1417,17 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     in Darnassus sells it with a profit (Continent, Zone)"), except that units of it you hold stay a Stock pick (the
     place limits only what is bought); crafts and AH flips are not filtered by place, the
     picks out of scope follow the same rule. A change of either dropdown plans again (also with the plan held).
-    While "Exclude vendor flips" is on in the set Picks uses (its own or the global one), both stay visible but are
+    While "Exclude vendor flips" is on in Picks' filters, both stay visible but are
     greyed out and disabled, and their tooltip says why
-* **Flip** (1.73, FRV-135; until 1.10 "AH resell"): the flips of **the flip rule** (`FM.FlipRule` in
-  `trade/Calc.lua`, one rule for this tab and for Flip picks), measured and backtested on the saved data in FRV-137:
-  the Confluence page [ForeverMarket Flip: the strategies and the rule (Underpriced, Dip), with the
+* **Flip** (1.73, FRV-135; until 1.10 "AH resell"; the Buy-out and the Dip's depth 1.79, FRV-279): the flips of
+  **the flip rule** (`FM.FlipRule` in `trade/Calc.lua`, one rule for this tab and for Flip picks), measured and
+  backtested on the saved data in FRV-137 and FRV-274: the Confluence page [ForeverMarket Flip: the strategies and the
+  rule (Underpriced, Buy-out, Dip), with the
   backtest](https://envelopment.atlassian.net/wiki/spaces/~712020b06cd5a60c92413493fad43098103a66/pages/24641538) has
   every constant with its reason, the backtest and worked examples; `tools/fm_analyze.py flips` measures it again on
-  later data (FRV-139). Two strategies; rising prices and buying out a thin market above the usual price lost money in
-  every variant of the backtest and are not built:
+  later data (FRV-139). Three strategies, tried in this order; rising prices and buying out a thin market above the
+  usual price lost money in every variant of the backtest and are not built. **A flip never leaves cheap units of
+  others under its list price when buying them all is affordable and pays**:
   * **Underpriced**: cheap listings of others under a wall (the first price above them where max(3, 10% of the units
     listed) units of others wait, at least 85% of the usual price). Buy the k cheapest price levels in full and list
     them now for 8h 1c under the cheapest listing that stays, at most 110% of the usual price ("Under the cheapest
@@ -1312,42 +1438,64 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     which now follows the last 72 hours. **A flip never lists above a listing of
     others that stays on the AH after its buy** (1.46, FRV-172): a thin level is bought too when the margin holds, else
     the list price is just under it. Every k is tried, the one that promises the most wins; when its units are more
-    than one listing sells (the batch, below) they are the market, not a flip, and the item may still be a Dip
+    than one listing sells (the batch, below) they are the market, not a flip, and the item may still be a Buy-out or
+    a Dip. Underpriced over one listing lost in every cut of FRV-274's backtest, so it stays one listing
+  * **Buy-out** (1.79, FRV-279; the maintainer's Thick War Axe, 4 listings at 11s and nothing else, where the Dip
+    bought 2 and waited for the 2 it left at 11s): the whole market is under its usual price (the Dip's gates, below)
+    and every unit under the list price fits two listings (two batches): buy them all, the k cheapest levels in full,
+    and list them **now** for 8h, 1c under the cheapest listing that stays: at most 110% of usual under a wall of the
+    real market, else at most the Dip's target, 95% of usual ("Under the cheapest listing that stays (18s): a Buy-out
+    lists at most at 95% of the usual price ..."); with nothing of others left, at the target. Every unit earns the
+    margin, the k of the highest Expected wins. A pick buys the Buy-out of the most Expected its gold pays for (fewer
+    whole levels, listed under the next one, so nothing of others stays under it either); when none fits it is no pick,
+    and no Dip takes its place. Backtest: 32 rows, items +55% (strict +43%), commodities +33% (+34%)
   * **Dip**: the whole market is under its usual price: the robust price now (where 2% of the units listed, at least
     2, are reached) at most 75% of usual, above that within the last day (else it is a new price, not a dip), fewer
     than 1.5 times the usual units listed (else a flood) and a price that holds (the 72h robust prices' p90 - p10 under
-    60% of their median). Buy one batch of the cheapest units with the margin at the target (the last level in part)
-    and list them once the price is back at 95% of usual: about 5 hours (60% within 8h, 90% within a day, 95% within 2
-    days), for a commodity with a quarter or more of its units at the dip price 14 hours (40% / 65% / 84%)
-  * For both: the usual price is the lower of the median robust price of the last 72h records (24 records at least)
+    60% of their median), and no Buy-out. Buy one batch of the cheapest units with the margin at the target (the last
+    level in part) and list them once the price is back at 95% of usual. Since 1.79 (FRV-279) only behind at most 24
+    hours of buyers: the units of others still under the target after its buy (its depth) over the buyers per hour;
+    more is no Dip ("376 units of others under the target: about 30h of buyers (a Dip waits behind 24h at most)", the
+    maintainer's Distilled Firewater and Dark Phantom Cape; that bin lost 25%). Its chances and hours come from that
+    depth (`FLIP.WAIT`, measured on 128 dips): up to 8 hours of buyers an item 70% / 85% / 95% within 8h / a day / 2
+    days, about 4 hours, a commodity 60% / 85% / 93%, 4 hours; 8 to 24 hours an item 40% / 85% / 95%, 10 hours, a
+    commodity 20% / 65% / 78%, 11 hours (until 1.78 the same 5 hours for every Dip, 14 for a commodity with a quarter
+    of its units at the dip price)
+  * For all three: the usual price is the lower of the median robust price of the last 72h records (24 records at least)
     and the median of the 8 days before today (a day of records: their median robust price; an older day: its rollup's
     average cheapest of others); a record's robust price is one a single cheap unit cannot move (`FM.FlipRobust`:
     the cheapest when 2% of the listed, at least 2, are within 5% of it, else 1.1 x it with them within 20%, else 1.2 x
     it plus 0.3 of how far the median is above that; never under the cheapest of others in a record with yours). The
     buy earns 20% after the 5% cut on the dearest unit bought (buy <= list x 0.95 / 1.20) and 1s in all; the item needs
     10 buyers a day (a commodity 100; Picks' buyers, `FM.Buyers`), others list at most 2 days of them, and one listing
-    is half the buyers of 8h (a commodity 6%). Expected (`FM.FlipOutcome`): 75% of an item's units sell in the listing
-    (40% of a commodity's), the rest later at 85% with the 8h deposit lost; a Dip that does not come back within 2 days
-    sells near the price now. Worst case: nothing sells in time (Underpriced) or the price does not come back (Dip).
+    is half the buyers of 8h (a commodity 6%). Expected (`FM.FlipOutcome`): 75% of one listing's units sell (40% of a
+    commodity's), the rest later at 85% with the 8h deposit lost; every unit beyond one listing (a Buy-out of two, units
+    you hold) counts at half the list price less its deposit (FRV-279: a buy over one batch sold 40% within 24h); a
+    Dip that does not come back within 2 days sells near the price now. Worst case: nothing sells in time (Underpriced,
+    Buy-out) or the price does not come back (Dip).
     The signals come from the item's records (`FM.FlipSignals`), so the pass parses every item's records (60 items a
     frame). Never an item with random suffixes or gear not checked yet, never your own listings (they are not in the
     ladder)
-  * Columns: Item, **Strategy** (Underpriced / Dip), **Buy** ("7 up to 1g 20s 07c"), **List at** (the price, grey "now,
-    8h" or "wait ~5h"), **Sells** ("75% in 8h", a Dip "90% back in a day"), **Profit** (Expected; the default sort, by
+  * Columns: Item, **Strategy** (Underpriced / Buy-out / Dip), **Buy** ("7 up to 1g 20s 07c"), **List at** (the price,
+    grey "now, 8h" or "wait ~4h"), **Sells** ("75% in 8h", a buy over one listing "75% of one listing (6) in 8h", a Dip
+    "85% back in a day"), **Profit** (Expected; the default sort, by
     the profit per 8 hours of the gold tied up, a Dip's wait counted: expected x 8 / (8 + hours)), **Worst**, **Gold**.
     On AH and the buyers are in the row tooltip: what to do (Buy, Gold needed, List at with what waits above it, "next:
     16 at 9g 29s" or "79s 99c  next: 1 at 80s, 18 more up to 1g 05s", `FM.FlipNextText`; a Dip's chance within 8h / a
-    day / 2 days), Expected and Worst case, then why (the usual price and its two parts, the price now and how far
-    under, the wall, the buyers and one listing, the units listed against 2 days of buyers), the backtest's line of its
-    strategy and kind (Underpriced items 86% of the rows gained, +21% on the gold, strict count 86%, +23%; commodities
-    92%, +16%, 84%, +16%; Dip items 98%, +32%, 82%, +22%; commodities 91%, +32%, 88%, +30%), the market
-  * **Dip rows are hidden while Exclude dip flips is checked** (1.74, FRV-259, the default; the Flip tab's Filters or
-    Global filters, the footer says "dip flips hidden"): uncheck it to see both strategies
+    day / 2 days; nothing of others left above a Buy-out: "nothing of others stays"), Expected and Worst case, then why
+    (the usual price and its two parts, the price now and how far under, the wall, **Under your price**: a Buy-out "none
+    of others: all 4 are bought", a Dip "25 of others (about 6h of buyers)", the buyers and one listing, the units listed
+    against 2 days of buyers), the backtest's line of its strategy and kind (FRV-274, rows with a gain, gold, strict
+    count: Underpriced items 82%, +17%, 74%, +0%, commodities 97%, +30%, 92%, +29%; Buy-out items 91%, +55%, 78%, +43%,
+    commodities 100%, +33%, 100%, +34%; Dip items 96%, +28%, 78%, +14%, commodities 88%, +27%, 83%, +24%), the market
+  * **Dip rows are hidden while Exclude dip flips is checked** (1.74, FRV-259, the default; the Flip tab's Filters,
+    the footer says "flips that wait for the price hidden"): only the flips that wait for the price; a Buy-out lists now
+    and stays (FRV-279). Uncheck it to see all three strategies
   * **Old prices**: the cheap units of an Underpriced row were gone within the hour in 86% of the backtest's rows, a
-    Dip's buy was still there in 52%. A row whose prices are 15 minutes old (Underpriced) or an hour (Dip), counted from
+    Dip's buy was still there in 52%. A row whose prices are 15 minutes old (Underpriced, Buy-out) or an hour (Dip), counted from
     its snapshot or a newer AH search of its item that still shows its buy (`FM.FlipStale`), is grey with "prices from 18:52" after the item's
     name, stays clickable and is no Flip pick; from 15 minutes on a line above the header says it for the whole tab
-    ("Prices are 25m old (from 18:52): Underpriced rows grey, ...", `FLIP_STALE`)
+    ("Prices are 25m old (from 18:52): Underpriced and Buy-out rows grey, ...", `FLIP_STALE`)
   * The actions stay: a click searches the item at the AH, Shift+click snipes the buy at its "up to" price
     (`FM.SnipeFromTable`), Alt+click the sticky tooltip, the right-click menu
   **An item vendors sell is never an AH flip** (1.63, FRV-233; the report: Balanced Throwing Dagger as pick #1, "Buy 3
@@ -1400,6 +1548,25 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   import cut short by a /reload is safe to repeat; deep scans wait while an import runs (`FM.feedImporting`).
   Only the realm bucket the feed was matched to imports (`bucket`), `ForeverMarketDB.feedImported[bucket]` tells
   the feed what the game already has.
+* The settings page (`/fm options`, the gear in the window's title bar): at the top "Enable marketplace" and "Enable
+  sniper" (1.75, FRV-253, see below) with the commands after them, and Settings scope at the top right (1.75, FRV-254,
+  see Filters). "Deep scan again every 15 min while the Auction House stays open" sits indented under "Deep scan
+  automatically when the Auction House opens" and is greyed and cannot be clicked while that is off, its choice kept
+  (1.75, FRV-251: the scan repeats only with both on). "Feed Auctionator from Forever Marketplace" and "Show auction
+  house pricing on item tooltips" (until 1.75 "Keep Auctionator's prices fed from our data (no Auctionator full scan
+  needed)" and "AH price, cost and sell prices on item tooltips") explain themselves in their tooltips. The number
+  inputs show the value in use from the first look on (1.75, FRV-251: until then every box looked empty, since the
+  page filled them at load, before the game gave it a size, which leaves an edit box scrolled with its text out of
+  sight; each box now puts its cursor at the start after its text and is filled again a frame after the page shows).
+* **Enable marketplace / Enable sniper** (1.75, FRV-253; `/fm on`, `/fm off` for both, `/fm market <on|off>`,
+  `/fm sniper <on|off>`; account-wide, both on, no `/reload` needed): the marketplace off, the market table does not
+  open (`U`, the AH's "FM: table", `/fm`, `/fm upgrades` say "The marketplace is disabled: /fm options"), its window
+  closes and nothing of it runs (no plan in the background, no Upgrades scoring, no Profit tab); its options on the
+  page are greyed. The sniper off, its window does not open (`Y`, "FM: snipe", `/fm snipe` say so) and closes, it
+  puts nothing on the mouse wheel at the AH, the market table's Shift+click and row menu say the sniper is off instead
+  of sniping, and its options are greyed. The deep scans, the feed import, the logs (posts, sales, purchases), the item
+  tooltips and Auctionator's prices go on, and the sniper's items and budgets are kept, so a part turned on again works
+  at once with current data. The login line names a part that is off.
 * Outliers (settings panel, on by default, `tableNoOutliers`) hides rows whose PPG is beyond 3x the
   interquartile range of the tab, and vendor items listed at over 10x the vendor price. "Craft, Vendor and Flip tabs:
   minimum profit per item" (`tableMinProfit`, in copper; "Market table: ..." until 1.41) hides the rows of those tabs
@@ -1410,8 +1577,13 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   craftable material when it costs at most [N]% more per second of crafting it saves", 0 to 20, default 2, 0 = always
   the cheaper route; see Picks, buy or craft) and the materials' reference window (1.50, FRV-196,
   `tableMatRefHours`: "Material prices: average cheapest price of the last [N] hours", 0 to 24, default 8, 0 = the
-  latest scan alone; see Material prices). Its checkbox "Allow picks budget over current gold (% up to 999, any
-  amount set)" (1.35, FRV-95, `tablePicksOverGold`, off) is the budget row's: see Picks; a click plans again. Under the
+  latest scan alone; see Material prices). Its checkbox "Allow picks budget over current gold (% over 100 up to 999,
+  any amount set)" (1.35, FRV-95, `tablePicksOverGold`, off; "(% up to 999, any amount set)" until 1.75) is the budget
+  row's: see Picks; a click plans again, off brings a % over 100 back to 100. Right under it "Dynamic picks count"
+  (1.76, FRV-268, `tablePicksDynamic`, per character, on by default; see Picks, How many picks): a click plans again.
+  The page had no free row for it: "One chat line after each saved scan" now sits right of "Show auction house pricing
+  on item tooltips" on that one's row (`beside` in `OPTIONS`), so the rows below stay where they were (the canvas is
+  about 601 x 665 px, `Blizzard_SettingsPanel.xml`). Under the
   number inputs two dropdowns (1.42, FRV-126, Blizzard's `WowStyle1DropdownTemplate`): "% + manual invest logic"
   (`tableInvestLogic`, default "Both must apply") and "% + manual profit logic" (`tableProfitLogic`, default "Either
   must apply"), how the budget row's % and amount combine with both boxes checked (see Picks); each choice's meaning
@@ -1454,7 +1626,10 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   * Auctionator loaded: one shopping list in Auctionator's Shopping tab (`Auctionator.API.v1.MultiSearchExact`, the
     exact names, each once; an item whose name is not known yet is left out). Its list stays while you buy one item
     after another, which Blizzard's Buy list cannot do (a search for each). A shopping tab of ForeverMarket's own, to
-    replace Auctionator's, is FRV-97
+    replace Auctionator's, is FRV-97. An Upgrades or gear row (one variant of its item) and the Upgrades buy window's
+    "Search at the AH" search the name the row shows, with its random suffix (1.77, FRV-271: "Engraved Pauldrons of
+    Power"; the saved name of an item ID is its base name, "Engraved Pauldrons", which no listing has, so the exact
+    search found nothing); `FM.SearchAH` takes `{ key, name }` entries next to plain keys for it
   * Without Auctionator (1.33, FRV-47; up to 1.32 the click printed "Searching needs Auctionator."): Blizzard's own
     Buy list. `FM.SearchAH` sends one `C_AuctionHouse.SearchForItemKeys` with one item key of the bare item ID per
     item (`C_AuctionHouse.MakeItemKey(itemID)`) and the Buy list's own saved sorts (price, then name without them);
@@ -1678,27 +1853,59 @@ The last tab of the group "what next" (Learn, Farm, Upgrades; Profit is the last
   checked); **Slots** (one checkbox per slot, all by default, "Slots: 3" while not all are checked, saved in
   `settings.upgradeSlots`, an equipLoc set to false is not listed); **Spec** (the scales Pawn shows for this character, in
   Pawn's order, only while it shows more than one; saved for this character, a scale Pawn no longer shows falls back
-  to the first one); **Best per slot** (the best deal of each slot among the AH listings, the two best rings;
-  `settings.upgradeBestPerSlot`); **Owned gear** (1.55, FRV-206: also list the gear in your bags and bank that beats
-  what you wear; checked by default, saved in `settings.upgradeOwned`)
+  to the first one; its entries and its selection name the spec only, "Marksmanship" for Pawn's "Hunter:
+  Marksmanship", since 1.78, FRV-244: the prefix of the player's class name and ": " goes, the class's name as
+  `UnitClass` gives it or as `C_CreatureInfo.GetClassInfo` does, the one Pawn's names use; a custom scale without
+  that prefix keeps its full name; the footer keeps Pawn's full name); **Upgrade** (1.78, FRV-244, below; checked by
+  default, saved in `settings.upgradeOnly`); **BIS** ("Best per slot" until 1.78, the same saved key
+  `settings.upgradeBestPerSlot`: "Best in slot: only the best deal of each slot (the two best rings)", among the AH
+  upgrade rows); **Owned** ("Owned gear" until 1.78; 1.55, FRV-206: also list the gear in your bags and bank that beats
+  what you wear; checked by default, saved in `settings.upgradeOwned`). The row right of the search box: Level,
+  Rarities, Slots, Spec, Upgrade, BIS, Owned, before Refresh
+* **Upgrade** (1.78, FRV-244, the maintainer saw rows that are no upgrade for him on a level 51 Marksmanship hunter):
+  checked (the default) the tab lists only what Pawn calls an upgrade for the chosen spec, as until 1.77: Upgrade above
+  0% as Pawn's tooltip shows it (Pawn counts 0.5% and more), or an empty slot; gear above your level (red Lvl) stays,
+  you can wear it soon. Unchecked it also lists the wearable gear inside Level, Rarities and Slots that is no upgrade,
+  its Upgrade in grey: its % against what it would replace, from Pawn's values (`PawnGetSingleValueFromItem`, the
+  unenchanted value, as for the upgrades): the item you wear in that slot, of two rings or one-handers the weaker one,
+  for a two-hander both hands, for a one-hander or an off-hand item the two-hander you wield (`FM.UpgradeReplaced` in
+  `trade/Upgrades.lua`; read once per session per slot and spec, again after an equipment change). Usually 0% or
+  below; above 0% where Pawn's own rules call it none (not your best armor type, a one-hander next to a two-hander,
+  under 0.5%). Such rows have no Cost-Benefit and stay out of its typical price (gear you own among them, with Owned
+  checked, shows Price "owned" and Cost-Benefit "-", not the green "owned" of an owned upgrade), so checking or unchecking changes no
+  number of the upgrades; BIS picks among the upgrades and leaves them listed; their tooltip says "Upgrade: none: -25%
+  against [the item]". Its tooltip: "Only gear that is an upgrade for the chosen spec. Uncheck to see the other gear you
+  can wear too." With it unchecked an empty list says "No gear you can wear in this level range and these rarities
+  right now." Not yet verified in game
+  * **What the rows that are no upgrade were:** no path of the code lists a row that Pawn does not call an upgrade
+    for the chosen scale: a row is listed only with a `PawnIsItemAnUpgrade` entry of that scale (`ApplyScale`), the
+    session's scores go at an equipment change, a level-up and a change of Pawn's scales, and the hover tooltip is
+    Pawn's own for the same link. They were Pawn's upgrades that are none for a Marksmanship hunter in play: Pawn (2.14.8,
+    the maintainer's copy) calls every off-hand item with a value an upgrade of an "empty slot" while the off-hand slot
+    is empty next to a one-hander (no worn item there: `PercentUpgrade` = `PawnBigUpgradeThreshold`), and compares a
+    thrown weapon with the bow in the ranged slot by its DPS (Marksmanship weighs ranged DPS 6.5, melee DPS 2). The
+    maintainer's hunter has Slots set to hide Off Hand (with Shield), Held In Off-hand and Thrown. Upgrade does not
+    change Pawn's answer for these: an empty off-hand slot is an empty slot
 * **Gear you own** (1.55, FRV-206): the item's name is followed by a grey "(bags)", "(bank)" or "(account bank)",
   Price and Cost-Benefit read a green "owned"; owned rows sort above every number while Cost-Benefit sorts largest first
   (and as costing nothing on Price). Level, Rarities and Slots apply to them as to every row: an item kept for a later
-  level shows once the level range takes it in, its level in red. Best per slot leaves them all in. Their tooltip has no
+  level shows once the level range takes it in, its level in red. BIS leaves them all in. Their tooltip has no
   price, Cost-Benefit or time left: "In your bags", or "In your bank (last seen 2d ago)" / "In your account bank (last
   seen 3h ago)" while the bank is closed. Shift+click at the AH buys nothing: one chat line says "Slayer's Skullcap is
   yours already: it is in your bank."; away from the AH Shift+click links it, and Ctrl+click, Alt+click and the menu
   (without Buy this listing) are as for the other rows
-* **Which numbers move:** Cost-Benefit is worked out over the rows inside Level and Rarities for the chosen spec. The
-  search (it matches the name with its suffix), Slots and Best per slot only pick which of those rows show, so they
-  never change a number; another spec does, at once and without scoring again
+* **Which numbers move:** Cost-Benefit is worked out over the upgrade rows inside Level and Rarities for the chosen
+  spec. The search (it matches the name with its suffix), Slots, Upgrade and BIS only pick which of those rows show, so
+  they never change a number; another spec does, at once and without scoring again
 * **Around the list:** an empty list says why: "Upgrades needs the Pawn AddOn ...", "Pawn shows no scale for this
   character ...", "Waiting for Pawn to start...", "No gear data yet: run a deep scan ...", "Scoring gear with Pawn...
   420 / 2,900" (the title bar's "computing..." while rows are already shown), else "No upgrades in this level range and
   these rarities right now."; from an hour on a line above the list says the listings are that old; the footer reads
-  "1-20 of 214 upgrades  ·  scored with Pawn's scale Hunter: Marksmanship"
+  "1-20 of 214 upgrades  ·  scored with Pawn's scale Hunter: Marksmanship" ("1-20 of 530 items" while Upgrade is
+  unchecked, 1.78)
 * **Row tooltip:** the item's own tooltip (Pawn adds its lines to it), then the price ("the cheapest of 3 listed"),
-  "Upgrade: 30% over [what you wear]" or "fills an empty slot", the scale, Cost-Benefit with the Pawn points gained and
+  "Upgrade: 30% over [what you wear]" (the item's link; until 1.78.2 Pawn's raw item string, "item:11913::::...") or
+  "fills an empty slot", the scale, Cost-Benefit with the Pawn points gained and
   the typical price of the list it counts against, the time left when scanned and the snapshot's age, a red "Requires
   level 48" above your level. Hold Shift to see the item you wear beside it
 * **Clicks:** a click searches the item at the AH; Alt+click makes the tooltip a sticky window; Ctrl+click tries the
@@ -1768,7 +1975,8 @@ Monday). Only the AH counts: loot, quests, vendors, trainers, repairs and flight
     1,791 sale mails: an item that does not stack pays its share of the vendor price per auction (20% for 8 hours,
     60% for 24, rounded down, at least 1c) and no 1s floor, where the tab had counted 1s per auction (a Light
     Leather Reagent Bag pays 20c: every unsold bag showed as a loss of 1s); a commodity pays the share for the whole
-    post and at least 1s, also where Blizzard's calculator answers less for a few units
+    post and at least 1s, also where Blizzard's calculator answers less for a few units (that 1s went for posts since
+    2026-11-18 with 1.76.0, FRV-242, below)
   * so what a reading counts changed, and the readings start again under the rule `c4`: the readings of 1.38 to 1.57
     (`c3`) no longer count for what you held, the days before the first new reading come from the logs (below), and
     the first new reading says again which bought units are gone
@@ -1777,8 +1985,9 @@ Monday). Only the AH counts: loot, quests, vendors, trainers, repairs and flight
 * **A post's deposit as it was really paid** (1.70, FRV-226): the rule above is still an estimate, and for an auction
   that expires the estimate was all the tab had (the "Expired deposit" loss). Now a post keeps its deposit:
   * **With the post** (`scan/Ledger.lua`): two fields at the end of its line, `paid` and `calc`. `calc` is what the
-    client's own calculator says for the post right when it is made (`C_AuctionHouse.CalculateCommodityDeposit` with
-    the 1s a commodity post pays at least, `C_AuctionHouse.CalculateItemDeposit` for single auctions: the number the
+    client's own calculator says for the post right when it is made (`C_AuctionHouse.CalculateCommodityDeposit`, at
+    least the 1c a commodity post pays; 1.70 to 1.75 raised it to 1s, below; `C_AuctionHouse.CalculateItemDeposit`
+    for single auctions: the number the
     AH's sell page shows). `paid` is the gold that left you after the post: every fall of your gold from the post on
     belongs to it until the next post, 3 quiet seconds (each auction a post of several makes, and each fall, starts
     them again), the AH closing or a logout. A post the AH answers late (a slow AH, a post it asks to confirm) is not
@@ -1793,8 +2002,21 @@ Monday). Only the AH counts: loot, quests, vendors, trainers, repairs and flight
     item that it can be of (as the lots below match them). A post's sold units count at what their mails gave back,
     its other units at the same deposit per unit (a post of 3 White Spider Meat that sold one for 33c back: 99c); a
     post that sold nothing takes the rate of the item's other posts of the same duration (a commodity: the lowest
-    deposit per unit any of them shows, with the 1s floor, since a small post's 1s is no rate; single auctions: the
-    deposit most of their mails name); with no such mail, the rule.
+    deposit per unit any of them shows, since a small post's 1s from before 2026-11-18 is no rate, with the 1s floor
+    for a post made before 2026-11-18 06:11 CET and at least 1c since; single auctions: the deposit most of their
+    mails name); with no such mail, the rule, as of the post's own time.
+  * **The 1s commodity floor is gone** (1.76.0, FRV-242): the AH took at least 1s for a commodity post until
+    2026-11-17 and stopped between a post of 11-17 22:29 CET (the last seen with it) and one of 11-18 06:11 CET (the
+    first seen without it; `docs/forever-api-notes.md`, Auction House). A new commodity post's `calc` is the
+    calculator's answer, at least 1c (one Giant Egg for 8 hours: 30c, where 1.70 to 1.75 wrote 1s). `FM.Deposit` and
+    the sale mails' rate estimate a commodity post made from 2026-11-18 06:11 CET on (`FLOOR_UNTIL` in
+    `trade/Cost.lua`, the post's own time: a mail of 11-18 can belong to an older post that paid the 1s) without the
+    floor, an older post with it; everything that estimates a post now (Picks, Flip, Sell, the item tooltip) has no
+    floor. Lines written by 1.70 to 1.75 keep the `calc` they saved: a commodity post of theirs under 1s reads 1s
+    there, which counts only where its `paid` is empty. Single auctions are unchanged: their estimate has had no
+    floor since 1.58 (before the change the AH took 1s per such auction; their sale mails give that back). The
+    readings' rule stays `c4`: a reading counts only the posts of the last 3 days, whose lines carry `paid` or `calc`
+    since 1.70 and are not rewritten, so a reading of a running auction stays as it was.
   * On the maintainer's data of 2026-11-27 (865 posts, 1,816 sale mails, 1,797 of them matched to a post): the sum of
     the differences between the deposit booked for a sold auction and the one its mail gave back falls from 89s 76c
     (the rule; 1,698 of 1,814 exact) to 22s 36c (1,806 exact); 796 posts get their deposit from mails, 69 keep the
@@ -2396,7 +2618,7 @@ realm in the saved data (`FM.RealmName`): the bucket whose characters (`charInfo
 GUID, else one with a character of the same server (the GUID's second part), else the only realm saved for the
 faction when nothing says it is another server (no readable GUID, or its characters have none saved), else "Server
 <id>". `/fm wipe confirm` keeps the realm's `charInfo` (which characters are its), so the key stays, and `settings`
-(the characters' own settings, FRV-228: no market data). A bucket the
+and `settingsScope` (the characters' own settings and their scopes, FRV-228, FRV-254: no market data). A bucket the
 empty name made ("-Alliance", "?-Alliance") gives its gold lines to the realm's bucket and is removed. One that
 holds market data gives its logs too when its characters are the realm's own, the same keys with the same GUIDs
 (1.38, FRV-106: the sessions of 2026-11-20/21 wrote a night of sales there that the Profit tab never saw): AH mail,
@@ -2446,6 +2668,16 @@ Picks skip).
   the month's last day is within a year
 * `items[key].s` searches `s<t>,kind,full,auctions,ladder,gap,sold,soldVal,reposted,new,othersMin` (the diff's
   fields empty without a diff; othersMin = the cheapest unit price of others, 1.26 on)
+* `items[key].a` the auctions of the item's last search, `<t>|<full>|aid:qty:buyout:secondsLeft:owner,...`: buyout
+  is all of the row's units. A row of an item search (kind `i`) groups `qty` auctions of one unit each and the AH
+  gives the price of one of them (FRV-276, [`docs/forever-api-notes.md`](../../docs/forever-api-notes.md#auction-house));
+  up to 1.76 that price was saved as the row's buyout, so its unit price was that divided by `qty` (Craftsman's Writ:
+  Golden Rod "buy up to 6s 56c" with the AH at 59s). The one-time repair (`itemSearchRepair` = 1,
+  `itemSearchRepaired` = { t, rows }, `FM.RepairItemSearches` in scan/Search.lua, from `FM.R` after the other
+  repairs) multiplies the buyout of each such row by its `qty` where an item search wrote `a` (its record of the same
+  minute has kind `i`). The search records of item searches before `itemSearchRepaired.t` keep the old unit (a
+  ladder level sums rows of one auction and grouped rows alike, so they cannot be mended): the price graph, the
+  tooltip's outlier check and `tools/fm_analyze.py` take from them only a level of one unit
 * `last.fp[key]` fingerprints `owner:count:buyout:band` of the last deep scan
 * `last.gear[key]` (1.53, FRV-200) a weapon's or armor's variants listed by others in the latest snapshot,
   `<variant>=<min>:<n>:<band>;...` sorted by variant: variant = `itemContext:numBonusIDs[:bonusID...]:numModifiers
@@ -2477,7 +2709,8 @@ Picks skip).
   not finished), `next` the next try (seconds)
 * `posts` `t,char,key,qty,unit,duration(1=2h 2=8h 3=24h),kind[,auctionID[,paid,calc]]`: `paid` and `calc` (1.70,
   FRV-226) are the post's deposit, the gold that left you after it (empty when that could not be told) and what the
-  client's calculator said (a commodity at least 1s). A line only grows at its end: the auction ID a moment after
+  client's calculator said (a commodity at least 1c; at least 1s in lines of 1.70 to 1.75, FRV-242). A line only
+  grows at its end: the auction ID a moment after
   the post, then both deposit fields together once the post is settled; without an auction ID its field is empty.
   Every reader takes the fields by their place from the start (`tools/fm_analyze.py` too)
 * `plans` (1.40, FRV-103) `t,char,key,kind,batch,invest,expected,conf,rank,x`: the picks of every plan (Picks, the
@@ -2490,7 +2723,16 @@ Picks skip).
   the plan's own line stays as it was. Since 1.57 (FRV-188) the plan made again around your amounts is logged whole:
   your set picks `e` / `xe`, the picks planned around them `r` / `xr` (also in a new plan that keeps set picks in the
   plan); `tools/fm_analyze.py` leaves both out of measuring the formula. Since 1.73 (FRV-135) a flip's line has an
-  11th field, its strategy: `under` (Underpriced) or `dip` (`fm_analyze.py flips` reads it, FRV-139)
+  11th field, its strategy: `under` (Underpriced), `buyout` (Buy-out, 1.79, FRV-279) or `dip` (`fm_analyze.py flips`
+  reads it, FRV-139)
+* `dipWaits` (1.76, FRV-248) `{ ["key@character"] = { k, c, t, z, p, h, b } }`: the Dip picks of your plans, one entry
+  per item and character, so units bought for one wait at its target after the item leaves the Flip tab: k = the
+  item's key, c = the character, t = the time of the plan (seconds; a
+  plan with the Dip pick again keeps it while units were bought since, else starts it anew), z = the Dip's target
+  price (95% of the usual price), p = the rule's chance, h = its hours, b = `true` once you bought out an auction of
+  the item after t (scan/Search.lua: those buyouts are counted only for the session; a commodity's purchases are in
+  `buys`). An entry goes 48 hours after t (with the next plan); one keyed by the item alone (1.76.0 to 1.76.3) is
+  moved to its `key@character` with the next plan or buyout; none = no key
 * `setPicks` (1.57, FRV-188) `{ [character] = { [key] = { key, n, from, pos, extra, since, at, held, held0, got, gotPlan } } }`: the
   picks whose amount you set, per character: your number, the candidate's kind (`craft`, `vendor`, `flip`), its place
   in its section (in the plan, or out of scope with `extra`), the plan time a craft's crafts count from, when it was
@@ -2544,6 +2786,8 @@ Picks skip).
   list when the read ran (the list got shorter within the call, or the call's index holds another mail than before it:
   Open All takes nearly every mail at index 1, where the next mail moves up; such a mail is not logged, so any number
   above 0 means the read comes too late); `/fm status` prints it as its "AH mail" line
+* `quality[itemID]` (1.77, FRV-275) an item's quality (0 poor to 5 legendary), kept with its name when the client
+  knows it, so a name is drawn in its color before the client has loaded the item (it never changes)
 * `mailSeen`, `gold`, `scans`, `names`, `watch`; `inv` (the bag and bank counts of watched items, written
   only for reading outside the game) is dropped at load since 1.32 (FRV-85)
 * `chars[char]` = the class file (`true` before 1.23, which never read it); `charInfo[char]` = `{ guid, full, class,
@@ -2630,10 +2874,15 @@ Picks skip).
   item was sold on the AH after it (read that way, the line stays)
 * `bankBagSlots[char]` (1.65, FRV-222, optional, made at the first look at the bank) `t|id:n,...`: the bags in the
   character's bank bag slots at the last look with the bank open; `/fm forget` removes it
-* `settings[char]` (1.68, FRV-228, made at the character's first login) `{ [key] = value }`: the character's own
-  settings, the keys of `FM.CHAR_SETTINGS` as `ForeverMarketDB.settings` holds them for the account (filter sets,
-  the Picks row, the tabs' filters, the settings panel's plan inputs, `perfChar`). The account-wide values stay in
-  `ForeverMarketDB.settings` and are only read; `/fm forget` removes a character's, `/fm wipe confirm` keeps them
+* `settings[char]` (1.68, FRV-228; since 1.75 made at a character's first switch to This character, FRV-254)
+  `{ [key] = value }`: the character's own settings, the keys of `FM.CHAR_SETTINGS` as `ForeverMarketDB.settings`
+  holds them for the account (filter sets, the Picks row, the tabs' filters, the settings panel's plan inputs,
+  `perfChar`), used while its scope is This character and kept while it is All characters, which reads and writes
+  `ForeverMarketDB.settings`. `/fm forget` removes a character's, `/fm wipe confirm` keeps them
+* `settingsScope[char]` (1.75, FRV-254) `{ s = "all" | "char", m = 1 }`: the character's Settings scope, All
+  characters or This character; `m` = the version of the rule that chose it at the character's first login with 1.75
+  (its own values of 1.68 to 1.74 differed from the account's: "char", else "all" and its table went), absent when you
+  chose it. A character without an entry is on All characters. `/fm forget` removes it, `/fm wipe confirm` keeps it
 * `crafts` `t,key,units,crafts,char,spell,mats` the craft log (1.21): one line per Create / Create All batch, t =
   its start (epoch seconds), key = the product, units made, crafts done, char = the crafting character, spell =
   the recipe ID; `mats` = `key:units:copper:held` per material joined by `/`, copper = the used units' basis at the
@@ -2729,18 +2978,20 @@ by mail and how many you sold per day you had it listed (and that as a share of 
 own pace Picks planned with until 1.39 (since 1.40 its batch comes from your proven listings, FRV-103); at the end
 the median share of C/24h you sold, for items sold per auction and for commodities.
 
-`flips` (1.73, FRV-139) measures the Flip rule of FRV-135 again on the days your saved variables hold, the analysis
-behind its constants (FRV-137; the Confluence page [ForeverMarket Flip: the strategies and the rule (Underpriced,
-Dip), with the backtest](https://envelopment.atlassian.net/wiki/spaces/~712020b06cd5a60c92413493fad43098103a66/pages/24641538)).
+`flips` (1.73, FRV-139) measures the Flip rule of FRV-135 and FRV-279 again on the days your saved variables hold, the
+analysis behind its constants (FRV-137, FRV-274; the Confluence page [ForeverMarket Flip: the strategies and the rule
+(Underpriced, Buy-out, Dip), with the backtest](https://envelopment.atlassian.net/wiki/spaces/~712020b06cd5a60c92413493fad43098103a66/pages/24641538)).
 `flip_rule` is `FM.FlipRule` rule for rule, held to the same cases by `tests/tools/test_flip_rule.py`
 (`tests/fixtures/flip_cases.txt`). It says which days the records cover and prints:
-- per strategy and kind (items, commodities): the rows (Underpriced on each full ladder: the last scan of the file
-  and of each `--older` copy; Dip on the hourly records, their ladders estimated from the record stats, one dip of an
+- per strategy and kind (items, commodities): the rows (Underpriced and Buy-out on each full ladder: the last scan of
+  the file and of each `--older` copy; Dip on the hourly records, their ladders estimated from the record stats, one dip of an
   item at a time), the gold they need, their Expected, and the backtest of those with 24 hours of records after:
   the units the sale simulator sells (the buyers of the records, undercuts in front of the listing) and its gold, the
   share of rows with a gain, the strict count (three 8h listings, each at the robust price then less 1c, what is
   left at half its price) and the worst tenth
-- for dips: back at 95% of usual within 8h / 24h / 48h and the median hours, against the rule's wait cells
+- for dips: back at 95% of usual within 8h / 24h / 48h and the median hours, by the units of others under the target
+  (up to 8 hours of buyers, 8 to 24 hours: FRV-279's depth), against the rule's wait cells `FLIP.WAIT`; measuring the
+  constants FRV-279 added (the Buy-out's two batches, the depth, the cells) is FRV-281
 - each constant (margin, buyers a day, days of stock, swing, cap, dip line) with the strict count's gold of each
   value and the best one on the data at hand, so a change of the market shows (`--no-sweeps` leaves this slow part
   out)
