@@ -121,10 +121,22 @@ local function Way(key, command)
 end
 
 -- "Forever Marketplace: press U to open the marketplace, Y to open the sniper window", from the current bindings; a
--- binding without a key names its slash command ("type /fm to open the marketplace")
+-- binding without a key names its slash command ("type /fm to open the marketplace"). A part that is off (FRV-253)
+-- is named as off instead ("... (the sniper is disabled: /fm options)")
 function FM.KeyLine()
+    local options = ORANGE .. FM.SLASH_COMMAND .. " options" .. YELLOW
+    local market, sniper = FM.MarketEnabled(), FM.SniperEnabled()
+    if not market and not sniper then
+        return string.format("%s: the marketplace and the sniper are disabled: %s", FM.DISPLAY_NAME, options)
+    end
     local verb1, what1 = Way(GetBindingKey("FOREVERMARKET_TABLE"), FM.SLASH_COMMAND)
     local verb2, what2 = Way(GetBindingKey("FOREVERMARKET_SNIPE"), FM.SLASH_COMMAND .. " snipe")
+    if not sniper then
+        return string.format("%s: %s %s to open the marketplace (the sniper is disabled: %s)", FM.DISPLAY_NAME, verb1, what1, options)
+    end
+    if not market then
+        return string.format("%s: %s %s to open the sniper window (the marketplace is disabled: %s)", FM.DISPLAY_NAME, verb2, what2, options)
+    end
     return string.format("%s: %s %s to open the marketplace, %s to open the sniper window", FM.DISPLAY_NAME, verb1,
         what1, verb2 == verb1 and what2 or (verb2 .. " " .. what2))
 end

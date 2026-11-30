@@ -493,14 +493,22 @@ class Market:
         return out
 
     def searches(self, key):
+        """The item's AH search records. One of an item search ('i') from before the AddOn's repair of FRV-276 (all
+        of them in data an older build saved) divided a grouped row's price by its count: its ladder keeps only the
+        levels of one unit, which a single auction made, and 'exact' is False when it had others."""
         item = self.items.get(str(key)) or {}
+        repaired = (self.r.get('itemSearchRepaired') or {}).get('t')
         out = []
         for raw in (item.get('s') or '').split(';'):
             f = raw.split(',')
             if len(f) < 5:
                 continue
             rec = {'t': stamp_to_epoch(f[0][1:]), 'kind': f[1], 'full': f[2] == '1', 'n': b36(f[3]) or 0,
-                   'ladder': parse_ladder(f[4])}
+                   'ladder': parse_ladder(f[4]), 'exact': True}
+            if rec['kind'] == 'i' and (repaired is None or rec['t'] < repaired):
+                kept = [level for level in rec['ladder'] if len(level) >= 2 and level[1] == 1]
+                rec['exact'] = len(kept) == len(rec['ladder'])
+                rec['ladder'] = kept
             if len(f) >= 10 and f[5]:
                 rec.update({'gap': b36(f[5]), 'sold': b36(f[6]) or 0, 'soldVal': b36(f[7]) or 0,
                             'rep': b36(f[8]) or 0, 'new': b36(f[9]) or 0})
@@ -567,7 +575,7 @@ class Market:
         recs = self.records(key)
         deep = next((r for r in reversed(recs) if r['kind'] == 'r'), None)
         browse = next((r for r in reversed(recs) if r['kind'] == 'b'), None)
-        search = next(iter(reversed(self.searches(key))), None)
+        search = next((s for s in reversed(self.searches(key)) if s['exact']), None)
         view = {'source': None, 't': None, 'min': None, 'qty': 0, 'ladder': None, 'approx': False}
         candidates = []
         if deep:
@@ -1187,22 +1195,27 @@ def cmd_craft(m, args):
 
 
 # --------------------------------------------------------------------------- flips (FRV-139)
-# `flips`: the Flip rule of FRV-135 (trade/Calc.lua FM.FlipRule; measured in FRV-137, the Confluence page "ForeverMarket
-# Flip: the strategies and the rule (Underpriced, Dip), with the backtest":
+# `flips`: the Flip rule of FRV-135 and FRV-279 (trade/Calc.lua FM.FlipRule; measured in FRV-137 and FRV-274, the
+# Confluence page "ForeverMarket Flip: the strategies and the rule (Underpriced, Buy-out, Dip), with the backtest":
 # https://envelopment.atlassian.net/wiki/spaces/~712020b06cd5a60c92413493fad43098103a66/pages/24641538) measured again
 # on the days the saved variables hold. Older copies (--older) add the deep records and rollups they still had and the
-# full ladder of their last scan: Underpriced is backtested on those full ladders (each copy's last.fp), the Dip on the
-# hourly records (their ladders estimated from the record stats, as FRV-137 did). flip_rule and flip_outcome are
+# full ladder of their last scan: Underpriced and the Buy-out are backtested on those full ladders (each copy's
+# last.fp), the Dip on the hourly records (their ladders estimated from the record stats, as FRV-137 did). Measuring
+# the constants FRV-279 added is FRV-281. flip_rule and flip_outcome are
 # FM.FlipRule and FM.FlipOutcome rule for rule: tests/tools/test_flip_rule.py holds them to tests/fixtures/
 # flip_cases.txt, which tests/forevermarket/flips_test.lua holds the Lua to.
 
 FLIP = {'MARGIN': 0.20, 'CAP': 1.10, 'WALL_MIN': 0.85, 'WALL_UNITS': 3, 'WALL_SHARE': 0.10, 'DIP': 0.75,
         'TARGET': 0.95, 'FLOOD': 1.5, 'STOCK_DAYS': 2, 'SWING': 0.60,
         'MIN_BUYERS': {False: 10, True: 100}, 'BATCH': {False: 0.5, True: 0.06}, 'SELLS': {False: 0.75, True: 0.40},
-        'MISS': 0.85, 'MIN_USUAL': 20, 'MIN_PROFIT': 100, 'DEPOSIT_SHARE': 0.07, 'AT_DIP': 0.25,
-        'WAIT_FAST': {'p8': 0.60, 'p24': 0.90, 'p48': 0.95, 'hours': 5},
-        'WAIT_SLOW': {'p8': 0.40, 'p24': 0.65, 'p48': 0.84, 'hours': 14}, 'MIN_RECORDS': 24}
-FLIP_NAME = {'under': 'Underpriced', 'dip': 'Dip'}
+        'MISS': 0.85, 'MIN_USUAL': 20, 'MIN_PROFIT': 100, 'DEPOSIT_SHARE': 0.07,
+        'BUYOUT': 2, 'HALF': 0.5, 'DEPTH_NEAR': 8, 'DEPTH_MAX': 24,   # FRV-279: the Buy-out, the Dip's depth
+        'WAIT': {False: {'near': {'p8': 0.70, 'p24': 0.85, 'p48': 0.95, 'hours': 4},
+                         'far': {'p8': 0.40, 'p24': 0.85, 'p48': 0.95, 'hours': 10}},
+                 True: {'near': {'p8': 0.60, 'p24': 0.85, 'p48': 0.93, 'hours': 4},
+                        'far': {'p8': 0.20, 'p24': 0.65, 'p48': 0.78, 'hours': 11}}},
+        'MIN_RECORDS': 24}
+FLIP_NAME = {'under': 'Underpriced', 'buyout': 'Buy-out', 'dip': 'Dip'}
 FLIP_BURST_SHARE, FLIP_BURST_KEEP, FLIP_OLD_RECORD = 0.3, 0.15, 0.3   # FM.Buyers (Picks' Demand)
 FLIP_ROUNDS, FLIP_HAIRCUT = 3, 0.5   # the strict count: three 8h listings, what is left then at half its price
 
@@ -1212,16 +1225,21 @@ def _round(x):
 
 
 def flip_outcome(r, commodity, dep, units, cost, c=FLIP):
-    """FM.FlipOutcome: expected, worst, chance, hours, the wait's cell (None for Underpriced)"""
+    """FM.FlipOutcome: expected, worst, chance, hours, the wait's cell (None for a flip listed now). One batch (r's
+    batch, None: all units) is one listing; every unit beyond it counts at HALF the list price less its deposit; a Dip
+    with its cell (r['wait'])"""
     cut = 1 - AH_CUT
     s = c['SELLS'][bool(commodity)]
     z = r['sell']
     dep = c['DEPOSIT_SHARE'] * z if dep is None else dep
     late = c['MISS'] * z * cut - dep
-    one = units * (s * z * cut + (1 - s) * late) - cost
-    if r['kind'] == 'under':
-        return one, units * late - cost, s, 0, None
-    w = c['WAIT_SLOW'] if (commodity and (r.get('atDip') or 0) >= c['AT_DIP']) else c['WAIT_FAST']
+    half = c['HALF'] * z * cut - dep
+    first = min(units, r.get('batch') or units)
+    extra = units - first
+    one = first * (s * z * cut + (1 - s) * late) + extra * half - cost
+    if r['kind'] != 'dip':
+        return one, first * late + extra * half - cost, s, 0, None
+    w = r.get('wait') or c['WAIT'][bool(commodity)]['far']
     miss = units * (c['MISS'] * r['rp'] * cut - dep) - cost
     return w['p48'] * one + (1 - w['p48']) * miss, miss, w['p48'], w['hours'], w
 
@@ -1235,10 +1253,10 @@ def _robust_now(ladder, listed):
     return ladder[-1][0]
 
 
-def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'dip')):
-    """FM.FlipRule: (row, why[, the market's Underpriced flip the limits left no buy of]). ladder = [(unit, units)] of
-    others cheapest first, st = the signals (commodity, u72, u8d, buyers, listed72, swing, fresh, floor, under, dep8
-    or deposit(units, price)), lim = {maxUnits, maxCost, any}. strategies: the hourly records have no full
+def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip')):
+    """FM.FlipRule: (row, why[, the market's Underpriced flip or Buy-out the limits left no buy of]). ladder = [(unit,
+    units)] of others cheapest first, st = the signals (commodity, u72, u8d, buyers, listed72, swing, fresh, floor,
+    under, dep8 or deposit(units, price)), lim = {maxUnits, maxCost, any}. strategies: the hourly records have no full
     ladders, so the backtest runs only the Dip on them (FRV-137 did the same)"""
     if not ladder:
         return None, 'nothing listed'
@@ -1259,10 +1277,16 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'dip')):
     batch = max(1, int(math.floor(c['BATCH'][com] * buyers * 8 / 24)))
     cut = 1 - AH_CUT
     floor, under = st.get('floor') or 1, st.get('under')
+    n = len(ladder)
+    need = max(c['WALL_UNITS'], c['WALL_SHARE'] * listed)
+    cap = int(math.floor(c['CAP'] * U))
+
+    def dep_of(units, sell):
+        return st['deposit'](units, sell) if st.get('deposit') else st.get('dep8')
 
     def finish(r):
         r.update({'U': U, 'batch': batch, 'listed': listed})
-        dep = st['deposit'](r['units'], r['sell']) if st.get('deposit') else st.get('dep8')
+        dep = dep_of(r['units'], r['sell'])
         r['dep'] = c['DEPOSIT_SHARE'] * r['sell'] if dep is None else dep
         expected, worst, chance, hours, w = flip_outcome(r, com, dep, r['units'], r['cost'], c)
         r.update({'expected': _round(expected), 'worst': _round(worst), 'chance': chance, 'hours': hours,
@@ -1271,23 +1295,28 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'dip')):
             r.update({'p8': w['p8'], 'p24': w['p24'], 'p48': w['p48']})
         return r
 
+    def wall_above(k):
+        acc = 0
+        for j in range(k + 1, n):
+            acc += ladder[j][1]
+            if acc >= need:
+                return ladder[j][0], acc
+        return None, None
+
+    def fits(units, cost):
+        return ((lim.get('maxUnits') is None or units <= lim['maxUnits'])
+                and (lim.get('maxCost') is None or cost <= lim['maxCost']))
+
     full = best = None
     why = 'no cheap units under a wall'
     if 'under' in strategies:
-        need = max(c['WALL_UNITS'], c['WALL_SHARE'] * listed)
-        cap = int(math.floor(c['CAP'] * U))
         units = cost = 0
-        for k in range(len(ladder) - 1):
+        for k in range(n - 1):
             if under and ladder[k][0] >= under:
                 break
             units += ladder[k][1]
             cost += ladder[k][1] * ladder[k][0]
-            acc, wall = 0, None
-            for j in range(k + 1, len(ladder)):
-                acc += ladder[j][1]
-                if acc >= need:
-                    wall, support = ladder[j][0], acc
-                    break
+            wall, support = wall_above(k)
             if wall is None:
                 break
             if wall < c['WALL_MIN'] * U:
@@ -1301,9 +1330,7 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'dip')):
                     'promised': units * sell * cut - cost, 'capped': sell < nxt - 1 or None}
             if full is None or cand['promised'] > full['promised']:
                 full = cand
-            if ((lim.get('maxUnits') is None or units <= lim['maxUnits'])
-                    and (lim.get('maxCost') is None or cost <= lim['maxCost'])
-                    and (best is None or cand['promised'] > best['promised'])):
+            if fits(units, cost) and (best is None or cand['promised'] > best['promised']):
                 best = cand
         if full and full['units'] > batch and not anyl:
             why, full, best = 'the cheap units are more than one listing sells', None, None
@@ -1313,8 +1340,9 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'dip')):
             return finish(best), None
         if full:
             return None, 'the limits leave no buy that earns the margin under the listing that stays', full
-    if 'dip' not in strategies:
+    if 'buyout' not in strategies and 'dip' not in strategies:
         return None, why
+    # the Dip's gates (a Buy-out passes them too): the market itself is under the usual price
     rp = _robust_now(ladder, listed)
     if rp > c['DIP'] * U:
         return None, why
@@ -1329,6 +1357,51 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'dip')):
     z = int(math.floor(target))
     if z < floor:
         return None, 'the target price is under the lowest price the AH allows'
+    if 'buyout' in strategies:
+        # Buy-out (FRV-279): every unit under the list price bought, listed now
+        most = c['BUYOUT'] * batch
+        full = best = None
+        units = cost = 0
+        for k in range(n):
+            if under and ladder[k][0] >= under:
+                break
+            units += ladder[k][1]
+            cost += ladder[k][1] * ladder[k][0]
+            if units > most and not anyl:
+                break
+            nxt = ladder[k + 1][0] if k + 1 < n else None
+            wall, support = wall_above(k)
+            capped = at_target = None
+            if nxt is None:
+                sell = z                                   # nothing of others stays: the Dip's target
+            elif wall is not None and wall >= c['WALL_MIN'] * U:
+                sell = min(cap, nxt - 1)                   # a wall of the real market stays above
+                capped = sell < nxt - 1 or None
+            else:
+                sell = min(z, nxt - 1)                     # thin or low listings stay: under them, at most the target
+                at_target = sell < nxt - 1 or None
+            if sell < floor or ladder[k][0] > sell * cut / (1 + c['MARGIN']):
+                continue
+            cand = {'kind': 'buyout', 'units': units, 'cost': cost, 'top': ladder[k][0], 'sell': sell, 'next': nxt,
+                    'nextQty': ladder[k + 1][1] if nxt is not None else 0, 'wall': wall, 'support': support,
+                    'promised': units * sell * cut - cost, 'rp': rp, 'batch': batch, 'capped': capped,
+                    'atTarget': at_target}
+            cand['value'] = flip_outcome(cand, com, dep_of(units, sell), units, cost, c)[0]
+            if cand['promised'] < c['MIN_PROFIT'] or cand['value'] <= 0:
+                continue
+            if full is None or cand['value'] > full['value']:
+                full = cand
+            if fits(units, cost) and (best is None or cand['value'] > best['value']):
+                best = cand
+        if best:
+            best.pop('value')
+            return finish(best), None
+        if full:
+            # the market has a Buy-out this pick's limits cannot pay for: no part of it and no wait behind the rest
+            return None, 'the limits leave no buy-out of the units under the list price', full
+    if 'dip' not in strategies:
+        return None, why
+    # the Dip: one batch, behind at most DEPTH_MAX hours of buyers
     ymax = target * cut / (1 + c['MARGIN'])
     most = batch
     if lim.get('maxUnits') is not None:
@@ -1351,9 +1424,14 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'dip')):
     promised = units * z * cut - cost
     if promised < c['MIN_PROFIT']:
         return None, 'profit under 1s'
-    at_dip = sum(q for u, q in ladder if u <= ladder[0][0] * 1.05) / listed
+    depth = sum(q for u, q in ladder if u < z) - units
+    hours = depth / (buyers / 24.0) if buyers > 0 else 0
+    if hours > c['DEPTH_MAX'] and not anyl:
+        return None, ('%d units of others under the target: about %dh of buyers (a Dip waits behind 24h at most)'
+                      % (depth, int(math.floor(hours))))
+    cell = c['WAIT'][com]['near' if hours <= c['DEPTH_NEAR'] else 'far']
     return finish({'kind': 'dip', 'units': units, 'cost': cost, 'top': top, 'sell': z, 'promised': promised, 'rp': rp,
-                   'atDip': at_dip}), None
+                   'depth': depth, 'depthHours': hours, 'wait': cell}), None
 
 
 def flip_robust(rec):
@@ -1688,7 +1766,8 @@ def _flip_data(m, older, variants=()):
 
 
 def _flip_moments(series, moments, c=FLIP):
-    """Underpriced (and the dips) of the rule on each full ladder, each followed where 24h of records come after"""
+    """the rule on each full ladder (Underpriced, Buy-out and the dips), each flip listed now followed where 9h of
+    records come after"""
     rows = []
     for mo in moments:
         for key, fps in mo['fp'].items():
@@ -1705,7 +1784,7 @@ def _flip_moments(series, moments, c=FLIP):
             if not r:
                 continue
             r.update({'key': key, 't': mo['t'], 'c': s.commodity, 'buyers': st['buyers']})
-            if r['kind'] == 'under' and (s.T[-1] - mo['t']) / 3600 >= 9:
+            if r['kind'] in ('under', 'buyout') and (s.T[-1] - mo['t']) / 3600 >= 9:
                 r['after'] = s.follow(mo['t'], r['units'], r['sell'], r['cost'], r['dep'])
             rows.append(r)
     return rows
@@ -1831,32 +1910,33 @@ def cmd_flips(m, args):
     span = max(1e-9, (last_t - first) / 86400)
     # ---- the rows and their backtest, by strategy and kind
     t = []
-    for kind, rows, days in (('under', und, len(moments)), ('dip', dips, span)):
+    for kind, rows, days in (('under', und, len(moments)), ('buyout', und, len(moments)), ('dip', dips, span)):
         for c in (False, True):
             rs = [r for r in rows if r['kind'] == kind and r['c'] == c]
             t.append([FLIP_NAME[kind], 'commodities' if c else 'items'] + _flip_cell(rs, days))
-    print('\nThe rows (Underpriced on each full ladder: rows per ladder; Dip on the hourly records: rows a day), and what')
+    print('\nThe rows (Underpriced and Buy-out on each full ladder: rows per ladder; Dip on the hourly records: rows a day),')
+    print('and what')
     print('they earned: sim = the sale simulator (buyers of the records, undercuts in front; rows with 9h of records after')
     print('them, a Dip 8h after its listing), strict = three 8h listings, what is left at half its price (rows with 24.5h')
     print('after); gain = the share of rows with a gain; worst 10% of the rows (sim)')
     table(t, ['strategy', 'kind', 'rows', 'per ladder / day', 'followed', 'gold in', 'Expected', 'sim: units sold',
               'sim: gold', 'gain', 'strict: gold, gain', 'worst 10%'])
-    # ---- dips: back at 95% of usual, the rule's wait cells
+    # ---- dips: back at 95% of usual, the rule's wait cells by the depth under the target (FRV-279)
     t = []
     for c in (False, True):
-        for slow in (False, True):
-            rs = [r for r in dips if r['c'] == c and ((r.get('atDip') or 0) >= FLIP['AT_DIP'] and c) == slow]
-            if not rs or (slow and not c):
+        for far in (False, True):
+            rs = [r for r in dips if r['c'] == c and ((r.get('depthHours') or 0) > FLIP['DEPTH_NEAR']) == far]
+            if not rs:
                 continue
             within = lambda h: sum(1 for r in rs if r['back'] and r['hours_back'] <= h) / len(rs)
             hrs = sorted(r['hours_back'] for r in rs if r['back'])
-            cell = FLIP['WAIT_SLOW'] if slow else FLIP['WAIT_FAST']
-            t.append(['commodities' if c else 'items', '25%+ at the dip price' if slow else 'the rest', len(rs),
+            cell = FLIP['WAIT'][c]['far' if far else 'near']
+            t.append(['commodities' if c else 'items', '8 to 24h of buyers' if far else 'up to 8h', len(rs),
                       '%.0f%%' % (100 * within(8)), '%.0f%%' % (100 * within(24)), '%.0f%%' % (100 * within(48)),
                       '%.0fh' % (hrs[len(hrs) // 2] if hrs else 0),
                       '%.0f%% %.0f%% %.0f%% %dh' % (100 * cell['p8'], 100 * cell['p24'], 100 * cell['p48'], cell['hours'])])
     print('\nDips back at 95% of usual (the rule\'s wait cells against the data)')
-    table(t, ['kind', 'units at the dip price', 'dips', 'back in 8h', '24h', '48h', 'median hours', 'the rule'])
+    table(t, ['kind', 'units of others under the target', 'dips', 'back in 8h', '24h', '48h', 'median hours', 'the rule'])
     # ---- each constant with the value that earns the most here
     if not args.no_sweeps:
         t = []
@@ -1867,7 +1947,8 @@ def cmd_flips(m, args):
                 c[name] = {False: v[0], True: v[1]} if name == 'MIN_BUYERS' else v
                 g = cost = n = 0
                 if which in ('both', 'under'):
-                    a, b, k = _flip_gold([r for r in _flip_moments(series, moments, c) if r['kind'] == 'under'])
+                    a, b, k = _flip_gold([r for r in _flip_moments(series, moments, c)
+                                          if r['kind'] in ('under', 'buyout')])
                     g, cost, n = g + a, cost + b, n + k
                 if which in ('both', 'dip'):
                     a, b, k = _flip_gold(_flip_dips(series, c))
@@ -1906,7 +1987,7 @@ def cmd_flips(m, args):
         print('\nThe newest full ladder (%s): %d rows, gold %s, Expected %s' % (
             when(newest), len(now), money(sum(r['cost'] for r in now)), money(sum(r['expected'] for r in now))))
         table([[m.name(r['key'])[:30], FLIP_NAME[r['kind']], '%d up to %s' % (r['units'], money(r['top'])),
-                money(r['sell']), 'now, 8h' if r['kind'] == 'under' else 'wait ~%dh' % r['hours'],
+                money(r['sell']), 'now, 8h' if r['kind'] != 'dip' else 'wait ~%dh' % r['hours'],
                 '%.0f%%' % (100 * (r.get('p24') or r['chance'])), money(r['expected']), money(r['worst']),
                 money(r['cost'])] for r in now[:args.top]],
               ['item', 'strategy', 'buy', 'list at', 'when', 'sells', 'profit', 'worst', 'gold'])

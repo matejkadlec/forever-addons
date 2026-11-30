@@ -7,10 +7,11 @@
 #                                deposit of one unit (none: 7% of the list price); floor, under as FM.FlipRule reads
 #   lim <name>=<value> ...       what a pick may buy: maxUnits, maxCost, any (1)
 #   expect <name>=<value> ...    the row: kind, units, top, cost, sell (the list price), chance, hours, expected, worst,
-#                                wall; or
+#                                wall, depth (a Dip's units of others under its target); or
 #   none <why>                   no flip, and the rule's reason
 # The first 14 cases are FRV-137's (untracked/frv-137/fixtures.txt, made with its rule.py on the saved data of
-# 2026-11-24); the rest are lines of the rule the handover asked to cover.
+# 2026-11-24); the rest are lines of the rule the handover asked to cover. FRV-279 (the Buy-out, the Dip's depth) changed
+# five of them and added the last seven, made with FRV-274's reference implementation (untracked/frv-274/rule_final.py).
 
 case Deepfury_Bracers
 ladder 65599x1 88999x4
@@ -30,22 +31,22 @@ expect kind=under units=6 top=1094 cost=6564 sell=1850 chance=0.4 hours=0 expect
 case Shining_Mithril_Breastplate
 ladder 30004x1
 st commodity=0 u72=44000.0 u8d=41342.5 buyers=14.7815 listed72=11 swing=0.4565 fresh=1 dep8=2749.25
-expect kind=dip units=1 top=30004 cost=30004 sell=39275 chance=0.95 hours=5 expected=4533 worst=-8525
+expect kind=buyout units=1 top=30004 cost=30004 sell=39275 chance=0.75 hours=0 expected=5221 worst=-1039
 
 case Imperial_Plate_Chest
 ladder 65098x9
 st commodity=0 u72=106678.8 u8d=132823.0199 buyers=11.5669 listed72=29 swing=0.5146 fresh=1 dep8=7094.08
-expect kind=dip units=1 top=65098 cost=65098 sell=101344 chance=0.95 hours=5 expected=23524 worst=-19625
+expect kind=dip units=1 top=65098 cost=65098 sell=101344 chance=0.95 hours=10 expected=23524 worst=-19625 depth=8
 
 case Elixir_of_Wicked_Regeneration
 ladder 8097x28 8098x81
 st commodity=1 u72=17696 u8d=16146.0 buyers=134.1981 listed72=136 swing=0.5426 fresh=1 dep8=1073.66
-expect kind=dip units=2 top=8097 cost=16194 sell=15338 chance=0.84 hours=14 expected=6749 worst=-5265
+expect kind=dip units=2 top=8097 cost=16194 sell=15338 chance=0.78 hours=11 expected=5891 worst=-5265 depth=107
 
 case Prehistoric_Pulled_Raptor
 ladder 1499x96 2432x104 2435x188
 st commodity=1 u72=2435 u8d=2499.8889 buyers=804.9518 listed72=297 swing=0.538 fresh=1 dep8=161.91
-expect kind=dip units=16 top=1499 cost=23984 sell=2313 chance=0.95 hours=5 expected=5772 worst=-7207
+expect kind=dip units=16 top=1499 cost=23984 sell=2313 chance=0.93 hours=4 expected=5499 worst=-7207 depth=80
 
 case Gnomish_Shrink_Ray
 ladder 11099x12 18999x8
@@ -117,7 +118,7 @@ expect kind=under units=2 top=8000 cost=12000 sell=10499 wall=10500
 case dip_last_level_in_part
 ladder 6000x3 6500x10
 st commodity=0 u72=10000 u8d=none buyers=30 listed72=13 swing=0.3 fresh=1 dep8=none
-expect kind=dip units=5 top=6500 cost=31000 sell=9500 chance=0.95 hours=5
+expect kind=dip units=5 top=6500 cost=31000 sell=9500 chance=0.95 hours=4 expected=10516 worst=-10100 depth=8
 
 # FRV-233: a vendor with limited stock at 13s: only the level under it is bought, listed under the 14s that stays
 case vendor_under
@@ -151,3 +152,47 @@ case under_the_floor
 ladder 40x2 89x10
 st commodity=0 u72=100 u8d=none buyers=30 listed72=12 swing=0.2 fresh=1 dep8=none floor=100
 none the target price is under the lowest price the AH allows
+
+# the whole market is 4 units far under usual, 2 batches: a Buy-out of all 4, listed now at the target
+case Thick_War_Axe_buyout
+ladder 1100x4
+st commodity=0 u72=2921 u8d=none buyers=14 listed72=8 swing=0.25 fresh=1 dep8=none floor=100
+expect kind=buyout units=4 top=1100 cost=4400 sell=2774 chance=0.75 hours=0 expected=2823 worst=1939
+
+# 20 units at one price, then the real market: more than one batch (12), at most two: all 20, listed 1c under the wall
+case buyout_level_then_jump
+ladder 5000x20 9500x15
+st commodity=0 u72=10000 u8d=none buyers=72 listed72=30 swing=0.3 fresh=1 dep8=none
+expect kind=buyout units=20 top=5000 cost=100000 sell=9499 chance=0.75 hours=0 expected=33010 worst=14843
+
+# the cheap level is bought, a low level stays: the Buy-out lists under it, not at the target
+case buyout_lists_under_what_stays
+ladder 1100x2 1800x6
+st commodity=0 u72=2921 u8d=none buyers=14 listed72=8 swing=0.25 fresh=1 dep8=none floor=100
+expect kind=buyout units=2 top=1100 cost=2200 sell=1799 chance=0.75 hours=0 expected=1027 worst=454
+
+# 10 cheap units are more than two batches (4): no Buy-out; the Dip buys one batch behind 8 of others = 14h of buyers
+case dip_behind_others_far
+ladder 1100x10
+st commodity=0 u72=2921 u8d=none buyers=14 listed72=12 swing=0.25 fresh=1 dep8=none floor=100
+expect kind=dip units=2 top=1100 cost=2200 sell=2774 chance=0.95 hours=10 expected=2596 worst=-812 depth=8
+
+# FRV-273: Distilled Firewater as seen on 2026-11-29 18:14: no unit earns the margin under the next price, and 376
+# units of others under the target are 30 hours of its 295 buyers a day
+case Distilled_Firewater_depth
+ladder 11698x1 11699x197 11746x43 11747x1 11748x26 11848x22 11850x1 13356x10 14959x70 14961x10 16564x20
+st commodity=1 u72=16100 u8d=none buyers=295 listed72=400 swing=0.3 fresh=1 dep8=none
+none 376 units of others under the target: about 30h of buyers (a Dip waits behind 24h at most)
+
+# Dark Phantom Cape (2026-11-28): 16 units of others under the target against 12 buyers a day
+case Dark_Phantom_Cape_depth
+ladder 64098x4 69999x6 70000x1 78999x1 79000x6
+st commodity=0 u72=89000 u8d=none buyers=12 listed72=18 swing=0.3 fresh=1 dep8=none floor=100
+none 16 units of others under the target: about 32h of buyers (a Dip waits behind 24h at most)
+
+# a pick whose gold pays for 2 of the 4 units: no part of a Buy-out and no wait behind the rest
+case buyout_limit_gold
+ladder 1100x4
+st commodity=0 u72=2921 u8d=none buyers=14 listed72=8 swing=0.25 fresh=1 dep8=none floor=100
+lim maxCost=2500
+none the limits leave no buy-out of the units under the list price

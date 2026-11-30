@@ -55,6 +55,7 @@ end
 local function Setup()
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
     FM.InitializeSavedData()
+    FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     env.clock = FM.EPOCH + NOW_MINUTES * 60
     env.GetMoney = function() return 1000000 end -- 100g: the gold limits nothing
     FM.Owned = function() return 0, 0, 0 end
@@ -256,6 +257,7 @@ H.test("pick progress: the pass carries the craft picks over into an automatic p
         "scan/Snapshot.lua", "scan/Ledger.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua",
         "trade/Picks.lua" })
     FM.InitializeSavedData()
+    FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     env.clock = FM.EPOCH + 1000 * 60
     FM.R().last = { t = env.clock, fp = {} }
     local seen = {}

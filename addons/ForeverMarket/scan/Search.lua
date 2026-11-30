@@ -53,6 +53,64 @@ local function ParseAuctions(str)
     return { t = FM.Unstamp(t), full = full == "1", auctions = auctions }
 end
 
+---------------------------------------------------------------- the unit of an item search's row (FRV-276)
+-- Up to 1.76, a row of an item search was saved with buyoutAmount as its buyout: the price of one of the auctions the
+-- row groups, read as the price of all of them, so its unit price was that divided by the row's count (Craftsman's
+-- Writ: Golden Rod, 9 auctions at 59s: "buy up to 6s 56c"). Once per bucket (r.itemSearchRepair) the auctions of each
+-- item's last search (item.a) are mended where an item search wrote them: each row's buyout times its count, exact.
+-- The search records ("s...", item.s) of item searches before the repair cannot be mended (a ladder level sums rows of
+-- one unit and grouped ones alike) and stay as they are: their readers take from them only a level of one unit, which
+-- a single auction made (FM.OldItemSearch, FM.SearchLevelQty). Bump the mark when this logic changes after a build
+-- with it was synced
+local ITEM_SEARCH_REPAIR = 1
+FM.ITEM_SEARCH_REPAIR = ITEM_SEARCH_REPAIR
+
+-- Whether item.s holds the record of an item search at this minute's stamp (the search that wrote item.a)
+local function ItemSearchAt(s, stamp)
+    return string.find(";" .. s, ";s" .. stamp .. ",i,", 1, true) ~= nil
+end
+
+function FM.RepairItemSearches(r)
+    if type(r) ~= "table" or r.itemSearchRepair == ITEM_SEARCH_REPAIR then return end
+    local mended = 0
+    for _, item in pairs(type(r.items) == "table" and r.items or {}) do
+        local a = type(item) == "table" and item.a
+        local stamp, full, list
+        if type(a) == "string" then stamp, full, list = a:match("^([^|]*)|([^|]*)|(.*)$") end
+        if stamp and type(item.s) == "string" and ItemSearchAt(item.s, stamp) then
+            local entries = FM.Split(list, ",")
+            for i, entry in ipairs(entries) do
+                local f = FM.Split(entry, ":")
+                local qty, buyout = Dec(f[2] or ""), Dec(f[3] or "")
+                if qty and qty > 1 and buyout and buyout > 0 then
+                    f[3] = Enc(buyout * qty)
+                    entries[i] = table_concat(f, ":")
+                    mended = mended + 1
+                end
+            end
+            item.a = stamp .. "|" .. full .. "|" .. table_concat(entries, ",")
+        end
+    end
+    r.itemSearchRepair = ITEM_SEARCH_REPAIR
+    r.itemSearchRepaired = { t = FM.Now(), rows = mended }
+    if mended > 0 then FM.dataVersion = (FM.dataVersion or 0) + 1 end
+end
+
+-- Whether a search record (its kind and time) is one of an item search from before that repair
+function FM.OldItemSearch(kind, t)
+    local r = FM.R()
+    local repaired = r and type(r.itemSearchRepaired) == "table" and r.itemSearchRepaired.t
+    return kind == "i" and type(t) == "number" and type(repaired) == "number" and t < repaired
+end
+
+-- The units of a record's ladder ("u:q/...") at this unit price, 0 without that level
+function FM.SearchLevelQty(ladder, unit)
+    for u, q in string.gmatch(type(ladder) == "string" and ladder or "", "([^:/]+):([^:/]+)") do
+        if Dec(u) == unit then return Dec(q) or 0 end
+    end
+    return 0
+end
+
 -- rows: array of { aid, qty, buyout (total), left (seconds), owner }
 local function Save(key, kind, rows, full)
     local now = FM.Now()
@@ -255,15 +313,16 @@ local function CaptureItem(itemKey)
                         FM.MarkVariants(key)
                     end
                 end
-                local qty = (type(r.quantity) == "number" and r.quantity > 0) and r.quantity or 1
+                local qty = (type(r.quantity) == "number" and r.quantity > 0 and not FM.IsSecret(r.quantity)) and r.quantity or 1
                 local left = r.timeLeftSeconds or FM.BAND_MIN_SECONDS[r.timeLeft or 0] or 0
                 local rows = byKey[key]
                 if not rows then
                     rows = {}
                     byKey[key] = rows
                 end
-                -- ForeverArtisan reads item results the same way: buyoutAmount covers the whole stack
-                rows[#rows + 1] = { aid = r.auctionID or i, qty = qty, buyout = r.buyoutAmount, left = left,
+                -- a row groups `quantity` auctions of one unit each and buyoutAmount is the price of one of them (FRV-276,
+                -- docs/forever-api-notes.md): the row's buyout here is all of them, as a commodity row's is
+                rows[#rows + 1] = { aid = r.auctionID or i, qty = qty, buyout = r.buyoutAmount * qty, left = left,
                     owner = OwnerTag(r.owners, r.containsOwnerItem),
                     auctionID = type(r.auctionID) == "number" and not FM.IsSecret(r.auctionID) and r.auctionID or nil }
             end
@@ -385,7 +444,8 @@ end
 
 -- One step of the loop: a search of the next flip pick when nothing holds it back. Returns the key searched
 function FM.FlipCheckTick()
-    if not FM.ahOpen then return nil end
+    -- the marketplace off (FRV-253): its plan's flips are not checked
+    if not FM.ahOpen or (FM.MarketEnabled and not FM.MarketEnabled()) then return nil end
     local now = GetTime()
     if check.waiting and now - check.waiting >= CHECK_WAIT then check.waiting = nil end
     if CheckHeld(now) then return nil end
@@ -417,7 +477,9 @@ end
 -- Your buyouts of items sold per auction this session (review round 2): trade/Cost.lua logs commodity purchases
 -- only, so an item auction you buy is noted here. PlaceBid (HasRestrictions: only hooked, never called here) names an
 -- auction an item search showed (FM.live[key].aids); AUCTION_HOUSE_PURCHASE_COMPLETED with that auction ID makes it a
--- purchase of its units. A flip pick counts them as its own (FM.ItemBoughtSince, trade/Picks.lua)
+-- purchase of one unit: Blizzard's buy list buys a row with PlaceBid(auctionID, buyoutAmount), one auction at the price
+-- of one, also when the row groups several (FRV-276). A flip pick counts them as its own (FM.ItemBoughtSince,
+-- trade/Picks.lua)
 local bids, itemBuys, bidsHooked = {}, {}, false
 
 local function HookBids()
@@ -426,9 +488,8 @@ local function HookBids()
     hooksecurefunc(C_AuctionHouse, "PlaceBid", function(auctionID)
         if type(auctionID) ~= "number" or FM.IsSecret(auctionID) then return end
         for key, e in pairs(FM.live) do
-            local n = type(e) == "table" and e.aids and e.aids[auctionID]
-            if n then
-                bids[auctionID] = { key = key, qty = n }
+            if type(e) == "table" and e.aids and e.aids[auctionID] then
+                bids[auctionID] = { key = key, qty = 1 }
                 return
             end
         end
@@ -442,6 +503,12 @@ FM.On("AUCTION_HOUSE_PURCHASE_COMPLETED", function(auctionID)
     local list = itemBuys[b.key] or {}
     itemBuys[b.key] = list
     list[#list + 1] = { t = FM.Now(), qty = b.qty }
+    -- a buyout for a Dip pick (FRV-248, trade/Picks.lua R.dipWaits): marked in its entry, since this count lasts only
+    -- the session (review round 1 of PR 109)
+    local dips = FM.R().dipWaits
+    if FM.MendDipWaits then FM.MendDipWaits(dips) end -- entries of 1.76.0 to 1.76.3 (trade/Picks.lua)
+    local e = type(dips) == "table" and dips[b.key .. "@" .. FM.PlayerName()]
+    if type(e) == "table" and type(e.t) == "number" and FM.Now() >= e.t then e.b = true end
 end)
 
 -- Units of an item you bought out per auction this session since a time

@@ -235,7 +235,7 @@ H.test("upgrade buy: a blocked PlaceBid turns Buy off for the session and offers
     local searched
     FM.SearchAH = function(keys) searched = keys return #keys end
     env.ForeverMarketUpgradeBuy.search.scripts.OnClick()
-    H.same(searched, { "7542" }, "the plain search of the item")
+    H.same(searched, { { key = "7542", name = "Champion's Greaves of Power" } }, "the plain search of the item, by the row's own name (FRV-271)")
     ah.block = false
     FM.UpgradeBuyOpen(row)
     H.eq(FM.UpgradeBuyState().state, "blocked", "until /reload")

@@ -9,7 +9,9 @@ local _, FM = ...
 -- A row (one per item and bonus key, FM.GearBonusKey): key, bonus, variant, id ("<key>:<bonus>"), itemID, equipLoc,
 -- price (the cheapest buyout still running), n (its auctions), band, and once its item is loaded link, name, quality,
 -- minLevel, tooHigh (above the character's level); once scored scores[scaleName] = { pct, empty, replaces, value,
--- gain } and, for the scale read last, the same fields on the row itself.
+-- gain } for the scales it is an upgrade for, worse[scaleName] = { pct, replaces, value } for the visible scales it is
+-- none for (FRV-244: its % against what it would replace, for the tab's Upgrade unchecked) and, for the scale read
+-- last, the same fields on the row itself (noUp = true when they are a worse entry's).
 -- An owned row (FRV-206: gear in your bags, bank or account bank, one per item and bonus key at the nearest place) has
 -- id "<key>:<bonus>:own", owned = true, place ("bags", "bank", "account"), seenAt (when that place was read; nil for
 -- the bags) and live (the bank is open now), no price: it is scored by the same code and kept the same way.
@@ -38,6 +40,17 @@ local LOAD_TRIES = 10        -- an item not loaded: asked for once, looked at ev
 local LOAD_RETRY = 1
 local LOADS_PER_SLICE = 25   -- item data requests per frame at most
 local RESET_DELAY = 1        -- an equipment change, a level-up or Pawn's reset: read again a second later
+-- The slots gear of an equip location would replace (INVSLOT_HEAD 1 ... INVSLOT_RANGED 18, FRV-244); rings and
+-- one-handers two (the weaker of the two is replaced), a two-hander both hands
+local REPLACE_SLOTS = { INVTYPE_HEAD = { 1 }, INVTYPE_NECK = { 2 }, INVTYPE_SHOULDER = { 3 }, INVTYPE_CHEST = { 5 },
+    INVTYPE_ROBE = { 5 }, INVTYPE_WAIST = { 6 }, INVTYPE_LEGS = { 7 }, INVTYPE_FEET = { 8 }, INVTYPE_WRIST = { 9 },
+    INVTYPE_HAND = { 10 }, INVTYPE_FINGER = { 11, 12 }, INVTYPE_CLOAK = { 15 }, INVTYPE_WEAPON = { 16, 17 },
+    INVTYPE_2HWEAPON = { 16, 17 }, INVTYPE_WEAPONMAINHAND = { 16 }, INVTYPE_WEAPONOFFHAND = { 17 }, INVTYPE_SHIELD = { 17 },
+    INVTYPE_HOLDABLE = { 17 }, INVTYPE_RANGED = { 18 }, INVTYPE_RANGEDRIGHT = { 18 }, INVTYPE_THROWN = { 18 },
+    INVTYPE_RELIC = { 18 } }
+local MAIN_HAND = 16
+-- the gear that takes a two-hander's place: a one-hander and every off-hand item
+local NEXT_TO_TWO_HAND = { INVTYPE_WEAPON = true, INVTYPE_WEAPONOFFHAND = true, INVTYPE_SHIELD = true, INVTYPE_HOLDABLE = true }
 
 FM.upgradesVersion = 0
 
@@ -49,6 +62,7 @@ local U = {
     byId = {},    -- id -> row: the session's results, kept for a new snapshot that still lists the id
     scale = nil,  -- the scale the rows were read for last
     worn = nil,   -- item IDs the character wears (the unique check)
+    wornValue = {}, -- "<slot>|<scale>" -> { value, link }: what the character wears there, on that scale (FRV-244)
 }
 
 local worker = { running = false, token = 0, index = 1, filter = nil, refreshAt = 0 }
@@ -110,26 +124,85 @@ function FM.UpgradeScale(name)
     return visible[1].name, visible[1].localized
 end
 
--- The fields of one scale's result on the row (nil when the row is no upgrade for it); true when it is one
-local function ApplyScale(row, scale)
+-- The fields of one scale's result on the row (nil when the row is no upgrade for it); true when it is one. all: a
+-- row that is no upgrade takes its worse entry (FRV-244, row.noUp; the tab's Upgrade unchecked), true then too
+local function ApplyScale(row, scale, all)
     local s = row.scores and scale and row.scores[scale]
-    row.scale = scale
-    if s then
-        row.pct, row.empty, row.replaces, row.value, row.gain = s.pct, s.empty, s.replaces, s.value, s.gain
+    local w = not s and all and row.worse and scale and row.worse[scale] or nil
+    local use = s or w
+    row.scale, row.noUp = scale, w and true or nil
+    if use then
+        row.pct, row.empty, row.replaces, row.value, row.gain = use.pct, use.empty, use.replaces, use.value, use.gain
     else
         row.pct, row.empty, row.replaces, row.value, row.gain = nil, nil, nil, nil, nil
     end
-    return s ~= nil
+    return use ~= nil
+end
+
+-- What the character wears in a slot, on a scale: Pawn's unenchanted value and the item's link (kept for the session);
+-- nil for an empty slot, and wait = true while Pawn has no data of the item yet
+local function WornValue(slot, scale)
+    local cacheKey = slot .. "|" .. scale
+    local kept = U.wornValue[cacheKey]
+    if kept then return kept.value, kept.link end
+    if not GetInventoryItemLink then return nil end
+    local ok, link = pcall(GetInventoryItemLink, "player", slot)
+    if not ok or type(link) ~= "string" or FM.IsSecret(link) then return nil end
+    local getData, getValue = PawnFunction("PawnGetItemData"), PawnFunction("PawnGetSingleValueFromItem")
+    if not (getData and getValue) then return nil, nil, true end
+    local okData, item = pcall(getData, link)
+    if not okData or type(item) ~= "table" then return nil, nil, true end
+    local okValue, _, value = pcall(getValue, item, scale)
+    value = okValue and tonumber(value) or nil
+    if not value then return nil, nil, true end
+    U.wornValue[cacheKey] = { value = value, link = link }
+    return value, link
+end
+
+-- The worn item's equip location in a slot, nil for an empty slot
+local function WornEquipLoc(slot)
+    if not (GetInventoryItemLink and C_Item and C_Item.GetItemInfoInstant) then return nil end
+    local ok, link = pcall(GetInventoryItemLink, "player", slot)
+    if not ok or type(link) ~= "string" or FM.IsSecret(link) then return nil end
+    local okInfo, _, _, _, equipLoc = pcall(C_Item.GetItemInfoInstant, link)
+    if okInfo and type(equipLoc) == "string" and not FM.IsSecret(equipLoc) then return equipLoc end
+    return nil
+end
+
+-- What gear of an equip location would replace on a scale (FRV-244): the value of what you wear there and its link.
+-- Rings and one-handers: the weaker of the two you wear; a two-hander: both hands (the main hand's link); while you
+-- wield a two-hander, a one-hander or an off-hand item replaces it. nil when nothing would be replaced (an empty slot:
+-- Pawn calls such gear an upgrade when it values it) or no value is known; wait = true while Pawn reads an item still
+function FM.UpgradeReplaced(equipLoc, scale)
+    local slots = REPLACE_SLOTS[equipLoc]
+    if not slots or type(scale) ~= "string" then return nil end
+    -- a one-hander or an off-hand item next to a two-hander: the two-hander goes
+    if NEXT_TO_TWO_HAND[equipLoc] and WornEquipLoc(MAIN_HAND) == "INVTYPE_2HWEAPON" then return WornValue(MAIN_HAND, scale) end
+    local value1, link1, wait1 = WornValue(slots[1], scale)
+    if wait1 then return nil, nil, true end
+    if not slots[2] then return value1, link1 end
+    local value2, link2, wait2 = WornValue(slots[2], scale)
+    if wait2 then return nil, nil, true end
+    if equipLoc == "INVTYPE_2HWEAPON" then
+        if not value1 then return nil end
+        return value1 + (value2 or 0), link1
+    end
+    if not (value1 and value2) then return nil end -- one of the two is empty: an upgrade for Pawn
+    if value2 < value1 then return value2, link2 end
+    return value1, link1
 end
 
 -- Pawn's score of a loaded row, one PawnIsItemAnUpgrade call for every visible scale: row.scores[scaleName] =
 -- { pct (a fraction; nil for an empty slot), empty, replaces (the item it replaces), value (the unenchanted value on
 -- that scale), gain (the value above the replaced item's: value for an empty slot, else value * pct / (1 + pct), as
--- Pawn's % is (value - old) / old) }, and the scale in use's fields on the row. Returns true when the item is an
--- upgrade for a visible scale, false when it is none (or the class can never equip it), nil to try again later
--- (Pawn not ready, or no item data yet). inUse: the scale in use when the caller knows it (the worker reads Pawn's
--- scales once per frame), else FM.UpgradeScale()
-function FM.UpgradeScore(row, inUse)
+-- Pawn's % is (value - old) / old) }; for each visible scale it is no upgrade for row.worse[scaleName] = { pct (its
+-- value against what it would replace, FM.UpgradeReplaced; 0 or below, or above where Pawn's own rules say no: not
+-- your best armor type, a one-hander next to a two-hander, under 0.5%), replaces, value } (FRV-244); and the scale in
+-- use's fields on the row. Returns true when the item is an upgrade for a visible scale, false when it is none (or the
+-- class can never equip it), nil to try again later (Pawn not ready, or no item data yet); second: whether a worse
+-- entry was made. inUse: the scale in use when the caller knows it (the worker reads Pawn's scales once per frame),
+-- else FM.UpgradeScale(); visible: Pawn's visible scales when the caller has read them
+function FM.UpgradeScore(row, inUse, visible)
     if type(row) ~= "table" or type(row.link) ~= "string" then return false end
     inUse = inUse or FM.UpgradeScale()
     if not inUse then return nil end
@@ -165,9 +238,25 @@ function FM.UpgradeScore(row, inUse)
             end
         end
     end
-    row.scores = scores
+    -- the visible scales it is no upgrade for (FRV-244): its % against what it would replace
+    local worse, other, waiting = {}, false, false
+    for _, s in ipairs(getValue and (visible or VisibleScales()) or {}) do
+        if not scores[s.name] then
+            local okValue, _, value = pcall(getValue, item, s.name)
+            value = okValue and tonumber(value) or nil
+            local old, link, wait = FM.UpgradeReplaced(row.equipLoc, s.name)
+            if wait then waiting = true end
+            if value and old and old > 0 then
+                worse[s.name] = { pct = (value - old) / old, value = value, replaces = link }
+                other = true
+            end
+        end
+    end
+    -- what you wear is not read by Pawn yet: no answer now (Pawn itself answers nothing then), asked again later
+    if waiting and not any and not other then return nil end
+    row.scores, row.worse = scores, worse
     ApplyScale(row, inUse)
-    return any
+    return any, other
 end
 
 ---------------------------------------------------------------- candidates
@@ -404,7 +493,7 @@ local function Resolved(row, filter)
 end
 
 -- One step of a row: "wait" when it waits for the client or Pawn (row.retryAt), else "done"; asked = a load was asked
-local function Process(row, filter, now, level, mayAsk, inUse)
+local function Process(row, filter, now, level, mayAsk, inUse, visible)
     if row.dropped then return "done" end
     if row.owned and filter and filter.owned == false then return "done" end
     if not row.link then
@@ -434,7 +523,7 @@ local function Process(row, filter, now, level, mayAsk, inUse)
     end
     if row.scored or not Wanted(row, filter) then return "done" end
     if (row.retryAt or 0) > now then return "wait" end
-    local result = FM.UpgradeScore(row, inUse)
+    local result, other = FM.UpgradeScore(row, inUse, visible)
     if result == nil then
         row.tries = (row.tries or 0) + 1
         if row.tries < PAWN_TRIES then
@@ -444,7 +533,9 @@ local function Process(row, filter, now, level, mayAsk, inUse)
         result = false
     end
     row.scored, row.upgrade, row.retryAt = true, result, nil
-    if not result then row.dropped = true end -- no upgrade for any visible scale (or never wearable): no row
+    -- no upgrade for any visible scale and nothing it would replace (or never wearable): no row; no upgrade but
+    -- wearable: a row of the tab's Upgrade unchecked (FRV-244)
+    if not result and not other then row.dropped = true end
     return "done"
 end
 
@@ -491,8 +582,9 @@ local function Slice(token)
         worker.running = false
         return
     end
-    -- Pawn's scale in use, once per frame; without one (Pawn gone) nothing is scored
+    -- Pawn's scale in use and its visible scales, once per frame; without one (Pawn gone) nothing is scored
     local inUse = FM.UpgradeScale(worker.filter and worker.filter.scale)
+    local visible = VisibleScales()
     if not inUse then
         worker.running = false
         return
@@ -503,7 +595,7 @@ local function Slice(token)
     local level = PlayerLevel()
     local asked = 0
     while worker.index <= #list do
-        local status, didAsk = Process(list[worker.index], worker.filter, now, level, asked < LOADS_PER_SLICE, inUse)
+        local status, didAsk = Process(list[worker.index], worker.filter, now, level, asked < LOADS_PER_SLICE, inUse, visible)
         if didAsk then asked = asked + 1 end
         if status == "wait" then
             local at = list[worker.index].retryAt or now
@@ -571,9 +663,10 @@ function FM.UpgradesProgress()
 end
 
 -- The scored rows inside filter that are upgrades for the scale filter.scale (FM.UpgradeScale's choice), with that
--- scale's pct, empty, replaces, value and gain on each row; also while more rows are still being scored. Another
--- scale than the last one scores nothing again: the rows are read from the session's results (FM.upgradesVersion
--- goes up)
+-- scale's pct, empty, replaces, value and gain on each row; with filter.all (the tab's Upgrade unchecked, FRV-244)
+-- also the rows that are none, with their worse entry (row.noUp); also while more rows are still being scored.
+-- Another scale than the last one scores nothing again: the rows are read from the session's results
+-- (FM.upgradesVersion goes up)
 function FM.UpgradeRows(filter)
     local rows = {}
     local scale = FM.UpgradeScale(filter and filter.scale)
@@ -584,7 +677,8 @@ function FM.UpgradeRows(filter)
     end
     local age = SnapshotAge()
     for _, row in ipairs(U.list) do
-        if row.scored and not row.dropped and InFilter(row, filter) and Current(row, age) and ApplyScale(row, scale) then
+        if row.scored and not row.dropped and InFilter(row, filter) and Current(row, age)
+            and ApplyScale(row, scale, filter and filter.all) then
             rows[#rows + 1] = row
         end
     end
@@ -645,7 +739,7 @@ end
 
 -- The session's results go: the rows are loaded and scored again when the tab asks
 local function Reset()
-    U.t, U.ah, U.own, U.ownReadings, U.list, U.byId, U.worn = nil, nil, nil, nil, nil, {}, nil
+    U.t, U.ah, U.own, U.ownReadings, U.list, U.byId, U.worn, U.wornValue = nil, nil, nil, nil, nil, {}, nil, {}
     worker.token = worker.token + 1
     worker.running = false
     Bump()

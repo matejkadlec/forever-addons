@@ -2,15 +2,17 @@
 -- fields), trade/Cost.lua (FM.PostDepositKnown), scan/Worth.lua (FM.PostDeposit) and trade/Performance.lua.
 -- Rules:
 --   * a post line is "t,char,key,qty,unit,duration,kind[,auctionID[,paid,calc]]": paid = the gold that left you after
---     the post, calc = what the client's calculator said at the post (a commodity at least 1s). A line only grows at
---     its end; a post whose auction ID never came has an empty one
+--     the post, calc = what the client's calculator said at the post (a commodity at least 1c, also under 1s: the AH
+--     no longer takes the 1s floor since 2026-11-18, FRV-242). A line only grows at its end; a post whose auction ID
+--     never came has an empty one
 --   * the gold that leaves from a post on belongs to it, until the next post, 3 quiet seconds, the AH closing or a
 --     logout; each auction made and each fall of your gold starts the 3 seconds again (a post of several auctions)
 --   * a purchase or a cancel asked for in that time ends it without paid: its gold cannot be told from the deposit's
 --   * a post's deposit is paid, else calc; a post without them takes it from your sale mails: its sold units at what
 --     their mails gave back, its other units at the same per unit; a post that sold nothing at the rate of the item's
---     other posts of the same duration (a commodity: the lowest per unit, with the 1s floor; single auctions: the
---     deposit most mails name); else the rule (FM.Deposit)
+--     other posts of the same duration (a commodity: the lowest per unit, at least 1s for a post made before
+--     2026-11-18 06:11 CET and 1c since; single auctions: the deposit most mails name); else the rule (FM.Deposit) as
+--     of the post's own time
 --   * every reader of the line copes with the two fields (they come after the auction ID)
 local H = require("harness")
 local F = require("fixtures")
@@ -19,6 +21,8 @@ local B = F.Base36
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/AHTraffic.lua", "scan/Ledger.lua", "scan/Worth.lua",
     "scan/Characters.lua", "trade/Crafts.lua", "trade/Cost.lua", "trade/Basis.lua", "trade/Performance.lua" }
 local NOW = 1795100040 -- epoch seconds, a whole minute
+local CUT = 1794978660 -- 2026-11-18 06:11 CET (05:11 UTC): the first post seen without the 1s floor
+local LAST_FLOOR = CUT - (7 * 60 + 42) * 60 -- 2026-11-17 22:29 CET: the last post seen with it
 local CLOTH, CLOTH_NAME = 4338, "Mageweave Cloth"
 local PANTS, PANTS_NAME = 7349, "Fine Leather Pants"
 
@@ -93,23 +97,31 @@ H.test("post deposit: a commodity post keeps the gold that left and the calculat
     H.eq(Fields(r.posts[1])[9], B(400), "a later fall changes nothing")
 end)
 
-H.test("post deposit: the calculator's answer for a commodity is at least 1s, paid stands when it differs", function()
+H.test("post deposit: the calculator's answer for a commodity stands under 1s too, at least 1c; paid stands when it differs", function()
     local FM, env, state, r = Session(nil)
     state.calc.commodity = 50
     env.C_AuctionHouse.PostCommodity(CLOTH_LOC, 2, 1, 450)
     env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 7)
-    state.Pay(100)
+    state.Pay(50)
     state.Wait(3)
     local f = Fields(r.posts[1])
-    H.same({ f[9], f[10] }, { B(100), B(100) }, "50c from the calculator counts as the 1s the AH takes")
+    H.same({ f[9], f[10] }, { B(50), B(50) }, "one Mageweave Cloth: the calculator's 50c, no 1s floor (FRV-242)")
+    H.eq(FM.PostDepositKnown(r, 1), 50, "and its deposit is 50c")
+    -- an answer of 0 (a vendor price of 0): the 1c a post pays at least
+    state.calc.commodity = 0
+    env.C_AuctionHouse.PostCommodity(CLOTH_LOC, 2, 1, 450)
+    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 8)
+    state.Pay(1)
+    state.Wait(3)
+    H.same({ Fields(r.posts[2])[9], Fields(r.posts[2])[10] }, { B(1), B(1) }, "0 counts as 1c")
     -- the next post: the calculator says 400, 380 leave
     state.calc.commodity = 400
     env.C_AuctionHouse.PostCommodity(CLOTH_LOC, 2, 20, 450)
-    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 8)
+    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 9)
     state.Pay(380)
     state.Wait(3)
-    H.same({ Fields(r.posts[2])[9], Fields(r.posts[2])[10] }, { B(380), B(400) }, "both are kept")
-    H.eq(FM.PostDepositKnown(r, 2), 380, "the gold that left stands")
+    H.same({ Fields(r.posts[3])[9], Fields(r.posts[3])[10] }, { B(380), B(400) }, "both are kept")
+    H.eq(FM.PostDepositKnown(r, 3), 380, "the gold that left stands")
 end)
 
 H.test("post deposit: a post of several single auctions takes every fall, each new auction keeps it open", function()
@@ -314,29 +326,34 @@ end
 
 H.test("post deposit: a post without the fields takes its deposit from its own sale mails", function()
     local FM, _, _, r = Session(nil)
+    -- White Spider Meat's case, a post from before 2026-11-18: 3 units, one sold and gave 33c back; the other two expired
+    local part = Post(FM, r, 45 * 3600, CLOTH, 3, 2, "c")
+    SaleMail(FM, r, 44 * 3600, CLOTH_NAME, 1, 33)
     -- sold out: 20 units in two mails that gave 120c and 280c back
     local sold = Post(FM, r, 20 * 3600, CLOTH, 20, 2, "c")
     SaleMail(FM, r, 18 * 3600, CLOTH_NAME, 6, 120)
     SaleMail(FM, r, 17 * 3600, CLOTH_NAME, 14, 280)
-    -- White Spider Meat's case: 3 units, one sold and gave 33c back; the other two expired
-    local part = Post(FM, r, 6 * 3600, CLOTH, 3, 2, "c")
-    SaleMail(FM, r, 5 * 3600, CLOTH_NAME, 1, 33)
     H.eq(FM.PostDepositKnown(r, sold), 400, "what its mails gave back")
     H.eq(FM.PostDepositKnown(r, part), 99, "33c for the unit sold, 33c each for the two that were not: the 1s of the post")
 end)
 
 H.test("post deposit: a post that sold nothing takes the rate of the item's other posts of that duration", function()
     local FM, _, _, r = Session(nil)
-    -- a big post at 20c a unit and a small one that paid the 1s floor (33c a unit): the lowest is the rate
+    H.eq(NOW - 36 * 3600 < CUT and NOW - 3 * 3600 > CUT, true, "the posts below lie on both sides of 2026-11-18 06:11 CET")
+    -- a post from before 2026-11-18 that sold nothing (its mails would have come by now)
+    local old = Post(FM, r, 50 * 3600, CLOTH, 2, 2, "c")
+    -- before the change too: a big post at 20c a unit and a small one that paid the 1s floor (33c a unit): the lowest
+    -- is the rate
     Post(FM, r, 40 * 3600, CLOTH, 20, 2, "c")
     SaleMail(FM, r, 38 * 3600, CLOTH_NAME, 20, 400)
-    Post(FM, r, 30 * 3600, CLOTH, 3, 2, "c")
-    SaleMail(FM, r, 28 * 3600, CLOTH_NAME, 3, 99)
+    Post(FM, r, 36 * 3600, CLOTH, 3, 2, "c")
+    SaleMail(FM, r, 35 * 3600, CLOTH_NAME, 3, 99)
     local big = Post(FM, r, 3 * 3600, CLOTH, 40, 2, "c")
     local small = Post(FM, r, 2 * 3600, CLOTH, 2, 2, "c")
     local day = Post(FM, r, 3600, CLOTH, 40, 3, "c")
     H.eq(FM.PostDepositKnown(r, big), 800, "40 units at the 20c a unit of the 8h posts")
-    H.eq(FM.PostDepositKnown(r, small), 100, "2 units: the 1s a commodity post pays at least")
+    H.eq(FM.PostDepositKnown(r, small), 40, "2 units since 2026-11-18: 2 x 20c, no 1s floor")
+    H.eq(FM.PostDepositKnown(r, old), 100, "2 units before 2026-11-18: the 1s a commodity post paid at least then")
     H.eq(FM.PostDepositKnown(r, day), nil, "no mail of a 24h post: the rule")
     -- single auctions: the deposit most of their mails name
     Post(FM, r, 50 * 3600, PANTS, 4, 2, "i")
@@ -360,4 +377,18 @@ H.test("post deposit: the Profit tab books a post at what is known of it, the ru
     -- what was spent since a moment counts the same deposits (scan/Worth.lua)
     local series = FM.PerfSeries("day", NOW, "Ada")
     H.eq(series.spends[#series.spends][3], 380 + 400 + 7777, "the capital: the three deposits")
+end)
+
+H.test("post deposit: a commodity post nothing is known of pays the rule of its own time: 1s before 2026-11-18", function()
+    local FM, _, _, r = Session(nil)
+    r.facts = r.facts or {}
+    r.facts[tostring(CLOTH)] = "250:20" -- a vendor pays 2s 50c: one unit's 8h share is 50c
+    Post(FM, r, NOW - LAST_FLOOR, CLOTH, 1, 2, "c") -- 2026-11-17 22:29 CET
+    Post(FM, r, NOW - CUT, CLOTH, 1, 2, "c")        -- 2026-11-18 06:11 CET
+    local cloth = FM.PerfIntake(r, "Ada", 0).posts.Ada[tostring(CLOTH)]
+    H.same({ cloth[1].deposit, cloth[2].deposit }, { 100, 50 }, "the Profit tab: 1s before the change, 50c after it")
+    local key = tostring(CLOTH)
+    H.same({ FM.PostDeposit(key, 1, 2, "c", nil, LAST_FLOOR), FM.PostDeposit(key, 1, 2, "c", nil, CUT),
+        FM.PostDeposit(key, 1, 2, "c") }, { 100, 50, 50 }, "FM.PostDeposit by the post's time; without one a post now")
+    H.eq(FM.PostDeposit(key, 1, 1, "c", nil, LAST_FLOOR), 25, "a 2h post before the change: a quarter of the 8h 1s")
 end)

@@ -27,6 +27,7 @@ local HIDE = "783"
 local function Load()
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
     FM.InitializeSavedData()
+    FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     env.clock = FM.EPOCH + NOW_MINUTES * 60
     FM.VendorUnit = function() return nil end
     FM.dataVersion = 0 -- scan/Snapshot.lua's, bumped whenever the data changes
@@ -218,6 +219,7 @@ H.test("material reference: Picks counts the AH units at the reference, its buy 
         "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Cost.lua",
         "trade/Crafts.lua", "trade/Picks.lua" })
     FM.InitializeSavedData()
+    FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     env.clock = FM.EPOCH + NOW_MINUTES * 60
     env.GetMoney = function() return 1000000 end -- 100g: the gold limits nothing
     FM.dataVersion = 0

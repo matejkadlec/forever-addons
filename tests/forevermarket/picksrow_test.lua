@@ -100,10 +100,135 @@ H.test("picks row: the summary line names no time, and has a short budget for a 
     H.eq(#short < #line, true, "which is shorter")
 end)
 
+H.test("picks row: a dynamic count reads \"N picks (why)\" for each reason, never \"n of Y\" (FRV-268)", function()
+    local FM = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
+        "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "ui/Table.lua" })
+    FM.InitializeSavedData()
+    local function Plain(text)
+        return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+    end
+    local function Line(n, why, slots, short)
+        FM.trade = { picks = {}, pickGold = 77300, pickPlan = n, pickNeed = 14200, pickExpected = 2100, pickBudget = 69570,
+            pickFunds = { mode = "pct", pct = 90, budget = 69570, gold = 77300 }, pickDynamic = true, pickCountWhy = why,
+            pickSlots = slots or n, pickShort = short }
+        local line = Plain(FM.TablePickSummary())
+        return line:match(":   (.-)  ·  needs") or line:match(":   (.*)$")
+    end
+    H.eq(Line(4, "all"), "4 picks (every good candidate is in)", "all")
+    H.eq(Line(2, "gold"), "2 picks (they use the budget)", "gold")
+    H.eq(Line(1, "gold"), "1 pick (it uses the budget)", "gold, one pick")
+    H.eq(Line(9, "small"), "9 picks (one more would add under 5%)", "small")
+    H.eq(Line(3, "spread"), "3 picks (spread, not all into one pick)", "spread")
+    H.eq(Line(12, "most"), "12 picks (the most a plan has)", "most")
+    -- the plan itself found fewer than the count chose: FRV-133's reasons, still "N picks"
+    H.eq(Line(2, "earn", 3, "earn"), "2 picks (nothing else earns enough after these)", "earn")
+    H.eq(Line(2, "budget", 3, "budget"), "2 picks (the budget ends here)", "budget")
+    H.eq(Line(2, "none", 3, "none"), "2 picks (no other candidate)", "none")
+    H.eq(Line(0, "empty"), "no pick fits these parameters now", "no pick")
+    -- the count set by hand: as before
+    FM.trade = { picks = {}, pickGold = 77300, pickPlan = 2, pickNeed = 14200, pickExpected = 2100, pickBudget = 69570,
+        pickFunds = { mode = "pct", pct = 90, budget = 69570, gold = 77300 }, pickSlots = 5, pickShort = "earn" }
+    H.eq(Plain(FM.TablePickSummary()):find("2 of 5 picks (nothing else earns enough after these)", 1, true) ~= nil, true,
+        "set by hand: n of Y picks")
+    -- FRV-243: a pick that took the gold of the empty places is counted in the reason
+    FM.trade.pickPlan, FM.trade.pickShort, FM.trade.pickWide = 1, "none", { got = { ["500"] = 54612 }, no = {} }
+    H.eq(Plain(FM.TablePickSummary()):find("1 of 5 picks (no other candidate; 1 with the empty places' gold)", 1, true) ~= nil,
+        true, "the empty places' gold: " .. Plain(FM.TablePickSummary()))
+end)
+
+-- FRV-282: a plan made again that dropped picks of the plan before says so on the line, and why in one line of its
+-- tooltip (FM.PICKS_COUNT_UI.Left)
+H.test("picks row: picks the plan before had and this one dropped are named, never a silent wipe (FRV-282)", function()
+    local FM = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
+        "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "ui/Table.lua" })
+    FM.InitializeSavedData()
+    FM.GetName = function(key) return ({ ["211855"] = "Scroll: Sthenic Lunate", ["5002"] = "Glowing Green Talisman" })[key] end
+    local function Plain(text)
+        return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+    end
+    local GONE = "its cheap listings are gone: the AH search at 10:19 shows none that earn the margin"
+    FM.trade = { picks = {}, pickGold = 412092, pickPlan = 2, pickNeed = 13907, pickExpected = 2407, pickBudget = 412092,
+        pickFunds = { mode = "pct", pct = 100, budget = 412092, gold = 412092 }, pickDynamic = true, pickCountWhy = "all",
+        pickSlots = 2, pickLeft = { { key = "211855", why = GONE } } }
+    H.eq(Plain(FM.TablePickSummary()):find("expected +24s 07c  ·  1 left the plan", 1, true) ~= nil, true,
+        "the line: " .. Plain(FM.TablePickSummary()))
+    H.same({ FM.PICKS_COUNT_UI.Left(FM.trade) }, { 1, "1 pick left the plan: Scroll: Sthenic Lunate, " .. GONE }, "why, in one line")
+    -- two with the same reason, then two with their own
+    FM.trade.pickLeft[2] = { key = "5002", why = GONE }
+    H.same({ FM.PICKS_COUNT_UI.Left(FM.trade) }, { 2, "2 picks left the plan: " .. GONE }, "one reason for both")
+    FM.trade.pickLeft[2].why = "you list it yourself"
+    H.same({ FM.PICKS_COUNT_UI.Left(FM.trade) }, { 2, "2 picks left the plan: each for its own reason" }, "their own")
+    -- an empty plan says it too
+    FM.trade.pickPlan = 0
+    H.eq(Plain(FM.TablePickSummary()):find("no pick fits these parameters now  ·  2 left the plan", 1, true) ~= nil, true,
+        "the empty plan's line: " .. Plain(FM.TablePickSummary()))
+    FM.trade.pickLeft = nil
+    H.eq(Plain(FM.TablePickSummary()):find("left the plan", 1, true), nil, "none left: nothing said")
+end)
+
+H.test("picks row: Dynamic picks count is on by default, per character, and a key of the plan's (FRV-268)", function()
+    local FM = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Calc.lua" })
+    FM.InitializeSavedData()
+    H.eq(FM.DEFAULTS.tablePicksDynamic, true, "on by default")
+    H.eq(FM.PicksDynamic(), true, "a character that never saw it: dynamic")
+    H.eq(FM.CHAR_SETTINGS.tablePicksDynamic, true, "saved per character")
+    FM.GetSettings().tablePicksDynamic = false
+    H.eq(FM.PicksDynamic(), false, "off")
+    local fields = {}
+    for _, field in ipairs(FM.PICK_FIELDS) do fields[field] = true end
+    H.same({ fields.pickDynamic, fields.pickCountWhy, fields.pickSlots }, { true, true, true }, "a held plan keeps its count and why")
+end)
+
 H.test("picks row: a budget set by hand takes up to 9999g 99s 99c", function()
     local FM = H.LoadAddon(ADDON, { "core/Core.lua" })
     local range = FM.SETTING_RANGE.tableInvestAmount
     H.same(range, { 0, 9999 * G + 9999 }, "0 to 9999g 99s 99c: what a gold box of 4 digits holds")
     H.eq(FM.SettingClamp("tableInvestAmount", 123456 * G), 9999 * G + 9999, "a larger amount is clamped to it")
     H.eq(FM.SettingClamp("tableInvestAmount", 250 * G), 250 * G, "an amount within it stays")
+end)
+
+-- FRV-250: without "Allow picks budget over current gold" the Invest % goes up to 100 (999 with it) and an amount set by
+-- hand up to your gold; a value typed above the most snaps to it and shows in orange until the next change of its box
+-- (an amount also while it is above your gold now), and its tooltip then names the setting
+H.test("picks row: a % or an amount snapped to the most shows in orange until the next change", function()
+    local FM = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
+        "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "ui/Table.lua" })
+    FM.InitializeSavedData()
+    FM.PicksGold = function() return 10 * G, {} end -- your gold: 10g
+    local s = FM.GetSettings()
+    H.same({ FM.PicksPctMax(), FM.PicksPctMax({ tablePicksOverGold = true }) }, { 100, 999 }, "the most: 100%, 999% with the setting")
+    local invest = { snaps = true, pctKey = "tableInvestPct", amountKey = "tableInvestAmount" }
+    local profit = { pctKey = "tableProfitPct", amountKey = "tableProfitAmount" }
+    local ORANGE = { 1, 0.6, 0.2 }
+    -- 150 typed: saved as 100, snapped
+    s.tableInvestPct, invest.pctSnapped = 100, 100
+    H.eq(FM.TableBudgetSnapped(invest, "pct"), true, "150 typed: 100 in orange")
+    H.same({ FM.TableBudgetColor(invest, "pct") }, ORANGE, "the orange of the AddOns' warnings")
+    H.eq(FM.TABLE_SNAP_LINE, "At most 100% of your gold: tick 'Allow picks budget over current gold' in the settings (/fm options) for more.",
+        "the tooltip's line")
+    -- the next change: 95 typed, nothing snapped
+    s.tableInvestPct, invest.pctSnapped = 95, nil
+    H.eq(FM.TableBudgetSnapped(invest, "pct"), false, "95 stays 95, white")
+    H.same({ FM.TableBudgetColor(invest, "pct") }, { 1, 1, 1 }, "white")
+    -- the setting turned on: 100 is no longer the most
+    s.tableInvestPct, invest.pctSnapped, s.tablePicksOverGold = 100, 100, true
+    H.eq(FM.TableBudgetSnapped(invest, "pct"), false, "with the setting 100 is no snapped value")
+    s.tablePicksOverGold = false
+    -- an amount typed above your gold: your 10g, orange
+    s.tableInvestManual, s.tableInvestAmount, invest.amountSnapped = true, 10 * G, 10 * G
+    H.eq(FM.TableBudgetGold(), 10 * G, "the most an amount may be: your gold")
+    H.eq(FM.TableBudgetSnapped(invest, "amount"), true, "snapped to your 10g: orange")
+    invest.amountSnapped = nil
+    H.eq(FM.TableBudgetSnapped(invest, "amount"), false, "the next change: white")
+    -- an amount above your gold now (your gold fell since): the plan caps it, orange while it counts
+    s.tableInvestAmount = 15 * G
+    H.eq(FM.TableBudgetSnapped(invest, "amount"), true, "15g with 10g of gold: capped, orange")
+    s.tableInvestManual = false
+    H.eq(FM.TableBudgetSnapped(invest, "amount"), false, "its box unchecked: it does not count, white")
+    s.tablePicksOverGold, s.tableInvestManual = true, true
+    H.eq(FM.TableBudgetGold(), nil, "with the setting any amount")
+    H.eq(FM.TableBudgetSnapped(invest, "amount"), false, "and nothing capped")
+    -- Profit's pair never snaps
+    profit.pctSnapped = 999
+    H.eq(FM.TableBudgetSnapped(profit, "pct"), false, "Profit: no snap")
 end)

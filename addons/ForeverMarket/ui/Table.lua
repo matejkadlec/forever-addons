@@ -143,12 +143,12 @@ local function IconText(key)
     return icon and ("|T" .. icon .. ":16:16|t ") or ""
 end
 
+-- The color of an item's name: its quality from the client, else the one saved when it was last known (FRV-275,
+-- core/Store.lua FM.ItemQuality), else white until the client has loaded it (the rows are drawn again then)
 local function QualityColor(key)
-    local id = ItemID(key)
-    if not (id and C_Item and C_Item.GetItemQualityByID) then return WHITE end
-    local ok, quality = pcall(C_Item.GetItemQualityByID, id)
-    if not ok or type(quality) ~= "number" then return WHITE end
-    if C_Item.GetItemQualityColor then
+    local quality = type(key) == "string" and FM.ItemQuality and FM.ItemQuality(key)
+    if type(quality) ~= "number" then return WHITE end
+    if C_Item and C_Item.GetItemQualityColor then
         local ok2, _, _, _, hex = pcall(C_Item.GetItemQualityColor, quality)
         if ok2 and type(hex) == "string" then return "|c" .. hex end
     end
@@ -343,30 +343,35 @@ local VENDOR_COLUMNS = {
     { title = "Vendor", width = 220, align = "LEFT", text = VendorCell, sort = function(r) return r.offer and NoCoords(r.offer.where) or "" end }
 }
 
--- Flip (FRV-135): one row per flip the rule finds (FM.FlipRule), the action in plain words. A row whose prices are old
--- for its strategy (FM.FlipStale: 15 minutes Underpriced, an hour a Dip) is grey with "prices from 18:52" (Render)
+-- Flip (FRV-135, FRV-279): one row per flip the rule finds (FM.FlipRule), the action in plain words. A row whose prices
+-- are old for its strategy (FM.FlipStale: 15 minutes Underpriced and Buy-out, an hour a Dip) is grey with "prices from
+-- 18:52" (Render)
 local FLIP_COLUMNS = {
     { title = "Item", width = 214, align = "LEFT", text = function(r)
         local stale, _, at = FM.FlipStale(r)
         return NameCell(r) .. (stale and at and (GREY .. "  prices from " .. date("%H:%M", at) .. "|r") or "")
     end, sort = function(r) return Name(r.key) end },
-    { title = "Strategy", tip = "Strategy: Underpriced = cheap listings under the price that stays, bought and listed again now; Dip = the whole market is under its usual price: buy now, list once the price is back. The two the backtest kept (FRV-137).",
+    { title = "Strategy", tip = "Strategy: Underpriced = cheap listings under the price that stays, bought and listed again now; Buy-out = the whole market is under its usual price and every unit under your list price fits two listings: buy them all, list now; Dip = the whole market is under its usual price: buy one listing's worth now, list once the price is back. The three the backtests kept (FRV-137, FRV-274).",
         width = 86, align = "LEFT", text = function(r) return r.strategy or "?" end, sort = function(r) return r.strategy or "" end },
     { title = "Buy", tip = "Buy: the units to buy and the price to buy up to (every listing of others up to it).", width = 150,
         text = function(r) return Count(r.units) .. GREY .. " up to|r " .. Money(r.top) end, sort = function(r) return r.cost end },
-    { title = "List at", tip = "List at: the price to list them at, now for 8h (Underpriced: just under the cheapest listing that stays) or once the price is back (Dip, the hours estimated).",
+    { title = "List at", tip = "List at: the price to list them at, now for 8h (Underpriced and Buy-out: just under the cheapest listing that stays) or once the price is back (Dip, the hours estimated from the units of others under it).",
         width = 144, text = function(r)
             return Money(r.sell) .. GREY .. (r.kind == "dip" and string_format("  wait ~%dh", r.hours or 0) or "  now, 8h") .. "|r"
         end, sort = function(r) return r.sell end },
-    { title = "Sells", tip = "Sells: the chance it sells in that time: an Underpriced listing sells about 75% of an item's units in 8h (40% of a commodity's); a Dip, how often the price was back within a day in the backtest.",
+    { title = "Sells", tip = "Sells: the chance it sells in that time: a listing sells about 75% of an item's units in 8h (40% of a commodity's), a Buy-out over one listing that share of one listing; a Dip, how often the price was back within a day in the backtest.",
         width = 110, text = function(r)
             if r.kind == "dip" then return string_format("%d%% back in a day", math_floor((r.p24 or 0) * 100 + 0.5)) end
+            -- a buy over one listing (FRV-279): the rest counts at half the list price
+            if r.batch and r.units > r.batch then
+                return string_format("%d%% of one listing (%s) in 8h", math_floor((r.chance or 0) * 100 + 0.5), Count(r.batch))
+            end
             return string_format("%d%% in 8h", math_floor((r.chance or 0) * 100 + 0.5))
         end, sort = function(r) return r.kind == "dip" and r.p24 or r.chance end },
     -- the expected profit; the sort counts a Dip's wait (FM.FlipRule's score: expected x 8 / (8 + the hours))
     { title = "Profit", tip = "Profit: the expected profit of the whole flip after the 5% AH cut: what sells in the listing's time, the rest listed again at 85% with its deposit lost. Sorted by profit per 8 hours: a Dip's wait counts.",
         width = 76, text = function(r) return P1g(r.expected) end, sort = function(r) return r.score end, default = true },
-    { title = "Worst", tip = "Worst: nothing sells in time (Underpriced) or the price does not come back (Dip): sold later at 85%, the deposit lost.",
+    { title = "Worst", tip = "Worst: nothing sells in time (Underpriced, Buy-out) or the price does not come back (Dip): sold later at 85%, the deposit lost.",
         width = 76, text = function(r) return P1g(r.worst) end, sort = function(r) return r.worst end },
     { title = "Gold", tip = "Gold: what the buy costs.", width = 76, text = function(r) return Money(r.cost) end,
         sort = function(r) return r.cost end },
@@ -413,7 +418,7 @@ local function PickKind(p)
 end
 
 local RANK_TIP = "#: the pick's place in the plan, by its expected profit per gold it needs (a pick needing less than a quarter of one pick's share counts as needing that quarter)."
-local INVEST_TIP = "Invest: the gold the pick needs now: what you buy on the AH and at vendors, plus a recipe or tool it still needs."
+local INVEST_TIP = "Invest: the gold the pick needs now: what you buy on the AH and at vendors, plus a recipe or tool it still needs. The deposit of its listing comes on top (its tooltip)."
 local EXPECTED_TIP = "Expected: the profit of one 8h listing of the pick's units at its confidence: about 75% of an item's listing sells (40% of a commodity's), what doesn't sell loses its deposit. A Craft and wait or Stock, wait pick lists later, once the price is back."
 local AMOUNT_TIP = "Amount: what the pick makes (a craft's \"make N\") or buys (a vendor resell, a flip). Click the number, type yours and press Enter: the pick takes it by the plan's rules (its steps, Invest and Expected follow) and keeps its place, and the rest of the plan is made again around it with what is left of the budget. It may be more than the room on the AH, the pick's share of the gold or what earns your minimum profit (the icon after Expected says so). Set on a pick out of scope, it stays there and changes nothing. Empty it and press Enter for the plan's own number; with Keep edits on, new plans keep your numbers. A Stock pick shows the units you list, a recipe to learn none."
 local CONF_TIP = "Conf.: how far the numbers can be trusted: buyer counts estimated from older records, little price history, listings far above the usual price, days of stock listed by others, estimated prices, few units of a material at its price. The row tooltip says what lowered it."
@@ -903,14 +908,14 @@ local function BuildRows(tab, lookup)
     local lo, hi
     if hideOutliers then lo, hi = Fences(source) end
     if not lookup then view.outliers = 0 end
-    -- recipes still to learn: the tab's filters (its own or the global ones, FRV-89) set how far above your skill
-    -- and your character level they may go (FRV-91); Picks applies its filters in its plan (trade/Picks.lua)
+    -- recipes still to learn: the tab's filters (FRV-89) set how far above your skill and your character level they
+    -- may go (FRV-91); Picks applies its filters in its plan (trade/Picks.lua)
     local filters, maxLevel = nil, math.huge
     if tab.crafts or tab.learn then
         filters = FM.TableFilters(tab.id)
         maxLevel = select(2, FM.RecipeLimits(filters, 0, FM.PlayerLevel()))
     end
-    -- Flip: Exclude dip flips of the set the tab uses (its own or the global one, FRV-259, on by default)
+    -- Flip: Exclude dip flips of its filters (FRV-259, on by default)
     local noDip = tab.id == "flips" and FM.TableFilters("flips").noDip == true
     for _, row in ipairs(source) do
         local keep = true
@@ -947,6 +952,9 @@ local function BuildRows(tab, lookup)
             end
             -- ignored items show only in the Ignored tab (FRV-83), a favorite too
             if keep and not tab.ignored and FM.IsExcluded(row.key) then keep = false end
+            -- Rarities of Craft, Vendor and Flip (FRV-278): the crafted or resold item's quality; Picks applies its own in
+            -- its plan (a pick you set stays)
+            if keep and not tab.picks and FM.TableRarityHidden(tab.id, row.key) then keep = false end
             -- a flip pick hidden just now (FRV-193): gone at once, before the plan made again without it is shown
             if keep and tab.picks and row.hiddenNow then keep = false end
             -- Upgrades: the name with its suffix ("... of the Monkey"), not the item ID's base name
@@ -1273,9 +1281,9 @@ local function VendorTooltip(row)
     MarketLines(row)
 end
 
--- The Flip tab's row tooltip (FRV-135): what to do, then why (the usual price and its two parts, the price now, the
--- ladder's cheap levels and the wall, the buyers and the batch, the units listed), the backtest's line of its strategy
--- and kind, the market
+-- The Flip tab's row tooltip (FRV-135, FRV-279): what to do, then why (the usual price and its two parts, the price now,
+-- the ladder's cheap levels and the wall, what stays under the list price, the buyers and the batch, the units listed),
+-- the backtest's line of its strategy and kind, the market
 local function FlipTooltip(row)
     local dip = row.kind == "dip"
     local pct = function(x) return math_floor((x or 0) * 100 + 0.5) end
@@ -1289,10 +1297,16 @@ local function FlipTooltip(row)
     else
         -- the cheapest listing of others that stays after the buy (FRV-172: the list price is just under it)
         Line("List at", Money(row.sell) .. GREY .. "  now, 8h;  " .. FM.FlipNextText(row) .. "|r")
-        -- why it lists under the cheapest listing that stays: the cap
+        -- why it lists under the cheapest listing that stays: the cap (a Buy-out: or the Dip's target)
         local capText = FM.FlipCapText and FM.FlipCapText(row)
         if capText then Note(capText) end
-        Line("Sells", string_format("about %d%% in 8h", pct(row.chance)))
+        -- a buy over one listing (a Buy-out, FRV-279): the share of one listing, the rest at half the list price
+        if row.batch and row.units > row.batch then
+            Line("Sells", string_format("about %d%% of one listing (%s) in 8h; the rest counts at half the list price",
+                pct(row.chance), Count(row.batch)))
+        else
+            Line("Sells", string_format("about %d%% in 8h", pct(row.chance)))
+        end
     end
     Line("Expected profit", P1g(row.expected))
     Line("Worst case", P1g(row.worst) .. GREY .. (dip and "  the price does not come back: sold near today's"
@@ -1301,10 +1315,18 @@ local function FlipTooltip(row)
     Header("Why")
     Line("Usual price", Money(row.usual) .. GREY .. "  the lower of 72h " .. Money(row.u72) .. GREY .. " and 8 days "
         .. (row.u8d and Money(row.u8d) or "?") .. "|r")
-    local now = dip and row.rp or row.top
+    local inDip = row.kind ~= "under" -- a Buy-out and a Dip: the whole market under its usual price
+    local now = inDip and row.rp or row.top
     if now and row.usual and row.usual > 0 then
-        Line(dip and "Price now" or "Cheap units", Money(now) .. GREY .. string_format("  %d%% under usual%s|r",
-            pct(1 - now / row.usual), dip and "" or string_format(", the wall at %s", FM.FormatMoney(row.wall or 0))))
+        Line(inDip and "Price now" or "Cheap units", Money(now) .. GREY .. string_format("  %d%% under usual%s|r",
+            pct(1 - now / row.usual), inDip and "" or string_format(", the wall at %s", FM.FormatMoney(row.wall or 0))))
+    end
+    -- what stays of others under the list price (FRV-279): none for a Buy-out, a Dip's depth with its hours of buyers
+    if row.kind == "buyout" then
+        Line("Under your price", string_format("none of others: all %s are bought", Count(row.units)))
+    elseif dip then
+        Line("Under your price", string_format("%s of others (about %dh of buyers)", Count(row.depth or 0),
+            math_floor((row.depthHours or 0) + 0.5)))
     end
     Line("Buyers", string_format("%s a day; one listing sells %s", Count(row.buyers or 0), Count(row.batch or 0)))
     Line("Listed", string_format("%s by others; 2 days of buyers are %s", Count(row.listed or 0), Count(2 * (row.buyers or 0))))
@@ -1321,7 +1343,7 @@ local function FlipTooltip(row)
     if stale and at then
         Note(string_format("Prices from %s: %s. A click searches the AH; a new scan brings the row back.", date("%H:%M", at),
             dip and "a dip's buy was still there an hour on in half the backtest's rows"
-            or "the cheap units of an Underpriced row were gone within the hour in 86% of the backtest's rows"), ORANGE)
+            or "the cheap units of a flip listed now were gone within the hour in 86% of the backtest's rows"), ORANGE)
     else
         Note("Cheap listings go fast: the deep scan saw them minutes ago. A click searches the AH; a Flip pick waits for such a search to confirm it.", ORANGE)
     end
@@ -1792,8 +1814,10 @@ end
 
 -- What a click searches at the AH: only what you would buy there (FRV-79, trade/Picks.lua FM.ShoppingList): a
 -- pick its plan's AH purchases, a craft or recipe its AH materials (never the item), a flip, a vendor resell or
--- an item without a craft the item itself
+-- an item without a craft the item itself; an Upgrades or gear row (one variant of its item) with the name it shows,
+-- its random suffix too ("Engraved Pauldrons of Power"), so Auctionator's exact search finds it (FRV-271)
 local function ShoppingList(row)
+    if CurrentTab().upgrades and type(row.key) == "string" then return { { key = row.key, name = row.name } } end
     local tab, src = RowSource(row.stepsOf or row)
     if tab and tab.picks then return FM.ShoppingList("pick", src) end
     if tab and (tab.crafts or tab.learn) and src.craft then return FM.ShoppingList("craft", src) end
@@ -2120,28 +2144,25 @@ function FM.TextCheck(parent, label, font)
     return c
 end
 
-local function Check(parent, label, x)
-    local c = FM.TextCheck(parent, label)
-    c.label:SetPoint("LEFT", parent, "TOPLEFT", x, FILTER_Y - 10)
-    return c
-end
-
--- Filter row of Picks, Craft, Flip and Learn: "Filters", "Global filters" and "Use global filters [ ]" right of the search
--- box (FRV-89); the shown buttons line up from Refresh to the left, so nothing floats in the middle
+-- Filter row of Picks, Craft, Flip and Learn: "Filters" right of the search box (FRV-89), Rarities right of it on Picks,
+-- Craft and Flip (FRV-278; on Vendor right of the search box), then Continent and Zone on Picks and Vendor; the
+-- profession dropdown and the other buttons line up from Refresh to the left, so nothing floats in the middle
 local function LayoutFilters(f)
     f.filtersButton:ClearAllPoints()
     f.filtersButton:SetPoint("LEFT", f.search, "RIGHT", 12, 0)
-    f.globalButton:ClearAllPoints()
-    f.globalButton:SetPoint("LEFT", f.filtersButton, "RIGHT", 4, 0)
     -- Favorites has no filters: its search button takes their place
     f.searchAll:ClearAllPoints()
     f.searchAll:SetPoint("LEFT", f.search, "RIGHT", 12, 0)
-    f.useGlobal.label:ClearAllPoints()
-    f.useGlobal.label:SetPoint("LEFT", f.globalButton, "RIGHT", 12, 0)
-    -- Continent and Zone (FRV-99): right of "Use global filters" on Picks, right of the search box on Vendor
+    f.rarities:ClearAllPoints()
+    if f.filtersButton:IsShown() then
+        f.rarities:SetPoint("LEFT", f.filtersButton, "RIGHT", 8, 0)
+    else
+        f.rarities:SetPoint("LEFT", f.search, "RIGHT", 14, 0)
+    end
+    -- Continent and Zone (FRV-99): right of Rarities on Picks and Vendor
     f.continent:ClearAllPoints()
-    if f.useGlobal:IsShown() then
-        f.continent:SetPoint("LEFT", f.useGlobal, "RIGHT", 12, 0)
+    if f.rarities:IsShown() then
+        f.continent:SetPoint("LEFT", f.rarities, "RIGHT", 12, 0)
     else
         f.continent:SetPoint("LEFT", f.search, "RIGHT", 14, 0)
     end
@@ -2151,7 +2172,7 @@ local function LayoutFilters(f)
         f.prof:ClearAllPoints()
         f.prof:SetPoint("RIGHT", f.refresh, "LEFT", -10, 0)
     end
-    -- Upgrades: Level, Rarities, Slots, Spec, Best per slot right of the search box (ui/Upgrades.lua)
+    -- Upgrades: Level, Rarities, Slots, Spec, Upgrade, BIS, Owned right of the search box (ui/Upgrades.lua)
     if FM.UpgradesLayoutFilters then FM.UpgradesLayoutFilters(f) end
 end
 
@@ -2180,9 +2201,9 @@ local function FlipStaleText(tab)
     if not last then return nil end
     local age = FM.Now() - last
     if age < FLIP_STALE then return nil end
-    -- FRV-135: Underpriced rows are old after 15 minutes, Dip rows after an hour (FM.FlipStale)
+    -- FRV-135: Underpriced and Buy-out rows are old after 15 minutes, Dip rows after an hour (FM.FlipStale)
     return ORANGE .. "Prices are " .. Age(age) .. " old (from " .. date("%H:%M", last) .. "): "
-        .. (age < FM.FLIP.STALE.dip and "Underpriced rows grey, their cheap listings are probably gone|r"
+        .. (age < FM.FLIP.STALE.dip and "Underpriced and Buy-out rows grey, their cheap listings are probably gone|r"
         or "every row grey, the cheap listings are probably gone|r")
 end
 
@@ -2306,16 +2327,16 @@ local function StatusText()
 end
 
 -- What of a tab waits for Shift (FRV-186): the elements of the "shift" kind it shows (the search box on every tab,
--- Picks' budget row, Amount inputs and lock, the Use global filters checkbox of Picks, Craft, Flip and Learn, the place
--- dropdowns of Vendor and Picks)
+-- Picks' budget row, Amount inputs and checkboxes, the Rarities dropdown of Picks, Craft, Vendor and Flip (FRV-278), the
+-- place dropdowns of Vendor and Picks)
 local function ShiftHint(tab)
-    -- Upgrades: the search box and the Level boxes, Rarities, Slots and Spec, Best per slot (FRV-203, FRV-205)
+    -- Upgrades: the search box and the Level boxes, Rarities, Slots and Spec, Upgrade, BIS and Owned (FRV-203, FRV-244)
     -- Favorites and Ignored: the search box and the Marketplace / Gear dropdown (FRV-207), in both views
     if tab.favs then return "  ·  hold Shift over the search box and the dropdown for their tips" end
     if tab.picks or tab.upgrades then return "  ·  hold Shift over inputs, dropdowns and checkboxes for their tips" end
     if tab.sell then return "  ·  hold Shift over inputs and the dropdown for their tips" end -- the post bar (FRV-50)
-    -- Craft, Learn and Flip (FRV-259): the search box and Use global filters
-    if tab.crafts or tab.learn or tab.id == "flips" then return "  ·  hold Shift over inputs and checkboxes for their tips" end
+    -- Craft and Flip: the search box and Rarities (FRV-278); Learn: the search box alone (FRV-277: no Use global filters)
+    if tab.crafts or tab.id == "flips" then return "  ·  hold Shift over the search box and Rarities for their tips" end
     if tab.id == "vendor" then return "  ·  hold Shift over inputs and dropdowns for their tips" end
     return "  ·  hold Shift over the search box for its tip"
 end
@@ -2383,30 +2404,34 @@ local function FooterText(total, short, tab)
         text = text .. (short and "  ·  circulated in the last 3 days, sold at most at the usual price"
             or "  ·  only items that circulated in the last 3 days, sold at most at the usual price")
     elseif tab.id == "flips" and FM.TableFilters("flips").noDip == true then
-        -- Exclude dip flips (FRV-259): the Dip rows are hidden
-        text = text .. (short and "  ·  Underpriced: relist now; dips hidden (Filters)"
-            or "  ·  Underpriced: cheap listings relisted now under the one that stays; dip flips hidden (Exclude dip flips, Filters)")
+        -- Exclude dip flips (FRV-259): the Dip rows, the flips that wait for the price, are hidden; a Buy-out lists now
+        text = text .. (short and "  ·  Underpriced, Buy-out: relist now; flips that wait hidden (Filters)"
+            or "  ·  Underpriced, Buy-out: bought and relisted now under what stays; flips that wait for the price hidden (Exclude dip flips, Filters)")
     elseif tab.id == "flips" then
-        text = text .. (short and "  ·  Underpriced: relist now; Dip: list once the price is back"
-            or "  ·  Underpriced: cheap listings relisted now under the one that stays; Dip: bought in a dip, listed once the price is back")
+        text = text .. (short and "  ·  Underpriced, Buy-out: relist now; Dip: list once the price is back"
+            or "  ·  Underpriced, Buy-out: bought and relisted now under what stays; Dip: bought in a dip, listed once the price is back")
     elseif tab.learn then
         text = text .. "  ·  every recipe you can still learn, losing ones too  ·  7 days = usual prices"
     elseif tab.sell then
         -- "1-20 of 34 items  ·  your bags; ..." (FRV-50)
         text = text .. (total == 1 and " item" or " items") .. (FM.SellFooterNote and FM.SellFooterNote(short) or "")
     elseif tab.upgrades then
-        -- "1-20 of 214 upgrades  ·  scored with Pawn's scale Hunter: Marksmanship" (FRV-203)
-        text = text .. (total == 1 and " upgrade" or " upgrades") .. (FM.UpgradesFooterNote and FM.UpgradesFooterNote(short) or "")
+        -- "1-20 of 214 upgrades  ·  scored with Pawn's scale Hunter: Marksmanship" (FRV-203); "items" while Upgrade is
+        -- unchecked: the gear that is no upgrade is listed too (FRV-244)
+        local items = FM.UpgradesOnlyOn and not FM.UpgradesOnlyOn()
+        text = text .. (items and (total == 1 and " item" or " items") or (total == 1 and " upgrade" or " upgrades"))
+            .. (FM.UpgradesFooterNote and FM.UpgradesFooterNote(short) or "")
     end
-    return GREY .. text .. hint .. "|r"
+    -- the qualities Rarities hides on Picks, Craft, Vendor and Flip (FRV-278): "  ·  Common hidden", before the hint
+    return GREY .. text .. FM.TableRaritiesNote(tab.id) .. hint .. "|r"
 end
 -- the footer of the tab shown, or of the tab with that id
 function FM.TableFooterText(total, short, tabId)
     return FooterText(total, short, tabId and TAB_BY_ID[tabId] or nil)
 end
 
--- The plan's budget (FRV-95): "75% of your gold = 12g 40s", "20g (set manually)", "14g 88s (20g set manually, capped
--- at 90% of your gold)"; short (the summary line): "14g 88s (capped at 90% of your gold)". Both checked (FRV-126):
+-- The plan's budget (FRV-95): "75% of your gold = 12g 40s", "20g (set manually)", "16g 53s (20g set manually, capped
+-- at your gold)"; short (the summary line): "16g 53s (capped at your gold)" (at 90% of it until 1.75, FRV-250). Both checked (FRV-126):
 -- "12g 40s: 75% of your gold = 12g 40s and 20g set manually, the smaller one"; short "12g 40s (75% and 20g, the smaller)"
 local function BudgetText(funds, short)
     if funds.mode == "both" then
@@ -2421,8 +2446,8 @@ local function BudgetText(funds, short)
     end
     if funds.mode == "manual" then
         if funds.capped then
-            if short then return Money(funds.budget) .. " (capped at 90% of your gold)" end
-            return Money(funds.budget) .. " (" .. Money(funds.amount) .. " set manually, capped at 90% of your gold)"
+            if short then return Money(funds.budget) .. " (capped at your gold)" end
+            return Money(funds.budget) .. " (" .. Money(funds.amount) .. " set manually, capped at your gold)"
         end
         return Money(funds.budget) .. " (set manually)"
     end
@@ -2444,6 +2469,76 @@ local SHORT_TIP = {
     none = "No other candidate is a pick with these parameters.",
 }
 
+-- A dynamic count (FRV-268, trade.pickDynamic): why the plan has this many picks (trade.pickCountWhy from
+-- FM.PicksCount, or FRV-133's codes when the plan itself found fewer than the count), the line's text and its tooltip;
+-- the Picks input's tooltip while it is greyed. On FM: this file's main chunk and the window's function are at Lua's
+-- limit of 200 locals
+FM.PICKS_COUNT_UI = {
+    text = { all = "every good candidate is in", gold = "they use the budget", small = "one more would add under 5%",
+        spread = "spread, not all into one pick", most = "the most a plan has" },
+    tip = {
+        all = "Every candidate that is a pick with these parameters is in the plan.",
+        gold = "These picks take the plan's gold. One more pick would only take gold from them: the plan would not earn more.",
+        small = "Gold is left, but the next candidate would add under 5% of the plan's expected profit: too small for a place. It is listed under \"Also good, but out of scope\".",
+        spread = "One pick could take most of the budget. The gold is spread over up to 3 picks while the others earn about half as much per gold or more: no single item decides the plan.",
+        most = "A plan has at most 12 picks.",
+    },
+    slotsTip = { "Picks count is currently set dynamically.", "Disable dynamic picks count in settings",
+        "to be able to set it manually." },
+}
+-- The line's and the tooltip's text for a reason code (nil: none to name)
+function FM.PICKS_COUNT_UI.Text(why, n)
+    if why == "gold" and n == 1 then return "it uses the budget" end
+    return FM.PICKS_COUNT_UI.text[why] or SHORT_TEXT[why]
+end
+function FM.PICKS_COUNT_UI.Tip(why)
+    return FM.PICKS_COUNT_UI.tip[why] or SHORT_TIP[why]
+end
+-- The Picks input's tooltip kind (FM.TableTip): "hover" while the count is dynamic (its three lines, no Shift: it is
+-- greyed), else "shift" with its own tooltip
+function FM.PICKS_COUNT_UI.Kind()
+    return FM.PicksDynamic and FM.PicksDynamic() and "hover" or "shift"
+end
+FM.TablePicksTipKind = FM.PICKS_COUNT_UI.Kind -- for the tests
+-- FRV-282: the picks of the plan before that this plan dropped (trade.pickLeft): how many, and why in one line for the
+-- summary's tooltip: "1 pick left the plan: Scroll: Sthenic Lunate, its cheap listings are gone: ...", "3 picks left
+-- the plan: <their reason>", or "each for its own reason" (the lines under it name them)
+function FM.PICKS_COUNT_UI.Left(trade)
+    local left = type(trade) == "table" and type(trade.pickLeft) == "table" and trade.pickLeft or nil
+    if not (left and left[1]) then return 0, nil end
+    local n, same = #left, left[1].why
+    for _, e in ipairs(left) do
+        if e.why ~= same then same = nil break end
+    end
+    local head = string_format("%d pick%s left the plan", n, n == 1 and "" or "s")
+    if n == 1 then return n, string_format("%s: %s, %s", head, FM.GetName(left[1].key) or left[1].key, tostring(left[1].why)) end
+    return n, head .. ": " .. (same or "each for its own reason")
+end
+-- The plan's picks that took the gold of its empty places (FRV-243, trade.pickWide.got): how many, for the line
+function FM.PICKS_COUNT_UI.Wide(trade)
+    local n = 0
+    for _ in pairs(type(trade.pickWide) == "table" and trade.pickWide.got or {}) do n = n + 1 end
+    return n
+end
+-- The Picks input as the setting wants it: greyed with the plan's number of picks (empty without a plan) while the
+-- count is dynamic, its cover over it carrying the tooltip (a disabled edit box may get no OnEnter); else yours
+function FM.PICKS_COUNT_UI.Refresh(frame, s)
+    local box, cover = frame.slots, frame.slotsCover
+    if FM.PicksDynamic and FM.PicksDynamic() then
+        if box:HasFocus() then box:ClearFocus() end
+        local trade = FM.trade
+        box:SetText(trade and trade.picks and tostring(trade.pickPlan or 0) or "")
+        box:SetEnabled(false)
+        box:SetAlpha(0.45)
+        if cover then cover:Show() end
+    else
+        box:SetEnabled(true)
+        box:SetAlpha(1)
+        if cover then cover:Hide() end
+        if not box:HasFocus() then box:SetText(tostring(s.tableInvestPicks or 3)) end
+    end
+end
+
 -- Picks, above the header: "Gold: 16g 53s  ·  Budget: 75% of your gold = 12g 40s  ·  Profit: 10%:   3 of 5 picks
 -- (nothing else earns enough after these)  ·  needs 9g 80s  ·  expected +1g 64s" (a plan made before 1.35 has no
 -- budget: "Plan for your 10g 22s"; one before FRV-126 no Profit; a plan that fills its slots: "5 picks"). The line
@@ -2463,12 +2558,22 @@ local function PickSummary(short)
         and string_format("%s (%d%%)", Money(funds.budget), funds.pct or 0) or BudgetText(funds, true))
     local text = (funds and ("Gold: " .. GoldText(funds) .. sep .. "Budget: " .. budget .. over)
         or ("Plan for your " .. Money(trade.pickGold) .. over)) .. profit .. ":   "
-    if n == 0 then return text .. GREY .. "no pick fits these parameters now|r" end
+    -- FRV-282: picks the plan before had and this one dropped, never silently (why: the tooltip)
+    local nLeft = FM.PICKS_COUNT_UI.Left(trade)
+    local leftText = nLeft > 0 and (sep .. ORANGE .. string_format("%d left the plan", nLeft) .. "|r") or ""
+    if n == 0 then return text .. GREY .. "no pick fits these parameters now|r" .. leftText end
     local count = string_format("%d pick%s", n, n == 1 and "" or "s")
-    if trade.pickShort and trade.pickSlots and n < trade.pickSlots then
-        count = string_format("%d of %d picks", n, trade.pickSlots) .. GREY .. " (" .. (SHORT_TEXT[trade.pickShort] or trade.pickShort) .. ")|r"
+    -- FRV-243: picks that took the gold of the empty places, named in the tooltip
+    local wide = FM.PICKS_COUNT_UI.Wide(trade)
+    wide = wide > 0 and string_format("; %d with the empty places' gold", wide) or ""
+    if trade.pickDynamic then
+        -- a dynamic count (FRV-268): "N picks (why)", never "n of Y"
+        local why = FM.PICKS_COUNT_UI.Text(trade.pickCountWhy, n)
+        if why then count = count .. GREY .. " (" .. why .. wide .. ")|r" end
+    elseif trade.pickShort and trade.pickSlots and n < trade.pickSlots then
+        count = string_format("%d of %d picks", n, trade.pickSlots) .. GREY .. " (" .. (SHORT_TEXT[trade.pickShort] or trade.pickShort) .. wide .. ")|r"
     end
-    return text .. count .. sep .. "needs " .. Money(trade.pickNeed) .. sep .. "expected " .. P1g(trade.pickExpected)
+    return text .. count .. sep .. "needs " .. Money(trade.pickNeed) .. sep .. "expected " .. P1g(trade.pickExpected) .. leftText
 end
 FM.TablePickSummary = PickSummary -- for the tests
 
@@ -2476,6 +2581,36 @@ FM.TablePickSummary = PickSummary -- for the tests
 local function ProfitTooltip(rule)
     if not (rule and FM.PicksProfitText) then return end
     GameTooltip:AddDoubleLine("Minimum profit", FM.PicksProfitText(rule, nil, "line"), 1, 0.82, 0, 1, 1, 1)
+end
+
+-- The Invest pair's values snapped to the most (FRV-250): a % typed above 100 (999 with Allow picks budget over current
+-- gold) is the most, an amount typed above your gold is your gold; each shows in orange until the next change of its
+-- box, an amount also while it is above your gold now (the plan caps it). FM fields: the file is at Lua's 200 locals
+FM.TABLE_SNAP_LINE = "At most 100% of your gold: tick 'Allow picks budget over current gold' in the settings (" .. FM.SLASH_COMMAND .. " options) for more."
+
+-- The most an amount set by hand may be: your gold as the plan counts it, nil with Allow picks budget over current gold
+function FM.TableBudgetGold()
+    if not FM.PicksGold or Settings().tablePicksOverGold == true then return nil end
+    return math_floor(tonumber((FM.PicksGold(FM.TableFilters("picks").allGold))) or 0)
+end
+
+-- Whether a pair's % ("pct") or amount ("amount") shows snapped
+function FM.TableBudgetSnapped(w, which)
+    if not (w and w.snaps) then return false end
+    local s = Settings()
+    if which == "pct" then
+        return w.pctSnapped ~= nil and tonumber(s[w.pctKey]) == w.pctSnapped and FM.PicksPctMax and FM.PicksPctMax() == w.pctSnapped
+    end
+    local amount = tonumber(s[w.amountKey]) or 0
+    if w.amountSnapped ~= nil and amount == w.amountSnapped and s.tablePicksOverGold ~= true then return true end
+    local gold = FM.TableBudgetGold()
+    return gold ~= nil and s.tableInvestManual == true and amount > gold
+end
+
+-- A budget box's text color: orange while snapped (the AddOns' warning color, ORANGE), else white
+function FM.TableBudgetColor(w, which)
+    if FM.TableBudgetSnapped(w, which) then return 1, 0.6, 0.2 end
+    return 1, 1, 1
 end
 
 -- The budget in a tooltip (the summary line and the budget row): which budget, whose gold, each character's with
@@ -2495,7 +2630,7 @@ local function BudgetTooltip(funds, title)
             or "Both checked, Both must apply (settings panel): the plan stays within both budgets, the smaller one.", 0.6, 0.6, 0.6, true)
     end
     if funds.capped then
-        GameTooltip:AddLine("The amount set is more than 90% of your gold: the plan uses 90% (the rest pays deposits). Allow picks budget over current gold (settings panel) lifts the cap.", 1, 0.6, 0.2, true)
+        GameTooltip:AddLine("The amount set is more than your gold: the plan uses your gold. Allow picks budget over current gold (settings panel) lifts the cap.", 1, 0.6, 0.2, true)
     elseif funds.over and funds.budget > funds.cap then
         GameTooltip:AddLine("Allow picks budget over current gold is on: the plan is sized as if you had this gold.", 1, 0.6, 0.2, true)
     end
@@ -2651,7 +2786,7 @@ local GRAPH_GEO = { x = 14, y = FILTER_Y - 30, w = W - 28, h = H + FILTER_Y - 30
 local function RenderGraph(tab)
     for _, header in ipairs(frame.headers) do header:Hide() end
     for _, button in ipairs(frame.rows) do button:Hide() end
-    for _, w in ipairs({ frame.filtersButton, frame.globalButton, frame.useGlobal, frame.useGlobal.label, frame.prof,
+    for _, w in ipairs({ frame.filtersButton, frame.rarities, frame.prof,
         frame.budget, frame.summaryZone, frame.empty, frame.summary, frame.autoRefresh, frame.autoRefresh.label, frame.keepEdits,
         frame.keepEdits.label, frame.searchAll,
         frame.continent, frame.zone, frame.hiddenPicks }) do
@@ -2788,15 +2923,12 @@ Render = function()
         status:SetShown(statusKind ~= nil)
     end
     TAB_STRIP.Select(frame)
-    -- the filters of Picks, Craft, Flip (FRV-259) and Learn (FRV-89): its own ("Filters") or the global ones ("Global
-    -- filters"), the button of the set it does not use greyed out
+    -- the filters of Picks, Craft, Flip (FRV-259) and Learn (FRV-89): each tab its own ("Filters"; FRV-277)
     local filterTab = (tab.crafts or tab.picks or tab.learn or tab.id == "flips") and true or false
-    local useGlobal = filterTab and FM.UsesGlobalFilters(tab.id)
-    for _, w in ipairs({ frame.filtersButton, frame.globalButton, frame.useGlobal, frame.useGlobal.label }) do w:SetShown(filterTab) end
-    frame.filtersButton:SetEnabled(filterTab and not useGlobal)
-    frame.globalButton:SetEnabled(useGlobal and true or false)
-    frame.useGlobal:SetChecked(useGlobal and true or false)
+    frame.filtersButton:SetShown(filterTab)
     if FM.FiltersDialogSync then FM.FiltersDialogSync(filterTab and tab.id or nil) end
+    -- Rarities of Picks, Craft, Vendor and Flip (FRV-278): each tab its own selection
+    frame.rarities:SetShown(FM.RARITY_TABS[tab.id] and true or false)
     frame.prof:SetShown(filterTab and tab.id ~= "flips") -- the profession: recipes only
     -- the place filter (FRV-99): on Vendor, and on Picks only while vendor flips are on (greyed out, not hidden)
     local placeTab = FM.PLACE_TABS[tab.id] and true or false
@@ -2820,7 +2952,7 @@ Render = function()
     frame.budget:SetShown(tab.picks and true or false)
     if tab.picks then
         local s = Settings()
-        if not frame.slots:HasFocus() then frame.slots:SetText(tostring(s.tableInvestPicks or 3)) end
+        FM.PICKS_COUNT_UI.Refresh(frame, s) -- greyed with the plan's count while it is dynamic (FRV-268)
         for _, w in ipairs({ frame.investPair, frame.profitPair }) do
             local pair = FM.PICK_PAIRS[w.pair]
             local manualOn = s[pair.manual] == true
@@ -2829,6 +2961,9 @@ Render = function()
             local money = FM.MoneyInput
             local amount = tonumber(s[w.amountKey]) or 0
             if money and not money.Focused(w.manual) and money.Read(w.manual) ~= amount then money.Write(w.manual, amount) end
+            -- a value snapped to the most in orange, until the next change (FRV-250)
+            w.pct:SetTextColor(FM.TableBudgetColor(w, "pct"))
+            for _, box in ipairs(money and money.Boxes(w.manual) or {}) do box:SetTextColor(FM.TableBudgetColor(w, "amount")) end
             w.pctCheck:SetChecked(pctOn)
             w.manualCheck:SetChecked(manualOn)
             w.pct:SetEnabled(pctOn)
@@ -2898,17 +3033,29 @@ function FM.RefreshTable()
     if FM.StickyRefresh then FM.StickyRefresh() end
 end
 
+-- The quality of an item drawn white arrived (FRV-275, core/Store.lua FM.ItemQuality): the shown rows are drawn again
+-- from the rows they have (no new plan, no new rows), at most four times a second (no locals: the file is at Lua's
+-- 200 locals of a chunk)
+function FM.QualityArrived()
+    if view.qualityRedraw or not (frame and frame:IsShown()) then return end
+    view.qualityRedraw = true
+    C_Timer.After(0.25, function()
+        view.qualityRedraw = false
+        if frame and frame:IsShown() and rowsCache then Render() end
+    end)
+end
+
 -- Favorites or Ignored switched between Marketplace and Gear (FRV-207): the list from its top, in the other view
 function FM.TableViewChanged()
     view.offset = 0
     FM.RefreshTable()
 end
 
--- A filter of a set changed (the dialog, "Use global filters"; FRV-89): the plan follows when Picks uses that set,
--- the table shows the current tab again
+-- A filter of a tab changed (its filters dialog, FRV-89; its Rarities, FRV-278): Picks plans again, also while its plan
+-- is held, the table shows the current tab again
 function FM.TableFiltersChanged(setName)
     view.offset = 0
-    if setName == "picks" or (setName == "global" and FM.UsesGlobalFilters("picks")) then FM.PlanPicks() end
+    if setName == "picks" then FM.PlanPicks() end
     FM.RefreshTable()
 end
 
@@ -3128,12 +3275,51 @@ local function CreateTable()
     local version = Text(f, "GameFontDisableSmall", "TOPLEFT", 12, -9)
     version:SetText("v" .. FM.GetVersion())
 
-    -- title bar, right: how old the market data is
-    f.status = Text(f, "GameFontDisableSmall", "TOPRIGHT", -32, -9)
-    if f.CloseButton then
-        f.status:ClearAllPoints()
-        f.status:SetPoint("RIGHT", f.CloseButton, "LEFT", -4, 0)
+    -- title bar, right: the gear left of the X (FRV-249) opens the Marketplace settings. The same size and height as
+    -- the X, over the frame's edge like it, 2 px apart as the sniper window's "?" sits by its X; a gold gear (the quest
+    -- log's settings gear, questlog-icon-setting) on Blizzard's grey square button (SquareIconButtonTemplate's
+    -- UI-SquareButton textures), pushed and highlighted like that template
+    local close = f.CloseButton
+    local gear = CreateFrame("Button", nil, f)
+    gear:SetSize(close and close:GetWidth() or 24, close and close:GetHeight() or 24)
+    if close then
+        gear:SetPoint("RIGHT", close, "LEFT", -2, 0)
+        gear:SetFrameLevel(close:GetFrameLevel())
+    else
+        gear:SetPoint("TOPRIGHT", f, "TOPRIGHT", -24, 2)
     end
+    gear:SetNormalTexture("Interface\\Buttons\\UI-SquareButton-Up")
+    gear:SetPushedTexture("Interface\\Buttons\\UI-SquareButton-Down")
+    gear:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+    gear.icon = gear:CreateTexture(nil, "ARTWORK")
+    gear.icon:SetAtlas("questlog-icon-setting")
+    gear.icon:SetSize(16, 16)
+    gear.icon:SetPoint("CENTER", 0, 0)
+    gear:SetScript("OnMouseDown", function(self) self.icon:SetPoint("CENTER", -1, -1) end)
+    gear:SetScript("OnMouseUp", function(self) self.icon:SetPoint("CENTER", 0, 0) end)
+    gear:SetScript("OnClick", function()
+        -- Settings opens only from a click and never in combat (FM.OpenSettings says so in the chat); with "Above
+        -- anything" the window would cover the settings (their HIGH strata, Blizzard_SettingsPanel.xml), so it closes
+        if InCombatLockdown() then
+            FM.OpenSettings()
+            return
+        end
+        if FM.WindowPriority and FM.WindowPriority("market") == "anything" then f:Hide() end
+        FM.OpenSettings()
+    end)
+    -- buttons show their tooltip on hover, without Shift (FRV-186)
+    FM.TableTip(gear, function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Settings")
+        GameTooltip:AddLine("Open the Marketplace settings (" .. FM.SLASH_COMMAND .. " options).", 0.6, 0.6, 0.6, true)
+        GameTooltip:Show()
+    end, "hover")
+    f.gear = gear
+
+    -- how old the market data is, left of the gear
+    f.status = Text(f, "GameFontDisableSmall", "TOPRIGHT", -32, -9)
+    f.status:ClearAllPoints()
+    f.status:SetPoint("RIGHT", gear, "LEFT", -4, 0)
     f.status:SetJustifyH("RIGHT")
 
     -- Blizzard's tabs at the bottom edge (FRV-25; until 1.71 tinted panel buttons in a row under the title bar, the
@@ -3191,42 +3377,28 @@ local function CreateTable()
     end, "shift") -- an input
     f.search = search
 
-    -- the filters of Picks, Craft, Flip (FRV-259) and Learn (FRV-89): the tab's own, or the global ones while "Use global
-    -- filters" is checked; each button opens the one dialog (ui/Filters.lua) on the set the tab uses, a click again
-    -- closes it
+    -- the filters of Picks, Craft, Flip (FRV-259) and Learn (FRV-89): each tab its own (FRV-277); the button opens the
+    -- one dialog (ui/Filters.lua) on the tab's set, a click again closes it
     local function FilterTip(button, title, text, kind)
         FM.TableTip(button, function(self)
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
             GameTooltip:AddLine(title)
             GameTooltip:AddLine(text, 1, 1, 1, true)
-            if not self:IsEnabled() then
-                GameTooltip:AddLine(FM.UsesGlobalFilters(view.tab) and "This tab uses the global filters (Use global filters)."
-                    or "This tab uses its own filters: check Use global filters to use these.", 1, 0.82, 0, true)
-            end
             GameTooltip:Show()
         end, kind)
-        -- the tooltip also over a disabled button
-        if button.SetMotionScriptsWhileDisabled then button:SetMotionScriptsWhileDisabled(true) end
     end
     f.filtersButton = Button(f, "Filters", 70, function()
         view.filtersOpen = not (view.filtersOpen and FM.FiltersDialogShown and FM.FiltersDialogShown())
         Render()
     end)
     FilterTip(f.filtersButton, "Filters", "This tab's own filters: recipes to learn and how far above your skill and level, on Picks what the plan leaves out, on Flip whether dip flips show. They change only this tab.", "hover")
-    f.globalButton = Button(f, "Global filters", 100, function()
-        view.filtersOpen = not (view.filtersOpen and FM.FiltersDialogShown and FM.FiltersDialogShown())
-        Render()
+    -- Rarities of Picks, Craft, Vendor and Flip (FRV-278): the Upgrades tab's dropdown (ui/Upgrades.lua), each tab its
+    -- own selection; a change applies at once (Picks plans again)
+    f.rarities = FM.RaritiesDropdown(f, function(q) return FM.TableRarityOn(view.tab, q) end, function(q)
+        if FM.SetTableRarity(view.tab, q, not FM.TableRarityOn(view.tab, q)) then FM.TableFiltersChanged(view.tab) end
+    end, function()
+        return "Which item qualities this tab lists: the crafted, resold or listed item, not its materials. " .. FM.SavedForText()
     end)
-    FilterTip(f.globalButton, "Global filters", "One set of filters for every tab with Use global filters checked (Picks, Craft, Flip, Learn); an option a tab does not have does not apply there.", "hover")
-    f.useGlobal = Check(f, "Use global filters", 0)
-    f.useGlobal:SetScript("OnClick", function(self)
-        local s = Settings()
-        if type(s.tableUseGlobal) ~= "table" then s.tableUseGlobal = {} end
-        s.tableUseGlobal[view.tab] = self:GetChecked() and true or nil
-        -- the tab's filters switch sets: the plan follows on Picks, the open dialog shows the other set
-        FM.TableFiltersChanged(view.tab)
-    end)
-    FilterTip(f.useGlobal, "Use global filters", "Checked: this tab uses the global filters (Global filters). Unchecked: its own (Filters). Each tab decides for itself.", "shift")
     -- Vendor and Picks: where the vendors are (FRV-99, trade/Places.lua): Continent and Zone, each tab its own, saved
     f.continent, f.zone = PlaceDropdowns(f)
     -- Favorites: "Search all at the AH" (FRV-47), every favorite in one search (Auctionator's shopping list, else
@@ -3251,21 +3423,33 @@ local function CreateTable()
     budget:Hide()
     f.budget = budget
     -- a widget's tooltip: its title and text, then what the plan shown (or a plan now) uses
-    local function RowTip(widget, title, text, Details)
-        FM.TableTip(widget, function(self)
+    -- Extra: lines of the widget's state after its text (FRV-250: a value snapped to the most)
+    local function RowTip(widget, title, text, Details, Extra, kind)
+        local function Show(self)
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            -- the Picks input while the count is dynamic (FRV-268, kind "hover"): its three lines and nothing else
+            if kind and kind() == "hover" then
+                for i, line in ipairs(FM.PICKS_COUNT_UI.slotsTip) do
+                    if i == 1 then GameTooltip:AddLine(line) else GameTooltip:AddLine(line, 1, 1, 1) end
+                end
+                GameTooltip:Show()
+                return
+            end
             GameTooltip:AddLine(title)
             GameTooltip:AddLine(text, 1, 1, 1, true)
+            if Extra then Extra() end
             GameTooltip:AddLine(" ")
             Details()
             GameTooltip:Show()
-        end, "shift") -- the budget row holds only inputs and checkboxes
+        end
+        FM.TableTip(widget, Show, kind or "shift") -- the budget row holds only inputs and checkboxes
         if widget.SetMotionScriptsWhileDisabled then widget:SetMotionScriptsWhileDisabled(true) end
+        if kind then f.slotsShow = Show end
     end
-    local function BudgetTip(widget, title, text)
+    local function BudgetTip(widget, title, text, Extra, kind)
         RowTip(widget, title, text, function()
             BudgetTooltip(FM.trade and FM.trade.pickFunds or nil, FM.trade and FM.trade.pickFunds and "The plan shown" or "A plan now")
-        end)
+        end, Extra, kind)
     end
     local function ProfitTip(widget, title, text)
         RowTip(widget, title, text, function()
@@ -3301,8 +3485,17 @@ local function CreateTable()
         self.restore = true
         self:ClearFocus()
     end)
-    BudgetTip(slots, "Picks", string_format("The plan has up to this many picks (default 3, 1 to %d). Each pick gets a fair share of the budget that is left; what one does not use goes to the later ones. 1 = everything into the best pick. The picks out of scope are sized with one pick's share. Enter or click elsewhere to apply.", slotsMax))
+    BudgetTip(slots, "Picks", string_format("The plan has up to this many picks (default 3, 1 to %d). Each pick gets a fair share of the budget that is left; what one does not use goes to the later ones. 1 = everything into the best pick. The picks out of scope are sized with one pick's share. Enter or click elsewhere to apply.", slotsMax),
+        nil, FM.PICKS_COUNT_UI.Kind)
     f.slots = slots
+    -- while the count is dynamic (FRV-268) a cover over the greyed box takes the mouse and shows its three lines on
+    -- hover (no Shift); hidden, the box is yours with its own tooltip
+    f.slotsCover = CreateFrame("Frame", nil, budget)
+    f.slotsCover:SetAllPoints(slots)
+    f.slotsCover:SetFrameLevel(slots:GetFrameLevel() + 3)
+    f.slotsCover:EnableMouse(true)
+    FM.TableTip(f.slotsCover, f.slotsShow, FM.PICKS_COUNT_UI.Kind)
+    f.slotsCover:Hide()
     -- one pair: "Label [X] % [x] | [g] [s] [c] [ ]" right of `after` (the maintainer's layout, 2026-11-22: the % right
     -- after the label, the money boxes behind the one separator). The money boxes are the sniper's (MoneyInputFrameTemplate,
     -- FM.MoneyInput in ui/SniperPanel.lua), narrower (the template's 70 / 48 / 48 px fit 7 digits of gold and leave
@@ -3313,7 +3506,15 @@ local function CreateTable()
     -- icon (13 px and its margins); 60 and 34 until 1.58. Here and not at the top: the file is at Lua's 200 locals
     local MONEY_GOLD_W, MONEY_COIN_W = 46, 31
     local function Pair(spec)
-        local w = { pair = spec.pair, pctKey = spec.pctKey, pctDefault = spec.pctDefault, amountKey = spec.amountKey }
+        local w = { pair = spec.pair, pctKey = spec.pctKey, pctDefault = spec.pctDefault, amountKey = spec.amountKey,
+            snaps = spec.snaps }
+        -- the Invest pair (FRV-250): a % typed above the most or an amount above your gold snaps to it and shows in orange
+        -- until the next change, its tooltip says how to allow more
+        local function SnapLine(which)
+            return function()
+                if FM.TableBudgetSnapped(w, which) then GameTooltip:AddLine(FM.TABLE_SNAP_LINE, 1, 0.6, 0.2, true) end
+            end
+        end
         local label = Text(budget, "GameFontHighlight", "LEFT", 16, 0, spec.after, "RIGHT")
         label:SetText(spec.label)
         local pct = FM.NumberBox(budget, 3)
@@ -3325,9 +3526,11 @@ local function CreateTable()
                 self:SetText(tostring(saved))
                 return
             end
-            local n = math_floor(tonumber(self:GetText() or "") or saved)
-            n = math_max(spec.pctMin, math_min(spec.PctMax(), n))
+            local typed = math_floor(tonumber(self:GetText() or "") or saved)
+            local n = math_max(spec.pctMin, math_min(spec.PctMax(), typed))
             self:SetText(tostring(n))
+            w.pctSnapped = (spec.snaps and typed > n) and n or nil
+            Render() -- the orange of a snapped value, or its end
             if n == Settings()[spec.pctKey] then return end
             Settings()[spec.pctKey] = n
             Replan()
@@ -3336,7 +3539,7 @@ local function CreateTable()
             self.restore = true
             self:ClearFocus()
         end)
-        spec.Tip(pct, spec.pctTitle, spec.pctTip)
+        spec.Tip(pct, spec.pctTitle, spec.pctTip, spec.snaps and SnapLine("pct") or nil)
         w.pct = pct
         local sign = Text(budget, "GameFontHighlight", "LEFT", 4, 0, pct, "RIGHT")
         sign:SetText("%")
@@ -3363,6 +3566,10 @@ local function CreateTable()
                     manual.restore = nil
                 elseif not money.Empty(manual) then
                     local value = FM.SettingClamp(spec.amountKey, money.Read(manual))
+                    -- without Allow picks budget over current gold an amount over your gold is your gold (FRV-250)
+                    local most = value and spec.snaps and FM.TableBudgetGold()
+                    w.amountSnapped = nil
+                    if most and value > most then value, w.amountSnapped = most, most end
                     if value and value ~= Settings()[spec.amountKey] then
                         Settings()[spec.amountKey] = value
                         -- it counts only while its box is checked
@@ -3376,7 +3583,7 @@ local function CreateTable()
                 manual.restore = true
                 self:ClearFocus()
             end)
-            spec.Tip(box, spec.manualTitle, spec.manualTip)
+            spec.Tip(box, spec.manualTitle, spec.manualTip, spec.snaps and SnapLine("amount") or nil)
         end
         w.manual = manual
         local manualCheck = CreateFrame("CheckButton", nil, budget, "UICheckButtonTemplate")
@@ -3395,12 +3602,12 @@ local function CreateTable()
     end
     local INVEST_BOTH = " Both boxes checked: the settings panel's \"% + manual invest logic\" combines them (default Both must apply: the plan stays within both, the smaller budget; Either must apply: the larger)."
     f.investPair = Pair({ label = "Invest", after = slots, pair = "invest", pctKey = "tableInvestPct", pctDefault = 90, pctMin = 1,
-        PctMax = function() return FM.PicksPctMax and FM.PicksPctMax() or 90 end, amountKey = "tableInvestAmount",
-        moneyName = "ForeverMarketPicksInvest", goldDigits = 4, Tip = BudgetTip,
+        PctMax = function() return FM.PicksPctMax and FM.PicksPctMax() or 100 end, amountKey = "tableInvestAmount",
+        moneyName = "ForeverMarketPicksInvest", goldDigits = 4, Tip = BudgetTip, snaps = true,
         pctTitle = "Budget: % of your gold",
-        pctTip = "The budget is this share of your gold (checked, the default): 1 to 90 (default 90; the rest of your gold pays deposits), 1 to 999 with Allow picks budget over current gold (settings panel). With Gold of all characters (Filters) your gold is that of all your characters." .. INVEST_BOTH .. " Enter or click elsewhere to apply.",
+        pctTip = "The budget is this share of your gold (checked, the default): 1 to 100 (default 90), 1 to 999 with Allow picks budget over current gold (settings panel). The deposits of the plan's listings are paid from your gold too, so a plan of 100% never needs more than you have. With Gold of all characters (Filters) your gold is that of all your characters." .. INVEST_BOTH .. " Enter or click elsewhere to apply.",
         manualTitle = "Budget: set manually",
-        manualTip = "The budget is this amount (checked): the plan is sized for it whatever your gold. Without Allow picks budget over current gold (settings panel) an amount over 90% of your gold is capped there, and this tooltip says so." .. INVEST_BOTH .. " Enter or click elsewhere to apply, Esc keeps the saved amount." })
+        manualTip = "The budget is this amount (checked): the plan is sized for it whatever your gold. Without Allow picks budget over current gold (settings panel) an amount over your gold is capped there (orange), and this tooltip says so." .. INVEST_BOTH .. " Enter or click elsewhere to apply, Esc keeps the saved amount." })
     local PROFIT_WHAT = "Minimum profit per item: a pick must earn at least this much on each unit it sells (after the AH cut). %: of what one unit costs you."
     local PROFIT_BOTH = " Both boxes checked: the settings panel's \"% + manual profit logic\" combines them (default Either must apply: a pick meeting one of them passes, the lower minimum; Both must apply: the higher)."
     f.profitPair = Pair({ label = "Profit", after = f.investPair.manualCheck, pair = "profit", pctKey = "tableProfitPct", pctDefault = 10,
@@ -3510,18 +3717,55 @@ local function CreateTable()
         -- width and lose its end (FRV-126, FRV-133)
         if (FM.trade.pickPlan or 0) > 0 then
             GameTooltip:AddDoubleLine("Needs", Money(FM.trade.pickNeed), 1, 0.82, 0, 1, 1, 1)
+            -- the deposits of its listings, paid from your gold too (FRV-250)
+            if (FM.trade.pickDeposits or 0) > 0 then
+                GameTooltip:AddDoubleLine("Deposits", Money(FM.trade.pickDeposits), 1, 0.82, 0, 1, 1, 1)
+            end
             -- over budget with your set picks (FRV-188)
             if (FM.trade.pickNeed or 0) > (FM.trade.pickBudget or math.huge) + 0.5 then
                 GameTooltip:AddLine("Over budget: the amounts you set need more than the budget (your choice).", 1, 0.6, 0.2, true)
             end
             GameTooltip:AddDoubleLine("Expected", P1g(FM.trade.pickExpected), 1, 0.82, 0, 1, 1, 1)
         end
-        -- fewer picks than "Picks [Y]" (FRV-133): why
+        -- fewer picks than "Picks [Y]" (FRV-133): why; a dynamic count (FRV-268): why it chose that many
         local short = FM.trade.pickShort
-        if short and SHORT_TIP[short] and (FM.trade.pickPlan or 0) > 0 then
+        local n = FM.trade.pickPlan or 0
+        if FM.trade.pickDynamic then
+            local why = FM.trade.pickCountWhy
+            if n > 0 and FM.PICKS_COUNT_UI.Text(why, n) and FM.PICKS_COUNT_UI.Tip(why) then
+                GameTooltip:AddLine(" ")
+                GameTooltip:AddLine(string_format("%d pick%s, chosen dynamically: %s", n, n == 1 and "" or "s", FM.PICKS_COUNT_UI.Text(why, n)))
+                GameTooltip:AddLine(FM.PICKS_COUNT_UI.Tip(why), 1, 1, 1, true)
+            end
+        elseif short and SHORT_TIP[short] and n > 0 then
             GameTooltip:AddLine(" ")
             GameTooltip:AddLine(string_format("%d of %d picks: %s", FM.trade.pickPlan, FM.trade.pickSlots or 0, SHORT_TEXT[short]))
             GameTooltip:AddLine(SHORT_TIP[short], 1, 1, 1, true)
+        end
+        -- FRV-282: the picks the plan before had that this one dropped, and why
+        local nLeft, leftLine = FM.PICKS_COUNT_UI.Left(FM.trade)
+        if leftLine then
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddLine(leftLine, 1, 0.6, 0.2, true)
+            for i, e in ipairs(nLeft > 1 and FM.trade.pickLeft or {}) do
+                if i > 6 then break end -- a few are enough to say why
+                GameTooltip:AddLine(string_format("%s: %s", FM.GetName(e.key) or e.key, tostring(e.why)), 1, 1, 1, true)
+            end
+        end
+        -- FRV-243: a candidate refused for its share judged again with the gold of the empty places, and the result
+        local wide = type(FM.trade.pickWide) == "table" and FM.trade.pickWide or nil
+        if wide then
+            for key, share in pairs(wide.got or {}) do
+                GameTooltip:AddLine(string_format("%s took the gold of the empty places: one pick's share (%s) did not pay for it.",
+                    FM.GetName(key) or key, Money(share)), 1, 1, 1, true)
+            end
+            local shown = 0
+            for key, gold in pairs(wide.no or {}) do
+                shown = shown + 1
+                if shown > 3 then break end -- a few are enough to say why
+                GameTooltip:AddLine(string_format("%s is no pick even with the gold of the empty places (%s).",
+                    FM.GetName(key) or key, Money(gold)), 0.6, 0.6, 0.6, true)
+            end
         end
         if FM.PicksLocked() and FM.trade.pickAt then
             GameTooltip:AddLine(string_format("Planned at %s: with Auto-refresh off the plan keeps this gold and budget until you refresh it.", date("%H:%M", FM.trade.pickAt)), 0.6, 0.6, 0.6, true)
@@ -3756,6 +4000,11 @@ local function CreateTable()
 end
 
 function FM.OpenTable(tab)
+    -- the marketplace off (FRV-253): every way in (U, the AH's button, /fm, /fm upgrades, the settings page) says so
+    if FM.MarketEnabled and not FM.MarketEnabled() then
+        FM.PrintPartOff("market")
+        return
+    end
     if not FM.realm then FM.R() end
     if not frame then
         local ok, err = pcall(CreateTable)
@@ -3768,6 +4017,11 @@ function FM.OpenTable(tab)
     frame:Show()
     rowsCache = nil
     Render()
+end
+
+-- The marketplace turned off (FRV-253): its window closes (its filters dialog with it)
+function FM.CloseTable()
+    if frame and frame:IsShown() then frame:Hide() end
 end
 
 function FM.ToggleTable()

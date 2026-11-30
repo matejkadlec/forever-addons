@@ -9,8 +9,9 @@ local _, FM = ...
 --     the latest quote seen, and the sniper confirms inside its own handler of that event, before this file had seen
 --     it: sniper purchases were logged with the quote before (or not at all), FM.RepairBuys mends the saved log
 --   * the deposit of an auction, share 20% of the vendor sell price for 8h and 60% for 24h. A commodity (an item
---     that stacks) pays max(1s, share x price x quantity) for the whole post (Medium Leather sells to vendors for
---     50c: 10c a unit for 8h, 1s up to 10 units, as measured in game); an item that does not stack goes up one
+--     that stacks) pays max(1c, share x price x quantity) for the whole post; a post made before 2026-11-18 06:11 CET
+--     paid at least 1s (FRV-242: the AH stopped taking that floor overnight, its mails show it; Medium Leather sold to
+--     vendors for 50c and paid 1s up to 10 units then, as measured in game); an item that does not stack goes up one
 --     auction per unit and each pays the share of its price, at least 1c and without the 1s floor (FRV-216: the
 --     maintainer's sale mails of 2026-11-27, 288 of 308 Light Leather Reagent Bags at 20c each, Fine Leather Pants
 --     at 1s 65c of a 8s 29c price). Blizzard's deposit calculator gives the rate of the stackable items in your
@@ -28,7 +29,9 @@ local _, FM = ...
 --             lines before 1.15.5 have no character: each is read as its writer's (FM.BuyOwner, core/Store.lua,
 --             FRV-230; for every character until 1.63); mended once from your AH mail
 --             (1.36.3, FRV-102: r.buysRepair, r.buysRepaired)
--- R.deposits [key] = { t = seconds, [2] = { rate, floor }, [3] = { rate, floor } }  (duration 2 = 8h, 3 = 24h)
+-- R.deposits [key] = { t = seconds, [2] = { rate, floor }, [3] = { rate, floor } }  (duration 2 = 8h, 3 = 24h;
+--             rate = the calculator's answer per unit, floor = its answer for one unit: the least a post of the item
+--             pays, the share of one unit and never the AH's old 1s, which the calculator never added)
 -- R.facts    [key] = "sell:stack"  what a vendor pays for one unit and how many stack, as the client last told
 --             (either part empty while unknown; FRV-216)
 
@@ -51,7 +54,11 @@ local MEASURE_AGE = 7 * 86400 -- deposits are measured again after a week
 local PROBE = 1000         -- units for the per unit rate (far above any floor)
 local DURATIONS = { 2, 3 } -- 8h, 24h on Forever (1 = 2h)
 local DEPOSIT_PERCENT = { [2] = 20, [3] = 60 } -- of the vendor sell price per unit and duration
-local DEPOSIT_FLOOR = 100 -- 1s: the least a commodity post pays
+local DEPOSIT_FLOOR = 100 -- 1s: the least a commodity post paid before FLOOR_UNTIL
+local DEPOSIT_LEAST = 1 -- 1c: the least a commodity post pays since
+-- 2026-11-18 06:11 CET (05:11 UTC): the first post seen without the 1s floor (FRV-242; the last one seen with it was
+-- made on 2026-11-17 at 22:29 CET). The cut is the post's own time: a mail of 11-18 can belong to an older post
+local FLOOR_UNTIL = 1794978660
 local FACTS_WAIT = 10 -- seconds a post's deposit waits for its item's data before it counts as unknown
 local FACTS_SETTLE = 0.5 -- item data arrives in bursts: one refresh after this long without more
 local OUTLIER_DROP = 0.75 -- a cheapest price under 75% of the scan before counts only once a later scan shows it too
@@ -665,12 +672,12 @@ end
 
 -- Deposit of one post of n units for a duration index (2 = 8h, 3 = 24h); nil while the item's vendor price is not
 -- known (the client is asked then). kind = the post's kind when it is known ("c" a commodity, "i" or "b" single
--- auctions; R.posts keeps it), else the item's stack size decides.
+-- auctions; R.posts keeps it), else the item's stack size decides. t = when the post was made (nil: a post now).
 --   * single auctions (an item that does not stack): each unit pays its share of the vendor price, at least 1c
---   * a commodity: its rate as measured at the AH, else its share of the vendor price, times n, at least 1s for the
---     post and at least what the calculator said for one unit (it answers under 1s for a cheap unit where the AH
---     takes 1s: Mageweave Cloth 1 unit 50c against the 1s of its sale mail)
-function FM.Deposit(key, n, duration, kind)
+--   * a commodity: its rate as measured at the AH, else its share of the vendor price, times n, at least 1c for the
+--     post and at least what the calculator said for one unit; a post made before FLOOR_UNTIL at least 1s (FRV-216:
+--     Mageweave Cloth 1 unit 50c from the calculator against the 1s of its sale mail; FRV-242: gone since)
+function FM.Deposit(key, n, duration, kind, t)
     local id = FM.ItemIDFromKey(key)
     local percent = DEPOSIT_PERCENT[duration]
     if not percent then return nil end
@@ -683,11 +690,13 @@ function FM.Deposit(key, n, duration, kind)
     else
         single = stack == 1
     end
+    -- the least a commodity post pays: the old 1s for a post made before the AH stopped taking it, else 1c
+    local least = (t and t < FLOOR_UNTIL) and DEPOSIT_FLOOR or DEPOSIT_LEAST
     local entry = Deposits()[key]
     local d = type(entry) == "table" and entry[duration]
     if not single and type(d) == "table" and IsNumber(d[1]) then
-        -- d[2] = what the calculator said for one unit: a floor of its own where it is above 1s
-        return math_max(DEPOSIT_FLOOR, IsNumber(d[2]) and d[2] or 0, math_floor(d[1] * n + 1e-6))
+        -- d[2] = what the calculator said for one unit: no post of the item pays less
+        return math_max(least, IsNumber(d[2]) and d[2] or 0, math_floor(d[1] * n + 1e-6))
     end
     if not sell then
         -- asked just now (Facts): the answer comes with an event. Only a post's deposit waits for it (kind): the
@@ -697,7 +706,7 @@ function FM.Deposit(key, n, duration, kind)
     end
     if id then waiting[id] = nil end
     if single then return n * math_max(1, math_floor(sell * percent / 100)) end
-    return math_max(DEPOSIT_FLOOR, math_floor(sell * percent * n / 100))
+    return math_max(least, math_floor(sell * percent * n / 100))
 end
 
 ---------------------------------------------------------------- what a post's deposit was (FRV-226)
@@ -709,8 +718,9 @@ end
 --     ended more than 2 hours before it: the same rule as the Profit tab's lots, trade/Basis.lua). A post's sold units
 --     count at what their mails gave back; its units that did not sell at the same deposit per unit; a post none of
 --     whose units sold at the rate of the item's other posts of the same duration: for a commodity the lowest rate
---     per unit any of them shows (a small post pays the 1s floor, which is no rate) with the 1s floor, for single
---     auctions the deposit most of their mails name
+--     per unit any of them shows (a small post made before FLOOR_UNTIL paid the 1s floor, which is no rate) with the
+--     least of the post's own time (1s before FLOOR_UNTIL, 1c since: FRV-242), for single auctions the deposit most of
+--     their mails name
 --   * nothing of all that: nil, and the rule (FM.Deposit) stands
 -- Built once per state of the two logs; nothing is saved.
 local POST_HOURS = { [1] = 2, [2] = 8, [3] = 24 }
@@ -800,7 +810,8 @@ local function BuildKnownDeposits(r)
             if e and post.single then
                 out[post.i] = e.usual * post.qty
             elseif e then
-                out[post.i] = math_max(DEPOSIT_FLOOR, math_floor(e.low * post.qty + 0.5))
+                local least = post.t < FLOOR_UNTIL and DEPOSIT_FLOOR or DEPOSIT_LEAST
+                out[post.i] = math_max(least, math_floor(e.low * post.qty + 0.5))
             end
         end
     end
@@ -869,9 +880,11 @@ local function PreviousMin(key, before)
         end
     end
     for record in (type(item.s) == "string" and item.s or ""):gmatch("[^;]+") do
-        local stamp, ladder = record:match("^s([^,]*),[^,]*,[^,]*,[^,]*,([^,]*)")
+        local stamp, kind, ladder = record:match("^s([^,]*),([^,]*),[^,]*,[^,]*,([^,]*)")
         local t = stamp and FM.Unstamp(stamp)
         local m = ladder and FM.Dec(ladder:match("^([^:/]+)"))
+        -- an item search from before FRV-276's repair: its cheapest only when a single auction of one made it
+        if m and FM.OldItemSearch and FM.OldItemSearch(kind, t) and FM.SearchLevelQty(ladder, m) ~= 1 then m = nil end
         if t and m and t <= before and (not bestT or t > bestT) then bestT, bestMin = t, m end
     end
     return bestMin, bestT

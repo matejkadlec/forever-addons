@@ -9,7 +9,7 @@
 -- unit prices, marked as yours or not, up to what you listed at each.
 -- A view as the scans produce it: ladder = the auctions not marked as yours, own / ownLevels = the marked ones.
 -- The plan's gold: the budget row "Picks [Y] Invest [X] % [ ] | [g] [s] [c] [ ]" (FRV-95; "Invest [X] % across [Y]
--- picks" before: tableInvestPct, default 90 and at most 90; tableInvestPicks, default 3). The plan has up to Y picks;
+-- picks" before: tableInvestPct, default 90 and at most 100, FRV-250, 90 before; tableInvestPicks, default 3). The plan has up to Y picks;
 -- each gets the budget left divided by the picks still open; a pick outside the plan is sized with one pick's share
 -- (the budget / Y).
 
@@ -52,12 +52,16 @@ end
 local function Setup(buyers, settings, gold)
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
     FM.InitializeSavedData()
+    FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     env.clock = FM.EPOCH + NOW_MINUTES * 60
     env.GetMoney = function() return gold or 1000000 end -- 100g by default: gold limits nothing then
     FM.Owned = function() return 0, 0, 0 end      -- empty bags and bank
     FM.VendorUnit = function() return nil end
     FM.IsExcluded = function() return false end
     FM.SuffixUnknown = function() return false end
+    -- a deposit of 1c a unit: the test items have no vendor price, and the fallback (4% of the listing price for 8h)
+    -- would be paid from the plan's gold since FRV-250, which these plans of 1g are not about
+    FM.Deposit = function(_, n) return n or 1 end
     local r = FM.R()
     for key, perInterval in pairs(buyers) do r.items[key] = { d = Records(perInterval) } end
     for key, value in pairs(settings or {}) do FM.GetSettings()[key] = value end
@@ -301,7 +305,9 @@ H.test("picks: without a measured circulation an item is no pick", function()
     H.eq(out.pickWhy["100"], "circulation not known yet (C/24h)", "the reason")
 end)
 
-H.test("picks: vendor resells and flips are capped the same way", function()
+-- FRV-280: a flip is sized by the flip rule (its cheap units, whole price levels), not by the room on the AH; its tooltip
+-- says so in a Size section with the rule's numbers
+H.test("picks: vendor resells are capped by the room, flips are sized by the flip rule", function()
     -- both: 20 circulate a day, cap 5; 108 buyers a day
     local FM, env = Setup({ ["104"] = 27, ["105"] = 27 })
     local vendor = { key = "104", sell = 10000, usual = 10000, vendorUnit = 1000, offer = { where = "Vendor, Zone" }, qty = 200,
@@ -315,10 +321,12 @@ H.test("picks: vendor resells and flips are capped the same way", function()
     })
     local picks = Compute(FM, env, { vendor = { vendor }, flips = { flip } }, view)
     H.eq(picks["104"].invest, 5 * 1000, "the vendor resell buys 5 (40 would be 20% of what others list)")
-    H.eq(picks["105"].invest, 5 * 4000, "the flip buys the 5 cheap units, its cap")
+    H.eq(picks["105"].invest, 5 * 4000, "the flip buys the 5 cheap units")
     H.eq(picks["105"].listAt, 9999, "and lists them under the 1g of the others")
     H.eq(Reason(picks["104"], "C/24h 20, cap 5 (25%), you list 0 -> buy 5") ~= nil, true, "the vendor pick's room line")
-    H.eq(Reason(picks["105"], "C/24h 20, cap 5 (25%), you list 0 -> buy 5") ~= nil, true, "the flip's room line")
+    H.eq(Reason(picks["105"], "C/24h 20, cap 5 (25%), you list 0 -> buy 5"), nil, "no room line for the flip")
+    H.eq(Reason(picks["105"], "One listing sells about 18 (half of the 36 buyers of 8h)") ~= nil, true, "the rule's batch")
+    H.eq(Reason(picks["105"], "The buy is every cheap unit under the listing that stays: 5") ~= nil, true, "the flip's size")
 end)
 
 -- Rule (FRV-172): a flip pick never lists above a listing of others that stays after its buy. The flip row buys every
@@ -371,7 +379,11 @@ H.test("picks: a flip that can buy only the cheapest level lists under the level
     H.eq(pick.steps[1], "buy 1 up to " .. FM.FormatMoney(4000), "its buy step")
     H.eq(LineOf(pick, "List at"), "79s 99c  next: 1 at 80s 0c, 18 more up to 1g 5s 0c", "the tooltip names what waits above")
     H.eq(LineOf(pick, "Gold needed"), "40s 0c", "the gold of the smaller buy")
-    H.eq(pick.unitProfit, 7999 * 0.95 - 4000, "the profit per item at the lower price")
+    H.eq(LineOf(pick, "Profit per item"), Uncolored(FM.MoneyShort and FM.MoneyShort(7999 * 0.95 - 4000) or FM.FormatMoney(7999 * 0.95 - 4000))
+        .. "  at the list price", "the profit per item at the lower price")
+    -- FRV-280: the expected profit per item (before the confidence) is what the Profit minimum and the status check
+    H.eq(math.abs(pick.unitProfit * pick.listUnits * pick.conf - pick.expected) < 1e-6, true, "unitProfit = expected per item")
+    H.eq(pick.unitProfit < 7999 * 0.95 - 4000, true, "under the margin at the list price")
     -- the listings of others after its buy: none under its list price
     H.eq(ladder[2][1] > pick.listAt, true, "the cheapest listing that stays is above it")
 end)
@@ -396,6 +408,259 @@ H.test("picks: units of a flip's item you hold, with no gold to buy more, list u
     H.eq(pick ~= nil, true, "a pick: " .. tostring(out.pickWhy and out.pickWhy["105"]))
     H.eq(FM.PickKind(pick), "stock", "a Stock pick")
     H.eq(pick.listAt, 8999, "listed under the 90s of others, not at the flip's 1g 10s above them")
+end)
+
+-- FRV-280: a flip pick is sized by the flip rule (FRV-279), not by Picks' batch, first batch or room: they no longer cut
+-- or refuse it (only the gold may, and then the pick says so); the Profit minimum is checked on the expected profit per
+-- item; the tooltip's Size section has the rule's numbers only
+
+-- Three deep records 8h apart, 5, 5 and 4 bought: the 14 buyers a day of the Thick War Axe
+local function Records14()
+    local list = {}
+    for i, sold in ipairs({ 5, 5, 4 }) do
+        local f = {}
+        for k = 1, 22 do f[k] = "" end
+        f[1] = "r" .. B(NOW_MINUTES - (3 - i) * 480)
+        f[2], f[3] = B(1100), B(4)
+        f[9], f[10], f[11], f[22] = B(480), B(sold), B(3), B(sold)
+        list[#list + 1] = table.concat(f, ",")
+    end
+    return table.concat(list, ";")
+end
+
+-- The maintainer's Thick War Axe (FRV-279): 4 listings at 11s 00c and nothing else, usual 29s 21c, 14 buyers a day; a
+-- C/24h of 8, whose 25% is 2. The row as the Flip tab makes it (FM.FlipRule on its signals)
+local AXE_LADDER = { { 1100, 4 } }
+local function AxeRow(FM)
+    local st = { u72 = 2921, buyers = 14, listed72 = 8, swing = 0.25, fresh = true, floor = 100 }
+    local f = FM.FlipRule(AXE_LADDER, st)
+    f.key, f.st, f.usual, f.qty, f.own, f.sold12 = "120", st, f.U, 4, 0, 4
+    return f
+end
+
+-- 2g of gold: the minimum score of a plan of 3 picks stays at 2s (with 100g it is 1% of a 30g share)
+local function AxeSetup(settings, gold)
+    local FM, env, r = Setup({}, settings, gold or 20000)
+    r.items["120"] = { d = Records14() }
+    FM.ItemStacks = function() return false end
+    return FM, env
+end
+
+local function AxeView()
+    return View({ ["120"] = { ladder = AXE_LADDER, qty = 4, own = 0 } })
+end
+
+-- Any note or line of a pick's tooltip that holds a text
+local function Mentions(pick, text)
+    for _, r in ipairs(pick.reasons) do
+        if (r[1] == "n" or r[1] == "h") and tostring(r[2]):find(text, 1, true) then return r[2] end
+        if r[1] == "l" and (tostring(r[2]) .. " " .. tostring(r[3])):find(text, 1, true) then return r[2] end
+    end
+    return nil
+end
+
+H.test("flip picks: the Thick War Axe is a Buy-out of all 4, sized by the rule and not by the room", function()
+    local FM, env = AxeSetup()
+    local row = AxeRow(FM)
+    H.same({ row.kind, row.units, row.sell }, { "buyout", 4, 2774 }, "the row: a Buy-out of all 4, listed at 27s 74c")
+    local out = { flips = { row } }
+    local picks = Compute(FM, env, out, AxeView())
+    local pick = picks["120"]
+    H.eq(pick ~= nil, true, "a pick, not " .. tostring(out.pickWhy and out.pickWhy["120"]))
+    H.same({ pick.flipKind, pick.invest, pick.listAt, pick.steps[1] }, { "buyout", 4400, 2774, "buy 4 up to " .. FM.FormatMoney(1100) },
+        "buy 4 up to 11s 00c, invest 44s 00c, list at 27s 74c")
+    H.eq(pick.steps[2], "list at " .. FM.FormatMoney(2774) .. " for 8h", "listed now: no wait")
+    H.eq(Reason(pick, "One listing sells about 2 (half of the 5 buyers of 8h)") ~= nil, true, "the rule's batch")
+    H.eq(Reason(pick, "The buy is every unit under your list price: 4 (two listings' worth at most: 4). What one listing "
+        .. "does not sell counts at half the list price") ~= nil, true, "the buy")
+    H.eq(Mentions(pick, "Size") ~= nil, true, "the section is Size")
+    for _, text in ipairs({ "Room on the AH", "at least 10 for a first batch", "first batch", "C/24h", "cap " }) do
+        H.eq(Mentions(pick, text), nil, "no " .. text .. " for a flip")
+    end
+    H.eq(Uncolored(LineOf(pick, "List at")), Uncolored(FM.FormatMoney(2774)) .. "  nothing of others stays", "nothing of others stays")
+end)
+
+H.test("flip picks: units of a Buy-out's item you hold go with the buy, they do not cut it", function()
+    local FM, env = AxeSetup()
+    FM.Owned = function(key) if key == "120" then return 1, 1, 1, 1 end return 0, 0, 0, 0 end
+    local out = { flips = { AxeRow(FM) } }
+    local pick = Compute(FM, env, out, AxeView())["120"]
+    H.eq(pick ~= nil, true, "a pick, not " .. tostring(out.pickWhy and out.pickWhy["120"]))
+    H.same({ pick.invest, pick.held, pick.listUnits }, { 4400, 1, 5 }, "still all 4 bought, 5 listed")
+end)
+
+H.test("flip picks: gold that pays for 2 of the 4 is no pick and says why; the empty places' gold makes it one of all 4", function()
+    -- Picks 1, 26s of gold: the pick's share buys 2 of the 4; no part of a Buy-out and no Dip in its place
+    local FM, env = AxeSetup({ tableInvestPicks = 1, tableInvestPct = 100 }, 2600)
+    local out = { flips = { AxeRow(FM) } }
+    local picks = Compute(FM, env, out, AxeView())
+    H.eq(picks["120"], nil, "no pick")
+    H.eq(Uncolored(out.pickWhy["120"]), "2 cheaper listings would stay under 27s 74c: this pick can buy 2 of the 4", "the reason")
+    -- Picks 5, 1g 20s: a share (24s) buys 2; as the only candidate it gets the gold of the empty places (FRV-243)
+    FM, env = AxeSetup({ tableInvestPicks = 5, tableInvestPct = 100 }, 12000)
+    out = { flips = { AxeRow(FM) } }
+    local pick = Compute(FM, env, out, AxeView())["120"]
+    H.eq(pick ~= nil, true, "a pick, not " .. tostring(out.pickWhy and out.pickWhy["120"]))
+    H.same({ pick.invest, pick.wideShare ~= nil }, { 4400, true }, "all 4, with the empty places' gold")
+end)
+
+H.test("flip picks: a commodity whose first batch is under one unit is a pick of the rule's flip", function()
+    -- Runn Tum Tuber Surprise (FRV-137's case): 6 at 10s 94c under 25 at 32s; C/24h 20, a first batch at most 2% = 0.4
+    local FM, env = Setup({ ["106"] = 27 }, nil, 30000)
+    FM.ItemStacks = function(key) return key == "106" end
+    local ladder = { { 1094, 6 }, { 3200, 25 } }
+    local st = { commodity = true, u72 = 1682.5, u8d = 1847, buyers = 394.0799, listed72 = 305.5, swing = 0.529, fresh = true,
+        dep8 = 129.5 }
+    local row = FM.FlipRule(ladder, st)
+    row.key, row.st, row.usual, row.qty, row.own, row.sold12 = "106", st, row.U, 31, 0, 10
+    local out = { flips = { row } }
+    local pick = Compute(FM, env, out, View({ ["106"] = { ladder = ladder, qty = 31, own = 0 } }))["106"]
+    H.eq(pick ~= nil, true, "a pick, not " .. tostring(out.pickWhy and out.pickWhy["106"]))
+    H.same({ pick.flipKind, pick.invest, pick.listAt }, { "under", 6 * 1094, 1850 }, "all 6, listed under the 32s that stays")
+    H.eq(Reason(pick, "One listing sells about 7 (6% of the 131 buyers of 8h)") ~= nil, true, "a commodity's batch: 6%")
+    H.eq(Reason(pick, "The buy is every cheap unit under the listing that stays: 6") ~= nil, true, "Underpriced's size")
+end)
+
+-- Review round 1 of PR 112: units you hold of a commodity whose Picks batch is under one unit still go with the buy
+-- (one at least), and a short share is never refused with the first batch, which is no reason for a flip
+H.test("flip picks: a unit you hold of a commodity with a first batch under one unit goes with the buy", function()
+    local function Pass(gold, settings)
+        local FM, env = Setup({ ["106"] = 27 }, settings, gold)
+        FM.ItemStacks = function(key) return key == "106" end
+        FM.Owned = function(key) if key == "106" then return 1, 1, 1, 1 end return 0, 0, 0, 0 end
+        local ladder = { { 1094, 6 }, { 3200, 25 } }
+        local st = { commodity = true, u72 = 1682.5, u8d = 1847, buyers = 394.0799, listed72 = 305.5, swing = 0.529,
+            fresh = true, dep8 = 129.5 }
+        local row = FM.FlipRule(ladder, st)
+        row.key, row.st, row.usual, row.qty, row.own, row.sold12 = "106", st, row.U, 31, 0, 10
+        local out = { flips = { row } }
+        return Compute(FM, env, out, View({ ["106"] = { ladder = ladder, qty = 31, own = 0 } }))["106"], out
+    end
+    local pick, out = Pass(30000)
+    H.eq(pick ~= nil, true, "a pick, not " .. tostring(out.pickWhy and out.pickWhy["106"]))
+    H.same({ pick.invest, pick.held, pick.listUnits }, { 6 * 1094, 1, 7 }, "all 6 bought, the one you hold listed with them")
+    -- 40s of gold for Picks 1: the share does not pay for the 6; never "a first batch is <1"
+    pick, out = Pass(4000, { tableInvestPicks = 1, tableInvestPct = 100 })
+    local why = Uncolored(pick and "" or tostring(out.pickWhy["106"]))
+    H.eq(why:find("first batch", 1, true), nil, "no first batch in the reason: " .. why)
+end)
+
+-- A commodity in a dip: 30 at 70s and 50 at 80s, usual 1g, 240 buyers a day: one listing (4) bought, 76 of others under
+-- the 95s target (7.6 hours of buyers: 93% back within 2 days); no wall of the real market, so no Underpriced flip with
+-- a number you set either. Its margin at the target is 29% of the 70s, its Expected 8.8%
+local function DipCommodity(FM)
+    local ladder = { { 7000, 30 }, { 8000, 50 } }
+    local st = { commodity = true, u72 = 10000, buyers = 240, listed72 = 80, swing = 0.3, fresh = true, dep8 = 665 }
+    local row = FM.FlipRule(ladder, st)
+    row.key, row.st, row.usual, row.qty, row.own, row.sold12 = "107", st, row.U, 80, 0, 50
+    return row, ladder
+end
+
+local function DipSetup(settings)
+    local FM, env = Setup({ ["107"] = 27 }, settings, 100000)
+    FM.ItemStacks = function(key) return key == "107" end
+    FM.FilterSet("picks").noDip = false
+    return FM, env
+end
+
+H.test("flip picks: the Profit minimum is checked on the expected profit per item", function()
+    local FM, env = DipSetup({ tableProfitPct = 15 })
+    local row, ladder = DipCommodity(FM)
+    H.same({ row.kind, row.units, row.depth, row.chance }, { "dip", 4, 76, 0.93 }, "the row: a Dip of 4, 76 under its target")
+    local view = View({ ["107"] = { ladder = ladder, qty = 80, own = 0 } })
+    local out = { flips = { row } }
+    local picks = Compute(FM, env, out, view)
+    H.eq(picks["107"], nil, "Profit 15%: no pick, although the margin at its target is 29%")
+    H.eq(Uncolored(out.pickWhy["107"]), "expected 6s 16c per item (8.8%) is under your minimum profit per item, 15% = 10s 50c",
+        "the reason: the expected profit per item, its percent and the minimum")
+    FM, env = DipSetup({ tableProfitPct = 5 })
+    row = DipCommodity(FM)
+    out = { flips = { row } }
+    local pick = Compute(FM, env, out, view)["107"]
+    H.eq(pick ~= nil and pick.flipKind, "dip", "Profit 5%: a pick, not " .. tostring(out.pickWhy and out.pickWhy["107"]))
+end)
+
+H.test("flip picks: an amount you set under the Profit minimum stays a pick, its status warns", function()
+    local FM, env = DipSetup({ tableProfitPct = 15 })
+    local row, ladder = DipCommodity(FM)
+    FM.SaveSetPick("107", { n = 4, from = "flip", pos = 1, at = env.clock })
+    local out = { flips = { row } }
+    FM.ComputePicks(out, { view = View({ ["107"] = { ladder = ladder, qty = 80, own = 0 } }), sources = { profs = {} },
+        now = env.clock, nowMinutes = NOW_MINUTES, set = FM.SetPickList() }, function() end)
+    env.FlushTimers()
+    local pick
+    for _, p in ipairs(out.picks) do if p.key == "107" then pick = p end end
+    H.eq(pick ~= nil, true, "a pick, not " .. tostring(out.pickWhy and out.pickWhy["107"]))
+    H.eq(pick.amountSet, true, "your number")
+    H.eq(FM.PickStatus(pick, nil, out.pickProfit), "warn", "the status warns: under your minimum profit")
+end)
+
+-- FRV-282: his plan with Auto-refresh (2026-11-30, the character with no professions: only flips; 41g 20s, Invest 100%,
+-- Profit 10%, a dynamic count). After five of its flips were bought, the search of the sixth (its cheap listings gone)
+-- made the plan again, and it was empty: the dynamic count found no count that fills all its places and took 1 place,
+-- whose minimum score (1% of the budget) none of the small flips left reached. Rules: a plan made again keeps every pick
+-- whose own item still qualifies; the picks it drops are named with why (out.pickLeft, the summary)
+local GOLD_282 = 412092
+local function Rows282(FM)
+    local function Row(key, ladder, st, qty)
+        local f = FM.FlipRule(ladder, st)
+        f.key, f.st, f.usual, f.qty, f.own, f.sold12 = key, st, f.U, qty, 0, 20
+        return f
+    end
+    return {
+        -- Glowing Green Talisman: 2 at 61s under 9 at 80s (his saved data)
+        Row("5002", { { 6100, 2 }, { 8000, 9 }, { 10000, 1 } },
+            { u72 = 7240, u8d = 7020, buyers = 25.61, listed72 = 8, swing = 0.352, fresh = true, floor = 100 }, 12),
+        -- Hunting Bow: 3 at 5s 55c and 5s 97c under 12s 97c
+        Row("8180", { { 555, 2 }, { 597, 1 }, { 1297, 1 }, { 1298, 2 }, { 1299, 1 }, { 1300, 6 }, { 1500, 1 } },
+            { u72 = 1225, u8d = 930.87, buyers = 42.11, listed72 = 56.5, swing = 1.074, fresh = true, floor = 100 }, 14),
+        -- the sixth pick, searched: 3 at 10s under 20 at 20s
+        Row("211855", { { 1000, 3 }, { 2000, 20 } },
+            { u72 = 2000, buyers = 30, listed72 = 23, swing = 0.3, fresh = true, floor = 100 }, 23),
+    }
+end
+
+H.test("picks: a plan made again after a search keeps the picks whose listings are still there (FRV-282)", function()
+    local FM, env = Setup({ ["5002"] = 27, ["8180"] = 27, ["211855"] = 27 },
+        { tablePicksDynamic = true, tableInvestPct = 100, tableProfitPct = 10 }, GOLD_282)
+    FM.ItemStacks = function() return false end
+    local view = View({
+        ["5002"] = { ladder = { { 6100, 2 }, { 8000, 9 }, { 10000, 1 } }, qty = 12, own = 0 },
+        ["8180"] = { ladder = { { 555, 2 }, { 597, 1 }, { 1297, 1 }, { 1298, 2 }, { 1299, 1 }, { 1300, 6 }, { 1500, 1 } }, qty = 14, own = 0 },
+        ["211855"] = { ladder = { { 1000, 3 }, { 2000, 20 } }, qty = 23, own = 0 },
+    }, env.clock - 100)
+    local first = { flips = Rows282(FM) }
+    local picks = Compute(FM, env, first, view)
+    H.eq(picks["5002"] ~= nil and picks["8180"] ~= nil and picks["211855"] ~= nil, true, "the plan has all three: "
+        .. tostring(first.pickWhy["5002"]) .. " / " .. tostring(first.pickWhy["8180"]))
+    H.eq(first.pickPlan, 3, "three in the plan")
+    FM.trade = first
+    -- the sixth pick's search: its cheap units are gone; the plan is made again (Auto-refresh)
+    FM.live = { ["211855"] = { t = env.clock - 5, ladder = { { 2020, 20 } }, qty = 20 } }
+    local again = { flips = Rows282(FM) }
+    picks = Compute(FM, env, again, view)
+    H.eq(picks["5002"] ~= nil and not picks["5002"].extra, true, "the Talisman stays in the plan: " .. tostring(again.pickWhy["5002"]))
+    H.eq(picks["8180"] ~= nil and not picks["8180"].extra, true, "the Bow stays in the plan: " .. tostring(again.pickWhy["8180"]))
+    H.eq(picks["211855"], nil, "the searched one leaves")
+    H.eq(again.pickPlan, 2, "two in the plan")
+    -- it is named with why: never a silent wipe
+    H.eq(#(again.pickLeft or {}), 1, "one pick left the plan")
+    H.eq(again.pickLeft[1].key, "211855", "the searched one")
+    H.eq(again.pickLeft[1].why:find("^its cheap listings are gone") ~= nil, true, "why: " .. tostring(again.pickLeft[1].why))
+    -- a plan made again with the same picks names none
+    FM.trade = again
+    local third = { flips = Rows282(FM) }
+    Compute(FM, env, third, view)
+    H.eq(third.pickLeft, nil, "nothing left this time")
+    -- review round 1 of PR 112: a plan made again after an edit writes into the plan shown itself (FM.ReplanPicks):
+    -- what it drops is named, and an earlier line does not stay
+    FM.trade = third
+    FM.live["5002"] = { t = env.clock - 5, ladder = { { 8000, 9 }, { 10000, 1 } }, qty = 10 }
+    third.flips = Rows282(FM)
+    Compute(FM, env, third, view)
+    H.same({ #(third.pickLeft or {}), third.pickLeft and third.pickLeft[1].key }, { 1, "5002" }, "the Talisman left, named")
+    Compute(FM, env, third, view)
+    H.eq(third.pickLeft, nil, "made again once more: the line goes")
 end)
 
 -- Rule (FRV-99): the place filter of Picks (Continent, Zone) limits vendor flips to the vendors there: a vendor flip is
@@ -587,16 +852,140 @@ H.test("picks: five good candidates for Picks 5 make the plan of before, 2g each
     H.same({ out.pickPlan, out.pickPlaces, out.pickShort }, { 5, 5, nil }, "one pass, every place filled")
 end)
 
-H.test("picks: X is the share of your gold the whole plan may use, at most 90%", function()
+---------------------------------------------------------------- dynamic picks count (FRV-268)
+-- Rule: with "Dynamic picks count" on (the default) a new plan reads every candidate on its own with the whole budget
+-- and FM.PicksCount chooses its count (pickscount_test.lua has the rule); the plan is then made with that count in
+-- place of Y. While the count is dynamic a plan that fills every place is planned again too when one of its picks could
+-- not use more and another could: the gold flows to the picks that can use it, wherever they rank. Every craft needs
+-- one material at 10s, so a pick of n crafts invests n x 10s; a craft whose item circulates 40 a day has room for 10
+
+local function Budget(gold, more)
+    local s = { tablePicksDynamic = true, tableInvestManual = true, tableInvestPctOn = false, tableInvestAmount = gold * 10000 }
+    for k, v in pairs(more or {}) do s[k] = v end
+    return s
+end
+
+-- Four crafts held at 1g by their room, one far better than the others
+local function HeldSmall()
+    return { Craft("401", 40, 1, 50000), Craft("402", 40, 1, 15000), Craft("403", 40, 1, 14000), Craft("404", 40, 1, 13000) }
+end
+local HELD_BUYERS = { ["401"] = 600, ["402"] = 600, ["403"] = 600, ["404"] = 600 }
+
+H.test("dynamic count: four crafts held at 1g each and a budget of 10g: all four are in the plan, every good candidate", function()
+    local FM, env = Setup(HELD_BUYERS, Budget(10), 1000000)
+    local out = { crafts = HeldSmall() }
+    local picks = Compute(FM, env, out)
+    H.eq(out.pickPlan, 4, "four picks")
+    for _, key in ipairs({ "401", "402", "403", "404" }) do H.eq(picks[key].invest, 10000, key .. ": its room's 1g") end
+    H.same({ out.pickDynamic, out.pickSlots, out.pickCountWhy }, { true, 4, "all" }, "the count the plan chose, and why")
+    -- the count set by hand, Picks 3: one of them stays out of scope, no count of the plan's own
+    FM, env = Setup(HELD_BUYERS, Budget(10, { tablePicksDynamic = false, tableInvestPicks = 3 }), 1000000)
+    out = { crafts = HeldSmall() }
+    picks = Compute(FM, env, out)
+    H.same({ out.pickPlan, picks["404"].extra }, { 3, true }, "Picks 3: three, the fourth out of scope")
+    H.same({ out.pickDynamic, out.pickCountWhy, out.pickSlots }, { nil, nil, 3 }, "no dynamic fields")
+end)
+
+H.test("dynamic count: the same crafts with a budget for one of them: one pick, it uses the budget", function()
+    local FM, env = Setup(HELD_BUYERS, Budget(1), 1000000)
+    local out = { crafts = HeldSmall() }
+    local picks = Compute(FM, env, out)
+    H.eq(out.pickPlan, 1, "one pick")
+    H.same({ picks["401"].rank, picks["401"].invest }, { 1, 10000 }, "the best craft takes the 1g")
+    H.same({ out.pickSlots, out.pickCountWhy }, { 1, "gold" }, "the count is 1: the gold is used")
+end)
+
+-- A craft that can use 30g (a material of 1g a craft, it circulates 1,200 a day: room for its 100 at most) next to two
+-- held at 1g; sell decides its rank
+local function BigAndSmall(bigSell)
+    local big = Craft("411", 1200, 1, bigSell)
+    big.cost, big.parts[1].key, big.parts[1].unit = 10000, "902", 10000
+    return { big, Craft("412", 40, 1, 30000), Craft("413", 40, 1, 15000) }
+end
+-- the big craft's sell price: 10g, it ranks first; 7g, after the best one held at 1g. Both plans have 2 picks (the count
+-- chose them: the second craft held at 1g adds under 5%)
+local BIG_FIRST, BIG_LAST = 100000, 70000
+local BIG_VIEW = { ["902"] = { ladder = { { 10000, 100000 } }, qty = 100000, own = 0 } }
+local BIG_BUYERS = { ["411"] = 6000, ["412"] = 600, ["413"] = 600 }
+
+H.test("dynamic count: gold flows back: the craft that can use more gets what the two held at 1g leave, first or last", function()
+    local sizes = {}
+    for _, sell in ipairs({ BIG_FIRST, BIG_LAST }) do
+        local FM, env = Setup(BIG_BUYERS, Budget(30), 1000000)
+        local out = { crafts = BigAndSmall(sell) }
+        local picks = Compute(FM, env, out, View(BIG_VIEW))
+        local big = picks["411"]
+        H.eq(big ~= nil and not big.extra, true, sell .. ": the big craft is in the plan")
+        H.eq(out.pickNeed >= 300000 - 1000, true, sell .. ": the plan needs (nearly) the whole 30g, not " .. tostring(out.pickNeed))
+        local small = 0
+        for _, key in ipairs({ "412", "413" }) do
+            if picks[key] and not picks[key].extra then
+                H.eq(picks[key].invest, 10000, sell .. ": " .. key .. " keeps its 1g")
+                small = small + 1
+            end
+        end
+        H.eq(big.invest, 300000 - small * 10000, sell .. ": the big one takes what the others leave")
+        sizes[#sizes + 1] = { out.pickPlan, big.invest, big.rank }
+    end
+    H.eq(sizes[1][3] < sizes[2][3], true, "the big pick ranks first in one plan and later in the other")
+    H.same({ sizes[1][1], sizes[1][2] }, { sizes[2][1], sizes[2][2] }, "the same sizes either way")
+end)
+
+H.test("dynamic count: the same candidates with the count set by hand: the big pick is cut at one share", function()
+    local FM, env = Setup(BIG_BUYERS, Budget(30), 1000000)
+    local out = { crafts = BigAndSmall(BIG_FIRST) }
+    Compute(FM, env, out, View(BIG_VIEW))
+    local n = out.pickPlan
+    FM, env = Setup(BIG_BUYERS, Budget(30, { tablePicksDynamic = false, tableInvestPicks = n }), 1000000)
+    out = { crafts = BigAndSmall(BIG_FIRST) }
+    local picks = Compute(FM, env, out, View(BIG_VIEW))
+    H.eq(picks["411"].rank, 1, "the big pick first")
+    H.eq(picks["411"].invest, math.floor(300000 / n / 10000) * 10000, "cut at one share of 30g / " .. n)
+    H.eq(out.pickNeed < 300000 - 50000, true, "the rest of the gold unplanned: needs " .. tostring(out.pickNeed))
+end)
+
+H.test("dynamic count: picks that all take their share and leave less than one craft get no further pass", function()
+    -- three crafts that could each use 30g and a budget of 10g: each takes its share, a rest under one craft is left
+    local FM, env = Setup({ ["421"] = 6000, ["422"] = 6000, ["423"] = 6000 }, Budget(10), 1000000)
+    local passes = 0
+    local compute = FM.ComputePicks
+    FM.ComputePicks = function(...)
+        passes = passes + 1
+        return compute(...)
+    end
+    local out = { crafts = { Craft("421", 1200, 1, 50000), Craft("422", 1200, 1, 45000), Craft("423", 1200, 1, 40000) } }
+    local done = false
+    FM.ComputePicks(out, { view = View(), sources = { profs = {} }, now = env.clock, nowMinutes = NOW_MINUTES },
+        function() done = true end)
+    env.FlushTimers()
+    H.eq(done, true, "the plan finished")
+    H.eq(passes, 1, "one pass")
+    H.eq(100000 - out.pickNeed < 1000 * out.pickPlan, true, "under one craft per pick left: " .. tostring(100000 - out.pickNeed))
+end)
+
+H.test("dynamic count: a pick's share that does not pay for a craft names no fewer picks: you do not set the count", function()
+    local FM, env = Setup({ ["201"] = 600, ["202"] = 600, ["203"] = 600 }, Budget(1), 10000)
+    local dear = Craft("203", 400, 1, 60000)
+    dear.cost, dear.parts[1].key, dear.parts[1].unit = 6000, "901", 6000
+    local out = { crafts = { Craft("201", 400, 1, 50000), Craft("202", 400, 1, 45000), dear } }
+    Compute(FM, env, out, View({ ["901"] = { ladder = { { 6000, 1000 } }, qty = 1000, own = 0 } }))
+    local why = out.pickWhy["203"]
+    if why then H.eq(why:find("fewer picks", 1, true), nil, "no fewer picks: " .. why) end
+end)
+
+H.test("picks: X is the share of your gold the whole plan may use, at most 100%", function()
     local function Need(pct)
         local FM, env = Setup(FOUR_BUYERS, { tableInvestPct = pct, tableInvestPicks = 1 }, 10000)
         local out = { crafts = FourCrafts() }
         Compute(FM, env, out)
-        return out.pickNeed
+        return out.pickNeed, out.pickBudget, out.pickDeposits
     end
     H.eq(Need(50), 5000, "50% of 1g")
     H.eq(Need(90), 9000, "90% of 1g")
-    H.eq(Need(100), 9000, "above 90 changes nothing: 10% stay for deposits")
+    -- FRV-250: 100% is the whole 1g; 10 crafts of 10s and their deposit (1c a unit) would need 1g 0s 10c
+    local need, budget, deposits = Need(100)
+    H.same({ budget, need, deposits }, { 10000, 9000, 9 }, "100%: the 1g, 9 crafts and their 9c of deposits")
+    H.eq(Need(150), 9000, "above 100 counts as 100")
 end)
 
 H.test("picks: a craft one pick's share cannot pay for says so, not that the gold is gone", function()
@@ -605,8 +994,11 @@ H.test("picks: a craft one pick's share cannot pay for says so, not that the gol
     local FM, env = Setup({ ["201"] = 600 }, nil, 10000)
     local out = { crafts = { Craft("201", 400, 1, 50000) } }
     local picks = Compute(FM, env, out, dear)
-    H.eq(picks["201"], nil, "no pick")
-    H.eq(out.pickWhy["201"]:find("^one pick's share %(") ~= nil, true, "the reason names the share: " .. out.pickWhy["201"])
+    -- FRV-243: refused for its share with places empty, it is judged again with their 90s: make 2, and it says so
+    H.eq(HasStep(picks["201"], "make 2"), true, "a pick of the empty places' gold")
+    H.eq(Uncolored(picks["201"].reasons[1][2]), "One pick's share (30s 0c) did not pay for it: it took the gold of the plan's "
+        .. "empty places.", "the reason names the share")
+    H.same({ out.pickWide.got["201"], out.pickWhy["201"] }, { 3000, nil }, "the summary knows, no reason for no pick")
     -- across 1 the share is the plan's 90s: it pays for two crafts
     FM, env = Setup({ ["201"] = 600 }, { tableInvestPicks = 1 }, 10000)
     out = { crafts = { Craft("201", 400, 1, 50000) } }
@@ -1886,7 +2278,7 @@ H.test("picks: Exclude AH flips leaves out the flip, crafts and vendor flips sta
     H.eq(picks["104"] and picks["104"].kind, "vendor", "the vendor flip stays")
 end)
 
-H.test("picks: all three exclusions leave no pick and say so, in the set Picks uses", function()
+H.test("picks: all three exclusions leave no pick and say so, in Picks' set", function()
     local FM, env = Setup(KINDS_BUYERS)
     local set = FM.FilterSet("picks")
     set.noCraft, set.noVendor, set.noFlip = true, true, false
@@ -1896,12 +2288,12 @@ H.test("picks: all three exclusions leave no pick and say so, in the set Picks u
     local out, view = AllKinds()
     Compute(FM, env, out, view)
     H.eq(#out.picks, 0, "no pick, none out of scope")
-    -- the global set counts only while Picks uses it
-    FM.GetSettings().tableUseGlobal.picks = true
-    H.eq(FM.PicksAllExcluded(), false, "the global set has none of them")
-    local global = FM.FilterSet("global")
-    global.noCraft, global.noVendor, global.noFlip = true, true, true
-    H.eq(FM.PicksAllExcluded(), true, "the global set with all three")
+    -- another tab's set does not count
+    set.noFlip = false
+    local craft = FM.FilterSet("latest")
+    craft.noCraft, craft.noVendor, craft.noFlip = true, true, true
+    H.eq(FM.PicksAllExcluded(), false, "Craft's set with all three: Picks' decides")
+    set.noFlip = true
     -- a craft you hold is no Stock pick then either: the plan is empty (review round 5)
     FM, env = Setup({ ["100"] = 27 })
     FM.Owned = function(key) if key == "100" then return 30, 30, 30, 30 end return 0, 0, 0 end
@@ -1912,17 +2304,65 @@ H.test("picks: all three exclusions leave no pick and say so, in the set Picks u
     H.eq(#out.picks, 0, "units you hold: still no pick")
 end)
 
-H.test("picks: the global filters count when Picks uses them, never another tab's", function()
+H.test("picks: Picks' own filters count, never another tab's", function()
     local FM, env = Setup({ ["134"] = 27 })
     FM.FilterSet("latest").learn = false -- Craft's own: not Picks'
     local out = { crafts = { LevelRecipe("134", 0) } }
     H.eq(Compute(FM, env, out)["134"] ~= nil, true, "Craft's filters leave Picks as it is")
     FM, env = Setup({ ["134"] = 27 })
-    FM.FilterSet("global").learn = false
-    FM.GetSettings().tableUseGlobal.picks = true
+    FM.FilterSet("picks").learn = false
     out = { crafts = { LevelRecipe("134", 0) } }
     Compute(FM, env, out)
-    H.eq(out.pickWhy["134"], "recipes to learn are off (Include not learned recipes)", "the global set while Picks uses it")
+    H.eq(out.pickWhy["134"], "recipes to learn are off (Include not learned recipes)", "Picks' own set")
+end)
+
+-- FRV-278: Picks' Rarities. Rule: an item of a quality unchecked on Picks is no candidate (the crafted item of a craft
+-- or a recipe, the item a vendor or AH flip resells), the plan fills from the others; the materials of any quality are
+-- still bought; the selection of Craft, Vendor and Flip does not reach Picks; with every quality checked nothing changes
+local RARITY_OF = { ["100"] = 2, ["134"] = 2, ["104"] = 1, ["105"] = 1, ["900"] = 1 } -- the material 900 is Common
+
+local function SetupRarities()
+    local FM, env = Setup(KINDS_BUYERS)
+    FM.ItemQuality = function(key) return RARITY_OF[key] end
+    return FM, env
+end
+
+H.test("picks: with Common unchecked no pick is of a Common item, an Uncommon craft of Common materials stays", function()
+    local FM, env = SetupRarities()
+    H.eq(FM.SetTableRarity("picks", 1, false), true, "Common unchecked on Picks")
+    local out, view = AllKinds()
+    local picks = Compute(FM, env, out, view)
+    H.eq(picks["104"], nil, "no vendor flip of a Common item")
+    H.eq(picks["105"], nil, "no AH flip of a Common item")
+    H.eq(out.pickWhy["104"], "Common items are hidden (Rarities)", "the vendor flip's reason")
+    H.eq(out.pickWhy["105"], "Common items are hidden (Rarities)", "the AH flip's reason")
+    H.eq(picks["100"] and picks["100"].kind, "craft", "the Uncommon craft whose material is Common stays")
+    H.eq(picks["134"] and picks["134"].kind, "learn", "the Uncommon recipe to learn stays")
+    -- Uncommon unchecked too: the crafts go as well
+    FM.SetTableRarity("picks", 2, false)
+    out, view = AllKinds()
+    picks = Compute(FM, env, out, view)
+    H.eq(picks["100"], nil, "no craft of an Uncommon item")
+    H.eq(out.pickWhy["100"], "Uncommon items are hidden (Rarities)", "its reason")
+end)
+
+H.test("picks: the Rarities of Craft, Vendor and Flip do not reach Picks; all checked changes nothing", function()
+    local FM, env = SetupRarities()
+    for _, tab in ipairs({ "latest", "vendor", "flips" }) do FM.SetTableRarity(tab, 1, false) end
+    local out, view = AllKinds()
+    local picks = Compute(FM, env, out, view)
+    H.eq(picks["104"] and picks["104"].kind, "vendor", "the vendor flip stays a pick")
+    H.eq(picks["105"] and picks["105"].kind, "flip", "the AH flip stays a pick")
+    -- checked again: as with the defaults
+    FM, env = SetupRarities()
+    FM.SetTableRarity("picks", 1, false)
+    FM.SetTableRarity("picks", 1, true)
+    H.same(FM.GetSettings().tableRarities.picks, {}, "nothing unchecked is saved")
+    out, view = AllKinds()
+    picks = Compute(FM, env, out, view)
+    for key, kind in pairs({ ["100"] = "craft", ["134"] = "learn", ["104"] = "vendor", ["105"] = "flip" }) do
+        H.eq(picks[key] and picks[key].kind, kind, key .. " as with the defaults")
+    end
 end)
 
 -- The limits of a tab's filters for recipes still to learn (Craft and Learn, trade/Calc.lua): one way to learn it must
@@ -1964,11 +2404,13 @@ H.test("picks: Exclude already listed items with the defaults also excludes a li
 end)
 
 ---------------------------------------------------------------- the budget (FRV-95) and whose gold (FRV-36)
--- Rule: "%" checked (the default), the budget is X % of your gold, X from 1 to 90 (an older X above 90 counts as 90);
--- "Invest" checked, it is the amount set, capped at 90% of your gold. "Allow picks budget over current gold" (settings
--- panel): X up to 999, the amount uncapped, the plan sized as if you had that gold.
+-- Rule: "%" checked (the default), the budget is X % of your gold, X from 1 to 100 (FRV-250: a larger X counts as
+-- 100; 1 to 90 until 1.75); "Invest" checked, it is the amount set, capped at your gold (at 90% of it until 1.75).
+-- "Allow picks budget over current gold" (settings panel): X up to 999, the amount uncapped, the plan sized as if you
+-- had that gold. Without it the deposits of the plan's listings are paid from your gold too: what a pick buys and its
+-- deposit fit in the gold the picks before it left.
 
-H.test("budget: % of your gold, or the amount set, capped at 90% unless the option allows more", function()
+H.test("budget: % of your gold, or the amount set, capped at your gold unless the option allows more", function()
     local FM = Setup({})
     local function Budget(settings, gold)
         local s = {}
@@ -1978,17 +2420,22 @@ H.test("budget: % of your gold, or the amount set, capped at 90% unless the opti
     local b = Budget({ tableInvestPct = 75 })
     H.eq(b.mode, "pct", "% checked")
     H.eq(b.budget, 7500, "75% of 1g")
-    H.eq(Budget({ tableInvestPct = 100 }).budget, 9000, "an older 100: 90% counts")
-    H.eq(Budget({ tableInvestPct = 100 }).pct, 90, "and is shown as 90")
+    H.eq(Budget({ tableInvestPct = 95 }).budget, 9500, "95% stays 95% (FRV-250)")
+    H.eq(Budget({ tableInvestPct = 99 }).budget, 9900, "99% too")
+    H.eq(Budget({ tableInvestPct = 100 }).budget, 10000, "100%: all of your gold")
+    H.same({ Budget({ tableInvestPct = 150 }).budget, Budget({ tableInvestPct = 150 }).pct }, { 10000, 100 }, "150 counts as 100")
+    H.eq(Budget({ tableInvestPct = 150 }).cap, 10000, "the cap is your gold")
     H.eq(Budget({ tableInvestPct = 0 }).budget, 100, "at least 1%")
     H.eq(Budget({ tableInvestPct = 150, tablePicksOverGold = true }).budget, 15000, "over your gold: 150%")
     H.eq(Budget({ tableInvestPct = 5000, tablePicksOverGold = true }).pct, 999, "at most 999%")
     b = Budget({ tableInvestManual = true, tableInvestAmount = 5000, tableInvestPct = 10 })
     H.eq(b.mode, "manual", "Invest checked")
     H.eq(b.budget, 5000, "the 50s set, the % does not count")
-    H.eq(b.capped, nil, "under 90% of the gold: not capped")
+    H.eq(b.capped, nil, "under your gold: not capped")
+    b = Budget({ tableInvestManual = true, tableInvestAmount = 10000 })
+    H.same({ b.budget, b.capped }, { 10000, nil }, "1g set with 1g of gold: all of it, not capped")
     b = Budget({ tableInvestManual = true, tableInvestAmount = 20000 })
-    H.eq(b.budget, 9000, "2g set with 1g of gold: capped at 90s")
+    H.eq(b.budget, 10000, "2g set with 1g of gold: capped at the 1g")
     H.eq(b.capped, true, "and says so")
     H.eq(b.amount, 20000, "the amount set stays known")
     b = Budget({ tableInvestManual = true, tableInvestAmount = 20000, tablePicksOverGold = true })
@@ -2013,12 +2460,60 @@ H.test("budget: the plan uses the amount set, and with the option a plan for mor
     H.eq(need, 5000, "50s set: 5 crafts of 10s")
     H.eq(funds.budget, 5000, "the plan's budget")
     need, funds = Need({ tableInvestManual = true, tableInvestAmount = 20000 })
-    H.eq(need, 9000, "2g set, capped at 90s")
+    H.eq(need, 9000, "2g set, capped at the 1g: 9 crafts, a tenth with the deposits would need 1g 0s 10c")
     H.eq(funds.capped, true, "the plan says it was capped")
     need = Need({ tableInvestManual = true, tableInvestAmount = 20000, tablePicksOverGold = true })
     H.eq(need, 20000, "over your gold: 20 crafts for the 2g set")
     need = Need({ tableInvestPct = 150, tablePicksOverGold = true })
     H.eq(need, 15000, "150% of 1g: 15 crafts")
+end)
+
+-- FRV-250: a plan of all your gold pays its listings' deposits from it too (until 1.75 10% of it stayed free for them):
+-- what the plan buys and its deposits never need more gold than you have when you post; with "Allow picks budget over
+-- current gold" the plan is sized as if you had the budget and holds nothing back
+H.test("budget: a plan of all your gold leaves the deposits of its listings covered", function()
+    local function Plan(settings)
+        local FM, env = Setup(FOUR_BUYERS, settings, 10000)
+        FM.Deposit = nil -- the fallback deposit: 4% of the listing price for 8h, 20s a unit at 5g
+        local out = { crafts = FourCrafts() }
+        Compute(FM, env, out)
+        return out
+    end
+    for _, n in ipairs({ 1, 3 }) do
+        local out = Plan({ tableInvestPct = 100, tableInvestPicks = n })
+        H.eq(out.pickPlan > 0, true, n .. " picks: a plan")
+        H.eq(out.pickDeposits > 0, true, n .. " picks: its listings have deposits")
+        H.eq(out.pickNeed + out.pickDeposits <= 10000, true, string.format("%d picks: buys %d + deposits %d within the 1g",
+            n, out.pickNeed, out.pickDeposits))
+        for _, p in ipairs(out.picks) do
+            if not p.extra then
+                H.eq(p.deposit, math.floor(p.listUnits * p.listAt * 0.04 + 0.5), n .. " picks: " .. p.key .. "'s deposit, its units at 4%")
+            end
+        end
+    end
+    local over = Plan({ tableInvestPct = 100, tableInvestPicks = 1, tablePicksOverGold = true })
+    H.eq(over.pickNeed + over.pickDeposits > 10000, true, "with the option the deposits are not held back: the plan is sized for the budget")
+end)
+
+-- A Stock pick lists what you hold: with less gold than its deposit it cannot be posted, so it is none and says why
+H.test("budget: units you hold whose deposit your gold does not pay are no pick", function()
+    local ladder = { { 9000, 2 }, { 9100, 2 }, { 20000, 16 } }
+    local flip = { key = "105", kind = "under", sell = 11000, usual = 10000, top = 9100, units = 4, support = 16, wall = 20000, qty = 20, sold12 = 10, st = { u72 = 10000, buyers = 108, listed72 = 20, swing = 0.2, fresh = true } }
+    local function Plan(gold)
+        local FM, env = Setup({ ["105"] = 27 }, { tableInvestPicks = 1 }, gold)
+        FM.Owned = function(key) if key == "105" then return 3, 3, 3, 3 end return 0, 0, 0, 0 end
+        FM.PaidBasis = function(_, n) return n, n * 5000 end
+        local out = { flips = { flip } }
+        local picks = Compute(FM, env, out, View({ ["105"] = { ladder = ladder, qty = 20, own = 0 } }))
+        return picks["105"], out, FM
+    end
+    local pick, out = Plan(2) -- 2c of gold, the deposit of the 3 units is 3c
+    H.eq(pick, nil, "no pick")
+    H.eq(Uncolored(out.pickWhy["105"] or ""):find("^your gold left %(2c%) does not pay for it with the deposit of its listing %(3c%)") ~= nil,
+        true, "why: " .. tostring(out.pickWhy["105"]))
+    local FM
+    pick, out, FM = Plan(3)
+    H.eq(pick ~= nil and FM.PickKind(pick) or nil, "stock", "3c pay it: the Stock pick")
 end)
 
 -- Rule (FRV-36): with "Gold of all characters" (a Picks filter, default off) your gold is the logged-in character's
@@ -2028,12 +2523,14 @@ H.test("budget: Gold of all characters adds your other characters' last recorded
     local FM, env = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua",
         "scan/Ledger.lua", "scan/Characters.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua" })
     FM.InitializeSavedData()
+    FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     env.clock = FM.EPOCH + NOW_MINUTES * 60
     env.GetMoney = function() return 10000 end
     FM.Owned = function() return 0, 0, 0, 0 end
     FM.VendorUnit = function() return nil end
     FM.IsExcluded = function() return false end
     FM.SuffixUnknown = function() return false end
+    FM.Deposit = function(_, n) return n or 1 end -- 1c a unit, as Setup
     local r = FM.R()
     for key, perInterval in pairs(FOUR_BUYERS) do r.items[key] = { d = Records(perInterval) } end
     FM.GetSettings().tableInvestPicks = 1
@@ -2185,10 +2682,11 @@ H.test("budget: Invest 90% and 10g both checked: the smaller budget by default, 
     s.tableInvestLogic = "either"
     b = FM.PicksBudget(1000000, s)
     H.same({ b.mode, b.logic, b.budget, b.used }, { "both", "either", 900000, "pct" }, "Either must apply: 90g")
-    -- the amount over 90% of your gold is capped as before; the cap says so only while the amount is the budget
+    -- the amount over your gold is capped (at 90% of it until 1.75, FRV-250); the cap says so only while the amount is
+    -- the budget
     s.tableInvestAmount, s.tableInvestPct, s.tableInvestLogic = 2000000, 50, "either"
     b = FM.PicksBudget(1000000, s)
-    H.same({ b.budget, b.capped }, { 900000, true }, "Either: the capped amount, 90g")
+    H.same({ b.budget, b.capped }, { 1000000, true }, "Either: the capped amount, 100g")
     s.tableInvestLogic = "both"
     b = FM.PicksBudget(1000000, s)
     H.same({ b.budget, b.capped }, { 500000, nil }, "Both: the 50%, no cap in use")
@@ -2396,11 +2894,72 @@ H.test("price falling today: Truesilver Champion's cheap listings do not refuse 
     H.eq(pick ~= nil, true, "Picks 1: a pick, not " .. tostring(out.pickWhy and out.pickWhy["500"]))
     H.same({ pick.invest, pick.listAt }, { 190178, 119790 }, "the flip's buy and list price")
     H.eq(LineOf(pick, "Today"), Uncolored(FM.FormatMoney(50090)), "today's scans' minimum is still shown: the cheap listings")
-    -- Picks 5: one share is 5g 46s, the flip needs 19g 1s 78c: no pick, and not because the price falls
+    -- Picks 5: one share is 5g 46s, the flip needs 19g 1s 78c: refused for its share, not because the price falls; since
+    -- FRV-243 judged again with the gold of the empty places, it is a pick
     pick, out = FlipToday(TRUESILVER, 108900, TRUESILVER_DAY, { tableInvestPicks = 5 }, 303400)
-    H.eq(pick, nil, "Picks 5: no pick")
-    H.eq(Uncolored(out.pickWhy["500"]), "2 cheaper listings would stay under 11g 97s 90c: this pick can buy 1 of the 3",
-        "its gold is the reason")
+    H.eq(pick ~= nil, true, "Picks 5: a pick with the empty places' gold")
+    H.eq(pick.invest, 190178, "its three units")
+    H.eq(out.pickWide.got["500"], 273060 / 5, "it took the empty places' gold: one share of 5g 46s did not pay for it")
+end)
+
+---------------------------------------------------------------- the empty places' gold (FRV-243)
+-- Rule: with the count set by hand, when places stay empty and gold is left while no candidate is a pick with one share,
+-- a candidate refused for its share (one craft, or a flip that must buy whole price levels, costs more) is judged again
+-- with the gold of all the empty places, and the best score per gold takes the next place. A plan whose places all fill
+-- is the plan of before. The summary names what took its place this way (out.pickWide)
+
+H.test("empty places' gold: Picks 5, two cheap crafts and the Truesilver flip: the crafts first, the flip the third place", function()
+    local FM, env, r = Setup({ ["601"] = 600, ["602"] = 600 }, { tableInvestPicks = 5 }, 303400)
+    r.items["500"] = { d = PricedRecords(27, TRUESILVER_DAY) }
+    local st = { u72 = 108900, buyers = 108, listed72 = 8, swing = 0.2, fresh = true, floor = 1 }
+    local f = FM.FlipRule(TRUESILVER, st)
+    local row = { key = "500", kind = f.kind, sell = f.sell, usual = 108900, top = f.top, units = f.units, support = f.support,
+        wall = f.wall, next = f.next, nextQty = f.nextQty, qty = 8, sold12 = 10, st = st }
+    -- the crafts: room for 10 (40 a day x 25%), 1g each
+    local out = { flips = { row }, crafts = { Craft("601", 40, 1, 30000), Craft("602", 40, 1, 25000) } }
+    local picks = Compute(FM, env, out, View({ ["500"] = { ladder = TRUESILVER, qty = 8, own = 0 } }))
+    H.same({ picks["601"].rank, picks["602"].rank }, { 1, 2 }, "the crafts keep their order")
+    H.eq(picks["500"] ~= nil and not picks["500"].extra, true, "the flip is in the plan, not " .. tostring(out.pickWhy["500"]))
+    H.same({ picks["500"].rank, picks["500"].invest }, { 3, 190178 }, "the third place, its three units")
+    H.eq(out.pickWide.got["500"] ~= nil, true, "it took the empty places' gold")
+    H.eq(Reason(picks["500"], "it took the gold of the plan's empty places") ~= nil
+        or Uncolored(picks["500"].reasons[1][2]):find("it took the gold of the plan's empty places", 1, true) ~= nil, true,
+        "its tooltip says so")
+    H.same({ out.pickPlan, out.pickSlots }, { 3, 5 }, "3 of 5 picks")
+    local line = FM.TablePickSummary and FM.TablePickSummary() or nil
+    H.eq(line, nil, "the summary is ui/Table.lua's (picksrow_test.lua)")
+end)
+
+-- Review round 1 of PR 109: a candidate refused for its share in the first look is found in a later step too, where the
+-- share is larger than the one its reason names
+H.test("empty places' gold: Picks 5, two crafts held at 1g and a craft of 7g a craft: the dear one the third place", function()
+    local FM, env = Setup({ ["701"] = 600, ["702"] = 600, ["703"] = 600 },
+        { tableInvestPicks = 5, tableInvestManual = true, tableInvestPctOn = false, tableInvestAmount = 200000 }, 1000000)
+    local dear = Craft("703", 40, 1, 100000)
+    dear.cost, dear.parts[1].key, dear.parts[1].unit = 70000, "903", 70000
+    local out = { crafts = { Craft("701", 40, 1, 30000), Craft("702", 40, 1, 25000), dear } }
+    local picks = Compute(FM, env, out, View({ ["903"] = { ladder = { { 70000, 1000 } }, qty = 1000, own = 0 } }))
+    H.same({ picks["701"].rank, picks["702"].rank }, { 1, 2 }, "the crafts held at 1g first")
+    H.eq(picks["703"] ~= nil and not picks["703"].extra, true, "the dear craft is in the plan, not " .. tostring(out.pickWhy["703"]))
+    H.same({ picks["703"].rank, picks["703"].invest }, { 3, 140000 }, "the third place: 2 crafts of the 18g left")
+    H.eq(out.pickWide.got["703"], 60000, "the share of its own step that did not pay for it: 6g (its first look named 4g)")
+end)
+
+H.test("empty places' gold: a flip the empty places' gold does not pay for either is named, the plan is as before", function()
+    -- gold 5g: budget 4g 50s, the flip's cheapest unit costs 5g 0s 90c
+    local pick, out = FlipToday(TRUESILVER, 108900, TRUESILVER_DAY, { tableInvestPicks = 5 }, 50000)
+    H.eq(pick, nil, "no pick")
+    H.eq(out.pickWide ~= nil and out.pickWide.no["500"], 45000, "no pick even with the 4g 50s of the empty places")
+    H.eq(out.pickPlan, 0, "an empty plan")
+end)
+
+
+
+H.test("dynamic count: dynamic count, FRV-243's case, Truesilver Champion's flip alone with a budget of 27g 31s, is a pick", function()
+    local pick, out = FlipToday(TRUESILVER, 108900, TRUESILVER_DAY, { tablePicksDynamic = true }, 303400)
+    H.eq(pick ~= nil, true, "a pick, not " .. tostring(out.pickWhy and out.pickWhy["500"]))
+    H.eq(pick.invest, 190178, "it buys its three units")
+    H.same({ out.pickSlots, out.pickCountWhy }, { 1, "all" }, "one place: no other candidate")
 end)
 
 H.test("price falling today: two cheap units under a ladder that holds at 85% all day are a pick", function()

@@ -882,6 +882,11 @@ end
 -- what was bought stays counted) or "restart" (the limit is the units, the count starts at 0), FRV-128; trace as
 -- AddFromTable's (FRV-143: a pick)
 function FM.SnipeFromTable(key, price, units, mode, trace)
+    -- the sniper off (FRV-253): the table's Shift+click and its row menu say so, nothing is added
+    if FM.SniperEnabled and not FM.SniperEnabled() then
+        FM.PrintPartOff("sniper")
+        return false
+    end
     local restarted = {}
     local ok, why, added, how = AddFromTable(key, price, units, mode, restarted, trace)
     if not ok then
@@ -908,6 +913,11 @@ end
 -- open). trace = { pick = the pick's item key, at = its plan's time } (FRV-143): the picks each item is sniped for are
 -- remembered, the same pick of the same plan again adds nothing (its chat line says so)
 function FM.SnipeFromPlan(name, buys, mainKey, mode, trace)
+    -- the sniper off (FRV-253): a pick of several materials is refused too, nothing is added (review round 1 of PR 108)
+    if FM.SniperEnabled and not FM.SniperEnabled() then
+        FM.PrintPartOff("sniper")
+        return false
+    end
     if trace then
         -- a traced pick sends each material once: one listed twice sums up, at the dearer price
         local merged, byKey = {}, {}
@@ -1805,7 +1815,8 @@ end
 
 -- Sniping runs while the snipe window is open at the Auction House
 function FM.SnipeStart()
-    if S.active or not FM.ahOpen or not FM.snipeWindowShown then
+    -- the sniper off (FRV-253): no searches, nothing on the mouse wheel
+    if S.active or not FM.ahOpen or not FM.snipeWindowShown or (FM.SniperEnabled and not FM.SniperEnabled()) then
         Refresh()
         return
     end

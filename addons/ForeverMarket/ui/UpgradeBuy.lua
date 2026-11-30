@@ -123,8 +123,10 @@ local function ShowItem(row)
     window.icon:SetTexture(icon or "Interface\\Icons\\INV_Misc_QuestionMark")
     local name = row.name or (FM.GetName and FM.GetName(row.key)) or tostring(row.key)
     local hex = "|cFFFFFFFF"
-    if row.quality and C_Item and C_Item.GetItemQualityColor then
-        local ok, _, _, _, value = pcall(C_Item.GetItemQualityColor, row.quality)
+    -- the variant's quality, else the item's (the client's or the saved one, FRV-275)
+    local quality = row.quality or (FM.ItemQuality and FM.ItemQuality(row.key))
+    if quality and C_Item and C_Item.GetItemQualityColor then
+        local ok, _, _, _, value = pcall(C_Item.GetItemQualityColor, quality)
         if ok and type(value) == "string" and not FM.IsSecret(value) then hex = "|c" .. value end
     end
     window.name:SetText(hex .. name .. "|r")
@@ -195,7 +197,8 @@ local function Build()
     f.search:SetScript("OnClick", function()
         local row = B.row
         if row and FM.SearchAH then
-            local n, err = FM.SearchAH({ row.key })
+            -- the row's own name, its random suffix too, for Auctionator's exact search (FRV-271)
+            local n, err = FM.SearchAH({ { key = row.key, name = row.name } })
             if not n then FM.PrintError("Failed to search the AH: " .. tostring(err)) end
         end
     end)
