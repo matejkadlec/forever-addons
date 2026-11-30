@@ -2017,7 +2017,7 @@ H.test("picks: Exclude AH flips leaves out the flip, crafts and vendor flips sta
     H.eq(picks["104"] and picks["104"].kind, "vendor", "the vendor flip stays")
 end)
 
-H.test("picks: all three exclusions leave no pick and say so, in the set Picks uses", function()
+H.test("picks: all three exclusions leave no pick and say so, in Picks' set", function()
     local FM, env = Setup(KINDS_BUYERS)
     local set = FM.FilterSet("picks")
     set.noCraft, set.noVendor, set.noFlip = true, true, false
@@ -2027,12 +2027,12 @@ H.test("picks: all three exclusions leave no pick and say so, in the set Picks u
     local out, view = AllKinds()
     Compute(FM, env, out, view)
     H.eq(#out.picks, 0, "no pick, none out of scope")
-    -- the global set counts only while Picks uses it
-    FM.GetSettings().tableUseGlobal.picks = true
-    H.eq(FM.PicksAllExcluded(), false, "the global set has none of them")
-    local global = FM.FilterSet("global")
-    global.noCraft, global.noVendor, global.noFlip = true, true, true
-    H.eq(FM.PicksAllExcluded(), true, "the global set with all three")
+    -- another tab's set does not count
+    set.noFlip = false
+    local craft = FM.FilterSet("latest")
+    craft.noCraft, craft.noVendor, craft.noFlip = true, true, true
+    H.eq(FM.PicksAllExcluded(), false, "Craft's set with all three: Picks' decides")
+    set.noFlip = true
     -- a craft you hold is no Stock pick then either: the plan is empty (review round 5)
     FM, env = Setup({ ["100"] = 27 })
     FM.Owned = function(key) if key == "100" then return 30, 30, 30, 30 end return 0, 0, 0 end
@@ -2043,17 +2043,65 @@ H.test("picks: all three exclusions leave no pick and say so, in the set Picks u
     H.eq(#out.picks, 0, "units you hold: still no pick")
 end)
 
-H.test("picks: the global filters count when Picks uses them, never another tab's", function()
+H.test("picks: Picks' own filters count, never another tab's", function()
     local FM, env = Setup({ ["134"] = 27 })
     FM.FilterSet("latest").learn = false -- Craft's own: not Picks'
     local out = { crafts = { LevelRecipe("134", 0) } }
     H.eq(Compute(FM, env, out)["134"] ~= nil, true, "Craft's filters leave Picks as it is")
     FM, env = Setup({ ["134"] = 27 })
-    FM.FilterSet("global").learn = false
-    FM.GetSettings().tableUseGlobal.picks = true
+    FM.FilterSet("picks").learn = false
     out = { crafts = { LevelRecipe("134", 0) } }
     Compute(FM, env, out)
-    H.eq(out.pickWhy["134"], "recipes to learn are off (Include not learned recipes)", "the global set while Picks uses it")
+    H.eq(out.pickWhy["134"], "recipes to learn are off (Include not learned recipes)", "Picks' own set")
+end)
+
+-- FRV-278: Picks' Rarities. Rule: an item of a quality unchecked on Picks is no candidate (the crafted item of a craft
+-- or a recipe, the item a vendor or AH flip resells), the plan fills from the others; the materials of any quality are
+-- still bought; the selection of Craft, Vendor and Flip does not reach Picks; with every quality checked nothing changes
+local RARITY_OF = { ["100"] = 2, ["134"] = 2, ["104"] = 1, ["105"] = 1, ["900"] = 1 } -- the material 900 is Common
+
+local function SetupRarities()
+    local FM, env = Setup(KINDS_BUYERS)
+    FM.ItemQuality = function(key) return RARITY_OF[key] end
+    return FM, env
+end
+
+H.test("picks: with Common unchecked no pick is of a Common item, an Uncommon craft of Common materials stays", function()
+    local FM, env = SetupRarities()
+    H.eq(FM.SetTableRarity("picks", 1, false), true, "Common unchecked on Picks")
+    local out, view = AllKinds()
+    local picks = Compute(FM, env, out, view)
+    H.eq(picks["104"], nil, "no vendor flip of a Common item")
+    H.eq(picks["105"], nil, "no AH flip of a Common item")
+    H.eq(out.pickWhy["104"], "Common items are hidden (Rarities)", "the vendor flip's reason")
+    H.eq(out.pickWhy["105"], "Common items are hidden (Rarities)", "the AH flip's reason")
+    H.eq(picks["100"] and picks["100"].kind, "craft", "the Uncommon craft whose material is Common stays")
+    H.eq(picks["134"] and picks["134"].kind, "learn", "the Uncommon recipe to learn stays")
+    -- Uncommon unchecked too: the crafts go as well
+    FM.SetTableRarity("picks", 2, false)
+    out, view = AllKinds()
+    picks = Compute(FM, env, out, view)
+    H.eq(picks["100"], nil, "no craft of an Uncommon item")
+    H.eq(out.pickWhy["100"], "Uncommon items are hidden (Rarities)", "its reason")
+end)
+
+H.test("picks: the Rarities of Craft, Vendor and Flip do not reach Picks; all checked changes nothing", function()
+    local FM, env = SetupRarities()
+    for _, tab in ipairs({ "latest", "vendor", "flips" }) do FM.SetTableRarity(tab, 1, false) end
+    local out, view = AllKinds()
+    local picks = Compute(FM, env, out, view)
+    H.eq(picks["104"] and picks["104"].kind, "vendor", "the vendor flip stays a pick")
+    H.eq(picks["105"] and picks["105"].kind, "flip", "the AH flip stays a pick")
+    -- checked again: as with the defaults
+    FM, env = SetupRarities()
+    FM.SetTableRarity("picks", 1, false)
+    FM.SetTableRarity("picks", 1, true)
+    H.same(FM.GetSettings().tableRarities.picks, {}, "nothing unchecked is saved")
+    out, view = AllKinds()
+    picks = Compute(FM, env, out, view)
+    for key, kind in pairs({ ["100"] = "craft", ["134"] = "learn", ["104"] = "vendor", ["105"] = "flip" }) do
+        H.eq(picks[key] and picks[key].kind, kind, key .. " as with the defaults")
+    end
 end)
 
 -- The limits of a tab's filters for recipes still to learn (Craft and Learn, trade/Calc.lua): one way to learn it must

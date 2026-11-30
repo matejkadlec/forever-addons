@@ -2,7 +2,7 @@
 -- FRV-254).
 -- Rules:
 --   * the settings that decide what a character's marketplace and plan show (FM.CHAR_SETTINGS: every filter set and
---     "Use global filters", the Picks row, a tab's place and the profession dropdown, the Upgrades tab's filters, the
+--     the tabs' Rarities, the Picks row, a tab's place and the profession dropdown, the Upgrades tab's filters, the
 --     Profit tab's character, and the settings panel's inputs of the plan and the tabs' rows) have a scope each
 --     character picks: All characters (the default) reads and writes the account's values, shared by every character
 --     on it; This character its own
@@ -44,9 +44,8 @@ local function Before()
     local _, _, db = Session(nil, "Ada", nil)
     local s = db.settings
     s.tableInvestPicks, s.tableProf, s.tableCircPct = 4, "LW", 30
-    s.tableFilters.global.noVendor = true
+    s.tableFilters.flips.noVendor = true
     s.tableFilters.picks.listedCount = 7
-    s.tableUseGlobal.picks = true
     s.upgradeRarities[2] = false
     s.tablePos = { "TOPRIGHT", "TOPRIGHT", -100, -100 }
     s.windowMarket = "vanilla"
@@ -77,7 +76,7 @@ local function Since228()
     end
     r.charInfo = { Ada = { guid = "G-A" }, Bee = { guid = "G-B" } }
     r.settings = { Ada = Own(), Bee = Own() }
-    r.settings.Ada.tableInvestPicks, r.settings.Ada.tableFilters.global.noCraft = 5, true
+    r.settings.Ada.tableInvestPicks, r.settings.Ada.tableFilters.flips.noCraft = 5, true
     return db
 end
 
@@ -87,13 +86,13 @@ H.test("scope: a new character is on All characters and shows the account's valu
     H.eq(FM.SettingsScope(), "all", "All characters")
     H.eq(FM.SettingsPerCharacter(), false, "not its own values")
     H.same({ s.tableInvestPicks, s.tableProf, s.tableCircPct, s.windowMarket }, { 4, "LW", 30, "vanilla" }, "the account's values")
-    H.eq(FM.FilterSet("global").noVendor, true, "the global filters")
-    H.eq(FM.UsesGlobalFilters("picks"), true, "Use global filters")
+    H.eq(FM.FilterSet("flips").noVendor, true, "a filter set")
+    H.eq(FM.FilterSet("picks").listedCount, 7, "another filter set")
     H.eq(FM.CharSettingsOf("Ada"), nil, "no table of its own")
     -- a change goes into the account's values
     s.tableInvestPicks = 6
-    FM.FilterSet("global").noFlip = true
-    H.same({ db.settings.tableInvestPicks, db.settings.tableFilters.global.noFlip }, { 6, true }, "written for every character")
+    FM.FilterSet("flips").noFlip = true
+    H.same({ db.settings.tableInvestPicks, db.settings.tableFilters.flips.noFlip }, { 6, true }, "written for every character")
     H.same(db.realms["TestRealm-Alliance"].settingsScope.Ada, { s = "all" }, "its scope saved, chosen by no rule")
 end)
 
@@ -107,12 +106,12 @@ H.test("scope: This character and All characters keep apart; a change on All rea
         local s = FM.GetSettings()
         H.eq(s.tableInvestPicks, 4, "its own values start as the account's")
         s.tableInvestPicks, s.tableProf = 9, "AL"
-        FM.FilterSet("global").noCraft = true
+        FM.FilterSet("flips").noCraft = true
     end
     do
         local FM = Session(db, "Auctioner", "G-X")
         local s = FM.GetSettings()
-        H.same({ s.tableInvestPicks, s.tableProf, FM.FilterSet("global").noCraft }, { 4, "LW", false }, "the hunter's change does not reach the AH character")
+        H.same({ s.tableInvestPicks, s.tableProf, FM.FilterSet("flips").noCraft }, { 4, "LW", false }, "the hunter's change does not reach the AH character")
         s.tableInvestPicks = 2
     end
     do
@@ -159,7 +158,7 @@ H.test("scope: the first switch to This character copies the account's values as
     local own = FM.CharSettingsOf("Ada")
     H.eq(own.tableInvestPicks, 11, "the account's value now")
     H.eq(own.tableFilters ~= db.settings.tableFilters, true, "its filter sets are a copy, not the account's tables")
-    H.eq(own.tableFilters.global ~= db.settings.tableFilters.global, true, "down to each set")
+    H.eq(own.tableFilters.flips ~= db.settings.tableFilters.flips, true, "down to each set")
     H.eq(own.tablePos, nil, "a window's place is no character's")
 end)
 
@@ -169,14 +168,14 @@ H.test("scope: a character of 1.68 to 1.74 keeps what it showed: its own values 
     do
         local FM = Session(db, "Ada", "G-A")
         H.eq(FM.SettingsScope(), "char", "Ada: This character")
-        H.same({ FM.GetSettings().tableInvestPicks, FM.FilterSet("global").noCraft }, { 5, true }, "her values of before")
+        H.same({ FM.GetSettings().tableInvestPicks, FM.FilterSet("flips").noCraft }, { 5, true }, "her values of before")
         H.same(db.realms["TestRealm-Alliance"].settingsScope.Ada, { s = "char", m = 1 }, "chosen by the rule")
     end
     -- Bee's equal the account's: All characters, her table goes (the account's values are the same)
     do
         local FM = Session(db, "Bee", "G-B")
         H.eq(FM.SettingsScope(), "all", "Bee: All characters")
-        H.same({ FM.GetSettings().tableInvestPicks, FM.FilterSet("global").noCraft }, { 4, false }, "the values she showed")
+        H.same({ FM.GetSettings().tableInvestPicks, FM.FilterSet("flips").noCraft }, { 4, false }, "the values she showed")
         H.eq(FM.CharSettingsOf("Bee"), nil, "her copy of the account's values went")
         H.same(db.realms["TestRealm-Alliance"].settingsScope.Bee, { s = "all", m = 1 }, "chosen by the rule")
     end
@@ -186,7 +185,7 @@ H.test("scope: a character of 1.68 to 1.74 keeps what it showed: its own values 
         FM.SetSettingsScope("all")
         H.eq(Session(db, "Ada", "G-A").SettingsScope(), "all", "a scope you chose is kept")
     end
-    H.same({ db.settings.tableInvestPicks, db.settings.tableFilters.global.noCraft }, { 4, false }, "the account's values untouched")
+    H.same({ db.settings.tableInvestPicks, db.settings.tableFilters.flips.noCraft }, { 4, false }, "the account's values untouched")
 end)
 
 H.test("scope: nothing chosen and an empty choice are the same, a profession set to all is a difference", function()
@@ -242,7 +241,7 @@ H.test("scope: on This character its own value, else the account's value, else t
     own.tableCircPct, db.settings.tableCircPct = nil, nil
     H.eq(s.tableCircPct, nil, "nothing saved at all (the load fills in the default)")
     local fresh = Session(nil, "Cyd", "G-C")
-    H.same({ fresh.GetSettings().tableCircPct, fresh.GetSettings().tableInvestPicks, fresh.FilterSet("global").noCraft },
+    H.same({ fresh.GetSettings().tableCircPct, fresh.GetSettings().tableInvestPicks, fresh.FilterSet("flips").noCraft },
         { 25, 3, false }, "a fresh ForeverMarketDB: the defaults")
     H.eq(fresh.GetSettings().tableProf, nil, "and no profession chosen")
 end)
@@ -273,9 +272,9 @@ H.test("scope: a broken value of a character's own goes, its filter sets are fil
     local db = Before()
     Session(db, "Ada", "G-A").SetSettingsScope("char")
     local own = db.realms["TestRealm-Alliance"].settings.Ada
-    own.tableInvestPct, own.tableInvestAmount, own.tableInvestLogic, own.tableUseGlobal = "x", -5, "maybe", "yes"
+    own.tableInvestPct, own.tableInvestAmount, own.tableInvestLogic, own.tableRarities = "x", -5, "maybe", "yes"
     own.tableInvestPctOn, own.tableInvestManual, own.tableNoOutliers = false, false, "no"
-    own.tableFilters.global.noCraft, own.tableFilters.global.listedCount, own.tableFilters.learn = nil, 5000, nil
+    own.tableFilters.flips.noCraft, own.tableFilters.flips.listedCount, own.tableFilters.learn = nil, 5000, nil
     local FM = Session(db, "Ada", "G-A")
     local s = FM.GetSettings()
     H.eq(s.tableInvestPct, 90, "no number: the account-wide value")
@@ -283,8 +282,8 @@ H.test("scope: a broken value of a character's own goes, its filter sets are fil
     H.eq(s.tableInvestLogic, "both", "an unknown logic: the account-wide one")
     H.same({ s.tableInvestPctOn, s.tableInvestManual }, { true, false }, "neither box checked: the %")
     H.eq(s.tableNoOutliers, true, "a checkbox saved as text: the account-wide value")
-    H.eq(type(s.tableUseGlobal), "table", "Use global filters is a table again")
-    H.same({ FM.FilterSet("global").noCraft, FM.FilterSet("global").listedCount }, { false, 999 }, "a filter set is filled in and in range")
+    H.eq(type(s.tableRarities), "table", "the Rarities are a table again")
+    H.same({ FM.FilterSet("flips").noCraft, FM.FilterSet("flips").listedCount }, { false, 999 }, "a filter set is filled in and in range")
     H.eq(FM.FilterSet("learn").overSkillCap, 10, "a missing set gets its defaults")
 end)
 
@@ -303,10 +302,10 @@ H.test("scope: what is set before the character's key is known goes where its sc
         H.eq(FM.SettingsScope(), nil, "the key is not known yet")
         H.same({ s.tableInvestPicks, s.tableProf }, { 4, "LW" }, "the account-wide values are read")
         s.tableInvestPicks, s.tableProf = 9, nil
-        FM.FilterSet("global").noCraft = true
+        FM.FilterSet("flips").noCraft = true
         s.windowMarket = "anything"
-        H.same({ s.tableInvestPicks, s.tableProf, FM.FilterSet("global").noCraft }, { 9, nil, true }, "what was set holds for the session")
-        H.same({ db.settings.tableInvestPicks, db.settings.tableProf, db.settings.tableFilters.global.noCraft }, { 4, "LW", false },
+        H.same({ s.tableInvestPicks, s.tableProf, FM.FilterSet("flips").noCraft }, { 9, nil, true }, "what was set holds for the session")
+        H.same({ db.settings.tableInvestPicks, db.settings.tableProf, db.settings.tableFilters.flips.noCraft }, { 4, "LW", false },
             "the account-wide values are untouched while the scope is not known")
         H.eq(db.settings.windowMarket, "anything", "an account-wide key is written as ever")
         -- the GUID can be read, but PLAYER_LOGIN has not come: the realm's bucket is not asked for before it
@@ -319,8 +318,8 @@ H.test("scope: what is set before the character's key is known goes where its sc
     local db = Before()
     local FM, s = Early(db)
     H.eq(FM.SettingsScope(), "all", "the key is known: All characters")
-    H.same({ s.tableInvestPicks, s.tableProf, FM.FilterSet("global").noCraft }, { 9, nil, true }, "the values stay")
-    H.same({ db.settings.tableInvestPicks, db.settings.tableProf, db.settings.tableFilters.global.noCraft }, { 9, nil, true },
+    H.same({ s.tableInvestPicks, s.tableProf, FM.FilterSet("flips").noCraft }, { 9, nil, true }, "the values stay")
+    H.same({ db.settings.tableInvestPicks, db.settings.tableProf, db.settings.tableFilters.flips.noCraft }, { 9, nil, true },
         "saved as the account's")
     -- a character on This character: what was set is its own, the account's stays
     local db2 = Before()
@@ -331,8 +330,8 @@ H.test("scope: what is set before the character's key is known goes where its sc
     local own = FM2.CharSettingsOf("Ada")
     H.same({ own.tableInvestPicks, own.tableProf }, { 9, nil }, "saved in its table")
     -- a filter set changed in place then was a copy of the account's: the character's own set stays (as since FRV-228)
-    H.eq(FM2.FilterSet("global").noCraft, false, "its own filter set")
-    H.same({ db2.settings.tableInvestPicks, db2.settings.tableProf, db2.settings.tableFilters.global.noCraft }, { 4, "LW", false },
+    H.eq(FM2.FilterSet("flips").noCraft, false, "its own filter set")
+    H.same({ db2.settings.tableInvestPicks, db2.settings.tableProf, db2.settings.tableFilters.flips.noCraft }, { 4, "LW", false },
         "the account's values untouched")
 end)
 

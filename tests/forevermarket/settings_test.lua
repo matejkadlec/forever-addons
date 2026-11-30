@@ -140,11 +140,11 @@ H.test("settings: Lock plan after refresh is on for a new install and for existi
     H.eq(Load({ settings = { tablePicksLock = false } }).GetSettings().tablePicksLock, false, "turned off stays off")
 end)
 
--- FRV-89: the filters of Picks, Craft, Flip (FRV-259) and Learn. Rule: each tab its own set, the global set for the tabs with "Use
--- global filters"; today's values carry over into each tab's own set where the meaning is the same ("Not learned" ->
--- Include not learned recipes on Picks and Craft, "Ignore vendor" -> Exclude vendor flips on Picks, "Above current
--- skill" / "Max. above current skill" -> Over skill level and its cap on all three); "Ignore stock" and the new
--- options start at their defaults (Gold of all characters, FRV-36: off), so does the global set; the old keys go
+-- FRV-89: the filters of Picks, Craft, Flip (FRV-259) and Learn. Rule: each tab its own set (the global set and "Use global
+-- filters" are gone since 1.78, FRV-277); today's values carry over into each tab's own set where the meaning is the
+-- same ("Not learned" -> Include not learned recipes on Picks and Craft, "Ignore vendor" -> Exclude vendor flips on
+-- Picks, "Above current skill" / "Max. above current skill" -> Over skill level and its cap on all three); "Ignore
+-- stock" and the new options start at their defaults (Gold of all characters, FRV-36: off); the old keys go
 local DEFAULTS = { learn = true, overLevel = false, overLevelCap = 5, overSkill = true, overSkillCap = 10, noVendor = false,
     noListed = false, listedCount = 1, listedValue = 1, noStock = false, allGold = false,
     noCraft = false, noFlip = false, -- Exclude crafting and Exclude AH flips (FRV-209): off
@@ -157,10 +157,11 @@ local function With(changes)
     return set
 end
 
-H.test("settings: a new install has every set at the defaults and no tab on the global filters", function()
+H.test("settings: a new install has every set at the defaults and no global set", function()
     local s = Load(nil).GetSettings()
-    for _, name in ipairs({ "picks", "latest", "flips", "learn", "global" }) do H.same(s.tableFilters[name], DEFAULTS, name) end
-    H.same(s.tableUseGlobal, {}, "no tab uses the global set")
+    for _, name in ipairs({ "picks", "latest", "flips", "learn" }) do H.same(s.tableFilters[name], DEFAULTS, name) end
+    H.eq(s.tableFilters.global, nil, "no global set")
+    H.eq(s.tableUseGlobal, nil, "no Use global filters")
 end)
 
 H.test("settings: the old filter values carry over into each tab's own set, the old keys go", function()
@@ -169,7 +170,7 @@ H.test("settings: the old filter values carry over into each tab's own set, the 
     H.same(s.tableFilters.picks, With({ learn = false, noVendor = true, overSkill = false, overSkillCap = 25 }), "Picks")
     H.same(s.tableFilters.latest, With({ learn = false, overSkill = false, overSkillCap = 25 }), "Craft")
     H.same(s.tableFilters.learn, With({ overSkill = false, overSkillCap = 25 }), "Learn: no Include not learned of its own")
-    H.same(s.tableFilters.global, DEFAULTS, "the global set: the defaults")
+    H.eq(s.tableFilters.global, nil, "no global set")
     for _, key in ipairs({ "tableLearn", "tableIgnoreStock", "tableIgnoreVendor", "tableLearnHigher", "tableLearnMaxAbove" }) do
         H.eq(s[key], nil, key .. " is gone")
     end
@@ -177,14 +178,13 @@ end)
 
 H.test("settings: saved filter sets stay, broken values get their default, numbers their range", function()
     local saved = { picks = { noListed = true, listedCount = 0, listedValue = -5, overLevelCap = "x", overSkillCap = 1500, noStock = 1 } }
-    local s = Load({ settings = { tableFilters = saved, tableUseGlobal = { latest = true }, tableLearn = false } }).GetSettings()
+    local s = Load({ settings = { tableFilters = saved, tableLearn = false } }).GetSettings()
     H.same(s.tableFilters.picks, With({ noListed = true, listedCount = 1, listedValue = 1, overSkillCap = 999 }), "Picks repaired")
     H.same(s.tableFilters.latest, DEFAULTS, "a missing set: the defaults (the old key does not overwrite saved sets)")
     H.eq(s.tableLearn, nil, "the old key goes anyway")
-    H.same(s.tableUseGlobal, { latest = true }, "Craft keeps the global filters")
 end)
 
-H.test("settings: the thresholds clamp to their minimums, a tab on the global filters reads the global set", function()
+H.test("settings: the thresholds clamp to their minimums, each tab reads its own set", function()
     local FM = Load(nil)
     H.eq(FM.FilterClamp("listedCount", ""), 1, "empty count: 1")
     H.eq(FM.FilterClamp("listedCount", 0), 1, "0 units: 1")
@@ -192,15 +192,85 @@ H.test("settings: the thresholds clamp to their minimums, a tab on the global fi
     H.eq(FM.FilterClamp("overLevelCap", 0), 0, "a cap may be 0")
     H.eq(FM.FilterClamp("overLevelCap", 150), 99, "two digits")
     local s = FM.GetSettings()
-    s.tableFilters.global.learn = false
+    s.tableFilters.latest.learn = false
     local set, name = FM.TableFilters("latest")
     H.eq(name, "latest", "Craft: its own set")
-    H.eq(set.learn, true, "its own value")
-    s.tableUseGlobal.latest = true
-    set, name = FM.TableFilters("latest")
-    H.eq(name, "global", "with Use global filters: the global set")
-    H.eq(set.learn, false, "the global value")
+    H.eq(set.learn, false, "its own value")
     H.eq(FM.TableFilters("picks").learn, true, "Picks keeps its own")
+end)
+
+-- FRV-277 (1.78): the global filters go and nothing a character sees changes. Rule: a tab that used the global set
+-- (tableUseGlobal[tab]) takes its values for the options the tab has into its own set; a tab on its own set keeps it;
+-- then the global set and tableUseGlobal go, once (db.globalFiltersGone), in the account's table and in every
+-- character's own table (R.settings[char]). A character's own table without its own tableUseGlobal followed the account's
+local function Set(changes)
+    return With(changes)
+end
+
+H.test("settings: a tab on the global filters takes their values, a tab on its own set keeps it (FRV-277)", function()
+    local global = Set({ learn = false, overSkillCap = 25, noVendor = true, noListed = true, listedCount = 7, noDip = false, allGold = true })
+    local picks = Set({ listedCount = 5 })
+    local craft = Set({ overLevel = true })
+    local flips = Set({ noDip = true })
+    local FM, env = Load({ settings = { tableFilters = { picks = picks, latest = craft, flips = flips, learn = Set({ overSkillCap = 40 }),
+        global = global }, tableUseGlobal = { picks = true, latest = true } } })
+    local s = FM.GetSettings()
+    -- Picks has every option: all of the global set's values
+    H.same(s.tableFilters.picks, Set({ learn = false, overSkillCap = 25, noVendor = true, noListed = true, listedCount = 7,
+        noDip = false, allGold = true }), "Picks: the global values")
+    -- Craft has the recipe options only: those take the global values, the rest of its set stays as it was
+    H.same(s.tableFilters.latest, Set({ learn = false, overSkillCap = 25 }), "Craft: the global values of its options")
+    H.same(s.tableFilters.flips, Set({ noDip = true }), "Flip on its own set keeps it")
+    H.same(s.tableFilters.learn, Set({ overSkillCap = 40 }), "Learn on its own set keeps it")
+    H.eq(s.tableFilters.global, nil, "the global set is gone")
+    H.eq(s.tableUseGlobal, nil, "Use global filters is gone")
+    H.eq(env.ForeverMarketDB.globalFiltersGone, 1, "marked done")
+end)
+
+H.test("settings: the global filters go from every character's own table too, against the account's values (FRV-277)", function()
+    local accountGlobal = Set({ noVendor = true })
+    local ownGlobal = Set({ noFlip = true, overSkillCap = 30, noDip = false })
+    local realm = { settings = {
+        -- its own sets and its own Use global filters: Flip on its global set
+        Ada = { tableFilters = { picks = Set(), latest = Set(), flips = Set({ noDip = true }), learn = Set(), global = ownGlobal },
+            tableUseGlobal = { flips = true } },
+        -- its own sets, no Use global filters of its own: the account's (Picks on the global set)
+        Bee = { tableFilters = { picks = Set({ listedCount = 3 }), latest = Set(), flips = Set(), learn = Set() } },
+        -- only a Use global filters of its own: the account's sets as it read them, Craft on the global set
+        Cid = { tableUseGlobal = { latest = true }, tableInvestPicks = 5 },
+        -- nothing of the filters: it reads the account's
+        Dee = { tableInvestPicks = 4 },
+    } }
+    local FM, env = Load({ settings = { tableFilters = { picks = Set(), latest = Set({ learn = false }), flips = Set(), learn = Set(),
+        global = accountGlobal }, tableUseGlobal = { picks = true } }, realms = { ["Realm-Alliance"] = realm } })
+    local own = env.ForeverMarketDB.realms["Realm-Alliance"].settings
+    H.same(own.Ada.tableFilters.flips, Set({ noDip = false }), "Ada's Flip: her own global set's Exclude dip flips")
+    H.same(own.Ada.tableFilters.picks, Set(), "Ada's Picks on its own set stays")
+    H.eq(own.Ada.tableFilters.global, nil, "Ada's global set is gone")
+    H.eq(own.Ada.tableUseGlobal, nil, "Ada's Use global filters is gone")
+    -- Bee's Picks was on the global set (the account's Use global filters); she had none of her own, so it read as the
+    -- defaults (FM.FilterSet), and those are what she keeps, not her Picks set of before
+    H.same(own.Bee.tableFilters.picks, Set(), "Bee's Picks: the defaults it showed")
+    H.eq(own.Bee.tableFilters.global, nil, "no global set is left")
+    H.same(own.Cid.tableFilters.latest, Set({ noVendor = false }), "Cid's Craft: the account's global values of its options")
+    H.same(own.Cid.tableFilters.picks, Set(), "Cid's Picks: the account's set as it read it, not on the global set for him")
+    H.eq(own.Cid.tableUseGlobal, nil, "Cid's Use global filters is gone")
+    H.same(own.Dee, { tableInvestPicks = 4 }, "Dee holds nothing of the filters: unchanged")
+    local s = FM.GetSettings()
+    H.same(s.tableFilters.picks, Set({ noVendor = true }), "the account's Picks: the account's global values")
+    H.same(s.tableFilters.latest, Set({ learn = false }), "the account's Craft on its own set keeps it")
+end)
+
+H.test("settings: the global filters go once, a table without them is unchanged (FRV-277)", function()
+    local picks = Set({ listedCount = 3 })
+    local FM, env = Load({ settings = { tableFilters = { picks = picks } } })
+    H.same(FM.GetSettings().tableFilters.picks, Set({ listedCount = 3 }), "nothing to merge: Picks stays")
+    -- an older build wrote a global set again after the merge: it is no longer read, the merge does not run again
+    local db = env.ForeverMarketDB
+    db.settings.tableFilters.global = Set({ noVendor = true })
+    db.settings.tableUseGlobal = { picks = true }
+    FM.InitializeSavedData()
+    H.same(FM.TableFilters("picks"), Set({ listedCount = 3 }), "Picks reads its own set")
 end)
 
 -- FRV-126: the Picks row's Profit (the % of a unit's cost, default 10 and checked; the amount, default 10c, unchecked)

@@ -57,7 +57,7 @@ local _, FM = ...
 --     FRV-133: the plan pick that took what it would use and what it would pay after it), the summary why the plan has
 --     fewer picks than Y
 --   * every filter of the Picks tab is an input of the plan, never a filter of a finished plan: the Picks filters
---     (FM.TableFilters("picks"): its own or the global ones, FRV-89), "Invest [X] % across [Y] picks", the profession
+--     (FM.TableFilters("picks"), FRV-89; its Rarities, FRV-278), "Invest [X] % across [Y] picks", the profession
 --     (crafts and recipes only), its Profit, and the settings panel's share of C/24h and logic dropdowns
 --   * room on the AH (1.19): a batch is at most a share of what circulates of the item in 24h (the table's
 --     C/24h, default 25%); what you already list on all your characters (FM.OwnListings: the auction lists and the
@@ -2449,12 +2449,21 @@ end
 
 local function Candidates(out, why)
     local list = {}
+    -- Picks' Rarities (FRV-278): an item of an unchecked quality is no candidate (the crafted, resold or listed item;
+    -- materials of any quality are still bought). A pick you set stays (SetCandidate, whatever the filters say)
+    local function RarityOut(key)
+        local hidden, quality = FM.TableRarityHidden("picks", key)
+        if hidden then why[key] = string_format("%s items are hidden (Rarities)", FM.RarityName(quality)) end
+        return hidden
+    end
     local profSkill = {}
     for _, p in ipairs(P.sources.profs or EMPTY) do profSkill[p.short] = p.skill or 0 end
     for _, row in ipairs(out.crafts or EMPTY) do
         local listedWhy = ListedOut(row.key)
         if FM.IsExcluded(row.key) then
             why[row.key] = "excluded"
+        elseif RarityOut(row.key) then
+            -- the reason is set
         elseif P.filters.noCraft and (HeldOf(row.key) <= 0 or (P.filters.noVendor and P.filters.noFlip)) then
             -- Exclude crafting (FRV-209): no craft, wait or recipe to learn; units you hold stay a Stock pick (below),
             -- unless every kind is excluded: then the plan is empty (review round 5)
@@ -2500,6 +2509,8 @@ local function Candidates(out, why)
         local use = placed or row
         if FM.IsExcluded(row.key) then
             why[row.key] = "excluded"
+        elseif RarityOut(row.key) then
+            -- the reason is set
         elseif P.filters.noVendor then
             why[row.key] = "vendor resells are off (Exclude vendor flips)"
         elseif listedWhy then
@@ -2516,6 +2527,8 @@ local function Candidates(out, why)
         local listedWhy = ListedOut(row.key)
         if FM.IsExcluded(row.key) then
             why[row.key] = "excluded"
+        elseif RarityOut(row.key) then
+            -- the reason is set
         elseif P.filters.noFlip then
             -- Exclude AH flips (FRV-209)
             why[row.key] = "AH flips are off (Exclude AH flips)"
@@ -2546,7 +2559,8 @@ local function Candidates(out, why)
     for _, e in pairs(type(dips) == "table" and not P.filters.noFlip and dips or EMPTY) do
         local key = type(e) == "table" and e.k or nil
         if type(key) == "string" and not flipRow[key] and e.c == me and type(e.t) == "number" and type(e.z) == "number"
-            and P.now - e.t < 48 * 3600 and not FM.IsExcluded(key) and Yours(key) <= 0 and HeldOf(key) > 0
+            and P.now - e.t < 48 * 3600 and not FM.IsExcluded(key) and not FM.TableRarityHidden("picks", key)
+            and Yours(key) <= 0 and HeldOf(key) > 0
             and (e.b or BoughtSince(key, e.t) > 0) then
             local v = P.view.Get(key) or EMPTY
             local ladder = Ladder(key)
@@ -3454,7 +3468,7 @@ local function StartPass(ctx)
     -- whose crafts you posted since must not lose its batch to its own listing)
     local listed = type(ctx.listed) == "table" and type(ctx.listed.listings) == "table" and ctx.listed or nil
     if listed then listings, listInfo = listed.listings, listed.info end
-    -- the Picks filters (its own or the global ones) are inputs of the plan: a change plans again (FM.PlanPicks)
+    -- the Picks filters (and its Rarities, FRV-278) are inputs of the plan: a change plans again (FM.PlanPicks)
     local filters = FM.TableFilters("picks")
     local gold, chars = FM.PicksGold(filters.allGold)
     P = { view = ctx.view, sources = ctx.sources, now = ctx.now, nowMinutes = ctx.nowMinutes, today = DayOf(ctx.now),
