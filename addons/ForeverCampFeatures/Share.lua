@@ -54,8 +54,10 @@ local MAX_JOIN_TRIES = 5
 local RESEND_INTERVAL = 300
 -- The highest chat channel number
 local MAX_CHANNELS = Constants and Constants.ChatFrameConstants and Constants.ChatFrameConstants.MaxChatChannels or 20
--- Version of the one-time repair of an earlier version's permanent channel, saved per character
-local CHANNEL_REPAIR = 1
+-- Version of the one-time repair of an earlier version's permanent channel, saved per character. 2: the mark waits
+-- until the old channel is seen gone (review builds with 1 marked it before; a mark of 1 runs the repair once more,
+-- which leaves and joins again a channel that is already the temporary one)
+local CHANNEL_REPAIR = 2
 -- The chat events of a channel's messages and notices, dropped for the AddOn's channel
 local CHANNEL_EVENTS = { "CHAT_MSG_CHANNEL", "CHAT_MSG_CHANNEL_NOTICE", "CHAT_MSG_CHANNEL_NOTICE_USER",
     "CHAT_MSG_CHANNEL_JOIN", "CHAT_MSG_CHANNEL_LEAVE" }
@@ -94,6 +96,11 @@ local placeTries = 0
 local channelProblem
 -- The channel could not stay behind the player's channels: no join again until the player changes the settings
 local placeFailed = false
+-- A scheduled check found the channel list quiet once since login: before it, nothing is joined, moved or repaired
+local settledOnce = false
+-- Steps of the repair tried this session, and whether its chat line was printed
+local repairTries = 0
+local repairTold = false
 
 -- The channel's number, 0 while not joined
 local function ChannelID()
@@ -223,32 +230,48 @@ local function InLockdown()
     return IsSecret(lockdown) or lockdown == true
 end
 
+-- The repair's one chat line, once a session
+local function TellRepair()
+    if not repairTold then
+        repairTold = true
+        ns.Print(L.CHANNEL_MOVED)
+    end
+end
+
 -- Once per character: the permanent channel of a version before 1.6.0, which the game joined at every login before
 -- General, goes behind the player's channels and is left for good. When it is already gone but left number 1 empty
--- with General on 2, every channel moves back one number. Returns true when it changed the channel list
+-- with General on 2, every channel moves back one number. The repair is marked done only when a check finds the
+-- old channel gone and nothing left to move, so a leave that does not take is never taken for the AddOn's own
+-- channel. Returns "changed" when it changed the channel list, "stuck" when the old channel would not go after
+-- MAX_JOIN_TRIES tries (nothing is joined then), nil when it is done
 local function RepairOldChannel()
     local char = ns.CharData()
     if char.channelRepair == CHANNEL_REPAIR then
-        return false
+        return nil
     end
-    char.channelRepair = CHANNEL_REPAIR
     local id = ChannelID()
     local others, last = OtherChannels(id)
-    local moved = false
     if id > 0 then
+        if repairTries >= MAX_JOIN_TRIES then
+            channelProblem = "DEBUG_CHANNEL_OLD_STAYS"
+            return "stuck"
+        end
+        repairTries = repairTries + 1
         if id < last and CanSwap() then
             Bubble(id, last)
-            moved = true
+            TellRepair()
         end
         pcall(LeaveChannelByName, CHANNEL_NAME)
-    elseif not others[1] and last > 1 and CanSwap() and GeneralNumber() == 2 then
+        return "changed"
+    end
+    if not others[1] and last > 1 and CanSwap() and GeneralNumber() == 2 and repairTries < MAX_JOIN_TRIES then
+        repairTries = repairTries + 1
         Bubble(1, last)
-        moved = true
+        TellRepair()
+        return "changed"
     end
-    if moved then
-        ns.Print(L.CHANNEL_MOVED)
-    end
-    return id > 0 or moved
+    char.channelRepair = CHANNEL_REPAIR
+    return nil
 end
 
 -- Keep the channel behind the player's last channel. In front of one (a free number between his channels on
@@ -303,14 +326,24 @@ function ns.UpdateChannel(changedNow, unsettled)
         end
         return nil
     end
-    if unsettled then
+    -- a join, a move or the repair waits until a scheduled check found the list quiet once since login, also when
+    -- the player changes a setting in the first seconds, so his channels are in first
+    if unsettled == false then
+        settledOnce = true
+    end
+    if unsettled or not settledOnce then
         if id == 0 then
             channelProblem = "DEBUG_CHANNEL_SETTLING"
         end
         return SETTLE
     end
-    if not repaired and RepairOldChannel() then
-        return VERIFY
+    if not repaired then
+        local repair = RepairOldChannel()
+        if repair == "changed" then
+            return VERIFY
+        elseif repair == "stuck" then
+            return nil
+        end
     end
     if not WantsChannel() then
         return nil

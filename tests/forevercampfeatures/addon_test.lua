@@ -107,7 +107,10 @@ local function Load(options)
     end
     -- the permanent join an earlier version used must never be called again
     env.JoinPermanentChannel = function() error("JoinPermanentChannel called") end
-    env.LeaveChannelByName = function() env.channel = 0 end
+    env.LeaveChannelByName = function()
+        seen.left = (seen.left or 0) + 1
+        if not options.leaveIgnored then env.channel = 0 end
+    end
     -- the chat windows' saved channels, and the chat filters the AddOn adds
     env.NUM_CHAT_WINDOWS = 2
     env.windowChannels = options.windowChannels or { { "General", 1 }, {} }
@@ -203,6 +206,8 @@ local function Load(options)
     env.FireEvent("ADDON_LOADED", "ForeverCampFeatures")
     env.FireEvent("PLAYER_LOGIN")
     env.FireEvent("PLAYER_ENTERING_WORLD")
+    -- options.atLogin: what the test does in the seconds after entering the world, before any check ran
+    if options.atLogin then options.atLogin(ns, env, seen) end
     env.FlushTimers()
     -- what the login printed, kept apart so each test reads only its own lines
     env.loginPrinted = env.printed
@@ -582,7 +587,7 @@ H.test("the channel (FRV-287): a temporary channel after the player's channels, 
     H.eq(Numbers(env), "General,Trade,LocalDefense,LookingForGroup,FCF,-,-,-", "the first free number after them")
     H.same(seen.swaps, {}, "nothing moved")
     H.same(env.loginPrinted, {}, "no repair line for a character that never had the old channel")
-    H.eq(env.ForeverCampFeaturesSettings.chars["Player-6842-00CB83C3"].channelRepair, 1, "the repair is marked done")
+    H.eq(env.ForeverCampFeaturesSettings.chars["Player-6842-00CB83C3"].channelRepair, 2, "the repair is marked done")
     env.SlashCmdList.FCF("debug")
     H.eq(#Printed(env, "Channel order: your last other channel 4; behind your channels; old channel repair: done"), 1,
         "/fcf debug")
@@ -654,6 +659,38 @@ H.test("the channel (FRV-287): an earlier version's permanent channel on number 
     H.same(seen.joined, {}, "no join")
     H.eq(env.channel, 5, "still joined")
     H.same(env.loginPrinted, {}, "not told again")
+end)
+
+H.test("the channel (FRV-287): an old channel that will not leave is never taken for the AddOn's own", function()
+    local _, env, seen = Load({ oldChannel = true, leaveIgnored = true })
+    H.eq(seen.left, 5, "five tries to leave it")
+    H.same(seen.joined, {}, "nothing joined")
+    H.eq(env.ForeverCampFeaturesSettings.chars["Player-6842-00CB83C3"].channelRepair, nil, "the repair is not marked done")
+    env.SlashCmdList.FCF("debug")
+    H.eq(#Printed(env, "the channel of an earlier version would not be left; old channel repair: not yet"), 1,
+        "/fcf debug says why")
+end)
+
+H.test("the channel (FRV-287): a repair marked by a review build runs once more and joins the channel again the new way", function()
+    local saved = { chars = { ["Player-6842-00CB83C3"] = { foci = {}, channelRepair = 1 } } }
+    local _, env, seen = Load({ saved = saved, joinedAs = 5 })
+    H.eq(seen.left, 1, "left once")
+    H.same(seen.joined, { "ForeverCampFeatures" }, "joined again")
+    H.eq(env.channel, 5, "on the same number")
+    H.same(env.loginPrinted, {}, "nothing moved, nothing to tell")
+    H.eq(env.ForeverCampFeaturesSettings.chars["Player-6842-00CB83C3"].channelRepair, 2, "marked done")
+end)
+
+H.test("the channel (FRV-287): a setting changed right after login waits for the quiet channel list", function()
+    local joinedEarly
+    local _, env, seen = Load({ oldChannel = true, atLogin = function(ns, env, seen)
+        ns.SetOption("share", false)
+        ns.SetOption("share", true)
+        joinedEarly = #seen.joined
+    end })
+    H.eq(joinedEarly, 0, "no join before the first quiet check")
+    H.eq(Numbers(env), "General,Trade,LocalDefense,LookingForGroup,FCF,-,-,-", "repaired and joined after it")
+    H.same(seen.joined, { "ForeverCampFeatures" }, "joined once")
 end)
 
 H.test("the channel (FRV-287): number 1 left empty with General on 2 moves every channel back one number", function()

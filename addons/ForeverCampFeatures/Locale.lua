@@ -138,6 +138,7 @@ local L = {
     DEBUG_CHANNEL_NO_TEMPORARY = "the client has no JoinTemporaryChannel",
     DEBUG_CHANNEL_FULL = "no channel number left after your channels",
     DEBUG_CHANNEL_NO_MOVE = "it landed in front of your channels and the client cannot move it",
+    DEBUG_CHANNEL_OLD_STAYS = "the channel of an earlier version would not be left",
     DEBUG_CHANNEL_REPAIR_DONE = "done",
     DEBUG_CHANNEL_REPAIR_DUE = "not yet",
     DEBUG_SEND_STATE = "Outgoing AddOn messages restricted (the tournament realm flag): %s; chat lockdown: %s; chat restriction: %s; prefix: %s",
