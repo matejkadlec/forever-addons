@@ -14,8 +14,9 @@ local _, ns = ...
 --   next login before General, as it did with the permanent channel of the versions before 1.6.0
 -- - it is joined only once the channel list was quiet for a while after entering the world, so the game's channels
 --   and the player's own are in first, and the first free number after them is taken
--- - when it is in front of one of his channels anyway, it moves behind his last one with
---   C_ChatInfo.SwapChatChannelsByChannelIndex, the call of the chat settings' channel reorder
+-- - when it is in front of one of his channels anyway, it changes places with the free number after his last one
+--   (C_ChatInfo.SwapChatChannelsByChannelIndex, the call of the chat settings' channel reorder), so none of his
+--   channels changes its number; a move that does not take is tried at most 5 times, then the channel is left
 -- - it is in no chat window: joined without one, taken out of a window that lists it, and every message and notice
 --   of it dropped by a chat filter
 -- Once per character, the permanent channel of an earlier version is moved behind his channels and left.
@@ -85,8 +86,10 @@ local joinResult
 local blockedCall
 -- Changes of the channel list seen (CHANNEL_UI_UPDATE, a channel notice): a check scheduled before one waits again
 local channelChanges = 0
--- The last join has not been checked yet: it may have landed on a free number between the player's channels
+-- The last join has not been seen yet: when it still is not there at the next check, the next try waits
 local freshJoin = false
+-- Moves of the channel behind the player's channels tried this session (counted again from his own change)
+local placeTries = 0
 -- Why the channel is not joined or had to be left (a key of L), nil while nothing stands in the way
 local channelProblem
 -- The channel could not stay behind the player's channels: no join again until the player changes the settings
@@ -248,26 +251,23 @@ local function RepairOldChannel()
     return id > 0 or moved
 end
 
--- Keep the channel behind the player's last channel. Right after the join it may sit on a free number between his
--- channels: it goes straight to the number after his last one, so none of his moves. Later, a channel the game
--- joined after it (a world channel late after login): they change places step by step, so that channel gets the
--- number it would have had. Returns false with the reason when the channel cannot stay behind them
-local function PlaceChannel(id, fresh)
+-- Keep the channel behind the player's last channel. In front of one (a free number between his channels on
+-- joining, or a channel the game joined later behind it) it changes places with the free number after his last
+-- channel in one swap, so none of his channels changes its number. Returns false with the reason when the channel
+-- cannot stay behind them (no reordering, no number left after them, or moves that do not take)
+local function PlaceChannel(id)
     local _, last = OtherChannels(id)
     if id > last then
         return true
     end
-    if not CanSwap() then
+    if not CanSwap() or placeTries >= MAX_JOIN_TRIES then
         return false, "DEBUG_CHANNEL_NO_MOVE"
     end
-    if fresh then
-        if last >= MAX_CHANNELS then
-            return false, "DEBUG_CHANNEL_FULL"
-        end
-        Swap(id, last + 1)
-    else
-        Bubble(id, last)
+    if last >= MAX_CHANNELS then
+        return false, "DEBUG_CHANNEL_FULL"
     end
+    placeTries = placeTries + 1
+    Swap(id, last + 1)
     return true, nil, true
 end
 
@@ -284,6 +284,7 @@ function ns.UpdateChannel(changedNow, unsettled)
         stats.joinTries = 0
         stats.leaveTries = 0
         placeFailed = false
+        placeTries = 0
     end
     if InCombatLockdown() then
         return JOIN_RETRY
@@ -321,8 +322,9 @@ function ns.UpdateChannel(changedNow, unsettled)
         if placeFailed or blockedCall or stats.joinTries >= MAX_JOIN_TRIES then
             return nil
         end
-        -- never JoinPermanentChannel: the game would join it again at the next login before General
-        local join = JoinTemporaryChannel or JoinChannelByName
+        -- never JoinPermanentChannel (nor JoinChannelByName, its name before 8.0): the game would join it again at
+        -- the next login before General
+        local join = JoinTemporaryChannel
         if not join then
             channelProblem = "DEBUG_CHANNEL_NO_TEMPORARY"
             return nil
@@ -341,9 +343,8 @@ function ns.UpdateChannel(changedNow, unsettled)
         return VERIFY
     end
     RemoveFromChatWindows()
-    local fresh = freshJoin
     freshJoin = false
-    local ok, problem, moved = PlaceChannel(id, fresh)
+    local ok, problem, moved = PlaceChannel(id)
     if not ok then
         -- in front of the player's channels it would push them up a number: the guild and the group instead
         channelProblem = problem

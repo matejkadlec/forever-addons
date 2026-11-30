@@ -143,6 +143,7 @@ local function Load(options)
     if not options.noSwap then
         env.C_ChatInfo.SwapChatChannelsByChannelIndex = function(first, second)
             seen.swaps[#seen.swaps + 1] = first .. "<>" .. second
+            if options.swapIgnored then return end
             local a, b = env.others[first], env.others[second]
             env.others[first], env.others[second] = b, a
             if env.channel == first then
@@ -593,19 +594,39 @@ H.test("the channel (FRV-287): landing on a free number between the player's cha
     H.same(seen.swaps, { "3<>5" }, "one swap straight to the number after the last channel")
 end)
 
-H.test("the channel (FRV-287): a channel the game joins later behind it gets the number before it", function()
+H.test("the channel (FRV-287): a channel the game joins later behind it keeps its number, the AddOn's goes behind", function()
     local _, env, seen = Load()
     env.others[6] = "world"
     env.FireEvent("CHANNEL_UI_UPDATE")
     env.FlushTimers()
-    H.eq(Numbers(env), "General,Trade,LocalDefense,LookingForGroup,world,FCF,-,-", "moved behind world")
-    H.same(seen.swaps, { "5<>6" }, "one step")
-    -- the game kicking it out of the channel: joined again once the list is quiet, behind every channel
+    H.eq(Numbers(env), "General,Trade,LocalDefense,LookingForGroup,-,world,FCF,-", "moved behind world")
+    H.same(seen.swaps, { "5<>7" }, "one swap, world keeps 6")
+    -- the game kicking it out of the channel: joined again once the list is quiet, on the free number 5, then behind
     env.channel = 0
     env.FireEvent("CHAT_MSG_CHANNEL_NOTICE", "YOU_LEFT")
     env.FlushTimers()
-    H.eq(env.channel, 6, "joined again")
+    H.eq(Numbers(env), "General,Trade,LocalDefense,LookingForGroup,-,world,FCF,-", "joined again behind world")
     H.eq(#seen.joined, 2, "one join more")
+end)
+
+H.test("the channel (FRV-287): on a free number between the player's channels it never moves them, even when the join showed late", function()
+    local _, env, seen = Load({ channels = { "General", "Trade", "LocalDefense", [5] = "lfg", [6] = "world",
+        [7] = "global" }, noChannel = true })
+    -- the join shows in the channel list only after the check that looked for it
+    env.channel = 4
+    env.FireEvent("CHANNEL_UI_UPDATE")
+    env.FlushTimers()
+    H.eq(Numbers(env), "General,Trade,LocalDefense,-,lfg,world,global,FCF", "his channels keep 5 to 7")
+    H.same(seen.swaps, { "4<>8" }, "one swap")
+end)
+
+H.test("the channel (FRV-287): a move that does not take is tried 5 times, then the channel is left", function()
+    local _, env, seen = Load({ channels = { [1] = "General", [3] = "LookingForGroup" }, swapIgnored = true })
+    H.eq(#seen.swaps, 5, "five tries")
+    H.eq(env.channel, 0, "left")
+    H.eq(#seen.joined, 1, "not joined again")
+    env.SlashCmdList.FCF("debug")
+    H.eq(#Printed(env, "it landed in front of your channels and the client cannot move it"), 1, "/fcf debug says why")
 end)
 
 H.test("the channel (FRV-287): an earlier version's permanent channel on number 1 is moved behind and left, once per character", function()
