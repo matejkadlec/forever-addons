@@ -5,7 +5,8 @@
 -- more). Only an n whose plan fills all n places counts: the fewest places keeping 95% of the best total, then up to 3
 -- places while the plan keeps 75% of it and its largest pick takes a tenth of the budget less. The reason: spread,
 -- most, all (one more place would stay empty), gold (under 1% of the budget left), small (one more adds under 5%),
--- empty (no candidate is a pick).
+-- empty (no candidate). FRV-282: when no count fills all its places, the most places any count fills ("all"), its
+-- minimum score counted over the fewest places that fill them.
 
 local H = require("harness")
 
@@ -66,6 +67,24 @@ H.test("picks count: every scenario of FRV-268 gives its count and its reason", 
         local n, why = FM.PicksCount(case[1] * G, Readings(case[2]), case[3])
         H.same({ n, why }, { case[4], case[5] }, string.format("scenario %d (%sg, %d readings)", i, case[1], #case[2]))
     end
+end)
+
+-- FRV-282: the maintainer's plan with Auto-refresh after five of its flips were bought (2026-11-30, 41g 20s): two small
+-- flips are left, 15s and 9s of score. No count's plan fills all its places (2 places want 20s 60c each, 5 places 8s 24c
+-- fill only 2), so the count was 1, "empty", and its minimum score of 41s 21c emptied the plan. The count is now the most
+-- places any count fills, its minimum score that of the fewest places that fill them (the third value)
+H.test("picks count: candidates no count fills every place with still make a plan (FRV-282)", function()
+    local FM = Load()
+    local his = { { gold = 12200, score = 1503, min = 12200 }, { gold = 1707, score = 904, min = 1707 } }
+    H.same({ FM.PicksCount(412092, his) }, { 2, "all", 5 }, "both, counted over 5 places")
+    -- with the Scroll of the plan before its search: three, still counted over 5 places
+    his[3] = { gold = 2340, score = 1589, min = 2340 }
+    H.same({ FM.PicksCount(412092, his) }, { 3, "all", 5 }, "all three")
+    -- one candidate that no count takes (it needs half the budget, its score is a tenth of 1% of it): one place at the
+    -- readings' own floor (12 places), so it is still judged with all the gold
+    H.same({ FM.PicksCount(100 * G, Readings({ { 50, 0.1, 50 } })) }, { 1, "all", 12 }, "one place, the floor of 12")
+    -- a count that fills its places gives no third value
+    H.same({ FM.PicksCount(10 * G, Readings({ { 10, 3 }, { 10, 1 }, { 10, 0.8 } })) }, { 1, "gold" }, "as before")
 end)
 
 H.test("picks count: no readings table and a most out of range are taken as none and 1 to 12", function()

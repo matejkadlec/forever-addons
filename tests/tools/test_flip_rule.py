@@ -88,9 +88,25 @@ class FlipRuleTest(unittest.TestCase):
         self.assertAlmostEqual(e, 2 * (0.75 * 9999 * 0.95 + 0.25 * late) - 8000)
         self.assertAlmostEqual(w, 2 * late - 8000)
         self.assertEqual((chance, hours), (0.75, 0))
-        _, _, c2, h2, _ = fa.flip_outcome({"kind": "dip", "sell": 9500, "rp": 6000, "atDip": 0.3}, True, 100, 10, 50000)
-        self.assertEqual((c2, h2), (0.84, 14))
-
+        # FRV-279: a buy over one batch: the units beyond it at half the list price, less their deposit
+        e, w, chance, hours, _ = fa.flip_outcome({"kind": "buyout", "sell": 9999, "batch": 2}, False, 700, 5, 20000)
+        half = 0.5 * 9999 * 0.95 - 700
+        self.assertAlmostEqual(e, 2 * (0.75 * 9999 * 0.95 + 0.25 * late) + 3 * half - 20000)
+        self.assertAlmostEqual(w, 2 * late + 3 * half - 20000)
+        self.assertEqual((chance, hours), (0.75, 0))
+        # a Dip's cell by its depth: a commodity behind 8 to 24 hours of buyers, an item behind up to 8
+        far = fa.FLIP["WAIT"][True]["far"]
+        _, _, c2, h2, cell = fa.flip_outcome({"kind": "dip", "sell": 9500, "rp": 6000, "wait": far}, True, 100, 10, 50000)
+        self.assertEqual((c2, h2, cell), (0.78, 11, far))
+        near = fa.FLIP["WAIT"][False]["near"]
+        _, _, c3, h3, _ = fa.flip_outcome({"kind": "dip", "sell": 9500, "rp": 6000, "wait": near}, False, 100, 10, 50000)
+        self.assertEqual((c3, h3), (0.95, 4))
+        # the rule picks the cell: 8 of others under the target are 6.4h of 30 buyers a day (near), 107 of 134 buyers
+        # 19h (far)
+        row, _ = fa.flip_rule([(6000, 3), (6500, 10)], {"u72": 10000, "buyers": 30, "listed72": 13, "swing": 0.3,
+                                                         "fresh": True})[:2]
+        self.assertEqual((row["kind"], row["depth"], row["wait"]), ("dip", 8, near))
+        self.assertAlmostEqual(row["depthHours"], 6.4)
 
 if __name__ == "__main__":
     unittest.main()

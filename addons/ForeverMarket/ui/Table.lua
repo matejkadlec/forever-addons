@@ -343,30 +343,35 @@ local VENDOR_COLUMNS = {
     { title = "Vendor", width = 220, align = "LEFT", text = VendorCell, sort = function(r) return r.offer and NoCoords(r.offer.where) or "" end }
 }
 
--- Flip (FRV-135): one row per flip the rule finds (FM.FlipRule), the action in plain words. A row whose prices are old
--- for its strategy (FM.FlipStale: 15 minutes Underpriced, an hour a Dip) is grey with "prices from 18:52" (Render)
+-- Flip (FRV-135, FRV-279): one row per flip the rule finds (FM.FlipRule), the action in plain words. A row whose prices
+-- are old for its strategy (FM.FlipStale: 15 minutes Underpriced and Buy-out, an hour a Dip) is grey with "prices from
+-- 18:52" (Render)
 local FLIP_COLUMNS = {
     { title = "Item", width = 214, align = "LEFT", text = function(r)
         local stale, _, at = FM.FlipStale(r)
         return NameCell(r) .. (stale and at and (GREY .. "  prices from " .. date("%H:%M", at) .. "|r") or "")
     end, sort = function(r) return Name(r.key) end },
-    { title = "Strategy", tip = "Strategy: Underpriced = cheap listings under the price that stays, bought and listed again now; Dip = the whole market is under its usual price: buy now, list once the price is back. The two the backtest kept (FRV-137).",
+    { title = "Strategy", tip = "Strategy: Underpriced = cheap listings under the price that stays, bought and listed again now; Buy-out = the whole market is under its usual price and every unit under your list price fits two listings: buy them all, list now; Dip = the whole market is under its usual price: buy one listing's worth now, list once the price is back. The three the backtests kept (FRV-137, FRV-274).",
         width = 86, align = "LEFT", text = function(r) return r.strategy or "?" end, sort = function(r) return r.strategy or "" end },
     { title = "Buy", tip = "Buy: the units to buy and the price to buy up to (every listing of others up to it).", width = 150,
         text = function(r) return Count(r.units) .. GREY .. " up to|r " .. Money(r.top) end, sort = function(r) return r.cost end },
-    { title = "List at", tip = "List at: the price to list them at, now for 8h (Underpriced: just under the cheapest listing that stays) or once the price is back (Dip, the hours estimated).",
+    { title = "List at", tip = "List at: the price to list them at, now for 8h (Underpriced and Buy-out: just under the cheapest listing that stays) or once the price is back (Dip, the hours estimated from the units of others under it).",
         width = 144, text = function(r)
             return Money(r.sell) .. GREY .. (r.kind == "dip" and string_format("  wait ~%dh", r.hours or 0) or "  now, 8h") .. "|r"
         end, sort = function(r) return r.sell end },
-    { title = "Sells", tip = "Sells: the chance it sells in that time: an Underpriced listing sells about 75% of an item's units in 8h (40% of a commodity's); a Dip, how often the price was back within a day in the backtest.",
+    { title = "Sells", tip = "Sells: the chance it sells in that time: a listing sells about 75% of an item's units in 8h (40% of a commodity's), a Buy-out over one listing that share of one listing; a Dip, how often the price was back within a day in the backtest.",
         width = 110, text = function(r)
             if r.kind == "dip" then return string_format("%d%% back in a day", math_floor((r.p24 or 0) * 100 + 0.5)) end
+            -- a buy over one listing (FRV-279): the rest counts at half the list price
+            if r.batch and r.units > r.batch then
+                return string_format("%d%% of one listing (%s) in 8h", math_floor((r.chance or 0) * 100 + 0.5), Count(r.batch))
+            end
             return string_format("%d%% in 8h", math_floor((r.chance or 0) * 100 + 0.5))
         end, sort = function(r) return r.kind == "dip" and r.p24 or r.chance end },
     -- the expected profit; the sort counts a Dip's wait (FM.FlipRule's score: expected x 8 / (8 + the hours))
     { title = "Profit", tip = "Profit: the expected profit of the whole flip after the 5% AH cut: what sells in the listing's time, the rest listed again at 85% with its deposit lost. Sorted by profit per 8 hours: a Dip's wait counts.",
         width = 76, text = function(r) return P1g(r.expected) end, sort = function(r) return r.score end, default = true },
-    { title = "Worst", tip = "Worst: nothing sells in time (Underpriced) or the price does not come back (Dip): sold later at 85%, the deposit lost.",
+    { title = "Worst", tip = "Worst: nothing sells in time (Underpriced, Buy-out) or the price does not come back (Dip): sold later at 85%, the deposit lost.",
         width = 76, text = function(r) return P1g(r.worst) end, sort = function(r) return r.worst end },
     { title = "Gold", tip = "Gold: what the buy costs.", width = 76, text = function(r) return Money(r.cost) end,
         sort = function(r) return r.cost end },
@@ -1276,9 +1281,9 @@ local function VendorTooltip(row)
     MarketLines(row)
 end
 
--- The Flip tab's row tooltip (FRV-135): what to do, then why (the usual price and its two parts, the price now, the
--- ladder's cheap levels and the wall, the buyers and the batch, the units listed), the backtest's line of its strategy
--- and kind, the market
+-- The Flip tab's row tooltip (FRV-135, FRV-279): what to do, then why (the usual price and its two parts, the price now,
+-- the ladder's cheap levels and the wall, what stays under the list price, the buyers and the batch, the units listed),
+-- the backtest's line of its strategy and kind, the market
 local function FlipTooltip(row)
     local dip = row.kind == "dip"
     local pct = function(x) return math_floor((x or 0) * 100 + 0.5) end
@@ -1292,10 +1297,16 @@ local function FlipTooltip(row)
     else
         -- the cheapest listing of others that stays after the buy (FRV-172: the list price is just under it)
         Line("List at", Money(row.sell) .. GREY .. "  now, 8h;  " .. FM.FlipNextText(row) .. "|r")
-        -- why it lists under the cheapest listing that stays: the cap
+        -- why it lists under the cheapest listing that stays: the cap (a Buy-out: or the Dip's target)
         local capText = FM.FlipCapText and FM.FlipCapText(row)
         if capText then Note(capText) end
-        Line("Sells", string_format("about %d%% in 8h", pct(row.chance)))
+        -- a buy over one listing (a Buy-out, FRV-279): the share of one listing, the rest at half the list price
+        if row.batch and row.units > row.batch then
+            Line("Sells", string_format("about %d%% of one listing (%s) in 8h; the rest counts at half the list price",
+                pct(row.chance), Count(row.batch)))
+        else
+            Line("Sells", string_format("about %d%% in 8h", pct(row.chance)))
+        end
     end
     Line("Expected profit", P1g(row.expected))
     Line("Worst case", P1g(row.worst) .. GREY .. (dip and "  the price does not come back: sold near today's"
@@ -1304,10 +1315,18 @@ local function FlipTooltip(row)
     Header("Why")
     Line("Usual price", Money(row.usual) .. GREY .. "  the lower of 72h " .. Money(row.u72) .. GREY .. " and 8 days "
         .. (row.u8d and Money(row.u8d) or "?") .. "|r")
-    local now = dip and row.rp or row.top
+    local inDip = row.kind ~= "under" -- a Buy-out and a Dip: the whole market under its usual price
+    local now = inDip and row.rp or row.top
     if now and row.usual and row.usual > 0 then
-        Line(dip and "Price now" or "Cheap units", Money(now) .. GREY .. string_format("  %d%% under usual%s|r",
-            pct(1 - now / row.usual), dip and "" or string_format(", the wall at %s", FM.FormatMoney(row.wall or 0))))
+        Line(inDip and "Price now" or "Cheap units", Money(now) .. GREY .. string_format("  %d%% under usual%s|r",
+            pct(1 - now / row.usual), inDip and "" or string_format(", the wall at %s", FM.FormatMoney(row.wall or 0))))
+    end
+    -- what stays of others under the list price (FRV-279): none for a Buy-out, a Dip's depth with its hours of buyers
+    if row.kind == "buyout" then
+        Line("Under your price", string_format("none of others: all %s are bought", Count(row.units)))
+    elseif dip then
+        Line("Under your price", string_format("%s of others (about %dh of buyers)", Count(row.depth or 0),
+            math_floor((row.depthHours or 0) + 0.5)))
     end
     Line("Buyers", string_format("%s a day; one listing sells %s", Count(row.buyers or 0), Count(row.batch or 0)))
     Line("Listed", string_format("%s by others; 2 days of buyers are %s", Count(row.listed or 0), Count(2 * (row.buyers or 0))))
@@ -1324,7 +1343,7 @@ local function FlipTooltip(row)
     if stale and at then
         Note(string_format("Prices from %s: %s. A click searches the AH; a new scan brings the row back.", date("%H:%M", at),
             dip and "a dip's buy was still there an hour on in half the backtest's rows"
-            or "the cheap units of an Underpriced row were gone within the hour in 86% of the backtest's rows"), ORANGE)
+            or "the cheap units of a flip listed now were gone within the hour in 86% of the backtest's rows"), ORANGE)
     else
         Note("Cheap listings go fast: the deep scan saw them minutes ago. A click searches the AH; a Flip pick waits for such a search to confirm it.", ORANGE)
     end
@@ -2182,9 +2201,9 @@ local function FlipStaleText(tab)
     if not last then return nil end
     local age = FM.Now() - last
     if age < FLIP_STALE then return nil end
-    -- FRV-135: Underpriced rows are old after 15 minutes, Dip rows after an hour (FM.FlipStale)
+    -- FRV-135: Underpriced and Buy-out rows are old after 15 minutes, Dip rows after an hour (FM.FlipStale)
     return ORANGE .. "Prices are " .. Age(age) .. " old (from " .. date("%H:%M", last) .. "): "
-        .. (age < FM.FLIP.STALE.dip and "Underpriced rows grey, their cheap listings are probably gone|r"
+        .. (age < FM.FLIP.STALE.dip and "Underpriced and Buy-out rows grey, their cheap listings are probably gone|r"
         or "every row grey, the cheap listings are probably gone|r")
 end
 
@@ -2385,12 +2404,12 @@ local function FooterText(total, short, tab)
         text = text .. (short and "  ·  circulated in the last 3 days, sold at most at the usual price"
             or "  ·  only items that circulated in the last 3 days, sold at most at the usual price")
     elseif tab.id == "flips" and FM.TableFilters("flips").noDip == true then
-        -- Exclude dip flips (FRV-259): the Dip rows are hidden
-        text = text .. (short and "  ·  Underpriced: relist now; dips hidden (Filters)"
-            or "  ·  Underpriced: cheap listings relisted now under the one that stays; dip flips hidden (Exclude dip flips, Filters)")
+        -- Exclude dip flips (FRV-259): the Dip rows, the flips that wait for the price, are hidden; a Buy-out lists now
+        text = text .. (short and "  ·  Underpriced, Buy-out: relist now; flips that wait hidden (Filters)"
+            or "  ·  Underpriced, Buy-out: bought and relisted now under what stays; flips that wait for the price hidden (Exclude dip flips, Filters)")
     elseif tab.id == "flips" then
-        text = text .. (short and "  ·  Underpriced: relist now; Dip: list once the price is back"
-            or "  ·  Underpriced: cheap listings relisted now under the one that stays; Dip: bought in a dip, listed once the price is back")
+        text = text .. (short and "  ·  Underpriced, Buy-out: relist now; Dip: list once the price is back"
+            or "  ·  Underpriced, Buy-out: bought and relisted now under what stays; Dip: bought in a dip, listed once the price is back")
     elseif tab.learn then
         text = text .. "  ·  every recipe you can still learn, losing ones too  ·  7 days = usual prices"
     elseif tab.sell then
@@ -2481,6 +2500,20 @@ function FM.PICKS_COUNT_UI.Kind()
     return FM.PicksDynamic and FM.PicksDynamic() and "hover" or "shift"
 end
 FM.TablePicksTipKind = FM.PICKS_COUNT_UI.Kind -- for the tests
+-- FRV-282: the picks of the plan before that this plan dropped (trade.pickLeft): how many, and why in one line for the
+-- summary's tooltip: "1 pick left the plan: Scroll: Sthenic Lunate, its cheap listings are gone: ...", "3 picks left
+-- the plan: <their reason>", or "each for its own reason" (the lines under it name them)
+function FM.PICKS_COUNT_UI.Left(trade)
+    local left = type(trade) == "table" and type(trade.pickLeft) == "table" and trade.pickLeft or nil
+    if not (left and left[1]) then return 0, nil end
+    local n, same = #left, left[1].why
+    for _, e in ipairs(left) do
+        if e.why ~= same then same = nil break end
+    end
+    local head = string_format("%d pick%s left the plan", n, n == 1 and "" or "s")
+    if n == 1 then return n, string_format("%s: %s, %s", head, FM.GetName(left[1].key) or left[1].key, tostring(left[1].why)) end
+    return n, head .. ": " .. (same or "each for its own reason")
+end
 -- The plan's picks that took the gold of its empty places (FRV-243, trade.pickWide.got): how many, for the line
 function FM.PICKS_COUNT_UI.Wide(trade)
     local n = 0
@@ -2525,7 +2558,10 @@ local function PickSummary(short)
         and string_format("%s (%d%%)", Money(funds.budget), funds.pct or 0) or BudgetText(funds, true))
     local text = (funds and ("Gold: " .. GoldText(funds) .. sep .. "Budget: " .. budget .. over)
         or ("Plan for your " .. Money(trade.pickGold) .. over)) .. profit .. ":   "
-    if n == 0 then return text .. GREY .. "no pick fits these parameters now|r" end
+    -- FRV-282: picks the plan before had and this one dropped, never silently (why: the tooltip)
+    local nLeft = FM.PICKS_COUNT_UI.Left(trade)
+    local leftText = nLeft > 0 and (sep .. ORANGE .. string_format("%d left the plan", nLeft) .. "|r") or ""
+    if n == 0 then return text .. GREY .. "no pick fits these parameters now|r" .. leftText end
     local count = string_format("%d pick%s", n, n == 1 and "" or "s")
     -- FRV-243: picks that took the gold of the empty places, named in the tooltip
     local wide = FM.PICKS_COUNT_UI.Wide(trade)
@@ -2537,7 +2573,7 @@ local function PickSummary(short)
     elseif trade.pickShort and trade.pickSlots and n < trade.pickSlots then
         count = string_format("%d of %d picks", n, trade.pickSlots) .. GREY .. " (" .. (SHORT_TEXT[trade.pickShort] or trade.pickShort) .. wide .. ")|r"
     end
-    return text .. count .. sep .. "needs " .. Money(trade.pickNeed) .. sep .. "expected " .. P1g(trade.pickExpected)
+    return text .. count .. sep .. "needs " .. Money(trade.pickNeed) .. sep .. "expected " .. P1g(trade.pickExpected) .. leftText
 end
 FM.TablePickSummary = PickSummary -- for the tests
 
@@ -3705,6 +3741,16 @@ local function CreateTable()
             GameTooltip:AddLine(" ")
             GameTooltip:AddLine(string_format("%d of %d picks: %s", FM.trade.pickPlan, FM.trade.pickSlots or 0, SHORT_TEXT[short]))
             GameTooltip:AddLine(SHORT_TIP[short], 1, 1, 1, true)
+        end
+        -- FRV-282: the picks the plan before had that this one dropped, and why
+        local nLeft, leftLine = FM.PICKS_COUNT_UI.Left(FM.trade)
+        if leftLine then
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddLine(leftLine, 1, 0.6, 0.2, true)
+            for i, e in ipairs(nLeft > 1 and FM.trade.pickLeft or {}) do
+                if i > 6 then break end -- a few are enough to say why
+                GameTooltip:AddLine(string_format("%s: %s", FM.GetName(e.key) or e.key, tostring(e.why)), 1, 1, 1, true)
+            end
         end
         -- FRV-243: a candidate refused for its share judged again with the gold of the empty places, and the result
         local wide = type(FM.trade.pickWide) == "table" and FM.trade.pickWide or nil
