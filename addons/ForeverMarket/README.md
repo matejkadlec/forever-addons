@@ -1287,9 +1287,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     follows it, see Flip below). Since 1.73 the rule buys every level under a real wall that earns the margin up to its
     cap, so what stays after it starts that low mostly where a vendor's price stops the buy.
     A flip pick follows the Flip tab's rule (1.73, FRV-135: `FM.FlipRule` on the listings left, with the row's
-    signals; Expected, Worst case and the chance are the rule's, a Dip's steps are "buy 13 up to 65s > wait until the
-    price is 95s (estimated 5h, 90% within a day) > list at 95s for 8h" and its score counts 8 / (8 + 5) of its
-    Expected, as a Stock, wait; the units it bought are a Stock, wait pick while the market is still in the dip, at
+    signals; Expected, Worst case and the chance are the rule's, a Dip's steps are "buy 18 up to 65s > wait until the
+    price is 95s (estimated 4h, 85% within a day; 25 of others under it) > list at 95s for 8h" (1.79, FRV-279; until
+    1.78 "(estimated 5h, 90% within a day)") and its score counts 8 / (8 + 4) of its Expected, as a Stock, wait; the units it bought are a Stock, wait pick while the market is still in the dip, at
     the rule's target, chance and hours, "A Dip (the Flip tab's rule): ..." in its tooltip; once the market is out of
     the dip the item is no Flip row; since 1.76 (FRV-248) they still wait as a Stock, wait at the Dip's target with the
     rule's chance once the item is off the Flip tab, while you hold them, the price is under the target and 48 hours
