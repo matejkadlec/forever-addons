@@ -15,7 +15,8 @@ local LOBSTER_STEW = 18245
 local function Load(options)
     options = options or {}
     local ns, env = H.LoadAddon("addons/ForeverCampFeatures", FILES)
-    local seen = { sent = {}, waypoints = {}, crazy = {}, removed = {}, sounds = {}, joined = {}, arrow = {} }
+    local seen = { sent = {}, waypoints = {}, crazy = {}, removed = {}, sounds = {}, joined = {}, arrow = {}, swaps = {},
+        windowRemoved = {} }
     env.clock = 1795400000
     -- what a /reload finds in SavedVariables
     env.ForeverCampFeaturesSettings = options.saved
@@ -63,20 +64,66 @@ local function Load(options)
         IsDataSourceChanging = function() return false end
     }
     env.C_TooltipInfo = { GetWorldCursor = function() return env.cursor end }
-    -- chat: the channel joins as number 5 unless the test says otherwise
+    -- chat: the player's channels by number (General, Trade, LocalDefense, LookingForGroup unless the test gives
+    -- others), the AddOn's channel in env.channel (0 while not joined); a temporary join takes the first free number,
+    -- so 5 here. options.oldChannel: an earlier version's permanent channel the game joined at login as number 1
+    env.others = options.channels or { "General", "Trade", "LocalDefense", "LookingForGroup" }
     env.channel = 0
-    env.GetChannelName = function() return env.channel end
-    env.JoinPermanentChannel = function(name)
+    if options.oldChannel then
+        local shifted = {}
+        for number, name in pairs(env.others) do shifted[number + 1] = name end
+        env.others, env.channel = shifted, 1
+    end
+    -- options.joinedAs: the temporary channel the AddOn joined before a /reload, still joined
+    if options.joinedAs then env.channel = options.joinedAs end
+    env.GetChannelName = function(name)
+        if name == "ForeverCampFeatures" then return env.channel end
+        return 0
+    end
+    env.GetChannelList = function()
+        local list = {}
+        for number = 1, 20 do
+            if env.others[number] then
+                list[#list + 1], list[#list + 2], list[#list + 3] = number, env.others[number], false
+            elseif env.channel == number then
+                list[#list + 1], list[#list + 2], list[#list + 3] = number, "ForeverCampFeatures", false
+            end
+        end
+        return unpack(list)
+    end
+    env.JoinTemporaryChannel = function(name)
         seen.joined[#seen.joined + 1] = name
         if options.blockJoin then
             -- the game answers a protected call so
-            env.FireEvent("ADDON_ACTION_BLOCKED", "ForeverCampFeatures", "JoinPermanentChannel()")
+            env.FireEvent("ADDON_ACTION_BLOCKED", "ForeverCampFeatures", "JoinTemporaryChannel()")
             return
         end
-        if not options.noChannel then env.channel = 5 end
+        if not options.noChannel then
+            local number = 1
+            while env.others[number] do number = number + 1 end
+            env.channel = number
+        end
         return 1, name
     end
+    -- the permanent join an earlier version used must never be called again
+    env.JoinPermanentChannel = function() error("JoinPermanentChannel called") end
     env.LeaveChannelByName = function() env.channel = 0 end
+    -- the chat windows' saved channels, and the chat filters the AddOn adds
+    env.NUM_CHAT_WINDOWS = 2
+    env.windowChannels = options.windowChannels or { { "General", 1 }, {} }
+    env.GetChatWindowChannels = function(window) return unpack(env.windowChannels[window] or {}) end
+    env.RemoveChatWindowChannel = function(window, name)
+        seen.windowRemoved[#seen.windowRemoved + 1] = window .. ":" .. name
+        local list, kept = env.windowChannels[window], {}
+        for i = 1, #list, 2 do
+            if list[i] ~= name then kept[#kept + 1], kept[#kept + 2] = list[i], list[i + 1] end
+        end
+        env.windowChannels[window] = kept
+    end
+    env.chatFilters = {}
+    env.ChatFrameUtil = {
+        AddMessageEventFilter = function(event, filter) env.chatFilters[event] = filter end
+    }
     env.restricted = false
     env.C_ChatInfo = {
         RegisterAddonMessagePrefix = function() return 0 end,
@@ -85,8 +132,26 @@ local function Load(options)
             return 0
         end,
         AreOutgoingAddonChatMessagesRestricted = function() return env.restricted end,
-        InChatMessagingLockdown = function() return false end
+        InChatMessagingLockdown = function() return false end,
+        GetGeneralChannelLocalID = function()
+            for number, name in pairs(env.others) do
+                if name == "General" then return number end
+            end
+        end
     }
+    -- the chat settings' reorder: the channels (or a channel and a free number) on two numbers change places
+    if not options.noSwap then
+        env.C_ChatInfo.SwapChatChannelsByChannelIndex = function(first, second)
+            seen.swaps[#seen.swaps + 1] = first .. "<>" .. second
+            local a, b = env.others[first], env.others[second]
+            env.others[first], env.others[second] = b, a
+            if env.channel == first then
+                env.channel = second
+            elseif env.channel == second then
+                env.channel = first
+            end
+        end
+    end
     env.inGuild = false
     env.IsInGuild = function() return env.inGuild end
     env.IsInGroup = function() return false end
@@ -443,7 +508,7 @@ H.test("the channel: a join that does not take is tried 5 times a session, a blo
     _, env, seen = Load({ blockJoin = true })
     H.eq(#seen.joined, 1, "blocked")
     env.SlashCmdList.FCF("debug")
-    H.eq(#Printed(env, "not joined (the guild and the group are used) (join tries 1, last answer the game blocked JoinPermanentChannel())"), 1,
+    H.eq(#Printed(env, "not joined (the guild and the group are used) (join tries 1, last answer the game blocked JoinTemporaryChannel())"), 1,
         "debug line")
 end)
 
@@ -499,6 +564,111 @@ H.test("the channel: switching sharing off and on many times still leaves at onc
     end
     env.SlashCmdList.FCF("off")
     H.eq(env.channel, 0, "/fcf off after it all")
+end)
+
+-- The player's channels as a list of names by number ("-" for a free number), to compare in one line
+local function Numbers(env)
+    local names = {}
+    for number = 1, 8 do
+        names[number] = env.others[number] or (env.channel == number and "FCF") or "-"
+    end
+    return table.concat(names, ",")
+end
+
+H.test("the channel (FRV-287): a temporary channel after the player's channels, never a permanent one", function()
+    local _, env, seen = Load()
+    H.same(seen.joined, { "ForeverCampFeatures" }, "joined once, with JoinTemporaryChannel")
+    H.eq(Numbers(env), "General,Trade,LocalDefense,LookingForGroup,FCF,-,-,-", "the first free number after them")
+    H.same(seen.swaps, {}, "nothing moved")
+    H.same(env.loginPrinted, {}, "no repair line for a character that never had the old channel")
+    H.eq(env.ForeverCampFeaturesSettings.chars["Player-6842-00CB83C3"].channelRepair, 1, "the repair is marked done")
+    env.SlashCmdList.FCF("debug")
+    H.eq(#Printed(env, "Channel order: your last other channel 4; behind your channels; old channel repair: done"), 1,
+        "/fcf debug")
+end)
+
+H.test("the channel (FRV-287): landing on a free number between the player's channels, it goes behind the last one", function()
+    local _, env, seen = Load({ channels = { [1] = "General", [2] = "Trade", [4] = "LookingForGroup" } })
+    H.eq(Numbers(env), "General,Trade,-,LookingForGroup,FCF,-,-,-", "LookingForGroup keeps its number")
+    H.same(seen.swaps, { "3<>5" }, "one swap straight to the number after the last channel")
+end)
+
+H.test("the channel (FRV-287): a channel the game joins later behind it gets the number before it", function()
+    local _, env, seen = Load()
+    env.others[6] = "world"
+    env.FireEvent("CHANNEL_UI_UPDATE")
+    env.FlushTimers()
+    H.eq(Numbers(env), "General,Trade,LocalDefense,LookingForGroup,world,FCF,-,-", "moved behind world")
+    H.same(seen.swaps, { "5<>6" }, "one step")
+    -- the game kicking it out of the channel: joined again once the list is quiet, behind every channel
+    env.channel = 0
+    env.FireEvent("CHAT_MSG_CHANNEL_NOTICE", "YOU_LEFT")
+    env.FlushTimers()
+    H.eq(env.channel, 6, "joined again")
+    H.eq(#seen.joined, 2, "one join more")
+end)
+
+H.test("the channel (FRV-287): an earlier version's permanent channel on number 1 is moved behind and left, once per character", function()
+    local _, env, seen = Load({ oldChannel = true })
+    H.same(seen.swaps, { "1<>2", "2<>3", "3<>4", "4<>5" }, "moved behind the player's channels step by step")
+    H.eq(Numbers(env), "General,Trade,LocalDefense,LookingForGroup,FCF,-,-,-", "General is 1 again")
+    H.same(seen.joined, { "ForeverCampFeatures" }, "left, then joined the new way")
+    H.eq(#Printed({ printed = env.loginPrinted }, "Moved its sharing channel behind your chat channels"), 1, "told once")
+    -- a /reload: the temporary channel is still joined, nothing is repaired, left or joined again
+    _, env, seen = Load({ saved = env.ForeverCampFeaturesSettings, joinedAs = 5 })
+    H.same(seen.swaps, {}, "no swap")
+    H.same(seen.joined, {}, "no join")
+    H.eq(env.channel, 5, "still joined")
+    H.same(env.loginPrinted, {}, "not told again")
+end)
+
+H.test("the channel (FRV-287): number 1 left empty with General on 2 moves every channel back one number", function()
+    local _, env, seen = Load({ channels = { [2] = "General", [3] = "Trade", [4] = "LocalDefense" } })
+    H.same(seen.swaps, { "1<>2", "2<>3", "3<>4" }, "the empty number goes behind them")
+    H.eq(Numbers(env), "General,Trade,LocalDefense,FCF,-,-,-,-", "General is 1 again, the channel after them")
+    H.eq(#Printed({ printed = env.loginPrinted }, "Moved its sharing channel"), 1, "told once")
+    -- without General on 2 an empty number 1 is the player's own doing: his channels keep their numbers, and the
+    -- channel that landed on 1 goes behind them
+    _, env, seen = Load({ channels = { [2] = "Trade", [3] = "LocalDefense" } })
+    H.same(seen.swaps, { "1<>4" }, "only the AddOn's channel moved")
+    H.eq(Numbers(env), "-,Trade,LocalDefense,FCF,-,-,-,-", "number 1 stays free")
+    H.same(env.loginPrinted, {}, "nothing to tell")
+end)
+
+H.test("the channel (FRV-287): without a way behind the player's channels it is left and the guild and group share", function()
+    local _, env, seen = Load({ channels = { [1] = "General", [3] = "LookingForGroup" }, noSwap = true })
+    H.eq(env.channel, 0, "left: number 2 would push nothing, but it is in front of LookingForGroup")
+    H.eq(#seen.joined, 1, "not joined again")
+    env.SlashCmdList.FCF("debug")
+    H.eq(#Printed(env, "it landed in front of your channels and the client cannot move it"), 1, "/fcf debug says why")
+    local full = {}
+    for number = 1, 20 do full[number] = "Channel" .. number end
+    _, env, seen = Load({ channels = full })
+    H.eq(#seen.joined, 0, "every number taken: no join")
+    env.SlashCmdList.FCF("debug")
+    H.eq(#Printed(env, "no channel number left after your channels"), 1, "/fcf debug says why")
+end)
+
+H.test("the channel (FRV-287): in no chat window, and nothing of it prints", function()
+    local _, env, seen = Load({ windowChannels = { { "General", 1, "ForeverCampFeatures", 0 }, { "foreverCampFeatures", 0 } } })
+    H.same(seen.windowRemoved, { "1:ForeverCampFeatures", "2:ForeverCampFeatures" }, "taken out of both windows")
+    H.same(env.windowChannels[1], { "General", 1 }, "General stays")
+    env.windowChannels[2] = { "ForeverCampFeatures", 0 }
+    env.FireEvent("UPDATE_CHAT_WINDOWS")
+    H.eq(#seen.windowRemoved, 3, "a window changed later loses it too")
+    for _, event in ipairs({ "CHAT_MSG_CHANNEL", "CHAT_MSG_CHANNEL_NOTICE", "CHAT_MSG_CHANNEL_NOTICE_USER",
+        "CHAT_MSG_CHANNEL_JOIN", "CHAT_MSG_CHANNEL_LEAVE" }) do
+        H.eq(env.chatFilters[event] ~= nil, true, "a filter on " .. event)
+    end
+    local filter = env.chatFilters.CHAT_MSG_CHANNEL
+    H.eq(filter({}, "CHAT_MSG_CHANNEL", "", "Someone", "", "1. ForeverCampFeatures", "", "", 0, 1, "ForeverCampFeatures"),
+        true, "the empty line of the report dropped")
+    H.eq(filter({}, "CHAT_MSG_CHANNEL_NOTICE", "YOU_CHANGED", "", "", "5. ForeverCampFeatures", "", "", 0, 5, ""), true,
+        "a notice with the name only in the channel string")
+    H.eq(filter({}, "CHAT_MSG_CHANNEL", "hi", "Someone", "", "1. General", "", "", 1, 1, "General"), false,
+        "General prints")
+    H.eq(filter({}, "CHAT_MSG_CHANNEL", "hi", "Someone", "", "6. ForeverCampFeaturesFans", "", "", 0, 6,
+        "ForeverCampFeaturesFans"), false, "a channel whose name only starts the same prints")
 end)
 
 H.test("sharing: without the channel the guild gets it, the chat lockdown holds it back, off means off", function()

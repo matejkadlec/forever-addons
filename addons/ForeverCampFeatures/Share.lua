@@ -2,13 +2,23 @@ local _, ns = ...
 
 -- 3. Shared between players: an object you placed or found in range goes out as a short AddOn message (Core.lua's
 -- format: object, map, coordinates, placed or seen, age) to the other players who run the AddOn.
--- Route: a custom chat channel the AddOn joins by itself (JoinPermanentChannel with no chat window, so it shows
--- nowhere), C_ChatInfo.SendAddonMessage with the CHANNEL distribution; while the channel is not joined, the
--- guild and your party or raid instead. Received reports are validated (Core.lua), rate-limited per sender and
--- merged with what is known. The chat lockdown is checked before every send; SendAddonMessage's own result tells
--- whether the game took a message. C_ChatInfo.AreOutgoingAddonChatMessagesRestricted() is only shown in /fcf debug:
--- Blizzard reads it to load a tournament realm feature (CooldownBroadcaster, sent through C_Commentator), so it is
--- expected to be true on normal realms and says nothing about C_ChatInfo.SendAddonMessage.
+-- Route: a custom chat channel the AddOn joins by itself, C_ChatInfo.SendAddonMessage with the CHANNEL distribution;
+-- while the channel is not joined, the guild and your party or raid instead. Received reports are validated
+-- (Core.lua), rate-limited per sender and merged with what is known. The chat lockdown is checked before every send;
+-- SendAddonMessage's own result tells whether the game took a message.
+-- C_ChatInfo.AreOutgoingAddonChatMessagesRestricted() is only shown in /fcf debug: Blizzard reads it to load a
+-- tournament realm feature (CooldownBroadcaster, sent through C_Commentator), so it is expected to be true on normal
+-- realms and says nothing about C_ChatInfo.SendAddonMessage.
+-- The channel never takes a number in front of the player's own channels (FRV-287):
+-- - it is a temporary channel (JoinTemporaryChannel): the game leaves it at logout and never joins it again at the
+--   next login before General, as it did with the permanent channel of the versions before 1.6.0
+-- - it is joined only once the channel list was quiet for a while after entering the world, so the game's channels
+--   and the player's own are in first, and the first free number after them is taken
+-- - when it is in front of one of his channels anyway, it moves behind his last one with
+--   C_ChatInfo.SwapChatChannelsByChannelIndex, the call of the chat settings' channel reorder
+-- - it is in no chat window: joined without one, taken out of a window that lists it, and every message and notice
+--   of it dropped by a chat filter
+-- Once per character, the permanent channel of an earlier version is moved behind his channels and left.
 
 local L = ns.L
 
@@ -28,14 +38,26 @@ local Show = ns.ShowValue
 
 local PREFIX = "ForeverCampFeat"
 local CHANNEL_NAME = "ForeverCampFeatures"
--- Join the channel this long after entering the world, so the game's own channels (General, Trade) keep their numbers
+local CHANNEL_LOWER = CHANNEL_NAME:lower()
+-- The first check this long after entering the world (seconds), so the game's channels and the player's own are in
 local JOIN_DELAY = 10
+-- Join, move or repair only after the channel list was quiet this long (seconds); a change starts the wait over
+local SETTLE = 5
+-- Check again this soon after a join, a move or a leave of the AddOn's own (seconds)
+local VERIFY = 2
 -- Try to join (or leave) again this often while it fails (seconds), at most this many times each per session
 -- and again after each change of the settings by the player
 local JOIN_RETRY = 60
 local MAX_JOIN_TRIES = 5
 -- One entry is sent at most this often (seconds): an object you stay in range of goes out again after it
 local RESEND_INTERVAL = 300
+-- The highest chat channel number
+local MAX_CHANNELS = Constants and Constants.ChatFrameConstants and Constants.ChatFrameConstants.MaxChatChannels or 20
+-- Version of the one-time repair of an earlier version's permanent channel, saved per character
+local CHANNEL_REPAIR = 1
+-- The chat events of a channel's messages and notices, dropped for the AddOn's channel
+local CHANNEL_EVENTS = { "CHAT_MSG_CHANNEL", "CHAT_MSG_CHANNEL_NOTICE", "CHAT_MSG_CHANNEL_NOTICE_USER",
+    "CHAT_MSG_CHANNEL_JOIN", "CHAT_MSG_CHANNEL_LEAVE" }
 
 ns.SHARE_PREFIX = PREFIX
 ns.SHARE_CHANNEL = CHANNEL_NAME
@@ -61,6 +83,14 @@ local joinScheduled = false
 local joinResult
 -- The game blocked one of the AddOn's calls (ADDON_ACTION_BLOCKED / FORBIDDEN): the function's name; joining stops
 local blockedCall
+-- Changes of the channel list seen (CHANNEL_UI_UPDATE, a channel notice): a check scheduled before one waits again
+local channelChanges = 0
+-- The last join has not been checked yet: it may have landed on a free number between the player's channels
+local freshJoin = false
+-- Why the channel is not joined or had to be left (a key of L), nil while nothing stands in the way
+local channelProblem
+-- The channel could not stay behind the player's channels: no join again until the player changes the settings
+local placeFailed = false
 
 -- The channel's number, 0 while not joined
 local function ChannelID()
@@ -73,6 +103,94 @@ local function ChannelID()
     end
     return id
 end
+
+-- The numbers of the other chat channels and the highest of them. GetChannelList gives number, name and disabled
+-- for each channel; a zone channel the game keeps a number for counts while it is disabled
+local function OtherChannels(ours)
+    local numbers, last = {}, 0
+    if not GetChannelList then
+        return numbers, last
+    end
+    local list = { GetChannelList() }
+    for i = 1, #list, 3 do
+        local number = list[i]
+        if not IsSecret(number) and type(number) == "number" and number > 0 and number ~= ours then
+            numbers[number] = true
+            if number > last then
+                last = number
+            end
+        end
+    end
+    return numbers, last
+end
+
+-- General's number, nil when the client does not say
+local function GeneralNumber()
+    if not (C_ChatInfo and C_ChatInfo.GetGeneralChannelLocalID) then
+        return nil
+    end
+    local ok, number = pcall(C_ChatInfo.GetGeneralChannelLocalID)
+    if ok and not IsSecret(number) and type(number) == "number" then
+        return number
+    end
+    return nil
+end
+
+-- True when the client can reorder chat channels
+local function CanSwap()
+    return C_ChatInfo ~= nil and C_ChatInfo.SwapChatChannelsByChannelIndex ~= nil
+end
+
+-- Swap the channels (or a channel and a free number) on two numbers
+local function Swap(first, second)
+    pcall(C_ChatInfo.SwapChatChannelsByChannelIndex, first, second)
+end
+
+-- Move what is on number "from" to number "to" one step at a time, like the chat settings' Move down: every
+-- channel between them moves one number down
+local function Bubble(from, to)
+    for number = from, to - 1 do
+        Swap(number, number + 1)
+    end
+end
+
+-- True for the AddOn's channel name (any case); a secret name is never it
+local function IsOurName(name)
+    local plain = PlainString(name)
+    return plain ~= nil and plain:lower() == CHANNEL_LOWER
+end
+
+-- Take the channel out of every chat window that lists it (the window's saved channels; the chat filter below
+-- drops whatever reaches a window anyway). Nothing is written to the chat frames themselves
+local function RemoveFromChatWindows()
+    if not (GetChatWindowChannels and RemoveChatWindowChannel) then
+        return
+    end
+    for window = 1, NUM_CHAT_WINDOWS or 10 do
+        -- name, zone channel ID for each channel of the window
+        local list = { GetChatWindowChannels(window) }
+        for i = 1, #list, 2 do
+            if IsOurName(list[i]) then
+                pcall(RemoveChatWindowChannel, window, CHANNEL_NAME)
+                break
+            end
+        end
+    end
+end
+
+-- Chat filter: a message or notice of the AddOn's channel never prints ("5. ForeverCampFeatures" in channelString,
+-- the name alone in channelName). The chat frame skips a filter while an argument is secret
+local function ChatFilter(_, _, _, _, _, channelString, _, _, _, _, channelName)
+    if IsOurName(channelName) then
+        return true
+    end
+    local plain = PlainString(channelString)
+    if plain and plain:lower():match("^%d+%. (.+)$") == CHANNEL_LOWER then
+        return true
+    end
+    return false
+end
+ns.ShareChatFilter = ChatFilter
 
 -- True when the AddOn should be in the channel
 local function WantsChannel()
@@ -102,49 +220,155 @@ local function InLockdown()
     return IsSecret(lockdown) or lockdown == true
 end
 
--- Join or leave the channel to match the settings; returns true when it should be checked again later (in
--- combat nothing is tried, and a join or a leave is checked once more to see whether it took). changedNow: the
--- player just changed the settings, so the tries start over (the limit stops retries of a join or a leave that
--- does not take, never the player's own clicks; a call the game blocked stays stopped)
-function ns.UpdateChannel(changedNow)
-    if not (JoinPermanentChannel and GetChannelName) then
+-- Once per character: the permanent channel of a version before 1.6.0, which the game joined at every login before
+-- General, goes behind the player's channels and is left for good. When it is already gone but left number 1 empty
+-- with General on 2, every channel moves back one number. Returns true when it changed the channel list
+local function RepairOldChannel()
+    local char = ns.CharData()
+    if char.channelRepair == CHANNEL_REPAIR then
         return false
+    end
+    char.channelRepair = CHANNEL_REPAIR
+    local id = ChannelID()
+    local others, last = OtherChannels(id)
+    local moved = false
+    if id > 0 then
+        if id < last and CanSwap() then
+            Bubble(id, last)
+            moved = true
+        end
+        pcall(LeaveChannelByName, CHANNEL_NAME)
+    elseif not others[1] and last > 1 and CanSwap() and GeneralNumber() == 2 then
+        Bubble(1, last)
+        moved = true
+    end
+    if moved then
+        ns.Print(L.CHANNEL_MOVED)
+    end
+    return id > 0 or moved
+end
+
+-- Keep the channel behind the player's last channel. Right after the join it may sit on a free number between his
+-- channels: it goes straight to the number after his last one, so none of his moves. Later, a channel the game
+-- joined after it (a world channel late after login): they change places step by step, so that channel gets the
+-- number it would have had. Returns false with the reason when the channel cannot stay behind them
+local function PlaceChannel(id, fresh)
+    local _, last = OtherChannels(id)
+    if id > last then
+        return true
+    end
+    if not CanSwap() then
+        return false, "DEBUG_CHANNEL_NO_MOVE"
+    end
+    if fresh then
+        if last >= MAX_CHANNELS then
+            return false, "DEBUG_CHANNEL_FULL"
+        end
+        Swap(id, last + 1)
+    else
+        Bubble(id, last)
+    end
+    return true, nil, true
+end
+
+-- Join, leave, repair or move the channel to match the settings; returns the seconds until the next check, or nil
+-- when none is needed. In combat nothing is tried. changedNow: the player just changed the settings, so the tries
+-- start over (the limit stops retries of a join or a leave that does not take, never the player's own clicks; a
+-- call the game blocked stays stopped). unsettled: the channel list changed since the check was scheduled, so a
+-- join, a move or the repair waits for it to be quiet (leaving never waits)
+function ns.UpdateChannel(changedNow, unsettled)
+    if not (GetChannelName and LeaveChannelByName) then
+        return nil
     end
     if changedNow then
         stats.joinTries = 0
         stats.leaveTries = 0
+        placeFailed = false
     end
     if InCombatLockdown() then
-        return true
+        return JOIN_RETRY
     end
     local id = ChannelID()
-    if WantsChannel() then
-        if id == 0 and stats.joinTries < MAX_JOIN_TRIES and not blockedCall then
-            stats.joinTries = stats.joinTries + 1
-            -- no chat window: the channel and its notices show nowhere (Blizzard's channel list joins the same way)
-            local ok, zoneChannel = pcall(JoinPermanentChannel, CHANNEL_NAME)
-            joinResult = ok and Show(zoneChannel) or "error"
-            return true
+    local repaired = ns.CharData().channelRepair == CHANNEL_REPAIR
+    if repaired and not WantsChannel() then
+        channelProblem = nil
+        freshJoin = false
+        if id > 0 and stats.leaveTries < MAX_JOIN_TRIES then
+            stats.leaveTries = stats.leaveTries + 1
+            pcall(LeaveChannelByName, CHANNEL_NAME)
+            return VERIFY
         end
-    elseif id > 0 and LeaveChannelByName and stats.leaveTries < MAX_JOIN_TRIES then
-        stats.leaveTries = stats.leaveTries + 1
-        pcall(LeaveChannelByName, CHANNEL_NAME)
-        return true
+        return nil
     end
-    return false
+    if unsettled then
+        if id == 0 then
+            channelProblem = "DEBUG_CHANNEL_SETTLING"
+        end
+        return SETTLE
+    end
+    if not repaired and RepairOldChannel() then
+        return VERIFY
+    end
+    if not WantsChannel() then
+        return nil
+    end
+    if id == 0 then
+        if freshJoin then
+            -- the join did not take: the next try waits
+            freshJoin = false
+            return JOIN_RETRY
+        end
+        if placeFailed or blockedCall or stats.joinTries >= MAX_JOIN_TRIES then
+            return nil
+        end
+        -- never JoinPermanentChannel: the game would join it again at the next login before General
+        local join = JoinTemporaryChannel or JoinChannelByName
+        if not join then
+            channelProblem = "DEBUG_CHANNEL_NO_TEMPORARY"
+            return nil
+        end
+        local _, last = OtherChannels(0)
+        if last >= MAX_CHANNELS then
+            channelProblem = "DEBUG_CHANNEL_FULL"
+            return nil
+        end
+        stats.joinTries = stats.joinTries + 1
+        channelProblem = nil
+        freshJoin = true
+        -- the name alone, no chat window: the channel and its notices show nowhere
+        local ok, result = pcall(join, CHANNEL_NAME)
+        joinResult = ok and Show(result) or "error"
+        return VERIFY
+    end
+    RemoveFromChatWindows()
+    local fresh = freshJoin
+    freshJoin = false
+    local ok, problem, moved = PlaceChannel(id, fresh)
+    if not ok then
+        -- in front of the player's channels it would push them up a number: the guild and the group instead
+        channelProblem = problem
+        placeFailed = true
+        pcall(LeaveChannelByName, CHANNEL_NAME)
+        return nil
+    end
+    channelProblem = nil
+    return moved and VERIFY or nil
 end
 
--- Join or leave a while after entering the world or a change of the settings, and try again after combat and
--- while a join or a leave has not taken
-function ns.ScheduleChannel()
+-- Check the channel a while after entering the world, a change of the settings or of the channel list (delay, else
+-- JOIN_DELAY), and again for as long as a check asks for it (after combat, while a join or a leave has not taken,
+-- while the channel list keeps changing)
+function ns.ScheduleChannel(delay)
     if joinScheduled then
         return
     end
     joinScheduled = true
-    C_Timer.After(JOIN_DELAY, function()
+    local changesBefore = channelChanges
+    C_Timer.After(delay or JOIN_DELAY, function()
         joinScheduled = false
-        if ns.UpdateChannel() then
-            C_Timer.After(JOIN_RETRY, ns.ScheduleChannel)
+        local again = ns.UpdateChannel(false, channelChanges ~= changesBefore)
+        if again then
+            ns.ScheduleChannel(again)
         end
     end)
 end
@@ -251,6 +475,11 @@ function ns.DebugShareLines()
     lines[#lines + 1] = string_format(L.DEBUG_CHANNEL, CHANNEL_NAME,
         id > 0 and string_format(L.DEBUG_CHANNEL_JOINED, id) or L.DEBUG_CHANNEL_NOT_JOINED,
         stats.joinTries, blockedCall and string_format(L.DEBUG_BLOCKED, blockedCall) or joinResult or "-")
+    -- where it sits among the player's channels, and why it is not joined
+    local _, last = OtherChannels(id)
+    lines[#lines + 1] = string_format(L.DEBUG_CHANNEL_ORDER, last,
+        channelProblem and L[channelProblem] or (id > last and L.DEBUG_CHANNEL_BEHIND or "-"),
+        ns.CharData().channelRepair == CHANNEL_REPAIR and L.DEBUG_CHANNEL_REPAIR_DONE or L.DEBUG_CHANNEL_REPAIR_DUE)
     local C = C_ChatInfo
     local restricted = C.AreOutgoingAddonChatMessagesRestricted and Show(C.AreOutgoingAddonChatMessagesRestricted()) or "?"
     local lockdown = C.InChatMessagingLockdown and Show(C.InChatMessagingLockdown()) or "?"
@@ -286,6 +515,15 @@ frame:SetScript("OnEvent", function(_, event, ...)
         if PlainString(addon) == ns.ADDON_FULL_NAME then
             blockedCall = PlainString(call) or "?"
         end
+    elseif event == "CHANNEL_UI_UPDATE" or event == "CHAT_MSG_CHANNEL_NOTICE" then
+        -- the channel list changed (login, a zone change, a channel joined late): check again once it is quiet
+        channelChanges = channelChanges + 1
+        ns.ScheduleChannel(SETTLE)
+    elseif event == "UPDATE_CHAT_WINDOWS" then
+        -- a chat window added or changed must not list the channel either
+        if ChannelID() > 0 then
+            RemoveFromChatWindows()
+        end
     end
 end)
 
@@ -298,4 +536,14 @@ function ns.InitShare()
     frame:RegisterEvent("CHAT_MSG_ADDON")
     frame:RegisterEvent("ADDON_ACTION_BLOCKED")
     frame:RegisterEvent("ADDON_ACTION_FORBIDDEN")
+    frame:RegisterEvent("CHANNEL_UI_UPDATE")
+    frame:RegisterEvent("CHAT_MSG_CHANNEL_NOTICE")
+    frame:RegisterEvent("UPDATE_CHAT_WINDOWS")
+    -- nothing of the channel prints in a chat window (ChatFrame_AddMessageEventFilter before the chat frame split)
+    local addFilter = ChatFrameUtil and ChatFrameUtil.AddMessageEventFilter or ChatFrame_AddMessageEventFilter
+    if addFilter then
+        for _, event in ipairs(CHANNEL_EVENTS) do
+            addFilter(event, ChatFilter)
+        end
+    end
 end

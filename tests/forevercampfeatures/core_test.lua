@@ -394,6 +394,10 @@ H.test("every text the AddOn shows is in Locale.lua", function()
         for key in source:gmatch('label = "([%u_]+)"') do
             Check(key, file)
         end
+        -- the reasons /fcf debug gives for the channel (FRV-287)
+        for key in source:gmatch('"(DEBUG_CHANNEL_[%u_]+)"') do
+            Check(key, file)
+        end
     end
     -- keys built at run time
     for _, source in ipairs({ ns.SOURCE_PLACED, ns.SOURCE_RANGE, ns.SOURCE_HOVER, ns.SOURCE_SHARED }) do

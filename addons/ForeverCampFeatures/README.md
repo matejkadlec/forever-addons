@@ -48,11 +48,13 @@ In a big camp:
 
 With "Share the camp features I place or find" on (the default), the AddOn sends a short AddOn message whenever you place a camp object or find one in range (and every 5 minutes while you stay in range of it): **which object, the map, its coordinates and when it was placed or seen**. Nothing else is in the message. Other players' AddOns see your character as the sender, as with every AddOn message.
 
-The messages go through a hidden chat channel the AddOn joins by itself (`ForeverCampFeatures`; it appears in no chat window). When the channel cannot be joined, they go to your guild and your party or raid instead. Turn sharing off in the settings to send nothing; turn "Show camp features others found" off to ignore what others send.
+The messages go through a hidden chat channel the AddOn joins by itself (`ForeverCampFeatures`). It never takes a number in front of your own channels: it joins a few seconds after you enter the world, once your channels (General, LocalDefense, Trade and the ones you joined yourself) are in, and takes the first number after the last of them; when it ends up in front of one of them anyway (a channel the game joins late), it moves behind it. It appears in no chat window, and none of its messages or notices print. When the channel cannot be joined or cannot get a number after your channels, the messages go to your guild and your party or raid instead.
+
+Versions before 1.6.0 joined the channel so that the game joined it again at your next login as number 1, which moved General to 2 and every other channel one number up. The first login with 1.6.0 moves it behind your channels and leaves it once per character, with one chat line; if your channel numbers still look shifted after it, log out and back in. Turn sharing off in the settings to send nothing; turn "Show camp features others found" off to ignore what others send.
 
 Like any chat channel, `ForeverCampFeatures` has a member list: anyone who joins it (`/join ForeverCampFeatures`) can see your character there, so they can tell that you run the AddOn and are online. The AddOn stays in the channel while either "Share the camp features I place or find" or "Show camp features others found" is on; with both off, or with `/fcf off`, it leaves the channel at once (in a fight, once the fight is over).
 
-Disabling or deleting the AddOn does not leave the channel by itself: the game keeps the channels you joined and joins them again at every login. Type `/fcf off` before you disable it, or `/leave ForeverCampFeatures` once afterwards.
+The channel is a temporary one: the game leaves it when you log out, so disabling or deleting the AddOn leaves it at your next login.
 
 ## Commands
 

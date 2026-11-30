@@ -16,6 +16,8 @@ local L = {
     ON = "on",
     OFF = "off",
     UNKNOWN_ZONE = "unknown zone",
+    -- once per character, after an earlier version's channel took number 1 (FRV-287)
+    CHANNEL_MOVED = "Moved its sharing channel behind your chat channels. If your channel numbers still look shifted, relog to get them back.",
 
     -- alerts: "Iron Oven at 38.5, 73.6, Ironforge"
     ALERT_AT = "%s at %s",
@@ -130,6 +132,14 @@ local L = {
     DEBUG_CHANNEL_JOINED = "joined as %d",
     DEBUG_BLOCKED = "the game blocked %s",
     DEBUG_CHANNEL_NOT_JOINED = "not joined (the guild and the group are used)",
+    DEBUG_CHANNEL_ORDER = "Channel order: your last other channel %d; %s; old channel repair: %s",
+    DEBUG_CHANNEL_BEHIND = "behind your channels",
+    DEBUG_CHANNEL_SETTLING = "waiting until your chat channels stop changing",
+    DEBUG_CHANNEL_NO_TEMPORARY = "the client has no JoinTemporaryChannel",
+    DEBUG_CHANNEL_FULL = "no channel number left after your channels",
+    DEBUG_CHANNEL_NO_MOVE = "it landed in front of your channels and the client cannot move it",
+    DEBUG_CHANNEL_REPAIR_DONE = "done",
+    DEBUG_CHANNEL_REPAIR_DUE = "not yet",
     DEBUG_SEND_STATE = "Outgoing AddOn messages restricted (the tournament realm flag): %s; chat lockdown: %s; chat restriction: %s; prefix: %s",
     DEBUG_ROUTES = "In a guild: %s; in a group: %s; in a raid: %s",
     DEBUG_SENT = "Sent: %s; not sent: %d in chat lockdown, %d without channel, guild or group",
