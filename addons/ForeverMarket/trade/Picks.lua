@@ -2301,13 +2301,25 @@ local function EvaluateFlip(c)
                 w = { pays = true, dip = true, U = rule.U or row.usual, p = rule.rp or cheapest, T = rule.sell,
                     P48 = rule.p48 or rule.chance, hours = rule.hours, freshUntil = P.now + 48 * 3600 }
             elseif rule.kind == "buyout" then
-                -- a Buy-out this pick's gold cannot pay for (FRV-279, review round 4 of PR 112): the market passed the
-                -- Dip's gates, so what you hold waits at the Dip's target as it did before the Buy-out, behind the cheap
-                -- units of others, two listings' worth at most (8 hours of buyers: the near cell of FLIP.WAIT)
+                -- a Buy-out this pick's gold cannot pay for (FRV-279, review rounds 4 and 5 of PR 112): the market
+                -- passed the Dip's gates, so what you hold waits at the Dip's target as a Dip would, behind every unit of
+                -- others under it (the cheap ones and thin listings the Buy-out lists under), its cell by that depth;
+                -- over 24 hours of buyers no Dip waits (the rule's DEPTH_MAX), Picks' own wait stays
+                local F = FM.FLIP
                 local U = rule.U or row.usual
-                local cell = FM.FLIP.WAIT[st.commodity and "commodity" or "item"].near
-                w = { pays = true, dip = true, U = U, p = rule.rp or cheapest, T = math_floor(FM.FLIP.TARGET * U),
-                    P48 = cell.p48, hours = cell.hours, freshUntil = P.now + 48 * 3600 }
+                local T = math_floor(F.TARGET * U)
+                local depth = 0
+                for _, level in ipairs(left) do
+                    if level[1] >= T then break end
+                    depth = depth + level[2]
+                end
+                local buyers = st.buyers or 0
+                local hours = buyers > 0 and depth / (buyers / 24) or 0
+                if hours <= F.DEPTH_MAX then
+                    local cell = F.WAIT[st.commodity and "commodity" or "item"][hours <= F.DEPTH_NEAR and "near" or "far"]
+                    w = { pays = true, dip = true, U = U, p = rule.rp or cheapest, T = T, P48 = cell.p48, hours = cell.hours,
+                        freshUntil = P.now + 48 * 3600 }
+                end
             end
             return StockPick(c, under, held, heldAll, d, room, b, cheapest, conf, notes, w)
         end

@@ -1292,7 +1292,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     1.78 "(estimated 5h, 90% within a day)") and its score counts 8 / (8 + 4) of its Expected, as a Stock, wait; the units it bought are a Stock, wait pick while the market is still in the dip, at
     the rule's target, chance and hours, "A Dip (the Flip tab's rule): ..." in its tooltip (1.79, FRV-279: when the
     market is now a Buy-out the pick's gold pays for, they go with that buy and are listed now; units you hold of a
-    Buy-out the gold cannot pay for wait at the Dip's target the same way, with the near cell's chance and hours); once the market is out of
+    Buy-out the gold cannot pay for wait at the Dip's target the same way, the cell of `FLIP.WAIT` by the units of others
+    under the target, none over 24 hours of buyers); once the market is out of
     the dip the item is no Flip row; since 1.76 (FRV-248) they still wait as a Stock, wait at the Dip's target with the
     rule's chance once the item is off the Flip tab, while you hold them, the price is under the target and 48 hours
     since the plan that had the Dip pick have not passed ("Bought for a Dip pick of the plan at 14:05: ... until 14:05
