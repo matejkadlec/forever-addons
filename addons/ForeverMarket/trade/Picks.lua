@@ -67,9 +67,11 @@ local _, FM = ...
 --     "make 31 more"; an automatic plan (the lock off) keeps the target of a pick in progress and makes only the rest,
 --     whatever the batch says now (it was about that target)
 --   * every plan is logged (R.plans, LogPlan), so the order can be measured against what sold later
---   * AH flips (1.73, FRV-135): the Flip tab's rule (FM.FlipRule, trade/Calc.lua; measured in FRV-137, its Confluence
---     page is named there) on the listings left for the pick, within its batch and gold: Underpriced lists now under
---     the cheapest listing that stays, a Dip waits for the price; Expected is the rule's, a Dip's score counts its wait.
+--   * AH flips (1.73, FRV-135, FRV-279, FRV-280): the Flip tab's rule (FM.FlipRule, trade/Calc.lua; measured in FRV-137
+--     and FRV-274, its Confluence page is named there) on the listings left for the pick, within its gold (the rule
+--     sizes the buy, not Picks' batch or room): Underpriced and a Buy-out list now under the cheapest listing that
+--     stays, a Dip waits for the price; Expected is the rule's, the Profit minimum is checked on it per item, a Dip's
+--     score counts its wait.
 --     A plan's Dip picks are remembered (R.dipWaits, 1.76, FRV-248): units bought for one wait as a Stock, wait at its
 --     target after the item leaves the Flip tab, until the price is back there or 48 hours after that plan
 
@@ -2230,8 +2232,8 @@ local function EvaluateFlip(c)
     -- first and the Dip buys only the rest, so a Dip you hold already waits as a Stock, wait (review round 1 of PR 102).
     -- Underpriced and a Buy-out buy whole price levels: what you hold goes with them and cuts nothing (FRV-280)
     local heldDip = dip and not want and whole and math_min(heldAll, whole.batch) or nil
-    -- the rule within this pick's gold (or your number): its own size, whole price levels, never a part of a Buy-out
-    -- (FRV-280); the third value is the market's flip the gold did not pay for
+    -- the rule within this pick's gold (or your number): its own size, whole price levels, never a buy that leaves units
+    -- of others under its list price (FRV-280); the third value is the market's flip the gold did not pay for
     local f, fWhy, market
     if not dipOff and not (heldDip and whole.batch - heldDip < 1) then
         f, fWhy, market = FM.FlipRule(left, st, { maxUnits = want or (heldDip and whole.batch - heldDip) or nil,

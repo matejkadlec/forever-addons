@@ -1299,10 +1299,11 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     it buys fewer units than the flip row, it takes fewer whole price levels and lists under the level above those
     (its "List at", Expected profit, "Sells", Gold needed and steps line follow that buy), and when no such buy earns
     the margin it is no pick: "3 cheaper listings would stay under 1g 04s 99c: this pick can buy 1 of the 4". A
-    **Buy-out** (1.79, FRV-279) is a flip listed now: "buy 4 up to 11s > list at 27s 74c for 8h", no wait; a pick whose
-    gold does not pay for all of it is no pick with the same reason ("2 cheaper listings would stay under 27s 74c: this
-    pick can buy 2 of the 4"), and the empty places' gold (FRV-243) can still make it one; "Exclude dip flips" does not
-    touch it. A Dip pick's wait step and its Sells line name its depth: "wait until the price is 95s (estimated 4h, 85%
+    **Buy-out** (1.79, FRV-279) is a flip listed now: "buy 4 up to 11s > list at 27s 74c for 8h", no wait; within its
+    gold a pick buys the Buy-out of the most Expected it can pay for (fewer whole levels, listed under the next one), and
+    when none fits it is no pick with the same reason ("2 cheaper listings would stay under 27s 74c: this pick can buy 2
+    of the 4"; no Dip in its place), which the empty places' gold (FRV-243) can still make one; "Exclude dip flips"
+    does not touch it. A Dip pick's wait step and its Sells line name its depth: "wait until the price is 95s (estimated 4h, 85%
     within a day; 25 of others under it)". **Its size is the flip rule's** (1.79, FRV-280): Picks' batch, first batch
     and room (the share of C/24h) no longer cut or refuse a flip, only its gold may (and your amount sets it); "too
     little circulation" and "a first batch is <1" are no reasons for a flip, "circulation not known yet" and "too few
@@ -1442,8 +1443,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     and list them **now** for 8h, 1c under the cheapest listing that stays: at most 110% of usual under a wall of the
     real market, else at most the Dip's target, 95% of usual ("Under the cheapest listing that stays (18s): a Buy-out
     lists at most at 95% of the usual price ..."); with nothing of others left, at the target. Every unit earns the
-    margin, the k of the highest Expected wins. A pick whose gold does not pay for the whole buy is no pick (no part of
-    it, and no Dip in its place). Backtest: 32 rows, items +55% (strict +43%), commodities +33% (+34%)
+    margin, the k of the highest Expected wins. A pick buys the Buy-out of the most Expected its gold pays for (fewer
+    whole levels, listed under the next one, so nothing of others stays under it either); when none fits it is no pick,
+    and no Dip takes its place. Backtest: 32 rows, items +55% (strict +43%), commodities +33% (+34%)
   * **Dip**: the whole market is under its usual price: the robust price now (where 2% of the units listed, at least
     2, are reached) at most 75% of usual, above that within the last day (else it is a new price, not a dip), fewer
     than 1.5 times the usual units listed (else a flood) and a price that holds (the 72h robust prices' p90 - p10 under
