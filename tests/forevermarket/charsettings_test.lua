@@ -403,7 +403,9 @@ H.test("scope: every key of FM.CHAR_SETTINGS and of FM.DEFAULTS is one or the ot
         tableShiftTips = true, favoritesView = true, ignoredView = true, snipeUniversalPct = true, snipeConfirmClick = true,
         snipeSound = true, snipeAutoRefresh = true, snipeManual = true, snipeManualAmount = true, windowMarket = true,
         windowSniper = true, perfMode = true, perfScope = true, priceMode = true, marketEnabled = true, sniperEnabled = true,
-        watchChat = true, watchMinUnits = true, watchChangePct = true, watchQuietMin = true } -- the price watch (FRV-145)
+        -- the price watch (FRV-145) and how a met one says so (FRV-147)
+        watchChat = true, watchMinUnits = true, watchChangePct = true, watchQuietMin = true, watchText = true,
+        watchSound = true, watchSoundKit = true, watchFlash = true }
     local unsorted = {}
     for key in pairs(FM.DEFAULTS) do
         if not FM.CHAR_SETTINGS[key] and not ACCOUNT[key] then unsorted[#unsorted + 1] = key end

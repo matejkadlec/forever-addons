@@ -39,8 +39,14 @@ FM.DEFAULTS = {
     feedAuctionator = true, -- write our prices into Auctionator's price database on every refresh of our data
     tooltip = true, -- the AH price line (where Auctionator leaves none) and the cost section on item tooltips
     chatSummary = true, -- one chat line after each processed scan
-    -- price watches (FRV-145, trade/Watch.lua): the chat line when one is met, and what a new watch starts with
+    -- price watches (FRV-145, trade/Watch.lua): how a met one says so (FRV-147: ui/WatchAlert.lua), and what a new
+    -- watch starts with
     watchChat = true, -- "Chat line when a watch is met"
+    watchText = true, -- "Text on the screen"
+    watchSound = true, -- "Sound", the one of watchSoundKit
+    -- a SOUNDKIT key: the game clock's alarm, neither the sniper's ping nor its coin
+    watchSoundKit = "ALARM_CLOCK_WARNING_2",
+    watchFlash = false, -- "Flash the taskbar icon"
     watchMinUnits = 1, -- a new watch's min. units: the price that counts is the Nth cheapest unit of others
     watchChangePct = 10, -- a new watch's "Changes by" percent
     watchQuietMin = 60, -- at most one notification per watch in this many minutes (every watch)

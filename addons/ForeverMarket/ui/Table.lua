@@ -1924,9 +1924,10 @@ local function SearchFavorites()
 end
 
 -- Right-click menu of a row: plain actions; Snipe where Shift-click snipes (also away from the AH: the items wait
--- in the sniper); Track only where there is an NPC to go to (a vendor that sells it, a trainer or vendor that
--- teaches it), disabled without TomTom; on a pick with an Amount input Reset amount (FRV-194, disabled while it has
--- the plan's number); last, Show history (its own window: FRV-76's price graph, FRV-52's history)
+-- in the sniper), "Snipe at <price>" for an item with a Drops to watch (FRV-149); Track only where there is an NPC to
+-- go to (a vendor that sells it, a trainer or vendor that teaches it), disabled without TomTom; on a pick with an
+-- Amount input Reset amount (FRV-194, disabled while it has the plan's number); last, Show history (its own window:
+-- FRV-76's price graph, FRV-52's history)
 local function ShowRowMenu(button, row)
     if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
     local key = row.key
@@ -2001,6 +2002,12 @@ local function ShowRowMenu(button, row)
                     GameTooltip_SetTitle(tooltip, "Only stackable items (commodities) can be sniped. This one is sold per auction.")
                 end)
             end
+        end
+        -- "Snipe at <price>" of an item with a Drops to watch, next to Snipe (FRV-149, trade/Watch.lua): that price as
+        -- the sniper's buyout; only for an item the sniper takes
+        local watchSnipe = FM.WatchSnipePrice and FM.WatchSnipePrice(key)
+        if watchSnipe then
+            root:CreateButton("Snipe at " .. FM.WatchMoney(watchSnipe), function() FM.WatchSnipe(key, watchSnipe) end)
         end
         -- a price watch of the item, after Snipe on every tab (FRV-145, ui/Watch.lua): its dialog
         if FM.WatchOpen and type(key) == "string" then

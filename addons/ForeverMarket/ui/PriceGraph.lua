@@ -8,6 +8,11 @@ local _, FM = ...
 -- solid one the usual price; bars show the units that left the AH, small marks above a dot your posts (blue), sales
 -- (green) and purchases (orange) in it. Hover a dot for its numbers. Under the chart: the item now, its usual price,
 -- the 3 day range, C/8h and C/24h, then your last 10 posts, sales and purchases of it.
+-- The item's price watch (FRV-148, trade/Watch.lua): its levels as dotted lines in pink ("Watch: drops to 80s", "Watch:
+-- rises to 1g 08s", for Changes by two faint ones at its reference price plus and minus its step), grey while it is
+-- paused; they never stretch the scale, a level outside it is its label at the chart's edge with a chevron
+-- (ui/Chart.lua, edge refs). "Watch item price..." / "Edit price watch..." right of Daily / Weekly / Monthly opens the
+-- watch's dialog (ui/Watch.lua); the lines and the button follow it at once (FM.WatchChanged -> FM.PriceGraphRefresh).
 
 local type = type
 local math_abs = math.abs
@@ -33,6 +38,7 @@ local LINE_RGB = { 1, 0.82, 0 } -- the price line: Blizzard's gold
 local BREAK_EVEN_RGB = { 1, 0.6, 0.2 }
 local USUAL_RGB = { 0.55, 0.8, 1 }
 local BAR_RGB = { 0.75, 0.75, 0.75 }
+local WATCH_RGB = { 1, 0.45, 0.85 } -- the price watch's levels (FRV-148)
 -- your posts, sales and purchases (marks, the hover, the list)
 local KIND = {
     post = { label = "Post", verb = "Posted", rgb = { 0.35, 0.65, 1 }, hex = "|cFF59A6FF" },
@@ -163,8 +169,43 @@ local function LogsSig()
     return table.concat(parts, "|")
 end
 
+-- The price watch's levels of an item as the chart's edge refs (FRV-148): Drops to and Rises to, the two levels of
+-- Changes by around its reference price (its step: the percent, or "and at least" when that is more; only the side
+-- its direction watches); grey and "(paused)" while it is paused
+local function WatchRefs(key)
+    local w = FM.WatchOf and FM.WatchOf(key)
+    local out = {}
+    if not w then return out end
+    local rgb = w.p and GREY_RGB or WATCH_RGB
+    local tag = w.p and "Watch (paused): " or "Watch: "
+    local function Add(value, text, faint)
+        out[#out + 1] = { value = value, text = tag .. text, color = rgb, dotted = true, edge = true, below = true,
+            side = faint and "left" or "right", alpha = faint and 0.45 or 0.9 }
+    end
+    if w.d then Add(w.d, "drops to " .. Coins(w.d, nil, true)) end
+    if w.u then Add(w.u, "rises to " .. Coins(w.u, nil, true)) end
+    local ref = tonumber(w.ref)
+    if w.c and ref and ref > 0 then
+        local step = math_max(ref * w.c / 100, tonumber(w.cm) or 0)
+        if w.cd ~= "down" then Add(ref + step, "+" .. w.c .. "% " .. Coins(ref + step, nil, true), true) end
+        if w.cd ~= "up" and ref - step > 0 then
+            Add(ref - step, "-" .. w.c .. "% " .. Coins(ref - step, nil, true), true)
+        end
+    end
+    return out
+end
+FM.PriceGraphWatchRefs = WatchRefs -- for the tests
+
+-- What of the item's watch the chart shows: a change of it draws again (FRV-148)
+local function WatchSig(key)
+    local w = FM.WatchOf and FM.WatchOf(key)
+    if not w then return "-" end
+    return table.concat({ tostring(w.p), tostring(w.d), tostring(w.u), tostring(w.c), tostring(w.cd), tostring(w.cm),
+        tostring(w.ref) }, ":")
+end
+
 -- Two lines that never wrap (each its own font string): what a dot is, then the legend
-local function Footer(mode, breakEven, usual)
+local function Footer(mode, breakEven, usual, watched)
     local per = mode == "week" and "week" or mode == "month" and "month" or "day"
     local parts = { "a dot per " .. per .. ": the average cheapest price of others" }
     parts[#parts + 1] = "hollow = not listed, price carried"
@@ -175,6 +216,7 @@ local function Footer(mode, breakEven, usual)
     legend[#legend + 1] = "yours: " .. table.concat(kinds, "  ")
     if breakEven then legend[#legend + 1] = "dashed = break-even" end
     if usual then legend[#legend + 1] = "solid = usual price" end
+    if watched then legend[#legend + 1] = "dotted = your price watch" end
     legend[#legend + 1] = "hover a dot"
     return GREY .. table.concat(parts, "  ·  ") .. "|r", GREY .. table.concat(legend, "  ·  ") .. "|r"
 end
@@ -249,6 +291,9 @@ local function Render()
     local usual = FM.UsualPrice and FM.UsualPrice(key, FM.Now()) or nil
     local activity = FM.ItemActivity(key)
     shown.mode, shown.version, shown.breakEven, shown.logs = mode, FM.dataVersion, breakEven, LogsSig()
+    shown.watch = WatchSig(key)
+    -- the watch's button: what a click does for this item (FRV-148)
+    window.watchButton:SetText(FM.Watched and FM.Watched(key) and "Edit price watch..." or "Watch item price...")
     -- your posts, sales and purchases in each period: its marks and the hover
     local at = 1
     for i = #activity, 1, -1 do -- oldest first, like the periods
@@ -299,6 +344,11 @@ local function Render()
     end
     window.info:SetText(InfoText(key, usual))
     ListActivity(activity)
+    -- the usual price, then the watch's levels (FRV-148)
+    local refs = {}
+    if usual then refs[1] = { value = usual, text = "Usual " .. Coins(usual, nil, true), color = USUAL_RGB, solid = true } end
+    local watchRefs = WatchRefs(key)
+    for _, ref in ipairs(watchRefs) do refs[#refs + 1] = ref end
     chart:Draw({
         values = values,
         axis = function(i) return FM.ChartAxisLabel(periods[i], mode) end,
@@ -311,7 +361,7 @@ local function Render()
         minSpan = math_max(10, maxValue * 0.1), -- a flat price shows as flat, not as noise
         yText = function(v) return Coins(v, 2) end,
         ref = breakEven and { value = breakEven, text = label .. " " .. Coins(breakEven, nil, true), color = BREAK_EVEN_RGB } or nil,
-        refs = usual and { { value = usual, text = "Usual " .. Coins(usual, nil, true), color = USUAL_RGB, solid = true } } or nil,
+        refs = refs,
         bars = { values = bars, color = BAR_RGB },
         marks = function(i)
             local mine = periods[i].mine
@@ -323,7 +373,7 @@ local function Render()
             return out
         end,
     })
-    local line1, line2 = Footer(mode, breakEven, usual)
+    local line1, line2 = Footer(mode, breakEven, usual, watchRefs[1] ~= nil)
     window.footer:SetText(line1)
     window.legend:SetText(line2)
 end
@@ -377,6 +427,19 @@ local function CreateWindow()
 
     -- Daily / Weekly / Monthly, like the Profit tab
     f.modes = FM.ChartModeButtons(f, f, 14, -30, SetMode)
+    -- the item's price watch (FRV-148): its dialog (ui/Watch.lua), where "break-even" sets Rises to at the dashed line
+    f.watchButton = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    f.watchButton:SetSize(140, 22)
+    f.watchButton:SetPoint("TOPLEFT", f, "TOPLEFT", 14 + 3 * 88 + 8, -30)
+    f.watchButton:SetText("Watch item price...")
+    f.watchButton:SetScript("OnClick", function() if shown.key and FM.WatchOpen then FM.WatchOpen(shown.key) end end)
+    f.watchButton:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(self:GetText())
+        GameTooltip:AddLine("Opens this item's price watch: Drops to, Rises to and Changes by, notified after deep scans, feed imports and searches. Its levels show here as dotted lines.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    f.watchButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     -- header: the latest price, its change over the dots shown, the span and the break-even on the right
     f.label = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -459,10 +522,11 @@ function FM.ShowPriceGraph(key)
     Render()
 end
 
--- New data or a new break-even: draw again while the window is open
+-- New data, a new break-even or a change of the item's price watch (FRV-148): draw again while the window is open
 function FM.PriceGraphRefresh()
     if not (window and window:IsShown() and shown.key) then return end
     local breakEven = FM.PriceBreakEven(shown.key)
-    if shown.version == FM.dataVersion and shown.breakEven == breakEven and shown.logs == LogsSig() then return end
+    if shown.version == FM.dataVersion and shown.breakEven == breakEven and shown.logs == LogsSig()
+        and shown.watch == WatchSig(shown.key) then return end
     Render()
 end

@@ -4,8 +4,10 @@ local _, FM = ...
 -- scale with 4 grid lines and their labels, one dot per period joined by a line, date labels under it, optional
 -- horizontal lines with their labels (dashed or solid), and the dot nearest to the cursor reported to its owner for
 -- a tooltip. A hollow dot (a ring) marks a period that carries an earlier value. The item history adds (FRV-52) bars
--- under the line on a scale of their own and small marks above a dot. Also shared: the Daily / Weekly / Monthly
--- buttons, the coin format, the period titles and a tooltip with a small grey text in its top right corner.
+-- under the line on a scale of their own and small marks above a dot, and (FRV-148) the price watch's levels: lines
+-- that never stretch the scale, one outside it drawn as its label at the plot's edge after a chevron. Also shared: the
+-- Daily / Weekly / Monthly buttons, the coin format, the period titles and a tooltip with a small grey text in its top
+-- right corner.
 
 local type = type
 local ipairs = ipairs
@@ -21,6 +23,9 @@ local DOT, DOT_HOVER = 8, 13
 local HOLE = 2 -- a hollow dot's ring is this thick
 local INSET = 14 -- first and last dot from the plot's edges
 local DASH, DASH_GAP = 6, 4 -- the dashed line's pieces
+local DOT_PIECE, DOT_GAP = 2, 3 -- the dotted line's (FRV-148)
+local EDGE_STEP = 12 -- edge labels at one edge stack this far apart (a label's height)
+local CHEVRON = 4 -- half the width of an edge label's chevron
 local BAR_SHARE = 0.3 -- the highest bar reaches this share of the plot's height
 local MARK = 5 -- a mark's size; marks stack above their dot
 local STEP_LABEL_GAP = 12 -- round steps (FRV-217): lines closer than this (a label's height) keep only the first one
@@ -297,27 +302,34 @@ end
 --   roundSteps = the y range and its lines in equal round steps (FM.ChartSteps, FRV-217: the Profit tab), labeled by
 --     FM.ChartStepText; a line too close to one already labeled is left out. Without it 4 evenly spaced lines
 --   ref = { value, text, color = { r, g, b } } a dashed horizontal line with its label, nil = none
---   refs = { { value, text, color, solid } } more of them (solid: a thin solid line)
+--   refs = { { value, text, color, solid } } more of them (solid: a thin solid line). FRV-148 adds: dotted, alpha (of
+--     the line), side ("right" / "left": the end its label is at; else the first ref's right, the others' left), below
+--     (the label under the line), edge (the line takes no part in the scale; outside it, FM.ChartEdge, its label sits
+--     at the plot's top or bottom edge after a chevron pointing out of the chart, and no line is drawn)
 --   bars = { values = { v or nil per dot }, color = { r, g, b } } bars from the bottom on their own scale
 --   marks(i) -> { { r, g, b }, ... } small squares above dot i }
-function Chart:Draw(spec)
-    local pools = { self.grid, self.labels, self.lines, self.dots, self.dashes, self.bars, self.marks }
-    for _, pool in ipairs(pools) do pool.used = 0 end
-    self.dotX = {}
-    if self.hover then self:Hover(nil) end
-    local values = spec.values or {}
-    local n = #values
-
-    -- y scale over the line (and the dashed line); with 0 in it, no room under 0 unless the line goes there
-    local lo, hi
-    if spec.withZero then lo, hi = 0, 0 end
-    for _, v in ipairs(values) do
-        lo, hi = lo and math_min(lo, v) or v, hi and math_max(hi, v) or v
-    end
+-- The horizontal lines of a spec: its ref, then its refs
+local function Refs(spec)
     local refs = {}
     if spec.ref then refs[1] = spec.ref end
     for _, ref in ipairs(spec.refs or {}) do refs[#refs + 1] = ref end
-    for _, ref in ipairs(refs) do lo, hi = lo and math_min(lo, ref.value) or ref.value, hi and math_max(hi, ref.value) or ref.value end
+    return refs
+end
+
+-- The y range of a spec: lo, hi and the round steps (spec.roundSteps), over the line and its horizontal lines; an edge
+-- ref (FRV-148: a price watch's level) takes no part, so a level far from the prices never flattens their line. With
+-- 0 in it, no room under 0 unless the line goes there
+function FM.ChartRange(spec)
+    local lo, hi
+    if spec.withZero then lo, hi = 0, 0 end
+    for _, v in ipairs(spec.values or {}) do
+        lo, hi = lo and math_min(lo, v) or v, hi and math_max(hi, v) or v
+    end
+    for _, ref in ipairs(Refs(spec)) do
+        if not ref.edge then
+            lo, hi = lo and math_min(lo, ref.value) or ref.value, hi and math_max(hi, ref.value) or ref.value
+        end
+    end
     if not lo then lo, hi = 0, 0 end
     local steps
     if spec.roundSteps then
@@ -334,6 +346,29 @@ function Chart:Draw(spec)
         hi = hi + span * 0.12
     end
     if hi <= lo then hi = lo + 1 end
+    return lo, hi, steps
+end
+
+-- Where an edge ref is drawn (FRV-148): nil inside the range lo to hi (at its height), "top" above it, "bottom"
+-- under it
+function FM.ChartEdge(value, lo, hi)
+    if value > hi then return "top" end
+    if value < lo then return "bottom" end
+    return nil
+end
+
+function Chart:Draw(spec)
+    local pools = { self.grid, self.labels, self.lines, self.dots, self.dashes, self.bars, self.marks }
+    for _, pool in ipairs(pools) do pool.used = 0 end
+    self.dotX = {}
+    if self.hover then self:Hover(nil) end
+    local values = spec.values or {}
+    local n = #values
+
+    -- y scale over the line and its horizontal lines (FM.ChartRange)
+    local refs = Refs(spec)
+    local lo, hi, steps = FM.ChartRange(spec)
+    self.lo, self.hi = lo, hi
     local plotBottom, plotTop = self.plotBottom, self.plotTop
     local function Y(v) return plotBottom + (v - lo) / (hi - lo) * (plotTop - plotBottom) end
     local function GridLine(v, text)
@@ -364,23 +399,50 @@ function Chart:Draw(spec)
         end
     end
 
-    -- the horizontal lines, each label above its right end (a second one at its left end, so two labels never meet)
+    -- the horizontal lines, each label above its right end (a second one at its left end, so two labels never meet;
+    -- a ref may name its side and put its label under the line, FRV-148). An edge ref outside the range has no line:
+    -- its label at the top or bottom edge after a chevron pointing out of the chart, the next at that edge a label
+    -- further in
+    local edges = { top = 0, bottom = 0 }
+    self.edgeRefs = {}
     for k, ref in ipairs(refs) do
-        local y = Y(ref.value)
         local rc = ref.color or { 1, 0.6, 0.2 }
-        local x = self.plotLeft
-        while x < self.plotRight do
-            local t = Take(self.dashes)
-            t:SetColorTexture(rc[1], rc[2], rc[3], ref.solid and 0.7 or 0.85)
-            t:ClearAllPoints()
-            t:SetPoint("BOTTOMLEFT", self.frame, "BOTTOMLEFT", x, y)
-            local piece = ref.solid and (self.plotRight - x) or math_min(DASH, self.plotRight - x)
-            t:SetWidth(piece)
-            x = x + piece + (ref.solid and 0 or DASH_GAP)
+        local edge = ref.edge and FM.ChartEdge(ref.value, lo, hi) or nil
+        if edge then
+            local up = edge == "top"
+            local y = up and (plotTop - 7 - edges.top * EDGE_STEP) or (plotBottom + 7 + edges.bottom * EDGE_STEP)
+            edges[edge] = edges[edge] + 1
+            local cx, tip = self.plotRight - CHEVRON - 1, up and 3 or -3
+            for _, dx in ipairs({ -CHEVRON, CHEVRON }) do
+                local l = Take(self.lines)
+                l:SetColorTexture(rc[1], rc[2], rc[3], 1)
+                l:SetStartPoint("BOTTOMLEFT", self.frame, cx + dx, y - tip)
+                l:SetEndPoint("BOTTOMLEFT", self.frame, cx, y + tip)
+            end
+            local fs = self:Label(ref.text or "", cx - CHEVRON - 4, y, "RIGHT")
+            fs:SetTextColor(rc[1], rc[2], rc[3])
+            self.edgeRefs[#self.edgeRefs + 1] = { text = ref.text, edge = edge }
+        else
+            local y = Y(ref.value)
+            local piece, gap = DASH, DASH_GAP
+            if ref.dotted then piece, gap = DOT_PIECE, DOT_GAP end
+            local x = self.plotLeft
+            while x < self.plotRight do
+                local t = Take(self.dashes)
+                t:SetColorTexture(rc[1], rc[2], rc[3], ref.alpha or (ref.solid and 0.7 or 0.85))
+                t:ClearAllPoints()
+                t:SetPoint("BOTTOMLEFT", self.frame, "BOTTOMLEFT", x, y)
+                local width = ref.solid and (self.plotRight - x) or math_min(piece, self.plotRight - x)
+                t:SetWidth(width)
+                x = x + width + (ref.solid and 0 or gap)
+            end
+            -- under the line only where it does not run into the date labels
+            local below = ref.below and y - EDGE_STEP - 3 >= plotBottom
+            local right = (ref.side or (k == 1 and "right" or "left")) == "right"
+            local fs = self:Label(ref.text or "", right and self.plotRight or (self.plotLeft + 4),
+                below and (y - 3) or (y + 3), (below and "TOP" or "BOTTOM") .. (right and "RIGHT" or "LEFT"))
+            fs:SetTextColor(rc[1], rc[2], rc[3])
         end
-        local fs = k == 1 and self:Label(ref.text or "", self.plotRight, y + 3, "BOTTOMRIGHT")
-            or self:Label(ref.text or "", self.plotLeft + 4, y + 3, "BOTTOMLEFT")
-        fs:SetTextColor(rc[1], rc[2], rc[3])
     end
 
     -- dots, the line through them and date labels (about 7 of them, the last dot always labeled)

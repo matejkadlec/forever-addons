@@ -795,9 +795,10 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   only one that offers Stop ignoring; `/fm exclude|include|excluded`), **Snipe <item> up to <price>** / **Snipe its 3 AH purchases** (1.25, FRV-44: on
   every row Shift-click snipes from, at the AH and away from it; see Sniper; a row whose AH purchases are all sold per
   auction shows a greyed out "Snipe: sold per auction" with the tooltip "Only stackable items (commodities) can be
-  sniped. This one is sold per auction.", 1.51, FRV-192), **Watch item price...** / **Edit price watch...** for an
-  item with a watch (1.81, FRV-145, on every tab's rows, Sell and Upgrades too: the item's price watch dialog, see
-  Price watch), **Track <NPC>** (TomTom arrow to the row's
+  sniped. This one is sold per auction.", 1.51, FRV-192), **Snipe at 2s 50c** for an item whose price watch has a Drops to (1.82,
+  FRV-149: that price as the sniper's buyout, see Price watch; not for an item sold per auction), **Watch item
+  price...** / **Edit price watch...** for an item with a watch (1.81, FRV-145, on every tab's rows, Sell and Upgrades
+  too: the item's price watch dialog, see Price watch), **Track <NPC>** (TomTom arrow to the row's
   own vendor when it has a known place: a Vendor row's or a vendor pick's, 1.36, FRV-99; with a place chosen only a
   vendor there: the row's own, else the cheapest one there with a known spot, else no Track; else the cheapest vendor
   with a known place that sells
@@ -825,8 +826,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   "(20+)" for min. units 20, every condition named), Cheapest now (the price that counted at its last check, the
   units at or under a Drops to price in brackets, "none listed"), Usual, On AH and State ("met 14:05", "quiet until
   15:05", "17% above" / "5% below" / "+4% so far" for the condition nearest to being met, "none listed", "not checked
-  yet", "paused"). Met watches are first and green whatever the columns sort by (the headers sort the rest as on the
-  other tabs; State: met, quiet, by how near, none listed, new, paused). The label counts the met ones ("Watchlist
+  yet", "sniped" and "done: the sniper bought 144" (1.82, FRV-149: its Drops to held by the sniper), "paused"). Met
+  watches are first and green whatever the columns sort by (the headers sort the rest as on the other tabs; State:
+  met, quiet, by how near, none listed, new, sniped or done, paused). The label counts the met ones ("Watchlist
   (2)", plain "Watchlist" with none) and the tab's tooltip says what it is. A row is Favorites' row of the item
   (`KeptRows`): its tooltip (a "Price watch" section first: the watch, its state, the price, when and from where it
   was checked, what Changes by counts from), click, Shift+click, Alt+click and the menu act on its best use, the menu
@@ -1637,7 +1639,11 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   sight; each box now puts its cursor at the start after its text and is filled again a frame after the page shows).
   Since 1.81 (FRV-145) the page scrolls (Blizzard's `ScrollFrameTemplate`: the mouse wheel or the bar at its right;
   with the Watchlist section it is taller than the settings area): at its bottom **Watchlist** with its own
-  **Defaults** button, "Chat line when a watch is met" (`watchChat`, on), "A new watch: min. units" (`watchMinUnits`,
+  **Defaults** button and **Test** (1.82, FRV-147: a sample notification with the settings as they are, at once),
+  "Chat line when a watch is met" (`watchChat`, on), "Text on the screen" (`watchText`, on), "Sound" (`watchSound`,
+  on) with the list of every sound of the game A-Z (`watchSoundKit`, default `ALARM_CLOCK_WARNING_2`, the game clock's
+  alarm; picking one plays it, resting the mouse on one plays it after a moment, the play button right of it plays
+  the one chosen; greyed while Sound is off), "Flash the taskbar icon" (`watchFlash`, off), "A new watch: min. units" (`watchMinUnits`,
   1 to 999, default 1), "A new watch: changes by [10] %" (`watchChangePct`, 1 to 999, default 10) and "Quiet time: at
   most one notification per watch in [60] minutes" (`watchQuietMin`, 0 to 999, default 60, every watch); greyed
   while the marketplace is off, account-wide, no input of the plan.
@@ -2393,6 +2399,17 @@ in place of FRV-52's median and 30 / 60 days.
   chart's height): a deep or feed record's sold units (field 10) since the scan before, a daily rollup's (field 7);
   an unchanged record adds none; a period no deep diff measured (no record or rollup with a gap: browse scans alone
   measure nothing) has no bar and says "not known", one whose scans saw none leave has none either. The hover says "Left the AH 50 for 48s 10c" (their listed value, fields 12 and 8).
+* **The price watch** (1.82, FRV-148, `WatchRefs`): the item's watch as dotted pink lines labeled under their right
+  end, "Watch: drops to 80s", "Watch: rises to 1g 8s"; Changes by as two faint ones labeled at their left end, at its
+  reference price plus and minus its step (the percent, or "and at least" when that is more; only the side its
+  direction watches; none before the watch has a reference price); grey and "Watch (paused): ..." while it is paused.
+  They never stretch the scale (until 1.81 every line of the chart did): a level inside the range of the drawn prices
+  is a line at its height, one outside it is only its label at the chart's top or bottom edge after a chevron
+  pointing out of the chart, the next one at the same edge a line further in (`FM.ChartRange`, `FM.ChartEdge`,
+  edge refs). **Watch item price...** / **Edit price watch...** right of Daily / Weekly / Monthly opens the watch's
+  dialog for the window's item (its "break-even" sets Rises to at the dashed line: the case the history was built
+  for); saving, pausing or removing the watch changes the lines and the button at once (`FM.WatchChanged`). The
+  footer's legend says "dotted = your price watch" when the item has one.
 * **The usual price** (1.37): a thin light blue solid line at the item's usual price now (`FM.UsualPrice`, the median
   daily low of the last 7 days, the marketplace's tooltips' "Usual price"), labeled at its left end when the
   break-even line is drawn too (whose label is at the right end), else at its right end.
@@ -2405,14 +2422,14 @@ in place of FRV-52's median and 30 / 60 days.
   the scans), C/8h and C/24h (the item's row in the marketplace's pass, else its own records, `FM.SoldPerDay`); then
   your last 10 posts, sales and purchases of it, newest first (date, what, units, price per unit, and the character
   when more than one appears), or "None in the logs: ...". The window draws again on new data, a new break-even or
-  new activity of the item.
+  new activity of the item, and on a change of its price watch.
 * Data range (measured on the maintainer's saved variables, 11/20/2026: about 6,850 items listed per day, a daily
   rollup line about 31 bytes): 365 days of daily rollups would be about 75 MB (the whole file is 23 MB today), so the
   daily rollups stay 60 days (`FM.LIMITS.rollupDays`, about 12.7 MB once full) and older days fold into monthly
   rollups kept a year (`FM.LIMITS.monthlyDays`, `items[key].m`, about 2 MB once full). Others' prices apart from
   yours in a daily rollup add bytes only on days with your auctions (18 items in the 72 hours measured).
 
-## Price watch (1.81, FRV-145: trade/Watch.lua, ui/Watch.lua)
+## Price watch (1.81, FRV-145: trade/Watch.lua, ui/Watch.lua; 1.82, FRV-147 to FRV-149: ui/WatchAlert.lua)
 
 Tells you when an item's price reaches a level you care about, so you need not look (the analysis FRV-123; the
 Watchlist tab is in Marketplace above).
@@ -2435,13 +2452,17 @@ Watchlist tab is in Marketplace above).
   3 days), then Drops to and Rises to (gold, silver and copper boxes, **usual** fills in the usual price, **break-even**
   the history's dashed line where the item has one), Changes by ([10] %, a dropdown up or down / up / down, "and at
   least" with its boxes), Min. units with what it means ("the price of the 20th cheapest unit of others"), a note
-  (what is missing, the limit, or the watch's state), then **Save**, **Remove watch**, **Pause** / **Resume**. A new
+  (what is missing, the limit, or the watch's state), then **Save**, **Remove watch**, **Pause** / **Resume** and, at
+  the right end, **Snipe at 2s 50c** (1.82, FRV-149: the price in the Drops to boxes, see The sniper below; only for
+  an item the sniper takes and while Drops to has a price; the dialog stays open). Also opened by the item history's
+  "Watch item price..." (1.82, FRV-148). A new
   watch starts with Drops to checked and empty: a price is never filled in by itself, a watch at the current price is
   met at once. Typing into a condition's boxes checks it. Save checks the watch at once against the newest data of
   its item; a changed condition starts over (not met; Changes by from the price now) and so does the quiet time
 * **The checks**: after every deep scan and feed import (`FM.OnDeepScanSaved`) every watch against the latest
-  snapshot's ladder of others (`FM.FpView(r.last)`), after a full search of one item (scan/Search.lua's `Save`, a
-  partial answer may lack the cheapest units) its watch against that search. Auctionator's browse scan is no source
+  snapshot's ladder of others (`FM.FpView(r.last)`), after every full search of one item (scan/Search.lua's `Live`,
+  1.82: also the sniper's searches, which the log keeps only once per 10 minutes, and a full answer with nobody
+  listing it, "none listed"; a partial answer may lack the cheapest units) its watch against that search. Auctionator's browse scan is no source
   (no ladder, it cannot tell your auctions apart). Data older than what a watch was last checked with changes nothing
   (a feed snapshot of before a search). Nothing runs while the marketplace is off. A watch keeps its last check: the
   price, the units at or under X, when and from where
@@ -2452,19 +2473,53 @@ Watchlist tab is in Marketplace above).
      for the quiet time
   2. Quiet time: at most one notification per watch per 60 minutes (the setting, every watch), also after it
      re-armed; a condition that turns true inside it is not marked and notifies at the first check after it
-  3. One chat line per check however many watches it trips: `[FM] Watchlist: Heavy Leather 2s 10c (drops to 2s 50c),
+  3. One notification per check however many watches it trips; its chat line: `[FM] Watchlist: Heavy Leather 2s 10c (drops to 2s 50c),
      Wool Cloth 85c (drops to 90c), +3 more (deep scan)` (three items by name, sorted by name), its source and age:
      "(deep scan)" ("deep scan, 3 h ago" for data older than 10 minutes, a watch saved long after the last scan),
      "(search)", "(feed, 40 min ago)"
   4. Never in the way: held back in combat and from a loading screen until 5 seconds after it (at login the feed's
-     line comes then); no popup, no dialog
+     line comes then; every check that waited prints its line, then one text, one sound and one flash for all of
+     them); no popup, no dialog
   5. The item names are item links, each price a link that opens that item's history, "Watchlist" a link that opens
      the Watchlist tab: `addon:ForeverMarket:history:<key>` and `addon:ForeverMarket:watchlist`, which Blizzard hands
      to `EventRegistry`'s "SetItemRef" callbacks (docs/forever-api-notes.md; not yet verified in game)
 * "Chat line when a watch is met" off: no line, the watch is met all the same (the tab shows it)
-* The texts: `FM.WatchLabel(w)` ("drops to 2s 50c, changes by 10% down (20+)") and `FM.WatchState(w, now)` (the
-  tab's State); the logic is plain Lua, tested without the client (`tests/forevermarket/watch_test.lua`, the tab
-  `watchlist_test.lua`)
+* **How it tells you** (1.82, FRV-147, `ui/WatchAlert.lua`; each a setting of the Watchlist section, read when it
+  shows, all four off: the watch is met without a word):
+  * the chat line above (on by default)
+  * **Text on the screen** (on): the chat line's summary without links, its first item by name and how many more,
+    "Watchlist: Heavy Leather 2s 10c (drops to 2s 50c), +3 more (deep scan)", in a box of the tooltip look
+    (`TooltipBackdropTemplate`, as Camp Features' alerts, ported small: no dependency between the AddOns), large text
+    on a dark background, centered, its top 150 px under a quarter of the screen above its center: under Camp
+    Features' alerts at their default place and size (up to three lines and an "and X more" line), so the two never
+    overlap there. About 6 seconds, then it fades in 1.5; a new one replaces it. It takes no mouse input. Its font,
+    colors and place are fixed (settings for them only if asked for after seeing it)
+  * **Sound** (on): one per check, the one chosen in the list of the game's sounds (every `SOUNDKIT` key A-Z by a
+    readable name, "Alarm Clock Warning 2"); the default is the game clock's alarm, neither the sniper's ping
+    (`MAP_PING`) nor its coin; a saved sound the client no longer has plays the default
+  * **Flash the taskbar icon** (off): `FlashClientIcon()`, the game's icon in the taskbar flashes while the game is in
+    the background, for a deep scan left running at the AH (docs/forever-api-notes.md)
+* **The sniper** (1.82, FRV-149): a watch and a snipe hand each other the price
+  * **Snipe at 2s 50c** (the row menu of an item whose watch has a Drops to, the dialog's button): the item into the
+    sniper at that buyout, or its buyout set when the sniper has it already, its max. units and what it bought kept
+    (`FM.SnipeFromTable` without units, FRV-128); a snipe paused in the sniper window snipes again; set the units in
+    the sniper window. Not for an item the AH sells per auction (gear, a recipe): no entry, no button
+  * **Watch price instead** (a sniper row's right-click menu): the snipe is paused (its buyout, max. units and what it
+    bought stay, nothing is bought) and the item gets a Drops to at its buyout; a watch it has already keeps its
+    other conditions and its own Drops to (a paused watch is resumed). Resuming the row makes it a snipe again; the
+    watch stays
+  * **Sniped and watched**: while the sniper snipes the item (in its list, not paused, not done, the sniper switched
+    on), its Drops to is silent (no line, text or sound: the sniper's banner and ping are the signal, one instead of
+    two) and the state reads "sniped"; Rises to and Changes by go on as before
+  * **The snipe finishes** (its max. units bought): Drops to stays off with the state "done: the sniper bought 144"
+    until Save in the dialog switches it on again (`so`, kept while the snipe stays done or paused); a snipe without
+    max. units never finishes. A paused or removed snipe makes the watch live again: a price under Drops to notifies
+    at the next check (the quiet time permitting)
+  * The states go through `FM.WatchState`, so the Watchlist tab, its tooltip and the dialog show them (tests
+    `watchsniper_test.lua`)
+* The texts: `FM.WatchLabel(w)` ("drops to 2s 50c, changes by 10% down (20+)") and `FM.WatchState(w, now, key)`
+  (the tab's State); the logic is plain Lua, tested without the client (`tests/forevermarket/watch_test.lua`, the tab
+  `watchlist_test.lua`, the notification `watchalert_test.lua`, the sniper `watchsniper_test.lua`)
 
 ## Sniper (`/fm snipe`, key `Y`, "FM: snipe" at the AH, scan/Sniper.lua + ui/SniperPanel.lua)
 
@@ -2649,6 +2704,8 @@ per purchase.
   paused, done ... Resume one or add another." (with only done items: "Every item is done (its number bought) or
   cannot be sniped. Refresh a done item to buy its number again, or add another.", 1.46, FRV-153); on Blizzard's Buy page of a paused item "... is paused. Resume it, or
   go back to the item list for the others."; the marketplace's chat line ends "(paused)" for a paused item.
+* Right-click a row (1.82, FRV-149): a menu with **Watch price instead**: the item paused and its price watched at
+  its buyout (see Price watch, The sniper); resume the row to snipe it again.
 * Marketplace: with the AH open, Shift-click a row, or anywhere its right-click menu's Snipe entry (1.25, FRV-44;
   away from the AH the items wait in the sniper and are sniped once its window is open at the AH), to snipe what it
   buys at the AH at the table's prices. Picks: every AH purchase of the plan (`pick.buys`), each at its "up to"
@@ -2937,7 +2994,8 @@ Picks skip).
 * `watchlist[key]` (1.81, FRV-145) a price watch: `d` Drops to and `u` Rises to (copper), `c` Changes by (percent)
   with `cd` ("both", "up", "down") and `cm` (and at least, copper), `n` min. units, `p` paused, `t` when it was saved
   (seconds), `ref` the price Changes by counts from, `m = { d, u, c }` when each condition was notified and is still
-  met, `at` the last notification, and its last check: `pr` the price that counted (`false` = fewer than n units of
+  met, `at` the last notification, `so` (1.82, FRV-149) Drops to switched on again by a Save over a snipe that
+  bought its max. units, and its last check: `pr` the price that counted (`false` = fewer than n units of
   others listed), `un` the units of others at or under `d`, `ct` the time of the data checked, `cs` its source
   ("scan", "feed", "search"). At most 100
 * `chars[char]` = the class file (`true` before 1.23, which never read it); `charInfo[char]` = `{ guid, full, class,

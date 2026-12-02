@@ -4,8 +4,10 @@ local _, FM = ...
 --   * the dialog "Price watch: <item>" (FM.WatchOpen), built like the Filters dialog (ui/Filters.lua): Drops to, Rises
 --     to (each with gold, silver and copper boxes and "usual" / "break-even", which fill them), Changes by (percent,
 --     up or down, "and at least"), Min. units, then Save, Remove watch and Pause. One dialog: another item replaces the
---     one shown; Esc closes it. Opened from the row menu of every tab ("Watch item price..." / "Edit price watch...")
---     and by /fm watch <item>
+--     one shown; Esc closes it. Opened from the row menu of every tab ("Watch item price..." / "Edit price watch..."),
+--     the item history's button (FRV-148) and by /fm watch <item>. "Snipe at 2s 50c" at its right end puts the Drops
+--     to price into the sniper (FRV-149, FM.WatchSnipe), as the row menu's entry of the same name does
+--   * "Watch price instead" of a sniper row (FRV-149, ui/SniperPanel.lua): FM.WatchInsteadOfSnipe
 --   * the chat line's links (addon:ForeverMarket:..., LinkTypes.AddOn: Blizzard hands their clicks to EventRegistry's
 --     "SetItemRef"): a price opens the item's history, "Watchlist" the marketplace on its Watchlist tab
 --   * the Watchlist tab of the marketplace (between Favorites and Ignored, ui/Table.lua): its columns, rows, label,
@@ -252,6 +254,13 @@ local function Refresh(w)
     w.remove:SetEnabled(watch ~= nil)
     w.pause:SetEnabled(watch ~= nil)
     w.pause:SetText(watch and watch.p and "Resume" or "Pause")
+    -- "Snipe at <Drops to>" (FRV-149): the price in the Drops to boxes, only for an item the sniper takes
+    if w.snipe then
+        local price = w.drop.check:GetChecked() and w.drop.money.Read() or nil
+        local can = price and price > 0 and FM.WatchSnipeable and FM.WatchSnipeable(key)
+        w.snipe:SetShown(can and true or false)
+        if can then w.snipe:SetText("Snipe at " .. FM.WatchMoney(price)) end
+    end
     local count = FM.WatchCount()
     local full = not watch and count >= FM.WATCH_MAX
     w.save:SetEnabled(not full)
@@ -260,7 +269,7 @@ local function Refresh(w)
     elseif w.problem then
         w.note:SetText(RED .. w.problem .. "|r")
     elseif watch then
-        w.note:SetText(GREY .. "Now: " .. FM.WatchState(watch, now) .. "|r")
+        w.note:SetText(GREY .. "Now: " .. FM.WatchState(watch, now, key) .. "|r")
     else
         w.note:SetText(GREY .. "Not watched yet. A watch notifies in the chat after deep scans, feed imports and searches.|r")
     end
@@ -338,6 +347,9 @@ local function Create()
 
     w.drop = PriceRow(w, "Drops to", -66, DROP_TIP)
     w.rise = PriceRow(w, "Rises to", -96, RISE_TIP)
+    -- the Snipe button follows the Drops to price as it is typed (FRV-149)
+    for _, b in ipairs(w.drop.money.boxes) do b:HookScript("OnTextChanged", function() Refresh(w) end) end
+    w.drop.check:HookScript("OnClick", function() Refresh(w) end)
 
     -- Changes by [10] % [up or down] and at least [g] [s] [c]
     local change = { check = FM.TextCheck(w, "Changes by") }
@@ -424,6 +436,16 @@ local function Create()
     end)
     w.pause:SetHeight(22)
     w.pause:SetPoint("LEFT", w.remove, "RIGHT", 8, 0)
+    -- "Snipe at 2s 50c" at the right end (FRV-149): the Drops to price as the sniper's buyout; the dialog stays open, the
+    -- watch is saved only by Save
+    w.snipe = SmallButton(w, "Snipe", 150, function()
+        local price = w.drop.check:GetChecked() and w.drop.money.Read() or nil
+        if price and price > 0 then FM.WatchSnipe(w.key, price) end
+    end)
+    w.snipe:SetHeight(22)
+    w.snipe:SetPoint("BOTTOMRIGHT", w, "BOTTOMRIGHT", -PAD, 12)
+    w.snipe:Hide()
+    Tip(w.snipe, "Snipe at this price", "Puts the item into the sniper with the price of Drops to as its buyout, or sets that buyout when the sniper has it already (a paused one snipes again); its max. units and what it bought stay. Set the units in the sniper window.", "hover")
     Tip(w.save, "Save", "Saves the watch and checks it at once against the newest prices; after that, after every deep scan, feed import and search of the item. One chat line per check, at most one per watch in the quiet time (settings).", "hover")
     Tip(w.pause, "Pause", "A paused watch stays in the list and keeps its price current, but is never met and says nothing until you resume it.", "hover")
 
@@ -457,6 +479,25 @@ function FM.WatchChanged()
     if dialog and dialog:IsShown() then Refresh(dialog) end
 end
 
+-- "Watch price instead" on a sniper row (FRV-149): its snipe paused, a Drops to at its buyout (trade/Watch.lua
+-- FM.WatchFromSnipe), checked at once against the newest prices like a watch saved in the dialog
+function FM.WatchInsteadOfSnipe(key)
+    if FM.MarketEnabled and not FM.MarketEnabled() then
+        FM.PrintPartOff("market")
+        return false
+    end
+    local ok, why = FM.WatchFromSnipe(key, FM.Now())
+    if not ok then
+        FM.PrintError("Failed to watch " .. Name(key) .. ": " .. (why == "limit"
+            and string_format("at most %d price watches per realm and faction.", FM.WATCH_MAX) or "it has no buyout in the sniper."))
+        return false
+    end
+    FM.Print("Watching " .. Name(key) .. " instead of sniping it (paused):", FM.WatchLabel(FM.WatchOf(key)))
+    FM.WatchCheckNow(key)
+    FM.WatchChanged()
+    return true
+end
+
 ---------------------------------------------------------------- the chat line's links
 
 -- addon:ForeverMarket:history:<key> opens the item's history, addon:ForeverMarket:watchlist the Watchlist tab
@@ -480,7 +521,7 @@ end
 
 local CHEAPEST_TIP = "Cheapest now: the price that counts for the watch, of the last check: the Nth cheapest unit of others (Min. units). In brackets the units of others at or under the price of Drops to."
 local USUAL_TIP = "Usual: the median of the item's daily lows of the last 8 days."
-local STATE_TIP = "State: met (and when), how far the price is from the nearest condition, or paused. Met watches are at the top."
+local STATE_TIP = "State: met (and when), how far the price is from the nearest condition, sniped (the sniper snipes the item, so its Drops to stays silent), done (the sniper bought its max. units), or paused. Met watches are at the top."
 
 -- A met watch's cells in green
 local function Shade(r, text)
@@ -529,7 +570,7 @@ function FM.WatchTabRows(rows)
     for _, row in ipairs(rows or {}) do
         local w = FM.WatchOf(row.key) or {}
         row.watch = w
-        local state, kind = FM.WatchState(w, now)
+        local state, kind = FM.WatchState(w, now, row.key)
         row.state, row.paused = state, kind == "paused"
         row.met = kind == "met"
         row.usual = FM.UsualPrice and FM.UsualPrice(row.key, now) or nil
@@ -541,6 +582,8 @@ function FM.WatchTabRows(rows)
             row.rank = 1 + math.min(9, tonumber(state:match("(%d+)%%")) or 9)
         elseif kind == "new" then
             row.rank = 20
+        elseif kind == "sniped" or kind == "done" then
+            row.rank = 25 -- its Drops to held by the sniper (FRV-149)
         else
             row.rank = 30
         end
@@ -591,7 +634,7 @@ function FM.WatchTooltipLines(row, Header, Line)
     if type(w) ~= "table" then return end
     Header("Price watch")
     Line("Watch", FM.WatchLabel(w))
-    Line("State", row.state or FM.WatchState(w, FM.Now()))
+    Line("State", row.state or FM.WatchState(w, FM.Now(), row.key))
     if w.pr ~= nil then
         Line("Cheapest now", w.pr and FM.WatchMoney(w.pr) or "none listed")
         if w.ct then

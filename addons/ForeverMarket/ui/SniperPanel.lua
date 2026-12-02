@@ -18,9 +18,11 @@ local _, FM = ...
 --             (with the units at or under your buyout), bought now (against the limit, "490/600", or since the count
 --             was last reset), bought today, the state in words, a Buy button on a row with an offer (FRV-40), pause /
 --             resume (FRV-101: a paused row is greyed with "paused"), x = stop sniping it, the two at the row's right
---             end; a click loads the item into the add row. Without the scroll bar the rows reach the end of the
---             header line (FRV-101). Each column is as wide as its widest value (FRV-128, Layout: measured in the
---             row's font when the window is made, the window widened for them), a long name takes a second line
+--             end; a click loads the item into the add row, a right-click opens its menu: "Watch price instead"
+--             pauses the snipe and watches the item's price at its buyout (FRV-149). Without the scroll bar the rows
+--             reach the end of the header line (FRV-101). Each column is as wide as its widest value (FRV-128, Layout:
+--             measured in the row's font when the window is made, the window widened for them), a long name takes a
+--             second line
 --   budget    "Automatically refresh budget" with "Clear done", "Clear paused" and "Clear all" at the row's right end
 --             (FRV-223: the done items, the paused ones, all of them; a button with nothing to remove is disabled; Clear
 --             all, FRV-171's "Clear", after a second click on "Confirm" within 3 seconds), "Budget [%] [bar] [refresh]",
@@ -669,6 +671,28 @@ local function PauseTooltip(self)
     end
 end
 
+-- The right-click menu of a row (FRV-149): "Watch price instead" pauses the snipe and watches the item's price at its
+-- buyout (ui/Watch.lua FM.WatchInsteadOfSnipe); resuming the row snipes it again, the watch stays
+local function RowMenu(row)
+    if not (MenuUtil and MenuUtil.CreateContextMenu and FM.WatchInsteadOfSnipe) then return end
+    local key = row.key
+    GameTooltip:Hide()
+    MenuUtil.CreateContextMenu(row, function(_, root)
+        root:CreateTitle(Name(key))
+        local entry = root:CreateButton("Watch price instead", function()
+            if FM.WatchInsteadOfSnipe(key) then
+                Message("Paused sniping " .. Name(key) .. ": its price is watched instead.", WHITE)
+            end
+        end)
+        if entry.SetTooltip then
+            entry:SetTooltip(function(tooltip)
+                GameTooltip_SetTitle(tooltip, "Watch price instead")
+                GameTooltip_AddNormalLine(tooltip, "Pauses sniping this item (its buyout, max. units and what it bought stay) and watches its price instead: a Drops to at its buyout tells you when it is there. A price watch it has already keeps its own conditions. Resume the row to snipe it again; the watch stays.")
+            end)
+        end
+    end)
+end
+
 local function BuildRow(row)
     row.made = true
     row:SetHeight(ROW_H)
@@ -694,7 +718,13 @@ local function BuildRow(row)
     row.now = Cell(COL.now, COL.nowW)
     row.today = Cell(COL.today, COL.todayW)
     row.state = Cell(COL.state, COL.stateW)
-    row:SetScript("OnClick", function(self)
+    -- a right-click opens the row's menu (FRV-149): "Watch price instead"
+    row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    row:SetScript("OnClick", function(self, button)
+        if button == "RightButton" then
+            if self.key then RowMenu(self) end
+            return
+        end
         if TakeCursorItem() then return end
         if self.key then Select(self.key) end
     end)
