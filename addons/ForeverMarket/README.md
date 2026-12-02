@@ -494,7 +494,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   `PanelTemplates_SetTab`, as under the Auction House and the battleground scoreboard), in groups by use with a wider
   gap between them and no colors: mine **Picks**, **Favorites**, **Ignored (n)** | what pays **Craft**, **Vendor**,
   **Flip** | selling **Sell** (1.72, FRV-50, see below) | what next **Learn**, **Farm**, **Upgrades** (1.54) | the result
-  **Profit** (1.15, a graph). The tab shown is brighter and joined to the window, the others darker and lit on hover,
+  **Profit** (1.15, a graph) | look up **Database** (1.84, FRV-77, see below). The tab shown is brighter and joined to the window, the others darker and lit on hover,
   each as wide as its name; the first one's top left sits at the window's bottom left (x 11, 2 px up into its edge),
   3 px between tabs and 14 more between two groups. The client measures every tab: while the row is wider than the
   window's 938 px, first the group gaps narrow (down to 4 px), then every tab's padding (down to -8): a label is
@@ -1871,6 +1871,52 @@ post bar as `FM` fields (loaded before `ui/Table.lua`, whose main chunk is at Lu
   variant (`FM.GearVariant` of its link)
 * SavedVariables: nothing new. Not yet verified in game: posting, confirming and the hidden popup from an AddOn's own
   button, `GetItemCommodityStatus`, `IsSellItemValid`, `GetAvailablePostCount` (`docs/forever-api-notes.md`)
+
+## Database tab (1.84, FRV-77: trade/Database.lua, ui/Database.lua)
+
+Every item ForeverMarket has prices for (deep scans, the Battle.net feed, your AH searches: `R.items`), whatever its
+profit, to look any item up by name. Ignored items are listed too, marked "(ignored)". The tab sits at the right end of
+the tab row, in a group of its own; its tooltip says what it holds.
+
+* **Filters:** the search box (part of the name, any case), **Rarities** (the tab's own selection, saved like the other
+  tabs' in `tableRarities.database`) and **Level** (the required level, 1 to 60 by default, for the session). An item
+  whose quality or level the game has not told yet stays listed
+* **Columns** (12, the window's 932 px; `MAX_COLUMNS` went from 11 to 12, nothing moved to the tooltip): Item, Lvl
+  (required level, "?" until the game has it), Type / Slot (gear its slot, a weapon its kind, else its subtype, from
+  `C_Item.GetItemInfoInstant`), Price (the cheapest unit price of others now: `FM.FreshUnitPrice`, the item tooltip's,
+  your last search when it is newer than the snapshot), Usual (`FM.UsualPrice`: the median daily low of 8 days),
+  Trend 7d (the usual price against the one of 7 days before, green up, red down), On AH (yours in brackets), C/8h,
+  C/24h (grey from the 3 day window), Vendor (what a vendor pays for one, `FM.VendorPays`: the client's answer, else
+  the one kept for a deposit), You have (this character's bags and bank), Last seen (since it was last listed: its
+  newest record or search with a price, else its newest daily rollup; "-" beyond 60 days). Each sorts; by name by
+  default. The narrowest are Lvl 34 and C/8h 46 px; a long item name ends in "..." (the tooltip has it whole)
+* **Row tooltip:** the item (required level, type in full, vendor price), the market (cheapest now, usual price, the
+  trend with the usual price of 7 days before, On AH, C/8h, C/24h, last seen with its date) and what you have. Click
+  searches the item at the AH; Shift+click links it (at the AH it snipes as on Favorites: the item's best use among
+  Craft, Vendor, Flip and Learn); Ctrl+click opens its recipe where its best use is a craft; Alt+click makes the
+  tooltip sticky; right-click: Favorize, Ignore, Snipe (where Shift+click snipes), Watch item price..., Track, Show
+  history
+* **Speed** (the maintainer's data of 2026-12-02: 7,674 items): the rows are made once per data change (21 ms); the
+  numbers of every row parse its records once (`FM.DatabaseNumbers`, the same functions as the other tabs, with the
+  records passed in), about 3 s of work in all, done 6 ms per frame while the tab is open, again whenever the latest
+  snapshot or the day changes; a row on screen is worked out at once when its numbers are older than the data. The
+  footer says "prices of n of m items worked out..." meanwhile. Sorting all rows takes about 30 ms and is kept until
+  the rows, levels, numbers or (for You have) your bags change; typing filters the sorted list (2 ms). The required
+  level and vendor price of items the game has not loaded are asked for 25 per frame while the pass runs
+* **Ctrl+Alt+click** on any item opens the marketplace on this tab with the item found: its name in the search box,
+  its row lit and scrolled into view (an item without prices: the empty list says so). Only Ctrl and Alt (with Shift it
+  is no find). Where it works: the game's modified item click, `HandleModifiedItemClick` (hooked, after the game's own
+  handling): bags, bank and account bank, chat links (`SetItemRef`), the character window's slots, loot, the profession
+  window's product, bag AddOns whose buttons use it (Bagnon); the AH's browse list
+  (`AuctionHouseFrame.BrowseResultsFrame:OnBrowseResultSelected`, hooked) and the item at the top of a Buy page (its
+  `ItemDisplay`'s `OnClick`, hooked); the profession window's reagents (their buttons link only on Shift, so each gets
+  an `OnMouseUp` hook once, from a hook on `ProfessionsFrame.CraftingPage.SchematicForm:Init`). Inside the marketplace
+  Alt+click stays the sticky tooltip and Ctrl+click the recipe. The settings panel's "Ctrl+Alt+click an item: find it
+  in the Database tab" (`databaseClick`, on) turns it off. Auctionator's Alt+click (its sell shortcut) needs Ctrl up, so
+  it does not fire too; Bagnon's "flash find" (Alt+click, when switched on in Bagnon) does, which only flashes the
+  matching items. Whether the game's own Ctrl click (`DRESSUP`, Dressing Room) also fires on Ctrl+Alt depends on
+  whether `IsModifiedClick` asks for the exact modifiers: not yet verified in game
+* SavedVariables: `settings.databaseClick` and `settings.tableRarities.database`; nothing else is saved
 
 ## Upgrades (1.53, FRV-202: trade/Upgrades.lua; the tab since 1.54)
 

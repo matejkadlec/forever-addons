@@ -670,12 +670,32 @@ end
 
 -- Units sold per 12h over a window, from the deep scan diffs (sold + half of "sold or expired");
 -- only intervals up to 8h count. Returns rate, covered minutes (nil rate below 2h of coverage).
-local function SoldPer12h(key, nowMinutes, window)
+-- records: the item's detail records as FM.DetailRecords expanded them, when the caller has them already (the Database
+-- tab, FRV-77: one parse per item); an unchanged record's gap is its field 9 there and it sold nothing
+local function SoldPer12h(key, nowMinutes, window, records)
+    local since = nowMinutes - window
+    local sold, cover = 0, 0
+    if records then
+        for _, f in ipairs(records) do
+            if string_byte(f[1], 1) == 114 then -- "r"
+                local minutes = Dec(string_sub(f[1], 2))
+                if minutes and minutes > since and minutes <= nowMinutes then
+                    local gap = Dec(f[9])
+                    if gap and gap > 0 and gap <= CLEAN_GAP then
+                        cover = cover + gap
+                        if not f.unchanged then
+                            sold = sold + (Dec(f[10]) or 0) + 0.5 * (Dec(f[13]) or 0)
+                        end
+                    end
+                end
+            end
+        end
+        if cover < MIN_COVER then return nil, cover end
+        return sold * WINDOW_12H / cover, cover
+    end
     local item = FM.R().items[key]
     local detail = item and item.d
     if not detail then return nil, 0 end
-    local since = nowMinutes - window
-    local sold, cover = 0, 0
     for record in string_gmatch(detail, "[^;]+") do
         if string_byte(record, 1) == 114 then -- "r"
             local f = FM.Split(record, ",")
@@ -723,12 +743,13 @@ end
 -- median of today's scans' minimums so far (FRV-214, nil before today's first scan; it never counts for the usual).
 -- Per day: our scans (median of their minimums), else the daily rollup; no other source (FRV-48: Auctionator's daily
 -- lows filled the days without either until 1.32)
-local function UsualPrice(key, now)
+local function UsualPrice(key, now, records)
     local today = DayOf(now)
     local ours = {}
     local todays = {}
     local item = FM.R().items[key]
-    for _, f in ipairs(FM.DetailRecords(item)) do
+    -- records: FM.DetailRecords(item) when the caller has it already (the Database tab, FRV-77)
+    for _, f in ipairs(records or FM.DetailRecords(item)) do
         local minutes = Dec(string_sub(f[1], 2))
         local minPrice = Dec(f[2])
         if minutes and minPrice then
