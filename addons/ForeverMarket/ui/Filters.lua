@@ -46,7 +46,7 @@ local PROFITABLE_TIP = "Only what earns: %s Unchecked%s: %s"
 local OPTIONS = {
     -- Craft (FRV-291) and Learn (FRV-290): the same words, Craft's checked by default (its list until 1.80), Learn's not
     { key = "profitable", label = "Is profitable",
-        tip = string_format(PROFITABLE_TIP, "crafts that earn, at least the settings page's minimum profit per item (\"Craft, Vendor and Flip tabs: minimum profit per item\") (default on).",
+        tip = string_format(PROFITABLE_TIP, "crafts that earn, at least the settings page's minimum profit per item (\"Min. profit per item\", Marketplace tab) (default on).",
             "", "every craft, losing ones too, their PPH and PPG in red: sorted by PPH or PPG the smallest loss comes right after the crafts that earn.") },
     { key = "learnProfitable", label = "Is profitable",
         tip = string_format(PROFITABLE_TIP, "recipes whose craft earns, a PPG above 0 at the prices now (default off).",

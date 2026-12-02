@@ -50,6 +50,7 @@ FM.DEFAULTS = {
     watchMinUnits = 1, -- a new watch's min. units: the price that counts is the Nth cheapest unit of others
     watchChangePct = 10, -- a new watch's "Changes by" percent
     watchQuietMin = 60, -- at most one notification per watch in this many minutes (every watch)
+    watchLiveCheck = true, -- watched items join the sniper's search round while its window is open at the AH (FRV-151)
     tableNoOutliers = true, -- market table: hide outliers (far off profit per 1g, junk vendor markups)
     tableMinProfit = 1, -- market table: rows earning less per item are hidden, in copper (settings panel; Picks has
                         -- its own Profit since FRV-126)
@@ -60,15 +61,17 @@ FM.DEFAULTS = {
     tableInvestManual = false, -- picks: "[g] [s] [c] [x]" checked: tableInvestAmount is a budget (FRV-95; FRV-126: one or both)
     tableInvestAmount = 0, -- picks: the budget set by hand, in copper (capped at your gold unless tablePicksOverGold;
                            -- at 90% of it until 1.75, FRV-250)
-    tableInvestLogic = "both", -- picks: "% + manual invest logic" (settings panel, FRV-126), both boxes checked:
-                               -- "both" = within both budgets (the smaller), "either" = within one of them (the larger)
+    tableInvestLogic = "both", -- picks: Invest under "When % and amount are both checked" (settings, Picks tab,
+                               -- FRV-126), both boxes checked: "both" = within both budgets (the smaller), "either" =
+                               -- within one of them (the larger)
     tableProfitPct = 10, -- picks: "Profit [P] %": a pick earns at least P % of what one unit costs you per item (FRV-126)
     tableProfitPctOn = true, -- picks: the Profit % checked
     tableProfitAmount = 10, -- picks: "Profit ... [g] [s] [c]": a pick earns at least this per item, in copper (FRV-126)
     tableProfitManual = false, -- picks: the Profit amount checked
-    tableProfitLogic = "either", -- picks: "% + manual profit logic" (settings panel, FRV-126), both boxes checked:
-                                 -- "either" = one of them is met (the lower), "both" = both are met (the higher)
-    tablePicksOverGold = false, -- picks: "Allow picks budget over current gold" (settings panel, FRV-95)
+    tableProfitLogic = "either", -- picks: Profit under "When % and amount are both checked" (settings, Picks tab,
+                                 -- FRV-126), both boxes checked: "either" = one of them is met (the lower), "both" =
+                                 -- both are met (the higher)
+    tablePicksOverGold = false, -- picks: "Allow a budget over your gold" (settings, Picks tab, FRV-95)
     tablePicksDynamic = true, -- picks: "Dynamic picks count" (settings panel, FRV-268): each new plan chooses how many
                               -- picks it has; tableInvestPicks stays the last number set by hand and decides while off
     tableCircPct = 25, -- picks: the most of an item's C/24h one pick may add to the AH (your listings count), in percent

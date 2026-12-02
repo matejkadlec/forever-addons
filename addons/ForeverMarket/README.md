@@ -475,7 +475,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
 * **Material prices** (1.50, FRV-196, `FM.MaterialRef` in trade/Calc.lua): a material bought on the AH costs the
   higher of what the latest scan's ladder asks for a batch of 5 crafts and its reference price, the average of its
   cheapest price of others over the last 8 hours of scans, feed snapshots and Auctionator's browse records (the
-  settings panel's "Material prices: average cheapest price of the last [8] hours", 1 to 24, 0 = the latest scan
+  settings' "Material price: average of the last [8] hours" (Marketplace tab), 1 to 24, 0 = the latest scan
   alone as until 1.49). Each price counts for the time until the next record, at most 4 hours, so an hour of
   15-minute scans weighs as much as one hourly feed snapshot; a record that cannot tell your auctions from others' is
   left out. With fewer than 3 prices in those hours the window reaches back to the third newest, at most 24 hours;
@@ -532,8 +532,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   their tips" (1.78, Learn since 1.80 with its Rarities; "inputs and checkboxes" for Use global filters before; Learn
   from 1.78 to 1.79 "· hold Shift over the search box for its tip"), Vendor "· hold Shift over inputs and dropdowns for
   their tips", the others "· hold Shift over the search box for its tip"; a line too long for the window takes a shorter form of its own note (Picks drops its note on the columns), so
-  the hint is never cut (`FooterText(total, short)`, measured in `Render`). The settings panel's "Marketplace:
-  tooltips of inputs, dropdowns and checkboxes only while Shift is held" (`tableShiftTips`, on by default) switches
+  the hint is never cut (`FooterText(total, short)`, measured in `Render`). The settings' "Input tooltips
+  only while Shift is held" (Marketplace tab; "Marketplace: tooltips of inputs, dropdowns and checkboxes only while
+  Shift is held" until 1.84) (`tableShiftTips`, on by default) switches
   them to plain hover too (everything on hover, as until 1.46; Picks' footer "hover for why"). One helper holds the
   rule, `FM.TableTip(frame, show, kind)` (`FM.TableTipHook` for a frame whose template has scripts of its own) in
   `ui/Filters.lua`, the kind `"hover"` or `"shift"` named by every call (none is an error, so a new element has to
@@ -675,7 +676,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     * the tabs' own filters: Continent and Zone, the profession dropdown, the Upgrades tab's Rarities, Slots, Upgrade,
       BIS and Owned (its Level and scale are the character's own anyway), the Profit tab's character
     * the settings panel's options that feed the plan and the tabs' rows: hide outliers, the minimum profit per item,
-      "Allow picks budget over current gold", the two "% + manual" logics, the shares of C/24h, the crafting time rate
+      "Allow a budget over your gold", the two logics (Invest, Profit), the shares of C/24h, the crafting time rate
       and the material prices' hours (until 1.75 two grey lines right of the page's title said "Marketplace, Picks and
       material options are saved per character")
     * One value for the account, whatever the scope: the windows' places and priorities, the tooltip settings, the
@@ -1121,26 +1122,26 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     checked, `FM.PicksToggle` in core/Core.lua), an unchecked one's boxes greyed out and disabled
     (`tableInvestPctOn` / `tableInvestManual`, `tableProfitPctOn` / `tableProfitManual`; a saved choice of 1.41 stays,
     the % or the amount alone). Invest: **%** (default) = the budget is X % of your gold (`tableInvestPct`, default 90,
-    1 to 100 since 1.75, FRV-250, 1 to 90 before; 999 with "Allow picks budget over current gold"; a number typed above
+    1 to 100 since 1.75, FRV-250, 1 to 90 before; 999 with "Allow a budget over your gold"; a number typed above
     the most snaps to it and shows in orange until the next change, and the tooltip, with Shift, adds "At most 100% of
-    your gold: tick 'Allow picks budget over current gold' in the settings (/fm options) for more."), the money boxes = the amount typed in
+    your gold: tick 'Allow a budget over your gold' on the settings' Picks tab (/fm options) for more."), the money boxes = the amount typed in
     (`tableInvestAmount`, copper, up to 9999g 99s 99c; the sniper's money boxes, `MoneyInputFrameTemplate`, narrowed
     to 46 / 31 / 31 px, just wide enough for 4 and 2 digits with their coin icons, since 1.59, FRV-221; 60 / 34 / 34 px
     and 6 digits of gold until 1.58, and a larger saved amount is clamped to 9999g 99s 99c at load), capped at your gold
     (at 90% of it until 1.75): an amount typed above your gold is saved as your gold, in orange with the same tooltip
     line, and a saved amount above your gold now shows in orange while it counts, which the row's tooltip says. The
     plan pays the deposits of its listings from your gold too (1.75, FRV-250; until then 10% of your gold stayed free
-    for them): without "Allow picks budget over current gold" what a pick buys and its 8h deposit fit in the gold the
+    for them): without "Allow a budget over your gold" what a pick buys and its 8h deposit fit in the gold the
     picks before it left, less what the picks whose amount you set still need after it with their deposits, else it is
     judged again with that much less, and a pick whose deposit you cannot pay (units
     you hold) is none, "your gold left (2c) does not pay for it with the deposit of its listing (3c)". A pick's tooltip
     names its "Deposit", the summary's tooltip the plan's "Deposits"; Invest and the budget stay what the picks buy. Both checked,
-    the settings panel's "% + manual invest logic" decides (`tableInvestLogic`): "Both must apply" (default) = within
+    the settings' Invest logic decides (Picks tab, `tableInvestLogic`): "Both must apply" (default) = within
     both budgets, the smaller one, "Either must apply" = within one of them, the larger ("12g 40s (75% and 20g, the
     smaller)" in the summary). **Profit** is the minimum profit per item of a pick, after the AH cut, against what one
     unit costs you (`FM.PicksProfit`, `FM.PicksMinUnit` in trade/Picks.lua): P % of that cost (`tableProfitPct`,
     default 10, checked, 0 to 999) and / or the amount (`tableProfitAmount`, default 10c, unchecked, up to 999g 99s
-    99c; gold box 3 digits); both checked, "% + manual profit logic" (`tableProfitLogic`): "Either must apply"
+    99c; gold box 3 digits); both checked, the settings' Profit logic (Picks tab, `tableProfitLogic`): "Either must apply"
     (default) = a pick meeting one of them passes, the lower minimum, "Both must apply" = the higher. It replaces the
     built-in 10c and 3% and the settings panel's table minimum for picks; it holds for every kind (crafts run by run,
     Stock picks against what you paid, vendor resells, flips), and the reason names it: "under your minimum profit per
@@ -1148,8 +1149,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     (1.79, FRV-280: Expected before the confidence over the units bought and held; the share of one listing that sells,
     the rest later at 85%, a unit beyond one listing at half the list price, a Dip's chance that the price is back), not
     on its margin at the list price, which a Dip that may not come back passes: "expected 8s 95c per item (7.7%) is
-    under your minimum profit per item, 15% = 17s 53c"; an amount you set is not stopped and its status warns. "Allow picks budget
-    over current gold" (settings panel, `tablePicksOverGold`, off) lets X go to 999 and the amount above your gold:
+    under your minimum profit per item, 15% = 17s 53c"; an amount you set is not stopped and its status warns. "Allow a budget
+    over your gold" (settings, Picks tab, `tablePicksOverGold`, off) lets X go to 999 and the amount above your gold:
     the plan is sized as if you had it (turning it off brings X back to 90 at most). `FM.PicksBudget` in
     trade/Picks.lua; with "Gold of all characters" (Filters) your gold is that of all your characters. Every box
     applies on Enter or a lost focus, Esc shows the saved value again, a change plans again; every part's tooltip
@@ -1216,8 +1217,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     the flip rule's since 1.79, FRV-280: the room no longer cuts or refuses it, see Picks' flip paragraph), and it
     is an input of the plan: the gold a smaller pick leaves goes to the next ones. The pick tooltip's "Room on the AH"
     section has the batch lines (above), then "C/24h 43, cap 11 (25%), you list 0 -> make 11" and where "you list"
-    comes from. A commodity's first batch (1.31, FRV-71) is at most the settings panel's "first batch of a commodity
-    without your sales" share of C/24h (1 to 10%, default 2, `tableFirstPct`; a dropdown of 1 / 2 / 3 / 5 / 10% in
+    comes from. A commodity's first batch (1.31, FRV-71) is at most the settings' "First batch without your sales"
+    share of C/24h (Picks tab) (1 to 10%, default 2, `tableFirstPct`; a dropdown of 1 / 2 / 3 / 5 / 10% in
     1.31): "C/24h 1,000, cap 250 (25%), a first batch at most 2% of C/24h (20), you list 0 -> make 20"; until 1.39
     also what one 8h listing at half the buyers sells.
   * Your listings (1.19, `FM.OwnListings` in scan/Ledger.lua): per character its last auction list (`owned`: active
@@ -1627,26 +1628,52 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   import cut short by a /reload is safe to repeat; deep scans wait while an import runs (`FM.feedImporting`).
   Only the realm bucket the feed was matched to imports (`bucket`), `ForeverMarketDB.feedImported[bucket]` tells
   the feed what the game already has.
-* The settings page (`/fm options`, the gear in the window's title bar): at the top "Enable marketplace" and "Enable
-  sniper" (1.75, FRV-253, see below) with the commands after them, and Settings scope at the top right (1.75, FRV-254,
-  see Filters). "Deep scan again every 15 min while the Auction House stays open" sits indented under "Deep scan
-  automatically when the Auction House opens" and is greyed and cannot be clicked while that is off, its choice kept
-  (1.75, FRV-251: the scan repeats only with both on). "Feed Auctionator from Forever Marketplace" and "Show auction
-  house pricing on item tooltips" (until 1.75 "Keep Auctionator's prices fed from our data (no Auctionator full scan
-  needed)" and "AH price, cost and sell prices on item tooltips") explain themselves in their tooltips. The number
-  inputs show the value in use from the first look on (1.75, FRV-251: until then every box looked empty, since the
-  page filled them at load, before the game gave it a size, which leaves an edit box scrolled with its text out of
-  sight; each box now puts its cursor at the start after its text and is filled again a frame after the page shows).
-  Since 1.81 (FRV-145) the page scrolls (Blizzard's `ScrollFrameTemplate`: the mouse wheel or the bar at its right;
-  with the Watchlist section it is taller than the settings area): at its bottom **Watchlist** with its own
-  **Defaults** button and **Test** (1.82, FRV-147: a sample notification with the settings as they are, at once),
-  "Chat line when a watch is met" (`watchChat`, on), "Text on the screen" (`watchText`, on), "Sound" (`watchSound`,
-  on) with the list of every sound of the game A-Z (`watchSoundKit`, default `ALARM_CLOCK_WARNING_2`, the game clock's
-  alarm; picking one plays it, resting the mouse on one plays it after a moment, the play button right of it plays
-  the one chosen; greyed while Sound is off), "Flash the taskbar icon" (`watchFlash`, off), "A new watch: min. units" (`watchMinUnits`,
-  1 to 999, default 1), "A new watch: changes by [10] %" (`watchChangePct`, 1 to 999, default 10) and "Quiet time: at
-  most one notification per watch in [60] minutes" (`watchQuietMin`, 0 to 999, default 60, every watch); greyed
-  while the marketplace is off, account-wide, no input of the plan.
+* **The settings page** (`/fm options`, the gear in the window's title bar; 1.85, FRV-255: tabs; one long column of options
+  before). Every tab has the same header: the title with the version, the
+  one-line description, and at the top right **Defaults** (every setting of every tab back to its default, the
+  marketplace and the sniper on again, the Settings scope kept; Settings' own "Restore All Defaults" does the same)
+  and **Settings scope** (1.75, FRV-254, see Filters). Under it Blizzard's top tabs (`PanelTopTabButtonTemplate`, the
+  macro window's); the tab used last comes back for the session, also through the gear and `/fm options`. On each tab
+  the options sit in groups, each a thin bordered box with a gold header, short labels and the explanation in the
+  tooltip; an option that depends on another is indented under it and greyed while it is off; a part that is off
+  greys its controls on every tab. Percentages and hours are sliders with a value box (Blizzard's
+  `MinimalSliderWithSteppersTemplate`, the Settings window's own; drag, the arrows or type into the box, Enter or a
+  click elsewhere applies, Esc keeps the saved value; a drag plans the picks once, when it rests), money is gold,
+  silver and copper boxes; every control shows its value from the first look on (1.75, FRV-251: boxes filled at load
+  and again a frame after the page or a tab shows). A tab taller than the page scrolls (each its own
+  `ScrollFrameTemplate`). The tabs and their groups, with the saved keys (unchanged by FRV-255):
+  * **General**: *Parts* "Enable marketplace", "Enable sniper" (`marketEnabled`, `sniperEnabled`; see below);
+    *Scanning* "Deep scan when the AH opens" (`autoDeepScan`) and under it "Repeat every 15 min while it stays open"
+    (`rescanWhileOpen`, greyed while the first is off, its choice kept; FRV-251: the scan repeats only with both on);
+    *Integration and display* "Feed Auctionator from Forever Marketplace" (`feedAuctionator`), "Show auction house
+    pricing on item tooltips" (`tooltip`), "Chat line after each saved scan" (`chatSummary`); *Windows* "Marketplace
+    window priority" (`windowMarket`), "Sniper window priority" (`windowSniper`) with the note "Same priority: the
+    window you clicked last is on top.", "Open marketplace" and "Open sniper"
+  * **Marketplace**: *Table* "Hide outliers" (`tableNoOutliers`), "Input tooltips only while Shift is held"
+    (`tableShiftTips`), "Ctrl+Alt+click an item: find it in the Database tab" (`databaseClick`); *Rows* "Min. profit
+    per item (Craft, Vendor, Flip)" (`tableMinProfit`); *Materials* (never greyed: the item tooltips use them too)
+    "Material price: average of the last [8] hours" (`tableMatRefHours`, 0 to 24) and "Buy a craftable material up to
+    [2] % / s saved" (`tableTimePct`, 0 to 20)
+  * **Picks**: *Budget* "Allow a budget over your gold (up to 999%)" (`tablePicksOverGold`) and, under "When % and
+    amount are both checked in the Picks row:", "Invest" (`tableInvestLogic`) and "Profit" (`tableProfitLogic`);
+    *Plan size* "Dynamic picks count" (`tablePicksDynamic`), "Share of an item's C/24h per pick" (`tableCircPct`, 1 to
+    100) and "First batch without your sales [2] % of C/24h" (`tableFirstPct`, 1 to 10)
+  * **Sniper**: *Purchases* "Sounds for an offer and a purchase" (`snipeSound`), "Confirm every purchase with a second
+    wheel step" (`snipeConfirmClick`)
+  * **Watchlist** (a tab of its own: FRV-145, FRV-147 and FRV-151 came after FRV-255 was written): *Notifications*
+    "Chat line when a watch is met" (`watchChat`, on), "Text on the screen" (`watchText`, on), "Sound" (`watchSound`,
+    on) with the list of every sound of the game A-Z (`watchSoundKit`, default `ALARM_CLOCK_WARNING_2`, the game
+    clock's alarm; picking one plays it, resting the mouse on one plays it after a moment, the play button right of
+    it plays the one chosen; greyed while Sound is off), "Flash the taskbar icon" (`watchFlash`, off), "Quiet time per
+    watch [60] minutes" (`watchQuietMin`, 0 to 999, every watch) and **Test** (1.82, FRV-147: a sample notification
+    with the settings as they are, at once); *New watches* "Min. units" (`watchMinUnits`, 1 to 999, default 1) and
+    "Changes by [10] %" (`watchChangePct`, 1 to 999); *Live checks* "Check watched items while the sniper window is
+    open" (`watchLiveCheck`, on, FRV-151: needs the marketplace and the sniper on). Greyed while the marketplace is
+    off, account-wide, no input of the plan. The section's own Defaults button of 1.81 is gone: the header's Defaults
+    covers the page
+  * **About**: the version, the realm, the items tracked and the last deep scan; the commands of `/fm help`
+    (`FM.HELP_LINES`, core/SlashCommands.lua: one list for both); where to report a bug or an idea (the repository's
+    GitHub issues, the link in a box to copy it from)
 * **Enable marketplace / Enable sniper** (1.75, FRV-253; `/fm on`, `/fm off` for both, `/fm market <on|off>`,
   `/fm sniper <on|off>`; account-wide, both on, no `/reload` needed): the marketplace off, the market table does not
   open (`U`, the AH's "FM: table", `/fm`, `/fm upgrades` say "The marketplace is disabled: /fm options"), its window
@@ -1656,32 +1683,31 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   of sniping, and its options are greyed. The deep scans, the feed import, the logs (posts, sales, purchases), the item
   tooltips and Auctionator's prices go on, and the sniper's items and budgets are kept, so a part turned on again works
   at once with current data. The login line names a part that is off.
-* Outliers (settings panel, on by default, `tableNoOutliers`) hides rows whose PPG is beyond 3x the
-  interquartile range of the tab, and vendor items listed at over 10x the vendor price. "Craft, Vendor and Flip tabs:
-  minimum profit per item" (`tableMinProfit`, in copper; "Market table: ..." until 1.41) hides the rows of those tabs
+* Outliers (settings, Marketplace tab, on by default, `tableNoOutliers`) hides rows whose PPG is beyond 3x the
+  interquartile range of the tab, and vendor items listed at over 10x the vendor price. "Min. profit per item (Craft,
+  Vendor, Flip)" (`tableMinProfit`, in copper; "Market table: ..." until 1.41, "Craft, Vendor and Flip tabs: minimum
+  profit per item" until 1.84) hides the rows of those tabs
   that earn less per item, and crafts without a known profit; 0g 0s 0c is no minimum (the old "Any"); on Craft it
   counts only while its filter Is profitable is checked (1.80, FRV-291), which also hides a craft under 1c with no
   minimum, and unchecked lists every craft; Picks has its own
   minimum since 1.42, Profit in its budget row (FRV-126; from 1.17 to 1.41 the plan left such picks out). Below it the Picks' share of an
   item's C/24h one pick may plan (1.19, `tableCircPct`), the first batch of a commodity without your sales (1.31,
   FRV-71, `tableFirstPct`; see Picks, Room on the AH), the buy or craft rate (1.33, FRV-69, `tableTimePct`: "Buy a
-  craftable material when it costs at most [N]% more per second of crafting it saves", 0 to 20, default 2, 0 = always
+  craftable material up to [N] % / s saved", 0 to 20, default 2, 0 = always
   the cheaper route; see Picks, buy or craft) and the materials' reference window (1.50, FRV-196,
-  `tableMatRefHours`: "Material prices: average cheapest price of the last [N] hours", 0 to 24, default 8, 0 = the
-  latest scan alone; see Material prices). Its checkbox "Allow picks budget over current gold (% over 100 up to 999,
-  any amount set)" (1.35, FRV-95, `tablePicksOverGold`, off; "(% up to 999, any amount set)" until 1.75) is the budget
-  row's: see Picks; a click plans again, off brings a % over 100 back to 100. Right under it "Dynamic picks count"
-  (1.76, FRV-268, `tablePicksDynamic`, per character, on by default; see Picks, How many picks): a click plans again.
-  The page had no free row for it: "One chat line after each saved scan" now sits right of "Show auction house pricing
-  on item tooltips" on that one's row (`beside` in `OPTIONS`), so the rows below stay where they were (the canvas is
-  about 601 x 665 px, `Blizzard_SettingsPanel.xml`). Under the
-  number inputs two dropdowns (1.42, FRV-126, Blizzard's `WowStyle1DropdownTemplate`): "% + manual invest logic"
-  (`tableInvestLogic`, default "Both must apply") and "% + manual profit logic" (`tableProfitLogic`, default "Either
-  must apply"), how the budget row's % and amount combine with both boxes checked (see Picks); each choice's meaning
-  is in its tooltip, a choice plans again at once.
-* **Window priority** (1.60, FRV-219, `ui/Layers.lua`): on the same two rows, at the panel's right edge, "Marketplace
-  window priority" (`windowMarket`) and "Sniper window priority" (`windowSniper`), each a dropdown of three choices,
-  with the small grey note "Same priority: the window you clicked last is on top." under them. A choice applies at
+  `tableMatRefHours`: "Material price: average of the last [N] hours", 0 to 24, default 8, 0 = the latest scan alone;
+  see Material prices); the shares and the hours are sliders with a value box since 1.85 (FRV-255). The Picks tab's
+  checkbox "Allow a budget over your gold (up to 999%)" (1.35, FRV-95, `tablePicksOverGold`, off; "Allow picks budget
+  over current gold (...)" until 1.84) is the budget row's: see Picks; a click plans again, off brings a % over 100
+  back to 100. Under it "Dynamic picks count" (1.76, FRV-268, `tablePicksDynamic`, per character, on by default; see
+  Picks, How many picks): a click plans again. Two dropdowns (1.42, FRV-126, Blizzard's `WowStyle1DropdownTemplate`)
+  under "When % and amount are both checked in the Picks row:" ("% + manual invest logic" / "% + manual profit
+  logic" until 1.84): "Invest" (`tableInvestLogic`, default "Both must apply") and "Profit" (`tableProfitLogic`,
+  default "Either must apply"), how the budget row's % and amount combine with both boxes checked (see Picks); each
+  choice's meaning is in its tooltip, a choice plans again at once.
+* **Window priority** (1.60, FRV-219, `ui/Layers.lua`): on the General tab's Windows group, "Marketplace window
+  priority" (`windowMarket`) and "Sniper window priority" (`windowSniper`), each a dropdown of three choices, with the
+  small grey note "Same priority: the window you clicked last is on top." under them. A choice applies at
   once, without a `/reload`.
   * **Standard** (the default for both): the window behaves like the game's own windows. It sits in their layer (the
     MEDIUM strata, the Auction House frame's) and is toplevel, so the window you click comes to the front: a click
@@ -2488,12 +2514,30 @@ in place of FRV-52's median and 30 / 60 days.
 Tells you when an item's price reaches a level you care about, so you need not look (the analysis FRV-123; the
 Watchlist tab is in Marketplace above).
 
-* **A watch** per item (its key, as the table's rows: the variants of one item ID are one watch) with up to three
+* **A watch** per item (its key, as the table's rows: the variants of one item ID are one watch) with up to six
   conditions, each on or off:
   * **Drops to X**: at least Min. units of others are listed at or under X
   * **Rises to X**: fewer than Min. units of others are listed under X, also when nobody else lists the item
   * **Changes by P %** (up or down, up, down; optionally "and at least" an amount, then both must hold): the price is
     P % away from the price at the last notification (the first time: the price when the watch was saved)
+  * Three that follow the market by themselves, no price typed in (FRV-150):
+    * **N % under its usual price** (a dip; `b`, 1 to 99, default 25): the price is at most (100 - N) % of the item's
+      usual price, the Flip tab's (`FM.FlipUsual` on `FM.FlipSignals`, trade/Calc.lua: the lower of the median robust
+      price of the last 72 hours and of the 8 days before today; an item needs 24 scans for it). One rule for both: at
+      the default 25 % the dip price is the Flip tab's dip depth (`FLIP.DIP`, 75 % of usual). With a usual price of 1s
+      and 10 %: 91c is not met, 90c is; it moves with the usual price. The state says "12% above the dip price", or
+      "no usual price yet"
+    * **Cheapest of the last N days** (`y`, 1 to 60, default 7; 1 = today): the price is at or under the lowest price of
+      others of today and the N - 1 days before it (`FM.WatchLow`: the per-scan records, the daily rollups at their
+      day's noon, your searches with others' cheapest; the minute of the data being checked left out, so its own
+      record does not count; an item with fewer days of data uses the days it has); the days are counted as the Flip
+      tab counts them (`FM.UsualDay`). State: "6% above the 7-day low"
+    * **Listed again** (`a`): for an item nobody else lists: met when others list it again (at least Min. units of
+      them) after a check found none (`ag`); once, and again only after the item was gone and came back. State
+      "listed: met once gone and back" while it is listed and was not gone since
+    * Each notifies once and stays met and silent until the price is 3 % above the dip price or the low (Listed again:
+      until nobody lists it); the quiet time holds for them as for the others. Their labels: "25% under usual",
+      "cheapest of 7 days" ("cheapest today"), "listed again"
   * **Min. units N** (one per watch, the settings' default, 1): the price that counts is that of the Nth cheapest unit
     of others; your own auctions ("@") never count. The raw ladder of others is used, not the tooltip's Confirmed rule:
     a far-off price is the news here, and N is the guard against a single bait unit
@@ -2505,7 +2549,9 @@ Watchlist tab is in Marketplace above).
   search of the session when it is newer than the latest snapshot, else the snapshot; usual; the cheapest of the last
   3 days), then Drops to and Rises to (gold, silver and copper boxes, **usual** fills in the usual price, **break-even**
   the history's dashed line where the item has one), Changes by ([10] %, a dropdown up or down / up / down, "and at
-  least" with its boxes), Min. units with what it means ("the price of the 20th cheapest unit of others"), a note
+  least" with its boxes), **Under usual** ([25] %), **Cheapest of** ([7] days) and **Listed again** (FRV-150, each
+  off for a new watch, with a grey note of what it is met at now: "Flip's usual 1s 20c: met at 90c or less", "their
+  low 85c"), Min. units with what it means ("the price of the 20th cheapest unit of others"), a note
   (what is missing, the limit, or the watch's state), then **Save**, **Remove watch**, **Pause** / **Resume** and, at
   the right end, **Snipe at 2s 50c** (1.82, FRV-149: the price in the Drops to boxes, see The sniper below; only for
   an item the sniper takes and while Drops to has a price; the dialog stays open). Also opened by the item history's
@@ -2516,7 +2562,8 @@ Watchlist tab is in Marketplace above).
 * **The checks**: after every deep scan and feed import (`FM.OnDeepScanSaved`) every watch against the latest
   snapshot's ladder of others (`FM.FpView(r.last)`), after every full search of one item (scan/Search.lua's `Live`,
   1.82: also the sniper's searches, which the log keeps only once per 10 minutes, and a full answer with nobody
-  listing it, "none listed"; a partial answer may lack the cheapest units) its watch against that search. Auctionator's browse scan is no source
+  listing it, "none listed"; a partial answer may lack the cheapest units) its watch against that search; the usual
+  price and the low are those at the data's moment. Auctionator's browse scan is no source
   (no ladder, it cannot tell your auctions apart). Data older than what a watch was last checked with changes nothing
   (a feed snapshot of before a search). Nothing runs while the marketplace is off. A watch keeps its last check: the
   price, the units at or under X, when and from where
@@ -2538,6 +2585,10 @@ Watchlist tab is in Marketplace above).
      the Watchlist tab: `addon:ForeverMarket:history:<key>` and `addon:ForeverMarket:watchlist`, which Blizzard hands
      to `EventRegistry`'s "SetItemRef" callbacks (docs/forever-api-notes.md; not yet verified in game)
 * "Chat line when a watch is met" off: no line, the watch is met all the same (the tab shows it)
+* **Live checks at the AH** (FRV-151, `scan/Sniper.lua`; the setting "Check watched items while the sniper window is
+  open", `watchLiveCheck`, on, on the settings page's Watchlist tab): while the sniper window is open at the AH the
+  watched items join its search round, so a watch at the AH is checked within about a minute instead of at the next
+  deep scan; see Sniper, Watched items below
 * **How it tells you** (1.82, FRV-147, `ui/WatchAlert.lua`; each a setting of the Watchlist section, read when it
   shows, all four off: the watch is met without a word):
   * the chat line above (on by default)
@@ -2573,7 +2624,8 @@ Watchlist tab is in Marketplace above).
     `watchsniper_test.lua`)
 * The texts: `FM.WatchLabel(w)` ("drops to 2s 50c, changes by 10% down (20+)") and `FM.WatchState(w, now, key)`
   (the tab's State); the logic is plain Lua, tested without the client (`tests/forevermarket/watch_test.lua`, the tab
-  `watchlist_test.lua`, the notification `watchalert_test.lua`, the sniper `watchsniper_test.lua`)
+  `watchlist_test.lua`, the notification `watchalert_test.lua`, the sniper `watchsniper_test.lua`, the conditions
+  without a price `watchconds_test.lua`, the live checks `sniperwatch_test.lua`)
 
 ## Sniper (`/fm snipe`, key `Y`, "FM: snipe" at the AH, scan/Sniper.lua + ui/SniperPanel.lua)
 
@@ -2592,7 +2644,8 @@ per purchase.
     with a "Try again" button that starts it again without closing the window; away from the AH the banner asks for
     the AH instead, and opening the window there starts sniping again), "Bought 12 Heavy Leather for 25s 20c"
     for 3 seconds after a purchase (the chat line stays), else "Sniping 4 items · a round takes about 3 s" (the
-    length of the last full round over the items searched in turn)
+    length of the last full round over the items searched in turn), "· also checking 12 watched items" after it
+    while watched items join the round, "Checking 12 watched items" with nothing to snipe (FRV-151)
   * The wheel light (1.43, FRV-128) at the banner's right end, above Add ("Try again" left of it): a green **ON**
     for half a second after each wheel step that reached the sniper (its wheel catcher or its bindings below,
     `FM.SnipeLastWheel`, `FM.SnipeWheelSeen`), else a red **OFF**: it stays red while another frame takes the wheel
@@ -2673,9 +2726,9 @@ per purchase.
   hand: Blizzard's Esc closes the AH before the special frames) and it comes back when the AH opens again in the same
   session (sniping resumes); closed by hand (x, Esc, the key) it stays closed. Opened away from the AH it is a window
   for editing the list
-* Settings panel (FRV-45): "Sniper: sounds for an offer and a purchase" (`snipeSound`, on) and "Sniper: confirm every
-  purchase with a second wheel step" (`snipeConfirmClick`, off; the game may switch it on itself, see below, and the
-  chat line then names this option)
+* Settings (FRV-45; the Sniper tab since 1.85, FRV-255): "Sounds for an offer and a purchase" (`snipeSound`, on) and
+  "Confirm every purchase with a second wheel step" (`snipeConfirmClick`, off; the game may switch it on itself, see
+  below, and the chat line then names this option)
 * Runs only while the window is open at the AH: the sniped items are searched round robin with
   `C_AuctionHouse.SendSearchQuery` through the search queue the Sell tab shares (1.72, FRV-50, `scan/SearchQueue.lua`:
   one search at a time, the sniper's first; a Sell tab search takes the sniper's slot when it has nothing to search or
@@ -2691,6 +2744,25 @@ per purchase.
   the budget and the item's units still to buy become a hit (sound). Your own units are subtracted
   (`numOwnerItems`), like Blizzard's buy page does; units of your other characters count as offers (the server
   sells them like any other).
+* **Watched items** (FRV-151): while the window is open at the AH and "Check watched items while the sniper window is
+  open" (`watchLiveCheck`, on; the settings page's Watchlist tab) is on, the items with a price watch join the round,
+  so a watch is checked within about a minute instead of at the next deep scan (Price watch above):
+  * one watched item per round, after the round's sniped items, the next one in the following round (sorted by key,
+    `FM.WatchKeys`): the snipes keep their pace and a round grows by one search (0.65 s); with nothing to snipe (an
+    empty list, or every row paused, done or without budget) one watched item about every 2 s. In numbers: about 30
+    watched items are checked within a minute beside two snipes, more of them more slowly, and the deep scan covers
+    all of them every 15 minutes anyway
+  * not a paused watch, and not an item its snipe searches anyway (in the list, not paused, not done, budget left:
+    searched once, by its snipe); an item the client does not know yet waits for a later turn
+  * an item sold per auction (gear, a recipe) too: nothing is bought, so the sniper's limit to commodities does not
+    apply; it is searched as the Sell tab's (`SendSellSearchQuery`), and its answer is no "cannot be sniped" error
+  * they wait wherever the sniper's searches wait (combat, a deep scan, a stop, Blizzard's buy window), and also while
+    a hit waits for the wheel (a search of another item must never delay or replace it), on any Blizzard Buy or Sell
+    page and on its Auctions tab (a search answer replaces those lists); never `SearchForItemKeys` (its answer
+    replaces Blizzard's Buy list and Auctionator's results). Off with the setting, the marketplace or the sniper
+  * the answers go the way of every search (`scan/Search.lua`: the watch's check, its notification, the price in the
+    table); the log keeps them once per 10 minutes per item, as a sniped item's (`FM.SnipeSkipCapture`; an item keeps
+    40 search records). Tests `sniperwatch_test.lua`
 * While sniping, a mouse wheel step (up or down) anywhere on screen buys (1.30, FRV-82): an invisible full-screen
   frame above every window (`ForeverMarketSnipeWheelCatcher`, TOOLTIP strata, frame level 10000) takes the wheel
   and nothing else: clicks, hover tooltips and dragging reach the windows below, no window scrolls with the wheel
@@ -3051,7 +3123,10 @@ Picks skip).
   met, `at` the last notification, `so` (1.82, FRV-149) Drops to switched on again by a Save over a snipe that
   bought its max. units, and its last check: `pr` the price that counted (`false` = fewer than n units of
   others listed), `un` the units of others at or under `d`, `ct` the time of the data checked, `cs` its source
-  ("scan", "feed", "search"). At most 100
+  ("scan", "feed", "search"). The conditions without a price (FRV-150): `b` N % under the usual price (1 to 99), `y`
+  cheapest of the last N days (1 to 60), `a` listed again (`true`), with `m.b`, `m.y`, `m.a`, and of the last check
+  `us` the usual price (`false` = none yet), `lo` the low of those days (`false` = none), `ag` Listed again saw the
+  item gone since its last notification. At most 100
 * `chars[char]` = the class file (`true` before 1.23, which never read it); `charInfo[char]` = `{ guid, full, class,
   seen, since, bagsEmpty, upgradeScale }` the character behind a key (1.23; `since` = when a full-name key began; `bagsEmpty` =
   `login,<t>` / `logout,<t>`, the last read of its bags that found nothing and was not saved, 1.31; `upgradeScale` =

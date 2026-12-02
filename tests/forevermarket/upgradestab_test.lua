@@ -543,7 +543,7 @@ H.test("upgrades tab: /fm upgrades opens the marketplace on the tab", function()
     local src = assert(io.open("addons/ForeverMarket/core/SlashCommands.lua", "r")):read("*a")
     H.eq(src:find('command == "upgrades" then', 1, true) ~= nil and src:find('FM.OpenTable("upgrades")', 1, true) ~= nil, true,
         "the command")
-    H.eq(src:find('PrintHelpLine("upgrades",', 1, true) ~= nil, true, "its help line")
+    H.eq(src:find('{ "upgrades", ', 1, true) ~= nil, true, "its help line (FM.HELP_LINES, FRV-255)")
     H.eq(FM.TableSortOf("upgrades") ~= nil, true, "the tab exists")
 end)
 

@@ -1,12 +1,19 @@
 local _, FM = ...
 
 -- Price watches (FRV-145; the analysis FRV-123): one per item of this realm and faction (R.watchlist[key], shared by its
--- characters; the variants of one item ID are one watch, as the table's rows), with up to three conditions, each on or
+-- characters; the variants of one item ID are one watch, as the table's rows), with up to six conditions, each on or
 -- off:
 --   d  "Drops to X": at least n units of others are listed at or under X (the nth cheapest unit of others is X or less)
 --   u  "Rises to X": fewer than n units of others are listed under X, also when nobody else lists the item
 --   c  "Changes by P %" (cd = "both", "up" or "down"; cm = "and at least M copper", then both must hold) against ref,
 --      the price at the last notification (the first time: the price when the watch was set)
+-- and three that follow the market by themselves, no price typed in (FRV-150):
+--   b  "N % under its usual price" (a dip): the price is at most (100 - N) % of the Flip tab's usual price (FM.FlipUsual
+--      on FM.FlipSignals, trade/Calc.lua: one rule for both; 25 % by default, the Flip tab's dip depth FLIP.DIP)
+--   y  "Cheapest of the last N days": the price is at or under the lowest price of others of those days (today and the
+--      N - 1 before it, the data checked left out: per-scan records, daily rollups, your searches; an item with fewer
+--      days of data uses the days it has)
+--   a  "Listed again": others list the item again (at least n units) after a check found none: once per return
 -- n = min. units: the price that counts is the price of the nth cheapest unit of others; your own auctions never count
 -- (the raw ladder of others, not the tooltip's Confirmed rule: a far-off price is the news, n guards against a bait
 -- unit). Checked after every deep scan and feed import (FM.WatchCheckSnapshot: the latest snapshot's ladder of others,
@@ -24,10 +31,12 @@ local _, FM = ...
 --     Drops to is silent and the state says "sniped", its banner and ping being the signal; once the snipe bought its
 --     max. units, Drops to stays off ("done: the sniper bought 144") until Save in the dialog switches it on again
 --     (so); a paused or removed snipe leaves the watch live. Rises to and Changes by are never held
--- A watch: d, u, c, cd, cm, n, p (paused), t (when set), ref, m = { d, u, c = when notified }, at (the last
--- notification), so (Drops to switched on again over a done snipe), and the last check: pr (the price that counted;
--- false = fewer than n units of others listed), un (the units of others at or under X of Drops to), ct (the time of the
--- data checked), cs (its source: "scan", "feed", "search"). Plain Lua without the client
+-- A watch: d, u, c, cd, cm, b, y, a, n, p (paused), t (when set), ref, m = { d, u, c, b, y, a = when notified }, at (the
+-- last notification), so (Drops to switched on again over a done snipe), ag (Listed again: a check found none listed
+-- since the last notification), and the last check: pr (the price that counted; false = fewer than n units of others
+-- listed), un (the units of others at or under X of Drops to), us (the usual price of b; false = none yet), lo (the low
+-- of y; false = no price of those days), ct (the time of the data checked), cs (its source: "scan", "feed",
+-- "search"). Plain Lua without the client
 -- (tests/forevermarket/watch_test.lua, watchsniper_test.lua); the dialog, the chat links and the Watchlist tab are
 -- ui/Watch.lua.
 
@@ -38,6 +47,7 @@ local next = next
 local tostring = tostring
 local tonumber = tonumber
 local math_floor = math.floor
+local string_sub = string.sub
 local math_abs = math.abs
 local math_max = math.max
 local math_min = math.min
@@ -49,11 +59,16 @@ local MAX = 100 -- watches per realm and faction
 local REARM = 0.03 -- a met condition notifies again once the price has left it by this much
 local NAMED = 3 -- items named in one chat line
 local HOLD_AFTER_LOADING = 5 -- seconds after a loading screen before a held line is printed
-local CONDS = { "d", "u", "c" }
+local CONDS = { "d", "u", "c", "b", "y", "a" }
 local ORANGE, YELLOW = FM.COLOR.ORANGE, FM.COLOR.YELLOW
 local LINK = "addon:ForeverMarket:" -- the chat links of the line (LinkTypes.AddOn, ui/Watch.lua handles the clicks)
 
 FM.WATCH_MAX = MAX
+-- The defaults and ranges of the conditions that need no price (FRV-150): a dip 25 % under the usual price (the Flip
+-- tab's: a dip's robust price is at most FLIP.DIP of usual), the cheapest of 7 days (the daily rollups reach 60)
+FM.WATCH_DIP_PCT = FM.FLIP and FM.FLIP.DIP and math_floor((1 - FM.FLIP.DIP) * 100 + 0.5) or 25
+FM.WATCH_LOW_DAYS = 7
+FM.WATCH_RANGE = { b = { 1, 99 }, y = { 1, 60 } }
 FM.WATCH_DIRS = { "both", "up", "down" }
 FM.WATCH_DIR_TEXT = { both = "up or down", up = "up", down = "down" }
 FM.WATCH_LINK = LINK
@@ -75,6 +90,22 @@ end
 -- Whether an item has a watch (the eye in its name cell on every tab)
 function FM.Watched(key)
     return FM.WatchOf(key) ~= nil
+end
+
+-- The keys of every watch, sorted (the sniper checks them in turn, FRV-151): made again when a watch is added or
+-- removed (keysVersion) or the list is another one (a realm, a wipe)
+local keysOf, keysAt, keysVersion, keysList = nil, nil, 0, {}
+function FM.WatchKeys()
+    local list = List()
+    if keysOf ~= list or keysAt ~= keysVersion then
+        keysList = {}
+        for key, w in pairs(list) do
+            if type(w) == "table" then keysList[#keysList + 1] = key end
+        end
+        table_sort(keysList)
+        keysOf, keysAt = list, keysVersion
+    end
+    return keysList
 end
 
 -- The eye after a watched item's name (a Blizzard atlas of the objective tracker's group finder button, which exists on
@@ -163,10 +194,14 @@ FM.WatchMoney = Money
 
 ---------------------------------------------------------------- labels
 
--- One condition's words: "drops to 2s 50c", "rises to 1g 08s", "changes by 10%" ("up", "down", "and at least 50c")
+-- One condition's words: "drops to 2s 50c", "rises to 1g 08s", "changes by 10%" ("up", "down", "and at least 50c"),
+-- "25% under usual", "cheapest of 7 days" ("cheapest today" for 1), "listed again"
 local function CondLabel(w, cond)
     if cond == "d" then return "drops to " .. Money(w.d) end
     if cond == "u" then return "rises to " .. Money(w.u) end
+    if cond == "b" then return tostring(w.b) .. "% under usual" end
+    if cond == "y" then return (tonumber(w.y) or 0) <= 1 and "cheapest today" or ("cheapest of " .. tostring(w.y) .. " days") end
+    if cond == "a" then return "listed again" end
     local text = "changes by " .. tostring(w.c) .. "%"
     if w.cd == "up" or w.cd == "down" then text = text .. " " .. w.cd end
     if tonumber(w.cm) and w.cm > 0 then text = text .. " and at least " .. Money(w.cm) end
@@ -192,9 +227,30 @@ local function Clock(t)
     return date and date("%H:%M", t) or tostring(t)
 end
 
+-- The price at or under which "N % under its usual price" holds, nil while the item has no usual price (FRV-150)
+local function DipPrice(w)
+    local usual = tonumber(w.us)
+    if not (usual and tonumber(w.b)) then return nil end
+    return usual * (1 - w.b / 100)
+end
+FM.WatchDipPrice = DipPrice
+
 -- How far a condition is from being met, as a share of its own price (0 or less: it holds), and the words for it
 local function Distance(w, cond, price)
-    if cond == "d" then
+    if cond == "b" then
+        local dip = DipPrice(w)
+        if not (price and dip and dip > 0) then return nil end
+        local over = (price - dip) / dip
+        return over, string_format("%d%% above the dip price", math_floor(over * 100 + 0.5))
+    elseif cond == "y" then
+        local low = tonumber(w.lo)
+        if not (price and low and low > 0) then return nil end
+        local over = (price - low) / low
+        return over, string_format("%d%% above the %s low", math_floor(over * 100 + 0.5),
+            (tonumber(w.y) or 0) <= 1 and "day's" or (tostring(w.y) .. "-day"))
+    elseif cond == "a" then
+        return nil -- listed or not: the state says so below
+    elseif cond == "d" then
         if not price then return nil end
         local over = (price - w.d) / w.d
         return over, string_format("%d%% above", math_floor(over * 100 + 0.5))
@@ -235,6 +291,12 @@ function FM.WatchState(w, now, key)
     local quiet = (tonumber(FM.GetSettings().watchQuietMin) or 60) * 60
     if best and best <= 0 and w.at and now and now - w.at < quiet then return "quiet until " .. Clock(w.at + quiet), "quiet" end
     if not price then return "none listed", "far" end
+    if not text then
+        -- only conditions that cannot tell yet (FRV-150): no usual price, no price of those days, listed and not gone
+        if w.b and w.us == false then return "no usual price yet", "far" end
+        if w.y and w.lo == false then return "no prices of those days yet", "far" end
+        if w.a then return "listed: met once gone and back", "far" end
+    end
     return text or "", "far"
 end
 
@@ -243,6 +305,15 @@ end
 local function Holds(w, cond, price)
     if cond == "d" then return price ~= nil and price <= w.d end
     if cond == "u" then return price == nil or price >= w.u end
+    if cond == "b" then
+        local dip = DipPrice(w)
+        return price ~= nil and dip ~= nil and price <= dip
+    end
+    if cond == "y" then
+        local low = tonumber(w.lo)
+        return price ~= nil and low ~= nil and price <= low
+    end
+    if cond == "a" then return price ~= nil and w.ag == true end
     local ref = tonumber(w.ref)
     if price == nil or not ref or ref <= 0 then return false end
     local diff = price - ref
@@ -254,10 +325,69 @@ local function Holds(w, cond, price)
     return (dir ~= "down" and up) or (dir ~= "up" and down)
 end
 
--- A met Drops to or Rises to whose price has left it by 3 %
+-- A met Drops to, Rises to, dip or low whose price has left it by 3 % (its price gone, the usual price or the low not
+-- known any more: re-armed); Listed again once nobody lists the item
 local function Rearmed(w, cond, price)
     if cond == "d" then return price == nil or price > w.d * (1 + REARM) end
-    return price ~= nil and price < w.u * (1 - REARM)
+    if cond == "u" then return price ~= nil and price < w.u * (1 - REARM) end
+    if cond == "b" then
+        local dip = DipPrice(w)
+        return price == nil or dip == nil or price > dip * (1 + REARM)
+    end
+    if cond == "y" then
+        local low = tonumber(w.lo)
+        return price == nil or low == nil or price > low * (1 + REARM)
+    end
+    return price == nil -- a
+end
+
+-- The usual price of the Flip tab at time t (FRV-150: one rule for the Flip tab and the watch), nil without one
+function FM.WatchUsual(key, t)
+    if not (FM.FlipSignals and FM.FlipUsual) then return nil end
+    return FM.FlipUsual(FM.FlipSignals(key, t))
+end
+
+-- The lowest price of others of the last `days` local days (today and the days before it, as the Flip tab counts
+-- days) seen before the minute of beforeT (records and searches are stamped by the minute: the data being checked is
+-- left out): the per-scan records, the daily rollups (at their day's noon) and your AH searches with others' cheapest.
+-- Returns it and how many days had one; nil, 0 without any (FRV-150)
+function FM.WatchLow(key, days, beforeT, now)
+    local r = FM.R and FM.R()
+    local item = r and type(r.items) == "table" and r.items[key]
+    if type(item) ~= "table" or not FM.UsualDay or not tonumber(beforeT) then return nil, 0 end
+    now = now or beforeT
+    local from = FM.UsualDay(now) - math_max(1, math_floor(tonumber(days) or 1)) + 1
+    local cut = FM.EPOCH + math_floor((beforeT - FM.EPOCH) / 60) * 60
+    local low, seen, n = nil, {}, 0
+    local function Add(t, p)
+        if not (t and p and p > 0 and t < cut) then return end
+        local day = FM.UsualDay(t)
+        if day < from then return end
+        if not low or p < low then low = p end
+        if not seen[day] then
+            seen[day] = true
+            n = n + 1
+        end
+    end
+    local Dec = FM.Dec
+    for line in (item.r or ""):gmatch("[^;]+") do
+        local f = FM.Split(line, ",")
+        local utcDay = Dec(string_sub(f[1] or "", 2))
+        local _, lowest = FM.RollupOthers(f)
+        if utcDay then Add(FM.EPOCH + utcDay * 86400 + 43200, lowest) end
+    end
+    for _, f in ipairs(FM.DetailRecords(item)) do
+        local p = FM.OthersMin(f, key)
+        Add(FM.Unstamp(string_sub(f[1] or "", 2)), p)
+    end
+    for line in (item.s or ""):gmatch("[^;]+") do
+        local f = FM.Split(line, ",")
+        local t, p = FM.Unstamp(string_sub(f[1] or "", 2)), Dec(f[11])
+        -- an item search from before FRV-276's repair: its cheapest only when a single auction of one made it
+        if p and FM.OldItemSearch and FM.OldItemSearch(f[2], t) and FM.SearchLevelQty and FM.SearchLevelQty(f[5], p) ~= 1 then p = nil end
+        Add(t, p)
+    end
+    return low, n
 end
 
 -- One check of one watch against a ladder of others (nil: nobody else lists the item) from data of time dataT; returns
@@ -269,6 +399,12 @@ function FM.WatchCheck(key, w, ladder, dataT, source, now, quiet)
     local price = FM.WatchNthPrice(ladder, w.n)
     w.pr = price or false
     w.un = w.d and FM.WatchUnitsUnder(ladder, w.d) or nil
+    -- the conditions that follow the market (FRV-150): the usual price and the low at the data's moment; Listed again
+    -- remembers that nobody listed the item
+    w.us, w.lo = nil, nil
+    if w.b then w.us = FM.WatchUsual(key, dataT) or false end
+    if w.y then w.lo = FM.WatchLow(key, w.y, dataT, dataT) or false end
+    if w.a and price == nil then w.ag = true end
     w.ct, w.cs = dataT, source
     if type(w.m) ~= "table" then w.m = {} end
     -- the price of a change counts from the first price known
@@ -281,7 +417,7 @@ function FM.WatchCheck(key, w, ladder, dataT, source, now, quiet)
     -- paused or removed
     local silenced = Silenced(key, w)
     if silenced then w.m.d = nil end
-    for _, cond in ipairs({ "d", "u" }) do
+    for _, cond in ipairs({ "d", "u", "b", "y", "a" }) do
         if w.m[cond] and (not w[cond] or Rearmed(w, cond, price)) then w.m[cond] = nil end
     end
     if w.m.c and (not w.c or now - w.m.c >= quiet) then w.m.c = nil end
@@ -296,6 +432,7 @@ function FM.WatchCheck(key, w, ladder, dataT, source, now, quiet)
     for _, cond in ipairs(due) do
         w.m[cond] = now
         if cond == "c" then w.ref = price end -- the next change counts from here
+        if cond == "a" then w.ag = nil end -- again only after it was gone
     end
     w.at = now
     return { key = key, price = price, conds = due }
@@ -368,8 +505,9 @@ end
 
 ---------------------------------------------------------------- saving
 
--- A watch saved from the dialog. spec = { d, u, c, cd, cm, n } (copper, percent, units; a condition off is nil). A
--- condition whose value changed starts over (not met, Changes by from the price now); the quiet time starts over too.
+-- A watch saved from the dialog. spec = { d, u, c, cd, cm, b, y, a, n } (copper, percent, percent, days, true, units; a
+-- condition off is nil; b and y clamped to FM.WATCH_RANGE). A condition whose value changed starts over (not met,
+-- Changes by from the price now, Listed again waiting for the item to be gone); the quiet time starts over too.
 -- Returns true, or nil and why: "none" (no condition on), "limit" (MAX watches already)
 function FM.WatchSave(key, spec, now)
     local r = FM.R and FM.R()
@@ -379,12 +517,21 @@ function FM.WatchSave(key, spec, now)
     if d and d <= 0 then d = nil end
     if u and u <= 0 then u = nil end
     if c and c <= 0 then c = nil end
-    if not (d or u or c) then return nil, "none" end
+    -- 0 or less is off, as for the others; else within its range
+    local function InRange(value, range)
+        value = tonumber(value)
+        if not value or value ~= value or value <= 0 then return nil end
+        return math_min(range[2], math_max(range[1], math_floor(value)))
+    end
+    local b, y = InRange(spec.b, FM.WATCH_RANGE.b), InRange(spec.y, FM.WATCH_RANGE.y)
+    local a = spec.a and true or nil
+    if not (d or u or c or b or y or a) then return nil, "none" end
     local w = r.watchlist[key]
     if type(w) ~= "table" then
         if FM.WatchCount() >= MAX then return nil, "limit" end
         w = { t = now or FM.Now(), m = {} }
         r.watchlist[key] = w
+        keysVersion = keysVersion + 1
     end
     if type(w.m) ~= "table" then w.m = {} end
     local cd = (spec.cd == "up" or spec.cd == "down") and spec.cd or "both"
@@ -398,7 +545,16 @@ function FM.WatchSave(key, spec, now)
         w.m.c = nil
         w.ref = nil -- from the price now (FM.WatchCheckNow), as a new watch
     end
+    if w.b ~= b or nChanged then w.m.b = nil end
+    if w.y ~= y or nChanged then w.m.y = nil end
+    if w.a ~= a or nChanged then
+        w.m.a = nil
+        w.ag = nil -- waits for a check that finds the item gone
+    end
     w.d, w.u, w.c, w.n = d, u, c, n
+    w.b, w.y, w.a = b, y, a
+    if not b then w.us = nil end
+    if not y then w.lo = nil end
     w.cd = c and cd or nil
     w.cm = c and cm or nil
     w.at = nil
@@ -417,6 +573,7 @@ end
 function FM.WatchRemove(key)
     local r = FM.R and FM.R()
     if r and type(r.watchlist) == "table" then r.watchlist[key] = nil end
+    keysVersion = keysVersion + 1
 end
 
 -- Paused: checked (its price stays current) but never met and silent; resumed, a condition that holds notifies

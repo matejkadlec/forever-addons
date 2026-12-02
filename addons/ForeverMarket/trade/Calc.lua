@@ -732,7 +732,9 @@ local DAY0 = time({ year = 2020, month = 1, day = 1, hour = 0 }) -- local days, 
 local function DayOf(seconds)
     return math_floor((seconds - DAY0) / 86400)
 end
-FM.UsualDay = DayOf -- the day the usual price's window moves on (the Database tab's pass follows it, FRV-77)
+-- the day the usual price's window moves on (the Database tab's pass follows it, FRV-77); the price watch's "Cheapest
+-- of the last N days" counts the same days (FRV-150, trade/Watch.lua)
+FM.UsualDay = DayOf
 
 local function Median(list)
     if #list == 0 then return nil end
@@ -942,6 +944,13 @@ function FM.Buyers(records, nowMinutes)
 end
 
 local DAY_SECONDS = 86400
+-- The usual price of the flip rule: the lower of the 72h median robust price and the 8 days' (u72, u8d), nil without
+-- u72. One rule for the Flip tab and the price watch's "N % under its usual price" (FRV-150, trade/Watch.lua)
+function FM.FlipUsual(st)
+    if type(st) ~= "table" or not st.u72 then return nil end
+    return st.u8d and math_min(st.u72, st.u8d) or st.u72
+end
+
 -- The signals of the flip rule for one item (FRV-135, as FRV-137 measured them), all from what the AddOn stores: its
 -- per-scan records (72h) and daily rollups. now = the moment (the pass's time), p = the latest scan's listings of it
 -- (FpView: whether it stacks while its item info loads). Returns st = { commodity, u72 (median robust price of the
@@ -1010,7 +1019,7 @@ function FM.FlipSignals(key, now, p)
     end
     if #values >= 3 then st.u8d = FlipMedian(values) end
     st.today = FlipMedian(todays)
-    local U = st.u72 and (st.u8d and math_min(st.u72, st.u8d) or st.u72)
+    local U = FM.FlipUsual(st)
     if U then
         for _, rp in ipairs(rp24) do
             if rp > FLIP.DIP * U then st.fresh = true break end
@@ -1086,7 +1095,7 @@ function FM.FlipRule(ladder, st, lim)
     lim = lim or {}
     local any = lim.any
     local kind = st.commodity and "commodity" or "item"
-    local U = st.u8d and math_min(st.u72, st.u8d) or st.u72
+    local U = FM.FlipUsual(st)
     if U < FLIP.MIN_USUAL and not any then return nil, "usual price under 20c" end
     local buyers = st.buyers or 0
     if buyers < FLIP.MIN_BUYERS[kind] and not any then return nil, "too few buyers" end
