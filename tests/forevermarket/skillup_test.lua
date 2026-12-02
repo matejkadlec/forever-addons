@@ -1,0 +1,199 @@
+-- ForeverMarket trade/SkillUp.lua and the Craft and Learn filters of FRV-291 and FRV-290.
+-- Rules:
+--   * a recipe's skill-up color at your skill now: orange under its yellow point, yellow from it, green from halfway to
+--     gray, gray from its gray point (trade/SkillUpData.lua, the client's SkillLineAbility); a recipe still to learn
+--     that needs more skill than you have is red; a recipe whose gray point the profession window reads elsewhere, or
+--     that the data lacks, has no bands: its color is the one ForeverArtisan read at your very skill, else not known
+--   * Skill up keeps the recipes of at least the color chosen; Gray (0, the default) keeps every recipe, also red ones
+--     and those of no known color, the other colors leave those out
+--   * Craft's Is profitable (checked by default): only crafts that earn at least the minimum profit per item; unchecked,
+--     every craft, losing ones too, their PPG in red; Learn's Is profitable (unchecked by default): checked, only
+--     recipes whose PPG is above 0; Learn has its own Rarities (FRV-290)
+-- Whether the colors match the client's profession window is the in-game test's.
+
+local H = require("harness")
+
+local SKILL_FILES = { "core/Core.lua", "trade/SkillUpData.lua", "trade/SkillUp.lua" }
+local TABLE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
+    "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/SkillUpData.lua", "trade/SkillUp.lua", "ui/Table.lua" }
+
+local function Plain(text) return (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+
+-- Cured Rugged Hide (19047): yellow at 225, gray at 235 in the client's data, so green at 230
+local HIDE = 19047
+
+H.test("skill up: the data holds the client's yellow and gray points, green halfway", function()
+    local FM = H.LoadAddon("addons/ForeverMarket", SKILL_FILES)
+    H.same({ FM.SkillUpBands({ spell = HIDE }) }, { 225, 230, 235 }, "Cured Rugged Hide: 225, 230, 235")
+    -- Handstitched Leather Boots (2149): 40 and 70, green at 55; Spiritcaller Epaulets (1292975), a Forever recipe
+    H.same({ FM.SkillUpBands({ spell = 2149 }) }, { 40, 55, 70 }, "Handstitched Leather Boots")
+    H.same({ FM.SkillUpBands({ spell = 1292975 }) }, { 320, 325, 330 }, "a Forever recipe")
+    local n = 0
+    for spell, packed in pairs(FM.SKILL_UP_BANDS) do
+        n = n + 1
+        local yellow, gray = math.floor(packed / 1000), packed % 1000
+        if not (type(spell) == "number" and yellow <= gray and gray > 0) then H.eq(spell, "a sound entry", "entry " .. tostring(spell)) end
+    end
+    H.eq(n > 2000, true, "every recipe of the seven professions: " .. n)
+end)
+
+H.test("skill up: the color at a skill, the window's gray point checks the data", function()
+    local FM = H.LoadAddon("addons/ForeverMarket", SKILL_FILES)
+    local function Level(skill, extra)
+        local craft = { spell = HIDE, skillNow = skill, learned = true }
+        for k, v in pairs(extra or {}) do craft[k] = v end
+        return (FM.SkillUpLevel(craft))
+    end
+    H.same({ Level(1), Level(224), Level(225), Level(229), Level(230), Level(234), Level(235), Level(300) },
+        { 3, 3, 2, 2, 1, 1, 0, 0 }, "orange to 224, yellow 225-229, green 230-234, gray from 235")
+    H.eq(Level(226, { grayAt = 235 }), 2, "the window agrees: the data's color")
+    -- a patch moved it: no bands; the color ForeverArtisan read at this very skill, else not known
+    H.eq(Level(226, { grayAt = 240 }), nil, "the window reads 240: not known")
+    H.eq(Level(226, { grayAt = 240, color = "orange", scanSkill = 226 }), 3, "read orange at 226: orange")
+    H.eq(Level(227, { grayAt = 240, color = "orange", scanSkill = 226 }), nil, "read at another skill: not known")
+    H.eq(Level(226, { spell = 99 }), nil, "a recipe the data lacks: not known")
+    H.eq(Level(nil), nil, "no skill: not known")
+end)
+
+H.test("skill up: a recipe still to learn above your skill is red, else the color it would have", function()
+    local FM = H.LoadAddon("addons/ForeverMarket", SKILL_FILES)
+    local craft = { spell = HIDE, skillNow = 220, learned = false,
+        learnAll = { { kind = "trainer", req = 225 }, { kind = "vendor", req = 230 } } }
+    H.eq((FM.SkillUpLevel(craft)), FM.SKILL_UP_RED, "every way needs more than 220: red")
+    craft.skillNow = 226
+    H.eq((FM.SkillUpLevel(craft)), FM.SKILL_UP_YELLOW, "learnable at 226: the yellow it would have")
+    craft.learnAll = {}
+    craft.skillNow = 200
+    H.eq((FM.SkillUpLevel(craft)), FM.SKILL_UP_ORANGE, "no known way: its color by the bands")
+end)
+
+H.test("skill up: at least the color chosen, Gray keeps every recipe", function()
+    local FM = H.LoadAddon("addons/ForeverMarket", SKILL_FILES)
+    local function At(skill) return { spell = HIDE, skillNow = skill, learned = true } end
+    local red = { spell = HIDE, skillNow = 200, learned = false, learn = { { req = 225 } } }
+    local unknown = { spell = 99, skillNow = 200, learned = true }
+    local cases = { { At(200), "orange" }, { At(226), "yellow" }, { At(231), "green" }, { At(240), "gray" },
+        { red, "red" }, { unknown, "not known" } }
+    local expect = {
+        [0] = { true, true, true, true, true, true },
+        [1] = { true, true, true, false, false, false },
+        [2] = { true, true, false, false, false, false },
+        [3] = { true, false, false, false, false, false },
+    }
+    for want = 0, 3 do
+        for i, case in ipairs(cases) do
+            H.eq(FM.SkillUpPasses(case[1], want), expect[want][i], FM.SKILL_UP_NAMES[want] .. ": " .. case[2])
+        end
+    end
+end)
+
+H.test("skill up: the row tooltip's line names the color, your skill and the next points", function()
+    local FM = H.LoadAddon("addons/ForeverMarket", SKILL_FILES)
+    -- Turtle Scale Gloves (10509): yellow at 200, gray at 220, green at 210
+    local function Text(skill, extra)
+        local craft = { spell = 10509, skillNow = skill, learned = true }
+        for k, v in pairs(extra or {}) do craft[k] = v end
+        return Plain(FM.SkillUpText(craft))
+    end
+    H.eq(Text(190), "Skill up: Orange (your skill 190; yellow at 200, green at 210, gray at 220)", "orange")
+    H.eq(Text(205), "Skill up: Yellow (your skill 205; green at 210, gray at 220)", "yellow")
+    H.eq(Text(215), "Skill up: Green (your skill 215; gray at 220)", "green")
+    H.eq(Text(225), "Skill up: Gray (your skill 225; gray at 220)", "gray")
+    H.eq(Text(180, { learned = false, learn = { { req = 185 } } }),
+        "Skill up: Red (your skill 180; learnable at 185, yellow at 200, green at 210, gray at 220)", "red")
+    H.eq(Text(205, { spell = 99, grayAt = 230 }), "Skill up: not known (your skill 205; gray at 230)", "not known")
+    H.eq(FM.SkillUpText({ spell = 10509 }), nil, "no skill: no line")
+end)
+
+---------------------------------------------------------------- the Craft and Learn tabs
+
+-- The table with Craft rows: one earns, one loses, one has no known profit; each with a color at your skill (bands of
+-- the test: yellow 100, green 110, gray 120)
+local function LoadTable()
+    local FM, env = H.LoadAddon("addons/ForeverMarket", TABLE_FILES)
+    FM.InitializeSavedData()
+    FM.IsExcluded = function() return false end
+    FM.IsFavorite = function() return false end
+    FM.ItemQuality = function(key) return ({ ["700"] = 2, ["701"] = 1, ["702"] = 2, ["710"] = 1, ["711"] = 2 })[key] end
+    FM.SKILL_UP_BANDS = { [7] = 100120 }
+    FM.GetSettings().tableNoOutliers = false
+    local function Craft(key, profit, skill)
+        local cost = 1000
+        return { key = key, craft = { makes = 1, prof = "lw", recipe = "Recipe " .. key, spell = 7, skillNow = skill,
+            learned = true }, learned = true, sell = cost + (profit or 0), usual = 10000, cost = cost, profit = profit,
+            p1g = profit and profit / cost * 10000 or nil, qty = 50, own = 0, sold12 = 10,
+            parts = { { key = "900", n = 1, unit = cost, src = "ah" } } }
+    end
+    FM.trade = { crafts = { Craft("700", 500, 90), Craft("701", -300, 105), Craft("702", nil, 125) } }
+    return FM, env, Craft
+end
+
+local function Keys(FM, tab)
+    local keys = {}
+    for _, r in ipairs(FM.TableRowsOf(tab, "")) do keys[#keys + 1] = r.key end
+    table.sort(keys)
+    return table.concat(keys, ",")
+end
+
+H.test("craft: Is profitable is checked by default and lists only what earns; unchecked, losing crafts too", function()
+    local FM = LoadTable()
+    H.eq(FM.FilterSet("latest").profitable, true, "checked by default")
+    H.eq(Keys(FM, "latest"), "700", "only the craft that earns: today's list")
+    FM.FilterSet("latest").profitable = false
+    H.eq(Keys(FM, "latest"), "700,701,702", "unchecked: the losing craft and the one without a known profit too")
+    local footer = Plain(FM.TableFooterText(3, false, "latest"))
+    H.eq(footer:find("losing crafts too", 1, true) ~= nil, true, "the footer says so: " .. footer)
+    -- the minimum profit of the settings page counts while it is checked
+    FM.FilterSet("latest").profitable = true
+    FM.GetSettings().tableMinProfit = 600
+    H.eq(Keys(FM, "latest"), "", "5s profit is under a minimum of 6s")
+    FM.GetSettings().tableMinProfit = 0
+    H.eq(Keys(FM, "latest"), "700", "no minimum: still only what earns")
+end)
+
+H.test("craft: a loss shows in red, the minus and its numbers; a profit as before", function()
+    local FM = LoadTable()
+    local RED = "|cFFFF5555"
+    H.eq(FM.P1gText(-30000), RED .. "-|r" .. RED .. "3|r|cFFFFD700g|r " .. RED .. "00|r|cFFC7C7CFs|r", "-3g 00s, all red")
+    H.eq(FM.P1gText(-45), RED .. "-|r" .. RED .. "45|r|cFFEDA55Fc|r", "-45c")
+    H.eq(FM.P1gText(12345), "|cFF33FF66+|r1|cFFFFD700g|r 23|cFFC7C7CFs|r", "a profit: green plus, plain numbers")
+end)
+
+H.test("craft: Skill up keeps the recipes of at least its color, with Is profitable on or off", function()
+    local FM = LoadTable()
+    local set = FM.FilterSet("latest")
+    set.profitable = false
+    H.eq(set.skillUp, 0, "Gray by default")
+    H.eq(Keys(FM, "latest"), "700,701,702", "Gray: every craft")
+    set.skillUp = FM.SKILL_UP_YELLOW
+    H.eq(Keys(FM, "latest"), "700,701", "Yellow, Is profitable off: the orange and the yellow craft")
+    local footer = Plain(FM.TableFooterText(2, false, "latest"))
+    H.eq(footer:find("skill up Yellow and up", 1, true) ~= nil, true, "the footer says so: " .. footer)
+    set.skillUp = FM.SKILL_UP_ORANGE
+    H.eq(Keys(FM, "latest"), "700", "Orange: the orange craft alone")
+    set.profitable, set.skillUp = true, FM.SKILL_UP_YELLOW
+    H.eq(Keys(FM, "latest"), "700", "Yellow, Is profitable on: the profitable ones of them")
+end)
+
+H.test("learn: Is profitable is unchecked by default; checked, no recipe whose PPG is 0 or less; its own Rarities", function()
+    local FM, _, Craft = LoadTable()
+    local function Recipe(key, profit)
+        local row = Craft(key, profit, 100)
+        row.learned, row.craft.learned = false, false
+        return row
+    end
+    FM.trade = { learn = { Recipe("710", 400), Recipe("711", -200), Recipe("712", 0.02), Recipe("713", nil) } }
+    H.eq(FM.FilterSet("learn").learnProfitable, false, "unchecked by default")
+    H.eq(Keys(FM, "learn"), "710,711,712,713", "unchecked: today's list, losing ones too")
+    FM.FilterSet("learn").learnProfitable = true
+    H.eq(Keys(FM, "learn"), "710", "checked: only the recipe that earns (a PPG of 0.2c rounds to 0)")
+    local footer = Plain(FM.TableFooterText(1, false, "learn"))
+    H.eq(footer:find("whose craft earns", 1, true) ~= nil, true, "the footer says so: " .. footer)
+    -- Rarities (FRV-290): Common unchecked on Learn hides the recipe that makes a Common item; Craft keeps its own
+    FM.FilterSet("learn").learnProfitable = false
+    H.eq(FM.RARITY_TABS.learn, true, "Learn has Rarities")
+    H.eq(FM.SetTableRarity("learn", 1, false), true, "Common unchecked on Learn")
+    H.eq(Keys(FM, "learn"), "711,712,713", "the Common product's recipe goes, one of no known quality stays")
+    H.eq(FM.TableRaritiesNote("learn"), "  ·  Common hidden", "the footer's note")
+    H.eq(FM.TableRarityOn("latest", 1), true, "Craft keeps its own selection")
+end)

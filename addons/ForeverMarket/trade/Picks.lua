@@ -1559,8 +1559,9 @@ local function EvaluateCraft(c)
         end
         return pick, reason
     end
-    -- Exclude crafting (FRV-209, review round 3): only the units you hold, as a Stock pick
-    if c.stockOnly then return OnlyHeld("crafting is off (Exclude crafting)") end
+    -- Exclude crafting (FRV-209, review round 3) or a recipe under Skill up's color (FRV-291): only the units you hold,
+    -- as a Stock pick
+    if c.stockOnly then return OnlyHeld(c.stockWhy or "crafting is off (Exclude crafting)") end
     local runsMax = math_floor((batch - held) / makes)
     if carry then runsMax = math_ceil(math_max(0, carry.target - crafted) / makes) end
     if want then runsMax = math_ceil(want / makes) end
@@ -2512,6 +2513,16 @@ local function MayWait(row)
     return math_floor(TARGET * row.usual) * (1 - AH_CUT) - unit >= MinUnit(unit)
 end
 
+-- Why a recipe is under the Skill up of Picks' filters (FRV-291): "green at your skill 250 (Skill up: Yellow and up)"
+local function SkillUpWhy(craft)
+    local level, skill = FM.SkillUpLevel(craft)
+    local want = P.filters.skillUp or 0
+    local option = string_format("Skill up: %s%s", FM.SKILL_UP_NAMES[want] or "?", want < 3 and " and up" or "")
+    if level == FM.SKILL_UP_RED then return string_format("not learnable at your skill %d yet (%s)", skill or 0, option) end
+    if not level then return string_format("its skill-up color is not known (%s)", option) end
+    return string_format("%s at your skill %d (%s)", string.lower(FM.SKILL_UP_NAMES[level] or "?"), skill or 0, option)
+end
+
 -- A craft row of the table earns too little per item for a pick now (no known profit, or under your minimum profit per
 -- item of the Picks row, FRV-126)
 local function TooLittle(row)
@@ -2557,6 +2568,15 @@ local function Candidates(out, why)
         elseif P.filters.noCraft then
             -- Exclude crafting keeps what you hold of it (review round 3): a Stock pick lists it, nothing is made or learned
             list[#list + 1] = { kind = "craft", row = row, stockOnly = true }
+        elseif (P.filters.skillUp or 0) > 0 and not FM.SkillUpPasses(row.craft, P.filters.skillUp) then
+            -- Skill up (FRV-291): a recipe under the color chosen makes no craft, wait, learn or level pick; units of it
+            -- you hold can still be a Stock pick, as with Exclude crafting (listing them crafts nothing)
+            local skillWhy = SkillUpWhy(row.craft)
+            if HeldOf(row.key) > 0 then
+                list[#list + 1] = { kind = "craft", row = row, stockOnly = true, stockWhy = skillWhy }
+            else
+                why[row.key] = skillWhy
+            end
         elseif row.learned then
             -- too little now, but listed later at 95% of its usual price it would earn: only a wait can make it a pick
             list[#list + 1] = { kind = "craft", row = row, dipOnly = TooLittle(row) or nil }

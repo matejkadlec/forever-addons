@@ -60,39 +60,43 @@ local rowsCache = nil -- filtered and sorted rows of the current tab
 
 ---------------------------------------------------------------- formatting
 
--- 12345 -> "1g 23s" (no copper from 1g up), "2s 05c", "45c"; colored coin letters
-local function Money(copper, color)
+-- 12345 -> "1g 23s" (no copper from 1g up), "2s 05c", "45c"; colored coin letters; digits: a color for the numbers
+-- (a loss in red, FRV-291: the coin letters reset any color around them)
+local function Money(copper, color, digits)
     if type(copper) ~= "number" then return GREY .. "-|r" end
     copper = math_floor(copper + 0.5)
     local negative = copper < 0
     copper = math_abs(copper)
     local g, s, c = math_floor(copper / 10000), math_floor((copper % 10000) / 100), copper % 100
     local G, S, C = "|cFFFFD700g|r", "|cFFC7C7CFs|r", "|cFFEDA55Fc|r"
+    local open, close = digits or "", digits and "|r" or ""
     local text
     if g > 0 then
-        text = string_format("%d%s %02d%s", g, G, s, S)
+        text = string_format("%s%d%s%s %s%02d%s%s", open, g, close, G, open, s, close, S)
     elseif s > 0 then
-        text = string_format("%d%s %02d%s", s, S, c, C)
+        text = string_format("%s%d%s%s %s%02d%s%s", open, s, close, S, open, c, close, C)
     else
-        text = string_format("%d%s", c, C)
+        text = string_format("%s%d%s%s", open, c, close, C)
     end
     if negative then text = RED .. "-|r" .. text end
     return (color or "") .. text .. (color and "|r" or "")
 end
 FM.MoneyShort = Money
 
--- Profit per 1g: green when it pays, red when it loses
+-- Profit per 1g: green when it pays, red when it loses (the whole number since 1.80, FRV-291: Craft can list losing
+-- crafts)
 local function P1g(value, approx)
     if type(value) ~= "number" then return GREY .. "-|r" end
     if math_abs(value) < 0.5 then value = 0 end -- rounds to 0c: no sign
     local text = Money(value)
     if value < 0 then
-        text = RED .. "-|r" .. Money(-value)
+        text = RED .. "-|r" .. Money(-value, nil, RED)
     elseif value > 0 then
         text = GREEN .. "+|r" .. text
     end
     return text .. (approx and (GREY .. "*|r") or "") -- * = some material prices are estimates
 end
+FM.P1gText = P1g -- for the tests
 
 local function Count(n)
     if type(n) ~= "number" then return GREY .. "-|r" end
@@ -936,6 +940,12 @@ local function BuildRows(tab, lookup)
                 -- Include not learned recipes (Craft only: Learn holds nothing else)
                 if row.learned == false and not filters.learn then keep = false end
                 if keep and prof and row.craft.prof ~= prof then keep = false end
+                -- Skill up (FRV-291): at least the color chosen at your skill now (Gray: every recipe)
+                if keep and (filters.skillUp or 0) > 0 and not FM.SkillUpPasses(row.craft, filters.skillUp) then keep = false end
+            end
+            -- Learn's Is profitable (FRV-290, unchecked by default): only recipes whose craft earns, a PPG of at least 1c
+            if keep and tab.learn and filters.learnProfitable and not (type(row.p1g) == "number" and row.p1g >= 0.5) then
+                keep = false
             end
             -- a recipe still to learn: one way to learn it within "Over skill level" and "Over character level"
             if keep and filters and row.learned == false and row.craft then
@@ -945,15 +955,22 @@ local function BuildRows(tab, lookup)
             -- only crafts can lose money: vendor and AH resell rows are profitable by design
             -- the settings panel's minimum profit per item; 0g 0s 0c is no minimum (FRV-86, the old "Any")
             local minProfit = s.tableMinProfit
-            if keep and type(minProfit) == "number" and minProfit > 0 and not tab.favs and not tab.learn and not tab.picks
+            if keep and tab.crafts then
+                -- Craft's Is profitable (FRV-291, checked by default): a craft earns (at least 1c per item) and at least
+                -- the minimum; unchecked, every craft, losing ones and those without a known profit too
+                local per = filters.profitable ~= false and ProfitPerItem(row)
+                if per == nil or (per and (per < 0.5 or (type(minProfit) == "number" and per < minProfit))) then
+                    keep = false
+                end
+            elseif keep and type(minProfit) == "number" and minProfit > 0 and not tab.favs and not tab.learn and not tab.picks
                 and not tab.upgrades and not tab.sell then
                 local per = ProfitPerItem(row)
                 if not per or per < minProfit then keep = false end
             end
             -- ignored items show only in the Ignored tab (FRV-83), a favorite too
             if keep and not tab.ignored and FM.IsExcluded(row.key) then keep = false end
-            -- Rarities of Craft, Vendor and Flip (FRV-278): the crafted or resold item's quality; Picks applies its own in
-            -- its plan (a pick you set stays)
+            -- Rarities of Craft, Vendor, Flip and Learn (FRV-278, FRV-290): the crafted or resold item's quality; Picks
+            -- applies its own in its plan (a pick you set stays)
             if keep and not tab.picks and FM.TableRarityHidden(tab.id, row.key) then keep = false end
             -- a flip pick hidden just now (FRV-193): gone at once, before the plan made again without it is shown
             if keep and tab.picks and row.hiddenNow then keep = false end
@@ -1097,6 +1114,8 @@ local function RouteLevel(route)
 end
 
 local function LearnLines(craft)
+    -- the reputation line under the name says which faction and standing (FRV-246): no ", needs reputation" then
+    local repShown = FM.RepLine(craft) ~= nil
     for i, route in ipairs(craft.learnAll or craft.learn or {}) do
         if i > 4 then break end
         if route.kind == "ah" then
@@ -1114,7 +1133,7 @@ local function LearnLines(craft)
                 .. RouteLevel(route) .. GREY
             if route.unvisited then text = text .. ", not visited yet (QuestieDB)" end
             if route.limited then text = text .. ", limited stock" end
-            if route.rep then text = text .. ", needs reputation" end
+            if route.rep and not repShown then text = text .. ", needs reputation" end
             Line(route.kind == "trainer" and "Trainer" or "Vendor", text .. "|r")
         end
     end
@@ -1144,14 +1163,43 @@ local function DepNote(row)
         .. GREY .. " per unit; " .. why .. ")|r"
 end
 
+-- The reputation a recipe still to learn asks for and where you stand (FRV-246): the client's own line ("Requires
+-- Timbermaw Hold - Exalted", ITEM_REQ_REPUTATION) with "(you have Honored)", red while you are below it; nil for none
+-- or not known yet (the pattern item not loaded: the next hover reads it)
+function FM.RepLine(craft)
+    local rep = FM.CraftRep and FM.CraftRep(craft)
+    if not rep then return nil end
+    local fmt = ITEM_REQ_REPUTATION
+    if type(fmt) ~= "string" or FM.IsSecret(fmt) or select(2, fmt:gsub("%%s", "")) ~= 2 or fmt:find("%%%d") then
+        fmt = "Requires %s - %s"
+    end
+    local have, hidden = FM.FactionStanding(rep.faction)
+    local you
+    if have then
+        you = "you have " .. FM.StandingName(have)
+    elseif hidden then
+        you = "your standing is not known: expand every header of your Reputation window"
+    else
+        you = "you have no standing yet"
+    end
+    local met = have and have >= rep.standing or false
+    return string_format(fmt, rep.faction, FM.StandingName(rep.standing)) .. " (" .. you .. ")", met
+end
+
 local function CraftTooltip(row, past)
     local craft = row.craft
     if craft.specNeed then
         -- right under the recipe's name: you can't learn it before you choose this specialization (FRV-110)
         Note(string_format("Requires %s specialization", craft.specNeed), RED)
     end
+    -- the reputation its pattern asks for, there too (FRV-246): red while unmet
+    local repLine, repMet = FM.RepLine(craft)
+    if repLine then Note(repLine, not repMet and RED or nil) end
     Note(string_format("%s, %s%s", craft.recipe or "?", craft.profName or craft.prof or "?",
         (craft.makes or 1) > 1 and string_format(", makes %d", craft.makes) or ""), LABEL)
+    -- its skill-up color at your skill now (FRV-291): "Skill up: Yellow (your skill 230; green at 245, gray at 265)"
+    local skillUp = FM.SkillUpText and FM.SkillUpText(craft)
+    if skillUp then Note(skillUp, LABEL) end
     if row.learned == false then
         Header("Learn it")
         LearnLines(craft)
@@ -2145,7 +2193,7 @@ function FM.TextCheck(parent, label, font)
 end
 
 -- Filter row of Picks, Craft, Flip and Learn: "Filters" right of the search box (FRV-89), Rarities right of it on Picks,
--- Craft and Flip (FRV-278; on Vendor right of the search box), then Continent and Zone on Picks and Vendor; the
+-- Craft, Flip and Learn (FRV-278, FRV-290; on Vendor right of the search box), then Continent and Zone on Picks and Vendor; the
 -- profession dropdown and the other buttons line up from Refresh to the left, so nothing floats in the middle
 local function LayoutFilters(f)
     f.filtersButton:ClearAllPoints()
@@ -2327,16 +2375,16 @@ local function StatusText()
 end
 
 -- What of a tab waits for Shift (FRV-186): the elements of the "shift" kind it shows (the search box on every tab,
--- Picks' budget row, Amount inputs and checkboxes, the Rarities dropdown of Picks, Craft, Vendor and Flip (FRV-278), the
--- place dropdowns of Vendor and Picks)
+-- Picks' budget row, Amount inputs and checkboxes, the Rarities dropdown of Picks, Craft, Vendor, Flip and Learn (FRV-278,
+-- FRV-290), the place dropdowns of Vendor and Picks)
 local function ShiftHint(tab)
     -- Upgrades: the search box and the Level boxes, Rarities, Slots and Spec, Upgrade, BIS and Owned (FRV-203, FRV-244)
     -- Favorites and Ignored: the search box and the Marketplace / Gear dropdown (FRV-207), in both views
     if tab.favs then return "  ·  hold Shift over the search box and the dropdown for their tips" end
     if tab.picks or tab.upgrades then return "  ·  hold Shift over inputs, dropdowns and checkboxes for their tips" end
     if tab.sell then return "  ·  hold Shift over inputs and the dropdown for their tips" end -- the post bar (FRV-50)
-    -- Craft and Flip: the search box and Rarities (FRV-278); Learn: the search box alone (FRV-277: no Use global filters)
-    if tab.crafts or tab.id == "flips" then return "  ·  hold Shift over the search box and Rarities for their tips" end
+    -- Craft, Flip and Learn: the search box and Rarities (FRV-278; Learn's since 1.80, FRV-290)
+    if tab.crafts or tab.learn or tab.id == "flips" then return "  ·  hold Shift over the search box and Rarities for their tips" end
     if tab.id == "vendor" then return "  ·  hold Shift over inputs and dropdowns for their tips" end
     return "  ·  hold Shift over the search box for its tip"
 end
@@ -2395,6 +2443,8 @@ local function FooterText(total, short, tab)
         text = text .. (short and "  ·  right-click any row > Favorize this item adds it here"
             or "  ·  right-click any row > Favorize this item adds it here; best use = highest PPG of its tabs")
     elseif tab.crafts then
+        -- Is profitable unchecked (FRV-291): the losing crafts are listed too
+        if FM.TableFilters("latest").profitable == false then text = text .. "  ·  losing crafts too" end
         text = text .. (short and "  ·  5% AH cut, max mat buy keeps 10% profit"
             or string_format("  ·  materials for %d crafts, 5%% AH cut, max mat buy keeps 10%% profit, PPH = profit per craft / (cast time + 0.5s)", FM.TRADE.BATCH))
     elseif tab.id == "vendor" then
@@ -2411,7 +2461,9 @@ local function FooterText(total, short, tab)
         text = text .. (short and "  ·  Underpriced, Buy-out: relist now; Dip: list once the price is back"
             or "  ·  Underpriced, Buy-out: bought and relisted now under what stays; Dip: bought in a dip, listed once the price is back")
     elseif tab.learn then
-        text = text .. "  ·  every recipe you can still learn, losing ones too  ·  7 days = usual prices"
+        -- Is profitable (FRV-290): checked, only the recipes whose craft earns
+        text = text .. (FM.TableFilters("learn").learnProfitable and "  ·  every recipe you can still learn whose craft earns"
+            or "  ·  every recipe you can still learn, losing ones too") .. "  ·  7 days = usual prices"
     elseif tab.sell then
         -- "1-20 of 34 items  ·  your bags; ..." (FRV-50)
         text = text .. (total == 1 and " item" or " items") .. (FM.SellFooterNote and FM.SellFooterNote(short) or "")
@@ -2422,7 +2474,11 @@ local function FooterText(total, short, tab)
         text = text .. (items and (total == 1 and " item" or " items") or (total == 1 and " upgrade" or " upgrades"))
             .. (FM.UpgradesFooterNote and FM.UpgradesFooterNote(short) or "")
     end
-    -- the qualities Rarities hides on Picks, Craft, Vendor and Flip (FRV-278): "  ·  Common hidden", before the hint
+    -- Skill up of Picks and Craft (FRV-291): "  ·  skill up Yellow and up"
+    local skillUp = (tab.picks or tab.crafts) and FM.TableFilters(tab.id).skillUp or 0
+    if skillUp > 0 and FM.SKILL_UP_NAMES then text = text .. "  ·  skill up " .. FM.SKILL_UP_NAMES[skillUp] .. (skillUp < 3 and " and up" or "") end
+    -- the qualities Rarities hides on Picks, Craft, Vendor, Flip and Learn (FRV-278, FRV-290): "  ·  Common hidden",
+    -- before the hint
     return GREY .. text .. FM.TableRaritiesNote(tab.id) .. hint .. "|r"
 end
 -- the footer of the tab shown, or of the tab with that id
@@ -2927,7 +2983,7 @@ Render = function()
     local filterTab = (tab.crafts or tab.picks or tab.learn or tab.id == "flips") and true or false
     frame.filtersButton:SetShown(filterTab)
     if FM.FiltersDialogSync then FM.FiltersDialogSync(filterTab and tab.id or nil) end
-    -- Rarities of Picks, Craft, Vendor and Flip (FRV-278): each tab its own selection
+    -- Rarities of Picks, Craft, Vendor, Flip and Learn (FRV-278, FRV-290): each tab its own selection
     frame.rarities:SetShown(FM.RARITY_TABS[tab.id] and true or false)
     frame.prof:SetShown(filterTab and tab.id ~= "flips") -- the profession: recipes only
     -- the place filter (FRV-99): on Vendor, and on Picks only while vendor flips are on (greyed out, not hidden)
@@ -3392,8 +3448,8 @@ local function CreateTable()
         Render()
     end)
     FilterTip(f.filtersButton, "Filters", "This tab's own filters: recipes to learn and how far above your skill and level, on Picks what the plan leaves out, on Flip whether dip flips show. They change only this tab.", "hover")
-    -- Rarities of Picks, Craft, Vendor and Flip (FRV-278): the Upgrades tab's dropdown (ui/Upgrades.lua), each tab its
-    -- own selection; a change applies at once (Picks plans again)
+    -- Rarities of Picks, Craft, Vendor, Flip and Learn (FRV-278, FRV-290): the Upgrades tab's dropdown (ui/Upgrades.lua),
+    -- each tab its own selection; a change applies at once (Picks plans again)
     f.rarities = FM.RaritiesDropdown(f, function(q) return FM.TableRarityOn(view.tab, q) end, function(q)
         if FM.SetTableRarity(view.tab, q, not FM.TableRarityOn(view.tab, q)) then FM.TableFiltersChanged(view.tab) end
     end, function()

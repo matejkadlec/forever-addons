@@ -2985,3 +2985,79 @@ H.test("price falling today: what stays under 80%, now or in today's scans above
     H.eq(Uncolored(out.pickWhy["500"]), "price falling today: today's scans above its buy were at 70s 0c, 70% of the usual price",
         "the reason")
 end)
+
+-- FRV-291: Skill up of Picks' filters. Rule: a crafting pick (Craft and sell, Craft and wait, Learn, Level for) only of a
+-- recipe of at least the color chosen at your skill now; Gray (the default) is every recipe; vendor and AH flips stay;
+-- units you hold of a recipe under the color stay a Stock pick, as with Exclude crafting. The colors come from
+-- trade/SkillUp.lua (loaded here into the same AddOn) with bands made up for the test: every recipe turns yellow at 100,
+-- green at 110 and gray at 120
+local function SetupSkillUp(skills)
+    local FM, env = Setup(KINDS_BUYERS)
+    for _, file in ipairs({ "trade/SkillUp.lua" }) do
+        local chunk = assert(loadfile("addons/ForeverMarket/" .. file))
+        setfenv(chunk, env)
+        chunk("ForeverMarket", FM)
+    end
+    FM.SKILL_UP_BANDS = { [7] = 100120 }
+    local function SkillCraft(key, skill)
+        local row = Craft(key, 43)
+        row.craft.spell, row.craft.skillNow = 7, skill
+        return row
+    end
+    local rows = {}
+    for key, skill in pairs(skills) do rows[#rows + 1] = SkillCraft(key, skill) end
+    table.sort(rows, function(a, b) return a.key < b.key end)
+    return FM, env, rows
+end
+
+H.test("picks: Skill up Yellow keeps the yellow and orange crafts, the green and gray ones go with their reason, flips stay", function()
+    local skills = { ["100"] = 90, ["101"] = 105, ["102"] = 112, ["103"] = 125 } -- orange, yellow, green, gray
+    local FM, env, rows = SetupSkillUp(skills)
+    for key in pairs(skills) do FM.R().items[key] = { d = Records(27) } end
+    local out, view = AllKinds()
+    out.crafts = rows
+    local picks = Compute(FM, env, out, view)
+    for _, key in ipairs({ "100", "101", "102", "103" }) do
+        H.eq(picks[key] and picks[key].kind, "craft", key .. ": Gray (the default) takes every recipe")
+    end
+    FM.FilterSet("picks").skillUp = FM.SKILL_UP_YELLOW
+    out, view = AllKinds()
+    out.crafts = rows
+    picks = Compute(FM, env, out, view)
+    H.eq(picks["100"] and picks["100"].kind, "craft", "the orange craft stays")
+    H.eq(picks["101"] and picks["101"].kind, "craft", "the yellow craft stays")
+    H.eq(picks["102"], nil, "no green craft")
+    H.eq(picks["103"], nil, "no gray craft")
+    H.eq(out.pickWhy["102"], "green at your skill 112 (Skill up: Yellow and up)", "the green one's reason")
+    H.eq(out.pickWhy["103"], "gray at your skill 125 (Skill up: Yellow and up)", "the gray one's reason")
+    H.eq(picks["104"] and picks["104"].kind, "vendor", "the vendor flip stays")
+    H.eq(picks["105"] and picks["105"].kind, "flip", "the AH flip stays")
+    -- Orange: the orange one alone
+    FM.FilterSet("picks").skillUp = FM.SKILL_UP_ORANGE
+    out, view = AllKinds()
+    out.crafts = rows
+    picks = Compute(FM, env, out, view)
+    H.same({ picks["100"] and picks["100"].kind, picks["101"] }, { "craft", nil }, "Orange: only the orange craft")
+    H.eq(out.pickWhy["101"], "yellow at your skill 105 (Skill up: Orange)", "the yellow one's reason")
+end)
+
+H.test("picks: Skill up leaves out a recipe to learn above your skill, a color not known and keeps a Stock pick of a gray one", function()
+    local FM, env, rows = SetupSkillUp({ ["100"] = 125 }) -- gray
+    FM.FilterSet("picks").skillUp = FM.SKILL_UP_GREEN
+    -- a recipe still to learn at skill 130 while you have 105: red, no Learn or Level for
+    local recipe = LevelRecipe("134", 0, 130)
+    recipe.craft.spell, recipe.craft.skillNow, recipe.craft.learned = 7, 105, false -- as trade/Sources.lua makes it
+    -- a recipe the data does not hold, its color never read: not known
+    local unknown = Craft("135", 43)
+    unknown.craft.spell, unknown.craft.skillNow = 99, 105
+    FM.R().items["135"] = { d = Records(27) }
+    FM.Owned = function(key) if key == "100" then return 30, 30, 30, 30 end return 0, 0, 0 end
+    local out = { crafts = { rows[1], recipe, unknown } }
+    local picks = Compute(FM, env, out)
+    H.eq(picks["134"], nil, "no pick of a recipe you cannot learn yet")
+    H.eq(HasLevel(out, "134"), false, "no Level for either")
+    H.eq(out.pickWhy["134"], "not learnable at your skill 105 yet (Skill up: Green and up)", "its reason")
+    H.eq(out.pickWhy["135"], "its skill-up color is not known (Skill up: Green and up)", "a color not known: no pick")
+    H.eq(picks["100"] and picks["100"].kind, "stock", "the gray craft you hold is still a Stock pick")
+    H.eq(picks["100"].makeStep, nil, "it makes nothing")
+end)

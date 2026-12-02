@@ -8,10 +8,13 @@ local _, FM = ...
 -- again). Opaque, movable, an X; Esc closes it (UISpecialFrames, like the table). It opens where it was last closed
 -- (tableFiltersPos, the screen position of its top left corner), the first time beside the table. A child option is
 -- greyed out while its parent is unchecked. The values live in core/Core.lua (FM.FilterSet, FM.FilterClamp), per
--- character since 1.68 (FRV-228), while the dialog's place stays one for the account.
+-- character since 1.68 (FRV-228), while the dialog's place stays one for the account. Since 1.80 (FRV-291, FRV-290):
+-- "Is profitable" first on Craft (checked by default) and Learn (unchecked), "Skill up" (a dropdown, Gray to Orange)
+-- last on Craft, and on Picks Skill up and Exclude stock for crafting indented under Exclude crafting.
 
 local type = type
 local ipairs = ipairs
+local string_format = string.format
 local tostring = tostring
 local tonumber = tonumber
 local math_floor = math.floor
@@ -24,12 +27,30 @@ local ROW_H = 26
 local INDENT = 18
 local TAB_NAME = { picks = "Picks", latest = "Craft", flips = "Flip", learn = "Learn" }
 local BOX_W = { [2] = 20, [3] = 28 } -- a number box as wide as its digits
+local DROPDOWN_W = 110 -- a dropdown's width (Skill up)
 local COIN = { "|cFFFFD700g|r", "|cFFC7C7CFs|r", "|cFFEDA55Fc|r" }
 
--- The options in order; parent = the option it is indented under, which greys it out while unchecked; box = the digits
--- of its number box; money = a value in gold, silver and copper boxes; craftOnly = it only matters for crafting: greyed
--- out in Picks' dialog while Exclude crafting is checked there (FRV-209)
+-- Skill up's choices (FRV-291): at least this color at your skill now (trade/SkillUp.lua), each in its color
+local function SkillUpChoices()
+    local out = {}
+    for level = 0, 3 do out[#out + 1] = { value = level, text = FM.SkillUpName and FM.SkillUpName(level) or tostring(level) } end
+    return out
+end
+
+local PROFITABLE_TIP = "Only what earns: %s Unchecked%s: %s"
+
+-- The options in order; parent = the option it is indented under, which greys it out while unchecked; under = the
+-- option it is indented under without that (Picks' crafting options under Exclude crafting, FRV-291); box = the digits
+-- of its number box; money = a value in gold, silver and copper boxes; choices = a dropdown of these values;
+-- craftOnly = it only matters for crafting: greyed out in Picks' dialog while Exclude crafting is checked there (FRV-209)
 local OPTIONS = {
+    -- Craft (FRV-291) and Learn (FRV-290): the same words, Craft's checked by default (its list until 1.80), Learn's not
+    { key = "profitable", label = "Is profitable",
+        tip = string_format(PROFITABLE_TIP, "crafts that earn, at least the settings page's minimum profit per item (\"Craft, Vendor and Flip tabs: minimum profit per item\") (default on).",
+            "", "every craft, losing ones too, their PPH and PPG in red: sorted by PPH or PPG the smallest loss comes right after the crafts that earn.") },
+    { key = "learnProfitable", label = "Is profitable",
+        tip = string_format(PROFITABLE_TIP, "recipes whose craft earns, a PPG above 0 at the prices now (default off).",
+            " (default)", "every recipe you can still learn, losing ones too.") },
     { key = "learn", label = "Include not learned recipes", craftOnly = true,
         tip = "Recipes you have not learned yet: the ones you can learn now, and with the options below also those above your level or skill (default on)." },
     { key = "overLevel", parent = "learn", label = "Over character level", craftOnly = true,
@@ -42,6 +63,11 @@ local OPTIONS = {
         tip = "How many skill points above yours a recipe may need (default 10)." },
     { key = "noCraft", label = "Exclude crafting",
         tip = "The plan crafts nothing: no Craft and sell, no Craft and wait, no recipe to learn; their gold goes to the other picks (default off). Crafted items you hold can still be a Stock pick: listing them crafts nothing. While it is checked, the options for crafting are off here." },
+    -- FRV-291: last on Craft; on Picks under Exclude crafting with Exclude stock for crafting, both off while it is checked
+    { key = "skillUp", under = "noCraft", label = "Skill up", choices = SkillUpChoices, craftOnly = true,
+        tip = "Show only recipes that give at least this skill-up chance at your skill now. Gray: every recipe. Orange: every craft is a skill-up, Yellow: usually, Green: sometimes; a recipe you cannot learn yet (red) and one whose color is not known show only with Gray (default Gray). On Picks it limits the crafting picks (Craft and sell, Craft and wait, Learn, Level for); vendor resells and flips stay." },
+    { key = "noStock", under = "noCraft", label = "Exclude stock for crafting", craftOnly = true,
+        tip = "Checked: the plan buys every material, as if your bags and bank were empty (tools you own still count). Unchecked (default): the materials you hold are used first and only the rest is bought; the steps say what comes from your bags. Units of the pick's own item that you hold count either way: the pick makes that many fewer." },
     { key = "noVendor", label = "Exclude vendor flips",
         tip = "The plan buys nothing from vendors to resell on the AH; their gold goes to the other picks (default off)." },
     { key = "noFlip", label = "Exclude AH flips",
@@ -56,8 +82,6 @@ local OPTIONS = {
         tip = "At least this many units listed (default 1; 0 or empty becomes 1)." },
     { key = "listedValue", parent = "noListed", label = "Listed items value threshold", money = true,
         tip = "Listed for at least this much in all, at your listing prices (default 1c; 0g 0s 0c becomes 1c)." },
-    { key = "noStock", label = "Exclude stock for crafting", craftOnly = true,
-        tip = "Checked: the plan buys every material, as if your bags and bank were empty (tools you own still count). Unchecked (default): the materials you hold are used first and only the rest is bought; the steps say what comes from your bags. Units of the pick's own item that you hold count either way: the pick makes that many fewer." },
     { key = "allGold", label = "Gold of all characters",
         tip = "Checked: your gold for the budget is that of all your characters of this realm and faction, this one's now and the others' as last recorded (/fm chars); the % of the Picks row applies to that sum, the cap at your gold too. Their gold has to be mailed to this character before you can spend it: hover the plan's summary for each character's gold. Unchecked (default): this character's gold only. The sniper always spends this character's gold." },
 }
@@ -175,8 +199,8 @@ FM.On("MODIFIER_STATE_CHANGED", function(key)
     end
 end)
 
-local function Tip(frame, opt)
-    FM.TableTip(frame, function(self)
+local function Tip(frame, opt, hook)
+    local function Show(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine(opt.label)
         GameTooltip:AddLine(opt.tip, 1, 1, 1, true)
@@ -185,7 +209,13 @@ local function Tip(frame, opt)
             GameTooltip:AddLine("Off while Exclude crafting is checked: the plan crafts nothing.", 1, 0.82, 0, true)
         end
         GameTooltip:Show()
-    end, "shift") -- the dialog holds only inputs and checkboxes
+    end
+    -- the dialog holds only inputs, checkboxes and a dropdown; a dropdown has scripts of its own: hooked
+    if hook then
+        FM.TableTipHook(frame, Show, "shift")
+    else
+        FM.TableTip(frame, Show, "shift")
+    end
 end
 
 -- A change of one value: into the set the dialog shows, then the table (and the plan) follow
@@ -266,6 +296,32 @@ local function CreateRow(w, opt)
             end
             return width + 10
         end
+    elseif opt.choices then
+        -- a dropdown of values (Skill up, FRV-291): Blizzard's WowStyle1DropdownTemplate, a radio per value
+        row.label = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        row.label:SetText(opt.label)
+        local dd = CreateFrame("DropdownButton", nil, w, "WowStyle1DropdownTemplate")
+        dd:SetWidth(DROPDOWN_W)
+        dd:SetPoint("LEFT", row.label, "RIGHT", 10, 0)
+        if dd.SetupMenu then
+            dd:SetupMenu(function(_, root)
+                local function IsSelected(value) return dialog and dialog.setName and FM.FilterSet(dialog.setName)[opt.key] == value end
+                local function SetSelected(value) Apply(opt.key, value) end
+                for _, c in ipairs(opt.choices()) do root:CreateRadio(c.text, IsSelected, SetSelected, c.value) end
+            end)
+            dd:SetSelectionText(function()
+                local value = dialog and dialog.setName and FM.FilterSet(dialog.setName)[opt.key]
+                for _, c in ipairs(opt.choices()) do
+                    if c.value == value then return c.text end
+                end
+                return tostring(value)
+            end)
+        end
+        Tip(dd, opt, true)
+        -- greyed out by Exclude crafting, its tooltip still says why
+        if dd.SetMotionScriptsWhileDisabled then dd:SetMotionScriptsWhileDisabled(true) end
+        row.dropdown = dd
+        row.width = 10 + DROPDOWN_W + 4
     elseif opt.box then
         row.label = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         row.label:SetText(opt.label)
@@ -299,6 +355,7 @@ local function SetRowShown(row, shown)
     row.label:SetShown(shown)
     if row.check then row.check:SetShown(shown) end
     if row.box then row.box:SetShown(shown) end
+    if row.dropdown then row.dropdown:SetShown(shown) end
     for _, b in ipairs(row.boxes or {}) do
         b:SetShown(shown)
         b.coin:SetShown(shown)
@@ -313,6 +370,10 @@ local function SetRowEnabled(row, on)
         row.label:SetTextColor(v, v, v)
     end
     if row.box then row.box:SetEnabled(on) end
+    if row.dropdown then
+        row.dropdown:SetEnabled(on)
+        row.dropdown:SetAlpha(on and 1 or 0.5)
+    end
     for _, b in ipairs(row.boxes or {}) do
         b:SetEnabled(on)
         b.coin:SetAlpha(on and 1 or 0.5)
@@ -379,8 +440,8 @@ local function Create()
     return w
 end
 
--- The rows of a tab's set: its options, a child whose parent the tab lacks at the top (as Learn's level and skill
--- options)
+-- The rows of a tab's set: its options, a child whose parent (or under) the tab lacks at the top (as Learn's level and
+-- skill options, Craft's Skill up)
 local function Layout(w, tabId, setName)
     w.tabId, w.setName = tabId, setName
     w.title:SetText(TAB_NAME[tabId] .. " filters")
@@ -396,7 +457,9 @@ local function Layout(w, tabId, setName)
             shown[opt.key] = true
             local parent = opt.parent and shown[opt.parent] and opt.parent or nil
             row.parent = parent
-            depth[opt.key] = parent and depth[parent] + 1 or 0
+            -- indented under it: its parent, or the option it sits under without being greyed out by it (FRV-291)
+            local above = parent or (opt.under and shown[opt.under] and opt.under) or nil
+            depth[opt.key] = above and depth[above] + 1 or 0
             row.label:SetText(opt.label)
             if row.check then row.check.Fit() end
             local x = PAD + depth[opt.key] * INDENT
@@ -427,6 +490,8 @@ local function Refresh(w)
         elseif row.boxes then
             local typing = row.boxes[1]:HasFocus() or row.boxes[2]:HasFocus() or row.boxes[3]:HasFocus()
             if not typing then ShowMoney(row, set[key]) end
+        elseif row.dropdown and row.dropdown.GenerateMenu and row.dropdown:IsShown() then
+            row.dropdown:GenerateMenu() -- the selection text of the set shown
         end
         SetRowEnabled(row, on)
     end
