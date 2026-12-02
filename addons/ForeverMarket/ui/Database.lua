@@ -455,11 +455,15 @@ local function HookAH()
     }
     for _, display in pairs(displays) do
         if display and display.HookScript then
-            display:HookScript("OnClick", function(self, button)
+            local function Find(_, button)
                 if button ~= "LeftButton" or not FindClick() then return end
-                local ok, itemKey = pcall(self.GetItemKey, self)
+                local ok, itemKey = pcall(display.GetItemKey, display)
                 if ok and type(itemKey) == "table" then FM.DatabaseFind(itemKey.itemID) end
-            end)
+            end
+            display:HookScript("OnClick", Find)
+            -- its icon passes a click on as a method call (AuctionHouseItemDisplayItemButtonMixin:OnClick), which runs
+            -- no script of the display: hooked too (review round 2 of PR 119); one find per click either way
+            if display.ItemButton and display.ItemButton.HookScript then display.ItemButton:HookScript("OnClick", Find) end
         end
     end
 end

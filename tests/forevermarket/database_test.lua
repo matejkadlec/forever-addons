@@ -282,4 +282,25 @@ H.test("database: the game's modified item click is hooked, after its own handli
     env.GetMouseButtonClicked = function() return "RightButton" end
     env.HandleModifiedItemClick("|Hitem:2592:::|h[Wool Cloth]|h")
     H.same(found, { CLOTH, CHEST }, "a right-click finds nothing")
+
+    -- the AH's own lists, hooked when its UI loads: the browse list, a Buy page's item and its icon (review round 2 of
+    -- PR 119: the icon passes its click on as a method call, no script of the display runs)
+    local function Scripted()
+        local frame = { hooks = {} }
+        function frame:HookScript(name, fn) self.hooks[name] = fn end
+        return frame
+    end
+    local display = Scripted()
+    display.ItemButton = Scripted()
+    function display:GetItemKey() return { itemID = 4234 } end
+    local browse = { OnBrowseResultSelected = function() end }
+    env.AuctionHouseFrame = { BrowseResultsFrame = browse, ItemBuyFrame = { ItemDisplay = display } }
+    env.FireEvent("ADDON_LOADED", "Blizzard_AuctionHouseUI")
+    env.clock = 103
+    browse:OnBrowseResultSelected({ itemKey = { itemID = 2997 } })
+    env.clock = 104
+    display.ItemButton.hooks.OnClick(display.ItemButton, "LeftButton")
+    env.clock = 105
+    display.hooks.OnClick(display, "RightButton")
+    H.same(found, { CLOTH, CHEST, "2997", "4234" }, "the browse list's row and the icon find; a right-click on the item does not")
 end)

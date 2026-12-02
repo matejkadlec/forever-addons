@@ -1910,7 +1910,7 @@ the tab row, in a group of its own; its tooltip says what it holds.
   handling): bags, bank and account bank, chat links (`SetItemRef`), the character window's slots, loot, the profession
   window's product, bag AddOns whose buttons use it (Bagnon); the AH's browse list
   (`AuctionHouseFrame.BrowseResultsFrame:OnBrowseResultSelected`, hooked) and the item at the top of a Buy page (its
-  `ItemDisplay`'s `OnClick`, hooked); the profession window's reagents (their buttons link only on Shift, so each gets
+  `ItemDisplay`'s and its icon's `OnClick`, hooked); the profession window's reagents (their buttons link only on Shift, so each gets
   an `OnMouseUp` hook once, from a hook on `ProfessionsFrame.CraftingPage.SchematicForm:Init`). Inside the marketplace
   Alt+click stays the sticky tooltip and Ctrl+click the recipe. The settings panel's "Ctrl+Alt+click an item: find it
   in the Database tab" (`databaseClick`, on) turns it off. Auctionator's Alt+click (its sell shortcut) needs Ctrl up, so
