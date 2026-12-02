@@ -207,20 +207,6 @@ local function Save(key, kind, rows, full)
     end
     FM.KeepDepth(key, "s")
     FM.dataVersion = FM.dataVersion + 1
-    -- the item's price watch (FRV-145, trade/Watch.lua) on the ladder of others of a full search; a partial one may lack
-    -- the cheapest units
-    if full and FM.WatchOf and FM.WatchOf(key) then
-        local others = {}
-        for _, row in ipairs(rows) do
-            local n = row.owner ~= "@" and row.qty or (row.othersQty or 0)
-            if n > 0 then
-                local unit = FM.UnitPrice(row.qty, row.buyout)
-                others[unit] = (others[unit] or 0) + n
-            end
-        end
-        local ok, err = pcall(FM.WatchSearched, key, FM.SortedLevels(others))
-        if not ok and geterrorhandler then geterrorhandler()(err) end
-    end
 end
 
 -- The listings of others of a full search (FRV-214): FM.live[key], newest first; a partial result may lack the
@@ -255,6 +241,12 @@ local function Live(key, rows, full, kind)
     end
     FM.livePartial[key] = nil
     FM.live[key] = entry
+    -- the item's price watch (FRV-145, trade/Watch.lua) on the ladder of others of every full search, also the sniper's
+    -- searches that are logged only once per 10 minutes (FRV-149); a partial one may lack the cheapest units
+    if FM.WatchOf and FM.WatchOf(key) then
+        local ok, err = pcall(FM.WatchSearched, key, entry.ladder)
+        if not ok and geterrorhandler then geterrorhandler()(err) end
+    end
     if FM.FlipCheckAnswered then FM.FlipCheckAnswered(key) end
     if FM.FlipSearched then FM.FlipSearched(key) end
     if FM.SellSearched then FM.SellSearched(key) end -- the Sell tab prices the item from it (FRV-50, ui/Sell.lua)

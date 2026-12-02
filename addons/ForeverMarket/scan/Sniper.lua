@@ -248,6 +248,26 @@ local function Paused(key)
 end
 FM.SnipePaused = Paused
 
+-- How the sniper holds an item for its price watch (FRV-149, trade/Watch.lua silences Drops to): "done" and the units
+-- it bought once its "buy at most" is reached (in the list, not paused), "sniped" while it snipes it (in the list, not
+-- paused, not done, the sniper switched on), "paused" while it is paused in the window, nil when it is not in the list
+function FM.SnipeHold(key)
+    if not FM.IsSniped(key) then return nil end
+    if Paused(key) then return "paused" end
+    local left = Left(key)
+    if left ~= nil and left <= 0 then
+        local saved = FM.SnipeSaved(key)
+        return "done", saved and math_max(0, math_floor(tonumber(saved.got) or 0)) or 0
+    end
+    if FM.SniperEnabled and not FM.SniperEnabled() then return nil end
+    return "sniped"
+end
+
+-- A watched item's snipe started, paused, resumed or left the list: its price watch shows its state at once (FRV-149)
+local function WatchFollows(key)
+    if FM.WatchChanged and FM.Watched and FM.Watched(key) then FM.WatchChanged() end
+end
+
 ---------------------------------------------------------------- the picks an item is sniped for (FRV-143)
 
 -- The id of a traced pick in saved.picks (FRV-169): the pick's key and the character that sent it (item keys start
@@ -721,6 +741,7 @@ function FM.SnipeRemove(key)
     if not s then return end
     Remove(s, key)
     Refresh()
+    WatchFollows(key)
 end
 
 -- Whether a listed item goes with the window's Clear done / Clear paused / Clear all (FRV-223): "done" = its Bought now
@@ -752,7 +773,10 @@ function FM.SnipeClear(which)
     local n = 0
     for i = #s.list, 1, -1 do
         local key = s.list[i]
-        if Clears(key, which) and Remove(s, key) then n = n + 1 end
+        if Clears(key, which) and Remove(s, key) then
+            n = n + 1
+            WatchFollows(key)
+        end
     end
     Refresh()
     return n
@@ -773,6 +797,7 @@ function FM.SnipeSetPaused(key, on)
         EvaluateHeld(key)
     end
     Refresh()
+    WatchFollows(key)
     return true
 end
 
@@ -904,6 +929,7 @@ function FM.SnipeFromTable(key, price, units, mode, trace)
         FM.Print("Sniping " .. Describe(key, added, restarted[key], how) .. (trace and trace.name and (" for " .. trace.name) or ""))
     end
     OpenAt(key)
+    WatchFollows(key)
     return true
 end
 

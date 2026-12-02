@@ -164,8 +164,23 @@ local function ValueOf(settingKey)
     return tonumber(FM.GetSettings()[settingKey]) or tonumber(FM.DEFAULTS[settingKey]) or 0
 end
 
--- The settings of the Watchlist section (FRV-145): no input of the picks plan; its Defaults button resets them
-local WATCH_KEYS = { "watchChat", "watchMinUnits", "watchChangePct", "watchQuietMin" }
+-- The settings of the Watchlist section (FRV-145, FRV-147): no input of the picks plan; its Defaults button resets them
+local WATCH_KEYS = { "watchChat", "watchText", "watchSound", "watchSoundKit", "watchFlash", "watchMinUnits",
+    "watchChangePct", "watchQuietMin" }
+-- How a met watch says so (FRV-147, ui/WatchAlert.lua): one checkbox each, the sound with its dropdown and play button
+local WATCH_CHANNELS = {
+    { key = "watchChat", name = "WatchChat", label = "Chat line when a watch is met",
+        tip = "One chat line when a check (a deep scan, a feed import, a search of the item) finds price watches met: the items, their prices (a click opens the history), their conditions and where the prices come from. Off: no line, the Watchlist tab still shows them met (default on)." },
+    { key = "watchText", name = "WatchText", label = "Text on the screen",
+        tip = "The chat line's summary in a box in the middle of the screen for about 6 seconds, under Camp Features' alerts; it takes no clicks (default on)." },
+    { key = "watchSound", name = "WatchSound", label = "Sound", sound = true,
+        tip = "One sound per check, however many watches it finds met; pick it in the list, the play button plays it. The default is the game clock's alarm, so it never sounds like the sniper's ping or coin (default on)." },
+    { key = "watchFlash", name = "WatchFlash", label = "Flash the taskbar icon",
+        tip = "The game's icon in the taskbar flashes when a watch is met while the game is in the background, for a deep scan you left running at the AH (default off)." },
+}
+local WATCH_CHANNELS_NOTE = "Once per check; held back in combat and after a loading screen."
+local SOUND_MENU_HEIGHT = 400 -- the sound list scrolls (the game has about 900 sounds)
+local HOVER_PREVIEW_DELAY = 0.35 -- resting the mouse on a sound plays it after this long
 local WATCH_KEY = {}
 for _, key in ipairs(WATCH_KEYS) do WATCH_KEY[key] = true end
 
@@ -268,6 +283,7 @@ local PRIORITY_TIPS = {
 local PRIORITY_CHOICES_TIP = "Standard (default): like the game's own windows, the one you click comes to the front, so a click on the Auction House puts this window behind it. Above vanilla: always above the game's windows. Above anything: above everything but menus and tooltips; only a window with the same setting can be above it."
 local PRIORITY_NOTE = "Same priority: the window you clicked last is on top."
 local dropdowns = {}
+local soundDropdown -- the sound of a met price watch (FRV-147): its text is set by Refresh, not by the menu
 
 -- Blizzard's dropdown (WowStyle1DropdownTemplate, as the market table's) right of the label; a choice is saved and
 -- plans the picks again at once
@@ -379,6 +395,10 @@ local function Refresh()
     for _, dd in ipairs(dropdowns) do
         if dd.GenerateMenu then dd:GenerateMenu() end
     end
+    -- the sound list shows the saved choice (FRV-147; not generated again: it holds every sound of the game)
+    if soundDropdown and soundDropdown.OverrideText and FM.WatchSoundName then
+        soundDropdown:OverrideText(FM.WatchSoundName(FM.WatchSoundKit(settings.watchSoundKit)))
+    end
     for _, d in ipairs(dependents) do ShowEnabled(d, settings) end
     if infoText and FM.realm then
         local r = FM.realm
@@ -452,6 +472,69 @@ local function ScopeDropdown()
     dd:HookScript("OnLeave", function() GameTooltip:Hide() end)
     dropdowns[#dropdowns + 1] = dd
     return dd
+end
+
+-- The sound of a met price watch (FRV-147): Blizzard's dropdown of every SOUNDKIT sound A-Z (ui/WatchAlert.lua
+-- FM.WatchSoundList, as ForeverCampFeatures' list), scrolling; picking one saves and plays it, resting the mouse on one
+-- plays it after a moment; the play button plays the one chosen. Greyed while Sound is off. Its text is the saved
+-- choice (a key the client no longer has shows and plays the default)
+local function WatchSoundControls(check)
+    local dd = CreateFrame("DropdownButton", nil, panel, "WowStyle1DropdownTemplate")
+    dd:SetWidth(220)
+    dd:SetPoint("LEFT", check.Text, "RIGHT", 12, 0)
+    if dd.SetupMenu and FM.WatchSoundList then
+        local hoverTimer
+        local function CancelHover()
+            if hoverTimer then
+                hoverTimer:Cancel()
+                hoverTimer = nil
+            end
+        end
+        local function IsSelected(key) return FM.WatchSoundKit(FM.GetSettings().watchSoundKit) == key end
+        local function SetSelected(key)
+            CancelHover()
+            FM.GetSettings().watchSoundKit = key
+            FM.WatchPreviewSound(key)
+            if dd.OverrideText then dd:OverrideText(FM.WatchSoundName(key)) end
+        end
+        local function OnEnter(_, description)
+            CancelHover()
+            local key = description:GetData()
+            if C_Timer and C_Timer.NewTimer then
+                hoverTimer = C_Timer.NewTimer(HOVER_PREVIEW_DELAY, function()
+                    hoverTimer = nil
+                    FM.WatchPreviewSound(key)
+                end)
+            end
+        end
+        dd:SetupMenu(function(_, root)
+            for _, sound in ipairs(FM.WatchSoundList()) do
+                local radio = root:CreateRadio(sound.name, IsSelected, SetSelected, sound.key)
+                radio:SetOnEnter(OnEnter)
+                radio:SetOnLeave(CancelHover)
+            end
+            root:SetScrollMode(SOUND_MENU_HEIGHT)
+        end)
+    end
+    -- the play button: the spellbook's next page arrow, as Camp Features' and the sniper's resume button
+    local play = CreateFrame("Button", nil, panel)
+    play:SetSize(24, 24)
+    play:SetPoint("LEFT", dd, "RIGHT", 6, 0)
+    play:SetNormalTexture("Interface\\Buttons\\UI-SpellbookIcon-NextPage-Up")
+    play:SetPushedTexture("Interface\\Buttons\\UI-SpellbookIcon-NextPage-Down")
+    play:SetDisabledTexture("Interface\\Buttons\\UI-SpellbookIcon-NextPage-Disabled")
+    play:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+    play:SetScript("OnClick", function()
+        if FM.WatchPreviewSound then FM.WatchPreviewSound(FM.GetSettings().watchSoundKit) end
+    end)
+    play:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine("Play the sound")
+        GameTooltip:Show()
+    end)
+    play:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    dependents[#dependents + 1] = { controls = { dd, play }, part = "market", parent = "watchSound" }
+    soundDropdown = dd
 end
 
 function FM.RegisterSettingsPanel()
@@ -609,21 +692,44 @@ function FM.RegisterSettingsPanel()
         if FM.WatchChanged then FM.WatchChanged() end
     end)
     dependents[#dependents + 1] = { controls = { watchDefaults }, label = watchHeader, part = "market" }
-    y = y - 22
-    local chatLabel = "Chat line when a watch is met"
-    local chat = CreateFrame("CheckButton", "ForeverMarketOptionWatchChat", panel, "UICheckButtonTemplate")
-    chat:SetSize(26, 26)
-    chat:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, y)
-    chat.Text:SetFontObject("GameFontHighlight")
-    chat.Text:SetText(chatLabel)
-    chat.settingKey = "watchChat"
-    chat:SetScript("OnClick", function(self)
-        FM.GetSettings().watchChat = self:GetChecked() and true or false
+    -- Test (FRV-147): a sample notification with the settings as they are, at once
+    local watchTest = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    watchTest:SetSize(90, 22)
+    watchTest:SetPoint("LEFT", watchDefaults, "RIGHT", 8, 0)
+    watchTest:SetText("Test")
+    watchTest:SetScript("OnClick", function() if FM.WatchTest then FM.WatchTest() end end)
+    watchTest:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine("Test")
+        GameTooltip:AddLine("Shows a sample notification of a met price watch with the settings below: the chat line, the text on the screen, the sound and the flash, each where it is on.", 1, 1, 1, true)
+        GameTooltip:Show()
     end)
-    CheckTip(chat, chatLabel, "One chat line when a check (a deep scan, a feed import, a search of the item) finds price watches met: the items, their prices (a click opens the history), their conditions and where the prices come from; held back in combat and after a loading screen. Off: no line, the Watchlist tab still shows them met (default on).")
-    checkboxes[#checkboxes + 1] = chat
-    dependents[#dependents + 1] = { controls = { chat }, part = "market", checkbox = true }
-    y = y - 30
+    watchTest:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    dependents[#dependents + 1] = { controls = { watchTest }, part = "market" }
+    local channelsNote = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    channelsNote:SetPoint("LEFT", watchTest, "RIGHT", 12, 0)
+    channelsNote:SetText(WATCH_CHANNELS_NOTE)
+    y = y - 22
+    -- the channels (FRV-147): the chat line of FRV-145, the text on the screen, the sound with its list and play
+    -- button, the taskbar flash; each applies at once
+    for _, def in ipairs(WATCH_CHANNELS) do
+        local check = CreateFrame("CheckButton", "ForeverMarketOption" .. def.name, panel, "UICheckButtonTemplate")
+        check:SetSize(26, 26)
+        check:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, y)
+        check.Text:SetFontObject("GameFontHighlight")
+        check.Text:SetText(def.label)
+        check.settingKey = def.key
+        check:SetScript("OnClick", function(self)
+            FM.GetSettings()[self.settingKey] = self:GetChecked() and true or false
+            Refresh() -- the sound's list and play button follow its checkbox
+        end)
+        CheckTip(check, def.label, def.tip)
+        checkboxes[#checkboxes + 1] = check
+        dependents[#dependents + 1] = { controls = { check }, part = "market", checkbox = true }
+        if def.sound then WatchSoundControls(check) end
+        y = y - CHECK_PITCH
+    end
+    y = y - 4
     InputRow("A new watch: min. units", PercentInput, "watchMinUnits", "", "market")
     InputRow("A new watch: changes by", PercentInput, "watchChangePct", nil, "market")
     InputRow("Quiet time: at most one notification per watch in", PercentInput, "watchQuietMin", " minutes", "market")

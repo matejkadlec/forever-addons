@@ -198,9 +198,9 @@ end
 -- choice is saved (it survives a /reload with the saved variables) and plans the picks again at once
 H.test("settings panel: the two logic dropdowns save their choice and plan the picks again", function()
     local FM, boxes, plans = Load(nil)
-    -- the window priority dropdowns (FRV-219) share the logic dropdowns' rows: Marketplace, Invest, Sniper, Profit; the
-    -- Settings scope (FRV-254) is made last
-    H.eq(#boxes.dropdowns, 5, "five dropdowns")
+    -- the window priority dropdowns (FRV-219) share the logic dropdowns' rows: Marketplace, Invest, Sniper, Profit;
+    -- then the price watch's sound (FRV-147); the Settings scope (FRV-254) is made last
+    H.eq(#boxes.dropdowns, 6, "six dropdowns")
     local invest, profit = Radios(boxes.dropdowns[2]), Radios(boxes.dropdowns[4])
     H.same({ invest[1].text, invest[2].text }, { "Either must apply", "Both must apply" }, "the choices")
     H.same({ invest[1].IsSelected(invest[1].value), invest[2].IsSelected(invest[2].value) }, { false, true },
@@ -334,7 +334,7 @@ end)
 -- FRV-254: the grey note "saved per character" is gone; a dropdown Settings scope, All characters by default
 H.test("settings panel: Settings scope offers All characters and This character, All characters by default", function()
     local _, boxes = Load(nil)
-    local scope = Radios(boxes.dropdowns[5])
+    local scope = Radios(boxes.dropdowns[6])
     H.same({ scope[1].text, scope[2].text }, { "All characters", "This character" }, "the choices")
     H.same({ scope[1].IsSelected(scope[1].value), scope[2].IsSelected(scope[2].value) }, { true, false }, "All characters by default")
     local source = io.open("addons/ForeverMarket/ui/SettingsPanel.lua"):read("*a")
@@ -372,6 +372,47 @@ H.test("settings panel: the Watchlist section shows its defaults, clamps, plans 
     H.same({ s.watchChat, s.watchMinUnits, s.watchChangePct, s.watchQuietMin }, { true, 1, 10, 60 }, "the four back to their defaults")
     H.eq(Shown(boxes, 8, 10), "1 10 60", "shown")
     H.eq(Shown(boxes), "0 0 1 25 2 2 8", "the market's inputs untouched")
+end)
+
+-- FRV-147: how a met watch says so: "Chat line when a watch is met", "Text on the screen", "Sound" (with the list of
+-- the game's sounds and a play button, greyed while Sound is off) and "Flash the taskbar icon"; a fresh install has the
+-- first three on and the flash off; each checkbox applies at once; Defaults resets them and the sound; Test shows a
+-- sample
+H.test("settings panel: the Watchlist section's text, sound and flash options, their defaults, Defaults and Test", function()
+    local FM, boxes = Load(nil)
+    local text, sound, flash = CheckOf(boxes, "watchText"), CheckOf(boxes, "watchSound"), CheckOf(boxes, "watchFlash")
+    H.same({ CheckOf(boxes, "watchChat"):GetChecked(), text:GetChecked(), sound:GetChecked(), flash:GetChecked() },
+        { true, true, true, false }, "chat line, text and sound on, flash off")
+    H.same({ text.Text:GetText(), sound.Text:GetText(), flash.Text:GetText() },
+        { "Text on the screen", "Sound", "Flash the taskbar icon" }, "their labels")
+    H.eq(FM.GetSettings().watchSoundKit, "ALARM_CLOCK_WARNING_2", "the game clock's alarm by default")
+    local list = boxes.dropdowns[5]
+    H.eq(list.enabled, true, "the sound list enabled")
+    sound:SetChecked(false)
+    sound.scripts.OnClick(sound)
+    H.eq(FM.GetSettings().watchSound, false, "Sound off")
+    H.eq(list.enabled, false, "its list greyed at once")
+    flash:SetChecked(true)
+    flash.scripts.OnClick(flash)
+    text:SetChecked(false)
+    text.scripts.OnClick(text)
+    H.same({ FM.GetSettings().watchFlash, FM.GetSettings().watchText }, { true, false }, "flash on, text off")
+    FM.GetSettings().watchSoundKit = "RAID_WARNING"
+    local defaults, test
+    for _, b in ipairs(boxes.buttons) do
+        if b.text == "Defaults" then defaults = b end
+        if b.text == "Test" then test = b end
+    end
+    defaults.scripts.OnClick(defaults)
+    local s = FM.GetSettings()
+    H.same({ s.watchChat, s.watchText, s.watchSound, s.watchSoundKit, s.watchFlash },
+        { true, true, true, "ALARM_CLOCK_WARNING_2", false }, "Defaults: chat line, text and sound on, the alarm, flash off")
+    H.same({ text:GetChecked(), sound:GetChecked(), flash:GetChecked(), list.enabled }, { true, true, false, true }, "shown")
+    local tested = 0
+    FM.WatchTest = function() tested = tested + 1 end
+    H.eq(test ~= nil, true, "a Test button")
+    test.scripts.OnClick(test)
+    H.eq(tested, 1, "Test shows a sample notification")
 end)
 
 H.test("settings panel: the page scrolls, its content on the scroll child of the canvas", function()
