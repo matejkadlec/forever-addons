@@ -282,7 +282,9 @@ function FM.DatabaseTooltipLines(tip, row)
     else
         Note("Not seen listed in the last 60 days.")
     end
-    local have, sellable = FM.OwnedCount and FM.OwnedCount(row.key)
+    -- both values: inside "and" a call gives only its first one
+    local have, sellable
+    if FM.OwnedCount then have, sellable = FM.OwnedCount(row.key) end
     if type(have) == "number" and have > 0 then
         tip:AddLine(" ")
         Line("You have", FM.FormatCount(have) .. GREY .. "  bags and bank" ..

@@ -175,6 +175,11 @@ H.test("database: every item with data is a row, ignored ones too, found by name
     H.eq(Plain(cols[2].text(ring)), "?", "a level not known yet")
     H.eq(Plain(cols[7].text(cloth)), "260 (20)", "On AH with yours in brackets")
     H.eq(Plain(cols[12].text(cloth)), "2h", "last seen 2 hours ago")
+    -- the tooltip's You have names the soulbound units (review round 1 of PR 119: the second value was cut off)
+    FM.OwnedCount = function() return 37, 30 end
+    local lines = {}
+    FM.DatabaseTooltipLines({ AddLine = function(_, text) lines[#lines + 1] = Plain(text) end }, cloth)
+    H.eq(lines[#lines], "You have:  37  bags and bank, 7 soulbound", "the last line: what you have, 7 of it soulbound")
 end)
 
 H.test("database: Rarities and Level filter, an unknown quality or level stays; the sort is kept while you type", function()
