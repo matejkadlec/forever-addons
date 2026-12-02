@@ -92,8 +92,9 @@ local function ShowPeriod(owner, p, mode)
     local tip = Tooltip()
     tip:SetOwner(owner, "ANCHOR_CURSOR")
     tip:AddLine(PeriodTitle(p, mode), 1, 1, 1)
-    -- "+80g 93s 55c since 11/15/2026" in the corner, with room for it next to the date
-    tip.corner:SetText(Signed(p.value, true) .. " since " .. date("%m/%d/%Y", series.since or p.from))
+    -- "+80g 93s 55c since 11/15/2026" in the corner, with room for it next to the date: the AH result since the start
+    -- of tracking, also when the range shown starts later (series.before, FRV-284), the base of the dot's percent
+    tip.corner:SetText(Signed((series.before or 0) + p.value, true) .. " since " .. date("%m/%d/%Y", series.since or p.from))
     tip:SetMinimumWidth(math_ceil(tip.TextLeft1:GetStringWidth() + tip.corner:GetStringWidth() + 40))
     local c = ChangeColor(p.change)
     tip:AddLine(Signed(p.change) .. Percent(p.pct), c[1], c[2], c[3])

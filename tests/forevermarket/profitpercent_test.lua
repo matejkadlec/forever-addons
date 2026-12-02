@@ -113,3 +113,28 @@ H.test("profit percent: the series sets each dot against the result before it, D
     end
     H.eq(env.clock, NOW, "the clock did not move")
 end)
+
+-- Review round 2 of PR 119: Daily shows 30 dots; once tracking is older, the AH result before the first dot shown
+-- (series.before) is the base of its percent and part of the corner's amount, so the % never restarts with the range
+H.test("profit percent: a range that starts after tracking sets its dots against the whole AH result before them", function()
+    local FM, env, r = Session()
+    Sale(FM, r, NOW - 40 * DAY, "Old Sword", 100000)  -- before the 30 days shown
+    Sale(FM, r, NOW - 35 * DAY, "Old Shield", 50000)
+    Sale(FM, r, NOW - 29 * DAY, "Old Helm", 20000)    -- the first day shown
+    Sale(FM, r, NOW - 5 * DAY, "Old Boots", 30000)
+    local series = FM.PerfSeries("day", NOW, "char")
+    H.eq(#series.periods, 30, "thirty dots")
+    H.eq(series.before, 150000, "the AH result before them: 15g")
+    local first = series.periods[1]
+    H.same({ first.change, first.value }, { 20000, 20000 }, "the first dot shown: its change, the values count from it")
+    H.eq(FM.PerfPercentText(first.pct), "+13%", "2g on the 15g before it, not \"no %\"")
+    H.eq(FM.PerfPercentText(DotAt(series, NOW - 5 * DAY).pct), "+18%", "3g on the 17g before it")
+    H.eq(series.since > NOW - 40 * DAY - 120 and series.since <= NOW - 40 * DAY, true,
+        "the corner counts since the start of tracking: the first sale's mail (its minute)")
+    H.eq(series.before + series.periods[#series.periods].value, 200000, "the corner's amount at the last dot: all 20g")
+    H.eq(series.change, 50000, "the header: the AH result over the days shown")
+    -- Weekly (26 weeks) and Monthly (12 months) hold all of it: nothing before them
+    H.eq(FM.PerfSeries("week", NOW, "char").before, 0, "Weekly: the range holds all of tracking")
+    H.eq(FM.PerfSeries("month", NOW, "char").before, 0, "Monthly too")
+    H.eq(env.clock, NOW, "the clock did not move")
+end)

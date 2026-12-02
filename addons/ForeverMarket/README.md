@@ -2376,9 +2376,12 @@ Monday). Only the AH counts: loot, quests, vendors, trainers, repairs and flight
   line goes under it.
 * Hover a dot: the date (`11/18/2026`, `Week of 11/16/2026`, `November 2026`) with the AH result up to that dot in
   small grey text in the top right corner, `+80g 93s 55c since 11/15/2026` (the start of tracking: your first reading
-  or AH money, or the first dot's start when the range begins later; the graph has its own tooltip for that), the
+  or AH money; since 1.84.3 also when the range shown begins later, the AH result before its first dot counted in,
+  where until then it counted from the first dot's start; the graph has its own tooltip for that), the
   change and its % (1.83, FRV-284: the change against the AH result before the dot, the grey amount less the change:
-  +18g 59s on 206g 40s = +9.0%; none where that result is 0 or less, so the first dot shows its change alone; until
+  +18g 59s on 206g 40s = +9.0%; the result before the range shown counts too, so a Daily range that starts after
+  tracking began still gives its first dot a %, review round 2 of PR 119; none where that result is 0 or less, so
+  the first dot of tracking shows its change alone; until
   1.82 the % was of the dot's capital, all that was spent on the AH by its end plus the result before, which read
   +0.9% for the same day), then the top 3 of **Sold** (sale invoices, after the cut), **Bought** (commodity purchases and won auctions) and
   **Real losses** (one list, largest first); hold **Shift** for all of their items. Expired auctions show only as

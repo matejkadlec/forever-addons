@@ -35,6 +35,7 @@ local math_abs = math.abs
 local table_sort = table.sort
 local table_insert = table.insert
 
+local MAX_PERIODS = 5000 -- the periods back to the start of tracking, a bound only (a Daily of 13 years)
 local MODES = {
     day = { label = "Daily", count = 30 },
     week = { label = "Weekly", count = 26 },
@@ -465,13 +466,15 @@ local function Build(r, char, mode, now)
     end
     series.flows = flows
 
-    -- the periods back from now, starting with the one of the first AH money or reading
+    -- the periods back from now, starting with the one of the first AH money or reading: all of them, also those
+    -- before the range shown, whose AH result is the base of the first dot's percent (FRV-284, review round 2 of PR
+    -- 119); only the last MODES[mode].count stay (the end of Build). At most MAX_PERIODS, a bound only
     local firstT = flows[1] and flows[1][1]
     if earliest and (not firstT or earliest < firstT) then firstT = earliest end
     firstT = firstT or now
     local starts = {}
     local s = Start(mode, now)
-    for _ = 1, MODES[mode].count do
+    for _ = 1, MAX_PERIODS do
         table_insert(starts, 1, s)
         if s <= firstT then break end
         s = Start(mode, s - 1)
@@ -485,7 +488,7 @@ local function Build(r, char, mode, now)
     end
     local from = periods[1].from
     series.startFlow, series.startGold = FlowAt(flows, from), GoldAt(golds, from)
-    -- what the values count from: the start of tracking, or of the first dot when the range starts later
+    -- the start of tracking: the dots' tooltips give the AH result since then (series.before + the dot's value)
     series.since = math_max(firstT, from)
 
     -- which period a moment is in
@@ -608,6 +611,24 @@ local function Build(r, char, mode, now)
                 if deposit and deposit >= 1 then AddLoss(p, "deposit", name, qty, deposit) end
             end
         end
+    end
+    -- the range shown: the last MODES[mode].count periods; the AH result of those before it is series.before (0 while
+    -- the range holds all of tracking), the values count from the first dot shown
+    local count = MODES[mode].count
+    series.before = 0
+    if #periods > count then
+        local prevFlow = series.startFlow
+        local drop = #periods - count
+        for i = 1, drop do
+            local p = periods[i]
+            series.before = series.before + (p.flow - prevFlow) + p.heldDelta
+            prevFlow = p.flow
+        end
+        local kept = {}
+        for i = drop + 1, #periods do kept[#kept + 1] = periods[i] end
+        periods = kept
+        series.periods = kept
+        series.startFlow, series.startGold = prevFlow, GoldAt(golds, kept[1].from)
     end
     for _, p in ipairs(periods) do
         p.sold, p.bought, p.expired = Sorted(p.sold), Sorted(p.bought), Sorted(p.expired)
@@ -775,12 +796,13 @@ function FM.PerfSeries(modeId, now, scope)
     -- whose it is, and whether what is held was read right now or is the last saved reading (heldT: when)
     series.char, series.live, series.heldT = char, liveGold ~= nil, (not liveGold) and series.lastT or nil
     -- change against the end of the period before (the first: against its start); the percent is that change against
-    -- the AH result before the dot (FRV-284: the grey "since" amount less the change), none where that is 0 or less
+    -- the AH result before the dot since the start of tracking (FRV-284: the grey "since" amount less the change; the
+    -- result before the range shown, series.before, counts too), none where that is 0 or less
     local prevFlow = series.startFlow
     local value = 0
     for _, p in ipairs(periods) do
         p.change = (p.flow - prevFlow) + p.heldDelta + (p == last and liveStep or 0)
-        p.pct = FM.PerfPercent(p.change, value)
+        p.pct = FM.PerfPercent(p.change, (series.before or 0) + value)
         value = value + p.change
         p.value = value
         prevFlow = p.flow
