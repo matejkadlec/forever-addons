@@ -60,8 +60,11 @@ local function TypeOf(id)
     if not (id and C_Item and C_Item.GetItemInfoInstant) then return nil, nil end
     local ok, _, itemType, subType, equipLoc, _, classID = pcall(C_Item.GetItemInfoInstant, id)
     if not ok or type(itemType) ~= "string" or FM.IsSecret(itemType) then return nil, nil end
-    local slot = type(equipLoc) == "string" and equipLoc ~= "" and not FM.IsSecret(equipLoc) and FM.UpgradeSlotName
-        and FM.UpgradeSlotName(equipLoc) or nil
+    -- a slot only for gear (weapons 2, armor 4: FM.IsGear's classes); anything else may carry the client's
+    -- "INVTYPE_NON_EQUIP_IGNORE" (review round 4 of PR 119), never a slot
+    local gear = (classID == 2 or classID == 4) and type(equipLoc) == "string" and equipLoc ~= ""
+        and not FM.IsSecret(equipLoc) and not equipLoc:find("^INVTYPE_NON_EQUIP")
+    local slot = gear and FM.UpgradeSlotName and FM.UpgradeSlotName(equipLoc) or nil
     subType = (type(subType) == "string" and subType ~= "" and not FM.IsSecret(subType)) and subType or nil
     local short
     if classID == 2 then

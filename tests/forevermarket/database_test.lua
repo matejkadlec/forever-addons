@@ -24,7 +24,7 @@ local NAMES = { [CLOTH] = "Wool Cloth", [BOLT] = "Bolt of Woolen Cloth", [CHEST]
 -- what the client knows: quality, required level (nil: not loaded), vendor price, type, subtype, slot, class
 local ITEMS = {
     [CLOTH] = { 1, 1, 33, "Tradeskill", "Cloth", "", 7 },
-    [BOLT] = { 1, 1, 100, "Tradeskill", "Cloth", "", 7 },
+    [BOLT] = { 1, 1, 100, "Tradeskill", "Cloth", "INVTYPE_NON_EQUIP_IGNORE", 7 }, -- the client's token for none
     [CHEST] = { 2, 25, 1840, "Armor", "Leather", "INVTYPE_CHEST", 4 },
     [RING] = { 4, nil, nil, "Armor", "Miscellaneous", "INVTYPE_FINGER", 4 }, -- not loaded yet
     [PEBBLE] = { 0, 1, 1, "Miscellaneous", "Junk", "", 15 },
@@ -94,7 +94,8 @@ local function Setup()
     FM.IsFavorite = function() return false end
     FM.OwnedCount = function(key) return key == CLOTH and 37 or 0, key == CLOTH and 37 or 0 end
     -- the slot's name as Blizzard writes it (ui/Upgrades.lua, not loaded here)
-    FM.UpgradeSlotName = function(equipLoc) return ({ INVTYPE_CHEST = "Chest", INVTYPE_FINGER = "Finger" })[equipLoc] end
+    -- (an unknown token comes back as it is)
+    FM.UpgradeSlotName = function(equipLoc) return ({ INVTYPE_CHEST = "Chest", INVTYPE_FINGER = "Finger" })[equipLoc] or equipLoc end
     FM.trade = {}
     return FM, env, r
 end
@@ -158,6 +159,9 @@ H.test("database: every item with data is a row, ignored ones too, found by name
         "level, vendor price and type from the client")
     local vest = FM.DatabaseRow(CHEST)
     H.same({ vest.level, vest.typeText, vest.typeFull }, { 25, "Chest", "Armor · Leather · Chest" }, "gear: its slot")
+    local bolt = FM.DatabaseRow(BOLT)
+    H.same({ bolt.typeText, bolt.typeFull }, { "Cloth", "Tradeskill · Cloth" },
+        "an item that is no gear: its subtype, never the client's INVTYPE_NON_EQUIP_IGNORE")
     local ring = FM.DatabaseRow(RING)
     H.same({ ring.level, ring.info }, { nil, nil }, "the ring: the client has not loaded it")
     H.eq(env.asked[1], 1980, "so its data was asked for")
