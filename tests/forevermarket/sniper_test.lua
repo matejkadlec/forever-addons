@@ -23,7 +23,7 @@
 --   * FRV-45: the sounds follow their setting
 --   * FRV-101: a paused item is not searched, has no hit and is not bought (a purchase waiting for its quote is
 --     cancelled); its price and number stay, the pause is saved, a new price keeps it, an item added again starts
---     unpaused; "Watching N items" leaves it out; a done item stays done
+--     unpaused; "Sniping N items" ("Watching" until FRV-144) leaves it out; a done item stays done
 --   * FRV-153: Refresh (a reset with the number the add row shows) starts the count at 0 and keeps the limit: 180
 --     of 12 becomes 0 of 12, the item is active again and buys up to 12 more; Update (no reset) keeps 180 of 12, done,
 --     and nothing is bought; neither touches the day's units; the banner for done items names Refresh
@@ -643,7 +643,7 @@ H.test("sniper: the banner shows a hit with its price per unit, then the purchas
     H.eq(kind, "bought", "bought")
     H.eq(text:find("Bought 12 ", 1, true) ~= nil, true, "names the purchase")
     env.clock = env.clock + 4
-    H.eq(select(2, FM.SnipeStatus()), "watching", "then back to watching")
+    H.eq(select(2, FM.SnipeStatus()), "sniping", "then back to sniping (\"watching\" until FRV-144)")
 end)
 
 H.test("sniper: after a stop, Try again starts sniping again without closing the window", function()
@@ -685,7 +685,7 @@ H.test("sniper: with the sounds off neither the hit nor the purchase plays one",
 end)
 
 -- FRV-101: a paused item stays in the list with its price and limits, but is not searched, has no hit and is not
--- bought; resumed, it snipes again; the pause is saved, the "Watching N items" count leaves it out
+-- bought; resumed, it snipes again; the pause is saved, the "Sniping N items" count leaves it out
 local function Searching(env, ah)
     local searched = {}
     ah.MakeItemKey = function(id) return { itemID = id } end
@@ -726,7 +726,7 @@ H.test("sniper: a paused item is not searched, gets no hit and is not bought; re
     for _, id in ipairs(searched) do H.eq(id, THICK, "only the item not paused is searched") end
     H.eq(#searched, 4, "and it is searched every time")
     local text = FM.SnipeStatus()
-    H.eq(text:find("Watching 1 item", 1, true) ~= nil, true, "the count leaves the paused item out: " .. text)
+    H.eq(text:find("Sniping 1 item", 1, true) ~= nil, true, "the count leaves the paused item out: " .. text)
     local state = FM.SnipeItemState(tostring(LEATHER))
     H.eq(state.paused, true, "the window sees it paused")
     H.eq(FM.SnipeSaved(tostring(LEATHER)).p, 100, "its price stays")

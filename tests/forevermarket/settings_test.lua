@@ -80,18 +80,67 @@ H.test("settings: the keys of removed features go, the other settings stay", fun
     H.same(s.excluded, { ["2589"] = true }, "ignored items stay")
 end)
 
-H.test("settings: the bag counts of watched items go from every realm, its other data stays", function()
+H.test("settings: the bag counts of the items with full depth go from every realm, its other data stays", function()
     local FM, env = Load({ settings = {}, realms = {
-        ["Realm-Alliance"] = { inv = { Tester = "1|2589:1:2" }, items = { ["2589"] = { d = "r1,64" } }, watch = { ["2589"] = "m" } },
+        ["Realm-Alliance"] = { inv = { Tester = "1|2589:1:2" }, items = { ["2589"] = { d = "r1,64" } }, depth = { ["2589"] = "m" } },
         ["Other-Horde"] = { inv = { Alt = "1|" }, gold = { "1,2" } },
     } })
     local realms = env.ForeverMarketDB.realms
     H.eq(realms["Realm-Alliance"].inv, nil, "gone on this realm")
     H.eq(realms["Other-Horde"].inv, nil, "gone on another realm")
     H.same(realms["Realm-Alliance"].items, { ["2589"] = { d = "r1,64" } }, "item records stay")
-    H.same(realms["Realm-Alliance"].watch, { ["2589"] = "m" }, "watched items stay")
+    H.same(realms["Realm-Alliance"].depth, { ["2589"] = "m" }, "the items with full depth stay")
     H.same(realms["Other-Horde"].gold, { "1,2" }, "gold lines stay")
     H.eq(FM.db, env.ForeverMarketDB, "the same saved table")
+end)
+
+-- FRV-144: "watch" is the price watch's word now. The items with full depth (R.watch until 1.80) are R.depth: every
+-- bucket's entries move over with their reason, the stronger reason where a bucket holds both, R.watch goes and nothing
+-- else changes; a second load changes nothing
+local function Copy(t)
+    if type(t) ~= "table" then return t end
+    local out = {}
+    for k, v in pairs(t) do out[k] = Copy(v) end
+    return out
+end
+
+H.test("settings: R.watch of 1.43 to 1.79 becomes R.depth in every bucket, the stronger reason wins", function()
+    local saved = { settings = { chatSummary = false }, realms = {
+        ["Realm-Alliance"] = { items = { ["2589"] = { d = "r1,64" } }, posts = { "a,Ada,2589,1,10,24,c" },
+            watch = { ["2589"] = "m", ["2592"] = "p", ["4306"] = "s" } },
+        -- an older build wrote R.watch again next to a converted R.depth: the stronger reason per item
+        ["Other-Horde"] = { depth = { ["2589"] = "s", ["2592"] = "m" }, watch = { ["2589"] = "p", ["2592"] = "s", ["14047"] = "s" } },
+        -- a stray bucket of an unreadable realm name (FRV-92): converted before FM.R folds it
+        ["-Alliance"] = { watch = { ["4306"] = "m" } },
+        ["Plain-Horde"] = { gold = { "1,2" } },
+    } }
+    local before = Copy(saved)
+    local _, env = Load(saved)
+    local realms = env.ForeverMarketDB.realms
+    H.same(realms["Realm-Alliance"].depth, { ["2589"] = "m", ["2592"] = "p", ["4306"] = "s" }, "every entry with its reason")
+    H.same(realms["Other-Horde"].depth, { ["2589"] = "p", ["2592"] = "m", ["14047"] = "s" }, "the stronger reason per item")
+    H.same(realms["-Alliance"].depth, { ["4306"] = "m" }, "a stray bucket too")
+    for name, r in pairs(realms) do H.eq(r.watch, nil, name .. ": R.watch is gone") end
+    H.eq(realms["Plain-Horde"].depth, nil, "a bucket without R.watch gets nothing")
+    -- nothing else differs
+    for name, r in pairs(realms) do
+        local was = Copy(before.realms[name])
+        was.watch, was.depth = nil, nil
+        local now = Copy(r)
+        now.depth = nil
+        H.same(now, was, name .. ": the rest as it was")
+    end
+    -- a second load changes nothing
+    local again = Copy(env.ForeverMarketDB)
+    local _, env2 = Load(env.ForeverMarketDB)
+    H.same(env2.ForeverMarketDB.realms, again.realms, "a second load changes nothing")
+end)
+
+H.test("settings: a broken R.watch goes without harm", function()
+    local _, env = Load({ settings = {}, realms = { ["Realm-Alliance"] = { watch = "x", items = {} } } })
+    local r = env.ForeverMarketDB.realms["Realm-Alliance"]
+    H.eq(r.watch, nil, "gone")
+    H.eq(r.depth, nil, "nothing to move")
 end)
 
 -- FRV-86: the dropdowns became inputs; a saved step carries over, the old "Any" (nothing saved) is the default 1c

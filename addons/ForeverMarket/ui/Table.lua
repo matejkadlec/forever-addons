@@ -2,7 +2,7 @@ local _, FM = ...
 
 -- The market table (/fm, the key U, the "FM: table" button at the AH, or the settings panel).
 -- Blizzard's tabs at the window's bottom edge (FRV-25), in groups by use with a wider gap between them: mine (Picks,
--- Favorites, Ignored) | what pays (Craft, Vendor, Flip) | selling (Sell, ui/Sell.lua, FRV-50) | what next (Learn, Farm,
+-- Favorites, Watchlist (FRV-146, ui/Watch.lua), Ignored) | what pays (Craft, Vendor, Flip) | selling (Sell, ui/Sell.lua, FRV-50) | what next (Learn, Farm,
 -- Upgrades; Upgrades' columns, filters and texts in ui/Upgrades.lua) | result (Profit, a graph of your AH result,
 -- ui/Performance.lua). This file's main chunk is at Lua 5.1's 200 locals, so it gets no new top-level local (FRV-203).
 -- Numbers come from trade/Calc.lua and refresh by themselves after every deep scan.
@@ -11,7 +11,7 @@ local _, FM = ...
 -- materials, a pick's AH purchases, a flip's item), Shift+click =
 -- link it in chat (or snipe at the AH: a pick all its AH purchases), Alt+click = the tooltip as a sticky window
 -- (ui/StickyTooltip.lua), right-click = menu: Favorize, Ignore, Snipe (where Shift+click snipes, also away from the
--- AH), Track <NPC> (TomTom arrow to its vendor or teacher, only where there is one), Show history
+-- AH), Watch item price... (FRV-145, ui/Watch.lua), Track <NPC> (TomTom arrow to its vendor or teacher, only where there is one), Show history
 -- (ui/PriceGraph.lua: the item's price over time and your posts, sales and purchases of it, FRV-52). Column headers sort. The hints at the bottom of a row tooltip say so, one per line.
 
 local type = type
@@ -190,10 +190,12 @@ end
 
 ---------------------------------------------------------------- columns
 
--- Favorite and ignored marks behind a name; the Ignored tab's row of a flip pick you hid "(hidden)" (FRV-218)
+-- Favorite, price watch (an eye, FRV-145) and ignored marks behind a name; the Ignored tab's row of a flip pick you hid
+-- "(hidden)" (FRV-218)
 local function Marks(row)
     local text = ""
     if FM.IsFavorite(row.key) then text = text .. " |A:auctionhouse-icon-favorite:13:13|a" end
+    if FM.WatchMark then text = text .. FM.WatchMark(row.key) end
     if FM.IsExcluded and FM.IsExcluded(row.key) then
         text = text .. GREY .. " (ignored)|r"
     elseif row.hiddenFlip then
@@ -245,6 +247,7 @@ local function NameCell(row)
     end
     return text .. SpecMark(row) .. Marks(row)
 end
+FM.TableNameCell = NameCell -- the Watchlist tab's Item column (ui/Watch.lua; no local: the main chunk's 200)
 
 -- The recipes the picks would take once you have the skill (FM.trade.pickLevels, up to 3)
 local function LevelFor(key)
@@ -273,6 +276,7 @@ local function OnAH(row)
     if (row.own or 0) > 0 then text = text .. GREY .. " (" .. FM.FormatCount(row.own) .. ")|r" end
     return text
 end
+FM.TableOnAH = OnAH -- the Watchlist tab's On AH column (ui/Watch.lua)
 
 -- Crafting time for 1g of materials (cast time + a short gap per craft, and crafting the materials it crafts)
 local function TimePer1g(r)
@@ -431,6 +435,7 @@ local CONF_TIP = "Conf.: how far the numbers can be trusted: buyer counts estima
 local function PickName(p)
     local text = IconText(p.key) .. QualityColor(p.key) .. Name(p.key) .. "|r"
     if FM.IsFavorite(p.key) then text = text .. " |A:auctionhouse-icon-favorite:13:13|a" end
+    if FM.WatchMark then text = text .. FM.WatchMark(p.key) end -- a price watch (FRV-145)
     return text
 end
 
@@ -590,6 +595,8 @@ if FM.PICKS_READY then
         inlineIcon = true, defaultSort = { { 1, false } } }
 end
 TABS[#TABS + 1] = { id = "favs", label = "Favorites", columns = FAV_COLUMNS, favs = true, group = 1 }
+-- every price watch, met ones first (FRV-146, ui/Watch.lua: its columns, rows and texts); its label counts the met ones
+TABS[#TABS + 1] = { id = "watch", label = "Watchlist", columns = FM.WATCH_COLUMNS, watch = true, group = 1 }
 -- every ignored item, a table one to one like Favorites (FRV-83; until 1.30 a button that switched every tab to its
 -- ignored rows); its label counts them
 TABS[#TABS + 1] = { id = "ignored", label = "Ignored", columns = FAV_COLUMNS, favs = true, ignored = true, group = 1 }
@@ -894,6 +901,9 @@ local function BuildRows(tab, lookup)
         end
     elseif tab.favs then
         source = KeptRows(trade, s.favorites)
+    elseif tab.watch then
+        -- every price watch with its best use, as Favorites builds them, and its state (FRV-146, ui/Watch.lua)
+        source = FM.WatchTabRows(KeptRows(trade, FM.WatchSet()))
     elseif tab.upgrades then
         -- the scored upgrades with their Cost-Benefit, the slots, the search and Best per slot applied (ui/Upgrades.lua)
         source = FM.UpgradesTabRows and FM.UpgradesTabRows(needle) or {}
@@ -908,7 +918,7 @@ local function BuildRows(tab, lookup)
     local prof = ProfFilter()
     local out = {}
     local hideOutliers = s.tableNoOutliers and not tab.picks and not tab.farm and not tab.favs and not tab.learn
-        and not tab.upgrades and not tab.sell -- an upgrade has no profit per 1g, the Sell tab lists all you hold
+        and not tab.upgrades and not tab.sell and not tab.watch -- an upgrade has no profit per 1g, the Sell tab lists all you hold
     local lo, hi
     if hideOutliers then lo, hi = Fences(source) end
     if not lookup then view.outliers = 0 end
@@ -963,12 +973,12 @@ local function BuildRows(tab, lookup)
                     keep = false
                 end
             elseif keep and type(minProfit) == "number" and minProfit > 0 and not tab.favs and not tab.learn and not tab.picks
-                and not tab.upgrades and not tab.sell then
+                and not tab.upgrades and not tab.sell and not tab.watch then
                 local per = ProfitPerItem(row)
                 if not per or per < minProfit then keep = false end
             end
-            -- ignored items show only in the Ignored tab (FRV-83), a favorite too
-            if keep and not tab.ignored and FM.IsExcluded(row.key) then keep = false end
+            -- ignored items show only in the Ignored tab (FRV-83), a favorite too; the Watchlist lists every watch (FRV-146)
+            if keep and not tab.ignored and not tab.watch and FM.IsExcluded(row.key) then keep = false end
             -- Rarities of Craft, Vendor, Flip and Learn (FRV-278, FRV-290): the crafted or resold item's quality; Picks
             -- applies its own in its plan (a pick you set stays)
             if keep and not tab.picks and FM.TableRarityHidden(tab.id, row.key) then keep = false end
@@ -991,6 +1001,8 @@ local function BuildRows(tab, lookup)
         values[row] = v
     end
     table_sort(out, function(a, b)
+        -- Watchlist: the met watches first, whatever the columns sort by (FRV-146)
+        if tab.watch and a.met ~= b.met then return a.met and true or false end
         local va, vb = values[a], values[b]
         for k, level in ipairs(levels) do
             local x, y = va[k], vb[k]
@@ -1472,7 +1484,7 @@ end
 -- current one when nil)
 local function RowSource(row, tab)
     tab = tab or CurrentTab()
-    if tab.favs then
+    if tab.favs or tab.watch then -- a watch's row too (FRV-146): Favorites' rows
         if row.src and row.use then return TAB_BY_ID[row.use], row.src end
         return nil, row
     end
@@ -1699,7 +1711,9 @@ local function RowTooltipLines(tip, tab, row)
     end
     TT:AddLine(IconText(row.key) .. QualityColor(row.key) .. Name(row.key) .. "|r")
     local use, src = RowSource(row, tab)
-    if tab.favs then
+    -- the Watchlist: the watch first (FRV-146, ui/Watch.lua), then the row as on Favorites
+    if tab.watch and FM.WatchTooltipLines then FM.WatchTooltipLines(row, Header, Line) end
+    if tab.favs or tab.watch then
         Note(row.use and ("Best use: " .. USE_SHORT[row.use] .. GREY .. "  (highest PPG of its tabs)|r") or
             "In no tab right now (no profitable craft, vendor resell or flip).", LABEL)
     end
@@ -1987,6 +2001,10 @@ local function ShowRowMenu(button, row)
                     GameTooltip_SetTitle(tooltip, "Only stackable items (commodities) can be sniped. This one is sold per auction.")
                 end)
             end
+        end
+        -- a price watch of the item, after Snipe on every tab (FRV-145, ui/Watch.lua): its dialog
+        if FM.WatchOpen and type(key) == "string" then
+            root:CreateButton(FM.Watched(key) and "Edit price watch..." or "Watch item price...", function() FM.WatchOpen(key) end)
         end
         -- a Vendor row or a vendor pick goes to its own vendor; in a place (FRV-99) only to a vendor there
         local own = row.offer
@@ -2357,6 +2375,8 @@ end
 
 -- Title bar, right: how old the market data is (a deep scan or a Battle.net snapshot, whichever is newer)
 local function StatusText()
+    -- the Watchlist: when its prices were checked and from where (FRV-146, ui/Watch.lua)
+    if CurrentTab().watch and FM.WatchStatusText then return FM.WatchStatusText() end
     local trade = FM.trade
     local r = FM.R()
     local last = r.last and r.last.t
@@ -2439,6 +2459,9 @@ local function FooterText(total, short, tab)
     elseif tab.ignored then
         text = text .. (short and "  ·  right-click a row > Stop ignoring / Show this pick again brings it back"
             or "  ·  hidden from the other tabs and the picks; right-click a row > Stop ignoring this item (a hidden flip pick: Show this pick again) brings it back")
+    elseif tab.watch then
+        -- "5 watched  ·  2 met  ·  right-click any row on any tab > Watch item price..." (FRV-146, ui/Watch.lua)
+        text = FM.WatchFooterText(first, last, total, short)
     elseif tab.favs then
         text = text .. (short and "  ·  right-click any row > Favorize this item adds it here"
             or "  ·  right-click any row > Favorize this item adds it here; best use = highest PPG of its tabs")
@@ -2872,10 +2895,13 @@ end
 Render = function()
     if not frame or not frame:IsShown() then return end
     local tab = CurrentTab()
-    -- the Ignored tab counts its items; a new count sizes the tabs again (FRV-25: the width follows the text)
+    -- the Ignored tab counts its items, the Watchlist its met watches (FRV-146); a new count sizes the tabs again
+    -- (FRV-25: the width follows the text)
     local ignoredLabel = string_format("Ignored (%d)", FM.IgnoredTabCount())
-    if frame.tabs.ignored:GetText() ~= ignoredLabel then
+    local watchLabel = FM.WatchTabLabel and FM.WatchTabLabel() or "Watchlist"
+    if frame.tabs.ignored:GetText() ~= ignoredLabel or frame.tabs.watch:GetText() ~= watchLabel then
         frame.tabs.ignored:SetText(ignoredLabel)
+        frame.tabs.watch:SetText(watchLabel)
         TAB_STRIP.Layout(frame)
     end
     -- the plan's pass shows "Computing..." and renders itself
@@ -3058,6 +3084,7 @@ Render = function()
         local busy = FM.trade and FM.trade.busy or (FM.TradeBusy and FM.TradeBusy()) or (tab.farm and FM.FarmBusy and FM.FarmBusy())
         local text = busy and "Computing..." or "Nothing here right now."
         if tab.upgrades and FM.UpgradesEmptyText then text = FM.UpgradesEmptyText() end
+        if tab.watch and FM.WatchEmptyText then text = FM.WatchEmptyText() end -- how to add the first watch (FRV-146)
         if tab.sell and FM.SellEmptyText then text = FM.SellEmptyText() end
         if tab.gearView and FM.GearViewEmptyText then
             text = FM.GearViewEmptyText(tab.gearOf) -- the Gear view (FRV-207): its own words, Pawn's from the Upgrades tab
@@ -3410,6 +3437,7 @@ local function CreateTable()
         GameTooltip:AddLine("The flip picks you hid (Hide this pick) are listed here too, \"(hidden)\", for 24 hours after you hid them (also once the flip is a pick again at another price); right-click > Show this pick again brings one back.", 1, 1, 1, true)
         GameTooltip:Show()
     end, "hover")
+    if FM.WatchTabTip then FM.TableTip(f.tabs.watch, FM.WatchTabTip, "hover") end -- what the Watchlist is (FRV-146, ui/Watch.lua)
 
     -- filter row: Blizzard's search box (FRV-26: magnifier, "Search" until you type, its clear button; its own scripts
     -- stay, ours are hooked). Its text belongs to the tab it was typed on (view.search; Render shows the tab's own)

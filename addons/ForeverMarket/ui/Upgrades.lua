@@ -418,6 +418,7 @@ local function ItemCell(row)
     local place = row.owned and (" " .. GREY .. "(" .. FM.UpgradePlaceText(row) .. ")|r") or ""
     return QualityHex(RowQuality(row)) .. RowName(row) .. "|r" .. place
         .. ((FM.IsFavorite and FM.IsFavorite(row.key)) and FAVORITE or "")
+        .. (FM.WatchMark and FM.WatchMark(row.key) or "") -- a price watch of the item (FRV-145)
 end
 
 -- Lvl: red above your level

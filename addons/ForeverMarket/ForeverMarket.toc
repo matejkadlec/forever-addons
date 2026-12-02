@@ -4,7 +4,7 @@
 ## Category: Jim's Forever AddOns
 ## IconTexture: Interface\Icons\INV_Misc_Coin_02
 ## Author: Matej Kadlec (https://github.com/matejkadlec)
-## Version: 1.80.1
+## Version: 1.81.0
 ## X-License: All Rights Reserved
 ## X-Repository: https://github.com/matejkadlec/forever-addons
 ## X-Curse-Required-Dependencies: foreverartisan
@@ -46,6 +46,7 @@ trade\Basis.lua
 trade\Pool.lua
 trade\Performance.lua
 trade\PriceHistory.lua
+trade\Watch.lua
 ui\Layers.lua
 ui\Tooltip.lua
 ui\AHButton.lua
@@ -55,6 +56,7 @@ ui\Performance.lua
 ui\Upgrades.lua
 ui\UpgradeBuy.lua
 ui\Sell.lua
+ui\Watch.lua
 ui\Table.lua
 ui\OpenRecipe.lua
 ui\Filters.lua

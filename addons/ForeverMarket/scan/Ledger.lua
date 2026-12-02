@@ -254,7 +254,7 @@ local function RecordPost(itemLocation, duration, quantity, unit, kind)
     -- your listings are an input of the picks: the table plans again on its next tick or opening (FM.EnsureTrade)
     FM.listingsVersion = (FM.listingsVersion or 0) + 1
     FM.CapList(posts, FM.LIMITS.postsMax)
-    FM.AddWatch(key, "p")
+    FM.KeepDepth(key, "p")
     FM.LearnName(key, link and link:match("%[(.-)%]"))
 end
 

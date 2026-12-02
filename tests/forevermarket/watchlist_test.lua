@@ -1,0 +1,141 @@
+-- ForeverMarket ui/Watch.lua, ui/Table.lua: the Watchlist tab (FRV-146) and the price watch's way in from every tab
+-- (FRV-145).
+-- Rules:
+--   * the tab sits between Favorites and Ignored and lists every watch of this realm and faction, one row each, also of
+--     an item you ignored; met watches first, whatever the columns sort by; the search box narrows it as on the other tabs
+--   * its label counts the met watches ("Watchlist (2)", plain "Watchlist" with none); the footer says how many are
+--     watched and met and how to add one; the status line when the prices were checked and from where
+--   * the row menu of every tab has "Watch item price..." after Snipe, "Edit price watch..." for an item with a watch,
+--     and both open the item's dialog; a watched item's name has the eye on every tab
+-- How the tab and its dialog look in the client is the in-game test's job.
+
+local H = require("harness")
+
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "trade/Places.lua", "trade/Calc.lua",
+    "trade/Listings.lua", "trade/Picks.lua", "trade/Watch.lua", "ui/Watch.lua", "ui/Table.lua" }
+local LEATHER, CLOTH, HAT = "4234", "2592", "4239"
+
+local function Plain(text)
+    return (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|A.-|a", "[eye]"))
+end
+
+-- Three watches: Heavy Leather met, Wool Cloth 17 % above its price, the Comfortable Hat paused and ignored
+local function Setup()
+    local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
+    FM.InitializeSavedData()
+    env.clock = FM.EPOCH + 400000 * 60
+    local r = FM.R()
+    r.names[LEATHER], r.names[CLOTH], r.names[HAT] = "Heavy Leather", "Wool Cloth", "Comfortable Hat"
+    FM.WatchLoadingDone()
+    env.clock = env.clock + 10
+    FM.WatchSave(LEATHER, { d = 250 }, env.clock)
+    FM.WatchSave(CLOTH, { d = 90 }, env.clock)
+    FM.WatchSave(HAT, { u = 10800 }, env.clock)
+    FM.WatchSearched(LEATHER, { { 210, 38 } }, env.clock)
+    FM.WatchSearched(CLOTH, { { 105, 400 } }, env.clock)
+    FM.WatchSetPaused(HAT, true)
+    -- the hat is ignored (trade/Sources.lua's FM.IsExcluded, not loaded here)
+    FM.IsExcluded = function(key) return key == HAT end
+    FM.ExcludedCount = function() return 1 end
+    FM.IsFavorite = function() return false end
+    FM.SetFavorite = function() end
+    FM.trade = {}
+    return FM, env
+end
+
+local function Keys(rows)
+    local keys = {}
+    for i, row in ipairs(rows) do keys[i] = row.key end
+    return keys
+end
+
+H.test("watchlist tab: between Favorites and Ignored, one row per watch, met first, ignored items too", function()
+    local FM = Setup()
+    local ids = {}
+    for i, t in ipairs(FM.TableTabs) do ids[i] = t.id end
+    H.eq(table.concat(ids, " ", 1, 4), "picks favs watch ignored", "the first group")
+    H.same(Keys(FM.TableRowsOf("watch")), { LEATHER, HAT, CLOTH }, "the met one, then by name; the ignored hat stays")
+    -- sorted by the item backwards: the met one stays first
+    FM.TableSortOf("watch").list = { { col = 1, desc = true } }
+    H.same(Keys(FM.TableRowsOf("watch")), { LEATHER, CLOTH, HAT }, "met first whatever the sort")
+    H.same(Keys(FM.TableRowsOf("watch", "wool")), { CLOTH }, "the search box narrows it")
+    H.same(Keys(FM.TableRowsOf("favs", "")), {}, "no favorite rows from it")
+end)
+
+H.test("watchlist tab: its cells, label, footer and status line", function()
+    local FM, env = Setup()
+    local rows = FM.TableRowsOf("watch", "")
+    local cells = {}
+    for i, col in ipairs(FM.WATCH_COLUMNS) do cells[i] = Plain(col.text(rows[1])) end
+    H.same({ cells[2], cells[3], cells[6] }, { "drops to 2s 50c", "2s 10c (38)", "met " .. os.date("%H:%M", env.clock) },
+        "Watch, Cheapest now with the units at or under X, State")
+    H.eq(rows[1].met, true, "met")
+    H.eq(Plain(FM.WATCH_COLUMNS[6].text(rows[2])), "paused", "a paused watch")
+    H.eq(Plain(FM.WATCH_COLUMNS[6].text(rows[3])), "17% above", "how far from its condition")
+    H.eq(FM.WatchTabLabel(), "Watchlist (1)", "the label counts the met ones")
+    FM.WatchRemove(LEATHER)
+    H.eq(FM.WatchTabLabel(), "Watchlist", "none met: plain")
+    H.eq(Plain(FM.TableFooterText(2, false, "watch")),
+        "2 watched  ·  0 met  ·  right-click any row on any tab > Watch item price...  ·  hold Shift over the search box for its tip",
+        "the footer")
+    H.eq(Plain(FM.WatchStatusText()), "checked just now (search)", "the status line")
+    env.clock = env.clock + 50 * 60
+    FM.R().last = { t = env.clock - 50 * 60, fp = {}, source = "api" }
+    FM.WatchCheckSnapshot(env.clock)
+    H.eq(Plain(FM.WatchStatusText()), "checked 50 min ago (feed)  ·  /reload reads the feed again", "feed data and its age")
+    for key in pairs(FM.R().watchlist) do FM.WatchRemove(key) end
+    H.eq(FM.WatchEmptyText():find("right-click a row in any tab > Watch item price...", 1, true) ~= nil, true, "how to add the first")
+end)
+
+-- The labels of a row's right-click menu (the menu stubbed as hidepick_test.lua does)
+local function Menu(FM, env, row)
+    local entries = {}
+    env.MenuUtil = { CreateContextMenu = function(owner, generate)
+        local root = { CreateTitle = function() end }
+        function root:CreateButton(label, fn)
+            local e = { label = label, fn = fn }
+            function e:SetEnabled() end
+            function e:SetTooltip() end
+            entries[#entries + 1] = e
+            return e
+        end
+        generate(owner, root)
+    end }
+    env.IsShiftKeyDown = function() return false end
+    env.IsAltKeyDown = function() return false end
+    env.IsControlKeyDown = function() return false end
+    env.GameTooltip = setmetatable({}, { __index = function() return function() end end })
+    FM.ShowPriceGraph = function() end
+    FM.TrackTarget = function() return nil end
+    FM.TableRowClick({ row = row }, "RightButton")
+    return entries
+end
+
+H.test("watchlist: the row menu of every tab opens the price watch, Edit for a watched item", function()
+    local FM, env = Setup()
+    local opened = {}
+    FM.WatchOpen = function(key) opened[#opened + 1] = key end
+    FM.TableSelectTab("favs")
+    local labels = {}
+    for _, e in ipairs(Menu(FM, env, { key = "2589" })) do labels[#labels + 1] = e.label end
+    H.eq(table.concat(labels, "|"):find("Ignore this item|Watch item price...", 1, true) ~= nil, true,
+        "after Ignore and Snipe: " .. table.concat(labels, "|"))
+    for _, e in ipairs(Menu(FM, env, { key = "2589" })) do
+        if e.label == "Watch item price..." then e.fn() end
+    end
+    FM.TableSelectTab("watch")
+    local edit
+    for _, e in ipairs(Menu(FM, env, FM.TableRowsOf("watch", "")[1])) do
+        if e.label == "Edit price watch..." then edit = e end
+    end
+    H.eq(edit ~= nil, true, "a watched item: Edit price watch...")
+    edit.fn()
+    H.same(opened, { "2589", LEATHER }, "each opens its item's dialog")
+end)
+
+H.test("watchlist: a watched item's name has the eye on every tab", function()
+    local FM = Setup()
+    H.eq(Plain(FM.TableNameMarks({ key = LEATHER })):find("[eye]", 1, true) ~= nil, true, "the name cell's marks")
+    H.eq(Plain(FM.TableNameMarks({ key = "2589" })):find("[eye]", 1, true), nil, "not on another item")
+    H.eq(FM.WatchMark(CLOTH), " |A:socialqueuing-icon-eye:13:13|a", "Blizzard's eye atlas")
+end)

@@ -4,7 +4,7 @@ local _, FM = ...
 -- while this window is open at the Auction House. One frame (FRV-39), top to bottom:
 --   banner    what sniping does now, colored by its state (FRV-40): an offer to buy large and green with a pulse,
 --             buying blue, paused orange, stopped red (with "Try again" when sniping stopped itself), a purchase
---             named for 3 seconds, else how many items are watched and how long a round over them takes; at its
+--             named for 3 seconds, else how many items it snipes and how long a round over them takes; at its
 --             right end the wheel light (FRV-128): a green "ON" for half a second after each wheel step that reached
 --             the sniper, else a red "OFF" (so it stays red while another frame takes the wheel, and away from the AH)
 --   add row   the item box (Blizzard's SearchBoxTemplate: type a name, Shift+click or drag an item onto the window;
@@ -117,7 +117,7 @@ local BANNER = {
     buying = { bg = { 0.05, 0.18, 0.4 }, text = { 0.55, 0.82, 1 } },
     paused = { bg = { 0.4, 0.2, 0.02 }, text = { 1, 0.7, 0.3 } },
     stopped = { bg = { 0.4, 0.05, 0.05 }, text = { 1, 0.45, 0.45 } },
-    watching = { bg = { 0.12, 0.12, 0.12 }, text = { 0.85, 0.85, 0.85 } },
+    sniping = { bg = { 0.12, 0.12, 0.12 }, text = { 0.85, 0.85, 0.85 } },
     idle = { bg = { 0.12, 0.12, 0.12 }, text = { 1, 0.82, 0 } },
 }
 
@@ -777,7 +777,7 @@ end
 
 local function RefreshBanner()
     local text, kind = FM.SnipeStatus()
-    local style = BANNER[kind] or BANNER.watching
+    local style = BANNER[kind] or BANNER.sniping
     local banner = frame.banner
     banner.bg:SetColorTexture(style.bg[1], style.bg[2], style.bg[3], 0.9)
     banner.text:SetFontObject(style.large and "GameFontNormalLarge" or "GameFontHighlight")

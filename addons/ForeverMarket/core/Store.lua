@@ -560,24 +560,21 @@ function FM.SoldPerDay(key, nowMinutes)
     return sold * 1440 / gap
 end
 
--- Watched items get full depth (ladder, single sales) in their records
-function FM.IsWatched(key)
+-- Items you posted or searched (and those added by hand with /fm watch until 1.80) keep full depth (the ladder, single
+-- sales, new listings) in their records: R.depth[key] = the reason (FRV-144: R.watch until 1.80)
+local DEPTH_PRIORITY = FM.DEPTH_PRIORITY
+function FM.KeepsDepth(key)
     local r = FM.R()
-    return r.watch[key] and true or false
+    return r.depth[key] and true or false
 end
 
--- flag: "m" manual, "p" posted by you, "s" searched (a stronger reason replaces a weaker one)
-local WATCH_PRIORITY = { m = 3, p = 2, s = 1 }
-function FM.AddWatch(key, flag)
-    local watch = FM.R().watch
-    local current = watch[key]
-    if not current or (WATCH_PRIORITY[flag] or 0) > (WATCH_PRIORITY[current] or 0) then
-        watch[key] = flag
+-- flag: "p" posted by you, "s" searched ("m" by hand until 1.80); a stronger reason replaces a weaker one
+function FM.KeepDepth(key, flag)
+    local depth = FM.R().depth
+    local current = depth[key]
+    if not current or (DEPTH_PRIORITY[flag] or 0) > (DEPTH_PRIORITY[current] or 0) then
+        depth[key] = flag
     end
-end
-
-function FM.RemoveWatch(key)
-    FM.R().watch[key] = nil
 end
 
 function FM.SetName(key, name)
@@ -788,13 +785,13 @@ function FM.MigrateRealm(r)
         local old = r.items[key]
         r.items[key] = nil
         r.names[key] = nil
-        if base and r.watch[key] then
-            local flag, current = r.watch[key], r.watch[base]
-            if not current or (WATCH_PRIORITY[flag] or 0) > (WATCH_PRIORITY[current] or 0) then
-                r.watch[base] = flag
+        if base and r.depth[key] then
+            local flag, current = r.depth[key], r.depth[base]
+            if not current or (DEPTH_PRIORITY[flag] or 0) > (DEPTH_PRIORITY[current] or 0) then
+                r.depth[base] = flag
             end
         end
-        r.watch[key] = nil
+        r.depth[key] = nil
         if base and type(old) == "table" and type(old.d) == "string" and old.d ~= "" then
             local target = folded[base]
             if not target then

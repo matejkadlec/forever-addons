@@ -237,7 +237,9 @@ local function Hours(duration)
 end
 
 FM.SELL_COLUMNS = {
-    { title = "Item", width = 300, align = "LEFT", text = function(r) return QualityName(r.key) end,
+    -- the eye of a price watch after the name (FRV-145)
+    { title = "Item", width = 300, align = "LEFT",
+        text = function(r) return QualityName(r.key) .. (FM.WatchMark and FM.WatchMark(r.key) or "") end,
         sort = function(r) return Name(r.key) end },
     { title = "Units", tip = "Units: what you hold of it in your bags (the bank's in the row tooltip: they can't be posted from there).",
         width = 70, text = function(r) return FM.FormatCount(r.units) end, sort = function(r) return r.units end },

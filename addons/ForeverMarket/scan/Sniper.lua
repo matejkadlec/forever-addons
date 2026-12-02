@@ -1879,7 +1879,7 @@ end
 
 -- The banner of the window (FRV-40): text and its kind, which the window colors: "hit" (green, large), "bought"
 -- (green), "buying" (blue), "paused" (orange), "stopped" (red, with "Try again" when sniping itself stopped:
--- FM.SnipeHalted), "watching" (plain) and "idle" (plain, nothing runs)
+-- FM.SnipeHalted), "sniping" (plain; "watching" until 1.80, FRV-144) and "idle" (plain, nothing runs)
 function FM.SnipeStatus()
     local list = FM.SnipeList()
     -- away from the AH a stop does not matter: opening the window there starts sniping again (FM.SnipeStart)
@@ -1959,13 +1959,13 @@ function FM.SnipeStatus()
         return "Paused: " .. Name(tostring(pageItem)) .. " is paused. Resume it, or go back to the item list for the others.", "paused"
     elseif pageItem then
         -- the Buy page of a sniped item: only that one is searched
-        return "Watching " .. Name(tostring(pageItem)) .. " on its Buy page" .. (#list > 1 and
-            ". Go back to the item list for the others." or " ..."), "watching"
+        return "Sniping " .. Name(tostring(pageItem)) .. " on its Buy page" .. (#list > 1 and
+            ". Go back to the item list for the others." or " ..."), "sniping"
     end
     -- what runs: how many items are searched in turn, and how long a round over them took last time
     local n = b and CountSearchable(b) or #list
-    return string_format("Watching %d item%s%s", n, n == 1 and "" or "s", S.roundTime
-        and string_format("  ·  a round takes about %d s", math_max(1, math_floor(S.roundTime + 0.5))) or " ..."), "watching"
+    return string_format("Sniping %d item%s%s", n, n == 1 and "" or "s", S.roundTime
+        and string_format("  ·  a round takes about %d s", math_max(1, math_floor(S.roundTime + 0.5))) or " ..."), "sniping"
 end
 
 -- Sniping stopped by itself (the game blocked it, the server did not answer): the banner's "Try again" starts it

@@ -322,8 +322,8 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
   Auctionator's own scans are left alone, it already stored them itself. This is what keeps its `Auction` tooltip line, selling tab and price history in
   step with ours instead of showing a price from the last in-game deep scan
 * 1.32 (FRV-85, FRV-87) removed what only served a price analysis outside the game (a tooltip line and row notes
-  written into the AddOn's `data/` folder, the reload offer after the AH closed, `/fm save`, the bag counts of watched
-  items `inv`) and the chat alerts for undercuts and buy prices (`/fm popup`, `/fm alerts`); their saved keys go at
+  written into the AddOn's `data/` folder, the reload offer after the AH closed, `/fm save`, the bag counts of the
+  items with full depth `inv`) and the chat alerts for undercuts and buy prices (`/fm popup`, `/fm alerts`); their saved keys go at
   load
 * `/fm` or the key `U` opens the marketplace (`/fm help` for commands; `/fm held` prints what the Profit tab's "Held from the AH" is made of; `/fm scanlog [n]` the last deep scan attempts, below), settings under Options → AddOns → Jim's Forever AddOns → Marketplace ("Market" until 1.49)
 * No loading line of its own since 1.50 (FRV-176): the shared `[JFA] Jim's Forever AddOns: ...` line of all of Jim's
@@ -498,8 +498,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   each as wide as its name; the first one's top left sits at the window's bottom left (x 11, 2 px up into its edge),
   3 px between tabs and 14 more between two groups. The client measures every tab: while the row is wider than the
   window's 938 px, first the group gaps narrow (down to 4 px), then every tab's padding (down to -8): a label is
-  never shortened and no second row starts (13 tabs, with Auctions and "Watchlist (2)" to come, fit at about 6 px per
-  letter). The window's clamp to the screen holds the tabs too (`SetClampRectInsets`). Until 1.71 the tabs were tinted
+  never shortened and no second row starts (13 tabs, with the Watchlist since 1.81 and Auctions to come, fit at about
+  6 px per letter). The window's clamp to the screen holds the tabs too (`SetClampRectInsets`). Until 1.71 the tabs were tinted
   panel buttons in a row under the title bar (blue / red / green / gold groups, 84 px each since 1.54), the tab shown
   greyed out as a disabled button; that band went to two more rows of the table (22, the same window height). A
   new tab is one entry in `TABS` (`ui/Table.lua`) with its group. Until 1.10 Craft was "Latest", Vendor "Vendor resell", Flip "AH resell", and a "Past 3 days"
@@ -795,7 +795,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   only one that offers Stop ignoring; `/fm exclude|include|excluded`), **Snipe <item> up to <price>** / **Snipe its 3 AH purchases** (1.25, FRV-44: on
   every row Shift-click snipes from, at the AH and away from it; see Sniper; a row whose AH purchases are all sold per
   auction shows a greyed out "Snipe: sold per auction" with the tooltip "Only stackable items (commodities) can be
-  sniped. This one is sold per auction.", 1.51, FRV-192), **Track <NPC>** (TomTom arrow to the row's
+  sniped. This one is sold per auction.", 1.51, FRV-192), **Watch item price...** / **Edit price watch...** for an
+  item with a watch (1.81, FRV-145, on every tab's rows, Sell and Upgrades too: the item's price watch dialog, see
+  Price watch), **Track <NPC>** (TomTom arrow to the row's
   own vendor when it has a known place: a Vendor row's or a vendor pick's, 1.36, FRV-99; with a place chosen only a
   vendor there: the row's own, else the cheapest one there with a known spot, else no Track; else the cheapest vendor
   with a known place that sells
@@ -809,7 +811,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   in the chat), greyed out while the pick has the plan's number. Last,
   **Show history** (1.26, FRV-76, "Show price graph" until 1.36) on every row of an item (all tabs but Farm and Profit):
   see Item history.
-  The row tooltip's "Right-click:" line lists the menu as it will open. Favorite items get a star everywhere.
+  The row tooltip's "Right-click:" line lists the menu as it will open. Favorite items get a star everywhere, watched
+  items an eye (1.81, FRV-145, Blizzard's atlas `socialqueuing-icon-eye`).
 * **Favorites** = one row per favorite: its best use among Craft / Vendor / Flip / Learn (highest PPG), list at, on
   AH, circulating, and the tabs it is in; tooltip and clicks act on the row of its best use. Items in no tab show the
   latest record. An item you also ignored shows only in Ignored, with its star. "Search all at the AH" (1.33,
@@ -817,6 +820,21 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   not ignored, whatever the name filter shows (`FM.SearchAH`, below: Auctionator's Shopping tab when Auctionator is
   loaded, else Blizzard's Buy list), with a chat line of how many; the ones on the AH are listed there. Away from the
   AH it says to open it.
+* **Watchlist (n)** (1.81, FRV-146; `ui/Watch.lua`, between Favorites and Ignored) = one row per price watch of this
+  realm and faction (see Price watch), an item you ignored too: Item, Watch (its label: "drops to 2s 50c",
+  "(20+)" for min. units 20, every condition named), Cheapest now (the price that counted at its last check, the
+  units at or under a Drops to price in brackets, "none listed"), Usual, On AH and State ("met 14:05", "quiet until
+  15:05", "17% above" / "5% below" / "+4% so far" for the condition nearest to being met, "none listed", "not checked
+  yet", "paused"). Met watches are first and green whatever the columns sort by (the headers sort the rest as on the
+  other tabs; State: met, quiet, by how near, none listed, new, paused). The label counts the met ones ("Watchlist
+  (2)", plain "Watchlist" with none) and the tab's tooltip says what it is. A row is Favorites' row of the item
+  (`KeptRows`): its tooltip (a "Price watch" section first: the watch, its state, the price, when and from where it
+  was checked, what Changes by counts from), click, Shift+click, Alt+click and the menu act on its best use, the menu
+  with **Edit price watch...**. The status line in the title bar: "checked 4 min ago (deep scan)", "(search)", or
+  "checked 50 min ago (feed)  ·  /reload reads the feed again"; the footer "5 watched  ·  2 met  ·  right-click any
+  row on any tab > Watch item price..." (the range first when the list is longer than the window); an empty tab
+  says how to add the first. A watch saved, paused, removed or checked shows at once. `/fm watchlist` and the chat
+  line's "Watchlist" link open it.
 * **Ignored (n)** (1.30, FRV-83; `settings.excluded`) = the same table as Favorites for every item you ignored
   (`KeptRows` in ui/Table.lua makes both), a grey "(ignored)" after each name; the label counts them
   (`FM.IgnoredTabCount`), the tab's tooltip says what it is. Ignored items show in no other tab and never become picks;
@@ -1617,6 +1635,12 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   inputs show the value in use from the first look on (1.75, FRV-251: until then every box looked empty, since the
   page filled them at load, before the game gave it a size, which leaves an edit box scrolled with its text out of
   sight; each box now puts its cursor at the start after its text and is filled again a frame after the page shows).
+  Since 1.81 (FRV-145) the page scrolls (Blizzard's `ScrollFrameTemplate`: the mouse wheel or the bar at its right;
+  with the Watchlist section it is taller than the settings area): at its bottom **Watchlist** with its own
+  **Defaults** button, "Chat line when a watch is met" (`watchChat`, on), "A new watch: min. units" (`watchMinUnits`,
+  1 to 999, default 1), "A new watch: changes by [10] %" (`watchChangePct`, 1 to 999, default 10) and "Quiet time: at
+  most one notification per watch in [60] minutes" (`watchQuietMin`, 0 to 999, default 60, every watch); greyed
+  while the marketplace is off, account-wide, no input of the plan.
 * **Enable marketplace / Enable sniper** (1.75, FRV-253; `/fm on`, `/fm off` for both, `/fm market <on|off>`,
   `/fm sniper <on|off>`; account-wide, both on, no `/reload` needed): the marketplace off, the market table does not
   open (`U`, the AH's "FM: table", `/fm`, `/fm upgrades` say "The marketplace is disabled: /fm options"), its window
@@ -2388,6 +2412,60 @@ in place of FRV-52's median and 30 / 60 days.
   rollups kept a year (`FM.LIMITS.monthlyDays`, `items[key].m`, about 2 MB once full). Others' prices apart from
   yours in a daily rollup add bytes only on days with your auctions (18 items in the 72 hours measured).
 
+## Price watch (1.81, FRV-145: trade/Watch.lua, ui/Watch.lua)
+
+Tells you when an item's price reaches a level you care about, so you need not look (the analysis FRV-123; the
+Watchlist tab is in Marketplace above).
+
+* **A watch** per item (its key, as the table's rows: the variants of one item ID are one watch) with up to three
+  conditions, each on or off:
+  * **Drops to X**: at least Min. units of others are listed at or under X
+  * **Rises to X**: fewer than Min. units of others are listed under X, also when nobody else lists the item
+  * **Changes by P %** (up or down, up, down; optionally "and at least" an amount, then both must hold): the price is
+    P % away from the price at the last notification (the first time: the price when the watch was saved)
+  * **Min. units N** (one per watch, the settings' default, 1): the price that counts is that of the Nth cheapest unit
+    of others; your own auctions ("@") never count. The raw ladder of others is used, not the tooltip's Confirmed rule:
+    a far-off price is the news here, and N is the guard against a single bait unit
+  * At most 100 per realm and faction (`R.watchlist`, shared by its characters); Pause keeps one quiet, Remove watch
+    deletes it; `/fm wipe confirm` keeps them (no market data)
+* **The dialog** "Price watch: <item>" (right-click a row on any tab > Watch item price... / Edit price watch...,
+  `/fm watch <item link or ID>`; one dialog, another item replaces it, Esc closes it, it opens where you last moved
+  it, the first time right of the marketplace): under the title the numbers to go by (cheapest now: the newest full
+  search of the session when it is newer than the latest snapshot, else the snapshot; usual; the cheapest of the last
+  3 days), then Drops to and Rises to (gold, silver and copper boxes, **usual** fills in the usual price, **break-even**
+  the history's dashed line where the item has one), Changes by ([10] %, a dropdown up or down / up / down, "and at
+  least" with its boxes), Min. units with what it means ("the price of the 20th cheapest unit of others"), a note
+  (what is missing, the limit, or the watch's state), then **Save**, **Remove watch**, **Pause** / **Resume**. A new
+  watch starts with Drops to checked and empty: a price is never filled in by itself, a watch at the current price is
+  met at once. Typing into a condition's boxes checks it. Save checks the watch at once against the newest data of
+  its item; a changed condition starts over (not met; Changes by from the price now) and so does the quiet time
+* **The checks**: after every deep scan and feed import (`FM.OnDeepScanSaved`) every watch against the latest
+  snapshot's ladder of others (`FM.FpView(r.last)`), after a full search of one item (scan/Search.lua's `Save`, a
+  partial answer may lack the cheapest units) its watch against that search. Auctionator's browse scan is no source
+  (no ladder, it cannot tell your auctions apart). Data older than what a watch was last checked with changes nothing
+  (a feed snapshot of before a search). Nothing runs while the marketplace is off. A watch keeps its last check: the
+  price, the units at or under X, when and from where
+* **Without spam**:
+  1. Once per change: a condition notifies when it becomes true; then it is met and silent until a later check finds
+     the price 3 % away from it (Drops to 2s 50c: above 2s 57c, or nobody listing it; Rises to: 3 % under X).
+     Changes by moves its reference to the notified price, so a steady slide notifies once per P %; it shows as met
+     for the quiet time
+  2. Quiet time: at most one notification per watch per 60 minutes (the setting, every watch), also after it
+     re-armed; a condition that turns true inside it is not marked and notifies at the first check after it
+  3. One chat line per check however many watches it trips: `[FM] Watchlist: Heavy Leather 2s 10c (drops to 2s 50c),
+     Wool Cloth 85c (drops to 90c), +3 more (deep scan)` (three items by name, sorted by name), its source and age:
+     "(deep scan)" ("deep scan, 3 h ago" for data older than 10 minutes, a watch saved long after the last scan),
+     "(search)", "(feed, 40 min ago)"
+  4. Never in the way: held back in combat and from a loading screen until 5 seconds after it (at login the feed's
+     line comes then); no popup, no dialog
+  5. The item names are item links, each price a link that opens that item's history, "Watchlist" a link that opens
+     the Watchlist tab: `addon:ForeverMarket:history:<key>` and `addon:ForeverMarket:watchlist`, which Blizzard hands
+     to `EventRegistry`'s "SetItemRef" callbacks (docs/forever-api-notes.md; not yet verified in game)
+* "Chat line when a watch is met" off: no line, the watch is met all the same (the tab shows it)
+* The texts: `FM.WatchLabel(w)` ("drops to 2s 50c, changes by 10% down (20+)") and `FM.WatchState(w, now)` (the
+  tab's State); the logic is plain Lua, tested without the client (`tests/forevermarket/watch_test.lua`, the tab
+  `watchlist_test.lua`)
+
 ## Sniper (`/fm snipe`, key `Y`, "FM: snipe" at the AH, scan/Sniper.lua + ui/SniperPanel.lua)
 
 Buys commodities the moment someone lists them at or under your price, one mouse wheel step (or a click on Buy)
@@ -2404,7 +2482,7 @@ per purchase.
     for one unit), stopped red (the budget spent, your gold down to what it keeps, or sniping stopped by itself: then
     with a "Try again" button that starts it again without closing the window; away from the AH the banner asks for
     the AH instead, and opening the window there starts sniping again), "Bought 12 Heavy Leather for 25s 20c"
-    for 3 seconds after a purchase (the chat line stays), else "Watching 4 items · a round takes about 3 s" (the
+    for 3 seconds after a purchase (the chat line stays), else "Sniping 4 items · a round takes about 3 s" (the
     length of the last full round over the items searched in turn)
   * The wheel light (1.43, FRV-128) at the banner's right end, above Add ("Try again" left of it): a green **ON**
     for half a second after each wheel step that reached the sniper (its wheel catcher or its bindings below,
@@ -2566,7 +2644,7 @@ per purchase.
   (a new result of it only updates Cheapest now) and is never bought; pausing also cancels a purchase of it that
   waits for its quote (a confirmed one only the server's answer ends). Its price, "buy at most" and what it bought
   stay; resuming looks at the results the client holds at once. The pause is saved, so it outlasts closing the window,
-  a `/reload` and a relog; a new price keeps it, an item removed and added again starts unpaused. "Watching N items"
+  a `/reload` and a relog; a new price keeps it, an item removed and added again starts unpaused. "Sniping N items"
   counts only what is searched (not paused, not done); with nothing left to search the banner says "Every item is
   paused, done ... Resume one or add another." (with only done items: "Every item is done (its number bought) or
   cannot be sniped. Refresh a done item to buy its number again, or add another.", 1.46, FRV-153); on Blizzard's Buy page of a paused item "... is paused. Resume it, or
@@ -2683,8 +2761,8 @@ and `settingsScope` (the characters' own settings and their scopes, FRV-228, FRV
 empty name made ("-Alliance", "?-Alliance") gives its gold lines to the realm's bucket and is removed. One that
 holds market data gives its logs too when its characters are the realm's own, the same keys with the same GUIDs
 (1.38, FRV-106: the sessions of 2026-11-20/21 wrote a night of sales there that the Profit tab never saw): AH mail,
-posts, purchases, crafts and gold, each line at its moment; the mails it logged; deposits, names and watched items
-where the realm has none; its item searches (a search record at its time, the newer listing kept); a character's
+posts, purchases, crafts and gold, each line at its moment; the mails it logged; deposits, names, the items with full
+depth and the price watches where the realm has none; its item searches (a search record at its time, the newer listing kept); a character's
 list of its auctions where the realm's is not newer. It is removed when nothing of market data is left in it; what
 the realm cannot take (scan records, a sniper list, a farm log) stays there, and the chat says so. A bucket of
 other characters stays whole. With two characters the fold can come only in a later session, once both are known in
@@ -2716,7 +2794,7 @@ Picks skip).
 
 * `items[key].d` deep `r` / browse `b` records, `;` separated. Deep fields:
   `r<t>, min, qty, auctions, qty≤min+5%, qty≤min+20%, median, yours, gapMin, sold, soldAuctions, soldValue,
-  ambiguous, reposted, new, newMin, ladder(watched), sales(watched), newLadder(watched), yourMin, othersMin,
+  ambiguous, reposted, new, newMin, ladder(full depth), sales(full depth), newLadder(full depth), yourMin, othersMin,
   soldLow`. soldLow (since 1.4) = sold units priced at or below the cheapest previous auction that is still
   listed (buyers take the cheapest first, so the rest were most likely cancelled); empty in older records.
   `r<t>,=,<gap>` = market unchanged since the previous full deep record.
@@ -2849,8 +2927,19 @@ Picks skip).
   above 0 means the read comes too late); `/fm status` prints it as its "AH mail" line
 * `quality[itemID]` (1.77, FRV-275) an item's quality (0 poor to 5 legendary), kept with its name when the client
   knows it, so a name is drawn in its color before the client has loaded the item (it never changes)
-* `mailSeen`, `gold`, `scans`, `names`, `watch`; `inv` (the bag and bank counts of watched items, written
+* `mailSeen`, `gold`, `scans`, `names`; `inv` (the bag and bank counts of the items with full depth, written
   only for reading outside the game) is dropped at load since 1.32 (FRV-85)
+* `depth[key]` = why an item keeps full depth in its records (fields 17 to 19): `p` posted by you, `s` searched, `m`
+  added by hand with `/fm watch` until 1.80. `R.watch` until 1.80 (FRV-144: "watch" is the price watch's word now): at
+  the first load of 1.81 `FM.InitializeSavedData` moves every bucket's entries over, before stray buckets are folded,
+  the stronger reason (m > p > s) where a bucket holds both, and `watch` goes; the old table is its own mark (a bucket
+  without it is left alone, entries an older build writes there again join `depth` at the next load)
+* `watchlist[key]` (1.81, FRV-145) a price watch: `d` Drops to and `u` Rises to (copper), `c` Changes by (percent)
+  with `cd` ("both", "up", "down") and `cm` (and at least, copper), `n` min. units, `p` paused, `t` when it was saved
+  (seconds), `ref` the price Changes by counts from, `m = { d, u, c }` when each condition was notified and is still
+  met, `at` the last notification, and its last check: `pr` the price that counted (`false` = fewer than n units of
+  others listed), `un` the units of others at or under `d`, `ct` the time of the data checked, `cs` its source
+  ("scan", "feed", "search"). At most 100
 * `chars[char]` = the class file (`true` before 1.23, which never read it); `charInfo[char]` = `{ guid, full, class,
   seen, since, bagsEmpty, upgradeScale }` the character behind a key (1.23; `since` = when a full-name key began; `bagsEmpty` =
   `login,<t>` / `logout,<t>`, the last read of its bags that found nothing and was not saved, 1.31; `upgradeScale` =

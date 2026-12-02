@@ -1,6 +1,7 @@
 -- ForeverMarket ui/Table.lua, ui/Chart.lua: Blizzard's tabs at the bottom edge of the marketplace (FRV-25).
 -- Rules:
---   * the tabs in their order by use, each group one entry with its group: mine (Picks, Favorites, Ignored) | what
+--   * the tabs in their order by use, each group one entry with its group: mine (Picks, Favorites, Watchlist (FRV-146),
+--     Ignored) | what
 --     pays (Craft, Vendor, Flip) | selling (Sell, FRV-50) | what next (Learn, Farm, Upgrades) | result (Profit)
 --   * they are PanelTabButtonTemplate tabs under the window (the first one's top left at the window's bottom left, x 11,
 --     2 px up), 3 px apart and 14 px more between two groups, each as wide as its text (PanelTemplates_TabResize)
@@ -45,8 +46,8 @@ H.test("tabs: the order by use, one group each, a new tab is one entry", functio
     local FM = Load()
     local labels, groups = {}, {}
     for i, t in ipairs(FM.TableTabs) do labels[i], groups[i] = t.label, t.group end
-    H.eq(table.concat(labels, " "), "Picks Favorites Ignored Craft Vendor Flip Sell Learn Farm Upgrades Profit", "the order")
-    H.eq(table.concat(groups, " "), "1 1 1 2 2 2 3 4 4 4 5", "the groups: mine, what pays, selling, what next, result")
+    H.eq(table.concat(labels, " "), "Picks Favorites Watchlist Ignored Craft Vendor Flip Sell Learn Farm Upgrades Profit", "the order")
+    H.eq(table.concat(groups, " "), "1 1 1 1 2 2 2 3 4 4 4 5", "the groups: mine, what pays, selling, what next, result")
     local src = assert(io.open("addons/ForeverMarket/ui/Table.lua", "r")):read("*a")
     H.eq(src:find('CreateFrame("Button", nil, f, "PanelTabButtonTemplate")', 1, true) ~= nil, true, "Blizzard's tab template")
     H.eq(src:find("PanelTemplates_SetNumTabs(f, #f.Tabs)", 1, true) ~= nil, true, "the tab count")

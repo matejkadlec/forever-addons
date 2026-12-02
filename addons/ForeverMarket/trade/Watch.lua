@@ -1,0 +1,476 @@
+local _, FM = ...
+
+-- Price watches (FRV-145; the analysis FRV-123): one per item of this realm and faction (R.watchlist[key], shared by its
+-- characters; the variants of one item ID are one watch, as the table's rows), with up to three conditions, each on or
+-- off:
+--   d  "Drops to X": at least n units of others are listed at or under X (the nth cheapest unit of others is X or less)
+--   u  "Rises to X": fewer than n units of others are listed under X, also when nobody else lists the item
+--   c  "Changes by P %" (cd = "both", "up" or "down"; cm = "and at least M copper", then both must hold) against ref,
+--      the price at the last notification (the first time: the price when the watch was set)
+-- n = min. units: the price that counts is the price of the nth cheapest unit of others; your own auctions never count
+-- (the raw ladder of others, not the tooltip's Confirmed rule: a far-off price is the news, n guards against a bait
+-- unit). Checked after every deep scan and feed import (FM.WatchCheckSnapshot: the latest snapshot's ladder of others,
+-- FM.FpView) and after a full search of the item (FM.WatchSearched, scan/Search.lua). Without spam:
+--   * a condition notifies when it becomes true; then it is met (m[cond] = when) and silent until a later check finds
+--     the price 3 % away from it (Drops to: above X x 1.03 or none listed; Rises to: under X x 0.97). Changes by moves
+--     ref to the notified price, so a steady slide notifies once per P %; its met mark lasts the quiet time
+--   * at most one notification per watch per quiet time (the setting watchQuietMin, every watch), also after it
+--     re-armed: a condition that turns true inside it is not marked and notifies at the first check after it
+--   * one chat line per check however many watches it trips (three items by name, then "+N more"), naming its source
+--     and its age; held back in combat and for a few seconds after a loading screen; never a popup
+-- A watch: d, u, c, cd, cm, n, p (paused), t (when set), ref, m = { d, u, c = when notified }, at (the last
+-- notification), and the last check: pr (the price that counted; false = fewer than n units of others listed), un (the
+-- units of others at or under X of Drops to), ct (the time of the data checked), cs (its source: "scan", "feed",
+-- "search"). Plain Lua without the client (tests/forevermarket/watch_test.lua); the dialog, the chat links and the
+-- Watchlist tab are ui/Watch.lua.
+
+local type = type
+local pairs = pairs
+local ipairs = ipairs
+local next = next
+local tostring = tostring
+local tonumber = tonumber
+local math_floor = math.floor
+local math_abs = math.abs
+local math_max = math.max
+local math_min = math.min
+local string_format = string.format
+local table_sort = table.sort
+local table_concat = table.concat
+
+local MAX = 100 -- watches per realm and faction
+local REARM = 0.03 -- a met condition notifies again once the price has left it by this much
+local NAMED = 3 -- items named in one chat line
+local HOLD_AFTER_LOADING = 5 -- seconds after a loading screen before a held line is printed
+local CONDS = { "d", "u", "c" }
+local ORANGE, YELLOW = FM.COLOR.ORANGE, FM.COLOR.YELLOW
+local LINK = "addon:ForeverMarket:" -- the chat links of the line (LinkTypes.AddOn, ui/Watch.lua handles the clicks)
+
+FM.WATCH_MAX = MAX
+FM.WATCH_DIRS = { "both", "up", "down" }
+FM.WATCH_DIR_TEXT = { both = "up or down", up = "up", down = "down" }
+FM.WATCH_LINK = LINK
+
+---------------------------------------------------------------- the list
+
+-- R.watchlist of this realm and faction ({} before the saved data is there)
+local function List()
+    local r = FM.R and FM.R()
+    return r and type(r.watchlist) == "table" and r.watchlist or {}
+end
+
+-- The watch of an item, or nil
+function FM.WatchOf(key)
+    local w = type(key) == "string" and List()[key]
+    return type(w) == "table" and w or nil
+end
+
+-- Whether an item has a watch (the eye in its name cell on every tab)
+function FM.Watched(key)
+    return FM.WatchOf(key) ~= nil
+end
+
+-- The eye after a watched item's name (a Blizzard atlas of the objective tracker's group finder button, which exists on
+-- forever: Blizzard_ObjectiveTrackerShared.xml), "" for any other
+function FM.WatchMark(key)
+    return FM.Watched(key) and " |A:socialqueuing-icon-eye:13:13|a" or ""
+end
+
+-- Whether a watch is met now: a condition notified and not re-armed since
+local function MetAt(w)
+    if type(w) ~= "table" then return nil end
+    local at
+    for _, cond in ipairs(CONDS) do
+        local t = type(w.m) == "table" and tonumber(w.m[cond])
+        if t and (not at or t > at) then at = t end
+    end
+    return at
+end
+FM.WatchMetAt = MetAt
+
+-- How many watches there are, and how many of them are met (the Watchlist tab's label and footer)
+function FM.WatchCount()
+    local n, met = 0, 0
+    for _, w in pairs(List()) do
+        if type(w) == "table" then
+            n = n + 1
+            if not w.p and MetAt(w) then met = met + 1 end
+        end
+    end
+    return n, met
+end
+
+---------------------------------------------------------------- prices
+
+-- The price of the nth cheapest unit of a ladder ({ { unit, qty }, ... } ascending), nil with fewer than n units
+function FM.WatchNthPrice(ladder, n)
+    local count = 0
+    n = math_max(1, tonumber(n) or 1)
+    for _, level in ipairs(type(ladder) == "table" and ladder or {}) do
+        count = count + (tonumber(level[2]) or 0)
+        if count >= n then return level[1] end
+    end
+    return nil
+end
+
+-- The units of a ladder at or under a price
+function FM.WatchUnitsUnder(ladder, price)
+    local units = 0
+    for _, level in ipairs(type(ladder) == "table" and ladder or {}) do
+        if level[1] > price then break end
+        units = units + (tonumber(level[2]) or 0)
+    end
+    return units
+end
+
+-- "2s 50c", "1g 08s", "90c", "4s": the short money of the labels, with the coin letters in their colors
+local function Money(copper)
+    copper = math_floor((tonumber(copper) or 0) + 0.5)
+    local g, s, c = math_floor(copper / 10000), math_floor((copper % 10000) / 100), copper % 100
+    local G, S, C = "|cFFFFD700g|r", "|cFFC7C7CFs|r", "|cFFEDA55Fc|r"
+    if g > 0 then return s > 0 and string_format("%d%s %02d%s", g, G, s, S) or string_format("%d%s", g, G) end
+    if s > 0 then return c > 0 and string_format("%d%s %02d%s", s, S, c, C) or string_format("%d%s", s, S) end
+    return string_format("%d%s", c, C)
+end
+FM.WatchMoney = Money
+
+---------------------------------------------------------------- labels
+
+-- One condition's words: "drops to 2s 50c", "rises to 1g 08s", "changes by 10%" ("up", "down", "and at least 50c")
+local function CondLabel(w, cond)
+    if cond == "d" then return "drops to " .. Money(w.d) end
+    if cond == "u" then return "rises to " .. Money(w.u) end
+    local text = "changes by " .. tostring(w.c) .. "%"
+    if w.cd == "up" or w.cd == "down" then text = text .. " " .. w.cd end
+    if tonumber(w.cm) and w.cm > 0 then text = text .. " and at least " .. Money(w.cm) end
+    return text
+end
+FM.WatchCondLabel = CondLabel
+
+-- A watch's label: its conditions, all named ("drops to 2s 50c, changes by 10%"), "(20+)" for min. units 20
+function FM.WatchLabel(w)
+    if type(w) ~= "table" then return "" end
+    local parts = {}
+    for _, cond in ipairs(CONDS) do
+        if w[cond] then parts[#parts + 1] = CondLabel(w, cond) end
+    end
+    local text = table_concat(parts, ", ")
+    local n = tonumber(w.n) or 1
+    if n > 1 then text = text .. " (" .. n .. "+)" end
+    return text
+end
+
+local function Clock(t)
+    local date = date or (os and os.date)
+    return date and date("%H:%M", t) or tostring(t)
+end
+
+-- How far a condition is from being met, as a share of its own price (0 or less: it holds), and the words for it
+local function Distance(w, cond, price)
+    if cond == "d" then
+        if not price then return nil end
+        local over = (price - w.d) / w.d
+        return over, string_format("%d%% above", math_floor(over * 100 + 0.5))
+    elseif cond == "u" then
+        if not price then return nil end
+        local under = (w.u - price) / w.u
+        return under, string_format("%d%% below", math_floor(under * 100 + 0.5))
+    end
+    local ref = tonumber(w.ref)
+    if not (price and ref and ref > 0) then return nil end
+    local change = (price - ref) / ref
+    local moved = (w.cd == "up" and change) or (w.cd == "down" and -change) or math_abs(change)
+    return w.c / 100 - moved, string_format("%s%d%% so far", change < 0 and "-" or "+", math_floor(math_abs(change) * 100 + 0.5))
+end
+
+-- A watch's state in words and its kind: "paused", "met 14:05" (met), "quiet until 15:05" (a condition holds inside the
+-- quiet time), "17% above" / "5% below" / "+4% so far" (the condition nearest to being met), "none listed", "not checked
+-- yet" (new)
+function FM.WatchState(w, now)
+    if type(w) ~= "table" then return "", "new" end
+    if w.p then return "paused", "paused" end
+    local met = MetAt(w)
+    if met then return "met " .. Clock(met), "met" end
+    if w.ct == nil then return "not checked yet", "new" end
+    local price = w.pr or nil
+    local best, text
+    for _, cond in ipairs(CONDS) do
+        if w[cond] then
+            local d, words = Distance(w, cond, price)
+            if d and (not best or d < best) then best, text = d, words end
+        end
+    end
+    local quiet = (tonumber(FM.GetSettings().watchQuietMin) or 60) * 60
+    if best and best <= 0 and w.at and now and now - w.at < quiet then return "quiet until " .. Clock(w.at + quiet), "quiet" end
+    if not price then return "none listed", "far" end
+    return text or "", "far"
+end
+
+---------------------------------------------------------------- the check
+
+local function Holds(w, cond, price)
+    if cond == "d" then return price ~= nil and price <= w.d end
+    if cond == "u" then return price == nil or price >= w.u end
+    local ref = tonumber(w.ref)
+    if price == nil or not ref or ref <= 0 then return false end
+    local diff = price - ref
+    local need = ref * w.c / 100
+    local least = tonumber(w.cm) or 0
+    local up = diff >= need and diff >= least
+    local down = -diff >= need and -diff >= least
+    local dir = w.cd or "both"
+    return (dir ~= "down" and up) or (dir ~= "up" and down)
+end
+
+-- A met Drops to or Rises to whose price has left it by 3 %
+local function Rearmed(w, cond, price)
+    if cond == "d" then return price == nil or price > w.d * (1 + REARM) end
+    return price ~= nil and price < w.u * (1 - REARM)
+end
+
+-- One check of one watch against a ladder of others (nil: nobody else lists the item) from data of time dataT; returns
+-- its notification { key, price, conds } or nil. Data older than what the watch was last checked with changes nothing
+function FM.WatchCheck(key, w, ladder, dataT, source, now, quiet)
+    if type(w) ~= "table" then return nil end
+    dataT = tonumber(dataT) or now
+    if tonumber(w.ct) and dataT < w.ct then return nil end
+    local price = FM.WatchNthPrice(ladder, w.n)
+    w.pr = price or false
+    w.un = w.d and FM.WatchUnitsUnder(ladder, w.d) or nil
+    w.ct, w.cs = dataT, source
+    if type(w.m) ~= "table" then w.m = {} end
+    -- the price of a change counts from the first price known
+    if w.c and not tonumber(w.ref) and price then w.ref = price end
+    if w.p then return nil end
+    for _, cond in ipairs({ "d", "u" }) do
+        if w.m[cond] and (not w[cond] or Rearmed(w, cond, price)) then w.m[cond] = nil end
+    end
+    if w.m.c and (not w.c or now - w.m.c >= quiet) then w.m.c = nil end
+    local due = {}
+    for _, cond in ipairs(CONDS) do
+        if w[cond] and not w.m[cond] and Holds(w, cond, price) then due[#due + 1] = cond end
+    end
+    if #due == 0 then return nil end
+    if tonumber(w.at) and now - w.at < quiet then return nil end -- once per quiet time, also after it re-armed
+    for _, cond in ipairs(due) do
+        w.m[cond] = now
+        if cond == "c" then w.ref = price end -- the next change counts from here
+    end
+    w.at = now
+    return { key = key, price = price, conds = due }
+end
+
+local function Quiet()
+    return math_max(0, tonumber(FM.GetSettings().watchQuietMin) or 60) * 60
+end
+
+-- After a deep scan or a feed import (trade/Calc.lua FM.OnDeepScanSaved): every watch against the latest snapshot's
+-- ladder of others, one chat line for all it trips. Nothing while the marketplace is off (FRV-253)
+function FM.WatchCheckSnapshot(now)
+    if FM.MarketEnabled and not FM.MarketEnabled() then return nil end
+    local r = FM.R and FM.R()
+    local list = r and r.watchlist
+    if not (r and type(r.last) == "table" and r.last.t and type(list) == "table" and next(list)) then return nil end
+    now = now or FM.Now()
+    local view = FM.FpView(r.last)
+    local source = r.last.source == "api" and "feed" or "scan"
+    local hits, quiet = {}, Quiet()
+    for key, w in pairs(list) do
+        local info = view.Get(key)
+        local hit = FM.WatchCheck(key, w, info and info.ladder or nil, r.last.t, source, now, quiet)
+        if hit then hits[#hits + 1] = hit end
+    end
+    FM.WatchNotify(hits, source, r.last.t, now)
+    if FM.WatchChanged then FM.WatchChanged() end
+    return hits
+end
+
+-- After a full search of one item (scan/Search.lua): its watch against that search's ladder of others
+function FM.WatchSearched(key, ladder, now)
+    if FM.MarketEnabled and not FM.MarketEnabled() then return nil end
+    local w = FM.WatchOf(key)
+    if not w then return nil end
+    now = now or FM.Now()
+    local hit = FM.WatchCheck(key, w, ladder, now, "search", now, Quiet())
+    FM.WatchNotify(hit and { hit } or {}, "search", now, now)
+    if FM.WatchChanged then FM.WatchChanged() end
+    return hit
+end
+
+-- A watch saved or changed in the dialog: checked at once against the newest data of its item, a full search of this
+-- session (FM.live) when it is newer than the latest snapshot
+function FM.WatchCheckNow(key, now)
+    if FM.MarketEnabled and not FM.MarketEnabled() then return nil end
+    local w = FM.WatchOf(key)
+    local r = FM.R and FM.R()
+    if not (w and r) then return nil end
+    now = now or FM.Now()
+    local live = FM.live and FM.live[key]
+    local snapT = type(r.last) == "table" and tonumber(r.last.t) or nil
+    local hit, source, dataT
+    if type(live) == "table" and tonumber(live.t) and (not snapT or live.t >= snapT) then
+        source, dataT = "search", live.t
+        hit = FM.WatchCheck(key, w, live.ladder, dataT, source, now, Quiet())
+    elseif snapT then
+        local info = FM.FpView(r.last).Get(key)
+        source, dataT = r.last.source == "api" and "feed" or "scan", snapT
+        hit = FM.WatchCheck(key, w, info and info.ladder or nil, dataT, source, now, Quiet())
+    end
+    FM.WatchNotify(hit and { hit } or {}, source, dataT, now)
+    if FM.WatchChanged then FM.WatchChanged() end
+    return hit
+end
+
+---------------------------------------------------------------- saving
+
+-- A watch saved from the dialog. spec = { d, u, c, cd, cm, n } (copper, percent, units; a condition off is nil). A
+-- condition whose value changed starts over (not met, Changes by from the price now); the quiet time starts over too.
+-- Returns true, or nil and why: "none" (no condition on), "limit" (MAX watches already)
+function FM.WatchSave(key, spec, now)
+    local r = FM.R and FM.R()
+    if not (r and type(key) == "string" and type(spec) == "table") then return nil, "none" end
+    if type(r.watchlist) ~= "table" then r.watchlist = {} end
+    local d, u, c = tonumber(spec.d), tonumber(spec.u), tonumber(spec.c)
+    if d and d <= 0 then d = nil end
+    if u and u <= 0 then u = nil end
+    if c and c <= 0 then c = nil end
+    if not (d or u or c) then return nil, "none" end
+    local w = r.watchlist[key]
+    if type(w) ~= "table" then
+        if FM.WatchCount() >= MAX then return nil, "limit" end
+        w = { t = now or FM.Now(), m = {} }
+        r.watchlist[key] = w
+    end
+    if type(w.m) ~= "table" then w.m = {} end
+    local cd = (spec.cd == "up" or spec.cd == "down") and spec.cd or "both"
+    local cm = tonumber(spec.cm)
+    if cm and cm <= 0 then cm = nil end
+    local n = math_max(1, math_floor(tonumber(spec.n) or 1))
+    local nChanged = n ~= (tonumber(w.n) or 1)
+    if w.d ~= d or nChanged then w.m.d = nil end
+    if w.u ~= u or nChanged then w.m.u = nil end
+    if w.c ~= c or w.cd ~= cd or w.cm ~= cm or nChanged then
+        w.m.c = nil
+        w.ref = nil -- from the price now (FM.WatchCheckNow), as a new watch
+    end
+    w.d, w.u, w.c, w.n = d, u, c, n
+    w.cd = c and cd or nil
+    w.cm = c and cm or nil
+    w.at = nil
+    w.ct = nil -- the next check takes the newest data there is, also when it is older than the last one checked
+    return true
+end
+
+function FM.WatchRemove(key)
+    local r = FM.R and FM.R()
+    if r and type(r.watchlist) == "table" then r.watchlist[key] = nil end
+end
+
+-- Paused: checked (its price stays current) but never met and silent; resumed, a condition that holds notifies
+function FM.WatchSetPaused(key, paused)
+    local w = FM.WatchOf(key)
+    if not w then return end
+    w.p = paused and true or nil
+    if w.p and type(w.m) == "table" then w.m = {} end
+end
+
+---------------------------------------------------------------- the chat line
+
+-- "deep scan", "search", "feed, 40 min ago" (a scan older than 10 minutes names its age too: a watch saved long after
+-- the last one)
+local function Age(seconds)
+    seconds = math_max(0, seconds or 0)
+    if seconds < 60 then return "a moment ago" end
+    if seconds < 3600 then return string_format("%d min ago", math_floor(seconds / 60)) end
+    if seconds < 2 * 86400 then return string_format("%d h ago", math_floor(seconds / 3600)) end
+    return string_format("%d days ago", math_floor(seconds / 86400))
+end
+FM.WatchAge = Age
+
+function FM.WatchSourceText(source, dataT, now)
+    local age = (now and dataT) and now - dataT or 0
+    if source == "feed" then return "feed, " .. Age(age) end
+    if source == "search" then return "search" end
+    return age >= 600 and ("deep scan, " .. Age(age)) or "deep scan"
+end
+
+-- An item's link from the client, else its name in orange
+local function ItemText(key)
+    local id = tonumber(key)
+    local getInfo = id and ((C_Item and C_Item.GetItemInfo) or GetItemInfo)
+    if getInfo then
+        local ok, _, link = pcall(getInfo, id)
+        if ok and type(link) == "string" and not FM.IsSecret(link) then return link .. YELLOW end
+    end
+    return ORANGE .. FM.GetName(key) .. YELLOW
+end
+
+-- The one line of a check: "[FM] Watchlist: Heavy Leather 2s 10c (drops to 2s 50c), Wool Cloth 85c (drops to 90c),
+-- +3 more (deep scan)". "Watchlist" opens the Watchlist tab, an item's price its history (addon: links); items by name
+function FM.WatchLine(hits, source, dataT, now)
+    if type(hits) ~= "table" or #hits == 0 then return nil end
+    local list = {}
+    for i, hit in ipairs(hits) do list[i] = hit end
+    table_sort(list, function(a, b) return FM.GetName(a.key) < FM.GetName(b.key) end)
+    local parts = {}
+    for i = 1, math_min(#list, NAMED) do
+        local hit = list[i]
+        local w = FM.WatchOf(hit.key) or {}
+        local conds = {}
+        for _, cond in ipairs(hit.conds or {}) do conds[#conds + 1] = CondLabel(w, cond) end
+        local price = hit.price and Money(hit.price) or "none listed"
+        parts[i] = string_format("%s %s|H%shistory:%s|h%s|h%s (%s)", ItemText(hit.key), ORANGE, LINK, hit.key, price, YELLOW,
+            table_concat(conds, ", "))
+    end
+    if #list > NAMED then parts[#parts + 1] = "+" .. (#list - NAMED) .. " more" end
+    return string_format("%s[%s] |H%swatchlist|hWatchlist|h%s: %s (%s)|r", ORANGE, FM.ADDON_PREFIX, LINK, YELLOW,
+        table_concat(parts, ", "), FM.WatchSourceText(source, dataT, now))
+end
+
+-- Lines waiting for the end of a fight or a loading screen: never in the way
+local pending = {}
+local held = { loading = true } -- the login's loading screen, until a few seconds after it
+
+local function Held()
+    if held.loading then return true end
+    if held.untilT and GetTime and GetTime() < held.untilT then return true end
+    return InCombatLockdown ~= nil and InCombatLockdown() and true or false
+end
+
+function FM.WatchFlush()
+    if #pending == 0 or Held() then return end
+    local lines = pending
+    pending = {}
+    for _, line in ipairs(lines) do print(line) end
+end
+
+-- One check's notifications: one chat line, unless "Chat line when a watch is met" is off
+function FM.WatchNotify(hits, source, dataT, now)
+    if type(hits) ~= "table" or #hits == 0 or FM.GetSettings().watchChat == false then return end
+    local line = FM.WatchLine(hits, source, dataT, now)
+    if not line then return end
+    pending[#pending + 1] = line
+    FM.WatchFlush()
+end
+
+-- The holds: a loading screen and a few seconds after it, a fight
+local function LoadingDone()
+    held.loading = false
+    held.untilT = (GetTime and GetTime() or 0) + HOLD_AFTER_LOADING
+    if C_Timer and C_Timer.After then C_Timer.After(HOLD_AFTER_LOADING + 0.1, FM.WatchFlush) end
+end
+FM.WatchLoadingDone = LoadingDone -- for the tests
+
+FM.On("LOADING_SCREEN_ENABLED", function()
+    held.loading, held.sawScreen = true, true
+end)
+FM.On("LOADING_SCREEN_DISABLED", LoadingDone)
+-- a client that sent no loading screen event: the hold ends a while after entering the world
+FM.On("PLAYER_ENTERING_WORLD", function()
+    if C_Timer and C_Timer.After then
+        C_Timer.After(15, function()
+            if held.loading and not held.sawScreen then LoadingDone() end
+        end)
+    end
+end)
+FM.On("PLAYER_REGEN_ENABLED", function() FM.WatchFlush() end)
