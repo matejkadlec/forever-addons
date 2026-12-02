@@ -631,7 +631,11 @@ function FM.WatchFromSnipe(key, now)
     if FM.SnipeSetPaused then FM.SnipeSetPaused(key, true) end
     if not (w and w.d) then
         local spec = { d = math_floor(price), n = tonumber(FM.GetSettings().watchMinUnits) or 1 }
-        if w then spec.u, spec.c, spec.cd, spec.cm, spec.n = w.u, w.c, w.cd, w.cm, w.n end
+        if w then
+            -- its other conditions stay (FRV-150's too: a key missing from the spec is a condition off)
+            spec.u, spec.c, spec.cd, spec.cm, spec.n = w.u, w.c, w.cd, w.cm, w.n
+            spec.b, spec.y, spec.a = w.b, w.y, w.a
+        end
         local ok, why = FM.WatchSave(key, spec, now)
         if not ok then return nil, why end
     end

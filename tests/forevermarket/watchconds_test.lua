@@ -157,6 +157,17 @@ H.test("watch conditions: listed again notifies once when others list it again, 
     H.same((Scan(FM, env, { [LEATHER] = { { 115, 1 } } })[1] or {}).conds, { "a" }, "after the quiet time it notifies")
 end)
 
+-- review round 1 of PR 120: "Watch price instead" (a sniper row) keeps the conditions without a price
+H.test("watch conditions: Watch price instead adds Drops to and keeps Cheapest of and Listed again", function()
+    local FM, env = Load()
+    FM.SnipeSaved = function() return { p = 250 } end -- scan/Sniper.lua: the row's buyout
+    FM.SnipeSetPaused = function() end
+    FM.WatchSave(LEATHER, { y = 7, a = true, b = 20 }, env.clock)
+    H.eq(FM.WatchFromSnipe(LEATHER, env.clock), true, "watched instead")
+    local w = FM.WatchOf(LEATHER)
+    H.same({ w.d, w.y, w.a, w.b }, { 250, 7, true, 20 }, "Drops to at the buyout, the others kept")
+end)
+
 H.test("watch conditions: saved alone or with others, clamped to their ranges; a changed one starts over", function()
     local FM, env = Load()
     H.eq(FM.WatchSave(LEATHER, { b = 150, y = 0.4, a = true, d = 250 }, env.clock), true, "saved")
