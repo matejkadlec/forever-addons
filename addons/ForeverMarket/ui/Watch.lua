@@ -338,7 +338,7 @@ local function MarketRow(w, label, y, digits, unit, tip)
     local row = { check = FM.TextCheck(w, label) }
     row.check.label:SetPoint("LEFT", w, "TOPLEFT", PAD, y)
     Tip(row.check, label, tip)
-    local anchor = row.check.label
+    local anchor = row.check -- the checkbox sits right of its text (FM.TextCheck): a note without a box starts after it
     if digits then
         row.box = FM.NumberBox(w, digits)
         row.box:SetPoint("LEFT", w, "TOPLEFT", BOX_X, y)
