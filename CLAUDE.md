@@ -18,7 +18,7 @@ The skills live in [`.claude/skills/`](.claude/skills/) and take their rules fro
 | `qa2` | Matěj's in-game test found problems: the same branch is revised and handed back |
 | `finalize-pr <n>` | Independent review, fixes, merge, the feed deploy check when one follows, and the cleanup of the branch and worktree |
 
-After publishing or updating a pull request as your own task work, run `finalize-pr <n>` on it straight after, in the same run. A pull request for a major change stops there before the merge and waits for his `qa1` or `qa2` ([In-Game QA](AGENTS.md#in-game-qa)).
+After publishing or updating a pull request as your own task work, run `finalize-pr <n>` on it straight after, in the same run. A gated pull request (only gold or items moved through a call or flow not verified in game, or a test he asked for himself; [In-Game QA](AGENTS.md#in-game-qa)) stops there before the merge and waits for his `qa1` or `qa2`; everything else merges after its review.
 
 ## Hooks
 
