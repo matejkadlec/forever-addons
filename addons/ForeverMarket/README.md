@@ -1915,7 +1915,10 @@ the tab row, in a group of its own; its tooltip says what it holds.
   Alt+click stays the sticky tooltip and Ctrl+click the recipe. The settings panel's "Ctrl+Alt+click an item: find it
   in the Database tab" (`databaseClick`, on) turns it off. Auctionator's Alt+click (its sell shortcut) needs Ctrl up, so
   it does not fire too; Bagnon's "flash find" (Alt+click, when switched on in Bagnon) does, which only flashes the
-  matching items. Whether the game's own Ctrl click (`DRESSUP`, Dressing Room) also fires on Ctrl+Alt depends on
+  matching items. **A bag AddOn that acts on Alt+click without checking Ctrl acts on Ctrl+Alt+click too**, and
+  ForeverMarket cannot stop another AddOn's click: ForeverForge Bags destroys an item on Alt+click and was not checked
+  (it is not installed where this was written); with such an AddOn, turn "Ctrl+Alt+click an item: find it in the
+  Database tab" off or test it on an item you can spare first. Whether the game's own Ctrl click (`DRESSUP`, Dressing Room) also fires on Ctrl+Alt depends on
   whether `IsModifiedClick` asks for the exact modifiers: not yet verified in game
 * SavedVariables: `settings.databaseClick` and `settings.tableRarities.database`; nothing else is saved
 
