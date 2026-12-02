@@ -197,3 +197,33 @@ H.test("learn: Is profitable is unchecked by default; checked, no recipe whose P
     H.eq(FM.TableRaritiesNote("learn"), "  ·  Common hidden", "the footer's note")
     H.eq(FM.TableRarityOn("latest", 1), true, "Craft keeps its own selection")
 end)
+
+-- Review round 1 of PR 115: a skill-up makes the colors follow without a scan. The sources carry the skills they were
+-- built with; after SKILL_LINES_CHANGED or CHAT_MSG_SKILL a skill ForeverArtisan holds that differs builds them again in
+-- an automatic pass (a held plan stays held); the same skill computes nothing
+H.test("skill up: a skill-up builds the sources again in an automatic pass, the same skill does not", function()
+    local FM, env = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua",
+        "trade/Sources.lua", "trade/SkillUpData.lua", "trade/SkillUp.lua" })
+    FM.InitializeSavedData()
+    local char = { skill = 230, skillMax = 300, recipes = {
+        ["Cured Rugged Hide"] = { itemId = 15407, id = HIDE, learned = true, reagents = { { id = 8171, n = 1 } } } } }
+    env.ForeverArtisanLeatherworkingDB = { chars = { ["Tester-TestRealm-1"] = char } }
+    local s = FM.BuildSources()
+    H.eq(s.byKey["15407"].skillNow, 230, "built at 230")
+    local passes = {}
+    FM.trade = {}
+    FM.ComputeTrade = function(record) passes[#passes + 1] = record end
+    env.FireEvent("SKILL_LINES_CHANGED")
+    env.FlushTimers()
+    H.eq(#passes, 0, "the same skill: nothing computed")
+    H.eq(FM.sources, s, "the sources stay")
+    char.skill = 231 -- ForeverArtisan wrote the skill-up
+    env.FireEvent("CHAT_MSG_SKILL", "Your skill in Leatherworking has increased to 231.")
+    env.FireEvent("SKILL_LINES_CHANGED")
+    env.FlushTimers()
+    H.same(passes, { false }, "one automatic pass, not a scan's")
+    H.eq(FM.sources, nil, "the sources are built again in it")
+    H.eq(FM.BuildSources().byKey["15407"].skillNow, 231, "at the new skill")
+    H.eq(FM.SkillUpText(FM.sources.byKey["15407"]):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""),
+        "Skill up: Green (your skill 231; gray at 235)", "and its color follows")
+end)

@@ -458,7 +458,10 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   `grayAt`) and its color now (`relativeDifficulty`, ForeverArtisan's `color` at its `scanSkill`): a recipe whose gray
   point the window reads elsewhere (a patch moved it) or that the data lacks has no bands, and its color is known
   only when ForeverArtisan read it at the skill you have now; otherwise "not known". Your skill is the one
-  ForeverArtisan keeps (`craft.skillNow`, read live on every skill change), as the Skill column and Picks use. The
+  ForeverArtisan keeps (`craft.skillNow`, as the Skill column and Picks use it): ForeverArtisan reads it live, and a
+  skill-up (`SKILL_LINES_CHANGED`, `CHAT_MSG_SKILL`) that changes it makes the marketplace compute again a second later
+  (at most once every 10 seconds while you level by crafting; a held Picks plan stays held), so the colors follow
+  your skill. The
   row tooltip of a craft or recipe says it under the recipe line: "Skill up: Yellow (your skill 230; green at 245,
   gray at 265)" (orange also names the yellow point, red the skill to learn it). The **Skill up** filter of Craft and
   Picks uses it (Filters below). Not yet verified in game
@@ -525,9 +528,10 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   above it is a dropdown like the others: while Shift is held), the item tooltips in your bags,
   the sniper window and the settings panel. The footer of every tab with a table ends with the hint of what of that
   tab waits for Shift (the Profit tab's keeps "hover a dot"): Picks "... · hover for why · hold Shift over inputs,
-  dropdowns and checkboxes for their tips", Craft and Flip "· hold Shift over the search box and Rarities for their
-  tips" (1.78; "inputs and checkboxes" for Use global filters before), Vendor "· hold Shift over inputs and dropdowns
-  for their tips", the others (Learn since 1.78) "· hold Shift over the search box for its tip"; a line too long for the window takes a shorter form of its own note (Picks drops its note on the columns), so
+  dropdowns and checkboxes for their tips", Craft, Flip and Learn "· hold Shift over the search box and Rarities for
+  their tips" (1.78, Learn since 1.80 with its Rarities; "inputs and checkboxes" for Use global filters before; Learn
+  from 1.78 to 1.79 "· hold Shift over the search box for its tip"), Vendor "· hold Shift over inputs and dropdowns for
+  their tips", the others "· hold Shift over the search box for its tip"; a line too long for the window takes a shorter form of its own note (Picks drops its note on the columns), so
   the hint is never cut (`FooterText(total, short)`, measured in `Render`). The settings panel's "Marketplace:
   tooltips of inputs, dropdowns and checkboxes only while Shift is held" (`tableShiftTips`, on by default) switches
   them to plain hover too (everything on hover, as until 1.46; Picks' footer "hover for why"). One helper holds the
@@ -1625,7 +1629,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
 * Outliers (settings panel, on by default, `tableNoOutliers`) hides rows whose PPG is beyond 3x the
   interquartile range of the tab, and vendor items listed at over 10x the vendor price. "Craft, Vendor and Flip tabs:
   minimum profit per item" (`tableMinProfit`, in copper; "Market table: ..." until 1.41) hides the rows of those tabs
-  that earn less per item, and crafts without a known profit; 0g 0s 0c is no minimum (the old "Any"); Picks has its own
+  that earn less per item, and crafts without a known profit; 0g 0s 0c is no minimum (the old "Any"); on Craft it
+  counts only while its filter Is profitable is checked (1.80, FRV-291), which also hides a craft under 1c with no
+  minimum, and unchecked lists every craft; Picks has its own
   minimum since 1.42, Profit in its budget row (FRV-126; from 1.17 to 1.41 the plan left such picks out). Below it the Picks' share of an
   item's C/24h one pick may plan (1.19, `tableCircPct`), the first batch of a commodity without your sales (1.31,
   FRV-71, `tableFirstPct`; see Picks, Room on the AH), the buy or craft rate (1.33, FRV-69, `tableTimePct`: "Buy a

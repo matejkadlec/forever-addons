@@ -9,7 +9,7 @@ local _, FM = ...
 -- (relativeDifficulty, ForeverArtisan's color at its scanSkill), so those check the data: a recipe whose gray point
 -- the window reads differently (moved by a patch) or that the data lacks has no bands, and its color is known only
 -- when ForeverArtisan read it at the skill you have now. Your skill is the one ForeverArtisan keeps (craft.skillNow,
--- read live on every skill change), as the Skill column and the plan use.
+-- as the Skill column and the plan use it); a skill-up builds the sources again (trade/Sources.lua).
 
 local type = type
 local tonumber = tonumber

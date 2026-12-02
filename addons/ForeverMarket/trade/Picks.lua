@@ -2513,16 +2513,6 @@ local function MayWait(row)
     return math_floor(TARGET * row.usual) * (1 - AH_CUT) - unit >= MinUnit(unit)
 end
 
--- Why a recipe is under the Skill up of Picks' filters (FRV-291): "green at your skill 250 (Skill up: Yellow and up)"
-local function SkillUpWhy(craft)
-    local level, skill = FM.SkillUpLevel(craft)
-    local want = P.filters.skillUp or 0
-    local option = string_format("Skill up: %s%s", FM.SKILL_UP_NAMES[want] or "?", want < 3 and " and up" or "")
-    if level == FM.SKILL_UP_RED then return string_format("not learnable at your skill %d yet (%s)", skill or 0, option) end
-    if not level then return string_format("its skill-up color is not known (%s)", option) end
-    return string_format("%s at your skill %d (%s)", string.lower(FM.SKILL_UP_NAMES[level] or "?"), skill or 0, option)
-end
-
 -- A craft row of the table earns too little per item for a pick now (no known profit, or under your minimum profit per
 -- item of the Picks row, FRV-126)
 local function TooLittle(row)
@@ -2538,6 +2528,16 @@ local function Candidates(out, why)
         local hidden, quality = FM.TableRarityHidden("picks", key)
         if hidden then why[key] = string_format("%s items are hidden (Rarities)", FM.RarityName(quality)) end
         return hidden
+    end
+    -- Why a recipe is under the Skill up of Picks' filters (FRV-291): "green at your skill 250 (Skill up: Yellow and
+    -- up)"; a local of this function, as the file's main chunk is at Lua 5.1's 200 locals
+    local function SkillUpWhy(craft)
+        local level, skill = FM.SkillUpLevel(craft)
+        local want = P.filters.skillUp or 0
+        local option = string_format("Skill up: %s%s", FM.SKILL_UP_NAMES[want] or "?", want < 3 and " and up" or "")
+        if level == FM.SKILL_UP_RED then return string_format("not learnable at your skill %d yet (%s)", skill or 0, option) end
+        if not level then return string_format("its skill-up color is not known (%s)", option) end
+        return string_format("%s at your skill %d (%s)", string.lower(FM.SKILL_UP_NAMES[level] or "?"), skill or 0, option)
     end
     local profSkill = {}
     for _, p in ipairs(P.sources.profs or EMPTY) do profSkill[p.short] = p.skill or 0 end

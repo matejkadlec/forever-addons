@@ -1032,14 +1032,55 @@ function FM.BuildSources()
     for _, craft in ipairs(laterList) do
         if not byKey[craft.key] then later[#later + 1] = craft end
     end
+    -- skillSig: the skills these sources were built with (FRV-291: a skill-up builds them again, below)
     FM.sources = { crafts = crafts, byKey = byKey, later = later, vendors = vendors, profs = profs, built = FM.Now(),
-        spec = mySpec }
+        spec = mySpec, skillSig = FM.SkillSignature() }
     return FM.sources
 end
 
 function FM.Sources()
     return FM.sources or FM.BuildSources()
 end
+
+---------------------------------------------------------------- your skill changed (FRV-291)
+-- The skill-up colors of Craft, Learn and Picks are at your skill now (trade/SkillUp.lua), and a craft carries the skill
+-- ForeverArtisan held when the sources were built (craft.skillNow). ForeverArtisan keeps its skill live on the same
+-- events, so after a skill-up (SKILL_LINES_CHANGED, CHAT_MSG_SKILL; SkillInfoDocumentation, ChatInfoDocumentation) and a
+-- moment for it to write, a skill that differs from the one the sources were built with builds them again in an
+-- automatic pass: the rows, their colors and tooltips follow, a held plan stays held (as after a recipe learned). While
+-- you level by crafting, at most one such pass every SKILL_GAP seconds
+local SKILL_SETTLE, SKILL_GAP = 1, 10
+local skillPending, skillPassAt = false, nil
+
+-- The skill ForeverArtisan holds in each profession, in one text
+function FM.SkillSignature()
+    local parts = {}
+    for i, prof in ipairs(PROFESSIONS) do
+        local data = CharData(_G[prof.db])
+        parts[i] = tostring(data and tonumber(data.skill) or 0)
+    end
+    return table.concat(parts, ",")
+end
+
+local function SkillChanged()
+    if skillPending then return end
+    skillPending = true
+    local wait, now = SKILL_SETTLE, GetTime()
+    if skillPassAt and now - skillPassAt < SKILL_GAP then wait = math.max(wait, SKILL_GAP - (now - skillPassAt)) end
+    C_Timer.After(wait, function()
+        skillPending = false
+        local built = FM.sources
+        -- not built yet: the first pass reads the skill
+        if not (built and built.skillSig) then return end
+        local ok, sig = pcall(FM.SkillSignature)
+        if not ok or sig == built.skillSig then return end
+        skillPassAt = GetTime()
+        FM.sources = nil
+        if FM.trade and not FM.trade.empty and FM.ComputeTrade then FM.ComputeTrade(false) end
+    end)
+end
+FM.On("SKILL_LINES_CHANGED", SkillChanged)
+FM.On("CHAT_MSG_SKILL", SkillChanged)
 
 ---------------------------------------------------------------- your recipes changed (FRV-208)
 -- Every pass of the table builds the sources again (FM.ComputeTrade), so learning a recipe needs a pass: a recipe
