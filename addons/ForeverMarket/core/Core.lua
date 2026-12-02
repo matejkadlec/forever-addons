@@ -82,6 +82,7 @@ FM.DEFAULTS = {
     tablePicksLockManual = true, -- picks: "Keep edits" ("Lock manual plan changes" until 1.58): a new plan keeps the
     -- amounts you set (FRV-188)
     tableShiftTips = true, -- market table: tooltips of its inputs, dropdowns and checkboxes only while Shift is held (FRV-155, FRV-186; false = all on plain hover)
+    databaseClick = true, -- Ctrl+Alt+click an item anywhere: the marketplace's Database tab with it found (FRV-77)
     -- Upgrades tab (FRV-203, FRV-205): the rarities listed (item quality -> checked), the slots (an equipLoc set to false
     -- is not listed: every slot by default), "BIS" ("Best per slot" until 1.78, FRV-244)
     upgradeRarities = { [0] = false, [1] = false, [2] = true, [3] = true, [4] = true, [5] = true },
@@ -853,7 +854,7 @@ end
 -- never its materials: the crafted item (Craft, the crafting picks), the item bought to resell (Vendor, Flip, their
 -- picks), the item listed (Stock picks), the item a recipe to learn makes (Learn). Picks applies it in its plan
 -- (trade/Picks.lua), the other tabs in ui/Table.lua
-FM.RARITY_TABS = { picks = true, latest = true, vendor = true, flips = true, learn = true }
+FM.RARITY_TABS = { picks = true, latest = true, vendor = true, flips = true, learn = true, database = true } -- Database: FRV-77
 local RARITY_ENGLISH = { [0] = "Poor", "Common", "Uncommon", "Rare", "Epic", "Legendary" }
 
 -- A quality's name as the game writes it ("Common"), the English one without it

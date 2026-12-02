@@ -1,0 +1,507 @@
+local _, FM = ...
+
+-- The Database tab of the marketplace (FRV-77): every item ForeverMarket has prices for, to look any of them up by
+-- name, whatever its profit. Its rows and numbers come from trade/Database.lua; ui/Table.lua has only tab.database
+-- branches (its main chunk is at Lua 5.1's 200 locals), the columns, filters, texts and tooltip are here.
+--   * the search box, Rarities (the tab's own selection, FM.TableRarityOn("database", q)) and a Level range (the
+--     required level, 1 to 60 by default, this session only); an item whose level the client has not told yet stays
+--     listed. Ignored items are listed too, marked "(ignored)": it is a database
+--   * sorting: the rows filtered and sorted are kept until something they depend on changes (the rows or names, the
+--     levels, the numbers, your bags for You have); typing in the search box filters that sorted list, it sorts
+--     nothing again
+--   * Ctrl+Alt+click on an item anywhere (bags, bank, chat links, the character window, loot, the AH's lists, the
+--     profession window's product and reagents) opens the marketplace on this tab with the item found: its name in the
+--     search box, its row lit and scrolled into view. Hooks only (hooksecurefunc, HookScript): the game's own clicks
+--     and other AddOns' stay as they are. Setting databaseClick (on by default)
+
+local type = type
+local ipairs = ipairs
+local pairs = pairs
+local tostring = tostring
+local math_floor = math.floor
+local math_abs = math.abs
+local string_format = string.format
+local string_find = string.find
+local table_sort = table.sort
+
+local GREY = "|cFF9D9D9D"
+local GREEN = "|cFF33FF66"
+local RED = "|cFFFF5555"
+local WHITE = "|cFFFFFFFF"
+local LABEL = "|cFFB0B0B0"
+local HEAD = "|cFFFFD100"
+
+local LEVEL_MIN, LEVEL_MAX = 1, 60
+local level = { min = LEVEL_MIN, max = LEVEL_MAX } -- the Level range, this session
+
+---------------------------------------------------------------- cells
+
+local function Money(copper)
+    if type(copper) ~= "number" then return GREY .. "-|r" end
+    return FM.MoneyShort(copper)
+end
+
+local function Count(n)
+    if type(n) ~= "number" then return GREY .. "-|r" end
+    if n > 0 and n < 1 then return "<1" end
+    return FM.FormatCount(math_floor(n + 0.5))
+end
+
+-- Units leaving the AH over hours, from the ~12h rate; grey when it came from the 3 day window, "?" without one
+local function Sold(row, hours)
+    if type(row.sold12) ~= "number" then return GREY .. "?|r" end
+    local v = row.sold12 * hours / 12
+    local text = (v > 0 and v < 1) and "<1" or FM.FormatCount(math_floor(v + 0.5))
+    return row.soldWide and (GREY .. text .. "|r") or text
+end
+
+-- "+5%" green, "-3%" red, "0%" white; "-" without both usual prices
+function FM.DatabaseTrendText(trend)
+    if type(trend) ~= "number" then return GREY .. "-|r" end
+    local rounded = math_floor(math_abs(trend) + 0.5)
+    if rounded == 0 then return WHITE .. "0%|r" end
+    return (trend > 0 and (GREEN .. "+") or (RED .. "-")) .. rounded .. "%|r"
+end
+
+-- "3h", "2d" since it was seen; "-" when not in the last 60 days
+local function SeenText(row)
+    if type(row.seen) ~= "number" then return GREY .. "-|r" end
+    return FM.FormatAge(math.max(0, FM.Now() - row.seen))
+end
+
+local function QualityHex(key)
+    local quality = FM.ItemQuality and FM.ItemQuality(key)
+    if type(quality) == "number" and C_Item and C_Item.GetItemQualityColor then
+        local ok, _, _, _, hex = pcall(C_Item.GetItemQualityColor, quality)
+        if ok and type(hex) == "string" then return "|c" .. hex end
+    end
+    return WHITE
+end
+
+-- You have: bags and bank of this character
+local function Have(row)
+    local all = FM.OwnedCount and FM.OwnedCount(row.key)
+    return type(all) == "number" and all or 0
+end
+
+local function LevelText(row)
+    if type(row.level) ~= "number" then return GREY .. "?|r" end
+    return tostring(row.level)
+end
+
+local TIPS = {
+    level = "Lvl: the level the item requires (1: none). \"?\" until the game has told it: it loads in the background while this tab is open.",
+    type = "Type / Slot: where gear goes, a weapon's kind, else the kind of item. The row tooltip has it in full.",
+    price = "Price: the cheapest unit price of others now, from your latest scan or your last search of the item at the AH (one far cheaper unit alone is left out until a later scan shows it too). \"-\": none listed.",
+    usual = "Usual: the usual price, the median of the daily low prices of the last 8 days (at least 3 of them).",
+    trend = "Trend 7d: how much the usual price moved over the last 7 days: green up, red down.",
+    onAH = "On AH: units listed in the latest snapshot or deep scan (yours in brackets).",
+    c8 = "C/8h: units that leave the AH in about 8 hours, bought or taken down. Grey = from the 3 day window.",
+    c24 = "C/24h: the same over about 24 hours. Grey = from the 3 day window.",
+    vendor = "Vendor: what a vendor pays you for one.",
+    have = "You have: units in this character's bags and bank.",
+    seen = "Last seen: how long ago it was last listed on the AH. \"-\": not in the last 60 days.",
+}
+
+-- dep: what a sort by the column depends on (DatabaseTabRows sorts again when it changed): "name" the rows and their
+-- names, "info" the required levels, "numbers" the prices, "have" your bags
+FM.DATABASE_COLUMNS = {
+    { title = "Item", width = 216, align = "LEFT", dep = "name",
+        text = function(row) return QualityHex(row.key) .. (row.name or FM.GetName(row.key)) .. "|r" .. FM.TableNameMarks(row) end,
+        sort = function(row) return row.lname end },
+    { title = "Lvl", tip = TIPS.level, width = 34, asc = true, dep = "info", text = LevelText, sort = function(row) return row.level end },
+    { title = "Type / Slot", tip = TIPS.type, width = 104, align = "LEFT", dep = "name",
+        text = function(row) return row.typeText or (GREY .. "-|r") end, sort = function(row) return row.typeText end },
+    { title = "Price", tip = TIPS.price, width = 88, dep = "numbers", text = function(row) return Money(row.price) end,
+        sort = function(row) return row.price end },
+    { title = "Usual", tip = TIPS.usual, width = 88, dep = "numbers", text = function(row) return Money(row.usual) end,
+        sort = function(row) return row.usual end },
+    { title = "Trend 7d", tip = TIPS.trend, width = 58, dep = "numbers",
+        text = function(row) return FM.DatabaseTrendText(row.trend) end, sort = function(row) return row.trend end },
+    { title = "On AH", tip = TIPS.onAH, width = 62, dep = "numbers", text = function(row) return FM.TableOnAH(row) end,
+        sort = function(row) return row.qty end },
+    { title = "C/8h", tip = TIPS.c8, width = 46, dep = "numbers", text = function(row) return Sold(row, 8) end,
+        sort = function(row) return row.sold12 end },
+    { title = "C/24h", tip = TIPS.c24, width = 50, dep = "numbers", text = function(row) return Sold(row, 24) end,
+        sort = function(row) return row.sold12 end },
+    { title = "Vendor", tip = TIPS.vendor, width = 72, dep = "info", text = function(row) return Money(row.vendor) end,
+        sort = function(row) return row.vendor end },
+    { title = "You have", tip = TIPS.have, width = 58, dep = "have",
+        text = function(row)
+            local n = Have(row)
+            return n > 0 and FM.FormatCount(n) or (GREY .. "-|r")
+        end, sort = Have },
+    { title = "Last seen", tip = TIPS.seen, width = 56, dep = "numbers", text = SeenText, sort = function(row) return row.seen end },
+}
+
+---------------------------------------------------------------- the rows as the tab shows them
+
+-- The Level range of this session: 1 to 60 until you type another
+function FM.DatabaseLevelRange()
+    return level.min, level.max
+end
+
+-- Sets the range from two typed values (text or numbers; empty = the end of the range), clamped to 1 to 60, the two
+-- swapped when the first is above the second; returns the range
+function FM.DatabaseSetLevelRange(min, max)
+    local lo, hi = tonumber(min) or LEVEL_MIN, tonumber(max) or LEVEL_MAX
+    lo = math.max(LEVEL_MIN, math.min(LEVEL_MAX, math_floor(lo)))
+    hi = math.max(LEVEL_MIN, math.min(LEVEL_MAX, math_floor(hi)))
+    if lo > hi then lo, hi = hi, lo end
+    level.min, level.max = lo, hi
+    return lo, hi
+end
+
+local haveVersion = 0 -- your bags or bank changed: a sort by You have is made again
+FM.On("BAG_UPDATE_DELAYED", function() haveVersion = haveVersion + 1 end)
+FM.On("PLAYERBANKSLOTS_CHANGED", function() haveVersion = haveVersion + 1 end)
+
+local cache = {} -- the filtered and sorted rows: { sig, list }
+
+-- What the kept list depends on: the filters, the item a Ctrl+Alt+click found, the sort levels and the versions of
+-- what they read
+local function Signature(levels, columns, found)
+    local version, nameVersion, infoVersion = FM.DatabaseVersion()
+    local parts = { tostring(level.min), tostring(level.max), tostring(nameVersion), tostring(infoVersion), tostring(found) }
+    for q = 0, 5 do parts[#parts + 1] = FM.TableRarityOn("database", q) and "1" or "0" end
+    for _, l in ipairs(levels) do
+        local col = columns[l.col]
+        parts[#parts + 1] = tostring(l.col) .. (l.desc and "d" or "a")
+        if col and col.dep == "numbers" then parts[#parts + 1] = "n" .. tostring(version) end
+        if col and col.dep == "have" then parts[#parts + 1] = "h" .. tostring(haveVersion) end
+    end
+    return table.concat(parts, "|")
+end
+
+-- Whether a row passes Rarities and Level (an item whose quality or level is not known yet passes); the item a
+-- Ctrl+Alt+click found always does: you asked for it (review round 1 of PR 119: hidden, it read as "no prices")
+local function Passes(row, found)
+    if row.key == found then return true end
+    if FM.TableRarityHidden("database", row.key) then return false end
+    if type(row.level) == "number" and (row.level < level.min or row.level > level.max) then return false end
+    return true
+end
+
+-- Sorted by the levels in turn, empty values last, the name, then the key break ties
+local function Sorted(list, levels, columns)
+    local values = {}
+    for _, row in ipairs(list) do
+        local v = {}
+        for k, l in ipairs(levels) do v[k] = columns[l.col].sort(row) end
+        values[row] = v
+    end
+    table_sort(list, function(a, b)
+        local va, vb = values[a], values[b]
+        for k, l in ipairs(levels) do
+            local x, y = va[k], vb[k]
+            if x ~= nil or y ~= nil then
+                if x == nil then return false end
+                if y == nil then return true end
+                if type(x) ~= type(y) then x, y = tostring(x), tostring(y) end
+                if x ~= y then
+                    if l.desc then return x > y end
+                    return x < y
+                end
+            end
+        end
+        if a.lname ~= b.lname then return (a.lname or "") < (b.lname or "") end
+        return a.key < b.key
+    end)
+    return list
+end
+
+-- The tab's rows (ui/Table.lua BuildRows): every item with data through Rarities and Level, sorted by levels (the
+-- tab's sort), then those whose name holds needle (lower case, nil = all). lookup (a sticky window, FRV-80): the
+-- filters without the search, the order does not matter. found: the key a Ctrl+Alt+click found, listed whatever
+-- Rarities and Level say
+function FM.DatabaseTabRows(needle, levels, columns, lookup, found)
+    local rows = FM.DatabaseRows()
+    levels = levels or {}
+    columns = columns or FM.DATABASE_COLUMNS
+    local sig = Signature(levels, columns, found)
+    if cache.sig ~= sig or cache.rows ~= rows then
+        local list = {}
+        for _, row in ipairs(rows) do
+            if Passes(row, found) then list[#list + 1] = row end
+        end
+        cache.sig, cache.rows, cache.list = sig, rows, Sorted(list, levels, columns)
+    end
+    if lookup or not needle then
+        if lookup then return cache.list end
+        local copy = {}
+        for i, row in ipairs(cache.list) do copy[i] = row end
+        return copy
+    end
+    local out = {}
+    for _, row in ipairs(cache.list) do
+        if row.lname and string_find(row.lname, needle, 1, true) then out[#out + 1] = row end
+    end
+    return out
+end
+
+---------------------------------------------------------------- tooltip
+
+-- The row tooltip's lines (the hover tooltip and a sticky window): the item, the market, what you have; tip =
+-- GameTooltip or a recorder
+function FM.DatabaseTooltipLines(tip, row)
+    if FM.DatabaseFresh then FM.DatabaseFresh(row) end
+    local function Header(text)
+        tip:AddLine(" ")
+        tip:AddLine(HEAD .. text .. "|r")
+    end
+    local function Line(label, value)
+        tip:AddLine(LABEL .. label .. ":|r  " .. (value or ""), 1, 1, 1, true)
+    end
+    local function Note(text)
+        tip:AddLine(GREY .. text .. "|r", 1, 1, 1, true)
+    end
+    local icon
+    if C_Item and C_Item.GetItemIconByID and row.id then
+        local ok, value = pcall(C_Item.GetItemIconByID, row.id)
+        if ok and (type(value) == "number" or type(value) == "string") then icon = value end
+    end
+    tip:AddLine((icon and ("|T" .. icon .. ":16:16|t ") or "") .. QualityHex(row.key) .. (row.name or FM.GetName(row.key)) .. "|r")
+    Header("Item")
+    Line("Required level", type(row.level) == "number" and tostring(row.level) or (GREY .. "not known yet|r"))
+    Line("Type", row.typeFull or (GREY .. "-|r"))
+    Line("Vendor pays", type(row.vendor) == "number" and Money(row.vendor) or (GREY .. "not known yet|r"))
+    Header("Market")
+    Line("Cheapest now", type(row.price) == "number" and Money(row.price) or (GREY .. "none listed|r"))
+    if type(row.usual) == "number" then
+        Line("Usual price", Money(row.usual) .. GREY .. "  median daily low of 8 days|r")
+    else
+        Line("Usual price", GREY .. "not enough days yet (3 of the last 8)|r")
+    end
+    if type(row.trend) == "number" then
+        Line("Trend 7d", FM.DatabaseTrendText(row.trend) .. GREY .. "  usual 7 days ago: |r" .. Money(row.usualThen))
+    end
+    Line("On AH", FM.TableOnAH(row))
+    Line("C/8h", Sold(row, 8) .. "   " .. LABEL .. "C/24h:|r  " .. Sold(row, 24))
+    if type(row.seen) == "number" then
+        Line("Last seen", FM.FormatAge(math.max(0, FM.Now() - row.seen)) .. " ago" .. GREY .. "  (" .. date("%m/%d %H:%M", row.seen) .. ")|r")
+    else
+        Note("Not seen listed in the last 60 days.")
+    end
+    -- both values: inside "and" a call gives only its first one
+    local have, sellable
+    if FM.OwnedCount then have, sellable = FM.OwnedCount(row.key) end
+    if type(have) == "number" and have > 0 then
+        tip:AddLine(" ")
+        Line("You have", FM.FormatCount(have) .. GREY .. "  bags and bank" ..
+            ((sellable or have) < have and string_format(", %s soulbound", FM.FormatCount(have - sellable)) or "") .. "|r")
+    end
+end
+
+-- What the tab is, on its tab button
+function FM.DatabaseTabTip(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:AddLine("Database")
+    GameTooltip:AddLine("Every item ForeverMarket has prices for, to look any of them up by name, whatever its profit. Ctrl+Alt+click an item anywhere (bags, bank, a chat link, the profession window) to find it here.", 1, 1, 1, true)
+    GameTooltip:Show()
+end
+
+-- The footer's note after "1-20 of 7,674": what the numbers are, and how far the pass is while it runs
+function FM.DatabaseFooterNote(short)
+    local text = ""
+    if FM.DatabaseBusy and FM.DatabaseBusy() then
+        local done, total = FM.DatabaseProgress()
+        text = string_format("  ·  prices of %s of %s items worked out...", FM.FormatCount(done), FM.FormatCount(total))
+    end
+    if short then return text .. "  ·  Ctrl+Alt+click an item to find it" end
+    return text .. "  ·  every item with prices  ·  Ctrl+Alt+click an item anywhere to find it here"
+end
+
+-- Why the list is empty: an item a Ctrl+Alt+click found has no row only when ForeverMarket has no data of it
+function FM.DatabaseEmptyText(needle, found)
+    if found and not (FM.DatabaseRow and FM.DatabaseRow(found)) then
+        return "ForeverMarket has no prices for " .. FM.GetName(found) .. " yet: it was never seen on the Auction House."
+    end
+    if needle then return "No item with prices has that in its name." end
+    if FM.DatabaseRows and #FM.DatabaseRows() > 0 then
+        return "Every item is hidden by Rarities or Level."
+    end
+    return "No prices yet: open the Auction House for a deep scan."
+end
+
+---------------------------------------------------------------- filter widgets (right of Rarities)
+
+local LEVEL_TIP = "The level the items require, from the first box to the second (1 to 60). An item whose level the game has not told yet stays listed. Enter or click elsewhere to apply; for this session."
+
+-- The Level boxes (ui/Table.lua CreateTable calls it once); Rarities is the table's own dropdown
+function FM.DatabaseCreateFilters(f)
+    local w = {}
+    w.label = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    w.label:SetText("Level")
+    w.dash = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    w.dash:SetText("-")
+    local function Apply(box)
+        if box.restore then
+            box.restore = nil
+        else
+            local oldMin, oldMax = FM.DatabaseLevelRange()
+            local min, max = FM.DatabaseSetLevelRange(w.min:GetText(), w.max:GetText())
+            if (min ~= oldMin or max ~= oldMax) and FM.TableFiltersChanged then FM.TableFiltersChanged("database") end
+        end
+        local min, max = FM.DatabaseLevelRange()
+        w.min:SetText(tostring(min))
+        w.max:SetText(tostring(max))
+    end
+    for _, id in ipairs({ "min", "max" }) do
+        local box = FM.NumberBox(f, 2)
+        box:HookScript("OnEditFocusLost", Apply)
+        box:SetScript("OnEscapePressed", function(self)
+            self.restore = true
+            self:ClearFocus()
+        end)
+        FM.TableTipHook(box, function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:AddLine("Level")
+            GameTooltip:AddLine(LEVEL_TIP, 1, 1, 1, true)
+            GameTooltip:Show()
+        end, "shift")
+        w[id] = box
+    end
+    f.databaseFilters = w
+    FM.DatabaseShowFilters(f, false)
+end
+
+-- Places them right of Rarities (ui/Table.lua LayoutFilters)
+function FM.DatabaseLayoutFilters(f)
+    local w = f.databaseFilters
+    if not w then return end
+    w.label:ClearAllPoints()
+    w.label:SetPoint("LEFT", f.rarities, "RIGHT", 14, 0)
+    w.min:ClearAllPoints()
+    w.min:SetPoint("LEFT", w.label, "RIGHT", 10, 0)
+    w.dash:ClearAllPoints()
+    w.dash:SetPoint("LEFT", w.min, "RIGHT", 4, 0)
+    w.max:ClearAllPoints()
+    w.max:SetPoint("LEFT", w.dash, "RIGHT", 8, 0)
+end
+
+-- Shown on the Database tab only, with the range now (not in a box you type in)
+function FM.DatabaseShowFilters(f, on)
+    local w = f and f.databaseFilters
+    if not w then return end
+    for _, widget in ipairs({ w.label, w.dash, w.min, w.max }) do widget:SetShown(on) end
+    if not on then return end
+    local min, max = FM.DatabaseLevelRange()
+    if not w.min:HasFocus() then w.min:SetText(tostring(min)) end
+    if not w.max:HasFocus() then w.max:SetText(tostring(max)) end
+end
+
+---------------------------------------------------------------- Ctrl+Alt+click: find an item
+
+-- Only Ctrl and Alt held (Shift free: Shift+click links), and the setting on
+local function FindClick()
+    if FM.GetSettings().databaseClick == false then return false end
+    return IsControlKeyDown and IsControlKeyDown() and IsAltKeyDown and IsAltKeyDown()
+        and not (IsShiftKeyDown and IsShiftKeyDown()) and true or false
+end
+FM.DatabaseFindClick = FindClick -- for the tests
+
+-- The item ID of a link ("|Hitem:2592:..."), an item string, an item ID or a key
+local function KeyOf(item)
+    if type(item) == "number" then return tostring(math_floor(item)) end
+    if type(item) ~= "string" or FM.IsSecret(item) then return nil end
+    local id = item:match("|Hitem:(%d+)") or item:match("^item:(%d+)") or item:match("^(%d+)$")
+    return id
+end
+FM.DatabaseKeyOf = KeyOf -- for the tests
+
+-- One find per click: two hooks seeing the same click (a bag AddOn's button and the game's) find once
+local lastFind = { key = nil, at = nil }
+
+-- Opens the marketplace on the Database tab with the item found; false (with why) when nothing was opened
+function FM.DatabaseFind(item)
+    local key = KeyOf(item)
+    if not key then return false, "noitem" end
+    local now = GetTime and GetTime() or 0
+    if lastFind.key == key and lastFind.at == now then return true end
+    lastFind.key, lastFind.at = key, now
+    if not FM.TableFind then return false, "notable" end
+    return FM.TableFind(key)
+end
+
+-- The game's modified item click (bags, bank, chat links, the character window, loot, the profession window's
+-- product; bag AddOns whose buttons use it): after the game's own handling, with Ctrl+Alt only
+local function OnModifiedItemClick(link)
+    if not FindClick() then return end
+    -- a right-click with Ctrl+Alt is no find (GetMouseButtonClicked: the button of the click being handled)
+    if GetMouseButtonClicked then
+        local ok, button = pcall(GetMouseButtonClicked)
+        if ok and button == "RightButton" then return end
+    end
+    FM.DatabaseFind(link)
+end
+
+-- The AH's own lists: its browse list (the item's row) and the item shown at the top of a Buy page
+local ahHooked = false
+local function HookAH()
+    local ah = _G.AuctionHouseFrame
+    if ahHooked or not ah then return end
+    ahHooked = true
+    local browse = ah.BrowseResultsFrame
+    if browse and browse.OnBrowseResultSelected then
+        hooksecurefunc(browse, "OnBrowseResultSelected", function(_, result)
+            if FindClick() and type(result) == "table" and type(result.itemKey) == "table" then
+                FM.DatabaseFind(result.itemKey.itemID)
+            end
+        end)
+    end
+    local displays = {
+        ah.ItemBuyFrame and ah.ItemBuyFrame.ItemDisplay,
+        ah.CommoditiesBuyFrame and ah.CommoditiesBuyFrame.BuyDisplay and ah.CommoditiesBuyFrame.BuyDisplay.ItemDisplay,
+    }
+    for _, display in pairs(displays) do
+        if display and display.HookScript then
+            local function Find(_, button)
+                if button ~= "LeftButton" or not FindClick() then return end
+                local ok, itemKey = pcall(display.GetItemKey, display)
+                if ok and type(itemKey) == "table" then FM.DatabaseFind(itemKey.itemID) end
+            end
+            display:HookScript("OnClick", Find)
+            -- its icon passes a click on as a method call (AuctionHouseItemDisplayItemButtonMixin:OnClick), which runs
+            -- no script of the display: hooked too (review round 2 of PR 119); one find per click either way
+            if display.ItemButton and display.ItemButton.HookScript then display.ItemButton:HookScript("OnClick", Find) end
+        end
+    end
+end
+
+-- The profession window's reagents: their buttons link only on Shift (Professions.HandleFixedReagentLink), so each
+-- gets its own hook once, on the mouse button's release (the form sets their OnClick again for every recipe)
+local reagentHooked = setmetatable({}, { __mode = "k" })
+local function HookReagent(button)
+    if not button or reagentHooked[button] or not button.HookScript then return end
+    reagentHooked[button] = true
+    button:HookScript("OnMouseUp", function(self, mouseButton)
+        if mouseButton ~= "LeftButton" or not FindClick() then return end
+        local ok, reagent = pcall(self.GetReagent, self)
+        if ok and type(reagent) == "table" and reagent.itemID then FM.DatabaseFind(reagent.itemID) end
+    end)
+end
+
+local professionsHooked = false
+local function HookProfessions()
+    local page = _G.ProfessionsFrame and _G.ProfessionsFrame.CraftingPage
+    local form = page and page.SchematicForm
+    if professionsHooked or not (form and form.Init and form.GetSlots) then return end
+    professionsHooked = true
+    hooksecurefunc(form, "Init", function(self)
+        local ok, slots = pcall(self.GetSlots, self)
+        if not ok or type(slots) ~= "table" then return end
+        for _, slot in ipairs(slots) do HookReagent(slot.Button) end
+    end)
+end
+
+-- the game's function exists before any AddOn loads: hooked at once, so an AddOn that keeps it in a local later
+-- calls the hooked one
+if type(_G.HandleModifiedItemClick) == "function" then hooksecurefunc("HandleModifiedItemClick", OnModifiedItemClick) end
+FM.On("PLAYER_LOGIN", function()
+    HookAH()
+    HookProfessions()
+end)
+FM.On("ADDON_LOADED", function(name)
+    if name == "Blizzard_AuctionHouseUI" then HookAH() end
+    if name == "Blizzard_Professions" then HookProfessions() end
+end)

@@ -35,6 +35,7 @@ local math_abs = math.abs
 local table_sort = table.sort
 local table_insert = table.insert
 
+local MAX_PERIODS = 5000 -- the periods back to the start of tracking, a bound only (a Daily of 13 years)
 local MODES = {
     day = { label = "Daily", count = 30 },
     week = { label = "Weekly", count = 26 },
@@ -295,7 +296,7 @@ local function Intake(r, char, cover)
         end
     end
     -- own gear (FRV-93, scan/Worth.lua): the units of a purchase one of your characters equipped leave the tab (its
-    -- money, Bought, the capital, the cost of a later sale); Own takes them off a purchase of qty units, fixes keeps
+    -- money, Bought, the cost of a later sale); Own takes them off a purchase of qty units, fixes keeps
     -- their marks for what you held (Build). Purchases with the same ref share its marks in order
     local gear = FM.OwnGear and FM.OwnGear(r) or {}
     local fixes = {}
@@ -442,30 +443,14 @@ local function Build(r, char, mode, now)
     for _, inv in ipairs(invoices) do
         if inv.won then flows[#flows + 1] = { inv.t, -inv.money } end
     end
-    -- what you spent on the AH (purchases, won auctions, deposits) over time: the capital the percentages start from
-    local spends = {}
-    for _, b in ipairs(buys) do
-        if b.qty > 0 then spends[#spends + 1] = { b.t, b.total } end
-    end
-    for _, inv in ipairs(invoices) do
-        if inv.won then spends[#spends + 1] = { inv.t, inv.money } end
-    end
     for _, byKey in pairs(posts) do
         for _, list in pairs(byKey) do
             for _, post in ipairs(list) do
-                -- the deposit paid at posting: capital, and the AH's money (it comes back with the sale)
-                spends[#spends + 1] = { post.t, post.deposit }
+                -- the deposit paid at posting: the AH's money (it comes back with the sale)
                 if post.deposit > 0 then flows[#flows + 1] = { post.t, -post.deposit } end
             end
         end
     end
-    table_sort(spends, function(a, b) return a[1] < b[1] end)
-    local spentSum = 0
-    for _, e in ipairs(spends) do
-        spentSum = spentSum + e[2]
-        e[3] = spentSum
-    end
-    series.spends = spends
     for _, inv in ipairs(invoices) do
         -- the sale and its deposit back
         if inv.kind == "seller" then flows[#flows + 1] = { inv.t, inv.money - inv.cut + inv.deposit } end
@@ -481,13 +466,15 @@ local function Build(r, char, mode, now)
     end
     series.flows = flows
 
-    -- the periods back from now, starting with the one of the first AH money or reading
+    -- the periods back from now, starting with the one of the first AH money or reading: all of them, also those
+    -- before the range shown, whose AH result is the base of the first dot's percent (FRV-284, review round 2 of PR
+    -- 119); only the last MODES[mode].count stay (the end of Build). At most MAX_PERIODS, a bound only
     local firstT = flows[1] and flows[1][1]
     if earliest and (not firstT or earliest < firstT) then firstT = earliest end
     firstT = firstT or now
     local starts = {}
     local s = Start(mode, now)
-    for _ = 1, MODES[mode].count do
+    for _ = 1, MAX_PERIODS do
         table_insert(starts, 1, s)
         if s <= firstT then break end
         s = Start(mode, s - 1)
@@ -501,7 +488,7 @@ local function Build(r, char, mode, now)
     end
     local from = periods[1].from
     series.startFlow, series.startGold = FlowAt(flows, from), GoldAt(golds, from)
-    -- what the values count from: the start of tracking, or of the first dot when the range starts later
+    -- the start of tracking: the dots' tooltips give the AH result since then (series.before + the dot's value)
     series.since = math_max(firstT, from)
 
     -- which period a moment is in
@@ -625,6 +612,24 @@ local function Build(r, char, mode, now)
             end
         end
     end
+    -- the range shown: the last MODES[mode].count periods; the AH result of those before it is series.before (0 while
+    -- the range holds all of tracking), the values count from the first dot shown
+    local count = MODES[mode].count
+    series.before = 0
+    if #periods > count then
+        local prevFlow = series.startFlow
+        local drop = #periods - count
+        for i = 1, drop do
+            local p = periods[i]
+            series.before = series.before + (p.flow - prevFlow) + p.heldDelta
+            prevFlow = p.flow
+        end
+        local kept = {}
+        for i = drop + 1, #periods do kept[#kept + 1] = periods[i] end
+        periods = kept
+        series.periods = kept
+        series.startFlow, series.startGold = prevFlow, GoldAt(golds, kept[1].from)
+    end
     for _, p in ipairs(periods) do
         p.sold, p.bought, p.expired = Sorted(p.sold), Sorted(p.bought), Sorted(p.expired)
         p.losses.under, p.losses.over, p.losses.deposit = Sorted(p.losses.under), Sorted(p.losses.over), Sorted(p.losses.deposit)
@@ -691,9 +696,18 @@ end
 
 local cache = {} -- scope and mode -> { r, char, sig, series, waiting, shown }
 
+-- A dot's percent (FRV-284): its change against the AH result before it (the grey "since" amount of its tooltip less
+-- its change), e.g. +18g 59s on 206g 40s = +9.0%; a loss the same way with its minus. nil where the result before is 0
+-- or less: the first dot (growth from nothing has no percentage) and a dot after a result at or under 0. Until 1.82
+-- (FRV-17) the percent was of the dot's capital: all that was spent on the AH by its end plus the result before
+function FM.PerfPercent(change, before)
+    if type(change) ~= "number" or type(before) ~= "number" or before <= 0 then return nil end
+    return change / before * 100
+end
+
 -- The percent of a change as the tab shows it (FRV-216): one decimal under 10%, none from there on, with its sign.
 -- A result that is not 0 never reads as 0.0%: under 0.05% in size it is "+0.1%" or "-0.1%"; an exact 0 is "0.0%";
--- nil (no capital to set it against) is ""
+-- nil (no result before to set it against) is ""
 function FM.PerfPercentText(pct)
     if type(pct) ~= "number" or pct ~= pct then return "" end
     if pct == 0 then return "0.0%" end
@@ -781,16 +795,16 @@ function FM.PerfSeries(modeId, now, scope)
     series.goldNow = last.gold
     -- whose it is, and whether what is held was read right now or is the last saved reading (heldT: when)
     series.char, series.live, series.heldT = char, liveGold ~= nil, (not liveGold) and series.lastT or nil
-    -- change against the end of the period before (the first: against its start); the percent is of the capital
-    -- of the dot: what you had spent on the AH by its end (as if you had started with it), plus the AH result before
+    -- change against the end of the period before (the first: against its start); the percent is that change against
+    -- the AH result before the dot since the start of tracking (FRV-284: the grey "since" amount less the change; the
+    -- result before the range shown, series.before, counts too), none where that is 0 or less
     local prevFlow = series.startFlow
     local value = 0
     for _, p in ipairs(periods) do
         p.change = (p.flow - prevFlow) + p.heldDelta + (p == last and liveStep or 0)
-        local before = FlowAt(series.spends, p == last and now + 1 or p.to) + value
+        p.pct = FM.PerfPercent(p.change, (series.before or 0) + value)
         value = value + p.change
         p.value = value
-        p.pct = before > 0 and p.change / before * 100 or nil
         prevFlow = p.flow
     end
     series.change = value

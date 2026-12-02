@@ -265,7 +265,8 @@ H.test("settings panel: Dynamic picks count, checked by default, plans again, in
     -- One chat line after each saved scan right of the tooltips' option, on its row
     local chat, tips = CheckOf(boxes, "chatSummary"), CheckOf(boxes, "tooltip")
     H.same({ chat.point[1], chat.point[2], chat.point[3] }, { "LEFT", tips.Text, "RIGHT" }, "the chat option beside the tooltips' one")
-    H.eq(CheckOf(boxes, "snipeConfirmClick").point[5], -66 - 9 * 26, "the last option's row where it was: ten rows")
+    -- the Database tab's Ctrl+Alt+click option (FRV-77) is one row more: the page scrolls since FRV-145
+    H.eq(CheckOf(boxes, "snipeConfirmClick").point[5], -66 - 10 * 26, "the last option's row: eleven rows")
 end)
 
 -- FRV-251: the five inputs showed empty boxes in game: the panel fills them at load, before Settings gives the page a

@@ -4,7 +4,8 @@ local _, FM = ...
 -- Blizzard's tabs at the window's bottom edge (FRV-25), in groups by use with a wider gap between them: mine (Picks,
 -- Favorites, Watchlist (FRV-146, ui/Watch.lua), Ignored) | what pays (Craft, Vendor, Flip) | selling (Sell, ui/Sell.lua, FRV-50) | what next (Learn, Farm,
 -- Upgrades; Upgrades' columns, filters and texts in ui/Upgrades.lua) | result (Profit, a graph of your AH result,
--- ui/Performance.lua). This file's main chunk is at Lua 5.1's 200 locals, so it gets no new top-level local (FRV-203).
+-- ui/Performance.lua) | look up (Database, every item with prices, FRV-77: ui/Database.lua, trade/Database.lua).
+-- This file's main chunk is at Lua 5.1's 200 locals, so it gets no new top-level local (FRV-203).
 -- Numbers come from trade/Calc.lua and refresh by themselves after every deep scan.
 -- Row tooltip = how a number was worked out. Click = search its shopping list at the AH, in Auctionator's Shopping
 -- tab when Auctionator is loaded, else in Blizzard's Buy list (only what you would buy there: a craft's AH
@@ -38,7 +39,7 @@ local TOP = -90 -- first row
 local FILTER_Y = -30
 local LINE_Y = TOP + 24 - ROW_H / 2 -- the line above the header: Picks' budget row (FRV-95), Flip's age line
 local SUMMARY_Y = LINE_Y - ROW_H -- Picks: the plan's summary, under its budget row
-local MAX_COLUMNS = 11 -- per tab, in W - 28 = 932 px (Picks has 11 since FRV-188, the other tabs up to 8)
+local MAX_COLUMNS = 12 -- per tab, in W - 28 = 932 px (Database has 12 since FRV-77, Picks 11 since FRV-188, the others up to 8)
 local H = -TOP + ROWS * ROW_H + 44
 local FLIP_STALE = 15 * 60 -- Flip: from this age of the latest snapshot on a line above the rows warns (FM.FLIP.STALE)
 
@@ -587,7 +588,7 @@ local LEARN_COLUMNS = {
 }
 
 -- The tabs in their order at the bottom edge (FRV-25), each in its group: 1 mine, 2 what pays, 3 selling, 4 what next,
--- 5 the result; a wider gap between two groups, no colors. A new tab is one entry here with its group
+-- 5 the result, 6 look up (FRV-77); a wider gap between two groups, no colors. A new tab is one entry here with its group
 local TABS = {}
 if FM.PICKS_READY then
     -- the icon is part of the Pick cell (after the rank), the default sort is the rank
@@ -613,6 +614,8 @@ TABS[#TABS + 1] = { id = "farm", label = "Farm", columns = FARM_COLUMNS, farm = 
 -- gear on the AH that beats what you wear, scored by Pawn (FRV-203)
 TABS[#TABS + 1] = { id = "upgrades", label = "Upgrades", columns = FM.UPGRADE_COLUMNS, upgrades = true, group = 4 }
 TABS[#TABS + 1] = { id = "perf", label = "Profit", columns = {}, graph = true, group = 5 } -- no table: a graph
+-- every item with prices, to look one up by name (FRV-77, ui/Database.lua): sorted by name by default
+TABS[#TABS + 1] = { id = "database", label = "Database", columns = FM.DATABASE_COLUMNS, database = true, group = 6 }
 -- The tab strip under the window (FRV-25): Blizzard's PanelTabButtonTemplate as under the Auction House and the
 -- battleground scoreboard (Blizzard_SharedXML/Mainline/SharedUIPanelTemplates.xml / .lua on forever), the first tab at
 -- x 11, 2 px up into the window's bottom edge (the character frame's tabs), 3 px between tabs (PanelTemplates_AnchorTabs),
@@ -875,6 +878,14 @@ end
 -- row up in (FRV-80): the tab's filters, not the name search, unsorted, picks without sections
 local function BuildRows(tab, lookup)
     tab = tab or CurrentTab()
+    -- Database (FRV-77, ui/Database.lua): every item with prices; its Rarities, Level, search and sort are applied
+    -- there, on rows made once per data change (ignored items are listed too)
+    if tab.database then
+        local typed = not lookup and (view.search.database or "") or ""
+        -- the item a Ctrl+Alt+click found is listed whatever Rarities and Level say (review round 1 of PR 119)
+        return FM.DatabaseTabRows(typed ~= "" and string_lower(typed) or nil, SortState(tab).list, tab.columns, lookup,
+            not lookup and view.found or nil)
+    end
     -- Picks with every kind of pick excluded in its filters (FRV-209): no rows and no sections (also not the plan shown
     -- while the new one is made), Render says why
     if tab.picks and FM.PicksAllExcluded() then return {} end
@@ -1488,6 +1499,13 @@ local function RowSource(row, tab)
         if row.src and row.use then return TAB_BY_ID[row.use], row.src end
         return nil, row
     end
+    -- a Database row (FRV-77): the item's best use among Craft, Vendor, Flip and Learn as Favorites finds it, so Snipe
+    -- and Ctrl+click (its recipe) work as there; an item in none of them has neither
+    if tab.database then
+        local best = type(row.key) == "string" and KeptRows(FM.trade, { [row.key] = true })[1]
+        if best and best.src and best.use then return TAB_BY_ID[best.use], best.src end
+        return nil, row
+    end
     return tab, row
 end
 
@@ -1709,6 +1727,11 @@ local function RowTooltipLines(tip, tab, row)
         TT = GameTooltip
         return
     end
+    if tab.database then
+        FM.DatabaseTooltipLines(tip, row) -- the Database tab's own lines (FRV-77, ui/Database.lua)
+        TT = GameTooltip
+        return
+    end
     TT:AddLine(IconText(row.key) .. QualityColor(row.key) .. Name(row.key) .. "|r")
     local use, src = RowSource(row, tab)
     -- the Watchlist: the watch first (FRV-146, ui/Watch.lua), then the row as on Favorites
@@ -1880,6 +1903,8 @@ end
 -- its random suffix too ("Engraved Pauldrons of Power"), so Auctionator's exact search finds it (FRV-271)
 local function ShoppingList(row)
     if CurrentTab().upgrades and type(row.key) == "string" then return { { key = row.key, name = row.name } } end
+    -- a Database row (FRV-77): the item itself, whatever its best use
+    if CurrentTab().database then return FM.ShoppingList("item", row) end
     local tab, src = RowSource(row.stepsOf or row)
     if tab and tab.picks then return FM.ShoppingList("pick", src) end
     if tab and (tab.crafts or tab.learn) and src.craft then return FM.ShoppingList("craft", src) end
@@ -2247,6 +2272,8 @@ local function LayoutFilters(f)
     end
     -- Upgrades: Level, Rarities, Slots, Spec, Upgrade, BIS, Owned right of the search box (ui/Upgrades.lua)
     if FM.UpgradesLayoutFilters then FM.UpgradesLayoutFilters(f) end
+    -- Database: Level right of Rarities (FRV-77, ui/Database.lua)
+    if FM.DatabaseLayoutFilters then FM.DatabaseLayoutFilters(f) end
 end
 
 local Render
@@ -2412,7 +2439,7 @@ local function ShiftHint(tab)
     if tab.sell then return "  ·  hold Shift over inputs and the dropdown for their tips" end -- the post bar (FRV-50)
     -- Craft, Flip and Learn: the search box and Rarities (FRV-278; Learn's since 1.80, FRV-290)
     if tab.crafts or tab.learn or tab.id == "flips" then return "  ·  hold Shift over the search box and Rarities for their tips" end
-    if tab.id == "vendor" then return "  ·  hold Shift over inputs and dropdowns for their tips" end
+    if tab.id == "vendor" or tab.database then return "  ·  hold Shift over inputs and dropdowns for their tips" end
     return "  ·  hold Shift over the search box for its tip"
 end
 
@@ -2497,6 +2524,9 @@ local function FooterText(total, short, tab)
     elseif tab.sell then
         -- "1-20 of 34 items  ·  your bags; ..." (FRV-50)
         text = text .. (total == 1 and " item" or " items") .. (FM.SellFooterNote and FM.SellFooterNote(short) or "")
+    elseif tab.database then
+        -- "1-22 of 7,674 items  ·  every item with prices  ·  Ctrl+Alt+click ..." (FRV-77, ui/Database.lua)
+        text = text .. (total == 1 and " item" or " items") .. (FM.DatabaseFooterNote and FM.DatabaseFooterNote(short) or "")
     elseif tab.upgrades then
         -- "1-20 of 214 upgrades  ·  scored with Pawn's scale Hunter: Marksmanship" (FRV-203); "items" while Upgrade is
         -- unchecked: the gear that is no upgrade is listed too (FRV-244)
@@ -2879,6 +2909,7 @@ local function RenderGraph(tab)
         w:Hide()
     end
     if FM.UpgradesShowFilters then FM.UpgradesShowFilters(frame, false) end
+    if FM.DatabaseShowFilters then FM.DatabaseShowFilters(frame, false) end
     if FM.SellShowBar then FM.SellShowBar(frame, false) end
     if FM.TableViewShow then FM.TableViewShow(frame, nil) end
     if FM.FiltersDialogSync then FM.FiltersDialogSync(nil) end
@@ -2965,8 +2996,14 @@ Render = function()
         button.row = row and not row.section and (row.stepsOf or row) or nil
         local highlight = button:GetHighlightTexture()
         if highlight then highlight:SetAlpha((row and row.section) and 0 or 1) end
-        -- the Sell tab's selected row stays lit (FRV-50: the post bar's row)
-        if tab.sell and row and FM.SellIsSelected and FM.SellIsSelected(row) then button:LockHighlight() else button:UnlockHighlight() end
+        -- the Sell tab's selected row stays lit (FRV-50: the post bar's row), so does the Database row of the item a
+        -- Ctrl+Alt+click found (FRV-77), whose numbers are worked out now when they are older than the data
+        if tab.database and row and FM.DatabaseFresh then FM.DatabaseFresh(row) end
+        if (tab.sell and row and FM.SellIsSelected and FM.SellIsSelected(row)) or (tab.database and row and view.found == row.key) then
+            button:LockHighlight()
+        else
+            button:UnlockHighlight()
+        end
         button.wide:Hide()
         if row and (row.section or row.stepsOf) then
             button.icon:Hide()
@@ -3064,6 +3101,8 @@ Render = function()
     if frame.prof.GenerateMenu then frame.prof:GenerateMenu() end -- the selected profession's name
     -- Upgrades: Level, Rarities, Slots, Spec and Best per slot (ui/Upgrades.lua), only on that tab
     if FM.UpgradesShowFilters then FM.UpgradesShowFilters(frame, (tab.upgrades and not tab.gearView) and true or false) end
+    -- Database: its Level boxes right of Rarities (FRV-77, ui/Database.lua)
+    if FM.DatabaseShowFilters then FM.DatabaseShowFilters(frame, tab.database and true or false) end
     -- Sell: the post bar under its list (FRV-50, ui/Sell.lua)
     if FM.SellShowBar then FM.SellShowBar(frame, tab.sell) end
     -- Favorites and Ignored: the Marketplace / Gear dropdown left of Refresh (FRV-207)
@@ -3093,6 +3132,7 @@ Render = function()
         if tab.upgrades and FM.UpgradesEmptyText then text = FM.UpgradesEmptyText() end
         if tab.watch and FM.WatchEmptyText then text = FM.WatchEmptyText() end -- how to add the first watch (FRV-146)
         if tab.sell and FM.SellEmptyText then text = FM.SellEmptyText() end
+        if tab.database and FM.DatabaseEmptyText then text = FM.DatabaseEmptyText(view.search.database, view.found) end
         if tab.gearView and FM.GearViewEmptyText then
             text = FM.GearViewEmptyText(tab.gearOf) -- the Gear view (FRV-207): its own words, Pawn's from the Upgrades tab
         elseif tab.ignored and not busy and FM.IgnoredTabCount() == 0 then
@@ -3201,6 +3241,36 @@ FM.TableSelectTab = SelectTab -- for the tests (the stubs cannot build the windo
 -- The id of the tab shown, nil while the window is closed (ui/Upgrades.lua: its gold and Pawn follow it)
 function FM.TableTabShown()
     return frame ~= nil and frame:IsShown() and view.tab or nil
+end
+
+-- Ctrl+Alt+click on an item anywhere (FRV-77, ui/Database.lua): the marketplace on its Database tab with the item found:
+-- its name in the search box, its row lit and scrolled into view (an item without prices: the empty list says so).
+-- Returns true, or false with why (the marketplace is off: it says so in the chat)
+function FM.TableFind(key)
+    if FM.MarketEnabled and not FM.MarketEnabled() then
+        FM.PrintPartOff("market")
+        return false, "off"
+    end
+    local row = FM.DatabaseRow and FM.DatabaseRow(key)
+    view.search.database = row and row.name or Name(key)
+    view.found, view.offset = key, 0
+    Settings().tableTab = "database"
+    FM.OpenTable("database")
+    if not (frame and frame:IsShown()) then return false, "closed" end
+    -- its place in the list shown, as near the top as the list allows (Render keeps the last page full)
+    for i, r in ipairs(rowsCache or {}) do
+        if r.key == key then
+            view.offset = i - 1
+            Render()
+            break
+        end
+    end
+    return true
+end
+
+-- The item a Ctrl+Alt+click found and the Database tab's search, for the tests
+function FM.TableFound()
+    return view.found, view.search.database
 end
 
 -- The rows of a tab as the table shows them (its search, filters and sort), for the tests; search: a text as if typed
@@ -3445,6 +3515,7 @@ local function CreateTable()
         GameTooltip:Show()
     end, "hover")
     if FM.WatchTabTip then FM.TableTip(f.tabs.watch, FM.WatchTabTip, "hover") end -- what the Watchlist is (FRV-146, ui/Watch.lua)
+    if FM.DatabaseTabTip then FM.TableTip(f.tabs.database, FM.DatabaseTabTip, "hover") end -- what the Database is (FRV-77)
 
     -- filter row: Blizzard's search box (FRV-26: magnifier, "Search" until you type, its clear button; its own scripts
     -- stay, ours are hooked). Its text belongs to the tab it was typed on (view.search; Render shows the tab's own)
@@ -3456,6 +3527,7 @@ local function CreateTable()
         local text = self:GetText() or ""
         if text == (view.search[view.tab] or "") then return end -- Render showing the tab's own text
         view.search[view.tab] = text ~= "" and text or nil
+        if view.tab == "database" then view.found = nil end -- typed: the item a Ctrl+Alt+click found is no longer lit
         view.offset = 0
         FM.RefreshTable()
     end)
@@ -3736,6 +3808,8 @@ local function CreateTable()
     f.refresh = refresh -- the shown buttons line up from it to the left (LayoutFilters)
     -- Upgrades: Level, Rarities, Slots, Spec and Best per slot (FRV-203, FRV-205; ui/Upgrades.lua)
     if FM.UpgradesCreateFilters then FM.UpgradesCreateFilters(f) end
+    -- Database: Level (FRV-77; ui/Database.lua)
+    if FM.DatabaseCreateFilters then FM.DatabaseCreateFilters(f) end
     -- Favorites and Ignored: Marketplace / Gear left of Refresh (FRV-207; ui/Upgrades.lua)
     if FM.TableViewCreate then FM.TableViewCreate(f) end
     -- Sell: the post bar in the last two rows of the list (FRV-50, ui/Sell.lua)

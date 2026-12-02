@@ -103,6 +103,9 @@ local OPTIONS = {
     -- FRV-155, FRV-186: on = the tooltips of the table's inputs, dropdowns and checkboxes only while Shift is held (rows,
     -- headers, tabs and buttons show theirs on hover either way); off = all of them on plain hover, as until 1.46
     { key = "tableShiftTips", part = "market", label = "Marketplace: tooltips of inputs, dropdowns and checkboxes only while Shift is held" },
+    -- the Database tab (FRV-77): Ctrl+Alt+click on an item in the bags, the bank, a chat link, the profession window, ...
+    { key = "databaseClick", part = "market", label = "Ctrl+Alt+click an item: find it in the Database tab",
+        tip = "On (the default): Ctrl+Alt+click on an item in your bags, the bank, a chat link, the character window, loot, the Auction House's lists or the profession window (the product and its reagents) opens the marketplace on its Database tab with that item found. Off: those clicks do only what the game and your other AddOns do." },
     -- Picks (FRV-95, FRV-250): the budget row's % up to 999 and any amount set by hand, the plan sized as if you had that
     -- gold; off, the % stays 1 to 100 and an amount over your gold is capped there (1 to 90 and 90% of it until 1.75)
     { key = "tablePicksOverGold", part = "market", label = "Allow picks budget over current gold (% over 100 up to 999, any amount set)", replan = true,

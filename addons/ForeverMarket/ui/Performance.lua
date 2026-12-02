@@ -92,8 +92,9 @@ local function ShowPeriod(owner, p, mode)
     local tip = Tooltip()
     tip:SetOwner(owner, "ANCHOR_CURSOR")
     tip:AddLine(PeriodTitle(p, mode), 1, 1, 1)
-    -- "+80g 93s 55c since 11/15/2026" in the corner, with room for it next to the date
-    tip.corner:SetText(Signed(p.value, true) .. " since " .. date("%m/%d/%Y", series.since or p.from))
+    -- "+80g 93s 55c since 11/15/2026" in the corner, with room for it next to the date: the AH result since the start
+    -- of tracking, also when the range shown starts later (series.before, FRV-284), the base of the dot's percent
+    tip.corner:SetText(Signed((series.before or 0) + p.value, true) .. " since " .. date("%m/%d/%Y", series.since or p.from))
     tip:SetMinimumWidth(math_ceil(tip.TextLeft1:GetStringWidth() + tip.corner:GetStringWidth() + 40))
     local c = ChangeColor(p.change)
     tip:AddLine(Signed(p.change) .. Percent(p.pct), c[1], c[2], c[3])
@@ -308,7 +309,7 @@ function FM.PerfFooter()
         parts[#parts + 1] = (Character(series.char) and Character(series.char).name or series.char) .. " alone"
     end
     parts[#parts + 1] = "AH only: sales after the cut, less what the sold units cost you and lost deposits; buying, crafting and posting move gold into items"
-    parts[#parts + 1] = "% of what you had spent on the AH by the dot plus the result before"
+    parts[#parts + 1] = "% = change against the AH result before the dot"
     if series and series.heldSince then parts[#parts + 1] = "held items since " .. date("%m/%d/%Y", series.heldSince) end
     parts[#parts + 1] = "hover a dot"
     return GREY .. table.concat(parts, "  ·  ") .. "|r"

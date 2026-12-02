@@ -356,7 +356,7 @@ end
 H.test("shift tooltips: the window's elements have the kinds of FRV-186", function()
     local base = "addons/ForeverMarket/ui/"
     local seen = {}
-    for _, file in ipairs({ "Table.lua", "Filters.lua", "Performance.lua", "Upgrades.lua", "Watch.lua" }) do
+    for _, file in ipairs({ "Table.lua", "Filters.lua", "Performance.lua", "Upgrades.lua", "Watch.lua", "Database.lua" }) do
         for _, call in ipairs(TipCalls(base .. file)) do
             seen[#seen + 1] = file .. " " .. call[1] .. " " .. call[2]
         end
@@ -366,6 +366,7 @@ H.test("shift tooltips: the window's elements have the kinds of FRV-186", functi
         "Table.lua gear \"hover\"",              -- the title bar's gear: the settings (FRV-249)
         "Table.lua ignoredTab \"hover\"",        -- the Ignored tab
         "Table.lua f.tabs.watch \"hover\"",      -- the Watchlist tab (FRV-146)
+        "Table.lua f.tabs.database \"hover\"",   -- the Database tab (FRV-77)
         "Table.lua search \"shift\"",            -- the search box
         "Table.lua button kind",                 -- FilterTip: Filters "hover"
         "Table.lua f.searchAll \"hover\"",       -- Favorites' Search all at the AH
@@ -391,6 +392,7 @@ H.test("shift tooltips: the window's elements have the kinds of FRV-186", functi
         "Watch.lua frame kind or \"shift\"",     -- the price watch dialog (FRV-145, Tip): boxes and checkboxes "shift",
                                                  -- its buttons "hover"
         "Watch.lua change.dd \"shift\"",         -- its direction dropdown
+        "Database.lua box \"shift\"",            -- the Database tab's Level boxes (FRV-77)
     }, "every helper call and its kind")
     local src = assert(io.open(base .. "Table.lua", "r")):read("*a")
     for _, case in ipairs({ { "f.filtersButton", "hover" } }) do

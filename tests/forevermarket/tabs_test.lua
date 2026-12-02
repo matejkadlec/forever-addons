@@ -46,8 +46,8 @@ H.test("tabs: the order by use, one group each, a new tab is one entry", functio
     local FM = Load()
     local labels, groups = {}, {}
     for i, t in ipairs(FM.TableTabs) do labels[i], groups[i] = t.label, t.group end
-    H.eq(table.concat(labels, " "), "Picks Favorites Watchlist Ignored Craft Vendor Flip Sell Learn Farm Upgrades Profit", "the order")
-    H.eq(table.concat(groups, " "), "1 1 1 1 2 2 2 3 4 4 4 5", "the groups: mine, what pays, selling, what next, result")
+    H.eq(table.concat(labels, " "), "Picks Favorites Watchlist Ignored Craft Vendor Flip Sell Learn Farm Upgrades Profit Database", "the order")
+    H.eq(table.concat(groups, " "), "1 1 1 1 2 2 2 3 4 4 4 5 6", "the groups: mine, what pays, selling, what next, result, look up (FRV-77)")
     local src = assert(io.open("addons/ForeverMarket/ui/Table.lua", "r")):read("*a")
     H.eq(src:find('CreateFrame("Button", nil, f, "PanelTabButtonTemplate")', 1, true) ~= nil, true, "Blizzard's tab template")
     H.eq(src:find("PanelTemplates_SetNumTabs(f, #f.Tabs)", 1, true) ~= nil, true, "the tab count")
@@ -104,6 +104,23 @@ H.test("tabs: too wide, the gaps narrow first, then the padding; labels stay who
     width, gap, padding = strip.Layout(f)
     H.same({ gap, padding }, { 4, -8 }, "the least gap and padding")
     H.eq(f.Tabs[13].anchor[2], f.Tabs[12], "still one row")
+end)
+
+-- FRV-77: Database in a group of its own at the right end; the 13 tabs of 1.84 with long counts still fit in one row
+H.test("tabs: with Database, thirteen tabs in six groups stay one row inside the window", function()
+    local FM, env = Load()
+    local strip = FM.TableTabStrip
+    local labels = { "Picks", "Favorites", "Watchlist (12)", "Ignored (123)", "Craft", "Vendor", "Flip", "Sell", "Learn",
+        "Farm", "Upgrades", "Profit", "Database" }
+    local groups = { 1, 1, 1, 1, 2, 2, 2, 3, 4, 4, 4, 5, 6 }
+    -- the tab font is about 6 px per letter: inside the window; 8 px (a larger font) as narrow as it goes, one row
+    for _, charWidth in ipairs({ 6, 6.6, 8 }) do
+        local f = Tabs(env, labels, groups, charWidth, 30)
+        local width = strip.Layout(f)
+        if charWidth < 8 then H.eq(width <= 938, true, charWidth .. " px per letter: inside the window") end
+        H.eq(f.Tabs[13].anchor[2], f.Tabs[12], charWidth .. " px per letter: one row")
+        for i, tab in ipairs(f.Tabs) do H.eq(tab.text, labels[i], "the label is never shortened") end
+    end
 end)
 
 H.test("tabs: Profit's Daily / Weekly / Monthly, the mode shown is lit and stays enabled", function()

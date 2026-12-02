@@ -866,13 +866,14 @@ local function SearchLadder(key)
     return ladder, at
 end
 
--- Cheapest price of others in the item's last scan before time t (deep / feed records, AH searches), or nil
-local function PreviousMin(key, before)
+-- Cheapest price of others in the item's last scan before time t (deep / feed records, AH searches), or nil.
+-- records: FM.DetailRecords of the item when the caller has them already (the Database tab, FRV-77)
+local function PreviousMin(key, before, records)
     local items = FM.R().items
     local item = items and items[key]
     if not item then return nil end
     local bestT, bestMin
-    for _, f in ipairs(FM.DetailRecords(item)) do
+    for _, f in ipairs(records or FM.DetailRecords(item)) do
         if f and f[1] and f[1]:sub(1, 1) == "r" then
             local t = FM.Unstamp(f[1]:sub(2))
             local m = FM.Dec(f[21]) or FM.Dec(f[2]) -- others' cheapest when the record has it
@@ -892,8 +893,8 @@ end
 
 -- One scan is no fact: price levels far under the scan before (8-10c for hours, then 2c once) are left out
 -- until a later scan shows them too; when every level is that cheap, the whole market moved and counts
-local function Confirmed(key, ladder, at)
-    local prev, prevT = PreviousMin(key, at - CONFIRM_GAP)
+local function Confirmed(key, ladder, at, records)
+    local prev, prevT = PreviousMin(key, at - CONFIRM_GAP, records)
     if not prev or at - prevT > CONFIRM_AGE then return ladder end
     local floor = prev * OUTLIER_DROP
     if ladder[1][1] >= floor then return ladder end
@@ -906,21 +907,34 @@ end
 
 -- The freshest ladder of others' auctions: your last AH search of the item when it is newer than the
 -- latest snapshot (cheap units in an hour old snapshot are often long gone), else the snapshot; outliers out
-local function FreshLadder(key)
+local function FreshLadder(key, records)
     local v = View()
     local p = v and v.Get(key)
     local snapshot = p and p.ladder[1] and p.ladder or nil
     local searched, at = SearchLadder(key)
-    if searched and (not snapshot or at > (FM.R().last.t or 0)) then return Confirmed(key, searched, at) end
-    return snapshot and Confirmed(key, snapshot, FM.R().last.t or FM.Now()) or nil
+    if searched and (not snapshot or at > (FM.R().last.t or 0)) then return Confirmed(key, searched, at, records) end
+    return snapshot and Confirmed(key, snapshot, FM.R().last.t or FM.Now(), records) or nil
 end
 
 -- The cheapest unit price of others from the freshest source, the same ladder "now" is walked on, so
 -- the AH price at the top of the tooltip and the Cost section below it can never disagree. nil without data.
-function FM.FreshUnitPrice(key)
-    local ladder = FreshLadder(key)
+-- records: FM.DetailRecords of the item when the caller has them already (the Database tab, FRV-77: one parse per item)
+function FM.FreshUnitPrice(key, records)
+    local ladder = FreshLadder(key, records)
     local level = ladder and ladder[1]
     return level and level[1] or nil
+end
+
+-- What a vendor pays for one unit of the item (FRV-77, the Database tab's Vendor): the client's answer, else the one
+-- kept for a deposit (R.facts); nil while neither knows it. Keeps nothing: only a deposit keeps the client's answer
+function FM.VendorPays(key)
+    local id = FM.ItemIDFromKey(key)
+    local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    if id and getInfo then
+        local ok, _, _, _, _, _, _, _, _, _, _, price = pcall(getInfo, id)
+        if ok and IsNumber(price) then return price end
+    end
+    return (Facts(key, nil))
 end
 
 -- Buying n units now on the AH: walk the ladder (a single cheap unit hides the real price)

@@ -374,9 +374,9 @@ H.test("post deposit: the Profit tab books a post at what is known of it, the ru
     local intake = FM.PerfIntake(r, "Ada", 0)
     local cloth, pants = intake.posts.Ada[tostring(CLOTH)], intake.posts.Ada[tostring(PANTS)]
     H.same({ cloth[1].deposit, cloth[2].deposit, pants[1].deposit }, { 380, 400, 7777 }, "paid, calc, the rule")
-    -- what was spent since a moment counts the same deposits (scan/Worth.lua)
+    -- the AH's money counts the same deposits
     local series = FM.PerfSeries("day", NOW, "Ada")
-    H.eq(series.spends[#series.spends][3], 380 + 400 + 7777, "the capital: the three deposits")
+    H.eq(series.flows[#series.flows][3], -(380 + 400 + 7777), "the AH's money: the three deposits out")
 end)
 
 H.test("post deposit: a commodity post nothing is known of pays the rule of its own time: 1s before 2026-11-18", function()

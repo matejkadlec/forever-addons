@@ -337,13 +337,14 @@ H.test("deposits: a percent that is not 0 never reads 0.0%", function()
     H.eq(P(-3.64), "-3.6%", "with its sign")
     H.eq(P(9.96), "+10%", "no decimal from 10% on, also when rounding gets there")
     H.eq(P(-12.6), "-13%", "a larger loss")
-    H.eq(P(nil), "", "no capital to set it against: no percent")
+    H.eq(P(nil), "", "no result before to set it against: no percent")
 end)
 
 H.test("deposits: the series' percent of a tiny change is not 0.0%", function()
     local FM, _, _, r = Session(nil, NOW, AllLoaded())
-    -- 600g spent two days ago and still held; yesterday one bag's deposit of 20c was lost
-    r.buys = { string.format("%d,%d,%d,%d,%s", NOW - 50 * 3600, CLOTH, 1000, 6000000, "Ada") }
+    -- a sale of 600g two days ago (an AH result of 600g, FRV-284); yesterday one bag's deposit of 20c was lost
+    r.invoices[#r.invoices + 1] = table.concat({ FM.Stamp(NOW - 50 * 3600), "Ada", "seller", "Old Sword", "Buyer", B(1),
+        B(6000000), B(6000000), B(0), B(0), FM.Stamp(NOW - 50 * 3600) }, ",")
     Post(FM, r, NOW - 30 * 3600, BAG, 1, 2, "i")
     local series = FM.PerfSeries("day", NOW, "char")
     local lost
