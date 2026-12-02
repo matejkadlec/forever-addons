@@ -1729,9 +1729,9 @@ class FlipSeries:
 def _flip_deposit(dep, commodity):
     """the 8h deposit of one unit of a listing of `units` posted at t (epoch seconds; None: now), R.deposits as
     FM.Deposit reads it: a commodity listing pays at least 1s before FLOOR_UNTIL, at least 1c since (FRV-242,
-    FRV-272); None unknown"""
+    FRV-272; a rate under 1c a unit counts as FM.Deposit counts it, the cheapest commodities have one); None unknown"""
     d = dep and dep.get(2)
-    if not d or d.get(1) is None or d.get(1) < 1:
+    if not d or not isinstance(d.get(1), (int, float)) or d.get(1) < 0:
         return lambda units, price, t=None: None
     rate, floor = d.get(1), d.get(2) or 0
 

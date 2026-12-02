@@ -149,6 +149,12 @@ class FlipBacktestTest(unittest.TestCase):
         # what the calculator said for one unit stays the least either side; an item pays its own rate per unit
         self.assertEqual(fa._flip_deposit({2: {1: 3, 2: 20}}, True)(5, 999, cut + 60), 20 / 5)
         self.assertEqual(fa._flip_deposit({2: {1: 3, 2: 0}}, False)(5, 999, cut - 60), 3)
+        # a rate under 1c a unit (the calculator's 1c for 1,000 units) is a rate too: 50 units pay the least, 1c since
+        # the cut and 1s before it (not 7% of the price, the rule's guess for an unknown deposit)
+        cheap = fa._flip_deposit({2: {1: 0.001, 2: 1}}, True)
+        self.assertEqual(cheap(50, 999, cut + 60), 1 / 50)
+        self.assertEqual(cheap(50, 999, cut - 60), 100 / 50)
+        self.assertIsNone(fa._flip_deposit({2: {2: 1}}, True)(50, 999))   # no rate measured: unknown
         # the signals of a record hand the rule a deposit at that record's time
         recs = [record(cut - 30 * HOUR + k * HOUR) for k in range(60)]
         s = fa.FlipSeries("123", recs, [], True, per_unit)

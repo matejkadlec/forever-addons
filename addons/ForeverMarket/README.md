@@ -3323,7 +3323,7 @@ the median share of C/24h you sold, for items sold per auction and for commoditi
 analysis behind its constants (FRV-137, FRV-274; the Confluence page [ForeverMarket Flip: the strategies and the rule
 (Underpriced, Buy-out, Dip), with the backtest](https://envelopment.atlassian.net/wiki/spaces/~712020b06cd5a60c92413493fad43098103a66/pages/24641538)).
 `flip_rule` is `FM.FlipRule` rule for rule, held to the same cases by `tests/tools/test_flip_rule.py`
-(`tests/fixtures/flip_cases.txt`). It says which days the records cover and prints (since 1.85.6, FRV-281, as the
+(`tests/fixtures/flip_cases.txt`). It says which days the records cover and prints (since 1.85.7, FRV-281, as the
 analysis FRV-274 measured the rule):
 - per strategy (Underpriced, Buy-out, Dip) and kind (items, commodities), and all of them: the rows on the full
   ladders (the last scan of the file and of each `--older` copy), **one flip per item per 8 hours** (copies are often
@@ -3351,7 +3351,7 @@ analysis FRV-274 measured the rule):
 - the newest full ladder's rows (the rule on it, no item busy from the ladders before)
 
 A listing's 8h deposit is the AddOn's: a commodity listing made before 2026-11-18 06:11 CET paid at least 1s, one since
-at least 1c (FRV-242; the backtest takes the cut by the listing's time since 1.85.6, FRV-272).
+at least 1c (FRV-242; the backtest takes the cut by the listing's time since 1.85.7, FRV-272).
 `--older` adds the deep records, rollups and last full ladder of older copies (the AddOn keeps 72 hours of records);
 random suffix items are left out by the mark `items[key].v` where the data was repaired (FRV-138) and by the feed's
 list (`--feed`, default the `ForeverMarket_Feed` AddOn's `Feed.lua` next to the AddOn). The feed server's 90 days of
