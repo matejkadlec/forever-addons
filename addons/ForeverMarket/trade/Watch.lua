@@ -8,8 +8,10 @@ local _, FM = ...
 --   c  "Changes by P %" (cd = "both", "up" or "down"; cm = "and at least M copper", then both must hold) against ref,
 --      the price at the last notification (the first time: the price when the watch was set)
 -- and three that follow the market by themselves, no price typed in (FRV-150):
---   b  "N % under its usual price" (a dip): the price is at most (100 - N) % of the Flip tab's usual price (FM.FlipUsual
---      on FM.FlipSignals, trade/Calc.lua: one rule for both; 25 % by default, the Flip tab's dip depth FLIP.DIP)
+--   b  "N % under its usual price" (a dip): the Flip tab's dip test at that depth (FM.FlipDip on FM.FlipSignals and its
+--      usual price FM.FlipUsual, trade/Calc.lua: one rule for both; the robust price of the ladder, a fresh dip, no
+--      flood, a steady price), and the price that counts at most (100 - N) % of the usual price too; 25 % by default,
+--      the Flip tab's dip depth FLIP.DIP
 --   y  "Cheapest of the last N days": the price is at or under the lowest price of others of those days (today and the
 --      N - 1 before it, the data checked left out: per-scan records, daily rollups, your searches; an item with fewer
 --      days of data uses the days it has)
@@ -34,9 +36,10 @@ local _, FM = ...
 -- A watch: d, u, c, cd, cm, b, y, a, n, p (paused), t (when set), ref, m = { d, u, c, b, y, a = when notified }, at (the
 -- last notification), so (Drops to switched on again over a done snipe), ag (Listed again: a check found none listed
 -- since the last notification), and the last check: pr (the price that counted; false = fewer than n units of others
--- listed), un (the units of others at or under X of Drops to), us (the usual price of b; false = none yet), lo (the low
--- of y; false = no price of those days), ct (the time of the data checked), cs (its source: "scan", "feed",
--- "search"). Plain Lua without the client
+-- listed), un (the units of others at or under X of Drops to), us (the usual price of b; false = none yet), dr (the
+-- ladder's robust price of b's dip test), dw (why the dip test says no dip although the price is under: a new price, a
+-- flood, a swinging price), lo (the low of y; false = no price of those days), ct (the time of the data checked), cs
+-- (its source: "scan", "feed", "search"). Plain Lua without the client
 -- (tests/forevermarket/watch_test.lua, watchsniper_test.lua); the dialog, the chat links and the Watchlist tab are
 -- ui/Watch.lua.
 
@@ -239,8 +242,8 @@ FM.WatchDipPrice = DipPrice
 local function Distance(w, cond, price)
     if cond == "b" then
         local dip = DipPrice(w)
-        if not (price and dip and dip > 0) then return nil end
-        local over = (price - dip) / dip
+        if not (price and dip and dip > 0) or w.dw then return nil end
+        local over = (math_max(price, tonumber(w.dr) or price) - dip) / dip
         return over, string_format("%d%% above the dip price", math_floor(over * 100 + 0.5))
     elseif cond == "y" then
         local low = tonumber(w.lo)
@@ -294,6 +297,7 @@ function FM.WatchState(w, now, key)
     if not text then
         -- only conditions that cannot tell yet (FRV-150): no usual price, no price of those days, listed and not gone
         if w.b and w.us == false then return "no usual price yet", "far" end
+        if w.b and w.dw then return "no dip: " .. w.dw, "far" end
         if w.y and w.lo == false then return "no prices of those days yet", "far" end
         if w.a then return "listed: met once gone and back", "far" end
     end
@@ -306,8 +310,10 @@ local function Holds(w, cond, price)
     if cond == "d" then return price ~= nil and price <= w.d end
     if cond == "u" then return price == nil or price >= w.u end
     if cond == "b" then
-        local dip = DipPrice(w)
-        return price ~= nil and dip ~= nil and price <= dip
+        -- the Flip tab's dip test at this depth (its robust price under the dip price, a fresh dip, no flood, a steady
+        -- price), and the price that counts under the dip price too (Min. units)
+        local dip, robust = DipPrice(w), tonumber(w.dr)
+        return price ~= nil and dip ~= nil and robust ~= nil and robust <= dip and price <= dip and not w.dw
     end
     if cond == "y" then
         local low = tonumber(w.lo)
@@ -332,7 +338,7 @@ local function Rearmed(w, cond, price)
     if cond == "u" then return price ~= nil and price < w.u * (1 - REARM) end
     if cond == "b" then
         local dip = DipPrice(w)
-        return price == nil or dip == nil or price > dip * (1 + REARM)
+        return price == nil or dip == nil or math_max(price, tonumber(w.dr) or price) > dip * (1 + REARM)
     end
     if cond == "y" then
         local low = tonumber(w.lo)
@@ -401,8 +407,17 @@ function FM.WatchCheck(key, w, ladder, dataT, source, now, quiet)
     w.un = w.d and FM.WatchUnitsUnder(ladder, w.d) or nil
     -- the conditions that follow the market (FRV-150): the usual price and the low at the data's moment; Listed again
     -- remembers that nobody listed the item
-    w.us, w.lo = nil, nil
-    if w.b then w.us = FM.WatchUsual(key, dataT) or false end
+    w.us, w.lo, w.dr, w.dw = nil, nil, nil, nil
+    if w.b then
+        -- the Flip tab's signals and usual price at the data's moment, and its dip test at the watch's depth
+        local st = FM.FlipSignals and FM.FlipSignals(key, dataT)
+        local usual = FM.FlipUsual and FM.FlipUsual(st)
+        w.us = usual or false
+        if usual and FM.FlipDip then
+            local _, why, robust = FM.FlipDip(ladder, st, usual, 1 - w.b / 100)
+            w.dr, w.dw = robust, why
+        end
+    end
     if w.y then w.lo = FM.WatchLow(key, w.y, dataT, dataT) or false end
     if w.a and price == nil then w.ag = true end
     w.ct, w.cs = dataT, source
@@ -553,7 +568,7 @@ function FM.WatchSave(key, spec, now)
     end
     w.d, w.u, w.c, w.n = d, u, c, n
     w.b, w.y, w.a = b, y, a
-    if not b then w.us = nil end
+    if not b then w.us, w.dr, w.dw = nil, nil, nil end
     if not y then w.lo = nil end
     w.cd = c and cd or nil
     w.cm = c and cm or nil

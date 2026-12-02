@@ -1,8 +1,10 @@
 -- ForeverMarket trade/Watch.lua: the three price watch conditions that follow the market by themselves (FRV-150).
 -- Rules:
---   * "N % under its usual price" (a dip): met when the price that counts is at most (100 - N) % of the item's usual
---     price, the Flip tab's (FM.FlipUsual on FM.FlipSignals: one rule for both); it moves with the usual price and needs
---     no price typed in; its default, 25 %, is the depth the Flip tab calls a dip (FLIP.DIP)
+--   * "N % under its usual price" (a dip): the Flip tab's dip test at that depth (FM.FlipDip: its robust price, a fresh
+--     dip, no flood, a steady price; FM.FlipUsual on FM.FlipSignals: one rule for both), the price that counts under
+--     the dip price too; it moves with the usual price and needs no price typed in; its default, 25 %, is the depth the
+--     Flip tab calls a dip (FLIP.DIP), and there the two agree for the same item and data (review round 1 of PR 120:
+--     one cheap unit is no dip)
 --   * "Cheapest of the last N days": met when the price is at or under the lowest price of others of today and the N - 1
 --     days before it (per-scan records, daily rollups, searches; the data being checked left out); an item with fewer
 --     days of data uses the days it has
@@ -71,7 +73,8 @@ end
 H.test("watch conditions: 10% under its usual price of 1s: 91c is not met, 90c is; it moves with the usual price", function()
     local FM, env = Load()
     local usual = 100
-    FM.FlipSignals = function() return { u72 = usual } end -- the Flip tab's signals: a usual price of 1s
+    -- the Flip tab's signals: a usual price of 1s, a fresh dip, a steady price, the usual units listed
+    FM.FlipSignals = function() return { u72 = usual, fresh = true, swing = 0.2, listed72 = 100 } end
     H.eq(FM.WatchSave(LEATHER, { b = 10 }, env.clock), true, "saved without a price")
     H.eq(FM.WatchLabel(FM.WatchOf(LEATHER)), "10% under usual", "its label")
     H.eq(#Scan(FM, env, { [LEATHER] = { { 91, 5 } } }), 0, "91c: not met")
@@ -109,6 +112,38 @@ H.test("watch conditions: the dip is the Flip tab's: the same usual price, 25% b
     local hits = Scan(FM, env, { [LEATHER] = ladder })
     H.same(hits[1] and hits[1].conds, { "b" }, "met where the Flip tab sees the dip")
     H.eq(FM.WatchDipPrice(FM.WatchOf(LEATHER)), FM.FLIP.DIP * f.U, "the dip price: 75% of usual")
+end)
+
+-- review round 1 of PR 120: the watch's dip is the Flip tab's test, not one cheap unit
+H.test("watch conditions: one cheap unit is no dip, nor a price under usual for over a day, as on the Flip tab", function()
+    local FM, env = Load()
+    local st = { u72 = 12000, buyers = 300, listed72 = 40, swing = 0.2, fresh = true, floor = 1, commodity = true }
+    FM.FlipSignals = function() return st end
+    FM.WatchSave(LEATHER, { b = FM.WATCH_DIP_PCT }, env.clock)
+    -- one unit at 70% of usual, the market at 99%
+    local bait = { { 8400, 1 }, { 11900, 30 } }
+    H.eq((FM.FlipDip(bait, st, 12000, FM.FLIP.DIP)), nil, "the Flip tab: no dip")
+    H.eq(#Scan(FM, env, { [LEATHER] = bait }), 0, "the watch: not met either")
+    H.eq(FM.WatchState(FM.WatchOf(LEATHER), env.clock), "32% above the dip price", "the robust price counts")
+    -- the whole market at 70%, but for over a day: a new price
+    st.fresh = false
+    local low = { { 8400, 10 }, { 8450, 10 } }
+    H.eq(select(2, FM.FlipDip(low, st, 12000, FM.FLIP.DIP)), "under usual for over a day: a new price, not a dip", "the Flip tab says why")
+    H.eq(#Scan(FM, env, { [LEATHER] = low }), 0, "the watch: not met")
+    H.eq(FM.WatchState(FM.WatchOf(LEATHER), env.clock), "no dip: under usual for over a day: a new price, not a dip", "it says why")
+    st.fresh = true
+    H.same((Scan(FM, env, { [LEATHER] = low })[1] or {}).conds, { "b" }, "a fresh dip: met")
+end)
+
+-- review round 1 of PR 120: "Watch price instead" (a sniper row) keeps the conditions without a price
+H.test("watch conditions: Watch price instead adds Drops to and keeps Cheapest of and Listed again", function()
+    local FM, env = Load()
+    FM.SnipeSaved = function() return { p = 250 } end -- scan/Sniper.lua: the row's buyout
+    FM.SnipeSetPaused = function() end
+    FM.WatchSave(LEATHER, { y = 7, a = true, b = 20 }, env.clock)
+    H.eq(FM.WatchFromSnipe(LEATHER, env.clock), true, "watched instead")
+    local w = FM.WatchOf(LEATHER)
+    H.same({ w.d, w.y, w.a, w.b }, { 250, 7, true, 20 }, "Drops to at the buyout, the others kept")
 end)
 
 H.test("watch conditions: cheapest of the last 7 days: at or under their low, the data checked left out", function()
@@ -155,17 +190,6 @@ H.test("watch conditions: listed again notifies once when others list it again, 
     H.eq(#Scan(FM, env, { [LEATHER] = { { 115, 1 } } }), 0, "back within the quiet time: held")
     Minutes(env, 61)
     H.same((Scan(FM, env, { [LEATHER] = { { 115, 1 } } })[1] or {}).conds, { "a" }, "after the quiet time it notifies")
-end)
-
--- review round 1 of PR 120: "Watch price instead" (a sniper row) keeps the conditions without a price
-H.test("watch conditions: Watch price instead adds Drops to and keeps Cheapest of and Listed again", function()
-    local FM, env = Load()
-    FM.SnipeSaved = function() return { p = 250 } end -- scan/Sniper.lua: the row's buyout
-    FM.SnipeSetPaused = function() end
-    FM.WatchSave(LEATHER, { y = 7, a = true, b = 20 }, env.clock)
-    H.eq(FM.WatchFromSnipe(LEATHER, env.clock), true, "watched instead")
-    local w = FM.WatchOf(LEATHER)
-    H.same({ w.d, w.y, w.a, w.b }, { 250, 7, true, 20 }, "Drops to at the buyout, the others kept")
 end)
 
 H.test("watch conditions: saved alone or with others, clamped to their ranges; a changed one starts over", function()

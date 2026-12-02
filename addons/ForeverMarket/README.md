@@ -2521,12 +2521,15 @@ Watchlist tab is in Marketplace above).
   * **Changes by P %** (up or down, up, down; optionally "and at least" an amount, then both must hold): the price is
     P % away from the price at the last notification (the first time: the price when the watch was saved)
   * Three that follow the market by themselves, no price typed in (FRV-150):
-    * **N % under its usual price** (a dip; `b`, 1 to 99, default 25): the price is at most (100 - N) % of the item's
-      usual price, the Flip tab's (`FM.FlipUsual` on `FM.FlipSignals`, trade/Calc.lua: the lower of the median robust
-      price of the last 72 hours and of the 8 days before today; an item needs 24 scans for it). One rule for both: at
-      the default 25 % the dip price is the Flip tab's dip depth (`FLIP.DIP`, 75 % of usual). With a usual price of 1s
-      and 10 %: 91c is not met, 90c is; it moves with the usual price. The state says "12% above the dip price", or
-      "no usual price yet"
+    * **N % under its usual price** (a dip; `b`, 1 to 99, default 25): the Flip tab's dip test at that depth
+      (`FM.FlipDip`, trade/Calc.lua, which `FM.FlipRule` uses too: one rule for both) on the item's usual price, the
+      Flip tab's (`FM.FlipUsual` on `FM.FlipSignals`: the lower of the median robust price of the last 72 hours and of
+      the 8 days before today; an item needs 24 scans for it): the ladder's robust price (where max(2, 2 % of the
+      listed) units of others wait: one cheap unit is no dip) at most (100 - N) % of usual, not under 75 % of usual for
+      over a day already, no flood, a price that does not swing; the price that counts (Min. units) under it too. At
+      the default 25 % it is what the Flip tab calls a dip (`FLIP.DIP`) for the same item and data. With a usual price
+      of 1s and 10 %: 91c is not met, 90c is; it moves with the usual price. The state says "12% above the dip price",
+      "no dip: under usual for over a day: a new price, not a dip", or "no usual price yet"
     * **Cheapest of the last N days** (`y`, 1 to 60, default 7; 1 = today): the price is at or under the lowest price of
       others of today and the N - 1 days before it (`FM.WatchLow`: the per-scan records, the daily rollups at their
       day's noon, your searches with others' cheapest; the minute of the data being checked left out, so its own
@@ -3125,8 +3128,9 @@ Picks skip).
   others listed), `un` the units of others at or under `d`, `ct` the time of the data checked, `cs` its source
   ("scan", "feed", "search"). The conditions without a price (FRV-150): `b` N % under the usual price (1 to 99), `y`
   cheapest of the last N days (1 to 60), `a` listed again (`true`), with `m.b`, `m.y`, `m.a`, and of the last check
-  `us` the usual price (`false` = none yet), `lo` the low of those days (`false` = none), `ag` Listed again saw the
-  item gone since its last notification. At most 100
+  `us` the usual price (`false` = none yet), `dr` the ladder's robust price of the dip test, `dw` why the dip test says
+  no dip (a new price, a flood, a swinging price), `lo` the low of those days (`false` = none), `ag` Listed again saw
+  the item gone since its last notification. At most 100
 * `chars[char]` = the class file (`true` before 1.23, which never read it); `charInfo[char]` = `{ guid, full, class,
   seen, since, bagsEmpty, upgradeScale }` the character behind a key (1.23; `since` = when a full-name key began; `bagsEmpty` =
   `login,<t>` / `logout,<t>`, the last read of its bags that found nothing and was not saved, 1.31; `upgradeScale` =
