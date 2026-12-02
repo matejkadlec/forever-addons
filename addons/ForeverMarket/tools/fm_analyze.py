@@ -1831,9 +1831,13 @@ def _flip_dip_exit(s, i, t0, U, c=FLIP, wait=FLIP_WAIT_MAX):
 
 
 def _flip_follow(s, r, t1, z):
-    """the backtest of a listing: FlipSeries.follow (sim, strict) with the second strict count as g_new"""
-    out = s.follow(t1, r['units'], z, r['cost'], r['dep'])
-    out['g_new'] = s.strict_new(t1, r['units'], z, r['cost'], r['dep'])
+    """the backtest of a listing of r's units at z at t1: FlipSeries.follow (sim, strict) with the second strict count
+    as g_new; the deposit of the listing's own time (a Dip found before the floor's cut can list after it, FRV-272),
+    the rule's when unknown"""
+    dep = s.deposit_of(r['units'], z, t1)
+    dep = r['dep'] if dep is None else dep
+    out = s.follow(t1, r['units'], z, r['cost'], dep)
+    out['g_new'] = s.strict_new(t1, r['units'], z, r['cost'], dep)
     return out
 
 

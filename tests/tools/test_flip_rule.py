@@ -119,7 +119,7 @@ def enc36(n):
             return out
 
 
-T0 = 1795000000   # 2026-11-18 10:26 UTC, after the deposit floor's cut
+T0 = 1795000000   # 2026-11-18 11:06 UTC, after the deposit floor's cut
 HOUR = 3600
 
 
@@ -157,6 +157,15 @@ class FlipBacktestTest(unittest.TestCase):
         self.assertGreaterEqual(s.T[after], cut)
         self.assertEqual(s.signals(before)["deposit"](5, 999), 100 / 5)
         self.assertEqual(s.signals(after)["deposit"](5, 999), 15 / 5)
+        # a Dip found before the cut (its rule's deposit 20c a unit) and listed after it pays its listing's 3c: 5 units
+        # at 9s 99c that nothing buys (the robust price 10s keeps the price), three 8h listings each lose the deposit,
+        # what is left counts at half its price
+        quiet = fa.FlipSeries("123", [record(cut - 30 * HOUR + k * HOUR, sold=0, soldLow=0) for k in range(70)], [],
+                              True, per_unit)
+        out = fa._flip_follow(quiet, {"units": 5, "cost": 1000, "dep": 20.0}, cut + HOUR, 999)
+        listed = -1000 - 3 * 5 * 3 + 5 * 0.5 * 999 * (1 - fa.AH_CUT)
+        self.assertAlmostEqual(out["g_strict"], listed)
+        self.assertAlmostEqual(out["g_new"], listed)
 
     def test_one_flip_per_item_per_8h(self):
         # FRV-281: the same Underpriced flip on ladders 1 hour apart counts once, and again on a ladder 9 hours later
