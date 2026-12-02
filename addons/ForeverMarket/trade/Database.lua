@@ -45,11 +45,14 @@ local function Bump()
     D.version = D.version + 1
 end
 
--- The pass's signature: the latest snapshot and the day (the usual price is per day)
+-- The pass's signature: the latest snapshot and the day the usual price's window moves on (FM.UsualDay, local days;
+-- the UTC day until review round 5 of PR 119 left Usual and Trend 7d up to a day behind for hours)
 local function PassSig()
     local r = FM.R()
     local t = type(r.last) == "table" and r.last.t or 0
-    return tostring(t) .. "|" .. tostring(math_floor((Now() - (FM.EPOCH or 0)) / 86400))
+    local now = Now()
+    local day = FM.UsualDay and FM.UsualDay(now) or math_floor((now - (FM.EPOCH or 0)) / 86400)
+    return tostring(t) .. "|" .. tostring(day)
 end
 
 ---------------------------------------------------------------- what the client says of an item
@@ -309,7 +312,9 @@ end
 -- read once the client has the item
 function FM.DatabaseFresh(row)
     if type(row) ~= "table" then return end
-    if row.v ~= (FM.dataVersion or 0) or not row.done then Compute(row, Now(), PassSig()) end
+    -- older than the data, or of another snapshot or day (a new day moves the usual price without new data)
+    local sig = PassSig()
+    if row.v ~= (FM.dataVersion or 0) or not row.done or row.sig ~= sig then Compute(row, Now(), sig) end
     if not row.info then ReadInfo(row) end
 end
 

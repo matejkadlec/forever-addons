@@ -143,6 +143,26 @@ H.test("database: one parse of an item's records gives the numbers each function
     H.eq(Plain(FM.DatabaseTrendText(nil)), "-", "no trend without both")
 end)
 
+-- Review round 5 of PR 119: the usual price's window moves at the local day's start (FM.UsualDay); a row on screen
+-- follows it then, without new data
+H.test("database: a new local day works a row on screen out again, its usual price of that day", function()
+    local FM, env = Setup()
+    FM.TableRowsOf("database", "")
+    env.FlushTimers()
+    local row = FM.DatabaseRow(CLOTH)
+    local before = row.sig
+    FM.DatabaseFresh(row)
+    H.eq(row.sig, before, "the same day and data: nothing worked out again")
+    -- the first second of the next local day, as trade/Calc.lua counts days
+    local day = FM.UsualDay(env.clock)
+    local t = env.clock
+    while FM.UsualDay(t) == day do t = t + 600 end
+    env.clock = t
+    FM.DatabaseFresh(row)
+    H.eq(row.sig ~= before, true, "a new day: worked out again")
+    H.eq(row.usual, (FM.UsualPrice(CLOTH, t)), "its usual price of the new day, as the item tooltip's")
+end)
+
 ---------------------------------------------------------------- the rows
 
 H.test("database: every item with data is a row, ignored ones too, found by name, sorted by name", function()

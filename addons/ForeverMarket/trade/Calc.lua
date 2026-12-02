@@ -732,6 +732,7 @@ local DAY0 = time({ year = 2020, month = 1, day = 1, hour = 0 }) -- local days, 
 local function DayOf(seconds)
     return math_floor((seconds - DAY0) / 86400)
 end
+FM.UsualDay = DayOf -- the day the usual price's window moves on (the Database tab's pass follows it, FRV-77)
 
 local function Median(list)
     if #list == 0 then return nil end
