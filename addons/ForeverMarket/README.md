@@ -3323,22 +3323,35 @@ the median share of C/24h you sold, for items sold per auction and for commoditi
 analysis behind its constants (FRV-137, FRV-274; the Confluence page [ForeverMarket Flip: the strategies and the rule
 (Underpriced, Buy-out, Dip), with the backtest](https://envelopment.atlassian.net/wiki/spaces/~712020b06cd5a60c92413493fad43098103a66/pages/24641538)).
 `flip_rule` is `FM.FlipRule` rule for rule, held to the same cases by `tests/tools/test_flip_rule.py`
-(`tests/fixtures/flip_cases.txt`). It says which days the records cover and prints:
-- per strategy and kind (items, commodities): the rows (Underpriced and Buy-out on each full ladder: the last scan of
-  the file and of each `--older` copy; Dip on the hourly records, their ladders estimated from the record stats, one dip of an
-  item at a time), the gold they need, their Expected, and the backtest of those with 24 hours of records after:
-  the units the sale simulator sells (the buyers of the records, undercuts in front of the listing) and its gold, the
-  share of rows with a gain, the strict count (three 8h listings, each at the robust price then less 1c, what is
-  left at half its price) and the worst tenth
-- for dips: back at 95% of usual within 8h / 24h / 48h and the median hours, by the units of others under the target
-  (up to 8 hours of buyers, 8 to 24 hours: FRV-279's depth), against the rule's wait cells `FLIP.WAIT`; measuring the
-  constants FRV-279 added (the Buy-out's two batches, the depth, the cells) is FRV-281
-- each constant (margin, buyers a day, days of stock, swing, cap, dip line) with the strict count's gold of each
-  value and the best one on the data at hand, so a change of the market shows (`--no-sweeps` leaves this slow part
+(`tests/fixtures/flip_cases.txt`). It says which days the records cover and prints (since 1.85.5, FRV-281, as the
+analysis FRV-274 measured the rule):
+- per strategy (Underpriced, Buy-out, Dip) and kind (items, commodities), and all of them: the rows on the full
+  ladders (the last scan of the file and of each `--older` copy), **one flip per item per 8 hours** (copies are often
+  minutes apart: an item is busy 8 hours after its flip's listing, after a waiting Dip 8 hours after the price was
+  back or its 48 hours ended), the gold they need, their Expected, and the backtest: Underpriced and Buy-out listed at
+  the ladder's moment and followed with 9 hours of records after it, a Dip listed when the robust price is back at
+  its target within 48 hours (else at the price then) and followed with 56 hours after it. The units the sale
+  simulator sells (the buyers of the records, undercuts in front of the listing) and its gold, the share of rows with
+  a gain, the strict count (three 8h listings, each 1c under the robust price then, what is left at half its price),
+  the second strict count "strict, new listings" (each relisting 1c under the cheapest new listing since: the units a
+  flip bought are still listed in the records, so the first count takes a bought level for the price that undercut
+  it; the fair count for a Buy-out) and the worst tenth
+- the Dip on the hourly records too (their ladders estimated from the record stats: more rows, rows a day, no depth;
+  one dip of an item at a time)
+- the full ladders' Dips by the hours of buyers under their target (up to 8 hours, 8 to 24, and 24 to 48, what
+  `DEPTH_MAX` refuses, measured with the gate at 48): back at 95% of usual within 8h / 24h / 48h, the median hours,
+  the gold and both strict counts, against the rule's wait cells `FLIP.WAIT`
+- each constant (margin, buyers a day, days of stock, swing, cap, dip line, the Buy-out's listings `BUYOUT`, the
+  Dip's depth `DEPTH_MAX`, the share of the list price beyond one listing `HALF`) with one line per value: the rows on
+  the full ladders, their gold, both strict counts, the Dip on the hourly records where it reads the constant, and the
+  value that earns the most on the data at hand, so a change of the market shows (`--no-sweeps` leaves this slow part
   out)
 - the plan log: the flip picks of the plans (their strategy is logged from 1.73) against what you bought of the item
   within 12h (`buys`), listed, and what those listings sold within 8h
-- the newest full ladder's rows
+- the newest full ladder's rows (the rule on it, no item busy from the ladders before)
+
+A listing's 8h deposit is the AddOn's: a commodity listing made before 2026-11-18 06:11 CET paid at least 1s, one since
+at least 1c (FRV-242; the backtest takes the cut by the listing's time since 1.85.5, FRV-272).
 `--older` adds the deep records, rollups and last full ladder of older copies (the AddOn keeps 72 hours of records);
 random suffix items are left out by the mark `items[key].v` where the data was repaired (FRV-138) and by the feed's
 list (`--feed`, default the `ForeverMarket_Feed` AddOn's `Feed.lua` next to the AddOn). The feed server's 90 days of
