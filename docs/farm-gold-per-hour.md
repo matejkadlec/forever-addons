@@ -13,7 +13,7 @@ The question behind it: the tab's best row for a level 55 hunter with skinning 3
 - **Not as a steady rate from anything the data shows.** Killing mobs of your level pays 10 to 15g per hour, the best mob circuits 25 to 45g, and one farm reaches 90 to 100g on paper for about two hours a day before its market is full
 - **The tab showed 14g because it had lost almost every mob**, not because 14g is the best there is: two defects (below) left only the beasts of the skinning log. Replayed with both fixed, the same data gives 327 rows at level 55, the best at 91g per hour
 - **Raw goods are cheap on this realm**, which is why farms known from Classic pay a fraction: Rugged Leather 17s, Thorium Ore 15s, Runecloth 5s, Dreamfoil 35s, Devilsaur Leather 81s, Black Lotus 11g. The dear goods are made with cooldowns (Arcanite Bar 34g, Mooncloth 60g, Cured Rugged Hide 23g)
-- **What reaches 100g per hour:** Librams of Voracity until the market has its six a day, then a mob circuit; quest turn-ins at 60 if Forever pays for them (not verified); luck (Formula: Enchant Weapon - Crusader 336g, an epic)
+- **What comes closest to 100g per hour:** Librams of Voracity at 90 to 100g for about two hours a day, until the market has its six, then a mob circuit at 25 to 45g; quest turn-ins at 60 would add 30 to 40g per hour, once per quest, if Forever pays for them (not verified); beyond that luck (Formula: Enchant Weapon - Crusader 336g, an epic)
 
 ---
 
