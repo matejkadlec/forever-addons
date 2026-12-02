@@ -74,7 +74,7 @@ local function RowOf(env, key)
 end
 
 local function Enabled(row)
-    return (row.check or row.box):IsEnabled()
+    return (row.check or row.box or row.dropdown):IsEnabled()
 end
 
 H.test("filters dialog: the two new options sit around Exclude vendor flips, Picks only", function()
@@ -85,7 +85,9 @@ H.test("filters dialog: the two new options sit around Exclude vendor flips, Pic
     for _, row in ipairs(env.ForeverMarketFilters.rows) do order[#order + 1] = row.opt.key end
     local at = {}
     for i, key in ipairs(order) do at[key] = i end
-    H.eq(at.noCraft + 1, at.noVendor, "Exclude crafting right above Exclude vendor flips")
+    -- FRV-291: Skill up and Exclude stock for crafting between them, under Exclude crafting
+    H.same({ at.noCraft + 1, at.noCraft + 2, at.noCraft + 3 }, { at.skillUp, at.noStock, at.noVendor },
+        "Exclude crafting, its Skill up and Exclude stock for crafting, then Exclude vendor flips")
     H.eq(at.noVendor + 1, at.noFlip, "Exclude AH flips right below it")
     H.eq(RowOf(env, "noCraft").label:GetText(), "Exclude crafting", "Picks' own dialog: no mark")
     view.tab = "latest"
@@ -103,7 +105,7 @@ H.test("filters dialog: Exclude crafting greys out the options for crafting in P
     local FM, env, view = Load()
     view.open = true
     FM.FiltersDialogSync("picks")
-    local craftOnly = { "learn", "overSkill", "overSkillCap", "noStock" }
+    local craftOnly = { "learn", "overSkill", "overSkillCap", "noStock", "skillUp" }
     for _, key in ipairs(craftOnly) do H.eq(Enabled(RowOf(env, key)), true, key .. " on by default") end
     FM.FilterSet("picks").noCraft = true
     FM.FiltersDialogSync("picks")
@@ -180,4 +182,73 @@ H.test("filters dialog: the window is wide enough for the copper label of the mo
     for i, b in ipairs(row.boxes) do right = right + 10 + (i == 1 and 28 or 20) + 2 + b.coin:GetStringWidth() end
     H.eq(env.ForeverMarketFilters.w >= right + 14, true, "the frame reaches past the copper label: "
         .. tostring(env.ForeverMarketFilters.w) .. " against " .. right)
+end)
+
+-- FRV-291, FRV-290: "Is profitable" first on Craft (checked by default) and on Learn (unchecked), the same words; "Skill
+-- up" last on Craft, a dropdown of Gray to Orange; on Picks Skill up and Exclude stock for crafting sit indented under
+-- Exclude crafting and are off while it is checked; a choice in the dropdown applies to the tab shown
+local function Shown(env)
+    local keys = {}
+    for _, row in ipairs(env.ForeverMarketFilters.rows) do
+        if row.label:IsShown() then keys[#keys + 1] = row.opt.key end
+    end
+    return keys
+end
+
+H.test("filters dialog: Is profitable first on Craft and Learn, Skill up last on Craft, both indented on Picks", function()
+    local FM, env, view = LoadMeasured()
+    view.open = true
+    view.tab = "latest"
+    FM.FiltersDialogSync("latest")
+    local keys = Shown(env)
+    H.eq(keys[1], "profitable", "Is profitable first on Craft")
+    H.eq(keys[#keys], "skillUp", "Skill up last on Craft")
+    H.eq(RowOf(env, "profitable").label:GetText(), "Is profitable", "its label")
+    H.eq(RowOf(env, "profitable").check:GetChecked(), true, "checked by default on Craft")
+    H.eq(RowOf(env, "skillUp").label.pt[4], 14, "Skill up not indented on Craft: no Exclude crafting there")
+    H.eq(Enabled(RowOf(env, "skillUp")), true, "on")
+    view.tab = "learn"
+    FM.FiltersDialogSync("learn")
+    keys = Shown(env)
+    H.eq(keys[1], "learnProfitable", "Is profitable first on Learn")
+    H.eq(RowOf(env, "learnProfitable").label:GetText(), "Is profitable", "the same label")
+    H.eq(RowOf(env, "learnProfitable").check:GetChecked(), false, "unchecked by default on Learn")
+    H.eq(RowOf(env, "skillUp").label:IsShown(), false, "no Skill up on Learn")
+    H.eq(RowOf(env, "profitable").label:IsShown(), false, "nor Craft's Is profitable")
+    view.tab = "picks"
+    FM.FiltersDialogSync("picks")
+    H.eq(RowOf(env, "learnProfitable").label:IsShown() or RowOf(env, "profitable").label:IsShown(), false, "no Is profitable on Picks")
+    H.same({ RowOf(env, "noCraft").label.pt[4], RowOf(env, "skillUp").label.pt[4], RowOf(env, "noStock").label.pt[4] },
+        { 14, 32, 32 }, "Skill up and Exclude stock for crafting indented under Exclude crafting")
+    H.eq(Enabled(RowOf(env, "skillUp")), true, "on while Exclude crafting is unchecked")
+    FM.FilterSet("picks").noCraft = true
+    FM.FiltersDialogSync("picks")
+    H.same({ Enabled(RowOf(env, "skillUp")), Enabled(RowOf(env, "noStock")) }, { false, false }, "both off with Exclude crafting")
+end)
+
+H.test("filters dialog: Skill up's dropdown lists Gray to Orange and a choice applies to the tab shown", function()
+    local FM, env, view = Load()
+    local create = env.CreateFrame
+    env.CreateFrame = function(...)
+        local f = create(...)
+        f.SetupMenu = function(self, gen) self.gen = gen end
+        f.SetSelectionText = function(self, fn) self.selection = fn end
+        return f
+    end
+    local changed
+    FM.TableFiltersChanged = function(setName) changed = setName end
+    view.open, view.tab = true, "latest"
+    FM.FiltersDialogSync("latest")
+    local dd = RowOf(env, "skillUp").dropdown
+    local radios = {}
+    dd.gen(nil, { CreateRadio = function(_, text, IsSelected, SetSelected, value)
+        radios[#radios + 1] = { text = text, IsSelected = IsSelected, SetSelected = SetSelected, value = value }
+    end })
+    local values = {}
+    for i, r in ipairs(radios) do values[i] = r.value end
+    H.same(values, { 0, 1, 2, 3 }, "Gray, Green, Yellow, Orange")
+    H.eq(radios[1].IsSelected(0), true, "Gray by default")
+    radios[3].SetSelected(2)
+    H.same({ FM.FilterSet("latest").skillUp, changed }, { 2, "latest" }, "Yellow on Craft, the table follows")
+    H.eq(FM.FilterSet("picks").skillUp, 0, "Picks keeps its own")
 end)

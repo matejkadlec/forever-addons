@@ -148,7 +148,9 @@ end)
 local DEFAULTS = { learn = true, overLevel = false, overLevelCap = 5, overSkill = true, overSkillCap = 10, noVendor = false,
     noListed = false, listedCount = 1, listedValue = 1, noStock = false, allGold = false,
     noCraft = false, noFlip = false, -- Exclude crafting and Exclude AH flips (FRV-209): off
-    noDip = true } -- Exclude dip flips (FRV-259): on, also in sets saved before it
+    noDip = true, -- Exclude dip flips (FRV-259): on, also in sets saved before it
+    profitable = true, learnProfitable = false, skillUp = 0 } -- Is profitable on Craft and Learn, Skill up Gray (FRV-291,
+                                                                -- FRV-290)
 
 local function With(changes)
     local set = {}

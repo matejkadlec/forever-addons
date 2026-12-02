@@ -380,6 +380,7 @@ H.test("shift tooltips: the window's elements have the kinds of FRV-186", functi
         "Table.lua amount \"shift\"",            -- a row's Amount input
         "Table.lua status \"hover\"",            -- a pick's status icon after Expected (FRV-188): an icon, no input
         "Table.lua hiddenPicks \"hover\"",       -- Picks' footer: the flip picks you hid (FRV-193)
+        "Filters.lua frame \"shift\"",           -- the dialog's dropdown, Skill up (Tip, hooked; FRV-291)
         "Filters.lua frame \"shift\"",           -- the dialog's boxes and checkboxes (Tip)
         "Performance.lua who \"shift\"",         -- the character dropdown (FRV-231)
         "Performance.lua p.source \"hover\"",    -- the header's Held from the AH / Gold: where they come from
@@ -411,7 +412,7 @@ H.test("shift tooltips: every other tab's footer ends with what of it waits for 
     local function Ends(text, tail) return text:sub(-#tail) == tail end
     local CASES = {
         { "latest", "  ·  hold Shift over the search box and Rarities for their tips" }, -- Craft: the search box, Rarities
-        { "learn", "  ·  hold Shift over the search box for its tip" },                  -- the search box alone (FRV-277)
+        { "learn", "  ·  hold Shift over the search box and Rarities for their tips" },  -- Learn's Rarities (FRV-290)
         { "vendor", "  ·  hold Shift over inputs and dropdowns for their tips" }, -- the search box, Rarities, the places
         { "flips", "  ·  hold Shift over the search box and Rarities for their tips" },  -- the search box, Rarities
         -- the search box and the Marketplace / Gear dropdown (FRV-207), in both views

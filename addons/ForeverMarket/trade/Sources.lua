@@ -239,6 +239,174 @@ function FM.RecipeSpec(spell)
     return SPEC_RECIPES[tonumber(spell) or -1]
 end
 
+---------------------------------------------------------------- reputation a pattern asks for (FRV-246)
+-- A recipe still to learn whose pattern needs a standing with a faction (the Azure patterns Kirin Tor Friendly, the
+-- Warbear ones Timbermaw Hold): the pattern's own tooltip line, the client's ITEM_REQ_REPUTATION ("Requires %s - %s",
+-- the faction, then the standing), read like the specialization (FRV-110): a vendor pattern's lines that
+-- ForeverArtisan_Contacts saved (route.repReq), else the client's tooltip of the pattern item
+-- (C_TooltipInfo.GetItemByID), kept per pattern once read; nothing is guessed while the client has not loaded the item
+-- (asked for then). At the merchant the client
+-- writes "Requires Friendly with this faction." (the vendor's own faction, not named): route.rep marks it, and the
+-- pattern's own tooltip names the faction. Only the lines after "Use: Teaches you how to ..." are the pattern's own
+-- (before it are the made item's). The character's standing comes from its faction list (C_Reputation), read again
+-- after every UPDATE_FACTION. The row tooltips show it (FM.CraftRep, ui/Table.lua)
+local STANDING_ENGLISH = { "Hated", "Hostile", "Unfriendly", "Neutral", "Friendly", "Honored", "Revered", "Exalted" }
+
+-- A standing's name as the client writes it (FACTION_STANDING_LABEL1 to 8), the English one without it
+function FM.StandingName(standing)
+    local name = _G["FACTION_STANDING_LABEL" .. tostring(standing)]
+    if type(name) == "string" and name ~= "" and not FM.IsSecret(name) then return name end
+    return STANDING_ENGLISH[standing] or tostring(standing)
+end
+
+-- A standing's number (1 Hated to 8 Exalted) from its name: the client's (and its female form), else the English one
+local function StandingOf(text)
+    for i = 1, 8 do
+        local female = _G["FACTION_STANDING_LABEL" .. i .. "_FEMALE"]
+        if text == FM.StandingName(i) or text == STANDING_ENGLISH[i] or (type(female) == "string" and text == female) then
+            return i
+        end
+    end
+    return nil
+end
+
+-- ITEM_REQ_REPUTATION as a Lua pattern with the faction and the standing as captures; the English "Requires %s - %s"
+-- when the client's has no two plain %s (a format with positions)
+local repPattern
+local function RepPattern()
+    if repPattern then return repPattern end
+    local fmt = ITEM_REQ_REPUTATION
+    if type(fmt) ~= "string" or FM.IsSecret(fmt) or select(2, fmt:gsub("%%s", "")) ~= 2 or fmt:find("%%%d") then
+        fmt = "Requires %s - %s"
+    end
+    local parts = {}
+    for piece in (fmt .. "%s"):gmatch("(.-)%%s") do
+        parts[#parts + 1] = (piece:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0"))
+    end
+    repPattern = "^" .. table.concat(parts, "(.+)") .. "$"
+    return repPattern
+end
+
+-- The reputation one line asks for: the faction's name and the standing (1 to 8); false and the standing for the
+-- merchant's "Requires Friendly with this faction."; nil for another line
+local function RepOfLine(text)
+    if type(text) ~= "string" or FM.IsSecret(text) then return nil end
+    local faction, standingText = string_match(text, RepPattern())
+    local standing = standingText and StandingOf(standingText)
+    if standing then return faction, standing end
+    standingText = string_match(text, "^Requires (.+) with this faction%.?$")
+    standing = standingText and StandingOf(standingText)
+    if standing then return false, standing end
+    return nil
+end
+
+-- The reputation a pattern's lines ask for, after its "Use: Teaches you how to ..." line when they have one:
+-- { faction, standing }, or nil and the standing of a line that names no faction
+local function RepOfLines(lines)
+    local from = 1
+    for i, text in ipairs(lines) do
+        if type(text) == "string" and not FM.IsSecret(text) and string_find(text, "^Use: Teaches you how to ") then
+            from = i + 1
+            break
+        end
+    end
+    local unnamed
+    for i = from, #lines do
+        local faction, standing = RepOfLine(lines[i])
+        if faction then return { faction = faction, standing = standing } end
+        if faction == false then unnamed = unnamed or standing end
+    end
+    return nil, unnamed
+end
+FM.RepOfLines = RepOfLines -- for the tests
+
+-- The reputation a pattern item asks for, from the client's tooltip of it: { faction, standing }, false for none (its
+-- tooltip is loaded: it has its "Use: Teaches you how to" line), nil while the client has not loaded it (asked for)
+local patternReps = {}
+local function PatternRep(key)
+    local cached = patternReps[key]
+    if cached ~= nil then return cached end
+    local api = C_TooltipInfo and C_TooltipInfo.GetItemByID
+    local id = tonumber(key)
+    if not (api and id) then return nil end
+    local ok, data = pcall(api, id)
+    local lines, loaded = {}, false
+    if ok and type(data) == "table" and type(data.lines) == "table" then
+        for i, line in ipairs(data.lines) do
+            local text = type(line) == "table" and line.leftText
+            if type(text) ~= "string" or FM.IsSecret(text) then text = "" end
+            lines[i] = text
+            if string_find(text, "^Use: Teaches you how to ") then loaded = true end
+        end
+    end
+    local rep = RepOfLines(lines)
+    if rep or loaded then
+        patternReps[key] = rep or false
+        return patternReps[key]
+    end
+    if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+    return nil
+end
+
+-- The reputation a recipe still to learn asks for: { faction, standing } from a vendor pattern's saved lines, else from
+-- the tooltip of any pattern item a way to learn it names (vendor, AH, a vendor not visited yet); nil for none or not
+-- known yet, and true as the second value when a vendor's lines say it needs one without naming the faction
+function FM.CraftRep(craft)
+    if type(craft) ~= "table" or craft.learned ~= false then return nil end
+    local routes = craft.learnAll or craft.learn or {}
+    local unnamed = false
+    for _, route in ipairs(routes) do
+        if route.repReq then return route.repReq end
+        if route.rep then unnamed = true end
+    end
+    for _, route in ipairs(routes) do
+        local key = route.pattern or (route.kind == "ah" and route.key) or nil
+        local rep = key and PatternRep(key)
+        if rep then return rep end
+    end
+    return nil, unnamed
+end
+
+-- The character's standing per faction name (1 Hated to 8 Exalted) from its faction list, nil until asked after an
+-- UPDATE_FACTION. A faction under a header collapsed in the Reputation window is not in the list: one seen before this
+-- session is asked by its ID (C_Reputation.GetFactionDataByID), else repHidden says a collapsed header may hold it
+local standings, repHidden = nil, false
+local factionIDs = {}
+local function ReadStandings()
+    standings, repHidden = {}, false
+    local api = C_Reputation
+    if not (api and api.GetNumFactions and api.GetFactionDataByIndex) then return end
+    local ok, count = pcall(api.GetNumFactions)
+    if not ok or FM.IsSecret(count) or type(count) ~= "number" then return end
+    for i = 1, count do
+        local okData, d = pcall(api.GetFactionDataByIndex, i)
+        if okData and type(d) == "table" and not (FM.IsSecret(d.name) or FM.IsSecret(d.reaction) or FM.IsSecret(d.factionID)
+            or FM.IsSecret(d.isHeader) or FM.IsSecret(d.isCollapsed) or FM.IsSecret(d.isHeaderWithRep)) then
+            if d.isHeader and d.isCollapsed then repHidden = true end
+            if type(d.name) == "string" and type(d.reaction) == "number" and (not d.isHeader or d.isHeaderWithRep) then
+                standings[d.name] = d.reaction
+                if type(d.factionID) == "number" then factionIDs[d.name] = d.factionID end
+            end
+        end
+    end
+    if not api.GetFactionDataByID then return end
+    for name, factionID in pairs(factionIDs) do
+        if not standings[name] then
+            local okID, d = pcall(api.GetFactionDataByID, factionID)
+            local reaction = okID and type(d) == "table" and d.reaction
+            if type(reaction) == "number" and not FM.IsSecret(reaction) then standings[name] = reaction end
+        end
+    end
+end
+FM.On("UPDATE_FACTION", function() standings = nil end)
+
+-- Your standing with a faction (1 to 8), nil when your list does not have it; and true when a collapsed header of your
+-- Reputation window may hide it
+function FM.FactionStanding(name)
+    if not standings then ReadStandings() end
+    return standings[name], repHidden
+end
+
 -- Contacts: vendor offers per item and the ways to learn a recipe (trainer / vendor pattern), at any
 -- skill of your professions (BuildSources tells "learnable now" from "at a higher skill"). Each way to learn
 -- carries the level needed to learn it (level, 0 = none, nil = not known yet): a trainer's from ForeverArtisan's
@@ -300,12 +468,17 @@ local function ReadContacts(profSkill)
                                     routes[recipe] = list
                                     -- prof, pattern and lines: a recipe ForeverArtisan does not list is built from its
                                     -- pattern's saved lines (FRV-199, PatternRecipe)
+                                    -- rep: its lines say it needs a reputation; repReq: which (FRV-246), when they name
+                                    -- the faction
+                                    local lines = List(it.tooltip)
+                                    local repReq, unnamed = RepOfLines(lines[1] and lines or List(it.requires))
                                     list[#list + 1] = { kind = "vendor", req = req, price = price, where = Place(entry),
-                                        limited = limited, rep = string_find(text, "with this faction", 1, true) and true or nil,
+                                        limited = limited, repReq = repReq,
+                                        rep = (repReq or unnamed or string_find(text, "with this faction", 1, true)) and true or nil,
                                         npc = entry.name, mapID = entry.mapID or entry.m, x = entry.x, y = entry.y,
                                         level = tonumber(it.levelReq) or ItemLevelReq(id) or RecipeOwnLevel(List(it.tooltip)),
                                         spec = SpecOfLines(it.requires, it.tooltip), prof = prof, pattern = key,
-                                        lines = List(it.tooltip) }
+                                        lines = lines }
                                 end
                             end
                         end
@@ -769,7 +942,9 @@ function FM.BuildSources()
                     local craft = {
                         key = product, recipe = r.name or recipeName, prof = prof.short, profName = prof.name, tools = tools,
                         makes = (type(r.makes) == "number" and r.makes > 0) and r.makes or 1,
-                        learned = learned, color = r.color, grayAt = r.grayAt, learn = learn, learnAll = learnAll,
+                        -- color and scanSkill: the color the profession window showed and at which skill (FRV-291)
+                        learned = learned, color = r.color, scanSkill = r.scanSkill, grayAt = r.grayAt, learn = learn,
+                        learnAll = learnAll,
                         spell = type(r.id) == "number" and r.id or nil, -- the recipe ID is its spell ID
                         reagents = reagents, skillNow = data.skill, later = later or nil,
                         made = CraftsSeen(data, recipeName), -- crafts ForeverArtisan counted (trade/Basis.lua)
@@ -857,14 +1032,55 @@ function FM.BuildSources()
     for _, craft in ipairs(laterList) do
         if not byKey[craft.key] then later[#later + 1] = craft end
     end
+    -- skillSig: the skills these sources were built with (FRV-291: a skill-up builds them again, below)
     FM.sources = { crafts = crafts, byKey = byKey, later = later, vendors = vendors, profs = profs, built = FM.Now(),
-        spec = mySpec }
+        spec = mySpec, skillSig = FM.SkillSignature() }
     return FM.sources
 end
 
 function FM.Sources()
     return FM.sources or FM.BuildSources()
 end
+
+---------------------------------------------------------------- your skill changed (FRV-291)
+-- The skill-up colors of Craft, Learn and Picks are at your skill now (trade/SkillUp.lua), and a craft carries the skill
+-- ForeverArtisan held when the sources were built (craft.skillNow). ForeverArtisan keeps its skill live on the same
+-- events, so after a skill-up (SKILL_LINES_CHANGED, CHAT_MSG_SKILL; SkillInfoDocumentation, ChatInfoDocumentation) and a
+-- moment for it to write, a skill that differs from the one the sources were built with builds them again in an
+-- automatic pass: the rows, their colors and tooltips follow, a held plan stays held (as after a recipe learned). While
+-- you level by crafting, at most one such pass every SKILL_GAP seconds
+local SKILL_SETTLE, SKILL_GAP = 1, 10
+local skillPending, skillPassAt = false, nil
+
+-- The skill ForeverArtisan holds in each profession, in one text
+function FM.SkillSignature()
+    local parts = {}
+    for i, prof in ipairs(PROFESSIONS) do
+        local data = CharData(_G[prof.db])
+        parts[i] = tostring(data and tonumber(data.skill) or 0)
+    end
+    return table.concat(parts, ",")
+end
+
+local function SkillChanged()
+    if skillPending then return end
+    skillPending = true
+    local wait, now = SKILL_SETTLE, GetTime()
+    if skillPassAt and now - skillPassAt < SKILL_GAP then wait = math.max(wait, SKILL_GAP - (now - skillPassAt)) end
+    C_Timer.After(wait, function()
+        skillPending = false
+        local built = FM.sources
+        -- not built yet: the first pass reads the skill
+        if not (built and built.skillSig) then return end
+        local ok, sig = pcall(FM.SkillSignature)
+        if not ok or sig == built.skillSig then return end
+        skillPassAt = GetTime()
+        FM.sources = nil
+        if FM.trade and not FM.trade.empty and FM.ComputeTrade then FM.ComputeTrade(false) end
+    end)
+end
+FM.On("SKILL_LINES_CHANGED", SkillChanged)
+FM.On("CHAT_MSG_SKILL", SkillChanged)
 
 ---------------------------------------------------------------- your recipes changed (FRV-208)
 -- Every pass of the table builds the sources again (FM.ComputeTrade), so learning a recipe needs a pass: a recipe

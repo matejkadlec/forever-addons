@@ -431,6 +431,40 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   specialization is its spell (10656 / 10658 / 10660, `C_SpellBook.IsSpellKnown`, `FM.LeatherSpec`), read with
   every build of the sources and on `SPELLS_CHANGED`: learning one at the trainer makes a new plan and the tabs
   follow without a `/reload`. ForeverMarket's own item tooltip lists no recipes, so nothing there changes
+* Reputation a recipe's pattern asks for (1.80, FRV-246, trade/Sources.lua, `FM.CraftRep`, `FM.RepLine` in
+  ui/Table.lua): the tooltip of a recipe still to learn (Craft, Learn, Favorites' best use) whose pattern needs a
+  standing with a faction says so right under its name, where the specialization line sits, in the game's own words
+  with where you stand: "Requires Timbermaw Hold - Exalted (you have Honored)" (the client's `ITEM_REQ_REPUTATION`,
+  "Requires %s - %s", and its standing names `FACTION_STANDING_LABEL1` to `8`), the whole line red while you are
+  below it, grey once you have it; "(you have no standing yet)" for a faction your list does not have, and "(your
+  standing is not known: expand every header of your Reputation window)" when a collapsed header of that window may
+  hide it. The requirement is the pattern's own line after its "Use: Teaches you how to ..." line (the lines before
+  it are the made item's): a vendor pattern's lines ForeverArtisan_Contacts saved, else the game's tooltip of the
+  pattern item (a vendor's, on the AH or one QuestieDB names), kept per pattern once read; while the game has not
+  loaded the item there is no line (it is asked for, the next hover shows it). At the merchant the game writes
+  "Requires Friendly with this faction." without the faction: the pattern's own tooltip names it. Your standing comes
+  from your faction list (`C_Reputation.GetNumFactions`, `GetFactionDataByIndex`; a faction seen this session whose
+  header is collapsed now by `GetFactionDataByID`), read again after every `UPDATE_FACTION`, so a reputation gain
+  shows without a `/reload`. The vendor route's ", needs reputation" (Learn it) stays only where no line names the
+  faction. Picks does not use it (a recipe to learn is planned as before). Not yet verified in game
+* Skill-up colors (1.80, FRV-291, `trade/SkillUp.lua`): a recipe's color at your skill now, as the profession window
+  colors it: **Orange** (every craft a skill-up) below its yellow point, **Yellow** (usually) from it, **Green**
+  (sometimes) from halfway to gray, **Gray** (never) from its gray point; a recipe still to learn that every known way
+  to learn asks more skill for than you have is **Red**. Where a recipe turns yellow and gray comes from the WoW:
+  Forever client's own table `SkillLineAbility` (`TrivialSkillLineRankLow` and `TrivialSkillLineRankHigh`, build
+  1.60.1.71139 read through wago.tools as product `wowf`; `trade/SkillUpData.lua`, 2,215 recipes of the seven
+  professions, made by `tools/build_skillup.py`: run it again after a client patch); green starts halfway, as in the
+  game. The client's profession window knows only where a recipe turns gray (`maxTrivialLevel`, ForeverArtisan's
+  `grayAt`) and its color now (`relativeDifficulty`, ForeverArtisan's `color` at its `scanSkill`): a recipe whose gray
+  point the window reads elsewhere (a patch moved it) or that the data lacks has no bands, and its color is known
+  only when ForeverArtisan read it at the skill you have now; otherwise "not known". Your skill is the one
+  ForeverArtisan keeps (`craft.skillNow`, as the Skill column and Picks use it): ForeverArtisan reads it live, and a
+  skill-up (`SKILL_LINES_CHANGED`, `CHAT_MSG_SKILL`) that changes it makes the marketplace compute again a second later
+  (at most once every 10 seconds while you level by crafting; a held Picks plan stays held), so the colors follow
+  your skill. The
+  row tooltip of a craft or recipe says it under the recipe line: "Skill up: Yellow (your skill 230; green at 245,
+  gray at 265)" (orange also names the yellow point, red the skill to learn it). The **Skill up** filter of Craft and
+  Picks uses it (Filters below). Not yet verified in game
 * Vendor prices of materials (`FM.VendorUnit`): Trade Contacts' offers first (they know the place); where they have
   none, what a merchant was seen selling the item for (1.33, FRV-48, `R.vendorSeen`, trade/Sources.lua): while a
   merchant window is open (`MERCHANT_SHOW`, a second read 2 s later, `MERCHANT_UPDATE`), every item it sells for gold
@@ -494,9 +528,10 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   above it is a dropdown like the others: while Shift is held), the item tooltips in your bags,
   the sniper window and the settings panel. The footer of every tab with a table ends with the hint of what of that
   tab waits for Shift (the Profit tab's keeps "hover a dot"): Picks "... · hover for why · hold Shift over inputs,
-  dropdowns and checkboxes for their tips", Craft and Flip "· hold Shift over the search box and Rarities for their
-  tips" (1.78; "inputs and checkboxes" for Use global filters before), Vendor "· hold Shift over inputs and dropdowns
-  for their tips", the others (Learn since 1.78) "· hold Shift over the search box for its tip"; a line too long for the window takes a shorter form of its own note (Picks drops its note on the columns), so
+  dropdowns and checkboxes for their tips", Craft, Flip and Learn "· hold Shift over the search box and Rarities for
+  their tips" (1.78, Learn since 1.80 with its Rarities; "inputs and checkboxes" for Use global filters before; Learn
+  from 1.78 to 1.79 "· hold Shift over the search box for its tip"), Vendor "· hold Shift over inputs and dropdowns for
+  their tips", the others "· hold Shift over the search box for its tip"; a line too long for the window takes a shorter form of its own note (Picks drops its note on the columns), so
   the hint is never cut (`FooterText(total, short)`, measured in `Render`). The settings panel's "Marketplace:
   tooltips of inputs, dropdowns and checkboxes only while Shift is held" (`tableShiftTips`, on by default) switches
   them to plain hover too (everything on hover, as until 1.46; Picks' footer "hover for why"). One helper holds the
@@ -510,8 +545,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   in ui/Table.lua): a search typed on Craft no longer filters Farm (by mob and zone) too; switching tabs shows the
   tab's own text. Sticky row tooltips still look their row up without it.
 * Filter row: on Picks, Craft, Flip (1.74, FRV-259) and Learn, right of the search box, **Filters** (1.29, FRV-89; until
-  1.78 also **Global filters** and **Use global filters [ ]**, FRV-277); on Picks, Craft and Flip **Rarities** right of
-  Filters, on Vendor right of the search box (1.78, FRV-278, below); on Vendor and Picks the place filter **Continent** /
+  1.78 also **Global filters** and **Use global filters [ ]**, FRV-277); on Picks, Craft, Flip and Learn (1.80, FRV-290)
+  **Rarities** right of Filters, on Vendor right of the search box (1.78, FRV-278, below); on Vendor and Picks the place filter **Continent** /
   **Zone** right of Rarities (1.36, FRV-99, below); the buttons on the right line up from the refresh icon (Blizzard's
   `RefreshButtonTemplate`) to the left, only the shown ones (`LayoutFilters`): the profession dropdown (Blizzard's
   `WowStyle1DropdownTemplate`; Craft, Picks, Learn). On Picks "Invest [X] % across [Y] picks" sat left of the
@@ -532,7 +567,13 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   shows its name grey, a blue "learn" and what learning it costs next to it (1.18; 1.13 to 1.17 a "Recipe cost"
   column, empty for every learned recipe); sorting by that cost is on the Learn tab.
   Recipes still to learn follow the tab's filters (Filters below): "Include not learned recipes", "Over skill level",
-  "Over character level". PPH = profit per craft / seconds per craft x 3600 (= PPG / time per 1g: gold is
+  "Over character level". **Is profitable** (1.80, FRV-291; first in its filters, checked by default): only the
+  crafts that earn, at least the settings page's minimum profit per item (until 1.80 that minimum alone made Craft list
+  only what earns); unchecked, every craft, losing ones and those without a known profit too, their negative PPH and
+  PPG in red (the minus and the numbers; the coin letters keep their colors), so sorted by PPH or PPG the smallest loss
+  comes right after the crafts that earn, and the footer says "losing crafts too". **Skill up** (last in its filters):
+  only the recipes of at least that skill-up color (Skill-up colors above), the footer says "skill up Yellow and up".
+  PPH = profit per craft / seconds per craft x 3600 (= PPG / time per 1g: gold is
   the limited input, crafting time isn't), seconds = the recipe spell's cast time
   (`C_Spell.GetSpellInfo(recipeID).castTime`, the recipe ID is its spell ID, `craft.spell` from ForeverArtisan's
   `r.id`) + 0.5 s between crafts; "?" when the spell isn't known (sorted last). Since 1.33 (FRV-69,
@@ -553,8 +594,11 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   (Where to get takes its width otherwise). A green arrow marks the recipes the picks would take once you have the
   skill (`FM.trade.pickLevels`, up to 3, the "Level for" rows of Picks until 1.17); its tooltip says why. Default
   sort: profit now, then the lowest skill.
-  Its filters (Filters below): "Over skill level" and "Over character level" with their caps, at the top level (the tab
-  holds only recipes still to learn). Hover = the craft tooltip with every route (its skill, and the character level
+  Its filters (Filters below): **Is profitable** first (1.80, FRV-290; unchecked by default, the list until then;
+  checked, only the recipes whose craft earns, a PPG of at least 1c at the prices now, and the footer says "every
+  recipe you can still learn whose craft earns"), then "Over skill level" and "Over character level" with their caps,
+  at the top level (the tab holds only recipes still to learn). **Rarities** right of Filters (1.80, FRV-290), as on
+  Craft: by the quality of the item the recipe makes. Hover = the craft tooltip with every route (its skill, and the character level
   it needs, red above yours) and the 7 days; right-click = the menu below (Track leads to the teacher).
   Recipes only a vendor's pattern tells of (1.52, FRV-199, `trade/QuestieVendors.lua`, `trade/Sources.lua`):
   * ForeverArtisan lists the recipes its profession window showed, and on Forever that window leaves some out while
@@ -604,12 +648,12 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     (`realms[...].settings[char]`); a character's own values without a Use global filters of their own followed the
     shared one, as they read it. So every tab shows the filters it had
   * **Rarities** (1.78, FRV-278, the maintainer: "Common flip picks annoy me, they are mostly not worth it"): Picks,
-    Craft, Vendor and Flip have the Upgrades tab's dropdown (one helper, `FM.RaritiesDropdown` in `ui/Upgrades.lua`):
+    Craft, Vendor, Flip and since 1.80 Learn (FRV-290) have the Upgrades tab's dropdown (one helper, `FM.RaritiesDropdown` in `ui/Upgrades.lua`):
     a checkbox per quality, Poor to Legendary, each in its quality's color, selection text "Rarities"; **every quality
     checked by default**, each tab its own selection (`settings.tableRarities[tab][quality] = false` for an unchecked
     one, `FM.TableRarityOn` / `FM.SetTableRarity` in `core/Core.lua`), under the Settings scope like the tabs' other
-    filters. It filters the item a row is about, never its materials: the crafted item (Craft; on Picks Craft and
-    sell, Craft and wait, the recipes to learn and Level for), the item bought to resell (Vendor, Flip, the vendor and
+    filters. It filters the item a row is about, never its materials: the crafted item (Craft, the recipe's product on
+    Learn; on Picks Craft and sell, Craft and wait, the recipes to learn and Level for), the item bought to resell (Vendor, Flip, the vendor and
     AH flip picks and the Dip units you hold), the item listed (Stock picks); an item whose quality the client has not
     given yet stays listed. On Picks it is an input of the plan like the Filters dialog's options: a change plans
     again at once, also while the plan is held; an item of an unchecked quality is no candidate (its reason "Common
@@ -625,7 +669,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     **All characters** (the default) uses one set of values shared by every character on it, **This character** its
     own. Its tooltip names what it covers and that the other scope's values are kept. It covers:
     * every filter set (Picks, Craft, Flip, Learn; until 1.78 also the global one and each tab's **Use global
-      filters**, whose dialog said where in its subtitle) and the Rarities of Picks, Craft, Vendor and Flip
+      filters**, whose dialog said where in its subtitle) and the Rarities of Picks, Craft, Vendor, Flip and Learn
     * the Picks row: Picks, Invest and Profit with their % and amounts and their four checkboxes, Auto-refresh, Keep
       edits
     * the tabs' own filters: Continent and Zone, the profession dropdown, the Upgrades tab's Rarities, Slots, Upgrade,
@@ -663,7 +707,10 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     table and every other ForeverMarket window, as Esc always does: they are all in `UISpecialFrames`). The
     button opens it, a click again closes it. A child option is greyed out and disabled while its parent is
     unchecked.
-  * Options (Picks has all; the default in brackets):
+  * Options (Picks has all but Is profitable; the default in brackets):
+    * **Is profitable** (1.80; Craft [x], FRV-291, and Learn [ ], FRV-290, the same words, first in their filters):
+      only what earns, on Craft at least the minimum profit per item too; unchecked, losing ones too (Craft and Learn
+      above). Two keys, `profitable` (Craft) and `learnProfitable` (Learn), as their defaults differ
     * **Include not learned recipes** [x] (Picks, Craft; was "Not learned")
       * **Over character level** [ ] (Picks, Craft, Learn, FRV-91): recipes that need a higher character level than
         yours, up to **Over character level cap** [5] levels above it; unchecked, a recipe above your level is hidden
@@ -673,8 +720,21 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
       no recipe to learn (nor a "Level for" row); the units of a crafted item you hold stay a Stock pick (listing them
       crafts nothing), except with all three exclusions checked; "Also good, but out of scope" follows and the reason names it ("crafting is off (Exclude
       crafting)"). In Picks' own dialog the options
-      that only matter for crafting (Include not learned recipes with its children, Exclude stock for crafting) are
-      greyed out while it is checked, their tooltip says why
+      that only matter for crafting (Include not learned recipes with its children, Skill up, Exclude stock for
+      crafting) are greyed out while it is checked, their tooltip says why
+      * **Skill up** [Gray] (Picks and Craft, 1.80, FRV-291; on Picks indented under Exclude crafting, on Craft last at
+        the top level): a dropdown (`WowStyle1DropdownTemplate`, a radio per color in its color: Gray, Green, Yellow,
+        Orange; `skillUp` 0 to 3): only recipes that give at least that skill-up chance at your skill now (Skill-up
+        colors above); Gray, the default, every recipe as before; a red recipe (not learnable yet) and one whose color
+        is not known pass only Gray. Tooltip: "Show only recipes that give at least this skill-up chance at your skill
+        now. Gray: every recipe. ...". On Picks it limits the crafting picks (Craft and sell, Craft and wait, Learn,
+        Level for), the reason names it ("green at your skill 250 (Skill up: Yellow and up)", "not learnable at your
+        skill 105 yet (...)", "its skill-up color is not known (...)"); units you hold of such a recipe stay a Stock pick
+        as with Exclude crafting; vendor and AH flips stay; a change plans again at once. The footer of Picks and Craft
+        says "skill up Yellow and up"
+      * **Exclude stock for crafting** [ ] (Picks, FRV-90; under Exclude crafting since 1.80, FRV-291): checked, the
+        plan buys every material as if your bags and bank were empty (tools you own still count); unchecked, your
+        materials are used first (Picks below)
     * **Exclude vendor flips** [ ] (Picks; was "Ignore vendor"): the plan buys nothing from vendors to resell
     * **Exclude AH flips** [ ] (Picks, 1.56, FRV-209): the plan buys nothing on the AH to list again (the Flip tab's
       kind); "Also good, but out of scope" follows, the reason says "AH flips are off (Exclude AH flips)"
@@ -698,15 +758,14 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
       auction list entry at its buyout, per unit for an item, as the unit price for a commodity, a bid only one at
       its posted bid); 0 or empty becomes 1, 0g 0s 0c becomes 1c. With the defaults any listing excludes the item
       (1c holds for every listing, also one whose price is not known); the reason names it
-    * **Exclude stock for crafting** [ ] (Picks, FRV-90): checked, the plan buys every material as if your bags and
-      bank were empty (tools you own still count); unchecked, your materials are used first (Picks below)
     * **Gold of all characters** [ ] (Picks, 1.35, FRV-36): your gold for the budget is that of all your characters
       of this realm and faction, the logged-in one's now and the others' as last recorded (`R.goldLast` through
       `FM.Characters`, the list `/fm chars` shows; `/fm forget` drops one); the % of the budget row applies to that
       sum, the cap at your gold too (`FM.PicksGold` in trade/Picks.lua; the cap was 90% of it until 1.75). Their gold has to be mailed to this character
       before you can spend it: the summary line says how many characters (`Gold: 412g (3 characters)`) and its tooltip
       lists each with its gold and the age of the reading. The sniper always spends the logged-in character's gold
-  * In Learn the level and skill options are at the top level. Number boxes are as wide as their digits.
+  * In Learn the level and skill options are at the top level, on Craft Skill up too. Number boxes are as wide as their
+    digits.
   * A recipe's character level (FRV-91): the level needed to learn it, per way to learn it (`route.level` in
     trade/Sources.lua): a trainer's from ForeverArtisan_Contacts' `levelReq` (`GetTrainerServiceLevelReq`), a
     pattern's (a vendor's or on the AH) its own required level: its `levelReq` saved at the merchant, else its item
@@ -1570,7 +1629,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
 * Outliers (settings panel, on by default, `tableNoOutliers`) hides rows whose PPG is beyond 3x the
   interquartile range of the tab, and vendor items listed at over 10x the vendor price. "Craft, Vendor and Flip tabs:
   minimum profit per item" (`tableMinProfit`, in copper; "Market table: ..." until 1.41) hides the rows of those tabs
-  that earn less per item, and crafts without a known profit; 0g 0s 0c is no minimum (the old "Any"); Picks has its own
+  that earn less per item, and crafts without a known profit; 0g 0s 0c is no minimum (the old "Any"); on Craft it
+  counts only while its filter Is profitable is checked (1.80, FRV-291), which also hides a craft under 1c with no
+  minimum, and unchecked lists every craft; Picks has its own
   minimum since 1.42, Profit in its budget row (FRV-126; from 1.17 to 1.41 the plan left such picks out). Below it the Picks' share of an
   item's C/24h one pick may plan (1.19, `tableCircPct`), the first batch of a commodity without your sales (1.31,
   FRV-71, `tableFirstPct`; see Picks, Room on the AH), the buy or craft rate (1.33, FRV-69, `tableTimePct`: "Buy a
@@ -3008,3 +3069,12 @@ Sales rates (sold/day) appear once there are 2 hours of deep scans or searches a
 
 The saved variables are found automatically (Windows layout `_forever_/WTF`, or a WTF folder mounted at
 `~/mnt/WTF`); `--sv` overrides. Until 1.31 it could also write price notes into the AddOn's `data/` folder.
+
+`tools/build_skillup.py` (1.80, FRV-291; Python 3.8+, standard library only) makes `trade/SkillUpData.lua`, where
+each recipe of the seven professions turns yellow and gray, from the client's `SkillLineAbility` table on wago.tools
+(product `wowf`); run it again after a client patch and bump the version:
+
+```
+python3 tools/build_skillup.py                        # the newest Forever build
+python3 tools/build_skillup.py --build 1.60.1.71139   # one build
+```

@@ -78,8 +78,8 @@ FM.DEFAULTS = {
     upgradeBestPerSlot = false,
     upgradeOwned = true, -- Upgrades: "Owned" ("Owned gear" until 1.78), the gear in your bags and bank listed too (FRV-206)
     upgradeOnly = true, -- Upgrades: "Upgrade" (FRV-244): only real upgrades; unchecked also the gear that is none
-    -- Rarities of Picks, Craft, Vendor and Flip (FRV-278): per tab the qualities unchecked ({ [tab] = { [quality] =
-    -- false } }); every quality checked by default
+    -- Rarities of Picks, Craft, Vendor, Flip and Learn (FRV-278, FRV-290): per tab the qualities unchecked
+    -- ({ [tab] = { [quality] = false } }); every quality checked by default
     tableRarities = {},
     -- Favorites and Ignored (FRV-207): the view of each, "market" (Marketplace, their market table) or "gear" (Gear, their
     -- gear with the Upgrades tab's columns), the dropdown left of Refresh
@@ -351,9 +351,9 @@ FM.CHAR_SETTINGS = {
     tableInvestPicks = true, tableInvestPct = true, tableInvestPctOn = true, tableInvestManual = true, tableInvestAmount = true,
     tableProfitPct = true, tableProfitPctOn = true, tableProfitAmount = true, tableProfitManual = true,
     tablePicksLock = true, tablePicksLockManual = true,
-    -- the tabs' own filters: Continent and Zone, the profession dropdown, the Rarities of Picks, Craft, Vendor and Flip
-    -- (FRV-278), the Upgrades tab's rarities, slots, "Upgrade", "BIS" and "Owned" (FRV-244; its Level range and scale are
-    -- the character's already, R.charInfo)
+    -- the tabs' own filters: Continent and Zone, the profession dropdown, the Rarities of Picks, Craft, Vendor, Flip and
+    -- Learn (FRV-278), the Upgrades tab's rarities, slots, "Upgrade", "BIS" and "Owned" (FRV-244; its Level range and
+    -- scale are the character's already, R.charInfo)
     tablePlace = true, tableProf = true, tableRarities = true,
     upgradeRarities = true, upgradeSlots = true, upgradeBestPerSlot = true, upgradeOwned = true, upgradeOnly = true,
     -- the Profit tab's character dropdown (FRV-231)
@@ -674,6 +674,10 @@ FM.FILTER_DEFAULTS = {
     listedValue = 1,      -- ... worth at least this much (copper) at your listing prices
     noStock = false,      -- Exclude stock for crafting (Picks, FRV-90)
     allGold = false,      -- Gold of all characters (Picks, FRV-36): the budget counts your other characters' gold too
+    profitable = true,    -- Is profitable (Craft, FRV-291): only crafts that earn; unchecked, losing crafts too
+    learnProfitable = false, -- Is profitable (Learn, FRV-290): only recipes whose craft earns; unchecked by default
+    skillUp = 0,          -- Skill up (Picks and Craft, FRV-291): at least this color at your skill now, 0 Gray (every
+                          -- recipe), 1 Green, 2 Yellow, 3 Orange (trade/SkillUp.lua)
 }
 FM.FILTER_SETS = { "picks", "latest", "flips", "learn" }
 
@@ -685,11 +689,14 @@ FM.FILTER_TABS = {
     noCraft = { picks = true }, noVendor = { picks = true }, noFlip = { picks = true }, noDip = { picks = true, flips = true },
     noListed = { picks = true }, listedCount = { picks = true }, listedValue = { picks = true },
     noStock = { picks = true }, allGold = { picks = true },
+    profitable = { latest = true }, learnProfitable = { learn = true }, skillUp = { picks = true, latest = true },
 }
 
--- Whole numbers within each box's range: the caps from 0, the thresholds from 1 (0 or empty becomes 1)
+-- Whole numbers within each box's range: the caps from 0, the thresholds from 1 (0 or empty becomes 1); Skill up's
+-- choice 0 to 3
 local FILTER_RANGE = {
     overLevelCap = { 0, 99 }, overSkillCap = { 0, 999 }, listedCount = { 1, 999 }, listedValue = { 1, 999 * 10000 + 9999 },
+    skillUp = { 0, 3 }, -- a dropdown's choice (Gray to Orange), FRV-291
 }
 function FM.FilterClamp(key, value)
     local range = FILTER_RANGE[key]
@@ -803,12 +810,13 @@ function FM.TableFilters(tab)
     return FM.FilterSet(tab), tab
 end
 
----------------------------------------------------------------- Rarities of Picks, Craft, Vendor and Flip (FRV-278)
--- Each of the four tabs has its own selection (tableRarities[tab]: a quality set to false is unchecked; every quality
+---------------------------------------------------------------- Rarities of Picks, Craft, Vendor, Flip and Learn (FRV-278)
+-- Each of the five tabs (Learn since 1.80, FRV-290) has its own selection (tableRarities[tab]: a quality set to false is unchecked; every quality
 -- is checked by default), saved like the tabs' other filters (FM.CHAR_SETTINGS). It filters the item a row is about,
 -- never its materials: the crafted item (Craft, the crafting picks), the item bought to resell (Vendor, Flip, their
--- picks), the item listed (Stock picks). Picks applies it in its plan (trade/Picks.lua), the other tabs in ui/Table.lua
-FM.RARITY_TABS = { picks = true, latest = true, vendor = true, flips = true }
+-- picks), the item listed (Stock picks), the item a recipe to learn makes (Learn). Picks applies it in its plan
+-- (trade/Picks.lua), the other tabs in ui/Table.lua
+FM.RARITY_TABS = { picks = true, latest = true, vendor = true, flips = true, learn = true }
 local RARITY_ENGLISH = { [0] = "Poor", "Common", "Uncommon", "Rare", "Epic", "Legendary" }
 
 -- A quality's name as the game writes it ("Common"), the English one without it

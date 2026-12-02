@@ -136,7 +136,7 @@ local COIN_COPPER = { 10000, 100, 1 }
 local INPUT_TIPS = {
     -- Market table: rows earning less per item are hidden (cheap cooking with a big profit per 1g but a few copper); Picks
     -- has its own Profit in its row since FRV-126
-    tableMinProfit = "Rows of the Craft, Vendor and Flip tabs that earn less per item are hidden, crafts without a known profit too. Picks has its own minimum: Profit in its row. 0g 0s 0c: no minimum. Whole numbers, silver and copper 0 to 99 (default 0g 0s 1c).",
+    tableMinProfit = "Rows of the Craft, Vendor and Flip tabs that earn less per item are hidden, crafts without a known profit too (on Craft while its filter Is profitable is checked: unchecked, it lists every craft). Picks has its own minimum: Profit in its row. 0g 0s 0c: no minimum. Whole numbers, silver and copper 0 to 99 (default 0g 0s 1c).",
     -- Picks: a pick plans at most this share of what circulates of the item in 24h (C/24h), your listings included
     tableCircPct = "The most of an item's C/24h one pick may add to the AH, your listings on all characters included. Whole numbers 1 to 100 (default 25).",
     -- Picks: a commodity without sales of yours plans a first batch of at most this share of its C/24h (FRV-71)
