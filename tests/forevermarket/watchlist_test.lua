@@ -139,3 +139,18 @@ H.test("watchlist: a watched item's name has the eye on every tab", function()
     H.eq(Plain(FM.TableNameMarks({ key = "2589" })):find("[eye]", 1, true), nil, "not on another item")
     H.eq(FM.WatchMark(CLOTH), " |A:socialqueuing-icon-eye:13:13|a", "Blizzard's eye atlas")
 end)
+
+-- Review round 1 of PR 116: the dialog's line under its title names the cheapest unit of others now, the usual price
+-- and the range of the last 3 days (both of FM.PriceRange3d's prices)
+H.test("watchlist: the price watch dialog's line names cheapest now, usual and the 3 days' range", function()
+    local FM = Setup()
+    FM.UsualPrice = function() return 280 end
+    FM.PriceRange3d = function() return 205, 310, 12 end
+    FM.R().last = { t = FM.Now() - 600, fp = {}, source = "rep" }
+    FM.live = { [LEATHER] = { t = FM.Now(), ladder = { { 210, 38 } }, qty = 38 } } -- a full search of this session
+    H.eq(Plain(FM.WatchInfoText(LEATHER, FM.Now())), "Cheapest now 2s 10c  ·  usual 2s 80c  ·  3 days 2s 05c to 3s 10c",
+        "the search of this session, newer than the snapshot; the usual price; the range")
+    FM.UsualPrice = function() return nil end
+    FM.PriceRange3d = function() return nil end
+    H.eq(Plain(FM.WatchInfoText("2589", FM.Now())), "Cheapest now none listed", "none listed in the snapshot, no history")
+end)

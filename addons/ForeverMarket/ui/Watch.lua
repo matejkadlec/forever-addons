@@ -61,6 +61,20 @@ local function CheapestNow(key)
     return first and first[1] or nil, true
 end
 
+-- The dialog's line under its title, the numbers to go by: "Cheapest now 2s 10c  ·  usual 2s 80c  ·  3 days 2s 05c to
+-- 3s 10c" (the usual price and the range only where the item has them)
+function FM.WatchInfoText(key, now)
+    local cheapest, known = CheapestNow(key)
+    local parts = { "Cheapest now " .. (cheapest and FM.WatchMoney(cheapest) or (known and "none listed" or "not scanned yet")) }
+    local usual = FM.UsualPrice and FM.UsualPrice(key, now)
+    if usual then parts[#parts + 1] = "usual " .. FM.WatchMoney(usual) end
+    -- both returns of the call (a call inside "and" would give only its first one)
+    local lo, hi
+    if FM.PriceRange3d then lo, hi = FM.PriceRange3d(key, now) end
+    if lo and hi then parts[#parts + 1] = "3 days " .. FM.WatchMoney(lo) .. " to " .. FM.WatchMoney(hi) end
+    return table.concat(parts, "  ·  "), usual
+end
+
 ---------------------------------------------------------------- the dialog
 
 -- Gold, silver and copper boxes from x on the row at y; Read() = copper or nil (all empty), Write(copper or nil)
@@ -225,13 +239,8 @@ local function Refresh(w)
     w.title:SetText("Price watch: " .. QualityName(key))
     -- the numbers to go by: the cheapest unit of others now, the usual price, the range of the last 3 days
     local now = FM.Now()
-    local cheapest, known = CheapestNow(key)
-    local parts = { "Cheapest now " .. (cheapest and FM.WatchMoney(cheapest) or (known and "none listed" or "not scanned yet")) }
-    local usual = FM.UsualPrice and FM.UsualPrice(key, now)
-    if usual then parts[#parts + 1] = "usual " .. FM.WatchMoney(usual) end
-    local lo, hi = FM.PriceRange3d and FM.PriceRange3d(key, now)
-    if lo and hi then parts[#parts + 1] = "3 days " .. FM.WatchMoney(lo) .. " to " .. FM.WatchMoney(hi) end
-    w.info:SetText(table.concat(parts, "  ·  "))
+    local info, usual = FM.WatchInfoText(key, now)
+    w.info:SetText(info)
     local breakEven = FM.PriceBreakEven and FM.PriceBreakEven(key)
     for _, row in ipairs({ w.drop, w.rise }) do
         row.usual:SetEnabled(usual ~= nil)
