@@ -3,7 +3,7 @@
 -- Rules:
 --   * a corpse seen for the first time is a kill: one more corpse looted (l), its coins (c) and items (d), one more kill
 --   * a corpse seen before books nothing: opened again with loot left in it, or LOOT_READY once more for one window
---   * a skin is the loot window that follows the player's own Skinning cast (UNIT_SPELLCAST_SUCCEEDED, at most 6 s
+--   * a skin is the loot window that follows the player's own Skinning cast (UNIT_SPELLCAST_SUCCEEDED, at most 2 s
 --     before): one more skin (s) with its items (sk), no kill. The first loot window after the cast ends it, whatever
 --     it holds; it is a skin only with one corpse and no coins (skin loot holds none), else booked as any other.
 --     Skinning is its spell IDs or a spell of Skinning's name; a secret spell ID is no skin
@@ -95,7 +95,7 @@ H.test("farm log: the window after your Skinning cast is a skin, also of a corps
     FM.FarmLootReady()
     env.clock = 10
     FM.FarmSpellCast("player", "Cast-1", 8613)
-    env.clock = 12
+    env.clock = 11
     env.loot = { { guid = CORPSE, item = 4234, qty = 1 } }
     FM.FarmLootReady()
     FM.FarmLootReady() -- the skin window's LOOT_READY once more
@@ -122,7 +122,7 @@ H.test("farm log: a beast with nothing to loot is skinned: a skin, no kill", fun
     H.eq(r.farm.kills, 0, "no kill")
 end)
 
-H.test("farm log: one cast gives one skin window, and only for 6 seconds", function()
+H.test("farm log: one cast gives one skin window, and only for 2 seconds", function()
     local FM, env, r = Load()
     env.clock = 100
     FM.FarmSpellCast("player", "Cast-1", 8613)
@@ -135,31 +135,32 @@ H.test("farm log: one cast gives one skin window, and only for 6 seconds", funct
     local mob = r.farm.mobs[NPC]
     H.eq(mob.s, 1, "the skin")
     H.eq(mob.l, 1, "the next window is a kill")
-    -- a cast whose window does not come in time
+    -- a cast whose own window never showed (auto loot): a beast without coins looted 3 s later
     env.clock = 200
     FM.FarmSpellCast("player", "Cast-2", 8613)
-    env.clock = 207
-    env.loot = { { guid = "Creature-0-5250-0-12-" .. NPC .. "-0000ABCD03", coins = 80 } }
+    env.clock = 203
+    env.loot = { { guid = "Creature-0-5250-0-12-" .. NPC .. "-0000ABCD03", item = 2672 } }
     FM.FarmLootReady()
     H.eq(mob.s, 1, "no second skin")
     H.eq(mob.l, 2, "a kill")
+    H.same(mob.sk, { ["4304"] = 1 }, "the skin loot unchanged")
 end)
 
 H.test("farm log: the first window after the cast ends it: one with coins is a kill, the next one too", function()
     local FM, env, r = Load()
     env.clock = 100
     FM.FarmSpellCast("player", "Cast-1", 8613) -- the skin's own window never showed
-    env.clock = 102
+    env.clock = 101
     env.loot = { { guid = CORPSE, coins = 120 }, { guid = CORPSE, item = 4306 } }
     FM.FarmLootReady()
     local mob = r.farm.mobs[NPC]
     H.eq(mob.l, 1, "a kill")
     H.eq(mob.c, 120, "with its coins")
     H.eq(mob.s, 0, "no skin")
-    env.clock = 104
+    env.clock = 102
     env.loot = { { guid = OTHER, item = 2672 } } -- a beast's meat, no coins
     FM.FarmLootReady()
-    H.eq(mob.s, 0, "the next window within 6 s is no skin")
+    H.eq(mob.s, 0, "the next window within 2 s is no skin")
     H.eq(mob.l, 2, "it is a kill")
     H.same(mob.d, { ["4306"] = 1, ["2672"] = 1 }, "with its drops")
 end)
@@ -170,7 +171,7 @@ H.test("farm log: an empty window after the cast ends it, one with two corpses i
     FM.FarmSpellCast("player", "Cast-1", 8613)
     env.loot = {} -- auto loot emptied the skin's window
     FM.FarmLootReady()
-    env.clock = 102
+    env.clock = 101
     env.loot = { { guid = CORPSE, item = 2672 } }
     FM.FarmLootReady()
     local mob = r.farm.mobs[NPC]

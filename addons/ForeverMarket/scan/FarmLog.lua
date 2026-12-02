@@ -6,7 +6,7 @@ local _, FM = ...
 --     NPC ID is in it, and the coins and items per corpse)
 --   * experience: "<mob> dies, you gain N experience" counts kills of mobs that left no loot
 -- A skin is the loot window that follows your own Skinning cast (FRV-295): UNIT_SPELLCAST_SUCCEEDED of the player
--- with a Skinning spell, at most SKIN_WINDOW seconds before LOOT_READY, as ForeverArtisan_Skinning tells one. A corpse
+-- with a Skinning spell, at most SKIN_WINDOW seconds before LOOT_READY (ForeverArtisan_Skinning waits 6). A corpse
 -- opened again without that cast (loot left in it, a second LOOT_READY of one window) books nothing.
 --
 -- R.farm = { mobs = { [npcID] = { n = name, z = zone, lv = level, l = corpses looted, k = kills by
@@ -22,7 +22,8 @@ local string_match = string.match
 
 local ACTIVE_GAP = 300 -- farming time: gaps between kills up to 5 minutes count
 local SEEN_MAX = 400   -- remembered corpse GUIDs (a corpse opened again books nothing)
-local SKIN_WINDOW = 6  -- seconds from the Skinning cast to its loot window (ForeverArtisan_Skinning waits as long)
+local SKIN_WINDOW = 2  -- seconds from the Skinning cast to its loot window: one server reply brings both, and a short
+                       -- wait keeps a cast whose window never showed (auto loot) from taking a later corpse
 local SKIN_REPAIR = 1  -- R.farm.skinRepair once the skins booked until 1.85.7 are cleared
 
 -- Skinning's spell IDs (ForeverArtisan_Skinning's list); a spell of the same name counts too
