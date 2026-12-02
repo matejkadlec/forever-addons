@@ -174,7 +174,7 @@ When the maintainer closes a pull request without merging it, or drops every tic
 
 ## In-game QA handoff
 
-Only a gated batch is handed over ([AGENTS.md, In-Game QA](../AGENTS.md#in-game-qa): gold or items through a call or flow not verified in game, or a test he asked for himself); every other batch merges after its review. For a gated batch `finalize-pr` stops before the merge, once the independent review has passed and the checks are green on the head. When `origin/master` holds work on the AddOn that the branch lacks (the other piece of work merged first), the branch merges it in before that ([AGENTS.md, Pull Requests and Code Review](../AGENTS.md#pull-requests-and-code-review), The one that merges second, with its round when the merge's own diff needs one), so the build he tests holds both. Then:
+Only a gated batch is handed over ([AGENTS.md, In-Game QA](../AGENTS.md#in-game-qa): gold or items through a call or flow not verified in game, or a test he asked for himself); every other batch merges after its review. For a gated batch `finalize-pr` stops before the merge, once the independent review has passed and the checks are green on the head. When `origin/master` holds work on the AddOn that the branch lacks (the other piece of work merged first), the branch merges it in before that ([AGENTS.md, Pull Requests and Code Review](../AGENTS.md#pull-requests-and-code-review), The one that merges second, with its round when its resolution needs one), so the build he tests holds both. Then:
 
 1. The head is synced into the game, also while another piece of work on the AddOn is in flight: his test needs that build
 2. Each ticket gets the label `in-game-qa` and a `🎮 In-game QA handoff` comment: the head, `independent review clean on <sha>` (the record a later session's `qa1` relies on), what to test, and whether the game needs `/reload` or a restart; for a batch that changes saved data also where the backup is, or, from a cloud run, that he copies the file before the `/reload`
@@ -184,7 +184,7 @@ Only a gated batch is handed over ([AGENTS.md, In-Game QA](../AGENTS.md#in-game-
 ### qa1: the test passed
 
 - Find the batch: the one this session handed over, the keys or pull request he names, or the only pull request waiting (tickets In Review with `in-game-qa`). With several and no hint, ask which
-- It passes only the head he tested, the one the latest `🎮 In-game QA handoff` names. Commits after it that change AddOn files go back to him first, as `qa2` does; commits that change only documentation do not. A merge of `origin/master` that came after it (the other piece of work on the AddOn merged meanwhile) goes back to him only when its own diff (`git show <merge commit>`) resolved a conflict in AddOn code: only `## Version:` lines, README text, inventory rows or changelog lines need no retest
+- It passes only the head he tested, the one the latest `🎮 In-game QA handoff` names. Commits after it that change AddOn files go back to him first, as `qa2` does; commits that change only documentation do not. A merge of `origin/master` that came after it (the other piece of work on the AddOn merged meanwhile) goes back to him only when it resolved a conflict in AddOn code (the files that conflicted, named in its message; `git show --remerge-diff <merge commit>`): no conflict, or conflicts only in `## Version:` lines, README text, inventory rows or changelog lines, need no retest
 - Record `🎮 In-game QA passed` on each ticket (the head, his words if he gave any), remove the label `in-game-qa`, remove the `Do not merge before in-game QA` line from the description, and continue `finalize-pr` to the merge
 
 ### qa2: changes needed
@@ -205,7 +205,7 @@ Only a gated batch is handed over ([AGENTS.md, In-Game QA](../AGENTS.md#in-game-
 - a passing round (no P1, no P2) is final: its P3s go into one follow-up ticket per pull request or are dropped with a reason, never onto the branch
 - one round for a low-risk pull request (only documentation, player-visible text, layout or colors, or tests; never a change of the rules themselves), which only a P1 fails
 - three rounds in a row without a pass stop the run for the maintainer
-- the second of two open pieces of work on one AddOn merges `origin/master` in before its merge, with the version above `master`'s and a round on that merge's own diff when it resolved a conflict in AddOn code
+- the second of two open pieces of work on one AddOn merges `origin/master` in before its merge, with the version above `master`'s and a round on its resolution when it resolved a conflict in AddOn code
 - green checks, a merge commit, only your own pull requests
 
 A pull request that needs the maintainer (his in-game test in one of the two gated cases, a step on the host, a secret, his decision) stays open and the response says what it waits for. After the merge: the tickets go to Done, a merge that touches the feed's paths is followed to the end of its deploy run, a local run syncs `master`'s copy of the batch's AddOns into the game ([AGENTS.md, Sync](../AGENTS.md#sync), ONE COPY PER ADDON), and the session cleans up the batch ([AGENTS.md, Branches and Worktrees](../AGENTS.md#branches-and-worktrees)): the remote branch unless GitHub already deleted it, the worktree, the local branch, then `git worktree prune` and `git fetch --prune`.
