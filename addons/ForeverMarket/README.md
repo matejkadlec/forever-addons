@@ -1612,21 +1612,21 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   from the last deep scan (cheapest of others - 1c, the usual price when under 3 are listed, after the cut) or
   the vendor price. Kills per hour: yours after 30 min of farming, else 60, at most 12 per spawn point.
   Click = TomTom arrow to the middle of the spawns. Without Questie only your own kills and skins fill it.
-  * Hostile (1.85.8, FRV-296): Questie's own `friendly` flag is true for a mob hostile to both factions, so until
+  * Hostile (1.85.9, FRV-296): Questie's own `friendly` flag is true for a mob hostile to both factions, so until
     1.85.7 the tab dropped every ordinary mob and showed only the beasts of ForeverArtisan's skinning log. A mob is
     hostile when QuestieDB's `friendlyToFaction` is empty (hostile to both) or names only the other faction
     (`H` for an Alliance character, `A` for a Horde one); `AH` and your own faction's NPCs are left out
-  * Where (1.85.8, FRV-296): a mob is listed with a spawn point outside dungeons (Questie's dungeon zones); its zone is
+  * Where (1.85.9, FRV-296): a mob is listed with a spawn point outside dungeons (Questie's dungeon zones); its zone is
     the one with the most such spawn points. Dungeon mobs are left out, also ones you killed; a mob without a known
     spawn only once you killed it (Questie's drop table also holds NPCs that are not in Forever's world, such as
     Season of Discovery's). The tab lists the best 60
   * Farm log `R.farm.mobs[npcID] = { n, z, lv, l = corpses looted, k = kills by experience, c = coins, s = skins,
     d = drops, sk = skin loot }`: corpses from the loot window sources (GUID -> NPC ID; the client keeps the
-    combat log from AddOns), kills without loot from "X dies, you gain N experience". A skin (1.85.8, FRV-295) is
-    the loot window that follows your own Skinning cast within 6 seconds, as ForeverArtisan tells one (a corpse with
-    coins in it is the loot of a kill); a corpse opened again without it (loot left in it, the window shown once
+    combat log from AddOns), kills without loot from "X dies, you gain N experience". A skin (1.85.9, FRV-295) is
+    the loot window that follows your own Skinning cast within 6 seconds, as ForeverArtisan tells one (the first window
+    after the cast ends it; with coins or several corpses it is the loot of kills); a corpse opened again without it (loot left in it, the window shown once
     more) adds nothing. Until 1.85.7 every later loot window of a known corpse counted as a skin with its items (54%
-    of the skins were such); the one-time repair of 1.85.8 (`R.farm.skinRepair` = 1) clears every mob's skins (`s`,
+    of the skins were such); the one-time repair of 1.85.9 (`R.farm.skinRepair` = 1) clears every mob's skins (`s`,
     `sk`) and keeps kills, coins and drops, and a chat line says how many went. ForeverArtisan's log keeps the real
     ones.
 * Battle.net feed (scan/Feed.lua): `services/forever-market-feed` writes the load-on-demand AddOn

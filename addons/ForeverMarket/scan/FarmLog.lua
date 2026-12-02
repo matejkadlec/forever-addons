@@ -167,21 +167,28 @@ local function ReadLoot(n)
     return corpses
 end
 
--- One loot window: after your Skinning cast its corpses are skins (skin loot holds no coins: a corpse with coins is
--- the loot of a kill, also when the skin's own window never showed); else a corpse seen for the first time is a kill
--- with its coins and items, one seen before books nothing (opened again, or LOOT_READY once more)
+-- One loot window. The first one after your Skinning cast is the skin's, whatever it holds, so the cast ends here (an
+-- empty one, auto loot, takes it too): it is a skin when it holds one corpse without coins (skin loot has none), else
+-- it is booked as any other. A corpse seen for the first time is a kill with its coins and items, one seen before
+-- books nothing (opened again, or LOOT_READY once more)
 local function OnLootReady()
     if not (GetNumLootItems and GetLootSourceInfo) then return end
+    local pending = SkinCastPending()
+    skinCastAt = nil -- one cast, one window
     local n = GetNumLootItems()
     if type(n) ~= "number" or n <= 0 then return end
     local corpses = ReadLoot(n)
     if next(corpses) == nil then return end
-    local pending = SkinCastPending()
+    local skinGuid
+    if pending then
+        local count = 0
+        for guid in pairs(corpses) do skinGuid, count = guid, count + 1 end
+        if count ~= 1 or corpses[skinGuid].coins > 0 then skinGuid = nil end
+    end
     local farm = Farm()
     for guid, c in pairs(corpses) do
         local again = Remember(guid)
-        if pending and c.coins == 0 then
-            skinCastAt = nil -- one cast, one skin window
+        if guid == skinGuid then
             local mob = Mob(c.npc)
             mob.s = mob.s + 1
             for key, qty in pairs(c.items) do mob.sk[key] = (mob.sk[key] or 0) + qty end

@@ -106,8 +106,8 @@ The rule for the tab (FRV-297): what one session farms (2 hours) sells at the AH
 
 | Ticket | What | Order |
 | ------ | ---- | ----- |
-| FRV-295 | Farm log: a reopened corpse is no skin; the false skins are cleared | First; done in ForeverMarket 1.85.8 |
-| FRV-296 | Farm: hostile mobs are listed again; no mob without a spawn point, no dungeon mob | After FRV-295; done in ForeverMarket 1.85.8 |
+| FRV-295 | Farm log: a reopened corpse is no skin; the false skins are cleared | First; done in ForeverMarket 1.85.9 |
+| FRV-296 | Farm: hostile mobs are listed again; no mob without a spawn point, no dungeon mob | After FRV-295; done in ForeverMarket 1.85.9 |
 | FRV-297 | Market depth | After FRV-296 |
 | FRV-298 | Level range and Elites in a filters dialog, an elite's pace | After FRV-296 |
 | FRV-299 | Kills/h and Sure columns, the average of all loot, the tooltip | After FRV-296 |
