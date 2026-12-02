@@ -2553,8 +2553,8 @@ Watchlist tab is in Marketplace above).
   3 days), then Drops to and Rises to (gold, silver and copper boxes, **usual** fills in the usual price, **break-even**
   the history's dashed line where the item has one), Changes by ([10] %, a dropdown up or down / up / down, "and at
   least" with its boxes), **Under usual** ([25] %), **Cheapest of** ([7] days) and **Listed again** (FRV-150, each
-  off for a new watch, with a grey note of what it is met at now: "Flip's usual 1s 20c: met at 90c or less", "their
-  low 85c"), Min. units with what it means ("the price of the 20th cheapest unit of others"), a note
+  off for a new watch, with a grey note of the price each is about now: "Flip's usual 1s 20c: a dip at 90c or less
+  where a few units wait" (and the last check's reason when it saw no dip), "their low 85c"), Min. units with what it means ("the price of the 20th cheapest unit of others"), a note
   (what is missing, the limit, or the watch's state), then **Save**, **Remove watch**, **Pause** / **Resume** and, at
   the right end, **Snipe at 2s 50c** (1.82, FRV-149: the price in the Drops to boxes, see The sniper below; only for
   an item the sniper takes and while Drops to has a price; the dialog stays open). Also opened by the item history's

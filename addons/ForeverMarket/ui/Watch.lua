@@ -4,7 +4,7 @@ local _, FM = ...
 --   * the dialog "Price watch: <item>" (FM.WatchOpen), built like the Filters dialog (ui/Filters.lua): Drops to, Rises
 --     to (each with gold, silver and copper boxes and "usual" / "break-even", which fill them), Changes by (percent,
 --     up or down, "and at least"), Under usual (percent), Cheapest of (days), Listed again (FRV-150: no price to type,
---     each with a grey note of what it is met at now), Min. units, then Save, Remove watch and Pause. One dialog: another item replaces the
+--     each with a grey note of the price it is about now), Min. units, then Save, Remove watch and Pause. One dialog: another item replaces the
 --     one shown; Esc closes it. Opened from the row menu of every tab ("Watch item price..." / "Edit price watch..."),
 --     the item history's button (FRV-148) and by /fm watch <item>. "Snipe at 2s 50c" at its right end puts the Drops
 --     to price into the sniper (FRV-149, FM.WatchSnipe), as the row menu's entry of the same name does
@@ -250,14 +250,19 @@ local function ReadSpec(w)
     return spec
 end
 
--- The grey notes of the conditions without a price (FRV-150): what they are met at now, from the boxes as typed
+-- The grey notes of the conditions without a price (FRV-150): the price each is about now, from the boxes as typed.
+-- Under usual names the dip price, not a price that meets it alone: the Flip tab's dip test decides (the price where a
+-- few units wait, a fresh dip, no flood, a steady price), so the last check's reason it saw no dip follows
 local function MarketNotes(w, now)
     local pct = tonumber(w.dip.box:GetText() or "")
     local usual = FM.WatchUsual and FM.WatchUsual(w.key, now)
     if not usual then
         w.dip.note:SetText("no usual price yet: it needs 24 scans of the item")
     elseif pct and pct > 0 and pct < 100 then
-        w.dip.note:SetText("Flip's usual " .. FM.WatchMoney(usual) .. ": met at " .. FM.WatchMoney(usual * (1 - pct / 100)) .. " or less")
+        local watch = FM.WatchOf(w.key)
+        local why = watch and watch.b and watch.dw
+        w.dip.note:SetText("Flip's usual " .. FM.WatchMoney(usual) .. ": a dip at " .. FM.WatchMoney(usual * (1 - pct / 100))
+            .. " or less where a few units wait" .. (why and (" (now no dip: " .. why .. ")") or ""))
     else
         w.dip.note:SetText("Flip's usual " .. FM.WatchMoney(usual))
     end
