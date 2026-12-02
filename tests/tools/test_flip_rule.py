@@ -108,5 +108,102 @@ class FlipRuleTest(unittest.TestCase):
         self.assertEqual((row["kind"], row["depth"], row["wait"]), ("dip", 8, near))
         self.assertAlmostEqual(row["depthHours"], 6.4)
 
+
+def enc36(n):
+    digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+    out = ""
+    while True:
+        n, d = divmod(n, 36)
+        out = digits[d] + out
+        if n == 0:
+            return out
+
+
+T0 = 1795000000   # 2026-11-18 11:06 UTC, after the deposit floor's cut
+HOUR = 3600
+
+
+def record(t, **over):
+    """one hourly deep record of an item: 20 listed at 10s, one unit bought in the hour (24 buyers a day)"""
+    r = {"t": t, "min": 1000, "qty": 20, "n": 20, "q5": 10, "q20": 15, "median": 1000, "gap": 60, "sold": 1,
+         "soldLow": 1, "new": 0}
+    r.update(over)
+    return r
+
+
+def series(recs):
+    return fa.FlipSeries("123", recs, [], False, lambda units, price, t=None: None)
+
+
+class FlipBacktestTest(unittest.TestCase):
+    def test_deposit_floor_by_the_listing_time(self):
+        # FRV-272: a commodity listing paid at least 1s before 2026-11-18 06:11 CET (trade/Cost.lua FLOOR_UNTIL), 1c
+        # since; 5 units at 3c each are 15c
+        per_unit = fa._flip_deposit({2: {1: 3, 2: 0}}, True)
+        cut = fa.FLIP_FLOOR_UNTIL
+        self.assertEqual(cut, 1794978660)
+        self.assertEqual(per_unit(5, 999, cut - 60), 100 / 5)
+        self.assertEqual(per_unit(5, 999, cut), 15 / 5)
+        self.assertEqual(per_unit(5, 999), 15 / 5)   # a listing now
+        self.assertEqual(per_unit(50, 999, cut - 60), 150 / 50)   # over the floor: the rate
+        # what the calculator said for one unit stays the least either side; an item pays its own rate per unit
+        self.assertEqual(fa._flip_deposit({2: {1: 3, 2: 20}}, True)(5, 999, cut + 60), 20 / 5)
+        self.assertEqual(fa._flip_deposit({2: {1: 3, 2: 0}}, False)(5, 999, cut - 60), 3)
+        # a rate under 1c a unit (the calculator's 1c for 1,000 units) is a rate too: 50 units pay the least, 1c since
+        # the cut and 1s before it (not 7% of the price, the rule's guess for an unknown deposit)
+        cheap = fa._flip_deposit({2: {1: 0.001, 2: 1}}, True)
+        self.assertEqual(cheap(50, 999, cut + 60), 1 / 50)
+        self.assertEqual(cheap(50, 999, cut - 60), 100 / 50)
+        self.assertIsNone(fa._flip_deposit({2: {2: 1}}, True)(50, 999))   # no rate measured: unknown
+        # the signals of a record hand the rule a deposit at that record's time
+        recs = [record(cut - 30 * HOUR + k * HOUR) for k in range(60)]
+        s = fa.FlipSeries("123", recs, [], True, per_unit)
+        before, after = s.idx(cut - 60), s.idx(cut + 2 * HOUR)
+        self.assertLess(s.T[before], cut)
+        self.assertGreaterEqual(s.T[after], cut)
+        self.assertEqual(s.signals(before)["deposit"](5, 999), 100 / 5)
+        self.assertEqual(s.signals(after)["deposit"](5, 999), 15 / 5)
+        # a Dip found before the cut (its rule's deposit 20c a unit) and listed after it pays its listing's 3c: 5 units
+        # at 9s 99c that nothing buys (the robust price 10s keeps the price), three 8h listings each lose the deposit,
+        # what is left counts at half its price
+        quiet = fa.FlipSeries("123", [record(cut - 30 * HOUR + k * HOUR, sold=0, soldLow=0) for k in range(70)], [],
+                              True, per_unit)
+        out = fa._flip_follow(quiet, {"units": 5, "cost": 1000, "dep": 20.0}, cut + HOUR, 999)
+        listed = -1000 - 3 * 5 * 3 + 5 * 0.5 * 999 * (1 - fa.AH_CUT)
+        self.assertAlmostEqual(out["g_strict"], listed)
+        self.assertAlmostEqual(out["g_new"], listed)
+
+    def test_one_flip_per_item_per_8h(self):
+        # FRV-281: the same Underpriced flip on ladders 1 hour apart counts once, and again on a ladder 9 hours later
+        s = series([record(T0 + k * HOUR) for k in range(120)])
+        fps = "1:1:%s,1:a:%s" % (enc36(500), enc36(10000))   # 1 unit at 5s, 10 at 10s
+        moments = [{"t": T0 + h * HOUR, "fp": {"123": fps}} for h in (96, 97, 105)]
+        once = fa.flip_rule([(500, 1), (1000, 10)], dict(s.signals(s.idx(moments[0]["t"] + 60)), floor=100))[0]
+        self.assertEqual((once["kind"], once["units"], once["sell"]), ("under", 1, 999))
+        rows = fa._flip_rows({"123": s}, moments)
+        self.assertEqual([r["t"] for r in rows], [T0 + 96 * HOUR, T0 + 105 * HOUR])
+        self.assertTrue(all(r.get("after") for r in rows), "followed: 9h of records after each")
+        # the newest ladder's table runs the rule with no item busy
+        self.assertEqual(len(fa._flip_rows({"123": s}, moments, follow=False)), 3)
+
+    def test_second_strict_count_relists_under_new_listings(self):
+        # 2 units listed at 9s 99c that nothing buys; the real timeline still shows the 5s level the flip bought, and
+        # one new listing at 8s comes 10h later: the robust count relists at 4s 99c, the second one at 7s 99c
+        t1 = T0 + 30 * HOUR
+        recs = [record(T0 + k * HOUR, sold=0, soldLow=0) for k in range(31)]
+        recs += [record(t1 + k * HOUR, min=500, qty=5, q5=5, sold=0, soldLow=0,
+                        **({"new": 1, "newMin": 800} if k == 10 else {})) for k in range(1, 31)]
+        s = series(recs)
+        cut = 1 - fa.AH_CUT
+        strict = s.follow(t1, 2, 999, 1000, 0)["g_strict"]
+        self.assertAlmostEqual(strict, -1000 + 2 * 0.5 * 499 * cut)
+        self.assertAlmostEqual(s.strict_new(t1, 2, 999, 1000, 0), -1000 + 2 * 0.5 * 799 * cut)
+        # with no new listing under the price it stays at the list price
+        quiet = series([dict(r, new=0, newMin=None) for r in recs])
+        self.assertAlmostEqual(quiet.strict_new(t1, 2, 999, 1000, 0), -1000 + 2 * 0.5 * 999 * cut)
+        # fewer than 24.5h of records after the listing: no strict count
+        self.assertIsNone(s.strict_new(T0 + 50 * HOUR, 2, 999, 1000, 0))
+
+
 if __name__ == "__main__":
     unittest.main()
