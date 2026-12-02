@@ -15,7 +15,7 @@ local PARENT_PANEL_NAME = "JimsForeverAddOnsSettingsPanel"
 local CHILD_CATEGORY_NAME = "Marketplace"
 local CHILD_DESCRIPTION = "Auction House logger, marketplace and sniper"
 
-local panel
+local panel -- the page's content: the scroll child of the canvas Settings shows (FRV-145: the page scrolls)
 local checkboxes = {}
 local inputs = {}
 local infoText
@@ -144,6 +144,10 @@ local INPUT_TIPS = {
     -- Craft materials: one bought on the AH costs at least its average cheapest price of these hours (FRV-196)
     tableMatRefHours = "A material bought on the AH costs at least the average of its cheapest price over these hours of scans and feed snapshots, each counted for the time until the next one, so the cheap listings of one scan no longer make a craft look good: they are often bought within minutes. A price that rose counts at what the AH asks now. With fewer than 3 prices in that time it looks further back, up to 24 hours; still fewer: the latest scan alone. Craft, Learn, Picks and the item tooltips follow it; Picks' buy steps still name what the AH asks now, and the sniper keeps its prices. 0: the latest scan alone. Whole numbers 0 to 24 (default 8).",
     -- Craft materials: buying a material you can craft saves its crafting time, so it may cost a little more (FRV-69)
+    -- the Watchlist section (FRV-145, trade/Watch.lua)
+    watchMinUnits = "A new price watch's Min. units: the price that counts is that of the Nth cheapest unit of others, so a single cheap unit does not trip Drops to. Each watch keeps its own, set in its dialog. Whole numbers 1 to 999 (default 1).",
+    watchChangePct = "A new price watch's Changes by, in percent. Each watch keeps its own, set in its dialog. Whole numbers 1 to 999 (default 10).",
+    watchQuietMin = "At most one notification per price watch in this many minutes, also after it was met and re-armed; it holds for every watch. 0: no quiet time. Whole numbers 0 to 999 (default 60).",
     tableTimePct = "A material you can craft yourself is bought instead when buying it costs at most this many percent more than crafting it, per second of crafting one unit that buying saves (its cast time plus 0.5 s between crafts): at 2, a 3 s craft allows 6%. Craft, Picks and the item tooltips follow it. 0: always the cheaper route. A material whose cast time is not known yet (its recipe not read in the profession window) takes the cheaper route. Whole numbers 0 to 20 (default 2).",
 }
 
@@ -160,12 +164,22 @@ local function ValueOf(settingKey)
     return tonumber(FM.GetSettings()[settingKey]) or tonumber(FM.DEFAULTS[settingKey]) or 0
 end
 
--- A changed value of an input: an input of the picks plan, so it plans again (only when there are numbers already)
+-- The settings of the Watchlist section (FRV-145): no input of the picks plan; its Defaults button resets them
+local WATCH_KEYS = { "watchChat", "watchMinUnits", "watchChangePct", "watchQuietMin" }
+local WATCH_KEY = {}
+for _, key in ipairs(WATCH_KEYS) do WATCH_KEY[key] = true end
+
+-- A changed value of an input: an input of the picks plan, so it plans again (only when there are numbers already);
+-- a price watch setting only shows again where it is shown
 local function SaveSetting(settingKey, value)
     local settings = FM.GetSettings()
     if settings[settingKey] == value then return end
     settings[settingKey] = value
     FM.dataVersion = (FM.dataVersion or 0) + 1 -- the item tooltips' material cost follows the buy or craft rate too
+    if WATCH_KEY[settingKey] then
+        if FM.WatchChanged then FM.WatchChanged() end
+        return
+    end
     if FM.trade and FM.PlanPicks then FM.PlanPicks() end
     if FM.RefreshTable then FM.RefreshTable() end
 end
@@ -287,7 +301,7 @@ end
 local function PriorityDropdown(text, settingKey, y, part)
     local dd = CreateFrame("DropdownButton", nil, panel, "WowStyle1DropdownTemplate")
     dd:SetWidth(126)
-    dd:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -16, y)
+    dd:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -4, y) -- -16 of the canvas: the scroll bar takes 16 (FRV-145)
     local label = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     label:SetPoint("RIGHT", dd, "LEFT", -10, 0)
     label:SetText(text)
@@ -414,7 +428,7 @@ end
 local function ScopeDropdown()
     local dd = CreateFrame("DropdownButton", nil, panel, "WowStyle1DropdownTemplate")
     dd:SetWidth(130)
-    dd:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -16, -12)
+    dd:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -4, -12)
     local label = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     label:SetPoint("RIGHT", dd, "LEFT", -10, 0)
     label:SetText("Settings scope")
@@ -445,7 +459,19 @@ function FM.RegisterSettingsPanel()
         return
     end
 
-    panel = CreateFrame("Frame", "ForeverMarketSettingsPanel")
+    -- the page scrolls (FRV-145: with the Watchlist section it is taller than the settings area, about 600 px high,
+    -- docs/forever-api-notes.md): the canvas holds a ScrollFrameTemplate with Blizzard's scroll bar in the 16 px at its
+    -- right, everything else sits on its scroll child, as wide as the scroll frame
+    local page = CreateFrame("Frame", "ForeverMarketSettingsPanel")
+    local scroll = CreateFrame("ScrollFrame", "ForeverMarketSettingsScroll", page, "ScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", page, "TOPLEFT", 0, 0)
+    scroll:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -16, 4)
+    panel = CreateFrame("Frame", "ForeverMarketSettingsContent", scroll)
+    panel:SetSize(649, 1) -- the canvas (665 px, Blizzard_SettingsPanel.xml) less the scroll bar's 16 until it has its size
+    scroll:SetScrollChild(panel)
+    scroll:SetScript("OnSizeChanged", function(_, width)
+        if type(width) == "number" and width > 0 then panel:SetWidth(width) end
+    end)
 
     local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, -16)
@@ -541,7 +567,7 @@ function FM.RegisterSettingsPanel()
     PriorityDropdown("Sniper window priority", "windowSniper", y - 1, "sniper")
     InputRow("% + manual profit logic", LogicDropdown, "tableProfitLogic", nil, "market")
     local note = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-    note:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -16, y + 2)
+    note:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -4, y + 2)
     note:SetText(PRIORITY_NOTE)
     y = y - 6
 
@@ -566,6 +592,43 @@ function FM.RegisterSettingsPanel()
     infoText:SetPoint("TOPLEFT", snipeButton, "TOPRIGHT", 20, -8)
     infoText:SetJustifyH("LEFT")
 
+    -- the Watchlist section (FRV-145, trade/Watch.lua): the chat line of a met watch, what a new watch starts with and
+    -- the quiet time, with a Defaults button of its own; under the buttons, where the page scrolls to
+    y = y - 24 - 22
+    local watchHeader = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    watchHeader:SetPoint("TOPLEFT", panel, "TOPLEFT", 18, y)
+    watchHeader:SetText("Watchlist")
+    local watchDefaults = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    watchDefaults:SetSize(90, 22)
+    watchDefaults:SetPoint("LEFT", watchHeader, "RIGHT", 16, 0)
+    watchDefaults:SetText("Defaults")
+    watchDefaults:SetScript("OnClick", function()
+        local settings = FM.GetSettings()
+        for _, key in ipairs(WATCH_KEYS) do settings[key] = FM.DEFAULTS[key] end
+        Refresh()
+        if FM.WatchChanged then FM.WatchChanged() end
+    end)
+    dependents[#dependents + 1] = { controls = { watchDefaults }, label = watchHeader, part = "market" }
+    y = y - 22
+    local chatLabel = "Chat line when a watch is met"
+    local chat = CreateFrame("CheckButton", "ForeverMarketOptionWatchChat", panel, "UICheckButtonTemplate")
+    chat:SetSize(26, 26)
+    chat:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, y)
+    chat.Text:SetFontObject("GameFontHighlight")
+    chat.Text:SetText(chatLabel)
+    chat.settingKey = "watchChat"
+    chat:SetScript("OnClick", function(self)
+        FM.GetSettings().watchChat = self:GetChecked() and true or false
+    end)
+    CheckTip(chat, chatLabel, "One chat line when a check (a deep scan, a feed import, a search of the item) finds price watches met: the items, their prices (a click opens the history), their conditions and where the prices come from; held back in combat and after a loading screen. Off: no line, the Watchlist tab still shows them met (default on).")
+    checkboxes[#checkboxes + 1] = chat
+    dependents[#dependents + 1] = { controls = { chat }, part = "market", checkbox = true }
+    y = y - 30
+    InputRow("A new watch: min. units", PercentInput, "watchMinUnits", "", "market")
+    InputRow("A new watch: changes by", PercentInput, "watchChangePct", nil, "market")
+    InputRow("Quiet time: at most one notification per watch in", PercentInput, "watchQuietMin", " minutes", "market")
+    panel:SetHeight(math_floor(-y + 12))
+
     -- Settings scope at the top right (FRV-254); made last, so the other dropdowns keep their order in the list
     ScopeDropdown()
 
@@ -575,7 +638,7 @@ function FM.RegisterSettingsPanel()
     end)
 
     local parentPanel = EnsureForeverAddOnsCategory()
-    FM.settingsCategory = Settings.RegisterCanvasLayoutSubcategory(parentPanel.foreverCategory, panel, CHILD_CATEGORY_NAME)
+    FM.settingsCategory = Settings.RegisterCanvasLayoutSubcategory(parentPanel.foreverCategory, page, CHILD_CATEGORY_NAME)
     AddOverviewEntry(parentPanel, FM.settingsCategory)
     Refresh()
 end

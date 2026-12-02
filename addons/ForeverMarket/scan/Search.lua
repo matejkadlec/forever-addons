@@ -205,8 +205,22 @@ local function Save(key, kind, rows, full)
         end
         if minUnit then FM.FeedAuctionatorItem(key, minUnit, totalQty) end
     end
-    FM.AddWatch(key, "s")
+    FM.KeepDepth(key, "s")
     FM.dataVersion = FM.dataVersion + 1
+    -- the item's price watch (FRV-145, trade/Watch.lua) on the ladder of others of a full search; a partial one may lack
+    -- the cheapest units
+    if full and FM.WatchOf and FM.WatchOf(key) then
+        local others = {}
+        for _, row in ipairs(rows) do
+            local n = row.owner ~= "@" and row.qty or (row.othersQty or 0)
+            if n > 0 then
+                local unit = FM.UnitPrice(row.qty, row.buyout)
+                others[unit] = (others[unit] or 0) + n
+            end
+        end
+        local ok, err = pcall(FM.WatchSearched, key, FM.SortedLevels(others))
+        if not ok and geterrorhandler then geterrorhandler()(err) end
+    end
 end
 
 -- The listings of others of a full search (FRV-214): FM.live[key], newest first; a partial result may lack the

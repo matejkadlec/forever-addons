@@ -12,8 +12,8 @@ local _, FM = ...
 --   7 median unit price (by quantity)  8 your qty  9 minutes since previous deep scan
 --   10 sold qty  11 sold auctions  12 sold value  13 ambiguous qty (sold or expired)
 --   14 reposted qty  15 newly listed qty  16 cheapest new unit price
---   17 ladder "u:q/..." (watched)  18 sales "u:q:qtyCheaperBefore/..." (watched)
---   19 new listings ladder (watched)  20 your cheapest unit price  21 cheapest unit price of others
+--   17 ladder "u:q/..." (full depth)  18 sales "u:q:qtyCheaperBefore/..." (full depth)
+--   19 new listings ladder (full depth)  20 your cheapest unit price  21 cheapest unit price of others
 -- "b" record fields: 1 b<time>  2 min  3 qty  4 "1" when you have an auction of it
 
 local Enc, Dec = FM.Enc, FM.Dec
@@ -380,8 +380,8 @@ function FM.FinalizeSnapshot(snap, onDone)
         local agg = snap.keys[key]
         -- before the diff: it compares the fingerprints with their "@" marks
         if agg and agg.pending then ResolveOwn(snap, key, agg) end
-        local watched = FM.IsWatched(key)
-        local stats = useDiff and FM.DiffFingerprints(prev.fp[key], agg and agg.fps or {}, gap, watched) or nil
+        local deep = FM.KeepsDepth(key) -- full depth: the ladder, every sale and the new listings (R.depth, FRV-144)
+        local stats = useDiff and FM.DiffFingerprints(prev.fp[key], agg and agg.fps or {}, gap, deep) or nil
         if not agg and not stats then return end
 
         local f = { stamp }
@@ -391,7 +391,7 @@ function FM.FinalizeSnapshot(snap, onDone)
             f[2], f[3], f[4] = Enc(agg.min), Enc(agg.qty), Enc(agg.n)
             f[5], f[6], f[7] = Enc(q5), Enc(q20), Enc(median)
             f[8] = E0(agg.own)
-            if watched then f[17] = FM.EncodeLadder(sorted, FM.LIMITS.ladderLevels) end
+            if deep then f[17] = FM.EncodeLadder(sorted, FM.LIMITS.ladderLevels) end
             if agg.variants then FM.MarkVariants(key) end
             if agg.own > 0 then
                 f[20] = Enc(agg.ownMin)
@@ -410,7 +410,7 @@ function FM.FinalizeSnapshot(snap, onDone)
             f[13], f[14], f[15] = E0(stats.amb), E0(stats.rep), E0(stats.new)
             f[16] = Enc(stats.newMin)
             f[22] = Enc(stats.soldLow) -- always written: an empty field means a record from before 1.4
-            if watched then
+            if deep then
                 f[18] = stats.sales or ""
                 f[19] = stats.newLadder or ""
             end

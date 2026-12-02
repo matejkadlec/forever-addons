@@ -415,7 +415,8 @@ class Market:
         self.settings, self.char = character_settings(data.get('settings'), self.r, char)
         self.items = self.r.get('items') or {}
         self.names = {k: fix_text(v) for k, v in (self.r.get('names') or {}).items()}
-        self.watch = self.r.get('watch') or {}
+        # the items with full depth: R.depth since 1.80 (FRV-144), R.watch in an older file
+        self.depth = self.r.get('depth') or self.r.get('watch') or {}
         self.scans = [s.split(',') for s in as_list(self.r.get('scans'))]
         self._auctionator = None
         self.now = time.time()
@@ -773,7 +774,7 @@ def recommend(market, key, hours, conf, qty, cost=None, mode='all', rate_per_day
 
 def cmd_summary(m, args):
     print('Data: %s  (saved %s ago)' % (m.sv_path, ago(m.saved_at)))
-    print('Realm: %s   items tracked: %d   watched: %d' % (m.realm_key, len(m.items), len(m.watch)))
+    print('Realm: %s   items tracked: %d   with full depth: %d' % (m.realm_key, len(m.items), len(m.depth)))
     deep = [s for s in m.scans if s[0].startswith('r')]
     browse = [s for s in m.scans if s[0].startswith('b')]
     print('Scans stored: %d deep, %d Auctionator' % (len(deep), len(browse)))
@@ -794,7 +795,7 @@ def cmd_summary(m, args):
 def cmd_item(m, args):
     for key in m.find(args.query)[:3]:
         print('=' * 78)
-        print('%s  [%s]  %s' % (m.name(key), key, '(watched: %s)' % m.watch[key] if key in m.watch else ''))
+        print('%s  [%s]  %s' % (m.name(key), key, '(full depth: %s)' % m.depth[key] if key in m.depth else ''))
         if m.has_variants(key):
             print('Random suffix item: "of Spirit", "of the Eagle"... share this key, so prices mix variants of different value')
         view = m.current(key)
@@ -892,7 +893,7 @@ def cmd_price(m, args):
         print('\nNo price reaches %.0f%% %s within %dh%s.' % (args.conf * 100, 'all sold' if args.mode == 'all' else 'sold',
               args.hours, ' above cost' if cost else ''))
     if view.get('approx'):
-        print('(ladder approximated from summary stats: /fm watch the item for exact depth)')
+        print('(ladder approximated from summary stats: an item gets exact depth once you post or search it)')
 
 
 def cmd_movers(m, args):
@@ -1575,7 +1576,7 @@ class FlipSeries:
 
     # ---- the sale simulator (FRV-137 sim.py): buyers take the cheapest units first
     def ladder(self, i):
-        """the ladder of record i: the stored one of a watched item, else the estimate from its stats"""
+        """the ladder of record i: the stored one of an item with full depth, else the estimate from its stats"""
         r = self.recs[i]
         m, qty = r.get('min'), self.Q[i]
         if not m or qty <= 0:

@@ -1,0 +1,610 @@
+local _, FM = ...
+
+-- The price watch on the screen (FRV-145, FRV-146; the logic is trade/Watch.lua):
+--   * the dialog "Price watch: <item>" (FM.WatchOpen), built like the Filters dialog (ui/Filters.lua): Drops to, Rises
+--     to (each with gold, silver and copper boxes and "usual" / "break-even", which fill them), Changes by (percent,
+--     up or down, "and at least"), Min. units, then Save, Remove watch and Pause. One dialog: another item replaces the
+--     one shown; Esc closes it. Opened from the row menu of every tab ("Watch item price..." / "Edit price watch...")
+--     and by /fm watch <item>
+--   * the chat line's links (addon:ForeverMarket:..., LinkTypes.AddOn: Blizzard hands their clicks to EventRegistry's
+--     "SetItemRef"): a price opens the item's history, "Watchlist" the marketplace on its Watchlist tab
+--   * the Watchlist tab of the marketplace (between Favorites and Ignored, ui/Table.lua): its columns, rows, label,
+--     status line, footer, empty text and the tooltip's lines. ui/Table.lua is at Lua 5.1's 200 locals: this file
+--     gives it FM fields only. Loaded before ui/Table.lua (its TABS takes FM.WATCH_COLUMNS)
+
+local type = type
+local ipairs = ipairs
+local pairs = pairs
+local tostring = tostring
+local tonumber = tonumber
+local math_floor = math.floor
+local math_max = math.max
+local string_format = string.format
+
+local NAME = "ForeverMarketWatch"
+local PAD = 14
+local BOX_X = 112 -- where the boxes of every row start
+local WIDTH = 500
+local COIN = { "|cFFFFD700g|r", "|cFFC7C7CFs|r", "|cFFEDA55Fc|r" }
+local GREY, GREEN, RED, WHITE = FM.COLOR.GREY, FM.COLOR.GREEN, "|cFFFF5555", FM.COLOR.WHITE
+local ORANGE, YELLOW = FM.COLOR.ORANGE, FM.COLOR.YELLOW
+
+local dialog
+
+local function Name(key)
+    return FM.GetName(key)
+end
+
+-- The item's name in its quality color (FRV-275: the client's, else the saved one)
+local function QualityName(key)
+    local quality = FM.ItemQuality and FM.ItemQuality(key)
+    if type(quality) == "number" and C_Item and C_Item.GetItemQualityColor then
+        local ok, _, _, _, hex = pcall(C_Item.GetItemQualityColor, quality)
+        if ok and type(hex) == "string" then return "|c" .. hex .. Name(key) .. "|r" end
+    end
+    return WHITE .. Name(key) .. "|r"
+end
+
+-- The cheapest unit of others now: the newest full search of this session (FM.live) when it is newer than the latest
+-- snapshot, else the snapshot. price (nil: none listed), whether anything is known
+local function CheapestNow(key)
+    local r = FM.R()
+    local live = FM.live and FM.live[key]
+    local snapT = r and type(r.last) == "table" and tonumber(r.last.t) or nil
+    if type(live) == "table" and tonumber(live.t) and (not snapT or live.t >= snapT) then
+        local first = live.ladder and live.ladder[1]
+        return first and first[1] or nil, true
+    end
+    if not snapT then return nil, false end
+    local info = FM.FpView(r.last).Get(key)
+    local first = info and info.ladder and info.ladder[1]
+    return first and first[1] or nil, true
+end
+
+-- The dialog's line under its title, the numbers to go by: "Cheapest now 2s 10c  ·  usual 2s 80c  ·  3 days 2s 05c to
+-- 3s 10c" (the usual price and the range only where the item has them)
+function FM.WatchInfoText(key, now)
+    local cheapest, known = CheapestNow(key)
+    local parts = { "Cheapest now " .. (cheapest and FM.WatchMoney(cheapest) or (known and "none listed" or "not scanned yet")) }
+    local usual = FM.UsualPrice and FM.UsualPrice(key, now)
+    if usual then parts[#parts + 1] = "usual " .. FM.WatchMoney(usual) end
+    -- both returns of the call (a call inside "and" would give only its first one)
+    local lo, hi
+    if FM.PriceRange3d then lo, hi = FM.PriceRange3d(key, now) end
+    if lo and hi then parts[#parts + 1] = "3 days " .. FM.WatchMoney(lo) .. " to " .. FM.WatchMoney(hi) end
+    return table.concat(parts, "  ·  "), usual
+end
+
+---------------------------------------------------------------- the dialog
+
+-- Gold, silver and copper boxes from x on the row at y; Read() = copper or nil (all empty), Write(copper or nil)
+local function MoneyBoxes(w, x, y)
+    local m = { boxes = {} }
+    local prev
+    for i = 1, 3 do
+        local b = FM.NumberBox(w, i == 1 and 3 or 2)
+        if prev then
+            b:SetPoint("LEFT", prev.coin, "RIGHT", 8, 0)
+        else
+            b:SetPoint("LEFT", w, "TOPLEFT", x, y)
+        end
+        b.coin = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        b.coin:SetPoint("LEFT", b, "RIGHT", 2, 0)
+        b.coin:SetText(COIN[i])
+        b:SetScript("OnEscapePressed", function() w:Hide() end)
+        m.boxes[i] = b
+        prev = b
+    end
+    m.last = prev
+    function m.Read()
+        local total, any = 0, false
+        for i, b in ipairs(m.boxes) do
+            local n = tonumber(b:GetText() or "")
+            if n then
+                any = true
+                total = total + n * ({ 10000, 100, 1 })[i]
+            end
+        end
+        return any and total or nil
+    end
+    function m.Write(copper)
+        copper = tonumber(copper)
+        if not copper then
+            for _, b in ipairs(m.boxes) do b:SetText("") end
+            return
+        end
+        copper = math_floor(copper + 0.5)
+        local g = math_floor(copper / 10000)
+        m.boxes[1]:SetText(g > 0 and tostring(g) or "")
+        m.boxes[2]:SetText(tostring(math_floor(copper / 100) % 100))
+        m.boxes[3]:SetText(tostring(copper % 100))
+    end
+    function m.Enabled(on)
+        for _, b in ipairs(m.boxes) do
+            b:SetEnabled(on)
+            b.coin:SetAlpha(on and 1 or 0.5)
+        end
+    end
+    return m
+end
+
+-- A tooltip of the dialog: on inputs, checkboxes and the dropdown only while Shift is held, on buttons on hover
+-- (FRV-155, FRV-186: FM.TableTip, ui/Filters.lua)
+local function Tip(frame, title, text, kind)
+    FM.TableTip(frame, function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(title)
+        GameTooltip:AddLine(text, 1, 1, 1, true)
+        GameTooltip:Show()
+    end, kind or "shift")
+end
+
+local function SmallButton(w, label, width, onClick)
+    local b = CreateFrame("Button", nil, w, "UIPanelButtonTemplate")
+    b:SetSize(width, 20)
+    b:SetText(label)
+    b:SetScript("OnClick", onClick)
+    return b
+end
+
+-- Typing a price or a percent into a condition's boxes checks it
+local function CheckOnInput(boxes, check)
+    for _, b in ipairs(boxes) do
+        b:HookScript("OnTextChanged", function(_, userInput)
+            if userInput then check:SetChecked(true) end
+        end)
+    end
+end
+
+-- Drops to / Rises to: the text and its box, the money boxes, "usual" and "break-even"
+local function PriceRow(w, label, y, tip)
+    local row = { check = FM.TextCheck(w, label) }
+    row.check.label:SetPoint("LEFT", w, "TOPLEFT", PAD, y)
+    row.money = MoneyBoxes(w, BOX_X, y)
+    row.usual = SmallButton(w, "usual", 56, function()
+        local usual = FM.UsualPrice and FM.UsualPrice(w.key, FM.Now())
+        if usual then
+            row.money.Write(usual)
+            row.check:SetChecked(true)
+        end
+    end)
+    row.usual:SetPoint("LEFT", row.money.last.coin, "RIGHT", 14, 0)
+    row.breakEven = SmallButton(w, "break-even", 84, function()
+        local value = FM.PriceBreakEven and FM.PriceBreakEven(w.key)
+        if value then
+            row.money.Write(value)
+            row.check:SetChecked(true)
+        end
+    end)
+    row.breakEven:SetPoint("LEFT", row.usual, "RIGHT", 4, 0)
+    Tip(row.check, label, tip)
+    for _, b in ipairs(row.money.boxes) do Tip(b, label, tip) end
+    Tip(row.usual, "usual", "Fills in the item's usual price: the median of its daily lows of the last 8 days.", "hover")
+    Tip(row.breakEven, "break-even", "Fills in the item's break-even, the dashed line of its history: the Min. price of a craft you know, else what you paid for it, else the Min. price of a craft you could learn.", "hover")
+    CheckOnInput(row.money.boxes, row.check)
+    return row
+end
+
+local DROP_TIP = "Met when at least Min. units of others are listed at or under this price (your own auctions never count). It notifies once; then it stays met and silent until a later check finds the price 3% above it."
+local RISE_TIP = "Met when fewer than Min. units of others are listed under this price, also when nobody else lists the item. It notifies once; then it stays met and silent until a later check finds the price 3% under it."
+local CHANGE_TIP = "Met when the price moved this many percent from the price at the last notification (the first time: the price when you saved the watch), in the direction chosen; with \"and at least\" also by that much. Each notification moves the reference to the price then, so a steady slide notifies once per step."
+local UNITS_TIP = "The price that counts is that of the Nth cheapest unit of others: with 20, a single cheap unit does not trip Drops to. Your own auctions never count."
+
+local function SavePosition(w)
+    local left, top = w:GetLeft(), w:GetTop()
+    if left and top then FM.GetSettings().watchDialogPos = { left, top } end
+end
+
+-- Where it was last closed; the first time right of the marketplace, else the screen's center
+local function Place(w)
+    local pos = FM.GetSettings().watchDialogPos
+    w:ClearAllPoints()
+    if type(pos) == "table" and type(pos[1]) == "number" and type(pos[2]) == "number" then
+        w:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", pos[1], pos[2])
+        return
+    end
+    local t = _G.ForeverMarketTable
+    local right, top = t and t:IsShown() and t:GetRight(), t and t:IsShown() and t:GetTop()
+    if right and top and right + 8 + WIDTH <= UIParent:GetWidth() then
+        w:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", right + 8, top)
+    else
+        w:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    end
+end
+
+-- The spec of the dialog's inputs, or nil and what is missing
+local function ReadSpec(w)
+    local spec = { n = math_max(1, tonumber(w.units:GetText() or "") or 1), cd = w.dir }
+    if w.drop.check:GetChecked() then
+        spec.d = w.drop.money.Read()
+        if not spec.d or spec.d <= 0 then return nil, "Enter the price of Drops to." end
+    end
+    if w.rise.check:GetChecked() then
+        spec.u = w.rise.money.Read()
+        if not spec.u or spec.u <= 0 then return nil, "Enter the price of Rises to." end
+    end
+    if w.change.check:GetChecked() then
+        spec.c = tonumber(w.change.pct:GetText() or "")
+        if not spec.c or spec.c <= 0 then return nil, "Enter the percent of Changes by." end
+        spec.cm = w.change.money.Read()
+    end
+    if not (spec.d or spec.u or spec.c) then return nil, "Check at least one condition." end
+    return spec
+end
+
+local function Refresh(w)
+    local key = w.key
+    if not key then return end
+    local watch = FM.WatchOf(key)
+    w.title:SetText("Price watch: " .. QualityName(key))
+    -- the numbers to go by: the cheapest unit of others now, the usual price, the range of the last 3 days
+    local now = FM.Now()
+    local info, usual = FM.WatchInfoText(key, now)
+    w.info:SetText(info)
+    local breakEven = FM.PriceBreakEven and FM.PriceBreakEven(key)
+    for _, row in ipairs({ w.drop, w.rise }) do
+        row.usual:SetEnabled(usual ~= nil)
+        row.breakEven:SetShown(breakEven ~= nil) -- only where the item has one
+    end
+    local n = math_max(1, tonumber(w.units:GetText() or "") or 1)
+    w.unitsNote:SetText(n > 1 and string_format("the price of the %s cheapest unit of others", n == 2 and "2nd" or n == 3 and "3rd" or (n .. "th"))
+        or "the price of the cheapest unit of others")
+    w.remove:SetEnabled(watch ~= nil)
+    w.pause:SetEnabled(watch ~= nil)
+    w.pause:SetText(watch and watch.p and "Resume" or "Pause")
+    local count = FM.WatchCount()
+    local full = not watch and count >= FM.WATCH_MAX
+    w.save:SetEnabled(not full)
+    if full then
+        w.note:SetText(RED .. string_format("At most %d price watches per realm and faction: remove one first (the Watchlist tab lists them).", FM.WATCH_MAX) .. "|r")
+    elseif w.problem then
+        w.note:SetText(RED .. w.problem .. "|r")
+    elseif watch then
+        w.note:SetText(GREY .. "Now: " .. FM.WatchState(watch, now) .. "|r")
+    else
+        w.note:SetText(GREY .. "Not watched yet. A watch notifies in the chat after deep scans, feed imports and searches.|r")
+    end
+end
+
+-- The inputs from the saved watch, or a new watch's start: Drops to checked and empty (never the price now: a watch at
+-- the current price is met at once), the change and min. units of the settings
+local function Fill(w)
+    local watch = FM.WatchOf(w.key)
+    local s = FM.GetSettings()
+    w.problem = nil
+    w.drop.check:SetChecked(watch == nil or watch.d ~= nil)
+    w.drop.money.Write(watch and watch.d)
+    w.rise.check:SetChecked(watch ~= nil and watch.u ~= nil)
+    w.rise.money.Write(watch and watch.u)
+    w.change.check:SetChecked(watch ~= nil and watch.c ~= nil)
+    w.change.pct:SetText(tostring(watch and watch.c or s.watchChangePct or 10))
+    w.change.money.Write(watch and watch.cm)
+    w.dir = watch and watch.cd or "both"
+    if w.change.dd.GenerateMenu then w.change.dd:GenerateMenu() end
+    w.units:SetText(tostring(watch and watch.n or s.watchMinUnits or 1))
+end
+
+local function Save(w)
+    local key = w.key
+    local spec, why = ReadSpec(w)
+    if not spec then
+        w.problem = why
+        Refresh(w)
+        return
+    end
+    local ok, err = FM.WatchSave(key, spec, FM.Now())
+    if not ok then
+        w.problem = err == "limit" and string_format("At most %d price watches per realm and faction.", FM.WATCH_MAX)
+            or "Check at least one condition."
+        Refresh(w)
+        return
+    end
+    FM.Print("Price watch saved: " .. Name(key) .. ",", FM.WatchLabel(FM.WatchOf(key)))
+    w:Hide()
+    -- checked at once against the newest data: a watch met already says so now
+    FM.WatchCheckNow(key)
+    FM.WatchChanged()
+end
+
+local function Create()
+    local w = CreateFrame("Frame", NAME, UIParent, "TooltipBackdropTemplate")
+    w:Hide()
+    dialog = w
+    w:SetSize(WIDTH, 238)
+    w:SetMovable(true)
+    w:EnableMouse(true)
+    w:SetClampedToScreen(true)
+    w:RegisterForDrag("LeftButton")
+    w:SetScript("OnDragStart", function(self) if not InCombatLockdown() then self:StartMoving() end end)
+    w:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        SavePosition(self)
+    end)
+    w:SetScript("OnHide", function(self)
+        if self:IsShown() then return end -- out of sight with the whole UI (Alt+Z)
+        SavePosition(self)
+    end)
+    local close = CreateFrame("Button", nil, w, "UIPanelCloseButtonNoScripts")
+    close:SetPoint("TOPRIGHT", w, "TOPRIGHT", -3, -3)
+    close:SetScript("OnClick", function() w:Hide() end)
+    w.title = w:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    w.title:SetPoint("TOPLEFT", w, "TOPLEFT", PAD, -11)
+    w.title:SetPoint("RIGHT", close, "LEFT", -4, 0)
+    w.title:SetJustifyH("LEFT")
+    w.info = w:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    w.info:SetPoint("TOPLEFT", w, "TOPLEFT", PAD, -32)
+    w.info:SetPoint("RIGHT", w, "RIGHT", -PAD, 0)
+    w.info:SetJustifyH("LEFT")
+
+    w.drop = PriceRow(w, "Drops to", -66, DROP_TIP)
+    w.rise = PriceRow(w, "Rises to", -96, RISE_TIP)
+
+    -- Changes by [10] % [up or down] and at least [g] [s] [c]
+    local change = { check = FM.TextCheck(w, "Changes by") }
+    change.check.label:SetPoint("LEFT", w, "TOPLEFT", PAD, -126)
+    change.pct = FM.NumberBox(w, 3)
+    change.pct:SetPoint("LEFT", w, "TOPLEFT", BOX_X, -126)
+    change.pct:SetScript("OnEscapePressed", function() w:Hide() end)
+    change.sign = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    change.sign:SetPoint("LEFT", change.pct, "RIGHT", 2, 0)
+    change.sign:SetText("%")
+    change.dd = CreateFrame("DropdownButton", nil, w, "WowStyle1DropdownTemplate")
+    change.dd:SetWidth(104)
+    change.dd:SetPoint("LEFT", change.sign, "RIGHT", 10, 0)
+    if change.dd.SetupMenu then
+        change.dd:SetupMenu(function(_, root)
+            local function IsSelected(value) return w.dir == value end
+            local function SetSelected(value)
+                w.dir = value
+                change.check:SetChecked(true)
+            end
+            for _, dir in ipairs(FM.WATCH_DIRS) do root:CreateRadio(FM.WATCH_DIR_TEXT[dir], IsSelected, SetSelected, dir) end
+        end)
+    end
+    change.least = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    change.least:SetPoint("LEFT", change.dd, "RIGHT", 10, 0)
+    change.least:SetText("and at least")
+    change.money = MoneyBoxes(w, 0, 0)
+    change.money.boxes[1]:ClearAllPoints()
+    change.money.boxes[1]:SetPoint("LEFT", change.least, "RIGHT", 8, 0)
+    Tip(change.check, "Changes by", CHANGE_TIP)
+    Tip(change.pct, "Changes by", CHANGE_TIP)
+    FM.TableTipHook(change.dd, function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine("Direction")
+        GameTooltip:AddLine("Up or down (default): either way. Up: only a rise. Down: only a fall.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end, "shift")
+    for _, b in ipairs(change.money.boxes) do
+        Tip(b, "and at least", "Optional: the price must also have moved by at least this much (both must hold). Empty: the percent alone.")
+    end
+    CheckOnInput({ change.pct }, change.check)
+    CheckOnInput(change.money.boxes, change.check)
+    w.change = change
+
+    -- Min. units [  1]  the price of the cheapest unit of others
+    local unitsLabel = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    unitsLabel:SetPoint("LEFT", w, "TOPLEFT", PAD, -160)
+    unitsLabel:SetText("Min. units")
+    w.units = FM.NumberBox(w, 3)
+    w.units:SetPoint("LEFT", w, "TOPLEFT", BOX_X, -160)
+    w.units:SetScript("OnEscapePressed", function() w:Hide() end)
+    w.units:HookScript("OnTextChanged", function() Refresh(w) end)
+    Tip(w.units, "Min. units", UNITS_TIP)
+    w.unitsNote = w:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    w.unitsNote:SetPoint("LEFT", w.units, "RIGHT", 10, 0)
+
+    -- a missing value, the limit, or the watch's state now
+    w.note = w:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    w.note:SetPoint("TOPLEFT", w, "TOPLEFT", PAD, -182)
+    w.note:SetPoint("RIGHT", w, "RIGHT", -PAD, 0)
+    w.note:SetJustifyH("LEFT")
+
+    w.save = SmallButton(w, "Save", 90, function() Save(w) end)
+    w.save:SetHeight(22)
+    w.save:SetPoint("BOTTOMLEFT", w, "BOTTOMLEFT", PAD, 12)
+    w.remove = SmallButton(w, "Remove watch", 116, function()
+        local key = w.key
+        FM.WatchRemove(key)
+        FM.Print("Price watch removed:", Name(key))
+        w:Hide()
+        FM.WatchChanged()
+    end)
+    w.remove:SetHeight(22)
+    w.remove:SetPoint("LEFT", w.save, "RIGHT", 8, 0)
+    w.pause = SmallButton(w, "Pause", 90, function()
+        local key = w.key
+        local watch = FM.WatchOf(key)
+        if not watch then return end
+        local paused = not watch.p
+        FM.WatchSetPaused(key, paused)
+        FM.Print(paused and "Price watch paused:" or "Price watch resumed:", Name(key))
+        if not paused then FM.WatchCheckNow(key) end
+        FM.WatchChanged()
+    end)
+    w.pause:SetHeight(22)
+    w.pause:SetPoint("LEFT", w.remove, "RIGHT", 8, 0)
+    Tip(w.save, "Save", "Saves the watch and checks it at once against the newest prices; after that, after every deep scan, feed import and search of the item. One chat line per check, at most one per watch in the quiet time (settings).", "hover")
+    Tip(w.pause, "Pause", "A paused watch stays in the list and keeps its price current, but is never met and says nothing until you resume it.", "hover")
+
+    tinsert(UISpecialFrames, NAME)
+    if FM.LayerRegister then FM.LayerRegister(w, "market") end
+    return w
+end
+
+-- The dialog of an item (another item replaces the one shown). Not while the marketplace is off (FRV-253)
+function FM.WatchOpen(key)
+    if FM.MarketEnabled and not FM.MarketEnabled() then
+        FM.PrintPartOff("market")
+        return
+    end
+    if type(key) ~= "string" or key == "" then return end
+    local w = dialog or Create()
+    local opening = not w:IsShown()
+    w.key = key
+    Fill(w)
+    Refresh(w)
+    if opening then
+        Place(w)
+        w:Show()
+    end
+    if FM.LayerShown then FM.LayerShown(w) else w:Raise() end
+end
+
+-- A watch saved, paused, removed or checked: the marketplace and the dialog show it at once
+function FM.WatchChanged()
+    if FM.RefreshTable then FM.RefreshTable() end
+    if dialog and dialog:IsShown() then Refresh(dialog) end
+end
+
+---------------------------------------------------------------- the chat line's links
+
+-- addon:ForeverMarket:history:<key> opens the item's history, addon:ForeverMarket:watchlist the Watchlist tab
+function FM.WatchLinkClicked(link)
+    if type(link) ~= "string" or FM.IsSecret(link) then return end
+    local what, key = link:match("^addon:ForeverMarket:(%a+):?(.*)$")
+    if what == "history" and key ~= "" and FM.ShowPriceGraph then
+        FM.ShowPriceGraph(key)
+    elseif what == "watchlist" and FM.OpenTable then
+        FM.OpenTable("watch")
+    end
+end
+
+if EventRegistry and EventRegistry.RegisterCallback then
+    -- every owner's callback sees every addon: link (docs/forever-api-notes.md); this table is ours
+    local owner = {}
+    EventRegistry:RegisterCallback("SetItemRef", function(_, link) FM.WatchLinkClicked(link) end, owner)
+end
+
+---------------------------------------------------------------- the Watchlist tab (FRV-146)
+
+local CHEAPEST_TIP = "Cheapest now: the price that counts for the watch, of the last check: the Nth cheapest unit of others (Min. units). In brackets the units of others at or under the price of Drops to."
+local USUAL_TIP = "Usual: the median of the item's daily lows of the last 8 days."
+local STATE_TIP = "State: met (and when), how far the price is from the nearest condition, or paused. Met watches are at the top."
+
+-- A met watch's cells in green
+local function Shade(r, text)
+    return r.met and (GREEN .. text:gsub("|r", "|r" .. GREEN) .. "|r") or text
+end
+
+local function CheapestCell(r)
+    local w = r.watch
+    if w.pr == nil then return GREY .. "-|r" end
+    if w.pr == false then return Shade(r, GREY .. "none listed|r") end
+    local text = FM.WatchMoney(w.pr)
+    if w.d and tonumber(w.un) and w.un > 0 then text = text .. GREY .. " (" .. FM.FormatCount(w.un) .. ")|r" end
+    return Shade(r, text)
+end
+
+FM.WATCH_COLUMNS = {
+    { title = "Item", width = 236, align = "LEFT", text = function(r) return FM.TableNameCell(r) end,
+        sort = function(r) return Name(r.key) end },
+    { title = "Watch", width = 220, align = "LEFT", text = function(r) return Shade(r, FM.WatchLabel(r.watch)) end,
+        sort = function(r) return FM.WatchLabel(r.watch) end },
+    { title = "Cheapest now", tip = CHEAPEST_TIP, width = 128, text = CheapestCell,
+        sort = function(r) return r.watch.pr or nil end },
+    { title = "Usual", tip = USUAL_TIP, width = 90, text = function(r) return FM.MoneyShort(r.usual) end,
+        sort = function(r) return r.usual end },
+    { title = "On AH", tip = "On AH: units listed in the latest snapshot or deep scan (yours in brackets).", width = 80,
+        text = function(r) return FM.TableOnAH(r) end, sort = function(r) return r.qty end },
+    { title = "State", tip = STATE_TIP, width = 150, align = "LEFT", asc = true,
+        text = function(r) return r.met and (GREEN .. r.state .. "|r") or (r.paused and (GREY .. r.state .. "|r") or r.state) end,
+        sort = function(r) return r.rank end },
+}
+
+-- The keys of every watch, as a set (ui/Table.lua makes their rows with Favorites' builder: the best use of each)
+function FM.WatchSet()
+    local set = {}
+    local r = FM.R()
+    for key, w in pairs(r and type(r.watchlist) == "table" and r.watchlist or {}) do
+        if type(w) == "table" then set[key] = true end
+    end
+    return set
+end
+
+-- The tab's rows: Favorites' rows of the watched items with the watch, its state, the usual price and the order of
+-- the State column (met first, newest first; then quiet, then by how near a condition is; none listed, new, paused)
+function FM.WatchTabRows(rows)
+    local now = FM.Now()
+    for _, row in ipairs(rows or {}) do
+        local w = FM.WatchOf(row.key) or {}
+        row.watch = w
+        local state, kind = FM.WatchState(w, now)
+        row.state, row.paused = state, kind == "paused"
+        row.met = kind == "met"
+        row.usual = FM.UsualPrice and FM.UsualPrice(row.key, now) or nil
+        if kind == "met" then
+            row.rank = -1 + 1 / math_max(1, (FM.WatchMetAt(w) or 1))
+        elseif kind == "quiet" then
+            row.rank = 0
+        elseif kind == "far" then
+            row.rank = 1 + math.min(9, tonumber(state:match("(%d+)%%")) or 9)
+        elseif kind == "new" then
+            row.rank = 20
+        else
+            row.rank = 30
+        end
+    end
+    return rows
+end
+
+-- "Watchlist (2)": the met watches; plain "Watchlist" with none
+function FM.WatchTabLabel()
+    local _, met = FM.WatchCount()
+    return met > 0 and string_format("Watchlist (%d)", met) or "Watchlist"
+end
+
+-- The status line on this tab: when the prices were checked and from where
+function FM.WatchStatusText()
+    local newest, source
+    local r = FM.R()
+    for _, w in pairs(r and type(r.watchlist) == "table" and r.watchlist or {}) do
+        if type(w) == "table" and tonumber(w.ct) and (not newest or w.ct > newest) then newest, source = w.ct, w.cs end
+    end
+    if not newest then return GREY .. "not checked yet: a deep scan, the feed or a search checks the watches|r" end
+    local age = FM.WatchAge(FM.Now() - newest)
+    local text = age == "a moment ago" and "checked just now" or ("checked " .. age)
+    if source == "feed" then return GREY .. text .. " (feed)  ·  /reload reads the feed again|r" end
+    return GREY .. text .. (source == "search" and " (search)" or " (deep scan)") .. "|r"
+end
+
+-- The footer's text: "5 watched  ·  2 met  ·  right-click any row on any tab > Watch item price..."; with more rows
+-- than the window shows, the range first
+function FM.WatchFooterText(first, last, total, short)
+    local n, met = FM.WatchCount()
+    local text = total > 0 and last - first + 1 < total and string_format("%d-%d of %d  ·  ", first, last, total) or ""
+    text = text .. string_format("%d watched  ·  %d met", n, met)
+    if not short then text = text .. "  ·  right-click any row on any tab > Watch item price..." end
+    return text
+end
+
+function FM.WatchEmptyText()
+    if FM.WatchCount() == 0 then
+        return "No price watches yet: right-click a row in any tab > Watch item price..., or " .. FM.SLASH_COMMAND .. " watch <item>."
+    end
+    return "No watch matches the search."
+end
+
+-- The row tooltip's own section (ui/Table.lua passes its Header and Line)
+function FM.WatchTooltipLines(row, Header, Line)
+    local w = row.watch
+    if type(w) ~= "table" then return end
+    Header("Price watch")
+    Line("Watch", FM.WatchLabel(w))
+    Line("State", row.state or FM.WatchState(w, FM.Now()))
+    if w.pr ~= nil then
+        Line("Cheapest now", w.pr and FM.WatchMoney(w.pr) or "none listed")
+        if w.ct then
+            Line("Checked", FM.WatchAge(FM.Now() - w.ct) .. GREY .. "  " .. (w.cs == "feed" and "feed" or w.cs == "search" and "search" or "deep scan") .. "|r")
+        end
+    end
+    if w.c and tonumber(w.ref) then Line("Changes from", FM.WatchMoney(w.ref)) end
+end
+
+-- The tab's tooltip
+function FM.WatchTabTip(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:AddLine("Watchlist")
+    GameTooltip:AddLine("Your price watches, one row each; met ones first, in green. Right-click a row in any tab > Watch item price... adds one; here, Edit price watch... changes, pauses or removes it. They are checked after every deep scan, feed import and search of the item, and a met one says so in one chat line.", 1, 1, 1, true)
+    GameTooltip:Show()
+end

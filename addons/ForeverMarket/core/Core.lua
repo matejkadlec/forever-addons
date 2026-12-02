@@ -39,6 +39,11 @@ FM.DEFAULTS = {
     feedAuctionator = true, -- write our prices into Auctionator's price database on every refresh of our data
     tooltip = true, -- the AH price line (where Auctionator leaves none) and the cost section on item tooltips
     chatSummary = true, -- one chat line after each processed scan
+    -- price watches (FRV-145, trade/Watch.lua): the chat line when one is met, and what a new watch starts with
+    watchChat = true, -- "Chat line when a watch is met"
+    watchMinUnits = 1, -- a new watch's min. units: the price that counts is the Nth cheapest unit of others
+    watchChangePct = 10, -- a new watch's "Changes by" percent
+    watchQuietMin = 60, -- at most one notification per watch in this many minutes (every watch)
     tableNoOutliers = true, -- market table: hide outliers (far off profit per 1g, junk vendor markups)
     tableMinProfit = 1, -- market table: rows earning less per item are hidden, in copper (settings panel; Picks has
                         -- its own Profit since FRV-126)
@@ -114,8 +119,12 @@ FM.LIMITS = {
     invoicesMax = 10000,
     goldMax = 2000,
     replicateCooldown = 15 * 60,
-    ladderLevels = 12 -- price levels stored for watched items
+    ladderLevels = 12 -- price levels stored for items with full depth (R.depth, FRV-144)
 }
+
+-- Why an item keeps full depth in its records (R.depth, FRV-144): "m" added by hand (/fm watch until 1.80), "p" posted
+-- by you, "s" searched; a stronger reason replaces a weaker one
+FM.DEPTH_PRIORITY = { m = 3, p = 2, s = 1 }
 
 -- Minimum remaining seconds for each AH time left band (Short, Medium, Long, VeryLong).
 -- Conservative values that hold for both the 2/8/24h Forever durations and retail bands:
@@ -218,6 +227,10 @@ FM.SETTING_RANGE = {
     -- minimum profit per item)
     tableProfitPct = { 0, 999 },
     tableProfitAmount = { 0, 999 * 10000 + 9999 },
+    -- the Watchlist section (FRV-145): a new watch's min. units and change, the quiet time of every watch (0: none)
+    watchMinUnits = { 1, 999 },
+    watchChangePct = { 1, 999 },
+    watchQuietMin = { 0, 999 },
 }
 
 -- The two checkboxes of the Picks row's Invest and Profit (FRV-126): the % and the amount; with both checked, the
@@ -309,9 +322,27 @@ function FM.InitializeSavedData()
         if not FM.WINDOW_PRIORITY[db.settings[key]] then db.settings[key] = FM.DEFAULTS[key] end
     end
     if type(db.realms) ~= "table" then db.realms = {} end
-    -- the bag and bank counts of watched items (R.inv) were written only for reading outside the game (FRV-85)
+    -- the bag and bank counts of the items with full depth (R.inv) were written only for reading outside the game (FRV-85)
     for _, r in pairs(db.realms) do
         if type(r) == "table" then r.inv = nil end
+    end
+    -- the items with full depth were R.watch until 1.80 (FRV-144: "watch" is the price watch's word now): every bucket,
+    -- before FM.R folds stray ones, gets its entries under R.depth, the stronger reason per item where it has both, and
+    -- R.watch goes. The old table is its own mark: a bucket without it is left alone, so a second load changes nothing,
+    -- and entries an older build writes there again later join R.depth at the next load
+    for _, r in pairs(db.realms) do
+        if type(r) == "table" and r.watch ~= nil then
+            if type(r.watch) == "table" then
+                if type(r.depth) ~= "table" then r.depth = {} end
+                for key, flag in pairs(r.watch) do
+                    local current = r.depth[key]
+                    if current == nil or (FM.DEPTH_PRIORITY[flag] or 0) > (FM.DEPTH_PRIORITY[current] or 0) then
+                        r.depth[key] = flag
+                    end
+                end
+            end
+            r.watch = nil
+        end
     end
     FM.db = db
 end
@@ -960,12 +991,12 @@ function FM.RealmKey()
     return (FM.RealmName() or "?") .. "-" .. Faction()
 end
 
-local REALM_TABLES = { "scans", "items", "names", "quality", "watch", "posts", "events", "invoices", "invSeen", "owned", "gold",
-    "chars", "farm", "worth", "bank", "mailbox", "bags", "charInfo", "sent" }
+local REALM_TABLES = { "scans", "items", "names", "quality", "depth", "posts", "events", "invoices", "invSeen", "owned", "gold",
+    "chars", "farm", "worth", "bank", "mailbox", "bags", "charInfo", "sent", "watchlist" }
 
 -- What a stray bucket must not hold to be dropped: market data and logs that nothing else can bring back
 local STRAY_MARKET = { "items", "scans", "posts", "events", "invoices", "owned", "sent", "crafts", "buys",
-    "deposits", "track", "watch", "mailSeen" }
+    "deposits", "track", "depth", "mailSeen", "watchlist" }
 
 local function HoldsMarketData(stray)
     for _, name in ipairs(STRAY_MARKET) do
@@ -1043,7 +1074,7 @@ local function MergeStrayLogs(r, stray)
         end
     end
     -- the mails those sessions logged stay known as logged (a mended realm: made again from the joined log); deposits,
-    -- names and watched items only where the realm has none
+    -- names, the items with full depth and the price watches (FRV-145) only where the realm has none
     if mended then
         if (type(stray.invoices) == "table" and #stray.invoices > 0) or (type(stray.mailSeen) == "table" and next(stray.mailSeen) ~= nil) then
             r.mailSeen = nil
@@ -1057,7 +1088,7 @@ local function MergeStrayLogs(r, stray)
             end
         end
     end
-    for _, name in ipairs({ "deposits", "names", "quality", "watch" }) do
+    for _, name in ipairs({ "deposits", "names", "quality", "depth", "watchlist" }) do
         if type(stray[name]) == "table" then
             if type(r[name]) ~= "table" then r[name] = {} end
             for key, value in pairs(stray[name]) do
@@ -1115,7 +1146,7 @@ local function MergeStrayLogs(r, stray)
     end
     -- what came over is the realm's now
     for name in pairs(STRAY_LOGS) do stray[name] = nil end
-    for _, name in ipairs({ "mailSeen", "deposits", "names", "quality", "watch" }) do stray[name] = nil end
+    for _, name in ipairs({ "mailSeen", "deposits", "names", "quality", "depth", "watchlist" }) do stray[name] = nil end
     return moved
 end
 

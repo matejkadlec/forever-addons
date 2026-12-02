@@ -1974,8 +1974,13 @@ function FM.ComputeTrade(record, onDone)
     end)
 end
 
--- After every saved deep scan
+-- After every saved deep scan and feed import: the price watches first (FRV-145, trade/Watch.lua: one chat line for
+-- all it trips), then the numbers
 function FM.OnDeepScanSaved()
+    if FM.WatchCheckSnapshot then
+        local ok, err = pcall(FM.WatchCheckSnapshot)
+        if not ok and geterrorhandler then geterrorhandler()(err) end
+    end
     FM.ComputeTrade(true)
 end
 

@@ -24,12 +24,11 @@ local function PrintHelp()
     PrintHelpLine("sniper <on|off>", "Turn the sniper on or off: its window and its searches")
     PrintHelpLine("snipe", "Open or close the snipe window (sniping runs while it is open at the AH)")
     PrintHelpLine("upgrades", "Open the marketplace on Upgrades: gear on the AH that beats what you wear (needs Pawn)")
+    PrintHelpLine("watch <item link or ID>", "Watch an item's price: its price watch (or right-click a row > Watch item price...)")
+    PrintHelpLine("watchlist", "Open the marketplace on the Watchlist: your price watches")
     PrintHelpLine("status", "What is stored, last scans")
     PrintHelpLine("scan", "Deep scan now (AH open, once per 15 min)")
     PrintHelpLine("scanlog [n]", "The last deep scan attempts (10 without n): what the AH was busy with and what came back")
-    PrintHelpLine("watch <item links or IDs>", "Keep full market depth for these items")
-    PrintHelpLine("unwatch <item links or IDs>", "Stop watching items")
-    PrintHelpLine("watchlist", "List watched items")
     PrintHelpLine("exclude / include <item links or IDs>", "Ignore items in the marketplace and its picks (or right-click a row > Ignore this item)")
     PrintHelpLine("excluded", "List ignored items")
     PrintHelpLine("chars", "Your characters on this realm and faction: gold, last seen, saved bags, bank and mailbox")
@@ -73,9 +72,9 @@ end
 
 local function Status()
     local r = FM.R()
-    local items, watched = 0, 0
+    local items, deep = 0, 0
     for _ in pairs(r.items) do items = items + 1 end
-    for _ in pairs(r.watch) do watched = watched + 1 end
+    for _ in pairs(r.depth) do deep = deep + 1 end -- the items you posted or searched (R.depth, FRV-144)
     local now = FM.Now()
     local deep24, browse24 = 0, 0
     for _, scan in ipairs(r.scans) do
@@ -86,7 +85,7 @@ local function Status()
         end
     end
     FM.Print("Realm:", FM.realmKey)
-    FM.Print("Items tracked:", FM.FormatCount(items) .. " (" .. watched .. " watched)")
+    FM.Print("Items tracked:", FM.FormatCount(items) .. " (" .. FM.FormatCount(deep) .. " with full depth)")
     FM.Print("Scans in the last 24h:", deep24 .. " deep, " .. browse24 .. " Auctionator")
     FM.Print("Last deep scan:", r.last and r.last.t and (FM.FormatAge(now - r.last.t) .. " ago") or "never")
     -- the gear variants of the latest snapshot (FRV-200): its listings of others and the gear items they belong to
@@ -212,16 +211,17 @@ local function HandleSlash(msg)
         FM.StartDeepScan(true)
     elseif command == "scanlog" then
         FM.PrintScanLog(tonumber(arg))
-    elseif command == "watch" or command == "unwatch" then
+    elseif command == "watch" then
+        -- the price watch of one item (FRV-145, ui/Watch.lua); until 1.80 /fm watch kept an item's full depth (FRV-144)
         local keys = FM.KeysFromText(rest)
-        if #keys == 0 then
-            FM.PrintError("Give item links (shift click) or item IDs.")
+        if #keys ~= 1 then
+            FM.PrintError("Failed to execute command. Wrong number of arguments for 'watch' (expected 1: an item link or ID)")
             return
         end
-        for _, key in ipairs(keys) do
-            if command == "watch" then FM.AddWatch(key, "m") else FM.RemoveWatch(key) end
-        end
-        FM.Print(command == "watch" and "Watching:" or "Not watching:", #keys .. " item(s)")
+        if FM.WatchOpen then FM.WatchOpen(keys[1]) end
+    elseif command == "watchlist" then
+        -- the marketplace on its Watchlist tab (FRV-146)
+        FM.OpenTable("watch")
     elseif command == "exclude" or command == "include" then
         local keys = FM.KeysFromText(rest)
         if #keys == 0 then
@@ -235,13 +235,6 @@ local function HandleSlash(msg)
         local excluded = FM.GetSettings().excluded or {}
         FM.Print("Ignored in the marketplace:")
         for key in pairs(excluded) do print("  " .. ORANGE .. FM.GetName(key) .. "|r") end
-    elseif command == "watchlist" then
-        local r = FM.R()
-        FM.Print("Watched items:")
-        local labels = { m = "manual", p = "posted", s = "searched" }
-        for key, flag in pairs(r.watch) do
-            print(string_format("  %s%s|r %s(%s)|r", ORANGE, FM.GetName(key), YELLOW, labels[flag] or tostring(flag)))
-        end
     elseif command == "chars" then
         ListCharacters()
     elseif command == "forget" then
@@ -264,11 +257,12 @@ local function HandleSlash(msg)
         if arg == "confirm" then
             -- which characters are this realm's (charInfo, no market data) stays: with GetRealmName() empty the realm
             -- is found by them (FM.RealmName, FRV-92), so the key and the feed import stay the same. Their own
-            -- settings and scopes (FRV-228, FRV-254: filters, the Picks row) are no market data either and stay
+            -- settings and scopes (FRV-228, FRV-254: filters, the Picks row) are no market data either and stay, and so
+            -- do your price watches (FRV-145): the next check gives them prices again
             local old = FM.R()
             local key = FM.realmKey
             FM.db.realms[key] = { charInfo = old and old.charInfo or {}, settings = old and old.settings or nil,
-                settingsScope = old and old.settingsScope or nil }
+                settingsScope = old and old.settingsScope or nil, watchlist = old and old.watchlist or nil }
             FM.realm = nil
             FM.R()
             FM.ResetSignatures()

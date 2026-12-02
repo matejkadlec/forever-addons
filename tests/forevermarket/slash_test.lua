@@ -19,21 +19,46 @@ H.test("slash: /fm and /forevermarket are registered", function()
     H.eq(env.SLASH_FOREVERMARKET2, "/forevermarket", "second command")
 end)
 
-H.test("slash: watch and unwatch take item IDs and links", function()
-    local FM, _, slash = Load()
-    slash("watch 2589 2592")
-    H.same(FM.R().watch, { ["2589"] = "m", ["2592"] = "m" }, "watched by ID")
+-- FRV-144: /fm watch, /fm unwatch and /fm watchlist no longer keep or list full depth; FRV-145 and FRV-146 gave
+-- /fm watch <item> (the price watch's dialog) and /fm watchlist (the Watchlist tab)
+H.test("slash: /fm unwatch shows the help, /fm watch and /fm watchlist touch no full depth", function()
+    local FM, env, slash = Load()
+    FM.R().depth["2589"] = "p"
+    local opened, tab = {}, nil
+    FM.WatchOpen = function(key) opened[#opened + 1] = key end
+    FM.OpenTable = function(id) tab = id end
+    local printed = #env.printed
     slash("  UNWATCH   2589  ")
-    H.same(FM.R().watch, { ["2592"] = "m" }, "command is trimmed and case blind")
+    H.eq(env.printed[printed + 1]:find("Available commands", 1, true) ~= nil, true, "unwatch: the help, as any unknown command")
+    slash("watch 2589")
+    H.same(opened, { "2589" }, "watch <ID>: the price watch's dialog of the item")
     slash("watch |cffffffff|Hitem:4306:0:0|h[Silk Cloth]|h|r")
-    H.same(FM.R().watch, { ["2592"] = "m", ["4306"] = "m" }, "watched by link")
+    H.same(opened, { "2589", "4306" }, "watch <link>")
+    slash("watchlist")
+    H.eq(tab, "watch", "watchlist: the marketplace on its Watchlist tab")
+    H.same(FM.R().depth, { ["2589"] = "p" }, "full depth unchanged")
+    H.eq(FM.R().watch, nil, "no R.watch")
 end)
 
-H.test("slash: watch without items changes nothing and says why", function()
+H.test("slash: /fm watch needs exactly one item", function()
     local FM, env, slash = Load()
+    local opened = 0
+    FM.WatchOpen = function() opened = opened + 1 end
     slash("watch")
-    H.same(FM.R().watch, {}, "nothing watched")
-    H.eq(env.printed[#env.printed]:find("Give item links", 1, true) ~= nil, true, "error message")
+    H.eq(env.printed[#env.printed]:find("Wrong number of arguments for 'watch'", 1, true) ~= nil, true, "none: an error")
+    slash("watch 2589 2592")
+    H.eq(env.printed[#env.printed]:find("Wrong number of arguments for 'watch'", 1, true) ~= nil, true, "two: an error")
+    H.eq(opened, 0, "no dialog")
+end)
+
+H.test("slash: the help names the price watch's commands, not the old ones", function()
+    local _, env, slash = Load()
+    slash("help")
+    local text = table.concat(env.printed, "\n")
+    H.eq(text:find("/fm watch <item link or ID>", 1, true) ~= nil, true, "watch <item>")
+    H.eq(text:find("/fm watchlist", 1, true) ~= nil, true, "watchlist")
+    H.eq(text:find("unwatch", 1, true), nil, "no unwatch")
+    H.eq(text:find("full market depth", 1, true), nil, "no depth keeping")
 end)
 
 H.test("slash: on / off switches set exactly their setting", function()

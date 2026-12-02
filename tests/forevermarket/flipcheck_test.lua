@@ -431,7 +431,7 @@ H.test("flip check: the answers to its own searches are logged once per 10 minut
     }
     FM.Hash = function() return "abcd" end
     FM.IsOwnChar = function() return false end
-    FM.AddWatch = function() end
+    FM.KeepDepth = function() end
     FM.FeedAuctionatorItem = function() end
     FM.dataVersion = FM.dataVersion or 0
     local function Records() return select(2, (FM.R().items["105"].s or ""):gsub("s%w+,", "")) end

@@ -10,7 +10,7 @@ local H = require("harness")
 -- Edit boxes keep their text and focus; ClearFocus runs the OnEditFocusLost hooks as the client does
 local function EditBoxes(env)
     local create = env.CreateFrame
-    local boxes = { dropdowns = {}, checks = {} }
+    local boxes = { dropdowns = {}, checks = {}, buttons = {} }
     env.CreateFrame = function(kind, name, parent, template)
         local f = create(kind, name, parent, template)
         f.Text = create() -- a check button's label
@@ -23,6 +23,7 @@ local function EditBoxes(env)
             function f:SetPoint(point, rel, relPoint, x, y) self.point = { point, rel, relPoint, x, y } end
             table.insert(boxes.checks, f)
         end
+        if kind == "Button" then table.insert(boxes.buttons, f) end -- a button keeps its text and OnClick
         if kind == "DropdownButton" then
             -- a dropdown keeps its menu's generator (FRV-126) and whether it is enabled (FRV-253)
             function f:SetupMenu(generator) self.generator = generator end
@@ -91,15 +92,16 @@ local function Type(box, text, key)
     box.scripts[key or "OnEnterPressed"](box)
 end
 
-local function Shown(boxes)
+-- The texts of the first seven boxes (the market's inputs); from, to: other boxes (8-10: the Watchlist section, FRV-145)
+local function Shown(boxes, from, to)
     local texts = {}
-    for i, box in ipairs(boxes) do texts[i] = box:GetText() end
+    for i = from or 1, to or 7 do texts[#texts + 1] = boxes[i]:GetText() end
     return table.concat(texts, " ")
 end
 
 H.test("settings panel: a new install shows 0g 0s 1c, 25%, 2%, 2% per second and 8 hours", function()
     local _, boxes = Load(nil)
-    H.eq(#boxes, 7, "seven boxes")
+    H.eq(#boxes, 10, "ten boxes: seven of the market, three of the Watchlist section (FRV-145)")
     H.eq(Shown(boxes), "0 0 1 25 2 2 8", "the defaults")
 end)
 
@@ -337,4 +339,46 @@ H.test("settings panel: Settings scope offers All characters and This character,
     H.same({ scope[1].IsSelected(scope[1].value), scope[2].IsSelected(scope[2].value) }, { true, false }, "All characters by default")
     local source = io.open("addons/ForeverMarket/ui/SettingsPanel.lua"):read("*a")
     H.eq(source:find("saved per character", 1, true), nil, "the note is gone")
+end)
+
+-- FRV-145: the Watchlist section under the buttons: "Chat line when a watch is met" (on), a new watch's min. units (1)
+-- and change (10 %), the quiet time of every watch (60 min), each in its range; a change plans nothing again; its own
+-- Defaults button resets the four; greyed while the marketplace is off; the page scrolls (a ScrollFrameTemplate whose
+-- scroll child holds it)
+H.test("settings panel: the Watchlist section shows its defaults, clamps, plans nothing again and resets", function()
+    local FM, boxes, plans = Load(nil)
+    H.eq(Shown(boxes, 8, 10), "1 10 60", "min. units 1, change 10, quiet time 60")
+    local chat = CheckOf(boxes, "watchChat")
+    H.eq(chat ~= nil and chat:GetChecked(), true, "the chat line on")
+    Type(boxes[8], "0")
+    H.eq(FM.GetSettings().watchMinUnits, 1, "min. units at least 1")
+    Type(boxes[8], "20")
+    H.eq(FM.GetSettings().watchMinUnits, 20, "min. units 20")
+    Type(boxes[9], "25")
+    H.eq(FM.GetSettings().watchChangePct, 25, "change 25")
+    Type(boxes[10], "0")
+    H.eq(FM.GetSettings().watchQuietMin, 0, "no quiet time")
+    H.eq(plans(), 0, "no plan again: no input of the picks")
+    chat:SetChecked(false) -- the client checks or unchecks before OnClick
+    chat.scripts.OnClick(chat)
+    H.eq(FM.GetSettings().watchChat, false, "the chat line off")
+    local defaults
+    for _, b in ipairs(boxes.buttons) do
+        if b.text == "Defaults" then defaults = b end
+    end
+    H.eq(defaults ~= nil, true, "a Defaults button")
+    defaults.scripts.OnClick(defaults)
+    local s = FM.GetSettings()
+    H.same({ s.watchChat, s.watchMinUnits, s.watchChangePct, s.watchQuietMin }, { true, 1, 10, 60 }, "the four back to their defaults")
+    H.eq(Shown(boxes, 8, 10), "1 10 60", "shown")
+    H.eq(Shown(boxes), "0 0 1 25 2 2 8", "the market's inputs untouched")
+end)
+
+H.test("settings panel: the page scrolls, its content on the scroll child of the canvas", function()
+    local src = assert(io.open("addons/ForeverMarket/ui/SettingsPanel.lua", "r")):read("*a")
+    H.eq(src:find('CreateFrame("ScrollFrame", "ForeverMarketSettingsScroll", page, "ScrollFrameTemplate")', 1, true) ~= nil, true,
+        "Blizzard's scroll frame on the canvas")
+    H.eq(src:find("scroll:SetScrollChild(panel)", 1, true) ~= nil, true, "the content is its scroll child")
+    H.eq(src:find("RegisterCanvasLayoutSubcategory(parentPanel.foreverCategory, page, CHILD_CATEGORY_NAME)", 1, true) ~= nil, true,
+        "Settings shows the canvas")
 end)
