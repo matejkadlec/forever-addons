@@ -231,6 +231,22 @@ H.test("database: Ctrl+Alt+click finds the item: Ctrl and Alt only, the setting 
     H.same({ FM.TableFound() }, { CLOTH, "Wool Cloth" }, "found: its name in the search box, its row lit")
 end)
 
+-- Review round 1 of PR 119: an item hidden by Rarities or Level read as "no prices" when Ctrl+Alt+click found it
+H.test("database: the item a Ctrl+Alt+click found is listed whatever Rarities and Level say; no prices only without data", function()
+    local FM, env = Setup()
+    FM.TableRowsOf("database", "")
+    env.FlushTimers()
+    FM.SetTableRarity("database", 0, false) -- Poor unchecked: the pebble is hidden
+    FM.DatabaseSetLevelRange(50, 60)       -- and every item under level 50
+    H.same(Keys(FM.TableRowsOf("database", "")), { RING }, "the ring alone: its level is not known")
+    env.clock = env.clock + 1
+    FM.DatabaseFind(3000) -- the pebble
+    H.same({ FM.TableFound() }, { PEBBLE, "Shiny Pebble" }, "found")
+    H.same(Keys(FM.TableRowsOf("database")), { PEBBLE }, "listed although Poor and level 1 are hidden")
+    H.eq(Plain(FM.DatabaseEmptyText("shiny pebble", PEBBLE)):find("no prices", 1, true), nil, "an item with data never reads \"no prices\"")
+    H.eq(Plain(FM.DatabaseEmptyText("thunderfury", "19019")):find("no prices for", 1, true) ~= nil, true, "an item without data does")
+end)
+
 H.test("database: the game's modified item click is hooked, after its own handling, with Ctrl+Alt only", function()
     local FM, env = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua" })
     FM.InitializeSavedData()

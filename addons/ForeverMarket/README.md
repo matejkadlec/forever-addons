@@ -1904,7 +1904,8 @@ the tab row, in a group of its own; its tooltip says what it holds.
   the rows, levels, numbers or (for You have) your bags change; typing filters the sorted list (2 ms). The required
   level and vendor price of items the game has not loaded are asked for 25 per frame while the pass runs
 * **Ctrl+Alt+click** on any item opens the marketplace on this tab with the item found: its name in the search box,
-  its row lit and scrolled into view (an item without prices: the empty list says so). Only Ctrl and Alt (with Shift it
+  its row lit and scrolled into view, listed whatever Rarities and Level say until you type in the search box (an item
+  without prices: the empty list says so). Only Ctrl and Alt (with Shift it
   is no find). Where it works: the game's modified item click, `HandleModifiedItemClick` (hooked, after the game's own
   handling): bags, bank and account bank, chat links (`SetItemRef`), the character window's slots, loot, the profession
   window's product, bag AddOns whose buttons use it (Bagnon); the AH's browse list

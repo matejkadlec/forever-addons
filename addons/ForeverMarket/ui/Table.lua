@@ -882,7 +882,9 @@ local function BuildRows(tab, lookup)
     -- there, on rows made once per data change (ignored items are listed too)
     if tab.database then
         local typed = not lookup and (view.search.database or "") or ""
-        return FM.DatabaseTabRows(typed ~= "" and string_lower(typed) or nil, SortState(tab).list, tab.columns, lookup)
+        -- the item a Ctrl+Alt+click found is listed whatever Rarities and Level say (review round 1 of PR 119)
+        return FM.DatabaseTabRows(typed ~= "" and string_lower(typed) or nil, SortState(tab).list, tab.columns, lookup,
+            not lookup and view.found or nil)
     end
     -- Picks with every kind of pick excluded in its filters (FRV-209): no rows and no sections (also not the plan shown
     -- while the new one is made), Render says why

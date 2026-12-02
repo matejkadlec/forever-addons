@@ -158,10 +158,11 @@ FM.On("PLAYERBANKSLOTS_CHANGED", function() haveVersion = haveVersion + 1 end)
 
 local cache = {} -- the filtered and sorted rows: { sig, list }
 
--- What the kept list depends on: the filters, the sort levels and the versions of what they read
-local function Signature(levels, columns)
+-- What the kept list depends on: the filters, the item a Ctrl+Alt+click found, the sort levels and the versions of
+-- what they read
+local function Signature(levels, columns, found)
     local version, nameVersion, infoVersion = FM.DatabaseVersion()
-    local parts = { tostring(level.min), tostring(level.max), tostring(nameVersion), tostring(infoVersion) }
+    local parts = { tostring(level.min), tostring(level.max), tostring(nameVersion), tostring(infoVersion), tostring(found) }
     for q = 0, 5 do parts[#parts + 1] = FM.TableRarityOn("database", q) and "1" or "0" end
     for _, l in ipairs(levels) do
         local col = columns[l.col]
@@ -172,8 +173,10 @@ local function Signature(levels, columns)
     return table.concat(parts, "|")
 end
 
--- Whether a row passes Rarities and Level (an item whose quality or level is not known yet passes)
-local function Passes(row)
+-- Whether a row passes Rarities and Level (an item whose quality or level is not known yet passes); the item a
+-- Ctrl+Alt+click found always does: you asked for it (review round 1 of PR 119: hidden, it read as "no prices")
+local function Passes(row, found)
+    if row.key == found then return true end
     if FM.TableRarityHidden("database", row.key) then return false end
     if type(row.level) == "number" and (row.level < level.min or row.level > level.max) then return false end
     return true
@@ -209,16 +212,17 @@ end
 
 -- The tab's rows (ui/Table.lua BuildRows): every item with data through Rarities and Level, sorted by levels (the
 -- tab's sort), then those whose name holds needle (lower case, nil = all). lookup (a sticky window, FRV-80): the
--- filters without the search, the order does not matter
-function FM.DatabaseTabRows(needle, levels, columns, lookup)
+-- filters without the search, the order does not matter. found: the key a Ctrl+Alt+click found, listed whatever
+-- Rarities and Level say
+function FM.DatabaseTabRows(needle, levels, columns, lookup, found)
     local rows = FM.DatabaseRows()
     levels = levels or {}
     columns = columns or FM.DATABASE_COLUMNS
-    local sig = Signature(levels, columns)
+    local sig = Signature(levels, columns, found)
     if cache.sig ~= sig or cache.rows ~= rows then
         local list = {}
         for _, row in ipairs(rows) do
-            if Passes(row) then list[#list + 1] = row end
+            if Passes(row, found) then list[#list + 1] = row end
         end
         cache.sig, cache.rows, cache.list = sig, rows, Sorted(list, levels, columns)
     end
@@ -305,9 +309,9 @@ function FM.DatabaseFooterNote(short)
     return text .. "  ·  every item with prices  ·  Ctrl+Alt+click an item anywhere to find it here"
 end
 
--- Why the list is empty
+-- Why the list is empty: an item a Ctrl+Alt+click found has no row only when ForeverMarket has no data of it
 function FM.DatabaseEmptyText(needle, found)
-    if found then
+    if found and not (FM.DatabaseRow and FM.DatabaseRow(found)) then
         return "ForeverMarket has no prices for " .. FM.GetName(found) .. " yet: it was never seen on the Auction House."
     end
     if needle then return "No item with prices has that in its name." end
