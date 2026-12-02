@@ -2599,7 +2599,7 @@ FM.PICKS_COUNT_UI = {
         spread = "One pick could take most of the budget. The gold is spread over up to 3 picks while the others earn about half as much per gold or more: no single item decides the plan.",
         most = "A plan has at most 12 picks.",
     },
-    slotsTip = { "Picks count is currently set dynamically.", "Disable dynamic picks count in settings",
+    slotsTip = { "Picks count is currently set dynamically.", "Disable dynamic picks count in settings (Picks tab)",
         "to be able to set it manually." },
 }
 -- The line's and the tooltip's text for a reason code (nil: none to name)
@@ -2702,9 +2702,9 @@ end
 -- The Invest pair's values snapped to the most (FRV-250): a % typed above 100 (999 with Allow picks budget over current
 -- gold) is the most, an amount typed above your gold is your gold; each shows in orange until the next change of its
 -- box, an amount also while it is above your gold now (the plan caps it). FM fields: the file is at Lua's 200 locals
-FM.TABLE_SNAP_LINE = "At most 100% of your gold: tick 'Allow picks budget over current gold' in the settings (" .. FM.SLASH_COMMAND .. " options) for more."
+FM.TABLE_SNAP_LINE = "At most 100% of your gold: tick 'Allow a budget over your gold' on the settings' Picks tab (" .. FM.SLASH_COMMAND .. " options) for more."
 
--- The most an amount set by hand may be: your gold as the plan counts it, nil with Allow picks budget over current gold
+-- The most an amount set by hand may be: your gold as the plan counts it, nil with Allow a budget over your gold
 function FM.TableBudgetGold()
     if not FM.PicksGold or Settings().tablePicksOverGold == true then return nil end
     return math_floor(tonumber((FM.PicksGold(FM.TableFilters("picks").allGold))) or 0)
@@ -2741,14 +2741,14 @@ local function BudgetTooltip(funds, title)
     if not funds then return end
     GameTooltip:AddDoubleLine("Budget", BudgetText(funds), 1, 0.82, 0, 1, 1, 1)
     if funds.mode == "both" then
-        -- both boxes checked (FRV-126): the settings panel's "% + manual invest logic" combined them
-        GameTooltip:AddLine(funds.logic == "either" and "Both checked, Either must apply (settings panel): the plan stays within one of the two budgets, the larger one."
-            or "Both checked, Both must apply (settings panel): the plan stays within both budgets, the smaller one.", 0.6, 0.6, 0.6, true)
+        -- both boxes checked (FRV-126): the settings' Invest logic (tableInvestLogic) combined them
+        GameTooltip:AddLine(funds.logic == "either" and "Both checked, Either must apply (settings, Picks tab): the plan stays within one of the two budgets, the larger one."
+            or "Both checked, Both must apply (settings, Picks tab): the plan stays within both budgets, the smaller one.", 0.6, 0.6, 0.6, true)
     end
     if funds.capped then
-        GameTooltip:AddLine("The amount set is more than your gold: the plan uses your gold. Allow picks budget over current gold (settings panel) lifts the cap.", 1, 0.6, 0.2, true)
+        GameTooltip:AddLine("The amount set is more than your gold: the plan uses your gold. Allow a budget over your gold (settings, Picks tab) lifts the cap.", 1, 0.6, 0.2, true)
     elseif funds.over and funds.budget > funds.cap then
-        GameTooltip:AddLine("Allow picks budget over current gold is on: the plan is sized as if you had this gold.", 1, 0.6, 0.2, true)
+        GameTooltip:AddLine("Allow a budget over your gold is on: the plan is sized as if you had this gold.", 1, 0.6, 0.2, true)
     end
     GameTooltip:AddDoubleLine(funds.all and "Gold of all characters" or "Your gold", Money(funds.gold), 1, 0.82, 0, 1, 1, 1)
     if funds.all then
@@ -3729,7 +3729,7 @@ local function CreateTable()
                     manual.restore = nil
                 elseif not money.Empty(manual) then
                     local value = FM.SettingClamp(spec.amountKey, money.Read(manual))
-                    -- without Allow picks budget over current gold an amount over your gold is your gold (FRV-250)
+                    -- without Allow a budget over your gold an amount over your gold is your gold (FRV-250)
                     local most = value and spec.snaps and FM.TableBudgetGold()
                     w.amountSnapped = nil
                     if most and value > most then value, w.amountSnapped = most, most end
@@ -3763,16 +3763,16 @@ local function CreateTable()
         manualCheck:SetScript("OnClick", function() Toggle("manual") end)
         return w
     end
-    local INVEST_BOTH = " Both boxes checked: the settings panel's \"% + manual invest logic\" combines them (default Both must apply: the plan stays within both, the smaller budget; Either must apply: the larger)."
+    local INVEST_BOTH = " Both boxes checked: Invest under \"When % and amount are both checked\" (settings, Picks tab) combines them (default Both must apply: the plan stays within both, the smaller budget; Either must apply: the larger)."
     f.investPair = Pair({ label = "Invest", after = slots, pair = "invest", pctKey = "tableInvestPct", pctDefault = 90, pctMin = 1,
         PctMax = function() return FM.PicksPctMax and FM.PicksPctMax() or 100 end, amountKey = "tableInvestAmount",
         moneyName = "ForeverMarketPicksInvest", goldDigits = 4, Tip = BudgetTip, snaps = true,
         pctTitle = "Budget: % of your gold",
-        pctTip = "The budget is this share of your gold (checked, the default): 1 to 100 (default 90), 1 to 999 with Allow picks budget over current gold (settings panel). The deposits of the plan's listings are paid from your gold too, so a plan of 100% never needs more than you have. With Gold of all characters (Filters) your gold is that of all your characters." .. INVEST_BOTH .. " Enter or click elsewhere to apply.",
+        pctTip = "The budget is this share of your gold (checked, the default): 1 to 100 (default 90), 1 to 999 with Allow a budget over your gold (settings, Picks tab). The deposits of the plan's listings are paid from your gold too, so a plan of 100% never needs more than you have. With Gold of all characters (Filters) your gold is that of all your characters." .. INVEST_BOTH .. " Enter or click elsewhere to apply.",
         manualTitle = "Budget: set manually",
-        manualTip = "The budget is this amount (checked): the plan is sized for it whatever your gold. Without Allow picks budget over current gold (settings panel) an amount over your gold is capped there (orange), and this tooltip says so." .. INVEST_BOTH .. " Enter or click elsewhere to apply, Esc keeps the saved amount." })
+        manualTip = "The budget is this amount (checked): the plan is sized for it whatever your gold. Without Allow a budget over your gold (settings, Picks tab) an amount over your gold is capped there (orange), and this tooltip says so." .. INVEST_BOTH .. " Enter or click elsewhere to apply, Esc keeps the saved amount." })
     local PROFIT_WHAT = "Minimum profit per item: a pick must earn at least this much on each unit it sells (after the AH cut). %: of what one unit costs you."
-    local PROFIT_BOTH = " Both boxes checked: the settings panel's \"% + manual profit logic\" combines them (default Either must apply: a pick meeting one of them passes, the lower minimum; Both must apply: the higher)."
+    local PROFIT_BOTH = " Both boxes checked: Profit under \"When % and amount are both checked\" (settings, Picks tab) combines them (default Either must apply: a pick meeting one of them passes, the lower minimum; Both must apply: the higher)."
     f.profitPair = Pair({ label = "Profit", after = f.investPair.manualCheck, pair = "profit", pctKey = "tableProfitPct", pctDefault = 10,
         pctMin = 0, PctMax = function() return 999 end, amountKey = "tableProfitAmount", moneyName = "ForeverMarketPicksProfit",
         goldDigits = 3, Tip = ProfitTip,

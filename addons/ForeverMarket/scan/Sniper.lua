@@ -19,6 +19,13 @@ local addonName, FM = ...
 -- While Blizzard shows the Buy page of a sniped commodity, only that item is searched (every search of another
 -- item would empty the page's list), every 2 s; on the Sell page and another item's Buy page sniping pauses.
 -- Setting a snipe looks at the results the client already holds for the item, so a hit needs no new search.
+-- Watched items (FRV-151, trade/Watch.lua) join the round while "Check watched items while the sniper window is open"
+-- (watchLiveCheck) is on and the marketplace is: one per round after the sniped items, the next in the following round
+-- (the round grows by one search); with nothing to snipe one about every 2 s. Not a paused watch, not an item its snipe
+-- searches anyway; an item sold per auction too (nothing is bought: SendSellSearchQuery, as the Sell tab's). They wait
+-- while a hit waits for the wheel, on any Blizzard Buy or Sell page and on its Auctions tab (a search answer replaces
+-- those lists), besides everything that holds the sniper's own searches. scan/Search.lua reads their answers like any
+-- search's (the watch's check, its notification), logged once per 10 minutes per item like a sniped item's.
 -- The server's quotes and answers carry no item, so nothing new starts while an older one could still arrive:
 -- after a purchase that got no quote, after a confirm that got no answer, and while Blizzard's buy window is open
 -- (whose answers are never taken for ours). A quote under what the hit's cheapest units cost is not ours either.
@@ -112,6 +119,7 @@ local MAX_UNANSWERED = 2       -- this many confirms in a row without answer sto
 local MAX_NO_QUOTE = 2         -- this many purchases in a row without a quote stop sniping
 local SAVE_GAP = 600           -- the market log keeps one search record per sniped item per 10 minutes
 local PAIR_GAP = 0.25          -- a binding can send down and up for one wheel step: the up is skipped
+local WATCH_IDLE_GAP = 2       -- with nothing to snipe, a watched item about this often (FRV-151)
 local BUTTON_NAME = "ForeverMarketSnipeBuyButton"
 
 local S = {
@@ -140,7 +148,10 @@ local S = {
     bought = nil,    -- { text, t } of the last purchase, for the banner (FRV-40)
     roundStart = nil, -- GetTime() of the first search of the round running now, and its searches so far
     roundDone = 0,
-    roundTime = nil  -- seconds the last full round over the searchable items took (the banner's "a round takes")
+    roundTime = nil,  -- seconds the last full round over the searchable items took (the banner's "a round takes")
+    watchNext = 1,    -- round robin position in the watched items (FRV-151)
+    watchSent = 0,    -- GetTime() of the last search of a watched item
+    watchAsked = {}   -- [itemID] = GetTime() of the sniper's last search of it as a watched item (its log, below)
 }
 FM.snipeState = S
 
@@ -1200,6 +1211,85 @@ local function CountRound(n)
     end
 end
 
+---------------------------------------------------------------- watched items (FRV-151)
+
+-- The watched items join the round: the setting on and the marketplace on (its watches say nothing while it is off)
+local function WatchChecksOn()
+    return FM.WatchKeys ~= nil and FM.GetSettings().watchLiveCheck ~= false and (not FM.MarketEnabled or FM.MarketEnabled())
+end
+
+-- A watched item the round checks: its watch not paused, and not an item its snipe searches anyway (b: the budget, nil
+-- when there is none yet)
+local function WatchCheckable(key, b)
+    local w = FM.WatchOf and FM.WatchOf(key)
+    if type(w) ~= "table" or w.p then return false end
+    return not (b and FM.IsSniped(key) and Searchable(key, b))
+end
+
+-- How many watched items the round checks (the banner's "also checking 12 watched items"), 0 with the setting off
+local function CountWatches(b)
+    if not WatchChecksOn() then return 0 end
+    local n = 0
+    for _, key in ipairs(FM.WatchKeys()) do
+        if WatchCheckable(key, b) then n = n + 1 end
+    end
+    return n
+end
+
+-- A Blizzard page whose list a search of another item would replace: any Buy or Sell page, its Auctions tab (the
+-- sniper's own pause lets the Buy page of a sniped item be, where it searches that item only)
+local function WatchPageShown()
+    local ah = _G.AuctionHouseFrame
+    if type(ah) ~= "table" then return false end
+    return Shown(ah.CommoditiesBuyFrame) or Shown(ah.ItemBuyFrame) or Shown(ah.CommoditiesSellFrame)
+        or Shown(ah.ItemSellFrame) or Shown(ah.AuctionsFrame)
+end
+
+-- The next watched item to search (round robin), nil when none may go now: a hit waits for the wheel (a search of
+-- another item must never delay or replace it), a Blizzard page is in the way, or none is left. An item the client
+-- does not know yet waits for a later turn (Kind asks for its data)
+local function NextWatch(b)
+    if not WatchChecksOn() or next(S.hits) ~= nil or WatchPageShown() then return nil end
+    local keys = FM.WatchKeys()
+    local n = #keys
+    if n == 0 then return nil end
+    if S.watchNext > n then S.watchNext = 1 end
+    for step = 0, n - 1 do
+        local i = ((S.watchNext - 1 + step) % n) + 1
+        local key = keys[i]
+        if WatchCheckable(key, b) and Kind(key) ~= "unknown" and FM.ItemIDFromKey(key) then
+            S.watchNext = (i % n) + 1
+            return key
+        end
+    end
+    return nil
+end
+
+-- The search of a watched item: a commodity's as the sniper's own, an item sold per auction's as the Sell tab's (its
+-- answer is an item search, which scan/Search.lua reads; the sniper only ends its wait)
+local function SendWatchSearch(key)
+    local now = GetTime()
+    S.lastSent, S.watchSent = now, now
+    local itemID, sent = FM.SearchSend(key, "sniper", Kind(key) == "item" and "i" or nil)
+    if itemID then
+        S.waiting = { itemID = itemID, key = key, sent = sent, watch = true }
+        S.watchAsked[itemID] = now
+    end
+end
+
+-- The answer to the sniper's own search of a watched item is coming: its log is kept once per 10 minutes, as a sniped
+-- item's (an item keeps 40 search records)
+local function AskedAsWatch(key)
+    local itemID = FM.ItemIDFromKey(key)
+    local t = itemID and S.watchAsked[itemID]
+    return t ~= nil and GetTime() - t <= RESULT_TIMEOUT + 1
+end
+
+-- "12 watched items" / "1 watched item"
+local function WatchedText(n)
+    return string_format("%d watched item%s", n, n == 1 and "" or "s")
+end
+
 local function ExpireHits()
     local now = GetTime()
     local changed = false
@@ -1232,18 +1322,32 @@ local function Tick()
     if ah.IsThrottledMessageSystemReady and not ah.IsThrottledMessageSystemReady() then return end
     local b = Budget(true)
     if not b then return end
+    local n = not pageItem and CountSearchable(b) or 0
     -- the Sell tab's search takes this slot when the sniper has nothing to search, or once it waited its turn (FRV-50)
-    if FM.SearchRequestTurn(not pageItem and CountSearchable(b) == 0) then return end
-    local key
+    if FM.SearchRequestTurn(not pageItem and n == 0) then return end
+    local key, watch
     if pageItem then
+        -- the Buy page keeps its item's results: no watched item is searched there (FRV-151)
         local pageKey = tostring(pageItem)
         if Searchable(pageKey, b) then key = pageKey end
         S.roundStart, S.roundTime = nil, nil -- one item only: no round of the list
+    elseif n == 0 then
+        -- nothing to snipe: a watched item about every 2 s (FRV-151)
+        S.roundStart, S.roundTime = nil, nil
+        if now - S.watchSent >= WATCH_IDLE_GAP then watch = NextWatch(b) end
     else
-        key = NextKey(b)
-        if key then CountRound(CountSearchable(b)) end
+        -- one watched item per round, once the round's sniped items are searched: the round grows by one search, the
+        -- snipes keep their pace (FRV-151); a turn no watched item may take goes to the next snipe
+        local size = n + (CountWatches(b) > 0 and 1 or 0)
+        if size > n and S.roundStart and S.roundDone == n then watch = NextWatch(b) end
+        if not watch then key = NextKey(b) end
+        if watch or key then CountRound(size) end
     end
-    if key then SendSearch(key) end
+    if watch then
+        SendWatchSearch(watch)
+    elseif key then
+        SendSearch(key)
+    end
 end
 
 local function SafeTick()
@@ -1320,16 +1424,17 @@ Evaluate = function(itemID)
     Refresh()
 end
 
--- Search.lua asks before it logs a search: while sniping, a sniped item is logged once per 10 minutes
+-- Search.lua asks before it logs a search: while sniping, a sniped item is logged once per 10 minutes, and so is the
+-- answer to the sniper's own search of a watched item (FRV-151)
 function FM.SnipeSkipCapture(key)
-    if not S.active or not FM.IsSniped(key) then return false end
+    if not S.active or not (FM.IsSniped(key) or AskedAsWatch(key)) then return false end
     local last = S.lastSave[key]
     return last ~= nil and GetTime() - last < SAVE_GAP
 end
 
 -- Search.lua logged a search of this item
 function FM.SnipeCaptured(key)
-    if S.active and FM.IsSniped(key) then S.lastSave[key] = GetTime() end
+    if S.active and (FM.IsSniped(key) or AskedAsWatch(key)) then S.lastSave[key] = GetTime() end
 end
 
 FM.On("COMMODITY_SEARCH_RESULTS_UPDATED", function(itemID)
@@ -1345,6 +1450,7 @@ FM.On("ITEM_SEARCH_RESULTS_UPDATED", function(itemKey)
     local itemID = itemKey.itemID
     if not IsNumber(itemID) or itemID ~= waiting.itemID then return end
     S.waiting = nil
+    if waiting.watch then return end -- a watched item sold per auction (FRV-151): scan/Search.lua reads its answer
     if S.kind[waiting.key] ~= "item" then
         S.kind[waiting.key] = "item"
         FM.PrintError("Failed to snipe " .. Name(waiting.key) .. ": the AH sells it per auction, only stackable items (commodities) can be sniped.")
@@ -1700,9 +1806,9 @@ local function OnBlocked(forbidden, blockedAddon, functionName)
         Release(buy.budget, buy.key, buy.reserved, buy.qty)
         buy.reserved = nil
         FM.GetSettings().snipeConfirmClick = true
-        -- the settings panel's option shows it, and switches it off again (FRV-45)
-        FM.Print("The game wants a click to confirm purchases: the next wheel step confirms. Options -> AddOns -> Marketplace:",
-            "Sniper: confirm every purchase with a second wheel step")
+        -- the settings page's option shows it, and switches it off again (FRV-45; its Sniper tab since FRV-255)
+        FM.Print("The game wants a click to confirm purchases: the next wheel step confirms. Options -> AddOns -> Marketplace -> Sniper:",
+            "Confirm every purchase with a second wheel step")
         EnterClick(buy)
         return
     end
@@ -1852,6 +1958,7 @@ function FM.SnipeStart()
     S.noQuote = 0
     S.waiting = nil
     S.lastSent = 0
+    S.watchSent = 0
     S.roundStart, S.roundTime = nil, nil
     Budget(true)
     SetBindings(true)
@@ -1911,7 +2018,9 @@ function FM.SnipeStatus()
     -- away from the AH a stop does not matter: opening the window there starts sniping again (FM.SnipeStart)
     if not FM.ahOpen then return "Open the Auction House to snipe items.", "idle" end
     if S.halted then return "Stopped: " .. S.halted .. ".", "stopped" end
-    if #list == 0 then return "Add an item to start sniping.", "idle" end
+    -- the watched items the round checks (FRV-151): with them an empty list still searches
+    local watching = S.active and CountWatches(Budget(false)) or 0
+    if #list == 0 and watching == 0 then return "Add an item to start sniping.", "idle" end
     if InCombatLockdown() then return "Paused in combat.", "paused" end
     local buy = S.buy
     if buy then
@@ -1939,6 +2048,11 @@ function FM.SnipeStatus()
     elseif page == "buy" then
         return "Paused while the AH shows the Buy page of an item you don't snipe. Go back to the item list.", "paused"
     end
+    if #list == 0 then
+        -- only watched items (FRV-151): they wait on any Blizzard page, the Auctions tab too
+        if WatchPageShown() then return "Paused while the AH shows one of its pages. Go back to the item list.", "paused" end
+        return "Checking " .. WatchedText(watching), "sniping"
+    end
     local b = Budget(false)
     if b then
         local any = false
@@ -1960,7 +2074,11 @@ function FM.SnipeStatus()
                     break
                 end
             end
-            if not waits and paused then
+            -- the watched items are checked all the same (FRV-151)
+            local also = watching > 0 and ("  ·  checking " .. WatchedText(watching)) or ""
+            if not waits and watching > 0 then
+                return "Checking " .. WatchedText(watching) .. "  ·  no sniped item to search (paused, done or not a commodity)", "sniping"
+            elseif not waits and paused then
                 return "Every item is paused, done (its number bought) or cannot be sniped. Resume one or add another.", "idle"
             elseif not waits then
                 return "Every item is done (its number bought) or cannot be sniped. Refresh a done item to buy its number again, or add another.", "idle"
@@ -1968,9 +2086,9 @@ function FM.SnipeStatus()
             local remaining, cap = Allowance(b)
             if remaining > 0 then
                 return string_format("Your gold is down to what the budget keeps (%s). Sniping waits until you have more.",
-                    FM.FormatMoney(math_max(0, b.base - cap))), "stopped"
+                    FM.FormatMoney(math_max(0, b.base - cap))) .. also, "stopped"
             end
-            return "The budget is spent. Sniping waits for the daily reset or a refresh of the budget.", "stopped"
+            return "The budget is spent. Sniping waits for the daily reset or a refresh of the budget." .. also, "stopped"
         end
         for _, key in ipairs(list) do
             local seen = S.seen[key]
@@ -1990,8 +2108,9 @@ function FM.SnipeStatus()
     end
     -- what runs: how many items are searched in turn, and how long a round over them took last time
     local n = b and CountSearchable(b) or #list
-    return string_format("Sniping %d item%s%s", n, n == 1 and "" or "s", S.roundTime
-        and string_format("  ·  a round takes about %d s", math_max(1, math_floor(S.roundTime + 0.5))) or " ..."), "sniping"
+    return string_format("Sniping %d item%s%s%s", n, n == 1 and "" or "s", S.roundTime
+        and string_format("  ·  a round takes about %d s", math_max(1, math_floor(S.roundTime + 0.5))) or " ...",
+        watching > 0 and ("  ·  also checking " .. WatchedText(watching)) or ""), "sniping"
 end
 
 -- Sniping stopped by itself (the game blocked it, the server did not answer): the banner's "Try again" starts it

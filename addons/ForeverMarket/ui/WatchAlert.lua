@@ -13,7 +13,7 @@ local _, FM = ...
 --     (Blizzard_TimeManager), which is neither the sniper's ping nor its coin
 --   * The flash: FlashClientIcon() (docs/forever-api-notes.md), the taskbar icon flashes while the game is in the
 --     background (a deep scan at the AH can trip a watch then)
--- Each is a setting of the Watchlist section (watchText, watchSound, watchFlash), read when it shows.
+-- Each is a setting of the settings page's Watchlist tab (watchText, watchSound, watchFlash), read when it shows.
 
 local type = type
 local pairs = pairs

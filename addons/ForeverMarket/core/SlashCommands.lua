@@ -2,6 +2,7 @@ local _, FM = ...
 
 local print = print
 local pairs = pairs
+local ipairs = ipairs
 local type = type
 local string_format = string.format
 local string_lower = string.lower
@@ -15,33 +16,39 @@ local function PrintHelpLine(subcommand, description)
     print(string_format("  %s%s %s- %s|r", ORANGE, command, YELLOW, description))
 end
 
+-- The help of /fm, one { subcommand, description } per line: /fm help prints it, the settings page's About tab lists it
+-- (FRV-255)
+FM.HELP_LINES = {
+    { "", "Open or close the marketplace" },
+    { "on", "Turn the marketplace and the sniper on" },
+    { "off", "Turn the marketplace and the sniper off (the scans, logs and tooltips go on)" },
+    { "market <on|off>", "Turn the marketplace on or off: the market table and its plan" },
+    { "sniper <on|off>", "Turn the sniper on or off: its window and its searches" },
+    { "snipe", "Open or close the snipe window (sniping runs while it is open at the AH)" },
+    { "upgrades", "Open the marketplace on Upgrades: gear on the AH that beats what you wear (needs Pawn)" },
+    { "watch <item link or ID>", "Watch an item's price: its price watch (or right-click a row > Watch item price...)" },
+    { "watchlist", "Open the marketplace on the Watchlist: your price watches" },
+    { "status", "What is stored, last scans" },
+    { "scan", "Deep scan now (AH open, once per 15 min)" },
+    { "scanlog [n]", "The last deep scan attempts (10 without n): what the AH was busy with and what came back" },
+    { "exclude / include <item links or IDs>", "Ignore items in the marketplace and its picks (or right-click a row > Ignore this item)" },
+    { "excluded", "List ignored items" },
+    { "chars", "Your characters on this realm and faction: gold, last seen, saved bags, bank and mailbox" },
+    { "forget <name>", "Forget a deleted, renamed or moved character (its logs stay)" },
+    { "item <item link or ID>", "Market summary of one item (and your crafts of it) and its history window" },
+    { "held", "What the Profit tab's \"Held from the AH\" is made of, now and in its last readings" },
+    { "tooltip <on|off>", "Show auction house pricing on item tooltips" },
+    { "autoscan <on|off>", "Deep scan when the AH opens" },
+    { "rescan <on|off>", "Deep scan again every 15 min while the AH is open" },
+    { "auctionator <on|off>", "Feed Auctionator from Forever Marketplace" },
+    { "options", "Open the settings panel" },
+    { "wipe confirm", "Delete all market data of this realm and faction" },
+    { "help", "This list" },
+}
+
 local function PrintHelp()
     FM.Print("Available commands:")
-    PrintHelpLine("", "Open or close the marketplace")
-    PrintHelpLine("on", "Turn the marketplace and the sniper on")
-    PrintHelpLine("off", "Turn the marketplace and the sniper off (the scans, logs and tooltips go on)")
-    PrintHelpLine("market <on|off>", "Turn the marketplace on or off: the market table and its plan")
-    PrintHelpLine("sniper <on|off>", "Turn the sniper on or off: its window and its searches")
-    PrintHelpLine("snipe", "Open or close the snipe window (sniping runs while it is open at the AH)")
-    PrintHelpLine("upgrades", "Open the marketplace on Upgrades: gear on the AH that beats what you wear (needs Pawn)")
-    PrintHelpLine("watch <item link or ID>", "Watch an item's price: its price watch (or right-click a row > Watch item price...)")
-    PrintHelpLine("watchlist", "Open the marketplace on the Watchlist: your price watches")
-    PrintHelpLine("status", "What is stored, last scans")
-    PrintHelpLine("scan", "Deep scan now (AH open, once per 15 min)")
-    PrintHelpLine("scanlog [n]", "The last deep scan attempts (10 without n): what the AH was busy with and what came back")
-    PrintHelpLine("exclude / include <item links or IDs>", "Ignore items in the marketplace and its picks (or right-click a row > Ignore this item)")
-    PrintHelpLine("excluded", "List ignored items")
-    PrintHelpLine("chars", "Your characters on this realm and faction: gold, last seen, saved bags, bank and mailbox")
-    PrintHelpLine("forget <name>", "Forget a deleted, renamed or moved character (its logs stay)")
-    PrintHelpLine("item <item link or ID>", "Market summary of one item (and your crafts of it) and its history window")
-    PrintHelpLine("held", "What the Profit tab's \"Held from the AH\" is made of, now and in its last readings")
-    PrintHelpLine("tooltip <on|off>", "Show auction house pricing on item tooltips")
-    PrintHelpLine("autoscan <on|off>", "Deep scan when the AH opens")
-    PrintHelpLine("rescan <on|off>", "Deep scan again every 15 min while the AH is open")
-    PrintHelpLine("auctionator <on|off>", "Feed Auctionator from Forever Marketplace")
-    PrintHelpLine("options", "Open the settings panel")
-    PrintHelpLine("wipe confirm", "Delete all market data of this realm and faction")
-    PrintHelpLine("help", "This list")
+    for _, line in ipairs(FM.HELP_LINES) do PrintHelpLine(line[1], line[2]) end
 end
 
 -- The two parts on or off (FRV-253): /fm on and /fm off switch both, /fm market and /fm sniper one, without a reload

@@ -68,6 +68,7 @@ The AddOn inventory is in the root guide. ForeverMarket, ForeverCraftQueue, Fore
 - Child options are greyed out while the AddOn is disabled
 - Implement `panel.OnRefresh` and `panel.OnDefault` (called by the Settings panel's "Restore All Defaults")
 - Canvas pages get no Blizzard `Defaults` button; panels with more than the enable checkbox add their own `Defaults` button (top right)
+- The exception: ForeverMarket's page `Marketplace` has tabs (1.85, FRV-255: General, Marketplace, Picks, Sniper, Watchlist, About; Blizzard's `PanelTopTabButtonTemplate`, one `ScrollFrameTemplate` per tab), the same header on every tab (the title with the version, the description, `Defaults` and its "Settings scope" at the top right) and, on each tab, groups in bordered boxes with a gold header; short labels with the explanation in the tooltip, sliders for percentages and hours. Its "Enable marketplace" and "Enable sniper" (two parts, no single enable checkbox) sit in the General tab's first group ([`ForeverMarket/AGENTS.md`](ForeverMarket/AGENTS.md), Settings panel)
 
 ---
 

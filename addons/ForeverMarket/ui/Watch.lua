@@ -3,7 +3,8 @@ local _, FM = ...
 -- The price watch on the screen (FRV-145, FRV-146; the logic is trade/Watch.lua):
 --   * the dialog "Price watch: <item>" (FM.WatchOpen), built like the Filters dialog (ui/Filters.lua): Drops to, Rises
 --     to (each with gold, silver and copper boxes and "usual" / "break-even", which fill them), Changes by (percent,
---     up or down, "and at least"), Min. units, then Save, Remove watch and Pause. One dialog: another item replaces the
+--     up or down, "and at least"), Under usual (percent), Cheapest of (days), Listed again (FRV-150: no price to type,
+--     each with a grey note of the price it is about now), Min. units, then Save, Remove watch and Pause. One dialog: another item replaces the
 --     one shown; Esc closes it. Opened from the row menu of every tab ("Watch item price..." / "Edit price watch..."),
 --     the item history's button (FRV-148) and by /fm watch <item>. "Snipe at 2s 50c" at its right end puts the Drops
 --     to price into the sniper (FRV-149, FM.WatchSnipe), as the row menu's entry of the same name does
@@ -191,6 +192,10 @@ local DROP_TIP = "Met when at least Min. units of others are listed at or under 
 local RISE_TIP = "Met when fewer than Min. units of others are listed under this price, also when nobody else lists the item. It notifies once; then it stays met and silent until a later check finds the price 3% under it."
 local CHANGE_TIP = "Met when the price moved this many percent from the price at the last notification (the first time: the price when you saved the watch), in the direction chosen; with \"and at least\" also by that much. Each notification moves the reference to the price then, so a steady slide notifies once per step."
 local UNITS_TIP = "The price that counts is that of the Nth cheapest unit of others: with 20, a single cheap unit does not trip Drops to. Your own auctions never count."
+-- the conditions that follow the market by themselves (FRV-150)
+local DIP_TIP = "A dip, as the Flip tab calls it: met when the market is at least this many percent under the item's usual price, the one the Flip tab uses (the lower of the median robust price of the last 72 hours and of the 8 days before today; an item needs 24 scans for it). The Flip tab's test decides: the price where a few units of others wait (one cheap unit is no dip), not under usual for over a day already, no flood of listings, a price that does not swing; the price that counts (Min. units) must be under it too. It moves with the usual price: no price to type. 25% (the default) is the depth the Flip tab calls a dip. It notifies once; then it stays met and silent until a later check finds the price 3% above the dip price."
+local LOW_TIP = "Met when the price is at or under the lowest price of others of these days: today and the days before it (scans, feed snapshots, daily rollups and your searches of the item; the data being checked left out). An item with fewer days of data uses the days it has; 1 is today alone. It notifies once; then it stays met and silent until a later check finds the price 3% above that low."
+local AGAIN_TIP = "For an item nobody else lists: met when others list it again (at least Min. units of them) after a check found none. It notifies once, and again only after the item was gone and came back."
 
 local function SavePosition(w)
     local left, top = w:GetLeft(), w:GetTop()
@@ -230,8 +235,40 @@ local function ReadSpec(w)
         if not spec.c or spec.c <= 0 then return nil, "Enter the percent of Changes by." end
         spec.cm = w.change.money.Read()
     end
-    if not (spec.d or spec.u or spec.c) then return nil, "Check at least one condition." end
+    if w.dip.check:GetChecked() then
+        spec.b = tonumber(w.dip.box:GetText() or "")
+        local range = FM.WATCH_RANGE.b
+        if not spec.b or spec.b < range[1] or spec.b > range[2] then return nil, "Under usual: enter 1 to 99 percent." end
+    end
+    if w.low.check:GetChecked() then
+        spec.y = tonumber(w.low.box:GetText() or "")
+        local range = FM.WATCH_RANGE.y
+        if not spec.y or spec.y < range[1] or spec.y > range[2] then return nil, "Cheapest of: enter 1 to 60 days." end
+    end
+    if w.again.check:GetChecked() then spec.a = true end
+    if not (spec.d or spec.u or spec.c or spec.b or spec.y or spec.a) then return nil, "Check at least one condition." end
     return spec
+end
+
+-- The grey notes of the conditions without a price (FRV-150): the price each is about now, from the boxes as typed.
+-- Under usual names the dip price, not a price that meets it alone: the Flip tab's dip test decides (the price where a
+-- few units wait, a fresh dip, no flood, a steady price), so the last check's reason it saw no dip follows
+local function MarketNotes(w, now)
+    local pct = tonumber(w.dip.box:GetText() or "")
+    local usual = FM.WatchUsual and FM.WatchUsual(w.key, now)
+    if not usual then
+        w.dip.note:SetText("no usual price yet: it needs 24 scans of the item")
+    elseif pct and pct > 0 and pct < 100 then
+        local watch = FM.WatchOf(w.key)
+        local why = watch and watch.b and watch.dw
+        w.dip.note:SetText("Flip's usual " .. FM.WatchMoney(usual) .. ": a dip at " .. FM.WatchMoney(usual * (1 - pct / 100))
+            .. " or less where a few units wait" .. (why and (" (now no dip: " .. why .. ")") or ""))
+    else
+        w.dip.note:SetText("Flip's usual " .. FM.WatchMoney(usual))
+    end
+    local days = tonumber(w.low.box:GetText() or "")
+    local low = days and days >= 1 and FM.WatchLow and FM.WatchLow(w.key, days, now + 60, now) or nil
+    w.low.note:SetText(low and ("their low " .. FM.WatchMoney(low)) or "no prices of those days yet")
 end
 
 local function Refresh(w)
@@ -243,6 +280,7 @@ local function Refresh(w)
     local now = FM.Now()
     local info, usual = FM.WatchInfoText(key, now)
     w.info:SetText(info)
+    MarketNotes(w, now)
     local breakEven = FM.PriceBreakEven and FM.PriceBreakEven(key)
     for _, row in ipairs({ w.drop, w.rise }) do
         row.usual:SetEnabled(usual ~= nil)
@@ -290,7 +328,39 @@ local function Fill(w)
     w.change.money.Write(watch and watch.cm)
     w.dir = watch and watch.cd or "both"
     if w.change.dd.GenerateMenu then w.change.dd:GenerateMenu() end
+    -- the conditions without a price (FRV-150): off for a new watch, their boxes at the defaults
+    w.dip.check:SetChecked(watch ~= nil and watch.b ~= nil)
+    w.dip.box:SetText(tostring(watch and watch.b or FM.WATCH_DIP_PCT))
+    w.low.check:SetChecked(watch ~= nil and watch.y ~= nil)
+    w.low.box:SetText(tostring(watch and watch.y or FM.WATCH_LOW_DAYS))
+    w.again.check:SetChecked(watch ~= nil and watch.a == true)
     w.units:SetText(tostring(watch and watch.n or s.watchMinUnits or 1))
+end
+
+-- A condition without a price (FRV-150): its checkbox, a box of digits with its unit after it (digits nil: no box) and
+-- a grey note right of them
+local function MarketRow(w, label, y, digits, unit, tip)
+    local row = { check = FM.TextCheck(w, label) }
+    row.check.label:SetPoint("LEFT", w, "TOPLEFT", PAD, y)
+    Tip(row.check, label, tip)
+    local anchor = row.check -- the checkbox sits right of its text (FM.TextCheck): a note without a box starts after it
+    if digits then
+        row.box = FM.NumberBox(w, digits)
+        row.box:SetPoint("LEFT", w, "TOPLEFT", BOX_X, y)
+        row.box:SetScript("OnEscapePressed", function() w:Hide() end)
+        row.box:HookScript("OnTextChanged", function() if w.key and w.dip and w.low then MarketNotes(w, FM.Now()) end end)
+        Tip(row.box, label, tip)
+        CheckOnInput({ row.box }, row.check)
+        row.unit = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        row.unit:SetPoint("LEFT", row.box, "RIGHT", 2, 0)
+        row.unit:SetText(unit)
+        anchor = row.unit
+    end
+    row.note = w:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    row.note:SetPoint("LEFT", anchor, "RIGHT", 12, 0)
+    row.note:SetPoint("RIGHT", w, "RIGHT", -PAD, 0)
+    row.note:SetJustifyH("LEFT")
+    return row
 end
 
 local function Save(w)
@@ -319,7 +389,7 @@ local function Create()
     local w = CreateFrame("Frame", NAME, UIParent, "TooltipBackdropTemplate")
     w:Hide()
     dialog = w
-    w:SetSize(WIDTH, 238)
+    w:SetSize(WIDTH, 328) -- 238 until FRV-150's three rows
     w:SetMovable(true)
     w:EnableMouse(true)
     w:SetClampedToScreen(true)
@@ -394,12 +464,18 @@ local function Create()
     CheckOnInput(change.money.boxes, change.check)
     w.change = change
 
+    -- Under usual [25] %, Cheapest of [7] days, Listed again (FRV-150), each with what it is met at now
+    w.dip = MarketRow(w, "Under usual", -156, 2, "%", DIP_TIP)
+    w.low = MarketRow(w, "Cheapest of", -186, 2, "days", LOW_TIP)
+    w.again = MarketRow(w, "Listed again", -216, nil, nil, AGAIN_TIP)
+    w.again.note:SetText("when others list it again after none were")
+
     -- Min. units [  1]  the price of the cheapest unit of others
     local unitsLabel = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    unitsLabel:SetPoint("LEFT", w, "TOPLEFT", PAD, -160)
+    unitsLabel:SetPoint("LEFT", w, "TOPLEFT", PAD, -250)
     unitsLabel:SetText("Min. units")
     w.units = FM.NumberBox(w, 3)
-    w.units:SetPoint("LEFT", w, "TOPLEFT", BOX_X, -160)
+    w.units:SetPoint("LEFT", w, "TOPLEFT", BOX_X, -250)
     w.units:SetScript("OnEscapePressed", function() w:Hide() end)
     w.units:HookScript("OnTextChanged", function() Refresh(w) end)
     Tip(w.units, "Min. units", UNITS_TIP)
@@ -408,7 +484,7 @@ local function Create()
 
     -- a missing value, the limit, or the watch's state now
     w.note = w:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    w.note:SetPoint("TOPLEFT", w, "TOPLEFT", PAD, -182)
+    w.note:SetPoint("TOPLEFT", w, "TOPLEFT", PAD, -272)
     w.note:SetPoint("RIGHT", w, "RIGHT", -PAD, 0)
     w.note:SetJustifyH("LEFT")
 
@@ -642,6 +718,11 @@ function FM.WatchTooltipLines(row, Header, Line)
         end
     end
     if w.c and tonumber(w.ref) then Line("Changes from", FM.WatchMoney(w.ref)) end
+    -- the conditions that follow the market (FRV-150): the usual price and the low of the last check
+    local dip = FM.WatchDipPrice and FM.WatchDipPrice(w)
+    if w.b and dip then Line("Flip's usual", FM.WatchMoney(w.us) .. GREY .. "  (dip at " .. FM.WatchMoney(dip) .. ")|r") end
+    if w.b and w.dw then Line("No dip", w.dw) end
+    if w.y and tonumber(w.lo) then Line("Low of " .. w.y .. (w.y == 1 and " day" or " days"), FM.WatchMoney(w.lo)) end
 end
 
 -- The tab's tooltip

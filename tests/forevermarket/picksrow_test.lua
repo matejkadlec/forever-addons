@@ -204,7 +204,7 @@ H.test("picks row: a % or an amount snapped to the most shows in orange until th
     s.tableInvestPct, invest.pctSnapped = 100, 100
     H.eq(FM.TableBudgetSnapped(invest, "pct"), true, "150 typed: 100 in orange")
     H.same({ FM.TableBudgetColor(invest, "pct") }, ORANGE, "the orange of the AddOns' warnings")
-    H.eq(FM.TABLE_SNAP_LINE, "At most 100% of your gold: tick 'Allow picks budget over current gold' in the settings (/fm options) for more.",
+    H.eq(FM.TABLE_SNAP_LINE, "At most 100% of your gold: tick 'Allow a budget over your gold' on the settings' Picks tab (/fm options) for more.",
         "the tooltip's line")
     -- the next change: 95 typed, nothing snapped
     s.tableInvestPct, invest.pctSnapped = 95, nil

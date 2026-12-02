@@ -335,10 +335,12 @@ local function CaptureItem(itemKey)
         end
     end
     for key, rows in pairs(byKey) do
-        -- the answer to the flip check's own search is logged once per 10 minutes (review round 5)
-        if not (FM.FlipCheckSkipSave and FM.FlipCheckSkipSave(key)) then
+        -- the answer to the flip check's own search is logged once per 10 minutes (review round 5), so is the sniper's
+        -- search of a watched item sold per auction (FRV-151)
+        if not ((FM.FlipCheckSkipSave and FM.FlipCheckSkipSave(key)) or (FM.SnipeSkipCapture and FM.SnipeSkipCapture(key))) then
             Save(key, "i", rows, full)
             if FM.FlipCheckSaved then FM.FlipCheckSaved(key) end
+            if FM.SnipeCaptured then FM.SnipeCaptured(key) end
         end
         Live(key, rows, full, "i")
     end

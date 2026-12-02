@@ -22,7 +22,7 @@ local _, FM = ...
 --     counts 8 / (8 + the hours it takes)
 --   * one plan for a budget: "Picks [Y] Invest [X] % [ ] | [g] [s] [c] [ ] Profit [P] % [ ] | [g] [s] [c] [ ]" (1.20;
 --     1.35, FRV-95: Y = its picks at most, default 3; the budget X % of your gold, default 90 and at most 100 (90 until
---     1.75, FRV-250), or an amount set by hand, capped at your gold unless "Allow picks budget over current gold"
+--     1.75, FRV-250), or an amount set by hand, capped at your gold unless "Allow a budget over your gold"
 --     (settings panel; % up to 999 then), or both (1.42, FRV-126: the smaller by default, a setting); with "Gold of all characters" (FRV-36) your
 --     gold counts your other characters' as last recorded). Picks are chosen greedily, each
 --     gets a fair share of the budget that is left (left / picks still open), so what one does not use goes to the
@@ -92,7 +92,7 @@ local table_concat = table.concat
 local AH_CUT = 0.05
 local PCT_MAX = 100             -- the highest "[X] %": all your gold (FRV-250; 90 until 1.75, the rest kept for the
                                 -- deposits, which every pick now counts against your gold, Evaluate)...
-local OVER_PCT_MAX = 999        -- ...and with "Allow picks budget over current gold" (FRV-95)
+local OVER_PCT_MAX = 999        -- ...and with "Allow a budget over your gold" (FRV-95)
 local PICK_SLOTS = 3            -- default "across [Y] picks": the plan has up to this many picks
 local PROFIT_PCT = 10           -- "Profit [P] %" (FRV-126): a pick earns at least 10% of a unit's cost per item...
 local PROFIT_AMOUNT = 10        -- ...or, its amount checked, 10c (the defaults; 10c and 3% were built in before)
@@ -2721,7 +2721,7 @@ local function Evaluate(c)
     P.tried = nil
     local pick, reason = EvaluateKind(c)
     if not pick then return pick, reason end
-    -- the deposit of its listing (FRV-250): without "Allow picks budget over current gold" what a pick buys and its
+    -- the deposit of its listing (FRV-250): without "Allow a budget over your gold" what a pick buys and its
     -- deposit fit in the gold the plan has left (P.goldLeft: your gold less what the picks before it buy and their
     -- deposits; less too what your set picks still to come need with their deposits, P.goldAhead, review round 2 of
     -- PR 108), so a plan of 100% never needs more gold than you have when you post. A pick over it is judged again with
@@ -3044,7 +3044,7 @@ function FM.PicksGold(all)
 end
 
 -- The highest "[X] %" of the Picks row (FRV-95, FRV-250): 100 (your whole gold; the plan keeps the deposits of its
--- listings within it, Evaluate), 999 with "Allow picks budget over current gold" (settings panel)
+-- listings within it, Evaluate), 999 with "Allow a budget over your gold" (settings panel)
 function FM.PicksPctMax(s)
     s = s or FM.GetSettings()
     return s.tablePicksOverGold == true and OVER_PCT_MAX or PCT_MAX
@@ -3052,7 +3052,7 @@ end
 
 -- The plan's budget of this gold (FRV-95, FRV-126): X % of it ("%" checked, tableInvestPctOn, the default:
 -- tableInvestPct, at most FM.PicksPctMax, an older X above it counts as the most), the amount set by hand ("[g] [s]
--- [c]" checked: tableInvestManual, tableInvestAmount in copper, which without "Allow picks budget over current gold" is
+-- [c]" checked: tableInvestManual, tableInvestAmount in copper, which without "Allow a budget over your gold" is
 -- capped at the gold, FRV-250; at 90% of it until 1.75), or both: tableInvestLogic "both" (the default) stays within
 -- both budgets (the smaller one), "either" within one of them (the larger). Settings saved before FRV-126 have no
 -- tableInvestPctOn: the % then counts when the amount is not checked. Returns { budget, gold, mode = "pct" | "manual"
@@ -3617,7 +3617,7 @@ local function StartPass(ctx)
     P.budget = funds.budget
     P.budgetLeft = P.budget
     -- the gold the plan's purchases and its listings' deposits fit in (FRV-250): your gold (all your characters' with
-    -- Gold of all characters), or no limit with "Allow picks budget over current gold" (the plan is sized as if you
+    -- Gold of all characters), or no limit with "Allow a budget over your gold" (the plan is sized as if you
     -- had the budget)
     P.goldLeft = funds.over and math.huge or math_max(0, tonumber(funds.gold) or tonumber(gold) or 0)
     P.goldAhead = 0 -- what your set picks still to come need with their deposits (Step sets it, review round 2 of PR 108)

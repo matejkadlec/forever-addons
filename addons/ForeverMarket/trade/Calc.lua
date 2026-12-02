@@ -732,7 +732,9 @@ local DAY0 = time({ year = 2020, month = 1, day = 1, hour = 0 }) -- local days, 
 local function DayOf(seconds)
     return math_floor((seconds - DAY0) / 86400)
 end
-FM.UsualDay = DayOf -- the day the usual price's window moves on (the Database tab's pass follows it, FRV-77)
+-- the day the usual price's window moves on (the Database tab's pass follows it, FRV-77); the price watch's "Cheapest
+-- of the last N days" counts the same days (FRV-150, trade/Watch.lua)
+FM.UsualDay = DayOf
 
 local function Median(list)
     if #list == 0 then return nil end
@@ -894,6 +896,24 @@ local function RobustNow(ladder, listed)
     return ladder[#ladder][1]
 end
 
+-- The dip test (FRV-135, FRV-279's gates): the market itself under the usual price U, its robust price now at most
+-- depth x U, and (unless any: an amount you set) a fresh dip, no flood and a steady price. Returns the robust price,
+-- or nil and why it is no dip (nil when the price is not under depth x U); the robust price is the third value either
+-- way. One test for the Flip tab (depth FLIP.DIP) and the price watch's "N % under its usual price" (FRV-150)
+function FM.FlipDip(ladder, st, U, depth, any)
+    if type(ladder) ~= "table" or not ladder[1] or not U then return nil end
+    local listed = 0
+    for _, level in ipairs(ladder) do listed = listed + level[2] end
+    local rp = RobustNow(ladder, listed)
+    if rp > depth * U then return nil, nil, rp end
+    if not any then
+        if not st.fresh then return nil, "under usual for over a day: a new price, not a dip", rp end
+        if listed >= FLIP.FLOOD * (st.listed72 or listed) then return nil, "a flood: 1.5 times the usual units listed", rp end
+        if not st.swing or st.swing >= FLIP.SWING then return nil, "the price swings too much for a usual price", rp end
+    end
+    return rp, nil, rp
+end
+
 -- Buyers of an item from its deep records of the last 72 hours (Picks' Demand, FRV-103; one copy for Picks and the
 -- flip rule): the units gone at or under the cheapest price still listed (soldLow, field 22; a record from before it:
 -- 30% of what went early), a relist burst (over 30% of the listed gone, half as many new) at most 15% of the listed,
@@ -942,6 +962,13 @@ function FM.Buyers(records, nowMinutes)
 end
 
 local DAY_SECONDS = 86400
+-- The usual price of the flip rule: the lower of the 72h median robust price and the 8 days' (u72, u8d), nil without
+-- u72. One rule for the Flip tab and the price watch's "N % under its usual price" (FRV-150, trade/Watch.lua)
+function FM.FlipUsual(st)
+    if type(st) ~= "table" or not st.u72 then return nil end
+    return st.u8d and math_min(st.u72, st.u8d) or st.u72
+end
+
 -- The signals of the flip rule for one item (FRV-135, as FRV-137 measured them), all from what the AddOn stores: its
 -- per-scan records (72h) and daily rollups. now = the moment (the pass's time), p = the latest scan's listings of it
 -- (FpView: whether it stacks while its item info loads). Returns st = { commodity, u72 (median robust price of the
@@ -1010,7 +1037,7 @@ function FM.FlipSignals(key, now, p)
     end
     if #values >= 3 then st.u8d = FlipMedian(values) end
     st.today = FlipMedian(todays)
-    local U = st.u72 and (st.u8d and math_min(st.u72, st.u8d) or st.u72)
+    local U = FM.FlipUsual(st)
     if U then
         for _, rp in ipairs(rp24) do
             if rp > FLIP.DIP * U then st.fresh = true break end
@@ -1086,7 +1113,7 @@ function FM.FlipRule(ladder, st, lim)
     lim = lim or {}
     local any = lim.any
     local kind = st.commodity and "commodity" or "item"
-    local U = st.u8d and math_min(st.u72, st.u8d) or st.u72
+    local U = FM.FlipUsual(st)
     if U < FLIP.MIN_USUAL and not any then return nil, "usual price under 20c" end
     local buyers = st.buyers or 0
     if buyers < FLIP.MIN_BUYERS[kind] and not any then return nil, "too few buyers" end
@@ -1148,14 +1175,9 @@ function FM.FlipRule(ladder, st, lim)
     end
     if best and best.promised >= FLIP.MIN_PROFIT then return finish(best) end
     if full then return nil, "the limits leave no buy that earns the margin under the listing that stays", full end
-    -- the Dip's gates: the market itself is under the usual price
-    local rp = RobustNow(ladder, listed)
-    if rp > FLIP.DIP * U then return nil, why end
-    if not any then
-        if not st.fresh then return nil, "under usual for over a day: a new price, not a dip" end
-        if listed >= FLIP.FLOOD * (st.listed72 or listed) then return nil, "a flood: 1.5 times the usual units listed" end
-        if not st.swing or st.swing >= FLIP.SWING then return nil, "the price swings too much for a usual price" end
-    end
+    -- the Dip's gates (FM.FlipDip, the price watch's dip too): the market itself is under the usual price
+    local rp, notDip = FM.FlipDip(ladder, st, U, FLIP.DIP, any)
+    if not rp then return nil, notDip or why end
     local target = FLIP.TARGET * U
     local z = math_floor(target)
     if z < floor then return nil, "the target price is under the lowest price the AH allows" end
