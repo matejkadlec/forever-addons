@@ -308,7 +308,7 @@ function FM.PerfFooter()
         parts[#parts + 1] = (Character(series.char) and Character(series.char).name or series.char) .. " alone"
     end
     parts[#parts + 1] = "AH only: sales after the cut, less what the sold units cost you and lost deposits; buying, crafting and posting move gold into items"
-    parts[#parts + 1] = "% of what you had spent on the AH by the dot plus the result before"
+    parts[#parts + 1] = "% = change against the AH result before the dot"
     if series and series.heldSince then parts[#parts + 1] = "held items since " .. date("%m/%d/%Y", series.heldSince) end
     parts[#parts + 1] = "hover a dot"
     return GREY .. table.concat(parts, "  ·  ") .. "|r"
