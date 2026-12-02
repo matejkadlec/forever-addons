@@ -10,8 +10,8 @@ The question behind it: the tab's best row for a level 55 hunter with skinning 3
 
 ## Answer
 
-- **Not as a steady rate from anything the data shows.** Killing mobs of your level pays 10 to 15g per hour, the best mob circuits 25 to 45g, and one farm reaches 90 to 100g on paper for about two hours a day before its market is full
-- **The tab showed 14g because it had lost almost every mob**, not because 14g is the best there is: two defects (below) left only the beasts of the skinning log. Replayed with both fixed, the same data gives 327 rows at level 55, the best at 91g per hour
+- **Not as a steady rate from anything the data shows.** Killing mobs of your level pays 9 to 14g per hour, the best mob circuits 25 to 45g, and one farm reaches 90 to 100g on paper for about two hours a day before its market is full
+- **The tab showed 14g because it had lost almost every mob**, not because 14g is the best there is: one defect (below) left only the beasts of the skinning log; a second would show false skins once the first is fixed. Replayed with both fixed, 327 mobs qualify at level 55 (289 once dungeon mobs and NPCs without a spawn point are left out, as FRV-296 does; the tab lists the best 60), the best at 91g per hour
 - **Raw goods are cheap on this realm**, which is why farms known from Classic pay a fraction: Rugged Leather 17s, Thorium Ore 15s, Runecloth 5s, Dreamfoil 35s, Devilsaur Leather 81s, Black Lotus 11g. The dear goods are made with cooldowns (Arcanite Bar 34g, Mooncloth 60g, Cured Rugged Hide 23g)
 - **What comes closest to 100g per hour:** Librams of Voracity at 90 to 100g for about two hours a day, until the market has its six, then a mob circuit at 25 to 45g; quest turn-ins at 60 would add 30 to 40g per hour, once per quest, if Forever pays for them (not verified); beyond that luck (Formula: Enchant Weapon - Crusader 336g, an epic)
 
@@ -24,7 +24,7 @@ The question behind it: the tab's best row for a level 55 hunter with skinning 3
 | Farm log (`ForeverMarketDB`, `R.farm`) | 503 mobs, 2,592 looted corpses, 4,557 kills by the experience message, 37.2 hours of farming time: 70 looted corpses per hour. Levelling from 35 to 55 with group dungeons, not farming for gold | Kills, coins and first loots: good. Skins: 54% false (FRV-295) |
 | ForeverArtisan's skinning log | 1,926 skins with time, mob, level, place and items | Good: a skin is told by the Skinning cast |
 | QuestieDB (Forever build) | 15,571 NPCs with level, rank, spawn points per zone and the factions they are friendly to; 7,492 objects (herb and ore nodes, chests) with spawn points; quests with their experience | Good for where and what level. No creature type, no drop rates |
-| Questie's drop table (Wowhead's Classic data) | Rates for 2,032 items that quests use, on every mob that drops them: cloth, librams, essences, the Blasted Lands' buff items | Checked against his kills: 115 mob and item pairs, 499 units expected, 416 looted (0.83). Items that always drop match (Vulture Gizzard 34% by Wowhead, 4 of his 12; Basilisk Brain 38%, 11 of 22; Scorpok Pincer 37%, 6 of 14). Items that drop only on their quest gave 0. Named mobs with few kills on Wowhead are noisy ("Runecloth 100%"), and the table holds Season of Discovery mobs that are not in Forever's world |
+| Questie's drop table (Wowhead's Classic data) | Rates for 2,032 items that quests use, on every mob that drops them: cloth, librams, essences, the Blasted Lands' buff items | Checked against his kills: 115 mob and item pairs, 499 units expected, 416 looted (0.83). Items that always drop match (Vulture Gizzard 34% by Wowhead, 4 of his 12; Basilisk Brain 38%, 11 of 22; Scorpok Pincer 37%, 6 of 14). Items that drop only on their quest gave 0; the tab values such drops for everyone until 20 own kills of the mob say otherwise. Named mobs with few kills on Wowhead are noisy ("Runecloth 100%"), and the table holds Season of Discovery mobs that are not in Forever's world |
 | Deep scans (`R.items`, `R.last`) | Price, listed units and buyers per day of 7,674 items since 2026-11-15 | Good; prices move |
 | The client's tables (wago.tools, build 1.60.1.71037) | `Creature` has 189 rows (pets), `ItemSparse` 19,400 without most world drops | No use for mobs or loot: the server keeps levels, kinds and loot |
 
@@ -71,7 +71,7 @@ At 70 kills per hour unless said, prices after the 5% cut. "Sure" says how much 
 | Water elementals: Toxic Horror in Felwood (Essence of Water 6g 50s at 5.6%, 12 spawn points), the Plaguelands' plague elementals (2.3 to 3.1%) | 13 to 27 | Wowhead's rates, none of his kills; 1,192 buyers a day | Medium |
 | Mount Hyjal's beasts: Fel Leather 14s, Fel Hide 3g 85s | 25 to 30 at 90 skins | One item a skin as elsewhere; a hide in 4.5% of skins is read off the AH's flow (810 hides to 18,146 leathers a day). He has skinned none | Low |
 | Librams: Scarlet Medic (Libram of Voracity 32g 67s at 3.8%, 10 spawn points) and Jabbering Ghoul (2%) in the Western Plaguelands | 46 to 91 on paper | Wowhead's rate, none of his kills. 23 buyers a day and 54 listed: about six a day sell at that price, 180g a day | Low to medium |
-| Open-world elites: Frostmaul Giant and Preserver (Frostmaul E'ko 3g at 40%, 27 spawn points) | 29 to 35 at 25 to 30 kills | Wowhead's rate; the kill time of an elite is a guess | Low |
+| Open-world elites: Frostmaul Giant and Preserver (Frostmaul E'ko 3g at 40%, 27 spawn points) | 29 to 35 at 25 to 30 kills | Wowhead's rate; the kill time of an elite is a guess. E'ko needs the Cache of Mau'ari from its quest (vanilla's rule; his 50 Winterspring corpses gave none where 3.3 were due) | Low |
 | Devilsaurs (6 spawn points in Un'Goro, Devilsaur Leather 81s, 3,312 buyers a day) | About 20 alone in the crater at 25 to 30 kills, twice that if a skin gives two | No kill and no skin of his; one leather a skin assumed; respawn unknown | Low |
 | Herbs and ore | 20 to 50 | A guess from vanilla habits: no character gathers, so no yield and no pace. The extras decide: Black Lotus 11g 29s, Death Lotus 7g 88s, Arcane Crystal 10g 19s, Fel Crystal 11g 99s | Lowest |
 | Fishing | Under 10 | Fish sell for 2 to 17s; 18 casts in his log | Low |
@@ -95,7 +95,8 @@ The rule for the tab (FRV-297): what one session farms (2 hours) sells at the AH
 
 - **A row** stays one mob in one zone. Elites are rows behind a filter with their own pace; rare spawns are not rows
 - **Columns:** Mob, Zone, Level, Gold/h, Per kill, **Kills/h** (new), Best drop, **Sure** (new: "yours" from 20+ own kills, "rates" from Wowhead with your average coins and loot, "guess" when any part is an estimate)
-- **Filters** (Farm has none today): Mob level from / to, by default your level -15 to +2, so a 60 sees the Blasted Lands; Elites, off by default
+- **Filters** (Farm has none today): Mob level from / to, by default your level -15 to +2, so a 60 sees the Blasted Lands; Elites, off by default; later Quests (FRV-302) and Dungeons (FRV-303) next to it
+- **Rows:** the best 60 by gold per hour, as today (`MAX_ROWS`)
 - **Tooltip:** one line per part with its source (coins, your average of other loot at that level, each drop as rate times value, the skin), the sum per kill, kills per hour and why (your pace, the default, an elite, limited by spawn points), and for a thin good what the AH buys in a day
 - **Level and professions:** the level sets the default range; skinning skill gates skins as today; a beast you have not skinned gets the leather it is known for, marked as a guess (Devilsaurs, Hyjal's beasts); herb and ore rows only for a character that gathers, if at all
 
@@ -105,14 +106,14 @@ The rule for the tab (FRV-297): what one session farms (2 hours) sells at the AH
 
 | Ticket | What | Order |
 | ------ | ---- | ----- |
-| FRV-295 | Farm log: a reopened corpse is no skin; the false skins are cleared | First |
-| FRV-296 | Farm: hostile mobs are listed again; no mob without a spawn point, no dungeon mob | After FRV-295 |
+| FRV-295 | Farm log: a reopened corpse is no skin; the false skins are cleared | First; done in ForeverMarket 1.85.10 |
+| FRV-296 | Farm: hostile mobs are listed again; no mob without a spawn point, no dungeon mob | After FRV-295; done in ForeverMarket 1.85.10 |
 | FRV-297 | Market depth | After FRV-296 |
 | FRV-298 | Level range and Elites in a filters dialog, an elite's pace | After FRV-296 |
 | FRV-299 | Kills/h and Sure columns, the average of all loot, the tooltip | After FRV-296 |
 | FRV-300 | Skins of beasts not yet skinned: Devilsaurs, Hyjal | After FRV-295, FRV-298 |
-| FRV-301 | Herb and ore rows | His decision |
-| FRV-302 | Quest gold at 60 | The rate read at 60, then his decision |
-| FRV-303 | Dungeon mobs | His decision |
+| FRV-301 | Herb and ore rows | Decided: not now, closed |
+| FRV-302 | Quest gold at 60, one row per zone | Decided; waits for the rate read at 60 |
+| FRV-303 | Dungeon mobs with their value per kill, no gold per hour | After FRV-298 |
 
 The scripts behind the numbers (the pass replayed outside the game, the market table, the comparisons) and the copies of the saved data are kept outside the repository, in the maintainer's git-ignored `untracked/frv-294/`.

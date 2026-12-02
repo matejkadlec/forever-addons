@@ -1223,6 +1223,7 @@ function FM.R()
     if FM.RepairCrafts then FM.RepairCrafts(r) end -- the craft log's material cost worked out again (FRV-112, trade/Crafts.lua)
     if FM.RepairVariants then FM.RepairVariants(r) end -- the random suffix marks an empty name set go (FRV-138, core/Store.lua)
     if FM.RepairItemSearches then FM.RepairItemSearches(r) end -- item searches' last auctions in one unit (FRV-276, scan/Search.lua)
+    if FM.RepairFarmSkins then FM.RepairFarmSkins(r) end -- the farm log's false skins go (FRV-295, scan/FarmLog.lua)
     if FM.PruneHiddenFlips then FM.PruneHiddenFlips(r) end -- flip picks hidden 24 hours ago count no more (FRV-193, trade/Picks.lua)
     return r
 end

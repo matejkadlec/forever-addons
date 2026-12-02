@@ -5,11 +5,14 @@ local _, FM = ...
 --   * loot: every corpse you loot is a source of the loot window (GetLootSourceInfo gives its GUID, the
 --     NPC ID is in it, and the coins and items per corpse)
 --   * experience: "<mob> dies, you gain N experience" counts kills of mobs that left no loot
--- A corpse looted a second time (or one whose loot is only leather and hides while you skin) is a skin.
+-- A skin is the loot window that follows your own Skinning cast (FRV-295): UNIT_SPELLCAST_SUCCEEDED of the player
+-- with a Skinning spell, at most SKIN_WINDOW seconds before LOOT_READY (ForeverArtisan_Skinning waits 6). A corpse
+-- opened again without that cast (loot left in it, a second LOOT_READY of one window) books nothing.
 --
 -- R.farm = { mobs = { [npcID] = { n = name, z = zone, lv = level, l = corpses looted, k = kills by
 --   experience, c = coins, s = skins, d = { [itemKey] = units }, sk = { [itemKey] = units } } },
---   names = { [mob name] = npcID }, active = seconds of farming, kills = all kills, last = time }
+--   names = { [mob name] = npcID }, active = seconds of farming, kills = all kills, last = time,
+--   skinRepair = the version of the one-time repair of the skins (FM.RepairFarmSkins) }
 
 local type = type
 local pairs = pairs
@@ -18,14 +21,13 @@ local tostring = tostring
 local string_match = string.match
 
 local ACTIVE_GAP = 300 -- farming time: gaps between kills up to 5 minutes count
-local SEEN_MAX = 400   -- remembered corpse GUIDs (to tell a second loot = skin)
+local SEEN_MAX = 400   -- remembered corpse GUIDs (a corpse opened again books nothing)
+local SKIN_WINDOW = 2  -- seconds from the Skinning cast to its loot window: one server reply brings both, and a short
+                       -- wait keeps a cast whose window never showed (auto loot) from taking a later corpse
+local SKIN_REPAIR = 1  -- R.farm.skinRepair once the skins booked until 1.85.7 are cleared
 
--- Leather, hides and scales: a corpse whose only loot is these is being skinned
-local SKIN_ITEMS = {}
-for _, id in ipairs({ 2934, 2318, 783, 2319, 4232, 4231, 4234, 4235, 4304, 8169, 8170, 8171, 8165, 8154, 8167, 15412, 15414,
-    15415, 15416, 15417, 15419, 15408, 7286, 7392, 5784, 5785, 4461, 6470, 6471, 5082, 15410, 20381, 12607 }) do
-    SKIN_ITEMS[tostring(id)] = true
-end
+-- Skinning's spell IDs (ForeverArtisan_Skinning's list); a spell of the same name counts too
+local SKIN_SPELLS = { [8613] = true, [8617] = true, [8618] = true, [10768] = true }
 
 local seen = {} -- corpse GUID -> true (this session)
 local seenOrder = {}
@@ -109,11 +111,37 @@ local function SkinningSkill()
 end
 FM.SkinningSkill = SkinningSkill
 
-local function OnLootReady()
-    if not (GetNumLootItems and GetLootSourceInfo) then return end
-    local n = GetNumLootItems()
-    if type(n) ~= "number" or n <= 0 then return end
-    -- per corpse: its coins and items
+-- The player's last Skinning cast that no loot window took yet (GetTime()), nil when none
+local skinCastAt
+
+-- Whether a spell is Skinning: its ID in the list, or the name of Skinning (Forever may give it a new ID). A secret
+-- spell ID cannot be compared: not a skin (docs/forever-api-notes.md, Spell casts)
+local skinningName
+local function IsSkinSpell(spellID)
+    if FM.IsSecret(spellID) or type(spellID) ~= "number" then return false end
+    if SKIN_SPELLS[spellID] then return true end
+    local getName = C_Spell and C_Spell.GetSpellName
+    if not getName then return false end
+    if skinningName == nil then
+        local name = getName(8613)
+        skinningName = (type(name) == "string" and not FM.IsSecret(name)) and name or "Skinning"
+    end
+    local name = getName(spellID)
+    return type(name) == "string" and not FM.IsSecret(name) and name == skinningName
+end
+
+local function OnSpellCast(unit, _, spellID)
+    if FM.IsSecret(unit) or unit ~= "player" then return end
+    if IsSkinSpell(spellID) then skinCastAt = GetTime() end
+end
+
+-- A Skinning cast in the last SKIN_WINDOW seconds that no loot window took yet
+local function SkinCastPending()
+    return skinCastAt ~= nil and GetTime() - skinCastAt <= SKIN_WINDOW
+end
+
+-- What one loot window gives: per corpse GUID { npc, coins, items }
+local function ReadLoot(n)
     local corpses = {}
     for slot = 1, n do
         local slotType = GetLootSlotType and GetLootSlotType(slot)
@@ -137,22 +165,36 @@ local function OnLootReady()
             end
         end
     end
-    local skinner = SkinningSkill() > 0
+    return corpses
+end
+
+-- One loot window. The first one after your Skinning cast is the skin's, whatever it holds, so the cast ends here (an
+-- empty one, auto loot, takes it too): it is a skin when it holds one corpse without coins (skin loot has none), else
+-- it is booked as any other. A corpse seen for the first time is a kill with its coins and items, one seen before
+-- books nothing (opened again, or LOOT_READY once more)
+local function OnLootReady()
+    if not (GetNumLootItems and GetLootSourceInfo) then return end
+    local pending = SkinCastPending()
+    skinCastAt = nil -- one cast, one window
+    local n = GetNumLootItems()
+    if type(n) ~= "number" or n <= 0 then return end
+    local corpses = ReadLoot(n)
+    if next(corpses) == nil then return end
+    local skinGuid
+    if pending then
+        local count = 0
+        for guid in pairs(corpses) do skinGuid, count = guid, count + 1 end
+        if count ~= 1 or corpses[skinGuid].coins > 0 then skinGuid = nil end
+    end
     local farm = Farm()
     for guid, c in pairs(corpses) do
-        local mob = Mob(c.npc)
         local again = Remember(guid)
-        local onlySkins = next(c.items) ~= nil and c.coins == 0
-        if onlySkins then
-            for key in pairs(c.items) do
-                if not SKIN_ITEMS[key] then onlySkins = false end
-            end
-        end
-        if again or (skinner and onlySkins and (mob.l > 0 or mob.s > 0)) then
-            -- a skin (or herbs/ore from a second loot of the same corpse)
+        if guid == skinGuid then
+            local mob = Mob(c.npc)
             mob.s = mob.s + 1
             for key, qty in pairs(c.items) do mob.sk[key] = (mob.sk[key] or 0) + qty end
-        else
+        elseif not again then
+            local mob = Mob(c.npc)
             mob.l = mob.l + 1
             mob.c = mob.c + c.coins
             for key, qty in pairs(c.items) do mob.d[key] = (mob.d[key] or 0) + qty end
@@ -198,6 +240,14 @@ FM.On("LOOT_READY", function()
     if not ok and geterrorhandler then geterrorhandler()(err) end
 end)
 
+-- The player's own casts only: a frame of its own with the unit filter (FM.On registers for every unit)
+local castFrame = CreateFrame("Frame")
+pcall(castFrame.RegisterUnitEvent, castFrame, "UNIT_SPELLCAST_SUCCEEDED", "player")
+castFrame:SetScript("OnEvent", function(_, _, ...)
+    local ok, err = pcall(OnSpellCast, ...)
+    if not ok and geterrorhandler then geterrorhandler()(err) end
+end)
+
 FM.On("CHAT_MSG_COMBAT_XP_GAIN", function(message)
     local ok, err = pcall(OnXP, message)
     if not ok and geterrorhandler then geterrorhandler()(err) end
@@ -208,4 +258,35 @@ function FM.FarmKills(mob)
     return math.max(mob.l or 0, mob.k or 0)
 end
 
-FM.SKIN_ITEMS = SKIN_ITEMS
+-- Once per realm bucket (R.farm.skinRepair, FRV-295; FM.R in core/Core.lua): until 1.85.7 every later loot window
+-- of a known corpse was booked as a skin, so a corpse opened again (loot left in it) or a second LOOT_READY counted
+-- one more skin with its items (54% of the maintainer's skins on 2026-12-02). Those cannot be told from real
+-- skins, so every mob's skins go (s = 0, sk = {}); ForeverArtisan's skinning log, which the Farm pass reads
+-- first, holds the real ones. Kills, coins and drops (l, k, c, d) stay. Returns how many skins went
+function FM.RepairFarmSkins(r)
+    local farm = type(r) == "table" and r.farm
+    if type(farm) ~= "table" or farm.skinRepair == SKIN_REPAIR then return nil end
+    farm.skinRepair = SKIN_REPAIR
+    local skins, mobs = 0, 0
+    for _, mob in pairs(type(farm.mobs) == "table" and farm.mobs or {}) do
+        if type(mob) == "table" then
+            local s = tonumber(mob.s) or 0
+            if s > 0 or (type(mob.sk) == "table" and next(mob.sk) ~= nil) then
+                skins, mobs = skins + s, mobs + 1
+            end
+            mob.s = 0
+            mob.sk = {}
+        end
+    end
+    if skins > 0 and C_Timer and FM.Print then
+        C_Timer.After(5, function()
+            FM.Print(string.format("Farm log repaired (FRV-295): %d skins of %d mobs cleared, most of them a corpse opened again. The Farm tab takes skins from ForeverArtisan's skinning log.",
+                skins, mobs))
+        end)
+    end
+    return skins
+end
+
+-- For the tests
+FM.FarmLootReady = OnLootReady
+FM.FarmSpellCast = OnSpellCast

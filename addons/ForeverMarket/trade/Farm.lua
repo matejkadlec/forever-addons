@@ -1,11 +1,12 @@
 local _, FM = ...
 
 -- Farm tab: which mobs at your level give the most gold per hour.
---   * mobs: Questie's database (level, elite or not, hostile, spawns per zone)
+--   * mobs: Questie's database (level, elite or not, spawns per zone); only mobs hostile to you (FM.FarmHostile)
+--     with a spawn point outside dungeons, or with no spawn known when you killed them (FM.FarmSpawnsListed)
 --   * drops: Questie's drop rates (Wowhead data for ~2000 items that quests use: cloth, leather, meat...)
 --     and, once you killed a mob 20+ times, what it really dropped for you (scan/FarmLog.lua)
 --   * coins and vendor trash: your own kills of that mob, else your average at that level
---   * skins: when you skin, from your kills or ForeverArtisan's skinning log (which mobs, what yield)
+--   * skins: when you skin, from ForeverArtisan's skinning log (which mobs, what yield), else your farm log's skins
 --   * prices: the latest deep scan (others' cheapest - 1c, the usual price when only a few are listed,
 --     after the 5% cut), or the vendor price when that is more
 --   * kills per hour: yours (over 30+ minutes of farming), else 60, at most 12 per spawn point
@@ -52,6 +53,51 @@ local function AreaName(id)
         if ok and type(name) == "string" and name ~= "" then return name end
     end
     return "zone " .. tostring(id)
+end
+
+-- Whether an area is a dungeon, by Questie's ZoneDB (false without it)
+local function IsDungeon(areaId)
+    local zoneDB = Questie("ZoneDB")
+    if not (zoneDB and zoneDB.IsDungeonZone) then return false end
+    local ok, yes = pcall(zoneDB.IsDungeonZone, areaId)
+    return ok and yes == true
+end
+
+-- Whether a mob is hostile to you (FRV-296), from QuestieDB's raw friendlyToFaction: "A", "H", "AH", or nil when it
+-- is hostile to both factions. Questie's own npc.friendly is true for nil too, so it hid every ordinary mob. Hostile:
+-- nil, or only the other faction's letter; a faction that cannot be read takes only nil
+function FM.FarmHostile(friendlyToFaction, faction)
+    if friendlyToFaction == nil then return true end
+    if faction == "Alliance" then return friendlyToFaction == "H" end
+    if faction == "Horde" then return friendlyToFaction == "A" end
+    return false
+end
+
+-- A mob's spawn points outside dungeons: how many, the area with the most of them and their count. spawns is
+-- QuestieDB's { [areaId] = { { x, y }, ... } }, isDungeon(areaId) tells a dungeon
+function FM.FarmWorldSpawns(spawns, isDungeon)
+    local total, bestZone, bestCount = 0, nil, 0
+    if type(spawns) ~= "table" then return total, bestZone, bestCount end
+    for areaId, points in pairs(spawns) do
+        local n = type(points) == "table" and #points or 0
+        if n > 0 and not isDungeon(areaId) then
+            total = total + n
+            if n > bestCount then bestZone, bestCount = areaId, n end
+        end
+    end
+    return total, bestZone, bestCount
+end
+
+-- Whether the Farm tab lists a mob QuestieDB knows, by its spawns (FRV-296), and FM.FarmWorldSpawns' values: a spawn
+-- point outside dungeons lists it; a mob of a dungeon never; one with no spawn at all only when you killed it (Questie's
+-- drop table also holds NPCs that are not in Forever's world, with rates and no spawn: Season of Discovery's)
+function FM.FarmSpawnsListed(spawns, isDungeon, killed)
+    local total, bestZone, bestCount = FM.FarmWorldSpawns(spawns, isDungeon)
+    if total > 0 then return true, total, bestZone, bestCount end
+    for areaId in pairs(type(spawns) == "table" and spawns or {}) do
+        if isDungeon(areaId) then return false, 0, nil, 0 end
+    end
+    return killed == true, 0, nil, 0
 end
 
 local function UiMap(areaId)
@@ -156,6 +202,8 @@ function FM.ComputeFarm(onDone)
     local lo, hi = level - 5, level + 2
     local skinSkill = FM.SkinningSkill and FM.SkinningSkill() or 0
     local skinByMob, skinByLevel = SkinLog()
+    local faction = UnitFactionGroup and UnitFactionGroup("player")
+    if FM.IsSecret(faction) then faction = nil end
 
     -- what one unit of an item is worth to you
     local values = {}
@@ -215,6 +263,7 @@ function FM.ComputeFarm(onDone)
     end
 
     local candidates, rows = {}, {}
+    local rejected = {} -- names of mobs left out as friendly or of a dungeon: no skin row for them either
     local wowhead
     local dropDB = Questie("DropDB")
     if dropDB then wowhead = dropDB.tableWowhead end
@@ -264,19 +313,28 @@ function FM.ComputeFarm(onDone)
                 local maxL = info and info.maxLevel or minL
                 if not minL then return end
                 if maxL < lo or minL > hi then return end
-                if info and ((info.rank or 0) ~= 0 or info.friendly) then return end
                 local name = (info and info.name) or (own and own.n) or ("NPC " .. c.id)
-                local avgLevel = (minL + maxL) / 2
-                local row = { npc = c.id, mobName = name, minL = minL, maxL = maxL, parts = {} }
-                -- where: the zone with the most spawn points
-                local spawns, bestZone, bestCount = 0, nil, 0
-                if info and type(info.spawns) == "table" then
-                    for zoneId, points in pairs(info.spawns) do
-                        local n = type(points) == "table" and #points or 0
-                        spawns = spawns + n
-                        if n > bestCount then bestZone, bestCount = zoneId, n end
+                local kills = own and FM.FarmKills(own) or 0
+                -- where: the zone with the most spawn points outside dungeons
+                local bestZone, bestCount = nil, 0
+                if info then
+                    if (info.rank or 0) ~= 0 then return end
+                    local hostile = FM.FarmHostile(info.friendlyToFaction, faction)
+                    local listed, worldSpawns
+                    if hostile then
+                        listed, worldSpawns, bestZone, bestCount = FM.FarmSpawnsListed(info.spawns, IsDungeon, kills > 0)
+                    end
+                    if not listed then
+                        -- friendly, or spawns only in dungeons: no skin row by its name below either (a mob with no
+                        -- spawn known can share its name with one of the world)
+                        if not hostile or (type(info.spawns) == "table" and next(info.spawns) ~= nil) then
+                            rejected[name] = true
+                        end
+                        return
                     end
                 end
+                local avgLevel = (minL + maxL) / 2
+                local row = { npc = c.id, mobName = name, minL = minL, maxL = maxL, parts = {} }
                 row.zone = bestZone and AreaName(bestZone) or (own and own.z) or "?"
                 row.zoneId, row.spawns = bestZone, bestCount
                 if bestZone and info.spawns[bestZone] then
@@ -289,7 +347,6 @@ function FM.ComputeFarm(onDone)
                     if n > 0 then row.x, row.y = sx / n, sy / n end
                 end
                 -- drops: yours after enough kills, else Questie's rates
-                local kills = own and FM.FarmKills(own) or 0
                 row.kills = kills
                 local items, mainKey, mainValue = 0, nil, 0
                 if own and kills >= OWN_DROPS_FROM then
@@ -320,13 +377,17 @@ function FM.ComputeFarm(onDone)
                         coins, trash, estimated = c2, t2, true
                     end
                 end
-                -- skins
+                -- skins: ForeverArtisan's skinning log when it has the mob, your farm log's skins only otherwise
+                -- (FRV-295: both tell a skin by the Skinning cast now, ForeverArtisan's holds the skins from before)
                 local skin = 0
                 if skinSkill > 0 and skinSkill >= SkinReq(maxL) then
-                    local log = own and (own.s or 0) >= 5 and { n = own.s, items = own.sk } or skinByMob[name]
+                    local log, source = skinByMob[name], "ForeverArtisan"
+                    if not (log and log.n > 0) and own and (own.s or 0) >= 5 then
+                        log, source = { n = own.s, items = own.sk or {} }, "your skins"
+                    end
                     if log and log.n > 0 then
                         skin = SkinValue(log, row)
-                        row.skinSource = own and (own.s or 0) >= 5 and "your skins" or "ForeverArtisan"
+                        row.skinSource = source
                     end
                 end
                 row.items, row.coins, row.trash, row.skin = items, coins, trash, skin
@@ -343,9 +404,11 @@ function FM.ComputeFarm(onDone)
                 end)
                 if not ok and geterrorhandler then geterrorhandler()(err) end
             end, function()
-                -- beasts with no drops worth a note but skins: from ForeverArtisan's skinning log
+                -- beasts with no drops worth a note but skins: from ForeverArtisan's skinning log (not one the pass
+                -- left out as friendly or of a dungeon)
                 if skinSkill > 0 then
                     local listed = {}
+                    for name in pairs(rejected) do listed[name] = true end
                     for _, row in ipairs(rows) do listed[row.mobName] = true end
                     for name, m in pairs(SkinMobs()) do
                         local log = skinByMob[name]
