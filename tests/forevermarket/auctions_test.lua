@@ -15,7 +15,8 @@
 --   * a row keeps its id when a post or a read comes; a full search redraws the tab only for an item you have
 --     running
 --   * a line a read logged twice counts once: a sold row's by its auction, units, price, nth and mail time (another
---     mail time is another sale), a gone line only when no newer line of its auction came
+--     mail time is another sale), a gone line only when no newer gone line of its auction came, less the units newer
+--     sold lines of it show
 --   * Profit counts units all on the AH at what they left your bags with (trade/Pool.lua's out book)
 --   * an item with "of the ..." variants has no Undercut, Ahead, Lowest or Repost at: their prices mix
 -- Whether the tab reads well in the client is the in-game test's job.
@@ -398,4 +399,28 @@ H.test("auctions: an item with \"of the ...\" variants has no Undercut, Ahead, L
     H.eq(Has(tip, "Repost at"), false, "no repost price")
     local _, info = FM.AuctionsRows()
     H.eq(info.undercut, 0, "not counted undercut")
+end)
+
+H.test("auctions: the rest of an auction a list lacked stays listed when a later read shows only a part of it sold", function()
+    local FM, env, r = Load()
+    Read(env, r, 10, {})
+    Post(r, 150, LEATHER, 20, 50, "1", "c", 30) -- 2h: ended 30 minutes ago
+    -- an incomplete list lacked it (all 20 gone), the next read showed 5 of them sold and nothing of the other 15
+    Event(r, "osold", 120, LEATHER, 20, 50, 30, 130)
+    Event(r, "osold", 60, LEATHER, 5, 50, 30, 120, true, 1, 30)
+    local leather = RowsOf(FM, LEATHER)
+    H.eq(#leather, 2, "the sale of 5 and the rest")
+    local sold, rest
+    for _, row in ipairs(leather) do
+        if row.state == "sold" then sold = row else rest = row end
+    end
+    H.eq(sold.units, 5, "5 sold")
+    H.eq(rest.state, "sold?", "the rest: Sold? until its mail tells")
+    H.eq(rest.units, 15, "15 units")
+    -- its mail tells: the 15 expired at its end
+    Expiry(r, 30, "Light Leather (15)")
+    local states = {}
+    for _, row in ipairs(RowsOf(FM, LEATHER)) do states[row.state] = (states[row.state] or 0) + row.units end
+    H.eq(states.exp, 15, "15 expired")
+    H.eq(states.sold, 5, "5 sold")
 end)

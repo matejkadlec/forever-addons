@@ -18,7 +18,9 @@ local _, FM = ...
 --     one whose mail did not come yet stays 3 days after its end. A cancelled auction is not listed
 --   * A line a read logged twice (a list that lacked the row came between two that had it, scan/Ledger.lua) counts
 --     once, as scan/Worth.lua counts it: a sold row's line by its auction, units, price, nth and a mail time within 2
---     minutes; a gone line only when no newer line of its auction came (the auction was back in a later read)
+--     minutes (the first one counts); a gone line only when no newer gone or cancel line of its auction came (the
+--     auction was back in a later read), less the units newer sold lines of the auction show (a list that lacked it
+--     logs all its units gone, the next one its sold rows)
 --   * Mail is matched as trade/Listings.lua does: by item name (a random suffix after it, a count in brackets), sent
 --     in the auction's time (a sold row's mail at the time the read gave it), a sale by its units and total, each mail
 --     once; the rows whose mail time is known first, then the gone ones, then the running ones
@@ -270,7 +272,7 @@ function FM.AuctionsRows(now)
 
     -- the events of your reads (sold, gone, cancelled) and your expiry mails; events of the owned kinds are logged in
     -- time order, the mail lines with their sent time when they are read
-    local expiries, ended, soldLines = {}, {}, {}
+    local expiries, ended, lines = {}, {}, {}
     local events = type(r.events) == "table" and r.events or {}
     for i = #events, 1, -1 do
         local f = FM.Split(events[i], ",")
@@ -279,52 +281,70 @@ function FM.AuctionsRows(now)
         local mail = kind == "mexpired" or kind == "mcancelled"
         if t and t < since and not mail then break end
         if t and t >= since and f[2] == char then
-            local aid = (f[7] and f[7] ~= "") and f[7] or nil
             if kind == "mexpired" and f[4] then
                 local name, count = SplitCount(f[4])
                 expiries[#expiries + 1] = { t = t, name = name, units = count or 1, line = events[i] }
             elseif (kind == "osold" or kind == "ogone" or kind == "ocancel" or kind == "oexpire") and f[4] then
-                -- a newer line of the auction came already (the loop runs newest first): a gone line before it is
-                -- one of a list that lacked the auction, which was back in a later read
-                local later = aid and ended[aid]
-                if aid then ended[aid] = true end
-                local qty, buyout = Dec(f[5]) or 1, Dec(f[6]) or 0
-                local prev = FM.Unstamp(f[8]) or t
-                if kind == "osold" and f[9] == "s" then
-                    -- the same sold row logged again after a list that lacked it (scan/Ledger.lua): the same auction,
-                    -- units, price and nth with a mail time within SAME_MAIL (without mail times: within the hour)
-                    local line = (aid or "") .. ":" .. qty .. ":" .. buyout .. ":" .. (f[10] or "")
-                    local mail = FM.Unstamp(f[11])
-                    local twice = false
-                    for _, seen in ipairs(soldLines[line] or {}) do
-                        if (mail and seen.mail and math_abs(seen.mail - mail) <= SAME_MAIL)
-                            or (not (mail and seen.mail) and math_abs(seen.t - t) <= MAIL_DELAY) then
-                            twice = true
-                            break
-                        end
-                    end
-                    if not twice then
-                        soldLines[line] = soldLines[line] or {}
-                        soldLines[line][#soldLines[line] + 1] = { t = t, mail = mail }
-                        -- a sale the read showed: the newest read lists it still, else its mail went out
-                        local id = (aid or "") .. ":" .. qty .. ":" .. buyout
-                        if (readSold[id] or 0) > 0 then
-                            readSold[id] = readSold[id] - 1
-                        else
-                            add({ key = f[4], aid = aid, units = qty, unit = buyout, state = "sold", from = prev, to = t,
-                                mailAt = mail, posted = prev }, (aid or ("e" .. f[1])) .. ":s:" .. qty .. ":" .. buyout)
-                        end
-                    end
-                elseif kind ~= "ocancel" and not later and not (aid and inRead[aid]) then
-                    -- gone from a read while you were away (an auction the newest read lists after all was not sold:
-                    -- that read came back incomplete before); ogone after its end ran out
-                    local post = PostFor(aid, f[4], buyout, prev)
-                    local state = "sold?"
-                    if kind ~= "osold" and post and post.ends <= t then state = "exp?" end
-                    add({ key = f[4], aid = aid, units = qty, unit = buyout, state = state, from = prev, to = t,
-                        ends = post and post.ends or nil, post = post, posted = post and post.t or prev, vanished = true },
-                        (aid or ("e" .. f[1] .. ":" .. f[4])) .. ":g")
+                lines[#lines + 1] = { f = f, t = t, kind = kind, aid = (f[7] and f[7] ~= "") and f[7] or nil,
+                    qty = Dec(f[5]) or 1, buyout = Dec(f[6]) or 0, prev = FM.Unstamp(f[8]) or t,
+                    shown = kind == "osold" and f[9] == "s", mail = FM.Unstamp(f[11]) }
+            end
+        end
+    end
+    -- the same sold row logged again after a list that lacked it (scan/Ledger.lua): the same auction, units, price and
+    -- nth with a mail time within SAME_MAIL (without mail times: within the hour after); the first line counts, as in
+    -- scan/Worth.lua's Repeats (lines holds the newest first)
+    local soldLines = {}
+    for i = #lines, 1, -1 do
+        local e = lines[i]
+        if e.shown then
+            local id = (e.aid or "") .. ":" .. e.qty .. ":" .. e.buyout .. ":" .. (e.f[10] or "")
+            for _, seen in ipairs(soldLines[id] or {}) do
+                if (e.mail and seen.mail and math_abs(seen.mail - e.mail) <= SAME_MAIL)
+                    or (not (e.mail and seen.mail) and e.t - seen.t <= MAIL_DELAY) then
+                    e.twice = true
+                    break
                 end
+            end
+            if not e.twice then
+                soldLines[id] = soldLines[id] or {}
+                soldLines[id][#soldLines[id] + 1] = { t = e.t, mail = e.mail }
+            end
+        end
+    end
+    -- newest first. A gone line followed by a newer gone or cancel line of its auction is one of a list that lacked
+    -- the auction, which was back in a later read. The sales a newer read showed of it are not gone: a list that
+    -- lacked the auction logs all its units gone, the next list only its sold rows (as scan/Ledger.lua takes a
+    -- running row's new sold rows off its gone units)
+    local soldAfter, goneAfter = {}, {}
+    for _, e in ipairs(lines) do
+        local f, aid, qty, buyout = e.f, e.aid, e.qty, e.buyout
+        if aid then ended[aid] = true end
+        if e.shown then
+            if not e.twice then
+                if aid then soldAfter[aid] = (soldAfter[aid] or 0) + qty end
+                -- a sale the read showed: the newest read lists it still, else its mail went out
+                local id = (aid or "") .. ":" .. qty .. ":" .. buyout
+                if (readSold[id] or 0) > 0 then
+                    readSold[id] = readSold[id] - 1
+                else
+                    add({ key = f[4], aid = aid, units = qty, unit = buyout, state = "sold", from = e.prev, to = e.t,
+                        mailAt = e.mail, posted = e.prev }, (aid or ("e" .. f[1])) .. ":s:" .. qty .. ":" .. buyout)
+                end
+            end
+        else
+            local later = aid and goneAfter[aid]
+            if aid then goneAfter[aid] = true end
+            local units = qty - (aid and soldAfter[aid] or 0)
+            if e.kind ~= "ocancel" and not later and units > 0 and not (aid and inRead[aid]) then
+                -- gone from a read while you were away (an auction the newest read lists after all was not sold:
+                -- that read came back incomplete before); ogone after its end ran out
+                local post = PostFor(aid, f[4], buyout, e.prev)
+                local state = "sold?"
+                if e.kind ~= "osold" and post and post.ends <= e.t then state = "exp?" end
+                add({ key = f[4], aid = aid, units = units, unit = buyout, state = state, from = e.prev, to = e.t,
+                    ends = post and post.ends or nil, post = post, posted = post and post.t or e.prev, vanished = true },
+                    (aid or ("e" .. f[1] .. ":" .. f[4])) .. ":g")
             end
         end
     end
