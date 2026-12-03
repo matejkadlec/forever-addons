@@ -16,7 +16,8 @@
 --     running
 --   * a line a read logged twice counts once: a sold row's by its auction, units, price, nth and mail time (another
 --     mail time is another sale), a gone line only when no newer gone line of its auction came, less the units newer
---     sold lines of it show
+--     sold lines of it show, also while the read that shows the sale is the newest; a part bought whose sold row went
+--     before the read (opart) is a Sold row; a post no gone line names is gone with the units no sale shows
 --   * Profit counts units all on the AH at what they left your bags with (trade/Pool.lua's out book)
 --   * an item with "of the ..." variants has no Undercut, Ahead, Lowest or Repost at: their prices mix
 -- Whether the tab reads well in the client is the in-game test's job.
@@ -423,4 +424,63 @@ H.test("auctions: the rest of an auction a list lacked stays listed when a later
     for _, row in ipairs(RowsOf(FM, LEATHER)) do states[row.state] = (states[row.state] or 0) + row.units end
     H.eq(states.exp, 15, "15 expired")
     H.eq(states.sold, 5, "5 sold")
+end)
+
+H.test("auctions: the rest of a part sale while the read that shows it is the newest, a part bought between reads", function()
+    -- an incomplete list lacked the auction (all 20 gone), the newest read lists 5 of them sold
+    local FM, env, r = Load()
+    Post(r, 150, LEATHER, 20, 50, "1", "c", 30) -- 2h: ended 30 minutes ago
+    Event(r, "osold", 120, LEATHER, 20, 50, 30, 130)
+    Event(r, "osold", 60, LEATHER, 5, 50, 30, 120, true, 1, 30)
+    Read(env, r, 60, { { 30, LEATHER, 5, 50, "s", 1800 } })
+    local states = {}
+    for _, row in ipairs(RowsOf(FM, LEATHER)) do states[row.state] = (states[row.state] or 0) + row.units end
+    H.eq(states.sold, 5, "5 sold, from the read")
+    H.eq(states["sold?"], 15, "the rest of 15: Sold?")
+    -- a complete read with a fresh part sale: its sold row and the rest gone after its end, logged together
+    local FM2, env2, r2 = Load()
+    Post(r2, 150, LEATHER, 20, 50, "1", "c", 31)
+    Event(r2, "osold", 20, LEATHER, 5, 50, 31, 200, true, 1, 0)
+    Event(r2, "ogone", 20, LEATHER, 15, 50, 31, 200)
+    Read(env2, r2, 20, { { 31, LEATHER, 5, 50, "s", 1200 } })
+    states = {}
+    for _, row in ipairs(RowsOf(FM2, LEATHER)) do states[row.state] = (states[row.state] or 0) + row.units end
+    H.eq(states.sold, 5, "5 sold")
+    H.eq(states["exp?"], 15, "15 gone after its end: Expired?")
+    -- posted after the read before (no row of it there), 5 sold, the rest ran out before the newest read: only the
+    -- sold row was logged
+    local FM3, env3, r3 = Load()
+    Post(r3, 150, LEATHER, 20, 50, "1", "c", 32)
+    Event(r3, "osold", 10, LEATHER, 5, 50, 32, 200, true, 1, -20)
+    Read(env3, r3, 10, { { 32, LEATHER, 5, 50, "s", 1200 } })
+    states = {}
+    for _, row in ipairs(RowsOf(FM3, LEATHER)) do states[row.state] = (states[row.state] or 0) + row.units end
+    H.eq(states.sold, 5, "5 sold")
+    H.eq(states["exp?"], 15, "the 15 no line names: Expired?")
+    -- a part of a running stack bought while you were away, its sold row gone before the read: a Sold row of 4 that
+    -- takes its sale mail; the rest runs
+    local FM4, env4, r4 = Load()
+    Post(r4, 300, CLOTH, 20, 90, "3", "c", 33)
+    r4.events[#r4.events + 1] = table.concat({ Ago(30), "Tester", "opart", CLOTH, B(4), B(90), B(33), Ago(200) }, ",")
+    Read(env4, r4, 30, { { 33, CLOTH, 16, 90, "a", 60000 } })
+    Invoice(r4, 100, "Silk Cloth", 4, 360)
+    local cloth = RowsOf(FM4, CLOTH)
+    H.eq(#cloth, 2, "the part sold and the running rest")
+    states = {}
+    for _, row in ipairs(cloth) do states[row.state] = row end
+    H.eq(states.sold.units, 4, "4 sold")
+    H.eq(states.sold.mails ~= nil, true, "its sale mail")
+    H.eq(states.run.units, 16, "16 still run")
+    H.eq(states.run.soldSince, nil, "the mail is the part's, not the running rest's")
+    -- an older gone line of an auction an opart line shows running later: from a list that lacked it, not listed
+    local FM5, env5, r5 = Load()
+    Post(r5, 300, CLOTH, 20, 90, "3", "c", 34)
+    Event(r5, "osold", 200, CLOTH, 20, 90, 34, 210)
+    r5.events[#r5.events + 1] = table.concat({ Ago(100), "Tester", "opart", CLOTH, B(4), B(90), B(34), Ago(150) }, ",")
+    Event(r5, "osold", 40, CLOTH, 16, 90, 34, 50, true, 1, 0)
+    Read(env5, r5, 40, { { 34, CLOTH, 16, 90, "s", 2400 } })
+    states = {}
+    for _, row in ipairs(RowsOf(FM5, CLOTH)) do states[row.state] = (states[row.state] or 0) + row.units end
+    H.eq(states.sold, 20, "4 and 16 sold")
+    H.eq(states["sold?"], nil, "no Sold? of the list that lacked it")
 end)
