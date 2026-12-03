@@ -176,6 +176,31 @@ H.test("farm pass: a skin from ForeverArtisan's log when it has the mob, else fr
     H.eq(rows["Scholomance Hound"], nil, "a dungeon beast gets no skin row by its name either")
 end)
 
+H.test("farm pass: a skin row of ForeverArtisan's log keeps the rank rule when the farm log knows the mob (FRV-298)", function()
+    local world = { [139] = { { 40, 50 } } }
+    local npcs = { [31] = Npc("Rare Beast", nil, world, { rank = 4 }), [32] = Npc("Elite Beast", nil, world, { rank = 1 }),
+        [33] = Npc("Plain Beast", nil, world) }
+    -- no drops worth a row: the three come only from ForeverArtisan's log, which knows them by name
+    local raw, mobsByName = {}, {}
+    for _, name in ipairs({ "Rare Beast", "Elite Beast", "Plain Beast", "Unknown Beast" }) do
+        raw[#raw + 1] = { mob = name, level = 55, items = { { id = 8170, n = 1 } } }
+        mobsByName[name] = { n = 1, minL = 55, maxL = 55 }
+    end
+    local skins = { raw = raw, zones = { { zone = "Feralas", mobs = mobsByName } } }
+    local names = { ["Rare Beast"] = "31", ["Elite Beast"] = "32", ["Plain Beast"] = "33" }
+    local rows = Pass(npcs, {}, { farm = { skinRepair = 1, names = names, mobs = {} }, skins = skins })
+    H.eq(rows["Plain Beast"] ~= nil, true, "an ordinary beast: its skin row")
+    H.eq(rows["Unknown Beast"] ~= nil, true, "a beast the farm log does not know: as before")
+    H.eq(rows["Rare Beast"], nil, "a rare: never")
+    H.eq(rows["Elite Beast"], nil, "an elite without the checkbox: not")
+    rows = Pass(npcs, {}, { farm = { skinRepair = 1, names = names, mobs = {} }, skins = skins,
+        filters = { farmElites = true } })
+    local elite = rows["Elite Beast"]
+    H.eq(elite ~= nil and elite.elite, true, "with the checkbox: an elite row")
+    H.eq(elite.kph, 25, "at an elite's pace")
+    H.eq(rows["Rare Beast"], nil, "a rare still never")
+end)
+
 ---------------------------------------------------------------- the rules (FRV-297 to FRV-299)
 
 H.test("farm depth: a session's units sell at the AH price up to a quarter of the buyers a day, the rest at the vendor's", function()

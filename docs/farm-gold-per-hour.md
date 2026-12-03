@@ -109,9 +109,9 @@ The rule for the tab (FRV-297): what one session farms (2 hours) sells at the AH
 | ------ | ---- | ----- |
 | FRV-295 | Farm log: a reopened corpse is no skin; the false skins are cleared | First; done in ForeverMarket 1.85.10 |
 | FRV-296 | Farm: hostile mobs are listed again; no mob without a spawn point, no dungeon mob | After FRV-295; done in ForeverMarket 1.85.10 |
-| FRV-297 | Market depth | After FRV-296; done in ForeverMarket 1.86.1 |
-| FRV-298 | Level range and Elites in a filters dialog, an elite's pace | After FRV-296; done in ForeverMarket 1.86.1 |
-| FRV-299 | Kills/h and Sure columns, the average of all loot, the tooltip | After FRV-296; done in ForeverMarket 1.86.1 |
+| FRV-297 | Market depth | After FRV-296; done in ForeverMarket 1.86.2 |
+| FRV-298 | Level range and Elites in a filters dialog, an elite's pace | After FRV-296; done in ForeverMarket 1.86.2 |
+| FRV-299 | Kills/h and Sure columns, the average of all loot, the tooltip | After FRV-296; done in ForeverMarket 1.86.2 |
 | FRV-300 | Skins of beasts not yet skinned: Devilsaurs, Hyjal | After FRV-295, FRV-298 |
 | FRV-301 | Herb and ore rows | Decided: not now, closed |
 | FRV-302 | Quest gold at 60, one row per zone | Decided; waits for the rate read at 60 |

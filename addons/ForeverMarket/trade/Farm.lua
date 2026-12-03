@@ -592,7 +592,8 @@ function FM.ComputeFarm(onDone)
                 if not ok and geterrorhandler then geterrorhandler()(err) end
             end, function()
                 -- beasts with no drops worth a note but skins: from ForeverArtisan's skinning log (not one the pass
-                -- left out as friendly, of a dungeon or of a rank not listed)
+                -- left out as friendly, of a dungeon or of a rank not listed; the log has names only, so the rank of
+                -- one the farm log knows by its NPC ID is read here, FRV-298)
                 if skinSkill > 0 then
                     local listed = {}
                     for name in pairs(rejected) do listed[name] = true end
@@ -602,20 +603,24 @@ function FM.ComputeFarm(onDone)
                         if not listed[name] and m.minL and FM.FarmLevelFits(m.minL, m.maxL, lo, hi) and log and log.n > 0
                             and skinSkill >= SkinReq(m.maxL) then
                             local ownId = farm.names and farm.names[name]
-                            local own = ownId and mobs[ownId]
-                            local kills = own and FM.FarmKills(own) or 0
-                            local row = { mobName = name, minL = m.minL, maxL = m.maxL, zone = m.zone, uiMap = m.map,
-                                x = m.x, y = m.y, parts = {}, items = 0, loot = 0, skinSource = "ForeverArtisan",
-                                dropSource = "-", kills = kills }
-                            RowPace(row)
-                            local skin, paper = SkinValue(log, row, row.kph)
-                            row.coins = (own and kills >= OWN_COINS_FROM) and (own.c or 0) / kills or 0
-                            if row.coins > 0 then row.coinsSource = "your kills" end
-                            row.skin = skin
-                            Finish(row, paper)
-                            if row.perKill > 0 then
-                                row.key = row.skinKey or next(log.items) or "0"
-                                rows[#rows + 1] = row
+                            local info = ownId and FM.QuestieNPC(tonumber(ownId))
+                            if not info or FM.FarmRankListed(info.rank, elites) then
+                                local own = ownId and mobs[ownId]
+                                local kills = own and FM.FarmKills(own) or 0
+                                local row = { mobName = name, minL = m.minL, maxL = m.maxL, zone = m.zone,
+                                    uiMap = m.map, x = m.x, y = m.y, parts = {}, items = 0, loot = 0,
+                                    skinSource = "ForeverArtisan", dropSource = "-", kills = kills,
+                                    elite = info ~= nil and info.rank == 1 }
+                                RowPace(row)
+                                local skin, paper = SkinValue(log, row, row.kph)
+                                row.coins = (own and kills >= OWN_COINS_FROM) and (own.c or 0) / kills or 0
+                                if row.coins > 0 then row.coinsSource = "your kills" end
+                                row.skin = skin
+                                Finish(row, paper)
+                                if row.perKill > 0 then
+                                    row.key = row.skinKey or next(log.items) or "0"
+                                    rows[#rows + 1] = row
+                                end
                             end
                         end
                     end

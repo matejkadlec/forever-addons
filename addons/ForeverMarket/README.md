@@ -1618,7 +1618,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     left without typing keeps following it), so a 60 sees the Blasted Lands' 46 to 53; a mob shows when any of its
     levels is in the range (`FM.FarmLevelRange`, `FM.FarmLevelFits`). **Elites** (`farmElites`, off by default): the
     open world's elites (Questie's rank 1) too, "elite" after their level; rank 2 (rare elite), 3 (boss) and 4 (rare)
-    never (`FM.FarmRankListed`), and a name left out so gets no skin row either. An elite row's pace is 25 kills an
+    never (`FM.FarmRankListed`), and a name left out so gets no skin row either; a skin row of ForeverArtisan's log,
+    which knows names only, keeps the same rule when the farm log knows the mob's NPC ID. An elite row's pace is 25 kills an
     hour until the farm log holds 30 minutes of your elite kills, then yours (`FM.FarmPace`). A change computes the
     pass again; the footer names the range in use ("mobs 45-62 and elites") and both paces
   * Market depth (1.86, FRV-297, `FM.FarmDepthValue`): a row's AH goods count at the AH price only for a quarter of
