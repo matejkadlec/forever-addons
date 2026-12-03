@@ -12,6 +12,8 @@
 --   * an ended row stays until its mail is taken (its R.mailSeen entry gone), one without mail 3 days after its end
 --   * Total = your running units of the item; the footer counts running, undercut, sold and pending rows
 --   * the tooltip of a running auction without any full view of the AH says so
+--   * a row keeps its id when a post or a read comes; a full search redraws the tab only for an item you have
+--     running
 -- Whether the tab reads well in the client is the in-game test's job.
 
 local H = require("harness")
@@ -166,7 +168,10 @@ H.test("auctions: Undercut and Ahead from the snapshot, your own and tied ones n
     r.last.t = env.clock - 2 * 3600
     Post(r, 200, CLOTH, 1, 100, "3", "c", 4)
     Read(env, r, 30, { { 4, CLOTH, 1, 100, "a", 80000 } })
-    local old = RowsOf(FM, CLOTH)[1]
+    local old
+    for _, row in ipairs(RowsOf(FM, CLOTH)) do
+        if row.aid == B(4) then old = row end
+    end
     H.eq(old.old, true, "two hours old")
     H.eq(Col(FM, "Undercut").text(old):find("|cFF9D9D9D", 1, true) == 1, true, "drawn grey")
 end)
@@ -283,4 +288,41 @@ H.test("auctions: the tooltip of a running auction without any full view of the 
     local ok, err = pcall(FM.AuctionsTooltipLines, tip, leather)
     H.eq(ok, true, "the tooltip draws without a view (" .. tostring(err) .. ")")
     H.eq(Has(tip, "No full view of the AH yet. A deep scan or a search of the item tells."), true, "and says why")
+end)
+
+H.test("auctions: a row keeps its id when a post or a read comes, a full search redraws only for an item you have running", function()
+    local FM, env, r = Load()
+    Post(r, 60, LEATHER, 20, 50, "3", "c", 1)
+    Post(r, 60, SWORD, 1, 1500, "3", "i", 2)
+    Read(env, r, 30, { { 1, LEATHER, 20, 50, "a", 80000 }, { 2, SWORD, 1, 1500, "a", 80000 } })
+    local before, seen = {}, {}
+    for _, row in ipairs((FM.AuctionsRows())) do before[row.aid] = row.id end
+    -- a new post, a new read in another order, an item post of 2 since
+    Post(r, 5, CLOTH, 4, 90, "3", "c", 3)
+    Read(env, r, 2, { { 3, CLOTH, 4, 90, "a", 86000 }, { 2, SWORD, 1, 1500, "a", 80000 }, { 1, LEATHER, 20, 50, "a", 80000 } })
+    Post(r, 1, SWORD, 2, 1400, "3", "i", 4)
+    local n = 0
+    for _, row in ipairs((FM.AuctionsRows())) do
+        n = n + 1
+        if before[row.aid] then H.eq(row.id, before[row.aid], "the same id for auction " .. row.aid) end
+        H.eq(seen[row.id], nil, "ids are unique: " .. row.id)
+        seen[row.id] = true
+    end
+    H.eq(n, 5, "five auctions")
+    -- a full search redraws the tab only for an item of your running auctions
+    local draws = 0
+    FM.TableTabShown = function() return "auctions" end
+    FM.RefreshTable = function() draws = draws + 1 end
+    FM.AuctionsTabRows()
+    env.FlushTimers()
+    draws = 0
+    FM.AuctionsChanged("12345")
+    env.FlushTimers()
+    H.eq(draws, 0, "a search of another item: no redraw")
+    FM.AuctionsChanged(LEATHER)
+    env.FlushTimers()
+    H.eq(draws, 1, "a search of your leather: redrawn")
+    FM.AuctionsChanged()
+    env.FlushTimers()
+    H.eq(draws, 2, "a read or a post: redrawn")
 end)

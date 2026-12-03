@@ -28,6 +28,8 @@ local _, FM = ...
 --     older than an hour is drawn grey, the tooltip names its source and age
 --   * Total = your running units of the item; Profit = what the auction brings after the AH's 5% cut less what its
 --     units cost you (FM.PaidBasis, as the Sell tab), "-" without a known cost
+--   * A row's id comes from its auction (its ID, else its post or event), so a sticky window keeps its row across
+--     redraws (ui/Table.lua RowId)
 
 local type = type
 local ipairs = ipairs
@@ -186,9 +188,11 @@ function FM.AuctionsRows(now)
     local char = FM.PlayerName()
     local since = now - KEEP - LONGEST
     local Dec = FM.Dec
-    local rows = {}
-    local function add(row)
-        row.id = "auc:" .. #rows + 1
+    local rows, ids = {}, {}
+    -- a row's id from its auction (base), so a sticky window keeps its row across redraws (ui/Table.lua RowId)
+    local function add(row, base)
+        ids[base] = (ids[base] or 0) + 1
+        row.id = "auc:" .. base .. ":" .. ids[base]
         rows[#rows + 1] = row
         return row
     end
@@ -238,14 +242,14 @@ function FM.AuctionsRows(now)
                     local id = aid .. ":" .. qty .. ":" .. buyout
                     readSold[id] = (readSold[id] or 0) + 1
                     add({ key = key, aid = aid, units = qty, unit = buyout, state = "sold", from = readT, to = readT,
-                        mailAt = left > 0 and readT + left or nil, posted = readT })
+                        mailAt = left > 0 and readT + left or nil, posted = readT }, aid .. ":s:" .. qty .. ":" .. buyout)
                 else
                     local post = PostFor(aid, key, buyout, readT)
                     -- buyout: a commodity's unit price, an item's total (one unit)
                     local unit = (post and post.kind == "i" and qty > 1) and FM.UnitPrice(qty, buyout) or buyout
                     add({ key = key, aid = aid, units = qty, unit = unit, state = "run", read = true, readT = readT,
                         ends = left > 0 and readT + left or nil, latest = readT + (left > 0 and left or LONGEST),
-                        post = post, posted = post and post.t or readT, bid = post and post.kind == "b" })
+                        post = post, posted = post and post.t or readT, bid = post and post.kind == "b" }, aid .. ":r")
                 end
             end
         end
@@ -277,7 +281,7 @@ function FM.AuctionsRows(now)
                         readSold[id] = readSold[id] - 1
                     else
                         add({ key = f[4], aid = aid, units = qty, unit = buyout, state = "sold", from = prev, to = t,
-                            mailAt = FM.Unstamp(f[11]), posted = prev })
+                            mailAt = FM.Unstamp(f[11]), posted = prev }, (aid or ("e" .. f[1])) .. ":s:" .. qty .. ":" .. buyout)
                     end
                 elseif kind ~= "ocancel" and not (aid and inRead[aid]) then
                     -- gone from a read while you were away (an auction the newest read lists after all was not sold:
@@ -286,7 +290,8 @@ function FM.AuctionsRows(now)
                     local state = "sold?"
                     if kind ~= "osold" and post and post.ends <= t then state = "exp?" end
                     add({ key = f[4], aid = aid, units = qty, unit = buyout, state = state, from = prev, to = t,
-                        ends = post and post.ends or nil, post = post, posted = post and post.t or prev, gone = true })
+                        ends = post and post.ends or nil, post = post, posted = post and post.t or prev, gone = true },
+                        (aid or ("e" .. f[1] .. ":" .. f[4])) .. ":g")
                 end
             end
         end
@@ -302,11 +307,11 @@ function FM.AuctionsRows(now)
             if p.kind ~= "c" then n, units = p.qty, 1 end -- single auctions: one per unit
             for _ = 1, n do
                 add({ key = p.key, aid = p.aid, units = units, unit = p.unit, state = "run", ends = p.ends, latest = p.ends,
-                    post = p, posted = p.t, bid = p.kind == "b" })
+                    post = p, posted = p.t, bid = p.kind == "b" }, (p.aid or ("p" .. p.t .. ":" .. p.key)) .. ":r")
             end
         elseif readT and p.aid and not inRead[p.aid] and not ended[p.aid] and p.t < readT and (p.kind == "c" or p.qty == 1) then
             add({ key = p.key, aid = p.aid, units = p.qty, unit = p.unit, state = p.ends <= readT and "exp?" or "sold?",
-                from = p.t, to = readT, ends = p.ends, post = p, posted = p.t, gone = true })
+                from = p.t, to = readT, ends = p.ends, post = p, posted = p.t, gone = true }, p.aid .. ":g")
         end
     end
 
@@ -512,6 +517,10 @@ end
 function FM.AuctionsTabRows()
     local rows, info = FM.AuctionsRows()
     S.info = info
+    S.keys = {}
+    for _, row in ipairs(rows) do
+        if row.state == "run" then S.keys[row.key] = true end
+    end
     if not S.ticking and C_Timer and C_Timer.After then
         S.ticking = true
         C_Timer.After(TICK, function()
@@ -522,10 +531,11 @@ function FM.AuctionsTabRows()
     return rows
 end
 
--- Your auctions changed (a read at the AH, a post, a search of the item): the tab, when it shows, at once (several
--- changes of one moment draw it once)
-function FM.AuctionsChanged()
+-- Your auctions changed (a read at the AH, a post), or a full search of an item came (key: only when one of your
+-- running auctions is of it): the tab, when it shows, at once (several changes of one moment draw it once)
+function FM.AuctionsChanged(key)
     if S.refreshing or not (FM.TableTabShown and FM.TableTabShown() == "auctions") then return end
+    if key and not (S.keys and S.keys[key]) then return end
     if not (C_Timer and C_Timer.After) then
         if FM.RefreshTable then FM.RefreshTable() end
         return
