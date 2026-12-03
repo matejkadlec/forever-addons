@@ -1921,7 +1921,8 @@ of the item).
 
 * **Rows:** every running auction of the last read of your auctions (each visit to the AH reads them, and again after
   each post) and every auction posted since (an item post of 5 is 5 auctions of one unit), plus the ended ones whose
-  mail you have not taken yet. A cancelled auction is not listed; ignored items are listed too (they are yours)
+  mail you have not taken yet. A cancelled auction is not listed; ignored items are listed too (they are yours). A
+  sale or a vanished auction that two reads logged (a read between them came back without it) is one row
 * **Columns:** Item | **Time left** | **Price** (per unit) | **Units** | **Total** (your running units of the item) |
   **Undercut** | **Ahead** | **Lowest** | **Profit**
   * **Time left** counts down from the seconds left the AH gave at the read (an auction posted since: its post time

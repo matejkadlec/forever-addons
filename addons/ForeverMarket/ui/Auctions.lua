@@ -16,6 +16,9 @@ local _, FM = ...
 --     expiry mail came. A sale mail turns a row Sold, an expiry mail Expired
 --   * An ended row stays until its mail is taken from the mailbox (its entry of R.mailSeen is gone, FM.MailInInbox);
 --     one whose mail did not come yet stays 3 days after its end. A cancelled auction is not listed
+--   * A line a read logged twice (a list that lacked the row came between two that had it, scan/Ledger.lua) counts
+--     once, as scan/Worth.lua counts it: a sold row's line by its auction, units, price, nth and a mail time within 2
+--     minutes; a gone line only when no newer line of its auction came (the auction was back in a later read)
 --   * Mail is matched as trade/Listings.lua does: by item name (a random suffix after it, a count in brackets), sent
 --     in the auction's time (a sold row's mail at the time the read gave it), a sale by its units and total, each mail
 --     once; the rows whose mail time is known first, then the gone ones, then the running ones
@@ -65,6 +68,7 @@ local SAME_MINUTE = 60        -- post and read stamps have minute precision
 local SLACK = 15 * 60         -- the clocks of mail stamps, reads and posts against each other (trade/Listings.lua)
 local EXPIRY_SLACK = 25 * 60  -- an expiry mail goes out this close to the auction's end (trade/Listings.lua)
 local MAIL_DELAY = 3600       -- a sale's mail goes out at most an hour after the sale (docs/forever-api-notes.md)
+local SAME_MAIL = 2 * 60      -- two sold lines whose mail times are this close are one row logged twice (scan/Worth.lua)
 local OLD_VIEW = 3600         -- Undercut / Ahead from a view older than this are drawn grey
 local TICK = 30               -- seconds between redraws of Time left while the tab shows
 
@@ -257,7 +261,7 @@ function FM.AuctionsRows(now)
 
     -- the events of your reads (sold, gone, cancelled) and your expiry mails; events of the owned kinds are logged in
     -- time order, the mail lines with their sent time when they are read
-    local expiries, ended = {}, {}
+    local expiries, ended, soldLines = {}, {}, {}
     local events = type(r.events) == "table" and r.events or {}
     for i = #events, 1, -1 do
         local f = FM.Split(events[i], ",")
@@ -271,26 +275,45 @@ function FM.AuctionsRows(now)
                 local name, count = SplitCount(f[4])
                 expiries[#expiries + 1] = { t = t, name = name, units = count or 1, line = events[i] }
             elseif (kind == "osold" or kind == "ogone" or kind == "ocancel" or kind == "oexpire") and f[4] then
+                -- a newer line of the auction came already (the loop runs newest first): a gone line before it is
+                -- one of a list that lacked the auction, which was back in a later read
+                local later = aid and ended[aid]
                 if aid then ended[aid] = true end
                 local qty, buyout = Dec(f[5]) or 1, Dec(f[6]) or 0
                 local prev = FM.Unstamp(f[8]) or t
                 if kind == "osold" and f[9] == "s" then
-                    -- a sale the read showed: the newest read lists it still, else its mail went out
-                    local id = (aid or "") .. ":" .. qty .. ":" .. buyout
-                    if (readSold[id] or 0) > 0 then
-                        readSold[id] = readSold[id] - 1
-                    else
-                        add({ key = f[4], aid = aid, units = qty, unit = buyout, state = "sold", from = prev, to = t,
-                            mailAt = FM.Unstamp(f[11]), posted = prev }, (aid or ("e" .. f[1])) .. ":s:" .. qty .. ":" .. buyout)
+                    -- the same sold row logged again after a list that lacked it (scan/Ledger.lua): the same auction,
+                    -- units, price and nth with a mail time within SAME_MAIL (without mail times: within the hour)
+                    local line = (aid or "") .. ":" .. qty .. ":" .. buyout .. ":" .. (f[10] or "")
+                    local mail = FM.Unstamp(f[11])
+                    local twice = false
+                    for _, seen in ipairs(soldLines[line] or {}) do
+                        if (mail and seen.mail and math_abs(seen.mail - mail) <= SAME_MAIL)
+                            or (not (mail and seen.mail) and math_abs(seen.t - t) <= MAIL_DELAY) then
+                            twice = true
+                            break
+                        end
                     end
-                elseif kind ~= "ocancel" and not (aid and inRead[aid]) then
+                    if not twice then
+                        soldLines[line] = soldLines[line] or {}
+                        soldLines[line][#soldLines[line] + 1] = { t = t, mail = mail }
+                        -- a sale the read showed: the newest read lists it still, else its mail went out
+                        local id = (aid or "") .. ":" .. qty .. ":" .. buyout
+                        if (readSold[id] or 0) > 0 then
+                            readSold[id] = readSold[id] - 1
+                        else
+                            add({ key = f[4], aid = aid, units = qty, unit = buyout, state = "sold", from = prev, to = t,
+                                mailAt = mail, posted = prev }, (aid or ("e" .. f[1])) .. ":s:" .. qty .. ":" .. buyout)
+                        end
+                    end
+                elseif kind ~= "ocancel" and not later and not (aid and inRead[aid]) then
                     -- gone from a read while you were away (an auction the newest read lists after all was not sold:
                     -- that read came back incomplete before); ogone after its end ran out
                     local post = PostFor(aid, f[4], buyout, prev)
                     local state = "sold?"
                     if kind ~= "osold" and post and post.ends <= t then state = "exp?" end
                     add({ key = f[4], aid = aid, units = qty, unit = buyout, state = state, from = prev, to = t,
-                        ends = post and post.ends or nil, post = post, posted = post and post.t or prev, gone = true },
+                        ends = post and post.ends or nil, post = post, posted = post and post.t or prev, vanished = true },
                         (aid or ("e" .. f[1] .. ":" .. f[4])) .. ":g")
                 end
             end
@@ -311,7 +334,7 @@ function FM.AuctionsRows(now)
             end
         elseif readT and p.aid and not inRead[p.aid] and not ended[p.aid] and p.t < readT and (p.kind == "c" or p.qty == 1) then
             add({ key = p.key, aid = p.aid, units = p.qty, unit = p.unit, state = p.ends <= readT and "exp?" or "sold?",
-                from = p.t, to = readT, ends = p.ends, post = p, posted = p.t, gone = true }, p.aid .. ":g")
+                from = p.t, to = readT, ends = p.ends, post = p, posted = p.t, vanished = true }, p.aid .. ":g")
         end
     end
 
@@ -394,7 +417,7 @@ function FM.AuctionsRows(now)
     -- the rows whose mail time is known first, then the gone ones, then the running ones; the oldest first in each
     local function Rank(row)
         if row.state == "sold" then return row.mailAt and 1 or 2 end
-        if row.gone then return 3 end
+        if row.vanished then return 3 end
         return 4
     end
     local order = {}
@@ -413,7 +436,7 @@ function FM.AuctionsRows(now)
             else
                 TakeSales(row, row.from - SAME_MINUTE, row.to + MAIL_DELAY + SLACK)
             end
-        elseif row.gone then
+        elseif row.vanished then
             TakeSales(row, row.from - SAME_MINUTE, row.to + MAIL_DELAY + SLACK)
             if (row.soldUnits or 0) < row.units then
                 if row.ends then

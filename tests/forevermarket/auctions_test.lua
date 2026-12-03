@@ -14,6 +14,8 @@
 --   * the tooltip of a running auction without any full view of the AH says so
 --   * a row keeps its id when a post or a read comes; a full search redraws the tab only for an item you have
 --     running
+--   * a line a read logged twice counts once: a sold row's by its auction, units, price, nth and mail time (another
+--     mail time is another sale), a gone line only when no newer line of its auction came
 -- Whether the tab reads well in the client is the in-game test's job.
 
 local H = require("harness")
@@ -54,10 +56,12 @@ local function Read(env, r, ago, entries)
     r.owned.Tester = { t = env.clock - ago * 60, list = table.concat(list, ","), v = 2 }
 end
 
--- An event of a read: kind, minutes ago, key, units, buyout, aid, prev minutes ago, shown ("s")
-local function Event(r, kind, ago, key, qty, buyout, aid, prevAgo, shown)
+-- An event of a read: kind, minutes ago, key, units, buyout, aid, prev minutes ago, shown ("s"), and of a sold row
+-- its nth and its mail time in minutes ago
+local function Event(r, kind, ago, key, qty, buyout, aid, prevAgo, shown, nth, mailAgo)
     local f = { Ago(ago), "Tester", kind, key, B(qty), B(buyout), B(aid), Ago(prevAgo) }
     if shown then f[9] = "s" end
+    if nth then f[10], f[11] = tostring(nth), Ago(mailAgo) end
     r.events[#r.events + 1] = table.concat(f, ",")
 end
 
@@ -325,4 +329,33 @@ H.test("auctions: a row keeps its id when a post or a read comes, a full search 
     FM.AuctionsChanged()
     env.FlushTimers()
     H.eq(draws, 2, "a read or a post: redrawn")
+end)
+
+H.test("auctions: a line logged twice counts once, a gone line before a newer line of its auction is not listed", function()
+    local FM, env, r = Load()
+    Read(env, r, 10, {})
+    -- oldest first: a sword gone twice (the read between had it back), silk gone from a list that lacked it and sold
+    -- later, leather sold and logged again by the read after one that lacked its row, then the same units sold again
+    Event(r, "osold", 300, SWORD, 1, 1500, 24, 310)
+    Event(r, "ogone", 200, CLOTH, 2, 90, 23, 210)
+    Event(r, "osold", 150, SWORD, 1, 1500, 24, 160)
+    Event(r, "osold", 100, LEATHER, 4, 50, 20, 110, true, 1, 60)
+    Event(r, "osold", 100, CLOTH, 2, 90, 23, 110, true, 1, 70)
+    Event(r, "osold", 80, LEATHER, 4, 50, 20, 90, true, 1, 59)
+    Event(r, "osold", 40, LEATHER, 4, 50, 20, 50, true, 1, 15)
+    local leather = RowsOf(FM, LEATHER)
+    H.eq(#leather, 2, "two sales of the leather, not three")
+    H.eq(leather[1].state, "sold", "sold")
+    local cloth = RowsOf(FM, CLOTH)
+    H.eq(#cloth, 1, "the silk once")
+    H.eq(cloth[1].state, "sold", "sold, no Sold? of the list that lacked it")
+    local swords = RowsOf(FM, SWORD)
+    H.eq(#swords, 1, "the sword once")
+    H.eq(swords[1].state, "sold?", "Sold? from its newest line")
+    H.eq(swords[1].to, env.clock - 150 * 60, "the newest line's time")
+    H.eq(swords[1].gone, nil, "not a flip pick's grey gone row")
+    local _, info = FM.AuctionsRows()
+    H.eq(info.sold, 3, "three sold rows")
+    H.eq(info.soldMoney, 2 * 190 + 171, "their money once each")
+    H.eq(info.pending, 1, "one pending")
 end)
