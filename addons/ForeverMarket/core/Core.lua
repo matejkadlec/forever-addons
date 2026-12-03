@@ -694,9 +694,9 @@ function FM.SetPartEnabled(part, on)
     return true
 end
 
----------------------------------------------------------------- filters of the Picks, Craft, Flip and Learn tabs (FRV-89)
--- Each of the four tabs has its own set (tableFilters.picks / .latest / .flips / .learn; Flip since 1.74, FRV-259) and
--- reads only the options it has (FM.FILTER_TABS). Until 1.78 a tab could use one shared set instead (tableFilters.global,
+---------------------------------------------------------------- filters of the Picks, Craft, Flip, Learn and Farm tabs (FRV-89)
+-- Each of the five tabs has its own set (tableFilters.picks / .latest / .flips / .learn / .farm; Flip since 1.74, FRV-259,
+-- Farm since 1.86, FRV-298) and reads only the options it has (FM.FILTER_TABS). Until 1.78 a tab could use one shared set instead (tableFilters.global,
 -- "Use global filters", tableUseGlobal[tab]); FRV-277 removed it (FM.DropGlobalFilters).
 
 FM.FILTER_DEFAULTS = {
@@ -719,8 +719,11 @@ FM.FILTER_DEFAULTS = {
     learnProfitable = false, -- Is profitable (Learn, FRV-290): only recipes whose craft earns; unchecked by default
     skillUp = 0,          -- Skill up (Picks and Craft, FRV-291): at least this color at your skill now, 0 Gray (every
                           -- recipe), 1 Green, 2 Yellow, 3 Orange (trade/SkillUp.lua)
+    farmMinLevel = 0,     -- Mob level from (Farm, FRV-298): 0 follows your level (15 below it, FM.FarmLevelRange)
+    farmMaxLevel = 0,     -- Mob level to: 0 follows your level (2 above it)
+    farmElites = false,   -- Elites (Farm, FRV-298): open-world elites listed too
 }
-FM.FILTER_SETS = { "picks", "latest", "flips", "learn" }
+FM.FILTER_SETS = { "picks", "latest", "flips", "learn", "farm" }
 
 -- The options each tab has; the recipe options belong to the tabs with recipes
 local ALL_TABS = { picks = true, latest = true, learn = true }
@@ -731,13 +734,15 @@ FM.FILTER_TABS = {
     noListed = { picks = true }, listedCount = { picks = true }, listedValue = { picks = true },
     noStock = { picks = true }, allGold = { picks = true },
     profitable = { latest = true }, learnProfitable = { learn = true }, skillUp = { picks = true, latest = true },
+    farmMinLevel = { farm = true }, farmMaxLevel = { farm = true }, farmElites = { farm = true },
 }
 
 -- Whole numbers within each box's range: the caps from 0, the thresholds from 1 (0 or empty becomes 1); Skill up's
--- choice 0 to 3
+-- choice 0 to 3; Farm's Mob level 0 to 99 (0 or empty follows your level)
 local FILTER_RANGE = {
     overLevelCap = { 0, 99 }, overSkillCap = { 0, 999 }, listedCount = { 1, 999 }, listedValue = { 1, 999 * 10000 + 9999 },
     skillUp = { 0, 3 }, -- a dropdown's choice (Gray to Orange), FRV-291
+    farmMinLevel = { 0, 99 }, farmMaxLevel = { 0, 99 },
 }
 function FM.FilterClamp(key, value)
     local range = FILTER_RANGE[key]
@@ -831,7 +836,7 @@ function FM.DropGlobalFilters(db)
     db.globalFiltersGone = GLOBAL_FILTERS_GONE
 end
 
--- The stored set by name (picks, latest, flips, learn), filled in
+-- The stored set by name (picks, latest, flips, learn, farm), filled in
 function FM.FilterSet(name)
     local s = FM.GetSettings()
     if type(s.tableFilters) ~= "table" then

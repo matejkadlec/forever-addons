@@ -9,9 +9,16 @@ local _, FM = ...
 -- with a Skinning spell, at most SKIN_WINDOW seconds before LOOT_READY (ForeverArtisan_Skinning waits 6). A corpse
 -- opened again without that cast (loot left in it, a second LOOT_READY of one window) books nothing.
 --
+-- An elite's kill (QuestieDB's rank 1, FRV-298) counts apart: eliteKills and eliteActive; each kill's time since the
+-- last kill of either kind goes to the clock of its own kind, so no time counts twice. The Farm tab's elite rows take
+-- their pace from them, the other rows from kills and active, which no elite kill changes. A kill inside a dungeon or
+-- raid (IsInInstance) is group play, where most mobs are elites: its loot is booked, no pace clock counts it.
+--
 -- R.farm = { mobs = { [npcID] = { n = name, z = zone, lv = level, l = corpses looted, k = kills by
 --   experience, c = coins, s = skins, d = { [itemKey] = units }, sk = { [itemKey] = units } } },
---   names = { [mob name] = npcID }, active = seconds of farming, kills = all kills, last = time,
+--   names = { [mob name] = npcID }, active = seconds of farming, kills = kills (looted corpses) of mobs that are not
+--   elites, last = time of the last of them, eliteActive, eliteKills, eliteLast = the same for elites (FRV-298; since
+--   1.86 none of them counts a kill inside an instance),
 --   skinRepair = the version of the one-time repair of the skins (FM.RepairFarmSkins) }
 
 local type = type
@@ -79,14 +86,30 @@ local function Mob(npc)
     return mob
 end
 
--- Farming time: every kill extends it when the last one was less than 5 minutes ago
-local function Activity()
+-- Farming time: every kill extends it by the time since the last kill of either kind when that was less than 5
+-- minutes ago; the gap goes to the clock of the kind killed now, so an elite's fight is the elites' time only and an
+-- ordinary kill's the ordinary time only (FRV-298)
+local function Activity(elite)
     local farm = Farm()
     local now = FM.Now()
-    if farm.last and now - farm.last <= ACTIVE_GAP then
-        farm.active = farm.active + (now - farm.last)
+    local prev = math.max(tonumber(farm.last) or 0, tonumber(farm.eliteLast) or 0)
+    local activeKey = elite and "eliteActive" or "active"
+    if prev > 0 and now - prev <= ACTIVE_GAP then
+        farm[activeKey] = (farm[activeKey] or 0) + (now - prev)
     end
-    farm.last = now
+    farm[elite and "eliteLast" or "last"] = now
+end
+
+-- Whether an NPC is an elite: QuestieDB's rank 1 (FRV-298); remembered for the session once Questie answered (its
+-- database may not be ready right after login), false without Questie
+local eliteOf = {}
+local function IsElite(npc)
+    local known = eliteOf[npc]
+    if known ~= nil then return known end
+    local info = FM.QuestieNPC and FM.QuestieNPC(tonumber(npc))
+    if not info then return false end
+    eliteOf[npc] = info.rank == 1
+    return eliteOf[npc]
 end
 
 local function Remember(guid)
@@ -187,6 +210,9 @@ local function OnLootReady()
         if count ~= 1 or corpses[skinGuid].coins > 0 then skinGuid = nil end
     end
     local farm = Farm()
+    -- a dungeon's or raid's corpses: group play, no pace of the open world's Farm rows (FRV-298)
+    local inInstance = IsInInstance and IsInInstance()
+    if FM.IsSecret(inInstance) then inInstance = false end
     for guid, c in pairs(corpses) do
         local again = Remember(guid)
         if guid == skinGuid then
@@ -198,8 +224,16 @@ local function OnLootReady()
             mob.l = mob.l + 1
             mob.c = mob.c + c.coins
             for key, qty in pairs(c.items) do mob.d[key] = (mob.d[key] or 0) + qty end
-            farm.kills = farm.kills + 1
-            Activity()
+            -- an elite's kill counts apart, so it changes no ordinary pace; an instance's kill neither (FRV-298)
+            if inInstance == true then
+                -- the loot above is booked, the kill counts in no pace
+            elseif IsElite(c.npc) then
+                farm.eliteKills = (farm.eliteKills or 0) + 1
+                Activity(true)
+            else
+                farm.kills = farm.kills + 1
+                Activity(false)
+            end
         end
     end
 end
