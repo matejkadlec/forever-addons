@@ -17,6 +17,7 @@
 --   * a line a read logged twice counts once: a sold row's by its auction, units, price, nth and mail time (another
 --     mail time is another sale), a gone line only when no newer line of its auction came
 --   * Profit counts units all on the AH at what they left your bags with (trade/Pool.lua's out book)
+--   * an item with "of the ..." variants has no Undercut, Ahead, Lowest or Repost at: their prices mix
 -- Whether the tab reads well in the client is the in-game test's job.
 
 local H = require("harness")
@@ -375,4 +376,26 @@ H.test("auctions: Profit of units all on the AH from what they left your bags wi
     -- another character's pool is not yours
     r.pool = { Other = r.pool.Tester }
     H.eq(RowsOf(FM, LEATHER)[1].profit, nil, "not from another character's units")
+end)
+
+H.test("auctions: an item with \"of the ...\" variants has no Undercut, Ahead, Lowest or Repost at", function()
+    local FM, env, r = Load()
+    Post(r, 60, SWORD, 1, 1500, "3", "i", 2)
+    Read(env, r, 30, { { 2, SWORD, 1, 1500, "a", 80000 } })
+    Snapshot(r, SWORD, { { 900, 1 } })
+    H.eq(RowsOf(FM, SWORD)[1].undercut, true, "a sword under yours")
+    FM.dataVersion = FM.dataVersion or 0
+    FM.MarkVariants(SWORD)
+    local sword = RowsOf(FM, SWORD)[1]
+    H.eq(sword.undercut, nil, "its variants: not told")
+    H.eq(sword.variants, true, "marked")
+    H.eq(Plain(Col(FM, "Undercut").text(sword)), "?", "Undercut ?")
+    H.eq(Plain(Col(FM, "Ahead").text(sword)), "?", "Ahead ?")
+    H.eq(Plain(Col(FM, "Lowest").text(sword)), "?", "Lowest ?")
+    local tip = Tip()
+    FM.AuctionsTooltipLines(tip, sword)
+    H.eq(Has(tip, "variants as one item"), true, "the tooltip says why")
+    H.eq(Has(tip, "Repost at"), false, "no repost price")
+    local _, info = FM.AuctionsRows()
+    H.eq(info.undercut, 0, "not counted undercut")
 end)

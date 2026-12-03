@@ -28,7 +28,9 @@ local _, FM = ...
 --     Others at exactly your price are named in the tooltip ("tied"): Auctionator counts what the AH lists before your
 --     auction, and the AH's order within one price is kept by no snapshot. Your own auctions never count (a snapshot
 --     marks them "@", a search tells them by owner). "?" while no full view came after the auction was posted; a view
---     older than an hour is drawn grey, the tooltip names its source and age
+--     older than an hour is drawn grey, the tooltip names its source and age. An item whose "of the ..." variants
+--     share its listings (FM.HasVariants, or gear not checked for them) has none: their prices mix, as the Sell tab
+--     gives it no List at
 --   * Total = your running units of the item; Profit = what the auction brings after the AH's 5% cut less what its
 --     units cost you: what they left your bags with when you posted them (trade/Pool.lua's out book, FM.PoolPosted),
 --     else what the units you hold cost (FM.PaidBasis, as the Sell tab); "-" without a known cost
@@ -168,6 +170,12 @@ end
 -- Undercut, Ahead, tied and Lowest of a running row from the view (nothing while the view is older than its post)
 local function Market(row, view)
     row.view = view
+    -- an item whose "of the ..." variants share its listings (or gear not checked for them): their prices mix, so it
+    -- has no Undercut or Ahead (the Sell tab gives it no List at)
+    if (FM.HasVariants and FM.HasVariants(row.key)) or (FM.SuffixUnknown and FM.SuffixUnknown(row.key)) then
+        row.variants = true
+        return
+    end
     if not view or view.t < row.posted then return end
     local ahead, auctions, tied = 0, 0, 0
     for _, level in ipairs(view.levels) do
@@ -612,7 +620,7 @@ FM.AUCTIONS_COLUMNS = {
         text = function(r) return FM.FormatCount(r.units) end, sort = function(r) return r.units end },
     { title = "Total", tip = "Total: your running units of this item, all its auctions together.", width = 55,
         text = function(r) return FM.FormatCount(r.total) end, sort = function(r) return r.total end },
-    { title = "Undercut", tip = "Undercut: Yes when someone else lists the item under your price, from the newest full view of the item: a deep scan, the Battle.net feed's snapshot or a search of the item at the AH. \"?\": no full view since you posted it. Grey: the view is over an hour old (the tooltip says how old).",
+    { title = "Undercut", tip = "Undercut: Yes when someone else lists the item under your price, from the newest full view of the item: a deep scan, the Battle.net feed's snapshot or a search of the item at the AH. \"?\": no full view since you posted it, or an item whose \"of the ...\" variants share its listings (their prices mix). Grey: the view is over an hour old (the tooltip says how old).",
         width = 70, text = function(r)
             return MarketText(r, r.undercut and (RED .. "Yes|r") or (GREEN .. "No|r"))
         end, sort = function(r)
@@ -713,7 +721,11 @@ function FM.AuctionsTooltipLines(tip, row)
     if row.state == "run" then
         Header(tip, "Market")
         local view = row.view
-        if row.undercut == nil then
+        if row.variants then
+            tip:AddLine(GREY .. "The AH lists its \"of the ...\" variants as one item, at prices of different worth (or it is gear "
+                .. "not checked for them yet): Undercut, Ahead and Lowest cannot be told, as the Sell tab gives it no List at.|r",
+                1, 1, 1, true)
+        elseif row.undercut == nil then
             local why = view and ("The newest full view (" .. VIEW_NAME[view.source] .. ", " .. FM.FormatAge(now - view.t)
                 .. " ago) is older than this auction.") or "No full view of the AH yet."
             tip:AddLine(GREY .. why .. " A deep scan or a search of the item tells.|r", 1, 1, 1, true)

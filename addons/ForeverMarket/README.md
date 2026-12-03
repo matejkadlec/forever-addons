@@ -1942,7 +1942,9 @@ of the item).
     cheapest unit of others. Others at exactly your price are "Tied" in the tooltip, not ahead: the AH's order among
     them is not known (Auctionator counts them only when the AH lists them before yours). Your own auctions never count.
     "?" while no full view came after the auction was posted (visiting the AH or the time alone cannot tell); grey when
-    the view is over an hour old, the tooltip says which view and how old
+    the view is over an hour old, the tooltip says which view and how old. An item whose "of the ..." variants share
+    its listings (or gear not checked for them yet) shows "?": their prices mix, as on the Sell tab, which gives it no
+    List at
   * **Profit**: what the auction brings after the AH's 5% cut, less what its units cost you: what they left your bags
     with when you posted them (else your purchases or the materials of your crafts, as on the Sell tab); red = a loss,
     "-" when no cost is known
