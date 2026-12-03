@@ -11,12 +11,14 @@ local _, FM = ...
 --
 -- An elite's kill (QuestieDB's rank 1, FRV-298) counts apart: eliteKills and eliteActive; each kill's time since the
 -- last kill of either kind goes to the clock of its own kind, so no time counts twice. The Farm tab's elite rows take
--- their pace from them, the other rows from kills and active, which no elite kill changes.
+-- their pace from them, the other rows from kills and active, which no elite kill changes. A kill inside a dungeon or
+-- raid (IsInInstance) is group play, where most mobs are elites: its loot is booked, no pace clock counts it.
 --
 -- R.farm = { mobs = { [npcID] = { n = name, z = zone, lv = level, l = corpses looted, k = kills by
 --   experience, c = coins, s = skins, d = { [itemKey] = units }, sk = { [itemKey] = units } } },
 --   names = { [mob name] = npcID }, active = seconds of farming, kills = kills (looted corpses) of mobs that are not
---   elites, last = time of the last of them, eliteActive, eliteKills, eliteLast = the same for elites (FRV-298),
+--   elites, last = time of the last of them, eliteActive, eliteKills, eliteLast = the same for elites (FRV-298; since
+--   1.86 none of them counts a kill inside an instance),
 --   skinRepair = the version of the one-time repair of the skins (FM.RepairFarmSkins) }
 
 local type = type
@@ -208,6 +210,9 @@ local function OnLootReady()
         if count ~= 1 or corpses[skinGuid].coins > 0 then skinGuid = nil end
     end
     local farm = Farm()
+    -- a dungeon's or raid's corpses: group play, no pace of the open world's Farm rows (FRV-298)
+    local inInstance = IsInInstance and IsInInstance()
+    if FM.IsSecret(inInstance) then inInstance = false end
     for guid, c in pairs(corpses) do
         local again = Remember(guid)
         if guid == skinGuid then
@@ -219,8 +224,10 @@ local function OnLootReady()
             mob.l = mob.l + 1
             mob.c = mob.c + c.coins
             for key, qty in pairs(c.items) do mob.d[key] = (mob.d[key] or 0) + qty end
-            -- an elite's kill counts apart, so it changes no ordinary pace (FRV-298)
-            if IsElite(c.npc) then
+            -- an elite's kill counts apart, so it changes no ordinary pace; an instance's kill neither (FRV-298)
+            if inInstance == true then
+                -- the loot above is booked, the kill counts in no pace
+            elseif IsElite(c.npc) then
                 farm.eliteKills = (farm.eliteKills or 0) + 1
                 Activity(true)
             else
