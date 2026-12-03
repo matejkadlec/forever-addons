@@ -9,8 +9,9 @@ local _, FM = ...
 -- with a Skinning spell, at most SKIN_WINDOW seconds before LOOT_READY (ForeverArtisan_Skinning waits 6). A corpse
 -- opened again without that cast (loot left in it, a second LOOT_READY of one window) books nothing.
 --
--- An elite's kill (QuestieDB's rank 1, FRV-298) counts apart: eliteKills and eliteActive, its own clock eliteLast; the
--- Farm tab's elite rows take their pace from them, the other rows from kills and active, which no elite kill changes.
+-- An elite's kill (QuestieDB's rank 1, FRV-298) counts apart: eliteKills and eliteActive; each kill's time since the
+-- last kill of either kind goes to the clock of its own kind, so no time counts twice. The Farm tab's elite rows take
+-- their pace from them, the other rows from kills and active, which no elite kill changes.
 --
 -- R.farm = { mobs = { [npcID] = { n = name, z = zone, lv = level, l = corpses looted, k = kills by
 --   experience, c = coins, s = skins, d = { [itemKey] = units }, sk = { [itemKey] = units } } },
@@ -83,18 +84,18 @@ local function Mob(npc)
     return mob
 end
 
--- Farming time: every kill extends it when the last one was less than 5 minutes ago; an elite's kill extends the
--- elites' own time (FRV-298)
+-- Farming time: every kill extends it by the time since the last kill of either kind when that was less than 5
+-- minutes ago; the gap goes to the clock of the kind killed now, so an elite's fight is the elites' time only and an
+-- ordinary kill's the ordinary time only (FRV-298)
 local function Activity(elite)
     local farm = Farm()
     local now = FM.Now()
-    local lastKey, activeKey = "last", "active"
-    if elite then lastKey, activeKey = "eliteLast", "eliteActive" end
-    local last = farm[lastKey]
-    if last and now - last <= ACTIVE_GAP then
-        farm[activeKey] = (farm[activeKey] or 0) + (now - last)
+    local prev = math.max(tonumber(farm.last) or 0, tonumber(farm.eliteLast) or 0)
+    local activeKey = elite and "eliteActive" or "active"
+    if prev > 0 and now - prev <= ACTIVE_GAP then
+        farm[activeKey] = (farm[activeKey] or 0) + (now - prev)
     end
-    farm[lastKey] = now
+    farm[elite and "eliteLast" or "last"] = now
 end
 
 -- Whether an NPC is an elite: QuestieDB's rank 1 (FRV-298); remembered for the session once Questie answered (its

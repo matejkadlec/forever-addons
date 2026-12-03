@@ -1654,7 +1654,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     combat log from AddOns), kills without loot from "X dies, you gain N experience". The pace: `R.farm.active`
     (seconds of farming: the gaps of up to 5 minutes between kills), `kills` and `last`; since 1.86 (FRV-298) an
     elite's kill (QuestieDB's rank 1, read when its corpse is looted) counts apart in `eliteKills`, `eliteActive` and
-    `eliteLast`, so it no longer changes the ordinary pace (the kills before 1.86 stay where they were counted). A skin (1.85.10, FRV-295) is
+    `eliteLast`, so it no longer changes the ordinary pace: the time since the last kill of either kind goes to the
+    clock of the kind killed now, so an elite's fight is never ordinary farming time (the kills before 1.86 stay where
+    they were counted). A skin (1.85.10, FRV-295) is
     the loot window that follows your own Skinning cast within 2 seconds, as ForeverArtisan tells one (the first window
     after the cast ends it; with coins or several corpses it is the loot of kills); a corpse opened again without it (loot left in it, the window shown once
     more) adds nothing. Until 1.85.7 every later loot window of a known corpse counted as a skin with its items (54%

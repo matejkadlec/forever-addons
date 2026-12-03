@@ -8,8 +8,9 @@
 --     it holds; it is a skin only with one corpse and no coins (skin loot holds none), else booked as any other.
 --     Skinning is its spell IDs or a spell of Skinning's name; a secret spell ID is no skin
 --   * the repair (once per realm bucket, R.farm.skinRepair = 1): every mob's s = 0 and sk = {}; l, k, c, d stay
---   * an elite's kill (QuestieDB's rank 1, FRV-298) counts apart: eliteKills, and eliteActive on its own clock
---     (eliteLast); kills, active and last are only the other kills'. Without Questie's answer a kill is no elite's
+--   * an elite's kill (QuestieDB's rank 1, FRV-298) counts apart: eliteKills and eliteActive; kills, active and last
+--     are only the other kills'. A kill's time since the last kill of either kind goes to its own kind's clock, so
+--     the two clocks add up to the time farmed. Without Questie's answer a kill is no elite's
 
 local H = require("harness")
 
@@ -276,8 +277,10 @@ H.test("farm log: an elite's kill counts apart and changes no ordinary pace (FRV
     env.loot = { { guid = GIANT_CORPSE2, coins = 900 } }
     FM.FarmLootReady()
     local farm = r.farm
-    H.same({ farm.kills, farm.active, farm.last }, { 2, 120, 1120 }, "the ordinary kills: two, 2 minutes apart")
-    H.same({ farm.eliteKills, farm.eliteActive, farm.eliteLast }, { 2, 240, 1300 }, "the elites: two, 4 minutes apart")
+    -- 1000 ordinary, 1060 giant (60 s of the giant), 1120 ordinary (60 s), 1300 giant (180 s): 300 s in all
+    H.same({ farm.kills, farm.active, farm.last }, { 2, 60, 1120 }, "the ordinary kills: two, the minute before the second")
+    H.same({ farm.eliteKills, farm.eliteActive, farm.eliteLast }, { 2, 240, 1300 }, "the elites: the minute and 3 minutes before them")
+    H.eq(farm.active + farm.eliteActive, 300, "no second counts twice")
     H.eq(farm.mobs[GIANT].l, 2, "the giant's corpses are in its mob as any other")
     H.eq(farm.mobs[GIANT].c, 1800, "with their coins")
 end)
