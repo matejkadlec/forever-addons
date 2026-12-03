@@ -2,7 +2,8 @@
 -- Rules:
 --   * the tabs in their order by use, each group one entry with its group: mine (Picks, Favorites, Watchlist (FRV-146),
 --     Ignored) | what
---     pays (Craft, Vendor, Flip) | selling (Sell, FRV-50) | what next (Learn, Farm, Upgrades) | result (Profit)
+--     pays (Craft, Vendor, Flip) | selling (Sell, FRV-50; Auctions, FRV-136) | what next (Learn, Farm, Upgrades) | result
+--     (Profit) | look up (Database, FRV-77)
 --   * they are PanelTabButtonTemplate tabs under the window (the first one's top left at the window's bottom left, x 11,
 --     2 px up), 3 px apart and 14 px more between two groups, each as wide as its text (PanelTemplates_TabResize)
 --   * while the row is wider than the window, first the group gaps narrow (down to 4), then every tab's padding (down
@@ -46,8 +47,8 @@ H.test("tabs: the order by use, one group each, a new tab is one entry", functio
     local FM = Load()
     local labels, groups = {}, {}
     for i, t in ipairs(FM.TableTabs) do labels[i], groups[i] = t.label, t.group end
-    H.eq(table.concat(labels, " "), "Picks Favorites Watchlist Ignored Craft Vendor Flip Sell Learn Farm Upgrades Profit Database", "the order")
-    H.eq(table.concat(groups, " "), "1 1 1 1 2 2 2 3 4 4 4 5 6", "the groups: mine, what pays, selling, what next, result, look up (FRV-77)")
+    H.eq(table.concat(labels, " "), "Picks Favorites Watchlist Ignored Craft Vendor Flip Sell Auctions Learn Farm Upgrades Profit Database", "the order")
+    H.eq(table.concat(groups, " "), "1 1 1 1 2 2 2 3 3 4 4 4 5 6", "the groups: mine, what pays, selling, what next, result, look up (FRV-77)")
     local src = assert(io.open("addons/ForeverMarket/ui/Table.lua", "r")):read("*a")
     H.eq(src:find('CreateFrame("Button", nil, f, "PanelTabButtonTemplate")', 1, true) ~= nil, true, "Blizzard's tab template")
     H.eq(src:find("PanelTemplates_SetNumTabs(f, #f.Tabs)", 1, true) ~= nil, true, "the tab count")
@@ -150,4 +151,20 @@ H.test("tabs: Profit's Daily / Weekly / Monthly, the mode shown is lit and stays
     H.same(clicked, {}, "a click on the mode shown changes nothing")
     buttons[second].scripts.OnClick(buttons[second])
     H.same(clicked, { second }, "a click on another switches to it")
+end)
+
+-- FRV-136: Auctions after Sell, fourteen tabs in six groups with long counts still one row inside the window
+H.test("tabs: with Auctions, fourteen tabs in six groups stay one row inside the window", function()
+    local FM, env = Load()
+    local strip = FM.TableTabStrip
+    local labels = { "Picks", "Favorites", "Watchlist (12)", "Ignored (123)", "Craft", "Vendor", "Flip", "Sell", "Auctions",
+        "Learn", "Farm", "Upgrades", "Profit", "Database" }
+    local groups = { 1, 1, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4, 5, 6 }
+    for _, charWidth in ipairs({ 6, 6.6, 8 }) do
+        local f = Tabs(env, labels, groups, charWidth, 30)
+        local width = strip.Layout(f)
+        if charWidth < 8 then H.eq(width <= 938, true, charWidth .. " px per letter: inside the window") end
+        H.eq(f.Tabs[14].anchor[2], f.Tabs[13], charWidth .. " px per letter: one row")
+        for i, tab in ipairs(f.Tabs) do H.eq(tab.text, labels[i], "the label is never shortened") end
+    end
 end)

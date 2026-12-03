@@ -256,6 +256,7 @@ local function RecordPost(itemLocation, duration, quantity, unit, kind)
     FM.CapList(posts, FM.LIMITS.postsMax)
     FM.KeepDepth(key, "p")
     FM.LearnName(key, link and link:match("%[(.-)%]"))
+    if FM.AuctionsChanged then FM.AuctionsChanged() end -- the Auctions tab lists the post at once (FRV-136)
 end
 
 local function HookPosting()
@@ -476,6 +477,7 @@ local function SnapshotOwned(full)
     end
     r.owned[char] = { t = now, list = table_concat(entries, ","), v = 2, full = full }
     FM.listingsVersion = (FM.listingsVersion or 0) + 1 -- the picks plan again (FM.EnsureTrade)
+    if FM.AuctionsChanged then FM.AuctionsChanged() end -- and the Auctions tab shows the read (FRV-136)
 end
 
 ---------------------------------------------------------------- asking for your auctions (FRV-57)
@@ -823,6 +825,22 @@ local WATCH_SECONDS = 10 -- how long after a call that takes a mail out its leav
 -- within MAIL_MATCH_MINUTES of it for "logged already", for good
 local function MailBase(char, kind, itemName, count, bid, buyout)
     return table_concat({ char, kind, itemName, "", count or "", bid or "", buyout or "" }, "|")
+end
+
+-- Whether the AH mail of a logged line (an R.invoices line when invoice, else an R.events mexpired / mcancelled line)
+-- is still in the inbox as last seen: an entry of R.mailSeen within MAIL_MATCH_MINUTES of its sent minute (FRV-136:
+-- the Auctions tab keeps an ended auction until its mail is taken). nil while no mailbox log is kept yet
+function FM.MailInInbox(line, invoice)
+    local r = FM.R()
+    if type(r.mailSeen) ~= "table" or type(line) ~= "string" then return nil end
+    local f = FM.Split(line, ",")
+    local minutes = Dec(f[1])
+    if not minutes then return false end
+    local base = invoice and MailBase(f[2], f[3], f[4], f[6], f[7], f[8]) or MailBase(f[2], f[3], f[4])
+    for _, s in ipairs(FM.Split(r.mailSeen[base] or "", ",")) do
+        if math.abs((Dec(s) or 0) - minutes) <= MAIL_MATCH_MINUTES then return true end
+    end
+    return false
 end
 
 local function SeedMailSeen(r)

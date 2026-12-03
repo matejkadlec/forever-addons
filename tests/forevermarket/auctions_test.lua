@@ -1,0 +1,258 @@
+-- ForeverMarket ui/Auctions.lua: the Auctions tab (FRV-136), your auctions one row each, from the saved data alone.
+-- Rules:
+--   * running: an auction of the last read of your auctions, or posted since; Time left counts down from the read's
+--     seconds left (a post: its time + its length); "?" when the read gave none; an item post of n makes n auctions
+--   * Undercut / Ahead / Lowest from the newest full view: the latest snapshot, or a full search newer than it. Ahead =
+--     others' units under your price (and their auctions from a snapshot), Undercut = Yes when any; others at exactly
+--     your price are "tied", never ahead; your own auctions ("@") never count; "?" while the view is older than the
+--     auction's post; a view over an hour old is drawn grey
+--   * Sold: the read lists it sold (tinted green), or its sale mail came; Sold?: gone from a read while you were away;
+--     Expired?: its time ran out (by the clock, or gone after its end) without a mail; Expired: its expiry mail came; a
+--     cancelled auction is not listed; a sale mail of a running commodity auction leaves the rest running
+--   * an ended row stays until its mail is taken (its R.mailSeen entry gone), one without mail 3 days after its end
+--   * Total = your running units of the item; the footer counts running, undercut, sold and pending rows
+-- Whether the tab reads well in the client is the in-game test's job.
+
+local H = require("harness")
+local F = require("fixtures")
+
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Ledger.lua", "ui/Auctions.lua" }
+local B = F.Base36
+local NOW = 400000 -- minutes since FM.EPOCH
+local LEATHER, SWORD, CLOTH = "2318", "2488", "4306"
+
+local function Load()
+    local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
+    FM.InitializeSavedData()
+    env.clock = FM.EPOCH + NOW * 60
+    FM.PlayerName = function() return "Tester" end
+    local r = FM.R()
+    r.names[LEATHER], r.names[SWORD], r.names[CLOTH] = "Light Leather", "Short Sword", "Silk Cloth"
+    r.last = { t = env.clock - 600, fp = {} } -- a deep scan 10 minutes ago
+    r.mailSeen = {}
+    return FM, env, r
+end
+
+-- A stamp of minutes ago
+local function Ago(m)
+    return B(NOW - m)
+end
+
+local function Post(r, ago, key, qty, unit, duration, kind, aid)
+    r.posts[#r.posts + 1] = table.concat({ Ago(ago), "Tester", key, B(qty), B(unit), duration, kind, aid and B(aid) or "" }, ",")
+end
+
+-- The read of your auctions minutes ago: { aid, key, qty, buyout, status, seconds left }
+local function Read(env, r, ago, entries)
+    local list = {}
+    for _, e in ipairs(entries) do
+        list[#list + 1] = table.concat({ B(e[1]), e[2], B(e[3]), B(e[4]), e[5], B(e[6]) }, ":")
+    end
+    r.owned.Tester = { t = env.clock - ago * 60, list = table.concat(list, ","), v = 2 }
+end
+
+-- An event of a read: kind, minutes ago, key, units, buyout, aid, prev minutes ago, shown ("s")
+local function Event(r, kind, ago, key, qty, buyout, aid, prevAgo, shown)
+    local f = { Ago(ago), "Tester", kind, key, B(qty), B(buyout), B(aid), Ago(prevAgo) }
+    if shown then f[9] = "s" end
+    r.events[#r.events + 1] = table.concat(f, ",")
+end
+
+-- A sale mail read now, still in the mailbox; returns its R.mailSeen key
+local function Invoice(r, ago, name, qty, total)
+    r.invoices[#r.invoices + 1] = table.concat({ Ago(ago), "Tester", "seller", name, "Buyer", B(qty), B(total), B(qty), "0",
+        "0", Ago(0) }, ",")
+    local base = table.concat({ "Tester", "seller", name, "", B(qty), B(total), B(qty) }, "|")
+    r.mailSeen[base] = Ago(ago)
+    return base
+end
+
+-- An expiry mail, still in the mailbox; returns its R.mailSeen key
+local function Expiry(r, ago, name)
+    r.events[#r.events + 1] = table.concat({ Ago(ago), "Tester", "mexpired", name }, ",")
+    local base = table.concat({ "Tester", "mexpired", name, "", "", "", "" }, "|")
+    r.mailSeen[base] = Ago(ago)
+    return base
+end
+
+-- Others' auctions in the latest snapshot ({ unit, units } each) and yours
+local function Snapshot(r, key, others, own)
+    local fps = {}
+    for _, a in ipairs(others) do fps[#fps + 1] = F.Fingerprint({ owner = "?", count = a[2], buyout = a[1] * a[2], band = 3 }) end
+    for _, a in ipairs(own or {}) do fps[#fps + 1] = F.Fingerprint({ owner = "@", count = a[2], buyout = a[1] * a[2], band = 3 }) end
+    r.last.fp[key] = table.concat(fps, ",")
+end
+
+local function Col(FM, title)
+    for _, col in ipairs(FM.AUCTIONS_COLUMNS) do
+        if col.title == title then return col end
+    end
+    error("no column " .. title)
+end
+
+-- The shown text without colors
+local function Plain(text)
+    return (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+end
+
+local function RowsOf(FM, key)
+    local out = {}
+    for _, row in ipairs((FM.AuctionsRows())) do
+        if row.key == key then out[#out + 1] = row end
+    end
+    table.sort(out, function(a, b) return a.id < b.id end)
+    return out
+end
+
+H.test("auctions: running ones count down from the read, a post since the read runs for its length", function()
+    local FM, env, r = Load()
+    Read(env, r, 30, { { 101, LEATHER, 20, 50, "a", 3600 }, { 102, LEATHER, 5, 52, "a", 0 }, { 103, CLOTH, 4, 90, "a", 600 } })
+    Post(r, 10, SWORD, 2, 1500, "1", "i", 202) -- two single auctions for 2h
+    local left = Col(FM, "Time left")
+    local leather = RowsOf(FM, LEATHER)
+    H.eq(#leather, 2, "two auctions of the read")
+    H.eq(Plain(left.text(leather[1])), "30m", "an hour from the read 30 minutes ago")
+    H.eq(Plain(left.text(leather[2])), "?", "no seconds left from the AH")
+    H.eq(leather[1].total, 25, "Total: the item's running units")
+    local swords = RowsOf(FM, SWORD)
+    H.eq(#swords, 2, "an item post of 2 is two auctions")
+    H.eq(swords[1].units, 1, "of one unit each")
+    H.eq(Plain(left.text(swords[1])), "1h 50m", "its length from the post")
+    H.eq(swords[1].total, 2, "Total of the swords")
+    local cloth = RowsOf(FM, CLOTH)
+    H.eq(cloth[1].state, "exp?", "ran out 20 minutes ago, no mail: Expired?")
+    H.eq(Plain(left.text(cloth[1])), "Expired?", "named so")
+    env.clock = env.clock + 5 * 60
+    H.eq(Plain(left.text(RowsOf(FM, LEATHER)[1])), "25m", "five minutes later")
+end)
+
+H.test("auctions: Undercut and Ahead from the snapshot, your own and tied ones not ahead, ? before the post", function()
+    local FM, env, r = Load()
+    Post(r, 60, LEATHER, 20, 50, "3", "c", 1)
+    Post(r, 60, CLOTH, 4, 100, "3", "c", 2)
+    Post(r, 5, SWORD, 1, 1500, "3", "i", 3) -- after the snapshot
+    Read(env, r, 30, { { 1, LEATHER, 20, 50, "a", 80000 }, { 2, CLOTH, 4, 100, "a", 80000 } })
+    -- others: 48 x3 and 48 x2 under you, 50 x7 tied, 60 x10 above; yours at 45 never counts
+    Snapshot(r, LEATHER, { { 48, 3 }, { 48, 2 }, { 50, 7 }, { 60, 10 } }, { { 45, 20 } })
+    Snapshot(r, CLOTH, { { 100, 4 }, { 120, 1 } }, { { 100, 4 } })
+    local leather = RowsOf(FM, LEATHER)[1]
+    H.eq(leather.undercut, true, "others under your price")
+    H.eq(leather.ahead, 5, "Ahead: their units")
+    H.eq(leather.aheadAuctions, 2, "in two auctions")
+    H.eq(leather.tied, 7, "tied at your price, not ahead")
+    H.eq(leather.lowest, 48, "Lowest of others")
+    H.eq(Plain(Col(FM, "Ahead").text(leather)), "5 (2)", "the Ahead cell")
+    H.eq(Plain(Col(FM, "Undercut").text(leather)), "Yes", "the Undercut cell")
+    local cloth = RowsOf(FM, CLOTH)[1]
+    H.eq(cloth.undercut, false, "others only at your price: not undercut")
+    H.eq(cloth.ahead, 0, "none ahead")
+    H.eq(cloth.tied, 4, "four tied")
+    local sword = RowsOf(FM, SWORD)[1]
+    H.eq(sword.undercut, nil, "posted after the snapshot: not known")
+    H.eq(Plain(Col(FM, "Undercut").text(sword)), "?", "shown as ?")
+    -- a full search newer than the snapshot decides (a commodity search tells no auctions)
+    FM.live = { [CLOTH] = { t = env.clock - 60, ladder = { { 90, 3 } }, kind = "c" } }
+    cloth = RowsOf(FM, CLOTH)[1]
+    H.eq(cloth.undercut, true, "the search: 3 under you")
+    H.eq(cloth.ahead, 3, "3 ahead")
+    H.eq(cloth.aheadAuctions, nil, "auctions not told")
+    H.eq(cloth.view.source, "search", "from the search")
+    -- a search older than the snapshot does not
+    FM.live[CLOTH].t = env.clock - 3600
+    H.eq(RowsOf(FM, CLOTH)[1].view.source, "scan", "the snapshot is newer")
+    -- a view over an hour old: grey
+    FM.live = {}
+    r.last.t = env.clock - 2 * 3600
+    Post(r, 200, CLOTH, 1, 100, "3", "c", 4)
+    Read(env, r, 30, { { 4, CLOTH, 1, 100, "a", 80000 } })
+    local old = RowsOf(FM, CLOTH)[1]
+    H.eq(old.old, true, "two hours old")
+    H.eq(Col(FM, "Undercut").text(old):find("|cFF9D9D9D", 1, true) == 1, true, "drawn grey")
+end)
+
+H.test("auctions: Sold from the read (green), Sold? and Expired? until the mail tells, cancelled ones not listed", function()
+    local FM, env, r = Load()
+    -- the read 20 minutes ago: 4 leather sold, its mail in 20 minutes
+    Read(env, r, 20, { { 5, LEATHER, 4, 50, "s", 2400 } })
+    -- that read found 3 leather gone that could not have run out (osold without s), a post of silk gone after its end
+    -- and an auction you cancelled
+    Event(r, "osold", 20, LEATHER, 3, 55, 6, 300)
+    Post(r, 300, CLOTH, 2, 90, "1", "c", 7)
+    Event(r, "ogone", 20, CLOTH, 2, 90, 7, 400)
+    Post(r, 100, SWORD, 1, 1500, "3", "i", 8)
+    Event(r, "ocancel", 20, SWORD, 1, 1500, 8, 60)
+    local byAid = {}
+    for _, row in ipairs((FM.AuctionsRows())) do byAid[row.aid] = row end
+    H.eq(byAid[B(5)].state, "sold", "the read's sold row")
+    H.eq(byAid[B(5)].tint ~= nil, true, "tinted green")
+    H.eq(byAid[B(6)].state, "sold?", "gone while you were away: Sold?")
+    H.eq(byAid[B(7)].state, "exp?", "gone after its end: Expired?")
+    H.eq(byAid[B(8)], nil, "a cancelled auction is not listed")
+    local rows, info = FM.AuctionsRows()
+    H.eq(#rows, 3, "three rows")
+    H.eq(info.sold, 1, "one sold")
+    H.eq(info.pending, 2, "two to be told by mail")
+    -- the mail tells: the sale of the 3 leather, the silk's expiry
+    local sale = Invoice(r, 15, "Light Leather", 3, 165)
+    local expiry = Expiry(r, 180, "Silk Cloth (2)")
+    byAid = {}
+    for _, row in ipairs((FM.AuctionsRows())) do byAid[row.aid] = row end
+    H.eq(byAid[B(6)].state, "sold", "its sale mail came: Sold")
+    H.eq(byAid[B(6)].tint ~= nil, true, "green")
+    H.eq(byAid[B(7)].state, "exp", "its expiry mail came: Expired")
+    H.eq(Plain(Col(FM, "Time left").text(byAid[B(7)])), "Expired", "named so")
+    -- the mail taken from the mailbox: the rows go
+    r.mailSeen[sale], r.mailSeen[expiry] = nil, nil
+    byAid = {}
+    for _, row in ipairs((FM.AuctionsRows())) do byAid[row.aid] = row end
+    H.eq(byAid[B(6)], nil, "its sale mail taken: gone")
+    H.eq(byAid[B(7)], nil, "its expiry mail taken: gone")
+    H.eq(byAid[B(5)].state, "sold", "the sale whose mail is still to come stays")
+end)
+
+H.test("auctions: a sale mail of a running auction, a part of a commodity auction, and rows with no mail for 3 days", function()
+    local FM, env, r = Load()
+    Read(env, r, 20, { { 9, LEATHER, 10, 50, "a", 20000 } })
+    Post(r, 10, SWORD, 1, 1500, "3", "i", 10) -- since the read
+    Invoice(r, 5, "Short Sword", 1, 1500)
+    Invoice(r, 10, "Light Leather", 4, 200) -- 4 of the 10 since the read
+    local leather = RowsOf(FM, LEATHER)[1]
+    H.eq(leather.state, "run", "the rest still runs")
+    H.eq(leather.units, 6, "6 left")
+    H.eq(leather.soldSince, 4, "4 sold since the read")
+    H.eq(leather.total, 6, "Total: the running rest")
+    H.eq(RowsOf(FM, SWORD)[1].state, "sold", "the sword's sale mail: Sold")
+    -- a mail of another price is not this auction's
+    local FM2, env2, r2 = Load()
+    Read(env2, r2, 20, { { 9, LEATHER, 10, 50, "a", 20000 } })
+    Invoice(r2, 10, "Light Leather", 4, 240)
+    H.eq(RowsOf(FM2, LEATHER)[1].units, 10, "60c a unit is someone else's price: still 10")
+    -- an ended auction whose mail never comes goes 3 days after its end
+    local FM3, env3, r3 = Load()
+    Read(env3, r3, 20, { { 11, CLOTH, 2, 90, "a", 600 } }) -- ran out 10 minutes ago
+    H.eq(RowsOf(FM3, CLOTH)[1].state, "exp?", "Expired?")
+    env3.clock = env3.clock + 3 * 86400 - 60 * 15
+    H.eq(#RowsOf(FM3, CLOTH), 1, "still listed just under 3 days later")
+    env3.clock = env3.clock + 60 * 10
+    H.eq(#RowsOf(FM3, CLOTH), 0, "gone after 3 days")
+end)
+
+H.test("auctions: a mail of the mailbox log (FM.MailInInbox) and the footer", function()
+    local FM, env, r = Load()
+    local base = Invoice(r, 30, "Light Leather", 3, 165)
+    H.eq(FM.MailInInbox(r.invoices[1], true), true, "its R.mailSeen entry is there")
+    r.mailSeen[base] = B(NOW - 28)
+    H.eq(FM.MailInInbox(r.invoices[1], true), true, "within 2 minutes of its sent minute")
+    r.mailSeen[base] = B(NOW - 20)
+    H.eq(FM.MailInInbox(r.invoices[1], true), false, "another mail's minute")
+    r.mailSeen = nil
+    H.eq(FM.MailInInbox(r.invoices[1], true), nil, "no mailbox log: not known")
+    -- the footer: running, undercut, sold, the read
+    r.mailSeen = {}
+    Post(r, 60, LEATHER, 20, 50, "3", "c", 1)
+    Read(env, r, 30, { { 1, LEATHER, 20, 50, "a", 80000 }, { 5, CLOTH, 2, 90, "s", 1200 } })
+    Snapshot(r, LEATHER, { { 40, 1 } })
+    FM.AuctionsTabRows()
+    local note = Plain(FM.AuctionsFooterNote(true))
+    H.eq(note, "  ·  1 running, 1 undercut, 1 sold, read 30m ago", "the short footer")
+end)
