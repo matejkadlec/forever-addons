@@ -1961,7 +1961,8 @@ of the item).
   sale or a vanished auction that two reads logged (a read between them came back without it) is one row; a part of a
   stack that sold while you were away is a Sold row of its own, also when its sold row was gone before your next visit
 * **Columns:** Item | **Time left** | **Price** (per unit) | **Units** | **Total** (your running units of the item) |
-  **Undercut** | **Ahead** | **Lowest** | **Profit**
+  **Undercut** | **Ahead** | **Lowest** | **Profit** | **Cancel** (1.88, a button in each running row, see Cancelling
+  below)
   * **Time left** counts down from the seconds left the AH gave at the read (an auction posted since: its post time
     plus its length, 2/8/24h), redrawn every 30 seconds; "?" when the AH gave none. Ended auctions say what happened:
     * **Sold** (the whole row green, as in Auctionator's Auctions tab): the AH lists it sold (its mail goes out within
@@ -1988,14 +1989,44 @@ of the item).
 * **Tooltip:** time left and where it comes from, the state of an ended auction (when a sold row's mail goes out, or
   that it waits in your mailbox), price, units, when it was posted and for how long; Market: Undercut, Ahead (units and
   auctions), Tied, Lowest and, for an undercut auction, **Repost at** (the Sell tab's List at on the same view; "hold"
-  when it would sell under what the units cost you) with the view's source and age; Money: what it brings, its cost and
-  profit, and the deposit lost if it expires or you cancel it
-* **Footer:** "1-20 of 34 auctions", then how many run (their units and value), how many are undercut, sold (the
-  money on its way) and still to be told by mail, when your auctions were last read and how old the latest snapshot is
+  when it would sell under what the units cost you), **Sells in** (1.88, see Cancelling below) with the view's source
+  and age; Money: what it brings, its cost and profit; for a running auction **If you cancel**: the deposit, which the
+  AH does not return, and what the AH charges to cancel it when someone has bid on it; for an ended one the deposit
+  it lost
+* **Footer:** "1-20 of 34 auctions", then how many run (their units and value), how many are undercut (and of them
+  how many are too slow to sell in time), sold (the money on its way) and still to be told by mail, when your auctions were last read and how old the latest snapshot is
 * Click: search the item at the AH; Shift+click: link it; Alt+click: a sticky tooltip; right-click: the menu (no
   Snipe: it is your own auction)
 * Only the character you play; your other characters' auctions are not listed (their reads are kept, a later change
-  can add them). Cancelling from the tab is FRV-51
+  can add them)
+
+### Cancelling (1.88, FRV-51: ui/AuctionsCancel.lua)
+
+Cancelling your auctions works only at the Auction House and never in combat, one auction per click, as Blizzard's own
+Cancel button does. A cancelled auction's deposit is not returned (an auction that expires loses it too) and its units
+come back by mail; a new listing pays a new deposit. Only the idea of Auctionator's Cancelling tab, none of its code.
+
+* **Cancel** (the last column, a button in each running row): cancels that auction at once. It is off away from the
+  AH, in combat, while the AH is busy (its message throttle), while another cancel is on its way, when the AH does
+  not let you cancel it (it sold or ended) and for an auction posted since the last read of your auctions (the AH
+  gives it its ID in the read that follows, a moment later at the AH); its tooltip says why. When someone has bid on
+  the auction the AH charges for the cancel: the first click names the cost and the button reads **Confirm**, a
+  second click within 10 seconds cancels
+* **Cancel next undercut** (the line above the list, right): each click cancels one auction, the first row of the
+  list as you see it (your search and sort) that is undercut by a view of the AH younger than an hour and too slow to
+  sell in its time. The button counts them; with none it says why (how many still sell in their time, have no known
+  rate of sales, or a view over an hour old). A bid on it asks once more, as above. Sort by the Cancel column to see
+  them first
+* **Sells in** (the tooltip): how long Ahead plus your auction's units take to sell at the rate the item sold lately
+  (the units per 12h behind C/24h), "in time" or "not in time" against its time left; "never" when none sold lately,
+  "not measured yet" when too few scans saw its sales. An auction whose rate or time left is not known is never
+  cancelled by Cancel next undercut
+* **Check now** (the line above the list, left): searches each item of your running auctions once at the AH, one
+  after another through the search queue the sniper shares, so Undercut, Ahead and Sells in are fresh without a deep
+  scan; its progress shows next to it ("3 / 9") and a second click stops it. Items whose "of the ..." variants share
+  their listings are left out
+* The line between the two buttons says what happened (cancelling, cancelled, failed and why) or why the buttons are
+  off. A cancel leaves the tab at once and is logged, also when you close the AH before your auctions are read again
 
 ## Database tab (1.84, FRV-77: trade/Database.lua, ui/Database.lua)
 

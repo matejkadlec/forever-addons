@@ -2360,9 +2360,11 @@ local function ColumnX(columns, index)
 end
 
 -- Picks: its budget row (FRV-95) and its summary line take the header's place, the header and the list move down two
--- rows (Flip and Upgrades: their age line when the listings are old, view.stale: one row)
+-- rows (Flip and Upgrades: their age line when the listings are old, view.stale: one row; Auctions: the bar of Check
+-- now and Cancel next undercut, one row, FRV-51)
 local function ListShift(tab)
     if tab.picks then return 2 * ROW_H end
+    if tab.auctions then return ROW_H end
     return ((tab.id == "flips" or tab.upgrades) and view.stale) and ROW_H or 0
 end
 
@@ -2991,6 +2993,7 @@ local function RenderGraph(tab)
     if FM.UpgradesShowFilters then FM.UpgradesShowFilters(frame, false) end
     if FM.DatabaseShowFilters then FM.DatabaseShowFilters(frame, false) end
     if FM.SellShowBar then FM.SellShowBar(frame, false) end
+    if FM.AuctionsShowBar then FM.AuctionsShowBar(frame, false) end
     if FM.TableViewShow then FM.TableViewShow(frame, nil) end
     if FM.FiltersDialogSync then FM.FiltersDialogSync(nil) end
     TAB_STRIP.Select(frame)
@@ -3125,6 +3128,8 @@ Render = function()
             button:Hide()
         end
         AmountShow(button.amount, amountRow)
+        -- a running auction's Cancel button (FRV-51, ui/AuctionsCancel.lua), on the Auctions tab only
+        if FM.AuctionsShowRowButton then FM.AuctionsShowRowButton(button, tab.auctions and button.row or nil) end
         local status = button.status
         status.kind = statusKind
         status.warn:SetShown(statusKind == "warn")
@@ -3188,6 +3193,8 @@ Render = function()
     if FM.DatabaseShowFilters then FM.DatabaseShowFilters(frame, tab.database and true or false) end
     -- Sell: the post bar under its list (FRV-50, ui/Sell.lua)
     if FM.SellShowBar then FM.SellShowBar(frame, tab.sell) end
+    -- Auctions: Check now and Cancel next undercut above its header (FRV-51, ui/AuctionsCancel.lua)
+    if FM.AuctionsShowBar then FM.AuctionsShowBar(frame, tab.auctions) end
     -- Favorites and Ignored: the Marketplace / Gear dropdown left of Refresh (FRV-207)
     if FM.TableViewShow then FM.TableViewShow(frame, tab) end
     LayoutFilters(frame)
@@ -3900,6 +3907,8 @@ local function CreateTable()
     if FM.TableViewCreate then FM.TableViewCreate(f) end
     -- Sell: the post bar in the last two rows of the list (FRV-50, ui/Sell.lua)
     if FM.SellCreateBar then FM.SellCreateBar(f, { x = 14, y = TOP - (ROWS - 2) * ROW_H - 2, w = W - 28 }) end
+    -- Auctions: Check now and Cancel next undercut in the line above its header (FRV-51, ui/AuctionsCancel.lua)
+    if FM.AuctionsCreateBar then FM.AuctionsCreateBar(f, { x = 14, y = LINE_Y, w = W - 28 }) end
     FM.TableTipHook(refresh, function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine("Refresh")
@@ -4100,6 +4109,8 @@ local function CreateTable()
         end
         FM.TableTip(b, ShowRowTooltip, "hover") -- a row: on hover (FRV-186), its Amount input below only with Shift
         b:SetScript("OnClick", OnRowClick)
+        -- a running auction's Cancel button (FRV-51, ui/AuctionsCancel.lua), shown by Render on the Auctions tab
+        if FM.AuctionsCreateRowButton then FM.AuctionsCreateRowButton(b) end
         b:EnableMouseWheel(true)
         b:SetScript("OnMouseWheel", function(_, delta) Scroll(delta) end)
         -- the Amount input of a pick (FRV-154): the budget row's number box, right-aligned, shown by Render on the

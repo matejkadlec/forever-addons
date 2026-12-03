@@ -42,6 +42,10 @@ local _, FM = ...
 --     else what the units you hold cost (FM.PaidBasis, as the Sell tab); "-" without a known cost
 --   * A row's id comes from its auction (its ID, else its post or event), so a sticky window keeps its row across
 --     redraws (ui/Table.lua RowId)
+--   * Sells in (FRV-51): how long Ahead plus the auction's units take to sell at the rate the item sold lately (the
+--     units per 12h behind C/24h, FM.SellDuration), against its time left: in time or not, unknown without a rate,
+--     a view or a time left. Cancelling (the Cancel column's buttons, Check now, Cancel next undercut) is
+--     ui/AuctionsCancel.lua; a cancelled auction leaves the read at once (scan/Ledger.lua AUCTION_CANCELED)
 
 local type = type
 local ipairs = ipairs
@@ -196,6 +200,35 @@ local function Market(row, view)
     row.undercut = ahead > 0
     row.lowest = view.levels[1] and view.levels[1][1] or nil
     row.old = FM.Now() - view.t > OLD_VIEW
+end
+
+-- Sells in (FRV-51): the seconds Ahead plus the auction's units take at the units the item sold per 12h lately (the
+-- rate behind C/24h, FM.SellDuration; none sold: never), and whether that is within its time left (inTime: true,
+-- false, nil when the rate, the view or the time left is not known; a read without seconds left runs at most until
+-- row.latest). rates caches each item's rate (false: not measured)
+local function SellsIn(row, now, rates)
+    if row.ahead == nil or not FM.SellDuration then return end
+    local rate = rates[row.key]
+    if rate == nil then
+        local ok, _, value = pcall(FM.SellDuration, row.key)
+        rate = (ok and IsNumber(value) and value >= 0) and value or false
+        rates[row.key] = rate
+    end
+    if not rate then return end
+    row.rate = rate
+    row.sellsIn = rate > 0 and (row.ahead + row.units) / rate * 12 * 3600 or math_huge
+    if row.ends then
+        row.inTime = row.sellsIn <= row.ends - now
+    elseif row.sellsIn > row.latest - now then
+        row.inTime = false
+    end
+end
+
+-- What Cancel next undercut takes (FRV-51, ui/AuctionsCancel.lua): a running auction of the last read (its ID is the
+-- AH's), undercut by a view younger than an hour, that does not sell in its time
+function FM.AuctionsSlow(row)
+    return row.state == "run" and row.read == true and row.aid ~= nil and row.undercut == true and not row.old
+        and row.inTime == false
 end
 
 -- Your auctions now, the rows of the tab (unfiltered, unsorted) and a summary: { running, units, value, sold, soldMoney,
@@ -506,7 +539,7 @@ function FM.AuctionsRows(now)
 
     -- the states now, and the rows that leave: an ended one once its mail is taken, or 3 days after its end
     local out = {}
-    local snapView = {}
+    local snapView, rates = {}, {}
     local function MailGone(row)
         if not row.mails then return false end
         for _, m in ipairs(row.mails) do
@@ -538,7 +571,10 @@ function FM.AuctionsRows(now)
             keep = now - endT < KEEP
         end
         if keep then
-            if row.state == "run" then Market(row, ViewOf(row.key, r, snapView)) end
+            if row.state == "run" then
+                Market(row, ViewOf(row.key, r, snapView))
+                SellsIn(row, now, rates)
+            end
             if row.state == "sold" then row.tint = SOLD_TINT end
             out[#out + 1] = row
         end
@@ -546,7 +582,9 @@ function FM.AuctionsRows(now)
 
     -- Total: your running units of each item; the summary
     local total = {}
-    local info = { running = 0, units = 0, value = 0, sold = 0, soldMoney = 0, pending = 0, undercut = 0, readT = readT,
+    -- slow: the undercut auctions of the read that do not sell in their time by a view younger than an hour, what
+    -- Cancel next undercut takes (ui/AuctionsCancel.lua)
+    local info = { running = 0, units = 0, value = 0, sold = 0, soldMoney = 0, pending = 0, undercut = 0, slow = 0, readT = readT,
         viewT = type(r.last) == "table" and IsNumber(r.last.t) and r.last.t or nil,
         viewSource = type(r.last) == "table" and r.last.source or nil }
     for _, row in ipairs(out) do
@@ -556,6 +594,7 @@ function FM.AuctionsRows(now)
             info.units = info.units + row.units
             info.value = info.value + row.units * row.unit
             if row.undercut then info.undercut = info.undercut + 1 end
+            if FM.AuctionsSlow(row) then info.slow = info.slow + 1 end
         elseif row.state == "sold" then
             info.sold = info.sold + 1
             info.soldMoney = info.soldMoney + math_floor(row.units * row.unit * (1 - CUT))
@@ -608,7 +647,12 @@ function FM.AuctionsTabRows()
     return rows
 end
 
--- Your auctions changed (a read at the AH, a post), or a full search of an item came (key: only when one of your
+-- The summary of the rows drawn last (FM.AuctionsRows' second value), nil before the tab was drawn
+function FM.AuctionsSummary()
+    return S.info
+end
+
+-- Your auctions changed (a read at the AH, a post, a cancel), or a full search of an item came (key: only when one of your
 -- running auctions is of it): the tab, when it shows, at once (several changes of one moment draw it once)
 function FM.AuctionsChanged(key)
     if S.refreshing or not (FM.TableTabShown and FM.TableTabShown() == "auctions") then return end
@@ -682,7 +726,15 @@ FM.AUCTIONS_COLUMNS = {
         width = 110, text = function(r)
             if not r.profit then return GREY .. "-|r" end
             return Money(r.profit, r.profit < 0 and RED or GREEN)
-        end, sort = function(r) return r.profit end }
+        end, sort = function(r) return r.profit end },
+    -- a running row's Cancel button sits in this column (FRV-51, ui/AuctionsCancel.lua); its sort puts what Cancel
+    -- next undercut takes first, then the other undercut auctions
+    { title = "Cancel", tip = "Cancel: the button cancels this auction at the AH, one per click; a bid on it asks once more (Confirm). Only at the AH, never in combat, and only an auction of the last read of your auctions (one posted since: a moment later). The deposit is not returned. Sorted by it: first the auctions Cancel next undercut takes (undercut and too slow to sell in their time), then the other undercut ones.",
+        width = 70, asc = true, text = function() return "" end, sort = function(r)
+            if r.state ~= "run" then return nil end
+            if FM.AuctionsSlow(r) then return 0 end
+            return r.undercut and 1 or 2
+        end }
 }
 
 ---------------------------------------------------------------- tooltip
@@ -730,6 +782,28 @@ local function RepostAt(row)
     end
     local ok, price = pcall(FM.SellListAt, row.key, { ladder = ladder, qty = qty })
     return ok and IsNumber(price) and price or nil
+end
+
+-- Sells in (FRV-51): "about 6h  for 14 units at 40 per 12h  not in time"; "never" when none sold lately
+local function SellsInText(row)
+    local when
+    local hours = row.sellsIn / 3600
+    if row.rate <= 0 then
+        when = "never"
+    elseif hours < 1 then
+        when = "under an hour"
+    elseif hours < 48 then
+        when = string_format("about %dh", math_floor(hours + 0.5))
+    elseif hours < 24 * 7 then
+        when = string_format("about %d days", math_floor(hours / 24 + 0.5))
+    else
+        when = "more than a week"
+    end
+    when = when .. GREY .. string_format("  for %s units at %s per 12h|r", FM.FormatCount(row.ahead + row.units),
+        FM.FormatCount(math_floor(row.rate + 0.5)))
+    if row.inTime == false then return when .. RED .. "  not in time|r" end
+    if row.inTime then return when .. GREEN .. "  in time|r" end
+    return when
 end
 
 -- The row tooltip's lines (also a sticky window's)
@@ -784,6 +858,8 @@ function FM.AuctionsTooltipLines(tip, row)
                     Line(tip, "Repost at", Money(repost) .. GREY .. "  the Sell tab's List at|r")
                 end
             end
+            -- Ahead and your units at the rate the item sold lately, against the time left (FRV-51)
+            Line(tip, "Sells in", row.sellsIn and SellsInText(row) or (GREY .. "not measured yet: too few scans of its sales|r"))
             tip:AddLine((row.old and ORANGE or GREY) .. "From " .. VIEW_NAME[view.source] .. " " .. FM.FormatAge(now - view.t) ..
                 " ago.|r", 1, 1, 1, true)
         end
@@ -794,7 +870,20 @@ function FM.AuctionsTooltipLines(tip, row)
         Line(tip, "Cost", Money(math_floor(row.cost + 0.5)) .. GREY .. "  per unit|r")
         Line(tip, "Profit", Money(row.profit, row.profit < 0 and RED or GREEN))
     end
-    if row.state ~= "sold" then
+    if row.state == "run" then
+        -- what a cancel costs (FRV-51): the deposit stays with the AH, a bid on it costs the AH's charge on top
+        Header(tip, "If you cancel")
+        local deposit = DepositOf(row)
+        Line(tip, "Deposit", (deposit and Money(deposit) or (GREY .. "not known|r")) .. GREY ..
+            "  not returned (nor when it expires); a new listing pays a new one|r")
+        local cost = row.aid and FM.AuctionsCancelCost and FM.AuctionsCancelCost(row.aid)
+        if cost and cost > 0 then
+            Line(tip, "Bid on it", "the AH charges " .. Money(cost) .. " to cancel it" .. GREY .. "  (Cancel asks once more)|r")
+        end
+        if not row.read then
+            tip:AddLine(GREY .. "Posted since the last read of your auctions: it can be cancelled once the AH lists it, a moment later at the AH.|r", 1, 1, 1, true)
+        end
+    elseif row.state ~= "sold" then
         local deposit = DepositOf(row)
         if deposit then Line(tip, "Deposit", Money(deposit) .. GREY .. "  lost if it expires or you cancel it|r") end
     end
@@ -804,6 +893,7 @@ end
 function FM.AuctionsHints(tip, row)
     local r, g, b = 0.4, 0.75, 1
     tip:AddLine("Click: search at the AH", r, g, b, true)
+    if row.state == "run" then tip:AddLine("Cancel (its button): cancel it at the AH", r, g, b, true) end
     tip:AddLine("Shift+click: link to chat", r, g, b, true)
     tip:AddLine("Alt+click: make this tooltip sticky", r, g, b, true)
     tip:AddLine("Right-click: menu", r, g, b, true)
@@ -817,7 +907,11 @@ function FM.AuctionsFooterNote(short)
     local parts = {}
     parts[#parts + 1] = string_format("%d running", info.running) ..
         (short and "" or string_format(" (%s units, %s)", FM.FormatCount(info.units), FM.FormatMoney(info.value)))
-    if info.undercut > 0 then parts[#parts + 1] = info.undercut .. " undercut" end
+    if info.undercut > 0 then
+        -- of them the ones Cancel next undercut takes (FRV-51)
+        parts[#parts + 1] = info.undercut .. " undercut" .. ((info.slow > 0 and not short)
+            and string_format(" (%d too slow to sell in time)", info.slow) or "")
+    end
     if info.sold > 0 then
         parts[#parts + 1] = info.sold .. " sold" .. (short and "" or (", " .. FM.FormatMoney(info.soldMoney) .. " on its way"))
     end

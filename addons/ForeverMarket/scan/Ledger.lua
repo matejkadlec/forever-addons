@@ -22,6 +22,8 @@ local _, FM = ...
 --                     new sale whose row takes the place of a row of the same units and price whose mail went out
 --                     has that row's nth: the same line is the same sale only with a mail time within 2 minutes)
 --                     opart ,key,qtySold,buyout,auctionID (part of a commodity auction bought)
+--                     ocancel (1.88, FRV-51) also comes at once when the AH says an auction was cancelled
+--                     (AUCTION_CANCELED): prev = the list that had it, or its post's time; the auction leaves that list
 --                     ogone = vanished while you were away and could have expired: the mail tells which
 --                     (oexpire in data from before 1.2.0 meant the same as ogone)
 --                     buyout is the unit price for commodities, the auction's buyout for items (an osold line
@@ -561,6 +563,49 @@ FM.On("AUCTION_HOUSE_AUCTION_CREATED", function()
         -- the last of a row of posts asks once
         if mine == postsSettle then QueryOwned(thisVisit) end
     end)
+end)
+
+-- An auction cancelled at the AH (FRV-51: the Auctions tab's Cancel, or Blizzard's own): it leaves the last list of
+-- your auctions at once and its cancel is logged (ocancel, as a read logs one), so no later read takes it for sold or
+-- gone, also when the AH closes before the next read or after a /reload. Only its running row goes: the sold rows of
+-- a stack sold in parts stay until their mail. An auction posted since the list is logged from its post
+FM.On("AUCTION_CANCELED", function(auctionID)
+    if type(auctionID) ~= "number" or FM.IsSecret(auctionID) then return end
+    local r = FM.R()
+    local char = FM.PlayerName()
+    local aid = Enc(auctionID)
+    local stamp = FM.Stamp(FM.Now())
+    local line
+    local snap = r.owned[char]
+    if type(snap) == "table" and type(snap.list) == "string" then
+        local kept = {}
+        for _, entry in ipairs(FM.Split(snap.list, ",")) do
+            local f = FM.Split(entry, ":")
+            local n = #f
+            -- aid:key:qty:buyout:status:left, read from the end (ParseOwned)
+            if not line and n >= 6 and f[1] == aid and f[n - 1] ~= "s" then
+                line = { stamp, char, "ocancel", table_concat(f, ":", 2, n - 4), f[n - 3], f[n - 2], aid, FM.Stamp(snap.t) }
+            else
+                kept[#kept + 1] = entry
+            end
+        end
+        if line then snap.list = table_concat(kept, ",") end
+    end
+    if not line and type(r.posts) == "table" then
+        -- t,char,key,qty,unit,duration,kind,auctionID: a commodity post is one auction of its units, an item post's
+        -- auction holds one unit
+        for i = #r.posts, 1, -1 do
+            local f = FM.Split(r.posts[i], ",")
+            if f[2] == char and f[8] == aid then
+                line = { stamp, char, "ocancel", f[3], f[7] == "c" and f[4] or Enc(1), f[5], aid, f[1] }
+                break
+            end
+        end
+    end
+    if not line then return end
+    FM.Log("events", table_concat(line, ","), FM.LIMITS.eventsMax)
+    FM.listingsVersion = (FM.listingsVersion or 0) + 1 -- the picks plan again (FM.EnsureTrade)
+    if FM.AuctionsChanged then FM.AuctionsChanged() end -- the row leaves the Auctions tab (FRV-136)
 end)
 
 -- When an auction of a list read at listT ends. The client may hand an owned auction out without its seconds
