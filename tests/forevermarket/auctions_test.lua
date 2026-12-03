@@ -11,6 +11,7 @@
 --     cancelled auction is not listed; a sale mail of a running commodity auction leaves the rest running
 --   * an ended row stays until its mail is taken (its R.mailSeen entry gone), one without mail 3 days after its end
 --   * Total = your running units of the item; the footer counts running, undercut, sold and pending rows
+--   * the tooltip of a running auction without any full view of the AH says so
 -- Whether the tab reads well in the client is the in-game test's job.
 
 local H = require("harness")
@@ -255,4 +256,31 @@ H.test("auctions: a mail of the mailbox log (FM.MailInInbox) and the footer", fu
     FM.AuctionsTabRows()
     local note = Plain(FM.AuctionsFooterNote(true))
     H.eq(note, "  ·  1 running, 1 undercut, 1 sold, read 30m ago", "the short footer")
+end)
+
+-- A tooltip that keeps its lines without colors
+local function Tip()
+    local tip = { lines = {} }
+    function tip:AddLine(text) self.lines[#self.lines + 1] = Plain(text) end
+    return tip
+end
+
+local function Has(tip, text)
+    for _, line in ipairs(tip.lines) do
+        if line:find(text, 1, true) then return true end
+    end
+    return false
+end
+
+H.test("auctions: the tooltip of a running auction without any full view of the AH says so", function()
+    local FM, env, r = Load()
+    r.last = nil -- no deep scan, no feed snapshot, no search
+    Post(r, 60, LEATHER, 20, 50, "3", "c", 1)
+    Read(env, r, 30, { { 1, LEATHER, 20, 50, "a", 80000 } })
+    local leather = RowsOf(FM, LEATHER)[1]
+    H.eq(leather.undercut, nil, "no view: not known")
+    local tip = Tip()
+    local ok, err = pcall(FM.AuctionsTooltipLines, tip, leather)
+    H.eq(ok, true, "the tooltip draws without a view (" .. tostring(err) .. ")")
+    H.eq(Has(tip, "No full view of the AH yet. A deep scan or a search of the item tells."), true, "and says why")
 end)

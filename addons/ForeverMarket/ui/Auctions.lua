@@ -674,9 +674,9 @@ function FM.AuctionsTooltipLines(tip, row)
         Header(tip, "Market")
         local view = row.view
         if row.undercut == nil then
-            tip:AddLine(GREY .. (view and ("The newest full view (" .. VIEW_NAME[view.source] .. ", " .. FM.FormatAge(now - view.t)
-                .. " ago) is older than this auction." or "No full view of the AH yet.") ..
-                " A deep scan or a search of the item tells.|r"), 1, 1, 1, true)
+            local why = view and ("The newest full view (" .. VIEW_NAME[view.source] .. ", " .. FM.FormatAge(now - view.t)
+                .. " ago) is older than this auction.") or "No full view of the AH yet."
+            tip:AddLine(GREY .. why .. " A deep scan or a search of the item tells.|r", 1, 1, 1, true)
         else
             Line(tip, "Undercut", row.undercut and (RED .. "Yes|r") or (GREEN .. "No|r"))
             Line(tip, "Ahead", FM.FormatCount(row.ahead) .. " units" .. (row.aheadAuctions and string_format(" in %s auctions",
