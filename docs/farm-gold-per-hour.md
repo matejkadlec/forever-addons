@@ -95,9 +95,10 @@ The rule for the tab (FRV-297): what one session farms (2 hours) sells at the AH
 
 - **A row** stays one mob in one zone. Elites are rows behind a filter with their own pace; rare spawns are not rows
 - **Columns:** Mob, Zone, Level, Gold/h, Per kill, **Kills/h** (new), Best drop, **Sure** (new: "yours" from 20+ own kills, "rates" from Wowhead with your average coins and loot, "guess" when any part is an estimate)
-- **Filters** (Farm has none today): Mob level from / to, by default your level -15 to +2, so a 60 sees the Blasted Lands; Elites, off by default; later Quests (FRV-302) and Dungeons (FRV-303) next to it
+- **Filters** (since ForeverMarket 1.86, FRV-298): Mob level from / to, by default your level -15 to +2, so a 60 sees the Blasted Lands; Elites, off by default; later Quests (FRV-302) and Dungeons (FRV-303) next to it
 - **Rows:** the best 60 by gold per hour, as today (`MAX_ROWS`)
 - **Tooltip:** one line per part with its source (coins, your average of other loot at that level, each drop as rate times value, the skin), the sum per kill, kills per hour and why (your pace, the default, an elite, limited by spawn points), and for a thin good what the AH buys in a day
+- **Your average** (FRV-299) leaves out every item Questie's drop table rates, not only the row's own rated drops: the table rates those items on every mob that drops them, so a mob it does not list for an item does not get it from the average either (a basilisk row would otherwise take a share of the vultures' gizzards killed at the same level)
 - **Level and professions:** the level sets the default range; skinning skill gates skins as today; a beast you have not skinned gets the leather it is known for, marked as a guess (Devilsaurs, Hyjal's beasts); herb and ore rows only for a character that gathers, if at all
 
 ---
@@ -108,9 +109,9 @@ The rule for the tab (FRV-297): what one session farms (2 hours) sells at the AH
 | ------ | ---- | ----- |
 | FRV-295 | Farm log: a reopened corpse is no skin; the false skins are cleared | First; done in ForeverMarket 1.85.10 |
 | FRV-296 | Farm: hostile mobs are listed again; no mob without a spawn point, no dungeon mob | After FRV-295; done in ForeverMarket 1.85.10 |
-| FRV-297 | Market depth | After FRV-296 |
-| FRV-298 | Level range and Elites in a filters dialog, an elite's pace | After FRV-296 |
-| FRV-299 | Kills/h and Sure columns, the average of all loot, the tooltip | After FRV-296 |
+| FRV-297 | Market depth | After FRV-296; done in ForeverMarket 1.86.0 |
+| FRV-298 | Level range and Elites in a filters dialog, an elite's pace | After FRV-296; done in ForeverMarket 1.86.0 |
+| FRV-299 | Kills/h and Sure columns, the average of all loot, the tooltip | After FRV-296; done in ForeverMarket 1.86.0 |
 | FRV-300 | Skins of beasts not yet skinned: Devilsaurs, Hyjal | After FRV-295, FRV-298 |
 | FRV-301 | Herb and ore rows | Decided: not now, closed |
 | FRV-302 | Quest gold at 60, one row per zone | Decided; waits for the rate read at 60 |

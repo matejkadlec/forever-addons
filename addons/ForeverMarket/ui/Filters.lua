@@ -1,16 +1,18 @@
 local _, FM = ...
 
--- The filters dialog of the market table (FRV-89): one window for the filters of Picks, Craft, Flip (1.74, FRV-259) and
--- Learn. It shows the set of the current tab (title "Picks filters"), only the options that tab has; the global set
--- and "Use global filters" are gone since 1.78 (FRV-277). ui/Table.lua opens it with its "Filters" button and keeps it
--- in step on every render (FM.FiltersDialogSync): a tab switch shows the new tab's set, a tab without filters hides it
--- until you are back, closing the table closes it. Every change applies at once (FM.TableFiltersChanged: Picks plans
--- again). Opaque, movable, an X; Esc closes it (UISpecialFrames, like the table). It opens where it was last closed
+-- The filters dialog of the market table (FRV-89): one window for the filters of Picks, Craft, Flip (1.74, FRV-259),
+-- Learn and Farm (1.86, FRV-298). It shows the set of the current tab (title "Picks filters"), only the options that
+-- tab has; the global set and "Use global filters" are gone since 1.78 (FRV-277). ui/Table.lua opens it with its
+-- "Filters" button and keeps it in step on every render (FM.FiltersDialogSync): a tab switch shows the new tab's set, a
+-- tab without filters hides it until you are back, closing the table closes it. Every change applies at once
+-- (FM.TableFiltersChanged: Picks plans again, Farm computes again). Opaque, movable, an X; Esc closes it (UISpecialFrames, like the table). It opens where it was last closed
 -- (tableFiltersPos, the screen position of its top left corner), the first time beside the table. A child option is
 -- greyed out while its parent is unchecked. The values live in core/Core.lua (FM.FilterSet, FM.FilterClamp), per
 -- character since 1.68 (FRV-228), while the dialog's place stays one for the account. Since 1.80 (FRV-291, FRV-290):
 -- "Is profitable" first on Craft (checked by default) and Learn (unchecked), "Skill up" (a dropdown, Gray to Orange)
--- last on Craft, and on Picks Skill up and Exclude stock for crafting indented under Exclude crafting.
+-- last on Craft, and on Picks Skill up and Exclude stock for crafting indented under Exclude crafting. Since 1.86
+-- (FRV-298) Farm has a set too: "Mob level" from / to (two boxes on one row, grey while they follow your level) and
+-- "Elites"; a change computes the Farm pass again (FM.FarmFiltersChanged).
 
 local type = type
 local ipairs = ipairs
@@ -25,7 +27,7 @@ local PAD = 14
 local TOP = 30          -- the title row
 local ROW_H = 26
 local INDENT = 18
-local TAB_NAME = { picks = "Picks", latest = "Craft", flips = "Flip", learn = "Learn" }
+local TAB_NAME = { picks = "Picks", latest = "Craft", flips = "Flip", learn = "Learn", farm = "Farm" }
 local BOX_W = { [2] = 20, [3] = 28 } -- a number box as wide as its digits
 local DROPDOWN_W = 110 -- a dropdown's width (Skill up)
 local COIN = { "|cFFFFD700g|r", "|cFFC7C7CFs|r", "|cFFEDA55Fc|r" }
@@ -42,7 +44,8 @@ local PROFITABLE_TIP = "Only what earns: %s Unchecked%s: %s"
 -- The options in order; parent = the option it is indented under, which greys it out while unchecked; under = the
 -- option it is indented under without that (Picks' crafting options under Exclude crafting, FRV-291); box = the digits
 -- of its number box; money = a value in gold, silver and copper boxes; choices = a dropdown of these values;
--- craftOnly = it only matters for crafting: greyed out in Picks' dialog while Exclude crafting is checked there (FRV-209)
+-- craftOnly = it only matters for crafting: greyed out in Picks' dialog while Exclude crafting is checked there (FRV-209);
+-- to = a second box on the same row for this key (Farm's Mob level from / to, FRV-298)
 local OPTIONS = {
     -- Craft (FRV-291) and Learn (FRV-290): the same words, Craft's checked by default (its list until 1.80), Learn's not
     { key = "profitable", label = "Is profitable",
@@ -84,6 +87,15 @@ local OPTIONS = {
         tip = "Listed for at least this much in all, at your listing prices (default 1c; 0g 0s 0c becomes 1c)." },
     { key = "allGold", label = "Gold of all characters",
         tip = "Checked: your gold for the budget is that of all your characters of this realm and faction, this one's now and the others' as last recorded (/fm chars); the % of the Picks row applies to that sum, the cap at your gold too. Their gold has to be mailed to this character before you can spend it: hover the plan's summary for each character's gold. Unchecked (default): this character's gold only. The sniper always spends this character's gold." },
+    -- Farm (FRV-298)
+    { key = "farmMinLevel", to = "farmMaxLevel", label = "Mob level", box = 2,
+        auto = function() -- what 0 shows: your level's range (trade/Farm.lua)
+            if not FM.FarmLevelRange then return nil end
+            return FM.FarmLevelRange(nil, FM.PlayerLevel and FM.PlayerLevel() or 1)
+        end,
+        tip = "The levels of the mobs listed: a mob shows when any of its levels is in this range. Grey numbers follow your level, 15 below it to 2 above it (default), so a level 60 still sees the Blasted Lands; type a level to keep it, empty the box to follow your level again." },
+    { key = "farmElites", label = "Elites",
+        tip = "Also the elites of the open world, with \"elite\" after their level, at their own kills per hour: 25 until your farm log holds 30 minutes of your elite kills, then your pace. Rare mobs and bosses never show: one kill per long respawn is no rate per hour (default off)." },
 }
 
 local dialog
@@ -247,6 +259,26 @@ local function NumberBox(parent, digits)
 end
 FM.NumberBox = NumberBox
 
+-- The two boxes of a from / to row (Farm's Mob level, FRV-298): a value set shows white, 0 shows what it follows grey
+-- (opt.auto: your level's range); a box you type in keeps its text
+local function ShowPair(row)
+    if not (dialog and dialog.setName) then return end
+    local set = FM.FilterSet(dialog.setName)
+    local auto = { row.opt.auto() }
+    for i, b in ipairs(row.pair) do
+        if not b:HasFocus() then
+            local value = tonumber(set[b.key]) or 0
+            if value > 0 then
+                b:SetText(tostring(value))
+                b:SetTextColor(1, 1, 1)
+            else
+                b:SetText(tostring(auto[i] or ""))
+                b:SetTextColor(0.6, 0.6, 0.6)
+            end
+        end
+    end
+end
+
 local function CreateRow(w, opt)
     local row = { opt = opt }
     if opt.money then
@@ -322,6 +354,50 @@ local function CreateRow(w, opt)
         if dd.SetMotionScriptsWhileDisabled then dd:SetMotionScriptsWhileDisabled(true) end
         row.dropdown = dd
         row.width = 10 + DROPDOWN_W + 4
+    elseif opt.to then
+        -- from and to on one row (Farm's Mob level, FRV-298). A box left without typing in it changes nothing, so a
+        -- grey level that follows yours keeps following it; an emptied box follows it again (0); Esc: as before
+        row.label = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        row.label:SetText(opt.label)
+        row.joiner = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        row.joiner:SetText("to")
+        row.pair = {}
+        for i, key in ipairs({ opt.key, opt.to }) do
+            local b = NumberBox(w, opt.box)
+            if i == 1 then
+                b:SetPoint("LEFT", row.label, "RIGHT", 10, 0)
+                row.joiner:SetPoint("LEFT", b, "RIGHT", 6, 0)
+            else
+                b:SetPoint("LEFT", row.joiner, "RIGHT", 6, 0)
+            end
+            b.key = key
+            Tip(b, opt)
+            b:HookScript("OnEditFocusGained", function(self)
+                self.typed = false
+                self:SetTextColor(1, 1, 1)
+            end)
+            b:HookScript("OnTextChanged", function(self, userInput)
+                if userInput then self.typed = true end
+            end)
+            b:HookScript("OnEditFocusLost", function(self)
+                if self.typed then
+                    self.typed = false
+                    Apply(key, FM.FilterClamp(key, self:GetText()))
+                end
+                ShowPair(row)
+            end)
+            b:SetScript("OnEscapePressed", function(self)
+                self.typed = false
+                self:ClearFocus()
+            end)
+            row.pair[i] = b
+        end
+        -- the two boxes, "to" between them and a margin; measured at layout, when the label has its font
+        row.Width = function()
+            local joiner = row.joiner:GetStringWidth()
+            if type(joiner) ~= "number" or joiner <= 0 then joiner = 12 end
+            return 10 + 2 * (BOX_W[opt.box] or 28) + 12 + joiner + 4
+        end
     elseif opt.box then
         row.label = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         row.label:SetText(opt.label)
@@ -360,6 +436,8 @@ local function SetRowShown(row, shown)
         b:SetShown(shown)
         b.coin:SetShown(shown)
     end
+    if row.joiner then row.joiner:SetShown(shown) end
+    for _, b in ipairs(row.pair or {}) do b:SetShown(shown) end
 end
 
 local function SetRowEnabled(row, on)
@@ -378,6 +456,7 @@ local function SetRowEnabled(row, on)
         b:SetEnabled(on)
         b.coin:SetAlpha(on and 1 or 0.5)
     end
+    for _, b in ipairs(row.pair or {}) do b:SetEnabled(on) end
 end
 
 -- Remembered where you closed it: the screen position of its top left corner
@@ -452,6 +531,7 @@ local function Layout(w, tabId, setName)
         local tabs = FM.FILTER_TABS[opt.key] or {}
         local on = tabs[tabId] and true or false
         SetRowShown(row, on)
+        row.on = on
         row.parent = nil
         if on then
             shown[opt.key] = true
@@ -490,6 +570,8 @@ local function Refresh(w)
         elseif row.boxes then
             local typing = row.boxes[1]:HasFocus() or row.boxes[2]:HasFocus() or row.boxes[3]:HasFocus()
             if not typing then ShowMoney(row, set[key]) end
+        elseif row.pair then
+            if row.on then ShowPair(row) end -- only on its own tab
         elseif row.dropdown and row.dropdown.GenerateMenu and row.dropdown:IsShown() then
             row.dropdown:GenerateMenu() -- the selection text of the set shown
         end
@@ -497,7 +579,7 @@ local function Refresh(w)
     end
 end
 
--- ui/Table.lua on every render: tabId = the tab shown when it has filters (Picks, Craft, Flip, Learn), else nil. The
+-- ui/Table.lua on every render: tabId = the tab shown when it has filters (Picks, Craft, Flip, Learn, Farm), else nil. The
 -- dialog is shown while the table wants it (FM.FiltersWanted: its button was clicked, not closed since) on such a tab
 function FM.FiltersDialogSync(tabId)
     local wanted = tabId and FM.FiltersWanted and FM.FiltersWanted()

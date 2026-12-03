@@ -1,17 +1,23 @@
 local _, FM = ...
 
--- Farm tab: which mobs at your level give the most gold per hour.
---   * mobs: Questie's database (level, elite or not, spawns per zone); only mobs hostile to you (FM.FarmHostile)
---     with a spawn point outside dungeons, or with no spawn known when you killed them (FM.FarmSpawnsListed)
+-- Farm tab: which mobs give the most gold per hour.
+--   * mobs: Questie's database (level, rank, spawns per zone); only mobs hostile to you (FM.FarmHostile) with a spawn
+--     point outside dungeons, or with no spawn known when you killed them (FM.FarmSpawnsListed); within the Mob level
+--     range of the Farm filters (your level -15 to +2 until you set one, FM.FarmLevelRange) and of rank 0, with the
+--     Elites checkbox also rank 1 (FM.FarmRankListed; FRV-298)
 --   * drops: Questie's drop rates (Wowhead data for ~2000 items that quests use: cloth, leather, meat...)
 --     and, once you killed a mob 20+ times, what it really dropped for you (scan/FarmLog.lua)
---   * coins and vendor trash: your own kills of that mob, else your average at that level
+--   * coins: your own kills of that mob after 5, else your average at that level; other loot (FRV-299): while a row's
+--     drops are not your own, your average of every other item per corpse at that level (FM.FarmAverage)
 --   * skins: when you skin, from ForeverArtisan's skinning log (which mobs, what yield), else your farm log's skins
 --   * prices: the latest deep scan (others' cheapest - 1c, the usual price when only a few are listed,
---     after the 5% cut), or the vendor price when that is more
---   * kills per hour: yours (over 30+ minutes of farming), else 60, at most 12 per spawn point
--- Computed when the Farm tab opens after a new scan. Everything reads other AddOns through pcall: without
--- Questie the tab still shows the mobs from your own farm log.
+--     after the 5% cut), or the vendor price when that is more. An AH good counts at that price only for a share of
+--     its buyers per day, the rest of what a 2 hour session brings at the vendor price (FRV-297, FM.FarmDepthValue)
+--   * kills per hour: yours (over 30+ minutes of farming), else 60; an elite's yours over 30+ minutes of elite kills,
+--     else 25 (FM.FarmPace); at most 12 per spawn point
+--   * Sure (FRV-299, FM.FarmSure): "yours", "rates" or "guess", how much of a row is measured
+-- Computed when the Farm tab opens after a new scan, and again when its filters change. Everything reads other AddOns
+-- through pcall: without Questie the tab still shows the mobs from your own farm log.
 
 local type = type
 local pairs = pairs
@@ -24,12 +30,97 @@ local math_min = math.min
 
 local AH_CUT = 0.05
 local DEFAULT_KPH = 60
+local ELITE_KPH = 25          -- an elite's kills per hour until the farm log holds 30 minutes of yours (FRV-298)
 local MIN_ACTIVE = 1800       -- your kills per hour count after 30 minutes of farming
 local RESPAWN_PER_HOUR = 12   -- a spawn point gives at most a kill every 5 minutes
 local OWN_DROPS_FROM = 20     -- your own drops replace Questie's after 20 kills
 local OWN_COINS_FROM = 5
 local MIN_DROP_VALUE = 5      -- copper per kill from drops to look at a mob at all
 local MAX_ROWS = 60
+local LEVEL_BELOW, LEVEL_ABOVE = 15, 2 -- the Mob level range that follows your level (FRV-298)
+local AVERAGE_LEVELS = 3      -- your average loot: corpses of mobs within 3 levels
+local AVERAGE_FROM = 10       -- ... out of at least 10 corpses
+local FARM_SESSION_HOURS = 2  -- FRV-297: what one session farms ...
+local FARM_BUYER_SHARE = 0.25 -- ... sells at the AH price to at most this share of an item's buyers per day
+FM.FARM_SESSION_HOURS = FARM_SESSION_HOURS -- the row tooltip names it
+
+---------------------------------------------------------------- the rules (pure functions, FRV-297 to FRV-299)
+
+-- What `units` of an item bring (FRV-297): at the AH value for at most a quarter of its buyers per day, the rest at
+-- the vendor value (0 without one). perDay nil (no buyers figure): all at the AH value, as before. Returns the value,
+-- whether the share cut it, and the units the share takes at the AH value
+function FM.FarmDepthValue(units, ahValue, vendorValue, perDay)
+    units, ahValue, vendorValue = tonumber(units) or 0, tonumber(ahValue) or 0, tonumber(vendorValue) or 0
+    if units <= 0 then return 0, false, 0 end
+    if type(perDay) ~= "number" then return units * ahValue, false, units end
+    local sellable = FARM_BUYER_SHARE * math_max(0, perDay)
+    if units <= sellable then return units * ahValue, false, units end
+    return sellable * ahValue + (units - sellable) * vendorValue, true, sellable
+end
+
+-- The Mob level range of the Farm filters (FRV-298): from and to as set (farmMinLevel, farmMaxLevel), 0 follows your
+-- level (15 below it, at least 1, and 2 above it); a from above the to swaps them
+function FM.FarmLevelRange(set, level)
+    level = tonumber(level) or 1
+    local from = type(set) == "table" and tonumber(set.farmMinLevel) or 0
+    local to = type(set) == "table" and tonumber(set.farmMaxLevel) or 0
+    local lo = from > 0 and from or math_max(1, level - LEVEL_BELOW)
+    local hi = to > 0 and to or level + LEVEL_ABOVE
+    if lo > hi then lo, hi = hi, lo end
+    return lo, hi
+end
+
+-- Whether a mob of these levels is in the range: any of its levels in it
+function FM.FarmLevelFits(minL, maxL, lo, hi)
+    return type(minL) == "number" and type(maxL) == "number" and maxL >= lo and minL <= hi
+end
+
+-- Whether a mob of Questie's rank is listed (FRV-298): 0 (or none) always, 1 (elite) with the Elites checkbox; 2 (rare
+-- elite), 3 (boss) and 4 (rare) never: one kill per long respawn is no rate per hour
+function FM.FarmRankListed(rank, elites)
+    rank = rank or 0
+    if rank == 0 then return true end
+    return rank == 1 and elites == true
+end
+
+-- Kills per hour from the farm log (FRV-298): yours once it holds 30 minutes of farming with a kill, else the default.
+-- Returns the pace and whether it is yours
+function FM.FarmPace(active, kills, default)
+    active, kills = tonumber(active) or 0, tonumber(kills) or 0
+    if active >= MIN_ACTIVE and kills > 0 then return kills / (active / 3600), true end
+    return default, false
+end
+
+-- How sure a row is (FRV-299), p = { drops = "yours" (20+ of your kills: drops and coins), "rates" (Questie's) or nil,
+-- average = your average of coins and other loot at that level was there, paceOwn = the kills per hour are yours,
+-- noBuyers = drops (skin items too) at the AH price without a buyers figure, cut = drops the market's depth cut }:
+-- "guess" when any part is an estimate, else "yours" or "rates"
+function FM.FarmSure(p)
+    if not p.paceOwn or (p.noBuyers or 0) > 0 or (p.cut or 0) > 0 then return "guess" end
+    if p.drops == "yours" then return "yours" end
+    if p.drops == "rates" and p.average then return "rates" end
+    return "guess"
+end
+
+-- Your average loot per corpse around a level (FRV-299): the farm log's mobs within 3 levels of lv that you looted,
+-- their corpses, coins and every item, AH or vendor, but none of exclude (the items Questie's drop table rates mob by
+-- mob: a row counts them from its own rates, so nothing counts twice). nil under 10 corpses; else { kills, coins
+-- (per corpse), items = { [key] = units in all } }
+function FM.FarmAverage(mobs, lv, exclude)
+    local kills, coins, items = 0, 0, {}
+    for _, mob in pairs(type(mobs) == "table" and mobs or {}) do
+        local looted = type(mob) == "table" and tonumber(mob.l) or 0
+        if looted > 0 and type(mob.lv) == "number" and math.abs(mob.lv - lv) <= AVERAGE_LEVELS then
+            kills = kills + looted
+            coins = coins + (tonumber(mob.c) or 0)
+            for key, n in pairs(type(mob.d) == "table" and mob.d or {}) do
+                if type(n) == "number" and not (exclude and exclude[key]) then items[key] = (items[key] or 0) + n end
+            end
+        end
+    end
+    if kills < AVERAGE_FROM then return nil end
+    return { kills = kills, coins = coins / kills, items = items }
+end
 
 ---------------------------------------------------------------- other AddOns
 
@@ -190,26 +281,39 @@ function FM.FarmBusy()
     return state.busy
 end
 
+-- The Farm filters now: the Mob level range for this level and whether elites are listed (FRV-298)
+local function FarmFilters(level)
+    local set = FM.FilterSet and FM.FilterSet("farm") or {}
+    local lo, hi = FM.FarmLevelRange(set, level)
+    return lo, hi, set.farmElites == true
+end
+
 function FM.ComputeFarm(onDone)
-    if state.busy then return end
+    if state.busy then
+        state.again = true -- a filter changed while a pass runs: one more pass when it ends
+        return
+    end
     state.busy = true
+    state.again = false
     local r = FM.R()
     local view = FM.FpView(r.last)
     local now = FM.Now()
+    local nowMinutes = math_floor((now - (FM.EPOCH or 0)) / 60)
     local farm = r.farm or {}
     local mobs = farm.mobs or {}
     local level = UnitLevel and UnitLevel("player") or 1
-    local lo, hi = level - 5, level + 2
+    if FM.IsSecret(level) or type(level) ~= "number" then level = 1 end
+    local lo, hi, elites = FarmFilters(level)
     local skinSkill = FM.SkinningSkill and FM.SkinningSkill() or 0
     local skinByMob, skinByLevel = SkinLog()
     local faction = UnitFactionGroup and UnitFactionGroup("player")
     if FM.IsSecret(faction) then faction = nil end
 
-    -- what one unit of an item is worth to you
+    -- what one unit of an item is worth to you: the value, where it sells ("AH" or "vendor") and the vendor's price
     local values = {}
     local function Value(key)
         local v = values[key]
-        if v then return v[1], v[2] end
+        if v then return v[1], v[2], v[3] end
         local value, src = 0, nil
         local p = view.Get(key)
         if p and p.ladder[1] then
@@ -222,59 +326,138 @@ function FM.ComputeFarm(onDone)
             end
             value, src = sell * (1 - AH_CUT), "AH"
         end
-        local vendor = VendorSell(key)
-        if vendor and vendor > value then value, src = vendor, "vendor" end
-        values[key] = { value, src }
-        return value, src
+        local vendor = VendorSell(key) or 0
+        if vendor > value then value, src = vendor, "vendor" end
+        values[key] = { value, src, vendor }
+        return value, src, vendor
     end
 
-    -- what one skin is worth per kill; the most valuable skin item goes to row.skinKey / row.skinPer
-    local function SkinValue(log, row)
-        local skin = 0
-        for key, n in pairs(log.items) do
-            local per = n / log.n * Value(key)
-            skin = skin + per
-            if per > (row.skinPer or 0) then row.skinKey, row.skinPer = key, per end
+    -- buyers of an item per day (FM.Buyers in trade/Calc.lua, as Picks and the flip rule read them), false without a
+    -- figure
+    local buyers = {}
+    local function Buyers(key)
+        local b = buyers[key]
+        if b ~= nil then return b or nil end
+        b = false
+        local item = type(r.items) == "table" and r.items[key]
+        if item and FM.Buyers and FM.DetailRecords then
+            local ok, out = pcall(FM.Buyers, FM.DetailRecords(item), nowMinutes)
+            if ok and type(out) == "table" and type(out.perDay) == "number" then b = out.perDay end
         end
-        return skin
+        buyers[key] = b
+        return b or nil
     end
 
-    -- your kills per hour
-    local kph, kphOwn = DEFAULT_KPH, false
-    if (farm.active or 0) >= MIN_ACTIVE and (farm.kills or 0) > 0 then
-        kph, kphOwn = farm.kills / (farm.active / 3600), true
-    end
-
-    -- your coins and vendor trash per kill around a level (for mobs you never killed)
-    local function OwnAverage(lv)
-        local coins, trash, kills = 0, 0, 0
-        for _, mob in pairs(mobs) do
-            if mob.lv and math.abs(mob.lv - lv) <= 3 and (mob.l or 0) > 0 then
-                kills = kills + mob.l
-                coins = coins + (mob.c or 0)
-                for key, n in pairs(mob.d or {}) do
-                    local value, src = Value(key)
-                    if src == "vendor" then trash = trash + n * value end
+    -- one item of a row (FRV-297): rate = units per kill at kph kills per hour. { key, rate, value (one unit), per (a
+    -- kill's worth with the market's depth), paper (without it), noBuyers (an AH good without a buyers figure), cut
+    -- (the depth cut it: perDay, units of a session, sellable = the units sold at the AH price) }
+    local function Part(key, rate, kph)
+        local value, src, vendor = Value(key)
+        local part = { key = key, rate = rate, value = value, per = rate * value, paper = rate * value }
+        if src == "AH" and rate > 0 and value > 0 then
+            local perDay = Buyers(key)
+            if perDay == nil then
+                part.noBuyers = true
+            else
+                local units = kph * FARM_SESSION_HOURS * rate
+                local total, cut, sellable = FM.FarmDepthValue(units, value, vendor, perDay)
+                if cut then
+                    part.per = total / units * rate
+                    part.cut, part.perDay, part.units, part.sellable = true, perDay, units, sellable
                 end
             end
         end
-        if kills < 10 then return nil end
-        return coins / kills, trash / kills
+        return part
     end
 
+    -- what one skin is worth per kill at a row's pace; the most valuable skin item goes to row.skinKey / row.skinPer,
+    -- every item to row.skinParts
+    local function SkinValue(log, row, kph)
+        local skin, paper = 0, 0
+        row.skinParts = {}
+        for key, n in pairs(log.items) do
+            local part = Part(key, n / log.n, kph)
+            skin, paper = skin + part.per, paper + part.paper
+            row.skinParts[#row.skinParts + 1] = part
+            if part.per > (row.skinPer or 0) then row.skinKey, row.skinPer = key, part.per end
+        end
+        table.sort(row.skinParts, function(a, b) return a.per > b.per end)
+        return skin, paper
+    end
+
+    -- kills per hour: yours, and an elite's (FRV-298)
+    local kph, kphOwn = FM.FarmPace(farm.active, farm.kills, DEFAULT_KPH)
+    local eliteKph, eliteOwn = FM.FarmPace(farm.eliteActive, farm.eliteKills, ELITE_KPH)
+
     local candidates, rows = {}, {}
-    local rejected = {} -- names of mobs left out as friendly or of a dungeon: no skin row for them either
+    local rejected = {} -- names of mobs left out as friendly, of a dungeon or of a rank not listed: no skin row either
+    local questieItems = {} -- items Questie's drop table rates mob by mob: never in your average (FRV-299)
     local wowhead
     local dropDB = Questie("DropDB")
     if dropDB then wowhead = dropDB.tableWowhead end
     state.questie = type(wowhead) == "table"
+
+    -- your average coins and other loot per corpse at a level, valued at a pace (FRV-299): { coins, loot, paper,
+    -- kills, cut (how many of its items the market's depth cut) }, nil under 10 corpses
+    local averages, averageValues = {}, {}
+    local function AverageAt(lv, pace)
+        local a = averages[lv]
+        if a == nil then
+            a = FM.FarmAverage(mobs, lv, questieItems) or false
+            averages[lv] = a
+        end
+        if not a then return nil end
+        local id = lv .. ":" .. math_floor(pace + 0.5)
+        local v = averageValues[id]
+        if v then return v end
+        local loot, paper, cut = 0, 0, 0
+        for key, n in pairs(a.items) do
+            local part = Part(key, n / a.kills, pace)
+            loot, paper = loot + part.per, paper + part.paper
+            if part.cut then cut = cut + 1 end
+        end
+        v = { coins = a.coins, loot = loot, paper = paper, kills = a.kills, cut = cut }
+        averageValues[id] = v
+        return v
+    end
+
+    -- a row's kills per hour: yours or an elite's, at most 12 per spawn point; and why
+    local function RowPace(row)
+        local rate, own = kph, kphOwn
+        if row.elite then rate, own = eliteKph, eliteOwn end
+        row.paceOwn = own
+        if row.spawns and row.spawns > 0 and row.spawns * RESPAWN_PER_HOUR < rate then
+            rate, row.spawnCapped = row.spawns * RESPAWN_PER_HOUR, true
+        end
+        row.kph = rate
+    end
+
+    -- a row's sums: per kill and per hour with the market's depth, the same without it (paper), and how sure it is
+    local function Finish(row, paper)
+        row.perKill = row.items + row.coins + row.loot + row.skin
+        row.gph = row.kph * row.perKill
+        row.paperGph = row.kph * (paper + row.coins)
+        local noBuyers, cut = 0, 0
+        for _, list in ipairs({ row.parts, row.skinParts or {} }) do
+            for _, part in ipairs(list) do
+                if part.noBuyers then noBuyers = noBuyers + 1 end
+                if part.cut then cut = cut + 1 end
+            end
+        end
+        row.noBuyers, row.cutParts = noBuyers, cut -- the tooltip says why a row is a guess
+        row.sure = FM.FarmSure({ drops = row.dropSource == "your kills" and "yours" or row.dropSource == "Questie" and "rates" or nil,
+            average = row.lootKills ~= nil, paceOwn = row.paceOwn, noBuyers = noBuyers, cut = cut })
+    end
 
     local function Steps()
         -- 1. drops per NPC from Questie's table
         local perNpc = {}
         local items = {}
         if type(wowhead) == "table" then
-            for itemId in pairs(wowhead) do items[#items + 1] = itemId end
+            for itemId in pairs(wowhead) do
+                items[#items + 1] = itemId
+                questieItems[tostring(itemId)] = true
+            end
         end
         FM.RunSliced(items, 150, function(itemId)
             local ok, err = pcall(function()
@@ -289,7 +472,7 @@ function FM.ComputeFarm(onDone)
                         perNpc[npcId] = e
                     end
                     e.value = e.value + rate / 100 * value
-                    e.drops[#e.drops + 1] = { key = key, rate = rate / 100, value = value }
+                    e.drops[#e.drops + 1] = { key = key, rate = rate / 100 }
                 end
             end
             end)
@@ -312,13 +495,18 @@ function FM.ComputeFarm(onDone)
                 local minL = info and info.minLevel or (own and own.lv)
                 local maxL = info and info.maxLevel or minL
                 if not minL then return end
-                if maxL < lo or minL > hi then return end
+                if not FM.FarmLevelFits(minL, maxL, lo, hi) then return end
                 local name = (info and info.name) or (own and own.n) or ("NPC " .. c.id)
                 local kills = own and FM.FarmKills(own) or 0
                 -- where: the zone with the most spawn points outside dungeons
                 local bestZone, bestCount = nil, 0
                 if info then
-                    if (info.rank or 0) ~= 0 then return end
+                    -- rare, rare elite and boss never, an elite with the Elites checkbox (FRV-298); no skin row by its
+                    -- name below either
+                    if not FM.FarmRankListed(info.rank, elites) then
+                        rejected[name] = true
+                        return
+                    end
                     local hostile = FM.FarmHostile(info.friendlyToFaction, faction)
                     local listed, worldSpawns
                     if hostile then
@@ -334,7 +522,8 @@ function FM.ComputeFarm(onDone)
                     end
                 end
                 local avgLevel = (minL + maxL) / 2
-                local row = { npc = c.id, mobName = name, minL = minL, maxL = maxL, parts = {} }
+                local row = { npc = c.id, mobName = name, minL = minL, maxL = maxL, parts = {},
+                    elite = info ~= nil and info.rank == 1 }
                 row.zone = bestZone and AreaName(bestZone) or (own and own.z) or "?"
                 row.zoneId, row.spawns = bestZone, bestCount
                 if bestZone and info.spawns[bestZone] then
@@ -346,35 +535,36 @@ function FM.ComputeFarm(onDone)
                     end
                     if n > 0 then row.x, row.y = sx / n, sy / n end
                 end
-                -- drops: yours after enough kills, else Questie's rates
+                RowPace(row)
+                -- drops: yours after enough kills, else Questie's rates; each valued with the market's depth
                 row.kills = kills
-                local items, mainKey, mainValue = 0, nil, 0
+                local items, paper, mainKey, mainValue = 0, 0, nil, 0
+                local function AddPart(key, rate)
+                    local part = Part(key, rate, row.kph)
+                    if part.paper <= 0 then return end
+                    items, paper = items + part.per, paper + part.paper
+                    row.parts[#row.parts + 1] = part
+                    if part.per > mainValue then mainKey, mainValue = key, part.per end
+                end
                 if own and kills >= OWN_DROPS_FROM then
                     row.dropSource = "your kills"
-                    for key, n in pairs(own.d or {}) do
-                        local value = Value(key)
-                        local per = n / kills * value
-                        items = items + per
-                        row.parts[#row.parts + 1] = { key = key, rate = n / kills, value = value, per = per }
-                        if per > mainValue then mainKey, mainValue = key, per end
-                    end
+                    for key, n in pairs(own.d or {}) do AddPart(key, n / kills) end
                 elseif c.q then
                     row.dropSource = "Questie"
-                    for _, d in ipairs(c.q.drops) do
-                        local per = d.rate * d.value
-                        items = items + per
-                        row.parts[#row.parts + 1] = { key = d.key, rate = d.rate, value = d.value, per = per }
-                        if per > mainValue then mainKey, mainValue = d.key, per end
-                    end
+                    for _, d in ipairs(c.q.drops) do AddPart(d.key, d.rate) end
                 end
-                -- coins and trash: yours with this mob, else your average at its level
-                local coins, trash, estimated = 0, 0, false
+                -- coins: yours with this mob, else your average at its level; while the drops are not yours, your
+                -- average of the other loot at its level too (FRV-299)
+                local coins, loot = 0, 0
                 if own and kills >= OWN_COINS_FROM then
-                    coins = (own.c or 0) / kills
-                elseif row.dropSource == "Questie" then
-                    local c2, t2 = OwnAverage(avgLevel)
-                    if c2 then
-                        coins, trash, estimated = c2, t2, true
+                    coins, row.coinsSource = (own.c or 0) / kills, "your kills"
+                end
+                if row.dropSource ~= "your kills" then
+                    local avg = AverageAt(avgLevel, row.kph)
+                    if avg then
+                        if not row.coinsSource then coins, row.coinsSource = avg.coins, "your average" end
+                        loot, paper = avg.loot, paper + avg.paper
+                        row.lootKills, row.lootPaper, row.lootCut = avg.kills, avg.paper, avg.cut
                     end
                 end
                 -- skins: ForeverArtisan's skinning log when it has the mob, your farm log's skins only otherwise
@@ -386,18 +576,15 @@ function FM.ComputeFarm(onDone)
                         log, source = { n = own.s, items = own.sk or {} }, "your skins"
                     end
                     if log and log.n > 0 then
-                        skin = SkinValue(log, row)
+                        local skinPaper
+                        skin, skinPaper = SkinValue(log, row, row.kph)
+                        paper = paper + skinPaper
                         row.skinSource = source
                     end
                 end
-                row.items, row.coins, row.trash, row.skin = items, coins, trash, skin
-                row.estimated = estimated
-                row.perKill = items + coins + trash + skin
+                row.items, row.coins, row.loot, row.skin = items, coins, loot, skin
+                Finish(row, paper)
                 if row.perKill <= 0 then return end
-                local rate = kph
-                if row.spawns and row.spawns > 0 then rate = math_min(rate, row.spawns * RESPAWN_PER_HOUR) end
-                row.kph = rate
-                row.gph = rate * row.perKill
                 row.key = mainKey or (own and next(own.d or {})) or "0"
                 table.sort(row.parts, function(a, b) return a.per > b.per end)
                 rows[#rows + 1] = row
@@ -405,27 +592,30 @@ function FM.ComputeFarm(onDone)
                 if not ok and geterrorhandler then geterrorhandler()(err) end
             end, function()
                 -- beasts with no drops worth a note but skins: from ForeverArtisan's skinning log (not one the pass
-                -- left out as friendly or of a dungeon)
+                -- left out as friendly, of a dungeon or of a rank not listed)
                 if skinSkill > 0 then
                     local listed = {}
                     for name in pairs(rejected) do listed[name] = true end
                     for _, row in ipairs(rows) do listed[row.mobName] = true end
                     for name, m in pairs(SkinMobs()) do
                         local log = skinByMob[name]
-                        if not listed[name] and m.minL and m.maxL >= lo and m.minL <= hi and log and log.n > 0
+                        if not listed[name] and m.minL and FM.FarmLevelFits(m.minL, m.maxL, lo, hi) and log and log.n > 0
                             and skinSkill >= SkinReq(m.maxL) then
-                            local skinRow = {}
-                            local skin = SkinValue(log, skinRow)
                             local ownId = farm.names and farm.names[name]
                             local own = ownId and mobs[ownId]
                             local kills = own and FM.FarmKills(own) or 0
-                            local coins = (own and kills >= OWN_COINS_FROM) and (own.c or 0) / kills or 0
-                            if skin + coins > 0 then
-                                rows[#rows + 1] = { mobName = name, minL = m.minL, maxL = m.maxL, zone = m.zone, uiMap = m.map,
-                                    x = m.x, y = m.y, parts = {}, items = 0, coins = coins, trash = 0, skin = skin,
-                                    skinSource = "ForeverArtisan", dropSource = "-", kills = kills, perKill = skin + coins,
-                                    kph = kph, gph = kph * (skin + coins), key = skinRow.skinKey or next(log.items) or "0",
-                                    skinKey = skinRow.skinKey, skinPer = skinRow.skinPer }
+                            local row = { mobName = name, minL = m.minL, maxL = m.maxL, zone = m.zone, uiMap = m.map,
+                                x = m.x, y = m.y, parts = {}, items = 0, loot = 0, skinSource = "ForeverArtisan",
+                                dropSource = "-", kills = kills }
+                            RowPace(row)
+                            local skin, paper = SkinValue(log, row, row.kph)
+                            row.coins = (own and kills >= OWN_COINS_FROM) and (own.c or 0) / kills or 0
+                            if row.coins > 0 then row.coinsSource = "your kills" end
+                            row.skin = skin
+                            Finish(row, paper)
+                            if row.perKill > 0 then
+                                row.key = row.skinKey or next(log.items) or "0"
+                                rows[#rows + 1] = row
                             end
                         end
                     end
@@ -437,11 +627,15 @@ function FM.ComputeFarm(onDone)
                 state.t = r.last and r.last.t
                 state.at = now
                 state.kph, state.kphOwn = kph, kphOwn
+                state.eliteKph, state.eliteOwn = eliteKph, eliteOwn
                 state.level = level
+                state.lo, state.hi, state.elites = lo, hi, elites
                 state.skinSkill = skinSkill
                 state.busy = false
                 if FM.RefreshTable then FM.RefreshTable() end
                 if onDone then onDone() end
+                -- the filters changed while it ran: once more with them
+                if state.again then FM.ComputeFarm() end
             end)
         end)
     end
@@ -452,14 +646,23 @@ function FM.ComputeFarm(onDone)
     end
 end
 
--- The Farm tab wants rows: compute after a new scan, a level-up, or 10 minutes
+-- The Farm tab wants rows: compute after a new scan, a level-up, a change of its filters, or 10 minutes
 function FM.EnsureFarm()
     local r = FM.R()
     local level = UnitLevel and UnitLevel("player") or 1
+    if FM.IsSecret(level) or type(level) ~= "number" then level = 1 end
     if state.busy then return end
-    if not state.rows or state.t ~= (r.last and r.last.t) or state.level ~= level or FM.Now() - (state.at or 0) > 600 then
+    local lo, hi, elites = FarmFilters(level)
+    if not state.rows or state.t ~= (r.last and r.last.t) or state.level ~= level or FM.Now() - (state.at or 0) > 600
+        or state.lo ~= lo or state.hi ~= hi or state.elites ~= elites then
         FM.ComputeFarm()
     end
+end
+
+-- A Farm filter changed (ui/Table.lua, FRV-298): the pass again with the new range or elites (once more after the one
+-- that runs)
+function FM.FarmFiltersChanged()
+    FM.ComputeFarm()
 end
 
 -- Click on a farm row: a TomTom arrow to the middle of the mob's spawns

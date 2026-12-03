@@ -198,8 +198,9 @@ local DEFAULTS = { learn = true, overLevel = false, overLevelCap = 5, overSkill 
     noListed = false, listedCount = 1, listedValue = 1, noStock = false, allGold = false,
     noCraft = false, noFlip = false, -- Exclude crafting and Exclude AH flips (FRV-209): off
     noDip = true, -- Exclude dip flips (FRV-259): on, also in sets saved before it
-    profitable = true, learnProfitable = false, skillUp = 0 } -- Is profitable on Craft and Learn, Skill up Gray (FRV-291,
-                                                                -- FRV-290)
+    profitable = true, learnProfitable = false, skillUp = 0, -- Is profitable on Craft and Learn, Skill up Gray (FRV-291,
+                                                             -- FRV-290)
+    farmMinLevel = 0, farmMaxLevel = 0, farmElites = false } -- Farm's Mob level follows your level, no elites (FRV-298)
 
 local function With(changes)
     local set = {}
@@ -210,7 +211,7 @@ end
 
 H.test("settings: a new install has every set at the defaults and no global set", function()
     local s = Load(nil).GetSettings()
-    for _, name in ipairs({ "picks", "latest", "flips", "learn" }) do H.same(s.tableFilters[name], DEFAULTS, name) end
+    for _, name in ipairs({ "picks", "latest", "flips", "learn", "farm" }) do H.same(s.tableFilters[name], DEFAULTS, name) end
     H.eq(s.tableFilters.global, nil, "no global set")
     H.eq(s.tableUseGlobal, nil, "no Use global filters")
 end)
@@ -237,6 +238,11 @@ end)
 
 H.test("settings: the thresholds clamp to their minimums, each tab reads its own set", function()
     local FM = Load(nil)
+    -- Farm's Mob level (FRV-298): 0 or empty follows your level, at most 99
+    H.eq(FM.FilterClamp("farmMinLevel", ""), 0, "empty from: follows your level")
+    H.eq(FM.FilterClamp("farmMaxLevel", "62"), 62, "a to typed")
+    H.eq(FM.FilterClamp("farmMaxLevel", 150), 99, "at most 99")
+    H.eq(FM.FilterClamp("farmElites", 1), true, "Elites is a checkbox")
     H.eq(FM.FilterClamp("listedCount", ""), 1, "empty count: 1")
     H.eq(FM.FilterClamp("listedCount", 0), 1, "0 units: 1")
     H.eq(FM.FilterClamp("listedValue", 0), 1, "0g 0s 0c: 1c")
