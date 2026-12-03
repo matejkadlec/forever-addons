@@ -493,7 +493,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
 * Tabs at the window's bottom edge (1.72, FRV-25: Blizzard's `PanelTabButtonTemplate` with `PanelTemplates_SetNumTabs` /
   `PanelTemplates_SetTab`, as under the Auction House and the battleground scoreboard), in groups by use with a wider
   gap between them and no colors: mine **Picks**, **Favorites**, **Ignored (n)** | what pays **Craft**, **Vendor**,
-  **Flip** | selling **Sell** (1.72, FRV-50, see below) | what next **Learn**, **Farm**, **Upgrades** (1.54) | the result
+  **Flip** | selling **Sell** (1.72, FRV-50, see below), **Auctions** (1.86, FRV-136, see below) | what next **Learn**, **Farm**, **Upgrades** (1.54) | the result
   **Profit** (1.15, a graph) | look up **Database** (1.84, FRV-77, see below). The tab shown is brighter and joined to the window, the others darker and lit on hover,
   each as wide as its name; the first one's top left sits at the window's bottom left (x 11, 2 px up into its edge),
   3 px between tabs and 14 more between two groups. The client measures every tab: while the row is wider than the
@@ -1947,6 +1947,55 @@ post bar as `FM` fields (loaded before `ui/Table.lua`, whose main chunk is at Lu
   variant (`FM.GearVariant` of its link)
 * SavedVariables: nothing new. Not yet verified in game: posting, confirming and the hidden popup from an AddOn's own
   button, `GetItemCommodityStatus`, `IsSellItemValid`, `GetAvailablePostCount` (`docs/forever-api-notes.md`)
+
+## Auctions tab (1.86, FRV-136: ui/Auctions.lua)
+
+Your auctions of the character you play, one row per auction, also away from the AH. It is built from what
+ForeverMarket records anyway (no second ledger): the last read of your auctions at the AH, your posts since, what those
+reads saw sold or gone, your AH mail and the full views of the AH (deep scans, the Battle.net feed's snapshot, searches
+of the item).
+
+* **Rows:** every running auction of the last read of your auctions (each visit to the AH reads them, and again after
+  each post) and every auction posted since (an item post of 5 is 5 auctions of one unit), plus the ended ones whose
+  mail you have not taken yet. A cancelled auction is not listed; ignored items are listed too (they are yours). A
+  sale or a vanished auction that two reads logged (a read between them came back without it) is one row; a part of a
+  stack that sold while you were away is a Sold row of its own, also when its sold row was gone before your next visit
+* **Columns:** Item | **Time left** | **Price** (per unit) | **Units** | **Total** (your running units of the item) |
+  **Undercut** | **Ahead** | **Lowest** | **Profit**
+  * **Time left** counts down from the seconds left the AH gave at the read (an auction posted since: its post time
+    plus its length, 2/8/24h), redrawn every 30 seconds; "?" when the AH gave none. Ended auctions say what happened:
+    * **Sold** (the whole row green, as in Auctionator's Auctions tab): the AH lists it sold (its mail goes out within
+      the hour), or its sale mail came
+    * **Sold?**: a read found it gone while you were away and it could still run: most likely sold, its mail tells
+    * **Expired?**: its time ran out (by the clock, or it was gone from a read after its end) and no mail told yet
+    * **Expired**: its expiry mail came
+    * A sale mail turns any of them Sold, an expiry mail Expired; a sale mail of part of a running stack leaves the rest
+      running ("Sold since" in the tooltip). An ended row stays until you take its mail from the mailbox; one whose mail
+      has not come stays 3 days after its end. The default sort puts them first, then the auctions that end soonest
+  * **Undercut** / **Ahead** / **Lowest** come only from a full view of the item's auctions: the latest snapshot (your
+    deep scan, or the Battle.net feed's when it is newer) or a search of the item at the AH newer than it. Ahead = the
+    units of others listed under your price (in brackets their auctions, where the view tells them: a snapshot, or an
+    item sold per auction), the units buyers take before yours; Undercut = Yes when there are any; Lowest = the
+    cheapest unit of others. Others at exactly your price are "Tied" in the tooltip, not ahead: the AH's order among
+    them is not known (Auctionator counts them only when the AH lists them before yours). Your own auctions never count.
+    "?" while no full view came after the auction was posted (visiting the AH or the time alone cannot tell); grey when
+    the view is over an hour old, the tooltip says which view and how old. An item whose "of the ..." variants share
+    its listings (or gear not checked for them yet) shows "?": their prices mix, as on the Sell tab, which gives it no
+    List at
+  * **Profit**: what the auction brings after the AH's 5% cut, less what its units cost you: what they left your bags
+    with when you posted them (else your purchases or the materials of your crafts, as on the Sell tab); red = a loss,
+    "-" when no cost is known
+* **Tooltip:** time left and where it comes from, the state of an ended auction (when a sold row's mail goes out, or
+  that it waits in your mailbox), price, units, when it was posted and for how long; Market: Undercut, Ahead (units and
+  auctions), Tied, Lowest and, for an undercut auction, **Repost at** (the Sell tab's List at on the same view; "hold"
+  when it would sell under what the units cost you) with the view's source and age; Money: what it brings, its cost and
+  profit, and the deposit lost if it expires or you cancel it
+* **Footer:** "1-20 of 34 auctions", then how many run (their units and value), how many are undercut, sold (the
+  money on its way) and still to be told by mail, when your auctions were last read and how old the latest snapshot is
+* Click: search the item at the AH; Shift+click: link it; Alt+click: a sticky tooltip; right-click: the menu (no
+  Snipe: it is your own auction)
+* Only the character you play; your other characters' auctions are not listed (their reads are kept, a later change
+  can add them). Cancelling from the tab is FRV-51
 
 ## Database tab (1.84, FRV-77: trade/Database.lua, ui/Database.lua)
 

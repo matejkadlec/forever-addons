@@ -619,6 +619,9 @@ TABS[#TABS + 1] = { id = "flips", label = "Flip", columns = FLIP_COLUMNS, data =
 -- what you hold with a price to list at, posted from the table (FRV-50, ui/Sell.lua; the post bar under its list)
 TABS[#TABS + 1] = { id = "sell", label = "Sell", columns = FM.SELL_COLUMNS, sell = true, group = 3,
     defaultSort = { { 6, true } } } -- You get, largest first
+-- your auctions of this character: running, sold and ended ones with Undercut and Ahead (FRV-136, ui/Auctions.lua)
+TABS[#TABS + 1] = { id = "auctions", label = "Auctions", columns = FM.AUCTIONS_COLUMNS, auctions = true, group = 3,
+    defaultSort = { { 2, false } } } -- Time left: ended ones first, then the soonest end
 TABS[#TABS + 1] = { id = "learn", label = "Learn", columns = LEARN_COLUMNS, data = "learn", learn = true, group = 4,
     profColumn = true, defaultSort = { { 5, true }, { 2, false } } } -- profit now, then the lowest skill
 TABS[#TABS + 1] = { id = "farm", label = "Farm", columns = FARM_COLUMNS, farm = true, group = 4 }
@@ -932,6 +935,9 @@ local function BuildRows(tab, lookup)
     elseif tab.sell then
         -- what your bags hold that can go to the AH, with its price to list at (FRV-50, ui/Sell.lua)
         source = FM.SellTabRows and FM.SellTabRows() or {}
+    elseif tab.auctions then
+        -- your auctions, one row each (FRV-136, ui/Auctions.lua)
+        source = FM.AuctionsTabRows and FM.AuctionsTabRows() or {}
     else
         source = trade and trade[tab.data] or {}
     end
@@ -940,7 +946,7 @@ local function BuildRows(tab, lookup)
     local prof = ProfFilter()
     local out = {}
     local hideOutliers = s.tableNoOutliers and not tab.picks and not tab.farm and not tab.favs and not tab.learn
-        and not tab.upgrades and not tab.sell and not tab.watch -- an upgrade has no profit per 1g, the Sell tab lists all you hold
+        and not tab.upgrades and not tab.sell and not tab.watch and not tab.auctions -- an upgrade has no profit per 1g, the Sell tab lists all you hold, Auctions all you list
     local lo, hi
     if hideOutliers then lo, hi = Fences(source) end
     if not lookup then view.outliers = 0 end
@@ -995,12 +1001,13 @@ local function BuildRows(tab, lookup)
                     keep = false
                 end
             elseif keep and type(minProfit) == "number" and minProfit > 0 and not tab.favs and not tab.learn and not tab.picks
-                and not tab.upgrades and not tab.sell and not tab.watch then
+                and not tab.upgrades and not tab.sell and not tab.watch and not tab.auctions then
                 local per = ProfitPerItem(row)
                 if not per or per < minProfit then keep = false end
             end
             -- ignored items show only in the Ignored tab (FRV-83), a favorite too; the Watchlist lists every watch (FRV-146)
-            if keep and not tab.ignored and not tab.watch and FM.IsExcluded(row.key) then keep = false end
+            -- your own auctions (FRV-136) are listed whether the item is ignored or not
+            if keep and not tab.ignored and not tab.watch and not tab.auctions and FM.IsExcluded(row.key) then keep = false end
             -- Rarities of Craft, Vendor, Flip and Learn (FRV-278, FRV-290): the crafted or resold item's quality; Picks
             -- applies its own in its plan (a pick you set stays)
             if keep and not tab.picks and FM.TableRarityHidden(tab.id, row.key) then keep = false end
@@ -1039,7 +1046,8 @@ local function BuildRows(tab, lookup)
             end
         end
         -- Upgrades: two suffixes of one item keep their order from render to render
-        if tab.upgrades and a.id ~= b.id and Name(a.key) == Name(b.key) then return tostring(a.id) < tostring(b.id) end
+        -- Auctions (FRV-136): two auctions of one item too
+        if (tab.upgrades or tab.auctions) and a.id ~= b.id and Name(a.key) == Name(b.key) then return tostring(a.id) < tostring(b.id) end
         return Name(a.key) < Name(b.key)
     end)
     if tab.picks then
@@ -1629,8 +1637,8 @@ local function SnipeTargets(row, mode)
     local tab
     tab, row = RowSource(row)
     -- an Upgrades row is one gear listing: never the commodity sniper (FRV-203; its own buy window, FRV-204); a Sell
-    -- row is what you hold (FRV-50)
-    if not tab or tab.upgrades or tab.sell then return nil end
+    -- row is what you hold (FRV-50), an Auctions row what you list (FRV-136)
+    if not tab or tab.upgrades or tab.sell or tab.auctions then return nil end
     local list, status, perAuction = {}, nil, false
     -- an item sold per auction (stack size 1); one the client has not loaded yet ("unknown", its data asked for) stays
     -- in, the sniper still refuses it safely
@@ -1783,6 +1791,11 @@ local function RowTooltipLines(tip, tab, row)
         TT = GameTooltip
         return
     end
+    if tab.auctions then
+        FM.AuctionsTooltipLines(tip, row) -- the Auctions tab's own lines (FRV-136, ui/Auctions.lua)
+        TT = GameTooltip
+        return
+    end
     if tab.database then
         FM.DatabaseTooltipLines(tip, row) -- the Database tab's own lines (FRV-77, ui/Database.lua)
         TT = GameTooltip
@@ -1845,6 +1858,10 @@ local function RowHints(tab, row)
     end
     if tab.sell then
         FM.SellHints(GameTooltip, row) -- a click selects the row for the post bar (FRV-50)
+        return
+    end
+    if tab.auctions then
+        FM.AuctionsHints(GameTooltip, row) -- a click searches the item, no snipe (FRV-136)
         return
     end
     GameTooltip:AddLine("Click: search at the AH", HINT_R, HINT_G, HINT_B, true)
@@ -1947,7 +1964,7 @@ end
 -- One sticky window per item (a mob on Farm)
 local function RowId(tab, row)
     if tab.farm then return "farm:" .. tostring(row.npc or row.mobName) end
-    if tab.upgrades then return row.id end -- one per item and suffix
+    if tab.upgrades or tab.auctions then return row.id end -- one per item and suffix; one per auction (FRV-136)
     return row.key
 end
 
@@ -2157,14 +2174,16 @@ local function OnRowClick(button, mouseButton)
         return
     end
     -- Sell (FRV-50): a click selects the row for the post bar (at the AH its price is checked), Shift+click links it,
-    -- right-click the menu; no search, no snipe, no recipe
-    if CurrentTab().sell then
+    -- right-click the menu; no search, no snipe, no recipe. Auctions (FRV-136): the same, a click searches the item
+    if CurrentTab().sell or CurrentTab().auctions then
         if mouseButton == "RightButton" then
             GameTooltip:Hide()
             ShowRowMenu(button, row)
         elseif IsShiftKeyDown and IsShiftKeyDown() then
             local link = ItemLink(row.key)
             if link and ChatEdit_InsertLink then ChatEdit_InsertLink(link) end
+        elseif CurrentTab().auctions then
+            SearchAtAH(row)
         elseif FM.SellSelect then
             FM.SellSelect(row.key)
         end
@@ -2582,6 +2601,9 @@ local function FooterText(total, short, tab)
     elseif tab.sell then
         -- "1-20 of 34 items  ·  your bags; ..." (FRV-50)
         text = text .. (total == 1 and " item" or " items") .. (FM.SellFooterNote and FM.SellFooterNote(short) or "")
+    elseif tab.auctions then
+        -- "1-20 of 34 auctions  ·  30 running (...), 4 undercut, ..." (FRV-136, ui/Auctions.lua)
+        text = text .. (total == 1 and " auction" or " auctions") .. (FM.AuctionsFooterNote and FM.AuctionsFooterNote(short) or "")
     elseif tab.database then
         -- "1-22 of 7,674 items  ·  every item with prices  ·  Ctrl+Alt+click ..." (FRV-77, ui/Database.lua)
         text = text .. (total == 1 and " item" or " items") .. (FM.DatabaseFooterNote and FM.DatabaseFooterNote(short) or "")
@@ -3063,6 +3085,9 @@ Render = function()
             button:UnlockHighlight()
         end
         button.wide:Hide()
+        -- a row's own tint (FRV-136: a sold auction green, as Auctionator's Auctions tab)
+        if row and row.tint then button.tint:SetColorTexture(row.tint[1], row.tint[2], row.tint[3], row.tint[4]) end
+        button.tint:SetShown((row and not row.section and row.tint) and true or false)
         if row and (row.section or row.stepsOf) then
             button.icon:Hide()
             for _, cell in ipairs(button.cells) do cell:Hide() end
@@ -3184,12 +3209,13 @@ Render = function()
     local footerWidth = frame.footer.GetUnboundedStringWidth and frame.footer:GetUnboundedStringWidth()
     if type(footerWidth) == "number" and footerWidth + hiddenW > W - 32 then frame.footer:SetText(FooterText(total, true)) end
     -- Upgrades says why its list is empty also before the first deep scan (no Pawn, no scale, no gear data, ...)
-    if total == 0 and (tab.upgrades or not (FM.trade and FM.trade.empty)) then
+    if total == 0 and (tab.upgrades or tab.auctions or not (FM.trade and FM.trade.empty)) then
         local busy = FM.trade and FM.trade.busy or (FM.TradeBusy and FM.TradeBusy()) or (tab.farm and FM.FarmBusy and FM.FarmBusy())
         local text = busy and "Computing..." or "Nothing here right now."
         if tab.upgrades and FM.UpgradesEmptyText then text = FM.UpgradesEmptyText() end
         if tab.watch and FM.WatchEmptyText then text = FM.WatchEmptyText() end -- how to add the first watch (FRV-146)
         if tab.sell and FM.SellEmptyText then text = FM.SellEmptyText() end
+        if tab.auctions and FM.AuctionsEmptyText then text = FM.AuctionsEmptyText() end -- FRV-136
         if tab.database and FM.DatabaseEmptyText then text = FM.DatabaseEmptyText(view.search.database, view.found) end
         if tab.gearView and FM.GearViewEmptyText then
             text = FM.GearViewEmptyText(tab.gearOf) -- the Gear view (FRV-207): its own words, Pawn's from the Upgrades tab
@@ -3575,6 +3601,7 @@ local function CreateTable()
     end, "hover")
     if FM.WatchTabTip then FM.TableTip(f.tabs.watch, FM.WatchTabTip, "hover") end -- what the Watchlist is (FRV-146, ui/Watch.lua)
     if FM.DatabaseTabTip then FM.TableTip(f.tabs.database, FM.DatabaseTabTip, "hover") end -- what the Database is (FRV-77)
+    if FM.AuctionsTabTip then FM.TableTip(f.tabs.auctions, FM.AuctionsTabTip, "hover") end -- what Auctions lists (FRV-136)
 
     -- filter row: Blizzard's search box (FRV-26: magnifier, "Search" until you type, its clear button; its own scripts
     -- stay, ours are hooked). Its text belongs to the tab it was typed on (view.search; Render shows the tab's own)
@@ -4052,6 +4079,10 @@ local function CreateTable()
             stripe:SetAllPoints()
             stripe:SetColorTexture(1, 1, 1, 0.03)
         end
+        -- a row's tint over the stripe (FRV-136), shown by Render for a row that has one
+        b.tint = b:CreateTexture(nil, "BACKGROUND", nil, 1)
+        b.tint:SetAllPoints()
+        b.tint:Hide()
         b.icon = b:CreateTexture(nil, "ARTWORK")
         b.icon:SetSize(18, 18)
         b.icon:SetPoint("LEFT", b, "LEFT", 1, 0)

@@ -367,6 +367,7 @@ H.test("shift tooltips: the window's elements have the kinds of FRV-186", functi
         "Table.lua ignoredTab \"hover\"",        -- the Ignored tab
         "Table.lua f.tabs.watch \"hover\"",      -- the Watchlist tab (FRV-146)
         "Table.lua f.tabs.database \"hover\"",   -- the Database tab (FRV-77)
+        "Table.lua f.tabs.auctions \"hover\"",   -- the Auctions tab (FRV-136)
         "Table.lua search \"shift\"",            -- the search box
         "Table.lua button kind",                 -- FilterTip: Filters "hover"
         "Table.lua f.searchAll \"hover\"",       -- Favorites' Search all at the AH

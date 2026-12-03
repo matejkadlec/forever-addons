@@ -250,6 +250,7 @@ local function Live(key, rows, full, kind)
     if FM.FlipCheckAnswered then FM.FlipCheckAnswered(key) end
     if FM.FlipSearched then FM.FlipSearched(key) end
     if FM.SellSearched then FM.SellSearched(key) end -- the Sell tab prices the item from it (FRV-50, ui/Sell.lua)
+    if FM.AuctionsChanged then FM.AuctionsChanged(key) end -- Undercut and Ahead of your auctions of it (FRV-136)
 end
 FM.SearchLive = Live -- for the tests
 
