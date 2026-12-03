@@ -132,6 +132,16 @@ Findings verified against the `forever` branch of [wow-ui-source](https://github
     - A chat window's saved channels: `GetChatWindowChannels(windowID)` returns name and zone channel ID for each, `RemoveChatWindowChannel(windowID, name)` removes one (both called by `ChatFrameMixin` in `Blizzard_ChatFrameBase/Shared/ChatFrame.lua`). ForeverCampFeatures calls only these two and never `ChatFrame:RemoveChannel`, which also writes the frame's Lua `channelList`
     - `ChatFrameUtil.AddMessageEventFilter(event, callback)` (`Blizzard_ChatFrameBase/Shared/ChatFrameFilters.lua`; `ChatFrame_AddMessageEventFilter` is its deprecated name): a callback returning true drops the message from that chat frame. The frame calls it through `securecallfunction` and skips it while any argument is secret (`canaccessvalue(...)`), so an AddOn's filter never sees a secret value. The arguments are those of the event: `channelString` ("5. Name") is the 4th, `channelName` (the name alone) the 9th
 
+## Who list
+
+Verified against wow-ui-source `forever` (1.60.1.71139) for FRV-285, not yet verified in game.
+
+- `C_FriendList.SendWho(filter, origin, filters)` (`FriendListDocumentation.lua`): `filter` is the text of a `/who` (the server reads it; retail writes a level range as `"55-60"`), `filters` a `SendWhoFilters` table (`classIDs`, `raceIDs`, `uiMapIDs`). It is flagged `HasRestrictions`: call it only from a user action and never in combat, so no query on a timer
+- The answer comes with `WHO_LIST_UPDATE`. `C_FriendList.GetNumWhoResults()` returns `numWhos, totalNumWhos`: the server sends at most 50 rows (`MAX_WHOS_FROM_SERVER`), and Blizzard's who list shows the total with "(50 shown)" when it is larger; `C_FriendList.GetWhoInfo(index)` returns a `WhoInfo` (`fullName`, `fullGuildName`, `level`, `raceStr`, `classStr`, `area`, `filename`, `gender`)
+- `C_FriendList.SetWhoToUi(bool)` decides whether a result goes to the who list or to the chat; the game rule `Enum.GameRule.IngameWhoListDisabled` switches `/who` off (`Blizzard_ChatFrameBase/Shared/SlashCommands.lua`)
+- On Camelot the who list is a tab of the Group Finder (`Blizzard_GroupFinder_VanillaStyle/Mainline/WhoList.lua`), not of the friends frame
+- Not known before a look in the game: whether `totalNumWhos` is capped, whether a query covers the realm, the faction or the layer, and how the server throttles queries (FRV-318)
+
 ## Minimap / world map
 
 - The minimap has no `SetPlayerTexture` / `SetPlayerTextureHeight`, the engine player arrow cannot be resized
