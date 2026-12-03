@@ -391,25 +391,36 @@ local function FarmLevel(r)
     return string_format("%d-%d", r.minL or 0, r.maxL or 0)
 end
 
+-- Kills/h and Sure since 1.86 (FRV-299; Sure takes the place of the "*" after Gold/h that marked your average), "elite"
+-- after an elite's level (FRV-298)
 local FARM_COLUMNS = {
-    { title = "Mob", width = 230, align = "LEFT", text = function(r)
+    { title = "Mob", width = 200, align = "LEFT", text = function(r)
         return WHITE .. (r.mobName or "?") .. "|r" .. ((r.kills or 0) > 0 and (GREY .. string_format(" (%d killed)", r.kills) .. "|r") or "")
     end, sort = function(r) return r.mobName or "" end },
-    { title = "Zone", width = 190, align = "LEFT", text = function(r) return GREY .. (r.zone or "?") .. "|r" end,
+    { title = "Zone", width = 150, align = "LEFT", text = function(r) return GREY .. (r.zone or "?") .. "|r" end,
         sort = function(r) return r.zone or "" end },
-    { title = "Level", width = 64, text = FarmLevel, sort = function(r) return r.minL end },
-    { title = "Gold/h", width = 112, text = function(r) return Money(r.gph, GREEN) .. (r.estimated and (GREY .. "*|r") or "") end,
+    { title = "Level", width = 80, text = function(r) return FarmLevel(r) .. (r.elite and (GREY .. " elite|r") or "") end,
+        sort = function(r) return r.minL end },
+    { title = "Gold/h", width = 112, text = function(r) return Money(r.gph, GREEN) end,
         sort = function(r) return r.gph end, default = true },
     { title = "Per kill", width = 96, text = function(r) return Money(r.perKill) end, sort = function(r) return r.perKill end },
-    { title = "Best drop", width = 230, align = "LEFT", text = function(r)
+    { title = "Kills/h", tip = "Kills/h: the kills per hour the row counts: yours over 30+ minutes of your farm log, else 60; an elite's yours over 30+ minutes of your elite kills, else 25; at most 12 per spawn point of the mob. The row's tooltip says which.",
+        width = 56, text = function(r) return string_format("%.0f", r.kph or 0) end, sort = function(r) return r.kph end },
+    { title = "Best drop", width = 182, align = "LEFT", text = function(r)
         local p = r.parts and r.parts[1]
         -- skins count too: the skin when it is worth more per kill than the best drop
         if r.skinKey and (r.skinPer or 0) > (p and p.per or 0) then
             return IconText(r.skinKey) .. Name(r.skinKey) .. GREY .. " skin|r"
         end
-        if not p then return GREY .. (r.coins > 0 and "coins" or "-") .. "|r" end
+        if not p then return GREY .. ((r.loot or 0) > (r.coins or 0) and "other loot" or (r.coins or 0) > 0 and "coins" or "-") .. "|r" end
         return IconText(p.key) .. Name(p.key) .. GREY .. string_format(" %.0f%%", p.rate * 100) .. "|r"
     end, sort = function(r) return math_max(r.parts and r.parts[1] and r.parts[1].per or 0, r.skinPer or 0) end },
+    { title = "Sure", tip = "Sure: how much of the row is measured. yours: drops and coins from 20+ of your own kills of this mob. rates: Wowhead's drop rates from Questie, coins and other loot from your average at that level. guess: any part is an estimate (no average of your loot at that level, the default kills per hour, a drop without a buyers figure or one the market's depth cuts). The row's tooltip says why.",
+        width = 56, text = function(r)
+            if r.sure == "yours" then return GREEN .. "yours|r" end
+            if r.sure == "rates" then return WHITE .. "rates|r" end
+            return GREY .. "guess|r"
+        end, sort = function(r) return r.sure == "yours" and 3 or r.sure == "rates" and 2 or 1 end },
 }
 
 -- A pick's Type by FM.PickKind (trade/Picks.lua): craft = Craft and sell, wait = Craft and wait (FRV-103: make now, list
@@ -1439,34 +1450,79 @@ local function PickTooltip(pick)
     end
 end
 
+-- A Farm row (1.86): how sure it is (FRV-299), one line per part of a kill with its source, which add up to Per kill
+-- (each drop as rate x value; a drop the market's depth cuts, FRV-297, says so under it and counts what sells), then
+-- per kill x kills per hour = gold per hour, why that pace (FRV-298) and the value without the depth ("On paper")
 local function FarmTooltip(r)
     TT:AddLine(r.mobName or "?", 1, 0.82, 0)
-    Note(string_format("Level %s, %s%s", FarmLevel(r), r.zone or "?",
+    Note(string_format("Level %s%s, %s%s", FarmLevel(r), r.elite and " elite" or "", r.zone or "?",
         r.x and string_format(" (%.1f, %.1f)", r.x, r.y) or ""), LABEL)
-    Header("Per hour")
-    Line("Gold per hour", Money(r.gph, GREEN))
-    Line("Kills per hour", string_format("%.0f", r.kph or 0) .. GREY .. ((FM.farm and FM.farm.kphOwn) and "  your pace" or "  default pace") ..
-        ((r.spawns and r.spawns > 0 and r.kph < ((FM.farm and FM.farm.kph) or 0)) and string_format(", limited by %d spawn points", r.spawns) or "") .. "|r")
-    Header("Per kill")
-    Line("Drops", Money(r.items) .. GREY .. "  " .. (r.dropSource or "-") .. "|r")
-    Line("Coins", Money(r.coins) .. (r.estimated and (GREY .. "  your average at this level|r") or ""))
-    if (r.trash or 0) > 0 then Line("Vendor trash", Money(r.trash) .. GREY .. "  your average|r") end
-    if (r.skin or 0) > 0 then Line("Skinning", Money(r.skin) .. GREY .. "  " .. (r.skinSource or "") .. "|r") end
-    Line("Total", Money(r.perKill))
-    if r.parts and r.parts[1] then
-        Header("Drops (value after the 5% cut)")
-        for i, p in ipairs(r.parts) do
-            if i > 10 then break end
-            TT:AddLine(string_format("  %s%s|r  %s%.1f%%|r  %s  %s", IconText(p.key), WHITE .. Name(p.key), GREY, p.rate * 100,
-                Money(p.value), GREY .. "= " .. Money(p.per) .. " per kill|r"), 1, 1, 1, true)
+    -- how sure, and for a guess every part that is an estimate
+    if r.sure == "yours" then
+        Line("Sure", GREEN .. "yours|r" .. GREY .. "  drops and coins from 20+ of your own kills|r")
+    elseif r.sure == "rates" then
+        Line("Sure", WHITE .. "rates|r" .. GREY .. "  Wowhead's drop rates (Questie), coins and other loot from your average at this level|r")
+    else
+        local why = {}
+        if r.dropSource ~= "your kills" and r.dropSource ~= "Questie" then why[#why + 1] = "no drop rates" end
+        if r.dropSource ~= "your kills" and not r.lootKills then why[#why + 1] = "no average of your loot at this level" end
+        if not r.paceOwn then why[#why + 1] = "the default kills per hour" end
+        if (r.noBuyers or 0) > 0 then why[#why + 1] = string_format("%d without a buyers figure", r.noBuyers) end
+        if (r.cutParts or 0) > 0 then why[#why + 1] = string_format("%d cut by the market's depth", r.cutParts) end
+        Line("Sure", GREY .. "guess  " .. table.concat(why, ", ") .. "|r")
+    end
+    -- under a part the depth cut: what the AH buys a day and what one session brings
+    local function DepthNote(p)
+        if p.cut then
+            Note(string_format("      the AH buys about %s a day, %d hours of farming bring %s", Count(p.perDay),
+                FM.FARM_SESSION_HOURS or 2, Count(p.units)))
         end
     end
-    if (r.kills or 0) > 0 then
-        Header("Your kills")
-        Line("Killed", tostring(r.kills))
+    Header("Per kill (values after the 5% cut)")
+    if (r.coins or 0) > 0 or r.coinsSource then
+        Line("Coins", Money(r.coins) .. GREY .. "  " .. (r.coinsSource == "your kills" and string_format("your %d kills", r.kills or 0)
+            or string_format("your average at this level, %d corpses", r.lootKills or 0)) .. "|r")
+    end
+    if r.lootKills then
+        Line("Other loot", Money(r.loot) .. GREY .. "  your average at this level, every item but the drops Questie rates|r")
+        if (r.lootCut or 0) > 0 then
+            -- the market's depth cut some of its items (FRV-297): what the AH would pay for all of them
+            Note(string_format("      %d of its items bring more than the AH buys, the rest at the vendor's price; on paper ",
+                r.lootCut) .. Money(r.lootPaper) .. GREY)
+        end
+    end
+    local rest, restN = 0, 0
+    for i, p in ipairs(r.parts or {}) do
+        if i > 10 then
+            rest, restN = rest + p.per, restN + 1
+        else
+            TT:AddLine(string_format("  %s%s%s|r  %s%.1f%% x |r%s%s = |r%s", IconText(p.key), WHITE, Name(p.key), GREY, p.rate * 100,
+                Money(p.value), GREY, Money(p.per)), 1, 1, 1, true)
+            DepthNote(p)
+        end
+    end
+    if restN > 0 then TT:AddLine(string_format("  %s%d more drops = |r%s", GREY, restN, Money(rest)), 1, 1, 1, true) end
+    if (r.skin or 0) > 0 then
+        Line("Skin", Money(r.skin) .. GREY .. "  " .. (r.skinKey and (Name(r.skinKey) .. ", ") or "") .. (r.skinSource or "") .. "|r")
+        for _, p in ipairs(r.skinParts or {}) do DepthNote(p) end
+    end
+    Line("Per kill", Money(r.perKill))
+    Header("Per hour")
+    Line("Gold per hour", Money(r.perKill) .. GREY .. string_format(" x %.0f kills = |r", r.kph or 0) .. Money(r.gph, GREEN))
+    local pace
+    if r.elite then
+        pace = r.paceOwn and "your pace on elites" or "an elite's, until 30 minutes of your elite kills"
+    else
+        pace = r.paceOwn and "your pace" or "default, until 30 minutes of your farming"
+    end
+    if r.spawnCapped then pace = pace .. string_format(", limited by %d spawn points", r.spawns or 0) end
+    Line("Kills per hour", string_format("%.0f", r.kph or 0) .. GREY .. "  " .. pace .. "|r")
+    -- the market's depth cut a part: the row's value without it
+    if r.paperGph and r.paperGph - (r.gph or 0) >= 0.5 then
+        Line("On paper", Money(r.paperGph) .. GREY .. " per hour, every unit at the AH price|r")
     end
     TT:AddLine(" ")
-    Note("Drop rates: Questie (Wowhead data), replaced by your own after 20 kills. Prices: the last deep scan.")
+    Note("Drop rates: Questie (Wowhead data), replaced by your own after 20 kills. Prices: the last deep scan; an AH good counts at its price for a quarter of its buyers a day, the rest of what 2 hours bring at the vendor's price.")
 end
 
 -- Why a row is (not) in the Picks tab
@@ -2242,7 +2298,7 @@ function FM.TextCheck(parent, label, font)
     return c
 end
 
--- Filter row of Picks, Craft, Flip and Learn: "Filters" right of the search box (FRV-89), Rarities right of it on Picks,
+-- Filter row of Picks, Craft, Flip, Learn and Farm (FRV-298): "Filters" right of the search box (FRV-89), Rarities right of it on Picks,
 -- Craft, Flip and Learn (FRV-278, FRV-290; on Vendor right of the search box), then Continent and Zone on Picks and Vendor; the
 -- profession dropdown and the other buttons line up from Refresh to the left, so nothing floats in the middle
 local function LayoutFilters(f)
@@ -2477,11 +2533,13 @@ local function FooterText(total, short, tab)
         text = text .. string_format("  ·  %d outliers hidden", view.outliers)
     end
     if tab.farm then
+        -- the Mob level range in use and elites (its filters, FRV-298), the kills per hour
         local f = FM.farm or {}
-        return GREY .. text .. string_format("  ·  your level %s%s, mobs %s  ·  %s kills/h%s", tostring(f.level or "?"),
-            (f.skinSkill or 0) > 0 and (", skinning " .. f.skinSkill) or "", f.level and string_format("%d-%d", f.level - 5, f.level + 2) or "?",
-            f.kph and string_format("%.0f", f.kph) or "?",
-            short and "" or (" (" .. (f.kphOwn and "yours" or "default until 30 min of your farming") .. ")")) .. hint .. "|r"
+        return GREY .. text .. string_format("  ·  your level %s%s, mobs %s%s  ·  %s kills/h%s%s", tostring(f.level or "?"),
+            (f.skinSkill or 0) > 0 and (", skinning " .. f.skinSkill) or "", f.lo and string_format("%d-%d", f.lo, f.hi) or "?",
+            f.elites and " and elites" or "", f.kph and string_format("%.0f", f.kph) or "?",
+            short and "" or (" (" .. (f.kphOwn and "yours" or "default until 30 min of your farming") .. ")"),
+            (f.elites and f.eliteKph) and string_format(", elites %.0f", f.eliteKph) or "") .. hint .. "|r"
     end
     if tab.picks then
         -- the shorter form drops the note on the columns, never the hints
@@ -3049,13 +3107,13 @@ Render = function()
         status:SetShown(statusKind ~= nil)
     end
     TAB_STRIP.Select(frame)
-    -- the filters of Picks, Craft, Flip (FRV-259) and Learn (FRV-89): each tab its own ("Filters"; FRV-277)
-    local filterTab = (tab.crafts or tab.picks or tab.learn or tab.id == "flips") and true or false
+    -- the filters of Picks, Craft, Flip (FRV-259), Learn (FRV-89) and Farm (FRV-298): each tab its own ("Filters"; FRV-277)
+    local filterTab = (tab.crafts or tab.picks or tab.learn or tab.id == "flips" or tab.farm) and true or false
     frame.filtersButton:SetShown(filterTab)
     if FM.FiltersDialogSync then FM.FiltersDialogSync(filterTab and tab.id or nil) end
     -- Rarities of Picks, Craft, Vendor, Flip and Learn (FRV-278, FRV-290): each tab its own selection
     frame.rarities:SetShown(FM.RARITY_TABS[tab.id] and true or false)
-    frame.prof:SetShown(filterTab and tab.id ~= "flips") -- the profession: recipes only
+    frame.prof:SetShown(filterTab and tab.id ~= "flips" and not tab.farm) -- the profession: recipes only
     -- the place filter (FRV-99): on Vendor, and on Picks only while vendor flips are on (greyed out, not hidden)
     local placeTab = FM.PLACE_TABS[tab.id] and true or false
     local placeOff = tab.picks and FM.TableFilters("picks").noVendor and true or false
@@ -3182,10 +3240,11 @@ function FM.TableViewChanged()
 end
 
 -- A filter of a tab changed (its filters dialog, FRV-89; its Rarities, FRV-278): Picks plans again, also while its plan
--- is held, the table shows the current tab again
+-- is held, Farm computes again (its level range and elites, FRV-298), the table shows the current tab again
 function FM.TableFiltersChanged(setName)
     view.offset = 0
     if setName == "picks" then FM.PlanPicks() end
+    if setName == "farm" and FM.FarmFiltersChanged then FM.FarmFiltersChanged() end
     FM.RefreshTable()
 end
 
@@ -3194,7 +3253,7 @@ function FM.FiltersDialogClosed()
     view.filtersOpen = false
 end
 
--- Whether the filters dialog should be open (the table shows it on Picks, Craft, Flip and Learn)
+-- Whether the filters dialog should be open (the table shows it on Picks, Craft, Flip, Learn and Farm)
 function FM.FiltersWanted()
     return view.filtersOpen and true or false
 end
@@ -3554,7 +3613,7 @@ local function CreateTable()
         view.filtersOpen = not (view.filtersOpen and FM.FiltersDialogShown and FM.FiltersDialogShown())
         Render()
     end)
-    FilterTip(f.filtersButton, "Filters", "This tab's own filters: recipes to learn and how far above your skill and level, on Picks what the plan leaves out, on Flip whether dip flips show. They change only this tab.", "hover")
+    FilterTip(f.filtersButton, "Filters", "This tab's own filters: recipes to learn and how far above your skill and level, on Picks what the plan leaves out, on Flip whether dip flips show, on Farm the mobs' levels and elites. They change only this tab.", "hover")
     -- Rarities of Picks, Craft, Vendor, Flip and Learn (FRV-278, FRV-290): the Upgrades tab's dropdown (ui/Upgrades.lua),
     -- each tab its own selection; a change applies at once (Picks plans again)
     f.rarities = FM.RaritiesDropdown(f, function(q) return FM.TableRarityOn(view.tab, q) end, function(q)

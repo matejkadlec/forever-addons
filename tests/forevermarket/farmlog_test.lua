@@ -8,6 +8,10 @@
 --     it holds; it is a skin only with one corpse and no coins (skin loot holds none), else booked as any other.
 --     Skinning is its spell IDs or a spell of Skinning's name; a secret spell ID is no skin
 --   * the repair (once per realm bucket, R.farm.skinRepair = 1): every mob's s = 0 and sk = {}; l, k, c, d stay
+--   * an elite's kill (QuestieDB's rank 1, FRV-298) counts apart: eliteKills and eliteActive; kills, active and last
+--     are only the other kills'. A kill's time since the last kill of either kind goes to its own kind's clock, so
+--     the two clocks add up to the time farmed. Without Questie's answer a kill is no elite's. A kill inside an
+--     instance (dungeon, raid) counts in neither clock, its loot is booked
 
 local H = require("harness")
 
@@ -249,4 +253,71 @@ H.test("farm log repair: a new realm bucket is marked and nothing is said", func
     H.eq(r.farm.skinRepair, 1, "the mark")
     env.FlushTimers()
     H.eq(#env.printed, 0, "no chat line")
+end)
+
+H.test("farm log: an elite's kill counts apart and changes no ordinary pace (FRV-298)", function()
+    local FM, env, r = Load()
+    local GIANT = "7428"
+    local GIANT_CORPSE = "Creature-0-5250-0-12-" .. GIANT .. "-0000ABCD03"
+    local GIANT_CORPSE2 = "Creature-0-5250-0-12-" .. GIANT .. "-0000ABCD04"
+    FM.QuestieNPC = function(id)
+        if id == 7428 then return { name = "Frostmaul Giant", minLevel = 57, maxLevel = 58, rank = 1 } end
+        if id == 1234 then return { name = "Ghoul", minLevel = 55, maxLevel = 56, rank = 0 } end
+        return nil
+    end
+    env.clock = 1000
+    env.loot = { { guid = CORPSE, coins = 100 } }
+    FM.FarmLootReady()
+    env.clock = 1060
+    env.loot = { { guid = GIANT_CORPSE, coins = 900 } }
+    FM.FarmLootReady()
+    env.clock = 1120
+    env.loot = { { guid = OTHER, coins = 100 } }
+    FM.FarmLootReady()
+    env.clock = 1300
+    env.loot = { { guid = GIANT_CORPSE2, coins = 900 } }
+    FM.FarmLootReady()
+    local farm = r.farm
+    -- 1000 ordinary, 1060 giant (60 s of the giant), 1120 ordinary (60 s), 1300 giant (180 s): 300 s in all
+    H.same({ farm.kills, farm.active, farm.last }, { 2, 60, 1120 }, "the ordinary kills: two, the minute before the second")
+    H.same({ farm.eliteKills, farm.eliteActive, farm.eliteLast }, { 2, 240, 1300 }, "the elites: the minute and 3 minutes before them")
+    H.eq(farm.active + farm.eliteActive, 300, "no second counts twice")
+    H.eq(farm.mobs[GIANT].l, 2, "the giant's corpses are in its mob as any other")
+    H.eq(farm.mobs[GIANT].c, 1800, "with their coins")
+end)
+
+H.test("farm log: a dungeon's kill books its loot but counts in no pace (FRV-298)", function()
+    local FM, env, r = Load()
+    FM.QuestieNPC = function(id) return { name = "Mob", minLevel = 55, maxLevel = 56, rank = id == 7428 and 1 or 0 } end
+    local inside = false
+    env.IsInInstance = function() return inside, inside and "party" or "none" end
+    env.clock = 1000
+    env.loot = { { guid = CORPSE, coins = 100 } }
+    FM.FarmLootReady()
+    inside = true
+    env.clock = 1060
+    env.loot = { { guid = "Creature-0-5250-0-12-7428-0000ABCD05", coins = 900 } }
+    FM.FarmLootReady()
+    env.clock = 1090
+    env.loot = { { guid = OTHER, coins = 100 } }
+    FM.FarmLootReady()
+    local farm = r.farm
+    H.same({ farm.kills, farm.active, farm.last }, { 1, 0, 1000 }, "the instance's ordinary kill: no pace")
+    H.same({ farm.eliteKills, farm.eliteActive, farm.eliteLast }, { nil, nil, nil }, "the instance's elite: no pace")
+    H.eq(farm.mobs["7428"].l, 1, "its corpse is booked")
+    H.eq(farm.mobs["7428"].c, 900, "with its coins")
+    inside = false
+    env.clock = 1150
+    env.loot = { { guid = "Creature-0-5250-0-12-1234-0000ABCD06", coins = 100 } }
+    FM.FarmLootReady()
+    H.same({ farm.kills, farm.active }, { 2, 150 }, "outside again: the gap from the last kill outside (a run longer than 5 minutes adds none)")
+end)
+
+H.test("farm log: a kill Questie does not answer for is no elite's", function()
+    local FM, env, r = Load()
+    FM.QuestieNPC = function() return nil end
+    env.loot = { { guid = CORPSE, coins = 100 } }
+    FM.FarmLootReady()
+    H.eq(r.farm.kills, 1, "an ordinary kill")
+    H.eq(r.farm.eliteKills, nil, "no elite kill")
 end)

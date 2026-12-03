@@ -635,9 +635,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   * QuestieDB (`LibQuestieDB`, the database Questie installs, contract 3) is read once per session in slices, the
     first time the marketplace computes; its rows are let go after the read. Without QuestieDB only the patterns of
     vendors you opened are read. Not yet verified in game
-* **Filters** (1.29, FRV-89; `ui/Filters.lua`, the values in `core/Core.lua`): Picks, Craft, Flip (1.74, FRV-259) and
-  Learn each have their own set (`settings.tableFilters.picks` / `.latest` / `.flips` / `.learn`) and their own
-  **Filters** button. Changing one tab's set never changes another's (until 1.28 "Not learned" was shared by Craft and
+* **Filters** (1.29, FRV-89; `ui/Filters.lua`, the values in `core/Core.lua`): Picks, Craft, Flip (1.74, FRV-259),
+  Learn and Farm (1.86, FRV-298) each have their own set (`settings.tableFilters.picks` / `.latest` / `.flips` /
+  `.learn` / `.farm`) and their own **Filters** button. Changing one tab's set never changes another's (until 1.28 "Not learned" was shared by Craft and
   Picks, "Above current skill" by Craft and Learn).
   * **No global filters since 1.78** (FRV-277, the maintainer: almost every option of the global set was "(Picks
     only)", and two sets with a greyed-out button per tab confused more than they helped): until 1.77 one global set
@@ -1604,14 +1604,44 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   8h, at least 2h covered): units that left the AH before their time ran out, bought or taken down (Forever hides
   sellers, so both look the same). One measured rate shown over both listing durations, so a row says straight away
   whether an 8h or a 24h listing sells. Grey = taken from the 3 day window.
-* **Farm** (trade/Farm.lua, scan/FarmLog.lua) = mobs at your level (-5..+2, no elites, hostile) ranked by gold per
-  hour. Mobs, spawns and drop rates from Questie (Wowhead data for ~2000 items quests use: cloth, leather, meat),
-  replaced by your own drops after 20 kills; coins and vendor trash from your kills (else your average at that
-  level); skins from ForeverArtisan's skinning log, or your own skins for a mob it has not (also adds beasts
+* **Farm** (trade/Farm.lua, scan/FarmLog.lua) = hostile mobs in the Mob level range of its filters ranked by gold
+  per hour, the best 60. Mobs, spawns and drop rates from Questie (Wowhead data for ~2000 items quests use: cloth,
+  leather, meat), replaced by your own drops after 20 kills; coins from your kills after 5 (else your average at
+  that level); skins from ForeverArtisan's skinning log, or your own skins for a mob it has not (also adds beasts
   without notable drops; "Best drop" shows the skin when it is worth more per kill than the best drop); prices
   from the last deep scan (cheapest of others - 1c, the usual price when under 3 are listed, after the cut) or
   the vendor price. Kills per hour: yours after 30 min of farming, else 60, at most 12 per spawn point.
+  Columns Mob, Zone, Level, Gold/h, Per kill, Kills/h, Best drop, Sure.
   Click = TomTom arrow to the middle of the spawns. Without Questie only your own kills and skins fill it.
+  * Filters (1.86, FRV-298, `tableFilters.farm`): **Mob level** from / to, two boxes on one row (`farmMinLevel`,
+    `farmMaxLevel`; 0 or an emptied box follows your level: 15 below it, at least 1, to 2 above it, shown grey; a box
+    left without typing keeps following it), so a 60 sees the Blasted Lands' 46 to 53; a mob shows when any of its
+    levels is in the range (`FM.FarmLevelRange`, `FM.FarmLevelFits`). **Elites** (`farmElites`, off by default): the
+    open world's elites (Questie's rank 1) too, "elite" after their level; rank 2 (rare elite), 3 (boss) and 4 (rare)
+    never (`FM.FarmRankListed`), and a name left out so gets no skin row either; a skin row of ForeverArtisan's log,
+    which knows names only, keeps the same rule when the farm log knows the mob's NPC ID. An elite row's pace is 25 kills an
+    hour until the farm log holds 30 minutes of your elite kills, then yours (`FM.FarmPace`). A change computes the
+    pass again; the footer names the range in use ("mobs 45-62 and elites") and both paces
+  * Market depth (1.86, FRV-297, `FM.FarmDepthValue`): a row's AH goods count at the AH price only for a quarter of
+    the item's buyers per day (`FM.Buyers`, as Picks and the flip rule read them), the rest of what one 2 hour session
+    brings (kills per hour x 2 x the drop rate) at the vendor price, 0 without one; an item without a buyers figure
+    keeps its full value. Drops, your average's items and skins alike. Gold/h and Per kill are after it; the tooltip
+    says under a cut drop "the AH buys about 23 a day, 2 hours of farming bring 8", under Other loot how many of its
+    items were cut (with its value on paper), and gives the row "On paper" (every unit at the AH price) when that
+    differs. Only a cut drop or skin item makes the row a guess, not a cut item of your average
+  * Your average (1.86, FRV-299, `FM.FarmAverage`): while a row's drops are not your own (under 20 kills), it gets
+    your average per corpse of the mobs you looted within 3 levels of it (10 corpses at least): coins (when you have
+    not killed the mob 5 times) and "Other loot", every item at the pass's value, AH or vendor (grey and white items,
+    gear), but none of the items Questie's drop table rates mob by mob, which the row counts from its own rates; until
+    1.85.10 the average held only coins and vendor-priced items, and only for a mob you had never killed 5 times
+  * Kills/h and Sure (1.86, FRV-299): Kills/h is the row's pace. Sure (sortable: yours, rates, guess; `FM.FarmSure`)
+    replaces the "*" after Gold/h: **yours** = drops and coins from 20+ of your kills of this mob; **rates** =
+    Questie's rates, coins and other loot from your average at that level; **guess** = any part is an estimate (no
+    drop rates, no average at that level, the default pace, a drop or skin item without a buyers figure or cut by
+    the depth), the tooltip names which. Row tooltip: Sure, then one line per part with its source (Coins, Other
+    loot, each drop as "rate x value = per kill", the rest of the drops past 10 in one line, Skin), which add up to
+    Per kill, then "per kill x kills = gold per hour", Kills per hour and why (your pace, the default, an elite's,
+    limited by n spawn points) and On paper
   * Hostile (1.85.10, FRV-296): Questie's own `friendly` flag is true for a mob hostile to both factions, so until
     1.85.7 the tab dropped every ordinary mob and showed only the beasts of ForeverArtisan's skinning log. A mob is
     hostile when QuestieDB's `friendlyToFaction` is empty (hostile to both) or names only the other faction
@@ -1622,7 +1652,13 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     Season of Discovery's). The tab lists the best 60
   * Farm log `R.farm.mobs[npcID] = { n, z, lv, l = corpses looted, k = kills by experience, c = coins, s = skins,
     d = drops, sk = skin loot }`: corpses from the loot window sources (GUID -> NPC ID; the client keeps the
-    combat log from AddOns), kills without loot from "X dies, you gain N experience". A skin (1.85.10, FRV-295) is
+    combat log from AddOns), kills without loot from "X dies, you gain N experience". The pace: `R.farm.active`
+    (seconds of farming: the gaps of up to 5 minutes between kills), `kills` and `last`; since 1.86 (FRV-298) an
+    elite's kill (QuestieDB's rank 1, read when its corpse is looted) counts apart in `eliteKills`, `eliteActive` and
+    `eliteLast`, so it no longer changes the ordinary pace: the time since the last kill of either kind goes to the
+    clock of the kind killed now, so an elite's fight is never ordinary farming time; a kill inside a dungeon or raid
+    (`IsInInstance`: group play, where most mobs are elites) books its loot but counts in neither pace, the Farm tab
+    lists the open world only (the kills before 1.86 stay where they were counted). A skin (1.85.10, FRV-295) is
     the loot window that follows your own Skinning cast within 2 seconds, as ForeverArtisan tells one (the first window
     after the cast ends it; with coins or several corpses it is the loot of kills); a corpse opened again without it (loot left in it, the window shown once
     more) adds nothing. Until 1.85.7 every later loot window of a known corpse counted as a skin with its items (54%
@@ -1836,7 +1872,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   content with an orange note at the top. Clicking a window does nothing but raise it.
 
 * No "~" in game texts (1.15.3): it doesn't render well in the game's font; estimates are marked with a grey "*"
-  (material prices from short or stored ladders, farm gold per hour before your own data).
+  (material prices from short or stored ladders); the Farm tab's estimates show in its Sure column (1.86, FRV-299).
 
 ## Sell tab (1.72, FRV-50: ui/Sell.lua, scan/SearchQueue.lua)
 
