@@ -30,7 +30,8 @@ local _, FM = ...
 --     marks them "@", a search tells them by owner). "?" while no full view came after the auction was posted; a view
 --     older than an hour is drawn grey, the tooltip names its source and age
 --   * Total = your running units of the item; Profit = what the auction brings after the AH's 5% cut less what its
---     units cost you (FM.PaidBasis, as the Sell tab), "-" without a known cost
+--     units cost you: what they left your bags with when you posted them (trade/Pool.lua's out book, FM.PoolPosted),
+--     else what the units you hold cost (FM.PaidBasis, as the Sell tab); "-" without a known cost
 --   * A row's id comes from its auction (its ID, else its post or event), so a sticky window keeps its row across
 --     redraws (ui/Table.lua RowId)
 
@@ -521,10 +522,16 @@ function FM.AuctionsRows(now)
         row.total = total[row.key] or 0
         local b = basis[row.key]
         if not b then
-            local n = math_max(row.total, row.units)
-            local paidN, paid = 0, 0
-            if FM.PaidBasis then paidN, paid = FM.PaidBasis(row.key, n) end
-            b = { per = (paidN or 0) > 0 and paid / paidN or nil }
+            -- what the units on the AH left your bags with (trade/Pool.lua), else what the units you hold cost
+            local posted = FM.PoolPosted and FM.PoolPosted(row.key)
+            if posted then
+                b = { per = posted.unit }
+            else
+                local n = math_max(row.total, row.units)
+                local paidN, paid = 0, 0
+                if FM.PaidBasis then paidN, paid = FM.PaidBasis(row.key, n) end
+                b = { per = (paidN or 0) > 0 and paid / paidN or nil }
+            end
             basis[row.key] = b
         end
         row.youGet = math_floor(row.units * row.unit * (1 - CUT))
@@ -624,7 +631,7 @@ FM.AUCTIONS_COLUMNS = {
             if r.ahead == nil then return MarketText(r, "") end
             return MarketText(r, Money(r.lowest))
         end, sort = function(r) return r.lowest end },
-    { title = "Profit", tip = "Profit: what the auction brings after the AH's 5% cut, less what its units cost you (your purchases, or the materials of your crafts, as in the item tooltip's Cost section). Red: a loss. \"-\": you never bought them.",
+    { title = "Profit", tip = "Profit: what the auction brings after the AH's 5% cut, less what its units cost you (what they left your bags with when you posted them, else as the item tooltip's Cost section). Red: a loss. \"-\": no cost is known.",
         width = 110, text = function(r)
             if not r.profit then return GREY .. "-|r" end
             return Money(r.profit, r.profit < 0 and RED or GREEN)

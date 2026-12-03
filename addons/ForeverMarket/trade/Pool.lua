@@ -574,6 +574,19 @@ function FM.PoolOf(key)
     return p
 end
 
+-- What the logged-in character's units on the AH of an item cost: { n = units, unit = the average } at what they
+-- left the pool with when they were posted (book.out: the posts of the last 30 days, sold ones too), nil without any
+-- (the Auctions tab's Profit, ui/Auctions.lua)
+function FM.PoolPosted(key)
+    local r = FM.R()
+    local book = r and Book(r, FM.PlayerName(), false)
+    local text = book and book.t and book.out[key]
+    local n, total = (type(text) == "string" and text or ""):match("^([%d%.]+)|([%d%.]+)|")
+    n, total = tonumber(n), tonumber(total)
+    if not (n and total) or n < EPS then return nil end
+    return { n = n, unit = total / n }
+end
+
 local LABEL = { "bought this week", "older", "crafted", "looted", "from a vendor" }
 
 -- Where a pool's units come from, for the tooltip while Shift is held: "80 bought this week at 2s 21c, 67 older at

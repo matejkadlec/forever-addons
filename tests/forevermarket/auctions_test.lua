@@ -16,12 +16,14 @@
 --     running
 --   * a line a read logged twice counts once: a sold row's by its auction, units, price, nth and mail time (another
 --     mail time is another sale), a gone line only when no newer line of its auction came
+--   * Profit counts units all on the AH at what they left your bags with (trade/Pool.lua's out book)
 -- Whether the tab reads well in the client is the in-game test's job.
 
 local H = require("harness")
 local F = require("fixtures")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Ledger.lua", "ui/Auctions.lua" }
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Ledger.lua", "trade/Pool.lua",
+    "ui/Auctions.lua" }
 local B = F.Base36
 local NOW = 400000 -- minutes since FM.EPOCH
 local LEATHER, SWORD, CLOTH = "2318", "2488", "4306"
@@ -358,4 +360,19 @@ H.test("auctions: a line logged twice counts once, a gone line before a newer li
     H.eq(info.sold, 3, "three sold rows")
     H.eq(info.soldMoney, 2 * 190 + 171, "their money once each")
     H.eq(info.pending, 1, "one pending")
+end)
+
+H.test("auctions: Profit of units all on the AH from what they left your bags with (trade/Pool.lua)", function()
+    local FM, env, r = Load()
+    Post(r, 60, LEATHER, 20, 50, "3", "c", 1)
+    Read(env, r, 30, { { 1, LEATHER, 20, 50, "a", 80000 } })
+    H.eq(RowsOf(FM, LEATHER)[1].profit, nil, "no cost known")
+    r.pool = { Tester = { t = env.clock - 86400, items = {}, wait = {}, out = { [LEATHER] = "20|600|" .. (env.clock - 3600) },
+        crafts = {} } }
+    local leather = RowsOf(FM, LEATHER)[1]
+    H.eq(leather.cost, 30, "30c a unit as they left")
+    H.eq(leather.profit, 950 - 600, "20 x 50c after the cut, less their 6s")
+    -- another character's pool is not yours
+    r.pool = { Other = r.pool.Tester }
+    H.eq(RowsOf(FM, LEATHER)[1].profit, nil, "not from another character's units")
 end)

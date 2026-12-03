@@ -1943,8 +1943,9 @@ of the item).
     them is not known (Auctionator counts them only when the AH lists them before yours). Your own auctions never count.
     "?" while no full view came after the auction was posted (visiting the AH or the time alone cannot tell); grey when
     the view is over an hour old, the tooltip says which view and how old
-  * **Profit**: what the auction brings after the AH's 5% cut, less what its units cost you (your purchases or the
-    materials of your crafts, as on the Sell tab); red = a loss, "-" when you never bought them
+  * **Profit**: what the auction brings after the AH's 5% cut, less what its units cost you: what they left your bags
+    with when you posted them (else your purchases or the materials of your crafts, as on the Sell tab); red = a loss,
+    "-" when no cost is known
 * **Tooltip:** time left and where it comes from, the state of an ended auction (when a sold row's mail goes out, or
   that it waits in your mailbox), price, units, when it was posted and for how long; Market: Undercut, Ahead (units and
   auctions), Tied, Lowest and, for an undercut auction, **Repost at** (the Sell tab's List at on the same view; "hold"
