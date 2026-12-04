@@ -17,6 +17,10 @@ local _, FM = ...
 --   * Cancels do not wait for each other's answer: each auction has its own cancel on its way, and a click needs only
 --     the AH's message throttle to be ready. The last cancel's timing (the AH's answer, the throttle ready again) is in
 --     Cancel undercut's tooltip
+--   * After a click on a ban icon the table keeps its rows where they are while the pointer stays over the list
+--     (FM.AuctionsHold, ui/Table.lua FM.RefreshTable): a cancelled auction's row would leave and the rows under it move
+--     up, so the next click would hit another auction. A cancelled row's icon stays grey until the pointer leaves the
+--     list, then the table draws
 --   * Undercut scan: searches each item of your running auctions once through the queue the sniper and the Sell tab
 --     share (scan/SearchQueue.lua), one after another, its progress on its button ("Undercut scan 3/9"); each answer
 --     is a fresh full view for Undercut and Ahead (scan/Search.lua FM.live; per "of the ..." variant for gear). It
@@ -56,8 +60,11 @@ local ICON_RGB = { on = { 0.9, 0.15, 0.15 }, armed = { 1, 0.6, 0.2 }, off = { 0.
 -- again }); armed = a cancel of an auction with a bid waiting for its second click ({ aid, cost, at }); scan = the
 -- Undercut scan's run ({ keys, i }); scanned = its last result ({ at, items, undercut, stopped }); last = the last
 -- answered cancel's timing ({ answer, ready }); auto = when this AH visit opened, until its Undercut scan started;
--- bar = its frames; icons = the rows' ban icons
-local S = { pending = {}, armed = nil, scan = nil, scanned = nil, last = nil, auto = nil, bar = nil, icons = {} }
+-- bar = its frames; icons = the rows' ban icons; done = the auctions cancelled this AH visit (aid -> true); hold = a
+-- ban icon was clicked and the pointer is still over the list: the table keeps its rows where they are (held = a
+-- redraw waits for the pointer to leave the list)
+local S = { pending = {}, armed = nil, scan = nil, scanned = nil, last = nil, auto = nil, bar = nil, icons = {}, done = {},
+    hold = nil, held = nil }
 FM.auctionsCancelState = S -- for the tests
 
 local function IsNumber(v)
@@ -108,6 +115,7 @@ local function RowCannot(row)
         return "Posted since the last read of your auctions: it can be cancelled once the AH lists it, a moment later at the AH."
     end
     if S.pending[row.aid] then return "Its cancel is on its way." end
+    if S.done[row.aid] then return "Cancelled: the row leaves the list when the pointer leaves it." end
     return nil
 end
 
@@ -168,7 +176,7 @@ local function NextUndercut()
     local old, pending = 0, 0
     for _, row in ipairs(list) do
         if FM.AuctionsUndercut(row) then
-            if not S.pending[row.aid] then return row, nil end
+            if not (S.pending[row.aid] or S.done[row.aid]) then return row, nil end
             pending = pending + 1
         elseif row.state == "run" and row.undercut and row.read and row.old then
             old = old + 1
@@ -254,6 +262,28 @@ local function ScanClicked()
     end
 end
 
+-- The pointer is over a row of the table (the rows lie one under the other, no gap between them)
+local function ListHovered()
+    if not (FM.TableTabShown and FM.TableTabShown() == "auctions") then return false end
+    for _, icon in ipairs(S.icons) do
+        local b = icon:GetParent()
+        if b and b:IsVisible() and b:IsMouseOver() then return true end
+    end
+    return false
+end
+
+-- Whether the table's redraw waits (ui/Table.lua FM.RefreshTable): after a click on a ban icon, while the pointer stays
+-- over the list. Tick draws it once the pointer has left
+function FM.AuctionsHold()
+    if not S.hold then return false end
+    if ListHovered() then
+        S.held = true
+        return true
+    end
+    S.hold, S.held = nil, nil
+    return false
+end
+
 -- This AH visit's first read of your auctions is in (scan/Ledger.lua writes R.owned at OWNED_AUCTIONS_UPDATED)
 local function VisitRead()
     local snap = FM.R().owned[FM.PlayerName()]
@@ -310,6 +340,9 @@ end
 FM.AuctionsNextClicked = NextClicked -- for the tests
 
 local function RowClicked(icon)
+    -- the rows stay where they are while the pointer stays over the list: a cancelled auction's row would leave and the
+    -- rows under it move up, so the next click would hit another auction than the one it aimed at
+    S.hold = true
     CancelRow(icon.row)
     Update()
 end
@@ -494,6 +527,7 @@ local function CancelEnded(aid, ok, why)
     if not p then return end
     if ok then
         WatchThrottle()
+        S.done[aid] = true
         S.last = { answer = GetTime() - p.at, ready = p.ready }
     else
         FM.PrintError("Failed to cancel " .. Name(p.key) .. ": " .. why)
@@ -534,6 +568,7 @@ end)
 -- A new visit: its Undercut scan starts once the visit's first read of your auctions is in (Tick)
 FM.On("AUCTION_HOUSE_SHOW", function()
     S.auto = FM.Now()
+    S.done = {}
     Update()
 end)
 
@@ -565,6 +600,12 @@ local function Tick()
     local now = GetTime()
     for aid, p in pairs(S.pending) do
         if now - p.at > CANCEL_WAIT then CancelEnded(aid, false, "no answer from the AH in " .. CANCEL_WAIT .. " seconds.") end
+    end
+    -- the pointer left the list after a ban icon's click: the redraw that waited
+    if S.hold and not ListHovered() then
+        local held = S.held
+        S.hold, S.held = nil, nil
+        if held and FM.RefreshTable then FM.RefreshTable() end
     end
     S.since = (S.since or 0) + TICK
     if changed or S.since >= REDRAW then

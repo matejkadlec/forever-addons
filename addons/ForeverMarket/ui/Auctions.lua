@@ -18,7 +18,10 @@ local _, FM = ...
 --     notification said so (nsold, by the auction's ID). Listed while its money is on its way, as Blizzard's list shows
 --     it, and after that while its mail came after your last visit to a mailbox: once you opened your mailbox since,
 --     its money is in your hands (a row of the read: until the mail time the read gave; from a notification: an hour
---     after it; from a read that found it gone: that read's time)
+--     after it). A sale a read found gone (or a part bought) had its money sent between that read and the one before:
+--     listed only while you opened no mailbox since the read before (a visit in between may have taken it)
+--   * A notification turns a running row of the read only when it came after that read (to the second, 1.88.2): at the
+--     AH the read a moment after a sale lists what is left of the auction running and the sale as a sold row
 --   * Expired (red): the AH's notification said so (nexpired). Listed until you open your mailbox after it
 --   * An auction a read found gone after it could have run out (ogone), or gone from a list that lacked it (a newer read
 --     showed a sale of it), is Sold or Expired only by a notification of it; without one it is not listed. A cancelled
@@ -367,8 +370,10 @@ function FM.AuctionsRows(now)
         if t and t < since and not mail then break end
         if t and t >= since and f[2] == char then
             if kind == "nsold" or kind == "nexpired" then
-                notes[#notes + 1] = { t = t, kind = kind == "nsold" and "sold" or "exp", name = f[4] or "",
-                    aid = (f[5] and f[5] ~= "") and f[5] or nil }
+                -- to the second when the line says (1.88.2), else the start of its minute
+                local second = Dec(f[6])
+                notes[#notes + 1] = { t = t + (IsNumber(second) and second < 60 and second or 0),
+                    kind = kind == "nsold" and "sold" or "exp", name = f[4] or "", aid = (f[5] and f[5] ~= "") and f[5] or nil }
             elseif (kind == "osold" or kind == "ogone" or kind == "ocancel" or kind == "oexpire" or kind == "opart")
                 and f[4] then
                 lines[#lines + 1] = { f = f, t = t, kind = kind, aid = (f[7] and f[7] ~= "") and f[7] or nil,
@@ -418,8 +423,11 @@ function FM.AuctionsRows(now)
                 if e.shown and (readSold[id] or 0) > 0 then
                     readSold[id] = readSold[id] - 1
                 else
+                    -- its money came at the line's mail time; without one between the read and the hour after it, an
+                    -- opart's between the two reads (moneyLo: the earliest it can have come)
                     add({ key = f[4], aid = aid, units = qty, unit = buyout, state = "sold", from = e.prev, to = e.t,
-                        moneyAt = e.shown and (e.mail or (e.t + MAIL_DELAY)) or e.t, posted = e.prev },
+                        moneyAt = e.shown and (e.mail or (e.t + MAIL_DELAY)) or e.t,
+                        moneyLo = e.shown and (e.mail or e.t) or e.prev, posted = e.prev },
                         (aid or ("e" .. f[1])) .. (e.shown and ":s:" or ":p:") .. qty .. ":" .. buyout)
                 end
             end
@@ -436,8 +444,8 @@ function FM.AuctionsRows(now)
                 local lacked = aid ~= nil and (soldAfter[aid] or 0) > 0
                 if e.kind == "osold" and not lacked then
                     -- gone from a read while you were away, before it could run out: sold (a cancel is logged as
-                    -- ocancel); its sold row had left that read, so its mail went out before it
-                    row.state, row.moneyAt = "sold", e.t
+                    -- ocancel); its sold row had left that read, so its mail went out before it, after the read before
+                    row.state, row.moneyAt, row.moneyLo = "sold", e.t, e.prev
                 else
                     -- it could have run out: sold or expired, only a notification of it tells (after that list
                     -- when it lacked the auction, else between the two lists)
@@ -472,8 +480,8 @@ function FM.AuctionsRows(now)
             if units > 0 then
                 local sold = p.ends > readT
                 add({ key = p.key, aid = p.aid, units = units, unit = p.unit, state = sold and "sold" or "gone",
-                    moneyAt = sold and readT or nil, from = p.t, to = readT, ends = p.ends, post = p, posted = p.t },
-                    p.aid .. ":g")
+                    moneyAt = sold and readT or nil, moneyLo = sold and p.t or nil, from = p.t, to = readT, ends = p.ends,
+                    post = p, posted = p.t }, p.aid .. ":g")
             end
         end
     end
@@ -503,7 +511,12 @@ function FM.AuctionsRows(now)
     end
     local function Fits(row, n)
         if row.noted then return false end
-        if row.state == "run" then return n.t >= (row.read and row.readT or row.posted) - SAME_MINUTE end
+        -- a running row of the read: only a notification after that read (a read at the AH a moment after a sale lists
+        -- what is left of the auction running, and the sale as a sold row); a post's: one after the post
+        if row.state == "run" then
+            if row.read then return n.t > row.readT end
+            return n.t >= row.posted - SAME_MINUTE
+        end
         return row.state == "gone" and n.t >= row.from - SAME_MINUTE and (row.open or n.t <= row.to + SAME_MINUTE)
     end
     local function Apply(row, n)
@@ -553,8 +566,11 @@ function FM.AuctionsRows(now)
         if row.state == "run" then
             keep = now < (row.ends or row.latest)
         elseif row.state == "sold" then
+            -- after its money came: only while no visit came since the earliest it can have come (a visit between the
+            -- two reads that bound it may have taken it: not listed, as Blizzard's list does not list it)
             local at = row.moneyAt or now
-            keep = now - at < KEEP and (at > now or (visit ~= nil and visit < at))
+            local lo = row.moneyLo or at
+            keep = now - at < KEEP and (at > now or (visit ~= nil and visit < lo))
         elseif row.state == "exp" then
             keep = now - row.expiredAt < KEEP and not (visit and visit >= row.expiredAt)
         end

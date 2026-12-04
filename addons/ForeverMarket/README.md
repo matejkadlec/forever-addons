@@ -1970,7 +1970,11 @@ Blizzard's own Auctions tab is the reference (1.88.1, the maintainer's in-game t
     * **Sold** (the whole row green, as in Auctionator's Auctions tab): the AH lists it sold, a read found it gone
       before it could run out, a part of it was bought, or the AH told you it sold (the chat line "A buyer has been
       found for your auction of ..."). Listed while its money is on its way, as Blizzard's list shows it, and after that
-      until you open your mailbox: once you opened it after the money came, the money is in your hands and the row goes
+      until you open your mailbox: once you opened it after the money came, the money is in your hands and the row goes.
+      A sale a read found already gone (its money sent between that read and the one before) is listed only while you
+      opened no mailbox since the read before: a visit in between may have taken its money (1.88.2). The AH's word of a
+      sale turns a running row only when it came after the last read of your auctions: at the AH the read a moment
+      after a sale lists the rest of the auction running and the sale as its own Sold row
     * **Expired** (red): the AH told you it expired. Listed until you open your mailbox
     * An auction whose time ran out with no word of how it ended (you were offline, or the AH's word is not tied to it)
       is not listed; your next visit to the AH reads what became of it. The default sort is Time left with the running
@@ -2025,6 +2029,9 @@ come back by mail; a new listing pays a new deposit. Only the idea of Auctionato
 * A cancel does not wait for the one before it: the next click needs only the AH's message throttle to be ready (the
   first build waited for each cancel's answer, about 5 seconds in the maintainer's test). Cancel undercut's tooltip
   shows how long the last cancel took: the AH's answer and the throttle ready again
+* After a click on a ban icon the rows stay where they are while the pointer stays over the list (1.88.2): a
+  cancelled auction's row keeps its place with a grey icon, so the rows under it do not move up under the pointer and
+  your next click hits the auction you aimed at. The list draws again when the pointer leaves it
 * **Undercut scan** (above the list, left): searches each item of your running auctions once at the AH, one after
   another through the search queue the sniper and the Sell tab share (a search the Sell tab asks for goes first), so
   Undercut and Ahead are fresh, per variant for gear. It runs by itself each time you open the AH, once your auctions
@@ -2034,8 +2041,8 @@ come back by mail; a new listing pays a new deposit. Only the idea of Auctionato
   (the units per 12h behind C/24h), "in time" or "not in time" against its time left; "never" when none sold lately,
   "not measured yet" when too few scans saw its sales
 * No line of text above the list: what fails (and a bid's cost) goes to chat; a successful cancel is Blizzard's own
-  "Auction canceled." line. A cancel leaves the tab at once and is logged, also when you close the AH before your
-  auctions are read again
+  "Auction canceled." line. A cancel is logged at once, also when you close the AH before your auctions are read again,
+  and its row leaves the tab when the pointer leaves the list
 
 ## Database tab (1.84, FRV-77: trade/Database.lua, ui/Database.lua)
 
@@ -3212,9 +3219,10 @@ Picks skip).
   units and price it is; since 1.38.8 in `,s,nth,mail`: when the row's mail goes out, the list's time plus its
   seconds left; since 1.40.6, FRV-118, a row that took the place of one of the same units and price whose mail went
   out has that one's `nth`: the mail time tells them apart), chat `sold|expired|removed|won|outbid,item`, mail
-  `mexpired|mcancelled,item`, `blocked,function`, the AH's word (1.88.1, FRV-51) `nsold|nexpired,item,auctionID`
+  `mexpired|mcancelled,item`, `blocked,function`, the AH's word (1.88.1, FRV-51) `nsold|nexpired,item,auctionID,second`
   (`AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION`: one of your auctions sold or expired; the auction ID empty when the
-  client gives none)
+  client gives none; `second`, since 1.88.2, the seconds into the stamp's minute, so the Auctions tab tells it from a
+  read of your auctions in the same minute)
 * `mailVisit` (1.88.1, FRV-51) `{ [character] = t }`: when the character last opened a mailbox; the Auctions tab lists
   sold and expired auctions whose money or items came after it
 * `ahev` (1.25 to 1.29) held the AH purchase events of the FRV-54 test (`t,char,event,arguments,ms`); the test is over,

@@ -621,7 +621,7 @@ TABS[#TABS + 1] = { id = "sell", label = "Sell", columns = FM.SELL_COLUMNS, sell
     defaultSort = { { 6, true } } } -- You get, largest first
 -- your auctions of this character: running, sold and ended ones with Undercut and Ahead (FRV-136, ui/Auctions.lua)
 TABS[#TABS + 1] = { id = "auctions", label = "Auctions", columns = FM.AUCTIONS_COLUMNS, auctions = true, group = 3,
-    defaultSort = { { 2, true } } } -- Time left: running ones first, the longest first, then the ended ones
+    defaultSort = { { 2, true } }, sortVersion = 2 } -- Time left: running ones first, the longest first, then the ended ones
 TABS[#TABS + 1] = { id = "learn", label = "Learn", columns = LEARN_COLUMNS, data = "learn", learn = true, group = 4,
     profColumn = true, defaultSort = { { 5, true }, { 2, false } } } -- profit now, then the lowest skill
 TABS[#TABS + 1] = { id = "farm", label = "Farm", columns = FARM_COLUMNS, farm = true, group = 4 }
@@ -738,6 +738,9 @@ local function SortState(tab)
     if type(state) == "table" and state.col and not state.list then
         state = { list = { { col = state.col, desc = state.desc } } } -- saved before 1.11
     end
+    -- a tab whose default sort changed drops a sort saved before (the Auctions tab's Time left, longest first, FRV-51):
+    -- once, the sort saved after carries the tab's sortVersion
+    if type(state) == "table" and tab.sortVersion and state.v ~= tab.sortVersion then state = nil end
     local sig = ColumnSig(tab)
     -- the same columns in another order (Picks' Conf. moved last, FRV-100) or with new ones between them (Picks' Amount,
     -- FRV-154): the saved sort follows its columns, as long as every column it was saved with is still there
@@ -773,6 +776,7 @@ local function SortState(tab)
         if #state.list == 0 then state.list[1] = { col = 1, desc = DefaultDesc(tab.columns[1]) } end
     end
     state.sig = sig
+    state.v = tab.sortVersion
     s.tableSort[tab.id] = state
     return state
 end
@@ -3246,6 +3250,9 @@ Render = function()
 end
 
 function FM.RefreshTable()
+    -- after a click on a ban icon the Auctions tab keeps its rows under the pointer; it draws when the pointer leaves
+    -- the list (FRV-51, ui/AuctionsCancel.lua)
+    if FM.AuctionsHold and FM.AuctionsHold() then return end
     rowsCache = nil
     if frame and frame:IsShown() then Render() end
     -- new data or a new Min. price: the price graph follows (it draws again only when something changed)

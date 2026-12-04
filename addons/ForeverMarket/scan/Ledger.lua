@@ -29,10 +29,10 @@ local _, FM = ...
 --                     buyout is the unit price for commodities, the auction's buyout for items (an osold line
 --                     written from a sold row before 1.38 holds the sale's total instead, FRV-106)
 --              mail:  mexpired | mcancelled ,itemName
---              notification (1.88.1, FRV-51): nsold | nexpired ,itemName,auctionID  the AH's own word that one of your
---                     auctions sold or expired (AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION, at the AH or anywhere else
---                     while you are online; the client writes its chat line itself, no CHAT_MSG_SYSTEM comes); auctionID
---                     empty when the event gives none
+--              notification (1.88.1, FRV-51): nsold | nexpired ,itemName,auctionID,second  the AH's own word that one
+--                     of your auctions sold or expired (AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION, at the AH or anywhere
+--                     else while you are online; the client writes its chat line itself, no CHAT_MSG_SYSTEM comes);
+--                     auctionID empty when the event gives none; second (1.88.2) = the seconds into the stamp's minute
 -- R.invoices "t,char,type,itemName,player,qty,bid,buyout,deposit,ahCut,read"  (t = when the mail was sent,
 --            read = when you read it, from 1.15.13; the Profit tab books the money then)
 --            on Forever "bid" is the money of the sale (total) and "buyout" holds the quantity for
@@ -641,7 +641,11 @@ FM.On("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", function(notification, text, 
         name = Clean(text:match("|h%[(.-)%]|h") or text)
     end
     local aid = (type(auctionID) == "number" and not FM.IsSecret(auctionID)) and Enc(auctionID) or ""
-    FM.Log("events", table_concat({ FM.Stamp(), FM.PlayerName(), kind, name, aid }, ","), FM.LIMITS.eventsMax)
+    -- the seconds into the stamp's minute: the Auctions tab tells a notification from a read of the same minute
+    local now = FM.Now()
+    local stamp = FM.Stamp(now)
+    local second = Enc(math.max(0, now - (FM.Unstamp(stamp) or now)))
+    FM.Log("events", table_concat({ stamp, FM.PlayerName(), kind, name, aid, second }, ","), FM.LIMITS.eventsMax)
     if FM.AuctionsChanged then FM.AuctionsChanged() end -- the row turns Sold or Expired (FRV-51)
     if FM.ahOpen and not noteRead then
         noteRead = true

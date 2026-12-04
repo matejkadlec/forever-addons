@@ -468,3 +468,55 @@ H.test("ledger: a cancel leaves the read at once; a later read logs neither sold
     env.FireEvent("AUCTION_CANCELED", 999)
     H.eq(#r.events, events, "an unknown auction logs nothing")
 end)
+
+-- Review round 2 of PR 125: a cancelled auction's row left the list at once and the rows under it moved up under the
+-- pointer, so the next click could cancel another auction than the one it aimed at
+H.test("cancel: after a ban icon's click the rows stay where they are until the pointer leaves the list", function()
+    local FM, env, r = Load()
+    Read(env, r, 30, { { 501, LEATHER, 20, 50, "a", 80000 }, { 502, CLOTH, 5, 90, "a", 70000 }, { 503, LINEN, 5, 10, "a", 60000 } })
+    FM.TableTabShown = function() return "auctions" end
+    local draws = 0
+    -- ui/Table.lua's FM.RefreshTable: it waits while FM.AuctionsHold says so
+    FM.RefreshTable = function()
+        if FM.AuctionsHold() then return end
+        draws = draws + 1
+    end
+    local icons = { RowButton(FM, env, Row(FM, 501)), RowButton(FM, env, Row(FM, 502)), RowButton(FM, env, Row(FM, 503)) }
+    for _, icon in ipairs(icons) do
+        local b = icon:GetParent()
+        b.IsVisible = function() return true end
+        b.IsMouseOver = function(self) return env.hover == self end
+    end
+    env.hover = icons[1]:GetParent()
+    FM.RefreshTable()
+    H.eq(draws, 1, "before a click the table draws")
+    FM.AuctionsRowClicked(icons[1])
+    env.FireEvent("AUCTION_CANCELED", 501)
+    env.FlushTimers()
+    H.eq(Row(FM, 501), nil, "the auction is cancelled")
+    H.eq(draws, 1, "its row stays while the pointer is over the list")
+    FM.AuctionsShowRowButton(icons[1]:GetParent(), icons[1].row)
+    H.eq(Color(icons[1]), COLOR.off, "its icon grey")
+    FM.AuctionsRowClicked(icons[1])
+    H.eq(#env.cancels, 1, "a click on it sends nothing")
+    H.eq(Said(env), "Cancelled: the row leaves the list when the pointer leaves it.", "chat says why")
+    -- the pointer moves to the next row: the icon there is still that row's auction
+    env.hover = icons[2]:GetParent()
+    FM.AuctionsCancelTick()
+    H.eq(draws, 1, "still over the list")
+    FM.AuctionsRowClicked(icons[2])
+    H.eq(table.concat(env.cancels, ","), "501,502", "the auction it aimed at")
+    -- the pointer leaves the list: the redraw that waited
+    env.hover = nil
+    FM.AuctionsCancelTick()
+    H.eq(draws, 2, "drawn once the pointer left")
+    FM.RefreshTable()
+    H.eq(draws, 3, "no wait without a click")
+    -- Cancel undercut never takes an auction cancelled this visit (a list drawn before its answer)
+    Snapshot(r, LINEN, { { 5, 3 } })
+    local row = Row(FM, 503)
+    H.eq(FM.AuctionsNextUndercut().aid, row.aid, "undercut: Cancel undercut's next")
+    FM.auctionsCancelState.done[row.aid] = true
+    H.eq(FM.AuctionsNextUndercut(), nil, "cancelled this visit: not taken again")
+    H.eq(FM.AuctionsRowBlocked(row) ~= nil, true, "nor by its icon")
+end)

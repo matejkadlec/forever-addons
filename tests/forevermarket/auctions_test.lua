@@ -7,7 +7,9 @@
 --     n makes n auctions. One whose time ran out with no word of how it ended is not listed
 --   * Sold: the read lists it sold, a later read found it gone before it could run out (osold), a part bought
 --     (opart), or the AH's notification said so (nsold); listed while its money is on its way and after that until you
---     open your mailbox (R.mailVisit), at most 3 days
+--     open your mailbox (R.mailVisit), at most 3 days. A sale whose money went out between two reads: only while no
+--     visit to a mailbox came since the first of them
+--   * a notification turns a running row of the read only when it came after that read (to the second)
 --   * Expired: only the AH's notification (nexpired); listed until you open your mailbox
 --   * a notification is matched by its auction ID (a running auction, or one a read found gone between its two
 --     reads); without an ID by the item's name: an expiry the auction ending then, a sale the cheapest
@@ -233,7 +235,7 @@ end)
 
 H.test("auctions: Sold while its money is on its way and until you open your mailbox; gone and cancelled ones not listed", function()
     local FM, env, r = Load()
-    Mailbox(env, r, 120)
+    Mailbox(env, r, 400) -- before the read before the sale of 6 (300 minutes ago)
     -- the read 20 minutes ago: 4 leather sold, its money in 20 minutes
     Read(env, r, 20, { { 5, LEATHER, 4, 50, "s", 2400 } })
     -- that read found 3 leather gone that could not have run out (osold without s), a post of silk gone after it could
@@ -272,6 +274,26 @@ H.test("auctions: Sold while its money is on its way and until you open your mai
     local FM2, env2, r2 = Load()
     Event(r2, "osold", 20, LEATHER, 3, 55, 6, 300)
     H.eq(#RowsOf(FM2, LEATHER), 0, "its money went out 20 minutes ago")
+    -- review round 2 of PR 125: a visit to a mailbox between the two reads may have taken the money of a sale the
+    -- second read found gone (its sold row had left before it), of a part bought, or of a post that read lacked
+    local FM3, env3, r3 = Load()
+    Mailbox(env3, r3, 120)
+    Event(r3, "osold", 20, LEATHER, 3, 55, 6, 300)
+    Event(r3, "opart", 20, CLOTH, 2, 90, 9, 300)
+    Post(r3, 200, SWORD, 1, 1500, "3", "c", 10)
+    Read(env3, r3, 20, { { 11, LEATHER, 1, 50, "a", 80000 } })
+    r3.owned.Tester.full = 1
+    local byAid3 = ByAid(FM3)
+    H.eq(byAid3[B(6)], nil, "the visit 120 minutes ago may have taken it: not listed")
+    H.eq(byAid3[B(9)], nil, "nor the part bought")
+    H.eq(byAid3[B(10)], nil, "nor the post the read found sold")
+    -- with the visit before the read before them they wait in your mailbox
+    Mailbox(env3, r3, 310)
+    byAid3 = ByAid(FM3)
+    H.eq(byAid3[B(6)].state, "sold", "the sale")
+    H.eq(byAid3[B(9)].state, "sold", "the part")
+    Mailbox(env3, r3, 210)
+    H.eq(ByAid(FM3)[B(10)].state, "sold", "the post: listed with the visit before it")
 end)
 
 H.test("auctions: the AH's notifications turn a row Sold or Expired, by its auction's ID or by the item's name", function()
@@ -320,6 +342,33 @@ H.test("auctions: the AH's notifications turn a row Sold or Expired, by its auct
     H.eq(byAid[B(12)], nil, "its items taken")
     H.eq(byAid[B(15)], nil, "the other one too")
     H.eq(byAid[B(11)].state, "sold", "the sale whose money is on its way stays")
+end)
+
+H.test("auctions: a sale's notification turns no running row of a read that came after it (a part of a stack sold at the AH)", function()
+    local FM, env, r = Load()
+    env.Enum = { AuctionHouseNotification = { AuctionSold = 4, AuctionExpired = 5 } }
+    FM.realm = FM.realm or "Realm"
+    env.clock = env.clock + 30 -- half a minute into the stamp's minute
+    -- 5 of your 20 linen sell at the AH: the AH's word, and the read of your auctions 2 seconds later
+    env.FireEvent("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", 4, "[Silk Cloth]", 21)
+    H.eq(FM.Split(r.events[#r.events], ",")[6], B(30), "logged with the seconds into its minute")
+    r.owned.Tester = { t = env.clock + 2, v = 2,
+        list = table.concat({ B(21) .. ":" .. CLOTH .. ":" .. B(15) .. ":" .. B(90) .. ":a:" .. B(80000),
+            B(21) .. ":" .. CLOTH .. ":" .. B(5) .. ":" .. B(90) .. ":s:" .. B(3600) }, ",") }
+    env.clock = env.clock + 5
+    local states = States(FM, CLOTH)
+    H.eq(states.run, 15, "the 15 left still run")
+    H.eq(states.sold, 5, "the 5 sold, from the read")
+    -- a sale after that read turns the running row Sold
+    env.clock = env.clock + 60
+    env.FireEvent("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", 4, "[Silk Cloth]", 21)
+    H.eq(States(FM, CLOTH).sold, 20, "after the read: the rest sold")
+    -- a line of 1.88.1 (no seconds) of the read's minute counts as before the read
+    local FM2, env2, r2 = Load()
+    env2.clock = env2.clock + 30
+    r2.owned.Tester = { t = env2.clock, v = 2, list = B(22) .. ":" .. CLOTH .. ":" .. B(15) .. ":" .. B(90) .. ":a:" .. B(80000) }
+    Note(r2, "nsold", 0, "Silk Cloth", 22)
+    H.eq(States(FM2, CLOTH).run, 15, "the read's minute: before it")
 end)
 
 H.test("ledger: the AH's notification of a sale or an expiry is logged with the auction's ID", function()
@@ -614,4 +663,23 @@ H.test("auctions: the rest of a part sale while the read that shows it is the ne
     states = States(FM5, CLOTH)
     H.eq(states.sold, 20, "4 and 16 sold")
     H.eq(#RowsOf(FM5, CLOTH), 2, "nothing of the list that lacked it")
+end)
+
+-- Review round 2 of PR 125: the tab's saved sort kept the old default (Time left, soonest first) after the default
+-- changed, so the new one never showed
+H.test("auctions: a sort saved before the default sort changed goes once; one saved after it stays", function()
+    local FM = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua",
+        "scan/Ledger.lua", "trade/Pool.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua",
+        "ui/Auctions.lua", "ui/AuctionsCancel.lua", "ui/Table.lua" })
+    FM.InitializeSavedData()
+    local titles = {}
+    for i, col in ipairs(FM.AUCTIONS_COLUMNS) do titles[i] = col.tipTitle or col.title end
+    -- saved by 1.88.0 with the same columns: the old default
+    FM.GetSettings().tableSort = { auctions = { sig = table.concat(titles, "|"), list = { { col = 2, desc = false } } } }
+    local state = FM.TableSortOf("auctions")
+    H.same(state.list, { { col = 2, desc = true } }, "the new default: Time left, the longest first")
+    -- a sort chosen after it stays
+    state.list = { { col = 3, desc = false } }
+    H.same(FM.TableSortOf("auctions").list, { { col = 3, desc = false } }, "kept")
+    H.eq(FM.GetSettings().tableSort.auctions.v, 2, "with the tab's sort version")
 end)
