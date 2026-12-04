@@ -50,6 +50,7 @@ local WHITE = "|cFFFFFFFF"
 local ARM_WAIT = 10     -- seconds a bid's "click again" waits for its second click
 local CANCEL_WAIT = 15  -- seconds a cancel waits for the AH's answer
 local TICK = 0.2        -- Undercut scan's steps, the cancels' wait and the throttle's watch
+local ANSWER_WAIT = 1.5 -- seconds the scan's end waits for answers to be stored (scan/Search.lua keeps one 0.6 s later)
 local REDRAW = 1        -- the buttons' states while the bar shows (the throttle has no event when it gets busy)
 local ICON = 16         -- the ban icon's size
 local ICON_RIGHT = -27  -- its center in the Cancel column (70 wide, at the row's right end)
@@ -259,6 +260,14 @@ local function Step()
     -- queued or on its way: the queue sends it when the sniper, a deep scan, combat and the throttle let it
     if c.i > 0 and FM.SearchRequestState and FM.SearchRequestState(c.keys[c.i]) then return false end
     if c.i >= #c.keys then
+        -- the queue's wait ends at the answer's event, scan/Search.lua stores the answer 0.6 s later (its debounce): the
+        -- result waits for every item asked to be stored, at most ANSWER_WAIT seconds (review round 1 of PR 132)
+        c.doneAt = c.doneAt or GetTime()
+        if GetTime() - c.doneAt < ANSWER_WAIT then
+            for i = 1, c.i do
+                if not AnsweredSince(c.keys[i], c.at) then return false end
+            end
+        end
         ScanEnded(nil)
         return true
     end

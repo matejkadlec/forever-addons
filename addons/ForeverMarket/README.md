@@ -2158,7 +2158,7 @@ come back by mail; a new listing pays a new deposit. Only the idea of Auctionato
   gives it its ID in the read that follows, a moment later at the AH); its tooltip says why. When someone has bid on
   the auction the AH charges for the cancel: the first click names the cost in chat and the icon turns orange, a
   second click within 10 seconds cancels. A click cancels only the auction that was under the pointer when you
-  pressed the button (1.91.2): when the list draws again before you release it (a search's answer, the time left
+  pressed the button (1.91.3): when the list draws again before you release it (a search's answer, the time left
   ticking) and puts another auction there, nothing is cancelled and chat says so; click again
 * **Cancel undercut** (above the list, right): each click cancels one auction, the first row of the list as you see it
   (your search and sort) that is undercut by a view of the AH younger than an hour, then the next, until none is left.
@@ -2175,7 +2175,7 @@ come back by mail; a new listing pays a new deposit. Only the idea of Auctionato
   another through the search queue the sniper and the Sell tab share (a search the Sell tab asks for goes first), so
   Undercut and Ahead are fresh, per variant for gear. It runs by itself each time you open the AH, once your auctions
   are read; its progress is on its button ("Undercut scan 3/9"), a click runs it again, a click while it runs stops it,
-  and its tooltip says what the last one found: how many items came in full, and in orange (1.91.2) the items whose
+  and its tooltip says what the last one found: how many items came in full, and in orange (1.91.3) the items whose
   answer came only as its first part with all of it under your price (Ahead counts those listings only, more may lie
   under your price) and the items that got no answer (their Undercut and Ahead are from an older view)
 * **Sells in** (the tooltip): how long Ahead plus your auction's units take to sell at the rate the item sold lately
@@ -2184,7 +2184,7 @@ come back by mail; a new listing pays a new deposit. Only the idea of Auctionato
 * No line of text above the list: what fails (and a bid's cost) goes to chat; a successful cancel is Blizzard's own
   "Auction canceled." line. A cancel is logged at once, also when you close the AH before your auctions are read again,
   and its row leaves the tab when the pointer leaves the list. When units of a stack sold between the last read and
-  the cancel, the next read of your auctions moves them from cancelled to sold (1.91.2; for a stack it comes a few
+  the cancel, the next read of your auctions moves them from cancelled to sold (1.91.3; for a stack it comes a few
   seconds after your last cancel)
 
 ## Items tab (1.84, FRV-77: trade/Database.lua, ui/Database.lua; "Database" until 1.88)
@@ -3383,7 +3383,7 @@ Picks skip).
   units and price it is; since 1.38.8 in `,s,nth,mail`: when the row's mail goes out, the list's time plus its
   seconds left; since 1.40.6, FRV-118, a row that took the place of one of the same units and price whose mail went
   out has that one's `nth`: the mail time tells them apart; an `ocancel` of `AUCTION_CANCELED`, 1.88, holds the units
-  of the last list or of its post, and since 1.91.2, FRV-315, the first read after it takes the units of the auction's
+  of the last list or of its post, and since 1.91.3, FRV-315, the first read after it takes the units of the auction's
   new sold rows off it, the line rewritten in place), chat `sold|expired|removed|won|outbid,item`, mail
   `mexpired|mcancelled,item`, `blocked,function`, the AH's word (1.88.1, FRV-51) `nsold|nexpired,item,auctionID,second`
   (`AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION`: one of your auctions sold or expired; the auction ID empty when the

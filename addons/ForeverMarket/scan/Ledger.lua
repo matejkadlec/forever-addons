@@ -24,7 +24,7 @@ local _, FM = ...
 --                     opart ,key,qtySold,buyout,auctionID (part of a commodity auction bought)
 --                     ocancel (1.88, FRV-51) also comes at once when the AH says an auction was cancelled
 --                     (AUCTION_CANCELED): prev = the list that had it, or its post's time; the auction leaves that list.
---                     Since 1.91.2 (FRV-315) the first read after it takes the units its new sold rows hold (bought
+--                     Since 1.91.3 (FRV-315) the first read after it takes the units its new sold rows hold (bought
 --                     before the cancel) off that line's qty, rewritten in place
 --                     ogone = vanished while you were away and could have expired: the mail tells which
 --                     (oexpire in data from before 1.2.0 meant the same as ogone)

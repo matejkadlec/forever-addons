@@ -634,12 +634,14 @@ H.test("undercut scan: its result names the items whose answer was only a first 
         [LINEN] = { "partial", { { 20, 1 }, { 35, 1 } } }, [SWORD] = { "none" } }
     bar.scan.scripts.OnClick()
     local S = FM.auctionsCancelState
-    for _ = 1, 10 do
-        if not S.scan then break end
+    for _ = 1, 4 do
         local key = q.asked[#q.asked]:match("^(%d+)")
         q.Answer(how[key][1], how[key][2])
     end
-    H.eq(S.scan, nil, "done")
+    H.eq(S.scan ~= nil, true, "the end waits for the item without an answer")
+    env.clock = env.clock + 2
+    FM.AuctionsCancelTick()
+    H.eq(S.scan, nil, "done once the wait ran out")
     H.eq(S.scanned.of, 4, "four items asked")
     H.eq(S.scanned.items, 2, "two of them in full")
     H.eq(table.concat(S.scanned.short, ","), LEATHER, "Light Leather: only its first batch, all under your price")
@@ -653,6 +655,32 @@ H.test("undercut scan: its result names the items whose answer was only a first 
         true, "names the first batch")
     H.eq(text:find("No answer for Short Sword: Undercut and Ahead are from an older view.", 1, true) ~= nil, true,
         "and the one without an answer")
+end)
+
+-- Review round 1 of PR 132: the queue's wait ends at the answer's event, scan/Search.lua stores the answer 0.6 s later;
+-- the scan ended in between and named its last item as not answered
+H.test("undercut scan: its end waits for the last answer to be stored, so a fresh answer is not named missing", function()
+    local FM, env, r = Load()
+    Read(env, r, 30, { { 931, LEATHER, 20, 50, "a", 80000 } })
+    local q = Queue(FM)
+    local bar = Bar(FM, env)
+    bar.scan.scripts.OnClick()
+    local S = FM.auctionsCancelState
+    -- the answer's event: the queue's wait is over, the answer not stored yet
+    q.state[LEATHER] = nil
+    FM.AuctionsCancelTick()
+    env.clock = env.clock + 0.2
+    FM.AuctionsCancelTick()
+    H.eq(S.scan ~= nil, true, "the scan waits for the answer to be stored")
+    H.eq(bar.scan:GetText(), "Undercut scan 1/1", "its progress stays on the button")
+    -- 0.6 s later scan/Search.lua stores it
+    env.clock = env.clock + 0.4
+    FM.live = { [LEATHER] = { t = FM.Now(), ladder = { { 60, 5 } }, qty = 5, kind = "c" } }
+    FM.AuctionsCancelTick()
+    H.eq(S.scan, nil, "then it ends")
+    H.eq(S.scanned.items, 1, "the item in full")
+    H.eq(#S.scanned.missed, 0, "not named as missing")
+    H.eq(#S.scanned.short, 0, "nor as a first batch")
 end)
 
 -- Review round 1 of PR 125 (FRV-315): a cancel is logged with the units of the last read, but units of a commodity
