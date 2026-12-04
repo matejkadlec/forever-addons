@@ -2029,7 +2029,8 @@ come back by mail; a new listing pays a new deposit. Only the idea of Auctionato
 * A cancel does not wait for the one before it: the next click needs only the AH's message throttle to be ready (the
   first build waited for each cancel's answer, about 5 seconds in the maintainer's test). Cancel undercut's tooltip
   shows how long the last cancel took: the AH's answer and the throttle ready again
-* After a click on a ban icon the rows stay where they are while the pointer stays over the list (1.88.2): a
+* After a click on a ban icon, and when a cancel is answered (also one of Cancel undercut), the rows stay where
+  they are while the pointer is over the list (1.88.2; the answer since 1.88.3): a
   cancelled auction's row keeps its place with a grey icon, so the rows under it do not move up under the pointer and
   your next click hits the auction you aimed at. The list draws again when the pointer leaves it
 * **Undercut scan** (above the list, left): searches each item of your running auctions once at the AH, one after

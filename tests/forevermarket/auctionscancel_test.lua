@@ -520,3 +520,53 @@ H.test("cancel: after a ban icon's click the rows stay where they are until the 
     H.eq(FM.AuctionsNextUndercut(), nil, "cancelled this visit: not taken again")
     H.eq(FM.AuctionsRowBlocked(row) ~= nil, true, "nor by its icon")
 end)
+
+-- Review round 3 of PR 125: a cancel of Cancel undercut (no ban icon clicked), or one answered after the pointer came
+-- back to the list, redrew the list under the pointer
+H.test("cancel: a cancel's answer keeps the rows under the pointer too (Cancel undercut, or the pointer back on the list)", function()
+    local FM, env, r = Load()
+    Read(env, r, 30, { { 601, LEATHER, 20, 50, "a", 80000 }, { 602, CLOTH, 5, 90, "a", 70000 }, { 603, LINEN, 5, 10, "a", 60000 } })
+    Snapshot(r, LEATHER, { { 40, 3 } })
+    FM.TableTabShown = function() return "auctions" end
+    local draws = 0
+    FM.RefreshTable = function()
+        if FM.AuctionsHold() then return end
+        draws = draws + 1
+    end
+    local icons = { RowButton(FM, env, Row(FM, 601)), RowButton(FM, env, Row(FM, 602)), RowButton(FM, env, Row(FM, 603)) }
+    for _, icon in ipairs(icons) do
+        local b = icon:GetParent()
+        b.IsVisible = function() return true end
+        b.IsMouseOver = function(self) return env.hover == self end
+    end
+    -- Cancel undercut on the bar, then the pointer to the list before the answer
+    FM.AuctionsNextClicked()
+    H.eq(table.concat(env.cancels, ","), "601", "the undercut leather")
+    env.hover = icons[3]:GetParent()
+    FM.AuctionsCancelTick()
+    env.FireEvent("AUCTION_CANCELED", 601)
+    env.FlushTimers()
+    H.eq(draws, 0, "the answer does not redraw the rows under the pointer")
+    env.hover = nil
+    FM.AuctionsCancelTick()
+    H.eq(draws, 1, "drawn once the pointer left")
+    -- a ban icon's click, the pointer off the list and back before the answer
+    env.hover = icons[2]:GetParent()
+    FM.AuctionsRowClicked(icons[2])
+    env.hover = nil
+    FM.AuctionsCancelTick()
+    env.hover = icons[3]:GetParent()
+    FM.AuctionsCancelTick()
+    env.FireEvent("AUCTION_CANCELED", 602)
+    env.FlushTimers()
+    H.eq(draws, 1, "the answer waits for the pointer to leave")
+    -- an answer while the pointer is elsewhere draws at once
+    env.hover = nil
+    FM.AuctionsCancelTick()
+    H.eq(draws, 2, "drawn")
+    FM.AuctionsRowClicked(icons[3])
+    FM.AuctionsCancelTick()
+    env.FireEvent("AUCTION_CANCELED", 603)
+    env.FlushTimers()
+    H.eq(draws, 3, "the pointer off the list: drawn with the answer")
+end)

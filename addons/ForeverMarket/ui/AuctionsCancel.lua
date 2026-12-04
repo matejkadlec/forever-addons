@@ -17,10 +17,10 @@ local _, FM = ...
 --   * Cancels do not wait for each other's answer: each auction has its own cancel on its way, and a click needs only
 --     the AH's message throttle to be ready. The last cancel's timing (the AH's answer, the throttle ready again) is in
 --     Cancel undercut's tooltip
---   * After a click on a ban icon the table keeps its rows where they are while the pointer stays over the list
---     (FM.AuctionsHold, ui/Table.lua FM.RefreshTable): a cancelled auction's row would leave and the rows under it move
---     up, so the next click would hit another auction. A cancelled row's icon stays grey until the pointer leaves the
---     list, then the table draws
+--   * After a click on a ban icon, and when a cancel's answer comes (also one of Cancel undercut), the table keeps its
+--     rows where they are while the pointer is over the list (FM.AuctionsHold, ui/Table.lua FM.RefreshTable): a
+--     cancelled auction's row would leave and the rows under it move up, so the next click would hit another auction.
+--     A cancelled row's icon stays grey until the pointer leaves the list, then the table draws
 --   * Undercut scan: searches each item of your running auctions once through the queue the sniper and the Sell tab
 --     share (scan/SearchQueue.lua), one after another, its progress on its button ("Undercut scan 3/9"); each answer
 --     is a fresh full view for Undercut and Ahead (scan/Search.lua FM.live; per "of the ..." variant for gear). It
@@ -61,8 +61,8 @@ local ICON_RGB = { on = { 0.9, 0.15, 0.15 }, armed = { 1, 0.6, 0.2 }, off = { 0.
 -- Undercut scan's run ({ keys, i }); scanned = its last result ({ at, items, undercut, stopped }); last = the last
 -- answered cancel's timing ({ answer, ready }); auto = when this AH visit opened, until its Undercut scan started;
 -- bar = its frames; icons = the rows' ban icons; done = the auctions cancelled this AH visit (aid -> true); hold = a
--- ban icon was clicked and the pointer is still over the list: the table keeps its rows where they are (held = a
--- redraw waits for the pointer to leave the list)
+-- ban icon was clicked or a cancel answered, and the pointer is still over the list: the table keeps its rows where
+-- they are (held = a redraw waits for the pointer to leave the list)
 local S = { pending = {}, armed = nil, scan = nil, scanned = nil, last = nil, auto = nil, bar = nil, icons = {}, done = {},
     hold = nil, held = nil }
 FM.auctionsCancelState = S -- for the tests
@@ -272,8 +272,8 @@ local function ListHovered()
     return false
 end
 
--- Whether the table's redraw waits (ui/Table.lua FM.RefreshTable): after a click on a ban icon, while the pointer stays
--- over the list. Tick draws it once the pointer has left
+-- Whether the table's redraw waits (ui/Table.lua FM.RefreshTable): after a click on a ban icon or a cancel's answer,
+-- while the pointer is over the list. Tick draws it once the pointer has left
 function FM.AuctionsHold()
     if not S.hold then return false end
     if ListHovered() then
@@ -528,6 +528,9 @@ local function CancelEnded(aid, ok, why)
     if ok then
         WatchThrottle()
         S.done[aid] = true
+        -- its row leaves the list: not under the pointer (a cancel of Cancel undercut, or one answered after the
+        -- pointer came back to the list); FM.AuctionsHold lets the redraw through at once when it is elsewhere
+        S.hold = true
         S.last = { answer = GetTime() - p.at, ready = p.ready }
     else
         FM.PrintError("Failed to cancel " .. Name(p.key) .. ": " .. why)
