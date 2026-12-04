@@ -1,6 +1,6 @@
 -- ForeverMarket ui/Table.lua: Tab size and Font size of the marketplace's tabs (FRV-332, Settings > Tabs > Tab buttons).
 -- Rules:
---   * five steps of one table, Tiny, Small, Medium (the default: the look until 1.89), Large, Giant; a tab size is the
+--   * five steps of one table, Tiny, Small, Medium (the default: the look until 1.90), Large, Giant; a tab size is the
 --     template's tab at a scale, a font size the label's pixels on the screen
 --   * a font fits a tab size when it stays inside the tab's room (20 px at Medium, times the scale, 1 px kept above and
 --     below): Medium, Large and Giant tabs hold every font, Tiny and Small tabs up to Large
@@ -218,7 +218,7 @@ H.test("tab size: the tabs take the size in use by their scale", function()
     H.same({ tabs[1].font, tabs[1].highlight }, { fonts.ForeverMarketTabFont_market, fonts.ForeverMarketTabFont_highlight },
         "a tab's fonts: its group's and the white one")
     H.eq(tabs[1].Text.height, math.ceil(16 / 1.3), "the label's region as high as its font")
-    -- Medium again: the look until 1.89
+    -- Medium again: the look until 1.90
     FM.SetTableTabSize("medium")
     FM.SetTableTabFont("medium")
     FM.TableTabStrip.Layout(f)

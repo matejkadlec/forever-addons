@@ -637,7 +637,7 @@ local TAB_STRIP = { x = 11, y = 2, gap = 3, groupGap = 14, minGap = 4, minPaddin
     -- Tab size and Font size (FRV-332, Settings > Tabs > Tab buttons): five steps of one table. A tab size is the
     -- template's tab at its scale (SetScale: its height 32, its side padding 20, its art and its label's offset grow
     -- together); a font size is the label's size in pixels on the screen (the font file of the template's
-    -- GameFontNormalSmall). Medium is the look until 1.89 (scale 1, the template's 10 px)
+    -- GameFontNormalSmall). Medium is the look until 1.90 (scale 1, the template's 10 px)
     sizes = {
         { id = "tiny", name = "Tiny", scale = 0.75, font = 8 },
         { id = "small", name = "Small", scale = 0.85, font = 9 },

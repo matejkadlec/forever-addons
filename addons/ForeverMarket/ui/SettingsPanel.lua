@@ -208,8 +208,8 @@ local TAB_LAST_NOTE = "One tab outside the Auction House group always stays on, 
 local GROUP_LAST_NOTE = "One tab outside the Auction House group always stays on, and the last ones on are in this group: turn a tab of another group on first."
 local TAB_COL_W = 130 -- the tabs of a group side by side under its checkbox
 -- Tab buttons (FRV-332): the tooltips of Tab size and Font size
-local TAB_SIZE_TIP = "How large the marketplace window's tab buttons are: their height and padding. Medium (the default) is their size until 1.89. A size whose row of tabs would not fit the window with the tabs on above is greyed; turning more tabs on steps a size too wide down to the largest that fits."
-local TAB_FONT_TIP = "How large the labels of the tab buttons are. Medium (the default) is their font until 1.89. A font too large for the tab size is greyed; a smaller tab size steps the font down to the largest it holds, a larger one does not raise it again."
+local TAB_SIZE_TIP = "How large the marketplace window's tab buttons are: their height and padding. Medium (the default) is their size until 1.90. A size whose row of tabs would not fit the window with the tabs on above is greyed; turning more tabs on steps a size too wide down to the largest that fits."
+local TAB_FONT_TIP = "How large the labels of the tab buttons are. Medium (the default) is their font until 1.90. A font too large for the tab size is greyed; a smaller tab size steps the font down to the largest it holds, a larger one does not raise it again."
 local SOUND_MENU_HEIGHT = 400 -- the sound list scrolls (the game has about 900 sounds)
 local HOVER_PREVIEW_DELAY = 0.35 -- resting the mouse on a sound plays it after this long
 

@@ -539,8 +539,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     Ctrl+Alt+click and a watch's chat link for Items) prints "<Tab> is hidden: Settings > Tabs" and opens nothing; a saved tab
     that is hidden, or Sell / Auctions with the AH closed, gives way to the first tab shown without changing what is
     saved, so Sell comes back with the AH
-  * **Settings > Tabs > Tab buttons** (1.90, FRV-332): **Tab size** and **Font size**, each Tiny, Small, Medium (the
-    default, the look until 1.89), Large or Giant, saved as `tableTabSize` / `tableTabFont` under the Settings scope
+  * **Settings > Tabs > Tab buttons** (1.91, FRV-332): **Tab size** and **Font size**, each Tiny, Small, Medium (the
+    default, the look until 1.90), Large or Giant, saved as `tableTabSize` / `tableTabFont` under the Settings scope
     and applied at once. A tab size scales the whole tab (its art, height and padding: 75%, 85%, 100%, 115%, 130%), a
     font size is the label's size on the screen (8, 9, 10, 12, 16 px). A font a tab size cannot hold is greyed with
     "Too large for Small tabs": Tiny and Small tabs hold up to Large, the others every font. A smaller tab size steps
@@ -740,7 +740,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     * the Picks row: Picks, Invest and Profit with their % and amounts and their four checkboxes, Auto-refresh, Keep
       edits
     * the tabs shown (Settings > Tabs, 1.89, FRV-330): a switch of the scope shows the other scope's tabs at once, and
-      their size and font (Tab buttons, 1.90, FRV-332)
+      their size and font (Tab buttons, 1.91, FRV-332)
     * the tabs' own filters: Continent and Zone, the profession dropdown, the Upgrades tab's Rarities, Slots, Upgrade,
       BIS and Owned (its Level and scale are the character's own anyway), the Profit tab's character
     * the settings panel's options that feed the plan and the tabs' rows: hide outliers, the minimum profit per item,
@@ -1814,7 +1814,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   marketplace and the sniper on again, the Settings scope kept; Settings' own "Restore All Defaults" does the same)
   and **Settings scope** (1.75, FRV-254, see Filters). Under it Blizzard's top tabs (`PanelTopTabButtonTemplate`, the
   macro window's); the tab used last comes back for the session, also through the gear and `/fm options`. On each tab
-  the options sit in groups, each a thin bordered box with a gold header (1.90, FRV-331: the gap from the line under
+  the options sit in groups, each a thin bordered box with a gold header (1.91, FRV-331: the gap from the line under
   the tabs to the first header is the gap from a header to its box, on every tab), short labels and the explanation in the
   tooltip; an option that depends on another is indented under it and greyed while it is off; a part that is off
   greys its controls on every tab. Percentages and hours are sliders with a value box (Blizzard's
@@ -1837,7 +1837,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     [2] % / s saved" (`tableTimePct`, 0 to 20)
   * **Tabs** (1.89, FRV-330): one group per group of the market table's tab strip, each with "All <group> tabs" and a
     checkbox per tab (`tableTabs`; see Tabs, Settings > Tabs, at the top of this guide); under them *Tab buttons*
-    "Tab size" and "Font size" (`tableTabSize`, `tableTabFont`, 1.90, FRV-332; see Settings > Tabs > Tab buttons)
+    "Tab size" and "Font size" (`tableTabSize`, `tableTabFont`, 1.91, FRV-332; see Settings > Tabs > Tab buttons)
   * **Picks**: *Budget* "Allow a budget over your gold (up to 999%)" (`tablePicksOverGold`) and, under "When % and
     amount are both checked in the Picks row:", "Invest" (`tableInvestLogic`) and "Profit" (`tableProfitLogic`);
     *Plan size* "Dynamic picks count" (`tablePicksDynamic`), "Share of an item's C/24h per pick" (`tableCircPct`, 1 to
@@ -1855,7 +1855,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     open" (`watchLiveCheck`, on, FRV-151: needs the marketplace and the sniper on). Greyed while the marketplace is
     off, account-wide, no input of the plan. The section's own Defaults button of 1.81 is gone: the header's Defaults
     covers the page
-  * **About**: "Author: Matej Kadlec (Jim Morioriarty)" (1.90, FRV-331), the version, the realm, the items tracked and
+  * **About**: "Author: Matej Kadlec (Jim Morioriarty)" (1.91, FRV-331), the version, the realm, the items tracked and
     the last deep scan; the commands of `/fm help`
     (`FM.HELP_LINES`, core/SlashCommands.lua: one list for both); where to report a bug or an idea (the repository's
     GitHub issues, the link in a box to copy it from)
@@ -2362,7 +2362,7 @@ The last tab of the group "what next" (Learn, Farm, Upgrades; Profit is the last
   420 / 2,900" (the title bar's "computing..." while rows are already shown), else "No upgrades in this level range and
   these rarities right now."; a scoring that runs longer than half a second (the first look after a deep scan) dims
   the list, its header and rows, and shows a blue progress bar a third down it with "Scoring gear with Pawn... 1,234
-  / 5,678" above it (1.90, FRV-293; the filter row stays usable, the title's "computing..." and the footer stay as
+  / 5,678" above it (1.91, FRV-293; the filter row stays usable, the title's "computing..." and the footer stay as
   they are; a short scoring after an equipment change shows nothing); from an hour on a line above the list says the listings are that old; the footer reads
   "1-20 of 214 upgrades  ·  scored with Pawn's scale Hunter: Marksmanship" ("1-20 of 530 items" while Upgrade is
   unchecked, 1.78)
