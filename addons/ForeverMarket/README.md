@@ -500,8 +500,11 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   is in its group's color and its art tinted toward it (one font object per group, copied from the template's
   `GameFontNormalSmall`); the tab shown keeps the template's white label and its brighter art joined to the window, so
   it still reads as selected; no group is orange or red, which the window keeps for warnings. Each tab is as wide as
-  its name; the first one's top left sits at the window's bottom left (x 11, 2 px up into its edge), 3 px between tabs
-  and 14 more between two groups. The client measures every tab: while the row is wider than the window's 938 px,
+  its name; the first one's top left sits at the window's bottom left (x 11, 2 px up into its edge). **A group's tabs
+  are one piece** (1.89.2, FRV-333: [ Picks | Craft | Flip ]): right against each other, without a tab edge where two
+  meet (the template's inner edge pieces at alpha 0, its tiled middle run to the button's edge, `TAB_STRIP.Join`) and a
+  thin line in the group's color there; the group's first and last tab shown keep the outer edges; 3 + 14 px between
+  two groups (3 px between all tabs until 1.89.1). The client measures every tab: while the row is wider than the window's 938 px,
   first the group gaps narrow (down to 4 px), then every tab's padding (down to -8): a label is never shortened and no
   second row starts. The window's clamp to the screen holds the tabs too (`SetClampRectInsets`). A new tab is one entry
   in `TABS` (`ui/Table.lua`) with its group (the planned Invest tab, FRV-322, goes into Market).

@@ -615,8 +615,9 @@ TABS[#TABS + 1] = { id = "perf", label = "Profit", columns = {}, graph = true, g
 TABS[#TABS + 1] = { id = "database", label = "Items", columns = FM.DATABASE_COLUMNS, database = true, group = "overview" }
 -- The tab strip under the window (FRV-25): Blizzard's PanelTabButtonTemplate as under the Auction House and the
 -- battleground scoreboard (Blizzard_SharedXML/Mainline/SharedUIPanelTemplates.xml / .lua on forever), the first tab at
--- x 11, 2 px up into the window's bottom edge (the character frame's tabs), 3 px between tabs (PanelTemplates_AnchorTabs),
--- groupGap more between groups. Layout measures every tab shown with its text; while the row is wider than the window
+-- x 11, 2 px up into the window's bottom edge (the character frame's tabs). A group's tabs are one piece (FRV-333: no
+-- gap between them, no tab edge where they meet, a thin line there, Join); between two groups gap (the 3 px of
+-- PanelTemplates_AnchorTabs) plus groupGap. Layout measures every tab shown with its text; while the row is wider than the window
 -- it first narrows the group gaps (down to minGap), then every tab's padding (down to minPadding): never a second row
 -- or a shorter label. hang = how far the tabs reach below the window, for the clamp to the screen. groups: their order,
 -- the name Settings > Tabs shows and the color of their tabs (FRV-329: gold, blue, green, purple; never orange or red,
@@ -781,7 +782,7 @@ function TAB_STRIP.Layout(f)
     end
     local gap, padding, width = TAB_STRIP.groupGap, 0, 0
     for _ = 1, 32 do -- each pass narrows one step; bounded
-        width = (#tabs - 1) * TAB_STRIP.gap + breaks * gap
+        width = breaks * (TAB_STRIP.gap + gap) -- a group's tabs touch (FRV-333)
         for _, b in ipairs(tabs) do
             PanelTemplates_TabResize(b, padding)
             local w = b:GetWidth()
@@ -799,13 +800,59 @@ function TAB_STRIP.Layout(f)
     f.tabPadding = padding
     for i, b in ipairs(tabs) do
         b:ClearAllPoints()
+        local first = i == 1 or b.group ~= tabs[i - 1].group
         if i == 1 then
             b:SetPoint("TOPLEFT", f, "BOTTOMLEFT", TAB_STRIP.x, TAB_STRIP.y)
         else
-            b:SetPoint("TOPLEFT", tabs[i - 1], "TOPRIGHT", TAB_STRIP.gap + (b.group ~= tabs[i - 1].group and gap or 0), 0)
+            -- the next tab of its group right against it, the first of a group after the gap
+            b:SetPoint("TOPLEFT", tabs[i - 1], "TOPRIGHT", first and (TAB_STRIP.gap + gap) or 0, 0)
         end
+        TAB_STRIP.Join(b, first, i == #tabs or tabs[i + 1].group ~= b.group)
     end
     return width, gap, padding
+end
+
+-- A group's color ({ r, g, b }), nil for an unknown group
+function TAB_STRIP.Color(groupId)
+    for _, g in ipairs(TAB_STRIP.groups) do
+        if g.id == groupId then return g.color end
+    end
+    return nil
+end
+
+-- One piece per group (FRV-333): a tab keeps its outer edge only at the group's ends (first: its left one, last: its
+-- right one); an inner edge (Left / Right with their Active and Highlight pieces) is set to alpha 0, which stays since
+-- PanelTemplates_SelectTab / DeselectTab only show and hide them, and the tiled middle (Middle, MiddleActive) runs to
+-- the button's edge there, so two tabs of a group meet without a gap. A thin line in the group's color (b.joinLine,
+-- inside the tab, at its left edge) marks where it meets the tab before it. Called by Layout for every tab shown, so a
+-- hidden tab's neighbors take the ends
+function TAB_STRIP.Join(b, first, last)
+    local function Edge(keys, on)
+        for _, key in ipairs(keys) do
+            if b[key] and b[key].SetAlpha then b[key]:SetAlpha(on and 1 or 0) end
+        end
+    end
+    Edge({ "Left", "LeftActive", "LeftHighlight" }, first)
+    Edge({ "Right", "RightActive", "RightHighlight" }, last)
+    for _, set in ipairs({ { "Middle", "Left", "Right" }, { "MiddleActive", "LeftActive", "RightActive" } }) do
+        local mid, left, right = b[set[1]], b[set[2]], b[set[3]]
+        if mid and mid.ClearAllPoints and left and right then
+            mid:ClearAllPoints()
+            -- the template's anchors at an outer edge, the button's edge at an inner one
+            if first then mid:SetPoint("TOPLEFT", left, "TOPRIGHT") else mid:SetPoint("TOPLEFT", b, "TOPLEFT") end
+            if last then mid:SetPoint("TOPRIGHT", right, "TOPLEFT") else mid:SetPoint("TOPRIGHT", b, "TOPRIGHT") end
+        end
+    end
+    if not b.joinLine and not first and b.CreateTexture then
+        b.joinLine = b:CreateTexture(nil, "OVERLAY")
+        b.joinLine:SetSize(1, 14)
+        b.joinLine:SetPoint("LEFT", b, "LEFT", 0, 2) -- on the label's line (the template's text sits 2 px up)
+    end
+    if b.joinLine then
+        local c = TAB_STRIP.Color(b.group) or { 1, 1, 1 }
+        b.joinLine:SetColorTexture(c[1], c[2], c[3], 0.6)
+        b.joinLine:SetShown(not first)
+    end
 end
 
 -- The tab shown is the selected one: brighter and joined to the window (PanelTemplates_SetTab); Items also with a list
@@ -837,10 +884,7 @@ end
 -- template's white, GameFontHighlightSmall, as the hover's), its unselected art tinted toward it; one font object per
 -- group, copied from the template's GameFontNormalSmall
 function TAB_STRIP.Paint(b, groupId)
-    local color
-    for _, g in ipairs(TAB_STRIP.groups) do
-        if g.id == groupId then color = g.color end
-    end
+    local color = TAB_STRIP.Color(groupId)
     if not color then return end
     TAB_STRIP.fonts = TAB_STRIP.fonts or {}
     local font = TAB_STRIP.fonts[groupId]

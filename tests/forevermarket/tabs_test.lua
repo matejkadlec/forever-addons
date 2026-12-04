@@ -6,8 +6,10 @@
 --     Watchlist and Ignored are lists of Items (FRV-328); a new tab is one entry with its group
 --   * each group has its color (gold, blue, green, purple: never orange or red), a tab's label and art take it
 --   * they are PanelTabButtonTemplate tabs under the window (the first one's top left at the window's bottom left, x 11,
---     2 px up), 3 px apart and 14 px more between two groups, each as wide as its text (PanelTemplates_TabResize); a
---     hidden tab is left out, and a group with no tab shown has no gap either
+--     2 px up), each as wide as its text (PanelTemplates_TabResize); a group's tabs are one piece (FRV-333): right
+--     against each other, an inner tab edge hidden (alpha 0) with the tiled middle run to the button's edge, a thin line
+--     in the group's color where two of them meet; 3 + 14 px between two groups; a hidden tab is left out (its group's
+--     tabs shown join, the first and last of them take the outer edges), and a group with no tab shown has no gap either
 --   * while the row is wider than the window, first the group gaps narrow (down to 4), then every tab's padding (down
 --     to -8); a label is never shortened and no second row starts
 --   * Settings > Tabs (settings.tableTabs[id] = false): every tab on by default; Sell and Auctions show only while the
@@ -111,7 +113,7 @@ H.test("tabs: each group has its color, never orange or red; a tab's label and a
     H.eq(b2.font, b.font, "one font object per group")
 end)
 
-H.test("tabs: under the window, 3 px apart, 14 more between groups, each as wide as its text", function()
+H.test("tabs: under the window, a group's tabs against each other, 3 + 14 px between groups, each as wide as its text", function()
     local FM, env = Load()
     local strip = FM.TableTabStrip
     local f = Tabs(env, TODAY, TODAY_GROUPS, 6, 30)
@@ -120,8 +122,8 @@ H.test("tabs: under the window, 3 px apart, 14 more between groups, each as wide
     local tabs = f.Tabs
     H.same({ tabs[1].anchor[1], tabs[1].anchor[2] == f, tabs[1].anchor[3], tabs[1].anchor[4], tabs[1].anchor[5] },
         { "TOPLEFT", true, "BOTTOMLEFT", 11, 2 }, "the first tab under the window's bottom left")
-    H.same({ tabs[2].anchor[1], tabs[2].anchor[2] == tabs[1], tabs[2].anchor[3], tabs[2].anchor[4] }, { "TOPLEFT", true, "TOPRIGHT", 3 },
-        "within a group: 3 px")
+    H.same({ tabs[2].anchor[1], tabs[2].anchor[2] == tabs[1], tabs[2].anchor[3], tabs[2].anchor[4] }, { "TOPLEFT", true, "TOPRIGHT", 0 },
+        "within a group: right against the tab before (FRV-333)")
     H.eq(tabs[4].anchor[4], 17, "between groups: 3 + 14 px")
     H.eq(tabs[5].width, #"Auctions" * 6 + 20, "as wide as its text")
     H.eq(tabs[3].width, 44, "Flip too")
@@ -136,7 +138,7 @@ H.test("tabs: a hidden tab is left out of the row, a group with none shown has n
     FM.TableTabStrip.Layout(f)
     local tabs = f.Tabs
     H.same({ tabs[2].anchor, tabs[4].anchor, tabs[5].anchor }, { nil, nil, nil }, "the hidden tabs are not placed")
-    H.same({ tabs[3].anchor[2] == tabs[1], tabs[3].anchor[4] }, { true, 3 }, "Flip right after Picks: 3 px")
+    H.same({ tabs[3].anchor[2] == tabs[1], tabs[3].anchor[4] }, { true, 0 }, "Flip right against Picks")
     H.same({ tabs[6].anchor[2] == tabs[3], tabs[6].anchor[4] }, { true, 17 }, "Learn after Flip: one group gap, none for the AH group")
     -- the first tab hidden: the next one shown starts the row
     f = Tabs(env, TODAY, TODAY_GROUPS, 6, 30, { [1] = true })
@@ -156,9 +158,9 @@ H.test("tabs: too wide, the gaps narrow first, then the padding; labels stay who
     H.same({ gap, padding }, { 14, 0 }, "13 tabs at 6 px per letter: no narrowing needed")
     H.eq(width <= 938, true, "and inside the window")
     -- a wider font: the gaps go first
-    f = Tabs(env, labels, groups, 6.6, 30)
+    f = Tabs(env, labels, groups, 7, 30)
     width, gap, padding = strip.Layout(f)
-    H.eq(gap, 12, "the group gaps narrow")
+    H.eq(gap, 9, "the group gaps narrow")
     H.eq(padding, 0, "the padding stays while the gaps are enough")
     H.eq(width <= 938, true, "it fits")
     -- wider still: the gaps at their least, then the padding
@@ -316,4 +318,65 @@ H.test("tabs: Profit's Daily / Weekly / Monthly, the mode shown is lit and stays
     H.same(clicked, {}, "a click on the mode shown changes nothing")
     buttons[second].scripts.OnClick(buttons[second])
     H.same(clicked, { second }, "a click on another switches to it")
+end)
+
+-- Stub art of a PanelTabButtonTemplate tab: alpha and anchors recorded, CreateTexture for the join line
+local function Art()
+    local t = { alpha = 1, points = {} }
+    function t:SetAlpha(a) self.alpha = a end
+    function t:ClearAllPoints() self.points = {} end
+    function t:SetPoint(point, rel, relPoint) self.points[point] = { rel = rel, relPoint = relPoint } end
+    function t:SetSize() end
+    function t:SetColorTexture(r, g, b, a) self.color = { r, g, b, a } end
+    function t:SetShown(on) self.shown = on end
+    return t
+end
+local PIECES = { "Left", "Middle", "Right", "LeftActive", "MiddleActive", "RightActive", "LeftHighlight", "RightHighlight" }
+local function WithArt(f)
+    for _, tab in ipairs(f.Tabs) do
+        for _, key in ipairs(PIECES) do tab[key] = Art() end
+        function tab:CreateTexture() return Art() end
+    end
+    return f
+end
+
+H.test("tabs: a group's tabs are one piece, inner edges hidden, a line where two meet; a hidden tab's neighbors take the ends", function()
+    local FM, env = Load()
+    local strip = FM.TableTabStrip
+    local f = WithArt(Tabs(env, TODAY, TODAY_GROUPS, 6, 30))
+    strip.Layout(f)
+    local picks, craft, flip, sell, auctions = f.Tabs[1], f.Tabs[2], f.Tabs[3], f.Tabs[4], f.Tabs[5]
+    H.same({ picks.Left.alpha, picks.LeftActive.alpha, picks.Right.alpha, picks.RightActive.alpha, picks.RightHighlight.alpha },
+        { 1, 1, 0, 0, 0 }, "Picks, the group's first: its left edge only")
+    H.same({ craft.Left.alpha, craft.Right.alpha, craft.LeftHighlight.alpha, craft.RightActive.alpha }, { 0, 0, 0, 0 },
+        "Craft, inside the group: no edge")
+    H.same({ flip.Left.alpha, flip.Right.alpha, flip.RightActive.alpha }, { 0, 1, 1 }, "Flip, the group's last: its right edge only")
+    H.same({ sell.Left.alpha, sell.Right.alpha, auctions.Left.alpha, auctions.Right.alpha }, { 1, 0, 0, 1 },
+        "the next group starts its own piece")
+    -- the tiled middle runs to the button's edge at an inner edge, between the template's pieces at an outer one
+    H.same({ picks.Middle.points.TOPLEFT.rel == picks.Left, picks.Middle.points.TOPRIGHT.rel == picks, picks.Middle.points.TOPRIGHT.relPoint },
+        { true, true, "TOPRIGHT" }, "Picks' middle: from its left edge to its right side")
+    H.same({ craft.Middle.points.TOPLEFT.rel == craft, craft.Middle.points.TOPRIGHT.rel == craft, craft.MiddleActive.points.TOPLEFT.rel == craft },
+        { true, true, true }, "Craft's middle (and its selected one) across the whole button")
+    H.eq(flip.Middle.points.TOPRIGHT.rel, flip.Right, "Flip's middle up to its right edge")
+    -- the line where two tabs of a group meet, in the group's color
+    H.same({ picks.joinLine, craft.joinLine.shown, flip.joinLine.shown, sell.joinLine, auctions.joinLine.shown }, { nil, true, true, nil, true },
+        "a line before every tab but a group's first")
+    local gold = FM.TableTabGroups()[1].color
+    H.same(craft.joinLine.color, { gold[1], gold[2], gold[3], 0.6 }, "in the group's color")
+    -- Flip hidden (Settings > Tabs): Craft is the group's last and takes the right edge
+    f = WithArt(Tabs(env, TODAY, TODAY_GROUPS, 6, 30, { [3] = true }))
+    strip.Layout(f)
+    H.same({ f.Tabs[2].Right.alpha, f.Tabs[2].Middle.points.TOPRIGHT.rel == f.Tabs[2].Right }, { 1, true }, "Craft takes the right edge")
+    -- Picks hidden: Craft is the first and takes the left edge, its line hidden
+    f = WithArt(Tabs(env, TODAY, TODAY_GROUPS, 6, 30, { [1] = true }))
+    strip.Layout(f)
+    local first = f.Tabs[2]
+    H.same({ first.Left.alpha, first.joinLine }, { 1, nil }, "Craft takes the left edge, no line before it")
+    -- a tab that was inside and becomes the first: its line is hidden again
+    f = WithArt(Tabs(env, TODAY, TODAY_GROUPS, 6, 30))
+    strip.Layout(f)
+    f.Tabs[1].hidden = true
+    strip.Layout(f)
+    H.same({ f.Tabs[2].Left.alpha, f.Tabs[2].joinLine.shown }, { 1, false }, "its line hidden, its left edge back")
 end)
