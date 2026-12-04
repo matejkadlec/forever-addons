@@ -164,7 +164,8 @@ H.test("snipe trace: the purchases still in your mail are not asked for again by
     Send(FM, BELT, 1000, { { key = leather, price = 275, units = 60 } })
     Send(FM, CLOAK, 1000, { { key = leather, price = 275, units = 40 } })
     Bought(FM, env, ah, LEATHER, 250, 20)
-    -- the 20 wait in the mailbox: the plan, which counts bags and bank only, still asks 60 and 40
+    -- the 20 wait in the mailbox: a plan that does not count them (bags and bank only until 1.90, FRV-309, which
+    -- counts the mail too) still asks 60 and 40; the cap stays a guard
     FM.SnipeFollowPlan({ { key = BELT, buys = { { key = leather, ah = 60, top = 275 } } },
         { key = CLOAK, buys = { { key = leather, ah = 40, top = 275 } } } }, 2000)
     H.same(State(FM, LEATHER), { 20, 100, 80 }, "still 80 to buy, not 100 again")

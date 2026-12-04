@@ -524,6 +524,8 @@ local function CraftRow(craft, view)
     if not craft.learned then
         -- the routes open at your skill now; for a recipe above it, every route
         local routes = (craft.learn and #craft.learn > 0) and craft.learn or craft.learnAll or {}
+        -- a way that needs a reputation you do not have counts only when every way does (FRV-325)
+        local lockedOnly = true
         for _, route in ipairs(routes) do
             local price
             if route.kind == "ah" then
@@ -532,7 +534,11 @@ local function CraftRow(craft, view)
             else
                 price = route.price
             end
-            if price and (not row.learnCost or price < row.learnCost) then
+            local locked = price and FM.RouteRepLocked and FM.RouteRepLocked(craft, route) and true or false
+            if price and lockedOnly and not locked then
+                row.learnCost, row.learnAH, lockedOnly = nil, nil, false -- the first way you can use replaces a locked one
+            end
+            if price and (lockedOnly or not locked) and (not row.learnCost or price < row.learnCost) then
                 row.learnCost = price
                 -- the cheapest way is the pattern on the AH: the shopping list holds it (FRV-79)
                 row.learnAH = route.kind == "ah" and route.key or nil
@@ -1493,13 +1499,17 @@ end
 local function LearnInfo(row)
     local craft = row.craft
     local minSkill, minLevel, route
+    local routeLocked
     for _, r in ipairs(craft.learnAll or craft.learn or {}) do
         if r.req and (not minSkill or r.req < minSkill) then minSkill = r.req end
         if not minLevel or (r.level or 0) < minLevel then minLevel = r.level or 0 end
-        -- a place you can walk to beats an AH pattern; among them the cheapest
+        -- a way your reputation allows beats one it does not (FRV-325); then a place you can walk to beats an AH
+        -- pattern; among them the cheapest
+        local locked = FM.RouteRepLocked and FM.RouteRepLocked(craft, r) and true or false
         local placed = r.kind ~= "ah"
-        if not route or (placed and route.kind == "ah") or (placed == (route.kind ~= "ah") and (r.price or 0) < (route.price or 0)) then
-            route = r
+        if not route or (routeLocked and not locked) or (locked == routeLocked and ((placed and route.kind == "ah")
+            or (placed == (route.kind ~= "ah") and (r.price or 0) < (route.price or 0)))) then
+            route, routeLocked = r, locked
         end
     end
     row.minSkill, row.minLevel, row.route = minSkill, minLevel, route

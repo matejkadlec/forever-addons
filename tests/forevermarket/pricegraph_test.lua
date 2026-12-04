@@ -6,6 +6,10 @@
 --   * a daily rollup keeps others' cheapest apart (fields 11-13) only on a day where yours made a difference
 --   * a daily rollup older than 60 days folds into its month: "M<month>,days,sumDay,low,scans,n,sumQty" (the days
 --     with a price of others and the sum of their average prices); a month whose last day is more than a year old goes
+--   * a month line begun from 1.90 on (FRV-317) adds ",sold,soldVal,soldDays": the units that left the AH and their
+--     value, summed over every folded day, and the folded days whose departures were measured (gap > 0); a month line
+--     begun before keeps none for the days folded into it later (its demand stays unknown, never 0); Monthly shows the
+--     units that left the AH only for a month line with a measured day
 --   * a daily dot = the average of that day's cheapest prices; a scan without the item between two that had it
 --     counts with the price before; a day without any is carried (hollow) at the newest price before; a weekly or
 --     monthly dot = the average of its days; the line ends at the last scan that had the item
@@ -108,8 +112,9 @@ H.test("rollups: others' cheapest apart only on a day with yours, older days fol
         table.concat({ "D" .. B(dA), "2", "2", B(100), B(230), B(9), "0", "0", "0", "0", "2", B(120), B(250) }, ","),
         table.concat({ "D" .. B(dB), "1", "1", B(200), B(200), B(3), "0", "0", "0", "0" }, ","),
     }, ";"), "the daily rollups")
-    -- August = month 7: 2 days (average 100 and 95), lowest 90, 4 scans with a price, 5 records, 50 units
-    H.eq(item.m, table.concat({ "M" .. B(7), "2", B(195), B(90), "4", "5", B(50) }, ","), "the monthly rollup")
+    -- August = month 7: 2 days (average 100 and 95), lowest 90, 4 scans with a price, 5 records, 50 units; a new
+    -- month line: nothing left the AH on a measured day
+    H.eq(item.m, table.concat({ "M" .. B(7), "2", B(195), B(90), "4", "5", B(50), "0", "0", "0" }, ","), "the monthly rollup")
     H.eq(item.d, Deep(now - 3600, { min = 210, qty = 3 }), "the record of the last 72 hours stays")
 end)
 
@@ -120,6 +125,64 @@ H.test("rollups: a month whose last day is more than a year old is dropped", fun
     item.d = table.concat({ Deep(now - 4 * 86400, { min = 100, qty = 1 }), Deep(now - 3600, { min = 100, qty = 1 }) }, ";")
     FM.PruneDetail(item, Minutes(now))
     H.eq(item.m, "M2,1,64,64,1,1,1", "January and February 2026 went, March 2026 ends within the year")
+end)
+
+-- A daily rollup "D<day>,n,nMin,minMin,sumMin,sumQty,sold,soldVal,amb,gap" of one record at price p with qty units
+local function Day(t, p, qty, sold, soldVal, gap)
+    local day = math.floor((t - EPOCH) / 86400)
+    return table.concat({ "D" .. B(day), "1", "1", B(p), B(p), B(qty), B(sold), B(soldVal), "0", B(gap) }, ",")
+end
+
+H.test("rollups: a new month line keeps the units that left the AH, their value and the measured days", function()
+    local now = T(2026, 11, 20)
+    local FM, _, _, item = Load(now)
+    -- three August days: 4 units gone for 400 on a measured day, 2 for 210 on another, one day nothing measured
+    item.r = table.concat({
+        Day(T(2026, 8, 3), 100, 10, 4, 400, 60),
+        Day(T(2026, 8, 4), 105, 8, 2, 210, 120),
+        Day(T(2026, 8, 5), 110, 6, 0, 0, 0),
+    }, ";")
+    item.d = table.concat({ Deep(now - 4 * 86400, { min = 100, qty = 1 }), Deep(now - 3600, { min = 100, qty = 1 }) }, ";")
+    FM.PruneDetail(item, Minutes(now))
+    H.eq(FM.Split(item.r, ";")[1], table.concat({ "D" .. B(math.floor(Minutes(now - 4 * 86400) / 1440)), "1", "1",
+        B(100), B(100), "1", "0", "0", "0", "0" }, ","), "every August day folded, the record of 4 days ago rolled up")
+    -- 3 days at 100, 105 and 110 (sum 315), lowest 100, 3 scans, 3 records, 24 units; 6 units for 610 on 2 days
+    H.eq(item.m, table.concat({ "M" .. B(7), "3", B(315), B(100), "3", "3", B(24), B(6), B(610), "2" }, ","),
+        "the month with its demand")
+end)
+
+H.test("rollups: a month line begun before 1.90 keeps its form, its demand stays unknown", function()
+    local now = T(2026, 11, 20)
+    local FM, _, _, item = Load(now)
+    -- August had 2 days folded by an older build (no demand fields); one more August day folds now, then September's
+    item.m = "M" .. B(7) .. ",2," .. B(200) .. "," .. B(95) .. ",2,2," .. B(12)
+    item.r = table.concat({
+        Day(T(2026, 8, 30), 110, 6, 3, 330, 60),
+        Day(T(2026, 9, 2), 120, 5, 1, 120, 60),
+    }, ";")
+    item.d = table.concat({ Deep(now - 4 * 86400, { min = 100, qty = 1 }), Deep(now - 3600, { min = 100, qty = 1 }) }, ";")
+    FM.PruneDetail(item, Minutes(now))
+    H.eq(item.m, table.concat({
+        -- August: 3 days (100 + 100 + 110), lowest 95, 3 scans and records, 18 units, no demand fields
+        table.concat({ "M" .. B(7), "3", B(310), B(95), "3", "3", B(18) }, ","),
+        -- September (month 8): a line begun now, with its demand
+        table.concat({ "M" .. B(8), "1", B(120), B(120), "1", "1", B(5), "1", B(120), "1" }, ","),
+    }, ";"), "the old month keeps its form, the new one has the fields")
+end)
+
+H.test("price graph: Monthly shows what left the AH only from a month line that measured it", function()
+    local FM, _, _, item = Load()
+    item.m = table.concat({
+        "M" .. B(6) .. ",2," .. B(200) .. "," .. B(95) .. ",2,2," .. B(12), -- July: before 1.90
+        "M" .. B(7) .. ",2," .. B(200) .. "," .. B(95) .. ",2,2," .. B(12) .. ",5," .. B(500) .. ",2", -- August
+        "M" .. B(8) .. ",1," .. B(100) .. "," .. B(100) .. ",1,1," .. B(5) .. ",0,0,0", -- September: none measured
+    }, ";")
+    local months = FM.PriceSeries(KEY, "month").periods
+    H.eq(months[1].goneKnown, nil, "July: not known")
+    H.eq(months[2].goneKnown, true, "August: known")
+    H.eq(months[2].gone, 5, "August: 5 units")
+    H.eq(months[2].goneVal, 500, "August: for 500")
+    H.eq(months[3].goneKnown, nil, "September: no measured day, not known")
 end)
 
 H.test("rollups: month numbers follow the UTC calendar, leap years included", function()

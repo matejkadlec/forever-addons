@@ -125,8 +125,12 @@ local function Collect(r, item, key)
         local month = Dec(string_sub(f[1] or "", 2))
         local nDays, sumDay = Dec(f[2]) or 0, Dec(f[3]) or 0
         if month and nDays > 0 and sumDay > 0 then
+            -- the units that left the AH (1.90, FRV-317): known only where the line has them and a day measured them
+            local gone, goneVal, goneDays = Dec(f[8]), Dec(f[9]), Dec(f[10])
+            local known = gone and goneVal and goneDays and goneDays > 0
             c.months[#c.months + 1] = { month = month, days = nDays, sum = sumDay, low = Dec(f[4]),
-                n = Dec(f[5]) or 0, qn = Dec(f[6]) or 0, qty = Dec(f[7]) or 0 }
+                n = Dec(f[5]) or 0, qn = Dec(f[6]) or 0, qty = Dec(f[7]) or 0,
+                gone = known and gone or nil, goneVal = known and goneVal or nil }
         end
     end
 
@@ -273,8 +277,8 @@ end
 --   them, car = scans without it that carried the price before; units = units listed on average; change and pct
 --   against the dot before. last = the last price of others seen (lastPrecision "time", "day" or "month": a scan or
 --   search, a daily rollup, a monthly one); notListed = that moment when a later scan had none; gone / goneVal = the
---   units that left the AH in the period and their value (goneKnown: a record or rollup says so; a month only the
---   monthly rollups cover does not)
+--   units that left the AH in the period and their value (goneKnown: a record or rollup says so; a monthly rollup
+--   only from 1.90 on, FRV-317, and not one whose month line was written before)
 function FM.PriceSeries(key, modeId)
     local mode = FM.PERF_MODES[modeId] and modeId or "day"
     local series = { mode = mode, periods = {} }
@@ -329,6 +333,7 @@ function FM.PriceSeries(key, modeId)
             p.sum, p.days, p.seenDays = p.sum + m.sum, p.days + m.days, p.seenDays + m.days
             p.n, p.qty, p.qn = p.n + m.n, p.qty + m.qty, p.qn + m.qn
             p.low = Min(p.low, m.low)
+            if m.gone then p.gone, p.goneVal, p.goneKnown = p.gone + m.gone, p.goneVal + m.goneVal, true end
             p.last = p.last or m.sum / m.days
             if not series.first or p.from < series.first then series.first = p.from end
         end

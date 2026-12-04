@@ -2043,6 +2043,78 @@ H.test("picks: Exclude stock for crafting buys every material and has no use ste
     H.eq(MaterialLine(pick, "990"), "AH 120 up to " .. Money(100), "nothing of yours in the line")
 end)
 
+-- FRV-309: what waits in your mail (FM.InMail, trade/Sources.lua: the mailbox as last seen and your AH purchases
+-- since, mailheld_test.lua) is yours too: used after your bags and bank, and units only in your mail are a pickup
+-- ("take ... from the mailbox"), never bought again
+local function InMail(FM, byKey)
+    FM.InMail = function(key)
+        local n = byKey[key] or 0
+        return n, n, n
+    end
+end
+
+H.test("picks: materials only in your mail are taken from the mailbox, not bought again", function()
+    local FM, env, r = Setup({ ["130"] = 27 })
+    FM_Money = FM.FormatMoney
+    r.names["990"] = "Heavy Leather"
+    InMail(FM, { ["990"] = 90 })
+    local pick = Compute(FM, env, { crafts = { LeatherCraft("130") } }, Leather())["130"]
+    H.eq(HasStep(pick, "make 12"), true, "make 12: 120 Heavy Leather")
+    H.eq(pick.steps[1], "take 90 Heavy Leather from the mailbox", "the pickup first, before the buy and make steps")
+    H.eq(StepStarting(pick, "use "), nil, "nothing from your bags")
+    H.eq(HasStep(pick, "buy 30 Heavy Leather up to " .. Money(100)), true, "only the rest is bought")
+    H.same(pick.buys, { { key = "990", ah = 30, top = 100 } }, "the sniper gets 30")
+    H.eq(pick.invest, 30 * 100, "Invest: the 30 bought")
+    H.eq(MaterialLine(pick, "990"), "90 in your mailbox, AH 30 up to " .. Money(100), "the tooltip's material line")
+end)
+
+H.test("picks: materials in your bags, bank and mail are used in that order and named so", function()
+    local FM, env, r = Setup({ ["130"] = 27 })
+    FM_Money = FM.FormatMoney
+    r.names["990"] = "Heavy Leather"
+    Own(FM, { ["990"] = { 14, 14, 9, 9 } }) -- 9 in the bags, 5 in the bank
+    InMail(FM, { ["990"] = 90 })
+    local pick = Compute(FM, env, { crafts = { LeatherCraft("130") } }, Leather())["130"]
+    H.eq(pick.steps[1], "use 104 Heavy Leather from your bags, bank and mailbox", "one use step names the three places")
+    H.eq(StepStarting(pick, "take "), nil, "no pickup step: the units are not only in the mail")
+    H.eq(HasStep(pick, "buy 16 Heavy Leather up to " .. Money(100)), true, "the rest is bought")
+    H.eq(MaterialLine(pick, "990"), "14 from your bags and bank, 90 in your mailbox, AH 16 up to " .. Money(100),
+        "the tooltip names the mailbox on its own")
+end)
+
+H.test("picks: Exclude stock for crafting leaves what waits in your mail out too", function()
+    local FM, env, r = Setup({ ["130"] = 27 })
+    FM_Money = FM.FormatMoney
+    r.names["990"] = "Heavy Leather"
+    InMail(FM, { ["990"] = 90 })
+    FM.FilterSet("picks").noStock = true
+    local pick = Compute(FM, env, { crafts = { LeatherCraft("130") } }, Leather())["130"]
+    H.same(pick.buys, { { key = "990", ah = 120, top = 100 } }, "all 120 bought")
+    H.eq(StepStarting(pick, "take "), nil, "no pickup step")
+end)
+
+H.test("picks: the materials you bought for a pick are held by the next plan: it makes as many with the gold left", function()
+    -- 1g 50s: the plan buys the 120 Heavy Leather of 12 crafts for 1g 20s
+    local FM, env, r = Setup({ ["130"] = 27 }, nil, 15000)
+    FM_Money = FM.FormatMoney
+    r.names["990"] = "Heavy Leather"
+    local pick = Compute(FM, env, { crafts = { LeatherCraft("130") } }, Leather())["130"]
+    H.eq(HasStep(pick, "make 12"), true, "make 12")
+    H.eq(HasStep(pick, "buy 120 Heavy Leather up to " .. Money(100)), true, "all 120 bought")
+    -- you bought them: 30s of gold left, the 120 wait in your mail (FM.InMail counts the purchase at once)
+    env.GetMoney = function() return 3000 end
+    InMail(FM, { ["990"] = 120 })
+    local again = Compute(FM, env, { crafts = { LeatherCraft("130") } }, Leather())["130"]
+    H.eq(HasStep(again, "make 12"), true, "still make 12: the pick did not shrink for the gold spent on it")
+    H.eq(again.steps[1], "take 120 Heavy Leather from the mailbox", "taken from the mailbox")
+    H.eq(StepStarting(again, "buy "), nil, "no buy for what was bought")
+    H.eq(again.invest, 0, "nothing more to spend")
+    -- without the mail (the plan before FRV-309) the 30s left would buy the leather of 2 crafts at most
+    InMail(FM, {})
+    local before = Compute(FM, env, { crafts = { LeatherCraft("130") } }, Leather())["130"]
+    H.eq(before == nil or not HasStep(before, "make 12"), true, "the pick would shrink or drop")
+end)
+
 H.test("picks: an intermediate you hold is used before it is crafted or bought", function()
     local FM, env, r = Setup({ ["131"] = 27 })
     FM_Money = FM.FormatMoney

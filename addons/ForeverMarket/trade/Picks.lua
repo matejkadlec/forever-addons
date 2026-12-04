@@ -267,9 +267,9 @@ local function UnderProfit(unitCost)
     return "under your minimum profit per item, " .. FM.PicksProfitText(P.profit, unitCost)
 end
 
--- Units you own (bags and bank, not what you wear): usable for crafting
+-- Units you own (bags, bank and what waits in your mail, FRV-309; not what you wear): usable for crafting
 local function ItemCount(key)
-    return (FM.Owned(key))
+    return (FM.Owned(key) or 0) + (FM.InMail and FM.InMail(key) or 0)
 end
 
 local function Ladder(key)
@@ -599,22 +599,30 @@ local function BuyersPerDay(d, b)
     return b.own.sold72 / 3
 end
 
--- What you own of an item, once per pass: { all (bags and bank), sellable (not soulbound), sellable in bags, all in bags }
+-- What you own of an item, once per pass: { all (bags, bank and mail), sellable (not soulbound), sellable in bags, all
+-- in bags, all in your mail, sellable in your mail }. What waits in your mail is yours (FRV-309, FM.InMail): the
+-- mailbox as last seen and your AH purchases since, so a plan made after you bought a pick's materials holds them
+-- and does not spend the gold they cost again
 local function OwnedOf(key)
     local o = P.owned[key]
     if not o then
         local all, sellable, bagSellable, bagAll = FM.Owned(key)
-        o = { all or 0, sellable or 0, bagSellable, bagAll }
+        local mail, mailSellable = 0, 0
+        if FM.InMail then mail, mailSellable = FM.InMail(key) end
+        mail, mailSellable = mail or 0, mailSellable or 0
+        o = { (all or 0) + mail, (sellable or 0) + mailSellable, bagSellable, bagAll, mail, mailSellable }
         -- a plan made again after an edit (FM.ReplanPicks, P.asOf = its plan's time, FRV-188) reads an item its plan
         -- never asked about: as of the plan too, so without what was bought of it since (those purchases count as the
         -- picks' progress, review round 4 of PR 69); the read stays with the plan (P.owned is the plan's pickOwned then),
-        -- the same at every later edit
+        -- the same at every later edit. The units bought wait in the mail until taken out, then in your bags
         if P.asOf then
             local bought = FM.BoughtSince and FM.BoughtSince(key, P.asOf) or 0
             if bought > 0 then
-                for i = 1, 4 do
-                    if o[i] then o[i] = math_max(0, o[i] - bought) end
-                end
+                local fromMail, fromMailSellable = math_min(bought, o[5]), math_min(bought, o[6])
+                o[1], o[2] = math_max(0, o[1] - bought), math_max(0, o[2] - bought)
+                o[5], o[6] = o[5] - fromMail, o[6] - fromMailSellable
+                if o[3] then o[3] = math_max(0, o[3] - (bought - fromMailSellable)) end
+                if o[4] then o[4] = math_max(0, o[4] - (bought - fromMail)) end
             end
         end
         P.owned[key] = o
@@ -622,8 +630,8 @@ local function OwnedOf(key)
     return o
 end
 
--- Your materials: bags and bank, used first; "Exclude stock for crafting" (FRV-90, default off) plans as if both were
--- empty (tools you own still count)
+-- Your materials: bags, bank and mail (FRV-309), used first; "Exclude stock for crafting" (FRV-90, default off) plans
+-- as if all three were empty (tools you own still count)
 local function StockOf(key)
     if P.noStock then return 0 end
     return OwnedOf(key)[1]
@@ -643,12 +651,31 @@ local function HeldOf(key)
     return math_max(0, held)
 end
 
--- Where n of your units are: "your bags", "your bank" or "your bags and bank" (inBags: how many the bags hold)
-local function StockWhere(n, inBags)
-    if type(inBags) ~= "number" then return "your bags and bank" end
-    if inBags >= n then return "your bags" end
-    if inBags <= 0 then return "your bank" end
-    return "your bags and bank"
+-- Where n of your units of an item are: "your bags", "your bank", "your bags and bank", "your mailbox", "your bags,
+-- bank and mailbox", ... (FRV-309: what waits in your mail is named the mailbox, also a purchase still on its way).
+-- The units outside your mail count first (they need no trip to the mailbox), of those the bags' first; sellable: of
+-- the units that can go to the AH. Also how many of the n wait in your mail, and true when all of them do
+local function StockWhere(n, key, sellable)
+    local o = OwnedOf(key)
+    local all = (sellable and o[2] or o[1]) or 0
+    local bags = sellable and o[3] or o[4]
+    local inMail = (sellable and o[6] or o[5]) or 0
+    local mail = math_min(inMail, math_max(0, n - math_max(0, all - inMail)))
+    local rest = n - mail -- in your bags and bank
+    local places = {}
+    if type(bags) ~= "number" then
+        -- nothing tells the bags from the bank
+        if rest > 0 then places[1], places[2] = "bags", "bank" end
+    else
+        local fromBags = math_min(rest, math_max(0, bags))
+        if fromBags > 0 then places[#places + 1] = "bags" end
+        if rest - fromBags > 0 then places[#places + 1] = "bank" end
+    end
+    if mail > 0 then places[#places + 1] = "mailbox" end
+    if not places[1] then places[1], places[2] = "bags", "bank" end
+    local text = places[#places]
+    if #places > 1 then text = table_concat(places, ", ", 1, #places - 1) .. " and " .. text end
+    return "your " .. text, mail, mail > 0 and mail >= n
 end
 
 -- Your materials the plan uses, the most first: { key, n } (not the spare units of its own crafts)
@@ -674,15 +701,26 @@ local function TakenBy(key)
     return (#ranks > 1 and "picks " or "pick ") .. table_concat(ranks, ", ")
 end
 
--- The use step: "use 9 Heavy Leather from your bags (+1 more)" (the tooltip's material lines name each). marked: a
--- pick out of scope, judged before the plan took your units (FRV-133): " (used by pick #2)" when the plan's picks
--- leave fewer of them than it uses
-local function UseStep(trial, marked)
-    local list = FromStock(trial)
+-- The use step: "use 9 Heavy Leather from your bags (+1 more)", "use 216 Rugged Leather from your bags, bank and
+-- mailbox" (the tooltip's material lines name each). take: the pickup step instead (FRV-309), of the materials whose
+-- units wait only in your mail (in the mailbox, or bought on the AH and on their way): "take 90 Warbear Leather from
+-- the mailbox (+1 more)", where the plan would otherwise buy them again. marked: a pick out of scope, judged before the
+-- plan took your units (FRV-133): " (used by pick #2)" when the plan's picks leave fewer of them than it uses
+local function UseStep(trial, marked, take)
+    local list = {}
+    for _, e in ipairs(FromStock(trial)) do
+        local where, _, mailOnly = StockWhere(e.n, e.key)
+        if (not mailOnly) == (not take) then
+            e.where = where
+            list[#list + 1] = e
+        end
+    end
     local first = list[1]
     if not first then return nil end
     local by = marked and (P.stockLeft[first.key] or StockOf(first.key)) < first.n and TakenBy(first.key)
-    return string_format("use %s %s from %s", Count(first.n), Name(first.key), StockWhere(first.n, OwnedOf(first.key)[4]))
+    local text = take and string_format("take %s %s from the mailbox", Count(first.n), Name(first.key))
+        or string_format("use %s %s from %s", Count(first.n), Name(first.key), first.where)
+    return text
         .. (by and (" (used by " .. by .. ")") or "")
         .. (#list > 1 and string_format(" (+%d more)", #list - 1) or "")
 end
@@ -1018,7 +1056,12 @@ local function MaterialLines(row, trial, reasons)
         local vendor = trial.vendor[key] or 0
         local taken = TakenText(key)
         if fromStock > 0 then
-            bits[#bits + 1] = Count(fromStock) .. " from " .. StockWhere(fromStock, OwnedOf(key)[4])
+            -- what waits in your mail on its own: "126 from your bags, 90 in your mailbox" (FRV-309)
+            local _, mail = StockWhere(fromStock, key)
+            local rest = fromStock - mail
+            local text = rest > 0 and (Count(rest) .. " from " .. StockWhere(rest, key)) or nil
+            if mail > 0 then text = (text and (text .. ", ") or "") .. Count(mail) .. " in your mailbox" end
+            bits[#bits + 1] = text
                 .. (taken and string_format(" (of your %s, %s)", Count(StockOf(key)), taken) or "")
         elseif taken and StockOf(key) > 0 then
             bits[#bits + 1] = string_format("none of your %s (%s)", Count(StockOf(key)), taken)
@@ -1438,7 +1481,7 @@ local function StockPick(c, row, n, heldAll, d, room, b, unitCost, conf, notes, 
     if w then pick.steps[1] = WaitStep(w) end
     local list = {
         { "h", "One listing" },
-        { "l", "You hold", string_format("%s in %s%s", Count(heldAll), StockWhere(heldAll, OwnedOf(row.key)[3]),
+        { "l", "You hold", string_format("%s in %s%s", Count(heldAll), (StockWhere(heldAll, row.key, true)),
             n < heldAll and string_format(", list %s", Count(n)) or "") },
         { "n", w and "What you hold is the pick: nothing to make or buy, list it once the price is back."
             or "What you hold covers the pick: nothing to make or buy, list them.", GREY },
@@ -1630,13 +1673,19 @@ local function EvaluateCraft(c)
         unitCost = costPerItem, sellShare = q } -- for its status (FM.PickStatus, FRV-188)
     -- one 8h listing of the crafts and what you hold, at your confidence; a recipe to learn pays its price over 3 days
     pick.expected = expected * conf - (c.kind == "learn" and learnCost / LEARN_DAYS or 0)
-    -- what to do, in order (Evaluate adds the listing): learn > use > buy > make > wait
+    -- what to do, in order (Evaluate adds the listing): learn > use > take > buy > make > wait
     local steps = {}
     if c.kind == "learn" then steps[#steps + 1] = LearnStep(c) end
     local use = c.kind ~= "level" and UseStep(plan.trial) or nil
     if use then
         steps[#steps + 1] = use
         pick.useStep = #steps -- marked later when the pick is out of scope and plan picks use those units (FRV-133)
+    end
+    -- the materials that wait only in your mail: a pickup, not a purchase (FRV-309)
+    local take = c.kind ~= "level" and UseStep(plan.trial, false, true) or nil
+    if take then
+        steps[#steps + 1] = take
+        pick.takeStep = #steps
     end
     local beforeBuy = #steps
     steps[#steps + 1] = BuyStep(plan.trial, toolsToBuy)
@@ -1663,6 +1712,8 @@ local function EvaluateCraft(c)
     if c.kind == "learn" or c.kind == "level" then
         list[#list + 1] = { "h", "Learn it" }
         list[#list + 1] = { "l", "Where", c.where }
+        -- a way that needs a standing you lack, taken with "Over reputation level" checked (FRV-325): in red
+        if c.repNeed then list[#list + 1] = { "l", "Reputation", "|cFFFF5555" .. FM.RepNeedText(c.repNeed) .. "|r" } end
         list[#list + 1] = { "l", "Price", M(c.learnCost) }
         list[#list + 1] = { "l", "Skill", string_format("%d (you have %d)", c.req, c.skill) }
         if (c.level or 0) > 0 then
@@ -1677,7 +1728,7 @@ local function EvaluateCraft(c)
         list[#list + 1] = { "p", "Make" } -- "20 / 51": crafted since the plan / its target (FM.PickMakeText, FRV-104)
     end
     if held > 0 then
-        list[#list + 1] = { "l", "You hold", string_format("%s in %s, listed with them%s", Count(held), StockWhere(held, OwnedOf(row.key)[3]),
+        list[#list + 1] = { "l", "You hold", string_format("%s in %s, listed with them%s", Count(held), (StockWhere(held, row.key, true)),
             craftedHeld > 0 and string_format(" (%s crafted for this pick)", Count(craftedHeld)) or "") }
     end
     list[#list + 1] = { "l", "Gold needed", M(pick.invest) }
@@ -1824,7 +1875,7 @@ local function EvaluateVendor(c)
         { "l", "Where", where or "?" },
     }
     if held > 0 then
-        list[#list + 1] = { "l", "You hold", string_format("%s in %s, listed with them", Count(held), StockWhere(held, OwnedOf(row.key)[3])) }
+        list[#list + 1] = { "l", "You hold", string_format("%s in %s, listed with them", Count(held), (StockWhere(held, row.key, true))) }
     end
     list[#list + 1] = { "l", "Gold needed", M(pick.invest) }
     list[#list + 1] = { "l", "Expected profit", M(expected) }
@@ -2399,7 +2450,7 @@ local function EvaluateFlip(c)
     }
     if held > 0 then
         pick.reasons[#pick.reasons + 1] = { "l", "You hold", string_format("%s in %s, listed with them", Count(held),
-            StockWhere(held, OwnedOf(row.key)[3])) }
+            (StockWhere(held, row.key, true))) }
     end
     HeldLine(pick.reasons, held, heldKnown, heldUnit, m + unitCost - heldUnit)
     SellAtLeastNote(pick.reasons, row.key, held, heldUnit, heldKnown, sell)
@@ -2454,12 +2505,15 @@ end
 
 -- The cheapest way to learn a recipe with a known price and a known skill requirement: one you can learn now
 -- ("learn": your skill and your character level reach it), else one within the Picks filters' "Over skill level" and
--- "Over character level" caps ("level": information only, FRV-89, FRV-91; an unknown level counts as none).
+-- "Over character level" caps ("level": information only, FRV-89, FRV-91; an unknown level counts as none). A way
+-- that asks for a reputation you do not have (FRV-325) is taken only when no other way fits and "Over reputation
+-- level" is checked (unchecked by default: "needs Honored with Timbermaw Hold (you are Friendly)"), so a recipe that
+-- another vendor or a pattern on the AH teaches without it is learned there.
 -- Returns it, or nil and why none fits
 local function Learnable(row, profSkill)
     local skill = profSkill[row.craft.prof] or 0
     local maxSkill, maxLevel = FM.RecipeLimits(P.filters, skill, P.level)
-    local now, later, blocked
+    local now, later, blocked, lockedNow, lockedLater
     for _, route in ipairs(row.craft.learn or EMPTY) do
         local price = route.price
         if route.kind == "ah" then
@@ -2469,23 +2523,35 @@ local function Learnable(row, profSkill)
         if price and route.req and not route.est then
             local e = { price = price, req = route.req, level = route.level or 0, ah = route.kind == "ah",
                 pattern = route.kind == "ah" and route.key or nil,
-                where = route.kind == "ah" and "pattern on the AH" or (route.where or "?") }
+                where = route.kind == "ah" and "pattern on the AH" or (route.where or "?"),
+                repNeed = FM.RouteRepLocked and FM.RouteRepLocked(row.craft, route) or nil }
             if e.req <= skill and (not P.level or e.level <= P.level) then
-                if not now or price < now.price then now = e end
+                if e.repNeed then
+                    if not lockedNow or price < lockedNow.price then lockedNow = e end
+                elseif not now or price < now.price then
+                    now = e
+                end
             elseif e.req <= maxSkill and e.level <= maxLevel then
-                if not later or price < later.price then later = e end
+                if e.repNeed then
+                    if not lockedLater or price < lockedLater.price then lockedLater = e end
+                elseif not later or price < later.price then
+                    later = e
+                end
             elseif not blocked or e.req + e.level < blocked.req + blocked.level then
                 blocked = e -- the nearest one names the limit
             end
         end
     end
     local best = now or later
+    if not best and P.filters.overRep then best = lockedNow or lockedLater end
     if not best then
+        local locked = lockedNow or lockedLater
+        if locked then return nil, "needs " .. FM.RepNeedText(locked.repNeed) end
         if blocked then return nil, LimitReason(blocked, skill) end
         return nil, "recipe price or skill requirement not known yet"
     end
     best.skill = skill
-    best.kind = now and "learn" or "level"
+    best.kind = (best == now or best == lockedNow) and "learn" or "level"
     return best
 end
 
@@ -2586,7 +2652,7 @@ local function Candidates(out, why)
             local l, notWhy = Learnable(row, profSkill)
             if l then
                 list[#list + 1] = { kind = l.kind, row = row, learnCost = l.price, req = l.req, skill = l.skill, level = l.level,
-                    where = l.where, ah = l.ah, pattern = l.pattern }
+                    where = l.where, ah = l.ah, pattern = l.pattern, repNeed = l.repNeed }
             else
                 why[row.key] = notWhy
             end
@@ -2935,7 +3001,7 @@ local function TakesText(pick, key)
     local fromStock = (trial.stock[key] or 0) - (trial.fromMade[key] or 0)
     local used = trial.used[key] or 0
     local name = Name(key)
-    local where = fromStock > 0 and StockWhere(fromStock, OwnedOf(key)[4])
+    local where = fromStock > 0 and (StockWhere(fromStock, key))
     if fromStock > 0 and used > 0 then
         return string_format("%s %s from %s and %s on the AH up to %s", Count(fromStock), name, where, Count(used), M(trial.top[key]))
     elseif fromStock > 0 then
@@ -3178,7 +3244,9 @@ end
 -- each on the AH since the plan was made (FM.BoughtSince, the purchase log, shared out over the plan's picks in their
 -- order: BoughtFor), "buy 31 more Heavy Leather up to 2s 75c"; vendor purchases and tools as planned. nil while nothing
 -- was bought since (the step as planned); "bought the materials" and true when nothing is left to buy at the AH or a
--- vendor. A purchase is in your mail until you take it out: a plan made again counts it only then, this step at once
+-- vendor. A purchase is in your mail until you take it out: this step counts it at once, and a plan made again holds
+-- it from then on (FRV-309: its take step names it, and the new plan's purchases since start after it: no unit counts
+-- twice)
 function FM.PickBuyStep(pick)
     if type(pick) ~= "table" or type(pick.purchases) ~= "table" or type(pick.planAt) ~= "number" then return nil end
     local list, changed = {}, false
@@ -4093,6 +4161,7 @@ function FM.ComputePicks(out, ctx, done)
                     .. "of the gold, as if the plan did not exist; it can take the place of a plan pick.", GREY })
                 p.outNotes = ok and note and 2 or 1
                 if p.useStep and p.trial and p.steps then p.steps[p.useStep] = UseStep(p.trial, true) or p.steps[p.useStep] end
+                if p.takeStep and p.trial and p.steps then p.steps[p.takeStep] = UseStep(p.trial, true, true) or p.steps[p.takeStep] end
             end
         end
         -- your set picks out of scope keep their places there (FRV-188): they take nothing of the plan
@@ -4103,6 +4172,7 @@ function FM.ComputePicks(out, ctx, done)
                 .. "does not change the plan.", GREY })
             p.outNotes = 1
             if p.useStep and p.trial and p.steps then p.steps[p.useStep] = UseStep(p.trial, true) or p.steps[p.useStep] end
+            if p.takeStep and p.trial and p.steps then p.steps[p.takeStep] = UseStep(p.trial, true, true) or p.steps[p.takeStep] end
         end
         local picks = {}
         for _, p in ipairs(plan) do picks[#picks + 1] = p end
@@ -4286,6 +4356,7 @@ function FM.RemakeExtra(out, ctx, key, e)
         if e and not p.amountEdit then return nil, "nothing more of it can be made or bought now" end
         p.rate = Rate(p)
         if p.useStep and p.trial and p.steps then p.steps[p.useStep] = UseStep(p.trial, true) or p.steps[p.useStep] end
+        if p.takeStep and p.trial and p.steps then p.steps[p.takeStep] = UseStep(p.trial, true, true) or p.steps[p.takeStep] end
         p.extra = true
         if e then
             ShowSet(p, c)

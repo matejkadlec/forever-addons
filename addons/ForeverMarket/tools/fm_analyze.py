@@ -494,6 +494,27 @@ class Market:
                         'sold': sold, 'soldVal': sold_val, 'amb': amb, 'gap': gap})
         return out
 
+    def months(self, key):
+        """The item's monthly rollups (daily rollups older than 60 days): 'M<month>,days,sumDay,low,scans,n,sumQty'
+        and, on a month line written from 1.90 on (FRV-317), ',sold,soldVal,soldDays'. Without those fields, or with no
+        measured day (soldDays 0), the month's demand is not known: 'sold' and 'soldVal' are None, never 0."""
+        item = self.items.get(str(key)) or {}
+        out = []
+        for raw in (item.get('m') or '').split(';'):
+            f = raw.split(',')
+            if len(f) < 7 or not f[0].startswith('M'):
+                continue
+            month = b36(f[0][1:])
+            days, sum_day, low, scans, n, sum_qty = (b36(x) for x in f[1:7])
+            sold, sold_val, sold_days = (b36(x) for x in f[7:10]) if len(f) >= 10 else (None, None, None)
+            known = sold is not None and sold_val is not None and bool(sold_days)
+            out.append({'month': month, 'year': 2026 + month // 12, 'mon': month % 12 + 1, 'days': days or 0,
+                        'avg': sum_day / days if days and sum_day else None, 'low': low, 'scans': scans or 0,
+                        'n': n or 0, 'avgQty': sum_qty / n if n and sum_qty else 0,
+                        'sold': sold if known else None, 'soldVal': sold_val if known else None,
+                        'soldDays': sold_days if known else None})
+        return out
+
     def searches(self, key):
         """The item's AH search records. One of an item search ('i') from before the AddOn's repair of FRV-276 (all
         of them in data an older build saved) divided a grouped row's price by its count: its ladder keeps only the
@@ -841,6 +862,14 @@ def cmd_item(m, args):
             for d in roll:
                 print('  %s  min %s avg %s  qty~%d  sold %d (+%d?)' % (time.strftime('%d.%m.', time.gmtime(d['date'])),
                       money(d['minMin']), money(d['avgMin']), d['avgQty'], d['sold'], d['amb']))
+        months = m.months(key)[-12:]
+        if months:
+            print('Monthly (older than 60 days):')
+            for mo in months:
+                demand = ('sold %d for %s on %d measured days' % (mo['sold'], money(mo['soldVal']), mo['soldDays'])
+                          if mo['sold'] is not None else 'sold not known')
+                print('  %02d.%d  low %s avg %s  %d days  qty~%d  %s' % (mo['mon'], mo['year'], money(mo['low']),
+                      money(mo['avg']), mo['days'], mo['avgQty'], demand))
         hist = m.auctionator().get(key)
         if hist and args.history:
             day0 = auctionator_day0()
