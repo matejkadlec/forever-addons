@@ -22,11 +22,17 @@ local _, FM = ...
 --                     new sale whose row takes the place of a row of the same units and price whose mail went out
 --                     has that row's nth: the same line is the same sale only with a mail time within 2 minutes)
 --                     opart ,key,qtySold,buyout,auctionID (part of a commodity auction bought)
+--                     ocancel (1.88, FRV-51) also comes at once when the AH says an auction was cancelled
+--                     (AUCTION_CANCELED): prev = the list that had it, or its post's time; the auction leaves that list
 --                     ogone = vanished while you were away and could have expired: the mail tells which
 --                     (oexpire in data from before 1.2.0 meant the same as ogone)
 --                     buyout is the unit price for commodities, the auction's buyout for items (an osold line
 --                     written from a sold row before 1.38 holds the sale's total instead, FRV-106)
 --              mail:  mexpired | mcancelled ,itemName
+--              notification (1.88.1, FRV-51): nsold | nexpired ,itemName,auctionID,second  the AH's own word that one
+--                     of your auctions sold or expired (AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION, at the AH or anywhere
+--                     else while you are online; the client writes its chat line itself, no CHAT_MSG_SYSTEM comes);
+--                     auctionID empty when the event gives none; second (1.88.2) = the seconds into the stamp's minute
 -- R.invoices "t,char,type,itemName,player,qty,bid,buyout,deposit,ahCut,read"  (t = when the mail was sent,
 --            read = when you read it, from 1.15.13; the Profit tab books the money then)
 --            on Forever "bid" is the money of the sale (total) and "buyout" holds the quantity for
@@ -40,7 +46,10 @@ local _, FM = ...
 --            C_AuctionHouse.HasFullOwnedAuctionResults said of the list: 1 complete, 0 taken as it was after 5 s of
 --            no, nil the client cannot tell. Every sold row the list before did not have (by auction ID, units and
 --            price; of that list only the rows whose seconds left reach past the gap between the two, FRV-118) is one
---            osold line marked "s"; the running row's fall beyond the units of those rows is an opart
+--            osold line marked "s"; the running row's fall beyond the units of those rows is an opart. bonus (1.88.1,
+--            FRV-51) = "aid=bonusKey,..." the "of the ..." of each auction whose link was loaded (FM.GearBonusKey of
+--            FM.GearVariant, "" for none): the Auctions tab tells a gear variant's Undercut by it
+-- R.mailVisit[char] (1.88.1, FRV-51) = when the character last opened a mailbox: AH mail that came before is taken
 
 local Enc, Dec = FM.Enc, FM.Dec
 local math_floor = math.floor
@@ -379,6 +388,7 @@ local function SnapshotOwned(full)
     local now = FM.Now()
     local stamp = FM.Stamp(now)
     local entries = {}
+    local bonus = {} -- "aid=bonusKey" of each auction whose link is loaded (its "of the ...", FRV-51)
     local current, currentSold = {}, {}
     for i = 1, n do
         local info = ah.GetOwnedAuctionInfo(i)
@@ -405,6 +415,11 @@ local function SnapshotOwned(full)
                 if status == "s" then currentSold[#currentSold + 1] = entry end
                 if not current[aid] or (current[aid].status == "s" and status ~= "s") then current[aid] = entry end
                 entries[#entries + 1] = table_concat({ aid, key, entry.qty, entry.buyout, status, Enc(entry.left) }, ":")
+                -- the auction's variant ("of the Owl"): a link whose name is empty (not loaded yet) tells nothing
+                local link = info.itemLink
+                if status ~= "s" and type(link) == "string" and not FM.IsSecret(link) and not FM.LinkNameless(link) then
+                    bonus[#bonus + 1] = aid .. "=" .. FM.GearBonusKey(FM.GearVariant(link))
+                end
             end
         end
     end
@@ -475,7 +490,7 @@ local function SnapshotOwned(full)
             end
         end
     end
-    r.owned[char] = { t = now, list = table_concat(entries, ","), v = 2, full = full }
+    r.owned[char] = { t = now, list = table_concat(entries, ","), v = 2, full = full, bonus = table_concat(bonus, ",") }
     FM.listingsVersion = (FM.listingsVersion or 0) + 1 -- the picks plan again (FM.EnsureTrade)
     if FM.AuctionsChanged then FM.AuctionsChanged() end -- and the Auctions tab shows the read (FRV-136)
 end
@@ -561,6 +576,85 @@ FM.On("AUCTION_HOUSE_AUCTION_CREATED", function()
         -- the last of a row of posts asks once
         if mine == postsSettle then QueryOwned(thisVisit) end
     end)
+end)
+
+-- An auction cancelled at the AH (FRV-51: the Auctions tab's Cancel, or Blizzard's own): it leaves the last list of
+-- your auctions at once and its cancel is logged (ocancel, as a read logs one), so no later read takes it for sold or
+-- gone, also when the AH closes before the next read or after a /reload. Only its running row goes: the sold rows of
+-- a stack sold in parts stay until their mail. An auction posted since the list is logged from its post
+FM.On("AUCTION_CANCELED", function(auctionID)
+    if type(auctionID) ~= "number" or FM.IsSecret(auctionID) then return end
+    local r = FM.R()
+    local char = FM.PlayerName()
+    local aid = Enc(auctionID)
+    local stamp = FM.Stamp(FM.Now())
+    local line
+    local snap = r.owned[char]
+    if type(snap) == "table" and type(snap.list) == "string" then
+        local kept = {}
+        for _, entry in ipairs(FM.Split(snap.list, ",")) do
+            local f = FM.Split(entry, ":")
+            local n = #f
+            -- aid:key:qty:buyout:status:left, read from the end (ParseOwned)
+            if not line and n >= 6 and f[1] == aid and f[n - 1] ~= "s" then
+                line = { stamp, char, "ocancel", table_concat(f, ":", 2, n - 4), f[n - 3], f[n - 2], aid, FM.Stamp(snap.t) }
+            else
+                kept[#kept + 1] = entry
+            end
+        end
+        if line then snap.list = table_concat(kept, ",") end
+    end
+    if not line and type(r.posts) == "table" then
+        -- t,char,key,qty,unit,duration,kind,auctionID: a commodity post is one auction of its units, an item post's
+        -- auction holds one unit
+        for i = #r.posts, 1, -1 do
+            local f = FM.Split(r.posts[i], ",")
+            if f[2] == char and f[8] == aid then
+                line = { stamp, char, "ocancel", f[3], f[7] == "c" and f[4] or Enc(1), f[5], aid, f[1] }
+                break
+            end
+        end
+    end
+    if not line then return end
+    FM.Log("events", table_concat(line, ","), FM.LIMITS.eventsMax)
+    FM.listingsVersion = (FM.listingsVersion or 0) + 1 -- the picks plan again (FM.EnsureTrade)
+    if FM.AuctionsChanged then FM.AuctionsChanged() end -- the row leaves the Auctions tab (FRV-136)
+end)
+
+-- The AH's word that one of your auctions sold or expired (FRV-51): AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION(
+-- notification, text, auctionID), at the AH or anywhere else while you are online. Blizzard's handler writes the chat
+-- line ("A buyer has been found for your auction of ...") into the chat frame itself, so CHAT_MSG_SYSTEM never brings it
+-- (no sold or expired chat line in the maintainer's log). Logged as nsold / nexpired with the auction's ID (empty when
+-- the event gives none) for the Auctions tab (ui/Auctions.lua); at the AH the list of your auctions is read again a
+-- moment later, so the tab shows what the AH lists. The event is documented on the forever branch
+-- (AuctionHouseDocumentation.lua, auctionID Nilable); what it carries on Forever is not yet verified in game
+local NOTE_READ_DELAY = 2 -- seconds after a notification at the AH before the list of your auctions is read again
+local noteRead = false
+FM.On("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", function(notification, text, auctionID)
+    local kinds = Enum and Enum.AuctionHouseNotification
+    if not (FM.realm and kinds) or type(notification) ~= "number" or FM.IsSecret(notification) then return end
+    local kind = (notification == kinds.AuctionSold and "nsold") or (notification == kinds.AuctionExpired and "nexpired")
+    if not kind then return end
+    local name = ""
+    if type(text) == "string" and not FM.IsSecret(text) then
+        -- the item Blizzard formats into ERR_AUCTION_SOLD_S / ERR_AUCTION_EXPIRED_S: a link's name, else the text
+        name = Clean(text:match("|h%[(.-)%]|h") or text)
+    end
+    local aid = (type(auctionID) == "number" and not FM.IsSecret(auctionID)) and Enc(auctionID) or ""
+    -- the seconds into the stamp's minute: the Auctions tab tells a notification from a read of the same minute
+    local now = FM.Now()
+    local stamp = FM.Stamp(now)
+    local second = Enc(math.max(0, now - (FM.Unstamp(stamp) or now)))
+    FM.Log("events", table_concat({ stamp, FM.PlayerName(), kind, name, aid, second }, ","), FM.LIMITS.eventsMax)
+    if FM.AuctionsChanged then FM.AuctionsChanged() end -- the row turns Sold or Expired (FRV-51)
+    if FM.ahOpen and not noteRead then
+        noteRead = true
+        local thisVisit = visit
+        C_Timer.After(NOTE_READ_DELAY, function()
+            noteRead = false
+            QueryOwned(thisVisit)
+        end)
+    end
 end)
 
 -- When an auction of a list read at listT ends. The client may hand an owned auction out without its seconds
@@ -1321,6 +1415,12 @@ end
 FM.On("PLAYER_LOGIN", HookMailbox)
 FM.On("MAIL_SHOW", function()
     mailOpen, mailListed = true, false
+    -- the AH mail that came before this visit is in your hands from now on: the Auctions tab lists sold and expired
+    -- auctions until then (FRV-51)
+    local r = FM.R()
+    if type(r.mailVisit) ~= "table" then r.mailVisit = {} end
+    r.mailVisit[FM.PlayerName()] = FM.Now()
+    if FM.AuctionsChanged then FM.AuctionsChanged() end
     watch = {}
     -- the list the client still holds from the visit before, if any: a new one comes with MAIL_INBOX_UPDATE
     local ok, err = pcall(function()

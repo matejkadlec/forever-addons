@@ -621,7 +621,7 @@ TABS[#TABS + 1] = { id = "sell", label = "Sell", columns = FM.SELL_COLUMNS, sell
     defaultSort = { { 6, true } } } -- You get, largest first
 -- your auctions of this character: running, sold and ended ones with Undercut and Ahead (FRV-136, ui/Auctions.lua)
 TABS[#TABS + 1] = { id = "auctions", label = "Auctions", columns = FM.AUCTIONS_COLUMNS, auctions = true, group = 3,
-    defaultSort = { { 2, false } } } -- Time left: ended ones first, then the soonest end
+    defaultSort = { { 2, true } }, sortVersion = 2 } -- Time left: running ones first, the longest first, then the ended ones
 TABS[#TABS + 1] = { id = "learn", label = "Learn", columns = LEARN_COLUMNS, data = "learn", learn = true, group = 4,
     profColumn = true, defaultSort = { { 5, true }, { 2, false } } } -- profit now, then the lowest skill
 TABS[#TABS + 1] = { id = "farm", label = "Farm", columns = FARM_COLUMNS, farm = true, group = 4 }
@@ -738,6 +738,9 @@ local function SortState(tab)
     if type(state) == "table" and state.col and not state.list then
         state = { list = { { col = state.col, desc = state.desc } } } -- saved before 1.11
     end
+    -- a tab whose default sort changed drops a sort saved before (the Auctions tab's Time left, longest first, FRV-51):
+    -- once, the sort saved after carries the tab's sortVersion
+    if type(state) == "table" and tab.sortVersion and state.v ~= tab.sortVersion then state = nil end
     local sig = ColumnSig(tab)
     -- the same columns in another order (Picks' Conf. moved last, FRV-100) or with new ones between them (Picks' Amount,
     -- FRV-154): the saved sort follows its columns, as long as every column it was saved with is still there
@@ -773,6 +776,7 @@ local function SortState(tab)
         if #state.list == 0 then state.list[1] = { col = 1, desc = DefaultDesc(tab.columns[1]) } end
     end
     state.sig = sig
+    state.v = tab.sortVersion
     s.tableSort[tab.id] = state
     return state
 end
@@ -2360,9 +2364,11 @@ local function ColumnX(columns, index)
 end
 
 -- Picks: its budget row (FRV-95) and its summary line take the header's place, the header and the list move down two
--- rows (Flip and Upgrades: their age line when the listings are old, view.stale: one row)
+-- rows (Flip and Upgrades: their age line when the listings are old, view.stale: one row; Auctions: the bar of
+-- Undercut scan and Cancel undercut, one row, FRV-51)
 local function ListShift(tab)
     if tab.picks then return 2 * ROW_H end
+    if tab.auctions then return ROW_H end
     return ((tab.id == "flips" or tab.upgrades) and view.stale) and ROW_H or 0
 end
 
@@ -2991,6 +2997,7 @@ local function RenderGraph(tab)
     if FM.UpgradesShowFilters then FM.UpgradesShowFilters(frame, false) end
     if FM.DatabaseShowFilters then FM.DatabaseShowFilters(frame, false) end
     if FM.SellShowBar then FM.SellShowBar(frame, false) end
+    if FM.AuctionsShowBar then FM.AuctionsShowBar(frame, false) end
     if FM.TableViewShow then FM.TableViewShow(frame, nil) end
     if FM.FiltersDialogSync then FM.FiltersDialogSync(nil) end
     TAB_STRIP.Select(frame)
@@ -3125,6 +3132,8 @@ Render = function()
             button:Hide()
         end
         AmountShow(button.amount, amountRow)
+        -- a running auction's ban icon (FRV-51, ui/AuctionsCancel.lua), on the Auctions tab only
+        if FM.AuctionsShowRowButton then FM.AuctionsShowRowButton(button, tab.auctions and button.row or nil) end
         local status = button.status
         status.kind = statusKind
         status.warn:SetShown(statusKind == "warn")
@@ -3188,6 +3197,8 @@ Render = function()
     if FM.DatabaseShowFilters then FM.DatabaseShowFilters(frame, tab.database and true or false) end
     -- Sell: the post bar under its list (FRV-50, ui/Sell.lua)
     if FM.SellShowBar then FM.SellShowBar(frame, tab.sell) end
+    -- Auctions: Undercut scan and Cancel undercut above its header (FRV-51, ui/AuctionsCancel.lua)
+    if FM.AuctionsShowBar then FM.AuctionsShowBar(frame, tab.auctions) end
     -- Favorites and Ignored: the Marketplace / Gear dropdown left of Refresh (FRV-207)
     if FM.TableViewShow then FM.TableViewShow(frame, tab) end
     LayoutFilters(frame)
@@ -3239,6 +3250,9 @@ Render = function()
 end
 
 function FM.RefreshTable()
+    -- after a click on a ban icon the Auctions tab keeps its rows under the pointer; it draws when the pointer leaves
+    -- the list (FRV-51, ui/AuctionsCancel.lua)
+    if FM.AuctionsHold and FM.AuctionsHold() then return end
     rowsCache = nil
     if frame and frame:IsShown() then Render() end
     -- new data or a new Min. price: the price graph follows (it draws again only when something changed)
@@ -3900,6 +3914,8 @@ local function CreateTable()
     if FM.TableViewCreate then FM.TableViewCreate(f) end
     -- Sell: the post bar in the last two rows of the list (FRV-50, ui/Sell.lua)
     if FM.SellCreateBar then FM.SellCreateBar(f, { x = 14, y = TOP - (ROWS - 2) * ROW_H - 2, w = W - 28 }) end
+    -- Auctions: Undercut scan and Cancel undercut in the line above its header (FRV-51, ui/AuctionsCancel.lua)
+    if FM.AuctionsCreateBar then FM.AuctionsCreateBar(f, { x = 14, y = LINE_Y, w = W - 28 }) end
     FM.TableTipHook(refresh, function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine("Refresh")
@@ -4100,6 +4116,8 @@ local function CreateTable()
         end
         FM.TableTip(b, ShowRowTooltip, "hover") -- a row: on hover (FRV-186), its Amount input below only with Shift
         b:SetScript("OnClick", OnRowClick)
+        -- a running auction's ban icon (FRV-51, ui/AuctionsCancel.lua), shown by Render on the Auctions tab
+        if FM.AuctionsCreateRowButton then FM.AuctionsCreateRowButton(b) end
         b:EnableMouseWheel(true)
         b:SetScript("OnMouseWheel", function(_, delta) Scroll(delta) end)
         -- the Amount input of a pick (FRV-154): the budget row's number box, right-aligned, shown by Render on the

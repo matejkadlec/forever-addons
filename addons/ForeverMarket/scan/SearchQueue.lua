@@ -9,7 +9,8 @@ local _, FM = ...
 -- sniped: their lists follow every search result (FM.SnipePageInTheWay, scan/Sniper.lua); a search of an item sold per
 -- auction also waits while Blizzard shows an item's Buy or Sell page.
 --   * the sniper asks from its own tick while it snipes; its searches come first
---   * the Sell tab asks for one item with FM.SearchRequest (the newest request replaces an older one): it goes out from
+--   * the Sell tab and Undercut scan (ui/AuctionsCancel.lua, only while no request waits) ask for one item with
+--     FM.SearchRequest (the newest request replaces an older one): it goes out from
 --     this file's tick while the sniper does not snipe, and while it snipes in the sniper's next slot once the sniper has
 --     nothing to search or the request has waited REQUEST_WAIT seconds (FM.SearchRequestTurn), so a price is never more
 --     than a few seconds away
@@ -166,6 +167,12 @@ function FM.SearchRequest(key, kind)
     if not Q.ticker and C_Timer and C_Timer.NewTicker then Q.ticker = C_Timer.NewTicker(TICK, SafeTick) end
     SafeTick()
     return true
+end
+
+-- Whether a request waits to go out: Undercut scan (ui/AuctionsCancel.lua) asks only while none does, so it never
+-- replaces the Sell tab's
+function FM.SearchRequestWaiting()
+    return Q.request ~= nil
 end
 
 -- The key of the request that waits, and whether a search for the Sell tab is on its way (the post bar's words)
