@@ -10,6 +10,9 @@
 --     against each other, an inner tab edge hidden (alpha 0) with the tiled middle run to the button's edge, a thin line
 --     in the group's color where two of them meet; 3 + 14 px between two groups; a hidden tab is left out (its group's
 --     tabs shown join, the first and last of them take the outer edges), and a group with no tab shown has no gap either
+--   * the selected tab is as high as its group (FRV-334): the normal pieces, never the taller active art, its label on
+--     the others' line, and the template's hover highlight drawn all the time in its group's color; an unselected tab's
+--     highlight shows on hover only, in white
 --   * while the row is wider than the window, first the group gaps narrow (down to 4), then every tab's padding (down
 --     to -8); a label is never shortened and no second row starts
 --   * Settings > Tabs (settings.tableTabs[id] = false): every tab on by default; Sell and Auctions show only while the
@@ -383,4 +386,60 @@ H.test("tabs: a group's tabs are one piece, inner edges hidden, a line where two
     strip.Layout(f)
     H.same({ f.Tabs[2].Left.alpha, f.Tabs[2].LeftHighlight.alpha, f.Tabs[2].joinLine.shown }, { 1, 0.4, false },
         "its line hidden, its left edge back at the template's alpha (its hover 0.4, not 1)")
+end)
+
+H.test("tabs: the selected tab keeps its group's height, lit in its group's color; the others lit on hover only", function()
+    local FM, env = Load()
+    local strip = FM.TableTabStrip
+    local f = WithArt(Tabs(env, TODAY, TODAY_GROUPS, 6, 30))
+    f.tabs = {}
+    for i, tab in ipairs(f.Tabs) do
+        tab.group, tab.tabId = TODAY_GROUPS[i], FM.TableTabs[i].id
+        function tab:GetID() return i end
+        tab.MiddleHighlight = Art(0.4)
+        for _, key in ipairs({ "Left", "Middle", "Right", "LeftActive", "MiddleActive", "RightActive",
+            "LeftHighlight", "MiddleHighlight", "RightHighlight" }) do
+            local t = tab[key]
+            function t:Show() self.shown = true end
+            function t:Hide() self.shown = false end
+            function t:SetDrawLayer(layer) self.layer = layer end
+            function t:SetVertexColor(r, g, b) self.vertex = { r, g, b } end
+        end
+        f.tabs[tab.tabId] = tab
+    end
+    strip.Layout(f)
+    -- Blizzard's PanelTemplates_SetTab (SharedUIPanelTemplates.lua on forever): SelectTab shows the taller active art
+    -- instead of the normal pieces, DeselectTab the other way round
+    env.PanelTemplates_SetTab = function(frame, id)
+        for i, tab in ipairs(frame.Tabs) do
+            for _, key in ipairs({ "Left", "Middle", "Right" }) do tab[key].shown = i ~= id end
+            for _, key in ipairs({ "LeftActive", "MiddleActive", "RightActive" }) do tab[key].shown = i == id end
+        end
+    end
+    local function Layers(tab)
+        return { tab.LeftHighlight.layer, tab.MiddleHighlight.layer, tab.RightHighlight.layer }
+    end
+    FM.TableSelectTab("latest") -- Craft, inside the Market group
+    strip.Select(f)
+    local craft, flip = f.Tabs[2], f.Tabs[3]
+    H.same({ craft.Left.shown, craft.Middle.shown, craft.Right.shown }, { true, true, true },
+        "the selected tab: the normal pieces, as high as the rest of its group")
+    H.same({ craft.LeftActive.shown, craft.MiddleActive.shown, craft.RightActive.shown }, { false, false, false },
+        "never the taller active art")
+    H.same(Layers(craft), { "ARTWORK", "ARTWORK", "ARTWORK" }, "its highlight drawn all the time")
+    local gold = FM.TableTabGroups()[1].color
+    H.same(craft.MiddleHighlight.vertex, { gold[1], gold[2], gold[3] }, "in its group's color")
+    H.same({ craft.Left.alpha, craft.LeftHighlight.alpha, craft.Right.alpha, craft.RightHighlight.alpha }, { 0, 0, 0, 0 },
+        "its inner edges stay hidden (Join)")
+    H.same({ Layers(flip), flip.MiddleHighlight.vertex, flip.Middle.shown }, { { "HIGHLIGHT", "HIGHLIGHT", "HIGHLIGHT" },
+        { 1, 1, 1 }, true }, "an unselected tab: its normal pieces, lit in white on hover only")
+    -- the selection moves to Flip, the group's last: Craft's highlight back on hover only
+    FM.TableSelectTab("flips")
+    strip.Select(f)
+    H.same({ Layers(craft), craft.MiddleHighlight.vertex }, { { "HIGHLIGHT", "HIGHLIGHT", "HIGHLIGHT" }, { 1, 1, 1 } },
+        "Craft: lit on hover only again, in white")
+    H.same({ flip.Right.shown, flip.RightActive.shown, flip.Right.alpha, flip.RightHighlight.alpha, flip.MiddleHighlight.layer },
+        { true, false, 1, 0.4, "ARTWORK" }, "Flip: its outer edge, its highlight at the template's 0.4, drawn all the time")
+    local src = assert(io.open("addons/ForeverMarket/ui/Table.lua", "r")):read("*a")
+    H.eq(src:find("b.selectedTextY = 2", 1, true) ~= nil, true, "the selected label on the others' line (DeselectTab's 2, not -3)")
 end)

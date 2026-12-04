@@ -863,12 +863,36 @@ function TAB_STRIP.Join(b, first, last)
     end
 end
 
--- The tab shown is the selected one: brighter and joined to the window (PanelTemplates_SetTab); Items also with a list
+-- The tab shown is the selected one (PanelTemplates_SetTab), lit and as high as its group (Flat); Items also with a list
 -- and in a Gear view (view.tab stays "database")
 function TAB_STRIP.Select(f)
     local b = f.tabs[view.tab]
     local id = b and b:GetID()
     if id and PanelTemplates_SetTab then PanelTemplates_SetTab(f, id) end
+    for _, tab in ipairs(f.Tabs or {}) do TAB_STRIP.Flat(tab, tab == b) end
+end
+
+-- The selected tab stays inside its group (FRV-334): PanelTemplates_SelectTab swaps in the taller active art
+-- (LeftActive, MiddleActive, RightActive) and drops the label 3 px, so it stuck out of the joined group. Here it keeps
+-- the normal pieces (their tint, Paint, and their edges, Join) with the active ones hidden, and the template's own
+-- hover highlight (its Highlight pieces) drawn all the time in its group's color: moved from the HIGHLIGHT layer, which
+-- shows only under the mouse, to ARTWORK. An unselected tab's highlight goes back to HIGHLIGHT in white. Its label stays
+-- on the others' line: b.selectedTextY, set when the tab is made
+function TAB_STRIP.Flat(b, selected)
+    if selected then
+        for _, key in ipairs({ "LeftActive", "MiddleActive", "RightActive" }) do
+            if b[key] and b[key].Hide then b[key]:Hide() end
+        end
+        for _, key in ipairs({ "Left", "Middle", "Right" }) do
+            if b[key] and b[key].Show then b[key]:Show() end
+        end
+    end
+    local c = (selected and TAB_STRIP.Color(b.group)) or { 1, 1, 1 }
+    for _, key in ipairs({ "LeftHighlight", "MiddleHighlight", "RightHighlight" }) do
+        local t = b[key]
+        if t and t.SetDrawLayer then t:SetDrawLayer(selected and "ARTWORK" or "HIGHLIGHT") end
+        if t and t.SetVertexColor then t:SetVertexColor(c[1], c[2], c[3]) end
+    end
 end
 
 -- Shows the tabs FM.TableTabVisible names and hides the others; lays the strip out again when the tabs shown or a
@@ -889,8 +913,8 @@ function TAB_STRIP.Refresh(f)
 end
 
 -- The group's color on a tab (FRV-329): its label in that color while not selected (the selected tab's label is the
--- template's white, GameFontHighlightSmall, as the hover's), its unselected art tinted toward it; one font object per
--- group, copied from the template's GameFontNormalSmall
+-- template's white, GameFontHighlightSmall, as the hover's), its art (Left, Middle, Right, which the selected tab keeps
+-- too, Flat) tinted toward it; one font object per group, copied from the template's GameFontNormalSmall
 function TAB_STRIP.Paint(b, groupId)
     local color = TAB_STRIP.Color(groupId)
     if not color then return end
@@ -3895,8 +3919,9 @@ local function CreateTable()
     f.status:SetJustifyH("RIGHT")
 
     -- Blizzard's tabs at the bottom edge (FRV-25; until 1.71 tinted panel buttons in a row under the title bar, the
-    -- tab shown greyed out like a disabled button): the tab shown is brighter and joined to the window, the others
-    -- darker and lit on hover; each as wide as its text. The template puts each into f.Tabs (parentArray "Tabs")
+    -- tab shown greyed out like a disabled button): the tab shown lit all the time in its group's color, as high as the
+    -- others (FRV-334, TAB_STRIP.Flat), the others lit on hover; each as wide as its text. The template puts each into
+    -- f.Tabs (parentArray "Tabs")
     f.tabs = {}
     for i, t in ipairs(TABS) do
         local b = CreateFrame("Button", nil, f, "PanelTabButtonTemplate")
@@ -3907,6 +3932,9 @@ local function CreateTable()
         b:SetID(i)
         b:SetText(t.label)
         b.group, b.tabId = t.group, t.id
+        -- selected, its label on the unselected line (PanelTemplates_SelectTab's own offset, -3, fits only the taller
+        -- active art, which TAB_STRIP.Flat hides; DeselectTab's is 2)
+        b.selectedTextY = 2
         TAB_STRIP.Paint(b, t.group) -- its group's color (FRV-329)
         b:SetScript("OnClick", function()
             if PlaySound and SOUNDKIT then PlaySound(SOUNDKIT.IG_CHARACTER_INFO_TAB) end
