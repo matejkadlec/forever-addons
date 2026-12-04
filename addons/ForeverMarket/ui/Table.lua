@@ -541,10 +541,15 @@ end
 local function WhereCell(r)
     local route = r.route
     if not route then return GREY .. "-|r" end
-    if route.kind == "ah" then return GREY .. "Pattern on the AH|r" end
+    -- the standing this way asks for while you lack it, in red (FRV-325): "needs Honored with Timbermaw Hold (you are
+    -- Friendly)"
+    local locked = FM.RouteRepLocked and r.craft and FM.RouteRepLocked(r.craft, route)
+    local lockText = locked and (GREY .. ", |r" .. RED .. "needs " .. FM.RepNeedText(locked) .. "|r") or ""
+    if route.kind == "ah" then return GREY .. "Pattern on the AH|r" .. lockText end
     -- a vendor QuestieDB names that you have not opened yet (FRV-199): its price comes with your visit
-    return GREY .. NoCoords(route.where) .. (route.unvisited and ", not visited yet" or "") .. "|r"
+    return GREY .. NoCoords(route.where) .. (route.unvisited and ", not visited yet" or "") .. "|r" .. lockText
 end
+FM.TableWhereCell = WhereCell -- for the tests
 
 -- Crafts until the recipe has paid for itself at the profit per craft now (row.payback; from the last seen price of a
 -- pattern not on the AH now)
@@ -1250,6 +1255,11 @@ local function BuildRows(tab, lookup)
             if keep and filters and row.learned == false and row.craft then
                 local maxSkill = FM.RecipeLimits(filters, row.skillNow or row.craft.skillNow, nil)
                 if not FM.RecipeFits(row.craft, maxSkill, maxLevel) then keep = false end
+                -- "Over reputation level" (FRV-325): a recipe whose every way asks for a standing you lack; Craft lists it
+                -- only while checked (default off), Learn while its own one is checked (default on)
+                local overRep
+                if tab.learn then overRep = filters.learnOverRep else overRep = filters.overRep end
+                if keep and not overRep and FM.RepLocked and FM.RepLocked(row.craft) then keep = false end
             end
             -- only crafts can lose money: vendor and AH resell rows are profitable by design
             -- the settings panel's minimum profit per item; 0g 0s 0c is no minimum (FRV-86, the old "Any")
@@ -1422,12 +1432,16 @@ local function LearnLines(craft)
     local repShown = FM.RepLine(craft) ~= nil
     for i, route in ipairs(craft.learnAll or craft.learn or {}) do
         if i > 4 then break end
+        -- a way that asks for a standing you do not have names it in red (FRV-325): "needs Honored with Timbermaw Hold
+        -- (you are Friendly)"
+        local locked = FM.RouteRepLocked and FM.RouteRepLocked(craft, route)
+        local lockText = locked and (GREY .. ", |r" .. RED .. "needs " .. FM.RepNeedText(locked) .. "|r") or ""
         if route.kind == "ah" then
             local f = FM.LatestRecord(route.key)
             local price = f and FM.Dec(f[2])
             Line("Pattern on the AH", (price and ("from " .. Money(price)) or "?") ..
                 (route.req and (GREY .. string_format("  skill %d%s", route.req, route.est and " (estimated)" or "") .. "|r") or "")
-                .. RouteLevel(route))
+                .. RouteLevel(route) .. lockText)
         else
             local high = (route.req or 0) > (craft.skillNow or 0)
             -- a vendor not visited yet (FRV-199): no price until you open it, its skill maybe estimated
@@ -1437,8 +1451,8 @@ local function LearnLines(craft)
                 .. RouteLevel(route) .. GREY
             if route.unvisited then text = text .. ", not visited yet (QuestieDB)" end
             if route.limited then text = text .. ", limited stock" end
-            if route.rep and not repShown then text = text .. ", needs reputation" end
-            Line(route.kind == "trainer" and "Trainer" or "Vendor", text .. "|r")
+            if route.rep and not repShown and not locked then text = text .. ", needs reputation" end
+            Line(route.kind == "trainer" and "Trainer" or "Vendor", text .. "|r" .. lockText)
         end
     end
 end
@@ -1471,13 +1485,15 @@ end
 -- Timbermaw Hold - Exalted", ITEM_REQ_REPUTATION) with "(you have Honored)", red while you are below it; nil for none
 -- or not known yet (the pattern item not loaded: the next hover reads it)
 function FM.RepLine(craft)
-    local rep = FM.CraftRep and FM.CraftRep(craft)
+    -- a recipe over the reputation level names the requirement the filter does (FM.RepLocked, FRV-325)
+    local rep = (FM.RepLocked and FM.RepLocked(craft)) or (FM.CraftRep and FM.CraftRep(craft))
     if not rep then return nil end
     local fmt = ITEM_REQ_REPUTATION
     if type(fmt) ~= "string" or FM.IsSecret(fmt) or select(2, fmt:gsub("%%s", "")) ~= 2 or fmt:find("%%%d") then
         fmt = "Requires %s - %s"
     end
-    local have, hidden = FM.FactionStanding(rep.faction)
+    -- met: one rule with "Over reputation level" (FM.RepMet, FRV-325)
+    local met, have, hidden = FM.RepMet(rep)
     local you
     if have then
         you = "you have " .. FM.StandingName(have)
@@ -1486,7 +1502,6 @@ function FM.RepLine(craft)
     else
         you = "you have no standing yet"
     end
-    local met = have and have >= rep.standing or false
     return string_format(fmt, rep.faction, FM.StandingName(rep.standing)) .. " (" .. you .. ")", met
 end
 
@@ -3171,8 +3186,8 @@ local function SincePlan()
             break
         end
     end
-    -- your bags or bank changed since (FRV-98, FM.stockVersion in trade/Sources.lua): Refresh plans with them
-    if trade.pickStock and (FM.stockVersion or 0) ~= trade.pickStock then bits[#bits + 1] = "a change in your bags or bank" end
+    -- your bags, bank or mail changed since (FRV-98, FRV-309, FM.stockVersion in trade/Sources.lua): Refresh plans with them
+    if trade.pickStock and (FM.stockVersion or 0) ~= trade.pickStock then bits[#bits + 1] = "a change in your bags, bank or mail" end
     -- a recipe learned since (FRV-208, FM.recipesVersion in trade/Sources.lua)
     if trade.pickRecipes and (FM.recipesVersion or 0) ~= trade.pickRecipes then bits[#bits + 1] = "a recipe you learned" end
     if #bits == 0 then return nil end

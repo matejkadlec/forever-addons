@@ -1115,6 +1115,9 @@ local function SaveMailbox()
     if type(r.mailbox) ~= "table" then r.mailbox = {} end
     local char = FM.PlayerName()
     r.mailbox[char] = FM.Stamp() .. "|" .. Enc(money) .. "|" .. table_concat(parts, ",")
+    -- the second of this reading (the saved one keeps its minute): a purchase after it is still on its way (FM.InMail,
+    -- trade/Sources.lua, FRV-309)
+    FM.mailboxReadAt = FM.Now()
     -- mail from your other characters is in this reading now (or taken out of it), so it is no longer on its way;
     -- an inbox that holds more mail than it shows may not show it yet and keeps it counted
     local shown, total = GetInboxNumItems()

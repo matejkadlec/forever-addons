@@ -277,8 +277,11 @@ function FM.MonthYear(index)
 end
 
 -- Fold a daily rollup that leaves the daily list into the item's monthly rollups (item.m, for the price graph's
--- Monthly view): "M<month>,days,sumDay,low,scans,n,sumQty" = the days with a price of others, the sum of those
--- days' average price, the lowest such price, the scans that had one, all records and their units listed
+-- Monthly view): "M<month>,days,sumDay,low,scans,n,sumQty[,sold,soldVal,soldDays]" = the days with a price of others,
+-- the sum of those days' average price, the lowest such price, the scans that had one, all records and their units
+-- listed; then (1.90, FRV-317) the units that left the AH and their value, summed over every folded day, and the
+-- folded days whose departures a deep diff measured (gap > 0). A month line written before 1.90 had days folded
+-- without them, so it keeps no such fields for the days folded into it later either: its demand stays unknown
 local function AddToMonth(item, rollup)
     local f = FM.Split(rollup, ",")
     local day = Dec(string_sub(f[1], 2))
@@ -289,6 +292,8 @@ local function AddToMonth(item, rollup)
     local months = item.m or ""
     local before, last = SplitLast(months)
     local days, sumDay, low, scans, n, sumQty = 0, 0, nil, 0, 0, 0
+    -- a new month line counts the departures from its first day; nil = a line from before 1.90 (unknown)
+    local sold, soldVal, soldDays = 0, 0, 0
     local merge = false
     if last then
         local lf = FM.Split(last, ",")
@@ -296,6 +301,8 @@ local function AddToMonth(item, rollup)
             merge = true
             days, sumDay, low = Dec(lf[2]) or 0, Dec(lf[3]) or 0, Dec(lf[4])
             scans, n, sumQty = Dec(lf[5]) or 0, Dec(lf[6]) or 0, Dec(lf[7]) or 0
+            sold, soldVal, soldDays = Dec(lf[8]), Dec(lf[9]), Dec(lf[10])
+            if not (sold and soldVal and soldDays) then sold, soldVal, soldDays = nil, nil, nil end
         end
     end
 
@@ -308,7 +315,14 @@ local function AddToMonth(item, rollup)
     n = n + (Dec(f[2]) or 0)
     sumQty = sumQty + (Dec(f[6]) or 0)
 
-    local out = table_concat({ "M" .. Enc(month), Enc(days), Enc(sumDay), Enc(low), Enc(scans), Enc(n), Enc(sumQty) }, ",")
+    local fields = { "M" .. Enc(month), Enc(days), Enc(sumDay), Enc(low), Enc(scans), Enc(n), Enc(sumQty) }
+    if sold then
+        -- the day's sold units and value (fields 7 and 8 of the daily rollup), measured when its gap (10) is above 0
+        sold, soldVal = sold + (Dec(f[7]) or 0), soldVal + (Dec(f[8]) or 0)
+        if (Dec(f[10]) or 0) > 0 then soldDays = soldDays + 1 end
+        fields[8], fields[9], fields[10] = Enc(sold), Enc(soldVal), Enc(soldDays)
+    end
+    local out = table_concat(fields, ",")
     if merge then
         item.m = before .. out
     elseif months ~= "" then
