@@ -98,6 +98,10 @@ FM.DEFAULTS = {
     tableRarities = {},
     -- Settings > Tabs (FRV-330): the tabs set to false are hidden ({ [tabId] = false }); every tab shown by default
     tableTabs = {},
+    -- Settings > Tabs > Tab buttons (FRV-332): the tab buttons' size and their labels' font, "tiny", "small", "medium"
+    -- (today's look), "large" or "giant" (ui/Table.lua TAB_STRIP.sizes; a font too large for its tab is never drawn)
+    tableTabSize = "medium",
+    tableTabFont = "medium",
     -- Items (FRV-328): the list it shows, "all" (every item with prices), "watch", "favs" or "ignored"
     tableItemsList = "all",
     -- Favorites and Ignored (FRV-207): the view of each, "market" (Marketplace, their market table) or "gear" (Gear, their
@@ -410,8 +414,8 @@ FM.CHAR_SETTINGS = {
     -- Items (FRV-278), the Upgrades tab's rarities, slots, "Upgrade", "BIS" and "Owned" (FRV-244; its Level range and
     -- scale are the character's already, R.charInfo)
     tablePlace = true, tableProf = true, tableRarities = true,
-    -- Settings > Tabs: which tabs the marketplace shows (FRV-330)
-    tableTabs = true,
+    -- Settings > Tabs: which tabs the marketplace shows (FRV-330), their buttons' size and font (FRV-332)
+    tableTabs = true, tableTabSize = true, tableTabFont = true,
     upgradeRarities = true, upgradeSlots = true, upgradeBestPerSlot = true, upgradeOwned = true, upgradeOnly = true,
     -- the Profit tab's character dropdown (FRV-231)
     perfChar = true,

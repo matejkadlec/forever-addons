@@ -190,6 +190,7 @@ H.test("settings page: seven tabs, every setting of the page before FRV-255 on o
         watchMinUnits = "Watchlist > New watches", watchChangePct = "Watchlist > New watches",
         watchLiveCheck = "Watchlist > Live checks",
         tableTabs = "Tabs", -- FRV-330
+        tableTabSize = "Tabs > Tab buttons", tableTabFont = "Tabs > Tab buttons", -- FRV-332
     }
     for key, place in pairs(PLACES) do H.eq(keys[key], place, key) end
     for key in pairs(keys) do H.eq(PLACES[key] ~= nil, true, "no setting the list does not know: " .. key) end
@@ -560,4 +561,63 @@ H.test("settings page: Tabs greys every checkbox while the marketplace is off", 
     H.same({ TabCheckOf(made, "picks").enabled, TabCheckOf(made, "market", true).enabled }, { false, false }, "greyed")
     Click(CheckOf(made, "market"), true)
     H.same({ TabCheckOf(made, "picks").enabled, TabCheckOf(made, "market", true).enabled }, { true, true }, "clickable again")
+end)
+
+-- Tabs > Tab buttons (FRV-332): the radios of a dropdown, each { text, value, enabled, tip (a greyed one's reason),
+-- IsSelected, SetSelected }
+local function SizeRadios(env, dd)
+    local list = {}
+    dd.generator(dd, { CreateRadio = function(_, text, IsSelected, SetSelected, value)
+        local radio = { text = text, value = value, enabled = true, IsSelected = IsSelected, SetSelected = SetSelected }
+        function radio:SetEnabled(on) self.enabled = on and true or false end
+        function radio:SetTooltip(fn) self.tipFn = fn end
+        list[#list + 1] = radio
+        return radio
+    end })
+    for _, radio in ipairs(list) do
+        if radio.tipFn then
+            env.GameTooltip_SetTitle = function(_, text) radio.tip = text end
+            radio.tipFn({})
+        end
+    end
+    return list
+end
+
+local function RadioOf(list, value)
+    for _, radio in ipairs(list) do
+        if radio.value == value then return radio end
+    end
+    return nil
+end
+
+H.test("settings page: Tabs > Tab buttons, Tab size and Font size, what does not fit greyed with its reason", function()
+    local FM, made, _, env = Load(nil, true)
+    local refreshed = 0
+    FM.RefreshTable = function() refreshed = refreshed + 1 end
+    local size, font = DropdownOf(made, "tableTabSize"), DropdownOf(made, "tableTabFont")
+    H.eq(size ~= nil and font ~= nil, true, "both dropdowns")
+    local radios = SizeRadios(env, size)
+    local texts = {}
+    for i, radio in ipairs(radios) do texts[i] = radio.text end
+    H.eq(table.concat(texts, " "), "Tiny Small Medium Large Giant", "five steps")
+    H.same({ RadioOf(radios, "medium").IsSelected("medium"), RadioOf(radios, "large").IsSelected("large") }, { true, false },
+        "Medium selected")
+    local giant = RadioOf(radios, "giant")
+    H.eq(giant.enabled, false, "Giant greyed with all ten tabs on")
+    H.eq(giant.tip:find("Too wide for the window with the 10 tabs on above", 1, true) ~= nil, true, "its reason")
+    H.eq(RadioOf(radios, "large").enabled, true, "Large clickable")
+    for _, radio in ipairs(SizeRadios(env, font)) do H.eq(radio.enabled, true, radio.value .. ": every font on Medium tabs") end
+    -- Giant font, then Small tabs: the font steps down to Large, Giant greyed
+    RadioOf(SizeRadios(env, font), "giant").SetSelected("giant")
+    H.same({ FM.TableTabFont(), refreshed }, { "giant", 1 }, "the font picked, the marketplace follows")
+    RadioOf(SizeRadios(env, size), "small").SetSelected("small")
+    H.same({ FM.TableTabSize(), FM.TableTabFont(), refreshed }, { "small", "large", 2 }, "Small tabs: the font Large")
+    local fonts = SizeRadios(env, font)
+    H.same({ RadioOf(fonts, "large").IsSelected("large"), RadioOf(fonts, "giant").enabled, RadioOf(fonts, "giant").tip },
+        { true, false, "Too large for Small tabs" }, "the Font size dropdown shows it, Giant greyed with its reason")
+    -- the AH tabs off: Giant tabs fit
+    Click(TabCheckOf(made, "ah", true), false)
+    H.eq(RadioOf(SizeRadios(env, size), "giant").enabled, true, "eight tabs on: Giant clickable")
+    ButtonOf(made, "Defaults").scripts.OnClick()
+    H.same({ FM.TableTabSize(), FM.TableTabFont() }, { "medium", "medium" }, "Defaults: Medium and Medium")
 end)

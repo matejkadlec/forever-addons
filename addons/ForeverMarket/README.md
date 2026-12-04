@@ -525,7 +525,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   thin line in the group's color there; the group's first and last tab shown keep the outer edges; 3 + 14 px between
   two groups (3 px between all tabs until 1.89.1). The client measures every tab: while the row is wider than the window's 938 px,
   first the group gaps narrow (down to 4 px), then every tab's padding (down to -8): a label is never shortened and no
-  second row starts. The window's clamp to the screen holds the tabs too (`SetClampRectInsets`). A new tab is one entry
+  second row starts. The window's clamp to the screen holds the tabs too (`SetClampRectInsets`, as deep as the tab size makes them). A new tab is one entry
   in `TABS` (`ui/Table.lua`) with its group (the planned Invest tab, FRV-322, goes into Market).
   * **Settings > Tabs** (1.89, FRV-330; the settings page's Tabs tab): one group per group of the strip, in its color,
     with a checkbox for the whole group and one per tab; every tab is on by default and Defaults turns them all on
@@ -539,6 +539,17 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     Ctrl+Alt+click and a watch's chat link for Items) prints "<Tab> is hidden: Settings > Tabs" and opens nothing; a saved tab
     that is hidden, or Sell / Auctions with the AH closed, gives way to the first tab shown without changing what is
     saved, so Sell comes back with the AH
+  * **Settings > Tabs > Tab buttons** (1.91, FRV-332): **Tab size** and **Font size**, each Tiny, Small, Medium (the
+    default, the look until 1.90), Large or Giant, saved as `tableTabSize` / `tableTabFont` under the Settings scope
+    and applied at once. A tab size scales the whole tab (its art, height and padding: 75%, 85%, 100%, 115%, 130%), a
+    font size is the label's size on the screen (8, 9, 10, 12, 16 px). A font a tab size cannot hold is greyed with
+    "Too large for Small tabs": Tiny and Small tabs hold up to Large, the others every font. A smaller tab size steps
+    the font down to the largest it holds (Giant on Medium tabs, then Small tabs: Large), a larger one never raises it
+    again. The row of tabs has to fit the window: a tab size whose row, with the tabs checked above (Sell and Auctions
+    count, they show at the Auction House, so opening it never changes the size) at their narrowest and with the
+    largest font the size holds, is wider than the window is greyed with the reason (Giant with all ten tabs on);
+    turning a tab on that makes the chosen size too wide steps it down. Saved values that break a rule (an edit by
+    hand, the other scope) are drawn by the same rules
   * **Before 1.89** there were fourteen tabs in six groups without colors (mine Picks, Favorites, Watchlist, Ignored |
     what pays Craft, Vendor, Flip | selling Sell, Auctions | what next Learn, Farm, Upgrades | result Profit | look up
     Database). A saved tab of those opens its tab now: Vendor opens Flip, Favorites, Watchlist and Ignored open Items
@@ -728,7 +739,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
       filters**, whose dialog said where in its subtitle) and the Rarities of Picks, Craft, Flip and Learn
     * the Picks row: Picks, Invest and Profit with their % and amounts and their four checkboxes, Auto-refresh, Keep
       edits
-    * the tabs shown (Settings > Tabs, 1.89, FRV-330): a switch of the scope shows the other scope's tabs at once
+    * the tabs shown (Settings > Tabs, 1.89, FRV-330): a switch of the scope shows the other scope's tabs at once, and
+      their size and font (Tab buttons, 1.91, FRV-332)
     * the tabs' own filters: Continent and Zone, the profession dropdown, the Upgrades tab's Rarities, Slots, Upgrade,
       BIS and Owned (its Level and scale are the character's own anyway), the Profit tab's character
     * the settings panel's options that feed the plan and the tabs' rows: hide outliers, the minimum profit per item,
@@ -1802,7 +1814,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   marketplace and the sniper on again, the Settings scope kept; Settings' own "Restore All Defaults" does the same)
   and **Settings scope** (1.75, FRV-254, see Filters). Under it Blizzard's top tabs (`PanelTopTabButtonTemplate`, the
   macro window's); the tab used last comes back for the session, also through the gear and `/fm options`. On each tab
-  the options sit in groups, each a thin bordered box with a gold header, short labels and the explanation in the
+  the options sit in groups, each a thin bordered box with a gold header (1.91, FRV-331: the gap from the line under
+  the tabs to the first header is the gap from a header to its box, on every tab), short labels and the explanation in the
   tooltip; an option that depends on another is indented under it and greyed while it is off; a part that is off
   greys its controls on every tab. Percentages and hours are sliders with a value box (Blizzard's
   `MinimalSliderWithSteppersTemplate`, the Settings window's own; drag, the arrows or type into the box, Enter or a
@@ -1823,7 +1836,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     "Material price: average of the last [8] hours" (`tableMatRefHours`, 0 to 24) and "Buy a craftable material up to
     [2] % / s saved" (`tableTimePct`, 0 to 20)
   * **Tabs** (1.89, FRV-330): one group per group of the market table's tab strip, each with "All <group> tabs" and a
-    checkbox per tab (`tableTabs`; see Tabs, Settings > Tabs, at the top of this guide)
+    checkbox per tab (`tableTabs`; see Tabs, Settings > Tabs, at the top of this guide); under them *Tab buttons*
+    "Tab size" and "Font size" (`tableTabSize`, `tableTabFont`, 1.91, FRV-332; see Settings > Tabs > Tab buttons)
   * **Picks**: *Budget* "Allow a budget over your gold (up to 999%)" (`tablePicksOverGold`) and, under "When % and
     amount are both checked in the Picks row:", "Invest" (`tableInvestLogic`) and "Profit" (`tableProfitLogic`);
     *Plan size* "Dynamic picks count" (`tablePicksDynamic`), "Share of an item's C/24h per pick" (`tableCircPct`, 1 to
@@ -1841,7 +1855,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     open" (`watchLiveCheck`, on, FRV-151: needs the marketplace and the sniper on). Greyed while the marketplace is
     off, account-wide, no input of the plan. The section's own Defaults button of 1.81 is gone: the header's Defaults
     covers the page
-  * **About**: the version, the realm, the items tracked and the last deep scan; the commands of `/fm help`
+  * **About**: "Author: Matej Kadlec (Jim Morioriarty)" (1.91, FRV-331), the version, the realm, the items tracked and
+    the last deep scan; the commands of `/fm help`
     (`FM.HELP_LINES`, core/SlashCommands.lua: one list for both); where to report a bug or an idea (the repository's
     GitHub issues, the link in a box to copy it from)
 * **Enable marketplace / Enable sniper** (1.75, FRV-253; `/fm on`, `/fm off` for both, `/fm market <on|off>`,
@@ -2345,7 +2360,10 @@ The last tab of the group "what next" (Learn, Farm, Upgrades; Profit is the last
 * **Around the list:** an empty list says why: "Upgrades needs the Pawn AddOn ...", "Pawn shows no scale for this
   character ...", "Waiting for Pawn to start...", "No gear data yet: run a deep scan ...", "Scoring gear with Pawn...
   420 / 2,900" (the title bar's "computing..." while rows are already shown), else "No upgrades in this level range and
-  these rarities right now."; from an hour on a line above the list says the listings are that old; the footer reads
+  these rarities right now."; a scoring that runs longer than half a second (the first look after a deep scan) dims
+  the list, its header and rows, and shows a blue progress bar a third down it with "Scoring gear with Pawn... 1,234
+  / 5,678" above it (1.91, FRV-293; the filter row stays usable, the title's "computing..." and the footer stay as
+  they are; a short scoring after an equipment change shows nothing); from an hour on a line above the list says the listings are that old; the footer reads
   "1-20 of 214 upgrades  ·  scored with Pawn's scale Hunter: Marksmanship" ("1-20 of 530 items" while Upgrade is
   unchecked, 1.78)
 * **Row tooltip:** the item's own tooltip (Pawn adds its lines to it), then the price ("the cheapest of 3 listed"),

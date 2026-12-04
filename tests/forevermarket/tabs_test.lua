@@ -73,7 +73,8 @@ H.test("tabs: ten tabs in four groups, a new tab is one entry", function()
     H.eq(src:find('CreateFrame("Button", nil, f, "PanelTabButtonTemplate")', 1, true) ~= nil, true, "Blizzard's tab template")
     H.eq(src:find("PanelTemplates_SetNumTabs(f, #f.Tabs)", 1, true) ~= nil, true, "the tab count")
     H.eq(src:find("PanelTemplates_SetTab(f, id)", 1, true) ~= nil, true, "the tab shown is the selected one")
-    H.eq(src:find("f:SetClampRectInsets(0, 0, 0, -TAB_STRIP.hang)", 1, true) ~= nil, true, "the clamp holds the tabs")
+    H.eq(src:find("f:SetClampRectInsets(0, 0, 0, -math.ceil(TAB_STRIP.hang * scale))", 1, true) ~= nil, true,
+        "the clamp holds the tabs, at their scale (FRV-332)")
     H.eq(src:find("TAB_STRIP.Paint(b, t.group)", 1, true) ~= nil, true, "each tab painted in its group's color")
 end)
 

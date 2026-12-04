@@ -26,13 +26,23 @@ local PARENT_PANEL_NAME = "JimsForeverAddOnsSettingsPanel"
 local CHILD_CATEGORY_NAME = "Marketplace"
 local CHILD_DESCRIPTION = "Auction House logger, marketplace and sniper"
 local REPORT_URL = "https://github.com/matejkadlec/forever-addons/issues"
+local AUTHOR_LINE = "Author: Matej Kadlec (Jim Morioriarty)" -- the About card's first line (FRV-331)
 
 -- The page's geometry: the canvas is about 665 x 600 px (Blizzard_SettingsPanel.xml); the tabs' content starts under
 -- the header and the tab row, each tab's scroll bar takes 16 px at its right
 local CONTENT_W = 649      -- a tab's content: the canvas less the scroll bar, until the scroll frame has its size
 local CONTENT_TOP = -92    -- where the tabs' scroll frames start
+local LINE_ABOVE = 1       -- the 1 px line under the tab row: its bottom edge this far above CONTENT_TOP
 local GROUP_X = 12         -- a group's box from the content's edges
-local GROUP_HEAD = 18      -- its gold header above the box
+-- The gap above and under a group's gold header (FRV-331): from the line under the tab row to a tab's first header, and
+-- from a header to its box's border line, one value on every tab. A header is GameFontNormal (12 px); the box's border
+-- line is 3 px inside it (UI-Tooltip-Border at edgeSize 16, measured from the texture), so the header's top is
+-- HEAD_H + HEAD_GAP - BORDER_INSET = 18 above its box
+local HEAD_H = 12
+local HEAD_GAP = 9
+local BORDER_INSET = 3
+local GROUP_HEAD = HEAD_H + HEAD_GAP - BORDER_INSET -- a header's top to its box's top
+local FIRST_HEAD_Y = LINE_ABOVE - HEAD_GAP -- a tab's first header in its content: HEAD_GAP under the line
 local GROUP_GAP = 12       -- between a box and the next group's header
 local PAD = 10             -- inside a box, above its first row and under its last
 local CHECK_ROW = 26       -- a checkbox row
@@ -134,7 +144,7 @@ local PART_TIPS = {
 -- Settings scope (FRV-254): which values the marketplace's filters, the Picks row and this page's plan and row
 -- settings use on the logged-in character
 local SCOPE_CHOICES = { { value = "all", text = "All characters" }, { value = "char", text = "This character" } }
-local SCOPE_TIP = "All characters (default): this character uses the values every character on All characters shares. This character: its own values. It covers the filters, the Picks row, the tabs' own filters, the tabs shown (Tabs) and this page's minimum profit, Picks, material and logic settings; the rest of the page is the same on every character."
+local SCOPE_TIP = "All characters (default): this character uses the values every character on All characters shares. This character: its own values. It covers the filters, the Picks row, the tabs' own filters, the tabs shown and their size (Tabs) and this page's minimum profit, Picks, material and logic settings; the rest of the page is the same on every character."
 local SCOPE_KEPT = "The other scope's values are kept: switching back brings them back."
 
 -- The long explanations of the inputs and sliders (their labels are short, FRV-255); the ranges are FM.SETTING_RANGE in
@@ -197,6 +207,9 @@ local TAB_AH_NOTE = "Shown only while the Auction House is open."
 local TAB_LAST_NOTE = "One tab outside the Auction House group always stays on, and this is the last one: turn another tab on first."
 local GROUP_LAST_NOTE = "One tab outside the Auction House group always stays on, and the last ones on are in this group: turn a tab of another group on first."
 local TAB_COL_W = 130 -- the tabs of a group side by side under its checkbox
+-- Tab buttons (FRV-332): the tooltips of Tab size and Font size
+local TAB_SIZE_TIP = "How large the marketplace window's tab buttons are: their height and padding. Medium (the default) is their size until 1.90. A size whose row of tabs would not fit the window with the tabs on above is greyed; turning more tabs on steps a size too wide down to the largest that fits."
+local TAB_FONT_TIP = "How large the labels of the tab buttons are. Medium (the default) is their font until 1.90. A font too large for the tab size is greyed; a smaller tab size steps the font down to the largest it holds, a larger one does not raise it again."
 local SOUND_MENU_HEIGHT = 400 -- the sound list scrolls (the game has about 900 sounds)
 local HOVER_PREVIEW_DELAY = 0.35 -- resting the mouse on a sound plays it after this long
 
@@ -301,7 +314,7 @@ local function Refresh()
         local items = 0
         for _ in pairs(r.items) do items = items + 1 end
         local last = r.last and r.last.t and (FM.FormatAge(FM.Now() - r.last.t) .. " ago") or "never"
-        infoText:SetText(string_format("Version %s\nRealm: %s\nItems tracked: %s  ·  Last deep scan: %s",
+        infoText:SetText(string_format("%s\nVersion %s\nRealm: %s\nItems tracked: %s  ·  Last deep scan: %s", AUTHOR_LINE,
             FM.GetVersion and FM.GetVersion() or "?", FM.realmKey or "?", FM.FormatCount(items), last))
     end
 end
@@ -695,6 +708,47 @@ local function DropdownRow(g, def)
     return dd
 end
 
+-- Tab size and Font size of the marketplace's tab buttons (FRV-332, ui/Table.lua): Blizzard's dropdown with the five
+-- steps; the one in use is selected, a step that does not fit is greyed with its reason as its tooltip (the menu's
+-- buttons keep their motion scripts while disabled). A pick applies at once; a smaller tab size steps the font down
+local function TabSizeRow(g, def)
+    local label = RowLabel(g, def.label)
+    local dd = CreateFrame("DropdownButton", nil, g.box, "WowStyle1DropdownTemplate")
+    dd:SetWidth(150)
+    AtControl(g, dd)
+    local font = def.key == "tableTabFont"
+    if dd.SetupMenu then
+        dd:SetupMenu(function(_, root)
+            if not FM.TableTabSizes then return end -- ui/Table.lua not loaded (the tests)
+            local function IsSelected(id) return (font and FM.TableTabFont() or FM.TableTabSize()) == id end
+            local function SetSelected(id)
+                local changed
+                if font then changed = FM.SetTableTabFont(id) else changed = FM.SetTableTabSize(id) end
+                if changed and FM.RefreshTable then FM.RefreshTable() end
+                Refresh() -- the other dropdown: a stepped-down font, the fonts the new size holds
+            end
+            for _, size in ipairs(FM.TableTabSizes()) do
+                local radio = root:CreateRadio(size.name, IsSelected, SetSelected, size.id)
+                local why
+                if font then why = FM.TableTabFontBlocked(size.id) else why = FM.TableTabSizeBlocked(size.id) end
+                if why and radio then
+                    if radio.SetEnabled then radio:SetEnabled(false) end
+                    if radio.SetTooltip then
+                        radio:SetTooltip(function(tooltip) GameTooltip_SetTitle(tooltip, why) end)
+                    end
+                end
+            end
+        end)
+    end
+    HookTip(dd, def.label, def.tip)
+    dd.settingKey = def.key
+    dropdowns[#dropdowns + 1] = dd
+    dependents[#dependents + 1] = { controls = { dd }, label = label, part = "market" }
+    Keep(g, def.key)
+    g.y = g.y - VALUE_ROW
+    return dd
+end
+
 -- A button on the group's next row (x: after the button before it)
 local function Button(g, text, width, onClick, x, part, tip)
     local button = CreateFrame("Button", nil, g.box, "UIPanelButtonTemplate")
@@ -854,11 +908,11 @@ end
 
 -- One group per group of the marketplace's tab strip (ui/Table.lua, FRV-329), its header in the group's color: a checkbox
 -- for the whole group, its tabs side by side under it; every tab on by default. The saved table is tableTabs (the
--- Settings scope covers it); Defaults turns every tab on again
+-- Settings scope covers it); Defaults turns every tab on again. Under them Tab buttons: the tabs' size and font
+-- (FRV-332, the Settings scope covers them too; Defaults: Medium and Medium)
 function BUILD.Tabs(tab)
     pageKeys.tableTabs = tab.name
-    if not (FM.TableTabGroups and FM.TableGroupTabs) then return end -- ui/Table.lua not loaded (the tests)
-    for _, group in ipairs(FM.TableTabGroups()) do
+    for _, group in ipairs(FM.TableTabGroups and FM.TableGroupTabs and FM.TableTabGroups() or {}) do
         local g = Group(tab, group.name)
         local c = group.color
         if c and g.header.SetTextColor then g.header:SetTextColor(c[1], c[2], c[3]) end
@@ -876,6 +930,11 @@ function BUILD.Tabs(tab)
         g.y = g.y - CHECK_ROW
         EndGroup(g)
     end
+
+    local g = Group(tab, "Tab buttons")
+    TabSizeRow(g, { key = "tableTabSize", label = "Tab size", tip = TAB_SIZE_TIP })
+    TabSizeRow(g, { key = "tableTabFont", label = "Font size", tip = TAB_FONT_TIP })
+    EndGroup(g)
 end
 
 function BUILD.Picks(tab)
@@ -948,7 +1007,8 @@ end
 
 function BUILD.About(tab)
     local g = Group(tab, "Forever Marketplace [Core]")
-    infoText = Text(g, "Version ?\nRealm: ?\nItems tracked: ?", "GameFontHighlight") -- three lines, Refresh fills them
+    -- four lines (the author first, FRV-331), Refresh fills them
+    infoText = Text(g, AUTHOR_LINE .. "\nVersion ?\nRealm: ?\nItems tracked: ?", "GameFontHighlight")
     EndGroup(g)
 
     g = Group(tab, "Commands")
@@ -1097,15 +1157,15 @@ function FM.RegisterSettingsPanel()
         scroll:SetScript("OnSizeChanged", function(_, width)
             if type(width) == "number" and width > 0 then content:SetWidth(width) end
         end)
-        tabs[i] = { name = name, button = button, scroll = scroll, content = content, y = -4 }
+        tabs[i] = { name = name, button = button, scroll = scroll, content = content, y = FIRST_HEAD_Y }
     end
     if PanelTemplates_SetNumTabs then PanelTemplates_SetNumTabs(page, #TAB_NAMES) end
     -- a thin line under the tabs, where the selected one joins the page
     local line = page:CreateTexture(nil, "ARTWORK")
     line:SetColorTexture(0.4, 0.4, 0.4, 0.8)
     line:SetHeight(1)
-    line:SetPoint("TOPLEFT", page, "TOPLEFT", 12, CONTENT_TOP + 2)
-    line:SetPoint("TOPRIGHT", page, "TOPRIGHT", -12, CONTENT_TOP + 2)
+    line:SetPoint("TOPLEFT", page, "TOPLEFT", 12, CONTENT_TOP + LINE_ABOVE + 1)
+    line:SetPoint("TOPRIGHT", page, "TOPRIGHT", -12, CONTENT_TOP + LINE_ABOVE + 1)
 
     for _, tab in ipairs(tabs) do
         BUILD[tab.name](tab)
