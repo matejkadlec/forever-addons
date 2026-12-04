@@ -642,7 +642,8 @@ function FM.EnsureUpgrades(filter)
     if not HasWork(filter) then return false end
     worker.token = worker.token + 1
     worker.running, worker.filter, worker.index, worker.nextAt = true, filter, 1, nil
-    worker.refreshAt = GetTime() + REFRESH_SECONDS
+    worker.since = GetTime() -- the Upgrades tab dims its list only for a run that lasts (FRV-293)
+    worker.refreshAt = worker.since + REFRESH_SECONDS
     local token = worker.token
     C_Timer.After(0, function() Slice(token) end)
     return true
@@ -650,6 +651,11 @@ end
 
 function FM.UpgradesBusy()
     return worker.running
+end
+
+-- When the scoring that runs started (GetTime()); nil while none runs. A change of the filter keeps its run
+function FM.UpgradesBusySince()
+    return worker.running and worker.since or nil
 end
 
 -- How far the work of the last filter is: rows done and all rows

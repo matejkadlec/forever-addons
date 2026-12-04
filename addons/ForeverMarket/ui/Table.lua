@@ -628,7 +628,27 @@ local TAB_STRIP = { x = 11, y = 2, gap = 3, groupGap = 14, minGap = 4, minPaddin
         { id = "ah", name = "Auction House", color = { 0.40, 0.72, 1 } },
         { id = "character", name = "Character", color = { 0.40, 0.90, 0.40 } },
         { id = "overview", name = "Overview", color = { 0.80, 0.55, 1 } },
-    } }
+    },
+    -- Tab size and Font size (FRV-332, Settings > Tabs > Tab buttons): five steps of one table. A tab size is the
+    -- template's tab at its scale (SetScale: its height 32, its side padding 20, its art and its label's offset grow
+    -- together); a font size is the label's size in pixels on the screen (the font file of the template's
+    -- GameFontNormalSmall). Medium is the look until 1.89 (scale 1, the template's 10 px)
+    sizes = {
+        { id = "tiny", name = "Tiny", scale = 0.75, font = 8 },
+        { id = "small", name = "Small", scale = 0.85, font = 9 },
+        { id = "medium", name = "Medium", scale = 1, font = 10 },
+        { id = "large", name = "Large", scale = 1.15, font = 12 },
+        { id = "giant", name = "Giant", scale = 1.3, font = 16 },
+    },
+    defaultSize = 3,
+    -- The room a Medium tab has for its label, measured from the art (uiframe-tab-left, _uiframe-tab-center: 36 px high,
+    -- the body down to its bottom border at 25 px): its top 2 px are under the window's edge and the label is centered
+    -- 14 px down, so it may reach 10 px below its center and as far above: 20 px, times a tab size's scale. A font fits
+    -- when it leaves fontMargin above and below (Medium holds Giant, Small holds up to Large, Tiny up to Large)
+    labelRoom = 20, fontMargin = 1,
+    -- the narrowest a tab gets (PanelTemplates_TabResize's minimum: uiframe-tab-left 35 + uiframe-tab-right 37 px) and
+    -- the template's own side padding (TAB_SIDES_PADDING), both at a tab size's scale
+    side = 72, sidePadding = 20 }
 local TAB_BY_ID = {}
 for _, t in ipairs(TABS) do TAB_BY_ID[t.id] = t end
 -- Items' lists (FRV-328): Watchlist (FRV-146, ui/Watch.lua), Favorites and Ignored (FRV-83), each the tab it was until
@@ -710,6 +730,8 @@ function FM.SetTableTabChecked(id, on)
     local fallback = TAB_STRIP.Fallback(saved)
     if fallback then saved[fallback] = nil end
     if on then saved[id] = nil else saved[id] = false end -- on is the default: nothing saved
+    -- a tab more may make the chosen tab size too wide: it steps down to the largest that fits (FRV-332)
+    if on then TAB_STRIP.Settle() end
     return true
 end
 
@@ -767,14 +789,17 @@ end
 
 -- Every tab shown sized to its text with the padding that fits (PanelTemplates_TabResize; the template's own OnShow
 -- and a display size change use f.tabPadding too) and anchored left to right, a hidden one (b.hidden, TAB_STRIP.Refresh)
--- left out: a group with no tab shown has no gap either (FRV-330). Returns the row's width, the group gap and the
--- padding it took (the tests). Called when the window is made and whenever the tabs shown change
+-- left out: a group with no tab shown has no gap either (FRV-330). Every tab first takes the tab size and font in use
+-- (FRV-332, TAB_STRIP.Apply): a tab's own width and its anchors' offsets are at its scale, the row's width and the gaps
+-- on the window's. Returns the row's width, the group gap and the padding it took (the tests). Called when the window
+-- is made and whenever the tabs shown, their size or their font change
 function TAB_STRIP.Layout(f)
     local tabs = {}
     for _, b in ipairs(f.Tabs or {}) do
         if not b.hidden then tabs[#tabs + 1] = b end
     end
     if not PanelTemplates_TabResize or #tabs == 0 then return 0 end
+    local scale = TAB_STRIP.Apply(f)
     local room = W - 2 * TAB_STRIP.x
     local breaks = 0
     for i = 2, #tabs do
@@ -786,7 +811,7 @@ function TAB_STRIP.Layout(f)
         for _, b in ipairs(tabs) do
             PanelTemplates_TabResize(b, padding)
             local w = b:GetWidth()
-            width = width + ((type(w) == "number" and not FM.IsSecret(w)) and w or 0)
+            width = width + ((type(w) == "number" and not FM.IsSecret(w)) and w * scale or 0)
         end
         if width <= room then break end
         if gap > TAB_STRIP.minGap and breaks > 0 then
@@ -802,10 +827,10 @@ function TAB_STRIP.Layout(f)
         b:ClearAllPoints()
         local first = i == 1 or b.group ~= tabs[i - 1].group
         if i == 1 then
-            b:SetPoint("TOPLEFT", f, "BOTTOMLEFT", TAB_STRIP.x, TAB_STRIP.y)
+            b:SetPoint("TOPLEFT", f, "BOTTOMLEFT", TAB_STRIP.x / scale, TAB_STRIP.y / scale)
         else
             -- the next tab of its group right against it, the first of a group after the gap
-            b:SetPoint("TOPLEFT", tabs[i - 1], "TOPRIGHT", first and (TAB_STRIP.gap + gap) or 0, 0)
+            b:SetPoint("TOPLEFT", tabs[i - 1], "TOPRIGHT", first and (TAB_STRIP.gap + gap) / scale or 0, 0)
         end
         TAB_STRIP.Join(b, first, i == #tabs or tabs[i + 1].group ~= b.group)
     end
@@ -858,6 +883,7 @@ function TAB_STRIP.Join(b, first, last)
     end
     if b.joinLine then
         local c = TAB_STRIP.Color(b.group) or { 1, 1, 1 }
+        if b.joinLine.SetWidth then b.joinLine:SetWidth(1 / (TAB_STRIP.scale or 1)) end -- at the tab size's scale (FRV-332)
         b.joinLine:SetColorTexture(c[1], c[2], c[3], 0.6)
         b.joinLine:SetShown(not first)
     end
@@ -886,6 +912,9 @@ function TAB_STRIP.Flat(b, selected)
         for _, key in ipairs({ "Left", "Middle", "Right" }) do
             if b[key] and b[key].Show then b[key]:Show() end
         end
+        -- PanelTemplates_SelectTab gives it GameFontHighlightSmall each time: its label at the font size in use (FRV-332)
+        local white = TAB_STRIP.fonts and TAB_STRIP.fonts.highlight
+        if white and b.SetDisabledFontObject then b:SetDisabledFontObject(white) end
     end
     local c = (selected and TAB_STRIP.Color(b.group)) or { 1, 1, 1 }
     for _, key in ipairs({ "LeftHighlight", "MiddleHighlight", "RightHighlight" }) do
@@ -895,10 +924,12 @@ function TAB_STRIP.Flat(b, selected)
     end
 end
 
--- Shows the tabs FM.TableTabVisible names and hides the others; lays the strip out again when the tabs shown or a
--- label changed (Settings > Tabs, the Settings scope, the AH opening or closing; FRV-330). True when it did
+-- Shows the tabs FM.TableTabVisible names and hides the others; lays the strip out again when the tabs shown, a label,
+-- the tab size or the font size in use changed (Settings > Tabs, the Settings scope, the AH opening or closing; FRV-330,
+-- FRV-332). True when it did
 function TAB_STRIP.Refresh(f)
-    local shown = {}
+    local size, font = TAB_STRIP.InUse()
+    local shown = { size .. "/" .. font }
     for _, b in ipairs(f.Tabs or {}) do
         local on = FM.TableTabVisible(b.tabId)
         b.hidden = not on
@@ -931,6 +962,207 @@ function TAB_STRIP.Paint(b, groupId)
     for _, key in ipairs({ "Left", "Middle", "Right" }) do
         if b[key] and b[key].SetVertexColor then b[key]:SetVertexColor(r, g, bl) end
     end
+end
+
+---------------------------------------------------------------- Tab size and Font size (Settings > Tabs, FRV-332)
+-- The rules: a font size fits a tab size when its label stays inside the tab's room (FontFits); a tab size fits when the
+-- row of the tabs on in Settings > Tabs, at their narrowest (Layout's narrowed gaps and padding) and with the largest
+-- font that size holds, is no wider than the window (SizeFits; the Auction House tabs count, as they show at the AH,
+-- so opening it never changes a size). What does not fit is greyed in the dropdowns with its reason; a smaller tab size
+-- steps the font down to the largest it holds, a larger one never raises it; a tab more on in Settings > Tabs steps a
+-- tab size too wide down (Settle). At draw time InUse applies the same rules to the saved values, whatever they say
+
+-- A size's index by its saved id; nil for an unknown one
+function TAB_STRIP.SizeIndex(id)
+    for i, size in ipairs(TAB_STRIP.sizes) do
+        if size.id == id then return i end
+    end
+    return nil
+end
+
+-- Whether font size f fits tab size t (indexes)
+function TAB_STRIP.FontFits(t, f)
+    local tab, font = TAB_STRIP.sizes[t], TAB_STRIP.sizes[f]
+    if not (tab and font) then return false end
+    return font.font <= TAB_STRIP.labelRoom * tab.scale - 2 * TAB_STRIP.fontMargin
+end
+
+-- The largest font size tab size t holds (Tiny at the least)
+function TAB_STRIP.MaxFont(t)
+    for f = #TAB_STRIP.sizes, 2, -1 do
+        if TAB_STRIP.FontFits(t, f) then return f end
+    end
+    return 1
+end
+
+-- A label's width on the screen at px pixels (the template's font file), measured once per text and size with a font
+-- string of its own; 0 while the client cannot tell (the tests, a secret)
+function TAB_STRIP.Measure(text, px)
+    TAB_STRIP.widths = TAB_STRIP.widths or {}
+    local key = tostring(text) .. "|" .. px
+    local known = TAB_STRIP.widths[key]
+    if known then return known end
+    local file, _, flags
+    if GameFontNormalSmall and GameFontNormalSmall.GetFont then file, _, flags = GameFontNormalSmall:GetFont() end
+    if type(file) ~= "string" or not (UIParent and UIParent.CreateFontString) then return 0 end
+    local ruler = TAB_STRIP.ruler
+    if not ruler then
+        ruler = UIParent:CreateFontString(nil, "ARTWORK")
+        ruler:Hide()
+        TAB_STRIP.ruler = ruler
+    end
+    ruler:SetFont(file, px, flags or "")
+    ruler:SetText(text)
+    local w = ruler.GetUnboundedStringWidth and ruler:GetUnboundedStringWidth() or ruler:GetStringWidth()
+    if type(w) ~= "number" or FM.IsSecret(w) then return 0 end
+    TAB_STRIP.widths[key] = w
+    return w
+end
+
+-- The row's width at tab size t and font size f, at its narrowest: labels = { { text, group } } in their order,
+-- Measure(text, px) a label's width on the screen (TAB_STRIP.Measure); each tab at least side wide at its scale
+function TAB_STRIP.RowWidth(t, f, labels, Measure)
+    local tab, font = TAB_STRIP.sizes[t], TAB_STRIP.sizes[f]
+    Measure = Measure or TAB_STRIP.Measure
+    local width = 0
+    for i, label in ipairs(labels) do
+        if i > 1 and label.group ~= labels[i - 1].group then width = width + TAB_STRIP.gap + TAB_STRIP.minGap end
+        local text = tonumber(Measure(label.text, font.font)) or 0
+        width = width + math_max(TAB_STRIP.side * tab.scale,
+            text + (TAB_STRIP.sidePadding + TAB_STRIP.minPadding) * tab.scale)
+    end
+    return width
+end
+
+-- The tabs on in Settings > Tabs ({ text, group } in their order), the Auction House ones included
+function TAB_STRIP.CheckedLabels()
+    local labels = {}
+    for _, t in ipairs(TABS) do
+        if FM.TableTabChecked(t.id) then labels[#labels + 1] = { text = t.label, group = t.group } end
+    end
+    return labels
+end
+
+-- Whether tab size t fits the window with those tabs (labels: TAB_STRIP.CheckedLabels())
+function TAB_STRIP.SizeFits(t, labels, Measure)
+    return TAB_STRIP.RowWidth(t, TAB_STRIP.MaxFont(t), labels or TAB_STRIP.CheckedLabels(), Measure)
+        <= W - 2 * TAB_STRIP.x
+end
+
+-- The tab size and font size in use (indexes): the saved ones, an unknown one read as Medium, a tab size too wide
+-- stepped down to the largest that fits (Tiny at the least), a font too large for it stepped down to the largest it holds
+function TAB_STRIP.InUse(Measure)
+    local s = FM.GetSettings()
+    local t = TAB_STRIP.SizeIndex(s.tableTabSize) or TAB_STRIP.defaultSize
+    local f = TAB_STRIP.SizeIndex(s.tableTabFont) or TAB_STRIP.defaultSize
+    local labels = TAB_STRIP.CheckedLabels()
+    while t > 1 and not TAB_STRIP.SizeFits(t, labels, Measure) do t = t - 1 end
+    return t, math_min(f, TAB_STRIP.MaxFont(t))
+end
+
+-- After a tab was turned on in Settings > Tabs: the saved tab size and font become the ones in use (a size too wide
+-- stepped down, the font with it). True when one changed
+function TAB_STRIP.Settle(Measure)
+    local s = FM.GetSettings()
+    local t, f = TAB_STRIP.InUse(Measure)
+    local size, font = TAB_STRIP.sizes[t].id, TAB_STRIP.sizes[f].id
+    if s.tableTabSize == size and s.tableTabFont == font then return false end
+    s.tableTabSize, s.tableTabFont = size, font
+    return true
+end
+
+-- The fonts of the tabs' labels at px in a tab's own units (the font size's pixels over the tab size's scale): each
+-- group's (Paint) and the white one of the selected and the hovered tab (the template's GameFontHighlightSmall)
+function TAB_STRIP.SizeFonts(px)
+    TAB_STRIP.fonts = TAB_STRIP.fonts or {}
+    if not TAB_STRIP.fonts.highlight and CreateFont and GameFontHighlightSmall then
+        local white = CreateFont("ForeverMarketTabFont_highlight")
+        white:CopyFontObject(GameFontHighlightSmall)
+        TAB_STRIP.fonts.highlight = white
+    end
+    local file, _, flags
+    if GameFontNormalSmall and GameFontNormalSmall.GetFont then file, _, flags = GameFontNormalSmall:GetFont() end
+    if type(file) ~= "string" then return end
+    for _, font in pairs(TAB_STRIP.fonts) do
+        if font.SetFont then font:SetFont(file, px, flags or "") end
+    end
+end
+
+-- The tab size and font in use on every tab of f: its scale, its labels' fonts (TAB_STRIP.SizeFonts), the label's
+-- region as high as its font (the template's is 10 px), the join line 1 px wide on the screen, and the window's clamp
+-- to the screen as deep as the tabs reach. Returns the scale
+function TAB_STRIP.Apply(f)
+    local t, fi = TAB_STRIP.InUse()
+    local scale, px = TAB_STRIP.sizes[t].scale, TAB_STRIP.sizes[fi].font
+    for _, b in ipairs(f.Tabs or {}) do TAB_STRIP.Paint(b, b.group) end -- each group's font made first
+    TAB_STRIP.SizeFonts(px / scale)
+    local white = TAB_STRIP.fonts and TAB_STRIP.fonts.highlight
+    for _, b in ipairs(f.Tabs or {}) do
+        if b.SetScale then b:SetScale(scale) end
+        if b.Text and b.Text.SetHeight then b.Text:SetHeight(math.ceil(px / scale)) end
+        if white and b.SetHighlightFontObject then b:SetHighlightFontObject(white) end
+    end
+    TAB_STRIP.scale = scale -- Join keeps the join line 1 px wide on the screen
+    if f.SetClampRectInsets then f:SetClampRectInsets(0, 0, 0, -math.ceil(TAB_STRIP.hang * scale)) end
+    return scale
+end
+
+-- For Settings > Tabs > Tab buttons: the five steps ({ id, name, scale, font }), the ones in use, why a step cannot be
+-- picked now (nil when it can), and the picks
+function FM.TableTabSizes()
+    return TAB_STRIP.sizes
+end
+
+function FM.TableTabSize()
+    local t = TAB_STRIP.InUse()
+    return TAB_STRIP.sizes[t].id
+end
+
+function FM.TableTabFont()
+    local _, f = TAB_STRIP.InUse()
+    return TAB_STRIP.sizes[f].id
+end
+
+function FM.TableTabSizeBlocked(id)
+    local t = TAB_STRIP.SizeIndex(id)
+    if not t then return "Unknown size." end
+    local labels = TAB_STRIP.CheckedLabels()
+    if TAB_STRIP.SizeFits(t, labels) then return nil end
+    return string_format("Too wide for the window with the %d tabs on above (Sell and Auctions count: they show at the "
+        .. "Auction House). Turn tabs off to use it.", #labels)
+end
+
+function FM.TableTabFontBlocked(id)
+    local f = TAB_STRIP.SizeIndex(id)
+    if not f then return "Unknown size." end
+    local t = TAB_STRIP.InUse()
+    if TAB_STRIP.FontFits(t, f) then return nil end
+    return "Too large for " .. TAB_STRIP.sizes[t].name .. " tabs"
+end
+
+-- A tab size picked: saved when it fits; the font in use stays unless the new size cannot hold it, then the largest it
+-- holds (never raised). True when something changed
+function FM.SetTableTabSize(id)
+    local t = TAB_STRIP.SizeIndex(id)
+    if not t or FM.TableTabSizeBlocked(id) then return false end
+    local s = FM.GetSettings()
+    local _, f = TAB_STRIP.InUse()
+    local font = TAB_STRIP.sizes[math_min(f, TAB_STRIP.MaxFont(t))].id
+    if s.tableTabSize == id and s.tableTabFont == font then return false end
+    s.tableTabSize, s.tableTabFont = id, font
+    return true
+end
+
+-- A font size picked: saved when the tab size in use holds it. True when it changed
+function FM.SetTableTabFont(id)
+    local f = TAB_STRIP.SizeIndex(id)
+    if not f or FM.TableTabFontBlocked(id) then return false end
+    local s = FM.GetSettings()
+    local t = TAB_STRIP.InUse()
+    local size = TAB_STRIP.sizes[t].id
+    if s.tableTabFont == id and s.tableTabSize == size then return false end
+    s.tableTabSize, s.tableTabFont = size, id
+    return true
 end
 FM.TableTabStrip, FM.TableTabs = TAB_STRIP, TABS -- for the tests (the stubs cannot build the window)
 
@@ -3297,6 +3529,7 @@ local function RenderGraph(tab)
         w:Hide()
     end
     if FM.UpgradesShowFilters then FM.UpgradesShowFilters(frame, false) end
+    if FM.UpgradesShowOverlay then FM.UpgradesShowOverlay(frame, false) end -- the scoring overlay (FRV-293)
     if FM.DatabaseShowFilters then FM.DatabaseShowFilters(frame, false) end
     if FM.SellShowBar then FM.SellShowBar(frame, false) end
     if FM.AuctionsShowBar then FM.AuctionsShowBar(frame, false) end
@@ -3503,6 +3736,12 @@ Render = function()
     if frame.prof.GenerateMenu then frame.prof:GenerateMenu() end -- the selected profession's name
     -- Upgrades: Level, Rarities, Slots, Spec and Best per slot (ui/Upgrades.lua), only on that tab
     if FM.UpgradesShowFilters then FM.UpgradesShowFilters(frame, (tab.upgrades and not tab.gearView) and true or false) end
+    -- the list dimmed with a progress bar while Pawn scores (FRV-293): over the header and the rows, from the header's
+    -- top to the last row's bottom
+    if FM.UpgradesShowOverlay then
+        FM.UpgradesShowOverlay(frame, (tab.upgrades and not tab.gearView) and true or false, 14, TOP + 24 - ListShift(tab),
+            W - 14, TOP - ROWS * ROW_H)
+    end
     -- Database: its Level boxes right of Rarities (FRV-77, ui/Database.lua)
     if FM.DatabaseShowFilters then FM.DatabaseShowFilters(frame, tab.database and true or false) end
     -- Sell: the post bar under its list (FRV-50, ui/Sell.lua)
@@ -3943,9 +4182,9 @@ local function CreateTable()
         f.tabs[t.id] = b
     end
     if PanelTemplates_SetNumTabs then PanelTemplates_SetNumTabs(f, #f.Tabs) end
-    TAB_STRIP.Refresh(f) -- only the tabs Settings > Tabs and the AH leave shown (FRV-330)
-    -- the clamp to the screen holds the tabs too, so they are never dragged off its bottom
-    f:SetClampRectInsets(0, 0, 0, -TAB_STRIP.hang)
+    -- only the tabs Settings > Tabs and the AH leave shown (FRV-330), at the tab size and font in use (FRV-332); its
+    -- layout also sets the window's clamp to the screen, which holds the tabs too (TAB_STRIP.Apply: hang at the scale)
+    TAB_STRIP.Refresh(f)
     -- what Items is (FRV-77, FRV-328) and what Auctions lists (FRV-136), also over the selected (disabled) tab (the
     -- template keeps motion scripts on)
     if FM.DatabaseTabTip then FM.TableTip(f.tabs.database, FM.DatabaseTabTip, "hover") end
