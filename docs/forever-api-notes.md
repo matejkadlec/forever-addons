@@ -134,12 +134,13 @@ Findings verified against the `forever` branch of [wow-ui-source](https://github
 
 ## Who list
 
-Verified against wow-ui-source `forever` (1.60.1.71139) for FRV-285, not yet verified in game.
+Verified against wow-ui-source `forever` (1.60.1.71139) for FRV-285 and FRV-324, not yet verified in game.
 
 - `C_FriendList.SendWho(filter, origin, filters)` (`FriendListDocumentation.lua`): `filter` is the text of a `/who` (the server reads it; retail writes a level range as `"55-60"`), `filters` a `SendWhoFilters` table (`classIDs`, `raceIDs`, `uiMapIDs`). It is flagged `HasRestrictions`: call it only from a user action and never in combat, so no query on a timer
-- The answer comes with `WHO_LIST_UPDATE`. `C_FriendList.GetNumWhoResults()` returns `numWhos, totalNumWhos`: the server sends at most 50 rows (`MAX_WHOS_FROM_SERVER`), and Blizzard's who list shows the total with "(50 shown)" when it is larger; `C_FriendList.GetWhoInfo(index)` returns a `WhoInfo` (`fullName`, `fullGuildName`, `level`, `raceStr`, `classStr`, `area`, `filename`, `gender`)
-- `C_FriendList.SetWhoToUi(bool)` decides whether a result goes to the who list or to the chat; the game rule `Enum.GameRule.IngameWhoListDisabled` switches `/who` off (`Blizzard_ChatFrameBase/Shared/SlashCommands.lua`)
-- On Camelot the who list is a tab of the Group Finder (`Blizzard_GroupFinder_VanillaStyle/Mainline/WhoList.lua`), not of the friends frame
+- The answer comes with `WHO_LIST_UPDATE`. `C_FriendList.GetNumWhoResults()` returns `numWhos, totalNumWhos`: the server sends at most 50 rows (`MAX_WHOS_FROM_SERVER`), and Blizzard's who list adds `format(WHO_FRAME_SHOWN_TEMPLATE, MAX_WHOS_FROM_SERVER)` to the total when it is larger (its text is not read from the branch: wow-ui-source does not hold that string); `C_FriendList.GetWhoInfo(index)` returns a `WhoInfo` (`fullName`, `fullGuildName`, `level`, `raceStr`, `classStr`, `area`, `filename`, `gender`)
+- `SendWho`, `GetNumWhoResults`, `GetWhoInfo` and `SetWhoToUi` are `RequiresFriendList`, a precondition whose `FailureMode` is `"ReturnNothing"`, and `GetWhoInfo` is also `MayReturnNothing`: guard `numWhos, totalNumWhos` and each `WhoInfo` against nil
+- `C_FriendList.SetWhoToUi(bool)`: Blizzard's who list sets it true when it is shown and false when it is hidden (`LFGWhoListMixin:OnShow` / `OnHide`); whether false sends a result to the chat instead is not read from the branch. The game rule `Enum.GameRule.IngameWhoListDisabled` switches `/who` off (`Blizzard_ChatFrameBase/Shared/SlashCommands.lua`)
+- On Camelot the who list is a tab of the Group Finder (`Blizzard_GroupFinder_VanillaStyle/Mainline/WhoList.lua`), not of the friends frame. Once that load-on-demand AddOn is loaded, `LFGWhoListMixin:UpdateWhoList` runs on every `WHO_LIST_UPDATE`, selects the Group Finder's tab 3 and calls `ShowUIPanel(LFGParentFrame)`: a query an AddOn sends (a census, FRV-318) can open Blizzard's who list
 - Not known before a look in the game: whether `totalNumWhos` is capped, whether a query covers the realm, the faction or the layer, and how the server throttles queries (FRV-318)
 
 ## Minimap / world map
