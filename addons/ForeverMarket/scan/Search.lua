@@ -211,7 +211,7 @@ local function Save(key, kind, rows, full)
 end
 
 -- The listings of others of a full search (FRV-214): FM.live[key], newest first; a partial result may lack the
--- cheapest units and changes nothing there: it goes to FM.livePartial[key], which only the Sell tab reads, for its own
+-- cheapest units and changes nothing there: it goes to FM.livePartial[key], which the Sell tab reads for its own
 -- search sorted by price (FRV-50). The plan shown hears of a full one (FM.FlipSearched, trade/Picks.lua)
 local function Live(key, rows, full, kind)
     local levels, qty = {}, 0

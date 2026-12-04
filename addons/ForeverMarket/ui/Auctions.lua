@@ -229,8 +229,12 @@ local function Market(row, view)
             tied = tied + level[2]
         end
     end
-    -- the first batch of a longer answer, all of it under your price: more may follow
-    if view.partial and (top == nil or top < row.unit) and #view.levels > 0 then plus = true end
+    -- the first batch of a longer answer, all of it under your price: more may follow (firstBatch: Undercut scan's
+    -- result names the item, ui/AuctionsCancel.lua, FRV-315)
+    if view.partial and (top == nil or top < row.unit) then
+        row.firstBatch = true
+        if #view.levels > 0 then plus = true end
+    end
     if view.unread and view.unread < row.unit then
         -- listings whose variant is not known are under your price: none of yours under it cannot be told
         if ahead == 0 then
