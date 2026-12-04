@@ -12,7 +12,9 @@ local _, FM = ...
 -- "Is profitable" first on Craft (checked by default) and Learn (unchecked), "Skill up" (a dropdown, Gray to Orange)
 -- last on Craft, and on Picks Skill up and Exclude stock for crafting indented under Exclude crafting. Since 1.86
 -- (FRV-298) Farm has a set too: "Mob level" from / to (two boxes on one row, grey while they follow your level) and
--- "Elites"; a change computes the Farm pass again (FM.FarmFiltersChanged).
+-- "Elites"; a change computes the Farm pass again (FM.FarmFiltersChanged). Since 1.89 (FRV-326) a tab's main filters sit
+-- in the table's filter row instead (FM.FILTER_ROW: Craft's Is profitable and Skill up, Learn's Is profitable, Flip's
+-- Exclude dip / vendor / AH flips), so Flip has no dialog; this file makes and lays out those controls too.
 
 local type = type
 local ipairs = ipairs
@@ -97,6 +99,38 @@ local OPTIONS = {
     { key = "farmElites", label = "Elites",
         tip = "Also the elites of the open world, with \"elite\" after their level, at their own kills per hour: 25 until your farm log holds 30 minutes of your elite kills, then your pace. Rare mobs and bosses never show: one kill per long respawn is no rate per hour (default off)." },
 }
+
+local OPTION_BY_KEY = {}
+for _, opt in ipairs(OPTIONS) do OPTION_BY_KEY[opt.key] = opt end
+
+-- The filter row (FRV-326): a tab's main filters sit in the marketplace's filter row right of Rarities, in this order,
+-- and not in its dialog: Craft's Is profitable and Skill up, Learn's Is profitable, Flip's three exclusions (Flip has
+-- no dialog since then; FRV-327 brought Exclude vendor flips and Exclude AH flips with the Vendor tab's rows). The same
+-- keys, values, defaults and storage as in the dialog (the tab's set, FM.TableFilters); a change applies at once.
+-- Picks keeps all of its filters in the dialog: its row is full
+FM.FILTER_ROW = {
+    latest = { "profitable", "skillUp" },
+    learn = { "learnProfitable" },
+    flips = { "noDip", "noVendor", "noFlip" },
+}
+-- A row option's tooltip where the dialog's words fit another tab (Picks): Flip's own
+local ROW_TIP = {
+    flips = {
+        noDip = "Hides the Dip rows: flips that buy in a dip and list only once the price is back. A Buy-out lists now and stays (default on).",
+        noVendor = "Hides the Vendor flip rows: items a vendor sells, bought from it and listed on the AH (default off). Continent and Zone apply to these rows only.",
+        noFlip = "Hides the AH flips: Underpriced, Buy-out and Dip, bought on the AH and listed again (default off).",
+    },
+}
+local ROW_GAP = 12        -- between the row's controls
+local ROW_DROPDOWN_W = 96 -- Skill up's dropdown in the row
+local rowWidgets          -- key -> { label, check } or { label, dropdown }, made once with the table
+local rowTab              -- the tab the row's controls show
+
+local function RowKeys(tabId)
+    local out = {}
+    for _, key in ipairs(tabId and FM.FILTER_ROW[tabId] or {}) do out[key] = true end
+    return out
+end
 
 local dialog
 local internalHide = false -- a hide by the table (a tab without filters, the table closed), not by you
@@ -526,10 +560,11 @@ local function Layout(w, tabId, setName)
     w.title:SetText(TAB_NAME[tabId] .. " filters")
     local shown, depth = {}, {}
     local y, width = TOP, w.title:GetStringWidth() + 40
+    local inRow = RowKeys(tabId) -- in the filter row, not here (FRV-326)
     for _, row in ipairs(w.rows) do
         local opt = row.opt
         local tabs = FM.FILTER_TABS[opt.key] or {}
-        local on = tabs[tabId] and true or false
+        local on = (tabs[tabId] and not inRow[opt.key]) and true or false
         SetRowShown(row, on)
         row.on = on
         row.parent = nil
@@ -606,4 +641,123 @@ end
 
 function FM.FiltersDialogShown()
     return dialog ~= nil and dialog:IsShown()
+end
+
+-- Whether a tab has filters for the dialog: an option of FM.FILTER_TABS that is not in its filter row (FRV-326: Flip
+-- has none, so no Filters button)
+function FM.FiltersInDialog(tabId)
+    if not tabId then return false end
+    local inRow = RowKeys(tabId)
+    for key, tabs in pairs(FM.FILTER_TABS) do
+        if tabs[tabId] and not inRow[key] then return true end
+    end
+    return false
+end
+
+-- A row control's value changed: into the set of the tab shown, then the table (and Picks' plan) follow
+local function RowApply(key, value)
+    if not rowTab then return end
+    local set, name = FM.TableFilters(rowTab)
+    if set[key] == value then return end
+    set[key] = value
+    FM.TableFiltersChanged(name)
+end
+
+-- A row control's tooltip, while Shift is held like the dialog's: its label and what it does on this tab
+local function RowTip(opt)
+    return function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine(opt.label)
+        local own = rowTab and ROW_TIP[rowTab]
+        GameTooltip:AddLine(own and own[opt.key] or opt.tip, 1, 1, 1, true)
+        GameTooltip:Show()
+    end
+end
+
+-- The row's controls, made once with the table (ui/Table.lua CreateTable): a checkbox with its text first, or Skill
+-- up's label and dropdown (a radio per color, as in the dialog)
+function FM.FilterRowCreate(f)
+    rowWidgets = {}
+    for _, keys in pairs(FM.FILTER_ROW) do
+        for _, key in ipairs(keys) do
+            local opt = OPTION_BY_KEY[key]
+            if opt and not rowWidgets[key] then
+                if opt.choices then
+                    local label = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+                    label:SetText(opt.label)
+                    local dd = CreateFrame("DropdownButton", nil, f, "WowStyle1DropdownTemplate")
+                    dd:SetWidth(ROW_DROPDOWN_W)
+                    dd:SetPoint("LEFT", label, "RIGHT", 6, 0)
+                    if dd.SetupMenu then
+                        dd:SetupMenu(function(_, root)
+                            local function IsSelected(value) return rowTab ~= nil and FM.TableFilters(rowTab)[key] == value end
+                            local function SetSelected(value) RowApply(key, value) end
+                            for _, c in ipairs(opt.choices()) do root:CreateRadio(c.text, IsSelected, SetSelected, c.value) end
+                        end)
+                        dd:SetSelectionText(function()
+                            local value = rowTab and FM.TableFilters(rowTab)[key]
+                            for _, c in ipairs(opt.choices()) do
+                                if c.value == value then return c.text end
+                            end
+                            return tostring(value)
+                        end)
+                    end
+                    FM.TableTipHook(dd, RowTip(opt), "shift") -- a dropdown: its template has scripts of its own
+                    label:Hide()
+                    dd:Hide()
+                    rowWidgets[key] = { label = label, dropdown = dd }
+                else
+                    local c = FM.TextCheck(f, opt.label)
+                    c:SetScript("OnClick", function(self) RowApply(key, self:GetChecked() and true or false) end)
+                    FM.TableTip(c, RowTip(opt), "shift") -- a checkbox
+                    c.label:Hide()
+                    c:Hide()
+                    rowWidgets[key] = { label = c.label, check = c }
+                end
+            end
+        end
+    end
+end
+
+-- A row control by its key ({ label, check } or { label, dropdown }), for the tests
+function FM.FilterRowControl(key)
+    return rowWidgets and rowWidgets[key]
+end
+
+-- The row's controls of a tab (nil: none) shown with their values, left to right after anchor (Rarities), the others
+-- hidden. Returns the last control placed, nil when the tab has none
+function FM.FilterRowLayout(f, tabId, anchor)
+    if not rowWidgets then return nil end
+    rowTab = tabId
+    local keys = tabId and FM.FILTER_ROW[tabId] or {}
+    local on = RowKeys(tabId)
+    for key, w in pairs(rowWidgets) do
+        local shown = on[key] and true or false
+        w.label:SetShown(shown)
+        if w.check then w.check:SetShown(shown) end
+        if w.dropdown then w.dropdown:SetShown(shown) end
+    end
+    if not keys[1] then return nil end
+    local set = FM.TableFilters(tabId)
+    local last
+    for _, key in ipairs(keys) do
+        local w = rowWidgets[key]
+        if w then
+            w.label:ClearAllPoints()
+            if last or anchor then
+                w.label:SetPoint("LEFT", last or anchor, "RIGHT", ROW_GAP, 0)
+            else
+                w.label:SetPoint("LEFT", f.search, "RIGHT", 14, 0)
+            end
+            if w.check then
+                w.check:SetChecked(set[key] == true)
+                w.check.Fit()
+                last = w.check
+            else
+                if w.dropdown.GenerateMenu then w.dropdown:GenerateMenu() end -- the selection text of this tab's set
+                last = w.dropdown
+            end
+        end
+    end
+    return last
 end

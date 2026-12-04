@@ -1,6 +1,6 @@
 local _, FM = ...
 
--- The Database tab's data (FRV-77; the tab itself, its columns, filters and the Ctrl+Alt+click are ui/Database.lua):
+-- The Items tab's data (FRV-77, "Database" until 1.88; the tab itself, its columns, filters and the Ctrl+Alt+click are ui/Database.lua):
 -- one row per item ForeverMarket has data for (R.items: deep scans, the Battle.net feed, AH searches), whatever its
 -- profit, so any item can be looked up by name.
 --   * the rows are made once per change of the item set or of the realm's data (FM.dataVersion), cheaply: key, name,

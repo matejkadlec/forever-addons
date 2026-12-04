@@ -1,7 +1,8 @@
 local _, FM = ...
 
--- The Database tab of the marketplace (FRV-77): every item ForeverMarket has prices for, to look any of them up by
--- name, whatever its profit. Its rows and numbers come from trade/Database.lua; ui/Table.lua has only tab.database
+-- The Items tab of the marketplace ("Database" until 1.88; FRV-77, FRV-328): every item ForeverMarket has prices for,
+-- to look any of them up by name, whatever its profit. Its dropdown right of the search box shows one of your lists
+-- instead (Watchlist, Favorites, Ignored: the tabs they were until 1.88; "Items' list" below). Its rows and numbers come from trade/Database.lua; ui/Table.lua has only tab.database
 -- branches (its main chunk is at Lua 5.1's 200 locals), the columns, filters, texts and tooltip are here.
 --   * the search box, Rarities (the tab's own selection, FM.TableRarityOn("database", q)) and a Level range (the
 --     required level, 1 to 60 by default, this session only); an item whose level the client has not told yet stays
@@ -295,9 +296,99 @@ end
 -- What the tab is, on its tab button
 function FM.DatabaseTabTip(self)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:AddLine("Database")
+    GameTooltip:AddLine("Items")
     GameTooltip:AddLine("Every item ForeverMarket has prices for, to look any of them up by name, whatever its profit. Ctrl+Alt+click an item anywhere (bags, bank, a chat link, the profession window) to find it here.", 1, 1, 1, true)
+    GameTooltip:AddLine("The dropdown right of the search box shows your Watchlist, Favorites or Ignored items instead.", 1, 1, 1, true)
     GameTooltip:Show()
+end
+
+---------------------------------------------------------------- Items' list (FRV-328)
+-- "All items" (the rows above) or one of your lists, each the tab it was until 1.88 with its columns, rows, sort,
+-- search text, tooltips and right-click actions (ui/Table.lua shows its table: TAB_BY_ID.watch, .favs, .ignored).
+-- Saved account-wide like the tab shown (settings.tableItemsList, "all" by default)
+
+local LISTS = { "all", "watch", "favs", "ignored" }
+local LIST_OK = { all = true, watch = true, favs = true, ignored = true }
+
+-- The list Items shows: "all", "watch", "favs" or "ignored"
+function FM.TableItemsList()
+    local list = FM.GetSettings().tableItemsList
+    return LIST_OK[list] and list or "all"
+end
+
+-- Shows a list on Items; true when it changed
+function FM.SetTableItemsList(list)
+    if not LIST_OK[list] or FM.TableItemsList() == list then return false end
+    FM.GetSettings().tableItemsList = list
+    return true
+end
+
+-- Your favorites that are not ignored (an ignored item is listed only under Ignored)
+local function FavoritesCount()
+    local n = 0
+    local favs = FM.GetSettings().favorites
+    for key in pairs(type(favs) == "table" and favs or {}) do
+        if not (FM.IsExcluded and FM.IsExcluded(key)) then n = n + 1 end
+    end
+    return n
+end
+
+-- An entry's label: "All items", "Watchlist (5)" / "Watchlist (5, 2 met)", "Favorites (12)", "Ignored (3)"
+function FM.ItemsListLabel(list)
+    if list == "watch" then
+        local n, met = 0, 0
+        if FM.WatchCount then n, met = FM.WatchCount() end
+        return met > 0 and string_format("Watchlist (%d, %d met)", n, met) or string_format("Watchlist (%d)", n)
+    elseif list == "favs" then
+        return string_format("Favorites (%d)", FavoritesCount())
+    elseif list == "ignored" then
+        return string_format("Ignored (%d)", FM.IgnoredTabCount and FM.IgnoredTabCount() or 0)
+    end
+    return "All items"
+end
+
+-- An entry's tooltip (the tabs' own tooltips until 1.88)
+local LIST_TIP = {
+    all = { "All items", "Every item ForeverMarket has prices for, to look any of them up by name, whatever its profit. Ctrl+Alt+click an item anywhere (bags, bank, a chat link, the profession window) to find it here." },
+    watch = { "Watchlist", "Your price watches, one row each; met ones first, in green. Right-click a row in any tab > Watch item price... adds one; here, Edit price watch... changes, pauses or removes it. They are checked after every deep scan, feed import and search of the item, and a met one says so in one chat line." },
+    favs = { "Favorites", "Your favorite items, one row each with its best use among Craft, Flip and Learn (the highest PPG). Right-click a row in any tab > Favorize this item adds one; here, Unfavorize this item takes it out. Search all at the AH searches every favorite at once; the dropdown left of Refresh shows their gear with the Upgrades tab's numbers." },
+    ignored = { "Ignored", "Every item you ignored, a table like Favorites. Ignored items show in no other tab and never become picks. Right-click a row in any tab > Ignore this item adds it here; here, Stop ignoring this item brings it back. Also /fm exclude, /fm include, /fm excluded. The flip picks you hid (Hide this pick) are listed here too, \"(hidden)\", for 24 hours after you hid them (also once the flip is a pick again at another price); right-click > Show this pick again brings one back." },
+}
+function FM.ItemsListTip(tooltip, list)
+    local tip = LIST_TIP[list] or LIST_TIP.all
+    tooltip:AddLine(tip[1])
+    tooltip:AddLine(tip[2], 1, 1, 1, true)
+end
+
+-- The dropdown (ui/Table.lua CreateTable calls it once): a radio per list with its count and tooltip; a choice shows
+-- that list (FM.TableItemsListChanged: from its first row, its own search text and sort)
+function FM.ItemsListCreate(f)
+    local dd = CreateFrame("DropdownButton", nil, f, "WowStyle1DropdownTemplate")
+    dd:SetWidth(170)
+    if dd.SetupMenu then
+        dd:SetupMenu(function(_, root)
+            local function IsSelected(list) return FM.TableItemsList() == list end
+            local function SetSelected(list)
+                if FM.SetTableItemsList(list) and FM.TableItemsListChanged then FM.TableItemsListChanged() end
+            end
+            for _, list in ipairs(LISTS) do
+                local radio = root:CreateRadio(FM.ItemsListLabel(list), IsSelected, SetSelected, list)
+                if radio and radio.SetTooltip then
+                    radio:SetTooltip(function(tooltip) FM.ItemsListTip(tooltip, list) end)
+                end
+            end
+        end)
+        dd:SetSelectionText(function() return FM.ItemsListLabel(FM.TableItemsList()) end)
+    end
+    FM.TableTipHook(dd, function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("List")
+        GameTooltip:AddLine("What Items lists: All items, or your Watchlist, Favorites or Ignored items. Each keeps its own search text and sort; hover an entry for what it holds.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end, "shift") -- a dropdown
+    dd:Hide()
+    f.itemsList = dd
+    return dd
 end
 
 -- The footer's note after "1-20 of 7,674": what the numbers are, and how far the pass is while it runs
@@ -379,7 +470,7 @@ function FM.DatabaseLayoutFilters(f)
     w.max:SetPoint("LEFT", w.dash, "RIGHT", 8, 0)
 end
 
--- Shown on the Database tab only, with the range now (not in a box you type in)
+-- Shown on the Items tab only, with the range now (not in a box you type in)
 function FM.DatabaseShowFilters(f, on)
     local w = f and f.databaseFilters
     if not w then return end
@@ -412,7 +503,7 @@ FM.DatabaseKeyOf = KeyOf -- for the tests
 -- One find per click: two hooks seeing the same click (a bag AddOn's button and the game's) find once
 local lastFind = { key = nil, at = nil }
 
--- Opens the marketplace on the Database tab with the item found; false (with why) when nothing was opened
+-- Opens the marketplace on the Items tab (All items) with the item found; false (with why) when nothing was opened
 function FM.DatabaseFind(item)
     local key = KeyOf(item)
     if not key then return false, "noitem" end

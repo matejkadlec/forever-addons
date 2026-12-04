@@ -1,5 +1,6 @@
 -- ForeverMarket ui/SettingsPanel.lua: the settings page (FRV-255: tabs General, Marketplace, Picks, Sniper, Watchlist,
--- About; groups in bordered boxes; short labels with the details in tooltips; sliders for percentages and hours).
+-- About, and Tabs since FRV-330; groups in bordered boxes; short labels with the details in tooltips; sliders for
+-- percentages and hours).
 -- Rules:
 --   * every setting of the page before FRV-255 is on one of the tabs with the same saved key and behavior (the list
 --     below), and Defaults resets every one of them (the two parts on again, the Settings scope kept); so does
@@ -14,6 +15,10 @@
 --   * the Watchlist tab: the chat line, the text, the sound with its list, the flash (FRV-145, FRV-147), the quiet time,
 --     a new watch's min. units and change, Test, and "Check watched items while the sniper window is open" (FRV-151)
 --   * the tab used last comes back (for the session); each tab scrolls on its own
+--   * Tabs (FRV-330): one group per group of the marketplace's tab strip with a checkbox for the group and one per tab,
+--     every one checked by default; a click shows or hides at once; the last tab on outside the Auction House group and
+--     the group that holds the last ones are greyed and say why; the AH tabs say they show only while the AH is open;
+--     Defaults turns every tab on again (a copy of the default, never the default's own table)
 -- How the page looks (nothing overlapping, nothing past the canvas) is the in-game test's job.
 
 local H = require("harness")
@@ -77,8 +82,14 @@ local function Stubs(env)
     return made
 end
 
-local function Load(saved)
-    local FM, env = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "core/SlashCommands.lua", "ui/Layers.lua", "ui/Filters.lua" })
+-- withTable: the marketplace's files too (ui/Table.lua and what it needs), for the Tabs tab
+local TABLE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua", "scan/Ledger.lua",
+    "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/Upgrades.lua", "ui/Layers.lua",
+    "ui/Upgrades.lua", "ui/Chart.lua", "ui/Table.lua", "ui/Filters.lua", "core/SlashCommands.lua" }
+
+local function Load(saved, withTable)
+    local FM, env = H.LoadAddon("addons/ForeverMarket", withTable and TABLE_FILES
+        or { "core/Core.lua", "core/SlashCommands.lua", "ui/Layers.lua", "ui/Filters.lua" })
     env.ForeverMarketDB = saved
     FM.InitializeSavedData()
     local made = Stubs(env)
@@ -153,12 +164,12 @@ local function ButtonOf(made, text)
     return nil
 end
 
-H.test("settings page: six tabs, every setting of the page before FRV-255 on one of them with the same key", function()
+H.test("settings page: seven tabs, every setting of the page before FRV-255 on one of them with the same key", function()
     local FM, made = Load(nil)
     local names = {}
     for _, tab in ipairs(made.tabs) do names[#names + 1] = tab.text end
-    H.same(names, { "General", "Marketplace", "Picks", "Sniper", "Watchlist", "About" }, "the tabs")
-    H.eq(#made.scrolls, 6, "each tab scrolls on its own")
+    H.same(names, { "General", "Marketplace", "Tabs", "Picks", "Sniper", "Watchlist", "About" }, "the tabs")
+    H.eq(#made.scrolls, 7, "each tab scrolls on its own")
     local keys = FM.SettingsPageKeys()
     -- every key the page had in 1.81 (FRV-145) to 1.84 (FRV-77), and the new one of FRV-151, and where it is now
     local PLACES = {
@@ -178,6 +189,7 @@ H.test("settings page: six tabs, every setting of the page before FRV-255 on one
         watchQuietMin = "Watchlist > Notifications",
         watchMinUnits = "Watchlist > New watches", watchChangePct = "Watchlist > New watches",
         watchLiveCheck = "Watchlist > Live checks",
+        tableTabs = "Tabs", -- FRV-330
     }
     for key, place in pairs(PLACES) do H.eq(keys[key], place, key) end
     for key in pairs(keys) do H.eq(PLACES[key] ~= nil, true, "no setting the list does not know: " .. key) end
@@ -186,9 +198,9 @@ end)
 
 H.test("settings page: the tab used last comes back", function()
     local FM, made = Load(nil)
-    made.tabs[3].scripts.OnClick(made.tabs[3])
+    made.tabs[4].scripts.OnClick(made.tabs[4])
     H.eq(FM.SettingsTab(), "Picks", "Picks shown")
-    H.same({ made.scrolls[1]:IsShown(), made.scrolls[3]:IsShown() }, { false, true }, "its scroll frame alone")
+    H.same({ made.scrolls[1]:IsShown(), made.scrolls[4]:IsShown() }, { false, true }, "its scroll frame alone")
     FM.OpenSettings()
     H.eq(FM.SettingsTab(), "Picks", "opened again (the gear, /fm options): still Picks")
 end)
@@ -413,7 +425,13 @@ H.test("settings page: Defaults and Restore All Defaults reset every setting of 
     FM.PicksPctMax = function(s) return s.tablePicksOverGold == true and 999 or 100 end
     ButtonOf(made, "Defaults").scripts.OnClick()
     local s = FM.GetSettings()
-    for key in pairs(FM.SettingsPageKeys()) do H.eq(s[key], FM.DEFAULTS[key], key .. " back to its default") end
+    for key in pairs(FM.SettingsPageKeys()) do
+        if type(FM.DEFAULTS[key]) == "table" then
+            H.same(s[key], FM.DEFAULTS[key], key .. " back to its default")
+        else
+            H.eq(s[key], FM.DEFAULTS[key], key .. " back to its default")
+        end
+    end
     H.same({ FM.PartEnabled("sniper"), s.tableInvestPct }, { true, 100 }, "the sniper on again, the Picks % back within 100")
     H.eq(Shown(FM, MARKET), "0 0 1 25 2 2 8", "shown")
     H.eq(plans(), 1, "planned once")
@@ -431,4 +449,115 @@ H.test("settings page: the About tab lists the version, the commands of /fm help
         if b.text == "https://github.com/matejkadlec/forever-addons/issues" then box = b end
     end
     H.eq(box ~= nil, true, "the issues link to copy")
+end)
+
+-- The Tabs tab (FRV-330): the checkbox of a tab, or of a group (group true)
+local function TabCheckOf(made, id, group)
+    for _, f in ipairs(made.checks) do
+        if (group and f.groupId == id) or (not group and f.tabId == id) then return f end
+    end
+    return nil
+end
+
+-- A checkbox's tooltip, its lines joined
+local function TipOf(env, checkbox)
+    local lines = {}
+    env.GameTooltip = { SetOwner = function() end, Show = function() end, Hide = function() end,
+        AddLine = function(_, text) lines[#lines + 1] = text end }
+    checkbox.scripts.OnEnter(checkbox)
+    return table.concat(lines, " | ")
+end
+
+-- A click on a checkbox as the client makes it: its state flips, then OnClick
+local function Click(checkbox, on)
+    checkbox:SetChecked(on)
+    checkbox.scripts.OnClick(checkbox)
+end
+
+H.test("settings page: Tabs has a group per group of the marketplace's tabs, a checkbox for it and per tab, all on", function()
+    local FM, made, _, env = Load(nil, true)
+    local ids = {}
+    for _, f in ipairs(made.checks) do
+        if f.groupId then ids[#ids + 1] = "[" .. f.groupId .. "]" elseif f.tabId then ids[#ids + 1] = f.tabId end
+    end
+    H.eq(table.concat(ids, " "), "[market] picks latest flips [ah] sell auctions [character] learn farm upgrades [overview] perf database",
+        "the groups in their order, each with its tabs")
+    for _, f in ipairs(made.checks) do
+        if f.groupId or f.tabId then
+            H.same({ f.checked, f.enabled }, { true, true }, (f.groupId or f.tabId) .. ": checked and clickable by default")
+        end
+    end
+    H.eq(TipOf(env, TabCheckOf(made, "sell")):find("Shown only while the Auction House is open.", 1, true) ~= nil, true,
+        "Sell's tooltip: only while the AH is open")
+    H.eq(TipOf(env, TabCheckOf(made, "auctions")):find("Shown only while the Auction House is open.", 1, true) ~= nil, true,
+        "Auctions' too")
+    H.eq(TipOf(env, TabCheckOf(made, "ah", true)):find("Shown only while the Auction House is open.", 1, true) ~= nil, true,
+        "and their group's")
+    H.eq(TipOf(env, TabCheckOf(made, "learn")):find("Auction House is open", 1, true), nil, "no other tab's")
+    H.eq(TipOf(env, TabCheckOf(made, "market", true)), "All Market tabs | Shows or hides every tab of the Market group: Picks, Craft, Flip.",
+        "a group's tooltip names its tabs")
+end)
+
+H.test("settings page: Tabs, a click hides or shows a tab at once, a group's checkbox all of its tabs", function()
+    local FM, made = Load(nil, true)
+    local refreshed = 0
+    FM.RefreshTable = function() refreshed = refreshed + 1 end
+    Click(TabCheckOf(made, "flips"), false)
+    H.same({ FM.TableTabChecked("flips"), FM.GetSettings().tableTabs.flips, refreshed }, { false, false, 1 },
+        "Flip off, saved, the marketplace follows")
+    H.same({ TabCheckOf(made, "flips").checked, TabCheckOf(made, "market", true).checked }, { false, false },
+        "its checkbox and its group's unchecked")
+    Click(TabCheckOf(made, "market", true), true)
+    H.same({ FM.TableTabChecked("flips"), TabCheckOf(made, "flips").checked, FM.GetSettings().tableTabs.flips },
+        { true, true, nil }, "the group's checkbox turns it on again")
+    Click(TabCheckOf(made, "character", true), false)
+    for _, id in ipairs({ "learn", "farm", "upgrades" }) do
+        H.same({ FM.TableTabChecked(id), TabCheckOf(made, id).checked }, { false, false }, id .. " off with its group")
+    end
+    H.eq(FM.TableTabChecked("picks"), true, "the other groups stay")
+end)
+
+H.test("settings page: Tabs, the last tab on outside the Auction House group and its group are greyed and say why", function()
+    local FM, made, _, env = Load(nil, true)
+    Click(TabCheckOf(made, "market", true), false)
+    Click(TabCheckOf(made, "character", true), false)
+    local overview = TabCheckOf(made, "overview", true)
+    H.same({ overview.checked, overview.enabled }, { true, false }, "Overview holds the last tabs on: greyed")
+    H.eq(TipOf(env, overview):find("the last ones on are in this group", 1, true) ~= nil, true, "its tooltip says why")
+    Click(overview, false) -- a click anyway (the client sends none to a disabled checkbox)
+    H.same({ FM.TableTabChecked("perf"), FM.TableTabChecked("database"), overview.checked }, { true, true, true }, "both stay on")
+    Click(TabCheckOf(made, "perf"), false)
+    local items = TabCheckOf(made, "database")
+    H.same({ items.checked, items.enabled, overview.checked, overview.enabled }, { true, false, false, true },
+        "Items, the last one on, greyed; its group unchecked and clickable (it turns Profit on)")
+    H.eq(TipOf(env, items):find("this is the last one", 1, true) ~= nil, true, "Items' tooltip says why")
+    Click(items, false)
+    H.same({ FM.TableTabChecked("database"), items.checked }, { true, true }, "it stays on")
+    H.same({ TabCheckOf(made, "sell").enabled, TabCheckOf(made, "ah", true).enabled }, { true, true },
+        "the AH tabs stay clickable: they never count as the last one")
+    Click(TabCheckOf(made, "ah", true), false)
+    H.same({ FM.TableTabChecked("sell"), FM.TableTabChecked("auctions"), items.enabled }, { false, false, false },
+        "the AH tabs off too: Items still stays")
+    Click(TabCheckOf(made, "learn"), true)
+    H.same({ items.enabled, TipOf(env, items):find("last one", 1, true) }, { true, nil }, "another tab on: Items may go, no note")
+end)
+
+H.test("settings page: Tabs, Defaults turns every tab on again with a table of its own", function()
+    local FM, made = Load(nil, true)
+    Click(TabCheckOf(made, "farm"), false)
+    Click(TabCheckOf(made, "ah", true), false)
+    ButtonOf(made, "Defaults").scripts.OnClick()
+    for _, id in ipairs({ "farm", "sell", "auctions" }) do
+        H.same({ FM.TableTabChecked(id), TabCheckOf(made, id).checked }, { true, true }, id .. " on again")
+    end
+    Click(TabCheckOf(made, "farm"), false)
+    H.same(FM.DEFAULTS.tableTabs, {}, "the default's own table is never changed")
+end)
+
+H.test("settings page: Tabs greys every checkbox while the marketplace is off", function()
+    local FM, made = Load(nil, true)
+    Click(CheckOf(made, "market"), false)
+    H.same({ TabCheckOf(made, "picks").enabled, TabCheckOf(made, "market", true).enabled }, { false, false }, "greyed")
+    Click(CheckOf(made, "market"), true)
+    H.same({ TabCheckOf(made, "picks").enabled, TabCheckOf(made, "market", true).enabled }, { true, true }, "clickable again")
 end)

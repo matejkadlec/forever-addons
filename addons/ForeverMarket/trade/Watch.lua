@@ -40,7 +40,7 @@ local _, FM = ...
 -- ladder's robust price of b's dip test), dw (why the dip test says no dip although the price is under: a new price, a
 -- flood, a swinging price), lo (the low of y; false = no price of those days), ct (the time of the data checked), cs
 -- (its source: "scan", "feed", "search"). Plain Lua without the client
--- (tests/forevermarket/watch_test.lua, watchsniper_test.lua); the dialog, the chat links and the Watchlist tab are
+-- (tests/forevermarket/watch_test.lua, watchsniper_test.lua); the dialog, the chat links and the Watchlist (Items) are
 -- ui/Watch.lua.
 
 local type = type
@@ -149,7 +149,7 @@ local function MetAt(w, skip)
 end
 FM.WatchMetAt = MetAt
 
--- How many watches there are, and how many of them are met (the Watchlist tab's label and footer)
+-- How many watches there are, and how many of them are met (the Watchlist's label in Items' dropdown and its footer)
 function FM.WatchCount()
     local n, met = 0, 0
     for key, w in pairs(List()) do
@@ -702,7 +702,7 @@ local function Items(hits)
     return list
 end
 
--- The chat line of named items: "Watchlist" opens the Watchlist tab, an item's price its history (addon: links)
+-- The chat line of named items: "Watchlist" opens Items with its Watchlist, an item's price its history (addon: links)
 local function LineOf(items, sourceText)
     local parts = {}
     for i = 1, math_min(#items, NAMED) do

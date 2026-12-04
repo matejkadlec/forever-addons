@@ -1,5 +1,5 @@
--- ForeverMarket trade/Places.lua and FM.VendorRowIn (trade/Calc.lua): the place filter of the Vendor and Picks tabs
--- (FRV-99).
+-- ForeverMarket trade/Places.lua and FM.VendorRowIn (trade/Calc.lua): the place filter of the Flip tab's Vendor flips
+-- (the Vendor tab's until 1.88, FRV-327; saved under its key "vendor") and of Picks (FRV-99).
 -- Rule: a vendor offer's map (its mapID, else the map named like its zone) sits in the game's map hierarchy
 -- (C_Map.GetMapInfo: mapType, parentMapID) up to its continent (mapType 2). A zone (a map right under its continent)
 -- holds the maps inside it. A place matches an offer when its zone is on the offer's chain, or with Zone "Any" when its
@@ -130,7 +130,8 @@ H.test("places: each tab saves its own place, Any / Any saves nothing", function
     FM.SetPlace("picks", nil, FM.PLACE_HERE)
     H.same(FM.PlaceOf("vendor"), { c = 1414, z = 1457 }, "Vendor: Kalimdor, Darnassus")
     H.same(FM.PlaceOf("picks"), { z = FM.PLACE_HERE }, "Picks: Where I am")
-    FM.SetPlace("vendor", nil, nil)
+    H.same(FM.PlaceOf("flips"), { c = 1414, z = 1457 }, "Flip reads the Vendor tab's place (FRV-327)")
+    FM.SetPlace("flips", nil, nil)
     H.eq(FM.GetSettings().tablePlace.vendor, nil, "Any / Any keeps nothing")
     H.same(FM.PlaceOf("vendor"), {}, "and reads as Any / Any")
 end)

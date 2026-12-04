@@ -777,7 +777,7 @@ function FM.UpgradesCreateFilters(f)
         Tip(box, "Level", LEVEL_TIP)
         w[id] = box
     end
-    -- Rarities: several at once, each in its quality's color (the dropdown Picks, Craft, Vendor and Flip have too)
+    -- Rarities: several at once, each in its quality's color (the dropdown Picks, Craft, Flip and Learn have too)
     w.rarity = FM.RaritiesDropdown(f, RarityOn, function(q)
         SetRarity(q, not RarityOn(q))
         Changed()

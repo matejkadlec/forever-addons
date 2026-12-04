@@ -1303,7 +1303,7 @@ function FM.VendorWithPlace(key)
     return best
 end
 
--- Where Track leads for an item: the row's own vendor when it has a known place (a Vendor row or a vendor pick, the
+-- Where Track leads for an item: the row's own vendor when it has a known place (a Vendor flip or a vendor pick, the
 -- one in the place filter's place, FRV-99); else the cheapest vendor with a known place that sells it; else, for a
 -- recipe you can still learn, the cheapest trainer or recipe vendor with a known place that teaches it.
 -- Returns the place ({ npc, mapID, x, y, where }) and "buy" or "learn", or nil.

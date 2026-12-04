@@ -196,12 +196,12 @@ local function Cell(FM, i, row)
     return FM.UPGRADE_COLUMNS[i].text(row)
 end
 
-H.test("upgrades tab: after Farm in the group what next (FRV-25: the tabs at the bottom edge, tabs_test.lua)", function()
+H.test("upgrades tab: after Farm in the group Character (FRV-25, FRV-329: the tabs at the bottom edge, tabs_test.lua)", function()
     local FM = Load({ [MM] = true })
     local ids, groups = {}, {}
     for i, t in ipairs(FM.TableTabs) do ids[t.id], groups[t.id] = i, t.group end
     H.eq(ids.upgrades, ids.farm + 1, "Upgrades comes right after Farm")
-    H.same({ groups.learn, groups.farm, groups.upgrades }, { 4, 4, 4 }, "Learn, Farm, Upgrades: one group")
+    H.same({ groups.learn, groups.farm, groups.upgrades }, { "character", "character", "character" }, "Learn, Farm, Upgrades: one group")
     local toc = assert(io.open("addons/ForeverMarket/ForeverMarket.toc", "r")):read("*a")
     local u, b, t = toc:find("ui\\Upgrades.lua", 1, true), toc:find("ui\\UpgradeBuy.lua", 1, true), toc:find("ui\\Table.lua", 1, true)
     H.eq(u ~= nil and b ~= nil and u < b and b < t, true, "ui/Upgrades.lua, then ui/UpgradeBuy.lua, before ui/Table.lua")

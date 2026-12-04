@@ -1,10 +1,12 @@
 local _, FM = ...
 
 -- The market table (/fm, the key U, the "FM: table" button at the AH, or the settings panel).
--- Blizzard's tabs at the window's bottom edge (FRV-25), in groups by use with a wider gap between them: mine (Picks,
--- Favorites, Watchlist (FRV-146, ui/Watch.lua), Ignored) | what pays (Craft, Vendor, Flip) | selling (Sell, ui/Sell.lua, FRV-50) | what next (Learn, Farm,
--- Upgrades; Upgrades' columns, filters and texts in ui/Upgrades.lua) | result (Profit, a graph of your AH result,
--- ui/Performance.lua) | look up (Database, every item with prices, FRV-77: ui/Database.lua, trade/Database.lua).
+-- Blizzard's tabs at the window's bottom edge (FRV-25), in four colored groups with a wider gap between them (FRV-329):
+-- Market (Picks, Craft, Flip with its Vendor flips, FRV-327) | Auction House (Sell, ui/Sell.lua, FRV-50; Auctions,
+-- ui/Auctions.lua, FRV-136; shown only while the AH is open) | Character (Learn, Farm, Upgrades; Upgrades' columns,
+-- filters and texts in ui/Upgrades.lua) | Overview (Profit, a graph of your AH result, ui/Performance.lua; Items, every
+-- item with prices, FRV-77: ui/Database.lua, trade/Database.lua, whose dropdown shows the Watchlist (ui/Watch.lua),
+-- Favorites or Ignored instead, FRV-328). Settings > Tabs hides any tab (FRV-330).
 -- This file's main chunk is at Lua 5.1's 200 locals, so it gets no new top-level local (FRV-203).
 -- Numbers come from trade/Calc.lua and refresh by themselves after every deep scan.
 -- Row tooltip = how a number was worked out. Click = search its shopping list at the AH, in Auctionator's Shopping
@@ -191,7 +193,7 @@ end
 
 ---------------------------------------------------------------- columns
 
--- Favorite, price watch (an eye, FRV-145) and ignored marks behind a name; the Ignored tab's row of a flip pick you hid
+-- Favorite, price watch (an eye, FRV-145) and ignored marks behind a name; the Ignored list's row of a flip pick you hid
 -- "(hidden)" (FRV-218)
 local function Marks(row)
     local text = ""
@@ -248,7 +250,7 @@ local function NameCell(row)
     end
     return text .. SpecMark(row) .. Marks(row)
 end
-FM.TableNameCell = NameCell -- the Watchlist tab's Item column (ui/Watch.lua; no local: the main chunk's 200)
+FM.TableNameCell = NameCell -- the Watchlist's Item column (ui/Watch.lua; no local: the main chunk's 200)
 
 -- The recipes the picks would take once you have the skill (FM.trade.pickLevels, up to 3)
 local function LevelFor(key)
@@ -277,7 +279,7 @@ local function OnAH(row)
     if (row.own or 0) > 0 then text = text .. GREY .. " (" .. FM.FormatCount(row.own) .. ")|r" end
     return text
 end
-FM.TableOnAH = OnAH -- the Watchlist tab's On AH column (ui/Watch.lua)
+FM.TableOnAH = OnAH -- the Watchlist's On AH column (ui/Watch.lua)
 
 -- Crafting time for 1g of materials (cast time + a short gap per craft, and crafting the materials it crafts)
 local function TimePer1g(r)
@@ -332,39 +334,22 @@ local CRAFT_COLUMNS = {
     { title = "C/24h", tip = C24_TIP, width = 55, text = function(r) return Sold(r.sold12, r.soldWide, 24) end, sort = function(r) return r.sold12 end }
 }
 
--- Vendor: limited stock first (it decides how many you can buy, and a long place never cuts it off), then the NPC
--- and zone without the coordinates
-local function VendorCell(r)
-    local o = r.offer
-    if not o then return GREY .. "?|r" end
-    return (o.limited and (ORANGE .. "limited " .. o.limited .. "|r  ") or "") .. GREY .. NoCoords(o.where) .. "|r"
-end
-
-local VENDOR_COLUMNS = {
-    { title = "Item", width = 236, align = "LEFT", text = NameCell, sort = function(r) return Name(r.key) end },
-    { title = "PPG", tip = PPG_TIP, width = 96, text = function(r) return P1g(r.p1g) end, sort = function(r) return r.p1g end, default = true },
-    { title = "Vendor price", width = 96, text = function(r) return Money(r.vendorUnit) end, sort = function(r) return r.vendorUnit end },
-    -- Min. price stays in the row tooltip and in the item tooltip's "Sell at least"
-    { title = "List at", tip = LIST_TIP, width = 96, text = function(r) return Money(r.sell) end, sort = function(r) return r.sell end },
-    { title = "On AH", tip = ON_AH_TIP, width = 76, text = OnAH, sort = function(r) return r.qty end },
-    { title = "C/8h", tip = C8_TIP, width = 56, text = function(r) return Sold(r.sold12, r.soldWide, 8) end, sort = function(r) return r.sold12 end },
-    { title = "C/24h", tip = C24_TIP, width = 56, text = function(r) return Sold(r.sold12, r.soldWide, 24) end, sort = function(r) return r.sold12 end },
-    { title = "Vendor", width = 220, align = "LEFT", text = VendorCell, sort = function(r) return r.offer and NoCoords(r.offer.where) or "" end }
-}
-
 -- Flip (FRV-135, FRV-279): one row per flip the rule finds (FM.FlipRule), the action in plain words. A row whose prices
 -- are old for its strategy (FM.FlipStale: 15 minutes Underpriced and Buy-out, an hour a Dip) is grey with "prices from
--- 18:52" (Render)
+-- 18:52" (Render). Since 1.89 (FRV-327) the Vendor tab's rows are Flip rows too, "Vendor flip" (FM.VendorFlipRow): bought
+-- at a vendor ("5 at 27c"), listed now; the vendor stays in the row tooltip (no Vendor column)
 local FLIP_COLUMNS = {
     { title = "Item", width = 214, align = "LEFT", text = function(r)
         local stale, _, at = FM.FlipStale(r)
         return NameCell(r) .. (stale and at and (GREY .. "  prices from " .. date("%H:%M", at) .. "|r") or "")
     end, sort = function(r) return Name(r.key) end },
-    { title = "Strategy", tip = "Strategy: Underpriced = cheap listings under the price that stays, bought and listed again now; Buy-out = the whole market is under its usual price and every unit under your list price fits two listings: buy them all, list now; Dip = the whole market is under its usual price: buy one listing's worth now, list once the price is back. The three the backtests kept (FRV-137, FRV-274).",
+    { title = "Strategy", tip = "Strategy: Underpriced = cheap listings under the price that stays, bought and listed again now; Buy-out = the whole market is under its usual price and every unit under your list price fits two listings: buy them all, list now; Dip = the whole market is under its usual price: buy one listing's worth now, list once the price is back. The three the backtests kept (FRV-137, FRV-274). Vendor flip = an item a vendor sells, bought from the vendor and listed now (the vendor is in the row's tooltip).",
         width = 86, align = "LEFT", text = function(r) return r.strategy or "?" end, sort = function(r) return r.strategy or "" end },
-    { title = "Buy", tip = "Buy: the units to buy and the price to buy up to (every listing of others up to it).", width = 150,
-        text = function(r) return Count(r.units) .. GREY .. " up to|r " .. Money(r.top) end, sort = function(r) return r.cost end },
-    { title = "List at", tip = "List at: the price to list them at, now for 8h (Underpriced and Buy-out: just under the cheapest listing that stays) or once the price is back (Dip, the hours estimated from the units of others under it).",
+    { title = "Buy", tip = "Buy: the units to buy and the price to buy up to (every listing of others up to it); a Vendor flip, the units to buy from the vendor at its price (never more than a limited stock).", width = 150,
+        text = function(r)
+            return Count(r.units) .. GREY .. (r.kind == "vendor" and " at|r " or " up to|r ") .. Money(r.top)
+        end, sort = function(r) return r.cost end },
+    { title = "List at", tip = "List at: the price to list them at, now for 8h (Underpriced and Buy-out: just under the cheapest listing that stays; a Vendor flip: its usual list price) or once the price is back (Dip, the hours estimated from the units of others under it).",
         width = 144, text = function(r)
             return Money(r.sell) .. GREY .. (r.kind == "dip" and string_format("  wait ~%dh", r.hours or 0) or "  now, 8h") .. "|r"
         end, sort = function(r) return r.sell end },
@@ -380,7 +365,7 @@ local FLIP_COLUMNS = {
     -- the expected profit; the sort counts a Dip's wait (FM.FlipRule's score: expected x 8 / (8 + the hours))
     { title = "Profit", tip = "Profit: the expected profit of the whole flip after the 5% AH cut: what sells in the listing's time, the rest listed again at 85% with its deposit lost. Sorted by profit per 8 hours: a Dip's wait counts.",
         width = 76, text = function(r) return P1g(r.expected) end, sort = function(r) return r.score end, default = true },
-    { title = "Worst", tip = "Worst: nothing sells in time (Underpriced, Buy-out) or the price does not come back (Dip): sold later at 85%, the deposit lost.",
+    { title = "Worst", tip = "Worst: nothing sells in time (Underpriced, Buy-out, Vendor flip) or the price does not come back (Dip): sold later at 85%, the deposit lost.",
         width = 76, text = function(r) return P1g(r.worst) end, sort = function(r) return r.worst end },
     { title = "Gold", tip = "Gold: what the buy costs.", width = 76, text = function(r) return Money(r.cost) end,
         sort = function(r) return r.cost end },
@@ -460,7 +445,7 @@ local function ExpectedCell(p)
 end
 
 -- A pick's item in the pass shown (FRV-67): a locked plan keeps its pick objects through later passes, but On AH, C/8h
--- and C/24h are the latest snapshot's as on Craft, Vendor and Flip. Any row of the item has the same numbers (its
+-- and C/24h are the latest snapshot's as on Craft and Flip. Any row of the item has the same numbers (its
 -- listings and circulation); an item no tab holds now keeps the numbers the pick was made with (trade/Picks.lua)
 local marketTrade, marketRows
 local function MarketRow(p)
@@ -526,8 +511,9 @@ local PICK_COLUMNS = {
 }
 
 -- Favorites: one row per item, its best use among the tabs (highest PPG), the market numbers of that row
-local USE_LABEL = { latest = GREEN .. "Craft|r", vendor = YELLOW .. "Vendor|r", flips = YELLOW .. "Flip|r", learn = BLUE .. "Learn|r" }
-local USE_SHORT = { latest = "Craft", vendor = "Vendor", flips = "Flip", learn = "Learn" }
+-- (Vendor went into Flip in 1.89, FRV-327: a vendor resell is a Flip row, "Vendor flip")
+local USE_LABEL = { latest = GREEN .. "Craft|r", flips = YELLOW .. "Flip|r", learn = BLUE .. "Learn|r" }
+local USE_SHORT = { latest = "Craft", flips = "Flip", learn = "Learn" }
 
 local FAV_COLUMNS = {
     { title = "Item", width = 262, align = "LEFT", text = NameCell, sort = function(r) return Name(r.key) end },
@@ -598,60 +584,195 @@ local LEARN_COLUMNS = {
         sort = function(r) return r.craft.profName or r.craft.prof or "" end }
 }
 
--- The tabs in their order at the bottom edge (FRV-25), each in its group: 1 mine, 2 what pays, 3 selling, 4 what next,
--- 5 the result, 6 look up (FRV-77); a wider gap between two groups, no colors. A new tab is one entry here with its group
+-- The tabs in their order at the bottom edge (FRV-25), in four groups with a color each (FRV-329, TAB_STRIP.groups):
+-- Market (Picks, Craft, Flip), Auction House (Sell, Auctions: shown only while the AH is open, ahOnly), Character
+-- (Learn, Farm, Upgrades), Overview (Profit, Items). A new tab is one entry here with its group (the planned Invest tab,
+-- FRV-322, goes into Market); Settings > Tabs hides any of them (FRV-330). Until 1.88 fourteen tabs in six groups: the
+-- Vendor tab's rows are Flip's Vendor flips (FRV-327), Favorites, Watchlist and Ignored are lists of Items (FRV-328)
 local TABS = {}
 if FM.PICKS_READY then
     -- the icon is part of the Pick cell (after the rank), the default sort is the rank
-    TABS[#TABS + 1] = { id = "picks", label = "Picks", columns = PICK_COLUMNS, data = "picks", picks = true, group = 1,
+    TABS[#TABS + 1] = { id = "picks", label = "Picks", columns = PICK_COLUMNS, data = "picks", picks = true, group = "market",
         inlineIcon = true, defaultSort = { { 1, false } } }
 end
-TABS[#TABS + 1] = { id = "favs", label = "Favorites", columns = FAV_COLUMNS, favs = true, group = 1 }
--- every price watch, met ones first (FRV-146, ui/Watch.lua: its columns, rows and texts); its label counts the met ones
-TABS[#TABS + 1] = { id = "watch", label = "Watchlist", columns = FM.WATCH_COLUMNS, watch = true, group = 1 }
--- every ignored item, a table one to one like Favorites (FRV-83; until 1.30 a button that switched every tab to its
--- ignored rows); its label counts them
-TABS[#TABS + 1] = { id = "ignored", label = "Ignored", columns = FAV_COLUMNS, favs = true, ignored = true, group = 1 }
-TABS[#TABS + 1] = { id = "latest", label = "Craft", columns = CRAFT_COLUMNS, data = "crafts", crafts = true, group = 2,
+TABS[#TABS + 1] = { id = "latest", label = "Craft", columns = CRAFT_COLUMNS, data = "crafts", crafts = true, group = "market",
     defaultSort = { { 2, true } } } -- profit per hour of crafting
-TABS[#TABS + 1] = { id = "vendor", label = "Vendor", columns = VENDOR_COLUMNS, data = "vendor", group = 2 }
-TABS[#TABS + 1] = { id = "flips", label = "Flip", columns = FLIP_COLUMNS, data = "flips", group = 2 }
+TABS[#TABS + 1] = { id = "flips", label = "Flip", columns = FLIP_COLUMNS, data = "flips", group = "market" }
 -- what you hold with a price to list at, posted from the table (FRV-50, ui/Sell.lua; the post bar under its list)
-TABS[#TABS + 1] = { id = "sell", label = "Sell", columns = FM.SELL_COLUMNS, sell = true, group = 3,
+TABS[#TABS + 1] = { id = "sell", label = "Sell", columns = FM.SELL_COLUMNS, sell = true, group = "ah", ahOnly = true,
     defaultSort = { { 6, true } } } -- You get, largest first
 -- your auctions of this character: running, sold and ended ones with Undercut and Ahead (FRV-136, ui/Auctions.lua)
-TABS[#TABS + 1] = { id = "auctions", label = "Auctions", columns = FM.AUCTIONS_COLUMNS, auctions = true, group = 3,
-    defaultSort = { { 2, true } }, sortVersion = 2 } -- Time left: running ones first, the longest first, then the ended ones
-TABS[#TABS + 1] = { id = "learn", label = "Learn", columns = LEARN_COLUMNS, data = "learn", learn = true, group = 4,
+TABS[#TABS + 1] = { id = "auctions", label = "Auctions", columns = FM.AUCTIONS_COLUMNS, auctions = true, group = "ah",
+    ahOnly = true, defaultSort = { { 2, true } }, sortVersion = 2 } -- Time left: running ones first, the longest first, then the ended ones
+TABS[#TABS + 1] = { id = "learn", label = "Learn", columns = LEARN_COLUMNS, data = "learn", learn = true, group = "character",
     profColumn = true, defaultSort = { { 5, true }, { 2, false } } } -- profit now, then the lowest skill
-TABS[#TABS + 1] = { id = "farm", label = "Farm", columns = FARM_COLUMNS, farm = true, group = 4 }
+TABS[#TABS + 1] = { id = "farm", label = "Farm", columns = FARM_COLUMNS, farm = true, group = "character" }
 -- gear on the AH that beats what you wear, scored by Pawn (FRV-203)
-TABS[#TABS + 1] = { id = "upgrades", label = "Upgrades", columns = FM.UPGRADE_COLUMNS, upgrades = true, group = 4 }
-TABS[#TABS + 1] = { id = "perf", label = "Profit", columns = {}, graph = true, group = 5 } -- no table: a graph
--- every item with prices, to look one up by name (FRV-77, ui/Database.lua): sorted by name by default
-TABS[#TABS + 1] = { id = "database", label = "Database", columns = FM.DATABASE_COLUMNS, database = true, group = 6 }
+TABS[#TABS + 1] = { id = "upgrades", label = "Upgrades", columns = FM.UPGRADE_COLUMNS, upgrades = true, group = "character" }
+TABS[#TABS + 1] = { id = "perf", label = "Profit", columns = {}, graph = true, group = "overview" } -- no table: a graph
+-- every item with prices, to look one up by name (FRV-77, ui/Database.lua: "Database" until 1.88), sorted by name by
+-- default; its dropdown shows your Watchlist, Favorites or Ignored items instead (FRV-328, its id stays "database")
+TABS[#TABS + 1] = { id = "database", label = "Items", columns = FM.DATABASE_COLUMNS, database = true, group = "overview" }
 -- The tab strip under the window (FRV-25): Blizzard's PanelTabButtonTemplate as under the Auction House and the
 -- battleground scoreboard (Blizzard_SharedXML/Mainline/SharedUIPanelTemplates.xml / .lua on forever), the first tab at
 -- x 11, 2 px up into the window's bottom edge (the character frame's tabs), 3 px between tabs (PanelTemplates_AnchorTabs),
--- groupGap more between groups. Layout measures every tab with its text; while the row is wider than the window it
--- first narrows the group gaps (down to minGap), then every tab's padding (down to minPadding): never a second row or a
--- shorter label. hang = how far the tabs reach below the window, for the clamp to the screen
-local TAB_STRIP = { x = 11, y = 2, gap = 3, groupGap = 14, minGap = 4, minPadding = -8, hang = 32 }
+-- groupGap more between groups. Layout measures every tab shown with its text; while the row is wider than the window
+-- it first narrows the group gaps (down to minGap), then every tab's padding (down to minPadding): never a second row
+-- or a shorter label. hang = how far the tabs reach below the window, for the clamp to the screen. groups: their order,
+-- the name Settings > Tabs shows and the color of their tabs (FRV-329: gold, blue, green, purple; never orange or red,
+-- which this window uses for warnings), a label in it and its art tinted toward it (Paint)
+local TAB_STRIP = { x = 11, y = 2, gap = 3, groupGap = 14, minGap = 4, minPadding = -8, hang = 32,
+    groups = {
+        { id = "market", name = "Market", color = { 1, 0.82, 0 } },
+        { id = "ah", name = "Auction House", color = { 0.40, 0.72, 1 } },
+        { id = "character", name = "Character", color = { 0.40, 0.90, 0.40 } },
+        { id = "overview", name = "Overview", color = { 0.80, 0.55, 1 } },
+    } }
 local TAB_BY_ID = {}
 for _, t in ipairs(TABS) do TAB_BY_ID[t.id] = t end
+-- Items' lists (FRV-328): Watchlist (FRV-146, ui/Watch.lua), Favorites and Ignored (FRV-83), each the tab it was until
+-- 1.88 (its columns, rows, sort, search text, tooltips and right-click actions); no tab button of their own, CurrentTab
+-- shows one while Items' dropdown names it (listOf: the tab that holds it)
+TAB_BY_ID.watch = { id = "watch", label = "Watchlist", columns = FM.WATCH_COLUMNS, watch = true, listOf = "database",
+    group = "overview" }
+TAB_BY_ID.favs = { id = "favs", label = "Favorites", columns = FAV_COLUMNS, favs = true, listOf = "database", group = "overview" }
+-- every ignored item, a table one to one like Favorites (until 1.30 a button that switched every tab to its ignored rows)
+TAB_BY_ID.ignored = { id = "ignored", label = "Ignored", columns = FAV_COLUMNS, favs = true, ignored = true,
+    listOf = "database", group = "overview" }
 -- the Gear view of Favorites and Ignored (FRV-207, ui/Upgrades.lua): their gear with the Upgrades tab's columns, rows,
--- tooltips and clicks; no tab button of its own (CurrentTab shows it while the tab's dropdown says Gear), a sort of its
--- own, the search of its tab (gearOf)
+-- tooltips and clicks; no tab button of its own (CurrentTab shows it while the list's dropdown says Gear), a sort of its
+-- own, the search of its list (gearOf)
 TAB_BY_ID.favsGear = { id = "favsGear", gearOf = "favs", label = "Favorites", columns = FM.UPGRADE_COLUMNS, favs = true,
-    upgrades = true, gearView = true, group = 1 }
+    upgrades = true, gearView = true, listOf = "database", group = "overview" }
 TAB_BY_ID.ignoredGear = { id = "ignoredGear", gearOf = "ignored", label = "Ignored", columns = FM.UPGRADE_COLUMNS,
-    favs = true, ignored = true, upgrades = true, gearView = true, group = 1 }
+    favs = true, ignored = true, upgrades = true, gearView = true, listOf = "database", group = "overview" }
 
--- Every tab sized to its text with the padding that fits (PanelTemplates_TabResize; the template's own OnShow and a
--- display size change use f.tabPadding too) and anchored left to right; returns the row's width, the group gap and
--- the padding it took (the tests). Called when the window is made and whenever a label changes ("Ignored (5)")
+---------------------------------------------------------------- which tabs show (Settings > Tabs, FRV-330)
+-- settings.tableTabs[id] = false hides a tab: every tab is on by default, the Settings scope covers it (FM.CHAR_SETTINGS).
+-- At least one tab outside the Auction House group stays on: its last one cannot be turned off, and saved data with none
+-- of them on (an older build, an edit by hand) reads Picks as on, Craft when Picks is not there. The AH group's tabs
+-- show only while the AH is open, also when checked. Functions on FM and TAB_STRIP: ui/Table.lua's main chunk is at Lua's
+-- 200 locals
+
+-- The saved choices, a table (never nil)
+function TAB_STRIP.Saved()
+    local saved = FM.GetSettings().tableTabs
+    return type(saved) == "table" and saved or {}
+end
+
+-- The tab that stands in when no tab outside the AH group is on in the saved data, else nil
+function TAB_STRIP.Fallback(saved)
+    for _, t in ipairs(TABS) do
+        if not t.ahOnly and saved[t.id] ~= false then return nil end
+    end
+    return TAB_BY_ID.picks and "picks" or "latest"
+end
+
+-- A tab of the strip (not a list of Items or a Gear view) by its id
+function TAB_STRIP.Own(id)
+    local tab = TAB_BY_ID[id]
+    return (tab and not tab.listOf and not tab.gearView) and tab or nil
+end
+
+-- Checked in Settings > Tabs
+function FM.TableTabChecked(id)
+    if not TAB_STRIP.Own(id) then return false end
+    local saved = TAB_STRIP.Saved()
+    return saved[id] ~= false or TAB_STRIP.Fallback(saved) == id
+end
+
+-- Shown in the strip now: checked, and an AH group's tab only while the AH is open (FM.ahOpen, scan/DeepScan.lua)
+function FM.TableTabVisible(id)
+    local tab = TAB_STRIP.Own(id)
+    return tab ~= nil and FM.TableTabChecked(id) and (not tab.ahOnly or FM.ahOpen == true)
+end
+
+-- The last tab on outside the AH group: its checkbox stays checked (greyed, its tip says why)
+function FM.TableTabLocked(id)
+    local tab = TAB_STRIP.Own(id)
+    if not tab or tab.ahOnly or not FM.TableTabChecked(id) then return false end
+    for _, t in ipairs(TABS) do
+        if t.id ~= id and not t.ahOnly and FM.TableTabChecked(t.id) then return false end
+    end
+    return true
+end
+
+-- Turns a tab on or off; the last one on outside the AH group is never turned off. True when something changed
+function FM.SetTableTabChecked(id, on)
+    on = on and true or false
+    if not TAB_STRIP.Own(id) or FM.TableTabChecked(id) == on then return false end
+    if not on and FM.TableTabLocked(id) then return false end
+    local s = FM.GetSettings()
+    if type(s.tableTabs) ~= "table" then s.tableTabs = {} end
+    local saved = s.tableTabs
+    -- saved data with none on outside the AH group: the tab that stood in for them is on for real from now on
+    local fallback = TAB_STRIP.Fallback(saved)
+    if fallback then saved[fallback] = nil end
+    if on then saved[id] = nil else saved[id] = false end -- on is the default: nothing saved
+    return true
+end
+
+-- The groups in their order ({ id, name, color }) and a group's tabs, for Settings > Tabs
+function FM.TableTabGroups()
+    return TAB_STRIP.groups
+end
+function FM.TableGroupTabs(groupId)
+    local list = {}
+    for _, t in ipairs(TABS) do
+        if t.group == groupId then list[#list + 1] = t end
+    end
+    return list
+end
+
+-- A group's checkbox: checked while every tab of it is on
+function FM.TableGroupChecked(groupId)
+    local any = false
+    for _, t in ipairs(FM.TableGroupTabs(groupId)) do
+        if not FM.TableTabChecked(t.id) then return false end
+        any = true
+    end
+    return any
+end
+
+-- Greyed while unchecking it would turn off the last tabs on outside the AH group (they are all in it)
+function FM.TableGroupLocked(groupId)
+    if not FM.TableGroupChecked(groupId) then return false end
+    for _, t in ipairs(TABS) do
+        if not t.ahOnly and t.group ~= groupId and FM.TableTabChecked(t.id) then return false end
+    end
+    for _, t in ipairs(FM.TableGroupTabs(groupId)) do
+        if not t.ahOnly then return true end
+    end
+    return false
+end
+
+-- Turns every tab of a group on or off (never past the last tab on outside the AH group). True when something changed
+function FM.SetTableGroupChecked(groupId, on)
+    if not on and FM.TableGroupLocked(groupId) then return false end
+    local changed = false
+    for _, t in ipairs(FM.TableGroupTabs(groupId)) do
+        if FM.SetTableTabChecked(t.id, on) then changed = true end
+    end
+    return changed
+end
+
+-- The first tab shown, the one a hidden tab gives way to
+function TAB_STRIP.First()
+    for _, t in ipairs(TABS) do
+        if FM.TableTabVisible(t.id) then return t.id end
+    end
+    return TAB_BY_ID.picks and "picks" or "latest"
+end
+
+-- Every tab shown sized to its text with the padding that fits (PanelTemplates_TabResize; the template's own OnShow
+-- and a display size change use f.tabPadding too) and anchored left to right, a hidden one (b.hidden, TAB_STRIP.Refresh)
+-- left out: a group with no tab shown has no gap either (FRV-330). Returns the row's width, the group gap and the
+-- padding it took (the tests). Called when the window is made and whenever the tabs shown change
 function TAB_STRIP.Layout(f)
-    local tabs = f.Tabs or {}
+    local tabs = {}
+    for _, b in ipairs(f.Tabs or {}) do
+        if not b.hidden then tabs[#tabs + 1] = b end
+    end
     if not PanelTemplates_TabResize or #tabs == 0 then return 0 end
     local room = W - 2 * TAB_STRIP.x
     local breaks = 0
@@ -687,12 +808,53 @@ function TAB_STRIP.Layout(f)
     return width, gap, padding
 end
 
--- The tab shown is the selected one: brighter and joined to the window (PanelTemplates_SetTab); Favorites and
--- Ignored also in their Gear view (view.tab stays their id)
+-- The tab shown is the selected one: brighter and joined to the window (PanelTemplates_SetTab); Items also with a list
+-- and in a Gear view (view.tab stays "database")
 function TAB_STRIP.Select(f)
     local b = f.tabs[view.tab]
     local id = b and b:GetID()
     if id and PanelTemplates_SetTab then PanelTemplates_SetTab(f, id) end
+end
+
+-- Shows the tabs FM.TableTabVisible names and hides the others; lays the strip out again when the tabs shown or a
+-- label changed (Settings > Tabs, the Settings scope, the AH opening or closing; FRV-330). True when it did
+function TAB_STRIP.Refresh(f)
+    local shown = {}
+    for _, b in ipairs(f.Tabs or {}) do
+        local on = FM.TableTabVisible(b.tabId)
+        b.hidden = not on
+        if b.SetShown then b:SetShown(on) end
+        if on then shown[#shown + 1] = b.tabId .. "=" .. tostring(b.GetText and b:GetText() or b.text) end
+    end
+    local sig = table.concat(shown, ",")
+    if sig == f.tabSig then return false end
+    f.tabSig = sig
+    TAB_STRIP.Layout(f)
+    return true
+end
+
+-- The group's color on a tab (FRV-329): its label in that color while not selected (the selected tab's label is the
+-- template's white, GameFontHighlightSmall, as the hover's), its unselected art tinted toward it; one font object per
+-- group, copied from the template's GameFontNormalSmall
+function TAB_STRIP.Paint(b, groupId)
+    local color
+    for _, g in ipairs(TAB_STRIP.groups) do
+        if g.id == groupId then color = g.color end
+    end
+    if not color then return end
+    TAB_STRIP.fonts = TAB_STRIP.fonts or {}
+    local font = TAB_STRIP.fonts[groupId]
+    if not font and CreateFont and GameFontNormalSmall then
+        font = CreateFont("ForeverMarketTabFont_" .. groupId)
+        font:CopyFontObject(GameFontNormalSmall)
+        font:SetTextColor(color[1], color[2], color[3])
+        TAB_STRIP.fonts[groupId] = font
+    end
+    if font and b.SetNormalFontObject then b:SetNormalFontObject(font) end
+    local r, g, bl = 0.55 + 0.45 * color[1], 0.55 + 0.45 * color[2], 0.55 + 0.45 * color[3]
+    for _, key in ipairs({ "Left", "Middle", "Right" }) do
+        if b[key] and b[key].SetVertexColor then b[key]:SetVertexColor(r, g, bl) end
+    end
 end
 FM.TableTabStrip, FM.TableTabs = TAB_STRIP, TABS -- for the tests (the stubs cannot build the window)
 
@@ -710,6 +872,11 @@ end
 
 local function CurrentTab()
     local tab = TAB_BY_ID[view.tab] or TABS[1]
+    -- Items with a list (FRV-328): the list's own table, Watchlist, Favorites or Ignored
+    if tab.database and FM.TableItemsList then
+        local list = TAB_BY_ID[FM.TableItemsList()]
+        if list and list.listOf == "database" then tab = list end
+    end
     -- Favorites or Ignored in their Gear view (FRV-207)
     if tab.favs and FM.TableViewOf and FM.TableViewOf(tab.id) == "gear" then return TAB_BY_ID[tab.id .. "Gear"] end
     return tab
@@ -840,21 +1007,23 @@ local function Fences(rows)
 end
 
 local function IsOutlier(row, tab, lo, hi)
-    if tab.id == "vendor" and row.vendorUnit and row.sell and row.sell > VENDOR_MARKUP_MAX * row.vendorUnit then return true end
+    -- a Vendor flip (FRV-327; the Vendor tab's rule until 1.88) listed at over 10x the vendor price
+    if row.kind == "vendor" and row.vendorUnit and row.sell and row.sell > VENDOR_MARKUP_MAX * row.vendorUnit then return true end
     if lo and type(row.p1g) == "number" and (row.p1g < lo or row.p1g > hi) then return true end
     return false
 end
 
-local FAV_TABS = { "latest", "vendor", "flips", "learn" }
+local FAV_TABS = { "latest", "flips", "learn" }
 
 -- Favorites and Ignored: one row per item of the set (settings.favorites, settings.excluded), its best use among the
--- tabs
+-- tabs (Flip with its Vendor flips at any vendor, FRV-327)
 local function KeptRows(trade, set)
     local out = {}
     if type(set) ~= "table" then return out end
     local hits = {}
     for _, id in ipairs(FAV_TABS) do
-        for _, row in ipairs(trade and trade[TAB_BY_ID[id].data] or {}) do
+        local rows = id == "flips" and FM.FlipTabRows(trade) or (trade and trade[TAB_BY_ID[id].data])
+        for _, row in ipairs(rows or {}) do
             if set[row.key] then
                 hits[row.key] = hits[row.key] or {}
                 local list = hits[row.key]
@@ -874,7 +1043,8 @@ local function KeptRows(trade, set)
             if type(row.p1g) == "number" and (not fav.p1g or row.p1g > fav.p1g) then
                 fav.use, fav.src, fav.p1g = hit.id, row, row.p1g
             end
-            if hit.id ~= "flips" and not fav.sell then fav.sell = row.sell end -- a flip's sell is its relist price
+            -- an AH flip's sell is its relist price; a Vendor flip's is the item's List at
+            if (hit.id ~= "flips" or row.kind == "vendor") and not fav.sell then fav.sell = row.sell end
             if not fav.qty then fav.qty, fav.own = row.qty, row.own end
             if not fav.sold12 then fav.sold12, fav.soldWide = row.sold12, row.soldWide end
         end
@@ -942,11 +1112,15 @@ local function BuildRows(tab, lookup)
     elseif tab.auctions then
         -- your auctions, one row each (FRV-136, ui/Auctions.lua)
         source = FM.AuctionsTabRows and FM.AuctionsTabRows() or {}
+    elseif tab.id == "flips" then
+        -- the AH flips and the Vendor flips (FRV-327), each kind left out by its Exclude filter; the place filter (FRV-99,
+        -- the Vendor tab's until 1.88) keeps the Vendor flips one of whose vendors is there, at the cheapest one there
+        local f = FM.TableFilters("flips")
+        source = FM.FlipTabRows(trade, { noVendor = f.noVendor == true, noFlip = f.noFlip == true,
+            place = f.noVendor ~= true and FM.PlaceResolve(FM.PlaceOf("flips")) or nil })
     else
         source = trade and trade[tab.data] or {}
     end
-    -- Vendor: the place filter (FRV-99) keeps the items one of whose vendors is there, at the cheapest one there
-    local place = tab.id == "vendor" and FM.PlaceResolve(FM.PlaceOf("vendor")) or nil
     local prof = ProfFilter()
     local out = {}
     local hideOutliers = s.tableNoOutliers and not tab.picks and not tab.farm and not tab.favs and not tab.learn
@@ -965,11 +1139,7 @@ local function BuildRows(tab, lookup)
     local noDip = tab.id == "flips" and FM.TableFilters("flips").noDip == true
     for _, row in ipairs(source) do
         local keep = true
-        if place then
-            row = FM.VendorRowIn(row, place) -- nil: none of its vendors is there
-            if not row then keep = false end
-        end
-        if keep and hideOutliers and IsOutlier(row, tab, lo, hi) then
+        if hideOutliers and IsOutlier(row, tab, lo, hi) then
             keep = false
             if not lookup then view.outliers = view.outliers + 1 end
         end
@@ -1009,10 +1179,11 @@ local function BuildRows(tab, lookup)
                 local per = ProfitPerItem(row)
                 if not per or per < minProfit then keep = false end
             end
-            -- ignored items show only in the Ignored tab (FRV-83), a favorite too; the Watchlist lists every watch (FRV-146)
+            -- ignored items show only in Items' Ignored list (FRV-83, FRV-328), a favorite too; the Watchlist lists every
+            -- watch (FRV-146)
             -- your own auctions (FRV-136) are listed whether the item is ignored or not
             if keep and not tab.ignored and not tab.watch and not tab.auctions and FM.IsExcluded(row.key) then keep = false end
-            -- Rarities of Craft, Vendor, Flip and Learn (FRV-278, FRV-290): the crafted or resold item's quality; Picks
+            -- Rarities of Craft, Flip and Learn (FRV-278, FRV-290): the crafted or resold item's quality; Picks
             -- applies its own in its plan (a pick you set stays)
             if keep and not tab.picks and FM.TableRarityHidden(tab.id, row.key) then keep = false end
             -- a flip pick hidden just now (FRV-193): gone at once, before the plan made again without it is shown
@@ -1353,12 +1524,17 @@ local function CraftTooltip(row, past)
     if row.approx then Note("* some material prices are estimates (short or stored ladders).") end
 end
 
+-- A Vendor flip's row tooltip (FRV-327; the Vendor tab's rows until 1.88): what to buy where, the vendor (its limited
+-- stock, the cheapest one of the place filter), the sale, why that many units, the market
 local function VendorTooltip(row)
     local o = row.offer
-    Header("Buy")
+    local pct = math_floor((row.chance or 0) * 100 + 0.5)
+    Header(row.strategy or "Vendor flip")
+    Line("Buy", string_format("%s at %s", Count(row.units or 0), Money(row.top or row.vendorUnit)) .. GREY .. "  from the vendor|r")
+    Line("Gold needed", Money(row.cost))
     Line("Where", WHITE .. (o and o.where or "?") .. "|r")
     Line("Vendor price", Money(o and o.price) .. ((o and o.stack or 1) > 1 and string_format(GREY .. "  per %d|r", o.stack) or ""))
-    if o and o.limited then Note("Limited stock: " .. o.limited .. " at a time", ORANGE) end
+    if o and o.limited then Note("Limited stock: " .. o.limited .. " at a time; the buy is never more.", ORANGE) end
     if row.placeText then
         -- the place filter (FRV-99): the cheapest vendor there, its numbers below
         Note(string_format("The cheapest of its vendors %s (%d of %d vendors that sell it are there).", row.placeText,
@@ -1366,11 +1542,16 @@ local function VendorTooltip(row)
     elseif row.offers and #row.offers > 1 then
         Note(string_format("%d vendors sell it", #row.offers))
     end
-    Header("Sell")
-    Line("List at", SellText(row))
+    Line("List at", SellText(row) .. GREY .. "  now, 8h|r")
     if row.usual then Line("Usual price", Money(row.usual) .. GREY .. "  median daily low, last week|r") end
-    Line("Profit per unit", P1g(row.profit))
+    Line("Sells", string_format("about %d%% in 8h", pct))
+    Line("Expected profit", P1g(row.expected))
+    Line("Worst case", P1g(row.worst) .. GREY .. "  nothing sells in 8h: listed again at 85%|r")
+    Line("Profit per unit", P1g(row.unitProfit))
     Line("Min. price", Money(row.minSell) .. GREY .. "  break-even|r" .. DepNote(row))
+    Header("Why")
+    Note("As many units as a Vendor pick would buy: one 8h listing of its buyers less what you list, within your share "
+        .. "of C/24h (settings), at most 20% of the units others list, none with over 7 days of stock listed by others.")
     Header("Market")
     MarketLines(row)
 end
@@ -1379,6 +1560,7 @@ end
 -- the ladder's cheap levels and the wall, what stays under the list price, the buyers and the batch, the units listed),
 -- the backtest's line of its strategy and kind, the market
 local function FlipTooltip(row)
+    if row.kind == "vendor" then return VendorTooltip(row) end -- a Vendor flip (FRV-327)
     local dip = row.kind == "dip"
     local pct = function(x) return math_floor((x or 0) * 100 + 0.5) end
     local kind = row.st and row.st.commodity and "commodity" or "item"
@@ -1546,8 +1728,8 @@ local function PickStatus(row)
     if not rank and not reason then return end
     Header("Picks")
     if row.craft and LevelFor(row.key) then
-        -- the green arrow on Learn, on the recipe's own row only (a Flip or Vendor row of the same item keeps its
-        -- rank): the reason without its own "one of the best ..." ending
+        -- the green arrow on Learn, on the recipe's own row only (a Flip row of the same item keeps its rank): the
+        -- reason without its own "one of the best ..." ending
         local need = reason and reason:gsub(", one of the best recipes to level for$", "")
         Note(LEVEL_ICON .. " One of the best recipes to level for: the picks would take it once you can learn it"
             .. (need and (" (" .. need .. ")") or "") .. ".", GREEN)
@@ -1567,7 +1749,7 @@ local function RowSource(row, tab)
         if row.src and row.use then return TAB_BY_ID[row.use], row.src end
         return nil, row
     end
-    -- a Database row (FRV-77): the item's best use among Craft, Vendor, Flip and Learn as Favorites finds it, so Snipe
+    -- a Database row (FRV-77): the item's best use among Craft, Flip and Learn as Favorites finds it, so Snipe
     -- and Ctrl+click (its recipe) work as there; an item in none of them has neither
     if tab.database then
         local best = type(row.key) == "string" and KeptRows(FM.trade, { [row.key] = true })[1]
@@ -1801,7 +1983,7 @@ local function RowTooltipLines(tip, tab, row)
         return
     end
     if tab.database then
-        FM.DatabaseTooltipLines(tip, row) -- the Database tab's own lines (FRV-77, ui/Database.lua)
+        FM.DatabaseTooltipLines(tip, row) -- the Items tab's own lines (FRV-77, ui/Database.lua)
         TT = GameTooltip
         return
     end
@@ -1811,7 +1993,7 @@ local function RowTooltipLines(tip, tab, row)
     if tab.watch and FM.WatchTooltipLines then FM.WatchTooltipLines(row, Header, Line) end
     if tab.favs or tab.watch then
         Note(row.use and ("Best use: " .. USE_SHORT[row.use] .. GREY .. "  (highest PPG of its tabs)|r") or
-            "In no tab right now (no profitable craft, vendor resell or flip).", LABEL)
+            "In no tab right now (no profitable craft or flip).", LABEL)
     end
     if not use then
         Header("Market")
@@ -1832,12 +2014,10 @@ local function RowTooltipLines(tip, tab, row)
         else
             Note("Not enough price history yet (3 days of the product and every AH material).")
         end
-    elseif use.id == "vendor" then
-        VendorTooltip(src)
     elseif use.id == "flips" then
-        FlipTooltip(src)
+        FlipTooltip(src) -- a Vendor flip's too (FRV-327)
     end
-    if use and (use.id == "latest" or use.id == "vendor" or use.id == "flips" or use.id == "learn") then PickStatus(src) end
+    if use and (use.id == "latest" or use.id == "flips" or use.id == "learn") then PickStatus(src) end
     local have, sellable = FM.OwnedCount(row.key)
     if have and have > 0 and not tab.picks then
         TT:AddLine(" ")
@@ -1917,7 +2097,7 @@ FM.TableHiddenFlips = function()
     return list
 end
 
--- The Ignored tab's rows (FRV-218): the items you ignored and the flip picks you hid that are not ignored too. An FM
+-- The Ignored list's rows (FRV-218): the items you ignored and the flip picks you hid that are not ignored too. An FM
 -- field, not a local (the main chunk's 200 locals)
 FM.IgnoredTabCount = function()
     local n = FM.ExcludedCount()
@@ -2041,7 +2221,7 @@ local function ShowRowMenu(button, row)
         if gear and not row.owned and not row.notListed and FM.ahOpen and FM.UpgradeBuyOpen then
             root:CreateButton("Buy this listing", function() FM.UpgradeBuyOpen(row) end)
         end
-        -- the Ignored tab's row of a flip pick you hid (FRV-218): first, its hidden entry goes and Picks plans again
+        -- the Ignored list's row of a flip pick you hid (FRV-218): first, its hidden entry goes and Picks plans again
         if row.hiddenFlip and FM.UnhideFlipPick then
             root:CreateButton("Show this pick again", function()
                 local shown = FM.UnhideFlipPick(key)
@@ -2085,7 +2265,7 @@ local function ShowRowMenu(button, row)
         root:CreateButton(ignored and "Stop ignoring this item" or "Ignore this item", function()
             FM.SetExcluded(key, not ignored)
             FM.Print(ignored and (Name(key) .. " is back in the marketplace.")
-                or (Name(key) .. " ignored: hidden from the other tabs and the picks. The Ignored tab lists it."))
+                or (Name(key) .. " ignored: hidden from the other tabs and the picks. Items > Ignored lists it."))
             FM.PlanPicks() -- picks plan the gold again without it
             FM.RefreshTable()
         end)
@@ -2115,7 +2295,7 @@ local function ShowRowMenu(button, row)
         if FM.WatchOpen and type(key) == "string" then
             root:CreateButton(FM.Watched(key) and "Edit price watch..." or "Watch item price...", function() FM.WatchOpen(key) end)
         end
-        -- a Vendor row or a vendor pick goes to its own vendor; in a place (FRV-99) only to a vendor there
+        -- a Vendor flip or a vendor pick goes to its own vendor; in a place (FRV-99) only to a vendor there
         local own = row.offer
         local place, why
         if gear then
@@ -2321,30 +2501,53 @@ function FM.TextCheck(parent, label, font)
     return c
 end
 
--- Filter row of Picks, Craft, Flip, Learn and Farm (FRV-298): "Filters" right of the search box (FRV-89), Rarities right of it on Picks,
--- Craft, Flip and Learn (FRV-278, FRV-290; on Vendor right of the search box), then Continent and Zone on Picks and Vendor; the
--- profession dropdown and the other buttons line up from Refresh to the left, so nothing floats in the middle
-local function LayoutFilters(f)
+-- Filter row of Picks, Craft, Learn and Farm (FRV-298): "Filters" right of the search box (FRV-89) where the tab has
+-- filters for the dialog, Rarities right of it on Picks, Craft, Flip and Learn (FRV-278, FRV-290; on Flip right of the
+-- search box), then the tab's own row filters (FRV-326, ui/Filters.lua: Craft's Is profitable and Skill up, Learn's Is
+-- profitable, Flip's Exclude dip / vendor / AH flips), then Continent and Zone on Picks and Flip; the profession
+-- dropdown and the other buttons line up from Refresh to the left, so nothing floats in the middle
+local function LayoutFilters(f, tab)
     f.filtersButton:ClearAllPoints()
     f.filtersButton:SetPoint("LEFT", f.search, "RIGHT", 12, 0)
+    -- Items: its list's dropdown right of the search box (FRV-328), the rest of the row right of it
+    local left = f.search
+    if f.itemsList then
+        f.itemsList:ClearAllPoints()
+        f.itemsList:SetPoint("LEFT", f.search, "RIGHT", 12, 0)
+        if f.itemsList:IsShown() then left = f.itemsList end
+    end
     -- Favorites has no filters: its search button takes their place
     f.searchAll:ClearAllPoints()
-    f.searchAll:SetPoint("LEFT", f.search, "RIGHT", 12, 0)
+    f.searchAll:SetPoint("LEFT", left, "RIGHT", 12, 0)
     f.rarities:ClearAllPoints()
     if f.filtersButton:IsShown() then
         f.rarities:SetPoint("LEFT", f.filtersButton, "RIGHT", 8, 0)
     else
-        f.rarities:SetPoint("LEFT", f.search, "RIGHT", 14, 0)
+        f.rarities:SetPoint("LEFT", left, "RIGHT", 14, 0)
     end
-    -- Continent and Zone (FRV-99): right of Rarities on Picks and Vendor
+    -- the tab's row filters right of Rarities (FRV-326)
+    local last = FM.FilterRowLayout and FM.FilterRowLayout(f, tab and tab.id, f.rarities:IsShown() and f.rarities or nil)
+    -- Continent and Zone (FRV-99): right of the row filters, else of Rarities, on Picks and Flip
     f.continent:ClearAllPoints()
-    if f.rarities:IsShown() then
-        f.continent:SetPoint("LEFT", f.rarities, "RIGHT", 12, 0)
+    if last or f.rarities:IsShown() then
+        f.continent:SetPoint("LEFT", last or f.rarities, "RIGHT", 12, 0)
     else
         f.continent:SetPoint("LEFT", f.search, "RIGHT", 14, 0)
     end
     f.zone:ClearAllPoints()
     f.zone:SetPoint("LEFT", f.continent, "RIGHT", 6, 0)
+    -- Flip: they share what its three checkboxes leave of the row up to Refresh, narrower than on Picks when they must
+    local cw, zw = 120, 130
+    local right, left = last and f.continent:IsShown() and last:GetRight(), f.refresh:GetLeft()
+    if type(right) == "number" and type(left) == "number" and not FM.IsSecret(right) and not FM.IsSecret(left) then
+        local room = math_floor(left - right - 12 - 6 - 10)
+        if room < cw + zw then
+            cw = math_max(80, math_floor(room * 120 / 250))
+            zw = math_max(80, room - cw)
+        end
+    end
+    f.continent:SetWidth(cw)
+    f.zone:SetWidth(zw)
     if f.prof:IsShown() then
         f.prof:ClearAllPoints()
         f.prof:SetPoint("RIGHT", f.refresh, "LEFT", -10, 0)
@@ -2510,17 +2713,22 @@ local function StatusText()
 end
 
 -- What of a tab waits for Shift (FRV-186): the elements of the "shift" kind it shows (the search box on every tab,
--- Picks' budget row, Amount inputs and checkboxes, the Rarities dropdown of Picks, Craft, Vendor, Flip and Learn (FRV-278,
--- FRV-290), the place dropdowns of Vendor and Picks)
+-- Picks' budget row, Amount inputs and checkboxes, the Rarities dropdown of Picks, Craft, Flip and Learn (FRV-278,
+-- FRV-290), the row filters of Craft, Learn and Flip (FRV-326), the place dropdowns of Flip and Picks)
 local function ShiftHint(tab)
     -- Upgrades: the search box and the Level boxes, Rarities, Slots and Spec, Upgrade, BIS and Owned (FRV-203, FRV-244)
-    -- Favorites and Ignored: the search box and the Marketplace / Gear dropdown (FRV-207), in both views
-    if tab.favs then return "  ·  hold Shift over the search box and the dropdown for their tips" end
+    -- Items' lists (FRV-328): the search box and the list's dropdown; Favorites and Ignored also the Marketplace / Gear
+    -- dropdown (FRV-207), in both views
+    if tab.favs then return "  ·  hold Shift over the search box and the dropdowns for their tips" end
+    if tab.watch then return "  ·  hold Shift over the search box and the dropdown for their tips" end
     if tab.picks or tab.upgrades then return "  ·  hold Shift over inputs, dropdowns and checkboxes for their tips" end
     if tab.sell then return "  ·  hold Shift over inputs and the dropdown for their tips" end -- the post bar (FRV-50)
-    -- Craft, Flip and Learn: the search box and Rarities (FRV-278; Learn's since 1.80, FRV-290)
-    if tab.crafts or tab.learn or tab.id == "flips" then return "  ·  hold Shift over the search box and Rarities for their tips" end
-    if tab.id == "vendor" or tab.database then return "  ·  hold Shift over inputs and dropdowns for their tips" end
+    -- Craft and Learn: the search box, Rarities (FRV-278; Learn's since 1.80, FRV-290) and their row filters (FRV-326)
+    if tab.crafts then return "  ·  hold Shift over the search box, Rarities, Is profitable and Skill up for their tips" end
+    if tab.learn then return "  ·  hold Shift over the search box, Rarities and Is profitable for their tips" end
+    -- Flip: the search box, Rarities, its three checkboxes (FRV-326), Continent and Zone (FRV-327)
+    if tab.id == "flips" then return "  ·  hold Shift over inputs, dropdowns and checkboxes for their tips" end
+    if tab.database then return "  ·  hold Shift over inputs and dropdowns for their tips" end
     return "  ·  hold Shift over the search box for its tip"
 end
 
@@ -2587,19 +2795,25 @@ local function FooterText(total, short, tab)
         if FM.TableFilters("latest").profitable == false then text = text .. "  ·  losing crafts too" end
         text = text .. (short and "  ·  5% AH cut, max mat buy keeps 10% profit"
             or string_format("  ·  materials for %d crafts, 5%% AH cut, max mat buy keeps 10%% profit, PPH = profit per craft / (cast time + 0.5s)", FM.TRADE.BATCH))
-    elseif tab.id == "vendor" then
-        -- the place filter (FRV-99): "1-20 of 34  ·  in Darnassus"
-        local where = FM.PlaceText(FM.PlaceResolve(FM.PlaceOf("vendor")))
-        if where then text = text .. "  ·  " .. where end
-        text = text .. (short and "  ·  circulated in the last 3 days, sold at most at the usual price"
-            or "  ·  only items that circulated in the last 3 days, sold at most at the usual price")
-    elseif tab.id == "flips" and FM.TableFilters("flips").noDip == true then
-        -- Exclude dip flips (FRV-259): the Dip rows, the flips that wait for the price, are hidden; a Buy-out lists now
-        text = text .. (short and "  ·  Underpriced, Buy-out: relist now; flips that wait hidden (Filters)"
-            or "  ·  Underpriced, Buy-out: bought and relisted now under what stays; flips that wait for the price hidden (Exclude dip flips, Filters)")
     elseif tab.id == "flips" then
-        text = text .. (short and "  ·  Underpriced, Buy-out: relist now; Dip: list once the price is back"
-            or "  ·  Underpriced, Buy-out: bought and relisted now under what stays; Dip: bought in a dip, listed once the price is back")
+        -- the kinds its filters leave (FRV-259, FRV-327): the AH flips (Underpriced, Buy-out, the Dip unless Exclude dip
+        -- flips) and the Vendor flips with the place filter (FRV-99, "in Darnassus") and the Vendor tab's rule until 1.88
+        local f = FM.TableFilters("flips")
+        if f.noFlip == true then
+            text = text .. "  ·  AH flips hidden"
+        elseif f.noDip == true then
+            text = text .. (short and "  ·  dip flips hidden"
+                or "  ·  Underpriced, Buy-out: bought and relisted now under what stays; flips that wait for the price hidden (Exclude dip flips)")
+        elseif not short then
+            text = text .. "  ·  Underpriced, Buy-out: bought and relisted now under what stays; Dip: bought in a dip, listed once the price is back"
+        end
+        if f.noVendor == true then
+            text = text .. "  ·  vendor flips hidden"
+        else
+            local where = FM.PlaceText(FM.PlaceResolve(FM.PlaceOf("flips")))
+            text = text .. (short and (where and ("  ·  vendors " .. where) or "")
+                or ("  ·  Vendor flips" .. (where and (" " .. where) or "") .. ": only items that circulated in the last 3 days, sold at most at the usual price"))
+        end
     elseif tab.learn then
         -- Is profitable (FRV-290): checked, only the recipes whose craft earns
         text = text .. (FM.TableFilters("learn").learnProfitable and "  ·  every recipe you can still learn whose craft earns"
@@ -2623,7 +2837,7 @@ local function FooterText(total, short, tab)
     -- Skill up of Picks and Craft (FRV-291): "  ·  skill up Yellow and up"
     local skillUp = (tab.picks or tab.crafts) and FM.TableFilters(tab.id).skillUp or 0
     if skillUp > 0 and FM.SKILL_UP_NAMES then text = text .. "  ·  skill up " .. FM.SKILL_UP_NAMES[skillUp] .. (skillUp < 3 and " and up" or "") end
-    -- the qualities Rarities hides on Picks, Craft, Vendor, Flip and Learn (FRV-278, FRV-290): "  ·  Common hidden",
+    -- the qualities Rarities hides on Picks, Craft, Flip and Learn (FRV-278, FRV-290): "  ·  Common hidden",
     -- before the hint
     return GREY .. text .. FM.TableRaritiesNote(tab.id) .. hint .. "|r"
 end
@@ -3000,6 +3214,7 @@ local function RenderGraph(tab)
     if FM.AuctionsShowBar then FM.AuctionsShowBar(frame, false) end
     if FM.TableViewShow then FM.TableViewShow(frame, nil) end
     if FM.FiltersDialogSync then FM.FiltersDialogSync(nil) end
+    if FM.FilterRowLayout then FM.FilterRowLayout(frame, nil) end -- the row filters (FRV-326) hidden
     TAB_STRIP.Select(frame)
     FM.PerfShow(frame, true, GRAPH_GEO)
     frame.status:SetText(StatusText())
@@ -3019,16 +3234,15 @@ end
 
 Render = function()
     if not frame or not frame:IsShown() then return end
-    local tab = CurrentTab()
-    -- the Ignored tab counts its items, the Watchlist its met watches (FRV-146); a new count sizes the tabs again
-    -- (FRV-25: the width follows the text)
-    local ignoredLabel = string_format("Ignored (%d)", FM.IgnoredTabCount())
-    local watchLabel = FM.WatchTabLabel and FM.WatchTabLabel() or "Watchlist"
-    if frame.tabs.ignored:GetText() ~= ignoredLabel or frame.tabs.watch:GetText() ~= watchLabel then
-        frame.tabs.ignored:SetText(ignoredLabel)
-        frame.tabs.watch:SetText(watchLabel)
-        TAB_STRIP.Layout(frame)
+    -- the tabs Settings > Tabs and the AH leave shown (FRV-330); the tab shown hidden gives way to the first tab shown,
+    -- its filters dialog closes with it
+    TAB_STRIP.Refresh(frame)
+    if not FM.TableTabVisible(view.tab) then
+        view.tab = TAB_STRIP.First()
+        view.offset, view.filtersOpen, rowsCache = 0, false, nil
+        if TAB_BY_ID[view.tab].farm and FM.EnsureFarm then FM.EnsureFarm() end
     end
+    local tab = CurrentTab()
     -- the plan's pass shows "Computing..." and renders itself
     if EnsurePlan(tab) then return end
     local graph = (tab.graph and FM.PerfShow) and true or false
@@ -3141,16 +3355,18 @@ Render = function()
         status:SetShown(statusKind ~= nil)
     end
     TAB_STRIP.Select(frame)
-    -- the filters of Picks, Craft, Flip (FRV-259), Learn (FRV-89) and Farm (FRV-298): each tab its own ("Filters"; FRV-277)
-    local filterTab = (tab.crafts or tab.picks or tab.learn or tab.id == "flips" or tab.farm) and true or false
+    -- the filters dialog of Picks, Craft, Learn (FRV-89) and Farm (FRV-298): each tab its own ("Filters"; FRV-277); Flip
+    -- has its filters in the row only (FRV-326), so no button
+    local filterTab = FM.FiltersInDialog and FM.FiltersInDialog(tab.id) or false
     frame.filtersButton:SetShown(filterTab)
     if FM.FiltersDialogSync then FM.FiltersDialogSync(filterTab and tab.id or nil) end
-    -- Rarities of Picks, Craft, Vendor, Flip and Learn (FRV-278, FRV-290): each tab its own selection
+    -- Rarities of Picks, Craft, Flip, Learn and Items (FRV-278, FRV-290): each tab its own selection
     frame.rarities:SetShown(FM.RARITY_TABS[tab.id] and true or false)
-    frame.prof:SetShown(filterTab and tab.id ~= "flips" and not tab.farm) -- the profession: recipes only
-    -- the place filter (FRV-99): on Vendor, and on Picks only while vendor flips are on (greyed out, not hidden)
+    frame.prof:SetShown((tab.crafts or tab.picks or tab.learn) and true or false) -- the profession: recipes only
+    -- the place filter (FRV-99): on Flip (the Vendor tab's until 1.88, FRV-327) and Picks, only while their vendor flips
+    -- are on (greyed out, not hidden)
     local placeTab = FM.PLACE_TABS[tab.id] and true or false
-    local placeOff = tab.picks and FM.TableFilters("picks").noVendor and true or false
+    local placeOff = placeTab and FM.TableFilters(tab.id).noVendor and true or false
     for _, dd in ipairs({ frame.continent, frame.zone }) do
         dd:SetShown(placeTab)
         dd:SetEnabled(placeTab and not placeOff)
@@ -3158,6 +3374,12 @@ Render = function()
         if placeTab and dd.GenerateMenu then dd:GenerateMenu() end -- the saved place's names
     end
     frame.searchAll:SetShown((tab.favs and not tab.ignored) and true or false)
+    -- Items: its list's dropdown (FRV-328), with every list's count now
+    if frame.itemsList then
+        local items = (tab.database or tab.listOf == "database") and true or false
+        frame.itemsList:SetShown(items)
+        if items and frame.itemsList.GenerateMenu then frame.itemsList:GenerateMenu() end
+    end
     -- Auto-refresh is checked while the plan is not held (FM.PicksLocked, FRV-221)
     frame.autoRefresh:SetShown(tab.picks and true or false)
     frame.autoRefresh.label:SetShown(tab.picks and true or false)
@@ -3201,7 +3423,7 @@ Render = function()
     if FM.AuctionsShowBar then FM.AuctionsShowBar(frame, tab.auctions) end
     -- Favorites and Ignored: the Marketplace / Gear dropdown left of Refresh (FRV-207)
     if FM.TableViewShow then FM.TableViewShow(frame, tab) end
-    LayoutFilters(frame)
+    LayoutFilters(frame, tab)
     frame.status:SetText(StatusText())
     frame.footer:SetText(FooterText(total))
     -- Picks: the flip picks you hid (FRV-193), "  ·  2 hidden" right after the line; a click shows them again
@@ -3337,12 +3559,32 @@ local function SelectTab(id)
 end
 FM.TableSelectTab = SelectTab -- for the tests (the stubs cannot build the window)
 
--- The id of the tab shown, nil while the window is closed (ui/Upgrades.lua: its gold and Pawn follow it)
-function FM.TableTabShown()
-    return frame ~= nil and frame:IsShown() and view.tab or nil
+-- A tab's id as saved or asked for, as the strip has it now (FRV-327, FRV-328): the Vendor tab's is Flip's, Favorites',
+-- Watchlist's and Ignored's are Items with that list. Returns the tab's id and the list, or nil for an unknown id
+function FM.TableTabOf(id)
+    if id == "vendor" then return "flips" end
+    local tab = TAB_BY_ID[id]
+    if tab and tab.listOf then return tab.listOf, tab.gearOf or tab.id end
+    if TAB_STRIP.Own(id) then return id end
+    return nil
 end
 
--- Ctrl+Alt+click on an item anywhere (FRV-77, ui/Database.lua): the marketplace on its Database tab with the item found:
+-- Items shows another list (its dropdown, FRV-328): from its first row, with that list's own search text and sort
+function FM.TableItemsListChanged()
+    view.offset = 0
+    rowsCache = nil
+    Render()
+end
+
+-- The id of the tab shown, nil while the window is closed (ui/Upgrades.lua: its gold and Pawn follow it); a list of
+-- Items and a Gear view by their list's id ("favs", "watch", "ignored"; FRV-328)
+function FM.TableTabShown()
+    if not (frame ~= nil and frame:IsShown()) then return nil end
+    local tab = CurrentTab()
+    return tab.gearOf or tab.id
+end
+
+-- Ctrl+Alt+click on an item anywhere (FRV-77, ui/Database.lua): the marketplace on its Items tab with the item found:
 -- its name in the search box, its row lit and scrolled into view (an item without prices: the empty list says so).
 -- Returns true, or false with why (the marketplace is off: it says so in the chat)
 function FM.TableFind(key)
@@ -3350,10 +3592,17 @@ function FM.TableFind(key)
         FM.PrintPartOff("market")
         return false, "off"
     end
+    -- Items hidden in Settings > Tabs (FRV-330): one chat line, nothing opens
+    if not FM.TableTabChecked("database") then
+        FM.TableHiddenLine("database")
+        return false, "hidden"
+    end
     local row = FM.DatabaseRow and FM.DatabaseRow(key)
     view.search.database = row and row.name or Name(key)
     view.found, view.offset = key, 0
     Settings().tableTab = "database"
+    -- found among all items, whatever list Items showed (FRV-328)
+    if FM.SetTableItemsList then FM.SetTableItemsList("all") end
     FM.OpenTable("database")
     if not (frame and frame:IsShown()) then return false, "closed" end
     -- its place in the list shown, as near the top as the list allows (Render keeps the last page full)
@@ -3367,7 +3616,7 @@ function FM.TableFind(key)
     return true
 end
 
--- The item a Ctrl+Alt+click found and the Database tab's search, for the tests
+-- The item a Ctrl+Alt+click found and the Items tab's search, for the tests
 function FM.TableFound()
     return view.found, view.search.database
 end
@@ -3387,7 +3636,7 @@ local function Scroll(delta)
 end
 
 -- The place filter of Vendor and Picks (FRV-99): two of Blizzard's dropdowns, Continent and Zone, on the tab shown.
--- Their entries are the continents and zones of the Vendor rows' vendors (FM.PlaceOptions), a zone's own maps
+-- Their entries are the continents and zones of the vendor resells' vendors (FM.PlaceOptions), a zone's own maps
 -- indented under it; Zone starts with "Where I am". A zone sets the continent to its own; another continent resets
 -- a zone that is not on it, "Any" continent both. A change on Picks plans again (a Picks input, also when locked)
 local PLACE_INDENT = "    "
@@ -3422,7 +3671,7 @@ local function PlaceDropdowns(f)
             GameTooltip:AddLine(title)
             GameTooltip:AddLine(text, 1, 1, 1, true)
             if not self:IsEnabled() then
-                GameTooltip:AddLine("Off while vendor flips are excluded (Exclude vendor flips in the filters this tab uses): Picks plans no vendor flip, so there is no vendor to place.", 1, 0.82, 0, true)
+                GameTooltip:AddLine("Off while vendor flips are excluded (Exclude vendor flips on this tab): there is no vendor flip to place.", 1, 0.82, 0, true)
             end
             GameTooltip:Show()
         end, "shift") -- a dropdown
@@ -3489,8 +3738,8 @@ local function PlaceDropdowns(f)
             return p.z and (FM.MapName(p.z) or tostring(p.z)) or "Any zone"
         end)
     end
-    Tip(continent, "Continent", "Only what vendors on this continent sell. On Picks: vendor flips buy only there; crafts and AH flips stay as they are. Saved per tab.")
-    Tip(zone, "Zone", "Only what vendors in this zone sell; a zone holds the maps inside it (Teldrassil holds Dolanaar, and Darnassus when the game's map puts it there). Where I am follows you as you travel. On Picks: vendor flips buy only there, and with Auto-refresh off the plan keeps its vendors until Refresh. Saved per tab.")
+    Tip(continent, "Continent", "Only what vendors on this continent sell, for the Vendor flips only: on Flip the Vendor flip rows buy at the cheapest vendor there, on Picks the vendor flips buy only there; crafts and AH flips stay as they are. Saved per tab.")
+    Tip(zone, "Zone", "Only what vendors in this zone sell, for the Vendor flips only; a zone holds the maps inside it (Teldrassil holds Dolanaar, and Darnassus when the game's map puts it there). Where I am follows you as you travel. On Flip: the Vendor flip rows buy at the cheapest vendor there, the AH flips stay. On Picks: vendor flips buy only there, and with Auto-refresh off the plan keeps its vendors until Refresh. Saved per tab.")
     continent:Hide()
     zone:Hide()
     return continent, zone
@@ -3593,7 +3842,8 @@ local function CreateTable()
         end
         b:SetID(i)
         b:SetText(t.label)
-        b.group = t.group
+        b.group, b.tabId = t.group, t.id
+        TAB_STRIP.Paint(b, t.group) -- its group's color (FRV-329)
         b:SetScript("OnClick", function()
             if PlaySound and SOUNDKIT then PlaySound(SOUNDKIT.IG_CHARACTER_INFO_TAB) end
             SelectTab(t.id)
@@ -3601,21 +3851,13 @@ local function CreateTable()
         f.tabs[t.id] = b
     end
     if PanelTemplates_SetNumTabs then PanelTemplates_SetNumTabs(f, #f.Tabs) end
-    TAB_STRIP.Layout(f)
+    TAB_STRIP.Refresh(f) -- only the tabs Settings > Tabs and the AH leave shown (FRV-330)
     -- the clamp to the screen holds the tabs too, so they are never dragged off its bottom
     f:SetClampRectInsets(0, 0, 0, -TAB_STRIP.hang)
-    -- what the Ignored tab is (FRV-83), also over the selected (disabled) tab (the template keeps motion scripts on)
-    local ignoredTab = f.tabs.ignored
-    FM.TableTip(ignoredTab, function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine("Ignored items")
-        GameTooltip:AddLine("Every item you ignored, a table like Favorites. Ignored items show in no other tab and never become picks. Right-click a row in any tab > Ignore this item adds it here; here, Stop ignoring this item brings it back. Also /fm exclude, /fm include, /fm excluded.", 1, 1, 1, true)
-        GameTooltip:AddLine("The flip picks you hid (Hide this pick) are listed here too, \"(hidden)\", for 24 hours after you hid them (also once the flip is a pick again at another price); right-click > Show this pick again brings one back.", 1, 1, 1, true)
-        GameTooltip:Show()
-    end, "hover")
-    if FM.WatchTabTip then FM.TableTip(f.tabs.watch, FM.WatchTabTip, "hover") end -- what the Watchlist is (FRV-146, ui/Watch.lua)
-    if FM.DatabaseTabTip then FM.TableTip(f.tabs.database, FM.DatabaseTabTip, "hover") end -- what the Database is (FRV-77)
-    if FM.AuctionsTabTip then FM.TableTip(f.tabs.auctions, FM.AuctionsTabTip, "hover") end -- what Auctions lists (FRV-136)
+    -- what Items is (FRV-77, FRV-328) and what Auctions lists (FRV-136), also over the selected (disabled) tab (the
+    -- template keeps motion scripts on)
+    if FM.DatabaseTabTip then FM.TableTip(f.tabs.database, FM.DatabaseTabTip, "hover") end
+    if FM.AuctionsTabTip then FM.TableTip(f.tabs.auctions, FM.AuctionsTabTip, "hover") end
 
     -- filter row: Blizzard's search box (FRV-26: magnifier, "Search" until you type, its clear button; its own scripts
     -- stay, ours are hooked). Its text belongs to the tab it was typed on (view.search; Render shows the tab's own)
@@ -3625,9 +3867,11 @@ local function CreateTable()
     search:SetAutoFocus(false)
     search:HookScript("OnTextChanged", function(self)
         local text = self:GetText() or ""
-        if text == (view.search[view.tab] or "") then return end -- Render showing the tab's own text
-        view.search[view.tab] = text ~= "" and text or nil
-        if view.tab == "database" then view.found = nil end -- typed: the item a Ctrl+Alt+click found is no longer lit
+        local shown = CurrentTab()
+        local key = shown.gearOf or shown.id -- a list of Items (FRV-328) and a Gear view keep their own text
+        if text == (view.search[key] or "") then return end -- Render showing the tab's own text
+        view.search[key] = text ~= "" and text or nil
+        if key == "database" then view.found = nil end -- typed: the item a Ctrl+Alt+click found is no longer lit
         view.offset = 0
         FM.RefreshTable()
     end)
@@ -3639,6 +3883,8 @@ local function CreateTable()
         GameTooltip:Show()
     end, "shift") -- an input
     f.search = search
+    -- Items: All items or one of your lists, right of the search box (FRV-328, ui/Database.lua)
+    if FM.ItemsListCreate then FM.ItemsListCreate(f) end
 
     -- the filters of Picks, Craft, Flip (FRV-259) and Learn (FRV-89): each tab its own (FRV-277); the button opens the
     -- one dialog (ui/Filters.lua) on the tab's set, a click again closes it
@@ -3654,15 +3900,17 @@ local function CreateTable()
         view.filtersOpen = not (view.filtersOpen and FM.FiltersDialogShown and FM.FiltersDialogShown())
         Render()
     end)
-    FilterTip(f.filtersButton, "Filters", "This tab's own filters: recipes to learn and how far above your skill and level, on Picks what the plan leaves out, on Flip whether dip flips show, on Farm the mobs' levels and elites. They change only this tab.", "hover")
-    -- Rarities of Picks, Craft, Vendor, Flip and Learn (FRV-278, FRV-290): the Upgrades tab's dropdown (ui/Upgrades.lua),
+    FilterTip(f.filtersButton, "Filters", "This tab's own filters: recipes to learn and how far above your skill and level, on Picks what the plan leaves out, on Farm the mobs' levels and elites. They change only this tab; the main ones sit in this row (Is profitable, Skill up on Craft).", "hover")
+    -- Rarities of Picks, Craft, Flip and Learn (FRV-278, FRV-290): the Upgrades tab's dropdown (ui/Upgrades.lua),
     -- each tab its own selection; a change applies at once (Picks plans again)
     f.rarities = FM.RaritiesDropdown(f, function(q) return FM.TableRarityOn(view.tab, q) end, function(q)
         if FM.SetTableRarity(view.tab, q, not FM.TableRarityOn(view.tab, q)) then FM.TableFiltersChanged(view.tab) end
     end, function()
         return "Which item qualities this tab lists: the crafted, resold or listed item, not its materials. " .. FM.SavedForText()
     end)
-    -- Vendor and Picks: where the vendors are (FRV-99, trade/Places.lua): Continent and Zone, each tab its own, saved
+    -- the tab's main filters in this row (FRV-326, ui/Filters.lua), right of Rarities
+    if FM.FilterRowCreate then FM.FilterRowCreate(f) end
+    -- Flip and Picks: where the vendors are (FRV-99, trade/Places.lua): Continent and Zone, each tab its own, saved
     f.continent, f.zone = PlaceDropdowns(f)
     -- Favorites: "Search all at the AH" (FRV-47), every favorite in one search (Auctionator's shopping list, else
     -- Blizzard's Buy list)
@@ -4278,6 +4526,16 @@ function FM.OpenTable(tab)
         FM.PrintPartOff("market")
         return
     end
+    -- a tab asked for by its id, also an id of before 1.89 (FRV-327, FRV-328: "vendor", "favs", "watch", "ignored");
+    -- a tab hidden in Settings > Tabs opens nothing and says so in one chat line (FRV-330)
+    local id, list
+    if tab then
+        id, list = FM.TableTabOf(tab)
+        if id and not FM.TableTabChecked(id) then
+            FM.TableHiddenLine(id)
+            return
+        end
+    end
     if not FM.realm then FM.R() end
     if not frame then
         local ok, err = pcall(CreateTable)
@@ -4286,11 +4544,23 @@ function FM.OpenTable(tab)
             return
         end
     end
-    if tab and TAB_BY_ID[tab] then view.tab = tab end
+    if id then view.tab = id end
+    if list and FM.SetTableItemsList then FM.SetTableItemsList(list) end
     frame:Show()
     rowsCache = nil
     Render()
 end
+
+-- "<Tab> is hidden: Settings > Tabs" (FRV-330), for whatever would open a hidden tab
+function FM.TableHiddenLine(id)
+    local tab = TAB_BY_ID[id]
+    FM.Print((tab and tab.label or tostring(id)) .. " is hidden: Settings > Tabs")
+end
+
+-- The Auction House group shows only while the AH is open (FRV-330): the strip follows at once (FM.ahOpen is set by
+-- scan/DeepScan.lua's handlers, registered before these)
+FM.On("AUCTION_HOUSE_SHOW", function() if frame and frame:IsShown() then Render() end end)
+FM.On("AUCTION_HOUSE_CLOSED", function() if frame and frame:IsShown() then Render() end end)
 
 -- The marketplace turned off (FRV-253): its window closes (its filters dialog with it)
 function FM.CloseTable()
@@ -4302,8 +4572,10 @@ function FM.ToggleTable()
         frame:Hide()
     else
         if not frame then
-            local saved = Settings().tableTab
-            if saved and TAB_BY_ID[saved] then view.tab = saved end
+            -- the tab saved last (an id of before 1.89 as the strip has it now: FM.TableTabOf); one hidden since, or an
+            -- AH tab while the AH is closed, gives way to the first tab shown (Render)
+            local id = FM.TableTabOf(Settings().tableTab)
+            if id then view.tab = id end
         end
         FM.OpenTable()
     end

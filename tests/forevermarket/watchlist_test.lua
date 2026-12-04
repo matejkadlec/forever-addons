@@ -1,10 +1,12 @@
--- ForeverMarket ui/Watch.lua, ui/Table.lua: the Watchlist tab (FRV-146) and the price watch's way in from every tab
--- (FRV-145).
+-- ForeverMarket ui/Watch.lua, ui/Table.lua: the Watchlist (FRV-146; a tab until 1.88, a list of the Items tab since
+-- FRV-328) and the price watch's way in from every tab (FRV-145).
 -- Rules:
---   * the tab sits between Favorites and Ignored and lists every watch of this realm and faction, one row each, also of
---     an item you ignored; met watches first, whatever the columns sort by; the search box narrows it as on the other tabs
---   * its label counts the met watches ("Watchlist (2)", plain "Watchlist" with none); the footer says how many are
---     watched and met and how to add one; the status line when the prices were checked and from where
+--   * Items' dropdown shows it (no tab of its own: its old id "watch" opens Items with it) and it lists every watch of
+--     this realm and faction, one row each, also of an item you ignored; met watches first, whatever the columns sort
+--     by; the search box narrows it as on the other tabs
+--   * its entry in the dropdown counts the watches and the met ones ("Watchlist (3)", "Watchlist (3, 1 met)"); the
+--     footer says how many are watched and met and how to add one; the status line when the prices were checked and
+--     from where
 --   * the row menu of every tab has "Watch item price..." after Snipe, "Edit price watch..." for an item with a watch,
 --     and both open the item's dialog; a watched item's name has the eye on every tab
 -- How the tab and its dialog look in the client is the in-game test's job.
@@ -12,7 +14,7 @@
 local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "trade/Places.lua", "trade/Calc.lua",
-    "trade/Listings.lua", "trade/Picks.lua", "trade/Watch.lua", "ui/Watch.lua", "ui/Table.lua" }
+    "trade/Listings.lua", "trade/Picks.lua", "trade/Watch.lua", "ui/Watch.lua", "ui/Database.lua", "ui/Table.lua" }
 local LEATHER, CLOTH, HAT = "4234", "2592", "4239"
 
 local function Plain(text)
@@ -49,11 +51,12 @@ local function Keys(rows)
     return keys
 end
 
-H.test("watchlist tab: between Favorites and Ignored, one row per watch, met first, ignored items too", function()
+H.test("watchlist: a list of Items, one row per watch, met first, ignored items too", function()
     local FM = Setup()
     local ids = {}
     for i, t in ipairs(FM.TableTabs) do ids[i] = t.id end
-    H.eq(table.concat(ids, " ", 1, 4), "picks favs watch ignored", "the first group")
+    H.eq(table.concat(ids, " "):find("watch", 1, true), nil, "no tab of its own")
+    H.same({ FM.TableTabOf("watch") }, { "database", "watch" }, "its id opens Items with it")
     H.same(Keys(FM.TableRowsOf("watch")), { LEATHER, HAT, CLOTH }, "the met one, then by name; the ignored hat stays")
     -- sorted by the item backwards: the met one stays first
     FM.TableSortOf("watch").list = { { col = 1, desc = true } }
@@ -62,7 +65,7 @@ H.test("watchlist tab: between Favorites and Ignored, one row per watch, met fir
     H.same(Keys(FM.TableRowsOf("favs", "")), {}, "no favorite rows from it")
 end)
 
-H.test("watchlist tab: its cells, label, footer and status line", function()
+H.test("watchlist: its cells, its entry in Items' dropdown, footer and status line", function()
     local FM, env = Setup()
     local rows = FM.TableRowsOf("watch", "")
     local cells = {}
@@ -72,11 +75,11 @@ H.test("watchlist tab: its cells, label, footer and status line", function()
     H.eq(rows[1].met, true, "met")
     H.eq(Plain(FM.WATCH_COLUMNS[6].text(rows[2])), "paused", "a paused watch")
     H.eq(Plain(FM.WATCH_COLUMNS[6].text(rows[3])), "17% above", "how far from its condition")
-    H.eq(FM.WatchTabLabel(), "Watchlist (1)", "the label counts the met ones")
+    H.eq(FM.ItemsListLabel("watch"), "Watchlist (3, 1 met)", "the entry counts the watches and the met ones")
     FM.WatchRemove(LEATHER)
-    H.eq(FM.WatchTabLabel(), "Watchlist", "none met: plain")
+    H.eq(FM.ItemsListLabel("watch"), "Watchlist (2)", "none met: the watches alone")
     H.eq(Plain(FM.TableFooterText(2, false, "watch")),
-        "2 watched  ·  0 met  ·  right-click any row on any tab > Watch item price...  ·  hold Shift over the search box for its tip",
+        "2 watched  ·  0 met  ·  right-click any row on any tab > Watch item price...  ·  hold Shift over the search box and the dropdown for their tips",
         "the footer")
     H.eq(Plain(FM.WatchStatusText()), "checked just now (search)", "the status line")
     env.clock = env.clock + 50 * 60

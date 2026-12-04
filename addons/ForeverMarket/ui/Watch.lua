@@ -10,9 +10,10 @@ local _, FM = ...
 --     to price into the sniper (FRV-149, FM.WatchSnipe), as the row menu's entry of the same name does
 --   * "Watch price instead" of a sniper row (FRV-149, ui/SniperPanel.lua): FM.WatchInsteadOfSnipe
 --   * the chat line's links (addon:ForeverMarket:..., LinkTypes.AddOn: Blizzard hands their clicks to EventRegistry's
---     "SetItemRef"): a price opens the item's history, "Watchlist" the marketplace on its Watchlist tab
---   * the Watchlist tab of the marketplace (between Favorites and Ignored, ui/Table.lua): its columns, rows, label,
---     status line, footer, empty text and the tooltip's lines. ui/Table.lua is at Lua 5.1's 200 locals: this file
+--     "SetItemRef"): a price opens the item's history, "Watchlist" the marketplace on Items with its Watchlist
+--   * the Watchlist of the marketplace (a tab until 1.88, a list of Items since, FRV-328, ui/Database.lua and
+--     ui/Table.lua): its columns, rows, status line, footer, empty text and the tooltip's lines (its label and tip are
+--     the Items dropdown's, ui/Database.lua). ui/Table.lua is at Lua 5.1's 200 locals: this file
 --     gives it FM fields only. Loaded before ui/Table.lua (its TABS takes FM.WATCH_COLUMNS)
 
 local type = type
@@ -303,7 +304,7 @@ local function Refresh(w)
     local full = not watch and count >= FM.WATCH_MAX
     w.save:SetEnabled(not full)
     if full then
-        w.note:SetText(RED .. string_format("At most %d price watches per realm and faction: remove one first (the Watchlist tab lists them).", FM.WATCH_MAX) .. "|r")
+        w.note:SetText(RED .. string_format("At most %d price watches per realm and faction: remove one first (Items > Watchlist lists them).", FM.WATCH_MAX) .. "|r")
     elseif w.problem then
         w.note:SetText(RED .. w.problem .. "|r")
     elseif watch then
@@ -576,7 +577,7 @@ end
 
 ---------------------------------------------------------------- the chat line's links
 
--- addon:ForeverMarket:history:<key> opens the item's history, addon:ForeverMarket:watchlist the Watchlist tab
+-- addon:ForeverMarket:history:<key> opens the item's history, addon:ForeverMarket:watchlist Items with its Watchlist
 function FM.WatchLinkClicked(link)
     if type(link) ~= "string" or FM.IsSecret(link) then return end
     local what, key = link:match("^addon:ForeverMarket:(%a+):?(.*)$")
@@ -593,7 +594,7 @@ if EventRegistry and EventRegistry.RegisterCallback then
     EventRegistry:RegisterCallback("SetItemRef", function(_, link) FM.WatchLinkClicked(link) end, owner)
 end
 
----------------------------------------------------------------- the Watchlist tab (FRV-146)
+---------------------------------------------------------------- the Watchlist, a list of Items (FRV-146, FRV-328)
 
 local CHEAPEST_TIP = "Cheapest now: the price that counts for the watch, of the last check: the Nth cheapest unit of others (Min. units). In brackets the units of others at or under the price of Drops to."
 local USUAL_TIP = "Usual: the median of the item's daily lows of the last 8 days."
@@ -667,12 +668,6 @@ function FM.WatchTabRows(rows)
     return rows
 end
 
--- "Watchlist (2)": the met watches; plain "Watchlist" with none
-function FM.WatchTabLabel()
-    local _, met = FM.WatchCount()
-    return met > 0 and string_format("Watchlist (%d)", met) or "Watchlist"
-end
-
 -- The status line on this tab: when the prices were checked and from where
 function FM.WatchStatusText()
     local newest, source
@@ -723,12 +718,4 @@ function FM.WatchTooltipLines(row, Header, Line)
     if w.b and dip then Line("Flip's usual", FM.WatchMoney(w.us) .. GREY .. "  (dip at " .. FM.WatchMoney(dip) .. ")|r") end
     if w.b and w.dw then Line("No dip", w.dw) end
     if w.y and tonumber(w.lo) then Line("Low of " .. w.y .. (w.y == 1 and " day" or " days"), FM.WatchMoney(w.lo)) end
-end
-
--- The tab's tooltip
-function FM.WatchTabTip(self)
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:AddLine("Watchlist")
-    GameTooltip:AddLine("Your price watches, one row each; met ones first, in green. Right-click a row in any tab > Watch item price... adds one; here, Edit price watch... changes, pauses or removes it. They are checked after every deep scan, feed import and search of the item, and a met one says so in one chat line.", 1, 1, 1, true)
-    GameTooltip:Show()
 end

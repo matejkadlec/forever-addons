@@ -491,27 +491,48 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   stays the average of each scan's own numbers, and the sniper keeps its prices (a craft row's Shift+click snipes its
   main material at its max price, which that material's own reference does not move)
 * Tabs at the window's bottom edge (1.72, FRV-25: Blizzard's `PanelTabButtonTemplate` with `PanelTemplates_SetNumTabs` /
-  `PanelTemplates_SetTab`, as under the Auction House and the battleground scoreboard), in groups by use with a wider
-  gap between them and no colors: mine **Picks**, **Favorites**, **Ignored (n)** | what pays **Craft**, **Vendor**,
-  **Flip** | selling **Sell** (1.72, FRV-50, see below), **Auctions** (1.86, FRV-136, see below) | what next **Learn**, **Farm**, **Upgrades** (1.54) | the result
-  **Profit** (1.15, a graph) | look up **Database** (1.84, FRV-77, see below). The tab shown is brighter and joined to the window, the others darker and lit on hover,
-  each as wide as its name; the first one's top left sits at the window's bottom left (x 11, 2 px up into its edge),
-  3 px between tabs and 14 more between two groups. The client measures every tab: while the row is wider than the
-  window's 938 px, first the group gaps narrow (down to 4 px), then every tab's padding (down to -8): a label is
-  never shortened and no second row starts (13 tabs, with the Watchlist since 1.81 and Auctions to come, fit at about
-  6 px per letter). The window's clamp to the screen holds the tabs too (`SetClampRectInsets`). Until 1.71 the tabs were tinted
-  panel buttons in a row under the title bar (blue / red / green / gold groups, 84 px each since 1.54), the tab shown
-  greyed out as a disabled button; that band went to two more rows of the table (22, the same window height). A
-  new tab is one entry in `TABS` (`ui/Table.lua`) with its group. Until 1.10 Craft was "Latest", Vendor "Vendor resell", Flip "AH resell", and a "Past 3 days"
-  tab (averages of the last 3 days) existed; `r.track` still feeds the 3 day ranges in tooltips and picks. The
-  **Materials** tab (sell a material or craft with it) is gone since 1.18: Craft prices every recipe with its
-  materials at the AH price, and Picks plans with what you hold. A table saved on it opens on
-  the default tab, its saved sort is dropped at load.
+  `PanelTemplates_SetTab`, as under the Auction House and the battleground scoreboard), ten tabs in four colored groups
+  since 1.89 (FRV-329) with a wider gap between them: **Market** (gold) **Picks**, **Craft**, **Flip** (with the Vendor
+  flips, FRV-327, see Flip below) | **Auction House** (blue) **Sell** (1.72, FRV-50, see below), **Auctions** (1.86,
+  FRV-136, see below), shown only while the Auction House is open | **Character** (green) **Learn**, **Farm**,
+  **Upgrades** (1.54) | **Overview** (purple) **Profit** (1.15, a graph), **Items** (1.84, FRV-77, "Database" until
+  1.88; its dropdown also lists your Watchlist, Favorites and Ignored items, FRV-328, see Items below). A tab's label
+  is in its group's color and its art tinted toward it (one font object per group, copied from the template's
+  `GameFontNormalSmall`); the tab shown keeps the template's white label and its brighter art joined to the window, so
+  it still reads as selected; no group is orange or red, which the window keeps for warnings. Each tab is as wide as
+  its name; the first one's top left sits at the window's bottom left (x 11, 2 px up into its edge), 3 px between tabs
+  and 14 more between two groups. The client measures every tab: while the row is wider than the window's 938 px,
+  first the group gaps narrow (down to 4 px), then every tab's padding (down to -8): a label is never shortened and no
+  second row starts. The window's clamp to the screen holds the tabs too (`SetClampRectInsets`). A new tab is one entry
+  in `TABS` (`ui/Table.lua`) with its group (the planned Invest tab, FRV-322, goes into Market).
+  * **Settings > Tabs** (1.89, FRV-330; the settings page's Tabs tab): one group per group of the strip, in its color,
+    with a checkbox for the whole group and one per tab; every tab is on by default and Defaults turns them all on
+    again; saved as `tableTabs` (only what is off: `[id] = false`), which the Settings scope covers. A click shows or
+    hides the tab at once: the strip is laid out again (a hidden tab takes no place, a group with none shown takes no
+    gap either), and when the tab shown is hidden the window switches to the first tab shown, its Filters dialog
+    closing with it. At least one tab outside the Auction House group always stays on: the last one's checkbox (and
+    that of the group holding the last ones) is greyed, its tooltip says why; Sell's and Auctions' tooltips say they
+    show only while the AH is open, so they never count as that tab. Saved data with no such tab on (an older build,
+    an edit by hand) reads Picks as on (Craft without Picks). Opening a hidden tab (`/fm upgrades`, `/fm watchlist`,
+    Ctrl+Alt+click and a watch's chat link for Items) prints "<Tab> is hidden: Settings > Tabs" and opens nothing; a saved tab
+    that is hidden, or Sell / Auctions with the AH closed, gives way to the first tab shown without changing what is
+    saved, so Sell comes back with the AH
+  * **Before 1.89** there were fourteen tabs in six groups without colors (mine Picks, Favorites, Watchlist, Ignored |
+    what pays Craft, Vendor, Flip | selling Sell, Auctions | what next Learn, Farm, Upgrades | result Profit | look up
+    Database). A saved tab of those opens its tab now: Vendor opens Flip, Favorites, Watchlist and Ignored open Items
+    with that list (`FM.TableTabOf`; the saved `tableTab` is rewritten at load, the Vendor tab's sort dropped). Until
+    1.71 the tabs were tinted panel buttons in a row under the title bar (blue / red / green / gold groups, 84 px each
+    since 1.54), the tab shown greyed out as a disabled button; that band went to two more rows of the table (22, the
+    same window height). Until 1.10 Craft was "Latest", Vendor "Vendor resell", Flip "AH resell", and a "Past 3 days"
+    tab (averages of the last 3 days) existed; `r.track` still feeds the 3 day ranges in tooltips and picks. The
+    **Materials** tab (sell a material or craft with it) is gone since 1.18: Craft prices every recipe with its
+    materials at the AH price, and Picks plans with what you hold. A table saved on it opens on the default tab, its
+    saved sort is dropped at load.
 * At most 11 columns per tab, 932 px (`MAX_COLUMNS`, `W - 28`): Picks has 11 since 1.57 (FRV-188: the status after
   Expected; 10 since 1.47, FRV-154: Amount; 9 since 1.35, FRV-67), the other tabs up to 8.
 * **Tooltips on hover, inputs with Shift** (1.48, FRV-186; 1.47, FRV-155 put every tooltip behind Shift, the
   maintainer wanted it only on the boxes): the tooltips of the marketplace and of its Filters dialogs are of two
-  kinds. **On hover**, as until 1.46: the rows (the row's item tooltip with them), the column headers, the Ignored tab,
+  kinds. **On hover**, as until 1.46: the rows (the row's item tooltip with them), the column headers, the Items tab,
   the buttons (Filters, Refresh, Favorites' Search all at the AH), the Profit tab's header (where its
   Held from the AH and Gold come from) and the summary line. **Only while Shift is held** with the mouse over them (FRV-155's rule): the inputs
   (the search box, the budget row's Picks / Invest / Profit boxes and their money boxes, the Amount inputs of the
@@ -528,10 +549,13 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   above it is a dropdown like the others: while Shift is held), the item tooltips in your bags,
   the sniper window and the settings panel. The footer of every tab with a table ends with the hint of what of that
   tab waits for Shift (the Profit tab's keeps "hover a dot"): Picks "... · hover for why · hold Shift over inputs,
-  dropdowns and checkboxes for their tips", Craft, Flip and Learn "· hold Shift over the search box and Rarities for
-  their tips" (1.78, Learn since 1.80 with its Rarities; "inputs and checkboxes" for Use global filters before; Learn
-  from 1.78 to 1.79 "· hold Shift over the search box for its tip"), Vendor "· hold Shift over inputs and dropdowns for
-  their tips", the others "· hold Shift over the search box for its tip"; a line too long for the window takes a shorter form of its own note (Picks drops its note on the columns), so
+  dropdowns and checkboxes for their tips", Craft "· hold Shift over the search box, Rarities, Is profitable and Skill
+  up for their tips" and Learn "· hold Shift over the search box, Rarities and Is profitable for their tips" (1.89,
+  FRV-326: their filters in the row; "the search box and Rarities" from 1.78, Learn's since 1.80; "inputs and
+  checkboxes" for Use global filters before), Flip "· hold Shift over inputs, dropdowns and checkboxes for their tips"
+  (its three checkboxes, Continent and Zone since 1.89; the Vendor tab's "inputs and dropdowns" until 1.88), Items'
+  Watchlist "· hold Shift over the search box and the dropdown for their tips", its Favorites and Ignored "... and the
+  dropdowns ...", the others "· hold Shift over the search box for its tip"; a line too long for the window takes a shorter form of its own note (Picks drops its note on the columns), so
   the hint is never cut (`FooterText(total, short)`, measured in `Render`). The settings' "Input tooltips
   only while Shift is held" (Marketplace tab; "Marketplace: tooltips of inputs, dropdowns and checkboxes only while
   Shift is held" until 1.84) (`tableShiftTips`, on by default) switches
@@ -637,8 +661,15 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     vendors you opened are read. Not yet verified in game
 * **Filters** (1.29, FRV-89; `ui/Filters.lua`, the values in `core/Core.lua`): Picks, Craft, Flip (1.74, FRV-259),
   Learn and Farm (1.86, FRV-298) each have their own set (`settings.tableFilters.picks` / `.latest` / `.flips` /
-  `.learn` / `.farm`) and their own **Filters** button. Changing one tab's set never changes another's (until 1.28 "Not learned" was shared by Craft and
+  `.learn` / `.farm`); Picks, Craft, Learn and Farm have a **Filters** button (Flip none since 1.89). Changing one tab's set never changes another's (until 1.28 "Not learned" was shared by Craft and
   Picks, "Above current skill" by Craft and Learn).
+  * **The filter row** (1.89, FRV-326, `FM.FILTER_ROW` and `FM.FilterRowCreate` in `ui/Filters.lua`): the filters a tab
+    is used with most sit in the table's filter row, right of Rarities, in this order, and no longer in its dialog:
+    Craft **Is profitable** and **Skill up**, Learn **Is profitable**, Flip **Exclude dip flips**, **Exclude vendor
+    flips** and **Exclude AH flips** (then Continent and Zone, for its Vendor flips). The same keys and sets as the
+    dialog's options, the same tooltips (while Shift is held), each label whole (the row measures them); a change
+    applies at once. Flip has nothing else to filter, so it has no Filters button or dialog since. Picks keeps all of
+    them in its dialog
   * **No global filters since 1.78** (FRV-277, the maintainer: almost every option of the global set was "(Picks
     only)", and two sets with a greyed-out button per tab confused more than they helped): until 1.77 one global set
     (`.global`) applied to every tab whose **Use global filters** was checked (`settings.tableUseGlobal[tab]`), with
@@ -649,13 +680,13 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     (`realms[...].settings[char]`); a character's own values without a Use global filters of their own followed the
     shared one, as they read it. So every tab shows the filters it had
   * **Rarities** (1.78, FRV-278, the maintainer: "Common flip picks annoy me, they are mostly not worth it"): Picks,
-    Craft, Vendor, Flip and since 1.80 Learn (FRV-290) have the Upgrades tab's dropdown (one helper, `FM.RaritiesDropdown` in `ui/Upgrades.lua`):
+    Craft, Flip (and Vendor until 1.88) and since 1.80 Learn (FRV-290) have the Upgrades tab's dropdown (one helper, `FM.RaritiesDropdown` in `ui/Upgrades.lua`):
     a checkbox per quality, Poor to Legendary, each in its quality's color, selection text "Rarities"; **every quality
     checked by default**, each tab its own selection (`settings.tableRarities[tab][quality] = false` for an unchecked
     one, `FM.TableRarityOn` / `FM.SetTableRarity` in `core/Core.lua`), under the Settings scope like the tabs' other
     filters. It filters the item a row is about, never its materials: the crafted item (Craft, the recipe's product on
-    Learn; on Picks Craft and sell, Craft and wait, the recipes to learn and Level for), the item bought to resell (Vendor, Flip, the vendor and
-    AH flip picks and the Dip units you hold), the item listed (Stock picks); an item whose quality the client has not
+    Learn; on Picks Craft and sell, Craft and wait, the recipes to learn and Level for), the item bought to resell (Flip's
+    Vendor flips and AH flips, the vendor and AH flip picks and the Dip units you hold), the item listed (Stock picks); an item whose quality the client has not
     given yet stays listed. On Picks it is an input of the plan like the Filters dialog's options: a change plans
     again at once, also while the plan is held; an item of an unchecked quality is no candidate (its reason "Common
     items are hidden (Rarities)"), the plan fills from the others; a pick whose amount you set (Keep edits) stays.
@@ -670,9 +701,10 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     **All characters** (the default) uses one set of values shared by every character on it, **This character** its
     own. Its tooltip names what it covers and that the other scope's values are kept. It covers:
     * every filter set (Picks, Craft, Flip, Learn; until 1.78 also the global one and each tab's **Use global
-      filters**, whose dialog said where in its subtitle) and the Rarities of Picks, Craft, Vendor, Flip and Learn
+      filters**, whose dialog said where in its subtitle) and the Rarities of Picks, Craft, Flip and Learn
     * the Picks row: Picks, Invest and Profit with their % and amounts and their four checkboxes, Auto-refresh, Keep
       edits
+    * the tabs shown (Settings > Tabs, 1.89, FRV-330): a switch of the scope shows the other scope's tabs at once
     * the tabs' own filters: Continent and Zone, the profession dropdown, the Upgrades tab's Rarities, Slots, Upgrade,
       BIS and Owned (its Level and scale are the character's own anyway), the Profit tab's character
     * the settings panel's options that feed the plan and the tabs' rows: hide outliers, the minimum profit per item,
@@ -680,7 +712,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
       and the material prices' hours (until 1.75 two grey lines right of the page's title said "Marketplace, Picks and
       material options are saved per character")
     * One value for the account, whatever the scope: the windows' places and priorities, the tooltip settings, the
-      open tab, every sort order, the views of Favorites and Ignored, Favorites and Ignored themselves, the sniper with
+      open tab and the list Items shows, every sort order, the views of Favorites and Ignored, Favorites and Ignored themselves, the sniper with
       its items, the scans, the chat line and Enable marketplace / Enable sniper.
     * **Switching:** the first switch to This character starts its own values as a copy of the shared ones as they
       are then; a switch back to All characters keeps them (the page and the table show the shared values at once), and
@@ -709,7 +741,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     button opens it, a click again closes it. A child option is greyed out and disabled while its parent is
     unchecked.
   * Options (Picks has all but Is profitable; the default in brackets):
-    * **Is profitable** (1.80; Craft [x], FRV-291, and Learn [ ], FRV-290, the same words, first in their filters):
+    * **Is profitable** (1.80; Craft [x], FRV-291, and Learn [ ], FRV-290, the same words; in their filter row since
+      1.89, first in their dialogs before):
       only what earns, on Craft at least the minimum profit per item too; unchecked, losing ones too (Craft and Learn
       above). Two keys, `profitable` (Craft) and `learnProfitable` (Learn), as their defaults differ
     * **Include not learned recipes** [x] (Picks, Craft; was "Not learned")
@@ -723,8 +756,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
       crafting)"). In Picks' own dialog the options
       that only matter for crafting (Include not learned recipes with its children, Skill up, Exclude stock for
       crafting) are greyed out while it is checked, their tooltip says why
-      * **Skill up** [Gray] (Picks and Craft, 1.80, FRV-291; on Picks indented under Exclude crafting, on Craft last at
-        the top level): a dropdown (`WowStyle1DropdownTemplate`, a radio per color in its color: Gray, Green, Yellow,
+      * **Skill up** [Gray] (Picks and Craft, 1.80, FRV-291; on Picks indented under Exclude crafting, on Craft in its
+        filter row since 1.89, last in its dialog before): a dropdown (`WowStyle1DropdownTemplate`, a radio per color in its color: Gray, Green, Yellow,
         Orange; `skillUp` 0 to 3): only recipes that give at least that skill-up chance at your skill now (Skill-up
         colors above); Gray, the default, every recipe as before; a red recipe (not learnable yet) and one whose color
         is not known pass only Gray. Tooltip: "Show only recipes that give at least this skill-up chance at your skill
@@ -736,20 +769,23 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
       * **Exclude stock for crafting** [ ] (Picks, FRV-90; under Exclude crafting since 1.80, FRV-291): checked, the
         plan buys every material as if your bags and bank were empty (tools you own still count); unchecked, your
         materials are used first (Picks below)
-    * **Exclude vendor flips** [ ] (Picks; was "Ignore vendor"): the plan buys nothing from vendors to resell
-    * **Exclude AH flips** [ ] (Picks, 1.56, FRV-209): the plan buys nothing on the AH to list again (the Flip tab's
-      kind); "Also good, but out of scope" follows, the reason says "AH flips are off (Exclude AH flips)"
+    * **Exclude vendor flips** [ ] (Picks; was "Ignore vendor"; Flip since 1.89, FRV-327): the plan buys nothing from
+      vendors to resell; on Flip no Vendor flip row (the footer "vendor flips hidden"; Continent and Zone greyed, their
+      tooltip says why)
+    * **Exclude AH flips** [ ] (Picks, 1.56, FRV-209; Flip since 1.89, FRV-327): the plan buys nothing on the AH to list
+      again; "Also good, but out of scope" follows, the reason says "AH flips are off (Exclude AH flips)"; on Flip no
+      AH flip row (the footer "AH flips hidden")
     * **Exclude dip flips** [x] (Picks and Flip, 1.74, FRV-259; **checked by default**, also in sets saved before it),
       right below Exclude AH flips: no Dip flip (FRV-135: the flips that wait for the price, they buy now and list only
       once the price is back, "wait until the price is ..."; its tooltip says that). A Buy-out (1.79, FRV-279) lists
       now and stays. In Picks no Dip pick, the reason "dip flips are off
       (Exclude dip flips)" (an item whose listings left for a pick now make a Dip too; your set amount keeps it, and
       units of a Dip you hold still wait as a Stock, wait at its target: they buy nothing); on
-      the Flip tab no Dip row, the footer says "flips that wait for the price hidden (Exclude dip flips, Filters)". An option of its own,
+      the Flip tab no Dip row, the footer says "flips that wait for the price hidden (Exclude dip flips)". An option of its own,
       not indented and always clickable (1.74.3, FRV-261; 1.74.0 to 1.74.2 indented it under Exclude AH flips and
       greyed it out while that was checked): with Exclude AH flips checked it does not matter for Picks (every AH flip
-      is excluded already). The Flip tab has the filter row since (Filters; no profession dropdown): its own set
-      decides for it, whose only option this is, at the top
+      is excluded already). On Flip its own set decides; it sits first in Flip's filter row since 1.89 (FRV-326), the
+      Flip tab's only dialog option from 1.74 to 1.88
     * With all three of them checked in Picks' set, Picks shows no rows and no sections, only "You've excluded
       all kinds of profits. Include them again in filter settings to see picks." where the rows would be, also while a
       pass runs (no "Computing...") (`FM.PicksAllExcluded` in core/Core.lua)
@@ -765,8 +801,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
       sum, the cap at your gold too (`FM.PicksGold` in trade/Picks.lua; the cap was 90% of it until 1.75). Their gold has to be mailed to this character
       before you can spend it: the summary line says how many characters (`Gold: 412g (3 characters)`) and its tooltip
       lists each with its gold and the age of the reading. The sniper always spends the logged-in character's gold
-  * In Learn the level and skill options are at the top level, on Craft Skill up too. Number boxes are as wide as their
-    digits.
+  * In Learn the level and skill options are at the top level. Number boxes are as wide as their digits.
   * A recipe's character level (FRV-91): the level needed to learn it, per way to learn it (`route.level` in
     trade/Sources.lua): a trainer's from ForeverArtisan_Contacts' `levelReq` (`GetTrainerServiceLevelReq`), a
     pattern's (a vendor's or on the AH) its own required level: its `levelReq` saved at the merchant, else its item
@@ -788,11 +823,11 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   window's edge like it; a click opens the Marketplace settings (`/fm options`; in combat a chat line says they cannot
   open then; with the window priority Above anything the window closes first, since it would cover them), its tooltip
   "Settings" on hover.
-* Right-click a row (plain actions since 1.14): on the Ignored tab's row of a flip pick you hid first **Show this pick
+* Right-click a row (plain actions since 1.14): on Items' Ignored list, the row of a flip pick you hid first **Show this pick
   again** (1.57, FRV-218, see Favorites and Ignored); on a pick whose amount you set first **Remove from Picks** (1.57,
   FRV-188, see Picks, Amount: it leaves the plan and the rest is planned again), on a Flip pick then **Hide this
   pick** (1.51, FRV-193, see Picks), then **Favorize this item** / Unfavorize (`settings.favorites`), **Ignore
-  this item** / Stop ignoring this item (hidden from the other tabs and the picks, `settings.excluded`; listed in the Ignored tab, the
+  this item** / Stop ignoring this item (hidden from the other tabs and the picks, `settings.excluded`; listed in Items' Ignored list, the
   only one that offers Stop ignoring; `/fm exclude|include|excluded`), **Snipe <item> up to <price>** / **Snipe its 3 AH purchases** (1.25, FRV-44: on
   every row Shift-click snipes from, at the AH and away from it; see Sniper; a row whose AH purchases are all sold per
   auction shows a greyed out "Snipe: sold per auction" with the tooltip "Only stackable items (commodities) can be
@@ -815,38 +850,47 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   see Item history.
   The row tooltip's "Right-click:" line lists the menu as it will open. Favorite items get a star everywhere, watched
   items an eye (1.81, FRV-145, Blizzard's atlas `socialqueuing-icon-eye`).
-* **Favorites** = one row per favorite: its best use among Craft / Vendor / Flip / Learn (highest PPG), list at, on
-  AH, circulating, and the tabs it is in; tooltip and clicks act on the row of its best use. Items in no tab show the
+* **Items' lists** (1.89, FRV-328): Favorites, Watchlist and Ignored were tabs of their own until 1.88; they are
+  lists of the Items tab now, chosen in the dropdown right of its search box ("All items", "Watchlist (5)" or
+  "Watchlist (5, 2 met)", "Favorites (12)", "Ignored (3)"; `FM.ItemsListLabel`, `settings.tableItemsList`, account-wide
+  like the tab shown). Each keeps everything it had as a tab: its columns, default sort, row tooltips, right-click
+  actions, its own search text and sort, Favorites' and Ignored's Gear view and the flip picks you hid, the
+  Watchlist's status line and footer. The old tab tooltips are the entries' tooltips (with Shift, as a dropdown's).
+  Whatever opened one of them opens Items with that list: `/fm watchlist`, the chat line's "Watchlist" link, a saved
+  tab of before 1.89. The sections below describe each list.
+* **Favorites** = one row per favorite: its best use among Craft / Flip (its Vendor flips too) / Learn (highest PPG),
+  list at, on AH, circulating, and the tabs it is in; tooltip and clicks act on the row of its best use. Items in no tab show the
   latest record. An item you also ignored shows only in Ignored, with its star. "Search all at the AH" (1.33,
   FRV-47, right of the search box where the other tabs have their filters): one search of every favorite that is
   not ignored, whatever the name filter shows (`FM.SearchAH`, below: Auctionator's Shopping tab when Auctionator is
   loaded, else Blizzard's Buy list), with a chat line of how many; the ones on the AH are listed there. Away from the
   AH it says to open it.
-* **Watchlist (n)** (1.81, FRV-146; `ui/Watch.lua`, between Favorites and Ignored) = one row per price watch of this
+* **Watchlist** (1.81, FRV-146; `ui/Watch.lua`; a tab between Favorites and Ignored until 1.88) = one row per price watch of this
   realm and faction (see Price watch), an item you ignored too: Item, Watch (its label: "drops to 2s 50c",
   "(20+)" for min. units 20, every condition named), Cheapest now (the price that counted at its last check, the
   units at or under a Drops to price in brackets, "none listed"), Usual, On AH and State ("met 14:05", "quiet until
   15:05", "17% above" / "5% below" / "+4% so far" for the condition nearest to being met, "none listed", "not checked
   yet", "sniped" and "done: the sniper bought 144" (1.82, FRV-149: its Drops to held by the sniper), "paused"). Met
   watches are first and green whatever the columns sort by (the headers sort the rest as on the other tabs; State:
-  met, quiet, by how near, none listed, new, sniped or done, paused). The label counts the met ones ("Watchlist
-  (2)", plain "Watchlist" with none) and the tab's tooltip says what it is. A row is Favorites' row of the item
+  met, quiet, by how near, none listed, new, sniped or done, paused). Its entry in Items' dropdown counts the watches
+  and the met ones ("Watchlist (5, 2 met)", "Watchlist (5)" with none met; until 1.88 the tab's label counted only the
+  met ones) and its tooltip says what it is. A row is Favorites' row of the item
   (`KeptRows`): its tooltip (a "Price watch" section first: the watch, its state, the price, when and from where it
   was checked, what Changes by counts from), click, Shift+click, Alt+click and the menu act on its best use, the menu
   with **Edit price watch...**. The status line in the title bar: "checked 4 min ago (deep scan)", "(search)", or
   "checked 50 min ago (feed)  ·  /reload reads the feed again"; the footer "5 watched  ·  2 met  ·  right-click any
-  row on any tab > Watch item price..." (the range first when the list is longer than the window); an empty tab
+  row on any tab > Watch item price..." (the range first when the list is longer than the window); an empty list
   says how to add the first. A watch saved, paused, removed or checked shows at once. `/fm watchlist` and the chat
-  line's "Watchlist" link open it.
-* **Ignored (n)** (1.30, FRV-83; `settings.excluded`) = the same table as Favorites for every item you ignored
-  (`KeptRows` in ui/Table.lua makes both), a grey "(ignored)" after each name; the label counts them
-  (`FM.IgnoredTabCount`), the tab's tooltip says what it is. Ignored items show in no other tab and never become picks;
+  line's "Watchlist" link open Items with it.
+* **Ignored** (1.30, FRV-83; `settings.excluded`; a tab until 1.88) = the same table as Favorites for every item you ignored
+  (`KeptRows` in ui/Table.lua makes both), a grey "(ignored)" after each name; its entry in Items' dropdown counts them
+  (`FM.IgnoredTabCount`), its tooltip says what it is. Ignored items show in no other tab and never become picks;
   its right-click menu offers "Stop ignoring this item", the other tabs "Ignore this item". Since 1.57 (FRV-218) the
   flip picks you hid (Hide this pick, below) are listed there too while they count (`FM.HiddenFlips`, 24 hours), with
   a grey "(hidden)" in place of "(ignored)" (`row.hiddenFlip`); the label counts them, and right-click > **Show this
   pick again** (the menu's first entry) drops that item's entry and plans Picks again (`FM.UnhideFlipPick`), with a
   chat line. An item both ignored and hidden shows once, as ignored. The Gear view is unchanged.
-* **Marketplace / Gear** (1.56, FRV-207): a dropdown left of Refresh on Favorites and Ignored only switches the tab
+* **Marketplace / Gear** (1.56, FRV-207): a dropdown left of Refresh on Favorites and Ignored only switches the list
   between **Marketplace** (the default: the table above, every item, gear included) and **Gear**; each tab keeps its
   own choice over a `/reload` (`settings.favoritesView`, `settings.ignoredView`), its tooltip (with Shift): "Marketplace:
   your items with the market columns. Gear: your gear with the Upgrades tab's columns." **Gear** lists the favorite (or
@@ -1437,7 +1481,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     that is a pick again at another price is not counted, its entry stays until the 24 hours end): its tooltip lists
     them (item, "up to" price, when hidden),
     a click shows them all again and plans again (`FM.ShowHiddenFlips`). Every hidden flip that still counts is also
-    listed in the Ignored tab with "(hidden)", where right-click > Show this pick again brings one back (1.57, FRV-218:
+    listed in Items' Ignored list with "(hidden)", where right-click > Show this pick again brings one back (1.57, FRV-218:
     the footer counts only what the plan shown holds back, so a flip the plan no longer reached could not be shown
     again). Saved per realm and faction
     (`hiddenPicks`, Data format), so they survive a `/reload`; entries 24 hours old are dropped at load
@@ -1464,19 +1508,31 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   either, so the usual price is the same with and without Auctionator.
 * 3 day history (`r.track.h`, one line per scan `<t>|<flag>|key:cost:sell:maxMat:onAH;...`, flag `~` = estimated
   from records): the 3 day ranges in tooltips and picks (the "Past 3 days" tab is gone since 1.10).
-* **Vendor** (until 1.10 "Vendor resell") columns (1.18): Item, PPG, Vendor price, **List at** (`row.sell`, in place
-  of Min. price, which stays in the row tooltip and in the item tooltip's "Sell at least"), On AH, C/8h, C/24h,
-  Vendor (the NPC and zone without the coordinates, "limited n" in orange first for limited stock: it decides how
-  many you can buy).
+* **Vendor flips** (1.89, FRV-327; the **Vendor** tab until 1.88, "Vendor resell" until 1.10): the items a vendor sells
+  for less than the AH pays are Flip rows of strategy **Vendor flip** (`FM.VendorFlipRow` and `FM.FlipTabRows` in
+  trade/Calc.lua). Buy reads "N at <price>": N units at the vendor's price, never more than a vendor's limited stock;
+  N follows the demand rules of a Vendor pick (`FM.VendorFlipSizer` in trade/Picks.lua: the room, the settings page's
+  share of C/24h, one 8h listing's batch less what you list already, at most 7 days of stock listed by others, at most
+  20% of what others list), not the plan's gold, budget or minimum profit, as the tab's AH flips have none; an item
+  those rules give no units has no row. List at is `row.sell` (the Vendor tab's List at), listed now ("now, 8h");
+  Sells, Profit and Worst are `FM.FlipOutcome`'s as for an AH flip. No Vendor column: the vendor, its price, its
+  limited stock and where it is are in the row tooltip (what to buy where, Gold needed, Where, Vendor price, the
+  place, List at, Usual price, Sells, Expected profit, Worst case, Profit per unit, Min. price, Why: how the units
+  were sized, Market), and right-click keeps **Track <NPC>**. The Vendor tab's rules come along: only items that
+  circulated in the last 3 days, sold at most at the usual price (the footer says so), Hide outliers hides one
+  listed at 10 times its vendor price or more. Favorites and the Watchlist take a Vendor flip as an item's best use
+  like any other Flip row. Until 1.88 the Vendor tab's columns were Item, PPG, Vendor price, List at, On AH, C/8h,
+  C/24h and Vendor (the NPC and zone, "limited n" in orange first)
 * **Place filter** (1.36, FRV-99, `trade/Places.lua`): **Continent [Any continent v]** and **Zone [Any zone v]**,
-  Blizzard's `WowStyle1DropdownTemplate`, on Vendor and Picks (right of Rarities, 1.78; on Picks right of "Use global
-  filters" until then), each tab its own, saved in `settings.tablePlace[tab] = { c = continent map ID, z = zone map ID or "here" }`
-  (nothing saved = Any / Any).
+  Blizzard's `WowStyle1DropdownTemplate`, on Flip (for its Vendor flips only, 1.89; on the Vendor tab until 1.88) and
+  Picks (right of Rarities, 1.78; on Picks right of "Use global filters" until then), each tab its own, saved in
+  `settings.tablePlace[tab] = { c = continent map ID, z = zone map ID or "here" }` (nothing saved = Any / Any; Flip's
+  under the Vendor tab's key `vendor`, `FM.PLACE_TABS`, so the place set there stays).
   * The places come from the game's map hierarchy: a vendor offer's map (ForeverArtisan_Contacts' `mapID`/`m`; one
     without it by its zone's name, `offer.zone`, among the maps under the continents the other vendors are on:
     `C_Map.GetMapChildrenInfo(continent, nil, true)`), walked up with `C_Map.GetMapInfo` (`parentMapID`) to its
     continent (`mapType` `Enum.UIMapType.Continent`). A zone is a map right under its continent, maps inside it sit
-    under it. Continent lists the continents with a vendor of the Vendor rows (`FM.PlaceOptions`), Zone "Where I am
+    under it. Continent lists the continents with a vendor of the Vendor flips (`FM.PlaceOptions`), Zone "Where I am
     (<zone>)", "Any zone" and the zones of the continent shown (with Any continent every zone, under a title per
     continent), a zone's own maps indented under it (Darnassus under Teldrassil when the game's map puts it there)
   * A zone holds the maps inside it (Teldrassil: Teldrassil's own map, which holds Dolanaar, and the maps under it); a
@@ -1485,13 +1541,16 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     shows only with Any / Any
   * **Where I am**: the map you are in (`C_Map.GetBestMapForUnit("player")`, a micro map, dungeon or cave map taken
     up to its zone), read again on `ZONE_CHANGED_NEW_AREA`, `ZONE_CHANGED`, `ZONE_CHANGED_INDOORS` and
-    `PLAYER_ENTERING_WORLD`: the Vendor tab follows at once; Picks plans again only with "Auto-refresh"
+    `PLAYER_ENTERING_WORLD`: Flip's Vendor flips follow at once; Picks plans again only with "Auto-refresh"
     on (a held plan keeps the vendors it was made for until Refresh), and when the move came while the table was
     closed, as it opens (`FM.placeVersion`). Choosing the entry already chosen changes nothing (a held plan stays)
-  * Vendor: a row stays when one of its vendors is in the place, at the cheapest of them there (`FM.VendorRowIn` in
-    trade/Calc.lua: a copy with that offer, its Vendor price, profit, PPG and Min. price worked out again, at least
-    10c of profit, or no row); its Vendor cell, row tooltip ("The cheapest of its vendors in Darnassus (1 of 3 vendors
-    that sell it are there).") and Track use that vendor; the footer says where ("1-20 of 34  ·  in Darnassus")
+  * Flip: a Vendor flip stays when one of its vendors is in the place, at the cheapest of them there (`FM.VendorRowIn`
+    in trade/Calc.lua: a copy with that offer, its Vendor price, profit, PPG and Min. price worked out again, at least
+    10c of profit, or no row; its units again with that vendor's limited stock); its Buy, row tooltip ("The cheapest
+    of its vendors in Darnassus (1 of 3 vendors that sell it are there).") and Track use that vendor; the footer says
+    where ("Vendor flips in Darnassus: ..."). The AH flips are never filtered by place. While "Exclude vendor flips"
+    is checked in Flip's row, both are greyed out and disabled, their tooltip says why. The Vendor flips are made once
+    per pass and place (`trade.vendorFlips`)
   * Picks: vendor flips only (Type Vendor): a vendor flip plans from the cheapest vendor in the place, its step names
     that vendor ("buy 9 at <vendor there> ..."), and an item none of whose vendors there pays is no pick ("no vendor
     in Darnassus sells it with a profit (Continent, Zone)"), except that units of it you hold stay a Stock pick (the
@@ -1506,8 +1565,12 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   backtest](https://envelopment.atlassian.net/wiki/spaces/~712020b06cd5a60c92413493fad43098103a66/pages/24641538) has
   every constant with its reason, the backtest and worked examples; `tools/fm_analyze.py flips` measures it again on
   later data (FRV-139). Three strategies, tried in this order; rising prices and buying out a thin market above the
-  usual price lost money in every variant of the backtest and are not built. **A flip never leaves cheap units of
-  others under its list price when buying them all is affordable and pays**:
+  usual price lost money in every variant of the backtest and are not built. Next to these AH flips the tab lists the
+  **Vendor flips** (1.89, FRV-327, above), and its filter row has **Exclude dip flips**, **Exclude vendor flips** and
+  **Exclude AH flips** (no Filters button: Flip has nothing else to filter), the footer says what they hide ("1-20 of
+  48  ·  AH flips hidden  ·  Vendor flips: only items that circulated in the last 3 days, sold at most at the usual
+  price"). **A flip never leaves cheap units of others under its list price when buying them all is affordable and
+  pays**:
   * **Underpriced**: cheap listings of others under a wall (the first price above them where max(3, 10% of the units
     listed) units of others wait, at least 85% of the usual price). Buy the k cheapest price levels in full and list
     them now for 8h 1c under the cheapest listing that stays, at most 110% of the usual price ("Under the cheapest
@@ -1556,7 +1619,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     The signals come from the item's records (`FM.FlipSignals`), so the pass parses every item's records (60 items a
     frame). Never an item with random suffixes or gear not checked yet, never your own listings (they are not in the
     ladder)
-  * Columns: Item, **Strategy** (Underpriced / Buy-out / Dip), **Buy** ("7 up to 1g 20s 07c"), **List at** (the price,
+  * Columns: Item, **Strategy** (Underpriced / Buy-out / Dip / Vendor flip), **Buy** ("7 up to 1g 20s 07c", a Vendor
+    flip "20 at 90c": its units at the vendor's price), **List at** (the price,
     grey "now, 8h" or "wait ~4h"), **Sells** ("75% in 8h", a buy over one listing "75% of one listing (6) in 8h", a Dip
     "85% back in a day"), **Profit** (Expected; the default sort, by
     the profit per 8 hours of the gold tied up, a Dip's wait counted: expected x 8 / (8 + hours)), **Worst**, **Gold**.
@@ -1568,8 +1632,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     against 2 days of buyers), the backtest's line of its strategy and kind (FRV-274, rows with a gain, gold, strict
     count: Underpriced items 82%, +17%, 74%, +0%, commodities 97%, +30%, 92%, +29%; Buy-out items 91%, +55%, 78%, +43%,
     commodities 100%, +33%, 100%, +34%; Dip items 96%, +28%, 78%, +14%, commodities 88%, +27%, 83%, +24%), the market
-  * **Dip rows are hidden while Exclude dip flips is checked** (1.74, FRV-259, the default; the Flip tab's Filters,
-    the footer says "flips that wait for the price hidden"): only the flips that wait for the price; a Buy-out lists now
+  * **Dip rows are hidden while Exclude dip flips is checked** (1.74, FRV-259, the default; in Flip's filter row since
+    1.89, in its Filters dialog until then; the footer says "flips that wait for the price hidden"): only the flips that wait for the price; a Buy-out lists now
     and stays (FRV-279). Uncheck it to see all three strategies
   * **Old prices**: the cheap units of an Underpriced row were gone within the hour in 86% of the backtest's rows, a
     Dip's buy was still there in 52%. A row whose prices are 15 minutes old (Underpriced, Buy-out) or an hour (Dip), counted from
@@ -1579,7 +1643,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   * The actions stay: a click searches the item at the AH, Shift+click snipes the buy at its "up to" price
     (`FM.SnipeFromTable`), Alt+click the sticky tooltip, the right-click menu
   **An item vendors sell is never an AH flip** (1.63, FRV-233; the report: Balanced Throwing Dagger as pick #1, "Buy 3
-  up to 12s > list at 22s"): a vendor supplies it, usually cheaper and without limit, which is the Vendor tab's and
+  up to 12s > list at 22s"): a vendor supplies it, usually cheaper and without limit, which is the Vendor flips' and
   the vendor picks' business, and the vendor's price caps what buyers pay on the AH. An item a vendor sells without a
   stock limit gets no row here and no Flip pick; an item whose every known vendor offer has limited stock is a flip
   only of the price levels under the cheapest such offer (the rule's `under`). Which items vendors sell
@@ -1596,7 +1660,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   empty. Until 1.45 the list price was 1c under the wall, so thin levels stayed under it (Recipe: Cleric's Elixir,
   2026-11-25: "buy 2 up to 1g 04s, list at 1g 30s" over the listings at 1g 05s 09c and 1g 10s 98c). Until 1.8 a flip
   had to be listed under 70% of the usual price, which almost never happened.
-* **Min. price** (Craft, Vendor, Flip; 1.13, until 1.14 "Min item sell") includes one lost deposit per unit for listing a stack: the 8h deposit
+* **Min. price** (Craft, Flip; Vendor until 1.88; 1.13, until 1.14 "Min item sell") includes one lost deposit per unit for listing a stack: the 8h deposit
   when 100+ units circulate in 24h (the C/24h column; 1.17, before: 200+), else (or unknown) the 24h one, since a slow item may not sell in 8h;
   the tooltip line says which and why
   (`row.depUnit`, `row.depHours`; deposits from trade/Cost.lua). Before 1.13 only Picks counted deposits.
@@ -1700,10 +1764,12 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     window priority" (`windowMarket`), "Sniper window priority" (`windowSniper`) with the note "Same priority: the
     window you clicked last is on top.", "Open marketplace" and "Open sniper"
   * **Marketplace**: *Table* "Hide outliers" (`tableNoOutliers`), "Input tooltips only while Shift is held"
-    (`tableShiftTips`), "Ctrl+Alt+click an item: find it in the Database tab" (`databaseClick`); *Rows* "Min. profit
-    per item (Craft, Vendor, Flip)" (`tableMinProfit`); *Materials* (never greyed: the item tooltips use them too)
+    (`tableShiftTips`), "Ctrl+Alt+click an item: find it in the Items tab" (`databaseClick`; "... in the Database tab"
+    until 1.88); *Rows* "Min. profit per item (Craft, Flip)" (`tableMinProfit`; "(Craft, Vendor, Flip)" until 1.88); *Materials* (never greyed: the item tooltips use them too)
     "Material price: average of the last [8] hours" (`tableMatRefHours`, 0 to 24) and "Buy a craftable material up to
     [2] % / s saved" (`tableTimePct`, 0 to 20)
+  * **Tabs** (1.89, FRV-330): one group per group of the market table's tab strip, each with "All <group> tabs" and a
+    checkbox per tab (`tableTabs`; see Tabs, Settings > Tabs, at the top of this guide)
   * **Picks**: *Budget* "Allow a budget over your gold (up to 999%)" (`tablePicksOverGold`) and, under "When % and
     amount are both checked in the Picks row:", "Invest" (`tableInvestLogic`) and "Profit" (`tableProfitLogic`);
     *Plan size* "Dynamic picks count" (`tablePicksDynamic`), "Share of an item's C/24h per pick" (`tableCircPct`, 1 to
@@ -1735,8 +1801,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   at once with current data. The login line names a part that is off.
 * Outliers (settings, Marketplace tab, on by default, `tableNoOutliers`) hides rows whose PPG is beyond 3x the
   interquartile range of the tab, and vendor items listed at over 10x the vendor price. "Min. profit per item (Craft,
-  Vendor, Flip)" (`tableMinProfit`, in copper; "Market table: ..." until 1.41, "Craft, Vendor and Flip tabs: minimum
-  profit per item" until 1.84) hides the rows of those tabs
+  Flip)" (`tableMinProfit`, in copper; "Market table: ..." until 1.41, "Craft, Vendor and Flip tabs: minimum
+  profit per item" until 1.84, "(Craft, Vendor, Flip)" until 1.88; on Flip by the expected profit per unit bought,
+  a Vendor flip's too) hides the rows of those tabs
   that earn less per item, and crafts without a known profit; 0g 0s 0c is no minimum (the old "Any"); on Craft it
   counts only while its filter Is profitable is checked (1.80, FRV-291), which also hides a craft under 1c with no
   minimum, and unchecked lists every craft; Picks has its own
@@ -1883,7 +1950,7 @@ post bar as `FM` fields (loaded before `ui/Table.lua`, whose main chunk is at Lu
 * **Rows:** one per item of your bags that can go to the AH: not soulbound (the slot's `isBound`), not bind on pickup,
   no quest item (`FM.NeverSellable`); all its stacks summed (`FM.BagSlots`, `trade/Sources.lua`), read again after every
   change of the bags. Units in the bank are named in the row tooltip ("+40 in the bank"): they can't be posted from
-  there. Ignored items show in the Ignored tab only, as in every tab
+  there. Ignored items show in Items' Ignored list only, as in every tab
 * **Columns:** Item | Units (in your bags) | List at (per unit) | Length | Deposit (all units) | You get (all units
   after the 5% cut, the default sort, largest first) | Profit (You get less what these units cost you, `FM.PaidBasis`:
   your purchases and the materials of your crafts as in the item tooltip's Cost section; for the part with a known
@@ -2045,11 +2112,19 @@ come back by mail; a new listing pays a new deposit. Only the idea of Auctionato
   "Auction canceled." line. A cancel is logged at once, also when you close the AH before your auctions are read again,
   and its row leaves the tab when the pointer leaves the list
 
-## Database tab (1.84, FRV-77: trade/Database.lua, ui/Database.lua)
+## Items tab (1.84, FRV-77: trade/Database.lua, ui/Database.lua; "Database" until 1.88)
 
 Every item ForeverMarket has prices for (deep scans, the Battle.net feed, your AH searches: `R.items`), whatever its
-profit, to look any item up by name. Ignored items are listed too, marked "(ignored)". The tab sits at the right end of
-the tab row, in a group of its own; its tooltip says what it holds.
+profit, to look any item up by name. Ignored items are listed too, marked "(ignored)". The tab is the last of the
+Overview group; its tooltip says what it holds.
+
+* **The list** (1.89, FRV-328): a dropdown right of the search box picks what Items lists: **All items** (the
+  default), **Watchlist (n)** ("Watchlist (5, 2 met)" while watches are met), **Favorites (n)** or **Ignored (n)**.
+  Each list is the tab it was until 1.88 (Favorites, Watchlist and Ignored, below), with its columns, rows, sort,
+  search text, tooltips, right-click actions, footer and Gear view; each entry's tooltip is the old tab's. The list
+  shown is saved for the account (`settings.tableItemsList`, "all"); a change starts from the first row. What opened
+  those tabs opens Items with that list: the Watchlist link of a watch's chat line, `/fm watchlist`, the old saved
+  tab. A Ctrl+Alt+click find always shows All items
 
 * **Filters:** the search box (part of the name, any case), **Rarities** (the tab's own selection, saved like the other
   tabs' in `tableRarities.database`) and **Level** (the required level, 1 to 60 by default, for the session). An item
@@ -2066,7 +2141,7 @@ the tab row, in a group of its own; its tooltip says what it holds.
 * **Row tooltip:** the item (required level, type in full, vendor price), the market (cheapest now, usual price, the
   trend with the usual price of 7 days before, On AH, C/8h, C/24h, last seen with its date) and what you have. Click
   searches the item at the AH; Shift+click links it (at the AH it snipes as on Favorites: the item's best use among
-  Craft, Vendor, Flip and Learn); Ctrl+click opens its recipe where its best use is a craft; Alt+click makes the
+  Craft, Flip and Learn); Ctrl+click opens its recipe where its best use is a craft; Alt+click makes the
   tooltip sticky; right-click: Favorize, Ignore, Snipe (where Shift+click snipes), Watch item price..., Track, Show
   history
 * **Speed** (the maintainer's data of 2026-12-02: 7,674 items): the rows are made once per data change (21 ms); the
@@ -2086,14 +2161,16 @@ the tab row, in a group of its own; its tooltip says what it holds.
   `ItemDisplay`'s and its icon's `OnClick`, hooked); the profession window's reagents (their buttons link only on Shift, so each gets
   an `OnMouseUp` hook once, from a hook on `ProfessionsFrame.CraftingPage.SchematicForm:Init`). Inside the marketplace
   Alt+click stays the sticky tooltip and Ctrl+click the recipe. The settings panel's "Ctrl+Alt+click an item: find it
-  in the Database tab" (`databaseClick`, on) turns it off. Auctionator's Alt+click (its sell shortcut) needs Ctrl up, so
+  in the Items tab" (`databaseClick`, on) turns it off. With Items hidden (Settings > Tabs) it opens nothing and
+  says so in chat ("Items is hidden: Settings > Tabs"). Auctionator's Alt+click (its sell shortcut) needs Ctrl up, so
   it does not fire too; Bagnon's "flash find" (Alt+click, when switched on in Bagnon) does, which only flashes the
   matching items. **A bag AddOn that acts on Alt+click without checking Ctrl acts on Ctrl+Alt+click too**, and
   ForeverMarket cannot stop another AddOn's click: ForeverForge Bags destroys an item on Alt+click and was not checked
   (it is not installed where this was written); with such an AddOn, turn "Ctrl+Alt+click an item: find it in the
-  Database tab" off or test it on an item you can spare first. Whether the game's own Ctrl click (`DRESSUP`, Dressing Room) also fires on Ctrl+Alt depends on
+  Items tab" off or test it on an item you can spare first. Whether the game's own Ctrl click (`DRESSUP`, Dressing Room) also fires on Ctrl+Alt depends on
   whether `IsModifiedClick` asks for the exact modifiers: not yet verified in game
-* SavedVariables: `settings.databaseClick` and `settings.tableRarities.database`; nothing else is saved
+* SavedVariables: `settings.databaseClick`, `settings.tableRarities.database` and `settings.tableItemsList`; nothing
+  else is saved
 
 ## Upgrades (1.53, FRV-202: trade/Upgrades.lua; the tab since 1.54)
 
@@ -2659,7 +2736,7 @@ in place of FRV-52's median and 30 / 60 days.
 ## Price watch (1.81, FRV-145: trade/Watch.lua, ui/Watch.lua; 1.82, FRV-147 to FRV-149: ui/WatchAlert.lua)
 
 Tells you when an item's price reaches a level you care about, so you need not look (the analysis FRV-123; the
-Watchlist tab is in Marketplace above).
+Watchlist is a list of the Items tab, in Marketplace above).
 
 * **A watch** per item (its key, as the table's rows: the variants of one item ID are one watch) with up to six
   conditions, each on or off:
@@ -2732,7 +2809,7 @@ Watchlist tab is in Marketplace above).
      line comes then; every check that waited prints its line, then one text, one sound and one flash for all of
      them); no popup, no dialog
   5. The item names are item links, each price a link that opens that item's history, "Watchlist" a link that opens
-     the Watchlist tab: `addon:ForeverMarket:history:<key>` and `addon:ForeverMarket:watchlist`, which Blizzard hands
+     Items with its Watchlist: `addon:ForeverMarket:history:<key>` and `addon:ForeverMarket:watchlist`, which Blizzard hands
      to `EventRegistry`'s "SetItemRef" callbacks (docs/forever-api-notes.md; not yet verified in game)
 * "Chat line when a watch is met" off: no line, the watch is met all the same (the tab shows it)
 * **Live checks at the AH** (FRV-151, `scan/Sniper.lua`; the setting "Check watched items while the sniper window is
@@ -2770,7 +2847,7 @@ Watchlist tab is in Marketplace above).
     until Save in the dialog switches it on again (`so`, kept while the snipe stays done or paused); a snipe without
     max. units never finishes. A paused or removed snipe makes the watch live again: a price under Drops to notifies
     at the next check (the quiet time permitting)
-  * The states go through `FM.WatchState`, so the Watchlist tab, its tooltip and the dialog show them (tests
+  * The states go through `FM.WatchState`, so the Watchlist list, its tooltip and the dialog show them (tests
     `watchsniper_test.lua`)
 * The texts: `FM.WatchLabel(w)` ("drops to 2s 50c, changes by 10% down (20+)") and `FM.WatchState(w, now, key)`
   (the tab's State); the logic is plain Lua, tested without the client (`tests/forevermarket/watch_test.lua`, the tab
@@ -3398,7 +3475,7 @@ Picks skip).
 * `hiddenPicks[key] = { t, top, levels }` (1.51, FRV-193, optional, made by the first Hide this pick): a Flip pick you
   hid, `t` when (epoch seconds), `top` its "up to" price and `levels` the prices it bought, cheapest first (copper);
   it counts for 24 hours, then it is dropped at load; a click on the Picks footer's "n hidden" drops them all, the
-  Ignored tab's "Show this pick again" one (FRV-218)
+  Ignored list's "Show this pick again" one (FRV-218)
 * `vendorSeen[key]` `<unit price>,<t>,<npc>` (1.33, FRV-48, optional): what a merchant was seen selling the item for
   without limit, for gold; the unit price is plain copper (decimals for a stack of several, the one number here that is
   not base36), t the visit, npc the merchant's name (empty when it was secret); a later visit replaces the line

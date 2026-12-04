@@ -5,7 +5,7 @@ local _, FM = ...
 -- since the main chunk of ui/Table.lua is at Lua 5.1's 200 locals (it has only the branches that call them). Loaded
 -- before it.
 --   * Rows: one per item in your bags that is not soulbound and can go to the AH (FM.NeverSellable: no bind on pickup,
---     no quest item); ignored items show in the Ignored tab only (ui/Table.lua). Units in the bank are named in the
+--     no quest item); ignored items show in Items > Ignored only (ui/Table.lua). Units in the bank are named in the
 --     row tooltip: they can't be posted from there
 --   * List at: the table's one rule (FM.SellListAt, trade/Calc.lua) on the newest search of the item (FM.live, when
 --     it is newer than the latest snapshot), else on the latest snapshot; your own cheapest auction is never

@@ -301,7 +301,8 @@ H.test("settings: the global filters go from every character's own table too, ag
     local FM, env = Load({ settings = { tableFilters = { picks = Set(), latest = Set({ learn = false }), flips = Set(), learn = Set(),
         global = accountGlobal }, tableUseGlobal = { picks = true } }, realms = { ["Realm-Alliance"] = realm } })
     local own = env.ForeverMarketDB.realms["Realm-Alliance"].settings
-    H.same(own.Ada.tableFilters.flips, Set({ noDip = false }), "Ada's Flip: her own global set's Exclude dip flips")
+    -- her global set's Exclude AH flips was Picks' option then: Flip, which has it since FRV-327, keeps its default
+    H.same(own.Ada.tableFilters.flips, Set({ noDip = false }), "Ada's Flip: her own global set's Exclude dip flips, not its Exclude AH flips")
     H.same(own.Ada.tableFilters.picks, Set(), "Ada's Picks on its own set stays")
     H.eq(own.Ada.tableFilters.global, nil, "Ada's global set is gone")
     H.eq(own.Ada.tableUseGlobal, nil, "Ada's Use global filters is gone")
