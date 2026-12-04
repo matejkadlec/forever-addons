@@ -498,8 +498,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   **Upgrades** (1.54) | **Overview** (purple) **Profit** (1.15, a graph), **Items** (1.84, FRV-77, "Database" until
   1.88; its dropdown also lists your Watchlist, Favorites and Ignored items, FRV-328, see Items below). A tab's label
   is in its group's color and its art tinted toward it (one font object per group, copied from the template's
-  `GameFontNormalSmall`); the tab shown keeps the template's white label and its brighter art joined to the window, so
-  it still reads as selected; no group is orange or red, which the window keeps for warnings. Each tab is as wide as
+  `GameFontNormalSmall`); the tab shown keeps its group's art at the height of the others and is marked by the
+  template's hover highlight, lit all the time in its group's color, with the template's white label (1.89.4, FRV-334:
+  until 1.89.3 the template's taller selected art, which stuck out of the joined group); no group is orange or red, which the window keeps for warnings. Each tab is as wide as
   its name; the first one's top left sits at the window's bottom left (x 11, 2 px up into its edge). **A group's tabs
   are one piece** (1.89.2, FRV-333: [ Picks | Craft | Flip ]): right against each other, without a tab edge where two
   meet (the template's inner edge pieces at alpha 0, its tiled middle run to the button's edge, `TAB_STRIP.Join`) and a
