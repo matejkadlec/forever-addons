@@ -30,6 +30,8 @@
 --   * FRV-171: the window's Clear (FM.SnipeClear) takes every item out of the list, paused ones too, as the row's x
 --     does: their buyouts and numbers stay saved, the day's gold and units stay, a purchase waiting for its quote is
 --     cancelled; an item added again brings its buyout and number back and starts its count at 0
+--   * FRV-306: a watched item's price watch hears of every change of its snipe (FM.WatchChanged): set or changed (the
+--     add row, the table, a pick's buys), and each purchase answer, so its state reads "sniped" / "done" at once
 -- The server's answers are faked here; whether the live client sends them like this is the in-game test's job.
 
 local H = require("harness")
@@ -802,4 +804,29 @@ H.test("sniper: no search while the deep scan wants the AH, then searching goes 
     wants = false
     Round(2)
     H.eq(#searched, 2, "searching goes on")
+end)
+
+H.test("sniper: a watched item's watch hears of its snipe set, changed, bought to its number and a failed purchase (FRV-306)", function()
+    local FM, env, ah = Load()
+    local heard = 0
+    FM.Watched = function(key) return key == tostring(LEATHER) end
+    FM.WatchChanged = function() heard = heard + 1 end
+    FM.SnipeSet(tostring(LEATHER), 100, 20)
+    H.eq(heard, 1, "added in the add row")
+    FM.SnipeSet(tostring(LEATHER), 110, 20)
+    H.eq(heard, 2, "a new price")
+    FM.SnipeSet(tostring(THICK), 100, 20)
+    H.eq(heard, 2, "an item without a watch: nothing")
+    Offer(env, ah, LEATHER, 90, 20)
+    Buy(FM, env, ah, 90)
+    local before = heard
+    env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
+    H.eq(heard, before + 1, "the purchase that reached its number")
+    H.eq(FM.SnipeItemState(tostring(LEATHER)).done, true, "done")
+    FM.SnipeSet(tostring(LEATHER), 110, 40)
+    Offer(env, ah, LEATHER, 90, 20)
+    Buy(FM, env, ah, 90)
+    before = heard
+    env.FireEvent("COMMODITY_PURCHASE_FAILED")
+    H.eq(heard, before + 1, "a failed purchase gives its units back")
 end)

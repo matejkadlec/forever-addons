@@ -6,11 +6,13 @@ local _, FM = ...
 -- them). Loaded after ui/Auctions.lua, before ui/Table.lua. Only the idea of Auctionator's Cancelling tab, none of its
 -- code (All Rights Reserved).
 --   * The ban icon (a row's): C_AuctionHouse.CancelAuction(auctionID) from that click only (HasRestrictions: a click,
---     never in combat), never from a timer or an event; one auction per click. C_AuctionHouse.CanCancelAuction must
---     say yes. A bid on it (GetCancelCost above 0, what the AH charges for the cancel) asks once more: the icon turns
---     orange, chat names the charge, and a second click on that auction within ARM_WAIT seconds (its icon, or Cancel
---     undercut while that auction is its next) cancels. Only an auction of the last read of your auctions (its ID is the
---     AH's; a post since the read is listed from its post until the read that follows it, a moment later at the AH)
+--     never in combat), never from a timer or an event; one auction per click, and only the auction its row had when
+--     the mouse button went down (FRV-315: after a redraw before the release it cancels nothing and chat says so).
+--     C_AuctionHouse.CanCancelAuction must say yes. A bid on it (GetCancelCost above 0, what the AH charges for the
+--     cancel) asks once more: the icon turns orange, chat names the charge, and a second click on that auction within
+--     ARM_WAIT seconds (its icon, or Cancel undercut while that auction is its next) cancels. Only an auction of the
+--     last read of your auctions (its ID is the AH's; a post since the read is listed from its post until the read that
+--     follows it, a moment later at the AH)
 --   * Cancel undercut (N): one click cancels one auction, the first row of the list as shown (its search and sort) that
 --     FM.AuctionsUndercut takes (running, of the read, undercut by a view younger than an hour) and has no cancel on its
 --     way; each click the next one, until none is left. N counts them (ui/Auctions.lua info.toCancel)
@@ -204,16 +206,44 @@ local function ScanKeys()
     return keys
 end
 
--- The scan ended (stopped: why, nil when it went through): its result for the tooltip
+-- Whether a search of this item answered at or after t (scan/Search.lua: a full answer in FM.live, or the first batch
+-- of a longer one in FM.livePartial)
+local function AnsweredSince(key, t)
+    for _, list in ipairs({ FM.live, FM.livePartial }) do
+        local e = type(list) == "table" and list[key]
+        if type(e) == "table" and IsNumber(e.t) and e.t >= t then return true end
+    end
+    return false
+end
+
+-- The scan ended (stopped: why, nil when it went through): its result for the tooltip. items = the items asked whose
+-- answer gives every auction of them its Undercut and Ahead; short = the items whose answer came as the first batch of
+-- a longer one that ends under the price of an auction of theirs (Ahead counts that batch only, FRV-315); missed = the
+-- items asked that got no answer (the queue gave them up): both keep the view they had and are named
 local function ScanEnded(stopped)
     local c = S.scan
     S.scan = nil
     if not c then return end
-    local undercut = 0
+    local asked, n = {}, math_min(c.i, #c.keys)
+    for i = 1, n do asked[c.keys[i]] = true end
+    local undercut, short, missed, named = 0, {}, {}, {}
     for _, row in ipairs((FM.AuctionsRows())) do
-        if row.state == "run" and row.undercut then undercut = undercut + 1 end
+        if row.state == "run" then
+            if row.undercut then undercut = undercut + 1 end
+            local key = row.key
+            if asked[key] and not named[key] then
+                if not AnsweredSince(key, c.at) then
+                    named[key] = true
+                    missed[#missed + 1] = key
+                elseif row.firstBatch then
+                    named[key] = true
+                    short[#short + 1] = key
+                end
+            end
+        end
     end
-    S.scanned = { at = FM.Now(), items = math_min(c.i, #c.keys), of = #c.keys, undercut = undercut, stopped = stopped }
+    S.scanned = { at = FM.Now(), items = n - #short - #missed, of = #c.keys, undercut = undercut, stopped = stopped,
+        short = short, missed = missed }
     if FM.AuctionsChanged then FM.AuctionsChanged() end
 end
 
@@ -248,7 +278,7 @@ local function StartScan()
     if not FM.ahOpen then return false end
     local keys = ScanKeys()
     if #keys == 0 then return false end
-    S.scan = { keys = keys, i = 0 }
+    S.scan = { keys = keys, i = 0, at = FM.Now() }
     Step()
     return true
 end
@@ -339,10 +369,26 @@ local function NextClicked()
 end
 FM.AuctionsNextClicked = NextClicked -- for the tests
 
+-- The press on a ban icon: the auction of its row then (FRV-315). A redraw before the release (an Undercut scan's
+-- answer, Time left's tick, another cancel's answer) can put another row under the icon, and the click must not
+-- cancel that one
+local function RowPressed(icon, button)
+    icon.pressed = (button == nil or button == "LeftButton") and icon.row and icon.row.aid or nil
+end
+FM.AuctionsRowPressed = RowPressed -- for the tests
+
 local function RowClicked(icon)
     -- the rows stay where they are while the pointer stays over the list: a cancelled auction's row would leave and the
     -- rows under it move up, so the next click would hit another auction than the one it aimed at
     S.hold = true
+    local aid = icon.pressed
+    icon.pressed = nil
+    if not (aid and icon.row and icon.row.aid == aid) then
+        -- the list changed between the press and the release: the auction under the icon now is not the one pressed
+        FM.PrintError("The list changed under the pointer: nothing was cancelled. Click again.")
+        Update()
+        return
+    end
     CancelRow(icon.row)
     Update()
 end
@@ -377,6 +423,7 @@ function FM.AuctionsCreateRowButton(b)
     icon:SetSize(ICON, ICON)
     icon:SetPoint("CENTER", b, "RIGHT", ICON_RIGHT, 0)
     icon:SetMotionScriptsWhileDisabled(true)
+    icon:SetScript("OnMouseDown", RowPressed)
     icon:SetScript("OnClick", RowClicked)
     local ring = Circle(icon, ICON, 0)
     local hole = Circle(icon, ICON - 5, 1)
@@ -438,6 +485,15 @@ local function Seconds(s)
     return string_format("%.1f s", s)
 end
 
+-- Item names for a tooltip line: the first three, then how many more
+local function Names(keys)
+    local out = {}
+    for i = 1, math_min(#keys, 3) do out[i] = Name(keys[i]) end
+    local text = table.concat(out, ", ")
+    if #keys > 3 then text = text .. " and " .. (#keys - 3) .. " more" end
+    return text
+end
+
 -- The bar above the list (geo: x, y of its middle left in the table frame, w): Undercut scan at the left, Cancel
 -- undercut at the right
 function FM.AuctionsCreateBar(f, geo)
@@ -467,8 +523,17 @@ function FM.AuctionsCreateBar(f, geo)
         local done = S.scanned
         if done then
             lines[#lines + 1] = WHITE .. "Last scan " .. Ago(done.at) .. ": " .. done.items .. " of " .. done.of
-                .. (done.of == 1 and " item" or " items") .. ", " .. done.undercut .. " of your auctions undercut"
+                .. (done.of == 1 and " item" or " items") .. " in full, " .. done.undercut .. " of your auctions undercut"
                 .. (done.stopped and (" (stopped: " .. done.stopped .. ")") or "") .. ".|r"
+            -- the items whose view is not whole (FRV-315)
+            if done.short and #done.short > 0 then
+                lines[#lines + 1] = ORANGE .. "Only the first part of the AH's answer came for " .. Names(done.short)
+                    .. ": Ahead counts its cheapest listings only, more may lie under your price.|r"
+            end
+            if done.missed and #done.missed > 0 then
+                lines[#lines + 1] = ORANGE .. "No answer for " .. Names(done.missed)
+                    .. ": Undercut and Ahead are from an older view.|r"
+            end
         end
         if not S.scan and not FM.ahOpen then lines[#lines + 1] = RED .. "Open the Auction House: it works only there.|r" end
         return lines

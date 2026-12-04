@@ -275,7 +275,8 @@ function FM.SnipeHold(key)
     return "sniped"
 end
 
--- A watched item's snipe started, paused, resumed or left the list: its price watch shows its state at once (FRV-149)
+-- A watched item's snipe started, changed (its price or number, Set), paused, resumed or left the list, or a purchase
+-- of it was answered: its price watch shows its state at once (FRV-149, FRV-306)
 local function WatchFollows(key)
     if FM.WatchChanged and FM.Watched and FM.Watched(key) then FM.WatchChanged() end
 end
@@ -721,6 +722,7 @@ local function Set(key, price, units, reset)
     if S.buy and S.buy.key == key and S.buy.stage ~= "confirm" then CancelBuy() end
     EvaluateHeld(key) -- the new price may already have offers in the results the client holds
     Refresh()
+    WatchFollows(key) -- the add row, the table and a pick's several buys all come here (FRV-306)
     return true
 end
 
@@ -1747,6 +1749,7 @@ FM.On("COMMODITY_PURCHASE_SUCCEEDED", function()
         FM.FormatMoney(buy.reserved or 0)), t = GetTime() }
     C_Timer.After(BOUGHT_SHOW, Refresh)
     Refresh()
+    WatchFollows(buy.key) -- its units counted: "done" once it reached its number (FRV-306)
 end)
 
 FM.On("COMMODITY_PURCHASE_FAILED", function()
@@ -1775,6 +1778,7 @@ FM.On("COMMODITY_PURCHASE_FAILED", function()
     S.lastSent = 0
     FM.Print("Snipe of " .. Name(buy.key) .. " failed:", "someone was faster (gold not spent)")
     Refresh()
+    WatchFollows(buy.key) -- its units given back: no longer "done" (FRV-306)
 end)
 
 -- The game blocked a purchase call of this AddOn. A blocked automatic confirm switches to confirming with

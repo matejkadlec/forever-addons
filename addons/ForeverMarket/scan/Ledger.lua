@@ -23,7 +23,9 @@ local _, FM = ...
 --                     has that row's nth: the same line is the same sale only with a mail time within 2 minutes)
 --                     opart ,key,qtySold,buyout,auctionID (part of a commodity auction bought)
 --                     ocancel (1.88, FRV-51) also comes at once when the AH says an auction was cancelled
---                     (AUCTION_CANCELED): prev = the list that had it, or its post's time; the auction leaves that list
+--                     (AUCTION_CANCELED): prev = the list that had it, or its post's time; the auction leaves that list.
+--                     Since 1.91.2 (FRV-315) the first read after it takes the units its new sold rows hold (bought
+--                     before the cancel) off that line's qty, rewritten in place
 --                     ogone = vanished while you were away and could have expired: the mail tells which
 --                     (oexpire in data from before 1.2.0 meant the same as ogone)
 --                     buyout is the unit price for commodities, the auction's buyout for items (an osold line
@@ -374,6 +376,11 @@ local function StillListed(of, gap)
     return n
 end
 
+-- The cancels logged at once from an older list this session (FRV-315): aid -> { line = its fields, text = the line
+-- as logged }. Units of a commodity auction bought between that list and the cancel were not cancelled: the first read
+-- after it shows them as new sold rows and takes them off the line
+local cancelled = {}
+
 -- full: what the client said of the list (1 complete, 0 taken after waiting for it in vain, nil it cannot tell)
 local function SnapshotOwned(full)
     local ah = C_AuctionHouse
@@ -425,6 +432,7 @@ local function SnapshotOwned(full)
     end
 
     local previous = r.owned[char]
+    local soldNow = {} -- aid -> the units of its new sold rows
     if type(previous) == "table" and previous.t then
         local beforeRun, beforeSold = ParseOwned(previous.list)
         local before = OwnedRows(beforeRun, beforeSold, previous.v ~= 2)
@@ -451,7 +459,6 @@ local function SnapshotOwned(full)
         -- only the rows that can still be listed count (FRV-118): a row whose mail went out between the two lists is
         -- gone, and a row of the same units and price in its place is a new sale (its line gets the nth the gone one
         -- had; readers tell the two apart by their mail times)
-        local soldNow = {} -- aid -> the units of its new sold rows
         for aid, cur in pairs(rows) do
             local old = before[aid]
             local units = 0
@@ -490,6 +497,24 @@ local function SnapshotOwned(full)
             end
         end
     end
+    -- the first read after a cancel logged from an older list (FRV-315): the units its new sold rows hold were bought
+    -- before the cancel and come off its ocancel line, rewritten in place (the newest line of that text)
+    for aid, c in pairs(cancelled) do
+        local cur = current[aid]
+        local sold = soldNow[aid] or 0
+        if sold > 0 and not (cur and cur.status ~= "s") then
+            local units = math.max(1, (Dec(c.line[5]) or 1) - sold)
+            c.line[5] = Enc(units)
+            local list = r.events
+            for i = #list, 1, -1 do
+                if list[i] == c.text then
+                    list[i] = table_concat(c.line, ",")
+                    break
+                end
+            end
+        end
+    end
+    cancelled = {}
     r.owned[char] = { t = now, list = table_concat(entries, ","), v = 2, full = full, bonus = table_concat(bonus, ",") }
     FM.listingsVersion = (FM.listingsVersion or 0) + 1 -- the picks plan again (FM.EnsureTrade)
     if FM.AuctionsChanged then FM.AuctionsChanged() end -- and the Auctions tab shows the read (FRV-136)
@@ -581,7 +606,10 @@ end)
 -- An auction cancelled at the AH (FRV-51: the Auctions tab's Cancel, or Blizzard's own): it leaves the last list of
 -- your auctions at once and its cancel is logged (ocancel, as a read logs one), so no later read takes it for sold or
 -- gone, also when the AH closes before the next read or after a /reload. Only its running row goes: the sold rows of
--- a stack sold in parts stay until their mail. An auction posted since the list is logged from its post
+-- a stack sold in parts stay until their mail. An auction posted since the list is logged from its post. The line
+-- holds the units of that list or post; the first read after the cancel corrects them (FRV-315, SnapshotOwned)
+local CANCELS_SETTLE = 3 -- seconds after the last cancel of an auction of several units before the list is read
+local cancelSettle = 0
 FM.On("AUCTION_CANCELED", function(auctionID)
     if type(auctionID) ~= "number" or FM.IsSecret(auctionID) then return end
     local r = FM.R()
@@ -616,9 +644,20 @@ FM.On("AUCTION_CANCELED", function(auctionID)
         end
     end
     if not line then return end
-    FM.Log("events", table_concat(line, ","), FM.LIMITS.eventsMax)
+    local text = table_concat(line, ",")
+    FM.Log("events", text, FM.LIMITS.eventsMax)
     FM.listingsVersion = (FM.listingsVersion or 0) + 1 -- the picks plan again (FM.EnsureTrade)
     if FM.AuctionsChanged then FM.AuctionsChanged() end -- the row leaves the Auctions tab (FRV-136)
+    -- units of it may have sold since that list (FRV-315): the first read after the cancel takes them off the line;
+    -- for an auction of several units a read a few seconds after the last cancel of a row of them, so it comes this visit
+    cancelled[aid] = { line = line, text = text }
+    if (Dec(line[5]) or 1) > 1 then
+        cancelSettle = cancelSettle + 1
+        local mine, thisVisit = cancelSettle, visit
+        C_Timer.After(CANCELS_SETTLE, function()
+            if mine == cancelSettle then QueryOwned(thisVisit) end
+        end)
+    end
 end)
 
 -- The AH's word that one of your auctions sold or expired (FRV-51): AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION(
