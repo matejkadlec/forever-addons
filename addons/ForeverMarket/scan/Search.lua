@@ -11,7 +11,8 @@ local _, FM = ...
 --
 -- Live listings (FRV-214): FM.live[key] holds the listings of others of the newest full search of each item this
 -- session ({ t = FM.Now(), ladder = { { unit, qty }, ... }, qty, own, ownMin, kind }: own and ownMin your units and cheapest
--- unit price, FRV-50), also of a sniped item the log skips. A flip pick is
+-- unit price, FRV-50; an item sold per auction also bonus = { [bonusKey] = ladder } of each "of the ..." variant and
+-- unread = the ladder of the listings whose link had no name yet, FRV-51), also of a sniped item the log skips. A flip pick is
 -- judged on them while they are newer than the snapshot it came from (FM.FlipLive, trade/Picks.lua). While the AH is
 -- open the flip picks of the plan shown are searched here, one every few seconds, when nothing else uses the AH
 -- (FlipCheck below); a deep scan can be minutes old by the time you buy: the measurements are on FRV-214.
@@ -216,6 +217,9 @@ local function Live(key, rows, full, kind)
     local levels, qty = {}, 0
     local own, ownMin = 0, nil -- your own units and your cheapest unit price (the Sell tab never undercuts it, FRV-50)
     local aids = kind == "i" and {} or nil -- an item's auctions of others, for your buyouts of them (review round 2)
+    -- an item's listings of others per "of the ..." variant, and those whose variant the link did not tell (FRV-51: the
+    -- Auctions tab's Undercut of a gear variant)
+    local byBonus, unread = kind == "i" and {} or nil, kind == "i" and {} or nil
     for _, row in ipairs(rows) do
         local n = row.owner ~= "@" and row.qty or (row.othersQty or 0)
         local unit = FM.UnitPrice(row.qty, row.buyout)
@@ -223,6 +227,14 @@ local function Live(key, rows, full, kind)
             levels[unit] = (levels[unit] or 0) + n
             qty = qty + n
             if aids and row.auctionID then aids[row.auctionID] = n end
+            if byBonus then
+                local into = unread
+                if row.bonus then
+                    byBonus[row.bonus] = byBonus[row.bonus] or {}
+                    into = byBonus[row.bonus]
+                end
+                into[unit] = (into[unit] or 0) + n
+            end
         end
         if row.owner == "@" and row.qty > n then
             own = own + row.qty - n
@@ -231,12 +243,18 @@ local function Live(key, rows, full, kind)
     end
     local entry = { t = FM.Now(), ladder = FM.SortedLevels(levels), qty = qty, aids = aids, own = own, ownMin = ownMin,
         kind = kind or "c" }
+    if byBonus then
+        entry.bonus = {}
+        for bonus, of in pairs(byBonus) do entry.bonus[bonus] = FM.SortedLevels(of) end
+        entry.unread = FM.SortedLevels(unread)
+    end
     if not full then
         -- the first batch of a longer answer: sorted by price it holds the cheapest listings, which the Sell tab prices
         -- from (FRV-50, review round 1 of PR 100); the flip check keeps using full answers only
         entry.partial = true
         FM.livePartial[key] = entry
         if FM.SellSearched then FM.SellSearched(key) end
+        if FM.AuctionsChanged then FM.AuctionsChanged(key) end -- its cheapest listings for your auctions of it (FRV-51)
         return
     end
     FM.livePartial[key] = nil
@@ -329,8 +347,12 @@ local function CaptureItem(itemKey)
                 end
                 -- a row groups `quantity` auctions of one unit each and buyoutAmount is the price of one of them (FRV-276,
                 -- docs/forever-api-notes.md): the row's buyout here is all of them, as a commodity row's is
+                -- its "of the ..." (FRV-51), nil when the link's name is empty: its variant is not known yet
+                local link = r.itemLink
+                local bonus = (type(link) == "string" and not FM.IsSecret(link) and not FM.LinkNameless(link))
+                    and FM.GearBonusKey(FM.GearVariant(link)) or nil
                 rows[#rows + 1] = { aid = r.auctionID or i, qty = qty, buyout = r.buyoutAmount * qty, left = left,
-                    owner = OwnerTag(r.owners, r.containsOwnerItem),
+                    owner = OwnerTag(r.owners, r.containsOwnerItem), bonus = bonus,
                     auctionID = type(r.auctionID) == "number" and not FM.IsSecret(r.auctionID) and r.auctionID or nil }
             end
         end

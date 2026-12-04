@@ -1952,49 +1952,55 @@ post bar as `FM` fields (loaded before `ui/Table.lua`, whose main chunk is at Lu
 
 Your auctions of the character you play, one row per auction, also away from the AH. It is built from what
 ForeverMarket records anyway (no second ledger): the last read of your auctions at the AH, your posts since, what those
-reads saw sold or gone, your AH mail and the full views of the AH (deep scans, the Battle.net feed's snapshot, searches
-of the item).
+reads saw sold or gone, what the AH tells you while you are online (that an auction sold or expired), your last visit
+to a mailbox and the full views of the AH (deep scans, the Battle.net feed's snapshot, searches of the item).
+Blizzard's own Auctions tab is the reference (1.88.1, the maintainer's in-game test of FRV-51).
 
 * **Rows:** every running auction of the last read of your auctions (each visit to the AH reads them, and again after
-  each post) and every auction posted since (an item post of 5 is 5 auctions of one unit), plus the ended ones whose
-  mail you have not taken yet. A cancelled auction is not listed; ignored items are listed too (they are yours). A
-  sale or a vanished auction that two reads logged (a read between them came back without it) is one row; a part of a
+  each post or a word of the AH) and every auction posted since (an item post of 5 is 5 auctions of one unit), plus the
+  sold and expired ones you have not collected yet. A cancelled auction is not listed; ignored items are listed too
+  (they are yours). A sale that two reads logged (a read between them came back without it) is one row; a part of a
   stack that sold while you were away is a Sold row of its own, also when its sold row was gone before your next visit
 * **Columns:** Item | **Time left** | **Price** (per unit) | **Units** | **Total** (your running units of the item) |
-  **Undercut** | **Ahead** | **Lowest** | **Profit** | **Cancel** (1.88, a button in each running row, see Cancelling
+  **Undercut** | **Ahead** | **Lowest** | **Profit** | **Cancel** (1.88, a ban icon in each running row, see Cancelling
   below)
   * **Time left** counts down from the seconds left the AH gave at the read (an auction posted since: its post time
-    plus its length, 2/8/24h), redrawn every 30 seconds; "?" when the AH gave none. Ended auctions say what happened:
-    * **Sold** (the whole row green, as in Auctionator's Auctions tab): the AH lists it sold (its mail goes out within
-      the hour), or its sale mail came
-    * **Sold?**: a read found it gone while you were away and it could still run: most likely sold, its mail tells
-    * **Expired?**: its time ran out (by the clock, or it was gone from a read after its end) and no mail told yet
-    * **Expired**: its expiry mail came
-    * A sale mail turns any of them Sold, an expiry mail Expired; a sale mail of part of a running stack leaves the rest
-      running ("Sold since" in the tooltip). An ended row stays until you take its mail from the mailbox; one whose mail
-      has not come stays 3 days after its end. The default sort puts them first, then the auctions that end soonest
+    plus its length, 2/8/24h), redrawn every 30 seconds; "?" when the AH gave none. An ended auction shows only what is
+    known, never a guess:
+    * **Sold** (the whole row green, as in Auctionator's Auctions tab): the AH lists it sold, a read found it gone
+      before it could run out, a part of it was bought, or the AH told you it sold (the chat line "A buyer has been
+      found for your auction of ..."). Listed while its money is on its way, as Blizzard's list shows it, and after that
+      until you open your mailbox: once you opened it after the money came, the money is in your hands and the row goes
+    * **Expired** (red): the AH told you it expired. Listed until you open your mailbox
+    * An auction whose time ran out with no word of how it ended (you were offline, or the AH's word is not tied to it)
+      is not listed; your next visit to the AH reads what became of it. The default sort is Time left with the running
+      ones first, the longest first, then the ended ones
   * **Undercut** / **Ahead** / **Lowest** come only from a full view of the item's auctions: the latest snapshot (your
-    deep scan, or the Battle.net feed's when it is newer) or a search of the item at the AH newer than it. Ahead = the
-    units of others listed under your price (in brackets their auctions, where the view tells them: a snapshot, or an
-    item sold per auction), the units buyers take before yours; Undercut = Yes when there are any; Lowest = the
-    cheapest unit of others. Others at exactly your price are "Tied" in the tooltip, not ahead: the AH's order among
-    them is not known (Auctionator counts them only when the AH lists them before yours). Your own auctions never count.
-    "?" while no full view came after the auction was posted (visiting the AH or the time alone cannot tell); grey when
-    the view is over an hour old, the tooltip says which view and how old. An item whose "of the ..." variants share
-    its listings (or gear not checked for them yet) shows "?": their prices mix, as on the Sell tab, which gives it no
-    List at
+    deep scan, or the Battle.net feed's when it is newer) or a search of the item at the AH newer than it (the Undercut
+    scan below; a long answer's first batch counts too, it holds the cheapest listings). Ahead = the units of others
+    listed under your price (in brackets their auctions, where the view tells them: a snapshot, or an item sold per
+    auction; "+" when more may lie under it), the units buyers take before yours; Undercut = Yes when there are any;
+    Lowest = the cheapest unit of others. Others at exactly your price are "Tied" in the tooltip, not ahead: the AH's
+    order among them is not known (Auctionator counts them only when the AH lists them before yours). Your own
+    auctions never count. "?" while no full view came after the auction was posted; grey when the view is over an hour
+    old, the tooltip says which view and how old; nothing on an ended row
+  * An item whose "of the ..." variants share its listings (gear) is judged on the listings of your auction's own
+    variant only, read from your auctions at the AH: a search tells each variant's listings, a snapshot the cheapest of
+    each variant and how many there are ("1+" when more of it may lie under your price). "?" until the read told your
+    auction's variant (an auction posted since: the read after it), and while listings whose variant is not known yet
+    lie under your price and none of yours does (the Undercut scan tells)
   * **Profit**: what the auction brings after the AH's 5% cut, less what its units cost you: what they left your bags
     with when you posted them (else your purchases or the materials of your crafts, as on the Sell tab); red = a loss,
     "-" when no cost is known
-* **Tooltip:** time left and where it comes from, the state of an ended auction (when a sold row's mail goes out, or
-  that it waits in your mailbox), price, units, when it was posted and for how long; Market: Undercut, Ahead (units and
-  auctions), Tied, Lowest and, for an undercut auction, **Repost at** (the Sell tab's List at on the same view; "hold"
-  when it would sell under what the units cost you), **Sells in** (1.88, see Cancelling below) with the view's source
-  and age; Money: what it brings, its cost and profit; for a running auction **If you cancel**: the deposit, which the
-  AH does not return, and what the AH charges to cancel it when someone has bid on it; for an ended one the deposit
-  it lost
-* **Footer:** "1-20 of 34 auctions", then how many run (their units and value), how many are undercut (and of them
-  how many are too slow to sell in time), sold (the money on its way) and still to be told by mail, when your auctions were last read and how old the latest snapshot is
+* **Tooltip:** time left and where it comes from, the state of an ended auction (when a sold row's money comes, or
+  that it waits in your mailbox; that a sale the AH told of may be a part of a stack), price, units, when it was posted
+  and for how long; Market: Undercut, Ahead (units and auctions), Tied, Lowest and, for an undercut auction of an item
+  without variants, **Repost at** (the Sell tab's List at on the same view; "hold" when it would sell under what the
+  units cost you) and **Sells in** (1.88, see Cancelling below), with the view's source and age; Money: what it brings,
+  its cost and profit; for a running auction **If you cancel**: the deposit, which the AH does not return, and what the
+  AH charges to cancel it when someone has bid on it; for an ended one the deposit it lost
+* **Footer:** "1-20 of 34 auctions", then how many run (their units and value), how many are undercut, sold (the
+  money on its way) and expired, when your auctions were last read and how old the latest snapshot is
 * Click: search the item at the AH; Shift+click: link it; Alt+click: a sticky tooltip; right-click: the menu (no
   Snipe: it is your own auction)
 * Only the character you play; your other characters' auctions are not listed (their reads are kept, a later change
@@ -2006,27 +2012,30 @@ Cancelling your auctions works only at the Auction House and never in combat, on
 Cancel button does. A cancelled auction's deposit is not returned (an auction that expires loses it too) and its units
 come back by mail; a new listing pays a new deposit. Only the idea of Auctionator's Cancelling tab, none of its code.
 
-* **Cancel** (the last column, a button in each running row): cancels that auction at once. It is off away from the
-  AH, in combat, while the AH is busy (its message throttle), while another cancel is on its way, when the AH does
-  not let you cancel it (it sold or ended) and for an auction posted since the last read of your auctions (the AH
+* **The ban icon** (the last column, in each running row): cancels that auction at once. It is grey away from the
+  AH, in combat, while the AH is busy (its message throttle), while that auction's cancel is on its way, when the AH
+  does not let you cancel it (it sold or ended) and for an auction posted since the last read of your auctions (the AH
   gives it its ID in the read that follows, a moment later at the AH); its tooltip says why. When someone has bid on
-  the auction the AH charges for the cancel: the first click names the cost and the button reads **Confirm**, a
+  the auction the AH charges for the cancel: the first click names the cost in chat and the icon turns orange, a
   second click within 10 seconds cancels
-* **Cancel next undercut** (the line above the list, right): each click cancels one auction, the first row of the
-  list as you see it (your search and sort) that is undercut by a view of the AH younger than an hour and too slow to
-  sell in its time. The button counts them; with none it says why (how many still sell in their time, have no known
-  rate of sales, or a view over an hour old). A bid on it asks once more, as above. Sort by the Cancel column to see
-  them first
+* **Cancel undercut** (above the list, right): each click cancels one auction, the first row of the list as you see it
+  (your search and sort) that is undercut by a view of the AH younger than an hour, then the next, until none is left.
+  The button counts them; with none chat says why. A bid on it asks once more, as above. Sort by the Cancel column to
+  see them first
+* A cancel does not wait for the one before it: the next click needs only the AH's message throttle to be ready (the
+  first build waited for each cancel's answer, about 5 seconds in the maintainer's test). Cancel undercut's tooltip
+  shows how long the last cancel took: the AH's answer and the throttle ready again
+* **Undercut scan** (above the list, left): searches each item of your running auctions once at the AH, one after
+  another through the search queue the sniper and the Sell tab share (a search the Sell tab asks for goes first), so
+  Undercut and Ahead are fresh, per variant for gear. It runs by itself each time you open the AH, once your auctions
+  are read; its progress is on its button ("Undercut scan 3/9"), a click runs it again, a click while it runs stops it,
+  and its tooltip says what the last one found
 * **Sells in** (the tooltip): how long Ahead plus your auction's units take to sell at the rate the item sold lately
   (the units per 12h behind C/24h), "in time" or "not in time" against its time left; "never" when none sold lately,
-  "not measured yet" when too few scans saw its sales. An auction whose rate or time left is not known is never
-  cancelled by Cancel next undercut
-* **Check now** (the line above the list, left): searches each item of your running auctions once at the AH, one
-  after another through the search queue the sniper shares, so Undercut, Ahead and Sells in are fresh without a deep
-  scan; its progress shows next to it ("3 / 9") and a second click stops it. Items whose "of the ..." variants share
-  their listings are left out
-* The line between the two buttons says what happened (cancelling, cancelled, failed and why) or why the buttons are
-  off. A cancel leaves the tab at once and is logged, also when you close the AH before your auctions are read again
+  "not measured yet" when too few scans saw its sales
+* No line of text above the list: what fails (and a bid's cost) goes to chat; a successful cancel is Blizzard's own
+  "Auction canceled." line. A cancel leaves the tab at once and is logged, also when you close the AH before your
+  auctions are read again
 
 ## Database tab (1.84, FRV-77: trade/Database.lua, ui/Database.lua)
 
@@ -3203,7 +3212,11 @@ Picks skip).
   units and price it is; since 1.38.8 in `,s,nth,mail`: when the row's mail goes out, the list's time plus its
   seconds left; since 1.40.6, FRV-118, a row that took the place of one of the same units and price whose mail went
   out has that one's `nth`: the mail time tells them apart), chat `sold|expired|removed|won|outbid,item`, mail
-  `mexpired|mcancelled,item`, `blocked,function`
+  `mexpired|mcancelled,item`, `blocked,function`, the AH's word (1.88.1, FRV-51) `nsold|nexpired,item,auctionID`
+  (`AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION`: one of your auctions sold or expired; the auction ID empty when the
+  client gives none)
+* `mailVisit` (1.88.1, FRV-51) `{ [character] = t }`: when the character last opened a mailbox; the Auctions tab lists
+  sold and expired auctions whose money or items came after it
 * `ahev` (1.25 to 1.29) held the AH purchase events of the FRV-54 test (`t,char,event,arguments,ms`); the test is over,
   1.30 drops the list at load
 * `invoices` `t,char,type,item,player,qty,bid,buyout,deposit,cut,read` (t = sent, read = when you read the mail,
@@ -3230,11 +3243,12 @@ Picks skip).
   nameless one logged first, the second goes and the first gets its name; lines sent in the same minute pair first,
   then lines a minute apart; `mailSeen` is made again from the mended log. A bucket that 1.38.0 to 1.38.2 mended
   keeps its log and only gets its `mailSeen` made again
-* `owned[char]` = `{ t, list = "aid:key:qty:buyout:status:secondsLeft,...", v = 2, full }`: status `s` = sold, its
+* `owned[char]` = `{ t, list = "aid:key:qty:buyout:status:secondsLeft,...", v = 2, full, bonus }`: status `s` = sold, its
   mail not sent yet (a stack sold in parts: a sold row per part, all with the auction's ID, next to its running
   rest); `v = 2` (1.38): a sold row's buyout per unit, like a running row's (lists without `v` hold the sale's total
   there); `full` (1.38.5): what `C_AuctionHouse.HasFullOwnedAuctionResults()` said of the list, 1 complete, 0 taken
-  as it was after 5 s of no, missing when the client cannot tell
+  as it was after 5 s of no, missing when the client cannot tell; `bonus` (1.88.1, FRV-51) = `aid=bonusKey,...`: the
+  "of the ..." of each running auction whose link was loaded (its sorted bonus IDs, "" for none)
 * `mailTakes` (1.39.1, FRV-108) `{ since, calls, ah, logged, gone }`: what the reads at the take-out calls saw since
   the first one, for checking in game that a call still finds its mail listed: the calls with the mailbox open, those
   on an AH mail, the AH mails first logged by the read at their own call, and the calls whose mail had already left the

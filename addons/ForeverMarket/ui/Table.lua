@@ -621,7 +621,7 @@ TABS[#TABS + 1] = { id = "sell", label = "Sell", columns = FM.SELL_COLUMNS, sell
     defaultSort = { { 6, true } } } -- You get, largest first
 -- your auctions of this character: running, sold and ended ones with Undercut and Ahead (FRV-136, ui/Auctions.lua)
 TABS[#TABS + 1] = { id = "auctions", label = "Auctions", columns = FM.AUCTIONS_COLUMNS, auctions = true, group = 3,
-    defaultSort = { { 2, false } } } -- Time left: ended ones first, then the soonest end
+    defaultSort = { { 2, true } } } -- Time left: running ones first, the longest first, then the ended ones
 TABS[#TABS + 1] = { id = "learn", label = "Learn", columns = LEARN_COLUMNS, data = "learn", learn = true, group = 4,
     profColumn = true, defaultSort = { { 5, true }, { 2, false } } } -- profit now, then the lowest skill
 TABS[#TABS + 1] = { id = "farm", label = "Farm", columns = FARM_COLUMNS, farm = true, group = 4 }
@@ -2360,8 +2360,8 @@ local function ColumnX(columns, index)
 end
 
 -- Picks: its budget row (FRV-95) and its summary line take the header's place, the header and the list move down two
--- rows (Flip and Upgrades: their age line when the listings are old, view.stale: one row; Auctions: the bar of Check
--- now and Cancel next undercut, one row, FRV-51)
+-- rows (Flip and Upgrades: their age line when the listings are old, view.stale: one row; Auctions: the bar of
+-- Undercut scan and Cancel undercut, one row, FRV-51)
 local function ListShift(tab)
     if tab.picks then return 2 * ROW_H end
     if tab.auctions then return ROW_H end
@@ -3128,7 +3128,7 @@ Render = function()
             button:Hide()
         end
         AmountShow(button.amount, amountRow)
-        -- a running auction's Cancel button (FRV-51, ui/AuctionsCancel.lua), on the Auctions tab only
+        -- a running auction's ban icon (FRV-51, ui/AuctionsCancel.lua), on the Auctions tab only
         if FM.AuctionsShowRowButton then FM.AuctionsShowRowButton(button, tab.auctions and button.row or nil) end
         local status = button.status
         status.kind = statusKind
@@ -3193,7 +3193,7 @@ Render = function()
     if FM.DatabaseShowFilters then FM.DatabaseShowFilters(frame, tab.database and true or false) end
     -- Sell: the post bar under its list (FRV-50, ui/Sell.lua)
     if FM.SellShowBar then FM.SellShowBar(frame, tab.sell) end
-    -- Auctions: Check now and Cancel next undercut above its header (FRV-51, ui/AuctionsCancel.lua)
+    -- Auctions: Undercut scan and Cancel undercut above its header (FRV-51, ui/AuctionsCancel.lua)
     if FM.AuctionsShowBar then FM.AuctionsShowBar(frame, tab.auctions) end
     -- Favorites and Ignored: the Marketplace / Gear dropdown left of Refresh (FRV-207)
     if FM.TableViewShow then FM.TableViewShow(frame, tab) end
@@ -3907,7 +3907,7 @@ local function CreateTable()
     if FM.TableViewCreate then FM.TableViewCreate(f) end
     -- Sell: the post bar in the last two rows of the list (FRV-50, ui/Sell.lua)
     if FM.SellCreateBar then FM.SellCreateBar(f, { x = 14, y = TOP - (ROWS - 2) * ROW_H - 2, w = W - 28 }) end
-    -- Auctions: Check now and Cancel next undercut in the line above its header (FRV-51, ui/AuctionsCancel.lua)
+    -- Auctions: Undercut scan and Cancel undercut in the line above its header (FRV-51, ui/AuctionsCancel.lua)
     if FM.AuctionsCreateBar then FM.AuctionsCreateBar(f, { x = 14, y = LINE_Y, w = W - 28 }) end
     FM.TableTipHook(refresh, function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -4109,7 +4109,7 @@ local function CreateTable()
         end
         FM.TableTip(b, ShowRowTooltip, "hover") -- a row: on hover (FRV-186), its Amount input below only with Shift
         b:SetScript("OnClick", OnRowClick)
-        -- a running auction's Cancel button (FRV-51, ui/AuctionsCancel.lua), shown by Render on the Auctions tab
+        -- a running auction's ban icon (FRV-51, ui/AuctionsCancel.lua), shown by Render on the Auctions tab
         if FM.AuctionsCreateRowButton then FM.AuctionsCreateRowButton(b) end
         b:EnableMouseWheel(true)
         b:SetScript("OnMouseWheel", function(_, delta) Scroll(delta) end)

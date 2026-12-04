@@ -1,17 +1,21 @@
 -- ForeverMarket ui/AuctionsCancel.lua and its parts in ui/Auctions.lua and scan/Ledger.lua: cancelling your auctions
--- from the Auctions tab (FRV-51), with a stubbed C_AuctionHouse.
+-- from the Auctions tab (FRV-51, revised after the maintainer's in-game test), with a stubbed C_AuctionHouse.
 -- Rules:
---   * a row's Cancel cancels exactly its auction, from its click only, one cancel on its way at a time; only an
---     auction of the last read of your auctions (a post since the read waits for the next read)
---   * a bid on it (GetCancelCost above 0) needs a second click within 10 seconds (Confirm), a click of the other
---     button does not count as it
---   * Cancel next undercut cancels one auction per click: the first row as shown that is undercut by a view younger
---     than an hour and too slow to sell in its time; a row that sells in time, is not undercut, has no known rate or
---     an old view is left, and the line says why nothing was cancelled
---   * away from the AH, in combat and while the AH's throttle is not ready nothing is cancelled or searched and the
---     line says why
---   * Check now asks the search queue for each item of your running auctions once, one after another, with its
---     progress; items with "of the ..." variants are left out; a second click stops it
+--   * a row's ban icon cancels exactly its auction, from its click only; only an auction of the last read of your
+--     auctions (a post since the read waits for the next read); a second click on an auction whose cancel is on its
+--     way sends nothing
+--   * cancels do not wait for each other's answer: the next click needs only the AH's message throttle to be ready;
+--     the last answered cancel's timing (the answer, the throttle ready again) is kept
+--   * a bid on it (GetCancelCost above 0) needs a second click on that auction within 10 seconds (the icon turns
+--     orange; Cancel undercut counts as that click while the auction is its next)
+--   * Cancel undercut cancels one auction per click: the first row as shown that is undercut by a view younger than an
+--     hour and has no cancel on its way; each click the next, until none is left; its number counts them; chat says
+--     why nothing was cancelled
+--   * away from the AH, in combat and while the AH's throttle is not ready nothing is cancelled, the icons are grey and
+--     Cancel undercut is disabled; chat says why when clicked
+--   * Undercut scan asks the search queue for each item of your running auctions once (items with "of the ..."
+--     variants too), one after another, never while the Sell tab's request waits, its progress on its button; a click
+--     while it runs stops it. It starts by itself once per AH visit, after the visit's first read of your auctions
 --   * Sells in = Ahead plus your units at the units sold per 12h, against the time left (not known without a rate);
 --     the tooltip says it and what a cancel costs (the deposit, the AH's charge for a bid)
 --   * AUCTION_CANCELED takes the auction off the last read and logs it as cancelled at once (from its post when the
@@ -37,7 +41,6 @@ local function Load()
     local r = FM.R()
     r.names[LEATHER], r.names[SWORD], r.names[CLOTH], r.names[LINEN] = "Light Leather", "Short Sword", "Silk Cloth", "Linen Cloth"
     r.last = { t = env.clock - 600, fp = {} } -- a deep scan 10 minutes ago
-    r.mailSeen = {}
     env.cancels, env.costs, env.cannot, env.rates = {}, {}, {}, {}
     env.ready = true
     env.C_AuctionHouse = {
@@ -84,17 +87,38 @@ local function Plain(text)
     return (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
 end
 
-local function NoteText(FM)
-    local note = FM.auctionsCancelState.note
-    return note and Plain(note.text) or nil
+-- The last chat line, without colors and the AddOn's prefix
+local function Said(env)
+    local line = env.printed[#env.printed]
+    if not line then return nil end
+    return (Plain(line):gsub("^%[[^%]]*%]%s*", ""))
 end
 
--- A row of the table with its Cancel button
+local COLOR = { on = "0.90,0.15,0.15", armed = "1.00,0.60,0.20", off = "0.45,0.45,0.45" }
+
+-- A row of the table with its ban icon: its colors and whether it is enabled are kept
 local function RowButton(FM, env, row)
     local b = env.CreateFrame("Button")
-    FM.AuctionsCreateRowButton(b)
+    local icon = FM.AuctionsCreateRowButton(b)
+    for _, t in ipairs(icon.paint) do
+        t.SetVertexColor = function(self, red, green, blue) self.rgb = string.format("%.2f,%.2f,%.2f", red, green, blue) end
+    end
+    icon.SetEnabled = function(self, on) self.enabled = on end
     FM.AuctionsShowRowButton(b, row)
-    return b.cancel
+    return icon
+end
+
+local function Color(icon)
+    return icon.paint[1].rgb
+end
+
+-- The bar above the list, shown, its buttons keeping whether they are enabled
+local function Bar(FM, env)
+    local f = env.CreateFrame()
+    local bar = FM.AuctionsCreateBar(f, { x = 0, y = 0, w = 900 })
+    for _, button in ipairs({ bar.scan, bar.next }) do button.SetEnabled = function(self, on) self.enabled = on end end
+    FM.AuctionsShowBar(f, true)
+    return bar
 end
 
 local function Tip()
@@ -110,84 +134,100 @@ local function Has(tip, text)
     return false
 end
 
-H.test("cancel: a row's click cancels exactly its auction, one at a time; the AH's answer takes it off at once", function()
+H.test("cancel: a ban icon cancels exactly its auction; the next one needs only the throttle, not the answer", function()
     local FM, env, r = Load()
     Read(env, r, 30, { { 101, LEATHER, 20, 50, "a", 80000 }, { 102, CLOTH, 5, 90, "a", 80000 } })
-    local leather, cloth = Row(FM, 101), Row(FM, 102)
+    local leather, cloth = RowButton(FM, env, Row(FM, 101)), RowButton(FM, env, Row(FM, 102))
+    H.eq(Color(leather), COLOR.on, "a red icon")
+    H.eq(leather.enabled, true, "enabled")
     FM.AuctionsCancelTick()
     H.eq(#env.cancels, 0, "nothing is cancelled without a click")
-    FM.AuctionsRowClicked(RowButton(FM, env, leather))
+    FM.AuctionsRowClicked(leather)
     H.eq(table.concat(env.cancels, ","), "101", "exactly the clicked auction, by the AH's number")
-    FM.AuctionsRowClicked(RowButton(FM, env, cloth))
-    H.eq(#env.cancels, 1, "a second cancel waits for the first one's answer")
-    H.eq(NoteText(FM), "A cancel is on its way: one at a time.", "and says so")
+    FM.AuctionsShowRowButton(leather:GetParent(), Row(FM, 101))
+    H.eq(Color(leather), COLOR.off, "grey while its cancel is on its way")
+    FM.AuctionsRowClicked(leather)
+    H.eq(#env.cancels, 1, "a second click on it sends nothing")
+    H.eq(Said(env), "Its cancel is on its way.", "and chat says why")
+    -- the throttle is busy a moment after the cancel went
+    env.ready = false
+    FM.AuctionsRowClicked(cloth)
+    H.eq(#env.cancels, 1, "not while the throttle is busy")
+    H.eq(Said(env), "The AH is busy (its message throttle): a moment.", "chat says why")
+    env.clock = env.clock + 0.4
+    env.ready = true
+    FM.AuctionsCancelTick()
+    FM.AuctionsRowClicked(cloth)
+    H.eq(table.concat(env.cancels, ","), "101,102", "the throttle ready: the next one goes before the first one's answer")
+    env.clock = env.clock + 0.8
     env.FireEvent("AUCTION_CANCELED", 101)
-    H.eq(FM.auctionsCancelState.cancel, nil, "the answer ends the cancel")
-    H.eq(NoteText(FM), "Cancelled Light Leather x20: the units come back by mail.", "the line")
+    local S = FM.auctionsCancelState
+    H.eq(S.pending[B(101)], nil, "the answer ends its cancel")
+    H.eq(S.pending[B(102)] ~= nil, true, "the other one still waits")
+    H.eq(math.abs(S.last.answer - 1.2) < 1e-6, true, "the AH answered in 1.2 s")
+    H.eq(math.abs(S.last.ready - 0.4) < 1e-6, true, "its throttle was ready again after 0.4 s")
     H.eq(Row(FM, 101), nil, "the row is gone")
-    for _, row in ipairs((FM.AuctionsRows())) do H.eq(row.aid == B(101), false, "no Sold? or Expired? row of it either") end
+    for _, row in ipairs((FM.AuctionsRows())) do H.eq(row.aid == B(101), false, "no Sold or Expired row of it either") end
     H.eq(r.owned.Tester.list:find(B(101) .. ":", 1, true), nil, "off the last read")
     local last = FM.Split(r.events[#r.events], ",")
     H.eq(table.concat({ last[3], last[4], last[5], last[6], last[7] }, ","), table.concat({ "ocancel", LEATHER, B(20), B(50), B(101) }, ","),
         "logged as cancelled")
-    FM.AuctionsRowClicked(RowButton(FM, env, Row(FM, 102)))
-    H.eq(table.concat(env.cancels, ","), "101,102", "the next one goes")
     -- no answer in 15 seconds ends it
     env.clock = env.clock + 16
     FM.AuctionsCancelTick()
-    H.eq(FM.auctionsCancelState.cancel, nil, "given up")
-    H.eq(NoteText(FM), "Failed to cancel Silk Cloth: no answer from the AH in 15 seconds.", "and said why")
+    H.eq(S.pending[B(102)], nil, "given up")
+    H.eq(Said(env), "Failed to cancel Silk Cloth: no answer from the AH in 15 seconds.", "and chat says why")
+    -- an error of the AH ends the oldest cancel on its way
+    FM.AuctionsRowClicked(RowButton(FM, env, Row(FM, 102)))
+    env.FireEvent("AUCTION_HOUSE_SHOW_ERROR", 3)
+    H.eq(S.pending[B(102)], nil, "ended")
+    H.eq(Said(env), "Failed to cancel Silk Cloth: the AH said no.", "and said why")
 end)
 
-H.test("cancel: a bid on it needs a second click within 10 seconds, of the same button", function()
+H.test("cancel: a bid on it needs a second click within 10 seconds; the icon turns orange; Cancel undercut confirms its next", function()
     local FM, env, r = Load()
     Read(env, r, 30, { { 201, LEATHER, 20, 50, "a", 80000 } })
     env.costs[201] = 300
-    local button = RowButton(FM, env, Row(FM, 201))
-    FM.AuctionsRowClicked(button)
+    local icon = RowButton(FM, env, Row(FM, 201))
+    FM.AuctionsRowClicked(icon)
     H.eq(#env.cancels, 0, "the first click only asks")
-    H.eq(NoteText(FM):find("the AH charges 3", 1, true) ~= nil, true, "the line names the charge")
-    FM.AuctionsShowRowButton(button:GetParent(), Row(FM, 201))
-    H.eq(button:GetText(), "Confirm", "the button reads Confirm")
-    -- Cancel next undercut's click is another button: it does not confirm the row's
-    Snapshot(r, LEATHER, { { 40, 500 } })
-    env.rates[LEATHER] = 10
-    FM.AuctionsNextClicked()
-    H.eq(#env.cancels, 0, "a click of the other button asks again instead")
-    FM.AuctionsRowClicked(button)
-    H.eq(#env.cancels, 0, "the row's Confirm was replaced by that one")
-    FM.AuctionsRowClicked(button)
+    H.eq(Said(env):find("the AH charges 3", 1, true) ~= nil, true, "chat names the charge")
+    H.eq(Said(env):find("Click again within 10 seconds", 1, true) ~= nil, true, "and what to do")
+    FM.AuctionsShowRowButton(icon:GetParent(), Row(FM, 201))
+    H.eq(Color(icon), COLOR.armed, "the icon turns orange")
+    FM.AuctionsRowClicked(icon)
     H.eq(table.concat(env.cancels, ","), "201", "its second click cancels")
     -- too late: the second click asks again
     env.FireEvent("AUCTION_CANCELED", 201)
     Read(env, r, 1, { { 202, LEATHER, 20, 50, "a", 80000 } })
     env.costs[202] = 300
-    button = RowButton(FM, env, Row(FM, 202))
-    FM.AuctionsRowClicked(button)
+    icon = RowButton(FM, env, Row(FM, 202))
+    FM.AuctionsRowClicked(icon)
     env.clock = env.clock + 11
-    FM.AuctionsRowClicked(button)
+    FM.AuctionsRowClicked(icon)
     H.eq(table.concat(env.cancels, ","), "201", "after 10 seconds the click asks again")
-    FM.AuctionsRowClicked(button)
-    H.eq(table.concat(env.cancels, ","), "201,202", "and the next one cancels")
+    -- Cancel undercut's click on the auction armed is its second click
+    r.last.t = env.clock
+    Snapshot(r, LEATHER, { { 40, 500 } })
+    local bar = Bar(FM, env)
+    H.eq(Plain(bar.next:GetText()):find("^Cancel for 3") ~= nil, true, "Cancel undercut names the charge of its next")
+    FM.AuctionsNextClicked()
+    H.eq(table.concat(env.cancels, ","), "201,202", "and cancels it")
 end)
 
-H.test("cancel next undercut: the first slow row as shown, one per click; rows that sell in time or are not told are left", function()
+H.test("cancel undercut: every undercut auction one per click in the list's order, without waiting for answers", function()
     local FM, env, r = Load()
     Read(env, r, 30, {
-        { 301, LEATHER, 10, 50, "a", 5400 },  -- undercut, 110 units at 2400 per 12h: about 33 minutes, in time
+        { 301, LEATHER, 10, 50, "a", 5400 },  -- undercut
         { 302, CLOTH, 5, 90, "a", 5400 },     -- nobody under it
-        { 303, LINEN, 4, 20, "a", 5400 },     -- undercut, its rate not measured
-        { 304, SWORD, 1, 1500, "a", 9000 },   -- undercut, 4 units at 1 per 12h: 48 hours, not in its 2 hours
-        { 305, SWORD, 1, 1600, "a", 9000 },   -- the same, later in the list
+        { 303, LINEN, 4, 20, "a", 5400 },     -- undercut
+        { 304, SWORD, 1, 1500, "a", 9000 },   -- undercut
+        { 305, SWORD, 1, 1600, "a", 9000 },   -- the same, later in the read
     })
     Snapshot(r, LEATHER, { { 40, 100 } })
     Snapshot(r, CLOTH, { { 95, 10 } })
     Snapshot(r, LINEN, { { 15, 20 } })
     Snapshot(r, SWORD, { { 1000, 3 } })
-    env.rates[LEATHER], env.rates[CLOTH], env.rates[SWORD] = 2400, 50, 1
-    H.eq(Row(FM, 301).inTime, true, "Leather sells in time")
-    H.eq(Row(FM, 303).inTime, nil, "Linen: not known")
-    H.eq(Row(FM, 304).inTime, false, "the sword does not")
     -- the list as shown: the second sword first
     FM.TableRowsOf = function(id)
         H.eq(id, "auctions", "the Auctions tab's list")
@@ -195,49 +235,53 @@ H.test("cancel next undercut: the first slow row as shown, one per click; rows t
         for _, aid in ipairs({ 301, 302, 303, 305, 304 }) do list[#list + 1] = Row(FM, aid) end -- a cancelled one is gone
         return list
     end
+    FM.AuctionsTabRows()
+    H.eq(FM.AuctionsSummary().toCancel, 4, "four to cancel")
+    local bar = Bar(FM, env)
+    H.eq(bar.next:GetText(), "Cancel undercut (4)", "its number")
+    H.eq(bar.next.enabled, true, "enabled")
+    for _ = 1, 4 do FM.AuctionsNextClicked() end
+    H.eq(table.concat(env.cancels, ","), "301,303,305,304", "one per click, in the list's order, none waiting for an answer")
     FM.AuctionsNextClicked()
-    H.eq(table.concat(env.cancels, ","), "305", "the first slow row as shown")
+    H.eq(#env.cancels, 4, "nothing more")
+    H.eq(Said(env), "The cancels of your undercut auctions are on their way.", "chat says why")
+    H.eq(bar.next.enabled, false, "disabled")
+    for _, id in ipairs({ 301, 303, 305, 304 }) do env.FireEvent("AUCTION_CANCELED", id) end
     FM.AuctionsNextClicked()
-    H.eq(#env.cancels, 1, "one per click: the next waits for the answer")
-    env.FireEvent("AUCTION_CANCELED", 305)
-    FM.AuctionsNextClicked()
-    H.eq(table.concat(env.cancels, ","), "305,304", "the next click the next one")
-    env.FireEvent("AUCTION_CANCELED", 304)
-    FM.AuctionsNextClicked()
-    H.eq(#env.cancels, 2, "nothing more to cancel")
-    H.eq(NoteText(FM), "Nothing to cancel: of your 2 undercut auctions, 1 still sells in its time, 1 without a known rate of sales or time left.",
-        "and the line says why")
-    -- a view over an hour old: Check now first
+    H.eq(Said(env), "Nothing to cancel: none of your running auctions is undercut (by the views of the AH you have).",
+        "none left")
+    FM.AuctionsTabRows()
+    FM.AuctionsCancelUpdate()
+    H.eq(bar.next:GetText(), "Cancel undercut", "without a number")
+    -- a view over an hour old: the Undercut scan first
     local FM2, env2, r2 = Load()
     r2.last.t = env2.clock - 7200
     Read(env2, r2, 180, { { 306, SWORD, 1, 1500, "a", 20000 } })
     Snapshot(r2, SWORD, { { 1000, 3 } })
-    env2.rates[SWORD] = 1
     FM2.AuctionsNextClicked()
     H.eq(#env2.cancels, 0, "an old view cancels nothing")
-    H.eq(NoteText(FM2), "Nothing to cancel: your one undercut auction has a view over an hour old (Check now first).", "it says so")
+    H.eq(Said(env2), "Nothing to cancel: 1 undercut by a view over an hour old (Undercut scan first).", "chat says so")
 end)
 
-H.test("cancel: away from the AH, in combat, with the throttle busy or a post not read yet nothing goes and the line says why", function()
+H.test("cancel: away from the AH, in combat, with the throttle busy or a post not read yet nothing goes and chat says why", function()
     local FM, env, r = Load()
     Read(env, r, 30, { { 401, SWORD, 1, 1500, "a", 9000 } })
     Post(r, 5, LEATHER, 20, 50, "3", "c", 402) -- posted since the read
     Snapshot(r, SWORD, { { 1000, 3 } })
-    env.rates[SWORD] = 1
     local sword = Row(FM, 401)
-    local bar = FM.AuctionsCreateBar(env.CreateFrame(), { x = 0, y = 0, w = 900 })
+    local bar = Bar(FM, env)
     local function Try(expect, what)
-        FM.AuctionsRowClicked(RowButton(FM, env, sword))
-        H.eq(NoteText(FM), expect, what .. ": the row's Cancel")
+        local icon = RowButton(FM, env, sword)
+        H.eq(Color(icon), COLOR.off, what .. ": the icon is grey")
+        FM.AuctionsRowClicked(icon)
+        H.eq(Said(env), expect, what .. ": the row's icon")
         FM.AuctionsNextClicked()
-        H.eq(NoteText(FM), expect, what .. ": Cancel next undercut")
-        bar.check.scripts.OnClick()
-        H.eq(NoteText(FM), expect, what .. ": Check now")
-        H.eq(FM.auctionsCancelState.check, nil, what .. ": no check runs")
+        H.eq(Said(env), expect, what .. ": Cancel undercut")
+        H.eq(bar.next.enabled, false, what .. ": Cancel undercut disabled")
         H.eq(#env.cancels, 0, what .. ": nothing cancelled")
     end
     FM.ahOpen = false
-    Try("Open the Auction House: cancelling and checking work only there.", "away from the AH")
+    Try("Open the Auction House: cancelling works only there.", "away from the AH")
     FM.ahOpen = true
     env.InCombatLockdown = function() return true end
     Try("Not in combat: it waits for the end of the fight.", "in combat")
@@ -246,53 +290,114 @@ H.test("cancel: away from the AH, in combat, with the throttle busy or a post no
     Try("The AH is busy (its message throttle): a moment.", "the throttle")
     env.ready = true
     FM.AuctionsRowClicked(RowButton(FM, env, Row(FM, 402)))
-    H.eq(NoteText(FM), "Posted since the last read of your auctions: it can be cancelled once the AH lists it, a moment later at the AH.",
+    H.eq(Said(env), "Posted since the last read of your auctions: it can be cancelled once the AH lists it, a moment later at the AH.",
         "a post not read yet")
     env.cannot[401] = true
     FM.AuctionsRowClicked(RowButton(FM, env, sword))
-    H.eq(NoteText(FM), "The AH does not let you cancel it now: it may have sold or ended, or your auctions are not read yet.",
+    H.eq(Said(env), "The AH does not let you cancel it now: it may have sold or ended, or your auctions are not read yet.",
         "CanCancelAuction says no")
     H.eq(#env.cancels, 0, "nothing cancelled")
 end)
 
-H.test("check now: each item of your running auctions once, one after another, with its progress; a second click stops it", function()
+-- The search queue stubbed: each request is kept in asked and waits ("queued") until answered
+local function Queue(FM)
+    local q = { asked = {}, state = {}, sellWaits = false }
+    FM.ItemStacks = function(key) return key ~= SWORD end
+    FM.SearchRequest = function(key, kind)
+        if not FM.ahOpen then return false end
+        q.asked[#q.asked + 1] = key .. ":" .. kind
+        q.state[key] = "queued"
+        return true
+    end
+    FM.SearchRequestState = function(key) return q.state[key] end
+    FM.SearchRequestWaiting = function() return q.sellWaits end
+    function q.Answer()
+        q.state[q.asked[#q.asked]:match("^(%d+)")] = nil
+        FM.AuctionsCancelTick()
+    end
+    return q
+end
+
+H.test("undercut scan: each item of your running auctions once, one after another, its progress on its button; a click stops it", function()
     local FM, env, r = Load()
     Read(env, r, 30, { { 501, LEATHER, 20, 50, "a", 80000 }, { 502, LEATHER, 5, 52, "a", 80000 },
         { 503, CLOTH, 4, 90, "a", 80000 }, { 504, SWORD, 1, 1500, "a", 80000 }, { 505, LINEN, 1, 30, "a", 80000 } })
-    FM.HasVariants = function(key) return key == LINEN end -- its "of the ..." variants share its listings
-    FM.ItemStacks = function(key) return key ~= SWORD end
-    local asked, state = {}, {}
-    FM.SearchRequest = function(key, kind)
-        asked[#asked + 1] = key .. ":" .. kind
-        state[key] = "queued"
-        return true
-    end
-    FM.SearchRequestState = function(key) return state[key] end
-    local f = env.CreateFrame()
-    local bar = FM.AuctionsCreateBar(f, { x = 0, y = 0, w = 900 })
-    FM.AuctionsShowBar(f, true)
-    bar.check.scripts.OnClick()
-    H.eq(#asked, 1, "one item asked")
-    H.eq(bar.progress:GetText(), "1 / 3", "its progress")
-    H.eq(bar.check:GetText(), "Stop", "the button stops it")
+    FM.dataVersion = FM.dataVersion or 0
+    FM.MarkVariants(SWORD) -- its "of the ..." variants: scanned too
+    local q = Queue(FM)
+    local bar = Bar(FM, env)
+    H.eq(bar.scan:GetText(), "Undercut scan", "its name")
+    bar.scan.scripts.OnClick()
+    H.eq(#q.asked, 1, "one item asked")
+    H.eq(bar.scan:GetText(), "Undercut scan 1/4", "its progress on the button")
     FM.AuctionsCancelTick()
-    H.eq(#asked, 1, "the next waits for the answer")
-    for _ = 1, 3 do
-        state[asked[#asked]:match("^(%d+)")] = nil -- answered
-        FM.AuctionsCancelTick()
-    end
+    H.eq(#q.asked, 1, "the next waits for the answer")
+    q.Answer()
+    H.eq(#q.asked, 2, "the next one")
+    -- the Sell tab's request waits: it goes first
+    q.state[q.asked[2]:match("^(%d+)")] = nil
+    q.sellWaits = true
+    FM.AuctionsCancelTick()
+    H.eq(#q.asked, 2, "the scan waits for the Sell tab's request")
+    q.sellWaits = false
+    FM.AuctionsCancelTick()
+    H.eq(#q.asked, 3, "then goes on")
+    q.Answer()
+    q.Answer()
+    q.Answer()
+    local asked = {}
+    for i, a in ipairs(q.asked) do asked[i] = a end
     table.sort(asked)
-    H.eq(table.concat(asked, ","), table.concat({ LEATHER .. ":c", SWORD .. ":i", CLOTH .. ":c" }, ","),
-        "each item once, an item sold per auction as one, without the item with variants")
-    H.eq(FM.auctionsCancelState.check, nil, "done")
-    H.eq(NoteText(FM), "Checked 3 items at the AH: 0 of your auctions undercut, 0 of them too slow to sell in time.", "it says what it found")
-    H.eq(bar.check:GetText(), "Check now", "the button is back")
-    bar.check.scripts.OnClick()
-    bar.check.scripts.OnClick()
-    H.eq(FM.auctionsCancelState.check, nil, "a second click stops it")
-    H.eq(NoteText(FM), "Check now stopped.", "and says so")
+    H.eq(table.concat(asked, ","), table.concat({ LEATHER .. ":c", SWORD .. ":i", LINEN .. ":c", CLOTH .. ":c" }, ","),
+        "each item once, an item sold per auction as one, the item with variants too")
+    local S = FM.auctionsCancelState
+    H.eq(S.scan, nil, "done")
+    H.eq(S.scanned.items, 4, "its result for the tooltip")
+    H.eq(S.scanned.stopped, nil, "went through")
+    H.eq(bar.scan:GetText(), "Undercut scan", "the button is back")
+    H.eq(#env.printed, 0, "no chat line")
+    bar.scan.scripts.OnClick()
+    bar.scan.scripts.OnClick()
+    H.eq(S.scan, nil, "a click while it runs stops it")
+    H.eq(S.scanned.stopped, "you stopped it", "and its result says so")
     FM.AuctionsCancelTick()
-    H.eq(#asked, 4, "nothing more is asked")
+    H.eq(#q.asked, 5, "nothing more is asked")
+    -- away from the AH it does not start
+    FM.ahOpen = false
+    bar.scan.scripts.OnClick()
+    H.eq(S.scan, nil, "not started")
+    H.eq(Said(env), "Open the Auction House: Undercut scan works only there.", "chat says why")
+end)
+
+H.test("undercut scan: starts by itself once per AH visit, after the visit's first read of your auctions", function()
+    local FM, env, r = Load()
+    Read(env, r, 30, { { 601, LEATHER, 20, 50, "a", 80000 }, { 602, CLOTH, 4, 90, "a", 80000 } })
+    local q = Queue(FM)
+    env.FireEvent("AUCTION_HOUSE_SHOW")
+    FM.AuctionsCancelTick()
+    H.eq(#q.asked, 0, "the read of the visit before does not start it")
+    Read(env, r, 0, { { 601, LEATHER, 20, 50, "a", 80000 }, { 602, CLOTH, 4, 90, "a", 80000 } })
+    FM.AuctionsCancelTick()
+    H.eq(#q.asked, 1, "this visit's read starts it")
+    q.Answer()
+    q.Answer()
+    FM.AuctionsCancelTick()
+    H.eq(#q.asked, 2, "both items")
+    H.eq(FM.auctionsCancelState.scan, nil, "done")
+    Read(env, r, 0, { { 601, LEATHER, 20, 50, "a", 80000 } })
+    FM.AuctionsCancelTick()
+    H.eq(#q.asked, 2, "once per visit: the next read does not start it again")
+    -- the next visit
+    env.FireEvent("AUCTION_HOUSE_CLOSED")
+    env.clock = env.clock + 600
+    env.FireEvent("AUCTION_HOUSE_SHOW")
+    Read(env, r, 0, { { 601, LEATHER, 20, 50, "a", 80000 } })
+    FM.AuctionsCancelTick()
+    H.eq(#q.asked, 3, "again at the next visit")
+    -- the AH closes while it runs: it stops
+    env.FireEvent("AUCTION_HOUSE_CLOSED")
+    H.eq(FM.auctionsCancelState.scan, nil, "stopped")
+    H.eq(FM.auctionsCancelState.scanned.stopped, "the Auction House closed", "and says why")
 end)
 
 H.test("sells in: Ahead and your units at the rate, against the time left; the tooltip says it and what a cancel costs", function()
@@ -316,13 +421,15 @@ H.test("sells in: Ahead and your units at the rate, against the time left; the t
     H.eq(Has(tip, "If you cancel"), true, "what a cancel costs")
     H.eq(Has(tip, "not returned (nor when it expires); a new listing pays a new one"), true, "the deposit stays with the AH")
     H.eq(Has(tip, "the AH charges 3"), true, "the bid's charge")
+    FM.AuctionsHints(tip, leather)
+    H.eq(Has(tip, "Ban icon: cancel it at the AH"), true, "the hint")
     tip = Tip()
     FM.AuctionsTooltipLines(tip, Row(FM, 602))
     H.eq(Has(tip, "Sells in:  not measured yet"), true, "no rate")
-    -- the footer counts the slow ones
+    -- Cancel undercut takes every undercut one, in time or not
     FM.AuctionsTabRows()
-    H.eq(FM.AuctionsSummary().slow, 1, "one auction Cancel next undercut takes")
-    H.eq(Plain(FM.AuctionsFooterNote(false)):find("3 undercut (1 too slow to sell in time)", 1, true) ~= nil, true, "the footer")
+    H.eq(FM.AuctionsSummary().toCancel, 3, "three undercut auctions to cancel")
+    H.eq(Plain(FM.AuctionsFooterNote(true)):find("3 running, 3 undercut", 1, true) ~= nil, true, "the footer")
 end)
 
 H.test("ledger: a cancel leaves the read at once; a later read logs neither sold nor gone; a post not read yet is logged from its post", function()
@@ -344,7 +451,7 @@ H.test("ledger: a cancel leaves the read at once; a later read logs neither sold
     local states = {}
     for _, row in ipairs((FM.AuctionsRows())) do states[#states + 1] = row.aid .. ":" .. row.state .. ":" .. row.units end
     table.sort(states)
-    H.eq(table.concat(states, ","), B(702) .. ":run:3", "only the other auction runs, no Sold? of the cancelled one")
+    H.eq(table.concat(states, ","), B(702) .. ":run:3", "only the other auction runs, no Sold of the cancelled one")
     -- posted since the read: logged from its post, its row goes
     Post(r, 1, LEATHER, 20, 50, "3", "c", 703)
     Post(r, 1, SWORD, 1, 1500, "3", "i", 704)

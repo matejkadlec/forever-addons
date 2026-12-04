@@ -2,41 +2,45 @@ local _, FM = ...
 
 -- The Auctions tab of the marketplace (FRV-136): your auctions, one row per auction of the character you play, from
 -- the data ForeverMarket keeps already, no second ledger: the last read of your auctions at the AH (R.owned, scan/
--- Ledger.lua), your posts (R.posts), the events those reads logged (R.events osold / ogone / ocancel), your AH mail
--- (R.invoices, the mexpired lines of R.events, R.mailSeen) and the full views of the AH (the latest snapshot r.last of
--- a deep scan or the Battle.net feed, a full search of the item, FM.live). Like ui/Sell.lua its columns, rows, tooltip
--- and texts are FM fields here (ui/Table.lua's main chunk is at Lua 5.1's 200 locals; it has only the branches that
--- call them). Loaded before ui/Table.lua.
---   * Running: an auction the last read lists as active, or one posted after that read, while its time lasts. Time
---     left counts down from the read's seconds left (a post: its time + its length, 2/8/24h). A sale mail of it that
---     came since leaves the rest running ("N sold since")
---   * Sold (the row tinted green): the read lists it sold (its mail not sent yet), or its sale mail came; a part of a
---     running stack that sold while you were away, its sold row gone before the next read (opart), is a Sold row too.
---     Sold?: a later
---     read found it gone while you were away (osold without "s", or ogone while it could still run): its mail tells.
---     Expired?: its time ran out (by the clock, or gone from a read after its end) and no mail told yet. Expired: its
---     expiry mail came. A sale mail turns a row Sold, an expiry mail Expired
---   * An ended row stays until its mail is taken from the mailbox (its entry of R.mailSeen is gone, FM.MailInInbox);
---     one whose mail did not come yet stays 3 days after its end. A cancelled auction is not listed
+-- Ledger.lua), your posts (R.posts), the events those reads logged (R.events osold / ogone / ocancel / opart), the AH's
+-- notifications that an auction sold or expired (R.events nsold / nexpired), your last visit to a mailbox (R.mailVisit)
+-- and the full views of the AH (the latest snapshot r.last of a deep scan or the Battle.net feed, a full search of the
+-- item, FM.live). Like ui/Sell.lua its columns, rows, tooltip and texts are FM fields here (ui/Table.lua's main chunk is
+-- at Lua 5.1's 200 locals; it has only the branches that call them). Loaded before ui/Table.lua.
+-- Three states, each only when it is known (the maintainer's in-game test of FRV-51, 2026-12-04: no "Sold?" or
+-- "Expired?"; Blizzard's own Auctions tab is the reference):
+--   * Running (its time left): an auction the last read lists as active, or one posted after that read, while its time
+--     lasts. Time left counts down from the read's seconds left (a post: its time + its length, 2/8/24h). One whose time
+--     ran out with no word of how it ended is not listed: away from the AH and the mailbox only the AH's notification
+--     tells (it comes while you are online; the next read at the AH tells the rest)
+--   * Sold (the row tinted green): the read lists it sold (its money not sent yet), a later read found it gone before it
+--     could run out (osold; a cancel is logged as ocancel), a part of a running stack bought (opart), or the AH's
+--     notification said so (nsold, by the auction's ID). Listed while its money is on its way, as Blizzard's list shows
+--     it, and after that while its mail came after your last visit to a mailbox: once you opened your mailbox since,
+--     its money is in your hands (a row of the read: until the mail time the read gave; from a notification: an hour
+--     after it; from a read that found it gone: that read's time)
+--   * Expired (red): the AH's notification said so (nexpired). Listed until you open your mailbox after it
+--   * An auction a read found gone after it could have run out (ogone), or gone from a list that lacked it (a newer read
+--     showed a sale of it), is Sold or Expired only by a notification of it; without one it is not listed. A cancelled
+--     auction is not listed
 --   * A line a read logged twice (a list that lacked the row came between two that had it, scan/Ledger.lua) counts
 --     once, as scan/Worth.lua counts it: a sold row's line by its auction, units, price, nth and a mail time within 2
 --     minutes (the first one counts); a gone line only when no newer gone, cancel or opart line of its auction came
 --     and the newest read does not list it running (the auction was back in a later read), less the units newer sold
---     lines of the auction show (a list that lacked it logs all its units gone, the next one its sold rows). A post
---     whose auction no read lists running and no gone line names (the read before it had no row of it, so only its
---     sold rows were logged) is gone with the units its sold rows do not show
---   * Mail is matched as trade/Listings.lua does: by item name (a random suffix after it, a count in brackets), sent
---     in the auction's time (a sold row's mail at the time the read gave it), a sale by its units and total, each mail
---     once; the rows whose mail time is known first, then the gone ones, then the running ones
---   * Undercut / Ahead / Lowest: from the newest full view of the item, the latest snapshot or a full search of it
---     newer than that. Ahead = the units of others listed under your price (with their auctions where the view tells
---     them: a snapshot, an item sold per auction), Undercut = Yes when there are any, Lowest = others' cheapest unit.
---     Others at exactly your price are named in the tooltip ("tied"): Auctionator counts what the AH lists before your
---     auction, and the AH's order within one price is kept by no snapshot. Your own auctions never count (a snapshot
---     marks them "@", a search tells them by owner). "?" while no full view came after the auction was posted; a view
---     older than an hour is drawn grey, the tooltip names its source and age. An item whose "of the ..." variants
---     share its listings (FM.HasVariants, or gear not checked for them) has none: their prices mix, as the Sell tab
---     gives it no List at
+--     lines of the auction show. A post before the read whose auction no read lists running and no line names (the read
+--     before it had no row of it) is Sold when it could not have run out by that complete read, else gone as above
+--   * A notification is matched by its auction ID; one without an ID by the item's name (a suffix after it): of the
+--     auctions of the item that ran when it came, an expiry the one ending then, a sale the cheapest
+--   * Undercut / Ahead / Lowest: from the newest full view of the item, the latest snapshot or a search of it newer than
+--     that (a full answer, or the first batch of a longer one sorted by price: it holds the cheapest listings). Ahead =
+--     the units of others listed under your price (with their auctions where the view tells them), Undercut = Yes when
+--     there are any, Lowest = others' cheapest unit. Others at exactly your price are named in the tooltip ("tied").
+--     Your own auctions never count. An item whose "of the ..." variants share its listings (FM.HasVariants, or gear
+--     not checked for them) is judged on the listings of your auction's variant only (its bonus key from the read's
+--     link): a search keeps each variant's listings (scan/Search.lua), the snapshot the cheapest of each variant with
+--     its count (r.last.gear: more of it may lie above, "1+"); listings whose variant the link did not tell under your
+--     price leave Undercut unknown ("?"). "?" while no view came after the auction was posted; a view older than an hour
+--     is drawn grey, the tooltip names its source and age
 --   * Total = your running units of the item; Profit = what the auction brings after the AH's 5% cut less what its
 --     units cost you: what they left your bags with when you posted them (trade/Pool.lua's out book, FM.PoolPosted),
 --     else what the units you hold cost (FM.PaidBasis, as the Sell tab); "-" without a known cost
@@ -44,12 +48,11 @@ local _, FM = ...
 --     redraws (ui/Table.lua RowId)
 --   * Sells in (FRV-51): how long Ahead plus the auction's units take to sell at the rate the item sold lately (the
 --     units per 12h behind C/24h, FM.SellDuration), against its time left: in time or not, unknown without a rate,
---     a view or a time left. Cancelling (the Cancel column's buttons, Check now, Cancel next undercut) is
+--     a view or a time left. Cancelling (the ban icons of the Cancel column, Undercut scan, Cancel undercut) is
 --     ui/AuctionsCancel.lua; a cancelled auction leaves the read at once (scan/Ledger.lua AUCTION_CANCELED)
 
 local type = type
 local ipairs = ipairs
-local pairs = pairs
 local pcall = pcall
 local tostring = tostring
 local tonumber = tonumber
@@ -68,7 +71,6 @@ local GREY = "|cFF9D9D9D"
 local RED = "|cFFFF5555"
 local ORANGE = "|cFFFF9933"
 local GREEN = "|cFF33FF66"
-local YELLOW = "|cFFFFFF00"
 local WHITE = "|cFFFFFFFF"
 local LABEL = "|cFFB0B0B0"
 local HEAD = "|cFFFFD100"
@@ -76,19 +78,18 @@ local HEAD = "|cFFFFD100"
 local CUT = 0.05              -- the AH's cut of a sale (FM.TRADE.AH_CUT)
 local HOURS = { ["1"] = 2, ["2"] = 8, ["3"] = 24 } -- Blizzard's duration index on Forever (scan/Ledger.lua)
 local LONGEST = 86400         -- a read row without its seconds left runs at most this long (scan/Ledger.lua EndsAt)
-local KEEP = 3 * 86400        -- an ended auction whose mail did not come is listed this long after its end
-local SAME_MINUTE = 60        -- post and read stamps have minute precision
-local SLACK = 15 * 60         -- the clocks of mail stamps, reads and posts against each other (trade/Listings.lua)
-local EXPIRY_SLACK = 25 * 60  -- an expiry mail goes out this close to the auction's end (trade/Listings.lua)
+local KEEP = 3 * 86400        -- a sold or expired auction is listed at most this long after its money or items came
+local SAME_MINUTE = 60        -- post, read and event stamps have minute precision
+local EXPIRY_SLACK = 25 * 60  -- an expiry comes this close to the auction's end (trade/Listings.lua)
 local MAIL_DELAY = 3600       -- a sale's mail goes out at most an hour after the sale (docs/forever-api-notes.md)
 local SAME_MAIL = 2 * 60      -- two sold lines whose mail times are this close are one row logged twice (scan/Worth.lua)
 local OLD_VIEW = 3600         -- Undercut / Ahead from a view older than this are drawn grey
 local TICK = 30               -- seconds between redraws of Time left while the tab shows
 
--- the order of the states in Time left's sort, ended rows first; the row tint of a sold row (Auctionator's green)
-local STATE_ORDER = { sold = 1, ["sold?"] = 2, ["exp?"] = 3, exp = 4 }
-local STATE_TEXT = { sold = GREEN .. "Sold|r", ["sold?"] = YELLOW .. "Sold?|r", ["exp?"] = ORANGE .. "Expired?|r",
-    exp = RED .. "Expired|r" }
+-- the order of the states in Time left's sort, under the running rows when it sorts longest first (the default); the
+-- row tint of a sold row (Auctionator's green)
+local STATE_ORDER = { sold = 1, exp = 2 }
+local STATE_TEXT = { sold = GREEN .. "Sold|r", exp = RED .. "Expired|r" }
 local SOLD_TINT = { 0.2, 0.9, 0.35, 0.16 }
 
 local S = { ticking = false, refreshing = false }
@@ -121,13 +122,6 @@ local function CleanName(name)
     return (tostring(name or ""):gsub("[,;|]", " "))
 end
 
--- "Cured Thick Hide (23)" -> "Cured Thick Hide", 23; "Insignia Cap" -> "Insignia Cap", nil
-local function SplitCount(name)
-    local base, count = string_match(name, "^(.-) %((%d+)%)$")
-    if base then return base, tonumber(count) end
-    return name, nil
-end
-
 -- "23h 59m", "45m", "<1m"
 local function Left(seconds)
     if seconds < 60 then return "<1m" end
@@ -136,23 +130,63 @@ local function Left(seconds)
     return string_format("%dh %dm", math_floor(minutes / 60), minutes % 60)
 end
 
----------------------------------------------------------------- the rows
+---------------------------------------------------------------- the views
 
--- The newest full view of the item's auctions: { t, source ("scan", "feed", "other" for another AddOn's full scan,
--- "search"), levels = { { unit, units, auctions (nil: not told) }, ... } of others, cheapest first }, nil with none
-local function ViewOf(key, r, snapView)
-    local live = FM.live and FM.live[key]
+-- The newer of the item's last full search answer and the first batch of a longer one (scan/Search.lua), nil with none
+local function SearchOf(key)
+    local live, part = FM.live and FM.live[key], FM.livePartial and FM.livePartial[key]
+    local best = (type(live) == "table" and IsNumber(live.t)) and live or nil
+    if type(part) == "table" and IsNumber(part.t) and (not best or part.t > best.t) then best = part end
+    return best
+end
+
+-- The newest full view of the listings of others that compete with a running row: { t, source ("scan", "feed",
+-- "other" for another AddOn's full scan, "search"), levels = { { unit, units, auctions (nil: not told), count (a
+-- snapshot's variant: its auctions, of which the level is the cheapest) }, ... } cheapest first, partial (a first
+-- batch: the cheapest listings only), unread (the cheapest unit of listings whose variant is not known), variant
+-- (judged on the row's variant only) }, nil with none. cache keeps the snapshot's parsed fingerprints per key
+local function ViewOf(row, r, cache)
+    local key = row.key
     local snapT = type(r.last) == "table" and IsNumber(r.last.t) and r.last.t or nil
-    if type(live) == "table" and IsNumber(live.t) and not live.partial and (not snapT or live.t >= snapT) then
-        local levels = {}
-        for _, level in ipairs(type(live.ladder) == "table" and live.ladder or {}) do
-            -- an item sold per auction: one unit per auction (the ladder sums units, not auctions)
-            levels[#levels + 1] = { level[1], level[2], live.kind == "i" and level[2] or nil }
+    local search = SearchOf(key)
+    if search and snapT and search.t < snapT then search = nil end
+    local source = r.last and (r.last.source == "api" and "feed" or (r.last.source == "rep" and "other" or "scan")) or "scan"
+    if row.variants then
+        -- an item whose "of the ..." variants share its listings: the listings of the row's variant only
+        if row.bonus == nil then return nil end
+        if search and search.bonus then
+            local levels = {}
+            for _, level in ipairs(search.bonus[row.bonus] or {}) do levels[#levels + 1] = { level[1], level[2], level[2] } end
+            local unread = search.unread and search.unread[1] and search.unread[1][1] or nil
+            return { t = search.t, source = "search", levels = levels, partial = search.partial, unread = unread,
+                variant = true }
         end
-        return { t = live.t, source = "search", levels = levels }
+        if not (snapT and FM.GearListings) then return nil end
+        local hasGear = type(r.last.gear) == "table" and type(r.last.gear[key]) == "string"
+        local levels, unread = {}, nil
+        for _, g in ipairs(FM.GearListings(key) or {}) do
+            if IsNumber(g.buyout) then
+                -- no variant read for it (or the snapshot read none of the item): not known whose variant it is
+                if not hasGear or g.variant == "" then
+                    if not unread or g.buyout < unread then unread = g.buyout end
+                elseif g.bonus == row.bonus then
+                    levels[#levels + 1] = { g.buyout, 1, 1, g.n }
+                end
+            end
+        end
+        table_sort(levels, function(a, b) return a[1] < b[1] end)
+        return { t = snapT, source = source, levels = levels, unread = unread, variant = true }
+    end
+    if search then
+        local levels = {}
+        for _, level in ipairs(type(search.ladder) == "table" and search.ladder or {}) do
+            -- an item sold per auction: one unit per auction (the ladder sums units, not auctions)
+            levels[#levels + 1] = { level[1], level[2], search.kind == "i" and level[2] or nil }
+        end
+        return { t = search.t, source = "search", levels = levels, partial = search.partial }
     end
     if not snapT then return nil end
-    local cached = snapView[key]
+    local cached = cache[key]
     if cached ~= nil then return cached or nil end
     local byUnit, order = {}, {}
     local fps = type(r.last.fp) == "table" and r.last.fp[key]
@@ -171,32 +205,38 @@ local function ViewOf(key, r, snapView)
         end
     end
     table_sort(order, function(a, b) return a[1] < b[1] end)
-    local source = r.last.source == "api" and "feed" or (r.last.source == "rep" and "other" or "scan")
     local view = { t = snapT, source = source, levels = order }
-    snapView[key] = view
+    cache[key] = view
     return view
 end
 
 -- Undercut, Ahead, tied and Lowest of a running row from the view (nothing while the view is older than its post)
 local function Market(row, view)
     row.view = view
-    -- an item whose "of the ..." variants share its listings (or gear not checked for them): their prices mix, so it
-    -- has no Undercut or Ahead (the Sell tab gives it no List at)
-    if (FM.HasVariants and FM.HasVariants(row.key)) or (FM.SuffixUnknown and FM.SuffixUnknown(row.key)) then
-        row.variants = true
-        return
-    end
     if not view or view.t < row.posted then return end
-    local ahead, auctions, tied = 0, 0, 0
+    local ahead, auctions, tied, plus, top = 0, 0, 0, false, nil
     for _, level in ipairs(view.levels) do
+        top = level[1]
         if level[1] < row.unit then
             ahead = ahead + level[2]
             if auctions and level[3] then auctions = auctions + level[3] else auctions = nil end
+            -- a snapshot keeps only the cheapest of a variant: more of it may lie under your price too
+            if (level[4] or 1) > 1 then plus = true end
         elseif level[1] == row.unit then
             tied = tied + level[2]
         end
     end
-    row.ahead, row.aheadAuctions, row.tied = ahead, auctions, tied
+    -- the first batch of a longer answer, all of it under your price: more may follow
+    if view.partial and (top == nil or top < row.unit) and #view.levels > 0 then plus = true end
+    if view.unread and view.unread < row.unit then
+        -- listings whose variant is not known are under your price: none of yours under it cannot be told
+        if ahead == 0 then
+            row.unknownUnder = view.unread
+            return
+        end
+        plus = true
+    end
+    row.ahead, row.aheadAuctions, row.tied, row.aheadPlus = ahead, auctions, tied, plus or nil
     row.undercut = ahead > 0
     row.lowest = view.levels[1] and view.levels[1][1] or nil
     row.old = FM.Now() - view.t > OLD_VIEW
@@ -224,16 +264,17 @@ local function SellsIn(row, now, rates)
     end
 end
 
--- What Cancel next undercut takes (FRV-51, ui/AuctionsCancel.lua): a running auction of the last read (its ID is the
--- AH's), undercut by a view younger than an hour, that does not sell in its time
-function FM.AuctionsSlow(row)
+-- What Cancel undercut takes (FRV-51, ui/AuctionsCancel.lua): a running auction of the last read (its ID is the AH's),
+-- undercut by a view younger than an hour
+function FM.AuctionsUndercut(row)
     return row.state == "run" and row.read == true and row.aid ~= nil and row.undercut == true and not row.old
-        and row.inTime == false
 end
 
+---------------------------------------------------------------- the rows
+
 -- Your auctions now, the rows of the tab (unfiltered, unsorted) and a summary: { running, units, value, sold, soldMoney,
--- pending, undercut, readT = the last read of your auctions, viewT = the latest snapshot's time }. now: seconds
--- (FM.Now() by default)
+-- expired, undercut, toCancel (what Cancel undercut takes), readT = the last read of your auctions, viewT = the latest
+-- snapshot's time }. now: seconds (FM.Now() by default)
 function FM.AuctionsRows(now)
     local r = FM.R()
     now = now or FM.Now()
@@ -279,7 +320,11 @@ function FM.AuctionsRows(now)
     local snap = type(r.owned) == "table" and r.owned[char] or nil
     local readT = type(snap) == "table" and IsNumber(snap.t) and snap.t or nil
     local inRead, inReadRun, readSold = {}, {}, {} -- inReadRun: the auctions the read lists running
+    local bonusOf = {} -- the "of the ..." of each running auction of the read whose link was loaded
     if readT then
+        for aid, bonus in string_gmatch(type(snap.bonus) == "string" and snap.bonus or "", "([^,=]+)=([^,]*)") do
+            bonusOf[aid] = bonus
+        end
         for _, entry in ipairs(FM.Split(type(snap.list) == "string" and snap.list or "", ",")) do
             local f = FM.Split(entry, ":")
             local n = #f
@@ -293,8 +338,9 @@ function FM.AuctionsRows(now)
                     if snap.v ~= 2 and qty > 1 then buyout = math_floor(buyout / qty + 0.5) end
                     local id = aid .. ":" .. qty .. ":" .. buyout
                     readSold[id] = (readSold[id] or 0) + 1
+                    -- its money goes out by mail when its seconds left run out (as Blizzard's list counts down)
                     add({ key = key, aid = aid, units = qty, unit = buyout, state = "sold", from = readT, to = readT,
-                        mailAt = left > 0 and readT + left or nil, posted = readT }, aid .. ":s:" .. qty .. ":" .. buyout)
+                        moneyAt = readT + left, posted = readT }, aid .. ":s:" .. qty .. ":" .. buyout)
                 else
                     inReadRun[aid] = true
                     local post = PostFor(aid, key, buyout, readT)
@@ -302,15 +348,16 @@ function FM.AuctionsRows(now)
                     local unit = (post and post.kind == "i" and qty > 1) and FM.UnitPrice(qty, buyout) or buyout
                     add({ key = key, aid = aid, units = qty, unit = unit, state = "run", read = true, readT = readT,
                         ends = left > 0 and readT + left or nil, latest = readT + (left > 0 and left or LONGEST),
-                        post = post, posted = post and post.t or readT, bid = post and post.kind == "b" }, aid .. ":r")
+                        post = post, posted = post and post.t or readT, bid = post and post.kind == "b",
+                        bonus = bonusOf[aid] }, aid .. ":r")
                 end
             end
         end
     end
 
-    -- the events of your reads (sold, gone, cancelled) and your expiry mails; events of the owned kinds are logged in
-    -- time order, the mail lines with their sent time when they are read
-    local expiries, ended, lines = {}, {}, {}
+    -- the events of your reads (sold, gone, cancelled, a part bought) and the AH's notifications; events of these kinds
+    -- are logged in time order (the mail lines in between carry their sent time: they do not end the walk)
+    local lines, notes = {}, {}
     local events = type(r.events) == "table" and r.events or {}
     for i = #events, 1, -1 do
         local f = FM.Split(events[i], ",")
@@ -319,9 +366,9 @@ function FM.AuctionsRows(now)
         local mail = kind == "mexpired" or kind == "mcancelled"
         if t and t < since and not mail then break end
         if t and t >= since and f[2] == char then
-            if kind == "mexpired" and f[4] then
-                local name, count = SplitCount(f[4])
-                expiries[#expiries + 1] = { t = t, name = name, units = count or 1, line = events[i] }
+            if kind == "nsold" or kind == "nexpired" then
+                notes[#notes + 1] = { t = t, kind = kind == "nsold" and "sold" or "exp", name = f[4] or "",
+                    aid = (f[5] and f[5] ~= "") and f[5] or nil }
             elseif (kind == "osold" or kind == "ogone" or kind == "ocancel" or kind == "oexpire" or kind == "opart")
                 and f[4] then
                 lines[#lines + 1] = { f = f, t = t, kind = kind, aid = (f[7] and f[7] ~= "") and f[7] or nil,
@@ -356,7 +403,7 @@ function FM.AuctionsRows(now)
     -- auction the newest read lists running. The sales a newer read showed of it are not gone: a list that lacked the
     -- auction logs all its units gone, the next list only its sold rows (as scan/Ledger.lua takes a running row's new
     -- sold rows off its gone units)
-    local soldAfter, goneAfter, back = {}, {}, {}
+    local ended, soldAfter, goneAfter, back = {}, {}, {}, {}
     for _, e in ipairs(lines) do
         local f, aid, qty, buyout = e.f, e.aid, e.qty, e.buyout
         if aid then ended[aid] = true end
@@ -364,14 +411,15 @@ function FM.AuctionsRows(now)
             if not e.twice then
                 if aid and e.shown then soldAfter[aid] = (soldAfter[aid] or 0) + qty end
                 if aid and not e.shown then back[aid] = true end
-                -- a sale the read showed: the newest read lists it still, else its mail went out; opart: a part of a
-                -- running stack bought, its sold row gone before the read (its mail went out)
+                -- a sale the read showed: the newest read lists it still, else its mail went out (when the line says,
+                -- else within the hour after that read); opart: a part of a running stack bought, its sold row gone
+                -- before the read (its mail went out before it)
                 local id = (aid or "") .. ":" .. qty .. ":" .. buyout
                 if e.shown and (readSold[id] or 0) > 0 then
                     readSold[id] = readSold[id] - 1
                 else
                     add({ key = f[4], aid = aid, units = qty, unit = buyout, state = "sold", from = e.prev, to = e.t,
-                        mailAt = e.mail, posted = e.prev },
+                        moneyAt = e.shown and (e.mail or (e.t + MAIL_DELAY)) or e.t, posted = e.prev },
                         (aid or ("e" .. f[1])) .. (e.shown and ":s:" or ":p:") .. qty .. ":" .. buyout)
                 end
             end
@@ -380,21 +428,30 @@ function FM.AuctionsRows(now)
             if aid then goneAfter[aid] = true end
             local units = qty - (aid and soldAfter[aid] or 0)
             if e.kind ~= "ocancel" and not later and units > 0 and not (aid and inReadRun[aid]) then
-                -- gone from a read while you were away (an auction the newest read lists after all was not sold:
-                -- that read came back incomplete before); ogone after its end ran out
                 local post = PostFor(aid, f[4], buyout, e.prev)
-                local state = "sold?"
-                if e.kind ~= "osold" and post and post.ends <= e.t then state = "exp?" end
-                add({ key = f[4], aid = aid, units = units, unit = buyout, state = state, from = e.prev, to = e.t,
-                    ends = post and post.ends or nil, post = post, posted = post and post.t or e.prev, vanished = true },
-                    (aid or ("e" .. f[1] .. ":" .. f[4])) .. ":g")
+                local row = { key = f[4], aid = aid, units = units, unit = buyout, from = e.prev, to = e.t,
+                    ends = post and post.ends or nil, post = post, posted = post and post.t or e.prev }
+                -- a newer read showed a sale of it: the list that logged this line lacked the auction (it would have
+                -- listed that sale's row), so when its rest ended is not known
+                local lacked = aid ~= nil and (soldAfter[aid] or 0) > 0
+                if e.kind == "osold" and not lacked then
+                    -- gone from a read while you were away, before it could run out: sold (a cancel is logged as
+                    -- ocancel); its sold row had left that read, so its mail went out before it
+                    row.state, row.moneyAt = "sold", e.t
+                else
+                    -- it could have run out: sold or expired, only a notification of it tells (after that list
+                    -- when it lacked the auction, else between the two lists)
+                    row.state, row.open = "gone", lacked or nil
+                end
+                add(row, (aid or ("e" .. f[1] .. ":" .. f[4])) .. ":g")
             end
         end
     end
 
     -- the posts no read listed: running since the read, or gone before a read could list them (only a post with its
     -- auction ID can be told apart; an item post of several auctions keeps one). A post the read lists only sold rows
-    -- of and no gone line names (the read before it had no row of it) is gone with the units no sale shows
+    -- of and no gone line names (the read before it had no row of it) is gone with the units no sale shows: Sold when
+    -- it could not have run out by that read (a complete one), else as a gone line
     local soldUnits = {}
     for _, row in ipairs(rows) do
         if row.state == "sold" and row.aid then soldUnits[row.aid] = (soldUnits[row.aid] or 0) + row.units end
@@ -409,19 +466,26 @@ function FM.AuctionsRows(now)
                 add({ key = p.key, aid = p.aid, units = units, unit = p.unit, state = "run", ends = p.ends, latest = p.ends,
                     post = p, posted = p.t, bid = p.kind == "b" }, (p.aid or ("p" .. p.t .. ":" .. p.key)) .. ":r")
             end
-        elseif readT and p.aid and not inReadRun[p.aid] and not goneAfter[p.aid] and not back[p.aid] and p.t < readT
-            and (p.kind == "c" or p.qty == 1) then
+        elseif readT and snap.full ~= 0 and p.aid and not inReadRun[p.aid] and not goneAfter[p.aid] and not back[p.aid]
+            and p.t < readT and (p.kind == "c" or p.qty == 1) then
             local units = p.qty - (soldUnits[p.aid] or 0)
             if units > 0 then
-                add({ key = p.key, aid = p.aid, units = units, unit = p.unit, state = p.ends <= readT and "exp?" or "sold?",
-                    from = p.t, to = readT, ends = p.ends, post = p, posted = p.t, vanished = true }, p.aid .. ":g")
+                local sold = p.ends > readT
+                add({ key = p.key, aid = p.aid, units = units, unit = p.unit, state = sold and "sold" or "gone",
+                    moneyAt = sold and readT or nil, from = p.t, to = readT, ends = p.ends, post = p, posted = p.t },
+                    p.aid .. ":g")
             end
         end
     end
 
-    -- the AH mail of the rows' items, by name (a mail names the item, never its key; trade/Listings.lua KeyOfName)
-    local keyOf, longest = {}, {}
+    -- the AH's notifications: a sale or an expiry of a running auction (after its read or post) or of a gone one
+    -- (between its two reads), by the auction's ID; one without an ID by the item's name
+    local byAid, keyOf, longest = {}, {}, {}
     for _, row in ipairs(rows) do
+        if row.aid and (row.state == "run" or row.state == "gone") then
+            byAid[row.aid] = byAid[row.aid] or {}
+            table.insert(byAid[row.aid], row)
+        end
         local name = CleanName(Name(row.key))
         if not keyOf[name] then
             keyOf[name] = row.key
@@ -429,6 +493,7 @@ function FM.AuctionsRows(now)
         end
     end
     table_sort(longest, function(a, b) return #a > #b end)
+    -- a notification names the item, never its key: by name, a suffix after it ("... of the Owl")
     local function KeyOfName(name)
         if keyOf[name] then return keyOf[name] end
         for _, n in ipairs(longest) do
@@ -436,143 +501,68 @@ function FM.AuctionsRows(now)
         end
         return nil
     end
-    local sales = {}
-    local invoices = type(r.invoices) == "table" and r.invoices or {}
-    for i = #invoices, 1, -1 do
-        local f = FM.Split(invoices[i], ",")
-        local t = FM.Unstamp(f[1])
-        -- logged when read: the read stamp (or the sent one of lines without it) is in order
-        local logged = FM.Unstamp(f[11]) or t
-        if not logged or logged < since then break end
-        if t and f[2] == char and f[3] == "seller" and f[4] then
-            local key = KeyOfName(SplitCount(f[4]))
-            if key then
-                sales[key] = sales[key] or {}
-                table.insert(sales[key], { t = t, units = Dec(f[6]) or 1, total = Dec(f[7]) or 0, line = invoices[i] })
-            end
+    local function Fits(row, n)
+        if row.noted then return false end
+        if row.state == "run" then return n.t >= (row.read and row.readT or row.posted) - SAME_MINUTE end
+        return row.state == "gone" and n.t >= row.from - SAME_MINUTE and (row.open or n.t <= row.to + SAME_MINUTE)
+    end
+    local function Apply(row, n)
+        row.noted = n
+        if n.kind == "sold" then
+            row.state, row.soldAt, row.moneyAt = "sold", n.t, n.t + MAIL_DELAY
+            -- a commodity auction of several units sells in parts: the next read at the AH tells how many
+            row.maybePart = row.units > 1
+        else
+            row.state, row.expiredAt = "exp", n.t
         end
     end
-    local expiriesOf = {}
-    for _, m in ipairs(expiries) do
-        local key = KeyOfName(m.name)
-        if key then
-            expiriesOf[key] = expiriesOf[key] or {}
-            table.insert(expiriesOf[key], m)
-        end
-    end
-    for _, of in pairs(sales) do table_sort(of, function(a, b) return a.t < b.t end) end
-    for _, of in pairs(expiriesOf) do table_sort(of, function(a, b) return a.t < b.t end) end
-
-    -- the sale mails of a row: within its window, by units and total (a commodity auction sells in parts)
-    local function TakeSales(row, a, b)
-        local left = row.units - (row.soldUnits or 0)
-        for _, m in ipairs(sales[row.key] or {}) do
-            if left <= 0 then break end
-            if not m.used and m.t >= a and m.t <= b and m.units <= left
-                and math_abs(m.total - row.unit * m.units) <= math_max(1, m.units) then
-                m.used = true
-                left = left - m.units
-                row.soldUnits = (row.soldUnits or 0) + m.units
-                row.mails = row.mails or {}
-                row.mails[#row.mails + 1] = { line = m.line, invoice = true, t = m.t }
-            end
-        end
-    end
-    -- the expiry mail of a row: sent at its end
-    local function TakeExpiry(row, a, b)
-        local left = row.units - (row.soldUnits or 0)
-        local best, gap
-        for _, m in ipairs(expiriesOf[row.key] or {}) do
-            if not m.used and m.t >= a and m.t <= b and m.units <= left then
-                local d = row.ends and math_abs(m.t - row.ends) or 0
-                if not gap or d < gap then best, gap = m, d end
-            end
-        end
-        if best then
-            best.used = true
-            row.expiredUnits = best.units
-            row.mails = row.mails or {}
-            row.mails[#row.mails + 1] = { line = best.line, t = best.t }
-        end
-    end
-    -- the rows whose mail time is known first, then the gone ones, then the running ones; the oldest first in each
-    local function Rank(row)
-        if row.state == "sold" then return row.mailAt and 1 or 2 end
-        if row.vanished then return 3 end
-        return 4
-    end
-    local order = {}
-    for i, row in ipairs(rows) do order[i] = row end
-    table_sort(order, function(x, y)
-        local rx, ry = Rank(x), Rank(y)
-        if rx ~= ry then return rx < ry end
-        local tx, ty = x.posted or 0, y.posted or 0
-        if tx ~= ty then return tx < ty end
-        return x.id < y.id
-    end)
-    for _, row in ipairs(order) do
-        if row.state == "sold" then
-            if row.mailAt then
-                TakeSales(row, row.mailAt - SLACK, row.mailAt + SLACK)
-            else
-                TakeSales(row, row.from - SAME_MINUTE, row.to + MAIL_DELAY + SLACK)
-            end
-        elseif row.vanished then
-            TakeSales(row, row.from - SAME_MINUTE, row.to + MAIL_DELAY + SLACK)
-            if (row.soldUnits or 0) < row.units then
-                if row.ends then
-                    TakeExpiry(row, row.ends - EXPIRY_SLACK, row.ends + EXPIRY_SLACK)
-                else
-                    TakeExpiry(row, row.from - SAME_MINUTE, row.to + EXPIRY_SLACK)
+    for i = #notes, 1, -1 do -- oldest first
+        local n = notes[i]
+        if n.aid then
+            for _, row in ipairs(byAid[n.aid] or {}) do
+                if Fits(row, n) then
+                    Apply(row, n)
+                    break
                 end
             end
         else
-            -- running at the read or since its post: a sale after that, an expiry at its end
-            local start = row.read and row.readT or row.posted
-            TakeSales(row, start - SAME_MINUTE, row.latest + MAIL_DELAY + SLACK)
-            if (row.soldUnits or 0) < row.units then
-                local a = row.ends and (row.ends - EXPIRY_SLACK) or start
-                TakeExpiry(row, a, row.latest + EXPIRY_SLACK)
+            local key = KeyOfName(CleanName(n.name))
+            local best
+            for _, row in ipairs(rows) do
+                if row.key == key and Fits(row, n) then
+                    local endsNear = row.ends and math_abs(row.ends - n.t) <= EXPIRY_SLACK
+                    if n.kind == "exp" then
+                        -- the one ending then
+                        if endsNear and (not best or math_abs(row.ends - n.t) < math_abs(best.ends - n.t)) then best = row end
+                    elseif not best or row.unit < best.unit then
+                        best = row -- the cheapest sells first
+                    end
+                end
             end
+            if best then Apply(best, n) end
         end
     end
 
-    -- the states now, and the rows that leave: an ended one once its mail is taken, or 3 days after its end
+    -- the rows listed now: a running one while its time lasts, a sold one while its money is on its way or came after
+    -- your last visit to a mailbox, an expired one until that visit; a gone one no notification told about is not
     local out = {}
-    local snapView, rates = {}, {}
-    local function MailGone(row)
-        if not row.mails then return false end
-        for _, m in ipairs(row.mails) do
-            local inbox = FM.MailInInbox and FM.MailInInbox(m.line, m.invoice)
-            if inbox ~= false then return false end -- still in the mailbox, or the mailbox log cannot tell
-        end
-        return true
-    end
+    local cache, rates = {}, {}
+    local visit = type(r.mailVisit) == "table" and IsNumber(r.mailVisit[char]) and r.mailVisit[char] or nil
     for _, row in ipairs(rows) do
-        local sold = row.soldUnits or 0
-        if row.expiredUnits then
-            row.state = "exp"
-        elseif row.state ~= "sold" and sold >= row.units then
-            row.state = "sold"
-        elseif row.state == "run" then
-            if sold > 0 then
-                row.soldSince = sold -- a part sold since the read: the rest runs
-                row.units = row.units - sold
-            end
-            if now >= row.latest then row.state = "exp?" end
-        end
-        local endT = row.to or row.ends or row.latest or now
-        local keep
+        local keep = false
         if row.state == "run" then
-            keep = true
-        elseif row.mails and (row.state == "sold" or row.state == "exp") then
-            keep = not MailGone(row) and now - endT < KEEP + LONGEST
-        else
-            keep = now - endT < KEEP
+            keep = now < (row.ends or row.latest)
+        elseif row.state == "sold" then
+            local at = row.moneyAt or now
+            keep = now - at < KEEP and (at > now or (visit ~= nil and visit < at))
+        elseif row.state == "exp" then
+            keep = now - row.expiredAt < KEEP and not (visit and visit >= row.expiredAt)
         end
         if keep then
             if row.state == "run" then
-                Market(row, ViewOf(row.key, r, snapView))
+                row.variants = (FM.HasVariants and FM.HasVariants(row.key)) or (FM.SuffixUnknown and FM.SuffixUnknown(row.key))
+                    or nil
+                Market(row, ViewOf(row, r, cache))
                 SellsIn(row, now, rates)
             end
             if row.state == "sold" then row.tint = SOLD_TINT end
@@ -582,10 +572,8 @@ function FM.AuctionsRows(now)
 
     -- Total: your running units of each item; the summary
     local total = {}
-    -- slow: the undercut auctions of the read that do not sell in their time by a view younger than an hour, what
-    -- Cancel next undercut takes (ui/AuctionsCancel.lua)
-    local info = { running = 0, units = 0, value = 0, sold = 0, soldMoney = 0, pending = 0, undercut = 0, slow = 0, readT = readT,
-        viewT = type(r.last) == "table" and IsNumber(r.last.t) and r.last.t or nil,
+    local info = { running = 0, units = 0, value = 0, sold = 0, soldMoney = 0, expired = 0, undercut = 0, toCancel = 0,
+        readT = readT, viewT = type(r.last) == "table" and IsNumber(r.last.t) and r.last.t or nil,
         viewSource = type(r.last) == "table" and r.last.source or nil }
     for _, row in ipairs(out) do
         if row.state == "run" then
@@ -594,12 +582,12 @@ function FM.AuctionsRows(now)
             info.units = info.units + row.units
             info.value = info.value + row.units * row.unit
             if row.undercut then info.undercut = info.undercut + 1 end
-            if FM.AuctionsSlow(row) then info.slow = info.slow + 1 end
+            if FM.AuctionsUndercut(row) then info.toCancel = info.toCancel + 1 end
         elseif row.state == "sold" then
             info.sold = info.sold + 1
             info.soldMoney = info.soldMoney + math_floor(row.units * row.unit * (1 - CUT))
         else
-            info.pending = info.pending + 1
+            info.expired = info.expired + 1
         end
     end
     -- what the units cost you, per item (the Sell tab's basis)
@@ -676,9 +664,10 @@ local function SecondsLeft(row)
     return math_max(0, row.ends - FM.Now())
 end
 
--- A market value of a running row: grey when its view is old, "?" while no view came after its post, "-" when ended
+-- A market value of a running row: grey when its view is old, "?" while no view came after its post (or its variant's
+-- listings cannot be told apart); empty on a sold or expired row
 local function MarketText(row, text)
-    if row.state ~= "run" then return GREY .. "-|r" end
+    if row.state ~= "run" then return "" end
     if row.undercut == nil then return GREY .. "?|r" end
     if row.old then return GREY .. tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") .. "|r" end
     return text
@@ -687,7 +676,7 @@ end
 FM.AUCTIONS_COLUMNS = {
     { title = "Item", width = 230, align = "LEFT", text = function(r) return QualityName(r.key) end,
         sort = function(r) return Name(r.key) end },
-    { title = "Time left", tip = "Time left: of a running auction, counted down from the last read of your auctions at the AH (an auction posted since: its post's length, 2/8/24h). Ended ones: Sold (green: the AH said so, or its sale mail came), Sold? (gone from a read while you were away, its mail tells), Expired? (its time ran out, no mail yet), Expired (its expiry mail came). An ended auction stays until you take its mail.",
+    { title = "Time left", tip = "Time left: of a running auction, counted down from the last read of your auctions at the AH (an auction posted since: its post's length, 2/8/24h). Sold (green): the AH sold it; listed while its money is on its way and until you open your mailbox after it came. Expired (red): the AH said it expired; listed until you open your mailbox. Only what the AH told: an auction whose time ran out with no word of how it ended is not listed (your next visit to the AH reads it).",
         width = 80, asc = true, text = function(r)
             if r.state ~= "run" then return STATE_TEXT[r.state] or "?" end
             local left = SecondsLeft(r)
@@ -703,7 +692,7 @@ FM.AUCTIONS_COLUMNS = {
         text = function(r) return FM.FormatCount(r.units) end, sort = function(r) return r.units end },
     { title = "Total", tip = "Total: your running units of this item, all its auctions together.", width = 55,
         text = function(r) return FM.FormatCount(r.total) end, sort = function(r) return r.total end },
-    { title = "Undercut", tip = "Undercut: Yes when someone else lists the item under your price, from the newest full view of the item: a deep scan, the Battle.net feed's snapshot or a search of the item at the AH. \"?\": no full view since you posted it, or an item whose \"of the ...\" variants share its listings (their prices mix). Grey: the view is over an hour old (the tooltip says how old).",
+    { title = "Undercut", tip = "Undercut: Yes when someone else lists the item under your price, from the newest full view of the item: a deep scan, the Battle.net feed's snapshot or a search of the item at the AH (the Undercut scan). An item with \"of the ...\" variants is judged on your auction's variant only. \"?\": no full view since you posted it, or listings whose variant is not known are under your price. Grey: the view is over an hour old (the tooltip says how old).",
         width = 70, text = function(r)
             return MarketText(r, r.undercut and (RED .. "Yes|r") or (GREEN .. "No|r"))
         end, sort = function(r)
@@ -711,11 +700,11 @@ FM.AUCTIONS_COLUMNS = {
             if r.undercut == nil then return 1 end
             return r.undercut and 2 or 0
         end },
-    { title = "Ahead", tip = "Ahead: units of others listed under your price, which buyers take before yours (in brackets their auctions, where the view tells them). Others at exactly your price are in the tooltip: the AH's order among them is not known. Your own auctions never count.",
+    { title = "Ahead", tip = "Ahead: units of others listed under your price, which buyers take before yours (in brackets their auctions, where the view tells them; \"+\": at least, the view does not hold all of them). Others at exactly your price are in the tooltip: the AH's order among them is not known. Your own auctions never count.",
         width = 75, text = function(r)
             if r.ahead == nil then return MarketText(r, "") end
-            return MarketText(r, FM.FormatCount(r.ahead) .. ((r.aheadAuctions and r.ahead > 0)
-                and (GREY .. " (" .. FM.FormatCount(r.aheadAuctions) .. ")|r") or ""))
+            return MarketText(r, FM.FormatCount(r.ahead) .. (r.aheadPlus and "+" or "") .. ((r.aheadAuctions and r.ahead > 0)
+                and (GREY .. " (" .. FM.FormatCount(r.aheadAuctions) .. (r.aheadPlus and "+" or "") .. ")|r") or ""))
         end, sort = function(r) return r.ahead end },
     { title = "Lowest", tip = "Lowest: the cheapest unit price of others in the same view, \"-\" when nobody else lists it.",
         width = 95, text = function(r)
@@ -727,12 +716,12 @@ FM.AUCTIONS_COLUMNS = {
             if not r.profit then return GREY .. "-|r" end
             return Money(r.profit, r.profit < 0 and RED or GREEN)
         end, sort = function(r) return r.profit end },
-    -- a running row's Cancel button sits in this column (FRV-51, ui/AuctionsCancel.lua); its sort puts what Cancel
-    -- next undercut takes first, then the other undercut auctions
-    { title = "Cancel", tip = "Cancel: the button cancels this auction at the AH, one per click; a bid on it asks once more (Confirm). Only at the AH, never in combat, and only an auction of the last read of your auctions (one posted since: a moment later). The deposit is not returned. Sorted by it: first the auctions Cancel next undercut takes (undercut and too slow to sell in their time), then the other undercut ones.",
+    -- a running row's ban icon sits in this column (FRV-51, ui/AuctionsCancel.lua); its sort puts what Cancel undercut
+    -- takes first
+    { title = "Cancel", tip = "Cancel: the ban icon cancels this auction at the AH, one per click; a bid on it asks once more (the icon turns orange: click it again). Only at the AH, never in combat, and only an auction of the last read of your auctions (one posted since: a moment later). The deposit is not returned. Sorted by it: first the auctions Cancel undercut takes.",
         width = 70, asc = true, text = function() return "" end, sort = function(r)
             if r.state ~= "run" then return nil end
-            if FM.AuctionsSlow(r) then return 0 end
+            if FM.AuctionsUndercut(r) then return 0 end
             return r.undercut and 1 or 2
         end }
 }
@@ -750,13 +739,6 @@ end
 
 local VIEW_NAME = { scan = "your deep scan", feed = "the Battle.net feed's snapshot", other = "another AddOn's full scan",
     search = "your search of the item at the AH" }
-
-local STATE_NOTE = {
-    sold = "The AH sold it; the money comes by mail.",
-    ["sold?"] = "It was gone from a read of your auctions while you were away and could still run: most likely sold. Its mail tells.",
-    ["exp?"] = "Its time ran out and no mail told yet: expired, unless it sold just before its end.",
-    exp = "Its expiry mail came: the items wait in your mailbox."
-}
 
 -- The deposit of the auction: its post's share (what left your gold, else the calculator's), else the estimate
 local function DepositOf(row)
@@ -814,17 +796,22 @@ function FM.AuctionsTooltipLines(tip, row)
         local left = SecondsLeft(row)
         Line(tip, "Time left", left and (Left(left) .. GREY .. (row.read and "  from the read of your auctions " ..
             FM.FormatAge(now - row.readT) .. " ago|r" or "  by its post's length|r")) or (GREY .. "not told by the AH|r"))
-        if row.soldSince then
-            Line(tip, "Sold since", FM.FormatCount(row.soldSince) .. GREY .. " units, by their mail; the rest still runs|r")
+    elseif row.state == "sold" then
+        Line(tip, "State", STATE_TEXT.sold)
+        local how = row.noted and ("The AH told you it sold, " .. FM.FormatAge(now - row.soldAt) .. " ago.") or "The AH sold it."
+        -- a notification of a commodity auction of several units may be of a part of it
+        if row.maybePart then how = how .. " All of it or a part: the list of your auctions tells at your next visit to the AH." end
+        tip:AddLine(GREY .. how .. "|r", 1, 1, 1, true)
+        if row.moneyAt > now then
+            Line(tip, "Money", "comes by mail in " .. Left(row.moneyAt - now))
+        else
+            Line(tip, "Money", "in your mailbox" .. GREY .. "  sent " .. FM.FormatAge(now - row.moneyAt) ..
+                " ago at the latest; the row goes when you open your mailbox|r")
         end
     else
-        Line(tip, "State", STATE_TEXT[row.state])
-        tip:AddLine(GREY .. STATE_NOTE[row.state] .. "|r", 1, 1, 1, true)
-        if row.state == "sold" and row.mailAt and row.mailAt > now and not row.mails then
-            Line(tip, "Mail", "goes out in " .. Left(row.mailAt - now))
-        elseif row.mails then
-            Line(tip, "Mail", "in your mailbox" .. GREY .. "  (the row goes when you take it)|r")
-        end
+        Line(tip, "State", STATE_TEXT.exp)
+        tip:AddLine(GREY .. "The AH told you it expired, " .. FM.FormatAge(now - row.expiredAt) ..
+            " ago: the items wait in your mailbox; the row goes when you open it.|r", 1, 1, 1, true)
     end
     Line(tip, "Price", Money(row.unit) .. GREY .. (row.bid and "  bid, no buyout|r" or "  per unit|r"))
     Line(tip, "Units", FM.FormatCount(row.units) .. GREY .. "  of " .. FM.FormatCount(row.total) .. " running of the item|r")
@@ -834,23 +821,34 @@ function FM.AuctionsTooltipLines(tip, row)
     if row.state == "run" then
         Header(tip, "Market")
         local view = row.view
-        if row.variants then
-            tip:AddLine(GREY .. "The AH lists its \"of the ...\" variants as one item, at prices of different worth (or it is gear "
-                .. "not checked for them yet): Undercut, Ahead and Lowest cannot be told, as the Sell tab gives it no List at.|r",
+        if row.variants and row.bonus == nil then
+            -- an item whose variants share its listings: judged on its own variant, read with your auctions at the AH
+            tip:AddLine(GREY .. "The AH lists its \"of the ...\" variants as one item: it is judged on its own variant, which "
+                .. "the list of your auctions tells at your next visit to the AH (an auction posted since: the read after it).|r",
                 1, 1, 1, true)
+        elseif row.unknownUnder then
+            tip:AddLine(GREY .. "Listings whose \"of the ...\" is not known yet are under your price (from " ..
+                FM.FormatMoney(row.unknownUnder) .. ", " .. VIEW_NAME[view.source] .. " " .. FM.FormatAge(now - view.t) ..
+                " ago): whether they are of your variant cannot be told. The Undercut scan at the AH tells.|r", 1, 1, 1, true)
         elseif row.undercut == nil then
             local why = view and ("The newest full view (" .. VIEW_NAME[view.source] .. ", " .. FM.FormatAge(now - view.t)
                 .. " ago) is older than this auction.") or "No full view of the AH yet."
-            tip:AddLine(GREY .. why .. " A deep scan or a search of the item tells.|r", 1, 1, 1, true)
+            tip:AddLine(GREY .. why .. " A deep scan or the Undercut scan at the AH tells.|r", 1, 1, 1, true)
         else
             Line(tip, "Undercut", row.undercut and (RED .. "Yes|r") or (GREEN .. "No|r"))
-            Line(tip, "Ahead", FM.FormatCount(row.ahead) .. " units" .. (row.aheadAuctions and string_format(" in %s auctions",
-                FM.FormatCount(row.aheadAuctions)) or "") .. GREY .. "  of others under your price|r")
+            Line(tip, "Ahead", (row.aheadPlus and "at least " or "") .. FM.FormatCount(row.ahead) .. " units" ..
+                (row.aheadAuctions and string_format(" in %s auctions", FM.FormatCount(row.aheadAuctions)) or "") ..
+                GREY .. "  of others under your price|r")
             if (row.tied or 0) > 0 then
                 Line(tip, "Tied", FM.FormatCount(row.tied) .. " units" .. GREY .. "  of others at exactly your price (the AH's order among them is not known)|r")
             end
             Line(tip, "Lowest", row.lowest and Money(row.lowest) or (GREY .. "nobody else lists it|r"))
-            if row.undercut then
+            if view.variant then
+                tip:AddLine(GREY .. "Of the listings of this auction's \"of the ...\" only" .. (view.source ~= "search" and
+                    " (a snapshot keeps the cheapest of each variant and its count)" or "") .. ".|r", 1, 1, 1, true)
+            end
+            -- a repost's price and the sales rate are the item's, which mix its variants
+            if row.undercut and not row.variants then
                 local repost = RepostAt(row)
                 if repost and row.cost and repost * (1 - CUT) < row.cost then
                     Line(tip, "Repost at", Money(repost) .. ORANGE .. "  under what the units cost you: hold|r")
@@ -859,7 +857,9 @@ function FM.AuctionsTooltipLines(tip, row)
                 end
             end
             -- Ahead and your units at the rate the item sold lately, against the time left (FRV-51)
-            Line(tip, "Sells in", row.sellsIn and SellsInText(row) or (GREY .. "not measured yet: too few scans of its sales|r"))
+            if not row.variants then
+                Line(tip, "Sells in", row.sellsIn and SellsInText(row) or (GREY .. "not measured yet: too few scans of its sales|r"))
+            end
             tip:AddLine((row.old and ORANGE or GREY) .. "From " .. VIEW_NAME[view.source] .. " " .. FM.FormatAge(now - view.t) ..
                 " ago.|r", 1, 1, 1, true)
         end
@@ -878,14 +878,14 @@ function FM.AuctionsTooltipLines(tip, row)
             "  not returned (nor when it expires); a new listing pays a new one|r")
         local cost = row.aid and FM.AuctionsCancelCost and FM.AuctionsCancelCost(row.aid)
         if cost and cost > 0 then
-            Line(tip, "Bid on it", "the AH charges " .. Money(cost) .. " to cancel it" .. GREY .. "  (Cancel asks once more)|r")
+            Line(tip, "Bid on it", "the AH charges " .. Money(cost) .. " to cancel it" .. GREY .. "  (the ban icon asks once more)|r")
         end
         if not row.read then
             tip:AddLine(GREY .. "Posted since the last read of your auctions: it can be cancelled once the AH lists it, a moment later at the AH.|r", 1, 1, 1, true)
         end
-    elseif row.state ~= "sold" then
+    elseif row.state == "exp" then
         local deposit = DepositOf(row)
-        if deposit then Line(tip, "Deposit", Money(deposit) .. GREY .. "  lost if it expires or you cancel it|r") end
+        if deposit then Line(tip, "Deposit", Money(deposit) .. GREY .. "  not returned|r") end
     end
 end
 
@@ -893,13 +893,13 @@ end
 function FM.AuctionsHints(tip, row)
     local r, g, b = 0.4, 0.75, 1
     tip:AddLine("Click: search at the AH", r, g, b, true)
-    if row.state == "run" then tip:AddLine("Cancel (its button): cancel it at the AH", r, g, b, true) end
+    if row.state == "run" then tip:AddLine("Ban icon: cancel it at the AH", r, g, b, true) end
     tip:AddLine("Shift+click: link to chat", r, g, b, true)
     tip:AddLine("Alt+click: make this tooltip sticky", r, g, b, true)
     tip:AddLine("Right-click: menu", r, g, b, true)
 end
 
--- The footer's note: what runs, what is undercut, sold and pending, and how old the data is
+-- The footer's note: what runs, what is undercut, sold and expired, and how old the data is
 function FM.AuctionsFooterNote(short)
     local info = S.info
     if not info then return "" end
@@ -907,15 +907,11 @@ function FM.AuctionsFooterNote(short)
     local parts = {}
     parts[#parts + 1] = string_format("%d running", info.running) ..
         (short and "" or string_format(" (%s units, %s)", FM.FormatCount(info.units), FM.FormatMoney(info.value)))
-    if info.undercut > 0 then
-        -- of them the ones Cancel next undercut takes (FRV-51)
-        parts[#parts + 1] = info.undercut .. " undercut" .. ((info.slow > 0 and not short)
-            and string_format(" (%d too slow to sell in time)", info.slow) or "")
-    end
+    if info.undercut > 0 then parts[#parts + 1] = info.undercut .. " undercut" end
     if info.sold > 0 then
-        parts[#parts + 1] = info.sold .. " sold" .. (short and "" or (", " .. FM.FormatMoney(info.soldMoney) .. " on its way"))
+        parts[#parts + 1] = info.sold .. " sold" .. (short and "" or (" (" .. FM.FormatMoney(info.soldMoney) .. ")"))
     end
-    if info.pending > 0 and not short then parts[#parts + 1] = info.pending .. " to be told by mail" end
+    if info.expired > 0 then parts[#parts + 1] = info.expired .. " expired" end
     if info.readT then parts[#parts + 1] = "read " .. FM.FormatAge(now - info.readT) .. " ago" end
     if info.viewT and not short then parts[#parts + 1] = (VIEW_NAME[info.viewSource == "api" and "feed" or
         (info.viewSource == "rep" and "other" or "scan")] or "scan") .. " " .. FM.FormatAge(now - info.viewT) .. " ago" end
@@ -926,13 +922,13 @@ function FM.AuctionsEmptyText()
     if not (S.info and S.info.readT) then
         return "No auctions of this character known yet: they are read each time you open the Auction House."
     end
-    return "No auctions of this character: nothing running, nothing ended whose mail waits."
+    return "No auctions of this character: nothing running, nothing sold or expired whose mail waits for you."
 end
 
 -- The tab's own tooltip
 function FM.AuctionsTabTip(owner)
     GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
     GameTooltip:AddLine("Auctions")
-    GameTooltip:AddLine("Your auctions of this character: running ones with how much time they have left and whether someone lists under you, sold ones (green) and those whose mail will tell. Read each time you open the Auction House, with your posts since.", 1, 1, 1, true)
+    GameTooltip:AddLine("Your auctions of this character: running ones with how much time they have left and whether someone lists under you, sold ones (green) until you open your mailbox after their money came, expired ones (red) until you open it. Read each time you open the Auction House, with your posts since and what the AH tells you while you are online.", 1, 1, 1, true)
     GameTooltip:Show()
 end

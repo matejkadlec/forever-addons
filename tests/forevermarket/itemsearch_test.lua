@@ -126,3 +126,30 @@ H.test("old item search records: the price graph takes others' cheapest only whe
     H.eq(searches, 2, "the exact old search and the new one")
     H.eq(low, 4399, "the lowest price is 43s 99c, not 8s 80c")
 end)
+
+-- FRV-51: the Auctions tab judges an item with "of the ..." variants on your auction's variant only, so a full search
+-- keeps the listings of others per variant (their bonus IDs sorted) and those whose link had no name yet apart
+H.test("item search: the listings of others per \"of the ...\" variant, those whose link was not loaded apart", function()
+    local FM, env = Load()
+    local OWL = "|cff1eff00|Hitem:264043::::::::40::::1:12726:::|h[Heavy Quiver of the Owl]|h|r"
+    local BEAR = "|cff1eff00|Hitem:264043::::::::40::::1:12751:::|h[Heavy Quiver of the Bear]|h|r"
+    local UNREAD = "|cff1eff00|Hitem:264043::::::::40::::1:12751:::|h[]|h|r"
+    local rows = { { 201, 2, 4000, OWL }, { 202, 1, 4200, OWL }, { 203, 3, 3900, BEAR }, { 204, 1, 3800, UNREAD } }
+    local results = {}
+    for i, row in ipairs(rows) do
+        results[i] = { auctionID = row[1], quantity = row[2], buyoutAmount = row[3], itemLink = row[4], owners = { "Seller" .. i },
+            timeLeftSeconds = 7200, containsOwnerItem = false }
+    end
+    env.C_AuctionHouse = {
+        GetNumItemSearchResults = function() return #results end,
+        GetItemSearchResultInfo = function(_, i) return results[i] end,
+        HasFullItemSearchResults = function() return true end,
+    }
+    env.FireEvent("ITEM_SEARCH_RESULTS_UPDATED", { itemID = QUIVER, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 })
+    env.FlushTimers()
+    local live = FM.live[KEY]
+    H.same(live.bonus["12726"], { { 4000, 2 }, { 4200, 1 } }, "the Owls")
+    H.same(live.bonus["12751"], { { 3900, 3 } }, "the Bears")
+    H.same(live.unread, { { 3800, 1 } }, "the one whose link had no name yet")
+    H.eq(live.ladder[1][1], 3800, "the item's ladder still holds them all")
+end)
