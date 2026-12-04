@@ -821,7 +821,8 @@ function TAB_STRIP.Color(groupId)
 end
 
 -- One piece per group (FRV-333): a tab keeps its outer edge only at the group's ends (first: its left one, last: its
--- right one); an inner edge (Left / Right with their Active and Highlight pieces) is set to alpha 0, which stays since
+-- right one, each at the template's own alpha, kept at the first touch: the Highlight pieces are 0.4, review round 2
+-- of PR 127); an inner edge (Left / Right with their Active and Highlight pieces) is set to alpha 0, which stays since
 -- PanelTemplates_SelectTab / DeselectTab only show and hide them, and the tiled middle (Middle, MiddleActive) runs to
 -- the button's edge there, so two tabs of a group meet without a gap. A thin line in the group's color (b.joinLine,
 -- inside the tab, at its left edge) marks where it meets the tab before it. Called by Layout for every tab shown, so a
@@ -829,7 +830,14 @@ end
 function TAB_STRIP.Join(b, first, last)
     local function Edge(keys, on)
         for _, key in ipairs(keys) do
-            if b[key] and b[key].SetAlpha then b[key]:SetAlpha(on and 1 or 0) end
+            local t = b[key]
+            if t and t.SetAlpha then
+                if t.joinAlpha == nil then
+                    local a = t.GetAlpha and t:GetAlpha()
+                    t.joinAlpha = (type(a) == "number" and not FM.IsSecret(a)) and a or 1
+                end
+                t:SetAlpha(on and t.joinAlpha or 0)
+            end
         end
     end
     Edge({ "Left", "LeftActive", "LeftHighlight" }, first)

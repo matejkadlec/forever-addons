@@ -320,10 +320,12 @@ H.test("tabs: Profit's Daily / Weekly / Monthly, the mode shown is lit and stays
     H.same(clicked, { second }, "a click on another switches to it")
 end)
 
--- Stub art of a PanelTabButtonTemplate tab: alpha and anchors recorded, CreateTexture for the join line
-local function Art()
-    local t = { alpha = 1, points = {} }
+-- Stub art of a PanelTabButtonTemplate tab: alpha (the template's: 1, its Highlight pieces 0.4) and anchors recorded,
+-- CreateTexture for the join line
+local function Art(alpha)
+    local t = { alpha = alpha or 1, points = {} }
     function t:SetAlpha(a) self.alpha = a end
+    function t:GetAlpha() return self.alpha end
     function t:ClearAllPoints() self.points = {} end
     function t:SetPoint(point, rel, relPoint) self.points[point] = { rel = rel, relPoint = relPoint } end
     function t:SetSize() end
@@ -334,7 +336,7 @@ end
 local PIECES = { "Left", "Middle", "Right", "LeftActive", "MiddleActive", "RightActive", "LeftHighlight", "RightHighlight" }
 local function WithArt(f)
     for _, tab in ipairs(f.Tabs) do
-        for _, key in ipairs(PIECES) do tab[key] = Art() end
+        for _, key in ipairs(PIECES) do tab[key] = Art(key:find("Highlight", 1, true) and 0.4 or nil) end
         function tab:CreateTexture() return Art() end
     end
     return f
@@ -346,11 +348,12 @@ H.test("tabs: a group's tabs are one piece, inner edges hidden, a line where two
     local f = WithArt(Tabs(env, TODAY, TODAY_GROUPS, 6, 30))
     strip.Layout(f)
     local picks, craft, flip, sell, auctions = f.Tabs[1], f.Tabs[2], f.Tabs[3], f.Tabs[4], f.Tabs[5]
-    H.same({ picks.Left.alpha, picks.LeftActive.alpha, picks.Right.alpha, picks.RightActive.alpha, picks.RightHighlight.alpha },
-        { 1, 1, 0, 0, 0 }, "Picks, the group's first: its left edge only")
+    H.same({ picks.Left.alpha, picks.LeftActive.alpha, picks.LeftHighlight.alpha, picks.Right.alpha, picks.RightActive.alpha,
+        picks.RightHighlight.alpha }, { 1, 1, 0.4, 0, 0, 0 }, "Picks, the group's first: its left edge only, its hover at the template's 0.4")
     H.same({ craft.Left.alpha, craft.Right.alpha, craft.LeftHighlight.alpha, craft.RightActive.alpha }, { 0, 0, 0, 0 },
         "Craft, inside the group: no edge")
-    H.same({ flip.Left.alpha, flip.Right.alpha, flip.RightActive.alpha }, { 0, 1, 1 }, "Flip, the group's last: its right edge only")
+    H.same({ flip.Left.alpha, flip.Right.alpha, flip.RightActive.alpha, flip.RightHighlight.alpha }, { 0, 1, 1, 0.4 },
+        "Flip, the group's last: its right edge only, its hover at 0.4")
     H.same({ sell.Left.alpha, sell.Right.alpha, auctions.Left.alpha, auctions.Right.alpha }, { 1, 0, 0, 1 },
         "the next group starts its own piece")
     -- the tiled middle runs to the button's edge at an inner edge, between the template's pieces at an outer one
@@ -378,5 +381,6 @@ H.test("tabs: a group's tabs are one piece, inner edges hidden, a line where two
     strip.Layout(f)
     f.Tabs[1].hidden = true
     strip.Layout(f)
-    H.same({ f.Tabs[2].Left.alpha, f.Tabs[2].joinLine.shown }, { 1, false }, "its line hidden, its left edge back")
+    H.same({ f.Tabs[2].Left.alpha, f.Tabs[2].LeftHighlight.alpha, f.Tabs[2].joinLine.shown }, { 1, 0.4, false },
+        "its line hidden, its left edge back at the template's alpha (its hover 0.4, not 1)")
 end)
