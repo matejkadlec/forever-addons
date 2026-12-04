@@ -9,7 +9,10 @@
 --     cheapest vendor there and drops one with no vendor there, never an AH flip; the Vendor flips are made once per
 --     pass and place
 --   * the Buy cell reads "N at <price>" for a Vendor flip, "N up to <price>" for an AH flip; there is no Vendor column
---   * Hide outliers hides a Vendor flip listed at over 10x the vendor price
+--   * Hide outliers hides a Vendor flip listed at over 10x the vendor price; its profit per 1g is fenced apart from
+--     the AH flips' (each kind its own Tukey fences, as each tab had until 1.88; review round 1 of PR 127)
+--   * a Vendor flip is bought from its vendor: it is never sent to the sniper (Shift+click, the menu's Snipe), also
+--     as a favorite's best use; an AH flip still is (review round 1 of PR 127)
 --   * the footer says what of the AH flips and of the Vendor flips is hidden, the Vendor flips' "circulated in the last
 --     3 days" note and the place
 -- How the rows look and whether the sizes suit the market is the in-game test's job.
@@ -142,4 +145,31 @@ H.test("vendor flips: the Flip tab's filters, place, Buy cell, outlier rule and 
     end
     H.eq(Plain(buy.text(rows[1])):find("4 at ", 1, true) == 1, true, "a Vendor flip: N at the vendor's price")
     H.eq(Plain(buy.text(AHFlip("900", "under"))):find("3 up to ", 1, true) == 1, true, "an AH flip: N up to its dearest unit")
+end)
+
+H.test("vendor flips: never sent to the sniper, also as a favorite's best use; an AH flip still is", function()
+    local FM = Setup()
+    FM.SnipeKind = function() return "commodity" end
+    local vendor = FM.VendorFlipRow(VendorRow("500"))
+    local ah = AHFlip("900", "under")
+    FM.TableSelectTab("flips")
+    H.eq(FM.TableSnipeTargets(vendor), nil, "a Vendor flip: nothing to snipe")
+    local list = FM.TableSnipeTargets(ah)
+    H.same({ list[1].key, list[1].price, list[1].units }, { "900", 500, 3 }, "an AH flip: its units up to its price")
+    FM.TableSelectTab("favs")
+    H.eq(FM.TableSnipeTargets({ key = "500", src = vendor, use = "flips" }), nil, "a favorite whose best use is a Vendor flip")
+    H.eq(FM.TableSnipeTargets({ key = "900", src = ah, use = "flips" })[1].key, "900", "a favorite whose best use is an AH flip")
+end)
+
+H.test("vendor flips: Hide outliers fences their profit per 1g apart from the AH flips'", function()
+    local FM = Setup()
+    FM.IsExcluded = function() return false end -- trade/Sources.lua's, not loaded here
+    local flips = {}
+    for i = 1, 8 do flips[i] = AHFlip(tostring(900 + i), "under") end -- p1g 4000 each
+    FM.trade = { flips = flips, vendor = { VendorRow("500"), VendorRow("501") } }
+    local vendor = FM.VendorFlipRow(VendorRow("500"))
+    H.eq(vendor.p1g ~= 4000, true, "the fixture: a Vendor flip's profit per 1g is not the AH flips'")
+    local keys = Keys(FM.TableRowsOf("flips", ""))
+    H.eq(#keys, 10, "every row stays: the AH flips' fences (no spread) never hide a Vendor flip")
+    H.eq(keys[1], "500:vendor", "the Vendor flips among them")
 end)

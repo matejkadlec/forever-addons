@@ -4,7 +4,8 @@
 --   * Items' dropdown shows it (no tab of its own: its old id "watch" opens Items with it) and it lists every watch of
 --     this realm and faction, one row each, also of an item you ignored; met watches first, whatever the columns sort
 --     by; the search box narrows it as on the other tabs
---   * its entry in the dropdown counts the watches and the met ones ("Watchlist (3)", "Watchlist (3, 1 met)"); the
+--   * its entry in the dropdown counts the watches and the met ones ("Watchlist (3)", "Watchlist (3, 1 met)"), the
+--     Favorites entry the favorites that are not ignored; the
 --     footer says how many are watched and met and how to add one; the status line when the prices were checked and
 --     from where
 --   * the row menu of every tab has "Watch item price..." after Snipe, "Edit price watch..." for an item with a watch,
@@ -78,6 +79,11 @@ H.test("watchlist: its cells, its entry in Items' dropdown, footer and status li
     H.eq(FM.ItemsListLabel("watch"), "Watchlist (3, 1 met)", "the entry counts the watches and the met ones")
     FM.WatchRemove(LEATHER)
     H.eq(FM.ItemsListLabel("watch"), "Watchlist (2)", "none met: the watches alone")
+    -- Favorites counts the favorites that are not ignored: an ignored one is listed under Ignored only (review round 1
+    -- of PR 127)
+    FM.GetSettings().favorites = { [LEATHER] = true, [CLOTH] = true, [HAT] = true }
+    H.eq(FM.ItemsListLabel("favs"), "Favorites (2)", "the ignored hat left out")
+    H.eq(FM.ItemsListLabel("all"), "All items", "All items has no count")
     H.eq(Plain(FM.TableFooterText(2, false, "watch")),
         "2 watched  ·  0 met  ·  right-click any row on any tab > Watch item price...  ·  hold Shift over the search box and the dropdown for their tips",
         "the footer")

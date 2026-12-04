@@ -993,10 +993,14 @@ end
 -- listed at over 10x the vendor price (anyone can buy them cheaply, such listings hardly sell)
 local VENDOR_MARKUP_MAX = 10
 
-local function Fences(rows)
+-- kind: nil = every row; on Flip "vendor" its Vendor flips, "ah" its AH flips, each fenced apart (FRV-327, review
+-- round 1 of PR 127: their profit per 1g differs by far, and the Vendor tab fenced its own rows until 1.88)
+local function Fences(rows, kind)
     local values = {}
     for _, r in ipairs(rows) do
-        if type(r.p1g) == "number" then values[#values + 1] = r.p1g end
+        if type(r.p1g) == "number" and (kind == nil or (r.kind == "vendor") == (kind == "vendor")) then
+            values[#values + 1] = r.p1g
+        end
     end
     if #values < 8 then return nil end
     table_sort(values)
@@ -1125,8 +1129,13 @@ local function BuildRows(tab, lookup)
     local out = {}
     local hideOutliers = s.tableNoOutliers and not tab.picks and not tab.farm and not tab.favs and not tab.learn
         and not tab.upgrades and not tab.sell and not tab.watch and not tab.auctions -- an upgrade has no profit per 1g, the Sell tab lists all you hold, Auctions all you list
-    local lo, hi
-    if hideOutliers then lo, hi = Fences(source) end
+    local lo, hi, vlo, vhi
+    if hideOutliers and tab.id == "flips" then
+        lo, hi = Fences(source, "ah")
+        vlo, vhi = Fences(source, "vendor")
+    elseif hideOutliers then
+        lo, hi = Fences(source)
+    end
     if not lookup then view.outliers = 0 end
     -- recipes still to learn: the tab's filters (FRV-89) set how far above your skill and your character level they
     -- may go (FRV-91); Picks applies its filters in its plan (trade/Picks.lua)
@@ -1139,7 +1148,9 @@ local function BuildRows(tab, lookup)
     local noDip = tab.id == "flips" and FM.TableFilters("flips").noDip == true
     for _, row in ipairs(source) do
         local keep = true
-        if hideOutliers and IsOutlier(row, tab, lo, hi) then
+        local rlo, rhi = lo, hi
+        if row.kind == "vendor" and tab.id == "flips" then rlo, rhi = vlo, vhi end -- a Vendor flip: its own kind's fences
+        if hideOutliers and IsOutlier(row, tab, rlo, rhi) then
             keep = false
             if not lookup then view.outliers = view.outliers + 1 end
         end
@@ -1874,7 +1885,8 @@ local function SnipeTargets(row, mode)
         end
     elseif tab.crafts or tab.learn then
         add(row.mainKey, row.maxMat)
-    elseif tab.id == "flips" then
+    elseif tab.id == "flips" and row.kind ~= "vendor" then
+        -- an AH flip; a Vendor flip (FRV-327) is bought from its vendor, never sniped on the AH
         add(row.key, row.top, row.units)
     end
     if not list[1] then

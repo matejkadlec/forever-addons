@@ -1641,7 +1641,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     name, stays clickable and is no Flip pick; from 15 minutes on a line above the header says it for the whole tab
     ("Prices are 25m old (from 18:52): Underpriced and Buy-out rows grey, ...", `FLIP_STALE`)
   * The actions stay: a click searches the item at the AH, Shift+click snipes the buy at its "up to" price
-    (`FM.SnipeFromTable`), Alt+click the sticky tooltip, the right-click menu
+    (`FM.SnipeFromTable`), Alt+click the sticky tooltip, the right-click menu. A Vendor flip is bought from its vendor:
+    nothing of it is sniped (Shift+click links it, the menu has no Snipe), also where it is a favorite's best use
   **An item vendors sell is never an AH flip** (1.63, FRV-233; the report: Balanced Throwing Dagger as pick #1, "Buy 3
   up to 12s > list at 22s"): a vendor supplies it, usually cheaper and without limit, which is the Vendor flips' and
   the vendor picks' business, and the vendor's price caps what buyers pay on the AH. An item a vendor sells without a
@@ -1800,7 +1801,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   tooltips and Auctionator's prices go on, and the sniper's items and budgets are kept, so a part turned on again works
   at once with current data. The login line names a part that is off.
 * Outliers (settings, Marketplace tab, on by default, `tableNoOutliers`) hides rows whose PPG is beyond 3x the
-  interquartile range of the tab, and vendor items listed at over 10x the vendor price. "Min. profit per item (Craft,
+  interquartile range of the tab (on Flip its AH flips and its Vendor flips each against their own kind, 1.89.1), and vendor items listed at over 10x the vendor price. "Min. profit per item (Craft,
   Flip)" (`tableMinProfit`, in copper; "Market table: ..." until 1.41, "Craft, Vendor and Flip tabs: minimum
   profit per item" until 1.84, "(Craft, Vendor, Flip)" until 1.88; on Flip by the expected profit per unit bought,
   a Vendor flip's too) hides the rows of those tabs
