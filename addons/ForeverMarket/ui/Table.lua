@@ -1931,6 +1931,10 @@ local function FlipTooltip(row)
         Line(inDip and "Price now" or "Cheap units", Money(now) .. GREY .. string_format("  %d%% under usual%s|r",
             pct(1 - now / row.usual), inDip and "" or string_format(", the wall at %s", FM.FormatMoney(row.wall or 0))))
     end
+    -- a commodity's shallow Dip (FRV-319): what makes it one
+    if row.shallow then
+        Note("A shallow dip: a commodity over 75% of its usual price. Its units up to 82% of usual are bought, only after a day at the usual price and for 5g at most.")
+    end
     -- what stays of others under the list price (FRV-279): none for a Buy-out, a Dip's depth with its hours of buyers
     if row.kind == "buyout" then
         Line("Under your price", string_format("none of others: all %s are bought", Count(row.units)))
@@ -1941,9 +1945,11 @@ local function FlipTooltip(row)
     Line("Buyers", string_format("%s a day; one listing sells %s", Count(row.buyers or 0), Count(row.batch or 0)))
     Line("Listed", string_format("%s by others; 2 days of buyers are %s", Count(row.listed or 0), Count(2 * (row.buyers or 0))))
     local bt = FM.FLIP.BACKTEST[row.kind] and FM.FLIP.BACKTEST[row.kind][kind]
+    if row.shallow then bt = FM.FLIP.BACKTEST.shallow[kind] end -- a shallow Dip's own line (FRV-319)
     if bt then
         Header("Backtest")
-        Line(string_format("%s, %s", row.strategy, kind == "commodity" and "commodities" or "items"), string_format(
+        Line(string_format("%s, %s", row.shallow and "Dip over 75% of usual" or row.strategy,
+            kind == "commodity" and "commodities" or "items"), string_format(
             "%d%% of the rows gained, %+d%% on the gold; strict count %d%%, %+d%%", bt[1], bt[2], bt[3], bt[4]))
     end
     Header("Market")

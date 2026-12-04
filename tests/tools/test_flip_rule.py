@@ -205,5 +205,86 @@ class FlipBacktestTest(unittest.TestCase):
         self.assertIsNone(s.strict_new(T0 + 50 * HOUR, 2, 999, 1000, 0))
 
 
+class FlipGuardsTest(unittest.TestCase):
+    """FRV-310, FRV-311: the gates of a dear item's Dip in the tool's own parts (the rule's cases are in the shared
+    file), and the variants of a commodity's shallow Dip (FRV-319) that `flips` measures"""
+
+    LADDER = [(65000, 3), (66000, 12), (100000, 20)]   # 65% of 10g; 15 units under the target: no Buy-out
+
+    def item(self, day, newest):
+        """an item at 10g for 4 days, 30 listed, its last 24 hourly records at `day` and the newest one at `newest`"""
+        recs = [record(T0 + k * HOUR, min=100000, median=100000, qty=30) for k in range(96)]
+        recs += [record(T0 + (96 + k) * HOUR, min=day, median=day, qty=30) for k in range(23)]
+        recs.append(record(T0 + 119 * HOUR, min=newest, median=newest, qty=30))
+        s = series(recs)
+        return dict(s.signals(len(recs) - 1), floor=100)
+
+    def test_slide_guard_reads_the_day_before_the_newest_record(self):
+        # the last day at 9g, the newest record the dip itself: the 23 records before it tell the slide (90% of usual)
+        st = self.item(90000, 65000)
+        self.assertEqual((st["u72"], st["u8d"], st["med24"], st["fresh"]), (100000, 100000, 90000, True))
+        self.assertEqual(fa.flip_rule(self.LADDER, st)[:2], (None, "under usual for a day: a slide, not a dip"))
+        # the day at 10g and only the newest record down: the dip does not count as its own slide
+        st = self.item(100000, 65000)
+        self.assertEqual(st["med24"], 100000)
+        row = fa.flip_rule(self.LADDER, st)[0]
+        self.assertEqual((row["kind"], row["units"], row["sell"]), ("dip", 4, 95000))
+        # a single record has no day before it: no guard, FM.FlipSignals says the same (nil)
+        one = series([record(T0)])
+        self.assertIsNone(one.signals(0)["med24"])
+
+    def test_shallow_dip_variants(self):
+        # the guards table's variants of a commodity's shallow Dip (FRV-319; the rule's cases are in the shared file):
+        # a commodity at 82% of its 2g, 300 buyers a day, one batch of 6 at 1g 64s is 9g 84s
+        st = {"commodity": True, "u72": 20000, "buyers": 300, "listed72": 150, "swing": 0.3, "fresh": True,
+              "med24": 20000}
+        ladder = [(16400, 10), (16600, 40), (20000, 100)]
+        self.assertEqual(fa.flip_rule(ladder, dict(st))[:2], (None, "a shallow dip: a buy over 5g"))
+        # a lot of any gold
+        row = fa.flip_rule(ladder, dict(st), c=dict(fa.FLIP, SHALLOW_COST=None))[0]
+        self.assertEqual((row["kind"], row["units"], row["cost"], row["shallow"]), ("dip", 6, 98400, True))
+        # without the shallow Dip (the line at the dip line: the rule until 1.91) it is no dip
+        self.assertEqual(fa.flip_rule(ladder, dict(st), c=dict(fa.FLIP, SHALLOW=fa.FLIP["DIP"]))[:2],
+                         (None, "no cheap units under a wall"))
+        # bought with the margin: units over 75.2% of usual (95% x 0.95 / 1.20) are no buy
+        self.assertAlmostEqual(fa.FLIP_MARGIN_BUY, 0.752083, places=6)
+        margin = dict(fa.FLIP, SHALLOW_BUY=fa.FLIP_MARGIN_BUY)
+        self.assertEqual(fa.flip_rule(ladder, dict(st), c=margin)[:2],
+                         (None, "a shallow dip: no unit at 82% of the usual price or under"))
+        # a dip under the rule's own line is the rule's Dip either way, with the margin's units
+        deep = [(14000, 60), (20000, 100)]
+        plain = fa.flip_rule(deep, dict(st))[0]
+        none = fa.flip_rule(deep, dict(st), c=dict(fa.FLIP, SHALLOW=fa.FLIP["DIP"]))[0]
+        self.assertEqual((plain["kind"], plain["units"], plain["cost"], plain["shallow"]), ("dip", 6, 84000, None))
+        self.assertEqual((none["units"], none["cost"], none["shallow"]), (6, 84000, None))
+        # the hourly records run the Dip alone: a shallow one too; without the Dip there is none
+        st1 = dict(st, u72=10000, med24=10000)
+        cheap = [(8200, 10), (8300, 40), (10000, 100)]
+        self.assertEqual(fa.flip_rule(cheap, dict(st1), strategies=("dip",))[0]["shallow"], True)
+        self.assertEqual(fa.flip_rule(cheap, dict(st1), strategies=("under", "buyout"))[:2],
+                         (None, "no cheap units under a wall"))
+
+    def test_halves_and_bootstrap(self):
+        def row(key, t, cost, gold):
+            return {"key": key, "t": t, "cost": cost, "after": {"g_strict": gold}}
+        rows = [row("a", 10, 100, 10), row("a", 20, 100, 10), row("b", 30, 100, -10), row("c", 40, 100, None),
+                {"key": "d", "t": 50, "cost": 100}]
+        # the split: the median time of the rows with a strict count; of the hourly Dips where the ladders have none
+        self.assertEqual(fa._flip_split(rows, []), 20)
+        self.assertEqual(fa._flip_split([], rows[:2]), 15)
+        self.assertIsNone(fa._flip_split([rows[3]], []))
+        # the bootstrap draws items: a (+20 on 200) and b (-10 on 100); both a: +10%, a and b: +3%, both b: -10%
+        share, lo, hi = fa._flip_boot(rows, draws=2000)
+        self.assertAlmostEqual(share, 0.75, delta=0.03)
+        self.assertAlmostEqual(lo, -0.10)
+        self.assertAlmostEqual(hi, 0.10)
+        self.assertEqual(fa._flip_boot(rows, draws=2000), (share, lo, hi), "the same seed: the same draws")
+        self.assertIsNone(fa._flip_boot(rows[3:]))
+        # a table line: rows with a strict count, gold in, strict gold, the halves (rows), the draws
+        cells = fa._flip_guard_cells(rows, 20)
+        self.assertEqual(cells[:4], [3, "3s 00c", "10c (+3%)", "+10% (2) / -10% (1)"])
+        self.assertEqual(fa._flip_guard_cells(rows[3:], 20)[0], 0)
+
+
 if __name__ == "__main__":
     unittest.main()
