@@ -60,9 +60,10 @@ local addonName, FM = ...
 -- (TracedNow). The rest of the limit is yours (a number set in the window, or units of an item sniped before a pick
 -- came). The same pick of the same plan again adds nothing; a newer plan (FM.SnipeFollowPlan after every new plan, or
 -- Shift+click on the pick) gives each traced pick that is in it the units its plan buys now, but the picks of an item
--- together never more than tracedMax (Capped): a purchase comes by mail ("Auction won", docs/forever-api-notes.md)
--- and a plan counts only your bags and bank, so until you take the mail out it asks for those units again (review
--- rounds 1 to 3). A pick at n = 0 bought all it may and stays traced while its plan still asks for the item. A pick
+-- together never more than tracedMax (Capped): a purchase comes by mail ("Auction won", docs/forever-api-notes.md);
+-- before FRV-309 a plan counted only your bags and bank, so until you took the mail out it asked for those units
+-- again (review rounds 1 to 3). Now a plan holds what waits in your mail (FM.InMail), the cap stays as the guard
+-- for a purchase the mailbox reading has not caught up with. A pick at n = 0 bought all it may and stays traced while its plan still asks for the item. A pick
 -- in the plan that no longer buys the item needs none; one the plan does not show (another filter, a profession you
 -- look at) stays as it was. The limit is then Bought now + your part + the picks' units; more than that comes from
 -- Shift+right-click. A number set by hand, a reset or the item added to the list again drops the trace.

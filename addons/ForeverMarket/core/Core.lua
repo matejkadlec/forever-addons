@@ -725,6 +725,9 @@ FM.FILTER_DEFAULTS = {
     overLevelCap = 5,
     overSkill = true,     -- Over skill level: recipes up to the cap above your skill
     overSkillCap = 10,
+    overRep = false,      -- Over reputation level (Picks, Craft; FRV-325): also recipes whose every way to learn them
+                          -- asks for a standing you do not have; unchecked by default
+    learnOverRep = true,  -- Over reputation level (Learn, FRV-325): the same, checked by default
     noCraft = false,      -- Exclude crafting (Picks, FRV-209): no Craft and sell, Craft and wait or recipe to learn
     noVendor = false,     -- Exclude vendor flips (Picks; the Flip tab's Vendor flip rows since 1.89, FRV-327)
     noFlip = false,       -- Exclude AH flips (Picks, FRV-209; the Flip tab's Underpriced, Buy-out and Dip rows, FRV-327)
@@ -750,6 +753,7 @@ local ALL_TABS = { picks = true, latest = true, learn = true }
 FM.FILTER_TABS = {
     learn = { picks = true, latest = true },
     overLevel = ALL_TABS, overLevelCap = ALL_TABS, overSkill = ALL_TABS, overSkillCap = ALL_TABS,
+    overRep = { picks = true, latest = true }, learnOverRep = { learn = true }, -- FRV-325: Learn's own default
     noCraft = { picks = true }, noVendor = { picks = true, flips = true }, noFlip = { picks = true, flips = true },
     noDip = { picks = true, flips = true },
     noListed = { picks = true }, listedCount = { picks = true }, listedValue = { picks = true },

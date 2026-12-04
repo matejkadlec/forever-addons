@@ -446,7 +446,25 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   from your faction list (`C_Reputation.GetNumFactions`, `GetFactionDataByIndex`; a faction seen this session whose
   header is collapsed now by `GetFactionDataByID`), read again after every `UPDATE_FACTION`, so a reputation gain
   shows without a `/reload`. The vendor route's ", needs reputation" (Learn it) stays only where no line names the
-  faction. Picks does not use it (a recipe to learn is planned as before). Not yet verified in game
+  faction. Not yet verified in game
+* **Over reputation level** (1.90, FRV-325, trade/Sources.lua `FM.RepLocked`, `FM.RouteRepLocked`, `FM.RepMet`,
+  `FM.RepNeedText`): the filters act on that requirement. Each way to learn a recipe asks for the reputation of its own
+  lines (a vendor pattern's saved lines), else of its pattern item's tooltip; a pattern on the AH that is the same item
+  as such a vendor's asks the same (the requirement is the item's own line: the game lets nobody learn it below that
+  standing), a trainer asks for none, and one not known yet (the pattern item not loaded) counts as none. A recipe
+  still to learn is **over the reputation level** when every known way asks for a standing you do not have: Might of
+  the Timbermaw, Meilosh's pattern, needs Honored with Timbermaw Hold, and a Friendly character is below it. A recipe
+  with another way (another vendor, a pattern on the AH whose own tooltip asks for none) is not: it is learned that
+  way, and Picks plans it there, Craft's cost and Learn's Where to get take it (a way your standing allows beats one
+  it does not). The filter (Filters below): unchecked by default on Picks and Craft (such a recipe is no pick, "needs
+  Honored with Timbermaw Hold (you are Friendly)", and not in Craft), checked by default on Learn (listed).
+  Wherever such a way shows, its requirement is red: Learn's Where to get ("Meilosh, Felwood, needs Honored with
+  Timbermaw Hold (you are Friendly)"), the row tooltip's way to learn it (Learn it), and a pick's "Reputation" line
+  when Picks plans it with the option checked; the line under the name above is red by the same rule (met only when
+  your list holds the faction at that standing or above). A new standing (the list read again a second after
+  `UPDATE_FACTION`, at most once every 10 s; a gain inside the same standing changes nothing) makes an automatic pass,
+  like a skill-up: reaching Honored brings the recipe back without a `/reload`, a held plan stays held. Not yet
+  verified in game
 * Skill-up colors (1.80, FRV-291, `trade/SkillUp.lua`): a recipe's color at your skill now, as the profession window
   colors it: **Orange** (every craft a skill-up) below its yellow point, **Yellow** (usually) from it, **Green**
   (sometimes) from halfway to gray, **Gray** (never) from its gray point; a recipe still to learn that every known way
@@ -607,7 +625,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   shows its name grey, a blue "learn" and what learning it costs next to it (1.18; 1.13 to 1.17 a "Recipe cost"
   column, empty for every learned recipe); sorting by that cost is on the Learn tab.
   Recipes still to learn follow the tab's filters (Filters below): "Include not learned recipes", "Over skill level",
-  "Over character level". **Is profitable** (1.80, FRV-291; first in its filters, checked by default): only the
+  "Over character level", "Over reputation level" (unchecked by default: a recipe whose every way needs a standing you
+  do not have is not listed, FRV-325). **Is profitable** (1.80, FRV-291; first in its filters, checked by default): only the
   crafts that earn, at least the settings page's minimum profit per item (until 1.80 that minimum alone made Craft list
   only what earns); unchecked, every craft, losing ones and those without a known profit too, their negative PPH and
   PPG in red (the minus and the numbers; the coin letters keep their colors), so sorted by PPH or PPG the smallest loss
@@ -636,8 +655,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   sort: profit now, then the lowest skill.
   Its filters (Filters below): **Is profitable** first (1.80, FRV-290; unchecked by default, the list until then;
   checked, only the recipes whose craft earns, a PPG of at least 1c at the prices now, and the footer says "every
-  recipe you can still learn whose craft earns"), then "Over skill level" and "Over character level" with their caps,
-  at the top level (the tab holds only recipes still to learn). **Rarities** right of Filters (1.80, FRV-290), as on
+  recipe you can still learn whose craft earns"), then "Over skill level" and "Over character level" with their caps
+  and "Over reputation level" (checked by default: recipes whose every way needs a standing you do not have are listed,
+  their requirement red in Where to get; FRV-325), at the top level (the tab holds only recipes still to learn). **Rarities** right of Filters (1.80, FRV-290), as on
   Craft: by the quality of the item the recipe makes. Hover = the craft tooltip with every route (its skill, and the character level
   it needs, red above yours) and the 7 days; right-click = the menu below (Track leads to the teacher).
   Recipes only a vendor's pattern tells of (1.52, FRV-199, `trade/QuestieVendors.lua`, `trade/Sources.lua`):
@@ -766,6 +786,11 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
         yours, up to **Over character level cap** [5] levels above it; unchecked, a recipe above your level is hidden
       * **Over skill level** [x] (Picks, Craft, Learn; was "Above current skill"): recipes above your skill, up to
         **Over skill level cap** [10] points above it (was "Max. above current skill")
+      * **Over reputation level** (1.90, FRV-325; Picks [ ], Craft [ ], Learn [x], the same words): recipes whose every
+        way to learn them needs a reputation standing you do not have (Over reputation level above); unchecked, Picks
+        does not plan them (the reason names the standing) and Craft and Learn do not list them. Two keys,
+        `overRep` (Picks, Craft) and `learnOverRep` (Learn), as their defaults differ; a set saved before gets them
+        at their defaults
     * **Exclude crafting** [ ] (Picks, 1.56, FRV-209): the plan crafts nothing: no Craft and sell, no Craft and wait,
       no recipe to learn (nor a "Level for" row); the units of a crafted item you hold stay a Stock pick (listing them
       crafts nothing), except with all three exclusions checked; "Also good, but out of scope" follows and the reason names it ("crafting is off (Exclude
@@ -783,8 +808,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
         as with Exclude crafting; vendor and AH flips stay; a change plans again at once. The footer of Picks and Craft
         says "skill up Yellow and up"
       * **Exclude stock for crafting** [ ] (Picks, FRV-90; under Exclude crafting since 1.80, FRV-291): checked, the
-        plan buys every material as if your bags and bank were empty (tools you own still count); unchecked, your
-        materials are used first (Picks below)
+        plan buys every material as if your bags, bank and mail were empty (tools you own still count); unchecked, your
+        materials are used first, also those waiting in your mail (Picks below, FRV-309)
     * **Exclude vendor flips** [ ] (Picks; was "Ignore vendor"; Flip since 1.89, FRV-327): the plan buys nothing from
       vendors to resell; on Flip no Vendor flip row (the footer "vendor flips hidden"; Continent and Zone greyed, their
       tooltip says why)
@@ -965,6 +990,26 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   "30 from your bank (of your 150, pick #1 uses 120)", "none of your 100 (pick #1 uses 100)". No other "list your
   stock" rows (1.9). Your stock = bags and bank slot by slot (`FM.Owned`): what you wear isn't counted, soulbound
   units are used for crafting but never listed (bank: the slots seen while it was open, else the bind type).
+  * Your mail is stock too (1.90, FRV-309, `FM.InMail` in `trade/Sources.lua`): what waits in the logged-in
+    character's mail counts as bags and bank do, the units in its mailbox as last seen (read at every look into it;
+    a cash on delivery mail not until it is paid) plus its AH purchases after that look (the purchase log: they wait
+    in the mail; without any look, the purchases since login). Until 1.89 a purchase was nobody's until you took it
+    out of the mailbox while its gold was already gone, so a plan made again in between (Auto-refresh, Refresh, a deep
+    scan) saw less gold and no material, and shrank or dropped the pick you were buying for (the maintainer's Warbear
+    Woolies, 2026-12-03). Now that plan holds the units and keeps the pick: its Gold is what is left, the bought units
+    are taken from the mailbox. A unit counts once: a purchase made before a look is in its reading, one made after it
+    is on its way until the next look, and a mail taken out leaves the reading while its units enter your bags. The
+    plan uses your bags first, then the bank, then the mail; a material the plan uses only from your mail is a pickup
+    step, "take 90 Warbear Leather from the mailbox" after the use step and before the buy step, never bought again;
+    one partly in your bags reads "use 216 Rugged Leather from your bags, bank and mailbox"; the tooltip's material
+    line names the mailbox on its own ("126 from your bags, 90 in your mailbox"), and "You hold" says where the pick's
+    own units are ("5 in your mailbox"). A change of your mail (a look that finds other mail, a purchase on its way) is
+    a change of what you hold (`FM.stockVersion`, below), seen at the next look at your bags or mailbox; your pools
+    ("you paid", FRV-88) still follow your bags and bank only. The sniper's trace (FRV-143) and the buy step's
+    progress (FRV-104: "buy 31 more", from the purchases since the plan) are unchanged: a plan made again starts its
+    purchases since after the ones it holds, so nothing counts twice. What does not count the mail: the Craft tab
+    (it counts no stock), the Sell tab (only what is in your bags can be posted), the row tooltips' "You have" (bags
+    and bank) and the item tooltip's "you paid".
   * The bank (1.35, FRV-98, trade/Sources.lua): while it is open, its slots as read on every item move; closed, the
     client's count (`C_Item.GetItemCount` with - without the bank) when it counts the bank then (some item of the last
     reading shows in it: whether it does on Forever is not verified in game, so it is asked, never assumed), else the
@@ -977,7 +1022,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     reagents, potions used) the look waits for the end of the fight, which counts as one change. With "Auto-refresh"
     on the open table or a sticky window plans again at once (a pass that is running started with the stock
     before: one more is queued behind it), else the table when it opens next; held (Auto-refresh off), the
-    plan stays and Refresh's tooltip says your bags or bank changed. Why the maintainer's pick read "48 from your
+    plan stays and Refresh's tooltip says your bags, bank or mail changed (the mail since 1.90, FRV-309: a look into
+    the mailbox, `MAIL_INBOX_UPDATE`, is looked at the same way). Why the maintainer's pick read "48 from your
     bank, AH 136" with 200+ Heavy Leather in the bank (2026-11-22): the plan was held and had been made with the stock of its
     moment (until 1.34 nothing planned again for a change of your bags or bank, held or not), and the number fits an
     earlier pick that used the rest (another Heavy Leather craft of the saved craft log takes 5 each: with 203 held, 31
@@ -1158,7 +1204,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     the name), Expected 8h, Expected 24h, PPG and a cut off Plan column.
   * The second line of a pick: its steps in order, ">" between them (`pick.steps`): learn (where, price) > use (your
     own materials, the most first: "use 9 Heavy Leather from your bags (+1 more)", bags, bank or both; 1.29, FRV-90;
-    the tooltip's material lines say "9 from your bags" each) > buy (the main purchase: how many, what, up to which
+    the tooltip's material lines say "9 from your bags" each; the mail too since 1.90, FRV-309: "from your bags, bank
+    and mailbox") > take (FRV-309: the materials that wait only in your mail, "take 90 Warbear Leather from the
+    mailbox (+1 more)") > buy (the main purchase: how many, what, up to which
     AH price or at which vendor; the other purchases and tools counted as "(+n more)", the tooltip lists them; only
     what is bought, as Invest and the shopping list) > make (following your crafts since 1.45: "make 31 more", "made 51",
     below) > wait (Craft and wait, Stock, wait: the target price,
@@ -1371,7 +1419,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   * Every filter of the tab is an input of the plan, never a filter of the finished plan (1.17; before, they hid
     picks whose gold stayed reserved): the Picks filters (its own set, and its Rarities since 1.78; "Include not learned recipes"
     off plans without recipes to learn, "Exclude already listed items" leaves out what you list, "Over skill level"
-    and "Over character level" set which recipes to learn are "Level for" information), the profession dropdown
+    and "Over character level" set which recipes to learn are "Level for" information, "Over reputation level"
+    whether a recipe your standing does not allow is planned), the profession dropdown
     limits crafts and recipes only (vendor resells and flips stay), the budget row's Profit leaves out picks that earn
     less per item (the settings panel's minimum profit per item until 1.41), the settings panel's share of C/24h sets
     the room of every pick (1.19). Each change makes a new plan (also while it is held, 1.22), so the ranks run 1..n without
@@ -2723,8 +2772,9 @@ in place of FRV-52's median and 30 / 60 days.
   against the dot before, red when it fell.
 * **Bars** (1.37, FRV-52): the units that left the AH in each period (bought or taken down: Forever hides sellers,
   as C/8h and C/24h count them), grey under the line on a scale of their own (the highest bar a third of the
-  chart's height): a deep or feed record's sold units (field 10) since the scan before, a daily rollup's (field 7);
-  an unchanged record adds none; a period no deep diff measured (no record or rollup with a gap: browse scans alone
+  chart's height): a deep or feed record's sold units (field 10) since the scan before, a daily rollup's (field 7),
+  in Monthly also a monthly rollup's (field 8, 1.90, FRV-317: only a month line begun from 1.90 on, with a measured
+  day; an older one says "not known"); an unchanged record adds none; a period no deep diff measured (no record or rollup with a gap: browse scans alone
   measure nothing) has no bar and says "not known", one whose scans saw none leave has none either. The hover says "Left the AH 50 for 48s 10c" (their listed value, fields 12 and 8).
 * **The price watch** (1.82, FRV-148, `WatchRefs`): the item's watch as dotted pink lines labeled under their right
   end, "Watch: drops to 80s", "Watch: rises to 1g 8s"; Changes by as two faint ones labeled at their left end, at its
@@ -3129,8 +3179,9 @@ per purchase.
     together never more than they were sent with less what was bought for them (`Capped`, review rounds 1 to 3; one
     ceiling for the item, `tracedMax`, so a plan that once asked less does not lower it for good and picks cut
     unevenly never raise it): the sniper's
-    purchases come by mail ("Auction won") and a plan counts only your bags and bank, so until you take the mail out it
-    asks for those units again. One pick may get more than before where another needs less; more than the picks were
+    purchases come by mail ("Auction won"), and until 1.90 a plan counted only your bags and bank, so until you took
+    the mail out it asked for those units again; since FRV-309 it holds what waits in your mail and asks for fewer,
+    and the ceiling stays as the guard. One pick may get more than before where another needs less; more than the picks were
     sent with comes only from Shift+right-click. A pick that bought all it may stays traced at 0 while its plan still
     asks for the item ("all bought" in the tooltips), so a later Shift+click of it adds nothing either. A traced pick in the plan that no longer buys the item at the AH needs none; one the plan
     does not show (a filter or profession you only look at) stays as it was ("(older plan)"). The item's limit is then
@@ -3234,10 +3285,16 @@ Picks skip).
 * `items[key].r` daily rollups `D<day>,n,nMin,minMin,sumMin,sumQty,sold,soldVal,amb,gap[,nOth,minOth,sumOth]`
   (older than 72h, kept 60 days); nOth, minOth, sumOth (1.26) = others' cheapest per record (your auctions left out),
   written only on a day where yours made them differ from nMin, minMin, sumMin; without them those count
-* `items[key].m` monthly rollups `M<month>,days,sumDay,low,scans,n,sumQty` (1.26): the daily rollups older than 60
-  days of one month (month = months since January 2026, UTC): days with a price of others, the sum of those days'
-  average price of others, their lowest, the records with a price of others, all records and their units; kept while
-  the month's last day is within a year
+* `items[key].m` monthly rollups `M<month>,days,sumDay,low,scans,n,sumQty[,sold,soldVal,soldDays]` (1.26): the daily
+  rollups older than 60 days of one month (month = months since January 2026, UTC): days with a price of others, the
+  sum of those days' average price of others, their lowest, the records with a price of others, all records and their
+  units; kept while the month's last day is within a year. sold, soldVal, soldDays (1.90, FRV-317: the demand older
+  than 60 days, dropped before) = the folded days' units that left the AH and their listed value (the daily rollups'
+  fields 7 and 8, summed over every folded day) and the folded days whose departures a deep diff measured (gap,
+  field 10, above 0). A month line begun from 1.90 on always has them; a line begun before had days folded without
+  them, so it never gets them, also for the days folded into it later. Without them, or with soldDays 0, the month's
+  demand is not known (never 0): the price graph shows no bar for it, `tools/fm_analyze.py` (`Market.months`, the
+  `item` command's Monthly lines) says "sold not known". No migration: nothing saved before is rewritten
 * `items[key].s` searches `s<t>,kind,full,auctions,ladder,gap,sold,soldVal,reposted,new,othersMin` (the diff's
   fields empty without a diff; othersMin = the cheapest unit price of others, 1.26 on)
 * `items[key].a` the auctions of the item's last search, `<t>|<full>|aid:qty:buyout:secondsLeft:owner,...`: buyout

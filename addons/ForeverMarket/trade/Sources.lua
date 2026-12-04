@@ -398,13 +398,107 @@ local function ReadStandings()
         end
     end
 end
-FM.On("UPDATE_FACTION", function() standings = nil end)
+-- Your standings in one text ("Timbermaw Hold=5,..."), to tell a new standing from a gain inside the same one
+local function StandingSignature()
+    local names = {}
+    for name in pairs(standings or {}) do names[#names + 1] = name end
+    table.sort(names)
+    for i, name in ipairs(names) do names[i] = name .. "=" .. tostring(standings[name]) end
+    return table.concat(names, ",") .. (repHidden and ";hidden" or "")
+end
+
+-- A new standing (FRV-325): the recipes "Over reputation level" leaves out come back, or go, without a /reload. A
+-- moment after UPDATE_FACTION the list is read again, and when a standing differs from the one the last check saw (not a
+-- gain inside the same standing: that fires on every kill), an automatic pass like a skill-up's (SkillChanged): the
+-- rows, the plan and the tooltips follow, a held plan stays held. At most one check every REP_GAP seconds
+local REP_SETTLE, REP_GAP = 1, 10
+local repPending, repCheckedAt, repSig = false, nil, nil
+FM.On("UPDATE_FACTION", function()
+    standings = nil
+    if repPending then return end
+    repPending = true
+    local wait, now = REP_SETTLE, GetTime()
+    if repCheckedAt and now - repCheckedAt < REP_GAP then wait = math.max(wait, REP_GAP - (now - repCheckedAt)) end
+    C_Timer.After(wait, function()
+        repPending = false
+        repCheckedAt = GetTime()
+        standings = nil
+        ReadStandings()
+        local sig, before = StandingSignature(), repSig
+        repSig = sig
+        if before == nil or sig == before then return end
+        if FM.trade and not FM.trade.empty and FM.ComputeTrade then FM.ComputeTrade(false) end
+    end)
+end)
 
 -- Your standing with a faction (1 to 8), nil when your list does not have it; and true when a collapsed header of your
 -- Reputation window may hide it
 function FM.FactionStanding(name)
-    if not standings then ReadStandings() end
+    if not standings then
+        ReadStandings()
+        -- the first reading is what the passes until the next change used
+        if repSig == nil then repSig = StandingSignature() end
+    end
     return standings[name], repHidden
+end
+
+-- Where you stand against a reputation asked for ({ faction, standing }): met, your standing (nil when your list does
+-- not have it) and true when a collapsed header may hide it. The one rule of the FRV-246 tooltip line and of "Over
+-- reputation level" (FRV-325): met only when your list holds the faction at the standing asked or above
+function FM.RepMet(rep)
+    local have, hidden = FM.FactionStanding(rep.faction)
+    return (have and have >= rep.standing) and true or false, have, hidden
+end
+
+-- A reputation asked for, as the filter's texts name it: "Honored with Timbermaw Hold (you are Friendly)"
+function FM.RepNeedText(rep)
+    local _, have, hidden = FM.RepMet(rep)
+    local you
+    if have then
+        you = "you are " .. FM.StandingName(have)
+    elseif hidden then
+        you = "your standing is not known: expand every header of your Reputation window"
+    else
+        you = "you have no standing yet"
+    end
+    return FM.StandingName(rep.standing) .. " with " .. tostring(rep.faction) .. " (" .. you .. ")"
+end
+
+-- The reputation one way to learn a recipe asks for (FRV-325): its own saved lines (a vendor pattern's route.repReq),
+-- else the tooltip of the pattern item it names (a vendor's, the AH's); a pattern on the AH that is the same item as a
+-- vendor's whose lines named one asks the same (the requirement is the item's own line). nil for none or not known yet
+-- (nothing guessed: the pattern item not loaded); a trainer asks for none
+local function RouteRep(craft, route)
+    if route.repReq then return route.repReq end
+    local key = route.pattern or (route.kind == "ah" and route.key) or nil
+    if not key then return nil end
+    for _, other in ipairs(craft.learnAll or craft.learn or {}) do
+        if other.repReq and other.pattern == key then return other.repReq end
+    end
+    return PatternRep(key) or nil
+end
+
+-- The reputation a way to learn a recipe asks for when you do not have it, else nil
+function FM.RouteRepLocked(craft, route)
+    if type(craft) ~= "table" or type(route) ~= "table" then return nil end
+    local rep = RouteRep(craft, route)
+    if rep and not FM.RepMet(rep) then return rep end
+    return nil
+end
+
+-- "Over reputation level" (FRV-325): a recipe still to learn whose every known way asks for a standing you do not have
+-- returns the lowest of those requirements ({ faction, standing }); nil when no way is known, or one way asks for none,
+-- for one you have or for one not known yet. A recipe with another way (another vendor, a pattern on the AH whose own
+-- tooltip asks for none) is not over it: it is learned that way
+function FM.RepLocked(craft)
+    if type(craft) ~= "table" or craft.learned ~= false then return nil end
+    local lowest
+    for _, route in ipairs(craft.learnAll or craft.learn or {}) do
+        local rep = FM.RouteRepLocked(craft, route)
+        if not rep then return nil end
+        if not lowest or rep.standing < lowest.standing then lowest = rep end
+    end
+    return lowest
 end
 
 -- Contacts: vendor offers per item and the ways to learn a recipe (trainer / vendor pattern), at any
@@ -1778,16 +1872,107 @@ function FM.StockUnits()
     return units
 end
 
+---------------------------------------------------------------- your mail (FRV-309)
+-- What waits in your mail is yours to a Picks plan, as your bags and bank are: the logged-in character's mailbox as
+-- last seen (scan/Worth.lua reads it at every MAIL_INBOX_UPDATE; cash on delivery mail is not yours until paid and
+-- never counts) plus its AH purchases after that look (the purchase log, trade/Cost.lua: they wait in the mail;
+-- without any reading the purchases since login, as scan/Worth.lua counts them). A mail taken out leaves the reading
+-- at the MAIL_INBOX_UPDATE that comes with it while its units enter your bags, so no unit counts in both; a purchase
+-- counts once, on its way, until a look finds it in the mailbox.
+local MAIL_LIFE = 30 * 86400 -- a purchase older than a mail's life is no longer on its way
+local mailMemo -- the last read and what it was read from
+
+-- { [item ID] = { units in the mailbox reading, units bought since it } }, read again when either changes
+local function MailIndex()
+    local r = FM.R()
+    local char = FM.PlayerName()
+    local text = type(r.mailbox) == "table" and r.mailbox[char] or nil
+    if type(text) ~= "string" then text = nil end
+    local buys = type(r.buys) == "table" and r.buys or nil
+    local n = buys and #buys or 0
+    local last = buys and buys[n] or nil
+    local m = mailMemo
+    if m and m.r == r and m.char == char and m.text == text and m.n == n and m.last == last
+        and m.readAt == FM.mailboxReadAt and m.loginAt == FM.loginAt then
+        return m.units
+    end
+    local units = {}
+    local function add(id, slot, count)
+        local u = units[id]
+        if not u then
+            u = { 0, 0 }
+            units[id] = u
+        end
+        u[slot] = u[slot] + count
+    end
+    local since
+    if text then
+        local stamp, _, list = text:match("^(%w*)|(%w*)|(.*)$")
+        since = FM.Unstamp(stamp)
+        for entry in (list or ""):gmatch("[^,]+") do
+            local id, count = entry:match("^(%w+):(%w+)$")
+            id, count = FM.Dec(id), FM.Dec(count)
+            if id and count and count > 0 then add(id, 1, count) end
+        end
+        -- a reading of this session: the second it was made, not only its minute
+        local exact = FM.mailboxReadAt
+        if since and type(exact) == "number" and exact >= since and exact < since + 60 then since = exact end
+    end
+    since = since or FM.loginAt
+    if type(since) == "number" and buys then
+        local now = FM.Now()
+        -- newest last: the walk ends at the first purchase made before the look
+        for i = n, 1, -1 do
+            local t, key, qty, who = buys[i]:match("^(%d+),([^,]+),(%d+),%d+,?([^,]*)$")
+            t, qty = tonumber(t), tonumber(qty)
+            if not t or t <= since or now - t > MAIL_LIFE then break end
+            local id = FM.ItemIDFromKey(key)
+            -- a line without a character is its writer's (FM.BuyOwner, FRV-230)
+            who = FM.BuyOwner(r, t, who)
+            if id and qty and qty > 0 and (who == char or who == "") then add(id, 2, qty) end
+        end
+    end
+    mailMemo = { r = r, char = char, text = text, n = n, last = last, readAt = FM.mailboxReadAt, loginAt = FM.loginAt,
+        units = units }
+    return units
+end
+
+-- Units of an item waiting in your mail (FRV-309): all (the mailbox as last seen and the AH purchases since), the
+-- sellable ones (bind on pickup and quest items never go to the AH) and of all, the ones the mailbox reading showed
+function FM.InMail(key)
+    local id = FM.ItemIDFromKey(key)
+    if not id then return 0, 0, 0 end
+    local ok, units = pcall(MailIndex)
+    local u = ok and units[id]
+    if not u then return 0, 0, 0 end
+    local all = u[1] + u[2]
+    return all, NeverSellable(id) and 0 or all, u[1]
+end
+
+-- The mail's units in one text, "id:units" in ID order: a look into the mailbox or a purchase on its way changes what
+-- a plan holds (FRV-309)
+local function MailSignature()
+    local units = MailIndex()
+    local ids = {}
+    for id in pairs(units) do ids[#ids + 1] = id end
+    table.sort(ids)
+    local parts = {}
+    for i, id in ipairs(ids) do parts[i] = id .. ":" .. (units[id][1] + units[id][2]) end
+    return table.concat(parts, ",")
+end
+
 ---------------------------------------------------------------- changes of what you hold (FRV-98)
--- FM.stockVersion counts the changes of your bags and bank (what FM.Owned reads): STOCK_SETTLE seconds after the
--- last BAG_UPDATE_DELAYED or bank slot change, their units are compared with the last look, and a change counts
--- once (moving items within your bags does not); in combat the look waits for its end. The plan stores the version
+-- FM.stockVersion counts the changes of your bags and bank (what FM.Owned reads) and of your mail (FM.InMail,
+-- FRV-309): STOCK_SETTLE seconds after the last BAG_UPDATE_DELAYED, bank slot change or MAIL_INBOX_UPDATE, their
+-- units are compared with the last look, and a change counts once (moving items within your bags does not; a
+-- purchase on its way counts at the next look); in combat the look waits for its end. The plan stores the version
 -- it was made with (trade/Calc.lua):
 -- with "Auto-refresh" on (the plan is not held) the open table or a sticky window plans Picks again at once (FM.EnsureTrade,
 -- else when the table opens next); locked, the plan stays and Refresh's tooltip says your bags or bank changed.
 local STOCK_SETTLE = 2
 FM.stockVersion = 0
 local stockSig    -- the units of the last look
+local stockMailSig -- the mail's units at the last look (FRV-309)
 local stockWait = 0 -- counts the events: only the check of the last one runs
 
 -- Your bags' and bank's units in one text: "id:all:free" per item in ID order, bags then bank
@@ -1814,23 +1999,28 @@ end
 function FM.CheckStock()
     local ok, sig = pcall(StockSignature)
     if not ok then return false end
+    -- your mail (FRV-309): a change of it alone moves the plan, never your pools (they follow your bags and bank)
+    local mailOk, mailSig = pcall(MailSignature)
+    local mailMoved = mailOk and mailSig ~= stockMailSig
+    if mailOk then stockMailSig = mailSig end
     if sig == stockSig then
         -- no unit came or left: a bag event at the mailbox or a merchant explains no later rise (trade/Pool.lua)
         if FM.PoolSettled then FM.PoolSettled() end
-        return false
+        if not mailMoved then return false end
+    else
+        stockSig = sig
+        -- your pools follow what you hold (FRV-88, trade/Pool.lua): what came in, at what it cost; what left
+        if FM.PoolUpdate then
+            local done, err = pcall(FM.PoolUpdate)
+            if not done and geterrorhandler then geterrorhandler()(err) end
+        end
+        -- a vendor resell whose amount you set counts the units you bought of it (FRV-188, trade/Picks.lua)
+        if FM.SetPicksStock then
+            local done, err = pcall(FM.SetPicksStock)
+            if not done and geterrorhandler then geterrorhandler()(err) end
+        end
     end
-    stockSig = sig
     FM.stockVersion = FM.stockVersion + 1
-    -- your pools follow what you hold (FRV-88, trade/Pool.lua): what came in, at what it cost; what left
-    if FM.PoolUpdate then
-        local done, err = pcall(FM.PoolUpdate)
-        if not done and geterrorhandler then geterrorhandler()(err) end
-    end
-    -- a vendor resell whose amount you set counts the units you bought of it (FRV-188, trade/Picks.lua)
-    if FM.SetPicksStock then
-        local done, err = pcall(FM.SetPicksStock)
-        if not done and geterrorhandler then geterrorhandler()(err) end
-    end
     local shown = (FM.TableShown and FM.TableShown()) or (FM.StickyShown and FM.StickyShown())
     if FM.trade and not FM.trade.empty and FM.PicksLocked and not FM.PicksLocked() and shown then
         if FM.TradeBusy and FM.TradeBusy() then
@@ -1862,6 +2052,8 @@ local function StockMoved()
 end
 FM.On("BAG_UPDATE_DELAYED", StockMoved)
 FM.On("PLAYERBANKSLOTS_CHANGED", StockMoved)
+-- a look into the mailbox (FRV-309): scan/Worth.lua saves it 1 s after the event, the look comes after that
+FM.On("MAIL_INBOX_UPDATE", StockMoved)
 FM.On("PLAYER_REGEN_ENABLED", function()
     if not stockAfterCombat then return end
     stockAfterCombat = false
