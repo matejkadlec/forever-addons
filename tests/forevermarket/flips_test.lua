@@ -220,6 +220,7 @@ H.test("flip signals: the usual prices, the units listed, the swing and a fresh 
     H.eq(st.listed72, 40, "the units listed")
     H.eq(st.swing, 0, "a steady price")
     H.eq(st.fresh, true, "above 75% of usual within the day")
+    H.eq(st.med24, 10000, "med24: the median robust price of the last 24h's records")
     H.eq(st.records, 60, "60 records")
     -- buyers (the last 72 hours): 3 in an interval of 2h, 36 a day
     H.eq(math.abs(st.buyers - 36) < 1e-9, true, "36 buyers a day: " .. tostring(st.buyers))
@@ -235,6 +236,114 @@ H.test("flip signals: the usual prices, the units listed, the swing and a fresh 
     local st2 = FM.FlipSignals("701", env.clock)
     H.same({ st2.records, st2.u72, st2.listed72 }, { 10, nil, 40 }, "10 records (5 unchanged, as their full one): no usual price yet")
     H.eq(FM.FlipRule({ { 5000, 1 }, { 10000, 5 } }, st2), nil, "and no flip")
+end)
+
+H.test("flip rule: a dear item's Dip reads the last 24 hours of its records: none after a slide (FRV-310)", function()
+    local FM, env = Load()
+    FM.ItemStacks = function() return false end
+    FM.Deposit = function(_, n) return 70 * n end
+    -- An item at 10g for 5 days (records 2h apart, 3 bought in each: 36 buyers a day) whose last 24 hours are at
+    -- `day`, the newest record at `newest`
+    local function Signals(key, day, newest)
+        local list = {}
+        for i = 59, 0, -1 do
+            local price = i == 0 and newest or i < 12 and day or 100000
+            list[#list + 1] = Record(i * 120 + 30, { [2] = price, [3] = 40, [5] = 8, [6] = 20,
+                [7] = 110000, [9] = 120, [10] = 3, [11] = 2, [22] = 3 })
+        end
+        FM.R().items[key] = { d = table.concat(list, ";") }
+        local st = FM.FlipSignals(key, env.clock)
+        st.floor = 1
+        return st
+    end
+    -- now 3 at 6g 50s and 20 at 6g 60s under the 10g: 65% of usual, more units than two listings (no Buy-out)
+    local ladder = { { 65000, 3 }, { 66000, 20 }, { 100000, 30 } }
+    local slide = Signals("710", 90000)
+    H.same({ slide.u72, slide.u8d, slide.med24, slide.fresh }, { 100000, 100000, 90000, true },
+        "the usual price 10g, the last day at 9g: 90% of it")
+    local f, why = FM.FlipRule(ladder, Copy(slide))
+    H.same({ f, why }, { nil, "under usual for a day: a slide, not a dip" }, "a day under 95% of usual: no Dip")
+    -- the price watch's dip (FRV-150) is FM.FlipDip alone: it still tells, with its own line
+    H.eq(FM.FlipDip(ladder, slide, 100000, FM.FLIP.DIP), 65000, "the watch's dip is not the Flip's Dip: still a dip")
+    -- the last day at 9g 60s (96% of usual): the Dip, one batch of 6 (4 hours of the 36 buyers a day)
+    local steady = Signals("711", 96000)
+    H.eq(steady.med24, 96000, "the last day at 96%")
+    local dip, whyNot = FM.FlipRule(ladder, Copy(steady))
+    H.same({ dip and dip.kind, dip and dip.units, dip and dip.sell }, { "dip", 6, 95000 }, "no slide: a Dip, not " .. tostring(whyNot))
+    -- the newest record is the dip itself: the day at 10g and only that record down is no slide, the 11 before it count
+    local own = Signals("713", 100000, 65000)
+    H.same({ own.u72, own.med24 }, { 100000, 100000 }, "the newest record is left out of the day")
+    local ownDip = FM.FlipRule(ladder, Copy(own))
+    H.eq(ownDip and ownDip.kind, "dip", "the dip is not its own slide")
+    -- and a day with no record before the newest one tells nothing: no guard
+    FM.R().items["714"] = { d = Record(30, { [2] = 65000, [3] = 40, [5] = 8 }) }
+    H.eq(FM.FlipSignals("714", env.clock).med24, nil, "one record: no day before it")
+    -- and the same slide of an item at 4g (usual price not over 5g) is none: only a dear item's Dip has the gate
+    local function Cheap(key)
+        local list = {}
+        for i = 59, 0, -1 do
+            list[#list + 1] = Record(i * 120 + 30, { [2] = i < 12 and 36000 or 40000, [3] = 40, [5] = 8, [6] = 20,
+                [7] = 44000, [9] = 120, [10] = 3, [11] = 2, [22] = 3 })
+        end
+        FM.R().items[key] = { d = table.concat(list, ";") }
+        local st = FM.FlipSignals(key, env.clock)
+        st.floor = 1
+        return st
+    end
+    local cheap = FM.FlipRule({ { 26000, 3 }, { 26400, 20 }, { 40000, 30 } }, Cheap("712"))
+    H.same({ cheap and cheap.kind, cheap and cheap.units }, { "dip", 6 }, "an item at 4g after the same slide: a Dip")
+end)
+
+H.test("flip rule: a commodity's shallow Dip reads the day before from its records: none after a slide (FRV-319)", function()
+    local FM, env = Load()
+    FM.ItemStacks = function() return true end
+    FM.Deposit = function(_, n) return 100 * n end
+    -- A commodity at 1g for 5 days (records 2h apart, 150 listed, 25 bought in each: 300 buyers a day, one listing 6)
+    -- whose last 24 hours are at `day` (nil: no record in them), the newest record at 82s
+    local function Signals(key, day)
+        local list = {}
+        for i = 59, 0, -1 do
+            if i == 0 or i >= 12 or day then
+                local price = i == 0 and 8200 or i < 12 and day or 10000
+                list[#list + 1] = Record(i * 120 + 30, { [2] = price, [3] = 150, [5] = 30, [6] = 60,
+                    [7] = 11000, [9] = 120, [10] = 25, [11] = 20, [22] = 25 })
+            end
+        end
+        FM.R().items[key] = { d = table.concat(list, ";") }
+        local st = FM.FlipSignals(key, env.clock)
+        st.floor = 1
+        return st
+    end
+    -- now 10 at 82s and 40 at 83s under the 1g: 82% of usual, over the dip line of 75% and within 87%
+    local ladder = { { 8200, 10 }, { 8300, 40 }, { 10000, 100 } }
+    local steady = Signals("720", 10000)
+    H.same({ steady.commodity, steady.u72, steady.med24, steady.fresh }, { true, 10000, 10000, true },
+        "the usual price 1g, the day before the newest record at it")
+    local f, why = FM.FlipRule(ladder, Copy(steady))
+    H.same({ f and f.kind, f and f.units, f and f.top, f and f.sell, f and f.shallow }, { "dip", 6, 8200, 9500, true },
+        "a shallow Dip: one batch up to 82% of usual, listed at 95%; not " .. tostring(why))
+    -- the price watch's dip (FRV-150) keeps the dip line: 82% of usual is none for it
+    local rp, notDip, now = FM.FlipDip(ladder, steady, 10000, FM.FLIP.DIP)
+    H.eq(rp, nil, "the watch's dip keeps its line of 75%")
+    H.eq(notDip, nil, "and gives no reason above it")
+    H.eq(now, 8200, "the robust price now is its third value")
+    -- the day before at 94s (94% of usual): a slide
+    local slide = Signals("721", 9400)
+    H.eq(slide.med24, 9400, "the day before at 94%")
+    local none, slid = FM.FlipRule(ladder, Copy(slide))
+    H.same({ none, slid }, { nil, "under usual for a day: a slide, not a dip" }, "a day under 95% of usual: no shallow Dip")
+    -- no record in the day before the newest one: nothing tells that it is no slide
+    local blind = Signals("722", nil)
+    H.eq(blind.med24, nil, "no record of the day before")
+    H.eq(blind.u72, 10000, "the usual price still known")
+    local none2, unknown = FM.FlipRule(ladder, Copy(blind))
+    H.same({ none2, unknown }, { nil, "a shallow dip: no price of the day before" }, "the day not known: no shallow Dip")
+    -- an amount you set passes both, the prices hold: 8 of the units up to 82% of usual
+    local set = FM.FlipRule(ladder, Copy(slide), { any = true, maxUnits = 8 })
+    H.same({ set and set.kind, set and set.units, set and set.top }, { "dip", 8, 8200 }, "an amount you set: a shallow Dip of it")
+    -- a dip under the dip line is the rule's Dip as before, after the same slide too (the guard is the shallow dip's)
+    local deep = FM.FlipRule({ { 7000, 60 }, { 10000, 100 } }, Copy(slide))
+    H.same({ deep and deep.kind, deep and deep.units, deep and deep.shallow }, { "dip", 6, nil }, "70% of usual: the Dip")
 end)
 
 H.test("flip signals: the 8 days' price from rollups where no record is left, others' cheapest where they have it", function()

@@ -1234,9 +1234,12 @@ def cmd_craft(m, args):
 # flip per item per 8h as FRV-274 counted (FRV-281); the Dip also on the hourly records (their ladders estimated from
 # the record stats, as FRV-137 did: more rows, no depth). flip_rule and flip_outcome are
 # FM.FlipRule and FM.FlipOutcome rule for rule: tests/tools/test_flip_rule.py holds them to tests/fixtures/
-# flip_cases.txt, which tests/forevermarket/flips_test.lua holds the Lua to.
+# flip_cases.txt, which tests/forevermarket/flips_test.lua holds the Lua to. The Dip of an item over 5g has two more
+# gates since 1.92 (FRV-310, FRV-311, measured in FRV-308), and a commodity has a shallow Dip (FRV-319): the guards
+# table (GUARDS) measures the Dip with and without each, by both halves of the days and a bootstrap over the items.
 
 FLIP = {'MARGIN': 0.20, 'CAP': 1.10, 'WALL_MIN': 0.85, 'WALL_UNITS': 3, 'WALL_SHARE': 0.10, 'DIP': 0.75,
+        'DEAR': 50000, 'DIP_DEAR': 0.70, 'SLIDE': 0.95,   # FRV-310, FRV-311: the Dip of an item over 5g
         'TARGET': 0.95, 'FLOOD': 1.5, 'STOCK_DAYS': 2, 'SWING': 0.60,
         'MIN_BUYERS': {False: 10, True: 100}, 'BATCH': {False: 0.5, True: 0.06}, 'SELLS': {False: 0.75, True: 0.40},
         'MISS': 0.85, 'MIN_USUAL': 20, 'MIN_PROFIT': 100, 'DEPOSIT_SHARE': 0.07,
@@ -1245,7 +1248,12 @@ FLIP = {'MARGIN': 0.20, 'CAP': 1.10, 'WALL_MIN': 0.85, 'WALL_UNITS': 3, 'WALL_SH
                          'far': {'p8': 0.40, 'p24': 0.85, 'p48': 0.95, 'hours': 10}},
                  True: {'near': {'p8': 0.60, 'p24': 0.85, 'p48': 0.93, 'hours': 4},
                         'far': {'p8': 0.20, 'p24': 0.65, 'p48': 0.78, 'hours': 11}}},
-        'MIN_RECORDS': 24}
+        'MIN_RECORDS': 24,
+        # FRV-319: a commodity's shallow Dip: the robust price over DIP and at most SHALLOW x usual, no slide (the 24h
+        # median known and at SLIDE x usual or more), units up to SHALLOW_BUY x usual, one batch of them SHALLOW_COST at
+        # most (None in a variant: any gold)
+        'SHALLOW': 0.87, 'SHALLOW_BUY': 0.82, 'SHALLOW_COST': 50000}
+FLIP_MARGIN_BUY = FLIP['TARGET'] * (1 - AH_CUT) / (1 + FLIP['MARGIN'])   # the Dip's dearest unit x usual by the margin
 FLIP_NAME = {'under': 'Underpriced', 'buyout': 'Buy-out', 'dip': 'Dip'}
 FLIP_BURST_SHARE, FLIP_BURST_KEEP, FLIP_OLD_RECORD = 0.3, 0.15, 0.3   # FM.Buyers (Picks' Demand)
 FLIP_ROUNDS, FLIP_HAIRCUT = 3, 0.5   # the strict count: three 8h listings, what is left then at half its price
@@ -1291,8 +1299,8 @@ def _robust_now(ladder, listed):
 def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip')):
     """FM.FlipRule: (row, why[, the market's Underpriced flip or Buy-out the limits left no buy of]). ladder = [(unit,
     units)] of others cheapest first, st = the signals (commodity, u72, u8d, buyers, listed72, swing, fresh, floor,
-    under, dep8 or deposit(units, price)), lim = {maxUnits, maxCost, any}. strategies: the hourly records have no full
-    ladders, so the backtest runs only the Dip on them (FRV-137 did the same)"""
+    under, med24, dep8 or deposit(units, price)), lim = {maxUnits, maxCost, any}. strategies: the hourly records have
+    no full ladders, so the backtest runs only the Dip on them (FRV-137 did the same)"""
     if not ladder:
         return None, 'nothing listed'
     if not st or st.get('u72') is None:
@@ -1379,7 +1387,9 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
         return None, why
     # the Dip's gates (a Buy-out passes them too): the market itself is under the usual price
     rp = _robust_now(ladder, listed)
-    if rp > c['DIP'] * U:
+    # a commodity's shallow dip (FRV-319): over the dip line and at most SHALLOW of usual
+    shallow = rp > c['DIP'] * U
+    if shallow and not (com and 'dip' in strategies and rp <= c['SHALLOW'] * U):
         return None, why
     if not anyl:
         if not st.get('fresh'):
@@ -1388,12 +1398,16 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
             return None, 'a flood: 1.5 times the usual units listed'
         if st.get('swing') is None or st['swing'] >= c['SWING']:
             return None, 'the price swings too much for a usual price'
+        if shallow and st.get('med24') is None:
+            return None, 'a shallow dip: no price of the day before'
+        if shallow and st['med24'] < c['SLIDE'] * U:
+            return None, 'under usual for a day: a slide, not a dip'
     target = c['TARGET'] * U
     z = int(math.floor(target))
     if z < floor:
         return None, 'the target price is under the lowest price the AH allows'
-    if 'buyout' in strategies:
-        # Buy-out (FRV-279): every unit under the list price bought, listed now
+    if 'buyout' in strategies and not shallow:
+        # Buy-out (FRV-279): every unit under the list price bought, listed now; none in a shallow dip
         most = c['BUYOUT'] * batch
         full = best = None
         units = cost = 0
@@ -1436,8 +1450,15 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
             return None, 'the limits leave no buy-out of the units under the list price', full
     if 'dip' not in strategies:
         return None, why
+    # a dear item's Dip (FRV-310, FRV-311): only a deeper dip, and none after a slide; the Buy-out above keeps the
+    # general line, an amount you set passes
+    if not com and U > c['DEAR'] and not anyl:
+        if rp > c['DIP_DEAR'] * U:
+            return None, 'an item over 5g: a Dip only at 70% of the usual price or under'
+        if st.get('med24') is not None and st['med24'] < c['SLIDE'] * U:
+            return None, 'under usual for a day: a slide, not a dip'
     # the Dip: one batch, behind at most DEPTH_MAX hours of buyers
-    ymax = target * cut / (1 + c['MARGIN'])
+    ymax = c['SHALLOW_BUY'] * U if shallow else target * cut / (1 + c['MARGIN'])
     most = batch
     if lim.get('maxUnits') is not None:
         most = lim['maxUnits'] if anyl else min(batch, lim['maxUnits'])
@@ -1455,10 +1476,21 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
     if units < 1:
         if ladder[0][0] <= ymax and not (under and ladder[0][0] >= under):
             return None, 'the limits leave no buy'
-        return None, 'the dip is not deep enough for the margin'
+        return None, ('a shallow dip: no unit at 82% of the usual price or under' if shallow
+                      else 'the dip is not deep enough for the margin')
     promised = units * z * cut - cost
     if promised < c['MIN_PROFIT']:
         return None, 'profit under 1s'
+    if shallow and c['SHALLOW_COST'] is not None and not anyl:
+        # the market's lot decides (one batch of those units), not the part of it a pick's limits leave
+        lot_units = lot = 0
+        for u, q in ladder:
+            if u > ymax or lot_units >= batch or (under and u >= under):
+                break
+            take = min(q, batch - lot_units)
+            lot_units, lot = lot_units + take, lot + take * u
+        if lot > c['SHALLOW_COST']:
+            return None, 'a shallow dip: a buy over 5g'
     depth = sum(q for u, q in ladder if u < z) - units
     hours = depth / (buyers / 24.0) if buyers > 0 else 0
     if hours > c['DEPTH_MAX'] and not anyl:
@@ -1466,7 +1498,7 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
                       % (depth, int(math.floor(hours))))
     cell = c['WAIT'][com]['near' if hours <= c['DEPTH_NEAR'] else 'far']
     return finish({'kind': 'dip', 'units': units, 'cost': cost, 'top': top, 'sell': z, 'promised': promised, 'rp': rp,
-                   'depth': depth, 'depthHours': hours, 'wait': cell}), None
+                   'depth': depth, 'depthHours': hours, 'wait': cell, 'shallow': shallow or None}), None
 
 
 def flip_robust(rec):
@@ -1597,7 +1629,10 @@ class FlipSeries:
         st['u8d'] = statistics.median(vals) if len(vals) >= 3 else None
         st['today'] = _median(todays)
         st['_U'] = st['u72'] and (min(st['u72'], st['u8d']) if st['u8d'] is not None else st['u72'])
-        st['_max24'] = max((p for p in self.RP[a24:i + 1] if p), default=None)
+        rp24 = [p for p in self.RP[a24:i + 1] if p]
+        st['_max24'] = max(rp24, default=None)
+        # the slide guard of a dear item's Dip (FRV-310): the day before this record, which is the dip itself
+        st['med24'] = _median([p for p in self.RP[a24:i] if p])
         bought = cover = 0.0
         for j in range(a72, i + 1):
             g = self.GAP[j]
@@ -2033,6 +2068,13 @@ SWEEPS = [('MARGIN', 'margin after the cut', [0.10, 0.15, 0.20, 0.25, 0.30], Tru
           ('SWING', 'the swing a Dip allows', [0.4, 0.5, 0.6, 0.8, 1.0], True),
           ('CAP', 'the list price at most x usual', [1.0, 1.05, 1.10, 1.20], False),
           ('DIP', 'the dip line x usual', [0.65, 0.70, 0.75, 0.80], True),
+          ('DEAR', 'a dear item: usual price over', [10000, 20000, 30000, 50000, 100000], True),
+          ('DIP_DEAR', 'a dear item\'s dip line x usual (0.75: none)', [0.65, 0.70, 0.75], True),
+          ('SLIDE', 'no Dip of a dear item, no shallow Dip: 24h median under x usual (0: off)', [0, 0.90, 0.95, 1.0],
+           True),
+          ('SHALLOW', 'a commodity\'s shallow dip up to x usual (0.75: none)', [0.75, 0.80, 0.84, 0.87, 0.90], True),
+          ('SHALLOW_BUY', 'a shallow dip\'s units up to x usual', [0.78, 0.80, 0.82, 0.84], True),
+          ('SHALLOW_COST', 'a shallow dip\'s lot at most', [10000, 20000, 50000, 100000, None], True),
           ('BUYOUT', 'a Buy-out: listings at most', [1, 2, 3], False),
           ('DEPTH_MAX', 'a Dip waits behind hours of buyers', [8, 24, 48], False),
           ('HALF', 'units beyond one listing at x price', [0.5, 0.85], False)]
@@ -2068,8 +2110,73 @@ def _say(text):
         print(textwrap.fill(line, 118) if line else '')
 
 
-def _sweep_value(v):
+def _sweep_value(v, name=None):
+    if name in ('DEAR', 'SHALLOW_COST'):
+        return money(v) if v is not None else 'any gold'
     return '/'.join(str(x) for x in v) if isinstance(v, tuple) else str(v)
+
+
+# The Dip's guards (FRV-310, FRV-311) and the shallow Dip of commodities (FRV-319) as variants of the constants, each
+# measured with both halves of the days and a bootstrap over the items: (the Dip of commodities?, the line, the
+# constants that differ)
+GUARDS = [(False, 'the rule', {}),
+          (False, 'without the slide guard (SLIDE 0)', {'SLIDE': 0}),
+          (False, 'without a dear item\'s dip line (DIP_DEAR = DIP)', {'DIP_DEAR': FLIP['DIP']}),
+          (False, 'without both (the rule until 1.91)', {'SLIDE': 0, 'DIP_DEAR': FLIP['DIP']}),
+          (True, 'the rule (a shallow Dip: up to 87% of usual, bought up to 82%, no slide, the lot up to 5g)', {}),
+          (True, 'without the shallow Dip (the rule until 1.91)', {'SHALLOW': FLIP['DIP']}),
+          (True, 'a shallow Dip\'s lot of any gold', {'SHALLOW_COST': None}),
+          (True, 'a shallow Dip bought with the margin (up to 75% of usual)', {'SHALLOW_BUY': FLIP_MARGIN_BUY})]
+FLIP_DRAWS = 4000   # resamples of the items (FRV-308's bootstrap, seed 7)
+
+
+def _flip_split(rows, dips):
+    """the moment that halves the days: the median time of the rule's rows on the full ladders that have a strict
+    count (where FRV-308 split its halves), of its hourly Dips where there is none; None without either"""
+    for rs in (rows, dips):
+        ts = [r['t'] for r in rs if r.get('after') and r['after'].get('g_strict') is not None]
+        if ts:
+            return statistics.median(ts)
+    return None
+
+
+def _flip_boot(rows, draws=FLIP_DRAWS, seed=7):
+    """how sure the sign of the strict gold is: a bootstrap over the items (an item is drawn with all its rows, `draws`
+    resamples of as many items as there are): the share of the draws with a gain, and the 5% and 95% points of the
+    gain on the gold in; None without a row that has a strict count"""
+    by = {}
+    for r in rows:
+        a = r.get('after')
+        if a and a.get('g_strict') is not None:
+            e = by.setdefault(r['key'], [0, 0.0])
+            e[0] += r['cost']
+            e[1] += a['g_strict']
+    if not by:
+        return None
+    items = [by[k] for k in sorted(by, key=str)]
+    rng = random.Random(seed)
+    res = []
+    for _ in range(draws):
+        pick = [rng.choice(items) for _ in items]
+        cost = sum(e[0] for e in pick)
+        res.append(sum(e[1] for e in pick) / cost if cost else 0.0)
+    res.sort()
+    return sum(1 for x in res if x > 0) / draws, res[int(0.05 * draws)], res[max(0, int(0.95 * draws) - 1)]
+
+
+def _flip_guard_cells(rows, split):
+    """a line of the guards table for one set of rows: those with a strict count, their gold in, the strict gold and
+    its gain, the gain of the first and the second half of the days (rows), the draws with a gain, 90% of the draws"""
+    g, cost, n = _flip_gold(rows)
+    if not n:
+        return [0, '-', '-', '-', '-', '-']
+
+    def half(first):
+        hg, hc, hn = _flip_gold([r for r in rows if (split is None or r['t'] <= split) == first])
+        return '%s (%d)' % (_pct(hg, hc), hn) if hn else '-'
+    share, lo, hi = _flip_boot(rows)
+    return [n, money(cost), '%s (%s)' % (money(g), _pct(g, cost)), '%s / %s' % (half(True), half(False)),
+            '%.0f%%' % (100 * share), '%+.0f%% to %+.0f%%' % (100 * lo, 100 * hi)]
 
 
 def cmd_flips(m, args):
@@ -2107,6 +2214,8 @@ def cmd_flips(m, args):
         for c in (False, True):
             t.append([FLIP_NAME[kind], 'commodities' if c else 'items']
                      + _flip_cell([r for r in rows if r['kind'] == kind and r['c'] == c], len(moments)))
+    # the shallow Dips among the commodities' (FRV-319: over 75% of usual), the numbers of their tooltip's backtest line
+    t.append(['  shallow', 'commodities'] + _flip_cell([r for r in rows if r.get('shallow')], len(moments)))
     for c in (False, True):
         t.append(['all', 'commodities' if c else 'items'] + _flip_cell([r for r in rows if r['c'] == c], len(moments)))
     t.append(['all', ''] + _flip_cell(rows, len(moments)))
@@ -2123,6 +2232,7 @@ def cmd_flips(m, args):
     # ---- the Dip on the hourly records
     t = [['Dip', 'commodities' if c else 'items'] + _flip_cell([r for r in dips if r['c'] == c], span)
          for c in (False, True)]
+    t.append(['  shallow', 'commodities'] + _flip_cell([r for r in dips if r.get('shallow')], span))
     _say('\nThe Dip on the hourly records (their ladders estimated from the record stats: more rows, no depth; one dip '
          'of an item at a time, followed with 56h of records after it)')
     table(t, ['strategy', 'kind', 'rows', 'a day'] + FLIP_CELL_HEAD)
@@ -2152,7 +2262,7 @@ def cmd_flips(m, args):
             for v, g, cost, n, gn, cn, hd in res:
                 marks = [w for w, on in (('rule', v == now), ('best', v == best), ('best (new listings)', v == best_new))
                          if on]
-                t.append([label, _sweep_value(v), ', '.join(marks), n, money(cost), '%s (%s)' % (money(g), _pct(g, cost)),
+                t.append([label, _sweep_value(v, name), ', '.join(marks), n, money(cost), '%s (%s)' % (money(g), _pct(g, cost)),
                           '%s (%s)' % (money(gn), _pct(gn, cn)),
                           '%s (%s), %d rows' % (money(hd[0]), _pct(hd[0], hd[1]), hd[2]) if hd else '-'])
         _say('\nThe constants: each value on the full ladders (all three strategies, one flip per item per 8h; rows '
@@ -2160,6 +2270,33 @@ def cmd_flips(m, args):
              'the constant; best = the most strict gold here')
         table(t, ['constant', 'value', '', 'rows', 'gold in', 'strict: gold', 'strict, new listings',
                   'Dip, hourly records: strict'])
+        # ---- the Dip's guards and the shallow Dip of commodities, each with the halves of the days and a bootstrap
+        split = _flip_split(rows, dips)
+        head = ['the Dip of', 'rows', 'gold in', 'strict: gold', 'first / second half', 'draws with a gain',
+                '90% of the draws']
+        on_ladders, on_hourly = [], []
+        for com, label, change in GUARDS:
+            c = dict(FLIP, **change)
+            what = 'commodities' if com else 'items'
+            for out, rs in ((on_ladders, rows_of(c)), (on_hourly, dips_of(c))):
+                rs = [r for r in rs if r['kind'] == 'dip' and r['c'] == com]
+                out.append(['%s: %s' % (what, label)] + _flip_guard_cells(rs, split))
+                sh = [r for r in rs if r.get('shallow')]
+                if sh:
+                    out.append(['%s:   of them shallow Dips (over 75%% of usual)' % what] + _flip_guard_cells(sh, split))
+                    out.append(['%s:     of those with an Expected profit' % what] + _flip_guard_cells(
+                        [r for r in sh if r['expected'] > 0], split))
+        _say('\nThe Dip\'s guards (FRV-310, FRV-311: a dear item\'s dip line and no Dip of it after a slide) and the '
+             'shallow Dip of commodities (FRV-319), each as the rule with those constants, so a refused row leaves its '
+             'item free for the next one; a shallow Dip without an Expected profit is a row the Flip tab hides and '
+             'Picks leaves (FM.FlipOutcome counts a commodity\'s Dip lower than the strict count does). The Dip rows with the strict count, '
+             'their gain in the first and the second half of the days (split at %s, the median time of the rule\'s '
+             'rows; rows in brackets), and a bootstrap over the items (%d draws): the share of the draws with a gain, '
+             'and the 5%% and 95%% points of the gain on the gold in' % (when(split) if split else '-', FLIP_DRAWS))
+        print('On the full ladders:')
+        table(on_ladders, head)
+        print('On the hourly records:')
+        table(on_hourly, head)
     # ---- the plan log: flip picks against what you did
     realm = dict(m.r)
     book = ListingsBook(realm, minutes_of(m.saved_at))
@@ -3340,10 +3477,11 @@ def main(argv=None):
     p.add_argument('--prof', help='e.g. Leatherworking')
     p.add_argument('--all', action='store_true', help='include recipes you have not learned')
     p.add_argument('--top', type=int, default=25)
-    p = sub.add_parser('flips', help='the Flip rule (FRV-135, FRV-279) measured again on the days saved: rows, '
-                                     'backtest, the Dip by its depth, constants')
+    p = sub.add_parser('flips', help='the Flip rule (FRV-135, FRV-279, FRV-310, FRV-311) measured again on the days '
+                                     'saved: rows, backtest, the Dip by its depth, constants, the Dip\'s guards')
     p.add_argument('--top', type=int, default=30, help='rows of the newest full ladder')
-    p.add_argument('--no-sweeps', dest='no_sweeps', action='store_true', help='leave out the constants (the slow part)')
+    p.add_argument('--no-sweeps', dest='no_sweeps', action='store_true',
+                   help='leave out the constants and the guards (the slow part)')
     p.add_argument('--older', action='append', metavar='PATH',
                    help='an older copy of ForeverMarket.lua: its deep records and its last full ladder (repeatable)')
     p.add_argument('--feed', help="ForeverMarket_Feed's Feed.lua: its list of random suffix items (default: the feed "

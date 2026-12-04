@@ -1623,10 +1623,11 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     picks out of scope follow the same rule. A change of either dropdown plans again (also with the plan held).
     While "Exclude vendor flips" is on in Picks' filters, both stay visible but are
     greyed out and disabled, and their tooltip says why
-* **Flip** (1.73, FRV-135; until 1.10 "AH resell"; the Buy-out and the Dip's depth 1.79, FRV-279): the flips of
+* **Flip** (1.73, FRV-135; until 1.10 "AH resell"; the Buy-out and the Dip's depth 1.79, FRV-279; the Dip of an item
+  over 5g and a commodity's shallow Dip 1.92, FRV-310, FRV-311, FRV-319): the flips of
   **the flip rule** (`FM.FlipRule` in `trade/Calc.lua`, one rule for this tab and for Flip picks), measured and
-  backtested on the saved data in FRV-137 and FRV-274: the Confluence page [ForeverMarket Flip: the strategies and the
-  rule (Underpriced, Buy-out, Dip), with the
+  backtested on the saved data in FRV-137, FRV-274 and FRV-308: the Confluence page [ForeverMarket Flip: the
+  strategies and the rule (Underpriced, Buy-out, Dip), with the
   backtest](https://envelopment.atlassian.net/wiki/spaces/~712020b06cd5a60c92413493fad43098103a66/pages/24641538) has
   every constant with its reason, the backtest and worked examples; `tools/fm_analyze.py flips` measures it again on
   later data (FRV-139). Three strategies, tried in this order; rising prices and buying out a thin market above the
@@ -1668,7 +1669,36 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     depth (`FLIP.WAIT`, measured on 128 dips): up to 8 hours of buyers an item 70% / 85% / 95% within 8h / a day / 2
     days, about 4 hours, a commodity 60% / 85% / 93%, 4 hours; 8 to 24 hours an item 40% / 85% / 95%, 10 hours, a
     commodity 20% / 65% / 78%, 11 hours (until 1.78 the same 5 hours for every Dip, 14 for a commodity with a quarter
-    of its units at the dip price)
+    of its units at the dip price). **An item over 5g** (its usual price over `FLIP.DEAR`; 1.92, FRV-310, FRV-311) is
+    a Dip only with two more gates; a commodity, a cheaper item, and a dear item's Buy-out or Underpriced flip do not
+    have them. Its robust price now is at most 70% of usual (`FLIP.DIP_DEAR`; else "an item over 5g: a Dip only at
+    70% of the usual price or under": from 70 to 76% of usual the dear items' Dips lost 15 to 38% in the backtest).
+    And it comes after no slide: the median robust price of the last 24 hours' records before the newest one (the
+    newest record is the dip itself) is at least 95% of usual (`FLIP.SLIDE`; else "under usual for a day: a slide,
+    not a dip"). The usual price follows a slide days late, so a slid item looks like a dip with its old price as the
+    target, which it does not come back to; an item with no record in that day has no slide. An amount you set in
+    Picks passes both gates, as it passes the market's other gates. Measured in FRV-308 (18.7 days, the strict
+    count): with both the Dip of items went from -39.0g (-12%, 100 rows) to +12.9g (+6%, 93 rows) on the full ladders
+    and from -17.3g (-1%, 516 rows) to +136.4g (+16%, 480 rows) on the hourly records, a gain in 85% and 100% of
+    4,000 resamples of the items; `fm_analyze.py flips` measures both again (its table of the Dip's guards).
+    **A commodity in a shallow dip** (1.92, FRV-319) is a Dip too: its robust price now is over 75% of usual and at
+    most 87% (`FLIP.SHALLOW`), with the same gates (no flood, a price that holds) and three of its own. The day
+    before the newest record is known and was no slide: its median robust price is at least 95% of usual
+    (`FLIP.SLIDE`; else "under usual for a day: a slide, not a dip", or "a shallow dip: no price of the day
+    before"). The units bought are those up to 82% of usual (`FLIP.SHALLOW_BUY`), not only those with the margin at
+    the target, which would be 75% (none: "a shallow dip: no unit at 82% of the usual price or under"). And one
+    listing's worth of them costs 5g at most (`FLIP.SHALLOW_COST`; else "a shallow dip: a buy over 5g": the market's
+    lot counts, not the part a pick's gold would buy). It has no Buy-out; an item at such a price is no dip, and the
+    price watch keeps its line of 75%. An amount you set in Picks passes the slide and the 5g. Measured with
+    `fm_analyze.py flips` on 19.8 days (the strict count): the shallow rows earned +14.6g on 136.5g (+11%, 110 rows)
+    on the full ladders and +56.7g on 499.1g (+11%, 420 rows) on the hourly records, in both halves of the days and
+    in every one of 4,000 resamples of the items; with a lot of any gold +7% and +8%. **Its Profit is lower than
+    that:** the Expected of a commodity's Dip (`FM.FlipOutcome`: 40% of the listing sells at the target, the rest at
+    85% of it) stands far under what the strict count found (all Dips of commodities: Expected +2% of the gold,
+    strict +16%), so a shallow Dip bought near 82% of usual has no Expected profit: the Flip tab's minimum profit
+    per item hides such a row and Picks leaves it. With the default settings you see the shallow rows with cheaper
+    units, about one in seven (16 of the 110, +15% strict; 61 of the 420, +19%); "Min. profit per item" at 0g 0s 0c
+    shows them all. Its row tooltip says that it is a shallow dip and has the backtest line of these rows
   * For all three: the usual price is the lower of the median robust price of the last 72h records (24 records at least)
     and the median of the 8 days before today (a day of records: their median robust price; an older day: its rollup's
     average cheapest of others); a record's robust price is one a single cheap unit cannot move (`FM.FlipRobust`:
@@ -2830,7 +2860,10 @@ Watchlist is a list of the Items tab, in Marketplace above).
       the 8 days before today; an item needs 24 scans for it): the ladder's robust price (where max(2, 2 % of the
       listed) units of others wait: one cheap unit is no dip) at most (100 - N) % of usual, not under 75 % of usual for
       over a day already, no flood, a price that does not swing; the price that counts (Min. units) under it too. At
-      the default 25 % it is what the Flip tab calls a dip (`FLIP.DIP`) for the same item and data. With a usual price
+      the default 25 % it is what the Flip tab calls a dip (`FLIP.DIP`) for the same item and data; the two gates the
+      Flip tab's Dip has more for an item over 5g (1.92, FRV-310, FRV-311: 70% of usual, not after a slide) are that
+      strategy's, a watch does not read them, and a commodity's shallow dip (1.92, FRV-319: over 75% of usual) is no
+      dip for a watch at 25 %. With a usual price
       of 1s and 10 %: 91c is not met, 90c is; it moves with the usual price. The state says "12% above the dip price",
       "no dip: under usual for over a day: a new price, not a dip", or "no usual price yet"
     * **Cheapest of the last N days** (`y`, 1 to 60, default 7; 1 = today): the price is at or under the lowest price of
@@ -3637,8 +3670,8 @@ by mail and how many you sold per day you had it listed (and that as a share of 
 own pace Picks planned with until 1.39 (since 1.40 its batch comes from your proven listings, FRV-103); at the end
 the median share of C/24h you sold, for items sold per auction and for commodities.
 
-`flips` (1.73, FRV-139) measures the Flip rule of FRV-135 and FRV-279 again on the days your saved variables hold, the
-analysis behind its constants (FRV-137, FRV-274; the Confluence page [ForeverMarket Flip: the strategies and the rule
+`flips` (1.73, FRV-139) measures the Flip rule of FRV-135, FRV-279, FRV-310 and FRV-311 again on the days your saved
+variables hold, the analysis behind its constants (FRV-137, FRV-274, FRV-308; the Confluence page [ForeverMarket Flip: the strategies and the rule
 (Underpriced, Buy-out, Dip), with the backtest](https://envelopment.atlassian.net/wiki/spaces/~712020b06cd5a60c92413493fad43098103a66/pages/24641538)).
 `flip_rule` is `FM.FlipRule` rule for rule, held to the same cases by `tests/tools/test_flip_rule.py`
 (`tests/fixtures/flip_cases.txt`). It says which days the records cover and prints (since 1.85.7, FRV-281, as the
@@ -3660,10 +3693,23 @@ analysis FRV-274 measured the rule):
   `DEPTH_MAX` refuses, measured with the gate at 48): back at 95% of usual within 8h / 24h / 48h, the median hours,
   the gold and both strict counts, against the rule's wait cells `FLIP.WAIT`
 - each constant (margin, buyers a day, days of stock, swing, cap, dip line, the Buy-out's listings `BUYOUT`, the
-  Dip's depth `DEPTH_MAX`, the share of the list price beyond one listing `HALF`) with one line per value: the rows on
-  the full ladders, their gold, both strict counts, the Dip on the hourly records where it reads the constant, and the
-  value that earns the most on the data at hand, so a change of the market shows (`--no-sweeps` leaves this slow part
-  out)
+  Dip's depth `DEPTH_MAX`, the share of the list price beyond one listing `HALF`, and since 1.92 a dear item's three:
+  from which usual price it is dear `DEAR`, its dip line `DIP_DEAR` and the slide guard `SLIDE`, and a commodity's
+  shallow Dip's three: its line `SHALLOW`, its units' price `SHALLOW_BUY` and its lot's gold `SHALLOW_COST`) with one
+  line per value: the rows on the full ladders, their gold, both strict counts, the Dip on the hourly records where it reads the
+  constant, and the value that earns the most on the data at hand, so a change of the market shows
+- the Dip's guards (1.92, FRV-310, FRV-311, FRV-319), on the full ladders and on the hourly records: the Dip of
+  items by the rule, without the slide guard, without a dear item's dip line and without both (the rule until 1.91),
+  and the Dip of commodities by the rule, without the **shallow Dip** (the rule until 1.91), with a shallow Dip's
+  lot of any gold and with a shallow Dip bought only with the margin (up to 75% of usual); under a line with shallow
+  Dips, those rows alone, and those of them with an Expected profit (the rows the Flip tab lists with its default
+  minimum profit, and Picks takes). Each line is the rule run with those constants, so a refused row leaves its item
+  free for the next one, and has the rows with the strict count, their gold in, the strict gold, its gain in the
+  first and the second half of the days (split at the median time of the rule's rows) and a bootstrap over the items
+  (4,000 draws, seed 7, an item drawn with all its rows): the share of the draws with a gain and the 5% and 95%
+  points of the gain. A guard is worth keeping when it gains in both halves and in nearly every draw (`--no-sweeps`
+  leaves the constants and the guards, the slow part, out). The two tables of rows above them have a line of the
+  shallow Dips too: its numbers are the backtest line of a shallow Dip's tooltip (`FLIP.BACKTEST.shallow`)
 - the plan log: the flip picks of the plans (their strategy is logged from 1.73) against what you bought of the item
   within 12h (`buys`), listed, and what those listings sold within 8h
 - the newest full ladder's rows (the rule on it, no item busy from the ladders before)

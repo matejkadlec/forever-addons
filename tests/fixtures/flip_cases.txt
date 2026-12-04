@@ -4,14 +4,20 @@
 #   case <name>                  the item of the saved data the case comes from where it has one (FRV-137, no character)
 #   ladder <unit>x<units> ...    the listings of others now, cheapest first
 #   st <name>=<value> ...        the signals (FM.FlipSignals): commodity and fresh 1/0, none = not known; dep8 = the 8h
-#                                deposit of one unit (none: 7% of the list price); floor, under as FM.FlipRule reads
+#                                deposit of one unit (none: 7% of the list price); floor, under as FM.FlipRule reads;
+#                                med24 = the median robust price of the last 24h's records before the newest one
+#                                (left out: not known: no slide for a dear item's Dip, no shallow Dip of a commodity)
 #   lim <name>=<value> ...       what a pick may buy: maxUnits, maxCost, any (1)
 #   expect <name>=<value> ...    the row: kind, units, top, cost, sell (the list price), chance, hours, expected, worst,
 #                                wall, depth (a Dip's units of others under its target); or
 #   none <why>                   no flip, and the rule's reason
 # The first 14 cases are FRV-137's (untracked/frv-137/fixtures.txt, made with its rule.py on the saved data of
 # 2026-11-24); the rest are lines of the rule the handover asked to cover. FRV-279 (the Buy-out, the Dip's depth) changed
-# five of them and added the last seven, made with FRV-274's reference implementation (untracked/frv-274/rule_final.py).
+# five of them and added seven, made with FRV-274's reference implementation (untracked/frv-274/rule_final.py).
+# FRV-310 and FRV-311 (a dear item's Dip: the dip line of 70%, none after a slide) added the cases at the end, each
+# worked out by hand from the rule's lines (written out above the case), and moved the Dark Phantom Cape's usual price.
+# FRV-319 (a commodity's shallow Dip: over 75% and at most 87% of usual) added the cases after them, worked out the
+# same way.
 
 case Deepfury_Bracers
 ladder 65599x1 88999x4
@@ -184,11 +190,19 @@ ladder 11698x1 11699x197 11746x43 11747x1 11748x26 11848x22 11850x1 13356x10 149
 st commodity=1 u72=16100 u8d=none buyers=295 listed72=400 swing=0.3 fresh=1 dep8=none
 none 376 units of others under the target: about 30h of buyers (a Dip waits behind 24h at most)
 
-# Dark Phantom Cape (2026-11-28): 16 units of others under the target against 12 buyers a day
+# Dark Phantom Cape (2026-11-28): 16 units of others under the target against 12 buyers a day. Its usual price is 30s
+# higher here than that day's 8g 90s, so the 6g 40s 98c is under a dear item's dip line (FRV-311: 70% of 9g 20s is
+# 6g 44s) and the depth decides
 case Dark_Phantom_Cape_depth
 ladder 64098x4 69999x6 70000x1 78999x1 79000x6
-st commodity=0 u72=89000 u8d=none buyers=12 listed72=18 swing=0.3 fresh=1 dep8=none floor=100
+st commodity=0 u72=92000 u8d=none buyers=12 listed72=18 swing=0.3 fresh=1 dep8=none floor=100
 none 16 units of others under the target: about 32h of buyers (a Dip waits behind 24h at most)
+
+# FRV-311: the same cape at its real usual price of 8g 90s: its 6g 40s 98c is 72% of it, over a dear item's 70%
+case Dark_Phantom_Cape_dear
+ladder 64098x4 69999x6 70000x1 78999x1 79000x6
+st commodity=0 u72=89000 u8d=none buyers=12 listed72=18 swing=0.3 fresh=1 dep8=none floor=100
+none an item over 5g: a Dip only at 70% of the usual price or under
 
 # a pick whose gold pays for 2 of the 4 units: no part of a Buy-out and no wait behind the rest
 case buyout_limit_gold
@@ -196,3 +210,184 @@ ladder 1100x4
 st commodity=0 u72=2921 u8d=none buyers=14 listed72=8 swing=0.25 fresh=1 dep8=none floor=100
 lim maxCost=2500
 none the limits leave no buy-out of the units under the list price
+
+# ---------------------------------------------------------------- a dear item's Dip (FRV-311: the dip line of 70%)
+# An item with a usual price of 10g and 24 buyers a day: one listing is 4 (half the buyers of 8h), a Buy-out holds 8.
+# 12 units at one price are more than a Buy-out, so the Dip is asked: at 7g 20s (72% of usual) it is over a dear
+# item's line of 70%
+case dear_item_dip_at_72
+ladder 72000x12
+st commodity=0 u72=100000 u8d=none buyers=24 listed72=12 swing=0.3 fresh=1 med24=100000 dep8=none
+none an item over 5g: a Dip only at 70% of the usual price or under
+
+# at 6g 80s (68%) it is a Dip: 4 bought (6g 80s is under 9g 50s x 0.95 / 1.20 = 7g 52s), listed at 95% of usual; the
+# 8 left under it are 8 hours of the 24 buyers a day, the near cell (95%, 4 hours)
+case dear_item_dip_at_68
+ladder 68000x12
+st commodity=0 u72=100000 u8d=none buyers=24 listed72=12 swing=0.3 fresh=1 med24=100000 dep8=none
+expect kind=dip units=4 top=68000 cost=272000 sell=95000 chance=0.95 hours=4 depth=8
+
+# an item at 4g is not dear: at 72% of usual (2g 88s) it stays a Dip, also after a day at 90% of usual
+case cheaper_item_dip_at_72
+ladder 28800x12
+st commodity=0 u72=40000 u8d=none buyers=24 listed72=12 swing=0.3 fresh=1 med24=36000 dep8=none
+expect kind=dip units=4 top=28800 cost=115200 sell=38000 chance=0.95 hours=4 depth=8
+
+# a usual price of exactly 5g is not over 5g: 3g 60s (72%) stays a Dip
+case item_at_5g_dip_at_72
+ladder 36000x12
+st commodity=0 u72=50000 u8d=none buyers=24 listed72=12 swing=0.3 fresh=1 med24=45000 dep8=none
+expect kind=dip units=4 top=36000 cost=144000 sell=47500 chance=0.95 hours=4 depth=8
+
+# a commodity at 10g is never dear: 240 buyers a day, one listing 4 (6% of the buyers of 8h, 4.8); at 72% of usual and
+# after a day at 90% it stays a Dip, the 36 left under it 3.6 hours of buyers (a commodity's near cell: 93%, 4 hours)
+case commodity_dip_at_72
+ladder 72000x40
+st commodity=1 u72=100000 u8d=none buyers=240 listed72=40 swing=0.3 fresh=1 med24=90000 dep8=none
+expect kind=dip units=4 top=72000 cost=288000 sell=95000 chance=0.93 hours=4 depth=36
+
+# the Buy-out keeps the general line of 75%, and no slide stops it: 4 units at 72% of usual are one listing, all bought
+# and listed now at the target. Expected: 4 x (0.75 x 9g 02s 50c + 0.25 x (0.85 x 9g 02s 50c - the deposit 66s 50c))
+# - 28g 80s = 5g 28s 13c; worst (nothing sells in 8h): 4 x 7g 00s 62.5c - 28g 80s = -77s 50c
+case dear_item_buyout_at_72
+ladder 72000x4
+st commodity=0 u72=100000 u8d=none buyers=24 listed72=4 swing=0.3 fresh=1 med24=90000 dep8=none
+expect kind=buyout units=4 top=72000 cost=288000 sell=95000 chance=0.75 hours=0 expected=52813 worst=-7750
+
+# an amount you set (FRV-188) passes the dear item's line as it passes the market's other gates: 2 of the 12 at 72%,
+# the 10 left under the target 10 hours of buyers (the far cell: 95%, 10 hours)
+case dear_item_dip_at_72_set_amount
+ladder 72000x12
+st commodity=0 u72=100000 u8d=none buyers=24 listed72=12 swing=0.3 fresh=1 med24=100000 dep8=none
+lim maxUnits=2 any=1
+expect kind=dip units=2 top=72000 cost=144000 sell=95000 chance=0.95 hours=10 depth=10
+
+# ---------------------------------------------------------------- no Dip of a dear item after a slide (FRV-310)
+# the dear item at 68% of usual, but the median robust price of the last 24 hours is 9g 49s 99c, under 95% of usual:
+# the price slid, the usual price follows days late
+case dear_item_after_slide
+ladder 68000x12
+st commodity=0 u72=100000 u8d=none buyers=24 listed72=12 swing=0.3 fresh=1 med24=94999 dep8=none
+none under usual for a day: a slide, not a dip
+
+# the same with the day's median at 95% of usual: a Dip
+case dear_item_day_at_95
+ladder 68000x12
+st commodity=0 u72=100000 u8d=none buyers=24 listed72=12 swing=0.3 fresh=1 med24=95000 dep8=none
+expect kind=dip units=4 top=68000 cost=272000 sell=95000 chance=0.95 hours=4 depth=8
+
+# an item at 4g after the same slide (the day at 90% of usual) is untouched: the guard is a dear item's
+case cheaper_item_after_slide
+ladder 27200x12
+st commodity=0 u72=40000 u8d=none buyers=24 listed72=12 swing=0.3 fresh=1 med24=36000 dep8=none
+expect kind=dip units=4 top=27200 cost=108800 sell=38000 chance=0.95 hours=4 depth=8
+
+# a commodity at 10g after it is untouched too
+case commodity_after_slide
+ladder 68000x40
+st commodity=1 u72=100000 u8d=none buyers=240 listed72=40 swing=0.3 fresh=1 med24=90000 dep8=none
+expect kind=dip units=4 top=68000 cost=272000 sell=95000 chance=0.93 hours=4 depth=36
+
+# the guard is the Dip's alone: a Buy-out of the dear item after the slide stays (4 x 8g 52s 03c - 27g 20s = 6g 88s
+# 13c expected; worst 4 x 7g 00s 62.5c - 27g 20s = 82s 50c)
+case dear_item_after_slide_buyout
+ladder 68000x4
+st commodity=0 u72=100000 u8d=none buyers=24 listed72=4 swing=0.3 fresh=1 med24=90000 dep8=none
+expect kind=buyout units=4 top=68000 cost=272000 sell=95000 chance=0.75 hours=0 expected=68813 worst=8250
+
+# and so does an Underpriced flip: one unit at 6g under the wall of 10 at 10g, listed 1c under it
+case dear_item_after_slide_underpriced
+ladder 60000x1 100000x10
+st commodity=0 u72=100000 u8d=none buyers=24 listed72=11 swing=0.3 fresh=1 med24=90000 dep8=none
+expect kind=under units=1 top=60000 cost=60000 sell=99999 wall=100000
+
+# an amount you set passes the slide guard as well
+case dear_item_after_slide_set_amount
+ladder 68000x12
+st commodity=0 u72=100000 u8d=none buyers=24 listed72=12 swing=0.3 fresh=1 med24=90000 dep8=none
+lim maxUnits=2 any=1
+expect kind=dip units=2 top=68000 cost=136000 sell=95000 chance=0.95 hours=10 depth=10
+
+# ---------------------------------------------------------------- a commodity's shallow Dip (FRV-319)
+# A commodity with a usual price of 1g and 300 buyers a day: one listing is 6 (6% of the buyers of 8h). 10 at 82s are
+# the robust price (2% of the 150 listed are 3 units): 82% of usual, over the dip line of 75% and within 87%, the day
+# before at the usual price: a shallow Dip, no Buy-out. 6 of the 10 bought (82s is at most 82% of usual), listed at 95s;
+# the 44 left under it are 3.5 hours of buyers (the near cell: 93%, 4 hours). Expected: all sold later 6 x (0.40 x
+# 90s 25c + 0.60 x (0.85 x 90s 25c - the deposit 6s 65c)) - 4g 92s = -23s 17.5c, no way back 6 x (0.85 x 77s 90c -
+# 6s 65c) - 4g 92s = -1g 34s 61c: 0.93 x the first + 0.07 x the second = -30s 98c. A row without an Expected profit:
+# the Flip tab's minimum profit hides it and Picks leaves it
+case commodity_shallow_dip_at_82
+ladder 8200x10 8300x40 10000x100
+st commodity=1 u72=10000 u8d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=10000 dep8=none
+expect kind=dip units=6 top=8200 cost=49200 sell=9500 chance=0.93 hours=4 expected=-3098 worst=-13461 depth=44
+
+# cheaper units and a known deposit of 1s a unit: 6 at 77s, 6 x (36s 10c + 0.60 x 75s 71.25c) - 4g 62s = 27s 16.5c
+# when the price is back, 6 x (0.85 x 73s 15c - 1s) - 4g 62s = -94s 93.5c when it is not: 18s 62c expected
+case commodity_shallow_dip_at_77
+ladder 7700x10 8300x40 10000x100
+st commodity=1 u72=10000 u8d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=10000 dep8=100
+expect kind=dip units=6 top=7700 cost=46200 sell=9500 chance=0.93 hours=4 expected=1862 worst=-9493 depth=44
+
+# after a slide (the day before at 94% of usual) it is none
+case commodity_shallow_dip_after_slide
+ladder 8200x10 8300x40 10000x100
+st commodity=1 u72=10000 u8d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=9400 dep8=none
+none under usual for a day: a slide, not a dip
+
+# and none without a record of the day before: nothing tells that it is no slide
+case commodity_shallow_dip_day_unknown
+ladder 8200x10 8300x40 10000x100
+st commodity=1 u72=10000 u8d=none buyers=300 listed72=150 swing=0.3 fresh=1 dep8=none
+none a shallow dip: no price of the day before
+
+# a commodity at 2g: 6 at 1g 64s are 9g 84s, over 5g
+case commodity_shallow_dip_over_5g
+ladder 16400x10 16600x40 20000x100
+st commodity=1 u72=20000 u8d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=20000 dep8=none
+none a shallow dip: a buy over 5g
+
+# the market's lot decides, not the part a pick's gold pays for: 4g buy 2 of them, and it stays none
+case commodity_shallow_dip_over_5g_pick_gold
+ladder 16400x10 16600x40 20000x100
+st commodity=1 u72=20000 u8d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=20000 dep8=none
+lim maxCost=40000
+none a shallow dip: a buy over 5g
+
+# a pick's gold within a lot of 5g at most buys its part: 2g pay for 2 of the 6 at 82s, 48 stay under the target
+case commodity_shallow_dip_pick_gold
+ladder 8200x10 8300x40 10000x100
+st commodity=1 u72=10000 u8d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=10000 dep8=none
+lim maxCost=20000
+expect kind=dip units=2 top=8200 cost=16400 sell=9500 chance=0.93 hours=4 depth=48
+
+# the robust price at 83% of usual is a shallow dip, but its units are over 82% of usual: no buy
+case commodity_shallow_dip_units_over_82
+ladder 8300x10 8400x40 10000x100
+st commodity=1 u72=10000 u8d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=10000 dep8=none
+none a shallow dip: no unit at 82% of the usual price or under
+
+# at 88% of usual it is no dip at all: the Underpriced flip's reason stays
+case commodity_at_88
+ladder 8800x10 8900x40 10000x100
+st commodity=1 u72=10000 u8d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=10000 dep8=none
+none no cheap units under a wall
+
+# an item at 82% of usual is none either: the shallow Dip is a commodity's (30 buyers a day, one listing 5)
+case item_at_82
+ladder 8200x10 8300x20 10000x20
+st commodity=0 u72=10000 u8d=none buyers=30 listed72=50 swing=0.3 fresh=1 med24=10000 dep8=none
+none no cheap units under a wall
+
+# a flood stops a shallow dip as it stops a dip: 150 listed where 90 are usual
+case commodity_shallow_dip_flood
+ladder 8200x10 8300x40 10000x100
+st commodity=1 u72=10000 u8d=none buyers=300 listed72=90 swing=0.3 fresh=1 med24=10000 dep8=none
+none a flood: 1.5 times the usual units listed
+
+# an amount you set (FRV-188) passes the slide and the 5g as it passes the market's other gates, the prices hold: 8 of
+# the commodity at 2g up to 1g 64s, after a day at 94% of usual; the 42 left under the target are 3.4 hours of buyers
+case commodity_shallow_dip_set_amount
+ladder 16400x10 16600x40 20000x100
+st commodity=1 u72=20000 u8d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=18800 dep8=none
+lim maxUnits=8 any=1
+expect kind=dip units=8 top=16400 cost=131200 sell=19000 chance=0.93 hours=4 depth=42

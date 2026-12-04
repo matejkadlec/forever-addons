@@ -817,7 +817,13 @@ FM.UsualPrice = UsualPrice
 --                never leaves cheap units of others under its list price when buying them all is affordable and pays
 --   Dip          the same gates, no Buy-out: buy one batch of the cheapest units with the margin and list them once the
 --                price is back at 95% of the usual price; only behind at most 24 hours of buyers (the units of others
---                still under the target), its chances and hours from that depth (FLIP.WAIT)
+--                still under the target), its chances and hours from that depth (FLIP.WAIT). A dear item (usual price
+--                over 5g, never a commodity; FRV-310, FRV-311, measured in FRV-308: its Dips lost 35% by the strict
+--                count): only at 70% of usual or under, and not after a slide (the median robust price of the 24
+--                hours before the newest record under 95% of usual: the usual price follows a lower price days late).
+--                A commodity also in a shallow dip (FRV-319, 1.92): the robust price over 75% and at most 87% of usual,
+--                the day before at 95% of usual or more (no slide), no Buy-out: one batch of the units up to 82% of
+--                usual, when that lot costs 5g at most (the rows of it earned 11% by the strict count)
 -- Rising prices and buying out a thin market above the usual price lost money in every variant: not built.
 local FLIP = {
     MARGIN = 0.20,     -- the list price after the cut is 20% over the dearest unit bought
@@ -825,6 +831,12 @@ local FLIP = {
     WALL_MIN = 0.85,   -- the wall is a real price: at least 85% of usual
     WALL_UNITS = 3, WALL_SHARE = 0.10, -- the wall: where max(3, 10% of the listed) units of others wait
     DIP = 0.75,        -- a dip: the robust price now at most 75% of usual (leaves the margin at the target)
+    DEAR = 50000,      -- a dear item: its usual price over 5g; its Dip (never a commodity's, not its Buy-out) has two gates
+    DIP_DEAR = 0.70,   -- a dear item's Dip: the robust price now at most 70% of usual (FRV-311: from 70 to 76% they lost)
+    SLIDE = 0.95,      -- and none after a slide: st.med24, the 24h before the newest record, under 95% of usual (FRV-310)
+    SHALLOW = 0.87,    -- a commodity's shallow dip (FRV-319): the robust price over DIP and at most 87% of usual, no slide
+    SHALLOW_BUY = 0.82,     -- its units bought up to 82% of usual (the margin at the target would ask for 75%)
+    SHALLOW_COST = 50000,   -- and only when one batch of them costs 5g at most (a dearer lot earned 3%)
     TARGET = 0.95,     -- a dip is listed later at 95% of usual
     FLOOD = 1.5,       -- a dip with 1.5 times the usual units listed is a flood
     STOCK_DAYS = 2,    -- others list at most 2 days of buyers
@@ -856,6 +868,8 @@ local FLIP = {
         under = { item = { 82, 17, 74, 0 }, commodity = { 97, 30, 92, 29 } },
         buyout = { item = { 91, 55, 78, 43 }, commodity = { 100, 33, 100, 34 } },
         dip = { item = { 96, 28, 78, 14 }, commodity = { 88, 27, 83, 24 } },
+        -- a commodity's shallow Dip, measured apart (FRV-319: 110 rows on 53 full ladders, 19.8 days to 2026-12-04)
+        shallow = { commodity = { 85, 12, 79, 11 } },
     },
     NAME = { under = "Underpriced", buyout = "Buy-out", dip = "Dip", vendor = "Vendor flip" }, -- vendor: FRV-327
 }
@@ -981,8 +995,10 @@ end
 -- records of the last 72h; nil under 24 records), u8d (median over the 8 days before today of the day's price: the
 -- median robust price of its records, else the rollup's average cheapest of others; nil under 3 days), buyers (a day,
 -- FM.Buyers), listed72 (median units listed in the 72h records), swing ((p90 - p10) / median of the 72h robust prices,
--- nil under 8), fresh (a record of the last 24h above 75% of the usual price), today (today's median robust price, the
--- row tooltip's Today), records, deposit (per unit of an 8h listing) }
+-- nil under 8), fresh (a record of the last 24h above 75% of the usual price), med24 (the median robust price of the
+-- records of the last 24h before the newest one, which is the dip itself; nil without one: the slide guard of a dear
+-- item's Dip, FRV-310), today (today's median robust price, the row tooltip's Today), records, deposit (per unit of
+-- an 8h listing) }
 function FM.FlipSignals(key, now, p)
     local nowMinutes = Minutes(now)
     local today = DayOf(now)
@@ -991,10 +1007,12 @@ function FM.FlipSignals(key, now, p)
     local st = { commodity = FM.ItemStacks and FM.ItemStacks(key, p) and true or false }
     local rp72, qty72, rp24, todays, days = {}, {}, {}, {}, {}
     local n = 0
+    local newest -- where the newest record's price stands in rp24 (the records are oldest first)
     for _, f in ipairs(records) do
         local minutes = string_byte(f[1], 1) == 114 and Dec(string_sub(f[1], 2)) or nil
         if minutes and minutes <= nowMinutes then
             n = n + 1
+            newest = nil
             local rp = FM.FlipRobust(f)
             if minutes > nowMinutes - 72 * 60 then
                 local qty = Dec(f[3]) or 0
@@ -1002,7 +1020,10 @@ function FM.FlipSignals(key, now, p)
                 if rp then rp72[#rp72 + 1] = rp end
             end
             if rp then
-                if minutes > nowMinutes - 24 * 60 then rp24[#rp24 + 1] = rp end
+                if minutes > nowMinutes - 24 * 60 then
+                    rp24[#rp24 + 1] = rp
+                    newest = #rp24
+                end
                 local day = DayOf(FM.EPOCH + minutes * 60)
                 if day == today then
                     todays[#todays + 1] = rp
@@ -1049,6 +1070,9 @@ function FM.FlipSignals(key, now, p)
             if rp > FLIP.DIP * U then st.fresh = true break end
         end
     end
+    -- the day before the newest record: that one is the dip itself, not its own slide (as FRV-308 measured the guard)
+    if newest then table.remove(rp24, newest) end
+    st.med24 = FlipMedian(rp24)
     local b = FM.Buyers(records, nowMinutes)
     st.buyers = b.perDay
     st.buyersEstimated = b.oldStyle or nil
@@ -1104,15 +1128,19 @@ end
 -- price the AH allows, FM.MinListPrice; under: a vendor's price with limited stock, only cheaper levels are bought,
 -- FRV-233; dep8: the deposit of one unit when no st.deposit tells). lim = what a pick may buy: { maxUnits, maxCost,
 -- any } (any: an amount you set, FRV-188: the market's gates do not stop it, the price rule holds); nil = the market's
--- flip.
+-- flip. The Dip of an item whose usual price is over FLIP.DEAR has two more gates (FRV-310, FRV-311): the robust price
+-- at most FLIP.DIP_DEAR of usual, and st.med24 not under FLIP.SLIDE of usual; its Buy-out and Underpriced flip do not.
+-- A commodity over the dip line and at most FLIP.SHALLOW of usual is a shallow dip (FRV-319): a Dip only, st.med24 known
+-- and not under FLIP.SLIDE of usual, units up to FLIP.SHALLOW_BUY of usual, one batch of them FLIP.SHALLOW_COST at most.
 -- Returns the row { kind ("under" | "buyout" | "dip"), units, cost, top (the dearest unit bought), sell (the list price
 -- z), U (the usual price), batch, listed, promised (all sold at z), expected, worst, chance, p8, p24, p48, hours (of the
 -- wait, 0 = list now), score (expected x 8 / (8 + hours)), dep (per unit); Underpriced and Buy-out next / nextQty (the
 -- cheapest listing that stays; a Buy-out with nothing left: no next, nextQty 0), wall, support (units from next up to
 -- the wall), capped (the cap, not the listing that stays, set the price); a Buy-out atTarget (the Dip's target set it);
 -- a Buy-out and a Dip rp (the robust price now); a Dip depth (the units of others still under its target),
--- depthHours (their hours of buyers), wait (its cell of FLIP.WAIT) }, or nil and why. Within lim the third value is the
--- market's Underpriced flip or Buy-out the limits left no buy of (Picks words its reason)
+-- depthHours (their hours of buyers), wait (its cell of FLIP.WAIT), shallow (true for a shallow dip) }, or nil and why.
+-- Within lim the third value is the market's Underpriced flip or Buy-out the limits left no buy of (Picks words its
+-- reason)
 function FM.FlipRule(ladder, st, lim)
     if type(ladder) ~= "table" or not ladder[1] then return nil, "nothing listed" end
     if type(st) ~= "table" or not st.u72 then return nil, "no usual price yet" end
@@ -1182,17 +1210,31 @@ function FM.FlipRule(ladder, st, lim)
     if best and best.promised >= FLIP.MIN_PROFIT then return finish(best) end
     if full then return nil, "the limits leave no buy that earns the margin under the listing that stays", full end
     -- the Dip's gates (FM.FlipDip, the price watch's dip too): the market itself is under the usual price
-    local rp, notDip = FM.FlipDip(ladder, st, U, FLIP.DIP, any)
+    local rp, notDip, now = FM.FlipDip(ladder, st, U, FLIP.DIP, any)
+    -- a commodity's shallow dip (FRV-319): over the dip line and at most FLIP.SHALLOW of usual, the same gates, and the
+    -- day before the newest record known and no slide (a record over the dip line is always "fresh")
+    local shallow = not rp and not notDip and kind == "commodity" and now and now <= FLIP.SHALLOW * U or false
+    if shallow then
+        rp, notDip = FM.FlipDip(ladder, st, U, FLIP.SHALLOW, any)
+        if rp and not any then
+            if not st.med24 then
+                rp, notDip = nil, "a shallow dip: no price of the day before"
+            elseif st.med24 < FLIP.SLIDE * U then
+                rp, notDip = nil, "under usual for a day: a slide, not a dip"
+            end
+        end
+    end
     if not rp then return nil, notDip or why end
     local target = FLIP.TARGET * U
     local z = math_floor(target)
     if z < floor then return nil, "the target price is under the lowest price the AH allows" end
     -- Buy-out (FRV-279): every unit under the list price bought, the k cheapest levels in full, listed now; at most two
-    -- batches, every unit with the margin, the k of the highest Expected
+    -- batches, every unit with the margin, the k of the highest Expected. None in a shallow dip (FRV-319 measured its
+    -- Dip alone)
     local most = FLIP.BUYOUT * batch
     full, best = nil, nil
     units, cost = 0, 0
-    for k = 1, #ladder do
+    for k = 1, shallow and 0 or #ladder do
         if under and ladder[k][1] >= under then break end
         units = units + ladder[k][2]
         cost = cost + ladder[k][2] * ladder[k][1]
@@ -1227,8 +1269,15 @@ function FM.FlipRule(ladder, st, lim)
     end
     -- the market has a Buy-out this pick's limits cannot pay for: no part of it and no wait behind the rest
     if full then return nil, "the limits leave no buy-out of the units under the list price", full end
-    -- Dip: one batch of the cheapest units with the margin, listed once the price is back
-    local ymax = target * cut / (1 + FLIP.MARGIN)
+    -- a dear item's Dip (FRV-310, FRV-311): only a deeper dip, and none after a slide. The Buy-out above and the price
+    -- watch's dip (FM.FlipDip) keep the general line; an amount you set passes, as it passes the market's other gates
+    if kind == "item" and U > FLIP.DEAR and not any then
+        if rp > FLIP.DIP_DEAR * U then return nil, "an item over 5g: a Dip only at 70% of the usual price or under" end
+        if st.med24 and st.med24 < FLIP.SLIDE * U then return nil, "under usual for a day: a slide, not a dip" end
+    end
+    -- Dip: one batch of the cheapest units with the margin (a shallow dip's: up to FLIP.SHALLOW_BUY of usual), listed
+    -- once the price is back
+    local ymax = shallow and FLIP.SHALLOW_BUY * U or target * cut / (1 + FLIP.MARGIN)
     most = batch
     if lim.maxUnits then most = any and lim.maxUnits or math_min(batch, lim.maxUnits) end
     units, cost = 0, 0
@@ -1245,10 +1294,21 @@ function FM.FlipRule(ladder, st, lim)
         if ladder[1][1] <= ymax and not (under and ladder[1][1] >= under) then
             return nil, "the limits leave no buy"
         end
-        return nil, "the dip is not deep enough for the margin"
+        return nil, shallow and "a shallow dip: no unit at 82% of the usual price or under"
+            or "the dip is not deep enough for the margin"
     end
     local promised = units * z * cut - cost
     if promised < FLIP.MIN_PROFIT then return nil, "profit under 1s" end
+    if shallow and not any then
+        -- the market's lot decides (one batch of those units), not the part of it a pick's limits leave
+        local lotUnits, lot = 0, 0
+        for _, l in ipairs(ladder) do
+            if l[1] > ymax or lotUnits >= batch or (under and l[1] >= under) then break end
+            local take = math_min(l[2], batch - lotUnits)
+            lotUnits, lot = lotUnits + take, lot + take * l[1]
+        end
+        if lot > FLIP.SHALLOW_COST then return nil, "a shallow dip: a buy over 5g" end
+    end
     -- the units of others still under the target after its buy: how many hours of buyers the Dip waits behind
     local depth = -units
     for _, l in ipairs(ladder) do
@@ -1261,7 +1321,7 @@ function FM.FlipRule(ladder, st, lim)
     end
     local wait = FLIP.WAIT[kind][depthHours <= FLIP.DEPTH_NEAR and "near" or "far"]
     return finish({ kind = "dip", units = units, cost = cost, top = top, sell = z, promised = promised, rp = rp,
-        depth = depth, depthHours = depthHours, wait = wait })
+        depth = depth, depthHours = depthHours, wait = wait, shallow = shallow or nil })
 end
 
 -- "next: 4 at 9g 29s" when the cheapest listing that stays is the wall's level, else "next: 1 at 1g 05s 09c, 2 more up
