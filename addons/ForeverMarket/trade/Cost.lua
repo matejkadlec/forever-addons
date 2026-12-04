@@ -867,7 +867,7 @@ local function SearchLadder(key)
 end
 
 -- Cheapest price of others in the item's last scan before time t (deep / feed records, AH searches), or nil.
--- records: FM.DetailRecords of the item when the caller has them already (the Database tab, FRV-77)
+-- records: FM.DetailRecords of the item when the caller has them already (the Items tab, FRV-77)
 local function PreviousMin(key, before, records)
     local items = FM.R().items
     local item = items and items[key]
@@ -918,14 +918,14 @@ end
 
 -- The cheapest unit price of others from the freshest source, the same ladder "now" is walked on, so
 -- the AH price at the top of the tooltip and the Cost section below it can never disagree. nil without data.
--- records: FM.DetailRecords of the item when the caller has them already (the Database tab, FRV-77: one parse per item)
+-- records: FM.DetailRecords of the item when the caller has them already (the Items tab, FRV-77: one parse per item)
 function FM.FreshUnitPrice(key, records)
     local ladder = FreshLadder(key, records)
     local level = ladder and ladder[1]
     return level and level[1] or nil
 end
 
--- What a vendor pays for one unit of the item (FRV-77, the Database tab's Vendor): the client's answer, else the one
+-- What a vendor pays for one unit of the item (FRV-77, the Items tab's Vendor): the client's answer, else the one
 -- kept for a deposit (R.facts); nil while neither knows it. Keeps nothing: only a deposit keeps the client's answer
 function FM.VendorPays(key)
     local id = FM.ItemIDFromKey(key)

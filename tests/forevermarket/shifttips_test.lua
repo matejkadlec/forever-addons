@@ -364,9 +364,8 @@ H.test("shift tooltips: the window's elements have the kinds of FRV-186", functi
     H.same(seen, {
         "Table.lua dd \"shift\"",                -- the place dropdowns
         "Table.lua gear \"hover\"",              -- the title bar's gear: the settings (FRV-249)
-        "Table.lua ignoredTab \"hover\"",        -- the Ignored tab
-        "Table.lua f.tabs.watch \"hover\"",      -- the Watchlist tab (FRV-146)
-        "Table.lua f.tabs.database \"hover\"",   -- the Database tab (FRV-77)
+        "Table.lua f.tabs.database \"hover\"",   -- the Items tab (FRV-77; the Ignored and Watchlist tabs' tips are its
+                                                 -- dropdown's entries' since FRV-328)
         "Table.lua f.tabs.auctions \"hover\"",   -- the Auctions tab (FRV-136)
         "Table.lua search \"shift\"",            -- the search box
         "Table.lua button kind",                 -- FilterTip: Filters "hover"
@@ -385,15 +384,18 @@ H.test("shift tooltips: the window's elements have the kinds of FRV-186", functi
         "Table.lua hiddenPicks \"hover\"",       -- Picks' footer: the flip picks you hid (FRV-193)
         "Filters.lua frame \"shift\"",           -- the dialog's dropdown, Skill up (Tip, hooked; FRV-291)
         "Filters.lua frame \"shift\"",           -- the dialog's boxes and checkboxes (Tip)
+        "Filters.lua dd \"shift\"",              -- a filter in the row: Skill up (FRV-326)
+        "Filters.lua c \"shift\"",               -- a filter in the row: Is profitable, Exclude ... flips (FRV-326, FRV-327)
         "Performance.lua who \"shift\"",         -- the character dropdown (FRV-231)
         "Performance.lua p.source \"hover\"",    -- the header's Held from the AH / Gold: where they come from
         "Upgrades.lua widget \"shift\"",         -- Upgrades: the Level boxes, Rarities (also the one of Picks, Craft,
-                                                 -- Vendor and Flip, FRV-278), Slots, Spec, Upgrade, BIS, Owned (Tip)
+                                                 -- Flip and Learn, FRV-278), Slots, Spec, Upgrade, BIS, Owned (Tip)
         "Upgrades.lua dd \"shift\"",             -- Favorites and Ignored: the Marketplace / Gear dropdown (FRV-207)
         "Watch.lua frame kind or \"shift\"",     -- the price watch dialog (FRV-145, Tip): boxes and checkboxes "shift",
                                                  -- its buttons "hover"
         "Watch.lua change.dd \"shift\"",         -- its direction dropdown
-        "Database.lua box \"shift\"",            -- the Database tab's Level boxes (FRV-77)
+        "Database.lua dd \"shift\"",             -- Items' list dropdown (FRV-328)
+        "Database.lua box \"shift\"",            -- the Items tab's Level boxes (FRV-77)
     }, "every helper call and its kind")
     local src = assert(io.open(base .. "Table.lua", "r")):read("*a")
     for _, case in ipairs({ { "f.filtersButton", "hover" } }) do
@@ -418,15 +420,17 @@ H.test("shift tooltips: every other tab's footer ends with what of it waits for 
     local FM = Load()
     local function Ends(text, tail) return text:sub(-#tail) == tail end
     local CASES = {
-        { "latest", "  ·  hold Shift over the search box and Rarities for their tips" }, -- Craft: the search box, Rarities
-        { "learn", "  ·  hold Shift over the search box and Rarities for their tips" },  -- Learn's Rarities (FRV-290)
-        { "vendor", "  ·  hold Shift over inputs and dropdowns for their tips" }, -- the search box, Rarities, the places
-        { "flips", "  ·  hold Shift over the search box and Rarities for their tips" },  -- the search box, Rarities
-        -- the search box and the Marketplace / Gear dropdown (FRV-207), in both views
-        { "favs", "  ·  hold Shift over the search box and the dropdown for their tips" },
-        { "ignored", "  ·  hold Shift over the search box and the dropdown for their tips" },
-        { "favsGear", "  ·  hold Shift over the search box and the dropdown for their tips" },
-        { "ignoredGear", "  ·  hold Shift over the search box and the dropdown for their tips" },
+        -- Craft: the search box, Rarities and its filters in the row (FRV-326)
+        { "latest", "  ·  hold Shift over the search box, Rarities, Is profitable and Skill up for their tips" },
+        { "learn", "  ·  hold Shift over the search box, Rarities and Is profitable for their tips" }, -- Learn (FRV-290, FRV-326)
+        -- Flip: the search box, Rarities, its three checkboxes (FRV-326), Continent and Zone (FRV-327)
+        { "flips", "  ·  hold Shift over inputs, dropdowns and checkboxes for their tips" },
+        -- Items' lists (FRV-328): the search box and the list's dropdown, Favorites and Ignored also the Marketplace /
+        -- Gear dropdown (FRV-207), in both views (the Watchlist's footer: watchlist_test.lua)
+        { "favs", "  ·  hold Shift over the search box and the dropdowns for their tips" },
+        { "ignored", "  ·  hold Shift over the search box and the dropdowns for their tips" },
+        { "favsGear", "  ·  hold Shift over the search box and the dropdowns for their tips" },
+        { "ignoredGear", "  ·  hold Shift over the search box and the dropdowns for their tips" },
         { "farm", "  ·  hold Shift over the search box for its tip" },
     }
     for _, case in ipairs(CASES) do

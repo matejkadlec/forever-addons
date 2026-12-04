@@ -5,8 +5,9 @@ local _, FM = ...
 --
 -- One page with tabs (FRV-255; until then one long column of options): a header on every tab (the title with the
 -- version, the one-line description, Defaults and Settings scope at the top right), Blizzard's top tabs under it
--- (General, Marketplace, Picks, Sniper, Watchlist, About; the tab used last comes back for the session), and on each
--- tab groups in thin bordered boxes with a gold header. Labels are short, the explanations are the tooltips; an option
+-- (General, Marketplace, Tabs (FRV-330: which tabs the marketplace shows), Picks, Sniper, Watchlist, About; the tab used
+-- last comes back for the session), and on each tab groups in thin bordered boxes with a gold header (Tabs: each in
+-- its tab group's color). Labels are short, the explanations are the tooltips; an option
 -- that depends on another is indented under it and greyed while it is off, a part that is off (FRV-253) greys its
 -- controls. Percentages and hours are sliders with a value box, money is gold, silver and copper boxes; every control
 -- shows its value. A tab taller than the page scrolls (each tab its own ScrollFrameTemplate).
@@ -62,6 +63,8 @@ local soundDropdown -- the sound of a met price watch (FRV-147): its text is set
 local dependents = {}
 -- every setting the page shows, [key] = "Tab > Group": what Defaults resets (the tests list them)
 local pageKeys = {}
+-- the checkboxes of the Tabs tab (FRV-330): { checkbox, tab = a tab's id } or { checkbox, group = a group's id }
+local tabChecks = {}
 
 local function GetCategoryID(category)
     if not category then return nil end
@@ -131,7 +134,7 @@ local PART_TIPS = {
 -- Settings scope (FRV-254): which values the marketplace's filters, the Picks row and this page's plan and row
 -- settings use on the logged-in character
 local SCOPE_CHOICES = { { value = "all", text = "All characters" }, { value = "char", text = "This character" } }
-local SCOPE_TIP = "All characters (default): this character uses the values every character on All characters shares. This character: its own values. It covers the filters, the Picks row, the tabs' own filters and this page's minimum profit, Picks, material and logic settings; the rest of the page is the same on every character."
+local SCOPE_TIP = "All characters (default): this character uses the values every character on All characters shares. This character: its own values. It covers the filters, the Picks row, the tabs' own filters, the tabs shown (Tabs) and this page's minimum profit, Picks, material and logic settings; the rest of the page is the same on every character."
 local SCOPE_KEPT = "The other scope's values are kept: switching back brings them back."
 
 -- The long explanations of the inputs and sliders (their labels are short, FRV-255); the ranges are FM.SETTING_RANGE in
@@ -141,7 +144,7 @@ local COIN_COPPER = { 10000, 100, 1 }
 local INPUT_TIPS = {
     -- Market table: rows earning less per item are hidden (cheap cooking with a big profit per 1g but a few copper); Picks
     -- has its own Profit in its row since FRV-126
-    tableMinProfit = "Rows of the Craft, Vendor and Flip tabs that earn less per item are hidden, crafts without a known profit too (on Craft while its filter Is profitable is checked: unchecked, it lists every craft). Picks has its own minimum: Profit in its row. 0g 0s 0c: no minimum. Whole numbers, silver and copper 0 to 99 (default 0g 0s 1c).",
+    tableMinProfit = "Rows of the Craft and Flip tabs (its Vendor flips too) that earn less per item are hidden, crafts without a known profit too (on Craft while its filter Is profitable is checked: unchecked, it lists every craft). Picks has its own minimum: Profit in its row. 0g 0s 0c: no minimum. Whole numbers, silver and copper 0 to 99 (default 0g 0s 1c).",
     -- Picks: a pick plans at most this share of what circulates of the item in 24h (C/24h), your listings included
     tableCircPct = "The most of an item's C/24h one pick may add to the AH, your listings on all characters included. 1 to 100 (default 25).",
     -- Picks: a commodity without sales of yours plans a first batch of at most this share of its C/24h (FRV-71)
@@ -175,6 +178,25 @@ local PRIORITY_NOTE = "Same priority: the window you clicked last is on top."
 local WATCH_KEY = { watchChat = true, watchText = true, watchSound = true, watchSoundKit = true, watchFlash = true,
     watchMinUnits = true, watchChangePct = true, watchQuietMin = true, watchLiveCheck = true }
 local WATCH_CHANNELS_NOTE = "Once per check; held back in combat and after a loading screen."
+
+-- The Tabs tab (FRV-330): what each tab of the marketplace holds, its checkbox's tooltip; the notes of the Auction House
+-- group and of the last tab on outside it (its checkbox greyed)
+local TAB_TIPS = {
+    picks = "The plan: what to craft, flip, buy from vendors or list from your bags with your budget.",
+    latest = "Every recipe you know (and those to learn while Include not learned recipes is checked) with what a craft earns.",
+    flips = "Items to buy and list again: AH flips (Underpriced, Buy-out, Dip) and Vendor flips, items vendors sell for less than the AH pays.",
+    sell = "What you hold with a price to list at, posted from the table.",
+    auctions = "Your auctions on this character: running, sold and ended ones, with Undercut and Ahead.",
+    learn = "Every recipe still to learn, with what it costs and how it pays back.",
+    farm = "Mobs to farm, from Questie's drop data and your own farm log.",
+    upgrades = "Gear on the AH that beats what you wear, scored by Pawn.",
+    perf = "The graph of your AH result: the AH's money and what you hold from the AH.",
+    database = "Every item with prices; its dropdown lists your Watchlist, Favorites or Ignored items instead.",
+}
+local TAB_AH_NOTE = "Shown only while the Auction House is open."
+local TAB_LAST_NOTE = "One tab outside the Auction House group always stays on, and this is the last one: turn another tab on first."
+local GROUP_LAST_NOTE = "One tab outside the Auction House group always stays on, and the last ones on are in this group: turn a tab of another group on first."
+local TAB_COL_W = 130 -- the tabs of a group side by side under its checkbox
 local SOUND_MENU_HEIGHT = 400 -- the sound list scrolls (the game has about 900 sounds)
 local HOVER_PREVIEW_DELAY = 0.35 -- resting the mouse on a sound plays it after this long
 
@@ -230,6 +252,23 @@ local function ShowEnabled(d, settings)
     for _, text in ipairs(d.texts or {}) do text:SetAlpha(on and 1 or 0.45) end
 end
 
+-- A checkbox of the Tabs tab (FRV-330): checked as the marketplace shows its tabs, greyed while it is the last tab (or
+-- holds the last tabs) on outside the Auction House group, and while the marketplace is off
+local function ShowTabCheck(c)
+    local checked, locked
+    if c.tab then
+        checked, locked = FM.TableTabChecked(c.tab), FM.TableTabLocked(c.tab)
+    else
+        checked, locked = FM.TableGroupChecked(c.group), FM.TableGroupLocked(c.group)
+    end
+    local on = FM.PartEnabled("market") and not locked
+    c.checkbox:SetChecked(checked)
+    if c.checkbox.SetEnabled then c.checkbox:SetEnabled(on) end
+    if c.checkbox.Text and c.checkbox.Text.SetFontObject then
+        c.checkbox.Text:SetFontObject(on and "GameFontHighlight" or "GameFontDisable")
+    end
+end
+
 -- The saved values into every control, except an input you are typing in
 local function ShowInputs()
     for _, input in ipairs(inputs) do
@@ -256,6 +295,7 @@ local function Refresh()
         soundDropdown:OverrideText(FM.WatchSoundName(FM.WatchSoundKit(settings.watchSoundKit)))
     end
     for _, d in ipairs(dependents) do ShowEnabled(d, settings) end
+    for _, c in ipairs(tabChecks) do ShowTabCheck(c) end
     if infoText and FM.realm then
         local r = FM.realm
         local items = 0
@@ -281,7 +321,15 @@ end
 local function ResetToDefaults()
     local settings = FM.GetSettings()
     for key in pairs(pageKeys) do
-        if FM.PART_KEYS.market ~= key and FM.PART_KEYS.sniper ~= key then settings[key] = FM.DEFAULTS[key] end
+        if FM.PART_KEYS.market ~= key and FM.PART_KEYS.sniper ~= key then
+            local value = FM.DEFAULTS[key]
+            if type(value) == "table" then -- a copy (Tabs' tableTabs): the saved table is changed in place later
+                local copy = {}
+                for k, v in pairs(value) do copy[k] = v end
+                value = copy
+            end
+            settings[key] = value
+        end
     end
     -- the budget option off again: the Picks row's % back within 1 to 100 (FRV-250)
     local most = FM.PicksPctMax and FM.PicksPctMax(settings)
@@ -412,6 +460,42 @@ local function Check(g, def, col)
     end
     CheckTip(checkbox, def.label, def.tip)
     checkboxes[#checkboxes + 1] = checkbox
+    return checkbox
+end
+
+-- A checkbox of the Tabs tab (FRV-330), def: tab (a tab's id) or group (a group's id), label, tip, ah (the Auction House
+-- group's note in the tooltip); col: the tab's place in its group's row under the group's checkbox (nil: a row of its
+-- own). A click turns it on or off at once, the marketplace's tab strip follows; a refused change (the last tab on)
+-- shows the saved state again
+local function TabCheck(g, def, col)
+    local name = "ForeverMarketSettings_Tab_" .. (def.tab or ("group_" .. def.group))
+    local checkbox = CreateFrame("CheckButton", name, g.box, "UICheckButtonTemplate")
+    checkbox:SetSize(26, 26)
+    if col then
+        checkbox:SetPoint("TOPLEFT", g.box, "TOPLEFT", 10 + CHILD_INDENT + (col - 1) * TAB_COL_W, g.y)
+    else
+        checkbox:SetPoint("TOPLEFT", g.box, "TOPLEFT", 10, g.y)
+        g.y = g.y - CHECK_ROW
+    end
+    checkbox.Text:SetFontObject("GameFontHighlight")
+    checkbox.Text:SetText(def.label)
+    checkbox.tabId, checkbox.groupId = def.tab, def.group
+    checkbox:SetScript("OnClick", function(self)
+        local on = self:GetChecked() and true or false
+        if self.tabId then FM.SetTableTabChecked(self.tabId, on) else FM.SetTableGroupChecked(self.groupId, on) end
+        if FM.RefreshTable then FM.RefreshTable() end
+        Refresh()
+    end)
+    -- the tooltip, also while greyed: why it cannot be turned off
+    checkbox:SetScript("OnEnter", function(self)
+        local locked = (self.tabId and FM.TableTabLocked(self.tabId)) or (self.groupId and FM.TableGroupLocked(self.groupId))
+        local text = def.tip
+        if def.ah then text = text .. " " .. TAB_AH_NOTE end
+        ShowTip(self, nil, def.label, text, locked and (self.tabId and TAB_LAST_NOTE or GROUP_LAST_NOTE) or nil)
+    end)
+    checkbox:SetScript("OnLeave", HideTip)
+    if checkbox.SetMotionScriptsWhileDisabled then checkbox:SetMotionScriptsWhileDisabled(true) end
+    tabChecks[#tabChecks + 1] = { checkbox = checkbox, tab = def.tab, group = def.group }
     return checkbox
 end
 
@@ -702,8 +786,9 @@ end
 ---------------------------------------------------------------- the tabs
 
 -- Every tab with its groups. The grouping is FRV-255's; Watchlist is a tab of its own (FRV-145, FRV-147 and FRV-151
--- came after the ticket: nine controls that would make the Marketplace tab scroll)
-local TAB_NAMES = { "General", "Marketplace", "Picks", "Sniper", "Watchlist", "About" }
+-- came after the ticket: nine controls that would make the Marketplace tab scroll); Tabs (FRV-330) shows or hides the
+-- marketplace's tabs
+local TAB_NAMES = { "General", "Marketplace", "Tabs", "Picks", "Sniper", "Watchlist", "About" }
 
 local BUILD = {}
 
@@ -750,13 +835,14 @@ function BUILD.Marketplace(tab)
     -- headers, tabs and buttons show theirs on hover either way); off = all of them on plain hover, as until 1.46
     Check(g, { key = "tableShiftTips", part = "market", label = "Input tooltips only while Shift is held",
         tip = "On (the default): the tooltips of the marketplace's inputs, dropdowns and checkboxes show only while Shift is held; rows, headers, tabs and buttons show theirs on hover either way. Off: all of them on hover." })
-    -- the Database tab (FRV-77): Ctrl+Alt+click on an item in the bags, the bank, a chat link, the profession window, ...
-    Check(g, { key = "databaseClick", part = "market", label = "Ctrl+Alt+click an item: find it in the Database tab",
-        tip = "On (the default): Ctrl+Alt+click on an item in your bags, the bank, a chat link, the character window, loot, the Auction House's lists or the profession window (the product and its reagents) opens the marketplace on its Database tab with that item found. Off: those clicks do only what the game and your other AddOns do." })
+    -- the Items tab (FRV-77, "Database" until 1.88, FRV-328): Ctrl+Alt+click on an item in the bags, the bank, a chat
+    -- link, the profession window, ...
+    Check(g, { key = "databaseClick", part = "market", label = "Ctrl+Alt+click an item: find it in the Items tab",
+        tip = "On (the default): Ctrl+Alt+click on an item in your bags, the bank, a chat link, the character window, loot, the Auction House's lists or the profession window (the product and its reagents) opens the marketplace on its Items tab (All items) with that item found. Off: those clicks do only what the game and your other AddOns do." })
     EndGroup(g)
 
     g = Group(tab, "Rows")
-    MoneyRow(g, { key = "tableMinProfit", label = "Min. profit per item (Craft, Vendor, Flip)", part = "market" })
+    MoneyRow(g, { key = "tableMinProfit", label = "Min. profit per item (Craft, Flip)", part = "market" })
     EndGroup(g)
 
     -- these two feed the item tooltips' cost too: never greyed
@@ -764,6 +850,32 @@ function BUILD.Marketplace(tab)
     SliderRow(g, { key = "tableMatRefHours", label = "Material price: average of the last", suffix = "hours" })
     SliderRow(g, { key = "tableTimePct", label = "Buy a craftable material up to", suffix = "% / s saved" })
     EndGroup(g)
+end
+
+-- One group per group of the marketplace's tab strip (ui/Table.lua, FRV-329), its header in the group's color: a checkbox
+-- for the whole group, its tabs side by side under it; every tab on by default. The saved table is tableTabs (the
+-- Settings scope covers it); Defaults turns every tab on again
+function BUILD.Tabs(tab)
+    pageKeys.tableTabs = tab.name
+    if not (FM.TableTabGroups and FM.TableGroupTabs) then return end -- ui/Table.lua not loaded (the tests)
+    for _, group in ipairs(FM.TableTabGroups()) do
+        local g = Group(tab, group.name)
+        local c = group.color
+        if c and g.header.SetTextColor then g.header:SetTextColor(c[1], c[2], c[3]) end
+        local list = FM.TableGroupTabs(group.id)
+        local names, ah = {}, false
+        for _, t in ipairs(list) do
+            names[#names + 1] = t.label
+            ah = ah or t.ahOnly == true
+        end
+        TabCheck(g, { group = group.id, label = "All " .. group.name .. " tabs", ah = ah,
+            tip = "Shows or hides every tab of the " .. group.name .. " group: " .. table.concat(names, ", ") .. "." })
+        for i, t in ipairs(list) do
+            TabCheck(g, { tab = t.id, label = t.label, tip = TAB_TIPS[t.id] or ("The " .. t.label .. " tab."), ah = t.ahOnly }, i)
+        end
+        g.y = g.y - CHECK_ROW
+        EndGroup(g)
+    end
 end
 
 function BUILD.Picks(tab)
@@ -803,7 +915,7 @@ function BUILD.Watchlist(tab)
     -- how a met watch says so (FRV-147): the chat line of FRV-145, the text on the screen, the sound with its list and
     -- play button, the taskbar flash; each applies at once
     Check(g, { key = "watchChat", part = "market", label = "Chat line when a watch is met",
-        tip = "One chat line when a check (a deep scan, a feed import, a search of the item) finds price watches met: the items, their prices (a click opens the history), their conditions and where the prices come from. Off: no line, the Watchlist tab still shows them met (default on)." })
+        tip = "One chat line when a check (a deep scan, a feed import, a search of the item) finds price watches met: the items, their prices (a click opens the history), their conditions and where the prices come from. Off: no line, Items > Watchlist still shows them met (default on)." })
     Check(g, { key = "watchText", part = "market", label = "Text on the screen",
         tip = "The chat line's summary in a box in the middle of the screen for about 6 seconds, under Camp Features' alerts; it takes no clicks (default on)." }, 2)
     local soundY = g.y

@@ -1933,7 +1933,7 @@ function FM.HideFlipPick(pick)
     return true
 end
 
--- Shows one hidden flip pick again (FRV-218: the Ignored tab's row of it, right-click > Show this pick again): its saved
+-- Shows one hidden flip pick again (FRV-218: Items > Ignored, its row, right-click > Show this pick again): its saved
 -- entry goes, the next plan may pick the flip again. Returns whether it was hidden
 function FM.UnhideFlipPick(key)
     local r = FM.R()
@@ -4336,4 +4336,47 @@ function FM.PickBuysLeft(pick)
         list[#list + 1] = { key = b.key, ah = math_max(0, (b.ah or 0) - bought), top = b.top }
     end
     return list
+end
+
+---------------------------------------------------------------- vendor flips of the Flip tab (FRV-327)
+
+-- The Vendor tab's rows are Flip rows since 1.89 ("Vendor flip", FRV-327), and their units follow the demand rules of a
+-- vendor pick (EvaluateVendor): the room (the settings panel's share of C/24h), one 8h listing's batch less what you list
+-- already, at most 7 days of stock listed by others, the vendor's units at most 20% of what others list. Not the plan's:
+-- no budget, gold, units you hold or minimum profit, as the tab's AH flips have none. A vendor's limited stock is the
+-- row's own (FM.VendorFlipRow in trade/Calc.lua takes it at the vendor the row buys at). ctx = { view, now, nowMinutes }
+-- of the pass. Returns a function(row) -> { max, dep, commodity }, or nil and why the item has no vendor flip. Each call
+-- runs with its own pass state (P) and puts the plan's back: the pass of Picks may be between two of its steps
+function FM.VendorFlipSizer(ctx)
+    local s = FM.GetSettings()
+    local lag = ctx.view.source == "api" and FEED_LAG or SNAPSHOT_LAG
+    local listings, listInfo = FM.OwnListings(ctx.view.t and ctx.view.t - lag or nil)
+    local circPct, firstPct = tonumber(s.tableCircPct), tonumber(s.tableFirstPct)
+    local state = { view = ctx.view, now = ctx.now, nowMinutes = ctx.nowMinutes, today = DayOf(ctx.now), demand = {},
+        listings = listings, listInfo = listInfo, yours = {}, book = FM.ListingsRecord(ctx.nowMinutes),
+        deposits = DepositShares(),
+        circShare = (circPct and math_max(1, math_min(100, circPct)) or CIRC_PCT) / 100,
+        firstShare = (firstPct and math_max(1, math_min(100, firstPct)) or FIRST_PCT) / 100 }
+    local function Size(row)
+        local d = Demand(row.key)
+        local room, noRoom = Room(row, 1)
+        if not room then return nil, noRoom end
+        local others = (row.qty or 0) - (row.own or 0)
+        local dep = Deposit8(row.key, row.sell)
+        local b, noBatch = Batch(row, d, row.sell * (1 - AH_CUT) - row.vendorUnit, dep, room)
+        if not b then return nil, noBatch end
+        local buyers = BuyersPerDay(d, b)
+        if (buyers > 0 and others / buyers or 99) > 7 then return nil, "over 7 days of stock listed by others" end
+        local units = math_min(b.batch, math_max(1, math_floor(VENDOR_LISTED_SHARE * others)))
+        if units < 1 then return nil, BatchShort(b, room, 1) end
+        return { max = units, dep = dep, commodity = d.commodity and true or false }
+    end
+    return function(row)
+        local saved = P
+        P = state
+        local ok, a, b = pcall(Size, row)
+        P = saved
+        if not ok then error(a, 0) end
+        return a, b
+    end
 end

@@ -732,7 +732,7 @@ local DAY0 = time({ year = 2020, month = 1, day = 1, hour = 0 }) -- local days, 
 local function DayOf(seconds)
     return math_floor((seconds - DAY0) / 86400)
 end
--- the day the usual price's window moves on (the Database tab's pass follows it, FRV-77); the price watch's "Cheapest
+-- the day the usual price's window moves on (the Items tab's pass follows it, FRV-77); the price watch's "Cheapest
 -- of the last N days" counts the same days (FRV-150, trade/Watch.lua)
 FM.UsualDay = DayOf
 
@@ -751,7 +751,7 @@ local function UsualPrice(key, now, records)
     local ours = {}
     local todays = {}
     local item = FM.R().items[key]
-    -- records: FM.DetailRecords(item) when the caller has it already (the Database tab, FRV-77)
+    -- records: FM.DetailRecords(item) when the caller has it already (the Items tab, FRV-77)
     for _, f in ipairs(records or FM.DetailRecords(item)) do
         local minutes = Dec(string_sub(f[1], 2))
         local minPrice = Dec(f[2])
@@ -851,7 +851,7 @@ local FLIP = {
         buyout = { item = { 91, 55, 78, 43 }, commodity = { 100, 33, 100, 34 } },
         dip = { item = { 96, 28, 78, 14 }, commodity = { 88, 27, 83, 24 } },
     },
-    NAME = { under = "Underpriced", buyout = "Buy-out", dip = "Dip" },
+    NAME = { under = "Underpriced", buyout = "Buy-out", dip = "Dip", vendor = "Vendor flip" }, -- vendor: FRV-327
 }
 FM.FLIP = FLIP
 
@@ -1276,7 +1276,7 @@ function FM.FlipNextText(f)
         FM.FormatCount(f.support - f.nextQty), FM.FormatMoney(f.wall))
 end
 
--- An item vendors sell is never an AH flip (FRV-233): a vendor supplies it, which is the Vendor tab's and the vendor
+-- An item vendors sell is never an AH flip (FRV-233): a vendor supplies it, which is the Vendor flips' and the vendor
 -- picks' business, and the vendor's price caps what buyers pay on the AH. FM.VendorSold says what is known:
 --   * a vendor sells it without a stock limit (or QuestieDB names a vendor nobody opened yet): no flip
 --   * every vendor offer known has limited stock: a flip only of the levels cheaper than the cheapest such offer
@@ -1543,7 +1543,7 @@ local function AddDeposit(row)
     if row.breakEven then row.breakEven = row.breakEven + add end
 end
 
--- A Vendor row as it is in a place (the place filter of the Vendor and Picks tabs, FRV-99, trade/Places.lua): the
+-- A Vendor row as it is in a place (the place filter of the Flip and Picks tabs, FRV-99, trade/Places.lua): the
 -- cheapest of its vendors there (an unlimited one on a tie, as v.best), its price and profit worked out again the way
 -- the row was (the same List at and deposit); nil when no vendor there sells it or the profit there is under the
 -- minimum. "Any" / "Any" is the row itself; any other place a copy (the shared row stays as it is) with placeOf = the
@@ -1572,6 +1572,67 @@ function FM.VendorRowIn(row, place)
     copy.placeOf, copy.placeText, copy.placeVendors = row, FM.PlaceText(place), n
     copy.trackOffer = (best.mapID and best.x and best.y) and best or track -- nil: no vendor there to lead to
     return copy
+end
+
+-- A Vendor flip of the Flip tab (FRV-327: the Vendor tab's rows since 1.89): a vendor row, or its copy at the cheapest
+-- vendor of the place filter (FM.VendorRowIn), with the Flip columns' numbers. Buy = its units at the vendor's price
+-- (row.flipMax: the demand rules of a vendor pick, FM.VendorFlipSizer in trade/Picks.lua; never more than the vendor's
+-- limited stock), listed now for 8h at the row's List at; Sells, Profit and Worst by FM.FlipOutcome as for the AH
+-- flips (one listing of all of it: its units are one batch at most). Returns a copy (kind "vendor", vendorFlip, profit =
+-- the expected profit as on the tab's other rows, unitProfit = the row's per unit), or nil when it buys or earns nothing
+function FM.VendorFlipRow(row)
+    if type(row) ~= "table" or type(row.flipMax) ~= "number" or type(row.sell) ~= "number" or type(row.vendorUnit) ~= "number" then
+        return nil
+    end
+    local units = row.flipMax
+    local limited = row.offer and row.offer.limited
+    if type(limited) == "number" then units = math_min(units, limited) end
+    units = math_floor(units)
+    if units < 1 then return nil end
+    local copy = {}
+    for k, v in pairs(row) do copy[k] = v end
+    copy.kind, copy.strategy, copy.vendorFlip = "vendor", FLIP.NAME.vendor, true
+    copy.units, copy.top, copy.cost, copy.batch = units, row.vendorUnit, units * row.vendorUnit, units
+    local expected, worst, chance = FM.FlipOutcome(copy, row.flipCommodity, row.flipDep, units, copy.cost)
+    if expected <= 0 then return nil end
+    copy.expected, copy.worst, copy.chance, copy.hours, copy.score = expected, worst, chance, 0, expected
+    copy.unitProfit, copy.profit = row.profit, expected
+    copy.p1g = copy.cost > 0 and expected / copy.cost * 10000 or 0
+    return copy
+end
+
+-- The Flip tab's rows (FRV-327): the pass's AH flips (trade.flips) and its Vendor flips (FM.VendorFlipRow over
+-- trade.vendor, each at the cheapest vendor of the place filter when one is set, FM.VendorRowIn). opts = { place (a
+-- resolved place, FM.PlaceResolve; nil = anywhere), noVendor, noFlip (the tab's Exclude vendor flips / AH flips) }.
+-- The Vendor flips are made once per pass and place (kept on the pass: trade.vendorFlips.rows[place])
+function FM.FlipTabRows(trade, opts)
+    opts = opts or {}
+    local out = {}
+    if type(trade) ~= "table" then return out end
+    if not opts.noFlip then
+        for _, row in ipairs(trade.flips or {}) do out[#out + 1] = row end
+    end
+    if opts.noVendor then return out end
+    local place = opts.place
+    local sig = (place and not place.any)
+        and (tostring(place.zone) .. ":" .. tostring(place.continent) .. ":" .. tostring(place.here)) or "any"
+    local kept = trade.vendorFlips
+    if not (type(kept) == "table" and kept.from == trade.vendor) then
+        kept = { from = trade.vendor, rows = {} }
+        trade.vendorFlips = kept
+    end
+    local rows = kept.rows[sig]
+    if not rows then
+        rows = {}
+        for _, row in ipairs(trade.vendor or {}) do
+            local r = FM.VendorRowIn(row, place) -- nil: none of its vendors is there
+            r = r and FM.VendorFlipRow(r)
+            if r then rows[#rows + 1] = r end
+        end
+        kept.rows[sig] = rows
+    end
+    for _, row in ipairs(rows) do out[#out + 1] = row end
+    return out
 end
 
 FM.trade = nil
@@ -1895,7 +1956,22 @@ function FM.ComputeTrade(record, onDone)
                 end
             end), function()
                 out.vendor = rows
-                done()
+                -- their vendor flips (FRV-327): the units by a vendor pick's demand rules (FM.VendorFlipSizer), kept on
+                -- the row (flipMax, flipDep, flipCommodity; flipWhy without), FM.VendorFlipRow makes the Flip tab's row
+                if not (FM.VendorFlipSizer and rows[1]) then return done() end
+                local ok, size = pcall(FM.VendorFlipSizer, { view = view, now = now, nowMinutes = nowMinutes })
+                if not ok then
+                    if geterrorhandler then geterrorhandler()(size) end
+                    return done()
+                end
+                FM.RunSliced(rows, 40, Safe(function(row)
+                    local f, why = size(row)
+                    if f then
+                        row.flipMax, row.flipDep, row.flipCommodity = f.max, f.dep, f.commodity
+                    else
+                        row.flipWhy = why
+                    end
+                end), done)
             end)
         end,
         function(done)
@@ -1923,7 +1999,7 @@ function FM.ComputeTrade(record, onDone)
             end)
         end,
         function(done)
-            -- the rows of your set picks the Vendor and Flip tabs left out (FRV-188, review round 2 of PR 90): a vendor
+            -- the rows of your set picks the vendor resells and the Flip tab left out (FRV-188, review round 2 of PR 90): a vendor
             -- resell under the tab's 10c profit or without buyers or a usual price, a flip the market's gates leave out
             -- (FM.FlipRule with lim.any, FRV-135: a usual price under 20c, few buyers, stock, the batch, a Dip's fresh /
             -- flood / swing), keeps your number (its status says how it does); trade/Picks.lua's SetCandidate reads them

@@ -227,7 +227,7 @@ local function HandleSlash(msg)
         end
         if FM.WatchOpen then FM.WatchOpen(keys[1]) end
     elseif command == "watchlist" then
-        -- the marketplace on its Watchlist tab (FRV-146)
+        -- the marketplace on Items with its Watchlist (FRV-146; a tab of its own until 1.88, FRV-328)
         FM.OpenTable("watch")
     elseif command == "exclude" or command == "include" then
         local keys = FM.KeysFromText(rest)

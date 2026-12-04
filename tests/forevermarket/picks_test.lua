@@ -329,6 +329,29 @@ H.test("picks: vendor resells are capped by the room, flips are sized by the fli
     H.eq(Reason(picks["105"], "The buy is every cheap unit under the listing that stays: 5") ~= nil, true, "the flip's size")
 end)
 
+-- Rule (FRV-327): the Flip tab's Vendor flips are sized by a vendor pick's demand rules (FM.VendorFlipSizer): the room,
+-- one listing's batch, the stock listed by others; not by the plan's gold, budget or minimum profit. Where those rules
+-- leave nothing, no units and why
+H.test("picks: the Flip tab's Vendor flips take a vendor pick's units, whatever your gold", function()
+    local FM, env = Setup({ ["104"] = 27, ["106"] = 1 }, nil, 100) -- 1s of gold: the plan could buy none
+    local view = View({
+        ["104"] = { ladder = { { 10000, 200 } }, qty = 200, own = 0 },
+        ["106"] = { ladder = { { 10000, 3000 } }, qty = 3000, own = 0 },
+    })
+    local size = FM.VendorFlipSizer({ view = view, now = env.clock, nowMinutes = NOW_MINUTES })
+    local vendor = { key = "104", sell = 10000, usual = 10000, vendorUnit = 1000, offer = { where = "Vendor, Zone" }, qty = 200,
+        own = 0, sold12 = 10 }
+    local f = size(vendor)
+    H.eq(f.max, 5, "5, as the vendor resell pick buys with 100g (the room: 25% of C/24h 20)")
+    vendor.flipMax, vendor.flipDep, vendor.flipCommodity = f.max, f.dep, f.commodity
+    local row = FM.VendorFlipRow(vendor)
+    H.same({ row.units, row.cost, row.strategy }, { 5, 5000, "Vendor flip" }, "the Flip row buys them")
+    local slow = { key = "106", sell = 10000, usual = 10000, vendorUnit = 1000, offer = { where = "Vendor, Zone" }, qty = 3000,
+        own = 0, sold12 = 1 }
+    local none, why = size(slow)
+    H.same({ none, type(why) }, { nil, "string" }, "3000 listed for 4 buyers a day: no units, and why")
+end)
+
 -- Rule (FRV-172): a flip pick never lists above a listing of others that stays after its buy. The flip row buys every
 -- cheap level and lists under the level above; a pick whose gold or room buys fewer units takes fewer whole levels and
 -- lists under the level above those when that still earns the margin, else it is no pick and the reason names the

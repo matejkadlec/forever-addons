@@ -1,13 +1,14 @@
 local _, FM = ...
 
--- Where vendors are (FRV-99): the place filter "Continent" / "Zone" of the Vendor and Picks tabs.
+-- Where vendors are (FRV-99): the place filter "Continent" / "Zone" of the Flip and Picks tabs (Vendor and Picks until
+-- 1.88; the Flip tab's Vendor flip rows took the Vendor tab's over in 1.89, FRV-327, and keep its saved place).
 -- A vendor offer's map (ForeverArtisan's contacts: mapID, else its zone's name) sits in the game's map hierarchy
 -- (C_Map.GetMapInfo: mapType, parentMapID): its chain runs from its map up to its continent. A zone is a map right
 -- under its continent; maps inside it (a city in a zone) are under it. A place matches an offer when its zone is on
 -- the offer's chain (a zone holds the maps inside it), or with Zone "Any" when its continent ends the chain.
 -- "Where I am" is the map you are in now (C_Map.GetBestMapForUnit, up to the zone level), following you on every
 -- zone change. Each tab saves its place in settings.tablePlace[tab] = { c = continent map ID, z = zone map ID or
--- "here" }; nothing saved = "Any" / "Any".
+-- "here" }; nothing saved = "Any" / "Any". The Flip tab's is saved under "vendor" (PLACE_KEY), the Vendor tab's key.
 
 local type = type
 local ipairs = ipairs
@@ -18,7 +19,8 @@ local table_sort = table.sort
 
 local HERE = "here"
 FM.PLACE_HERE = HERE
-FM.PLACE_TABS = { vendor = true, picks = true }
+FM.PLACE_TABS = { flips = true, picks = true }
+local PLACE_KEY = { flips = "vendor" } -- where a tab's place is saved: Flip keeps the Vendor tab's (no migration)
 
 -- Enum.UIMapType: Continent 2, Zone 3; Dungeon 4, Micro 5, Orphan 6 lie inside a zone
 local function MapType(name, fallback)
@@ -167,6 +169,7 @@ end
 
 -- The place a tab saved: { c = continent or nil, z = zone or "here" or nil }
 function FM.PlaceOf(tabId)
+    tabId = PLACE_KEY[tabId] or tabId
     local s = FM.GetSettings()
     local all = type(s.tablePlace) == "table" and s.tablePlace or nil
     local p = all and type(all[tabId]) == "table" and all[tabId] or nil
@@ -177,6 +180,7 @@ end
 
 -- Saves a tab's place ("Any" = nil); the settings keep nothing for "Any" / "Any"
 function FM.SetPlace(tabId, c, z)
+    tabId = PLACE_KEY[tabId] or tabId
     local s = FM.GetSettings()
     if type(s.tablePlace) ~= "table" then s.tablePlace = {} end
     if c == nil and z == nil then
@@ -261,7 +265,7 @@ function FM.PlaceOptions(offers)
     return out
 end
 
--- Every offer of these vendor rows (the Vendor tab's, which Picks plans its vendor flips from)
+-- Every offer of these vendor rows (the pass's vendor resells: the Flip tab's Vendor flips and Picks' vendor flips)
 function FM.PlaceOffers(rows)
     local offers, seen = {}, {}
     for _, row in ipairs(rows or {}) do
@@ -285,14 +289,14 @@ end
 
 ---------------------------------------------------------------- following you
 
--- A zone change moves "Where I am": the Vendor tab shows its vendors there; Picks plans again when it is not locked
+-- A zone change moves "Where I am": the Flip tab's Vendor flips show their vendors there; Picks plans again when it is not locked
 -- (a locked plan stays as it was made, FRV-63) and its vendor flips are on
 FM.placeVersion = 0 -- counts the moves of Where I am on Picks: an unlocked plan made before one plans again (FM.EnsureTrade)
 local function Moved()
     local before = playerMap
     playerMap = PlayerMapNow()
     if playerMap == before then return end
-    local vendorHere = FM.PlaceOf("vendor").z == HERE
+    local vendorHere = FM.PlaceOf("flips").z == HERE
     local picksHere = FM.PlaceOf("picks").z == HERE
     if picksHere then FM.placeVersion = FM.placeVersion + 1 end
     if picksHere and FM.TableFilters and not FM.TableFilters("picks").noVendor and FM.trade and not FM.trade.empty

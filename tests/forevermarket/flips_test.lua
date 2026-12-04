@@ -572,7 +572,7 @@ H.test("flip tab: Exclude dip flips hides the Dip rows, the tab's own set decide
         return table.concat(kinds, ",")
     end
     H.eq(Kinds(), "buyout,under", "by default the Dip row is hidden, the Buy-out (listed now) stays")
-    H.eq(FM.TableFooterText(1, false, "flips"):find("flips that wait for the price hidden (Exclude dip flips, Filters)", 1, true) ~= nil,
+    H.eq(FM.TableFooterText(1, false, "flips"):find("flips that wait for the price hidden (Exclude dip flips)", 1, true) ~= nil,
         true, "the footer says so")
     FM.FilterSet("flips").noDip = false
     H.eq(Kinds(), "buyout,dip,under", "its own filters: dips shown")

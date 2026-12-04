@@ -85,7 +85,7 @@ FM.DEFAULTS = {
     tablePicksLockManual = true, -- picks: "Keep edits" ("Lock manual plan changes" until 1.58): a new plan keeps the
     -- amounts you set (FRV-188)
     tableShiftTips = true, -- market table: tooltips of its inputs, dropdowns and checkboxes only while Shift is held (FRV-155, FRV-186; false = all on plain hover)
-    databaseClick = true, -- Ctrl+Alt+click an item anywhere: the marketplace's Database tab with it found (FRV-77)
+    databaseClick = true, -- Ctrl+Alt+click an item anywhere: the marketplace's Items tab with it found (FRV-77)
     -- Upgrades tab (FRV-203, FRV-205): the rarities listed (item quality -> checked), the slots (an equipLoc set to false
     -- is not listed: every slot by default), "BIS" ("Best per slot" until 1.78, FRV-244)
     upgradeRarities = { [0] = false, [1] = false, [2] = true, [3] = true, [4] = true, [5] = true },
@@ -93,9 +93,13 @@ FM.DEFAULTS = {
     upgradeBestPerSlot = false,
     upgradeOwned = true, -- Upgrades: "Owned" ("Owned gear" until 1.78), the gear in your bags and bank listed too (FRV-206)
     upgradeOnly = true, -- Upgrades: "Upgrade" (FRV-244): only real upgrades; unchecked also the gear that is none
-    -- Rarities of Picks, Craft, Vendor, Flip and Learn (FRV-278, FRV-290): per tab the qualities unchecked
+    -- Rarities of Picks, Craft, Flip, Learn and Items (FRV-278, FRV-290): per tab the qualities unchecked
     -- ({ [tab] = { [quality] = false } }); every quality checked by default
     tableRarities = {},
+    -- Settings > Tabs (FRV-330): the tabs set to false are hidden ({ [tabId] = false }); every tab shown by default
+    tableTabs = {},
+    -- Items (FRV-328): the list it shows, "all" (every item with prices), "watch", "favs" or "ignored"
+    tableItemsList = "all",
     -- Favorites and Ignored (FRV-207): the view of each, "market" (Marketplace, their market table) or "gear" (Gear, their
     -- gear with the Upgrades tab's columns), the dropdown left of Refresh
     favoritesView = "market",
@@ -311,6 +315,16 @@ function FM.InitializeSavedData()
     -- the Materials tab is gone (1.18): a table saved on it opens on the default tab, its saved sort goes
     if db.settings.tableTab == "mats" then db.settings.tableTab = nil end
     if type(db.settings.tableSort) == "table" then db.settings.tableSort.mats = nil end
+    -- 1.89: the Vendor tab's rows are Flip's (FRV-327), Favorites, Watchlist and Ignored are lists of Items (FRV-328):
+    -- a table saved on one of them opens there (each list keeps its saved sort, tableSort.favs / .watch / .ignored);
+    -- the Vendor tab's sort goes, Flip has its own
+    local savedTab = db.settings.tableTab
+    if savedTab == "vendor" then
+        db.settings.tableTab = "flips"
+    elseif savedTab == "favs" or savedTab == "watch" or savedTab == "ignored" then
+        db.settings.tableTab, db.settings.tableItemsList = "database", savedTab
+    end
+    if type(db.settings.tableSort) == "table" then db.settings.tableSort.vendor = nil end
     -- the global filters go (FRV-277): every table of settings takes their values first, once
     FM.DropGlobalFilters(db)
     FM.MigrateFilters(db.settings)
@@ -392,10 +406,12 @@ FM.CHAR_SETTINGS = {
     tableInvestPicks = true, tableInvestPct = true, tableInvestPctOn = true, tableInvestManual = true, tableInvestAmount = true,
     tableProfitPct = true, tableProfitPctOn = true, tableProfitAmount = true, tableProfitManual = true,
     tablePicksLock = true, tablePicksLockManual = true,
-    -- the tabs' own filters: Continent and Zone, the profession dropdown, the Rarities of Picks, Craft, Vendor, Flip and
-    -- Learn (FRV-278), the Upgrades tab's rarities, slots, "Upgrade", "BIS" and "Owned" (FRV-244; its Level range and
+    -- the tabs' own filters: Continent and Zone, the profession dropdown, the Rarities of Picks, Craft, Flip, Learn and
+    -- Items (FRV-278), the Upgrades tab's rarities, slots, "Upgrade", "BIS" and "Owned" (FRV-244; its Level range and
     -- scale are the character's already, R.charInfo)
     tablePlace = true, tableProf = true, tableRarities = true,
+    -- Settings > Tabs: which tabs the marketplace shows (FRV-330)
+    tableTabs = true,
     upgradeRarities = true, upgradeSlots = true, upgradeBestPerSlot = true, upgradeOwned = true, upgradeOnly = true,
     -- the Profit tab's character dropdown (FRV-231)
     perfChar = true,
@@ -452,7 +468,7 @@ local function NormalizeCharSettings(own)
         end
         if own[pair.logic] ~= nil and not FM.PICK_LOGIC[own[pair.logic]] then own[pair.logic] = nil end
     end
-    for _, key in ipairs({ "tableFilters", "tablePlace", "tableRarities", "upgradeRarities", "upgradeSlots" }) do
+    for _, key in ipairs({ "tableFilters", "tablePlace", "tableRarities", "tableTabs", "upgradeRarities", "upgradeSlots" }) do
         if own[key] ~= nil and type(own[key]) ~= "table" then own[key] = nil end
     end
     if own.tableFilters then
@@ -706,8 +722,8 @@ FM.FILTER_DEFAULTS = {
     overSkill = true,     -- Over skill level: recipes up to the cap above your skill
     overSkillCap = 10,
     noCraft = false,      -- Exclude crafting (Picks, FRV-209): no Craft and sell, Craft and wait or recipe to learn
-    noVendor = false,     -- Exclude vendor flips (Picks)
-    noFlip = false,       -- Exclude AH flips (Picks, FRV-209): no flip of the Flip tab
+    noVendor = false,     -- Exclude vendor flips (Picks; the Flip tab's Vendor flip rows since 1.89, FRV-327)
+    noFlip = false,       -- Exclude AH flips (Picks, FRV-209; the Flip tab's Underpriced, Buy-out and Dip rows, FRV-327)
     noDip = true,         -- Exclude dip flips (Picks and the Flip tab, FRV-259): no Dip flip (FRV-135), checked by
                           -- default; its own option, always clickable (FRV-261)
     noListed = false,     -- Exclude already listed items (Picks)
@@ -730,7 +746,8 @@ local ALL_TABS = { picks = true, latest = true, learn = true }
 FM.FILTER_TABS = {
     learn = { picks = true, latest = true },
     overLevel = ALL_TABS, overLevelCap = ALL_TABS, overSkill = ALL_TABS, overSkillCap = ALL_TABS,
-    noCraft = { picks = true }, noVendor = { picks = true }, noFlip = { picks = true }, noDip = { picks = true, flips = true },
+    noCraft = { picks = true }, noVendor = { picks = true, flips = true }, noFlip = { picks = true, flips = true },
+    noDip = { picks = true, flips = true },
     noListed = { picks = true }, listedCount = { picks = true }, listedValue = { picks = true },
     noStock = { picks = true }, allGold = { picks = true },
     profitable = { latest = true }, learnProfitable = { learn = true }, skillUp = { picks = true, latest = true },
@@ -800,11 +817,14 @@ local GLOBAL_TABS = { "picks", "latest", "flips", "learn" }
 -- The global set's values into the sets of the tabs that used it; then the global set goes
 local function MergeGlobal(sets, use)
     local global = FillFilterSet(CopyValue(sets.global))
+    -- the options a tab got after 1.78 (Flip's Exclude vendor flips and Exclude AH flips, 1.89, FRV-327): the global
+    -- set never decided them for that tab (its noFlip was Picks' only)
+    local later = { flips = { noVendor = true, noFlip = true } }
     for _, tab in ipairs(GLOBAL_TABS) do
         if use[tab] == true then
             local set = type(sets[tab]) == "table" and sets[tab] or {}
             for key, tabs in pairs(FM.FILTER_TABS) do
-                if tabs[tab] then set[key] = global[key] end
+                if tabs[tab] and not (later[tab] and later[tab][key]) then set[key] = global[key] end
             end
             sets[tab] = set
         end
@@ -856,13 +876,13 @@ function FM.TableFilters(tab)
     return FM.FilterSet(tab), tab
 end
 
----------------------------------------------------------------- Rarities of Picks, Craft, Vendor, Flip and Learn (FRV-278)
--- Each of the five tabs (Learn since 1.80, FRV-290) has its own selection (tableRarities[tab]: a quality set to false is unchecked; every quality
+---------------------------------------------------------------- Rarities of Picks, Craft, Flip, Learn and Items (FRV-278)
+-- Each of these tabs (Learn since 1.80, FRV-290; Vendor's went with its tab in 1.89, FRV-327) has its own selection (tableRarities[tab]: a quality set to false is unchecked; every quality
 -- is checked by default), saved like the tabs' other filters (FM.CHAR_SETTINGS). It filters the item a row is about,
--- never its materials: the crafted item (Craft, the crafting picks), the item bought to resell (Vendor, Flip, their
--- picks), the item listed (Stock picks), the item a recipe to learn makes (Learn). Picks applies it in its plan
+-- never its materials: the crafted item (Craft, the crafting picks), the item bought to resell (Flip and its Vendor
+-- flips, their picks), the item listed (Stock picks), the item a recipe to learn makes (Learn). Picks applies it in its plan
 -- (trade/Picks.lua), the other tabs in ui/Table.lua
-FM.RARITY_TABS = { picks = true, latest = true, vendor = true, flips = true, learn = true, database = true } -- Database: FRV-77
+FM.RARITY_TABS = { picks = true, latest = true, flips = true, learn = true, database = true } -- Database: FRV-77
 local RARITY_ENGLISH = { [0] = "Poor", "Common", "Uncommon", "Rare", "Epic", "Legendary" }
 
 -- A quality's name as the game writes it ("Common"), the English one without it

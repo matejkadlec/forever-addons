@@ -1,5 +1,5 @@
--- ForeverMarket ui/Filters.lua: the filters dialog of the market table (FRV-89; the Flip tab's since 1.74, FRV-259), kept in
--- step by the table.
+-- ForeverMarket ui/Filters.lua: the filters dialog of the market table (FRV-89; the Flip tab's from 1.74, FRV-259, to
+-- 1.88), kept in step by the table, and the filter row's controls (FRV-326: Craft's, Learn's and Flip's main filters).
 -- Rule: the dialog is shown while the table wants it (its "Filters" button was clicked and it was
 -- not closed since) on a tab with filters; a change of an option or a tab switch shows it again with that tab's set,
 -- a tab without filters hides it until you are back; closing it yourself (X, Esc) is the only thing that ends the
@@ -24,9 +24,10 @@ local function Load()
         return f
     end
     local view = { open = false, tab = "picks" }
-    FM.TextCheck = function(parent)
+    FM.TextCheck = function(parent, text)
         local c = env.CreateFrame("CheckButton", nil, parent)
         c.label = parent:CreateFontString()
+        c.label:SetText(text)
         c.Fit = function() end
         return c
     end
@@ -160,15 +161,9 @@ H.test("filters dialog: Exclude dip flips sits below Exclude AH flips, not inden
     FM.FiltersDialogSync("picks")
     H.eq(Enabled(dip), true, "still clickable with Exclude AH flips checked")
     H.same({ dip.check:GetChecked(), FM.FilterSet("picks").noDip }, { false, false }, "its own value shown")
-    FM.FilterSet("picks").noFlip = false
-    FM.FiltersDialogSync("picks")
-    -- the Flip tab's own filters: Exclude dip flips alone, at the top
-    view.tab = "flips"
-    FM.FiltersDialogSync("flips")
-    H.eq(env.ForeverMarketFilters.title:GetText(), "Flip filters", "the Flip tab's own set")
-    H.same({ flip.label:IsShown(), dip.label:IsShown() }, { false, true }, "only Exclude dip flips")
-    H.eq(dip.label.pt[4], 14, "at the top: no parent on this tab")
-    H.same({ Enabled(dip), dip.check:GetChecked() }, { true, true }, "on, checked by default")
+    -- the Flip tab has no dialog since FRV-326: its filters are in the filter row
+    H.eq(FM.FiltersInDialog("flips"), false, "no Filters button on Flip")
+    H.same(FM.FILTER_ROW.flips, { "noDip", "noVendor", "noFlip" }, "Flip's row: Exclude dip, vendor and AH flips")
 end)
 
 -- FRV-260: a money row's width counts the g / s / c after its boxes: the "c" of "Listed items value threshold" stays
@@ -195,39 +190,39 @@ local function Shown(env)
     return keys
 end
 
-H.test("filters dialog: Is profitable first on Craft and Learn, Skill up last on Craft, both indented on Picks", function()
+H.test("filters dialog: Craft and Learn keep their other filters, Skill up indented on Picks", function()
     local FM, env, view = LoadMeasured()
     view.open = true
     view.tab = "latest"
     FM.FiltersDialogSync("latest")
+    -- FRV-326: Is profitable and Skill up moved into Craft's filter row
     local keys = Shown(env)
-    H.eq(keys[1], "profitable", "Is profitable first on Craft")
-    H.eq(keys[#keys], "skillUp", "Skill up last on Craft")
-    H.eq(RowOf(env, "profitable").label:GetText(), "Is profitable", "its label")
-    H.eq(RowOf(env, "profitable").check:GetChecked(), true, "checked by default on Craft")
-    H.eq(RowOf(env, "skillUp").label.pt[4], 14, "Skill up not indented on Craft: no Exclude crafting there")
-    H.eq(Enabled(RowOf(env, "skillUp")), true, "on")
+    H.eq(keys[1], "learn", "Include not learned recipes first on Craft")
+    H.same({ RowOf(env, "profitable").label:IsShown(), RowOf(env, "skillUp").label:IsShown() }, { false, false },
+        "no Is profitable or Skill up in Craft's dialog")
     view.tab = "learn"
     FM.FiltersDialogSync("learn")
     keys = Shown(env)
-    H.eq(keys[1], "learnProfitable", "Is profitable first on Learn")
-    H.eq(RowOf(env, "learnProfitable").label:GetText(), "Is profitable", "the same label")
-    H.eq(RowOf(env, "learnProfitable").check:GetChecked(), false, "unchecked by default on Learn")
+    H.eq(keys[1], "overLevel", "Over character level first on Learn")
+    H.eq(RowOf(env, "learnProfitable").label:IsShown(), false, "no Is profitable in Learn's dialog")
     H.eq(RowOf(env, "skillUp").label:IsShown(), false, "no Skill up on Learn")
-    H.eq(RowOf(env, "profitable").label:IsShown(), false, "nor Craft's Is profitable")
     view.tab = "picks"
     FM.FiltersDialogSync("picks")
     H.eq(RowOf(env, "learnProfitable").label:IsShown() or RowOf(env, "profitable").label:IsShown(), false, "no Is profitable on Picks")
+    H.eq(RowOf(env, "skillUp").label:IsShown(), true, "Picks keeps Skill up in its dialog")
     H.same({ RowOf(env, "noCraft").label.pt[4], RowOf(env, "skillUp").label.pt[4], RowOf(env, "noStock").label.pt[4] },
         { 14, 32, 32 }, "Skill up and Exclude stock for crafting indented under Exclude crafting")
     H.eq(Enabled(RowOf(env, "skillUp")), true, "on while Exclude crafting is unchecked")
     FM.FilterSet("picks").noCraft = true
     FM.FiltersDialogSync("picks")
     H.same({ Enabled(RowOf(env, "skillUp")), Enabled(RowOf(env, "noStock")) }, { false, false }, "both off with Exclude crafting")
+    -- which tabs still have a dialog (the Filters button)
+    H.same({ FM.FiltersInDialog("picks"), FM.FiltersInDialog("latest"), FM.FiltersInDialog("learn"), FM.FiltersInDialog("farm"),
+        FM.FiltersInDialog("flips"), FM.FiltersInDialog("sell") }, { true, true, true, true, false, false }, "Picks, Craft, Learn and Farm")
 end)
 
-H.test("filters dialog: Skill up's dropdown lists Gray to Orange and a choice applies to the tab shown", function()
-    local FM, env, view = Load()
+-- A dropdown whose menu the test can open: its generator and its selection text kept
+local function MenuFrames(env)
     local create = env.CreateFrame
     env.CreateFrame = function(...)
         local f = create(...)
@@ -235,20 +230,96 @@ H.test("filters dialog: Skill up's dropdown lists Gray to Orange and a choice ap
         f.SetSelectionText = function(self, fn) self.selection = fn end
         return f
     end
-    local changed
-    FM.TableFiltersChanged = function(setName) changed = setName end
-    view.open, view.tab = true, "latest"
-    FM.FiltersDialogSync("latest")
-    local dd = RowOf(env, "skillUp").dropdown
+end
+
+local function Radios(dd)
     local radios = {}
     dd.gen(nil, { CreateRadio = function(_, text, IsSelected, SetSelected, value)
         radios[#radios + 1] = { text = text, IsSelected = IsSelected, SetSelected = SetSelected, value = value }
     end })
+    return radios
+end
+
+H.test("filters dialog: Skill up's dropdown lists Gray to Orange and a choice applies to Picks' own set", function()
+    local FM, env, view = Load()
+    MenuFrames(env)
+    local changed
+    FM.TableFiltersChanged = function(setName) changed = setName end
+    view.open, view.tab = true, "picks"
+    FM.FiltersDialogSync("picks")
+    local radios = Radios(RowOf(env, "skillUp").dropdown)
     local values = {}
     for i, r in ipairs(radios) do values[i] = r.value end
     H.same(values, { 0, 1, 2, 3 }, "Gray, Green, Yellow, Orange")
     H.eq(radios[1].IsSelected(0), true, "Gray by default")
     radios[3].SetSelected(2)
-    H.same({ FM.FilterSet("latest").skillUp, changed }, { 2, "latest" }, "Yellow on Craft, the table follows")
-    H.eq(FM.FilterSet("picks").skillUp, 0, "Picks keeps its own")
+    H.same({ FM.FilterSet("picks").skillUp, changed }, { 2, "picks" }, "Yellow on Picks, the plan follows")
+    H.eq(FM.FilterSet("latest").skillUp, 0, "Craft keeps its own")
+end)
+
+-- FRV-326: the main filters of Craft, Learn and Flip sit in the table's filter row, right of Rarities in their order;
+-- the same keys and sets as the dialog, a change applies at once to the tab shown; a tab without them shows none
+local function FilterRow(FM, env)
+    local f = env.CreateFrame("Frame")
+    f.search = env.CreateFrame("EditBox")
+    FM.FilterRowCreate(f)
+    return f
+end
+
+H.test("filter row: Craft's Is profitable and Skill up right of Rarities, in that order, with their values", function()
+    local FM, env = LoadMeasured()
+    MenuFrames(env)
+    local changed
+    FM.TableFiltersChanged = function(setName) changed = setName end
+    local f = FilterRow(FM, env)
+    local rarities = env.CreateFrame("DropdownButton")
+    local last = FM.FilterRowLayout(f, "latest", rarities)
+    local profitable, skillUp = FM.FilterRowControl("profitable"), FM.FilterRowControl("skillUp")
+    H.same({ profitable.label:IsShown(), skillUp.label:IsShown(), skillUp.dropdown:IsShown() }, { true, true, true }, "both shown")
+    H.eq(profitable.label.pt[2], rarities, "Is profitable right of Rarities")
+    H.eq(skillUp.label.pt[2], profitable.check, "Skill up right of Is profitable")
+    H.eq(last, skillUp.dropdown, "the last control: Skill up's dropdown")
+    H.eq(profitable.label:GetText(), "Is profitable", "its label")
+    H.eq(profitable.check:GetChecked(), true, "Craft's Is profitable checked by default")
+    H.eq(FM.FilterRowControl("learnProfitable").label:IsShown(), false, "not Learn's")
+    for _, key in ipairs({ "noDip", "noVendor", "noFlip" }) do H.eq(FM.FilterRowControl(key).check:IsShown(), false, key .. " not on Craft") end
+    -- a click: Craft's own set, the table follows; Learn's stays
+    profitable.check.checked = false
+    profitable.check.scripts.OnClick(profitable.check)
+    H.same({ FM.FilterSet("latest").profitable, changed }, { false, "latest" }, "unchecked on Craft")
+    H.eq(FM.FilterSet("learn").learnProfitable, false, "Learn's own value untouched")
+    local radios = Radios(skillUp.dropdown)
+    H.eq(#radios, 4, "Gray to Orange")
+    radios[4].SetSelected(3)
+    H.same({ FM.FilterSet("latest").skillUp, FM.FilterSet("picks").skillUp }, { 3, 0 }, "Orange on Craft, Picks keeps its own")
+    H.eq(skillUp.dropdown.selection(), FM.SkillUpName and FM.SkillUpName(3) or "3", "the dropdown names Craft's choice")
+    -- a value saved before carries over: Learn's Is profitable checked shows checked
+    FM.FilterSet("learn").learnProfitable = true
+    FM.FilterRowLayout(f, "learn", rarities)
+    local learn = FM.FilterRowControl("learnProfitable")
+    H.same({ learn.label:IsShown(), learn.check:GetChecked(), learn.label.pt[2] }, { true, true, rarities }, "Learn: its own, checked, right of Rarities")
+    H.eq(profitable.label:IsShown(), false, "Craft's hidden on Learn")
+    -- a tab without row filters, and the graph: none shown
+    H.eq(FM.FilterRowLayout(f, "picks", rarities), nil, "Picks: none (its row is full)")
+    H.eq(learn.check:IsShown(), false, "hidden on Picks")
+    FM.FilterRowLayout(f, nil)
+    H.eq(skillUp.dropdown:IsShown(), false, "none without a tab")
+end)
+
+H.test("filter row: Flip's Exclude dip, vendor and AH flips right of Rarities, each tab its own values", function()
+    local FM, env = LoadMeasured()
+    local changed
+    FM.TableFiltersChanged = function(setName) changed = setName end
+    local f = FilterRow(FM, env)
+    local rarities = env.CreateFrame("DropdownButton")
+    local last = FM.FilterRowLayout(f, "flips", rarities)
+    local dip, vendor, ah = FM.FilterRowControl("noDip"), FM.FilterRowControl("noVendor"), FM.FilterRowControl("noFlip")
+    H.same({ dip.label.pt[2], vendor.label.pt[2], ah.label.pt[2], last }, { rarities, dip.check, vendor.check, ah.check },
+        "in a row after Rarities")
+    H.same({ dip.check:GetChecked(), vendor.check:GetChecked(), ah.check:GetChecked() }, { true, false, false },
+        "Exclude dip flips on by default, the other two off")
+    vendor.check.checked = true
+    vendor.check.scripts.OnClick(vendor.check)
+    H.same({ FM.FilterSet("flips").noVendor, FM.FilterSet("picks").noVendor, changed }, { true, false, "flips" },
+        "Flip's own Exclude vendor flips; Picks keeps its own")
 end)
