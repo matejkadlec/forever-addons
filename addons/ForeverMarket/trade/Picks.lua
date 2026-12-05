@@ -662,8 +662,11 @@ end
 -- mailbox", "Bankalt", "the mailbox and Bankalt").
 -- after: the n units come after those the plan's picks take of your units (P.taken), in the same order (FRV-337: 50
 -- Heavy Leather in your bags and 90 in your mail, pick #1 uses the 50, pick #2 takes its 90 from the mailbox); true:
--- after every pick of the plan so far (a pick judged now), a number: after the picks before that rank
-local function StockWhere(n, key, sellable, after)
+-- after every pick of the plan so far (a pick judged now), a number: after the picks before that rank.
+-- crafter: another character's recipe (FRV-12, its key): the same units named from that character's side, as its
+-- steps are done on it: its own units are "your bags" (its places as last read) and the rest, the logged-in
+-- character's by its name too, are the pickup ("your bags and Elfiehu", "take 20 Wool Cloth from Elfiehu")
+local function StockWhere(n, key, sellable, after, crafter)
     local o = OwnedOf(key)
     local all = (sellable and o[2] or o[1]) or 0
     local others = (sellable and o[8] or o[7]) or 0
@@ -695,19 +698,46 @@ local function StockWhere(n, key, sellable, after)
     if mail > 0 then places[#places + 1] = "mailbox" end
     if not places[1] and fromOthers <= 0 then places[1], places[2] = "bags", "bank" end
     local ownPlaces = #places
-    -- the characters the rest comes from, the most first (past the units skipped)
+    -- the characters the rest comes from, the most first (past the units skipped); the crafter's own share apart
     local names, left, pass = {}, fromOthers, math_max(0, skip - own)
+    local onCrafter, crafterPlaces = 0, nil
     for _, c in ipairs(o[9] or EMPTY) do
         if left <= 0 then break end
         local has = (sellable and c.free or c.all) or 0
         local skipped = math_min(pass, has)
         pass, has = pass - skipped, has - skipped
         if has > 0 then
-            names[#names + 1] = c.name or c.char
+            if crafter and c.char == crafter then
+                onCrafter, crafterPlaces = math_min(has, left), c.places
+            else
+                names[#names + 1] = c.name or c.char
+            end
             left = left - has
         end
     end
-    if fromOthers > 0 and not names[1] then names[1] = "your other characters" end
+    if fromOthers > 0 and not names[1] and onCrafter < fromOthers then names[1] = "your other characters" end
+    if crafter then
+        -- from the crafter's side: its places, then the logged-in character (its bags, bank and mail) and the others
+        local holders, mine = {}, n - fromOthers
+        if mine > 0 then holders[1] = FM.PlayerName() end
+        for _, name in ipairs(names) do holders[#holders + 1] = name end
+        local its = {}
+        if onCrafter > 0 then
+            for _, place in ipairs({ "bags", "bank", "mailbox" }) do
+                if ((crafterPlaces or EMPTY)[place] or 0) > 0 then its[#its + 1] = place end
+            end
+            if not its[1] then its[1] = "bags" end
+        end
+        local list = {}
+        for _, place in ipairs(its) do list[#list + 1] = place end
+        for _, name in ipairs(holders) do list[#list + 1] = name end
+        local text = list[#list] or "your bags"
+        if #list > 1 then text = table_concat(list, ", ", 1, #list - 1) .. " and " .. text end
+        if its[1] then text = "your " .. text end
+        local away = n - onCrafter
+        local who = #holders > 1 and (table_concat(holders, ", ", 1, #holders - 1) .. " and " .. holders[#holders]) or holders[1]
+        return text, 0, away > 0 and onCrafter <= 0, away, who, who
+    end
     for _, name in ipairs(names) do places[#places + 1] = name end
     local text = places[#places]
     if #places > 1 then text = table_concat(places, ", ", 1, #places - 1) .. " and " .. text end
@@ -753,10 +783,11 @@ end
 -- plan would otherwise buy them again; a plan pick's units come after those the picks before it use (FRV-337).
 -- marked: a pick out of scope, judged before the plan took your units (FRV-133): " (used by pick #2)" when the plan's
 -- picks leave fewer of them than it uses
-local function UseStep(trial, marked, take)
+local function UseStep(trial, marked, take, crafter)
     local list = {}
     for _, e in ipairs(FromStock(trial)) do
-        local where, _, pickupOnly, _, _, pickup = StockWhere(e.n, e.key, nil, not marked)
+        -- crafter: another character's recipe, named from its side (FRV-12, StockWhere)
+        local where, _, pickupOnly, _, _, pickup = StockWhere(e.n, e.key, nil, not marked, crafter)
         if (not pickupOnly) == (not take) then
             e.where = take and pickup or where
             list[#list + 1] = e
@@ -1733,13 +1764,13 @@ local function EvaluateCraft(c)
     -- what to do, in order (Evaluate adds the listing): learn > use > take > buy > make > wait
     local steps = {}
     if c.kind == "learn" then steps[#steps + 1] = LearnStep(c) end
-    local use = c.kind ~= "level" and UseStep(plan.trial) or nil
+    local use = c.kind ~= "level" and UseStep(plan.trial, nil, nil, pick.char) or nil
     if use then
         steps[#steps + 1] = use
         pick.useStep = #steps -- marked later when the pick is out of scope and plan picks use those units (FRV-133)
     end
     -- the materials that wait only in your mail: a pickup, not a purchase (FRV-309)
-    local take = c.kind ~= "level" and UseStep(plan.trial, false, true) or nil
+    local take = c.kind ~= "level" and UseStep(plan.trial, false, true, pick.char) or nil
     if take then
         steps[#steps + 1] = take
         pick.takeStep = #steps
@@ -2904,9 +2935,9 @@ local function Evaluate(c)
     if pick.listAt then
         local held = pick.held or 0
         -- units of it on your other characters (FRV-11) are fetched before they are listed: "take 20 Hillman's Cloak
-        -- from Bankalt"
+        -- from Bankalt"; another character's recipe (FRV-12) fetches those not on it, yours too ("from Elfiehu")
         if held > 0 then
-            local _, _, _, onChars, chars = StockWhere(held, pick.key, true)
+            local _, _, _, onChars, chars = StockWhere(held, pick.key, true, nil, pick.char)
             if onChars > 0 then
                 pick.steps[#pick.steps + 1] = string_format("take %s %s from %s", Count(onChars), Name(pick.key), chars)
             end
@@ -4235,8 +4266,8 @@ function FM.ComputePicks(out, ctx, done)
                 table.insert(p.reasons, ok and note and 2 or 1, { "n", "Out of scope: judged on its own with one pick's share "
                     .. "of the gold, as if the plan did not exist; it can take the place of a plan pick.", GREY })
                 p.outNotes = ok and note and 2 or 1
-                if p.useStep and p.trial and p.steps then p.steps[p.useStep] = UseStep(p.trial, true) or p.steps[p.useStep] end
-                if p.takeStep and p.trial and p.steps then p.steps[p.takeStep] = UseStep(p.trial, true, true) or p.steps[p.takeStep] end
+                if p.useStep and p.trial and p.steps then p.steps[p.useStep] = UseStep(p.trial, true, nil, p.char) or p.steps[p.useStep] end
+                if p.takeStep and p.trial and p.steps then p.steps[p.takeStep] = UseStep(p.trial, true, true, p.char) or p.steps[p.takeStep] end
             end
         end
         -- your set picks out of scope keep their places there (FRV-188): they take nothing of the plan
@@ -4246,8 +4277,8 @@ function FM.ComputePicks(out, ctx, done)
             table.insert(p.reasons, 1, { "n", "Out of scope with the amount you set: it takes none of the plan's gold and "
                 .. "does not change the plan.", GREY })
             p.outNotes = 1
-            if p.useStep and p.trial and p.steps then p.steps[p.useStep] = UseStep(p.trial, true) or p.steps[p.useStep] end
-            if p.takeStep and p.trial and p.steps then p.steps[p.takeStep] = UseStep(p.trial, true, true) or p.steps[p.takeStep] end
+            if p.useStep and p.trial and p.steps then p.steps[p.useStep] = UseStep(p.trial, true, nil, p.char) or p.steps[p.useStep] end
+            if p.takeStep and p.trial and p.steps then p.steps[p.takeStep] = UseStep(p.trial, true, true, p.char) or p.steps[p.takeStep] end
         end
         local picks = {}
         for _, p in ipairs(plan) do picks[#picks + 1] = p end
@@ -4434,8 +4465,8 @@ function FM.RemakeExtra(out, ctx, key, e)
         if not p then return nil, why end
         if e and not p.amountEdit then return nil, "nothing more of it can be made or bought now" end
         p.rate = Rate(p)
-        if p.useStep and p.trial and p.steps then p.steps[p.useStep] = UseStep(p.trial, true) or p.steps[p.useStep] end
-        if p.takeStep and p.trial and p.steps then p.steps[p.takeStep] = UseStep(p.trial, true, true) or p.steps[p.takeStep] end
+        if p.useStep and p.trial and p.steps then p.steps[p.useStep] = UseStep(p.trial, true, nil, p.char) or p.steps[p.useStep] end
+        if p.takeStep and p.trial and p.steps then p.steps[p.takeStep] = UseStep(p.trial, true, true, p.char) or p.steps[p.takeStep] end
         p.extra = true
         if e then
             ShowSet(p, c)

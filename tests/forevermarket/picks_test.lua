@@ -2246,6 +2246,34 @@ H.test("picks: your own materials first, then your mail, then your other charact
     H.eq(MaterialLine(FM, pick, "990"), "from the mailbox 90, from Bankalt 30", "the tooltip")
 end)
 
+-- FRV-12: a pick of another character's recipe is done on that character (its steps "On Bankalt: ..."), so its use and
+-- take steps name the places from its side: its own units are "your bags", the logged-in character's are a pickup by
+-- its name; the tooltip's material lines stay the logged-in character's view
+H.test("picks: another character's recipe names its materials from that character's side (FRV-12)", function()
+    local function AltPick(own, chars)
+        local FM, env, r = Setup({ ["130"] = 27 })
+        FM_Money = FM.FormatMoney
+        r.names["990"] = "Heavy Leather"
+        if own then Own(FM, { ["990"] = own }) end
+        OnChars(FM, { ["990"] = chars })
+        local row = LeatherCraft("130")
+        row.craft.other, row.craft.char, row.craft.charName = true, "Bankalt", "Bankalt"
+        return Compute(FM, env, { crafts = { row } }, Leather())["130"], FM
+    end
+    local pick, FM = AltPick({ 9, 9, 9, 9 }, { { "Bankalt", 20 }, { "Miner", 5 } })
+    local me = FM.PlayerName()
+    H.eq(pick.char, "Bankalt", "Bankalt's pick")
+    H.eq(pick.steps[1], "use 34 Heavy Leather from your bags, " .. me .. " and Miner", "Bankalt's own are its bags")
+    H.eq(MaterialLine(FM, pick, "990"), "your 9, from Bankalt and Miner 25, buy 86 up to " .. Coins(100),
+        "the tooltip as before")
+    pick = AltPick({ 9, 9, 9, 9 }, {})
+    H.eq(pick.steps[1], "take 9 Heavy Leather from " .. me, "only the logged-in character's: a pickup from it")
+    H.eq(StepStarting(pick, "use "), nil, "nothing of Bankalt's own")
+    pick = AltPick(nil, { { "Bankalt", 20 } })
+    H.eq(pick.steps[1], "use 20 Heavy Leather from your bags", "only Bankalt's: used where it is")
+    H.eq(StepStarting(pick, "take "), nil, "nothing to take")
+end)
+
 H.test("picks: Exclude stock for crafting leaves your other characters' materials out too; none counted, as before (FRV-11)", function()
     local FM, env, r = Setup({ ["130"] = 27 })
     r.names["990"] = "Heavy Leather"
