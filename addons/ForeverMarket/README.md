@@ -1116,7 +1116,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     shows the price now against the usual one, the units at the low price, the chance, the materials now against
     their usual cost, what listing now would earn and until when it waits: a day after the scan that last saw 95% of
     usual; then the pick is judged again at that moment's price, as Craft and sell or a held stock, and stays no pick
-    while that price is under what its units cost. A recipe still to learn never waits.
+    while that price is under what its units cost. A recipe still to learn never waits. `tools/fm_analyze.py waits`
+    measures the wait table and the materials' 10% again on your saved variables (1.96.1, FRV-127).
   * The order (1.40, FRV-103): the best expected profit per gold the pick needs (`pick.rate` = score / Invest, where
     a pick needing less than a quarter of one pick's share counts as needing that quarter); "Also good" sorts the
     same way. Confidence (1.40): buyers estimated from older records behind a first batch x 0.6, little price history
@@ -3746,6 +3747,7 @@ python3 tools/fm_analyze.py craft --prof Leatherworking
 python3 tools/fm_analyze.py flips [--top 30] [--no-sweeps] [--feed <Feed.lua>] [--older <ForeverMarket.lua copy> ...]
 python3 tools/fm_analyze.py room ["Barbaric Bracers" ...] [--days 7] [--share 25]
 python3 tools/fm_analyze.py listings [--rows 40] [--resamples 1000] [--plans 5] [--older <ForeverMarket.lua copy> ...]
+python3 tools/fm_analyze.py waits [--resamples 300] [--older <ForeverMarket.lua copy> ...]
 ```
 
 The plan's settings (the shares of C/24h, the Profit rule) are saved per character since 1.68 (FRV-228): the tool reads
@@ -3771,9 +3773,31 @@ hold, the analysis behind its constants (FRV-111, FRV-115; the Confluence page
   with the 90% range of resamples of the items, and the share of the listed units that sells (Expected's 75% / 40%)
 - the batch constants: the value that earns the most per resample (views nothing more and middle), and the measured
   shares that sell (your proven listings, days of stock of others); the wait table and the materials threshold rest
-  on the price dips and are not part of it
+  on the price dips and are not part of it (`waits` measures them)
 - the plan log (`plans`): per kind what you listed of each pick's item within 12h of its plan and what those
   listings sold within 8h, and the last plans pick by pick
+
+`waits` (1.96.1, FRV-127) measures the price dips behind **Craft and wait** again (FRV-103's wait table and materials
+threshold, first measured in FRV-111 and FRV-115) on the days your saved variables hold:
+- the dips: of an item with 25+ deep records over 48h or more and 5+ units listed on average, a record at or under
+  90% of the usual price (the median daily low of the 8 days before, at least 3) right after one above it starts a
+  dip, and the first record at 95% of usual or more ends it; a dip that is not back when its records end counts up to
+  there (Kaplan-Meier). One file holds about 3 days of an item's deep records (the AddOn keeps them 72h): `--older`
+  (repeatable) adds the deep records and daily lows of older copies of `ForeverMarket.lua`, and the output says the
+  days an item's records span
+- the wait table: per kind (item or commodity), the share of the listed units at the dip price (within 5% of the
+  cheapest: under 5%, 5 to 25%, 25%+) and a flood (1.5 times the mean units listed of the 12 records before), the
+  chance to be back within 8h, 24h and 48h, the 48h chance's range (5th to 95th percentile of `--resamples`
+  resamples of the items) and the median hours, next to the cell `WAIT_TABLE` in `trade/Picks.lua` holds (read from
+  the file); then the same by the depth of the dip, what waiting 48h earned against selling at the dip, and the price
+  48h on of the dips not back (against Picks' `MISS_LOSS`)
+- the materials threshold: the dips of 15% or more of a product with a recipe in ForeverArtisan's saved data and
+  every material priced (the cheapest of others at the dip, its usual price when fewer than 5 crafts' units sit
+  within 5% of it, the vendor's when cheaper; a record older than 6h gives no price): the materials' cost at the dip
+  against their usual cost, what each way earned per unit (craft at the dip and wait, wait and craft when the price
+  is back, craft and sell at the dip), and the threshold: crafting now only with materials at 80% to 105% of their
+  usual cost against always waiting, with its range and how often each value earns the most, Picks'
+  `CHEAP_MATERIALS` marked
 
 `room` (1.22, FRV-56) puts Picks' room on the AH next to your real sales: per item you listed in the window, your
 listings as Picks counts them (auction lists + posts since, and their age), C/24h, the cap and the room, your sales

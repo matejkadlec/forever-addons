@@ -34,6 +34,9 @@ python3 -B tests/tools/test_flip_rule.py || status=1
 echo "== Monthly rollup reader tests"
 python3 -B tests/tools/test_monthly_rollups.py || status=1
 
+echo "== Craft and wait report tests"
+python3 -B tests/tools/test_waits.py || status=1
+
 echo "== Issue labeler tests"
 python3 -B tests/github/test_issue_labels.py || status=1
 
