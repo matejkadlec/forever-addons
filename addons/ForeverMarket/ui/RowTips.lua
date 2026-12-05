@@ -1,0 +1,499 @@
+local _, FM = ...
+
+-- The row tooltips' shared sections (1.93, FRV-68): a craft hovered on Craft, Learn, Favorites, the Watchlist or Items
+-- and the same craft as a pick on Picks show the same sections in one order, with the same names and the same numbers:
+-- the recipe, Learn it (each its own), on Picks the plan ("One listing"), Materials per craft, Result per craft, Sell,
+-- Market; then Picks adds Room on the AH and Confidence, Craft its picks status (ui/Table.lua). Flip's rows (its Vendor
+-- flips too) use Sell and Market. Every builder writes into tt: GameTooltip on hover, the recorder of a sticky window
+-- (ui/Table.lua RowLines). A pick hands over data for its sections (trade/Picks.lua: { "s", id } in pick.reasons,
+-- pick.mats, pick.matRuns, pick.demand), the numbers come from its Craft row (pick.row) as on Craft.
+--
+-- The material lines are columns: "{n}x item", the unit price (right-aligned), the source, on Picks what the plan does.
+-- Each column starts where the widest cell of the column before it ends plus a gap, measured in the tooltip's font
+-- (FM.TipTextWidth); a transparent texture (Media/Spacer.tga) of the missing width pads a cell, so no column moves with
+-- the length of a name. Such a line does not wrap: the tooltip (and a sticky window, MarkFit) is as wide as it is.
+
+local type = type
+local ipairs = ipairs
+local math_floor = math.floor
+local math_max = math.max
+local math_ceil = math.ceil
+local string_format = string.format
+
+local GREY = "|cFF9D9D9D"
+local GREEN = "|cFF33FF66"
+local RED = "|cFFFF5555"
+local ORANGE = "|cFFFF9933"
+local WHITE = "|cFFFFFFFF"
+local LABEL = "|cFFB0B0B0"
+local HEAD = "|cFFFFD100"
+
+local SPACER = "Interface\\AddOns\\ForeverMarket\\Media\\Spacer" -- 8 x 8, fully transparent
+local GAP = 10    -- between two columns of the material lines
+local INDENT = 18 -- the materials of a crafted material, under it
+local ICON = 16   -- an item's icon before its name, and the gap after it
+local ICON_GAP = 4
+
+local SRC_LABEL = { vendor = "vendor", ah = "AH", last = "last seen" }
+
+-- ui/Table.lua's formatting, read when a tooltip is built (it loads first)
+local function Money(copper, color, digits) return FM.MoneyShort(copper, color, digits) end
+local function P1g(value, approx) return FM.P1gText(value, approx) end
+local function Name(key) return FM.GetName(key) end
+
+local function Count(n)
+    if type(n) ~= "number" then return GREY .. "-|r" end
+    if n > 0 and n < 1 then return "<1" end
+    return FM.FormatCount(math_floor(n + 0.5))
+end
+
+-- Units as the plan counts them: whole units, never rounded up ("<1" under one)
+local function Units(n)
+    if type(n) ~= "number" then return GREY .. "-|r" end
+    if n > 0 and n < 1 then return "<1" end
+    return FM.FormatCount(math_floor(n + 1e-9))
+end
+
+-- "8x", "0.5x": a count per craft (a crafted material's own materials can be a fraction of one of its runs)
+local function Times(n)
+    if n == math_floor(n) then return string_format("%dx", n) end
+    return string_format("%.1fx", n)
+end
+
+local function Header(tt, text)
+    tt:AddLine(" ")
+    tt:AddLine(HEAD .. text .. "|r")
+end
+
+local function Line(tt, label, value)
+    tt:AddLine(LABEL .. label .. ":|r  " .. (value or ""), 1, 1, 1, true)
+end
+
+local function Note(tt, text, color)
+    tt:AddLine((color or GREY) .. text .. "|r", 1, 1, 1, true)
+end
+
+---------------------------------------------------------------- measuring
+
+-- The width of a text in the font of a tooltip's lines (GameTooltipText: GameTooltip's lines under its title, a sticky
+-- window's too); 0 where the client cannot tell. An FM field, so the tests measure their own way
+local measure
+function FM.TipTextWidth(text)
+    if not measure then
+        if not (CreateFrame and UIParent) then return 0 end
+        local holder = CreateFrame("Frame", nil, UIParent)
+        holder:Hide()
+        measure = holder:CreateFontString(nil, "ARTWORK", "GameTooltipText")
+    end
+    measure:SetText(text or "")
+    local w = measure.GetUnboundedStringWidth and measure:GetUnboundedStringWidth() or measure:GetStringWidth()
+    if type(w) ~= "number" or FM.IsSecret(w) then return 0 end
+    return w
+end
+
+-- Empty room of px width: the transparent texture, "" under one pixel
+local function Pad(px)
+    px = math_floor((px or 0) + 0.5)
+    if px < 1 then return "" end
+    return string_format("|T%s:1:%d|t", SPACER, px)
+end
+FM.TipPad = Pad -- for the tests
+
+---------------------------------------------------------------- texts shared with Flip's tooltip
+
+-- A material priced at its reference (FRV-196): " (8h average of the cheapest; now 78c)", else ""
+function FM.RefNote(m)
+    if not (m and m.now and m.refHours) then return "" end
+    return string_format(" (%dh average of the cheapest; now %s%s)", math_ceil(m.refHours - 0.01), Money(m.now), GREY)
+end
+
+-- The list price of a row and how it was worked out
+function FM.TipSellText(row)
+    if not row.sell then return RED .. "no price yet|r" .. GREY .. " (nobody lists it)|r" end
+    if row.sellSrc == "own" then return Money(row.sell) .. GREY .. "  only yours are listed|r" end
+    if row.sellSrc == "last" then return Money(row.sell) .. GREY .. "  last seen, none listed now|r" end
+    if row.sellSrc == "usual" then
+        return Money(row.sell) .. GREY .. "  usual price (cheapest now " .. Money(row.capped) .. GREY .. ")|r"
+    end
+    if row.atFloor then
+        return Money(row.sell) .. ORANGE .. "  lowest allowed price (1s for single items): no undercut, you queue behind the others at it|r"
+    end
+    return Money(row.sell) .. GREY .. "  cheapest of others - 1c|r"
+end
+
+-- The lost deposit inside a min item sell, and why that length (trade/Calc.lua AddDeposit)
+function FM.TipDepNote(row)
+    if not row.depUnit then return "" end
+    local hours = row.depHours or 8
+    -- 24h also when the circulation is not known yet (too few scans)
+    local why = hours == 8 and "100+ circulate in 24h"
+        or (type(row.sold12) == "number" and "under 100 circulate in 24h" or "circulation not known yet")
+    return GREY .. string_format(", incl. a lost %dh deposit (", hours) .. "|r" .. Money(row.depUnit)
+        .. GREY .. " per unit; " .. why .. ")|r"
+end
+
+---------------------------------------------------------------- the recipe and Learn it
+
+-- Under the item: the specialization (FRV-110) and the reputation (FRV-246) a recipe still to learn needs, red while
+-- you lack them; the recipe, its profession and what it makes; its skill-up color at your skill now (FRV-291)
+function FM.TipRecipe(tt, craft)
+    if type(craft) ~= "table" then return end
+    if craft.specNeed then Note(tt, string_format("Requires %s specialization", craft.specNeed), RED) end
+    local repLine, repMet
+    if FM.RepLine then repLine, repMet = FM.RepLine(craft) end
+    if repLine then Note(tt, repLine, not repMet and RED or nil) end
+    Note(tt, string_format("%s, %s%s", craft.recipe or "?", craft.profName or craft.prof or "?",
+        (craft.makes or 1) > 1 and string_format(", makes %d", craft.makes) or ""), LABEL)
+    local skillUp = FM.SkillUpText and FM.SkillUpText(craft)
+    if skillUp then Note(tt, skillUp, LABEL) end
+end
+
+-- ", level 45" after a way to learn a recipe that asks for a character level (FRV-91), red above yours
+local function RouteLevel(route)
+    local need = route.level or 0
+    if need <= 0 then return "" end
+    local level = FM.PlayerLevel()
+    return GREY .. ", |r" .. ((level and need > level) and RED or GREY) .. string_format("level %d", need) .. "|r"
+end
+
+-- Craft's "Learn it": every way to learn the recipe (up to 4), the cheapest and when it pays back. A pick has its own
+-- (the way its plan takes, trade/Picks.lua)
+function FM.TipLearn(tt, row)
+    local craft = row.craft
+    Header(tt, "Learn it")
+    -- the reputation line under the name says which faction and standing (FRV-246): no ", needs reputation" then
+    local repShown = FM.RepLine and FM.RepLine(craft) ~= nil
+    for i, route in ipairs(craft.learnAll or craft.learn or {}) do
+        if i > 4 then break end
+        -- a way that asks for a standing you do not have names it in red (FRV-325): "needs Honored with Timbermaw Hold
+        -- (you are Friendly)"
+        local locked = FM.RouteRepLocked and FM.RouteRepLocked(craft, route)
+        local lockText = locked and (GREY .. ", |r" .. RED .. "needs " .. FM.RepNeedText(locked) .. "|r") or ""
+        if route.kind == "ah" then
+            local f = FM.LatestRecord(route.key)
+            local price = f and FM.Dec(f[2])
+            Line(tt, "Pattern on the AH", (price and ("from " .. Money(price)) or "?") ..
+                (route.req and (GREY .. string_format("  skill %d%s", route.req, route.est and " (estimated)" or "") .. "|r") or "")
+                .. RouteLevel(route) .. lockText)
+        else
+            local high = (route.req or 0) > (craft.skillNow or 0)
+            -- a vendor not visited yet (FRV-199): no price until you open it, its skill maybe estimated
+            local text = (route.price and Money(route.price) or (GREY .. "price not known yet|r"))
+                .. GREY .. string_format("  %s, ", route.where or "?") .. "|r"
+                .. (high and RED or GREY) .. string_format("skill %d%s", route.req or 0, route.est and " (estimated)" or "") .. "|r"
+                .. RouteLevel(route) .. GREY
+            if route.unvisited then text = text .. ", not visited yet (QuestieDB)" end
+            if route.limited then text = text .. ", limited stock" end
+            if route.rep and not repShown and not locked then text = text .. ", needs reputation" end
+            Line(tt, route.kind == "trainer" and "Trainer" or "Vendor", text .. "|r" .. lockText)
+        end
+    end
+    if row.learnCost then
+        Line(tt, "Cheapest", Money(row.learnCost) ..
+            (row.payback and (GREY .. string_format("  pays back after %d crafts", math_ceil(row.payback)) .. "|r") or ""))
+    end
+end
+
+---------------------------------------------------------------- materials
+
+-- The price and source cells of a material of a Craft row (trade/Calc.lua MaterialUnit): what one unit costs to buy
+-- and where; one you can craft has its craft price in the source column, the cheaper of the two green, the other white,
+-- "-" in the price column when nothing sells it
+local function PriceCells(m)
+    local craft = m.src == "craft" and m or m.craftAlt
+    local buy = m.src == "craft" and m.buy or m
+    local src = buy and (SRC_LABEL[buy.src] or buy.src) or nil
+    if src and buy.src == "ah" and buy.approx then src = src .. " *" end
+    if not craft then return Money(buy and buy.unit), src or "?" end
+    local buyUnit = buy and buy.unit
+    local buyCheaper = type(buyUnit) == "number" and buyUnit <= craft.unit
+    local price = buyUnit and Money(buyUnit, nil, buyCheaper and GREEN or nil) or (GREY .. "-|r")
+    local text = "(craft price " .. Money(craft.unit, nil, not buyCheaper and GREEN or nil) .. ")"
+    -- the AH is the price column's own source; a vendor or a last seen price says so
+    if src and buy.src ~= "ah" then text = src .. " " .. text end
+    return price, text
+end
+
+-- Craft's notes under a material line: why it is crafted or bought though the other way is cheaper (FRV-69), a price
+-- at its reference (FRV-196), too few on the AH for a batch
+local function TableNotes(m, notes)
+    local buy = m.src == "craft" and m.buy or m
+    local ref = buy and FM.RefNote(buy) or ""
+    if ref ~= "" then notes[#notes + 1] = { (ref:gsub("^ %((.*)%)$", "%1")) } end
+    if m.src == "craft" then
+        local why = m.buy and (m.buy.short and "too few on the AH for a batch" or FM.BuyPremiumText(m.unit, m.buy.unit))
+        if why then notes[#notes + 1] = { "crafted: " .. why } end
+    elseif m.craftAlt then
+        local alt = m.craftAlt
+        local why = FM.BuyPremiumText(alt.unit, m.unit, alt.secs and alt.secs / (alt.makes or 1), true)
+        if why then notes[#notes + 1] = { "bought: " .. why } end
+    end
+    if m.src == "ah" and m.short then notes[#notes + 1] = { "too few listed for a batch", RED } end
+end
+
+-- What the plan does with a material (trade/Picks.lua MaterialPlan): "your 20", "your 14 (bags and bank)", "from the
+-- mailbox 90", "buy 112 up to 2s 29c", "buy 84 at 45c", "craft 28"; nil when it takes none
+local function PlanText(e)
+    if type(e) ~= "table" then return nil end
+    -- units of yours an earlier pick uses (FRV-98), so the number does not read as all you hold: "pick #1 uses 120"
+    local taken
+    if e.taken and e.taken[1] then
+        local by = {}
+        for i, t in ipairs(e.taken) do by[i] = string_format("pick #%d %s%s", t.rank, i == 1 and "uses " or "", Count(t.n)) end
+        taken = table.concat(by, ", ")
+    end
+    local of = taken and string_format("of your %s, %s", Count(e.own or 0), taken) or nil
+    local bits = {}
+    if (e.stock or 0) > 0 then
+        local where = (e.where and e.where ~= "bags") and e.where or nil
+        -- the earlier picks' share goes with the last of your units the line names
+        local note = (of and (e.mail or 0) <= 0) and of or nil
+        note = where and note and (where .. "; " .. note) or where or note
+        bits[#bits + 1] = "your " .. Count(e.stock) .. (note and (" (" .. note .. ")") or "")
+    end
+    if (e.mail or 0) > 0 then bits[#bits + 1] = "from the mailbox " .. Count(e.mail) .. (of and (" (" .. of .. ")") or "") end
+    if taken and not bits[1] and (e.own or 0) > 0 then bits[1] = string_format("none of your %s (%s)", Count(e.own), taken) end
+    if (e.ah or 0) > 0 then bits[#bits + 1] = string_format("buy %s up to %s", Count(e.ah), Money(e.top)) end
+    if (e.vendor or 0) > 0 then
+        bits[#bits + 1] = string_format("buy %s at %s%s", Count(e.vendor), Money(e.vendorUnit), (e.ah or 0) > 0 and " from a vendor" or "")
+    end
+    if (e.craft or 0) > 0 then bits[#bits + 1] = "craft " .. Count(e.craft) end
+    if not bits[1] then return nil end
+    return table.concat(bits, ", ")
+end
+
+-- A pick's notes under a material line: why the plan buys one it could craft (FRV-78, FRV-69), or how much dearer
+-- buying what it crafts would have been
+local function PlanNotes(m, e, notes)
+    local buy = m.src == "craft" and m.buy or m
+    local ref = buy and FM.RefNote(buy) or ""
+    if ref ~= "" then notes[#notes + 1] = { (ref:gsub("^ %((.*)%)$", "%1")) } end
+    if type(e) ~= "table" then return end
+    local why = e.buyWhy
+    if type(why) == "table" and why.at then
+        local premium = FM.BuyPremiumText(why.at, why.vs, why.secs, true)
+        notes[#notes + 1] = { "bought: crafting costs " .. Money(why.at) .. GREY .. " each" .. (premium and (", " .. premium) or "") }
+    elseif type(why) == "table" and why.missing then
+        notes[#notes + 1] = { "bought: no " .. Name(why.missing) .. " left to craft it" }
+    elseif e.noCraft == "recipe not learned" then
+        notes[#notes + 1] = { "bought: recipe not learned" }
+    elseif type(e.noCraft) == "table" and e.noCraft.missing then
+        notes[#notes + 1] = { "bought: no price for " .. Name(e.noCraft.missing) }
+    end
+    local made = e.craftWhy
+    local premium = type(made) == "table" and FM.BuyPremiumText(made.at, made.vs)
+    if premium then notes[#notes + 1] = { "crafted: " .. premium } end
+end
+
+-- One material line's cells: { depth, icon, name, price, src, plan, notes }
+local function Cells(m, n, depth, plan, e)
+    local price, src = PriceCells(m)
+    local notes = {}
+    if plan then PlanNotes(m, e, notes) else TableNotes(m, notes) end
+    local icon = FM.TableItemIcon and FM.TableItemIcon(m.key)
+    return { depth = depth, icon = icon, name = WHITE .. Times(n) .. " " .. Name(m.key) .. "|r", price = price, src = src,
+        plan = plan and (PlanText(e) or (GREY .. "-|r")) or nil, notes = notes }
+end
+
+-- The lines into the tooltip, each column at one position on every line: the name's column as wide as its widest
+-- entry (with its indent), prices right-aligned in theirs, the source's as wide as its widest entry when a plan column
+-- follows; a fixed gap between them
+local function Columns(tt, lines)
+    local width = FM.TipTextWidth
+    local nameW, priceW, srcW = 0, 0, 0
+    for _, l in ipairs(lines) do
+        l.nameW = l.depth * INDENT + width(l.name)
+        l.priceW = width(l.price)
+        l.srcW = width(l.src)
+        nameW, priceW, srcW = math_max(nameW, l.nameW), math_max(priceW, l.priceW), math_max(srcW, l.srcW)
+    end
+    for _, l in ipairs(lines) do
+        local icon = l.icon and ("|T" .. l.icon .. ":" .. ICON .. ":" .. ICON .. "|t") or Pad(ICON)
+        local text = Pad(l.depth * INDENT) .. icon .. Pad(ICON_GAP) .. l.name
+            .. Pad(nameW - l.nameW + GAP + priceW - l.priceW) .. l.price .. Pad(GAP) .. l.src
+        if l.plan then text = text .. Pad(srcW - l.srcW + GAP) .. l.plan end
+        -- no wrap: a wrapped line would break its columns; the sticky window widens to it (MarkFit, ui/Table.lua)
+        tt:AddLine(text, 1, 1, 1, false)
+        if tt.MarkFit then tt:MarkFit() end
+        local lead = Pad(l.depth * INDENT + ICON + ICON_GAP)
+        for _, note in ipairs(l.notes) do tt:AddLine(lead .. (note[2] or GREY) .. note[1] .. "|r", 1, 1, 1, true) end
+    end
+end
+
+-- Materials per craft: one line each, and under one that is crafted (on Craft: its route for 5 crafts; on Picks: the
+-- plan crafts some) its own materials, counted for all units of the line above, priced per unit like every line.
+-- pick: a craft pick, whose plan column says what its plan does (pick.mats) for pick.matRuns crafts
+function FM.TipMaterials(tt, row, pick)
+    local plan = pick and pick.mats
+    if plan then
+        local runs = pick.matRuns or 0
+        Header(tt, string_format("Materials per craft (for %s %s)", Count(runs), runs == 1 and "craft" or "crafts"))
+    else
+        Header(tt, string_format("Materials per craft (priced for %d crafts)", FM.TRADE.BATCH))
+    end
+    local lines = {}
+    for _, m in ipairs(row.parts or {}) do
+        local e = plan and plan[m.key]
+        lines[#lines + 1] = Cells(m, m.n or 1, 0, plan, e)
+        local craft = m.src == "craft" and m or m.craftAlt
+        local crafted
+        if plan then crafted = type(e) == "table" and (e.craft or 0) > 0 else crafted = m.src == "craft" end
+        if crafted and craft and craft.parts then
+            for _, sub in ipairs(craft.parts) do
+                lines[#lines + 1] = Cells(sub, (sub.n or 1) * (m.n or 1) / (craft.makes or 1), 1, plan, plan and plan[sub.key])
+            end
+        end
+    end
+    Columns(tt, lines)
+end
+
+---------------------------------------------------------------- result, sell, market
+
+-- Crafting time for 1g of materials (cast time + a short gap per craft, and crafting the materials it crafts)
+local function TimePer1g(r)
+    local seconds = FM.CraftRowSeconds(r)
+    if not (seconds and r.cost and r.cost > 0) then return nil end
+    return 10000 / r.cost * seconds
+end
+
+local function Duration(seconds)
+    if not seconds then return GREY .. "?|r" end
+    if seconds < 60 then return string_format("%.0fs", seconds) end
+    if seconds < 3600 then return string_format("%dm %02ds", math_floor(seconds / 60), math_floor(seconds % 60)) end
+    return string_format("%dh %02dm", math_floor(seconds / 3600), math_floor(seconds % 3600 / 60))
+end
+
+-- Result per craft of a Craft row: its cost, what it brings after the cut, the profit, the time, what its main
+-- material may cost, the lowest price that pays
+function FM.TipResult(tt, row)
+    Header(tt, "Result per craft")
+    if row.cost then Line(tt, "Cost", Money(row.cost)) end
+    if row.net then
+        Line(tt, "After the 5% AH cut", Money(row.net))
+        Line(tt, "Profit", P1g(row.profit))
+        Line(tt, "PPG", P1g(row.p1g, row.approx))
+    end
+    local seconds, matSeconds = FM.CraftRowSeconds(row)
+    if seconds then
+        local per1g = TimePer1g(row)
+        -- the materials it crafts add their crafting time, bought ones none (FRV-69)
+        local incl = (matSeconds or 0) > 0 and string_format("  incl. 0.5s between crafts and %.1fs crafting its materials", matSeconds)
+            or "  incl. 0.5s between crafts"
+        Line(tt, "Craft time", string_format("%.1fs", seconds) .. GREY .. incl .. "|r"
+            .. (per1g and (GREY .. "  ·  |r" .. Duration(per1g) .. GREY .. " per 1g of materials|r") or ""))
+        local perHour = FM.CraftProfitPerHour and FM.CraftProfitPerHour(row)
+        if perHour then Line(tt, "PPH", P1g(perHour, row.approx) .. GREY .. "  of crafting|r") end
+    else
+        Line(tt, "PPH", GREY .. "? (craft time unknown until the recipe is read in the profession window)|r")
+    end
+    if row.mainKey and row.maxMat then
+        Line(tt, "Max " .. Name(row.mainKey), (row.maxMat > 0 and Money(row.maxMat) or (RED .. "none|r")) .. GREY .. "  keeps 10% profit|r")
+    end
+    if row.minSell then
+        if row.breakEven and row.minSell > row.breakEven + 0.5 then
+            Line(tt, "Min. price", Money(row.minSell) .. GREY .. "  covers materials bought at up to the max price|r" .. FM.TipDepNote(row))
+            Line(tt, "Break-even today", Money(row.breakEven) .. GREY .. "  with today's material prices|r")
+        else
+            Line(tt, "Min. price", Money(row.minSell) .. GREY .. "  break-even|r" .. FM.TipDepNote(row))
+        end
+    end
+    if row.approx then Note(tt, "* some material prices are estimates (short or stored ladders).") end
+end
+
+-- Sell: the price to list at and how it was worked out (listText: a tooltip's own, else the row's), the range of the
+-- list price in the last 3 days
+function FM.TipSell(tt, row, listText)
+    Header(tt, "Sell")
+    Line(tt, "List at", listText or FM.TipSellText(row))
+    if row.sellMin and row.sellMax and (row.avgN or 0) > 1 then
+        Line(tt, "Last 3 days", Money(row.sellMin) .. " - " .. Money(row.sellMax) .. GREY .. string_format("  %d scans", row.avgN) .. "|r")
+    end
+end
+
+-- The buyers per day of an item and your own sales of it in 3 days, as Picks counts them (FM.Buyers on its deep records,
+-- your listings' record, trade/Listings.lua), at the time of the pass shown: computed on the first hover of each item
+-- and kept until the next pass. { perDay, estimated, sold72 }
+local demand = { byKey = {} }
+function FM.TipDemand(key)
+    local trade = FM.trade
+    if demand.trade ~= trade then demand.trade, demand.byKey, demand.book = trade, {}, nil end
+    local d = demand.byKey[key]
+    if d then return d end
+    d = {}
+    demand.byKey[key] = d
+    local now = trade and trade.nowMinutes or math_floor(((FM.Now and FM.Now() or 0) - (FM.EPOCH or 0)) / 60)
+    local r = FM.R and FM.R()
+    if r and FM.Buyers and FM.DetailRecords then
+        local ok, b = pcall(FM.Buyers, FM.DetailRecords(r.items and r.items[key]), now)
+        if ok and type(b) == "table" and b.perDay then d.perDay, d.estimated = b.perDay, b.oldStyle and true or nil end
+    end
+    if demand.book == nil and FM.ListingsRecord then
+        local ok, book = pcall(FM.ListingsRecord, now)
+        demand.book = ok and book or false
+    end
+    if demand.book then
+        local ok, own = pcall(demand.book.Proven, key)
+        if ok and type(own) == "table" then d.sold72 = own.sold72 end
+    end
+    return d
+end
+
+-- Market: what is listed (yours in it), what circulates, the buyers and your sales. facts: { perDay, estimated, sold72 }
+-- (a pick's own, trade/Picks.lua; else FM.TipDemand); noBuyers: a tooltip that names the buyers itself (Flip's Why)
+function FM.TipMarket(tt, row, facts, noBuyers)
+    Header(tt, "Market")
+    Line(tt, "On AH", Count(row.qty) .. ((row.own or 0) > 0 and (GREY .. " (" .. FM.FormatCount(row.own) .. " yours)|r") or ""))
+    if row.sold12 then
+        local from3d = row.soldWide and (GREY .. "  from 3 days|r") or ""
+        Line(tt, "C/8h", Count(row.sold12 * 8 / 12) .. from3d)
+        Line(tt, "C/24h", Count(row.sold12 * 2) .. from3d)
+    else
+        Line(tt, "C/8h, C/24h", GREY .. "not enough scans yet|r")
+    end
+    if row.sold3d and not row.soldWide then Line(tt, "C/24h over 3 days", Count(row.sold3d * 2)) end
+    facts = facts or FM.TipDemand(row.key)
+    if facts.perDay and not noBuyers then
+        Line(tt, "Buyers", string_format("%s per day%s", Count(facts.perDay), facts.estimated and " (estimated)" or ""))
+    end
+    if (facts.sold72 or 0) > 0 then Line(tt, "Your sales", Units(facts.sold72) .. " in 3 days") end
+end
+
+---------------------------------------------------------------- the whole craft
+
+-- A Craft row's tooltip under its item (Craft, Learn, and a favorite, watch or item whose best use is one): the
+-- recipe, Learn it, Materials, Result per craft, Sell, Market
+function FM.TipCraft(tt, row)
+    FM.TipRecipe(tt, row.craft)
+    if row.learned == false then FM.TipLearn(tt, row) end
+    FM.TipMaterials(tt, row)
+    if row.missing then
+        Note(tt, "No price for " .. Name(row.missing) .. " (not listed, no vendor).", RED)
+        return
+    end
+    FM.TipResult(tt, row)
+    FM.TipSell(tt, row)
+    FM.TipMarket(tt, row)
+end
+
+-- A shared section of a pick's tooltip, where its reasons hold { "s", id } (trade/Picks.lua): its numbers from the
+-- pick's row (pick.row; pick.cand.row while the pass still plans) as on Craft, what the plan does from the pick
+function FM.TipPickSection(tt, id, pick)
+    local row = pick.row or (pick.cand and pick.cand.row)
+    if type(row) ~= "table" then return end
+    if id == "recipe" then
+        FM.TipRecipe(tt, row.craft)
+    elseif id == "materials" then
+        FM.TipMaterials(tt, row, pick)
+    elseif id == "result" then
+        FM.TipResult(tt, row)
+    elseif id == "sell" then
+        -- a wait lists at its target price once the price is back (its Why wait says when)
+        local listText
+        if pick.listAt and pick.listAt ~= row.sell then
+            listText = Money(pick.listAt) .. GREY .. (pick.wait and "  the target, once the price is back" or "") .. "|r"
+        end
+        FM.TipSell(tt, row, listText)
+    elseif id == "market" then
+        FM.TipMarket(tt, row, pick.demand)
+    end
+end

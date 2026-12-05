@@ -1,0 +1,273 @@
+-- ForeverMarket ui/RowTips.lua: the row tooltips' shared sections (FRV-68).
+-- Rules:
+--   * a craft on Craft and the same craft as a pick on Picks show the same sections in one order: the recipe, (Learn
+--     it), on Picks the plan, Materials per craft, Result per craft, Sell, Market; Result per craft and Sell carry the
+--     same lines in both, from the craft's row
+--   * the material lines are columns: name, unit price (right-aligned), source and on Picks what the plan does; each
+--     column starts at one position on every line, whatever the length of a name or price (transparent pads of the
+--     missing width), and such a line keeps its columns (no wrap; a sticky window widens to it)
+--   * a material that can be crafted shows its buy price in the price column and "(craft price X)" in the source
+--     column, the cheaper one green; one that is crafted lists its own materials under it, counted for all units of
+--     the line above ("6x" for 2 crafts that need 3 each, "0.5x" for one of a recipe that makes 2)
+--   * on Picks the plan column says what the plan does: "your 14 (bags and bank)", "from the mailbox 90", "buy 112 up
+--     to 2s 29c", "buy 84 at 45c", "craft 28", what an earlier pick takes of yours; the reasons go under the line
+-- How wide the client draws each text, and that the columns look aligned there, is the in-game test's job.
+
+local H = require("harness")
+
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua",
+    "trade/Listings.lua", "trade/Picks.lua", "ui/Table.lua", "ui/RowTips.lua" }
+
+local GREEN = "|cFF33FF66"
+local CHAR = 7 -- the width of one character in these tests
+
+local function Uncolored(text)
+    return (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+end
+
+local function Load()
+    local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
+    FM.InitializeSavedData()
+    FM.IsExcluded = function() return false end -- trade/Sources.lua's, not loaded here
+    -- every character CHAR wide, a texture nothing (the pads are what the test measures)
+    FM.TipTextWidth = function(text) return #Uncolored(text):gsub("|T.-|t", "") * CHAR end
+    local r = FM.R()
+    r.names["800"], r.names["910"], r.names["911"], r.names["912"] = "Thick Armor Kit", "Cured Thick Hide", "Thick Hide", "Salt"
+    r.names["913"], r.names["914"] = "Heavy Leather", "Medium Leather"
+    return FM, env
+end
+
+-- A tooltip that records its lines
+local function Recorder()
+    local t = { lines = {} }
+    function t:AddLine(text, _, _, _, wrap) self.lines[#self.lines + 1] = { text = text, wrap = wrap and true or false } end
+    function t:MarkFit() self.lines[#self.lines].fit = true end
+    return t
+end
+
+-- A craft of 8x Thick Armor Kit: 2 Cured Thick Hide (crafted at 14s 77c, 17s 66c on the AH; its recipe takes 1 Thick
+-- Hide and 3 Salt) and 1 Heavy Leather (5s on the AH, crafting it from 2 Medium Leather makes 2 for 7s)
+local function CraftRow()
+    return { key = "800", craft = { makes = 1, prof = "lw", recipe = "Thick Armor Kit", profName = "Leatherworking" },
+        learned = true, sell = 50000, sellSrc = "ah", sellMin = 48000, sellMax = 52000, avgN = 6, cost = 4000, net = 47500,
+        profit = 43500, p1g = 10.9, qty = 30, own = 2, sold12 = 12, sold3d = 10, minSell = 4300,
+        parts = {
+            { key = "910", n = 2, unit = 1477, src = "craft", makes = 1, buy = { unit = 1766, src = "ah" }, parts = {
+                { key = "911", n = 1, unit = 1342, src = "ah" }, { key = "912", n = 3, unit = 45, src = "vendor" } } },
+            { key = "913", n = 1, unit = 500, src = "ah", craftAlt = { unit = 700, src = "craft", makes = 2, parts = {
+                { key = "914", n = 1, unit = 700, src = "ah" } } } },
+        } }
+end
+
+-- The x position each text starts at and its width, in order: pads by their px, an item's icon 16, text by FM.TipTextWidth
+local function Cells(FM, text)
+    local cells, x = {}, 0
+    local rest = text
+    while rest ~= "" do
+        local a, b, tex = rest:find("(|T.-|t)")
+        local run = a and rest:sub(1, a - 1) or rest
+        if run ~= "" then
+            local w = FM.TipTextWidth(run)
+            cells[#cells + 1] = { text = Uncolored(run), raw = run, x = x, w = w }
+            x = x + w
+        end
+        if not a then break end
+        x = x + (tonumber(tex:match(":1:(%d+)|t$")) or 16)
+        rest = rest:sub(b + 1)
+    end
+    return cells
+end
+
+-- The material lines of a recorded tooltip: the lines marked to keep their columns
+local function MaterialLines(tt)
+    local out = {}
+    for _, line in ipairs(tt.lines) do
+        if line.fit then out[#out + 1] = line end
+    end
+    return out
+end
+
+H.test("row tooltips: the material lines' columns start at one position on every line", function()
+    local FM = Load()
+    local tt = Recorder()
+    FM.TipMaterials(tt, CraftRow())
+    local lines = MaterialLines(tt)
+    H.eq(#lines, 4, "Cured Thick Hide, its Thick Hide and Salt, Heavy Leather (bought: no lines under it)")
+    local priceEnd, srcAt
+    for i, line in ipairs(lines) do
+        H.eq(line.wrap, false, "line " .. i .. " does not wrap")
+        local cells = Cells(FM, line.text)
+        H.eq(#cells, 3, "line " .. i .. ": name, price, source")
+        priceEnd = priceEnd or (cells[2].x + cells[2].w)
+        srcAt = srcAt or cells[3].x
+        H.eq(cells[2].x + cells[2].w, priceEnd, "line " .. i .. ": the price ends where the others' do")
+        H.eq(cells[3].x, srcAt, "line " .. i .. ": the source starts where the others' do")
+    end
+    H.eq(Cells(FM, lines[2].text)[1].x - Cells(FM, lines[1].text)[1].x, 18, "a crafted material's own materials are indented")
+    -- the gap after the widest name: 10
+    local widest = 0
+    for _, line in ipairs(lines) do
+        local name = Cells(FM, line.text)[1]
+        widest = math.max(widest, name.x + name.w)
+    end
+    local cells = Cells(FM, lines[1].text)
+    H.eq(srcAt - priceEnd, 10, "a gap of 10 between price and source")
+    H.eq(priceEnd - widest - 10 >= 0, true, "the prices right of the widest name and its gap")
+    H.eq(cells[1].text, "2x Cured Thick Hide", "the first cell")
+end)
+
+H.test("row tooltips: a craftable material shows its buy price and its craft price, the cheaper green", function()
+    local FM = Load()
+    local tt = Recorder()
+    FM.TipMaterials(tt, CraftRow())
+    H.eq(tt.lines[2].text, "|cFFFFD100Materials per craft (priced for 5 crafts)|r", "Craft's header")
+    local lines = MaterialLines(tt)
+    local cured = Cells(FM, lines[1].text)
+    H.eq(cured[2].text, Uncolored(FM.MoneyShort(1766)), "Cured Thick Hide: the AH's price in the price column")
+    H.eq(cured[2].raw:find(GREEN, 1, true), nil, "not green: crafting is cheaper")
+    H.eq(cured[3].text, "(craft price " .. Uncolored(FM.MoneyShort(1477)) .. ")", "its craft price in the source column")
+    H.eq(cured[3].raw:find(GREEN, 1, true) ~= nil, true, "the craft price green")
+    local heavy = Cells(FM, lines[4].text)
+    H.eq(heavy[2].raw:find(GREEN, 1, true) ~= nil, true, "Heavy Leather: the AH's price green, buying is cheaper")
+    H.eq(heavy[3].text, "(craft price " .. Uncolored(FM.MoneyShort(700)) .. ")", "its craft price")
+    H.eq(Cells(FM, lines[2].text)[3].text, "AH", "a material without a recipe: its source")
+    H.eq(Cells(FM, lines[3].text)[3].text, "vendor", "a vendor's")
+    -- the reason under the crafted one
+    local note
+    for i, line in ipairs(tt.lines) do
+        if line == lines[1] then note = tt.lines[i + 1] end
+    end
+    H.eq(Uncolored(note.text:gsub("|T.-|t", "")), "crafted: buying 20% dearer", "why it is crafted")
+end)
+
+H.test("row tooltips: a crafted material's own materials are counted for all its units", function()
+    local FM = Load()
+    local tt = Recorder()
+    local row = CraftRow()
+    FM.TipMaterials(tt, row)
+    local lines = MaterialLines(tt)
+    H.eq(Cells(FM, lines[2].text)[1].text, "2x Thick Hide", "2 Cured Thick Hide x 1 Thick Hide")
+    H.eq(Cells(FM, lines[3].text)[1].text, "6x Salt", "2 x 3 Salt")
+    -- a recipe that makes 2: one unit is half a craft
+    row.parts = { { key = "913", n = 1, unit = 350, src = "craft", makes = 2, buy = { unit = 500, src = "ah" }, parts = {
+        { key = "914", n = 1, unit = 700, src = "ah" } } } }
+    tt = Recorder()
+    FM.TipMaterials(tt, row)
+    H.eq(Cells(FM, MaterialLines(tt)[2].text)[1].text, "0.5x Medium Leather", "1 Heavy Leather of a recipe that makes 2")
+end)
+
+H.test("row tooltips: on Picks the plan column says what the plan does, the reasons under the line", function()
+    local FM = Load()
+    local row = CraftRow()
+    local pick = { key = "800", kind = "craft", row = row, matRuns = 15, mats = {
+        ["910"] = { stock = 14, where = "bags and bank", mail = 6, own = 20, ah = 8, top = 1700, craft = 2,
+            craftWhy = { at = 1477, vs = 1766 } },
+        ["911"] = { ah = 2, top = 1342 },
+        ["912"] = { vendor = 6, vendorUnit = 45 },
+        ["913"] = { stock = 30, where = "bank", own = 150, taken = { { rank = 1, n = 120 } }, ah = 5, top = 520,
+            vendor = 2, vendorUnit = 600, buyWhy = { at = 500, vs = 520, secs = 2 } },
+    } }
+    local tt = Recorder()
+    FM.TipMaterials(tt, row, pick)
+    H.eq(Uncolored(tt.lines[2].text), "Materials per craft (for 15 crafts)", "the pick's header: its crafts")
+    local lines = MaterialLines(tt)
+    local planAt
+    local plans = {}
+    for i, line in ipairs(lines) do
+        local cells = Cells(FM, line.text)
+        H.eq(#cells, 4, "line " .. i .. ": name, price, source, plan")
+        planAt = planAt or cells[4].x
+        H.eq(cells[4].x, planAt, "line " .. i .. ": the plan starts where the others' do")
+        plans[i] = cells[4].text
+    end
+    local M = function(c) return Uncolored(FM.MoneyShort(c)) end
+    H.eq(plans[1], "your 14 (bags and bank), from the mailbox 6, buy 8 up to " .. M(1700) .. ", craft 2", "where yours come from, then buy and craft")
+    H.eq(plans[2], "buy 2 up to " .. M(1342), "the AH's")
+    H.eq(plans[3], "buy 6 at " .. M(45), "a vendor's")
+    H.eq(plans[4], "your 30 (bank; of your 150, pick #1 uses 120), buy 5 up to " .. M(520) .. ", buy 2 at " .. M(600)
+        .. " from a vendor", "what an earlier pick takes, AH and vendor")
+    local notes = {}
+    for _, line in ipairs(tt.lines) do
+        if not line.fit and line.wrap then notes[#notes + 1] = Uncolored(line.text:gsub("|T.-|t", "")) end
+    end
+    H.same(notes, { "crafted: buying 20% dearer", "bought: crafting costs " .. M(500) .. " each, buying 4% dearer, saves 2s per unit" },
+        "the reasons under their lines")
+    -- nothing of it: none of yours an earlier pick took
+    pick.mats["913"] = { own = 100, taken = { { rank = 1, n = 100 } }, ah = 20, top = 520 }
+    tt = Recorder()
+    FM.TipMaterials(tt, row, pick)
+    H.eq(Cells(FM, MaterialLines(tt)[4].text)[4].text, "none of your 100 (pick #1 uses 100), buy 20 up to " .. M(520),
+        "where yours went")
+end)
+
+-- The headers of a recorded tooltip in order
+local function Headers(lines)
+    local out = {}
+    for _, line in ipairs(lines) do
+        local text = line.text or ""
+        if text:find("^|cFFFFD100") then out[#out + 1] = Uncolored(text) end
+    end
+    return out
+end
+
+-- The lines of one section (from its header to the next)
+local function Section(lines, header)
+    local out, inside = {}, false
+    for _, line in ipairs(lines) do
+        local text = line.text or ""
+        if text:find("^|cFFFFD100") then inside = Uncolored(text):find(header, 1, true) == 1 end
+        if inside and text ~= " " then out[#out + 1] = text end
+    end
+    return out
+end
+
+H.test("row tooltips: Craft and Picks show one craft in the same sections and order, with the same numbers", function()
+    local FM = Load()
+    local row = CraftRow()
+    FM.trade = { crafts = { row } }
+    local craftLines = FM.StickyContent("latest", "800")
+    H.same(Headers(craftLines), { "Materials per craft (priced for 5 crafts)", "Result per craft", "Sell", "Market" },
+        "Craft: the recipe under the name, then the sections")
+    local pick = { key = "800", kind = "craft", rank = 1, score = 1, invest = 1000, row = row, made = 5, matRuns = 5,
+        mats = { ["910"] = { craft = 10 }, ["911"] = { ah = 10, top = 1342 }, ["912"] = { vendor = 30, vendorUnit = 45 },
+            ["913"] = { ah = 5, top = 500 } },
+        demand = { perDay = 20, sold72 = 3 },
+        reasons = { { "s", "recipe" }, { "h", "One listing" }, { "l", "Expected profit", "1g" }, { "s", "materials" },
+            { "s", "result" }, { "s", "sell" }, { "s", "market" }, { "l", "Sells", "about 4 of 5 in 8h" },
+            { "h", "Room on the AH" }, { "h", "Confidence" } } }
+    FM.trade = { crafts = { row }, picks = { pick } }
+    local pickLines = FM.StickyContent("picks", "800")
+    H.same(Headers(pickLines), { "One listing", "Materials per craft (for 5 crafts)", "Result per craft", "Sell", "Market",
+        "Room on the AH", "Confidence" }, "Picks: the plan, the same sections, then its own")
+    local recipe = function(lines)
+        for _, line in ipairs(lines) do
+            if Uncolored(line.text):find("^Thick Armor Kit, Leatherworking") then return Uncolored(line.text) end
+        end
+    end
+    H.eq(recipe(pickLines), recipe(craftLines), "the same recipe line")
+    H.same(Section(pickLines, "Result per craft"), Section(craftLines, "Result per craft"), "Result per craft: the same lines")
+    H.same(Section(pickLines, "Sell"), Section(craftLines, "Sell"), "Sell: the same lines")
+    local market = Section(pickLines, "Market")
+    H.eq(Uncolored(market[2]), "On AH:  30 (2 yours)", "On AH with yours")
+    H.eq(Uncolored(market[#market - 2]), "Buyers:  20 per day", "the plan's buyers")
+    H.eq(Uncolored(market[#market - 1]), "Your sales:  3 in 3 days", "your sales")
+    H.eq(Uncolored(market[#market]), "Sells:  about 4 of 5 in 8h", "then the plan's time to sell")
+    -- the material lines keep their columns in a sticky window
+    local fit = 0
+    for _, line in ipairs(pickLines) do
+        if line.fit then fit = fit + 1 end
+    end
+    H.eq(fit, 4, "Cured Thick Hide and its two materials, Heavy Leather")
+end)
+
+H.test("row tooltips: a wait lists at its target in Sell", function()
+    local FM = Load()
+    local row = CraftRow()
+    local tt = Recorder()
+    FM.TipPickSection(tt, "sell", { row = row, listAt = 60000, wait = { T = 60000 } })
+    H.eq(Uncolored(tt.lines[3].text), "List at:  " .. Uncolored(FM.MoneyShort(60000)) .. "  the target, once the price is back",
+        "the target price")
+    tt = Recorder()
+    FM.TipPickSection(tt, "sell", { row = row, listAt = 50000 })
+    H.eq(Uncolored(tt.lines[3].text), "List at:  " .. Uncolored(FM.MoneyShort(50000)) .. "  cheapest of others - 1c", "as on Craft")
+end)

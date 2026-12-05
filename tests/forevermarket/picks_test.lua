@@ -17,7 +17,7 @@ local H = require("harness")
 local F = require("fixtures")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua",
-    "trade/Listings.lua", "trade/Picks.lua" }
+    "trade/Listings.lua", "trade/Picks.lua", "ui/RowTips.lua" }
 local B = F.Base36
 local NOW_MINUTES = 400000 -- minutes since FM.EPOCH
 local WHITE, ORANGE = "|cFFFFFFFF", "|cFFFF9933"
@@ -1706,10 +1706,34 @@ local function IntermediateCraft(key, part)
     return craft
 end
 
--- The tooltip's material line of a key: its text, or nil
-local function MaterialLine(pick, key)
-    for _, r in ipairs(pick.reasons) do
-        if r[1] == "i" and r[2] == key then return r[4] end
+-- Money as a tooltip line shows it once its colors are gone
+local function Coins(copper) return Uncolored(FM_Money(copper)) end
+
+-- The tooltip's material line of a key (FRV-68: the Materials section of ui/RowTips.lua, written from pick.mats):
+-- what the plan does with it, then each note under it after " | "; nil when the section has no line for it. Every
+-- text measures 0 here, so each pad (a texture) splits the cells: name, price, source, plan
+local function MaterialLine(FM, pick, key)
+    FM.MoneyShort = FM.FormatMoney
+    FM.TipTextWidth = function() return 0 end
+    local lines = {}
+    FM.TipMaterials({ AddLine = function(_, text) lines[#lines + 1] = text end }, pick.row, pick)
+    local function CellsOf(text)
+        local cells = {}
+        for cell in Uncolored(text):gsub("|T.-|t", "\t"):gmatch("[^\t]+") do cells[#cells + 1] = cell end
+        return cells
+    end
+    local name = " " .. FM.GetName(key)
+    for i, text in ipairs(lines) do
+        local cells = CellsOf(text)
+        if cells[4] and cells[1]:sub(-#name) == name then
+            local out = { cells[4] }
+            for k = i + 1, #lines do
+                local note = CellsOf(lines[k])
+                if #note ~= 1 then break end
+                out[#out + 1] = note[1]
+            end
+            return table.concat(out, " | ")
+        end
     end
     return nil
 end
@@ -1730,10 +1754,10 @@ H.test("picks: a craftable material the table buys is bought while the AH is che
     H.same(pick.buys, { { key = "911", ah = 20, top = 1342 }, { key = "910", ah = 10, top = 1300 } },
         "the AH buys 20 Hides and the 10 cheap Cured Hides, never the dear ones")
     -- buying the crafted ones at 17s 66c: 19.6% dearer than 14s 77c
-    H.eq(MaterialLine(pick, "910"), "AH 10 up to " .. Money(1300) .. " (crafting costs " .. Money(1477) .. " each), craft 20 (buying 20% dearer)",
-        "the line: the split, why the cheap ones are bought and the rest crafted")
-    H.eq(MaterialLine(pick, "911"), "    AH 20 up to " .. Money(1342), "the Hides under it")
-    H.eq(MaterialLine(pick, "912"), "    vendor 60 at " .. Money(45), "the Salt under it")
+    H.eq(MaterialLine(FM, pick, "910"), "buy 10 up to " .. Coins(1300) .. ", craft 20 | bought: crafting costs " .. Coins(1477)
+        .. " each | crafted: buying 20% dearer", "the line: the split, why the cheap ones are bought and the rest crafted")
+    H.eq(MaterialLine(FM, pick, "911"), "buy 20 up to " .. Coins(1342), "the Hides under it")
+    H.eq(MaterialLine(FM, pick, "912"), "buy 60 at " .. Coins(45), "the Salt under it")
     H.same(FM.ShoppingList("pick", pick), { "911", "910" }, "the shopping list: the plan's AH purchases, no Salt, no product")
 end)
 
@@ -1751,8 +1775,8 @@ H.test("picks: a material the table crafts is bought once crafting it gets deare
     H.same(pick.buys, { { key = "921", ah = 20, top = 1342 }, { key = "920", ah = 10, top = 1700 } },
         "20 crafted from the cheap Hides, the last 10 bought: no Hide at 25s")
     -- the crafted ones at 14s 77c against 17s: 15.1%
-    H.eq(MaterialLine(pick, "920"), "AH 10 up to " .. Money(1700) .. " (crafting costs " .. Money(2635) .. " each), craft 20 (buying 15% dearer)",
-        "the line says what crafting the bought ones would have cost")
+    H.eq(MaterialLine(FM, pick, "920"), "buy 10 up to " .. Coins(1700) .. ", craft 20 | bought: crafting costs " .. Coins(2635)
+        .. " each | crafted: buying 15% dearer", "the line says what crafting the bought ones would have cost")
 end)
 
 H.test("picks: a craftable material without a usable recipe is bought and the line says why", function()
@@ -1762,8 +1786,8 @@ H.test("picks: a craftable material without a usable recipe is bought and the li
     local missing = IntermediateCraft("703", { key = "931", n = 1, unit = 1000, src = "ah", noCraft = { missing = "932" } })
     local plenty = { ladder = { { 1000, 100000 } }, qty = 100000, own = 0 }
     local picks = Compute(FM, env, { crafts = { unlearned, missing } }, View({ ["930"] = plenty, ["931"] = plenty }))
-    H.eq(MaterialLine(picks["702"], "930"), "AH 15 up to " .. Money(1000) .. " (recipe not learned)", "recipe not learned")
-    H.eq(MaterialLine(picks["703"], "931"), "AH 15 up to " .. Money(1000) .. " (no price for " .. FM.GetName("932") .. ")",
+    H.eq(MaterialLine(FM, picks["702"], "930"), "buy 15 up to " .. Coins(1000) .. " | bought: recipe not learned", "recipe not learned")
+    H.eq(MaterialLine(FM, picks["703"], "931"), "buy 15 up to " .. Coins(1000) .. " | bought: no price for " .. FM.GetName("932"),
         "a material of its recipe has no price")
 end)
 
@@ -1771,7 +1795,7 @@ H.test("picks: a material without a recipe has no reason in its line", function(
     local FM, env = Setup({ ["704"] = 27 })
     FM_Money = FM.FormatMoney
     local pick = Compute(FM, env, { crafts = { Craft("704", 60) } })["704"]
-    H.eq(MaterialLine(pick, "900"), "AH 15 up to " .. Money(1000), "just what the plan buys")
+    H.eq(MaterialLine(FM, pick, "900"), "buy 15 up to " .. Coins(1000), "just what the plan buys")
 end)
 
 -- The table's price of a material (FM.MaterialUnit, trade/Calc.lua): bought or crafted for a batch by
@@ -1904,14 +1928,14 @@ H.test("picks: a craft a little cheaper than the AH is bought within the allowan
         ["941"] = { ladder = { { 1342, 1000 } }, qty = 1000, own = 0 } })
     local pick = Compute(FM, env, { crafts = { craft } }, view)["705"]
     H.same(pick.buys, { { key = "940", ah = 30, top = 1500 } }, "all 30 bought")
-    H.eq(MaterialLine(pick, "940"), "AH 30 up to " .. Money(1500) .. " (crafting costs " .. Money(1477)
-        .. " each, buying 2% dearer, saves 3s per unit)", "the line says why")
+    H.eq(MaterialLine(FM, pick, "940"), "buy 30 up to " .. Coins(1500) .. " | bought: crafting costs " .. Coins(1477)
+        .. " each, buying 2% dearer, saves 3s per unit", "the line says why")
     -- rate 0: the cheaper route, all crafted
     FM, env = Setup({ ["705"] = 27 }, { tableTimePct = 0 })
     SaltAtVendor(FM)
     pick = Compute(FM, env, { crafts = { craft } }, view)["705"]
     H.same(pick.buys, { { key = "941", ah = 30, top = 1342 } }, "rate 0: 30 crafted from Hides")
-    H.eq(MaterialLine(pick, "940"), "craft 30 (buying 2% dearer)", "rate 0: the line says how much dearer buying is")
+    H.eq(MaterialLine(FM, pick, "940"), "craft 30 | crafted: buying 2% dearer", "rate 0: the line says how much dearer buying is")
 end)
 
 H.test("picks: the plan buys up the AH ladder while the premium stays within the allowance, crafts the rest", function()
@@ -1928,8 +1952,8 @@ H.test("picks: the plan buys up the AH ladder while the premium stays within the
     H.eq(HasStep(pick, "make 15"), true, "make 15: 30 Cured Hides")
     H.same(pick.buys, { { key = "970", ah = 20, top = 1600 }, { key = "971", ah = 10, top = 1342 } },
         "20 bought up to 16s, the other 10 crafted")
-    H.eq(MaterialLine(pick, "970"), "AH 20 up to " .. Money(1600) .. " (crafting costs " .. Money(1477)
-        .. " each, buying 8% dearer, saves 5s per unit), craft 10 (buying 15% dearer)", "the line: both reasons")
+    H.eq(MaterialLine(FM, pick, "970"), "buy 20 up to " .. Coins(1600) .. ", craft 10 | bought: crafting costs " .. Coins(1477)
+        .. " each, buying 8% dearer, saves 5s per unit | crafted: buying 15% dearer", "the line: both reasons")
 end)
 
 H.test("picks: a recipe that makes 3 is weighed per unit, its spare units go to the next crafts", function()
@@ -1943,8 +1967,8 @@ H.test("picks: a recipe that makes 3 is weighed per unit, its spare units go to 
     local pick = Compute(FM, env, { crafts = { craft } }, view)["706"]
     H.eq(HasStep(pick, "make 15"), true, "make 15")
     H.same(pick.buys, { { key = "951", ah = 5, top = 3000 } }, "5 runs crafted, none bought at 14s")
-    H.eq(MaterialLine(pick, "950"), "craft 15 (buying 40% dearer)", "the spare units of its own crafts are not yours")
-    H.eq(MaterialLine(pick, "951"), "    AH 5 up to " .. Money(3000), "the material of its 5 runs")
+    H.eq(MaterialLine(FM, pick, "950"), "craft 15 | crafted: buying 40% dearer", "the spare units of its own crafts are not yours")
+    H.eq(MaterialLine(FM, pick, "951"), "buy 5 up to " .. Coins(3000), "the material of its 5 runs")
     -- each product craft uses one unit at 10s: 95s after the cut - 10s; the spare units are not counted twice
     H.eq(pick.unitProfit, 8500, "profit per item: 85s")
     H.eq(pick.invest, 15000, "the gold of the 5 runs: 1g 50s")
@@ -1965,8 +1989,8 @@ H.test("picks: bought, then crafted, then bought again: the line gives the reaso
     H.eq(HasStep(pick, "make 20"), true, "make 20")
     H.same(pick.buys, { { key = "960", ah = 20, top = 1700 }, { key = "961", ah = 20, top = 1342 } },
         "the 10 cheap ones and the last 10 bought, 20 crafted from the cheap Hides")
-    H.eq(MaterialLine(pick, "960"), "AH 20 up to " .. Money(1700) .. " (crafting costs " .. Money(2635) .. " each), craft 20 (buying 15% dearer)",
-        "the reason of the units at 17s: crafting them would cost 26s 35c")
+    H.eq(MaterialLine(FM, pick, "960"), "buy 20 up to " .. Coins(1700) .. ", craft 20 | bought: crafting costs " .. Coins(2635)
+        .. " each | crafted: buying 15% dearer", "the reason of the units at 17s: crafting them would cost 26s 35c")
 end)
 
 -- FRV-90: "Exclude stock for crafting" unchecked (the default), the plan uses the materials you hold first and buys
@@ -2012,7 +2036,7 @@ H.test("picks: 120 Heavy Leather needed, 9 in your bags: the plan buys 111 and s
     H.same(pick.buys, { { key = "990", ah = 111, top = 100 } }, "the sniper gets 111")
     H.eq(pick.invest, 111 * 100, "Invest: the 111 bought")
     H.same(FM.ShoppingList("pick", pick), { "990" }, "the shopping list")
-    H.eq(MaterialLine(pick, "990"), "9 from your bags, AH 111 up to " .. Money(100), "the tooltip's material line")
+    H.eq(MaterialLine(FM, pick, "990"), "your 9, buy 111 up to " .. Coins(100), "the tooltip's material line")
     -- the steps in order: use before buy, make, list
     H.eq(pick.steps[1], "use 9 Heavy Leather from your bags", "use first")
 end)
@@ -2040,7 +2064,7 @@ H.test("picks: Exclude stock for crafting buys every material and has no use ste
     H.same(pick.buys, { { key = "990", ah = 120, top = 100 } }, "all 120 bought")
     H.eq(pick.invest, 120 * 100, "Invest: 120")
     H.eq(StepStarting(pick, "use "), nil, "no use step")
-    H.eq(MaterialLine(pick, "990"), "AH 120 up to " .. Money(100), "nothing of yours in the line")
+    H.eq(MaterialLine(FM, pick, "990"), "buy 120 up to " .. Coins(100), "nothing of yours in the line")
 end)
 
 -- FRV-309: what waits in your mail (FM.InMail, trade/Sources.lua: the mailbox as last seen and your AH purchases
@@ -2065,7 +2089,7 @@ H.test("picks: materials only in your mail are taken from the mailbox, not bough
     H.eq(HasStep(pick, "buy 30 Heavy Leather up to " .. Money(100)), true, "only the rest is bought")
     H.same(pick.buys, { { key = "990", ah = 30, top = 100 } }, "the sniper gets 30")
     H.eq(pick.invest, 30 * 100, "Invest: the 30 bought")
-    H.eq(MaterialLine(pick, "990"), "90 in your mailbox, AH 30 up to " .. Money(100), "the tooltip's material line")
+    H.eq(MaterialLine(FM, pick, "990"), "from the mailbox 90, buy 30 up to " .. Coins(100), "the tooltip's material line")
 end)
 
 H.test("picks: materials in your bags, bank and mail are used in that order and named so", function()
@@ -2078,7 +2102,7 @@ H.test("picks: materials in your bags, bank and mail are used in that order and 
     H.eq(pick.steps[1], "use 104 Heavy Leather from your bags, bank and mailbox", "one use step names the three places")
     H.eq(StepStarting(pick, "take "), nil, "no pickup step: the units are not only in the mail")
     H.eq(HasStep(pick, "buy 16 Heavy Leather up to " .. Money(100)), true, "the rest is bought")
-    H.eq(MaterialLine(pick, "990"), "14 from your bags and bank, 90 in your mailbox, AH 16 up to " .. Money(100),
+    H.eq(MaterialLine(FM, pick, "990"), "your 14 (bags and bank), from the mailbox 90, buy 16 up to " .. Coins(100),
         "the tooltip names the mailbox on its own")
 end)
 
@@ -2127,7 +2151,7 @@ H.test("picks: an intermediate you hold is used before it is crafted or bought",
         ["951"] = { ladder = { { 900, 1000 } }, qty = 1000, own = 0 } })
     local pick = Compute(FM, env, { crafts = { craft } }, view)["131"]
     H.eq(HasStep(pick, "make 15"), true, "make 15")
-    H.eq(MaterialLine(pick, "950"), "4 from your bags, craft 11 (buying 56% dearer)", "your 4, then 11 crafted")
+    H.eq(MaterialLine(FM, pick, "950"), "your 4, craft 11 | crafted: buying 56% dearer", "your 4, then 11 crafted")
     H.same(pick.buys, { { key = "951", ah = 11, top = 900 } }, "the materials of 11 crafts only")
     H.eq(HasStep(pick, "use 4 Cured Heavy Hide from your bags"), true, "the use step")
 end)
@@ -2318,6 +2342,43 @@ H.test("picks: all four kinds are picks with the defaults, both new options star
     H.eq(picks["104"] and picks["104"].kind, "vendor", "a vendor flip")
     H.eq(picks["105"] and picks["105"].kind, "flip", "an AH flip")
     H.eq(FM.PicksAllExcluded(), false, "not every kind excluded")
+end)
+
+-- Rule (FRV-68): a craft pick's tooltip has the sections it shares with the Craft tab (ui/RowTips.lua) in the Craft
+-- tab's order, a vendor resell Sell and Market as on the Vendor flips, between their own; the plan's data goes with
+-- them (pick.mats, pick.matRuns, pick.demand) and a pick keeps its row for their numbers. A flip keeps its own layout.
+-- Result per craft has the profit and On AH the units listed: no Profit per item or Listed by others of its own
+local function Sections(pick)
+    local order = {}
+    for _, r in ipairs(pick.reasons) do
+        if r[1] == "s" or r[1] == "h" then order[#order + 1] = r[1] .. ":" .. r[2] end
+    end
+    return order
+end
+
+H.test("picks: a craft's and a vendor resell's tooltips have the shared sections in order, a flip its own", function()
+    local FM, env = Setup(KINDS_BUYERS)
+    local out, view = AllKinds()
+    local picks = Compute(FM, env, out, view)
+    local craft, learn, vendor = picks["100"], picks["134"], picks["104"]
+    H.same(Sections(craft), { "s:recipe", "h:One listing", "s:materials", "s:result", "s:sell", "s:market",
+        "h:Room on the AH", "h:Confidence" }, "Craft and sell")
+    H.same(Sections(learn), { "s:recipe", "h:Learn it", "h:One listing", "s:materials", "s:result", "s:sell", "s:market",
+        "h:Room on the AH", "h:Confidence" }, "a recipe to learn: Learn it after the recipe")
+    H.same(Sections(vendor), { "h:One listing", "s:sell", "s:market", "h:Room on the AH", "h:Confidence" }, "a vendor resell")
+    for _, line in ipairs(picks["105"].reasons) do H.eq(line[1] ~= "s", true, "a flip: no shared section") end
+    H.eq(craft.row and craft.row.key, "100", "the row kept for the sections' numbers")
+    H.eq(vendor.row and vendor.row.key, "104", "a vendor resell's row")
+    H.eq(craft.matRuns, craft.runs, "the plan's crafts for the Materials header")
+    H.eq(type(craft.mats) == "table" and next(craft.mats) ~= nil, true, "what the plan does with each material")
+    H.eq(craft.demand and craft.demand.perDay ~= nil, true, "the plan's buyers for Market")
+    H.eq(vendor.demand and vendor.demand.perDay ~= nil, true, "a vendor resell's")
+    for _, pick in ipairs({ craft, learn, vendor }) do
+        H.eq(LineOf(pick, "Profit per item"), nil, pick.key .. ": Result per craft has the profit")
+        H.eq(LineOf(pick, "Listed by others"), nil, pick.key .. ": On AH has the units listed")
+        H.eq(LineOf(pick, "Sells") ~= nil, true, pick.key .. ": the time to sell")
+    end
+    H.eq(LineOf(craft, "Deposit") ~= nil, true, "the deposit in the plan's lines")
 end)
 
 H.test("picks: Exclude crafting leaves out crafts and recipes, vendor and AH flips stay", function()
@@ -2660,10 +2721,12 @@ H.test("budget: Gold of all characters adds your other characters' last recorded
 end)
 
 -- Rule (FRV-98): units of yours an earlier pick of the plan uses are named in the material line, so the number does
--- not read as all you hold: "30 from your bank (of your 150, pick #1 uses 120)"
+-- not read as all you hold: "your 30 (bank; of your 150, pick #1 uses 120)"
 H.test("picks: a material an earlier pick uses says what that pick takes of yours", function()
+    local FM
     local function Plan(held)
-        local FM, env, r = Setup({ ["130"] = 27, ["133"] = 27 })
+        local env, r
+        FM, env, r = Setup({ ["130"] = 27, ["133"] = 27 })
         FM_Money = FM.FormatMoney
         r.names["990"] = "Heavy Leather"
         Own(FM, { ["990"] = { held, held, 0, 0 } }) -- all in the bank
@@ -2673,12 +2736,12 @@ H.test("picks: a material an earlier pick uses says what that pick takes of your
     end
     local picks = Plan(150)
     H.eq(picks["133"].rank, 1, "the dearer craft is pick #1")
-    H.eq(MaterialLine(picks["133"], "990"), "120 from your bank", "pick #1 takes 120 of your 150")
-    H.eq(MaterialLine(picks["130"], "990"), "30 from your bank (of your 150, pick #1 uses 120), AH 90 up to " .. Money(100),
+    H.eq(MaterialLine(FM, picks["133"], "990"), "your 120 (bank)", "pick #1 takes 120 of your 150")
+    H.eq(MaterialLine(FM, picks["130"], "990"), "your 30 (bank; of your 150, pick #1 uses 120), buy 90 up to " .. Coins(100),
         "pick #2: the 30 left, and why only 30")
     picks = Plan(100)
-    H.eq(MaterialLine(picks["133"], "990"), "100 from your bank, AH 20 up to " .. Money(100), "pick #1 takes all 100")
-    H.eq(MaterialLine(picks["130"], "990"), "none of your 100 (pick #1 uses 100), AH 120 up to " .. Money(100),
+    H.eq(MaterialLine(FM, picks["133"], "990"), "your 100 (bank), buy 20 up to " .. Coins(100), "pick #1 takes all 100")
+    H.eq(MaterialLine(FM, picks["130"], "990"), "none of your 100 (pick #1 uses 100), buy 120 up to " .. Coins(100),
         "pick #2 says where yours went")
 end)
 
