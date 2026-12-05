@@ -3839,6 +3839,8 @@ python3 tools/fm_analyze.py flips [--top 30] [--no-sweeps] [--feed <Feed.lua>] [
 python3 tools/fm_analyze.py room ["Barbaric Bracers" ...] [--days 7] [--share 25]
 python3 tools/fm_analyze.py listings [--rows 40] [--resamples 1000] [--plans 5] [--older <ForeverMarket.lua copy> ...]
 python3 tools/fm_analyze.py waits [--resamples 300] [--older <ForeverMarket.lua copy> ...]
+python3 tools/fm_analyze.py holds [--draws 2000] [--feed <Feed.lua>] [--older <ForeverMarket.lua copy> ...]
+python3 tools/fm_analyze.py levels --items <ItemSparse.csv> <Item.csv> [--older <ForeverMarket.lua copy> ...]
 ```
 
 The plan's settings (the shares of C/24h, the Profit rule) are saved per character since 1.68 (FRV-228): the tool reads
@@ -3890,6 +3892,41 @@ threshold, first measured in FRV-111 and FRV-115) on the days your saved variabl
   dip and wait, wait and craft when the price is back, craft and sell at the dip), and the threshold: crafting now
   only with materials at 80% to 150% of their usual cost, or at any cost, against always waiting, with its range and
   how often each value earns the most, Picks' `CHEAP_MATERIALS` marked
+
+`holds` (1.99.4, FRV-314) measures holds longer than 24h again, FRV-285's backtest behind the planned Invest tab
+([the analysis](../../docs/invest-holds.md)), on the days your saved variables hold:
+- the records: the deep records and daily rollups of the file and of every `--older` copy (repeatable, several paths
+  each, the same copy read once; a newer copy's record wins), random suffix items left out (`--feed`, as `flips`); the
+  gate counts the days of the whole market, those with at least half the items of the fullest day (the records of the
+  other days still count for the holds)
+- the usual price of a day: the median of the 7 days before (a day's price: the median robust price of its 4+
+  records, else its daily rollup; 4 of the 7 days needed), the trend its log-linear slope per day
+- the dip hold: at a robust price at 87% of usual or under, the units at or under 95% of usual after the cut and a 10%
+  margin (one 8h listing's units at most, the ladder estimated from the record as `flips` does), then from 8h after
+  the buy one 8h listing every 8h while the price is back at 95% of usual, until a wait of 2, 3, 5 or 7 days ends; the
+  trend hold: a price rising 2% a day or more at 95 to 120% of usual, held 3 or 5 days. Each by the strict count of
+  `flips` (three 8h listings 1c under the robust price then, never above the one before, a unit not sold losing its
+  deposit each time, the rest at half), on paper and at the price then, for commodities and items, liquid and thin,
+  both halves of the entries, with the 5% to 95% range of the strict gold over `--draws` draws of the items (seed 7);
+  the dip hold's liquid rows split by whether the Flip's Dip takes them at the same record (the rule of `flips`), the
+  Dip's reason, the trend before, a new or an older dip, the cost and when the price was back
+- stock you hold already (one listing's units of a liquid item sold by the strict count in 1, 2, 3 or 5 days against
+  now), and the materials of the craft log bought on a cheap day against buying them as needed over the next 2, 3, 5
+  or 7 days, in gold on your use of the last 14 days
+- the gate ([Measuring again](../../docs/invest-holds.md#measuring-again)): one line per hold, PASSES, NOT YET (the
+  gold passes, the days do not) or FAILS: strict gold above zero in both halves of the entries and in 95% of the
+  draws, on 45 days or more of hourly records of the whole market, counted on the liquid rows the Dip refuses (of a
+  dip hold only those not back within 24h)
+
+`levels` (1.99.4, FRV-316) measures the market's level mix by day, FRV-285's proxy of the players' level spread: per
+day and bracket (1-19, 20-29, 30-39, 40-49, 50-60) the buyers' gold (FM.Buyers' units a day x the day's median robust
+price), its share of the day, the units and a price index (the median, over the bracket's items priced on every day,
+of the day's price against the item's own median), for every item with a level, gear a player wears, consumables and
+trade goods, each with the last third of the days against the first. An item's level is its required level, else its
+item level, from the client's item tables, which the tool does not ship: `ItemSparse.csv` and `Item.csv` of the
+game's build from wago.tools (product `wowf`, `https://wago.tools/db2/ItemSparse/csv?build=<build>` and
+`https://wago.tools/db2/Item/csv?build=<build>`), given with `--items`. Days with under half the items of the fullest
+day are left out and named; `--older` and `--feed` as for `holds`.
 
 `room` (1.22, FRV-56) puts Picks' room on the AH next to your real sales: per item you listed in the window, your
 listings as Picks counts them (auction lists + posts since, and their age), C/24h, the cap and the room, your sales

@@ -15,6 +15,8 @@ Usage (from anywhere):
   python3 fm_analyze.py room [item ...] [--days 7] [--share 25]
   python3 fm_analyze.py listings [--rows 40] [--resamples 1000] [--plans 5] [--older <ForeverMarket.lua copy> ...]
   python3 fm_analyze.py waits [--resamples 300] [--older <ForeverMarket.lua copy> ...]
+  python3 fm_analyze.py holds [--draws 2000] [--feed <Feed.lua>] [--older <ForeverMarket.lua copy> ...]
+  python3 fm_analyze.py levels --items <ItemSparse.csv> <Item.csv> [--older <ForeverMarket.lua copy> ...]
 
 Paths are found automatically (the game's WTF folder next to the AddOns folder, or one mounted at
 ~/mnt/WTF); override with --sv <ForeverMarket.lua> and --addon <AddOns/ForeverMarket folder>.
@@ -22,6 +24,7 @@ Paths are found automatically (the game's WTF folder next to the AddOns folder, 
 
 import argparse
 import bisect
+import csv
 import glob
 import math
 import os
@@ -4022,6 +4025,900 @@ def cmd_waits(m, args):
     table(out, ['x', 'crafted now', 'over always waiting', 'range', 'earns the most'])
 
 
+# --------------------------------------------------------------------------- holds and levels (FRV-314, FRV-316)
+# The analysis FRV-285 (docs/invest-holds.md) asked whether buying and holding for more than 24h earns on the realm, and
+# how the players' level spread moves. holds is its hold backtest as a command, by the strict count of flips and with
+# the gate a row kind passes before the Invest tab may show it; levels is its table of the market's level brackets.
+# Both read every copy given with --older, merged as flips merges them (a record of a newer copy wins) but kept lean
+# (HoldData): a measurement on two months of hourly records needs 60+ copies of the saved data.
+
+HOLD_FIELDS = ('t', 'min', 'qty', 'n', 'q5', 'q20', 'median', 'own', 'gap', 'sold', 'new', 'newMin', 'ladder',
+               'newLadder', 'ownMin', 'minOther', 'soldLow', 'unchanged')   # what FlipSeries reads of a record
+HOLD = {'TARGET': 0.95,        # back: the robust price at 95% of usual or more (the Flip's TARGET)
+        'MARGIN': 0.10,        # a dip hold buys every unit at or under TARGET x usual x the cut / (1 + MARGIN)
+        'DIP': 0.87,           # a dip hold starts at a robust price at 87% of usual or under
+        'TREND': 0.02,         # a trend hold: the days before rose by 2% a day or more, ...
+        'TREND_LO': 0.95, 'TREND_HI': 1.20,   # ... the price is at 95 to 120% of usual, ...
+        'TREND_STOCK': 2,      # ... others list at most 2 days of buyers ...
+        'TREND_OVER': 1.02,    # ... and it buys up to 2% over the robust price, 5 x the Flip's MIN_PROFIT at least
+        'TREND_GOLD': 5,
+        'SLIDE': -0.02,        # a slide: the days before fell by more than 2% a day
+        'NEW_DIP': 0.87,       # a new dip: yesterday's price at 87% of usual or more
+        'DAYS': 7, 'MIN_DAYS': 4,   # usual: the median price of the 7 days before, 4 of them priced
+        'DAY_PRICES': 4,       # a day's price: the median robust price of its 4+ records with one, else its rollup
+        'THIN': 5,             # rows down to a fifth of the Flip's MIN_BUYERS, thin under MIN_BUYERS
+        'RECORDS': 60, 'START': 24,   # an item with 60+ records, entries from its 25th
+        'CHEAP': 0.85,         # materials: a day at 85% of usual or under without a slide is a day to stock up
+        'STOCK_UP': 3}         # ... with the use of the next 3 days, at most once in 3 days
+HOLD_WAITS = (2, 3, 5, 7)      # the dip hold's deadline in days (FRV-285 measured 2, 3, 5; 7 is a week, FRV-320)
+HOLD_TRENDS = (3, 5)           # the trend hold's days
+HOLD_STOCK = (1, 2, 3, 5)      # held stock: the strict sale in h days against the strict sale now
+HOLD_MATS = (2, 3, 5, 7)       # materials: bought today against the mean price of the next h days
+HOLD_FOLLOW = 24.5             # hours of records the strict sale needs after its first listing (flips' rule)
+HOLD_GATE_DAYS, HOLD_PASS = 45, 0.95   # the gate: 45+ days of hourly records of the whole market, a gain in 95% of draws
+HOLD_DRAWS = 2000              # bootstrap draws of the items (seed 7)
+HOLD_USE_DAYS = 14             # materials: the craft log's use of its last 14 days
+HOLD_MIN_CELL = 20             # held stock: a cell of fewer rows prints no number
+HOLD_MAT_CELL = 15             # materials: a cell of fewer days prints no number
+HOLD_HEAD = ['rows', 'items', 'gold put in', 'on paper', 'rest at the price then', 'strict gold', 'strict',
+             'rows with a gain', 'median row', 'worst tenth']
+
+
+def _key_order(key):
+    s = str(key)
+    return len(s), s
+
+
+_DAY_OF_QUARTER = {}
+
+
+def _day_of(t):
+    """_day_index of t through its quarter hour (every time zone starts a day on one): millions of records"""
+    q = int(t // 900)
+    d = _DAY_OF_QUARTER.get(q)
+    if d is None:
+        d = _DAY_OF_QUARTER[q] = _day_index(q * 900)
+    return d
+
+
+def day_name(d):
+    """a local day of _day_index as '19.11.'"""
+    lt = time.localtime(d * 86400 + 43200)
+    return '%d.%d.' % (lt.tm_mday, lt.tm_mon)
+
+
+def _ratio(x):
+    return '%+.0f%%' % (100 * x) if x is not None else '-'
+
+
+def _quantile(vals, p):
+    """vals sorted: the value at p (FRV-285's rule, rounded to the nearest place)"""
+    return vals[min(len(vals) - 1, int(p * (len(vals) - 1) + 0.5))] if vals else None
+
+
+class HoldData:
+    """every item's deep records and daily rollups over the file and its older copies, newest first (a record or a
+    rollup a newer copy has wins, as _flip_data merges them), a record kept as a tuple of HOLD_FIELDS so that 60+
+    copies fit in memory. series() builds each item's FlipSeries in turn, once"""
+
+    def __init__(self, m, older=(), feed=None):
+        self.recs, self.rolls, self.copies, self.skipped = {}, {}, 0, 0
+        seen = set()
+        for path in [m.sv_path] + sorted(older or [], key=os.path.getmtime, reverse=True):
+            # a copy is read once: the same size and saved time is the same copy (FRV-308's rule)
+            ident = (os.path.getsize(path), int(os.path.getmtime(path)))
+            if ident in seen:
+                continue
+            seen.add(ident)
+            c = m if path == m.sv_path else Market(path, m.realm_key)
+            self._take(c)
+            self.copies += 1
+            del c
+        self.deposits = m.r.get('deposits') or {}
+        self.variants = _flip_variants(m, feed)
+
+    def _take(self, c):
+        for key, item in c.items.items():
+            got = self.recs.setdefault(key, {})
+            for rec in c.records(key):
+                t = rec['t']
+                if rec['kind'] == 'r' and t and t not in got:
+                    got[t] = tuple(rec.get(f) for f in HOLD_FIELDS)
+            days = self.rolls.setdefault(key, {})
+            for raw in ((item.get('r') if isinstance(item, dict) else None) or '').split(';'):
+                f = raw.split(',')
+                if len(f) < 5 or not f[0][1:]:
+                    continue
+                day = b36(f[0][1:])
+                if day in days:
+                    continue
+                roll = {'day': day, 'nMin': b36(f[2]) or 0, 'sumMin': b36(f[4])}
+                if len(f) > 12 and f[10]:
+                    roll.update({'nOth': b36(f[10]) or 0, 'sumOth': b36(f[12])})
+                days[day] = roll
+
+    def series(self):
+        """each item's FlipSeries (random suffix items left out, never a commodity), its records dropped as it is
+        built: the data can be walked once"""
+        for key in sorted(self.recs, key=_key_order):
+            got, rolls = self.recs.pop(key), self.rolls.pop(key, {})
+            if not got:
+                continue
+            recs = []
+            for t in sorted(got):
+                rec = dict(zip(HOLD_FIELDS, got[t]))
+                rec['kind'] = 'r'
+                if not rec['unchanged']:
+                    del rec['unchanged']
+                recs.append(rec)
+            commodity = any((r.get('qty') or 0) > (r.get('n') or 0) for r in recs)
+            if str(key) in self.variants and not commodity:
+                self.skipped += 1
+                continue
+            yield FlipSeries(key, recs, [rolls[d] for d in sorted(rolls)], commodity,
+                             _flip_deposit(self.deposits.get(str(key)), commodity))
+
+
+def hold_days(s):
+    """an item's local days (FM's DayOf): {day: {'rp': its robust prices, 'bought': FM.Buyers' units of its clean
+    intervals (8h or shorter), 'cover': their minutes}}"""
+    out = {}
+    for i, t in enumerate(s.T):
+        d = _day_of(t)
+        e = out.get(d)
+        if e is None:
+            e = out[d] = {'rp': [], 'bought': 0.0, 'cover': 0.0}
+        if s.RP[i]:
+            e['rp'].append(s.RP[i])
+        g = s.GAP[i]
+        if g and 0 < g <= CLEAN_GAP_MIN:
+            e['cover'] += g
+            e['bought'] += s.B[i]   # 0 for an unchanged record
+    return out
+
+
+def whole_market_days(counts):
+    """{day: items with records} -> (the days with hourly records of the whole market, the days left out): a day with
+    under half the items of the fullest day is left out"""
+    if not counts:
+        return [], []
+    top = max(counts.values())
+    return (sorted(d for d, n in counts.items() if n >= 0.5 * top),
+            sorted(d for d, n in counts.items() if n < 0.5 * top))
+
+
+def hold_prices(s, days, c=HOLD):
+    """an item's price of each day: the median robust price of a day with DAY_PRICES+ of them, else the daily rollup's
+    (the cheapest of others' average, as FlipSeries reads it)"""
+    out = {d: statistics.median(e['rp']) for d, e in days.items() if len(e['rp']) >= c['DAY_PRICES']}
+    for d, p in s.rolls.items():
+        if d not in out and p:
+            out[d] = p
+    return out
+
+
+def hold_usual(prices, d, c=HOLD):
+    """day d's usual price (the median price of the DAYS days before it, MIN_DAYS of them priced), the log-linear
+    slope per day over those days, and yesterday's price against usual (None unknown); None without enough days"""
+    prior = [(x, prices[x]) for x in range(d - c['DAYS'], d) if x in prices]
+    if len(prior) < c['MIN_DAYS']:
+        return None
+    U = statistics.median([p for _, p in prior])
+    xs, ys = [x - d for x, _ in prior], [math.log(p) for _, p in prior]
+    mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
+    den = sum((x - mx) ** 2 for x in xs)
+    slope = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / den if den else 0.0
+    y1 = prices.get(d - 1)
+    return U, slope, (y1 / U if y1 else None)
+
+
+def _hold_dep(s, units, price, t):
+    """the 8h deposit of one unit of a listing of `units` at t (the AddOn's), DEPOSIT_SHARE of the price unknown"""
+    d = s.deposit_of(units, price, t)
+    return FLIP['DEPOSIT_SHARE'] * price if d is None else d
+
+
+def hold_dump(s, t, units, price=None):
+    """the strict sale of `units` from t (the count of flips): FLIP_ROUNDS 8h listings, each 1c under the robust
+    price then and never above the one before, a unit left after a listing losing its 8h deposit, what is left after
+    them at FLIP_HAIRCUT of the last price; all after the cut: (gold, the last price, the units sold)"""
+    gold = sold = 0.0
+    left = float(units)
+    for _ in range(FLIP_ROUNDS):
+        if left <= 1e-6:
+            break
+        j = s.idx(t)
+        rp = s.RP[j] if j >= 0 else None
+        if rp:
+            price = max(1, int(rp) - 1) if price is None else max(1, min(price, int(rp) - 1))
+        if price is None:
+            break
+        sd = s.simulate(t, left, price)
+        gold += sd * price * (1 - AH_CUT)
+        left -= sd
+        sold += sd
+        if left > 1e-6:
+            gold -= _hold_dep(s, left, price, t) * left
+        t += 8 * 3600
+    if left > 1e-6 and price:
+        gold += left * FLIP_HAIRCUT * price * (1 - AH_CUT)
+    return gold, price, sold
+
+
+def hold_sell(s, t0, units, U, batch, deadline, c=HOLD):
+    """the dip hold's sale (FRV-285): every 8h from 8h after the buy until the deadline, while the robust price is at
+    TARGET of usual or more, one 8h listing of up to `batch` units at the lower of (the robust price - 1c) and usual, a
+    unit it did not sell losing its deposit; at the deadline the strict sale of the rest (hold_dump). {'gold': all of
+    it after the cut and the deposits, 'first': hours to the first listing (None: none), 'sold': units sold before the
+    deadline, 'lost': their listings' deposits, 'left': units left at the deadline, 'market': the gold with those
+    valued at the robust price of the deadline after the cut, no haircut}"""
+    left, gold, lost, sold, first = float(units), 0.0, 0.0, 0.0, None
+    t = t0 + 8 * 3600
+    while left > 1e-6 and t < deadline:
+        j = s.idx(t)
+        rp = s.RP[j] if j >= 0 else None
+        if rp and rp >= c['TARGET'] * U:
+            if first is None:
+                first = (t - t0) / 3600
+            price = max(1, min(int(rp) - 1, int(U)))
+            lot = min(left, batch)
+            sd = s.simulate(t, lot, price)
+            dep = _hold_dep(s, lot, price, t) * (lot - sd)
+            gold += sd * price * (1 - AH_CUT) - dep
+            lost += dep
+            left -= sd
+            sold += sd
+        t += 8 * 3600
+    end = max(t, deadline)
+    rest = hold_dump(s, end, left)[0] if left > 1e-6 else 0.0
+    j = s.idx(end)
+    market = left * (s.RP[j] or 0) * (1 - AH_CUT) if left > 1e-6 and j >= 0 else 0.0
+    return {'gold': gold + rest, 'first': first, 'sold': sold, 'lost': lost, 'left': max(0.0, left),
+            'market': gold + market}
+
+
+def hold_back(s, i0, U, hours, c=HOLD):
+    """the hours until the robust price is first back at TARGET of usual after record i0, None when not within `hours`"""
+    for j in range(i0 + 1, len(s.T)):
+        h = (s.T[j] - s.T[i0]) / 3600
+        if h > hours:
+            return None
+        if s.RP[j] and s.RP[j] >= c['TARGET'] * U:
+            return h
+    return None
+
+
+def _hold_buy(ladder, limit, most):
+    """every unit of the ladder at or under limit, at most `most` of them: (units, cost)"""
+    units = cost = 0
+    for u, q in ladder:
+        if u > limit or units >= most:
+            break
+        take = min(q, most - units)
+        units, cost = units + take, cost + take * u
+    return units, cost
+
+
+def _hold_item(s):
+    """an item a hold reads: RECORDS+ records and a median robust price of the Flip's MIN_USUAL or more"""
+    if len(s.T) < HOLD['RECORDS']:
+        return False
+    ps = [p for p in s.RP if p]
+    return bool(ps) and statistics.median(ps) >= FLIP['MIN_USUAL']
+
+
+def hold_rows(s, prices, c=HOLD, waits=HOLD_WAITS, trends=HOLD_TRENDS):
+    """the dip and trend holds of one item (FRV-285's h1_hold.py) on its hourly records, the ladder estimated as flips
+    estimates it, one hold of the item at a time per strategy (busy until a day after its deadline):
+    {('dip', days) or ('trend', days): [row]}. A row's gold is the strict count less the cost"""
+    out = {('dip', w): [] for w in waits}
+    out.update({('trend', d): [] for d in trends})
+    if not _hold_item(s):
+        return out
+    com = bool(s.commodity)
+    busy, usual, last_t = dict.fromkeys(out, 0), {}, s.T[-1]
+    cut = 1 - AH_CUT
+    for i in range(c['START'], len(s.T)):
+        t0, rp0 = s.T[i], s.RP[i]
+        if not rp0:
+            continue
+        d = _day_of(t0)
+        if d not in usual:
+            usual[d] = hold_usual(prices, d, c)
+        if not usual[d]:
+            continue
+        U, slope, y1 = usual[d]
+        dev = rp0 / U
+        dip = dev <= c['DIP']
+        trend = slope >= c['TREND'] and c['TREND_LO'] <= dev <= c['TREND_HI']
+        if not (dip or trend):
+            continue
+        todo = [v for v in out if busy[v] <= t0 and (dip if v[0] == 'dip' else trend)
+                and (last_t - t0) / 3600 >= v[1] * 24 + HOLD_FOLLOW]
+        if not todo:
+            continue
+        st = s.signals(i)
+        buyers = st.get('buyers') or 0
+        if buyers < FLIP['MIN_BUYERS'][com] / c['THIN']:
+            continue
+        lad = s.ladder(i)
+        if not lad:
+            continue
+        listed = sum(q for _, q in lad)
+        batch = max(1, int(math.floor(FLIP['BATCH'][com] * buyers * 8 / 24)))   # one 8h listing's units
+        st['floor'] = 1 if com else 100
+        flip, why = flip_rule(lad, st, strategies=('dip',))[:2]
+        base = {'key': s.key, 't': t0, 'c': com, 'U': U, 'rp': rp0, 'dev': dev, 'slope': slope, 'y1': y1,
+                'stock': listed / buyers, 'flip': bool(flip), 'why': None if flip else why,
+                'thin': buyers < FLIP['MIN_BUYERS'][com]}
+        for v in todo:
+            kind, days = v
+            if kind == 'dip':
+                units, cost = _hold_buy(lad, c['TARGET'] * U * cut / (1 + c['MARGIN']), batch)
+                if units < 1:
+                    continue
+                paper = units * int(c['TARGET'] * U) * cut - cost
+                if paper < FLIP['MIN_PROFIT']:
+                    continue
+                deadline = t0 + days * 86400
+                sale = hold_sell(s, t0, units, U, batch, deadline, c)
+                r = dict(base, units=units, cost=cost, paper=paper, gold=sale['gold'] - cost,
+                         market=sale['market'] - cost, back=hold_back(s, i, U, days * 24, c))
+                busy[v] = deadline + 86400
+            else:
+                if listed > c['TREND_STOCK'] * buyers:
+                    continue
+                units, cost = _hold_buy(lad, rp0 * c['TREND_OVER'], batch)
+                if units < 1 or cost < FLIP['MIN_PROFIT'] * c['TREND_GOLD']:
+                    continue
+                t1 = t0 + days * 86400
+                rp1 = s.RP[s.idx(t1)]
+                r = dict(base, units=units, cost=cost, gold=hold_dump(s, t1, units)[0] - cost, rp1=rp1,
+                         paper=units * (rp1 or rp0) * cut - cost)
+                busy[v] = t1 + 86400
+            out[v].append(r)
+    return out
+
+
+def hold_stock(s, prices, c=HOLD, hours=HOLD_STOCK):
+    """stock you hold already (FRV-285's s1_sellwait.py): one listing's units of a liquid item at its first record of a
+    day from 12:00 on, sold now or in h days by the strict sale, nothing bought: [{'now': gold, 'later': {h: gold}}]"""
+    rows = []
+    if not _hold_item(s):
+        return rows
+    com = bool(s.commodity)
+    firsts = {}
+    for i, t in enumerate(s.T):
+        if s.RP[i]:
+            d = _day_of(t)
+            if d not in firsts and time.localtime(t).tm_hour >= 12:
+                firsts[d] = i
+    last_t = s.T[-1]
+    for d, i in sorted(firsts.items()):
+        if i < c['START']:
+            continue
+        u = hold_usual(prices, d, c)
+        t0 = s.T[i]
+        if not u or (last_t - t0) / 3600 < 24 + HOLD_FOLLOW:
+            continue
+        buyers = s.signals(i).get('buyers') or 0
+        if buyers < FLIP['MIN_BUYERS'][com]:
+            continue
+        U, slope, y1 = u
+        n = max(1, int(math.floor(FLIP['BATCH'][com] * buyers * 8 / 24)))
+        r = {'key': s.key, 't': t0, 'c': com, 'dev': s.RP[i] / U, 'slope': slope, 'y1': y1, 'n': n,
+             'value': n * s.RP[i] * (1 - AH_CUT), 'now': hold_dump(s, t0, n)[0], 'later': {}}
+        for h in hours:
+            if (last_t - t0) / 3600 >= h * 24 + HOLD_FOLLOW:
+                r['later'][h] = hold_dump(s, t0 + h * 86400, n)[0]
+        rows.append(r)
+    return rows
+
+
+def hold_material_days(s, days, prices, c=HOLD, ahead=max(HOLD_MATS)):
+    """a material's days (FRV-285's d2_panel.py): each day with a price and a usual one, its price against usual, the
+    trend and the prices of the next `ahead` days; none for an item with under 8 priced days, no day with 12h of clean
+    intervals, a median price under the Flip's MIN_USUAL or under 2 buyers a day (20 for a commodity)"""
+    if len(prices) < 8:
+        return []
+    bd = [e['bought'] / e['cover'] * 1440 for e in days.values() if e['cover'] >= 12 * 60]
+    if not bd or statistics.median(list(prices.values())) < FLIP['MIN_USUAL']:
+        return []
+    if statistics.median(bd) < (20 if s.commodity else 2):
+        return []
+    out = []
+    for d in sorted(prices):
+        u = hold_usual(prices, d, c)
+        if u:
+            out.append({'key': str(s.key), 'd': d, 'p': prices[d], 'dev': prices[d] / u[0], 'slope': u[1],
+                        'path': [prices.get(d + h) for h in range(1, ahead + 1)]})
+    return out
+
+
+def craft_use(m, days=HOLD_USE_DAYS):
+    """the craft log (R.crafts): ({material key: units your crafts used a day over the log's last `days` days}, its
+    lines, its first and last time)"""
+    used, first, last, lines = {}, None, None, 0
+    for line in as_list(m.r.get('crafts')):
+        f = str(line).split(',')
+        if len(f) < 7:
+            continue
+        try:
+            t = int(f[0])
+        except ValueError:
+            continue
+        lines += 1
+        first = t if first is None else min(first, t)
+        last = t if last is None else max(last, t)
+        for part in f[6].split('/'):
+            b = part.split(':')
+            if len(b) >= 2 and b[0]:
+                try:
+                    used.setdefault(b[0], []).append((t, float(b[1])))
+                except ValueError:
+                    pass
+    if not lines:
+        return {}, 0, None, None
+    span = min(float(days), max(1.0, (last - first) / 86400))
+    return ({k: sum(u for t, u in v if t >= last - days * 86400) / span for k, v in used.items()}, lines, first,
+            last)
+
+
+def material_saving(o, h):
+    """bought on the day against buying as needed over the next h days: the mean of their prices / the day's - 1"""
+    path = [p for p in o['path'][:h] if p]
+    return sum(path) / len(path) / o['p'] - 1 if path else None
+
+
+def hold_boot(rows, draws=HOLD_DRAWS, seed=7, num=lambda r: r['gold'], den=lambda r: r['cost']):
+    """the bootstrap over the items (an item drawn with all its rows): the 5% and 95% points of sum(num) / sum(den)
+    and the share of the draws above zero; None for fewer than 8 items"""
+    by = {}
+    for r in rows:
+        e = by.setdefault(r['key'], [0.0, 0.0])
+        e[0] += num(r)
+        e[1] += den(r)
+    if len(by) < 8 or draws < 1:
+        return None
+    vals = [by[k] for k in sorted(by, key=_key_order)]
+    rng, out = random.Random(seed), []
+    for _ in range(draws):
+        g = c = 0.0
+        for v in rng.choices(vals, k=len(vals)):
+            g += v[0]
+            c += v[1]
+        out.append(g / c if c else 0.0)
+    out.sort()
+    return out[int(0.05 * draws)], out[min(draws - 1, int(0.95 * draws))], sum(1 for x in out if x > 0) / draws
+
+
+def _boot_text(b):
+    return '%s to %s, a gain in %.0f%% of draws' % (_ratio(b[0]), _ratio(b[1]), 100 * b[2]) if b else '-'
+
+
+def hold_line(rows):
+    """a table line of hold rows: rows, items, gold put in, on paper (every unit sold at the target, a trend at the
+    robust price of its sale day), the rest at the price then (what sold, the rest at the robust price of the
+    deadline after the cut), the strict gold and its share of the gold in, the rows with a gain, the median row and the
+    worst tenth (strict gold / cost)"""
+    if not rows:
+        return [0, 0] + ['-'] * 8
+    cost = sum(r['cost'] for r in rows)
+    gold = sum(r['gold'] for r in rows)
+    roi = sorted(r['gold'] / r['cost'] for r in rows)
+    return [len(rows), len({r['key'] for r in rows}), money(cost), _pct(sum(r['paper'] for r in rows), cost),
+            _pct(sum(r.get('market', r['paper']) for r in rows), cost), money(gold), _pct(gold, cost),
+            '%.0f%%' % (100 * sum(1 for r in rows if r['gold'] > 0) / len(rows)), _ratio(statistics.median(roi)),
+            _ratio(_quantile(roi, 0.1))]
+
+
+def _back24(r):
+    return r.get('back') is not None and r['back'] <= 24
+
+
+def _hold_table(title, rows, cuts, draws, boot=True, back=False):
+    """one table of hold rows: a line per cut, with the share back within 24h (a dip) and the range over the items"""
+    print('\n%s (%d rows)' % (title, len(rows)))
+    out = []
+    for name, f in cuts:
+        sel = [r for r in rows if f(r)]
+        line = [name] + hold_line(sel)
+        if back:
+            line.append('%.0f%%' % (100 * sum(1 for r in sel if _back24(r)) / len(sel)) if sel else '-')
+        if boot:
+            line.append(_boot_text(hold_boot(sel, draws)))
+        out.append(line)
+    table(out, [''] + HOLD_HEAD + (['back within 24h'] if back else []) + (['90% range over items'] if boot else []))
+
+
+def hold_gate(rows, mid, days, draws=HOLD_DRAWS, seed=7):
+    """the gate of a row kind (docs/invest-holds.md, Measuring again) on its rows: it passes when their strict gold is
+    above zero in both halves (split at mid, the median entry of the strategy's rows) and in HOLD_PASS of the bootstrap
+    draws, on HOLD_GATE_DAYS+ days of hourly records of the whole market. 'gold' says the gold alone passes"""
+    half = [[r for r in rows if r['t'] < mid], [r for r in rows if r['t'] >= mid]]
+    b = hold_boot(rows, draws, seed)
+    g = {'rows': len(rows), 'cost': sum(r['cost'] for r in rows), 'gold': sum(r['gold'] for r in rows),
+         'halves': [(sum(r['gold'] for r in h), sum(r['cost'] for r in h)) for h in half],
+         'share': b[2] if b else None, 'days': days}
+    g['gold_ok'] = bool(rows) and all(x[0] > 0 for x in g['halves']) and (b is not None and b[2] >= HOLD_PASS)
+    g['pass'] = g['gold_ok'] and days >= HOLD_GATE_DAYS
+    return g
+
+
+def hold_gate_line(name, g, draws=HOLD_DRAWS):
+    """the gate's line of a row kind: PASSES, NOT YET (the gold passes, too few days) or FAILS, with its numbers"""
+    verdict = 'PASSES' if g['pass'] else 'NOT YET (the gold passes, the days do not)' if g['gold_ok'] else 'FAILS'
+    halves = ', '.join('%s %s' % (n, _pct(x[0], x[1]) if x[1] else '-') for n, x in zip(('first half', 'second half'),
+                                                                                      g['halves']))
+    share = '%.0f%%' % (100 * g['share']) if g['share'] is not None else '- (under 8 items)'
+    return ('%s: %s. %d rows, strict gold %s on %s (%s), %s, a gain in %s of %d draws; %d days of hourly records of '
+            'the whole market (%d+ asked for a pass)' % (name, verdict, g['rows'], money(g['gold']), money(g['cost']),
+                                                         _pct(g['gold'], g['cost']), halves, share, draws, g['days'],
+                                                         HOLD_GATE_DAYS))
+
+
+def _stock_cell(rows, h, draws=0):
+    """held stock: the gold of the strict sale in h days against now (+ = waiting pays), the median row, the share of
+    rows better, with draws the range over the items"""
+    rows = [r for r in rows if h in r['later'] and r['now'] > 0]
+    if len(rows) < HOLD_MIN_CELL:
+        return '-'
+    a, b = sum(r['later'][h] for r in rows), sum(r['now'] for r in rows)
+    x = sorted(r['later'][h] / r['now'] - 1 for r in rows)
+    out = '%d: %s (median %s, better in %.0f%%)' % (len(rows), _ratio(a / b - 1), _ratio(statistics.median(x)),
+                                                     100 * sum(1 for v in x if v > 0) / len(x))
+    if draws:
+        bt = hold_boot(rows, draws, num=lambda r: r['later'][h] - r['now'], den=lambda r: r['now'])
+        out += ' [%s to %s]' % (_ratio(bt[0]), _ratio(bt[1])) if bt else ''
+    return out
+
+
+def _material_cell(rows, h):
+    x = [v for v in (material_saving(o, h) for o in rows) if v is not None]
+    if len(x) < HOLD_MAT_CELL:
+        return '-'
+    return '%d: %s (median %s, saves in %.0f%%)' % (len(x), _ratio(sum(max(-0.9, min(3, v)) for v in x) / len(x)),
+                                                    _ratio(statistics.median(x)), 100 * sum(1 for v in x if v > 0) / len(x))
+
+
+def cmd_holds(m, args):
+    feed = args.feed or os.path.join(os.path.dirname(args.addon), 'ForeverMarket_Feed', 'Feed.lua')
+    draws = max(0, args.draws)
+    data = HoldData(m, args.older, feed)
+    holds = {('dip', w): [] for w in HOLD_WAITS}
+    holds.update({('trend', d): [] for d in HOLD_TRENDS})
+    use, log_lines, log_first, log_last = craft_use(m)
+    stock, mats, counts = [], [], {}
+    items = 0
+    first = last = None
+    for s in data.series():
+        items += 1
+        first = s.T[0] if first is None else min(first, s.T[0])
+        last = s.T[-1] if last is None else max(last, s.T[-1])
+        days = hold_days(s)
+        for d in days:
+            counts[d] = counts.get(d, 0) + 1
+        prices = hold_prices(s, days)
+        for v, rows in hold_rows(s, prices).items():
+            holds[v].extend(rows)
+        stock.extend(hold_stock(s, prices))
+        if str(s.key) in use:
+            mats.extend(hold_material_days(s, days, prices))
+    if not items:
+        print('No deep records yet: a hold needs the per-scan records of a few days.')
+        return
+    whole, left_out = whole_market_days(counts)
+    _say('Holds longer than 24h (FRV-285, as a command FRV-314): records from %s to %s (%.1f days, %d items, %d random '
+         'suffix items left out), the file and %d older copies. Hourly records of the whole market on %d days (%s to '
+         '%s); %d days have under half the items of the fullest day: no days of the whole market for the gate, their '
+         'records still count for the holds'
+         % (when(first), when(last), (last - first) / 86400, items, data.skipped, data.copies - 1, len(whole),
+            day_name(whole[0]), day_name(whole[-1]), len(left_out)))
+    _say('\nA hold buys at the listed prices (the ladder estimated from the hourly record, as flips does there) at most '
+         'one 8h listing\'s units (the Flip\'s batch) and sells through the sale simulator of flips. Usual = the median '
+         'price of the 7 days before (a day\'s price: the median robust price of its 4+ records, else its daily rollup; '
+         '4 of the 7 days needed), the trend = the log-linear slope per day over them, a slide = under -2%% a day. '
+         'On paper = every unit sold at the target (a trend: at the robust price of its sale day); rest at the price '
+         'then = what sold, the rest at the robust price of the deadline after the cut; strict = the count of flips: '
+         'three 8h listings 1c under the robust price then (never above the one before), a unit not sold losing its '
+         'deposit each time, what is left at half its last price. Liquid = the Flip\'s MIN_BUYERS (10 buyers a day, a '
+         'commodity 100), thin = a fifth of that up to it. The range: the 5%% and 95%% points of strict gold / cost over '
+         '%d draws of the items (an item with all its rows, seed 7)' % draws)
+    _say('\nDip hold: at a robust price at %d%% of usual or under, every unit at or under %d%% of usual x %.2f / %.2f '
+         '(10%% over the cost after the cut), paper profit 1s or more; then every 8h from 8h after the buy, while the '
+         'robust price is at %d%% of usual or more, one 8h listing of up to a batch at the lower of the robust price - 1c '
+         'and usual (a unit not sold loses its deposit); at the deadline the strict sale of the rest. One hold of an '
+         'item at a time (busy until a day after its deadline). The Flip\'s Dip: the rule (flip_rule, the Dip alone) on '
+         'the same record and ladder'
+         % (100 * HOLD['DIP'], 100 * HOLD['TARGET'], 1 - AH_CUT, 1 + HOLD['MARGIN'], 100 * HOLD['TARGET']))
+    mids = {}
+    for v, rows in holds.items():
+        mids[v] = statistics.median([r['t'] for r in rows]) if rows else 0
+    for w in HOLD_WAITS:
+        rows, mid = holds[('dip', w)], mids[('dip', w)]
+        print('\n\n######## Dip hold, wait up to %d days: %d rows%s' % (
+            w, len(rows), ', entries %s to %s, halves split at %s' % (
+                when(min(r['t'] for r in rows)), when(max(r['t'] for r in rows)), when(mid)) if rows else ''))
+        if not rows:
+            continue
+        _hold_table('== all', rows, [('all', lambda r: True), ('commodities', lambda r: r['c']),
+                                     ('items', lambda r: not r['c']), ('liquid', lambda r: not r['thin']),
+                                     ('thin', lambda r: r['thin']), ('first half', lambda r: r['t'] < mid),
+                                     ('second half', lambda r: r['t'] >= mid)], draws, back=True)
+        liquid = [r for r in rows if not r['thin']]
+        _hold_table('== liquid: the Flip\'s Dip takes it at the same record, or refuses it', liquid,
+                    [('the Flip\'s Dip takes it', lambda r: r['flip']), ('the Dip refuses it', lambda r: not r['flip'])],
+                    draws, back=True)
+        refused = [r for r in liquid if not r['flip']]
+        why = {}
+        for r in refused:
+            why.setdefault(r['why'] or '?', 0)
+            why[r['why'] or '?'] += 1
+        _hold_table('== liquid rows the Dip refuses, by its reason', refused,
+                    [(k, (lambda k: lambda r: (r['why'] or '?') == k)(k)) for k in sorted(why, key=lambda k: -why[k])],
+                    draws, boot=False, back=True)
+        slide, new = HOLD['SLIDE'], HOLD['NEW_DIP']
+        _hold_table('== liquid rows the Dip refuses, split', refused, [
+            ('commodities', lambda r: r['c']), ('items', lambda r: not r['c']),
+            ('the trend before: falling over 2% a day (a slide)', lambda r: r['slope'] < slide),
+            ('  -2 to +2% a day', lambda r: slide <= r['slope'] < HOLD['TREND']),
+            ('  rising 2% a day or more', lambda r: r['slope'] >= HOLD['TREND']),
+            ('a new dip (yesterday at 87% of usual or more)', lambda r: r['y1'] is not None and r['y1'] >= new),
+            ('  an older one (yesterday under 87%)', lambda r: r['y1'] is not None and r['y1'] < new),
+            ('cost up to 1g', lambda r: r['cost'] <= 10000), ('  1 to 5g', lambda r: 10000 < r['cost'] <= 50000),
+            ('  over 5g', lambda r: r['cost'] > 50000),
+            ('back at 95% of usual within 8h', lambda r: r['back'] is not None and r['back'] <= 8),
+            ('  8 to 24h', lambda r: r['back'] is not None and 8 < r['back'] <= 24),
+            ('  24 to 48h', lambda r: r['back'] is not None and 24 < r['back'] <= 48),
+            ('  later, within the wait', lambda r: r['back'] is not None and r['back'] > 48),
+            ('  not within the wait', lambda r: r['back'] is None),
+            ('without a slide: commodities', lambda r: r['c'] and r['slope'] >= slide),
+            ('  items', lambda r: not r['c'] and r['slope'] >= slide)], draws, back=True)
+    _say('\n\nTrend hold: the 7 days before rose by %d%% a day or more, the robust price at %d to %d%% of usual, others '
+         'list at most %d days of buyers; every unit up to %d%% over the robust price (a batch at most, 5s or more), '
+         'held the days, then the strict sale' % (100 * HOLD['TREND'], 100 * HOLD['TREND_LO'], 100 * HOLD['TREND_HI'],
+                                                  HOLD['TREND_STOCK'], round(100 * (HOLD['TREND_OVER'] - 1))))
+    for d in HOLD_TRENDS:
+        rows, mid = holds[('trend', d)], mids[('trend', d)]
+        print('\n######## Trend hold, %d days: %d rows%s' % (d, len(rows), ', entries %s to %s, halves split at %s' % (
+            when(min(r['t'] for r in rows)), when(max(r['t'] for r in rows)), when(mid)) if rows else ''))
+        if not rows:
+            continue
+        _hold_table('== all', rows, [('all', lambda r: True), ('commodities', lambda r: r['c']),
+                                     ('items', lambda r: not r['c']), ('liquid', lambda r: not r['thin']),
+                                     ('thin', lambda r: r['thin']), ('first half', lambda r: r['t'] < mid),
+                                     ('second half', lambda r: r['t'] >= mid)], draws)
+        _hold_table('== liquid, by the trend and by the stock listed', [r for r in rows if not r['thin']], [
+            ('rising 2 to 5% a day', lambda r: r['slope'] < 0.05), ('  5% a day or more', lambda r: r['slope'] >= 0.05),
+            ('stock under half a day of buyers', lambda r: r['stock'] < 0.5),
+            ('  half a day to a day', lambda r: 0.5 <= r['stock'] < 1), ('  1 to 2 days', lambda r: r['stock'] >= 1)],
+            draws)
+    # ---- held stock
+    _say('\n\n######## Stock you hold already: one listing\'s units (the Flip\'s batch) of a liquid item at its first '
+         'record of a day from 12:00 on, nothing bought: the strict sale in h days against the strict sale now (the '
+         'gold of all rows; + = waiting pays), the median row, the share of rows better, for 2 and 3 days the range '
+         'over the items. %d rows of %d items; the strict sale now brings %s against the robust price after the cut'
+         % (len(stock), len({r['key'] for r in stock}),
+            _pct(sum(r['now'] for r in stock) - sum(r['value'] for r in stock), sum(r['value'] for r in stock))))
+    cases = [('all', lambda r: True),
+             ('under 85% of usual, no slide, a new dip (yesterday at 87%+)',
+              lambda r: r['dev'] < 0.85 and r['slope'] >= HOLD['SLIDE'] and r['y1'] is not None
+              and r['y1'] >= HOLD['NEW_DIP']),
+             ('  no slide, under 87% since yesterday or longer', lambda r: r['dev'] < 0.85 and r['slope'] >= HOLD['SLIDE']
+              and r['y1'] is not None and r['y1'] < HOLD['NEW_DIP']),
+             ('  after a slide', lambda r: r['dev'] < 0.85 and r['slope'] < HOLD['SLIDE']),
+             ('95 to 105% of usual, a flat trend (the drift)',
+              lambda r: 0.95 <= r['dev'] < 1.05 and HOLD['SLIDE'] <= r['slope'] < HOLD['TREND']),
+             ('over 120% of usual', lambda r: r['dev'] >= 1.2)]
+    for name, sel in (('commodities', [r for r in stock if r['c']]), ('items', [r for r in stock if not r['c']])):
+        print()
+        table([[n] + [_stock_cell([r for r in sel if f(r)], h, draws if h in (2, 3) else 0) for h in HOLD_STOCK]
+               for n, f in cases], [name] + ['in %d day%s' % (h, '' if h == 1 else 's') for h in HOLD_STOCK])
+    # ---- materials
+    _say('\n\n######## Materials for your own crafts (no sale: no cut, no deposit): a material of the craft log bought on '
+         'a day against buying it as needed over the next days (the mean of their prices; + = the day is cheaper): '
+         'days, the mean saving, the median, the share of days it saved. The craft log: %d lines%s, %d materials'
+         % (log_lines, ' from %s to %s' % (when(log_first), when(log_last)) if log_lines else '', len(use)))
+    if mats:
+        cuts = [('under 75% of usual', lambda o: o['dev'] < 0.75)]
+        for lo, hi in ((0.75, 0.85), (0.85, 0.92)):
+            band = '%d to %d%%' % (100 * lo, 100 * hi)
+            cuts += [(band, (lambda lo, hi: lambda o: lo <= o['dev'] < hi)(lo, hi)),
+                     ('  no slide', (lambda lo, hi: lambda o: lo <= o['dev'] < hi and o['slope'] >= HOLD['SLIDE'])(lo, hi)),
+                     ('  after a slide', (lambda lo, hi: lambda o: lo <= o['dev'] < hi and o['slope'] < HOLD['SLIDE'])(lo, hi))]
+        cuts += [('92 to 108%', lambda o: 0.92 <= o['dev'] < 1.08), ('over 108%', lambda o: o['dev'] >= 1.08)]
+        table([[n] + [_material_cell([o for o in mats if f(o)], h) for h in HOLD_MATS] for n, f in cuts],
+              ['the price of the day'] + ['next %d days' % h for h in HOLD_MATS])
+        # in gold, on your own use: a cheap day without a slide buys the next days' use, at most once in those days
+        out, buys, put, saved = [], 0, 0.0, 0.0
+        for k, u in sorted(use.items(), key=lambda x: -x[1]):
+            if u <= 0:
+                continue
+            last_d, cost, save, n = None, 0.0, 0.0, 0
+            for o in sorted((o for o in mats if o['key'] == k and o['dev'] <= HOLD['CHEAP']
+                             and o['slope'] >= HOLD['SLIDE']), key=lambda o: o['d']):
+                x = material_saving(o, HOLD['STOCK_UP'])
+                if (last_d is not None and o['d'] - last_d < HOLD['STOCK_UP']) or x is None:
+                    continue
+                last_d = o['d']
+                cost += HOLD['STOCK_UP'] * u * o['p']
+                save += HOLD['STOCK_UP'] * u * o['p'] * x
+                n += 1
+            if n:
+                out.append([m.name(k), n, '%.0f' % (HOLD['STOCK_UP'] * u), money(cost), money(save), _pct(save, cost)])
+                buys, put, saved = buys + n, put + cost, saved + save
+        _say('\nIn gold on your use of the last %d days of the log: on a day at %d%% of usual or under without a slide '
+             'buy what the next %d days use, at most once in %d days' % (HOLD_USE_DAYS, 100 * HOLD['CHEAP'],
+                                                                         HOLD['STOCK_UP'], HOLD['STOCK_UP']))
+        if out:
+            table(sorted(out, key=lambda x: -x[1])[:15], ['material', 'buys', 'units a buy', 'gold put in', 'saved', ''])
+        print('all: %d buys, %s put in, %s saved (%s)' % (buys, money(put), money(saved), _pct(saved, put)))
+    else:
+        print('  no material of the craft log has the days a price needs')
+    # ---- the gate
+    _say('\n\n######## The gate (docs/invest-holds.md, Measuring again): a row kind passes when its strict gold is above '
+         'zero in both halves of its entries and in %d%% of the draws, on %d+ days of hourly records of the whole '
+         'market. Its rows: liquid rows the Flip\'s Dip refuses (the Invest tab never shows a row the Dip takes), of a '
+         'dip hold only those whose price was not back at 95%% of usual within 24h (one back within 24h is a Dip, not a '
+         'hold); the halves split at the median entry of all the strategy\'s rows' % (100 * HOLD_PASS, HOLD_GATE_DAYS))
+    for v, rows in holds.items():
+        gate = [r for r in rows if not r['thin'] and not r['flip'] and not (v[0] == 'dip' and _back24(r))]
+        name = 'Dip hold, wait up to %d days' % v[1] if v[0] == 'dip' else 'Trend hold, %d days' % v[1]
+        print(hold_gate_line(name, hold_gate(gate, mids[v], len(whole), draws), draws))
+
+
+LEVEL_BRACKETS = ((1, 19), (20, 29), (30, 39), (40, 49), (50, 60))
+LEVEL_COVER = 6 * 60   # an item's day counts with 6h+ of clean intervals (its buyers a day)
+LEVEL_INDEX_MIN = 5    # a price index of fewer items is not printed
+LEVEL_TREND_DAYS = 9   # the last third of the days against the first needs 9+ days
+LEVEL_TABLES = (('every item with a level', lambda e: True),
+                ('gear a player wears (armor and weapons with a required level)',
+                 lambda e: e.get('class') in (2, 4) and (e.get('req') or 0) > 0),
+                ('consumables with a required level (potions, food, scrolls, bandages)',
+                 lambda e: e.get('class') == 0 and (e.get('req') or 0) > 0),
+                ('trade goods and reagents (by their item level)', lambda e: e.get('class') in (5, 7)))
+
+
+def read_item_tables(paths):
+    """the client's item tables (wago.tools, product wowf, as CSV), each file by its header: ItemSparse.csv's ID,
+    RequiredLevel and ItemLevel, Item.csv's ID and ClassID -> {item ID: {'req', 'ilvl', 'class'}}"""
+    out = {}
+    for path in paths:
+        with open(path, newline='', encoding='utf-8') as fh:
+            rows = csv.DictReader(fh)
+            cols = set(rows.fieldnames or [])
+            if 'ID' not in cols or not cols & {'RequiredLevel', 'ItemLevel', 'ClassID'}:
+                sys.exit('%s: no ID column with RequiredLevel and ItemLevel (ItemSparse.csv) or ClassID (Item.csv)'
+                         % path)
+            for row in rows:
+                try:
+                    e = out.setdefault(str(int(row['ID'])), {})
+                except (TypeError, ValueError):
+                    continue
+                for col, name in (('RequiredLevel', 'req'), ('ItemLevel', 'ilvl'), ('ClassID', 'class')):
+                    if row.get(col) not in (None, ''):
+                        try:
+                            e[name] = int(row[col])
+                        except ValueError:
+                            pass
+    return out
+
+
+def item_level(e):
+    """an item's level: its required level, else its item level (trade goods and reagents have none: the level of the
+    zone they come from); None without either"""
+    if not e:
+        return None
+    if (e.get('req') or 0) > 0:
+        return e['req']
+    return e.get('ilvl') or None
+
+
+def level_bracket(level):
+    """'1-19' to '50-60'; None for no level or one over 60"""
+    for a, b in LEVEL_BRACKETS:
+        if level and a <= level <= b:
+            return '%d-%d' % (a, b)
+    return None
+
+
+def level_days(days):
+    """an item's days for levels: {day: (the day's median robust price, FM.Buyers' units a day)} of the days with
+    LEVEL_COVER minutes of clean intervals or more"""
+    return {d: (statistics.median(e['rp']), e['bought'] / e['cover'] * 1440) for d, e in days.items()
+            if e['rp'] and e['cover'] >= LEVEL_COVER}
+
+
+def level_table(rows, info, keep, select=lambda e: True):
+    """the brackets of the items select() takes (FRV-316), per day of keep: the buyers' gold (units a day x the day's
+    price), its share of the day, the units and the price index (the median over the bracket's items with a price on
+    every day of keep of the day's price against the item's median over those days). rows = {key: level_days(...)}"""
+    names = ['%d-%d' % b for b in LEVEL_BRACKETS]
+    n = len(keep)
+    gold, units = {b: [0.0] * n for b in names}, {b: [0.0] * n for b in names}
+    idx, items = {b: [[] for _ in keep] for b in names}, dict.fromkeys(names, 0)
+    for key, by_day in rows.items():
+        e = info.get(str(key))
+        b = level_bracket(item_level(e))
+        if b is None or not select(e) or not any(d in by_day for d in keep):
+            continue
+        items[b] += 1
+        own = statistics.median([by_day[d][0] for d in keep]) if all(d in by_day for d in keep) else None
+        for i, d in enumerate(keep):
+            x = by_day.get(d)
+            if x:
+                gold[b][i] += x[0] * x[1]
+                units[b][i] += x[1]
+                if own:
+                    idx[b][i].append(x[0] / own)
+    total = [sum(gold[b][i] for b in names) for i in range(n)]
+    return {'names': names, 'items': items, 'gold': gold, 'units': units, 'total': total,
+            'share': {b: [gold[b][i] / total[i] if total[i] else None for i in range(n)] for b in names},
+            'index': {b: [statistics.median(x) if len(x) >= LEVEL_INDEX_MIN else None for x in idx[b]] for b in names}}
+
+
+def level_trend(values):
+    """the mean of the last third of the days against the first third's (LEVEL_TREND_DAYS+ days with a value)"""
+    xs = [x for x in values if x is not None]
+    if len(xs) < LEVEL_TREND_DAYS:
+        return None
+    k = len(xs) // 3
+    a, b = sum(xs[:k]) / k, sum(xs[-k:]) / k
+    return b / a - 1 if a else None
+
+
+def cmd_levels(m, args):
+    info = read_item_tables(args.items)
+    feed = args.feed or os.path.join(os.path.dirname(args.addon), 'ForeverMarket_Feed', 'Feed.lua')
+    data = HoldData(m, args.older, feed)
+    rows, counts = {}, {}
+    for s in data.series():
+        days = hold_days(s)
+        for d in days:
+            counts[d] = counts.get(d, 0) + 1
+        rows[str(s.key)] = level_days(days)
+    keep, left_out = whole_market_days(counts)
+    if not keep:
+        print('No deep records yet.')
+        return
+    with_days = [k for k, v in rows.items() if any(d in v for d in keep)]
+    levels = {k: item_level(info.get(k)) for k in with_days}
+    no_row = sum(1 for k in with_days if k not in info)
+    no_level = sum(1 for k in with_days if k in info and not levels[k])
+    over = sum(1 for k in with_days if levels[k] and not level_bracket(levels[k]))
+    _say('The market\'s level mix by day (FRV-285\'s proxy of the players\' level spread, a command since FRV-316): '
+         'what buyers spend on goods of each level bracket. The level of an item: its required level, else its item '
+         'level (trade goods and reagents have none: the level of the zone they come from), from the client\'s item '
+         'tables (--items). Days with hourly records of the whole market: %s to %s (%d)%s'
+         % (day_name(keep[0]), day_name(keep[-1]), len(keep),
+            '; left out (under half the items of the fullest day): ' + ', '.join(
+                '%s (%d items)' % (day_name(d), counts[d]) for d in left_out) if left_out else ''))
+    _say('Items with a day of %dh+ of clean records: %d; with a level %d; no row in the item tables %d (random suffix '
+         'items have none under their saved key; %d of them left out before), no level in their row %d, over level 60 '
+         '%d. A day\'s gold: FM.Buyers\' units a day (the units gone at or under the cheapest price that stayed, over '
+         'the day\'s clean intervals) x the day\'s median robust price. Price index: the median over the bracket\'s '
+         'items with a price on every day of the day\'s price against the item\'s own median of those days. The proxy '
+         'cannot tell more buyers from more goods: read the units and the price index together'
+         % (LEVEL_COVER // 60, len(with_days), sum(1 for k in with_days if level_bracket(levels[k])), no_row,
+            data.skipped, no_level, over))
+    for title, select in LEVEL_TABLES:
+        t = level_table(rows, info, keep, select)
+        names = t['names']
+        print('\n== %s: %s items' % (title, ', '.join('%s %d' % (b, t['items'][b]) for b in names)))
+        out = []
+        for i, d in enumerate(keep):
+            out.append([day_name(d), money(t['total'][i])] + [
+                '%s  %s  %s' % ('%.0f%%' % (100 * t['share'][b][i]) if t['share'][b][i] is not None else '-',
+                                '%.0f' % t['units'][b][i],
+                                '%.2f' % t['index'][b][i] if t['index'][b][i] is not None else '-') for b in names])
+        table(out, ['day', 'gold of buyers'] + ['%s: share, units, index' % b for b in names])
+        print()
+        table([[b, t['items'][b], _ratio(level_trend(t['gold'][b])), _ratio(level_trend(t['units'][b])),
+                _ratio(level_trend(t['index'][b])), _ratio(level_trend(t['share'][b]))] for b in names],
+              ['bracket', 'items', 'gold of buyers, last third against first', 'units', 'price index',
+               'share of the gold'])
+
+
 # --------------------------------------------------------------------------- main
 
 
@@ -4081,6 +4978,23 @@ def main(argv=None):
     p.add_argument('--plans', type=int, default=5, help='the last N plans of the plan log, pick by pick')
     p.add_argument('--older', action='append', metavar='PATH',
                    help='an older copy of ForeverMarket.lua whose deep records reach further back (repeatable)')
+    older_help = ('older copies of ForeverMarket.lua: their deep records and daily rollups, merged with the file\'s '
+                  '(repeatable, several paths each; the same copy is read once)')
+    p = sub.add_parser('holds', help='holds longer than 24h (FRV-285, FRV-314): dip and trend holds by the strict '
+                                     'count, stock you hold, materials for your crafts, and the gate of the Invest tab')
+    p.add_argument('--older', action='extend', nargs='+', metavar='PATH', help=older_help)
+    p.add_argument('--feed', help="ForeverMarket_Feed's Feed.lua: its list of random suffix items (default: the feed "
+                                  'AddOn next to --addon)')
+    p.add_argument('--draws', type=int, default=HOLD_DRAWS, help='bootstrap draws of the items (default %d)'
+                                                                   % HOLD_DRAWS)
+    p = sub.add_parser('levels', help="the market's level mix by day (FRV-316): the buyers' gold, units and a price "
+                                      'index per level bracket')
+    p.add_argument('--items', action='extend', nargs='+', metavar='CSV', required=True,
+                   help="the client's item tables from wago.tools (product wowf): ItemSparse.csv (ID, RequiredLevel, "
+                        'ItemLevel) and Item.csv (ID, ClassID)')
+    p.add_argument('--older', action='extend', nargs='+', metavar='PATH', help=older_help)
+    p.add_argument('--feed', help="ForeverMarket_Feed's Feed.lua: its list of random suffix items (default: the feed "
+                                  'AddOn next to --addon)')
     args = ap.parse_args(argv)
 
     addon, sv = find_paths(args)
@@ -4088,7 +5002,7 @@ def main(argv=None):
     market = Market(sv, args.realm, args.char)
     {'summary': cmd_summary, 'item': cmd_item, 'price': cmd_price, 'movers': cmd_movers, 'sales': cmd_sales,
      'craft': cmd_craft, 'flips': cmd_flips, 'room': cmd_room, 'listings': cmd_listings,
-     'waits': cmd_waits}[args.cmd](market, args)
+     'waits': cmd_waits, 'holds': cmd_holds, 'levels': cmd_levels}[args.cmd](market, args)
 
 
 if __name__ == '__main__':
