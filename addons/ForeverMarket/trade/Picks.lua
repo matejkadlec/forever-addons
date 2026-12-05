@@ -592,10 +592,13 @@ local function BuyersPerDay(d, b)
     return b.own.sold72 / 3
 end
 
--- What you own of an item, once per pass: { all (bags, bank and mail), sellable (not soulbound), sellable in bags, all
--- in bags, all in your mail, sellable in your mail }. What waits in your mail is yours (FRV-309, FM.InMail): the
--- mailbox as last seen and your AH purchases since, so a plan made after you bought a pick's materials holds them
--- and does not spend the gold they cost again
+-- What you own of an item, once per pass: { all (bags, bank and mail, your other characters' too), sellable (not
+-- soulbound), sellable in bags, all in bags, all in your mail, sellable in your mail, all on your other characters,
+-- sellable on them, the list of them (FM.OtherCharsStock: { char, all, free, ... }, the most first) }. What waits in
+-- your mail is yours (FRV-309, FM.InMail): the mailbox as last seen and your AH purchases since, so a plan made after
+-- you bought a pick's materials holds them and does not spend the gold they cost again. What your other characters
+-- hold is yours too while "Count my other characters" is on (FRV-11): their materials are used after your own and
+-- before anything is bought, their units for sale count with yours (their soulbound units never)
 local function OwnedOf(key)
     local o = P.owned[key]
     if not o then
@@ -603,7 +606,11 @@ local function OwnedOf(key)
         local mail, mailSellable = 0, 0
         if FM.InMail then mail, mailSellable = FM.InMail(key) end
         mail, mailSellable = mail or 0, mailSellable or 0
-        o = { (all or 0) + mail, (sellable or 0) + mailSellable, bagSellable, bagAll, mail, mailSellable }
+        local chars, charsAll, charsFree = EMPTY, 0, 0
+        if FM.OtherCharsStock then chars, charsAll, charsFree = FM.OtherCharsStock(key) end
+        charsAll, charsFree = tonumber(charsAll) or 0, tonumber(charsFree) or 0
+        o = { (all or 0) + mail + charsAll, (sellable or 0) + mailSellable + charsFree, bagSellable, bagAll, mail,
+            mailSellable, charsAll, charsFree, chars or EMPTY }
         -- a plan made again after an edit (FM.ReplanPicks, P.asOf = its plan's time, FRV-188) reads an item its plan
         -- never asked about: as of the plan too, so without what was bought of it since (those purchases count as the
         -- picks' progress, review round 4 of PR 69); the read stays with the plan (P.owned is the plan's pickOwned then),
@@ -645,16 +652,23 @@ local function HeldOf(key)
 end
 
 -- Where n of your units of an item are: "your bags", "your bank", "your bags and bank", "your mailbox", "your bags,
--- bank and mailbox", ... (FRV-309: what waits in your mail is named the mailbox, also a purchase still on its way).
--- The units outside your mail count first (they need no trip to the mailbox), of those the bags' first; sellable: of
--- the units that can go to the AH. Also how many of the n wait in your mail, and true when all of them do
+-- bank and mailbox", ... (FRV-309: what waits in your mail is named the mailbox, also a purchase still on its way);
+-- units on your other characters by their names (FRV-11): "your bags and Bankalt", "Bankalt and Miner".
+-- The units outside your mail count first (they need no trip to the mailbox), of those the bags' first, then your
+-- mail, then your other characters, the one that holds the most first; sellable: of the units that can go to the AH.
+-- Also how many of the n wait in your mail, true when all of them are a pickup (in your mail or on other characters),
+-- how many are on other characters, those characters' names ("Bankalt and Miner") and where the pickup is ("the
+-- mailbox", "Bankalt", "the mailbox and Bankalt")
 local function StockWhere(n, key, sellable)
     local o = OwnedOf(key)
     local all = (sellable and o[2] or o[1]) or 0
+    local others = (sellable and o[8] or o[7]) or 0
+    local own = math_max(0, all - others) -- yours: bags, bank and mail
+    local fromOthers = math_min(others, math_max(0, n - own))
     local bags = sellable and o[3] or o[4]
     local inMail = (sellable and o[6] or o[5]) or 0
-    local mail = math_min(inMail, math_max(0, n - math_max(0, all - inMail)))
-    local rest = n - mail -- in your bags and bank
+    local mail = math_min(inMail, math_max(0, n - fromOthers - math_max(0, own - inMail)))
+    local rest = n - mail - fromOthers -- in your bags and bank
     local places = {}
     if type(bags) ~= "number" then
         -- nothing tells the bags from the bank
@@ -665,10 +679,32 @@ local function StockWhere(n, key, sellable)
         if rest - fromBags > 0 then places[#places + 1] = "bank" end
     end
     if mail > 0 then places[#places + 1] = "mailbox" end
-    if not places[1] then places[1], places[2] = "bags", "bank" end
+    if not places[1] and fromOthers <= 0 then places[1], places[2] = "bags", "bank" end
+    local ownPlaces = #places
+    -- the characters the rest comes from, the most first
+    local names, left = {}, fromOthers
+    for _, c in ipairs(o[9] or EMPTY) do
+        if left <= 0 then break end
+        local has = (sellable and c.free or c.all) or 0
+        if has > 0 then
+            names[#names + 1] = c.name or c.char
+            left = left - has
+        end
+    end
+    if fromOthers > 0 and not names[1] then names[1] = "your other characters" end
+    for _, name in ipairs(names) do places[#places + 1] = name end
     local text = places[#places]
     if #places > 1 then text = table_concat(places, ", ", 1, #places - 1) .. " and " .. text end
-    return "your " .. text, mail, mail > 0 and mail >= n
+    if ownPlaces > 0 then text = "your " .. text end
+    local function Join(list)
+        if #list <= 1 then return list[1] end
+        return table_concat(list, ", ", 1, #list - 1) .. " and " .. list[#list]
+    end
+    local pickup = {}
+    if mail > 0 then pickup[1] = "the mailbox" end
+    for _, name in ipairs(names) do pickup[#pickup + 1] = name end
+    local pickupOnly = mail + fromOthers > 0 and mail + fromOthers >= n
+    return text, mail, pickupOnly, fromOthers, Join(names), Join(pickup)
 end
 
 -- Your materials the plan uses, the most first: { key, n } (not the spare units of its own crafts)
@@ -696,23 +732,24 @@ end
 
 -- The use step: "use 9 Heavy Leather from your bags (+1 more)", "use 216 Rugged Leather from your bags, bank and
 -- mailbox" (the tooltip's material lines name each). take: the pickup step instead (FRV-309), of the materials whose
--- units wait only in your mail (in the mailbox, or bought on the AH and on their way): "take 90 Warbear Leather from
--- the mailbox (+1 more)", where the plan would otherwise buy them again. marked: a pick out of scope, judged before the
--- plan took your units (FRV-133): " (used by pick #2)" when the plan's picks leave fewer of them than it uses
+-- units wait only in your mail (in the mailbox, or bought on the AH and on their way) or on your other characters
+-- (FRV-11): "take 90 Warbear Leather from the mailbox (+1 more)", "take 20 Light Leather from Bankalt", where the
+-- plan would otherwise buy them again. marked: a pick out of scope, judged before the plan took your units (FRV-133):
+-- " (used by pick #2)" when the plan's picks leave fewer of them than it uses
 local function UseStep(trial, marked, take)
     local list = {}
     for _, e in ipairs(FromStock(trial)) do
-        local where, _, mailOnly = StockWhere(e.n, e.key)
-        if (not mailOnly) == (not take) then
-            e.where = where
+        local where, _, pickupOnly, _, _, pickup = StockWhere(e.n, e.key)
+        if (not pickupOnly) == (not take) then
+            e.where = take and pickup or where
             list[#list + 1] = e
         end
     end
     local first = list[1]
     if not first then return nil end
     local by = marked and (P.stockLeft[first.key] or StockOf(first.key)) < first.n and TakenBy(first.key)
-    local text = take and string_format("take %s %s from the mailbox", Count(first.n), Name(first.key))
-        or string_format("use %s %s from %s", Count(first.n), Name(first.key), first.where)
+    local text = string_format(take and "take %s %s from %s" or "use %s %s from %s", Count(first.n), Name(first.key),
+        first.where)
     return text
         .. (by and (" (used by " .. by .. ")") or "")
         .. (#list > 1 and string_format(" (+%d more)", #list - 1) or "")
@@ -1014,8 +1051,9 @@ end
 -- What a pick's plan does with each material, the data of its tooltip's Materials section (FRV-68, ui/RowTips.lua
 -- formats it: "your 20", "from the mailbox 90", "buy 112 up to 2s 29c", "buy 84 at 45c", "craft 28"), by key, for the
 -- row's materials and the materials of the ones it crafts: { stock = your units outside the mail, where = "bags" /
--- "bank" / "bags and bank", mail = your units in the mailbox (FRV-309), own = all you hold, taken = { { rank, n } } the
--- earlier picks of the plan that use your units (FRV-98), ah = units bought on the AH, top = the dearest AH price,
+-- "bank" / "bags and bank", mail = your units in the mailbox (FRV-309), chars = the units on your other characters and
+-- charNames = theirs, "Bankalt and Miner" (FRV-11), own = all you hold, taken = { { rank, n } } the earlier picks of the
+-- plan that use your units (FRV-98), ah = units bought on the AH, top = the dearest AH price,
 -- vendor = units bought at a vendor, vendorUnit, craft = units crafted, craftWhy = { at, vs } (FRV-69), and for a row
 -- material it buys: buyWhy = { at, vs, secs } or { missing = key }, noCraft (trade/Calc.lua, FRV-78) }
 local function MaterialPlan(row, trial)
@@ -1027,11 +1065,12 @@ local function MaterialPlan(row, trial)
         plan[key] = e
         local fromStock = (trial.stock[key] or 0) - (trial.fromMade[key] or 0)
         if fromStock > 0 then
-            -- what waits in your mail on its own (FRV-309)
-            local _, mail = StockWhere(fromStock, key)
-            local rest = fromStock - mail
+            -- what waits in your mail on its own (FRV-309) and what is on your other characters, by their names (FRV-11)
+            local _, mail, _, onChars, chars = StockWhere(fromStock, key)
+            local rest = fromStock - mail - onChars
             if rest > 0 then e.stock, e.where = rest, (StockWhere(rest, key)):gsub("^your ", "") end
             if mail > 0 then e.mail = mail end
+            if onChars > 0 then e.chars, e.charNames = onChars, chars end
         end
         local taken = P.taken[key]
         if taken and taken[1] then
@@ -2805,6 +2844,14 @@ local function Evaluate(c)
     pick.steps = pick.steps or {}
     if pick.listAt then
         local held = pick.held or 0
+        -- units of it on your other characters (FRV-11) are fetched before they are listed: "take 20 Hillman's Cloak
+        -- from Bankalt"
+        if held > 0 then
+            local _, _, _, onChars, chars = StockWhere(held, pick.key, true)
+            if onChars > 0 then
+                pick.steps[#pick.steps + 1] = string_format("take %s %s from %s", Count(onChars), Name(pick.key), chars)
+            end
+        end
         if pick.kind == "stock" then
             pick.steps[#pick.steps + 1] = string_format("list your %s at %s for %dh", Count(held), M(pick.listAt), LISTING_HOURS)
         elseif held > 0 then

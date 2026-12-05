@@ -365,7 +365,7 @@ local function FarmLevel(r)
 end
 
 -- Kills/h and Sure since 1.86 (FRV-299; Sure takes the place of the "*" after Gold/h that marked your average), "elite"
--- after an elite's level (FRV-298)
+-- after an elite's level (FRV-298); a dungeon row (FRV-303) leaves Gold/h and Kills/h empty: it has no rate
 local FARM_COLUMNS = {
     { title = "Mob", width = 200, align = "LEFT", text = function(r)
         return WHITE .. (r.mobName or "?") .. "|r" .. ((r.kills or 0) > 0 and (GREY .. string_format(" (%d killed)", r.kills) .. "|r") or "")
@@ -374,11 +374,11 @@ local FARM_COLUMNS = {
         sort = function(r) return r.zone or "" end },
     { title = "Level", width = 80, text = function(r) return FarmLevel(r) .. (r.elite and (GREY .. " elite|r") or "") end,
         sort = function(r) return r.minL end },
-    { title = "Gold/h", width = 112, text = function(r) return Money(r.gph, GREEN) end,
+    { title = "Gold/h", width = 112, text = function(r) return r.noRate and "" or Money(r.gph, GREEN) end,
         sort = function(r) return r.gph end, default = true },
     { title = "Per kill", width = 96, text = function(r) return Money(r.perKill) end, sort = function(r) return r.perKill end },
     { title = "Kills/h", tip = "Kills/h: the kills per hour the row counts: yours over 30+ minutes of your farm log, else 60; an elite's yours over 30+ minutes of your elite kills, else 25; at most 12 per spawn point of the mob. The row's tooltip says which.",
-        width = 56, text = function(r) return string_format("%.0f", r.kph or 0) end, sort = function(r) return r.kph end },
+        width = 56, text = function(r) return r.noRate and "" or string_format("%.0f", r.kph or 0) end, sort = function(r) return r.kph end },
     { title = "Best drop", width = 182, align = "LEFT", text = function(r)
         local p = r.parts and r.parts[1]
         -- skins count too: the skin when it is worth more per kill than the best drop
@@ -388,7 +388,7 @@ local FARM_COLUMNS = {
         if not p then return GREY .. ((r.loot or 0) > (r.coins or 0) and "other loot" or (r.coins or 0) > 0 and "coins" or "-") .. "|r" end
         return IconText(p.key) .. Name(p.key) .. GREY .. string_format(" %.0f%%", p.rate * 100) .. "|r"
     end, sort = function(r) return math_max(r.parts and r.parts[1] and r.parts[1].per or 0, r.skinPer or 0) end },
-    { title = "Sure", tip = "Sure: how much of the row is measured. yours: drops and coins from 20+ of your own kills of this mob. rates: Wowhead's drop rates from Questie, coins and other loot from your average at that level. guess: any part is an estimate (no average of your loot at that level, the default kills per hour, a drop without a buyers figure or one the market's depth cuts). The row's tooltip says why.",
+    { title = "Sure", tip = "Sure: how much of the row is measured. yours: drops and coins from 20+ of your own kills of this mob. rates: Wowhead's drop rates from Questie, coins and other loot from your average at that level. guess: any part is an estimate (no average of your loot at that level, the default kills per hour, a drop without a buyers figure or one the market's depth cuts, the leather a beast is known for until 5 skins of yours, a dungeon's row without a rate per hour). The row's tooltip says why.",
         width = 56, text = function(r)
             if r.sure == "yours" then return GREEN .. "yours|r" end
             if r.sure == "rates" then return WHITE .. "rates|r" end
@@ -1537,6 +1537,8 @@ local function BuildRows(tab, lookup)
                 end
             end
         end
+        -- Farm: dungeon rows (FRV-303), which have no Gold/h and come last by it, the most per kill first among themselves
+        if tab.farm and a.noRate and b.noRate and a.perKill ~= b.perKill then return (a.perKill or 0) > (b.perKill or 0) end
         -- Upgrades: two suffixes of one item keep their order from render to render
         -- Auctions (FRV-136): two auctions of one item too
         if (tab.upgrades or tab.auctions) and a.id ~= b.id and Name(a.key) == Name(b.key) then return tostring(a.id) < tostring(b.id) end
@@ -1768,11 +1770,12 @@ end
 
 -- A Farm row (1.86): how sure it is (FRV-299), one line per part of a kill with its source, which add up to Per kill
 -- (each drop as rate x value; a drop the market's depth cuts, FRV-297, says so under it and counts what sells), then
--- per kill x kills per hour = gold per hour, why that pace (FRV-298) and the value without the depth ("On paper")
+-- per kill x kills per hour = gold per hour, why that pace (FRV-298) and the value without the depth ("On paper"); a
+-- dungeon row (FRV-303) has a grey line in place of the rate
 local function FarmTooltip(r)
     TT:AddLine(r.mobName or "?", 1, 0.82, 0)
     Note(string_format("Level %s%s, %s%s", FarmLevel(r), r.elite and " elite" or "", r.zone or "?",
-        r.x and string_format(" (%.1f, %.1f)", r.x, r.y) or ""), LABEL)
+        r.x and string_format(" (%.1f, %.1f)", r.x, r.y) or r.dungeon and " (dungeon)" or ""), LABEL)
     -- how sure, and for a guess every part that is an estimate
     if r.sure == "yours" then
         Line("Sure", GREEN .. "yours|r" .. GREY .. "  drops and coins from 20+ of your own kills|r")
@@ -1782,7 +1785,12 @@ local function FarmTooltip(r)
         local why = {}
         if r.dropSource ~= "your kills" and r.dropSource ~= "Questie" then why[#why + 1] = "no drop rates" end
         if r.dropSource ~= "your kills" and not r.lootKills then why[#why + 1] = "no average of your loot at this level" end
-        if not r.paceOwn then why[#why + 1] = "the default kills per hour" end
+        if r.noRate then
+            why[#why + 1] = "a dungeon's mob, no rate per hour"
+        elseif not r.paceOwn then
+            why[#why + 1] = "the default kills per hour"
+        end
+        if r.skinSource == "known skin" then why[#why + 1] = "the leather it is known for, until 5 skins of yours" end
         if (r.noBuyers or 0) > 0 then why[#why + 1] = string_format("%d without a buyers figure", r.noBuyers) end
         if (r.cutParts or 0) > 0 then why[#why + 1] = string_format("%d cut by the market's depth", r.cutParts) end
         Line("Sure", GREY .. "guess  " .. table.concat(why, ", ") .. "|r")
@@ -1819,10 +1827,20 @@ local function FarmTooltip(r)
     end
     if restN > 0 then TT:AddLine(string_format("  %s%d more drops = |r%s", GREY, restN, Money(rest)), 1, 1, 1, true) end
     if (r.skin or 0) > 0 then
-        Line("Skin", Money(r.skin) .. GREY .. "  " .. (r.skinKey and (Name(r.skinKey) .. ", ") or "") .. (r.skinSource or "") .. "|r")
+        -- FRV-300: a beast known for its leather counts one unit of it a skin until 5 skins of yours
+        local source = r.skinSource == "known skin" and "known for it, one unit a skin" or (r.skinSource or "")
+        Line("Skin", Money(r.skin) .. GREY .. "  " .. (r.skinKey and (Name(r.skinKey) .. ", ") or "") .. source .. "|r")
         for _, p in ipairs(r.skinParts or {}) do DepthNote(p) end
     end
     Line("Per kill", Money(r.perKill))
+    if r.noRate then
+        -- a dungeon row (FRV-303): no kills per hour, so no gold per hour
+        TT:AddLine(" ")
+        Note("A dungeon row has no rate per hour: what you can kill alone and how a group shares the loot is yours to judge.")
+        TT:AddLine(" ")
+        Note("Drop rates: Questie (Wowhead data), replaced by your own after 20 kills. Prices: the last deep scan.")
+        return
+    end
     Header("Per hour")
     Line("Gold per hour", Money(r.perKill) .. GREY .. string_format(" x %.0f kills = |r", r.kph or 0) .. Money(r.gph, GREEN))
     local pace
@@ -2142,11 +2160,14 @@ local function RowTooltipLines(tip, tab, row)
     end
     if use and (use.id == "latest" or use.id == "flips" or use.id == "learn") then PickStatus(src) end
     local have, sellable = FM.OwnedCount(row.key)
+    -- what your other characters hold (FRV-11), under it: the item tooltip's "Also on" row
+    local also = not tab.picks and FM.OtherCharsStock and FM.AlsoOnText and FM.AlsoOnText((FM.OtherCharsStock(row.key)))
+    if (have and have > 0 or also) and not tab.picks then TT:AddLine(" ") end
     if have and have > 0 and not tab.picks then
-        TT:AddLine(" ")
         Line("You have", FM.FormatCount(have) .. GREY .. "  bags and bank" ..
             ((sellable or have) < have and string_format(", %s soulbound", FM.FormatCount(have - sellable)) or "") .. "|r")
     end
+    if also then Line("Also on", also) end
     TT = GameTooltip
 end
 
@@ -2154,7 +2175,8 @@ end
 local function RowHints(tab, row)
     GameTooltip:AddLine(" ")
     if tab.farm then
-        GameTooltip:AddLine("Click: TomTom arrow to the spawns", HINT_R, HINT_G, HINT_B, true)
+        GameTooltip:AddLine(row.dungeon and "Click: TomTom arrow to the dungeon's entrance" or "Click: TomTom arrow to the spawns",
+            HINT_R, HINT_G, HINT_B, true)
         GameTooltip:AddLine("Shift+click: link the best drop to chat", HINT_R, HINT_G, HINT_B, true)
         GameTooltip:AddLine("Alt+click: make this tooltip sticky", HINT_R, HINT_G, HINT_B, true)
         return

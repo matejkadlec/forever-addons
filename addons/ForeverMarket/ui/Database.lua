@@ -286,11 +286,15 @@ function FM.DatabaseTooltipLines(tip, row)
     -- both values: inside "and" a call gives only its first one
     local have, sellable
     if FM.OwnedCount then have, sellable = FM.OwnedCount(row.key) end
-    if type(have) == "number" and have > 0 then
-        tip:AddLine(" ")
+    -- your other characters' units under it (FRV-11, as the other tabs' row tooltips)
+    local also = FM.OtherCharsStock and FM.AlsoOnText and FM.AlsoOnText((FM.OtherCharsStock(row.key)))
+    local mine = type(have) == "number" and have > 0
+    if mine or also then tip:AddLine(" ") end
+    if mine then
         Line("You have", FM.FormatCount(have) .. GREY .. "  bags and bank" ..
             ((sellable or have) < have and string_format(", %s soulbound", FM.FormatCount(have - sellable)) or "") .. "|r")
     end
+    if also then Line("Also on", also) end
 end
 
 -- What the tab is, on its tab button

@@ -232,7 +232,7 @@ local function TableNotes(m, notes)
 end
 
 -- What the plan does with a material (trade/Picks.lua MaterialPlan): "your 20", "your 14 (bags and bank)", "from the
--- mailbox 90", "buy 112 up to 2s 29c", "buy 84 at 45c", "craft 28"; nil when it takes none
+-- mailbox 90", "from Bankalt 20", "buy 112 up to 2s 29c", "buy 84 at 45c", "craft 28"; nil when it takes none
 local function PlanText(e)
     if type(e) ~= "table" then return nil end
     -- units of yours an earlier pick uses (FRV-98), so the number does not read as all you hold: "pick #1 uses 120"
@@ -244,14 +244,17 @@ local function PlanText(e)
     end
     local of = taken and string_format("of your %s, %s", Count(e.own or 0), taken) or nil
     local bits = {}
+    local mail, chars = (e.mail or 0) > 0, (e.chars or 0) > 0
     if (e.stock or 0) > 0 then
         local where = (e.where and e.where ~= "bags") and e.where or nil
         -- the earlier picks' share goes with the last of your units the line names
-        local note = (of and (e.mail or 0) <= 0) and of or nil
+        local note = (of and not mail and not chars) and of or nil
         note = where and note and (where .. "; " .. note) or where or note
         bits[#bits + 1] = "your " .. Count(e.stock) .. (note and (" (" .. note .. ")") or "")
     end
-    if (e.mail or 0) > 0 then bits[#bits + 1] = "from the mailbox " .. Count(e.mail) .. (of and (" (" .. of .. ")") or "") end
+    if mail then bits[#bits + 1] = "from the mailbox " .. Count(e.mail) .. ((of and not chars) and (" (" .. of .. ")") or "") end
+    -- the units on your other characters, by their names (FRV-11): "from Bankalt and Miner 25"
+    if chars then bits[#bits + 1] = "from " .. (e.charNames or "your other characters") .. " " .. Count(e.chars) .. (of and (" (" .. of .. ")") or "") end
     if taken and not bits[1] and (e.own or 0) > 0 then bits[1] = string_format("none of your %s (%s)", Count(e.own), taken) end
     if (e.ah or 0) > 0 then bits[#bits + 1] = string_format("buy %s up to %s", Count(e.ah), Money(e.top)) end
     if (e.vendor or 0) > 0 then

@@ -198,6 +198,13 @@ H.test("row tooltips: on Picks the plan column says what the plan does, the reas
     FM.TipMaterials(tt, row, pick)
     H.eq(Cells(FM, MaterialLines(tt)[4].text)[4].text, "none of your 100 (pick #1 uses 100), buy 20 up to " .. M(520),
         "where yours went")
+    -- units on your other characters, by their names (FRV-11); an earlier pick's share goes with the last of yours
+    pick.mats["913"] = { stock = 9, where = "bags", mail = 4, chars = 25, charNames = "Bankalt and Miner", own = 158,
+        taken = { { rank = 2, n = 120 } }, ah = 3, top = 520 }
+    tt = Recorder()
+    FM.TipMaterials(tt, row, pick)
+    H.eq(Cells(FM, MaterialLines(tt)[4].text)[4].text, "your 9, from the mailbox 4, from Bankalt and Miner 25 (of your 158, pick #2 uses 120), buy 3 up to "
+        .. M(520), "yours, your mail, then your other characters")
 end)
 
 -- The headers of a recorded tooltip in order

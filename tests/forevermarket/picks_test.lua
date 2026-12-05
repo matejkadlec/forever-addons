@@ -2117,6 +2117,72 @@ H.test("picks: Exclude stock for crafting leaves what waits in your mail out too
     H.eq(StepStarting(pick, "take "), nil, "no pickup step")
 end)
 
+-- FRV-11: what your other characters hold (FM.OtherCharsStock, scan/Characters.lua, characters_test.lua: by character,
+-- the most first, empty while "Count my other characters" is off) is yours too: their materials are used after your
+-- bags, bank and mail and before anything is bought, and the steps name the character to take them from
+local function OnChars(FM, byKey)
+    FM.OtherCharsStock = function(key)
+        local list, all, free = {}, 0, 0
+        for _, c in ipairs(byKey[key] or {}) do
+            list[#list + 1] = { char = c[1], name = c[1], all = c[2], free = c[3] or c[2] }
+            all, free = all + c[2], free + (c[3] or c[2])
+        end
+        return list, all, free
+    end
+end
+
+H.test("picks: materials only on your other characters are taken from them, not bought (FRV-11)", function()
+    local FM, env, r = Setup({ ["130"] = 27 })
+    FM_Money = FM.FormatMoney
+    r.names["990"] = "Heavy Leather"
+    OnChars(FM, { ["990"] = { { "Bankalt", 20 } } })
+    local pick = Compute(FM, env, { crafts = { LeatherCraft("130") } }, Leather())["130"]
+    H.eq(HasStep(pick, "make 12"), true, "make 12: 120 Heavy Leather")
+    H.eq(pick.steps[1], "take 20 Heavy Leather from Bankalt", "the pickup names the character")
+    H.eq(StepStarting(pick, "use "), nil, "nothing of this character's")
+    H.same(pick.buys, { { key = "990", ah = 100, top = 100 } }, "only the rest is bought")
+    H.eq(pick.invest, 100 * 100, "Invest: the 100 bought")
+    H.eq(MaterialLine(FM, pick, "990"), "from Bankalt 20, buy 100 up to " .. Coins(100), "the tooltip's material line")
+end)
+
+H.test("picks: your own materials first, then your mail, then your other characters, the most first (FRV-11)", function()
+    local FM, env, r = Setup({ ["130"] = 27 })
+    FM_Money = FM.FormatMoney
+    r.names["990"] = "Heavy Leather"
+    Own(FM, { ["990"] = { 9, 9, 9, 9 } })
+    OnChars(FM, { ["990"] = { { "Bankalt", 20 }, { "Miner", 5 } } })
+    local pick = Compute(FM, env, { crafts = { LeatherCraft("130") } }, Leather())["130"]
+    H.eq(pick.steps[1], "use 34 Heavy Leather from your bags, Bankalt and Miner", "one use step names them all")
+    H.same(pick.buys, { { key = "990", ah = 86, top = 100 } }, "the rest bought")
+    H.eq(MaterialLine(FM, pick, "990"), "your 9, from Bankalt and Miner 25, buy 86 up to " .. Coins(100), "each named")
+    -- more on them than the plan needs: yours and your mail are used up first, then only the character with the most
+    FM, env, r = Setup({ ["130"] = 27 })
+    r.names["990"] = "Heavy Leather"
+    InMail(FM, { ["990"] = 90 })
+    OnChars(FM, { ["990"] = { { "Bankalt", 200 }, { "Miner", 5 } } })
+    pick = Compute(FM, env, { crafts = { LeatherCraft("130") } }, Leather())["130"]
+    H.eq(pick.steps[1], "take 120 Heavy Leather from the mailbox and Bankalt", "the mailbox's 90, then 30 of Bankalt's")
+    H.eq(StepStarting(pick, "buy "), nil, "nothing bought")
+    H.eq(MaterialLine(FM, pick, "990"), "from the mailbox 90, from Bankalt 30", "the tooltip")
+end)
+
+H.test("picks: Exclude stock for crafting leaves your other characters' materials out too; none counted, as before (FRV-11)", function()
+    local FM, env, r = Setup({ ["130"] = 27 })
+    r.names["990"] = "Heavy Leather"
+    OnChars(FM, { ["990"] = { { "Bankalt", 20 } } })
+    FM.FilterSet("picks").noStock = true
+    local pick = Compute(FM, env, { crafts = { LeatherCraft("130") } }, Leather())["130"]
+    H.same(pick.buys, { { key = "990", ah = 120, top = 100 } }, "all 120 bought")
+    H.eq(StepStarting(pick, "take "), nil, "no pickup step")
+    -- "Count my other characters" off: the reader returns nobody, the plan is the one of before
+    FM, env, r = Setup({ ["130"] = 27 })
+    r.names["990"] = "Heavy Leather"
+    OnChars(FM, {})
+    pick = Compute(FM, env, { crafts = { LeatherCraft("130") } }, Leather())["130"]
+    H.same(pick.buys, { { key = "990", ah = 120, top = 100 } }, "all 120 bought")
+    H.eq(pick.steps[1]:sub(1, 4), "buy ", "no use or take step")
+end)
+
 H.test("picks: the materials you bought for a pick are held by the next plan: it makes as many with the gold left", function()
     -- 1g 50s: the plan buys the 120 Heavy Leather of 12 crafts for 1g 20s
     local FM, env, r = Setup({ ["130"] = 27 }, nil, 15000)
@@ -2188,6 +2254,25 @@ H.test("picks: soulbound units you hold are no stock to sell", function()
     Own(FM, { ["132"] = { 5, 0, 0, 5 } }) -- 5 in your bags, none sellable
     local pick = Compute(FM, env, { crafts = { Craft("132", 400) } })["132"]
     H.eq(HasStep(pick, "make 18"), true, "make 18")
+end)
+
+H.test("picks: units for sale on your other characters count like yours, fetched before they are listed (FRV-11)", function()
+    local FM, env, r = Setup({ ["132"] = 27 })
+    r.names["132"] = "Hillman's Cloak"
+    Own(FM, { ["132"] = { 10, 10, 10, 10 } })
+    OnChars(FM, { ["132"] = { { "Bankalt", 20 } } })
+    local pick = Compute(FM, env, { crafts = { Craft("132", 400) } })["132"]
+    H.eq(pick and pick.kind, "stock", "a Stock pick: the 30 cover it")
+    H.eq(pick.steps[1], "take 8 Hillman's Cloak from Bankalt", "your 10 first, 8 of Bankalt's")
+    H.eq(pick.steps[2]:sub(1, 16), "list your 18 at ", "then list 18")
+end)
+
+H.test("picks: soulbound units on your other characters are no stock to sell (FRV-11)", function()
+    local FM, env = Setup({ ["132"] = 27 })
+    OnChars(FM, { ["132"] = { { "Bankalt", 20, 0 } } }) -- 20 held, none sellable
+    local pick = Compute(FM, env, { crafts = { Craft("132", 400) } })["132"]
+    H.eq(HasStep(pick, "make 18"), true, "make 18")
+    H.eq(StepStarting(pick, "take "), nil, "nothing to fetch")
 end)
 
 -- FRV-89: "Exclude already listed items": an item is no pick once your listings reach both thresholds, units and
