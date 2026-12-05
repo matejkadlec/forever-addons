@@ -15,7 +15,7 @@ The question behind it: Picks and the Flip tab cover what sells within a day (Un
 - **Why:** prices on this realm snap back within hours or stay down for a week; between the paper profit and the strict count lie 15 to 30 points (the 5% cut, the deposit of every 8h listing that fails, undercutting, the units that do not sell at all); and the data is short: no 30 day trend exists yet and a weekday was seen two or three times
 - **The level spread is measurable as a proxy and it moves fast:** goods of level 50 to 60 took 50% of the buyers' gold on 2026-11-19 and 60% two weeks later, with 91% more units bought. It cannot be traded yet: the supply grew faster than the demand (level 50 to 60 gear got 27% cheaper), and the bracket baskets lost. A census through the who list would count players; its API is not verified in game (FRV-318)
 - **What the backtest keeps** is one rule for the Flip tab, not for Invest: a shallower Dip for commodities (FRV-319, in the flip rule since ForeverMarket 1.92: `fm_analyze.py flips` confirmed it with the rule's own usual price). For more than 24h only two small things hold: materials for your own crafts are cheaper in a dip without a slide, and stock you already hold is worth waiting on only in a new dip, which Picks' "Stock, wait" does already
-- **So the tab is designed below but not built yet:** FRV-320 decided on 2026-12-03 that it is not built now and not dropped; its tickets wait in To Do at Low priority. Before it come the tools that repeat this measurement (FRV-314, FRV-316), then the measurement again on 60+ days of market history (FRV-321); the demand older than 60 days is kept since ForeverMarket 1.90 (FRV-317)
+- **So the tab is designed below but not built yet:** FRV-320 decided on 2026-12-03 that it is not built now and not dropped; its tickets wait in To Do at Low priority. The tools that repeat this measurement exist since ForeverMarket 1.99.3 (`fm_analyze.py holds` and `levels`, FRV-314, FRV-316); next comes the measurement again on 60+ days of market history (FRV-321); the demand older than 60 days is kept since ForeverMarket 1.90 (FRV-317)
 
 ---
 
@@ -157,7 +157,7 @@ Designed so that it can be built once a rule passes the gate (FRV-322, FRV-323);
 - **The gate** for every row kind: strict gold above zero in both halves of the days and in 95% of the bootstrap draws, on rows the Flip's Dip refuses and whose price was not back within 24h, on 45+ days of hourly records of the whole market
 - **When:** 60 days of market history exist from 2027-01-18 (the daily rollups of the whole market), the feed server's 90 days from mid February 2027 (FRV-247 reads its dump). FRV-321 is that measurement
 - **How long a hold:** an investment is meant for about a week (the maintainer's words, FRV-320). The dip backtest measured waits of 2, 3 and 5 days; FRV-321 and the `holds` command (FRV-314) add a wait of 7. The 60 days are the market history the measurement needs, not a hold
-- **How:** `fm_analyze.py holds` and `levels` once FRV-314 and FRV-316 are done; until then the scripts of this analysis
+- **How:** `fm_analyze.py holds` (FRV-314) prints the tables of [the backtest](#the-backtest) and one gate line per hold (PASSES, NOT YET when only the days are missing, or FAILS); `fm_analyze.py levels --items <ItemSparse.csv> <Item.csv>` (FRV-316) prints [the level spread](#the-players-level-spread) by day. Both read the saved data and every older copy given with `--older` ([ForeverMarket's README, Analysis outside the game](../addons/ForeverMarket/README.md#analysis-outside-the-game))
 - **Traps met here:** a screen at day medians overstates a hold by 15 to 30 points against the strict count; a hold's result depends on its size (one listing's units, not a day's); split every result by when the price came back, or a Dip is mistaken for a hold
 
 ---
@@ -167,8 +167,8 @@ Designed so that it can be built once a rule passes the gate (FRV-322, FRV-323);
 | Ticket | What | Order |
 | ------ | ---- | ----- |
 | FRV-320 | Decision: wait for the measurement on 60+ days of market history (recommended), a first tab without buy rows, or no Invest tab | Decided 2026-12-03: the tab is not built now and not dropped; FRV-321, FRV-322, FRV-323 and the tools FRV-314 and FRV-316 wait in To Do at Low priority |
-| FRV-314 | `fm_analyze.py holds`: this backtest as a command, with the gate's pass / fail line | First |
-| FRV-316 | `fm_analyze.py levels`: the level mix by day | Any time |
+| FRV-314 | `fm_analyze.py holds`: this backtest as a command, with the gate's pass / fail line | Done (ForeverMarket 1.99.3) |
+| FRV-316 | `fm_analyze.py levels`: the level mix by day | Done (ForeverMarket 1.99.3) |
 | FRV-317 | The monthly rollup keeps the month's sold units and their value | Done (ForeverMarket 1.90) |
 | FRV-318 | Decision: a level census through the who list (verify the API in game, then build) | His decision |
 | FRV-319 | Flip rule: a shallow Dip for commodities (75 to 87% of usual, no slide, up to 5g) | Done in 1.92: measured with `flips`, passed, built |
@@ -176,4 +176,4 @@ Designed so that it can be built once a rule passes the gate (FRV-322, FRV-323);
 | FRV-322 | The Invest tab: rows, columns, the rule, its budget, the level mix line | After FRV-320, FRV-321 |
 | FRV-323 | A hold followed from the buy to the sale (`R.holds`) | After FRV-322 |
 
-The scripts behind the numbers (the daily panel, the screens, the hold backtest and its tables, the level brackets, the craft and materials tests, and `h5_checks.py`: the matched buys, the share back within 24h, the biggest items' share, the earning group split at the Dip's line) and the copies of the saved data are kept outside the repository, in the maintainer's git-ignored `untracked/frv-285/` (run order in its `README.txt`; the figures corrected after the review of pull request 126 are in its `out_h5.txt`). The findings are also on the Confluence page "Invest: holds longer than 24h", next to the Picks formula and the flip rule.
+The hold backtest and the level brackets are commands since ForeverMarket 1.99.3 (`holds`, `levels`). The scripts behind the numbers of this page (the daily panel, the screens, the hold backtest and its tables, the level brackets, the craft and materials tests, and `h5_checks.py`: the matched buys, the share back within 24h, the biggest items' share, the earning group split at the Dip's line) and the copies of the saved data are kept outside the repository, in the maintainer's git-ignored `untracked/frv-285/` (run order in its `README.txt`; the figures corrected after the review of pull request 126 are in its `out_h5.txt`). The findings are also on the Confluence page "Invest: holds longer than 24h", next to the Picks formula and the flip rule.
