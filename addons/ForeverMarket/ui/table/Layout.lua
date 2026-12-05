@@ -14,9 +14,12 @@ local Age = T.Age
 local TAB_BY_ID = T.TAB_BY_ID
 local TipsOnHover, CurrentTab, SortState, ProfFilter = T.TipsOnHover, T.CurrentTab, T.SortState, T.ProfFilter
 
-local function ColumnX(columns, index)
+-- Where a column starts; with its tab (tab), the widths as shown: a fill column also has the width of the columns
+-- hidden after it (ShownWidth)
+local ShownWidth
+local function ColumnX(columns, index, tab)
     local x = 14
-    for i = 1, index - 1 do x = x + columns[i].width end
+    for i = 1, index - 1 do x = x + (tab and ShownWidth(tab, i) or columns[i].width) end
     return x
 end
 
@@ -45,15 +48,26 @@ local function FlipStaleText(tab)
         or "every row grey, the cheap listings are probably gone|r")
 end
 
--- Columns shown: Learn hides its last one (Profession) while a profession is chosen in the dropdown
+-- Columns shown: the last ones a tab hides now are left out. Learn's Profession while a profession is chosen in the
+-- dropdown; the Character column of Craft and Learn (FRV-12) then too (the choice names the character) and while only
+-- one of your characters has professions (FM.sources.multi)
+local function Hidden(col)
+    if col.hideWithProf and ProfFilter() then return true end
+    if col.charColumn then
+        local sources = FM.sources
+        return not (sources and sources.multi)
+    end
+    return false
+end
+
 local function ShownCount(tab)
     local n = #tab.columns
-    if tab.profColumn and ProfFilter() then n = n - 1 end
+    while n > 0 and Hidden(tab.columns[n]) do n = n - 1 end
     return n
 end
 
--- A column's width; a "fill" column also takes the width of a hidden column after it
-local function ShownWidth(tab, i)
+-- A column's width; a "fill" column also takes the width of the hidden columns after it
+function ShownWidth(tab, i)
     local width = tab.columns[i].width
     local hidden = #tab.columns - ShownCount(tab)
     if tab.columns[i].fill and hidden > 0 then
@@ -85,7 +99,7 @@ local function LayoutColumns()
             for k, l in ipairs(levels) do
                 if l.col == i then level, order = l, k end
             end
-            local x = ColumnX(columns, i)
+            local x = ColumnX(columns, i, tab)
             header:ClearAllPoints()
             header:SetPoint("TOPLEFT", T.frame, "TOPLEFT", x, TOP + 24 - shift)
             header:SetSize(width - 4, 22)
@@ -115,7 +129,7 @@ local function LayoutColumns()
     local cols = {}
     for i = 1, #T.frame.headers do
         local col = i <= shown and columns[i] or nil
-        cols[i] = col and { x = ColumnX(columns, i) - 14, width = ShownWidth(tab, i), align = col.align or "RIGHT",
+        cols[i] = col and { x = ColumnX(columns, i, tab) - 14, width = ShownWidth(tab, i), align = col.align or "RIGHT",
             status = col.status, edit = col.edit } or false
     end
     view.cols, view.iconRoom = cols, iconRoom

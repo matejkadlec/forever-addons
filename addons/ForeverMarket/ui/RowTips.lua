@@ -154,13 +154,27 @@ function FM.TipRecipe(tt, craft)
         (craft.makes or 1) > 1 and string_format(", makes %d", craft.makes) or ""), LABEL)
     local skillUp = FM.SkillUpText and FM.SkillUpText(craft)
     if skillUp then Note(tt, skillUp, LABEL) end
+    -- another character's recipe (FRV-12): who crafts or learns it, and how old ForeverArtisan's reading of its
+    -- recipes is (that character's profession window, opened last at that time)
+    if craft.other and FM.CraftCharLabel then
+        local age = type(craft.scanned) == "number" and FM.ReadingAge and FM.ReadingAge(craft.scanned)
+        Note(tt, string_format("%s by %s%s", craft.learned and "Crafted" or "To learn", FM.CraftCharLabel(craft),
+            LABEL .. (age and (", recipes read " .. age) or "")), LABEL)
+    end
+    -- the other characters that know it too (FRV-12)
+    if type(craft.knownBy) == "table" and #craft.knownBy > 0 and FM.CharacterLabel then
+        local names = {}
+        for i, c in ipairs(craft.knownBy) do names[i] = FM.CharacterLabel(c) end
+        Note(tt, "Also known by " .. table.concat(names, LABEL .. ", "), LABEL)
+    end
 end
 
--- ", level 45" after a way to learn a recipe that asks for a character level (FRV-91), red above yours
-local function RouteLevel(route)
+-- ", level 45" after a way to learn a recipe that asks for a character level (FRV-91), red above the level of the
+-- character that learns it (FRV-12: another character's own level)
+local function RouteLevel(route, craft)
     local need = route.level or 0
     if need <= 0 then return "" end
-    local level = FM.PlayerLevel()
+    local level = FM.CraftLevel and FM.CraftLevel(craft) or FM.PlayerLevel()
     return GREY .. ", |r" .. ((level and need > level) and RED or GREY) .. string_format("level %d", need) .. "|r"
 end
 
@@ -182,14 +196,14 @@ function FM.TipLearn(tt, row)
             local price = f and FM.Dec(f[2])
             Line(tt, "Pattern on the AH", (price and ("from " .. Money(price)) or "?") ..
                 (route.req and (GREY .. string_format("  skill %d%s", route.req, route.est and " (estimated)" or "") .. "|r") or "")
-                .. RouteLevel(route) .. lockText)
+                .. RouteLevel(route, craft) .. lockText)
         else
             local high = (route.req or 0) > (craft.skillNow or 0)
             -- a vendor not visited yet (FRV-199): no price until you open it, its skill maybe estimated
             local text = (route.price and Money(route.price) or (GREY .. "price not known yet|r"))
                 .. GREY .. string_format("  %s, ", route.where or "?") .. "|r"
                 .. (high and RED or GREY) .. string_format("skill %d%s", route.req or 0, route.est and " (estimated)" or "") .. "|r"
-                .. RouteLevel(route) .. GREY
+                .. RouteLevel(route, craft) .. GREY
             if route.unvisited then text = text .. ", not visited yet (QuestieDB)" end
             if route.limited then text = text .. ", limited stock" end
             if route.rep and not repShown and not locked then text = text .. ", needs reputation" end

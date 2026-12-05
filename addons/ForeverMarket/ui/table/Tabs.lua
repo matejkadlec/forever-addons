@@ -38,7 +38,7 @@ TABS[#TABS + 1] = { id = "sell", label = "Sell", columns = FM.SELL_COLUMNS, sell
 TABS[#TABS + 1] = { id = "auctions", label = "Auctions", columns = FM.AUCTIONS_COLUMNS, auctions = true, group = "ah",
     ahOnly = true, defaultSort = { { 2, true } }, sortVersion = 2 } -- Time left: running ones first, the longest first, then the ended ones
 TABS[#TABS + 1] = { id = "learn", label = "Learn", columns = LEARN_COLUMNS, data = "learn", learn = true, group = "character",
-    profColumn = true, defaultSort = { { 5, true }, { 2, false } } } -- profit now, then the lowest skill
+    defaultSort = { { 5, true }, { 2, false } } } -- profit now, then the lowest skill
 TABS[#TABS + 1] = { id = "farm", label = "Farm", columns = FARM_COLUMNS, farm = true, group = "character" }
 -- gear on the AH that beats what you wear, scored by Pawn (FRV-203)
 TABS[#TABS + 1] = { id = "upgrades", label = "Upgrades", columns = FM.UPGRADE_COLUMNS, upgrades = true, group = "character" }

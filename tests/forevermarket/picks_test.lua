@@ -2448,22 +2448,45 @@ H.test("picks: a recipe your level allows is a pick that learns it", function()
     H.eq(pick and pick.kind, "learn", "learn and make")
 end)
 
--- FRV-89: "Over skill level" on Picks: a recipe above your skill is Level for information up to the cap only
+-- FRV-12: another character's recipe counts that character's level (craft.charLevel), its pick names the character
+H.test("picks: another character's recipe counts its own level, its pick names the character", function()
+    local FM, env = Setup({ ["134"] = 27, ["135"] = 27 })
+    env.UnitLevel = function() return 60 end
+    local recipe = LevelRecipe("134", 45)
+    recipe.craft.other, recipe.craft.char, recipe.craft.charName, recipe.craft.charLevel = true, "Bankalt", "Bankalt", 40
+    local known = Craft("135", 60)
+    known.craft.other, known.craft.char, known.craft.charName, known.craft.charClass = true, "Bankalt", "Bankalt", "MAGE"
+    local out = { crafts = { recipe, known } }
+    local picks = Compute(FM, env, out)
+    H.eq(picks["134"], nil, "Bankalt is 40: no pick, though you are 60")
+    H.eq(out.pickWhy["134"], "needs level 45, Bankalt is 40 (Over character level is off)", "the reason names Bankalt")
+    H.eq(picks["135"] and picks["135"].char, "Bankalt", "the pick of Bankalt's recipe names it")
+    H.eq(picks["135"].charClass, "MAGE", "in its class color")
+end)
+
+-- FRV-89: "Over skill level" on Picks: a recipe above your skill is Level for information up to the cap only. The skill
+-- is the recipe's own (craft.skillNow, its character's skill: FRV-12), as trade/Sources.lua makes it
+local function SkillRecipe(key, req)
+    local row = LevelRecipe(key, 0, req)
+    row.craft.skillNow = 280
+    return row
+end
+
 H.test("picks: a recipe above your skill is Level for within Over skill level's cap, else no candidate", function()
     local profs = { profs = { { short = "lw", skill = 280 } } }
     local FM, env = Setup({ ["136"] = 27 })
-    local out = { crafts = { LevelRecipe("136", 0, 290) } }
+    local out = { crafts = { SkillRecipe("136", 290) } }
     Compute(FM, env, out, nil, profs)
     H.eq(HasLevel(out, "136"), true, "10 above with the default cap 10: Level for")
     H.eq(out.pickWhy["136"], "needs skill 290 (you have 280), one of the best recipes to level for", "the reason")
     FM, env = Setup({ ["136"] = 27 })
     FM.FilterSet("picks").overSkillCap = 5
-    out = { crafts = { LevelRecipe("136", 0, 290) } }
+    out = { crafts = { SkillRecipe("136", 290) } }
     Compute(FM, env, out, nil, profs)
     H.eq(out.pickWhy["136"], "needs skill 290, you have 280 (Over skill level cap is 5)", "over the cap")
     FM, env = Setup({ ["136"] = 27 })
     FM.FilterSet("picks").overSkill = false
-    out = { crafts = { LevelRecipe("136", 0, 290) } }
+    out = { crafts = { SkillRecipe("136", 290) } }
     Compute(FM, env, out, nil, profs)
     H.eq(out.pickWhy["136"], "needs skill 290, you have 280 (Over skill level is off)", "off")
 end)

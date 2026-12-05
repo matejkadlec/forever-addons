@@ -2,7 +2,9 @@ local _, FM = ...
 
 -- Your characters on this realm and faction (FRV-35): who they are, what each one holds where, and one reader for
 -- the stock of the others. Every reading is per character key (FM.PlayerName, core/Core.lua) in the realm bucket:
---   * R.charInfo[key] = { guid, full = "First Surname", class, seen } (the key's character, since 1.23)
+--   * R.charInfo[key] = { guid, full = "First Surname", class, seen } (the key's character, since 1.23); level and
+--     lwSpec (its Leatherworking specialization, "" for none) since 1.99 (FRV-12): what its recipes are read with while
+--     another character is logged in
 --   * R.bags[key] = "t|id:all:free,..." the bags at logout and after bag changes (at most every few minutes)
 --   * R.bank[key], R.mailbox[key] (scan/Worth.lua), R.owned[key] (scan/Ledger.lua), R.goldLast[key]
 --   * R.accountBank = "t|id:all:free,..." the account bank, once per realm bucket, while Blizzard lets you view it, and
@@ -80,6 +82,9 @@ local function Touch()
     local class
     if UnitClass then _, class = UnitClass("player") end
     if not FM.IsSecret(class) and type(class) == "string" then info.class = class end
+    -- its level and Leatherworking specialization, for its recipes while another character is logged in (FRV-12)
+    info.level = FM.PlayerLevel() or info.level
+    if FM.LeatherSpec then info.lwSpec = FM.LeatherSpec() or "" end
     info.seen = FM.Now()
 end
 
@@ -523,6 +528,39 @@ function FM.Characters()
         if (a.seen or 0) ~= (b.seen or 0) then return (a.seen or 0) > (b.seen or 0) end
         return a.key < b.key
     end)
+    return list
+end
+
+-- The characters whose professions count (FRV-12): the logged-in one first, then, while "Count my other characters" is
+-- on, every other character of this realm and faction that has logged in with its GUID known (R.charInfo of this
+-- realm bucket: a character of another realm or faction is in another bucket, one forgotten with /fm forget is gone
+-- from it), the latest seen first. { key, name = its key (the short name the steps use), class, current, level and
+-- spec as it last saved them (nil: not known yet), who = { first, guid } for its ForeverArtisan entries (nil for the
+-- logged-in one: FM.ArtisanEntries finds its own) }
+function FM.CraftCharacters()
+    local r = FM.R()
+    local me = FM.PlayerName()
+    local mine = type(r.charInfo[me]) == "table" and r.charInfo[me] or {}
+    local list = { { key = me, name = me, current = true,
+        class = type(r.chars[me]) == "string" and r.chars[me] or mine.class } }
+    if not FM.OtherCharsOn() then return list end
+    local myGuid = FM.PlayerGUID()
+    local others = {}
+    for key, info in pairs(r.charInfo) do
+        if key ~= me and type(key) == "string" and type(info) == "table" and type(info.guid) == "string"
+            and info.guid ~= myGuid then
+            local full = type(info.full) == "string" and info.full or key
+            others[#others + 1] = { key = key, name = key, seen = tonumber(info.seen) or 0,
+                class = type(r.chars[key]) == "string" and r.chars[key] or info.class,
+                level = tonumber(info.level), spec = type(info.lwSpec) == "string" and info.lwSpec or nil,
+                who = { first = full:match("^(%S+)") or key, guid = info.guid } }
+        end
+    end
+    table_sort(others, function(a, b)
+        if a.seen ~= b.seen then return a.seen > b.seen end
+        return a.key < b.key
+    end)
+    for _, c in ipairs(others) do list[#list + 1] = c end
     return list
 end
 

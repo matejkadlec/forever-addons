@@ -432,21 +432,32 @@ local function CreateTable()
         pctTip = PROFIT_WHAT .. " This % (checked, the default): 0 to 999, default 10." .. PROFIT_BOTH .. " Enter or click elsewhere to apply.",
         manualTitle = "Profit: amount per item",
         manualTip = PROFIT_WHAT .. " This amount (checked; default 10c, unchecked)." .. PROFIT_BOTH .. " Enter or click elsewhere to apply, Esc keeps the saved amount." })
-    -- profession filter: Blizzard's dropdown with every profession of this character
+    -- profession filter: Blizzard's dropdown with every profession of this character, and of your other characters
+    -- (FRV-12: "Tailoring (Bankalt)", once per character that has it; the value "LW@Bankalt", FM.CraftInProf). Under
+    -- them the professions whose recipes ForeverArtisan never read (no window opened on that character yet)
     local prof = CreateFrame("DropdownButton", nil, f, "WowStyle1DropdownTemplate")
     prof:SetWidth(130)
     if prof.SetupMenu then
         prof:SetupMenu(function(_, root)
-            local function IsSelected(short) return (ProfFilter() or false) == short end
-            local function SetSelected(short)
-                if (ProfFilter() or false) == (short or false) then return end
-                Settings().tableProf = short or nil
+            local function IsSelected(value) return (ProfFilter() or false) == value end
+            local function SetSelected(value)
+                if (ProfFilter() or false) == (value or false) then return end
+                Settings().tableProf = value or nil
                 FM.PlanPicks() -- the picks plan again: crafts and recipes of that profession only
                 FM.RefreshTable()
             end
             root:CreateRadio("All professions", IsSelected, SetSelected, false)
-            for _, p in ipairs(FM.Sources().profs or {}) do
-                root:CreateRadio(p.name or p.short, IsSelected, SetSelected, p.short)
+            local sources = FM.Sources()
+            for _, p in ipairs(sources.profs or {}) do
+                root:CreateRadio(p.label or p.name or p.short, IsSelected, SetSelected, p.value or p.short)
+            end
+            local unread = sources.unread or {}
+            if unread[1] and root.CreateTitle then
+                root:CreateTitle("Recipes not read yet: open the window once on")
+                for _, u in ipairs(unread) do
+                    local who = u.current and "this character" or FM.CharacterLabel({ name = u.char, class = u.class })
+                    root:CreateTitle(u.prof .. ": " .. who)
+                end
             end
         end)
     end

@@ -80,7 +80,8 @@ function FM.SkillUpPasses(craft, want)
     return level ~= nil and level >= want
 end
 
--- The row tooltip's line: "Skill up: Yellow (your skill 230; green at 245, gray at 265)"; nil without a skill
+-- The row tooltip's line: "Skill up: Yellow (your skill 230; green at 245, gray at 265)"; nil without a skill;
+-- another character's recipe names that character's skill (FRV-12)
 function FM.SkillUpText(craft)
     local level, skill, yellow, green, gray, need = FM.SkillUpLevel(craft)
     if not skill then return nil end
@@ -95,5 +96,7 @@ function FM.SkillUpText(craft)
     end
     local name = level and FM.SkillUpName(level) or "not known"
     local tail = #marks > 0 and ("; " .. table.concat(marks, ", ")) or ""
-    return string_format("Skill up: %s (your skill %d%s)", name, skill, tail)
+    -- another character's recipe (FRV-12): "(Bankalt's skill 230; ...)"
+    local whose = FM.CraftOtherChar and FM.CraftOtherChar(craft)
+    return string_format("Skill up: %s (%s skill %d%s)", name, whose and (whose .. "'s") or "your", skill, tail)
 end
