@@ -19,11 +19,10 @@ local string_format = string.format
 local NAME = "ForeverMarketSticky"
 -- content width: the row tooltip's (FRV-195, FM.ROW_TIP_WIDTH from ui/table/Tooltips.lua); its lines wrap at it, one that may
 -- not wrap (a title) is cut there. 240 to 620, the widest line that did not wrap, until 1.48. A line that keeps its
--- columns (fit: a material line, ui/RowTips.lua, FRV-68) widens the window to it, up to FIT_MAX
+-- columns (fit: a material line, ui/RowTips.lua, FRV-68) widens the window to it, up to FM.TIP_FIT_MAX (ui/RowTips.lua)
 local function ContentWidth()
     return math.floor(tonumber(FM.ROW_TIP_WIDTH) or 340)
 end
-local FIT_MAX = 720
 local MAX_H = 520               -- content height before it scrolls
 local PAD = 10
 local TOP = 30                  -- the title row: "as of", refresh and X
@@ -84,7 +83,7 @@ local function Layout(w)
         fs:SetTextColor(line.r, line.g, line.b)
         if line.fit then
             local fw = fs:GetStringWidth()
-            if type(fw) == "number" and not FM.IsSecret(fw) then width = math_max(width, math.min(FIT_MAX, math.ceil(fw))) end
+            if type(fw) == "number" and not FM.IsSecret(fw) then width = math_max(width, math.min(FM.TIP_FIT_MAX or 720, math.ceil(fw))) end
         end
     end
     local y = 0

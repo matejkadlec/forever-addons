@@ -513,7 +513,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   take them within minutes (the maintainer's Light Hide at 78c in a scan, 1s 11c cheapest when he came to buy). A
   price that rose counts at what the AH asks now. Craft, Learn, the item tooltip's material cost, the buy or craft
   choice and the costs Picks plans with all follow it; the row tooltip says it under the material line: "8h average of
-  the cheapest; now 78c" (until 1.92 in the line: "Light Hide 1s 10c AH (8h average of the cheapest; now 78c)"). Picks counts every AH unit under the reference at the reference (at most at
+  the cheapest; now 78c" (until 1.93 in the line: "Light Hide 1s 10c AH (8h average of the cheapest; now 78c)"). Picks counts every AH unit under the reference at the reference (at most at
   a vendor's price, and AH units under the vendor's price are still bought from the AH), while its
   buy steps still name what the AH asks ("buy 240 Medium Leather up to 1s 25c"): cheap units still there are bought,
   the plan only does not count on them. "Craft and wait" crafts now only while its materials, at these prices, cost at
@@ -652,10 +652,10 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   `FM.CraftRowSeconds`) the seconds also count crafting the materials the row crafts (their cast time per unit, as
   far as it is known), none for a bought one. Default sort: PPH. The craft tooltip shows the craft time (with the
   materials' part) and the time per 1g of materials.
-* Materials in Craft's row tooltip (1.33, FRV-69; laid out as in 1.93, FRV-68, see "One layout for a craft's row
+* Materials in Craft's row tooltip (1.33, FRV-69; laid out as in 1.94, FRV-68, see "One layout for a craft's row
   tooltip"): a material you can craft shows its AH price in the price column and `(craft price 14s 77c)` in the source
   column, the cheaper of the two green, and under its line why the dearer route is taken: `crafted: buying 17% dearer`
-  (or `too few on the AH for a batch`), `bought: buying 2% dearer, saves 3s per unit`. Until 1.92 the line said it:
+  (or `too few on the AH for a batch`), `bought: buying 2% dearer, saves 3s per unit`. Until 1.93 the line said it:
   `craft it, buying costs 17s 25c (buying 17% dearer)`, `AH (craft price 14s 77c: buying 2% dearer, saves 3s per
   unit)`.
 * **Learn** = every recipe still to learn, losing ones too (1.18 layout): **Recipe** first (icon, quality color, no
@@ -1003,7 +1003,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   plans; when they cover the pick, it stays as a **Stock** pick (Invest 0, "list your 18 at 1g for 8h", profit
   against what one more unit would cost now). What an earlier pick of the plan uses as material is no longer yours
   to list, and a later pick's material line names it (1.35, FRV-98), so its number does not read as all you hold:
-  "30 from your bank (of your 150, pick #1 uses 120)", "none of your 100 (pick #1 uses 100)". No other "list your
+  "your 30 (bank; of your 150, pick #1 uses 120)", "none of your 100 (pick #1 uses 100)". No other "list your
   stock" rows (1.9). Your stock = bags and bank slot by slot (`FM.Owned`): what you wear isn't counted, soulbound
   units are used for crafting but never listed (bank: the slots seen while it was open, else the bind type).
   * Your mail is stock too (1.90, FRV-309, `FM.InMail` in `trade/Sources.lua`): what waits in the logged-in
@@ -1021,7 +1021,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     after those the picks before it use (1.96, FRV-337: with 50 Heavy Leather in your bags and 90 in your mail, pick
     #1 uses the 50 and pick #2 takes its 90 from the mailbox; until 1.95 pick #2 read "use 90 Heavy Leather from your
     bags and mailbox", the material line and the note of a pick out of scope the same); the tooltip's material
-    line names the mailbox on its own ("126 from your bags, 90 in your mailbox"), and "You hold" says where the pick's
+    line names the mailbox on its own ("your 126, from the mailbox 90"), and "You hold" says where the pick's
     own units are ("5 in your mailbox"). A change of your mail (a look that finds other mail, a purchase on its way) is
     a change of what you hold (`FM.stockVersion`, below), seen at the next look at your bags or mailbox; your pools
     ("you paid", FRV-88) still follow your bags and bank only. The sniper's trace (FRV-143) and the buy step's
@@ -1484,7 +1484,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     ladder (Barbaric Bracers: 30 Cured Heavy Hide up to 17s 66c next to a craft price of 14s 77c), or crafted every
     unit while its materials got dearer. The table keeps the craft of a material it prices as bought
     (`craftAlt`, with its seconds per craft `secs`) or why there is none (`noCraft`). The pick's material line shows
-    the split ("AH 10 up to 13s 00c (crafting costs 14s 77c each), craft 20 (buying 20% dearer)") and, for a
+    the split ("buy 10 up to 13s 00c, craft 20", with the reasons as grey lines under it: "bought: crafting costs 14s 77c each",
+    "crafted: buying 20% dearer") and, for a
     craftable material it buys, why: what crafting those units would cost (and when buying is dearer, by how much
     and the time it saves: ", buying 4% dearer, saves 3s per unit"), "no Heavy Hide left to craft it", "recipe not
     learned", "no price for ..."; for the units it crafts how much dearer buying them would be (the newest crafted
@@ -2123,13 +2124,15 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   button straight after Ctrl+click (inferred from the side tab result)
 * Row tooltips are about 340 px wide in every tab (1.49, FRV-195, the maintainer's "max-width": in 1.48 a pick's
   tooltip ran across half the screen): every line of a row's tooltip wraps (the "label: value" lines, the drops of a
-  Farm row, the click hints; the item's name, the headings and since 1.93 the material lines stay one line), and the tooltip's
+  Farm row, the click hints; the item's name, the headings and since 1.94 the material lines stay one line), and the tooltip's
   minimum width is `FM.ROW_TIP_WIDTH`, so they wrap at it (`FM.RowTipWidth`: `SetMinimumWidth`, set back to 0 when the
   tooltip hides, a hook on its `OnHide`, so the bags' and Blizzard's tooltips keep their own width). A sticky window
-  (Alt+click) has the same width. The material lines of 1.93 (FRV-68) keep their columns instead of wrapping: the
-  tooltip grows to the widest of them, a sticky window too (up to 720 px). Not yet verified in game
-* One layout for a craft's row tooltip (1.93, FRV-68, ui/RowTips.lua): a craft hovered on Craft, Learn, Favorites, the
-  Watchlist or Items and the same craft as a pick on Picks show the same sections in this order, with the same names
+  (Alt+click) has the same width. The material lines of 1.94 (FRV-68) keep their columns instead of wrapping: the
+  tooltip grows to the widest of them, a sticky window too (up to 720 px). A pick's plan cell that would make its line
+  wider than 720 px goes on in lines of its own that start at the plan column (1.97, FRV-343; a sticky window cut it
+  with "..." before). Not yet verified in game
+* One layout for a craft's row tooltip (1.94, FRV-68, ui/RowTips.lua): a craft hovered on Craft, Learn or the Items tab's
+  Watchlist, Favorites and Ignored lists (its list of every item keeps its own tooltip) and the same craft as a pick on Picks show the same sections in this order, with the same names
   and numbers: the recipe line (with the specialization, reputation and skill-up lines), **Learn it** (a recipe still
   to learn: Craft lists every way, a pick the way its plan takes), on Picks the plan (**One listing**: Make, You hold,
   Gold needed, Deposit, Expected profit, Worst case per item, Stops there; **Why wait** for a wait), **Materials per
@@ -2140,7 +2143,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   - Each material line has four columns, each starting at one position on every line: the item with its icon ("8x
     Cured Thick Hide"), the price of one unit (right-aligned), where it comes from ("AH", "vendor", "last seen"; a
     material you can craft: its AH price and "(craft price 14s 77c)", the cheaper green) and on Picks what the plan
-    does ("your 14 (bags and bank)", "from the mailbox 90", "buy 112 up to 2s 29c", "buy 84 at 45c", "craft 28", what
+    does ("your 14 (bags and bank)", "from the mailbox 90", "from Bankalt 20", "buy 112 up to 2s 29c", "buy 84 at 45c", "craft 28", what
     an earlier pick takes: "your 30 (bank; of your 150, pick #1 uses 120)"). A material that is crafted lists its own
     materials under it, indented and counted for all its units ("6x Salt" for 2 that need 3 each); the reasons are grey
     lines under a line. The columns are measured in the tooltip's font and padded with a transparent texture

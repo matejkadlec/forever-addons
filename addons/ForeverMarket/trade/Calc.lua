@@ -2065,6 +2065,8 @@ function FM.ComputeTrade(record, onDone)
                 if not usual then return end
                 row.usual = usual
                 if usual < row.sell then
+                    -- the AH's price it is capped from, for the Sell line (FRV-343; not row.capped, which Picks reads)
+                    row.ahSell = row.sell
                     row.sell = math_max(row.floor, math_floor(usual))
                     row.sellSrc = "usual"
                     row.profit = row.sell * (1 - AH_CUT) - row.vendorUnit
@@ -2140,7 +2142,10 @@ function FM.ComputeTrade(record, onDone)
                             own = p.own, sell = math_max(floor, p.ladder[1][1] - 1), sellSrc = "ah", atFloor = p.ladder[1][1] - 1 < floor,
                             minSell = offer.unit / (1 - AH_CUT) }
                         row.usual = UsualPrice(e.key, now)
-                        if row.usual and row.usual < row.sell then row.sell, row.sellSrc = math_max(floor, math_floor(row.usual)), "usual" end
+                        if row.usual and row.usual < row.sell then
+                            -- the AH's price it is capped from, for the Sell line (FRV-343)
+                            row.ahSell, row.sell, row.sellSrc = row.sell, math_max(floor, math_floor(row.usual)), "usual"
+                        end
                         row.profit = row.sell * (1 - AH_CUT) - offer.unit
                         row.p1g = row.profit / offer.unit * 10000
                     end
