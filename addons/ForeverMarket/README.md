@@ -314,6 +314,14 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
     Mageweave Cloth, and until 1.75 the estimate raised that to 1s). The vendor price and the stack size come
     from the client, which only answers for items it has loaded: both are kept once known (`R.facts[key]` =
     `"sell:stack"`), so a deposit is the same whatever the client has loaded (Profit tab, The numbers stand still)
+  * **Also on** (1.93, FRV-11, `FM.OtherCharsStock` / `FM.AlsoOnText` in scan/Characters.lua): one row after the
+    cost section, "Also on: Bankalt 40, Miner 12": your other characters of this realm and faction that hold the item,
+    the three that hold the most, each name in its class color with its units (bags, bank and mailbox as last read on
+    them, plus the mail your characters sent it since its last look into its mailbox), then "+2 more"; a reading of
+    7 days or more adds its age in grey ("3w"). The cost section's own numbers stay the logged-in character's, and an
+    item only another character holds gets the row alone (a blank line before it). The market table's row tooltips
+    have the same row under "You have" (not on Picks, whose steps name the characters). Off with "Count my other
+    characters" (Settings > Marketplace > Characters)
 * Auctionator's price database (`scan/Auctionator.lua`, setting "Feed Auctionator from Forever Marketplace", "Keep
   Auctionator's prices fed from our data" until 1.75):
   every refresh of our data writes the lowest unit price and the quantity per item ID into it the way
@@ -357,10 +365,14 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
   after a logout; an empty set read during play is saved), the account bank once for the realm bucket while the
   bank is open and Blizzard lets you view it, when it opens and after every item move (`accountBank`;
   `C_Bank.CanViewBank`, not yet verified in game; never read as the bank closes).
-  `FM.StockElsewhere(key)` is the one reader of what your other characters hold (bags, bank, mailbox, account bank,
-  with the age of each reading); `FM.Owned` stays the logged-in character, live. Nothing the table, the tooltip or
-  Picks show uses it yet (FRV-11, FRV-36 build on it); the Profit tab's "All characters" (1.24, FRV-37) reads the
-  same saved records for its readings (scan/Worth.lua)
+  `FM.StockElsewhere(key)` reads what your other characters hold place by place (bags, bank, mailbox, account bank,
+  with the age of each reading); `FM.Owned` stays the logged-in character, live. What the tooltips and Picks show
+  (1.93, FRV-11) comes from `FM.OtherCharsStock(key)`: the same readings by character, the most first, plus the mail
+  sent to a character since its last look into its mailbox (`sent`), never the account bank, with `free` = the units
+  that can go to the AH (soulbound ones and an item `FM.NeverSellable` names never); it reads every character's
+  readings once into an index by item, made again only when one of them changes, and is empty while "Count my other
+  characters" (`stockOtherChars`, default on, under the Settings scope) is off. The Profit tab's "All characters"
+  (1.24, FRV-37) reads the same saved records for its readings (scan/Worth.lua)
 * Mail between your characters (1.24, FRV-37, scan/Characters.lua): the items of a mail you send to another
   character of yours are logged (`sent[receiver]`) once the server confirms the mail, and count as on their way
   to it until its mailbox shows all its mail (an inbox with more mail than it shows keeps them counted; a mail
@@ -1010,6 +1022,16 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     purchases since after the ones it holds, so nothing counts twice. What does not count the mail: the Craft tab
     (it counts no stock), the Sell tab (only what is in your bags can be posted), the row tooltips' "You have" (bags
     and bank) and the item tooltip's "you paid".
+  * Your other characters are stock too (1.93, FRV-11, `FM.OtherCharsStock`, see Characters): while "Count my other
+    characters" is on (Settings > Marketplace > Characters, default on, under the Settings scope), what they hold
+    (bags, bank and mailbox as last read on them, mail sent to them since) counts as yours: a material after your
+    bags, bank and mail and before anything is bought, the character with the most first, and units of a pick's own
+    item that can go to the AH (their soulbound units never) with yours. The steps name the character: a material
+    only they and your mail hold is a pickup, "take 20 Light Leather from Bankalt" ("from the mailbox and Bankalt"),
+    one partly yours reads "use 34 Heavy Leather from your bags, Bankalt and Miner", the material line says "20 on
+    Bankalt", and a pick's own units on them are fetched before they are listed ("take 8 Hillman's Cloak from
+    Bankalt"). "Exclude stock for crafting" leaves them out like your own; off, the plan is the one of before. Their
+    readings change only while they are logged in, so an old reading still counts
   * The bank (1.35, FRV-98, trade/Sources.lua): while it is open, its slots as read on every item move; closed, the
     client's count (`C_Item.GetItemCount` with - without the bank) when it counts the bank then (some item of the last
     reading shows in it: whether it does on Forever is not verified in game, so it is asked, never assumed), else the
@@ -1772,7 +1794,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   from the last deep scan (cheapest of others - 1c, the usual price when under 3 are listed, after the cut) or
   the vendor price. Kills per hour: yours after 30 min of farming, else 60, at most 12 per spawn point.
   Columns Mob, Zone, Level, Gold/h, Per kill, Kills/h, Best drop, Sure.
-  Click = TomTom arrow to the middle of the spawns. Without Questie only your own kills and skins fill it.
+  Click = TomTom arrow to the middle of the spawns (a dungeon row: to the dungeon's entrance). Without Questie only
+  your own kills and skins fill it.
   * Filters (1.86, FRV-298, `tableFilters.farm`): **Mob level** from / to, two boxes on one row (`farmMinLevel`,
     `farmMaxLevel`; 0 or an emptied box follows your level: 15 below it, at least 1, to 2 above it, shown grey; a box
     left without typing keeps following it), so a 60 sees the Blasted Lands' 46 to 53; a mob shows when any of its
@@ -1781,7 +1804,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     never (`FM.FarmRankListed`), and a name left out so gets no skin row either; a skin row of ForeverArtisan's log,
     which knows names only, keeps the same rule when the farm log knows the mob's NPC ID. An elite row's pace is 25 kills an
     hour until the farm log holds 30 minutes of your elite kills, then yours (`FM.FarmPace`). A change computes the
-    pass again; the footer names the range in use ("mobs 45-62 and elites") and both paces
+    pass again; the footer names the range in use ("mobs 45-62 and elites") and both paces. **Dungeons**
+    (`farmDungeons`, 1.93, FRV-303), below
   * Market depth (1.86, FRV-297, `FM.FarmDepthValue`): a row's AH goods count at the AH price only for a quarter of
     the item's buyers per day (`FM.Buyers`, as Picks and the flip rule read them), the rest of what one 2 hour session
     brings (kills per hour x 2 x the drop rate) at the vendor price, 0 without one; an item without a buyers figure
@@ -1798,7 +1822,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     replaces the "*" after Gold/h: **yours** = drops and coins from 20+ of your kills of this mob; **rates** =
     Questie's rates, coins and other loot from your average at that level; **guess** = any part is an estimate (no
     drop rates, no average at that level, the default pace, a drop or skin item without a buyers figure or cut by
-    the depth), the tooltip names which. Row tooltip: Sure, then one line per part with its source (Coins, Other
+    the depth, a known skin, a dungeon row without a rate; 1.93, FRV-300, FRV-303), the tooltip names which. Row tooltip: Sure, then one line per part with its source (Coins, Other
     loot, each drop as "rate x value = per kill", the rest of the drops past 10 in one line, Skin), which add up to
     Per kill, then "per kill x kills = gold per hour", Kills per hour and why (your pace, the default, an elite's,
     limited by n spawn points) and On paper
@@ -1807,9 +1831,30 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     hostile when QuestieDB's `friendlyToFaction` is empty (hostile to both) or names only the other faction
     (`H` for an Alliance character, `A` for a Horde one); `AH` and your own faction's NPCs are left out
   * Where (1.85.10, FRV-296): a mob is listed with a spawn point outside dungeons (Questie's dungeon zones); its zone is
-    the one with the most such spawn points. Dungeon mobs are left out, also ones you killed; a mob without a known
+    the one with the most such spawn points. Dungeon mobs are left out, also ones you killed (unless Dungeons is
+    checked, below); a mob without a known
     spawn only once you killed it (Questie's drop table also holds NPCs that are not in Forever's world, such as
     Season of Discovery's). The tab lists the best 60
+  * Known skins (1.93, FRV-300, `KNOWN_SKINS`): a beast known for its leather gives a skinner whose skill may skin
+    it one unit of that leather a skin before you have skinned it (one item a skin, as 1,926 of the maintainer's skins
+    measured): Devilsaur Leather for the Devilsaur, Ironhide Devilsaur and Tyrant Devilsaur (NPCs 6498, 6499, 6500:
+    QuestieDB has no source for the leather; they are elites, so they show with Elites), Fel Leather for the mobs
+    QuestieDB's `npcDrops` names for it (Hyjal Bear and Stag, ...), of it 4.5% Fel Hide (`FEL_HIDE_SHARE`, the AH's
+    flow of 2026-12-02: 810 hides to 18,146 leathers a day). Such a mob is a candidate even without a drop rate; its
+    skin source reads "known for it, one unit a skin", and the row is a guess. ForeverArtisan's skins of it or the
+    farm log's own replace it from the first 5 (`FM.FarmSkinSource`); `FM.FarmKnownSkinItems`,
+    `FM.FarmKnownSkinValue` are its pure functions
+  * Dungeons (1.93, FRV-303, the Farm filter **Dungeons**, off by default): the mobs whose every spawn point is in a
+    dungeon (Questie's `ZoneDB.IsDungeonZone`; Alterac Valley, Warsong Gulch and Arathi Basin, which Questie's
+    dungeon table holds too, are none), rank 0 or 1 whatever Elites says (rare, rare elite and boss never), in the
+    level range, from Questie's rates (`FM.FarmDungeonMob`). Such a row has the dungeon as its zone (Questie's name),
+    its value per kill (its drops at full value: no pace, so no market depth cut) and no rate: Gold/h and Kills/h are
+    empty, the tooltip has one grey line in place of the Per hour part ("what you can kill alone and how a group
+    shares the loot is yours to judge"), and it is a guess. Sorted by Gold/h either way the rows without a rate stay
+    below the rows with one, among themselves the most per kill first (`FM.FarmGphBefore` for the pass, the table's
+    tie-break); the pass keeps the best 60 of each kind. A click sets a TomTom arrow to the dungeon's entrance where
+    Questie knows it (`ZoneDB:GetDungeonLocation`), else prints the dungeon's name (and the entrance's place) in the
+    chat
   * Farm log `R.farm.mobs[npcID] = { n, z, lv, l = corpses looted, k = kills by experience, c = coins, s = skins,
     d = drops, sk = skin loot }`: corpses from the loot window sources (GUID -> NPC ID; the client keeps the
     combat log from AddOns), kills without loot from "X dies, you gain N experience". The pace: `R.farm.active`
@@ -1864,7 +1909,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     (`tableShiftTips`), "Ctrl+Alt+click an item: find it in the Items tab" (`databaseClick`; "... in the Database tab"
     until 1.88); *Rows* "Min. profit per item (Craft, Flip)" (`tableMinProfit`; "(Craft, Vendor, Flip)" until 1.88); *Materials* (never greyed: the item tooltips use them too)
     "Material price: average of the last [8] hours" (`tableMatRefHours`, 0 to 24) and "Buy a craftable material up to
-    [2] % / s saved" (`tableTimePct`, 0 to 20)
+    [2] % / s saved" (`tableTimePct`, 0 to 20); *Characters* (1.93, FRV-11, never greyed: the item tooltip uses it
+    too) "Count my other characters" (`stockOtherChars`, default on, under the Settings scope; see Characters)
   * **Tabs** (1.89, FRV-330): one group per group of the market table's tab strip, each with "All <group> tabs" and a
     checkbox per tab (`tableTabs`; see Tabs, Settings > Tabs, at the top of this guide); under them *Tab buttons*
     "Tab size" and "Font size" (`tableTabSize`, `tableTabFont`, 1.91, FRV-332; see Settings > Tabs > Tab buttons)

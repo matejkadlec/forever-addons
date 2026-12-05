@@ -17,6 +17,12 @@
 --     drop without a buyers figure or cut by the depth), else "yours" (20+ of your kills) or "rates" (Questie's)
 --   * your average (FRV-299): coins and every item of your corpses within 3 levels, AH or vendor, not the items
 --     Questie's drop table rates; nil under 10 corpses
+--   * known skins (FRV-300): a beast known for its leather (Devilsaur Leather's three Devilsaurs, the mobs QuestieDB's
+--     npcDrops names for Fel Leather) gives a skinner who may skin it one unit of the leather a skin, of it 4.5% Fel
+--     Hide for Fel Leather, as a guess; ForeverArtisan's skins of it or the farm log's own replace it from the first 5
+--   * Dungeons (FRV-303): with the checkbox, mobs whose every spawn point is in a dungeon (no battleground), rank 0 or
+--     1, with the dungeon as their zone, a value per kill and no rate (no Gold/h, no Kills/h), a guess; sorted by
+--     Gold/h they come after every row with a rate, the most per kill first
 
 local H = require("harness")
 
@@ -28,7 +34,9 @@ local function Load()
     return FM, env
 end
 
-local DUNGEONS = { [2057] = true } -- Scholomance
+-- Scholomance, Stratholme, and Alterac Valley: a battleground Questie's dungeon table holds too
+local DUNGEONS = { [2057] = true, [2017] = true, [2597] = true }
+local DUNGEON_NAMES = { [2057] = "Scholomance", [2017] = "Stratholme", [2597] = "Alterac Valley" }
 local function IsDungeon(areaId) return DUNGEONS[areaId] == true end
 
 H.test("farm: hostile from friendlyToFaction for an Alliance and a Horde character", function()
@@ -63,7 +71,7 @@ end)
 -- The pass over a Questie stub: npcs[id] = QuestieDB's NPC, drops[itemId][npcId] = Wowhead's rate in percent; an item
 -- sells for 1g at a vendor (opts.vendor[id] another price, 0 none) and, with opts.ah[id], on the AH at that cheapest
 -- price (54 listed by others) with opts.buyers[id] buyers a day; the character is level 55 (opts.level) with skinning
--- 300; opts.filters = the Farm filters
+-- 300 (opts.skill); opts.filters = the Farm filters; opts.npcDrops[itemId] = QuestieDB's npcDrops of an item
 local function Pass(npcs, drops, opts)
     opts = opts or {}
     local FM, env = Load()
@@ -77,9 +85,10 @@ local function Pass(npcs, drops, opts)
     end
     env.ForeverArtisanSkinningDB = opts.skins
     local modules = {
-        QuestieDB = { GetNPC = function(_, id) return npcs[id] end },
+        QuestieDB = { GetNPC = function(_, id) return npcs[id] end,
+            QueryItemSingle = function(id, field) return field == "npcDrops" and (opts.npcDrops or {})[id] or nil end },
         DropDB = { tableWowhead = drops },
-        ZoneDB = { IsDungeonZone = IsDungeon },
+        ZoneDB = { IsDungeonZone = IsDungeon, GetLocalizedDungeonName = function(_, id) return DUNGEON_NAMES[id] end },
     }
     env.QuestieLoader = { ImportModule = function(_, name) return modules[name] end }
     FM.InitializeSavedData()
@@ -100,7 +109,7 @@ local function Pass(npcs, drops, opts)
         for i, entry in ipairs(list) do fn(entry, i) end
         if onDone then onDone() end
     end
-    FM.SkinningSkill = function() return 300 end
+    FM.SkinningSkill = function() return opts.skill or 300 end
     FM.ComputeFarm()
     env.FlushTimers()
     local byName = {}
@@ -403,4 +412,159 @@ H.test("farm pass: 20 of your own kills make a row yours; the default pace a gue
     rows = Pass(npcs, { [14047] = { [12] = 25 } }, { farm = { mobs = mobs } })
     H.eq(rows["Ghoul"].sure, "guess", "the default pace: a guess")
     H.eq(rows["Ghoul"].kph, 60, "60 an hour")
+end)
+
+---------------------------------------------------------------- known skins (FRV-300) and dungeons (FRV-303)
+
+local function Near(actual, expected, what)
+    H.eq(type(actual) == "number" and math.abs(actual - expected) < 0.001, true, what .. ": " .. tostring(actual))
+end
+
+H.test("farm known skins: one unit of the leather a skin, of Fel Leather 4.5% Fel Hide; own skins win from 5", function()
+    local FM = Load()
+    local devilsaur = { leather = "15417", npcs = { 6498 } }
+    local fel = { leather = "248825", hide = "248824", hideShare = 0.045 }
+    H.same(FM.FarmKnownSkinItems(devilsaur), { ["15417"] = 1 }, "one Devilsaur Leather a skin")
+    local items = FM.FarmKnownSkinItems(fel)
+    Near(items["248825"], 0.955, "Fel Leather")
+    Near(items["248824"], 0.045, "Fel Hide")
+    local values = { ["248825"] = 10000, ["248824"] = 50000 }
+    Near(FM.FarmKnownSkinValue(fel, function(key) return values[key] end), 11800, "0.955 x 1g + 0.045 x 5g")
+    H.same({ FM.FarmSkinSource(0, 0, true), FM.FarmSkinSource(4, 4, true), FM.FarmSkinSource(0, 5, true),
+        FM.FarmSkinSource(5, 0, true) }, { "known skin", "known skin", "your skins", "ForeverArtisan" },
+        "a known skin until 5 skins of yours")
+    H.same({ FM.FarmSkinSource(1, 0, false), FM.FarmSkinSource(0, 5, false), FM.FarmSkinSource(0, 4, false) },
+        { "ForeverArtisan", "your skins", nil }, "without one as before: ForeverArtisan's from the first, the farm log's from 5")
+    H.eq(FM.FarmSure({ drops = "rates", average = true, paceOwn = true, knownSkin = true }), "guess", "a known skin is a guess")
+end)
+
+H.test("farm dungeons: every spawn point in a dungeon, rank 0 or 1; a battleground, a world spawn, rares and bosses not", function()
+    local FM = Load()
+    local scholo = { [2057] = { { -1, -1 }, { -1, -1 } } }
+    H.same({ FM.FarmDungeonMob(scholo, IsDungeon, 0) }, { true, 2057, 2 }, "an ordinary dungeon mob")
+    H.same({ FM.FarmDungeonMob(scholo, IsDungeon, 1) }, { true, 2057, 2 }, "an elite")
+    for _, rank in ipairs({ 2, 3, 4 }) do
+        H.eq((FM.FarmDungeonMob(scholo, IsDungeon, rank)), false, "rank " .. rank)
+    end
+    H.eq((FM.FarmDungeonMob({ [2597] = { { -1, -1 } } }, IsDungeon, 0)), false, "Alterac Valley: a battleground")
+    H.eq((FM.FarmDungeonMob({ [2057] = { { -1, -1 } }, [28] = { { 50, 40 } } }, IsDungeon, 0)), false, "a world spawn too")
+    H.eq((FM.FarmDungeonMob(nil, IsDungeon, 0)), false, "no spawns")
+    H.same({ FM.FarmDungeonMob({ [2057] = { { -1, -1 } }, [2017] = { { -1, -1 }, { -1, -1 } } }, IsDungeon, nil) },
+        { true, 2017, 2 }, "two dungeons: the one with the most spawn points")
+    H.eq(FM.FarmSure({ drops = "rates", average = true, paceOwn = true, noRate = true }), "guess", "a dungeon row is a guess")
+end)
+
+H.test("farm order by Gold/h: the rows with a rate first by Gold/h, the dungeon rows after them by Per kill", function()
+    local FM = Load()
+    local rows = { { id = "a", gph = 100, perKill = 9000 }, { id = "b", perKill = 500 }, { id = "c", gph = 300, perKill = 10 },
+        { id = "d", perKill = 900 } }
+    table.sort(rows, FM.FarmGphBefore)
+    local order = {}
+    for i, row in ipairs(rows) do order[i] = row.id end
+    H.same(order, { "c", "a", "d", "b" }, "c, a by Gold/h; then d, b by Per kill")
+end)
+
+H.test("farm pass: a Devilsaur shows its leather for a skinner with Elites on, a guess; none without skinning (FRV-300)", function()
+    local world = {}
+    for i = 1, 20 do world[i] = { i, i } end
+    world = { [490] = world } -- Un'Goro Crater, 20 spawn points
+    local npcs = { [6498] = Npc("Devilsaur", nil, world, { minLevel = 50, maxLevel = 51, rank = 1 }),
+        [6499] = Npc("Ironhide Devilsaur", nil, world, { minLevel = 52, maxLevel = 53, rank = 1 }) }
+    local vendor = { [15417] = 0 }
+    local opts = { vendor = vendor, ah = { [15417] = 50000 }, buyers = { [15417] = 1000 }, filters = { farmElites = true } }
+    local rows = Pass60(npcs, {}, opts)
+    local dino = rows["Devilsaur"]
+    H.eq(dino ~= nil, true, "a row without any drop rate")
+    H.same({ dino.skinSource, dino.skinKey, dino.sure, dino.elite }, { "known skin", "15417", "guess", true },
+        "Devilsaur Leather, known skin, a guess")
+    Near(dino.skin, 49999 * 0.95, "one Devilsaur Leather a skin: 1c under the AH price, after the cut")
+    H.eq(rows["Ironhide Devilsaur"] ~= nil, true, "the Ironhide Devilsaur too")
+    H.eq(Pass60(npcs, {}, { vendor = vendor, ah = { [15417] = 50000 }, buyers = { [15417] = 1000 } })["Devilsaur"], nil,
+        "an elite: not without the checkbox")
+    H.eq(Pass60(npcs, {}, { vendor = vendor, ah = { [15417] = 50000 }, buyers = { [15417] = 1000 }, filters = { farmElites = true },
+        skill = 0 })["Devilsaur"], nil, "no skinning: none")
+    H.eq(Pass60(npcs, {}, { vendor = vendor, ah = { [15417] = 50000 }, buyers = { [15417] = 1000 }, filters = { farmElites = true },
+        skill = 250 })["Devilsaur"], nil, "skinning too low for level 51 (255): none")
+end)
+
+H.test("farm pass: Mount Hyjal's beasts from Fel Leather's npcDrops, 4.5% Fel Hide; your 5 skins replace it (FRV-300)", function()
+    local world = {}
+    for i = 1, 20 do world[i] = { i, i } end
+    world = { [616] = world } -- Mount Hyjal
+    local npcs = { [99001] = Npc("Hyjal Bear", nil, world, { minLevel = 58, maxLevel = 60 }),
+        [99002] = Npc("Hyjal Stag", nil, world, { minLevel = 58, maxLevel = 60 }) }
+    local opts = { vendor = { [248825] = 10000, [248824] = 50000 }, npcDrops = { [248825] = { 99001, 99002 } } }
+    local rows = Pass60(npcs, {}, opts)
+    local bear = rows["Hyjal Bear"]
+    H.same({ bear ~= nil, bear.skinSource, bear.skinKey, bear.sure }, { true, "known skin", "248825", "guess" }, "Fel Leather, a guess")
+    Near(bear.skin, 11800, "0.955 Fel Leather and 0.045 Fel Hide a skin")
+    H.eq(rows["Hyjal Stag"] ~= nil, true, "the stag too")
+    -- 5 skins of your own: they count instead
+    local farm = { active = 1800, kills = 50, skinRepair = 1, mobs = {
+        ["99001"] = { n = "Hyjal Bear", lv = 59, l = 5, k = 5, c = 0, s = 5, d = {}, sk = { ["248825"] = 10 } } } }
+    rows = Pass60(npcs, {}, { vendor = opts.vendor, npcDrops = opts.npcDrops, farm = farm })
+    H.same({ rows["Hyjal Bear"].skinSource, rows["Hyjal Bear"].skin }, { "your skins", 20000 }, "two Fel Leather a skin, yours")
+    H.eq(rows["Hyjal Stag"].skinSource, "known skin", "the stag you never skinned stays a known skin")
+    farm.mobs["99001"].s = 4
+    rows = Pass60(npcs, {}, { vendor = opts.vendor, npcDrops = opts.npcDrops, farm = farm })
+    H.eq(rows["Hyjal Bear"].skinSource, "known skin", "4 skins of yours: still the known skin")
+end)
+
+H.test("farm pass: the Dungeons checkbox lists dungeon mobs at 60 with a value per kill and no rate, below the rated rows (FRV-303)", function()
+    local world = {}
+    for i = 1, 20 do world[i] = { i, i } end
+    world = { [618] = world }
+    local npcs = {
+        [10469] = Npc("Scholomance Necromancer", nil, { [2057] = { { -1, -1 }, { -1, -1 } } }, { minLevel = 59, maxLevel = 60, rank = 1 }),
+        [10423] = Npc("Crimson Priest", nil, { [2017] = { { -1, -1 } } }, { minLevel = 59, maxLevel = 60, rank = 1 }),
+        [10508] = Npc("Ras Frostwhisper", nil, { [2057] = { { -1, -1 } } }, { minLevel = 62, maxLevel = 62, rank = 3 }),
+        [10393] = Npc("Skul", nil, { [2017] = { { -1, -1 } } }, { minLevel = 58, maxLevel = 58, rank = 2 }),
+        [11946] = Npc("Alterac Trooper", nil, { [2597] = { { -1, -1 } } }, { minLevel = 60, maxLevel = 60 }),
+        [10470] = Npc("Scholomance Neophyte", nil, { [2057] = { { -1, -1 } } }, { minLevel = 40, maxLevel = 41 }),
+        [7440] = Npc("Winterfall Den Watcher", nil, world, { minLevel = 56, maxLevel = 57 }),
+    }
+    local drops = { [20520] = { [10469] = 30, [10508] = 30, [10393] = 30, [11946] = 30, [10470] = 30 }, -- Dark Rune
+        [12811] = { [10423] = 8 }, -- Righteous Orb
+        [12808] = { [7440] = 10 } }
+    local rows = Pass60(npcs, drops)
+    H.eq(rows["Scholomance Necromancer"], nil, "without the checkbox: none")
+    local FM
+    rows, FM = Pass60(npcs, drops, { filters = { farmDungeons = true } })
+    local necro, priest = rows["Scholomance Necromancer"], rows["Crimson Priest"]
+    H.eq(necro ~= nil and priest ~= nil, true, "the Necromancer and the Crimson Priest")
+    H.same({ necro.zone, necro.zoneId, necro.dungeon, necro.noRate, necro.elite, necro.x }, { "Scholomance", 2057, true, true, true, nil },
+        "the dungeon as its zone, no spot of its own map")
+    H.same({ necro.gph, necro.kph, necro.paperGph }, { nil, nil, nil }, "no rate")
+    H.eq(necro.perKill, 3000, "30% of a 1g Dark Rune a kill")
+    H.same({ necro.sure, priest.zone, priest.perKill }, { "guess", "Stratholme", 800 }, "a guess; Stratholme's Righteous Orb")
+    H.eq(rows["Ras Frostwhisper"], nil, "a boss: never")
+    H.eq(rows["Skul"], nil, "a rare: never")
+    H.eq(rows["Alterac Trooper"], nil, "a battleground: never")
+    H.eq(rows["Scholomance Neophyte"], nil, "out of the level range")
+    H.eq(rows["Winterfall Den Watcher"].gph ~= nil, true, "the world's row keeps its rate")
+    local order = {}
+    for i, row in ipairs(FM.farm.rows) do order[i] = row.mobName end
+    H.same(order, { "Winterfall Den Watcher", "Scholomance Necromancer", "Crimson Priest" }, "the rated row first, then by Per kill")
+    H.eq(FM.farm.dungeons, true, "the pass knows its filter")
+end)
+
+H.test("farm table: sorted by Gold/h either way the dungeon rows stay last, the most per kill first (FRV-303)", function()
+    local FM = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua",
+        "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "ui/Table.lua" })
+    FM.InitializeSavedData()
+    FM.farm = { rows = {
+        { key = "1", mobName = "Rated Low", gph = 100, kph = 60, perKill = 9000 },
+        { key = "2", mobName = "Acolyte", noRate = true, dungeon = true, perKill = 500 },
+        { key = "3", mobName = "Rated High", gph = 300, kph = 60, perKill = 10 },
+        { key = "4", mobName = "Zealot", noRate = true, dungeon = true, perKill = 900 },
+    } }
+    local function Order()
+        local names = {}
+        for i, row in ipairs(FM.TableRowsOf("farm", "")) do names[i] = row.mobName end
+        return table.concat(names, ", ")
+    end
+    H.eq(FM.TableSortOf("farm").list[1].desc, true, "Gold/h, the most first, by default")
+    H.eq(Order(), "Rated High, Rated Low, Zealot, Acolyte", "the rated rows by Gold/h, then the dungeon rows by Per kill, not by name")
+    FM.TableSortOf("farm").list[1].desc = false
+    H.eq(Order(), "Rated Low, Rated High, Zealot, Acolyte", "the least first: the dungeon rows still last")
 end)

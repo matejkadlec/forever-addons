@@ -201,7 +201,8 @@ local DEFAULTS = { learn = true, overLevel = false, overLevelCap = 5, overSkill 
     profitable = true, learnProfitable = false, skillUp = 0, -- Is profitable on Craft and Learn, Skill up Gray (FRV-291,
                                                              -- FRV-290)
     overRep = false, learnOverRep = true, -- Over reputation level: off on Picks and Craft, on on Learn (FRV-325)
-    farmMinLevel = 0, farmMaxLevel = 0, farmElites = false } -- Farm's Mob level follows your level, no elites (FRV-298)
+    farmMinLevel = 0, farmMaxLevel = 0, farmElites = false, -- Farm's Mob level follows your level, no elites (FRV-298)
+    farmDungeons = false } -- no dungeon mobs (FRV-303)
 
 local function With(changes)
     local set = {}

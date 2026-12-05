@@ -12,7 +12,7 @@ local _, FM = ...
 -- "Is profitable" first on Craft (checked by default) and Learn (unchecked), "Skill up" (a dropdown, Gray to Orange)
 -- last on Craft, and on Picks Skill up and Exclude stock for crafting indented under Exclude crafting. Since 1.86
 -- (FRV-298) Farm has a set too: "Mob level" from / to (two boxes on one row, grey while they follow your level) and
--- "Elites"; a change computes the Farm pass again (FM.FarmFiltersChanged). Since 1.89 (FRV-326) a tab's main filters sit
+-- "Elites", since 1.93 "Dungeons" (FRV-303); a change computes the Farm pass again (FM.FarmFiltersChanged). Since 1.89 (FRV-326) a tab's main filters sit
 -- in the table's filter row instead (FM.FILTER_ROW: Craft's Is profitable and Skill up, Learn's Is profitable, Flip's
 -- Exclude dip / vendor / AH flips), so Flip has no dialog; this file makes and lays out those controls too.
 
@@ -77,7 +77,7 @@ local OPTIONS = {
     { key = "skillUp", under = "noCraft", label = "Skill up", choices = SkillUpChoices, craftOnly = true,
         tip = "Show only recipes that give at least this skill-up chance at your skill now. Gray: every recipe. Orange: every craft is a skill-up, Yellow: usually, Green: sometimes; a recipe you cannot learn yet (red) and one whose color is not known show only with Gray (default Gray). On Picks it limits the crafting picks (Craft and sell, Craft and wait, Learn, Level for); vendor resells and flips stay." },
     { key = "noStock", under = "noCraft", label = "Exclude stock for crafting", craftOnly = true,
-        tip = "Checked: the plan buys every material, as if your bags, bank and mail were empty (tools you own still count). Unchecked (default): the materials you hold are used first and only the rest is bought, those waiting in your mail too (in the mailbox, or bought on the AH and on their way); the steps say what comes from your bags and what to take from the mailbox. Units of the pick's own item that you hold count either way: the pick makes that many fewer." },
+        tip = "Checked: the plan buys every material, as if your bags, bank and mail were empty (tools you own still count). Unchecked (default): the materials you hold are used first and only the rest is bought, those waiting in your mail too (in the mailbox, or bought on the AH and on their way); the steps say what comes from your bags and what to take from the mailbox. With \"Count my other characters\" on (settings, Marketplace) your other characters' materials are used after yours, and the steps name the character to take them from. Units of the pick's own item that you hold count either way, on your other characters too: the pick makes that many fewer." },
     { key = "noVendor", label = "Exclude vendor flips",
         tip = "The plan buys nothing from vendors to resell on the AH; their gold goes to the other picks (default off)." },
     { key = "noFlip", label = "Exclude AH flips",
@@ -103,6 +103,9 @@ local OPTIONS = {
         tip = "The levels of the mobs listed: a mob shows when any of its levels is in this range. Grey numbers follow your level, 15 below it to 2 above it (default), so a level 60 still sees the Blasted Lands; type a level to keep it, empty the box to follow your level again." },
     { key = "farmElites", label = "Elites",
         tip = "Also the elites of the open world, with \"elite\" after their level, at their own kills per hour: 25 until your farm log holds 30 minutes of your elite kills, then your pace. Rare mobs and bosses never show: one kill per long respawn is no rate per hour (default off)." },
+    -- FRV-303: dungeon mobs with their value per kill and no rate
+    { key = "farmDungeons", label = "Dungeons",
+        tip = "Also the mobs of dungeons (ordinary and elite; never rare mobs or bosses), with the dungeon as their zone and their value per kill, but no Gold/h and no Kills/h: what you can kill alone and how a group shares the loot is yours to judge. Sorted by Gold/h they stay below the rows with a rate, among themselves by Per kill (default off)." },
 }
 
 local OPTION_BY_KEY = {}

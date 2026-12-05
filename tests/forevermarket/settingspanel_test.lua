@@ -191,6 +191,7 @@ H.test("settings page: seven tabs, every setting of the page before FRV-255 on o
         watchLiveCheck = "Watchlist > Live checks",
         tableTabs = "Tabs", -- FRV-330
         tableTabSize = "Tabs > Tab buttons", tableTabFont = "Tabs > Tab buttons", -- FRV-332
+        stockOtherChars = "Marketplace > Characters", -- FRV-11
     }
     for key, place in pairs(PLACES) do H.eq(keys[key], place, key) end
     for key in pairs(keys) do H.eq(PLACES[key] ~= nil, true, "no setting the list does not know: " .. key) end
