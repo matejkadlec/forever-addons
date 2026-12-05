@@ -335,6 +335,158 @@ function FM.StockElsewhere(key)
     return out
 end
 
+---------------------------------------------------------------- your other characters' stock (FRV-11)
+-- What your other characters hold counts in the item tooltip ("Also on"), the marketplace's row tooltips and Picks
+-- (their materials after your own, their units for sale with yours) while "Count my other characters" is on (Settings
+-- > Marketplace, default on, a setting of the Settings scope). Their bags, bank and mailbox as last read (a reading
+-- changes only while that character is logged in; an old one still counts, its age shows from 7 days on), and the
+-- mail your characters sent to one of them since its last look into the mailbox (R.sent: it waits there). Never the
+-- account bank (no character's) and never the logged-in character (FM.Owned and FM.InMail have it live).
+
+local OLD_READING = 7 * 86400 -- from this age a reading's age is shown next to its units
+local SENT_KEEP = 30 * 86400  -- a mail lives 30 days (scan/Worth.lua counts mail on its way the same way)
+
+-- Whether your other characters count: the setting, on unless set off
+function FM.OtherCharsOn()
+    return FM.GetSettings().stockOtherChars ~= false
+end
+
+-- [itemID] = { { char, all, free, t, place }, ... } of every other character's readings, made again only when one of
+-- them changed (their texts are compared as they are: a reading is a new string when it changes)
+local stockMemo
+local function StockIndex()
+    local r = FM.R()
+    local me = FM.PlayerName()
+    local now = FM.Now()
+    local texts = {}
+    local function sentOf(char)
+        local list = type(r.sent) == "table" and r.sent[char]
+        return type(list) == "table" and list or nil
+    end
+    local chars = {}
+    for _, p in ipairs(PLACES) do
+        for char, text in pairs(type(r[p.field]) == "table" and r[p.field] or {}) do
+            if char ~= me and type(text) == "string" then chars[char] = true end
+        end
+    end
+    for char, list in pairs(type(r.sent) == "table" and r.sent or {}) do
+        if char ~= me and type(list) == "table" then chars[char] = true end
+    end
+    local m = stockMemo
+    local same = m and m.r == r and m.me == me and math.floor(now / 3600) == m.hour
+    if same then
+        for char in pairs(chars) do
+            if not m.chars[char] then same = false break end
+        end
+        for char in pairs(m.chars) do
+            if not chars[char] then same = false break end
+        end
+    end
+    if same then
+        for char in pairs(chars) do
+            for _, p in ipairs(PLACES) do
+                local text = type(r[p.field]) == "table" and r[p.field][char] or nil
+                if m.texts[p.field .. ":" .. char] ~= text then same = false break end
+            end
+            local sent = sentOf(char)
+            if m.sent[char] ~= sent or (sent and #sent or 0) ~= (m.sentN[char] or 0) then same = false end
+            if not same then break end
+        end
+    end
+    if same then return m.index end
+    local index, sentRefs, sentN = {}, {}, {}
+    local function add(id, char, all, free, t, place)
+        local list = index[id]
+        if not list then
+            list = {}
+            index[id] = list
+        end
+        list[#list + 1] = { char = char, all = all, free = free, t = t, place = place }
+    end
+    for char in pairs(chars) do
+        for _, p in ipairs(PLACES) do
+            local text = type(r[p.field]) == "table" and r[p.field][char] or nil
+            texts[p.field .. ":" .. char] = text
+            local t, list = Reading(text, p.mail)
+            if list then
+                -- the mailbox keeps counts only: what can go to the AH is decided by the item (FM.StockFree)
+                EachEntry(list, function(id, all, free) add(id, char, all, not p.mail and free or nil, t, p.place) end)
+            end
+        end
+        -- the mail your characters sent it since its last look into the mailbox waits there (R.sent, FRV-37)
+        local sent = sentOf(char)
+        sentRefs[char], sentN[char] = sent, sent and #sent or 0
+        for _, line in ipairs(sent or {}) do
+            local stamp, items
+            if type(line) == "string" then stamp, items = line:match("^(%w+)|(.*)$") end
+            local t = FM.Unstamp(stamp)
+            if t and now - t < SENT_KEEP then
+                EachEntry(items, function(id, count) add(id, char, count, nil, t, "mailbox") end)
+            end
+        end
+    end
+    stockMemo = { r = r, me = me, hour = math.floor(now / 3600), chars = chars, texts = texts, sent = sentRefs,
+        sentN = sentN, index = index }
+    return index
+end
+
+-- Units of an item your other characters hold (FRV-11), by character, the most first: { char = key, name = its key
+-- (the short name Picks' steps use), class, all, free = of those the ones that can go to the AH (soulbound units and
+-- a bind on pickup or quest item never), t = its oldest reading that holds the item, places = { bags = n, bank = n,
+-- mailbox = n } }, and the sums of all and free. Empty while "Count my other characters" is off
+function FM.OtherCharsStock(key)
+    local id = FM.ItemIDFromKey(key)
+    if not id or not FM.OtherCharsOn() then return {}, 0, 0 end
+    local entries = StockIndex()[id]
+    if not entries then return {}, 0, 0 end
+    local r = FM.R()
+    local never = FM.NeverSellable and FM.NeverSellable(key) or false
+    local byChar, list, all, free = {}, {}, 0, 0
+    for _, e in ipairs(entries) do
+        local c = byChar[e.char]
+        if not c then
+            local info = type(r.charInfo[e.char]) == "table" and r.charInfo[e.char] or {}
+            local class = type(r.chars[e.char]) == "string" and r.chars[e.char] or info.class
+            c = { char = e.char, name = e.char, class = class, all = 0, free = 0, t = e.t, places = {} }
+            byChar[e.char] = c
+            list[#list + 1] = c
+        end
+        local f = never and 0 or (e.free or e.all)
+        c.all, c.free = c.all + e.all, c.free + f
+        c.places[e.place] = (c.places[e.place] or 0) + e.all
+        if e.t and (not c.t or e.t < c.t) then c.t = e.t end
+        all, free = all + e.all, free + f
+    end
+    table_sort(list, function(a, b)
+        if a.all ~= b.all then return a.all > b.all end
+        return a.char < b.char
+    end)
+    return list, all, free
+end
+
+-- A reading's age next to its units (FRV-11): nil under 7 days, else whole weeks ("1w", "3w")
+function FM.StockAgeText(seconds)
+    if type(seconds) ~= "number" or seconds < OLD_READING then return nil end
+    return string.format("%dw", math.floor(seconds / (7 * 86400)))
+end
+
+-- The "Also on" row's text (FRV-11): the three characters that hold the most, each name in its class color with its
+-- units and, for a reading of 7 days or more, its age in grey, then "+n more"; nil for an empty list
+function FM.AlsoOnText(list, now)
+    if type(list) ~= "table" or not list[1] then return nil end
+    now = now or FM.Now()
+    local grey, white = FM.COLOR.GREY, FM.COLOR.WHITE
+    local parts = {}
+    for i = 1, math.min(3, #list) do
+        local c = list[i]
+        local age = c.t and FM.StockAgeText(now - c.t)
+        parts[i] = FM.CharacterLabel(c) .. " " .. white .. FM.FormatCount(c.all) .. "|r" .. (age and (" " .. grey .. age .. "|r") or "")
+    end
+    local text = table_concat(parts, ", ")
+    if #list > 3 then text = text .. " " .. grey .. "+" .. (#list - 3) .. " more|r" end
+    return text
+end
+
 -- The known characters of this realm and faction, the latest seen first: { key, name (with the surname where
 -- known), class, gold = copper as last recorded or nil, goldT, seen, readings = { bags = t, bank = t, mailbox = t },
 -- current = the logged-in one }

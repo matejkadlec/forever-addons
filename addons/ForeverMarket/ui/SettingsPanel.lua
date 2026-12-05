@@ -144,7 +144,7 @@ local PART_TIPS = {
 -- Settings scope (FRV-254): which values the marketplace's filters, the Picks row and this page's plan and row
 -- settings use on the logged-in character
 local SCOPE_CHOICES = { { value = "all", text = "All characters" }, { value = "char", text = "This character" } }
-local SCOPE_TIP = "All characters (default): this character uses the values every character on All characters shares. This character: its own values. It covers the filters, the Picks row, the tabs' own filters, the tabs shown and their size (Tabs) and this page's minimum profit, Picks, material and logic settings; the rest of the page is the same on every character."
+local SCOPE_TIP = "All characters (default): this character uses the values every character on All characters shares. This character: its own values. It covers the filters, the Picks row, the tabs' own filters, the tabs shown and their size (Tabs) and this page's minimum profit, Picks, material and logic settings and Count my other characters; the rest of the page is the same on every character."
 local SCOPE_KEPT = "The other scope's values are kept: switching back brings them back."
 
 -- The long explanations of the inputs and sliders (their labels are short, FRV-255); the ranges are FM.SETTING_RANGE in
@@ -903,6 +903,13 @@ function BUILD.Marketplace(tab)
     g = Group(tab, "Materials")
     SliderRow(g, { key = "tableMatRefHours", label = "Material price: average of the last", suffix = "hours" })
     SliderRow(g, { key = "tableTimePct", label = "Buy a craftable material up to", suffix = "% / s saved" })
+    EndGroup(g)
+
+    -- FRV-11: what your other characters hold, in the tooltips ("Also on") and in Picks; never greyed (the item tooltip
+    -- shows it with the marketplace off too)
+    g = Group(tab, "Characters")
+    Check(g, { key = "stockOtherChars", replan = true, label = "Count my other characters",
+        tip = "On (the default): what your other characters of this realm and faction hold (their bags, bank and mailbox as last seen on them) shows in the item tooltip and the marketplace's row tooltips as \"Also on\", and Picks uses it: their materials after your own and before anything is bought, their units for sale with yours. Off: only the character you are logged in with counts." })
     EndGroup(g)
 end
 

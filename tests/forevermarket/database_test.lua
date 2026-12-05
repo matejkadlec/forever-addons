@@ -16,8 +16,8 @@ local H = require("harness")
 local F = require("fixtures")
 
 local B = F.Base36
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "trade/Places.lua", "trade/Calc.lua",
-    "trade/Listings.lua", "trade/Picks.lua", "trade/Cost.lua", "trade/Database.lua", "ui/Database.lua", "ui/Table.lua" }
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Characters.lua", "scan/Diff.lua",
+    "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/Cost.lua", "trade/Database.lua", "ui/Database.lua", "ui/Table.lua" }
 local CLOTH, BOLT, CHEST, RING, PEBBLE = "2592", "2997", "2470", "1980", "3000"
 local NAMES = { [CLOTH] = "Wool Cloth", [BOLT] = "Bolt of Woolen Cloth", [CHEST] = "Reinforced Leather Vest",
     [RING] = "Underworld Band", [PEBBLE] = "Shiny Pebble" }
@@ -204,6 +204,16 @@ H.test("database: every item with data is a row, ignored ones too, found by name
     local lines = {}
     FM.DatabaseTooltipLines({ AddLine = function(_, text) lines[#lines + 1] = Plain(text) end }, cloth)
     H.eq(lines[#lines], "You have:  37  bags and bank, 7 soulbound", "the last line: what you have, 7 of it soulbound")
+    -- your other characters' units under it (FRV-11, review round 1 of PR 135), also for an item only they hold
+    FM.OtherCharsStock = function() return { { char = "Bankalt", name = "Bankalt", all = 40, free = 40, t = env.clock } }, 40, 40 end
+    lines = {}
+    FM.DatabaseTooltipLines({ AddLine = function(_, text) lines[#lines + 1] = Plain(text) end }, cloth)
+    H.same({ lines[#lines - 1], lines[#lines] }, { "You have:  37  bags and bank, 7 soulbound", "Also on:  Bankalt 40" },
+        "Also on under You have")
+    FM.OwnedCount = function() return 0, 0 end
+    lines = {}
+    FM.DatabaseTooltipLines({ AddLine = function(_, text) lines[#lines + 1] = Plain(text) end }, cloth)
+    H.same({ lines[#lines - 1], lines[#lines] }, { " ", "Also on:  Bankalt 40" }, "only on Bankalt: a blank line, then the row")
 end)
 
 H.test("database: Rarities and Level filter, an unknown quality or level stays; the sort is kept while you type", function()

@@ -10,6 +10,11 @@
 --     bank, with the time of the reading; never the logged-in character
 --   * /fm chars lists the characters; /fm forget <name> removes a character's records and readings, keeps its
 --     logs, refuses the logged-in character and answers an unknown name with the standard error
+--   * FM.OtherCharsStock(key) (FRV-11): the item's units on your other characters by character, the most first: their
+--     bags, bank and mailbox and the mail sent to them since their last look into it, never the logged-in character
+--     or the account bank; free leaves soulbound units and an item that can never go to the AH out; empty while
+--     "Count my other characters" is off. FM.AlsoOnText: the three that hold the most, in class color with their
+--     units and the age of a reading of 7 days or more ("3w"), then "+n more"
 --   * a character deleted and made again under the same first name and surname is listed once: the deleted one's
 --     key is forgotten at login (FRV-236, the rules stand with its tests below), said once in the chat with the full
 --     name it had (FRV-241); a login with nothing to forget says nothing
@@ -629,4 +634,77 @@ H.test("characters: the account bank follows item moves while open and keeps its
     env.FlushTimers()
     H.eq(reads, 3, "nothing read as it closed or after")
     H.eq(FM.R().accountBank, FM.Stamp(NOW) .. "|" .. B(12359) .. ":1y:1y", "the open reading stays")
+end)
+
+-- Rule (FRV-11): your other characters' units by character, mail on its way included, yours and the account bank never
+H.test("characters: other characters' stock by character, bags, bank, mailbox and mail on its way, never yours (FRV-11)", function()
+    local FM = Load("Player-1-A", "Tester", "Surname")
+    FM.InitializeSavedData()
+    local r = FM.R()
+    FM.PlayerName()
+    r.chars.Alt, r.chars.Bankalt = "MAGE", "PRIEST"
+    r.bags.Tester = Reading(5, { { 2589, 99, 99 } })              -- yours: FM.Owned has it live
+    r.bags.Alt = Reading(60, { { 2589, 5, 3 }, { 4306, 1, 1 } })  -- 2 of them soulbound
+    r.bank.Alt = Reading(120, { { 2589, 10, 10 } })
+    r.bank.Bankalt = Reading(10, { { 2589, 30, 30 } })
+    r.mailbox.Bankalt = Reading(30, { { 2589, 2 } }, 500)
+    r.sent = { Bankalt = {
+        FM.Stamp(NOW - 31 * 86400) .. "|" .. B(2589) .. ":" .. B(50), -- expired: gone back
+        FM.Stamp(NOW - 600) .. "|" .. B(2589) .. ":" .. B(4),          -- waits in its mailbox
+    }, Tester = { FM.Stamp(NOW - 600) .. "|" .. B(2589) .. ":" .. B(8) } } -- to you: FM.InMail's
+    r.accountBank = Reading(240, { { 2589, 7, 7 } })                -- no character's
+    local list, all, free = FM.OtherCharsStock("2589")
+    H.eq(#list, 2, "two characters")
+    H.same(list[1], { char = "Bankalt", name = "Bankalt", class = "PRIEST", all = 36, free = 36,
+        t = FM.Unstamp(FM.Stamp(NOW - 1800)), places = { bank = 30, mailbox = 6 } }, "the most first, its oldest reading")
+    H.same(list[2], { char = "Alt", name = "Alt", class = "MAGE", all = 15, free = 13,
+        t = FM.Unstamp(FM.Stamp(NOW - 7200)), places = { bags = 5, bank = 10 } }, "soulbound units are not free")
+    H.same({ all, free }, { 51, 49 }, "the sums")
+    H.same({ FM.OtherCharsStock("9999") }, { {}, 0, 0 }, "an item nobody else holds")
+    -- a reading that changes is read again (a new string), the same one comes from the memo
+    r.bags.Alt = Reading(1, { { 2589, 1, 1 } })
+    local _, all2 = FM.OtherCharsStock("2589")
+    H.eq(all2, 47, "the new reading counts")
+    -- the mailbox read: the mail on its way is in it now
+    r.sent.Bankalt = nil
+    local _, all3 = FM.OtherCharsStock("2589")
+    H.eq(all3, 43, "no more mail on its way")
+end)
+
+-- Rule (FRV-11): an item that can never go to the AH has no free units anywhere; the setting off counts nobody
+H.test("characters: other characters' stock: an item never sold has no free units, the setting off counts nobody (FRV-11)", function()
+    local FM = Load("Player-1-A", "Tester", "Surname")
+    FM.InitializeSavedData()
+    local r = FM.R()
+    FM.PlayerName()
+    r.bags.Alt = Reading(60, { { 2589, 5, 5 }, { 4306, 3, 3 } })
+    FM.NeverSellable = function(key) return key == "4306" end
+    local list, all, free = FM.OtherCharsStock("4306")
+    H.same({ list[1].all, list[1].free, all, free }, { 3, 0, 3, 0 }, "held, never for sale")
+    H.eq(FM.OtherCharsOn(), true, "on by default")
+    FM.GetSettings().stockOtherChars = false
+    H.eq(FM.OtherCharsOn(), false, "off")
+    H.same({ FM.OtherCharsStock("2589") }, { {}, 0, 0 }, "nobody counts")
+end)
+
+-- Rule (FRV-11): the Also on row: three characters in class color, a reading's age from 7 days, then "+n more"
+H.test("characters: the Also on text names three characters with their units, an old reading's age and the rest (FRV-11)", function()
+    local FM, env = Load("Player-1-A", "Tester", "Surname")
+    env.RAID_CLASS_COLORS = { MAGE = { WrapTextInColorCode = function(_, text) return "|cff3fc7eb" .. text .. "|r" end } }
+    local W, G = FM.COLOR.WHITE, FM.COLOR.GREY
+    local day = 86400
+    H.eq(FM.AlsoOnText({}), nil, "nobody")
+    H.eq(FM.AlsoOnText({ { name = "Alt", class = "MAGE", all = 40, t = NOW - day } }, NOW),
+        "|cff3fc7ebAlt|r " .. W .. "40|r", "one character, a fresh reading")
+    local list = {
+        { name = "Bankalt", all = 40, t = NOW - 22 * day },
+        { name = "Miner", class = "MAGE", all = 12, t = NOW - 7 * day },
+        { name = "Third", all = 5, t = NOW - 6 * day },
+        { name = "Fourth", all = 2, t = NOW },
+        { name = "Fifth", all = 1, t = NOW },
+    }
+    H.eq(FM.AlsoOnText(list, NOW), "Bankalt " .. W .. "40|r " .. G .. "3w|r, |cff3fc7ebMiner|r " .. W .. "12|r " .. G .. "1w|r, Third "
+        .. W .. "5|r " .. G .. "+2 more|r", "three, their ages from 7 days, the rest counted")
+    H.same({ FM.StockAgeText(7 * day - 1), FM.StockAgeText(7 * day), FM.StockAgeText(21 * day), FM.StockAgeText(nil) },
+        { nil, "1w", "3w", nil }, "the age in whole weeks from 7 days")
 end)

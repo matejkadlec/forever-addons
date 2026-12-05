@@ -219,6 +219,13 @@ local function OnItemTooltip(tooltip, data)
             end
         end
     end
+    -- your other characters' units (FRV-11): one row after the cost section, also for an item only they hold (the
+    -- section's own numbers stay this character's)
+    local also = FM.OtherCharsStock and FM.AlsoOnText and FM.AlsoOnText((FM.OtherCharsStock(key)))
+    if also then
+        if not cost then tooltip:AddLine(" ") end
+        tooltip:AddDoubleLine("Also on", also, LABEL[1], LABEL[2], LABEL[3], 1, 1, 1)
+    end
 end
 
 local function Clear(tooltip)

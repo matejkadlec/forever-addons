@@ -86,6 +86,8 @@ FM.DEFAULTS = {
     -- amounts you set (FRV-188)
     tableShiftTips = true, -- market table: tooltips of its inputs, dropdowns and checkboxes only while Shift is held (FRV-155, FRV-186; false = all on plain hover)
     databaseClick = true, -- Ctrl+Alt+click an item anywhere: the marketplace's Items tab with it found (FRV-77)
+    stockOtherChars = true, -- "Count my other characters" (Settings > Marketplace, FRV-11): what your other characters
+                            -- hold shows in the item and row tooltips ("Also on") and counts in Picks (scan/Characters.lua)
     -- Upgrades tab (FRV-203, FRV-205): the rarities listed (item quality -> checked), the slots (an equipLoc set to false
     -- is not listed: every slot by default), "BIS" ("Best per slot" until 1.78, FRV-244)
     upgradeRarities = { [0] = false, [1] = false, [2] = true, [3] = true, [4] = true, [5] = true },
@@ -423,6 +425,8 @@ FM.CHAR_SETTINGS = {
     tableNoOutliers = true, tableMinProfit = true, tablePicksOverGold = true, tablePicksDynamic = true, tableInvestLogic = true,
     tableProfitLogic = true,
     tableCircPct = true, tableFirstPct = true, tableTimePct = true, tableMatRefHours = true,
+    -- "Count my other characters" (FRV-11): their stock in the tooltips and Picks
+    stockOtherChars = true,
 }
 
 -- The keys of a character's settings where nil is a value it chose (or its own state): the profession dropdown's "all",
@@ -745,6 +749,7 @@ FM.FILTER_DEFAULTS = {
     farmMinLevel = 0,     -- Mob level from (Farm, FRV-298): 0 follows your level (15 below it, FM.FarmLevelRange)
     farmMaxLevel = 0,     -- Mob level to: 0 follows your level (2 above it)
     farmElites = false,   -- Elites (Farm, FRV-298): open-world elites listed too
+    farmDungeons = false, -- Dungeons (Farm, FRV-303): dungeon mobs listed with their value per kill and no rate
 }
 FM.FILTER_SETS = { "picks", "latest", "flips", "learn", "farm" }
 
@@ -760,6 +765,7 @@ FM.FILTER_TABS = {
     noStock = { picks = true }, allGold = { picks = true },
     profitable = { latest = true }, learnProfitable = { learn = true }, skillUp = { picks = true, latest = true },
     farmMinLevel = { farm = true }, farmMaxLevel = { farm = true }, farmElites = { farm = true },
+    farmDungeons = { farm = true },
 }
 
 -- Whole numbers within each box's range: the caps from 0, the thresholds from 1 (0 or empty becomes 1); Skill up's
