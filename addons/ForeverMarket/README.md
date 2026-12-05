@@ -621,7 +621,10 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   height): a new pass, a feed import, a filter change, another tab and back keep the rows where they were, scrolled to
   that row while it is listed, else at the same height. A search typed starts the tab at its top; a Ctrl+Alt+click
   scrolls Items to the item found. Rows are filled for the element they show again on every Render, so frames are
-  reused (`BuildRow` once, `FillRow` each time; the cells placed by `LayoutRow` in ui/table/Layout.lua). Not yet
+  reused (`BuildRow` once, `FillRow` each time; the cells placed by `LayoutRow` in ui/table/Layout.lua). New rows let
+  every frame go (a new data provider never reuses them): a pick's Amount you are typing in keeps its text and cursor
+  in the frame that shows the pick afterwards (`ListUpdate`), and an input scrolled out of view ends without applying
+  its number (`ReleaseRow`, the view's element resetter), as when its row showed another pick until 1.97. Not yet
   verified in game
 * Why a tab is empty (1.98, FRV-27, `EmptyText` in ui/table/Render.lua, `FM.TableEmptyText`): one place for every
   tab, in this order: Picks with every kind excluded; Upgrades' own reasons (Pawn, its scale, gear data, scoring);

@@ -6,6 +6,8 @@
 --   * the footer's range is the elements more than half in view
 --   * each tab keeps its place: after new rows the list starts at the row it showed first, as far into it as before
 --     (never past its end), while that row is still listed; else at the same height; at the top without a place
+--   * a row frame the list lets go ends an Amount input being typed in without applying its number (review round 1 of
+--     PR 142: new rows let every frame go)
 --   * a tab with no rows says why, one reason in this order: a search that matched nothing, filters that hid every row
 --     (named), no recipe known on Craft and Learn (ForeverArtisan's data missing, or no profession window opened on this
 --     character), the Picks summary line's reason; the Items lists how to add their first item
@@ -102,6 +104,33 @@ H.test("list: each tab keeps its place, at the row it showed first while it is l
     local picks = FM.TableListElements({ { key = "1" }, { section = "good" }, { key = "2" } })
     H.eq(FM.TableListOffset(FM.TableUI.TAB_BY_ID.picks, picks, { id = "section:good", into = 0, offset = 0 }), ROW,
         "a section: by its name")
+end)
+
+H.test("list: a row frame let go ends the Amount input being typed in without applying the number", function()
+    local FM = Load()
+    local applied = 0
+    FM.SetPickAmount = function() applied = applied + 1 return true end
+    FM.AmountShown = function() return 20, "plan" end
+    local pick = { key = "700" }
+    local amount = { editing = true, key = "700", pick = pick, text = "1", cleared = 0 }
+    function amount:GetText() return self.text end
+    function amount:SetText(text) self.text = text end
+    function amount:SetCursorPosition() end
+    function amount:SetTextColor() end
+    function amount:HighlightText() end
+    -- the input's focus scripts as the row builds them: focus lost applies unless restore is set
+    function amount:ClearFocus()
+        self.cleared = self.cleared + 1
+        self.editing = nil
+        FM.TableUI.AmountApply(self)
+    end
+    FM.TableListRelease({ amount = amount })
+    H.eq(amount.cleared, 1, "its focus cleared")
+    H.eq(applied, 0, "the half-typed number not applied")
+    H.eq(amount.text, "20", "the plan's number back in it")
+    FM.TableListRelease({ amount = amount })
+    H.eq(amount.cleared, 1, "an input not typed in: nothing to end")
+    FM.TableListRelease({})
 end)
 
 ---------------------------------------------------------------- why a tab is empty

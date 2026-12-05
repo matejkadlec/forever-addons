@@ -301,6 +301,19 @@ local function FillRow(button, e)
     status:SetShown(statusKind ~= nil)
 end
 
+-- A row frame the list lets go (scrolled out of view, or every frame when new rows arrive: a new data provider never
+-- reuses them): an Amount input being typed in ends without applying its number, as when its row showed another pick
+-- until 1.97. Hidden with its frame, its focus would go and apply a half-typed number in the middle of the list's update
+-- (review round 1 of PR 142); ListUpdate gives the text back to the pick's new frame
+local function ReleaseRow(button)
+    local amount = button.amount
+    if amount and amount.editing then
+        amount.restore = true
+        amount:ClearFocus()
+    end
+end
+FM.TableListRelease = ReleaseRow -- for the tests
+
 ---------------------------------------------------------------- the list
 
 -- The range in view (more than half of an element) at the list's offset now
@@ -350,6 +363,7 @@ local function CreateList(f)
     local listView = CreateScrollBoxListLinearView()
     listView:SetElementExtentCalculator(function(_, e) return e.h end)
     listView:SetElementInitializer("Button", FillRow)
+    listView:SetElementResetter(ReleaseRow)
     listView:SetPanExtent(ROW_H) -- the bar's arrows: a row a click
     ScrollUtil.InitScrollBoxListWithScrollBar(box, bar, listView)
     -- the wheel over the rows and the bar as over the rest of the window
@@ -382,6 +396,15 @@ local function ListUpdate(tab)
         box:ForEachFrame(function(frame) FillRow(frame) end)
         return
     end
+    -- an Amount input being typed in (FRV-154) keeps its text and cursor through new rows (a bag change, a search
+    -- answered, a deep scan): every frame is let go (ReleaseRow), the frame that shows its pick afterwards gets them back
+    local edit
+    box:ForEachFrame(function(frame)
+        local amount = frame.amount
+        if amount and amount.editing and amount.key then
+            edit = { key = amount.key, text = amount:GetText(), cursor = amount:GetCursorPosition() }
+        end
+    end)
     list.restoring = true
     list.rows, list.tab = rows, tab
     list.elements = Elements(rows)
@@ -389,6 +412,17 @@ local function ListUpdate(tab)
     local offset = OffsetFor(tab, list.elements, view.scroll[tab.id])
     box:ScrollToOffset(math_max(0, math_min(offset, box:GetDerivedScrollRange())), true)
     list.restoring = false
+    if edit then
+        box:ForEachFrame(function(frame)
+            local amount = frame.amount
+            if amount and amount:IsShown() and amount.pick and amount.pick.key == edit.key then
+                amount:SetFocus() -- OnEditFocusGained: editing again, for this pick
+                amount:SetText(edit.text)
+                amount:HighlightText(0, 0)
+                amount:SetCursorPosition(edit.cursor)
+            end
+        end)
+    end
     UpdateRange()
     Remember()
 end
