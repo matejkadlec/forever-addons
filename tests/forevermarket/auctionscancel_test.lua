@@ -449,7 +449,7 @@ H.test("sells in: Ahead and your units at the rate, against the time left; the t
     -- Cancel undercut takes every undercut one, in time or not
     FM.AuctionsTabRows()
     H.eq(FM.AuctionsSummary().toCancel, 3, "three undercut auctions to cancel")
-    H.eq(Plain(FM.AuctionsFooterNote(true)):find("3 running, 3 undercut", 1, true) ~= nil, true, "the footer")
+    H.eq(Plain(FM.AuctionsFooterNote()):find("3 undercut", 1, true) ~= nil, true, "the footer")
 end)
 
 H.test("ledger: a cancel leaves the read at once; a later read logs neither sold nor gone; a post not read yet is logged from its post", function()

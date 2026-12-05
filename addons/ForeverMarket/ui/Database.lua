@@ -297,12 +297,23 @@ function FM.DatabaseTooltipLines(tip, row)
     if also then Line("Also on", also) end
 end
 
+-- What the list Items shows is, under the tab's own words (FRV-27)
+local LIST_TIPS = {
+    watch = "Watchlist: your price watches. Right-click any row on any tab > Watch item price... adds one.",
+    favs = "Favorites: right-click any row > Favorize this item adds it here; best use = the highest PPG of its tabs.",
+    ignored = "Ignored: hidden from the other tabs and the picks. Right-click a row > Stop ignoring this item (a hidden flip pick: Show this pick again) brings it back.",
+}
+
 -- What the tab is, on its tab button
 function FM.DatabaseTabTip(self)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:AddLine("Items")
     GameTooltip:AddLine("Every item ForeverMarket has prices for, to look any of them up by name, whatever its profit. Ctrl+Alt+click an item anywhere (bags, bank, a chat link, the profession window) to find it here.", 1, 1, 1, true)
     GameTooltip:AddLine("The dropdown right of the search box shows your Watchlist, Favorites or Ignored items instead.", 1, 1, 1, true)
+    -- the list shown (FRV-27: these were its footer's sentences until 1.97)
+    local list = FM.TableItemsList and FM.TableItemsList()
+    local note = LIST_TIPS[list]
+    if note then GameTooltip:AddLine(note, 0.6, 0.6, 0.6, true) end
     GameTooltip:Show()
 end
 
@@ -395,15 +406,12 @@ function FM.ItemsListCreate(f)
     return dd
 end
 
--- The footer's note after "1-20 of 7,674": what the numbers are, and how far the pass is while it runs
-function FM.DatabaseFooterNote(short)
-    local text = ""
-    if FM.DatabaseBusy and FM.DatabaseBusy() then
-        local done, total = FM.DatabaseProgress()
-        text = string_format("  ·  prices of %s of %s items worked out...", FM.FormatCount(done), FM.FormatCount(total))
-    end
-    if short then return text .. "  ·  Ctrl+Alt+click an item to find it" end
-    return text .. "  ·  every item with prices  ·  Ctrl+Alt+click an item anywhere to find it here"
+-- The footer's note after "1-20 of 7,674 items": how far the pass is while it runs, else "" (what the tab is and how
+-- to find an item: its tab button's tooltip, FM.DatabaseTabTip; FRV-27)
+function FM.DatabaseFooterNote()
+    if not (FM.DatabaseBusy and FM.DatabaseBusy()) then return "" end
+    local done, total = FM.DatabaseProgress()
+    return string_format("  ·  prices of %s of %s items worked out...", FM.FormatCount(done), FM.FormatCount(total))
 end
 
 -- Why the list is empty: an item a Ctrl+Alt+click found has no row only when ForeverMarket has no data of it

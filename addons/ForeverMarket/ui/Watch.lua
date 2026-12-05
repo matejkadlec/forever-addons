@@ -682,19 +682,17 @@ function FM.WatchStatusText()
     return GREY .. text .. (source == "search" and " (search)" or " (deep scan)") .. "|r"
 end
 
--- The footer's text: "5 watched  ·  2 met  ·  right-click any row on any tab > Watch item price..."; with more rows
--- than the window shows, the range first
-function FM.WatchFooterText(first, last, total, short)
+-- The footer's text: "5 watched  ·  2 met"; with more rows than the window shows, the range first (how to add a watch:
+-- the Items tab's tooltip, FRV-27)
+function FM.WatchFooterText(first, last, total)
     local n, met = FM.WatchCount()
     local text = total > 0 and last - first + 1 < total and string_format("%d-%d of %d  ·  ", first, last, total) or ""
-    text = text .. string_format("%d watched  ·  %d met", n, met)
-    if not short then text = text .. "  ·  right-click any row on any tab > Watch item price..." end
-    return text
+    return text .. string_format("%d watched  ·  %d met", n, met)
 end
 
 function FM.WatchEmptyText()
     if FM.WatchCount() == 0 then
-        return "No price watches yet: right-click a row in any tab > Watch item price..., or " .. FM.SLASH_COMMAND .. " watch <item>."
+        return "No items on your Watchlist yet: right-click a row in any tab > Watch item price..., or " .. FM.SLASH_COMMAND .. " watch <item>."
     end
     return "No watch matches the search."
 end

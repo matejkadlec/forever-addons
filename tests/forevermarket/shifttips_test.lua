@@ -11,8 +11,8 @@
 --   * another modifier key changes nothing; an element that went away under the mouse shows nothing
 --   * with the setting off (tableShiftTips) every tooltip shows on plain hover, a focused input or not
 --   * the elements of the window have their kind (read from the sources: the stubs cannot build the window)
---   * every footer ends with the Shift hint of what its tab has (Picks "hover for why" before it, only that with the
---     setting off); a line too long for the window takes a shorter form that still ends with the whole hint
+--   * every footer ends with the Shift hint of what its tab has, none with the setting off; it says only the state
+--     (FRV-27): what a tab is and how its numbers are worked out is its tab button's tooltip
 -- Whether the client sends MODIFIER_STATE_CHANGED like this is the in-game test's job.
 
 local H = require("harness")
@@ -368,10 +368,13 @@ H.test("shift tooltips: the window's elements have the kinds of FRV-186", functi
     end
     H.same(seen, {
         "table/FilterRow.lua dd \"shift\"",            -- the place dropdowns
+        "table/List.lua b \"hover\"",                  -- a row (the scroll list's, FRV-27)
+        "table/List.lua amount \"shift\"",             -- a row's Amount input
+        "table/List.lua status \"hover\"",             -- a pick's status icon after Expected (FRV-188): an icon, no input
         "table/Frame.lua gear \"hover\"",              -- the title bar's gear: the settings (FRV-249)
-        "table/Frame.lua f.tabs.database \"hover\"",   -- the Items tab (FRV-77; the Ignored and Watchlist tabs' tips are its
-                                                       -- dropdown's entries' since FRV-328)
-        "table/Frame.lua f.tabs.auctions \"hover\"",   -- the Auctions tab (FRV-136)
+        "table/Frame.lua statusZone \"hover\"",        -- the status line: what its colored age means (FRV-27)
+        "table/Frame.lua b \"hover\"",                 -- every tab button: what the tab is (FRV-27; the Items tab's names the
+                                                       -- list its dropdown shows, FRV-328)
         "table/Frame.lua search \"shift\"",            -- the search box
         "table/Frame.lua button kind",                 -- FilterTip: Filters "hover"
         "table/Frame.lua f.searchAll \"hover\"",       -- Favorites' Search all at the AH
@@ -383,9 +386,6 @@ H.test("shift tooltips: the window's elements have the kinds of FRV-186", functi
         "table/Frame.lua summaryZone \"hover\"",       -- the plan's summary line
         "table/Frame.lua f.keepEdits \"shift\"",       -- Keep edits (FRV-188; "Lock manual plan changes" until FRV-221)
         "table/Frame.lua f.autoRefresh \"shift\"",     -- Auto-refresh ("Lock plan after refresh" until FRV-221)
-        "table/Frame.lua b \"hover\"",                 -- a row
-        "table/Frame.lua amount \"shift\"",            -- a row's Amount input
-        "table/Frame.lua status \"hover\"",            -- a pick's status icon after Expected (FRV-188): an icon, no input
         "table/Frame.lua hiddenPicks \"hover\"",       -- Picks' footer: the flip picks you hid (FRV-193)
         "Filters.lua frame \"shift\"",                 -- the dialog's dropdown, Skill up (Tip, hooked; FRV-291)
         "Filters.lua frame \"shift\"",                 -- the dialog's boxes and checkboxes (Tip)
@@ -409,16 +409,12 @@ H.test("shift tooltips: the window's elements have the kinds of FRV-186", functi
     end
 end)
 
-H.test("shift tooltips: Picks' footer ends with \"hover for why\" and the Shift hint, only \"hover for why\" with the setting off", function()
+H.test("shift tooltips: Picks' footer ends with the Shift hint, nothing with the setting off", function()
     local FM = Load()
-    local hint = "  ·  hover for why  ·  hold Shift over inputs, dropdowns and checkboxes for their tips"
-    local text = Plain(FM.TableFooterText(0))
-    H.eq(text, "0-0 of 0  ·  # = a day's profit, Expected = one listing of all of it" .. hint, "the Picks footer")
-    local short = Plain(FM.TableFooterText(0, true))
-    H.eq(short, "0-0 of 0" .. hint, "the shorter form for a line that would be cut drops the note, the hints stay whole at its end")
+    -- state only (FRV-27): what # and Expected are is the Picks tab's tooltip, why a plan holds what it does its summary's
+    H.eq(Plain(FM.TableFooterText(0)), "0-0 of 0  ·  hold Shift over inputs, dropdowns and checkboxes for their tips", "the Picks footer")
     FM.GetSettings().tableShiftTips = false
-    H.eq(Plain(FM.TableFooterText(0)), "0-0 of 0  ·  # = a day's profit, Expected = one listing of all of it  ·  hover for why",
-        "the setting off: as before 1.47")
+    H.eq(Plain(FM.TableFooterText(0)), "0-0 of 0", "the setting off: the range alone")
 end)
 
 H.test("shift tooltips: every other tab's footer ends with what of it waits for Shift", function()
@@ -439,9 +435,8 @@ H.test("shift tooltips: every other tab's footer ends with what of it waits for 
         { "farm", "  ·  hold Shift over the search box for its tip" },
     }
     for _, case in ipairs(CASES) do
-        H.eq(Ends(Plain(FM.TableFooterText(0, false, case[1])), case[2]), true, case[1] .. ": the long form ends with the hint")
-        H.eq(Ends(Plain(FM.TableFooterText(0, true, case[1])), case[2]), true, case[1] .. ": the short form too")
+        H.eq(Ends(Plain(FM.TableFooterText(0, case[1])), case[2]), true, case[1] .. ": the footer ends with the hint")
     end
     FM.GetSettings().tableShiftTips = false
-    H.eq(Plain(FM.TableFooterText(0, false, "latest")):find("Shift", 1, true), nil, "the setting off: no Shift hint")
+    H.eq(Plain(FM.TableFooterText(0, "latest")):find("Shift", 1, true), nil, "the setting off: no Shift hint")
 end)

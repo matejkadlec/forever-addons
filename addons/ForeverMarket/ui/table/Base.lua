@@ -9,7 +9,7 @@ local _, FM = ...
 -- Favorites or Ignored instead, FRV-328). Settings > Tabs hides any tab (FRV-330).
 -- Split by responsibility into ui/table/*.lua (FRV-338; one ui/Table.lua until 1.96.3), loaded in the .toc's order:
 -- Base (this file: constants, colors, shared state, formatting), Columns, Tabs, Rows, Tooltips, Actions, FilterRow,
--- Layout, PicksRow, Render, Frame. The files share their top-level locals as fields of FM.TableUI (T): each file
+-- Layout, PicksRow, List (the rows: Blizzard's scroll list, FRV-27), Render, Frame. The files share their top-level locals as fields of FM.TableUI (T): each file
 -- takes what it needs from the files before it at its top and hands on what the files after it use at its end;
 -- the window (T.frame) and the rows shown (T.rowsCache) change, so they are read as T fields where they are used.
 -- Numbers come from trade/Calc.lua and refresh by themselves after every deep scan.
@@ -56,8 +56,9 @@ local INFO_COLOR = CreateColor and CreateColor(0.4, 0.75, 1) -- the light blue o
 local WHITE = "|cFFFFFFFF"
 
 T.frame = nil -- the window: CreateTable (ui/table/Frame.lua) makes it when it first opens
--- search = the search box's text per tab (FRV-26: a search typed on Craft no longer filters Farm)
-local view = { tab = "picks", offset = 0, search = {} }
+-- search = the search box's text per tab (FRV-26: a search typed on Craft no longer filters Farm); scroll = each tab's
+-- place in its list (FRV-27, ui/table/List.lua)
+local view = { tab = "picks", search = {}, scroll = {} }
 T.rowsCache = nil -- filtered and sorted rows of the current tab
 
 ---------------------------------------------------------------- formatting

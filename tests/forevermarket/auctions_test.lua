@@ -504,7 +504,8 @@ H.test("auctions: the footer counts running, undercut, sold and expired", functi
     Post(r, 26 * 60, SWORD, 1, 1500, "3", "c", 6) -- ended 2 hours ago, the read 30 minutes ago no longer had it
     Note(r, "nexpired", 100, "Short Sword", 6)
     FM.AuctionsTabRows()
-    H.eq(Plain(FM.AuctionsFooterNote(true)), "  ·  1 running, 1 undercut, 1 sold, 1 expired, read 30m ago", "the short footer")
+    H.eq(Plain(FM.AuctionsFooterNote()), "  ·  1 running (20 units, 10s 0c), 1 undercut, 1 sold (1s 71c), 1 expired, read 30m ago, your deep scan 10m ago",
+        "the footer, never cut short (FRV-27)")
 end)
 
 H.test("auctions: a row keeps its id when a post or a read comes, a full search redraws only for an item you have running", function()

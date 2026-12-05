@@ -723,7 +723,9 @@ local function ShowRowTooltip(button)
         FM.UpgradeRowTooltip(button, row, function() RowHints(tab, row) end)
         return
     end
-    GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
+    -- next to the pointer (FRV-27: right of the row it went half off the window on the wide tabs), kept on the screen
+    -- by the tooltip itself (clampedToScreen)
+    GameTooltip:SetOwner(button, "ANCHOR_CURSOR_RIGHT", 16, 0)
     FM.RowTipWidth(GameTooltip) -- about a third of what it was (FRV-195)
     RowTooltipLines(GameTooltip, tab, row)
     RowHints(tab, row)

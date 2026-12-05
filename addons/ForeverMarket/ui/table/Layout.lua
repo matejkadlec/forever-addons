@@ -9,7 +9,7 @@ local math_min = math.min
 local string_format = string.format
 
 local ROW_H, ROWS, TOP, FLIP_STALE, GREY, YELLOW = T.ROW_H, T.ROWS, T.TOP, T.FLIP_STALE, T.GREY, T.YELLOW
-local ORANGE, WHITE, view = T.ORANGE, T.WHITE, T.view
+local ORANGE, WHITE, RED, view = T.ORANGE, T.WHITE, T.RED, T.view
 local Age = T.Age
 local TAB_BY_ID = T.TAB_BY_ID
 local TipsOnHover, CurrentTab, SortState, ProfFilter = T.TipsOnHover, T.CurrentTab, T.SortState, T.ProfFilter
@@ -110,40 +110,65 @@ local function LayoutColumns()
             header:Hide()
         end
     end
-    for r, button in ipairs(T.frame.rows) do
-        button:ClearAllPoints()
-        button:SetPoint("TOPLEFT", T.frame, "TOPLEFT", 14, TOP - shift - (r - 1) * ROW_H)
-        for i, cell in ipairs(button.cells) do
-            local col = i <= shown and columns[i] or nil
-            if col then
-                local x = ColumnX(columns, i) - 14
-                local width = ShownWidth(tab, i)
-                cell:ClearAllPoints()
-                local align = col.align or "RIGHT"
-                cell:SetWidth(width - 6 - (i == 1 and iconRoom + 2 or 0))
-                if align == "LEFT" then
-                    cell:SetPoint("LEFT", button, "LEFT", x + 2 + (i == 1 and iconRoom or 0), 0)
-                else
-                    cell:SetPoint("RIGHT", button, "LEFT", x + width - 4, 0)
-                end
-                cell:SetJustifyH(align)
-                cell:Show()
-                -- the status icon (Picks, FRV-188) in the middle of its column, right of Expected's numbers
-                if col.status then
-                    button.status:ClearAllPoints()
-                    button.status:SetPoint("CENTER", button, "LEFT", x + width / 2 - 1, 0)
-                end
-                -- the column's input (Picks' Amount, FRV-154) ends where its numbers do
-                if col.edit then
-                    button.amount:ClearAllPoints()
-                    button.amount:SetPoint("RIGHT", button, "LEFT", x + width - 4, 0)
-                end
+    -- where each shown column's cell sits in a row (x from the row's left edge); the row frames of the list
+    -- (ui/table/List.lua) take it in LayoutRow when they are filled
+    local cols = {}
+    for i = 1, #T.frame.headers do
+        local col = i <= shown and columns[i] or nil
+        cols[i] = col and { x = ColumnX(columns, i) - 14, width = ShownWidth(tab, i), align = col.align or "RIGHT",
+            status = col.status, edit = col.edit } or false
+    end
+    view.cols, view.iconRoom = cols, iconRoom
+    view.layoutGen = (view.layoutGen or 0) + 1
+end
+
+-- A row frame's cells at the columns of the tab shown (LayoutColumns), once per layout: each on the row's first line
+-- (ROW_H / 2 below its top: a pick is two lines high, FRV-27), left-aligned ones after the row's icon in the first column
+local function LayoutRow(button)
+    if button.layoutGen == view.layoutGen or not view.cols then return end
+    button.layoutGen = view.layoutGen
+    local mid = -ROW_H / 2
+    local iconRoom = view.iconRoom or 22
+    button.icon:ClearAllPoints()
+    button.icon:SetPoint("LEFT", button, "TOPLEFT", 1, mid)
+    for i, cell in ipairs(button.cells) do
+        local c = view.cols[i]
+        if c then
+            cell:ClearAllPoints()
+            cell:SetWidth(c.width - 6 - (i == 1 and iconRoom + 2 or 0))
+            if c.align == "LEFT" then
+                cell:SetPoint("LEFT", button, "TOPLEFT", c.x + 2 + (i == 1 and iconRoom or 0), mid)
             else
-                cell:Hide()
+                cell:SetPoint("RIGHT", button, "TOPLEFT", c.x + c.width - 4, mid)
+            end
+            cell:SetJustifyH(c.align)
+            -- the status icon (Picks, FRV-188) in the middle of its column, right of Expected's numbers
+            if c.status then
+                button.status:ClearAllPoints()
+                button.status:SetPoint("CENTER", button, "TOPLEFT", c.x + c.width / 2 - 1, mid)
+            end
+            -- the column's input (Picks' Amount, FRV-154) ends where its numbers do
+            if c.edit then
+                button.amount:ClearAllPoints()
+                button.amount:SetPoint("RIGHT", button, "TOPLEFT", c.x + c.width - 4, mid)
             end
         end
     end
 end
+
+-- The latest snapshot's age in the title bar (FRV-27): white while it is fresh, yellow from SNAPSHOT_OLD, red from
+-- SNAPSHOT_STALE (seconds). Its tooltip says why (ui/table/Frame.lua)
+local SNAPSHOT_OLD = 2 * 3600
+local SNAPSHOT_STALE = 8 * 3600
+FM.SNAPSHOT_OLD, FM.SNAPSHOT_STALE = SNAPSHOT_OLD, SNAPSHOT_STALE
+
+-- The color of a snapshot that old: WHITE, YELLOW or RED
+local function SnapshotColor(age)
+    if age >= SNAPSHOT_STALE then return RED end
+    if age >= SNAPSHOT_OLD then return YELLOW end
+    return WHITE
+end
+FM.TableSnapshotColor = SnapshotColor -- for the tests
 
 -- Title bar, right: how old the market data is (a deep scan or a Battle.net snapshot, whichever is newer)
 local function StatusText()
@@ -154,17 +179,19 @@ local function StatusText()
     local last = r.last and r.last.t
     local parts = {}
     if last then
-        parts[#parts + 1] = "Latest snapshot " .. Age(FM.Now() - last) .. " ago"
+        local age = FM.Now() - last
+        parts[#parts + 1] = GREY .. "Latest snapshot |r" .. SnapshotColor(age) .. Age(age) .. "|r" .. GREY .. " ago|r"
     else
-        parts[#parts + 1] = "No snapshot yet"
+        parts[#parts + 1] = GREY .. "No snapshot yet|r"
     end
     -- Pawn scoring gear for the Upgrades tab (FRV-203) counts too
     if FM.TradeBusy and FM.TradeBusy() or (trade and trade.busy) or (FM.FarmBusy and FM.FarmBusy())
         or (FM.UpgradesBusy and FM.UpgradesBusy()) then
         parts[#parts + 1] = YELLOW .. "computing...|r"
     end
-    return GREY .. table.concat(parts, "  ·  ") .. "|r"
+    return table.concat(parts, GREY .. "  ·  |r")
 end
+FM.TableStatusText = StatusText -- for the tests
 
 -- What of a tab waits for Shift (FRV-186): the elements of the "shift" kind it shows (the search box on every tab,
 -- Picks' budget row, Amount inputs and checkboxes, the Rarities dropdown of Picks, Craft, Flip and Learn (FRV-278,
@@ -186,107 +213,96 @@ local function ShiftHint(tab)
     return "  ·  hold Shift over the search box for its tip"
 end
 
--- The line at the bottom: what is shown, a tab's own note, and last the hint how tooltips show (FRV-155, FRV-186:
--- "hold Shift over ... for their tips", always the end of the line; Picks says "hover for why" before it, and only that
--- with the setting off). short: the shorter form of a tab's note, for a line that would not fit the window (Render
--- measures it); the hint stays whole. tab: the tab shown unless another is given (the tests)
-local function FooterText(total, short, tab)
-    tab = tab or CurrentTab()
-    local hover = TipsOnHover()
-    local hint = hover and "" or ShiftHint(tab)
-    local trade = FM.trade
-    local first = total > 0 and view.offset + 1 or 0
-    local last = math_min(total, view.offset + VisibleRows(tab))
-    local text = string_format("%d-%d of %d", first, last, total)
+-- The rows a tab shows, for the footer: first, last and how many there are. The list's own (ui/table/List.lua: the rows
+-- more than half in view) while it holds this tab's rows; else from the top (the tests: the stubs cannot build it).
+-- Picks counts picks, not its section lines
+local function ShownRange(tab, total)
+    local first, last, count = nil, nil, nil
+    if T.ListRange then first, last, count = T.ListRange(tab) end
+    if first then return first, last, count end
+    local visible = VisibleRows(tab)
     if tab.picks then
-        -- count picks, not lines (section and step lines)
-        local firstPos, lastPos, count = nil, nil, 0
-        local visible = VisibleRows(tab)
+        local firstPos, lastPos
+        count = 0
         for i, row in ipairs(T.rowsCache or {}) do
             if row.listPos and not row.stepsOf then
                 count = count + 1
-                if i > view.offset and i <= view.offset + visible then
+                if i <= visible then
                     firstPos = firstPos or row.listPos
                     lastPos = row.listPos
                 end
             end
         end
-        text = string_format("%d-%d of %d", firstPos or 0, lastPos or 0, count)
+        return firstPos or 0, lastPos or 0, count
     end
+    return total > 0 and 1 or 0, math_min(total, visible), total
+end
+
+-- The line at the bottom (FRV-27: state only, never cut short): the rows shown, what is hidden (outliers, the tab's
+-- filters), Farm's level and kills/h, and last the hint how tooltips show (FRV-155, FRV-186: "hold Shift over ... for
+-- their tips", only with the setting on). What each tab is and how its numbers are worked out is its tab button's
+-- tooltip (ui/table/Tabs.lua TabTip). tab: the tab shown unless another is given (the tests)
+local function FooterText(total, tab)
+    tab = tab or CurrentTab()
+    local hint = TipsOnHover() and "" or ShiftHint(tab)
+    local trade = FM.trade
     if trade and trade.empty then
         return "No deep scan yet: open the Auction House and click \"FM: scan\"."
     end
+    local first, last, count = ShownRange(tab, total)
+    local text = string_format("%d-%d of %d", first, last, count)
     if (view.outliers or 0) > 0 then
         text = text .. string_format("  ·  %d outliers hidden", view.outliers)
     end
     if tab.farm then
-        -- the Mob level range in use and elites (its filters, FRV-298), the kills per hour
+        -- the Mob level range in use and elites (its filters, FRV-298), the kills per hour: yours, or the default until
+        -- you have farmed 30 minutes (the tab's tooltip says so)
         local f = FM.farm or {}
-        return GREY .. text .. string_format("  ·  your level %s%s, mobs %s%s  ·  %s kills/h%s%s", tostring(f.level or "?"),
+        return GREY .. text .. string_format("  ·  your level %s%s, mobs %s%s  ·  %s kills/h (%s)%s", tostring(f.level or "?"),
             (f.skinSkill or 0) > 0 and (", skinning " .. f.skinSkill) or "", f.lo and string_format("%d-%d", f.lo, f.hi) or "?",
-            f.elites and " and elites" or "", f.kph and string_format("%.0f", f.kph) or "?",
-            short and "" or (" (" .. (f.kphOwn and "yours" or "default until 30 min of your farming") .. ")"),
+            f.elites and " and elites" or "", f.kph and string_format("%.0f", f.kph) or "?", f.kphOwn and "yours" or "default",
             (f.elites and f.eliteKph) and string_format(", elites %.0f", f.eliteKph) or "") .. hint .. "|r"
     end
-    if tab.picks then
-        -- the shorter form drops the note on the columns, never the hints
-        if not short then text = text .. "  ·  # = a day's profit, Expected = one listing of all of it" end
-        hint = "  ·  hover for why" .. hint
-    elseif tab.gearView then
+    if tab.gearView then
         -- "1-4 of 4  ·  3 gear items  ·  scored with Pawn's scale ..." (FRV-207)
-        text = text .. (FM.GearViewFooter and FM.GearViewFooter(T.rowsCache, short) or "")
-    elseif tab.ignored then
-        text = text .. (short and "  ·  right-click a row > Stop ignoring / Show this pick again brings it back"
-            or "  ·  hidden from the other tabs and the picks; right-click a row > Stop ignoring this item (a hidden flip pick: Show this pick again) brings it back")
+        text = text .. (FM.GearViewFooter and FM.GearViewFooter(T.rowsCache) or "")
     elseif tab.watch then
-        -- "5 watched  ·  2 met  ·  right-click any row on any tab > Watch item price..." (FRV-146, ui/Watch.lua)
-        text = FM.WatchFooterText(first, last, total, short)
-    elseif tab.favs then
-        text = text .. (short and "  ·  right-click any row > Favorize this item adds it here"
-            or "  ·  right-click any row > Favorize this item adds it here; best use = highest PPG of its tabs")
+        -- "5 watched  ·  2 met" (FRV-146, ui/Watch.lua), with the range first when not all rows show
+        text = FM.WatchFooterText(first, last, count)
     elseif tab.crafts then
         -- Is profitable unchecked (FRV-291): the losing crafts are listed too
         if FM.TableFilters("latest").profitable == false then text = text .. "  ·  losing crafts too" end
-        text = text .. (short and "  ·  5% AH cut, max mat buy keeps 10% profit"
-            or string_format("  ·  materials for %d crafts, 5%% AH cut, max mat buy keeps 10%% profit, PPH = profit per craft / (cast time + 0.5s)", FM.TRADE.BATCH))
     elseif tab.id == "flips" then
-        -- the kinds its filters leave (FRV-259, FRV-327): the AH flips (Underpriced, Buy-out, the Dip unless Exclude dip
-        -- flips) and the Vendor flips with the place filter (FRV-99, "in Darnassus") and the Vendor tab's rule until 1.88
+        -- the kinds its filters leave out (FRV-259, FRV-327) and the place of the Vendor flips (FRV-99)
         local f = FM.TableFilters("flips")
         if f.noFlip == true then
             text = text .. "  ·  AH flips hidden"
         elseif f.noDip == true then
-            text = text .. (short and "  ·  dip flips hidden"
-                or "  ·  Underpriced, Buy-out: bought and relisted now under what stays; flips that wait for the price hidden (Exclude dip flips)")
-        elseif not short then
-            text = text .. "  ·  Underpriced, Buy-out: bought and relisted now under what stays; Dip: bought in a dip, listed once the price is back"
+            text = text .. "  ·  dip flips hidden"
         end
         if f.noVendor == true then
             text = text .. "  ·  vendor flips hidden"
         else
             local where = FM.PlaceText(FM.PlaceResolve(FM.PlaceOf("flips")))
-            text = text .. (short and (where and ("  ·  vendors " .. where) or "")
-                or ("  ·  Vendor flips" .. (where and (" " .. where) or "") .. ": only items that circulated in the last 3 days, sold at most at the usual price"))
+            if where then text = text .. "  ·  vendors " .. where end
         end
     elseif tab.learn then
-        -- Is profitable (FRV-290): checked, only the recipes whose craft earns
-        text = text .. (FM.TableFilters("learn").learnProfitable and "  ·  every recipe you can still learn whose craft earns"
-            or "  ·  every recipe you can still learn, losing ones too") .. "  ·  7 days = usual prices"
+        -- Is profitable unchecked (FRV-290, the default): the losing recipes are listed too
+        if not FM.TableFilters("learn").learnProfitable then text = text .. "  ·  losing ones too" end
     elseif tab.sell then
-        -- "1-20 of 34 items  ·  your bags; ..." (FRV-50)
-        text = text .. (total == 1 and " item" or " items") .. (FM.SellFooterNote and FM.SellFooterNote(short) or "")
+        text = text .. (count == 1 and " item" or " items") -- "1-20 of 34 items" (FRV-50)
     elseif tab.auctions then
         -- "1-20 of 34 auctions  ·  30 running (...), 4 undercut, ..." (FRV-136, ui/Auctions.lua)
-        text = text .. (total == 1 and " auction" or " auctions") .. (FM.AuctionsFooterNote and FM.AuctionsFooterNote(short) or "")
+        text = text .. (count == 1 and " auction" or " auctions") .. (FM.AuctionsFooterNote and FM.AuctionsFooterNote() or "")
     elseif tab.database then
-        -- "1-22 of 7,674 items  ·  every item with prices  ·  Ctrl+Alt+click ..." (FRV-77, ui/Database.lua)
-        text = text .. (total == 1 and " item" or " items") .. (FM.DatabaseFooterNote and FM.DatabaseFooterNote(short) or "")
+        -- "1-22 of 7,674 items", how far the pass is while it runs (FRV-77, ui/Database.lua)
+        text = text .. (count == 1 and " item" or " items") .. (FM.DatabaseFooterNote and FM.DatabaseFooterNote() or "")
     elseif tab.upgrades then
         -- "1-20 of 214 upgrades  ·  scored with Pawn's scale Hunter: Marksmanship" (FRV-203); "items" while Upgrade is
         -- unchecked: the gear that is no upgrade is listed too (FRV-244)
         local items = FM.UpgradesOnlyOn and not FM.UpgradesOnlyOn()
-        text = text .. (items and (total == 1 and " item" or " items") or (total == 1 and " upgrade" or " upgrades"))
-            .. (FM.UpgradesFooterNote and FM.UpgradesFooterNote(short) or "")
+        text = text .. (items and (count == 1 and " item" or " items") or (count == 1 and " upgrade" or " upgrades"))
+            .. (FM.UpgradesFooterNote and FM.UpgradesFooterNote() or "")
     end
     -- Skill up of Picks and Craft (FRV-291): "  ·  skill up Yellow and up"
     local skillUp = (tab.picks or tab.crafts) and FM.TableFilters(tab.id).skillUp or 0
@@ -296,10 +312,11 @@ local function FooterText(total, short, tab)
     return GREY .. text .. FM.TableRaritiesNote(tab.id) .. hint .. "|r"
 end
 -- the footer of the tab shown, or of the tab with that id
-function FM.TableFooterText(total, short, tabId)
-    return FooterText(total, short, tabId and TAB_BY_ID[tabId] or nil)
+function FM.TableFooterText(total, tabId)
+    return FooterText(total, tabId and TAB_BY_ID[tabId] or nil)
 end
 
 -- Handed on to the files after this one
 T.ColumnX, T.ListShift, T.FlipStaleText, T.ShownCount = ColumnX, ListShift, FlipStaleText, ShownCount
 T.VisibleRows, T.LayoutColumns, T.StatusText, T.FooterText = VisibleRows, LayoutColumns, StatusText, FooterText
+T.LayoutRow = LayoutRow

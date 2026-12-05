@@ -1137,6 +1137,20 @@ function FM.Sources()
     return FM.sources or FM.BuildSources()
 end
 
+-- Why no recipe is known (the empty text of Craft and Learn, FRV-27): "artisan" while ForeverArtisan holds no profession
+-- data at all (not installed or not enabled), "window" while it holds none of this character's (no profession window
+-- opened on it yet); nil while it knows a profession of this character
+function FM.RecipesMissing()
+    local any = false
+    for _, prof in ipairs(PROFESSIONS) do
+        local db = _G[prof.db]
+        if type(db) == "table" then any = true end
+        local data = CharData(db)
+        if data and type(data.recipes) == "table" and (data.skill or 0) > 0 then return nil end
+    end
+    return any and "window" or "artisan"
+end
+
 ---------------------------------------------------------------- your skill changed (FRV-291)
 -- The skill-up colors of Craft, Learn and Picks are at your skill now (trade/SkillUp.lua), and a craft carries the skill
 -- ForeverArtisan held when the sources were built (craft.skillNow). ForeverArtisan keeps its skill live on the same

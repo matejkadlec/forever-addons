@@ -919,21 +919,21 @@ function FM.AuctionsHints(tip, row)
     tip:AddLine("Right-click: menu", r, g, b, true)
 end
 
--- The footer's note: what runs, what is undercut, sold and expired, and how old the data is
-function FM.AuctionsFooterNote(short)
+-- The footer's note: what runs, what is undercut, sold and expired, and how old the data is (never cut short, FRV-27)
+function FM.AuctionsFooterNote()
     local info = S.info
     if not info then return "" end
     local now = FM.Now()
     local parts = {}
     parts[#parts + 1] = string_format("%d running", info.running) ..
-        (short and "" or string_format(" (%s units, %s)", FM.FormatCount(info.units), FM.FormatMoney(info.value)))
+        string_format(" (%s units, %s)", FM.FormatCount(info.units), FM.FormatMoney(info.value))
     if info.undercut > 0 then parts[#parts + 1] = info.undercut .. " undercut" end
     if info.sold > 0 then
-        parts[#parts + 1] = info.sold .. " sold" .. (short and "" or (" (" .. FM.FormatMoney(info.soldMoney) .. ")"))
+        parts[#parts + 1] = info.sold .. " sold" .. (" (" .. FM.FormatMoney(info.soldMoney) .. ")")
     end
     if info.expired > 0 then parts[#parts + 1] = info.expired .. " expired" end
     if info.readT then parts[#parts + 1] = "read " .. FM.FormatAge(now - info.readT) .. " ago" end
-    if info.viewT and not short then parts[#parts + 1] = (VIEW_NAME[info.viewSource == "api" and "feed" or
+    if info.viewT then parts[#parts + 1] = (VIEW_NAME[info.viewSource == "api" and "feed" or
         (info.viewSource == "rep" and "other" or "scan")] or "scan") .. " " .. FM.FormatAge(now - info.viewT) .. " ago" end
     return "  ·  " .. table_concat(parts, ", ")
 end

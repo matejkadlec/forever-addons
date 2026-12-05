@@ -349,12 +349,7 @@ function FM.SellHints(tip, row)
     tip:AddLine("Right-click: menu", r, g, b, true)
 end
 
--- The footer's note and the text of an empty list
-function FM.SellFooterNote(short)
-    if short then return "  ·  List at = 1c under the cheapest of others" end
-    return "  ·  your bags; List at = 1c under the cheapest of others, never under your own; select a row to post it"
-end
-
+-- The text of an empty list (what the tab is: its tab button's tooltip, ui/table/Tabs.lua)
 function FM.SellEmptyText()
     return "Nothing in your bags can go to the AH (soulbound, quest and bind on pickup items never can)."
 end
