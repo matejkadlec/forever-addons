@@ -75,6 +75,8 @@ function FM.RepLine(craft)
     -- a recipe over the reputation level names the requirement the filter does (FM.RepLocked, FRV-325)
     local rep = (FM.RepLocked and FM.RepLocked(craft)) or (FM.CraftRep and FM.CraftRep(craft))
     if not rep then return nil end
+    -- another character's recipe (FRV-12): its standing is not known
+    if FM.RepFor then rep = FM.RepFor(craft, rep) end
     local fmt = ITEM_REQ_REPUTATION
     if type(fmt) ~= "string" or FM.IsSecret(fmt) or select(2, fmt:gsub("%%s", "")) ~= 2 or fmt:find("%%%d") then
         fmt = "Requires %s - %s"
@@ -82,7 +84,9 @@ function FM.RepLine(craft)
     -- met: one rule with "Over reputation level" (FM.RepMet, FRV-325)
     local met, have, hidden = FM.RepMet(rep)
     local you
-    if have then
+    if rep.who then
+        you = tostring(rep.who) .. "'s standing is not known"
+    elseif have then
         you = "you have " .. FM.StandingName(have)
     elseif hidden then
         you = "your standing is not known: expand every header of your Reputation window"

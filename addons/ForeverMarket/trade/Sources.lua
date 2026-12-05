@@ -2,7 +2,8 @@ local _, FM = ...
 
 -- What the market table tracks, read live from the ForeverArtisan AddOns (nothing to update by hand):
 --   * crafts: every recipe of the current character's professions, learned ones plus recipes that can be
---     learned now (trainer, vendor pattern or a pattern on the AH, up to the current skill cap)
+--     learned now (trainer, vendor pattern or a pattern on the AH, up to the current skill cap); since 1.99 (FRV-12)
+--     those of your other characters too, one row per product (FM.BuildSources)
 --   * vendor offers: what vendors sell for gold (ForeverArtisan_Contacts), for reagent costs and resell
 -- Missing AddOns or changed formats just leave a list empty.
 
@@ -51,9 +52,9 @@ end
 
 -- The character's entry of a ForeverArtisan profession DB: of its entries (FM.ArtisanEntries, core/Core.lua) the
 -- recipes of the one read last (scanned; then the one with more recipes), the highest skill and skill cap of any
--- (they only grow)
-local function CharData(db)
-    local entries = FM.ArtisanEntries(db)
+-- (they only grow). who: another character of yours (FRV-12, FM.CraftCharacters), nil for the logged-in one
+local function CharData(db, who)
+    local entries = FM.ArtisanEntries(db, who)
     if #entries <= 1 then return entries[1] end
     local best
     for _, data in ipairs(entries) do
@@ -62,7 +63,7 @@ local function CharData(db)
             best = data
         end
     end
-    local merged = { recipes = best.recipes, skill = best.skill, skillMax = best.skillMax, log = {} }
+    local merged = { recipes = best.recipes, skill = best.skill, skillMax = best.skillMax, scanned = best.scanned, log = {} }
     for _, data in ipairs(entries) do
         if (tonumber(data.skill) or 0) > (tonumber(merged.skill) or 0) then merged.skill = data.skill end
         if (tonumber(data.skillMax) or 0) > (tonumber(merged.skillMax) or 0) then merged.skillMax = data.skillMax end
@@ -446,6 +447,8 @@ end
 -- not have it) and true when a collapsed header may hide it. The one rule of the FRV-246 tooltip line and of "Over
 -- reputation level" (FRV-325): met only when your list holds the faction at the standing asked or above
 function FM.RepMet(rep)
+    -- another character's requirement (FRV-12, rep.who): its standings are not read, so never met
+    if rep.who then return false, nil, false end
     local have, hidden = FM.FactionStanding(rep.faction)
     return (have and have >= rep.standing) and true or false, have, hidden
 end
@@ -454,7 +457,9 @@ end
 function FM.RepNeedText(rep)
     local _, have, hidden = FM.RepMet(rep)
     local you
-    if have then
+    if rep.who then
+        you = tostring(rep.who) .. "'s standing is not known"
+    elseif have then
         you = "you are " .. FM.StandingName(have)
     elseif hidden then
         you = "your standing is not known: expand every header of your Reputation window"
@@ -479,12 +484,22 @@ local function RouteRep(craft, route)
     return PatternRep(key) or nil
 end
 
--- The reputation a way to learn a recipe asks for when you do not have it, else nil
+-- The reputation a way to learn a recipe asks for when you do not have it, else nil. Another character's recipe
+-- (FRV-12): that character's standings are not read, so any requirement counts as not had, a copy naming it (who)
 function FM.RouteRepLocked(craft, route)
     if type(craft) ~= "table" or type(route) ~= "table" then return nil end
     local rep = RouteRep(craft, route)
+    if rep and craft.other then return FM.RepFor(craft, rep) end
     if rep and not FM.RepMet(rep) then return rep end
     return nil
+end
+
+-- A reputation asked for, as another character's recipe asks it (FRV-12): a copy with who = that character, whose
+-- standing ForeverMarket does not know; the logged-in character's recipe returns it as it is
+function FM.RepFor(craft, rep)
+    local who = type(rep) == "table" and not rep.who and FM.CraftOtherChar(craft)
+    if not who then return rep end
+    return { faction = rep.faction, standing = rep.standing, who = who }
 end
 
 -- "Over reputation level" (FRV-325): a recipe still to learn whose every known way asks for a standing you do not have
@@ -914,10 +929,15 @@ local learnedNow = {}
 -- so a recipe built from its pattern is known when the window lists its name, whichever item taught it (the client has
 -- two recipes named Turtle Scale Gloves: 10509 from pattern 8385, the one vendors sell, and 439118 from 217271; the
 -- tooltip of the one you did not use never says "Already known"). Per character, saved (R.windowRecipes[char] =
--- { [name] = recipeID }), so a /reload keeps them; nil while there is none (create: make the table)
-local function WindowRecipes(create)
+-- { [name] = recipeID }), so a /reload keeps them; nil while there is none (create: make the table). key: another
+-- character's (FRV-12: its recipes while you are logged in on this one), never made
+local function WindowRecipes(create, key)
     local r = FM.realm or (FM.R and FM.R())
     if type(r) ~= "table" then return nil end
+    if key then
+        local list = type(r.windowRecipes) == "table" and r.windowRecipes[key]
+        return type(list) == "table" and list or nil
+    end
     if type(r.windowRecipes) ~= "table" then
         if not create then return nil end
         r.windowRecipes = {}
@@ -957,122 +977,201 @@ local function UnvisitedRoutes(e, profName, grayAt)
     return list[1] and list or nil
 end
 
--- Builds FM.sources = { crafts = {...}, vendors = {key -> {best, offers}}, profs = {...} }
-function FM.BuildSources()
-    local profSkill = {}
-    local charRecipes = {}
-    local profs = {}
-    for _, prof in ipairs(PROFESSIONS) do
-        local data = CharData(_G[prof.db])
-        if data and type(data.recipes) == "table" and (data.skill or 0) > 0 then
-            profSkill[prof.name] = data.skillMax or data.skill
-            charRecipes[#charRecipes + 1] = { prof = prof, data = data }
-            profs[#profs + 1] = { name = prof.name, short = prof.short, skill = data.skill, max = data.skillMax }
-        end
+-- ForeverArtisan's own record of a character (FRV-12): ForeverArtisanSettings.account.chars under the same key as its
+-- profession entries (name, class, level, faction, trades = { ["first aid"] = skill, ... }); not a documented format,
+-- read as defensively as the profession databases. Of two entries (the old realm key and "Name--GUIDPART") the one
+-- seen last; nil without one. who: another character (FM.CraftCharacters), nil for the logged-in one
+local function AccountChar(who)
+    local s = _G.ForeverArtisanSettings
+    local chars = type(s) == "table" and type(s.account) == "table" and s.account.chars
+    if type(chars) ~= "table" then return nil end
+    who = who or { first = FM.PlayerFirstName(), guid = FM.PlayerGUID and FM.PlayerGUID() }
+    local best
+    for _, e in ipairs(FM.ArtisanEntries({ chars = chars }, who)) do
+        if not best or (tonumber(e.seen) or 0) > (tonumber(best.seen) or 0) then best = e end
     end
-    local vendors, routes = ReadContacts(profSkill)
-    local patterns = PatternKeys()
+    return best
+end
+
+-- Whether ForeverArtisan's record of a character says it has a profession (its skill in trades, by lower-case name)
+local function HasTrade(account, profName)
+    local trades = type(account) == "table" and account.trades
+    local skill = type(trades) == "table" and tonumber(trades[string.lower(profName)]) or nil
+    return skill ~= nil and skill > 0
+end
+
+-- The product's price to learn a recipe for the choice between characters (FRV-12): its cheapest way open at the
+-- character's skill with a price (a trainer, a vendor); a pattern on the AH is priced later (trade/Calc.lua), so here
+-- it counts as no price
+local function LearnPrice(craft)
+    local best = math.huge
+    for _, route in ipairs(craft.learn or {}) do
+        if type(route.price) == "number" and route.price < best then best = route.price end
+    end
+    return best
+end
+
+-- Builds FM.sources = { crafts = {...}, byKey, byChar, later, vendors = {key -> {best, offers}}, profs = {...}, multi,
+-- unread }.
+-- FRV-12: the recipes of every character FM.CraftCharacters names (the logged-in one, and your other characters of
+-- this realm and faction while "Count my other characters" is on), each read on its own: its skill and skill cap, its
+-- specialization, the recipes its window listed (R.windowRecipes); a craft carries its character (char, charName,
+-- charClass, other, charLevel, scanned: when ForeverArtisan last read that character's recipes). One row per product:
+-- the logged-in character when it knows the recipe, else another character that knows it (the latest seen first),
+-- else the one that can learn it cheapest (the logged-in one at the same price); craft.knownBy names the other
+-- characters that know it. byChar[key] = that character's own crafts by product (its materials are crafted from its
+-- own recipes, trade/Calc.lua). profs: one entry per character and profession (value: the profession dropdown's,
+-- label: its text); multi: more than one character has professions (the Character column); unread: professions
+-- ForeverArtisan knows a character has but whose recipes it never read (the window never opened on it)
+function FM.BuildSources()
+    local me = FM.PlayerName()
+    local chars = FM.CraftCharacters and FM.CraftCharacters() or { { key = me, name = me, current = true } }
     local mySpec = ReadSpec()
+    local charRecipes, profs, profNames, unread = {}, {}, {}, {}
+    local withProfs = 0
+    for _, c in ipairs(chars) do
+        local account = AccountChar(c.who)
+        -- another character's level as it last saved it, else ForeverArtisan's
+        if not c.current and not c.level and account then c.level = tonumber(account.level) end
+        local has = false
+        for _, prof in ipairs(PROFESSIONS) do
+            local data = CharData(_G[prof.db], c.who)
+            if data and type(data.recipes) == "table" and (data.skill or 0) > 0 then
+                has = true
+                profNames[prof.name] = true
+                charRecipes[#charRecipes + 1] = { c = c, prof = prof, data = data }
+                profs[#profs + 1] = { name = prof.name, short = prof.short, skill = data.skill, max = data.skillMax,
+                    char = c.key, class = c.class, current = c.current or nil,
+                    value = c.current and prof.short or (prof.short .. "@" .. c.key) }
+            elseif HasTrade(account, prof.name) then
+                unread[#unread + 1] = { char = c.key, class = c.class, current = c.current or nil, prof = prof.name }
+            end
+        end
+        if has then withProfs = withProfs + 1 end
+    end
+    local multi = withProfs > 1
+    for _, p in ipairs(profs) do
+        -- "Tailoring (Bankalt)" for another character's; the logged-in character's as before
+        p.label = (multi and not p.current) and string.format("%s (%s)", p.name, p.char) or p.name
+    end
+    local vendors, routes = ReadContacts(profNames)
+    local patterns = PatternKeys()
     -- the patterns vendors sell, from QuestieDB (FRV-199): nil while it is read, false without it
     local qdb = FM.QuestiePatterns and FM.QuestiePatterns() or nil
     local sold = type(qdb) == "table" and qdb or {}
     local index -- item names to keys, made when a pattern's lines are read
-    local windowKnown = WindowRecipes(false) or {} -- learned by your profession window's list
 
-    local crafts, byKey = {}, {}
-    local laterList, laterByKey = {}, {}
-    -- One recipe of a profession: ForeverArtisan's, or one built from its pattern (FRV-199), shaped alike
-    local function Consider(prof, data, recipeName, r)
-        local product = type(r) == "table" and r.itemId and tostring(r.itemId)
-        -- nothing teaches it: the vendors of its pattern QuestieDB names, "not visited yet" (FRV-199)
-        local unvisited = product and not r.learned and not routes[recipeName] and not patterns[recipeName]
-            and sold[prof.name] and sold[prof.name][recipeName]
-        unvisited = unvisited and UnvisitedRoutes(unvisited, prof.name, r.grayAt) or nil
-        -- a Leatherworking recipe of another specialization than the character's is gone (FRV-110); a learned one
-        -- always stays
-        local spec = product and not r.learned and prof.name == "Leatherworking"
-            and (RecipeSpecOf(r, recipeName, routes, patterns[recipeName]) or (unvisited and unvisited[1].spec)) or nil
-        if spec and mySpec and spec ~= mySpec then product = nil end
-        if product then
-            local learned = r.learned and true or false
-            local cap = profSkill[prof.name] or 0
-            -- every known way to learn it (learnAll), and those open up to your skill cap (learn)
-            local learn, learnAll
-            if not learned then
-                learn, learnAll = {}, {}
-                for _, route in ipairs(routes[recipeName] or {}) do learnAll[#learnAll + 1] = route end
-                local patternKey = patterns[recipeName]
-                if patternKey then
-                    -- the tooltip knows the skill; without it, estimate from where the recipe turns gray
-                    local req = PatternReq(patternKey, prof.name)
-                    local est = false
-                    if not req and type(r.grayAt) == "number" then
-                        req, est = r.grayAt - 25, true
-                    end
-                    if req then
-                        learnAll[#learnAll + 1] = { kind = "ah", key = patternKey, req = req, est = est,
-                            level = PatternLevel(patternKey) }
-                    end
-                end
-                for _, route in ipairs(unvisited or {}) do learnAll[#learnAll + 1] = route end
-                for _, route in ipairs(learnAll) do
-                    if (route.req or 0) <= cap then learn[#learn + 1] = route end
-                end
-            end
-            local later = not learned and #learn == 0 and #learnAll > 0 -- only at a higher skill
-            if learned or #learn > 0 or later then
-                local reagents = {}
-                for _, g in ipairs(List(r.reagents)) do
-                    if g.id then
-                        local name = g.name
-                        if type(name) ~= "string" or name:find("^item:") then name = nil end
-                        reagents[#reagents + 1] = { key = tostring(g.id), n = g.n or 1, name = name }
-                    end
-                end
-                if #reagents > 0 then
-                    local tools = {}
-                    for _, tool in ipairs(List(r.tools)) do
-                        if type(tool) == "table" and type(tool.name) == "string" then tools[#tools + 1] = tool.name end
-                    end
-                    local craft = {
-                        key = product, recipe = r.name or recipeName, prof = prof.short, profName = prof.name, tools = tools,
-                        makes = (type(r.makes) == "number" and r.makes > 0) and r.makes or 1,
-                        -- color and scanSkill: the color the profession window showed and at which skill (FRV-291)
-                        learned = learned, color = r.color, scanSkill = r.scanSkill, grayAt = r.grayAt, learn = learn,
-                        learnAll = learnAll,
-                        spell = type(r.id) == "number" and r.id or nil, -- the recipe ID is its spell ID
-                        reagents = reagents, skillNow = data.skill, later = later or nil,
-                        made = CraftsSeen(data, recipeName), -- crafts ForeverArtisan counted (trade/Basis.lua)
-                        -- the specialization it needs, and specNeed while the character has none (FRV-110)
-                        spec = spec, specNeed = spec and not mySpec and spec or nil,
-                        fromPattern = r.fromPattern -- built from its pattern's lines (FRV-199)
-                    }
-                    if later then
-                        -- the Learn tab only: no craft row, no picks
-                        if not laterByKey[product] then
-                            laterByKey[product] = craft
-                            laterList[#laterList + 1] = craft
+    -- each character's crafts on their own: [key] = { crafts, byKey, laterList, laterByKey }
+    local perChar = {}
+    for _, entry in ipairs(charRecipes) do
+        local c, prof, data = entry.c, entry.prof, entry.data
+        local own = perChar[c.key]
+        if not own then
+            own = { crafts = {}, byKey = {}, laterList = {}, laterByKey = {} }
+            perChar[c.key] = own
+        end
+        local crafts, byKey, laterList, laterByKey = own.crafts, own.byKey, own.laterList, own.laterByKey
+        -- its specialization: the logged-in character's read now, another's as it last saved it ("" none, nil not
+        -- known yet: every recipe of a specialization then waits for one, as for a character without one)
+        local charSpec
+        if c.current then charSpec = mySpec elseif c.spec ~= "" then charSpec = c.spec end
+        -- learned by its profession window's list (another character's as saved while it was logged in)
+        local windowKnown = WindowRecipes(false, not c.current and c.key or nil) or {}
+        local cap = data.skillMax or data.skill or 0
+        -- One recipe of a profession: ForeverArtisan's, or one built from its pattern (FRV-199), shaped alike
+        local function Consider(recipeName, r)
+            local product = type(r) == "table" and r.itemId and tostring(r.itemId)
+            -- nothing teaches it: the vendors of its pattern QuestieDB names, "not visited yet" (FRV-199)
+            local unvisited = product and not r.learned and not routes[recipeName] and not patterns[recipeName]
+                and sold[prof.name] and sold[prof.name][recipeName]
+            unvisited = unvisited and UnvisitedRoutes(unvisited, prof.name, r.grayAt) or nil
+            -- a Leatherworking recipe of another specialization than the character's is gone (FRV-110); a learned one
+            -- always stays
+            local spec = product and not r.learned and prof.name == "Leatherworking"
+                and (RecipeSpecOf(r, recipeName, routes, patterns[recipeName]) or (unvisited and unvisited[1].spec)) or nil
+            if spec and charSpec and spec ~= charSpec then product = nil end
+            if product then
+                local learned = r.learned and true or false
+                -- every known way to learn it (learnAll), and those open up to the character's skill cap (learn)
+                local learn, learnAll
+                if not learned then
+                    learn, learnAll = {}, {}
+                    for _, route in ipairs(routes[recipeName] or {}) do learnAll[#learnAll + 1] = route end
+                    local patternKey = patterns[recipeName]
+                    if patternKey then
+                        -- the tooltip knows the skill; without it, estimate from where the recipe turns gray
+                        local req = PatternReq(patternKey, prof.name)
+                        local est = false
+                        if not req and type(r.grayAt) == "number" then
+                            req, est = r.grayAt - 25, true
                         end
-                    else
-                        -- one row per product: the learned recipe wins over a second way to make it
-                        local old = byKey[product]
-                        if not old or (learned and not old.learned) then
-                            if old then
-                                for i, c in ipairs(crafts) do
-                                    if c == old then table.remove(crafts, i) break end
-                                end
+                        if req then
+                            learnAll[#learnAll + 1] = { kind = "ah", key = patternKey, req = req, est = est,
+                                level = PatternLevel(patternKey) }
+                        end
+                    end
+                    for _, route in ipairs(unvisited or {}) do learnAll[#learnAll + 1] = route end
+                    for _, route in ipairs(learnAll) do
+                        if (route.req or 0) <= cap then learn[#learn + 1] = route end
+                    end
+                end
+                local later = not learned and #learn == 0 and #learnAll > 0 -- only at a higher skill
+                if learned or #learn > 0 or later then
+                    local reagents = {}
+                    for _, g in ipairs(List(r.reagents)) do
+                        if g.id then
+                            local name = g.name
+                            if type(name) ~= "string" or name:find("^item:") then name = nil end
+                            reagents[#reagents + 1] = { key = tostring(g.id), n = g.n or 1, name = name }
+                        end
+                    end
+                    if #reagents > 0 then
+                        local tools = {}
+                        for _, tool in ipairs(List(r.tools)) do
+                            if type(tool) == "table" and type(tool.name) == "string" then tools[#tools + 1] = tool.name end
+                        end
+                        local craft = {
+                            key = product, recipe = r.name or recipeName, prof = prof.short, profName = prof.name, tools = tools,
+                            makes = (type(r.makes) == "number" and r.makes > 0) and r.makes or 1,
+                            -- color and scanSkill: the color the profession window showed and at which skill (FRV-291)
+                            learned = learned, color = r.color, scanSkill = r.scanSkill, grayAt = r.grayAt, learn = learn,
+                            learnAll = learnAll,
+                            spell = type(r.id) == "number" and r.id or nil, -- the recipe ID is its spell ID
+                            reagents = reagents, skillNow = data.skill, later = later or nil,
+                            made = CraftsSeen(data, recipeName), -- crafts ForeverArtisan counted (trade/Basis.lua)
+                            -- the specialization it needs, and specNeed while the character has none (FRV-110)
+                            spec = spec, specNeed = spec and not charSpec and spec or nil,
+                            fromPattern = r.fromPattern, -- built from its pattern's lines (FRV-199)
+                            -- whose recipe (FRV-12): the character's key, name, class; other = not the logged-in one,
+                            -- its level as last saved and when ForeverArtisan read its recipes
+                            char = c.key, charName = c.name, charClass = c.class, other = not c.current or nil,
+                            charLevel = not c.current and c.level or nil,
+                            scanned = not c.current and tonumber(data.scanned) or nil
+                        }
+                        if later then
+                            -- the Learn tab only: no craft row, no picks
+                            if not laterByKey[product] then
+                                laterByKey[product] = craft
+                                laterList[#laterList + 1] = craft
                             end
-                            crafts[#crafts + 1] = craft
-                            byKey[product] = craft
+                        else
+                            -- one row per product: the learned recipe wins over a second way to make it
+                            local old = byKey[product]
+                            if not old or (learned and not old.learned) then
+                                if old then
+                                    for i, other in ipairs(crafts) do
+                                        if other == old then table.remove(crafts, i) break end
+                                    end
+                                end
+                                crafts[#crafts + 1] = craft
+                                byKey[product] = craft
+                            end
                         end
                     end
                 end
             end
         end
-    end
-    for _, entry in ipairs(charRecipes) do
-        local prof, data = entry.prof, entry.data
-        for recipeName, r in pairs(data.recipes) do Consider(prof, data, recipeName, r) end
+        for recipeName, r in pairs(data.recipes) do Consider(recipeName, r) end
         -- the recipes ForeverArtisan does not list (FRV-199): from a vendor you opened (its saved lines), else from a
         -- pattern QuestieDB names (the client's tooltip of it)
         local extra = {}
@@ -1101,15 +1200,18 @@ function FM.BuildSources()
             -- learned since its lines were read: learned this session, your profession window lists it as learned, or
             -- the live tooltip of any of its pattern items says so, the one a vendor you opened sells and every one
             -- QuestieDB names (review rounds 1 and 2 of PR 80: an item of another game version can teach another
-            -- spell, its tooltip then never says it)
-            local recipeID = learnedNow[recipeName] or windowKnown[recipeName]
+            -- spell, its tooltip then never says it). Another character's: only what its window listed (FRV-12: this
+            -- session and the client's tooltips are the logged-in character's)
+            local recipeID = (c.current and learnedNow[recipeName]) or windowKnown[recipeName]
             local known = recipeID ~= nil
-            for _, route in ipairs(routes[recipeName] or {}) do
-                if not known and route.pattern and KnownNow(route.pattern) == true then known = true end
-            end
-            local e = sold[prof.name] and sold[prof.name][recipeName]
-            for _, id in ipairs(not known and e and e.ids or {}) do
-                if not known and KnownNow(id) == true then known = true end
+            if c.current then
+                for _, route in ipairs(routes[recipeName] or {}) do
+                    if not known and route.pattern and KnownNow(route.pattern) == true then known = true end
+                end
+                local e = sold[prof.name] and sold[prof.name][recipeName]
+                for _, id in ipairs(not known and e and e.ids or {}) do
+                    if not known and KnownNow(id) == true then known = true end
+                end
             end
             -- a recipe you know is a learned craft, made from the same lines (FRV-208: until 1.55 it was left out, so
             -- it could never be crafted or picked); one you do not know yet stays a recipe to learn with its vendors
@@ -1119,17 +1221,58 @@ function FM.BuildSources()
                 -- time) is the one you know
                 if type(recipeID) == "number" then r.id = recipeID end
             end
-            Consider(prof, data, recipeName, r)
+            Consider(recipeName, r)
         end
     end
-    -- a product you can already make (or learn now) needs no recipe for later
-    local later = {}
-    for _, craft in ipairs(laterList) do
-        if not byKey[craft.key] then later[#later + 1] = craft end
+
+    -- one row per product (FRV-12): the characters in their order (the logged-in one first, then the latest seen), a
+    -- learned recipe over one to learn, among recipes to learn the cheapest; the first one keeps a tie
+    local byKey, byChar = {}, {}
+    for _, c in ipairs(chars) do
+        local own = perChar[c.key]
+        if own then
+            byChar[c.key] = own.byKey
+            for _, craft in ipairs(own.crafts) do
+                local old = byKey[craft.key]
+                if not old or (craft.learned and not old.learned)
+                    or (not craft.learned and not old.learned and LearnPrice(craft) < LearnPrice(old)) then
+                    byKey[craft.key] = craft
+                end
+            end
+        end
+    end
+    local crafts = {}
+    for _, c in ipairs(chars) do
+        for _, craft in ipairs(perChar[c.key] and perChar[c.key].crafts or {}) do
+            if byKey[craft.key] == craft then
+                crafts[#crafts + 1] = craft
+                -- the other characters that know it, for the row tooltip
+                local knownBy
+                for _, o in ipairs(chars) do
+                    local theirs = o.key ~= c.key and byChar[o.key] and byChar[o.key][craft.key]
+                    if theirs and theirs.learned then
+                        knownBy = knownBy or {}
+                        knownBy[#knownBy + 1] = { key = o.key, name = o.name, class = o.class }
+                    end
+                end
+                craft.knownBy = knownBy
+            end
+        end
+    end
+    -- a product one of your characters can already make (or learn now) needs no recipe for later; of the recipes for
+    -- later the first character's
+    local later, laterSeen = {}, {}
+    for _, c in ipairs(chars) do
+        for _, craft in ipairs(perChar[c.key] and perChar[c.key].laterList or {}) do
+            if not byKey[craft.key] and not laterSeen[craft.key] then
+                laterSeen[craft.key] = true
+                later[#later + 1] = craft
+            end
+        end
     end
     -- skillSig: the skills these sources were built with (FRV-291: a skill-up builds them again, below)
-    FM.sources = { crafts = crafts, byKey = byKey, later = later, vendors = vendors, profs = profs, built = FM.Now(),
-        spec = mySpec, skillSig = FM.SkillSignature() }
+    FM.sources = { crafts = crafts, byKey = byKey, byChar = byChar, later = later, vendors = vendors, profs = profs,
+        multi = multi, unread = unread, me = me, built = FM.Now(), spec = mySpec, skillSig = FM.SkillSignature() }
     return FM.sources
 end
 

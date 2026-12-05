@@ -131,8 +131,17 @@ local function NoCoords(where)
     return ((where or "?"):gsub("%s*%([%d%.]+, [%d%.]+%)$", ""))
 end
 
+-- The character whose recipe a Craft or Learn row is (FRV-12), its name in its class color; shown only while more than
+-- one of your characters has professions and no profession is chosen (Layout's ShownCount: the choice names the
+-- character), last in the tab, so the other columns and a saved sort keep their places
+local CHAR_COLUMN = { title = "Character", tip = "Character: whose recipe it is. Your character's when it knows it, else another of your characters that knows it, else the one that can learn it cheapest (Count my other characters, settings).",
+    width = 84, align = "LEFT", charColumn = true, hideWithProf = true,
+    text = function(r) return (r.craft and FM.CraftCharLabel(r.craft, true)) or (GREY .. "-|r") end,
+    sort = function(r) return r.craft and (r.craft.charName or r.craft.char) or "" end }
+
+-- Item takes the Character column's width while it is hidden (fill)
 local CRAFT_COLUMNS = {
-    { title = "Item", width = 326, align = "LEFT", text = NameCell, sort = function(r) return Name(r.key) end },
+    { title = "Item", width = 242, align = "LEFT", text = NameCell, fill = true, sort = function(r) return Name(r.key) end },
     { title = "PPH", tip = PPH_TIP, width = 100, text = function(r)
         local v = ProfitPerHour(r)
         return v and P1g(v, r.approx or (r.avg and r.avg.est > 0)) or (GREY .. "?|r")
@@ -144,7 +153,8 @@ local CRAFT_COLUMNS = {
     { title = "Min. price", tip = MIN_TIP, width = 96, text = function(r) return Money(r.minSell) end, sort = function(r) return r.minSell end },
     { title = "On AH", tip = ON_AH_TIP, width = 84, text = OnAH, sort = function(r) return r.qty end },
     { title = "C/8h", tip = C8_TIP, width = 55, text = function(r) return Sold(r.sold12, r.soldWide, 8) end, sort = function(r) return r.sold12 end },
-    { title = "C/24h", tip = C24_TIP, width = 55, text = function(r) return Sold(r.sold12, r.soldWide, 24) end, sort = function(r) return r.sold12 end }
+    { title = "C/24h", tip = C24_TIP, width = 55, text = function(r) return Sold(r.sold12, r.soldWide, 24) end, sort = function(r) return r.sold12 end },
+    CHAR_COLUMN
 }
 
 -- Flip (FRV-135, FRV-279): one row per flip the rule finds (FM.FlipRule), the action in plain words. A row whose prices
@@ -383,8 +393,9 @@ local function PaybackCell(r)
     return (seen and GREY or "") .. string_format("%s craft%s", FM.FormatCount(n), n == 1 and "" or "s") .. (seen and "|r" or "")
 end
 
--- Profession last: it is shown only while the dropdown says "All professions" (ShownCount), so the other columns
--- and a saved sort keep their places; Where to get takes its width then (fill)
+-- Profession and Character last: shown only while the dropdown says "All professions" (ShownCount; Character also
+-- only while more than one of your characters has professions, FRV-12), so the other columns and a saved sort keep
+-- their places; Where to get takes their width then (fill)
 local LEARN_COLUMNS = {
     { title = "Recipe", width = 222, align = "LEFT", text = LearnNameCell, sort = function(r) return Name(r.key) end },
     { title = "Skill", tip = "Skill: the lowest any trainer, vendor or pattern asks for (white: you have it, red: not yet).", width = 50,
@@ -396,10 +407,12 @@ local LEARN_COLUMNS = {
     { title = "PPG", tip = PPG_TIP .. " At the prices now.", width = 94, text = function(r) return P1g(r.p1g) end, sort = function(r) return r.p1g end },
     { title = "PPG 7d", tip = "PPG at the usual prices of the last 7 days (median daily low of the product and every AH material).", width = 94,
         text = function(r) return P1g(r.p1g7) end, sort = function(r) return r.p1g7 end },
-    { title = "Where to get", width = 192, align = "LEFT", text = WhereCell, fill = true,
+    { title = "Where to get", width = 108, align = "LEFT", text = WhereCell, fill = true,
         sort = function(r) return r.route and (r.route.where or r.route.kind) or "" end },
-    { title = "Profession", width = 110, align = "LEFT", text = function(r) return r.craft.profName or r.craft.prof or "?" end,
-        sort = function(r) return r.craft.profName or r.craft.prof or "" end }
+    { title = "Profession", width = 110, align = "LEFT", hideWithProf = true,
+        text = function(r) return r.craft.profName or r.craft.prof or "?" end,
+        sort = function(r) return r.craft.profName or r.craft.prof or "" end },
+    CHAR_COLUMN
 }
 
 -- Handed on to the files after this one

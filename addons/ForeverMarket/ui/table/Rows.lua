@@ -136,8 +136,11 @@ end
 
 ---------------------------------------------------------------- rows
 
+-- nil = all professions; "LW" the logged-in character's, "LW@Bankalt" another character's (FRV-12, FM.CraftInProf)
 local function ProfFilter()
-    return Settings().tableProf -- nil = all professions
+    -- another character's profession no longer read: all professions (FRV-12)
+    if FM.TableProf then return FM.TableProf(Settings()) end
+    return Settings().tableProf
 end
 
 -- Profit of one item (a craft that makes 2 counts per item; a flip per unit bought)
@@ -311,7 +314,8 @@ local function BuildRows(tab, lookup)
     end
     if not lookup then view.outliers = 0 end
     -- recipes still to learn: the tab's filters (FRV-89) set how far above your skill and your character level they
-    -- may go (FRV-91); Picks applies its filters in its plan (trade/Picks.lua)
+    -- may go (FRV-91), another character's recipe at its own level (FRV-12, FM.CraftLevel); Picks applies its filters in
+    -- its plan (trade/Picks.lua)
     local filters, maxLevel = nil, math.huge
     if tab.crafts or tab.learn then
         filters = FM.TableFilters(tab.id)
@@ -334,7 +338,7 @@ local function BuildRows(tab, lookup)
                 dropped.search = dropped.search + 1
             end
         else
-            if tab.learn and prof and row.craft.prof ~= prof then
+            if tab.learn and prof and not FM.CraftInProf(row.craft, prof) then
                 keep = false
                 Drop("Profession")
             end
@@ -348,7 +352,7 @@ local function BuildRows(tab, lookup)
                     keep = false
                     Drop("Include not learned recipes (off)")
                 end
-                if keep and prof and row.craft.prof ~= prof then
+                if keep and prof and not FM.CraftInProf(row.craft, prof) then
                     keep = false
                     Drop("Profession")
                 end
@@ -366,7 +370,8 @@ local function BuildRows(tab, lookup)
             -- a recipe still to learn: one way to learn it within "Over skill level" and "Over character level"
             if keep and filters and row.learned == false and row.craft then
                 local maxSkill = FM.RecipeLimits(filters, row.skillNow or row.craft.skillNow, nil)
-                if not FM.RecipeFits(row.craft, maxSkill, maxLevel) then
+                local charMax = row.craft.other and select(2, FM.RecipeLimits(filters, 0, row.craft.charLevel)) or maxLevel
+                if not FM.RecipeFits(row.craft, maxSkill, charMax) then
                     keep = false
                     Drop("Over skill level / Over character level")
                 end

@@ -452,6 +452,8 @@ local function Check(g, def, col)
             local settings = FM.GetSettings()
             settings[key] = self:GetChecked() and true or false
             FM.dataVersion = (FM.dataVersion or 0) + 1 -- refresh tooltip lines
+            -- your other characters' recipes come or go with Count my other characters (FRV-12): read again
+            if key == "stockOtherChars" then FM.sources = nil end
             if self.replan then
                 -- an input of the picks plan: off again, the % goes back within 1 to 100 (FRV-95, FRV-250), and the plan follows
                 local most = FM.PicksPctMax and FM.PicksPctMax(settings)
@@ -905,11 +907,11 @@ function BUILD.Marketplace(tab)
     SliderRow(g, { key = "tableTimePct", label = "Buy a craftable material up to", suffix = "% / s saved" })
     EndGroup(g)
 
-    -- FRV-11: what your other characters hold, in the tooltips ("Also on") and in Picks; never greyed (the item tooltip
-    -- shows it with the marketplace off too)
+    -- FRV-11: what your other characters hold, in the tooltips ("Also on") and in Picks; FRV-12: their professions on
+    -- Craft, Learn and Picks; never greyed (the item tooltip shows it with the marketplace off too)
     g = Group(tab, "Characters")
     Check(g, { key = "stockOtherChars", replan = true, label = "Count my other characters",
-        tip = "On (the default): what your other characters of this realm and faction hold (their bags, bank and mailbox as last seen on them) shows in the item tooltip and the marketplace's row tooltips as \"Also on\", and Picks uses it: their materials after your own and before anything is bought, their units for sale with yours. Off: only the character you are logged in with counts." })
+        tip = "On (the default): what your other characters of this realm and faction hold (their bags, bank and mailbox as last seen on them) shows in the item tooltip and the marketplace's row tooltips as \"Also on\", and Picks uses it: their materials after your own and before anything is bought, their units for sale with yours. Their professions count too (read from ForeverArtisan): Craft, Learn and Picks list their recipes with a Character column, and the profession dropdown has their professions. Off: only the character you are logged in with counts." })
     EndGroup(g)
 end
 

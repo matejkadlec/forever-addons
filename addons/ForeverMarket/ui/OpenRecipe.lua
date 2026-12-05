@@ -75,6 +75,11 @@ function FM.CraftTarget(tab, row)
         return nil, "not a craft"
     end
     if type(craft) ~= "table" then return nil, "not a craft" end
+    -- another character's recipe (FRV-12): only that character's profession window crafts it
+    local other = FM.CraftOtherChar and FM.CraftOtherChar(craft)
+    if other then
+        return nil, string_format("%s %s it: log in on %s", other, craft.learned and "knows" or "can learn", other)
+    end
     if not craft.learned then return nil, "you don't know this recipe yet" end
     if not IsNumber(craft.spell) then return nil, "its recipe is not known yet: open " .. tostring(craft.profName or "the profession") .. " once" end
     -- a pick's crafts left of its target (FRV-104: what you crafted since its plan is off), else its plan's
