@@ -516,8 +516,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   the cheapest; now 78c" (until 1.92 in the line: "Light Hide 1s 10c AH (8h average of the cheapest; now 78c)"). Picks counts every AH unit under the reference at the reference (at most at
   a vendor's price, and AH units under the vendor's price are still bought from the AH), while its
   buy steps still name what the AH asks ("buy 240 Medium Leather up to 1s 25c"): cheap units still there are bought,
-  the plan only does not count on them. "Craft and wait" crafts now only when its materials cost 10%+ under their
-  usual cost at these prices, so a dip of one scan no longer passes it, materials cheap for hours do. "Past 3 days"
+  the plan only does not count on them. "Craft and wait" crafts now only while its materials, at these prices, cost at
+  most 15% over their usual cost (1.97, FRV-346; 10%+ under it until 1.96), so a dip of one material in one scan no
+  longer makes them look cheap. "Past 3 days"
   stays the average of each scan's own numbers, and the sniper keeps its prices (a craft row's Shift+click snipes its
   main material at its max price, which that material's own reference does not move)
 * Tabs at the window's bottom edge (1.72, FRV-25: Blizzard's `PanelTabButtonTemplate` with `PanelTemplates_SetNumTabs` /
