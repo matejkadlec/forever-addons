@@ -1310,10 +1310,23 @@ FM.PlayerGUID = PlayerGUID
 -- ForeverMarket's key, FRV-35). ForeverArtisan builds the realm part from GetRealmName(), which is "" since the client
 -- 1.60.1.71037 (FRV-92): it then starts a second entry "Name--GUIDPART" next to the old one, both this character's
 -- (the GUID's last part). When no key ends with it: the entries of this name on this realm or without a realm, else
--- the last one of this name
-function FM.ArtisanEntries(db)
+-- the last one of this name.
+-- who: another character of yours (FRV-12, FM.CraftCharacters: { first = its first name, guid = its GUID }): only the
+-- entries of its name that end with its GUID's last part, none without a GUID (a namesake of another realm is not it)
+function FM.ArtisanEntries(db, who)
     local chars = type(db) == "table" and db.chars
     if type(chars) ~= "table" then return {} end
+    if who then
+        local tail = type(who.guid) == "string" and who.guid:match("%-(%x+)$")
+        if not (tail and type(who.first) == "string" and who.first ~= "") then return {} end
+        local start, ending, out = who.first .. "-", "-" .. tail, {}
+        for key, data in pairs(chars) do
+            if type(key) == "string" and type(data) == "table" and key:sub(1, #start) == start and key:sub(-#ending) == ending then
+                out[#out + 1] = data
+            end
+        end
+        return out
+    end
     local name = FM.PlayerFirstName()
     local guid = FM.PlayerGUID and FM.PlayerGUID()
     local suffix = guid and guid:match("%-(%x+)$")
@@ -1332,6 +1345,54 @@ function FM.ArtisanEntries(db)
     if byGuid[1] then return byGuid end
     if byRealm[1] then return byRealm end
     return { fallback }
+end
+
+---------------------------------------------------------------- the character of a craft (FRV-12, trade/Sources.lua)
+
+-- The profession dropdown's value (settings.tableProf): a profession's short name for the logged-in character's ("LW",
+-- as before 1.99), "LW@Bankalt" for another character's (FRV-12). Whether a craft is of the profession chosen (nil: all
+-- professions); a craft without a character is the logged-in one's
+function FM.CraftInProf(craft, value)
+    if value == nil then return true end
+    if type(craft) ~= "table" then return false end
+    value = tostring(value)
+    local short, char = value:match("^([^@]*)@(.+)$")
+    local me = FM.PlayerName()
+    return craft.prof == (short or value) and (craft.char or me) == (char or me)
+end
+
+-- The profession chosen in the dropdown (settings.tableProf), nil for all: another character's that is no longer read
+-- ("Count my other characters" off, /fm forget, FRV-12) falls back to all professions
+function FM.TableProf(settings)
+    local value = type(settings) == "table" and settings.tableProf or nil
+    if type(value) ~= "string" or not value:find("@", 1, true) then return value end
+    local profs = FM.sources and FM.sources.profs
+    if not profs then return value end
+    for _, p in ipairs(profs) do
+        if p.value == value then return value end
+    end
+    return nil
+end
+
+-- The name of the character whose recipe a craft is when that is not the logged-in one (FRV-12), else nil
+function FM.CraftOtherChar(craft)
+    if type(craft) ~= "table" or not craft.other then return nil end
+    return craft.charName or craft.char
+end
+
+-- The level of a craft's character (FRV-12): yours now, another character's as last saved (nil: not known)
+function FM.CraftLevel(craft)
+    if type(craft) == "table" and craft.other then return craft.charLevel end
+    return FM.PlayerLevel()
+end
+
+-- A craft's character in its class color ("Bankalt"): another character's, nil for the logged-in one; all: the
+-- logged-in one's too (the Character column)
+function FM.CraftCharLabel(craft, all)
+    if type(craft) ~= "table" or not (craft.other or all) then return nil end
+    local name = craft.charName or craft.char
+    if not name then return nil end
+    return FM.CharacterLabel and FM.CharacterLabel({ name = name, class = craft.charClass }) or name
 end
 
 -- The key of the logged-in character in every per-character record and log line (FRV-35): its first name, as

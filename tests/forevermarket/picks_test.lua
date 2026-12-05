@@ -2246,6 +2246,34 @@ H.test("picks: your own materials first, then your mail, then your other charact
     H.eq(MaterialLine(FM, pick, "990"), "from the mailbox 90, from Bankalt 30", "the tooltip")
 end)
 
+-- FRV-12: a pick of another character's recipe is done on that character (its steps "On Bankalt: ..."), so its use and
+-- take steps name the places from its side: its own units are "your bags", the logged-in character's are a pickup by
+-- its name; the tooltip's material lines stay the logged-in character's view
+H.test("picks: another character's recipe names its materials from that character's side (FRV-12)", function()
+    local function AltPick(own, chars)
+        local FM, env, r = Setup({ ["130"] = 27 })
+        FM_Money = FM.FormatMoney
+        r.names["990"] = "Heavy Leather"
+        if own then Own(FM, { ["990"] = own }) end
+        OnChars(FM, { ["990"] = chars })
+        local row = LeatherCraft("130")
+        row.craft.other, row.craft.char, row.craft.charName = true, "Bankalt", "Bankalt"
+        return Compute(FM, env, { crafts = { row } }, Leather())["130"], FM
+    end
+    local pick, FM = AltPick({ 9, 9, 9, 9 }, { { "Bankalt", 20 }, { "Miner", 5 } })
+    local me = FM.PlayerName()
+    H.eq(pick.char, "Bankalt", "Bankalt's pick")
+    H.eq(pick.steps[1], "use 34 Heavy Leather from your bags, " .. me .. " and Miner", "Bankalt's own are its bags")
+    H.eq(MaterialLine(FM, pick, "990"), "your 9, from Bankalt and Miner 25, buy 86 up to " .. Coins(100),
+        "the tooltip as before")
+    pick = AltPick({ 9, 9, 9, 9 }, {})
+    H.eq(pick.steps[1], "take 9 Heavy Leather from " .. me, "only the logged-in character's: a pickup from it")
+    H.eq(StepStarting(pick, "use "), nil, "nothing of Bankalt's own")
+    pick = AltPick(nil, { { "Bankalt", 20 } })
+    H.eq(pick.steps[1], "use 20 Heavy Leather from your bags", "only Bankalt's: used where it is")
+    H.eq(StepStarting(pick, "take "), nil, "nothing to take")
+end)
+
 H.test("picks: Exclude stock for crafting leaves your other characters' materials out too; none counted, as before (FRV-11)", function()
     local FM, env, r = Setup({ ["130"] = 27 })
     r.names["990"] = "Heavy Leather"
@@ -2448,22 +2476,57 @@ H.test("picks: a recipe your level allows is a pick that learns it", function()
     H.eq(pick and pick.kind, "learn", "learn and make")
 end)
 
--- FRV-89: "Over skill level" on Picks: a recipe above your skill is Level for information up to the cap only
+-- FRV-12: another character's level not known (never saved by this version, none in ForeverArtisan): no limit, as on
+-- Craft and Learn, never the logged-in character's level in its place
+H.test("picks: another character's recipe at an unknown level is not held back by your level", function()
+    local FM, env = Setup({ ["134"] = 27 })
+    env.UnitLevel = function() return 30 end
+    local recipe = LevelRecipe("134", 45)
+    recipe.craft.other, recipe.craft.char, recipe.craft.charName = true, "Bankalt", "Bankalt"
+    local out = { crafts = { recipe } }
+    local pick = Compute(FM, env, out)["134"]
+    H.eq(pick and pick.kind, "learn", "learn and make on Bankalt: your level 30 does not count")
+end)
+
+-- FRV-12: another character's recipe counts that character's level (craft.charLevel), its pick names the character
+H.test("picks: another character's recipe counts its own level, its pick names the character", function()
+    local FM, env = Setup({ ["134"] = 27, ["135"] = 27 })
+    env.UnitLevel = function() return 60 end
+    local recipe = LevelRecipe("134", 45)
+    recipe.craft.other, recipe.craft.char, recipe.craft.charName, recipe.craft.charLevel = true, "Bankalt", "Bankalt", 40
+    local known = Craft("135", 60)
+    known.craft.other, known.craft.char, known.craft.charName, known.craft.charClass = true, "Bankalt", "Bankalt", "MAGE"
+    local out = { crafts = { recipe, known } }
+    local picks = Compute(FM, env, out)
+    H.eq(picks["134"], nil, "Bankalt is 40: no pick, though you are 60")
+    H.eq(out.pickWhy["134"], "needs level 45, Bankalt is 40 (Over character level is off)", "the reason names Bankalt")
+    H.eq(picks["135"] and picks["135"].char, "Bankalt", "the pick of Bankalt's recipe names it")
+    H.eq(picks["135"].charClass, "MAGE", "in its class color")
+end)
+
+-- FRV-89: "Over skill level" on Picks: a recipe above your skill is Level for information up to the cap only. The skill
+-- is the recipe's own (craft.skillNow, its character's skill: FRV-12), as trade/Sources.lua makes it
+local function SkillRecipe(key, req)
+    local row = LevelRecipe(key, 0, req)
+    row.craft.skillNow = 280
+    return row
+end
+
 H.test("picks: a recipe above your skill is Level for within Over skill level's cap, else no candidate", function()
     local profs = { profs = { { short = "lw", skill = 280 } } }
     local FM, env = Setup({ ["136"] = 27 })
-    local out = { crafts = { LevelRecipe("136", 0, 290) } }
+    local out = { crafts = { SkillRecipe("136", 290) } }
     Compute(FM, env, out, nil, profs)
     H.eq(HasLevel(out, "136"), true, "10 above with the default cap 10: Level for")
     H.eq(out.pickWhy["136"], "needs skill 290 (you have 280), one of the best recipes to level for", "the reason")
     FM, env = Setup({ ["136"] = 27 })
     FM.FilterSet("picks").overSkillCap = 5
-    out = { crafts = { LevelRecipe("136", 0, 290) } }
+    out = { crafts = { SkillRecipe("136", 290) } }
     Compute(FM, env, out, nil, profs)
     H.eq(out.pickWhy["136"], "needs skill 290, you have 280 (Over skill level cap is 5)", "over the cap")
     FM, env = Setup({ ["136"] = 27 })
     FM.FilterSet("picks").overSkill = false
-    out = { crafts = { LevelRecipe("136", 0, 290) } }
+    out = { crafts = { SkillRecipe("136", 290) } }
     Compute(FM, env, out, nil, profs)
     H.eq(out.pickWhy["136"], "needs skill 290, you have 280 (Over skill level is off)", "off")
 end)

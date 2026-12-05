@@ -283,11 +283,13 @@ local function StepsText(p)
         end
         -- a flip's buy: "(not confirmed yet)" until an AH search confirms it, "(confirmed 18:52)" (FRV-214)
         if i == 1 and p.kind == "flip" and FM.FlipBuyNote then step = step .. GREY .. FM.FlipBuyNote(p) .. "|r" end
-        step = i == 1 and (string.upper(step:sub(1, 1)) .. step:sub(2)) or step
+        step = (i == 1 and not p.char) and (string.upper(step:sub(1, 1)) .. step:sub(2)) or step
         local done = (made and i <= p.makeStep) or (bought and i == p.buyStep)
         parts[i] = done and (GREY .. step .. "|r") or step
     end
-    return table.concat(parts, GREY .. "  >  |r")
+    -- another character's recipe (FRV-12): the steps are done on it, "On Bankalt: buy ...  >  make ...  >  list ..."
+    local on = p.char and ("On " .. (FM.CharacterLabel and FM.CharacterLabel({ name = p.char, class = p.charClass }) or p.char) .. ": ") or ""
+    return on .. table.concat(parts, GREY .. "  >  |r")
 end
 FM.PickStepsText = StepsText -- for the tests
 

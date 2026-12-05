@@ -316,7 +316,8 @@ function FM.CraftedSince(key, since)
 end
 
 -- The recipe of an item this character makes: the learned one of the ForeverArtisan data (as the market table
--- uses it), else the one your newest craft of it used (materials per craft and units per craft as they came out).
+-- uses it: since 1.99 also another character's, FRV-12, so an item only it crafts has its Material cost too), else the
+-- one your newest craft of it used (materials per craft and units per craft as they came out).
 -- { key, reagents = { { key, n } }, makes, learned = true } or nil
 function FM.RecipeOf(key)
     local sources = FM.Sources and FM.Sources()

@@ -666,7 +666,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   "Min item sell"), **On AH** (was "On AH now"); every short header explains itself on hover. The price you list
   at is **List at** in every header and tooltip (1.18; before also "Sell now" on Favorites and "Sell at" in row
   tooltips).
-* **Craft** columns: Item, **PPH** (1.12), PPG, Max mat buy, Min. price, On AH, C/8h, C/24h. A recipe still to learn
+* **Craft** columns: Item, **PPH** (1.12), PPG, Max mat buy, Min. price, On AH, C/8h, C/24h, **Character** (1.99,
+  FRV-12, below). A recipe still to learn
   shows its name grey, a blue "learn" and what learning it costs next to it (1.18; 1.13 to 1.17 a "Recipe cost"
   column, empty for every learned recipe); sorting by that cost is on the Learn tab.
   Recipes still to learn follow the tab's filters (Filters below): "Include not learned recipes", "Over skill level",
@@ -684,6 +685,27 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   `FM.CraftRowSeconds`) the seconds also count crafting the materials the row crafts (their cast time per unit, as
   far as it is known), none for a bought one. Default sort: PPH. The craft tooltip shows the craft time (with the
   materials' part) and the time per 1g of materials.
+* **Your other characters' professions** (1.99, FRV-12, `FM.CraftCharacters` in scan/Characters.lua,
+  `FM.BuildSources` in trade/Sources.lua): while "Count my other characters" is on (Settings > Marketplace >
+  Characters, default on), Craft, Learn and Picks also list the recipes of your other characters of this realm and
+  faction, as ForeverArtisan read them when each opened its profession window (another realm or faction, and a
+  character removed with `/fm forget`, are never read). One row per product: your logged-in character crafts it when
+  it knows the recipe, else another character that knows it, else the character that can learn it cheapest (yours at
+  the same price). Craft and Learn get a **Character** column (the name in its class color) while more than one of
+  your characters has professions; it is hidden, as Learn's Profession is, while the dropdown names a profession. The
+  profession dropdown lists another character's profession once per character ("Tailoring (Bankalt)", saved as
+  `LW@Bankalt`; one no longer read falls back to "All professions"); under it, the professions ForeverArtisan knows a
+  character has but whose recipes it never read ("Recipes not read yet: open the window once on", "Tailoring:
+  Bankalt"). Another character's recipe uses its own skill (skill colors, "learnable now", Over skill level) and level
+  (as its last login saved it, else ForeverArtisan's), and its Leatherworking specialization as its last login saved
+  it; its standing is not read, so a recipe that needs a reputation counts as not allowed ("Bankalt's standing is not
+  known"). The row tooltip says "Crafted by Bankalt, recipes read 3d ago" ("To learn by ..."), and "Also known by"
+  names the other characters that know the recipe. Picks takes their recipes as candidates; such a pick's steps start
+  "On Bankalt: buy ...  >  make ...  >  list ..." and name the materials from Bankalt's side: its own are "your bags",
+  yours and your other characters' a pickup by name ("take 20 Wool Cloth from Elfiehu"; the tooltip's material lines
+  stay your view). A level not known yet is no limit. Ctrl+click on another character's recipe says to log in on it. The
+  materials it uses and crafts are the ones FRV-11 counts; a material it crafts is one of its own recipes. Off, or with
+  only one character's professions, nothing changes
 * Materials in Craft's row tooltip (1.33, FRV-69; laid out as in 1.94, FRV-68, see "One layout for a craft's row
   tooltip"): a material you can craft shows its AH price in the price column and `(craft price 14s 77c)` in the source
   column, the cheaper of the two green, and under its line why the dearer route is taken: `crafted: buying 17% dearer`
@@ -697,8 +719,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   `row.payback`; "never" without a profit, grey when from a last seen price), PPG now (as in Craft) and PPG 7d
   (usual prices = median daily low of the product and every AH material, vendor materials at the vendor;
   `row.p1g7`), Where to get (a trainer or vendor beats a pattern on the AH, then the cheapest; a pattern shows
-  "Pattern on the AH", its price is Cost), and **Profession** last, only while the dropdown says "All professions"
-  (Where to get takes its width otherwise). A green arrow marks the recipes the picks would take once you have the
+  "Pattern on the AH", its price is Cost), then **Profession**, only while the dropdown says "All professions", and
+  **Character** last (1.99, FRV-12, below); Where to get takes the width of the hidden ones. A green arrow marks the recipes the picks would take once you have the
   skill (`FM.trade.pickLevels`, up to 3, the "Level for" rows of Picks until 1.17); its tooltip says why. Default
   sort: profit now, then the lowest skill.
   Its filters (Filters below): **Is profitable** first (1.80, FRV-290; unchecked by default, the list until then;
@@ -2017,7 +2039,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     until 1.88); *Rows* "Min. profit per item (Craft, Flip)" (`tableMinProfit`; "(Craft, Vendor, Flip)" until 1.88); *Materials* (never greyed: the item tooltips use them too)
     "Material price: average of the last [8] hours" (`tableMatRefHours`, 0 to 24) and "Buy a craftable material up to
     [2] % / s saved" (`tableTimePct`, 0 to 20); *Characters* (1.93, FRV-11, never greyed: the item tooltip uses it
-    too) "Count my other characters" (`stockOtherChars`, default on, under the Settings scope; see Characters)
+    too) "Count my other characters" (`stockOtherChars`, default on, under the Settings scope; see Characters; since 1.99,
+    FRV-12, also their professions, see Your other characters' professions)
   * **Tabs** (1.89, FRV-330): one group per group of the market table's tab strip, each with "All <group> tabs" and a
     checkbox per tab (`tableTabs`; see Tabs, Settings > Tabs, at the top of this guide); under them *Tab buttons*
     "Tab size" and "Font size" (`tableTabSize`, `tableTabFont`, 1.91, FRV-332; see Settings > Tabs > Tab buttons)
@@ -3661,9 +3684,11 @@ Picks skip).
   no dip (a new price, a flood, a swinging price), `lo` the low of those days (`false` = none), `ag` Listed again saw
   the item gone since its last notification. At most 100
 * `chars[char]` = the class file (`true` before 1.23, which never read it); `charInfo[char]` = `{ guid, full, class,
-  seen, since, bagsEmpty, upgradeScale }` the character behind a key (1.23; `since` = when a full-name key began; `bagsEmpty` =
+  seen, since, bagsEmpty, upgradeScale, level, lwSpec }` the character behind a key (1.23; `since` = when a full-name key began; `bagsEmpty` =
   `login,<t>` / `logout,<t>`, the last read of its bags that found nothing and was not saved, 1.31; `upgradeScale` =
-  Pawn's name of the scale chosen in the Upgrades tab's Spec dropdown, 1.54, FRV-205); `bags[char]` `t|id:all:free,...` the bags at logout and a few minutes
+  Pawn's name of the scale chosen in the Upgrades tab's Spec dropdown, 1.54, FRV-205; `level` and `lwSpec` = its level and
+  Leatherworking specialization at its last login and logout, "" for none, for its recipes while another character
+  plays, 1.99, FRV-12); `bags[char]` `t|id:all:free,...` the bags at logout and a few minutes
   after changes (1.23); `accountBank` `t|id:all:free,...` the account bank, once per realm bucket (1.23)
 * `worth[char]` readings `t,gold,held,seen,all,saw[,mark]` (about one per hour, the first that saw something new kept
   apart; `seen` = `h` + `b` bank and / or `m` mailbox + the rule, `c4` = counted at cost (1.38: only readings of the

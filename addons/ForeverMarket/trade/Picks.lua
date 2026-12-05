@@ -662,8 +662,11 @@ end
 -- mailbox", "Bankalt", "the mailbox and Bankalt").
 -- after: the n units come after those the plan's picks take of your units (P.taken), in the same order (FRV-337: 50
 -- Heavy Leather in your bags and 90 in your mail, pick #1 uses the 50, pick #2 takes its 90 from the mailbox); true:
--- after every pick of the plan so far (a pick judged now), a number: after the picks before that rank
-local function StockWhere(n, key, sellable, after)
+-- after every pick of the plan so far (a pick judged now), a number: after the picks before that rank.
+-- crafter: another character's recipe (FRV-12, its key): the same units named from that character's side, as its
+-- steps are done on it: its own units are "your bags" (its places as last read) and the rest, the logged-in
+-- character's by its name too, are the pickup ("your bags and Elfiehu", "take 20 Wool Cloth from Elfiehu")
+local function StockWhere(n, key, sellable, after, crafter)
     local o = OwnedOf(key)
     local all = (sellable and o[2] or o[1]) or 0
     local others = (sellable and o[8] or o[7]) or 0
@@ -695,19 +698,46 @@ local function StockWhere(n, key, sellable, after)
     if mail > 0 then places[#places + 1] = "mailbox" end
     if not places[1] and fromOthers <= 0 then places[1], places[2] = "bags", "bank" end
     local ownPlaces = #places
-    -- the characters the rest comes from, the most first (past the units skipped)
+    -- the characters the rest comes from, the most first (past the units skipped); the crafter's own share apart
     local names, left, pass = {}, fromOthers, math_max(0, skip - own)
+    local onCrafter, crafterPlaces = 0, nil
     for _, c in ipairs(o[9] or EMPTY) do
         if left <= 0 then break end
         local has = (sellable and c.free or c.all) or 0
         local skipped = math_min(pass, has)
         pass, has = pass - skipped, has - skipped
         if has > 0 then
-            names[#names + 1] = c.name or c.char
+            if crafter and c.char == crafter then
+                onCrafter, crafterPlaces = math_min(has, left), c.places
+            else
+                names[#names + 1] = c.name or c.char
+            end
             left = left - has
         end
     end
-    if fromOthers > 0 and not names[1] then names[1] = "your other characters" end
+    if fromOthers > 0 and not names[1] and onCrafter < fromOthers then names[1] = "your other characters" end
+    if crafter then
+        -- from the crafter's side: its places, then the logged-in character (its bags, bank and mail) and the others
+        local holders, mine = {}, n - fromOthers
+        if mine > 0 then holders[1] = FM.PlayerName() end
+        for _, name in ipairs(names) do holders[#holders + 1] = name end
+        local its = {}
+        if onCrafter > 0 then
+            for _, place in ipairs({ "bags", "bank", "mailbox" }) do
+                if ((crafterPlaces or EMPTY)[place] or 0) > 0 then its[#its + 1] = place end
+            end
+            if not its[1] then its[1] = "bags" end
+        end
+        local list = {}
+        for _, place in ipairs(its) do list[#list + 1] = place end
+        for _, name in ipairs(holders) do list[#list + 1] = name end
+        local text = list[#list] or "your bags"
+        if #list > 1 then text = table_concat(list, ", ", 1, #list - 1) .. " and " .. text end
+        if its[1] then text = "your " .. text end
+        local away = n - onCrafter
+        local who = #holders > 1 and (table_concat(holders, ", ", 1, #holders - 1) .. " and " .. holders[#holders]) or holders[1]
+        return text, 0, away > 0 and onCrafter <= 0, away, who, who
+    end
     for _, name in ipairs(names) do places[#places + 1] = name end
     local text = places[#places]
     if #places > 1 then text = table_concat(places, ", ", 1, #places - 1) .. " and " .. text end
@@ -753,10 +783,11 @@ end
 -- plan would otherwise buy them again; a plan pick's units come after those the picks before it use (FRV-337).
 -- marked: a pick out of scope, judged before the plan took your units (FRV-133): " (used by pick #2)" when the plan's
 -- picks leave fewer of them than it uses
-local function UseStep(trial, marked, take)
+local function UseStep(trial, marked, take, crafter)
     local list = {}
     for _, e in ipairs(FromStock(trial)) do
-        local where, _, pickupOnly, _, _, pickup = StockWhere(e.n, e.key, nil, not marked)
+        -- crafter: another character's recipe, named from its side (FRV-12, StockWhere)
+        local where, _, pickupOnly, _, _, pickup = StockWhere(e.n, e.key, nil, not marked, crafter)
         if (not pickupOnly) == (not take) then
             e.where = take and pickup or where
             list[#list + 1] = e
@@ -1725,19 +1756,21 @@ local function EvaluateCraft(c)
         invest = c.kind == "level" and c.learnCost or (plan.capital + learnCost + toolCost), unitProfit = m, prof = row.craft.prof,
         learned = row.learned, trial = plan.trial, cand = c, tools = row.craft.tools, held = held, listUnits = items,
         batch = items, runs = plan.runs, -- runs: the crafts of "make N", for Ctrl+click's count box (FRV-132)
-        unitCost = costPerItem, sellShare = q } -- for its status (FM.PickStatus, FRV-188)
+        unitCost = costPerItem, sellShare = q, -- for its status (FM.PickStatus, FRV-188)
+        -- another character's recipe (FRV-12): its steps start "on Bankalt:" (FM.PickStepsText)
+        char = FM.CraftOtherChar(row.craft), charClass = row.craft.other and row.craft.charClass or nil }
     -- one 8h listing of the crafts and what you hold, at your confidence; a recipe to learn pays its price over 3 days
     pick.expected = expected * conf - (c.kind == "learn" and learnCost / LEARN_DAYS or 0)
     -- what to do, in order (Evaluate adds the listing): learn > use > take > buy > make > wait
     local steps = {}
     if c.kind == "learn" then steps[#steps + 1] = LearnStep(c) end
-    local use = c.kind ~= "level" and UseStep(plan.trial) or nil
+    local use = c.kind ~= "level" and UseStep(plan.trial, nil, nil, pick.char) or nil
     if use then
         steps[#steps + 1] = use
         pick.useStep = #steps -- marked later when the pick is out of scope and plan picks use those units (FRV-133)
     end
     -- the materials that wait only in your mail: a pickup, not a purchase (FRV-309)
-    local take = c.kind ~= "level" and UseStep(plan.trial, false, true) or nil
+    local take = c.kind ~= "level" and UseStep(plan.trial, false, true, pick.char) or nil
     if take then
         steps[#steps + 1] = take
         pick.takeStep = #steps
@@ -1770,9 +1803,13 @@ local function EvaluateCraft(c)
         -- a way that needs a standing you lack, taken with "Over reputation level" checked (FRV-325): in red
         if c.repNeed then list[#list + 1] = { "l", "Reputation", "|cFFFF5555" .. FM.RepNeedText(c.repNeed) .. "|r" } end
         list[#list + 1] = { "l", "Price", M(c.learnCost) }
-        list[#list + 1] = { "l", "Skill", string_format("%d (you have %d)", c.req, c.skill) }
+        -- another character's recipe (FRV-12): who learns it, at its skill and level
+        local who = FM.CraftOtherChar(row.craft)
+        if who then list[#list + 1] = { "l", "Who", FM.CraftCharLabel(row.craft) } end
+        list[#list + 1] = { "l", "Skill", string_format("%d (%s %d)", c.req, who and (who .. " has") or "you have", c.skill) }
         if (c.level or 0) > 0 then
-            list[#list + 1] = { "l", "Level", P.level and string_format("%d (you are %d)", c.level, P.level) or tostring(c.level) }
+            list[#list + 1] = { "l", "Level", c.charLevel and string_format("%d (%s %d)", c.level,
+                who and (who .. " is") or "you are", c.charLevel) or tostring(c.level) }
         end
         list[#list + 1] = { "l", "Pays back after", string_format("%d items", math_ceil((c.learnCost or 0) / m)) }
     end
@@ -2540,17 +2577,18 @@ end
 ---------------------------------------------------------------- the pass
 
 -- Why a way to learn a recipe is beyond the Picks filters' limits: "needs level 45, you are 43 (Over character
--- level is off)", "needs skill 300, you have 280 (Over skill level cap is 10)"
-local function LimitReason(e, skill)
+-- level is off)", "needs skill 300, you have 280 (Over skill level cap is 10)"; another character's recipe (FRV-12,
+-- who = its name) at its skill and level: "Bankalt has 280", "Bankalt is 43"
+local function LimitReason(e, skill, level, who)
     local F = P.filters
-    local maxSkill, maxLevel = FM.RecipeLimits(F, skill, P.level)
+    local maxSkill, maxLevel = FM.RecipeLimits(F, skill, level)
     local bits = {}
     if e.req > maxSkill then
-        bits[#bits + 1] = string_format("needs skill %d, you have %d (%s)", e.req, skill,
+        bits[#bits + 1] = string_format("needs skill %d, %s %d (%s)", e.req, who and (who .. " has") or "you have", skill,
             F.overSkill and string_format("Over skill level cap is %d", F.overSkillCap) or "Over skill level is off")
     end
     if e.level > maxLevel then
-        bits[#bits + 1] = string_format("needs level %d, you are %d (%s)", e.level, P.level or 0,
+        bits[#bits + 1] = string_format("needs level %d, %s %d (%s)", e.level, who and (who .. " is") or "you are", level or 0,
             F.overLevel and string_format("Over character level cap is %d", F.overLevelCap) or "Over character level is off")
     end
     return table_concat(bits, "; ")
@@ -2561,11 +2599,15 @@ end
 -- "Over character level" caps ("level": information only, FRV-89, FRV-91; an unknown level counts as none). A way
 -- that asks for a reputation you do not have (FRV-325) is taken only when no other way fits and "Over reputation
 -- level" is checked (unchecked by default: "needs Honored with Timbermaw Hold (you are Friendly)"), so a recipe that
--- another vendor or a pattern on the AH teaches without it is learned there.
+-- another vendor or a pattern on the AH teaches without it is learned there. The skill and level are those of the
+-- recipe's character (FRV-12: another character's as ForeverArtisan and its last login saved them).
 -- Returns it, or nil and why none fits
-local function Learnable(row, profSkill)
-    local skill = profSkill[row.craft.prof] or 0
-    local maxSkill, maxLevel = FM.RecipeLimits(P.filters, skill, P.level)
+local function Learnable(row)
+    local skill = tonumber(row.craft.skillNow) or 0
+    -- another character's level as last saved, nil when not known (no limit then, as on Craft and Learn)
+    local level = P.level
+    if row.craft.other then level = row.craft.charLevel end
+    local maxSkill, maxLevel = FM.RecipeLimits(P.filters, skill, level)
     local now, later, blocked, lockedNow, lockedLater
     for _, route in ipairs(row.craft.learn or EMPTY) do
         local price = route.price
@@ -2578,7 +2620,7 @@ local function Learnable(row, profSkill)
                 pattern = route.kind == "ah" and route.key or nil,
                 where = route.kind == "ah" and "pattern on the AH" or (route.where or "?"),
                 repNeed = FM.RouteRepLocked and FM.RouteRepLocked(row.craft, route) or nil }
-            if e.req <= skill and (not P.level or e.level <= P.level) then
+            if e.req <= skill and (not level or e.level <= level) then
                 if e.repNeed then
                     if not lockedNow or price < lockedNow.price then lockedNow = e end
                 elseif not now or price < now.price then
@@ -2600,10 +2642,10 @@ local function Learnable(row, profSkill)
     if not best then
         local locked = lockedNow or lockedLater
         if locked then return nil, "needs " .. FM.RepNeedText(locked.repNeed) end
-        if blocked then return nil, LimitReason(blocked, skill) end
+        if blocked then return nil, LimitReason(blocked, skill, level, FM.CraftOtherChar(row.craft)) end
         return nil, "recipe price or skill requirement not known yet"
     end
-    best.skill = skill
+    best.skill, best.charLevel = skill, level
     best.kind = (best == now or best == lockedNow) and "learn" or "level"
     return best
 end
@@ -2654,12 +2696,13 @@ local function Candidates(out, why)
         local level, skill = FM.SkillUpLevel(craft)
         local want = P.filters.skillUp or 0
         local option = string_format("Skill up: %s%s", FM.SKILL_UP_NAMES[want] or "?", want < 3 and " and up" or "")
-        if level == FM.SKILL_UP_RED then return string_format("not learnable at your skill %d yet (%s)", skill or 0, option) end
+        -- another character's recipe (FRV-12): "at Bankalt's skill 250"
+        local whose = FM.CraftOtherChar(craft)
+        whose = whose and (whose .. "'s") or "your"
+        if level == FM.SKILL_UP_RED then return string_format("not learnable at %s skill %d yet (%s)", whose, skill or 0, option) end
         if not level then return string_format("its skill-up color is not known (%s)", option) end
-        return string_format("%s at your skill %d (%s)", string.lower(FM.SKILL_UP_NAMES[level] or "?"), skill or 0, option)
+        return string_format("%s at %s skill %d (%s)", string.lower(FM.SKILL_UP_NAMES[level] or "?"), whose, skill or 0, option)
     end
-    local profSkill = {}
-    for _, p in ipairs(P.sources.profs or EMPTY) do profSkill[p.short] = p.skill or 0 end
     for _, row in ipairs(out.crafts or EMPTY) do
         local listedWhy = ListedOut(row.key)
         if FM.IsExcluded(row.key) then
@@ -2681,8 +2724,9 @@ local function Candidates(out, why)
             why[row.key] = "a material has no price"
         elseif TooLittle(row) and not (row.learned and MayWait(row)) then
             why[row.key] = UnderProfit(row.cost / (row.craft.makes or 1))
-        elseif P.prof and row.craft.prof ~= P.prof then
-            -- the profession dropdown limits crafts and recipes only, vendor resells and flips stay
+        elseif not FM.CraftInProf(row.craft, P.prof) then
+            -- the profession dropdown limits crafts and recipes only, vendor resells and flips stay; it names the
+            -- character too (FRV-12: "Tailoring (Bankalt)")
             why[row.key] = "another profession is chosen in the table"
         elseif P.filters.noCraft then
             -- Exclude crafting keeps what you hold of it (review round 3): a Stock pick lists it, nothing is made or learned
@@ -2702,9 +2746,10 @@ local function Candidates(out, why)
         elseif not P.filters.learn then
             why[row.key] = "recipes to learn are off (Include not learned recipes)"
         else
-            local l, notWhy = Learnable(row, profSkill)
+            local l, notWhy = Learnable(row)
             if l then
                 list[#list + 1] = { kind = l.kind, row = row, learnCost = l.price, req = l.req, skill = l.skill, level = l.level,
+                    charLevel = l.charLevel,
                     where = l.where, ah = l.ah, pattern = l.pattern, repNeed = l.repNeed }
             else
                 why[row.key] = notWhy
@@ -2892,9 +2937,9 @@ local function Evaluate(c)
     if pick.listAt then
         local held = pick.held or 0
         -- units of it on your other characters (FRV-11) are fetched before they are listed: "take 20 Hillman's Cloak
-        -- from Bankalt"
+        -- from Bankalt"; another character's recipe (FRV-12) fetches those not on it, yours too ("from Elfiehu")
         if held > 0 then
-            local _, _, _, onChars, chars = StockWhere(held, pick.key, true)
+            local _, _, _, onChars, chars = StockWhere(held, pick.key, true, nil, pick.char)
             if onChars > 0 then
                 pick.steps[#pick.steps + 1] = string_format("take %s %s from %s", Count(onChars), Name(pick.key), chars)
             end
@@ -3711,7 +3756,7 @@ local function StartPass(ctx)
         demand = {}, owned = {}, stockLeft = {}, taken = {}, used = {}, toolsBought = {}, listings = listings,
         listInfo = listInfo, yours = listed and type(listed.yours) == "table" and listed.yours or {},
         book = FM.ListingsRecord(ctx.nowMinutes), usual = {}, deposits = DepositShares(),
-        filters = filters, noStock = filters.noStock and true or false, level = FM.PlayerLevel(), prof = s.tableProf,
+        filters = filters, noStock = filters.noStock and true or false, level = FM.PlayerLevel(), prof = FM.TableProf(s),
         place = FM.PlaceResolve(FM.PlaceOf("picks")), -- where its vendor flips buy (FRV-99): "Any" / "Any" = anywhere
         profit = FM.PicksProfit(s), -- the minimum profit per item: the Picks row's Profit (FRV-126)
         paid = {}, -- what your units of an item cost you, by key and units (HeldUnit, FRV-134)
@@ -4223,8 +4268,8 @@ function FM.ComputePicks(out, ctx, done)
                 table.insert(p.reasons, ok and note and 2 or 1, { "n", "Out of scope: judged on its own with one pick's share "
                     .. "of the gold, as if the plan did not exist; it can take the place of a plan pick.", GREY })
                 p.outNotes = ok and note and 2 or 1
-                if p.useStep and p.trial and p.steps then p.steps[p.useStep] = UseStep(p.trial, true) or p.steps[p.useStep] end
-                if p.takeStep and p.trial and p.steps then p.steps[p.takeStep] = UseStep(p.trial, true, true) or p.steps[p.takeStep] end
+                if p.useStep and p.trial and p.steps then p.steps[p.useStep] = UseStep(p.trial, true, nil, p.char) or p.steps[p.useStep] end
+                if p.takeStep and p.trial and p.steps then p.steps[p.takeStep] = UseStep(p.trial, true, true, p.char) or p.steps[p.takeStep] end
             end
         end
         -- your set picks out of scope keep their places there (FRV-188): they take nothing of the plan
@@ -4234,8 +4279,8 @@ function FM.ComputePicks(out, ctx, done)
             table.insert(p.reasons, 1, { "n", "Out of scope with the amount you set: it takes none of the plan's gold and "
                 .. "does not change the plan.", GREY })
             p.outNotes = 1
-            if p.useStep and p.trial and p.steps then p.steps[p.useStep] = UseStep(p.trial, true) or p.steps[p.useStep] end
-            if p.takeStep and p.trial and p.steps then p.steps[p.takeStep] = UseStep(p.trial, true, true) or p.steps[p.takeStep] end
+            if p.useStep and p.trial and p.steps then p.steps[p.useStep] = UseStep(p.trial, true, nil, p.char) or p.steps[p.useStep] end
+            if p.takeStep and p.trial and p.steps then p.steps[p.takeStep] = UseStep(p.trial, true, true, p.char) or p.steps[p.takeStep] end
         end
         local picks = {}
         for _, p in ipairs(plan) do picks[#picks + 1] = p end
@@ -4252,11 +4297,15 @@ function FM.ComputePicks(out, ctx, done)
         for _, c in ipairs(candidates) do
             if c.valid and not why[c.row.key] and not shown[c.row.key] then
                 if c.kind == "level" then
-                    -- what it needs that you do not have yet: the skill, your character level, or both
+                    -- what it needs that you do not have yet: the skill, your character level, or both (another
+                    -- character's recipe: that character's, FRV-12)
                     local needs = {}
-                    if c.req > c.skill then needs[#needs + 1] = string_format("skill %d (you have %d)", c.req, c.skill) end
-                    if P.level and (c.level or 0) > P.level then
-                        needs[#needs + 1] = string_format("level %d (you are %d)", c.level, P.level)
+                    local who = FM.CraftOtherChar(c.row.craft)
+                    if c.req > c.skill then
+                        needs[#needs + 1] = string_format("skill %d (%s %d)", c.req, who and (who .. " has") or "you have", c.skill)
+                    end
+                    if c.charLevel and (c.level or 0) > c.charLevel then
+                        needs[#needs + 1] = string_format("level %d (%s %d)", c.level, who and (who .. " is") or "you are", c.charLevel)
                     end
                     why[c.row.key] = "needs " .. table_concat(needs, " and ")
                         .. (levelTop[c.row.key] and ", one of the best recipes to level for" or "")
@@ -4418,8 +4467,8 @@ function FM.RemakeExtra(out, ctx, key, e)
         if not p then return nil, why end
         if e and not p.amountEdit then return nil, "nothing more of it can be made or bought now" end
         p.rate = Rate(p)
-        if p.useStep and p.trial and p.steps then p.steps[p.useStep] = UseStep(p.trial, true) or p.steps[p.useStep] end
-        if p.takeStep and p.trial and p.steps then p.steps[p.takeStep] = UseStep(p.trial, true, true) or p.steps[p.takeStep] end
+        if p.useStep and p.trial and p.steps then p.steps[p.useStep] = UseStep(p.trial, true, nil, p.char) or p.steps[p.useStep] end
+        if p.takeStep and p.trial and p.steps then p.steps[p.takeStep] = UseStep(p.trial, true, true, p.char) or p.steps[p.takeStep] end
         p.extra = true
         if e then
             ShowSet(p, c)
