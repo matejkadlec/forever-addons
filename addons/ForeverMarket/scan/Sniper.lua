@@ -75,7 +75,7 @@ local addonName, FM = ...
 -- character's whose plan or click first changes it. sent (1.48, review round 2 of PR 73) = the units the pick was
 -- given when its at was set (a click, a follow), kept while the trace is written again within that plan, so sent less
 -- what it still has is what the sniper bought for it under that plan (the market table's FM.PickBuysLeft hands those
--- purchases out in plan order, ui/Table.lua TracedBought); an entry without it (saved before 1.48) counts as nothing.
+-- purchases out in plan order, ui/table/Tooltips.lua TracedBought); an entry without it (saved before 1.48) counts as nothing.
 --
 -- R.snipe = {
 --   list   = { key, ... }                              sniped items, in the order they were added

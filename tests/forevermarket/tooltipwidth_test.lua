@@ -1,4 +1,4 @@
--- ForeverMarket ui/Table.lua: the row tooltips' width (FRV-195).
+-- ForeverMarket ui/table/Tooltips.lua: the row tooltips' width (FRV-195).
 -- Rules:
 --   * a row tooltip gets the minimum width FM.ROW_TIP_WIDTH (340, about a third of the 1.48 tooltip of the maintainer's
 --     screenshot); its lines wrap at it
@@ -10,7 +10,7 @@
 local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua",
-    "trade/Listings.lua", "trade/Picks.lua", "ui/Table.lua" }
+    "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE }
 
 -- A tooltip that records its minimum width and its hooked OnHide
 local function Tooltip()

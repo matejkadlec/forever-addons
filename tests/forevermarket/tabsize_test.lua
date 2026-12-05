@@ -1,4 +1,4 @@
--- ForeverMarket ui/Table.lua: Tab size and Font size of the marketplace's tabs (FRV-332, Settings > Tabs > Tab buttons).
+-- ForeverMarket ui/table/Tabs.lua: Tab size and Font size of the marketplace's tabs (FRV-332, Settings > Tabs > Tab buttons).
 -- Rules:
 --   * five steps of one table, Tiny, Small, Medium (the default: the look until 1.90), Large, Giant; a tab size is the
 --     template's tab at a scale, a font size the label's pixels on the screen
@@ -19,7 +19,7 @@ local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua", "scan/Ledger.lua",
     "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/Upgrades.lua", "ui/Upgrades.lua",
-    "ui/Chart.lua", "ui/Database.lua", "ui/Table.lua" }
+    "ui/Chart.lua", "ui/Database.lua", H.MARKET_TABLE }
 
 local function Load(saved)
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)

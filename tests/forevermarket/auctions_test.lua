@@ -670,7 +670,7 @@ end)
 H.test("auctions: a sort saved before the default sort changed goes once; one saved after it stays", function()
     local FM = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua",
         "scan/Ledger.lua", "trade/Pool.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua",
-        "ui/Auctions.lua", "ui/AuctionsCancel.lua", "ui/Table.lua" })
+        "ui/Auctions.lua", "ui/AuctionsCancel.lua", H.MARKET_TABLE })
     FM.InitializeSavedData()
     local titles = {}
     for i, col in ipairs(FM.AUCTIONS_COLUMNS) do titles[i] = col.tipTitle or col.title end

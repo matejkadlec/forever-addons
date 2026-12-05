@@ -1,4 +1,4 @@
--- ForeverMarket ui/Table.lua, ui/Chart.lua: Blizzard's tabs at the bottom edge of the marketplace (FRV-25), in four
+-- ForeverMarket ui/table/Tabs.lua, ui/Chart.lua: Blizzard's tabs at the bottom edge of the marketplace (FRV-25), in four
 -- colored groups (FRV-329), each of them hideable (FRV-330).
 -- Rules:
 --   * the tabs in their order, each entry with its group: Market (Picks, Craft, Flip) | Auction House (Sell, Auctions)
@@ -30,7 +30,7 @@ local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua", "scan/Ledger.lua",
     "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/Upgrades.lua", "ui/Upgrades.lua",
-    "ui/Chart.lua", "ui/Database.lua", "ui/Table.lua" }
+    "ui/Chart.lua", "ui/Database.lua", H.MARKET_TABLE }
 
 local function Load(saved)
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
@@ -69,7 +69,7 @@ H.test("tabs: ten tabs in four groups, a new tab is one entry", function()
     local names = {}
     for i, g in ipairs(FM.TableTabGroups()) do names[i] = g.id .. "=" .. g.name end
     H.eq(table.concat(names, " "), "market=Market ah=Auction House character=Character overview=Overview", "the groups' names")
-    local src = assert(io.open("addons/ForeverMarket/ui/Table.lua", "r")):read("*a")
+    local src = H.MarketTableSource()
     H.eq(src:find('CreateFrame("Button", nil, f, "PanelTabButtonTemplate")', 1, true) ~= nil, true, "Blizzard's tab template")
     H.eq(src:find("PanelTemplates_SetNumTabs(f, #f.Tabs)", 1, true) ~= nil, true, "the tab count")
     H.eq(src:find("PanelTemplates_SetTab(f, id)", 1, true) ~= nil, true, "the tab shown is the selected one")
@@ -441,6 +441,6 @@ H.test("tabs: the selected tab keeps its group's height, lit in its group's colo
         "Craft: lit on hover only again, in white")
     H.same({ flip.Right.shown, flip.RightActive.shown, flip.Right.alpha, flip.RightHighlight.alpha, flip.MiddleHighlight.layer },
         { true, false, 1, 0.4, "ARTWORK" }, "Flip: its outer edge, its highlight at the template's 0.4, drawn all the time")
-    local src = assert(io.open("addons/ForeverMarket/ui/Table.lua", "r")):read("*a")
+    local src = H.MarketTableSource()
     H.eq(src:find("b.selectedTextY = 2", 1, true) ~= nil, true, "the selected label on the others' line (DeselectTab's 2, not -3)")
 end)

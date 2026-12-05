@@ -2092,7 +2092,7 @@ function FM.FlipLiveState(pick)
     return have >= need and "confirmed" or "gone", live, have
 end
 
--- What the buy step of a flip pick adds (ui/Table.lua's steps line): "(not confirmed yet)" until a search confirms it,
+-- What the buy step of a flip pick adds (ui/table/PicksRow.lua's steps line): "(not confirmed yet)" until a search confirms it,
 -- "(confirmed 18:52)", "" for any other pick
 function FM.FlipBuyNote(pick)
     if type(pick) ~= "table" or pick.kind ~= "flip" then return "" end

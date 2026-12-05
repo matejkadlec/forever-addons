@@ -1,4 +1,4 @@
--- ForeverMarket ui/Upgrades.lua, trade/Upgrades.lua, ui/Table.lua: the Gear view of Favorites and Ignored (FRV-207).
+-- ForeverMarket ui/Upgrades.lua, trade/Upgrades.lua, ui/table/*.lua: the Gear view of Favorites and Ignored (FRV-207).
 -- Rules:
 --   * a dropdown left of Refresh on Favorites and Ignored only: "Marketplace" (the default, the market table as before)
 --     or "Gear"; each tab keeps its own choice (settings.favoritesView, settings.ignoredView), anything else saved is
@@ -16,7 +16,7 @@ local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua", "scan/Ledger.lua",
     "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/Upgrades.lua", "ui/Upgrades.lua",
-    "ui/Table.lua" }
+    H.MARKET_TABLE }
 
 local MM = '"Classic":HUNTER2'
 local NAMES = { [MM] = "Hunter: Marksmanship" }

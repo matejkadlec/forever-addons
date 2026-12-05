@@ -1,5 +1,5 @@
 -- ForeverMarket's Database tab (FRV-77): trade/Database.lua (the rows and their numbers), ui/Database.lua (the columns,
--- filters, sort and Ctrl+Alt+click) and its branches in ui/Table.lua.
+-- filters, sort and Ctrl+Alt+click) and its branches in ui/table/.
 -- Rules:
 --   * every item ForeverMarket has data for (R.items) is one row, ignored items too; the search finds it by name
 --   * its numbers are the ones the other tabs and the item tooltip use: the cheapest price now (FM.FreshUnitPrice), the
@@ -17,7 +17,7 @@ local F = require("fixtures")
 
 local B = F.Base36
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Characters.lua", "scan/Diff.lua",
-    "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/Cost.lua", "trade/Database.lua", "ui/Database.lua", "ui/Table.lua" }
+    "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/Cost.lua", "trade/Database.lua", "ui/Database.lua", H.MARKET_TABLE }
 local CLOTH, BOLT, CHEST, RING, PEBBLE = "2592", "2997", "2470", "1980", "3000"
 local NAMES = { [CLOTH] = "Wool Cloth", [BOLT] = "Bolt of Woolen Cloth", [CHEST] = "Reinforced Leather Vest",
     [RING] = "Underworld Band", [PEBBLE] = "Shiny Pebble" }

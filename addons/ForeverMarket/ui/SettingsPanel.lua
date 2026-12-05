@@ -708,7 +708,7 @@ local function DropdownRow(g, def)
     return dd
 end
 
--- Tab size and Font size of the marketplace's tab buttons (FRV-332, ui/Table.lua): Blizzard's dropdown with the five
+-- Tab size and Font size of the marketplace's tab buttons (FRV-332, ui/table/Tabs.lua): Blizzard's dropdown with the five
 -- steps; the one in use is selected, a step that does not fit is greyed with its reason as its tooltip (the menu's
 -- buttons keep their motion scripts while disabled). A pick applies at once; a smaller tab size steps the font down
 local function TabSizeRow(g, def)
@@ -719,7 +719,7 @@ local function TabSizeRow(g, def)
     local font = def.key == "tableTabFont"
     if dd.SetupMenu then
         dd:SetupMenu(function(_, root)
-            if not FM.TableTabSizes then return end -- ui/Table.lua not loaded (the tests)
+            if not FM.TableTabSizes then return end -- ui/table/ not loaded (the tests)
             local function IsSelected(id) return (font and FM.TableTabFont() or FM.TableTabSize()) == id end
             local function SetSelected(id)
                 local changed
@@ -913,7 +913,7 @@ function BUILD.Marketplace(tab)
     EndGroup(g)
 end
 
--- One group per group of the marketplace's tab strip (ui/Table.lua, FRV-329), its header in the group's color: a checkbox
+-- One group per group of the marketplace's tab strip (ui/table/Tabs.lua, FRV-329), its header in the group's color: a checkbox
 -- for the whole group, its tabs side by side under it; every tab on by default. The saved table is tableTabs (the
 -- Settings scope covers it); Defaults turns every tab on again. Under them Tab buttons: the tabs' size and font
 -- (FRV-332, the Settings scope covers them too; Defaults: Medium and Medium)

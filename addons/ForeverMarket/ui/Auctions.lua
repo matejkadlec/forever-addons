@@ -5,8 +5,8 @@ local _, FM = ...
 -- Ledger.lua), your posts (R.posts), the events those reads logged (R.events osold / ogone / ocancel / opart), the AH's
 -- notifications that an auction sold or expired (R.events nsold / nexpired), your last visit to a mailbox (R.mailVisit)
 -- and the full views of the AH (the latest snapshot r.last of a deep scan or the Battle.net feed, a full search of the
--- item, FM.live). Like ui/Sell.lua its columns, rows, tooltip and texts are FM fields here (ui/Table.lua's main chunk is
--- at Lua 5.1's 200 locals; it has only the branches that call them). Loaded before ui/Table.lua.
+-- item, FM.live). Like ui/Sell.lua its columns, rows, tooltip and texts are FM fields here (the marketplace's files in
+-- ui/table/ have only the branches that call them). Loaded before ui/table/.
 -- Three states, each only when it is known (the maintainer's in-game test of FRV-51, 2026-12-04: no "Sold?" or
 -- "Expired?"; Blizzard's own Auctions tab is the reference):
 --   * Running (its time left): an auction the last read lists as active, or one posted after that read, while its time
@@ -48,7 +48,7 @@ local _, FM = ...
 --     units cost you: what they left your bags with when you posted them (trade/Pool.lua's out book, FM.PoolPosted),
 --     else what the units you hold cost (FM.PaidBasis, as the Sell tab); "-" without a known cost
 --   * A row's id comes from its auction (its ID, else its post or event), so a sticky window keeps its row across
---     redraws (ui/Table.lua RowId)
+--     redraws (ui/table/Tooltips.lua RowId)
 --   * Sells in (FRV-51): how long Ahead plus the auction's units take to sell at the rate the item sold lately (the
 --     units per 12h behind C/24h, FM.SellDuration), against its time left: in time or not, unknown without a rate,
 --     a view or a time left. Cancelling (the ban icons of the Cancel column, Undercut scan, Cancel undercut) is
@@ -289,7 +289,7 @@ function FM.AuctionsRows(now)
     local since = now - KEEP - LONGEST
     local Dec = FM.Dec
     local rows, ids = {}, {}
-    -- a row's id from its auction (base), so a sticky window keeps its row across redraws (ui/Table.lua RowId)
+    -- a row's id from its auction (base), so a sticky window keeps its row across redraws (ui/table/Tooltips.lua RowId)
     local function add(row, base)
         ids[base] = (ids[base] or 0) + 1
         row.id = "auc:" .. base .. ":" .. ids[base]
@@ -637,7 +637,7 @@ function FM.AuctionsRows(now)
     return out, info
 end
 
--- The rows of the tab (ui/Table.lua filters, searches and sorts them); keeps Time left counting while the tab shows
+-- The rows of the tab (ui/table/Rows.lua filters, searches and sorts them); keeps Time left counting while the tab shows
 function FM.AuctionsTabRows()
     local rows, info = FM.AuctionsRows()
     S.info = info

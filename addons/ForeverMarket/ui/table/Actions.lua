@@ -1,0 +1,326 @@
+local _, FM = ...
+
+-- What a row's clicks do: search at the AH, link in chat, snipe, the sticky tooltip and the right-click menu
+local T = FM.TableUI
+
+local type = type
+local pairs = pairs
+local tostring = tostring
+local table_sort = table.sort
+
+local INFO_COLOR, ItemLink, Name = T.INFO_COLOR, T.ItemLink, T.Name
+local Settings, CurrentTab = T.Settings, T.CurrentTab
+local RowSource, SnipeTargets, SnipeLabel, NothingLeft = T.RowSource, T.SnipeTargets, T.SnipeLabel, T.NothingLeft
+local SnipeRow, RowLines, RowId = T.SnipeRow, T.RowLines, T.RowId
+
+---------------------------------------------------------------- actions
+
+-- What a click searches at the AH: only what you would buy there (FRV-79, trade/Picks.lua FM.ShoppingList): a
+-- pick its plan's AH purchases, a craft or recipe its AH materials (never the item), a flip, a vendor resell or
+-- an item without a craft the item itself; an Upgrades or gear row (one variant of its item) with the name it shows,
+-- its random suffix too ("Engraved Pauldrons of Power"), so Auctionator's exact search finds it (FRV-271)
+local function ShoppingList(row)
+    if CurrentTab().upgrades and type(row.key) == "string" then return { { key = row.key, name = row.name } } end
+    -- a Database row (FRV-77): the item itself, whatever its best use
+    if CurrentTab().database then return FM.ShoppingList("item", row) end
+    local tab, src = RowSource(row.stepsOf or row)
+    if tab and tab.picks then return FM.ShoppingList("pick", src) end
+    if tab and (tab.crafts or tab.learn) and src.craft then return FM.ShoppingList("craft", src) end
+    return FM.ShoppingList("item", src)
+end
+
+-- Searches the keys at the AH (FRV-47, FM.SearchAH in ui/AHButton.lua): Auctionator's shopping list when Auctionator is
+-- loaded, else Blizzard's Buy list; away from the AH it says to open it. Returns how many items it searched
+local function SearchKeys(keys)
+    if not FM.ahOpen then
+        FM.Print("Open the Auction House to search it.")
+        return nil
+    end
+    local n, err = FM.SearchAH(keys)
+    if not n then FM.PrintError("Failed to search the AH: " .. tostring(err)) end
+    return n
+end
+
+local function SearchAtAH(row)
+    local keys = ShoppingList(row)
+    if FM.ahOpen and not keys[1] then
+        FM.Print("Nothing to buy on the AH for " .. Name(row.key) .. ": what it needs comes from a vendor or your bags.")
+        return
+    end
+    SearchKeys(keys)
+end
+
+-- Favorites' "Search all at the AH" (FRV-47): one search for every favorite, the items themselves (ignored ones are
+-- not searched; the name filter does not narrow it)
+local function SearchFavorites()
+    local keys = {}
+    for key, on in pairs(type(Settings().favorites) == "table" and Settings().favorites or {}) do
+        if on and not FM.IsExcluded(key) then keys[#keys + 1] = key end
+    end
+    table_sort(keys)
+    if FM.ahOpen and not keys[1] then
+        FM.Print("No favorites yet: right-click a row in any tab > Favorize this item.")
+        return
+    end
+    local n = SearchKeys(keys)
+    if n then FM.Print("Searching your favorites at the AH:", FM.FormatCount(n)) end
+end
+
+-- Right-click menu of a row: plain actions; Snipe where Shift-click snipes (also away from the AH: the items wait
+-- in the sniper), "Snipe at <price>" for an item with a Drops to watch (FRV-149); Track only where there is an NPC to
+-- go to (a vendor that sells it, a trainer or vendor that teaches it), disabled without TomTom; on a pick with an
+-- Amount input Reset amount (FRV-194, disabled while it has the plan's number); last, Show history (its own window:
+-- FRV-76's price graph, FRV-52's history)
+local function ShowRowMenu(button, row)
+    if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
+    local key = row.key
+    local targets, of, trace, status = SnipeTargets(row)
+    local gear = CurrentTab().upgrades and true or false -- an Upgrades row: one gear listing (FRV-203)
+    MenuUtil.CreateContextMenu(button, function(_, root)
+        root:CreateTitle(gear and (row.name or Name(key)) or Name(key))
+        -- at the AH: the buy window looks the listing up and buys it on your click (FRV-204); gear you own has none
+        if gear and not row.owned and not row.notListed and FM.ahOpen and FM.UpgradeBuyOpen then
+            root:CreateButton("Buy this listing", function() FM.UpgradeBuyOpen(row) end)
+        end
+        -- the Ignored list's row of a flip pick you hid (FRV-218): first, its hidden entry goes and Picks plans again
+        if row.hiddenFlip and FM.UnhideFlipPick then
+            root:CreateButton("Show this pick again", function()
+                local shown = FM.UnhideFlipPick(key)
+                FM.Print(Name(key) .. (shown and ": flip pick shown again, Picks plans with it." or ": it was not hidden any more."))
+                FM.PlanPicks()
+                FM.RefreshTable()
+            end)
+        end
+        -- a pick whose amount you set, also from its steps line (FRV-188): first, out of the plan shown and the rest
+        -- planned again; a later plan may choose it again by itself (Ignore keeps it out)
+        local setPick = CurrentTab().picks and (row.stepsOf or row) or nil
+        if setPick and setPick.amountSet and FM.RemoveSetPick then
+            root:CreateButton("Remove from Picks", function()
+                local ok, why = FM.RemoveSetPick(setPick.key)
+                if not ok then FM.PrintError("Failed to remove " .. Name(setPick.key) .. " from Picks: " .. tostring(why) .. ".") end
+            end)
+        end
+        -- an AH flip pick, also from its steps line (FRV-193): next, for a flip someone else bought first; it hides
+        -- this flip only (trade/Picks.lua FM.HideFlipPick), the item is not ignored
+        local flip = CurrentTab().picks and (row.stepsOf or row) or nil
+        if flip and flip.kind == "flip" and FM.HideFlipPick then
+            root:CreateButton("Hide this pick", function()
+                local ok, why = FM.HideFlipPick(flip)
+                if not ok then
+                    FM.PrintError("Failed to hide the pick of " .. Name(flip.key) .. ": " .. tostring(why) .. ".")
+                    return
+                end
+                FM.Print(Name(flip.key) .. ": flip pick hidden until its listings change.")
+                flip.hiddenNow = true -- BuildRows leaves it out until the new plan is shown
+                FM.PlanPicks() -- its gold goes to the next pick, as after Ignore
+                FM.RefreshTable()
+            end)
+        end
+        local favorite = FM.IsFavorite(key)
+        root:CreateButton(favorite and "Unfavorize this item" or "Favorize this item", function()
+            FM.SetFavorite(key, not favorite)
+            FM.Print(Name(key) .. (favorite and " removed from the favorites." or " added to the favorites."))
+            FM.RefreshTable()
+        end)
+        local ignored = FM.IsExcluded(key)
+        root:CreateButton(ignored and "Stop ignoring this item" or "Ignore this item", function()
+            FM.SetExcluded(key, not ignored)
+            FM.Print(ignored and (Name(key) .. " is back in the marketplace.")
+                or (Name(key) .. " ignored: hidden from the other tabs and the picks. Items > Ignored lists it."))
+            FM.PlanPicks() -- picks plan the gold again without it
+            FM.RefreshTable()
+        end)
+        if targets and FM.SnipeFromTable then
+            root:CreateButton("Snipe " .. SnipeLabel(targets), function() SnipeRow(targets, of, "add", trace) end)
+        elseif status == "bought" and FM.SnipeFromTable then
+            -- a pick with everything bought (FRV-185): nothing to send
+            local entry = root:CreateButton("Snipe: nothing left to buy", function() end)
+            if entry.SetEnabled then entry:SetEnabled(false) end
+        elseif status == "auction" and FM.SnipeFromTable then
+            -- all it buys at the AH is sold per auction (FRV-192): the sniper would refuse it
+            local entry = root:CreateButton("Snipe: sold per auction", function() end)
+            if entry.SetEnabled then entry:SetEnabled(false) end
+            if entry.SetTooltip then
+                entry:SetTooltip(function(tooltip)
+                    GameTooltip_SetTitle(tooltip, "Only stackable items (commodities) can be sniped. This one is sold per auction.")
+                end)
+            end
+        end
+        -- "Snipe at <price>" of an item with a Drops to watch, next to Snipe (FRV-149, trade/Watch.lua): that price as
+        -- the sniper's buyout; only for an item the sniper takes
+        local watchSnipe = FM.WatchSnipePrice and FM.WatchSnipePrice(key)
+        if watchSnipe then
+            root:CreateButton("Snipe at " .. FM.WatchMoney(watchSnipe), function() FM.WatchSnipe(key, watchSnipe) end)
+        end
+        -- a price watch of the item, after Snipe on every tab (FRV-145, ui/Watch.lua): its dialog
+        if FM.WatchOpen and type(key) == "string" then
+            root:CreateButton(FM.Watched(key) and "Edit price watch..." or "Watch item price...", function() FM.WatchOpen(key) end)
+        end
+        -- a Vendor flip or a vendor pick goes to its own vendor; in a place (FRV-99) only to a vendor there
+        local own = row.offer
+        local place, why
+        if gear then
+            -- gear from the AH: no vendor or trainer to walk to
+        elseif row.placeOf then
+            own = row.trackOffer
+            if own then place, why = own, "buy" end
+        else
+            place, why = FM.TrackTarget(key, own)
+        end
+        if place then
+            local who = place.npc or (why == "learn" and "the trainer" or "the vendor")
+            local track = root:CreateButton("Track " .. who .. (why == "learn" and " (learn)" or ""), function() FM.TrackVendor(key, own) end)
+            local tomtom = _G.TomTom
+            if not (tomtom and tomtom.AddWaypoint) then
+                track:SetEnabled(false)
+                if track.SetTooltip then
+                    track:SetTooltip(function(tooltip)
+                        GameTooltip_SetTitle(tooltip, "Install TomTom to enable NPC tracking")
+                    end)
+                end
+            end
+        elseif not gear and FM.RecipeOnAH and FM.RecipeOnAH(key) then
+            -- a pattern on the AH has no NPC to walk to: say where the recipe comes from instead
+            root:CreateTitle("Recipe on AH", INFO_COLOR)
+        end
+        -- a pick whose amount can be set, also from its steps line (FRV-194): the plan's number back, as emptying the
+        -- Amount input and pressing Enter does
+        local pick = CurrentTab().picks and (row.stepsOf or row) or nil
+        if pick and pick.amountEdit and FM.SetPickAmount then
+            local reset = root:CreateButton("Reset amount", function()
+                local ok, why = FM.SetPickAmount(pick.key, nil)
+                if not ok then FM.PrintError("Failed to reset the amount of " .. Name(pick.key) .. ": " .. tostring(why) .. ".") end
+            end)
+            if not pick.amountSet then
+                if reset.SetEnabled then reset:SetEnabled(false) end
+                if reset.SetTooltip then
+                    reset:SetTooltip(function(tooltip)
+                        GameTooltip_SetTitle(tooltip, "It has the plan's number already")
+                    end)
+                end
+            end
+        end
+        if FM.ShowPriceGraph then
+            root:CreateButton("Show history", function() FM.ShowPriceGraph(key) end)
+        end
+    end)
+end
+
+local function OnRowClick(button, mouseButton)
+    local row = button.row
+    if not row then return end
+    -- Alt+click: the row's tooltip as a window of its own (FRV-80), on every tab
+    if mouseButton ~= "RightButton" and IsAltKeyDown and IsAltKeyDown() then
+        local tab = CurrentTab()
+        if FM.StickyOpen then
+            GameTooltip:Hide()
+            FM.StickyOpen(RowId(tab, row), tab.id, tab.label, RowLines(tab, row))
+        end
+        return
+    end
+    -- Sell (FRV-50): a click selects the row for the post bar (at the AH its price is checked), Shift+click links it,
+    -- right-click the menu; no search, no snipe, no recipe. Auctions (FRV-136): the same, a click searches the item
+    if CurrentTab().sell or CurrentTab().auctions then
+        if mouseButton == "RightButton" then
+            GameTooltip:Hide()
+            ShowRowMenu(button, row)
+        elseif IsShiftKeyDown and IsShiftKeyDown() then
+            local link = ItemLink(row.key)
+            if link and ChatEdit_InsertLink then ChatEdit_InsertLink(link) end
+        elseif CurrentTab().auctions then
+            SearchAtAH(row)
+        elseif FM.SellSelect then
+            FM.SellSelect(row.key)
+        end
+        return
+    end
+    -- Ctrl+click: the row's recipe in its profession window, a pick's crafts in the count box (FRV-132, ui/OpenRecipe.lua);
+    -- a row without a craft you know says why
+    if mouseButton ~= "RightButton" and IsControlKeyDown and IsControlKeyDown() then
+        -- Upgrades: the item in the Dressing Room (FRV-205), no chat line
+        if CurrentTab().upgrades then
+            if FM.UpgradeTryOn then FM.UpgradeTryOn(row) end
+            return
+        end
+        if FM.CraftTarget then
+            local target, why = FM.CraftTarget(RowSource(row.stepsOf or row))
+            if target then
+                FM.OpenRecipe(target)
+            else
+                local key = (row.stepsOf or row).key
+                local name = not CurrentTab().farm and type(key) == "string" and Name(key) or nil
+                FM.PrintError("Failed to open a recipe" .. (name and (" for " .. name) or "") .. ": " .. tostring(why) .. ".")
+            end
+        end
+        return
+    end
+    if CurrentTab().farm then
+        if IsShiftKeyDown and IsShiftKeyDown() then
+            local link = ItemLink(row.key)
+            if link and ChatEdit_InsertLink then ChatEdit_InsertLink(link) end
+        elseif mouseButton ~= "RightButton" then
+            FM.FarmWaypoint(row)
+        end
+        return
+    end
+    if CurrentTab().upgrades then
+        -- a gear listing (FRV-203): never the sniper; at the AH Shift+click finds it and offers it to buy (FRV-204),
+        -- away from it links the item with its suffix in the chat
+        if mouseButton == "RightButton" then
+            GameTooltip:Hide()
+            ShowRowMenu(button, row)
+        elseif IsShiftKeyDown and IsShiftKeyDown() then
+            -- an item of the Gear view not listed (FRV-207): nothing to buy, the link goes to the chat
+            if FM.ahOpen and FM.UpgradeBuyOpen and not row.notListed then
+                GameTooltip:Hide()
+                FM.UpgradeBuyOpen(row)
+            elseif type(row.link) == "string" and ChatEdit_InsertLink then
+                ChatEdit_InsertLink(row.link)
+            end
+        else
+            SearchAtAH(row)
+        end
+        return
+    end
+    local shift = IsShiftKeyDown and IsShiftKeyDown()
+    -- AH open: Shift+click snipes what the row buys at the AH at the table's prices (a pick: all its AH purchases),
+    -- adding to what each item already snipes; Shift+right-click the same with the counts from 0 (FRV-128)
+    local targets, of, trace, status
+    if shift and FM.ahOpen and FM.SnipeFromTable then
+        targets, of, trace, status = SnipeTargets(row, mouseButton == "RightButton" and "restart" or "add")
+    end
+    -- a pick with everything bought since the plan (FRV-185): both clicks add nothing and say so
+    if status == "bought" then
+        NothingLeft(of)
+        return
+    end
+    -- all it buys at the AH is sold per auction (FRV-192): both clicks add nothing and say why
+    if status == "auction" then
+        FM.Print("Nothing to snipe for " .. Name(of.key) .. ": what it buys at the AH is sold per auction, only stackable"
+            .. " items (commodities) can be sniped. Nothing added.")
+        return
+    end
+    if mouseButton == "RightButton" then
+        GameTooltip:Hide()
+        if targets then
+            SnipeRow(targets, of, "restart", trace)
+        else
+            ShowRowMenu(button, row)
+        end
+        return
+    end
+    if shift then
+        if targets then
+            SnipeRow(targets, of, "add", trace)
+            return
+        end
+        local link = ItemLink(row.key)
+        if link and ChatEdit_InsertLink then ChatEdit_InsertLink(link) end
+        return
+    end
+    SearchAtAH(row)
+end
+FM.TableRowClick = OnRowClick -- for the tests
+
+-- Handed on to the files after this one
+T.SearchFavorites, T.OnRowClick = SearchFavorites, OnRowClick

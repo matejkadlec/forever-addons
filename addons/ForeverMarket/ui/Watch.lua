@@ -12,9 +12,9 @@ local _, FM = ...
 --   * the chat line's links (addon:ForeverMarket:..., LinkTypes.AddOn: Blizzard hands their clicks to EventRegistry's
 --     "SetItemRef"): a price opens the item's history, "Watchlist" the marketplace on Items with its Watchlist
 --   * the Watchlist of the marketplace (a tab until 1.88, a list of Items since, FRV-328, ui/Database.lua and
---     ui/Table.lua): its columns, rows, status line, footer, empty text and the tooltip's lines (its label and tip are
---     the Items dropdown's, ui/Database.lua). ui/Table.lua is at Lua 5.1's 200 locals: this file
---     gives it FM fields only. Loaded before ui/Table.lua (its TABS takes FM.WATCH_COLUMNS)
+--     ui/table/): its columns, rows, status line, footer, empty text and the tooltip's lines (its label and tip are
+--     the Items dropdown's, ui/Database.lua), as FM fields. Loaded before ui/table/ (ui/table/Tabs.lua takes
+--     FM.WATCH_COLUMNS)
 
 local type = type
 local ipairs = ipairs
@@ -630,7 +630,7 @@ FM.WATCH_COLUMNS = {
         sort = function(r) return r.rank end },
 }
 
--- The keys of every watch, as a set (ui/Table.lua makes their rows with Favorites' builder: the best use of each)
+-- The keys of every watch, as a set (ui/table/Rows.lua makes their rows with Favorites' builder: the best use of each)
 function FM.WatchSet()
     local set = {}
     local r = FM.R()
@@ -699,7 +699,7 @@ function FM.WatchEmptyText()
     return "No watch matches the search."
 end
 
--- The row tooltip's own section (ui/Table.lua passes its Header and Line)
+-- The row tooltip's own section (ui/table/Tooltips.lua passes its Header and Line)
 function FM.WatchTooltipLines(row, Header, Line)
     local w = row.watch
     if type(w) ~= "table" then return end

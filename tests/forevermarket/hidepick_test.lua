@@ -1,4 +1,4 @@
--- ForeverMarket trade/Picks.lua, ui/Table.lua: "Hide this pick" for an AH flip pick (FRV-193).
+-- ForeverMarket trade/Picks.lua, ui/table/*.lua: "Hide this pick" for an AH flip pick (FRV-193).
 -- Rules:
 --   * only a Flip pick can be hidden; the menu entry is the first one of its row (and of its steps line)
 --   * a hidden flip saves the prices it bought; the item gets no Flip pick while its flip buys only at those prices
@@ -12,7 +12,7 @@ local H = require("harness")
 local F = require("fixtures")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua",
-    "trade/Listings.lua", "trade/Picks.lua", "ui/Table.lua" }
+    "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE }
 local B = F.Base36
 local NOW_MINUTES = 400000
 local DAY = 24 * 3600

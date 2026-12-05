@@ -2,8 +2,8 @@ local _, FM = ...
 
 -- The Items tab of the marketplace ("Database" until 1.88; FRV-77, FRV-328): every item ForeverMarket has prices for,
 -- to look any of them up by name, whatever its profit. Its dropdown right of the search box shows one of your lists
--- instead (Watchlist, Favorites, Ignored: the tabs they were until 1.88; "Items' list" below). Its rows and numbers come from trade/Database.lua; ui/Table.lua has only tab.database
--- branches (its main chunk is at Lua 5.1's 200 locals), the columns, filters, texts and tooltip are here.
+-- instead (Watchlist, Favorites, Ignored: the tabs they were until 1.88; "Items' list" below). Its rows and numbers come from trade/Database.lua; ui/table/ has only tab.database
+-- branches, the columns, filters, texts and tooltip are here.
 --   * the search box, Rarities (the tab's own selection, FM.TableRarityOn("database", q)) and a Level range (the
 --     required level, 1 to 60 by default, this session only); an item whose level the client has not told yet stays
 --     listed. Ignored items are listed too, marked "(ignored)": it is a database
@@ -211,7 +211,7 @@ local function Sorted(list, levels, columns)
     return list
 end
 
--- The tab's rows (ui/Table.lua BuildRows): every item with data through Rarities and Level, sorted by levels (the
+-- The tab's rows (ui/table/Rows.lua BuildRows): every item with data through Rarities and Level, sorted by levels (the
 -- tab's sort), then those whose name holds needle (lower case, nil = all). lookup (a sticky window, FRV-80): the
 -- filters without the search, the order does not matter. found: the key a Ctrl+Alt+click found, listed whatever
 -- Rarities and Level say
@@ -308,7 +308,7 @@ end
 
 ---------------------------------------------------------------- Items' list (FRV-328)
 -- "All items" (the rows above) or one of your lists, each the tab it was until 1.88 with its columns, rows, sort,
--- search text, tooltips and right-click actions (ui/Table.lua shows its table: TAB_BY_ID.watch, .favs, .ignored).
+-- search text, tooltips and right-click actions (ui/table/Tabs.lua shows its table: TAB_BY_ID.watch, .favs, .ignored).
 -- Saved account-wide like the tab shown (settings.tableItemsList, "all" by default)
 
 local LISTS = { "all", "watch", "favs", "ignored" }
@@ -364,7 +364,7 @@ function FM.ItemsListTip(tooltip, list)
     tooltip:AddLine(tip[2], 1, 1, 1, true)
 end
 
--- The dropdown (ui/Table.lua CreateTable calls it once): a radio per list with its count and tooltip; a choice shows
+-- The dropdown (ui/table/Frame.lua CreateTable calls it once): a radio per list with its count and tooltip; a choice shows
 -- that list (FM.TableItemsListChanged: from its first row, its own search text and sort)
 function FM.ItemsListCreate(f)
     local dd = CreateFrame("DropdownButton", nil, f, "WowStyle1DropdownTemplate")
@@ -422,7 +422,7 @@ end
 
 local LEVEL_TIP = "The level the items require, from the first box to the second (1 to 60). An item whose level the game has not told yet stays listed. Enter or click elsewhere to apply; for this session."
 
--- The Level boxes (ui/Table.lua CreateTable calls it once); Rarities is the table's own dropdown
+-- The Level boxes (ui/table/Frame.lua CreateTable calls it once); Rarities is the table's own dropdown
 function FM.DatabaseCreateFilters(f)
     local w = {}
     w.label = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -460,7 +460,7 @@ function FM.DatabaseCreateFilters(f)
     FM.DatabaseShowFilters(f, false)
 end
 
--- Places them right of Rarities (ui/Table.lua LayoutFilters)
+-- Places them right of Rarities (ui/table/FilterRow.lua LayoutFilters)
 function FM.DatabaseLayoutFilters(f)
     local w = f.databaseFilters
     if not w then return end

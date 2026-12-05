@@ -1,4 +1,4 @@
--- ForeverMarket trade/Calc.lua (FM.VendorFlipRow, FM.FlipTabRows), ui/Table.lua: the Vendor tab's rows as the Flip tab's
+-- ForeverMarket trade/Calc.lua (FM.VendorFlipRow, FM.FlipTabRows), ui/table/*.lua: the Vendor tab's rows as the Flip tab's
 -- Vendor flips (FRV-327).
 -- Rules:
 --   * a vendor row with units from a vendor pick's demand rules (row.flipMax, FM.VendorFlipSizer) is a Flip row of
@@ -21,7 +21,7 @@ local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua", "scan/Ledger.lua",
     "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/Upgrades.lua", "ui/Upgrades.lua",
-    "ui/Chart.lua", "ui/Table.lua" }
+    "ui/Chart.lua", H.MARKET_TABLE }
 
 -- The maps of these tests (as places_test.lua): Kalimdor with Teldrassil, Darnassus in it, and Darkshore
 local MAPS = {

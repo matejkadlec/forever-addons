@@ -1,4 +1,4 @@
--- ForeverMarket ui/Upgrades.lua, ui/Table.lua: the marketplace's Upgrades tab (FRV-203, FRV-205). Rules:
+-- ForeverMarket ui/Upgrades.lua, ui/table/*.lua: the marketplace's Upgrades tab (FRV-203, FRV-205). Rules:
 --   * the tab sits after Farm, ten tab buttons of 84 px, 88 apart
 --   * columns Item 380, Slot 100, Lvl 50, Price 150, Upgrade 110, Cost-Benefit 142 (932 px); Price always in full
 --     coins, red above your gold; Lvl red above your level; Upgrade "30%" as Pawn rounds it, "<1%", "empty slot" (sorts
@@ -21,7 +21,7 @@ local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua", "scan/Ledger.lua",
     "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/Upgrades.lua", "ui/Upgrades.lua",
-    "ui/Table.lua" }
+    H.MARKET_TABLE }
 
 local MM, BM, SV = '"Classic":HUNTER2', '"Classic":HUNTER1', '"Classic":HUNTER3'
 local NAMES = { [MM] = "Hunter: Marksmanship", [BM] = "Hunter: Beast Mastery", [SV] = "Hunter: Survival" }
@@ -203,8 +203,10 @@ H.test("upgrades tab: after Farm in the group Character (FRV-25, FRV-329: the ta
     H.eq(ids.upgrades, ids.farm + 1, "Upgrades comes right after Farm")
     H.same({ groups.learn, groups.farm, groups.upgrades }, { "character", "character", "character" }, "Learn, Farm, Upgrades: one group")
     local toc = assert(io.open("addons/ForeverMarket/ForeverMarket.toc", "r")):read("*a")
-    local u, b, t = toc:find("ui\\Upgrades.lua", 1, true), toc:find("ui\\UpgradeBuy.lua", 1, true), toc:find("ui\\Table.lua", 1, true)
-    H.eq(u ~= nil and b ~= nil and u < b and b < t, true, "ui/Upgrades.lua, then ui/UpgradeBuy.lua, before ui/Table.lua")
+    local u, b, t = toc:find("ui\\Upgrades.lua", 1, true), toc:find("ui\\UpgradeBuy.lua", 1, true),
+        toc:find("ui\\table\\Base.lua", 1, true)
+    H.eq(u ~= nil and b ~= nil and t ~= nil and u < b and b < t, true,
+        "ui/Upgrades.lua, then ui/UpgradeBuy.lua, before the window's files (ui/table/)")
 end)
 
 H.test("upgrades tab: the columns' widths, texts and sort values; red is out of reach", function()

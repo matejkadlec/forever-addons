@@ -1,4 +1,4 @@
--- ForeverMarket trade/Sources.lua and ui/Table.lua: the reputation a recipe's pattern asks for (FRV-246).
+-- ForeverMarket trade/Sources.lua and ui/table/Tooltips.lua: the reputation a recipe's pattern asks for (FRV-246).
 -- Rules:
 --   * the requirement is the pattern's own tooltip line "Requires <faction> - <standing>" (the client's
 --     ITEM_REQ_REPUTATION), after its "Use: Teaches you how to ..." line (the lines before it are the made item's):
@@ -13,7 +13,7 @@
 local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Sources.lua", "trade/Places.lua",
-    "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "ui/Table.lua" }
+    "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE }
 
 local WARBEAR = "15091"   -- Warbear Harness: its vendor pattern's lines name Timbermaw Hold - Exalted
 local AZURE = "15092"     -- an Azure pattern on the AH: its tooltip names Kirin Tor - Friendly

@@ -1,4 +1,4 @@
--- ForeverMarket trade/Picks.lua, scan/Search.lua, ui/Table.lua: a flip pick's buy confirmed by a live AH search
+-- ForeverMarket trade/Picks.lua, scan/Search.lua, ui/table/*.lua: a flip pick's buy confirmed by a live AH search
 -- (FRV-214). Rules:
 --   * a flip pick is judged on the listings of a full AH search of its item that is newer than the snapshot it came
 --     from (FM.live, kept by the search capture); without one it is judged on the snapshot and is "not confirmed yet":
@@ -23,7 +23,7 @@ local H = require("harness")
 local F = require("fixtures")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Ledger.lua", "scan/Search.lua",
-    "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "ui/Table.lua" }
+    "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE }
 local B = F.Base36
 local NOW_MINUTES = 400000
 

@@ -1,4 +1,4 @@
--- ForeverMarket ui/Table.lua: what the marketplace offers to snipe (FRV-192).
+-- ForeverMarket ui/table/*.lua: what the marketplace offers to snipe (FRV-192).
 -- Rules:
 --   * the sniper buys stackable items (commodities) only: an item sold per auction (FM.SnipeKind "item") is never
 --     offered, in the row menu, the row tooltip's hints, Shift+click or Shift+right-click
@@ -10,7 +10,7 @@
 local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua",
-    "trade/Listings.lua", "trade/Picks.lua", "ui/Table.lua" }
+    "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE }
 
 -- The marketplace on Picks, kinds[key] = what FM.SnipeKind says of an item (default "commodity"); the sniper calls
 -- are recorded in sent

@@ -3,9 +3,9 @@ local _, FM = ...
 -- The row tooltips' shared sections (1.93, FRV-68): a craft hovered on Craft, Learn, Favorites, the Watchlist or Items
 -- and the same craft as a pick on Picks show the same sections in one order, with the same names and the same numbers:
 -- the recipe, Learn it (each its own), on Picks the plan ("One listing"), Materials per craft, Result per craft, Sell,
--- Market; then Picks adds Room on the AH and Confidence, Craft its picks status (ui/Table.lua). Flip's rows (its Vendor
+-- Market; then Picks adds Room on the AH and Confidence, Craft its picks status (ui/table/Tooltips.lua). Flip's rows (its Vendor
 -- flips too) use Sell and Market. Every builder writes into tt: GameTooltip on hover, the recorder of a sticky window
--- (ui/Table.lua RowLines). A pick hands over data for its sections (trade/Picks.lua: { "s", id } in pick.reasons,
+-- (ui/table/Tooltips.lua RowLines). A pick hands over data for its sections (trade/Picks.lua: { "s", id } in pick.reasons,
 -- pick.mats, pick.matRuns, pick.demand), the numbers come from its Craft row (pick.row) as on Craft.
 --
 -- The material lines are columns: "{n}x item", the unit price (right-aligned), the source, on Picks what the plan does.
@@ -36,7 +36,7 @@ local ICON_GAP = 4
 
 local SRC_LABEL = { vendor = "vendor", ah = "AH", last = "last seen" }
 
--- ui/Table.lua's formatting, read when a tooltip is built (it loads first)
+-- ui/table/Base.lua's formatting, read when a tooltip is built (it loads first)
 local function Money(copper, color, digits) return FM.MoneyShort(copper, color, digits) end
 local function P1g(value, approx) return FM.P1gText(value, approx) end
 local function Name(key) return FM.GetName(key) end
@@ -315,7 +315,7 @@ local function Columns(tt, lines)
         local text = Pad(l.depth * INDENT) .. icon .. Pad(ICON_GAP) .. l.name
             .. Pad(nameW - l.nameW + GAP + priceW - l.priceW) .. l.price .. Pad(GAP) .. l.src
         if l.plan then text = text .. Pad(srcW - l.srcW + GAP) .. l.plan end
-        -- no wrap: a wrapped line would break its columns; the sticky window widens to it (MarkFit, ui/Table.lua)
+        -- no wrap: a wrapped line would break its columns; the sticky window widens to it (MarkFit, ui/table/Tooltips.lua)
         tt:AddLine(text, 1, 1, 1, false)
         if tt.MarkFit then tt:MarkFit() end
         local lead = Pad(l.depth * INDENT + ICON + ICON_GAP)

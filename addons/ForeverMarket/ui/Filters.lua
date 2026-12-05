@@ -2,7 +2,7 @@ local _, FM = ...
 
 -- The filters dialog of the market table (FRV-89): one window for the filters of Picks, Craft, Flip (1.74, FRV-259),
 -- Learn and Farm (1.86, FRV-298). It shows the set of the current tab (title "Picks filters"), only the options that
--- tab has; the global set and "Use global filters" are gone since 1.78 (FRV-277). ui/Table.lua opens it with its
+-- tab has; the global set and "Use global filters" are gone since 1.78 (FRV-277). ui/table/ opens it with its
 -- "Filters" button and keeps it in step on every render (FM.FiltersDialogSync): a tab switch shows the new tab's set, a
 -- tab without filters hides it until you are back, closing the table closes it. Every change applies at once
 -- (FM.TableFiltersChanged: Picks plans again, Farm computes again). Opaque, movable, an X; Esc closes it (UISpecialFrames, like the table). It opens where it was last closed
@@ -622,8 +622,9 @@ local function Refresh(w)
     end
 end
 
--- ui/Table.lua on every render: tabId = the tab shown when it has filters (Picks, Craft, Flip, Learn, Farm), else nil. The
--- dialog is shown while the table wants it (FM.FiltersWanted: its button was clicked, not closed since) on such a tab
+-- ui/table/Render.lua on every render: tabId = the tab shown when it has filters (Picks, Craft, Flip, Learn, Farm), else
+-- nil. The dialog is shown while the table wants it (FM.FiltersWanted: its button was clicked, not closed since) on such a
+-- tab
 function FM.FiltersDialogSync(tabId)
     local wanted = tabId and FM.FiltersWanted and FM.FiltersWanted()
     if not wanted then
@@ -682,7 +683,7 @@ local function RowTip(opt)
     end
 end
 
--- The row's controls, made once with the table (ui/Table.lua CreateTable): a checkbox with its text first, or Skill
+-- The row's controls, made once with the table (ui/table/Frame.lua CreateTable): a checkbox with its text first, or Skill
 -- up's label and dropdown (a radio per color, as in the dialog)
 function FM.FilterRowCreate(f)
     rowWidgets = {}

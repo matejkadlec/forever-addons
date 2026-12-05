@@ -726,7 +726,7 @@ end)
 -- from Picks' set; the footer says when the dips are hidden
 H.test("flip tab: Exclude dip flips hides the Dip rows, the tab's own set decides", function()
     local FM, env = Load({ "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
-        "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "ui/Table.lua" })
+        "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE })
     FM.IsExcluded = function() return false end
     FM.IsFavorite = function() return false end
     local st = { u72 = 10000, buyers = 108, listed72 = 60, swing = 0.2, fresh = true, floor = 100 }
@@ -756,7 +756,7 @@ end)
 -- reach them); an item whose quality is not known yet stays; the footer says what is hidden, before the Shift hint
 H.test("table: Rarities hide a Flip row by its item's quality, a Craft row by its crafted item's, each tab its own", function()
     local FM, env = Load({ "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
-        "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "ui/Table.lua" })
+        "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE })
     FM.IsExcluded = function() return false end
     FM.IsFavorite = function() return false end
     local QUALITY = { ["811"] = 1, ["812"] = 2, ["700"] = 2, ["701"] = 1, ["900"] = 1 } -- 813: not known yet

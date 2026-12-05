@@ -807,7 +807,7 @@ function FM.EnsureFarm()
     end
 end
 
--- A Farm filter changed (ui/Table.lua, FRV-298): the pass again with the new range, elites or dungeons (once more after
+-- A Farm filter changed (ui/table/Render.lua, FRV-298): the pass again with the new range, elites or dungeons (once more after
 -- the one that runs)
 function FM.FarmFiltersChanged()
     FM.ComputeFarm()

@@ -2,8 +2,8 @@ local _, FM = ...
 
 -- Sticky row tooltips of the market table (FRV-80): Alt+click a row and its tooltip stays as a window of its own,
 -- opaque, movable, with an X and a refresh button at the top right and "as of HH:MM". One window per item (a mob
--- on Farm); Alt+click on an item that has one brings it to the front. ui/Table.lua builds the lines with the same
--- builders as its hover tooltip (FM.StickyContent) and calls FM.StickyRefresh after every refresh of its data:
+-- on Farm); Alt+click on an item that has one brings it to the front. ui/table/Tooltips.lua builds the lines with the
+-- same builders as its hover tooltip (FM.StickyContent) and calls FM.StickyRefresh after every refresh of its data:
 --   * "Auto-refresh" off (the plan is held; "Lock plan after refresh" on until 1.58): a window updates only with a new plan (Refresh here or in the table, a change
 --     of a Picks input); deep scans, feed imports, posts and auction lists leave it as it is
 --   * off: it updates after every pass, manual or automatic
@@ -17,7 +17,7 @@ local math_abs = math.abs
 local string_format = string.format
 
 local NAME = "ForeverMarketSticky"
--- content width: the row tooltip's (FRV-195, FM.ROW_TIP_WIDTH from ui/Table.lua); its lines wrap at it, one that may
+-- content width: the row tooltip's (FRV-195, FM.ROW_TIP_WIDTH from ui/table/Tooltips.lua); its lines wrap at it, one that may
 -- not wrap (a title) is cut there. 240 to 620, the widest line that did not wrap, until 1.48. A line that keeps its
 -- columns (fit: a material line, ui/RowTips.lua, FRV-68) widens the window to it, up to FIT_MAX
 local function ContentWidth()
@@ -208,7 +208,7 @@ local function CreateWindow()
     return w
 end
 
--- Alt+click on a row (ui/Table.lua): its window to the front, or a new one with these lines. Returns the window
+-- Alt+click on a row (ui/table/Actions.lua): its window to the front, or a new one with these lines. Returns the window
 function FM.StickyOpen(id, tabId, tabLabel, lines)
     if type(id) ~= "string" or type(lines) ~= "table" then return end
     local w = byId[id]

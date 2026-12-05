@@ -496,7 +496,7 @@ H.test("cancel: after a ban icon's click the rows stay where they are until the 
     Read(env, r, 30, { { 501, LEATHER, 20, 50, "a", 80000 }, { 502, CLOTH, 5, 90, "a", 70000 }, { 503, LINEN, 5, 10, "a", 60000 } })
     FM.TableTabShown = function() return "auctions" end
     local draws = 0
-    -- ui/Table.lua's FM.RefreshTable: it waits while FM.AuctionsHold says so
+    -- ui/table/Render.lua's FM.RefreshTable: it waits while FM.AuctionsHold says so
     FM.RefreshTable = function()
         if FM.AuctionsHold() then return end
         draws = draws + 1
