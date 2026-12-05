@@ -1106,18 +1106,27 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     dip is new) and the wait table of the analysis says it comes back (the chance within 2 days and the hours it
     takes, by how much of what is listed sits at the low price and whether more is listed than usual; it waits when
     that earns at least 5% more than listing now, after the risk), a learned craft is made now only when its
-    materials cost 10% or more under their usual cost (at the usual price, or the vendor's when that is lower) and the
-    upside outweighs the downside three times; then it lists later at 95% of the usual price: "make 12 > wait until
-    the price is 17s 52c (estimated 12h, 81% within 2 days; waits until 06:52 tomorrow at the latest) > list at 17s
-    52c for 8h". Without cheap materials it is no pick ("wait, craft later: the price is 24% under usual and comes
-    back in about 12h (81% within 2 days); the materials are not cheap now"); units of it you hold wait as **Stock,
+    materials cost at most 15% over their usual cost (at the usual price, or the vendor's when that is lower; 1.97,
+    FRV-346: until 1.96 only 10% or more under it) and the upside outweighs the downside three times; then it lists
+    later at 95% of the usual price: "make 12 > wait until the price is 17s 52c (estimated 10h, 84% within 2 days;
+    waits until 06:52 tomorrow at the latest) > list at 17s 52c for 8h". With dearer materials it is no pick ("wait,
+    craft later: the price is 24% under usual and comes back in about 10h (84% within 2 days); the materials cost
+    more than 15% over their usual cost now"); units of it you hold wait as **Stock,
     wait** ("wait until ... > list your 20 at 17s 52c for 8h"), also those of a vendor resell or a flip, which never
     wait themselves. The gold is tied up longer: the score counts 8 / (8 + the hours). The tooltip's **Why wait**
     shows the price now against the usual one, the units at the low price, the chance, the materials now against
     their usual cost, what listing now would earn and until when it waits: a day after the scan that last saw 95% of
     usual; then the pick is judged again at that moment's price, as Craft and sell or a held stock, and stays no pick
     while that price is under what its units cost. A recipe still to learn never waits. `tools/fm_analyze.py waits`
-    measures the wait table and the materials' 10% again on your saved variables (1.96.3, FRV-127).
+    measures the wait table and the materials threshold again on your saved variables (1.96.3, FRV-127). Its run on
+    20 days (15.11. to 05.12., 39,293 dips) set both in 1.97 (FRV-346): crafting at the dip and waiting earned more
+    than waiting to craft once the price was back also with materials at their usual cost (+5% of the usual price)
+    and up to 15% over it (+6%), and only past that did the gain fall into the noise; every cell of the wait table
+    came out 1 to 5 points likelier to be back than before (an item's under 5% at the dip price in a flood waits 8h,
+    not 3h). The wait table, back at 95% of usual within 2 days and the median hours, by the share of the listed
+    units at the dip price and a flood: an item under 5% 90%, 4h (a flood 89%, 8h), 5 to 25% 84%, 10h (81%, 15h),
+    25%+ 80%, 16h (73%, 23h); a commodity under 5% 96%, 2h (94%, 3h), 5 to 25% 92%, 5h (89%, 9h), 25%+ 83%, 13h
+    (78%, 19h).
   * The order (1.40, FRV-103): the best expected profit per gold the pick needs (`pick.rate` = score / Invest, where
     a pick needing less than a quarter of one pick's share counts as needing that quarter); "Also good" sorts the
     same way. Confidence (1.40): buyers estimated from older records behind a first batch x 0.6, little price history
@@ -1517,7 +1526,16 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     rule's chance once the item is off the Flip tab, while you hold them, the price is under the target and 48 hours
     since the plan that had the Dip pick have not passed ("Bought for a Dip pick of the plan at 14:05: ... until 14:05
     on Sunday (31h left)"; `R.dipWaits`, bought after that plan only); then, or once the price is back at the target,
-    they are ordinary stock, the Sell tab) within its gold (1.46, FRV-172, `EvaluateFlip`): when
+    they are ordinary stock, the Sell tab). **Such a Stock, wait of a Dip's units** (bought for a Dip pick, held of a
+    Dip, or held of a Buy-out the gold cannot pay for) has the Dip's own Expected (1.97, FRV-344): what you paid for
+    the units against what a Dip's listing brought once the price was back (`FLIP.BACK`, "A Dip's Expected" below),
+    or 85% of the price now when it does not come back; its Sells line says so ("once the price is back, as a Dip's
+    listing in the backtest: 98% of 95s after the cut, less 0.4 deposits per unit"). Until 1.96 it counted the share of
+    a listing made now (40% of a commodity's sells, 75% of an item's), so a commodity Dip's 4 units fell from 53s 09c
+    as a Dip pick to 12s 66c once bought, and an item's rose; now buying them changes their Expected only by what they
+    cost. Units waiting at what one more costs now, when the logs do not tell what you paid, can be no pick by that
+    count: "no expected profit: what a Dip's listing at 95s brings does not pay for the 13 (80s each)". A flip pick
+    buys within its gold (1.46, FRV-172, `EvaluateFlip`): when
     it buys fewer units than the flip row, it takes fewer whole price levels and lists under the level above those
     (its "List at", Expected profit, "Sells", Gold needed and steps line follow that buy), and when no such buy earns
     the margin it is no pick: "3 cheaper listings would stay under 1g 04s 99c: this pick can buy 1 of the 4". A

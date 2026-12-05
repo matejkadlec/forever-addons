@@ -17,9 +17,9 @@ local _, FM = ...
 --   * Expected: one 8h listing of the batch sells 75% (an item) or 40% (a commodity) of it; what does not sell loses
 --     its 8h deposit. The plan is ordered by score per gold put in (at least a quarter of one pick's share counts)
 --   * Craft and wait (WaitInfo): the price is 15%+ under its usual level, it was back at 95% of it within the last
---     24h, and the wait table says it comes back: make now only with materials 10%+ under their usual cost and list
---     later at 95% of the usual price; units you hold wait as "Stock, wait". The gold is tied up longer: the score
---     counts 8 / (8 + the hours it takes)
+--     24h, and the wait table says it comes back: make now only with materials at most 15% over their usual cost
+--     (FRV-346) and list later at 95% of the usual price; units you hold wait as "Stock, wait" (a Dip's units with the
+--     Dip's own count, FRV-344). The gold is tied up longer: the score counts 8 / (8 + the hours it takes)
 --   * one plan for a budget: "Picks [Y] Invest [X] % [ ] | [g] [s] [c] [ ] Profit [P] % [ ] | [g] [s] [c] [ ]" (1.20;
 --     1.35, FRV-95: Y = its picks at most, default 3; the budget X % of your gold, default 90 and at most 100 (90 until
 --     1.75, FRV-250), or an amount set by hand, capped at your gold unless "Allow a budget over your gold"
@@ -139,14 +139,15 @@ local FRESH_MINUTES = 24 * 60
 local TARGET = 0.95             -- list later at 95% of the usual price
 local MIN_GAIN = 0.05           -- what waiting must earn over selling now, against the risk
 local MISS_LOSS = 0.15          -- what a price that does not come back costs
-local CHEAP_MATERIALS = 0.90    -- craft now only with materials at 90% of their usual cost or less
+local CHEAP_MATERIALS = 1.15    -- craft now only with materials at most 15% over their usual cost (FRV-346)
 local MISS_PRICE = 0.85         -- the price a wait that misses sells at (of the price now)
 local UPSIDE = 3                -- the chance of the upside must outweigh the downside three times
 -- the chance the price is back within 2 days and the hours it takes: by item or commodity, the share of the listed
--- units at the dip price (under 5%, 5 to 25%, 25%+) and a flood (1.5 times the usual units listed)
+-- units at the dip price (under 5%, 5 to 25%, 25%+) and a flood (1.5 times the usual units listed); measured by
+-- tools/fm_analyze.py waits on 20 days, 15.11. to 05.12.2026 (FRV-346: 39,293 dips, Kaplan-Meier)
 local WAIT_TABLE = {
-    item = { { 0.89, 3 }, { 0.84, 3 }, { 0.81, 12 }, { 0.80, 15 }, { 0.77, 16 }, { 0.72, 22 } },
-    commodity = { { 0.95, 2 }, { 0.90, 2 }, { 0.90, 5 }, { 0.87, 11 }, { 0.81, 13 }, { 0.76, 19 } },
+    item = { { 0.90, 4 }, { 0.89, 8 }, { 0.84, 10 }, { 0.81, 15 }, { 0.80, 16 }, { 0.73, 23 } },
+    commodity = { { 0.96, 2 }, { 0.94, 3 }, { 0.92, 5 }, { 0.89, 9 }, { 0.83, 13 }, { 0.78, 19 } },
 }
 local FLOOD = 1.5
 local RATE_FLOOR = 0.25         -- the order: score per gold, a pick needing less counts as a quarter of one share
@@ -1337,12 +1338,13 @@ local function WaitStep(w)
         WhenText(w.freshUntil))
 end
 
--- Why a craft in a dip is no pick: "wait, craft later: the price is 24% under usual and comes back in about 12h (81%
--- within 2 days); the materials are not cheap now"
+-- Why a craft in a dip is no pick: "wait, craft later: the price is 24% under usual and comes back in about 10h (84%
+-- within 2 days); the materials cost more than 15% over their usual cost now"
 local function WaitLater(w, cheap)
     return string_format("wait, craft later: the price is %d%% under usual and comes back in about %dh (%d%% within 2 "
         .. "days); %s", Pct(1 - w.p / w.U), w.hours, Pct(w.P48),
-        cheap and string_format("crafting now would not pay at %s", M(w.T)) or "the materials are not cheap now")
+        cheap and string_format("crafting now would not pay at %s", M(w.T))
+            or string_format("the materials cost more than %d%% over their usual cost now", Pct(CHEAP_MATERIALS - 1)))
 end
 
 -- The tooltip section "Why wait": the price now against the usual one, the units at the low price, the chance, the
@@ -1466,14 +1468,23 @@ end
 -- its Type). Its margin is the sale against what the units cost you (FRV-134, HeldUnit: what you paid where the logs
 -- tell, else unitCost, what one more unit would cost the pick now); conf and notes are the candidate's own. w
 -- (WaitInfo, waiting pays, FRV-103): "Stock, wait", listed at the target price once the price is back; its gold is
--- tied up longer, the score counts 8 / (8 + the hours)
+-- tied up longer, the score counts 8 / (8 + the hours). The units of a Dip (w.dip: bought for a Dip pick, held of a
+-- Dip or of a Buy-out the gold cannot pay for) count their listing as the Dip's own Expected does (FRV-344)
 local function StockPick(c, row, n, heldAll, d, room, b, unitCost, conf, notes, w)
     local commodity = d.commodity
     local q = commodity and SELLS_COMMODITY or SELLS_ITEM
     local sellNet = row.sell * (1 - AH_CUT)
     local paidUnit, known = HeldUnit(row.key, n, unitCost)
     local m, expected, sold, listAt
-    if w then
+    if w and w.dip then
+        -- FM.FlipOutcome's Dip (FRV-341): with P48 each unit of its one listing brings what such listings brought once the
+        -- price was back (FLIP.BACK: a share of the target after the cut, less some deposits), else 85% of the price now
+        -- less its deposit; less what the units cost. Not the share of a listing made now (Picks' SELLS_*)
+        m = w.T * (1 - AH_CUT) - paidUnit
+        expected = FM.FlipOutcome({ kind = "dip", sell = w.T, rp = w.p, wait = { p48 = w.P48, hours = w.hours } },
+            commodity, b.dep, n, n * paidUnit)
+        listAt = w.T
+    elseif w then
         -- the price is back at T (P48), or it is not and the units sell at 85% of the price now
         m = w.T * (1 - AH_CUT) - paidUnit
         sold = q * n
@@ -1488,7 +1499,14 @@ local function StockPick(c, row, n, heldAll, d, room, b, unitCost, conf, notes, 
         return nil, UnderProfit(paidUnit) .. (known > 0 and string_format(" (your %s cost %s each: %s)", Count(n),
             M(paidUnit), HeldBasisText(n, known)) or "")
     end
-    if expected <= 0 then return nil, DepositsEat(commodity) end
+    if expected <= 0 then
+        -- a Dip's units: no share of a listing that sells is to blame (FRV-344)
+        if w and w.dip then
+            return nil, string_format("no expected profit: what a Dip's listing at %s brings does not pay for the %s (%s each)",
+                M(w.T), Count(n), M(paidUnit))
+        end
+        return nil, DepositsEat(commodity)
+    end
     local score = expected * conf * (w and LISTING_HOURS / (LISTING_HOURS + w.hours) or 1)
     if score < P.minScore then return nil, TooSmall(score, conf) end
     -- unitCost and sellShare: what one unit costs and the share of a listing that sells, for its status (FM.PickStatus)
@@ -1507,6 +1525,14 @@ local function StockPick(c, row, n, heldAll, d, room, b, unitCost, conf, notes, 
             or " for one more now") .. "|r" },
     }
     if w then WaitLines(list, row, w, nil, nil, (ListingExpected(n, sellNet - paidUnit, b.dep, commodity))) end
+    -- the Sells line: a Dip's units by what a Dip's listing brought once the price was back (FRV-344: never the share
+    -- of a listing made now, which its Expected does not count), the others by the share that sells
+    local function Sells()
+        if not (w and w.dip) then return SellsLine(list, sold, n) end
+        local back = FM.FLIP.BACK[commodity and "commodity" or "item"]
+        list[#list + 1] = { "l", "Sells", string_format("once the price is back, as a Dip's listing in the backtest: "
+            .. "%d%% of %s after the cut, less %s deposits per unit", Pct(back.yield), M(w.T), tostring(back.deposits)) }
+    end
     pick.demand = { perDay = d.perDay, estimated = d.source == "estimated" or nil, sold72 = b.own.sold72 }
     if c.kind == "flip" then
         -- units of a flip keep the flip's own layout (its row is the Flip tab's)
@@ -1517,13 +1543,13 @@ local function StockPick(c, row, n, heldAll, d, room, b, unitCost, conf, notes, 
         if b.own.sold72 > 0 then list[#list + 1] = { "l", "Your sales", string_format("%s in 3 days", Units(b.own.sold72)) } end
         list[#list + 1] = { "l", "Listed by others", Count(row.qty - (row.own or 0)) }
         if b.listed > 0 then list[#list + 1] = { "l", "Yours listed", Count(b.listed) } end
-        SellsLine(list, sold, n)
+        Sells()
     else
         -- Sell and Market as on the Craft tab and the Vendor flips (FRV-68, ui/RowTips.lua)
         list[#list + 1] = { "s", "sell" }
         SellAtLeastNote(list, row.key, n, paidUnit, known, listAt)
         list[#list + 1] = { "s", "market" }
-        SellsLine(list, sold, n)
+        Sells()
     end
     RoomLines(list, row, room, b, "list", n)
     list[#list + 1] = { "h", "Confidence" }
@@ -1535,7 +1561,8 @@ end
 
 -- A craft (learned, or learn = the recipe price goes into the plan, or level = info only). Units of it you hold are
 -- the pick's own: it makes only the rest of the batch and lists them all. A learned craft in a dip of its price is
--- "Craft and wait" (kind wait) when its materials are cheap now, else no pick; units you hold of it are "Stock, wait"
+-- "Craft and wait" (kind wait) when its materials cost at most 15% over their usual cost now (CHEAP_MATERIALS), else no
+-- pick; units you hold of it are "Stock, wait"
 local function EvaluateCraft(c)
     local row = c.row
     local makes = row.craft.makes or 1
@@ -1658,7 +1685,8 @@ local function EvaluateCraft(c)
     local conf = Confidence(row, d, b, saturation, notes, plan.trial) * toolConf
     local m, expected, sold, pessProfit, pessSell, costUsual, evu
     if waiting then
-        -- craft now only with cheap materials, and only when the upside outweighs the downside three times
+        -- craft now only with materials at most 15% over their usual cost (FRV-346: crafting at the dip earned more than
+        -- waiting up to there), and only when the upside outweighs the downside three times
         costUsual = CostUsual(row)
         local cheap = costPerItem <= CHEAP_MATERIALS * costUsual
         local up = waiting.T * (1 - AH_CUT) - costPerItem
@@ -2268,7 +2296,8 @@ local function EvaluateFlip(c)
     end
     -- an amount you set for this pick in the table (FRV-154, FRV-188: P.want, what it still buys of your number): it
     -- buys up to that many, whatever the market's mood, its share of the gold and your minimum profit say; the flip
-    -- rule still holds (whole price levels listed under what stays; a dip's margin)
+    -- rule's prices still hold (whole price levels listed under what stays; a dip's margin; a commodity's shallow dip
+    -- its units up to 82% of usual, FLIP.SHALLOW_BUY, while your number passes its day and 5g gates: FRV-340)
     local want = P.want[row.key]
     if Yours(row.key) > 0 and not want then return nil, "you list it yourself" end
     local d = Demand(row.key)

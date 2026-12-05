@@ -2278,8 +2278,11 @@ def cmd_flips(m, args):
             if kind == 'buyout' and not c:
                 t.append(['Buy-out, thin market', 'items'] + _flip_cell([r for r in rows if r.get('thin')],
                                                                         len(moments)))
-    # the shallow Dips among the commodities' (FRV-319: over 75% of usual), the numbers of their tooltip's backtest line
+    # the shallow Dips among the commodities' (FRV-319: over 75% of usual), the numbers of their tooltip's backtest line,
+    # and the others (FRV-340): the line of an ordinary commodity Dip's tooltip (FLIP.BACKTEST.dip.commodity)
     t.append(['  shallow', 'commodities'] + _flip_cell([r for r in rows if r.get('shallow')], len(moments)))
+    t.append(['  not shallow', 'commodities'] + _flip_cell(
+        [r for r in rows if r['kind'] == 'dip' and r['c'] and not r.get('shallow')], len(moments)))
     for c in (False, True):
         t.append(['all', 'commodities' if c else 'items'] + _flip_cell([r for r in rows if r['c'] == c], len(moments)))
     t.append(['all', ''] + _flip_cell(rows, len(moments)))
@@ -2298,6 +2301,7 @@ def cmd_flips(m, args):
     t = [['Dip', 'commodities' if c else 'items'] + _flip_cell([r for r in dips if r['c'] == c], span)
          for c in (False, True)]
     t.append(['  shallow', 'commodities'] + _flip_cell([r for r in dips if r.get('shallow')], span))
+    t.append(['  not shallow', 'commodities'] + _flip_cell([r for r in dips if r['c'] and not r.get('shallow')], span))
     _say('\nThe Dip on the hourly records (their ladders estimated from the record stats: more rows, no depth; one dip '
          'of an item at a time, followed with 56h of records after it)')
     table(t, ['strategy', 'kind', 'rows', 'a day'] + FLIP_CELL_HEAD)
