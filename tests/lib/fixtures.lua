@@ -163,7 +163,7 @@ end
 -- commodity / fresh / any 1 -> true and 0 -> false
 function F.FlipCases(path)
     local cases, case = {}, nil
-    local flags = { commodity = true, fresh = true, any = true }
+    local flags = { commodity = true, fresh = true, any = true, thin = true }
     local function Values(words, first)
         local out = {}
         for i = first, #words do

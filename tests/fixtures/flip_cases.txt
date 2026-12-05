@@ -407,3 +407,96 @@ case item_dip_at_the_margin
 ladder 7500x13
 st commodity=0 u72=10000 u8d=none buyers=30 listed72=13 swing=0.3 fresh=1 dep8=none
 expect kind=dip units=5 top=7500 cost=37500 sell=9500 chance=0.95 hours=4 expected=-1045 worst=-10544 depth=8
+
+# ---------------------------------------------------------------- a thin market's Buy-out (FRV-336)
+# An item with a usual price of 1g and 5 buyers a day (3 to under 10: a thin market): one listing is 1 unit, a Buy-out
+# two at most. One unit at 30s, nothing else: the Dip's gates pass (the robust price is that unit, 30% of usual), and
+# a thin market's Buy-out takes it (at most 40% of usual, 5g in all), listed at the target 95s with nothing of others
+# left. Its listing sells 60% in 8h (THIN_SELLS): 0.60 x 90s 25c + 0.40 x (0.85 x 90s 25c - the deposit 6s 65c) - 30s
+# = 52s 17.5c expected; worst 70s 06.25c - 30s = 40s 06.25c
+case thin_buyout
+ladder 3000x1
+st commodity=0 u72=10000 u8d=none buyers=5 listed72=2 swing=0.3 fresh=1 dep8=none
+expect kind=buyout units=1 top=3000 cost=3000 sell=9500 chance=0.6 hours=0 expected=5218 worst=4006 thin=1
+
+# the line itself: a unit at exactly 40% of usual is bought (90s 25c x 0.60 + 28s 02.5c - 40s = 42s 17.5c)
+case thin_buyout_at_40
+ladder 4000x1
+st commodity=0 u72=10000 u8d=none buyers=5 listed72=2 swing=0.3 fresh=1 dep8=none
+expect kind=buyout units=1 top=4000 cost=4000 sell=9500 chance=0.6 expected=4218 worst=3006 thin=1
+
+# two units, the second over one listing at half the list price: 20s and 25s; 20s alone would list under the 25s that
+# stays (24s 99c) without the margin, so both are bought and listed at 95s: 82s 17.5c for the first listing's unit +
+# (0.5 x 90s 25c - 6s 65c) - 45s = 75s 65c expected; worst 70s 06.25c + 38s 47.5c - 45s = 63s 53.75c
+case thin_buyout_two_units
+ladder 2000x1 2500x1
+st commodity=0 u72=10000 u8d=none buyers=5 listed72=2 swing=0.3 fresh=1 dep8=none
+expect kind=buyout units=2 top=2500 cost=4500 sell=9500 chance=0.6 expected=7565 worst=6354 thin=1
+
+# under 3 buyers a day: none
+case thin_under_3_buyers
+ladder 3000x1
+st commodity=0 u72=10000 u8d=none buyers=2.5 listed72=2 swing=0.3 fresh=1 dep8=none
+none too few buyers
+
+# a unit over 40% of usual: none, no Dip either
+case thin_unit_over_40
+ladder 4100x1
+st commodity=0 u72=10000 u8d=none buyers=5 listed72=2 swing=0.3 fresh=1 dep8=none
+none a thin market: no unit at 40% of the usual price or under
+
+# a buy over 5g: an item at 20g, its one unit at 6g (30% of usual)
+case thin_buy_over_5g
+ladder 60000x1
+st commodity=0 u72=200000 u8d=none buyers=5 listed72=2 swing=0.3 fresh=1 dep8=none
+none a thin market: a buy over 5g
+
+# the 5g stop the buy at the first unit: an item at 20g, 3g bought (the 4g one would make 7g), listed 1c under the 4g
+# that stays (no wall of the real market above it: at most the target). After the cut 3g 79s 99.05c: 0.60 x it + 0.40
+# x (0.85 x it - the deposit 27s 99.93c) - 3g = 45s 99.13c expected
+case thin_buyout_stops_at_5g
+ladder 30000x1 40000x1
+st commodity=0 u72=200000 u8d=none buyers=5 listed72=2 swing=0.3 fresh=1 dep8=none
+expect kind=buyout units=1 top=30000 cost=30000 sell=39999 chance=0.6 expected=4599 thin=1
+
+# the price swings: the SWING gate of the Dip holds for it (0.6 or more, or not known)
+case thin_swing
+ladder 3000x1
+st commodity=0 u72=10000 u8d=none buyers=5 listed72=2 swing=0.6 fresh=1 dep8=none
+none the price swings too much for a usual price
+
+case thin_swing_unknown
+ladder 3000x1
+st commodity=0 u72=10000 u8d=none buyers=5 listed72=2 swing=none fresh=1 dep8=none
+none the price swings too much for a usual price
+
+# more cheap units than two listings sell: no Buy-out, and no Dip in a thin market
+case thin_three_units
+ladder 3000x3
+st commodity=0 u72=10000 u8d=none buyers=5 listed72=3 swing=0.3 fresh=1 dep8=none
+none a thin market: more cheap units than two listings sell
+
+# no Underpriced flip either: 50s under a wall of 5 at 90s is one at 12 buyers a day, but the market is not under its
+# usual price (the robust price 90s), so a thin market has nothing
+case thin_no_underpriced
+ladder 5000x1 9000x5
+st commodity=0 u72=10000 u8d=none buyers=5 listed72=6 swing=0.3 fresh=1 dep8=none
+none a thin market: a Buy-out only, of a market at 75% of its usual price or under
+
+case underpriced_at_12_buyers
+ladder 5000x1 9000x5
+st commodity=0 u72=10000 u8d=none buyers=12 listed72=6 swing=0.3 fresh=1 dep8=none
+expect kind=under units=1 top=5000 sell=8999 wall=9000
+
+# an amount you set (FRV-188) passes the buyers gate and keeps every strategy: the same Underpriced flip at 5 buyers
+case thin_set_amount
+ladder 5000x1 9000x5
+st commodity=0 u72=10000 u8d=none buyers=5 listed72=6 swing=0.3 fresh=1 dep8=none
+lim maxUnits=1 any=1
+expect kind=under units=1 top=5000 sell=8999 expected=3071 worst=1637
+
+# a commodity with 5 buyers a day is no thin market: too few buyers
+case thin_is_an_items
+ladder 3000x1
+st commodity=1 u72=10000 u8d=none buyers=5 listed72=2 swing=0.3 fresh=1 dep8=none
+none too few buyers

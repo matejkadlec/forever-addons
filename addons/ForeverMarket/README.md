@@ -1016,7 +1016,10 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     is on its way until the next look, and a mail taken out leaves the reading while its units enter your bags. The
     plan uses your bags first, then the bank, then the mail; a material the plan uses only from your mail is a pickup
     step, "take 90 Warbear Leather from the mailbox" after the use step and before the buy step, never bought again;
-    one partly in your bags reads "use 216 Rugged Leather from your bags, bank and mailbox"; the tooltip's material
+    one partly in your bags reads "use 216 Rugged Leather from your bags, bank and mailbox"; a later pick's units come
+    after those the picks before it use (1.96, FRV-337: with 50 Heavy Leather in your bags and 90 in your mail, pick
+    #1 uses the 50 and pick #2 takes its 90 from the mailbox; until 1.95 pick #2 read "use 90 Heavy Leather from your
+    bags and mailbox", the material line and the note of a pick out of scope the same); the tooltip's material
     line names the mailbox on its own ("126 from your bags, 90 in your mailbox"), and "You hold" says where the pick's
     own units are ("5 in your mailbox"). A change of your mail (a look that finds other mail, a purchase on its way) is
     a change of what you hold (`FM.stockVersion`, below), seen at the next look at your bags or mailbox; your pools
@@ -1383,7 +1386,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     listed inside those last minutes or hours count in full. A post and a newly read auction list make the table
     plan again within 15 seconds while it is open (its 15 s tick, 1.20.3; before, only the next time it was
     opened), or when it is opened next (`FM.listingsVersion`, `FM.EnsureTrade`; nothing plans while nothing
-    changed; a change of your bags or bank the same way, at once, 1.35, `FM.stockVersion`): until 1.19 the plan stayed as
+    changed; a change of your bags, bank or mail the same way, at once, 1.35 and FRV-309, `FM.stockVersion`): until 1.19 the plan stayed as
     it was computed for the latest scan, so what you listed after that scan did not change it before the next scan
     or `/reload`. What sold after the snapshot is not known and still counts until its time runs out. The tooltip
     says how the number is known ("6 in your auction lists, 4 posted since; last seen 3h ago", "4 of the 10 you
@@ -1401,13 +1404,13 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     unchecked. Unchecked, Picks keeps its plan while you buy, craft and post it: only the
     Refresh button, a change of a Picks input (below, also Ignore / Stop ignoring an item and `/fm exclude`) and the
     first view of Picks (or Learn, whose green arrows come from the plan) in a session make a new plan
-    (`FM.PlanPicks`). Deep scans, feed imports, posts, newly read auction lists, changes of your bags or bank, opening
+    (`FM.PlanPicks`). Deep scans, feed imports, posts, newly read auction lists, changes of your bags, bank or mail, opening
     the table and its 15 s tick compute the other tabs again and keep the plan (`FM.ComputeTrade` copies the `pick*`
     fields of the plan shown; `FM.EnsureTrade` no longer computes for a post, an auction list or a change of your
     stock). The summary line keeps the gold and budget the plan was made with and its time, "Gold: 17g 73s  ·  Budget:
     90% of your gold = 15g 95s: ..." (`pickGold`, `pickFunds`, `pickAt`; the time is in the line's tooltip, "Planned at
     14:05: ...", and until 1.58 also in the line as "(locked 14:05)"); Refresh's tooltip says what
-    came since ("A newer snapshot, 2 posts and a change in your bags or bank since the plan", `pickT`, `pickListings`,
+    came since ("A newer snapshot, 2 posts and a change in your bags, bank or mail since the plan", `pickT`, `pickListings`,
     `pickStock`). The plan
     is not saved: after a `/reload` or a login the first view plans once. Checked: Picks plans again by itself as in
     1.20.3, and checking it plans at once (keeping what you crafted of its picks, below). An amount you set makes the
@@ -1437,7 +1440,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     add to the plan; the room, the gold share and the batch size were about the target, so the batch does not grow or
     shrink by them (the gold share still caps what the rest buys). Once the target is made the pick lists what you hold
     of it (a Stock pick, its make step "made 51" first); with nothing left to list it is gone ("the 51 of its plan are
-    made, none left in your bags or bank to list"). A plan you ask for (Refresh, a change of a Picks input) starts new
+    made, none left in your bags, bank or mail to list"). A plan you ask for (Refresh, a change of a Picks input) starts new
     targets: what you crafted is then units you hold. Checking Auto-refresh keeps the progress. Not counted: crafts of
     another item, of another character, and of a batch started before the plan. Until 1.44 a plan made again after
     crafting counted the crafted units as yours and made the full number again (Hillman's Cloak: "make 51 > list 71 ...
@@ -1650,7 +1653,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     While "Exclude vendor flips" is on in Picks' filters, both stay visible but are
     greyed out and disabled, and their tooltip says why
 * **Flip** (1.73, FRV-135; until 1.10 "AH resell"; the Buy-out and the Dip's depth 1.79, FRV-279; the Dip of an item
-  over 5g and a commodity's shallow Dip 1.92, FRV-310, FRV-311, FRV-319): the flips of
+  over 5g and a commodity's shallow Dip 1.92, FRV-310, FRV-311, FRV-319; a thin market's Buy-out 1.96, FRV-336): the
+  flips of
   **the flip rule** (`FM.FlipRule` in `trade/Calc.lua`, one rule for this tab and for Flip picks), measured and
   backtested on the saved data in FRV-137, FRV-274 and FRV-308: the Confluence page [ForeverMarket Flip: the
   strategies and the rule (Underpriced, Buy-out, Dip), with the
@@ -1684,6 +1688,22 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     margin, the k of the highest Expected wins. A pick buys the Buy-out of the most Expected its gold pays for (fewer
     whole levels, listed under the next one, so nothing of others stays under it either); when none fits it is no pick,
     and no Dip takes its place. Backtest: 32 rows, items +55% (strict +43%), commodities +33% (+34%)
+    **A thin market's Buy-out** (1.96, FRV-336, measured in FRV-313): an item (not a commodity) with 3 to under 10
+    buyers a day (`FLIP.THIN_BUYERS` to `FLIP.MIN_BUYERS`), too few for any flip until then, gets the Buy-out alone,
+    never Underpriced or a Dip. It takes a price level only while its unit costs at most 40% of the usual price
+    (`FLIP.THIN_TOP`), and the whole buy costs 5g at most (`FLIP.THIN_GOLD`, on top of the pick's own limits); every
+    other gate of the Buy-out stays (the Dip's gates, the margin and 1s, fresh prices, two listings: under 10 buyers
+    a listing is one unit, so it buys two at most). Its Expected and the Sells cell count 60% of the listing sold
+    (`FLIP.THIN_SELLS`, not 75%). Else it is no flip, with why: "a thin market: no unit at 40% of the usual price or
+    under", "a thin market: a buy over 5g", "a thin market: more cheap units than two listings sell", "a thin
+    market: a Buy-out only, of a market at 75% of its usual price or under". FRV-313's backtest (the strict count):
+    20 buy-outs on the full ladders, +219% on the gold, every one with a gain; under 3 buyers a day they lost or the
+    halves of the days disagreed, the band from 40 to 50% of usual earned 12% on the ladders and lost by the lower
+    bound, and without the 5g the dear ones lost it all (-28% on 229g). The row tooltip says "Thin market: 5 buyers a
+    day, bought at most at 40% of the usual price and for 5g at most." and has that backtest line; an amount you set
+    in Picks plans such an item as before, every strategy and no thin limit. `fm_analyze.py flips` reports these
+    rows apart ("Buy-out, thin market") with a table of their variants (40% against 30, 50 and 60%, 5g against 1g, 10g
+    and any gold, 3 buyers against 2, 4 and 5, the swing gate off)
   * **Dip**: the whole market is under its usual price: the robust price now (where 2% of the units listed, at least
     2, are reached) at most 75% of usual, above that within the last day (else it is a new price, not a dip), fewer
     than 1.5 times the usual units listed (else a flood) and a price that holds (the 72h robust prices' p90 - p10 under
@@ -1733,9 +1753,10 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     the cheapest when 2% of the listed, at least 2, are within 5% of it, else 1.1 x it with them within 20%, else 1.2 x
     it plus 0.3 of how far the median is above that; never under the cheapest of others in a record with yours). The
     buy earns 20% after the 5% cut on the dearest unit bought (buy <= list x 0.95 / 1.20) and 1s in all; the item needs
-    10 buyers a day (a commodity 100; Picks' buyers, `FM.Buyers`), others list at most 2 days of them, and one listing
+    10 buyers a day (3 for a thin market's Buy-out, above; a commodity 100; Picks' buyers, `FM.Buyers`), others list
+    at most 2 days of them, and one listing
     is half the buyers of 8h (a commodity 6%). Expected (`FM.FlipOutcome`): 75% of one listing's units sell (40% of a
-    commodity's), the rest later at 85% with the 8h deposit lost; every unit beyond one listing (a Buy-out of two, units
+    commodity's, 60% in a thin market's Buy-out), the rest later at 85% with the 8h deposit lost; every unit beyond one listing (a Buy-out of two, units
     you hold) counts at half the list price less its deposit (FRV-279: a buy over one batch sold 40% within 24h).
     **A Dip's Expected** (1.95, FRV-341, measured in FRV-339) has two cases. With the chance of its depth that the
     price is back within 2 days (`FLIP.WAIT`'s P48), a unit of its one listing brings `FLIP.BACK`'s yield of the

@@ -2833,6 +2833,26 @@ H.test("picks: a material an earlier pick uses says what that pick takes of your
         "pick #2 says where yours went")
 end)
 
+-- FRV-337: a later pick's units come after those the earlier picks use (bags, then bank, then mail): 50 Heavy Leather in
+-- your bags and 90 in your mail, pick #1 uses the 50, pick #2 takes its 90 from the mailbox
+H.test("picks: a later pick's units come after those an earlier pick uses, its pickup from the mailbox", function()
+    local FM, env, r = Setup({ ["130"] = 27, ["133"] = 27 })
+    FM_Money = FM.FormatMoney
+    r.names["990"] = "Heavy Leather"
+    Own(FM, { ["990"] = { 50, 50, 50, 50 } }) -- all 50 in your bags
+    InMail(FM, { ["990"] = 90 })
+    local first = Craft("133", 20, 1, 50000) -- sells at 5g: pick #1, room for 5 crafts (50 Heavy Leather)
+    first.parts = { { key = "990", n = 10, unit = 100, src = "ah" } }
+    local picks = Compute(FM, env, { crafts = { first, LeatherCraft("130") } }, Leather())
+    H.eq(picks["133"].rank, 1, "the dearer craft is pick #1")
+    H.eq(picks["133"].steps[1], "use 50 Heavy Leather from your bags", "pick #1 uses your bags' 50")
+    H.eq(picks["130"].rank, 2, "pick #2")
+    H.eq(picks["130"].steps[1], "take 90 Heavy Leather from the mailbox", "pick #2 takes the mail's 90, not the bags' 50 again")
+    H.eq(StepStarting(picks["130"], "use "), nil, "no use step: none of its units are in your bags")
+    H.eq(MaterialLine(FM, picks["130"], "990"), "from the mailbox 90 (of your 140, pick #1 uses 50), buy 30 up to "
+        .. Coins(100), "the tooltip names the mailbox too")
+end)
+
 -- Rule (FRV-67): a pick carries On AH (yours), C/8h and C/24h of the market row it was made from
 H.test("picks: a pick has the market numbers of its row for On AH, C/8h and C/24h", function()
     local FM, env = Setup({ ["100"] = 27 })

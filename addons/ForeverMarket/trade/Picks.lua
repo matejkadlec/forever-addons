@@ -658,34 +658,49 @@ end
 -- mail, then your other characters, the one that holds the most first; sellable: of the units that can go to the AH.
 -- Also how many of the n wait in your mail, true when all of them are a pickup (in your mail or on other characters),
 -- how many are on other characters, those characters' names ("Bankalt and Miner") and where the pickup is ("the
--- mailbox", "Bankalt", "the mailbox and Bankalt")
-local function StockWhere(n, key, sellable)
+-- mailbox", "Bankalt", "the mailbox and Bankalt").
+-- after: the n units come after those the plan's picks take of your units (P.taken), in the same order (FRV-337: 50
+-- Heavy Leather in your bags and 90 in your mail, pick #1 uses the 50, pick #2 takes its 90 from the mailbox); true:
+-- after every pick of the plan so far (a pick judged now), a number: after the picks before that rank
+local function StockWhere(n, key, sellable, after)
     local o = OwnedOf(key)
     local all = (sellable and o[2] or o[1]) or 0
     local others = (sellable and o[8] or o[7]) or 0
     local own = math_max(0, all - others) -- yours: bags, bank and mail
-    local fromOthers = math_min(others, math_max(0, n - own))
     local bags = sellable and o[3] or o[4]
-    local inMail = (sellable and o[6] or o[5]) or 0
-    local mail = math_min(inMail, math_max(0, n - fromOthers - math_max(0, own - inMail)))
-    local rest = n - mail - fromOthers -- in your bags and bank
+    local inMail = math_min(own, (sellable and o[6] or o[5]) or 0)
+    local skip = 0
+    if after then
+        for _, t in ipairs(P.taken[key] or EMPTY) do
+            if after == true or t.rank < after then skip = skip + t.n end
+        end
+        skip = math_min(skip, all)
+    end
+    -- of the units skip + 1 .. skip + n, those from first + 1 to last (bags and bank, then mail, then the others)
+    local function Of(first, last) return math_max(0, math_min(last, skip + n) - math_max(first, skip)) end
+    local outside = own - inMail -- in your bags and bank
+    local mail = Of(outside, own)
+    local fromOthers = Of(own, all)
+    local rest = n - mail - fromOthers -- in your bags and bank (also units over what you hold)
     local places = {}
     if type(bags) ~= "number" then
         -- nothing tells the bags from the bank
         if rest > 0 then places[1], places[2] = "bags", "bank" end
     else
-        local fromBags = math_min(rest, math_max(0, bags))
+        local fromBags = math_min(rest, Of(0, math_min(math_max(0, bags), outside)))
         if fromBags > 0 then places[#places + 1] = "bags" end
         if rest - fromBags > 0 then places[#places + 1] = "bank" end
     end
     if mail > 0 then places[#places + 1] = "mailbox" end
     if not places[1] and fromOthers <= 0 then places[1], places[2] = "bags", "bank" end
     local ownPlaces = #places
-    -- the characters the rest comes from, the most first
-    local names, left = {}, fromOthers
+    -- the characters the rest comes from, the most first (past the units skipped)
+    local names, left, pass = {}, fromOthers, math_max(0, skip - own)
     for _, c in ipairs(o[9] or EMPTY) do
         if left <= 0 then break end
         local has = (sellable and c.free or c.all) or 0
+        local skipped = math_min(pass, has)
+        pass, has = pass - skipped, has - skipped
         if has > 0 then
             names[#names + 1] = c.name or c.char
             left = left - has
@@ -734,12 +749,13 @@ end
 -- mailbox" (the tooltip's material lines name each). take: the pickup step instead (FRV-309), of the materials whose
 -- units wait only in your mail (in the mailbox, or bought on the AH and on their way) or on your other characters
 -- (FRV-11): "take 90 Warbear Leather from the mailbox (+1 more)", "take 20 Light Leather from Bankalt", where the
--- plan would otherwise buy them again. marked: a pick out of scope, judged before the plan took your units (FRV-133):
--- " (used by pick #2)" when the plan's picks leave fewer of them than it uses
+-- plan would otherwise buy them again; a plan pick's units come after those the picks before it use (FRV-337).
+-- marked: a pick out of scope, judged before the plan took your units (FRV-133): " (used by pick #2)" when the plan's
+-- picks leave fewer of them than it uses
 local function UseStep(trial, marked, take)
     local list = {}
     for _, e in ipairs(FromStock(trial)) do
-        local where, _, pickupOnly, _, _, pickup = StockWhere(e.n, e.key)
+        local where, _, pickupOnly, _, _, pickup = StockWhere(e.n, e.key, nil, not marked)
         if (not pickupOnly) == (not take) then
             e.where = take and pickup or where
             list[#list + 1] = e
@@ -1066,9 +1082,10 @@ local function MaterialPlan(row, trial)
         local fromStock = (trial.stock[key] or 0) - (trial.fromMade[key] or 0)
         if fromStock > 0 then
             -- what waits in your mail on its own (FRV-309) and what is on your other characters, by their names (FRV-11)
-            local _, mail, _, onChars, chars = StockWhere(fromStock, key)
+            -- (after the units the picks before it use, FRV-337)
+            local _, mail, _, onChars, chars = StockWhere(fromStock, key, nil, true)
             local rest = fromStock - mail - onChars
-            if rest > 0 then e.stock, e.where = rest, (StockWhere(rest, key)):gsub("^your ", "") end
+            if rest > 0 then e.stock, e.where = rest, (StockWhere(rest, key, nil, true)):gsub("^your ", "") end
             if mail > 0 then e.mail = mail end
             if onChars > 0 then e.chars, e.charNames = onChars, chars end
         end
@@ -1597,7 +1614,7 @@ local function EvaluateCraft(c)
     local function OnlyHeld(why)
         if held <= 0 then
             if carry and crafted >= carry.target then
-                return nil, string_format("the %s of its plan are made, none left in your bags or bank to list", Count(carry.target))
+                return nil, string_format("the %s of its plan are made, none left in your bags, bank or mail to list", Count(carry.target))
             end
             return nil, why
         end
@@ -2447,6 +2464,7 @@ local function EvaluateFlip(c)
     pick.buys = AHBuys(trial)
     local overOne = items > (f.batch or items)
     local strategy = (dip and "  the price is under usual and comes back")
+        or (buyout and f.thin and "  a thin market: its units at 40% of usual or under, listed now")
         or (buyout and "  the price is under usual: every unit under your price, listed now")
         or "  cheap listings under the price that stays"
     pick.reasons = {
@@ -3017,7 +3035,7 @@ local function TakesText(pick, key)
     local fromStock = (trial.stock[key] or 0) - (trial.fromMade[key] or 0)
     local used = trial.used[key] or 0
     local name = Name(key)
-    local where = fromStock > 0 and (StockWhere(fromStock, key))
+    local where = fromStock > 0 and (StockWhere(fromStock, key, nil, pick.rank))
     if fromStock > 0 and used > 0 then
         return string_format("%s %s from %s and %s on the AH up to %s", Count(fromStock), name, where, Count(used), M(trial.top[key]))
     elseif fromStock > 0 then

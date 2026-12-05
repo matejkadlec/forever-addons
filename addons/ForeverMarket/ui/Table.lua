@@ -341,7 +341,7 @@ local FLIP_COLUMNS = {
         width = 144, text = function(r)
             return Money(r.sell) .. GREY .. (r.kind == "dip" and string_format("  wait ~%dh", r.hours or 0) or "  now, 8h") .. "|r"
         end, sort = function(r) return r.sell end },
-    { title = "Sells", tip = "Sells: the chance it sells in that time: a listing sells about 75% of an item's units in 8h (40% of a commodity's), a Buy-out over one listing that share of one listing; a Dip, how often the price was back within a day in the backtest.",
+    { title = "Sells", tip = "Sells: the chance it sells in that time: a listing sells about 75% of an item's units in 8h (40% of a commodity's, 60% in a thin market), a Buy-out over one listing that share of one listing; a Dip, how often the price was back within a day in the backtest.",
         width = 110, text = function(r)
             if r.kind == "dip" then return string_format("%d%% back in a day", math_floor((r.p24 or 0) * 100 + 0.5)) end
             -- a buy over one listing (FRV-279): the rest counts at half the list price
@@ -1718,6 +1718,11 @@ local function FlipTooltip(row)
     if row.shallow then
         Note("A shallow dip: a commodity over 75% of its usual price. Its units up to 82% of usual are bought, only after a day at the usual price and for 5g at most.")
     end
+    -- a thin market's Buy-out (FRV-336): what makes it one
+    if row.thin then
+        Note(string_format("Thin market: %s buyers a day, bought at most at %d%% of the usual price and for %s at most.",
+            Count(row.buyers or 0), pct(FM.FLIP.THIN_TOP), FM.FormatMoney(FM.FLIP.THIN_GOLD)))
+    end
     -- what stays of others under the list price (FRV-279): none for a Buy-out, a Dip's depth with its hours of buyers
     if row.kind == "buyout" then
         Line("Under your price", string_format("none of others: all %s are bought", Count(row.units)))
@@ -1729,7 +1734,13 @@ local function FlipTooltip(row)
     Line("Listed", string_format("%s by others; 2 days of buyers are %s", Count(row.listed or 0), Count(2 * (row.buyers or 0))))
     local bt = FM.FLIP.BACKTEST[row.kind] and FM.FLIP.BACKTEST[row.kind][kind]
     if row.shallow then bt = FM.FLIP.BACKTEST.shallow[kind] end -- a shallow Dip's own line (FRV-319)
-    if bt then
+    if row.thin then
+        -- a thin market's own line (FRV-336): FRV-313 measured it by the strict count alone
+        local t = FM.FLIP.BACKTEST.thin.item
+        Header("Backtest")
+        Line("Buy-out, thin market", string_format("FRV-313: %d buy-outs, %+d%% by the strict count, %s", t[1], t[2],
+            t[3] >= 100 and "every one with a gain" or string_format("%d%% with a gain", t[3])))
+    elseif bt then
         Header("Backtest")
         Line(string_format("%s, %s", row.shallow and "Dip over 75% of usual" or row.strategy,
             kind == "commodity" and "commodities" or "items"), string_format(
@@ -4336,7 +4347,7 @@ local function CreateTable()
             local since = SincePlan()
             if since then GameTooltip:AddLine(since .. " since the plan.", 1, 0.82, 0, true) end
         else
-            GameTooltip:AddLine("The numbers, Picks too, also refresh by themselves after every deep scan, post, read of your auctions and change of your bags or bank.", 1, 1, 1, true)
+            GameTooltip:AddLine("The numbers, Picks too, also refresh by themselves after every deep scan, post, read of your auctions and change of your bags, bank or mail.", 1, 1, 1, true)
         end
         GameTooltip:Show()
     end, "hover")
@@ -4487,7 +4498,7 @@ local function CreateTable()
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine("Auto-refresh")
         GameTooltip:AddLine("Unchecked (default): the plan stays as it is while you buy, craft and post it, until you press Refresh or change a Picks setting; Refresh's tooltip says what came since. The other tabs keep refreshing.", 1, 1, 1, true)
-        GameTooltip:AddLine("Checked: Picks makes a new plan by itself after every deep scan, post, read of your auctions and change of your bags or bank.", 1, 1, 1, true)
+        GameTooltip:AddLine("Checked: Picks makes a new plan by itself after every deep scan, post, read of your auctions and change of your bags, bank or mail.", 1, 1, 1, true)
         GameTooltip:Show()
     end, "shift") -- a checkbox
     f.autoRefresh:Hide()

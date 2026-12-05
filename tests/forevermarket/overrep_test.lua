@@ -256,7 +256,7 @@ H.test("over reputation level: Picks plans no locked recipe and says why; checke
     H.eq(LineOf(pick, "Reputation"), "|cFFFF5555Honored with Timbermaw Hold (you are Friendly)|r", "the requirement in red")
 end)
 
-H.test("over reputation level: a pattern also on the AH is planned through the AH, not through the locked vendor", function()
+H.test("over reputation level: another pattern item that needs no reputation, on the AH, is planned through the AH, not through the locked vendor", function()
     local FM, env = SetupPicks()
     -- Meilosh is cheaper (50s) than the pattern on the AH (1g), but you cannot buy from him
     local pick = Plan(FM, env, { Meilosh(5000), { kind = "ah", key = OTHER, req = 0 } })

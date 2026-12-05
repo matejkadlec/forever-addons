@@ -150,6 +150,44 @@ H.test("flip rule: on 2,000 generated ladders no flip listed now leaves a listin
     H.eq(dips > 10, true, "and dips: " .. dips)
 end)
 
+H.test("flip rule: on 2,000 generated thin markets only a Buy-out, of units at 40% of usual, 5g at most (FRV-336)", function()
+    local FM = Load()
+    local seed = 11
+    local function Rand(n)
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        return seed % n
+    end
+    local buyouts, why = 0, {}
+    for _ = 1, 2000 do
+        local usual = 2000 + Rand(200000)
+        local ladder, price, listed = {}, math.floor(usual * (5 + Rand(60)) / 100), 0
+        for _ = 1, 1 + Rand(4) do
+            local q = 1 + Rand(2)
+            ladder[#ladder + 1] = { price, q }
+            listed = listed + q
+            price = price + 1 + math.floor(usual * Rand(40) / 100)
+        end
+        local buyers = 3 + Rand(700) / 100 -- 3 to 9.99 a day
+        local f, reason = FM.FlipRule(ladder, St(usual, listed, { buyers = buyers }))
+        if f then
+            buyouts = buyouts + 1
+            H.same({ f.kind, f.thin }, { "buyout", true }, "a thin market's flip is a Buy-out")
+            H.eq(f.top <= 0.40 * usual, true, "its units at 40% of usual at most")
+            H.eq(f.cost <= 50000, true, "5g at most")
+            H.eq(f.units <= 2, true, "two listings of one unit at most")
+            H.eq(f.chance, 0.60, "its listing sells 60% in 8h")
+            local cheapest, under = After(ladder, f.units, f.sell)
+            H.eq(under, 0, "no unit of others left under the list price")
+            H.eq(cheapest == nil or cheapest > f.sell, true, "the cheapest listing that stays is above it")
+        else
+            why[reason] = true
+        end
+    end
+    H.eq(buyouts > 50, true, "enough thin Buy-outs to mean something: " .. buyouts)
+    H.eq(why["a thin market: no unit at 40% of the usual price or under"], true, "the 40% line refuses some")
+    H.eq(why["a thin market: a buy over 5g"], true, "and the 5g some")
+end)
+
 H.test("flip rule: what a flip earns, a buy over one listing, a Dip with its chance of coming back by its depth", function()
     local FM = Load()
     -- an item: 75% sells at 99s 99c, the rest later at 85% of it, its 7s deposit lost
@@ -164,6 +202,11 @@ H.test("flip rule: what a flip earns, a buy over one listing, a Dip with its cha
     H.eq(math.abs(e - (2 * (0.75 * 9999 * 0.95 + 0.25 * late) + 3 * half - 20000)) < 1e-6, true, "3 beyond one listing at half")
     H.eq(math.abs(w - (2 * late + 3 * half - 20000)) < 1e-6, true, "worst with them")
     H.same({ chance, hours }, { 0.75, 0 }, "a Buy-out is listed now")
+    -- FRV-336: a thin market's Buy-out sells 60% of its listing in 8h, the unit beyond it at half as any Buy-out's
+    e, w, chance = FM.FlipOutcome({ kind = "buyout", sell = 9999, batch = 1, thin = true }, false, 700, 2, 4000)
+    H.eq(math.abs(e - (0.60 * 9999 * 0.95 + 0.40 * late + half - 4000)) < 1e-6, true, "a thin market: 60% in 8h")
+    H.eq(math.abs(w - (late + half - 4000)) < 1e-6, true, "its worst as any Buy-out's")
+    H.eq(chance, 0.60, "its chance")
     -- a Dip's cell by its depth: a commodity behind 8 to 24 hours of buyers, an item behind up to 8
     local far, near = FM.FLIP.WAIT.commodity.far, FM.FLIP.WAIT.item.near
     local e2, w2, c2, h2, cell = FM.FlipOutcome({ kind = "dip", sell = 9500, rp = 6000, wait = far }, true, 100, 10, 50000)
