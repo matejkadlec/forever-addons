@@ -516,8 +516,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   the cheapest; now 78c" (until 1.92 in the line: "Light Hide 1s 10c AH (8h average of the cheapest; now 78c)"). Picks counts every AH unit under the reference at the reference (at most at
   a vendor's price, and AH units under the vendor's price are still bought from the AH), while its
   buy steps still name what the AH asks ("buy 240 Medium Leather up to 1s 25c"): cheap units still there are bought,
-  the plan only does not count on them. "Craft and wait" crafts now only when its materials cost 10%+ under their
-  usual cost at these prices, so a dip of one scan no longer passes it, materials cheap for hours do. "Past 3 days"
+  the plan only does not count on them. "Craft and wait" crafts now only while its materials, at these prices, cost at
+  most 15% over their usual cost (1.97, FRV-346; 10%+ under it until 1.96), so a dip of one material in one scan no
+  longer makes them look cheap. "Past 3 days"
   stays the average of each scan's own numbers, and the sniper keeps its prices (a craft row's Shift+click snipes its
   main material at its max price, which that material's own reference does not move)
 * Tabs at the window's bottom edge (1.72, FRV-25: Blizzard's `PanelTabButtonTemplate` with `PanelTemplates_SetNumTabs` /
@@ -1106,18 +1107,27 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     dip is new) and the wait table of the analysis says it comes back (the chance within 2 days and the hours it
     takes, by how much of what is listed sits at the low price and whether more is listed than usual; it waits when
     that earns at least 5% more than listing now, after the risk), a learned craft is made now only when its
-    materials cost 10% or more under their usual cost (at the usual price, or the vendor's when that is lower) and the
-    upside outweighs the downside three times; then it lists later at 95% of the usual price: "make 12 > wait until
-    the price is 17s 52c (estimated 12h, 81% within 2 days; waits until 06:52 tomorrow at the latest) > list at 17s
-    52c for 8h". Without cheap materials it is no pick ("wait, craft later: the price is 24% under usual and comes
-    back in about 12h (81% within 2 days); the materials are not cheap now"); units of it you hold wait as **Stock,
+    materials cost at most 15% over their usual cost (at the usual price, or the vendor's when that is lower; 1.97,
+    FRV-346: until 1.96 only 10% or more under it) and the upside outweighs the downside three times; then it lists
+    later at 95% of the usual price: "make 12 > wait until the price is 17s 52c (estimated 10h, 84% within 2 days;
+    waits until 06:52 tomorrow at the latest) > list at 17s 52c for 8h". With dearer materials it is no pick ("wait,
+    craft later: the price is 24% under usual and comes back in about 10h (84% within 2 days); the materials cost
+    more than 15% over their usual cost now"); units of it you hold wait as **Stock,
     wait** ("wait until ... > list your 20 at 17s 52c for 8h"), also those of a vendor resell or a flip, which never
     wait themselves. The gold is tied up longer: the score counts 8 / (8 + the hours). The tooltip's **Why wait**
     shows the price now against the usual one, the units at the low price, the chance, the materials now against
     their usual cost, what listing now would earn and until when it waits: a day after the scan that last saw 95% of
     usual; then the pick is judged again at that moment's price, as Craft and sell or a held stock, and stays no pick
     while that price is under what its units cost. A recipe still to learn never waits. `tools/fm_analyze.py waits`
-    measures the wait table and the materials' 10% again on your saved variables (1.96.3, FRV-127).
+    measures the wait table and the materials threshold again on your saved variables (1.96.3, FRV-127). Its run on
+    20 days (15.11. to 05.12., 39,293 dips) set both in 1.97 (FRV-346): crafting at the dip and waiting earned more
+    than waiting to craft once the price was back also with materials at their usual cost (+5% of the usual price)
+    and up to 15% over it (+6%), and only past that did the gain fall into the noise; every cell of the wait table
+    came out 1 to 5 points likelier to be back than before (an item's under 5% at the dip price in a flood waits 8h,
+    not 3h). The wait table, back at 95% of usual within 2 days and the median hours, by the share of the listed
+    units at the dip price and a flood: an item under 5% 90%, 4h (a flood 89%, 8h), 5 to 25% 84%, 10h (81%, 15h),
+    25%+ 80%, 16h (73%, 23h); a commodity under 5% 96%, 2h (94%, 3h), 5 to 25% 92%, 5h (89%, 9h), 25%+ 83%, 13h
+    (78%, 19h).
   * The order (1.40, FRV-103): the best expected profit per gold the pick needs (`pick.rate` = score / Invest, where
     a pick needing less than a quarter of one pick's share counts as needing that quarter); "Also good" sorts the
     same way. Confidence (1.40): buyers estimated from older records behind a first batch x 0.6, little price history
@@ -1517,7 +1527,16 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     rule's chance once the item is off the Flip tab, while you hold them, the price is under the target and 48 hours
     since the plan that had the Dip pick have not passed ("Bought for a Dip pick of the plan at 14:05: ... until 14:05
     on Sunday (31h left)"; `R.dipWaits`, bought after that plan only); then, or once the price is back at the target,
-    they are ordinary stock, the Sell tab) within its gold (1.46, FRV-172, `EvaluateFlip`): when
+    they are ordinary stock, the Sell tab). **Such a Stock, wait of a Dip's units** (bought for a Dip pick, held of a
+    Dip, or held of a Buy-out the gold cannot pay for) has the Dip's own Expected (1.97, FRV-344): what you paid for
+    the units against what a Dip's listing brought once the price was back (`FLIP.BACK`, "A Dip's Expected" below),
+    or 85% of the price now when it does not come back; its Sells line says so ("once the price is back, as a Dip's
+    listing in the backtest: 98% of 95s after the cut, less 0.4 deposits per unit"). Until 1.96 it counted the share of
+    a listing made now (40% of a commodity's sells, 75% of an item's), so a commodity Dip's 4 units fell from 53s 09c
+    as a Dip pick to 12s 66c once bought, and an item's rose; now buying them changes their Expected only by what they
+    cost. Units waiting at what one more costs now, when the logs do not tell what you paid, can be no pick by that
+    count: "no expected profit: what a Dip's listing at 95s brings does not pay for the 13 (80s each)". A flip pick
+    buys within its gold (1.46, FRV-172, `EvaluateFlip`): when
     it buys fewer units than the flip row, it takes fewer whole price levels and lists under the level above those
     (its "List at", Expected profit, "Sells", Gold needed and steps line follow that buy), and when no such buy earns
     the margin it is no pick: "3 cheaper listings would stay under 1g 04s 99c: this pick can buy 1 of the 4". A
@@ -1688,7 +1707,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     lists at most at 95% of the usual price ..."); with nothing of others left, at the target. Every unit earns the
     margin, the k of the highest Expected wins. A pick buys the Buy-out of the most Expected its gold pays for (fewer
     whole levels, listed under the next one, so nothing of others stays under it either); when none fits it is no pick,
-    and no Dip takes its place. Backtest: 32 rows, items +55% (strict +43%), commodities +33% (+34%)
+    and no Dip takes its place. Backtest (FRV-340's run, 20.6 days): 50 rows, items +48% (strict +41%), commodities
+    +45% (+43%); until 1.96 FRV-274's 32 rows, items +55% (+43%), commodities +33% (+34%)
     **A thin market's Buy-out** (1.96, FRV-336, measured in FRV-313): an item (not a commodity) with 3 to under 10
     buyers a day (`FLIP.THIN_BUYERS` to `FLIP.MIN_BUYERS`), too few for any flip until then, gets the Buy-out alone,
     never Underpriced or a Dip. It takes a price level only while its unit costs at most 40% of the usual price
@@ -1701,7 +1721,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     20 buy-outs on the full ladders, +219% on the gold, every one with a gain; under 3 buyers a day they lost or the
     halves of the days disagreed, the band from 40 to 50% of usual earned 12% on the ladders and lost by the lower
     bound, and without the 5g the dear ones lost it all (-28% on 229g). The row tooltip says "Thin market: 5 buyers a
-    day, bought at most at 40% of the usual price and for 5g at most." and has that backtest line; an amount you set
+    day, bought at most at 40% of the usual price and for 5g at most." and its backtest line ("21 buy-outs, +206% by
+    the strict count, every one with a gain": FRV-340's run of the tool on 20.6 days; FRV-313's 20 until 1.96); an amount you set
     in Picks plans such an item as before, every strategy and no thin limit. `fm_analyze.py flips` reports these
     rows apart ("Buy-out, thin market") with a table of their variants (40% against 30, 50 and 60%, 5g against 1g, 10g
     and any gold, 3 buyers against 2, 4 and 5, the swing gate off)
@@ -1790,9 +1811,12 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     day / 2 days; nothing of others left above a Buy-out: "nothing of others stays"), Expected and Worst case, then why
     (the usual price and its two parts, the price now and how far under, the wall, **Under your price**: a Buy-out "none
     of others: all 4 are bought", a Dip "25 of others (about 6h of buyers)", the buyers and one listing, the units listed
-    against 2 days of buyers), the backtest's line of its strategy and kind (FRV-274, rows with a gain, gold, strict
-    count: Underpriced items 82%, +17%, 74%, +0%, commodities 97%, +30%, 92%, +29%; Buy-out items 91%, +55%, 78%, +43%,
-    commodities 100%, +33%, 100%, +34%; Dip items 96%, +28%, 78%, +14%, commodities 88%, +27%, 83%, +24%), the market
+    against 2 days of buyers), the backtest's line of its strategy and kind (rows with a gain, gold, strict count;
+    every line from one run of `fm_analyze.py flips` since 1.97, FRV-340: 20.6 days to 05.12., 56 full ladders, until
+    1.96 FRV-274's 15 days): Underpriced items 85%, +16%, 77%, +5%, commodities 95%, +29%, 92%, +29%; Buy-out items
+    95%, +48%, 84%, +41%, commodities 100%, +45%, 100%, +43%; Dip items 96%, +30%, 69%, +6%, commodities 87%, +22%,
+    83%, +18% (the ordinary Dip; a shallow one has its own line, 85%, +12%, 80%, +11%; a thin market's Buy-out "21
+    buy-outs, +206% by the strict count, every one with a gain"), the market
   * **Dip rows are hidden while Exclude dip flips is checked** (1.74, FRV-259, the default; in Flip's filter row since
     1.89, in its Filters dialog until then; the footer says "flips that wait for the price hidden"): only the flips that wait for the price; a Buy-out lists now
     and stays (FRV-279). Uncheck it to see all three strategies
@@ -3849,7 +3873,9 @@ analysis FRV-274 measured the rule):
   (4,000 draws, seed 7, an item drawn with all its rows): the share of the draws with a gain and the 5% and 95%
   points of the gain. A guard is worth keeping when it gains in both halves and in nearly every draw (`--no-sweeps`
   leaves the constants and the guards, the slow part, out). The two tables of rows above them have a line of the
-  shallow Dips too: its numbers are the backtest line of a shallow Dip's tooltip (`FLIP.BACKTEST.shallow`)
+  shallow Dips too: its numbers are the backtest line of a shallow Dip's tooltip (`FLIP.BACKTEST.shallow`), and one of
+  the commodities' other Dips ("not shallow", 1.97, FRV-340), the line of an ordinary commodity Dip's tooltip
+  (`FLIP.BACKTEST.dip.commodity`); the "Dip commodities" line counts both
 - the plan log: the flip picks of the plans (their strategy is logged from 1.73) against what you bought of the item
   within 12h (`buys`), listed, and what those listings sold within 8h
 - the newest full ladder's rows (the rule on it, no item busy from the ladders before)

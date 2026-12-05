@@ -1439,8 +1439,8 @@ end)
 ---------------------------------------------------------------- Craft and wait (FRV-103)
 -- Rule: the cheapest price of others p at most 85% of the usual price U, a record of the last 24h at 95% of U or more
 -- (fresh), and waiting pays (gain = P48 x (T / p - 1) - (1 - P48) x 0.15 >= 0.05, T = 95% of U): units you hold are
--- "Stock, wait"; with materials 10%+ under their usual cost, and when the upside outweighs the downside 3 times,
--- "Craft and wait" (make now, list at T later); else no pick. The score counts 8 / (8 + hours)
+-- "Stock, wait"; with materials at most 15% over their usual cost (FRV-346), and when the upside outweighs the downside
+-- 3 times, "Craft and wait" (make now, list at T later); else no pick. The score counts 8 / (8 + hours)
 
 -- Deep scan records at `points` = { { minutes ago, the lowest price } }, perInterval bought each
 local function PricedRecords(perInterval, points)
@@ -1481,7 +1481,7 @@ local function WaitText(FM, w, hoursText)
         os.date("%H:%M", w.freshUntil) .. " tomorrow")
 end
 
-H.test("wait: Fine Leather Pants 24% under usual, 20 you hold: Stock, wait, its score x 8 / 20", function()
+H.test("wait: Fine Leather Pants 24% under usual, 20 you hold: Stock, wait, its score x 8 / 18", function()
     local FM, env = Setup({ ["820"] = 30 }, nil, 100000)
     local craft, view = DipMarket(FM, "820", 1357, 1328)
     Hold(FM, "820", 20)
@@ -1489,21 +1489,39 @@ H.test("wait: Fine Leather Pants 24% under usual, 20 you hold: Stock, wait, its 
     H.eq(pick.kind, "stock", "a held stock")
     local w = pick.wait
     H.eq(w ~= nil, true, "it waits")
-    H.same({ w.P48, w.hours, w.T, math.floor(w.gain * 1000 + 0.5) }, { 0.81, 12, 1752, 176 }, "P48 0.81, 12h, 17s 52c, gain 0.176")
+    -- the cell of an item with 8 of 60 at the dip price (5 to 25%), no flood: 84%, 10h (FRV-346)
+    H.same({ w.P48, w.hours, w.T, math.floor(w.gain * 1000 + 0.5) }, { 0.84, 10, 1752, 188 }, "P48 0.84, 10h, 17s 52c, gain 0.188")
     H.eq(FM.PickKind(pick), "swait", "Stock, wait")
-    H.eq(Steps(pick), WaitText(FM, w, "estimated 12h, 81% within 2 days") .. " > list your 20 at " .. Mo(FM, 1752) .. " for 8h",
+    H.eq(Steps(pick), WaitText(FM, w, "estimated 10h, 84% within 2 days") .. " > list your 20 at " .. Mo(FM, 1752) .. " for 8h",
         "wait, then list at the target")
-    H.eq(math.abs(pick.score - pick.expected * 8 / 20) < 1e-6, true, "score x 8 / 20")
+    H.eq(math.abs(pick.score - pick.expected * 8 / 18) < 1e-6, true, "score x 8 / 18")
 end)
 
-H.test("wait: nothing held, the materials not cheap now: no pick, wait and craft later", function()
+-- FRV-346: crafting at the dip earned more than waiting up to 15% over the materials' usual cost
+H.test("wait: nothing held, the materials 20% over their usual cost: no pick, wait and craft later", function()
     local FM, env = Setup({ ["821"] = 30 }, nil, 100000)
-    local craft, view = DipMarket(FM, "821", 1357, 1328) -- 13s 57c now against 13s 28c usually
+    local craft, view = DipMarket(FM, "821", 1200, 1000) -- 12s now against 10s usually (1.20)
     local out = { crafts = { craft } }
     local picks = Compute(FM, env, out, view)
     H.eq(picks["821"], nil, "no pick")
-    H.eq(out.pickWhy["821"], "wait, craft later: the price is 24% under usual and comes back in about 12h (81% within 2 "
-        .. "days); the materials are not cheap now", "the reason")
+    H.eq(out.pickWhy["821"], "wait, craft later: the price is 24% under usual and comes back in about 10h (84% within 2 "
+        .. "days); the materials cost more than 15% over their usual cost now", "the reason")
+end)
+
+H.test("wait: the materials 10% over their usual cost: Craft and wait (FRV-346)", function()
+    local FM, env = Setup({ ["828"] = 30 }, nil, 100000)
+    local craft, view = DipMarket(FM, "828", 1100, 1000) -- 11s now against 10s usually (1.10)
+    local out = { crafts = { craft } }
+    local pick = Compute(FM, env, out, view)["828"]
+    H.eq(pick ~= nil and pick.kind, "wait", "Craft and wait, not " .. tostring(out.pickWhy and out.pickWhy["828"]))
+    H.eq(pick.listAt, 1752, "listed at 17s 52c")
+    H.eq(HasStep(pick, "make 20"), true, Steps(pick))
+    -- the same materials at 13s 57c against 13s 28c (1.02), the case that waited until 1.96: crafted now too
+    FM, env = Setup({ ["829"] = 30 }, nil, 100000)
+    craft, view = DipMarket(FM, "829", 1357, 1328)
+    out = { crafts = { craft } }
+    pick = Compute(FM, env, out, view)["829"]
+    H.eq(pick ~= nil and pick.kind, "wait", "1.02: Craft and wait, not " .. tostring(out.pickWhy and out.pickWhy["829"]))
 end)
 
 H.test("wait: the materials 11% under their usual cost: Craft and wait, listed at 17s 52c for 8h", function()
@@ -1513,11 +1531,11 @@ H.test("wait: the materials 11% under their usual cost: Craft and wait, listed a
     H.eq(pick.kind, "wait", "Craft and wait")
     H.eq(pick.listAt, 1752, "listed at 17s 52c")
     H.eq(HasStep(pick, "make 20"), true, Steps(pick))
-    H.eq(HasStep(pick, WaitText(FM, pick.wait, "estimated 12h, 81% within 2 days")), true, "the wait step")
+    H.eq(HasStep(pick, WaitText(FM, pick.wait, "estimated 10h, 84% within 2 days")), true, "the wait step")
     H.eq(HasStep(pick, "list at " .. Mo(FM, 1752) .. " for 8h"), true, "then list")
-    -- up 484c, down -50c: EVu 383c; Expected 20 x (0.75 x 383 - 0.25 x 50)
+    -- up 484c, down -50c: EVu 399c; Expected 20 x (0.75 x 399 - 0.25 x 50)
     H.eq(math.floor(pick.unitProfit + 0.5), 484, "up")
-    H.eq(Raw(pick), math.floor(20 * (0.75 * (0.81 * 484.4 + 0.19 * (1399 * 0.85 * 0.95 - 1180)) - 0.25 * 50) + 0.5), "Expected")
+    H.eq(Raw(pick), math.floor(20 * (0.75 * (0.84 * 484.4 + 0.16 * (1399 * 0.85 * 0.95 - 1180)) - 0.25 * 50) + 0.5), "Expected")
     local why
     for _, l in ipairs(pick.reasons) do if l[1] == "h" and l[2] == "Why wait" then why = true end end
     H.eq(why, true, "the tooltip says why it waits")
@@ -1548,14 +1566,73 @@ H.test("wait: cheap materials that cost more than the target earns, a small dip,
     H.same({ pick.kind, pick.wait }, { "craft", nil }, "no usual price")
 end)
 
-H.test("wait: a commodity with 30% of the listed units at the dip price and a flood: 76% within 2 days, 19h", function()
+H.test("wait: a commodity with 30% of the listed units at the dip price and a flood: 78% within 2 days, 19h", function()
     local FM, env = Setup({ ["827"] = 250 }, nil, 100000)
     Commodities(FM, { "827" })
     local craft, view = DipMarket(FM, "827", 800, 1328, { { 1399, 30 }, { 1600, 70 } })
     Hold(FM, "827", 20)
     local pick = Compute(FM, env, { crafts = { craft } }, view)["827"]
-    H.same({ pick.wait.P48, pick.wait.hours, pick.wait.flood }, { 0.76, 19, true }, "the table's row")
-    H.eq(pick.steps[1], WaitText(FM, pick.wait, "estimated 19h, 76% within 2 days"), "the wait step")
+    H.same({ pick.wait.P48, pick.wait.hours, pick.wait.flood }, { 0.78, 19, true }, "the table's row")
+    H.eq(pick.steps[1], WaitText(FM, pick.wait, "estimated 19h, 78% within 2 days"), "the wait step")
+end)
+
+-- FRV-344: the units of a Dip you hold wait as a Stock, wait whose Expected is the Dip's own (FM.FlipOutcome: once the
+-- price is back a unit of its listing brings FLIP.BACK's share of the target after the cut, less its deposits; else 85%
+-- of the price now less the deposit), so buying a Dip pick's units changes its Expected only by what they cost. A wait
+-- of Picks' own (a craft's price) keeps counting the share of a listing that sells
+H.test("wait: a commodity Dip's 4 units you hold: Stock, wait with the Dip pick's Expected, 53s 09c (FRV-344)", function()
+    local FM, env = DipSetup()
+    FM.Deposit = function(_, n) return 665 * (n or 1) end -- the Dip's 8h deposit of 6s 65c a unit
+    local row, ladder = DipCommodity(FM)
+    H.eq(row.expected, 5309, "the Dip pick of the 4: 53s 09c")
+    Hold(FM, "107", 4)
+    local out = { flips = { row } }
+    local pick = Compute(FM, env, out, View({ ["107"] = { ladder = ladder, qty = 80, own = 0 } }))["107"]
+    H.eq(pick ~= nil and FM.PickKind(pick), "swait", "Stock, wait, not " .. tostring(out.pickWhy and out.pickWhy["107"]))
+    H.same({ pick.held, pick.listAt, pick.invest }, { 4, 9500, 0 }, "the 4 wait at 95s, nothing bought")
+    -- 4 x (0.93 x (0.98 x 95s x 0.95 - 0.4 x 6s 65c - 70s) + 0.07 x (0.85 x 70s x 0.95 - 6s 65c - 70s)) = 53s 09c (until
+    -- 1.96: 4 x (0.4 x (0.93 x 95s + 0.07 x 0.85 x 70s) x 0.95 - 0.4 x 70s - 0.6 x 6s 65c) = 12s 66c)
+    H.eq(Raw(pick), 5309, "the Dip's own Expected")
+    local sells = LineOf(pick, "Sells")
+    H.eq(sells, "once the price is back, as a Dip's listing in the backtest: 98% of " .. Uncolored(Mo(FM, 9500))
+        .. " after the cut, less 0.4 deposits per unit", "no share sold in 8h: " .. tostring(sells))
+end)
+
+H.test("wait: an item Dip's 18 units you hold: Stock, wait with the Dip's own Expected (FRV-344)", function()
+    local FM, env = Setup({ ["810"] = 27 }, nil, 1000000)
+    FM.ItemStacks = function() return false end
+    FM.FilterSet("picks").noDip = false
+    FM.Deposit = function(_, n) return 400 * (n or 1) end
+    -- 3 at 60s and 40 at 65s, usual 1g: a Dip of one listing (18), 25 of others under its 95s target (the near cell, 95%)
+    local st = { u72 = 10000, buyers = 108, listed72 = 43, swing = 0.3, fresh = true, floor = 100 }
+    local ladder = { { 6000, 3 }, { 6500, 40 } }
+    local row = FM.FlipRule(ladder, st)
+    row.key, row.st, row.usual, row.qty, row.own, row.sold12 = "810", st, row.U, 43, 0, 20
+    H.same({ row.kind, row.units, row.rp, row.p48 }, { "dip", 18, 6000, 0.95 }, "the row")
+    Hold(FM, "810", 18)
+    local out = { flips = { row } }
+    local pick = Compute(FM, env, out, View({ ["810"] = { ladder = ladder, qty = 43, own = 0 } }))["810"]
+    H.eq(pick ~= nil and FM.PickKind(pick), "swait", "Stock, wait, not " .. tostring(out.pickWhy and out.pickWhy["810"]))
+    -- 18 x (0.95 x (0.90 x 95s x 0.95 - 1.1 x 4s - 60s) + 0.05 x (0.85 x 60s x 0.95 - 4s - 60s)) = 2g 73s 71c (by the
+    -- share of 1.96: 18 x (0.75 x (0.95 x 95s + 0.05 x 0.85 x 60s) x 0.95 - 0.75 x 60s - 0.25 x 4s) = 3g 62s 05c)
+    H.eq(Raw(pick), math.floor(18 * (0.95 * (0.90 * 9500 * 0.95 - 1.1 * 400 - 6000) + 0.05 * (0.85 * 6000 * 0.95 - 400 - 6000)) + 0.5),
+        "the Dip's own Expected")
+    H.eq(Raw(pick), 27371, "2g 73s 71c")
+    H.eq(LineOf(pick, "Sells"):find("once the price is back, as a Dip's listing in the backtest: 90% of ", 1, true) == 1, true,
+        "an item's share of the target")
+end)
+
+H.test("wait: a craft's Stock, wait (no Dip) still counts the share of a listing that sells (FRV-344)", function()
+    local FM, env = Setup({ ["820"] = 30 }, nil, 100000)
+    local craft, view = DipMarket(FM, "820", 1357, 1328)
+    Hold(FM, "820", 20)
+    local pick = Compute(FM, env, { crafts = { craft } }, view)["820"]
+    H.same({ FM.PickKind(pick), pick.wait.dip }, { "swait", nil }, "Picks' own wait")
+    -- 20 x (0.75 x (0.84 x 17s 52c + 0.16 x 0.85 x 13s 99c) x 0.95 - 0.75 x paid - 0.25 x 50c)
+    local q, paid = 0.75, pick.unitCost
+    H.eq(Raw(pick), math.floor(20 * (q * (0.84 * 1752 + 0.16 * 0.85 * 1399) * 0.95 - q * paid - (1 - q) * 50) + 0.5),
+        "the share's Expected")
+    H.eq(LineOf(pick, "Sells"), "about 15 of 20 in 8h", "the share sold in 8h")
 end)
 
 H.test("wait: it ends a day after the price was last at 95% of usual, then the pick is judged at the price now", function()

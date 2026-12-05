@@ -614,6 +614,9 @@ H.test("flip picks: units bought for a Dip pick wait at its target after the ite
     -- bought for it: 13 a minute after the plan (the purchase log, trade/Cost.lua's FM.BoughtSince)
     local boughtAt = planAt + 60
     FM.BoughtSince = function(key, since) return (key == "810" and boughtAt >= since) and 13 or 0 end
+    -- what they cost (the purchase log, FM.PaidBasis): 3 at 60s and 10 at 65s. FRV-344: they count by the Dip's own
+    -- outcome, so they wait at what you paid; at the 80s one more costs now an item's Dip would not pay
+    FM.PaidBasis = function(key, n) if key == "810" then return n, n * 6385 end return 0, 0 end
     local why
     pick, why = Pass({})
     H.eq(pick ~= nil, true, "a pick, not " .. tostring(why.pickWhy and why.pickWhy["810"]))
