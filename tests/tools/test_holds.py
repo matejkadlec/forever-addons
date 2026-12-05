@@ -2,7 +2,9 @@
 """tools/fm_analyze.py's `holds` (FRV-314), FRV-285's hold backtest as a command: the usual price and trend of a day,
 the strict sale (three 8h listings 1c under the robust price then, never above the one before, the deposits of the
 units left, the rest at half), the dip hold's sale on made-up series (a dip back within the wait and sold, one never
-back, one back with nobody buying), when the price was back, the days of the whole market, and the gate's line.
+back, one back with nobody buying), when the price was back, the rule that decides the holds (what a dip hold buys, one
+hold of an item at a time, the records a sale needs after it, the trend hold and its stock gate), the days of the whole
+market, and the gate's line.
 Standard library only; run from the repository root (tests/run.sh).
 """
 import importlib.util
@@ -37,14 +39,14 @@ def record(t, **over):
     return r
 
 
-def series(price_at, buyers_from=None, hours=150):
-    """an item's hourly records from T0: the cheapest price of hour k is price_at(k), a buyer an hour from hour
-    buyers_from on (None: nobody buys)"""
+def series(price_at, buyers_from=None, hours=150, buys=1, **over):
+    """an item's hourly records from T0: the cheapest price of hour k is price_at(k), `buys` buyers an hour from hour
+    buyers_from on (None: nobody buys); `over` sets other fields of every record"""
     recs = []
     for k in range(hours):
-        buys = 1 if buyers_from is not None and k >= buyers_from else 0
+        n = buys if buyers_from is not None and k >= buyers_from else 0
         p = price_at(k)
-        recs.append(record(T0 + k * HOUR, min=p, median=p, sold=buys, soldLow=buys))
+        recs.append(record(T0 + k * HOUR, min=p, median=p, sold=n, soldLow=n, **over))
     return fa.FlipSeries("123", recs, [], False, lambda units, price, t=None: DEPOSIT)
 
 
@@ -126,6 +128,53 @@ class DipHoldTest(unittest.TestCase):
         self.assertAlmostEqual(out["gold"], -5 * 2 * DEPOSIT - 3 * 2 * DEPOSIT + 2 * 0.5 * 999 * CUT)
         # a longer wait lists more often: 8 listings in 3 days
         self.assertAlmostEqual(self.sell(s, days=3)["lost"], 8 * 2 * DEPOSIT)
+
+
+class HoldRowsTest(unittest.TestCase):
+    """hold_rows, the rule that decides the holds of an item, on 220 hourly records with the day prices given"""
+
+    def rows(self, s, price_of_day):
+        days = fa.hold_days(s)
+        first = min(days)
+        return fa.hold_rows(s, {d: price_of_day(d - first) for d in range(first - 10, max(days) + 1)})
+
+    def test_a_dip_buys_one_listing_under_the_limit(self):
+        # usual 10s; at 8s from hour 40 to 50 (the estimated ladder: 5 units at 8s, the next at 8s 40c), then back at
+        # 10s. The limit is 95% of usual x 0.95 / 1.10 = 8s 20c: with a buyer an hour one 8h listing (4 units) is less
+        # than the 5 under it, with two an hour (8 units) the limit stops at 5
+        for buys, units in ((1, 4), (2, 5)):
+            s = series(lambda k: 800 if 40 <= k < 50 else 1000, buyers_from=0, hours=220, buys=buys)
+            r = self.rows(s, lambda d: 1000)[("dip", 2)][0]
+            self.assertEqual((r["t"], r["units"], r["cost"]), (T0 + 40 * HOUR, units, units * 800))
+            self.assertEqual((r["U"], r["thin"], r["back"]), (1000, False, 10.0))
+            sale = fa.hold_sell(s, r["t"], units, 1000, 4 * buys, r["t"] + 2 * 86400)
+            self.assertAlmostEqual(r["gold"], sale["gold"] - r["cost"])
+            self.assertAlmostEqual(r["gold"], units * 999 * CUT - units * 800)   # listed 16h after the buy, all sold
+
+    def test_one_hold_of_an_item_at_a_time_and_the_records_after_it(self):
+        # dips at hours 40, 70 and 120. Wait 2 days: busy until 40 + 48 + 24 = 112h, so the dip at 70 adds nothing and
+        # the one at 120 a second hold; 3 and 5 days are busy past 120; 7 days needs 7 x 24 + 24.5 hours of records
+        # after its entry and 180 are left
+        s = series(lambda k: 800 if 40 <= k < 50 or 70 <= k < 80 or 120 <= k < 130 else 1000, buyers_from=0,
+                   hours=220)
+        rows = self.rows(s, lambda d: 1000)
+        self.assertEqual({v: [(r["t"] - T0) / HOUR for r in rs] for v, rs in rows.items() if v[0] == "dip"},
+                         {("dip", 2): [40.0, 120.0], ("dip", 3): [40.0], ("dip", 5): [40.0], ("dip", 7): []})
+        # nobody buys: under a fifth of the Flip's MIN_BUYERS, no hold at all
+        s = series(lambda k: 800 if 40 <= k < 50 else 1000, hours=220)
+        self.assertEqual([r for rs in self.rows(s, lambda d: 1000).values() for r in rs], [])
+
+    def test_a_trend_hold_and_its_stock_gate(self):
+        # the day prices rose 5% a day and the price stays at 10s (98% of usual on the second day): a trend hold buys
+        # one listing at the first record it reads (hour 24) and sells by the strict sale 3 days later
+        rising = lambda d: int(800 * 1.05 ** (d + 8))
+        s = series(lambda k: 1000, buyers_from=0, hours=220)
+        r = self.rows(s, rising)[("trend", 3)][0]
+        self.assertEqual((r["t"], r["units"], r["cost"]), (T0 + 24 * HOUR, 4, 4000))
+        self.assertAlmostEqual(r["gold"], fa.hold_dump(s, r["t"] + 3 * 86400, 4)[0] - 4000)
+        # others list 60 units against 24 buyers a day, more than 2 days of them: no trend hold
+        s = series(lambda k: 1000, buyers_from=0, hours=220, qty=60, n=60)
+        self.assertEqual(self.rows(s, rising)[("trend", 3)], [])
 
 
 class GateTest(unittest.TestCase):
