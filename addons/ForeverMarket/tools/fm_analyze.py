@@ -14,6 +14,7 @@ Usage (from anywhere):
   python3 fm_analyze.py flips [--top 30] [--no-sweeps] [--older <ForeverMarket.lua copy> ...]
   python3 fm_analyze.py room [item ...] [--days 7] [--share 25]
   python3 fm_analyze.py listings [--rows 40] [--resamples 1000] [--plans 5] [--older <ForeverMarket.lua copy> ...]
+  python3 fm_analyze.py waits [--resamples 300] [--older <ForeverMarket.lua copy> ...]
 
 Paths are found automatically (the game's WTF folder next to the AddOns folder, or one mounted at
 ~/mnt/WTF); override with --sv <ForeverMarket.lua> and --addon <AddOns/ForeverMarket folder>.
@@ -3071,19 +3072,8 @@ def _listing_rows(m, book, settings, older=()):
         f = str(line).split(',')
         if len(f) >= 4:
             buys.append((int(f[0]), f[1], int(f[2]), int(f[3])))
-    vendor = {}
-    for k, line in (r.get('vendorSeen') or {}).items():
-        try:
-            vendor[str(k)] = float(str(line).split(',')[0])
-        except ValueError:
-            pass
-    recipes = {}
-    for _, _, _, rs in load_reagent_dbs(m.sv_dir, None):
-        for rname, rc in (rs or {}).items():
-            if isinstance(rc, dict) and rc.get('itemId'):
-                mats = [(str(g.get('id')), g.get('n') or 1) for g in as_list(rc.get('reagents')) if isinstance(g, dict) and g.get('id')]
-                if mats:
-                    recipes.setdefault(str(rc['itemId']), {'makes': rc.get('makes') or 1, 'mats': mats})
+    vendor = _vendor_prices(r)
+    recipes = _recipes(m)
 
     def mat_price(key, t):
         v = vendor.get(key)
@@ -3523,8 +3513,509 @@ def cmd_listings(m, args):
              'items, up to 0.75 x the proven (units left): units sold')
         boot([x for x in it if x['buyers'] and x['others'] / x['buyers'] > 4], 'items, over 4 days of stock of others: units sold')
         boot([x for x in it if x['buyers'] and x['others'] / x['buyers'] <= 4], 'items, up to 4 days of stock of others: units sold')
-        print('  (the wait table and the materials threshold are measured on the price dips, not on your listings)')
+        print('  (the wait table and the materials threshold are measured on the price dips, not on your listings: '
+              'fm_analyze.py waits)')
     _plans(m, book, args.plans)
+
+
+# --------------------------------------------------------------------------- Craft and wait (FRV-127)
+
+# Picks' wait table and its materials threshold (FRV-103's Craft and wait, trade/Picks.lua WaitInfo) rest on the price
+# dips of the whole market, not on your listings: FRV-111 (untracked/frv-111 a9_prices.py, a11_wait.py) found the
+# dips and how fast they came back, FRV-115 (untracked/frv-115 b4_waitmats.py, b5_ranges.py, b6_final.py) the
+# materials at the dips and the ranges. `waits` is that analysis, so it can be run again on later days
+WAIT_START = 0.90          # a dip starts at a record at or under 90% of usual right after one above it
+WAIT_BACK = 0.95           # and is back at a record at 95% of usual or more (Picks' TARGET)
+WAIT_HOURS = 48            # the wait table's chance: back within 2 days
+WAIT_SERIES = (25, 48, 5)  # an item whose dips count: 25+ records over 48h+ with 5+ units listed on average
+WAIT_BEFORE = 12           # a flood: the units listed against the mean of the 12 records before the dip...
+WAIT_FLOOD = 1.5           # ...1.5 times or more (Picks' FLOOD)
+WAIT_SHARES = (0.05, 0.25)  # the bands of the units at the dip price (within 5% of the cheapest) among all listed
+WAIT_MIN_CELL = 10         # a cell of fewer dips prints no chance
+WAIT_DEPTHS = ((0.10, 0.15), (0.15, 0.25), (0.25, 0.40), (0.40, 1.01))
+WAIT_MAT_DEPTH = 0.15      # the materials: the dips of 15%+ of a product with a known recipe
+WAIT_MAT_CRAFTS = 5        # a material's price counts when 5 crafts' units are within 5% of it, else its usual price
+WAIT_MAT_STALE = 6 * 3600  # a material's last record older than this before the moment gives no price
+WAIT_MAT_PAYS = 1.03       # crafting pays at the target: the target after the cut over 1.03 x the cost at the dip
+WAIT_MAT_BINS = ((0, 0.90, '10%+ under usual'), (0.90, 0.97, '3 to 10% under'), (0.97, 1.03, 'at usual'),
+                 (1.03, 1.15, '3 to 15% over'), (1.15, math.inf, '15%+ over'))
+# the threshold's sweep, up to no threshold at all (math.inf): crafting now whenever crafting pays at the target
+WAIT_THRESHOLDS = (0.80, 0.85, 0.90, 0.95, 1.00, 1.05, 1.10, 1.15, 1.20, 1.30, 1.50, math.inf)
+WAIT_CELLS = [('under 5%', 'as usual'), ('under 5%', 'flood'), ('5 to 25%', 'as usual'), ('5 to 25%', 'flood'),
+              ('25%+', 'as usual'), ('25%+', 'flood')]   # WaitInfo's order: band * 2 + (flood and 2 or 1)
+
+
+def picks_wait_constants(addon):
+    """Picks' wait table and Craft and wait constants as trade/Picks.lua has them, so the report sets its measure next
+    to the values in use: {'item': [(P48, hours) x 6], 'commodity': [...], 'CHEAP_MATERIALS': 0.9, ...}, the cells in
+    WAIT_CELLS' order. None when the file or its WAIT_TABLE cannot be read"""
+    try:
+        with open(os.path.join(addon, 'trade', 'Picks.lua'), encoding='utf-8') as fh:
+            text = fh.read()
+    except OSError:
+        return None
+    block = re.search(r'^local WAIT_TABLE = \{\n(.*?)^\}', text, re.M | re.S)
+    if not block:
+        return None
+    out = {}
+    for kind, cells in re.findall(r'(\w+)\s*=\s*\{(.*?)\},?\s*$', block.group(1), re.M):
+        out[kind] = [(float(p), float(h)) for p, h in re.findall(r'\{\s*([\d.]+)\s*,\s*([\d.]+)\s*\}', cells)]
+    if len(out.get('item') or ()) != len(WAIT_CELLS) or len(out.get('commodity') or ()) != len(WAIT_CELLS):
+        return None
+    for name in ('DIP', 'TARGET', 'MIN_GAIN', 'MISS_LOSS', 'CHEAP_MATERIALS', 'FLOOD'):
+        found = re.search(r'^local %s = ([\d.]+)' % name, text, re.M)
+        if found:
+            out[name] = float(found.group(1))
+    return out
+
+
+def _vendor_prices(r):
+    """the vendor prices you have seen (R.vendorSeen): key -> copper per unit"""
+    out = {}
+    for k, line in (r.get('vendorSeen') or {}).items():
+        try:
+            out[str(k)] = float(str(line).split(',')[0])
+        except ValueError:
+            pass
+    return out
+
+
+def _recipes(m):
+    """product key -> {'makes': n, 'mats': [(key, n)]} from ForeverArtisan's saved recipes next to the saved variables"""
+    out = {}
+    for _, _, _, rs in load_reagent_dbs(m.sv_dir, None):
+        for rc in (rs or {}).values():
+            if isinstance(rc, dict) and rc.get('itemId'):
+                mats = [(str(g.get('id')), g.get('n') or 1) for g in as_list(rc.get('reagents'))
+                        if isinstance(g, dict) and g.get('id')]
+                if mats:
+                    out.setdefault(str(rc['itemId']), {'makes': rc.get('makes') or 1, 'mats': mats})
+    return out
+
+
+def _wait_take(m, raw):
+    """adds one copy's deep records and daily lows to raw, newest copy first (a record or a day already there stays):
+    {key: [{t: (price, units listed, units within 5% of the cheapest)}, {day: average low}, commodity]}. Only these
+    numbers are kept, so many copies fit in memory"""
+    for key in m.items:
+        e = raw.get(key)
+        if e is None:
+            e = raw[key] = [{}, {}, False]
+        recs, days = e[0], e[1]
+        for rec in m.records(key):
+            t = rec['t']
+            if rec['kind'] != 'r' or not t or t in recs:
+                continue
+            p = rec.get('minOther') or rec.get('min')
+            if not p:
+                continue
+            qty = rec.get('qty') or 0
+            recs[t] = (p, qty, rec.get('q5') or 0)
+            if qty > (rec.get('n') or 0):
+                e[2] = True   # more units than auctions: stacks, a commodity (as flips reads it)
+        for roll in m.rollups(key):
+            if roll['avgMin'] and roll['day'] not in days:
+                days[roll['day']] = roll['avgMin']
+
+
+class WaitSeries:
+    """one item's records over the copies (oldest first) and its daily average lows (FRV-111's series)"""
+
+    def __init__(self, key, recs, days, commodity):
+        self.key, self.days, self.commodity = key, days, commodity
+        self.T = sorted(recs)
+        self.P = [recs[t][0] for t in self.T]
+        self.Q = [recs[t][1] for t in self.T]
+        self.Q5 = [recs[t][2] for t in self.T]
+        self._usual = {}
+
+    def usual(self, t):
+        """the usual price before t: the median of the daily average lows of up to 8 days before t's day, at least 3"""
+        day = int((t - EPOCH) // 86400)
+        if day not in self._usual:
+            vals = [self.days[d] for d in range(day - 8, day) if d in self.days]
+            self._usual[day] = statistics.median(vals) if len(vals) >= 3 else None
+        return self._usual[day]
+
+    def at(self, t):
+        """the index of the last record at or before t, -1 before the first"""
+        return bisect.bisect_right(self.T, t) - 1
+
+    def counts(self):
+        """whether its dips count (WAIT_SERIES)"""
+        need, span, listed = WAIT_SERIES
+        return (len(self.T) >= need and (self.T[-1] - self.T[0]) / 3600 >= span
+                and statistics.mean(self.Q) >= listed)
+
+
+def wait_dips(s):
+    """FRV-111's dips of one series: a record at or under WAIT_START of usual right after one above it starts a dip (one
+    at a time: the next starts after a record back at WAIT_BACK), followed with the usual price of its start to the
+    first record back at WAIT_BACK of it, else to the end of the records (censored). Each dip: its depth (1 - price /
+    usual), back, hours (to back), follow (hours of records after it), the units listed, those within 5% of the
+    cheapest and the units against the mean of the WAIT_BEFORE records before"""
+    out, in_dip = [], False
+    T, P, Q = s.T, s.P, s.Q
+    for i in range(len(T)):
+        u = s.usual(T[i])
+        if not u:
+            continue
+        ratio = P[i] / u
+        if not in_dip and i > 0 and ratio <= WAIT_START and P[i - 1] / u > WAIT_START:
+            back, hours = False, None
+            for j in range(i + 1, len(T)):
+                if P[j] / u >= WAIT_BACK:
+                    back, hours = True, (T[j] - T[i]) / 3600
+                    break
+            before = Q[max(0, i - WAIT_BEFORE):i]
+            out.append({'key': s.key, 'kind': 'c' if s.commodity else 'i', 't': T[i], 'u': u, 'depth': 1 - ratio,
+                        'back': back, 'hours': hours, 'follow': (T[-1] - T[i]) / 3600, 'qty': Q[i], 'q5': s.Q5[i],
+                        'qty_ratio': Q[i] / max(1.0, statistics.mean(before))})
+            in_dip = True
+        elif in_dip and ratio >= WAIT_BACK:
+            in_dip = False
+    return out
+
+
+def wait_cell(dip):
+    """the dip's cell of WAIT_TABLE (0 to 5, WAIT_CELLS): the band of its units at the dip price, as usual or a flood"""
+    share = dip['q5'] / max(1, dip['qty'])
+    band = 0 if share < WAIT_SHARES[0] else (1 if share < WAIT_SHARES[1] else 2)
+    return band * 2 + (1 if dip['qty_ratio'] >= WAIT_FLOOD else 0)
+
+
+def wait_km(dips):
+    """Kaplan-Meier of the hours until a dip is back: one not back is censored where its records end. Returns the steps
+    [(hours, share still under WAIT_BACK)]"""
+    obs = sorted((x['hours'], True) if x['back'] else (x['follow'], False) for x in dips)
+    s, at_risk, steps, i = 1.0, len(obs), [], 0
+    while i < len(obs):
+        h, j, back = obs[i][0], i, 0
+        while j < len(obs) and obs[j][0] == h:
+            back += obs[j][1]
+            j += 1
+        if back:
+            s *= 1 - back / at_risk
+            steps.append((h, s))
+        at_risk -= j - i
+        i = j
+    return steps
+
+
+def wait_back(steps, hours):
+    """the chance to be back within `hours` from wait_km's steps"""
+    s = 1.0
+    for h, v in steps:
+        if h > hours:
+            break
+        s = v
+    return 1 - s
+
+
+def wait_median(steps):
+    """the hours by which half the dips are back, None when fewer are back by the end of the records"""
+    return next((h for h, v in steps if v <= 0.5), None)
+
+
+def _wait_boot(dips, stat, draws, rnd):
+    """the 5th and 95th percentile of stat(dips) over `draws` resamples of the items (an item's dips stay together)"""
+    by = {}
+    for x in dips:
+        by.setdefault(x['key'], []).append(x)
+    keys = sorted(by)
+    if not keys or draws < 2:
+        return None, None
+    vals = sorted(stat([x for k in (rnd.choice(keys) for _ in keys) for x in by[k]]) for _ in range(draws))
+    return vals[int(0.05 * draws)], vals[int(0.95 * draws) - 1]
+
+
+class WaitCosts:
+    """FRV-115 b4: what a product's materials cost at a moment and usually"""
+
+    def __init__(self, series, vendor, recipes):
+        self.series, self.vendor, self.recipes = series, vendor, recipes
+
+    def price(self, key, t, need=1):
+        """the cheapest of others at t (its last record within WAIT_MAT_STALE), its usual price when that is higher and
+        fewer than WAIT_MAT_CRAFTS crafts' units are within 5% of the cheapest; the vendor's price when cheaper"""
+        v = self.vendor.get(key)
+        s = self.series.get(key)
+        ah = None
+        if s:
+            i = s.at(t)
+            if i >= 0 and t - s.T[i] <= WAIT_MAT_STALE:
+                ah = s.P[i]
+                if s.Q5[i] < WAIT_MAT_CRAFTS * need:
+                    u = s.usual(t)
+                    if u and u > ah:
+                        ah = u
+        return v if v is not None and (ah is None or v <= ah) else ah
+
+    def usual(self, key, t):
+        """its usual price before t, the vendor's when cheaper"""
+        v = self.vendor.get(key)
+        s = self.series.get(key)
+        u = s.usual(t) if s else None
+        return v if v is not None and (u is None or v <= u) else u
+
+    def cost(self, key, t, now=True):
+        """one unit of the product: its materials at t (now) or at their usual price, None when one has no price"""
+        rc = self.recipes[key]
+        total = 0.0
+        for mk, n in rc['mats']:
+            p = self.price(mk, t, n) if now else self.usual(mk, t)
+            if p is None:
+                return None
+            total += p * n
+        return total / rc['makes']
+
+
+def wait_material_rows(dips, series, costs):
+    """FRV-115 b4: every dip of WAIT_MAT_DEPTH or more of a product with a known recipe and every material priced: the
+    materials at the dip against their usual cost (ratio), when the price was back (c_back) and 48h on (p_48)"""
+    rows = []
+    for x in dips:
+        if x['depth'] < WAIT_MAT_DEPTH or x['key'] not in costs.recipes:
+            continue
+        t = x['t']
+        c0, cu = costs.cost(x['key'], t), costs.cost(x['key'], t, now=False)
+        if not c0 or not cu:
+            continue
+        row = {'key': x['key'], 'kind': x['kind'], 'u': x['u'], 'p0': (1 - x['depth']) * x['u'], 'T': WAIT_BACK * x['u'],
+               'c0': c0, 'ratio': c0 / cu, 'back': x['back'], 'hours': x['hours'], 'follow': x['follow']}
+        if x['back']:
+            row['c_back'] = costs.cost(x['key'], t + x['hours'] * 3600)
+        if x['follow'] >= WAIT_HOURS:
+            s = series[x['key']]
+            row['p_48'] = s.P[s.at(t + WAIT_HOURS * 3600)]
+        rows.append(row)
+    return rows
+
+
+def wait_ways(r):
+    """what each way earned per unit, as a share of the usual price (FRV-115 b4): craft at the dip and wait, wait and
+    craft when the price is back, craft and sell at the dip; and whether it was back within 48h. Back within 48h: sold
+    at the target, the later craft at the materials' price then; not back: sold at the price 48h on, nothing crafted
+    later. None when the records do not tell: under 48h of them after the dip (FRV-115 b6: such a dip could only count
+    when it came back, which would lean the ways toward the dips that came back), or a price missing"""
+    if r['follow'] < WAIT_HOURS:
+        return None
+    back = r['back'] and r['hours'] <= WAIT_HOURS
+    net = 1 - AH_CUT
+    if back:
+        if not r.get('c_back'):
+            return None
+        now_wait, later = r['T'] * net - r['c0'], r['T'] * net - r['c_back']
+    else:
+        if r.get('p_48') is None:
+            return None
+        now_wait, later = r['p_48'] * net - r['c0'], 0.0
+    return now_wait / r['u'], later / r['u'], (r['p0'] * net - r['c0']) / r['u'], back
+
+
+def wait_pays(r):
+    """crafting pays at the target (the formula's own condition for a craft that waits)"""
+    return r['T'] * (1 - AH_CUT) > r['c0'] * WAIT_MAT_PAYS
+
+
+def _wait_threshold_gain(rows, x):
+    """crafting now only with materials at x of their usual cost or less, else waiting and crafting later: the mean of
+    what it earned over always waiting, per dip, as a share of the usual price"""
+    return statistics.mean((w[0] - w[1]) if r['ratio'] <= x else 0.0 for r, w in rows) if rows else 0.0
+
+
+def cmd_waits(m, args):
+    picks = picks_wait_constants(args.addon)
+    n = max(2, args.resamples)
+    raw = {}
+    _wait_take(m, raw)
+    older = sorted(args.older or [], key=os.path.getmtime, reverse=True)
+    for path in older:
+        om = Market(path, m.realm_key)
+        _wait_take(om, raw)
+        del om
+    series = {}
+    for key in list(raw):
+        recs, days, commodity = raw.pop(key)
+        if recs or days:
+            series[key] = WaitSeries(key, recs, days, commodity)
+    counted = [s for s in series.values() if s.counts()]
+    print('The price dips behind Picks\' Craft and wait: its wait table and its materials threshold (FRV-103, measured '
+          'in FRV-111 and FRV-115)')
+    if not counted:
+        print('  no item has enough deep records yet')
+        return
+    # an item's records end where the AddOn last pruned it (72h before its newest record), so the span of the items
+    # says more than the oldest record of any of them
+    spans = sorted((s.T[-1] - s.T[0]) / 86400 for s in counted)
+    print('Records from %s to %s, an item\'s span %.1f days on the median (%.1f to %.1f for the middle half): the '
+          'file%s' % (when(min(s.T[0] for s in counted)), when(max(s.T[-1] for s in counted)), statistics.median(spans),
+                      spans[len(spans) // 4], spans[3 * len(spans) // 4],
+                      ' and %d older copies' % len(older) if older else
+                      ' alone (it keeps an item\'s deep records 72h; --older <copy of ForeverMarket.lua> adds the days of '
+                      'older copies)'))
+    print('Items whose dips count (%d+ records over %dh+, %d+ units listed on average): %d, %d commodities, %d sold per '
+          'auction' % (WAIT_SERIES + (len(counted), sum(1 for s in counted if s.commodity),
+                                      sum(1 for s in counted if not s.commodity))))
+    if picks is None:
+        print('  (trade/Picks.lua\'s WAIT_TABLE was not found next to the tool: its values are left out)')
+    dips = [x for s in counted for x in wait_dips(s)]
+    print('Dips (a record at or under %d%% of usual right after one above it; usual = the median of the daily average '
+          'lows of the 8 days before, at least 3; back = a record at %d%% of usual or more, else followed to the end of '
+          'the records): %d of %d items' % (100 * WAIT_START, 100 * WAIT_BACK, len(dips), len({x['key'] for x in dips})))
+    rnd = random.Random(4)
+
+    def p48(ds):
+        return wait_back(wait_km(ds), WAIT_HOURS)
+
+    # ---- the wait table
+    print('\nThe wait table (trade/Picks.lua WAIT_TABLE): back at %d%% of usual within 8h / 24h / 48h (Kaplan-Meier), '
+          'the 48h chance\'s range (5th to 95th percentile of %d resamples of the items), the median hours; Picks.lua\'s '
+          'cell next to it' % (100 * WAIT_BACK, n))
+    out = []
+    for kind, label in (('i', 'item'), ('c', 'commodity')):
+        for cell, (band, supply) in enumerate(WAIT_CELLS):
+            g = [x for x in dips if x['kind'] == kind and wait_cell(x) == cell]
+            now = picks[label][cell] if picks else None
+            row = [label, band, supply, len(g), len({x['key'] for x in g})]
+            if len(g) >= WAIT_MIN_CELL:
+                steps = wait_km(g)
+                lo, hi = _wait_boot(g, p48, n, rnd)
+                med = wait_median(steps)
+                row += ['%.0f%%' % (100 * wait_back(steps, h)) for h in (8, 24, 48)]
+                row += ['%.0f%% .. %.0f%%' % (100 * lo, 100 * hi) if lo is not None else '-',
+                        '%.0fh' % med if med is not None else 'not half']
+            else:
+                row += ['-'] * 5
+            row.append('%.0f%%, %.0fh' % (100 * now[0], now[1]) if now else '-')
+            out.append(row)
+    table(out, ['kind', 'units at the dip price', 'supply', 'dips', 'items', '8h', '24h', '48h', '48h range', 'median',
+                'Picks.lua'])
+    print('  units at the dip price: within 5%% of the cheapest, of all listed; flood: %.1f times the mean units listed '
+          'of the %d records before or more' % (WAIT_FLOOD, WAIT_BEFORE))
+
+    # ---- by depth
+    print('\nBy the depth of the dip at its first record (Picks waits from %s under usual):' % (
+        '%d%%' % round(100 * (1 - picks['DIP'])) if picks and 'DIP' in picks else '15%'))
+    out = []
+    for kind, label in (('i', 'item'), ('c', 'commodity')):
+        for lo, hi in WAIT_DEPTHS:
+            g = [x for x in dips if x['kind'] == kind and lo <= x['depth'] < hi]
+            if len(g) < WAIT_MIN_CELL:
+                continue
+            steps = wait_km(g)
+            med = wait_median(steps)
+            out.append([label, '%d to %d%%' % (100 * lo, min(100, 100 * hi)), len(g), len({x['key'] for x in g})]
+                       + ['%.0f%%' % (100 * wait_back(steps, h)) for h in (8, 24, 48)]
+                       + ['%.0fh' % med if med is not None else 'not half'])
+    table(out, ['kind', 'under usual', 'dips', 'items', '8h', '24h', '48h', 'median'])
+
+    # ---- what waiting 48h earns, and a price that does not come back
+    print('\nWaiting %dh against selling at the dip (dips with %dh of records after them: at the target when back '
+          'within them, else at the price %dh on), mean, with its range over the items:' % ((WAIT_HOURS,) * 3))
+    gains, misses = {}, {'i': [], 'c': []}
+    for x in dips:
+        if x['follow'] < WAIT_HOURS:
+            continue   # FRV-115 b6: a dip whose records end sooner could only count when it came back
+        back = x['back'] and x['hours'] <= WAIT_HOURS
+        p0 = (1 - x['depth']) * x['u']
+        if back:
+            ratio = WAIT_BACK * x['u'] / p0
+        else:
+            s = series[x['key']]
+            ratio = s.P[s.at(x['t'] + WAIT_HOURS * 3600)] / p0
+            misses[x['kind']].append(dict(x, v=ratio - 1))
+        for lo, hi in WAIT_DEPTHS[:3]:
+            if lo <= x['depth'] < hi:
+                gains.setdefault((lo, hi), []).append(dict(x, v=ratio - 1))
+    for lo, hi in WAIT_DEPTHS[:3]:
+        g = gains.get((lo, hi)) or []
+        if len(g) < WAIT_MIN_CELL:
+            continue
+        a, b = _wait_boot(g, lambda ds: statistics.mean(x['v'] for x in ds), n, rnd)
+        print('  dips of %d to %d%%: %+.1f%% (%+.1f%% .. %+.1f%%), %d dips of %d items' % (
+            100 * lo, 100 * hi, 100 * statistics.mean(x['v'] for x in g), 100 * a, 100 * b, len(g),
+            len({x['key'] for x in g})))
+    miss = ' (Picks counts a price that does not come back as %d%% lost: MISS_LOSS)' % round(100 * picks['MISS_LOSS']) \
+        if picks and 'MISS_LOSS' in picks else ''
+    print('Not back within %dh: the price then against the dip price, median%s:' % (WAIT_HOURS, miss))
+    for kind, label in (('i', 'items'), ('c', 'commodities')):
+        g = misses[kind]
+        if len(g) < WAIT_MIN_CELL:
+            print('  %s: %d dips, too few' % (label, len(g)))
+            continue
+        a, b = _wait_boot(g, lambda ds: statistics.median(x['v'] for x in ds), n, rnd)
+        print('  %s: %+.0f%% (%+.0f%% .. %+.0f%%), %d dips' % (
+            label, 100 * statistics.median(x['v'] for x in g), 100 * a, 100 * b, len(g)))
+
+    # ---- the materials threshold
+    recipes = _recipes(m)
+    costs = WaitCosts(series, _vendor_prices(m.r), recipes)
+    mat = wait_material_rows(dips, series, costs)
+    cheap = picks.get('CHEAP_MATERIALS') if picks else None
+    print('\nThe materials threshold (Picks crafts a wait now only with materials at %s of their usual cost or less): '
+          'the dips of %d%%+ of a product with a recipe in ForeverArtisan\'s saved data (%d recipes) and every material '
+          'priced: %d dips of %d products' % ('%d%%' % round(100 * cheap) if cheap else '90%', 100 * WAIT_MAT_DEPTH,
+                                               len(recipes), len(mat), len({r['key'] for r in mat})))
+    if not mat:
+        print('  none: no recipe, or no dip of a product you can craft in these records')
+        return
+    rat = sorted(r['ratio'] for r in mat)
+    print('  materials at the dip against their usual cost: median %.2f, quartiles %.2f .. %.2f' % (
+        statistics.median(rat), rat[len(rat) // 4], rat[3 * len(rat) // 4]))
+    print('What each way earned per unit, in %% of the product\'s usual price (dips with %dh of records after them; '
+          'sold at the target when back within them, else at the price %dh on; 5%% cut): craft at the dip and wait / wait '
+          'and craft when the price is back / craft and sell at the dip; "pays" = dips where crafting pays at the '
+          'target, the ones Picks may craft for' % ((WAIT_HOURS,) * 2))
+    ways = [(r, wait_ways(r)) for r in mat]
+    ways = [(r, w) for r, w in ways if w]
+    out = []
+    for lo, hi, label in WAIT_MAT_BINS + ((0, 1.0, 'under usual (all)'), (1.0, math.inf, 'usual or over (all)'),
+                                          (0, math.inf, 'all')):
+        g = [(r, w) for r, w in ways if lo <= r['ratio'] < hi]
+        if not g:
+            continue
+        pays = [(r, w) for r, w in g if wait_pays(r)]
+        a, b, c = (statistics.mean(w[k] for _, w in g) for k in (0, 1, 2))
+        row = [label, len(g), '%.0f%%' % (100 * sum(1 for _, w in g if w[3]) / len(g)), '%+.1f%%' % (100 * a),
+               '%+.1f%%' % (100 * b), '%+.1f%%' % (100 * c), '%+.1f%%' % (100 * (a - b)), len(pays)]
+        if len(pays) >= WAIT_MIN_CELL:
+            d = [dict(r, v=w[0] - w[1]) for r, w in pays]
+            lo_d, hi_d = _wait_boot(d, lambda ds: statistics.mean(x['v'] for x in ds), n, rnd)
+            row += ['%+.1f%%' % (100 * statistics.mean(x['v'] for x in d)), '%+.1f%% .. %+.1f%%' % (100 * lo_d, 100 * hi_d)]
+        else:
+            row += ['%+.1f%%' % (100 * statistics.mean(w[0] - w[1] for _, w in pays)) if pays else '-', '-']
+        out.append(row)
+    table(out, ['materials at the dip', 'dips', 'back in 48h', 'craft now, wait', 'wait, craft later',
+                'craft, sell now', 'now - later', 'pays', 'now - later', 'range'])
+    pays = [(r, w) for r, w in ways if wait_pays(r)]
+    if len(pays) < WAIT_MIN_CELL:
+        print('  too few dips where crafting pays at the target for the threshold (%d)' % len(pays))
+        return
+    print('The threshold: craft now only with materials at x of their usual cost or less, else wait and craft later; '
+          'what it earned over always waiting, per dip where crafting pays (%d dips of %d products), in %% of the usual '
+          'price, with its range and the share of resamples where x earns the most:' % (
+              len(pays), len({r['key'] for r, _ in pays})))
+    by = {}
+    for r, w in pays:
+        by.setdefault(r['key'], []).append((r, w))
+    keys = sorted(by)
+    wins = {x: 0 for x in WAIT_THRESHOLDS}
+    samples = []
+    for _ in range(n):
+        s = [p for k in (rnd.choice(keys) for _ in keys) for p in by[k]]
+        vals = [_wait_threshold_gain(s, x) for x in WAIT_THRESHOLDS]
+        wins[WAIT_THRESHOLDS[max(range(len(vals)), key=lambda i: vals[i])]] += 1
+        samples.append(vals)
+    out = []
+    for i, x in enumerate(WAIT_THRESHOLDS):
+        vals = sorted(v[i] for v in samples)
+        out.append(['%s%s' % ('any' if x == math.inf else '%.2f' % x,
+                              ' (Picks)' if cheap is not None and abs(cheap - x) < 1e-9 else ''),
+                    sum(1 for r, _ in pays if r['ratio'] <= x), '%+.2f%%' % (100 * _wait_threshold_gain(pays, x)),
+                    '%+.2f%% .. %+.2f%%' % (100 * vals[int(0.05 * n)], 100 * vals[int(0.95 * n) - 1]),
+                    '%.0f%%' % (100 * wins[x] / n)])
+    table(out, ['x', 'crafted now', 'over always waiting', 'range', 'earns the most'])
 
 
 # --------------------------------------------------------------------------- main
@@ -3575,6 +4066,11 @@ def main(argv=None):
     p.add_argument('items', nargs='*', help='items to show (default: every item you listed in the window)')
     p.add_argument('--days', type=int, default=7, help='window for your sales and listings')
     p.add_argument('--share', type=float, help='share of C/24h in %% (default: your setting, else 25)')
+    p = sub.add_parser('waits', help="the price dips behind Picks' Craft and wait (FRV-127): the wait table's cells "
+                                     'and the materials threshold measured again')
+    p.add_argument('--resamples', type=int, default=300, help='resamples of the items for the ranges')
+    p.add_argument('--older', action='append', metavar='PATH',
+                   help='an older copy of ForeverMarket.lua: its deep records and daily lows (repeatable)')
     p = sub.add_parser('listings', help='your listings, the Picks batch backtested in gold, its constants, the plan log')
     p.add_argument('--rows', type=int, default=40, help='items in the outcome table')
     p.add_argument('--resamples', type=int, default=1000, help='resamples of the items for the ranges')
@@ -3587,7 +4083,8 @@ def main(argv=None):
     args.addon, args.sv = addon, sv
     market = Market(sv, args.realm, args.char)
     {'summary': cmd_summary, 'item': cmd_item, 'price': cmd_price, 'movers': cmd_movers, 'sales': cmd_sales,
-     'craft': cmd_craft, 'flips': cmd_flips, 'room': cmd_room, 'listings': cmd_listings}[args.cmd](market, args)
+     'craft': cmd_craft, 'flips': cmd_flips, 'room': cmd_room, 'listings': cmd_listings,
+     'waits': cmd_waits}[args.cmd](market, args)
 
 
 if __name__ == '__main__':
