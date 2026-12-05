@@ -66,13 +66,14 @@ class UsualPriceTest(unittest.TestCase):
     def test_day_price_from_records_else_the_rollup(self):
         s = series(lambda k: 1000, hours=30)
         days = fa.hold_days(s)
-        first = min(days)
-        s.rolls = {first: 777, first - 1: 900}
+        full = min(d for d in days if len(days[d]["rp"]) >= 4)   # the local first day may hold fewer records
+        before = min(days) - 1
+        s.rolls = {full: 777, before: 900}
         prices = fa.hold_prices(s, days)
-        self.assertEqual(prices[first], 1000)        # 4+ robust prices on the day: their median
-        self.assertEqual(prices[first - 1], 900)     # a day without records: its rollup
+        self.assertEqual(prices[full], 1000)         # 4+ robust prices on the day: their median
+        self.assertEqual(prices[before], 900)        # a day without records: its rollup
         thin = {d: dict(e, rp=e["rp"][:3]) for d, e in days.items()}
-        self.assertEqual(fa.hold_prices(s, thin)[first], 777)   # 3 prices are too few: the rollup
+        self.assertEqual(fa.hold_prices(s, thin)[full], 777)   # 3 prices are too few: the rollup
 
 
 class StrictSaleTest(unittest.TestCase):
