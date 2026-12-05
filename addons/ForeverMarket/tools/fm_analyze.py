@@ -3539,7 +3539,8 @@ WAIT_MAT_STALE = 6 * 3600  # a material's last record older than this before the
 WAIT_MAT_PAYS = 1.03       # crafting pays at the target: the target after the cut over 1.03 x the cost at the dip
 WAIT_MAT_BINS = ((0, 0.90, '10%+ under usual'), (0.90, 0.97, '3 to 10% under'), (0.97, 1.03, 'at usual'),
                  (1.03, 1.15, '3 to 15% over'), (1.15, math.inf, '15%+ over'))
-WAIT_THRESHOLDS = (0.80, 0.85, 0.90, 0.95, 1.00, 1.05)
+# the threshold's sweep, up to no threshold at all (math.inf): crafting now whenever crafting pays at the target
+WAIT_THRESHOLDS = (0.80, 0.85, 0.90, 0.95, 1.00, 1.05, 1.10, 1.15, 1.20, 1.30, 1.50, math.inf)
 WAIT_CELLS = [('under 5%', 'as usual'), ('under 5%', 'flood'), ('5 to 25%', 'as usual'), ('5 to 25%', 'flood'),
               ('25%+', 'as usual'), ('25%+', 'flood')]   # WaitInfo's order: band * 2 + (flood and 2 or 1)
 
@@ -4009,7 +4010,8 @@ def cmd_waits(m, args):
     out = []
     for i, x in enumerate(WAIT_THRESHOLDS):
         vals = sorted(v[i] for v in samples)
-        out.append(['%.2f%s' % (x, ' (Picks)' if cheap is not None and abs(cheap - x) < 1e-9 else ''),
+        out.append(['%s%s' % ('any' if x == math.inf else '%.2f' % x,
+                              ' (Picks)' if cheap is not None and abs(cheap - x) < 1e-9 else ''),
                     sum(1 for r, _ in pays if r['ratio'] <= x), '%+.2f%%' % (100 * _wait_threshold_gain(pays, x)),
                     '%+.2f%% .. %+.2f%%' % (100 * vals[int(0.05 * n)], 100 * vals[int(0.95 * n) - 1]),
                     '%.0f%%' % (100 * wins[x] / n)])

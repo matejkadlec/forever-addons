@@ -205,6 +205,7 @@ class Materials(unittest.TestCase):
         self.assertAlmostEqual(fa._wait_threshold_gain(rows, 1.05), -0.05)
         self.assertAlmostEqual(fa._wait_threshold_gain(rows, 0.5), 0.0)
         self.assertEqual(fa._wait_threshold_gain([], 0.9), 0.0)
+        self.assertAlmostEqual(fa._wait_threshold_gain(rows, fa.WAIT_THRESHOLDS[-1]), -0.05)   # no threshold: all now
 
     def test_material_rows(self):
         p = series([100, 100, 80, 85, 96] + [97] * 50, key="p")
