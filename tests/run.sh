@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Runs every test that needs no game client: the Lua tests (lua5.1), the feed service's parity
 # test and the parity tests of fm_analyze.py's reader of your listings and of its flip rule (python3)
-# on the shared fixtures in tests/fixtures/, the test of its reader of the monthly rollups, and the
-# tests of the issue labeler and the release script (python3).
+# on the shared fixtures in tests/fixtures/, the tests of its reader of the monthly rollups and of its
+# waits report, and the tests of the issue labeler and the release script (python3).
 # Every part always runs;
 # the exit code is non-zero when any fails.
 # Usage: tests/run.sh (from anywhere in the repository)

@@ -181,7 +181,7 @@ class Materials(unittest.TestCase):
 
     def test_ways(self):
         net = 1 - fa.AH_CUT
-        r = {"u": 100, "p0": 80, "T": 95, "c0": 50, "back": True, "hours": 10, "c_back": 60}
+        r = {"u": 100, "p0": 80, "T": 95, "c0": 50, "back": True, "hours": 10, "c_back": 60, "follow": 60}
         now_wait, later, sell_now, back = fa.wait_ways(r)
         self.assertAlmostEqual(now_wait, (95 * net - 50) / 100)
         self.assertAlmostEqual(later, (95 * net - 60) / 100)
@@ -192,7 +192,10 @@ class Materials(unittest.TestCase):
         now_wait, later, _, back = fa.wait_ways(late)
         self.assertAlmostEqual(now_wait, (85 * net - 50) / 100)
         self.assertEqual((later, back), (0.0, False))
-        self.assertIsNone(fa.wait_ways(dict(r, back=False, hours=None)))   # records end before 48h
+        self.assertIsNone(fa.wait_ways(dict(r, back=False, hours=None)))   # no price 48h on
+        # under 48h of records after the dip: not counted even when back, else only the dips back would count
+        self.assertIsNone(fa.wait_ways(dict(r, follow=47)))
+        self.assertIsNone(fa.wait_ways(dict(r, back=False, hours=None, follow=47, p_48=85)))
         self.assertTrue(fa.wait_pays(r))
         self.assertFalse(fa.wait_pays(dict(r, c0=90)))                # 90.25 after the cut is under 92.7
 

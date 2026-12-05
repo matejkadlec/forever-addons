@@ -6,7 +6,7 @@ Tests for logic that runs without the game client. Run them from anywhere in the
 tests/run.sh
 ```
 
-It needs `lua5.1` (`sudo apt install lua5.1`) and `python3`, runs every `tests/*/*_test.lua`, the feed parity test, the listings and flip rule parity tests, the test of `fm_analyze.py`'s monthly rollups reader and the tests of the issue labeler and the release script, and exits non-zero when any test fails. The GitHub workflow `Tests` (`.github/workflows/tests.yml`) runs it on every pull request.
+It needs `lua5.1` (`sudo apt install lua5.1`) and `python3`, runs every `tests/*/*_test.lua`, the feed parity test, the listings and flip rule parity tests, the tests of `fm_analyze.py`'s monthly rollups reader and of its `waits` report and the tests of the issue labeler and the release script, and exits non-zero when any test fails. The GitHub workflow `Tests` (`.github/workflows/tests.yml`) runs it on every pull request.
 
 Nothing here is synced into the game: the sync script copies only the AddOn folders in `addons/` and `backports/`. Everything that needs the live client (frames, secret values, taint, combat restrictions) stays in-game QA.
 
@@ -14,7 +14,7 @@ Nothing here is synced into the game: the sync script copies only the AddOn fold
 
 | Path | Holds |
 | --- | --- |
-| `run.sh` | The one command: Lua tests, then the feed parity test, the listings and flip rule parity tests, the monthly rollups reader test and the tests of the issue labeler and the release script |
+| `run.sh` | The one command: Lua tests, then the feed parity test, the listings and flip rule parity tests, the monthly rollups reader test, the `waits` report test and the tests of the issue labeler and the release script |
 | `run.lua` | The Lua runner: loads the test files it is given and runs their cases |
 | `lib/harness.lua` | `H.test`, `H.eq`, `H.same`, and `H.LoadAddon`, which loads AddOn files the way the client does (`addonName, namespace` as varargs) into a fresh global environment |
 | `lib/wow_stubs.lua` | The only stubs of WoW globals (`CreateFrame`, `C_Timer`, `time`, `date`, `GetTime`, `print`, `issecretvalue`, `hooksecurefunc`, `UIParent`, `UISpecialFrames`, `C_Map` on a test's `env.maps` and `env.playerMap`, `wipe`, `strtrim`, `strsplit`; textures and lines as stub frames, a font string keeps its text and a frame its shown state for `SetShown`, its frame level, its parent (`CreateFrame`'s third argument, `GetParent`), its strata (`MEDIUM` until set), its toplevel flag and the order of its `Raise` and `Lower` calls (FRV-219), ...): a test sets the clock, reads what was printed, runs queued timers and fires events (`FireEvent`); stub frames keep their shown state (`Show` / `Hide` with `OnHide` / `IsShown`), a named frame is a global of that name, `RegisterUnitEvent` registers the event for every unit, every other method is a no-op and a field never set is nil |

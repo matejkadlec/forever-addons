@@ -3790,12 +3790,13 @@ threshold, first measured in FRV-111 and FRV-115) on the days your saved variabl
   chance to be back within 8h, 24h and 48h, the 48h chance's range (5th to 95th percentile of `--resamples`
   resamples of the items) and the median hours, next to the cell `WAIT_TABLE` in `trade/Picks.lua` holds (read from
   the file); then the same by the depth of the dip, what waiting 48h earned against selling at the dip, and the price
-  48h on of the dips not back (against Picks' `MISS_LOSS`)
+  48h on of the dips not back (against Picks' `MISS_LOSS`), both on the dips with 48h of records after them (a dip
+  whose records end sooner counts only in the wait table, where it is censored)
 - the materials threshold: the dips of 15% or more of a product with a recipe in ForeverArtisan's saved data and
   every material priced (the cheapest of others at the dip, its usual price when fewer than 5 crafts' units sit
   within 5% of it, the vendor's when cheaper; a record older than 6h gives no price): the materials' cost at the dip
-  against their usual cost, what each way earned per unit (craft at the dip and wait, wait and craft when the price
-  is back, craft and sell at the dip), and the threshold: crafting now only with materials at 80% to 105% of their
+  against their usual cost, what each way earned per unit on the dips with 48h of records after them (craft at the
+  dip and wait, wait and craft when the price is back, craft and sell at the dip), and the threshold: crafting now only with materials at 80% to 105% of their
   usual cost against always waiting, with its range and how often each value earns the most, Picks'
   `CHEAP_MATERIALS` marked
 

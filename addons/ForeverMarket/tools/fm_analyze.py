@@ -3795,7 +3795,10 @@ def wait_ways(r):
     """what each way earned per unit, as a share of the usual price (FRV-115 b4): craft at the dip and wait, wait and
     craft when the price is back, craft and sell at the dip; and whether it was back within 48h. Back within 48h: sold
     at the target, the later craft at the materials' price then; not back: sold at the price 48h on, nothing crafted
-    later. None when the records do not tell"""
+    later. None when the records do not tell: under 48h of them after the dip (FRV-115 b6: such a dip could only count
+    when it came back, which would lean the ways toward the dips that came back), or a price missing"""
+    if r['follow'] < WAIT_HOURS:
+        return None
     back = r['back'] and r['hours'] <= WAIT_HOURS
     net = 1 - AH_CUT
     if back:
@@ -3907,13 +3910,13 @@ def cmd_waits(m, args):
     table(out, ['kind', 'under usual', 'dips', 'items', '8h', '24h', '48h', 'median'])
 
     # ---- what waiting 48h earns, and a price that does not come back
-    print('\nWaiting %dh against selling at the dip (dips with %dh of records or back within them: at the target when '
-          'back, else at the price %dh on), mean, with its range over the items:' % ((WAIT_HOURS,) * 3))
+    print('\nWaiting %dh against selling at the dip (dips with %dh of records after them: at the target when back '
+          'within them, else at the price %dh on), mean, with its range over the items:' % ((WAIT_HOURS,) * 3))
     gains, misses = {}, {'i': [], 'c': []}
     for x in dips:
+        if x['follow'] < WAIT_HOURS:
+            continue   # FRV-115 b6: a dip whose records end sooner could only count when it came back
         back = x['back'] and x['hours'] <= WAIT_HOURS
-        if not back and x['follow'] < WAIT_HOURS:
-            continue
         p0 = (1 - x['depth']) * x['u']
         if back:
             ratio = WAIT_BACK * x['u'] / p0
@@ -3959,10 +3962,10 @@ def cmd_waits(m, args):
     rat = sorted(r['ratio'] for r in mat)
     print('  materials at the dip against their usual cost: median %.2f, quartiles %.2f .. %.2f' % (
         statistics.median(rat), rat[len(rat) // 4], rat[3 * len(rat) // 4]))
-    print('What each way earned per unit, in %% of the product\'s usual price (dips back within %dh or with %dh of '
-          'records; sold at the target when back, else at the price %dh on; 5%% cut): craft at the dip and wait / wait '
+    print('What each way earned per unit, in %% of the product\'s usual price (dips with %dh of records after them; '
+          'sold at the target when back within them, else at the price %dh on; 5%% cut): craft at the dip and wait / wait '
           'and craft when the price is back / craft and sell at the dip; "pays" = dips where crafting pays at the '
-          'target, the ones Picks may craft for' % ((WAIT_HOURS,) * 3))
+          'target, the ones Picks may craft for' % ((WAIT_HOURS,) * 2))
     ways = [(r, wait_ways(r)) for r in mat]
     ways = [(r, w) for r, w in ways if w]
     out = []
