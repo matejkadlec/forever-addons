@@ -1,0 +1,745 @@
+---------------------------------------------------------------- tooltips
+-- Sections with a gold heading and a blank line before, "label: value" lines and material lines that wrap (one string
+-- each: double lines are not used, wrapped ones overlap on this client), grey notes that wrap. A row tooltip is about
+-- FM.ROW_TIP_WIDTH wide in every tab (FRV-195, the maintainer's "max-width" after a tooltip as wide as half the
+-- screen): its lines wrap at that width (FM.RowTipWidth), a sticky window uses the same width.
+
+FM.ROW_TIP_WIDTH = 340 -- about a third of the 1.48 tooltip of the maintainer's screenshot (no local: Lua 5.1's 200)
+
+-- The hover tooltip's width (FRV-195): the client has no maximum width, so its minimum is set to FM.ROW_TIP_WIDTH and
+-- every line of a row tooltip wraps at it; set back to 0 when the tooltip hides, so tooltips that share GameTooltip
+-- (the bags, Blizzard's own) keep their width. A hook on OnHide, no field on the tooltip (docs/forever-api-notes.md)
+function FM.RowTipWidth(tip)
+    if not (tip and tip.SetMinimumWidth) then return end
+    if not FM.rowTipHooked and tip.HookScript then
+        FM.rowTipHooked = true
+        tip:HookScript("OnHide", function(self)
+            if FM.rowTipWide then
+                FM.rowTipWide = nil
+                self:SetMinimumWidth(0)
+            end
+        end)
+    end
+    FM.rowTipWide = true
+    tip:SetMinimumWidth(FM.ROW_TIP_WIDTH)
+end
+
+local LABEL = "|cFFB0B0B0"
+local HEAD = "|cFFFFD100"
+local HINT_R, HINT_G, HINT_B = 0.4, 0.75, 1 -- the light blue of the click hints
+
+-- Where the builders below write: GameTooltip on hover, a recorder for a sticky window (FRV-80, RowLines)
+local TT = GameTooltip
+
+local function Header(text)
+    TT:AddLine(" ")
+    TT:AddLine(HEAD .. text .. "|r")
+end
+
+local function Line(label, value)
+    TT:AddLine(LABEL .. label .. ":|r  " .. (value or ""), 1, 1, 1, true)
+end
+
+local function Note(text, color)
+    TT:AddLine((color or GREY) .. text .. "|r", 1, 1, 1, true)
+end
+
+-- The reputation a recipe still to learn asks for and where you stand (FRV-246): the client's own line ("Requires
+-- Timbermaw Hold - Exalted", ITEM_REQ_REPUTATION) with "(you have Honored)", red while you are below it; nil for none
+-- or not known yet (the pattern item not loaded: the next hover reads it)
+function FM.RepLine(craft)
+    -- a recipe over the reputation level names the requirement the filter does (FM.RepLocked, FRV-325)
+    local rep = (FM.RepLocked and FM.RepLocked(craft)) or (FM.CraftRep and FM.CraftRep(craft))
+    if not rep then return nil end
+    local fmt = ITEM_REQ_REPUTATION
+    if type(fmt) ~= "string" or FM.IsSecret(fmt) or select(2, fmt:gsub("%%s", "")) ~= 2 or fmt:find("%%%d") then
+        fmt = "Requires %s - %s"
+    end
+    -- met: one rule with "Over reputation level" (FM.RepMet, FRV-325)
+    local met, have, hidden = FM.RepMet(rep)
+    local you
+    if have then
+        you = "you have " .. FM.StandingName(have)
+    elseif hidden then
+        you = "your standing is not known: expand every header of your Reputation window"
+    else
+        you = "you have no standing yet"
+    end
+    return string_format(fmt, rep.faction, FM.StandingName(rep.standing)) .. " (" .. you .. ")", met
+end
+
+-- A Vendor flip's row tooltip (FRV-327; the Vendor tab's rows until 1.88): what to buy where, the vendor (its limited
+-- stock, the cheapest one of the place filter), the sale, why that many units; Sell and Market as every row tooltip has
+-- them (ui/RowTips.lua, FRV-68)
+local function VendorTooltip(row)
+    local o = row.offer
+    local pct = math_floor((row.chance or 0) * 100 + 0.5)
+    Header(row.strategy or "Vendor flip")
+    Line("Buy", string_format("%s at %s", Count(row.units or 0), Money(row.top or row.vendorUnit)) .. GREY .. "  from the vendor|r")
+    Line("Gold needed", Money(row.cost))
+    Line("Where", WHITE .. (o and o.where or "?") .. "|r")
+    Line("Vendor price", Money(o and o.price) .. ((o and o.stack or 1) > 1 and string_format(GREY .. "  per %d|r", o.stack) or ""))
+    if o and o.limited then Note("Limited stock: " .. o.limited .. " at a time; the buy is never more.", ORANGE) end
+    if row.placeText then
+        -- the place filter (FRV-99): the cheapest vendor there, its numbers below
+        Note(string_format("The cheapest of its vendors %s (%d of %d vendors that sell it are there).", row.placeText,
+            row.placeVendors or 1, row.offers and #row.offers or 1))
+    elseif row.offers and #row.offers > 1 then
+        Note(string_format("%d vendors sell it", #row.offers))
+    end
+    Line("Sells", string_format("about %d%% in 8h", pct))
+    Line("Expected profit", P1g(row.expected))
+    Line("Worst case", P1g(row.worst) .. GREY .. "  nothing sells in 8h: listed again at 85%|r")
+    Line("Profit per unit", P1g(row.unitProfit))
+    Line("Min. price", Money(row.minSell) .. GREY .. "  break-even|r" .. FM.TipDepNote(row))
+    FM.TipSell(TT, row, FM.TipSellText(row) .. GREY .. "  now, 8h|r")
+    if row.usual then Line("Usual price", Money(row.usual) .. GREY .. "  median daily low, last week|r") end
+    Header("Why")
+    Note("As many units as a Vendor pick would buy: one 8h listing of its buyers less what you list, within your share "
+        .. "of C/24h (settings), at most 20% of the units others list, none with over 7 days of stock listed by others.")
+    FM.TipMarket(TT, row)
+end
+
+-- The Flip tab's row tooltip (FRV-135, FRV-279): what to do, the list price (Sell), then why (the usual price and its two
+-- parts, the price now, the ladder's cheap levels and the wall, what stays under the list price, the buyers and the
+-- batch, the units listed), the backtest's line of its strategy and kind, the market (Sell and Market as every row
+-- tooltip has them, ui/RowTips.lua, FRV-68; the buyers are in Why)
+local function FlipTooltip(row)
+    if row.kind == "vendor" then return VendorTooltip(row) end -- a Vendor flip (FRV-327)
+    local dip = row.kind == "dip"
+    local pct = function(x) return math_floor((x or 0) * 100 + 0.5) end
+    local kind = row.st and row.st.commodity and "commodity" or "item"
+    Header(row.strategy or "Flip")
+    Line("Buy", string_format("%s up to %s", Count(row.units), Money(row.top)))
+    Line("Gold needed", Money(row.cost))
+    if dip then
+        Line("Back at it", string_format("%d%% within 8h, %d%% within a day, %d%% within 2 days", pct(row.p8), pct(row.p24), pct(row.p48)))
+    elseif row.batch and row.units > row.batch then
+        -- a buy over one listing (a Buy-out, FRV-279): the share of one listing, the rest at half the list price
+        Line("Sells", string_format("about %d%% of one listing (%s) in 8h; the rest counts at half the list price",
+            pct(row.chance), Count(row.batch)))
+    else
+        Line("Sells", string_format("about %d%% in 8h", pct(row.chance)))
+    end
+    Line("Expected profit", P1g(row.expected))
+    Line("Worst case", P1g(row.worst) .. GREY .. (dip and "  the price does not come back: sold near today's"
+        or "  nothing sells in 8h: listed again at 85%") .. "|r")
+    Line("Min. price", Money(row.minSell) .. GREY .. "  break-even of your buy|r" .. FM.TipDepNote(row))
+    if dip then
+        FM.TipSell(TT, row, Money(row.sell) .. GREY .. string_format("  once the price is back (95%% of usual), estimated %dh|r", row.hours or 0))
+    else
+        -- the cheapest listing of others that stays after the buy (FRV-172: the list price is just under it)
+        FM.TipSell(TT, row, Money(row.sell) .. GREY .. "  now, 8h;  " .. FM.FlipNextText(row) .. "|r")
+        -- why it lists under the cheapest listing that stays: the cap (a Buy-out: or the Dip's target)
+        local capText = FM.FlipCapText and FM.FlipCapText(row)
+        if capText then Note(capText) end
+    end
+    Header("Why")
+    Line("Usual price", Money(row.usual) .. GREY .. "  the lower of 72h " .. Money(row.u72) .. GREY .. " and 8 days "
+        .. (row.u8d and Money(row.u8d) or "?") .. "|r")
+    local inDip = row.kind ~= "under" -- a Buy-out and a Dip: the whole market under its usual price
+    local now = inDip and row.rp or row.top
+    if now and row.usual and row.usual > 0 then
+        Line(inDip and "Price now" or "Cheap units", Money(now) .. GREY .. string_format("  %d%% under usual%s|r",
+            pct(1 - now / row.usual), inDip and "" or string_format(", the wall at %s", FM.FormatMoney(row.wall or 0))))
+    end
+    -- a commodity's shallow Dip (FRV-319): what makes it one
+    if row.shallow then
+        Note("A shallow dip: a commodity over 75% of its usual price. Its units up to 82% of usual are bought, only after a day at the usual price and for 5g at most.")
+    end
+    -- a thin market's Buy-out (FRV-336): what makes it one
+    if row.thin then
+        Note(string_format("Thin market: %s buyers a day, bought at most at %d%% of the usual price and for %s at most.",
+            Count(row.buyers or 0), pct(FM.FLIP.THIN_TOP), FM.FormatMoney(FM.FLIP.THIN_GOLD)))
+    end
+    -- what stays of others under the list price (FRV-279): none for a Buy-out, a Dip's depth with its hours of buyers
+    if row.kind == "buyout" then
+        Line("Under your price", string_format("none of others: all %s are bought", Count(row.units)))
+    elseif dip then
+        Line("Under your price", string_format("%s of others (about %dh of buyers)", Count(row.depth or 0),
+            math_floor((row.depthHours or 0) + 0.5)))
+    end
+    Line("Buyers", string_format("%s a day; one listing sells %s", Count(row.buyers or 0), Count(row.batch or 0)))
+    Line("Listed", string_format("%s by others; 2 days of buyers are %s", Count(row.listed or 0), Count(2 * (row.buyers or 0))))
+    local bt = FM.FLIP.BACKTEST[row.kind] and FM.FLIP.BACKTEST[row.kind][kind]
+    if row.shallow then bt = FM.FLIP.BACKTEST.shallow[kind] end -- a shallow Dip's own line (FRV-319)
+    if row.thin then
+        -- a thin market's own line (FRV-336): FRV-313 measured it by the strict count alone
+        local t = FM.FLIP.BACKTEST.thin.item
+        Header("Backtest")
+        Line("Buy-out, thin market", string_format("FRV-313: %d buy-outs, %+d%% by the strict count, %s", t[1], t[2],
+            t[3] >= 100 and "every one with a gain" or string_format("%d%% with a gain", t[3])))
+    elseif bt then
+        Header("Backtest")
+        Line(string_format("%s, %s", row.shallow and "Dip over 75% of usual" or row.strategy,
+            kind == "commodity" and "commodities" or "items"), string_format(
+            "%d%% of the rows gained, %+d%% on the gold; strict count %d%%, %+d%%", bt[1], bt[2], bt[3], bt[4]))
+    end
+    FM.TipMarket(TT, row, nil, true)
+    if row.today then Line("Today", Money(row.today)) end
+    local stale, _, at = FM.FlipStale(row)
+    if stale and at then
+        Note(string_format("Prices from %s: %s. A click searches the AH; a new scan brings the row back.", date("%H:%M", at),
+            dip and "a dip's buy was still there an hour on in half the backtest's rows"
+            or "the cheap units of a flip listed now were gone within the hour in 86% of the backtest's rows"), ORANGE)
+    else
+        Note("Cheap listings go fast: the deep scan saw them minutes ago. A click searches the AH; a Flip pick waits for such a search to confirm it.", ORANGE)
+    end
+end
+
+-- pick.reasons: { "h", text } heading, { "l", label, value } line, { "n", text, color } note, { "p", label } the Make
+-- line of a craft pick, written now from what you crafted since its plan (FRV-104: "20 / 51"), { "s", id } a section
+-- every row tooltip shares (FRV-68, ui/RowTips.lua: recipe, materials, result, sell, market), from the pick's row and
+-- the data its plan handed over
+local function PickTooltip(pick)
+    Note((KIND_LABEL[PickKind(pick)] or pick.kind) .. GREY .. string_format("  pick #%d", pick.rank or 0) .. "|r", WHITE)
+    for _, r in ipairs(pick.reasons or {}) do
+        if r[1] == "h" then
+            Header(r[2])
+        elseif r[1] == "l" then
+            Line(r[2], r[3])
+        elseif r[1] == "p" then
+            Line(r[2], FM.PickMakeText and FM.PickMakeText(pick) or "?")
+        elseif r[1] == "s" then
+            FM.TipPickSection(TT, r[2], pick)
+        else
+            Note(r[2], r[3])
+        end
+    end
+end
+
+-- A Farm row (1.86): how sure it is (FRV-299), one line per part of a kill with its source, which add up to Per kill
+-- (each drop as rate x value; a drop the market's depth cuts, FRV-297, says so under it and counts what sells), then
+-- per kill x kills per hour = gold per hour, why that pace (FRV-298) and the value without the depth ("On paper"); a
+-- dungeon row (FRV-303) has a grey line in place of the rate
+local function FarmTooltip(r)
+    TT:AddLine(r.mobName or "?", 1, 0.82, 0)
+    Note(string_format("Level %s%s, %s%s", FarmLevel(r), r.elite and " elite" or "", r.zone or "?",
+        r.x and string_format(" (%.1f, %.1f)", r.x, r.y) or r.dungeon and " (dungeon)" or ""), LABEL)
+    -- how sure, and for a guess every part that is an estimate
+    if r.sure == "yours" then
+        Line("Sure", GREEN .. "yours|r" .. GREY .. "  drops and coins from 20+ of your own kills|r")
+    elseif r.sure == "rates" then
+        Line("Sure", WHITE .. "rates|r" .. GREY .. "  Wowhead's drop rates (Questie), coins and other loot from your average at this level|r")
+    else
+        local why = {}
+        if r.dropSource ~= "your kills" and r.dropSource ~= "Questie" then why[#why + 1] = "no drop rates" end
+        if r.dropSource ~= "your kills" and not r.lootKills then why[#why + 1] = "no average of your loot at this level" end
+        if r.noRate then
+            why[#why + 1] = "a dungeon's mob, no rate per hour"
+        elseif not r.paceOwn then
+            why[#why + 1] = "the default kills per hour"
+        end
+        if r.skinSource == "known skin" then why[#why + 1] = "the leather it is known for, until 5 skins of yours" end
+        if (r.noBuyers or 0) > 0 then why[#why + 1] = string_format("%d without a buyers figure", r.noBuyers) end
+        if (r.cutParts or 0) > 0 then why[#why + 1] = string_format("%d cut by the market's depth", r.cutParts) end
+        Line("Sure", GREY .. "guess  " .. table.concat(why, ", ") .. "|r")
+    end
+    -- under a part the depth cut: what the AH buys a day and what one session brings
+    local function DepthNote(p)
+        if p.cut then
+            Note(string_format("      the AH buys about %s a day, %d hours of farming bring %s", Count(p.perDay),
+                FM.FARM_SESSION_HOURS or 2, Count(p.units)))
+        end
+    end
+    Header("Per kill (values after the 5% cut)")
+    if (r.coins or 0) > 0 or r.coinsSource then
+        Line("Coins", Money(r.coins) .. GREY .. "  " .. (r.coinsSource == "your kills" and string_format("your %d kills", r.kills or 0)
+            or string_format("your average at this level, %d corpses", r.lootKills or 0)) .. "|r")
+    end
+    if r.lootKills then
+        Line("Other loot", Money(r.loot) .. GREY .. "  your average at this level, every item but the drops Questie rates|r")
+        if (r.lootCut or 0) > 0 then
+            -- the market's depth cut some of its items (FRV-297): what the AH would pay for all of them
+            Note(string_format("      %d of its items bring more than the AH buys, the rest at the vendor's price; on paper ",
+                r.lootCut) .. Money(r.lootPaper) .. GREY)
+        end
+    end
+    local rest, restN = 0, 0
+    for i, p in ipairs(r.parts or {}) do
+        if i > 10 then
+            rest, restN = rest + p.per, restN + 1
+        else
+            TT:AddLine(string_format("  %s%s%s|r  %s%.1f%% x |r%s%s = |r%s", IconText(p.key), WHITE, Name(p.key), GREY, p.rate * 100,
+                Money(p.value), GREY, Money(p.per)), 1, 1, 1, true)
+            DepthNote(p)
+        end
+    end
+    if restN > 0 then TT:AddLine(string_format("  %s%d more drops = |r%s", GREY, restN, Money(rest)), 1, 1, 1, true) end
+    if (r.skin or 0) > 0 then
+        -- FRV-300: a beast known for its leather counts one unit of it a skin until 5 skins of yours
+        local source = r.skinSource == "known skin" and "known for it, one unit a skin" or (r.skinSource or "")
+        Line("Skin", Money(r.skin) .. GREY .. "  " .. (r.skinKey and (Name(r.skinKey) .. ", ") or "") .. source .. "|r")
+        for _, p in ipairs(r.skinParts or {}) do DepthNote(p) end
+    end
+    Line("Per kill", Money(r.perKill))
+    if r.noRate then
+        -- a dungeon row (FRV-303): no kills per hour, so no gold per hour
+        TT:AddLine(" ")
+        Note("A dungeon row has no rate per hour: what you can kill alone and how a group shares the loot is yours to judge.")
+        TT:AddLine(" ")
+        Note("Drop rates: Questie (Wowhead data), replaced by your own after 20 kills. Prices: the last deep scan.")
+        return
+    end
+    Header("Per hour")
+    Line("Gold per hour", Money(r.perKill) .. GREY .. string_format(" x %.0f kills = |r", r.kph or 0) .. Money(r.gph, GREEN))
+    local pace
+    if r.elite then
+        pace = r.paceOwn and "your pace on elites" or "an elite's, until 30 minutes of your elite kills"
+    else
+        pace = r.paceOwn and "your pace" or "default, until 30 minutes of your farming"
+    end
+    if r.spawnCapped then pace = pace .. string_format(", limited by %d spawn points", r.spawns or 0) end
+    Line("Kills per hour", string_format("%.0f", r.kph or 0) .. GREY .. "  " .. pace .. "|r")
+    -- the market's depth cut a part: the row's value without it
+    if r.paperGph and r.paperGph - (r.gph or 0) >= 0.5 then
+        Line("On paper", Money(r.paperGph) .. GREY .. " per hour, every unit at the AH price|r")
+    end
+    TT:AddLine(" ")
+    Note("Drop rates: Questie (Wowhead data), replaced by your own after 20 kills. Prices: the last deep scan; an AH good counts at its price for a quarter of its buyers a day, the rest of what 2 hours bring at the vendor's price.")
+end
+
+-- Why a row is (not) in the Picks tab
+local function PickStatus(row)
+    local trade = FM.trade
+    if not (trade and trade.pickRank) then return end
+    local rank = trade.pickRank[row.key]
+    local reason = trade.pickWhy and trade.pickWhy[row.key]
+    if not rank and not reason then return end
+    Header("Picks")
+    if row.craft and LevelFor(row.key) then
+        -- the green arrow on Learn, on the recipe's own row only (a Flip row of the same item keeps its rank): the
+        -- reason without its own "one of the best ..." ending
+        local need = reason and reason:gsub(", one of the best recipes to level for$", "")
+        Note(LEVEL_ICON .. " One of the best recipes to level for: the picks would take it once you can learn it"
+            .. (need and (" (" .. need .. ")") or "") .. ".", GREEN)
+    elseif rank then
+        Note(string_format("In the picks (#%d, %s)", rank, trade.pickExtra and trade.pickExtra[row.key] and "also good, but out of scope"
+            or "in the plan"), GREEN)
+    else
+        Note("Not in the picks: " .. reason, ORANGE)
+    end
+end
+
+-- The tab a row's numbers come from and that row: a favorite stands for its best use (tab: the row's tab, the
+-- current one when nil)
+local function RowSource(row, tab)
+    tab = tab or CurrentTab()
+    if tab.favs or tab.watch then -- a watch's row too (FRV-146): Favorites' rows
+        if row.src and row.use then return TAB_BY_ID[row.use], row.src end
+        return nil, row
+    end
+    -- a Database row (FRV-77): the item's best use among Craft, Flip and Learn as Favorites finds it, so Snipe
+    -- and Ctrl+click (its recipe) work as there; an item in none of them has neither
+    if tab.database then
+        local best = type(row.key) == "string" and KeptRows(FM.trade, { [row.key] = true })[1]
+        if best and best.src and best.use then return TAB_BY_ID[best.use], best.src end
+        return nil, row
+    end
+    return tab, row
+end
+
+-- What the plan shown still gives a pick of one item (FM.PickBuysLeft; a material listed twice summed up)
+local function LeftOf(pick, key)
+    local n = 0
+    for _, b in ipairs(FM.PickBuysLeft and FM.PickBuysLeft(pick) or {}) do
+        if b.key == key then n = n + (b.ah or 0) end
+    end
+    return n
+end
+
+-- An item the sniper already buys for other picks of the plan shown (review round 1 of PR 73): its count holds the
+-- sniper's purchases for them, and FM.PickBuysLeft hands every purchase since the plan out over the plan's picks in
+-- their order, not to the pick the sniper bought it for. So a pick added to such an item gets back what the plan gave
+-- it of the sniper's purchases for the traced picks: the least of what the plan gave it (bought: its plan's units
+-- less FM.PickBuysLeft), what the sniper bought for the traced picks of this plan (FM.SnipeTrace's sent less left)
+-- and what the plan still gives those picks beyond what the sniper holds for them, in sum (LeftOf less left of each,
+-- review round 3: a traced pick that holds more than it needs, one that got units back by an earlier click or whose
+-- material was bought by hand, lowers the sum, else a third pick got the same units back again). Picks 1 and 2 of 11
+-- each, pick 2 sent first and 8 bought by the sniper: the plan gives pick 1 the 8 (3 left), pick 2 its 11; pick 1
+-- adds 3 + min(8, 8, 11 - 3) = 11, 14 left to buy for the two, as their steps lines say. Review round 2: never below
+-- the pick's own units (a traced pick that holds more than it needs keeps it; a purchase by hand follows at once since
+-- FRV-189, FM.SnipeFollowShown), and
+-- a trace kept under its plan's units by purchases still in the mail (Capped) gives nothing, since the sniper bought
+-- nothing for it under this plan. 0 for an item without a traced pick of this plan of this character, and when this pick is traced
+-- already (the sniper's own rules then: nothing added, or its units replaced)
+local function TracedBought(pick, key, at, bought)
+    if bought <= 0 or not (at and FM.SnipeTrace and FM.IsSniped and FM.IsSniped(key)) then return 0 end
+    local trace = FM.SnipeTrace(key)
+    if not trace then return 0 end
+    for _, e in ipairs(trace) do
+        if e.mine and e.pick == pick.key then return 0 end
+    end
+    local byKey = {}
+    for _, p in ipairs(FM.trade and FM.trade.picks or {}) do
+        if type(p) == "table" and p.key and not byKey[p.key] then byKey[p.key] = p end
+    end
+    local sniper, beyond = 0, 0
+    for _, e in ipairs(trace) do
+        local q = e.mine and e.at == at and byKey[e.pick]
+        if q then
+            local left = tonumber(e.left) or 0
+            sniper = sniper + math_max(0, (tonumber(e.sent) or left) - left)
+            beyond = beyond + LeftOf(q, key) - left
+        end
+    end
+    return math_max(0, math_min(bought, sniper, beyond))
+end
+
+-- What Shift-click and the menu's Snipe entry send to the sniper (FRV-44): a pick every AH purchase of its plan,
+-- each at its "up to" price with what is still to buy of it (FRV-185, FM.PickBuysLeft: its plan's units less what was
+-- bought for the pick since the plan, by hand or by the sniper, shared with the other picks in plan order as the buy
+-- step counts it; a purchase bought in full is left out; vendor purchases stay out), a craft's or recipe's main
+-- material at its max buy price, a flip its units at its buy-up-to price. Returns { { key, price, units }, ... } (the
+-- biggest spend first), the row it is for, for a pick its trace { pick, at } (FRV-143: the sniper remembers the pick
+-- and its plan), and "left" when a pick sends less than its plan's units; nil where there is nothing to snipe, with
+-- the row and "bought" for a pick whose AH purchases were all bought since the plan, with the row and "auction" when
+-- all it would snipe is sold per auction (FRV-192: the sniper takes stackable items only, so such an item is never
+-- offered; a pick with both kinds sends its stackable ones). mode: "add" (the default; an item
+-- already sniped for other picks of the plan: TracedBought) or "restart" (Shift+right-click: the item's count starts
+-- again with this pick alone, so only its own units count)
+local function SnipeTargets(row, mode)
+    row = row.stepsOf or row -- a pick's second line (its steps) belongs to the pick above
+    local tab
+    tab, row = RowSource(row)
+    -- an Upgrades row is one gear listing: never the commodity sniper (FRV-203; its own buy window, FRV-204); a Sell
+    -- row is what you hold (FRV-50), an Auctions row what you list (FRV-136)
+    if not tab or tab.upgrades or tab.sell or tab.auctions then return nil end
+    local list, status, perAuction = {}, nil, false
+    -- an item sold per auction (stack size 1); one the client has not loaded yet ("unknown", its data asked for) stays
+    -- in, the sniper still refuses it safely
+    local function auctioned(key)
+        return type(key) == "string" and FM.SnipeKind ~= nil and FM.SnipeKind(key) == "item"
+    end
+    local function add(key, price, units)
+        if type(key) ~= "string" or type(price) ~= "number" or price < 1 then return end
+        if auctioned(key) then
+            perAuction = true
+            return
+        end
+        list[#list + 1] = { key = key, price = math_floor(price), units = type(units) == "number" and units >= 1 and units or nil }
+    end
+    if tab.picks then
+        if row.buys then
+            local at = FM.trade and FM.trade.pickAt
+            local buysLeft = FM.PickBuysLeft and FM.PickBuysLeft(row) or row.buys
+            -- what the plan gave this pick of the purchases since the plan, per item (a material listed twice summed)
+            local boughtOf = {}
+            for i, b in ipairs(buysLeft) do
+                local planned = row.buys[i] and row.buys[i].ah or b.ah or 0
+                boughtOf[b.key] = (boughtOf[b.key] or 0) + math_max(0, planned - (b.ah or 0))
+            end
+            local adjusted = {}
+            -- never a purchase with nothing left: without units the sniper would buy it without a limit; never more
+            -- than the plan's units of an item (TracedBought gives back at most what the plan took off it)
+            for i, b in ipairs(buysLeft) do
+                local planned = row.buys[i] and row.buys[i].ah or b.ah or 0
+                local units = b.ah or 0
+                if mode ~= "restart" and not adjusted[b.key] then
+                    adjusted[b.key] = true
+                    units = units + TracedBought(row, b.key, at, boughtOf[b.key] or 0)
+                end
+                if auctioned(b.key) then
+                    -- never sent (FRV-192): it counts neither as still to buy nor as bought
+                    if units >= 1 then perAuction = true end
+                else
+                    if units < planned then status = "left" end
+                    if units >= 1 then add(b.key, b.top, units) end
+                end
+            end
+            if perAuction and not list[1] then return nil, row, nil, "auction" end
+            if row.buys[1] and not list[1] then return nil, row, nil, "bought" end
+        else
+            add(row.mainKey, row.mainTop)
+        end
+    elseif tab.crafts or tab.learn then
+        add(row.mainKey, row.maxMat)
+    elseif tab.id == "flips" and row.kind ~= "vendor" then
+        -- an AH flip; a Vendor flip (FRV-327) is bought from its vendor, never sniped on the AH
+        add(row.key, row.top, row.units)
+    end
+    if not list[1] then
+        if perAuction then return nil, row, nil, "auction" end
+        return nil
+    end
+    local trace = tab.picks and FM.trade and FM.trade.pickAt and { pick = row.key, at = FM.trade.pickAt } or nil
+    return list, row, trace, status
+end
+
+-- Whether every purchase of a pick is already sniped for it with the plan shown (FRV-143): a Shift+click adds nothing;
+-- the second value: some of them are sniped at another price than this plan's, which the click sets (review round 4)
+local function SnipedForPlan(targets, trace)
+    if not (trace and FM.SnipeTrace) then return false end
+    local repriced = false
+    for _, t in ipairs(targets) do
+        if not t.units then return false end
+        local found = false
+        for _, e in ipairs(FM.SnipeTrace(t.key) or {}) do
+            -- only this character's entry of the pick (FRV-169): another character's is a pick of its own
+            if e.mine and e.pick == trace.pick and e.at == trace.at then found = true end
+        end
+        if not found or not FM.IsSniped(t.key) then return false end
+        local saved = FM.SnipeSaved(t.key)
+        if saved and tonumber(saved.p) ~= t.price then repriced = true end
+    end
+    return true, repriced
+end
+
+-- A pick's tooltip, the sniper part (FRV-143): what of its AH purchases the sniper buys for it, still to buy; the same
+-- pick sent by another character is its own line with that character's name (FRV-169)
+local function PickSnipeLines(pick)
+    if not (FM.SnipeTrace and pick.buys) then return end
+    local at = FM.trade and FM.trade.pickAt
+    local lines = {}
+    for _, b in ipairs(pick.buys) do
+        for _, e in ipairs(FM.IsSniped(b.key) and FM.SnipeTrace(b.key) or {}) do
+            if e.pick == pick.key then
+                lines[#lines + 1] = { b.key, e.left, e.mine and e.at ~= at, not e.mine and e.char or nil }
+            end
+        end
+    end
+    if not lines[1] then return end
+    Header("Sniped for this pick")
+    for _, l in ipairs(lines) do
+        Line(Name(l[1]), (l[2] > 0 and (FM.FormatCount(l[2]) .. " still to buy") or "all bought")
+            .. (l[3] and (GREY .. "  for an older plan|r") or "") .. (l[4] and (GREY .. "  sent by " .. l[4] .. "|r") or ""))
+    end
+end
+
+-- "its 3 AH purchases", "144 Heavy Leather up to 2s 75c"; long (the row tooltip's hint, FRV-185): with the units of
+-- each, "its 3 AH purchases: 31 Heavy Leather, 12 Thick Leather and 5 Salt"
+local function SnipeLabel(targets, long)
+    if #targets > 1 then
+        local label = string_format("its %d AH purchases", #targets)
+        if not long then return label end
+        local parts = {}
+        for i, t in ipairs(targets) do parts[i] = (t.units and (FM.FormatCount(t.units) .. " ") or "") .. Name(t.key) end
+        return label .. ": " .. table.concat(parts, ", ", 1, #parts - 1) .. " and " .. parts[#parts]
+    end
+    local t = targets[1]
+    return (t.units and (FM.FormatCount(t.units) .. " ") or "") .. Name(t.key) .. " up to " .. FM.FormatMoney(t.price)
+end
+
+-- A pick whose AH purchases were all bought since the plan (FRV-185): the click adds nothing and says so
+local function NothingLeft(row)
+    FM.Print("Nothing left to buy at the AH for " .. Name(row.key) .. ": its plan's AH purchases were bought since the plan, nothing added.")
+end
+FM.TableSnipeTargets, FM.TableSnipeLabel = SnipeTargets, SnipeLabel -- for the tests
+
+-- mode (FRV-128): "add" (Shift+click, the menu's Snipe) adds the units to what each item already snipes and keeps
+-- what was bought; "restart" (Shift+right-click) sets the limits to the units and starts the counts at 0. trace: a
+-- pick and its plan (FRV-143): the sniper remembers it, the same pick of the same plan adds nothing
+local function SnipeRow(targets, row, mode, trace)
+    if #targets > 1 or trace then
+        FM.SnipeFromPlan(Name(row.key), targets, row.mainKey, mode, trace)
+    else
+        FM.SnipeFromTable(targets[1].key, targets[1].price, targets[1].units, mode)
+    end
+end
+
+-- A row's tooltip lines, the same for the hover tooltip and a sticky window (FRV-80): written into tip (GameTooltip
+-- or a recorder); tab = the tab the row is from
+local function RowTooltipLines(tip, tab, row)
+    TT = tip
+    if tab.farm then
+        FarmTooltip(row)
+        TT = GameTooltip
+        return
+    end
+    if tab.upgrades then
+        -- the tab's own lines (ui/Upgrades.lua); a sticky window gets the name first, the hover tooltip the item's own
+        -- tooltip above them (ShowRowTooltip)
+        FM.UpgradeTooltipLines(tip, row, tip ~= GameTooltip)
+        TT = GameTooltip
+        return
+    end
+    if tab.sell then
+        FM.SellTooltipLines(tip, row) -- the Sell tab's own lines (FRV-50, ui/Sell.lua)
+        TT = GameTooltip
+        return
+    end
+    if tab.auctions then
+        FM.AuctionsTooltipLines(tip, row) -- the Auctions tab's own lines (FRV-136, ui/Auctions.lua)
+        TT = GameTooltip
+        return
+    end
+    if tab.database then
+        FM.DatabaseTooltipLines(tip, row) -- the Items tab's own lines (FRV-77, ui/Database.lua)
+        TT = GameTooltip
+        return
+    end
+    TT:AddLine(IconText(row.key) .. QualityColor(row.key) .. Name(row.key) .. "|r")
+    local use, src = RowSource(row, tab)
+    -- the Watchlist: the watch first (FRV-146, ui/Watch.lua), then the row as on Favorites
+    if tab.watch and FM.WatchTooltipLines then FM.WatchTooltipLines(row, Header, Line) end
+    if tab.favs or tab.watch then
+        Note(row.use and ("Best use: " .. USE_SHORT[row.use] .. GREY .. "  (highest PPG of its tabs)|r") or
+            "In no tab right now (no profitable craft or flip).", LABEL)
+    end
+    if not use then
+        Header("Market")
+        Line("Cheapest now", Money(row.sell))
+        Line("On AH", OnAH(row))
+    elseif use.id == "picks" then
+        PickTooltip(src)
+        PickSnipeLines(src)
+    elseif use.id == "latest" then
+        FM.TipCraft(TT, src) -- the shared sections (ui/RowTips.lua, FRV-68)
+    elseif use.id == "learn" then
+        FM.TipCraft(TT, src)
+        Header("Last 7 days")
+        if src.p1g7 then
+            Line("Sells for", Money(src.sell7) .. GREY .. "  usual price (median daily low)|r")
+            Line("Materials", Money(src.cost7) .. GREY .. "  usual prices, vendor ones at the vendor|r")
+            Line("PPG", P1g(src.p1g7))
+        else
+            Note("Not enough price history yet (3 days of the product and every AH material).")
+        end
+    elseif use.id == "flips" then
+        FlipTooltip(src) -- a Vendor flip's too (FRV-327)
+    end
+    if use and (use.id == "latest" or use.id == "flips" or use.id == "learn") then PickStatus(src) end
+    local have, sellable = FM.OwnedCount(row.key)
+    -- what your other characters hold (FRV-11), under it: the item tooltip's "Also on" row
+    local also = not tab.picks and FM.OtherCharsStock and FM.AlsoOnText and FM.AlsoOnText((FM.OtherCharsStock(row.key)))
+    if (have and have > 0 or also) and not tab.picks then TT:AddLine(" ") end
+    if have and have > 0 and not tab.picks then
+        Line("You have", FM.FormatCount(have) .. GREY .. "  bags and bank" ..
+            ((sellable or have) < have and string_format(", %s soulbound", FM.FormatCount(have - sellable)) or "") .. "|r")
+    end
+    if also then Line("Also on", also) end
+    TT = GameTooltip
+end
+
+-- The click hints at the bottom of the hover tooltip, one per line (FRV-81); a sticky window shows none
+local function RowHints(tab, row)
+    GameTooltip:AddLine(" ")
+    if tab.farm then
+        GameTooltip:AddLine(row.dungeon and "Click: TomTom arrow to the dungeon's entrance" or "Click: TomTom arrow to the spawns",
+            HINT_R, HINT_G, HINT_B, true)
+        GameTooltip:AddLine("Shift+click: link the best drop to chat", HINT_R, HINT_G, HINT_B, true)
+        GameTooltip:AddLine("Alt+click: make this tooltip sticky", HINT_R, HINT_G, HINT_B, true)
+        return
+    end
+    if tab.upgrades then
+        FM.UpgradeHints(GameTooltip, row) -- no snipe (FRV-203): buy at the AH (FRV-204), try it on (FRV-205)
+        return
+    end
+    if tab.sell then
+        FM.SellHints(GameTooltip, row) -- a click selects the row for the post bar (FRV-50)
+        return
+    end
+    if tab.auctions then
+        FM.AuctionsHints(GameTooltip, row) -- a click searches the item, no snipe (FRV-136)
+        return
+    end
+    GameTooltip:AddLine("Click: search at the AH", HINT_R, HINT_G, HINT_B, true)
+    -- at the AH, Shift+click snipes what the row buys there (a pick: every AH purchase of its plan)
+    local targets, _, trace, status
+    if FM.ahOpen then targets, _, trace, status = SnipeTargets(row) end
+    local sniped, repriced
+    if targets then sniped, repriced = SnipedForPlan(targets, trace) end
+    if status == "bought" then
+        GameTooltip:AddLine("Shift+click: nothing left to buy at the AH for this pick, adds nothing", HINT_R, HINT_G, HINT_B, true)
+    elseif status == "auction" then
+        -- all it buys at the AH is sold per auction (FRV-192): the click says so in the chat, grey as a hint that does nothing
+        GameTooltip:AddLine("Shift+click: cannot snipe, sold per auction", 0.62, 0.62, 0.62, true)
+    elseif sniped then
+        GameTooltip:AddLine(repriced and "Shift+click: sniped for this plan, sets this plan's prices (adds no units)"
+            or "Shift+click: already sniped for this plan, adds nothing", HINT_R, HINT_G, HINT_B, true)
+        GameTooltip:AddLine("Shift+right-click: snipe it with Bought now from 0", HINT_R, HINT_G, HINT_B, true)
+    elseif targets then
+        -- the units it sends (FRV-185): a pick what is still to buy
+        GameTooltip:AddLine("Shift+click: snipe " .. (status == "left" and "what is still to buy, " or "") .. SnipeLabel(targets, true)
+            .. " (adds to what it already snipes)", HINT_R, HINT_G, HINT_B, true)
+        GameTooltip:AddLine("Shift+right-click: snipe it with Bought now from 0", HINT_R, HINT_G, HINT_B, true)
+    else
+        GameTooltip:AddLine("Shift+click: link to chat", HINT_R, HINT_G, HINT_B, true)
+    end
+    -- a row whose recipe you know: Ctrl+click opens its profession window on it (FRV-132)
+    local craftHint = FM.CraftHint and FM.CraftHint(RowSource(row.stepsOf or row, tab))
+    if craftHint then GameTooltip:AddLine(craftHint, HINT_R, HINT_G, HINT_B, true) end
+    GameTooltip:AddLine("Alt+click: make this tooltip sticky", HINT_R, HINT_G, HINT_B, true)
+    GameTooltip:AddLine("Right-click for more options", HINT_R, HINT_G, HINT_B, true)
+end
+FM.TableRowHints = function(row) RowHints(CurrentTab(), row) end -- for the tests (FRV-192)
+
+-- The flip picks you hid that the plan shown holds back (FRV-193, review round 1 of PR 79): the saved entries that still
+-- count of the items its pass left out for them (FM.trade.pickHidden) or hidden since it was shown (a pick's hiddenNow);
+-- an entry whose flip is a pick again (it buys at another price) is none. { { key, e = entry }, ... } by when hidden.
+-- An FM field, not a local: the main chunk is at Lua 5.1's 200 locals
+FM.TableHiddenFlips = function()
+    local trade = FM.trade or {}
+    local since = {}
+    for _, p in ipairs(trade.picks or {}) do
+        if type(p) == "table" and p.hiddenNow then since[p.key] = true end
+    end
+    local list = {}
+    for key, e in pairs(FM.HiddenFlips and FM.HiddenFlips() or {}) do
+        if (type(trade.pickHidden) == "table" and trade.pickHidden[key]) or since[key] then list[#list + 1] = { key = key, e = e } end
+    end
+    table_sort(list, function(a, b) return a.e.t < b.e.t end)
+    return list
+end
+
+-- The Ignored list's rows (FRV-218): the items you ignored and the flip picks you hid that are not ignored too. An FM
+-- field, not a local (the main chunk's 200 locals)
+FM.IgnoredTabCount = function()
+    local n = FM.ExcludedCount()
+    for key in pairs(FM.HiddenFlips and FM.HiddenFlips() or {}) do
+        if not FM.IsExcluded(key) then n = n + 1 end
+    end
+    return n
+end
+
+local function ShowRowTooltip(button)
+    local row = button.row
+    if not row then return end
+    local tab = CurrentTab()
+    if tab.upgrades then
+        -- the item's own tooltip (Pawn's lines in it), the tab's lines, the hints; the worn item beside it with Shift
+        FM.UpgradeRowTooltip(button, row, function() RowHints(tab, row) end)
+        return
+    end
+    GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
+    FM.RowTipWidth(GameTooltip) -- about a third of what it was (FRV-195)
+    RowTooltipLines(GameTooltip, tab, row)
+    RowHints(tab, row)
+    GameTooltip:Show()
+end
+
+---------------------------------------------------------------- sticky row tooltips (FRV-80, ui/StickyTooltip.lua)
+
+-- Records the lines the builders add, for a sticky window's own font strings (nil color: GameTooltip's default)
+local Recorder = {}
+Recorder.__index = Recorder
+
+function Recorder:AddLine(text, r, g, b, wrap)
+    self.lines[#self.lines + 1] = { text = text or "", r = r or 1, g = g or 0.82, b = b or 0, wrap = wrap and true or false }
+end
+
+function Recorder:ClearLines()
+    self.lines = {}
+end
+
+-- The line just added keeps its columns (a material line, ui/RowTips.lua): the sticky window widens to it instead of
+-- cutting it (FRV-68)
+function Recorder:MarkFit()
+    local line = self.lines[#self.lines]
+    if line then line.fit = true end
+end
+
+local function RowLines(tab, row)
+    local rec = setmetatable({ lines = {} }, Recorder)
+    local ok, err = pcall(RowTooltipLines, rec, tab, row)
+    TT = GameTooltip
+    if not ok then rec:AddLine(RED .. "Error: " .. tostring(err) .. "|r", 1, 1, 1, true) end
+    return rec.lines
+end
+
+-- One sticky window per item (a mob on Farm)
+local function RowId(tab, row)
+    if tab.farm then return "farm:" .. tostring(row.npc or row.mobName) end
+    if tab.upgrades or tab.auctions then return row.id end -- one per item and suffix; one per auction (FRV-136)
+    return row.key
+end

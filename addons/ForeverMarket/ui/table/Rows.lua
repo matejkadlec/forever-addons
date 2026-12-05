@@ -1,0 +1,409 @@
+local function Settings()
+    return FM.GetSettings()
+end
+
+-- Tooltips on hover or only while Shift is held (FRV-155, FRV-186): every tooltip of this window is set with
+-- FM.TableTip / FM.TableTipHook (ui/Filters.lua, which holds the rule) and its kind ("hover": rows, headers, tabs,
+-- buttons, the summary; "shift": inputs, dropdowns, checkboxes), never with an OnEnter script of its own. True while
+-- the setting is off and all of them show on plain hover
+local function TipsOnHover()
+    return FM.TableTipsOnHover ~= nil and FM.TableTipsOnHover()
+end
+
+local function CurrentTab()
+    local tab = TAB_BY_ID[view.tab] or TABS[1]
+    -- Items with a list (FRV-328): the list's own table, Watchlist, Favorites or Ignored
+    if tab.database and FM.TableItemsList then
+        local list = TAB_BY_ID[FM.TableItemsList()]
+        if list and list.listOf == "database" then tab = list end
+    end
+    -- Favorites or Ignored in their Gear view (FRV-207)
+    if tab.favs and FM.TableViewOf and FM.TableViewOf(tab.id) == "gear" then return TAB_BY_ID[tab.id .. "Gear"] end
+    return tab
+end
+
+-- Sort levels of a tab: { list = { { col, desc }, ... } }, the first level decides first. Click a header to
+-- sort by it alone, Shift-click to add it as the next level (or flip it when it is one already).
+local function DefaultDesc(col)
+    if col.asc then return false end
+    return col.align ~= "LEFT" -- names A-Z, numbers big first
+end
+
+-- The columns a saved sort was made for: when a tab's columns change, its saved sort goes back to the default
+-- (a column without a header label by its tooltip's title: Picks' status, FRV-188, review round 2 of PR 90; an empty
+-- part would shift the titles after it in the parse below)
+local function ColumnSig(tab)
+    local titles = {}
+    for i, col in ipairs(tab.columns) do titles[i] = col.tipTitle or col.title end
+    return table.concat(titles, "|")
+end
+
+local function SortState(tab)
+    local s = Settings()
+    if type(s.tableSort) ~= "table" then s.tableSort = {} end
+    local state = s.tableSort[tab.id]
+    if type(state) == "table" and state.col and not state.list then
+        state = { list = { { col = state.col, desc = state.desc } } } -- saved before 1.11
+    end
+    -- a tab whose default sort changed drops a sort saved before (the Auctions tab's Time left, longest first, FRV-51):
+    -- once, the sort saved after carries the tab's sortVersion
+    if type(state) == "table" and tab.sortVersion and state.v ~= tab.sortVersion then state = nil end
+    local sig = ColumnSig(tab)
+    -- the same columns in another order (Picks' Conf. moved last, FRV-100) or with new ones between them (Picks' Amount,
+    -- FRV-154): the saved sort follows its columns, as long as every column it was saved with is still there
+    if type(state) == "table" and type(state.list) == "table" and type(state.sig) == "string" and state.sig ~= sig then
+        local old, at, same = {}, {}, true
+        for title in string.gmatch(state.sig, "[^|]+") do old[#old + 1] = title end
+        for i, col in ipairs(tab.columns) do at[col.tipTitle or col.title] = i end
+        for _, title in ipairs(old) do
+            if not at[title] then same = false end
+        end
+        if same then
+            for _, level in ipairs(state.list) do
+                if type(level) == "table" and old[level.col] then level.col = at[old[level.col]] end
+            end
+            state.sig = sig
+        end
+    end
+    local valid = type(state) == "table" and type(state.list) == "table" and #state.list > 0
+        and (state.sig == nil or state.sig == sig) and not (tab.id == "latest" and state.sig == nil)
+    if valid then
+        for _, level in ipairs(state.list) do
+            if type(level) ~= "table" or not tab.columns[level.col] then valid = false end
+        end
+    end
+    if not valid then
+        state = { list = {} }
+        for _, d in ipairs(tab.defaultSort or {}) do state.list[#state.list + 1] = { col = d[1], desc = d[2] } end
+        if #state.list == 0 then
+            for i, col in ipairs(tab.columns) do
+                if col.default then state.list[1] = { col = i, desc = true } end
+            end
+        end
+        if #state.list == 0 then state.list[1] = { col = 1, desc = DefaultDesc(tab.columns[1]) } end
+    end
+    state.sig = sig
+    state.v = tab.sortVersion
+    s.tableSort[tab.id] = state
+    return state
+end
+
+-- Header click: one level, or with Shift a further level
+-- The sort of a tab by its id, for the tests (the columns a saved sort follows)
+function FM.TableSortOf(tabId)
+    local tab = TAB_BY_ID[tabId]
+    return tab and SortState(tab) or nil
+end
+
+local function SortBy(tab, i, addLevel)
+    local state = SortState(tab)
+    local list = state.list
+    local at
+    for k, level in ipairs(list) do
+        if level.col == i then at = k end
+    end
+    if addLevel then
+        if at then
+            list[at].desc = not list[at].desc
+        else
+            list[#list + 1] = { col = i, desc = DefaultDesc(tab.columns[i]) }
+        end
+    elseif at and #list == 1 then
+        list[1].desc = not list[1].desc
+    else
+        state.list = { { col = i, desc = DefaultDesc(tab.columns[i]) } }
+    end
+end
+
+---------------------------------------------------------------- rows
+
+local function ProfFilter()
+    return Settings().tableProf -- nil = all professions
+end
+
+-- Profit of one item (a craft that makes 2 counts per item; a flip per unit bought)
+local function ProfitPerItem(row)
+    if type(row.profit) ~= "number" then return nil end
+    if row.units then return row.profit / math_max(row.units, 1) end
+    local makes = row.craft and row.craft.makes or 1
+    return row.profit / makes
+end
+
+-- Outliers: Tukey fences (3x the interquartile range) on profit per 1g within the tab, and vendor items
+-- listed at over 10x the vendor price (anyone can buy them cheaply, such listings hardly sell)
+local VENDOR_MARKUP_MAX = 10
+
+-- kind: nil = every row; on Flip "vendor" its Vendor flips, "ah" its AH flips, each fenced apart (FRV-327, review
+-- round 1 of PR 127: their profit per 1g differs by far, and the Vendor tab fenced its own rows until 1.88)
+local function Fences(rows, kind)
+    local values = {}
+    for _, r in ipairs(rows) do
+        if type(r.p1g) == "number" and (kind == nil or (r.kind == "vendor") == (kind == "vendor")) then
+            values[#values + 1] = r.p1g
+        end
+    end
+    if #values < 8 then return nil end
+    table_sort(values)
+    local q1 = values[math_floor(#values * 0.25) + 1]
+    local q3 = values[math_floor(#values * 0.75) + 1]
+    local spread = q3 - q1
+    return q1 - 3 * spread, q3 + 3 * spread
+end
+
+local function IsOutlier(row, tab, lo, hi)
+    -- a Vendor flip (FRV-327; the Vendor tab's rule until 1.88) listed at over 10x the vendor price
+    if row.kind == "vendor" and row.vendorUnit and row.sell and row.sell > VENDOR_MARKUP_MAX * row.vendorUnit then return true end
+    if lo and type(row.p1g) == "number" and (row.p1g < lo or row.p1g > hi) then return true end
+    return false
+end
+
+local FAV_TABS = { "latest", "flips", "learn" }
+
+-- Favorites and Ignored: one row per item of the set (settings.favorites, settings.excluded), its best use among the
+-- tabs (Flip with its Vendor flips at any vendor, FRV-327)
+local function KeptRows(trade, set)
+    local out = {}
+    if type(set) ~= "table" then return out end
+    local hits = {}
+    for _, id in ipairs(FAV_TABS) do
+        local rows = id == "flips" and FM.FlipTabRows(trade) or (trade and trade[TAB_BY_ID[id].data])
+        for _, row in ipairs(rows or {}) do
+            if set[row.key] then
+                hits[row.key] = hits[row.key] or {}
+                local list = hits[row.key]
+                list[#list + 1] = { id = id, row = row }
+            end
+        end
+    end
+    for key in pairs(set) do
+        local fav = { key = key, fav = true, tabs = {} }
+        local seenTab = {}
+        for _, hit in ipairs(hits[key] or {}) do
+            local row = hit.row
+            if not seenTab[hit.id] then
+                seenTab[hit.id] = true
+                fav.tabs[#fav.tabs + 1] = hit.id
+            end
+            if type(row.p1g) == "number" and (not fav.p1g or row.p1g > fav.p1g) then
+                fav.use, fav.src, fav.p1g = hit.id, row, row.p1g
+            end
+            -- an AH flip's sell is its relist price; a Vendor flip's is the item's List at
+            if (hit.id ~= "flips" or row.kind == "vendor") and not fav.sell then fav.sell = row.sell end
+            if not fav.qty then fav.qty, fav.own = row.qty, row.own end
+            if not fav.sold12 then fav.sold12, fav.soldWide = row.sold12, row.soldWide end
+        end
+        if not fav.use and hits[key] then fav.use, fav.src = hits[key][1].id, hits[key][1].row end
+        if not fav.sell or not fav.qty then
+            -- in no tab right now: the latest record
+            local f = FM.LatestRecord(key)
+            if f then
+                fav.sell = fav.sell or FM.Dec(f[2])
+                fav.qty = fav.qty or FM.Dec(f[3])
+            end
+        end
+        out[#out + 1] = fav
+    end
+    return out
+end
+
+-- The rows of a tab (the current one when nil) as the table shows them. lookup: the rows a sticky window looks its
+-- row up in (FRV-80): the tab's filters, not the name search, unsorted, picks without sections
+local function BuildRows(tab, lookup)
+    tab = tab or CurrentTab()
+    -- Database (FRV-77, ui/Database.lua): every item with prices; its Rarities, Level, search and sort are applied
+    -- there, on rows made once per data change (ignored items are listed too)
+    if tab.database then
+        local typed = not lookup and (view.search.database or "") or ""
+        -- the item a Ctrl+Alt+click found is listed whatever Rarities and Level say (review round 1 of PR 119)
+        return FM.DatabaseTabRows(typed ~= "" and string_lower(typed) or nil, SortState(tab).list, tab.columns, lookup,
+            not lookup and view.found or nil)
+    end
+    -- Picks with every kind of pick excluded in its filters (FRV-209): no rows and no sections (also not the plan shown
+    -- while the new one is made), Render says why
+    if tab.picks and FM.PicksAllExcluded() then return {} end
+    local trade = FM.trade
+    local s = Settings()
+    local text = not lookup and (view.search[tab.gearOf or tab.id] or "") or "" -- a Gear view searches as its tab
+    local needle = text ~= "" and string_lower(text) or nil
+    local source
+    if tab.farm then
+        source = FM.farm and FM.farm.rows or {}
+    elseif tab.gearView then
+        -- the gear among the favorites or ignored items with the Upgrades tab's numbers (FRV-207, ui/Upgrades.lua)
+        source = FM.GearViewRows and FM.GearViewRows(tab.ignored and s.excluded or s.favorites) or {}
+    elseif tab.ignored then
+        -- the items you ignored and the flip picks you hid that still count (FRV-218: "(hidden)", right-click > Show this
+        -- pick again); an item both is ignored
+        local hidden = FM.HiddenFlips and FM.HiddenFlips() or {}
+        local set = {}
+        for key in pairs(type(s.excluded) == "table" and s.excluded or {}) do set[key] = true end
+        for key in pairs(hidden) do set[key] = true end
+        source = KeptRows(trade, set)
+        for _, row in ipairs(source) do
+            if hidden[row.key] and not FM.IsExcluded(row.key) then row.hiddenFlip = hidden[row.key] end
+        end
+    elseif tab.favs then
+        source = KeptRows(trade, s.favorites)
+    elseif tab.watch then
+        -- every price watch with its best use, as Favorites builds them, and its state (FRV-146, ui/Watch.lua)
+        source = FM.WatchTabRows(KeptRows(trade, FM.WatchSet()))
+    elseif tab.upgrades then
+        -- the scored upgrades with their Cost-Benefit, the slots, the search and Best per slot applied (ui/Upgrades.lua)
+        source = FM.UpgradesTabRows and FM.UpgradesTabRows(needle) or {}
+    elseif tab.sell then
+        -- what your bags hold that can go to the AH, with its price to list at (FRV-50, ui/Sell.lua)
+        source = FM.SellTabRows and FM.SellTabRows() or {}
+    elseif tab.auctions then
+        -- your auctions, one row each (FRV-136, ui/Auctions.lua)
+        source = FM.AuctionsTabRows and FM.AuctionsTabRows() or {}
+    elseif tab.id == "flips" then
+        -- the AH flips and the Vendor flips (FRV-327), each kind left out by its Exclude filter; the place filter (FRV-99,
+        -- the Vendor tab's until 1.88) keeps the Vendor flips one of whose vendors is there, at the cheapest one there
+        local f = FM.TableFilters("flips")
+        source = FM.FlipTabRows(trade, { noVendor = f.noVendor == true, noFlip = f.noFlip == true,
+            place = f.noVendor ~= true and FM.PlaceResolve(FM.PlaceOf("flips")) or nil })
+    else
+        source = trade and trade[tab.data] or {}
+    end
+    local prof = ProfFilter()
+    local out = {}
+    local hideOutliers = s.tableNoOutliers and not tab.picks and not tab.farm and not tab.favs and not tab.learn
+        and not tab.upgrades and not tab.sell and not tab.watch and not tab.auctions -- an upgrade has no profit per 1g, the Sell tab lists all you hold, Auctions all you list
+    local lo, hi, vlo, vhi
+    if hideOutliers and tab.id == "flips" then
+        lo, hi = Fences(source, "ah")
+        vlo, vhi = Fences(source, "vendor")
+    elseif hideOutliers then
+        lo, hi = Fences(source)
+    end
+    if not lookup then view.outliers = 0 end
+    -- recipes still to learn: the tab's filters (FRV-89) set how far above your skill and your character level they
+    -- may go (FRV-91); Picks applies its filters in its plan (trade/Picks.lua)
+    local filters, maxLevel = nil, math.huge
+    if tab.crafts or tab.learn then
+        filters = FM.TableFilters(tab.id)
+        maxLevel = select(2, FM.RecipeLimits(filters, 0, FM.PlayerLevel()))
+    end
+    -- Flip: Exclude dip flips of its filters (FRV-259, on by default)
+    local noDip = tab.id == "flips" and FM.TableFilters("flips").noDip == true
+    for _, row in ipairs(source) do
+        local keep = true
+        local rlo, rhi = lo, hi
+        if row.kind == "vendor" and tab.id == "flips" then rlo, rhi = vlo, vhi end -- a Vendor flip: its own kind's fences
+        if hideOutliers and IsOutlier(row, tab, rlo, rhi) then
+            keep = false
+            if not lookup then view.outliers = view.outliers + 1 end
+        end
+        if tab.farm then
+            if needle and not string_find(string_lower((row.mobName or "") .. " " .. (row.zone or "")), needle, 1, true) then keep = false end
+        else
+            if tab.learn and prof and row.craft.prof ~= prof then keep = false end
+            if noDip and row.kind == "dip" then keep = false end
+            if tab.crafts then
+                -- Include not learned recipes (Craft only: Learn holds nothing else)
+                if row.learned == false and not filters.learn then keep = false end
+                if keep and prof and row.craft.prof ~= prof then keep = false end
+                -- Skill up (FRV-291): at least the color chosen at your skill now (Gray: every recipe)
+                if keep and (filters.skillUp or 0) > 0 and not FM.SkillUpPasses(row.craft, filters.skillUp) then keep = false end
+            end
+            -- Learn's Is profitable (FRV-290, unchecked by default): only recipes whose craft earns, a PPG of at least 1c
+            if keep and tab.learn and filters.learnProfitable and not (type(row.p1g) == "number" and row.p1g >= 0.5) then
+                keep = false
+            end
+            -- a recipe still to learn: one way to learn it within "Over skill level" and "Over character level"
+            if keep and filters and row.learned == false and row.craft then
+                local maxSkill = FM.RecipeLimits(filters, row.skillNow or row.craft.skillNow, nil)
+                if not FM.RecipeFits(row.craft, maxSkill, maxLevel) then keep = false end
+                -- "Over reputation level" (FRV-325): a recipe whose every way asks for a standing you lack; Craft lists it
+                -- only while checked (default off), Learn while its own one is checked (default on)
+                local overRep
+                if tab.learn then overRep = filters.learnOverRep else overRep = filters.overRep end
+                if keep and not overRep and FM.RepLocked and FM.RepLocked(row.craft) then keep = false end
+            end
+            -- only crafts can lose money: vendor and AH resell rows are profitable by design
+            -- the settings panel's minimum profit per item; 0g 0s 0c is no minimum (FRV-86, the old "Any")
+            local minProfit = s.tableMinProfit
+            if keep and tab.crafts then
+                -- Craft's Is profitable (FRV-291, checked by default): a craft earns (at least 1c per item) and at least
+                -- the minimum; unchecked, every craft, losing ones and those without a known profit too
+                local per = filters.profitable ~= false and ProfitPerItem(row)
+                if per == nil or (per and (per < 0.5 or (type(minProfit) == "number" and per < minProfit))) then
+                    keep = false
+                end
+            elseif keep and type(minProfit) == "number" and minProfit > 0 and not tab.favs and not tab.learn and not tab.picks
+                and not tab.upgrades and not tab.sell and not tab.watch and not tab.auctions then
+                local per = ProfitPerItem(row)
+                if not per or per < minProfit then keep = false end
+            end
+            -- ignored items show only in Items' Ignored list (FRV-83, FRV-328), a favorite too; the Watchlist lists every
+            -- watch (FRV-146)
+            -- your own auctions (FRV-136) are listed whether the item is ignored or not
+            if keep and not tab.ignored and not tab.watch and not tab.auctions and FM.IsExcluded(row.key) then keep = false end
+            -- Rarities of Craft, Flip and Learn (FRV-278, FRV-290): the crafted or resold item's quality; Picks
+            -- applies its own in its plan (a pick you set stays)
+            if keep and not tab.picks and FM.TableRarityHidden(tab.id, row.key) then keep = false end
+            -- a flip pick hidden just now (FRV-193): gone at once, before the plan made again without it is shown
+            if keep and tab.picks and row.hiddenNow then keep = false end
+            -- Upgrades: the name with its suffix ("... of the Monkey"), not the item ID's base name
+            if keep and needle and not string_find(string_lower(tab.upgrades and (row.name or "") or Name(row.key)), needle, 1, true) then
+                keep = false
+            end
+        end
+        if keep then out[#out + 1] = row end
+    end
+    if lookup then return out end
+    -- sort by every level in turn; empty values last, the name breaks ties
+    local levels = SortState(tab).list
+    local values = {}
+    for _, row in ipairs(out) do
+        local v = {}
+        for k, level in ipairs(levels) do v[k] = tab.columns[level.col].sort(row) end
+        values[row] = v
+    end
+    table_sort(out, function(a, b)
+        -- Watchlist: the met watches first, whatever the columns sort by (FRV-146)
+        if tab.watch and a.met ~= b.met then return a.met and true or false end
+        local va, vb = values[a], values[b]
+        for k, level in ipairs(levels) do
+            local x, y = va[k], vb[k]
+            if x ~= nil or y ~= nil then
+                if x == nil then return false end
+                if y == nil then return true end
+                if type(x) ~= type(y) then x, y = tostring(x), tostring(y) end
+                if x ~= y then
+                    if level.desc then return x > y end
+                    return x < y
+                end
+            end
+        end
+        -- Farm: dungeon rows (FRV-303), which have no Gold/h and come last by it, the most per kill first among themselves
+        if tab.farm and a.noRate and b.noRate and a.perKill ~= b.perKill then return (a.perKill or 0) > (b.perKill or 0) end
+        -- Upgrades: two suffixes of one item keep their order from render to render
+        -- Auctions (FRV-136): two auctions of one item too
+        if (tab.upgrades or tab.auctions) and a.id ~= b.id and Name(a.key) == Name(b.key) then return tostring(a.id) < tostring(b.id) end
+        return Name(a.key) < Name(b.key)
+    end)
+    if tab.picks then
+        -- two sections, each sorted on its own: the plan, then good picks outside it; every pick takes two
+        -- lines: its numbers, then its steps (listPos = its place in the shown list, for the footer)
+        local plan, extra = {}, {}
+        for _, pick in ipairs(out) do
+            local list = pick.extra and extra or plan
+            list[#list + 1] = pick
+        end
+        local lines, pos = {}, 0
+        for _, section in ipairs({ { id = "plan", list = plan }, { id = "extra", list = extra } }) do
+            if section.list[1] then
+                lines[#lines + 1] = { section = section.id }
+                for _, pick in ipairs(section.list) do
+                    pos = pos + 1
+                    pick.listPos = pos
+                    lines[#lines + 1] = pick
+                    lines[#lines + 1] = { key = pick.key, stepsOf = pick }
+                end
+            end
+        end
+        return lines
+    end
+    return out
+end

@@ -1,0 +1,384 @@
+---------------------------------------------------------------- columns
+
+-- Favorite, price watch (an eye, FRV-145) and ignored marks behind a name; the Ignored list's row of a flip pick you hid
+-- "(hidden)" (FRV-218)
+local function Marks(row)
+    local text = ""
+    if FM.IsFavorite(row.key) then text = text .. " |A:auctionhouse-icon-favorite:13:13|a" end
+    if FM.WatchMark then text = text .. FM.WatchMark(row.key) end
+    if FM.IsExcluded and FM.IsExcluded(row.key) then
+        text = text .. GREY .. " (ignored)|r"
+    elseif row.hiddenFlip then
+        text = text .. GREY .. " (hidden)|r"
+    end
+    return text
+end
+FM.TableNameMarks = Marks -- for the tests
+
+-- What learning a recipe costs (row.learnCost, the cheapest route); a recipe sold only as a pattern that is not on
+-- the AH now: its last seen price, true as the second value (shown grey, as the tooltip's Learn it does, ui/RowTips.lua)
+local function LearnCost(row)
+    if row.learnCost then return row.learnCost, false end
+    local route = row.route
+    if route and route.kind == "ah" then
+        local f = FM.LatestRecord(route.key)
+        local price = f and FM.Dec(f[2])
+        if type(price) == "number" then return price, true end
+    end
+    return nil, false
+end
+
+-- A learn cost for a cell: grey when it is a last seen price
+local function LearnCostText(row)
+    local cost, seen = LearnCost(row)
+    if not cost then return nil end
+    return Money(cost, seen and GREY or nil)
+end
+
+-- The Leatherworking specialization a recipe needs while you have none (FRV-110), of a recipe row or a favorite's
+-- best use: nil else
+local function SpecNeed(row)
+    local craft = row.craft or (row.src and row.src.craft)
+    return craft and craft.specNeed or nil
+end
+
+-- " Tribal" in grey after the name of such a recipe, so it shows without hovering
+local function SpecMark(row)
+    local spec = SpecNeed(row)
+    return spec and (" " .. GREY .. spec .. "|r") or ""
+end
+
+-- A recipe still to learn (Craft): grey name, a blue "learn" and what learning it costs
+local function NameCell(row)
+    local text = QualityColor(row.key) .. Name(row.key) .. "|r"
+    if row.learned == false then
+        local cost = LearnCostText(row)
+        text = GREY .. Name(row.key) .. "|r " .. BLUE .. "learn|r" .. (cost and (" " .. cost) or "")
+    end
+    return text .. SpecMark(row) .. Marks(row)
+end
+FM.TableNameCell = NameCell -- the Watchlist's Item column (ui/Watch.lua; no local: the main chunk's 200)
+
+-- The recipes the picks would take once you have the skill (FM.trade.pickLevels, up to 3)
+local function LevelFor(key)
+    for _, p in ipairs(FM.trade and FM.trade.pickLevels or {}) do
+        if p.key == key then return p end
+    end
+    return nil
+end
+
+-- Learn: every row is a recipe to learn, so its quality color and no "learn"; a green arrow on the ones worth leveling for
+local function LearnNameCell(row)
+    return QualityColor(row.key) .. Name(row.key) .. "|r" .. (LevelFor(row.key) and LEVEL_MARK or "") .. SpecMark(row) .. Marks(row)
+end
+
+local function MaxMatCell(row)
+    if not row.maxMat then
+        if row.craft and row.cost and not row.mainKey then return GREY .. "vendor|r" end
+        return GREY .. "-|r"
+    end
+    if row.maxMat <= 0 then return IconText(row.mainKey) .. RED .. "none|r" end
+    return IconText(row.mainKey) .. Money(row.maxMat)
+end
+
+local function OnAH(row)
+    local text = Count(row.qty)
+    if (row.own or 0) > 0 then text = text .. GREY .. " (" .. FM.FormatCount(row.own) .. ")|r" end
+    return text
+end
+FM.TableOnAH = OnAH -- the Watchlist's On AH column (ui/Watch.lua)
+
+-- Profit of an hour of crafting = profit per 1g / time per 1g (1g per 1g in 30 min = 2g/h, 50s per 1g in
+-- 10 min = 3g/h): gold is the limited input, time isn't, so this ranks crafts. A material it crafts adds its
+-- crafting time, a bought one none (FRV-69)
+local function ProfitPerHour(r)
+    local seconds = FM.CraftRowSeconds(r)
+    if not (seconds and seconds > 0 and r.profit) then return nil end
+    return r.profit / seconds * 3600
+end
+FM.CraftProfitPerHour = ProfitPerHour -- the row tooltip's Result per craft (ui/RowTips.lua)
+
+-- "5m", "1h", "1h 25m"
+local function Age(seconds)
+    local minutes = math_floor(math_max(0, seconds) / 60)
+    if minutes < 60 then return minutes .. "m" end
+    local hours, rest = math_floor(minutes / 60), minutes % 60
+    if rest == 0 then return hours .. "h" end
+    return string_format("%dh %dm", hours, rest)
+end
+
+-- An NPC's place without its coordinates (the tooltip has them): "Drac Roughcut, Loch Modan"
+local function NoCoords(where)
+    return ((where or "?"):gsub("%s*%([%d%.]+, [%d%.]+%)$", ""))
+end
+
+local CRAFT_COLUMNS = {
+    { title = "Item", width = 326, align = "LEFT", text = NameCell, sort = function(r) return Name(r.key) end },
+    { title = "PPH", tip = PPH_TIP, width = 100, text = function(r)
+        local v = ProfitPerHour(r)
+        return v and P1g(v, r.approx or (r.avg and r.avg.est > 0)) or (GREY .. "?|r")
+    end, sort = ProfitPerHour },
+    { title = "PPG", tip = PPG_TIP, width = 96, text = function(r) return P1g(r.p1g, r.approx or (r.avg and r.avg.est > 0)) end,
+        sort = function(r) return r.p1g end },
+    -- a recipe still to learn shows its cost in the name cell (NameCell); sorting by it is on the Learn tab
+    { title = "Max mat buy", tip = "Max mat buy: the highest price for the main AH material that still leaves 10% profit (its icon shows which material).", width = 120, text = MaxMatCell, sort = function(r) return r.maxMat end },
+    { title = "Min. price", tip = MIN_TIP, width = 96, text = function(r) return Money(r.minSell) end, sort = function(r) return r.minSell end },
+    { title = "On AH", tip = ON_AH_TIP, width = 84, text = OnAH, sort = function(r) return r.qty end },
+    { title = "C/8h", tip = C8_TIP, width = 55, text = function(r) return Sold(r.sold12, r.soldWide, 8) end, sort = function(r) return r.sold12 end },
+    { title = "C/24h", tip = C24_TIP, width = 55, text = function(r) return Sold(r.sold12, r.soldWide, 24) end, sort = function(r) return r.sold12 end }
+}
+
+-- Flip (FRV-135, FRV-279): one row per flip the rule finds (FM.FlipRule), the action in plain words. A row whose prices
+-- are old for its strategy (FM.FlipStale: 15 minutes Underpriced and Buy-out, an hour a Dip) is grey with "prices from
+-- 18:52" (Render). Since 1.89 (FRV-327) the Vendor tab's rows are Flip rows too, "Vendor flip" (FM.VendorFlipRow): bought
+-- at a vendor ("5 at 27c"), listed now; the vendor stays in the row tooltip (no Vendor column)
+local FLIP_COLUMNS = {
+    { title = "Item", width = 214, align = "LEFT", text = function(r)
+        local stale, _, at = FM.FlipStale(r)
+        return NameCell(r) .. (stale and at and (GREY .. "  prices from " .. date("%H:%M", at) .. "|r") or "")
+    end, sort = function(r) return Name(r.key) end },
+    { title = "Strategy", tip = "Strategy: Underpriced = cheap listings under the price that stays, bought and listed again now; Buy-out = the whole market is under its usual price and every unit under your list price fits two listings: buy them all, list now; Dip = the whole market is under its usual price: buy one listing's worth now, list once the price is back. The three the backtests kept (FRV-137, FRV-274). Vendor flip = an item a vendor sells, bought from the vendor and listed now (the vendor is in the row's tooltip).",
+        width = 86, align = "LEFT", text = function(r) return r.strategy or "?" end, sort = function(r) return r.strategy or "" end },
+    { title = "Buy", tip = "Buy: the units to buy and the price to buy up to (every listing of others up to it); a Vendor flip, the units to buy from the vendor at its price (never more than a limited stock).", width = 150,
+        text = function(r)
+            return Count(r.units) .. GREY .. (r.kind == "vendor" and " at|r " or " up to|r ") .. Money(r.top)
+        end, sort = function(r) return r.cost end },
+    { title = "List at", tip = "List at: the price to list them at, now for 8h (Underpriced and Buy-out: just under the cheapest listing that stays; a Vendor flip: its usual list price) or once the price is back (Dip, the hours estimated from the units of others under it).",
+        width = 144, text = function(r)
+            return Money(r.sell) .. GREY .. (r.kind == "dip" and string_format("  wait ~%dh", r.hours or 0) or "  now, 8h") .. "|r"
+        end, sort = function(r) return r.sell end },
+    { title = "Sells", tip = "Sells: the chance it sells in that time: a listing sells about 75% of an item's units in 8h (40% of a commodity's, 60% in a thin market), a Buy-out over one listing that share of one listing; a Dip, how often the price was back within a day in the backtest.",
+        width = 110, text = function(r)
+            if r.kind == "dip" then return string_format("%d%% back in a day", math_floor((r.p24 or 0) * 100 + 0.5)) end
+            -- a buy over one listing (FRV-279): the rest counts at half the list price
+            if r.batch and r.units > r.batch then
+                return string_format("%d%% of one listing (%s) in 8h", math_floor((r.chance or 0) * 100 + 0.5), Count(r.batch))
+            end
+            return string_format("%d%% in 8h", math_floor((r.chance or 0) * 100 + 0.5))
+        end, sort = function(r) return r.kind == "dip" and r.p24 or r.chance end },
+    -- the expected profit; the sort counts a Dip's wait (FM.FlipRule's score: expected x 8 / (8 + the hours))
+    { title = "Profit", tip = "Profit: the expected profit of the whole flip after the 5% AH cut: what sells in the listing's time, the rest listed again at 85% with its deposit lost. A Dip: its chance that the price comes back, and what such a listing then brought in the backtest. Sorted by profit per 8 hours: a Dip's wait counts.",
+        width = 76, text = function(r) return P1g(r.expected) end, sort = function(r) return r.score end, default = true },
+    { title = "Worst", tip = "Worst: nothing sells in time (Underpriced, Buy-out, Vendor flip) or the price does not come back (Dip): sold later at 85%, the deposit lost.",
+        width = 76, text = function(r) return P1g(r.worst) end, sort = function(r) return r.worst end },
+    { title = "Gold", tip = "Gold: what the buy costs.", width = 76, text = function(r) return Money(r.cost) end,
+        sort = function(r) return r.cost end },
+}
+
+local function FarmLevel(r)
+    if r.minL == r.maxL then return tostring(r.minL) end
+    return string_format("%d-%d", r.minL or 0, r.maxL or 0)
+end
+
+-- Kills/h and Sure since 1.86 (FRV-299; Sure takes the place of the "*" after Gold/h that marked your average), "elite"
+-- after an elite's level (FRV-298); a dungeon row (FRV-303) leaves Gold/h and Kills/h empty: it has no rate
+local FARM_COLUMNS = {
+    { title = "Mob", width = 200, align = "LEFT", text = function(r)
+        return WHITE .. (r.mobName or "?") .. "|r" .. ((r.kills or 0) > 0 and (GREY .. string_format(" (%d killed)", r.kills) .. "|r") or "")
+    end, sort = function(r) return r.mobName or "" end },
+    { title = "Zone", width = 150, align = "LEFT", text = function(r) return GREY .. (r.zone or "?") .. "|r" end,
+        sort = function(r) return r.zone or "" end },
+    { title = "Level", width = 80, text = function(r) return FarmLevel(r) .. (r.elite and (GREY .. " elite|r") or "") end,
+        sort = function(r) return r.minL end },
+    { title = "Gold/h", width = 112, text = function(r) return r.noRate and "" or Money(r.gph, GREEN) end,
+        sort = function(r) return r.gph end, default = true },
+    { title = "Per kill", width = 96, text = function(r) return Money(r.perKill) end, sort = function(r) return r.perKill end },
+    { title = "Kills/h", tip = "Kills/h: the kills per hour the row counts: yours over 30+ minutes of your farm log, else 60; an elite's yours over 30+ minutes of your elite kills, else 25; at most 12 per spawn point of the mob. The row's tooltip says which.",
+        width = 56, text = function(r) return r.noRate and "" or string_format("%.0f", r.kph or 0) end, sort = function(r) return r.kph end },
+    { title = "Best drop", width = 182, align = "LEFT", text = function(r)
+        local p = r.parts and r.parts[1]
+        -- skins count too: the skin when it is worth more per kill than the best drop
+        if r.skinKey and (r.skinPer or 0) > (p and p.per or 0) then
+            return IconText(r.skinKey) .. Name(r.skinKey) .. GREY .. " skin|r"
+        end
+        if not p then return GREY .. ((r.loot or 0) > (r.coins or 0) and "other loot" or (r.coins or 0) > 0 and "coins" or "-") .. "|r" end
+        return IconText(p.key) .. Name(p.key) .. GREY .. string_format(" %.0f%%", p.rate * 100) .. "|r"
+    end, sort = function(r) return math_max(r.parts and r.parts[1] and r.parts[1].per or 0, r.skinPer or 0) end },
+    { title = "Sure", tip = "Sure: how much of the row is measured. yours: drops and coins from 20+ of your own kills of this mob. rates: Wowhead's drop rates from Questie, coins and other loot from your average at that level. guess: any part is an estimate (no average of your loot at that level, the default kills per hour, a drop without a buyers figure or one the market's depth cuts, the leather a beast is known for until 5 skins of yours, a dungeon's row without a rate per hour). The row's tooltip says why.",
+        width = 56, text = function(r)
+            if r.sure == "yours" then return GREEN .. "yours|r" end
+            if r.sure == "rates" then return WHITE .. "rates|r" end
+            return GREY .. "guess|r"
+        end, sort = function(r) return r.sure == "yours" and 3 or r.sure == "rates" and 2 or 1 end },
+}
+
+-- A pick's Type by FM.PickKind (trade/Picks.lua): craft = Craft and sell, wait = Craft and wait (FRV-103: make now, list
+-- once the price is back), stock = what you hold covers the pick (FRV-89), swait = Stock, wait
+local KIND_LABEL = {
+    craft = GREEN .. "Craft and sell|r", wait = GREEN .. "Craft and wait|r", learn = BLUE .. "Learn|r",
+    level = GREY .. "Level for|r", vendor = YELLOW .. "Vendor|r", flip = YELLOW .. "Flip|r", stock = WHITE .. "Stock|r",
+    swait = WHITE .. "Stock, wait|r"
+}
+local KIND_NAME = { craft = "Craft and sell", wait = "Craft and wait", learn = "Learn", level = "Level for", vendor = "Vendor",
+    flip = "Flip", stock = "Stock", swait = "Stock, wait" }
+
+local function PickKind(p)
+    return FM.PickKind and FM.PickKind(p) or p.kind
+end
+
+local RANK_TIP = "#: the pick's place in the plan, by its expected profit per gold it needs (a pick needing less than a quarter of one pick's share counts as needing that quarter)."
+local INVEST_TIP = "Invest: the gold the pick needs now: what you buy on the AH and at vendors, plus a recipe or tool it still needs. The deposit of its listing comes on top (its tooltip)."
+local EXPECTED_TIP = "Expected: the profit of one 8h listing of the pick's units at its confidence: about 75% of an item's listing sells (40% of a commodity's), what doesn't sell loses its deposit. A Craft and wait or Stock, wait pick lists later, once the price is back."
+local AMOUNT_TIP = "Amount: what the pick makes (a craft's \"make N\") or buys (a vendor resell, a flip). Click the number, type yours and press Enter: the pick takes it by the plan's rules (its steps, Invest and Expected follow) and keeps its place, and the rest of the plan is made again around it with what is left of the budget. It may be more than the room on the AH, the pick's share of the gold or what earns your minimum profit (the icon after Expected says so). Set on a pick out of scope, it stays there and changes nothing. Empty it and press Enter for the plan's own number; with Keep edits on, new plans keep your numbers. A Stock pick shows the units you list, a recipe to learn none."
+local CONF_TIP = "Conf.: how far the numbers can be trusted: buyer counts estimated from older records, little price history, listings far above the usual price, days of stock listed by others, estimated prices, few units of a material at its price. The row tooltip says what lowered it."
+
+-- A pick's icon and name in its quality color; the favorite mark as everywhere
+local function PickName(p)
+    local text = IconText(p.key) .. QualityColor(p.key) .. Name(p.key) .. "|r"
+    if FM.IsFavorite(p.key) then text = text .. " |A:auctionhouse-icon-favorite:13:13|a" end
+    if FM.WatchMark then text = text .. FM.WatchMark(p.key) end -- a price watch (FRV-145)
+    return text
+end
+
+-- Expected: the better listing of the two (pick.expected) with its length grey behind it; with the red cross of a loss
+-- as of now (FRV-188, the status column) what it reads at the price now, its minus red
+local function ExpectedCell(p)
+    if type(p.expected) ~= "number" then return GREY .. "-|r" end
+    local kind, now = FM.TablePickStatus(p)
+    return P1g(kind == "loss" and now or p.expected) .. GREY .. string_format(" %dh", p.listHours or 8) .. "|r"
+end
+
+-- A pick's item in the pass shown (FRV-67): a locked plan keeps its pick objects through later passes, but On AH, C/8h
+-- and C/24h are the latest snapshot's as on Craft and Flip. Any row of the item has the same numbers (its
+-- listings and circulation); an item no tab holds now keeps the numbers the pick was made with (trade/Picks.lua)
+local marketTrade, marketRows
+local function MarketRow(p)
+    local trade = FM.trade
+    if trade ~= marketTrade then
+        marketTrade, marketRows = trade, {}
+        for _, list in ipairs({ trade and trade.crafts, trade and trade.learn, trade and trade.vendor, trade and trade.flips }) do
+            for _, row in ipairs(list or {}) do
+                if marketRows[row.key] == nil and row.qty ~= nil then marketRows[row.key] = row end
+            end
+        end
+    end
+    return marketRows[p.key] or p
+end
+
+-- A pick's status as of now (FRV-188, the column after Expected): FM.PickStatus (trade/Picks.lua) with the price of its
+-- item in the pass shown when that pass is newer than the plan (a plan held with Auto-refresh off after a scan)
+function FM.TablePickStatus(p)
+    local trade = FM.trade
+    if not (FM.PickStatus and type(p) == "table") then return nil end
+    local newer = trade and trade.t and trade.pickT and trade.t ~= trade.pickT
+    local row = newer and MarketRow(p) or nil
+    return FM.PickStatus(p, row and row ~= p and row.sell or nil, trade and trade.pickProfit)
+end
+
+-- 11 columns in 932 px (FRV-67, FRV-154, FRV-188): the steps line under a pick spans the whole row, so the Pick column gave up
+-- its width to On AH, C/8h and C/24h, the numbers of the pick's item (MarketRow); Conf. last (FRV-100); Type for
+-- "Craft and sell" and "Craft and wait" (FRV-103); Amount between Type and Invest (FRV-154: 70 px, 6 of them from
+-- Pick, the rest from the number columns, which had room to spare). Its `edit` makes the cell an input on a pick whose
+-- amount can be set (pick.amountEdit: a craft, a vendor resell, a flip); the other picks show their text
+local PICK_COLUMNS = {
+    { title = "#", tip = RANK_TIP, width = 34, asc = true, text = function(p) return GREY .. (p.rank or "?") .. "|r" end,
+        sort = function(p) return p.rank end },
+    { title = "Pick", width = 242, align = "LEFT", text = PickName, sort = function(p) return Name(p.key) end },
+    { title = "Type", width = 104, align = "LEFT", text = function(p) return KIND_LABEL[PickKind(p)] or p.kind end,
+        sort = function(p) return KIND_NAME[PickKind(p)] or p.kind end },
+    { title = "Amount", tip = AMOUNT_TIP, width = 70, edit = true, text = function(p)
+        return type(p.amount) == "number" and Count(p.amount) or (GREY .. "-|r")
+    end, sort = function(p) return p.amount end },
+    { title = "Invest", tip = INVEST_TIP, width = 96, text = function(p) return Money(p.invest) end, sort = function(p) return p.invest end },
+    { title = "Expected", tip = EXPECTED_TIP, width = 126, text = ExpectedCell, sort = function(p) return p.expected end },
+    -- the pick's status (FRV-188): no header label, an icon (b.status, placed by LayoutColumns) right of Expected's
+    -- numbers, which stay where they are; its 18 px came from On AH, C/8h and C/24h
+    { title = "", tipTitle = "Status", status = true, width = 18, text = function() return "" end,
+        tip = "A warning sign: a unit of the pick earns less than your minimum profit (the Profit of the budget row). A red cross: the pick loses money as of now (its Expected under 0). Empty: it earns what it should. A number you set in Amount can do either, and so can a plan held with Auto-refresh off once a scan moved the price. Hover the icon for its words.",
+        sort = function(p)
+            local kind = FM.TablePickStatus(p)
+            return kind == "loss" and 2 or (kind == "warn" and 1 or 0)
+        end },
+    { title = "On AH", tip = PICK_ON_AH_TIP, width = 74, text = function(p) return OnAH(MarketRow(p)) end,
+        sort = function(p) return MarketRow(p).qty end },
+    { title = "C/8h", tip = C8_TIP, width = 54, text = function(p)
+        local r = MarketRow(p)
+        return Sold(r.sold12, r.soldWide, 8)
+    end, sort = function(p) return MarketRow(p).sold12 end },
+    { title = "C/24h", tip = C24_TIP, width = 54, text = function(p)
+        local r = MarketRow(p)
+        return Sold(r.sold12, r.soldWide, 24)
+    end, sort = function(p) return MarketRow(p).sold12 end },
+    { title = "Conf.", tip = CONF_TIP, width = 60, text = function(p)
+        return type(p.conf) == "number" and string_format("%d%%", math_floor(p.conf * 100 + 0.5)) or (GREY .. "-|r")
+    end, sort = function(p) return p.conf end }
+}
+
+-- Favorites: one row per item, its best use among the tabs (highest PPG), the market numbers of that row
+-- (Vendor went into Flip in 1.89, FRV-327: a vendor resell is a Flip row, "Vendor flip")
+local USE_LABEL = { latest = GREEN .. "Craft|r", flips = YELLOW .. "Flip|r", learn = BLUE .. "Learn|r" }
+local USE_SHORT = { latest = "Craft", flips = "Flip", learn = "Learn" }
+
+local FAV_COLUMNS = {
+    { title = "Item", width = 262, align = "LEFT", text = NameCell, sort = function(r) return Name(r.key) end },
+    { title = "Best use", width = 90, text = function(r) return r.use and USE_LABEL[r.use] or (GREY .. "-|r") end,
+        sort = function(r) return r.use or "" end },
+    { title = "PPG", tip = PPG_TIP, width = 100, text = function(r) return P1g(r.p1g) end, sort = function(r) return r.p1g end, default = true },
+    { title = "List at", tip = LIST_TIP, width = 100, text = function(r) return Money(r.sell) end, sort = function(r) return r.sell end },
+    { title = "On AH", tip = ON_AH_TIP, width = 90, text = OnAH, sort = function(r) return r.qty end },
+    { title = "C/8h", tip = C8_TIP, width = 62, text = function(r) return Sold(r.sold12, r.soldWide, 8) end, sort = function(r) return r.sold12 end },
+    { title = "C/24h", tip = C24_TIP, width = 62, text = function(r) return Sold(r.sold12, r.soldWide, 24) end, sort = function(r) return r.sold12 end },
+    { title = "In tabs", width = 140, align = "LEFT", text = function(r)
+        local names = {}
+        for _, id in ipairs(r.tabs or {}) do names[#names + 1] = USE_SHORT[id] end
+        return GREY .. (#names > 0 and table.concat(names, ", ") or "none right now") .. "|r"
+    end, sort = function(r) return #(r.tabs or {}) end }
+}
+
+-- Learn: every recipe you can still learn; skill red when it is above your skill now
+local function SkillCell(r)
+    if not r.minSkill then return GREY .. "?|r" end
+    return (((r.skillNow or 0) >= r.minSkill) and WHITE or RED) .. r.minSkill .. "|r"
+end
+
+-- Where to get it: a place without its coordinates (the tooltip has them), or a pattern on the AH (its price is Cost)
+local function WhereCell(r)
+    local route = r.route
+    if not route then return GREY .. "-|r" end
+    -- the standing this way asks for while you lack it, in red (FRV-325): "needs Honored with Timbermaw Hold (you are
+    -- Friendly)"
+    local locked = FM.RouteRepLocked and r.craft and FM.RouteRepLocked(r.craft, route)
+    local lockText = locked and (GREY .. ", |r" .. RED .. "needs " .. FM.RepNeedText(locked) .. "|r") or ""
+    if route.kind == "ah" then return GREY .. "Pattern on the AH|r" .. lockText end
+    -- a vendor QuestieDB names that you have not opened yet (FRV-199): its price comes with your visit
+    return GREY .. NoCoords(route.where) .. (route.unvisited and ", not visited yet" or "") .. "|r" .. lockText
+end
+FM.TableWhereCell = WhereCell -- for the tests
+
+-- Crafts until the recipe has paid for itself at the profit per craft now (row.payback; from the last seen price of a
+-- pattern not on the AH now)
+local function Payback(r)
+    local cost = LearnCost(r)
+    if not cost or type(r.profit) ~= "number" or r.profit <= 0 then return nil end
+    return cost / r.profit
+end
+
+local function PaybackCell(r)
+    local cost, seen = LearnCost(r)
+    if not cost then return GREY .. "?|r" end
+    if cost <= 0 then return GREY .. "-|r" end -- nothing to pay back
+    if type(r.profit) ~= "number" then return GREY .. "?|r" end
+    local payback = Payback(r)
+    if not payback then return GREY .. "never|r" end -- no profit per craft now
+    local n = math_max(1, math.ceil(payback))
+    return (seen and GREY or "") .. string_format("%s craft%s", FM.FormatCount(n), n == 1 and "" or "s") .. (seen and "|r" or "")
+end
+
+-- Profession last: it is shown only while the dropdown says "All professions" (ShownCount), so the other columns
+-- and a saved sort keep their places; Where to get takes its width then (fill)
+local LEARN_COLUMNS = {
+    { title = "Recipe", width = 222, align = "LEFT", text = LearnNameCell, sort = function(r) return Name(r.key) end },
+    { title = "Skill", tip = "Skill: the lowest any trainer, vendor or pattern asks for (white: you have it, red: not yet).", width = 50,
+        text = SkillCell, sort = function(r) return r.minSkill end, asc = true },
+    { title = "Cost", tip = "Cost: what learning the recipe costs, the cheapest trainer, vendor or pattern on the AH. Grey: a pattern not on the AH now, its last seen price.",
+        width = 86, text = function(r) return LearnCostText(r) or (GREY .. "?|r") end, sort = function(r) return (LearnCost(r)) end, asc = true },
+    { title = "Pays back", tip = "Pays back: crafts until the recipe has paid for itself, at the profit per craft now (\"never\" without a profit; grey: from a last seen price).",
+        width = 84, text = PaybackCell, sort = Payback, asc = true },
+    { title = "PPG", tip = PPG_TIP .. " At the prices now.", width = 94, text = function(r) return P1g(r.p1g) end, sort = function(r) return r.p1g end },
+    { title = "PPG 7d", tip = "PPG at the usual prices of the last 7 days (median daily low of the product and every AH material).", width = 94,
+        text = function(r) return P1g(r.p1g7) end, sort = function(r) return r.p1g7 end },
+    { title = "Where to get", width = 192, align = "LEFT", text = WhereCell, fill = true,
+        sort = function(r) return r.route and (r.route.where or r.route.kind) or "" end },
+    { title = "Profession", width = 110, align = "LEFT", text = function(r) return r.craft.profName or r.craft.prof or "?" end,
+        sort = function(r) return r.craft.profName or r.craft.prof or "" end }
+}
