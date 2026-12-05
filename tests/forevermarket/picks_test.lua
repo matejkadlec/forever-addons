@@ -570,7 +570,9 @@ end)
 
 -- A commodity in a dip: 30 at 70s and 50 at 80s, usual 1g, 240 buyers a day: one listing (4) bought, 76 of others under
 -- the 95s target (7.6 hours of buyers: 93% back within 2 days); no wall of the real market, so no Underpriced flip with
--- a number you set either. Its margin at the target is 29% of the 70s, its Expected 8.8%
+-- a number you set either. Its margin at the target is 29% of the 70s, its Expected 19% (FRV-341: the price back 4 x
+-- (0.98 x 90s 25c - 0.4 x 6s 65c) - 2g 80s = 63s 14c, not back 4 x (0.85 x 66s 50c - 6s 65c) - 2g 80s = -80s 50c; 0.93
+-- x the first + 0.07 x the second = 53s 09c, 13s 27c per item; 8.8% by 1.92's outcome)
 local function DipCommodity(FM)
     local ladder = { { 7000, 30 }, { 8000, 50 } }
     local st = { commodity = true, u72 = 10000, buyers = 240, listed72 = 80, swing = 0.3, fresh = true, dep8 = 665 }
@@ -587,14 +589,15 @@ local function DipSetup(settings)
 end
 
 H.test("flip picks: the Profit minimum is checked on the expected profit per item", function()
-    local FM, env = DipSetup({ tableProfitPct = 15 })
+    local FM, env = DipSetup({ tableProfitPct = 25 })
     local row, ladder = DipCommodity(FM)
     H.same({ row.kind, row.units, row.depth, row.chance }, { "dip", 4, 76, 0.93 }, "the row: a Dip of 4, 76 under its target")
+    H.eq(row.expected, 5309, "its Expected: 53s 09c")
     local view = View({ ["107"] = { ladder = ladder, qty = 80, own = 0 } })
     local out = { flips = { row } }
     local picks = Compute(FM, env, out, view)
-    H.eq(picks["107"], nil, "Profit 15%: no pick, although the margin at its target is 29%")
-    H.eq(Uncolored(out.pickWhy["107"]), "expected 6s 16c per item (8.8%) is under your minimum profit per item, 15% = 10s 50c",
+    H.eq(picks["107"], nil, "Profit 25%: no pick, although the margin at its target is 29%")
+    H.eq(Uncolored(out.pickWhy["107"]), "expected 13s 27c per item (19%) is under your minimum profit per item, 25% = 17s 50c",
         "the reason: the expected profit per item, its percent and the minimum")
     FM, env = DipSetup({ tableProfitPct = 5 })
     row = DipCommodity(FM)
@@ -604,7 +607,7 @@ H.test("flip picks: the Profit minimum is checked on the expected profit per ite
 end)
 
 H.test("flip picks: an amount you set under the Profit minimum stays a pick, its status warns", function()
-    local FM, env = DipSetup({ tableProfitPct = 15 })
+    local FM, env = DipSetup({ tableProfitPct = 25 })
     local row, ladder = DipCommodity(FM)
     FM.SaveSetPick("107", { n = 4, from = "flip", pos = 1, at = env.clock })
     local out = { flips = { row } }

@@ -351,7 +351,7 @@ local FLIP_COLUMNS = {
             return string_format("%d%% in 8h", math_floor((r.chance or 0) * 100 + 0.5))
         end, sort = function(r) return r.kind == "dip" and r.p24 or r.chance end },
     -- the expected profit; the sort counts a Dip's wait (FM.FlipRule's score: expected x 8 / (8 + the hours))
-    { title = "Profit", tip = "Profit: the expected profit of the whole flip after the 5% AH cut: what sells in the listing's time, the rest listed again at 85% with its deposit lost. Sorted by profit per 8 hours: a Dip's wait counts.",
+    { title = "Profit", tip = "Profit: the expected profit of the whole flip after the 5% AH cut: what sells in the listing's time, the rest listed again at 85% with its deposit lost. A Dip: its chance that the price comes back, and what such a listing then brought in the backtest. Sorted by profit per 8 hours: a Dip's wait counts.",
         width = 76, text = function(r) return P1g(r.expected) end, sort = function(r) return r.score end, default = true },
     { title = "Worst", tip = "Worst: nothing sells in time (Underpriced, Buy-out, Vendor flip) or the price does not come back (Dip): sold later at 85%, the deposit lost.",
         width = 76, text = function(r) return P1g(r.worst) end, sort = function(r) return r.worst end },

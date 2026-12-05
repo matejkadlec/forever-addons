@@ -7,6 +7,8 @@
 --     every unit under the list price fits two listings: all bought, listed now under what stays) and Dip (the same
 --     gates, no Buy-out: one batch of the cheapest units with the margin, listed once the price is back at 95% of usual,
 --     behind at most 24 hours of buyers under its target, its chances from that depth)
+--   * what a flip earns (FM.FlipOutcome): the share of one listing that sells, the rest later at 85%; a Dip's listing
+--     once the price is back by what such listings brought in the backtest (FLIP.BACK, FRV-341), else near the price now
 --   * a flip never lists above a listing of others that stays on the AH after its buy (FRV-172): a thin level is bought
 --     too when the margin of 20% after the cut holds, else the list price is just under it
 --   * the usual price is the lower of the 72h robust price and the 8 days' price; the cases of tests/fixtures/
@@ -164,10 +166,27 @@ H.test("flip rule: what a flip earns, a buy over one listing, a Dip with its cha
     H.same({ chance, hours }, { 0.75, 0 }, "a Buy-out is listed now")
     -- a Dip's cell by its depth: a commodity behind 8 to 24 hours of buyers, an item behind up to 8
     local far, near = FM.FLIP.WAIT.commodity.far, FM.FLIP.WAIT.item.near
-    local _, _, c2, h2, cell = FM.FlipOutcome({ kind = "dip", sell = 9500, rp = 6000, wait = far }, true, 100, 10, 50000)
+    local e2, w2, c2, h2, cell = FM.FlipOutcome({ kind = "dip", sell = 9500, rp = 6000, wait = far }, true, 100, 10, 50000)
     H.same({ c2, h2, cell == far }, { 0.78, 11, true }, "the far cell")
-    local _, _, c3, h3 = FM.FlipOutcome({ kind = "dip", sell = 9500, rp = 6000, wait = near }, false, 100, 10, 50000)
+    local e3, w3, c3, h3 = FM.FlipOutcome({ kind = "dip", sell = 9500, rp = 6000, wait = near }, false, 100, 10, 50000)
     H.same({ c3, h3 }, { 0.95, 4 }, "the near cell")
+    -- FRV-341: a Dip's listing once the price is back by what such listings brought (FLIP.BACK): a commodity's unit 98%
+    -- of the target after the cut less 0.4 deposits, an item's 90% less 1.1; the price not back: 85% of the price at the
+    -- buy, the deposit lost, which is also the Worst case
+    local miss = 10 * (0.85 * 6000 * 0.95 - 100) - 50000
+    local back = 10 * (0.98 * 9500 * 0.95 - 0.4 * 100) - 50000
+    H.eq(math.abs(e2 - (0.78 * back + 0.22 * miss)) < 1e-6, true, "a commodity's Dip: expected")
+    H.eq(math.abs(w2 - miss) < 1e-6, true, "worst: the price does not come back")
+    back = 10 * (0.90 * 9500 * 0.95 - 1.1 * 100) - 50000
+    H.eq(math.abs(e3 - (0.95 * back + 0.05 * miss)) < 1e-6, true, "an item's Dip: expected")
+    H.eq(math.abs(w3 - miss) < 1e-6, true, "worst, the same for an item")
+    -- units beyond one listing (those you hold, in a pick) count at half the list price, as for any flip
+    local e4 = FM.FlipOutcome({ kind = "dip", sell = 9500, rp = 6000, wait = near, batch = 4 }, false, 100, 10, 50000)
+    back = 4 * (0.90 * 9500 * 0.95 - 1.1 * 100) + 6 * (0.5 * 9500 * 0.95 - 100) - 50000
+    H.eq(math.abs(e4 - (0.95 * back + 0.05 * miss)) < 1e-6, true, "a Dip with 6 units beyond one listing")
+    -- the constants as FRV-339 measured them; Underpriced and the Buy-out above keep the share SELLS
+    H.same({ FM.FLIP.BACK.item.yield, FM.FLIP.BACK.item.deposits, FM.FLIP.BACK.commodity.yield, FM.FLIP.BACK.commodity.deposits },
+        { 0.90, 1.1, 0.98, 0.4 }, "the measured constants (FRV-339)")
     -- the rule picks the cell: 8 of others under the target are 6.4h of 30 buyers a day (near)
     local f = FM.FlipRule({ { 6000, 3 }, { 6500, 10 } }, St(10000, 13, { buyers = 30, swing = 0.3 }))
     H.same({ f.kind, f.depth, f.wait == near }, { "dip", 8, true }, "near: its cell")
