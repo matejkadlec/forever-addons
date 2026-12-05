@@ -1706,7 +1706,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     lists at most at 95% of the usual price ..."); with nothing of others left, at the target. Every unit earns the
     margin, the k of the highest Expected wins. A pick buys the Buy-out of the most Expected its gold pays for (fewer
     whole levels, listed under the next one, so nothing of others stays under it either); when none fits it is no pick,
-    and no Dip takes its place. Backtest: 32 rows, items +55% (strict +43%), commodities +33% (+34%)
+    and no Dip takes its place. Backtest (FRV-340's run, 20.6 days): 50 rows, items +48% (strict +41%), commodities
+    +45% (+43%); until 1.96 FRV-274's 32 rows, items +55% (+43%), commodities +33% (+34%)
     **A thin market's Buy-out** (1.96, FRV-336, measured in FRV-313): an item (not a commodity) with 3 to under 10
     buyers a day (`FLIP.THIN_BUYERS` to `FLIP.MIN_BUYERS`), too few for any flip until then, gets the Buy-out alone,
     never Underpriced or a Dip. It takes a price level only while its unit costs at most 40% of the usual price
@@ -1719,7 +1720,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     20 buy-outs on the full ladders, +219% on the gold, every one with a gain; under 3 buyers a day they lost or the
     halves of the days disagreed, the band from 40 to 50% of usual earned 12% on the ladders and lost by the lower
     bound, and without the 5g the dear ones lost it all (-28% on 229g). The row tooltip says "Thin market: 5 buyers a
-    day, bought at most at 40% of the usual price and for 5g at most." and has that backtest line; an amount you set
+    day, bought at most at 40% of the usual price and for 5g at most." and its backtest line ("21 buy-outs, +206% by
+    the strict count, every one with a gain": FRV-340's run of the tool on 20.6 days; FRV-313's 20 until 1.96); an amount you set
     in Picks plans such an item as before, every strategy and no thin limit. `fm_analyze.py flips` reports these
     rows apart ("Buy-out, thin market") with a table of their variants (40% against 30, 50 and 60%, 5g against 1g, 10g
     and any gold, 3 buyers against 2, 4 and 5, the swing gate off)
@@ -1808,9 +1810,12 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     day / 2 days; nothing of others left above a Buy-out: "nothing of others stays"), Expected and Worst case, then why
     (the usual price and its two parts, the price now and how far under, the wall, **Under your price**: a Buy-out "none
     of others: all 4 are bought", a Dip "25 of others (about 6h of buyers)", the buyers and one listing, the units listed
-    against 2 days of buyers), the backtest's line of its strategy and kind (FRV-274, rows with a gain, gold, strict
-    count: Underpriced items 82%, +17%, 74%, +0%, commodities 97%, +30%, 92%, +29%; Buy-out items 91%, +55%, 78%, +43%,
-    commodities 100%, +33%, 100%, +34%; Dip items 96%, +28%, 78%, +14%, commodities 88%, +27%, 83%, +24%), the market
+    against 2 days of buyers), the backtest's line of its strategy and kind (rows with a gain, gold, strict count;
+    every line from one run of `fm_analyze.py flips` since 1.97, FRV-340: 20.6 days to 05.12., 56 full ladders, until
+    1.96 FRV-274's 15 days): Underpriced items 85%, +16%, 77%, +5%, commodities 95%, +29%, 92%, +29%; Buy-out items
+    95%, +48%, 84%, +41%, commodities 100%, +45%, 100%, +43%; Dip items 96%, +30%, 69%, +6%, commodities 87%, +22%,
+    83%, +18% (the ordinary Dip; a shallow one has its own line, 85%, +12%, 80%, +11%; a thin market's Buy-out "21
+    buy-outs, +206% by the strict count, every one with a gain"), the market
   * **Dip rows are hidden while Exclude dip flips is checked** (1.74, FRV-259, the default; in Flip's filter row since
     1.89, in its Filters dialog until then; the footer says "flips that wait for the price hidden"): only the flips that wait for the price; a Buy-out lists now
     and stays (FRV-279). Uncheck it to see all three strategies
@@ -3867,7 +3872,9 @@ analysis FRV-274 measured the rule):
   (4,000 draws, seed 7, an item drawn with all its rows): the share of the draws with a gain and the 5% and 95%
   points of the gain. A guard is worth keeping when it gains in both halves and in nearly every draw (`--no-sweeps`
   leaves the constants and the guards, the slow part, out). The two tables of rows above them have a line of the
-  shallow Dips too: its numbers are the backtest line of a shallow Dip's tooltip (`FLIP.BACKTEST.shallow`)
+  shallow Dips too: its numbers are the backtest line of a shallow Dip's tooltip (`FLIP.BACKTEST.shallow`), and one of
+  the commodities' other Dips ("not shallow", 1.97, FRV-340), the line of an ordinary commodity Dip's tooltip
+  (`FLIP.BACKTEST.dip.commodity`); the "Dip commodities" line counts both
 - the plan log: the flip picks of the plans (their strategy is logged from 1.73) against what you bought of the item
   within 12h (`buys`), listed, and what those listings sold within 8h
 - the newest full ladder's rows (the rule on it, no item busy from the ladders before)

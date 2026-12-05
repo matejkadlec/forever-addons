@@ -876,15 +876,18 @@ local FLIP = {
     MIN_RECORDS = 24,  -- an item needs 24 records for a usual price
     -- a row's prices from then on are old: grey, not handed to Picks (a Buy-out lists now, as Underpriced)
     STALE = { under = 15 * 60, buyout = 15 * 60, dip = 60 * 60 },
-    -- the backtest (FRV-274) of each strategy and kind: rows with a gain, gold, and the strict count's two
+    -- the backtest of each strategy and kind, every line from one run (FRV-340): tools/fm_analyze.py flips of 1.97.0 on
+    -- 20.6 days to 2026-12-05 15:25, 56 full ladders (its strategies table); FRV-274's until 1.96. The rows with a gain,
+    -- gold (the simulator), and the strict count's two
     BACKTEST = {
-        under = { item = { 82, 17, 74, 0 }, commodity = { 97, 30, 92, 29 } },
-        buyout = { item = { 91, 55, 78, 43 }, commodity = { 100, 33, 100, 34 } },
-        dip = { item = { 96, 28, 78, 14 }, commodity = { 88, 27, 83, 24 } },
-        -- a commodity's shallow Dip, measured apart (FRV-319: 110 rows on 53 full ladders, 19.8 days to 2026-12-04)
-        shallow = { commodity = { 85, 12, 79, 11 } },
-        -- a thin market's Buy-out (FRV-313, by the strict count alone: rows, the gain on the gold, the rows with a gain)
-        thin = { item = { 20, 219, 100 } },
+        under = { item = { 85, 16, 77, 5 }, commodity = { 95, 29, 92, 29 } },
+        buyout = { item = { 95, 48, 84, 41 }, commodity = { 100, 45, 100, 43 } },
+        -- a commodity's ordinary Dip without the shallow ones (the tool's "not shallow" line: 136 rows)
+        dip = { item = { 96, 30, 69, 6 }, commodity = { 87, 22, 83, 18 } },
+        -- a commodity's shallow Dip (FRV-319), the tool's "shallow" line (117 rows)
+        shallow = { commodity = { 85, 12, 80, 11 } },
+        -- a thin market's Buy-out (FRV-336), by the strict count alone: rows, the gain on the gold, the rows with a gain
+        thin = { item = { 21, 206, 100 } },
     },
     NAME = { under = "Underpriced", buyout = "Buy-out", dip = "Dip", vendor = "Vendor flip" }, -- vendor: FRV-327
 }
