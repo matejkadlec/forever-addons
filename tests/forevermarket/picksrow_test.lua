@@ -58,7 +58,7 @@ H.test("picks row: no text of the AddOn names the options by their old names", f
         end
     end
     H.same(found, {}, "the old names outside comments")
-    local source = Code(ADDON .. "/ui/Table.lua")
+    local source = Code(ADDON .. "/ui/table/Frame.lua")
     H.eq(source:find('FM.TextCheck(f, "Auto-refresh")', 1, true) ~= nil, true, "the checkbox Auto-refresh")
     H.eq(source:find('FM.TextCheck(f, "Keep edits")', 1, true) ~= nil, true, "the checkbox Keep edits")
 end)
@@ -81,7 +81,7 @@ end)
 
 H.test("picks row: the summary line names no time, and has a short budget for a line that is too long", function()
     local FM = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
-        "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "ui/Table.lua" })
+        "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE })
     FM.InitializeSavedData()
     local function Plain(text)
         return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
@@ -102,7 +102,7 @@ end)
 
 H.test("picks row: a dynamic count reads \"N picks (why)\" for each reason, never \"n of Y\" (FRV-268)", function()
     local FM = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
-        "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "ui/Table.lua" })
+        "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE })
     FM.InitializeSavedData()
     local function Plain(text)
         return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
@@ -140,7 +140,7 @@ end)
 -- tooltip (FM.PICKS_COUNT_UI.Left)
 H.test("picks row: picks the plan before had and this one dropped are named, never a silent wipe (FRV-282)", function()
     local FM = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
-        "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "ui/Table.lua" })
+        "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE })
     FM.InitializeSavedData()
     FM.GetName = function(key) return ({ ["211855"] = "Scroll: Sthenic Lunate", ["5002"] = "Glowing Green Talisman" })[key] end
     local function Plain(text)
@@ -192,7 +192,7 @@ end)
 -- (an amount also while it is above your gold now), and its tooltip then names the setting
 H.test("picks row: a % or an amount snapped to the most shows in orange until the next change", function()
     local FM = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
-        "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "ui/Table.lua" })
+        "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE })
     FM.InitializeSavedData()
     FM.PicksGold = function() return 10 * G, {} end -- your gold: 10g
     local s = FM.GetSettings()

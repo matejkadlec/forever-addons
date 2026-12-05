@@ -1,3 +1,19 @@
+local _, FM = ...
+
+-- Picks' budget row and plan summary with their tooltips, and the Amount input of a pick (FRV-154)
+local T = FM.TableUI
+
+local type = type
+local ipairs = ipairs
+local pairs = pairs
+local tostring = tostring
+local tonumber = tonumber
+local math_floor = math.floor
+local string_format = string.format
+
+local GREY, RED, ORANGE, Money, P1g, Name = T.GREY, T.RED, T.ORANGE, T.Money, T.P1g, T.Name
+local Settings = T.Settings
+
 -- The plan's budget (FRV-95): "75% of your gold = 12g 40s", "20g (set manually)", "16g 53s (20g set manually, capped
 -- at your gold)"; short (the summary line): "16g 53s (capped at your gold)" (at 90% of it until 1.75, FRV-250). Both checked (FRV-126):
 -- "12g 40s: 75% of your gold = 12g 40s and 20g set manually, the smaller one"; short "12g 40s (75% and 20g, the smaller)"
@@ -39,8 +55,7 @@ local SHORT_TIP = {
 
 -- A dynamic count (FRV-268, trade.pickDynamic): why the plan has this many picks (trade.pickCountWhy from
 -- FM.PicksCount, or FRV-133's codes when the plan itself found fewer than the count), the line's text and its tooltip;
--- the Picks input's tooltip while it is greyed. On FM: this file's main chunk and the window's function are at Lua's
--- limit of 200 locals
+-- the Picks input's tooltip while it is greyed
 FM.PICKS_COUNT_UI = {
     text = { all = "every good candidate is in", gold = "they use the budget", small = "one more would add under 5%",
         spread = "spread, not all into one pick", most = "the most a plan has" },
@@ -153,7 +168,7 @@ end
 
 -- The Invest pair's values snapped to the most (FRV-250): a % typed above 100 (999 with Allow picks budget over current
 -- gold) is the most, an amount typed above your gold is your gold; each shows in orange until the next change of its
--- box, an amount also while it is above your gold now (the plan caps it). FM fields: the file is at Lua's 200 locals
+-- box, an amount also while it is above your gold now (the plan caps it)
 FM.TABLE_SNAP_LINE = "At most 100% of your gold: tick 'Allow a budget over your gold' on the settings' Picks tab (" .. FM.SLASH_COMMAND .. " options) for more."
 
 -- The most an amount set by hand may be: your gold as the plan counts it, nil with Allow a budget over your gold
@@ -346,3 +361,8 @@ local function AmountApply(box)
         AmountText(box)
     end
 end
+
+-- Handed on to the files after this one
+T.SHORT_TEXT, T.SHORT_TIP, T.PickSummary, T.ProfitTooltip = SHORT_TEXT, SHORT_TIP, PickSummary, ProfitTooltip
+T.BudgetTooltip, T.SincePlan, T.StepsText, T.SECTION_TEXT = BudgetTooltip, SincePlan, StepsText, SECTION_TEXT
+T.AmountShow, T.AmountApply = AmountShow, AmountApply

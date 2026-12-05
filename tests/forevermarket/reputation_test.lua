@@ -13,7 +13,7 @@
 local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Sources.lua", "trade/Places.lua",
-    "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "ui/Table.lua" }
+    "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE }
 
 local WARBEAR = "15091"   -- Warbear Harness: its vendor pattern's lines name Timbermaw Hold - Exalted
 local AZURE = "15092"     -- an Azure pattern on the AH: its tooltip names Kirin Tor - Friendly

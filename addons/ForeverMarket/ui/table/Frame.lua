@@ -1,3 +1,32 @@
+local _, FM = ...
+
+-- The window itself: CreateTable builds it (title bar, filter row, budget row, headers, rows, footer); opening,
+-- closing and toggling it
+local T = FM.TableUI
+
+local type = type
+local ipairs = ipairs
+local pairs = pairs
+local tostring = tostring
+local tonumber = tonumber
+local math_floor = math.floor
+local math_max = math.max
+local math_min = math.min
+local string_format = string.format
+
+local FRAME_NAME, W, ROW_H, ROWS, TOP, FILTER_Y = T.FRAME_NAME, T.W, T.ROW_H, T.ROWS, T.TOP, T.FILTER_Y
+local LINE_Y, SUMMARY_Y, MAX_COLUMNS, H, GREY, view = T.LINE_Y, T.SUMMARY_Y, T.MAX_COLUMNS, T.H, T.GREY, T.view
+local Money, P1g, Count, Name = T.Money, T.P1g, T.Count, T.Name
+local TABS, TAB_STRIP, TAB_BY_ID = T.TABS, T.TAB_STRIP, T.TAB_BY_ID
+local Settings, CurrentTab, SortBy, ProfFilter = T.Settings, T.CurrentTab, T.SortBy, T.ProfFilter
+local HINT_R, HINT_G, HINT_B, ShowRowTooltip = T.HINT_R, T.HINT_G, T.HINT_B, T.ShowRowTooltip
+local SearchFavorites, OnRowClick = T.SearchFavorites, T.OnRowClick
+local Text, Button, PlaceDropdowns = T.Text, T.Button, T.PlaceDropdowns
+local FlipStaleText, StatusText = T.FlipStaleText, T.StatusText
+local SHORT_TEXT, SHORT_TIP, ProfitTooltip, BudgetTooltip = T.SHORT_TEXT, T.SHORT_TIP, T.ProfitTooltip, T.BudgetTooltip
+local SincePlan, AmountApply = T.SincePlan, T.AmountApply
+local Render, SelectTab, Scroll = T.Render, T.SelectTab, T.Scroll
+
 local function CreateTable()
     local ok, f = pcall(CreateFrame, "Frame", FRAME_NAME, UIParent, "BasicFrameTemplateWithInset")
     if not ok or not f then
@@ -8,7 +37,7 @@ local function CreateTable()
         local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
         close:SetPoint("TOPRIGHT", 2, 2)
     end
-    frame = f
+    T.frame = f
     f:SetSize(W, H)
     -- its layer comes from "Marketplace window priority" (FM.LayerRegister at the end, ui/Layers.lua; HIGH until 1.59)
     f:SetMovable(true)
@@ -271,7 +300,7 @@ local function CreateTable()
     -- box is just wide enough for, FRV-221), silver and copper 2 each, every box with its coin icon
     local money = FM.MoneyInput
     -- the boxes' widths (FRV-221): gold just wide enough for 4 digits, silver and copper for 2, each with its coin
-    -- icon (13 px and its margins); 60 and 34 until 1.58. Here and not at the top: the file is at Lua's 200 locals
+    -- icon (13 px and its margins); 60 and 34 until 1.58
     local MONEY_GOLD_W, MONEY_COIN_W = 46, 31
     local function Pair(spec)
         local w = { pair = spec.pair, pctKey = spec.pctKey, pctDefault = spec.pctDefault, amountKey = spec.amountKey,
@@ -444,7 +473,7 @@ local function CreateTable()
         header.arrow:SetSize(12, 12)
         header:SetScript("OnClick", function()
             SortBy(CurrentTab(), i, IsShiftKeyDown and IsShiftKeyDown())
-            rowsCache = nil
+            T.rowsCache = nil
             Render()
         end)
         FM.TableTip(header, function(self)
@@ -769,7 +798,7 @@ local function CreateTable()
     f:SetScript("OnShow", function()
         FM.EnsureTrade()
         if CurrentTab().farm and FM.EnsureFarm then FM.EnsureFarm() end
-        rowsCache = nil
+        T.rowsCache = nil
         Render()
     end)
     f:Hide()
@@ -794,7 +823,7 @@ function FM.OpenTable(tab)
         end
     end
     if not FM.realm then FM.R() end
-    if not frame then
+    if not T.frame then
         local ok, err = pcall(CreateTable)
         if not ok then
             FM.PrintError("Failed to create the marketplace window: " .. tostring(err))
@@ -803,8 +832,8 @@ function FM.OpenTable(tab)
     end
     if id then view.tab = id end
     if list and FM.SetTableItemsList then FM.SetTableItemsList(list) end
-    frame:Show()
-    rowsCache = nil
+    T.frame:Show()
+    T.rowsCache = nil
     Render()
 end
 
@@ -816,19 +845,19 @@ end
 
 -- The Auction House group shows only while the AH is open (FRV-330): the strip follows at once (FM.ahOpen is set by
 -- scan/DeepScan.lua's handlers, registered before these)
-FM.On("AUCTION_HOUSE_SHOW", function() if frame and frame:IsShown() then Render() end end)
-FM.On("AUCTION_HOUSE_CLOSED", function() if frame and frame:IsShown() then Render() end end)
+FM.On("AUCTION_HOUSE_SHOW", function() if T.frame and T.frame:IsShown() then Render() end end)
+FM.On("AUCTION_HOUSE_CLOSED", function() if T.frame and T.frame:IsShown() then Render() end end)
 
 -- The marketplace turned off (FRV-253): its window closes (its filters dialog with it)
 function FM.CloseTable()
-    if frame and frame:IsShown() then frame:Hide() end
+    if T.frame and T.frame:IsShown() then T.frame:Hide() end
 end
 
 function FM.ToggleTable()
-    if frame and frame:IsShown() then
-        frame:Hide()
+    if T.frame and T.frame:IsShown() then
+        T.frame:Hide()
     else
-        if not frame then
+        if not T.frame then
             -- the tab saved last (an id of before 1.89 as the strip has it now: FM.TableTabOf); one hidden since, or an
             -- AH tab while the AH is closed, gives way to the first tab shown (Render)
             local id = FM.TableTabOf(Settings().tableTab)

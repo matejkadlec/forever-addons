@@ -10,7 +10,7 @@
 local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua",
-    "trade/Listings.lua", "trade/Picks.lua", "ui/Table.lua" }
+    "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE }
 local WHITE = "|cFFFFFFFF"
 local HEX = { [1] = "ffffffff", [2] = "ff1eff00", [3] = "ff0070dd" }
 local ROD, QUIVER, TWIG = 264021, 264043, 7371
@@ -83,7 +83,7 @@ H.test("quality: a learned name keeps its item's quality", function()
 end)
 
 H.test("quality: the table's redraw on an arrival waits for its window and keeps its rows", function()
-    local src = assert(io.open("addons/ForeverMarket/ui/Table.lua", "r")):read("*a")
+    local src = H.MarketTableSource()
     local body = src:match("function FM%.QualityArrived%(%)(.-)\nend\n")
     H.eq(body ~= nil, true, "FM.QualityArrived is there")
     H.eq(body:find("rowsCache = nil", 1, true), nil, "never drops the rows")

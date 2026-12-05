@@ -1,3 +1,22 @@
+local _, FM = ...
+
+-- The rows of the tab shown: the settings, the current tab, the sort, the outlier fences, the kept lists (Favorites,
+-- Ignored) and BuildRows
+local T = FM.TableUI
+
+local type = type
+local ipairs = ipairs
+local pairs = pairs
+local tostring = tostring
+local math_floor = math.floor
+local math_max = math.max
+local string_lower = string.lower
+local string_find = string.find
+local table_sort = table.sort
+
+local view, Name = T.view, T.Name
+local TABS, TAB_BY_ID = T.TABS, T.TAB_BY_ID
+
 local function Settings()
     return FM.GetSettings()
 end
@@ -407,3 +426,7 @@ local function BuildRows(tab, lookup)
     end
     return out
 end
+
+-- Handed on to the files after this one
+T.Settings, T.TipsOnHover, T.CurrentTab, T.SortState, T.SortBy = Settings, TipsOnHover, CurrentTab, SortState, SortBy
+T.ProfFilter, T.KeptRows, T.BuildRows = ProfFilter, KeptRows, BuildRows

@@ -1,3 +1,19 @@
+local _, FM = ...
+
+-- Where the headers, columns and rows sit, the title bar's status text and the footer line
+local T = FM.TableUI
+
+local ipairs = ipairs
+local tostring = tostring
+local math_min = math.min
+local string_format = string.format
+
+local ROW_H, ROWS, TOP, FLIP_STALE, GREY, YELLOW = T.ROW_H, T.ROWS, T.TOP, T.FLIP_STALE, T.GREY, T.YELLOW
+local ORANGE, WHITE, view = T.ORANGE, T.WHITE, T.view
+local Age = T.Age
+local TAB_BY_ID = T.TAB_BY_ID
+local TipsOnHover, CurrentTab, SortState, ProfFilter = T.TipsOnHover, T.CurrentTab, T.SortState, T.ProfFilter
+
 local function ColumnX(columns, index)
     local x = 14
     for i = 1, index - 1 do x = x + columns[i].width end
@@ -58,10 +74,10 @@ local function LayoutColumns()
     local shift = ListShift(tab)
     local shown = ShownCount(tab)
     local iconRoom = tab.inlineIcon and 0 or 22 -- room for the row icon left of the first column
-    frame.headerLine:ClearAllPoints()
-    frame.headerLine:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, TOP + 1 - shift)
-    frame.headerLine:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -14, TOP + 1 - shift)
-    for i, header in ipairs(frame.headers) do
+    T.frame.headerLine:ClearAllPoints()
+    T.frame.headerLine:SetPoint("TOPLEFT", T.frame, "TOPLEFT", 14, TOP + 1 - shift)
+    T.frame.headerLine:SetPoint("TOPRIGHT", T.frame, "TOPRIGHT", -14, TOP + 1 - shift)
+    for i, header in ipairs(T.frame.headers) do
         local col = i <= shown and columns[i] or nil
         if col then
             local width = ShownWidth(tab, i)
@@ -71,7 +87,7 @@ local function LayoutColumns()
             end
             local x = ColumnX(columns, i)
             header:ClearAllPoints()
-            header:SetPoint("TOPLEFT", frame, "TOPLEFT", x, TOP + 24 - shift)
+            header:SetPoint("TOPLEFT", T.frame, "TOPLEFT", x, TOP + 24 - shift)
             header:SetSize(width - 4, 22)
             header.text:ClearAllPoints()
             local align = col.align or "RIGHT"
@@ -94,9 +110,9 @@ local function LayoutColumns()
             header:Hide()
         end
     end
-    for r, button in ipairs(frame.rows) do
+    for r, button in ipairs(T.frame.rows) do
         button:ClearAllPoints()
-        button:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, TOP - shift - (r - 1) * ROW_H)
+        button:SetPoint("TOPLEFT", T.frame, "TOPLEFT", 14, TOP - shift - (r - 1) * ROW_H)
         for i, cell in ipairs(button.cells) do
             local col = i <= shown and columns[i] or nil
             if col then
@@ -186,7 +202,7 @@ local function FooterText(total, short, tab)
         -- count picks, not lines (section and step lines)
         local firstPos, lastPos, count = nil, nil, 0
         local visible = VisibleRows(tab)
-        for i, row in ipairs(rowsCache or {}) do
+        for i, row in ipairs(T.rowsCache or {}) do
             if row.listPos and not row.stepsOf then
                 count = count + 1
                 if i > view.offset and i <= view.offset + visible then
@@ -218,7 +234,7 @@ local function FooterText(total, short, tab)
         hint = "  ·  hover for why" .. hint
     elseif tab.gearView then
         -- "1-4 of 4  ·  3 gear items  ·  scored with Pawn's scale ..." (FRV-207)
-        text = text .. (FM.GearViewFooter and FM.GearViewFooter(rowsCache, short) or "")
+        text = text .. (FM.GearViewFooter and FM.GearViewFooter(T.rowsCache, short) or "")
     elseif tab.ignored then
         text = text .. (short and "  ·  right-click a row > Stop ignoring / Show this pick again brings it back"
             or "  ·  hidden from the other tabs and the picks; right-click a row > Stop ignoring this item (a hidden flip pick: Show this pick again) brings it back")
@@ -283,3 +299,7 @@ end
 function FM.TableFooterText(total, short, tabId)
     return FooterText(total, short, tabId and TAB_BY_ID[tabId] or nil)
 end
+
+-- Handed on to the files after this one
+T.ColumnX, T.ListShift, T.FlipStaleText, T.ShownCount = ColumnX, ListShift, FlipStaleText, ShownCount
+T.VisibleRows, T.LayoutColumns, T.StatusText, T.FooterText = VisibleRows, LayoutColumns, StatusText, FooterText

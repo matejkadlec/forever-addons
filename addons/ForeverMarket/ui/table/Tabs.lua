@@ -1,3 +1,22 @@
+local _, FM = ...
+
+-- The tabs at the window's bottom edge: TABS and TAB_BY_ID, the strip's groups and colors (TAB_STRIP), which tabs
+-- show (Settings > Tabs, FRV-330) and their size and font (FRV-332)
+local T = FM.TableUI
+
+local type = type
+local ipairs = ipairs
+local pairs = pairs
+local tostring = tostring
+local tonumber = tonumber
+local math_max = math.max
+local math_min = math.min
+local string_format = string.format
+
+local W, view = T.W, T.view
+local CRAFT_COLUMNS, FLIP_COLUMNS, FARM_COLUMNS = T.CRAFT_COLUMNS, T.FLIP_COLUMNS, T.FARM_COLUMNS
+local PICK_COLUMNS, FAV_COLUMNS, LEARN_COLUMNS = T.PICK_COLUMNS, T.FAV_COLUMNS, T.LEARN_COLUMNS
+
 -- The tabs in their order at the bottom edge (FRV-25), in four groups with a color each (FRV-329, TAB_STRIP.groups):
 -- Market (Picks, Craft, Flip), Auction House (Sell, Auctions: shown only while the AH is open, ahOnly), Character
 -- (Learn, Farm, Upgrades), Overview (Profit, Items). A new tab is one entry here with its group (the planned Invest tab,
@@ -86,8 +105,7 @@ TAB_BY_ID.ignoredGear = { id = "ignoredGear", gearOf = "ignored", label = "Ignor
 -- settings.tableTabs[id] = false hides a tab: every tab is on by default, the Settings scope covers it (FM.CHAR_SETTINGS).
 -- At least one tab outside the Auction House group stays on: its last one cannot be turned off, and saved data with none
 -- of them on (an older build, an edit by hand) reads Picks as on, Craft when Picks is not there. The AH group's tabs
--- show only while the AH is open, also when checked. Functions on FM and TAB_STRIP: ui/Table.lua's main chunk is at Lua's
--- 200 locals
+-- show only while the AH is open, also when checked.
 
 -- The saved choices, a table (never nil)
 function TAB_STRIP.Saved()
@@ -579,3 +597,6 @@ function FM.SetTableTabFont(id)
     return true
 end
 FM.TableTabStrip, FM.TableTabs = TAB_STRIP, TABS -- for the tests (the stubs cannot build the window)
+
+-- Handed on to the files after this one
+T.TABS, T.TAB_STRIP, T.TAB_BY_ID = TABS, TAB_STRIP, TAB_BY_ID

@@ -550,7 +550,7 @@ end)
 
 H.test("farm table: sorted by Gold/h either way the dungeon rows stay last, the most per kill first (FRV-303)", function()
     local FM = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua",
-        "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "ui/Table.lua" })
+        "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE })
     FM.InitializeSavedData()
     FM.farm = { rows = {
         { key = "1", mobName = "Rated Low", gph = 100, kph = 60, perKill = 9000 },

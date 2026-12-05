@@ -19,7 +19,7 @@ local H = require("harness")
 
 -- trade/Picks.lua before the table: the Picks tab exists only with it (FM.PICKS_READY)
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua",
-    "trade/Listings.lua", "trade/Picks.lua", "ui/Table.lua", "ui/Filters.lua" }
+    "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE, "ui/Filters.lua" }
 
 local function Load()
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
@@ -356,48 +356,53 @@ end
 H.test("shift tooltips: the window's elements have the kinds of FRV-186", function()
     local base = "addons/ForeverMarket/ui/"
     local seen = {}
-    for _, file in ipairs({ "Table.lua", "Filters.lua", "Performance.lua", "Upgrades.lua", "Watch.lua", "Database.lua" }) do
+    local files = {}
+    for _, file in ipairs(H.MARKET_TABLE) do files[#files + 1] = file:sub(#"ui/" + 1) end -- "table/Base.lua", ...
+    for _, file in ipairs({ "Filters.lua", "Performance.lua", "Upgrades.lua", "Watch.lua", "Database.lua" }) do
+        files[#files + 1] = file
+    end
+    for _, file in ipairs(files) do
         for _, call in ipairs(TipCalls(base .. file)) do
             seen[#seen + 1] = file .. " " .. call[1] .. " " .. call[2]
         end
     end
     H.same(seen, {
-        "Table.lua dd \"shift\"",                -- the place dropdowns
-        "Table.lua gear \"hover\"",              -- the title bar's gear: the settings (FRV-249)
-        "Table.lua f.tabs.database \"hover\"",   -- the Items tab (FRV-77; the Ignored and Watchlist tabs' tips are its
-                                                 -- dropdown's entries' since FRV-328)
-        "Table.lua f.tabs.auctions \"hover\"",   -- the Auctions tab (FRV-136)
-        "Table.lua search \"shift\"",            -- the search box
-        "Table.lua button kind",                 -- FilterTip: Filters "hover"
-        "Table.lua f.searchAll \"hover\"",       -- Favorites' Search all at the AH
-        "Table.lua widget kind or \"shift\"",    -- the budget row's boxes and checkboxes (RowTip): the Picks input's
-                                                 -- kind is a function (FRV-268), the rest "shift"
-        "Table.lua f.slotsCover FM.PICKS_COUNT_UI.Kind", -- the cover over the greyed Picks input (FRV-268)
-        "Table.lua refresh \"hover\"",
-        "Table.lua header \"hover\"",
-        "Table.lua summaryZone \"hover\"",       -- the plan's summary line
-        "Table.lua f.keepEdits \"shift\"",       -- Keep edits (FRV-188; "Lock manual plan changes" until FRV-221)
-        "Table.lua f.autoRefresh \"shift\"",     -- Auto-refresh ("Lock plan after refresh" until FRV-221)
-        "Table.lua b \"hover\"",                 -- a row
-        "Table.lua amount \"shift\"",            -- a row's Amount input
-        "Table.lua status \"hover\"",            -- a pick's status icon after Expected (FRV-188): an icon, no input
-        "Table.lua hiddenPicks \"hover\"",       -- Picks' footer: the flip picks you hid (FRV-193)
-        "Filters.lua frame \"shift\"",           -- the dialog's dropdown, Skill up (Tip, hooked; FRV-291)
-        "Filters.lua frame \"shift\"",           -- the dialog's boxes and checkboxes (Tip)
-        "Filters.lua dd \"shift\"",              -- a filter in the row: Skill up (FRV-326)
-        "Filters.lua c \"shift\"",               -- a filter in the row: Is profitable, Exclude ... flips (FRV-326, FRV-327)
-        "Performance.lua who \"shift\"",         -- the character dropdown (FRV-231)
-        "Performance.lua p.source \"hover\"",    -- the header's Held from the AH / Gold: where they come from
-        "Upgrades.lua widget \"shift\"",         -- Upgrades: the Level boxes, Rarities (also the one of Picks, Craft,
-                                                 -- Flip and Learn, FRV-278), Slots, Spec, Upgrade, BIS, Owned (Tip)
-        "Upgrades.lua dd \"shift\"",             -- Favorites and Ignored: the Marketplace / Gear dropdown (FRV-207)
-        "Watch.lua frame kind or \"shift\"",     -- the price watch dialog (FRV-145, Tip): boxes and checkboxes "shift",
-                                                 -- its buttons "hover"
-        "Watch.lua change.dd \"shift\"",         -- its direction dropdown
-        "Database.lua dd \"shift\"",             -- Items' list dropdown (FRV-328)
-        "Database.lua box \"shift\"",            -- the Items tab's Level boxes (FRV-77)
+        "table/FilterRow.lua dd \"shift\"",            -- the place dropdowns
+        "table/Frame.lua gear \"hover\"",              -- the title bar's gear: the settings (FRV-249)
+        "table/Frame.lua f.tabs.database \"hover\"",   -- the Items tab (FRV-77; the Ignored and Watchlist tabs' tips are its
+                                                       -- dropdown's entries' since FRV-328)
+        "table/Frame.lua f.tabs.auctions \"hover\"",   -- the Auctions tab (FRV-136)
+        "table/Frame.lua search \"shift\"",            -- the search box
+        "table/Frame.lua button kind",                 -- FilterTip: Filters "hover"
+        "table/Frame.lua f.searchAll \"hover\"",       -- Favorites' Search all at the AH
+        "table/Frame.lua widget kind or \"shift\"",    -- the budget row's boxes and checkboxes (RowTip): the Picks input's
+                                                       -- kind is a function (FRV-268), the rest "shift"
+        "table/Frame.lua f.slotsCover FM.PICKS_COUNT_UI.Kind", -- the cover over the greyed Picks input (FRV-268)
+        "table/Frame.lua refresh \"hover\"",
+        "table/Frame.lua header \"hover\"",
+        "table/Frame.lua summaryZone \"hover\"",       -- the plan's summary line
+        "table/Frame.lua f.keepEdits \"shift\"",       -- Keep edits (FRV-188; "Lock manual plan changes" until FRV-221)
+        "table/Frame.lua f.autoRefresh \"shift\"",     -- Auto-refresh ("Lock plan after refresh" until FRV-221)
+        "table/Frame.lua b \"hover\"",                 -- a row
+        "table/Frame.lua amount \"shift\"",            -- a row's Amount input
+        "table/Frame.lua status \"hover\"",            -- a pick's status icon after Expected (FRV-188): an icon, no input
+        "table/Frame.lua hiddenPicks \"hover\"",       -- Picks' footer: the flip picks you hid (FRV-193)
+        "Filters.lua frame \"shift\"",                 -- the dialog's dropdown, Skill up (Tip, hooked; FRV-291)
+        "Filters.lua frame \"shift\"",                 -- the dialog's boxes and checkboxes (Tip)
+        "Filters.lua dd \"shift\"",                    -- a filter in the row: Skill up (FRV-326)
+        "Filters.lua c \"shift\"",                     -- a filter in the row: Is profitable, Exclude ... flips (FRV-326, FRV-327)
+        "Performance.lua who \"shift\"",               -- the character dropdown (FRV-231)
+        "Performance.lua p.source \"hover\"",          -- the header's Held from the AH / Gold: where they come from
+        "Upgrades.lua widget \"shift\"",               -- Upgrades: the Level boxes, Rarities (also the one of Picks, Craft,
+                                                       -- Flip and Learn, FRV-278), Slots, Spec, Upgrade, BIS, Owned (Tip)
+        "Upgrades.lua dd \"shift\"",                   -- Favorites and Ignored: the Marketplace / Gear dropdown (FRV-207)
+        "Watch.lua frame kind or \"shift\"",           -- the price watch dialog (FRV-145, Tip): boxes and checkboxes "shift",
+                                                       -- its buttons "hover"
+        "Watch.lua change.dd \"shift\"",               -- its direction dropdown
+        "Database.lua dd \"shift\"",                   -- Items' list dropdown (FRV-328)
+        "Database.lua box \"shift\"",                  -- the Items tab's Level boxes (FRV-77)
     }, "every helper call and its kind")
-    local src = assert(io.open(base .. "Table.lua", "r")):read("*a")
+    local src = assert(io.open(base .. "table/Frame.lua", "r")):read("*a")
     for _, case in ipairs({ { "f.filtersButton", "hover" } }) do
         local pattern = "FilterTip%(" .. case[1]:gsub("%.", "%%.") .. ",[^\n]*\"" .. case[2] .. "\"%)"
         H.eq(src:find(pattern) ~= nil, true, case[1] .. " is " .. case[2])

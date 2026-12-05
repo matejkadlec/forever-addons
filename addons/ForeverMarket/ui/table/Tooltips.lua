@@ -1,10 +1,34 @@
+local _, FM = ...
+
+-- The row tooltips of each tab, what a row's Shift+click snipes, the hints at the tooltip's bottom and the recorder
+-- that copies a tooltip into a sticky window
+local T = FM.TableUI
+
+local type = type
+local ipairs = ipairs
+local pairs = pairs
+local tostring = tostring
+local tonumber = tonumber
+local math_floor = math.floor
+local math_max = math.max
+local math_min = math.min
+local string_format = string.format
+local table_sort = table.sort
+
+local GREY, GREEN, RED, ORANGE, LEVEL_ICON, WHITE = T.GREY, T.GREEN, T.RED, T.ORANGE, T.LEVEL_ICON, T.WHITE
+local Money, P1g, Count, IconText, QualityColor, Name = T.Money, T.P1g, T.Count, T.IconText, T.QualityColor, T.Name
+local LevelFor, OnAH, FarmLevel, KIND_LABEL, PickKind = T.LevelFor, T.OnAH, T.FarmLevel, T.KIND_LABEL, T.PickKind
+local USE_SHORT = T.USE_SHORT
+local TAB_BY_ID = T.TAB_BY_ID
+local CurrentTab, KeptRows = T.CurrentTab, T.KeptRows
+
 ---------------------------------------------------------------- tooltips
 -- Sections with a gold heading and a blank line before, "label: value" lines and material lines that wrap (one string
 -- each: double lines are not used, wrapped ones overlap on this client), grey notes that wrap. A row tooltip is about
 -- FM.ROW_TIP_WIDTH wide in every tab (FRV-195, the maintainer's "max-width" after a tooltip as wide as half the
 -- screen): its lines wrap at that width (FM.RowTipWidth), a sticky window uses the same width.
 
-FM.ROW_TIP_WIDTH = 340 -- about a third of the 1.48 tooltip of the maintainer's screenshot (no local: Lua 5.1's 200)
+FM.ROW_TIP_WIDTH = 340 -- about a third of the 1.48 tooltip of the maintainer's screenshot
 
 -- The hover tooltip's width (FRV-195): the client has no maximum width, so its minimum is set to FM.ROW_TIP_WIDTH and
 -- every line of a row tooltip wraps at it; set back to 0 when the tooltip hides, so tooltips that share GameTooltip
@@ -667,7 +691,6 @@ FM.TableRowHints = function(row) RowHints(CurrentTab(), row) end -- for the test
 -- The flip picks you hid that the plan shown holds back (FRV-193, review round 1 of PR 79): the saved entries that still
 -- count of the items its pass left out for them (FM.trade.pickHidden) or hidden since it was shown (a pick's hiddenNow);
 -- an entry whose flip is a pick again (it buys at another price) is none. { { key, e = entry }, ... } by when hidden.
--- An FM field, not a local: the main chunk is at Lua 5.1's 200 locals
 FM.TableHiddenFlips = function()
     local trade = FM.trade or {}
     local since = {}
@@ -682,8 +705,7 @@ FM.TableHiddenFlips = function()
     return list
 end
 
--- The Ignored list's rows (FRV-218): the items you ignored and the flip picks you hid that are not ignored too. An FM
--- field, not a local (the main chunk's 200 locals)
+-- The Ignored list's rows (FRV-218): the items you ignored and the flip picks you hid that are not ignored too
 FM.IgnoredTabCount = function()
     local n = FM.ExcludedCount()
     for key in pairs(FM.HiddenFlips and FM.HiddenFlips() or {}) do
@@ -743,3 +765,8 @@ local function RowId(tab, row)
     if tab.upgrades or tab.auctions then return row.id end -- one per item and suffix; one per auction (FRV-136)
     return row.key
 end
+
+-- Handed on to the files after this one
+T.HEAD, T.HINT_R, T.HINT_G, T.HINT_B, T.RowSource = HEAD, HINT_R, HINT_G, HINT_B, RowSource
+T.SnipeTargets, T.SnipeLabel, T.NothingLeft, T.SnipeRow = SnipeTargets, SnipeLabel, NothingLeft, SnipeRow
+T.ShowRowTooltip, T.RowLines, T.RowId = ShowRowTooltip, RowLines, RowId

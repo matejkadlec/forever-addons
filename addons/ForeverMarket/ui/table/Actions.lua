@@ -1,3 +1,18 @@
+local _, FM = ...
+
+-- What a row's clicks do: search at the AH, link in chat, snipe, the sticky tooltip and the right-click menu
+local T = FM.TableUI
+
+local type = type
+local pairs = pairs
+local tostring = tostring
+local table_sort = table.sort
+
+local INFO_COLOR, ItemLink, Name = T.INFO_COLOR, T.ItemLink, T.Name
+local Settings, CurrentTab = T.Settings, T.CurrentTab
+local RowSource, SnipeTargets, SnipeLabel, NothingLeft = T.RowSource, T.SnipeTargets, T.SnipeLabel, T.NothingLeft
+local SnipeRow, RowLines, RowId = T.SnipeRow, T.RowLines, T.RowId
+
 ---------------------------------------------------------------- actions
 
 -- What a click searches at the AH: only what you would buy there (FRV-79, trade/Picks.lua FM.ShoppingList): a
@@ -169,7 +184,7 @@ local function ShowRowMenu(button, row)
             root:CreateTitle("Recipe on AH", INFO_COLOR)
         end
         -- a pick whose amount can be set, also from its steps line (FRV-194): the plan's number back, as emptying the
-        -- Amount input and pressing Enter does (ui/Table.lua is at Lua 5.1's 200 locals: no top-level helper)
+        -- Amount input and pressing Enter does
         local pick = CurrentTab().picks and (row.stepsOf or row) or nil
         if pick and pick.amountEdit and FM.SetPickAmount then
             local reset = root:CreateButton("Reset amount", function()
@@ -306,3 +321,6 @@ local function OnRowClick(button, mouseButton)
     SearchAtAH(row)
 end
 FM.TableRowClick = OnRowClick -- for the tests
+
+-- Handed on to the files after this one
+T.SearchFavorites, T.OnRowClick = SearchFavorites, OnRowClick

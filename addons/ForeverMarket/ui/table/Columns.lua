@@ -1,3 +1,22 @@
+local _, FM = ...
+
+-- The columns of the tabs whose columns live here (Craft, Flip, Farm, Picks, Favorites and Ignored, Learn): their
+-- cells, sort keys and header tooltips, with the cell helpers they share
+local T = FM.TableUI
+
+local type = type
+local ipairs = ipairs
+local tostring = tostring
+local math_floor = math.floor
+local math_max = math.max
+local string_format = string.format
+
+local GREY, GREEN, RED, YELLOW, BLUE, LEVEL_MARK = T.GREY, T.GREEN, T.RED, T.YELLOW, T.BLUE, T.LEVEL_MARK
+local WHITE, Money, P1g, Count, PPG_TIP, PPH_TIP = T.WHITE, T.Money, T.P1g, T.Count, T.PPG_TIP, T.PPH_TIP
+local MIN_TIP, ON_AH_TIP, PICK_ON_AH_TIP, C8_TIP = T.MIN_TIP, T.ON_AH_TIP, T.PICK_ON_AH_TIP, T.C8_TIP
+local C24_TIP, LIST_TIP, Sold, IconText, QualityColor = T.C24_TIP, T.LIST_TIP, T.Sold, T.IconText, T.QualityColor
+local Name = T.Name
+
 ---------------------------------------------------------------- columns
 
 -- Favorite, price watch (an eye, FRV-145) and ignored marks behind a name; the Ignored list's row of a flip pick you hid
@@ -57,7 +76,7 @@ local function NameCell(row)
     end
     return text .. SpecMark(row) .. Marks(row)
 end
-FM.TableNameCell = NameCell -- the Watchlist's Item column (ui/Watch.lua; no local: the main chunk's 200)
+FM.TableNameCell = NameCell -- the Watchlist's Item column (ui/Watch.lua)
 
 -- The recipes the picks would take once you have the skill (FM.trade.pickLevels, up to 3)
 local function LevelFor(key)
@@ -382,3 +401,8 @@ local LEARN_COLUMNS = {
     { title = "Profession", width = 110, align = "LEFT", text = function(r) return r.craft.profName or r.craft.prof or "?" end,
         sort = function(r) return r.craft.profName or r.craft.prof or "" end }
 }
+
+-- Handed on to the files after this one
+T.LevelFor, T.OnAH, T.Age, T.CRAFT_COLUMNS, T.FLIP_COLUMNS = LevelFor, OnAH, Age, CRAFT_COLUMNS, FLIP_COLUMNS
+T.FarmLevel, T.FARM_COLUMNS, T.KIND_LABEL, T.PickKind = FarmLevel, FARM_COLUMNS, KIND_LABEL, PickKind
+T.PICK_COLUMNS, T.USE_SHORT, T.FAV_COLUMNS, T.LEARN_COLUMNS = PICK_COLUMNS, USE_SHORT, FAV_COLUMNS, LEARN_COLUMNS

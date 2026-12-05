@@ -15,7 +15,7 @@ local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua", "scan/Ledger.lua",
     "scan/Characters.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua",
-    "trade/Upgrades.lua", "ui/Upgrades.lua", "ui/UpgradeBuy.lua", "ui/Table.lua", "ui/Filters.lua" }
+    "trade/Upgrades.lua", "ui/Upgrades.lua", "ui/UpgradeBuy.lua", H.MARKET_TABLE, "ui/Filters.lua" }
 
 local MM = '"Classic":HUNTER2'
 local BAG, BANK_TAB, ACCOUNT_TAB = 0, 6, 15

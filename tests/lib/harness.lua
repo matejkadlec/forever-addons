@@ -48,18 +48,41 @@ function H.same(actual, expected, what)
     if diff then error(diff, 2) end
 end
 
--- Load AddOn files the way the client does: each file gets (addonName, namespace) as its varargs.
+-- Load AddOn files the way the client does: each file gets (addonName, namespace) as its varargs. An entry of files
+-- that is a list (H.MARKET_TABLE) loads its files in its order.
 -- Returns the namespace and the fresh global environment the files ran in.
 function H.LoadAddon(folder, files)
     local env = Stubs.NewEnvironment()
     local addonName = folder:match("([^/]+)$")
     local ns = {}
-    for _, file in ipairs(files) do
-        local chunk = assert(loadfile(folder .. "/" .. file))
-        setfenv(chunk, env)
-        chunk(addonName, ns)
+    for _, entry in ipairs(files) do
+        for _, file in ipairs(type(entry) == "table" and entry or { entry }) do
+            local chunk = assert(loadfile(folder .. "/" .. file))
+            setfenv(chunk, env)
+            chunk(addonName, ns)
+        end
     end
     return ns, env
+end
+
+-- ForeverMarket's marketplace window: the files of ui/table/ in the .toc's order (FRV-338; one ui/Table.lua until
+-- 1.96.3), one entry of a file list for H.LoadAddon
+H.MARKET_TABLE = {}
+for line in io.lines("addons/ForeverMarket/ForeverMarket.toc") do
+    local file = line:match("^ui\\table\\([%w_]+%.lua)%s*$")
+    if file then H.MARKET_TABLE[#H.MARKET_TABLE + 1] = "ui/table/" .. file end
+end
+assert(#H.MARKET_TABLE > 0, "ForeverMarket.toc lists the files of ui/table/")
+
+-- Their source, one string in that order (a test that looks for a line of the window's code)
+function H.MarketTableSource()
+    local parts = {}
+    for i, file in ipairs(H.MARKET_TABLE) do
+        local handle = assert(io.open("addons/ForeverMarket/" .. file, "r"))
+        parts[i] = handle:read("*a")
+        handle:close()
+    end
+    return table.concat(parts, "\n")
 end
 
 -- Run every registered case; returns the number of failures

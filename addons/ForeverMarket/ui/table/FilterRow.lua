@@ -1,3 +1,17 @@
+local _, FM = ...
+
+-- The window's widget helpers (Text, Button, FM.TextCheck), the filter row's layout and the place dropdowns
+-- (Continent, Zone)
+local T = FM.TableUI
+
+local type = type
+local ipairs = ipairs
+local tostring = tostring
+local math_floor = math.floor
+local math_max = math.max
+
+local view = T.view
+
 ---------------------------------------------------------------- frame
 
 local function Text(parent, font, point, x, y, relative, relPoint)
@@ -204,3 +218,6 @@ local function PlaceDropdowns(f)
     zone:Hide()
     return continent, zone
 end
+
+-- Handed on to the files after this one
+T.Text, T.Button, T.LayoutFilters, T.PlaceDropdowns = Text, Button, LayoutFilters, PlaceDropdowns

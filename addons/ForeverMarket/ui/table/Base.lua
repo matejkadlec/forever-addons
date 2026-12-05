@@ -7,7 +7,11 @@ local _, FM = ...
 -- filters and texts in ui/Upgrades.lua) | Overview (Profit, a graph of your AH result, ui/Performance.lua; Items, every
 -- item with prices, FRV-77: ui/Database.lua, trade/Database.lua, whose dropdown shows the Watchlist (ui/Watch.lua),
 -- Favorites or Ignored instead, FRV-328). Settings > Tabs hides any tab (FRV-330).
--- This file's main chunk is at Lua 5.1's 200 locals, so it gets no new top-level local (FRV-203).
+-- Split by responsibility into ui/table/*.lua (FRV-338; one ui/Table.lua until 1.96.3), loaded in the .toc's order:
+-- Base (this file: constants, colors, shared state, formatting), Columns, Tabs, Rows, Tooltips, Actions, FilterRow,
+-- Layout, PicksRow, Render, Frame. The files share their top-level locals as fields of FM.TableUI (T): each file
+-- takes what it needs from the files before it at its top and hands on what the files after it use at its end;
+-- the window (T.frame) and the rows shown (T.rowsCache) change, so they are read as T fields where they are used.
 -- Numbers come from trade/Calc.lua and refresh by themselves after every deep scan.
 -- Row tooltip = how a number was worked out. Click = search its shopping list at the AH, in Auctionator's Shopping
 -- tab when Auctionator is loaded, else in Blizzard's Buy list (only what you would buy there: a craft's AH
@@ -17,19 +21,14 @@ local _, FM = ...
 -- AH), Watch item price... (FRV-145, ui/Watch.lua), Track <NPC> (TomTom arrow to its vendor or teacher, only where there is one), Show history
 -- (ui/PriceGraph.lua: the item's price over time and your posts, sales and purchases of it, FRV-52). Column headers sort. The hints at the bottom of a row tooltip say so, one per line.
 
+FM.TableUI = {} -- the files of the window share their top-level locals here (ui/table/*.lua)
+local T = FM.TableUI
+
 local type = type
-local ipairs = ipairs
-local pairs = pairs
-local tostring = tostring
 local tonumber = tonumber
 local math_floor = math.floor
-local math_max = math.max
-local math_min = math.min
 local math_abs = math.abs
 local string_format = string.format
-local string_lower = string.lower
-local string_find = string.find
-local table_sort = table.sort
 
 local FRAME_NAME = "ForeverMarketTable"
 -- 22 rows since FRV-25: the band of the tab buttons under the title bar went to two more rows (the same window height)
@@ -56,10 +55,10 @@ local LEVEL_MARK = " " .. LEVEL_ICON
 local INFO_COLOR = CreateColor and CreateColor(0.4, 0.75, 1) -- the light blue of the right-click hint
 local WHITE = "|cFFFFFFFF"
 
-local frame
+T.frame = nil -- the window: CreateTable (ui/table/Frame.lua) makes it when it first opens
 -- search = the search box's text per tab (FRV-26: a search typed on Craft no longer filters Farm)
 local view = { tab = "picks", offset = 0, search = {} }
-local rowsCache = nil -- filtered and sorted rows of the current tab
+T.rowsCache = nil -- filtered and sorted rows of the current tab
 
 ---------------------------------------------------------------- formatting
 
@@ -191,3 +190,12 @@ function FM.OwnedCount(key)
     local all, sellable = FM.Owned(key)
     return all, sellable
 end
+
+-- Handed on to the files after this one
+T.FRAME_NAME, T.W, T.ROW_H, T.ROWS, T.TOP, T.FILTER_Y, T.LINE_Y = FRAME_NAME, W, ROW_H, ROWS, TOP, FILTER_Y, LINE_Y
+T.SUMMARY_Y, T.MAX_COLUMNS, T.H, T.FLIP_STALE, T.GREY, T.GREEN = SUMMARY_Y, MAX_COLUMNS, H, FLIP_STALE, GREY, GREEN
+T.RED, T.YELLOW, T.BLUE, T.ORANGE, T.LEVEL_ICON, T.LEVEL_MARK = RED, YELLOW, BLUE, ORANGE, LEVEL_ICON, LEVEL_MARK
+T.INFO_COLOR, T.WHITE, T.view, T.Money, T.P1g, T.Count, T.PPG_TIP = INFO_COLOR, WHITE, view, Money, P1g, Count, PPG_TIP
+T.PPH_TIP, T.MIN_TIP, T.ON_AH_TIP, T.PICK_ON_AH_TIP, T.C8_TIP = PPH_TIP, MIN_TIP, ON_AH_TIP, PICK_ON_AH_TIP, C8_TIP
+T.C24_TIP, T.LIST_TIP, T.Sold, T.Icon, T.IconText = C24_TIP, LIST_TIP, Sold, Icon, IconText
+T.QualityColor, T.ItemLink, T.Name = QualityColor, ItemLink, Name
