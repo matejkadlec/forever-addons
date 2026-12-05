@@ -586,13 +586,6 @@ local function RoomLines(list, row, room, b, verb, n)
     list[#list + 1] = { "n", ListingNote(row.key, b.listed) }
 end
 
--- The tooltip's account of your own sales: how many of yours sold in the last 3 days
-local function OwnSalesLines(list, b)
-    if b.own.sold72 > 0 then
-        list[#list + 1] = { "l", "Your sales", string_format("%s in 3 days", Units(b.own.sold72)) }
-    end
-end
-
 -- Buyers per day of an item for the stock check: the market's, or your own pace without them
 local function BuyersPerDay(d, b)
     if d.perDay then return d.perDay end
@@ -1055,83 +1048,51 @@ local function ShortWhere(where)
     return where and (where:match("^([^,]+)") or where) or "a vendor"
 end
 
--- Why the plan buys a material instead of crafting it (FRV-78): what crafting those units would have cost (FRV-69:
--- and, when buying was dearer, by how much and the crafting time it saves), what ran out for it, or why the table
--- could not craft it at all; nil for a material without a recipe
-local function BuyReason(part, trial)
-    local key = part.key
-    local why = trial.buyWhy[key]
-    if why and why.at then
-        local premium = FM.BuyPremiumText(why.at, why.vs, why.secs, true)
-        return "crafting costs " .. M(why.at) .. " each" .. (premium and (", " .. premium) or "")
-    end
-    if why and why.missing then return "no " .. Name(why.missing) .. " left to craft it" end
-    local no = part.noCraft
-    if no == "recipe not learned" then return no end
-    if type(no) == "table" and no.missing then return "no price for " .. Name(no.missing) end
-    return nil
-end
-
--- What the earlier picks of the plan take of your units of an item (FRV-98): "pick #1 uses 155", nil when none does
-local function TakenText(key)
-    local taken = P.taken[key]
-    if not taken then return nil end
-    local parts = {}
-    for i, t in ipairs(taken) do
-        parts[i] = string_format("pick #%d %s%s", t.rank, i == 1 and "uses " or "", Count(t.n))
-    end
-    return table_concat(parts, ", ")
-end
-
--- A pick's material lines: what the plan does with each ("4 from your bags, AH 10 up to 14s 50c, craft 20"), why it
--- buys one it could craft, and under a crafted one the materials of its crafts. Units of yours an earlier pick uses
--- are named, so the number does not read as all you hold: "48 from your bank (of your 203, pick #1 uses 155)"
-local function MaterialLines(row, trial, reasons)
-    local function describe(key, bits)
+-- What a pick's plan does with each material, the data of its tooltip's Materials section (FRV-68, ui/RowTips.lua
+-- formats it: "your 20", "from the mailbox 90", "buy 112 up to 2s 29c", "buy 84 at 45c", "craft 28"), by key, for the
+-- row's materials and the materials of the ones it crafts: { stock = your units outside the mail, where = "bags" /
+-- "bank" / "bags and bank", mail = your units in the mailbox (FRV-309), chars = the units on your other characters and
+-- charNames = theirs, "Bankalt and Miner" (FRV-11), own = all you hold, taken = { { rank, n } } the earlier picks of the
+-- plan that use your units (FRV-98), ah = units bought on the AH, top = the dearest AH price,
+-- vendor = units bought at a vendor, vendorUnit, craft = units crafted, craftWhy = { at, vs } (FRV-69), and for a row
+-- material it buys: buyWhy = { at, vs, secs } or { missing = key }, noCraft (trade/Calc.lua, FRV-78) }
+local function MaterialPlan(row, trial)
+    local plan = {}
+    local function describe(key)
+        local e = plan[key]
+        if e then return e end
+        e = {}
+        plan[key] = e
         local fromStock = (trial.stock[key] or 0) - (trial.fromMade[key] or 0)
-        local used = trial.used[key] or 0
-        local vendor = trial.vendor[key] or 0
-        local taken = TakenText(key)
         if fromStock > 0 then
-            -- what waits in your mail on its own: "126 from your bags, 90 in your mailbox" (FRV-309); what is on your
-            -- other characters too: ", 20 on Bankalt" (FRV-11)
+            -- what waits in your mail on its own (FRV-309) and what is on your other characters, by their names (FRV-11)
             local _, mail, _, onChars, chars = StockWhere(fromStock, key)
             local rest = fromStock - mail - onChars
-            local text = rest > 0 and (Count(rest) .. " from " .. StockWhere(rest, key)) or nil
-            if mail > 0 then text = (text and (text .. ", ") or "") .. Count(mail) .. " in your mailbox" end
-            if onChars > 0 then text = (text and (text .. ", ") or "") .. Count(onChars) .. " on " .. chars end
-            bits[#bits + 1] = text
-                .. (taken and string_format(" (of your %s, %s)", Count(StockOf(key)), taken) or "")
-        elseif taken and StockOf(key) > 0 then
-            bits[#bits + 1] = string_format("none of your %s (%s)", Count(StockOf(key)), taken)
+            if rest > 0 then e.stock, e.where = rest, (StockWhere(rest, key)):gsub("^your ", "") end
+            if mail > 0 then e.mail = mail end
+            if onChars > 0 then e.chars, e.charNames = onChars, chars end
         end
-        if used > 0 then bits[#bits + 1] = string_format("AH %s up to %s", Count(used), M(trial.top[key])) end
-        if vendor > 0 then bits[#bits + 1] = string_format("vendor %s at %s", Count(vendor), M(FM.VendorUnit(key, false))) end
-        return used + vendor > 0
+        local taken = P.taken[key]
+        if taken and taken[1] then
+            e.taken = {}
+            for i, t in ipairs(taken) do e.taken[i] = { rank = t.rank, n = t.n } end
+        end
+        e.own = StockOf(key)
+        if (trial.used[key] or 0) > 0 then e.ah, e.top = trial.used[key], trial.top[key] end
+        if (trial.vendor[key] or 0) > 0 then e.vendor, e.vendorUnit = trial.vendor[key], FM.VendorUnit(key, false) end
+        if (trial.crafted[key] or 0) > 0 then e.craft, e.craftWhy = trial.crafted[key], trial.craftWhy[key] or nil end
+        return e
     end
     for _, part in ipairs(row.parts) do
-        local bits = {}
-        if describe(part.key, bits) then
-            local why = BuyReason(part, trial)
-            if why then bits[#bits] = bits[#bits] .. " (" .. why .. ")" end
-        end
-        local crafted = trial.crafted[part.key] or 0
-        if crafted > 0 then
-            -- how much dearer buying the newest crafted run's units would have been (FRV-69)
-            local why = trial.craftWhy[part.key]
-            local premium = why and FM.BuyPremiumText(why.at, why.vs)
-            bits[#bits + 1] = "craft " .. Count(crafted) .. (premium and (" (" .. premium .. ")") or "")
-        end
-        reasons[#reasons + 1] = { "i", part.key, part.n, table_concat(bits, ", ") }
+        local e = describe(part.key)
+        -- why the plan buys one it could craft: what crafting would have cost, what ran out, why it cannot be crafted
+        if (e.ah or 0) + (e.vendor or 0) > 0 then e.buyWhy, e.noCraft = trial.buyWhy[part.key], part.noCraft end
         local craft = part.src == "craft" and part or part.craftAlt
-        if crafted > 0 and craft and craft.parts then
-            for _, sub in ipairs(craft.parts) do
-                local subBits = {}
-                describe(sub.key, subBits)
-                reasons[#reasons + 1] = { "i", sub.key, sub.n, "    " .. table_concat(subBits, ", ") }
-            end
+        if (e.craft or 0) > 0 and craft and craft.parts then
+            for _, sub in ipairs(craft.parts) do describe(sub.key) end
         end
     end
+    return plan
 end
 
 local function MainPurchase(trial)
@@ -1528,15 +1489,25 @@ local function StockPick(c, row, n, heldAll, d, room, b, unitCost, conf, notes, 
         { "l", "Profit per item", M(m) .. GREY .. "  against " .. M(paidUnit) .. (known > 0 and (": " .. HeldBasisText(n, known))
             or " for one more now") .. "|r" },
     }
-    SellsLine(list, sold, n)
     if w then WaitLines(list, row, w, nil, nil, (ListingExpected(n, sellNet - paidUnit, b.dep, commodity))) end
-    list[#list + 1] = { "h", "Sell" }
-    list[#list + 1] = { "l", "List at", M(listAt) }
-    SellAtLeastNote(list, row.key, n, paidUnit, known, listAt)
-    if d.perDay then list[#list + 1] = { "l", "Buyers", string_format("%s per day", Count(d.perDay)) } end
-    OwnSalesLines(list, b)
-    list[#list + 1] = { "l", "Listed by others", Count(row.qty - (row.own or 0)) }
-    if b.listed > 0 then list[#list + 1] = { "l", "Yours listed", Count(b.listed) } end
+    pick.demand = { perDay = d.perDay, estimated = d.source == "estimated" or nil, sold72 = b.own.sold72 }
+    if c.kind == "flip" then
+        -- units of a flip keep the flip's own layout (its row is the Flip tab's)
+        list[#list + 1] = { "h", "Sell" }
+        list[#list + 1] = { "l", "List at", M(listAt) }
+        SellAtLeastNote(list, row.key, n, paidUnit, known, listAt)
+        if d.perDay then list[#list + 1] = { "l", "Buyers", string_format("%s per day", Count(d.perDay)) } end
+        if b.own.sold72 > 0 then list[#list + 1] = { "l", "Your sales", string_format("%s in 3 days", Units(b.own.sold72)) } end
+        list[#list + 1] = { "l", "Listed by others", Count(row.qty - (row.own or 0)) }
+        if b.listed > 0 then list[#list + 1] = { "l", "Yours listed", Count(b.listed) } end
+        SellsLine(list, sold, n)
+    else
+        -- Sell and Market as on the Craft tab and the Vendor flips (FRV-68, ui/RowTips.lua)
+        list[#list + 1] = { "s", "sell" }
+        SellAtLeastNote(list, row.key, n, paidUnit, known, listAt)
+        list[#list + 1] = { "s", "market" }
+        SellsLine(list, sold, n)
+    end
     RoomLines(list, row, room, b, "list", n)
     list[#list + 1] = { "h", "Confidence" }
     list[#list + 1] = { "l", "Confidence", string_format("%d%%", Pct(conf)) }
@@ -1745,9 +1716,9 @@ local function EvaluateCraft(c)
         pick.buys = AHBuys(plan.trial)
     end
 
-    local list = {}
-    list[#list + 1] = { "n", string_format("%s, %s%s", row.craft.recipe or "?", row.craft.profName or "?",
-        makes > 1 and string_format(", makes %d", makes) or ""), GREY }
+    -- the tooltip (FRV-68): the sections it shares with the Craft tab's, { "s", id } (ui/RowTips.lua FM.TipPickSection),
+    -- between the plan's own; their numbers from the row as on Craft, the plan's from pick.mats and pick.demand
+    local list = { { "s", "recipe" } }
     if c.kind == "learn" or c.kind == "level" then
         list[#list + 1] = { "h", "Learn it" }
         list[#list + 1] = { "l", "Where", c.where }
@@ -1772,12 +1743,13 @@ local function EvaluateCraft(c)
     end
     list[#list + 1] = { "l", "Gold needed", M(pick.invest) }
     list[#list + 1] = { "l", "Expected profit", M(expected) }
-    list[#list + 1] = { "l", "Profit per item", M(m) .. (waiting and (GREY .. "  at " .. M(waiting.T) .. "|r") or "") }
+    -- the profit per item at the price now is Result per craft's (a craft makes more than one: per craft there); a wait
+    -- sells at its target
+    if waiting then list[#list + 1] = { "l", "Profit per item", M(m) .. GREY .. "  at " .. M(waiting.T) .. "|r" } end
     HeldLine(list, held, heldKnown, heldUnit, m + costPerItem - heldUnit)
     if pessProfit then
         list[#list + 1] = { "l", "Worst case per item", M(pessProfit) .. GREY .. "  at " .. M(pessSell) .. "|r" }
     end
-    SellsLine(list, sold, items)
     if plan.stop then
         local stops = { margin = "the next craft would earn too little", gold = "your gold share ends there",
             materials = "no more materials at a usable price" }
@@ -1787,19 +1759,16 @@ local function EvaluateCraft(c)
         WaitLines(list, row, waiting, costPerItem, costUsual,
             (ListingExpected(items, sellNet - costPerItem, dep, commodity)))
     end
-    list[#list + 1] = { "h", string_format("Materials (per craft, %s for all)", c.kind == "level" and "sources" or "what to use") }
-    MaterialLines(row, plan.trial, list)
+    -- what the plan does with each material, for plan.runs crafts (a recipe to level for: what it would do)
+    pick.mats, pick.matRuns = MaterialPlan(row, plan.trial), plan.runs
+    list[#list + 1] = { "s", "materials" }
     for _, r in ipairs(reasons) do list[#list + 1] = r end
-    list[#list + 1] = { "h", "Sell" }
-    list[#list + 1] = { "l", "List at", M(pick.listAt) .. (row.capped and (GREY .. "  usual price; cheapest now " .. M(row.capped) .. "|r") or "") }
+    list[#list + 1] = { "s", "result" }
+    list[#list + 1] = { "s", "sell" }
     SellAtLeastNote(list, row.key, held, heldUnit, heldKnown, pick.listAt)
-    if row.rawMin and row.rawMax then list[#list + 1] = { "l", "Last 3 days", M(row.rawMin) .. " - " .. M(row.rawMax) } end
-    if d.perDay then
-        list[#list + 1] = { "l", "Buyers", string_format("%s per day%s", Count(d.perDay), d.source == "estimated" and " (estimated)" or "") }
-    end
-    OwnSalesLines(list, b)
-    list[#list + 1] = { "l", "Listed by others", Count(others) }
-    if b.listed > 0 then list[#list + 1] = { "l", "Yours listed", Count(b.listed) } end
+    pick.demand = { perDay = d.perDay, estimated = d.source == "estimated" or nil, sold72 = b.own.sold72 }
+    list[#list + 1] = { "s", "market" }
+    SellsLine(list, sold, items)
     RoomLines(list, row, room, b, "make", made)
     list[#list + 1] = { "h", "Confidence" }
     list[#list + 1] = { "l", "Confidence", string_format("%d%%", Pct(conf)) }
@@ -1920,16 +1889,14 @@ local function EvaluateVendor(c)
     list[#list + 1] = { "l", "Expected profit", M(expected) }
     HeldLine(list, held, heldKnown, heldUnit, m + unit - heldUnit)
     list[#list + 1] = { "l", "Worst case per item", M(pessProfit) .. GREY .. "  at " .. M(pessSell) .. "|r" }
-    SellsLine(list, sold, items)
     if row.offer.limited then list[#list + 1] = { "n", "Limited stock: " .. row.offer.limited .. " at a time.", ORANGE } end
-    list[#list + 1] = { "h", "Sell" }
-    list[#list + 1] = { "l", "List at", M(row.sell) }
+    -- Sell and Market as on the Vendor flips (FRV-68, ui/RowTips.lua)
+    list[#list + 1] = { "s", "sell" }
     SellAtLeastNote(list, row.key, held, heldUnit, heldKnown, row.sell)
     if row.usual then list[#list + 1] = { "l", "Usual price", M(row.usual) } end
-    if d.perDay then list[#list + 1] = { "l", "Buyers", string_format("%s per day", Count(d.perDay)) } end
-    OwnSalesLines(list, b)
-    list[#list + 1] = { "l", "Listed by others", Count(others) }
-    if b.listed > 0 then list[#list + 1] = { "l", "Yours listed", Count(b.listed) } end
+    pick.demand = { perDay = d.perDay, estimated = d.source == "estimated" or nil, sold72 = b.own.sold72 }
+    list[#list + 1] = { "s", "market" }
+    SellsLine(list, sold, items)
     RoomLines(list, row, room, b, "buy", n)
     list[#list + 1] = { "h", "Confidence" }
     list[#list + 1] = { "l", "Confidence", string_format("%d%%", Pct(conf)) }
@@ -2855,7 +2822,7 @@ local function Evaluate(c)
         local at
         for i, line in ipairs(pick.reasons) do
             if line[2] == "Gold needed" then at = i + 1 break end
-            if i > 1 and line[1] == "h" and not at then at = i end
+            if i > 1 and (line[1] == "h" or line[1] == "s") and not at then at = i end
         end
         table.insert(pick.reasons, at or (#pick.reasons + 1),
             { "l", "Deposit", M(dep) .. GREY .. string_format("  for %dh, paid from your gold|r", LISTING_HOURS) })
@@ -3000,12 +2967,14 @@ local function Commit(pick, rank)
 end
 
 -- A pick as the table keeps it: the market numbers of the row it was made from (FRV-67: On AH with yours, C/8h, C/24h:
--- the product of a craft or a recipe to learn, the item of a vendor resell or a flip), the kind of its candidate
--- (from: what a set pick is planned as again, FRV-188), and the pass's own tables gone
+-- the product of a craft or a recipe to learn, the item of a vendor resell or a flip), that row itself for the
+-- sections its tooltip shares with the row's tab (FRV-68, ui/RowTips.lua), the kind of its candidate (from: what a set
+-- pick is planned as again, FRV-188), and the pass's own tables gone
 local function Finish(p)
     local c = p.cand
     local row = c and c.row
     if row then p.qty, p.own, p.sold12, p.soldWide = row.qty, row.own, row.sold12, row.soldWide end
+    p.row = row or p.row
     p.from = c and c.kind or p.from
     p.trial, p.cand = nil, nil
 end

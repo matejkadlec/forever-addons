@@ -4,7 +4,7 @@
 ## Category: Jim's Forever AddOns
 ## IconTexture: Interface\Icons\INV_Misc_Coin_02
 ## Author: Matej Kadlec (https://github.com/matejkadlec)
-## Version: 1.93.1
+## Version: 1.94.0
 ## X-License: All Rights Reserved
 ## X-Repository: https://github.com/matejkadlec/forever-addons
 ## X-Curse-Required-Dependencies: foreverartisan
@@ -63,6 +63,7 @@ ui\Watch.lua
 ui\WatchAlert.lua
 ui\Database.lua
 ui\Table.lua
+ui\RowTips.lua
 ui\OpenRecipe.lua
 ui\Filters.lua
 ui\StickyTooltip.lua
