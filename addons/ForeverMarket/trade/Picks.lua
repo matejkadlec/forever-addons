@@ -2604,7 +2604,9 @@ end
 -- Returns it, or nil and why none fits
 local function Learnable(row)
     local skill = tonumber(row.craft.skillNow) or 0
-    local level = row.craft.other and row.craft.charLevel or P.level
+    -- another character's level as last saved, nil when not known (no limit then, as on Craft and Learn)
+    local level = P.level
+    if row.craft.other then level = row.craft.charLevel end
     local maxSkill, maxLevel = FM.RecipeLimits(P.filters, skill, level)
     local now, later, blocked, lockedNow, lockedLater
     for _, route in ipairs(row.craft.learn or EMPTY) do

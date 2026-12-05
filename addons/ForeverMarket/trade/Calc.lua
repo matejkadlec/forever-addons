@@ -355,6 +355,7 @@ end
 -- cheaper of buying it and making it (Cured Light Hide from Light Hide + Salt, ...); the logged-in character's own
 -- recipes (FRV-12: another character's craft uses that character's, CraftRow)
 local passCrafts = {}
+local passByChar = {} -- each character's own recipes of this pass (FRV-12, sources.byChar)
 local MAX_DEPTH = 2
 
 -- Buying a material you can craft saves the crafting time (FRV-69): it may cost this much more, as a share of the
@@ -507,7 +508,7 @@ local function CraftRow(craft, view)
     local cost = 0
     local parts = {}
     -- another character's craft crafts its materials from that character's own recipes (FRV-12)
-    local own = craft.other and FM.sources and FM.sources.byChar and (FM.sources.byChar[craft.char] or {}) or nil
+    local own = craft.other and (passByChar[craft.char] or {}) or nil
     for i, g in ipairs(craft.reagents) do
         local m = MaterialUnit(g.key, g.n * BATCH, view, nil, own)
         if not m then
@@ -1935,6 +1936,7 @@ function FM.ComputeTrade(record, onDone)
         function(done)
             sources = FM.BuildSources()
             passCrafts = sources.byChar and (sources.byChar[sources.me] or {}) or sources.byKey
+            passByChar = sources.byChar or {}
             -- the materials' reference prices (FRV-196), cached for the rows, Picks and the item tooltips
             FM.RunSliced(ListedMaterials(sources, view), 40, Safe(function(key)
                 FM.MaterialRef(key, view.t)

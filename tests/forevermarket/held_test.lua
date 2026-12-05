@@ -712,6 +712,12 @@ H.test("held: an unrecorded craft counts at its recipe's materials while held, i
     -- a learned recipe alone does not say that you make the item: the materials are simply gone
     FM.sources = { byKey = { [b.key] = { learned = true, made = 0, makes = 1, reagents = b.recipe } } }
     H.eq(Today(FM, env), -Round(b.cost), "not known as crafted: the missing materials are a loss")
+    -- only another character's recipe was seen crafted (FRV-12: byKey holds it, byChar keeps each character's own):
+    -- not yours, the materials are still a loss
+    local theirs = { learned = true, made = b.seen, makes = 1, reagents = b.recipe, other = true, char = "Bankalt" }
+    FM.sources = { byKey = { [b.key] = theirs }, byChar = { [FM.PlayerName()] = {}, Bankalt = { [b.key] = theirs } },
+        me = FM.PlayerName() }
+    H.eq(Today(FM, env), -Round(b.cost), "another character's recipe: not known as crafted by you")
     -- ForeverArtisan counted crafts of it: the bracers carry what the missing materials cost
     FM.sources = { byKey = { [b.key] = { learned = true, made = b.seen, makes = 1, reagents = b.recipe } } }
     H.eq(Today(FM, env), 0, "crafted: nothing moves")

@@ -174,7 +174,9 @@ end
 local function RouteLevel(route, craft)
     local need = route.level or 0
     if need <= 0 then return "" end
-    local level = FM.CraftLevel and FM.CraftLevel(craft) or FM.PlayerLevel()
+    -- another character's level not known: nothing is red
+    local level
+    if FM.CraftLevel then level = FM.CraftLevel(craft) else level = FM.PlayerLevel() end
     return GREY .. ", |r" .. ((level and need > level) and RED or GREY) .. string_format("level %d", need) .. "|r"
 end
 

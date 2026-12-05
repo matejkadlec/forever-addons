@@ -2476,6 +2476,18 @@ H.test("picks: a recipe your level allows is a pick that learns it", function()
     H.eq(pick and pick.kind, "learn", "learn and make")
 end)
 
+-- FRV-12: another character's level not known (never saved by this version, none in ForeverArtisan): no limit, as on
+-- Craft and Learn, never the logged-in character's level in its place
+H.test("picks: another character's recipe at an unknown level is not held back by your level", function()
+    local FM, env = Setup({ ["134"] = 27 })
+    env.UnitLevel = function() return 30 end
+    local recipe = LevelRecipe("134", 45)
+    recipe.craft.other, recipe.craft.char, recipe.craft.charName = true, "Bankalt", "Bankalt"
+    local out = { crafts = { recipe } }
+    local pick = Compute(FM, env, out)["134"]
+    H.eq(pick and pick.kind, "learn", "learn and make on Bankalt: your level 30 does not count")
+end)
+
 -- FRV-12: another character's recipe counts that character's level (craft.charLevel), its pick names the character
 H.test("picks: another character's recipe counts its own level, its pick names the character", function()
     local FM, env = Setup({ ["134"] = 27, ["135"] = 27 })

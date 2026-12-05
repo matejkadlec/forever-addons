@@ -703,7 +703,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   names the other characters that know the recipe. Picks takes their recipes as candidates; such a pick's steps start
   "On Bankalt: buy ...  >  make ...  >  list ..." and name the materials from Bankalt's side: its own are "your bags",
   yours and your other characters' a pickup by name ("take 20 Wool Cloth from Elfiehu"; the tooltip's material lines
-  stay your view). Ctrl+click on another character's recipe says to log in on it. The
+  stay your view). A level not known yet is no limit. Ctrl+click on another character's recipe says to log in on it. The
   materials it uses and crafts are the ones FRV-11 counts; a material it crafts is one of its own recipes. Off, or with
   only one character's professions, nothing changes
 * Materials in Craft's row tooltip (1.33, FRV-69; laid out as in 1.94, FRV-68, see "One layout for a craft's row

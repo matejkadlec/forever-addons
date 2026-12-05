@@ -215,6 +215,60 @@ H.test("crafters: another character's level, name and standing", function()
     H.eq(FM.RouteRepLocked(alt, route).who, "Bankalt", "a way to learn it that asks for a standing is locked for Bankalt")
 end)
 
+---------------------------------------------------------------- the prices of a craft's materials (trade/Calc.lua)
+
+local CALC_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "trade/Sources.lua",
+    "trade/Calc.lua" }
+
+-- Light Hide ("783") at 10c on the AH; Cured Light Hide ("4231") and Heavy Thread ("4300") at 50s each. Tester knows
+-- the Cured Light Hide recipe, Bankalt the Heavy Thread one (both from one hide); each crafts a product of both:
+-- Tester's Belt ("2300"), Bankalt's Boots ("2400")
+H.test("crafters: a craft's materials are crafted only from its own character's recipes", function()
+    local FM, env = H.LoadAddon("addons/ForeverMarket", CALC_FILES)
+    FM.InitializeSavedData()
+    env.clock = NOW
+    FM.VendorUnit = function() return nil end
+    FM.SuffixUnknown = function() return false end
+    FM.RunSliced = function(list, _, fn, done)
+        for i, v in ipairs(list) do fn(v, i) end
+        if done then done() end
+    end
+    local B = require("fixtures").Base36
+    local function Craft(key, reagents, char, recipe)
+        local list = {}
+        for i, k in ipairs(reagents) do list[i] = { key = k, n = 1 } end
+        return { key = key, learned = true, makes = 1, reagents = list, recipe = recipe or key, prof = "LW",
+            profName = "Leatherworking", char = char, charName = char, other = char ~= "Tester" or nil }
+    end
+    local cured = Craft("4231", { "783" }, "Tester", "Cured Light Hide")
+    local thread = Craft("4300", { "783" }, "Bankalt", "Heavy Thread")
+    local belt = Craft("2300", { "4231", "4300" }, "Tester", "Belt")
+    local boots = Craft("2400", { "4231", "4300" }, "Bankalt", "Boots")
+    local sources = { crafts = { belt, boots }, byKey = { ["2300"] = belt, ["2400"] = boots, ["4231"] = cured,
+        ["4300"] = thread }, byChar = { Tester = { ["2300"] = belt, ["4231"] = cured },
+        Bankalt = { ["2400"] = boots, ["4300"] = thread } }, me = "Tester", later = {}, vendors = {}, profs = {} }
+    FM.BuildSources = function() FM.sources = sources return sources end
+    FM.R().last = { t = env.clock, fp = {
+        ["783"] = ":" .. B(100) .. ":" .. B(1000) .. ":3",
+        ["4231"] = ":" .. B(50) .. ":" .. B(250000) .. ":3",
+        ["4300"] = ":" .. B(50) .. ":" .. B(250000) .. ":3",
+        ["2300"] = ":1:" .. B(200000) .. ":3", ["2400"] = ":1:" .. B(200000) .. ":3",
+    } }
+    FM.ComputeTrade(false)
+    env.FlushTimers()
+    H.eq(FM.trade.err, nil, "the pass ran through")
+    local rows = {}
+    for _, row in ipairs(FM.trade.crafts or {}) do rows[row.key] = row end
+    local function Src(row, key)
+        for _, m in ipairs(row and row.parts or {}) do if m.key == key then return m.src end end
+        return nil
+    end
+    H.eq(Src(rows["2300"], "4231"), "craft", "Tester's Belt: Tester crafts its Cured Light Hide")
+    H.eq(Src(rows["2300"], "4300"), "ah", "Tester's Belt: Heavy Thread bought, Tester has no recipe for it")
+    H.eq(Src(rows["2400"], "4300"), "craft", "Bankalt's Boots: Bankalt crafts its Heavy Thread")
+    H.eq(Src(rows["2400"], "4231"), "ah", "Bankalt's Boots: Cured Light Hide bought, Bankalt has no recipe for it")
+end)
+
 ---------------------------------------------------------------- Picks and the market table
 
 local PICK_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
@@ -244,4 +298,27 @@ H.test("crafters: the Character column only while two characters have profession
     FM.GetSettings().tableProf = "LW"
     H.eq(T.ShownCount(craft), #craft.columns - 1, "a profession chosen names the character")
     H.eq(T.ShownCount(learn), #learn.columns - 2, "Learn: Profession and Character hidden")
+end)
+
+H.test("crafters: Learn keeps another character's recipe by that character's level, an unknown one counts as none", function()
+    local function Kept(level, rows)
+        local FM, env = H.LoadAddon("addons/ForeverMarket", PICK_FILES)
+        FM.InitializeSavedData()
+        env.UnitLevel = function() return level end
+        FM.IsExcluded = function() return false end
+        FM.trade = { learn = rows }
+        local keys = {}
+        for _, row in ipairs(FM.TableUI.BuildRows(FM.TableUI.TAB_BY_ID.learn, true)) do keys[#keys + 1] = row.key end
+        table.sort(keys)
+        return table.concat(keys, ",")
+    end
+    -- a recipe still to learn from a trainer at level 45
+    local function Row(key, other, charLevel)
+        return { key = key, learned = false, craft = { key = key, prof = "LW", learned = false, other = other,
+            char = other and "Bankalt" or "Tester", charLevel = charLevel,
+            learnAll = { { kind = "trainer", req = 0, level = 45, price = 100 } } } }
+    end
+    H.eq(Kept(60, { Row("1", true, 40), Row("2", true, nil), Row("3", nil, nil) }), "2,3",
+        "you are 60: Bankalt at 40 cannot learn it, an unknown level is no limit, yours fits")
+    H.eq(Kept(30, { Row("4", true, 50), Row("5", nil, nil) }), "4", "you are 30: Bankalt at 50 can, you cannot")
 end)
