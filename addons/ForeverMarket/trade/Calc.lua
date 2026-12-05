@@ -814,7 +814,9 @@ FM.UsualPrice = UsualPrice
 --                price that holds (the Dip's gates), and the units under the list price fit two listings: buy them all,
 --                the k cheapest levels in full, and list now under the cheapest listing that stays (at most 110% of
 --                usual under a wall of the real market, else at most the Dip's target; nothing stays: the target). A flip
---                never leaves cheap units of others under its list price when buying them all is affordable and pays
+--                never leaves cheap units of others under its list price when buying them all is affordable and pays.
+--                A thin market (FRV-336, measured in FRV-313): an item with 3 to under 10 buyers a day gets this
+--                strategy alone, of units at most 40% of usual and 5g in all, its listing counted at 60% sold in 8h
 --   Dip          the same gates, no Buy-out: buy one batch of the cheapest units with the margin and list them once the
 --                price is back at 95% of the usual price; only behind at most 24 hours of buyers (the units of others
 --                still under the target), its chances and hours from that depth (FLIP.WAIT). A dear item (usual price
@@ -842,6 +844,13 @@ local FLIP = {
     STOCK_DAYS = 2,    -- others list at most 2 days of buyers
     SWING = 0.60,      -- a dip only where the 72h robust prices' p90 - p10 is under 60% of their median
     MIN_BUYERS = { item = 10, commodity = 100 }, -- buyers a day: under these the strict count lost
+    -- a thin market (FRV-336, measured in FRV-313: 20 rows on the full ladders, +219% by the strict count, every one
+    -- with a gain): an item with 3 to under MIN_BUYERS.item buyers a day gets a Buy-out alone (no Underpriced, no Dip),
+    -- of units at most 40% of usual and 5g in all; its listing sells 60% in 8h (57% of the units in the backtest)
+    THIN_BUYERS = 3,   -- under 3 buyers a day it lost, or the halves of the days disagreed
+    THIN_TOP = 0.40,   -- the band from 40 to 50% of usual earned 12% on the ladders and lost by the lower bound
+    THIN_GOLD = 50000, -- without a cap the dear thin items lost it all (-28% on 229g)
+    THIN_SELLS = 0.60, -- in place of SELLS.item for its Expected and the Sells cell
     BATCH = { item = 0.5, commodity = 0.06 },     -- one listing: this share of the buyers of 8h (Picks' first batch)
     SELLS = { item = 0.75, commodity = 0.40 },    -- the share of a listing that sells (Picks' SELLS_*)
     MISS = 0.85,       -- a unit the listing leaves sells later at 85% (Picks' MISS_PRICE), its deposit lost
@@ -874,6 +883,8 @@ local FLIP = {
         dip = { item = { 96, 28, 78, 14 }, commodity = { 88, 27, 83, 24 } },
         -- a commodity's shallow Dip, measured apart (FRV-319: 110 rows on 53 full ladders, 19.8 days to 2026-12-04)
         shallow = { commodity = { 85, 12, 79, 11 } },
+        -- a thin market's Buy-out (FRV-313, by the strict count alone: rows, the gain on the gold, the rows with a gain)
+        thin = { item = { 20, 219, 100 } },
     },
     NAME = { under = "Underpriced", buyout = "Buy-out", dip = "Dip", vendor = "Vendor flip" }, -- vendor: FRV-327
 }
@@ -1105,13 +1116,13 @@ end
 -- (HALF) less its deposit. A Dip with the chance P48 of its cell (r.wait) that the price is back within 2 days, else
 -- sold near the price now (85% of the robust price rp); once the price is back a unit of its one listing brings what
 -- such listings brought in the backtest (FLIP.BACK, FRV-341), not the share SELLS. r = the rule's row (kind, sell,
--- batch: nil = all units one batch; a Dip rp and wait), units and cost those of the buy (with units you hold, Picks'
--- own), dep = the 8h deposit of one unit (nil: 7% of the list price). Returns expected, worst, the chance, the hours of
--- the wait and the wait's cell
+-- batch: nil = all units one batch; a Dip rp and wait; thin: a thin market's Buy-out, whose listing sells THIN_SELLS),
+-- units and cost those of the buy (with units you hold, Picks' own), dep = the 8h deposit of one unit (nil: 7% of the
+-- list price). Returns expected, worst, the chance, the hours of the wait and the wait's cell
 function FM.FlipOutcome(r, commodity, dep, units, cost)
     local cut = 1 - AH_CUT
     local kind = commodity and "commodity" or "item"
-    local s = FLIP.SELLS[kind]
+    local s = r.thin and FLIP.THIN_SELLS or FLIP.SELLS[kind]
     local z = r.sell
     dep = dep or FLIP.DEPOSIT_SHARE * z
     local late = FLIP.MISS * z * cut - dep
@@ -1144,11 +1155,14 @@ end
 -- at most FLIP.DIP_DEAR of usual, and st.med24 not under FLIP.SLIDE of usual; its Buy-out and Underpriced flip do not.
 -- A commodity over the dip line and at most FLIP.SHALLOW of usual is a shallow dip (FRV-319): a Dip only, st.med24 known
 -- and not under FLIP.SLIDE of usual, units up to FLIP.SHALLOW_BUY of usual, one batch of them FLIP.SHALLOW_COST at most.
+-- An item with FLIP.THIN_BUYERS to under FLIP.MIN_BUYERS buyers a day (a thin market, FRV-336; not with lim.any) gets
+-- the Buy-out alone, of units at most FLIP.THIN_TOP of usual and FLIP.THIN_GOLD in all, its Expected by THIN_SELLS.
 -- Returns the row { kind ("under" | "buyout" | "dip"), units, cost, top (the dearest unit bought), sell (the list price
 -- z), U (the usual price), batch, listed, promised (all sold at z), expected, worst, chance, p8, p24, p48, hours (of the
 -- wait, 0 = list now), score (expected x 8 / (8 + hours)), dep (per unit); Underpriced and Buy-out next / nextQty (the
 -- cheapest listing that stays; a Buy-out with nothing left: no next, nextQty 0), wall, support (units from next up to
--- the wall), capped (the cap, not the listing that stays, set the price); a Buy-out atTarget (the Dip's target set it);
+-- the wall), capped (the cap, not the listing that stays, set the price); a Buy-out atTarget (the Dip's target set it),
+-- thin (true in a thin market);
 -- a Buy-out and a Dip rp (the robust price now); a Dip depth (the units of others still under its target),
 -- depthHours (their hours of buyers), wait (its cell of FLIP.WAIT), shallow (true for a shallow dip) }, or nil and why.
 -- Within lim the third value is the market's Underpriced flip or Buy-out the limits left no buy of (Picks words its
@@ -1162,7 +1176,10 @@ function FM.FlipRule(ladder, st, lim)
     local U = FM.FlipUsual(st)
     if U < FLIP.MIN_USUAL and not any then return nil, "usual price under 20c" end
     local buyers = st.buyers or 0
-    if buyers < FLIP.MIN_BUYERS[kind] and not any then return nil, "too few buyers" end
+    -- a thin market (FRV-336): an item with THIN_BUYERS to under MIN_BUYERS buyers a day gets a Buy-out alone, of units
+    -- at most THIN_TOP of usual, THIN_GOLD in all; an amount you set passes the buyers gate and keeps every strategy
+    local thin = kind == "item" and not any and buyers >= FLIP.THIN_BUYERS and buyers < FLIP.MIN_BUYERS.item
+    if buyers < FLIP.MIN_BUYERS[kind] and not any and not thin then return nil, "too few buyers" end
     local listed = 0
     for _, level in ipairs(ladder) do listed = listed + level[2] end
     if listed > FLIP.STOCK_DAYS * buyers and not any then return nil, "more than 2 days of stock listed" end
@@ -1187,12 +1204,12 @@ function FM.FlipRule(ladder, st, lim)
         return (not lim.maxUnits or units <= lim.maxUnits) and (not lim.maxCost or cost <= lim.maxCost)
     end
     -- Underpriced: every k cheapest levels under a wall, the k that promises the most; the market's (full) against the
-    -- batch, the one within the pick's limits (best) bought
+    -- batch, the one within the pick's limits (best) bought. None in a thin market
     local need = math_max(FLIP.WALL_UNITS, FLIP.WALL_SHARE * listed)
     local cap = math_floor(FLIP.CAP * U)
     local full, best
     local units, cost = 0, 0
-    for k = 1, #ladder - 1 do
+    for k = 1, thin and 0 or #ladder - 1 do
         if under and ladder[k][1] >= under then break end
         units = units + ladder[k][2]
         cost = cost + ladder[k][2] * ladder[k][1]
@@ -1211,7 +1228,8 @@ function FM.FlipRule(ladder, st, lim)
             end
         end
     end
-    local why = "no cheap units under a wall"
+    local why = thin and "a thin market: a Buy-out only, of a market at 75% of its usual price or under"
+        or "no cheap units under a wall"
     if full and full.units > batch and not any then
         -- more cheap units than one listing sells: they are the market, not a flip (a Buy-out or a Dip may still take
         -- them)
@@ -1242,15 +1260,28 @@ function FM.FlipRule(ladder, st, lim)
     if z < floor then return nil, "the target price is under the lowest price the AH allows" end
     -- Buy-out (FRV-279): every unit under the list price bought, the k cheapest levels in full, listed now; at most two
     -- batches, every unit with the margin, the k of the highest Expected. None in a shallow dip (FRV-319 measured its
-    -- Dip alone)
+    -- Dip alone). A thin market's (FRV-336) takes a level only while its unit is at most THIN_TOP of usual and the
+    -- whole buy THIN_GOLD at most, the market's limits on top of a pick's
     local most = FLIP.BUYOUT * batch
     full, best = nil, nil
     units, cost = 0, 0
+    local thinWhy = "a thin market: no Buy-out of its cheap units earns the margin and 1s"
     for k = 1, shallow and 0 or #ladder do
         if under and ladder[k][1] >= under then break end
+        if thin and ladder[k][1] > FLIP.THIN_TOP * U then
+            if k == 1 then thinWhy = "a thin market: no unit at 40% of the usual price or under" end
+            break
+        end
         units = units + ladder[k][2]
         cost = cost + ladder[k][2] * ladder[k][1]
-        if units > most and not any then break end
+        if units > most and not any then
+            if thin and k == 1 then thinWhy = "a thin market: more cheap units than two listings sell" end
+            break
+        end
+        if thin and cost > FLIP.THIN_GOLD then
+            if k == 1 then thinWhy = "a thin market: a buy over 5g" end
+            break
+        end
         local nextLevel = ladder[k + 1]
         local nextPrice = nextLevel and nextLevel[1] or nil
         local wall, support = WallAbove(ladder, k, need)
@@ -1267,7 +1298,8 @@ function FM.FlipRule(ladder, st, lim)
         if sell >= floor and ladder[k][1] <= sell * cut / (1 + FLIP.MARGIN) then
             local c = { kind = "buyout", units = units, cost = cost, top = ladder[k][1], sell = sell, next = nextPrice,
                 nextQty = nextLevel and nextLevel[2] or 0, wall = wall, support = support,
-                promised = units * sell * cut - cost, rp = rp, batch = batch, capped = capped, atTarget = atTarget }
+                promised = units * sell * cut - cost, rp = rp, batch = batch, capped = capped, atTarget = atTarget,
+                thin = thin or nil }
             c.value = FM.FlipOutcome(c, st.commodity, Dep(units, sell), units, cost)
             if c.promised >= FLIP.MIN_PROFIT and c.value > 0 then
                 if not full or c.value > full.value then full = c end
@@ -1281,6 +1313,8 @@ function FM.FlipRule(ladder, st, lim)
     end
     -- the market has a Buy-out this pick's limits cannot pay for: no part of it and no wait behind the rest
     if full then return nil, "the limits leave no buy-out of the units under the list price", full end
+    -- a thin market has no Dip (FRV-336)
+    if thin then return nil, thinWhy end
     -- a dear item's Dip (FRV-310, FRV-311): only a deeper dip, and none after a slide. The Buy-out above and the price
     -- watch's dip (FM.FlipDip) keep the general line; an amount you set passes, as it passes the market's other gates
     if kind == "item" and U > FLIP.DEAR and not any then
@@ -2188,7 +2222,7 @@ function FM.OnDeepScanSaved()
 end
 
 -- The table wants numbers: compute when there are none for the latest scan, or when you posted, your auction list
--- was read or your bags or bank changed since they were computed (inputs of the picks; a locked plan keeps its own)
+-- was read or your bags, bank or mail changed since they were computed (inputs of the picks; a locked plan keeps its own)
 function FM.EnsureTrade()
     local r = FM.R()
     local t = r.last and r.last.t

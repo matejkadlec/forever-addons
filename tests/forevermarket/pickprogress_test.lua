@@ -222,7 +222,7 @@ H.test("pick progress: the lock off, an automatic plan keeps the target and make
     Hold(FM, 0)
     local none, done = Plan(FM, env, 400, FM.PickCarry({ pick }))
     H.eq(none, nil, "no pick once its units are gone")
-    H.eq(done.pickWhy["801"], "the 51 of its plan are made, none left in your bags or bank to list", "and why")
+    H.eq(done.pickWhy["801"], "the 51 of its plan are made, none left in your bags, bank or mail to list", "and why")
 end)
 
 H.test("pick progress: a plan you ask for starts a new target, what you crafted is units you hold", function()

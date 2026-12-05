@@ -1237,6 +1237,8 @@ def cmd_craft(m, args):
 # flip_cases.txt, which tests/forevermarket/flips_test.lua holds the Lua to. The Dip of an item over 5g has two more
 # gates since 1.92 (FRV-310, FRV-311, measured in FRV-308), and a commodity has a shallow Dip (FRV-319): the guards
 # table (GUARDS) measures the Dip with and without each, by both halves of the days and a bootstrap over the items.
+# An item with 3 to under 10 buyers a day (a thin market, FRV-336, measured in FRV-313) gets the Buy-out alone, of
+# units up to 40% of usual and 5g in all: its rows are reported apart, and THIN_VARIANTS measures each of its constants.
 
 FLIP = {'MARGIN': 0.20, 'CAP': 1.10, 'WALL_MIN': 0.85, 'WALL_UNITS': 3, 'WALL_SHARE': 0.10, 'DIP': 0.75,
         'DEAR': 50000, 'DIP_DEAR': 0.70, 'SLIDE': 0.95,   # FRV-310, FRV-311: the Dip of an item over 5g
@@ -1256,7 +1258,11 @@ FLIP = {'MARGIN': 0.20, 'CAP': 1.10, 'WALL_MIN': 0.85, 'WALL_UNITS': 3, 'WALL_SH
         # FRV-319: a commodity's shallow Dip: the robust price over DIP and at most SHALLOW x usual, no slide (the 24h
         # median known and at SLIDE x usual or more), units up to SHALLOW_BUY x usual, one batch of them SHALLOW_COST at
         # most (None in a variant: any gold)
-        'SHALLOW': 0.87, 'SHALLOW_BUY': 0.82, 'SHALLOW_COST': 50000}
+        'SHALLOW': 0.87, 'SHALLOW_BUY': 0.82, 'SHALLOW_COST': 50000,
+        # FRV-336 (measured in FRV-313): a thin market, an item with THIN_BUYERS to under MIN_BUYERS buyers a day, gets
+        # the Buy-out alone, of units at most THIN_TOP x usual, THIN_GOLD in all (None in a variant: any gold), its
+        # listing sold THIN_SELLS in 8h. THIN_SWING is the port's alone: False measures these rows without the SWING gate
+        'THIN_BUYERS': 3, 'THIN_TOP': 0.40, 'THIN_GOLD': 50000, 'THIN_SELLS': 0.60, 'THIN_SWING': True}
 FLIP_MARGIN_BUY = FLIP['TARGET'] * (1 - AH_CUT) / (1 + FLIP['MARGIN'])   # the Dip's dearest unit x usual by the margin
 FLIP_NAME = {'under': 'Underpriced', 'buyout': 'Buy-out', 'dip': 'Dip'}
 FLIP_BURST_SHARE, FLIP_BURST_KEEP, FLIP_OLD_RECORD = 0.3, 0.15, 0.3   # FM.Buyers (Picks' Demand)
@@ -1274,9 +1280,10 @@ def _round(x):
 def flip_outcome(r, commodity, dep, units, cost, c=FLIP):
     """FM.FlipOutcome: expected, worst, chance, hours, the wait's cell (None for a flip listed now). One batch (r's
     batch, None: all units) is one listing; every unit beyond it counts at HALF the list price less its deposit; a Dip
-    with its cell (r['wait']), its one listing once the price is back by BACK (FRV-341), not by SELLS"""
+    with its cell (r['wait']), its one listing once the price is back by BACK (FRV-341), not by SELLS; a thin market's
+    Buy-out (r['thin'], FRV-336) with THIN_SELLS"""
     cut = 1 - AH_CUT
-    s = c['SELLS'][bool(commodity)]
+    s = c['THIN_SELLS'] if r.get('thin') else c['SELLS'][bool(commodity)]
     z = r['sell']
     dep = c['DEPOSIT_SHARE'] * z if dep is None else dep
     late = c['MISS'] * z * cut - dep
@@ -1306,7 +1313,8 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
     """FM.FlipRule: (row, why[, the market's Underpriced flip or Buy-out the limits left no buy of]). ladder = [(unit,
     units)] of others cheapest first, st = the signals (commodity, u72, u8d, buyers, listed72, swing, fresh, floor,
     under, med24, dep8 or deposit(units, price)), lim = {maxUnits, maxCost, any}. strategies: the hourly records have
-    no full ladders, so the backtest runs only the Dip on them (FRV-137 did the same)"""
+    no full ladders, so the backtest runs only the Dip on them (FRV-137 did the same). An item with THIN_BUYERS to
+    under MIN_BUYERS buyers a day (a thin market, FRV-336; not with any) gets the Buy-out alone: its row has thin"""
     if not ladder:
         return None, 'nothing listed'
     if not st or st.get('u72') is None:
@@ -1318,7 +1326,9 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
     if U < c['MIN_USUAL'] and not anyl:
         return None, 'usual price under 20c'
     buyers = st.get('buyers') or 0
-    if buyers < c['MIN_BUYERS'][com] and not anyl:
+    # a thin market (FRV-336): an item with THIN_BUYERS to under MIN_BUYERS buyers a day, the Buy-out alone
+    thin = not com and not anyl and c['THIN_BUYERS'] <= buyers < c['MIN_BUYERS'][False]
+    if buyers < c['MIN_BUYERS'][com] and not anyl and not thin:
         return None, 'too few buyers'
     listed = sum(q for _, q in ladder)
     if listed > c['STOCK_DAYS'] * buyers and not anyl:
@@ -1357,8 +1367,9 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
                 and (lim.get('maxCost') is None or cost <= lim['maxCost']))
 
     full = best = None
-    why = 'no cheap units under a wall'
-    if 'under' in strategies:
+    why = ('a thin market: a Buy-out only, of a market at 75% of its usual price or under' if thin
+           else 'no cheap units under a wall')
+    if 'under' in strategies and not thin:
         units = cost = 0
         for k in range(n - 1):
             if under and ladder[k][0] >= under:
@@ -1402,7 +1413,7 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
             return None, 'under usual for over a day: a new price, not a dip'
         if listed >= c['FLOOD'] * (st.get('listed72') or listed):
             return None, 'a flood: 1.5 times the usual units listed'
-        if st.get('swing') is None or st['swing'] >= c['SWING']:
+        if (st.get('swing') is None or st['swing'] >= c['SWING']) and not (thin and not c['THIN_SWING']):
             return None, 'the price swings too much for a usual price'
         if shallow and st.get('med24') is None:
             return None, 'a shallow dip: no price of the day before'
@@ -1412,17 +1423,29 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
     z = int(math.floor(target))
     if z < floor:
         return None, 'the target price is under the lowest price the AH allows'
+    thin_why = 'a thin market: no Buy-out of its cheap units earns the margin and 1s'
     if 'buyout' in strategies and not shallow:
-        # Buy-out (FRV-279): every unit under the list price bought, listed now; none in a shallow dip
+        # Buy-out (FRV-279): every unit under the list price bought, listed now; none in a shallow dip. A thin market's
+        # (FRV-336) takes a level only while its unit is at most THIN_TOP x usual and the whole buy THIN_GOLD at most
         most = c['BUYOUT'] * batch
         full = best = None
         units = cost = 0
         for k in range(n):
             if under and ladder[k][0] >= under:
                 break
+            if thin and ladder[k][0] > c['THIN_TOP'] * U:
+                if k == 0:
+                    thin_why = 'a thin market: no unit at 40% of the usual price or under'
+                break
             units += ladder[k][1]
             cost += ladder[k][1] * ladder[k][0]
             if units > most and not anyl:
+                if thin and k == 0:
+                    thin_why = 'a thin market: more cheap units than two listings sell'
+                break
+            if thin and c['THIN_GOLD'] is not None and cost > c['THIN_GOLD']:
+                if k == 0:
+                    thin_why = 'a thin market: a buy over 5g'
                 break
             nxt = ladder[k + 1][0] if k + 1 < n else None
             wall, support = wall_above(k)
@@ -1440,7 +1463,7 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
             cand = {'kind': 'buyout', 'units': units, 'cost': cost, 'top': ladder[k][0], 'sell': sell, 'next': nxt,
                     'nextQty': ladder[k + 1][1] if nxt is not None else 0, 'wall': wall, 'support': support,
                     'promised': units * sell * cut - cost, 'rp': rp, 'batch': batch, 'capped': capped,
-                    'atTarget': at_target}
+                    'atTarget': at_target, 'thin': thin or None}
             cand['value'] = flip_outcome(cand, com, dep_of(units, sell), units, cost, c)[0]
             if cand['promised'] < c['MIN_PROFIT'] or cand['value'] <= 0:
                 continue
@@ -1454,6 +1477,8 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
         if full:
             # the market has a Buy-out this pick's limits cannot pay for: no part of it and no wait behind the rest
             return None, 'the limits leave no buy-out of the units under the list price', full
+    if thin:
+        return None, thin_why   # a thin market has no Dip (FRV-336)
     if 'dip' not in strategies:
         return None, why
     # a dear item's Dip (FRV-310, FRV-311): only a deeper dip, and none after a slide; the Buy-out above keeps the
@@ -2135,6 +2160,20 @@ GUARDS = [(False, 'the rule', {}),
           (True, 'a shallow Dip\'s lot of any gold', {'SHALLOW_COST': None}),
           (True, 'a shallow Dip bought with the margin (up to 75% of usual)', {'SHALLOW_BUY': FLIP_MARGIN_BUY})]
 FLIP_DRAWS = 4000   # resamples of the items (FRV-308's bootstrap, seed 7)
+# A thin market's Buy-out (FRV-336) as variants of its constants: (the line, the constants that differ). THIN_TOP 0.50
+# measures again the band from 40 to 50% of usual that FRV-336 left out; THIN_BUYERS 10 is the rule until 1.94 (none)
+THIN_VARIANTS = [('the rule: 3 to 10 buyers, units up to 40% of usual, 5g, SWING on', {}),
+                 ('units up to 30% of usual', {'THIN_TOP': 0.30}),
+                 ('units up to 50% of usual', {'THIN_TOP': 0.50}),
+                 ('units up to 60% of usual', {'THIN_TOP': 0.60}),
+                 ('the buy up to 1g', {'THIN_GOLD': 10000}),
+                 ('the buy up to 10g', {'THIN_GOLD': 100000}),
+                 ('the buy of any gold', {'THIN_GOLD': None}),
+                 ('from 2 buyers a day', {'THIN_BUYERS': 2}),
+                 ('from 4 buyers a day', {'THIN_BUYERS': 4}),
+                 ('from 5 buyers a day', {'THIN_BUYERS': 5}),
+                 ('without the SWING gate', {'THIN_SWING': False}),
+                 ('units up to 50% of usual, without the SWING gate', {'THIN_TOP': 0.50, 'THIN_SWING': False})]
 
 
 def _flip_split(rows, dips):
@@ -2186,6 +2225,18 @@ def _flip_guard_cells(rows, split):
             '%.0f%%' % (100 * share), '%+.0f%% to %+.0f%%' % (100 * lo, 100 * hi)]
 
 
+def _flip_thin_cells(rows, split):
+    """a line of the thin market's table (FRV-336): the guards' cells with the second strict count (new listings) and
+    the share of rows with a gain by the strict count next to the first"""
+    cells = _flip_guard_cells(rows, split)
+    g, cost, n = _flip_gold(rows)
+    if n:
+        gained = sum(1 for r in rows if r.get('after') and (r['after'].get('g_strict') or 0) > 0)
+        cells[2] += ', %.0f%% gain' % (100 * gained / n)
+    gn, cn, nn = _flip_gold(rows, 'g_new')
+    return cells[:3] + ['%s (%s)' % (money(gn), _pct(gn, cn)) if nn else '-'] + cells[3:]
+
+
 def cmd_flips(m, args):
     older = [Market(p, m.realm_key) for p in sorted(args.older or [], key=os.path.getmtime, reverse=True)]
     feed = args.feed or os.path.join(os.path.dirname(args.addon), 'ForeverMarket_Feed', 'Feed.lua')
@@ -2219,8 +2270,13 @@ def cmd_flips(m, args):
     t = []
     for kind in ('under', 'buyout', 'dip'):
         for c in (False, True):
+            # the Buy-out of 10+ buyers a day here, a thin market's apart below (FRV-336)
             t.append([FLIP_NAME[kind], 'commodities' if c else 'items']
-                     + _flip_cell([r for r in rows if r['kind'] == kind and r['c'] == c], len(moments)))
+                     + _flip_cell([r for r in rows if r['kind'] == kind and r['c'] == c and not r.get('thin')],
+                                  len(moments)))
+            if kind == 'buyout' and not c:
+                t.append(['Buy-out, thin market', 'items'] + _flip_cell([r for r in rows if r.get('thin')],
+                                                                        len(moments)))
     # the shallow Dips among the commodities' (FRV-319: over 75% of usual), the numbers of their tooltip's backtest line
     t.append(['  shallow', 'commodities'] + _flip_cell([r for r in rows if r.get('shallow')], len(moments)))
     for c in (False, True):
@@ -2306,6 +2362,24 @@ def cmd_flips(m, args):
         table(on_ladders, head)
         print('On the hourly records:')
         table(on_hourly, head)
+        # ---- a thin market's Buy-out (FRV-336) with each of its constants, on the full ladders
+        t = []
+        for label, change in THIN_VARIANTS:
+            rs = [r for r in rows_of(dict(FLIP, **change)) if r.get('thin')]
+            t.append([label] + _flip_thin_cells(rs, split))
+            if change.get('THIN_TOP') == 0.50:
+                # the band FRV-336 left out: the rows whose dearest unit is over the rule's line
+                band = [r for r in rs if r['top'] > FLIP['THIN_TOP'] * r['U']]
+                t.append(['  of them over %d%% of usual' % (100 * FLIP['THIN_TOP'])] + _flip_thin_cells(band, split))
+        _say('\nA thin market\'s Buy-out (FRV-336, measured in FRV-313: an item with %d to under %d buyers a day gets the '
+             'Buy-out alone, of units up to %d%% of usual and %s in all, the SWING gate on) with each of its constants, '
+             'on the full ladders (the hourly records have no exact ladders here: FRV-313 measured those apart). The '
+             'rows with a strict count, their gold in, both strict counts, the halves of the days (split at %s), the '
+             'share of %d draws over the items with a gain and 90%% of the draws'
+             % (FLIP['THIN_BUYERS'], FLIP['MIN_BUYERS'][False], 100 * FLIP['THIN_TOP'], money(FLIP['THIN_GOLD']),
+                when(split) if split else '-', FLIP_DRAWS))
+        table(t, ['variant', 'rows', 'gold in', 'strict: gold', 'strict, new listings', 'first / second half',
+                  'draws with a gain', '90% of the draws'])
     # ---- the plan log: flip picks against what you did
     realm = dict(m.r)
     book = ListingsBook(realm, minutes_of(m.saved_at))
@@ -2330,7 +2404,8 @@ def cmd_flips(m, args):
         now = sorted(_flip_rows(series, moments[-1:], follow=False), key=lambda r: -r['score'])
         print('\nThe newest full ladder (%s): %d rows, gold %s, Expected %s' % (
             when(newest), len(now), money(sum(r['cost'] for r in now)), money(sum(r['expected'] for r in now))))
-        table([[m.name(r['key'])[:30], FLIP_NAME[r['kind']], '%d up to %s' % (r['units'], money(r['top'])),
+        table([[m.name(r['key'])[:30], FLIP_NAME[r['kind']] + (' (thin)' if r.get('thin') else ''),
+                '%d up to %s' % (r['units'], money(r['top'])),
                 money(r['sell']), 'now, 8h' if r['kind'] != 'dip' else 'wait ~%dh' % r['hours'],
                 '%.0f%%' % (100 * (r.get('p24') or r['chance'])), money(r['expected']), money(r['worst']),
                 money(r['cost'])] for r in now[:args.top]],
@@ -3486,11 +3561,12 @@ def main(argv=None):
     p.add_argument('--prof', help='e.g. Leatherworking')
     p.add_argument('--all', action='store_true', help='include recipes you have not learned')
     p.add_argument('--top', type=int, default=25)
-    p = sub.add_parser('flips', help='the Flip rule (FRV-135, FRV-279, FRV-310, FRV-311) measured again on the days '
-                                     'saved: rows, backtest, the Dip by its depth, constants, the Dip\'s guards')
+    p = sub.add_parser('flips', help='the Flip rule (FRV-135, FRV-279, FRV-310, FRV-311, FRV-336) measured again on '
+                                     'the days saved: rows, backtest, the Dip by its depth, constants, the Dip\'s '
+                                     'guards, a thin market\'s Buy-out')
     p.add_argument('--top', type=int, default=30, help='rows of the newest full ladder')
     p.add_argument('--no-sweeps', dest='no_sweeps', action='store_true',
-                   help='leave out the constants and the guards (the slow part)')
+                   help='leave out the constants, the guards and the thin market\'s variants (the slow part)')
     p.add_argument('--older', action='append', metavar='PATH',
                    help='an older copy of ForeverMarket.lua: its deep records and its last full ladder (repeatable)')
     p.add_argument('--feed', help="ForeverMarket_Feed's Feed.lua: its list of random suffix items (default: the feed "

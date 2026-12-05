@@ -9,7 +9,7 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 FIXTURE = os.path.join(ROOT, "tests", "fixtures", "flip_cases.txt")
-FLAGS = {"commodity", "fresh", "any"}
+FLAGS = {"commodity", "fresh", "any", "thin"}
 
 
 def load_tool():

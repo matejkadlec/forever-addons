@@ -473,6 +473,7 @@ local function RouteRep(craft, route)
     local key = route.pattern or (route.kind == "ah" and route.key) or nil
     if not key then return nil end
     for _, other in ipairs(craft.learnAll or craft.learn or {}) do
+        -- the same pattern item on the AH stays locked: the reputation is the item's own, learning it asks for it too
         if other.repReq and other.pattern == key then return other.repReq end
     end
     return PatternRep(key) or nil
@@ -1968,7 +1969,7 @@ end
 -- purchase on its way counts at the next look); in combat the look waits for its end. The plan stores the version
 -- it was made with (trade/Calc.lua):
 -- with "Auto-refresh" on (the plan is not held) the open table or a sticky window plans Picks again at once (FM.EnsureTrade,
--- else when the table opens next); locked, the plan stays and Refresh's tooltip says your bags or bank changed.
+-- else when the table opens next); locked, the plan stays and Refresh's tooltip says your bags, bank or mail changed.
 local STOCK_SETTLE = 2
 FM.stockVersion = 0
 local stockSig    -- the units of the last look
