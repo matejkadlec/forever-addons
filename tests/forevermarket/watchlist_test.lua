@@ -1,4 +1,4 @@
--- ForeverMarket ui/Watch.lua, ui/Table.lua: the Watchlist (FRV-146; a tab until 1.88, a list of the Items tab since
+-- ForeverMarket ui/Watch.lua, ui/table/*.lua: the Watchlist (FRV-146; a tab until 1.88, a list of the Items tab since
 -- FRV-328) and the price watch's way in from every tab (FRV-145).
 -- Rules:
 --   * Items' dropdown shows it (no tab of its own: its old id "watch" opens Items with it) and it lists every watch of

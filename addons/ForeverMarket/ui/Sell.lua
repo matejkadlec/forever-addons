@@ -1,11 +1,10 @@
 local _, FM = ...
 
 -- The Sell tab of the marketplace (FRV-50, Epic FRV-46): what you hold in your bags that can go to the AH, with the
--- price to list at, posted from the table. Its columns, rows, row tooltip, texts and the post bar are FM fields here,
--- since the main chunk of ui/Table.lua is at Lua 5.1's 200 locals (it has only the branches that call them). Loaded
--- before it.
+-- price to list at, posted from the table. Its columns, rows, row tooltip, texts and the post bar are FM fields here
+-- (the marketplace's files in ui/table/ have only the branches that call them). Loaded before them.
 --   * Rows: one per item in your bags that is not soulbound and can go to the AH (FM.NeverSellable: no bind on pickup,
---     no quest item); ignored items show in Items > Ignored only (ui/Table.lua). Units in the bank are named in the
+--     no quest item); ignored items show in Items > Ignored only (ui/table/Rows.lua). Units in the bank are named in the
 --     row tooltip: they can't be posted from there
 --   * List at: the table's one rule (FM.SellListAt, trade/Calc.lua) on the newest search of the item (FM.live, when
 --     it is newer than the latest snapshot), else on the latest snapshot; your own cheapest auction is never
@@ -223,7 +222,7 @@ local function Row(key, h)
     return row
 end
 
--- The rows of the tab (ui/Table.lua filters, searches and sorts them)
+-- The rows of the tab (ui/table/Rows.lua filters, searches and sorts them)
 function FM.SellTabRows()
     local rows = {}
     for key, h in pairs(Holdings()) do rows[#rows + 1] = Row(key, h) end

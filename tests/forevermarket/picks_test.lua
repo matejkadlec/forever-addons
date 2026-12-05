@@ -3193,7 +3193,7 @@ H.test("empty places' gold: Picks 5, two cheap crafts and the Truesilver flip: t
         "its tooltip says so")
     H.same({ out.pickPlan, out.pickSlots }, { 3, 5 }, "3 of 5 picks")
     local line = FM.TablePickSummary and FM.TablePickSummary() or nil
-    H.eq(line, nil, "the summary is ui/Table.lua's (picksrow_test.lua)")
+    H.eq(line, nil, "the summary is ui/table/PicksRow.lua's (picksrow_test.lua)")
 end)
 
 -- Review round 1 of PR 109: a candidate refused for its share in the first look is found in a later step too, where the

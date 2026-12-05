@@ -1,4 +1,4 @@
--- ForeverMarket ui/Table.lua, ui/Chart.lua: Blizzard's tabs at the bottom edge of the marketplace (FRV-25), in four
+-- ForeverMarket ui/table/Tabs.lua, ui/Chart.lua: Blizzard's tabs at the bottom edge of the marketplace (FRV-25), in four
 -- colored groups (FRV-329), each of them hideable (FRV-330).
 -- Rules:
 --   * the tabs in their order, each entry with its group: Market (Picks, Craft, Flip) | Auction House (Sell, Auctions)

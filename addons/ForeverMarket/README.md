@@ -444,7 +444,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   every build of the sources and on `SPELLS_CHANGED`: learning one at the trainer makes a new plan and the tabs
   follow without a `/reload`. ForeverMarket's own item tooltip lists no recipes, so nothing there changes
 * Reputation a recipe's pattern asks for (1.80, FRV-246, trade/Sources.lua, `FM.CraftRep`, `FM.RepLine` in
-  ui/Table.lua): the tooltip of a recipe still to learn (Craft, Learn, Favorites' best use) whose pattern needs a
+  ui/table/Tooltips.lua): the tooltip of a recipe still to learn (Craft, Learn, Favorites' best use) whose pattern needs a
   standing with a faction says so right under its name, where the specialization line sits, in the game's own words
   with where you stand: "Requires Timbermaw Hold - Exalted (you have Honored)" (the client's `ITEM_REQ_REPUTATION`,
   "Requires %s - %s", and its standing names `FACTION_STANDING_LABEL1` to `8`), the whole line red while you are
@@ -538,7 +538,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   two groups (3 px between all tabs until 1.89.1). The client measures every tab: while the row is wider than the window's 938 px,
   first the group gaps narrow (down to 4 px), then every tab's padding (down to -8): a label is never shortened and no
   second row starts. The window's clamp to the screen holds the tabs too (`SetClampRectInsets`, as deep as the tab size makes them). A new tab is one entry
-  in `TABS` (`ui/Table.lua`) with its group (the planned Invest tab, FRV-322, goes into Market).
+  in `TABS` (`ui/table/Tabs.lua`) with its group (the planned Invest tab, FRV-322, goes into Market).
   * **Settings > Tabs** (1.89, FRV-330; the settings page's Tabs tab): one group per group of the strip, in its color,
     with a checkbox for the whole group and one per tab; every tab is on by default and Defaults turns them all on
     again; saved as `tableTabs` (only what is off: `[id] = false`), which the Settings scope covers. A click shows or
@@ -612,7 +612,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
 * Search box (1.36, FRV-26): Blizzard's `SearchBoxTemplate` (a magnifier, "Search" until you type, a clear button),
   140 px; until 1.35 a plain box with "Filter by name" above it (the filter row and everything under it moved up by
   that label's 14 px: `FILTER_Y` -74, `TOP` -134). Each tab keeps its own search text for the session (`view.search`
-  in ui/Table.lua): a search typed on Craft no longer filters Farm (by mob and zone) too; switching tabs shows the
+  in ui/table/Base.lua): a search typed on Craft no longer filters Farm (by mob and zone) too; switching tabs shows the
   tab's own text. Sticky row tooltips still look their row up without it.
 * Filter row: on Picks, Craft, Flip (1.74, FRV-259) and Learn, right of the search box, **Filters** (1.29, FRV-89; until
   1.78 also **Global filters** and **Use global filters [ ]**, FRV-277); on Picks, Craft, Flip and Learn (1.80, FRV-290)
@@ -939,7 +939,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   says how to add the first. A watch saved, paused, removed or checked shows at once. `/fm watchlist` and the chat
   line's "Watchlist" link open Items with it.
 * **Ignored** (1.30, FRV-83; `settings.excluded`; a tab until 1.88) = the same table as Favorites for every item you ignored
-  (`KeptRows` in ui/Table.lua makes both), a grey "(ignored)" after each name; its entry in Items' dropdown counts them
+  (`KeptRows` in ui/table/Rows.lua makes both), a grey "(ignored)" after each name; its entry in Items' dropdown counts them
   (`FM.IgnoredTabCount`), its tooltip says what it is. Ignored items show in no other tab and never become picks;
   its right-click menu offers "Stop ignoring this item", the other tabs "Ignore this item". Since 1.57 (FRV-218) the
   flip picks you hid (Hide this pick, below) are listed there too while they count (`FM.HiddenFlips`, 24 hours), with
@@ -1223,7 +1223,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     columns only moved by their titles). On AH, C/8h and C/24h have the same cells, header
     tips and sorting as on Craft, the numbers of the pick's item (the product of a craft or a recipe to learn, the item
     of a vendor resell or a flip) in the latest pass, as its row on Craft, Vendor or Flip shows them, also while a held
-    plan keeps its picks (`MarketRow` in ui/Table.lua); an item no tab holds now keeps the numbers the pick was made with
+    plan keeps its picks (`MarketRow` in ui/table/Columns.lua); an item no tab holds now keeps the numbers the pick was made with
     (`pick.qty`, `own`, `sold12`, `soldWide`). The brackets are the latest
     snapshot's own units; the tooltip's "you list" (Room on the AH) also counts your posts since, so the two can differ
     (the On AH header tip says so). The Pick column gave up width for them (420 to 278 px, 248 since 1.40 for Type).
@@ -2136,7 +2136,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   spawns", "Shift+click: link the best drop to chat", the Alt+click line; the column headers say "Shift+click" too.
 * Sticky row tooltips (1.28, FRV-80, ui/StickyTooltip.lua): Alt+click a row on any tab and its tooltip becomes a
   window of its own with the same lines (the builders of the hover tooltip write into either, `RowTooltipLines`
-  in ui/Table.lua), without the click hints; opaque (Blizzard's `TooltipBackdropTemplate`), "as of HH:MM" at the
+  in ui/table/Tooltips.lua), without the click hints; opaque (Blizzard's `TooltipBackdropTemplate`), "as of HH:MM" at the
   top left, refresh and X at the top right. One window per item (a mob on Farm): Alt+click on an item that has one
   brings it to the front; as many windows as you like. They are movable; a new one opens where the last one was
   left (`tableStickyPos`, its top left corner; right of the screen's middle the first time), moved down and right
@@ -2156,7 +2156,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
 
 What you hold in your bags with a price to list at, posted from the table (the maintainer's decision on FRV-46: a tab
 of the marketplace, not a window of its own). `ui/Sell.lua` holds the tab's columns, rows, row tooltip, texts and the
-post bar as `FM` fields (loaded before `ui/Table.lua`, whose main chunk is at Lua 5.1's 200 locals).
+post bar as `FM` fields (loaded before the marketplace's files in `ui/table/`, which have only the branches that call
+them).
 
 * **Rows:** one per item of your bags that can go to the AH: not soulbound (the slot's `isBound`), not bind on pickup,
   no quest item (`FM.NeverSellable`); all its stacks summed (`FM.BagSlots`, `trade/Sources.lua`), read again after every

@@ -249,7 +249,7 @@ end
 -- writes "Requires Friendly with this faction." (the vendor's own faction, not named): route.rep marks it, and the
 -- pattern's own tooltip names the faction. Only the lines after "Use: Teaches you how to ..." are the pattern's own
 -- (before it are the made item's). The character's standing comes from its faction list (C_Reputation), read again
--- after every UPDATE_FACTION. The row tooltips show it (FM.CraftRep, ui/Table.lua)
+-- after every UPDATE_FACTION. The row tooltips show it (FM.CraftRep, ui/table/Tooltips.lua)
 local STANDING_ENGLISH = { "Hated", "Hostile", "Unfriendly", "Neutral", "Friendly", "Honored", "Revered", "Exalted" }
 
 -- A standing's name as the client writes it (FACTION_STANDING_LABEL1 to 8), the English one without it
@@ -1183,7 +1183,7 @@ FM.On("CHAT_MSG_SKILL", SkillChanged)
 -- (it reads the window: its lists in memory are what FM.BuildSources reads) or that lists a learned recipe
 -- ForeverArtisan does not (ReadWindow, kept in WindowRecipes), and a pattern item a "known" check waited for
 -- (KnownNow) start one a second later. FM.recipesVersion counts the changes; a locked plan stays and Refresh's tooltip
--- says a recipe changed (ui/Table.lua), as for your bags (FRV-63, FRV-98)
+-- says a recipe changed (ui/table/PicksRow.lua), as for your bags (FRV-63, FRV-98)
 FM.recipesVersion = 0
 local RECIPES_SETTLE = 1
 local recipesPending = false

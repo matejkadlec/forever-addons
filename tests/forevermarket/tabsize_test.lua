@@ -1,4 +1,4 @@
--- ForeverMarket ui/Table.lua: Tab size and Font size of the marketplace's tabs (FRV-332, Settings > Tabs > Tab buttons).
+-- ForeverMarket ui/table/Tabs.lua: Tab size and Font size of the marketplace's tabs (FRV-332, Settings > Tabs > Tab buttons).
 -- Rules:
 --   * five steps of one table, Tiny, Small, Medium (the default: the look until 1.90), Large, Giant; a tab size is the
 --     template's tab at a scale, a font size the label's pixels on the screen

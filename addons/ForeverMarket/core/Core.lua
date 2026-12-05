@@ -101,7 +101,7 @@ FM.DEFAULTS = {
     -- Settings > Tabs (FRV-330): the tabs set to false are hidden ({ [tabId] = false }); every tab shown by default
     tableTabs = {},
     -- Settings > Tabs > Tab buttons (FRV-332): the tab buttons' size and their labels' font, "tiny", "small", "medium"
-    -- (today's look), "large" or "giant" (ui/Table.lua TAB_STRIP.sizes; a font too large for its tab is never drawn)
+    -- (today's look), "large" or "giant" (ui/table/Tabs.lua TAB_STRIP.sizes; a font too large for its tab is never drawn)
     tableTabSize = "medium",
     tableTabFont = "medium",
     -- Items (FRV-328): the list it shows, "all" (every item with prices), "watch", "favs" or "ignored"
@@ -895,7 +895,7 @@ end
 -- is checked by default), saved like the tabs' other filters (FM.CHAR_SETTINGS). It filters the item a row is about,
 -- never its materials: the crafted item (Craft, the crafting picks), the item bought to resell (Flip and its Vendor
 -- flips, their picks), the item listed (Stock picks), the item a recipe to learn makes (Learn). Picks applies it in its plan
--- (trade/Picks.lua), the other tabs in ui/Table.lua
+-- (trade/Picks.lua), the other tabs in ui/table/Rows.lua
 FM.RARITY_TABS = { picks = true, latest = true, flips = true, learn = true, database = true } -- Database: FRV-77
 local RARITY_ENGLISH = { [0] = "Poor", "Common", "Uncommon", "Rare", "Epic", "Legendary" }
 

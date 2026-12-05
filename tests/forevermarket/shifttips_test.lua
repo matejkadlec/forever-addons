@@ -1,4 +1,4 @@
--- ForeverMarket ui/Filters.lua, ui/Table.lua: the market table's tooltips show on hover (rows, headers, tabs,
+-- ForeverMarket ui/Filters.lua, ui/table/*.lua: the market table's tooltips show on hover (rows, headers, tabs,
 -- buttons, the summary) or only while Shift is held (inputs, dropdowns, checkboxes) (FRV-155, FRV-186).
 -- Rules:
 --   * every FM.TableTip / FM.TableTipHook call names its kind, "hover" or "shift"; none is an error

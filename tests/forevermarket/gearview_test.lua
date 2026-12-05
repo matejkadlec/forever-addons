@@ -1,4 +1,4 @@
--- ForeverMarket ui/Upgrades.lua, trade/Upgrades.lua, ui/Table.lua: the Gear view of Favorites and Ignored (FRV-207).
+-- ForeverMarket ui/Upgrades.lua, trade/Upgrades.lua, ui/table/*.lua: the Gear view of Favorites and Ignored (FRV-207).
 -- Rules:
 --   * a dropdown left of Refresh on Favorites and Ignored only: "Marketplace" (the default, the market table as before)
 --     or "Gear"; each tab keeps its own choice (settings.favoritesView, settings.ignoredView), anything else saved is

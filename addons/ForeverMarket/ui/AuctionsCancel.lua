@@ -2,9 +2,9 @@ local _, FM = ...
 
 -- Cancelling your auctions from the Auctions tab (FRV-51, on FRV-136's tab, ui/Auctions.lua): a ban icon in the Cancel
 -- column of each running row and a bar above the list with Undercut scan and Cancel undercut. Its frames, texts and
--- clicks are FM fields here (ui/Table.lua's main chunk is at Lua 5.1's 200 locals; it has only the lines that call
--- them). Loaded after ui/Auctions.lua, before ui/Table.lua. Only the idea of Auctionator's Cancelling tab, none of its
--- code (All Rights Reserved).
+-- clicks are FM fields here (the marketplace's files in ui/table/ have only the lines that call them). Loaded after
+-- ui/Auctions.lua, before ui/table/. Only the idea of Auctionator's Cancelling tab, none of its code (All Rights
+-- Reserved).
 --   * The ban icon (a row's): C_AuctionHouse.CancelAuction(auctionID) from that click only (HasRestrictions: a click,
 --     never in combat), never from a timer or an event; one auction per click, and only the auction its row had when
 --     the mouse button went down (FRV-315: after a redraw before the release it cancels nothing and chat says so).
@@ -20,7 +20,7 @@ local _, FM = ...
 --     the AH's message throttle to be ready. The last cancel's timing (the AH's answer, the throttle ready again) is in
 --     Cancel undercut's tooltip
 --   * After a click on a ban icon, and when a cancel's answer comes (also one of Cancel undercut), the table keeps its
---     rows where they are while the pointer is over the list (FM.AuctionsHold, ui/Table.lua FM.RefreshTable): a
+--     rows where they are while the pointer is over the list (FM.AuctionsHold, ui/table/Render.lua FM.RefreshTable): a
 --     cancelled auction's row would leave and the rows under it move up, so the next click would hit another auction.
 --     A cancelled row's icon stays grey until the pointer leaves the list, then the table draws
 --   * Undercut scan: searches each item of your running auctions once through the queue the sniper and the Sell tab
@@ -311,7 +311,7 @@ local function ListHovered()
     return false
 end
 
--- Whether the table's redraw waits (ui/Table.lua FM.RefreshTable): after a click on a ban icon or a cancel's answer,
+-- Whether the table's redraw waits (ui/table/Render.lua FM.RefreshTable): after a click on a ban icon or a cancel's answer,
 -- while the pointer is over the list. Tick draws it once the pointer has left
 function FM.AuctionsHold()
     if not S.hold then return false end

@@ -1,4 +1,4 @@
--- ForeverMarket ui/Table.lua: what the marketplace offers to snipe (FRV-192).
+-- ForeverMarket ui/table/*.lua: what the marketplace offers to snipe (FRV-192).
 -- Rules:
 --   * the sniper buys stackable items (commodities) only: an item sold per auction (FM.SnipeKind "item") is never
 --     offered, in the row menu, the row tooltip's hints, Shift+click or Shift+right-click

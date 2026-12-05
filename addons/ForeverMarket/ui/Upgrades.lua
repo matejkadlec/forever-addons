@@ -2,8 +2,8 @@ local _, FM = ...
 
 -- The Upgrades tab of the marketplace (FRV-203, FRV-205; Epic FRV-190): the gear on the Auction House the logged-in
 -- character can wear and that beats what it wears now, as the Pawn AddOn scores it. trade/Upgrades.lua holds the data
--- and every Pawn call; this file holds the tab's columns, filters, texts and row tooltip as FM fields, since the main
--- chunk of ui/Table.lua is at Lua 5.1's 200 locals (it has only the branches that call them). Loaded before it.
+-- and every Pawn call; this file holds the tab's columns, filters, texts and row tooltip as FM fields (the marketplace's
+-- files in ui/table/ have only the branches that call them). Loaded before them.
 --   * Columns: Item (the name with its suffix), Slot, Lvl, Price (always in full coins), Upgrade (Pawn's %),
 --     Cost-Benefit (FM.CostBenefit, the best row of the list = 100%)
 --   * Filters: the search box (the name with its suffix), Level [min] - [max] (not saved: your level - 5 to your level
@@ -376,7 +376,7 @@ local function ScoredRows(filter)
     return rows, listed
 end
 
--- The tab's rows (ui/Table.lua BuildRows): the scored upgrades inside Level and Rarities for the chosen scale (with
+-- The tab's rows (ui/table/Rows.lua BuildRows): the scored upgrades inside Level and Rarities for the chosen scale (with
 -- Upgrade unchecked also the wearable gear that is none, FRV-244), their Cost-Benefit worked out over the AH upgrade
 -- rows of them, then only those of the checked slots, not ignored, whose name with its suffix has needle (lower case;
 -- nil = every name), and with BIS the best AH upgrade row of each slot. The gear you own (FRV-206) and the gear that is
@@ -832,7 +832,7 @@ end
 -- A "Rarities" dropdown (FRV-278): a checkbox per quality, Poor to Legendary, each in its quality's color, the selection
 -- text "Rarities", its tooltip while Shift is held. IsOn(quality) reads the selection, Toggle(quality) checks or
 -- unchecks one and applies it. The Upgrades tab's (its own key and default, below) and the one of Picks, Craft, Vendor
--- and Flip (ui/Table.lua, FM.TableRarityOn) are both made here
+-- and Flip (ui/table/Frame.lua, FM.TableRarityOn) are both made here
 function FM.RaritiesDropdown(parent, IsOn, Toggle, text)
     local dd = CreateFrame("DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
     dd:SetWidth(100)
@@ -850,7 +850,7 @@ end
 
 local LEVEL_TIP = "The level the items require, from the first box to the second (1 to 60), like the Auction House's own level filter. It starts at your level - 5 to your level + 1 and goes back to that after a /reload or a level-up. Enter or click elsewhere to apply."
 
--- The tab's widgets in the marketplace's filter row (ui/Table.lua CreateTable calls it once)
+-- The tab's widgets in the marketplace's filter row (ui/table/Frame.lua CreateTable calls it once)
 function FM.UpgradesCreateFilters(f)
     local w = {}
     w.levelLabel = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -947,7 +947,7 @@ function FM.UpgradesCreateFilters(f)
     FM.UpgradesShowFilters(f, false)
 end
 
--- Places the widgets right of the search box (ui/Table.lua LayoutFilters): Level, Rarities, Slots, Spec (only with
+-- Places the widgets right of the search box (ui/table/FilterRow.lua LayoutFilters): Level, Rarities, Slots, Spec (only with
 -- more than one scale), Upgrade, BIS, Owned (it ends near x 840, before Refresh at 920)
 function FM.UpgradesLayoutFilters(f)
     local w = f.upgradeFilters
@@ -1115,7 +1115,7 @@ local function GearKeys(set)
     return keys, n
 end
 
--- The Gear view's rows of a set (ui/Table.lua BuildRows; its search and sort follow). None without Pawn or a scale and
+-- The Gear view's rows of a set (ui/table/Rows.lua BuildRows; its search and sort follow). None without Pawn or a scale and
 -- without gear data (FM.GearViewEmptyText says why). Starts Pawn's work for what is not scored yet
 function FM.GearViewRows(set)
     local out = {}
@@ -1189,7 +1189,7 @@ function FM.GearViewFooter(rows, short)
     return string_format("  ·  %s gear item%s", FM.FormatCount(n), n == 1 and "" or "s") .. FM.UpgradesFooterNote(short)
 end
 
--- The dropdown (ui/Table.lua CreateTable calls it once, after Refresh): f.viewDropdown; a choice calls
+-- The dropdown (ui/table/Frame.lua CreateTable calls it once, after Refresh): f.viewDropdown; a choice calls
 -- FM.TableViewChanged (the table shows the tab again)
 function FM.TableViewCreate(f)
     local dd = CreateFrame("DropdownButton", nil, f, "WowStyle1DropdownTemplate")

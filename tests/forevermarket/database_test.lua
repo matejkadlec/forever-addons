@@ -1,5 +1,5 @@
 -- ForeverMarket's Database tab (FRV-77): trade/Database.lua (the rows and their numbers), ui/Database.lua (the columns,
--- filters, sort and Ctrl+Alt+click) and its branches in ui/Table.lua.
+-- filters, sort and Ctrl+Alt+click) and its branches in ui/table/.
 -- Rules:
 --   * every item ForeverMarket has data for (R.items) is one row, ignored items too; the search finds it by name
 --   * its numbers are the ones the other tabs and the item tooltip use: the cheapest price now (FM.FreshUnitPrice), the

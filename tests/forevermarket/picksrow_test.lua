@@ -1,4 +1,4 @@
--- ForeverMarket's Picks tab, the row above its table (FRV-221): ui/Table.lua, core/Core.lua.
+-- ForeverMarket's Picks tab, the row above its table (FRV-221): ui/table/PicksRow.lua, core/Core.lua.
 -- Rules (the maintainer's, 2026-11-27):
 --   * the two options are named "Auto-refresh" and "Keep edits"; no text the player reads uses the old names "Lock plan
 --     after refresh" and "Lock manual plan changes"

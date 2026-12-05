@@ -1,4 +1,4 @@
--- ForeverMarket trade/Picks.lua, trade/Calc.lua, ui/Table.lua: an amount you set makes the rest of the plan again
+-- ForeverMarket trade/Picks.lua, trade/Calc.lua, ui/table/*.lua: an amount you set makes the rest of the plan again
 -- within the budget, "Lock manual plan changes" keeps your amounts over new plans, a status icon after Expected (FRV-188).
 -- Rules (the maintainer's, 2026-11-25):
 --   * his example: budget 70g, Picks 3, the plan X, Y, Z; X set from 2 to 5: X 5, Y 1, Z 1 within the 70g, X first. A

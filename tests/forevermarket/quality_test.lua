@@ -1,4 +1,4 @@
--- ForeverMarket core/Store.lua, ui/Table.lua: an item name's quality color (FRV-275). Rules:
+-- ForeverMarket core/Store.lua, ui/table/*.lua: an item name's quality color (FRV-275). Rules:
 --   * a name is drawn in the item's quality color: the client's quality (C_Item.GetItemQualityByID), else the one saved
 --     when it was last known (R.quality[itemID]: an item's quality never changes), else white
 --   * a quality the client answers is saved when it is new; so is the quality of an item whose name is learned

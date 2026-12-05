@@ -1,4 +1,4 @@
--- ForeverMarket ui/Upgrades.lua, ui/Table.lua: the marketplace's Upgrades tab (FRV-203, FRV-205). Rules:
+-- ForeverMarket ui/Upgrades.lua, ui/table/*.lua: the marketplace's Upgrades tab (FRV-203, FRV-205). Rules:
 --   * the tab sits after Farm, ten tab buttons of 84 px, 88 apart
 --   * columns Item 380, Slot 100, Lvl 50, Price 150, Upgrade 110, Cost-Benefit 142 (932 px); Price always in full
 --     coins, red above your gold; Lvl red above your level; Upgrade "30%" as Pawn rounds it, "<1%", "empty slot" (sorts

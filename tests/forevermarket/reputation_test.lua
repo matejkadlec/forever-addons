@@ -1,4 +1,4 @@
--- ForeverMarket trade/Sources.lua and ui/Table.lua: the reputation a recipe's pattern asks for (FRV-246).
+-- ForeverMarket trade/Sources.lua and ui/table/Tooltips.lua: the reputation a recipe's pattern asks for (FRV-246).
 -- Rules:
 --   * the requirement is the pattern's own tooltip line "Requires <faction> - <standing>" (the client's
 --     ITEM_REQ_REPUTATION), after its "Use: Teaches you how to ..." line (the lines before it are the made item's):

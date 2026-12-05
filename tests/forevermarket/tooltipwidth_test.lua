@@ -1,4 +1,4 @@
--- ForeverMarket ui/Table.lua: the row tooltips' width (FRV-195).
+-- ForeverMarket ui/table/Tooltips.lua: the row tooltips' width (FRV-195).
 -- Rules:
 --   * a row tooltip gets the minimum width FM.ROW_TIP_WIDTH (340, about a third of the 1.48 tooltip of the maintainer's
 --     screenshot); its lines wrap at it

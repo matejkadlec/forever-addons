@@ -1,4 +1,4 @@
--- ForeverMarket trade/Calc.lua (FM.VendorFlipRow, FM.FlipTabRows), ui/Table.lua: the Vendor tab's rows as the Flip tab's
+-- ForeverMarket trade/Calc.lua (FM.VendorFlipRow, FM.FlipTabRows), ui/table/*.lua: the Vendor tab's rows as the Flip tab's
 -- Vendor flips (FRV-327).
 -- Rules:
 --   * a vendor row with units from a vendor pick's demand rules (row.flipMax, FM.VendorFlipSizer) is a Flip row of

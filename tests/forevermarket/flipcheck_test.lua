@@ -1,4 +1,4 @@
--- ForeverMarket trade/Picks.lua, scan/Search.lua, ui/Table.lua: a flip pick's buy confirmed by a live AH search
+-- ForeverMarket trade/Picks.lua, scan/Search.lua, ui/table/*.lua: a flip pick's buy confirmed by a live AH search
 -- (FRV-214). Rules:
 --   * a flip pick is judged on the listings of a full AH search of its item that is newer than the snapshot it came
 --     from (FM.live, kept by the search capture); without one it is judged on the snapshot and is "not confirmed yet":
