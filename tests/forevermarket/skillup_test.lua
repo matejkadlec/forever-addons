@@ -141,7 +141,7 @@ H.test("craft: Is profitable is checked by default and lists only what earns; un
     H.eq(Keys(FM, "latest"), "700", "only the craft that earns: today's list")
     FM.FilterSet("latest").profitable = false
     H.eq(Keys(FM, "latest"), "700,701,702", "unchecked: the losing craft and the one without a known profit too")
-    local footer = Plain(FM.TableFooterText(3, false, "latest"))
+    local footer = Plain(FM.TableFooterText(3, "latest"))
     H.eq(footer:find("losing crafts too", 1, true) ~= nil, true, "the footer says so: " .. footer)
     -- the minimum profit of the settings page counts while it is checked
     FM.FilterSet("latest").profitable = true
@@ -167,7 +167,7 @@ H.test("craft: Skill up keeps the recipes of at least its color, with Is profita
     H.eq(Keys(FM, "latest"), "700,701,702", "Gray: every craft")
     set.skillUp = FM.SKILL_UP_YELLOW
     H.eq(Keys(FM, "latest"), "700,701", "Yellow, Is profitable off: the orange and the yellow craft")
-    local footer = Plain(FM.TableFooterText(2, false, "latest"))
+    local footer = Plain(FM.TableFooterText(2, "latest"))
     H.eq(footer:find("skill up Yellow and up", 1, true) ~= nil, true, "the footer says so: " .. footer)
     set.skillUp = FM.SKILL_UP_ORANGE
     H.eq(Keys(FM, "latest"), "700", "Orange: the orange craft alone")
@@ -185,10 +185,12 @@ H.test("learn: Is profitable is unchecked by default; checked, no recipe whose P
     FM.trade = { learn = { Recipe("710", 400), Recipe("711", -200), Recipe("712", 0.02), Recipe("713", nil) } }
     H.eq(FM.FilterSet("learn").learnProfitable, false, "unchecked by default")
     H.eq(Keys(FM, "learn"), "710,711,712,713", "unchecked: today's list, losing ones too")
+    local footer = Plain(FM.TableFooterText(4, "learn"))
+    H.eq(footer:find("losing ones too", 1, true) ~= nil, true, "the footer says so: " .. footer)
     FM.FilterSet("learn").learnProfitable = true
     H.eq(Keys(FM, "learn"), "710", "checked: only the recipe that earns (a PPG of 0.2c rounds to 0)")
-    local footer = Plain(FM.TableFooterText(1, false, "learn"))
-    H.eq(footer:find("whose craft earns", 1, true) ~= nil, true, "the footer says so: " .. footer)
+    footer = Plain(FM.TableFooterText(1, "learn"))
+    H.eq(footer:find("losing ones too", 1, true), nil, "checked: the footer has nothing to say: " .. footer)
     -- Rarities (FRV-290): Common unchecked on Learn hides the recipe that makes a Common item; Craft keeps its own
     FM.FilterSet("learn").learnProfitable = false
     H.eq(FM.RARITY_TABS.learn, true, "Learn has Rarities")

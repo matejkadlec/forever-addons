@@ -419,10 +419,8 @@ H.test("upgrades tab: an empty list says why, the age line, the footer", functio
     H.eq(Plain(FM.UpgradesStaleText()), "Listings from a snapshot 3h 12m old: some are sold by now. A deep scan at the Auction House brings fresh ones.",
         "3h 12m old")
     -- the footer: the count of upgrades, the scale, the Shift hint
-    H.eq(Plain(FM.TableFooterText(214, false, "upgrades")), "1-22 of 214 upgrades  ·  scored with Pawn's scale Hunter: Marksmanship"
-        .. "  ·  hold Shift over inputs, dropdowns and checkboxes for their tips", "the footer")
-    H.eq(Plain(FM.TableFooterText(214, true, "upgrades")), "1-22 of 214 upgrades  ·  Hunter: Marksmanship (Pawn)"
-        .. "  ·  hold Shift over inputs, dropdowns and checkboxes for their tips", "its shorter form")
+    H.eq(Plain(FM.TableFooterText(214, "upgrades")), "1-22 of 214 upgrades  ·  scored with Pawn's scale Hunter: Marksmanship"
+        .. "  ·  hold Shift over inputs, dropdowns and checkboxes for their tips", "the footer, never cut short (FRV-27)")
 end)
 
 H.test("upgrades tab: a scoring that runs half a second dims the list under a progress bar (FRV-293)", function()

@@ -513,7 +513,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   take them within minutes (the maintainer's Light Hide at 78c in a scan, 1s 11c cheapest when he came to buy). A
   price that rose counts at what the AH asks now. Craft, Learn, the item tooltip's material cost, the buy or craft
   choice and the costs Picks plans with all follow it; the row tooltip says it under the material line: "8h average of
-  the cheapest; now 78c" (until 1.92 in the line: "Light Hide 1s 10c AH (8h average of the cheapest; now 78c)"). Picks counts every AH unit under the reference at the reference (at most at
+  the cheapest; now 78c" (until 1.93 in the line: "Light Hide 1s 10c AH (8h average of the cheapest; now 78c)"). Picks counts every AH unit under the reference at the reference (at most at
   a vendor's price, and AH units under the vendor's price are still bought from the AH), while its
   buy steps still name what the AH asks ("buy 240 Medium Leather up to 1s 25c"): cheap units still there are bought,
   the plan only does not count on them. "Craft and wait" crafts now only while its materials, at these prices, cost at
@@ -594,22 +594,54 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   tooltip stays until it is closed. Not under the rule: the readout of the Profit graph's dots (the character dropdown
   above it is a dropdown like the others: while Shift is held), the item tooltips in your bags,
   the sniper window and the settings panel. The footer of every tab with a table ends with the hint of what of that
-  tab waits for Shift (the Profit tab's keeps "hover a dot"): Picks "... · hover for why · hold Shift over inputs,
-  dropdowns and checkboxes for their tips", Craft "· hold Shift over the search box, Rarities, Is profitable and Skill
+  tab waits for Shift (the Profit tab's keeps "hover a dot"): Picks "· hold Shift over inputs,
+  dropdowns and checkboxes for their tips" (" · hover for why" before it until 1.97), Craft "· hold Shift over the search box, Rarities, Is profitable and Skill
   up for their tips" and Learn "· hold Shift over the search box, Rarities and Is profitable for their tips" (1.89,
   FRV-326: their filters in the row; "the search box and Rarities" from 1.78, Learn's since 1.80; "inputs and
   checkboxes" for Use global filters before), Flip "· hold Shift over inputs, dropdowns and checkboxes for their tips"
   (its three checkboxes, Continent and Zone since 1.89; the Vendor tab's "inputs and dropdowns" until 1.88), Items'
   Watchlist "· hold Shift over the search box and the dropdown for their tips", its Favorites and Ignored "... and the
-  dropdowns ...", the others "· hold Shift over the search box for its tip"; a line too long for the window takes a shorter form of its own note (Picks drops its note on the columns), so
-  the hint is never cut (`FooterText(total, short)`, measured in `Render`). The settings' "Input tooltips
+  dropdowns ...", the others "· hold Shift over the search box for its tip". Since 1.98 (FRV-27) the footer says only
+  the state and is never cut short (`FooterText(total, tab)`; until 1.97 a line too long for the window took a shorter
+  form). The settings' "Input tooltips
   only while Shift is held" (Marketplace tab; "Marketplace: tooltips of inputs, dropdowns and checkboxes only while
   Shift is held" until 1.84) (`tableShiftTips`, on by default) switches
-  them to plain hover too (everything on hover, as until 1.46; Picks' footer "hover for why"). One helper holds the
+  them to plain hover too (everything on hover, as until 1.46; the footer then has no hint). One helper holds the
   rule, `FM.TableTip(frame, show, kind)` (`FM.TableTipHook` for a frame whose template has scripts of its own) in
   `ui/Filters.lua`, the kind `"hover"` or `"shift"` named by every call (none is an error, so a new element has to
   choose): apart from the graph's dots no tooltip of the window has an `OnEnter` script of its own. Not yet verified
   in game
+* The list (1.98, FRV-27, ui/table/List.lua): the rows are Blizzard's scroll list (a `WowScrollBoxList` with a
+  `MinimalScrollBar` right of it, a linear view, `ScrollUtil.InitScrollBoxListWithScrollBar`, `CreateDataProvider`) in
+  place of 22 fixed row buttons. One element per line, each with its own height: a row and a section heading of Picks
+  one row, a pick and its steps line under it one element two rows high, so the two never part. The wheel moves 3 rows
+  a step (4 lines on Picks: two picks), as before; the bar shows only when the rows do not all fit, can be dragged and
+  steps a row per arrow click. The footer's range counts the rows more than half in view ("21-42 of 214"; Picks counts
+  its picks). Each tab keeps its place (`view.scroll[tab id]`: the first row in view by its id, how far into it, the
+  height): a new pass, a feed import, a filter change, another tab and back keep the rows where they were, scrolled to
+  that row while it is listed, else at the same height. A search typed starts the tab at its top; a Ctrl+Alt+click
+  scrolls Items to the item found. Rows are filled for the element they show again on every Render, so frames are
+  reused (`BuildRow` once, `FillRow` each time; the cells placed by `LayoutRow` in ui/table/Layout.lua). New rows let
+  every frame go (a new data provider never reuses them): a pick's Amount you are typing in keeps its text and cursor
+  in the frame that shows the pick afterwards (`ListUpdate`), and an input scrolled out of view ends without applying
+  its number (`ReleaseRow`, the view's element resetter), as when its row showed another pick until 1.97. Not yet
+  verified in game
+* Why a tab is empty (1.98, FRV-27, `EmptyText` in ui/table/Render.lua, `FM.TableEmptyText`): one place for every
+  tab, in this order: Picks with every kind excluded; Upgrades' own reasons (Pawn, its scale, gear data, scoring);
+  "Computing..." while a pass runs; the own words of a Gear view, Sell, Auctions and Items' list of every item; an empty
+  Watchlist, Favorites or Ignored list (how to add its first item); a search that matched nothing ("No match for
+  "leather"."); filters that hid every row, named ("Everything here is hidden by your filters: Minimum profit, Is
+  profitable.", the filters `BuildRows` saw drop a row, `view.dropped`); on Craft and Learn no recipe known
+  (`FM.RecipesMissing` in trade/Sources.lua: ForeverArtisan's data missing, or none for this character: "open each
+  profession window once"); Farm without Questie's mob data; on Picks "No pick fits these parameters now: hover the
+  line above for why."; else "Nothing here right now."
+* Tab tooltips (1.98, FRV-27, `TabTip` in ui/table/Tabs.lua, on hover): every tab button says what the tab is and how
+  its numbers are worked out, the sentences the footer had until 1.97 (Picks' "# = a day's profit, Expected = one
+  listing of all of it", Craft's materials and PPH, Flip's three strategies and the Vendor flips' rules, Farm's pace);
+  Items' (`FM.DatabaseTabTip`) adds the list shown, Auctions' is its own (`FM.AuctionsTabTip`). The footer says only
+  the state: the rows shown, what the filters hide, Farm's level and paces, and the Shift hint. A row's tooltip opens
+  beside the mouse pointer (`ANCHOR_CURSOR_RIGHT`, 16 px right; the Upgrades rows too), next to where you look and never over the row
+  (it sat right of the row, past the window's edge, until 1.97)
 * Search box (1.36, FRV-26): Blizzard's `SearchBoxTemplate` (a magnifier, "Search" until you type, a clear button),
   140 px; until 1.35 a plain box with "Filter by name" above it (the filter row and everything under it moved up by
   that label's 14 px: `FILTER_Y` -74, `TOP` -134). Each tab keeps its own search text for the session (`view.search`
@@ -652,10 +684,10 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   `FM.CraftRowSeconds`) the seconds also count crafting the materials the row crafts (their cast time per unit, as
   far as it is known), none for a bought one. Default sort: PPH. The craft tooltip shows the craft time (with the
   materials' part) and the time per 1g of materials.
-* Materials in Craft's row tooltip (1.33, FRV-69; laid out as in 1.93, FRV-68, see "One layout for a craft's row
+* Materials in Craft's row tooltip (1.33, FRV-69; laid out as in 1.94, FRV-68, see "One layout for a craft's row
   tooltip"): a material you can craft shows its AH price in the price column and `(craft price 14s 77c)` in the source
   column, the cheaper of the two green, and under its line why the dearer route is taken: `crafted: buying 17% dearer`
-  (or `too few on the AH for a batch`), `bought: buying 2% dearer, saves 3s per unit`. Until 1.92 the line said it:
+  (or `too few on the AH for a batch`), `bought: buying 2% dearer, saves 3s per unit`. Until 1.93 the line said it:
   `craft it, buying costs 17s 25c (buying 17% dearer)`, `AH (craft price 14s 77c: buying 2% dearer, saves 3s per
   unit)`.
 * **Learn** = every recipe still to learn, losing ones too (1.18 layout): **Recipe** first (icon, quality color, no
@@ -670,8 +702,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   skill (`FM.trade.pickLevels`, up to 3, the "Level for" rows of Picks until 1.17); its tooltip says why. Default
   sort: profit now, then the lowest skill.
   Its filters (Filters below): **Is profitable** first (1.80, FRV-290; unchecked by default, the list until then;
-  checked, only the recipes whose craft earns, a PPG of at least 1c at the prices now, and the footer says "every
-  recipe you can still learn whose craft earns"), then "Over skill level" and "Over character level" with their caps
+  checked, only the recipes whose craft earns, a PPG of at least 1c at the prices now; unchecked, the footer says
+  "losing ones too", 1.98, FRV-27), then "Over skill level" and "Over character level" with their caps
   and "Over reputation level" (checked by default: recipes whose every way needs a standing you do not have are listed,
   their requirement red in Where to get; FRV-325), at the top level (the tab holds only recipes still to learn). **Rarities** right of Filters (1.80, FRV-290), as on
   Craft: by the quality of the item the recipe makes. Hover = the craft tooltip with every route (its skill, and the character level
@@ -838,7 +870,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
       now and stays. In Picks no Dip pick, the reason "dip flips are off
       (Exclude dip flips)" (an item whose listings left for a pick now make a Dip too; your set amount keeps it, and
       units of a Dip you hold still wait as a Stock, wait at its target: they buy nothing); on
-      the Flip tab no Dip row, the footer says "flips that wait for the price hidden (Exclude dip flips)". An option of its own,
+      the Flip tab no Dip row, the footer says "dip flips hidden" (1.98, FRV-27). An option of its own,
       not indented and always clickable (1.74.3, FRV-261; 1.74.0 to 1.74.2 indented it under Exclude AH flips and
       greyed it out while that was checked): with Exclude AH flips checked it does not matter for Picks (every AH flip
       is excluded already). On Flip its own set decides; it sits first in Flip's filter row since 1.89 (FRV-326), the
@@ -875,7 +907,10 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   * Every checkbox of the table and its dialogs has its text first, the box after it ("Keep edits [x]"),
     like the number boxes ("Picks [3]"); a click on the text toggles it too (`FM.TextCheck`). The budget row's two
     checkboxes sit after their boxes ("Invest [90] % [x]", "| [g] [s] [c] [ ]", 1.35).
-* Title bar, right: "Latest snapshot Xh Ym ago" (deep scan or Battle.net snapshot, whichever is newer), then a gear
+* Title bar, right: "Latest snapshot Xh Ym ago" (deep scan or Battle.net snapshot, whichever is newer; 1.98, FRV-27:
+  the age white, yellow from 2 hours, red from 8, `FM.SNAPSHOT_OLD` / `FM.SNAPSHOT_STALE` in ui/table/Layout.lua, and
+  a tooltip on hover over the line that says what that age means for the prices; on the Watchlist its own status
+  line), then a gear
   left of the close X (1.75, FRV-249): a gold gear on Blizzard's grey square button, the X's size and height, over the
   window's edge like it; a click opens the Marketplace settings (`/fm options`; in combat a chat line says they cannot
   open then; with the window priority Above anything the window closes first, since it would cover them), its tooltip
@@ -912,7 +947,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   "Watchlist (5, 2 met)", "Favorites (12)", "Ignored (3)"; `FM.ItemsListLabel`, `settings.tableItemsList`, account-wide
   like the tab shown). Each keeps everything it had as a tab: its columns, default sort, row tooltips, right-click
   actions, its own search text and sort, Favorites' and Ignored's Gear view and the flip picks you hid, the
-  Watchlist's status line and footer. The old tab tooltips are the entries' tooltips (with Shift, as a dropdown's).
+  Watchlist's status line and footer. The old tab tooltips are the entries' tooltips (with Shift, as a dropdown's),
+  and since 1.98 (FRV-27) the Items tab's own tooltip names the list shown in a grey line (`FM.DatabaseTabTip`).
   Whatever opened one of them opens Items with that list: `/fm watchlist`, the chat line's "Watchlist" link, a saved
   tab of before 1.89. The sections below describe each list.
 * **Favorites** = one row per favorite: its best use among Craft / Flip (its Vendor flips too) / Learn (highest PPG),
@@ -935,9 +971,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   (`KeptRows`): its tooltip (a "Price watch" section first: the watch, its state, the price, when and from where it
   was checked, what Changes by counts from), click, Shift+click, Alt+click and the menu act on its best use, the menu
   with **Edit price watch...**. The status line in the title bar: "checked 4 min ago (deep scan)", "(search)", or
-  "checked 50 min ago (feed)  ·  /reload reads the feed again"; the footer "5 watched  ·  2 met  ·  right-click any
-  row on any tab > Watch item price..." (the range first when the list is longer than the window); an empty list
-  says how to add the first. A watch saved, paused, removed or checked shows at once. `/fm watchlist` and the chat
+  "checked 50 min ago (feed)  ·  /reload reads the feed again"; the footer "5 watched  ·  2 met" (the range first
+  when the list is longer than the window; "right-click any row on any tab > Watch item price..." after it until 1.97,
+  that sentence is the Items tab's tooltip now, FRV-27); an empty list says how to add the first. A watch saved, paused, removed or checked shows at once. `/fm watchlist` and the chat
   line's "Watchlist" link open Items with it.
 * **Ignored** (1.30, FRV-83; `settings.excluded`; a tab until 1.88) = the same table as Favorites for every item you ignored
   (`KeptRows` in ui/table/Rows.lua makes both), a grey "(ignored)" after each name; its entry in Items' dropdown counts them
@@ -1003,7 +1039,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   plans; when they cover the pick, it stays as a **Stock** pick (Invest 0, "list your 18 at 1g for 8h", profit
   against what one more unit would cost now). What an earlier pick of the plan uses as material is no longer yours
   to list, and a later pick's material line names it (1.35, FRV-98), so its number does not read as all you hold:
-  "30 from your bank (of your 150, pick #1 uses 120)", "none of your 100 (pick #1 uses 100)". No other "list your
+  "your 30 (bank; of your 150, pick #1 uses 120)", "none of your 100 (pick #1 uses 100)". No other "list your
   stock" rows (1.9). Your stock = bags and bank slot by slot (`FM.Owned`): what you wear isn't counted, soulbound
   units are used for crafting but never listed (bank: the slots seen while it was open, else the bind type).
   * Your mail is stock too (1.90, FRV-309, `FM.InMail` in `trade/Sources.lua`): what waits in the logged-in
@@ -1021,7 +1057,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     after those the picks before it use (1.96, FRV-337: with 50 Heavy Leather in your bags and 90 in your mail, pick
     #1 uses the 50 and pick #2 takes its 90 from the mailbox; until 1.95 pick #2 read "use 90 Heavy Leather from your
     bags and mailbox", the material line and the note of a pick out of scope the same); the tooltip's material
-    line names the mailbox on its own ("126 from your bags, 90 in your mailbox"), and "You hold" says where the pick's
+    line names the mailbox on its own ("your 126, from the mailbox 90"), and "You hold" says where the pick's
     own units are ("5 in your mailbox"). A change of your mail (a look that finds other mail, a purchase on its way) is
     a change of what you hold (`FM.stockVersion`, below), seen at the next look at your bags or mailbox; your pools
     ("you paid", FRV-88) still follow your bags and bank only. The sniper's trace (FRV-143) and the buy step's
@@ -1484,7 +1520,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     ladder (Barbaric Bracers: 30 Cured Heavy Hide up to 17s 66c next to a craft price of 14s 77c), or crafted every
     unit while its materials got dearer. The table keeps the craft of a material it prices as bought
     (`craftAlt`, with its seconds per craft `secs`) or why there is none (`noCraft`). The pick's material line shows
-    the split ("AH 10 up to 13s 00c (crafting costs 14s 77c each), craft 20 (buying 20% dearer)") and, for a
+    the split ("buy 10 up to 13s 00c, craft 20", with the reasons as grey lines under it: "bought: crafting costs 14s 77c each",
+    "crafted: buying 20% dearer") and, for a
     craftable material it buys, why: what crafting those units would cost (and when buying is dearer, by how much
     and the time it saves: ", buying 4% dearer, saves 3s per unit"), "no Heavy Hide left to craft it", "recipe not
     learned", "no price for ..."; for the units it crafts how much dearer buying them would be (the newest crafted
@@ -1633,7 +1670,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   limited stock and where it is are in the row tooltip (what to buy where, Gold needed, Where, Vendor price, the
   place, List at, Usual price, Sells, Expected profit, Worst case, Profit per unit, Min. price, Why: how the units
   were sized, Market), and right-click keeps **Track <NPC>**. The Vendor tab's rules come along: only items that
-  circulated in the last 3 days, sold at most at the usual price (the footer says so), Hide outliers hides one
+  circulated in the last 3 days, sold at most at the usual price (the Flip tab's tooltip says so; its footer until
+  1.97), Hide outliers hides one
   listed at 10 times its vendor price or more. Favorites and the Watchlist take a Vendor flip as an item's best use
   like any other Flip row. Until 1.88 the Vendor tab's columns were Item, PPG, Vendor price, List at, On AH, C/8h,
   C/24h and Vendor (the NPC and zone, "limited n" in orange first)
@@ -1662,7 +1700,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     in trade/Calc.lua: a copy with that offer, its Vendor price, profit, PPG and Min. price worked out again, at least
     10c of profit, or no row; its units again with that vendor's limited stock); its Buy, row tooltip ("The cheapest
     of its vendors in Darnassus (1 of 3 vendors that sell it are there).") and Track use that vendor; the footer says
-    where ("Vendor flips in Darnassus: ..."). The AH flips are never filtered by place. While "Exclude vendor flips"
+    where ("vendors in Darnassus"; "Vendor flips in Darnassus: ..." until 1.97). The AH flips are never filtered by place. While "Exclude vendor flips"
     is checked in Flip's row, both are greyed out and disabled, their tooltip says why. The Vendor flips are made once
     per pass and place (`trade.vendorFlips`)
   * Picks: vendor flips only (Type Vendor): a vendor flip plans from the cheapest vendor in the place, its step names
@@ -1683,9 +1721,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   later data (FRV-139). Three strategies, tried in this order; rising prices and buying out a thin market above the
   usual price lost money in every variant of the backtest and are not built. Next to these AH flips the tab lists the
   **Vendor flips** (1.89, FRV-327, above), and its filter row has **Exclude dip flips**, **Exclude vendor flips** and
-  **Exclude AH flips** (no Filters button: Flip has nothing else to filter), the footer says what they hide ("1-20 of
-  48  ·  AH flips hidden  ·  Vendor flips: only items that circulated in the last 3 days, sold at most at the usual
-  price"). **A flip never leaves cheap units of others under its list price when buying them all is affordable and
+  **Exclude AH flips** (no Filters button: Flip has nothing else to filter), the footer says what they hide and where
+  the Vendor flips' vendors are ("1-20 of 48  ·  AH flips hidden  ·  vendors in Darnassus"; what the three strategies
+  and the Vendor flips are is the Flip tab's tooltip since 1.98, FRV-27). **A flip never leaves cheap units of others under its list price when buying them all is affordable and
   pays**:
   * **Underpriced**: cheap listings of others under a wall (the first price above them where max(3, 10% of the units
     listed) units of others wait, at least 85% of the usual price). Buy the k cheapest price levels in full and list
@@ -1818,7 +1856,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     83%, +18% (the ordinary Dip; a shallow one has its own line, 85%, +12%, 80%, +11%; a thin market's Buy-out "21
     buy-outs, +206% by the strict count, every one with a gain"), the market
   * **Dip rows are hidden while Exclude dip flips is checked** (1.74, FRV-259, the default; in Flip's filter row since
-    1.89, in its Filters dialog until then; the footer says "flips that wait for the price hidden"): only the flips that wait for the price; a Buy-out lists now
+    1.89, in its Filters dialog until then; the footer says "dip flips hidden"): only the flips that wait for the price; a Buy-out lists now
     and stays (FRV-279). Uncheck it to see all three strategies
   * **Old prices**: the cheap units of an Underpriced row were gone within the hour in 86% of the backtest's rows, a
     Dip's buy was still there in 52%. A row whose prices are 15 minutes old (Underpriced, Buy-out) or an hour (Dip), counted from
@@ -1872,7 +1910,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     never (`FM.FarmRankListed`), and a name left out so gets no skin row either; a skin row of ForeverArtisan's log,
     which knows names only, keeps the same rule when the farm log knows the mob's NPC ID. An elite row's pace is 25 kills an
     hour until the farm log holds 30 minutes of your elite kills, then yours (`FM.FarmPace`). A change computes the
-    pass again; the footer names the range in use ("mobs 45-62 and elites") and both paces. **Dungeons**
+    pass again; the footer names the range in use ("mobs 45-62 and elites") and both paces, "(yours)" or "(default)"
+    (1.98, FRV-27; the Farm tab's tooltip says when your own pace counts). **Dungeons**
     (`farmDungeons`, 1.93, FRV-303), below
   * Market depth (1.86, FRV-297, `FM.FarmDepthValue`): a row's AH goods count at the AH price only for a quarter of
     the item's buyers per day (`FM.Buyers`, as Picks and the flip rule read them), the rest of what one 2 hour session
@@ -2123,13 +2162,15 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   button straight after Ctrl+click (inferred from the side tab result)
 * Row tooltips are about 340 px wide in every tab (1.49, FRV-195, the maintainer's "max-width": in 1.48 a pick's
   tooltip ran across half the screen): every line of a row's tooltip wraps (the "label: value" lines, the drops of a
-  Farm row, the click hints; the item's name, the headings and since 1.93 the material lines stay one line), and the tooltip's
+  Farm row, the click hints; the item's name, the headings and since 1.94 the material lines stay one line), and the tooltip's
   minimum width is `FM.ROW_TIP_WIDTH`, so they wrap at it (`FM.RowTipWidth`: `SetMinimumWidth`, set back to 0 when the
   tooltip hides, a hook on its `OnHide`, so the bags' and Blizzard's tooltips keep their own width). A sticky window
-  (Alt+click) has the same width. The material lines of 1.93 (FRV-68) keep their columns instead of wrapping: the
-  tooltip grows to the widest of them, a sticky window too (up to 720 px). Not yet verified in game
-* One layout for a craft's row tooltip (1.93, FRV-68, ui/RowTips.lua): a craft hovered on Craft, Learn, Favorites, the
-  Watchlist or Items and the same craft as a pick on Picks show the same sections in this order, with the same names
+  (Alt+click) has the same width. The material lines of 1.94 (FRV-68) keep their columns instead of wrapping: the
+  tooltip grows to the widest of them, a sticky window too (up to 720 px). A pick's plan cell that would make its line
+  wider than 720 px goes on in lines of its own that start at the plan column (1.98, FRV-343; a sticky window cut it
+  with "..." before). Not yet verified in game
+* One layout for a craft's row tooltip (1.94, FRV-68, ui/RowTips.lua): a craft hovered on Craft, Learn or the Items tab's
+  Watchlist, Favorites and Ignored lists (its list of every item keeps its own tooltip) and the same craft as a pick on Picks show the same sections in this order, with the same names
   and numbers: the recipe line (with the specialization, reputation and skill-up lines), **Learn it** (a recipe still
   to learn: Craft lists every way, a pick the way its plan takes), on Picks the plan (**One listing**: Make, You hold,
   Gold needed, Deposit, Expected profit, Worst case per item, Stops there; **Why wait** for a wait), **Materials per
@@ -2140,7 +2181,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   - Each material line has four columns, each starting at one position on every line: the item with its icon ("8x
     Cured Thick Hide"), the price of one unit (right-aligned), where it comes from ("AH", "vendor", "last seen"; a
     material you can craft: its AH price and "(craft price 14s 77c)", the cheaper green) and on Picks what the plan
-    does ("your 14 (bags and bank)", "from the mailbox 90", "buy 112 up to 2s 29c", "buy 84 at 45c", "craft 28", what
+    does ("your 14 (bags and bank)", "from the mailbox 90", "from Bankalt 20", "buy 112 up to 2s 29c", "buy 84 at 45c", "craft 28", what
     an earlier pick takes: "your 30 (bank; of your 150, pick #1 uses 120)"). A material that is crafted lists its own
     materials under it, indented and counted for all its units ("6x Salt" for 2 that need 3 each); the reasons are grey
     lines under a line. The columns are measured in the tooltip's font and padded with a transparent texture

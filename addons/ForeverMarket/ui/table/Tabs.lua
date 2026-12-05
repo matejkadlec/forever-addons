@@ -598,5 +598,57 @@ function FM.SetTableTabFont(id)
 end
 FM.TableTabStrip, FM.TableTabs = TAB_STRIP, TABS -- for the tests (the stubs cannot build the window)
 
+-- What each tab is and how its numbers are worked out, on hover over its tab button (FRV-27: these sentences were the
+-- footer's until 1.97, which now says only what it shows). Items and Auctions have their own (ui/Database.lua
+-- FM.DatabaseTabTip with the list it shows, ui/Auctions.lua FM.AuctionsTabTip)
+local TAB_TIPS = {
+    picks = function()
+        return { "What to do now: the picks your gold and budget buy, one 8h listing each, ranked by the profit they expect per gold they need; under them the good ones out of the plan's scope.",
+            "# = a day's profit, Expected = one listing of all of it. Hover a pick for why it is one and what it takes." }
+    end,
+    latest = function()
+        return { "Every recipe of your professions (read from ForeverArtisan) with what its craft earns.",
+            string_format("Materials priced for %d crafts, 5%% AH cut; Max mat buy keeps 10%% profit; PPH = profit per craft / (cast time + 0.5s).", FM.TRADE and FM.TRADE.BATCH or 5) }
+    end,
+    flips = function()
+        return { "Items to buy and list again for more.",
+            "Underpriced, Buy-out: bought and relisted now under what stays. Dip: bought in a dip, listed once the price is back.",
+            "Vendor flips: bought from a vendor, only items that circulated in the last 3 days, sold at most at the usual price." }
+    end,
+    sell = function()
+        return { "What your bags hold that can go to the AH, with its price to list at: 1c under the cheapest of others, never under your own.",
+            "Select a row to post it with the bar under the list." }
+    end,
+    learn = function()
+        return { "Every recipe you can still learn, with what it costs, after how many crafts it pays back and where to get it; a green arrow marks those the picks would take once you can learn them.",
+            "Is profitable lists only the recipes whose craft earns. 7 days = usual prices." }
+    end,
+    farm = function()
+        return { "Mobs to farm, ranked by gold per hour from their drops and skins.",
+            "Kills/h: your own pace once you have farmed 30 minutes, the default until then." }
+    end,
+    upgrades = function()
+        return { "Gear on the AH that beats what you wear, scored by Pawn for your spec, at its cheapest listing of the latest deep scan.",
+            "Upgrade unchecked lists the gear that is no upgrade too." }
+    end,
+    perf = function()
+        return { "A graph of your AH result: sales after the cut, less what the sold units cost you and lost deposits." }
+    end,
+}
+
+-- A tab button's tooltip (on hover, FRV-186): its name and what it is
+local function TabTip(owner)
+    local id = owner and owner.tabId
+    if id == "database" and FM.DatabaseTabTip then return FM.DatabaseTabTip(owner) end
+    if id == "auctions" and FM.AuctionsTabTip then return FM.AuctionsTabTip(owner) end
+    local lines = TAB_TIPS[id] and TAB_TIPS[id]()
+    if not lines then return end
+    GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+    GameTooltip:AddLine(TAB_BY_ID[id] and TAB_BY_ID[id].label or tostring(id))
+    for _, line in ipairs(lines) do GameTooltip:AddLine(line, 1, 1, 1, true) end
+    GameTooltip:Show()
+end
+FM.TableTabTipLines = function(id) return TAB_TIPS[id] and TAB_TIPS[id]() or nil end -- for the tests
+
 -- Handed on to the files after this one
-T.TABS, T.TAB_STRIP, T.TAB_BY_ID = TABS, TAB_STRIP, TAB_BY_ID
+T.TABS, T.TAB_STRIP, T.TAB_BY_ID, T.TabTip = TABS, TAB_STRIP, TAB_BY_ID, TabTip

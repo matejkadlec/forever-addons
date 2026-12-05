@@ -636,7 +636,7 @@ local hoverTip = {} -- the row whose hover tooltip shows: { button, row, hints }
 -- A row's hover tooltip: the item's own (Pawn adds its lines to it), the tab's lines, the hints (a function that adds
 -- them); while Shift is held the worn item next to it (Blizzard's GameTooltip_ShowCompareItem)
 function FM.UpgradeRowTooltip(button, row, hints)
-    GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
+    GameTooltip:SetOwner(button, "ANCHOR_CURSOR_RIGHT", 16, 0) -- next to the pointer, as every row tooltip (FRV-27)
     local linked = false
     if type(row.link) == "string" and GameTooltip.SetHyperlink then
         linked = pcall(GameTooltip.SetHyperlink, GameTooltip, row.link)
@@ -702,11 +702,10 @@ function FM.UpgradesStaleText()
     return ORANGE .. "Listings from a snapshot " .. Age(age) .. " old: some are sold by now. A deep scan at the Auction House brings fresh ones.|r"
 end
 
--- The footer's note after "1-20 of 214 upgrades": the scale, shorter for a line that would not fit
-function FM.UpgradesFooterNote(short)
+-- The footer's note after "1-20 of 214 upgrades": the scale (never cut short, FRV-27)
+function FM.UpgradesFooterNote()
     local scale = ScaleText()
     if not scale then return "" end
-    if short then return "  ·  " .. scale .. " (Pawn)" end
     return "  ·  scored with Pawn's scale " .. scale
 end
 
@@ -1178,7 +1177,7 @@ function FM.GearViewEmptyText(tabId)
 end
 
 -- The footer's note after "1-4 of 4" (rows = the rows shown): "  ·  3 gear items  ·  scored with Pawn's scale ..."
-function FM.GearViewFooter(rows, short)
+function FM.GearViewFooter(rows)
     local seen, n = {}, 0
     for _, row in ipairs(rows or {}) do
         if row.key and not seen[row.key] then
@@ -1186,7 +1185,7 @@ function FM.GearViewFooter(rows, short)
             n = n + 1
         end
     end
-    return string_format("  ·  %s gear item%s", FM.FormatCount(n), n == 1 and "" or "s") .. FM.UpgradesFooterNote(short)
+    return string_format("  ·  %s gear item%s", FM.FormatCount(n), n == 1 and "" or "s") .. FM.UpgradesFooterNote()
 end
 
 -- The dropdown (ui/table/Frame.lua CreateTable calls it once, after Refresh): f.viewDropdown; a choice calls

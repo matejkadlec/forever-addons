@@ -128,17 +128,17 @@ H.test("vendor flips: the Flip tab's filters, place, Buy cell, outlier rule and 
     local f = FM.FilterSet("flips")
     f.noVendor = true
     H.same(Keys(FM.TableRowsOf("flips", "")), { "900:under" }, "Exclude vendor flips")
-    H.eq(Plain(FM.TableFooterText(1, false, "flips")):find("vendor flips hidden", 1, true) ~= nil, true, "the footer says so")
+    H.eq(Plain(FM.TableFooterText(1, "flips")):find("vendor flips hidden", 1, true) ~= nil, true, "the footer says so")
     f.noVendor, f.noFlip = false, true
     H.same(Keys(FM.TableRowsOf("flips", "")), { "500:vendor", "501:vendor" }, "Exclude AH flips")
-    local footer = Plain(FM.TableFooterText(2, false, "flips"))
+    local footer = Plain(FM.TableFooterText(2, "flips"))
     H.eq(footer:find("AH flips hidden", 1, true) ~= nil, true, "the footer: AH flips hidden")
-    H.eq(footer:find("Vendor flips: only items that circulated in the last 3 days", 1, true) ~= nil, true, "the Vendor flips' note")
+    H.eq(footer:find("circulated", 1, true), nil, "what the Vendor flips are is the tab's tooltip, not the footer (FRV-27)")
     FM.SetPlace("flips", 1414, 1457)
     H.same(FM.GetSettings().tablePlace.vendor, { c = 1414, z = 1457 }, "Flip's place saved under the Vendor tab's key")
     local rows = FM.TableRowsOf("flips", "")
     H.same({ rows[1].offer, rows[1].units }, { DARNASSUS, 4 }, "the Vendor flips at the vendor there")
-    H.eq(Plain(FM.TableFooterText(2, false, "flips")):find("Vendor flips in Darnassus:", 1, true) ~= nil, true, "the footer names it")
+    H.eq(Plain(FM.TableFooterText(2, "flips")):find("vendors in Darnassus", 1, true) ~= nil, true, "the footer names it")
     local buy
     for _, col in ipairs(tab.columns) do
         if col.title == "Buy" then buy = col end

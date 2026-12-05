@@ -120,7 +120,6 @@ local function PlaceChange(c, z)
     local now = FM.PlaceOf(tabId)
     if now.c == c and now.z == z then return end -- the entry already chosen: nothing changed, a locked plan stays
     FM.SetPlace(tabId, c, z)
-    view.offset = 0
     if tabId == "picks" then FM.PlanPicks() end
     FM.RefreshTable()
 end

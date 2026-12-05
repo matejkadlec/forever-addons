@@ -11,6 +11,10 @@
 --     the line above ("6x" for 2 crafts that need 3 each, "0.5x" for one of a recipe that makes 2)
 --   * on Picks the plan column says what the plan does: "your 14 (bags and bank)", "from the mailbox 90", "buy 112 up
 --     to 2s 29c", "buy 84 at 45c", "craft 28", what an earlier pick takes of yours; the reasons go under the line
+--   * a plan cell that would make its line wider than FM.TIP_FIT_MAX goes on in lines that start at the plan column,
+--     the line before ending with ",", every line within FM.TIP_FIT_MAX and nothing of the cell left out (FRV-343)
+--   * Sell's "usual price" names the AH's price it was capped from (a craft's capped, a vendor row's ahSell) and
+--     leaves "(cheapest now ...)" out when neither is known, never "-" (FRV-343)
 -- How wide the client draws each text, and that the columns look aligned there, is the in-game test's job.
 
 local H = require("harness")
@@ -85,6 +89,31 @@ local function MaterialLines(tt)
         if line.fit then out[#out + 1] = line end
     end
     return out
+end
+
+-- The plan cell of each material line of a Picks tooltip, its lines joined again: a line of one cell goes on the plan
+-- of the line before. Checks that every material line has its four cells, every plan line starts at one position
+-- and none is wider than FM.TIP_FIT_MAX; returns the plans, the number of lines that went on, the plan column's x and
+-- the plan lines themselves
+local function Plans(FM, tt)
+    local plans, more, planAt, planLines = {}, 0, nil, {}
+    for i, line in ipairs(MaterialLines(tt)) do
+        H.eq(line.wrap, false, "line " .. i .. " does not wrap")
+        local cells = Cells(FM, line.text)
+        local last = cells[#cells]
+        H.eq(last.x + last.w <= FM.TIP_FIT_MAX, true, "line " .. i .. " within FM.TIP_FIT_MAX")
+        planLines[#planLines + 1] = last.text
+        if #cells == 1 then
+            more = more + 1
+            plans[#plans] = plans[#plans] .. " " .. cells[1].text
+        else
+            H.eq(#cells, 4, "line " .. i .. ": name, price, source, plan")
+            plans[#plans + 1] = cells[4].text
+        end
+        planAt = planAt or last.x
+        H.eq(last.x, planAt, "line " .. i .. ": the plan starts where the others' do")
+    end
+    return plans, more, planAt, planLines
 end
 
 H.test("row tooltips: the material lines' columns start at one position on every line", function()
@@ -170,16 +199,7 @@ H.test("row tooltips: on Picks the plan column says what the plan does, the reas
     local tt = Recorder()
     FM.TipMaterials(tt, row, pick)
     H.eq(Uncolored(tt.lines[2].text), "Materials per craft (for 15 crafts)", "the pick's header: its crafts")
-    local lines = MaterialLines(tt)
-    local planAt
-    local plans = {}
-    for i, line in ipairs(lines) do
-        local cells = Cells(FM, line.text)
-        H.eq(#cells, 4, "line " .. i .. ": name, price, source, plan")
-        planAt = planAt or cells[4].x
-        H.eq(cells[4].x, planAt, "line " .. i .. ": the plan starts where the others' do")
-        plans[i] = cells[4].text
-    end
+    local plans = Plans(FM, tt)
     local M = function(c) return Uncolored(FM.MoneyShort(c)) end
     H.eq(plans[1], "your 14 (bags and bank), from the mailbox 6, buy 8 up to " .. M(1700) .. ", craft 2", "where yours come from, then buy and craft")
     H.eq(plans[2], "buy 2 up to " .. M(1342), "the AH's")
@@ -196,15 +216,66 @@ H.test("row tooltips: on Picks the plan column says what the plan does, the reas
     pick.mats["913"] = { own = 100, taken = { { rank = 1, n = 100 } }, ah = 20, top = 520 }
     tt = Recorder()
     FM.TipMaterials(tt, row, pick)
-    H.eq(Cells(FM, MaterialLines(tt)[4].text)[4].text, "none of your 100 (pick #1 uses 100), buy 20 up to " .. M(520),
-        "where yours went")
+    H.eq(Plans(FM, tt)[4], "none of your 100 (pick #1 uses 100), buy 20 up to " .. M(520), "where yours went")
     -- units on your other characters, by their names (FRV-11); an earlier pick's share goes with the last of yours
     pick.mats["913"] = { stock = 9, where = "bags", mail = 4, chars = 25, charNames = "Bankalt and Miner", own = 158,
         taken = { { rank = 2, n = 120 } }, ah = 3, top = 520 }
     tt = Recorder()
     FM.TipMaterials(tt, row, pick)
-    H.eq(Cells(FM, MaterialLines(tt)[4].text)[4].text, "your 9, from the mailbox 4, from Bankalt and Miner 25 (of your 158, pick #2 uses 120), buy 3 up to "
+    H.eq(Plans(FM, tt)[4], "your 9, from the mailbox 4, from Bankalt and Miner 25 (of your 158, pick #2 uses 120), buy 3 up to "
         .. M(520), "yours, your mail, then your other characters")
+end)
+
+H.test("row tooltips: a long plan cell goes on at the plan column, every line within the limit, nothing left out", function()
+    local FM = Load()
+    local row = CraftRow()
+    local M = function(c) return Uncolored(FM.MoneyShort(c)) end
+    -- short cells: one line each
+    local pick = { key = "800", kind = "craft", row = row, matRuns = 5, mats = { ["910"] = { craft = 10 },
+        ["911"] = { ah = 10, top = 1342 }, ["912"] = { vendor = 30, vendorUnit = 45 }, ["913"] = { ah = 5, top = 500 } } }
+    local tt = Recorder()
+    FM.TipMaterials(tt, row, pick)
+    local _, more, planAt = Plans(FM, tt)
+    H.eq(more, 0, "short plans stay on their line")
+    H.eq(#MaterialLines(tt), 4, "one line per material")
+    -- an earlier pick's share, your mail, your other characters, the AH and a vendor: far past the limit
+    pick.mats["913"] = { stock = 9, where = "bags and bank", mail = 4, chars = 25, charNames = "Bankalt and Miner",
+        own = 158, taken = { { rank = 2, n = 120 } }, ah = 3, top = 520, vendor = 2, vendorUnit = 600 }
+    tt = Recorder()
+    FM.TipMaterials(tt, row, pick)
+    local full = "your 9 (bags and bank), from the mailbox 4, from Bankalt and Miner 25 (of your 158, pick #2 uses 120), buy 3 up to "
+        .. M(520) .. ", buy 2 at " .. M(600) .. " from a vendor"
+    H.eq(planAt + FM.TipTextWidth(full) > FM.TIP_FIT_MAX, true, "the cell would pass the limit on one line")
+    local long, more2, planAt2, planLines = Plans(FM, tt)
+    H.eq(more2, 3, "it goes on in lines of its own")
+    H.eq(long[4], full, "the whole cell, in order")
+    H.eq(planAt2, planAt, "the plan column stays where it was")
+    -- room for the plan: 720 - its column; as many whole parts as fit, a part too wide alone between its words, a price
+    -- never cut
+    H.same({ planLines[4], planLines[5], planLines[6], planLines[7] }, { "your 9 (bags and bank), from the mailbox 4,",
+        "from Bankalt and Miner 25 (of your 158, pick #2", "uses 120), buy 3 up to " .. M(520) .. ",",
+        "buy 2 at " .. M(600) .. " from a vendor" }, "whole parts first, a too wide one between its words")
+    H.eq(#planLines, 7, "three lines go on")
+    local lines = MaterialLines(tt)
+    local first = Cells(FM, lines[4].text)
+    -- the name, price and source columns of the other lines did not move
+    local srcAt = Cells(FM, lines[1].text)[3].x
+    H.eq(first[3].x, srcAt, "the source column at one position")
+end)
+
+H.test("row tooltips: Sell's usual price names the AH price it was capped from, or none, never \"-\"", function()
+    local FM = Load()
+    local M = function(c) return Uncolored(FM.MoneyShort(c)) end
+    -- a craft capped at its usual price (trade/Calc.lua CapSell: row.capped)
+    H.eq(Uncolored(FM.TipSellText({ sell = 900, sellSrc = "usual", capped = 1200 })),
+        M(900) .. "  usual price (cheapest now " .. M(1200) .. ")", "a craft: the AH's price before the cap")
+    -- a vendor row capped at its usual price (the vendor resell pick, a Vendor flip: row.ahSell)
+    H.eq(Uncolored(FM.TipSellText({ sell = 900, sellSrc = "usual", ahSell = 1500, vendorUnit = 500 })),
+        M(900) .. "  usual price (cheapest now " .. M(1500) .. ")", "a vendor row: the AH's price before the cap")
+    -- none known: no "(cheapest now ...)"
+    local none = Uncolored(FM.TipSellText({ sell = 900, sellSrc = "usual" }))
+    H.eq(none, M(900) .. "  usual price", "no AH price known: the usual price alone")
+    H.eq(none:find("-", 1, true), nil, "never \"-\"")
 end)
 
 -- The headers of a recorded tooltip in order

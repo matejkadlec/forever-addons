@@ -84,8 +84,8 @@ H.test("watchlist: its cells, its entry in Items' dropdown, footer and status li
     FM.GetSettings().favorites = { [LEATHER] = true, [CLOTH] = true, [HAT] = true }
     H.eq(FM.ItemsListLabel("favs"), "Favorites (2)", "the ignored hat left out")
     H.eq(FM.ItemsListLabel("all"), "All items", "All items has no count")
-    H.eq(Plain(FM.TableFooterText(2, false, "watch")),
-        "2 watched  ·  0 met  ·  right-click any row on any tab > Watch item price...  ·  hold Shift over the search box and the dropdown for their tips",
+    H.eq(Plain(FM.TableFooterText(2, "watch")),
+        "2 watched  ·  0 met  ·  hold Shift over the search box and the dropdown for their tips",
         "the footer")
     H.eq(Plain(FM.WatchStatusText()), "checked just now (search)", "the status line")
     env.clock = env.clock + 50 * 60

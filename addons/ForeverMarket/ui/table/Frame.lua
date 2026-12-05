@@ -19,13 +19,14 @@ local LINE_Y, SUMMARY_Y, MAX_COLUMNS, H, GREY, view = T.LINE_Y, T.SUMMARY_Y, T.M
 local Money, P1g, Count, Name = T.Money, T.P1g, T.Count, T.Name
 local TABS, TAB_STRIP, TAB_BY_ID = T.TABS, T.TAB_STRIP, T.TAB_BY_ID
 local Settings, CurrentTab, SortBy, ProfFilter = T.Settings, T.CurrentTab, T.SortBy, T.ProfFilter
-local HINT_R, HINT_G, HINT_B, ShowRowTooltip = T.HINT_R, T.HINT_G, T.HINT_B, T.ShowRowTooltip
-local SearchFavorites, OnRowClick = T.SearchFavorites, T.OnRowClick
+local HINT_R, HINT_G, HINT_B, TabTip = T.HINT_R, T.HINT_G, T.HINT_B, T.TabTip
+local SearchFavorites = T.SearchFavorites
 local Text, Button, PlaceDropdowns = T.Text, T.Button, T.PlaceDropdowns
 local FlipStaleText, StatusText = T.FlipStaleText, T.StatusText
 local SHORT_TEXT, SHORT_TIP, ProfitTooltip, BudgetTooltip = T.SHORT_TEXT, T.SHORT_TIP, T.ProfitTooltip, T.BudgetTooltip
-local SincePlan, AmountApply = T.SincePlan, T.AmountApply
+local SincePlan = T.SincePlan
 local Render, SelectTab, Scroll = T.Render, T.SelectTab, T.Scroll
+local CreateList, ListForget = T.CreateList, T.ListForget
 
 local function CreateTable()
     local ok, f = pcall(CreateFrame, "Frame", FRAME_NAME, UIParent, "BasicFrameTemplateWithInset")
@@ -106,11 +107,29 @@ local function CreateTable()
     end, "hover")
     f.gear = gear
 
-    -- how old the market data is, left of the gear
+    -- how old the market data is, left of the gear: its age white, yellow from 2 hours, red from 8 (FRV-27,
+    -- ui/table/Layout.lua StatusText); on hover why the colors
     f.status = Text(f, "GameFontDisableSmall", "TOPRIGHT", -32, -9)
     f.status:ClearAllPoints()
     f.status:SetPoint("RIGHT", gear, "LEFT", -4, 0)
     f.status:SetJustifyH("RIGHT")
+    local statusZone = CreateFrame("Frame", nil, f)
+    statusZone:SetPoint("TOPLEFT", f.status, "TOPLEFT", -2, 3)
+    statusZone:SetPoint("BOTTOMRIGHT", f.status, "BOTTOMRIGHT", 2, -3)
+    statusZone:EnableMouse(true)
+    FM.TableTip(statusZone, function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        if CurrentTab().watch then
+            GameTooltip:AddLine("Watchlist")
+            GameTooltip:AddLine("When the watches were last checked against the prices, and from where: a deep scan, the feed or a search.", 1, 1, 1, true)
+        else
+            GameTooltip:AddLine("Latest snapshot")
+            GameTooltip:AddLine("How old the newest market data is: a deep scan at the Auction House or a Battle.net snapshot from the feed, whichever is newer.", 1, 1, 1, true)
+            GameTooltip:AddLine(string_format("Yellow from %d hours: cheap listings go within minutes, so some of what the tabs count on is sold by now.", FM.SNAPSHOT_OLD / 3600), 1, 0.82, 0, true)
+            GameTooltip:AddLine(string_format("Red from %d hours: even the shortest listings (8 hours) may have run out since, so the prices are a guess. A deep scan brings fresh ones.", FM.SNAPSHOT_STALE / 3600), 1, 0.33, 0.33, true)
+        end
+        GameTooltip:Show()
+    end, "hover") -- a text: on hover (FRV-186)
 
     -- Blizzard's tabs at the bottom edge (FRV-25; until 1.71 tinted panel buttons in a row under the title bar, the
     -- tab shown greyed out like a disabled button): the tab shown lit all the time in its group's color, as high as the
@@ -134,16 +153,16 @@ local function CreateTable()
             if PlaySound and SOUNDKIT then PlaySound(SOUNDKIT.IG_CHARACTER_INFO_TAB) end
             SelectTab(t.id)
         end)
+        -- what the tab is and how its numbers are worked out (FRV-27: the footer's sentences until 1.97; Items with the
+        -- list it shows, FRV-77, FRV-328; Auctions, FRV-136), also over the selected (disabled) tab (the template keeps
+        -- motion scripts on)
+        FM.TableTip(b, TabTip, "hover")
         f.tabs[t.id] = b
     end
     if PanelTemplates_SetNumTabs then PanelTemplates_SetNumTabs(f, #f.Tabs) end
     -- only the tabs Settings > Tabs and the AH leave shown (FRV-330), at the tab size and font in use (FRV-332); its
     -- layout also sets the window's clamp to the screen, which holds the tabs too (TAB_STRIP.Apply: hang at the scale)
     TAB_STRIP.Refresh(f)
-    -- what Items is (FRV-77, FRV-328) and what Auctions lists (FRV-136), also over the selected (disabled) tab (the
-    -- template keeps motion scripts on)
-    if FM.DatabaseTabTip then FM.TableTip(f.tabs.database, FM.DatabaseTabTip, "hover") end
-    if FM.AuctionsTabTip then FM.TableTip(f.tabs.auctions, FM.AuctionsTabTip, "hover") end
 
     -- filter row: Blizzard's search box (FRV-26: magnifier, "Search" until you type, its clear button; its own scripts
     -- stay, ours are hooked). Its text belongs to the tab it was typed on (view.search; Render shows the tab's own)
@@ -158,7 +177,7 @@ local function CreateTable()
         if text == (view.search[key] or "") then return end -- Render showing the tab's own text
         view.search[key] = text ~= "" and text or nil
         if key == "database" then view.found = nil end -- typed: the item a Ctrl+Alt+click found is no longer lit
-        view.offset = 0
+        ListForget(shown.id) -- the tab's rows from their top (FRV-27)
         FM.RefreshTable()
     end)
     FM.TableTipHook(search, function(self)
@@ -256,7 +275,6 @@ local function CreateTable()
         end)
     end
     local function Replan()
-        view.offset = 0
         FM.PlanPicks() -- the picks plan again
         FM.RefreshTable()
     end
@@ -423,7 +441,6 @@ local function CreateTable()
             local function SetSelected(short)
                 if (ProfFilter() or false) == (short or false) then return end
                 Settings().tableProf = short or nil
-                view.offset = 0
                 FM.PlanPicks() -- the picks plan again: crafts and recipes of that profession only
                 FM.RefreshTable()
             end
@@ -616,127 +633,9 @@ local function CreateTable()
     f.autoRefresh:Hide()
     f.autoRefresh.label:Hide()
 
-    -- rows
-    f.rows = {}
-    for i = 1, ROWS do
-        local b = CreateFrame("Button", nil, f)
-        b:SetSize(W - 28, ROW_H)
-        b:SetPoint("TOPLEFT", f, "TOPLEFT", 14, TOP - (i - 1) * ROW_H)
-        b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-        b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-        if i % 2 == 0 then
-            local stripe = b:CreateTexture(nil, "BACKGROUND")
-            stripe:SetAllPoints()
-            stripe:SetColorTexture(1, 1, 1, 0.03)
-        end
-        -- a row's tint over the stripe (FRV-136), shown by Render for a row that has one
-        b.tint = b:CreateTexture(nil, "BACKGROUND", nil, 1)
-        b.tint:SetAllPoints()
-        b.tint:Hide()
-        b.icon = b:CreateTexture(nil, "ARTWORK")
-        b.icon:SetSize(18, 18)
-        b.icon:SetPoint("LEFT", b, "LEFT", 1, 0)
-        b.wide = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        b.wide:SetPoint("LEFT", b, "LEFT", 24, 0)
-        b.wide:SetPoint("RIGHT", b, "RIGHT", -4, 0)
-        b.wide:SetJustifyH("LEFT")
-        b.wide:SetWordWrap(false)
-        b.wide:Hide()
-        b.cells = {}
-        for c = 1, MAX_COLUMNS do
-            local cell = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-            cell:SetWordWrap(false)
-            b.cells[c] = cell
-        end
-        FM.TableTip(b, ShowRowTooltip, "hover") -- a row: on hover (FRV-186), its Amount input below only with Shift
-        b:SetScript("OnClick", OnRowClick)
-        -- a running auction's ban icon (FRV-51, ui/AuctionsCancel.lua), shown by Render on the Auctions tab
-        if FM.AuctionsCreateRowButton then FM.AuctionsCreateRowButton(b) end
-        b:EnableMouseWheel(true)
-        b:SetScript("OnMouseWheel", function(_, delta) Scroll(delta) end)
-        -- the Amount input of a pick (FRV-154): the budget row's number box, right-aligned, shown by Render on the
-        -- picks whose amount can be set. It takes its own clicks (the row's click, Shift+click and Ctrl+click stay
-        -- with the rest of the row); the wheel over it still scrolls the list
-        local amount = FM.NumberBox(b, 5)
-        amount:SetSize(52, 18)
-        amount:SetJustifyH("RIGHT")
-        amount:SetTextInsets(0, 4, 0, 0)
-        amount:SetPoint("RIGHT", b, "LEFT", 0, 0)
-        amount:Hide()
-        amount:HookScript("OnEditFocusGained", function(self)
-            self.editing = true
-            self.key = self.pick and self.pick.key
-            self:HighlightText()
-        end)
-        amount:HookScript("OnEditFocusLost", function(self)
-            self.editing = nil
-            self:HighlightText(0, 0)
-            AmountApply(self)
-        end)
-        amount:SetScript("OnEscapePressed", function(self)
-            self.restore = true
-            self:ClearFocus()
-        end)
-        amount:EnableMouseWheel(true)
-        amount:SetScript("OnMouseWheel", function(_, delta) Scroll(delta) end)
-        FM.TableTip(amount, function(self)
-            local pick = self.pick
-            if not pick then return end
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:AddLine("Amount")
-            local shown, how = FM.AmountShown(pick)
-            if pick.amountSet and pick.amountNote then
-                -- fewer than your number (FRV-187): the full reason, in red like the number
-                GameTooltip:AddLine(string_format("Set by you: %s. %s.", Count(pick.amountWant or shown), pick.amountWhy
-                    or ("Only " .. Count(pick.amount) .. " now: " .. tostring(pick.amountNote))), 1, 0.33, 0.33, true)
-            end
-            if how == "set" or (pick.amountSet and pick.amountNote) then
-                -- a set pick (FRV-188): the plan was made around it, new plans keep it while Keep edits is on
-                GameTooltip:AddLine("Set by you: the rest of the plan was made again around it"
-                    .. (FM.PicksLockManual() and ", and new plans keep it (Keep edits)." or ".")
-                    .. " Empty it and press Enter for the plan's own number, or right-click > Remove from Picks.", 0.4, 0.75, 1, true)
-            else
-                GameTooltip:AddLine("The plan's number. Type yours and press Enter: the pick takes it and the rest of the plan is made again around it.", 1, 1, 1, true)
-            end
-            GameTooltip:AddLine("Enter or click elsewhere to apply, Escape puts the old number back.", 0.6, 0.6, 0.6, true)
-            GameTooltip:Show()
-        end, "shift") -- an input: hovering it shows nothing, so the row's tooltip does not open over it (FRV-186)
-        b.amount = amount
-        -- the status of a pick (FRV-188): a warning sign or a red cross in the column after Expected, its words on
-        -- hover (an icon, no input: FRV-186). The game's own textures: the dialogs' alert, the ready check's cross (its
-        -- atlas; the loot roll's Pass where the client has none)
-        local status = CreateFrame("Frame", nil, b)
-        status:SetSize(16, 16)
-        status:EnableMouse(true)
-        status.warn = status:CreateTexture(nil, "OVERLAY")
-        status.warn:SetAllPoints()
-        status.warn:SetTexture("Interface\\DialogFrame\\UI-Dialog-Icon-AlertNew")
-        status.loss = status:CreateTexture(nil, "OVERLAY")
-        status.loss:SetAllPoints()
-        if C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("UI-LFG-DeclineMark") then
-            status.loss:SetAtlas("UI-LFG-DeclineMark")
-        else
-            status.loss:SetTexture("Interface\\Buttons\\UI-GroupLoot-Pass-Up")
-        end
-        status:Hide()
-        -- its clicks and the wheel are the row's: the icon only adds its words on hover (SetPropagateMouseClicks is
-        -- protected on this client)
-        status:SetScript("OnMouseUp", function(_, mouseButton) OnRowClick(b, mouseButton) end)
-        status:EnableMouseWheel(true)
-        status:SetScript("OnMouseWheel", function(_, delta) Scroll(delta) end)
-        FM.TableTip(status, function(self)
-            if not self.kind then return end
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            if self.kind == "loss" then
-                GameTooltip:AddLine("Is not profitable as of now.", 1, 0.33, 0.33, true)
-            else
-                GameTooltip:AddLine("Below your min. profit setting.", 1, 0.82, 0, true)
-            end
-            GameTooltip:Show()
-        end, "hover")
-        b.status = status
-        f.rows[i] = b
-    end
+    -- the rows: Blizzard's scroll list with its bar (FRV-27, ui/table/List.lua); the wheel anywhere over the window
+    -- scrolls it
+    CreateList(f)
     f:EnableMouseWheel(true)
     f:SetScript("OnMouseWheel", function(_, delta) Scroll(delta) end)
 

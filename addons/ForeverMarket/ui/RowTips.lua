@@ -1,17 +1,19 @@
 local _, FM = ...
 
--- The row tooltips' shared sections (1.93, FRV-68): a craft hovered on Craft, Learn, Favorites, the Watchlist or Items
--- and the same craft as a pick on Picks show the same sections in one order, with the same names and the same numbers:
--- the recipe, Learn it (each its own), on Picks the plan ("One listing"), Materials per craft, Result per craft, Sell,
--- Market; then Picks adds Room on the AH and Confidence, Craft its picks status (ui/table/Tooltips.lua). Flip's rows (its Vendor
--- flips too) use Sell and Market. Every builder writes into tt: GameTooltip on hover, the recorder of a sticky window
--- (ui/table/Tooltips.lua RowLines). A pick hands over data for its sections (trade/Picks.lua: { "s", id } in pick.reasons,
--- pick.mats, pick.matRuns, pick.demand), the numbers come from its Craft row (pick.row) as on Craft.
+-- The row tooltips' shared sections (1.94, FRV-68): a craft hovered on Craft, Learn or the Items tab's Watchlist,
+-- Favorites and Ignored lists (its list of every item keeps FM.DatabaseTooltipLines) and the same craft as a pick on
+-- Picks show the same sections in one order, with the same names and the same numbers: the recipe, Learn it (each its
+-- own), on Picks the plan ("One listing"), Materials per craft, Result per craft, Sell, Market; then Picks adds Room on
+-- the AH and Confidence, Craft its picks status (ui/table/Tooltips.lua). Flip's rows (its Vendor flips too) use Sell
+-- and Market. Every builder writes into tt: GameTooltip on hover, the recorder of a sticky window (ui/table/Tooltips.lua
+-- RowLines). A pick hands over data for its sections (trade/Picks.lua: { "s", id } in pick.reasons, pick.mats,
+-- pick.matRuns, pick.demand), the numbers come from its Craft row (pick.row) as on Craft.
 --
 -- The material lines are columns: "{n}x item", the unit price (right-aligned), the source, on Picks what the plan does.
 -- Each column starts where the widest cell of the column before it ends plus a gap, measured in the tooltip's font
 -- (FM.TipTextWidth); a transparent texture (Media/Spacer.tga) of the missing width pads a cell, so no column moves with
--- the length of a name. Such a line does not wrap: the tooltip (and a sticky window, MarkFit) is as wide as it is.
+-- the length of a name. Such a line does not wrap: the tooltip (and a sticky window, MarkFit) is as wide as it is. A
+-- plan cell that would pass FM.TIP_FIT_MAX goes on in lines of its own that start at the plan column (FRV-343).
 
 local type = type
 local ipairs = ipairs
@@ -30,6 +32,9 @@ local HEAD = "|cFFFFD100"
 
 local SPACER = "Interface\\AddOns\\ForeverMarket\\Media\\Spacer" -- 8 x 8, fully transparent
 local GAP = 10    -- between two columns of the material lines
+-- The widest a material line gets (px): a sticky window widens to it and no further (ui/StickyTooltip.lua), a longer
+-- plan cell goes on in lines of its own (FRV-343)
+FM.TIP_FIT_MAX = 720
 local INDENT = 18 -- the materials of a crafted material, under it
 local ICON = 16   -- an item's icon before its name, and the gap after it
 local ICON_GAP = 4
@@ -113,7 +118,10 @@ function FM.TipSellText(row)
     if row.sellSrc == "own" then return Money(row.sell) .. GREY .. "  only yours are listed|r" end
     if row.sellSrc == "last" then return Money(row.sell) .. GREY .. "  last seen, none listed now|r" end
     if row.sellSrc == "usual" then
-        return Money(row.sell) .. GREY .. "  usual price (cheapest now " .. Money(row.capped) .. GREY .. ")|r"
+        -- the AH's price it was capped from: a craft's row.capped, a vendor row's row.ahSell (FRV-343); none known, no "now"
+        local now = row.capped or row.ahSell
+        if type(now) ~= "number" then return Money(row.sell) .. GREY .. "  usual price|r" end
+        return Money(row.sell) .. GREY .. "  usual price (cheapest now " .. Money(now) .. GREY .. ")|r"
     end
     if row.atFloor then
         return Money(row.sell) .. ORANGE .. "  lowest allowed price (1s for single items): no undercut, you queue behind the others at it|r"
@@ -231,9 +239,10 @@ local function TableNotes(m, notes)
     if m.src == "ah" and m.short then notes[#notes + 1] = { "too few listed for a batch", RED } end
 end
 
--- What the plan does with a material (trade/Picks.lua MaterialPlan): "your 20", "your 14 (bags and bank)", "from the
--- mailbox 90", "from Bankalt 20", "buy 112 up to 2s 29c", "buy 84 at 45c", "craft 28"; nil when it takes none
-local function PlanText(e)
+-- What the plan does with a material (trade/Picks.lua MaterialPlan), its parts in order: "your 20", "your 14 (bags and
+-- bank)", "from the mailbox 90", "from Bankalt 20", "buy 112 up to 2s 29c", "buy 84 at 45c", "craft 28"; nil when it
+-- takes none
+local function PlanParts(e)
     if type(e) ~= "table" then return nil end
     -- units of yours an earlier pick uses (FRV-98), so the number does not read as all you hold: "pick #1 uses 120"
     local taken
@@ -262,7 +271,7 @@ local function PlanText(e)
     end
     if (e.craft or 0) > 0 then bits[#bits + 1] = "craft " .. Count(e.craft) end
     if not bits[1] then return nil end
-    return table.concat(bits, ", ")
+    return bits
 end
 
 -- A pick's notes under a material line: why the plan buys one it could craft (FRV-78, FRV-69), or how much dearer
@@ -295,12 +304,61 @@ local function Cells(m, n, depth, plan, e)
     if plan then PlanNotes(m, e, notes) else TableNotes(m, notes) end
     local icon = FM.TableItemIcon and FM.TableItemIcon(m.key)
     return { depth = depth, icon = icon, name = WHITE .. Times(n) .. " " .. Name(m.key) .. "|r", price = price, src = src,
-        plan = plan and (PlanText(e) or (GREY .. "-|r")) or nil, notes = notes }
+        plan = plan and (PlanParts(e) or { GREY .. "-|r" }) or nil, notes = notes }
+end
+
+-- A plan part's words: split at its spaces, but not at the one inside a price ("5s 20c": the space after a coin
+-- letter's "|r")
+local function Words(text)
+    local words, start = {}, 1
+    local pos = text:find(" ", 1, true)
+    while pos do
+        if text:sub(pos - 2, pos - 1) ~= "|r" then
+            words[#words + 1] = text:sub(start, pos - 1)
+            start = pos + 1
+        end
+        pos = text:find(" ", pos + 1, true)
+    end
+    words[#words + 1] = text:sub(start)
+    return words
+end
+
+-- A plan cell's parts in lines of at most room px (FRV-343): as many whole parts per line as fit, joined by ", " (a
+-- line that goes on after a part ends with ","); a part wider than room alone goes on between its words. Measured with
+-- the comma a line may get
+local function PlanLines(parts, room)
+    local width = FM.TipTextWidth
+    local out, line = {}, nil
+    for _, part in ipairs(parts) do
+        local joined = line and (line .. ", " .. part)
+        if joined and width(joined .. ",") <= room then
+            line = joined
+        else
+            if line then out[#out + 1] = line .. "," end
+            line = nil
+            if width(part .. ",") <= room then
+                line = part
+            else
+                for _, word in ipairs(Words(part)) do
+                    local longer = line and (line .. " " .. word)
+                    if longer and width(longer .. ",") <= room then
+                        line = longer
+                    else
+                        if line then out[#out + 1] = line end
+                        line = word
+                    end
+                end
+            end
+        end
+    end
+    out[#out + 1] = line
+    return out
 end
 
 -- The lines into the tooltip, each column at one position on every line: the name's column as wide as its widest
 -- entry (with its indent), prices right-aligned in theirs, the source's as wide as its widest entry when a plan column
--- follows; a fixed gap between them
+-- follows; a fixed gap between them. A plan cell that would make its line wider than FM.TIP_FIT_MAX goes on in lines
+-- that start at the plan column (FRV-343: a sticky window cut it with "...", the hover tooltip grew with it)
 local function Columns(tt, lines)
     local width = FM.TipTextWidth
     local nameW, priceW, srcW = 0, 0, 0
@@ -310,14 +368,23 @@ local function Columns(tt, lines)
         l.srcW = width(l.src)
         nameW, priceW, srcW = math_max(nameW, l.nameW), math_max(priceW, l.priceW), math_max(srcW, l.srcW)
     end
+    local planX = ICON + ICON_GAP + nameW + GAP + priceW + GAP + srcW + GAP -- where the plan column starts
     for _, l in ipairs(lines) do
         local icon = l.icon and ("|T" .. l.icon .. ":" .. ICON .. ":" .. ICON .. "|t") or Pad(ICON)
         local text = Pad(l.depth * INDENT) .. icon .. Pad(ICON_GAP) .. l.name
             .. Pad(nameW - l.nameW + GAP + priceW - l.priceW) .. l.price .. Pad(GAP) .. l.src
-        if l.plan then text = text .. Pad(srcW - l.srcW + GAP) .. l.plan end
+        local more = {}
+        if l.plan then
+            more = PlanLines(l.plan, (FM.TIP_FIT_MAX or 720) - planX)
+            text = text .. Pad(srcW - l.srcW + GAP) .. table.remove(more, 1)
+        end
         -- no wrap: a wrapped line would break its columns; the sticky window widens to it (MarkFit, ui/table/Tooltips.lua)
         tt:AddLine(text, 1, 1, 1, false)
         if tt.MarkFit then tt:MarkFit() end
+        for _, rest in ipairs(more) do
+            tt:AddLine(Pad(planX) .. rest, 1, 1, 1, false)
+            if tt.MarkFit then tt:MarkFit() end
+        end
         local lead = Pad(l.depth * INDENT + ICON + ICON_GAP)
         for _, note in ipairs(l.notes) do tt:AddLine(lead .. (note[2] or GREY) .. note[1] .. "|r", 1, 1, 1, true) end
     end

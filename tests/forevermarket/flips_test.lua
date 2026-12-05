@@ -746,7 +746,7 @@ H.test("flip tab: Exclude dip flips hides the Dip rows, the tab's own set decide
         return table.concat(kinds, ",")
     end
     H.eq(Kinds(), "buyout,under", "by default the Dip row is hidden, the Buy-out (listed now) stays")
-    H.eq(FM.TableFooterText(1, false, "flips"):find("flips that wait for the price hidden (Exclude dip flips)", 1, true) ~= nil,
+    H.eq(FM.TableFooterText(1, "flips"):find("dip flips hidden", 1, true) ~= nil,
         true, "the footer says so")
     FM.FilterSet("flips").noDip = false
     H.eq(Kinds(), "buyout,dip,under", "its own filters: dips shown")
@@ -791,7 +791,7 @@ H.test("table: Rarities hide a Flip row by its item's quality, a Craft row by it
     FM.SetTableRarity("flips", 1, false)
     H.eq(Keys("flips"), "812,813", "Common unchecked on Flip: the Common row goes, the one of no known quality stays")
     H.eq(Keys("latest"), "700,701", "Craft keeps its own selection")
-    local footer = FM.TableFooterText(2, false, "flips"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    local footer = FM.TableFooterText(2, "flips"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
     H.eq(footer:find("  ·  Common hidden  ·  hold Shift", 1, true) ~= nil, true, "the footer says so, before the Shift hint: " .. footer)
     FM.SetTableRarity("latest", 1, false)
     H.eq(Keys("latest"), "700", "Common unchecked on Craft: the Common product goes, the Uncommon one of Common materials stays")

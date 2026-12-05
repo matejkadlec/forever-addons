@@ -222,7 +222,7 @@ H.test("database: Rarities and Level filter, an unknown quality or level stays; 
     env.FlushTimers()
     FM.SetTableRarity("database", 0, false) -- Poor unchecked
     H.same(Keys(FM.TableRowsOf("database", "")), { BOLT, CHEST, RING, CLOTH }, "the pebble (Poor) is hidden")
-    H.eq(Plain(FM.TableFooterText(4, false, "database")):find("Poor hidden", 1, true) ~= nil, true, "the footer says so")
+    H.eq(Plain(FM.TableFooterText(4, "database")):find("Poor hidden", 1, true) ~= nil, true, "the footer says so")
     FM.SetTableRarity("database", 0, true)
     FM.DatabaseSetLevelRange(20, 30)
     H.same(Keys(FM.TableRowsOf("database", "")), { CHEST, RING }, "level 20 to 30: the vest; the ring's level is not known")

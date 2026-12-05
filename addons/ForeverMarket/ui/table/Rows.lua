@@ -227,8 +227,19 @@ end
 
 -- The rows of a tab (the current one when nil) as the table shows them. lookup: the rows a sticky window looks its
 -- row up in (FRV-80): the tab's filters, not the name search, unsorted, picks without sections
+-- BuildRows records for the table's empty text (FRV-27, ui/table/Render.lua EmptyText) what left out rows of the tab it
+-- built: view.dropped = { tab, search = rows the search left out, filters = the names of the filters that left out
+-- rows, in the order met }
 local function BuildRows(tab, lookup)
     tab = tab or CurrentTab()
+    local dropped = { tab = tab.id, search = 0, filters = {}, seen = {} }
+    if not lookup then view.dropped = dropped end
+    -- a filter that left out a row, by its name
+    local function Drop(name)
+        if lookup or dropped.seen[name] then return end
+        dropped.seen[name] = true
+        dropped.filters[#dropped.filters + 1] = name
+    end
     -- Database (FRV-77, ui/Database.lua): every item with prices; its Rarities, Level, search and sort are applied
     -- there, on rows made once per data change (ignored items are listed too)
     if tab.database then
@@ -281,6 +292,9 @@ local function BuildRows(tab, lookup)
         local f = FM.TableFilters("flips")
         source = FM.FlipTabRows(trade, { noVendor = f.noVendor == true, noFlip = f.noFlip == true,
             place = f.noVendor ~= true and FM.PlaceResolve(FM.PlaceOf("flips")) or nil })
+        -- the kinds they leave out never reach the loop below: named while they are set
+        if f.noFlip == true then Drop("Exclude AH flips") end
+        if f.noVendor == true then Drop("Exclude vendor flips") end
     else
         source = trade and trade[tab.data] or {}
     end
@@ -311,33 +325,59 @@ local function BuildRows(tab, lookup)
         if row.kind == "vendor" and tab.id == "flips" then rlo, rhi = vlo, vhi end -- a Vendor flip: its own kind's fences
         if hideOutliers and IsOutlier(row, tab, rlo, rhi) then
             keep = false
+            Drop("Hide outliers")
             if not lookup then view.outliers = view.outliers + 1 end
         end
         if tab.farm then
-            if needle and not string_find(string_lower((row.mobName or "") .. " " .. (row.zone or "")), needle, 1, true) then keep = false end
+            if needle and not string_find(string_lower((row.mobName or "") .. " " .. (row.zone or "")), needle, 1, true) then
+                keep = false
+                dropped.search = dropped.search + 1
+            end
         else
-            if tab.learn and prof and row.craft.prof ~= prof then keep = false end
-            if noDip and row.kind == "dip" then keep = false end
+            if tab.learn and prof and row.craft.prof ~= prof then
+                keep = false
+                Drop("Profession")
+            end
+            if noDip and row.kind == "dip" then
+                keep = false
+                Drop("Exclude dip flips")
+            end
             if tab.crafts then
                 -- Include not learned recipes (Craft only: Learn holds nothing else)
-                if row.learned == false and not filters.learn then keep = false end
-                if keep and prof and row.craft.prof ~= prof then keep = false end
+                if row.learned == false and not filters.learn then
+                    keep = false
+                    Drop("Include not learned recipes (off)")
+                end
+                if keep and prof and row.craft.prof ~= prof then
+                    keep = false
+                    Drop("Profession")
+                end
                 -- Skill up (FRV-291): at least the color chosen at your skill now (Gray: every recipe)
-                if keep and (filters.skillUp or 0) > 0 and not FM.SkillUpPasses(row.craft, filters.skillUp) then keep = false end
+                if keep and (filters.skillUp or 0) > 0 and not FM.SkillUpPasses(row.craft, filters.skillUp) then
+                    keep = false
+                    Drop("Skill up")
+                end
             end
             -- Learn's Is profitable (FRV-290, unchecked by default): only recipes whose craft earns, a PPG of at least 1c
             if keep and tab.learn and filters.learnProfitable and not (type(row.p1g) == "number" and row.p1g >= 0.5) then
                 keep = false
+                Drop("Is profitable")
             end
             -- a recipe still to learn: one way to learn it within "Over skill level" and "Over character level"
             if keep and filters and row.learned == false and row.craft then
                 local maxSkill = FM.RecipeLimits(filters, row.skillNow or row.craft.skillNow, nil)
-                if not FM.RecipeFits(row.craft, maxSkill, maxLevel) then keep = false end
+                if not FM.RecipeFits(row.craft, maxSkill, maxLevel) then
+                    keep = false
+                    Drop("Over skill level / Over character level")
+                end
                 -- "Over reputation level" (FRV-325): a recipe whose every way asks for a standing you lack; Craft lists it
                 -- only while checked (default off), Learn while its own one is checked (default on)
                 local overRep
                 if tab.learn then overRep = filters.learnOverRep else overRep = filters.overRep end
-                if keep and not overRep and FM.RepLocked and FM.RepLocked(row.craft) then keep = false end
+                if keep and not overRep and FM.RepLocked and FM.RepLocked(row.craft) then
+                    keep = false
+                    Drop("Over reputation level (off)")
+                end
             end
             -- only crafts can lose money: vendor and AH resell rows are profitable by design
             -- the settings panel's minimum profit per item; 0g 0s 0c is no minimum (FRV-86, the old "Any")
@@ -346,26 +386,40 @@ local function BuildRows(tab, lookup)
                 -- Craft's Is profitable (FRV-291, checked by default): a craft earns (at least 1c per item) and at least
                 -- the minimum; unchecked, every craft, losing ones and those without a known profit too
                 local per = filters.profitable ~= false and ProfitPerItem(row)
-                if per == nil or (per and (per < 0.5 or (type(minProfit) == "number" and per < minProfit))) then
+                if per == nil or (per and per < 0.5) then
                     keep = false
+                    Drop("Is profitable")
+                elseif per and type(minProfit) == "number" and per < minProfit then
+                    keep = false
+                    Drop("Minimum profit")
                 end
             elseif keep and type(minProfit) == "number" and minProfit > 0 and not tab.favs and not tab.learn and not tab.picks
                 and not tab.upgrades and not tab.sell and not tab.watch and not tab.auctions then
                 local per = ProfitPerItem(row)
-                if not per or per < minProfit then keep = false end
+                if not per or per < minProfit then
+                    keep = false
+                    Drop("Minimum profit")
+                end
             end
             -- ignored items show only in Items' Ignored list (FRV-83, FRV-328), a favorite too; the Watchlist lists every
             -- watch (FRV-146)
             -- your own auctions (FRV-136) are listed whether the item is ignored or not
-            if keep and not tab.ignored and not tab.watch and not tab.auctions and FM.IsExcluded(row.key) then keep = false end
+            if keep and not tab.ignored and not tab.watch and not tab.auctions and FM.IsExcluded(row.key) then
+                keep = false
+                Drop("your Ignored list")
+            end
             -- Rarities of Craft, Flip and Learn (FRV-278, FRV-290): the crafted or resold item's quality; Picks
             -- applies its own in its plan (a pick you set stays)
-            if keep and not tab.picks and FM.TableRarityHidden(tab.id, row.key) then keep = false end
+            if keep and not tab.picks and FM.TableRarityHidden(tab.id, row.key) then
+                keep = false
+                Drop("Rarities")
+            end
             -- a flip pick hidden just now (FRV-193): gone at once, before the plan made again without it is shown
             if keep and tab.picks and row.hiddenNow then keep = false end
             -- Upgrades: the name with its suffix ("... of the Monkey"), not the item ID's base name
             if keep and needle and not string_find(string_lower(tab.upgrades and (row.name or "") or Name(row.key)), needle, 1, true) then
                 keep = false
+                dropped.search = dropped.search + 1
             end
         end
         if keep then out[#out + 1] = row end
