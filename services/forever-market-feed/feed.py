@@ -700,14 +700,19 @@ def discover_house(api, cfg, wow_dir):
 
 # ---------------------------------------------------------------- the AddOn the game imports
 
+# Titled like Core ("Forever Marketplace [Core]"), [Data Feed] in a lighter blue than Core's; "## Group" puts it under
+# Core's row in the AddOn list (Blizzard_AddOnList nests an AddOn under the one its group names), the category is the
+# fallback when Core is not installed. Core's LoadFeed (scan/Feed.lua) loads it by FEED_ADDON and quotes the title.
 FEED_TOC = """## Interface: {interface}
-## Title: |cFFFF8000Forever|r Marketplace Feed
+## Title: |cFFFF8000Forever|r Marketplace |cFF69CCF0[Data Feed]|r
 ## Notes: Auction house snapshots from the Battle.net API for Forever Marketplace, loaded by Forever Marketplace on demand. Written by forever-addons/services/forever-market-feed.
 ## Category: Jim's Forever AddOns
+## Group: ForeverMarket
 ## IconTexture: Interface\\Icons\\INV_Misc_Coin_02
 ## Author: Matej Kadlec (https://github.com/matejkadlec)
-## Version: 1.0.0
+## Version: 1.1.0
 ## X-Repository: https://github.com/matejkadlec/forever-addons
+## Dependencies: ForeverMarket
 ## LoadOnDemand: 1
 
 Feed.lua

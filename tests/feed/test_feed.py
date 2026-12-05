@@ -5,6 +5,7 @@ write byte for byte the same records. Standard library only; run from the reposi
 """
 import importlib.util
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -234,6 +235,44 @@ class GearTest(unittest.TestCase):
             data["last"]["gear"] = bad
             with self.assertRaises(ValueError, msg=repr(bad)):
                 feed.checked_feed(data)
+
+
+class AddOnTocTest(unittest.TestCase):
+    """FRV-2: the AddOn feed.py writes and Core's import (addons/ForeverMarket/scan/Feed.lua) agree on its folder name
+    and its title; it depends on Core, stays load-on-demand and is listed under Core's row in Core's category"""
+
+    def read_core(self, *parts):
+        with open(os.path.join(ROOT, "addons", "ForeverMarket", *parts), encoding="utf-8-sig") as f:
+            return f.read()
+
+    def written_toc(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            core = os.path.join(tmp, "Interface", "AddOns", "ForeverMarket")
+            os.makedirs(core)
+            with open(os.path.join(core, "ForeverMarket.toc"), "w", encoding="utf-8") as f:
+                f.write("## Interface: 16002\n")
+            folder = feed.write_addon(tmp, "-- feed\n")
+            self.assertEqual(os.path.basename(folder), feed.FEED_ADDON)
+            with open(os.path.join(folder, feed.FEED_ADDON + ".toc"), encoding="utf-8") as f:
+                return f.read()
+
+    def test_written_toc(self):
+        toc = self.written_toc()
+        fields = dict(re.findall(r"^## ([^:]+):\s*(.*)$", toc, re.M))
+        self.assertEqual(fields["Interface"], "16002")  # the installed Core's, never out of date next to it
+        self.assertEqual(fields["LoadOnDemand"], "1")
+        self.assertEqual(fields["Dependencies"], "ForeverMarket")
+        self.assertEqual(fields["Group"], "ForeverMarket")
+        core_category = re.search(r"^## Category:\s*(.*)$", self.read_core("ForeverMarket.toc"), re.M).group(1)
+        self.assertEqual(fields["Category"], core_category)
+        self.assertEqual(re.sub(r"\|c[0-9A-Fa-f]{8}|\|r", "", fields["Title"]), "Forever Marketplace [Data Feed]")
+        self.assertEqual(toc.split("\n\n", 1)[1], "Feed.lua\n")
+
+    def test_core_loads_it_by_name_and_quotes_its_title(self):
+        title = re.search(r"^## Title:\s*(.*)$", self.written_toc(), re.M).group(1)
+        source = self.read_core("scan", "Feed.lua")
+        self.assertIn('local FEED_ADDON = "%s"' % feed.FEED_ADDON, source)
+        self.assertIn("('%s' in the AddOn list" % re.sub(r"\|c[0-9A-Fa-f]{8}|\|r", "", title), source)
 
 
 class DiffTest(unittest.TestCase):
