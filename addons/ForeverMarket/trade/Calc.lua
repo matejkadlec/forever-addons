@@ -1870,9 +1870,10 @@ function FM.ComputeTrade(record, onDone)
     FM.trade = shown
     if FM.RefreshTable then FM.RefreshTable() end
     -- listingsVersion: your posts and auction lists the picks were planned with, stockVersion: your bags and bank
-    -- (FRV-98, trade/Sources.lua; FM.EnsureTrade), recipesVersion: the recipes you know (FRV-208, trade/Sources.lua)
+    -- (FRV-98, trade/Sources.lua; FM.EnsureTrade), recipesVersion: the recipes you know (FRV-208, trade/Sources.lua);
+    -- nowMinutes: the pass's time, for the buyers a row tooltip counts as Picks does (FM.TipDemand, FRV-68)
     local out = { t = r.last.t, listingsVersion = FM.listingsVersion or 0, stockVersion = FM.stockVersion or 0,
-        placeVersion = FM.placeVersion or 0, recipesVersion = FM.recipesVersion or 0 }
+        placeVersion = FM.placeVersion or 0, recipesVersion = FM.recipesVersion or 0, nowMinutes = nowMinutes }
     local sources
     local soldCache = {}
     local function Sold(key, window)

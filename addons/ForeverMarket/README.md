@@ -512,8 +512,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   still fewer: the ladder alone. Why: a few cheap units at the bottom of one scan priced the whole batch, and snipers
   take them within minutes (the maintainer's Light Hide at 78c in a scan, 1s 11c cheapest when he came to buy). A
   price that rose counts at what the AH asks now. Craft, Learn, the item tooltip's material cost, the buy or craft
-  choice and the costs Picks plans with all follow it; the row tooltip's material line says it: "Light Hide 1s 10c AH
-  (8h average of the cheapest; now 78c)". Picks counts every AH unit under the reference at the reference (at most at
+  choice and the costs Picks plans with all follow it; the row tooltip says it under the material line: "8h average of
+  the cheapest; now 78c" (until 1.92 in the line: "Light Hide 1s 10c AH (8h average of the cheapest; now 78c)"). Picks counts every AH unit under the reference at the reference (at most at
   a vendor's price, and AH units under the vendor's price are still bought from the AH), while its
   buy steps still name what the AH asks ("buy 240 Medium Leather up to 1s 25c"): cheap units still there are bought,
   the plan only does not count on them. "Craft and wait" crafts now only when its materials cost 10%+ under their
@@ -651,9 +651,12 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   `FM.CraftRowSeconds`) the seconds also count crafting the materials the row crafts (their cast time per unit, as
   far as it is known), none for a bought one. Default sort: PPH. The craft tooltip shows the craft time (with the
   materials' part) and the time per 1g of materials.
-* Materials in Craft's row tooltip (1.33, FRV-69): a material you can craft says why it is crafted or bought: `craft
-  it, buying costs 17s 25c (buying 17% dearer)` (or "too few on the AH" for a batch), `AH (craft price 14s 77c:
-  buying 2% dearer, saves 3s per unit)`; `(craft price ...)` alone when buying is the cheaper route anyway.
+* Materials in Craft's row tooltip (1.33, FRV-69; laid out as in 1.93, FRV-68, see "One layout for a craft's row
+  tooltip"): a material you can craft shows its AH price in the price column and `(craft price 14s 77c)` in the source
+  column, the cheaper of the two green, and under its line why the dearer route is taken: `crafted: buying 17% dearer`
+  (or `too few on the AH for a batch`), `bought: buying 2% dearer, saves 3s per unit`. Until 1.92 the line said it:
+  `craft it, buying costs 17s 25c (buying 17% dearer)`, `AH (craft price 14s 77c: buying 2% dearer, saves 3s per
+  unit)`.
 * **Learn** = every recipe still to learn, losing ones too (1.18 layout): **Recipe** first (icon, quality color, no
   "learn": every row is one), **Skill** (until 1.17 "Min": the lowest skill of its routes; white when you have it,
   red when not), **Cost** (the cheapest route, `row.learnCost`; grey = the last seen price of a pattern that is not
@@ -1028,9 +1031,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     bags, bank and mail and before anything is bought, the character with the most first, and units of a pick's own
     item that can go to the AH (their soulbound units never) with yours. The steps name the character: a material
     only they and your mail hold is a pickup, "take 20 Light Leather from Bankalt" ("from the mailbox and Bankalt"),
-    one partly yours reads "use 34 Heavy Leather from your bags, Bankalt and Miner", the material line says "20 on
-    Bankalt", and a pick's own units on them are fetched before they are listed ("take 8 Hillman's Cloak from
-    Bankalt"). "Exclude stock for crafting" leaves them out like your own; off, the plan is the one of before. Their
+    one partly yours reads "use 34 Heavy Leather from your bags, Bankalt and Miner", the material line's plan column
+    says "from Bankalt 20", and a pick's own units on them are fetched before they are listed ("take 8 Hillman's Cloak
+    from Bankalt"). "Exclude stock for crafting" leaves them out like your own; off, the plan is the one of before. Their
     readings change only while they are logged in, so an old reading still counts
   * The bank (1.35, FRV-98, trade/Sources.lua): while it is open, its slots as read on every item move; closed, the
     client's count (`C_Item.GetItemCount` with - without the bank) when it counts the bank then (some item of the last
@@ -1278,7 +1281,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     item, 10% = 8c", "10% = 33c or 25c, the lower one". A flip pick is checked on its **expected** profit per item
     (1.79, FRV-280: Expected before the confidence over the units bought and held; the share of one listing that sells,
     the rest later at 85%, a unit beyond one listing at half the list price, a Dip's chance that the price is back and,
-    from 1.94, what its listing brings once it is, FRV-341, see Flip), not
+    from 1.95, what its listing brings once it is, FRV-341, see Flip), not
     on its margin at the list price, which a Dip that may not come back passes: "expected 8s 95c per item (7.7%) is
     under your minimum profit per item, 15% = 17s 53c"; an amount you set is not stopped and its status warns. "Allow a budget
     over your gold" (settings, Picks tab, `tablePicksOverGold`, off) lets X go to 999 and the amount above your gold:
@@ -1716,9 +1719,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     `fm_analyze.py flips` on 19.8 days (the strict count): the shallow rows earned +14.6g on 136.5g (+11%, 110 rows)
     on the full ladders and +56.7g on 499.1g (+11%, 420 rows) on the hourly records, in both halves of the days and
     in every one of 4,000 resamples of the items; with a lot of any gold +7% and +8%. **Its Profit** was far lower
-    than that in 1.92 and 1.93: a Dip's Expected counted its listing as one made now (40% of a commodity's sells at
+    than that from 1.92 to 1.94: a Dip's Expected counted its listing as one made now (40% of a commodity's sells at
     the target, the rest at 85% of it), so a shallow Dip bought near 82% of usual had no Expected profit, and the
-    Flip tab's minimum profit per item hid about six of seven shallow rows and Picks left them. From 1.94 (FRV-341,
+    Flip tab's minimum profit per item hid about six of seven shallow rows and Picks left them. From 1.95 (FRV-341,
     "A Dip's Expected" below) most of them have one: 97 of the 110 on the full ladders and 389 of the 420 on the
     hourly records (Expected +6% and +5% of their gold, strict +10% and +12%), and the tab lists those of 1c per
     item or more with its default settings (89 and 378). The ones without one were mostly bought near 82% of usual
@@ -1734,14 +1737,14 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     is half the buyers of 8h (a commodity 6%). Expected (`FM.FlipOutcome`): 75% of one listing's units sell (40% of a
     commodity's), the rest later at 85% with the 8h deposit lost; every unit beyond one listing (a Buy-out of two, units
     you hold) counts at half the list price less its deposit (FRV-279: a buy over one batch sold 40% within 24h).
-    **A Dip's Expected** (1.94, FRV-341, measured in FRV-339) has two cases. With the chance of its depth that the
+    **A Dip's Expected** (1.95, FRV-341, measured in FRV-339) has two cases. With the chance of its depth that the
     price is back within 2 days (`FLIP.WAIT`'s P48), a unit of its one listing brings `FLIP.BACK`'s yield of the
     target after the cut, less its deposits: an item 90% and 1.1 times its 8h deposit, a commodity 98% and 0.4
     times. Else it sells near the price now (85% of the robust price, the deposit lost), which is also its Worst
     case. The two numbers are what the Dips' listings brought by the strict count once the price was back (19.8
     days: 323 Dips on the full ladders, 1,308 on the hourly records). A commodity's sold 80% in its first 8h and
     nearly all within three listings, listed a little over the target (the price had passed it); an item's sold 50%
-    in its first 8h, and a fifth was left after three listings and counted at half. Until 1.93 a Dip's listing was
+    in its first 8h, and a fifth was left after three listings and counted at half. Until 1.94 a Dip's listing was
     counted as one made now (40% of a commodity's sell, 75% of an item's), which put a commodity's Dip far under what
     it earned (Expected +2%
     of the gold, strict +16%) and an item's far over it (+22% against +6% on the full ladders, +30% against +17% on
@@ -2073,12 +2076,34 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   page, a box greyed out by a cooldown, the 10 s timeout, "you don't know this recipe yet", and a reopen from the micro
   button straight after Ctrl+click (inferred from the side tab result)
 * Row tooltips are about 340 px wide in every tab (1.49, FRV-195, the maintainer's "max-width": in 1.48 a pick's
-  tooltip ran across half the screen): every line of a row's tooltip wraps (the "label: value" lines, the material
-  lines, the drops of a Farm row, the click hints; the item's name and the headings stay one line), and the tooltip's
+  tooltip ran across half the screen): every line of a row's tooltip wraps (the "label: value" lines, the drops of a
+  Farm row, the click hints; the item's name, the headings and since 1.93 the material lines stay one line), and the tooltip's
   minimum width is `FM.ROW_TIP_WIDTH`, so they wrap at it (`FM.RowTipWidth`: `SetMinimumWidth`, set back to 0 when the
   tooltip hides, a hook on its `OnHide`, so the bags' and Blizzard's tooltips keep their own width). A sticky window
-  (Alt+click) has the same width. The aligned material columns of FRV-68 come later inside this width. Not yet
-  verified in game
+  (Alt+click) has the same width. The material lines of 1.93 (FRV-68) keep their columns instead of wrapping: the
+  tooltip grows to the widest of them, a sticky window too (up to 720 px). Not yet verified in game
+* One layout for a craft's row tooltip (1.93, FRV-68, ui/RowTips.lua): a craft hovered on Craft, Learn, Favorites, the
+  Watchlist or Items and the same craft as a pick on Picks show the same sections in this order, with the same names
+  and numbers: the recipe line (with the specialization, reputation and skill-up lines), **Learn it** (a recipe still
+  to learn: Craft lists every way, a pick the way its plan takes), on Picks the plan (**One listing**: Make, You hold,
+  Gold needed, Deposit, Expected profit, Worst case per item, Stops there; **Why wait** for a wait), **Materials per
+  craft** (Craft: priced for 5 crafts; Picks: for the plan's crafts), **Result per craft** (Cost, After the 5% AH cut,
+  Profit, PPG, Craft time, PPH, Max <main material>, Min. price), **Sell** (List at and how it was worked out, a wait's
+  target; Last 3 days with its scans), **Market** (On AH with yours, C/8h, C/24h, C/24h over 3 days, Buyers, Your
+  sales; on Picks then "Sells: about 23 of 31 in 8h"); then Picks' Room on the AH and Confidence, Craft's picks status.
+  - Each material line has four columns, each starting at one position on every line: the item with its icon ("8x
+    Cured Thick Hide"), the price of one unit (right-aligned), where it comes from ("AH", "vendor", "last seen"; a
+    material you can craft: its AH price and "(craft price 14s 77c)", the cheaper green) and on Picks what the plan
+    does ("your 14 (bags and bank)", "from the mailbox 90", "buy 112 up to 2s 29c", "buy 84 at 45c", "craft 28", what
+    an earlier pick takes: "your 30 (bank; of your 150, pick #1 uses 120)"). A material that is crafted lists its own
+    materials under it, indented and counted for all its units ("6x Salt" for 2 that need 3 each); the reasons are grey
+    lines under a line. The columns are measured in the tooltip's font and padded with a transparent texture
+    (`Media/Spacer.tga`)
+  - A pick's tooltip no longer has Profit per item (Result per craft has the profit; a wait keeps the line, at its
+    target price), Listed by others and Yours listed (On AH has both) or its own Last 3 days (Sell's, with the scans,
+    as on Craft). A vendor resell pick and a Stock pick share Sell and Market with the Vendor flips; Flip's rows use
+    the same Sell and Market (an AH flip's Buyers stay in its Why), flip picks keep their own lines. Not yet verified
+    in game
 * The click hints at the bottom of a row tooltip (1.28, FRV-81; the tooltip shows on hover, only 1.47 put it behind
   Shift, FRV-155, FRV-186), one per line in light blue: "Click: search at the
   AH" (1.33, FRV-47; "Click: create shopping list" from 1.28 to 1.32), "Shift+click: link to chat" (at the AH where the row has something to snipe "Shift+click: snipe ... (adds to what it already snipes)", naming the units it sends, for a pick that bought some since the plan "snipe what is still to buy, ...", for one that bought all "nothing left to buy at the AH for this pick, adds nothing" (FRV-185), for a row whose AH purchases are all sold per auction a grey "Shift+click: cannot snipe, sold per auction" (1.51, FRV-192), and
@@ -3744,7 +3769,7 @@ analysis FRV-274 measured the rule):
 - per strategy (Underpriced, Buy-out, Dip) and kind (items, commodities), and all of them: the rows on the full
   ladders (the last scan of the file and of each `--older` copy), **one flip per item per 8 hours** (copies are often
   minutes apart: an item is busy 8 hours after its flip's listing, after a waiting Dip 8 hours after the price was
-  back or its 48 hours ended), the gold they need, their Expected with its share of that gold (1.94, FRV-341: the
+  back or its 48 hours ended), the gold they need, their Expected with its share of that gold (1.95, FRV-341: the
   rule's own estimate, `flip_outcome`, to hold against the strict count's share; a Dip's by `FLIP`'s `BACK`, the two
   numbers FRV-339 measured, so a strategy whose Expected stands far from its strict count asks for a new
   measurement), and the backtest: Underpriced and Buy-out listed at
