@@ -3893,11 +3893,12 @@ threshold, first measured in FRV-111 and FRV-115) on the days your saved variabl
   only with materials at 80% to 150% of their usual cost, or at any cost, against always waiting, with its range and
   how often each value earns the most, Picks' `CHEAP_MATERIALS` marked
 
-`holds` (1.99.3, FRV-314) measures holds longer than 24h again, FRV-285's backtest behind the planned Invest tab
+`holds` (1.99.4, FRV-314) measures holds longer than 24h again, FRV-285's backtest behind the planned Invest tab
 ([the analysis](../../docs/invest-holds.md)), on the days your saved variables hold:
 - the records: the deep records and daily rollups of the file and of every `--older` copy (repeatable, several paths
-  each, the same copy read once; a newer copy's record wins), random suffix items left out (`--feed`, as `flips`); a
-  day of the whole market has at least half the items of the fullest day, the others are named and count for nothing
+  each, the same copy read once; a newer copy's record wins), random suffix items left out (`--feed`, as `flips`); the
+  gate counts the days of the whole market, those with at least half the items of the fullest day (the records of the
+  other days still count for the holds)
 - the usual price of a day: the median of the 7 days before (a day's price: the median robust price of its 4+
   records, else its daily rollup; 4 of the 7 days needed), the trend its log-linear slope per day
 - the dip hold: at a robust price at 87% of usual or under, the units at or under 95% of usual after the cut and a 10%
@@ -3917,7 +3918,7 @@ threshold, first measured in FRV-111 and FRV-115) on the days your saved variabl
   draws, on 45 days or more of hourly records of the whole market, counted on the liquid rows the Dip refuses (of a
   dip hold only those not back within 24h)
 
-`levels` (1.99.3, FRV-316) measures the market's level mix by day, FRV-285's proxy of the players' level spread: per
+`levels` (1.99.4, FRV-316) measures the market's level mix by day, FRV-285's proxy of the players' level spread: per
 day and bracket (1-19, 20-29, 30-39, 40-49, 50-60) the buyers' gold (FM.Buyers' units a day x the day's median robust
 price), its share of the day, the units and a price index (the median, over the bracket's items priced on every day,
 of the day's price against the item's own median), for every item with a level, gear a player wears, consumables and

@@ -4610,7 +4610,8 @@ def cmd_holds(m, args):
     whole, left_out = whole_market_days(counts)
     _say('Holds longer than 24h (FRV-285, as a command FRV-314): records from %s to %s (%.1f days, %d items, %d random '
          'suffix items left out), the file and %d older copies. Hourly records of the whole market on %d days (%s to '
-         '%s); %d days have under half the items of the fullest day and count for none of it'
+         '%s); %d days have under half the items of the fullest day: no days of the whole market for the gate, their '
+         'records still count for the holds'
          % (when(first), when(last), (last - first) / 86400, items, data.skipped, data.copies - 1, len(whole),
             day_name(whole[0]), day_name(whole[-1]), len(left_out)))
     _say('\nA hold buys at the listed prices (the ladder estimated from the hourly record, as flips does there) at most '
