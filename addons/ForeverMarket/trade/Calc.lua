@@ -849,6 +849,10 @@ local FLIP = {
     DEPOSIT_SHARE = 0.07, -- the 8h deposit where none is known: 7% of the price (the median of your sale mails)
     BUYOUT = 2,        -- a Buy-out holds at most 2 batches (two listings' worth): 1 or 2 earned the same, 3 to 6 lost
     HALF = 0.5,        -- a unit beyond one batch counts at half the list price (a buy over one batch sold 40% in 24h)
+    -- a Dip's listing once the price is back (FRV-341, measured in FRV-339 by the strict count on 19.8 days): a unit
+    -- brings yield x the target after the cut, less deposits x its 8h deposit. A commodity's sold 80% in its first 8h
+    -- and nearly all within three listings, a little over the target; an item's 50%, a fifth left after three listings
+    BACK = { item = { yield = 0.90, deposits = 1.1 }, commodity = { yield = 0.98, deposits = 0.4 } },
     DEPTH_NEAR = 8,    -- hours of buyers under a Dip's target: up to 8 the near cell of WAIT, up to 24 the far one...
     DEPTH_MAX = 24,    -- ...more: no Dip (it lost 25% by the strict count)
     -- the chance the price is back at the target within 8h / 24h / 48h and the median hours (FRV-274, 128 dips of the
@@ -1099,23 +1103,31 @@ end
 -- What a flip earns (FRV-137, FRV-279): one batch is one listing: the share of it that sells (SELLS) at its list price
 -- after the cut, the rest later at 85% of it less the lost deposit; every unit beyond one batch at half the list price
 -- (HALF) less its deposit. A Dip with the chance P48 of its cell (r.wait) that the price is back within 2 days, else
--- sold near the price now (85% of the robust price rp). r = the rule's row (kind, sell, batch: nil = all units one
--- batch; a Dip rp and wait), units and cost those of the buy (with units you hold, Picks' own), dep = the 8h deposit of
--- one unit (nil: 7% of the list price). Returns expected, worst, the chance, the hours of the wait and the wait's cell
+-- sold near the price now (85% of the robust price rp); once the price is back a unit of its one listing brings what
+-- such listings brought in the backtest (FLIP.BACK, FRV-341), not the share SELLS. r = the rule's row (kind, sell,
+-- batch: nil = all units one batch; a Dip rp and wait), units and cost those of the buy (with units you hold, Picks'
+-- own), dep = the 8h deposit of one unit (nil: 7% of the list price). Returns expected, worst, the chance, the hours of
+-- the wait and the wait's cell
 function FM.FlipOutcome(r, commodity, dep, units, cost)
     local cut = 1 - AH_CUT
-    local s = FLIP.SELLS[commodity and "commodity" or "item"]
+    local kind = commodity and "commodity" or "item"
+    local s = FLIP.SELLS[kind]
     local z = r.sell
     dep = dep or FLIP.DEPOSIT_SHARE * z
     local late = FLIP.MISS * z * cut - dep
     local half = FLIP.HALF * z * cut - dep
     local first = math_min(units, r.batch or units)
     local extra = units - first
-    local one = first * (s * z * cut + (1 - s) * late) + extra * half - cost
-    if r.kind ~= "dip" then return one, first * late + extra * half - cost, s, 0, nil end
-    local w = r.wait or FLIP.WAIT[commodity and "commodity" or "item"].far
+    if r.kind ~= "dip" then
+        local one = first * (s * z * cut + (1 - s) * late) + extra * half - cost
+        return one, first * late + extra * half - cost, s, 0, nil
+    end
+    -- a Dip: its one listing by what such listings brought once the price was back, the rest as any flip's
+    local b = FLIP.BACK[kind]
+    local back = first * (b.yield * z * cut - b.deposits * dep) + extra * half - cost
+    local w = r.wait or FLIP.WAIT[kind].far
     local miss = units * (FLIP.MISS * r.rp * cut - dep) - cost
-    return w.p48 * one + (1 - w.p48) * miss, miss, w.p48, w.hours, w
+    return w.p48 * back + (1 - w.p48) * miss, miss, w.p48, w.hours, w
 end
 
 local function Round(x)

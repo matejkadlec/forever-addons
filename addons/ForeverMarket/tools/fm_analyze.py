@@ -1244,6 +1244,10 @@ FLIP = {'MARGIN': 0.20, 'CAP': 1.10, 'WALL_MIN': 0.85, 'WALL_UNITS': 3, 'WALL_SH
         'MIN_BUYERS': {False: 10, True: 100}, 'BATCH': {False: 0.5, True: 0.06}, 'SELLS': {False: 0.75, True: 0.40},
         'MISS': 0.85, 'MIN_USUAL': 20, 'MIN_PROFIT': 100, 'DEPOSIT_SHARE': 0.07,
         'BUYOUT': 2, 'HALF': 0.5, 'DEPTH_NEAR': 8, 'DEPTH_MAX': 24,   # FRV-279: the Buy-out, the Dip's depth
+        # FRV-341: a Dip's listing once the price is back: a unit brings yield x the target after the cut, less deposits
+        # x its 8h deposit (measured in FRV-339 by the strict count: the tables below print a strategy's Expected and
+        # its strict count over the same gold, so a market that no longer fits them shows)
+        'BACK': {False: {'yield': 0.90, 'deposits': 1.1}, True: {'yield': 0.98, 'deposits': 0.4}},
         'WAIT': {False: {'near': {'p8': 0.70, 'p24': 0.85, 'p48': 0.95, 'hours': 4},
                          'far': {'p8': 0.40, 'p24': 0.85, 'p48': 0.95, 'hours': 10}},
                  True: {'near': {'p8': 0.60, 'p24': 0.85, 'p48': 0.93, 'hours': 4},
@@ -1270,7 +1274,7 @@ def _round(x):
 def flip_outcome(r, commodity, dep, units, cost, c=FLIP):
     """FM.FlipOutcome: expected, worst, chance, hours, the wait's cell (None for a flip listed now). One batch (r's
     batch, None: all units) is one listing; every unit beyond it counts at HALF the list price less its deposit; a Dip
-    with its cell (r['wait'])"""
+    with its cell (r['wait']), its one listing once the price is back by BACK (FRV-341), not by SELLS"""
     cut = 1 - AH_CUT
     s = c['SELLS'][bool(commodity)]
     z = r['sell']
@@ -1279,12 +1283,14 @@ def flip_outcome(r, commodity, dep, units, cost, c=FLIP):
     half = c['HALF'] * z * cut - dep
     first = min(units, r.get('batch') or units)
     extra = units - first
-    one = first * (s * z * cut + (1 - s) * late) + extra * half - cost
     if r['kind'] != 'dip':
+        one = first * (s * z * cut + (1 - s) * late) + extra * half - cost
         return one, first * late + extra * half - cost, s, 0, None
+    b = c['BACK'][bool(commodity)]
+    back = first * (b['yield'] * z * cut - b['deposits'] * dep) + extra * half - cost
     w = r.get('wait') or c['WAIT'][bool(commodity)]['far']
     miss = units * (c['MISS'] * r['rp'] * cut - dep) - cost
-    return w['p48'] * one + (1 - w['p48']) * miss, miss, w['p48'], w['hours'], w
+    return w['p48'] * back + (1 - w['p48']) * miss, miss, w['p48'], w['hours'], w
 
 
 def _robust_now(ladder, listed):
@@ -2013,8 +2019,9 @@ def _flip_cell(rows, per):
         ng = sum(r['after']['g_new'] for r in new_rows)
         new_text = '%s (%s) %.0f%%' % (money(ng), _pct(ng, nc), 100 * sum(
             1 for r in new_rows if r['after']['g_new'] > 0) / len(new_rows))
+    expected = sum(r['expected'] for r in done)
     return [len(rows), '%.1f' % (len(rows) / per) if per else '-', len(done), money(cost),
-            money(sum(r['expected'] for r in done)),
+            '%s (%s)' % (money(expected), _pct(expected, cost)),
             '%.0f%%' % (100 * sum(r['after']['sold'] for r in done) / sum(r['units'] for r in done)),
             '%s (%s)' % (money(sim), _pct(sim, cost)),
             '%.0f%%' % (100 * sum(1 for r in done if r['after']['g_sim'] > 0) / len(done)), strict_text, new_text,
@@ -2220,7 +2227,8 @@ def cmd_flips(m, args):
         t.append(['all', 'commodities' if c else 'items'] + _flip_cell([r for r in rows if r['c'] == c], len(moments)))
     t.append(['all', ''] + _flip_cell(rows, len(moments)))
     _say('\nThe rows on the full ladders, one flip per item per %dh (an item is busy %dh after its flip\'s listing, after a '
-         'waiting Dip %dh after the price was back or its %dh ended), and what they earned: sim = the sale simulator '
+         'waiting Dip %dh after the price was back or its %dh ended), and what they earned: Expected = the rule\'s own '
+         'estimate (flip_outcome) with its share of the gold in, to hold against the strict count\'s; sim = the sale simulator '
          '(buyers of the records, undercuts in front; Underpriced and Buy-out listed at the ladder\'s moment and '
          'followed with 9h of records after it, a Dip listed when the price is back at its target within 48h, else at '
          'the price then, and followed with 56h after it), gain = the share of rows with a gain, strict = three 8h '
@@ -2289,7 +2297,8 @@ def cmd_flips(m, args):
         _say('\nThe Dip\'s guards (FRV-310, FRV-311: a dear item\'s dip line and no Dip of it after a slide) and the '
              'shallow Dip of commodities (FRV-319), each as the rule with those constants, so a refused row leaves its '
              'item free for the next one; a shallow Dip without an Expected profit is a row the Flip tab hides and '
-             'Picks leaves (FM.FlipOutcome counts a commodity\'s Dip lower than the strict count does). The Dip rows with the strict count, '
+             'Picks leaves (few since FRV-341, which counts a Dip\'s listing by what such listings brought; until then '
+             'six of seven). The Dip rows with the strict count, '
              'their gain in the first and the second half of the days (split at %s, the median time of the rule\'s '
              'rows; rows in brackets), and a bootstrap over the items (%d draws): the share of the draws with a gain, '
              'and the 5%% and 95%% points of the gain on the gold in' % (when(split) if split else '-', FLIP_DRAWS))

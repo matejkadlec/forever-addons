@@ -1277,7 +1277,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     Stock picks against what you paid, vendor resells, flips), and the reason names it: "under your minimum profit per
     item, 10% = 8c", "10% = 33c or 25c, the lower one". A flip pick is checked on its **expected** profit per item
     (1.79, FRV-280: Expected before the confidence over the units bought and held; the share of one listing that sells,
-    the rest later at 85%, a unit beyond one listing at half the list price, a Dip's chance that the price is back), not
+    the rest later at 85%, a unit beyond one listing at half the list price, a Dip's chance that the price is back and,
+    from 1.94, what its listing brings once it is, FRV-341, see Flip), not
     on its margin at the list price, which a Dip that may not come back passes: "expected 8s 95c per item (7.7%) is
     under your minimum profit per item, 15% = 17s 53c"; an amount you set is not stopped and its status warns. "Allow a budget
     over your gold" (settings, Picks tab, `tablePicksOverGold`, off) lets X go to 999 and the amount above your gold:
@@ -1714,13 +1715,15 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     price watch keeps its line of 75%. An amount you set in Picks passes the slide and the 5g. Measured with
     `fm_analyze.py flips` on 19.8 days (the strict count): the shallow rows earned +14.6g on 136.5g (+11%, 110 rows)
     on the full ladders and +56.7g on 499.1g (+11%, 420 rows) on the hourly records, in both halves of the days and
-    in every one of 4,000 resamples of the items; with a lot of any gold +7% and +8%. **Its Profit is lower than
-    that:** the Expected of a commodity's Dip (`FM.FlipOutcome`: 40% of the listing sells at the target, the rest at
-    85% of it) stands far under what the strict count found (all Dips of commodities: Expected +2% of the gold,
-    strict +16%), so a shallow Dip bought near 82% of usual has no Expected profit: the Flip tab's minimum profit
-    per item hides such a row and Picks leaves it. With the default settings you see the shallow rows with cheaper
-    units, about one in seven (16 of the 110, +15% strict; 61 of the 420, +19%); "Min. profit per item" at 0g 0s 0c
-    shows them all. Its row tooltip says that it is a shallow dip and has the backtest line of these rows
+    in every one of 4,000 resamples of the items; with a lot of any gold +7% and +8%. **Its Profit** was far lower
+    than that in 1.92 and 1.93: a Dip's Expected counted its listing as one made now (40% of a commodity's sells at
+    the target, the rest at 85% of it), so a shallow Dip bought near 82% of usual had no Expected profit, and the
+    Flip tab's minimum profit per item hid about six of seven shallow rows and Picks left them. From 1.94 (FRV-341,
+    "A Dip's Expected" below) most of them have one: 97 of the 110 on the full ladders and 389 of the 420 on the
+    hourly records (Expected +6% and +5% of their gold, strict +10% and +12%), and the tab lists those of 1c per
+    item or more with its default settings (89 and 378). The ones without one were mostly bought near 82% of usual
+    behind 8 to 24 hours of buyers (12 of the 13, 23 of the 31); "Min. profit per item" at 0g 0s 0c shows them
+    all. Its row tooltip says that it is a shallow dip and has the backtest line of these rows
   * For all three: the usual price is the lower of the median robust price of the last 72h records (24 records at least)
     and the median of the 8 days before today (a day of records: their median robust price; an older day: its rollup's
     average cheapest of others); a record's robust price is one a single cheap unit cannot move (`FM.FlipRobust`:
@@ -1730,9 +1733,25 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     10 buyers a day (a commodity 100; Picks' buyers, `FM.Buyers`), others list at most 2 days of them, and one listing
     is half the buyers of 8h (a commodity 6%). Expected (`FM.FlipOutcome`): 75% of one listing's units sell (40% of a
     commodity's), the rest later at 85% with the 8h deposit lost; every unit beyond one listing (a Buy-out of two, units
-    you hold) counts at half the list price less its deposit (FRV-279: a buy over one batch sold 40% within 24h); a
-    Dip that does not come back within 2 days sells near the price now. Worst case: nothing sells in time (Underpriced,
-    Buy-out) or the price does not come back (Dip).
+    you hold) counts at half the list price less its deposit (FRV-279: a buy over one batch sold 40% within 24h).
+    **A Dip's Expected** (1.94, FRV-341, measured in FRV-339) has two cases. With the chance of its depth that the
+    price is back within 2 days (`FLIP.WAIT`'s P48), a unit of its one listing brings `FLIP.BACK`'s yield of the
+    target after the cut, less its deposits: an item 90% and 1.1 times its 8h deposit, a commodity 98% and 0.4
+    times. Else it sells near the price now (85% of the robust price, the deposit lost), which is also its Worst
+    case. The two numbers are what the Dips' listings brought by the strict count once the price was back (19.8
+    days: 323 Dips on the full ladders, 1,308 on the hourly records). A commodity's sold 80% in its first 8h and
+    nearly all within three listings, listed a little over the target (the price had passed it); an item's sold 50%
+    in its first 8h, and a fifth was left after three listings and counted at half. Until 1.93 a Dip's listing was
+    counted as one made now (40% of a commodity's sell, 75% of an item's), which put a commodity's Dip far under what
+    it earned (Expected +2%
+    of the gold, strict +16%) and an item's far over it (+22% against +6% on the full ladders, +30% against +17% on
+    the hourly records); now commodities show +11% and +10%, items +7% and +13%. So a commodity's Dip shows more
+    Profit than before, and an item's less: an item's Dip bought with no room above the margin shows none (28 of 93
+    rows on the full ladders, 88 of 526 on the hourly records; those earned +7% and -2%), so the Flip tab's minimum
+    profit hides it and Picks leaves it. Which Dips the rule finds did not change, nor Underpriced and the Buy-out.
+    `fm_analyze.py flips` prints each strategy's Expected with its share of the gold next to the strict count, so a
+    market that no longer fits the two numbers shows. Worst case: nothing sells in time (Underpriced, Buy-out) or
+    the price does not come back (Dip).
     The signals come from the item's records (`FM.FlipSignals`), so the pass parses every item's records (60 items a
     frame). Never an item with random suffixes or gear not checked yet, never your own listings (they are not in the
     ladder)
@@ -3725,7 +3744,10 @@ analysis FRV-274 measured the rule):
 - per strategy (Underpriced, Buy-out, Dip) and kind (items, commodities), and all of them: the rows on the full
   ladders (the last scan of the file and of each `--older` copy), **one flip per item per 8 hours** (copies are often
   minutes apart: an item is busy 8 hours after its flip's listing, after a waiting Dip 8 hours after the price was
-  back or its 48 hours ended), the gold they need, their Expected, and the backtest: Underpriced and Buy-out listed at
+  back or its 48 hours ended), the gold they need, their Expected with its share of that gold (1.94, FRV-341: the
+  rule's own estimate, `flip_outcome`, to hold against the strict count's share; a Dip's by `FLIP`'s `BACK`, the two
+  numbers FRV-339 measured, so a strategy whose Expected stands far from its strict count asks for a new
+  measurement), and the backtest: Underpriced and Buy-out listed at
   the ladder's moment and followed with 9 hours of records after it, a Dip listed when the robust price is back at
   its target within 48 hours (else at the price then) and followed with 56 hours after it. The units the sale
   simulator sells (the buyers of the records, undercuts in front of the listing) and its gold, the share of rows with
