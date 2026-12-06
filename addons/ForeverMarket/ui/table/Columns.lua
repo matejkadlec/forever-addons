@@ -180,7 +180,7 @@ local FLIP_COLUMNS = {
         width = 144, text = function(r)
             return Money(r.sell) .. GREY .. (r.kind == "dip" and string_format("  wait ~%dh", r.hours or 0) or "  now, 8h") .. "|r"
         end, sort = function(r) return r.sell end },
-    { title = "Sells", tip = "Sells: the chance it sells in that time: an Underpriced flip's listing sells about 55% of an item's units in 8h (80% of a commodity's), a Buy-out's 75% of an item's (40% of a commodity's, 60% in a thin market), a Buy-out over one listing that share of one listing; a Dip, how often the price was back within a day in the backtest.",
+    { title = "Sells", tip = "Sells: the chance it sells in that time: an Underpriced flip's listing sells about 55% of an item's units in 8h (80% of a commodity's), a Buy-out's or a Vendor flip's 75% of an item's (40% of a commodity's, a Buy-out in a thin market 60%), a Buy-out over one listing that share of one listing; a Dip, how often the price was back within a day in the backtest.",
         width = 110, text = function(r)
             if r.kind == "dip" then return string_format("%d%% back in a day", math_floor((r.p24 or 0) * 100 + 0.5)) end
             -- a buy over one listing (FRV-279): the rest counts at half the list price

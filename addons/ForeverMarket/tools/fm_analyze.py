@@ -4184,7 +4184,8 @@ HOLD_WAITS = (2, 3, 5, 7)      # the dip hold's deadline in days (FRV-285 measur
 HOLD_TRENDS = (3, 5)           # the trend hold's days
 HOLD_STOCK = (1, 2, 3, 5)      # held stock: the strict sale in h days against the strict sale now
 HOLD_MATS = (2, 3, 5, 7)       # materials: bought today against the mean price of the next h days
-HOLD_FOLLOW = 24.5             # hours of records the strict sale needs after its first listing (flips' rule)
+HOLD_FOLLOW = 24.5             # hours of records by the clock a hold needs after its sale begins (a quick first check;
+                               # hold_dump and hold_sell ask for FLIP_ROUNDS x 8 covered hours, FRV-355)
 HOLD_GATE_DAYS, HOLD_PASS = 45, 0.95   # the gate: 45+ days of hourly records of the whole market, a gain in 95% of draws
 HOLD_DRAWS = 2000              # bootstrap draws of the items (seed 7)
 HOLD_USE_DAYS = 14             # materials: the craft log's use of its last 14 days
@@ -4352,23 +4353,27 @@ def hold_dump(s, t, units, price=None):
     """the strict sale of `units` from t (the count of flips, on covered hours since FRV-355): FLIP_ROUNDS listings
     of 8 covered hours, each at the first covered moment after the one before ended, 1c under the robust price then
     and never above the one before, a unit left after a listing losing its 8h deposit, what is left after them at
-    FLIP_HAIRCUT of the last price; all after the cut: (gold, the last price, the units sold)"""
+    FLIP_HAIRCUT of the last price; all after the cut: (gold, the last price, the units sold). None without
+    FLIP_ROUNDS x 8 covered hours of records after t, as the strict count of flips leaves such a row out"""
+    if s.covered_hours(t, FLIP_ROUNDS * 8) < FLIP_ROUNDS * 8 - 1e-6:
+        return None
     gold = sold = 0.0
     left = float(units)
     for _ in range(FLIP_ROUNDS):
         if left <= 1e-6:
             break
-        # on covered hours (FRV-355): at the first moment after t inside a clean record interval; past the records'
-        # end a listing sells nothing and loses its deposit, as the count by the clock did
+        # on covered hours (FRV-355): at the first moment after t inside a clean record interval
         start = s.next_covered(t)
-        t = t if start is None else start
+        if start is None:
+            break
+        t = start
         j = s.idx(t)
         rp = s.RP[j] if j >= 0 else None
         if rp:
             price = max(1, int(rp) - 1) if price is None else max(1, min(price, int(rp) - 1))
         if price is None:
             break
-        sd, t_end, _ = s.listing(t, left, price) if start is not None else (0.0, t + 8 * 3600, 0.0)
+        sd, t_end, _ = s.listing(t, left, price)
         gold += sd * price * (1 - AH_CUT)
         left -= sd
         sold += sd
@@ -4386,7 +4391,9 @@ def hold_sell(s, t0, units, U, batch, deadline, c=HOLD):
     unit it did not sell losing its deposit; at the deadline the strict sale of the rest (hold_dump). {'gold': all of
     it after the cut and the deposits, 'first': hours to the first listing (None: none), 'sold': units sold before the
     deadline, 'lost': their listings' deposits, 'left': units left at the deadline, 'market': the gold with those
-    valued at the robust price of the deadline after the cut, no haircut}"""
+    valued at the robust price of the deadline after the cut, no haircut}. None without FLIP_ROUNDS x 8 covered hours
+    of records after the deadline (or after the last listing, when it ran past the deadline), whatever sold before:
+    the row is left out, as flips leaves a row out (FRV-355)"""
     left, gold, lost, sold, first = float(units), 0.0, 0.0, 0.0, None
     t = t0 + 8 * 3600
     while left > 1e-6 and t < deadline:
@@ -4409,6 +4416,8 @@ def hold_sell(s, t0, units, U, batch, deadline, c=HOLD):
         else:
             t += 8 * 3600
     end = max(t, deadline)
+    if s.covered_hours(end, FLIP_ROUNDS * 8) < FLIP_ROUNDS * 8 - 1e-6:
+        return None
     rest = hold_dump(s, end, left)[0] if left > 1e-6 else 0.0
     j = s.idx(end)
     market = left * (s.RP[j] or 0) * (1 - AH_CUT) if left > 1e-6 and j >= 0 else 0.0
@@ -4446,10 +4455,11 @@ def _hold_item(s):
     return bool(ps) and statistics.median(ps) >= FLIP['MIN_USUAL']
 
 
-def hold_rows(s, prices, c=HOLD, waits=HOLD_WAITS, trends=HOLD_TRENDS):
+def hold_rows(s, prices, c=HOLD, waits=HOLD_WAITS, trends=HOLD_TRENDS, skipped=None):
     """the dip and trend holds of one item (FRV-285's h1_hold.py) on its hourly records, the ladder estimated as flips
     estimates it, one hold of the item at a time per strategy (busy until a day after its deadline):
-    {('dip', days) or ('trend', days): [row]}. A row's gold is the strict count less the cost"""
+    {('dip', days) or ('trend', days): [row]}. A row's gold is the strict count less the cost; a hold whose strict sale
+    has no FLIP_ROUNDS x 8 covered hours of records is left out and counted in `skipped` ({kind: rows}, FRV-355)"""
     out = {('dip', w): [] for w in waits}
     out.update({('trend', d): [] for d in trends})
     if not _hold_item(s):
@@ -4501,6 +4511,11 @@ def hold_rows(s, prices, c=HOLD, waits=HOLD_WAITS, trends=HOLD_TRENDS):
                     continue
                 deadline = t0 + days * 86400
                 sale = hold_sell(s, t0, units, U, batch, deadline, c)
+                if sale is None:   # bought, so the item is busy; only its sale has no count
+                    busy[v] = deadline + 86400
+                    if skipped is not None:
+                        skipped[v] = skipped.get(v, 0) + 1
+                    continue
                 r = dict(base, units=units, cost=cost, paper=paper, gold=sale['gold'] - cost,
                          market=sale['market'] - cost, back=hold_back(s, i, U, days * 24, c))
                 busy[v] = deadline + 86400
@@ -4512,16 +4527,24 @@ def hold_rows(s, prices, c=HOLD, waits=HOLD_WAITS, trends=HOLD_TRENDS):
                     continue
                 t1 = t0 + days * 86400
                 rp1 = s.RP[s.idx(t1)]
-                r = dict(base, units=units, cost=cost, gold=hold_dump(s, t1, units)[0] - cost, rp1=rp1,
+                dump = hold_dump(s, t1, units)
+                if dump is None:
+                    busy[v] = t1 + 86400
+                    if skipped is not None:
+                        skipped[v] = skipped.get(v, 0) + 1
+                    continue
+                r = dict(base, units=units, cost=cost, gold=dump[0] - cost, rp1=rp1,
                          paper=units * (rp1 or rp0) * cut - cost)
                 busy[v] = t1 + 86400
             out[v].append(r)
     return out
 
 
-def hold_stock(s, prices, c=HOLD, hours=HOLD_STOCK):
+def hold_stock(s, prices, c=HOLD, hours=HOLD_STOCK, skipped=None):
     """stock you hold already (FRV-285's s1_sellwait.py): one listing's units of a liquid item at its first record of a
-    day from 12:00 on, sold now or in h days by the strict sale, nothing bought: [{'now': gold, 'later': {h: gold}}]"""
+    day from 12:00 on, sold now or in h days by the strict sale, nothing bought: [{'now': gold, 'later': {h: gold}}].
+    A sale without FLIP_ROUNDS x 8 covered hours of records after it is left out (a row without 'now', an h without
+    'later') and counted in `skipped` ({'now' or h: rows}, FRV-355)"""
     rows = []
     if not _hold_item(s):
         return rows
@@ -4545,11 +4568,21 @@ def hold_stock(s, prices, c=HOLD, hours=HOLD_STOCK):
             continue
         U, slope, y1 = u
         n = max(1, int(math.floor(FLIP['BATCH'][com] * buyers * 8 / 24)))
+        now = hold_dump(s, t0, n)
+        if now is None:
+            if skipped is not None:
+                skipped['now'] = skipped.get('now', 0) + 1
+            continue
         r = {'key': s.key, 't': t0, 'c': com, 'dev': s.RP[i] / U, 'slope': slope, 'y1': y1, 'n': n,
-             'value': n * s.RP[i] * (1 - AH_CUT), 'now': hold_dump(s, t0, n)[0], 'later': {}}
+             'value': n * s.RP[i] * (1 - AH_CUT), 'now': now[0], 'later': {}}
         for h in hours:
             if (last_t - t0) / 3600 >= h * 24 + HOLD_FOLLOW:
-                r['later'][h] = hold_dump(s, t0 + h * 86400, n)[0]
+                later = hold_dump(s, t0 + h * 86400, n)
+                if later is None:
+                    if skipped is not None:
+                        skipped[h] = skipped.get(h, 0) + 1
+                else:
+                    r['later'][h] = later[0]
         rows.append(r)
     return rows
 
@@ -4720,6 +4753,12 @@ def _material_cell(rows, h):
                                                     _ratio(statistics.median(x)), 100 * sum(1 for v in x if v > 0) / len(x))
 
 
+def _hold_left_out(rows, later=''):
+    """the rows a hold left out for want of 24 covered hours of records after its sale (FRV-355), as a clause"""
+    parts = (['%d rows' % rows] if rows else []) + ([later] if later else [])
+    return ', left out without 24 covered hours of records after the sale: %s' % '; '.join(parts) if parts else ''
+
+
 def cmd_holds(m, args):
     feed = args.feed or os.path.join(os.path.dirname(args.addon), 'ForeverMarket_Feed', 'Feed.lua')
     draws = max(0, args.draws)
@@ -4728,6 +4767,7 @@ def cmd_holds(m, args):
     holds.update({('trend', d): [] for d in HOLD_TRENDS})
     use, log_lines, log_first, log_last = craft_use(m)
     stock, mats, counts = [], [], {}
+    skipped, stock_skipped = {}, {}   # the sales without 24 covered hours of records after them (FRV-355)
     items = 0
     first = last = None
     for s in data.series():
@@ -4738,9 +4778,9 @@ def cmd_holds(m, args):
         for d in days:
             counts[d] = counts.get(d, 0) + 1
         prices = hold_prices(s, days)
-        for v, rows in hold_rows(s, prices).items():
+        for v, rows in hold_rows(s, prices, skipped=skipped).items():
             holds[v].extend(rows)
-        stock.extend(hold_stock(s, prices))
+        stock.extend(hold_stock(s, prices, skipped=stock_skipped))
         if str(s.key) in use:
             mats.extend(hold_material_days(s, days, prices))
     if not items:
@@ -4761,8 +4801,9 @@ def cmd_holds(m, args):
          'then = what sold, the rest at the robust price of the deadline after the cut; strict = the count of flips: '
          'three listings of 8 covered hours (the clock runs only inside record intervals of at most 8h, FRV-355; a hold\'s '
          'own listings the same) 1c under the robust price then (never above the one before), a unit not sold losing '
-         'its deposit each time, what is left at half its last price. Liquid = the Flip\'s MIN_BUYERS (10 buyers a day, a '
-         'commodity 100), thin = a fifth of that up to it. The range: the 5%% and 95%% points of strict gold / cost over '
+         'its deposit each time, what is left at half its last price; a sale without 24 covered hours of records '
+         'after it is left out and its rows counted ("left out"), as flips does. Liquid = the Flip\'s MIN_BUYERS (10 '
+         'buyers a day, a commodity 100), thin = a fifth of that up to it. The range: the 5%% and 95%% points of strict gold / cost over '
          '%d draws of the items (an item with all its rows, seed 7)' % draws)
     _say('\nDip hold: at a robust price at %d%% of usual or under, every unit at or under %d%% of usual x %.2f / %.2f '
          '(10%% over the cost after the cut), paper profit 1s or more; then every 8h from 8h after the buy, while the '
@@ -4776,8 +4817,8 @@ def cmd_holds(m, args):
         mids[v] = statistics.median([r['t'] for r in rows]) if rows else 0
     for w in HOLD_WAITS:
         rows, mid = holds[('dip', w)], mids[('dip', w)]
-        print('\n\n######## Dip hold, wait up to %d days: %d rows%s' % (
-            w, len(rows), ', entries %s to %s, halves split at %s' % (
+        print('\n\n######## Dip hold, wait up to %d days: %d rows%s%s' % (
+            w, len(rows), _hold_left_out(skipped.get(('dip', w))), ', entries %s to %s, halves split at %s' % (
                 when(min(r['t'] for r in rows)), when(max(r['t'] for r in rows)), when(mid)) if rows else ''))
         if not rows:
             continue
@@ -4820,8 +4861,9 @@ def cmd_holds(m, args):
                                                   HOLD['TREND_STOCK'], round(100 * (HOLD['TREND_OVER'] - 1))))
     for d in HOLD_TRENDS:
         rows, mid = holds[('trend', d)], mids[('trend', d)]
-        print('\n######## Trend hold, %d days: %d rows%s' % (d, len(rows), ', entries %s to %s, halves split at %s' % (
-            when(min(r['t'] for r in rows)), when(max(r['t'] for r in rows)), when(mid)) if rows else ''))
+        print('\n######## Trend hold, %d days: %d rows%s%s' % (
+            d, len(rows), _hold_left_out(skipped.get(('trend', d))), ', entries %s to %s, halves split at %s' % (
+                when(min(r['t'] for r in rows)), when(max(r['t'] for r in rows)), when(mid)) if rows else ''))
         if not rows:
             continue
         _hold_table('== all', rows, [('all', lambda r: True), ('commodities', lambda r: r['c']),
@@ -4837,8 +4879,10 @@ def cmd_holds(m, args):
     _say('\n\n######## Stock you hold already: one listing\'s units (the Flip\'s batch) of a liquid item at its first '
          'record of a day from 12:00 on, nothing bought: the strict sale in h days against the strict sale now (the '
          'gold of all rows; + = waiting pays), the median row, the share of rows better, for 2 and 3 days the range '
-         'over the items. %d rows of %d items; the strict sale now brings %s against the robust price after the cut'
-         % (len(stock), len({r['key'] for r in stock}),
+         'over the items. %d rows of %d items%s; the strict sale now brings %s against the robust price after the cut'
+         % (len(stock), len({r['key'] for r in stock}), _hold_left_out(stock_skipped.get('now'), ', '.join(
+             '%d sales in %d day%s' % (stock_skipped[h], h, '' if h == 1 else 's') for h in HOLD_STOCK
+             if stock_skipped.get(h))),
             _pct(sum(r['now'] for r in stock) - sum(r['value'] for r in stock), sum(r['value'] for r in stock))))
     cases = [('all', lambda r: True),
              ('under 85% of usual, no slide, a new dip (yesterday at 87%+)',

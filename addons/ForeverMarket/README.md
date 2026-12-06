@@ -4033,13 +4033,15 @@ threshold, first measured in FRV-111 and FRV-115) on the days your saved variabl
   `flips` (three 8h listings 1c under the robust price then, never above the one before, a unit not sold losing its
   deposit each time, the rest at half; since 1.101, FRV-355, on the hours the records cover, as `flips` counts below:
   a night without scans gives a listing no time and no buyers, and a dip hold's next listing waits for the one
-  before; past the records' end a listing sells nothing and loses its deposit, as before), on paper and at the price then, for commodities and items, liquid and thin,
-  both halves of the entries, with the 5% to 95% range of the strict gold over `--draws` draws of the items (seed 7);
-  the dip hold's liquid rows split by whether the Flip's Dip takes them at the same record (the rule of `flips`), the
-  Dip's reason, the trend before, a new or an older dip, the cost and when the price was back
+  before; a hold whose strict sale has fewer than 24 covered hours of records after it is left out, and each table's
+  header counts them, as `flips` leaves out its rows), on paper and at the price then, for commodities and items,
+  liquid and thin, both halves of the entries, with the 5% to 95% range of the strict gold over `--draws` draws of the
+  items (seed 7); the dip hold's liquid rows split by whether the Flip's Dip takes them at the same record (the rule of
+  `flips`), the Dip's reason, the trend before, a new or an older dip, the cost and when the price was back
 - stock you hold already (one listing's units of a liquid item sold by the strict count in 1, 2, 3 or 5 days against
-  now), and the materials of the craft log bought on a cheap day against buying them as needed over the next 2, 3, 5
-  or 7 days, in gold on your use of the last 14 days
+  now; a sale without 24 covered hours of records after it left out and counted in the header), and the materials
+  of the craft log bought on a cheap day against buying them as needed over the next 2, 3, 5 or 7 days, in gold on
+  your use of the last 14 days
 - the gate ([Measuring again](../../docs/invest-holds.md#measuring-again)): one line per hold, PASSES, NOT YET (the
   gold passes, the days do not) or FAILS: strict gold above zero in both halves of the entries and in 95% of the
   draws, on 45 days or more of hourly records of the whole market, counted on the liquid rows the Dip refuses (of a

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """tools/fm_analyze.py's `holds` (FRV-314), FRV-285's hold backtest as a command: the usual price and trend of a day,
-the strict sale (three 8h listings 1c under the robust price then, never above the one before, the deposits of the
-units left, the rest at half), the dip hold's sale on made-up series (a dip back within the wait and sold, one never
-back, one back with nobody buying), when the price was back, the rule that decides the holds (what a dip hold buys, one
-hold of an item at a time, the records a sale needs after it, the trend hold and its stock gate), the days of the whole
-market, and the gate's line.
+the strict sale (three listings of 8 covered hours 1c under the robust price then, never above the one before, the
+deposits of the units left, the rest at half; no count without 24 covered hours of records after it, FRV-355), the dip
+hold's sale on made-up series (a dip back within the wait and sold, one never back, one back with nobody buying, one
+left out near the records' end), when the price was back, the rule that decides the holds (what a dip hold buys, one
+hold of an item at a time, the records a sale needs after it, a hold left out and counted, the trend hold and its stock
+gate), held stock's sale left out and counted, the days of the whole market, and the gate's line.
 Standard library only; run from the repository root (tests/run.sh).
 """
 import importlib.util
@@ -103,10 +104,19 @@ class StrictSaleTest(unittest.TestCase):
         gold, price, sold = fa.hold_dump(s, T0 + 40 * HOUR, 10)
         self.assertEqual((price, sold), (999, 10))
         self.assertAlmostEqual(gold, 10 * 999 * CUT - 2 * DEPOSIT)
-        # past the records' end a listing sells nothing and loses its deposit, as before
-        gold, price, sold = fa.hold_dump(s, T0 + 118 * HOUR, 30)
-        self.assertEqual(sold, 1)
-        self.assertAlmostEqual(gold, 999 * CUT - 3 * 29 * DEPOSIT + 29 * 0.5 * 999 * CUT)
+
+    def test_no_count_without_24_covered_hours_after_it(self):
+        # FRV-355: the strict sale counts only with three listings' covered hours of records after it, as the strict
+        # count of flips: 2 hours before the records end there are none; at hour 80 the clock has 39 hours left, but a
+        # night without scans from hour 100 to 112 leaves 31 covered hours, and at hour 90 only 21
+        s = series(lambda k: 1000, buyers_from=0, hours=120)
+        self.assertIsNone(fa.hold_dump(s, T0 + 118 * HOUR, 30))
+        recs = [record(T0 + k * HOUR) for k in range(101)]
+        recs.append(record(T0 + 112 * HOUR, gap=12 * 60, sold=0, soldLow=0))
+        recs += [record(T0 + k * HOUR) for k in range(113, 120)]
+        s = fa.FlipSeries("123", recs, [], False, lambda units, price, t=None: DEPOSIT)
+        self.assertIsNotNone(fa.hold_dump(s, T0 + 80 * HOUR, 2))
+        self.assertIsNone(fa.hold_dump(s, T0 + 90 * HOUR, 2))
 
 
 class DipHoldTest(unittest.TestCase):
@@ -145,6 +155,14 @@ class DipHoldTest(unittest.TestCase):
         self.assertAlmostEqual(out["gold"], -5 * 2 * DEPOSIT - 3 * 2 * DEPOSIT + 2 * 0.5 * 999 * CUT)
         # a longer wait lists more often: 8 listings in 3 days
         self.assertAlmostEqual(self.sell(s, days=3)["lost"], 8 * 2 * DEPOSIT)
+
+    def test_left_out_without_24_covered_hours_after_the_deadline(self):
+        # FRV-355: the deadline (hour 78) is followed by 20 hours of records: no count, also for a hold that sold out
+        # before it (else the rows near the records' end that sold would stay and the others go)
+        self.assertIsNone(self.sell(series(lambda k: 800, hours=98)))
+        sold_out = series(lambda k: 800 if k < 38 else 1000, buyers_from=38, hours=98)
+        self.assertIsNone(self.sell(sold_out))
+        self.assertIsNotNone(self.sell(series(lambda k: 800 if k < 38 else 1000, buyers_from=38, hours=103)))
 
 
 class HoldRowsTest(unittest.TestCase):
@@ -192,6 +210,43 @@ class HoldRowsTest(unittest.TestCase):
         # others list 60 units against 24 buyers a day, more than 2 days of them: no trend hold
         s = series(lambda k: 1000, buyers_from=0, hours=220, qty=60, n=60)
         self.assertEqual(self.rows(s, rising)[("trend", 3)], [])
+
+    def test_a_hold_without_covered_hours_after_its_sale_is_left_out_and_counted(self):
+        # FRV-355: the dip at hour 40 of a 2-day hold has its deadline at hour 88; the records end at hour 118, 78 hours
+        # after the dip (the clock's quick check asks for 72.5), but a night without scans from hour 100 to 112 leaves
+        # 18 covered hours after the deadline: the hold is left out and counted once (its item stays busy)
+        recs = [record(T0 + k * HOUR, min=800 if 40 <= k < 50 else 1000, median=800 if 40 <= k < 50 else 1000)
+                for k in range(101)]
+        recs.append(record(T0 + 112 * HOUR, gap=12 * 60, sold=0, soldLow=0))
+        recs += [record(T0 + k * HOUR) for k in range(113, 119)]
+        s = fa.FlipSeries("123", recs, [], False, lambda units, price, t=None: DEPOSIT)
+        days = fa.hold_days(s)
+        first = min(days)
+        skipped = {}
+        rows = fa.hold_rows(s, {d: 1000 for d in range(first - 10, max(days) + 1)}, waits=(2,), trends=(),
+                            skipped=skipped)
+        self.assertEqual((rows[("dip", 2)], skipped), ([], {("dip", 2): 1}))
+
+
+class HeldStockTest(unittest.TestCase):
+    def test_a_sale_without_covered_hours_after_it_is_left_out_and_counted(self):
+        # FRV-355: stock held from 12:00 of each day (the first row at hour 24 or 25, as the local clock falls), sold
+        # now or in a day; the records end at hour 130 after a night without scans from hour 100 to 112. The last row
+        # (hour 72 or 73) passes the clock's check, sells now on covered hours, but its sale a day later has 21 or 22
+        # covered hours after it: that sale is left out and counted, the row stays
+        recs = [record(T0 + k * HOUR) for k in range(101)]
+        recs.append(record(T0 + 112 * HOUR, gap=12 * 60, sold=0, soldLow=0))
+        recs += [record(T0 + k * HOUR) for k in range(113, 131)]
+        s = fa.FlipSeries("123", recs, [], False, lambda units, price, t=None: DEPOSIT)
+        days = fa.hold_days(s)
+        prices = {d: 1000 for d in range(min(days) - 10, max(days) + 1)}
+        skipped = {}
+        rows = fa.hold_stock(s, prices, hours=(1,), skipped=skipped)
+        clean = fa.hold_stock(series(lambda k: 1000, buyers_from=0, hours=131), prices, hours=(1,))
+        self.assertEqual(skipped, {1: 1})
+        self.assertEqual([r["t"] for r in rows], [r["t"] for r in clean])
+        self.assertEqual([1 in r["later"] for r in rows], [True] * (len(rows) - 1) + [False])
+        self.assertTrue(all(1 in r["later"] for r in clean))
 
 
 class GateTest(unittest.TestCase):
