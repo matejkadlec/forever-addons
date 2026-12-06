@@ -1812,7 +1812,18 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     others that stays on the AH after its buy** (1.46, FRV-172): a thin level is bought too when the margin holds, else
     the list price is just under it. Every k is tried, the one that promises the most wins; when its units are more
     than one listing sells (the batch, below) they are the market, not a flip, and the item may still be a Buy-out or
-    a Dip. Underpriced over one listing lost in every cut of FRV-274's backtest, so it stays one listing
+    a Dip. Underpriced over one listing lost in every cut of FRV-274's backtest, so it stays one listing.
+    **Its Expected** (1.101, FRV-356, measured in FRV-342) counts its own share of the listing sold in 8h
+    (`FLIP.SELLS_UNDER`): an item's 55%, a commodity's 80%, in place of the 75% / 40% of every other flip listed now.
+    On the hours the records cover (FRV-355) an Underpriced item's listing sold 53 to 64% in its first 8 hours and a
+    commodity's 81 to 84%: the commodity's units are cheap against the wall, and they go first. With the shares of
+    every listing an item's Expected stood at +24% of the gold where its rows brought +16 to +17%, a commodity's at
+    +18% where they brought +28 to +31%; with its own shares +19% and +29% (FRV-355's run, the strict count +15% and
+    +32%). So an Underpriced item shows less
+    Profit than before (some cheap items fall under the Flip tab's minimum profit and leave Picks), a commodity more;
+    its Sells cell says 55% or 80%. Which flips the rule finds did not change: it picks its levels by what they
+    promise, not by the Expected; the Buy-out, a thin market's Buy-out, the Dip and the Vendor flips keep their
+    shares
   * **Buy-out** (1.79, FRV-279; the maintainer's Thick War Axe, 4 listings at 11s and nothing else, where the Dip
     bought 2 and waited for the 2 it left at 11s): the whole market is under its usual price (the Dip's gates, below)
     and every unit under the list price fits two listings (two batches): buy them all, the k cheapest levels in full,
@@ -1821,8 +1832,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     lists at most at 95% of the usual price ..."); with nothing of others left, at the target. Every unit earns the
     margin, the k of the highest Expected wins. A pick buys the Buy-out of the most Expected its gold pays for (fewer
     whole levels, listed under the next one, so nothing of others stays under it either); when none fits it is no pick,
-    and no Dip takes its place. Backtest (FRV-340's run, 20.6 days): 50 rows, items +48% (strict +41%), commodities
-    +45% (+43%); until 1.96 FRV-274's 32 rows, items +55% (+43%), commodities +33% (+34%)
+    and no Dip takes its place. Backtest (FRV-355's run on covered hours, 20.8 days): 51 rows, items +48% (strict
+    +48%), commodities +45% (+43%); 1.97 to 1.100 FRV-340's by the clock, items strict +41%; until 1.96 FRV-274's 32
+    rows, items +55% (+43%), commodities +33% (+34%)
     **A thin market's Buy-out** (1.96, FRV-336, measured in FRV-313): an item (not a commodity) with 3 to under 10
     buyers a day (`FLIP.THIN_BUYERS` to `FLIP.MIN_BUYERS`), too few for any flip until then, gets the Buy-out alone,
     never Underpriced or a Dip. It takes a price level only while its unit costs at most 40% of the usual price
@@ -1835,8 +1847,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     20 buy-outs on the full ladders, +219% on the gold, every one with a gain; under 3 buyers a day they lost or the
     halves of the days disagreed, the band from 40 to 50% of usual earned 12% on the ladders and lost by the lower
     bound, and without the 5g the dear ones lost it all (-28% on 229g). The row tooltip says "Thin market: 5 buyers a
-    day, bought at most at 40% of the usual price and for 5g at most." and its backtest line ("21 buy-outs, +206% by
-    the strict count, every one with a gain": FRV-340's run of the tool on 20.6 days; FRV-313's 20 until 1.96); an amount you set
+    day, bought at most at 40% of the usual price and for 5g at most." and its backtest line ("20 buy-outs, +234% by
+    the strict count, every one with a gain": FRV-355's run of the tool on 20.8 days, on covered hours; FRV-340's 21,
+    +206% by the clock 1.97 to 1.100; FRV-313's 20 until 1.96); an amount you set
     in Picks plans such an item as before, every strategy and no thin limit. `fm_analyze.py flips` reports these
     rows apart ("Buy-out, thin market") with a table of their variants (40% against 30, 50 and 60%, 5g against 1g, 10g
     and any gold, 3 buyers against 2, 4 and 5, the swing gate off)
@@ -1892,7 +1905,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     10 buyers a day (3 for a thin market's Buy-out, above; a commodity 100; Picks' buyers, `FM.Buyers`), others list
     at most 2 days of them, and one listing
     is half the buyers of 8h (a commodity 6%). Expected (`FM.FlipOutcome`): 75% of one listing's units sell (40% of a
-    commodity's, 60% in a thin market's Buy-out), the rest later at 85% with the 8h deposit lost; every unit beyond one listing (a Buy-out of two, units
+    commodity's, 60% in a thin market's Buy-out; an Underpriced flip's 55% of an item's and 80% of a commodity's,
+    below), the rest later at 85% with the 8h deposit lost; every unit beyond one listing (a Buy-out of two, units
     you hold) counts at half the list price less its deposit (FRV-279: a buy over one batch sold 40% within 24h).
     **A Dip's Expected** (1.95, FRV-341, measured in FRV-339) has two cases. With the chance of its depth that the
     price is back within 2 days (`FLIP.WAIT`'s P48), a unit of its one listing brings `FLIP.BACK`'s yield of the
@@ -1917,8 +1931,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     ladder)
   * Columns: Item, **Strategy** (Underpriced / Buy-out / Dip / Vendor flip), **Buy** ("7 up to 1g 20s 07c", a Vendor
     flip "20 at 90c": its units at the vendor's price), **List at** (the price,
-    grey "now, 8h" or "wait ~4h"), **Sells** ("75% in 8h", a buy over one listing "75% of one listing (6) in 8h", a Dip
-    "85% back in a day"), **Profit** (Expected; the default sort, by
+    grey "now, 8h" or "wait ~4h"), **Sells** ("75% in 8h", an Underpriced item "55% in 8h" and commodity "80% in 8h",
+    a buy over one listing "75% of one listing (6) in 8h", a Dip "85% back in a day"), **Profit** (Expected; the default sort, by
     the profit per 8 hours of the gold tied up, a Dip's wait counted: expected x 8 / (8 + hours)), **Worst**, **Gold**.
     On AH and the buyers are in the row tooltip: what to do (Buy, Gold needed, List at with what waits above it, "next:
     16 at 9g 29s" or "79s 99c  next: 1 at 80s, 18 more up to 1g 05s", `FM.FlipNextText`; a Dip's chance within 8h / a
@@ -1926,11 +1940,12 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     (the usual price and its two parts, the price now and how far under, the wall, **Under your price**: a Buy-out "none
     of others: all 4 are bought", a Dip "25 of others (about 6h of buyers)", the buyers and one listing, the units listed
     against 2 days of buyers), the backtest's line of its strategy and kind (rows with a gain, gold, strict count;
-    every line from one run of `fm_analyze.py flips` since 1.97, FRV-340: 20.6 days to 05.12., 56 full ladders, until
-    1.96 FRV-274's 15 days): Underpriced items 85%, +16%, 77%, +5%, commodities 95%, +29%, 92%, +29%; Buy-out items
-    95%, +48%, 84%, +41%, commodities 100%, +45%, 100%, +43%; Dip items 96%, +30%, 69%, +6%, commodities 87%, +22%,
-    83%, +18% (the ordinary Dip; a shallow one has its own line, 85%, +12%, 80%, +11%; a thin market's Buy-out "21
-    buy-outs, +206% by the strict count, every one with a gain"), the market
+    every line from one run of `fm_analyze.py flips` since 1.101, FRV-355: 20.8 days to 05.12., 57 full ladders, the
+    strict count on the hours the records cover; 1.97 to 1.100 FRV-340's by the clock, until 1.96 FRV-274's 15 days):
+    Underpriced items 88%, +18%, 83%, +15%, commodities 96%, +31%, 95%, +32%; Buy-out items 95%, +48%, 89%, +48%,
+    commodities 100%, +45%, 100%, +43%; Dip items 96%, +29%, 81%, +16%, commodities 88%, +22%, 87%, +19% (the ordinary
+    Dip; a shallow one has its own line, 90%, +14%, 88%, +13%; a thin market's Buy-out "20 buy-outs, +234% by the
+    strict count, every one with a gain"), the market
   * **Dip rows are hidden while Exclude dip flips is checked** (1.74, FRV-259, the default; in Flip's filter row since
     1.89, in its Filters dialog until then; the footer says "dip flips hidden"): only the flips that wait for the price; a Buy-out lists now
     and stays (FRV-279). Uncheck it to see all three strategies
@@ -4016,13 +4031,17 @@ threshold, first measured in FRV-111 and FRV-115) on the days your saved variabl
   the buy one 8h listing every 8h while the price is back at 95% of usual, until a wait of 2, 3, 5 or 7 days ends; the
   trend hold: a price rising 2% a day or more at 95 to 120% of usual, held 3 or 5 days. Each by the strict count of
   `flips` (three 8h listings 1c under the robust price then, never above the one before, a unit not sold losing its
-  deposit each time, the rest at half), on paper and at the price then, for commodities and items, liquid and thin,
-  both halves of the entries, with the 5% to 95% range of the strict gold over `--draws` draws of the items (seed 7);
-  the dip hold's liquid rows split by whether the Flip's Dip takes them at the same record (the rule of `flips`), the
-  Dip's reason, the trend before, a new or an older dip, the cost and when the price was back
+  deposit each time, the rest at half; since 1.101, FRV-355, on the hours the records cover, as `flips` counts below:
+  a night without scans gives a listing no time and no buyers, and a dip hold's next listing waits for the one
+  before; a hold whose strict sale has fewer than 24 covered hours of records after it is left out, and each table's
+  header counts them, as `flips` leaves out its rows), on paper and at the price then, for commodities and items,
+  liquid and thin, both halves of the entries, with the 5% to 95% range of the strict gold over `--draws` draws of the
+  items (seed 7); the dip hold's liquid rows split by whether the Flip's Dip takes them at the same record (the rule of
+  `flips`), the Dip's reason, the trend before, a new or an older dip, the cost and when the price was back
 - stock you hold already (one listing's units of a liquid item sold by the strict count in 1, 2, 3 or 5 days against
-  now), and the materials of the craft log bought on a cheap day against buying them as needed over the next 2, 3, 5
-  or 7 days, in gold on your use of the last 14 days
+  now; a sale without 24 covered hours of records after it left out and counted in the header), and the materials
+  of the craft log bought on a cheap day against buying them as needed over the next 2, 3, 5 or 7 days, in gold on
+  your use of the last 14 days
 - the gate ([Measuring again](../../docs/invest-holds.md#measuring-again)): one line per hold, PASSES, NOT YET (the
   gold passes, the days do not) or FAILS: strict gold above zero in both halves of the entries and in 95% of the
   draws, on 45 days or more of hourly records of the whole market, counted on the liquid rows the Dip refuses (of a
@@ -4061,9 +4080,22 @@ analysis FRV-274 measured the rule):
   its target within 48 hours (else at the price then) and followed with 56 hours after it. The units the sale
   simulator sells (the buyers of the records, undercuts in front of the listing) and its gold, the share of rows with
   a gain, the strict count (three 8h listings, each 1c under the robust price then, what is left at half its price),
-  the second strict count "strict, new listings" (each relisting 1c under the cheapest new listing since: the units a
-  flip bought are still listed in the records, so the first count takes a bought level for the price that undercut
-  it; the fair count for a Buy-out) and the worst tenth
+  "by the clock (lower bound)", the second strict count "strict, new listings" (each relisting 1c under the cheapest
+  new listing since: the units a flip bought are still listed in the records, so the first count takes a bought level
+  for the price that undercut it; the fair count for a Buy-out), "no records" and the worst tenth.
+  **The counts run on the hours the records cover** (1.101, FRV-355, measured in FRV-342): the AddOn counts a gone
+  auction as sold only when the scan interval is shorter than its time left (`scan/Diff.lua`), so the record after a
+  night without scans (an interval over 8 hours) shows about no sale, though players bought that night. A listing's
+  clock runs only inside the record intervals of 8 hours or less: such a night gives it no time and no buyers, its
+  8 hours go on after it, and a relisting comes at the first covered moment after the listing before ended (the
+  simulator's own listing the same). A row with fewer than 24 covered hours of records after its listing is left out
+  of both strict counts, whatever it sold, and the strict column names how many ("232 rows, 4 left out"). "by the
+  clock (lower bound)" is the strict count of the same rows as it ran until 1.100, three 8h listings by the clock:
+  no buyer at all in the hours without records, so it stays under the covered count where nights fall in a listing,
+  kept to compare earlier analyses with. "no records" is the share of the 24 hours after the listings that lay in
+  record intervals over 8 hours (on 20.8 days to 2026-12-05 28% of them: the nights without scans). Until 1.100 a
+  flip listed in the evening "lost" by construction: Underpriced items +5% by the clock against +15% on covered
+  hours, a Dip of items +6% against +16%
 - the Dip on the hourly records too (their ladders estimated from the record stats: more rows, rows a day, no depth;
   one dip of an item at a time)
 - the full ladders' Dips by the hours of buyers under their target (up to 8 hours, 8 to 24, and 24 to 48, what

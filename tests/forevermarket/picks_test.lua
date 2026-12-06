@@ -625,7 +625,8 @@ end)
 -- Profit 10%, a dynamic count). After five of its flips were bought, the search of the sixth (its cheap listings gone)
 -- made the plan again, and it was empty: the dynamic count found no count that fills all its places and took 1 place,
 -- whose minimum score (1% of the budget) none of the small flips left reached. Rules: a plan made again keeps every pick
--- whose own item still qualifies; the picks it drops are named with why (out.pickLeft, the summary)
+-- whose own item still qualifies; the picks it drops are named with why (out.pickLeft, the summary). Profit 8% here since
+-- FRV-356: the Talisman's Underpriced listing counts 55% sold, 8.2% per item, under his 10%
 local GOLD_282 = 412092
 local function Rows282(FM)
     local function Row(key, ladder, st, qty)
@@ -648,7 +649,7 @@ end
 
 H.test("picks: a plan made again after a search keeps the picks whose listings are still there (FRV-282)", function()
     local FM, env = Setup({ ["5002"] = 27, ["8180"] = 27, ["211855"] = 27 },
-        { tablePicksDynamic = true, tableInvestPct = 100, tableProfitPct = 10 }, GOLD_282)
+        { tablePicksDynamic = true, tableInvestPct = 100, tableProfitPct = 8 }, GOLD_282)
     FM.ItemStacks = function() return false end
     local view = View({
         ["5002"] = { ladder = { { 6100, 2 }, { 8000, 9 }, { 10000, 1 } }, qty = 12, own = 0 },

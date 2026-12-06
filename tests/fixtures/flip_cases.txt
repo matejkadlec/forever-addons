@@ -22,21 +22,26 @@
 # cut less deposits x its deposit: an item 0.90 and 1.1, a commodity 0.98 and 0.4) changed the expected of the seven Dip
 # cases that state one, each worked out by hand as P48 x (units x (yield x 0.95 x sell - deposits x dep8) - cost) + (1 -
 # P48) x worst (dep8 none: 7% of sell), and added item_dip_at_the_margin at the end. No row, reason or Worst changed.
+# FRV-356 (an Underpriced flip's own sell share, FLIP.SELLS_UNDER: an item's listing 55%, a commodity's 80%) changed
+# the chance and the expected of the four Underpriced cases that state them, each worked out by hand as units x (s x
+# 0.95 x sell + (1 - s) x (0.85 x 0.95 x sell - dep8)) - cost (Deepfury_Bracers: 0.55 x 84548.1 + 0.45 x 65636.025 -
+# 65599 = 10439; Runn_Tum_Tuber_Surprise: 6 x (0.8 x 1757.5 + 0.2 x 1364.375) - 6564 = 3509). No row, reason or Worst
+# changed: the Underpriced loop picks its k by what it promises, not by its Expected.
 
 case Deepfury_Bracers
 ladder 65599x1 88999x4
 st commodity=0 u72=84000 u8d=112947.9318 buyers=15.1446 listed72=7 swing=1.0296 fresh=1 dep8=6229.86
-expect kind=under units=1 top=65599 cost=65599 sell=88998 chance=0.75 hours=0 expected=14221 worst=37 wall=88999
+expect kind=under units=1 top=65599 cost=65599 sell=88998 chance=0.55 hours=0 expected=10439 worst=37 wall=88999
 
 case Barbaric_Iron_Helm
 ladder 5566x3 7122x23
 st commodity=0 u72=7122 u8d=17700.0 buyers=21.1702 listed72=33 swing=1.8553 fresh=1 dep8=498.47
-expect kind=under units=3 top=5566 cost=16698 sell=7121 chance=0.75 hours=0 expected=2462 worst=-943 wall=7122
+expect kind=under units=3 top=5566 cost=16698 sell=7121 chance=0.55 hours=0 expected=1554 worst=-943 wall=7122
 
 case Runn_Tum_Tuber_Surprise
 ladder 1094x6 3200x25
 st commodity=1 u72=1682.5 u8d=1847.0 buyers=394.0799 listed72=305.5 swing=0.529 fresh=1 dep8=129.5
-expect kind=under units=6 top=1094 cost=6564 sell=1850 chance=0.4 hours=0 expected=2566 worst=1622 wall=3200
+expect kind=under units=6 top=1094 cost=6564 sell=1850 chance=0.8 hours=0 expected=3509 worst=1622 wall=3200
 
 case Shining_Mithril_Breastplate
 ladder 30004x1
@@ -493,7 +498,7 @@ case thin_set_amount
 ladder 5000x1 9000x5
 st commodity=0 u72=10000 u8d=none buyers=5 listed72=6 swing=0.3 fresh=1 dep8=none
 lim maxUnits=1 any=1
-expect kind=under units=1 top=5000 sell=8999 expected=3071 worst=1637
+expect kind=under units=1 top=5000 sell=8999 expected=2689 worst=1637
 
 # a commodity with 5 buyers a day is no thin market: too few buyers
 case thin_is_an_items

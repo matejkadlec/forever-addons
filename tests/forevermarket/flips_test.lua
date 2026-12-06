@@ -190,12 +190,25 @@ end)
 
 H.test("flip rule: what a flip earns, a buy over one listing, a Dip with its chance of coming back by its depth", function()
     local FM = Load()
-    -- an item: 75% sells at 99s 99c, the rest later at 85% of it, its 7s deposit lost
+    -- FRV-356: an Underpriced item: 55% sells at 99s 99c (FLIP.SELLS_UNDER), the rest later at 85% of it, its 7s
+    -- deposit lost
     local e, w, chance, hours = FM.FlipOutcome({ kind = "under", sell = 9999 }, false, 700, 2, 8000)
     local late = 0.85 * 9999 * 0.95 - 700
-    H.eq(math.abs(e - (2 * (0.75 * 9999 * 0.95 + 0.25 * late) - 8000)) < 1e-6, true, "expected")
+    H.eq(math.abs(e - (2 * (0.55 * 9999 * 0.95 + 0.45 * late) - 8000)) < 1e-6, true, "expected")
     H.eq(math.abs(w - (2 * late - 8000)) < 1e-6, true, "worst: nothing sells in 8h")
-    H.same({ chance, hours }, { 0.75, 0 }, "75% in 8h, listed now")
+    H.same({ chance, hours }, { 0.55, 0 }, "55% in 8h, listed now")
+    -- an Underpriced commodity: 80% of its listing sells (a commodity's Buy-out keeps 40%)
+    e, w, chance = FM.FlipOutcome({ kind = "under", sell = 9999 }, true, 700, 2, 8000)
+    H.eq(math.abs(e - (2 * (0.80 * 9999 * 0.95 + 0.20 * late) - 8000)) < 1e-6, true, "a commodity: expected")
+    H.eq(math.abs(w - (2 * late - 8000)) < 1e-6, true, "its worst as before")
+    H.eq(chance, 0.80, "80% in 8h")
+    e, w, chance = FM.FlipOutcome({ kind = "buyout", sell = 9999 }, true, 700, 2, 8000)
+    H.eq(math.abs(e - (2 * (0.40 * 9999 * 0.95 + 0.60 * late) - 8000)) < 1e-6, true, "a commodity's Buy-out: 40% as before")
+    H.eq(chance, 0.40, "its chance")
+    -- a Vendor flip keeps the share of any listing: 75% of an item's
+    e, w, chance = FM.FlipOutcome({ kind = "vendor", sell = 9999 }, false, 700, 2, 8000)
+    H.eq(math.abs(e - (2 * (0.75 * 9999 * 0.95 + 0.25 * late) - 8000)) < 1e-6, true, "a Vendor flip: 75% as before")
+    H.eq(chance, 0.75, "its chance")
     -- FRV-279: a buy over one batch: the units beyond it at half the list price, less their deposit
     e, w, chance, hours = FM.FlipOutcome({ kind = "buyout", sell = 9999, batch = 2 }, false, 700, 5, 20000)
     local half = 0.5 * 9999 * 0.95 - 700
@@ -227,7 +240,9 @@ H.test("flip rule: what a flip earns, a buy over one listing, a Dip with its cha
     local e4 = FM.FlipOutcome({ kind = "dip", sell = 9500, rp = 6000, wait = near, batch = 4 }, false, 100, 10, 50000)
     back = 4 * (0.90 * 9500 * 0.95 - 1.1 * 100) + 6 * (0.5 * 9500 * 0.95 - 100) - 50000
     H.eq(math.abs(e4 - (0.95 * back + 0.05 * miss)) < 1e-6, true, "a Dip with 6 units beyond one listing")
-    -- the constants as FRV-339 measured them; Underpriced and the Buy-out above keep the share SELLS
+    -- the constants as FRV-339 measured them; the Buy-out above keeps the share SELLS, Underpriced has SELLS_UNDER
+    H.same({ FM.FLIP.SELLS_UNDER.item, FM.FLIP.SELLS_UNDER.commodity, FM.FLIP.SELLS.item, FM.FLIP.SELLS.commodity },
+        { 0.55, 0.80, 0.75, 0.40 }, "the sell shares (FRV-356 measured in FRV-342)")
     H.same({ FM.FLIP.BACK.item.yield, FM.FLIP.BACK.item.deposits, FM.FLIP.BACK.commodity.yield, FM.FLIP.BACK.commodity.deposits },
         { 0.90, 1.1, 0.98, 0.4 }, "the measured constants (FRV-339)")
     -- the rule picks the cell: 8 of others under the target are 6.4h of 30 buyers a day (near)
