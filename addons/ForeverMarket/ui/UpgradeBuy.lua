@@ -364,7 +364,7 @@ FM.On("AUCTION_HOUSE_PURCHASE_COMPLETED", function(auctionID)
     local pending = B.pending
     if not pending or FM.IsSecret(auctionID) or auctionID ~= pending.auctionID then return end
     B.pending = nil
-    FM.UpgradeMarkGone(pending.row)
+    FM.UpgradeMarkGone(pending.row, true) -- bought: a set bundle counts it as yours until the next snapshot (FRV-289)
     if B.token == pending.token then SetState("bought") end
     if FM.RefreshTable then FM.RefreshTable() end -- the row turns grey
 end)

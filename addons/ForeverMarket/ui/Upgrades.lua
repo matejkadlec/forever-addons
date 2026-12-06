@@ -22,7 +22,8 @@ local _, FM = ...
 --   * A row whose listing the buy window found gone (ui/UpgradeBuy.lua, FRV-204) is grey until the next snapshot
 --   * Gear you own (FRV-206, "Owned", on by default): rows of the gear in your bags, bank and account bank that
 --     beats what you wear, "(bags)" after the name, Price and Cost-Benefit "owned" (above every number, largest
---     first); Cost-Benefit stays the AH upgrade rows' own, BiS picks among the AH upgrade rows only
+--     first); Cost-Benefit stays the AH upgrade rows' own, BiS picks among the AH upgrade rows only (with Set, a bundle
+--     with a piece you own costs only its listings and can be the 100% of Cost-Benefit)
 --   * The Gear view of Favorites and Ignored (FRV-207): a dropdown left of Refresh switches those tabs between
 --     "Marketplace" (their market table) and "Gear" (their gear with this tab's columns, FM.GearViewRows), saved per tab
 
@@ -310,17 +311,27 @@ end
 
 ---------------------------------------------------------------- the rows
 
--- Listings found gone at the AH (FRV-204): row id -> the snapshot it was found gone in; grey until the next snapshot
-local gone = {}
+-- Listings found gone at the AH (FRV-204): row id -> the snapshot it was found gone in; grey until the next snapshot.
+-- bought: the ones the buy window bought (didBuy; FRV-289): until the next snapshot a set bundle counts them as yours,
+-- so it goes on with the pieces still to buy
+local gone, bought = {}, {}
 
-function FM.UpgradeMarkGone(row)
-    if type(row) == "table" and row.id then gone[row.id] = FM.GearSnapshot and FM.GearSnapshot() or 0 end
+function FM.UpgradeMarkGone(row, didBuy)
+    if type(row) == "table" and row.id then
+        local snapshot = FM.GearSnapshot and FM.GearSnapshot() or 0
+        gone[row.id] = snapshot
+        if didBuy then bought[row.id] = snapshot end
+    end
 end
 
-function FM.UpgradeGone(row)
-    local t = type(row) == "table" and row.id and gone[row.id]
+-- Whether a row's id is marked in marks for the snapshot shown now
+local function MarkedNow(marks, row)
+    local t = type(row) == "table" and row.id and marks[row.id]
     return t ~= nil and t ~= false and t == ((FM.GearSnapshot and FM.GearSnapshot()) or 0)
 end
+
+function FM.UpgradeGone(row) return MarkedNow(gone, row) end
+function FM.UpgradeBought(row) return MarkedNow(bought, row) end
 
 -- BiS (Best per slot until 1.78): of each slot the row with the highest Cost-Benefit, of the rings the two best (two ring
 -- slots). A listing found gone at the AH ranks below every one still there, so it never hides one you can buy (review
@@ -424,8 +435,8 @@ end
 
 -- The scored rows inside the filter and the AH upgrade rows among them with their Cost-Benefit (the typical price kept
 -- for the row tooltip); gear you own (FRV-206) and gear that is no upgrade (FRV-244) have none. With Set (FRV-289) also
--- the set bundles, made of the set pieces inside the filter that are not ignored and not found gone, their
--- Cost-Benefit on the same typical price and scale of 100 as the rows'
+-- the set bundles, made of the set pieces inside the filter that are not ignored and not found gone (a piece the buy
+-- window bought stays, as yours), their Cost-Benefit on the same typical price and scale of 100 as the rows'
 local function ScoredRows(filter)
     local rows, pieces = FM.UpgradeRows(filter)
     local listed = {}
@@ -441,7 +452,9 @@ local function ScoredRows(filter)
     if pieces and pieces[1] and FM.UpgradeSetBundles then
         local usable = {}
         for _, row in ipairs(pieces) do
-            if not (FM.IsExcluded and FM.IsExcluded(row.key)) and not FM.UpgradeGone(row) then usable[#usable + 1] = row end
+            if not (FM.IsExcluded and FM.IsExcluded(row.key)) and (not FM.UpgradeGone(row) or FM.UpgradeBought(row)) then
+                usable[#usable + 1] = row
+            end
         end
         bundles = FM.UpgradeSetBundles(usable, FM.UpgradeScale(filter.scale), shown.typical)
         if bundles[1] then
@@ -687,6 +700,9 @@ local function BundleLines(tip, row)
         if piece.owned then
             owned = true
             price = GREEN .. "owned (" .. FM.UpgradePlaceText(piece) .. ")|r"
+        elseif FM.UpgradeBought(piece) then
+            owned = true
+            price = GREEN .. "bought|r" -- through the buy window, in your mail now
         else
             price = FM.MoneyFull(piece.price)
         end
@@ -870,11 +886,12 @@ function FM.UpgradeTryOn(row)
     return ok and done and true or false
 end
 
--- The pieces of a set bundle you would buy (FRV-289): its listings, in the Slot column's order
+-- The pieces of a set bundle you would buy (FRV-289): its listings, in the Slot column's order (not the ones you own or
+-- bought through the buy window)
 function FM.UpgradeBundleListings(row)
     local out = {}
     for _, piece in ipairs(type(row) == "table" and row.bundle and row.pieces or {}) do
-        if not piece.owned then out[#out + 1] = piece end
+        if not piece.owned and not FM.UpgradeBought(piece) then out[#out + 1] = piece end
     end
     return out
 end

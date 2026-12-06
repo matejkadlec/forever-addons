@@ -390,6 +390,15 @@ H.test("upgrade sets: an effect Pawn cannot value, a bonus text not loaded yet",
     H.eq(Near(gloves.pct, 0.5 / 12), true, "its Upgrade is Pawn's alone")
     H.eq(Has(TipLines(FM, gloves), "+ (6) Set: Your normal ranged attacks have a 4% chance of restoring 200 mana.  not counted: Pawn cannot value this effect"),
         true, "the tooltip names it")
+    -- such an effect is read once: the next lists ask Pawn's reader no more (review round 1)
+    local reads, look = 0, env.PawnLookForSingleStat
+    env.PawnLookForSingleStat = function(...)
+        reads = reads + 1
+        return look(...)
+    end
+    FM.UpgradesTabRows(nil)
+    FM.UpgradesTabRows(nil)
+    H.eq(reads, 0, "kept: not read again")
     -- the (4) text not loaded yet when the set is read: "reading", read again a second later
     local FM2, env2 = Load(WORN3)
     env2.bonusText = { [4] = "" }
@@ -462,6 +471,28 @@ H.test("upgrade sets: a bundle with a piece you own costs only its listings", fu
     H.eq(b.price, 5000, "only the Bindings' price")
     H.eq(Has(TipLines(FM, b), "Beaststalker's Gloves  Hands  owned (bags)"), true, "the tooltip: owned")
     H.eq(Ids(FM.UpgradeBundleListings(b)), "16681:", "only the Bindings to buy")
+end)
+
+-- A piece the buy window bought counts as yours until the next snapshot: the bundle goes on with the piece still to
+-- buy (review round 1); a piece found gone without a purchase leaves the bundles
+H.test("upgrade sets: a bundle keeps a piece the buy window bought, drops one found gone", function()
+    local FM, env = Load(WORN2)
+    FM.UpgradeMarkGone(Find(Rows(FM, env), "16681:"), true) -- the Bindings bought
+    local b = Find(FM.UpgradesTabRows(nil), "set:1668:4")
+    H.eq(b and b.name, "Beaststalker's Bindings + Belt", "the same bundle")
+    H.eq(b.price, 4500, "only the Belt left to buy")
+    H.eq(Ids(FM.UpgradeBundleListings(b)), "16680:", "the Belt next")
+    H.eq(Has(TipLines(FM, b), "Beaststalker's Bindings  Wrist  bought"), true, "the tooltip: bought")
+    local FM2, env2 = Load(WORN2)
+    FM2.UpgradeMarkGone(Find(Rows(FM2, env2), "16681:")) -- found gone, not bought
+    local bundles = 0
+    for _, row in ipairs(FM2.UpgradesTabRows(nil)) do
+        if row.bundle then
+            bundles = bundles + 1
+            for _, piece in ipairs(row.pieces) do H.eq(piece.itemID ~= 16681, true, "no Bindings in " .. row.name) end
+        end
+    end
+    H.eq(bundles > 0, true, "the other pieces still make one")
 end)
 
 -- Set unchecked: the rows and numbers of a ForeverMarket without the set bonuses

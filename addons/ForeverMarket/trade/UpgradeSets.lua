@@ -250,7 +250,8 @@ local function BonusValue(bonus, scale)
     local kept = bonus.values[scale]
     if kept ~= nil then return kept or nil end
     if bonus.stats == nil then
-        local stats, pawnLoaded = FM.UpgradeBonusStats and FM.UpgradeBonusStats(bonus.text)
+        local stats, pawnLoaded -- both returns: "a and f()" would keep only the first
+        if FM.UpgradeBonusStats then stats, pawnLoaded = FM.UpgradeBonusStats(bonus.text) end
         if not stats and not pawnLoaded then return nil end -- no Pawn yet: asked again later
         bonus.stats = stats or false
     end
@@ -436,10 +437,15 @@ end
 
 ---------------------------------------------------------------- bundles
 
--- The pieces a bundle can be made of, per set: one row per item (one you own before a listing, else the cheapest
--- listing), not worn already, with a known value of what it replaces, and none Pawn rules out for its own reasons (a
+-- The pieces a bundle can be made of, per set (Candidates below): one row per item (one you own or bought before a
+-- listing, else the cheapest listing), not worn already, with a known value of what it replaces, and none Pawn rules out for its own reasons (a
 -- worse entry above 0.5%: not your best armor type, a one-hander next to a two-hander); at most MAX_PIECES per set, the
 -- best by their own gain first
+local function Yours(row)
+    -- a piece that costs nothing: gear you own, or a listing the buy window bought this snapshot (ui/Upgrades.lua)
+    return row.owned or (FM.UpgradeBought and FM.UpgradeBought(row)) or false
+end
+
 local function Candidates(rows, scale, worn)
     local wornIDs = {}
     for _, e in pairs(worn) do wornIDs[e.itemID] = true end
@@ -452,8 +458,8 @@ local function Candidates(rows, scale, worn)
         if setID and old and not ruledOut and not wornIDs[row.itemID] then
             local kept = byItem[row.itemID]
             if not kept then order[#order + 1] = row.itemID end
-            if not kept or (row.owned and not kept.row.owned)
-                or (not row.owned and not kept.row.owned and (row.price or 0) < (kept.row.price or 0)) then
+            if not kept or (Yours(row) and not Yours(kept.row))
+                or (not Yours(row) and not Yours(kept.row) and (row.price or 0) < (kept.row.price or 0)) then
                 byItem[row.itemID] = { row = row, setID = setID, entry = entry, gain = (entry.value or 0) - old }
             end
         end
@@ -495,7 +501,7 @@ local function Bundle(pieces, worn, scale, setID)
         end
         gain = gain + (p.entry.value or 0) - old
         oldSum = oldSum + old
-        if not p.row.owned then
+        if not Yours(p.row) then
             listed = listed + 1
             price = price + (p.row.price or 0)
         end

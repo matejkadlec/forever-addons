@@ -292,8 +292,9 @@ local function OnRowClick(button, mouseButton)
             GameTooltip:Hide()
             ShowRowMenu(button, row)
         elseif IsShiftKeyDown and IsShiftKeyDown() and row.bundle then
-            -- a set bundle (FRV-289): at the AH the buy window on its first piece still listed (a piece bought is
-            -- yours at the next look, and the bundle buys the one after it), away from it every piece's link
+            -- a set bundle (FRV-289): at the AH the buy window on its first piece still listed (a piece the buy window
+            -- bought counts as yours until the next snapshot, so the next click buys the one after it), away from it
+            -- every piece's link
             local listings = FM.UpgradeBundleListings(row)
             if FM.ahOpen and FM.UpgradeBuyOpen then
                 local nextPiece

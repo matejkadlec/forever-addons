@@ -2587,7 +2587,8 @@ item's data, which a scan of 100,000 gear auctions cannot wait for. The results 
     Data format
   * not in scope: gear on your other characters (it has to be mailed first, and soulbound gear cannot move at all)
 * **Owned rows have no price:** Cost-Benefit and its typical price stay the AH rows' own (`FM.CostBenefit` gets the AH
-  rows only), so owning something never changes a number of the listings
+  rows only), so owning something never changes a number of the listings; with Set (FRV-289) a set bundle with a piece
+  you own costs only its listings, and when it is the best deal its 100% moves the listings' Cost-Benefit
 
 ### The Upgrades tab (1.54, FRV-203, FRV-205: ui/Upgrades.lua)
 
@@ -2688,12 +2689,14 @@ them; unchecked it shows the rows and numbers of before.
 * **A bundle:** pieces of one set that reach a bonus only together (your pieces of the set + 2 or more): one row with
   their names, the words they share once ("Beaststalker's Bindings + Gloves + Belt", in the Slot column's order), their
   slots ("Wrist, Hands, Waist"), the highest required level and rarity of them, the price of the listings together
-  (with Owned, a piece in your bags or bank counts at no price; a bundle needs at least one listing), Upgrade = their
+  (with Owned, a piece in your bags or bank counts at no price, and so does a listing the buy window bought, until the
+  next scan; a bundle needs at least one listing), Upgrade = their
   gain with the bonus against what leaves their slots, and its Cost-Benefit on the same typical price as the rows
   (that stays the AH upgrade rows' own). Few of them: per set and bonus count the best one by Cost-Benefit, of the 10
   pieces of a set with the most gain on their own, and only where a bonus Pawn can value comes with it. Its pieces are
   the set's rows inside Level and Rarities (upgrades or not), one per item (yours first, else the cheapest listing),
-  not ignored, not found gone at the AH, none Pawn rules out for its own rules. Slots hides a bundle with a slot not
+  not ignored, not found gone at the AH (a listing the buy window bought stays, as yours), none Pawn rules out for its
+  own rules. Slots hides a bundle with a slot not
   checked; the search matches its name; BiS shows it in place of the rows of its slots when its Cost-Benefit beats the
   best row of each of them (a slot one bundle took is no other's), else those slots keep their rows
 * **The bonuses' value:** Pawn reads a bonus's text as it reads an item's stat line ("+40 Attack Power" is 40 attack
@@ -2710,10 +2713,11 @@ them; unchecked it shows the rows and numbers of before.
 * **Tooltips:** a row whose swap changes a set: "Set: Beaststalker Armor: 3 pieces worn, 4 with it", each bonus reached
   in green and lost in red with its Pawn points ("+ (4) Set: +40 Attack Power.  +20.0 points"), the ones not counted,
   and "Higher with the set bonuses; Pawn alone, on its own stats: 10%". A bundle: its pieces with their slots and
-  prices ("owned (bags)" for yours), "Price: 95s 00c together", Upgrade over what they replace, the set lines, the
+  prices ("owned (bags)" for yours, "bought" for a piece the buy window bought), "Price: 95s 00c together", Upgrade over what they replace, the set lines, the
   scale and Cost-Benefit
 * **A bundle's clicks:** a click searches its listings at the AH; Shift+click at the AH opens the buy window on its
-  first piece still listed (a piece you bought is yours at the next look, the bundle then buys the one after it),
+  first piece still listed (a piece the buy window bought counts as yours until the next scan, so the next
+  Shift+click buys the one after it, and the bundle's price is what is left to buy),
   away from it links every piece in the chat; Ctrl+click tries every piece on; right-click: "Buy <piece>" for each
   listing (at the AH) and "Try them on"; a bundle has no Favorize, Ignore, watch or history of its own (each piece's
   row has them). Not yet verified in game
