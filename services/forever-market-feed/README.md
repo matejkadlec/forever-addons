@@ -38,7 +38,8 @@ Two ways to run it:
    strings. The folder is not part of this
    repository, so `scripts/sync-addons.sh` never touches it. Its `.toc` (`FEED_TOC` in `feed.py`) lists it as
    "Forever Marketplace [Data Feed]" in the AddOn list (FRV-2: titled like Core, under Core's row through
-   `## Group: ForeverMarket`, in Jim's Forever AddOns when Core is missing; "Forever Marketplace Feed" since FRV-198,
+   `## Group: ForeverMarket`; its `## Category: Jim's Forever AddOns` has no effect while it is nested there, and without
+   Core the AddOn list shows it at the top level, outside any category; "Forever Marketplace Feed" since FRV-198,
    "Forever Market Feed" until the rename FRV-1). It depends on ForeverMarket and stays load-on-demand: Core loads it
    by its folder name at login. The game reads the new `.toc` only at its next start
 5. In the game (`addons/ForeverMarket/scan/Feed.lua`): records newer than the last import go into the item history,
