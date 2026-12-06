@@ -5,6 +5,7 @@ local T = FM.TableUI
 
 local type = type
 local pairs = pairs
+local ipairs = ipairs
 local tostring = tostring
 local table_sort = table.sort
 
@@ -18,8 +19,14 @@ local SnipeRow, RowLines, RowId = T.SnipeRow, T.RowLines, T.RowId
 -- What a click searches at the AH: only what you would buy there (FRV-79, trade/Picks.lua FM.ShoppingList): a
 -- pick its plan's AH purchases, a craft or recipe its AH materials (never the item), a flip, a vendor resell or
 -- an item without a craft the item itself; an Upgrades or gear row (one variant of its item) with the name it shows,
--- its random suffix too ("Engraved Pauldrons of Power"), so Auctionator's exact search finds it (FRV-271)
+-- its random suffix too ("Engraved Pauldrons of Power"), so Auctionator's exact search finds it (FRV-271); a set bundle
+-- of Upgrades (FRV-289) the pieces it buys
 local function ShoppingList(row)
+    if CurrentTab().upgrades and row.bundle then
+        local keys = {}
+        for _, piece in ipairs(FM.UpgradeBundleListings(row)) do keys[#keys + 1] = { key = piece.key, name = piece.name } end
+        return keys
+    end
     if CurrentTab().upgrades and type(row.key) == "string" then return { { key = row.key, name = row.name } } end
     -- a Database row (FRV-77): the item itself, whatever its best use
     if CurrentTab().database then return FM.ShoppingList("item", row) end
@@ -44,7 +51,7 @@ end
 local function SearchAtAH(row)
     local keys = ShoppingList(row)
     if FM.ahOpen and not keys[1] then
-        FM.Print("Nothing to buy on the AH for " .. Name(row.key) .. ": what it needs comes from a vendor or your bags.")
+        FM.Print("Nothing to buy on the AH for " .. (row.bundle and row.name or Name(row.key)) .. ": what it needs comes from a vendor or your bags.")
         return
     end
     SearchKeys(keys)
@@ -71,8 +78,23 @@ end
 -- go to (a vendor that sells it, a trainer or vendor that teaches it), disabled without TomTom; on a pick with an
 -- Amount input Reset amount (FRV-194, disabled while it has the plan's number); last, Show history (its own window:
 -- FRV-76's price graph, FRV-52's history)
+-- A set bundle's menu (FRV-289): at the AH "Buy <piece>" for each piece it buys, "Try them on"; a bundle is no item, so
+-- nothing of an item's own (favorite, ignore, watch, history: each piece's own row has them)
+local function ShowBundleMenu(button, row)
+    MenuUtil.CreateContextMenu(button, function(_, root)
+        root:CreateTitle(row.name or "Set bundle")
+        if FM.ahOpen and FM.UpgradeBuyOpen then
+            for _, piece in ipairs(FM.UpgradeBundleListings(row)) do
+                root:CreateButton("Buy " .. (piece.name or Name(piece.key)), function() FM.UpgradeBuyOpen(piece) end)
+            end
+        end
+        root:CreateButton("Try them on", function() FM.UpgradeTryOn(row) end)
+    end)
+end
+
 local function ShowRowMenu(button, row)
     if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
+    if row.bundle then return ShowBundleMenu(button, row) end
     local key = row.key
     local targets, of, trace, status = SnipeTargets(row)
     local gear = CurrentTab().upgrades and true or false -- an Upgrades row: one gear listing (FRV-203)
@@ -269,6 +291,27 @@ local function OnRowClick(button, mouseButton)
         if mouseButton == "RightButton" then
             GameTooltip:Hide()
             ShowRowMenu(button, row)
+        elseif IsShiftKeyDown and IsShiftKeyDown() and row.bundle then
+            -- a set bundle (FRV-289): at the AH the buy window on its first piece still listed (a piece the buy window
+            -- bought counts as yours until the next snapshot, so the next click buys the one after it), away from it
+            -- every piece's link
+            local listings = FM.UpgradeBundleListings(row)
+            if FM.ahOpen and FM.UpgradeBuyOpen then
+                local nextPiece
+                for _, piece in ipairs(listings) do
+                    if not nextPiece and not FM.UpgradeGone(piece) then nextPiece = piece end
+                end
+                if nextPiece then
+                    GameTooltip:Hide()
+                    FM.UpgradeBuyOpen(nextPiece)
+                else
+                    FM.Print("Nothing left to buy for " .. (row.name or "this set bundle") .. ": its listings are gone.")
+                end
+            elseif ChatEdit_InsertLink then
+                for _, piece in ipairs(row.pieces) do
+                    if type(piece.link) == "string" then ChatEdit_InsertLink(piece.link) end
+                end
+            end
         elseif IsShiftKeyDown and IsShiftKeyDown() then
             -- an item of the Gear view not listed (FRV-207): nothing to buy, the link goes to the chat
             if FM.ahOpen and FM.UpgradeBuyOpen and not row.notListed then

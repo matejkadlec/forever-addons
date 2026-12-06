@@ -281,7 +281,8 @@ local function BuildRows(tab, lookup)
         -- every price watch with its best use, as Favorites builds them, and its state (FRV-146, ui/Watch.lua)
         source = FM.WatchTabRows(KeptRows(trade, FM.WatchSet()))
     elseif tab.upgrades then
-        -- the scored upgrades with their Cost-Benefit, the slots, the search and Best per slot applied (ui/Upgrades.lua)
+        -- the scored upgrades and set bundles (FRV-289) with their Cost-Benefit, the slots, the search and BiS applied
+        -- (ui/Upgrades.lua)
         source = FM.UpgradesTabRows and FM.UpgradesTabRows(needle) or {}
     elseif tab.sell then
         -- what your bags hold that can go to the AH, with its price to list at (FRV-50, ui/Sell.lua)

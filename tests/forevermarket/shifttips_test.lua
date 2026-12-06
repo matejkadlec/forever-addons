@@ -394,7 +394,7 @@ H.test("shift tooltips: the window's elements have the kinds of FRV-186", functi
         "Performance.lua who \"shift\"",               -- the character dropdown (FRV-231)
         "Performance.lua p.source \"hover\"",          -- the header's Held from the AH / Gold: where they come from
         "Upgrades.lua widget \"shift\"",               -- Upgrades: the Level boxes, Rarities (also the one of Picks, Craft,
-                                                       -- Flip and Learn, FRV-278), Slots, Spec, Upgrade, BIS, Owned (Tip)
+                                                       -- Flip and Learn, FRV-278), Slots, Spec, Upgrade, BiS, Set, Owned (Tip)
         "Upgrades.lua dd \"shift\"",                   -- Favorites and Ignored: the Marketplace / Gear dropdown (FRV-207)
         "Watch.lua frame kind or \"shift\"",           -- the price watch dialog (FRV-145, Tip): boxes and checkboxes "shift",
                                                        -- its buttons "hover"

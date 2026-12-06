@@ -20,8 +20,8 @@
 local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua", "scan/Ledger.lua",
-    "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/Upgrades.lua", "ui/Upgrades.lua",
-    H.MARKET_TABLE }
+    "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/Upgrades.lua", "trade/ItemSetData.lua",
+    "trade/UpgradeSets.lua", "ui/Upgrades.lua", H.MARKET_TABLE } -- Set (FRV-289) checked: none of these items is of a set
 
 local MM, BM, SV = '"Classic":HUNTER2', '"Classic":HUNTER1', '"Classic":HUNTER3'
 local NAMES = { [MM] = "Hunter: Marksmanship", [BM] = "Hunter: Beast Mastery", [SV] = "Hunter: Survival" }
@@ -597,7 +597,7 @@ end)
 -- until 1.78; unchecked also the wearable gear inside Level, Rarities and Slots that is no upgrade, its Upgrade its % in
 -- grey against what it would replace (the worn item's Pawn value; a ring or a one-hander against the weaker of the two,
 -- the two-hander a one-hander or an off-hand item would replace), no Cost-Benefit and not in the typical price, so
--- checking or unchecking changes no number of the upgrade rows; BIS picks among the upgrades, the others stay listed
+-- checking or unchecking changes no number of the upgrade rows; BiS picks among the upgrades, the others stay listed
 H.test("upgrades tab: Upgrade checked lists only upgrades, unchecked also the gear that is none, in grey (FRV-244)", function()
     ITEMS[7544] = { name = "Worn Leggings", quality = 2, minLevel = 41, equipLoc = "INVTYPE_LEGS" }
     local FM, env = Load({ [MM] = true })
@@ -644,9 +644,9 @@ H.test("upgrades tab: Upgrade checked lists only upgrades, unchecked also the ge
     FM.UpgradeTooltipLines({ AddLine = function(_, text) tip[#tip + 1] = Plain(text) end }, legs)
     H.eq(table.concat(tip, "\n"):find("Upgrade:  none: -25% against [Worn legs]", 1, true) ~= nil, true,
         "the tooltip names it: " .. table.concat(tip, " / "))
-    -- BIS picks among the upgrades; the gear that is none stays listed
+    -- BiS picks among the upgrades; the gear that is none stays listed
     FM.GetSettings().upgradeBestPerSlot = true
-    H.eq(Find(Rows(FM, env), "7544:") ~= nil, true, "BIS keeps the gear that is no upgrade")
+    H.eq(Find(Rows(FM, env), "7544:") ~= nil, true, "BiS keeps the gear that is no upgrade")
     FM.GetSettings().upgradeBestPerSlot = false
     -- checked again: as before, the saved key
     FM.GetSettings().upgradeOnly = true
@@ -691,9 +691,9 @@ H.test("upgrades tab: what gear would replace: one slot, the weaker of two, a tw
 end)
 
 -- FRV-244: the Spec dropdown shows the spec without the class: Pawn's "<class>: " prefix goes (the class's names: what
--- UnitClass says and the class's own, C_CreatureInfo); a custom scale without it keeps its full name; the BIS and Owned
--- checkboxes (Best per slot and Owned gear until 1.78) keep their saved keys
-H.test("upgrades tab: the Spec dropdown names the spec only, a custom scale in full; BIS and Owned (FRV-244)", function()
+-- UnitClass says and the class's own, C_CreatureInfo); a custom scale without it keeps its full name; the BiS and Owned
+-- checkboxes (Best per slot and Owned gear until 1.78, BiS "BIS" until 1.100) keep their saved keys
+H.test("upgrades tab: the Spec dropdown names the spec only, a custom scale in full; BiS and Owned (FRV-244)", function()
     local FM, env = Load({ [MM] = true })
     H.eq(FM.UpgradeSpecName("Hunter: Marksmanship", { "Hunter" }), "Marksmanship", "the class's prefix goes")
     H.eq(FM.UpgradeSpecName("Hunter: Beast Mastery", { "Hunter" }), "Beast Mastery", "Beast Mastery")
@@ -704,14 +704,14 @@ H.test("upgrades tab: the Spec dropdown names the spec only, a custom scale in f
     env.C_CreatureInfo = { GetClassInfo = function(id) return id == 3 and { className = "Jäger", classFile = "HUNTER", classID = 3 } or nil end }
     H.eq(FM.UpgradeSpecName("Jäger: Treffsicherheit"), "Treffsicherheit", "the class's own name, as Pawn writes it")
     H.eq(FM.UpgradeSpecName("Jägerin: Überleben"), "Überleben", "the name UnitClass gives")
-    -- the widgets: Upgrade, BIS, Owned, the saved keys of before (ui/Filters.lua's number box is not loaded here)
+    -- the widgets: Upgrade, BiS, Owned, the saved keys of before (ui/Filters.lua's number box is not loaded here)
     FM.NumberBox = FM.NumberBox or function() return env.CreateFrame() end
     FM.TableTipHook = FM.TableTipHook or function() end
     local f = env.CreateFrame()
     f.search = env.CreateFrame()
     FM.UpgradesCreateFilters(f)
     local w = f.upgradeFilters
-    H.same({ Plain(w.only.label:GetText()), Plain(w.best.label:GetText()), Plain(w.owned.label:GetText()) }, { "Upgrade", "BIS", "Owned" },
+    H.same({ Plain(w.only.label:GetText()), Plain(w.best.label:GetText()), Plain(w.owned.label:GetText()) }, { "Upgrade", "BiS", "Owned" },
         "the checkboxes' labels")
     FM.UpgradesShowFilters(f, true)
     H.eq(FM.UpgradesOnlyOn(), true, "Upgrade checked by default")
@@ -720,5 +720,5 @@ H.test("upgrades tab: the Spec dropdown names the spec only, a custom scale in f
     H.eq(FM.GetSettings().upgradeOnly, false, "unchecked: saved")
     H.eq(FM.UpgradesFilter().all, true, "the gear that is none too")
     FM.GetSettings().upgradeBestPerSlot, FM.GetSettings().upgradeOwned = true, false
-    H.same({ FM.GetSettings().upgradeBestPerSlot, FM.UpgradesOwnedOn() }, { true, false }, "BIS and Owned read the keys of before")
+    H.same({ FM.GetSettings().upgradeBestPerSlot, FM.UpgradesOwnedOn() }, { true, false }, "BiS and Owned read the keys of before")
 end)
