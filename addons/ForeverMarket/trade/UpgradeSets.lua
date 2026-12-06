@@ -513,7 +513,8 @@ local function Bundle(pieces, worn, scale, setID)
 end
 
 -- The bundle rows (FRV-289): for each set, where two or more pieces reach a bonus no single piece does (the pieces you
--- wear + 2 or more), the best combination per bonus count by Cost-Benefit (gain / (price + typical), as
+-- wear + 2 or more) and that the pieces you wear and own (or bought, Yours) do not reach already without a listing
+-- (review round 2), the best combination per bonus count by Cost-Benefit (gain / (price + typical), as
 -- FM.CostBenefit), among those whose bonuses only a bundle reaches include one Pawn can value. rows: the rows a bundle
 -- may take its pieces from (the tab's set pieces inside its filters, with their scale entries); typical: the list's
 -- typical price (FM.CostBenefit's). A bundle row: { bundle = true, id = "set:<setID>:<count>", key = "set:<setID>",
@@ -530,9 +531,19 @@ function FM.UpgradeSetBundles(rows, scale, typical)
     for setID, cands in pairs(Candidates(rows, scale, worn)) do
         local set = #cands >= 2 and SetData(setID, cands[1].row.link) or nil
         local have = wornCounts[setID] or 0
+        -- the lowest bonus count a bundle must reach: 2 above what you wear, and above the highest bonus what you wear
+        -- and own reach together, free (a set's pieces take different slots; two rings of one set would count twice)
+        local free = have
+        for _, c in ipairs(cands) do
+            if Yours(c.row) then free = free + 1 end
+        end
+        local need = have + 2
+        for _, b in ipairs(set and set.bonuses or {}) do
+            if b.count and b.count <= free and b.count + 1 > need then need = b.count + 1 end
+        end
         local reachable = false -- a bonus only two or more of these pieces reach
         for _, b in ipairs(set and set.bonuses or {}) do
-            if b.count and b.count >= have + 2 and b.count <= have + #cands then reachable = true end
+            if b.count and b.count >= need and b.count <= have + #cands then reachable = true end
         end
         if reachable then
             local best, chosen = {}, {} -- bonus count -> the best bundle; the pieces of the combination tried
@@ -543,11 +554,11 @@ function FM.UpgradeSetBundles(rows, scale, typical)
                 for _, bonus in ipairs(set.bonuses) do
                     if bonus.count and bonus.count <= b.count and bonus.count > reached then reached = bonus.count end
                 end
-                if reached < have + 2 then return end
+                if reached < need then return end
                 local valued = false
                 for _, change in ipairs(b.changes) do
                     for _, g in ipairs(change.setID == setID and change.gained or {}) do
-                        if g.count >= have + 2 and g.value > 0 then valued = true end
+                        if g.count >= need and g.value > 0 then valued = true end
                     end
                 end
                 if not valued then return end -- only an effect Pawn cannot value: no more than its pieces alone

@@ -474,7 +474,8 @@ H.test("upgrade sets: a bundle with a piece you own costs only its listings", fu
 end)
 
 -- A piece the buy window bought counts as yours until the next snapshot: the bundle goes on with the piece still to
--- buy (review round 1); a piece found gone without a purchase leaves the bundles
+-- buy (review round 1), and none claims a bonus the pieces you bought or own reach already (round 2); a piece found
+-- gone without a purchase leaves the bundles
 H.test("upgrade sets: a bundle keeps a piece the buy window bought, drops one found gone", function()
     local FM, env = Load(WORN2)
     FM.UpgradeMarkGone(Find(Rows(FM, env), "16681:"), true) -- the Bindings bought
@@ -483,6 +484,14 @@ H.test("upgrade sets: a bundle keeps a piece the buy window bought, drops one fo
     H.eq(b.price, 4500, "only the Belt left to buy")
     H.eq(Ids(FM.UpgradeBundleListings(b)), "16680:", "the Belt next")
     H.eq(Has(TipLines(FM, b), "Beaststalker's Bindings  Wrist  bought"), true, "the tooltip: bought")
+    -- the Belt bought too: the two reach (4) without a listing, so no bundle claims it (review round 2: not Bindings +
+    -- Gloves at the Gloves' price)
+    FM.UpgradeMarkGone(Find(b.pieces, "16680:"), true) -- the Belt alone is no upgrade: its row is the bundle's piece
+    for _, row in ipairs(FM.UpgradesTabRows(nil)) do H.eq(row.bundle, nil, "no bundle: " .. tostring(row.name)) end
+    -- the same with the two in your bags
+    local FM3, env3 = Load(WORN2)
+    env3.bagGear = { ["16681/"] = true, ["16680/"] = true }
+    for _, row in ipairs(Rows(FM3, env3)) do H.eq(row.bundle, nil, "owned: no bundle: " .. tostring(row.name)) end
     local FM2, env2 = Load(WORN2)
     FM2.UpgradeMarkGone(Find(Rows(FM2, env2), "16681:")) -- found gone, not bought
     local bundles = 0

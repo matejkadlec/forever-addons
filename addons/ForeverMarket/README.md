@@ -2690,7 +2690,8 @@ them; unchecked it shows the rows and numbers of before.
   their names, the words they share once ("Beaststalker's Bindings + Gloves + Belt", in the Slot column's order), their
   slots ("Wrist, Hands, Waist"), the highest required level and rarity of them, the price of the listings together
   (with Owned, a piece in your bags or bank counts at no price, and so does a listing the buy window bought, until the
-  next scan; a bundle needs at least one listing), Upgrade = their
+  next scan; a bundle needs at least one listing, and a bonus above the highest one the pieces you wear and own or
+  bought reach together without a listing), Upgrade = their
   gain with the bonus against what leaves their slots, and its Cost-Benefit on the same typical price as the rows
   (that stays the AH upgrade rows' own). Few of them: per set and bonus count the best one by Cost-Benefit, of the 10
   pieces of a set with the most gain on their own, and only where a bonus Pawn can value comes with it. Its pieces are
