@@ -83,11 +83,25 @@ class FlipRuleTest(unittest.TestCase):
         self.assertIsNone(fa.flip_robust({"qty": 100}))
 
     def test_outcome(self):
+        # FRV-356: an Underpriced item's listing sells 55% (SELLS_UNDER), a commodity's 80%; the worst case as before
         e, w, chance, hours, _ = fa.flip_outcome({"kind": "under", "sell": 9999}, False, 700, 2, 8000)
         late = 0.85 * 9999 * 0.95 - 700
-        self.assertAlmostEqual(e, 2 * (0.75 * 9999 * 0.95 + 0.25 * late) - 8000)
+        self.assertAlmostEqual(e, 2 * (0.55 * 9999 * 0.95 + 0.45 * late) - 8000)
         self.assertAlmostEqual(w, 2 * late - 8000)
-        self.assertEqual((chance, hours), (0.75, 0))
+        self.assertEqual((chance, hours), (0.55, 0))
+        e, w, chance, hours, _ = fa.flip_outcome({"kind": "under", "sell": 9999}, True, 700, 2, 8000)
+        self.assertAlmostEqual(e, 2 * (0.80 * 9999 * 0.95 + 0.20 * late) - 8000)
+        self.assertAlmostEqual(w, 2 * late - 8000)
+        self.assertEqual((chance, hours), (0.80, 0))
+        self.assertEqual(fa.FLIP["SELLS_UNDER"], {False: 0.55, True: 0.80})
+        # the other flips listed now keep SELLS: a commodity's Buy-out 40%, a thin market's Buy-out THIN_SELLS
+        e, _, chance, _, _ = fa.flip_outcome({"kind": "buyout", "sell": 9999}, True, 700, 2, 8000)
+        self.assertAlmostEqual(e, 2 * (0.40 * 9999 * 0.95 + 0.60 * late) - 8000)
+        self.assertEqual(chance, 0.40)
+        e, _, chance, _, _ = fa.flip_outcome({"kind": "buyout", "sell": 9999, "batch": 1, "thin": True}, False, 700, 2,
+                                             4000)
+        self.assertAlmostEqual(e, 0.60 * 9999 * 0.95 + 0.40 * late + 0.5 * 9999 * 0.95 - 700 - 4000)
+        self.assertEqual(chance, 0.60)
         # FRV-279: a buy over one batch: the units beyond it at half the list price, less their deposit
         e, w, chance, hours, _ = fa.flip_outcome({"kind": "buyout", "sell": 9999, "batch": 2}, False, 700, 5, 20000)
         half = 0.5 * 9999 * 0.95 - 700
@@ -218,6 +232,84 @@ class FlipBacktestTest(unittest.TestCase):
         self.assertAlmostEqual(quiet.strict_new(t1, 2, 999, 1000, 0), -1000 + 2 * 0.5 * 999 * cut)
         # fewer than 24.5h of records after the listing: no strict count
         self.assertIsNone(s.strict_new(T0 + 50 * HOUR, 2, 999, 1000, 0))
+
+
+def night_series(end=80):
+    """FRV-355: hourly records with one buyer an hour, a night without scans from hour 30 to 42 (one record after it,
+    gap 12h: the diff counts no sale over such an interval), then hourly records again to hour `end`"""
+    recs = [record(T0 + k * HOUR) for k in range(31)]
+    recs.append(record(T0 + 42 * HOUR, gap=12 * 60, sold=0, soldLow=0))
+    recs += [record(T0 + k * HOUR) for k in range(43, end + 1)]
+    return series(recs)
+
+
+class CoveredHoursTest(unittest.TestCase):
+    """FRV-355 (measured in FRV-342): a listing's clock runs only inside record intervals of at most 8h"""
+
+    def test_a_listing_before_a_night_finds_the_buyers_after_it(self):
+        s = night_series()
+        t1 = T0 + 26 * HOUR
+        # 4 covered hours before the night, none in it, 4 after it: 8 buyers, and the listing ends 4h after the night
+        sold, t_end, ran = s.listing(t1, 100, 999)
+        self.assertAlmostEqual(sold, 8)
+        self.assertEqual((t_end, ran), (T0 + 46 * HOUR, 8))
+        # by the clock (the count until 1.100) the 8h end in the night: 4 buyers
+        self.assertAlmostEqual(s.simulate(t1, 100, 999, covered=False), 4)
+        # a listing made at the night's start runs in the 8 covered hours after it
+        self.assertEqual(s.listing(T0 + 30 * HOUR, 100, 999)[:2], (8, T0 + 50 * HOUR))
+        # the 24h after t1: 12h of them in the night
+        self.assertEqual(s.uncovered(t1, 24), (12, 24))
+        self.assertEqual(s.next_covered(T0 + 35 * HOUR), T0 + 42 * HOUR)
+        # 10 units, a 10c deposit: the first listing sells 8, the second at 9s 99c the last 2; by the clock the first
+        # sells 4, the second (in the night) none, the third the last 6, losing the deposit of 6 units twice
+        cut = 1 - fa.AH_CUT
+        out = s.follow(t1, 10, 999, 5000, 10)
+        self.assertAlmostEqual(out["g_strict"], 10 * 999 * cut - 5000 - 2 * 10)
+        self.assertAlmostEqual(out["g_clock"], 10 * 999 * cut - 5000 - 6 * 10 - 6 * 10)
+        self.assertAlmostEqual(s.strict_new(t1, 10, 999, 5000, 10), 10 * 999 * cut - 5000 - 2 * 10)
+        # the simulator's own count: the 8 of the first listing at 9s 99c, the 2 left at the robust price where it ended
+        self.assertAlmostEqual(out["sold"], 8)
+        self.assertAlmostEqual(out["g_sim"], 10 * 999 * cut - 5000 - 2 * 10)
+
+    def test_a_row_whose_records_end_before_its_listings_is_left_out(self):
+        # the records end 30h after the listing, 18 covered hours of them: no strict count on covered hours, though
+        # it sells out in two hours; the clock's count (24.5h of records) has one
+        s = night_series(end=50)
+        t1 = T0 + 20 * HOUR
+        self.assertEqual(s.covered_hours(t1, 24), 18)
+        out = s.follow(t1, 2, 999, 1000, 10)
+        self.assertIsNone(out["g_strict"])
+        self.assertIsNone(s.strict_new(t1, 2, 999, 1000, 10))
+        self.assertIsNotNone(out["g_clock"])
+        # the strategies table counts it beside the strict rows: 1 row, 0 of them with the strict count, 1 left out
+        row = {"kind": "under", "units": 2, "cost": 1000, "expected": 100, "after": dict(out, g_new=None,
+                                                                                         norec=s.uncovered(t1, 24))}
+        cells = fa._flip_cell([row], 1)
+        self.assertEqual(cells[fa.FLIP_CELL_HEAD.index("strict: gold, gain") + 2], "-")
+        kept = dict(row, after=dict(row["after"], g_strict=500.0, g_clock=-200.0))
+        cells = fa._flip_cell([kept, row], 1)
+        head = fa.FLIP_CELL_HEAD
+        self.assertTrue(cells[head.index("strict: gold, gain") + 2].endswith("1 rows, 1 left out"))
+        self.assertTrue(cells[head.index("by the clock (lower bound)") + 2].startswith("-2s"))
+        self.assertEqual(cells[head.index("no records") + 2], "50%")   # of each row's 24h, 12 in the night
+
+    def test_a_series_without_long_intervals_counts_as_before(self):
+        # hourly records, prices and buyers moving, new listings under the list price now and then: the covered count
+        # is the count by the clock, the listing the clock's listing
+        recs = []
+        for k in range(90):
+            p = 1000 - 20 * (k % 7)
+            recs.append(record(T0 + k * HOUR, min=p, median=p, sold=k % 3, soldLow=k % 3,
+                               **({"new": 2, "newMin": p - 30} if k % 5 == 0 else {})))
+        s = series(recs)
+        for start, n, z in ((20, 5, 999), (31, 12, 985), (44, 30, 1010), (60, 3, 960)):
+            t1 = T0 + start * HOUR + 600
+            self.assertAlmostEqual(s.listing(t1, n, z)[0], s.simulate(t1, n, z, covered=False))
+            self.assertEqual(s.listing(t1, n, z, covered=False)[1], t1 + 8 * HOUR)
+            out = s.follow(t1, n, z, 4000, 15)
+            self.assertIsNotNone(out["g_strict"])
+            self.assertAlmostEqual(out["g_strict"], out["g_clock"])
+            self.assertEqual(s.uncovered(t1, 24), (0, 24))
 
 
 class FlipGuardsTest(unittest.TestCase):

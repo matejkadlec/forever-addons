@@ -856,8 +856,11 @@ local FLIP = {
     THIN_GOLD = 50000, -- without a cap the dear thin items lost it all (-28% on 229g)
     THIN_SELLS = 0.60, -- in place of SELLS.item for its Expected and the Sells cell
     BATCH = { item = 0.5, commodity = 0.06 },     -- one listing: this share of the buyers of 8h (Picks' first batch)
-    SELLS = { item = 0.75, commodity = 0.40 },    -- the share of a listing that sells (Picks' SELLS_*)
-    MISS = 0.85,       -- a unit the listing leaves sells later at 85% (Picks' MISS_PRICE), its deposit lost
+    SELLS = { item = 0.75, commodity = 0.40 },    -- the share of a listing that sells (Picks' SELLS_*): Buy-out, Vendor
+    -- an Underpriced flip's listing (FRV-356, measured in FRV-342 on the hours the records cover): an item's sold 53 to
+    -- 64% in its first 8h, a commodity's 81 to 84% (its units are cheap against the wall: they go first)
+    SELLS_UNDER = { item = 0.55, commodity = 0.80 },
+    MISS = 0.85,      -- a unit the listing leaves sells later at 85% (Picks' MISS_PRICE), its deposit lost
     MIN_USUAL = 20, MIN_PROFIT = 100,
     DEPOSIT_SHARE = 0.07, -- the 8h deposit where none is known: 7% of the price (the median of your sale mails)
     BUYOUT = 2,        -- a Buy-out holds at most 2 batches (two listings' worth): 1 or 2 earned the same, 3 to 6 lost
@@ -1118,18 +1121,19 @@ local function WallAbove(ladder, k, need)
     return nil
 end
 
--- What a flip earns (FRV-137, FRV-279): one batch is one listing: the share of it that sells (SELLS) at its list price
--- after the cut, the rest later at 85% of it less the lost deposit; every unit beyond one batch at half the list price
--- (HALF) less its deposit. A Dip with the chance P48 of its cell (r.wait) that the price is back within 2 days, else
--- sold near the price now (85% of the robust price rp); once the price is back a unit of its one listing brings what
--- such listings brought in the backtest (FLIP.BACK, FRV-341), not the share SELLS. r = the rule's row (kind, sell,
+-- What a flip earns (FRV-137, FRV-279): one batch is one listing: the share of it that sells (SELLS; an Underpriced
+-- flip SELLS_UNDER, FRV-356) at its list price after the cut, the rest later at 85% of it less the lost deposit; every
+-- unit beyond one batch at half the list price (HALF) less its deposit. A Dip with the chance P48 of its cell (r.wait)
+-- that the price is back within 2 days, else sold near the price now (85% of the robust price rp); once the price is
+-- back a unit of its one listing brings what such listings brought in the backtest (FLIP.BACK, FRV-341), not the share
+-- SELLS. r = the rule's row (kind, sell,
 -- batch: nil = all units one batch; a Dip rp and wait; thin: a thin market's Buy-out, whose listing sells THIN_SELLS),
 -- units and cost those of the buy (with units you hold, Picks' own), dep = the 8h deposit of one unit (nil: 7% of the
 -- list price). Returns expected, worst, the chance, the hours of the wait and the wait's cell
 function FM.FlipOutcome(r, commodity, dep, units, cost)
     local cut = 1 - AH_CUT
     local kind = commodity and "commodity" or "item"
-    local s = r.thin and FLIP.THIN_SELLS or FLIP.SELLS[kind]
+    local s = (r.thin and FLIP.THIN_SELLS) or (r.kind == "under" and FLIP.SELLS_UNDER[kind]) or FLIP.SELLS[kind]
     local z = r.sell
     dep = dep or FLIP.DEPOSIT_SHARE * z
     local late = FLIP.MISS * z * cut - dep

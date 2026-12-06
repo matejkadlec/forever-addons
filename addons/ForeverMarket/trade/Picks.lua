@@ -2533,7 +2533,8 @@ local function EvaluateFlip(c)
     local expected, worst, chance, hours = FM.FlipOutcome(f, st.commodity, dep, items, cost + held * unitCost)
     local heldPart = held * (unitCost - heldUnit)
     expected, worst = expected + heldPart, worst + heldPart
-    local q = d.commodity and SELLS_COMMODITY or SELLS_ITEM
+    -- the share of its listing that sells: an Underpriced flip's from the rule's row (FLIP.SELLS_UNDER, FRV-356)
+    local q = (f.kind == "under" and f.chance) or (d.commodity and SELLS_COMMODITY or SELLS_ITEM)
     if not want and ((sell * (1 - AH_CUT)) <= (trial.top[row.key] or 0) or (expected <= 0 and expected - heldPart <= 0)) then
         return nil, "no profit left after the cut and deposits"
     end

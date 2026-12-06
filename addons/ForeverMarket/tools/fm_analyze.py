@@ -1248,6 +1248,7 @@ FLIP = {'MARGIN': 0.20, 'CAP': 1.10, 'WALL_MIN': 0.85, 'WALL_UNITS': 3, 'WALL_SH
         'DEAR': 50000, 'DIP_DEAR': 0.70, 'SLIDE': 0.95,   # FRV-310, FRV-311: the Dip of an item over 5g
         'TARGET': 0.95, 'FLOOD': 1.5, 'STOCK_DAYS': 2, 'SWING': 0.60,
         'MIN_BUYERS': {False: 10, True: 100}, 'BATCH': {False: 0.5, True: 0.06}, 'SELLS': {False: 0.75, True: 0.40},
+        'SELLS_UNDER': {False: 0.55, True: 0.80},   # FRV-356 (measured in FRV-342): an Underpriced flip's listing
         'MISS': 0.85, 'MIN_USUAL': 20, 'MIN_PROFIT': 100, 'DEPOSIT_SHARE': 0.07,
         'BUYOUT': 2, 'HALF': 0.5, 'DEPTH_NEAR': 8, 'DEPTH_MAX': 24,   # FRV-279: the Buy-out, the Dip's depth
         # FRV-341: a Dip's listing once the price is back: a unit brings yield x the target after the cut, less deposits
@@ -1285,9 +1286,14 @@ def flip_outcome(r, commodity, dep, units, cost, c=FLIP):
     """FM.FlipOutcome: expected, worst, chance, hours, the wait's cell (None for a flip listed now). One batch (r's
     batch, None: all units) is one listing; every unit beyond it counts at HALF the list price less its deposit; a Dip
     with its cell (r['wait']), its one listing once the price is back by BACK (FRV-341), not by SELLS; a thin market's
-    Buy-out (r['thin'], FRV-336) with THIN_SELLS"""
+    Buy-out (r['thin'], FRV-336) with THIN_SELLS; an Underpriced flip with SELLS_UNDER (FRV-356)"""
     cut = 1 - AH_CUT
-    s = c['THIN_SELLS'] if r.get('thin') else c['SELLS'][bool(commodity)]
+    if r.get('thin'):
+        s = c['THIN_SELLS']
+    elif r['kind'] == 'under':
+        s = c['SELLS_UNDER'][bool(commodity)]
+    else:
+        s = c['SELLS'][bool(commodity)]
     z = r['sell']
     dep = c['DEPOSIT_SHARE'] * z if dep is None else dep
     late = c['MISS'] * z * cut - dep
@@ -1717,8 +1723,84 @@ class FlipSeries:
         share = 0.5 * min(1.0, (ratio - 1) / 0.05) if ratio < 1.05 else min(1.0, 0.5 + 0.5 * (ratio - 1.05) / 0.35)
         return new * share
 
-    def simulate(self, t0, n, z, hours=8):
-        """n units listed at z at t0 for `hours`, nothing of others in front: the units sold"""
+    # ---- the hours the records cover (FRV-355, measured in FRV-342): scan/Diff.lua counts a gone auction as sold only
+    # when the record interval is shorter than the auction's time left band, so a record after an interval over
+    # CLEAN_GAP_MIN (a night without scans) shows about no sale. Those hours have buyers nobody counted, not none: a
+    # listing's clock runs only inside the clean intervals
+    def clean(self, j):
+        """record j closes a clean interval: a deep scan gap of at most CLEAN_GAP_MIN"""
+        g = self.GAP[j]
+        return bool(g) and 0 < g <= CLEAN_GAP_MIN
+
+    def next_covered(self, t):
+        """the first moment at or after t inside a clean record interval (None: none left)"""
+        for j in range(self.idx(t) + 1, len(self.T)):
+            if self.clean(j):
+                return max(t, self.T[j] - self.GAP[j] * 60)
+        return None
+
+    def covered_hours(self, t0, most):
+        """the hours inside clean record intervals after t0, counted up to `most`"""
+        run, need = 0.0, most * 3600
+        for j in range(self.idx(t0) + 1, len(self.T)):
+            if self.clean(j):
+                run += max(0.0, self.T[j] - max(self.T[j] - self.GAP[j] * 60, t0))
+                if run >= need:
+                    return most
+        return run / 3600
+
+    def uncovered(self, t0, hours):
+        """of [t0, t0 + hours], cut at the last record: (the hours outside clean record intervals, the hours)"""
+        end = min(t0 + hours * 3600, self.T[-1])
+        if end <= t0:
+            return 0.0, 0.0
+        cov = 0.0
+        for j in range(self.idx(t0) + 1, len(self.T)):
+            if self.T[j] - CLEAN_GAP_MIN * 60 >= end:
+                break   # no clean interval from here on reaches back into [t0, end]
+            a = self.T[j] - (self.GAP[j] or 0) * 60
+            if self.clean(j):
+                cov += max(0.0, min(self.T[j], end) - max(a, t0))
+        total = end - t0
+        return max(0.0, total - cov) / 3600, total / 3600
+
+    def simulate(self, t0, n, z, hours=8, covered=True):
+        """n units listed at z at t0 for `hours`, nothing of others in front: the units sold (listing's first value)"""
+        return self.listing(t0, n, z, hours, covered)[0]
+
+    def listing(self, t0, n, z, hours=8, covered=True):
+        """n units listed at z at t0 for `hours`, nothing of others in front: (the units sold, the moment the listing
+        ended, the hours it ran). covered (FRV-355): its clock runs only inside clean record intervals, so it ends
+        after `hours` covered hours (a night without scans gives it no time and no buyers), or earlier when it sold
+        out or the records end; else by the clock (the count until 1.100: no buyer at all in those hours)"""
+        if not covered:
+            return self._by_clock(t0, n, z, hours), t0 + hours * 3600, float(hours)
+        if self.idx(t0) < 0:
+            return 0.0, t0, 0.0
+        need, run, ahead, left, t_end = hours * 3600.0, 0.0, 0.0, float(n), t0
+        for j in range(self.idx(t0) + 1, len(self.T)):
+            if not self.clean(j):
+                continue
+            tj = self.T[j]
+            a = tj - self.GAP[j] * 60
+            lo = max(a, t0)
+            if tj <= lo:
+                continue
+            use = min(tj - lo, need - run)
+            frac = use / (tj - a)
+            ahead += self.undercut(j, z) * frac
+            b = self.B[j] * frac
+            take = min(b, ahead)
+            ahead -= take
+            left -= min(b - take, left)
+            run += use
+            t_end = lo + use
+            if left <= 1e-9 or run >= need - 1e-6:
+                break
+        return n - left, t_end, run / 3600
+
+    def _by_clock(self, t0, n, z, hours=8):
+        """the listing by the clock (the simulator until 1.100): the units sold"""
         i0 = self.idx(t0)
         if i0 < 0:
             return 0.0
@@ -1746,25 +1828,67 @@ class FlipSeries:
         return n - left
 
     def follow(self, t1, n, z, cost, dep_unit):
-        """what a listing of n units at z at t1 earned: the simulator's gold and the share it sold, the gold at 75%
-        sold (your sell-through), and with 24.5h of records after it the strict count (three 8h listings, each at the
-        robust price then less 1c, never above z, a failed unit's deposit lost each time, what is left at half its last
-        price; else None)"""
+        """what a listing of n units at z at t1 earned: the simulator's gold and the share it sold (one listing of 8
+        covered hours, the rest at the robust price where it ended less 1c), the gold at 75% sold (your sell-through),
+        the strict count on covered hours (strict(): None without FLIP_ROUNDS x 8 covered hours of records after t1)
+        and, as g_clock, the strict count by the clock (the count until 1.100, with 24.5h of records after t1, else
+        None: the lower bound, no buyer at all in the hours without records)"""
         key = (t1, n, z, cost, dep_unit)
         if key not in self._follows:
             self._follows[key] = self._follow(t1, n, z, cost, dep_unit)
         return dict(self._follows[key])
 
     def _follow(self, t1, n, z, cost, dep_unit):
-        sold = self.simulate(t1, n, z)
-        j8 = self.fwd(self.idx(t1), 8)
-        late = min(z, (self.RP[j8] or z) - 1) if j8 is not None else z
+        sold, t8, ran = self.listing(t1, n, z)
+        # the rest later at the robust price where the listing ended; at z when the records end before it did
+        j8 = self.idx(t8) if ran >= 8 - 1e-6 else -1
+        late = min(z, (self.RP[j8] or z) - 1) if j8 >= 0 else z
 
         def gold(sd):
             rest = n - sd
             return sd * z * (1 - AH_CUT) + rest * late * (1 - AH_CUT) - cost - dep_unit * rest
+        return {'sold': sold, 'g_sim': gold(sold), 'g_f': gold(0.75 * n),
+                'g_strict': self.strict(t1, n, z, cost, dep_unit), 'g_clock': self._clock(t1, n, z, cost, dep_unit)}
+
+    def strict(self, t1, n, z, cost, dep_unit, new=False):
+        """the strict count on covered hours (FRV-355; FRV-342's strict_cov): FLIP_ROUNDS listings of 8 covered hours
+        each, a relisting at the first covered moment after the one before ended, 1c under the robust price then (new:
+        under the cheapest new listing since the listing before began), never above the price before; a failed unit's
+        deposit lost each time; what is left at FLIP_HAIRCUT of its last price. None without FLIP_ROUNDS x 8 covered
+        hours of records after t1 (whatever sold: a row near the records' end that sold out is left out with the rest)"""
+        if self.covered_hours(t1, FLIP_ROUNDS * 8) < FLIP_ROUNDS * 8 - 1e-6:
+            return None
+        left, g, t, price, t_prev = float(n), -float(cost), t1, z, t1
+        for k in range(FLIP_ROUNDS):
+            start = self.next_covered(t) if k else t1
+            if start is None:
+                return None
+            if k:
+                if new:
+                    low = self.new_low(t_prev, start, price)
+                    if low < price:
+                        price = max(1, low - 1)
+                else:
+                    j = self.idx(start)
+                    rp = self.RP[j] if j >= 0 else None
+                    if rp:
+                        price = max(1, min(price, int(rp) - 1))
+            sd, t_end, _ = self.listing(start, left, price)
+            g += sd * price * (1 - AH_CUT)
+            left -= sd
+            if left <= 1e-6:
+                break
+            g -= dep_unit * left * (price / z)
+            t_prev, t = start, t_end
+        if left > 1e-6:
+            g += left * FLIP_HAIRCUT * price * (1 - AH_CUT)
+        return g
+
+    def _clock(self, t1, n, z, cost, dep_unit):
+        """the strict count by the clock (the count until 1.100): three 8h listings at t1, t1 + 8h and t1 + 16h, the
+        robust price then less 1c, never above z; None without 24.5h of records after t1"""
         if (self.T[-1] - t1) / 3600 < 24.5:
-            return {'sold': sold, 'g_sim': gold(sold), 'g_f': gold(0.75 * n), 'g_strict': None}
+            return None
         left, strict, t, price = float(n), -cost, t1, z
         for k in range(FLIP_ROUNDS):
             if k:
@@ -1772,7 +1896,7 @@ class FlipSeries:
                 rp = self.RP[j] if j >= 0 else None
                 if rp:
                     price = max(1, min(price, int(rp) - 1))
-            sd = self.simulate(t, left, price)
+            sd = self.simulate(t, left, price, covered=False)
             strict += sd * price * (1 - AH_CUT)
             left -= sd
             if left <= 1e-6:
@@ -1781,7 +1905,7 @@ class FlipSeries:
             t += 8 * 3600
         if left > 1e-6:
             strict += left * FLIP_HAIRCUT * price * (1 - AH_CUT)
-        return {'sold': sold, 'g_sim': gold(sold), 'g_f': gold(0.75 * n), 'g_strict': strict}
+        return strict
 
     def new_low(self, t_from, t_to, p):
         """the cheapest new listing of the intervals in (t_from, t_to] when it is under p, else p: what undercut a
@@ -1796,33 +1920,14 @@ class FlipSeries:
         return p
 
     def strict_new(self, t1, n, z, cost, dep_unit):
-        """the second strict count (FRV-274's follow_cf, FRV-281): as follow's, but each relisting goes 1c under the
-        cheapest new listing of the 8h before it (never above z), not under the real timeline's robust price, in which
-        the level a buy-out bought is still listed; None without 24.5h of records after"""
+        """the second strict count (FRV-274's follow_cf, FRV-281), on covered hours since FRV-355 (strict(new=True)):
+        each relisting goes 1c under the cheapest new listing since the listing before began (never above z), not
+        under the real timeline's robust price, in which the level a buy-out bought is still listed; None without
+        FLIP_ROUNDS x 8 covered hours of records after t1"""
         key = ('new', t1, n, z, cost, dep_unit)
         if key not in self._follows:
-            self._follows[key] = self._strict_new(t1, n, z, cost, dep_unit)
+            self._follows[key] = self.strict(t1, n, z, cost, dep_unit, new=True)
         return self._follows[key]
-
-    def _strict_new(self, t1, n, z, cost, dep_unit):
-        if (self.T[-1] - t1) / 3600 < 24.5:
-            return None
-        left, strict, t, price = float(n), -cost, t1, z
-        for k in range(FLIP_ROUNDS):
-            if k:
-                low = self.new_low(t - 8 * 3600, t, price)
-                if low < price:
-                    price = max(1, low - 1)
-            sd = self.simulate(t, left, price)
-            strict += sd * price * (1 - AH_CUT)
-            left -= sd
-            if left <= 1e-6:
-                break
-            strict -= dep_unit * left * (price / z)
-            t += 8 * 3600
-        if left > 1e-6:
-            strict += left * FLIP_HAIRCUT * price * (1 - AH_CUT)
-        return strict
 
 
 def _flip_deposit(dep, commodity):
@@ -1930,13 +2035,15 @@ def _flip_dip_exit(s, i, t0, U, c=FLIP, wait=FLIP_WAIT_MAX):
 
 
 def _flip_follow(s, r, t1, z):
-    """the backtest of a listing of r's units at z at t1: FlipSeries.follow (sim, strict) with the second strict count
-    as g_new; the deposit of the listing's own time (a Dip found before the floor's cut can list after it, FRV-272),
-    the rule's when unknown"""
+    """the backtest of a listing of r's units at z at t1: FlipSeries.follow (sim, strict on covered hours, g_clock the
+    lower bound) with the second strict count as g_new, and as norec the hours of the 24 after t1 outside clean record
+    intervals with those hours (FRV-355); the deposit of the listing's own time (a Dip found before the floor's cut can
+    list after it, FRV-272), the rule's when unknown"""
     dep = s.deposit_of(r['units'], z, t1)
     dep = r['dep'] if dep is None else dep
     out = s.follow(t1, r['units'], z, r['cost'], dep)
     out['g_new'] = s.strict_new(t1, r['units'], z, r['cost'], dep)
+    out['norec'] = s.uncovered(t1, FLIP_ROUNDS * 8)
     return out
 
 
@@ -2028,20 +2135,32 @@ def _pct(a, b):
 
 def _flip_cell(rows, per):
     """a table row of a strategy and kind: rows, rows per ladder or a day (per = ladders or days), gold, Expected, the
-    simulator, the strict count and the second one (new listings), the worst tenth"""
+    simulator, the strict count on covered hours (its rows, and those left out: fewer than 24 covered hours of records
+    after the listing), the same rows by the clock (the lower bound, FRV-355), the second strict count (new listings),
+    the share of the 24h after the listings outside clean record intervals, the worst tenth"""
     done = [r for r in rows if r.get('after')]
     if not done:
-        return [len(rows), '%.1f' % (len(rows) / per) if per else '-'] + ['-'] * 9
+        return [len(rows), '%.1f' % (len(rows) / per) if per else '-'] + ['-'] * 11
     cost = sum(r['cost'] for r in done)
     sim = sum(r['after']['g_sim'] for r in done)
     worst = sorted(r['after']['g_sim'] / r['cost'] for r in done)[int(0.1 * (len(done) - 1))]
-    strict_text = new_text = '-'
+    strict_text = clock_text = new_text = '-'
     strict_rows = [r for r in done if r['after']['g_strict'] is not None]
     if strict_rows:
         sc = sum(r['cost'] for r in strict_rows)
         sg = sum(r['after']['g_strict'] for r in strict_rows)
-        strict_text = '%s (%s) %.0f%%, %d rows' % (money(sg), _pct(sg, sc), 100 * sum(
-            1 for r in strict_rows if r['after']['g_strict'] > 0) / len(strict_rows), len(strict_rows))
+        strict_text = '%s (%s) %.0f%%, %d rows, %d left out' % (money(sg), _pct(sg, sc), 100 * sum(
+            1 for r in strict_rows if r['after']['g_strict'] > 0) / len(strict_rows), len(strict_rows),
+            len(done) - len(strict_rows))
+        clock_rows = [r for r in strict_rows if r['after'].get('g_clock') is not None]
+        if clock_rows:
+            kc = sum(r['cost'] for r in clock_rows)
+            kg = sum(r['after']['g_clock'] for r in clock_rows)
+            clock_text = '%s (%s) %.0f%%' % (money(kg), _pct(kg, kc), 100 * sum(
+                1 for r in clock_rows if r['after']['g_clock'] > 0) / len(clock_rows))
+    hours = [r['after']['norec'] for r in done if r['after'].get('norec')]
+    span = sum(h[1] for h in hours)
+    norec_text = '%.0f%%' % (100 * sum(h[0] for h in hours) / span) if span else '-'
     new_rows = [r for r in done if r['after'].get('g_new') is not None]
     if new_rows:
         nc = sum(r['cost'] for r in new_rows)
@@ -2053,12 +2172,12 @@ def _flip_cell(rows, per):
             '%s (%s)' % (money(expected), _pct(expected, cost)),
             '%.0f%%' % (100 * sum(r['after']['sold'] for r in done) / sum(r['units'] for r in done)),
             '%s (%s)' % (money(sim), _pct(sim, cost)),
-            '%.0f%%' % (100 * sum(1 for r in done if r['after']['g_sim'] > 0) / len(done)), strict_text, new_text,
-            '%+.0f%%' % (100 * worst)]
+            '%.0f%%' % (100 * sum(1 for r in done if r['after']['g_sim'] > 0) / len(done)), strict_text, clock_text,
+            new_text, norec_text, '%+.0f%%' % (100 * worst)]
 
 
 FLIP_CELL_HEAD = ['followed', 'gold in', 'Expected', 'sim: units sold', 'sim: gold', 'gain', 'strict: gold, gain',
-                  'strict, new listings', 'worst 10%']
+                  'by the clock (lower bound)', 'strict, new listings', 'no records', 'worst 10%']
 
 
 def _flip_gold(rows, which='g_strict'):
@@ -2294,10 +2413,16 @@ def cmd_flips(m, args):
          'estimate (flip_outcome) with its share of the gold in, to hold against the strict count\'s; sim = the sale simulator '
          '(buyers of the records, undercuts in front; Underpriced and Buy-out listed at the ladder\'s moment and '
          'followed with 9h of records after it, a Dip listed when the price is back at its target within 48h, else at '
-         'the price then, and followed with 56h after it), gain = the share of rows with a gain, strict = three 8h '
-         'listings, each 1c under the robust price then, what is left at half its price (rows with 24.5h after); '
-         'strict, new listings = the same, each 1c under the cheapest new listing since (a level the flip bought is no '
-         'undercut: the fair count for a Buy-out); worst 10%% of the rows (sim)'
+         'the price then, and followed with 56h after it), gain = the share of rows with a gain, strict = three '
+         'listings of 8 covered hours, each 1c under the robust price then, what is left at half its price. Covered '
+         'hours (FRV-355): a listing\'s clock runs only inside record intervals of at most 8h; a longer one (a night '
+         'without scans) shows about no sale, as the AddOn counts a gone auction as sold only within its time left, so '
+         'it gives the listing no time and no buyers. A row with fewer than 24 covered hours of records after its '
+         'listing is left out (its number shown). by the clock = the same rows by the count until 1.100, three 8h '
+         'listings by the clock: the lower bound, no buyer at all in the hours without records; strict, new listings = '
+         'the strict count with each relisting 1c under the cheapest new listing since (a level the flip bought is no '
+         'undercut: the fair count for a Buy-out); no records = the share of the 24h after the listings in record '
+         'intervals over 8h; worst 10%% of the rows (sim)'
          % (FLIP_HOLD, FLIP_HOLD, FLIP_HOLD, FLIP_WAIT_MAX))
     table(t, ['strategy', 'kind', 'rows', 'per ladder'] + FLIP_CELL_HEAD)
     # ---- the Dip on the hourly records
@@ -4219,27 +4344,32 @@ def _hold_dep(s, units, price, t):
 
 
 def hold_dump(s, t, units, price=None):
-    """the strict sale of `units` from t (the count of flips): FLIP_ROUNDS 8h listings, each 1c under the robust
-    price then and never above the one before, a unit left after a listing losing its 8h deposit, what is left after
-    them at FLIP_HAIRCUT of the last price; all after the cut: (gold, the last price, the units sold)"""
+    """the strict sale of `units` from t (the count of flips, on covered hours since FRV-355): FLIP_ROUNDS listings
+    of 8 covered hours, each at the first covered moment after the one before ended, 1c under the robust price then
+    and never above the one before, a unit left after a listing losing its 8h deposit, what is left after them at
+    FLIP_HAIRCUT of the last price; all after the cut: (gold, the last price, the units sold)"""
     gold = sold = 0.0
     left = float(units)
     for _ in range(FLIP_ROUNDS):
         if left <= 1e-6:
             break
+        # on covered hours (FRV-355): at the first moment after t inside a clean record interval; past the records'
+        # end a listing sells nothing and loses its deposit, as the count by the clock did
+        start = s.next_covered(t)
+        t = t if start is None else start
         j = s.idx(t)
         rp = s.RP[j] if j >= 0 else None
         if rp:
             price = max(1, int(rp) - 1) if price is None else max(1, min(price, int(rp) - 1))
         if price is None:
             break
-        sd = s.simulate(t, left, price)
+        sd, t_end, _ = s.listing(t, left, price) if start is not None else (0.0, t + 8 * 3600, 0.0)
         gold += sd * price * (1 - AH_CUT)
         left -= sd
         sold += sd
         if left > 1e-6:
             gold -= _hold_dep(s, left, price, t) * left
-        t += 8 * 3600
+        t = t_end
     if left > 1e-6 and price:
         gold += left * FLIP_HAIRCUT * price * (1 - AH_CUT)
     return gold, price, sold
@@ -4262,13 +4392,17 @@ def hold_sell(s, t0, units, U, batch, deadline, c=HOLD):
                 first = (t - t0) / 3600
             price = max(1, min(int(rp) - 1, int(U)))
             lot = min(left, batch)
-            sd = s.simulate(t, lot, price)
+            # 8 covered hours (FRV-355): a listing that runs through a night without scans ends after it, and the next
+            # one waits for it
+            sd, t_end, _ = s.listing(t, lot, price)
             dep = _hold_dep(s, lot, price, t) * (lot - sd)
             gold += sd * price * (1 - AH_CUT) - dep
             lost += dep
             left -= sd
             sold += sd
-        t += 8 * 3600
+            t = max(t + 8 * 3600, t_end)
+        else:
+            t += 8 * 3600
     end = max(t, deadline)
     rest = hold_dump(s, end, left)[0] if left > 1e-6 else 0.0
     j = s.idx(end)

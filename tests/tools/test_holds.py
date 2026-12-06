@@ -92,6 +92,22 @@ class StrictSaleTest(unittest.TestCase):
         self.assertEqual((price, sold), (999, 2))   # one buyer an hour: both gone within the first listing
         self.assertAlmostEqual(gold, 2 * 999 * CUT)
 
+    def test_a_night_without_scans_gives_no_time(self):
+        # FRV-355: one buyer an hour, no records from hour 44 to 56 (one record after it, gap 12h, no sale counted): 10
+        # units listed at hour 40 sell 4 before the night and 4 after it in their first listing, which ends at hour 60,
+        # and the last 2 in the second; one deposit of 2 units lost
+        recs = [record(T0 + k * HOUR) for k in range(45)]
+        recs.append(record(T0 + 56 * HOUR, gap=12 * 60, sold=0, soldLow=0))
+        recs += [record(T0 + k * HOUR) for k in range(57, 120)]
+        s = fa.FlipSeries("123", recs, [], False, lambda units, price, t=None: DEPOSIT)
+        gold, price, sold = fa.hold_dump(s, T0 + 40 * HOUR, 10)
+        self.assertEqual((price, sold), (999, 10))
+        self.assertAlmostEqual(gold, 10 * 999 * CUT - 2 * DEPOSIT)
+        # past the records' end a listing sells nothing and loses its deposit, as before
+        gold, price, sold = fa.hold_dump(s, T0 + 118 * HOUR, 30)
+        self.assertEqual(sold, 1)
+        self.assertAlmostEqual(gold, 999 * CUT - 3 * 29 * DEPOSIT + 29 * 0.5 * 999 * CUT)
+
 
 class DipHoldTest(unittest.TestCase):
     U, T_BUY, UNITS = 1000, T0 + 30 * HOUR, 2
