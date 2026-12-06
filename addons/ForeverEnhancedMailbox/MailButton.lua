@@ -1,10 +1,11 @@
 local _, ns = ...
 
 -- The parts in Blizzard's mail frame (Blizzard_MailFrame, loaded with the game): the arrow right of Open All with its
--- menu (Collect gold, Collect items, the kinds of mail they take from; a stop sign while a collection runs), the line
--- in an inbox row's tooltip that names the modified click taking
--- the whole mail, and the hooks that stop a collection when the inbox hides or Open All starts. Nothing is written
--- onto Blizzard's frames: the arrow is the AddOn's own child of Open All, the rest are hooksecurefunc and HookScript.
+-- menu (Collect gold, Collect items, Collect gold and items, Collect selected and Clear selection, the kinds of mail
+-- they take from; a stop sign while a collection runs), the line in an inbox row's tooltip that names the modified
+-- click taking the whole mail, and the hooks that stop a collection when the inbox hides or Open All starts (the
+-- selection's checkboxes are in Selection.lua). Nothing is written onto Blizzard's frames: the arrow is the AddOn's
+-- own child of Open All, the rest are hooksecurefunc and HookScript.
 
 local L = ns.L
 
@@ -38,6 +39,14 @@ local hooked = false
 -- The arrow and its menu
 --------------------------------------------------------------------------------
 
+-- The line of the arrow's tooltip while a run of a mode goes
+local STOP_LINES = {
+    gold = L.ARROW_STOP_GOLD,
+    items = L.ARROW_STOP_ITEMS,
+    all = L.ARROW_STOP_ALL,
+    selected = L.ARROW_STOP_SELECTED
+}
+
 -- The arrow's tooltip: what it does, or how to stop the run
 local function ShowArrowTooltip(button)
     if not GameTooltip then
@@ -47,7 +56,7 @@ local function ShowArrowTooltip(button)
     local mode = ns.RunMode()
     if mode then
         GameTooltip:SetText(L.ARROW_STOP_TITLE)
-        GameTooltip:AddLine(mode == "gold" and L.ARROW_STOP_GOLD or L.ARROW_STOP_ITEMS, 1, 1, 1, true)
+        GameTooltip:AddLine(STOP_LINES[mode] or L.ARROW_STOP_ITEMS, 1, 1, 1, true)
         if ns.IsWaiting() then
             GameTooltip:AddLine(L.ARROW_WAITING, 1, 0.82, 0, true)
         end
@@ -66,46 +75,95 @@ local function WaitingNow(mode)
     return ns.Waiting(ns.ReadInbox(), mode, nil, ns.GetDB().kinds)
 end
 
+-- ", keeps 4 slots free" after what an entry that takes items finds (nothing while Keep free bag slots is 0)
+local function KeepText()
+    local keep = ns.GetDB().keepFree
+    if keep == 1 then
+        return L.MENU_ITEMS_KEEP_ONE
+    elseif keep > 1 then
+        return string_format(L.MENU_ITEMS_KEEP, keep)
+    end
+    return ""
+end
+
+-- "18 items"
+local function ItemsText(count)
+    return count .. " " .. (count == 1 and L.ITEM or L.ITEMS)
+end
+
 -- The label of "Collect items": what waits, and the free slots it keeps
 local function ItemsLabel(waiting)
     if waiting.amount <= 0 then
         return L.MENU_ITEMS_NONE
     end
-    local label = string_format(L.MENU_ITEMS, waiting.amount .. " " .. (waiting.amount == 1 and L.ITEM or L.ITEMS))
-    local keep = ns.GetDB().keepFree
-    if keep == 1 then
-        label = label .. L.MENU_ITEMS_KEEP_ONE
-    elseif keep > 1 then
-        label = label .. string_format(L.MENU_ITEMS_KEEP, keep)
+    return string_format(L.MENU_ITEMS, ItemsText(waiting.amount)) .. KeepText()
+end
+
+-- The label of "Collect gold and items" (FRV-351): the gold and the items that wait, and the free slots it keeps
+local function AllLabel(waiting)
+    local gold = waiting.gold > 0 and ns.FormatMoney(waiting.gold) or nil
+    local items = waiting.items > 0 and ItemsText(waiting.items) or nil
+    if not (gold or items) then
+        return L.MENU_ALL_NONE
     end
-    return label
+    local found = gold or items
+    if gold and items then
+        found = string_format(L.GOLD_AND_ITEMS, gold, items)
+    end
+    return string_format(L.MENU_ALL, found) .. (items and KeepText() or "")
+end
+
+-- Whether anything waits for a mode
+local function AnyWaiting(mode, waiting)
+    if mode == "all" then
+        return waiting.gold > 0 or waiting.items > 0
+    end
+    return waiting.amount > 0
 end
 
 -- The label of a mode's entry: what waits (greyed when nothing does)
 local function CollectLabel(mode, waiting)
     if mode == "gold" then
         return waiting.amount > 0 and string_format(L.MENU_GOLD, ns.FormatMoney(waiting.amount)) or L.MENU_GOLD_NONE
+    elseif mode == "all" then
+        return AllLabel(waiting)
     end
     return ItemsLabel(waiting)
 end
 
--- "Collect gold" or "Collect items": a kind switched in the submenu draws the menu again (the checkbox's
--- MenuResponse.Refresh runs the initializers of every open level), and the initializer reads what waits again, so the
--- label and the greyed state follow the kinds; the final initializer of Blizzard's button reads the enabled state
--- after it
+-- "Collect gold", "Collect items" or "Collect gold and items": a kind switched in the submenu draws the menu again
+-- (the checkbox's MenuResponse.Refresh runs the initializers of every open level), and the initializer reads what
+-- waits again, so the label and the greyed state follow the kinds; the final initializer of Blizzard's button reads
+-- the enabled state after it
 local function AddCollectButton(root, mode)
     local waiting = WaitingNow(mode)
     local button = root:CreateButton(CollectLabel(mode, waiting), function()
         ns.Start(mode)
     end)
-    button:SetEnabled(waiting.amount > 0)
+    button:SetEnabled(AnyWaiting(mode, waiting))
     button:AddInitializer(function(frame, description)
         local now = WaitingNow(mode)
-        description:SetEnabled(now.amount > 0)
+        description:SetEnabled(AnyWaiting(mode, now))
         if frame.fontString then
             frame.fontString:SetTextToFit(CollectLabel(mode, now))
         end
     end)
+end
+
+-- "Collect selected (N)" and "Clear selection" (FRV-352), both greyed with nothing selected; the selection does not
+-- change while the menu is open (a click on a row's checkbox closes it)
+local function AddSelectionButtons(root)
+    local count = ns.SelectedCount and ns.SelectedCount() or 0
+    local collect = root:CreateButton(string_format(L.MENU_SELECTED, count), function()
+        ns.Start("selected")
+    end)
+    collect:SetEnabled(count > 0)
+    local clear = root:CreateButton(L.MENU_CLEAR, function()
+        if ns.ClearSelection then
+            ns.ClearSelection()
+        end
+    end)
+    clear:SetEnabled(count > 0)
 end
 
 -- A kind's checkbox in the submenu
@@ -117,8 +175,8 @@ local function ToggleKind(kind)
     ns.SetKind(kind, not ns.IsKindOn(kind))
 end
 
--- The menu: Collect gold and Collect items with what waits (greyed when nothing does), the kinds of mail they take
--- from, then Settings
+-- The menu: Collect gold, Collect items and Collect gold and items with what waits (greyed when nothing does),
+-- Collect selected and Clear selection, the kinds of mail the first three take from, then Settings
 function ns.ShowMenu(owner)
     if not (MenuUtil and MenuUtil.CreateContextMenu) then
         return
@@ -127,6 +185,8 @@ function ns.ShowMenu(owner)
         root:CreateTitle(L.MENU_TITLE)
         AddCollectButton(root, "gold")
         AddCollectButton(root, "items")
+        AddCollectButton(root, "all")
+        AddSelectionButtons(root)
         root:CreateDivider()
         local kinds = root:CreateButton(L.MENU_KINDS)
         for _, kind in ipairs(ns.KINDS) do
@@ -249,5 +309,9 @@ function ns.HookMailFrame()
             ns.Stop("closed")
         end
     end)
+    -- the selection's checkboxes on the inbox rows (Selection.lua)
+    if ns.HookSelection then
+        ns.HookSelection()
+    end
     ns.RefreshButton()
 end
