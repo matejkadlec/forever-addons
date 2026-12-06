@@ -14,7 +14,7 @@ local string_format = string.format
 local W, ROW_H, ROWS, TOP, FILTER_Y, LINE_Y, SUMMARY_Y = T.W, T.ROW_H, T.ROWS, T.TOP, T.FILTER_Y, T.LINE_Y, T.SUMMARY_Y
 local H, GREY, view, Name = T.H, T.GREY, T.view, T.Name
 local TAB_STRIP, TAB_BY_ID = T.TAB_STRIP, T.TAB_BY_ID
-local Settings, CurrentTab, BuildRows = T.Settings, T.CurrentTab, T.BuildRows
+local Settings, CurrentTab, BuildRows, SortBy = T.Settings, T.CurrentTab, T.BuildRows, T.SortBy
 local RowLines, RowId = T.RowLines, T.RowId
 local LayoutFilters = T.LayoutFilters
 local ListShift, FlipStaleText = T.ListShift, T.FlipStaleText
@@ -296,10 +296,31 @@ function FM.TableViewChanged()
     FM.RefreshTable()
 end
 
--- A filter of a tab changed (its filters dialog, FRV-89; its Rarities, FRV-278): Picks plans again, also while its plan
--- is held, Farm computes again (its level range and elites, FRV-298), the table shows the current tab again, at the
--- row it showed first while that row stays (FRV-27)
+-- A sort or a filter change (FRV-360): the tabs it changes start at their first row again, the bar at its top (their
+-- places forgotten, ui/table/List.lua). Until 1.99.5 only a search did: a sort or a filter kept the row that was first
+-- in view and the list scrolled to wherever the new order put it (row 1 of Learn by Recipe was row 129 by Cost)
+function FM.TableFromTop(...)
+    for i = 1, select("#", ...) do
+        local id = select(i, ...)
+        if id then ListForget(id) end
+    end
+end
+
+-- A header clicked (Shift: a further sort level, ui/table/Rows.lua SortBy): the tab sorted by it, from its first row
+function FM.TableSortClick(col, addLevel)
+    local tab = CurrentTab()
+    SortBy(tab, col, addLevel)
+    FM.TableFromTop(tab.id)
+    T.rowsCache = nil
+    if T.frame and T.frame:IsShown() then Render() end
+end
+
+-- A filter of a tab changed (its filters dialog, FRV-89; its Rarities, FRV-278; the filter row, FRV-326; the Upgrades
+-- and Items filters): Picks plans again, also while its plan is held, Farm computes again (its level range and elites,
+-- FRV-298), the table shows the current tab again from its first row (FRV-360; the tab of the set and the tab shown:
+-- a list of Items has its own place)
 function FM.TableFiltersChanged(setName)
+    FM.TableFromTop(setName, CurrentTab().id)
     if setName == "picks" then FM.PlanPicks() end
     if setName == "farm" and FM.FarmFiltersChanged then FM.FarmFiltersChanged() end
     FM.RefreshTable()

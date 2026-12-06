@@ -18,7 +18,7 @@ local FRAME_NAME, W, ROW_H, ROWS, TOP, FILTER_Y = T.FRAME_NAME, T.W, T.ROW_H, T.
 local LINE_Y, SUMMARY_Y, MAX_COLUMNS, H, GREY, view = T.LINE_Y, T.SUMMARY_Y, T.MAX_COLUMNS, T.H, T.GREY, T.view
 local Money, P1g, Count, Name = T.Money, T.P1g, T.Count, T.Name
 local TABS, TAB_STRIP, TAB_BY_ID = T.TABS, T.TAB_STRIP, T.TAB_BY_ID
-local Settings, CurrentTab, SortBy, ProfFilter = T.Settings, T.CurrentTab, T.SortBy, T.ProfFilter
+local Settings, CurrentTab, ProfFilter = T.Settings, T.CurrentTab, T.ProfFilter
 local HINT_R, HINT_G, HINT_B, TabTip = T.HINT_R, T.HINT_G, T.HINT_B, T.TabTip
 local SearchFavorites = T.SearchFavorites
 local Text, Button, PlaceDropdowns = T.Text, T.Button, T.PlaceDropdowns
@@ -443,6 +443,8 @@ local function CreateTable()
             local function SetSelected(value)
                 if (ProfFilter() or false) == (value or false) then return end
                 Settings().tableProf = value or nil
+                -- the tabs it filters from their first row (FRV-360)
+                FM.TableFromTop("latest", "learn", "picks")
                 FM.PlanPicks() -- the picks plan again: crafts and recipes of that profession only
                 FM.RefreshTable()
             end
@@ -499,10 +501,9 @@ local function CreateTable()
         header.text = Text(header, "GameFontNormal", "RIGHT", -2, 0)
         header.arrow = header:CreateTexture(nil, "OVERLAY")
         header.arrow:SetSize(12, 12)
+        -- sorted from the first row (FRV-360, ui/table/Render.lua)
         header:SetScript("OnClick", function()
-            SortBy(CurrentTab(), i, IsShiftKeyDown and IsShiftKeyDown())
-            T.rowsCache = nil
-            Render()
+            FM.TableSortClick(i, IsShiftKeyDown and IsShiftKeyDown())
         end)
         FM.TableTip(header, function(self)
             GameTooltip:SetOwner(self, "ANCHOR_TOP")

@@ -15,6 +15,8 @@ local type = type
 local tonumber = tonumber
 local ipairs = ipairs
 local math_floor = math.floor
+local math_max = math.max
+local math_min = math.min
 local string_format = string.format
 
 FM.SKILL_UP_GRAY, FM.SKILL_UP_GREEN, FM.SKILL_UP_YELLOW, FM.SKILL_UP_ORANGE = 0, 1, 2, 3
@@ -39,6 +41,44 @@ function FM.SkillUpBands(craft)
     local yellow, gray = math_floor(packed / 1000), packed % 1000
     if type(craft.grayAt) == "number" and craft.grayAt ~= gray then return nil end
     return yellow, math_floor((yellow + gray) / 2), gray
+end
+
+---------------------------------------------------------------- the skill a recipe asks for (FRV-359)
+-- A pattern's skill is the client's own (FM.PATTERN_SKILL, trade/SkillUpData.lua), before its tooltip and before any
+-- estimate (trade/Sources.lua PatternReq); a recipe no pattern or trainer tells of gets an estimate from its bands,
+-- never above the profession's highest skill
+
+-- The highest skill of a profession on WoW: Forever (Artisan); no recipe asks for more
+FM.PROFESSION_MAX_SKILL = 300
+
+-- Gray only (no bands in the data): this far under gray. Measured on the client's 1,537 patterns whose recipe has bands:
+-- 40 under is 14.7 off on average and right for 441 of them; 25 under (until 1.99.5) was 17.6 off
+local GRAY_ONLY_UNDER = 40
+
+-- The skill a recipe item asks for from the client's data (its profession named as in trade/Sources.lua PROFESSIONS),
+-- nil when the data does not know it or it is another profession's item
+function FM.PatternSkill(key, profName)
+    local packed = FM.PATTERN_SKILL and FM.PATTERN_SKILL[tonumber(key) or -1]
+    if type(packed) ~= "number" then return nil end
+    local line = math_floor(packed / 1000)
+    if profName and FM.PATTERN_SKILL_LINES and FM.PATTERN_SKILL_LINES[line] ~= profName then return nil end
+    return packed % 1000
+end
+
+-- The skill a recipe asks for, estimated when nothing tells it: orange starts as far under yellow as gray lies over
+-- it (2 x yellow - gray: Corehound Boots, yellow 315, gray 335 -> 295; right for 874 of the 1,537 patterns, 5.8 off on
+-- average), else GRAY_ONLY_UNDER under where the profession window says it turns gray; between 1 and
+-- FM.PROFESSION_MAX_SKILL, nil when neither is known. spell: the recipe's spell ID, grayAt: ForeverArtisan's gray point
+function FM.EstimateLearnSkill(spell, grayAt)
+    local yellow, _, gray = FM.SkillUpBands({ spell = spell, grayAt = grayAt })
+    local estimate
+    if yellow then
+        estimate = 2 * yellow - gray
+    elseif type(grayAt) == "number" then
+        estimate = grayAt - GRAY_ONLY_UNDER
+    end
+    if not estimate then return nil end
+    return math_max(1, math_min(FM.PROFESSION_MAX_SKILL, estimate))
 end
 
 -- The lowest skill any known way to learn a recipe asks for (nil: none known)

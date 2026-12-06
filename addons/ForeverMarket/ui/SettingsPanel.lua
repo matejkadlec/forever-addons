@@ -189,6 +189,13 @@ local WATCH_KEY = { watchChat = true, watchText = true, watchSound = true, watch
     watchMinUnits = true, watchChangePct = true, watchQuietMin = true, watchLiveCheck = true }
 local WATCH_CHANNELS_NOTE = "Once per check; held back in combat and after a loading screen."
 
+-- The filters of the Craft and Flip lists set here (Hide outliers, Min. profit per item): a change starts both at their
+-- first row (FRV-360, ui/table/Render.lua FM.TableFromTop)
+local LIST_FILTER_KEY = { tableNoOutliers = true, tableMinProfit = true }
+local function ListFilterChanged(settingKey)
+    if LIST_FILTER_KEY[settingKey] and FM.TableFromTop then FM.TableFromTop("latest", "flips") end
+end
+
 -- The Tabs tab (FRV-330): what each tab of the marketplace holds, its checkbox's tooltip; the notes of the Auction House
 -- group and of the last tab on outside it (its checkbox greyed)
 local TAB_TIPS = {
@@ -237,6 +244,7 @@ local function Changed(settingKey)
         if settingKey == "watchLiveCheck" and FM.RefreshSnipe then FM.RefreshSnipe() end -- the sniper's banner
         return
     end
+    ListFilterChanged(settingKey)
     if FM.trade and FM.PlanPicks then FM.PlanPicks() end
     if FM.RefreshTable then FM.RefreshTable() end
 end
@@ -464,6 +472,7 @@ local function Check(g, def, col)
                 if FM.WatchChanged then FM.WatchChanged() end
                 if key == "watchLiveCheck" and FM.RefreshSnipe then FM.RefreshSnipe() end -- the sniper's banner
             end
+            ListFilterChanged(key)
             if FM.RefreshTable then FM.RefreshTable() end
             Refresh() -- an option that depends on this one follows (FRV-251)
         end)

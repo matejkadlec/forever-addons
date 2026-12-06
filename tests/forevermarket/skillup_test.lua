@@ -9,6 +9,12 @@
 --   * Craft's Is profitable (checked by default): only crafts that earn at least the minimum profit per item; unchecked,
 --     every craft, losing ones too, their PPG in red; Learn's Is profitable (unchecked by default): checked, only
 --     recipes whose PPG is above 0; Learn has its own Rarities (FRV-290)
+--   * the skill a recipe still to learn asks for (FRV-359): its pattern's from the client's data (ItemSparse), else from
+--     the pattern's tooltip, else estimated as far under yellow as gray is over it (yellow - (gray - yellow)), else 40
+--     under gray; an estimate is never above 300 (the profession's highest skill) nor under 1; Learn's Skill column
+--     marks an estimate with a grey "*", a known skill beats an estimate of the same
+--   * Learn's PPH (FRV-361): Craft's profit per hour, right before PPG, PPG 7d gone; sorted by it, the most first, a
+--     sort saved before dropped once; a row without PPH ("?") sorts last both ways
 -- Whether the colors match the client's profession window is the in-game test's.
 
 local H = require("harness")
@@ -228,4 +234,143 @@ H.test("skill up: a skill-up builds the sources again in an automatic pass, the 
     H.eq(FM.BuildSources().byKey["15407"].skillNow, 231, "at the new skill")
     H.eq(FM.SkillUpText(FM.sources.byKey["15407"]):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""),
         "Skill up: Green (your skill 231; gray at 235)", "and its color follows")
+end)
+
+---------------------------------------------------------------- the skill a recipe asks for (FRV-359)
+
+H.test("learn skill: a pattern's skill from the client's data, else an estimate from its bands, never above 300", function()
+    local FM = H.LoadAddon("addons/ForeverMarket", SKILL_FILES)
+    -- Pattern: Corehound Boots (17022) asks for Leatherworking 295: the Learn tab showed 310 (gray 335 - 25) until 1.99.6
+    H.eq(FM.PatternSkill(17022, "Leatherworking"), 295, "Corehound Boots: 295")
+    H.eq(FM.PatternSkill("19330", "Leatherworking"), 300, "Lava Belt: 300, by its key")
+    H.eq(FM.PatternSkill(17022), 295, "no profession named: the data's")
+    H.eq(FM.PatternSkill(17022, "Tailoring"), nil, "another profession's pattern: none")
+    H.eq(FM.PatternSkill(4304, "Leatherworking"), nil, "not a pattern: none")
+    local n, out = 0, 0
+    for _, packed in pairs(FM.PATTERN_SKILL) do
+        n = n + 1
+        local skill = packed % 1000
+        if skill < 1 or skill > FM.PROFESSION_MAX_SKILL or not FM.PATTERN_SKILL_LINES[math.floor(packed / 1000)] then out = out + 1 end
+    end
+    H.eq(out, 0, "every pattern asks for 1 to 300 of one of the seven professions")
+    H.eq(n > 1500, true, "the patterns of the seven professions: " .. n)
+    -- the estimate: as far under yellow as gray is over it
+    H.eq(FM.EstimateLearnSkill(20853, 335), 295, "Corehound Boots (yellow 315, gray 335): 295")
+    H.eq(FM.EstimateLearnSkill(1292975, 330), 300, "a Forever recipe (yellow 320, gray 330): 310 capped at 300")
+    H.eq(FM.EstimateLearnSkill(99, 240), 200, "no bands, gray at 240: 40 under it")
+    H.eq(FM.EstimateLearnSkill(20853, 345), 300, "the window's gray differs from the data: 40 under it, capped at 300")
+    H.eq(FM.EstimateLearnSkill(99, 20), 1, "never under 1")
+    H.eq(FM.EstimateLearnSkill(99, nil), nil, "nothing known: no estimate")
+end)
+
+-- A leatherworker at 290 (cap 300); Corehound Boots and a Forever recipe still to learn, each through a pattern on the
+-- AH whose item the client has not loaded (its tooltip has no lines yet)
+H.test("learn skill: an AH pattern not loaded yet asks for the data's skill, one the data lacks for a capped estimate", function()
+    local FM, env = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua",
+        "trade/Sources.lua", "trade/SkillUpData.lua", "trade/SkillUp.lua" })
+    FM.InitializeSavedData()
+    env.ForeverArtisanLeatherworkingDB = { chars = { ["Tester-TestRealm-1"] = { skill = 290, skillMax = 300, recipes = {
+        ["Corehound Boots"] = { itemId = 16982, id = 20853, grayAt = 335, learned = false, reagents = { { id = 17012, n = 20 } } },
+        ["Forever Thing"] = { itemId = 999002, id = 1292975, grayAt = 330, learned = false, reagents = { { id = 17012, n = 2 } } },
+    } } } }
+    FM.R().names["17022"] = "Pattern: Corehound Boots"
+    FM.R().names["999001"] = "Pattern: Forever Thing"
+    env.C_Item = { GetItemInfo = function() return nil end, RequestLoadItemDataByID = function() end }
+    env.C_TooltipInfo = { GetItemByID = function() return { lines = {} } end }
+    local s = FM.BuildSources()
+    local boots = s.byKey["16982"].learnAll[1]
+    H.same({ boots.kind, boots.key, boots.req, boots.est }, { "ah", "17022", 295, false }, "Corehound Boots: 295, known")
+    local thing = s.byKey["999002"].learnAll[1]
+    H.same({ thing.kind, thing.key, thing.req, thing.est }, { "ah", "999001", 300, true }, "the Forever recipe: estimated, 300")
+    H.eq(#s.byKey["999002"].learn, 1, "300 is within the cap: learnable now")
+end)
+
+-- The Skill column of Learn takes the lowest skill of every way to learn the recipe, from a full pass
+H.test("learn skill: the Skill column shows the lowest skill, a known one before an estimate of the same, a grey \"*\" on an estimate", function()
+    local FM, env = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua",
+        "scan/Ledger.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua",
+        "trade/SkillUpData.lua", "trade/SkillUp.lua", H.MARKET_TABLE })
+    FM.InitializeSavedData()
+    FM.VendorUnit = function() return nil end
+    FM.SuffixUnknown = function() return false end
+    FM.RunSliced = function(list, _, fn, done)
+        for i, v in ipairs(list) do fn(v, i) end
+        if done then done() end
+    end
+    local function Later(key, routes)
+        return { key = key, learned = false, makes = 1, reagents = { { key = "783", n = 1 } }, recipe = "Recipe " .. key,
+            prof = "LW", profName = "Leatherworking", char = "Tester", charName = "Tester", skillNow = 290, learnAll = routes,
+            learn = {} }
+    end
+    local later = {
+        Later("2300", { { kind = "ah", key = "9001", req = 295, est = true }, { kind = "trainer", req = 295, price = 100 } }),
+        Later("2400", { { kind = "trainer", req = 300, price = 100 }, { kind = "ah", key = "9002", req = 285, est = true } }),
+        Later("2500", { { kind = "ah", key = "17022", req = 295, est = false } }),
+    }
+    FM.BuildSources = function()
+        FM.sources = { crafts = {}, byKey = {}, byChar = {}, me = "Tester", later = later, vendors = {}, profs = {} }
+        return FM.sources
+    end
+    FM.R().last = { t = env.clock, fp = {} }
+    FM.ComputeTrade(false)
+    env.FlushTimers()
+    H.eq(FM.trade.err, nil, "the pass ran through")
+    local rows = {}
+    for _, row in ipairs(FM.trade.learn or {}) do rows[row.key] = row end
+    local skill = FM.TableUI.LEARN_COLUMNS[2]
+    H.eq(skill.title, "Skill", "the Skill column")
+    H.same({ rows["2300"].minSkill, rows["2300"].minSkillEst }, { 295, nil }, "the trainer's 295 beats the estimated 295")
+    H.eq(skill.text(rows["2300"]), "|cFFFF5555295|r", "red: over your 290, no \"*\"")
+    H.same({ rows["2400"].minSkill, rows["2400"].minSkillEst }, { 285, true }, "the estimated 285 is the lowest")
+    H.eq(skill.text(rows["2400"]), "|cFFFFFFFF285|r|cFF9D9D9D*|r", "white: within your 290, a grey \"*\": an estimate")
+    H.eq(Plain(skill.text(rows["2500"])), "295", "the pattern's own skill: no \"*\"")
+end)
+
+---------------------------------------------------------------- Learn's PPH (FRV-361)
+
+H.test("learn: PPH right before PPG and no PPG 7d; sorted by PPH, the most first, a row without PPH last both ways", function()
+    local FM, _, Craft = LoadTable()
+    local titles = {}
+    for i, col in ipairs(FM.TableUI.TAB_BY_ID.learn.columns) do titles[i] = col.title end
+    H.eq(table.concat(titles, ","), "Recipe,Skill,Cost,Pays back,PPH,PPG,Where to get,Profession,Character", "the columns")
+    -- seconds a craft takes, by its spell: 10s, 2s, none known
+    local secs = { [1] = 10, [2] = 2 }
+    FM.CraftSeconds = function(c) return secs[c.spell] end
+    local function Recipe(key, profit, spell, minSkill)
+        local row = Craft(key, profit, 100)
+        row.learned, row.craft.learned, row.craft.spell, row.minSkill = false, false, spell, minSkill
+        return row
+    end
+    FM.trade = { learn = { Recipe("710", 500, 1, 100), Recipe("711", 300, 2, 100), Recipe("712", 400, 3, 100),
+        Recipe("713", nil, 1, 200), Recipe("714", -200, 1, 100) } }
+    local function Order()
+        local keys = {}
+        for _, r in ipairs(FM.TableRowsOf("learn", "")) do keys[#keys + 1] = r.key end
+        return table.concat(keys, ",")
+    end
+    H.eq(Order(), "711,710,714,712,713", "the most per hour first (540g, 180g, -72g), the two without PPH last by Skill")
+    local pph = FM.TableUI.TAB_BY_ID.learn.columns[5]
+    H.eq(Plain(pph.text(FM.trade.learn[2])), "+54g 00s", "5s every 2s: 54g an hour, in green")
+    H.eq(Plain(pph.text(FM.trade.learn[5])):sub(1, 1), "-", "a loss: with its minus")
+    H.eq(Plain(pph.text(FM.trade.learn[3])), "?", "no craft time: \"?\"")
+    H.eq(Plain(pph.text(FM.trade.learn[4])), "?", "no profit: \"?\"")
+    -- a click on PPH: the most first again; a second click: the least first, the rows without PPH still last
+    FM.TableUI.view.tab = "learn"
+    FM.TableSortClick(5, false)
+    H.eq(Order():sub(1, 11), "711,710,714", "PPH, the most first")
+    FM.TableSortClick(5, false)
+    local order = Order()
+    H.eq(order:sub(1, 11), "714,710,711", "the least first")
+    H.eq(order:sub(13), "712,713", "the rows without PPH last: " .. order)
+end)
+
+H.test("learn: a sort saved before 1.99.6 is dropped once for PPH, a sort chosen after it is kept", function()
+    local FM = LoadTable()
+    local s = FM.GetSettings()
+    s.tableSort = { learn = { list = { { col = 6, desc = true } }, sig = "Recipe|Skill|Cost|Pays back|PPG|PPG 7d|Where to get|Profession|Character" } }
+    local state = FM.TableSortOf("learn")
+    H.same({ state.list[1].col, state.list[1].desc, state.list[2].col, state.list[2].desc }, { 5, true, 2, false },
+        "the old sort dropped: PPH, the most first, then Skill")
+    state.list = { { col = 3, desc = false } } -- Cost chosen after it
+    H.eq(FM.TableSortOf("learn").list[1].col, 3, "kept")
 end)

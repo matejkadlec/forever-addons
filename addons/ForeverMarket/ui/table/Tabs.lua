@@ -37,8 +37,10 @@ TABS[#TABS + 1] = { id = "sell", label = "Sell", columns = FM.SELL_COLUMNS, sell
 -- your auctions of this character: running, sold and ended ones with Undercut and Ahead (FRV-136, ui/Auctions.lua)
 TABS[#TABS + 1] = { id = "auctions", label = "Auctions", columns = FM.AUCTIONS_COLUMNS, auctions = true, group = "ah",
     ahOnly = true, defaultSort = { { 2, true } }, sortVersion = 2 } -- Time left: running ones first, the longest first, then the ended ones
+-- sorted by PPH, the most profit per hour first, then the lowest skill (FRV-361; PPG until 1.99.5, sortVersion 1 drops a
+-- sort saved before once)
 TABS[#TABS + 1] = { id = "learn", label = "Learn", columns = LEARN_COLUMNS, data = "learn", learn = true, group = "character",
-    defaultSort = { { 5, true }, { 2, false } } } -- profit now, then the lowest skill
+    defaultSort = { { 5, true }, { 2, false } }, sortVersion = 1 }
 TABS[#TABS + 1] = { id = "farm", label = "Farm", columns = FARM_COLUMNS, farm = true, group = "character" }
 -- gear on the AH that beats what you wear, scored by Pawn (FRV-203)
 TABS[#TABS + 1] = { id = "upgrades", label = "Upgrades", columns = FM.UPGRADE_COLUMNS, upgrades = true, group = "character" }
@@ -621,7 +623,7 @@ local TAB_TIPS = {
     end,
     learn = function()
         return { "Every recipe you can still learn, with what it costs, after how many crafts it pays back and where to get it; a green arrow marks those the picks would take once you can learn them.",
-            "Is profitable lists only the recipes whose craft earns. 7 days = usual prices." }
+            "Sorted by PPH, the most profit per hour of crafting first. Is profitable lists only the recipes whose craft earns." }
     end,
     farm = function()
         return { "Mobs to farm, ranked by gold per hour from their drops and skins.",
