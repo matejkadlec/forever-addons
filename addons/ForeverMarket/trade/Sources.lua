@@ -521,7 +521,10 @@ end
 -- skill of your professions (BuildSources tells "learnable now" from "at a higher skill"). Each way to learn
 -- carries the level needed to learn it (level, 0 = none, nil = not known yet): a trainer's from ForeverArtisan's
 -- levelReq (GetTrainerServiceLevelReq), a vendor pattern's from its own levelReq (its item info at the merchant),
--- its item info now, else its own tooltip lines; a vendor pattern also the specialization its lines ask for (spec)
+-- its item info now, else its own tooltip lines; a vendor pattern also the specialization its lines ask for (spec).
+-- ForeverArtisan_Contacts saves a vendor's lines as the character that opened it saw them (seenBy, "Name-Realm"): a
+-- pattern they call "Already known" is a way to learn for your other characters (FRV-354), knownTo names the one it
+-- is not (RoutesFor); without seenBy it is no way for anyone, as before
 local function ReadContacts(profSkill)
     local vendors, routes = {}, {}
     local db = _G.ForeverArtisanContactsDB
@@ -543,6 +546,7 @@ local function ReadContacts(profSkill)
                 end
             end
         elseif type(entry) == "table" and entry.kind == "vendor" then
+            local visitor = type(entry.seenBy) == "string" and string_match(entry.seenBy, "^([^%-]+)") or nil
             for _, it in ipairs(List(entry.items)) do
                 local id, price = it.itemId, it.priceCopper
                 local hasCurrency = it.cost ~= nil and it.cost ~= "" and it.cost ~= 0
@@ -566,11 +570,14 @@ local function ReadContacts(profSkill)
                     if not limited and (not v.unlimited or offer.unit < v.unlimited.unit) then
                         v.unlimited = offer
                     end
-                    -- a recipe this character can still learn
+                    -- a recipe to learn; one the visitor knew already, for your other characters (FRV-354)
                     local recipe = RecipeName(it.name)
                     if recipe and it.type == "Recipe" then
                         local text = Joined(it.requires) .. "\n" .. Joined(it.tooltip)
-                        if not string_find(text, "Already known", 1, true) then
+                        -- knownTo: the visitor's name, false when no visitor is saved (no way for anyone)
+                        local knownTo
+                        if string_find(text, "Already known", 1, true) then knownTo = visitor or false end
+                        if knownTo ~= false then
                             for prof, cap in pairs(profSkill) do
                                 local req = tonumber(string_match(text, prof .. " %((%d+)%)"))
                                 if req then
@@ -588,7 +595,7 @@ local function ReadContacts(profSkill)
                                         npc = entry.name, mapID = entry.mapID or entry.m, x = entry.x, y = entry.y,
                                         level = tonumber(it.levelReq) or ItemLevelReq(id) or RecipeOwnLevel(List(it.tooltip)),
                                         spec = SpecOfLines(it.requires, it.tooltip), prof = prof, pattern = key,
-                                        lines = lines }
+                                        lines = lines, knownTo = knownTo }
                                 end
                             end
                         end
@@ -598,6 +605,29 @@ local function ReadContacts(profSkill)
         end
     end
     return vendors, routes
+end
+
+-- The ways to learn as one character has them (first: its first name): without a vendor's pattern that the vendor
+-- showed that character as "Already known" (route.knownTo, FRV-354); a recipe left without a way has none. A namesake
+-- on another realm of the account counts as that character (seenBy's realm is not compared): it loses the route, as
+-- every character did before 1.99.5
+local function RoutesFor(routes, first)
+    local out = {}
+    for recipeName, list in pairs(routes) do
+        local mine = list
+        for i, route in ipairs(list) do
+            if route.knownTo and route.knownTo == first then
+                mine = {}
+                for k = 1, i - 1 do mine[#mine + 1] = list[k] end
+                for k = i + 1, #list do
+                    if list[k].knownTo ~= first then mine[#mine + 1] = list[k] end
+                end
+                break
+            end
+        end
+        if mine[1] then out[recipeName] = mine end
+    end
+    return out
 end
 
 -- Recipe items seen on the AH (by name), so "learn" can point at a pattern to buy
@@ -1054,7 +1084,8 @@ function FM.BuildSources()
         -- "Tailoring (Bankalt)" for another character's; the logged-in character's as before
         p.label = (multi and not p.current) and string.format("%s (%s)", p.name, p.char) or p.name
     end
-    local vendors, routes = ReadContacts(profNames)
+    local vendors, contactRoutes = ReadContacts(profNames)
+    local routesByChar = {} -- each character's ways to learn (RoutesFor)
     local patterns = PatternKeys()
     -- the patterns vendors sell, from QuestieDB (FRV-199): nil while it is read, false without it
     local qdb = FM.QuestiePatterns and FM.QuestiePatterns() or nil
@@ -1071,6 +1102,10 @@ function FM.BuildSources()
             perChar[c.key] = own
         end
         local crafts, byKey, laterList, laterByKey = own.crafts, own.byKey, own.laterList, own.laterByKey
+        -- the ways to learn without the patterns a vendor showed this character as "Already known" (FRV-354)
+        local first = c.current and FM.PlayerFirstName() or (c.who and c.who.first) or c.name
+        routesByChar[c.key] = routesByChar[c.key] or RoutesFor(contactRoutes, first)
+        local routes = routesByChar[c.key]
         -- its specialization: the logged-in character's read now, another's as it last saved it ("" none, nil not
         -- known yet: every recipe of a specialization then waits for one, as for a character without one)
         local charSpec

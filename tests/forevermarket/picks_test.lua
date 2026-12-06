@@ -2993,6 +2993,39 @@ H.test("picks: a later pick's units come after those an earlier pick uses, its p
         .. Coins(100), "the tooltip names the mailbox too")
 end)
 
+-- FRV-354: a pick of another character's recipe takes that character's own units first, and the picks after it skip
+-- those units: you and Bankalt hold 50 Heavy Leather each, pick #1 (Bankalt's recipe) uses Bankalt's 50 and pick #2
+-- (yours) your own 50, not "take 50 from <you>" on Bankalt and then "take 50 from Bankalt" for you
+H.test("picks: another character's pick uses its own materials first, a later pick of yours your own (FRV-354)", function()
+    local function TwoPicks(onBankalt)
+        local FM, env, r = Setup({ ["130"] = 27, ["133"] = 27 })
+        FM_Money = FM.FormatMoney
+        r.names["990"] = "Heavy Leather"
+        Own(FM, { ["990"] = { 50, 50, 50, 50 } }) -- all 50 in your bags
+        OnChars(FM, { ["990"] = { { "Bankalt", onBankalt } } })
+        local first = Craft("133", 20, 1, 50000) -- sells at 5g: pick #1, room for 5 crafts (50 Heavy Leather)
+        first.parts = { { key = "990", n = 10, unit = 100, src = "ah" } }
+        first.craft.other, first.craft.char, first.craft.charName = true, "Bankalt", "Bankalt"
+        return Compute(FM, env, { crafts = { first, LeatherCraft("130") } }, Leather()), FM
+    end
+    local picks, FM = TwoPicks(50)
+    local me = FM.PlayerName()
+    H.eq(picks["133"].char, "Bankalt", "pick #1 is Bankalt's")
+    H.eq(picks["133"].rank, 1, "the dearer craft is pick #1")
+    H.eq(picks["133"].steps[1], "use 50 Heavy Leather from your bags", "Bankalt uses its own 50")
+    H.eq(StepStarting(picks["133"], "take "), nil, "nothing taken from " .. me)
+    H.eq(MaterialLine(FM, picks["133"], "990"), "from Bankalt 50", "its tooltip from your side: Bankalt's units")
+    H.eq(picks["130"].rank, 2, "pick #2 is yours")
+    H.eq(picks["130"].steps[1], "use 50 Heavy Leather from your bags", "you use your own 50")
+    H.eq(StepStarting(picks["130"], "take "), nil, "nothing taken from Bankalt")
+    H.eq(MaterialLine(FM, picks["130"], "990"), "your 50 (of your 100, pick #1 uses 50), buy 70 up to " .. Coins(100),
+        "its tooltip: your bags' 50")
+    -- Bankalt holds more than its pick uses: your pick uses your 50 first, then the rest of Bankalt's
+    picks = TwoPicks(80)
+    H.eq(picks["133"].steps[1], "use 50 Heavy Leather from your bags", "Bankalt's pick: its own 50 of 80")
+    H.eq(picks["130"].steps[1], "use 80 Heavy Leather from your bags and Bankalt", "yours: your 50, then Bankalt's 30 left")
+end)
+
 -- Rule (FRV-67): a pick carries On AH (yours), C/8h and C/24h of the market row it was made from
 H.test("picks: a pick has the market numbers of its row for On AH, C/8h and C/24h", function()
     local FM, env = Setup({ ["100"] = 27 })

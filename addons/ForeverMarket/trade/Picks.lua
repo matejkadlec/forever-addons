@@ -658,69 +658,83 @@ end
 -- The units outside your mail count first (they need no trip to the mailbox), of those the bags' first, then your
 -- mail, then your other characters, the one that holds the most first; sellable: of the units that can go to the AH.
 -- Also how many of the n wait in your mail, true when all of them are a pickup (in your mail or on other characters),
--- how many are on other characters, those characters' names ("Bankalt and Miner") and where the pickup is ("the
--- mailbox", "Bankalt", "the mailbox and Bankalt").
--- after: the n units come after those the plan's picks take of your units (P.taken), in the same order (FRV-337: 50
+-- how many are on other characters, those characters' names ("Bankalt and Miner"), where the pickup is ("the
+-- mailbox", "Bankalt", "the mailbox and Bankalt") and the places of those outside your mail ("bags and bank").
+-- after: the n units come after those the plan's picks take of your units (P.taken), each pick's own (FRV-337: 50
 -- Heavy Leather in your bags and 90 in your mail, pick #1 uses the 50, pick #2 takes its 90 from the mailbox); true:
 -- after every pick of the plan so far (a pick judged now), a number: after the picks before that rank.
--- crafter: another character's recipe (FRV-12, its key): the same units named from that character's side, as its
--- steps are done on it: its own units are "your bags" (its places as last read) and the rest, the logged-in
--- character's by its name too, are the pickup ("your bags and Elfiehu", "take 20 Wool Cloth from Elfiehu")
-local function StockWhere(n, key, sellable, after, crafter)
+-- crafter: another character's recipe (FRV-12, its key): that character's own units come first (FRV-354: it holds
+-- 50, so a pick that needs 30 takes none of yours, and a later pick of yours uses your own), and the units are named
+-- from its side, as its steps are done on it: its own units are "your bags" (its places as last read) and the rest,
+-- the logged-in character's by its name too, are the pickup ("your bags and Elfiehu", "take 20 Wool Cloth from
+-- Elfiehu"). yours: the crafter's units still first, named from the logged-in character's side (its tooltip)
+local function StockWhere(n, key, sellable, after, crafter, yours)
     local o = OwnedOf(key)
     local all = (sellable and o[2] or o[1]) or 0
     local others = (sellable and o[8] or o[7]) or 0
     local own = math_max(0, all - others) -- yours: bags, bank and mail
     local bags = sellable and o[3] or o[4]
     local inMail = math_min(own, (sellable and o[6] or o[5]) or 0)
-    local skip = 0
+    local outside = own - inMail -- in your bags and bank
+    -- the holders in order: your bags and bank, your mail, then your other characters, the one that holds the most first
+    local holders = { { left = outside }, { left = inMail } }
+    for _, c in ipairs(o[9] or EMPTY) do holders[#holders + 1] = { left = (sellable and c.free or c.all) or 0, c = c } end
+    -- m units taken, those of the character who (a crafter) first, then in that order: { [holder] = units }
+    local function Take(m, who)
+        local got = {}
+        for pass = 1, 2 do
+            for i, h in ipairs(holders) do
+                if m > 0 and h.left > 0 and (pass == 1) == (who ~= nil and h.c ~= nil and h.c.char == who) then
+                    local x = math_min(m, h.left)
+                    got[i], h.left, m = x, h.left - x, m - x
+                end
+            end
+        end
+        return got
+    end
+    -- the units the picks before take, each in its own order (a crafter's pick its crafter's first)
     if after then
         for _, t in ipairs(P.taken[key] or EMPTY) do
-            if after == true or t.rank < after then skip = skip + t.n end
+            if after == true or t.rank < after then Take(t.n, t.char) end
         end
-        skip = math_min(skip, all)
     end
-    -- of the units skip + 1 .. skip + n, those from first + 1 to last (bags and bank, then mail, then the others)
-    local function Of(first, last) return math_max(0, math_min(last, skip + n) - math_max(first, skip)) end
-    local outside = own - inMail -- in your bags and bank
-    local mail = Of(outside, own)
-    local fromOthers = Of(own, all)
+    local outUsed = outside - holders[1].left -- the bags' units are the first of those outside your mail
+    local got = Take(n, crafter)
+    local mail = got[2] or 0
+    local fromOthers = 0
+    local names, onCrafter, crafterPlaces = {}, 0, nil
+    for i = 3, #holders do
+        local x, c = got[i] or 0, holders[i].c
+        if x > 0 then
+            fromOthers = fromOthers + x
+            if crafter and not yours and c.char == crafter then
+                onCrafter, crafterPlaces = x, c.places
+            else
+                names[#names + 1] = c.name or c.char
+            end
+        end
+    end
     local rest = n - mail - fromOthers -- in your bags and bank (also units over what you hold)
     local places = {}
     if type(bags) ~= "number" then
         -- nothing tells the bags from the bank
         if rest > 0 then places[1], places[2] = "bags", "bank" end
     else
-        local fromBags = math_min(rest, Of(0, math_min(math_max(0, bags), outside)))
+        local inBags = math_min(math_max(0, bags), outside)
+        local fromBags = math_max(0, math_min(inBags, outUsed + (got[1] or 0)) - outUsed)
         if fromBags > 0 then places[#places + 1] = "bags" end
         if rest - fromBags > 0 then places[#places + 1] = "bank" end
     end
+    local outsideText = table_concat(places, " and ")
     if mail > 0 then places[#places + 1] = "mailbox" end
     if not places[1] and fromOthers <= 0 then places[1], places[2] = "bags", "bank" end
     local ownPlaces = #places
-    -- the characters the rest comes from, the most first (past the units skipped); the crafter's own share apart
-    local names, left, pass = {}, fromOthers, math_max(0, skip - own)
-    local onCrafter, crafterPlaces = 0, nil
-    for _, c in ipairs(o[9] or EMPTY) do
-        if left <= 0 then break end
-        local has = (sellable and c.free or c.all) or 0
-        local skipped = math_min(pass, has)
-        pass, has = pass - skipped, has - skipped
-        if has > 0 then
-            if crafter and c.char == crafter then
-                onCrafter, crafterPlaces = math_min(has, left), c.places
-            else
-                names[#names + 1] = c.name or c.char
-            end
-            left = left - has
-        end
-    end
     if fromOthers > 0 and not names[1] and onCrafter < fromOthers then names[1] = "your other characters" end
-    if crafter then
+    if crafter and not yours then
         -- from the crafter's side: its places, then the logged-in character (its bags, bank and mail) and the others
-        local holders, mine = {}, n - fromOthers
-        if mine > 0 then holders[1] = FM.PlayerName() end
-        for _, name in ipairs(names) do holders[#holders + 1] = name end
+        local holding, mine = {}, n - fromOthers
+        if mine > 0 then holding[1] = FM.PlayerName() end
+        for _, name in ipairs(names) do holding[#holding + 1] = name end
         local its = {}
         if onCrafter > 0 then
             for _, place in ipairs({ "bags", "bank", "mailbox" }) do
@@ -730,13 +744,13 @@ local function StockWhere(n, key, sellable, after, crafter)
         end
         local list = {}
         for _, place in ipairs(its) do list[#list + 1] = place end
-        for _, name in ipairs(holders) do list[#list + 1] = name end
+        for _, name in ipairs(holding) do list[#list + 1] = name end
         local text = list[#list] or "your bags"
         if #list > 1 then text = table_concat(list, ", ", 1, #list - 1) .. " and " .. text end
         if its[1] then text = "your " .. text end
         local away = n - onCrafter
-        local who = #holders > 1 and (table_concat(holders, ", ", 1, #holders - 1) .. " and " .. holders[#holders]) or holders[1]
-        return text, 0, away > 0 and onCrafter <= 0, away, who, who
+        local who = #holding > 1 and (table_concat(holding, ", ", 1, #holding - 1) .. " and " .. holding[#holding]) or holding[1]
+        return text, 0, away > 0 and onCrafter <= 0, away, who, who, outsideText
     end
     for _, name in ipairs(names) do places[#places + 1] = name end
     local text = places[#places]
@@ -750,7 +764,7 @@ local function StockWhere(n, key, sellable, after, crafter)
     if mail > 0 then pickup[1] = "the mailbox" end
     for _, name in ipairs(names) do pickup[#pickup + 1] = name end
     local pickupOnly = mail + fromOthers > 0 and mail + fromOthers >= n
-    return text, mail, pickupOnly, fromOthers, Join(names), Join(pickup)
+    return text, mail, pickupOnly, fromOthers, Join(names), Join(pickup), outsideText
 end
 
 -- Your materials the plan uses, the most first: { key, n } (not the spare units of its own crafts)
@@ -1103,8 +1117,9 @@ end
 -- charNames = theirs, "Bankalt and Miner" (FRV-11), own = all you hold, taken = { { rank, n } } the earlier picks of the
 -- plan that use your units (FRV-98), ah = units bought on the AH, top = the dearest AH price,
 -- vendor = units bought at a vendor, vendorUnit, craft = units crafted, craftWhy = { at, vs } (FRV-69), and for a row
--- material it buys: buyWhy = { at, vs, secs } or { missing = key }, noCraft (trade/Calc.lua, FRV-78) }
-local function MaterialPlan(row, trial)
+-- material it buys: buyWhy = { at, vs, secs } or { missing = key }, noCraft (trade/Calc.lua, FRV-78) }. crafter: another
+-- character's recipe (FRV-12): its own units first, as its steps take them, named from your side (FRV-354)
+local function MaterialPlan(row, trial, crafter)
     local plan = {}
     local function describe(key)
         local e = plan[key]
@@ -1115,9 +1130,9 @@ local function MaterialPlan(row, trial)
         if fromStock > 0 then
             -- what waits in your mail on its own (FRV-309) and what is on your other characters, by their names (FRV-11)
             -- (after the units the picks before it use, FRV-337)
-            local _, mail, _, onChars, chars = StockWhere(fromStock, key, nil, true)
+            local _, mail, _, onChars, chars, _, outside = StockWhere(fromStock, key, nil, true, crafter, true)
             local rest = fromStock - mail - onChars
-            if rest > 0 then e.stock, e.where = rest, (StockWhere(rest, key, nil, true)):gsub("^your ", "") end
+            if rest > 0 then e.stock, e.where = rest, outside ~= "" and outside or "bags and bank" end
             if mail > 0 then e.mail = mail end
             if onChars > 0 then e.chars, e.charNames = onChars, chars end
         end
@@ -1842,7 +1857,7 @@ local function EvaluateCraft(c)
             (ListingExpected(items, sellNet - costPerItem, dep, commodity)))
     end
     -- what the plan does with each material, for plan.runs crafts (a recipe to level for: what it would do)
-    pick.mats, pick.matRuns = MaterialPlan(row, plan.trial), plan.runs
+    pick.mats, pick.matRuns = MaterialPlan(row, plan.trial, pick.char), plan.runs
     list[#list + 1] = { "s", "materials" }
     for _, r in ipairs(reasons) do list[#list + 1] = r end
     list[#list + 1] = { "s", "result" }
@@ -3020,8 +3035,9 @@ end
 
 -- What a pick takes from the pass, applied: took = { used = AH units by item, stock = your units used as material,
 -- made = spare units its crafts make, held = the units of its own item it lists, invest, tools = the tools it buys }.
--- rank: the pick's place in the plan (what it takes of your units is named in later picks' material lines)
-local function Apply(took, key, rank)
+-- rank: the pick's place in the plan (what it takes of your units is named in later picks' material lines); char: the
+-- character whose recipe it is (FRV-12), whose own units it takes first (StockWhere, FRV-354)
+local function Apply(took, key, rank, char)
     local before = {}
     local function Left(k)
         local left = P.stockLeft[k] or StockOf(k)
@@ -3037,7 +3053,7 @@ local function Apply(took, key, rank)
         local n = was - (P.stockLeft[k] or was)
         if n > 0 then
             P.taken[k] = P.taken[k] or {}
-            P.taken[k][#P.taken[k] + 1] = { rank = rank, n = n }
+            P.taken[k][#P.taken[k] + 1] = { rank = rank, n = n, char = char }
         end
     end
     P.budgetLeft = P.budgetLeft - took.invest
@@ -3055,7 +3071,7 @@ local function Commit(pick, rank)
     for key, n in pairs(trial.stock) do took.stock[key] = n end
     for key, n in pairs(trial.made) do took.made[key] = n end
     pick.took = took
-    Apply(took, pick.key, rank)
+    Apply(took, pick.key, rank, pick.char)
 end
 
 -- A pick as the table keeps it: the market numbers of the row it was made from (FRV-67: On AH with yours, C/8h, C/24h:
@@ -3109,7 +3125,8 @@ local function TakesText(pick, key)
     local fromStock = (trial.stock[key] or 0) - (trial.fromMade[key] or 0)
     local used = trial.used[key] or 0
     local name = Name(key)
-    local where = fromStock > 0 and (StockWhere(fromStock, key, nil, pick.rank))
+    -- another character's pick (FRV-12) took its own units first (FRV-354): named from your side
+    local where = fromStock > 0 and (StockWhere(fromStock, key, nil, pick.rank, pick.char, true))
     if fromStock > 0 and used > 0 then
         return string_format("%s %s from %s and %s on the AH up to %s", Count(fromStock), name, where, Count(used), M(trial.top[key]))
     elseif fromStock > 0 then

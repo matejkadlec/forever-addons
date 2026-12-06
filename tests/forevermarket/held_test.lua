@@ -718,6 +718,9 @@ H.test("held: an unrecorded craft counts at its recipe's materials while held, i
     FM.sources = { byKey = { [b.key] = theirs }, byChar = { [FM.PlayerName()] = {}, Bankalt = { [b.key] = theirs } },
         me = FM.PlayerName() }
     H.eq(Today(FM, env), -Round(b.cost), "another character's recipe: not known as crafted by you")
+    -- you have no professions, so FM.BuildSources gives you no byChar entry (FRV-354): still not yours
+    FM.sources = { byKey = { [b.key] = theirs }, byChar = { Bankalt = { [b.key] = theirs } }, me = FM.PlayerName() }
+    H.eq(Today(FM, env), -Round(b.cost), "no professions of your own: another character's recipe is not yours")
     -- ForeverArtisan counted crafts of it: the bracers carry what the missing materials cost
     FM.sources = { byKey = { [b.key] = { learned = true, made = b.seen, makes = 1, reagents = b.recipe } } }
     H.eq(Today(FM, env), 0, "crafted: nothing moves")

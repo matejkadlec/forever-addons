@@ -144,6 +144,50 @@ H.test("crafters: a recipe nobody knows: the character that can learn it, the lo
     H.eq(#s.byKey["2005"].learn, 1, "its way to learn it")
 end)
 
+-- FRV-354: ForeverArtisan_Contacts saves a vendor's lines as the character that opened it saw them (seenBy): a pattern
+-- they call "Already known" is no way to learn for that character, and stays one for your other characters (also a
+-- recipe built from the pattern's lines, FRV-199); without seenBy it is no way for anyone, as before
+H.test("crafters: a vendor pattern Already known to the character that opened the vendor stays a way for the others", function()
+    local function Sources(seenBy, testerKnows)
+        local FM, env = Load()
+        local r = FM.R()
+        r.names["2007"], r.names["2008"], r.names["7392"] = "Vendor Vest", "Lined Vest", "Green Whelp Scale"
+        local lw = env.ForeverArtisanLeatherworkingDB.chars
+        lw["Tester--0000000A"].recipes["Vendor Vest"] = Recipe(2007, testerKnows)
+        lw["Bankalt--0000000B"].recipes["Vendor Vest"] = Recipe(2007, false)
+        local function Pattern(itemId, made)
+            return { itemId = itemId, type = "Recipe", name = "Pattern: " .. made, priceCopper = 800,
+                requires = { "Requires Leatherworking (120)" },
+                tooltip = { "Pattern: " .. made, "Use: Teaches you how to craft " .. made .. ".", "Green Whelp Scale (2)",
+                    "Requires Leatherworking (120)", "Already known" } }
+        end
+        -- Lined Vest: in no ForeverArtisan list, built from its pattern's lines (FRV-199)
+        env.ForeverArtisanContactsDB.entries.v1 = { kind = "vendor", name = "Vendor Vera", zone = "Town", seenBy = seenBy,
+            items = { Pattern(3007, "Vendor Vest"), Pattern(3008, "Lined Vest") } }
+        return FM.BuildSources()
+    end
+    -- Tester opened the vendor and knows both: Bankalt still learns them there
+    local s = Sources("Tester-CAMWOW EU4 Realm 2 PvP", true)
+    H.eq(s.byChar.Tester["2007"].learned, true, "Tester knows Vendor Vest")
+    local alt = s.byChar.Bankalt["2007"]
+    H.eq(alt and alt.learned, false, "Bankalt does not")
+    H.eq(alt and alt.learn[1] and alt.learn[1].npc, "Vendor Vera", "its way to learn it: the vendor Tester opened")
+    local lined = s.byChar.Bankalt["2008"]
+    H.eq(lined and lined.fromPattern, true, "Lined Vest built from the pattern's lines for Bankalt")
+    H.eq(lined and lined.learned, false, "a recipe for Bankalt to learn")
+    H.eq(lined and lined.learn[1] and lined.learn[1].npc, "Vendor Vera", "at the same vendor")
+    H.eq(s.byChar.Tester["2008"], nil, "no way for Tester: the vendor told it knows the pattern")
+    -- Bankalt opened it: the lines are Bankalt's, Tester learns Vendor Vest there
+    s = Sources("Bankalt-CAMWOW EU4 Realm 2 PvP", false)
+    local mine = s.byChar.Tester["2007"]
+    H.eq(mine and mine.learn[1] and mine.learn[1].npc, "Vendor Vera", "Tester's way to learn it")
+    H.eq(s.byChar.Bankalt["2007"], nil, "none for Bankalt, which the vendor told knows it")
+    -- a vendor saved without seenBy: no way for anyone, as before 1.99.5
+    s = Sources(nil, true)
+    H.eq(s.byChar.Bankalt["2007"], nil, "nobody learns it there")
+    H.eq(s.byChar.Bankalt["2008"], nil, "nor Lined Vest")
+end)
+
 H.test("crafters: the profession dropdown lists another character's profession once per character", function()
     local FM = Load()
     local s = FM.BuildSources()
