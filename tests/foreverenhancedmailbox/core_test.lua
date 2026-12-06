@@ -539,3 +539,242 @@ H.test("every shown text is a string", function()
         H.eq(type(value), "string", key)
     end
 end)
+
+--------------------------------------------------------------------------------
+-- Collect gold and items (FRV-351)
+--------------------------------------------------------------------------------
+
+-- Run the steps of a mode on a snapshot, taking what each step names (an item takes a free slot): the steps as
+-- "m<index>" and "i<index>:<slot>", then the last action ("done" or "bags")
+local function Steps(snapshot, mode, run, free, keep)
+    local steps = {}
+    for _ = 1, 50 do
+        local step = ns.NextStep(snapshot, mode, run, free, keep)
+        if step.action == "money" then
+            steps[#steps + 1] = "m" .. step.index
+            step.mail.money = 0
+        elseif step.action == "item" then
+            steps[#steps + 1] = "i" .. step.index .. ":" .. step.slot
+            for i, item in ipairs(step.mail.items) do
+                if item == step.item then table.remove(step.mail.items, i) break end
+            end
+            step.mail.slots[step.slot] = nil
+            step.mail.itemCount = #step.mail.items
+            free = free and free - 1
+        else
+            steps[#steps + 1] = step.action
+            return table.concat(steps, " ")
+        end
+    end
+    error("the steps never end")
+end
+
+-- An inbox for Collect gold and items: gold and two items, a COD mail, an item, a GM's gold, gold alone
+local function BothInbox()
+    return Snapshot({
+        Mail(1, { money = 100, items = { { 1, 2589 }, { 5, 2592 } } }),
+        Mail(2, { cod = 500, items = { { 1, 4306 } } }),
+        Mail(3, { items = { { 3, 4338 } } }),
+        Mail(4, { money = 777, gm = true }),
+        Mail(5, { money = 200 })
+    })
+end
+
+H.test("Collect gold and items: per mail its money first, then its items from slot 16 down, from the top down", function()
+    H.eq(Steps(BothInbox(), "all", ns.NewRun("all"), 10, 0), "m1 i1:5 i1:1 i3:3 m5 done", "the steps")
+    -- the modes of 1.0 are as they were
+    H.eq(Steps(BothInbox(), "gold", ns.NewRun("gold")), "m1 m5 done", "gold")
+    H.eq(Steps(BothInbox(), "items", ns.NewRun("items"), 10, 0), "i1:5 i1:1 i3:3 done", "items")
+end)
+
+H.test("Collect gold and items at the free slots limit: the money of the mails below is still taken, then it stops", function()
+    H.eq(Steps(BothInbox(), "all", ns.NewRun("all"), 5, 4), "m1 i1:5 m5 bags", "keep 4 with 5 free")
+    H.eq(Steps(BothInbox(), "all", ns.NewRun("all"), 0, 0), "m1 m5 bags", "full bags: all the gold")
+    -- gold alone needs no slot: full bags end the run as done
+    H.eq(Steps(Snapshot({ Mail(1, { money = 100 }), Mail(2, { money = 300 }) }), "all", ns.NewRun("all"), 0, 0),
+        "m1 m2 done", "only gold")
+end)
+
+H.test("Collect gold and items takes only from the kinds switched on", function()
+    local snapshot = Snapshot({
+        Mail(1, { kind = "sold", money = 5000 }),
+        Mail(2, { kind = "expired", items = { { 1, 2592 } } }),
+        Mail(3, { kind = "other", money = 300, items = { { 2, 4306 } } })
+    })
+    local run = ns.NewRun("all")
+    run.kinds = ns.CleanKinds({ sold = false })
+    H.same(ns.Waiting(snapshot, "all", run), { amount = 0, mails = 2, cod = 0, gm = 0, off = 1, failed = 0, needSlot = 2,
+        gold = 300, items = 2, itemMails = 2, failedMoney = 0, failedItems = 0 }, "what waits")
+    H.eq(Steps(snapshot, "all", run, 10, 0), "i2:1 m3 i3:2 done", "the steps")
+end)
+
+H.test("what waits for Collect gold and items: the gold, the items and their mails, COD and GM apart, what was skipped",
+    function()
+    local snapshot = BothInbox()
+    H.same(ns.Waiting(snapshot, "all"), { amount = 0, mails = 3, cod = 1, gm = 1, off = 0, failed = 0, needSlot = 3,
+        gold = 300, items = 3, itemMails = 2, failedMoney = 0, failedItems = 0 }, "all of it")
+    local run = ns.NewRun("all")
+    run.skip[ns.MoneyKey(snapshot.mails[5])] = 1
+    run.failed[2592] = true
+    H.same(ns.Waiting(snapshot, "all", run, nil, { [2589] = 5 }), { amount = 0, mails = 2, cod = 1, gm = 1, off = 0,
+        failed = 0, needSlot = 1, gold = 100, items = 2, itemMails = 2, failedMoney = 1, failedItems = 1 },
+        "a skipped money and a failed item; one item fits a stack")
+end)
+
+H.test("the chat lines of Collect gold and items and of Collect selected", function()
+    H.eq(Line({ mode = "all", gold = 123456, items = 18, mails = 9, startMails = 9 }),
+        "Collected 12g 34s 56c and 18 items from 9 mails.", "the ticket's line")
+    H.eq(Line({ mode = "all", gold = 123456, items = 18, mails = 9, startMails = 12, reason = "bags", free = 4, keep = 4,
+        left = { items = 9, itemMails = 3, mails = 3, needSlot = 9 } }),
+        "Collected 12g 34s 56c and 18 items from 9 mails, stopped with 4 bag slots free: 9 items in 3 mails are left.",
+        "at the limit")
+    H.eq(Line({ mode = "all", gold = 50000, items = 0, mails = 2, startMails = 2 }), "Collected 5g from 2 mails.",
+        "only gold")
+    H.eq(Line({ mode = "all", gold = 0, items = 4, stacked = 1, mails = 2, startMails = 2, left = { cod = 1 } }),
+        "Collected 4 items (1 into stacks you carry) from 2 mails, 1 COD mail skipped.", "only items")
+    H.eq(Line({ mode = "all", gold = 100, items = 3, mails = 2, startMails = 3,
+        left = { failedMoney = 1, failedItems = 2 } }),
+        "Collected 1s and 3 items from 2 mails. The money of 1 mail could not be taken. 2 items could not be taken.",
+        "what could not be taken")
+    H.eq(Line({ mode = "selected", gold = 30000, items = 6, mails = 4, startMails = 4 }),
+        "Collected 3g and 6 items from 4 selected mails.", "selected")
+    H.eq(Line({ mode = "selected", gold = 30000, items = 6, mails = 2, startMails = 4, reason = "you stopped it" }),
+        "Collected 3g and 6 items from 2 of 4 selected mails, stopped: you stopped it.", "selected, stopped")
+    H.eq(Line({ mode = "selected", gold = 0, items = 1, mails = 1, startMails = 2, reason = "bags", free = 0, keep = 0,
+        left = { items = 2, itemMails = 1 } }),
+        "Collected 1 item from 1 selected mail, stopped, your bags are full: 2 items in 1 selected mail are left.",
+        "selected, full bags")
+end)
+
+--------------------------------------------------------------------------------
+-- The selection (FRV-352)
+--------------------------------------------------------------------------------
+
+-- A mail with what the selection reads: days left and the first item's link (the lowest slot)
+local function Selectable(index, fields)
+    local mail = Mail(index, fields)
+    mail.daysLeft = fields.days or 29.5
+    local first = mail.items[#mail.items]
+    mail.firstLink = first and ("item:" .. first.itemID) or nil
+    return mail
+end
+
+-- The index of each entry's mail, in the order of the selection
+local function Matched(selection, mails)
+    local indexOf = {}
+    for mail, entry in pairs(ns.MatchSelection(selection, mails)) do indexOf[entry] = mail.index end
+    local out = {}
+    for i, entry in ipairs(selection) do out[i] = indexOf[entry] or "none" end
+    return out
+end
+
+H.test("a mail can be selected unless it is COD, from a GM, unreadable or empty", function()
+    H.eq(ns.SelectBlock(Selectable(1, { money = 100 })), nil, "gold")
+    H.eq(ns.SelectBlock(Selectable(1, { items = { { 1, 2589 } } })), nil, "an item")
+    H.eq(ns.SelectBlock(Selectable(1, { cod = 500, items = { { 1, 2589 } } })), "cod", "COD")
+    H.eq(ns.SelectBlock(Selectable(1, { gm = true, money = 100 })), "gm", "GM")
+    H.eq(ns.SelectBlock(Selectable(1, { unsafe = true, money = 100 })), "unread", "secret")
+    local noDays = Selectable(1, { money = 100 })
+    noDays.daysLeft = nil
+    H.eq(ns.SelectBlock(noDays), "unread", "no days left")
+    H.eq(ns.SelectBlock(Selectable(1, {})), "empty", "a letter")
+end)
+
+H.test("the identity is the header: a selection follows its mail when mails above it leave and the page turns", function()
+    local mails = {
+        Selectable(1, { subject = "A", money = 100 }),
+        Selectable(2, { subject = "B", items = { { 1, 2589, 20 } } }),
+        Selectable(3, { subject = "C", money = 300, items = { { 2, 4306 }, { 4, 4338 } } })
+    }
+    H.same(ns.Identity(mails[3]), { sender = "Auction House", subject = "C", money = 300, cod = 0, itemCount = 2,
+        firstLink = "item:4306", daysLeft = 29.5 }, "the identity")
+    local selection = { ns.Identity(mails[2]), ns.Identity(mails[3]) }
+    H.same(Matched(selection, mails), { 2, 3 }, "matched")
+    -- A was taken by hand: B and C move up
+    local after = { mails[2], mails[3] }
+    mails[2].index, mails[3].index = 1, 2
+    H.same(Matched(selection, after), { 1, 2 }, "the same mails at their new indexes")
+    -- the index plays no part: a page turn shows other rows, the same list
+    ns.PruneSelection(selection, after)
+    H.eq(#selection, 2, "both stay")
+    H.eq(after[1].selected, selection[1], "the mail is marked with its entry")
+end)
+
+H.test("a mail whose identity matches no mail drops out: taken, changed, emptied, or its days left too far off", function()
+    local a = Selectable(1, { subject = "A", money = 100 })
+    local b = Selectable(2, { subject = "B", money = 200, items = { { 1, 2589 } } })
+    local c = Selectable(3, { subject = "C", items = { { 1, 4306 } } })
+    local d = Selectable(4, { subject = "D", money = 400 })
+    local selection = { ns.Identity(a), ns.Identity(b), ns.Identity(c), ns.Identity(d) }
+    -- A left the inbox, B's gold was taken by hand, C was emptied (a letter stays), D's days left moved 11 minutes
+    b.money = 0
+    c.items, c.slots, c.itemCount, c.firstLink = {}, {}, 0, nil
+    d.daysLeft = 29.5 - 660 / 86400
+    ns.PruneSelection(selection, { b, c, d })
+    H.eq(#selection, 0, "all four drop out")
+    -- days left that moved 9 minutes (the next inbox list): still that mail, and the entry takes the new value
+    local e = Selectable(1, { subject = "E", money = 500 })
+    selection = { ns.Identity(e) }
+    e.daysLeft = 29.5 - 540 / 86400
+    ns.PruneSelection(selection, { e })
+    H.eq(#selection, 1, "it stays")
+    H.eq(selection[1].daysLeft, e.daysLeft, "with the new days left")
+end)
+
+H.test("two identical mails: the entry takes the one whose days left are nearest, never both", function()
+    local early = Selectable(1, { subject = "Auction won: Linen Cloth", items = { { 1, 2589, 20 } }, days = 29.90 })
+    local late = Selectable(2, { subject = "Auction won: Linen Cloth", items = { { 1, 2589, 20 } }, days = 29.902 })
+    local selection = { ns.Identity(late) }
+    H.same(Matched(selection, { early, late }), { 2 }, "the later one")
+    selection = { ns.Identity(late), ns.Identity(early) }
+    H.same(Matched(selection, { early, late }), { 2, 1 }, "both, each its own")
+    -- mails identical down to days left within the drift cannot be told apart: either is that mail
+    selection = { ns.Identity(late) }
+    H.same(Matched(selection, { early }), { 1 }, "within the drift an identical mail is the same mail")
+    selection = { ns.Identity(Selectable(9, { subject = "Auction won: Linen Cloth", items = { { 1, 2589, 20 } },
+        days = 29.0 })) }
+    H.same(Matched(selection, { early }), { "none" }, "a day apart: not that mail")
+end)
+
+H.test("after a take of a selected run the entry follows its mail, and leaves once it is empty or gone", function()
+    local mail = Selectable(2, { money = 300, items = { { 3, 4306 }, { 1, 2589 } } })
+    local selection = { ns.Identity(mail) }
+    local entry = selection[1]
+    -- the money: the mail now holds its two items
+    mail.money = 0
+    H.eq(ns.FollowSelected(selection, entry, { Selectable(1, { subject = "Above" }), mail }, { kind = "money", index = 2 }),
+        true, "follows the money take")
+    H.eq(entry.money, 0, "without the money")
+    -- an item, while a mail above it left: one item less, one index up
+    mail.items, mail.itemCount, mail.index = { mail.items[2] }, 1, 1
+    H.eq(ns.FollowSelected(selection, entry, { mail }, { kind = "item", index = 2, slot = 3 }), true, "one up")
+    H.eq(entry.itemCount, 1, "one item")
+    -- the last item: the server removed the mail, and the identical mail that moved up is not taken for it
+    local twin = Selectable(1, { items = { { 1, 2589 } } })
+    H.eq(ns.FollowSelected(selection, entry, { twin }, { kind = "item", index = 1, slot = 1 }), false, "gone")
+    H.eq(#selection, 0, "left the selection")
+    -- emptied but kept (a letter): it leaves the selection too
+    local letter = Selectable(1, { money = 100 })
+    selection = { ns.Identity(letter) }
+    letter.money = 0
+    H.eq(ns.FollowSelected(selection, selection[1], { letter }, { kind = "money", index = 1 }), false, "empty")
+    H.eq(#selection, 0, "left the selection")
+end)
+
+H.test("Collect selected takes only the selected mails, everything in them, whatever their kind", function()
+    local snapshot = Snapshot({
+        Selectable(1, { kind = "sold", money = 5000 }),
+        Selectable(2, { kind = "expired", money = 50, items = { { 1, 2592 }, { 4, 2589 } } }),
+        Selectable(3, { kind = "other", money = 300, items = { { 2, 4306 } } })
+    })
+    local selection = { ns.Identity(snapshot.mails[2]), ns.Identity(snapshot.mails[3]) }
+    ns.PruneSelection(selection, snapshot.mails)
+    local run = ns.NewRun("selected")
+    run.kinds = ns.CleanKinds({ expired = false, other = false })
+    H.same(ns.Waiting(snapshot, "selected", run), { amount = 0, mails = 2, cod = 0, gm = 0, off = 0, failed = 0,
+        needSlot = 3, gold = 350, items = 3, itemMails = 2, failedMoney = 0, failedItems = 0 }, "what waits")
+    H.eq(Steps(snapshot, "selected", run, 10, 0), "m2 i2:4 i2:1 m3 i3:2 done", "the kinds off do not count")
+    -- nothing selected: nothing to take
+    H.eq(Steps(Snapshot({ Selectable(1, { money = 100 }) }), "selected", ns.NewRun("selected"), 10, 0), "done",
+        "no mail selected")
+end)

@@ -275,18 +275,24 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 
 ### ForeverEnhancedMailbox
 
-📬 More ways to collect your mail, right in the default inbox: only the gold, or only the items while a few bag slots stay free, and only from the kinds of mail you pick.
+📬 More ways to collect your mail, right in the default inbox: only the gold, only the items while a few bag slots stay free, both in one run, only from the kinds of mail you pick, or only the mails you tick.
 
 - **A small arrow right of Open All** opens a menu:
   - **Collect gold: 12g 34s** takes the money of every mail, from the top of the list down. Your bags do not matter here
   - **Collect items: 18 items** takes every item of every mail, slot by slot, while your free bag slots stay above "Keep free bag slots" (0 by default: until the bags are full; only bags for any item count, not a quiver)
-  - **Kinds of mail** switches the kinds both of them take from: **AH sold**, **AH won**, **AH expired**, **AH cancelled**, **AH outbid** and **Other mail** (all on by default). Only Collect items from AH expired, for example, brings back what did not sell and leaves the gold of your sales in the mail; Shift+click and Open All still take any mail
+  - **Collect gold and items: 12g 34s and 18 items** takes both in one run, mail by mail from the top of the list down: a mail's money first, then its items. "Keep free bag slots" applies to the items; when the bags reach it, the run still takes the money of the mails that are left, then stops
+  - **Collect selected (4)** takes everything in the mails you ticked (below), and **Clear selection** unticks them all; both are greyed while no mail is ticked
+  - **Kinds of mail** switches the kinds the first three take from: **AH sold**, **AH won**, **AH expired**, **AH cancelled**, **AH outbid** and **Other mail** (all on by default). Only Collect items from AH expired, for example, brings back what did not sell and leaves the gold of your sales in the mail; Shift+click and Open All still take any mail
   - Each entry shows what waits in the kinds you switched on and is greyed when nothing does; **Settings** opens the settings page
-- **Stacks topped up:** at the free slots limit Collect items still takes an item that fits whole into a stack you already carry (10 Linen Cloth onto a stack of 5, never split across two stacks), so full bags do not stop a run while a stack has room. "Top up stacks past the free slots limit" switches it off
-- **More mail than the inbox shows:** the inbox shows up to 100 mails, the server sends the rest in later lists. When a run has taken what the list shows, it waits for the next list with a line such as `[FEM] 40 more mails on the server: waiting 27 s for the inbox to refresh (stop with the arrow or /fem stop).`, then goes on; it asks for the list itself once the game allows it, and stops when no new list came 15 s after the wait. "Go on after the inbox refreshes" switches it off
-- Both leave **COD mail** (it would cost you its price) and **mail from a GM** alone, never delete or return a mail, and leave a letter in your inbox with its text
+- **Tick the mails you want:** a small checkbox in the bottom right corner of each mail's row in the inbox selects that mail for Collect selected
+  - The selection stays with the mail when you turn the page, when the list moves up after you take a mail by hand, and when the inbox refreshes; a mail that is gone or whose money or items changed drops out of it, and closing the mailbox clears it
+  - Collect selected takes each ticked mail's money, then its items, from the top of the list down, with "Keep free bag slots" and topped-up stacks as in Collect gold and items (at the limit it still takes the money); the kinds of mail do not matter here. A mail leaves the selection once it is empty
+  - The checkbox of a COD mail, a mail from a GM or an empty mail is greyed, and its tooltip says why; the checkboxes hide while a collection runs
+- **Stacks topped up:** at the free slots limit Collect items, Collect gold and items and Collect selected still take an item that fits whole into a stack you already carry (10 Linen Cloth onto a stack of 5, never split across two stacks), so full bags do not stop a run while a stack has room. "Top up stacks past the free slots limit" switches it off
+- **More mail than the inbox shows:** the inbox shows up to 100 mails, the server sends the rest in later lists. When a run (not Collect selected, which takes only the mails you ticked) has taken what the list shows, it waits for the next list with a line such as `[FEM] 40 more mails on the server: waiting 27 s for the inbox to refresh (stop with the arrow or /fem stop).`, then goes on; it asks for the list itself once the game allows it, and stops when no new list came 15 s after the wait. "Go on after the inbox refreshes" switches it off
+- They all leave **COD mail** (it would cost you its price) and **mail from a GM** alone, never delete or return a mail, and leave a letter in your inbox with its text
 - One mail at a time, a step about every 0.3 s, as fast as the server answers (Blizzard's Open All works the same way); while a collection runs or waits, the arrow is a **stop sign**: click it to stop
-- **One chat line** when it is done, also across several inbox lists: `[FEM] Collected 12g 34s 56c from 9 mails.`, `[FEM] Collected 18 items from 7 mails, 2 COD mails skipped.`, `[FEM] Collected 85g from 120 mails in 2 inbox lists.`, or why it stopped and what is left: `[FEM] Collected 11 items (2 into stacks you carry) from 4 mails, stopped with 4 bag slots free: 9 items in 3 mails are left, none of them fits into a stack you carry.`
+- **One chat line** when it is done, also across several inbox lists: `[FEM] Collected 12g 34s 56c from 9 mails.`, `[FEM] Collected 18 items from 7 mails, 2 COD mails skipped.`, `[FEM] Collected 85g from 120 mails in 2 inbox lists.`, `[FEM] Collected 12g 34s 56c and 18 items from 9 mails.`, `[FEM] Collected 3g and 6 items from 4 selected mails.`, or why it stopped and what is left: `[FEM] Collected 11 items (2 into stacks you carry) from 4 mails, stopped with 4 bag slots free: 9 items in 3 mails are left, none of them fits into a stack you carry.`
   - It stops when nothing is left, when your bags reach the free slots you keep and no item left fits into a stack you carry, when you close the mailbox or switch to Send Mail, when Open All starts, after 10 seconds without an answer from the server, and when the inbox did not refresh
   - An item the game refuses (a unique item you already carry) is passed over, and the line counts it; so is a mail that does not empty after two tries
   - The line counts the mails of kinds you switched off that are left ("5 mails of kinds you switched off left"), and when the mailbox holds more mail than it shows, how many more wait on the server
@@ -295,11 +301,12 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 - Slash commands:
   - `/fem` shows help
   - `/fem on` and `/fem off` enable/disable it without reloading the UI (off: no arrow, no tooltip line)
-  - `/fem gold` and `/fem items` start a collection with the inbox open, `/fem stop` stops it
+  - `/fem gold`, `/fem items`, `/fem all` (gold and items) and `/fem selected` start a collection with the inbox open, `/fem stop` stops it
+  - `/fem clear` clears the selection
   - `/fem keep <n>` sets Keep free bag slots (0 to 20), `/fem options` opens the settings
   - `/fem kinds` lists the kinds of mail, `/fem kind <kind> <on|off>` switches one (`sold`, `won`, `expired`, `cancelled`, `outbid`, `other`)
   - `/fem stacks <on|off>` and `/fem refresh <on|off>` switch topping up stacks and going on after the inbox refreshes
-  - `/fem debug` prints the inbox as the collection sees it (each mail's kind, the room of your stacks, the mails shown and on the server) and its last step (for testing)
+  - `/fem debug` prints the inbox as the collection sees it (each mail's kind, the room of your stacks, the mails shown and on the server), the selection (each ticked mail and the mail it matches now) and its last step (for testing)
   - `/fem help` shows help
 - Settings panel: `Jim's Forever AddOns -> Enhanced Mailbox`: enable, Keep free bag slots (a slider and a number box, 0 to 20), Top up stacks past the free slots limit, Go on after the inbox refreshes, show the Shift+click line in mail tooltips, the six kinds of mail, and a `Defaults` button
 - Standalone; the idea of the menu comes from mail AddOns such as Postal and Parcel, the code is written from scratch for Forever

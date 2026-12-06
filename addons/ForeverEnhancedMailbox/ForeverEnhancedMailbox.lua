@@ -1,10 +1,12 @@
 local addonName, ns = ...
 
 -- ForeverEnhancedMailbox: more ways to collect mail from the default inbox. A small arrow on Open All
--- (MailButton.lua) opens a menu with "Collect gold" (the money of every mail) and "Collect items" (every item, while
--- the free bag slots stay above "Keep free bag slots", and at that limit what tops up a stack you carry), both only
--- from the kinds of mail switched on (AH sold, won, expired, cancelled, outbid, other mail); both leave COD mail and
--- mail from a GM alone, never delete or return a mail, and wait for the next inbox list when the server holds more.
+-- (MailButton.lua) opens a menu with "Collect gold" (the money of every mail), "Collect items" (every item, while
+-- the free bag slots stay above "Keep free bag slots", and at that limit what tops up a stack you carry), "Collect
+-- gold and items" (both, mail by mail; FRV-351), all only from the kinds of mail switched on (AH sold, won, expired,
+-- cancelled, outbid, other mail), and "Collect selected" (everything of the mails ticked on their inbox rows,
+-- Selection.lua; FRV-352). Every run leaves COD mail and mail from a GM alone, never deletes or returns a mail, and
+-- (but a selected one) waits for the next inbox list when the server holds more.
 -- This file holds the messages, the saved settings, the inbox as the collection reads it, the collection itself (one
 -- take per step from OnUpdate, like Blizzard's Open All), the events and the slash commands. Core.lua holds the pure
 -- logic it uses.
@@ -199,9 +201,12 @@ local function InvoiceType(index)
 end
 
 -- One mail of the inbox (Core.lua describes the fields); unsafe when a value the decisions need is secret or missing;
--- its kind from the invoice and the subject (a secret one: other mail)
-function ns.ReadMail(index)
-    local _, _, sender, subject, money, cod, _, itemCount, _, _, _, _, isGM = GetInboxHeaderInfo(index)
+-- its kind from the invoice and the subject (a secret one: other mail); its days left and first item's link for its
+-- identity (FRV-352; noIdentity when either is secret). headersOnly: the header alone, no attachment read (the
+-- selection's checkboxes)
+function ns.ReadMail(index, headersOnly)
+    local _, _, sender, subject, money, cod, daysLeft, itemCount, _, _, _, _, isGM, _, firstLink =
+        GetInboxHeaderInfo(index)
     local mail = { index = index, sender = Str(sender), subject = Str(subject), money = 0, cod = 0, isGM = false,
         itemCount = 0, items = {}, slots = {} }
     mail.kind = ns.KindOf(InvoiceType(index), mail.subject, SubjectPatterns())
@@ -214,7 +219,12 @@ function ns.ReadMail(index)
     mail.cod = Num(cod)
     mail.isGM = isGM == true
     mail.itemCount = Num(itemCount) or 0
-    if mail.itemCount <= 0 then
+    mail.daysLeft = Num(daysLeft)
+    mail.firstLink = Str(firstLink)
+    if mail.daysLeft == nil or IsSecret(firstLink) then
+        mail.noIdentity = true
+    end
+    if mail.itemCount <= 0 or headersOnly then
         return mail
     end
     -- the attachments from the highest slot down, as Open All takes them
@@ -238,14 +248,14 @@ function ns.ReadMail(index)
     return mail
 end
 
--- Every mail the inbox shows, and how many the server holds in all
-function ns.ReadInbox()
+-- Every mail the inbox shows, and how many the server holds in all (headersOnly: as ns.ReadMail)
+function ns.ReadInbox(headersOnly)
     local shown, total = GetInboxNumItems()
     shown = Num(shown) or 0
     total = Num(total) or shown
     local mails = {}
     for index = 1, shown do
-        mails[index] = ns.ReadMail(index)
+        mails[index] = ns.ReadMail(index, headersOnly)
     end
     return { shown = shown, total = total, mails = mails }
 end
@@ -379,7 +389,7 @@ local STOP_TEXTS = {
     refresh = L.STOP_REFRESH
 }
 
--- True while a collection runs; its mode ("gold" or "items")
+-- True while a collection runs; its mode ("gold", "items", "all" or "selected")
 function ns.IsRunning()
     return run ~= nil
 end
@@ -393,14 +403,30 @@ function ns.IsWaiting()
     return run ~= nil and run.waiting ~= nil
 end
 
--- The stacks' room for the step a run of items takes at the bag limit (nil while the stack rule is off for it, or
--- its safety net turned the rule off, or the bags are above the limit)
+-- The stacks' room for the step a run that takes items takes at the bag limit (nil while the stack rule is off for
+-- it, or its safety net turned the rule off, or the bags are above the limit)
 local function RoomAtLimit(current, snapshot, free)
-    if current.mode ~= "items" or not current.stacks or current.netted or type(free) ~= "number"
+    if current.mode == "gold" or not current.stacks or current.netted or type(free) ~= "number"
         or free > (current.keep or 0) then
         return nil
     end
     return ns.StackRoom(InboxItemIDs(snapshot))
+end
+
+-- A selected run: its entries follow the mail of a take that worked (Core.lua: ns.FollowSelected), and the snapshot's
+-- mails are matched to the selection (mail.selected) before the next step is chosen from them
+local function FollowSelection(current, snapshot, last, outcome)
+    if current.mode ~= "selected" then
+        return
+    end
+    local selection = ns.GetSelection and ns.GetSelection()
+    if not selection then
+        return
+    end
+    if last and outcome == "success" and last.entry then
+        ns.FollowSelected(selection, last.entry, snapshot.mails, last)
+    end
+    ns.PruneSelection(selection, snapshot.mails)
 end
 
 local OnUpdate
@@ -410,9 +436,13 @@ local function SetTicking(on)
     engine:SetScript("OnUpdate", on and OnUpdate or nil)
 end
 
+-- The arrow and the selection's checkboxes follow the run (the checkboxes hide while one goes)
 local function RefreshButton()
     if ns.RefreshButton then
         ns.RefreshButton()
+    end
+    if ns.RefreshSelection then
+        ns.RefreshSelection()
     end
 end
 
@@ -449,7 +479,13 @@ local function Finish(reason)
             -- (a run stopped for want of an answer says so already)
             unanswered = reason ~= "timeout"
         end
+        -- the selection follows that take only with the inbox open (else its last reading is old)
+        if open then
+            FollowSelection(current, snapshot, last, outcome)
+        end
         lastStep = last.text .. ": " .. (outcome or "no answer before the stop")
+    elseif open then
+        FollowSelection(current, snapshot)
     end
     -- at the bag limit: which of the items left would top up a stack, read once more (only with the inbox open)
     local room
@@ -499,13 +535,22 @@ local function StepText(step)
         step.topUp and " (tops up a stack)" or "")
 end
 
+-- A selected mail's whole identity is still that of the step's reading (FRV-352): money, item count, first item
+-- and days left, read again right before the call (a mismatch skips the mail: the next step matches it again)
+local function SameIdentity(mail, money, itemCount, daysLeft, firstLink)
+    return (Num(money) or 0) == mail.money and (Num(itemCount) or 0) == mail.itemCount
+        and Num(daysLeft) == mail.daysLeft and not IsSecret(firstLink) and Str(firstLink) == mail.firstLink
+end
+
 -- Make one take. COD (and a GM's mail) are read again from the header of this very index right before the call:
 -- such a mail is never touched, whatever an earlier reading said
 local function Take(step, shown)
     local mail = step.mail
-    local _, _, sender, subject, money, cod, _, _, _, _, _, _, isGM = GetInboxHeaderInfo(step.index)
+    local _, _, sender, subject, money, cod, daysLeft, itemCount, _, _, _, _, isGM, _, firstLink =
+        GetInboxHeaderInfo(step.index)
     local sameMail = Num(cod) == 0 and not IsSecret(isGM) and isGM ~= true and Str(sender) == mail.sender
         and Str(subject) == mail.subject and (step.action ~= "money" or (Num(money) or 0) == mail.money)
+        and (run.mode ~= "selected" or SameIdentity(mail, money, itemCount, daysLeft, firstLink))
     if not sameMail then
         run.refused = (run.refused or 0) + 1
         lastStep = "not called: the mail at index " .. step.index .. " changed before the call"
@@ -522,7 +567,9 @@ local function Take(step, shown)
         kind = step.action, index = step.index, slot = step.slot, key = step.key, money = mail.money,
         itemID = step.item and step.item.itemID, count = step.item and step.item.count,
         sender = mail.sender, subject = mail.subject, shown = shown, at = GetTime(), moneyBefore = Money(),
-        text = text, topUp = step.topUp
+        text = text, topUp = step.topUp,
+        -- a selected run: the selection's entry of this mail (it follows the mail once the take worked)
+        entry = type(mail.selected) == "table" and mail.selected or nil
     }
     run.signals = {}
     run.nextAt = GetTime() + STEP_DELAY
@@ -567,7 +614,7 @@ local function WaitStep(now)
     local snapshot = ns.ReadInbox()
     run.snapshot = snapshot
     local free
-    if run.mode == "items" then
+    if run.mode ~= "gold" then
         free = ns.FreeSlots()
         run.free = free
     end
@@ -625,13 +672,14 @@ OnUpdate = function()
     local snapshot = ns.ReadInbox()
     run.snapshot = snapshot
     local free
-    if run.mode == "items" then
+    if run.mode ~= "gold" then
         free = ns.FreeSlots()
         run.free = free
     end
+    local outcome
     if last then
         run.signals.moneyDelta = Money() - last.moneyBefore
-        local outcome = ns.Outcome(last, snapshot.mails[last.index], snapshot.shown, run.signals)
+        outcome = ns.Outcome(last, snapshot.mails[last.index], snapshot.shown, run.signals)
         ns.RecordOutcome(run, last, outcome, snapshot.shown < last.shown, run.signals.failedItem)
         if last.topUp and outcome == "success" then
             run.stacked = run.stacked + 1
@@ -639,6 +687,8 @@ OnUpdate = function()
         lastStep = last.text .. ": " .. outcome
         run.last = nil
     end
+    -- a selected run: which mails are still selected (a mail that changed before the call drops out here)
+    FollowSelection(run, snapshot, last, outcome)
     -- the stack rule's safety net: a take at the limit that used a slot after all (the free slots fell below what
     -- they were at the first top-up) turns the rule off for the rest of the run
     if run.limitFree and free and free < run.limitFree then
@@ -665,7 +715,7 @@ OnUpdate = function()
     end
 end
 
--- Start a collection ("gold" or "items") from the menu or /fem gold, /fem items
+-- Start a collection ("gold", "items", "all" or "selected") from the menu or /fem gold, items, all, selected
 function ns.Start(mode)
     if not db then
         return
@@ -690,12 +740,24 @@ function ns.Start(mode)
         ns.PrintError(L.ERROR_START_PENDING)
         return
     end
-    run = ns.NewRun(mode)
-    -- the settings as they are at the start hold for the whole run
-    run.kinds = ns.CleanKinds(db.kinds)
-    run.stacks = mode == "items" and db.stacks
-    run.refresh = db.refresh
     local snapshot = ns.ReadInbox()
+    -- Collect selected: the selection matched to the inbox now (entries whose mail is gone drop out)
+    if mode == "selected" then
+        local selection = ns.GetSelection and ns.GetSelection()
+        if selection then
+            ns.PruneSelection(selection, snapshot.mails)
+        end
+        if not selection or #selection == 0 then
+            ns.PrintError(L.ERROR_START_NONE_SELECTED)
+            return
+        end
+    end
+    run = ns.NewRun(mode)
+    -- the settings as they are at the start hold for the whole run; the selected mails are the player's pick, so
+    -- the kinds do not apply to them, and they are all in the list shown (no waiting for the next one)
+    run.kinds = ns.CleanKinds(db.kinds)
+    run.stacks = mode ~= "gold" and db.stacks
+    run.refresh = db.refresh and mode ~= "selected"
     run.snapshot = snapshot
     run.startMails = ns.Waiting(snapshot, mode, run).mails
     run.keep = db.keepFree
@@ -836,6 +898,10 @@ engine:SetScript("OnEvent", function(self, event, ...)
         end
     elseif event == "MAIL_CLOSED" then
         ns.Stop("closed")
+        -- the selection lasts while the mailbox is open
+        if ns.ClearSelection then
+            ns.ClearSelection()
+        end
     elseif event == "PLAYER_LEAVING_WORLD" then
         ns.Stop("world")
     elseif event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN" then
@@ -860,6 +926,9 @@ local function PrintHelp()
         { " off", L.HELP_OFF },
         { " gold", L.HELP_GOLD },
         { " items", L.HELP_ITEMS },
+        { " all", L.HELP_ALL },
+        { " selected", L.HELP_SELECTED },
+        { " clear", L.HELP_CLEAR },
         { " stop", L.HELP_STOP },
         { " keep <n>", L.HELP_KEEP },
         { " stacks <on|off>", L.HELP_STACKS },
@@ -960,6 +1029,12 @@ local function PrintDebug()
         lines[#lines + 1] = string_format("inbox: %d mails shown (numItems), %d on the server (totalItems), "
             .. "CanCheckInbox %s (%s s)", snapshot.shown, snapshot.total, ShowValue(canCheck), ShowValue(seconds))
         lines[#lines + 1] = "stack room: " .. RoomText(snapshot)
+        -- the selection (FRV-352), each entry with the mail it matches now
+        if ns.SelectionLines then
+            for _, line in ipairs(ns.SelectionLines(snapshot)) do
+                lines[#lines + 1] = line
+            end
+        end
         for index, mail in ipairs(snapshot.mails) do
             if index > DEBUG_MAILS then
                 lines[#lines + 1] = string_format("... %d more", snapshot.shown - DEBUG_MAILS)
@@ -989,6 +1064,24 @@ end
 
 local function CollectItems()
     ns.Start("items")
+end
+
+local function CollectAll()
+    ns.Start("all")
+end
+
+local function CollectSelected()
+    ns.Start("selected")
+end
+
+-- /fem clear: the selection emptied
+local function ClearCommand()
+    local count = ns.ClearSelection and ns.ClearSelection() or 0
+    if count > 0 then
+        ns.Print(string_format(L.SELECTION_CLEARED, count, count == 1 and L.MAIL or L.MAILS))
+    else
+        ns.Print(L.NOTHING_SELECTED)
+    end
 end
 
 local function StopCommand()
@@ -1070,6 +1163,9 @@ local SUBCOMMANDS = {
     ["off"] = { handler = DisableAddon, args = 0 },
     ["gold"] = { handler = CollectGold, args = 0 },
     ["items"] = { handler = CollectItems, args = 0 },
+    ["all"] = { handler = CollectAll, args = 0 },
+    ["selected"] = { handler = CollectSelected, args = 0 },
+    ["clear"] = { handler = ClearCommand, args = 0 },
     ["stop"] = { handler = StopCommand, args = 0 },
     ["keep"] = { handler = KeepCommand, args = 1 },
     ["stacks"] = { handler = OptionCommand("stacks", "stacks", L.STACKS_SET), args = 1 },

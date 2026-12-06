@@ -1,10 +1,10 @@
 ## Interface: 16001
 ## Title: |cFFFF8000Forever|r Enhanced Mailbox
-## Notes: More ways to collect mail: Collect gold and Collect items (keeps bag slots free) in a menu on Open All, and the Shift+click hint on mail rows.
+## Notes: More ways to collect mail: Collect gold, Collect items (keeps bag slots free), both in one run, or only the mails you tick, in a menu on Open All, and the Shift+click hint on mail rows.
 ## Category: Jim's Forever AddOns
 ## IconTexture: Interface\Icons\INV_Letter_15
 ## Author: Matej Kadlec (https://github.com/matejkadlec)
-## Version: 1.1.0
+## Version: 1.2.0
 ## X-License: All Rights Reserved
 ## X-Repository: https://github.com/matejkadlec/forever-addons
 ## SavedVariables: ForeverEnhancedMailboxSettings, JimsForeverAddOnsDB
@@ -14,4 +14,5 @@ Locale.lua
 Core.lua
 ForeverEnhancedMailbox.lua
 MailButton.lua
+Selection.lua
 SettingsPanel.lua

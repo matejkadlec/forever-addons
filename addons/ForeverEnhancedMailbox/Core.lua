@@ -2,25 +2,33 @@ local _, ns = ...
 
 -- The pure logic of a collection, no game calls (tested in tests/foreverenhancedmailbox/core_test.lua): the kind of
 -- a mail, which mail and slot the next step takes (the kinds switched on, the free bag slots rule, stacks topped up at
--- the limit), what a step's answer means, what waits in the inbox, whether a run waits for the next inbox list, and
--- the texts (money, the chat lines of a run, the Shift+click hint). The inbox comes in as a snapshot read by
--- ForeverEnhancedMailbox.lua:
---   { shown, total, mails = { { index, sender, subject, money, cod, isGM, itemCount, unsafe, kind,
---     items = { { slot, itemID, count, name }, ... } (slot 16 down to 1), slots = { [slot] = item } }, ... } }
--- A mail is "unsafe" when a value the decisions need was secret or missing: it is never touched.
+-- the limit), what a step's answer means, what waits in the inbox, whether a run waits for the next inbox list, the
+-- selection of mails (a mail's identity, matching it to the inbox), and the texts (money, the chat lines of a run, the
+-- Shift+click hint). The inbox comes in as a snapshot read by ForeverEnhancedMailbox.lua:
+--   { shown, total, mails = { { index, sender, subject, money, cod, isGM, itemCount, daysLeft, firstLink, unsafe,
+--     noIdentity, kind, selected, items = { { slot, itemID, count, name }, ... } (slot 16 down to 1),
+--     slots = { [slot] = item } }, ... } }
+-- A mail is "unsafe" when a value the decisions need was secret or missing: it is never touched. "noIdentity": its
+-- days left or first item could not be read, so it cannot be selected. "selected": its entry in the selection, set by
+-- ns.PruneSelection.
+-- The modes of a run: "gold" (the money), "items" (the items), "all" (the money, then the items of each mail; FRV-351)
+-- and "selected" (everything of the selected mails; FRV-352).
 
 local L = ns.L
 
 local ipairs = ipairs
+local pairs = pairs
 local type = type
 local tostring = tostring
 local math_floor = math.floor
 local math_ceil = math.ceil
 local math_max = math.max
+local math_abs = math.abs
 local string_format = string.format
 local string_upper = string.upper
 local string_lower = string.lower
 local table_concat = table.concat
+local table_remove = table.remove
 
 local COLOR = {
     ORANGE = "|cFFFF8000",
@@ -44,6 +52,9 @@ ns.MAX_INBOX = 100
 ns.MIN_WAIT, ns.DEFAULT_WAIT = 2, 60
 -- Seconds past the wait after which a run that got no new list stops
 ns.REFRESH_GRACE = 15
+-- Seconds the days left of a selected mail may move and it is still that mail (FRV-352): the server sends daysLeft
+-- with each inbox list, so the value steps from one list to the next, not between reads of one list
+ns.SELECT_DRIFT = 600
 
 --------------------------------------------------------------------------------
 -- Texts
@@ -232,24 +243,36 @@ local function Fits(room, item)
 end
 ns.Fits = Fits
 
--- The next step of a run, from the top of the list down, only from mails of the kinds the run takes (run.kinds):
---   { action = "money", index, mail, key } the money of the first usable mail that has some (mode "gold")
+-- A mail a run of the mode takes from: a selected one (mode "selected": the kinds do not count, the player picked
+-- it), else one of the kinds switched on
+local function Wanted(mode, kinds, mail)
+    if mode == "selected" then
+        return type(mail.selected) == "table"
+    end
+    return KindOn(kinds, mail)
+end
+
+-- The next step of a run, from the top of the list down, only from mails the mode takes (Wanted: run.kinds, or the
+-- selected mails):
+--   { action = "money", index, mail, key } the money of the first usable mail that has some (modes "gold", "all",
+--     "selected"; in the last two before the items of that mail)
 --   { action = "item", index, slot, item, mail, key, topUp } the highest slot of the first usable mail with an item
---     (mode "items") while the free bag slots are above keep; at the limit only an item that fits whole into one
---     stack the bags hold (room, nil while that rule is off: FRV-349), then topUp is true
+--     (modes "items", "all", "selected") while the free bag slots are above keep; at the limit only an item that
+--     fits whole into one stack the bags hold (room, nil while that rule is off: FRV-349), then topUp is true; the
+--     money of the mails below is still taken (gold needs no slot)
 --   { action = "bags" } items are left but none may be taken at the limit; { action = "done" } nothing left
 function ns.NextStep(snapshot, mode, run, freeSlots, keep, room)
     local kinds = run and run.kinds
     local atLimit = type(freeSlots) ~= "number" or freeSlots <= (keep or 0)
+    local takesMoney, takesItems = mode ~= "items", mode ~= "gold"
     local left = false
     local seen = {}
     for _, mail in ipairs(snapshot.mails) do
-        if Usable(mail) and KindOn(kinds, mail) then
-            if mode == "gold" then
-                if MoneyTakeable(run, mail, seen) then
-                    return { action = "money", index = mail.index, mail = mail, key = ns.MoneyKey(mail) }
-                end
-            else
+        if Usable(mail) and Wanted(mode, kinds, mail) then
+            if takesMoney and MoneyTakeable(run, mail, seen) then
+                return { action = "money", index = mail.index, mail = mail, key = ns.MoneyKey(mail) }
+            end
+            if takesItems then
                 for _, item in ipairs(mail.items) do
                     if Takeable(run, mail, item, seen) then
                         local topUp = atLimit and Fits(room, item)
@@ -269,25 +292,73 @@ function ns.NextStep(snapshot, mode, run, freeSlots, keep, room)
     return { action = "done" }
 end
 
+-- What the modes "all" and "selected" find in a mail: its money and its items (the same counts as for one mode)
+local function WaitingBoth(result, run, mail, seen, room)
+    local got = false
+    if mail.money > 0 then
+        if MoneyTakeable(run, mail, seen) then
+            result.gold = result.gold + mail.money
+            got = true
+        else
+            result.failedMoney = result.failedMoney + 1
+        end
+    end
+    local items = 0
+    for _, item in ipairs(mail.items) do
+        if Takeable(run, mail, item, seen) then
+            items = items + 1
+            if not Fits(room, item) then
+                result.needSlot = result.needSlot + 1
+            end
+        else
+            result.failedItems = result.failedItems + 1
+        end
+    end
+    if items > 0 then
+        result.items = result.items + items
+        result.itemMails = result.itemMails + 1
+    end
+    if got or items > 0 then
+        result.mails = result.mails + 1
+    end
+end
+
 -- What waits in the inbox for a mode (the menu's entries, the end of a run), from the kinds switched on (kinds, else
--- run.kinds; none: every kind):
+-- run.kinds; none: every kind) or, in mode "selected", from the selected mails:
 --   amount: copper (gold) or items; mails: the usable mails that hold it; cod, gm: mails left alone that hold what
 --   the mode takes; off: usable mails of a kind switched off that hold it; failed: what the run could not take (items,
 --   or mails whose money it skipped); needSlot: the items of amount that fit into no stack (room as in NextStep;
 --   nil: all of them)
+--   the modes "all" and "selected" (amount and failed stay 0): gold, items, itemMails (the mails that hold the
+--   items), failedMoney (mails whose money the run skipped), failedItems; mails: the mails that hold either
 function ns.Waiting(snapshot, mode, run, kinds, room)
     kinds = kinds or (run and run.kinds)
+    local both = mode == "all" or mode == "selected"
     local result = { amount = 0, mails = 0, cod = 0, gm = 0, off = 0, failed = 0, needSlot = 0 }
+    if both then
+        result.gold, result.items, result.itemMails, result.failedMoney, result.failedItems = 0, 0, 0, 0, 0
+    end
     local seen = {}
     for _, mail in ipairs(snapshot.mails) do
-        local holds = (mode == "gold" and mail.money > 0) or (mode ~= "gold" and #mail.items > 0)
+        local holds
+        if both then
+            holds = mail.money > 0 or #mail.items > 0
+        else
+            holds = (mode == "gold" and mail.money > 0) or (mode ~= "gold" and #mail.items > 0)
+        end
+        -- a selected run counts only the selected mails (COD, GM and secret mail cannot be selected)
+        if mode == "selected" and not Wanted(mode, kinds, mail) then
+            holds = false
+        end
         if holds and not mail.unsafe then
             if mail.isGM == true then
                 result.gm = result.gm + 1
             elseif mail.cod ~= 0 then
                 result.cod = result.cod + 1
-            elseif not KindOn(kinds, mail) then
+            elseif not Wanted(mode, kinds, mail) then
                 result.off = result.off + 1
+            elseif both then
+                WaitingBoth(result, run, mail, seen, room)
             elseif mode == "gold" then
                 if MoneyTakeable(run, mail, seen) then
                     result.amount = result.amount + mail.money
@@ -315,6 +386,133 @@ function ns.Waiting(snapshot, mode, run, kinds, room)
         end
     end
     return result
+end
+
+--------------------------------------------------------------------------------
+-- The selection (FRV-352): mails picked with the checkbox on their inbox row
+--------------------------------------------------------------------------------
+
+-- Why a mail cannot be selected: "unread" (a value could not be read), "gm", "cod", "empty" (nothing to take); nil
+-- when it can
+function ns.SelectBlock(mail)
+    if mail.unsafe then
+        return "unread"
+    end
+    if mail.isGM == true then
+        return "gm"
+    end
+    if mail.cod ~= 0 then
+        return "cod"
+    end
+    if mail.noIdentity or type(mail.daysLeft) ~= "number" then
+        return "unread"
+    end
+    if mail.money <= 0 and mail.itemCount <= 0 then
+        return "empty"
+    end
+    return nil
+end
+
+-- A mail's identity, what its header says (sender, subject, money, COD, item count, the first item's link, days
+-- left): the selection follows the mail by it, not by its index
+function ns.Identity(mail)
+    return { sender = mail.sender, subject = mail.subject, money = mail.money, cod = mail.cod,
+        itemCount = mail.itemCount, firstLink = mail.firstLink, daysLeft = mail.daysLeft }
+end
+
+-- The days left of two readings are those of one mail (within SELECT_DRIFT)
+local function Near(a, b)
+    return type(a) == "number" and type(b) == "number" and math_abs(a - b) * 86400 <= ns.SELECT_DRIFT
+end
+
+-- The part of the identity a take does not change: sender, subject, COD and days left
+local function SameMail(entry, mail)
+    return mail.sender == entry.sender and mail.subject == entry.subject and mail.cod == entry.cod
+        and Near(mail.daysLeft, entry.daysLeft)
+end
+
+-- The part a take changes: the money, the item count, the first item
+local function SameContent(entry, mail)
+    return mail.money == entry.money and mail.itemCount == entry.itemCount and mail.firstLink == entry.firstLink
+end
+
+-- Match the selection to the mails of the inbox: each entry, in the order they were ticked, to the selectable mail of
+-- its identity that no entry before it took, the nearest days left first (two identical mails: the one it was);
+-- returns mail -> entry
+function ns.MatchSelection(selection, mails)
+    local byMail = {}
+    for _, entry in ipairs(selection) do
+        local best, bestGap
+        for _, mail in ipairs(mails) do
+            if not byMail[mail] and ns.SelectBlock(mail) == nil and SameMail(entry, mail) and SameContent(entry, mail) then
+                local gap = math_abs(mail.daysLeft - entry.daysLeft)
+                if not best or gap < bestGap then
+                    best, bestGap = mail, gap
+                end
+            end
+        end
+        if best then
+            byMail[best] = entry
+        end
+    end
+    return byMail
+end
+
+-- Look at the inbox with the selection: an entry that matches no mail drops out (its mail left, changed or emptied),
+-- the others take their mail's days left (it steps from list to list); each matched mail gets mail.selected = its
+-- entry. Returns mail -> entry
+function ns.PruneSelection(selection, mails)
+    local byMail = ns.MatchSelection(selection, mails)
+    local matched = {}
+    for mail, entry in pairs(byMail) do
+        matched[entry] = mail
+    end
+    local i = 1
+    while i <= #selection do
+        local mail = matched[selection[i]]
+        if mail then
+            selection[i].daysLeft = mail.daysLeft
+            mail.selected = selection[i]
+            i = i + 1
+        else
+            table_remove(selection, i)
+        end
+    end
+    return byMail
+end
+
+-- After a take of a selected run worked: the entry follows its mail, found at the take's index or one above (a mail
+-- above it left) with its money gone (a money take) or one item less (an item take); it leaves the selection when
+-- that mail is empty or not found (the server removed it). An identical mail that moved up holds what ours held
+-- before, so it is never taken for ours. Returns true when the entry stays
+function ns.FollowSelected(selection, entry, mails, last)
+    local function After(mail)
+        if not (mail and SameMail(entry, mail)) then
+            return false
+        end
+        if last.kind == "money" then
+            return mail.money == 0 and mail.itemCount == entry.itemCount
+        end
+        return mail.money == entry.money and mail.itemCount == entry.itemCount - 1
+    end
+    local found
+    if After(mails[last.index]) then
+        found = mails[last.index]
+    elseif After(mails[last.index - 1]) then
+        found = mails[last.index - 1]
+    end
+    if found and (found.money > 0 or found.itemCount > 0) then
+        entry.money, entry.itemCount, entry.firstLink, entry.daysLeft = found.money, found.itemCount, found.firstLink,
+            found.daysLeft
+        return true
+    end
+    for i, other in ipairs(selection) do
+        if other == entry then
+            table_remove(selection, i)
+            break
+        end
+    end
+    return false
 end
 
 --------------------------------------------------------------------------------
@@ -457,18 +655,33 @@ end
 --   left = ns.Waiting at the end, shown, total, unanswered, stacked (items that went into stacks at the limit),
 --   stacks (the stack rule was on for the run), netted (its safety net turned it off), lists (inbox lists gone
 --   through) }
+--   The modes "all" and "selected" name the gold and the items ("12g and 18 items"); "selected" counts its mails as
+--   "selected mails"
 function ns.SummaryLine(info)
     local mode = info.mode
+    local both = mode == "all" or mode == "selected"
     local left = info.left or {}
     local leftAmount, leftMails = left.amount or 0, left.mails or 0
-    local collected
-    if mode == "gold" then
-        collected = (info.gold or 0) > 0 and Value(ns.FormatMoney(info.gold)) or nil
-    else
-        collected = (info.items or 0) > 0 and Count(info.items, L.ITEM, L.ITEMS) or nil
-        if collected and (info.stacked or 0) > 0 then
-            collected = collected .. " " .. string_format(L.INTO_STACKS, Value(info.stacked))
+    if both then
+        leftAmount, leftMails = left.items or 0, left.itemMails or 0
+    end
+    local mailOne, mailMany = L.MAIL, L.MAILS
+    if mode == "selected" then
+        mailOne, mailMany = L.SELECTED_MAIL, L.SELECTED_MAILS
+    end
+    local gold, items
+    if mode ~= "items" and (info.gold or 0) > 0 then
+        gold = Value(ns.FormatMoney(info.gold))
+    end
+    if mode ~= "gold" and (info.items or 0) > 0 then
+        items = Count(info.items, L.ITEM, L.ITEMS)
+        if (info.stacked or 0) > 0 then
+            items = items .. " " .. string_format(L.INTO_STACKS, Value(info.stacked))
         end
+    end
+    local collected = gold or items
+    if gold and items then
+        collected = string_format(L.GOLD_AND_ITEMS, gold, items)
     end
 
     local line
@@ -479,9 +692,9 @@ function ns.SummaryLine(info)
             if of < mails then
                 of = mails
             end
-            line = string_format(L.COLLECTED_OF, collected, Value(mails), Count(of, L.MAIL, L.MAILS))
+            line = string_format(L.COLLECTED_OF, collected, Value(mails), Count(of, mailOne, mailMany))
         else
-            line = string_format(L.COLLECTED, collected, Count(mails, L.MAIL, L.MAILS))
+            line = string_format(L.COLLECTED, collected, Count(mails, mailOne, mailMany))
         end
         if (info.lists or 1) > 1 then
             line = line .. string_format(L.IN_LISTS, Value(info.lists))
@@ -501,16 +714,17 @@ function ns.SummaryLine(info)
         clauses[#clauses + 1] = string_format(left.off == 1 and L.KINDS_OFF_ONE or L.KINDS_OFF, Value(left.off))
     end
     if info.reason == "bags" then
-        local items = Count(leftAmount, L.ITEM, L.ITEMS)
-        local mails = Count(leftMails, L.MAIL, L.MAILS)
+        local itemsLeft = Count(leftAmount, L.ITEM, L.ITEMS)
+        local mails = Count(leftMails, mailOne, mailMany)
         local verb = leftAmount == 1 and L.IS_LEFT or L.ARE_LEFT
         local clause
         if info.netted then
-            clause = string_format(L.STOPPED_NETTED, items, mails, verb)
+            clause = string_format(L.STOPPED_NETTED, itemsLeft, mails, verb)
         elseif (info.keep or 0) > 0 then
-            clause = string_format(L.STOPPED_BAGS, Count(info.free or 0, L.BAG_SLOT, L.BAG_SLOTS), items, mails, verb)
+            clause = string_format(L.STOPPED_BAGS, Count(info.free or 0, L.BAG_SLOT, L.BAG_SLOTS), itemsLeft, mails,
+                verb)
         else
-            clause = string_format(L.STOPPED_BAGS_FULL, items, mails, verb)
+            clause = string_format(L.STOPPED_BAGS_FULL, itemsLeft, mails, verb)
         end
         -- with the stack rule on: how many of the items left need a free slot (the others would top up a stack)
         if info.stacks and not info.netted and leftAmount > 0 then
@@ -534,12 +748,16 @@ function ns.SummaryLine(info)
     end
     line = line .. "."
 
-    if (left.failed or 0) > 0 then
-        if mode == "gold" then
-            line = line .. " " .. string_format(L.MONEY_FAILED, Count(left.failed, L.MAIL, L.MAILS))
-        else
-            line = line .. " " .. string_format(L.ITEMS_FAILED, Count(left.failed, L.ITEM, L.ITEMS))
-        end
+    local failedMoney, failedItems = left.failedMoney or 0, left.failedItems or 0
+    if not both then
+        failedMoney = mode == "gold" and (left.failed or 0) or 0
+        failedItems = mode ~= "gold" and (left.failed or 0) or 0
+    end
+    if failedMoney > 0 then
+        line = line .. " " .. string_format(L.MONEY_FAILED, Count(failedMoney, mailOne, mailMany))
+    end
+    if failedItems > 0 then
+        line = line .. " " .. string_format(L.ITEMS_FAILED, Count(failedItems, L.ITEM, L.ITEMS))
     end
     if info.unanswered then
         line = line .. " " .. L.UNANSWERED

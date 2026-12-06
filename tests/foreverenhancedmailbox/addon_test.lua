@@ -7,11 +7,14 @@ local H = require("harness")
 -- called as globals at call time, the Shift+click hint, /fem and the saved settings. Since 1.1: the kinds of mail
 -- (FRV-348: the invoice and the subjects, the menu's submenu, /fem kinds and kind), stacks topped up at the free slots
 -- limit (FRV-349: bags with stacks, a server that merges an item into one), going on after the inbox refreshed
--- (FRV-350: mail held back on the server, C_Mail.CanCheckInbox and CheckInbox). The client's answers are faked here;
--- whether the live client answers like this is the in-game test's job.
+-- (FRV-350: mail held back on the server, C_Mail.CanCheckInbox and CheckInbox). Since 1.2: Collect gold and items
+-- (FRV-351), the selection's checkboxes on the inbox's 7 rows and Collect selected (FRV-352: pages, mails leaving,
+-- a selected mail that changed). The client's answers are faked here; whether the live client answers like this is
+-- the in-game test's job.
 
 local FOLDER = "addons/ForeverEnhancedMailbox"
-local FILES = { "Locale.lua", "Core.lua", "ForeverEnhancedMailbox.lua", "MailButton.lua", "SettingsPanel.lua" }
+local FILES = { "Locale.lua", "Core.lua", "ForeverEnhancedMailbox.lua", "MailButton.lua", "Selection.lua",
+    "SettingsPanel.lua" }
 
 -- A value the fake client hides (issecretvalue is true only for it)
 local SECRET = setmetatable({}, { __tostring = function() return "SECRET" end })
@@ -32,7 +35,8 @@ local function Printed(env, text)
 end
 
 -- A mail of the fake inbox: { sender, subject, money, cod, gm, text (a letter: the server keeps the mail when it is
--- empty), invoice (GetInboxInvoiceInfo's type), items = { [slot] = { itemID, count, name } } }
+-- empty), invoice (GetInboxInvoiceInfo's type), days (days left, 29 unless set), items = { [slot] = { itemID, count,
+-- name } } }
 local function Mail(fields)
     fields.sender = fields.sender or "Auction House"
     fields.subject = fields.subject or "Mail"
@@ -58,6 +62,8 @@ local function Extend(frame)
     function frame:IsVisible() return self.shown == true end
     frame.hooks = {}
     function frame:HookScript(name, fn) self.hooks[name] = fn end
+    function frame:SetChecked(on) self.checked = on and true or false end
+    function frame:GetChecked() return self.checked == true end
     return frame
 end
 
@@ -112,8 +118,14 @@ local function Load(options)
         local cod = mail.cod
         if mail.codAfterFirstRead and seen.headerReads[mail] > 1 then cod = mail.codAfterFirstRead end
         local count = ItemCount(mail)
-        return "package", "stationery", mail.sender, mail.subject, mail.money, cod, 29, count > 0 and count or nil,
-            false, false, mail.text == true, true, mail.gm == true
+        -- the first item: the lowest slot that holds one
+        local first
+        for slot = 1, 16 do
+            if not first and mail.items[slot] then first = mail.items[slot] end
+        end
+        return "package", "stationery", mail.sender, mail.subject, mail.money, cod, mail.days or 29,
+            count > 0 and count or nil, false, false, mail.text == true, true, mail.gm == true,
+            first and (first.count or 1) or nil, first and ("item:" .. first.itemID) or nil
     end
     env.HasInboxItem = function(index, slot)
         local mail = env.mails[index]
@@ -191,6 +203,33 @@ local function Load(options)
     env.MailFrame:Show()
     env.InboxFrame = env.CreateFrame(nil, "InboxFrame")
     env.InboxFrame:Show()
+    -- the inbox's 7 rows (MailItemTemplate): InboxFrame:Update shows a row's button with the index of its mail, as
+    -- Blizzard's InboxMixin:Update does for the page shown; Blizzard's MailFrame calls it at every MAIL_INBOX_UPDATE
+    env.InboxFrame.pageNum = 1
+    for i = 1, 7 do
+        env.CreateFrame(nil, "MailItem" .. i, env.InboxFrame)
+        env.CreateFrame(nil, "MailItem" .. i .. "Button", env["MailItem" .. i])
+    end
+    function env.InboxFrame:Update()
+        for i = 1, 7 do
+            local button = env["MailItem" .. i .. "Button"]
+            local index = (self.pageNum - 1) * 7 + i
+            if index <= #env.mails then
+                button.index = index
+                button:Show()
+            else
+                button:Hide()
+            end
+        end
+    end
+    env.InboxFrame:Update()
+    env.MailFrame:RegisterEvent("MAIL_INBOX_UPDATE")
+    env.MailFrame:SetScript("OnEvent", function() env.InboxFrame:Update() end)
+    -- a page turn (Blizzard's InboxNextPageMixin / InboxPrevPageMixin)
+    function env.TurnPage(page)
+        env.InboxFrame.pageNum = page
+        env.InboxFrame:Update()
+    end
     env.OpenAllMail = env.CreateFrame(nil, "OpenAllMail")
     env.OpenAllMail:Show()
     function env.OpenAllMail:StartOpening() self:Disable() end
@@ -243,6 +282,11 @@ local function Load(options)
     if env.ForeverEnhancedMailboxButton then
         Extend(env.ForeverEnhancedMailboxButton)
         ns.RefreshButton()
+    end
+    -- the selection's checkboxes, made the same way
+    if env.ForeverEnhancedMailboxSelect1 then
+        for i = 1, 7 do Extend(env["ForeverEnhancedMailboxSelect" .. i]) end
+        ns.RefreshSelection()
     end
     env.printed = {}
     return ns, env, seen
@@ -411,12 +455,13 @@ H.test("the arrow sits on Open All and its menu shows what waits, greyed when no
     local arrow = env.ForeverEnhancedMailboxButton
     H.eq(arrow ~= nil, true, "arrow created")
     H.eq(arrow:IsShown(), true, "arrow shown")
-    H.eq(MenuTexts(env), "Forever Enhanced Mailbox | Collect gold: 5g | Collect items: 1 item | - | Settings", "menu")
+    H.eq(MenuTexts(env), "Forever Enhanced Mailbox | Collect gold: 5g | Collect items: 1 item | Collect gold and items: "
+        .. "5g and 1 item | Collect selected (0) (off) | Clear selection (off) | - | Settings", "menu")
     ns.SetKeep(4)
     H.eq(MenuTexts(env):match("Collect items: [^|]+"), "Collect items: 1 item, keeps 4 slots free ", "keep 4")
     env.mails = {}
     H.eq(MenuTexts(env), "Forever Enhanced Mailbox | Collect gold: none waiting (off) | Collect items: none waiting "
-        .. "(off) | - | Settings", "empty inbox")
+        .. "(off) | Collect gold and items: none waiting (off) | Collect selected (0) (off) | Clear selection (off) | - | Settings", "empty inbox")
 end)
 
 --------------------------------------------------------------------------------
@@ -969,11 +1014,11 @@ end)
 
 H.test("with only AH sold on, Collect gold takes the gold of sales and nothing else; the menu agrees", function()
     local ns, env, seen = Load({ mails = AuctionInbox() })
-    H.eq(MenuTexts(env), "Forever Enhanced Mailbox | Collect gold: 5g 93s | Collect items: 4 items | - | Settings",
-        "all kinds")
+    H.eq(MenuTexts(env), "Forever Enhanced Mailbox | Collect gold: 5g 93s | Collect items: 4 items | Collect gold and "
+        .. "items: 5g 93s and 4 items | Collect selected (0) (off) | Clear selection (off) | - | Settings", "all kinds")
     for _, kind in ipairs({ "won", "expired", "cancelled", "outbid", "other" }) do Slash(env, "kind " .. kind .. " off") end
-    H.eq(MenuTexts(env), "Forever Enhanced Mailbox | Collect gold: 5g | Collect items: none waiting (off) | - | Settings",
-        "only sales")
+    H.eq(MenuTexts(env), "Forever Enhanced Mailbox | Collect gold: 5g | Collect items: none waiting (off) | Collect "
+        .. "gold and items: 5g | Collect selected (0) (off) | Clear selection (off) | - | Settings", "only sales")
     MenuClick(env, "Collect gold")
     Run(ns, env)
     H.eq(#seen.takes, 1, "one take")
@@ -985,8 +1030,8 @@ end)
 H.test("with only AH expired on, Collect items takes the expired items and nothing else", function()
     local ns, env, seen = Load({ mails = AuctionInbox() })
     for _, kind in ipairs({ "sold", "won", "cancelled", "outbid", "other" }) do ns.SetKind(kind, false) end
-    H.eq(MenuTexts(env), "Forever Enhanced Mailbox | Collect gold: none waiting (off) | Collect items: 1 item | - | "
-        .. "Settings", "the menu")
+    H.eq(MenuTexts(env), "Forever Enhanced Mailbox | Collect gold: none waiting (off) | Collect items: 1 item | "
+        .. "Collect gold and items: 1 item | Collect selected (0) (off) | Clear selection (off) | - | Settings", "the menu")
     MenuClick(env, "Collect items")
     Run(ns, env)
     H.eq(#seen.takes, 1, "one take")
@@ -1008,11 +1053,11 @@ H.test("the menu's Kinds of mail submenu switches a kind, and the entries above 
     ClickKind(env, "AH sold")
     H.eq(ns.GetDB().kinds.sold, false, "switched off")
     -- the checkbox's Refresh draws the open menu again
-    H.eq(MenuTexts(env, true), "Forever Enhanced Mailbox | Collect gold: 93s | Collect items: 4 items | - | Settings",
-        "the gold of the sale gone from the count")
+    H.eq(MenuTexts(env, true), "Forever Enhanced Mailbox | Collect gold: 93s | Collect items: 4 items | Collect gold "
+        .. "and items: 93s and 4 items | Collect selected (0) (off) | Clear selection (off) | - | Settings", "the gold of the sale gone from the count")
     for _, label in ipairs({ "AH outbid", "Other mail" }) do ClickKind(env, label) end
-    H.eq(MenuTexts(env, true), "Forever Enhanced Mailbox | Collect gold: none waiting (off) | Collect items: 3 items | - | "
-        .. "Settings", "nothing of the kinds on: greyed")
+    H.eq(MenuTexts(env, true), "Forever Enhanced Mailbox | Collect gold: none waiting (off) | Collect items: 3 items | "
+        .. "Collect gold and items: 3 items | Collect selected (0) (off) | Clear selection (off) | - | Settings", "nothing of the kinds on: greyed")
     ClickKind(env, "AH sold")
     H.eq(EntryTexts(submenu.entries), "[x] AH sold | [x] AH won | [x] AH expired | [x] AH cancelled | [ ] AH outbid | "
         .. "[ ] Other mail", "on again")
@@ -1025,7 +1070,8 @@ H.test("/fem kinds lists the kinds, /fem kind switches one, wrong input is refus
     H.eq(#Printed(env, "[FEM] AH won set to off"), 1, "the line")
     env.printed = {}
     Slash(env, "kinds")
-    H.eq(Plain(env.printed[1]), "[FEM] Kinds of mail that Collect gold and Collect items take from:", "header")
+    H.eq(Plain(env.printed[1]), "[FEM] Kinds of mail that Collect gold, Collect items and Collect gold and items take "
+        .. "from:", "header")
     H.eq(Plain(env.printed[3]), "  won - AH won: off", "won")
     H.eq(Plain(env.printed[7]), "  other - Other mail: on", "other")
     Slash(env, "kind gifts off")
@@ -1271,4 +1317,246 @@ H.test("/fem refresh switches the option; off, a run ends with the shown list", 
     Slash(env, "debug")
     H.eq(#Printed(env, "inbox: 0 mails shown (numItems), 3 on the server (totalItems), CanCheckInbox false (27 s)"), 1,
         "debug")
+end)
+
+--------------------------------------------------------------------------------
+-- Collect gold and items (FRV-351)
+--------------------------------------------------------------------------------
+
+-- The takes as "<subject> money" / "<subject> item <slot>"
+local function TakeTexts(seen)
+    local out = {}
+    for i, take in ipairs(seen.takes) do
+        out[i] = take.mail.subject .. " " .. take.kind .. (take.slot and (" " .. take.slot) or "")
+    end
+    return out
+end
+
+H.test("Collect gold and items takes per mail its money, then its items from slot 16 down, and says what arrived",
+    function()
+    local ns, env, seen = Load({ mails = {
+        Mail({ subject = "Auction successful: Linen Cloth", money = 50000 }),
+        Mail({ sender = "Alt", subject = "Gold and two", money = 300, items = { [1] = { itemID = 4306 },
+            [5] = { itemID = 4338 } } }),
+        Mail({ sender = "Tester", subject = "COD", cod = 9000, items = { [1] = { itemID = 2589 } } }),
+        Mail({ sender = "Game Master", subject = "Restored", money = 777, gm = true }),
+        Mail({ subject = "Auction won: Wool Cloth", items = { [1] = { itemID = 2592, count = 20 } } })
+    } })
+    MenuClick(env, "Collect gold and items")
+    H.eq(ns.RunMode(), "all", "running")
+    Run(ns, env)
+    H.eq(#seen.violations, 0, "violations: " .. table.concat(seen.violations, ", "))
+    H.same(TakeTexts(seen), { "Auction successful: Linen Cloth money", "Gold and two money", "Gold and two item 5",
+        "Gold and two item 1", "Auction won: Wool Cloth item 1" }, "the takes")
+    H.eq(env.money, 50300, "the gold arrived")
+    H.same(Summaries(env), { "[FEM] Collected 5g 3s and 3 items from 3 mails, 1 COD mail skipped, 1 GM mail skipped." },
+        "chat")
+end)
+
+H.test("Collect gold and items at the bag limit takes the gold of the mails left, then stops with what is left",
+    function()
+    local ns, env, seen = Load({ free = 1, mails = {
+        Mail({ subject = "A", money = 100, items = { [1] = { itemID = 4306 }, [2] = { itemID = 4338 } } }),
+        Mail({ subject = "B", items = { [1] = { itemID = 2589 } } }),
+        Mail({ subject = "C", money = 200 })
+    } })
+    ns.Start("all")
+    Run(ns, env)
+    H.same(TakeTexts(seen), { "A money", "A item 2", "C money" }, "the gold of C after the limit")
+    H.eq(env.money, 300, "all the gold")
+    H.same(Summaries(env), { "[FEM] Collected 3s and 1 item from 2 mails, stopped, your bags are full: 2 items in 2 mails "
+        .. "are left, none of them fits into a stack you carry." }, "chat")
+end)
+
+H.test("Collect gold and items takes only from the kinds switched on; /fem all starts it, /fem help lists it", function()
+    local ns, env, seen = Load({ mails = AuctionInbox() })
+    for _, kind in ipairs({ "sold", "won", "cancelled", "outbid" }) do ns.SetKind(kind, false) end
+    H.eq(MenuTexts(env):match("Collect gold and items: [^|]+"), "Collect gold and items: 3s and 2 items ", "the menu")
+    Slash(env, "all")
+    H.eq(ns.RunMode(), "all", "started")
+    Run(ns, env)
+    H.same(TakeTexts(seen), { "Auction expired: Wool Cloth item 1", "For you money", "For you item 1" }, "the takes")
+    H.same(Summaries(env), { "[FEM] Collected 3s and 2 items from 2 mails, 4 mails of kinds you switched off left." },
+        "chat")
+    env.printed = {}
+    Slash(env, "help")
+    H.eq(#Printed(env, "/fem all - Collect gold and items"), 1, "all in the help")
+    H.eq(#Printed(env, "/fem selected - Collect selected"), 1, "selected in the help")
+    H.eq(#Printed(env, "/fem clear - Clear the selection"), 1, "clear in the help")
+end)
+
+--------------------------------------------------------------------------------
+-- The selection and Collect selected (FRV-352)
+--------------------------------------------------------------------------------
+
+-- The checkbox on row i
+local function Box(env, i)
+    return env["ForeverEnhancedMailboxSelect" .. i]
+end
+
+-- The rows' checkboxes as text: "x" ticked, "o" not ticked, "-" greyed, "." hidden
+local function Boxes(env)
+    local out = {}
+    for i = 1, 7 do
+        local box = Box(env, i)
+        if not box:IsShown() then
+            out[i] = "."
+        elseif box.enabled == false then
+            out[i] = "-"
+        else
+            out[i] = box:GetChecked() and "x" or "o"
+        end
+    end
+    return table.concat(out)
+end
+
+-- A click on row i's checkbox (also on a greyed one: the AddOn must refuse it itself)
+local function Tick(env, i)
+    local box = Box(env, i)
+    box.scripts.OnClick(box)
+end
+
+-- Take a mail out by hand (Shift+click): it leaves the inbox, which updates
+local function TakeByHand(env, index)
+    table.remove(env.mails, index)
+    env.FireEvent("MAIL_INBOX_UPDATE")
+end
+
+-- Mails "M1" to "Mn" with i silver each
+local function Numbered(count)
+    local mails = {}
+    for i = 1, count do mails[i] = Mail({ subject = "M" .. i, money = i * 100 }) end
+    return mails
+end
+
+H.test("a checkbox on each row with a mail: greyed with the reason on COD, GM and empty mail; a tick selects", function()
+    local ns, env = Load({ mails = {
+        Mail({ subject = "Gold", money = 500 }),
+        Mail({ sender = "Tester", subject = "COD", cod = 9000, items = { [1] = { itemID = 2589 } } }),
+        Mail({ sender = "Game Master", subject = "Restored", money = 777, gm = true }),
+        Mail({ subject = "Items", items = { [2] = { itemID = 2589 } } }),
+        Mail({ sender = "Alt", subject = "Letter", text = true })
+    } })
+    H.eq(Boxes(env), "o--o-..", "the boxes")
+    Box(env, 2).scripts.OnEnter(Box(env, 2))
+    H.eq(table.concat(env.GameTooltip.lines, " / "), "Collect selected / COD mail cannot be selected: open it to pay.",
+        "why a COD mail cannot be selected")
+    Box(env, 5).scripts.OnEnter(Box(env, 5))
+    H.eq(env.GameTooltip.lines[2], "Nothing to take from this mail.", "a letter")
+    Tick(env, 1)
+    Tick(env, 2)
+    Tick(env, 3)
+    H.eq(Boxes(env), "x--o-..", "only the gold selected")
+    H.eq(ns.SelectedCount(), 1, "one")
+    H.eq(MenuTexts(env):match("Collect selected.*Clear selection"), "Collect selected (1) | Clear selection", "the menu")
+    Tick(env, 1)
+    H.eq(Boxes(env), "o--o-..", "unselected again")
+end)
+
+H.test("the selection follows its mails across pages and when a mail above leaves; Collect selected takes only them",
+    function()
+    local ns, env, seen = Load({ mails = Numbered(10) })
+    H.eq(Boxes(env), "ooooooo", "page 1")
+    Tick(env, 2)
+    env.TurnPage(2)
+    H.eq(Boxes(env), "ooo....", "page 2: M8 to M10")
+    Tick(env, 2)
+    H.eq(Boxes(env), "oxo....", "M9 selected")
+    env.TurnPage(1)
+    H.eq(Boxes(env), "oxooooo", "back on page 1: M2 still selected")
+    -- M1 taken by hand: every mail moves up one
+    TakeByHand(env, 1)
+    H.eq(Boxes(env), "xoooooo", "M2 now on row 1")
+    env.TurnPage(2)
+    H.eq(Boxes(env), "xo.....", "M9 now on row 1 of page 2")
+    H.eq(ns.SelectedCount(), 2, "both")
+    env.TurnPage(1)
+    MenuClick(env, "Collect selected (2)")
+    H.eq(ns.RunMode(), "selected", "running")
+    H.eq(Boxes(env), ".......", "no boxes while it runs")
+    Run(ns, env)
+    H.same(TakeTexts(seen), { "M2 money", "M9 money" }, "exactly the selected mails")
+    H.eq(#seen.violations, 0, "violations")
+    H.same(Summaries(env), { "[FEM] Collected 11s from 2 selected mails." }, "chat")
+    H.eq(ns.SelectedCount(), 0, "the emptied mails left the selection")
+    H.eq(Boxes(env), "ooooooo", "the boxes back")
+    -- every take right after a read of its own index's header
+    for index, entry in ipairs(seen.log) do
+        if entry[1] == "take" then
+            H.eq(seen.log[index - 1][1] .. seen.log[index - 1][2], "header" .. entry[2], "a header read before the take")
+        end
+    end
+end)
+
+H.test("Collect selected takes the money, then the items slot 16 down; the free slots rule applies, the kinds do not",
+    function()
+    local ns, env, seen = Load({ free = 2, mails = {
+        Mail({ subject = "Auction expired: Wool Cloth", money = 100, items = { [1] = { itemID = 2592 },
+            [3] = { itemID = 4306 } } }),
+        Mail({ sender = "Alt", subject = "Not selected", money = 500, items = { [1] = { itemID = 4338 } } })
+    } })
+    ns.SetKind("expired", false)
+    ns.SetKeep(1)
+    Tick(env, 1)
+    Slash(env, "selected")
+    Run(ns, env)
+    H.same(TakeTexts(seen), { "Auction expired: Wool Cloth money", "Auction expired: Wool Cloth item 3" }, "the takes")
+    H.same(Summaries(env), { "[FEM] Collected 1s and 1 item from 1 selected mail, stopped with 1 bag slot free: 1 item "
+        .. "in 1 selected mail is left, it fits into no stack you carry." }, "chat")
+    H.eq(Boxes(env), "xo.....", "the mail stays selected with what is left")
+    H.eq(env.mails[2].money, 500, "nothing taken from the mail not selected")
+end)
+
+H.test("a selected mail that changed before its step is skipped: nothing is taken from it", function()
+    local ns, env, seen = Load({ mails = Numbered(3) })
+    Tick(env, 1)
+    Tick(env, 2)
+    ns.Start("selected")
+    -- M1 taken and answered; before the next step M2's money changes (another take of its money)
+    Run(ns, env, 0.2, true)
+    H.eq(#seen.takes, 1, "M1 taken")
+    env.mails[1].money = 50
+    Run(ns, env)
+    H.same(TakeTexts(seen), { "M1 money" }, "M2 skipped")
+    H.same(Summaries(env), { "[FEM] Collected 1s from 1 selected mail." }, "chat")
+    H.eq(ns.SelectedCount(), 0, "M2 left the selection")
+end)
+
+H.test("the selection is cleared when the mailbox closes, by /fem clear and Clear selection; none selected says so",
+    function()
+    local ns, env, seen = Load({ mails = Numbered(3) })
+    Slash(env, "selected")
+    H.eq(#Printed(env, "Failed to collect mail. No mail is selected: tick the box on a mail's row in the inbox first"), 1,
+        "nothing selected")
+    H.eq(ns.IsRunning(), false, "no run")
+    Tick(env, 1)
+    Tick(env, 3)
+    env.MailFrame.shown, env.InboxFrame.shown = false, false
+    env.FireEvent("MAIL_CLOSED")
+    env.MailFrame.shown, env.InboxFrame.shown = true, true
+    env.InboxFrame:Update()
+    H.eq(Boxes(env), "ooo....", "cleared at MAIL_CLOSED")
+    Tick(env, 2)
+    env.printed = {}
+    Slash(env, "clear")
+    H.eq(#Printed(env, "[FEM] Selection cleared (1 mail)"), 1, "/fem clear")
+    Slash(env, "clear")
+    H.eq(#Printed(env, "[FEM] No mail is selected"), 1, "nothing to clear")
+    Tick(env, 2)
+    MenuClick(env, "Clear selection")
+    H.eq(Boxes(env), "ooo....", "Clear selection")
+    H.eq(#seen.takes, 0, "nothing taken")
+end)
+
+H.test("the checkboxes hide with the AddOn off; /fem debug lists the selection", function()
+    local ns, env = Load({ mails = Numbered(2) })
+    Tick(env, 2)
+    Slash(env, "off")
+    H.eq(Boxes(env), ".......", "off")
+    Slash(env, "on")
+    H.eq(Boxes(env), "ox.....", "on again, the selection kept")
+    env.printed = {}
+    Slash(env, "debug")
+    H.eq(#Printed(env, "selection: 1 mail"), 1, "the count")
+    H.eq(#Printed(env, "1. Auction House | M2 | money 2s | 0 items | 29 days left | mail 2"), 1, "the entry")
 end)
