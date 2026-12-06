@@ -6,11 +6,15 @@ local L = ns.L
 
 local CreateFrame = CreateFrame
 local tonumber = tonumber
+local ipairs = ipairs
 local string_format = string.format
 
 local PARENT_CATEGORY_NAME = "Jim's Forever AddOns"
 local PARENT_PANEL_NAME = "JimsForeverAddOnsSettingsPanel"
 local SLIDER_WIDTH = 200
+-- The kinds of mail: two columns of checkboxes, this far apart
+local KIND_COLUMN_WIDTH = 200
+local KIND_ROW_HEIGHT = 24
 
 local panel
 local category
@@ -206,8 +210,16 @@ local function RefreshSettingsPanel()
     local db = ns.GetDB()
     local enabled = db.enabled
     controls.enabled:SetChecked(enabled)
-    controls.hint:SetChecked(db.hint)
-    SetControlEnabled(controls.hint, enabled)
+    for _, key in ipairs({ "stacks", "refresh", "hint" }) do
+        controls[key]:SetChecked(db[key])
+        SetControlEnabled(controls[key], enabled)
+    end
+    for _, kind in ipairs(ns.KINDS) do
+        local checkbox = controls.kinds[kind]
+        checkbox:SetChecked(ns.IsKindOn(kind))
+        SetControlEnabled(checkbox, enabled)
+    end
+    controls.kindsHeader:SetFontObject(enabled and "GameFontNormal" or "GameFontDisable")
     controls.keep:SetValue(db.keepFree)
     if not controls.keep.input:HasFocus() then
         SetInputNumber(controls.keep.input, db.keepFree)
@@ -250,13 +262,41 @@ local function RegisterSettingsPanel()
     controls.enabled = CreateCheckbox("ForeverEnhancedMailboxSettingsEnabled", 14, -76, L.SETTINGS_ENABLE, false,
         ns.SetAddonEnabled)
     controls.keep = CreateKeepSetting(-112)
-    controls.hint = CreateCheckbox("ForeverEnhancedMailboxSettingsHint", 32, -176, L.SETTINGS_HINT, true,
-        function(value)
-            ns.SetOption("hint", value)
-        end)
+    -- the boolean options under it (FRV-349, FRV-350)
+    local options = {
+        { key = "stacks", name = "Stacks", label = L.SETTINGS_STACKS, y = -176 },
+        { key = "refresh", name = "Refresh", label = L.SETTINGS_REFRESH, y = -200 },
+        { key = "hint", name = "Hint", label = L.SETTINGS_HINT, y = -224 }
+    }
+    for _, option in ipairs(options) do
+        controls[option.key] = CreateCheckbox("ForeverEnhancedMailboxSettings" .. option.name, 32, option.y,
+            option.label, true, function(value)
+                ns.SetOption(option.key, value)
+            end)
+    end
+
+    -- the kinds of mail Collect gold and Collect items take from (FRV-348), in two columns
+    local kindsHeader = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    kindsHeader:SetPoint("TOPLEFT", panel, "TOPLEFT", 36, -258)
+    kindsHeader:SetText(L.SETTINGS_KINDS)
+    controls.kindsHeader = kindsHeader
+    controls.kinds = {}
+    for index, kind in ipairs(ns.KINDS) do
+        local column = (index - 1) % 2
+        local row = math.floor((index - 1) / 2)
+        controls.kinds[kind] = CreateCheckbox("ForeverEnhancedMailboxSettingsKind" .. index,
+            32 + column * KIND_COLUMN_WIDTH, -278 - row * KIND_ROW_HEIGHT, ns.KindLabel(kind), true, function(value)
+                ns.SetKind(kind, value)
+            end)
+    end
+    local kindsNote = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    kindsNote:SetPoint("TOPLEFT", panel, "TOPLEFT", 38, -278 - 3 * KIND_ROW_HEIGHT - 4)
+    kindsNote:SetWidth(540)
+    kindsNote:SetJustifyH("LEFT")
+    kindsNote:SetText(L.SETTINGS_KINDS_NOTE)
 
     local note = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-    note:SetPoint("TOPLEFT", panel, "TOPLEFT", 18, -216)
+    note:SetPoint("TOPLEFT", panel, "TOPLEFT", 18, -394)
     note:SetWidth(560)
     note:SetJustifyH("LEFT")
     note:SetText(L.SETTINGS_NOTE)
