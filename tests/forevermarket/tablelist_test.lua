@@ -111,7 +111,8 @@ H.test("list: a row frame let go ends the Amount input being typed in without ap
     local applied = 0
     FM.SetPickAmount = function() applied = applied + 1 return true end
     FM.AmountShown = function() return 20, "plan" end
-    local pick = { key = "700" }
+    -- an editable pick: "1" against the shown 20 is a number to set, so only restore keeps it from being applied
+    local pick = { key = "700", amountEdit = true }
     local amount = { editing = true, key = "700", pick = pick, text = "1", cleared = 0 }
     function amount:GetText() return self.text end
     function amount:SetText(text) self.text = text end
