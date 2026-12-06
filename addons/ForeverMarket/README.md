@@ -3450,9 +3450,10 @@ per purchase.
   units not more than the item still has to buy, and it fits the budget and your gold; else it is cancelled. One
   purchase at a time, a hit is used once.
   * A quote under what the hit's units cost (1.102, FRV-373): until 1.101 always cancelled as another purchase's
-    quote. On 2026-12-06 the server quoted 38 units of an item at 14s 82c (39c each), under the offers its searches
-    showed, on every wheel step, and Blizzard's buy window then bought them at that price: the server sold units the
-    searches never showed. Now the first such quote of an item is cancelled and remembered ("the server's price (38
+    quote. On 2026-12-06 it cancelled every wheel step's quote of an item as under the offers its searches showed
+    (49c the cheapest), while another AH window (most likely Blizzard's buy page) bought 38 of it for 14s 82c (39c
+    each) moments later, as its "Auction won" mail confirms: the server sold units the searches never showed. Now the
+    first such quote of an item is cancelled and remembered ("the server's price (38
     for 14s 82c) is under the offers shown (18s 62c). If it stays, the next wheel step buys at the server's
     price."); the item's next
     quote within 60 s that is under them again is the server's real price and is confirmed at its own total (the
