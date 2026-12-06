@@ -721,6 +721,106 @@ local function RecipeSpecOf(r, recipeName, routes, patternKey)
     return SPEC_RECIPES[tonumber(r.id) or -1]
 end
 
+---------------------------------------------------------------- crafting stations (FRV-362)
+-- A crafting station is one of Forever's camp objects a recipe needs nearby (Sewing Machine, Tanning Rack, Iron Oven,
+-- ...): an item you place, made by a recipe its Blueprint teaches, that asks for a skill to be placed ("Requires
+-- Leatherworking (300)") and is sold on the AH too. ForeverArtisan names it among a recipe's tools and lists it as a
+-- recipe of its profession in the group "Camping" (FM.BuildSources: craft.stations). A tool without such a recipe (an
+-- Enchanting rod, the Black Forge) is no station: Picks keeps its plain check for it (trade/Picks.lua Tools).
+
+-- The Blueprints among the items the AddOn knows by name (R.names): "Sewing Machine" -> the key of "Blueprint: Sewing
+-- Machine"; read again for each new FM.sources
+local blueprintKeys, blueprintsFor
+local function BlueprintKey(name)
+    local built = FM.sources and FM.sources.built or true
+    if blueprintsFor ~= built then
+        blueprintKeys, blueprintsFor = {}, built
+        for key, n in pairs(FM.R().names or {}) do
+            local station = type(n) == "string" and string_match(n, "^Blueprint: (.+)$")
+            if station then blueprintKeys[station] = key end
+        end
+    end
+    return blueprintKeys[name]
+end
+
+-- The skill a station asks for to be placed: its own tooltip line ("Requires Leatherworking (300)", the client's
+-- ITEM_MIN_SKILL, read as PatternReq reads a pattern's), else the skill its Blueprint asks for in the client's data
+-- (FM.PatternSkill; the Sewing Machine and its Blueprint both ask for Leatherworking 300). ForeverArtisan's recipe of
+-- the station names its item and profession, not this skill. nil while neither is known: the item is asked for, a
+-- later pass knows it
+function FM.StationSkill(s)
+    local req = PatternReq(s.key, s.prof)
+    if req then return req end
+    local blueprint = BlueprintKey(s.name)
+    return blueprint and FM.PatternSkill and FM.PatternSkill(blueprint, s.prof) or nil
+end
+
+-- "a Sewing Machine", "an Iron Oven"
+function FM.StationName(name)
+    name = tostring(name or "?")
+    return (string_find(name, "^[AEIOUaeiou]") and "an " or "a ") .. name
+end
+
+-- Where you stand with each station a craft needs: { name, key, prof, learned, held, req, skill, gap, have }. held:
+-- its units in your bags, bank and mail, one more when the plan buys one before (bought[name], Picks); req: the skill
+-- it asks for to be placed (nil: not known yet, no shortfall then); skill: yours in its profession (the craft's
+-- character's); gap: the points you miss. have: you learned its Blueprint (its recipe is among your learned ones), or
+-- you hold one and your skill reaches what it asks for
+function FM.CraftStations(craft, bought)
+    local out = {}
+    for _, s in ipairs(type(craft) == "table" and type(craft.stations) == "table" and craft.stations or {}) do
+        local held = (FM.Owned and FM.Owned(s.key) or 0) + (FM.InMail and FM.InMail(s.key) or 0)
+        if bought and bought[s.name] then held = held + 1 end
+        local req = FM.StationSkill(s)
+        local skill = tonumber(s.skill) or 0
+        local gap = req and math.max(0, req - skill) or 0
+        out[#out + 1] = { name = s.name, key = s.key, prof = s.prof, learned = s.learned, held = held, req = req,
+            skill = skill, gap = gap, have = (s.learned or (held > 0 and gap == 0)) and true or false }
+    end
+    return out
+end
+
+-- The skill a station misses, after its line: " It needs Leatherworking 300 to be placed, you have 297." ("" for none)
+function FM.StationShortText(s)
+    if not (type(s) == "table" and s.req and (s.gap or 0) > 0) then return "" end
+    return string.format(" It needs %s %d to be placed, you have %d.", s.prof or "?", s.req, s.skill or 0)
+end
+
+-- Whether a recipe's crafting stations let it count on Picks and Craft (FRV-362), by the tab's filters: "Include not
+-- learned crafting stations" (stations) and under it "Over skill level" (stationOverSkill) with its cap. Every station
+-- must pass: one you have does; one you lack only while Include not learned crafting stations is checked, and one that
+-- asks for more skill than yours only within Over skill level's cap. Returns true, nil and the first station over your
+-- skill that passed (Picks: information only, as "Level for"), or false and why: "needs a Sewing Machine you do not
+-- have (Include not learned crafting stations)", "needs a Sewing Machine (Leatherworking 300, you have 297; Over skill
+-- level for crafting stations is off)"
+function FM.StationsPass(craft, filters, bought)
+    filters = type(filters) == "table" and filters or {}
+    local over
+    for _, s in ipairs(FM.CraftStations(craft, bought)) do
+        if not s.have then
+            local name = FM.StationName(s.name)
+            if s.gap > 0 then
+                local cap = tonumber(filters.stationOverSkillCap) or 0
+                local limit
+                if not filters.stations then
+                    limit = "Include not learned crafting stations is off"
+                elseif not filters.stationOverSkill then
+                    limit = "Over skill level for crafting stations is off"
+                elseif s.gap > cap then
+                    limit = string.format("Over skill level cap for crafting stations is %d", cap)
+                end
+                if limit then
+                    return false, string.format("needs %s (%s %d, you have %d; %s)", name, s.prof or "?", s.req, s.skill, limit)
+                end
+                over = over or s
+            elseif not filters.stations then
+                return false, string.format("needs %s you do not have (Include not learned crafting stations)", name)
+            end
+        end
+    end
+    return true, nil, over
+end
+
 -- The character's specialization as read last ("" none; nil before the first reading); ReadSpec returns it (nil for
 -- none) and whether it changed since the reading before
 local specRead
@@ -1099,6 +1199,27 @@ function FM.BuildSources()
     local sold = type(qdb) == "table" and qdb or {}
     local index -- item names to keys, made when a pattern's lines are read
 
+    -- the crafting stations of each character (FRV-362): ForeverArtisan lists a station as a recipe of its profession in
+    -- the group "Camping", learned or not: [char key][name] = { name, key, prof, learned, skill }, learned when its
+    -- window or this session's NEW_RECIPE_LEARNED says so too (a learned one wins over another profession's)
+    local stationsOf = {}
+    for _, entry in ipairs(charRecipes) do
+        local c, data = entry.c, entry.data
+        local own = stationsOf[c.key] or {}
+        stationsOf[c.key] = own
+        local windowKnown = WindowRecipes(false, not c.current and c.key or nil) or {}
+        for recipeName, r in pairs(data.recipes) do
+            if type(r) == "table" and r.group == "Camping" and r.itemId then
+                local name = type(r.name) == "string" and r.name or recipeName
+                local learned = (r.learned or windowKnown[name] or (c.current and learnedNow[name])) and true or false
+                if not own[name] or (learned and not own[name].learned) then
+                    own[name] = { name = name, key = tostring(r.itemId), prof = entry.prof.name, learned = learned,
+                        skill = tonumber(data.skill) or 0 }
+                end
+            end
+        end
+    end
+
     -- each character's crafts on their own: [key] = { crafts, byKey, laterList, laterByKey }
     local perChar = {}
     for _, entry in ipairs(charRecipes) do
@@ -1170,12 +1291,18 @@ function FM.BuildSources()
                         end
                     end
                     if #reagents > 0 then
-                        local tools = {}
+                        -- its tools by name, and of them the crafting stations of the character (FRV-362)
+                        local tools, stations = {}, {}
                         for _, tool in ipairs(List(r.tools)) do
-                            if type(tool) == "table" and type(tool.name) == "string" then tools[#tools + 1] = tool.name end
+                            if type(tool) == "table" and type(tool.name) == "string" then
+                                tools[#tools + 1] = tool.name
+                                local station = stationsOf[c.key] and stationsOf[c.key][tool.name]
+                                if station then stations[#stations + 1] = station end
+                            end
                         end
                         local craft = {
                             key = product, recipe = r.name or recipeName, prof = prof.short, profName = prof.name, tools = tools,
+                            stations = stations[1] and stations or nil,
                             makes = (type(r.makes) == "number" and r.makes > 0) and r.makes or 1,
                             -- color and scanSkill: the color the profession window showed and at which skill (FRV-291)
                             learned = learned, color = r.color, scanSkill = r.scanSkill, grayAt = r.grayAt, learn = learn,

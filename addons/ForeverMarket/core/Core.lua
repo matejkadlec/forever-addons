@@ -732,6 +732,10 @@ FM.FILTER_DEFAULTS = {
     overRep = false,      -- Over reputation level (Picks, Craft; FRV-325): also recipes whose every way to learn them
                           -- asks for a standing you do not have; unchecked by default
     learnOverRep = true,  -- Over reputation level (Learn, FRV-325): the same, checked by default
+    stations = false,     -- Include not learned crafting stations (Picks, Craft; FRV-362): also recipes that need a
+                          -- station you do not have (trade/Sources.lua FM.StationsPass); unchecked by default
+    stationOverSkill = false, -- its Over skill level: also a station that asks for more skill than yours...
+    stationOverSkillCap = 5,  -- ...up to this many points more
     noCraft = false,      -- Exclude crafting (Picks, FRV-209): no Craft and sell, Craft and wait or recipe to learn
     noVendor = false,     -- Exclude vendor flips (Picks; the Flip tab's Vendor flip rows since 1.89, FRV-327)
     noFlip = false,       -- Exclude AH flips (Picks, FRV-209; the Flip tab's Underpriced, Buy-out and Dip rows, FRV-327)
@@ -759,6 +763,8 @@ FM.FILTER_TABS = {
     learn = { picks = true, latest = true },
     overLevel = ALL_TABS, overLevelCap = ALL_TABS, overSkill = ALL_TABS, overSkillCap = ALL_TABS,
     overRep = { picks = true, latest = true }, learnOverRep = { learn = true }, -- FRV-325: Learn's own default
+    stations = { picks = true, latest = true }, stationOverSkill = { picks = true, latest = true }, -- FRV-362
+    stationOverSkillCap = { picks = true, latest = true },
     noCraft = { picks = true }, noVendor = { picks = true, flips = true }, noFlip = { picks = true, flips = true },
     noDip = { picks = true, flips = true },
     noListed = { picks = true }, listedCount = { picks = true }, listedValue = { picks = true },
@@ -771,7 +777,7 @@ FM.FILTER_TABS = {
 -- Whole numbers within each box's range: the caps from 0, the thresholds from 1 (0 or empty becomes 1); Skill up's
 -- choice 0 to 3; Farm's Mob level 0 to 99 (0 or empty follows your level)
 local FILTER_RANGE = {
-    overLevelCap = { 0, 99 }, overSkillCap = { 0, 999 }, listedCount = { 1, 999 }, listedValue = { 1, 999 * 10000 + 9999 },
+    overLevelCap = { 0, 99 }, overSkillCap = { 0, 999 }, stationOverSkillCap = { 0, 999 }, listedCount = { 1, 999 }, listedValue = { 1, 999 * 10000 + 9999 },
     skillUp = { 0, 3 }, -- a dropdown's choice (Gray to Orange), FRV-291
     farmMinLevel = { 0, 99 }, farmMaxLevel = { 0, 99 },
 }
