@@ -71,7 +71,7 @@ Not seen in game yet:
 - Which signals the live client gives for a take (`MAIL_SUCCESS`, `MAIL_FAILED`, the inbox update, `GetMoney`).
 - Which emptied mails the server removes, and how many mails a list holds.
 - The kinds (1.1.0): the outbid subject (`AUCTION_OUTBID_MAIL_SUBJECT`) and the sold and won subjects, used when a mail has no invoice type; the invoice types and the expired and cancelled subjects are what ForeverMarket's mail log reads in game.
-- The stacks (1.1.0): whether the server puts a taken item onto a stack you carry when the bags are full (the safety net stops the rule when it does not).
+- The stacks (1.1.0): whether the server puts a taken item onto a stack you carry when the bags are full. With Keep free bag slots above 0 the safety net stops the rule when it does not; at full bags (Keep free bag slots 0) the net cannot fire (`run.limitFree` is 0), and a top-up the server refuses shows as an item that could not be taken (`MAIL_FAILED`) or a mail passed over after two tries.
 - The next list (1.1.0): how long `CanCheckInbox()` makes the wait, whether Blizzard's inbox brings the next list by itself within it, and that a `CheckInbox()` from an AddOn's `OnUpdate` is allowed.
 
 ## Not in this version (FRV-179)
