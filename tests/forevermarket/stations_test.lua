@@ -365,10 +365,15 @@ H.test("crafting stations: Picks keeps units of it you hold as a Stock pick, a h
     local pick, out = Plan(FM, env, Station("Sewing Machine", SEWING, false, 297))
     H.eq(pick and pick.kind, "stock", "your units are listed: nothing is made")
     H.eq(out.pickWhy["811"], nil, "it is a pick")
-    held["811"] = nil
-    held[SEWING] = 1
+    -- the options on (review round 1): the station over your skill still leaves your units a Stock pick, never only
+    -- the information row that would hide them
     local F = FM.FilterSet("picks")
     F.stations, F.stationOverSkill = true, true
+    pick, out = Plan(FM, env, Station("Sewing Machine", SEWING, false, 297))
+    H.eq(pick and pick.kind, "stock", "the options on: your units are still listed")
+    H.eq(out.pickWhy["811"], nil, "the options on: it is a pick")
+    held["811"] = nil
+    held[SEWING] = 1
     pick = Plan(FM, env, Station("Sewing Machine", SEWING, false, 297))
     H.eq(pick and pick.kind, "level", "information only")
     H.eq(StationLine(pick), "Needs a Sewing Machine: you hold one. It needs Leatherworking 300 to be placed, you have 297.",

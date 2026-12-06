@@ -477,7 +477,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   `UPDATE_FACTION`, at most once every 10 s; a gain inside the same standing changes nothing) makes an automatic pass,
   like a skill-up: reaching Honored brings the recipe back without a `/reload`, a held plan stays held. Not yet
   verified in game
-* **Crafting stations** (1.99.7, FRV-362, trade/Sources.lua `FM.CraftStations`, `FM.StationsPass`): the Forever camp
+* **Crafting stations** (1.99.8, FRV-362, trade/Sources.lua `FM.CraftStations`, `FM.StationsPass`): the Forever camp
   objects a recipe needs nearby (Sewing Machine, Tanning Rack, Iron Oven, Loom, Spinning Wheel, ...) are items made
   from a Blueprint you learn, "Requires Leatherworking (300)" to place, and sold on the AH. A tool of a recipe is a
   station when ForeverArtisan lists a recipe of that name under "Camping" in the profession's window (Enchanting's
@@ -490,7 +490,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   it, and Picks buys the station into the plan (or plans it with less confidence when none is on the AH); a station
   that needs more skill than yours counts only with "Over skill level" under it and the gap within its cap (5), and
   on Picks such a recipe is "Level for" information, no gold planned ("needs Leatherworking 300 for a Sewing Machine
-  (you have 297)"). A recipe that needs several stations: each must pass. The reason of a recipe left out names the
+  (you have 297)"). Units of it you already hold stay a Stock pick either way: listing them needs no station. A recipe that needs several stations: each must pass. The reason of a recipe left out names the
   station: "needs a Sewing Machine (Leatherworking 300, you have 297; Over skill level for crafting stations is
   off)", "needs a Sewing Machine you do not have (Include not learned crafting stations)". The pick tooltip's "Needs
   a Sewing Machine: you have none, one is in the plan (4g 69s)." is red, with "It needs Leatherworking 300 to be
@@ -906,7 +906,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
         does not plan them (the reason names the standing) and Craft and Learn do not list them. Two keys,
         `overRep` (Picks, Craft) and `learnOverRep` (Learn), as their defaults differ; a set saved before gets them
         at their defaults
-    * **Include not learned crafting stations** [ ] (Picks, Craft, 1.99.7, FRV-362; `stations`): also recipes that
+    * **Include not learned crafting stations** [ ] (Picks, Craft, 1.99.8, FRV-362; `stations`): also recipes that
       need a crafting station you do not have (Crafting stations above); unchecked, Picks does not plan them (the
       reason names the station) and Craft does not list them
       * **Over skill level** [ ] (`stationOverSkill`): also a station that needs more skill than yours to place, up to
@@ -1610,7 +1610,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     from older records (confidence 50%).
   * Learn picks need a known price and an exact skill requirement (trainer, vendor, pattern tooltip), the
     price is in the plan and must pay back within 3 days of sales. Missing tools (Tanning Rack) are bought into
-    the plan; a crafting station only with "Include not learned crafting stations" checked (1.99.7, FRV-362,
+    the plan; a crafting station only with "Include not learned crafting stations" checked (1.99.8, FRV-362,
     Crafting stations above). Underpriced flips skip falling prices and floods (listed over 2x the 3 day average; a Dip has its own
     rule for both, and a Buy-out passed the Dip's), an item vendors sell is never a Flip pick (1.63, FRV-233, see Flip
     below), and a flip row whose prices are old (1.73, FRV-135: 15 minutes for Underpriced and a Buy-out, an hour for

@@ -2748,6 +2748,10 @@ local function Candidates(out, why)
         -- over your skill that they let count
         local stationsOk, stationWhy, stationOver = true, nil, nil
         if FM.StationsPass then stationsOk, stationWhy, stationOver = FM.StationsPass(row.craft, P.filters) end
+        -- units you hold of a recipe whose station is over your skill stay a Stock pick, as with the options off (review
+        -- round 1): listing them needs no station; the reason names the skill the station asks for
+        local overStock = stationOver and HeldOf(row.key) > 0 and string_format("needs %s %d for %s (you have %d)",
+            stationOver.prof or "?", stationOver.req or 0, FM.StationName(stationOver.name), stationOver.skill or 0) or nil
         if FM.IsExcluded(row.key) then
             why[row.key] = "excluded"
         elseif RarityOut(row.key) then
@@ -2793,8 +2797,12 @@ local function Candidates(out, why)
             end
         elseif row.learned and stationOver then
             -- a station that asks for more skill than yours, within the cap (FRV-362): information only, as a recipe to
-            -- level for; no gold of the plan
-            list[#list + 1] = { kind = "level", row = row, learnCost = 0, station = stationOver }
+            -- level for; no gold of the plan (units of it you hold: their Stock pick)
+            if overStock then
+                list[#list + 1] = { kind = "craft", row = row, stockOnly = true, stockWhy = overStock }
+            else
+                list[#list + 1] = { kind = "level", row = row, learnCost = 0, station = stationOver }
+            end
         elseif row.learned then
             -- too little now, but listed later at 95% of its usual price it would earn: only a wait can make it a pick
             list[#list + 1] = { kind = "craft", row = row, dipOnly = TooLittle(row) or nil }
@@ -2802,7 +2810,9 @@ local function Candidates(out, why)
             why[row.key] = "recipes to learn are off (Include not learned recipes)"
         else
             local l, notWhy = Learnable(row)
-            if l then
+            if l and overStock then
+                list[#list + 1] = { kind = "craft", row = row, stockOnly = true, stockWhy = overStock }
+            elseif l then
                 -- a station over your skill (FRV-362) makes a recipe you could learn now information only too
                 list[#list + 1] = { kind = stationOver and "level" or l.kind, row = row, learnCost = l.price, req = l.req,
                     skill = l.skill, level = l.level, charLevel = l.charLevel,
