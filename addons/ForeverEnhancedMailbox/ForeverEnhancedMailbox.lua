@@ -2,10 +2,12 @@ local addonName, ns = ...
 
 -- ForeverEnhancedMailbox: more ways to collect mail from the default inbox. A small arrow on Open All
 -- (MailButton.lua) opens a menu with "Collect gold" (the money of every mail) and "Collect items" (every item, while
--- the free bag slots stay above "Keep free bag slots"); both leave COD mail and mail from a GM alone and never
--- delete or return a mail. This file holds the messages, the saved settings, the inbox as the collection reads it,
--- the collection itself (one take per step from OnUpdate, like Blizzard's Open All), the events and the slash
--- commands. Core.lua holds the pure logic it uses.
+-- the free bag slots stay above "Keep free bag slots", and at that limit what tops up a stack you carry), both only
+-- from the kinds of mail switched on (AH sold, won, expired, cancelled, outbid, other mail); both leave COD mail and
+-- mail from a GM alone, never delete or return a mail, and wait for the next inbox list when the server holds more.
+-- This file holds the messages, the saved settings, the inbox as the collection reads it, the collection itself (one
+-- take per step from OnUpdate, like Blizzard's Open All), the events and the slash commands. Core.lua holds the pure
+-- logic it uses.
 
 local L = ns.L
 local COLOR = ns.COLOR
@@ -19,7 +21,10 @@ local tostring = tostring
 local select = select
 local string_format = string.format
 local string_lower = string.lower
+local string_upper = string.upper
 local table_concat = table.concat
+local table_sort = table.sort
+local math_max = math.max
 local strsplit = strsplit
 local strtrim = strtrim
 local CreateFrame = CreateFrame
@@ -36,6 +41,8 @@ local ANSWER_TIMEOUT = 10
 local MAX_REFUSED = 5
 -- Mails /fem debug lists
 local DEBUG_MAILS = 20
+-- Seconds between two looks at the inbox while a run waits for the next list (a MAIL_INBOX_UPDATE looks at once)
+local WAIT_POLL = 1
 
 ns.ADDON_PREFIX = ADDON_PREFIX
 ns.ADDON_FULL_NAME = ADDON_FULL_NAME
@@ -121,10 +128,19 @@ local DEFAULTS = {
     enabled = true,
     -- Collect items stops while this many bag slots are free (0: until the bags are full)
     keepFree = 0,
+    -- at that limit, still take an attachment that fits whole into one stack the bags hold (FRV-349)
+    stacks = true,
+    -- when the server holds more mail than the inbox shows, wait for the next list and go on (FRV-350)
+    refresh = true,
     -- the Shift+click line in an inbox row's tooltip
-    hint = true
+    hint = true,
+    -- the kinds of mail a collection takes from (FRV-348; Core.lua: ns.KINDS), all on
+    kinds = ns.CleanKinds(nil)
 }
 ns.DEFAULTS = DEFAULTS
+
+-- The boolean settings (every one but kinds and keepFree)
+local BOOLEANS = { "enabled", "stacks", "refresh", "hint" }
 
 local db
 
@@ -134,12 +150,13 @@ local function InitializeSavedData()
         ForeverEnhancedMailboxSettings = {}
     end
     db = ForeverEnhancedMailboxSettings
-    for _, key in ipairs({ "enabled", "hint" }) do
+    for _, key in ipairs(BOOLEANS) do
         if type(db[key]) ~= "boolean" then
             db[key] = DEFAULTS[key]
         end
     end
     db.keepFree = ns.CleanKeep(db.keepFree) or DEFAULTS.keepFree
+    db.kinds = ns.CleanKinds(db.kinds)
 end
 
 -- The saved settings (defaults before ADDON_LOADED, so early calls never fail)
@@ -156,11 +173,38 @@ end
 -- The inbox as the collection sees it (every value checked with issecretvalue before it is compared)
 --------------------------------------------------------------------------------
 
--- One mail of the inbox (Core.lua describes the fields); unsafe when a value the decisions need is secret or missing
+-- The subjects of AH mail as patterns (Core.lua: ns.PatternFromFormat), built at the first reading. Expired and
+-- cancelled are what ForeverMarket's mail log reads in game; outbid, and sold and won (read from the invoice first),
+-- are not yet verified in game
+local subjectPatterns
+local function SubjectPatterns()
+    if not subjectPatterns then
+        subjectPatterns = {
+            sold = ns.PatternFromFormat(AUCTION_SOLD_MAIL_SUBJECT),
+            won = ns.PatternFromFormat(AUCTION_WON_MAIL_SUBJECT),
+            expired = ns.PatternFromFormat(AUCTION_EXPIRED_MAIL_SUBJECT),
+            cancelled = ns.PatternFromFormat(AUCTION_REMOVED_MAIL_SUBJECT),
+            outbid = ns.PatternFromFormat(AUCTION_OUTBID_MAIL_SUBJECT)
+        }
+    end
+    return subjectPatterns
+end
+
+-- The invoice type of a mail ("seller", "seller_temp_invoice", "buyer"; nil for any other mail or a secret value)
+local function InvoiceType(index)
+    if not GetInboxInvoiceInfo then
+        return nil
+    end
+    return Str((GetInboxInvoiceInfo(index)))
+end
+
+-- One mail of the inbox (Core.lua describes the fields); unsafe when a value the decisions need is secret or missing;
+-- its kind from the invoice and the subject (a secret one: other mail)
 function ns.ReadMail(index)
     local _, _, sender, subject, money, cod, _, itemCount, _, _, _, _, isGM = GetInboxHeaderInfo(index)
     local mail = { index = index, sender = Str(sender), subject = Str(subject), money = 0, cod = 0, isGM = false,
         itemCount = 0, items = {}, slots = {} }
+    mail.kind = ns.KindOf(InvoiceType(index), mail.subject, SubjectPatterns())
     if IsSecret(sender) or IsSecret(subject) or IsSecret(money) or IsSecret(cod) or IsSecret(itemCount)
         or IsSecret(isGM) or Num(cod) == nil then
         mail.unsafe = true
@@ -223,6 +267,66 @@ function ns.FreeSlots()
     return free
 end
 
+-- The largest room of one stack per item ID in the bags FreeSlots counts, for the item IDs of wanted (a set): the
+-- most of that item one more attachment may bring without a new slot (FRV-349). A locked stack is passed over
+function ns.StackRoom(wanted)
+    local container, item = C_Container, C_Item
+    local room = {}
+    if not (container and container.GetContainerNumFreeSlots and container.GetContainerNumSlots
+        and container.GetContainerItemInfo and item and item.GetItemMaxStackSizeByID) then
+        return room
+    end
+    local maxStack = {}
+    for bag = BACKPACK_CONTAINER or 0, NUM_BAG_SLOTS or 4 do
+        local _, family = container.GetContainerNumFreeSlots(bag)
+        if Num(family) == 0 then
+            for slot = 1, Num(container.GetContainerNumSlots(bag)) or 0 do
+                local info = container.GetContainerItemInfo(bag, slot)
+                local itemID = type(info) == "table" and Num(info.itemID)
+                local count = itemID and Num(info.stackCount)
+                local locked = itemID and (IsSecret(info.isLocked) or info.isLocked == true)
+                if itemID and count and not locked and wanted[itemID] then
+                    if maxStack[itemID] == nil then
+                        maxStack[itemID] = Num(item.GetItemMaxStackSizeByID(itemID)) or 0
+                    end
+                    local free = maxStack[itemID] - count
+                    if free > (room[itemID] or 0) then
+                        room[itemID] = free
+                    end
+                end
+            end
+        end
+    end
+    return room
+end
+
+-- The item IDs of the attachments the inbox shows (a set)
+local function InboxItemIDs(snapshot)
+    local ids = {}
+    for _, mail in ipairs(snapshot.mails) do
+        for _, attached in ipairs(mail.items) do
+            if attached.itemID then
+                ids[attached.itemID] = true
+            end
+        end
+    end
+    return ids
+end
+
+-- C_Mail.CanCheckInbox(): whether the game lets the inbox ask for a new list now, and the seconds until it does
+-- (nil for a secret or missing value)
+local function CanCheckInbox()
+    local api = C_Mail
+    if not (api and api.CanCheckInbox) then
+        return nil, nil
+    end
+    local canCheck, seconds = api.CanCheckInbox()
+    if IsSecret(canCheck) or type(canCheck) ~= "boolean" then
+        canCheck = nil
+    end
+    return canCheck, Num(seconds)
+end
+
 -- The inbox tab of a mailbox is on screen
 function ns.InboxOpen()
     return InboxFrame ~= nil and InboxFrame:IsVisible() == true
@@ -271,7 +375,8 @@ local STOP_TEXTS = {
     openAll = L.STOP_OPEN_ALL,
     blocked = L.STOP_BLOCKED,
     error = L.STOP_ERROR,
-    changed = L.STOP_CHANGED
+    changed = L.STOP_CHANGED,
+    refresh = L.STOP_REFRESH
 }
 
 -- True while a collection runs; its mode ("gold" or "items")
@@ -281,6 +386,21 @@ end
 
 function ns.RunMode()
     return run and run.mode
+end
+
+-- True while the running collection waits for the next inbox list
+function ns.IsWaiting()
+    return run ~= nil and run.waiting ~= nil
+end
+
+-- The stacks' room for the step a run of items takes at the bag limit (nil while the stack rule is off for it, or
+-- its safety net turned the rule off, or the bags are above the limit)
+local function RoomAtLimit(current, snapshot, free)
+    if current.mode ~= "items" or not current.stacks or current.netted or type(free) ~= "number"
+        or free > (current.keep or 0) then
+        return nil
+    end
+    return ns.StackRoom(InboxItemIDs(snapshot))
 end
 
 local OnUpdate
@@ -331,6 +451,11 @@ local function Finish(reason)
         end
         lastStep = last.text .. ": " .. (outcome or "no answer before the stop")
     end
+    -- at the bag limit: which of the items left would top up a stack, read once more (only with the inbox open)
+    local room
+    if reason == "bags" and open then
+        room = RoomAtLimit(current, snapshot, ns.FreeSlots())
+    end
     local line = ns.SummaryLine({
         mode = current.mode,
         gold = current.gold,
@@ -340,10 +465,14 @@ local function Finish(reason)
         reason = reason == "bags" and "bags" or (reason and STOP_TEXTS[reason] or nil),
         free = current.free,
         keep = current.keep,
-        left = ns.Waiting(snapshot, current.mode, current),
+        left = ns.Waiting(snapshot, current.mode, current, nil, room),
         shown = snapshot.shown,
         total = snapshot.total,
-        unanswered = unanswered
+        unanswered = unanswered,
+        stacked = current.stacked,
+        stacks = current.stacks,
+        netted = current.netted,
+        lists = current.lists
     })
     lastLine = line
     ns.Print(line)
@@ -365,8 +494,9 @@ local function StepText(step)
         return string_format("TakeInboxMoney(%d): %s from %s", step.index, ns.FormatMoney(step.mail.money),
             tostring(step.mail.sender))
     end
-    return string_format("TakeInboxItem(%d, %d): %s x%d from %s", step.index, step.slot,
-        tostring(step.item.name or step.item.itemID), step.item.count or 1, tostring(step.mail.sender))
+    return string_format("TakeInboxItem(%d, %d): %s x%d from %s%s", step.index, step.slot,
+        tostring(step.item.name or step.item.itemID), step.item.count or 1, tostring(step.mail.sender),
+        step.topUp and " (tops up a stack)" or "")
 end
 
 -- Make one take. COD (and a GM's mail) are read again from the header of this very index right before the call:
@@ -392,7 +522,7 @@ local function Take(step, shown)
         kind = step.action, index = step.index, slot = step.slot, key = step.key, money = mail.money,
         itemID = step.item and step.item.itemID, count = step.item and step.item.count,
         sender = mail.sender, subject = mail.subject, shown = shown, at = GetTime(), moneyBefore = Money(),
-        text = text
+        text = text, topUp = step.topUp
     }
     run.signals = {}
     run.nextAt = GetTime() + STEP_DELAY
@@ -411,6 +541,63 @@ local function Take(step, shown)
     end
 end
 
+-- Start waiting for the next inbox list (FRV-350): one chat line with the mails left on the server and the wait
+local function StartWait(snapshot, now)
+    local canCheck, seconds = CanCheckInbox()
+    local wait = ns.WaitSeconds(canCheck, seconds)
+    run.waiting = { start = now, seconds = wait, shown = snapshot.shown, checked = false, nextLook = now + WAIT_POLL }
+    run.pendingSince = nil
+    -- a new list moves the mails to other indexes: the next success counts as a new mail
+    run.lastMail = nil
+    lastStep = string_format("waiting %d s for the next inbox list (%d of %d mails shown)", wait, snapshot.shown,
+        snapshot.total)
+    ns.Print(ns.WaitLine(snapshot.total - snapshot.shown, wait, SLASH_COMMAND))
+    RefreshButton()
+end
+
+-- A look at the inbox while the run waits: go on with a new list, end, stop, or ask for the list once the wait is
+-- over (CheckInbox, only while the game allows it and once per wait). The 10 s answer stop does not count here
+local function WaitStep(now)
+    local wait = run.waiting
+    if not wait.updated and now < wait.nextLook then
+        return
+    end
+    wait.updated = false
+    wait.nextLook = now + WAIT_POLL
+    local snapshot = ns.ReadInbox()
+    run.snapshot = snapshot
+    local free
+    if run.mode == "items" then
+        free = ns.FreeSlots()
+        run.free = free
+    end
+    local step = ns.NextStep(snapshot, run.mode, run, free, run.keep, RoomAtLimit(run, snapshot, free))
+    local canCheck = CanCheckInbox()
+    local action = ns.WaitNext(wait, now, snapshot, step, canCheck)
+    if action == "resume" then
+        if snapshot.shown > wait.shown then
+            run.lists = run.lists + 1
+        end
+        -- "from 2 of 9 mails" counts the mails of the new list too
+        run.startMails = run.mails + ns.Waiting(snapshot, run.mode, run).mails
+        run.waiting = nil
+        run.nextAt = now
+        lastStep = string_format("a new inbox list: %d of %d mails shown", snapshot.shown, snapshot.total)
+        RefreshButton()
+    elseif action == "bags" then
+        Finish("bags")
+    elseif action == "end" then
+        Finish(nil)
+    elseif action == "timeout" then
+        Finish("refresh")
+    elseif action == "check" then
+        wait.checked = true
+        -- the global by name at the time of the call, as Blizzard's MailMixin:RefreshInbox calls it
+        local ok, err = pcall(_G.CheckInbox)
+        lastStep = "CheckInbox()" .. (ok and ", called" or (", failed: " .. tostring(err)))
+    end
+end
+
 -- One step: once the last take has its answer, read the inbox, count the answer, then take the next thing
 OnUpdate = function()
     if not run then
@@ -418,6 +605,10 @@ OnUpdate = function()
         return
     end
     local now = GetTime()
+    if run.waiting then
+        WaitStep(now)
+        return
+    end
     if now < run.nextAt then
         return
     end
@@ -433,24 +624,43 @@ OnUpdate = function()
     run.pendingSince = nil
     local snapshot = ns.ReadInbox()
     run.snapshot = snapshot
-    if last then
-        run.signals.moneyDelta = Money() - last.moneyBefore
-        local outcome = ns.Outcome(last, snapshot.mails[last.index], snapshot.shown, run.signals)
-        ns.RecordOutcome(run, last, outcome, snapshot.shown < last.shown, run.signals.failedItem)
-        lastStep = last.text .. ": " .. outcome
-        run.last = nil
-    end
     local free
     if run.mode == "items" then
         free = ns.FreeSlots()
         run.free = free
     end
-    local step = ns.NextStep(snapshot, run.mode, run, free, run.keep)
+    if last then
+        run.signals.moneyDelta = Money() - last.moneyBefore
+        local outcome = ns.Outcome(last, snapshot.mails[last.index], snapshot.shown, run.signals)
+        ns.RecordOutcome(run, last, outcome, snapshot.shown < last.shown, run.signals.failedItem)
+        if last.topUp and outcome == "success" then
+            run.stacked = run.stacked + 1
+        end
+        lastStep = last.text .. ": " .. outcome
+        run.last = nil
+    end
+    -- the stack rule's safety net: a take at the limit that used a slot after all (the free slots fell below what
+    -- they were at the first top-up) turns the rule off for the rest of the run
+    if run.limitFree and free and free < run.limitFree then
+        run.netted = true
+        run.stacked = math_max(0, run.stacked - (run.limitFree - free))
+        run.limitFree = nil
+    end
+    local step = ns.NextStep(snapshot, run.mode, run, free, run.keep, RoomAtLimit(run, snapshot, free))
     if step.action == "done" then
-        Finish(nil)
+        if ns.ShouldWait(snapshot, run.refresh) then
+            StartWait(snapshot, now)
+        else
+            Finish(nil)
+        end
     elseif step.action == "bags" then
         Finish("bags")
     else
+        if step.topUp then
+            run.limitFree = run.limitFree or free
+        else
+            run.limitFree = nil
+        end
         Take(step, snapshot.shown)
     end
 end
@@ -481,6 +691,10 @@ function ns.Start(mode)
         return
     end
     run = ns.NewRun(mode)
+    -- the settings as they are at the start hold for the whole run
+    run.kinds = ns.CleanKinds(db.kinds)
+    run.stacks = mode == "items" and db.stacks
+    run.refresh = db.refresh
     local snapshot = ns.ReadInbox()
     run.snapshot = snapshot
     run.startMails = ns.Waiting(snapshot, mode, run).mails
@@ -528,7 +742,28 @@ function ns.SetKeep(value)
     return true
 end
 
--- Change a boolean setting other than enabled ("hint")
+-- The name of a kind of mail as the player reads it ("AH sold", ..., "Other mail")
+function ns.KindLabel(kind)
+    return L["KIND_" .. string_upper(tostring(kind))] or tostring(kind)
+end
+
+-- A kind of mail switched on (the saved settings; defaults before they load)
+function ns.IsKindOn(kind)
+    local kinds = ns.GetDB().kinds
+    return type(kinds) ~= "table" or kinds[kind] ~= false
+end
+
+-- Switch a kind of mail on or off (Core.lua: ns.KINDS); false for an unknown kind
+function ns.SetKind(kind, on)
+    if not db or type(db.kinds) ~= "table" or type(db.kinds[kind]) ~= "boolean" then
+        return false
+    end
+    db.kinds[kind] = on and true or false
+    ns.ApplySettings()
+    return true
+end
+
+-- Change a boolean setting other than enabled ("hint", "stacks", "refresh")
 function ns.SetOption(key, value)
     if type(DEFAULTS[key]) ~= "boolean" or key == "enabled" then
         return
@@ -542,6 +777,8 @@ function ns.ResetToDefaults()
     for key, value in pairs(DEFAULTS) do
         db[key] = value
     end
+    -- the kinds get a table of their own (a switch must never change DEFAULTS)
+    db.kinds = ns.CleanKinds(nil)
     ns.ApplySettings()
     ns.Print(L.DEFAULTS_RESTORED)
 end
@@ -562,6 +799,7 @@ engine:RegisterEvent("MAIL_SHOW")
 engine:RegisterEvent("MAIL_CLOSED")
 engine:RegisterEvent("MAIL_SUCCESS")
 engine:RegisterEvent("MAIL_FAILED")
+engine:RegisterEvent("MAIL_INBOX_UPDATE")
 engine:RegisterEvent("PLAYER_LEAVING_WORLD")
 engine:RegisterEvent("ADDON_ACTION_BLOCKED")
 engine:RegisterEvent("ADDON_ACTION_FORBIDDEN")
@@ -591,6 +829,11 @@ engine:SetScript("OnEvent", function(self, event, ...)
             run.signals.failed = true
             run.signals.failedItem = Num((...))
         end
+    elseif event == "MAIL_INBOX_UPDATE" then
+        -- a waiting run looks at the inbox at its next frame (a new list may have come)
+        if run and run.waiting then
+            run.waiting.updated = true
+        end
     elseif event == "MAIL_CLOSED" then
         ns.Stop("closed")
     elseif event == "PLAYER_LEAVING_WORLD" then
@@ -619,6 +862,10 @@ local function PrintHelp()
         { " items", L.HELP_ITEMS },
         { " stop", L.HELP_STOP },
         { " keep <n>", L.HELP_KEEP },
+        { " stacks <on|off>", L.HELP_STACKS },
+        { " refresh <on|off>", L.HELP_REFRESH },
+        { " kinds", L.HELP_KINDS },
+        { " kind <kind> <on|off>", L.HELP_KIND },
         { " options", L.HELP_OPTIONS },
         { " debug", L.HELP_DEBUG },
         { " help", L.HELP_HELP }
@@ -636,9 +883,45 @@ local function MailText(mail)
     end
     local state = mail.unsafe and "secret, left alone" or (mail.isGM and "GM, left alone")
         or (mail.cod ~= 0 and ("COD " .. ns.FormatMoney(mail.cod) .. ", left alone")) or "usable"
-    return string_format("%d. %s | %s | money %s | %s | %s", mail.index, tostring(mail.sender),
+    return string_format("%d. %s | %s | money %s | %s | %s | %s%s", mail.index, tostring(mail.sender),
         tostring(mail.subject), ns.FormatMoney(mail.money), #items > 0 and table_concat(items, ", ") or "no items",
-        state)
+        state, ns.KindLabel(mail.kind), ns.IsKindOn(mail.kind) and "" or " (switched off)")
+end
+
+-- The kinds of mail with on / off, as one line (/fem debug)
+local function KindsText()
+    local parts = {}
+    for _, kind in ipairs(ns.KINDS) do
+        parts[#parts + 1] = ns.KindLabel(kind) .. " " .. (ns.IsKindOn(kind) and L.ON or L.OFF)
+    end
+    return table_concat(parts, ", ")
+end
+
+-- The room of one stack in the bags for each item the inbox shows ("none": no stack with room; /fem debug)
+local function RoomText(snapshot)
+    local names, ids = {}, {}
+    for _, mail in ipairs(snapshot.mails) do
+        for _, attached in ipairs(mail.items) do
+            if attached.itemID and not names[attached.itemID] then
+                names[attached.itemID] = tostring(attached.name or attached.itemID)
+                ids[#ids + 1] = attached.itemID
+            end
+        end
+    end
+    if #ids == 0 then
+        return "no items"
+    end
+    table_sort(ids)
+    local wanted = {}
+    for _, id in ipairs(ids) do
+        wanted[id] = true
+    end
+    local room = ns.StackRoom(wanted)
+    local parts = {}
+    for _, id in ipairs(ids) do
+        parts[#parts + 1] = string_format("%s %s", names[id], (room[id] or 0) > 0 and tostring(room[id]) or "none")
+    end
+    return table_concat(parts, ", ")
 end
 
 -- Print the state, the inbox as the collection sees it and the last step (for the in-game test)
@@ -651,16 +934,32 @@ local function PrintDebug()
             .. "collecting %s, hint %s, modifier %s", tostring(ns.InboxOpen()), tostring(ns.OpenAllRunning()),
             pending, ns.FreeSlots(), db.keepFree, run and run.mode or "nothing", tostring(db.hint),
             ShowValue(GetModifiedClick and GetModifiedClick("MAILAUTOLOOTTOGGLE"))),
+        string_format("options: top up stacks %s, go on after the inbox refreshes %s", db.stacks and L.ON or L.OFF,
+            db.refresh and L.ON or L.OFF),
+        "kinds: " .. KindsText(),
         "last step: " .. (lastStep or "none"),
         "last run: " .. (lastLine or "none")
     }
     if run then
-        lines[#lines + 1] = string_format("this run: %d steps, %s and %d items from %d mails, money since its start %s",
-            run.steps, ns.FormatMoney(run.gold), run.items, run.mails, ns.FormatMoney(Money() - (run.moneyStart or 0)))
+        lines[#lines + 1] = string_format("this run: %d steps, %s and %d items (%d into stacks) from %d mails, %d "
+            .. "inbox lists, money since its start %s%s", run.steps, ns.FormatMoney(run.gold), run.items, run.stacked,
+            run.mails, run.lists, ns.FormatMoney(Money() - (run.moneyStart or 0)),
+            run.netted and ", stack rule off (safety net)" or "")
+        if run.waiting then
+            lines[#lines + 1] = string_format("waiting for the next inbox list: %d s so far (wait %d s, stops at %d s), "
+                .. "CheckInbox %s", GetTime() - run.waiting.start, run.waiting.seconds,
+                run.waiting.seconds + ns.REFRESH_GRACE, run.waiting.checked and "sent" or "not sent")
+        end
     end
     if ns.InboxOpen() then
         local snapshot = ns.ReadInbox()
-        lines[#lines + 1] = string_format("inbox: %d mails shown, %d on the server", snapshot.shown, snapshot.total)
+        local canCheck, seconds = "missing", nil
+        if api.CanCheckInbox then
+            canCheck, seconds = api.CanCheckInbox()
+        end
+        lines[#lines + 1] = string_format("inbox: %d mails shown (numItems), %d on the server (totalItems), "
+            .. "CanCheckInbox %s (%s s)", snapshot.shown, snapshot.total, ShowValue(canCheck), ShowValue(seconds))
+        lines[#lines + 1] = "stack room: " .. RoomText(snapshot)
         for index, mail in ipairs(snapshot.mails) do
             if index > DEBUG_MAILS then
                 lines[#lines + 1] = string_format("... %d more", snapshot.shown - DEBUG_MAILS)
@@ -706,6 +1005,60 @@ local function KeepCommand(value)
     ns.Print(L.KEEP_SET, tostring(db.keepFree))
 end
 
+-- "on" -> true, "off" -> false, anything else nil
+local function OnOff(value)
+    if value == "on" then
+        return true
+    elseif value == "off" then
+        return false
+    end
+    return nil
+end
+
+-- /fem stacks <on|off> and /fem refresh <on|off>: a boolean option
+local function OptionCommand(key, subcommand, setText)
+    return function(value)
+        local on = OnOff(value)
+        if on == nil then
+            ns.PrintError(string_format(L.ERROR_INVALID_VALUE, value, subcommand, L.ERROR_ON_OFF))
+            return
+        end
+        ns.SetOption(key, on)
+        ns.Print(setText, on and L.ON or L.OFF)
+    end
+end
+
+-- /fem kinds: every kind of mail with on / off
+local function KindsCommand()
+    ns.Print(L.KINDS_HEADER)
+    for _, kind in ipairs(ns.KINDS) do
+        print(string_format("  %s%s %s- %s: %s%s|r", COLOR.ORANGE, kind, COLOR.YELLOW, ns.KindLabel(kind), COLOR.ORANGE,
+            ns.IsKindOn(kind) and L.ON or L.OFF))
+    end
+end
+
+-- /fem kind <kind> <on|off>
+local function KindCommand(rawArgs)
+    local kind, value = strsplit(" ", rawArgs)
+    local known = false
+    for _, name in ipairs(ns.KINDS) do
+        if name == kind then
+            known = true
+        end
+    end
+    if not known then
+        ns.PrintError(string_format(L.ERROR_INVALID_VALUE, kind, "kind", L.ERROR_KIND_NAME))
+        return
+    end
+    local on = OnOff(value)
+    if on == nil then
+        ns.PrintError(string_format(L.ERROR_INVALID_VALUE, value, "kind", L.ERROR_ON_OFF))
+        return
+    end
+    ns.SetKind(kind, on)
+    ns.Print(string_format(L.KIND_SET, ns.KindLabel(kind)), on and L.ON or L.OFF)
+end
+
 local function OpenOptions()
     if ns.OpenSettings then
         ns.OpenSettings()
@@ -719,6 +1072,10 @@ local SUBCOMMANDS = {
     ["items"] = { handler = CollectItems, args = 0 },
     ["stop"] = { handler = StopCommand, args = 0 },
     ["keep"] = { handler = KeepCommand, args = 1 },
+    ["stacks"] = { handler = OptionCommand("stacks", "stacks", L.STACKS_SET), args = 1 },
+    ["refresh"] = { handler = OptionCommand("refresh", "refresh", L.REFRESH_SET), args = 1 },
+    ["kinds"] = { handler = KindsCommand, args = 0 },
+    ["kind"] = { handler = KindCommand, args = 2 },
     ["options"] = { handler = OpenOptions, args = 0 },
     ["debug"] = { handler = PrintDebug, args = 0 },
     ["help"] = { handler = PrintHelp, args = 0 }

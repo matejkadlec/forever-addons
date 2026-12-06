@@ -4,8 +4,11 @@ local H = require("harness")
 -- and Collect items on a faked inbox whose server answers each take a moment later (money arriving, emptied mails
 -- leaving the list, MAIL_SUCCESS / MAIL_FAILED), COD and GM mail never touched, the COD read right before every call,
 -- the free bag slots rule, a mail that does not empty, every way a run stops, the chat lines, the take functions
--- called as globals at call time, the Shift+click hint, /fem and the saved settings. The client's answers are faked
--- here; whether the live client answers like this is the in-game test's job.
+-- called as globals at call time, the Shift+click hint, /fem and the saved settings. Since 1.1: the kinds of mail
+-- (FRV-348: the invoice and the subjects, the menu's submenu, /fem kinds and kind), stacks topped up at the free slots
+-- limit (FRV-349: bags with stacks, a server that merges an item into one), going on after the inbox refreshed
+-- (FRV-350: mail held back on the server, C_Mail.CanCheckInbox and CheckInbox). The client's answers are faked here;
+-- whether the live client answers like this is the in-game test's job.
 
 local FOLDER = "addons/ForeverEnhancedMailbox"
 local FILES = { "Locale.lua", "Core.lua", "ForeverEnhancedMailbox.lua", "MailButton.lua", "SettingsPanel.lua" }
@@ -29,7 +32,7 @@ local function Printed(env, text)
 end
 
 -- A mail of the fake inbox: { sender, subject, money, cod, gm, text (a letter: the server keeps the mail when it is
--- empty), items = { [slot] = { itemID, count, name } } }
+-- empty), invoice (GetInboxInvoiceInfo's type), items = { [slot] = { itemID, count, name } } }
 local function Mail(fields)
     fields.sender = fields.sender or "Auction House"
     fields.subject = fields.subject or "Mail"
@@ -62,13 +65,27 @@ end
 local function Load(options)
     options = options or {}
     local ns, env = H.LoadAddon(FOLDER, FILES)
-    local seen = { takes = {}, log = {}, violations = {}, headerReads = {} }
+    local seen = { takes = {}, log = {}, violations = {}, headerReads = {}, checks = {} }
     env.clock = 1795400000
     env.money = 0
     env.free = options.free or 20
     env.quiverFree = options.quiverFree or 0
     env.mails = options.mails or {}
     env.serverTotal = options.serverTotal
+    -- mail the server holds back: the next list (a refresh) brings it into the inbox, up to 100 shown
+    env.serverQueue = options.serverQueue or {}
+    -- the backpack's stacks { itemID, count }, and the most of an item one stack holds (1 unless a test says more:
+    -- nothing tops up a stack then, as in 1.0)
+    env.bagItems = options.bagItems or {}
+    env.maxStack = options.maxStack or {}
+    -- C_Mail.CanCheckInbox()'s answer
+    env.canCheck, env.checkSeconds = false, 27
+    -- the subjects of the English client (GlobalStrings)
+    env.AUCTION_SOLD_MAIL_SUBJECT = "Auction successful: %s"
+    env.AUCTION_WON_MAIL_SUBJECT = "Auction won: %s"
+    env.AUCTION_EXPIRED_MAIL_SUBJECT = "Auction expired: %s"
+    env.AUCTION_REMOVED_MAIL_SUBJECT = "Auction cancelled: %s"
+    env.AUCTION_OUTBID_MAIL_SUBJECT = "Outbid on %s"
     env.modifier = "SHIFT"
     env.issecretvalue = function(value) return value == SECRET end
 
@@ -80,7 +97,12 @@ local function Load(options)
     end
 
     -- the inbox: GetInboxHeaderInfo returns what Blizzard's MailFrame.lua names (itemCount nil without items)
-    env.GetInboxNumItems = function() return #env.mails, env.serverTotal or #env.mails end
+    env.GetInboxNumItems = function() return #env.mails, env.serverTotal or (#env.mails + #env.serverQueue) end
+    env.GetInboxInvoiceInfo = function(index)
+        local mail = env.mails[index]
+        if not (mail and mail.invoice) then return nil end
+        return mail.invoice, "Linen Cloth", "Buyer", 100, 100, 0, 5, 0, nil, nil, 1
+    end
     env.GetInboxHeaderInfo = function(index)
         local mail = env.mails[index]
         seen.log[#seen.log + 1] = { "header", index }
@@ -120,16 +142,46 @@ local function Load(options)
     for _, name in ipairs({ "DeleteInboxItem", "ReturnInboxItem", "TakeInboxTextItem", "AutoLootMailItem" }) do
         env[name] = function() seen.violations[#seen.violations + 1] = name end
     end
-    env.C_Mail = { IsCommandPending = function() return env.pending ~= nil end }
+    env.C_Mail = {
+        IsCommandPending = function() return env.pending ~= nil end,
+        CanCheckInbox = function() return env.canCheck, env.checkSeconds end
+    }
+    -- the next list: the inbox fills up to 100 mails from what the server held back
+    function env.DeliverList()
+        while #env.mails < 100 and #env.serverQueue > 0 do
+            env.mails[#env.mails + 1] = table.remove(env.serverQueue, 1)
+        end
+        env.FireEvent("MAIL_INBOX_UPDATE")
+    end
+    -- the AddOn asks for the list itself: never while the game says no; the list comes unless env.noList
+    env.CheckInbox = function()
+        seen.checks[#seen.checks + 1] = env.clock
+        if not env.canCheck then
+            seen.violations[#seen.violations + 1] = "CheckInbox while CanCheckInbox says no"
+        end
+        if not env.noList then env.DeliverList() end
+    end
     env.GetMoney = function() return env.money end
     env.C_Container = {
-        -- the backpack holds env.free, bag 1 is a quiver (family 1) with env.quiverFree
+        -- the backpack holds env.bagItems and env.free empty slots, bag 1 is a quiver (family 1) with env.quiverFree
         GetContainerNumFreeSlots = function(bag)
             if bag == 0 then return env.free, 0 end
             if bag == 1 then return env.quiverFree, 1 end
             return 0, nil
+        end,
+        GetContainerNumSlots = function(bag)
+            if bag == 0 then return #env.bagItems + env.free end
+            if bag == 1 then return env.quiverFree end
+            return 0
+        end,
+        GetContainerItemInfo = function(bag, slot)
+            local stack = bag == 0 and env.bagItems[slot]
+            if not stack then return nil end
+            return { itemID = stack.itemID, stackCount = stack.count, isLocked = stack.locked == true,
+                iconFileID = 1, hyperlink = "", itemName = "Item " .. stack.itemID }
         end
     }
+    env.C_Item = { GetItemMaxStackSizeByID = function(itemID) return env.maxStack[itemID] or 1 end }
     env.BACKPACK_CONTAINER = 0
     env.NUM_BAG_SLOTS = 4
     env.GetModifiedClick = function() return env.modifier end
@@ -154,21 +206,32 @@ local function Load(options)
         env.GameTooltip:SetOwner(row)
         env.GameTooltip:AddLine("Blizzard's line")
     end
-    -- the menu: the generator runs on a recorder of its entries
+    -- the menu: the generator runs on a recorder of its entries; a button with entries of its own is a submenu
+    local function Description(entry)
+        entry.entries = {}
+        function entry:CreateTitle(text) self.entries[#self.entries + 1] = { kind = "title", text = text } end
+        function entry:CreateDivider() self.entries[#self.entries + 1] = { kind = "divider" } end
+        function entry:CreateButton(text, callback)
+            local button = Description({ kind = "button", text = text, callback = callback, enabled = true,
+                initializers = {} })
+            function button:SetEnabled(on) self.enabled = on end
+            function button:AddInitializer(fn) self.initializers[#self.initializers + 1] = fn end
+            self.entries[#self.entries + 1] = button
+            return button
+        end
+        function entry:CreateCheckbox(text, isSelected, setSelected, data)
+            local checkbox = { kind = "checkbox", text = text, isSelected = isSelected, setSelected = setSelected,
+                data = data }
+            self.entries[#self.entries + 1] = checkbox
+            return checkbox
+        end
+        return entry
+    end
     env.MenuUtil = {
         CreateContextMenu = function(owner, generator)
-            local entries = {}
-            local root = {}
-            function root:CreateTitle(text) entries[#entries + 1] = { kind = "title", text = text } end
-            function root:CreateDivider() entries[#entries + 1] = { kind = "divider" } end
-            function root:CreateButton(text, callback)
-                local entry = { kind = "button", text = text, callback = callback, enabled = true }
-                function entry:SetEnabled(on) self.enabled = on end
-                entries[#entries + 1] = entry
-                return entry
-            end
+            local root = Description({})
             generator(owner, root)
-            env.menu = entries
+            env.menu = root.entries
         end
     }
     env.C_AddOns.IsAddOnLoaded = function() return true end
@@ -204,13 +267,27 @@ local function Answer(env)
     else
         local item = mail.items[pending.slot]
         itemID = item and item.itemID
-        if not item or (item.unique and env.unique and env.unique[item.itemID]) or env.free <= 0 then
+        local count = item and item.count or 1
+        -- the item goes into a stack of it with room for all of it (unless env.noMerge), else into an empty slot
+        local stack
+        for _, carried in ipairs(env.bagItems) do
+            if not stack and item and not env.noMerge and carried.itemID == item.itemID
+                and (env.maxStack[item.itemID] or 1) - carried.count >= count then
+                stack = carried
+            end
+        end
+        if not item or (item.unique and env.unique and env.unique[item.itemID]) or (not stack and env.free <= 0) then
             env.FireEvent("MAIL_FAILED", itemID)
             env.FireEvent("MAIL_INBOX_UPDATE")
             return
         end
         mail.items[pending.slot] = nil
-        env.free = env.free - 1
+        if stack then
+            stack.count = stack.count + count
+        else
+            env.bagItems[#env.bagItems + 1] = { itemID = item.itemID, count = count }
+            env.free = env.free - 1
+        end
     end
     if mail.money == 0 and ItemCount(mail) == 0 and not mail.text then
         for index, other in ipairs(env.mails) do
@@ -220,6 +297,18 @@ local function Answer(env)
     end
     env.FireEvent("MAIL_SUCCESS", itemID)
     env.FireEvent("MAIL_INBOX_UPDATE")
+end
+
+-- The menu's frames are drawn: the initializers of its buttons run (again after a checkbox's Refresh), as the
+-- client's menu does; the text a button's frame shows and its enabled state follow them
+local function Draw(entries)
+    for _, entry in ipairs(entries) do
+        if entry.initializers then
+            local frame = { fontString = { SetTextToFit = function(_, text) entry.text = text end } }
+            for _, initializer in ipairs(entry.initializers) do initializer(frame, entry) end
+        end
+        if entry.entries and #entry.entries > 0 then Draw(entry.entries) end
+    end
 end
 
 -- Let the game run for some seconds in frames of 0.05 s (the server answers, the AddOn's OnUpdate steps); stops
@@ -235,10 +324,11 @@ local function Run(ns, env, seconds, keepGoing)
     end
 end
 
--- Open the arrow's menu and click the entry whose text starts with a text
+-- Open the arrow's menu (its frames drawn) and click the entry whose text starts with a text
 local function MenuClick(env, prefix)
     local arrow = env.ForeverEnhancedMailboxButton
     arrow.scripts.OnClick(arrow)
+    Draw(env.menu)
     for _, entry in ipairs(env.menu) do
         if entry.kind == "button" and entry.text:sub(1, #prefix) == prefix then
             assert(entry.enabled, "menu entry is greyed: " .. entry.text)
@@ -249,18 +339,49 @@ local function MenuClick(env, prefix)
     error("no menu entry " .. prefix)
 end
 
--- The menu's entries as text ("-" a divider, "(off)" a greyed entry)
-local function MenuTexts(env)
-    env.ForeverEnhancedMailboxButton.scripts.OnClick(env.ForeverEnhancedMailboxButton)
+-- Entries as text ("-" a divider, "(off)" a greyed entry, "[x]" / "[ ]" a checkbox, "{...}" a submenu)
+local function EntryTexts(entries)
     local texts = {}
-    for _, entry in ipairs(env.menu) do
+    for _, entry in ipairs(entries) do
         if entry.kind == "divider" then
             texts[#texts + 1] = "-"
+        elseif entry.kind == "checkbox" then
+            texts[#texts + 1] = (entry.isSelected(entry.data) and "[x] " or "[ ] ") .. entry.text
+        elseif entry.entries and #entry.entries > 0 then
+            texts[#texts + 1] = entry.text .. " {" .. EntryTexts(entry.entries) .. "}"
         else
             texts[#texts + 1] = entry.text .. (entry.enabled == false and " (off)" or "")
         end
     end
     return table.concat(texts, " | ")
+end
+
+-- The menu's entries as text, its frames drawn ("-" a divider, "(off)" a greyed entry)
+local function MenuTexts(env, keepOpen)
+    if not keepOpen then
+        env.ForeverEnhancedMailboxButton.scripts.OnClick(env.ForeverEnhancedMailboxButton)
+    end
+    Draw(env.menu)
+    local texts = {}
+    for _, entry in ipairs(env.menu) do
+        if not (entry.entries and #entry.entries > 0) then texts[#texts + 1] = entry end
+    end
+    return EntryTexts(texts)
+end
+
+-- Click a kind's checkbox in the open menu's "Kinds of mail" submenu (the menu stays open)
+local function ClickKind(env, label)
+    for _, entry in ipairs(env.menu) do
+        if entry.text == "Kinds of mail" then
+            for _, checkbox in ipairs(entry.entries) do
+                if checkbox.text == label then
+                    checkbox.setSelected(checkbox.data)
+                    return
+                end
+            end
+        end
+    end
+    error("no kind " .. label)
 end
 
 local function Slash(env, text)
@@ -389,7 +510,7 @@ H.test("Collect items with Keep free bag slots 4 stops with 4 slots free and say
     H.eq(seen.takes[2].slot, 3, "the highest slot of the second mail")
     H.eq(env.free, 4, "4 slots free")
     H.same(Summaries(env), { "[FEM] Collected 2 items from 2 mails, stopped with 4 bag slots free: 4 items in 2 mails "
-        .. "are left." }, "chat")
+        .. "are left, none of them fits into a stack you carry." }, "chat")
     -- with 0 kept the rest comes, the alt's money stays in its mail
     env.printed = {}
     ns.SetKeep(0)
@@ -436,7 +557,8 @@ H.test("a quiver's free slots do not count: full bags stop at once and say what 
     ns.Start("items")
     Run(ns, env)
     H.eq(#seen.takes, 0, "no take")
-    H.same(Summaries(env), { "[FEM] Nothing collected, stopped, your bags are full: 1 item in 1 mail is left." }, "chat")
+    H.same(Summaries(env), { "[FEM] Nothing collected, stopped, your bags are full: 1 item in 1 mail is left, it fits "
+        .. "into no stack you carry." }, "chat")
 end)
 
 --------------------------------------------------------------------------------
@@ -624,8 +746,10 @@ H.test("no run starts while Open All runs, a command is pending, the inbox is cl
     H.eq(#seen.takes, 0, "no take yet (the first step comes with the next frame)")
 end)
 
-H.test("a mailbox that holds more than it shows says what waits on the server", function()
+H.test("with Go on after the inbox refreshes off, a run ends with the shown list and says what waits on the server",
+    function()
     local ns, env = Load({ serverTotal = 120, mails = { Mail({ subject = "A", money = 10000 }) } })
+    ns.SetOption("refresh", false)
     ns.Start("gold")
     Run(ns, env)
     H.same(Summaries(env), { "[FEM] Collected 1g from 1 mail. 119 more mails wait on the server." }, "chat")
@@ -757,18 +881,394 @@ H.test("/fem debug prints the state, the last step and the inbox", function()
     H.eq(#Printed(env, "1. Tester | COD | money 0c | Linen x5 [1] | COD 90s, left alone"), 1, "the COD mail")
 end)
 
+local ALL_KINDS = { sold = true, won = true, expired = true, cancelled = true, outbid = true, other = true }
+
 H.test("the saved settings are cleaned at load", function()
-    local ns = Load({ settings = { enabled = "yes", keepFree = 99, hint = nil } })
-    H.same(ns.GetDB(), { enabled = true, keepFree = 0, hint = true }, "defaults for broken values")
-    ns = Load({ settings = { enabled = false, keepFree = 7, hint = false } })
-    H.same(ns.GetDB(), { enabled = false, keepFree = 7, hint = false }, "valid values kept")
+    -- the settings of 1.0 get the new ones with their defaults
+    local ns = Load({ settings = { enabled = false, keepFree = 7, hint = false } })
+    H.same(ns.GetDB(), { enabled = false, keepFree = 7, hint = false, stacks = true, refresh = true, kinds = ALL_KINDS },
+        "1.0's settings kept, the new ones added")
+    ns = Load({ settings = { enabled = "yes", keepFree = 99, hint = nil, stacks = 1, refresh = "no", kinds = "all" } })
+    H.same(ns.GetDB(), { enabled = true, keepFree = 0, hint = true, stacks = true, refresh = true, kinds = ALL_KINDS },
+        "defaults for broken values")
+    ns = Load({ settings = { enabled = true, keepFree = 2, hint = true, stacks = false, refresh = false,
+        kinds = { won = false, other = false, expired = "x" } } })
+    H.same(ns.GetDB(), { enabled = true, keepFree = 2, hint = true, stacks = false, refresh = false,
+        kinds = { sold = true, won = false, expired = true, cancelled = true, outbid = true, other = false } },
+        "valid values kept, a broken kind on")
 end)
 
 H.test("Defaults restores the settings", function()
     local ns, env = Load()
     ns.SetKeep(9)
     ns.SetOption("hint", false)
+    ns.SetOption("stacks", false)
+    ns.SetOption("refresh", false)
+    ns.SetKind("won", false)
     ns.ResetToDefaults()
-    H.same(ns.GetDB(), { enabled = true, keepFree = 0, hint = true }, "defaults")
+    H.same(ns.GetDB(), { enabled = true, keepFree = 0, hint = true, stacks = true, refresh = true, kinds = ALL_KINDS },
+        "defaults")
     H.eq(#Printed(env, "[FEM] Default settings restored"), 1, "chat")
+    -- a switch after Defaults does not change the defaults themselves
+    ns.SetKind("sold", false)
+    H.eq(ns.DEFAULTS.kinds.sold, true, "DEFAULTS untouched")
+    ns.ResetToDefaults()
+    H.eq(ns.GetDB().kinds.sold, true, "on again")
+end)
+
+--------------------------------------------------------------------------------
+-- Kinds of mail (FRV-348)
+--------------------------------------------------------------------------------
+
+-- An AH inbox: a sale, a pending sale, an outbid refund, a won auction, an expired and a cancelled auction, an alt's
+-- mail with gold and an item
+local function AuctionInbox()
+    return {
+        Mail({ subject = "Auction successful: Linen Cloth", invoice = "seller", money = 50000 }),
+        Mail({ subject = "Sale Pending: Wool Cloth", invoice = "seller_temp_invoice", text = true }),
+        Mail({ subject = "Outbid on Silk Cloth", money = 9000 }),
+        Mail({ subject = "Auction won: Mageweave Cloth", invoice = "buyer", items = { [1] = { itemID = 4338, count = 20 } } }),
+        Mail({ subject = "Auction expired: Wool Cloth", items = { [1] = { itemID = 2592, count = 20 } } }),
+        Mail({ subject = "Auction cancelled: Linen Cloth", items = { [1] = { itemID = 2589, count = 10 } } }),
+        Mail({ sender = "Alt", subject = "For you", money = 300, items = { [1] = { itemID = 4306 } } })
+    }
+end
+
+H.test("each mail gets its kind from the invoice and the subject; /fem debug names it", function()
+    local ns, env = Load({ mails = AuctionInbox() })
+    local kinds = {}
+    for index = 1, #env.mails do kinds[index] = ns.ReadMail(index).kind end
+    H.same(kinds, { "sold", "sold", "outbid", "won", "expired", "cancelled", "other" }, "kinds")
+    -- a secret invoice type falls back to the subject; a secret subject is other mail (and the mail is left alone)
+    local invoice = env.GetInboxInvoiceInfo
+    env.GetInboxInvoiceInfo = function(index)
+        if index == 4 then return SECRET end
+        return invoice(index)
+    end
+    H.eq(ns.ReadMail(4).kind, "won", "a secret invoice type: the subject")
+    local header = env.GetInboxHeaderInfo
+    env.GetInboxHeaderInfo = function(index)
+        local results = { header(index) }
+        if index == 5 then results[4] = SECRET end
+        return unpack(results, 1, 13)
+    end
+    local secret = ns.ReadMail(5)
+    H.eq(secret.kind, "other", "a secret subject: other mail")
+    H.eq(secret.unsafe, true, "and left alone")
+    env.GetInboxHeaderInfo, env.GetInboxInvoiceInfo = header, invoice
+    Slash(env, "kind outbid off")
+    env.printed = {}
+    Slash(env, "debug")
+    H.eq(#Printed(env, "1. Auction House | Auction successful: Linen Cloth | money 5g | no items | usable | AH sold"), 1,
+        "a sale")
+    H.eq(#Printed(env, "3. Auction House | Outbid on Silk Cloth | money 90s | no items | usable | AH outbid (switched off)"),
+        1, "a kind switched off")
+    H.eq(#Printed(env, "kinds: AH sold on, AH won on, AH expired on, AH cancelled on, AH outbid off, Other mail on"), 1,
+        "the kinds")
+end)
+
+H.test("with only AH sold on, Collect gold takes the gold of sales and nothing else; the menu agrees", function()
+    local ns, env, seen = Load({ mails = AuctionInbox() })
+    H.eq(MenuTexts(env), "Forever Enhanced Mailbox | Collect gold: 5g 93s | Collect items: 4 items | - | Settings",
+        "all kinds")
+    for _, kind in ipairs({ "won", "expired", "cancelled", "outbid", "other" }) do Slash(env, "kind " .. kind .. " off") end
+    H.eq(MenuTexts(env), "Forever Enhanced Mailbox | Collect gold: 5g | Collect items: none waiting (off) | - | Settings",
+        "only sales")
+    MenuClick(env, "Collect gold")
+    Run(ns, env)
+    H.eq(#seen.takes, 1, "one take")
+    H.eq(seen.takes[1].mail.subject, "Auction successful: Linen Cloth", "the sale")
+    H.eq(env.money, 50000, "its gold")
+    H.same(Summaries(env), { "[FEM] Collected 5g from 1 mail, 2 mails of kinds you switched off left." }, "chat")
+end)
+
+H.test("with only AH expired on, Collect items takes the expired items and nothing else", function()
+    local ns, env, seen = Load({ mails = AuctionInbox() })
+    for _, kind in ipairs({ "sold", "won", "cancelled", "outbid", "other" }) do ns.SetKind(kind, false) end
+    H.eq(MenuTexts(env), "Forever Enhanced Mailbox | Collect gold: none waiting (off) | Collect items: 1 item | - | "
+        .. "Settings", "the menu")
+    MenuClick(env, "Collect items")
+    Run(ns, env)
+    H.eq(#seen.takes, 1, "one take")
+    H.eq(seen.takes[1].mail.subject, "Auction expired: Wool Cloth", "the expired auction")
+    H.same(Summaries(env), { "[FEM] Collected 1 item from 1 mail, 3 mails of kinds you switched off left." }, "chat")
+    H.eq(#env.mails, 6, "the rest stays in the inbox")
+end)
+
+H.test("the menu's Kinds of mail submenu switches a kind, and the entries above it follow at once", function()
+    local ns, env = Load({ mails = AuctionInbox() })
+    MenuTexts(env)
+    local submenu
+    for _, entry in ipairs(env.menu) do
+        if entry.text == "Kinds of mail" then submenu = entry end
+    end
+    H.eq(EntryTexts(submenu.entries), "[x] AH sold | [x] AH won | [x] AH expired | [x] AH cancelled | [x] AH outbid | "
+        .. "[x] Other mail", "six checkboxes, all on")
+    H.eq(env.menu[#env.menu - 1], submenu, "above Settings")
+    ClickKind(env, "AH sold")
+    H.eq(ns.GetDB().kinds.sold, false, "switched off")
+    -- the checkbox's Refresh draws the open menu again
+    H.eq(MenuTexts(env, true), "Forever Enhanced Mailbox | Collect gold: 93s | Collect items: 4 items | - | Settings",
+        "the gold of the sale gone from the count")
+    for _, label in ipairs({ "AH outbid", "Other mail" }) do ClickKind(env, label) end
+    H.eq(MenuTexts(env, true), "Forever Enhanced Mailbox | Collect gold: none waiting (off) | Collect items: 3 items | - | "
+        .. "Settings", "nothing of the kinds on: greyed")
+    ClickKind(env, "AH sold")
+    H.eq(EntryTexts(submenu.entries), "[x] AH sold | [x] AH won | [x] AH expired | [x] AH cancelled | [ ] AH outbid | "
+        .. "[ ] Other mail", "on again")
+end)
+
+H.test("/fem kinds lists the kinds, /fem kind switches one, wrong input is refused", function()
+    local ns, env = Load()
+    Slash(env, "kind won off")
+    H.eq(ns.GetDB().kinds.won, false, "won off")
+    H.eq(#Printed(env, "[FEM] AH won set to off"), 1, "the line")
+    env.printed = {}
+    Slash(env, "kinds")
+    H.eq(Plain(env.printed[1]), "[FEM] Kinds of mail that Collect gold and Collect items take from:", "header")
+    H.eq(Plain(env.printed[3]), "  won - AH won: off", "won")
+    H.eq(Plain(env.printed[7]), "  other - Other mail: on", "other")
+    Slash(env, "kind gifts off")
+    H.eq(#Printed(env, "Failed to execute command. Invalid value 'gifts' for 'kind' (expected sold, won, expired, "
+        .. "cancelled, outbid or other)"), 1, "an unknown kind")
+    Slash(env, "kind won maybe")
+    H.eq(#Printed(env, "Failed to execute command. Invalid value 'maybe' for 'kind' (expected on or off)"), 1, "on or off")
+    Slash(env, "kind won")
+    H.eq(#Printed(env, "Failed to execute command. Wrong number of arguments for 'kind' (expected 2)"), 1, "count")
+    Slash(env, "")
+    H.eq(#Printed(env, "/fem kind <kind> <on|off> - Switch a kind of mail on or off"), 1, "in the help")
+end)
+
+H.test("the kinds a run takes from are the ones on at its start; Shift+click is not touched", function()
+    local ns, env, seen = Load({ mails = AuctionInbox() })
+    ns.SetKind("outbid", false)
+    ns.Start("gold")
+    -- switched during the run: the run keeps its kinds
+    ns.SetKind("outbid", true)
+    ns.SetKind("sold", false)
+    Run(ns, env)
+    H.eq(#seen.takes, 2, "the sale and the alt's gold")
+    H.eq(env.money, 50300, "their gold")
+    local outbid
+    for index, mail in ipairs(env.mails) do
+        if mail.subject == "Outbid on Silk Cloth" then outbid = index end
+    end
+    H.eq(Hover(env, outbid), "Blizzard's line / Shift+click: take everything in this mail", "the hint on an outbid mail")
+end)
+
+--------------------------------------------------------------------------------
+-- Stacks topped up at the free slots limit (FRV-349)
+--------------------------------------------------------------------------------
+
+H.test("with full bags an attachment that fits whole into a stack you carry is taken, the free slots unchanged", function()
+    local ns, env, seen = Load({ free = 0, bagItems = { { itemID = 2589, count = 5 } }, maxStack = { [2589] = 20,
+        [2592] = 20 }, mails = {
+        Mail({ subject = "Auction won: Linen Cloth", items = { [1] = { itemID = 2589, count = 10 } } }),
+        Mail({ subject = "Auction won: Wool Cloth", items = { [1] = { itemID = 2592, count = 3 } } }),
+        Mail({ subject = "Auction won: Linen Cloth", items = { [1] = { itemID = 2589, count = 20 } } })
+    } })
+    H.eq(MenuTexts(env):match("Collect items: [^|]+"), "Collect items: 3 items ", "the menu counts every item")
+    ns.Start("items")
+    Run(ns, env)
+    H.eq(#seen.takes, 1, "only the linen that fits")
+    H.eq(env.free, 0, "no slot used")
+    H.eq(env.bagItems[1].count, 15, "the stack topped up")
+    H.eq(#seen.violations, 0, "violations")
+    H.same(Summaries(env), { "[FEM] Collected 1 item (1 into stacks you carry) from 1 mail, stopped, your bags are full: "
+        .. "2 items in 2 mails are left, none of them fits into a stack you carry." }, "chat")
+    env.printed = {}
+    Slash(env, "debug")
+    H.eq(#Printed(env, "stack room: Item 2589 5, Item 2592 none"), 1, "the room per item")
+    H.eq(#Printed(env, "last step: TakeInboxItem(1, 1): Item 2589 x10 from Auction House (tops up a stack): success"), 1,
+        "the step")
+end)
+
+H.test("with Keep free bag slots 2, stacks are topped up past the limit; below it nothing changes", function()
+    local ns, env, seen = Load({ free = 3, bagItems = { { itemID = 2589, count = 1 } }, maxStack = { [2589] = 20 },
+        mails = {
+        Mail({ subject = "A", items = { [1] = { itemID = 4306 } } }),
+        Mail({ subject = "B", items = { [1] = { itemID = 4338 } } }),
+        Mail({ subject = "C", items = { [1] = { itemID = 2589, count = 4 } } })
+    } })
+    ns.SetKeep(2)
+    ns.Start("items")
+    Run(ns, env)
+    H.eq(#seen.takes, 2, "the silk (a slot), then at the limit the linen into its stack")
+    H.eq(seen.takes[2].mail.subject, "C", "the linen")
+    H.eq(env.free, 2, "the limit kept")
+    H.same(Summaries(env), { "[FEM] Collected 2 items (1 into stacks you carry) from 2 mails, stopped with 2 bag slots "
+        .. "free: 1 item in 1 mail is left, it fits into no stack you carry." }, "chat")
+end)
+
+H.test("with Top up stacks off a run stops at the limit as in 1.0", function()
+    local ns, env, seen = Load({ free = 0, bagItems = { { itemID = 2589, count = 5 } }, maxStack = { [2589] = 20 }, mails = {
+        Mail({ subject = "Auction won: Linen Cloth", items = { [1] = { itemID = 2589, count = 10 } } })
+    } })
+    Slash(env, "stacks off")
+    H.eq(ns.GetDB().stacks, false, "off")
+    H.eq(#Printed(env, "[FEM] Top up stacks past the free slots limit set to off"), 1, "the line")
+    ns.Start("items")
+    Run(ns, env)
+    H.eq(#seen.takes, 0, "no take")
+    H.same(Summaries(env), { "[FEM] Nothing collected, stopped, your bags are full: 1 item in 1 mail is left." }, "chat")
+    Slash(env, "stacks maybe")
+    H.eq(#Printed(env, "Failed to execute command. Invalid value 'maybe' for 'stacks' (expected on or off)"), 1, "wrong")
+end)
+
+H.test("the safety net: a top-up that used a slot after all turns the rule off and the run stops at the limit", function()
+    local ns, env, seen = Load({ free = 2, bagItems = { { itemID = 2589, count = 5 } }, maxStack = { [2589] = 20 }, mails = {
+        Mail({ subject = "A", items = { [1] = { itemID = 2589, count = 10 } } }),
+        Mail({ subject = "B", items = { [1] = { itemID = 2589, count = 4 } } })
+    } })
+    -- the server puts the item into an empty slot, not into the stack
+    env.noMerge = true
+    ns.SetKeep(2)
+    ns.Start("items")
+    Run(ns, env)
+    H.eq(#seen.takes, 1, "one top-up, then no more")
+    H.eq(env.free, 1, "the slot it used")
+    H.same(Summaries(env), { "[FEM] Collected 1 item from 1 mail, stacks were not topped up as expected: stopped at the "
+        .. "limit, 1 item in 1 mail is left." }, "chat")
+end)
+
+H.test("a unique item that would fit a stack but the server refuses is skipped and counted", function()
+    local ns, env, seen = Load({ free = 0, bagItems = { { itemID = 18154, count = 1 } }, maxStack = { [18154] = 5 },
+        mails = {
+        Mail({ subject = "Unique", items = { [1] = { itemID = 18154, count = 1, unique = true } } })
+    } })
+    env.unique = { [18154] = true }
+    ns.Start("items")
+    Run(ns, env)
+    H.eq(#seen.takes, 1, "tried once")
+    H.same(Summaries(env), { "[FEM] Nothing to collect. 1 item could not be taken." }, "chat")
+end)
+
+H.test("a locked stack and a quiver's stacks give no room", function()
+    local ns, env, seen = Load({ free = 0, bagItems = { { itemID = 2589, count = 5, locked = true } },
+        maxStack = { [2589] = 20 }, mails = {
+        Mail({ subject = "Auction won: Linen Cloth", items = { [1] = { itemID = 2589, count = 10 } } })
+    } })
+    ns.Start("items")
+    Run(ns, env)
+    H.eq(#seen.takes, 0, "no take")
+end)
+
+--------------------------------------------------------------------------------
+-- Going on after the inbox refreshed (FRV-350)
+--------------------------------------------------------------------------------
+
+-- Mails of 1g each held back on the server
+local function Held(count, prefix)
+    local mails = {}
+    for i = 1, count do mails[i] = Mail({ subject = (prefix or "Held ") .. i, money = 10000 }) end
+    return mails
+end
+
+H.test("a run takes the shown mail, waits with a line, and goes on with the next list: one line at the end", function()
+    local ns, env, seen = Load({ mails = Held(2, "Shown "), serverQueue = Held(3) })
+    ns.Start("gold")
+    Run(ns, env, 3, true)
+    H.eq(#seen.takes, 2, "the shown mail taken")
+    H.eq(ns.IsRunning(), true, "still running")
+    H.eq(ns.IsWaiting(), true, "waiting")
+    H.same(Printed(env, "on the server"), { "[FEM] 3 more mails on the server: waiting 27 s for the inbox to refresh "
+        .. "(stop with the arrow or /fem stop)." }, "the wait's line")
+    H.eq(env.ForeverEnhancedMailboxButton.normalTexture, "Interface\\Buttons\\UI-GroupLoot-Pass-Up", "the stop sign")
+    -- Blizzard's own refresh brings the next list
+    Run(ns, env, 10, true)
+    H.eq(#seen.takes, 2, "nothing taken while waiting")
+    env.DeliverList()
+    Run(ns, env)
+    H.eq(ns.IsRunning(), false, "done")
+    H.eq(#seen.takes, 5, "the new list taken")
+    H.eq(#seen.checks, 0, "no CheckInbox: the list came within the wait")
+    H.same(Summaries(env), { "[FEM] Collected 5g from 5 mails in 2 inbox lists." }, "one line")
+end)
+
+H.test("after the wait the AddOn asks for the list itself, only while the game allows it and once per wait", function()
+    local ns, env, seen = Load({ mails = Held(1, "Shown "), serverQueue = Held(2) })
+    env.checkSeconds = 5
+    ns.Start("gold")
+    Run(ns, env, 8, true)
+    H.eq(#seen.checks, 0, "the wait is over, but the game says no")
+    env.canCheck = true
+    Run(ns, env)
+    H.eq(#seen.checks, 1, "one CheckInbox")
+    H.eq(#seen.violations, 0, "never while the game says no")
+    H.same(Summaries(env), { "[FEM] Collected 3g from 3 mails in 2 inbox lists." }, "chat")
+end)
+
+H.test("no new list within the wait and 15 s: the run stops, with one CheckInbox at most", function()
+    local ns, env, seen = Load({ mails = Held(1, "Shown "), serverQueue = Held(3) })
+    env.canCheck, env.checkSeconds = true, 0
+    env.noList = true
+    ns.Start("gold")
+    Run(ns, env, 16, true)
+    H.eq(ns.IsWaiting(), true, "still waiting at 16 s")
+    H.eq(#seen.checks, 1, "asked once")
+    Slash(env, "debug")
+    H.eq(#Printed(env, "waiting for the next inbox list: 15 s so far (wait 2 s, stops at 17 s), CheckInbox sent"), 1,
+        "debug")
+    -- the inbox is looked at once a second: the stop comes within a second of wait + 15 s
+    Run(ns, env, 3, true)
+    H.eq(ns.IsRunning(), false, "stopped")
+    H.eq(#seen.checks, 1, "asked once only")
+    H.same(Summaries(env), { "[FEM] Collected 1g from 1 of 1 mail, stopped: the inbox did not refresh. 3 more mails "
+        .. "wait on the server." }, "chat")
+end)
+
+H.test("a stop during the wait: the stop sign, /fem stop, the mailbox closing; the answer timeout does not count", function()
+    for _, stop in ipairs({ "arrow", "slash", "closed" }) do
+        local ns, env, seen = Load({ mails = Held(1, "Shown "), serverQueue = Held(3) })
+        ns.Start("gold")
+        Run(ns, env, 2, true)
+        H.eq(ns.IsWaiting(), true, stop .. ": waiting")
+        -- another command pending for 12 s: no "did not answer" stop while waiting
+        env.neverAnswer = true
+        env.pending = { at = env.clock, kind = "money" }
+        Run(ns, env, 12, true)
+        H.eq(ns.IsWaiting(), true, stop .. ": still waiting")
+        if stop == "arrow" then
+            env.ForeverEnhancedMailboxButton.scripts.OnClick(env.ForeverEnhancedMailboxButton)
+        elseif stop == "slash" then
+            Slash(env, "stop")
+        else
+            env.MailFrame.shown, env.InboxFrame.shown = false, false
+            env.FireEvent("MAIL_CLOSED")
+        end
+        H.eq(ns.IsRunning(), false, stop .. ": stopped")
+        env.pending, env.neverAnswer = nil, nil
+        env.DeliverList()
+        Run(ns, env, 3, true)
+        H.eq(#seen.takes, 1, stop .. ": nothing taken after the stop")
+        local reason = stop == "closed" and "the mailbox closed" or "you stopped it"
+        H.same(Summaries(env), { "[FEM] Collected 1g from 1 of 1 mail, stopped: " .. reason .. ". 3 more mails wait on "
+            .. "the server." }, stop .. ": chat")
+    end
+end)
+
+H.test("a new list with nothing the run takes ends it", function()
+    local queue = { Mail({ sender = "Tester", subject = "COD", cod = 500, items = { [1] = { itemID = 2589 } } }) }
+    local ns, env, seen = Load({ mails = Held(1, "Shown "), serverQueue = queue })
+    ns.Start("gold")
+    Run(ns, env, 2, true)
+    env.DeliverList()
+    Run(ns, env, 3, true)
+    H.eq(ns.IsRunning(), false, "ended")
+    H.same(Summaries(env), { "[FEM] Collected 1g from 1 mail." }, "chat")
+end)
+
+H.test("/fem refresh switches the option; off, a run ends with the shown list", function()
+    local ns, env, seen = Load({ mails = Held(1, "Shown "), serverQueue = Held(3) })
+    Slash(env, "refresh off")
+    H.eq(ns.GetDB().refresh, false, "off")
+    H.eq(#Printed(env, "[FEM] Go on after the inbox refreshes set to off"), 1, "the line")
+    ns.Start("gold")
+    Run(ns, env)
+    H.eq(#Printed(env, "waiting"), 0, "no wait")
+    H.same(Summaries(env), { "[FEM] Collected 1g from 1 mail. 3 more mails wait on the server." }, "chat")
+    env.printed = {}
+    Slash(env, "debug")
+    H.eq(#Printed(env, "inbox: 0 mails shown (numItems), 3 on the server (totalItems), CanCheckInbox false (27 s)"), 1,
+        "debug")
 end)
