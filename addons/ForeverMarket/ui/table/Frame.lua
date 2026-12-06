@@ -21,7 +21,7 @@ local TABS, TAB_STRIP, TAB_BY_ID = T.TABS, T.TAB_STRIP, T.TAB_BY_ID
 local Settings, CurrentTab, ProfFilter = T.Settings, T.CurrentTab, T.ProfFilter
 local HINT_R, HINT_G, HINT_B, TabTip = T.HINT_R, T.HINT_G, T.HINT_B, T.TabTip
 local SearchFavorites = T.SearchFavorites
-local Text, Button, PlaceDropdowns = T.Text, T.Button, T.PlaceDropdowns
+local Text, Button, PlaceDropdowns, FormulaDropdown = T.Text, T.Button, T.PlaceDropdowns, T.FormulaDropdown
 local FlipStaleText, StatusText = T.FlipStaleText, T.StatusText
 local SHORT_TEXT, SHORT_TIP, ProfitTooltip, BudgetTooltip = T.SHORT_TEXT, T.SHORT_TIP, T.ProfitTooltip, T.BudgetTooltip
 local SincePlan = T.SincePlan
@@ -464,6 +464,8 @@ local function CreateTable()
         end)
     end
     f.prof = prof
+    -- Picks: the Picks formula left of the profession (FRV-369, ui/table/FilterRow.lua)
+    f.formula = FormulaDropdown(f)
     -- recompute: Blizzard's round arrow button (the AH has the same one)
     local refresh = CreateFrame("Button", nil, f, "RefreshButtonTemplate")
     refresh:SetSize(26, 26)

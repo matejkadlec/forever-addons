@@ -58,13 +58,16 @@ local SHORT_TIP = {
 -- the Picks input's tooltip while it is greyed
 FM.PICKS_COUNT_UI = {
     text = { all = "every good candidate is in", gold = "they use the budget", small = "one more would add under 5%",
-        spread = "spread, not all into one pick", most = "the most a plan has" },
+        spread = "spread, not all into one pick", most = "the most a plan has",
+        time = "one more would cost more time than it earns" },
     tip = {
         all = "Every candidate that is a pick with these parameters is in the plan.",
         gold = "These picks take the plan's gold. One more pick would only take gold from them: the plan would not earn more.",
         small = "Gold is left, but the next candidate would add under 5% of the plan's expected profit: too small for a place. It is listed under \"Also good, but out of scope\".",
         spread = "One pick could take most of the budget. The gold is spread over up to 3 picks while the others earn about half as much per gold or more: no single item decides the plan.",
         most = "A plan has at most 12 picks.",
+        -- the Picks formula's count (FRV-368)
+        time = "One more pick would add less to the plan's profit than to its time. Optimized profit takes a pick that raises the profit by more than half of what it adds to the time (in percent), Maximize PPH one that raises it by more than all of it. Maximize PPG does not count time.",
     },
     slotsTip = { "Picks count is currently set dynamically.", "Disable dynamic picks count in settings (Picks tab)",
         "to be able to set it manually." },

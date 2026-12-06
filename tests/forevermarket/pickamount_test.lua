@@ -42,6 +42,14 @@
 local H = require("harness")
 local F = require("fixtures")
 
+-- A field of a plan log line (R.plans): its marks are the 10th of its 12 fields since FRV-368 (the flip's strategy and
+-- the plan's formula follow)
+local function PlanField(line, i)
+    local fields = {}
+    for field in (line .. ","):gmatch("([^,]*),") do fields[#fields + 1] = field end
+    return fields[i]
+end
+
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua",
     "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE }
 local B = F.Base36
@@ -80,6 +88,7 @@ local function Setup(buyers, settings, gold, extraFiles)
     local FM, env = H.LoadAddon("addons/ForeverMarket", files)
     FM.InitializeSavedData()
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
+    FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.102 (FRV-368)
     env.clock = FM.EPOCH + NOW_MINUTES * 60
     env.GetMoney = function() return gold or 1000000 end
     FM.Owned = function() return 0, 0, 0 end
@@ -173,7 +182,7 @@ H.test("amount: a craft pick's amount is what it makes, a number you set makes i
     H.eq(out.pickNeed, 5000, "the summary's needs follow")
     H.eq(out.pickExpected, pick.expected, "and its expected")
     H.eq(#r.plans, lines + 1, "the plan log gets the plan made again: its one pick")
-    H.eq(r.plans[#r.plans]:match(",([^,]*)$"), "e", "marked as an amount you set")
+    H.eq(PlanField(r.plans[#r.plans], 10), "e", "marked as an amount you set")
     H.eq(Has(r.plans[#r.plans], ",100,craft,5,5000,"), true, r.plans[#r.plans])
     local saved = FM.SetPickEntry("100")
     H.same({ saved.n, saved.from, saved.pos, saved.extra }, { 5, "craft", 1, nil }, "saved for this character, in its place")
@@ -389,7 +398,7 @@ H.test("amount: a pick out of scope stays out of scope, takes nothing and change
     H.eq(FM.SetPickEntry("204").extra, true, "saved out of scope")
     local plans = FM.R().plans
     H.eq(#plans, lines + 1, "the plan is not made again: one line, its own (review round 1 of PR 90)")
-    H.eq(plans[#plans]:match(",([^,]*)$"), "xe", "the plan log marks it out of scope and set by you")
+    H.eq(PlanField(plans[#plans], 10), "xe", "the plan log marks it out of scope and set by you")
     -- emptied: its own numbers again, out of scope, with the lines that say why; the plan still the same
     local _, _, back = Set(FM, env, "204", nil)
     H.same({ back.extra, back.rank, back.amountSet, back.outNotes }, { true, 4, nil, notes }, "out of scope by its own numbers")
@@ -478,7 +487,7 @@ H.test("amount: an automatic plan carries no set pick as its own target, Lock ma
     H.same({ again.amount, again.amountSet }, { 11, nil }, "make 11 again, a plan's number")
     for _, line in ipairs(r.plans) do
         if line:find(",100,craft,50,", 1, true) then
-            H.eq(line:match(",([^,]*)$"), "e", "the only line with 50 is the one marked as set by you: " .. line)
+            H.eq(PlanField(line, 10), "e", "the only line with 50 is the one marked as set by you: " .. line)
         end
     end
 end)

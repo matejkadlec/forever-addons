@@ -16,7 +16,14 @@ local _, FM = ...
 --     check use them
 --   * Expected: one 8h listing of the batch sells 75% (an item) or 40% (a commodity) of it; what does not sell loses
 --     its 8h deposit (a flip: FM.FlipOutcome, an Underpriced flip's listing 55% / 80%, FRV-356). The plan is ordered
---     by score per gold put in (at least a quarter of one pick's share counts)
+--     by the Picks formula (FRV-368, measured in FRV-366; the Picks tab's dropdown, FM.PicksFormula): score /
+--     (gold^(1 - theta) x seconds^theta), the gold put in counting at least a quarter of one pick's share. theta 0 =
+--     Maximize PPG (score per gold: time does not count, the plan of 1.102), 0.5 = Optimized profit (the default), 1 =
+--     Maximize PPH (score per second)
+--   * a pick's time (FM.PickSeconds, COUNT.TIME; FRV-368, measured in FRV-366 from 284 of his sessions): 80 s per
+--     different item it buys on the AH, 95 s per craft pick besides its casts, each craft's cast + 0.5 s (and the
+--     materials it crafts itself), 25 s for its listing, 6 s per mail of it (a unit of an item, 3 for a commodity),
+--     60 s for a recipe to learn; 240 s per plan (the way to the AH and the mailbox, the scan) in the count
 --   * Craft and wait (WaitInfo): the price is 15%+ under its usual level, it was back at 95% of it within the last
 --     24h, and the wait table says it comes back: make now only with materials at most 15% over their usual cost
 --     (FRV-346) and list later at 95% of the usual price; units you hold wait as "Stock, wait" (a Dip's units with the
@@ -36,9 +43,11 @@ local _, FM = ...
 --     dearer), crafting stops where a craft no longer earns its margin
 --   * how many picks (1.76, FRV-268): with "Dynamic picks count" (settings panel, per character, on by default) a new
 --     plan reads every candidate on its own with the whole budget your set picks leave and FM.PicksCount chooses the
---     count (the fewest places keeping 95% of the best plan's score, spread up to 3 places while it keeps 75%), each
---     set pick one place more; Y is then that count, the Picks input shows it greyed, an edit keeps it. While the count
---     is dynamic, gold a pick cannot use goes to the picks that can, also when every place is filled (FRV-240's pass)
+--     count (Maximize PPG: the fewest places keeping 95% of the best plan's score; Optimized profit and Maximize PPH,
+--     FRV-368: the count with the highest total score / (240 s + the plan's seconds)^theta; in all three spread up to
+--     3 places while it keeps 75%), each set pick one place more; Y is then that count, the Picks input shows it
+--     greyed, an edit keeps it and the formula. While the count is dynamic, gold a pick cannot use goes to the picks
+--     that can, also when every place is filled (FRV-240's pass). Off, the count is Y and the formula still orders
 --   * your position first: units you already list count against the buyers; units of the pick's item you hold are
 --     the pick's own (1.29, FRV-89: it makes or buys only the rest and lists them all; when they cover it, the pick
 --     stays as "Stock": list them); your own materials are used first unless "Exclude stock for crafting" (FRV-90;
@@ -67,7 +76,7 @@ local _, FM = ...
 --   * what you crafted counts toward a craft pick's target (1.45, FRV-104, FM.PickProgress below): "Make: 20 / 51",
 --     "make 31 more"; an automatic plan (the lock off) keeps the target of a pick in progress and makes only the rest,
 --     whatever the batch says now (it was about that target)
---   * every plan is logged (R.plans, LogPlan), so the order can be measured against what sold later
+--   * every plan is logged with its formula (R.plans, LogPlan), so the order can be measured against what sold later
 --   * AH flips (1.73, FRV-135, FRV-279, FRV-280): the Flip tab's rule (FM.FlipRule, trade/Calc.lua; measured in FRV-137
 --     and FRV-274, its Confluence page is named there) on the listings left for the pick, within its gold (the rule
 --     sizes the buy, not Picks' batch or room): Underpriced and a Buy-out list now under the cheapest listing that
@@ -113,7 +122,27 @@ local COUNT = {
     SPREAD_STEP = 0.10, -- and the largest pick takes at least a tenth of the budget less: a few silver off the largest
                         -- one spread nothing (a choice)
     USED_UP = 0.01,     -- under 1% of the budget left counts as used up (the threshold of FRV-240's passes)
+    -- the Picks formula (FRV-368, FM.PicksFormula): how much a pick's time counts against its gold, in the order (Rate)
+    -- and the count (FM.PicksCount). A further pick is worth its place when it raises the plan's profit by more than
+    -- theta times what it adds to the plan's time, both in percent
+    THETA = { ppg = 0, optimized = 0.5, pph = 1 },
+    -- what the plan's picks earn more of, by the formula: the note of a pick out of scope and of one that left the plan
+    EARN = { ppg = "more per gold put in", optimized = "more for the gold and the time put in", pph = "more per hour" },
+    -- a pick's time in seconds (FM.PickSeconds; measured in FRV-366 from 284 of his sessions, 54.5 hours, the fits'
+    -- R² 0.86 to 0.90, unless marked as assumed)
+    TIME = {
+        BUY = 80,          -- per different item a pick buys on the AH (a vendor resell's: assumed, no plan log has one)
+        CRAFT = 95,        -- per craft pick besides its casts: the profession window, the recipe, the way
+        CAST = 13,         -- one craft whose cast time the client does not tell: 12.5 s (the median of his recipes) + 0.5 s
+        POST = 25,         -- per item a pick lists
+        MAIL = 6,          -- per mail of its listing: one per unit of an item...
+        COMMODITY_MAILS = 3, -- ...3 for a commodity (assumed)
+        LEARN = 60,        -- a recipe to learn first (assumed)
+        SESSION = 240,     -- per plan, in the count: the way to the AH and the mailbox, opening the windows, the scan (the
+                           -- fits gave 87 to 290 s; 240 is the assumed middle)
+    },
 }
+FM.PICKS_COUNT = COUNT -- its constants and its plan estimate (COUNT.Simulate) for the tests
 local MAX_SHOWN = 20            -- plan picks and further good ones together
 local MAX_LEVEL = 3
 -- the batch (FRV-103, Batch; the Confluence page has why these values)
@@ -151,7 +180,7 @@ local WAIT_TABLE = {
     commodity = { { 0.96, 2 }, { 0.94, 3 }, { 0.92, 5 }, { 0.89, 9 }, { 0.83, 13 }, { 0.78, 19 } },
 }
 local FLOOD = 1.5
-local RATE_FLOOR = 0.25         -- the order: score per gold, a pick needing less counts as a quarter of one share
+local RATE_FLOOR = 0.25         -- the order's gold (Rate): a pick needing less counts as a quarter of one share
 local PLAN_DAYS = 14            -- the plan log (LogPlan)
 local PLAN_MAX = 6000
 local PLAN_SAME_MINUTES = 60    -- the same plan again within the hour is not logged again
@@ -2946,6 +2975,26 @@ local function GoldFree(c, pick)
     return carry ~= nil and carry.keep == true
 end
 
+-- A pick's time (FRV-368, measured in FRV-366; COUNT.TIME): the seconds it takes whatever its size and the seconds that
+-- grow with it. Stock and "Stock, wait": its listing, and the mails grow; a flip and a vendor resell: one item bought and
+-- its listing, the mails grow; a craft (and Craft and wait): each material bought on the AH (pick.buys, vendor
+-- materials none), the craft and its listing, and its crafts (cast + 0.5 s each, with the materials it crafts itself as
+-- FM.CraftRowSeconds counts them; 13 s where the client does not tell the cast) and the mails grow; a recipe to learn:
+-- as its craft, and the learning. The mails: one per unit of an item, 3 for a commodity (pick.commodity). c: the pick's
+-- candidate (its row: the recipe)
+function FM.PickSeconds(pick, c)
+    local TIME = COUNT.TIME
+    local units = math_max(0, tonumber(pick.listUnits) or tonumber(pick.batch) or 0)
+    local mails = TIME.MAIL * (pick.commodity and TIME.COMMODITY_MAILS or units)
+    if pick.kind == "stock" then return TIME.POST, mails end
+    if pick.kind == "flip" or pick.kind == "vendor" then return TIME.BUY + TIME.POST, mails end
+    local fixed = #(type(pick.buys) == "table" and pick.buys or EMPTY) * TIME.BUY + TIME.CRAFT + TIME.POST
+    if pick.kind == "learn" then fixed = fixed + TIME.LEARN end
+    local row = type(c) == "table" and type(c.row) == "table" and c.row or EMPTY
+    local cast = FM.CraftRowSeconds and FM.CraftRowSeconds(row, TIME.CAST) or TIME.CAST
+    return fixed, math_max(0, tonumber(pick.runs) or 0) * cast + mails
+end
+
 -- One candidate judged in the plan's state now. The minimum profit per item is the Picks row's Profit (FRV-126,
 -- MinUnit in each evaluator); the settings panel's "Market table: minimum profit per item" no longer applies here.
 -- P.tried: what a craft or a flip would buy, kept for a candidate that drops out (FRV-133)
@@ -2976,6 +3025,10 @@ local function Evaluate(c)
         pick, dep = again, ListingDeposit(again)
     end
     pick.deposit = dep
+    -- its time (FRV-368): the seconds it takes whatever its size and those that grow with it, for the Picks formula
+    pick.commodity = Demand(pick.key).commodity
+    pick.secsFixed, pick.secsGrow = FM.PickSeconds(pick, c)
+    pick.secs = math_max(1, pick.secsFixed + pick.secsGrow)
     -- its tooltip names the deposit after the gold the pick needs (a Stock pick, which buys nothing: at the end of
     -- its listing's lines)
     if dep > 0 and type(pick.reasons) == "table" then
@@ -3027,9 +3080,14 @@ end
 
 -- The order of the plan (FRV-103): the score per gold the pick puts in; one that needs less than a quarter of one
 -- pick's share counts as needing that quarter (a pick of 10c does not jump the queue). The share of Y picks
--- (P.rateShare): a plan planned again with fewer places (FRV-240) keeps the order's floor
+-- (P.rateShare): a plan planned again with fewer places (FRV-240) keeps the order's floor. The Picks formula (FRV-368,
+-- P.theta over 0): score / (gold^(1 - theta) x seconds^theta), the floor on the gold part; theta 0 (Maximize PPG) is the
+-- score per gold as before
 local function Rate(pick)
-    return pick.score / math_max(pick.invest or 0, RATE_FLOOR * (P.rateShare or P.perPick), 1)
+    local gold = math_max(pick.invest or 0, RATE_FLOOR * (P.rateShare or P.perPick), 1)
+    local theta = P.theta or 0
+    if theta <= 0 then return pick.score / gold end
+    return pick.score / (gold ^ (1 - theta) * math_max(1, pick.secs or 1) ^ theta)
 end
 
 -- A pick's kind as the plan log and the Type column name it
@@ -3046,7 +3104,9 @@ FM.PickKind = PlanKind
 -- copper; conf in %; x = "x" for a pick outside the plan, "also good"; FRV-188 adds to it "e" for a pick whose amount
 -- you set and "r" for a pick planned around your amounts (a plan with set picks in it, or made again after an edit:
 -- around), "xe" and "xr" out of scope, so the formula is measured on its own choices only; FRV-135 adds ",s" to a flip:
--- its strategy, "under", "buyout" (FRV-279) or "dip"). A plan with the same picks,
+-- its strategy, "under", "buyout" (FRV-279) or "dip"; FRV-368 adds ",f" to every line: the plan's Picks formula, "ppg",
+-- "optimized" or "pph", its 11th field then empty when the pick is no flip; a line without it is of a plan before
+-- 1.103, ordered by score per gold). A plan with the same formula, picks,
 -- kinds, batches and marks as the one logged last is logged again only after an hour; lines older than 14 days go
 local lastPlan = { sig = nil, at = 0 }
 local function LogPlan(picks, around)
@@ -3057,7 +3117,8 @@ local function LogPlan(picks, around)
         marks[i] = (p.extra and "x" or "") .. (p.amountSet and "e" or (around and "r" or ""))
         parts[#parts + 1] = table_concat({ p.key, PlanKind(p), tostring(math_floor(p.batch or 0)), marks[i] }, ":")
     end
-    local sig = table_concat(parts, ";")
+    local formula = P.formula or "ppg"
+    local sig = formula .. "|" .. table_concat(parts, ";")
     if sig == lastPlan.sig and P.now - lastPlan.at < PLAN_SAME_MINUTES * 60 then return end
     lastPlan.sig, lastPlan.at = sig, P.now
     local stamp, char = FM.Stamp(P.now), FM.PlayerName()
@@ -3066,8 +3127,9 @@ local function LogPlan(picks, around)
             tostring(math_floor((p.invest or 0) + 0.5)), tostring(math_floor((p.expected or 0) + 0.5)),
             tostring(Pct(p.conf or 0)), tostring(p.rank or 0), marks[i] }
         -- a flip's strategy (FRV-135): "under" (Underpriced), "buyout" (Buy-out, FRV-279) or "dip", for
-        -- tools/fm_analyze.py flips (FRV-139)
-        if p.kind == "flip" and p.flipKind then fields[11] = p.flipKind end
+        -- tools/fm_analyze.py flips (FRV-139); then the plan's formula (FRV-368)
+        fields[11] = p.kind == "flip" and p.flipKind or ""
+        fields[12] = formula
         r.plans[#r.plans + 1] = table_concat(fields, ",")
     end
     -- the oldest lines first: drop what is older than 14 days, then cap the count
@@ -3206,13 +3268,13 @@ end
 -- The first note of a pick out of scope: why it is not in the plan. drop (from Step) = { why, after = the plan picks
 -- before the step it dropped out at, tried = what it would buy then }: the plan picks before it that take what it
 -- uses, what it would pay for that after them when dearer, and why it was no pick then. Without a drop it was a pick
--- to the end: the plan's picks earned more per gold (they filled the places of the pass, FRV-240), or they used the
--- budget up
+-- to the end: the plan's picks ranked higher by its Picks formula (they filled the places of the pass, FRV-240; the
+-- words of COUNT.EARN: per gold with Maximize PPG), or they used the budget up
 local function OutsideNote(p, drop, chosen)
     if not drop then
         if #chosen >= P.places then
-            return string_format("Not in the plan: its %d pick%s more per gold put in.", #chosen,
-                #chosen == 1 and " earns" or "s earn")
+            return string_format("Not in the plan: its %d pick%s %s.", #chosen, #chosen == 1 and " earns" or "s earn",
+                COUNT.EARN[P.formula] or COUNT.EARN.ppg)
         end
         return "Not in the plan: its picks use up the budget."
     end
@@ -3682,10 +3744,13 @@ end
 
 -- The plan with n places as the readings tell it (each candidate judged on its own with the whole budget: gold, what
 -- it invests; score; min, the least gold it is a pick with): total score, places filled, gold left, the largest pick's
--- gold. Places are filled as the plan fills them (the share is the gold left over the places still open, the best
--- score per gold with the quarter-share floor), then the gold left goes in equal parts to the picks that can use more
-function COUNT.Simulate(budget, readings, n)
+-- gold, and the plan's seconds (FRV-368: its picks' at the gold they end with). Places are filled as the plan fills
+-- them (the share is the gold left over the places still open, the best rate of the Picks formula with the
+-- quarter-share floor: score per gold for theta 0 or nil, score / (gold^(1 - theta) x seconds^theta) else), then the
+-- gold left goes in equal parts to the picks that can use more
+function COUNT.Simulate(budget, readings, n, theta)
     local USED_UP = COUNT.USED_UP
+    theta = tonumber(theta) or 0
     local left, taken, picks = budget, {}, {}
     local minScore = math_max(MIN_SCORE, 0.01 * budget / n)
     for place = 1, n do
@@ -3696,7 +3761,13 @@ function COUNT.Simulate(budget, readings, n)
                 local take = math_min(r.gold, share)
                 local score = r.gold > 0 and r.score * take / r.gold or r.score
                 if score >= minScore then
-                    local rate = score / math_max(take, RATE_FLOOR * share, 1)
+                    local rate
+                    if theta > 0 then
+                        rate = score / (math_max(take, RATE_FLOOR * share, 1) ^ (1 - theta)
+                            * math_max(1, COUNT.Seconds(r, take)) ^ theta)
+                    else
+                        rate = score / math_max(take, RATE_FLOOR * share, 1)
+                    end
                     if not best or rate > bestRate then best, bestRate, bestTake = i, rate, take end
                 end
             end
@@ -3719,26 +3790,37 @@ function COUNT.Simulate(budget, readings, n)
             if more > 0.5 then p.take, left = p.take + more, left - more end
         end
     end
-    local total, largest = 0, 0
+    local total, largest, secs = 0, 0, 0
     for _, p in ipairs(picks) do
         total = total + (p.r.gold > 0 and p.r.score * p.take / p.r.gold or p.r.score)
         if p.take > largest then largest = p.take end
+        secs = secs + COUNT.Seconds(p.r, p.take)
     end
-    return total, #picks, left, largest
+    return total, #picks, left, largest, secs
 end
 
--- The number of picks for a budget: n (1 to most) and why ("empty", "all", "gold", "small", "spread", "most").
--- readings = { { gold, score, min } } in copper. Only an n whose plan fills all n places counts: the fewest places that
--- keep COUNT_KEEP of the best total, then up to SPREAD_MOST places while the plan keeps SPREAD_KEEP of it and its
--- largest pick takes SPREAD_STEP of the budget less
-function FM.PicksCount(budget, readings, most)
+-- A reading's seconds at a take of its gold (FRV-368): the fixed ones and the growing ones for that share of its size
+function COUNT.Seconds(r, take)
+    local grow = tonumber(r.grow) or 0
+    return (tonumber(r.fixed) or 0) + (r.gold > 0 and grow * take / r.gold or grow)
+end
+
+-- The number of picks for a budget: n (1 to most) and why ("empty", "all", "gold", "small", "spread", "most", "time").
+-- readings = { { gold, score, min, fixed, grow } } in copper and seconds. Only an n whose plan fills all n places
+-- counts. theta (the Picks formula, FRV-368) 0 or nil (Maximize PPG): the fewest places that keep COUNT_KEEP of the best
+-- total; over 0 (Optimized profit, Maximize PPH): the count with the highest total / (SESSION + its seconds)^theta, the
+-- fewest places on a tie. Then for every theta up to SPREAD_MOST places while the plan keeps SPREAD_KEEP of the best
+-- total and its largest pick takes SPREAD_STEP of the budget less. "time": one more place would have been filled, but
+-- the formula did not take it (theta over 0 only; "gold" and "small" are Maximize PPG's)
+function FM.PicksCount(budget, readings, most, theta)
     local COUNT_KEEP, SPREAD_MOST, SPREAD_KEEP, SPREAD_STEP, USED_UP = COUNT.KEEP, COUNT.SPREAD_MOST, COUNT.SPREAD_KEEP,
         COUNT.SPREAD_STEP, COUNT.USED_UP
     most = math_max(1, math_min(MAX_PICKS, most or MAX_PICKS))
     readings = type(readings) == "table" and readings or EMPTY
-    local T, F, L, G, best = {}, {}, {}, {}, 0
+    theta = tonumber(theta) or 0
+    local T, F, L, G, S, best = {}, {}, {}, {}, {}, 0
     for n = 1, most + 1 do
-        T[n], F[n], L[n], G[n] = COUNT.Simulate(budget, readings, n)
+        T[n], F[n], L[n], G[n], S[n] = COUNT.Simulate(budget, readings, n, theta)
         if n <= most and F[n] == n and T[n] > best then best = T[n] end
     end
     if budget <= 0 or not readings[1] then return 1, "empty" end
@@ -3755,8 +3837,19 @@ function FM.PicksCount(budget, readings, most)
         return math_max(1, fill), "all", floorN
     end
     local n
-    for i = 1, most do
-        if F[i] == i and T[i] >= COUNT_KEEP * best then n = i; break end
+    if theta > 0 then
+        -- the Picks formula (FRV-368): the plan's profit against its time, the session's included
+        local bestJ
+        for i = 1, most do
+            if F[i] == i then
+                local j = T[i] / (COUNT.TIME.SESSION + S[i]) ^ theta
+                if not bestJ or j > bestJ then n, bestJ = i, j end
+            end
+        end
+    else
+        for i = 1, most do
+            if F[i] == i and T[i] >= COUNT_KEEP * best then n = i; break end
+        end
     end
     local few = n
     for i = few + 1, math_min(SPREAD_MOST, most) do
@@ -3765,13 +3858,15 @@ function FM.PicksCount(budget, readings, most)
     if n > few then return n, "spread" end
     if n >= most then return n, "most" end
     if F[n + 1] <= n then return n, "all" end
+    if theta > 0 then return n, "time" end
     if L[n] < USED_UP * budget then return n, "gold" end
     return n, "small"
 end
 
 -- One candidate's reading for the count (FRV-268): what it invests, its score and the least gold it is a pick with
 -- (nothing for a pick that invests nothing; all of it for an Underpriced flip or a Buy-out, which buy whole price
--- levels, and for a recipe to learn, whose price comes first; else one craft's or one unit's gold)
+-- levels, and for a recipe to learn, whose price comes first; else one craft's or one unit's gold), and its seconds
+-- (FRV-368, FM.PickSeconds: fixed, and grow with its size)
 function COUNT.Reading(c, pick)
     local gold = math_max(0, pick.invest or 0)
     local least = 0
@@ -3784,7 +3879,9 @@ function COUNT.Reading(c, pick)
             least = gold / math_max(1, pick.amount or 1)
         end
     end
-    return { gold = gold, score = math_max(0, pick.score or 0), min = least }
+    local fixed, grow = pick.secsFixed, pick.secsGrow
+    if not (fixed and grow) then fixed, grow = FM.PickSeconds(pick, c) end
+    return { gold = gold, score = math_max(0, pick.score or 0), min = least, fixed = fixed, grow = grow }
 end
 
 -- R.dipWaits entries of 1.76.0 to 1.76.3 (FRV-248), keyed by the item alone without k: moved to their key@character
@@ -3872,6 +3969,10 @@ local function StartPass(ctx)
     -- provisional until FM.ComputePicks has chosen the count
     if ctx.dynamic ~= nil then P.dynamic = ctx.dynamic == true else P.dynamic = FM.PicksDynamic and FM.PicksDynamic() or false end
     P.countWhy = P.dynamic and type(ctx.countWhy) == "string" and ctx.countWhy or nil
+    -- the Picks formula (FRV-368): theta, how much a pick's time counts in the order (Rate) and the count; a later pass
+    -- and a plan made again after an edit keep the plan's (ctx.formula), as they keep its count
+    P.formula = COUNT.THETA[ctx.formula] and ctx.formula or (FM.PicksFormula and FM.PicksFormula()) or "optimized"
+    P.theta = COUNT.THETA[P.formula] or 0
     local slots = tonumber(ctx.slots) or tonumber(s.tableInvestPicks)
     P.slots = slots and math_max(1, math_min(MAX_PICKS, math_floor(slots))) or PICK_SLOTS
     -- the places this pass shares the budget over (FRV-240): Y, or for a plan planned again the places the pass before
@@ -4124,7 +4225,7 @@ function FM.ComputePicks(out, ctx, done)
             end
         end
         P.tried, P.budgetLeft, P.goldAhead = nil, P.budget, 0
-        local n, why, floorN = FM.PicksCount(own, readings, MAX_PICKS - #setIn)
+        local n, why, floorN = FM.PicksCount(own, readings, MAX_PICKS - #setIn, P.theta)
         P.slots = math_max(1, math_min(MAX_PICKS, #setIn + n))
         P.places = P.slots
         P.perPick = P.budget / P.places
@@ -4304,7 +4405,7 @@ function FM.ComputePicks(out, ctx, done)
         if P.pass < 4 and own > 0 and more and changed and P.budgetLeft > 0 and P.budgetLeft >= 0.01 * P.budget then
             local short = ctx.again and ctx.again.short or ShortReason(candidates, taken, chosen)
             local again = setmetatable({ funds = funds, owned = P.owned, listed = out.pickListed,
-                dynamic = P.dynamic == true, slots = P.slots, countWhy = P.countWhy, minSlots = P.minSlots,
+                dynamic = P.dynamic == true, slots = P.slots, countWhy = P.countWhy, minSlots = P.minSlots, formula = P.formula,
                 again = { pass = P.pass + 1, places = #chosen, keep = P.limited, short = short, wide = wide } }, { __index = ctx })
             P = nil
             C_Timer.After(0, function() FM.ComputePicks(out, again, done) end)
@@ -4409,6 +4510,8 @@ function FM.ComputePicks(out, ctx, done)
         -- found fewer (each reading was on its own: FRV-133's reasons)
         out.pickDynamic = P.dynamic or nil
         out.pickCountWhy = P.dynamic and (#plan < P.slots and out.pickShort or P.countWhy) or nil
+        -- the Picks formula it was made with (FRV-368): a plan made again after an edit keeps it
+        out.pickFormula = P.formula
         -- the places the last pass shared the budget over and the share the picks out of scope were judged with (FRV-240:
         -- a pick out of scope made again on its own, FM.RemakeExtra, takes the same)
         out.pickPlaces, out.pickShare = P.places, P.readShare
@@ -4426,7 +4529,8 @@ function FM.ComputePicks(out, ctx, done)
             for _, key in ipairs(ctx.beforePicks) do
                 if not inPlan[key] then
                     gone[#gone + 1] = { key = key, why = why[key]
-                        or (outScope[key] and "out of scope now: other picks earn more per gold")
+                        or (outScope[key] and "out of scope now: other picks earn "
+                            .. (COUNT.EARN[P.formula] or COUNT.EARN.ppg))
                         or "no candidate of the plan now (not on the Craft, Vendor or Flip tab)" }
                 end
             end

@@ -108,8 +108,8 @@ end
 FM.TableOnAH = OnAH -- the Watchlist's On AH column (ui/Watch.lua)
 
 -- Profit of an hour of crafting = profit per 1g / time per 1g (1g per 1g in 30 min = 2g/h, 50s per 1g in
--- 10 min = 3g/h): gold is the limited input, time isn't, so this ranks crafts. A material it crafts adds its
--- crafting time, a bought one none (FRV-69)
+-- 10 min = 3g/h), a column of its own (Picks weighs gold against time by its Picks formula, FRV-368). A material it
+-- crafts adds its crafting time, a bought one none (FRV-69)
 local function ProfitPerHour(r)
     local seconds = FM.CraftRowSeconds(r)
     if not (seconds and seconds > 0 and r.profit) then return nil end
@@ -249,7 +249,7 @@ local function PickKind(p)
     return FM.PickKind and FM.PickKind(p) or p.kind
 end
 
-local RANK_TIP = "#: the pick's place in the plan, by its expected profit per gold it needs (a pick needing less than a quarter of one pick's share counts as needing that quarter)."
+local RANK_TIP = "#: the pick's place in the plan, by your Picks formula (the dropdown on the Picks tab): its expected profit against the gold it needs (a pick needing less than a quarter of one pick's share counts as needing that quarter) and, with Optimized profit and Maximize PPH, against its time."
 local INVEST_TIP = "Invest: the gold the pick needs now: what you buy on the AH and at vendors, plus a recipe or tool it still needs. The deposit of its listing comes on top (its tooltip)."
 local EXPECTED_TIP = "Expected: the profit of one 8h listing of the pick's units at its confidence: about 75% of an item's listing sells (40% of a commodity's; an Underpriced flip's 55% of an item's, 80% of a commodity's), what doesn't sell loses its deposit. A Craft and wait or Stock, wait pick lists later, once the price is back."
 local AMOUNT_TIP = "Amount: what the pick makes (a craft's \"make N\") or buys (a vendor resell, a flip). Click the number, type yours and press Enter: the pick takes it by the plan's rules (its steps, Invest and Expected follow) and keeps its place, and the rest of the plan is made again around it with what is left of the budget. It may be more than the room on the AH, the pick's share of the gold or what earns your minimum profit (the icon after Expected says so). Set on a pick out of scope, it stays there and changes nothing. Empty it and press Enter for the plan's own number; with Keep edits on, new plans keep your numbers. A Stock pick shows the units you list, a recipe to learn none."

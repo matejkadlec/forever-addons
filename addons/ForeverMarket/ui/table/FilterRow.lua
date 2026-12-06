@@ -87,9 +87,23 @@ local function LayoutFilters(f, tab)
     end
     f.zone:ClearAllPoints()
     f.zone:SetPoint("LEFT", f.continent, "RIGHT", 6, 0)
-    -- Flip: they share what its three checkboxes leave of the row up to Refresh, narrower than on Picks when they must
+    -- the profession left of Refresh, the Picks formula left of the profession (Picks only, FRV-369)
+    local rightmost = f.refresh
+    if f.prof:IsShown() then
+        f.prof:ClearAllPoints()
+        f.prof:SetPoint("RIGHT", f.refresh, "LEFT", -10, 0)
+        rightmost = f.prof
+    end
+    if f.formula and f.formula:IsShown() then
+        f.formula:ClearAllPoints()
+        f.formula:SetPoint("RIGHT", rightmost, "LEFT", -6, 0)
+        rightmost = f.formula
+    end
+    -- Continent and Zone share what the controls left of them (Flip's three checkboxes, Picks' Rarities) leave of the
+    -- row up to the dropdowns right of them (or Refresh), narrower when they must
     local cw, zw = 120, 130
-    local right, left = last and f.continent:IsShown() and last:GetRight(), f.refresh:GetLeft()
+    local before = last or (f.rarities:IsShown() and f.rarities or nil)
+    local right, left = before and f.continent:IsShown() and before:GetRight(), rightmost:GetLeft()
     if type(right) == "number" and type(left) == "number" and not FM.IsSecret(right) and not FM.IsSecret(left) then
         local room = math_floor(left - right - 12 - 6 - 10)
         if room < cw + zw then
@@ -99,10 +113,6 @@ local function LayoutFilters(f, tab)
     end
     f.continent:SetWidth(cw)
     f.zone:SetWidth(zw)
-    if f.prof:IsShown() then
-        f.prof:ClearAllPoints()
-        f.prof:SetPoint("RIGHT", f.refresh, "LEFT", -10, 0)
-    end
     -- Upgrades: Level, Rarities, Slots, Spec, Upgrade, BiS, Set, Owned right of the search box (ui/Upgrades.lua)
     if FM.UpgradesLayoutFilters then FM.UpgradesLayoutFilters(f) end
     -- Database: Level right of Rarities (FRV-77, ui/Database.lua)
@@ -219,5 +229,60 @@ local function PlaceDropdowns(f)
     return continent, zone
 end
 
+-- The Picks formula (FRV-369; the plan's side is FRV-368, FM.PicksFormula and theta in trade/Picks.lua): Blizzard's
+-- dropdown left of the profession's, on Picks only, its entries in this order. A change plans again (a Picks input,
+-- also when locked); the entry already chosen changes nothing. Per character through the Settings scope
+FM.PICKS_FORMULA_UI = {
+    order = { "optimized", "ppg", "pph" },
+    name = { optimized = "Optimized profit", ppg = "Maximize PPG", pph = "Maximize PPH" },
+    line = {
+        optimized = "A pick must raise the plan's profit by more than half of what it adds to the plan's time. Fewer picks than Maximize PPG, most of its profit.",
+        ppg = "The most profit per gold. Time does not count: more and smaller picks.",
+        pph = "The most profit per hour: few, quick picks. Some gold may stay unused.",
+    },
+    tip = "How the plan weighs your gold against your time. Select 'Maximize PPG' if you have spare time for crafting, 'Maximize PPH' if you want to save time at the cost of profit efficiency, or 'Optimized profit' to balance between PPG and PPH.",
+}
+
+-- The name the dropdown shows: the formula read (an unknown saved value reads as Optimized profit)
+function FM.PICKS_FORMULA_UI.Label()
+    return FM.PICKS_FORMULA_UI.name[FM.PicksFormula()]
+end
+
+-- An entry chosen: saved and planned again from the first row; returns whether anything changed
+function FM.PICKS_FORMULA_UI.Choose(value)
+    if not FM.PICKS_FORMULAS[value] or FM.PicksFormula() == value then return false end
+    FM.GetSettings().tablePicksFormula = value
+    FM.TableFromTop("picks") -- from the first row (FRV-360)
+    FM.PlanPicks()
+    FM.RefreshTable()
+    return true
+end
+
+local function FormulaDropdown(f)
+    local UI = FM.PICKS_FORMULA_UI
+    local dd = CreateFrame("DropdownButton", nil, f, "WowStyle1DropdownTemplate")
+    dd:SetWidth(130)
+    if dd.SetupMenu then
+        dd:SetupMenu(function(_, root)
+            local function IsSelected(value) return FM.PicksFormula() == value end
+            local function SetSelected(value) UI.Choose(value) end
+            for _, value in ipairs(UI.order) do root:CreateRadio(UI.name[value], IsSelected, SetSelected, value) end
+        end)
+        if dd.SetSelectionText then dd:SetSelectionText(function() return UI.Label() end) end
+    end
+    FM.TableTipHook(dd, function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Picks formula")
+        GameTooltip:AddLine(UI.tip, 1, 1, 1, true)
+        for _, value in ipairs(UI.order) do
+            GameTooltip:AddLine("|cFFFFD100" .. UI.name[value] .. ":|r " .. UI.line[value], 1, 1, 1, true)
+        end
+        GameTooltip:AddLine(FM.SavedForText(), 0.6, 0.6, 0.6, true)
+        GameTooltip:Show()
+    end, "shift") -- a dropdown, as the others
+    dd:Hide()
+    return dd
+end
+
 -- Handed on to the files after this one
-T.Text, T.Button, T.LayoutFilters, T.PlaceDropdowns = Text, Button, LayoutFilters, PlaceDropdowns
+T.Text, T.Button, T.LayoutFilters, T.PlaceDropdowns, T.FormulaDropdown = Text, Button, LayoutFilters, PlaceDropdowns, FormulaDropdown

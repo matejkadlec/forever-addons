@@ -45,6 +45,7 @@ H.test("trade: a post or a new auction list makes the table plan again, nothing 
     local FM = H.LoadAddon("addons/ForeverMarket", FILES)
     FM.InitializeSavedData()
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
+    FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.102 (FRV-368)
     FM.GetSettings().tablePicksLock = false
     FM.R().last = { t = 1000, fp = {} }
     local computes = 0
@@ -70,6 +71,7 @@ H.test("trade: a plan stores the listings version it planned with", function()
         "scan/Diff.lua", "scan/Snapshot.lua", "trade/Sources.lua", "trade/Calc.lua" })
     FM.InitializeSavedData()
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
+    FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.102 (FRV-368)
     FM.GetSettings().tablePicksLock = false
     env.clock = FM.EPOCH + 1000 * 60
     FM.R().last = { t = env.clock, fp = {} }
@@ -103,6 +105,7 @@ H.test("trade: a locked plan is not replaced by an automatic pass, a plan you as
     local FM, env = H.LoadAddon("addons/ForeverMarket", PLAN_FILES)
     FM.InitializeSavedData()
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
+    FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.102 (FRV-368)
     H.eq(FM.GetSettings().tablePicksLock, true, "on by default")
     env.clock = FM.EPOCH + 1000 * 60
     local gold = 100000
@@ -159,6 +162,7 @@ H.test("trade: with the plan locked, the table shown on Picks without a plan pla
     local FM, env = H.LoadAddon("addons/ForeverMarket", PLAN_FILES)
     FM.InitializeSavedData()
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
+    FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.102 (FRV-368)
     env.clock = FM.EPOCH + 1000 * 60
     FM.R().last = { t = env.clock, fp = {} }
     FM.PicksShown = function() return true end
@@ -173,6 +177,7 @@ H.test("trade: with the plan locked, a post or a new auction list computes nothi
     local FM = H.LoadAddon("addons/ForeverMarket", FILES)
     FM.InitializeSavedData()
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
+    FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.102 (FRV-368)
     FM.R().last = { t = 1000, fp = {} }
     local computes = 0
     FM.ComputeTrade = function() computes = computes + 1 end

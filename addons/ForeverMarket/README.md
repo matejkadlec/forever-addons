@@ -688,7 +688,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   **Rarities** right of Filters, on Vendor right of the search box (1.78, FRV-278, below); on Vendor and Picks the place filter **Continent** /
   **Zone** right of Rarities (1.36, FRV-99, below); the buttons on the right line up from the refresh icon (Blizzard's
   `RefreshButtonTemplate`) to the left, only the shown ones (`LayoutFilters`): the profession dropdown (Blizzard's
-  `WowStyle1DropdownTemplate`; Craft, Picks, Learn). On Picks "Invest [X] % across [Y] picks" sat left of the
+  `WowStyle1DropdownTemplate`; Craft, Picks, Learn) and, on Picks only, the **Picks formula** dropdown left of it (1.103,
+  FRV-369, below). On Picks "Invest [X] % across [Y] picks" sat left of the
   dropdown from 1.20 to 1.34 ("% to invest" before); since 1.35 (FRV-95) the budget has a row of its own (Picks
   below). Until 1.28 the options sat in the row as checkboxes: "Above current skill" +
   "Max. above current skill" (Craft, Learn), "Not learned" (Craft, Picks; until 1.13 "To learn"), "Ignore vendor" and
@@ -716,8 +717,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   PPG in red (the minus and the numbers; the coin letters keep their colors), so sorted by PPH or PPG the smallest loss
   comes right after the crafts that earn, and the footer says "losing crafts too". **Skill up** (last in its filters):
   only the recipes of at least that skill-up color (Skill-up colors above), the footer says "skill up Yellow and up".
-  PPH = profit per craft / seconds per craft x 3600 (= PPG / time per 1g: gold is
-  the limited input, crafting time isn't), seconds = the recipe spell's cast time
+  PPH = profit per craft / seconds per craft x 3600 (= PPG / time per 1g; Picks weighs your gold against your time by
+  its Picks formula, below), seconds = the recipe spell's cast time
   (`C_Spell.GetSpellInfo(recipeID).castTime`, the recipe ID is its spell ID, `craft.spell` from ForeverArtisan's
   `r.id`) + 0.5 s between crafts; "?" when the spell isn't known (sorted last). Since 1.33 (FRV-69,
   `FM.CraftRowSeconds`) the seconds also count crafting the materials the row crafts (their cast time per unit, as
@@ -1074,8 +1075,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   Pawn's scale ..."; without Pawn or gear data the Upgrades tab's texts, without gear among the items "None of your
   favorites is gear. Marketplace (the dropdown left of Refresh) lists them all." (ui/Upgrades.lua `FM.GearViewRows`,
   trade/Upgrades.lua scores the items of `filter.keys` whatever the filter)
-* **Picks** (trade/Picks.lua) = what to do now, one 8h listing per pick, ranked by expected profit per gold put
-  in (1.40, FRV-103; by a day's expected profit before), with the reasons in the tooltip. The formula is on the
+* **Picks** (trade/Picks.lua) = what to do now, one 8h listing per pick, ranked by the Picks formula (1.103, FRV-368:
+  expected profit against the gold and the time a pick needs; by expected profit per gold put in from 1.40, FRV-103, by
+  a day's expected profit before), with the reasons in the tooltip. The formula is on the
   Confluence page [ForeverMarket Picks: the formula](https://envelopment.atlassian.net/wiki/spaces/~712020b06cd5a60c92413493fad43098103a66/pages/24182786)
   (what each signal is, the constants and why, worked examples, the backtest). Above the header the budget row (1.35, FRV-95, below) and under it a summary line (1.17): your gold,
   the budget, the minimum profit per item (1.42, FRV-126), the number of plan picks, the gold they need together and
@@ -1098,7 +1100,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   not in the plan (1.42, FRV-133, `OutsideNote` in trade/Picks.lua), from the step it dropped out at: "Not in the
   plan: pick #2 (Turtle Scale Bracers) uses 72 Turtle Scale from your bags and 72 on the AH up to 6s 28c; after that
   it would buy Turtle Scale up to 7s 10c. Judged again then: under your minimum profit per item, 10% = 25s 12c.";
-  one that stayed a pick to the end "Not in the plan: its 5 picks earn more per gold put in."; its use step marks
+  one that stayed a pick to the end "Not in the plan: its 5 picks earn more per gold put in." (1.103, FRV-368: in the
+  words of the plan's Picks formula, "more for the gold and the time put in" with Optimized profit, "more per hour"
+  with Maximize PPH; a pick that left the plan "out of scope now: other picks earn ..." the same way); its use step marks
   your units the plan's picks take ("use 72 Turtle Scale from your bags (used by pick #2)"). The maintainer's case
   (Turtle Scale Helm after Turtle Scale Bracers, 2026-11-24) was this, no bug: his plan log of that morning has the
   helm out of scope next to bracers that bought Turtle Scale on the AH and in the plan next to bracers made from his
@@ -1238,16 +1242,47 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     units at the dip price and a flood: an item under 5% 90%, 4h (a flood 89%, 8h), 5 to 25% 84%, 10h (81%, 15h),
     25%+ 80%, 16h (73%, 23h); a commodity under 5% 96%, 2h (94%, 3h), 5 to 25% 92%, 5h (89%, 9h), 25%+ 83%, 13h
     (78%, 19h).
-  * The order (1.40, FRV-103): the best expected profit per gold the pick needs (`pick.rate` = score / Invest, where
-    a pick needing less than a quarter of one pick's share counts as needing that quarter); "Also good" sorts the
-    same way. Confidence (1.40): buyers estimated from older records behind a first batch x 0.6, little price history
+  * The order (1.40, FRV-103; the Picks formula since 1.103, FRV-368): `pick.rate` = score / (gold^(1 - θ) x
+    seconds^θ), where gold is Invest and a pick needing less than a quarter of one pick's share counts as needing that
+    quarter, seconds the pick's time (below) and θ the formula's: **Maximize PPG** θ = 0, the best expected profit per
+    gold (the order of 1.40 to 1.102, exactly: score / Invest); **Optimized profit** (the default) θ = 0.5, score /
+    sqrt(gold x seconds); **Maximize PPH** θ = 1, the best expected profit per second. "Also good" sorts the same way,
+    and every pass of a plan (FRV-240, FRV-243, a plan made again after an edit) uses the plan's formula.
+  * **The Picks formula** (1.103, FRV-368, FRV-369; designed and measured in FRV-366 on 126 of the maintainer's plans,
+    written up on the formula page): a dropdown on the Picks tab only, left of the profession dropdown
+    (`WowStyle1DropdownTemplate` with radio entries, `FM.PICKS_FORMULA_UI` in ui/table/FilterRow.lua): **Optimized
+    profit** (`optimized`, the default), **Maximize PPG** (`ppg`), **Maximize PPH** (`pph`), saved in
+    `tablePicksFormula` (per character through the Settings scope; any other value reads as Optimized profit,
+    `FM.PicksFormula` in trade/Calc.lua). A choice makes a new plan at once, also while the plan is locked; the entry
+    already chosen does nothing. Its tooltip (while Shift is held, like the other dropdowns'): "How the plan weighs your
+    gold against your time. Select 'Maximize PPG' if you have spare time for crafting, 'Maximize PPH' if you want to
+    save time at the cost of profit efficiency, or 'Optimized profit' to balance between PPG and PPH." and a line per
+    entry. In words: a further pick is worth its place when it raises the plan's profit by more than θ times what it
+    adds to the plan's time (both in percent): half of it with Optimized profit, all of it with Maximize PPH, nothing
+    with Maximize PPG. No value of your time is set anywhere: the plan's own profit per hour is the price of its time.
+    What to expect on his plans: Maximize PPG 3.8 picks and 25 minutes a plan; Optimized profit 3.1 picks, 6% less
+    Expected in 20 minutes (18% more per hour); Maximize PPH 2.0 picks, 19% less Expected in 13 minutes (55% more per
+    hour). A plan keeps the formula it was made with (`pickFormula` in `PICK_FIELDS`; a plan of before 1.103 is one of
+    Maximize PPG).
+  * **A pick's time** (1.103, FRV-368, `FM.PickSeconds(pick, c)` in trade/Picks.lua, the constants in `COUNT.TIME`):
+    fixed seconds and seconds that grow with its size, set in `Evaluate` (`pick.secsFixed`, `pick.secsGrow`,
+    `pick.secs` = both, at least 1). Measured in FRV-366 from 284 of his sessions unless marked as assumed: 80 s per
+    item bought on the AH (a flip's item, each AH material in `pick.buys`; vendor materials none; a vendor resell's 80 s
+    assumed), 95 s per craft pick besides its casts, each craft's cast as `FM.CraftRowSeconds` counts it (the recipe's
+    cast + 0.5 s and the materials it crafts itself; 12.5 s + 0.5 s when the client does not tell the cast), 25 s for
+    the listing, 6 s per mail of it (one per unit of an item, 3 for a commodity: assumed), 60 s for a recipe to learn
+    (assumed), and 240 s per plan in the count (the way to the AH and the mailbox, the windows, the scan: assumed
+    middle of the fits' 87 to 290 s). Stock and Stock, wait: the listing fixed, the mails grow; a flip and a vendor
+    resell: the buy and the listing fixed, the mails grow; Craft and sell, Craft and wait: the AH materials, 95 s and the
+    listing fixed, the casts and the mails grow; Learn: as its craft, + 60 s. Confidence (1.40): buyers estimated from older records behind a first batch x 0.6, little price history
     x 0.7, listings at 125%+ of usual ("maybe cornered") x 0.6, estimated prices x 0.8, a tool that cannot be
     checked x 0.8, stock listed by others over 4 days of buyers x 0.85 (over 7 no pick), a material of the plan with
     under 10 units within 5% of its cheapest price x 0.9 ("few Heavy Leather at this price"); a price swing over 30%
     is a note only. Until 1.39 also the price swing, a falling price today and measured buyers (x 0.9) counted, and
     3 days of stock listed x 0.5.
   * The plan log (1.40, FRV-103): every plan's picks go to `plans` (Data format), so the order and the plan can be
-    measured later against what sold (FRV-125, the `listings` report of tools/fm_analyze.py).
+    measured later against what sold (FRV-125, the `listings` report of tools/fm_analyze.py); since 1.103 each line
+    names the plan's Picks formula (FRV-368), so the formulas can be measured on what sold (FRV-372).
   * **Amount** (1.47, FRV-154), a column between Type and Invest and an input: what a craft makes (the "make N" of
     its steps line) and what a vendor resell or a flip buys. Click the number, type yours and press Enter (a click
     elsewhere applies too, Escape puts the old number back; whole numbers from 1, anything else changes nothing): the
@@ -1349,7 +1384,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     (the On AH header tip says so). The Pick column gave up width for them (420 to 278 px, 248 since 1.40 for Type).
     Expected = one 8h listing of the pick's units (above) at the pick's confidence, "8h" grey behind it
     (`pick.expected`, `pick.listHours`); until 1.39 the better of an 8h and a 24h listing, the tooltip's "One listing
-    of all of it" showing both. The rank follows the profit per gold (above). Until 1.16: Pick (rank and type before
+    of all of it" showing both. The rank follows the Picks formula (above; the profit per gold until 1.102). Until 1.16: Pick (rank and type before
     the name), Expected 8h, Expected 24h, PPG and a cut off Plan column.
   * The second line of a pick: its steps in order, ">" between them (`pick.steps`): learn (where, price) > use (your
     own materials, the most first: "use 9 Heavy Leather from your bags (+1 more)", bags, bank or both; 1.29, FRV-90;
@@ -1428,7 +1463,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     candidate is a pick with one share while places are empty and gold is left, one refused for its share (one craft
     or the whole price levels a flip must buy cost more, "one pick's share (...) does not pay for it", "N cheaper
     listings would stay under ...") is judged again with the gold of all the empty places and takes the next place,
-    in the order by score per gold, when it earns more per gold than every pick of the plan that could still use that
+    in the order of the Picks formula, when it ranks higher by it than every pick of the plan that could still use that
     gold (else FRV-240 gives the gold to those); its tooltip says "One pick's share (...) did not pay for it: it took
     the gold of the plan's empty places." (`out.pickWide`; Picks 5, budget 27g 31s, the Truesilver Champion flip of
     19g 1s 78c alone: a pick; two crafts held at 1g and the flip: the crafts first, the flip the third place). A plan
@@ -1440,9 +1475,14 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     flip or a Buy-out and a recipe to learn, one craft or unit else, nothing for Stock); one reading per item, its best. Then the
     plan is estimated for 1 to 12 places and the count is the fewest places that keep 95% of the best total score,
     raised up to 3 places while the plan keeps 75% of it and its largest pick takes a tenth of the budget less; at most
-    12 less your set picks in the plan, each of which is one place more. Why (`pickCountWhy`): all (one more place would
-    stay empty), gold (under 1% of the budget left), small (one more adds under 5%), spread, most, empty (no
-    candidate). Only a count whose plan fills all its places counts; when none does (1.79, FRV-282: a few small picks,
+    12 less your set picks in the plan, each of which is one place more. With Optimized profit and Maximize PPH (1.103,
+    FRV-368, `FM.PicksCount`'s θ) each reading also has its seconds (fixed, and growing with the share of its gold it
+    takes) and the estimate orders by the formula's rate; the count is the one with the highest total score / (240 s +
+    the plan's seconds)^θ, the fewest places on a tie, then raised by the same spread rule; Maximize PPG's count is the
+    count above, unchanged. Why (`pickCountWhy`): all (one more place would stay empty), gold (under 1% of the budget
+    left), small (one more adds under 5%), spread, most, empty (no candidate), time (1.103: one more place would have
+    been filled, but it adds more to the plan's time than the formula lets it: "one more would cost more time than it
+    earns"). With "Dynamic picks count" off the count is the number you set and the formula still decides the order. Only a count whose plan fills all its places counts; when none does (1.79, FRV-282: a few small picks,
     each place's minimum score, 1% of the budget over the places, more than they earn at few places), the count is the
     most places any count fills ("all") and the minimum score is that of the fewest places that fill them
     (`FM.PicksCount`'s third value, `pickMinSlots`, kept by the plan's later passes and edits). The maintainer's plan
@@ -3758,7 +3798,9 @@ Picks skip).
   your set picks `e` / `xe`, the picks planned around them `r` / `xr` (also in a new plan that keeps set picks in the
   plan); `tools/fm_analyze.py` leaves both out of measuring the formula. Since 1.73 (FRV-135) a flip's line has an
   11th field, its strategy: `under` (Underpriced), `buyout` (Buy-out, 1.79, FRV-279) or `dip` (`fm_analyze.py flips`
-  reads it, FRV-139)
+  reads it, FRV-139). Since 1.103 (FRV-368) every line has 12 fields: the 11th is empty for a pick that is no flip, the
+  12th the plan's Picks formula (`ppg`, `optimized`, `pph`); a line without it is of a plan of Maximize PPG, and the
+  same plan with another formula is another plan to log
 * `dipWaits` (1.76, FRV-248) `{ ["key@character"] = { k, c, t, z, p, h, b } }`: the Dip picks of your plans, one entry
   per item and character, so units bought for one wait at its target after the item leaves the Flip tab: k = the
   item's key, c = the character, t = the time of the plan (seconds; a
@@ -4039,8 +4081,9 @@ hold, the analysis behind its constants (FRV-111, FRV-115; the Confluence page
 - the batch constants: the value that earns the most per resample (views nothing more and middle), and the measured
   shares that sell (your proven listings, days of stock of others); the wait table and the materials threshold rest
   on the price dips and are not part of it (`waits` measures them)
-- the plan log (`plans`): per kind what you listed of each pick's item within 12h of its plan and what those
-  listings sold within 8h, and the last plans pick by pick
+- the plan log (`plans`): per Picks formula (`ppg` for a plan of before 1.103), kind and part what you listed of each
+  pick's item within 12h of its plan and what those listings sold within 8h, and the last plans pick by pick with
+  their formula
 
 `waits` (1.96.3, FRV-127) measures the price dips behind **Craft and wait** again (FRV-103's wait table and materials
 threshold, first measured in FRV-111 and FRV-115) on the days your saved variables hold:

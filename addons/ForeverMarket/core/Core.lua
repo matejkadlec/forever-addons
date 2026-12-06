@@ -74,6 +74,9 @@ FM.DEFAULTS = {
     tablePicksOverGold = false, -- picks: "Allow a budget over your gold" (settings, Picks tab, FRV-95)
     tablePicksDynamic = true, -- picks: "Dynamic picks count" (settings panel, FRV-268): each new plan chooses how many
                               -- picks it has; tableInvestPicks stays the last number set by hand and decides while off
+    tablePicksFormula = "optimized", -- picks: "Picks formula" (the Picks tab's dropdown, FRV-368, FRV-369): how the plan
+                                     -- weighs gold against time, "ppg" (Maximize PPG), "optimized" (Optimized profit)
+                                     -- or "pph" (Maximize PPH); FM.PicksFormula reads any other value as "optimized"
     tableCircPct = 25, -- picks: the most of an item's C/24h one pick may add to the AH (your listings count), in percent
     tableFirstPct = 2, -- picks: a commodity without sales of yours plans a first batch of at most this share of C/24h, in percent
     tableTimePct = 2, -- craft materials: buying one you can craft may cost this many % more per second of crafting it saves (FRV-69)
@@ -413,6 +416,8 @@ FM.CHAR_SETTINGS = {
     tableInvestPicks = true, tableInvestPct = true, tableInvestPctOn = true, tableInvestManual = true, tableInvestAmount = true,
     tableProfitPct = true, tableProfitPctOn = true, tableProfitAmount = true, tableProfitManual = true,
     tablePicksLock = true, tablePicksLockManual = true,
+    -- the Picks formula, the Picks tab's dropdown (FRV-368, FRV-369)
+    tablePicksFormula = true,
     -- the tabs' own filters: Continent and Zone, the profession dropdown, the Rarities of Picks, Craft, Flip, Learn and
     -- Items (FRV-278), the Upgrades tab's rarities, slots, "Upgrade", "BiS", "Set" (FRV-289) and "Owned" (FRV-244; its
     -- Level range and scale are the character's already, R.charInfo)

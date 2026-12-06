@@ -108,7 +108,7 @@ local function Count(n)
 end
 
 local PPG_TIP = "PPG: profit per 1g invested (materials, or what you buy to resell)."
-local PPH_TIP = "PPH: profit per hour of crafting = profit per craft / craft time (cast time + 0.5s between crafts). Gold is the limited input, crafting time isn't."
+local PPH_TIP = "PPH: profit per hour of crafting = profit per craft / craft time (cast time + 0.5s between crafts). Picks weighs your gold against your time by its Picks formula (the dropdown on the Picks tab): Maximize PPG does not count time, Optimized profit and Maximize PPH do."
 local MIN_TIP = "Min. price: the lowest price per unit that still pays, after the 5% AH cut and one lost deposit for a stack (8h when 100+ circulate in 24h, else 24h)."
 local ON_AH_TIP = "On AH: units listed in the latest snapshot or deep scan (yours in brackets)."
 -- Picks: the row tooltip's "you list" (Room on the AH) also counts your posts since the snapshot (FRV-67)
