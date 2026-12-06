@@ -641,12 +641,15 @@ local function PatternKeys()
     return out
 end
 
--- Skill a recipe item asks for, read from its tooltip ("Requires Leatherworking (200)"); nil until the
--- client has the item (it is requested then, the next pass knows it)
+-- Skill a recipe item asks for: the client's own data (FM.PatternSkill, FRV-359: known for every pattern of the build
+-- the data was made from, whether the client has loaded the item or not), else read from its tooltip ("Requires
+-- Leatherworking (200)"); nil until the client has the item (it is requested then, the next pass knows it)
 local reqCache = {}
 local function PatternReq(key, profName)
     local cached = reqCache[key]
     if cached then return cached end
+    local known = FM.PatternSkill and FM.PatternSkill(key, profName)
+    if known then return known end
     local api = C_TooltipInfo and C_TooltipInfo.GetItemByID
     local id = tonumber(key)
     if not (api and id) then return nil end
@@ -981,9 +984,10 @@ local function WindowRecipes(create, key)
 end
 
 -- The vendors QuestieDB names for a recipe's pattern (e = { ids, vendors }) as ways to learn it: the skill and level of
--- the first pattern item the client knows (else 25 under where the recipe turns grey, as for a pattern on the AH: no
--- pick takes an estimate), the vendors friendly to your faction, without a price
-local function UnvisitedRoutes(e, profName, grayAt)
+-- the first pattern item the client's data or tooltip knows (else an estimate, FM.EstimateLearnSkill, as for a pattern
+-- on the AH: no pick takes an estimate), the vendors friendly to your faction, without a price. spell, grayAt: the
+-- recipe's spell ID and gray point, for the estimate
+local function UnvisitedRoutes(e, profName, spell, grayAt)
     local req, est, key
     for _, id in ipairs(e.ids) do
         req = PatternReq(tostring(id), profName)
@@ -992,7 +996,10 @@ local function UnvisitedRoutes(e, profName, grayAt)
             break
         end
     end
-    if not req and type(grayAt) == "number" then req, est = grayAt - 25, true end
+    if not req and FM.EstimateLearnSkill then
+        req = FM.EstimateLearnSkill(spell, grayAt)
+        est = req and true or nil
+    end
     if not req then return nil end
     local level = key and PatternLevel(key) or nil
     local spec = key and PatternSpec(key) or nil
@@ -1119,7 +1126,7 @@ function FM.BuildSources()
             -- nothing teaches it: the vendors of its pattern QuestieDB names, "not visited yet" (FRV-199)
             local unvisited = product and not r.learned and not routes[recipeName] and not patterns[recipeName]
                 and sold[prof.name] and sold[prof.name][recipeName]
-            unvisited = unvisited and UnvisitedRoutes(unvisited, prof.name, r.grayAt) or nil
+            unvisited = unvisited and UnvisitedRoutes(unvisited, prof.name, r.id, r.grayAt) or nil
             -- a Leatherworking recipe of another specialization than the character's is gone (FRV-110); a learned one
             -- always stays
             local spec = product and not r.learned and prof.name == "Leatherworking"
@@ -1134,11 +1141,13 @@ function FM.BuildSources()
                     for _, route in ipairs(routes[recipeName] or {}) do learnAll[#learnAll + 1] = route end
                     local patternKey = patterns[recipeName]
                     if patternKey then
-                        -- the tooltip knows the skill; without it, estimate from where the recipe turns gray
+                        -- the client's data or the tooltip knows the skill; without them, an estimate from where the
+                        -- recipe turns yellow and gray (FRV-359: never above the profession's 300)
                         local req = PatternReq(patternKey, prof.name)
                         local est = false
-                        if not req and type(r.grayAt) == "number" then
-                            req, est = r.grayAt - 25, true
+                        if not req and FM.EstimateLearnSkill then
+                            req = FM.EstimateLearnSkill(r.id, r.grayAt)
+                            est = req and true or false
                         end
                         if req then
                             learnAll[#learnAll + 1] = { kind = "ah", key = patternKey, req = req, est = est,

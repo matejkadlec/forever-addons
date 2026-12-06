@@ -8,9 +8,10 @@ local _, FM = ...
 -- Scrolling: the wheel over the window moves 3 rows (4 lines on Picks: two picks), as before; the bar right of the rows
 -- shows only when they do not all fit, and can be dragged. The footer's range is the rows more than half in view.
 -- Each tab keeps its place (view.scroll[tab id]: the first row in view by its id, how far into it, the height), so a
--- new pass, a feed import, a filter change, another tab and back keep the rows where they were: the list scrolls back
--- to that row while it is still listed, else stays at the same height. A search typed starts the tab at its top
--- (ListForget); a Ctrl+Alt+click scrolls Items to the item found (ListShowKey).
+-- new pass, a feed import, another tab and back keep the rows where they were: the list scrolls back to that row while
+-- it is still listed, else stays at the same height; a list at its top stays at its top (FRV-360). A search typed, a
+-- sort and a filter change start the tab at its first row (ListForget; FM.TableFromTop in Render.lua, FRV-360); a
+-- Ctrl+Alt+click scrolls Items to the item found (ListShowKey).
 local T = FM.TableUI
 
 local type = type
@@ -93,10 +94,12 @@ local function ElementId(tab, e)
     return tostring(RowId(tab, e.row))
 end
 
--- Where a tab's list starts after new rows (px from its top): at the row it showed first, as far into it as before,
--- while that row is still listed; else at the same height (mem.offset); at the top without a place (mem nil)
+-- Where a tab's list starts after new rows (px from its top): at the top without a place (mem nil) or with a place at
+-- the top (FRV-360: a list at its first row stays there, also when a new pass or a plan made again after a filter change
+-- puts another row first); else at the row it showed first, as far into it as before, while that row is still listed;
+-- else at the same height (mem.offset)
 local function OffsetFor(tab, elements, mem)
-    if type(mem) ~= "table" then return 0 end
+    if type(mem) ~= "table" or (mem.offset or 0) <= 0 then return 0 end
     if mem.id then
         for _, e in ipairs(elements) do
             if ElementId(tab, e) == mem.id then return e.top + math_max(0, math_min(mem.into or 0, e.h - 1)) end

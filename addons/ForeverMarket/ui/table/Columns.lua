@@ -117,6 +117,13 @@ local function ProfitPerHour(r)
 end
 FM.CraftProfitPerHour = ProfitPerHour -- the row tooltip's Result per craft (ui/RowTips.lua)
 
+-- The PPH cell of Craft and Learn (FRV-361: Learn's rows are the same craft rows): "?" while it is not known (no
+-- profit or no craft time), which sorts last both ways (BuildRows: empty values last)
+local function PPHCell(r)
+    local v = ProfitPerHour(r)
+    return v and P1g(v, r.approx or (r.avg and r.avg.est > 0)) or (GREY .. "?|r")
+end
+
 -- "5m", "1h", "1h 25m"
 local function Age(seconds)
     local minutes = math_floor(math_max(0, seconds) / 60)
@@ -142,10 +149,7 @@ local CHAR_COLUMN = { title = "Character", tip = "Character: whose recipe it is.
 -- Item takes the Character column's width while it is hidden (fill)
 local CRAFT_COLUMNS = {
     { title = "Item", width = 242, align = "LEFT", text = NameCell, fill = true, sort = function(r) return Name(r.key) end },
-    { title = "PPH", tip = PPH_TIP, width = 100, text = function(r)
-        local v = ProfitPerHour(r)
-        return v and P1g(v, r.approx or (r.avg and r.avg.est > 0)) or (GREY .. "?|r")
-    end, sort = ProfitPerHour },
+    { title = "PPH", tip = PPH_TIP, width = 100, text = PPHCell, sort = ProfitPerHour },
     { title = "PPG", tip = PPG_TIP, width = 96, text = function(r) return P1g(r.p1g, r.approx or (r.avg and r.avg.est > 0)) end,
         sort = function(r) return r.p1g end },
     -- a recipe still to learn shows its cost in the name cell (NameCell); sorting by it is on the Learn tab
@@ -354,10 +358,12 @@ local FAV_COLUMNS = {
     end, sort = function(r) return #(r.tabs or {}) end }
 }
 
--- Learn: every recipe you can still learn; skill red when it is above your skill now
+-- Learn: every recipe you can still learn; skill red when it is above your skill now, a grey "*" after an estimate
+-- (FRV-359: no pattern or trainer tells it yet; the "*" every estimate has, no "~" in game texts: the game's font draws
+-- it badly)
 local function SkillCell(r)
     if not r.minSkill then return GREY .. "?|r" end
-    return (((r.skillNow or 0) >= r.minSkill) and WHITE or RED) .. r.minSkill .. "|r"
+    return (((r.skillNow or 0) >= r.minSkill) and WHITE or RED) .. r.minSkill .. "|r" .. (r.minSkillEst and (GREY .. "*|r") or "")
 end
 
 -- Where to get it: a place without its coordinates (the tooltip has them), or a pattern on the AH (its price is Cost)
@@ -393,20 +399,21 @@ local function PaybackCell(r)
     return (seen and GREY or "") .. string_format("%s craft%s", FM.FormatCount(n), n == 1 and "" or "s") .. (seen and "|r" or "")
 end
 
--- Profession and Character last: shown only while the dropdown says "All professions" (ShownCount; Character also
--- only while more than one of your characters has professions, FRV-12), so the other columns and a saved sort keep
--- their places; Where to get takes their width then (fill)
+-- PPH before PPG and no PPG 7d (FRV-361, 1.99.6: the usual-price PPG stays in the row tooltip); the default sort by PPH
+-- (Tabs.lua). Profession and Character last: shown only while the dropdown says "All professions" (ShownCount;
+-- Character also only while more than one of your characters has professions, FRV-12), so the other columns and a
+-- saved sort keep their places; Where to get takes their width then (fill)
+local LEARN_PPH_TIP = "PPH: profit per hour of crafting, once you know the recipe: the profit of one craft at the prices now, times the crafts that fit in an hour (each takes its cast time + 0.5s, plus the time to craft the materials it makes itself). \"?\": not known yet (no price or no craft time); such rows always sort last."
 local LEARN_COLUMNS = {
     { title = "Recipe", width = 222, align = "LEFT", text = LearnNameCell, sort = function(r) return Name(r.key) end },
-    { title = "Skill", tip = "Skill: the lowest any trainer, vendor or pattern asks for (white: you have it, red: not yet).", width = 50,
+    { title = "Skill", tip = "Skill: the lowest skill any trainer, vendor or pattern asks for (white: you have it, red: not yet; a grey \"*\": estimated, the pattern's skill is not known yet).", width = 50,
         text = SkillCell, sort = function(r) return r.minSkill end, asc = true },
     { title = "Cost", tip = "Cost: what learning the recipe costs, the cheapest trainer, vendor or pattern on the AH. Grey: a pattern not on the AH now, its last seen price.",
         width = 86, text = function(r) return LearnCostText(r) or (GREY .. "?|r") end, sort = function(r) return (LearnCost(r)) end, asc = true },
     { title = "Pays back", tip = "Pays back: crafts until the recipe has paid for itself, at the profit per craft now (\"never\" without a profit; grey: from a last seen price).",
         width = 84, text = PaybackCell, sort = Payback, asc = true },
+    { title = "PPH", tip = LEARN_PPH_TIP, width = 94, text = PPHCell, sort = ProfitPerHour },
     { title = "PPG", tip = PPG_TIP .. " At the prices now.", width = 94, text = function(r) return P1g(r.p1g) end, sort = function(r) return r.p1g end },
-    { title = "PPG 7d", tip = "PPG at the usual prices of the last 7 days (median daily low of the product and every AH material).", width = 94,
-        text = function(r) return P1g(r.p1g7) end, sort = function(r) return r.p1g7 end },
     { title = "Where to get", width = 108, align = "LEFT", text = WhereCell, fill = true,
         sort = function(r) return r.route and (r.route.where or r.route.kind) or "" end },
     { title = "Profession", width = 110, align = "LEFT", hideWithProf = true,

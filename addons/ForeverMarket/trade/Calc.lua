@@ -1607,14 +1607,18 @@ function FM.RecipeFits(craft, maxSkill, maxLevel)
     return false
 end
 
--- Learn tab: the lowest skill and character level any known way teaches it at, where to learn it (cheapest place
--- first), and the profit per 1g at last week's usual prices (median daily lows; vendor materials at the vendor)
+-- Learn tab: the lowest skill and character level any known way teaches it at (minSkillEst: that skill is only an
+-- estimate, FRV-359), where to learn it (cheapest place first), and the profit per 1g at last week's usual prices
+-- (median daily lows; vendor materials at the vendor)
 local function LearnInfo(row)
     local craft = row.craft
-    local minSkill, minLevel, route
+    local minSkill, minEst, minLevel, route
     local routeLocked
     for _, r in ipairs(craft.learnAll or craft.learn or {}) do
-        if r.req and (not minSkill or r.req < minSkill) then minSkill = r.req end
+        -- a known skill beats an estimate of the same skill
+        if r.req and (not minSkill or r.req < minSkill or (r.req == minSkill and not r.est)) then
+            minSkill, minEst = r.req, r.est and true or false
+        end
         if not minLevel or (r.level or 0) < minLevel then minLevel = r.level or 0 end
         -- a way your reputation allows beats one it does not (FRV-325); then a place you can walk to beats an AH
         -- pattern; among them the cheapest
@@ -1625,7 +1629,7 @@ local function LearnInfo(row)
             route, routeLocked = r, locked
         end
     end
-    row.minSkill, row.minLevel, row.route = minSkill, minLevel, route
+    row.minSkill, row.minSkillEst, row.minLevel, row.route = minSkill, minEst or nil, minLevel, route
     row.skillNow = craft.skillNow
     local function Usual(key)
         local usual = usualCache[key]

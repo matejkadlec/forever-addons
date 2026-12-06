@@ -482,9 +482,21 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   (sometimes) from halfway to gray, **Gray** (never) from its gray point; a recipe still to learn that every known way
   to learn asks more skill for than you have is **Red**. Where a recipe turns yellow and gray comes from the WoW:
   Forever client's own table `SkillLineAbility` (`TrivialSkillLineRankLow` and `TrivialSkillLineRankHigh`, build
-  1.60.1.71139 read through wago.tools as product `wowf`; `trade/SkillUpData.lua`, 2,215 recipes of the seven
+  1.60.1.71309 read through wago.tools as product `wowf`; `trade/SkillUpData.lua`, 2,215 recipes of the seven
   professions, made by `tools/build_skillup.py`: run it again after a client patch); green starts halfway, as in the
-  game. The client's profession window knows only where a recipe turns gray (`maxTrivialLevel`, ForeverArtisan's
+  game.
+* The skill a recipe still to learn asks for (1.99.6, FRV-359, `trade/SkillUp.lua`): a pattern's (or plan's, recipe's,
+  formula's, schematic's, manual's) skill is the client's own, `ItemSparse.RequiredSkillRank` of every `Item` of
+  class 9 (`FM.PATTERN_SKILL[itemID] = skill line * 1000 + skill`, 1,655 patterns of the same build and tool,
+  `FM.PatternSkill(key, profName)`), whether the client has loaded the item or not; else the pattern tooltip's
+  "Requires Leatherworking (295)"; only a recipe whose pattern neither knows gets an estimate
+  (`FM.EstimateLearnSkill(spell, grayAt)`): as far under its yellow point as gray is over it (yellow - (gray -
+  yellow)), else 40 under gray, never above 300 (`FM.PROFESSION_MAX_SKILL`) nor under 1; "(estimated)" in the
+  tooltip, a grey "*" in Learn's Skill column, and Picks never plans an estimated one. Until 1.99.5 the estimate was
+  25 under gray with no cap, and the AH patterns whose item was not loaded showed it: Corehound Boots 310 (its pattern
+  asks for 295; yellow 315, gray 335), Blood Tiger and Lava Belt 315. Measured against the client's 1,537 patterns
+  whose recipe has bands: 2 x yellow - gray is 5.8 off on average (right for 874), 40 under gray 14.7, 25 under gray
+  17.6. The client's profession window knows only where a recipe turns gray (`maxTrivialLevel`, ForeverArtisan's
   `grayAt`) and its color now (`relativeDifficulty`, ForeverArtisan's `color` at its `scanSkill`): a recipe whose gray
   point the window reads elsewhere (a patch moved it) or that the data lacks has no bands, and its color is known
   only when ForeverArtisan read it at the skill you have now; otherwise "not known". Your skill is the one
@@ -618,9 +630,13 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   a step (4 lines on Picks: two picks), as before; the bar shows only when the rows do not all fit, can be dragged and
   steps a row per arrow click. The footer's range counts the rows more than half in view ("21-42 of 214"; Picks counts
   its picks). Each tab keeps its place (`view.scroll[tab id]`: the first row in view by its id, how far into it, the
-  height): a new pass, a feed import, a filter change, another tab and back keep the rows where they were, scrolled to
-  that row while it is listed, else at the same height. A search typed starts the tab at its top; a Ctrl+Alt+click
-  scrolls Items to the item found. Rows are filled for the element they show again on every Render, so frames are
+  height): a new pass, a feed import, another tab and back keep the rows where they were, scrolled to that row while it
+  is listed, else at the same height; a list at its top stays at its top, whichever row comes first (1.99.6, FRV-360).
+  A search typed, a sort (a header click, `FM.TableSortClick`) and a filter change (the Filters dialog, the filter row,
+  Rarities, the profession dropdown, Continent and Zone, the settings page's Minimum profit and outliers option) start
+  the tab at its first row with the bar at its top (1.99.6, FRV-360: `FM.TableFromTop(tab ids)` forgets the place; a
+  sort kept the first row in view until then, so "1-22 of 266" became "129-150 of 266"); a Ctrl+Alt+click scrolls Items
+  to the item found. Rows are filled for the element they show again on every Render, so frames are
   reused (`BuildRow` once, `FillRow` each time; the cells placed by `LayoutRow` in ui/table/Layout.lua). New rows let
   every frame go (a new data provider never reuses them): a pick's Amount you are typing in keeps its text and cursor
   in the frame that shows the pick afterwards (`ListUpdate`), and an input scrolled out of view ends without applying
@@ -718,15 +734,18 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   unit)`.
 * **Learn** = every recipe still to learn, losing ones too (1.18 layout): **Recipe** first (icon, quality color, no
   "learn": every row is one), **Skill** (until 1.17 "Min": the lowest skill of its routes; white when you have it,
-  red when not), **Cost** (the cheapest route, `row.learnCost`; grey = the last seen price of a pattern that is not
+  red when not; a grey "*" after it when the skill is estimated, 1.99.6, FRV-359, below), **Cost** (the cheapest route, `row.learnCost`; grey = the last seen price of a pattern that is not
   on the AH now), **Pays back** (crafts until the recipe has paid for itself at the profit per craft now,
-  `row.payback`; "never" without a profit, grey when from a last seen price), PPG now (as in Craft) and PPG 7d
-  (usual prices = median daily low of the product and every AH material, vendor materials at the vendor;
-  `row.p1g7`), Where to get (a trainer or vendor beats a pattern on the AH, then the cheapest; a pattern shows
+  `row.payback`; "never" without a profit, grey when from a last seen price), **PPH** (1.99.6, FRV-361: Craft's profit
+  per hour of crafting, the same column function: the profit of one craft at the prices now x the crafts that fit in
+  an hour, each its cast time + 0.5s plus the time to craft the materials it makes itself; grey "?" without a profit
+  or a craft time), PPG now (as in Craft; PPG 7d, the usual-price PPG `row.p1g7`, until 1.99.5, still computed for the
+  row tooltip), Where to get (a trainer or vendor beats a pattern on the AH, then the cheapest; a pattern shows
   "Pattern on the AH", its price is Cost), then **Profession**, only while the dropdown says "All professions", and
   **Character** last (1.99, FRV-12, below); Where to get takes the width of the hidden ones. A green arrow marks the recipes the picks would take once you have the
   skill (`FM.trade.pickLevels`, up to 3, the "Level for" rows of Picks until 1.17); its tooltip says why. Default
-  sort: profit now, then the lowest skill.
+  sort: PPH, the most first, then the lowest skill (1.99.6, FRV-361; `sortVersion = 1` drops a sort saved before once;
+  PPG now until 1.99.5); a row without PPH sorts last both ways.
   Its filters (Filters below): **Is profitable** first (1.80, FRV-290; unchecked by default, the list until then;
   checked, only the recipes whose craft earns, a PPG of at least 1c at the prices now; unchecked, the footer says
   "losing ones too", 1.98, FRV-27), then "Over skill level" and "Over character level" with their caps
@@ -762,7 +781,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   * A recipe nothing teaches (no trainer, no vendor you opened, no pattern on the AH) gets the vendors QuestieDB names
     for its pattern that are friendly to your faction: Where to get "Pratt McGrubben, Feralas, not visited yet", Cost
     "?" and the tooltip "price not known yet ... not visited yet (QuestieDB)" (QuestieDB has no prices), the skill and
-    level from the pattern's tooltip (else 25 under where the recipe turns grey, "estimated"), and Track to the vendor
+    level from the pattern (the client's data, else its tooltip; else estimated, below), and Track to the vendor
     (QuestieDB's spot, Questie's zone table for the map). Picks never plans such a recipe: it needs a known price.
     Once you open the vendor, ForeverArtisan_Contacts' route with its price is the one used
   * QuestieDB (`LibQuestieDB`, the database Questie installs, contract 3) is read once per session in slices, the
@@ -4002,9 +4021,11 @@ The saved variables are found automatically (Windows layout `_forever_/WTF`, or 
 
 `tools/build_skillup.py` (1.80, FRV-291; Python 3.8+, standard library only) makes `trade/SkillUpData.lua`, where
 each recipe of the seven professions turns yellow and gray, from the client's `SkillLineAbility` table on wago.tools
-(product `wowf`); run it again after a client patch and bump the version:
+(product `wowf`), and since 1.99.6 (FRV-359) the skill each pattern asks for, from its `Item` and `ItemSparse`
+tables; run it again after a client patch and bump the version:
 
 ```
 python3 tools/build_skillup.py                        # the newest Forever build
-python3 tools/build_skillup.py --build 1.60.1.71139   # one build
+python3 tools/build_skillup.py --build 1.60.1.71309   # one build
+python3 tools/build_skillup.py --csv SkillLineAbility.csv --item Item.csv --item-sparse ItemSparse.csv --build 1.60.1.71309
 ```

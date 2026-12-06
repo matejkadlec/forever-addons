@@ -5,7 +5,9 @@
 --     one element two rows high (they never part), a steps line alone is its pick's element too
 --   * the footer's range is the elements more than half in view
 --   * each tab keeps its place: after new rows the list starts at the row it showed first, as far into it as before
---     (never past its end), while that row is still listed; else at the same height; at the top without a place
+--     (never past its end), while that row is still listed; else at the same height; at the top without a place, and
+--     a list at its top stays at its top (FRV-360)
+--   * a sort (a header click) and a filter change start the tab at its first row; another tab keeps its place (FRV-360)
 --   * a row frame the list lets go ends an Amount input being typed in without applying its number (review round 1 of
 --     PR 142: new rows let every frame go)
 --   * a tab with no rows says why, one reason in this order: a search that matched nothing, filters that hid every row
@@ -98,12 +100,65 @@ H.test("list: each tab keeps its place, at the row it showed first while it is l
     table.remove(rows, 1)
     elements = FM.TableListElements(rows)
     H.eq(FM.TableListOffset(tab, elements, { id = "705", into = 7, offset = 4 * ROW + 7 }), 2 * ROW + 7, "it follows the row")
-    H.eq(FM.TableListOffset(tab, elements, { id = "705", into = 99, offset = 0 }), 3 * ROW - 1, "never past the row's end")
+    H.eq(FM.TableListOffset(tab, elements, { id = "705", into = 99, offset = 4 * ROW }), 3 * ROW - 1, "never past the row's end")
     H.eq(FM.TableListOffset(tab, elements, { id = "701", into = 3, offset = 50 }), 50, "the row is gone: the same height")
     -- a section heading of Picks is found by its name
     local picks = FM.TableListElements({ { key = "1" }, { section = "good" }, { key = "2" } })
-    H.eq(FM.TableListOffset(FM.TableUI.TAB_BY_ID.picks, picks, { id = "section:good", into = 0, offset = 0 }), ROW,
+    H.eq(FM.TableListOffset(FM.TableUI.TAB_BY_ID.picks, picks, { id = "section:good", into = 0, offset = 2 * ROW }), ROW,
         "a section: by its name")
+end)
+
+H.test("list: a list at its top stays at its top when new rows put another row first (FRV-360)", function()
+    local FM = Load()
+    local tab = FM.TableUI.TAB_BY_ID.latest
+    local rows = {}
+    for i = 1, 10 do rows[i] = { key = tostring(700 + i) } end
+    -- the row that was first is the fifth now (a new pass, a plan made again after a filter change)
+    table.insert(rows, 1, table.remove(rows, 5))
+    table.insert(rows, 5, table.remove(rows, 2))
+    local elements = FM.TableListElements(rows)
+    H.eq(FM.TableListOffset(tab, elements, { id = "701", into = 0, offset = 0 }), 0, "at the top: still at the top")
+    H.eq(FM.TableListOffset(tab, elements, { id = "701", into = 3, offset = 3 }), 4 * FM.TableUI.ROW_H + 3,
+        "scrolled a little: it follows its row as before (FRV-27)")
+end)
+
+H.test("list: a sort and a filter change start the tab at its first row; another tab keeps its place (FRV-360)", function()
+    local FM = Load()
+    local view = FM.TableUI.view
+    local function Places()
+        view.scroll.latest = { id = "705", into = 0, offset = 200 }
+        view.scroll.learn = { id = "x", into = 0, offset = 300 }
+        view.scroll.flips = { id = "y", into = 0, offset = 400 }
+    end
+    -- a header clicked on Craft: Craft's place gone, its sort by that column, the other tabs keep theirs
+    view.tab = "latest"
+    Places()
+    FM.TableSortClick(3, false)
+    H.eq(view.scroll.latest, nil, "the sorted tab: from its first row")
+    H.eq(FM.TableSortOf("latest").list[1].col, 3, "sorted by the column clicked")
+    H.eq(view.scroll.learn ~= nil and view.scroll.flips ~= nil, true, "the other tabs keep their places")
+    -- Shift+click: a further level, from the first row too
+    Places()
+    FM.TableSortClick(2, true)
+    H.eq(view.scroll.latest, nil, "a further sort level: from its first row")
+    H.eq(#FM.TableSortOf("latest").list, 2, "two levels")
+    -- a filter of the tab shown (its dialog, the filter row, Rarities)
+    Places()
+    FM.TableFiltersChanged("latest")
+    H.eq(view.scroll.latest, nil, "a filter change: from its first row")
+    H.eq(view.scroll.learn ~= nil, true, "another tab keeps its place")
+    -- a filter set of another name than the tab shown (Items' Rarities while a list of Items shows): both forgotten
+    Places()
+    view.tab = "learn"
+    FM.TableFiltersChanged("flips")
+    H.eq(view.scroll.flips, nil, "the set's tab")
+    H.eq(view.scroll.learn, nil, "the tab shown")
+    H.eq(view.scroll.latest ~= nil, true, "a third tab keeps its place")
+    -- a shared filter (the profession dropdown) names every tab it filters
+    Places()
+    FM.TableFromTop("latest", "learn", "picks")
+    H.eq(view.scroll.latest == nil and view.scroll.learn == nil, true, "Craft and Learn from their first row")
+    H.eq(view.scroll.flips ~= nil, true, "Flip keeps its place")
 end)
 
 H.test("list: a row frame let go ends the Amount input being typed in without applying the number", function()
