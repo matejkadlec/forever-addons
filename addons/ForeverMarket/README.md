@@ -477,6 +477,26 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   `UPDATE_FACTION`, at most once every 10 s; a gain inside the same standing changes nothing) makes an automatic pass,
   like a skill-up: reaching Honored brings the recipe back without a `/reload`, a held plan stays held. Not yet
   verified in game
+* **Crafting stations** (1.99.8, FRV-362, trade/Sources.lua `FM.CraftStations`, `FM.StationsPass`): the Forever camp
+  objects a recipe needs nearby (Sewing Machine, Tanning Rack, Iron Oven, Loom, Spinning Wheel, ...) are items made
+  from a Blueprint you learn, "Requires Leatherworking (300)" to place, and sold on the AH. A tool of a recipe is a
+  station when ForeverArtisan lists a recipe of that name under "Camping" in the profession's window (Enchanting's
+  rods and the Black Forge are tools, no stations). You **have** a station when you learned its Blueprint (the
+  station's recipe is learned), or when you hold one (bags, bank or mail) and your skill in its profession reaches
+  what placing it needs. That skill comes from the station item's tooltip line "Requires Leatherworking (300)", else
+  from its Blueprint's skill in the game's own item data (`trade/SkillUpData.lua`: Blueprint: Sewing Machine 300,
+  Blueprint: Tanning Rack 125); unknown, any skill counts. The filters (Filters below): unchecked by default, Picks
+  and Craft leave out a recipe that needs a station you do not have; "Include not learned crafting stations" counts
+  it, and Picks buys the station into the plan (or plans it with less confidence when none is on the AH); a station
+  that needs more skill than yours counts only with "Over skill level" under it and the gap within its cap (5), and
+  on Picks such a recipe is "Level for" information, no gold planned ("needs Leatherworking 300 for a Sewing Machine
+  (you have 297)"). Units of it you already hold stay a Stock pick either way: listing them needs no station. A recipe that needs several stations: each must pass. The reason of a recipe left out names the
+  station: "needs a Sewing Machine (Leatherworking 300, you have 297; Over skill level for crafting stations is
+  off)", "needs a Sewing Machine you do not have (Include not learned crafting stations)". The pick tooltip's "Needs
+  a Sewing Machine: you have none, one is in the plan (4g 69s)." is red, with "It needs Leatherworking 300 to be
+  placed, you have 297." when your skill is short, and Craft's row tooltip shows a red "Needs a Sewing Machine: you
+  have none (on the AH from 4g 69s)." for each station you lack. A tool that is no station and that Picks cannot
+  check stays orange: "Needs Black Forge (could not check if you have one)." Not yet verified in game
 * Skill-up colors (1.80, FRV-291, `trade/SkillUp.lua`): a recipe's color at your skill now, as the profession window
   colors it: **Orange** (every craft a skill-up) below its yellow point, **Yellow** (usually) from it, **Green**
   (sometimes) from halfway to gray, **Gray** (never) from its gray point; a recipe still to learn that every known way
@@ -688,7 +708,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   column, empty for every learned recipe); sorting by that cost is on the Learn tab.
   Recipes still to learn follow the tab's filters (Filters below): "Include not learned recipes", "Over skill level",
   "Over character level", "Over reputation level" (unchecked by default: a recipe whose every way needs a standing you
-  do not have is not listed, FRV-325). **Is profitable** (1.80, FRV-291; first in its filters, checked by default): only the
+  do not have is not listed, FRV-325). "Include not learned crafting stations" (unchecked by default, FRV-362) acts on
+  every recipe, learned ones too: one that needs a crafting station you do not have is not listed (Crafting stations
+  above). **Is profitable** (1.80, FRV-291; first in its filters, checked by default): only the
   crafts that earn, at least the settings page's minimum profit per item (until 1.80 that minimum alone made Craft list
   only what earns); unchecked, every craft, losing ones and those without a known profit too, their negative PPH and
   PPG in red (the minus and the numbers; the coin letters keep their colors), so sorted by PPH or PPG the smallest loss
@@ -884,12 +906,18 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
         does not plan them (the reason names the standing) and Craft and Learn do not list them. Two keys,
         `overRep` (Picks, Craft) and `learnOverRep` (Learn), as their defaults differ; a set saved before gets them
         at their defaults
+    * **Include not learned crafting stations** [ ] (Picks, Craft, 1.99.8, FRV-362; `stations`): also recipes that
+      need a crafting station you do not have (Crafting stations above); unchecked, Picks does not plan them (the
+      reason names the station) and Craft does not list them
+      * **Over skill level** [ ] (`stationOverSkill`): also a station that needs more skill than yours to place, up to
+        **Over skill level cap** [5] points more (`stationOverSkillCap`); on Picks such a recipe is "Level for"
+        information only. A set saved before gets the three at their defaults
     * **Exclude crafting** [ ] (Picks, 1.56, FRV-209): the plan crafts nothing: no Craft and sell, no Craft and wait,
       no recipe to learn (nor a "Level for" row); the units of a crafted item you hold stay a Stock pick (listing them
       crafts nothing), except with all three exclusions checked; "Also good, but out of scope" follows and the reason names it ("crafting is off (Exclude
       crafting)"). In Picks' own dialog the options
-      that only matter for crafting (Include not learned recipes with its children, Skill up, Exclude stock for
-      crafting) are greyed out while it is checked, their tooltip says why
+      that only matter for crafting (Include not learned recipes with its children, Include not learned crafting
+      stations with its children, Skill up, Exclude stock for crafting) are greyed out while it is checked, their tooltip says why
       * **Skill up** [Gray] (Picks and Craft, 1.80, FRV-291; on Picks indented under Exclude crafting, on Craft in its
         filter row since 1.89, last in its dialog before): a dropdown (`WowStyle1DropdownTemplate`, a radio per color in its color: Gray, Green, Yellow,
         Orange; `skillUp` 0 to 3): only recipes that give at least that skill-up chance at your skill now (Skill-up
@@ -1541,7 +1569,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     picks whose gold stayed reserved): the Picks filters (its own set, and its Rarities since 1.78; "Include not learned recipes"
     off plans without recipes to learn, "Exclude already listed items" leaves out what you list, "Over skill level"
     and "Over character level" set which recipes to learn are "Level for" information, "Over reputation level"
-    whether a recipe your standing does not allow is planned), the profession dropdown
+    whether a recipe your standing does not allow is planned, "Include not learned crafting stations" whether a recipe
+    that needs a station you do not have is planned), the profession dropdown
     limits crafts and recipes only (vendor resells and flips stay), the budget row's Profit leaves out picks that earn
     less per item (the settings panel's minimum profit per item until 1.41), the settings panel's share of C/24h sets
     the room of every pick (1.19). Each change makes a new plan (also while it is held, 1.22), so the ranks run 1..n without
@@ -1581,7 +1610,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     from older records (confidence 50%).
   * Learn picks need a known price and an exact skill requirement (trainer, vendor, pattern tooltip), the
     price is in the plan and must pay back within 3 days of sales. Missing tools (Tanning Rack) are bought into
-    the plan. Underpriced flips skip falling prices and floods (listed over 2x the 3 day average; a Dip has its own
+    the plan; a crafting station only with "Include not learned crafting stations" checked (1.99.8, FRV-362,
+    Crafting stations above). Underpriced flips skip falling prices and floods (listed over 2x the 3 day average; a Dip has its own
     rule for both, and a Buy-out passed the Dip's), an item vendors sell is never a Flip pick (1.63, FRV-233, see Flip
     below), and a flip row whose prices are old (1.73, FRV-135: 15 minutes for Underpriced and a Buy-out, an hour for
     a Dip, `FM.FlipStale`) is no pick: "its

@@ -546,12 +546,33 @@ end
 
 ---------------------------------------------------------------- the whole craft
 
+-- Under the materials of a Craft row: each crafting station it needs that you do not have (FRV-362), in red as on
+-- Picks (its Tools lines in trade/Picks.lua, without a plan): "Needs a Sewing Machine: you have none (on the AH from
+-- 4g 69s). It needs Leatherworking 300 to be placed, you have 297."; one you hold without the skill: "you hold one"
+function FM.TipStations(tt, craft)
+    if not FM.CraftStations then return end
+    for _, s in ipairs(FM.CraftStations(craft)) do
+        if not s.have then
+            local state
+            if s.held > 0 then
+                state = "you hold one."
+            else
+                local f = FM.LatestRecord and FM.LatestRecord(s.key)
+                local price = f and FM.Dec(f[2])
+                state = price and ("you have none (on the AH from " .. Money(price, nil, RED) .. RED .. ").") or "you have none."
+            end
+            Note(tt, string_format("Needs %s: %s%s", FM.StationName(s.name), state, FM.StationShortText(s)), RED)
+        end
+    end
+end
+
 -- A Craft row's tooltip under its item (Craft, Learn, and a favorite, watch or item whose best use is one): the
--- recipe, Learn it, Materials, Result per craft, Sell, Market
+-- recipe, Learn it, Materials, the crafting stations you lack, Result per craft, Sell, Market
 function FM.TipCraft(tt, row)
     FM.TipRecipe(tt, row.craft)
     if row.learned == false then FM.TipLearn(tt, row) end
     FM.TipMaterials(tt, row)
+    FM.TipStations(tt, row.craft)
     if row.missing then
         Note(tt, "No price for " .. Name(row.missing) .. " (not listed, no vendor).", RED)
         return

@@ -356,6 +356,12 @@ local function BuildRows(tab, lookup)
                     keep = false
                     Drop("Profession")
                 end
+                -- a crafting station you do not have (FRV-362): only with "Include not learned crafting stations", one
+                -- over your skill only within its "Over skill level" cap
+                if keep and FM.StationsPass and not FM.StationsPass(row.craft, filters) then
+                    keep = false
+                    Drop("Include not learned crafting stations")
+                end
                 -- Skill up (FRV-291): at least the color chosen at your skill now (Gray: every recipe)
                 if keep and (filters.skillUp or 0) > 0 and not FM.SkillUpPasses(row.craft, filters.skillUp) then
                     keep = false

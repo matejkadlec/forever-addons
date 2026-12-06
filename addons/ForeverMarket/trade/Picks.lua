@@ -1036,19 +1036,38 @@ local function KeyOfName(name)
     return nameToKey[name]
 end
 
--- Tools a recipe needs (Tanning Rack, Sewing Machine): bought into the plan when you have none
+-- Tools a recipe needs (Tanning Rack, Sewing Machine): bought into the plan when you have none. A crafting station
+-- (FRV-362, FM.CraftStations in trade/Sources.lua) is yours when you learned its Blueprint or hold one at the skill it
+-- asks for to be placed; one you hold without that skill is not bought again. The line of one you lack is red (the
+-- color of FRV-246's reputation line) and names the skill a station misses; a tool that could not be checked stays an
+-- orange warning. Candidates has already left out a recipe whose stations the Picks filters do not let count
 -- Returns their cost, a confidence factor and the names of the tools the plan buys
 local function Tools(craft, reasons)
     local cost, conf, bought = 0, 1, {}
+    local stations = {}
+    for _, s in ipairs(FM.CraftStations and FM.CraftStations(craft, P.toolsBought) or EMPTY) do stations[s.name] = s end
     for _, name in ipairs(craft.tools or EMPTY) do
-        local key = KeyOfName(name)
-        if P.toolsBought[name] or (key and ItemCount(key) > 0) then
+        local s = stations[name]
+        local key = s and s.key or KeyOfName(name)
+        local text = FM.StationName and FM.StationName(name) or ("a " .. name)
+        local short = FM.StationShortText and FM.StationShortText(s) or ""
+        if s and s.have then
+            -- you have it: its Blueprint learned, or one held at the skill it asks for
+        elseif s and s.held > 0 then
+            -- you hold one but miss the skill to place it: another one would not help
+            reasons[#reasons + 1] = { "n", string_format("Needs %s: you hold one.%s", text, short), "|cFFFF5555" }
+        elseif not s and (P.toolsBought[name] or (key and ItemCount(key) > 0)) then
             -- you have one
         elseif key and Ladder(key)[1] then
             local price = Ladder(key)[1][1]
             cost = cost + price
             bought[#bought + 1] = name
-            reasons[#reasons + 1] = { "n", string_format("Needs a %s: you have none, one is in the plan (%s).", name, M(price)), ORANGE }
+            reasons[#reasons + 1] = { "n", string_format("Needs %s: you have none, one is in the plan (%s).%s", text,
+                M(price), short), "|cFFFF5555" }
+        elseif s then
+            conf = conf * 0.8
+            reasons[#reasons + 1] = { "n", string_format("Needs %s: you have none, and none is on the AH now.%s", text, short),
+                "|cFFFF5555" }
         else
             conf = conf * 0.8
             reasons[#reasons + 1] = { "n", "Needs " .. name .. " (could not check if you have one).", ORANGE }
@@ -1768,7 +1787,10 @@ local function EvaluateCraft(c)
 
     local pick = { key = row.key, kind = waiting and "wait" or c.kind, wait = waiting, score = score, conf = conf,
         listAt = waiting and waiting.T or row.sell,
-        invest = c.kind == "level" and c.learnCost or (plan.capital + learnCost + toolCost), unitProfit = m, prof = row.craft.prof,
+        -- a recipe to level for: what learning it and the stations it lacks would cost (FRV-362: a learned recipe whose
+        -- station asks for more skill than yours learns nothing)
+        invest = c.kind == "level" and ((c.learnCost or 0) + toolCost) or (plan.capital + learnCost + toolCost),
+        unitProfit = m, prof = row.craft.prof,
         learned = row.learned, trial = plan.trial, cand = c, tools = row.craft.tools, held = held, listUnits = items,
         batch = items, runs = plan.runs, -- runs: the crafts of "make N", for Ctrl+click's count box (FRV-132)
         unitCost = costPerItem, sellShare = q, -- for its status (FM.PickStatus, FRV-188)
@@ -1812,7 +1834,8 @@ local function EvaluateCraft(c)
     -- the tooltip (FRV-68): the sections it shares with the Craft tab's, { "s", id } (ui/RowTips.lua FM.TipPickSection),
     -- between the plan's own; their numbers from the row as on Craft, the plan's from pick.mats and pick.demand
     local list = { { "s", "recipe" } }
-    if c.kind == "learn" or c.kind == "level" then
+    -- (a learned recipe to level for, FRV-362, waits only for the skill its station asks for: nothing to learn)
+    if c.kind == "learn" or (c.kind == "level" and c.where) then
         list[#list + 1] = { "h", "Learn it" }
         list[#list + 1] = { "l", "Where", c.where }
         -- a way that needs a standing you lack, taken with "Over reputation level" checked (FRV-325): in red
@@ -1828,7 +1851,8 @@ local function EvaluateCraft(c)
         end
         list[#list + 1] = { "l", "Pays back after", string_format("%d items", math_ceil((c.learnCost or 0) / m)) }
     end
-    list[#list + 1] = { "h", c.kind == "level" and "Once learned, one listing could look like" or "One listing" }
+    list[#list + 1] = { "h", c.kind == "level" and (c.where and "Once learned, one listing could look like"
+        or "With the skill to place the station, one listing could look like") or "One listing" }
     if c.kind == "level" then
         list[#list + 1] = { "l", "Make", Count(made) .. (makes > 1 and string_format(" (%d crafts)", plan.runs) or "") }
     else
@@ -2720,6 +2744,14 @@ local function Candidates(out, why)
     end
     for _, row in ipairs(out.crafts or EMPTY) do
         local listedWhy = ListedOut(row.key)
+        -- its crafting stations (FRV-362): whether the Picks filters let them count (else why not), and the first one
+        -- over your skill that they let count
+        local stationsOk, stationWhy, stationOver = true, nil, nil
+        if FM.StationsPass then stationsOk, stationWhy, stationOver = FM.StationsPass(row.craft, P.filters) end
+        -- units you hold of a recipe whose station is over your skill stay a Stock pick, as with the options off (review
+        -- round 1): listing them needs no station; the reason names the skill the station asks for
+        local overStock = stationOver and HeldOf(row.key) > 0 and string_format("needs %s %d for %s (you have %d)",
+            stationOver.prof or "?", stationOver.req or 0, FM.StationName(stationOver.name), stationOver.skill or 0) or nil
         if FM.IsExcluded(row.key) then
             why[row.key] = "excluded"
         elseif RarityOut(row.key) then
@@ -2755,6 +2787,22 @@ local function Candidates(out, why)
             else
                 why[row.key] = skillWhy
             end
+        elseif not stationsOk then
+            -- a crafting station you do not have that the filters do not let count (FRV-362): no craft, wait, learn or
+            -- level pick; units of it you hold can still be a Stock pick (listing them needs no station)
+            if HeldOf(row.key) > 0 then
+                list[#list + 1] = { kind = "craft", row = row, stockOnly = true, stockWhy = stationWhy }
+            else
+                why[row.key] = stationWhy
+            end
+        elseif row.learned and stationOver then
+            -- a station that asks for more skill than yours, within the cap (FRV-362): information only, as a recipe to
+            -- level for; no gold of the plan (units of it you hold: their Stock pick)
+            if overStock then
+                list[#list + 1] = { kind = "craft", row = row, stockOnly = true, stockWhy = overStock }
+            else
+                list[#list + 1] = { kind = "level", row = row, learnCost = 0, station = stationOver }
+            end
         elseif row.learned then
             -- too little now, but listed later at 95% of its usual price it would earn: only a wait can make it a pick
             list[#list + 1] = { kind = "craft", row = row, dipOnly = TooLittle(row) or nil }
@@ -2762,10 +2810,13 @@ local function Candidates(out, why)
             why[row.key] = "recipes to learn are off (Include not learned recipes)"
         else
             local l, notWhy = Learnable(row)
-            if l then
-                list[#list + 1] = { kind = l.kind, row = row, learnCost = l.price, req = l.req, skill = l.skill, level = l.level,
-                    charLevel = l.charLevel,
-                    where = l.where, ah = l.ah, pattern = l.pattern, repNeed = l.repNeed }
+            if l and overStock then
+                list[#list + 1] = { kind = "craft", row = row, stockOnly = true, stockWhy = overStock }
+            elseif l then
+                -- a station over your skill (FRV-362) makes a recipe you could learn now information only too
+                list[#list + 1] = { kind = stationOver and "level" or l.kind, row = row, learnCost = l.price, req = l.req,
+                    skill = l.skill, level = l.level, charLevel = l.charLevel,
+                    where = l.where, ah = l.ah, pattern = l.pattern, repNeed = l.repNeed, station = stationOver }
             else
                 why[row.key] = notWhy
             end
@@ -4318,11 +4369,17 @@ function FM.ComputePicks(out, ctx, done)
                     -- character's recipe: that character's, FRV-12)
                     local needs = {}
                     local who = FM.CraftOtherChar(c.row.craft)
-                    if c.req > c.skill then
+                    if c.req and c.skill and c.req > c.skill then
                         needs[#needs + 1] = string_format("skill %d (%s %d)", c.req, who and (who .. " has") or "you have", c.skill)
                     end
                     if c.charLevel and (c.level or 0) > c.charLevel then
                         needs[#needs + 1] = string_format("level %d (%s %d)", c.level, who and (who .. " is") or "you are", c.charLevel)
+                    end
+                    -- a crafting station over your skill (FRV-362): "Leatherworking 300 for a Sewing Machine (you have 297)"
+                    local s = c.station
+                    if s and s.req then
+                        needs[#needs + 1] = string_format("%s %d for %s (%s %d)", s.prof or "?", s.req, FM.StationName(s.name),
+                            who and (who .. " has") or "you have", s.skill or 0)
                     end
                     why[c.row.key] = "needs " .. table_concat(needs, " and ")
                         .. (levelTop[c.row.key] and ", one of the best recipes to level for" or "")

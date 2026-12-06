@@ -71,6 +71,13 @@ local OPTIONS = {
         tip = "Also recipes whose every way to learn them needs a reputation you do not have yet (the pattern of Might of the Timbermaw: Honored with Timbermaw Hold); their requirement is red. Unchecked (default): they are left out, and a recipe that another vendor or a pattern on the AH teaches without it is learned there." },
     { key = "learnOverRep", label = "Over reputation level",
         tip = "Also recipes whose every way to learn them needs a reputation you do not have yet; their requirement is red (default on). Unchecked: only what your standing lets you learn." },
+    -- FRV-362: recipes that need a crafting station (Sewing Machine, Tanning Rack, Iron Oven, ...) you do not have
+    { key = "stations", label = "Include not learned crafting stations", craftOnly = true,
+        tip = "Also recipes that need a crafting station you do not have (a Sewing Machine, a Tanning Rack, an Iron Oven, ...). You have one when you learned its Blueprint, or when you hold one in your bags, bank or mail and your skill reaches what it needs to be placed. On Picks the plan buys the station on the AH. Unchecked (default): such recipes are left out." },
+    { key = "stationOverSkill", parent = "stations", label = "Over skill level", craftOnly = true,
+        tip = "Also a station that needs more skill to be placed than you have (the Sewing Machine: Leatherworking 300), up to the cap below. On Picks such a recipe is information only (\"Level for\"): no gold is planned for it. Unchecked (default): such recipes are left out." },
+    { key = "stationOverSkillCap", parent = "stationOverSkill", label = "Over skill level cap", box = 3, craftOnly = true,
+        tip = "How many skill points above yours a station may need (default 5)." },
     { key = "noCraft", label = "Exclude crafting",
         tip = "The plan crafts nothing: no Craft and sell, no Craft and wait, no recipe to learn; their gold goes to the other picks (default off). Crafted items you hold can still be a Stock pick: listing them crafts nothing. While it is checked, the options for crafting are off here." },
     -- FRV-291: last on Craft; on Picks under Exclude crafting with Exclude stock for crafting, both off while it is checked
