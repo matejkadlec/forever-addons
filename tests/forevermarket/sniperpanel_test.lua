@@ -29,6 +29,8 @@
 --     done leaves only the item still sniped (Thick Leather 30/30, Light Leather 248/248, Light Hide 31/31 done,
 --     Deeprock Salt 0/5), Clear paused removes only the paused rows (a done and paused one too), each at once; a button
 --     with nothing to remove is disabled and its tooltip says how many items it removes
+--   * FRV-373: an item the sniper paused after failures reads "paused: failed" in orange; its resume button lifts it
+--   * FRV-374: while sniping the list and its bar take the wheel only while Shift is held
 -- How it looks and whether the client accepts these calls is the in-game test's job.
 
 local H = require("harness")
@@ -451,10 +453,10 @@ H.test("sniper window: the headers, and every column as wide as its widest value
     H.eq(row.cheap.width, 22 * 6 + 2, "Cheapest now fits 999g 99s 99c  (99,999)")
     H.eq(row.now.width, 13 * 6 + 2, "Bought now fits 99,999/99,999")
     H.eq(row.today.width, 12 * 6 + 2, "Bought today fits its header, wider than 999,999")
-    H.eq(row.state.width, 13 * 6 + 2, "the state fits not stackable")
+    H.eq(row.state.width, 14 * 6 + 2, "the state fits paused: failed (FRV-373), wider than not stackable")
     -- name 24 + 150, then each column and its 8 px gap, the 92 px of Buy, pause and remove, the list's 14 px on
     -- the left and 34 px with the scroll bar on the right
-    local columns = 24 + 150 + 8 + (74 + 8) + (134 + 8) + (80 + 8) + (74 + 8) + (80 + 8)
+    local columns = 24 + 150 + 8 + (74 + 8) + (134 + 8) + (80 + 8) + (74 + 8) + (86 + 8)
     H.eq(f.width, 14 + columns + 92 + 34, "the window widened so the state ends left of Buy also with the bar")
 end)
 
@@ -463,7 +465,7 @@ H.test("sniper window: without a measure the columns take their fallback widths 
     local f = Open(FM, env)
     FM.SnipeSet(tostring(LEATHER), 100)
     local row = f.scrollBox.rows[1]
-    H.same({ row.price.width, row.cheap.width, row.now.width, row.today.width, row.state.width }, { 84, 140, 84, 72, 76 },
+    H.same({ row.price.width, row.cheap.width, row.now.width, row.today.width, row.state.width }, { 84, 140, 84, 72, 82 },
         "the fallbacks")
     H.eq(f.width >= 620, true, "never narrower than before")
 end)
@@ -757,4 +759,42 @@ H.test("sniper window: 15 items all reach the list, the list takes the wheel onl
     H.eq(f.scrollBar.mouseWheel, false, "nor its bar")
     FM.SnipeStop()
     H.eq(f.scrollBox.mouseWheel, true, "sniping off: the wheel scrolls the list")
+end)
+
+H.test("sniper window: an item the sniper paused after failures reads paused: failed in orange, resume lifts it (FRV-373)", function()
+    local FM, env, ah = Load()
+    local key = tostring(HIDE)
+    FM.SnipeSet(key, 500)
+    local f = Open(FM, env)
+    for _ = 1, 3 do
+        ah.results[HIDE] = { { unitPrice = 400, quantity = 3, numOwnerItems = 0 } }
+        env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", HIDE)
+        FM.SnipeBuyClick()
+        env.FireEvent("COMMODITY_PRICE_UPDATED", 450, 1350) -- dearer than the offer shown
+    end
+    H.eq(FM.SnipeItemState(key).pauseWhy, "it got dearer, someone was faster", "paused by the sniper")
+    local row = f.scrollBox.rows[1]
+    H.eq(row.state:GetText(), "|cFFFF9933paused: failed|r", "the state in orange")
+    H.eq(row.alpha, 0.6, "greyed like a paused row")
+    H.eq(row.pause.normalTexture, "Interface\\Buttons\\UI-SpellbookIcon-NextPage-Up", "the play icon to resume")
+    Fire(row.pause, "OnClick")
+    H.eq(FM.SnipePaused(key), false, "the resume button resumes it")
+    H.eq(f.scrollBox.rows[1].state:GetText():find("paused", 1, true), nil, "the row no longer says paused")
+end)
+
+H.test("sniper window: while sniping the list takes the wheel only with Shift held (FRV-374)", function()
+    local FM, env = Load()
+    local shift = false
+    env.IsShiftKeyDown = function() return shift end
+    for i = 1, 15 do FM.SnipeSet(tostring(1000 + i), 100) end
+    local f = Open(FM, env)
+    H.same({ f.scrollBox.mouseWheel, f.scrollBar.mouseWheel }, { false, false }, "sniping: the wheel buys")
+    shift = true
+    env.FireEvent("MODIFIER_STATE_CHANGED", "RSHIFT", 1)
+    H.same({ f.scrollBox.mouseWheel, f.scrollBar.mouseWheel }, { true, true }, "Shift held: the list and its bar scroll")
+    FM.RefreshSnipe()
+    H.eq(f.scrollBox.mouseWheel, true, "also after a refresh of the window")
+    shift = false
+    env.FireEvent("MODIFIER_STATE_CHANGED", "RSHIFT", 0)
+    H.same({ f.scrollBox.mouseWheel, f.scrollBar.mouseWheel }, { false, false }, "released: the wheel buys again")
 end)

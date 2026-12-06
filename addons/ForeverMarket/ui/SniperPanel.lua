@@ -6,7 +6,8 @@ local _, FM = ...
 --             buying blue, paused orange, stopped red (with "Try again" when sniping stopped itself), a purchase
 --             named for 3 seconds, else how many items it snipes and how long a round over them takes; at its
 --             right end the wheel light (FRV-128): a green "ON" for half a second after each wheel step that reached
---             the sniper, else a red "OFF" (so it stays red while another frame takes the wheel, and away from the AH)
+--             the sniper, else a red "OFF" (so it stays red while another frame takes the wheel, and away from the AH;
+--             Shift + wheel never reaches it, FRV-374)
 --   add row   the item box (Blizzard's SearchBoxTemplate: type a name, Shift+click or drag an item onto the window;
 --             8 suggestions with Up / Down and Enter, the earlier snipes while it is empty), the buyout per unit
 --             (Blizzard's MoneyInputFrameTemplate), "max units" (buy at most, right-aligned), Add for a new item;
@@ -17,12 +18,13 @@ local _, FM = ...
 --   list      the sniped items in Blizzard's ScrollBox (8 rows, a scroll bar with more): item, buyout, cheapest now
 --             (with the units at or under your buyout), bought now (against the limit, "490/600", or since the count
 --             was last reset), bought today, the state in words, a Buy button on a row with an offer (FRV-40), pause /
---             resume (FRV-101: a paused row is greyed with "paused"), x = stop sniping it, the two at the row's right
+--             resume (FRV-101: a paused row is greyed with "paused"; one the sniper paused after failures reads
+--             "paused: failed" in orange with the reason in its tooltip, FRV-373), x = stop sniping it, the two at the row's right
 --             end; a click loads the item into the add row, a right-click opens its menu: "Watch price instead"
 --             pauses the snipe and watches the item's price at its buyout (FRV-149). Without the scroll bar the rows
 --             reach the end of the header line (FRV-101). Each column is as wide as its widest value (FRV-128, Layout:
 --             measured in the row's font when the window is made, the window widened for them), a long name takes a
---             second line
+--             second line. While sniping the list takes the wheel only with Shift held (FRV-374)
 --   budget    "Automatically refresh budget" with "Clear done", "Clear paused" and "Clear all" at the row's right end
 --             (FRV-223: the done items, the paused ones, all of them; a button with nothing to remove is disabled; Clear
 --             all, FRV-171's "Clear", after a second click on "Confirm" within 3 seconds), "Budget [%] [bar] [refresh]",
@@ -97,8 +99,9 @@ local COLUMNS = {
         samples = function() return { MoneySample() .. "  (99,999)", "none listed" } end },
     { id = "now", header = "Bought now", fallback = 84, samples = function() return { "99,999/99,999" } end },
     { id = "today", header = "Bought today", fallback = 72, samples = function() return { "999,999" } end },
-    { id = "state", fallback = 76, samples = function()
-        return { "not stackable", "done", "paused", "confirm", "buying", "at your price", "budget spent", "over budget" }
+    { id = "state", fallback = 82, samples = function()
+        return { "not stackable", "done", "paused", "paused: failed", "confirm", "buying", "at your price", "budget spent",
+            "over budget" }
     end },
 }
 
@@ -125,7 +128,7 @@ local BANNER = {
 
 local HELP = {
     "Runs while this window is open at the Auction House; pauses in combat and during a deep scan.",
-    "Scroll the mouse wheel anywhere to buy the newest offer at or under your price, or click Buy in its row.",
+    "Scroll the mouse wheel anywhere to buy the newest offer at or under your price, or click Buy in its row. Hold Shift to scroll a window instead: Shift + wheel never buys.",
     "Never pays more than your price, the offers you saw or the budget.",
     "Only stackable items; your own auctions are never bought.",
     "Marketplace: Shift+click a row, or Snipe in its right-click menu.",
@@ -559,7 +562,11 @@ local function RowTooltip(self)
     if state.kind == "item" then
         GameTooltip:AddLine("Sold per auction: only stackable items can be sniped.", 1, 0.35, 0.35, true)
     end
-    if state.paused then
+    if state.pauseWhy then
+        -- the sniper paused it after failures (FRV-373)
+        GameTooltip:AddLine(string_format("Paused by the sniper: 3 purchases of the same offer failed in a row (%s). Resume it to try again; it also resumes the next time sniping starts.",
+            state.pauseWhy), 1, 0.6, 0.2, true)
+    elseif state.paused then
         GameTooltip:AddLine("Paused: not searched or bought until you resume it.", 0.6, 0.6, 0.6, true)
     end
     -- what it bought since its count was last reset, against the limit when it has one (FRV-128)
@@ -609,6 +616,7 @@ end
 local function RowState(state)
     if state.kind == "item" then return "not stackable", GREY, nil, true end
     if state.done then return "done", GREY, nil, true end
+    if state.pauseWhy then return "paused: failed", ORANGE, nil, true end -- the sniper paused it (FRV-373)
     if state.paused then return "paused", GREY, nil, true end
     if state.confirm then return "confirm", GREEN, { 0.1, 0.6, 0.2 } end
     if state.buying then return "buying", "|cFF66CCFF", { 0.1, 0.35, 0.7 } end
@@ -785,6 +793,16 @@ local function InitRow(row, data)
     FillRow(row)
 end
 
+-- While sniping no list takes the wheel: a wheel step buys (it scrolls by its bar then); with Shift held, or away from
+-- the AH, it scrolls (FRV-374: scan/Sniper.lua calls it when Shift changes while sniping)
+local function UpdateListWheel()
+    if not frame then return end
+    local wheel = not FM.SnipeWheelBuys()
+    frame.scrollBox:EnableMouseWheel(wheel)
+    frame.scrollBar:EnableMouseWheel(wheel)
+end
+FM.SnipeWheelChanged = UpdateListWheel
+
 local function RefreshList()
     local keys = FM.SnipeList()
     local sig = table_concat(keys, ",")
@@ -797,10 +815,7 @@ local function RefreshList()
         frame.scrollBox:ForEachFrame(function(row) FillRow(row) end)
     end
     frame.empty:SetShown(#keys == 0)
-    -- while sniping no list takes the wheel: a wheel step buys (it scrolls by its bar then); away from the AH it scrolls
-    local wheel = not FM.SnipeIsActive()
-    frame.scrollBox:EnableMouseWheel(wheel)
-    frame.scrollBar:EnableMouseWheel(wheel)
+    UpdateListWheel()
 end
 
 ---------------------------------------------------------------- banner
@@ -1436,7 +1451,7 @@ local function CreateWindow()
     light.text:SetPoint("CENTER")
     light:SetScript("OnEnter", function(self)
         Tooltip(self, "ANCHOR_BOTTOM", "Mouse wheel: " .. (self.on and "ON" or "OFF"),
-            "Lights up while your mouse wheel steps reach the sniper.")
+            "Lights up while your mouse wheel steps reach the sniper. Hold Shift to scroll a window instead: Shift + wheel never buys.")
     end)
     light:SetScript("OnLeave", HideTooltip)
     banner.light = light

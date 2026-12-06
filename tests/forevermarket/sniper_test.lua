@@ -32,6 +32,18 @@
 --     cancelled; an item added again brings its buyout and number back and starts its count at 0
 --   * FRV-306: a watched item's price watch hears of every change of its snipe (FM.WatchChanged): set or changed (the
 --     add row, the table, a pick's buys), and each purchase answer, so its state reads "sniped" / "done" at once
+--   * FRV-373: a quote under the offers shown is refused once and remembered for the item; its next one within 60 s
+--     that is under them again is confirmed at the quote's total (the budget, Bought now's gold) and still has to fit
+--     your price and the budget; once is never enough, 60 s later it is a first again, a quote not under them ends the
+--     row, one item's does not open another's. A failure prints once per item, reason and offer (a purchase forgets
+--     it); 3 failures of one offer in a row that the server answered pause the item with the reason (a confirmed
+--     purchase the server failed too, its gold and units given back), your own state counts nothing; the resume
+--     button, a changed snipe or the next start lift that pause, yours stays. Every failure and the AH's errors while
+--     sniping are lines of R.snipe.log, the last 100
+--   * FRV-374: with Shift held neither the catcher nor the bindings' button starts or confirms a purchase (a row's
+--     Buy button still buys); the catcher hides while Shift is held, only while sniping, also by the tick when the
+--     event was missed; Shift + wheel without a keybinding of its own gets the plain wheel's action, a keybinding of
+--     his own stays, nothing is set or cleared in combat until it ends
 -- The server's answers are faked here; whether the live client sends them like this is the in-game test's job.
 
 local H = require("harness")
@@ -829,4 +841,355 @@ H.test("sniper: a watched item's watch hears of its snipe set, changed, bought t
     before = heard
     env.FireEvent("COMMODITY_PURCHASE_FAILED")
     H.eq(heard, before + 1, "a failed purchase gives its units back")
+end)
+
+-- FRV-373: the server quotes under the offers the search showed (Elixir of Minor Strength on 2026-12-06: 38 at 49c
+-- shown, a purchase at 39c went through in Blizzard's window); lines of the chat that hold a text
+local function Prints(env, text)
+    local n = 0
+    for _, line in ipairs(env.printed) do
+        if line:find(text, 1, true) then n = n + 1 end
+    end
+    return n
+end
+
+H.test("sniper: a quote under the offers shown is refused once, the same offer's next one is bought at its total (FRV-373)", function()
+    local FM, env, ah = Load()
+    local key = tostring(LEATHER)
+    FM.SnipeSet(key, 49, 38)
+    Offer(env, ah, LEATHER, 49, 371)
+    FM.SnipeBuyClick()
+    H.same(ah.started, { { LEATHER, 38 } }, "38 asked")
+    env.FireEvent("COMMODITY_PRICE_UPDATED", 39, 1482)
+    H.eq(#ah.confirmed, 0, "the first quote under 38 x 49c is refused")
+    H.eq(Prints(env, "is under the offers shown"), 1, "the chat says why and what comes next")
+    env.clock = env.clock + 5
+    Offer(env, ah, LEATHER, 49, 371) -- the next search shows the same
+    FM.SnipeBuyClick()
+    env.FireEvent("COMMODITY_PRICE_UPDATED", 39, 1482)
+    H.same(ah.confirmed, { { LEATHER, 38 } }, "the second in a row is the server's price: confirmed")
+    env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
+    local state = FM.SnipeItemState(key)
+    H.same({ state.got, state.paid, state.spent, state.done }, { 38, 1482, 1482, true }, "bought at the quote's total")
+    H.eq(FM.SnipeBudgetInfo().total, 1482, "the budget counts the quote's total")
+end)
+
+H.test("sniper: a cheaper quote once buys nothing, after 60 s it is a first again, one item's does not open another's (FRV-373)", function()
+    local FM, env, ah = Load()
+    FM.SnipeSet(tostring(LEATHER), 100)
+    FM.SnipeSet(tostring(THICK), 500)
+    Offer(env, ah, LEATHER, 90, 10)
+    FM.SnipeBuyClick()
+    env.FireEvent("COMMODITY_PRICE_UPDATED", 80, 800) -- under 10 x 90c
+    H.eq(#ah.confirmed, 0, "refused")
+    env.clock = env.clock + 1
+    Offer(env, ah, THICK, 400, 3)
+    FM.SnipeBuyClick()
+    H.same(ah.started[2], { THICK, 3 }, "the other item's purchase")
+    env.FireEvent("COMMODITY_PRICE_UPDATED", 300, 900) -- under 3 x 4s
+    H.eq(#ah.confirmed, 0, "Heavy Leather's cheaper quote does not open Thick Leather's")
+    env.clock = env.clock + 61
+    Offer(env, ah, LEATHER, 90, 10)
+    FM.SnipeBuyClick()
+    env.FireEvent("COMMODITY_PRICE_UPDATED", 80, 800)
+    H.eq(#ah.confirmed, 0, "61 s later the same cheaper quote is refused again")
+    -- a quote that is not under the offers ends the row (another offer, so its failures count from 0)
+    env.clock = env.clock + 1
+    Offer(env, ah, LEATHER, 90, 12)
+    FM.SnipeBuyClick()
+    env.FireEvent("COMMODITY_PRICE_UPDATED", 95, 1140) -- dearer: refused
+    Offer(env, ah, LEATHER, 90, 12)
+    FM.SnipeBuyClick()
+    env.FireEvent("COMMODITY_PRICE_UPDATED", 80, 960)
+    H.eq(#ah.confirmed, 0, "a dearer quote between them: the cheaper one is a first again")
+    H.eq(FM.SnipePaused(tostring(LEATHER)), false, "and nothing paused it")
+end)
+
+H.test("sniper: a cheaper quote taken as the server's price still has to fit your price and the budget (FRV-373)", function()
+    local FM, env, ah = Load()
+    FM.SnipeSet(tostring(LEATHER), 100)
+    Offer(env, ah, LEATHER, 90, 10)
+    FM.SnipeBuyClick()
+    env.FireEvent("COMMODITY_PRICE_UPDATED", 80, 800) -- the first: refused
+    Offer(env, ah, LEATHER, 90, 10)
+    FM.SnipeBuyClick()
+    env.FireEvent("COMMODITY_PRICE_UPDATED", 150, 800) -- under the offers in total, its unit above your price
+    H.eq(#ah.confirmed, 0, "above your price: refused")
+    H.eq(Prints(env, "above your price"), 1, "and said")
+    Offer(env, ah, LEATHER, 90, 10)
+    FM.SnipeBuyClick()
+    env.money = 500000 + 500 -- 5c above the floor (your 100g less the 50g budget)
+    env.FireEvent("COMMODITY_PRICE_UPDATED", 80, 800)
+    H.eq(#ah.confirmed, 0, "over the budget: refused")
+    H.eq(Prints(env, "over the budget"), 1, "and said")
+    H.eq(FM.SnipeBudgetInfo().total, 0, "nothing counted")
+end)
+
+H.test("sniper: the same cancel prints one line, another offer or reason prints again (FRV-373)", function()
+    local FM, env, ah = Load()
+    FM.SnipeSet(tostring(LEATHER), 100)
+    for _ = 1, 2 do
+        Offer(env, ah, LEATHER, 90, 10)
+        FM.SnipeBuyClick()
+        env.FireEvent("COMMODITY_PRICE_UPDATED", 95, 950) -- dearer
+    end
+    H.eq(#ah.started, 2, "two wheel steps, two purchases")
+    H.eq(Prints(env, "Snipe of"), 1, "one line")
+    Offer(env, ah, LEATHER, 90, 12) -- another offer
+    FM.SnipeBuyClick()
+    env.FireEvent("COMMODITY_PRICE_UPDATED", 95, 1140)
+    H.eq(Prints(env, "Snipe of"), 2, "another offer: its line")
+    Offer(env, ah, LEATHER, 90, 12)
+    FM.SnipeBuyClick()
+    env.FireEvent("COMMODITY_PRICE_UNAVAILABLE")
+    H.eq(Prints(env, "Snipe of"), 3, "another reason: its line")
+    H.eq(Prints(env, "the offer is gone"), 1, "naming it")
+    -- a purchase that succeeds forgets the last line: the same refusal later is said again
+    Offer(env, ah, LEATHER, 90, 12)
+    Buy(FM, env, ah, 90)
+    env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
+    Offer(env, ah, LEATHER, 90, 12)
+    FM.SnipeBuyClick()
+    env.FireEvent("COMMODITY_PRICE_UNAVAILABLE")
+    H.eq(Prints(env, "the offer is gone"), 2, "said again after a purchase")
+end)
+
+H.test("sniper: three failures of the same offer pause the item with the reason; resume, a change or a new start lift it (FRV-373)", function()
+    local FM, env, ah = Load()
+    local key, thick = tostring(LEATHER), tostring(THICK)
+    FM.SnipeSet(key, 100)
+    FM.SnipeSet(thick, 500)
+    FM.SnipeSetPaused(thick, true) -- your own pause
+    local function Dearer()
+        Offer(env, ah, LEATHER, 90, 10)
+        FM.SnipeBuyClick()
+        env.FireEvent("COMMODITY_PRICE_UPDATED", 95, 950)
+    end
+    Dearer()
+    Dearer()
+    H.eq(FM.SnipePaused(key), false, "two: still sniped")
+    Dearer()
+    local state = FM.SnipeItemState(key)
+    H.same({ state.paused, state.pauseWhy }, { true, "it got dearer, someone was faster" }, "three: paused with the reason")
+    H.eq(Prints(env, "3 purchases of the same offer failed in a row (it got dearer, someone was faster)"), 1, "one chat line says so")
+    Offer(env, ah, LEATHER, 90, 10)
+    H.eq(Hit(FM, LEATHER), 0, "a paused item gets no hit")
+    -- the resume button: the count starts again
+    FM.SnipeSetPaused(key, false)
+    H.same({ FM.SnipePaused(key), FM.SnipeItemState(key).pauseWhy }, { false, nil }, "resumed, the reason gone")
+    Dearer()
+    Dearer()
+    H.eq(FM.SnipePaused(key), false, "two after the resume: still sniped")
+    -- a purchase that succeeds starts the count again
+    Offer(env, ah, LEATHER, 90, 10)
+    Buy(FM, env, ah, 90)
+    env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
+    Dearer()
+    Dearer()
+    H.eq(FM.SnipePaused(key), false, "two after a purchase: still sniped")
+    Dearer()
+    H.eq(FM.SnipePaused(key), true, "the third pauses it again")
+    -- a changed snipe lifts it
+    FM.SnipeSet(key, 110)
+    H.eq(FM.SnipePaused(key), false, "a new buyout: sniped again")
+    for _ = 1, 3 do Dearer() end
+    H.eq(FM.SnipePaused(key), true, "paused again")
+    -- the next start of sniping lifts the sniper's pause, yours stays
+    FM.SnipeStop()
+    FM.SnipeStart()
+    H.eq(FM.SnipePaused(key), false, "the sniper's pause lifted")
+    H.eq(FM.SnipePaused(thick), true, "your own pause stays")
+    -- your own pause is not lifted by a start, and a failure of its own pauses nothing new
+    FM.SnipeSetPaused(key, true)
+    FM.SnipeStop()
+    FM.SnipeStart()
+    H.same({ FM.SnipePaused(key), FM.SnipeItemState(key).pauseWhy }, { true, nil }, "paused by you: stays, no reason")
+end)
+
+H.test("sniper: a confirmed purchase the server fails three times pauses its item, gold and units given back (FRV-373)", function()
+    local FM, env, ah = Load()
+    local key = tostring(LEATHER)
+    FM.SnipeSet(key, 100, 50)
+    for _ = 1, 3 do
+        Offer(env, ah, LEATHER, 90, 10)
+        Buy(FM, env, ah, 90)
+        env.FireEvent("COMMODITY_PURCHASE_FAILED")
+    end
+    H.eq(#ah.confirmed, 3, "three confirmed")
+    local state = FM.SnipeItemState(key)
+    H.same({ state.paused, state.pauseWhy }, { true, "someone was faster (gold not spent)" }, "paused with the reason")
+    H.same({ state.got, state.paid, FM.SnipeBudgetInfo().total }, { 0, 0, 0 }, "no units, no gold counted")
+    H.eq(Prints(env, " failed:"), 1, "the failure said once")
+    H.eq(Prints(env, "3 purchases of the same offer failed in a row (someone was faster (gold not spent))"), 1, "the pause once")
+end)
+
+H.test("sniper: your own state does not count toward the pause, and no price from the server keeps its own stop (FRV-373)", function()
+    local FM, env, ah = Load()
+    local key = tostring(LEATHER)
+    FM.SnipeSet(key, 100)
+    for _ = 1, 3 do
+        Offer(env, ah, LEATHER, 90, 10)
+        FM.SnipeBuyClick()
+        env.money = 500000 + 100 -- the budget's floor: over the budget
+        env.FireEvent("COMMODITY_PRICE_UPDATED", 90, 900)
+        env.money = GOLD
+    end
+    H.eq(FM.SnipePaused(key), false, "three times over the budget: not paused")
+    H.eq(Prints(env, "over the budget"), 1, "said once")
+end)
+
+H.test("sniper: every failure leaves a line in the log with the quote's numbers, the AH's errors too, 100 kept (FRV-373)", function()
+    local FM, env, ah = Load()
+    local key = tostring(LEATHER)
+    FM.SnipeSet(key, 49, 38)
+    ah.results[LEATHER] = { { unitPrice = 49, quantity = 371, numOwnerItems = 0 }, { unitPrice = 50, quantity = 143, numOwnerItems = 0 } }
+    env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", LEATHER)
+    env.clock = env.clock + 1.5
+    FM.SnipeBuyClick()
+    env.clock = env.clock + 0.5
+    env.FireEvent("COMMODITY_PRICE_UPDATED", 39, 1482)
+    local log = FM.SnipeData().log
+    H.eq(#log, 1, "one line")
+    H.eq(log[1], string.format("%d,f,%s,38,1862,49,39,1482,500,2.0,49:38,49:371/50:143,the server's price is under the offers shown",
+        math.floor(env.clock), key), "time, item, units, the offers' total and cheapest unit, the quote, its delay, the search's age and rows, why")
+    env.FireEvent("AUCTION_HOUSE_BROWSE_FAILURE")
+    env.FireEvent("AUCTION_HOUSE_SHOW_ERROR", 3)
+    H.same({ log[2], log[3] }, { string.format("%d,e,browse", math.floor(env.clock)), string.format("%d,e,error,3", math.floor(env.clock)) },
+        "the AH's errors while sniping")
+    FM.SnipeStop()
+    env.FireEvent("AUCTION_HOUSE_BROWSE_FAILURE")
+    H.eq(#log, 3, "none while sniping is off")
+    FM.SnipeStart()
+    FM.SnipeSet(key, 100, false)
+    for i = 1, 120 do
+        Offer(env, ah, LEATHER, 90, 5 + i % 2) -- two offers in turn: nothing pauses
+        FM.SnipeBuyClick()
+        env.FireEvent("COMMODITY_PRICE_UNAVAILABLE")
+    end
+    log = FM.SnipeData().log
+    H.eq(#log, 100, "100 kept")
+    H.eq(log[100]:find(",f," .. key .. ",5,450,90,,0,", 1, true) ~= nil, true, "the newest last: no quote, its total 0 as the offer went")
+    H.eq(FM.SnipePaused(key), false, "not paused")
+end)
+
+-- FRV-374: Shift + wheel scrolls the window under the cursor and never buys
+H.test("sniper: with Shift held a wheel step on the catcher or the bindings starts and confirms nothing (FRV-374)", function()
+    local FM, env, ah = Load()
+    local catcher, button = env.ForeverMarketSnipeWheelCatcher, env.ForeverMarketSnipeBuyButton
+    local shift = true
+    env.IsShiftKeyDown = function() return shift end
+    FM.SnipeSet(tostring(LEATHER), 100)
+    Offer(env, ah, LEATHER, 90, 5)
+    catcher.scripts.OnMouseWheel(catcher, -1)
+    button.scripts.OnClick(button, "LeftButton", true)
+    H.same(ah.started, {}, "nothing started")
+    H.eq(FM.SnipeLastWheel(), nil, "the wheel light stays off")
+    -- a quote waiting for its confirm step
+    FM.GetSettings().snipeConfirmClick = true
+    shift = false
+    catcher.scripts.OnMouseWheel(catcher, -1)
+    env.FireEvent("COMMODITY_PRICE_UPDATED", 90, 450)
+    H.eq(FM.SnipeItemState(tostring(LEATHER)).confirm, true, "a quote waits for the next wheel step")
+    shift = true
+    catcher.scripts.OnMouseWheel(catcher, -1)
+    button.scripts.OnClick(button, "LeftButton", true)
+    H.same(ah.confirmed, {}, "Shift + wheel does not confirm it")
+    shift = false
+    catcher.scripts.OnMouseWheel(catcher, -1)
+    H.same(ah.confirmed, { { LEATHER, 5 } }, "the plain wheel does")
+    -- a row's Buy button is a click, not a wheel step: it buys with Shift held too
+    env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
+    FM.GetSettings().snipeConfirmClick = false
+    shift = true
+    Offer(env, ah, LEATHER, 90, 5)
+    FM.SnipeBuyRow(tostring(LEATHER))
+    H.eq(#ah.started, 2, "the Buy button still buys")
+end)
+
+H.test("sniper: Shift hides the catcher while it is held, only while sniping, also when the client missed the event (FRV-374)", function()
+    local FM, env = Load()
+    local catcher = env.ForeverMarketSnipeWheelCatcher
+    local shift = false
+    env.IsShiftKeyDown = function() return shift end
+    local tick
+    env.C_Timer.NewTicker = function(_, fn) tick = fn return { Cancel = function() end } end
+    FM.SnipeStop()
+    FM.SnipeStart()
+    H.eq(catcher:IsShown(), true, "sniping: shown")
+    shift = true
+    env.FireEvent("MODIFIER_STATE_CHANGED", "LSHIFT", 1)
+    H.eq(catcher:IsShown(), false, "Shift down: hidden, the window under the cursor gets the wheel")
+    H.eq(FM.SnipeWheelBuys(), false, "the wheel does not buy")
+    shift = false
+    env.FireEvent("MODIFIER_STATE_CHANGED", "LSHIFT", 0)
+    H.eq(catcher:IsShown(), true, "released: back")
+    H.eq(FM.SnipeWheelBuys(), true, "the wheel buys again")
+    shift = true
+    env.FireEvent("MODIFIER_STATE_CHANGED", "LCTRL", 1)
+    H.eq(catcher:IsShown(), true, "another key's event changes nothing")
+    tick()
+    H.eq(catcher:IsShown(), false, "the next tick sees Shift held")
+    shift = false
+    tick()
+    H.eq(catcher:IsShown(), true, "and its release")
+    FM.SnipeStop()
+    shift = true
+    env.FireEvent("MODIFIER_STATE_CHANGED", "RSHIFT", 1)
+    shift = false
+    env.FireEvent("MODIFIER_STATE_CHANGED", "RSHIFT", 0)
+    H.eq(catcher:IsShown(), false, "sniping off: it stays hidden")
+    shift = true
+    FM.SnipeStart()
+    H.eq(catcher:IsShown(), false, "sniping starts with Shift held: hidden until it is released")
+    shift = false
+    env.FireEvent("MODIFIER_STATE_CHANGED", "RSHIFT", 0)
+    H.eq(catcher:IsShown(), true, "released: shown")
+end)
+
+H.test("sniper: Shift + wheel without a keybinding of its own gets the plain wheel's action, never in combat (FRV-374)", function()
+    local FM, env = Load()
+    local set, cleared, combat = {}, 0, false
+    env.SetOverrideBinding = function(_, priority, key, action) set[#set + 1] = { key, action, priority } end
+    env.ClearOverrideBindings = function() cleared = cleared + 1 end
+    env.InCombatLockdown = function() return combat end
+    local bindings = { MOUSEWHEELUP = "CAMERAZOOMIN", MOUSEWHEELDOWN = "CAMERAZOOMOUT" }
+    env.GetBindingAction = function(key) return bindings[key] or "" end
+    local function Sorted()
+        table.sort(set, function(a, b) return a[1] < b[1] end)
+        return set
+    end
+    FM.SnipeStop()
+    cleared = 0
+    FM.SnipeStart()
+    H.same(Sorted(), { { "SHIFT-MOUSEWHEELDOWN", "CAMERAZOOMOUT", true }, { "SHIFT-MOUSEWHEELUP", "CAMERAZOOMIN", true } },
+        "without its own: the plain wheel's camera zoom, as priority overrides")
+    FM.SnipeStop()
+    H.eq(cleared, 1, "cleared with the plain ones")
+    -- a Shift + wheel keybinding of his own is left alone
+    set = {}
+    bindings["SHIFT-MOUSEWHEELUP"] = "TOGGLEAUTORUN"
+    FM.SnipeStart()
+    H.same(Sorted(), { { "SHIFT-MOUSEWHEELDOWN", "CAMERAZOOMOUT", true } }, "his Shift + wheel up stays his")
+    -- a plain wheel bound to nothing: nothing to give (the hidden button ignores Shift all the same)
+    FM.SnipeStop()
+    set = {}
+    bindings = {}
+    FM.SnipeStart()
+    H.same(set, {}, "nothing set")
+    -- in combat nothing is set or cleared until it ends
+    FM.SnipeStop()
+    set, cleared = {}, 0
+    bindings = { MOUSEWHEELUP = "CAMERAZOOMIN", MOUSEWHEELDOWN = "CAMERAZOOMOUT" }
+    combat = true
+    FM.SnipeStart()
+    H.eq(#set, 0, "nothing set in combat")
+    combat = false
+    env.FireEvent("PLAYER_REGEN_ENABLED")
+    H.eq(#set, 2, "set when combat ends")
+    combat = true
+    FM.SnipeStop()
+    H.eq(cleared, 0, "nothing cleared in combat")
+    combat = false
+    env.FireEvent("PLAYER_REGEN_ENABLED")
+    H.eq(cleared, 1, "cleared when combat ends")
 end)

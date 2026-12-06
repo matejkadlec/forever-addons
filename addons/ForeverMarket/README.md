@@ -3315,7 +3315,8 @@ per purchase.
     for half a second after each wheel step that reached the sniper (its wheel catcher or its bindings below,
     `FM.SnipeLastWheel`, `FM.SnipeWheelSeen`), else a red **OFF**: it stays red while another frame takes the wheel
     (FRV-82) and while sniping is off (away from the AH; a stop forgets the last step). Its tooltip: "Lights up while
-    your mouse wheel steps reach the sniper"
+    your mouse wheel steps reach the sniper", and since 1.102 (FRV-374) that Shift + wheel scrolls a window and never
+    buys
   * The add row (FRV-41): the item box (Blizzard's `SearchBoxTemplate` with "Add an item" and its own clear button),
     the buyout per unit (Blizzard's `MoneyInputFrameTemplate`: gold, silver and copper boxes, two digits for silver
     and copper), "max units" (buy at most, empty = no limit; right-aligned since 1.43) and Add (**Update** for an
@@ -3350,7 +3351,8 @@ per purchase.
     (every unit of the item the sniper bought today on this character, "980"; until 1.42 one "Bought today" column
     held both, "980  490/600") and the state in words: "at your
     price" (green row), "buying" (blue), "confirm", "budget spent", "over budget", "not stackable", "done", "paused"
-    (both greyed; a done item says "done" also while paused). A row with an offer has a Buy button (Confirm while its
+    (both greyed; a done item says "done" also while paused), "paused: failed" in orange and greyed (1.102, FRV-373:
+    the sniper paused it after failures, see Pause). A row with an offer has a Buy button (Confirm while its
     quote waits for a second step, see below). At the row's right end (1.39, FRV-101): pause / resume (Blizzard's
     stopwatch pair: the pause icon while it snipes, the play icon while it is paused, below) and x = stop sniping it
     (its price and number stay saved, its count starts at 0 when it is added again); without the scroll bar the rows
@@ -3363,7 +3365,9 @@ per purchase.
     now, Bought now and Bought today explain themselves on hover. Click a row = load it into the add row. The row
     tooltip: the buyout, "Bought now: 190 of 300 for 4g 10s" (without a limit "190 for ..."), cheapest now, units at
     or under your buyout, when it was searched, the offer, "Bought today: 37 for 1g 2s". While sniping the list and
-    its bar take no wheel step (it scrolls by the bar), away from the AH they scroll with the wheel
+    its bar take no wheel step (it scrolls by the bar) unless Shift is held (1.102, FRV-374: then they scroll with
+    the wheel and nothing is bought, `FM.SnipeWheelBuys`, `FM.SnipeWheelChanged`), away from the AH they scroll with
+    the wheel
   * The budget (FRV-94): "Automatically refresh budget [x]" (on by default: every opening of the window starts the
     budget again from your gold), "Budget [50] % [bar] [refresh icon]" (the bar: spent since the budget was last
     refreshed, of the budget; yellow from 75%, red once spent; before the budget first started today "starts when
@@ -3442,10 +3446,30 @@ per purchase.
   row's hit (`FM.SnipeBuyRow`), with every check of a wheel step; a click on it is a hardware event like the click the
   binding sends to the hidden button (not yet verified in game). When the game blocks a purchase call from it, the
   buttons go until `/reload`, the chat says so and the wheel buys as before. The quote (`COMMODITY_PRICE_UPDATED`) is confirmed
-  only when its total is not above what the search showed for those units and not under what the hit's cheapest
-  units cost (else it is another purchase's quote), its unit price not above your price, its units not more than
-  the item still has to buy, and it fits the budget and your gold; else it is cancelled. One purchase at a time, a
-  hit is used once.
+  only when its total is not above what the search showed for those units, its unit price not above your price, its
+  units not more than the item still has to buy, and it fits the budget and your gold; else it is cancelled. One
+  purchase at a time, a hit is used once.
+  * A quote under what the hit's units cost (1.102, FRV-373): until 1.101 always cancelled as another purchase's
+    quote. On 2026-12-06 it cancelled every wheel step's quote of an item as under the offers its searches showed
+    (49c the cheapest), while another AH window (most likely Blizzard's buy page) bought 38 of it for 14s 82c (39c
+    each) moments later, as its "Auction won" mail confirms: the server sold units the searches never showed. Now the
+    first such quote of an item is cancelled and remembered ("the server's price (38
+    for 14s 82c) is under the offers shown (18s 62c). If it stays, the next wheel step buys at the server's
+    price."); the item's next
+    quote within 60 s that is under them again is the server's real price and is confirmed at its own total (the
+    budget, Bought now's gold and the purchase log count that total), still only within your price, the units and
+    the budget. A quote that is not under them in between, or 60 s, makes the next one a first again; one item's note
+    never confirms another item's quote
+* With Shift held the wheel never buys (1.102, FRV-374): Shift + wheel scrolls the window under the cursor, as without
+  the sniper. The full-screen frame hides while Shift is down (`MODIFIER_STATE_CHANGED` for either Shift key, checked
+  again on every tick for a release the client did not report) and shows again when it is released, only while
+  sniping; a step that reaches it or the hidden button with Shift held is swallowed (nothing starts, no quote is
+  confirmed, the light stays off); the sniper window's list scrolls (above). A row's Buy button still buys. Without a
+  keybinding of its own, Shift + wheel would fall back onto the plain wheel's keybinding, which is the sniper's while
+  sniping, so with the sniper's wheel bindings `SHIFT-MOUSEWHEELUP` and `SHIFT-MOUSEWHEELDOWN` get the plain wheel's own
+  action (`GetBindingAction`, the camera's zoom by default) as override bindings of the same owner, set and cleared
+  with them and never in combat; a Shift + wheel keybinding of yours is left alone (not yet verified in game,
+  `docs/forever-api-notes.md`)
 * The server's quotes and answers carry no item, so nothing new starts while an older one could still arrive:
   after a purchase cancelled before its quote came (until that quote comes, at most 30 s), after a confirm
   without answer in 15 s (60 s), and while Blizzard's buy window is open (answers while it is open are
@@ -3495,6 +3519,22 @@ per purchase.
   paused, done ... Resume one or add another." (with only done items: "Every item is done (its number bought) or
   cannot be sniped. Refresh a done item to buy its number again, or add another.", 1.46, FRV-153); on Blizzard's Buy page of a paused item "... is paused. Resume it, or
   go back to the item list for the others."; the marketplace's chat line ends "(paused)" for a paused item.
+  * Paused by the sniper (1.102, FRV-373, `saved.pauseWhy`): 3 failures in a row of the same offer (its units and what
+    the search showed for them) with a reason the server gave (a quote under or over the offers shown, the offer
+    gone, no valid price, the purchase failed, a confirmed purchase the server failed) pause the item as your pause
+    does, with that reason kept: the row reads "paused: failed" in orange, its tooltip "Paused by the sniper: 3
+    purchases of the same offer failed in a row (<reason>). Resume it to try again; it also resumes the next time
+    sniping starts.", and one chat line says so. Its resume button, a change of the snipe (Update, Refresh, the
+    marketplace) or the next start of sniping (the window opened at the AH, "Try again") lifts it; your own pause is
+    never lifted that way. Your own state (over budget, Blizzard's buy window open) counts nothing, a new offer starts
+    the count again, a purchase of the item clears it
+* Each failure is said once (1.102, FRV-373): the chat line "Snipe of <item> cancelled: <reason>" (or "failed: ..."
+  for a confirmed purchase) comes once per item, reason and offer, so a wheel step that meets the same refusal again
+  says nothing new; a new offer or another reason says it again, and a purchase of the item forgets it. Until 1.101
+  every wheel step printed its line. Every failure still goes into the log (below)
+* The log (1.102, FRV-373, `R.snipe.log`): every failure is one line, with the quote's numbers next to what the search
+  showed, and AH errors while sniping (`AUCTION_HOUSE_BROWSE_FAILURE`, "Internal auction error." on Blizzard's browse
+  list; `AUCTION_HOUSE_SHOW_ERROR`); the last 100 lines are kept, for an analysis outside the game (Data format)
 * Right-click a row (1.82, FRV-149): a menu with **Watch price instead**: the item paused and its price watched at
   its buyout (see Price watch, The sniper); resume the row to snipe it again.
 * Marketplace: with the AH open, Shift-click a row, or anywhere its right-click menu's Snipe entry (1.25, FRV-44;
@@ -3928,11 +3968,12 @@ Picks skip).
 * `vendorSeen[key]` `<unit price>,<t>,<npc>` (1.33, FRV-48, optional): what a merchant was seen selling the item for
   without limit, for gold; the unit price is plain copper (decimals for a stack of several, the one number here that is
   not base36), t the visit, npc the merchant's name (empty when it was secret); a later visit replaces the line
-* `snipe` sniper: `list` (sniped keys in order), `saved[key] = { p = copper, n, got, paid, paused, picks, tracedGot, tracedMax, traceId }` (kept after removal;
+* `snipe` sniper: `list` (sniped keys in order), `saved[key] = { p = copper, n, got, paid, paused, pauseWhy, picks, tracedGot, tracedMax, traceId }` (kept after removal;
   `n` = "buy at most", 1.25 on; `got`, `paid` = units bought since the count was last reset and what they cost, only
   with a number until 1.42, with or without one since 1.43 (FRV-128: set to 0 when the item is added to the list or
   reset; a saved entry from before keeps its count, an item without a number starts at 0); `paused` =
-  true while the item is paused, 1.39, FRV-101, optional; `picks[id] = { n, at, char, pick, sent }` = the picks of the market
+  true while the item is paused, 1.39, FRV-101, optional; `pauseWhy` = the reason when the sniper paused it after 3
+  failures of one offer (1.102, FRV-373, optional; cleared with the pause, a pause without it is yours); `picks[id] = { n, at, char, pick, sent }` = the picks of the market
   table the item is sniped for (1.45, FRV-143, optional): `n` units still to buy for it as of `tracedGot` (the item's
   `got` then; what was bought since comes off the picks in proportion; 0 = all it may bought, its plan still asks),
   `at` the time of its plan (`FM.trade.pickAt`), `char` the character that sent it and `pick` its item key (1.46,
@@ -3946,7 +3987,13 @@ Picks skip).
   in (a failed one goes back to that trace only); a
   `pct` from before 1.25 is left unused), `budget[character] = { base, since, reset, total, day, spent[key], units[key] }`
   (`day` and `units` 1.34, FRV-94, FRV-40, optional: a budget saved before counts its `total` as the day's, no
-  conversion)
+  conversion), `log` (1.102, FRV-373, optional): the last 100 lines, oldest first, plain numbers (not base36) and
+  epoch seconds: a failure `t,f,key,qty,expected,minUnit,unit,total,quoteMs,searchAge,hitRows,searchRows,why` (the
+  units, what the search showed for them, the cheapest unit then, the quote's unit price and total, the milliseconds
+  from the start to the quote, the seconds from the search to the quote, the offer's rows and the search's first 5 as
+  `unit:units/unit:units`, the reason in words, which may hold commas: the rest of the line; a field without a value
+  is empty), an AH error `t,e,browse` (`AUCTION_HOUSE_BROWSE_FAILURE`) or `t,e,error,<n>` (`AUCTION_HOUSE_SHOW_ERROR`,
+  `Enum.AuctionHouseError`)
 
 ## Analysis outside the game
 
