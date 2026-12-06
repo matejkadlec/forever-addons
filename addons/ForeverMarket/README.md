@@ -857,7 +857,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     * the tabs shown (Settings > Tabs, 1.89, FRV-330): a switch of the scope shows the other scope's tabs at once, and
       their size and font (Tab buttons, 1.91, FRV-332)
     * the tabs' own filters: Continent and Zone, the profession dropdown, the Upgrades tab's Rarities, Slots, Upgrade,
-      BIS and Owned (its Level and scale are the character's own anyway), the Profit tab's character
+      BiS, Set and Owned (its Level and scale are the character's own anyway), the Profit tab's character
     * the settings panel's options that feed the plan and the tabs' rows: hide outliers, the minimum profit per item,
       "Allow a budget over your gold", the two logics (Invest, Profit), the shares of C/24h, the crafting time rate
       and the material prices' hours (until 1.75 two grey lines right of the page's title said "Marketplace, Picks and
@@ -1061,11 +1061,12 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   own choice over a `/reload` (`settings.favoritesView`, `settings.ignoredView`), its tooltip (with Shift): "Marketplace:
   your items with the market columns. Gear: your gear with the Upgrades tab's columns." **Gear** lists the favorite (or
   ignored) items that are gear with the Upgrades tab's columns (Item, Slot, Lvl, Price, Upgrade, Cost-Benefit), whatever
-  that tab's Level, Rarities, Slots, Upgrade and BIS say (you picked these items): one row per variant listed in the
+  that tab's Level, Rarities, Slots, Upgrade and BiS say (you picked these items): one row per variant listed in the
   latest snapshot, an item not listed one row with grey "not listed" as its price; a trinket, shirt or tabard (Pawn
   scores none) one row per listed variant with its price and Upgrade "-". Upgrade is Pawn's % for the Spec
-  chosen on Upgrades, "-" when it is no upgrade (the row stays); Cost-Benefit the number the Upgrades tab shows for that
-  row now, "-" where it lists none (its Level, Rarities, Slots or BIS, no upgrade, or ignored: on Ignored
+  chosen on Upgrades (without the set bonuses of its Set, 1.100), "-" when it is no upgrade (the row stays); Cost-Benefit
+  the number the Upgrades tab shows for that row now, "-" where it lists none (its Level, Rarities, Slots or BiS, a set
+  bonus it breaks, no upgrade, or ignored: on Ignored
   every row). Row
   tooltip, clicks and menu as on Upgrades; the menu keeps "Unfavorize this item" / "Stop ignoring this item", and an
   item not listed has nothing to buy (Shift+click links it). Favorize and Ignore stay per item ID: all variants go
@@ -2607,11 +2608,13 @@ The last tab of the group "what next" (Learn, Farm, Upgrades; Profit is the last
   Marksmanship", since 1.78, FRV-244: the prefix of the player's class name and ": " goes, the class's name as
   `UnitClass` gives it or as `C_CreatureInfo.GetClassInfo` does, the one Pawn's names use; a custom scale without
   that prefix keeps its full name; the footer keeps Pawn's full name); **Upgrade** (1.78, FRV-244, below; checked by
-  default, saved in `settings.upgradeOnly`); **BIS** ("Best per slot" until 1.78, the same saved key
-  `settings.upgradeBestPerSlot`: "Best in slot: only the best deal of each slot (the two best rings)", among the AH
-  upgrade rows); **Owned** ("Owned gear" until 1.78; 1.55, FRV-206: also list the gear in your bags and bank that beats
-  what you wear; checked by default, saved in `settings.upgradeOwned`). The row right of the search box: Level,
-  Rarities, Slots, Spec, Upgrade, BIS, Owned, before Refresh
+  default, saved in `settings.upgradeOnly`); **BiS** ("Best per slot" until 1.78, "BIS" until 1.100, the same saved key
+  `settings.upgradeBestPerSlot`: "Best in slot: only the best deal of each slot (the two best rings). A set bundle
+  shows in place of the rows of its slots when it is a better deal than each of them.", among the AH upgrade rows);
+  **Set** (1.100, FRV-289, below: the item set bonuses; checked by default, saved in `settings.upgradeSets`);
+  **Owned** ("Owned gear" until 1.78; 1.55, FRV-206: also list the gear in your bags and bank that beats what you
+  wear; checked by default, saved in `settings.upgradeOwned`). The row right of the search box: Level, Rarities,
+  Slots, Spec, Upgrade, BiS, Set, Owned, before Refresh
 * **Upgrade** (1.78, FRV-244, the maintainer saw rows that are no upgrade for him on a level 51 Marksmanship hunter):
   checked (the default) the tab lists only what Pawn calls an upgrade for the chosen spec, as until 1.77: Upgrade above
   0% as Pawn's tooltip shows it (Pawn counts 0.5% and more), or an empty slot; gear above your level (red Lvl) stays,
@@ -2623,7 +2626,7 @@ The last tab of the group "what next" (Learn, Farm, Upgrades; Profit is the last
   below; above 0% where Pawn's own rules call it none (not your best armor type, a one-hander next to a two-hander,
   under 0.5%). Such rows have no Cost-Benefit and stay out of its typical price (gear you own among them, with Owned
   checked, shows Price "owned" and Cost-Benefit "-", not the green "owned" of an owned upgrade), so checking or unchecking changes no
-  number of the upgrades; BIS picks among the upgrades and leaves them listed; their tooltip says "Upgrade: none: -25%
+  number of the upgrades; BiS picks among the upgrades and leaves them listed; their tooltip says "Upgrade: none: -25%
   against [the item]". Its tooltip: "Only gear that is an upgrade for the chosen spec. Uncheck to see the other gear you
   can wear too." With it unchecked an empty list says "No gear you can wear in this level range and these rarities
   right now." Not yet verified in game
@@ -2639,14 +2642,15 @@ The last tab of the group "what next" (Learn, Farm, Upgrades; Profit is the last
 * **Gear you own** (1.55, FRV-206): the item's name is followed by a grey "(bags)", "(bank)" or "(account bank)",
   Price and Cost-Benefit read a green "owned"; owned rows sort above every number while Cost-Benefit sorts largest first
   (and as costing nothing on Price). Level, Rarities and Slots apply to them as to every row: an item kept for a later
-  level shows once the level range takes it in, its level in red. BIS leaves them all in. Their tooltip has no
+  level shows once the level range takes it in, its level in red. BiS leaves them all in. Their tooltip has no
   price, Cost-Benefit or time left: "In your bags", or "In your bank (last seen 2d ago)" / "In your account bank (last
   seen 3h ago)" while the bank is closed. Shift+click at the AH buys nothing: one chat line says "Slayer's Skullcap is
   yours already: it is in your bank."; away from the AH Shift+click links it, and Ctrl+click, Alt+click and the menu
   (without Buy this listing) are as for the other rows
 * **Which numbers move:** Cost-Benefit is worked out over the upgrade rows inside Level and Rarities for the chosen
-  spec. The search (it matches the name with its suffix), Slots, Upgrade and BIS only pick which of those rows show, so
-  they never change a number; another spec does, at once and without scoring again
+  spec. The search (it matches the name with its suffix), Slots, Upgrade and BiS only pick which of those rows show, so
+  they never change a number; another spec does, at once and without scoring again, and so does Set (it changes how
+  the rows are scored, below)
 * **Around the list:** an empty list says why: "Upgrades needs the Pawn AddOn ...", "Pawn shows no scale for this
   character ...", "Waiting for Pawn to start...", "No gear data yet: run a deep scan ...", "Scoring gear with Pawn...
   420 / 2,900" (the title bar's "computing..." while rows are already shown), else "No upgrades in this level range and
@@ -2665,6 +2669,54 @@ The last tab of the group "what next" (Learn, Farm, Upgrades; Profit is the last
   item on in the Dressing Room (Blizzard's `DressUpLink`; nothing for a ring or a neck); Shift+click at the AH opens the
   buy window below, away from it links the item with its suffix in the chat; right-click: Buy this listing (at the AH),
   Favorize, Ignore, Show history. An Upgrades row never goes to the sniper (it buys commodities only)
+
+### Item set bonuses (1.100, FRV-289: trade/UpgradeSets.lua, trade/ItemSetData.lua)
+
+Pawn scores an item's own stats only: it stops reading a tooltip at the set's "Beaststalker Armor (3/8)" line, so a
+piece that completes a set bonus looked no better than its stats, and a piece that breaks one looked no worse. With
+**Set** checked (the default; "Count item set bonuses: the pieces you wear or own, the bonuses a piece adds or a
+replacement loses, and pieces of one set bought together. Unchecked: each item on its own stats.") the tab counts
+them; unchecked it shows the rows and numbers of before.
+
+* **A row:** its swap is the item in and what Pawn compares it with out (the weaker ring or one-hander, both hands for a
+  two-hander, the two-hander for a one-hander or an off-hand item, as Upgrade's own rule). When that changes how many
+  pieces of a set you wear, the bonuses it reaches count for it and the ones it breaks count against it: its gain and
+  its Upgrade (against the same item as Pawn's %) move by the bonuses' value, and so its Cost-Benefit. A piece Pawn
+  calls no upgrade becomes one when its bonus takes it to Pawn's 0.5%, an upgrade becomes none when a lost bonus takes
+  it below (listed only with Upgrade unchecked, its % grey); a row Pawn calls none for its own rules (not your best
+  armor type, a one-hander next to a two-hander) stays none. An empty slot stays "empty slot", its gain with the bonus
+* **A bundle:** pieces of one set that reach a bonus only together (your pieces of the set + 2 or more): one row with
+  their names, the words they share once ("Beaststalker's Bindings + Gloves + Belt", in the Slot column's order), their
+  slots ("Wrist, Hands, Waist"), the highest required level and rarity of them, the price of the listings together
+  (with Owned, a piece in your bags or bank counts at no price; a bundle needs at least one listing), Upgrade = their
+  gain with the bonus against what leaves their slots, and its Cost-Benefit on the same typical price as the rows
+  (that stays the AH upgrade rows' own). Few of them: per set and bonus count the best one by Cost-Benefit, of the 10
+  pieces of a set with the most gain on their own, and only where a bonus Pawn can value comes with it. Its pieces are
+  the set's rows inside Level and Rarities (upgrades or not), one per item (yours first, else the cheapest listing),
+  not ignored, not found gone at the AH, none Pawn rules out for its own rules. Slots hides a bundle with a slot not
+  checked; the search matches its name; BiS shows it in place of the rows of its slots when its Cost-Benefit beats the
+  best row of each of them (a slot one bundle took is no other's), else those slots keep their rows
+* **The bonuses' value:** Pawn reads a bonus's text as it reads an item's stat line ("+40 Attack Power" is 40 attack
+  power) and values it with the scale's own weights, the same basis as an item's value. An effect it cannot read (a
+  proc such as "a 4% chance of restoring 200 mana") is not counted, and the tooltip names it
+* **Where the bonuses come from:** an item's set is `C_Item.GetItemInfo`'s 16th return (setID); a set's bonuses are the
+  lines of an item's tooltip (`C_TooltipInfo.GetHyperlink`): "(4) Set: +40 Attack Power." for a bonus not active (its
+  piece count on it, the client's `ITEM_SET_BONUS_GRAY`), and an active one as the client writes it; a line without a
+  count ("Set: ...", `ITEM_SET_BONUS`) takes it from the client's own table `ItemSetSpell` (`trade/ItemSetData.lua`,
+  `FM.ITEM_SET_THRESHOLDS`, made by `tools/build_itemsets.py`, below) when that table has one count per line, else it
+  is not counted and the tooltip says so. A bonus text the client has not loaded yet is read again a second later
+  (up to 10 times); the reads are kept for the session and go with the scores (an equipment change, a level-up,
+  Pawn's reset)
+* **Tooltips:** a row whose swap changes a set: "Set: Beaststalker Armor: 3 pieces worn, 4 with it", each bonus reached
+  in green and lost in red with its Pawn points ("+ (4) Set: +40 Attack Power.  +20.0 points"), the ones not counted,
+  and "Higher with the set bonuses; Pawn alone, on its own stats: 10%". A bundle: its pieces with their slots and
+  prices ("owned (bags)" for yours), "Price: 95s 00c together", Upgrade over what they replace, the set lines, the
+  scale and Cost-Benefit
+* **A bundle's clicks:** a click searches its listings at the AH; Shift+click at the AH opens the buy window on its
+  first piece still listed (a piece you bought is yours at the next look, the bundle then buys the one after it),
+  away from it links every piece in the chat; Ctrl+click tries every piece on; right-click: "Buy <piece>" for each
+  listing (at the AH) and "Try them on"; a bundle has no Favorize, Ignore, watch or history of its own (each piece's
+  row has them). Not yet verified in game
 
 ### Buying a listing (1.54, FRV-204: ui/UpgradeBuy.lua)
 
@@ -4058,4 +4110,15 @@ tables; run it again after a client patch and bump the version:
 python3 tools/build_skillup.py                        # the newest Forever build
 python3 tools/build_skillup.py --build 1.60.1.71309   # one build
 python3 tools/build_skillup.py --csv SkillLineAbility.csv --item Item.csv --item-sparse ItemSparse.csv --build 1.60.1.71309
+```
+
+`tools/build_itemsets.py` (1.100, FRV-289; Python 3.8+, standard library only) makes `trade/ItemSetData.lua`: how
+many pieces each item set's bonuses need, from the client's `ItemSetSpell` table on wago.tools (product `wowf`; the
+names from `ItemSet`, as comments), for the Upgrades tab's Set when a bonus line carries no count; run it again after
+a client patch and bump the version:
+
+```
+python3 tools/build_itemsets.py                        # the newest Forever build
+python3 tools/build_itemsets.py --build 1.60.1.71309   # one build
+python3 tools/build_itemsets.py --spells ItemSetSpell.csv --sets ItemSet.csv --build 1.60.1.71309
 ```

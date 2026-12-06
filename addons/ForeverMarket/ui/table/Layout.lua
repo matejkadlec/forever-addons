@@ -211,7 +211,7 @@ FM.TableStatusText = StatusText -- for the tests
 -- Picks' budget row, Amount inputs and checkboxes, the Rarities dropdown of Picks, Craft, Flip and Learn (FRV-278,
 -- FRV-290), the row filters of Craft, Learn and Flip (FRV-326), the place dropdowns of Flip and Picks)
 local function ShiftHint(tab)
-    -- Upgrades: the search box and the Level boxes, Rarities, Slots and Spec, Upgrade, BIS and Owned (FRV-203, FRV-244)
+    -- Upgrades: the search box and the Level boxes, Rarities, Slots and Spec, Upgrade, BiS, Set and Owned (FRV-203, FRV-244, FRV-289)
     -- Items' lists (FRV-328): the search box and the list's dropdown; Favorites and Ignored also the Marketplace / Gear
     -- dropdown (FRV-207), in both views
     if tab.favs then return "  ·  hold Shift over the search box and the dropdowns for their tips" end

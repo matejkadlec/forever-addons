@@ -263,7 +263,8 @@ local function FillRow(button, e)
         button.wide:Show()
     else
         local shown = ShownCount(tab)
-        button.icon:SetTexture(Icon(row.key) or "Interface\\Icons\\INV_Misc_QuestionMark")
+        -- a set bundle of the Upgrades tab (FRV-289) shows its first piece's icon
+        button.icon:SetTexture(Icon(row.iconKey or row.key) or "Interface\\Icons\\INV_Misc_QuestionMark")
         button.icon:SetShown(not tab.inlineIcon)
         for c, cell in ipairs(button.cells) do
             local col = c <= shown and tab.columns[c] or nil

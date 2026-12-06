@@ -232,7 +232,7 @@ Render = function()
         end
     end
     if T.frame.prof.GenerateMenu then T.frame.prof:GenerateMenu() end -- the selected profession's name
-    -- Upgrades: Level, Rarities, Slots, Spec and Best per slot (ui/Upgrades.lua), only on that tab
+    -- Upgrades: Level, Rarities, Slots, Spec, Upgrade, BiS, Set and Owned (ui/Upgrades.lua), only on that tab
     if FM.UpgradesShowFilters then FM.UpgradesShowFilters(T.frame, (tab.upgrades and not tab.gearView) and true or false) end
     -- the list dimmed with a progress bar while Pawn scores (FRV-293): over the header and the rows, from the header's
     -- top to the last row's bottom

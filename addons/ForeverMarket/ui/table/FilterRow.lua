@@ -103,7 +103,7 @@ local function LayoutFilters(f, tab)
         f.prof:ClearAllPoints()
         f.prof:SetPoint("RIGHT", f.refresh, "LEFT", -10, 0)
     end
-    -- Upgrades: Level, Rarities, Slots, Spec, Upgrade, BIS, Owned right of the search box (ui/Upgrades.lua)
+    -- Upgrades: Level, Rarities, Slots, Spec, Upgrade, BiS, Set, Owned right of the search box (ui/Upgrades.lua)
     if FM.UpgradesLayoutFilters then FM.UpgradesLayoutFilters(f) end
     -- Database: Level right of Rarities (FRV-77, ui/Database.lua)
     if FM.DatabaseLayoutFilters then FM.DatabaseLayoutFilters(f) end

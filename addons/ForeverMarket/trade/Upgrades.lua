@@ -51,6 +51,8 @@ local REPLACE_SLOTS = { INVTYPE_HEAD = { 1 }, INVTYPE_NECK = { 2 }, INVTYPE_SHOU
 local MAIN_HAND = 16
 -- the gear that takes a two-hander's place: a one-hander and every off-hand item
 local NEXT_TO_TWO_HAND = { INVTYPE_WEAPON = true, INVTYPE_WEAPONOFFHAND = true, INVTYPE_SHIELD = true, INVTYPE_HOLDABLE = true }
+-- the set bonuses (trade/UpgradeSets.lua, FRV-289) place an item in the same slots
+FM.UPGRADE_REPLACE_SLOTS, FM.UPGRADE_NEXT_TO_TWO_HAND = REPLACE_SLOTS, NEXT_TO_TWO_HAND
 
 FM.upgradesVersion = 0
 
@@ -130,7 +132,7 @@ local function ApplyScale(row, scale, all)
     local s = row.scores and scale and row.scores[scale]
     local w = not s and all and row.worse and scale and row.worse[scale] or nil
     local use = s or w
-    row.scale, row.noUp = scale, w and true or nil
+    row.scale, row.noUp, row.setInfo = scale, w and true or nil, nil -- the set bonuses come after (FRV-289)
     if use then
         row.pct, row.empty, row.replaces, row.value, row.gain = use.pct, use.empty, use.replaces, use.value, use.gain
     else
@@ -157,6 +159,36 @@ local function WornValue(slot, scale)
     if not value then return nil, nil, true end
     U.wornValue[cacheKey] = { value = value, link = link }
     return value, link
+end
+FM.UpgradeWornValue = WornValue -- a set bundle's pieces against what leaves their slots (FRV-289)
+
+-- A set bonus's text as Pawn reads an item's stat line (FRV-289; Pawn stops at a tooltip's set line, so it reads no
+-- bonus itself): "+40 Attack Power." without its period, as written, and with Pawn's "Equip:" before it (an "Equip:"
+-- line such as "Improves your chance to hit by 1%."). Returns the stats ({ Ap = 40 }) or nil when Pawn cannot read it
+-- (a proc, an effect); second: whether Pawn's reader was there to ask
+function FM.UpgradeBonusStats(text)
+    local look, regexes = PawnFunction("PawnLookForSingleStat"), _G.PawnRegexes
+    if not (look and type(regexes) == "table") then return nil, false end
+    if type(text) ~= "string" or text == "" then return nil, true end
+    local tries = { (text:gsub("%.$", "")), text }
+    local parsing = type(_G.PawnLocal) == "table" and type(_G.PawnLocal.TooltipParsing) == "table" and _G.PawnLocal.TooltipParsing
+    local equip = parsing and parsing.Equip
+    if type(equip) == "string" then tries[#tries + 1] = equip .. " " .. text end
+    for _, line in ipairs(tries) do
+        local stats = {}
+        local ok, understood = pcall(look, regexes, stats, line, false)
+        if ok and understood and next(stats) ~= nil then return stats, true end
+    end
+    return nil, true
+end
+
+-- Stats' value on a scale, as Pawn values an item's stats (its weights and normalization, the same basis as an item's
+-- value here); nil without Pawn's function or a number
+function FM.UpgradeStatsValue(stats, scale)
+    local value = PawnFunction("PawnGetItemValue")
+    if not (value and type(stats) == "table" and type(scale) == "string") then return nil end
+    local ok, total = pcall(value, stats, nil, nil, scale, false, false, true)
+    return ok and tonumber(total) or nil
 end
 
 -- The worn item's equip location in a slot, nil for an empty slot
@@ -672,7 +704,9 @@ end
 -- scale's pct, empty, replaces, value and gain on each row; with filter.all (the tab's Upgrade unchecked, FRV-244)
 -- also the rows that are none, with their worse entry (row.noUp); also while more rows are still being scored.
 -- Another scale than the last one scores nothing again: the rows are read from the session's results
--- (FM.upgradesVersion goes up)
+-- (FM.upgradesVersion goes up). With filter.set (the tab's Set, FRV-289) each row's numbers count what its swap does to
+-- the set bonuses (FM.UpgradeSetApply: an upgrade can become none and the other way round); second return then: the
+-- rows of set pieces inside the filter, upgrades or not, for the bundles (FM.UpgradeSetBundles)
 function FM.UpgradeRows(filter)
     local rows = {}
     local scale = FM.UpgradeScale(filter and filter.scale)
@@ -681,14 +715,21 @@ function FM.UpgradeRows(filter)
         U.scale = scale
         Bump()
     end
+    local all = filter and filter.all or false
+    local sets = (filter and filter.set and FM.UpgradeSetApply and FM.UpgradeSetOfItem) and true or false
+    local pieces = sets and {} or nil
     local age = SnapshotAge()
     for _, row in ipairs(U.list) do
         if row.scored and not row.dropped and InFilter(row, filter) and Current(row, age)
-            and ApplyScale(row, scale, filter and filter.all) then
-            rows[#rows + 1] = row
+            and ApplyScale(row, scale, all or sets) then
+            if sets then
+                FM.UpgradeSetApply(row, scale)
+                if FM.UpgradeSetOfItem(row.itemID) then pieces[#pieces + 1] = row end
+            end
+            if all or not row.noUp then rows[#rows + 1] = row end
         end
     end
-    return rows
+    return rows, pieces
 end
 
 -- The AH rows of these items (keys = { [key] = true }; FRV-207, the Gear view of Favorites and Ignored): every
@@ -711,10 +752,15 @@ end
 -- (the best row is 100, a row above 0 is at least 1). The typical price added keeps a cheap small upgrade from
 -- pushing every other row down: a row far cheaper than usual is ranked by what it gives, a far dearer one by what
 -- it gives per gold. The caller passes the rows after the level and rarity filters and before the name search, so
--- the search changes no number. Returns typical (nil without rows)
-function FM.CostBenefit(rows)
+-- the search changes no number. extra (FRV-289: the set bundles, their summed prices): rows worked out with the same
+-- typical price, which stays the rows' own (the extra rows' own only when there are no rows), and in the same scale of
+-- 100. Returns typical (nil without rows)
+function FM.CostBenefit(rows, extra)
     local prices = {}
     for i, row in ipairs(rows or {}) do prices[i] = row.price or 0 end
+    if #prices == 0 then
+        for i, row in ipairs(extra or {}) do prices[i] = row.price or 0 end
+    end
     local count = #prices
     if count == 0 then return nil end
     table_sort(prices)
@@ -726,16 +772,20 @@ function FM.CostBenefit(rows)
     end
     local typical = math_floor(median + 0.5)
     local best = 0
-    for _, row in ipairs(rows) do
-        local cost = (row.price or 0) + typical
-        row.cbRaw = cost > 0 and (row.gain or 0) / cost or 0
-        if row.cbRaw > best then best = row.cbRaw end
+    for _, list in ipairs({ rows, extra or {} }) do
+        for _, row in ipairs(list) do
+            local cost = (row.price or 0) + typical
+            row.cbRaw = cost > 0 and (row.gain or 0) / cost or 0
+            if row.cbRaw > best then best = row.cbRaw end
+        end
     end
-    for _, row in ipairs(rows) do
-        if best > 0 and row.cbRaw > 0 then
-            row.cb = math_max(1, math_floor(row.cbRaw / best * 100 + 0.5))
-        else
-            row.cb = 0
+    for _, list in ipairs({ rows, extra or {} }) do
+        for _, row in ipairs(list) do
+            if best > 0 and row.cbRaw > 0 then
+                row.cb = math_max(1, math_floor(row.cbRaw / best * 100 + 0.5))
+            else
+                row.cb = 0
+            end
         end
     end
     return typical
@@ -746,6 +796,7 @@ end
 -- The session's results go: the rows are loaded and scored again when the tab asks
 local function Reset()
     U.t, U.ah, U.own, U.ownReadings, U.list, U.byId, U.worn, U.wornValue = nil, nil, nil, nil, nil, {}, nil, {}
+    if FM.UpgradeSetsReset then FM.UpgradeSetsReset() end -- what you wear and the sets' bonuses read again (FRV-289)
     worker.token = worker.token + 1
     worker.running = false
     Bump()

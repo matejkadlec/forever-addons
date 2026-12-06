@@ -89,12 +89,13 @@ FM.DEFAULTS = {
     stockOtherChars = true, -- "Count my other characters" (Settings > Marketplace, FRV-11): what your other characters
                             -- hold shows in the item and row tooltips ("Also on") and counts in Picks (scan/Characters.lua)
     -- Upgrades tab (FRV-203, FRV-205): the rarities listed (item quality -> checked), the slots (an equipLoc set to false
-    -- is not listed: every slot by default), "BIS" ("Best per slot" until 1.78, FRV-244)
+    -- is not listed: every slot by default), "BiS" ("Best per slot" until 1.78, "BIS" until 1.100, FRV-244)
     upgradeRarities = { [0] = false, [1] = false, [2] = true, [3] = true, [4] = true, [5] = true },
     upgradeSlots = {},
     upgradeBestPerSlot = false,
     upgradeOwned = true, -- Upgrades: "Owned" ("Owned gear" until 1.78), the gear in your bags and bank listed too (FRV-206)
     upgradeOnly = true, -- Upgrades: "Upgrade" (FRV-244): only real upgrades; unchecked also the gear that is none
+    upgradeSets = true, -- Upgrades: "Set" (FRV-289): the item set bonuses count, set bundles listed; unchecked Pawn's own
     -- Rarities of Picks, Craft, Flip, Learn and Items (FRV-278, FRV-290): per tab the qualities unchecked
     -- ({ [tab] = { [quality] = false } }); every quality checked by default
     tableRarities = {},
@@ -413,12 +414,13 @@ FM.CHAR_SETTINGS = {
     tableProfitPct = true, tableProfitPctOn = true, tableProfitAmount = true, tableProfitManual = true,
     tablePicksLock = true, tablePicksLockManual = true,
     -- the tabs' own filters: Continent and Zone, the profession dropdown, the Rarities of Picks, Craft, Flip, Learn and
-    -- Items (FRV-278), the Upgrades tab's rarities, slots, "Upgrade", "BIS" and "Owned" (FRV-244; its Level range and
-    -- scale are the character's already, R.charInfo)
+    -- Items (FRV-278), the Upgrades tab's rarities, slots, "Upgrade", "BiS", "Set" (FRV-289) and "Owned" (FRV-244; its
+    -- Level range and scale are the character's already, R.charInfo)
     tablePlace = true, tableProf = true, tableRarities = true,
     -- Settings > Tabs: which tabs the marketplace shows (FRV-330), their buttons' size and font (FRV-332)
     tableTabs = true, tableTabSize = true, tableTabFont = true,
     upgradeRarities = true, upgradeSlots = true, upgradeBestPerSlot = true, upgradeOwned = true, upgradeOnly = true,
+    upgradeSets = true,
     -- the Profit tab's character dropdown (FRV-231)
     perfChar = true,
     -- the settings panel's inputs of the plan and of the tabs' rows

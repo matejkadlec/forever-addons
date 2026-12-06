@@ -218,9 +218,9 @@ H.test("owned gear: owning an upgrade changes no number of the AH rows; unchecke
     box.GetChecked = function() return true end
     box.scripts.OnClick(box)
     H.eq(Sorted(Rows(FM, env)), "11118: 13129::own 15638: 15638:12733:own 2826:", "checked again: back")
-    -- BIS (Best per slot) picks among the AH rows; an owned row stays
+    -- BiS (Best per slot) picks among the AH rows; an owned row stays
     FM.GetSettings().upgradeBestPerSlot = true
-    H.eq(Find(Rows(FM, env), "13129::own") ~= nil, true, "BIS keeps the owned rows")
+    H.eq(Find(Rows(FM, env), "13129::own") ~= nil, true, "BiS keeps the owned rows")
 end)
 
 H.test("owned gear: the same filters apply; an item for a later level shows once the range takes it in", function()
