@@ -1100,7 +1100,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   not in the plan (1.42, FRV-133, `OutsideNote` in trade/Picks.lua), from the step it dropped out at: "Not in the
   plan: pick #2 (Turtle Scale Bracers) uses 72 Turtle Scale from your bags and 72 on the AH up to 6s 28c; after that
   it would buy Turtle Scale up to 7s 10c. Judged again then: under your minimum profit per item, 10% = 25s 12c.";
-  one that stayed a pick to the end "Not in the plan: its 5 picks earn more per gold put in."; its use step marks
+  one that stayed a pick to the end "Not in the plan: its 5 picks earn more per gold put in." (1.102, FRV-368: in the
+  words of the plan's Picks formula, "more for the gold and the time put in" with Optimized profit, "more per hour"
+  with Maximize PPH; a pick that left the plan "out of scope now: other picks earn ..." the same way); its use step marks
   your units the plan's picks take ("use 72 Turtle Scale from your bags (used by pick #2)"). The maintainer's case
   (Turtle Scale Helm after Turtle Scale Bracers, 2026-11-24) was this, no bug: his plan log of that morning has the
   helm out of scope next to bracers that bought Turtle Scale on the AH and in the plan next to bracers made from his
@@ -1382,7 +1384,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     (the On AH header tip says so). The Pick column gave up width for them (420 to 278 px, 248 since 1.40 for Type).
     Expected = one 8h listing of the pick's units (above) at the pick's confidence, "8h" grey behind it
     (`pick.expected`, `pick.listHours`); until 1.39 the better of an 8h and a 24h listing, the tooltip's "One listing
-    of all of it" showing both. The rank follows the profit per gold (above). Until 1.16: Pick (rank and type before
+    of all of it" showing both. The rank follows the Picks formula (above; the profit per gold until 1.101). Until 1.16: Pick (rank and type before
     the name), Expected 8h, Expected 24h, PPG and a cut off Plan column.
   * The second line of a pick: its steps in order, ">" between them (`pick.steps`): learn (where, price) > use (your
     own materials, the most first: "use 9 Heavy Leather from your bags (+1 more)", bags, bank or both; 1.29, FRV-90;
@@ -1461,7 +1463,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     candidate is a pick with one share while places are empty and gold is left, one refused for its share (one craft
     or the whole price levels a flip must buy cost more, "one pick's share (...) does not pay for it", "N cheaper
     listings would stay under ...") is judged again with the gold of all the empty places and takes the next place,
-    in the order by score per gold, when it earns more per gold than every pick of the plan that could still use that
+    in the order of the Picks formula, when it ranks higher by it than every pick of the plan that could still use that
     gold (else FRV-240 gives the gold to those); its tooltip says "One pick's share (...) did not pay for it: it took
     the gold of the plan's empty places." (`out.pickWide`; Picks 5, budget 27g 31s, the Truesilver Champion flip of
     19g 1s 78c alone: a pick; two crafts held at 1g and the flip: the crafts first, the flip the third place). A plan

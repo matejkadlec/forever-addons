@@ -126,6 +126,8 @@ local COUNT = {
     -- and the count (FM.PicksCount). A further pick is worth its place when it raises the plan's profit by more than
     -- theta times what it adds to the plan's time, both in percent
     THETA = { ppg = 0, optimized = 0.5, pph = 1 },
+    -- what the plan's picks earn more of, by the formula: the note of a pick out of scope and of one that left the plan
+    EARN = { ppg = "more per gold put in", optimized = "more for the gold and the time put in", pph = "more per hour" },
     -- a pick's time in seconds (FM.PickSeconds; measured in FRV-366 from 284 of his sessions, 54.5 hours, the fits'
     -- R² 0.86 to 0.90, unless marked as assumed)
     TIME = {
@@ -3266,13 +3268,13 @@ end
 -- The first note of a pick out of scope: why it is not in the plan. drop (from Step) = { why, after = the plan picks
 -- before the step it dropped out at, tried = what it would buy then }: the plan picks before it that take what it
 -- uses, what it would pay for that after them when dearer, and why it was no pick then. Without a drop it was a pick
--- to the end: the plan's picks earned more per gold (they filled the places of the pass, FRV-240), or they used the
--- budget up
+-- to the end: the plan's picks ranked higher by its Picks formula (they filled the places of the pass, FRV-240; the
+-- words of COUNT.EARN: per gold with Maximize PPG), or they used the budget up
 local function OutsideNote(p, drop, chosen)
     if not drop then
         if #chosen >= P.places then
-            return string_format("Not in the plan: its %d pick%s more per gold put in.", #chosen,
-                #chosen == 1 and " earns" or "s earn")
+            return string_format("Not in the plan: its %d pick%s %s.", #chosen, #chosen == 1 and " earns" or "s earn",
+                COUNT.EARN[P.formula] or COUNT.EARN.ppg)
         end
         return "Not in the plan: its picks use up the budget."
     end
@@ -4527,7 +4529,8 @@ function FM.ComputePicks(out, ctx, done)
             for _, key in ipairs(ctx.beforePicks) do
                 if not inPlan[key] then
                     gone[#gone + 1] = { key = key, why = why[key]
-                        or (outScope[key] and "out of scope now: other picks earn more per gold")
+                        or (outScope[key] and "out of scope now: other picks earn "
+                            .. (COUNT.EARN[P.formula] or COUNT.EARN.ppg))
                         or "no candidate of the plan now (not on the Craft, Vendor or Flip tab)" }
                 end
             end

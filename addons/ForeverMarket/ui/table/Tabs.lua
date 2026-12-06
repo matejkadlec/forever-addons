@@ -605,7 +605,7 @@ FM.TableTabStrip, FM.TableTabs = TAB_STRIP, TABS -- for the tests (the stubs can
 -- FM.DatabaseTabTip with the list it shows, ui/Auctions.lua FM.AuctionsTabTip)
 local TAB_TIPS = {
     picks = function()
-        return { "What to do now: the picks your gold and budget buy, one 8h listing each, ranked by the profit they expect per gold they need; under them the good ones out of the plan's scope.",
+        return { "What to do now: the picks your gold and budget buy, one 8h listing each, ranked by your Picks formula (the profit they expect against the gold and, unless Maximize PPG, the time they need); under them the good ones out of the plan's scope.",
             "# = a day's profit, Expected = one listing of all of it. Hover a pick for why it is one and what it takes." }
     end,
     latest = function()

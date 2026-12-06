@@ -161,6 +161,19 @@ H.test("picks formula: Maximize PPG orders by gold, Maximize PPH by time, Optimi
     H.eq(rates.optimized.first, "100", "here still the craft: its lead by gold is larger than the flip's by time")
 end)
 
+-- The note of a pick out of scope says what the plan's picks earn more of, in the words of the plan's formula (review
+-- round 1 of PR 154: "more per gold" was wrong for Optimized profit and Maximize PPH)
+H.test("picks formula: a pick out of scope says the plan's picks earn more by its formula", function()
+    local function Plain(text) return (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+    local words = { ppg = "more per gold put in", optimized = "more for the gold and the time put in", pph = "more per hour" }
+    local outside = { ppg = "810", optimized = "810", pph = "100" }
+    for formula, key in pairs(outside) do
+        local picks = PlanOf(formula, 1, 20 * G)
+        H.eq(picks[key].extra, true, formula .. ": out of scope")
+        H.eq(Plain(picks[key].reasons[1][2]), "Not in the plan: its 1 pick earns " .. words[formula] .. ".", formula)
+    end
+end)
+
 H.test("picks formula: the plan keeps its own formula; an unknown one is the setting's", function()
     local picks, out = PlanOf("ppg", 1, 20 * G, "pph")
     H.same({ picks["810"].rank, out.pickFormula }, { 1, "pph" }, "an edit's plan: the formula it was made with")
