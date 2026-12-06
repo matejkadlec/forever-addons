@@ -108,6 +108,8 @@ Nothing saved counts players. The proxy the data holds: what buyers spend on goo
 
 The house standard of the flip backtests: a buy at the listed prices, a sale through the sale simulator of `fm_analyze.py` (`FlipSeries.simulate`), and at the end the **strict count**: three 8h listings 1c under the robust price then (never above the one before), a unit not sold loses its deposit, what is left counts at half its last price. A hold's usual price is the median of the 7 days before; its units are one 8h listing's (the Flip's batch). Entries 2026-11-20 to 11-29; "range" is the 90% range of gold / cost over 2,000 bootstrap draws of the items.
 
+The numbers below ran the listings by the clock. FRV-342 found that this count gives a listing no buyer in the hours after which the next scan came over 8 hours later (a night without scans: the AddOn counts a gone auction as sold only within its time left, so such a record shows about no sale), and those were about a fifth of the hours; the strict count of the flips understated Underpriced items and the Dip of items by about 10 points. Since ForeverMarket 1.101 (FRV-355) `fm_analyze.py holds` counts on the hours the records cover (a listing's clock runs only inside the record intervals of 8 hours or less), so a rerun gives other numbers. The verdict is not measured again here: the holds that lost lost by 7 to 38%, and FRV-321 measures them again on covered hours.
+
 | Strategy (wait up to 3 days) | Rows | Gold put in | On paper | Strict | Range |
 | --- | --- | --- | --- | --- | --- |
 | A dip the Flip's Dip takes at the same record | 148 | 341.0g | +42% | **+20%** | +6% to +34% |

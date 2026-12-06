@@ -1243,6 +1243,9 @@ def cmd_craft(m, args):
 # table (GUARDS) measures the Dip with and without each, by both halves of the days and a bootstrap over the items.
 # An item with 3 to under 10 buyers a day (a thin market, FRV-336, measured in FRV-313) gets the Buy-out alone, of
 # units up to 40% of usual and 5g in all: its rows are reported apart, and THIN_VARIANTS measures each of its constants.
+# The backtest runs on covered hours (FRV-355, measured in FRV-342): a listing's clock runs only inside record
+# intervals of at most CLEAN_GAP_MIN, as a record after a night without scans shows about no sale (scan/Diff.lua);
+# the count by the clock stays beside it as the lower bound. An Underpriced flip's listing sells SELLS_UNDER (FRV-356).
 
 FLIP = {'MARGIN': 0.20, 'CAP': 1.10, 'WALL_MIN': 0.85, 'WALL_UNITS': 3, 'WALL_SHARE': 0.10, 'DIP': 0.75,
         'DEAR': 50000, 'DIP_DEAR': 0.70, 'SLIDE': 0.95,   # FRV-310, FRV-311: the Dip of an item over 5g
@@ -1271,7 +1274,9 @@ FLIP = {'MARGIN': 0.20, 'CAP': 1.10, 'WALL_MIN': 0.85, 'WALL_UNITS': 3, 'WALL_SH
 FLIP_MARGIN_BUY = FLIP['TARGET'] * (1 - AH_CUT) / (1 + FLIP['MARGIN'])   # the Dip's dearest unit x usual by the margin
 FLIP_NAME = {'under': 'Underpriced', 'buyout': 'Buy-out', 'dip': 'Dip'}
 FLIP_BURST_SHARE, FLIP_BURST_KEEP, FLIP_OLD_RECORD = 0.3, 0.15, 0.3   # FM.Buyers (Picks' Demand)
-FLIP_ROUNDS, FLIP_HAIRCUT = 3, 0.5   # the strict count: three 8h listings, what is left then at half its price
+# the strict count: three listings of 8 hours (covered hours since FRV-355: FlipSeries.listing), what is left then at
+# half its price
+FLIP_ROUNDS, FLIP_HAIRCUT = 3, 0.5
 FLIP_HOLD, FLIP_WAIT_MAX = 8, 48   # one flip per item per 8h after its listing (FRV-274); a Dip waits 48h at most
 FLIP_DEPTH_OFF = 48   # the depth table measures what DEPTH_MAX refuses with the gate at 48h (FRV-281)
 # trade/Cost.lua FM.Deposit (FRV-242): a commodity post made before FLOOR_UNTIL paid at least 1s, one since at least 1c
@@ -4754,8 +4759,9 @@ def cmd_holds(m, args):
          '4 of the 7 days needed), the trend = the log-linear slope per day over them, a slide = under -2%% a day. '
          'On paper = every unit sold at the target (a trend: at the robust price of its sale day); rest at the price '
          'then = what sold, the rest at the robust price of the deadline after the cut; strict = the count of flips: '
-         'three 8h listings 1c under the robust price then (never above the one before), a unit not sold losing its '
-         'deposit each time, what is left at half its last price. Liquid = the Flip\'s MIN_BUYERS (10 buyers a day, a '
+         'three listings of 8 covered hours (the clock runs only inside record intervals of at most 8h, FRV-355; a hold\'s '
+         'own listings the same) 1c under the robust price then (never above the one before), a unit not sold losing '
+         'its deposit each time, what is left at half its last price. Liquid = the Flip\'s MIN_BUYERS (10 buyers a day, a '
          'commodity 100), thin = a fifth of that up to it. The range: the 5%% and 95%% points of strict gold / cost over '
          '%d draws of the items (an item with all its rows, seed 7)' % draws)
     _say('\nDip hold: at a robust price at %d%% of usual or under, every unit at or under %d%% of usual x %.2f / %.2f '
@@ -5087,8 +5093,10 @@ def main(argv=None):
     p.add_argument('--prof', help='e.g. Leatherworking')
     p.add_argument('--all', action='store_true', help='include recipes you have not learned')
     p.add_argument('--top', type=int, default=25)
-    p = sub.add_parser('flips', help='the Flip rule (FRV-135, FRV-279, FRV-310, FRV-311, FRV-336) measured again on '
-                                     'the days saved: rows, backtest, the Dip by its depth, constants, the Dip\'s '
+    p = sub.add_parser('flips', help='the Flip rule (FRV-135, FRV-279, FRV-310, FRV-311, FRV-336, FRV-356) measured '
+                                     'again on the days saved: rows, backtest (the strict count on the hours the '
+                                     'records cover, FRV-355, beside it the count by the clock as the lower bound and '
+                                     'the share of hours without records), the Dip by its depth, constants, the Dip\'s '
                                      'guards, a thin market\'s Buy-out')
     p.add_argument('--top', type=int, default=30, help='rows of the newest full ladder')
     p.add_argument('--no-sweeps', dest='no_sweeps', action='store_true',

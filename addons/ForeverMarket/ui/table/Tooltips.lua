@@ -192,7 +192,7 @@ local function FlipTooltip(row)
     local bt = FM.FLIP.BACKTEST[row.kind] and FM.FLIP.BACKTEST[row.kind][kind]
     if row.shallow then bt = FM.FLIP.BACKTEST.shallow[kind] end -- a shallow Dip's own line (FRV-319)
     if row.thin then
-        -- a thin market's own line (FRV-336), by the strict count alone (FRV-313's until 1.96, FRV-340)
+        -- a thin market's own line (FRV-336), by the strict count alone (FRV-313's until 1.96, FRV-340, FRV-355)
         local t = FM.FLIP.BACKTEST.thin.item
         Header("Backtest")
         Line("Buy-out, thin market", string_format("%d buy-outs, %+d%% by the strict count, %s", t[1], t[2],

@@ -813,7 +813,9 @@ FM.UsualPrice = UsualPrice
 --                listing's buyers, and list now just under the cheapest listing that stays (FRV-172: never above a
 --                listing of others that stays after the buy), at most 110% of the usual price. Until 1.72 the cap
 --                followed today's price and the last 2 days' when they were higher (FRV-214): on the saved data of
---                FRV-137 the rows that lifted made the Underpriced flips lose (-6% on 85 rows; without them +21%)
+--                FRV-137 the rows that lifted made the Underpriced flips lose (-6% on 85 rows; without them +21%).
+--                Its listing is counted at 55% sold in 8h, a commodity's at 80% (FRV-356, measured in FRV-342; every
+--                other flip listed now keeps 75% / 40%)
 --   Buy-out      (FRV-279) the whole market at most 75% of the usual price, above that within the last day, no flood, a
 --                price that holds (the Dip's gates), and the units under the list price fit two listings: buy them all,
 --                the k cheapest levels in full, and list now under the cheapest listing that stays (at most 110% of
@@ -883,18 +885,19 @@ local FLIP = {
     MIN_RECORDS = 24,  -- an item needs 24 records for a usual price
     -- a row's prices from then on are old: grey, not handed to Picks (a Buy-out lists now, as Underpriced)
     STALE = { under = 15 * 60, buyout = 15 * 60, dip = 60 * 60 },
-    -- the backtest of each strategy and kind, every line from one run (FRV-340): tools/fm_analyze.py flips of 1.97.0 on
-    -- 20.6 days to 2026-12-05 15:25, 56 full ladders (its strategies table); FRV-274's until 1.96. The rows with a gain,
-    -- gold (the simulator), and the strict count's two
+    -- the backtest of each strategy and kind, every line from one run (FRV-355): tools/fm_analyze.py flips of 1.101.0
+    -- on 20.8 days to 2026-12-05 19:31, 57 full ladders (its strategies table), the strict count on the hours the
+    -- records cover; FRV-340's by the clock 1.97 to 1.100, FRV-274's until 1.96. The rows with a gain, gold (the
+    -- simulator), and the strict count's two
     BACKTEST = {
-        under = { item = { 85, 16, 77, 5 }, commodity = { 95, 29, 92, 29 } },
-        buyout = { item = { 95, 48, 84, 41 }, commodity = { 100, 45, 100, 43 } },
-        -- a commodity's ordinary Dip without the shallow ones (the tool's "not shallow" line: 136 rows)
-        dip = { item = { 96, 30, 69, 6 }, commodity = { 87, 22, 83, 18 } },
+        under = { item = { 88, 18, 83, 15 }, commodity = { 96, 31, 95, 32 } },
+        buyout = { item = { 95, 48, 89, 48 }, commodity = { 100, 45, 100, 43 } },
+        -- a commodity's ordinary Dip without the shallow ones (the tool's "not shallow" line: 136 rows, 133 counted)
+        dip = { item = { 96, 29, 81, 16 }, commodity = { 88, 22, 87, 19 } },
         -- a commodity's shallow Dip (FRV-319), the tool's "shallow" line (117 rows)
-        shallow = { commodity = { 85, 12, 80, 11 } },
+        shallow = { commodity = { 90, 14, 88, 13 } },
         -- a thin market's Buy-out (FRV-336), by the strict count alone: rows, the gain on the gold, the rows with a gain
-        thin = { item = { 21, 206, 100 } },
+        thin = { item = { 20, 234, 100 } },
     },
     NAME = { under = "Underpriced", buyout = "Buy-out", dip = "Dip", vendor = "Vendor flip" }, -- vendor: FRV-327
 }

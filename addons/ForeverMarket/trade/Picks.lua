@@ -15,7 +15,8 @@ local _, FM = ...
 --     since 1.4; older records: early-gone units x0.3 with relist bursts capped); the first batch and the stock
 --     check use them
 --   * Expected: one 8h listing of the batch sells 75% (an item) or 40% (a commodity) of it; what does not sell loses
---     its 8h deposit. The plan is ordered by score per gold put in (at least a quarter of one pick's share counts)
+--     its 8h deposit (a flip: FM.FlipOutcome, an Underpriced flip's listing 55% / 80%, FRV-356). The plan is ordered
+--     by score per gold put in (at least a quarter of one pick's share counts)
 --   * Craft and wait (WaitInfo): the price is 15%+ under its usual level, it was back at 95% of it within the last
 --     24h, and the wait table says it comes back: make now only with materials at most 15% over their usual cost
 --     (FRV-346) and list later at 95% of the usual price; units you hold wait as "Stock, wait" (a Dip's units with the
