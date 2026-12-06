@@ -1839,7 +1839,7 @@ function FM.PicksDynamic()
 end
 
 -- "Picks formula" (the Picks tab's dropdown, per character, FRV-368, FRV-369): how a plan weighs your gold against your
--- time (theta in trade/Picks.lua): "ppg" (Maximize PPG, the plan of 1.101: time does not count), "optimized" (Optimized
+-- time (theta in trade/Picks.lua): "ppg" (Maximize PPG, the plan of 1.102: time does not count), "optimized" (Optimized
 -- profit, the default) or "pph" (Maximize PPH); any other value reads as the default
 FM.PICKS_FORMULAS = { ppg = true, optimized = true, pph = true }
 function FM.PicksFormula()
@@ -2322,7 +2322,7 @@ local function ReplanContext(trade, r, view)
         dynamic = trade.pickDynamic == true, slots = trade.pickDynamic == true and trade.pickSlots or nil,
         countWhy = trade.pickDynamic == true and trade.pickCountWhy or nil,
         minSlots = trade.pickDynamic == true and trade.pickMinSlots or nil,
-        -- and its Picks formula (FRV-368; a plan of before 1.102 was ordered by score per gold)
+        -- and its Picks formula (FRV-368; a plan of before 1.103 was ordered by score per gold)
         formula = trade.pickFormula or "ppg" }
 end
 

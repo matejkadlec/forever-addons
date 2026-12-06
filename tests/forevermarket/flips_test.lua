@@ -33,7 +33,7 @@ local function Load(files)
     local FM, env = H.LoadAddon("addons/ForeverMarket", files or FILES)
     FM.InitializeSavedData()
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
-    FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.101 (FRV-368)
+    FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.102 (FRV-368)
     env.clock = FM.EPOCH + NOW_MINUTES * 60
     return FM, env
 end

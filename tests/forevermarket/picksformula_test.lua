@@ -7,7 +7,7 @@
 --     13 s when the client does not tell the cast) grows; a recipe to learn: + 60 s. The mails grow: 6 s per unit of an
 --     item, 18 s for a commodity
 --   * the order: score / (gold^(1 - theta) x seconds^theta), the gold at least a quarter of one share; theta 0 = Maximize
---     PPG (the plan of 1.101), 0.5 = Optimized profit (the default), 1 = Maximize PPH. Optimized profit's rate is the
+--     PPG (the plan of 1.102), 0.5 = Optimized profit (the default), 1 = Maximize PPH. Optimized profit's rate is the
 --     geometric mean of the other two
 --   * the count (FM.PicksCount with theta over 0): among the counts that fill every place, the highest total /
 --     (240 + the plan's seconds)^theta, the fewest places on a tie; then the spread rule as before; "time" when one more

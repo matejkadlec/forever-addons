@@ -18,7 +18,7 @@ local _, FM = ...
 --     its 8h deposit (a flip: FM.FlipOutcome, an Underpriced flip's listing 55% / 80%, FRV-356). The plan is ordered
 --     by the Picks formula (FRV-368, measured in FRV-366; the Picks tab's dropdown, FM.PicksFormula): score /
 --     (gold^(1 - theta) x seconds^theta), the gold put in counting at least a quarter of one pick's share. theta 0 =
---     Maximize PPG (score per gold: time does not count, the plan of 1.101), 0.5 = Optimized profit (the default), 1 =
+--     Maximize PPG (score per gold: time does not count, the plan of 1.102), 0.5 = Optimized profit (the default), 1 =
 --     Maximize PPH (score per second)
 --   * a pick's time (FM.PickSeconds, COUNT.TIME; FRV-368, measured in FRV-366 from 284 of his sessions): 80 s per
 --     different item it buys on the AH, 95 s per craft pick besides its casts, each craft's cast + 0.5 s (and the
@@ -3106,7 +3106,7 @@ FM.PickKind = PlanKind
 -- around), "xe" and "xr" out of scope, so the formula is measured on its own choices only; FRV-135 adds ",s" to a flip:
 -- its strategy, "under", "buyout" (FRV-279) or "dip"; FRV-368 adds ",f" to every line: the plan's Picks formula, "ppg",
 -- "optimized" or "pph", its 11th field then empty when the pick is no flip; a line without it is of a plan before
--- 1.102, ordered by score per gold). A plan with the same formula, picks,
+-- 1.103, ordered by score per gold). A plan with the same formula, picks,
 -- kinds, batches and marks as the one logged last is logged again only after an hour; lines older than 14 days go
 local lastPlan = { sig = nil, at = 0 }
 local function LogPlan(picks, around)

@@ -70,7 +70,7 @@ local function Setup()
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
     FM.InitializeSavedData()
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
-    FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.101 (FRV-368)
+    FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.102 (FRV-368)
     env.clock = FM.EPOCH + NOW_MINUTES * 60
     env.GetMoney = function() return 100 * G end
     FM.Owned = function() return 0, 0, 0 end
@@ -364,7 +364,7 @@ H.test("set picks: a vendor resell the Vendor tab leaves out (no profit now) get
     local FM, env = H.LoadAddon("addons/ForeverMarket", PASS_FILES)
     FM.InitializeSavedData()
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
-    FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.101 (FRV-368)
+    FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.102 (FRV-368)
     env.clock = FM.EPOCH + NOW_MINUTES * 60
     -- 50 listed at 10s 05c each, the vendor sells it at 10s: listed at 10s 04c it loses money after the cut
     FM.R().last = { t = env.clock, fp = { ["301"] = F.Fingerprint({ owner = "x1", count = 50, buyout = 50 * 1005, band = 3 }) } }
@@ -475,7 +475,7 @@ end)
 local function Dynamic()
     local FM, env, r = Setup()
     FM.GetSettings().tablePicksDynamic = true
-    FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.101 (FRV-368)
+    FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.102 (FRV-368)
     return FM, env, r
 end
 

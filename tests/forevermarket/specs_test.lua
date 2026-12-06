@@ -31,7 +31,7 @@ local function Load(spec)
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
     FM.InitializeSavedData()
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
-    FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.101 (FRV-368)
+    FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.102 (FRV-368)
     local function Recipe(itemId, id, learned) return { itemId = tonumber(itemId), id = id, learned = learned or false,
         reagents = { { id = 4304, n = 2 } } } end
     env.ForeverArtisanLeatherworkingDB = { chars = { ["Tester-TestRealm-1"] = { skill = 260, skillMax = 275, recipes = {

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The readers of ForeverMarket's plan log (R.plans) in addons/ForeverMarket/tools/fm_analyze.py against the lines of
-every format: since 1.102 (FRV-368) a line names the plan's Picks formula as its 12th field (the 11th, a flip's
+every format: since 1.103 (FRV-368) a line names the plan's Picks formula as its 12th field (the 11th, a flip's
 strategy, left empty for any other pick); a line before it has 10 or 11 fields and was ordered by score per gold
 (Maximize PPG, "ppg"). The plans report (_plans) and the flips report's reader (_plan_flips) read both. Standard library
 only; run from the repository root (tests/run.sh).
@@ -39,10 +39,10 @@ T1, T2, T3 = base36(400000), base36(400600), base36(401200)
 LINES = [
     # 1.40 to 1.57: 9 or 10 fields
     ",".join([T1, "Ada", "100", "craft", "5", "11000", "4900", "80", "1", ""]),
-    # 1.58 to 1.101: a flip's strategy as the 11th field
+    # 1.58 to 1.102: a flip's strategy as the 11th field
     ",".join([T2, "Ada", "810", "flip", "13", "83000", "23600", "70", "1", "", "buyout"]),
     ",".join([T2, "Ada", "100", "craft", "5", "11000", "4900", "80", "2", "x", ""]),
-    # 1.102: the formula as the 12th
+    # 1.103: the formula as the 12th
     ",".join([T3, "Ada", "810", "flip", "13", "83000", "23600", "70", "1", "", "buyout", "pph"]),
     ",".join([T3, "Ada", "100", "craft", "5", "11000", "4900", "80", "2", "x", "", "pph"]),
     ",".join([T3, "Ada", "200", "stock", "4", "0", "900", "90", "3", "", "", "optimized"]),
@@ -67,8 +67,8 @@ class Book:
 class PlanLogTest(unittest.TestCase):
     def test_formula_field(self):
         self.assertEqual(fa.plan_formula(LINES[0].split(",")), "ppg", "a line of 1.40")
-        self.assertEqual(fa.plan_formula(LINES[1].split(",")), "ppg", "a line of 1.58 to 1.101")
-        self.assertEqual(fa.plan_formula(LINES[3].split(",")), "pph", "a line of 1.102")
+        self.assertEqual(fa.plan_formula(LINES[1].split(",")), "ppg", "a line of 1.58 to 1.102")
+        self.assertEqual(fa.plan_formula(LINES[3].split(",")), "pph", "a line of 1.103")
         self.assertEqual(fa.plan_formula(LINES[5].split(",")), "optimized", "Optimized profit")
         self.assertEqual(fa.plan_formula(("x," * 11 + ",").split(",")), "ppg", "an empty 12th field")
 

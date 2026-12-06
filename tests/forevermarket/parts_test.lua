@@ -24,7 +24,7 @@ H.test("parts: both on by default, each off and on again at once", function()
     local FM = H.LoadAddon(ADDON, { "core/Core.lua" })
     FM.InitializeSavedData()
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
-    FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.101 (FRV-368)
+    FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.102 (FRV-368)
     H.same({ FM.MarketEnabled(), FM.SniperEnabled() }, { true, true }, "both on")
     local closed, hidden, refreshed = 0, 0, 0
     FM.CloseTable = function() closed = closed + 1 end
@@ -46,7 +46,7 @@ H.test("parts: the marketplace off: the table does not open and says so, nothing
         "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE })
     FM.InitializeSavedData()
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
-    FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.101 (FRV-368)
+    FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.102 (FRV-368)
     FM.GetSettings().marketEnabled = false
     FM.OpenTable()
     FM.ToggleTable()
@@ -66,7 +66,7 @@ H.test("parts: the sniper off: its window does not open, the table's Shift+click
         "scan/Sniper.lua", "ui/Filters.lua", "ui/SniperPanel.lua" })
     FM.InitializeSavedData()
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
-    FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.101 (FRV-368)
+    FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.102 (FRV-368)
     FM.GetSettings().sniperEnabled = false
     FM.ShowSnipe()
     FM.ToggleSnipe()
@@ -93,7 +93,7 @@ H.test("parts: /fm on, /fm off, /fm market and /fm sniper, listed after the bare
         "scan/Snapshot.lua", "core/SlashCommands.lua" })
     FM.InitializeSavedData()
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
-    FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.101 (FRV-368)
+    FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.102 (FRV-368)
     FM.RegisterSlashCommands()
     local slash = env.SlashCmdList.FOREVERMARKET
     slash("off")
@@ -127,7 +127,7 @@ H.test("parts: the login's key line names a part that is off", function()
     local FM, env = H.LoadAddon(ADDON, { "core/Core.lua" })
     FM.InitializeSavedData()
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
-    FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.101 (FRV-368)
+    FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.102 (FRV-368)
     env.GetBindingKey = function(action) return ({ FOREVERMARKET_TABLE = "U", FOREVERMARKET_SNIPE = "Y" })[action] end
     env.GetBindingText = function(key) return key end
     local chunk = assert(loadfile(ADDON .. "/ForeverMarket.lua"))

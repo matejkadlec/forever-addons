@@ -2241,8 +2241,8 @@ SWEEPS = [('MARGIN', 'margin after the cut', [0.10, 0.15, 0.20, 0.25, 0.30], Tru
 
 
 def plan_formula(f):
-    """the Picks formula a plan log line (split on commas) was planned with (FRV-368, 1.102): its 12th field; a line of
-    before 1.102 was ordered by score per gold, Maximize PPG"""
+    """the Picks formula a plan log line (split on commas) was planned with (FRV-368, 1.103): its 12th field; a line of
+    before 1.103 was ordered by score per gold, Maximize PPG"""
     return f[11] if len(f) > 11 and f[11] else 'ppg'
 
 
@@ -3488,7 +3488,7 @@ def _plans(m, book, last):
             g[4] += sold
             rows.append(p)
     print('\nThe plan log (%d plans, %d picks): what you listed of each pick\'s item within 12h of its plan, and what '
-          'those listings sold within 8h, by the Picks formula each plan was made with (a plan before 1.102: ppg)'
+          'those listings sold within 8h, by the Picks formula each plan was made with (a plan before 1.103: ppg)'
           % (len(plans), len(rows)))
     table([[fo, k, part, n, done, b, '%.0f' % li, '%.0f' % so, '%.0f%%' % (100 * so / li) if li else '-']
            for (fo, k, part), (n, done, b, li, so) in sorted(tot.items())],

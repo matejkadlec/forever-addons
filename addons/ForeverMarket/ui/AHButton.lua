@@ -133,7 +133,7 @@ local function ShowTooltip(self)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
     GameTooltip:AddLine(FM.COLOR.ORANGE .. "Forever|r Marketplace Sniper")
     local key = GetBindingKey("FOREVERMARKET_SNIPE")
-    GameTooltip:AddLine("Opens the snipe window. While it is open here, your sniped items are searched and every mouse wheel step anywhere on screen buys the newest offer at or under their price. Also /fm snipe"
+    GameTooltip:AddLine("Opens the snipe window. While it is open here, your sniped items are searched and every mouse wheel step anywhere on screen buys the newest offer at or under their price; hold Shift to scroll a window instead (Shift + wheel never buys). Also /fm snipe"
         .. (key and (" or the key " .. GetBindingText(key)) or "") .. ".", 1, 1, 1, true)
     GameTooltip:Show()
 end
