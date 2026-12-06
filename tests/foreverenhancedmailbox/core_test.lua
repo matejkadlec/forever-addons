@@ -656,6 +656,7 @@ local function Selectable(index, fields)
     mail.daysLeft = fields.days or 29.5
     local first = mail.items[#mail.items]
     mail.firstLink = first and ("item:" .. first.itemID) or nil
+    mail.firstQuantity = first and first.count or nil
     return mail
 end
 
@@ -687,14 +688,14 @@ H.test("the identity is the header: a selection follows its mail when mails abov
         Selectable(3, { subject = "C", money = 300, items = { { 2, 4306 }, { 4, 4338 } } })
     }
     H.same(ns.Identity(mails[3]), { sender = "Auction House", subject = "C", money = 300, cod = 0, itemCount = 2,
-        firstLink = "item:4306", daysLeft = 29.5 }, "the identity")
+        firstLink = "item:4306", firstQuantity = 1, daysLeft = 29.5, index = 3 }, "the identity")
     local selection = { ns.Identity(mails[2]), ns.Identity(mails[3]) }
     H.same(Matched(selection, mails), { 2, 3 }, "matched")
     -- A was taken by hand: B and C move up
     local after = { mails[2], mails[3] }
     mails[2].index, mails[3].index = 1, 2
     H.same(Matched(selection, after), { 1, 2 }, "the same mails at their new indexes")
-    -- the index plays no part: a page turn shows other rows, the same list
+    -- the index only breaks a tie: a page turn shows other rows, the same list
     ns.PruneSelection(selection, after)
     H.eq(#selection, 2, "both stay")
     H.eq(after[1].selected, selection[1], "the mail is marked with its entry")
@@ -777,4 +778,49 @@ H.test("Collect selected takes only the selected mails, everything in them, what
     -- nothing selected: nothing to take
     H.eq(Steps(Snapshot({ Selectable(1, { money = 100 }) }), "selected", ns.NewRun("selected"), 10, 0), "done",
         "no mail selected")
+end)
+
+H.test("a tie of days left: the entry stays on the mail it was, the lower of two twins too (review round 1)", function()
+    local function Twin(index, count)
+        return Selectable(index, { subject = "Auction won: Linen Cloth", items = { { 1, 2589, count } }, days = 29.9 })
+    end
+    -- ticking the lower of two mails identical down to their days left selects that one, not the one above
+    local mails = { Twin(1, 20), Twin(2, 20) }
+    local selection = { ns.Identity(mails[2]) }
+    H.same(Matched(selection, mails), { 2 }, "the lower twin")
+    ns.PruneSelection(selection, mails)
+    H.eq(selection[1].index, 2, "the entry keeps its index")
+    H.same(Matched(selection, { Twin(1, 20), Twin(2, 20) }), { 2 }, "and stays on it at the next read")
+    -- the first item's count is part of the identity: a stack of 20 is not the mail with a stack of 5
+    selection = { ns.Identity(Twin(2, 5)) }
+    H.same(Matched(selection, { Twin(1, 20), Twin(2, 5) }), { 2 }, "the first item's count tells them apart")
+    H.same(Matched(selection, { Twin(1, 20) }), { "none" }, "and the other one is not it")
+end)
+
+H.test("a selected run never moves over to an unselected twin above it once their contents meet (review round 1)",
+    function()
+        local function Won(index, slots)
+            local items = {}
+            for slot = 1, slots do items[#items + 1] = { slot, 2589, 5 } end
+            return Selectable(index, { subject = "Auction won: Linen Cloth", items = items, days = 29.9 })
+        end
+        -- Q (5 stacks, not selected) above P (6 stacks, selected); one item take from P leaves it like Q
+        local snapshot = Snapshot({ Won(1, 5), Won(2, 6) })
+        local selection = { ns.Identity(snapshot.mails[2]) }
+        ns.PruneSelection(selection, snapshot.mails)
+        local entry = selection[1]
+        local after = Snapshot({ Won(1, 5), Won(2, 5) })
+        H.eq(ns.FollowSelected(selection, entry, after.mails, { kind = "item", index = 2, slot = 6 }), true, "followed")
+        ns.PruneSelection(selection, after.mails)
+        H.eq(after.mails[2].selected, entry, "the entry stays on P")
+        H.eq(after.mails[1].selected, nil, "Q stays unselected")
+        local run = ns.NewRun("selected")
+        local step = ns.NextStep(after, "selected", run, 10, 0)
+        H.eq(step.index, 2, "the next take is from P")
+    end)
+
+H.test("a list in transit: no mail shown while the server holds some", function()
+    H.eq(ns.InTransit(Snapshot({}, 30)), true, "in transit")
+    H.eq(ns.InTransit(Snapshot({}, 0)), false, "an empty mailbox")
+    H.eq(ns.InTransit(Snapshot({ Selectable(1, { money = 1 }) }, 30)), false, "a list shown")
 end)

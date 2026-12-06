@@ -201,11 +201,11 @@ local function InvoiceType(index)
 end
 
 -- One mail of the inbox (Core.lua describes the fields); unsafe when a value the decisions need is secret or missing;
--- its kind from the invoice and the subject (a secret one: other mail); its days left and first item's link for its
--- identity (FRV-352; noIdentity when either is secret). headersOnly: the header alone, no attachment read (the
--- selection's checkboxes)
+-- its kind from the invoice and the subject (a secret one: other mail); its days left and first item's link and count
+-- for its identity (FRV-352; noIdentity when one of them is secret). headersOnly: the header alone, no attachment
+-- read (the selection's checkboxes)
 function ns.ReadMail(index, headersOnly)
-    local _, _, sender, subject, money, cod, daysLeft, itemCount, _, _, _, _, isGM, _, firstLink =
+    local _, _, sender, subject, money, cod, daysLeft, itemCount, _, _, _, _, isGM, firstQuantity, firstLink =
         GetInboxHeaderInfo(index)
     local mail = { index = index, sender = Str(sender), subject = Str(subject), money = 0, cod = 0, isGM = false,
         itemCount = 0, items = {}, slots = {} }
@@ -221,7 +221,8 @@ function ns.ReadMail(index, headersOnly)
     mail.itemCount = Num(itemCount) or 0
     mail.daysLeft = Num(daysLeft)
     mail.firstLink = Str(firstLink)
-    if mail.daysLeft == nil or IsSecret(firstLink) then
+    mail.firstQuantity = Num(firstQuantity)
+    if mail.daysLeft == nil or IsSecret(firstLink) or IsSecret(firstQuantity) then
         mail.noIdentity = true
     end
     if mail.itemCount <= 0 or headersOnly then
@@ -423,6 +424,10 @@ local function FollowSelection(current, snapshot, last, outcome)
     if not selection then
         return
     end
+    -- a list in transit (no mail shown while the server holds some) is not matched: the selection waits for the list
+    if ns.InTransit(snapshot) then
+        return
+    end
     if last and outcome == "success" and last.entry then
         ns.FollowSelected(selection, last.entry, snapshot.mails, last)
     end
@@ -537,20 +542,21 @@ end
 
 -- A selected mail's whole identity is still that of the step's reading (FRV-352): money, item count, first item
 -- and days left, read again right before the call (a mismatch skips the mail: the next step matches it again)
-local function SameIdentity(mail, money, itemCount, daysLeft, firstLink)
+local function SameIdentity(mail, money, itemCount, daysLeft, firstQuantity, firstLink)
     return (Num(money) or 0) == mail.money and (Num(itemCount) or 0) == mail.itemCount
         and Num(daysLeft) == mail.daysLeft and not IsSecret(firstLink) and Str(firstLink) == mail.firstLink
+        and not IsSecret(firstQuantity) and Num(firstQuantity) == mail.firstQuantity
 end
 
 -- Make one take. COD (and a GM's mail) are read again from the header of this very index right before the call:
 -- such a mail is never touched, whatever an earlier reading said
 local function Take(step, shown)
     local mail = step.mail
-    local _, _, sender, subject, money, cod, daysLeft, itemCount, _, _, _, _, isGM, _, firstLink =
+    local _, _, sender, subject, money, cod, daysLeft, itemCount, _, _, _, _, isGM, firstQuantity, firstLink =
         GetInboxHeaderInfo(step.index)
     local sameMail = Num(cod) == 0 and not IsSecret(isGM) and isGM ~= true and Str(sender) == mail.sender
         and Str(subject) == mail.subject and (step.action ~= "money" or (Num(money) or 0) == mail.money)
-        and (run.mode ~= "selected" or SameIdentity(mail, money, itemCount, daysLeft, firstLink))
+        and (run.mode ~= "selected" or SameIdentity(mail, money, itemCount, daysLeft, firstQuantity, firstLink))
     if not sameMail then
         run.refused = (run.refused or 0) + 1
         lastStep = "not called: the mail at index " .. step.index .. " changed before the call"
@@ -741,10 +747,11 @@ function ns.Start(mode)
         return
     end
     local snapshot = ns.ReadInbox()
-    -- Collect selected: the selection matched to the inbox now (entries whose mail is gone drop out)
+    -- Collect selected: the selection matched to the inbox now (entries whose mail is gone drop out; not on a list in
+    -- transit, where the run then finds nothing to take and the selection stays)
     if mode == "selected" then
         local selection = ns.GetSelection and ns.GetSelection()
-        if selection then
+        if selection and not ns.InTransit(snapshot) then
             ns.PruneSelection(selection, snapshot.mails)
         end
         if not selection or #selection == 0 then

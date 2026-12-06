@@ -5,11 +5,11 @@ local _, ns = ...
 -- the limit), what a step's answer means, what waits in the inbox, whether a run waits for the next inbox list, the
 -- selection of mails (a mail's identity, matching it to the inbox), and the texts (money, the chat lines of a run, the
 -- Shift+click hint). The inbox comes in as a snapshot read by ForeverEnhancedMailbox.lua:
---   { shown, total, mails = { { index, sender, subject, money, cod, isGM, itemCount, daysLeft, firstLink, unsafe,
---     noIdentity, kind, selected, items = { { slot, itemID, count, name }, ... } (slot 16 down to 1),
+--   { shown, total, mails = { { index, sender, subject, money, cod, isGM, itemCount, daysLeft, firstLink,
+--     firstQuantity, unsafe, noIdentity, kind, selected, items = { { slot, itemID, count, name }, ... } (slot 16 down to 1),
 --     slots = { [slot] = item } }, ... } }
 -- A mail is "unsafe" when a value the decisions need was secret or missing: it is never touched. "noIdentity": its
--- days left or first item could not be read, so it cannot be selected. "selected": its entry in the selection, set by
+-- days left or first item (its link or count) could not be read, so it cannot be selected. "selected": its entry in the selection, set by
 -- ns.PruneSelection.
 -- The modes of a run: "gold" (the money), "items" (the items), "all" (the money, then the items of each mail; FRV-351)
 -- and "selected" (everything of the selected mails; FRV-352).
@@ -413,11 +413,21 @@ function ns.SelectBlock(mail)
     return nil
 end
 
--- A mail's identity, what its header says (sender, subject, money, COD, item count, the first item's link, days
--- left): the selection follows the mail by it, not by its index
+-- A mail's identity, what its header says (sender, subject, money, COD, item count, the first item's link and count,
+-- days left): the selection follows the mail by it, not by its index. The index where it was seen last only breaks a
+-- tie between two mails of the same identity
 function ns.Identity(mail)
     return { sender = mail.sender, subject = mail.subject, money = mail.money, cod = mail.cod,
-        itemCount = mail.itemCount, firstLink = mail.firstLink, daysLeft = mail.daysLeft }
+        itemCount = mail.itemCount, firstLink = mail.firstLink, firstQuantity = mail.firstQuantity,
+        daysLeft = mail.daysLeft, index = mail.index }
+end
+
+-- Two gaps of days left closer than a second are a tie
+local TIE = 1 / 86400
+
+-- The list is in transit: no mail shown while the server holds some (the selection is not matched to it)
+function ns.InTransit(snapshot)
+    return snapshot.shown == 0 and snapshot.total > 0
 end
 
 -- The days left of two readings are those of one mail (within SELECT_DRIFT)
@@ -431,23 +441,34 @@ local function SameMail(entry, mail)
         and Near(mail.daysLeft, entry.daysLeft)
 end
 
--- The part a take changes: the money, the item count, the first item
+-- The part a take changes: the money, the item count, the first item and its count
 local function SameContent(entry, mail)
     return mail.money == entry.money and mail.itemCount == entry.itemCount and mail.firstLink == entry.firstLink
+        and mail.firstQuantity == entry.firstQuantity
+end
+
+-- How far a mail sits from where the entry's mail was seen last (0 without an index)
+local function IndexDistance(entry, mail)
+    if type(entry.index) ~= "number" or type(mail.index) ~= "number" then
+        return 0
+    end
+    return math_abs(mail.index - entry.index)
 end
 
 -- Match the selection to the mails of the inbox: each entry, in the order they were ticked, to the selectable mail of
--- its identity that no entry before it took, the nearest days left first (two identical mails: the one it was);
--- returns mail -> entry
+-- its identity that no entry before it took, the nearest days left first; on a tie (two mails of one identity sent
+-- in the same moment) the mail nearest to where the entry's mail was seen last, so a tick on the lower of two such
+-- mails stays on it and a run never moves over to the other. Returns mail -> entry
 function ns.MatchSelection(selection, mails)
     local byMail = {}
     for _, entry in ipairs(selection) do
-        local best, bestGap
+        local best, bestGap, bestDistance
         for _, mail in ipairs(mails) do
             if not byMail[mail] and ns.SelectBlock(mail) == nil and SameMail(entry, mail) and SameContent(entry, mail) then
                 local gap = math_abs(mail.daysLeft - entry.daysLeft)
-                if not best or gap < bestGap then
-                    best, bestGap = mail, gap
+                local distance = IndexDistance(entry, mail)
+                if not best or gap < bestGap - TIE or (gap <= bestGap + TIE and distance < bestDistance) then
+                    best, bestGap, bestDistance = mail, gap, distance
                 end
             end
         end
@@ -459,8 +480,8 @@ function ns.MatchSelection(selection, mails)
 end
 
 -- Look at the inbox with the selection: an entry that matches no mail drops out (its mail left, changed or emptied),
--- the others take their mail's days left (it steps from list to list); each matched mail gets mail.selected = its
--- entry. Returns mail -> entry
+-- the others take their mail's days left (it steps from list to list) and index; each matched mail gets
+-- mail.selected = its entry. Returns mail -> entry
 function ns.PruneSelection(selection, mails)
     local byMail = ns.MatchSelection(selection, mails)
     local matched = {}
@@ -471,7 +492,7 @@ function ns.PruneSelection(selection, mails)
     while i <= #selection do
         local mail = matched[selection[i]]
         if mail then
-            selection[i].daysLeft = mail.daysLeft
+            selection[i].daysLeft, selection[i].index = mail.daysLeft, mail.index
             mail.selected = selection[i]
             i = i + 1
         else
@@ -502,8 +523,9 @@ function ns.FollowSelected(selection, entry, mails, last)
         found = mails[last.index - 1]
     end
     if found and (found.money > 0 or found.itemCount > 0) then
-        entry.money, entry.itemCount, entry.firstLink, entry.daysLeft = found.money, found.itemCount, found.firstLink,
-            found.daysLeft
+        entry.money, entry.itemCount, entry.daysLeft, entry.index = found.money, found.itemCount, found.daysLeft,
+            found.index
+        entry.firstLink, entry.firstQuantity = found.firstLink, found.firstQuantity
         return true
     end
     for i, other in ipairs(selection) do
