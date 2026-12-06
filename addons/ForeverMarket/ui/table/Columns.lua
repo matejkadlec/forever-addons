@@ -108,8 +108,8 @@ end
 FM.TableOnAH = OnAH -- the Watchlist's On AH column (ui/Watch.lua)
 
 -- Profit of an hour of crafting = profit per 1g / time per 1g (1g per 1g in 30 min = 2g/h, 50s per 1g in
--- 10 min = 3g/h): gold is the limited input, time isn't, so this ranks crafts. A material it crafts adds its
--- crafting time, a bought one none (FRV-69)
+-- 10 min = 3g/h), a column of its own (Picks weighs gold against time by its Picks formula, FRV-368). A material it
+-- crafts adds its crafting time, a bought one none (FRV-69)
 local function ProfitPerHour(r)
     local seconds = FM.CraftRowSeconds(r)
     if not (seconds and seconds > 0 and r.profit) then return nil end

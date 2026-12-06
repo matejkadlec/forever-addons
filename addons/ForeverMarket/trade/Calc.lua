@@ -405,9 +405,10 @@ local function MaterialSeconds(m)
 end
 
 -- Seconds one craft of a row takes (PPH, time per 1g): its own cast time plus crafting the materials it crafts
--- (FRV-69: none for a bought material); nil while its own cast time is not known. Second value: the materials' part
-function FM.CraftRowSeconds(row)
-    local own = row.craft and FM.CraftSeconds and FM.CraftSeconds(row.craft)
+-- (FRV-69: none for a bought material); nil while its own cast time is not known, or ownDefault in its place when given
+-- (a pick's time, FRV-368). Second value: the materials' part
+function FM.CraftRowSeconds(row, ownDefault)
+    local own = row.craft and FM.CraftSeconds and FM.CraftSeconds(row.craft) or ownDefault
     if not own then return nil end
     local mats = 0
     for _, m in ipairs(row.parts or {}) do
@@ -1784,11 +1785,11 @@ local planKeep = false -- the plan asked for keeps the craft picks' progress (FR
 -- pickDynamic, pickCountWhy: a plan whose count the plan chose and why it chose that many, FRV-268; pickWide: the picks
 -- that took the gold of the empty places and the candidates no pick even with it, FRV-243; pickMinSlots: the places a
 -- dynamic count's minimum score is counted over when more than its picks, pickLeft: the picks of the plan before that
--- this one dropped and why, FRV-282)
+-- this one dropped and why, FRV-282; pickFormula: the Picks formula it was made with, FRV-368)
 local PICK_FIELDS = { "picks", "pickLevels", "pickBudget", "pickSlots", "pickWhy", "pickRank", "pickExtra", "pickPlan",
     "pickNeed", "pickDeposits", "pickExpected", "pickGold", "pickFunds", "pickProfit", "pickShort", "pickAt", "pickT", "pickListings",
     "pickStock", "pickRecipes", "pickEdit", "pickOwned", "pickHidden", "pickNow", "pickCarry", "pickRemoved", "pickSetDropped", "pickListed",
-    "pickPlaces", "pickShare", "pickDynamic", "pickCountWhy", "pickWide", "pickMinSlots", "pickLeft" }
+    "pickPlaces", "pickShare", "pickDynamic", "pickCountWhy", "pickWide", "pickMinSlots", "pickLeft", "pickFormula" }
 FM.PICK_FIELDS = PICK_FIELDS
 
 -- The craft numbers "Past 3 days" averages stay the latest scan's alone (FRV-196): a row a material's reference
@@ -1835,6 +1836,15 @@ end
 -- has (FM.PicksCount in trade/Picks.lua); off, "Picks [Y]" (tableInvestPicks) decides as before
 function FM.PicksDynamic()
     return FM.GetSettings().tablePicksDynamic ~= false
+end
+
+-- "Picks formula" (the Picks tab's dropdown, per character, FRV-368, FRV-369): how a plan weighs your gold against your
+-- time (theta in trade/Picks.lua): "ppg" (Maximize PPG, the plan of 1.101: time does not count), "optimized" (Optimized
+-- profit, the default) or "pph" (Maximize PPH); any other value reads as the default
+FM.PICKS_FORMULAS = { ppg = true, optimized = true, pph = true }
+function FM.PicksFormula()
+    local formula = FM.GetSettings().tablePicksFormula
+    return FM.PICKS_FORMULAS[formula] and formula or "optimized"
 end
 
 -- "Keep edits" (Picks tab, default on, FRV-188; "Lock manual plan changes" until 1.58): a new plan keeps the amounts
@@ -2311,7 +2321,9 @@ local function ReplanContext(trade, r, view)
         -- an edit keeps the plan's count, like its budget and moment (FRV-268): only a new plan chooses it anew
         dynamic = trade.pickDynamic == true, slots = trade.pickDynamic == true and trade.pickSlots or nil,
         countWhy = trade.pickDynamic == true and trade.pickCountWhy or nil,
-        minSlots = trade.pickDynamic == true and trade.pickMinSlots or nil }
+        minSlots = trade.pickDynamic == true and trade.pickMinSlots or nil,
+        -- and its Picks formula (FRV-368; a plan of before 1.102 was ordered by score per gold)
+        formula = trade.pickFormula or "ppg" }
 end
 
 -- A pick out of the plan shown (FRV-188: a pick out of scope that is no pick now, one you removed): the ranks after it

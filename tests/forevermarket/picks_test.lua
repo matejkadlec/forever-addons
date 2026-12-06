@@ -53,6 +53,7 @@ local function Setup(buyers, settings, gold)
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
     FM.InitializeSavedData()
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
+    FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.101 (FRV-368)
     env.clock = FM.EPOCH + NOW_MINUTES * 60
     env.GetMoney = function() return gold or 1000000 end -- 100g by default: gold limits nothing then
     FM.Owned = function() return 0, 0, 0 end      -- empty bags and bank
@@ -2909,6 +2910,7 @@ H.test("budget: Gold of all characters adds your other characters' last recorded
         "scan/Ledger.lua", "scan/Characters.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua" })
     FM.InitializeSavedData()
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
+    FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.101 (FRV-368)
     env.clock = FM.EPOCH + NOW_MINUTES * 60
     env.GetMoney = function() return 10000 end
     FM.Owned = function() return 0, 0, 0, 0 end

@@ -43,6 +43,7 @@ local function Load(opts)
     if opts.db then env.ForeverMarketDB = opts.db end
     FM.InitializeSavedData()
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
+    FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.101 (FRV-368)
     env.ForeverArtisanLeatherworkingDB = { chars = { ["Tester-TestRealm-1"] = { skill = 240, skillMax = 300, recipes = {
         ["Turtle Scale Bracers"] = { itemId = 8198, learned = true, reagents = { { id = 4304, name = "Thick Leather", n = 8 },
             { id = 8167, name = "Turtle Scale", n = 12 }, { id = 8343, name = "Heavy Silken Thread", n = 1 } } },

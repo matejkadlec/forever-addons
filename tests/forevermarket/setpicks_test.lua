@@ -23,6 +23,14 @@
 local H = require("harness")
 local F = require("fixtures")
 
+-- A field of a plan log line (R.plans): its marks are the 10th of its 12 fields since FRV-368 (the flip's strategy and
+-- the plan's formula follow)
+local function PlanField(line, i)
+    local fields = {}
+    for field in (line .. ","):gmatch("([^,]*),") do fields[#fields + 1] = field end
+    return fields[i]
+end
+
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua",
     "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE }
 local B = F.Base36
@@ -62,6 +70,7 @@ local function Setup()
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
     FM.InitializeSavedData()
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
+    FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.101 (FRV-368)
     env.clock = FM.EPOCH + NOW_MINUTES * 60
     env.GetMoney = function() return 100 * G end
     FM.Owned = function() return 0, 0, 0 end
@@ -316,12 +325,12 @@ H.test("set picks: the plan log marks a set pick e and the picks planned around 
     Set(FM, env, "201", 5)
     H.eq(#r.plans, lines + 3, "the plan made again: three lines")
     local marks = {}
-    for i = lines + 1, #r.plans do marks[#marks + 1] = r.plans[i]:match(",([^,]*)$") end
+    for i = lines + 1, #r.plans do marks[#marks + 1] = PlanField(r.plans[i], 10) end
     H.same(marks, { "e", "r", "r" }, "X yours, Y and Z planned around it")
     -- a new plan that keeps it marks the same
     NewPlan(FM, env, Rows(145000))
     marks = {}
-    for i = #r.plans - 2, #r.plans do marks[#marks + 1] = r.plans[i]:match(",([^,]*)$") end
+    for i = #r.plans - 2, #r.plans do marks[#marks + 1] = PlanField(r.plans[i], 10) end
     H.same(marks, { "e", "r", "r" }, "kept by a new plan: the same marks")
 end)
 
@@ -355,6 +364,7 @@ H.test("set picks: a vendor resell the Vendor tab leaves out (no profit now) get
     local FM, env = H.LoadAddon("addons/ForeverMarket", PASS_FILES)
     FM.InitializeSavedData()
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
+    FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.101 (FRV-368)
     env.clock = FM.EPOCH + NOW_MINUTES * 60
     -- 50 listed at 10s 05c each, the vendor sells it at 10s: listed at 10s 04c it loses money after the cut
     FM.R().last = { t = env.clock, fp = { ["301"] = F.Fingerprint({ owner = "x1", count = 50, buyout = 50 * 1005, band = 3 }) } }
@@ -465,6 +475,7 @@ end)
 local function Dynamic()
     local FM, env, r = Setup()
     FM.GetSettings().tablePicksDynamic = true
+    FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.101 (FRV-368)
     return FM, env, r
 end
 

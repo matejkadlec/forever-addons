@@ -263,6 +263,7 @@ local function SetupPicks()
     FM.InitializeSavedData()
     local held = Stub(FM, env)
     FM.GetSettings().tablePicksDynamic = false
+    FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.101 (FRV-368)
     env.clock = FM.EPOCH + NOW_MINUTES * 60
     env.GetMoney = function() return 1000000 end
     FM.VendorUnit = function() return nil end

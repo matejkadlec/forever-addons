@@ -2240,6 +2240,12 @@ SWEEPS = [('MARGIN', 'margin after the cut', [0.10, 0.15, 0.20, 0.25, 0.30], Tru
           ('HALF', 'units beyond one listing at x price', [0.5, 0.85], False)]
 
 
+def plan_formula(f):
+    """the Picks formula a plan log line (split on commas) was planned with (FRV-368, 1.102): its 12th field; a line of
+    before 1.102 was ordered by score per gold, Maximize PPG"""
+    return f[11] if len(f) > 11 and f[11] else 'ppg'
+
+
 def _plan_flips(m, book):
     """the flip picks of the plan log against what you bought of the item within 12h (R.buys), listed within 12h
     and what those listings sold within 8h"""
@@ -2259,6 +2265,7 @@ def _plan_flips(m, book):
         posts = [L for L in book.by_key.get(f[2], []) if t <= L['t'] < t + 12 * 60]
         out.append({'t': t, 'key': f[2], 'batch': int(f[4] or 0), 'invest': int(f[5] or 0), 'expected': int(f[6] or 0),
                     'extra': len(f) > 9 and 'x' in f[9], 'strategy': f[10] if len(f) > 10 and f[10] else '?',
+                    'formula': plan_formula(f),
                     'bought': bought, 'listed': sum(L['n'] for L in posts),
                     'sold': sum(book.sold_before(L, L['t'] + 8 * 60) for L in posts)})
     return out
@@ -3460,7 +3467,7 @@ def _plans(m, book, last):
             plans.setdefault(b36(f[0]), []).append({'char': f[1], 'key': f[2], 'kind': f[3], 'batch': int(f[4] or 0),
                                                     'invest': int(f[5] or 0), 'expected': int(f[6] or 0),
                                                     'conf': int(f[7] or 0), 'rank': int(f[8] or 0),
-                                                    'extra': len(f) > 9 and f[9] == 'x'})
+                                                    'extra': len(f) > 9 and f[9] == 'x', 'formula': plan_formula(f)})
     if not plans:
         print('\nThe plan log is empty: Picks logs every plan since 1.40 (FRV-103).')
         return
@@ -3473,7 +3480,7 @@ def _plans(m, book, last):
             sold = sum(book.sold_before(L, L['t'] + 8 * 60) for L in posts)
             value = sum(book.sold_before(L, L['t'] + 8 * 60) * L['unit'] for L in posts)
             p.update({'t': t, 'listed': listed, 'sold': sold, 'value': value})
-            g = tot.setdefault((p['kind'], 'also good' if p['extra'] else 'plan'), [0, 0, 0, 0.0, 0.0])
+            g = tot.setdefault((p['formula'], p['kind'], 'also good' if p['extra'] else 'plan'), [0, 0, 0, 0.0, 0.0])
             g[0] += 1
             g[1] += 1 if listed else 0
             g[2] += p['batch']
@@ -3481,16 +3488,19 @@ def _plans(m, book, last):
             g[4] += sold
             rows.append(p)
     print('\nThe plan log (%d plans, %d picks): what you listed of each pick\'s item within 12h of its plan, and what '
-          'those listings sold within 8h' % (len(plans), len(rows)))
-    table([[k, part, n, done, b, '%.0f' % li, '%.0f' % so, '%.0f%%' % (100 * so / li) if li else '-']
-           for (k, part), (n, done, b, li, so) in sorted(tot.items())],
-          ['kind', 'part', 'picks', 'listed', 'batches', 'units listed', 'sold in 8h', 'sold of listed'])
+          'those listings sold within 8h, by the Picks formula each plan was made with (a plan before 1.102: ppg)'
+          % (len(plans), len(rows)))
+    table([[fo, k, part, n, done, b, '%.0f' % li, '%.0f' % so, '%.0f%%' % (100 * so / li) if li else '-']
+           for (fo, k, part), (n, done, b, li, so) in sorted(tot.items())],
+          ['formula', 'kind', 'part', 'picks', 'listed', 'batches', 'units listed', 'sold in 8h', 'sold of listed'])
     shown = [p for p in rows if p['t'] in sorted(plans)[-last:]]
     print('  the last %d plans:' % min(last, len(plans)))
-    table([[when(epoch_of(p['t'])), p['rank'], ('(also) ' if p['extra'] else '') + m.name(p['key'])[:26], p['kind'], p['batch'],
-            money(p['invest']), money(p['expected']), '%d%%' % p['conf'], p['listed'], '%.0f' % p['sold'], money(p['value'])]
+    table([[when(epoch_of(p['t'])), p['formula'], p['rank'], ('(also) ' if p['extra'] else '') + m.name(p['key'])[:26],
+            p['kind'], p['batch'], money(p['invest']), money(p['expected']), '%d%%' % p['conf'], p['listed'],
+            '%.0f' % p['sold'], money(p['value'])]
            for p in shown],
-          ['planned', '#', 'item', 'kind', 'batch', 'invest', 'expected', 'conf', 'listed', 'sold 8h', 'sold value'])
+          ['planned', 'formula', '#', 'item', 'kind', 'batch', 'invest', 'expected', 'conf', 'listed', 'sold 8h',
+           'sold value'])
 
 
 def cmd_listings(m, args):

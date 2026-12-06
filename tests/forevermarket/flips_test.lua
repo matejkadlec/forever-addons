@@ -33,6 +33,7 @@ local function Load(files)
     local FM, env = H.LoadAddon("addons/ForeverMarket", files or FILES)
     FM.InitializeSavedData()
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
+    FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.101 (FRV-368)
     env.clock = FM.EPOCH + NOW_MINUTES * 60
     return FM, env
 end
@@ -540,7 +541,7 @@ H.test("flip picks: a Dip buys its batch and waits for the price, its score coun
     H.eq(size, "The buy is one listing's worth: 18. Under your price stay 25 of others: about 6h of buyers", "its Size line")
     -- the plan log names the strategy (FRV-139 reads it)
     local plans = PFM.R().plans or {}
-    H.eq(plans[#plans] ~= nil and plans[#plans]:match(",dip$") ~= nil, true, "the plan's line ends with it: " .. tostring(plans[#plans]))
+    H.eq(plans[#plans] ~= nil and plans[#plans]:match(",dip,ppg$") ~= nil, true, "the plan's line ends with it and the formula: " .. tostring(plans[#plans]))
 end)
 
 H.test("flip picks: a row with old prices is no pick, the reason says how old", function()

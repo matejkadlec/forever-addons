@@ -182,6 +182,7 @@ Render = function()
     -- Rarities of Picks, Craft, Flip, Learn and Items (FRV-278, FRV-290): each tab its own selection
     T.frame.rarities:SetShown(FM.RARITY_TABS[tab.id] and true or false)
     T.frame.prof:SetShown((tab.crafts or tab.picks or tab.learn) and true or false) -- the profession: recipes only
+    T.frame.formula:SetShown(tab.picks and true or false) -- the Picks formula (FRV-369): Picks only
     -- the place filter (FRV-99): on Flip (the Vendor tab's until 1.88, FRV-327) and Picks, only while their vendor flips
     -- are on (greyed out, not hidden)
     local placeTab = FM.PLACE_TABS[tab.id] and true or false
@@ -232,6 +233,7 @@ Render = function()
         end
     end
     if T.frame.prof.GenerateMenu then T.frame.prof:GenerateMenu() end -- the selected profession's name
+    if tab.picks and T.frame.formula.GenerateMenu then T.frame.formula:GenerateMenu() end -- the formula's name
     -- Upgrades: Level, Rarities, Slots, Spec, Upgrade, BiS, Set and Owned (ui/Upgrades.lua), only on that tab
     if FM.UpgradesShowFilters then FM.UpgradesShowFilters(T.frame, (tab.upgrades and not tab.gearView) and true or false) end
     -- the list dimmed with a progress bar while Pawn scores (FRV-293): over the header and the rows, from the header's
