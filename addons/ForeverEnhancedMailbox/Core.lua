@@ -502,11 +502,23 @@ function ns.PruneSelection(selection, mails)
     return byMail
 end
 
+-- A mail at or above index left the inbox: the mails below index moved up one, so do the indexes the entries keep
+local function ShiftBelow(selection, index)
+    for _, other in ipairs(selection) do
+        if type(other.index) == "number" and other.index > index then
+            other.index = other.index - 1
+        end
+    end
+end
+
 -- After a take of a selected run worked: the entry follows its mail, found at the take's index or one above (a mail
 -- above it left) with its money gone (a money take) or one item less (an item take); it leaves the selection when
 -- that mail is empty or not found (the server removed it). An identical mail that moved up holds what ours held
--- before, so it is never taken for ours. Returns true when the entry stays
-function ns.FollowSelected(selection, entry, mails, last)
+-- before, so it is never taken for ours. With shown (the mails shown now) below last.shown and the mail no longer at
+-- the take's index, a mail at or above that index left: the other entries' indexes below it move up one, so the tie
+-- of ns.MatchSelection keeps each on its own mail and never moves it to an unselected twin below (FRV-363). Returns
+-- true when the entry stays
+function ns.FollowSelected(selection, entry, mails, last, shown)
     local function After(mail)
         if not (mail and SameMail(entry, mail)) then
             return false
@@ -521,6 +533,10 @@ function ns.FollowSelected(selection, entry, mails, last)
         found = mails[last.index]
     elseif After(mails[last.index - 1]) then
         found = mails[last.index - 1]
+    end
+    if type(shown) == "number" and type(last.shown) == "number" and shown < last.shown
+        and found ~= mails[last.index] then
+        ShiftBelow(selection, last.index)
     end
     if found and (found.money > 0 or found.itemCount > 0) then
         entry.money, entry.itemCount, entry.daysLeft, entry.index = found.money, found.itemCount, found.daysLeft,

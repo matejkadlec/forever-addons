@@ -1507,6 +1507,27 @@ H.test("Collect selected takes the money, then the items slot 16 down; the free 
     H.eq(env.mails[2].money, 500, "nothing taken from the mail not selected")
 end)
 
+H.test("a run's emptied mail above two identical mails leaves: Collect selected takes the selected one, not its twin "
+    .. "(FRV-363)", function()
+    local function Won()
+        return Mail({ subject = "Auction won: Linen Cloth", items = { [1] = { itemID = 2589, count = 20 } } })
+    end
+    local x, t1, t2 = Mail({ subject = "Gold", money = 500 }), Won(), Won()
+    local ns, env, seen = Load({ mails = { x, t1, t2 } })
+    Tick(env, 1)
+    Tick(env, 2)
+    H.eq(Boxes(env), "xxo....", "X and T1 selected")
+    Slash(env, "selected")
+    Run(ns, env)
+    H.same(TakeTexts(seen), { "Gold money", "Auction won: Linen Cloth item 1" }, "the takes")
+    H.eq(seen.takes[2].mail, t1, "the item came from T1")
+    H.eq(#env.mails, 1, "one mail left")
+    H.eq(env.mails[1], t2, "T2 stays")
+    H.eq(t2.items[1].count, 20, "with its item")
+    H.eq(#seen.violations, 0, "violations")
+    H.same(Summaries(env), { "[FEM] Collected 5s and 1 item from 2 selected mails." }, "chat")
+end)
+
 H.test("a selected mail that changed before its step is skipped: nothing is taken from it", function()
     local ns, env, seen = Load({ mails = Numbered(3) })
     Tick(env, 1)
