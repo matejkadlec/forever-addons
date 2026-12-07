@@ -247,9 +247,12 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 
 📜 A crafting queue across all your professions, right in the profession window: queue what you want to make, then craft all of it with one press.
 
-- **Add all to queue** sits above Create All in the profession window, level with the Track Recipe checkbox, a red button as wide as Create All: it queues the selected recipe with the count Create All shows ("Create All [19]" queues 19: what your bags hold the materials for; the count box does not matter); a recipe already in the queue is set to that count, not added on top. With materials for none it is off, and its tooltip says why
-- **Open queue** next to it opens the queue panel
-- **The queue panel** opens when you ask for it: Open queue, `/fcq` or a key binding; with "Open queue window automatically" on (off by default) it also opens with the profession window and when you add a recipe. While the profession window is open it docks to its right (past its side tabs) and closes with it; without the window it is a free window you drag by its title
+- Three red buttons in two rows above Create All in the profession window, the queue's counterparts of Blizzard's Create All and Create:
+  - **Add All to Queue** (the upper row) queues the selected recipe with the count Create All shows ("Create All [19]" queues 19: what your bags hold the materials for)
+  - **Add to Queue** (the lower row, level with the Track Recipe checkbox) queues it with the number in the box next to Create All ("< 13 >" queues 13: what Create would make)
+  - Both start at Create All's left edge, one width for both; a recipe already in the queue is set to their count, not added on top. With materials for none both are off, and their tooltips say why
+  - **Open Queue**, right of Add All to Queue, opens the queue panel
+- **The queue panel** opens when you ask for it: Open Queue, `/fcq` or a key binding; with "Open queue window automatically" on (off by default) it also opens with the profession window and when you add a recipe. While the profession window is open it docks to its right (past its side tabs) and closes with it; without the window it is a free window you drag by its title
   - One list across every profession (10x Dusky Boots, 10x Hillman's Cloak, 60x Smoked Bear Meat, ...): icon, name, profession, the count (type a new one and press Enter), up / down and remove
   - A row whose materials are short says for how many crafts your bags hold them, in red; its tooltip lists each material with what your bags hold and what all of the row's crafts need
   - **Clear queue** empties it after a confirmation in the panel

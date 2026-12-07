@@ -2,19 +2,24 @@ local _, ns = ...
 
 local L = ns.L
 
--- "Add all to queue" and "Open queue" on the profession window's crafting page (Blizzard_Professions, loaded on
--- demand), in a row above Create All, level with the Track Recipe checkbox: Add all to queue queues the selected
--- recipe with the count Create All shows (the page's own GetCraftableCount: what the bags hold the materials for) and
--- sets a queued recipe to it, Open queue shows the queue panel. Both use Create All's own template (the page's
--- GetButtonTemplate: Camelot's red button with the golden border and font); Add all to queue is as high as Create All
--- and as wide (wider only when its text needs it), Open queue as high and as wide as its text (a Create All wide one
--- would reach the Track Recipe checkbox at the schematic form's bottom right). The page is only read and hooked with
--- hooksecurefunc / HookScript; nothing is written onto Blizzard's frames.
+-- "Add All to Queue", "Open Queue" and "Add to Queue" on the profession window's crafting page (Blizzard_Professions,
+-- loaded on demand), in two rows above Create All, the counterparts of Blizzard's Create All and Create (FRV-384):
+--   row 1:  [Add All to Queue] [Open Queue]
+--   row 2:  [Add to Queue]                   [ ] Track Recipe   (level with Blizzard's checkbox)
+--   Blizzard's row: [Create All [23]] < 13 > [Create]
+-- Add All to Queue queues the selected recipe with the count Create All shows (the page's own GetCraftableCount: what
+-- the bags hold the materials for), Add to Queue with the number in the count box (what Create would make); both set
+-- a queued recipe to their count. Open Queue shows the queue panel. All three use Create All's own template (the
+-- page's GetButtonTemplate: Camelot's red button with the golden border and font) and height; the two add buttons
+-- start at Create All's left edge with one width (Create All's, wider only when a text needs it), Open Queue is as
+-- wide as its text, and row 1 keeps the gap above row 2 that row 2 keeps above Create All. The page is only read and
+-- hooked with hooksecurefunc / HookScript; nothing is written onto Blizzard's frames.
 
 local ipairs = ipairs
 local pcall = pcall
 local type = type
 local math_floor = math.floor
+local math_max = math.max
 local CreateFrame = CreateFrame
 
 -- The tooltip's red line, Blizzard's red font color when it is there
@@ -23,15 +28,20 @@ if RED_FONT_COLOR and RED_FONT_COLOR.GetRGB then
     RED_R, RED_G, RED_B = RED_FONT_COLOR:GetRGB()
 end
 
--- Room between the two buttons, and between them and Create All when there is no Track Recipe checkbox to level with
+-- Room between Add All to Queue and Open Queue, and between the rows when there is no Track Recipe checkbox to
+-- level row 2 with (or before the gap could be measured)
 local BUTTON_GAP = 4
 -- The red button's height when Create All has none to read (SharedButtonSmallTemplate)
 local BUTTON_HEIGHT = 28
 -- What Blizzard's fit-to-text red buttons add to their text's width (fitTextWidthPadding)
 local TEXT_PADDING = 30
 
-local addButton
-local openButton
+local allButton -- Add All to Queue (row 1)
+local openButton -- Open Queue (row 1)
+local addButton -- Add to Queue (row 2)
+local rowSpan -- our invisible frame from Create All's bottom to row 2's middle (nil without the checkbox)
+local buttonHeight = BUTTON_HEIGHT
+local rowGap -- the gap row 1 keeps above row 2 now (nil until placed)
 local hooked = false
 
 -- The profession window's crafting page, or nil before Blizzard_Professions loaded
@@ -114,49 +124,126 @@ local function CraftableCount()
     return 0
 end
 
--- Add all to queue's tooltip: what it does, and in red why it is off while the bags hold the materials for none
-local function ShowAddTooltip(self)
-    GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:SetText(L.ADD_TOOLTIP_TITLE, 1, 1, 1)
-    GameTooltip:AddLine(L.ADD_TOOLTIP, nil, nil, nil, true)
-    if CraftableCount() < 1 then
+-- The number in Blizzard's count box between Create All and Create ("< 13 >" -> 13): what Create crafts (its click
+-- passes CreateMultipleInputBox:GetValue(), the spinner's value, which follows every keystroke); 1, the box's lowest
+-- number, when the box cannot answer
+local function BoxCount()
+    local page = Page()
+    local box = page and page.CreateMultipleInputBox
+    if box and box.GetValue then
+        local ok, count = pcall(box.GetValue, box)
+        if ok and not ns.IsSecret(count) and type(count) == "number" and count >= 1 then
+            return math_floor(count)
+        end
+    end
+    return 1
+end
+
+-- A button's tooltip: its title and what it does, and for the add buttons in red why they are off while the bags
+-- hold the materials for none
+local function ShowTooltip(owner, title, text, needsMaterials)
+    GameTooltip:SetOwner(owner, "ANCHOR_TOP")
+    GameTooltip:SetText(title, 1, 1, 1)
+    GameTooltip:AddLine(text, nil, nil, nil, true)
+    if needsMaterials and CraftableCount() < 1 then
         GameTooltip:AddLine(L.ADD_TOOLTIP_NONE, RED_R, RED_G, RED_B, true)
     end
     GameTooltip:Show()
 end
 
--- Open queue's tooltip
-local function ShowOpenTooltip(self)
-    GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:SetText(L.OPEN_TOOLTIP_TITLE, 1, 1, 1)
-    GameTooltip:AddLine(L.OPEN_TOOLTIP, nil, nil, nil, true)
-    GameTooltip:Show()
+-- Add All to Queue's tooltip
+local function ShowAllTooltip(self)
+    ShowTooltip(self, L.ADD_ALL_TOOLTIP_TITLE, L.ADD_ALL_TOOLTIP, true)
 end
 
--- Add all to queue's click: the selected recipe with the count Create All shows (a queued one is set to it)
-local function OnAddClick()
+-- Add to Queue's tooltip
+local function ShowAddTooltip(self)
+    ShowTooltip(self, L.ADD_TOOLTIP_TITLE, L.ADD_TOOLTIP, true)
+end
+
+-- Open Queue's tooltip
+local function ShowOpenTooltip(self)
+    ShowTooltip(self, L.OPEN_TOOLTIP_TITLE, L.OPEN_TOOLTIP, false)
+end
+
+-- Queue the selected recipe while the bags hold the materials for at least one craft: with the count Create All
+-- shows (all) or the count box's number; a queued recipe is set to it
+local function QueueSelected(all)
     local info = ns.ReadSelectedRecipe()
     if not info then
         ns.PrintError(L.ERROR_ADD)
         return
     end
-    local count = CraftableCount()
-    if count < 1 then
+    local craftable = CraftableCount()
+    if craftable < 1 then
         ns.PrintError(L.ERROR_ADD_NONE)
         return
     end
-    ns.AddRecipe(info, count)
+    ns.AddRecipe(info, all and craftable or BoxCount())
 end
 
--- Open queue's click: the panel, docked next to the profession window while that option is on
+-- Add All to Queue's click: the count Create All shows
+local function OnAllClick()
+    QueueSelected(true)
+end
+
+-- Add to Queue's click: the count box's number
+local function OnAddClick()
+    QueueSelected(false)
+end
+
+-- Open Queue's click: the panel, docked next to the profession window while that option is on
 local function OnOpenClick()
     if ns.ShowPanel then
         ns.ShowPanel()
     end
 end
 
--- Show Add all to queue while the page shows a recipe you can craft (Blizzard shows its Create button then), usable
--- while the bags hold the materials for at least one, and Open queue whenever the AddOn is on
+-- The gap between row 2 and Create All: row 2's middle is the Track Recipe checkbox's, wherever Blizzard puts it, so
+-- it is measured on our invisible frame from Create All's bottom to that middle (minus half a button and Create All);
+-- BUTTON_GAP without the checkbox (row 2 sits that far above Create All); nil while the page has not been laid out
+local function MeasureGap()
+    if not rowSpan then
+        return BUTTON_GAP
+    end
+    local span = rowSpan:GetHeight()
+    if type(span) ~= "number" or ns.IsSecret(span) then
+        return nil
+    end
+    local gap = math_floor(span - 1.5 * buttonHeight + 0.5)
+    if gap < 0 then
+        return nil
+    end
+    return gap
+end
+
+-- Row 1 sits as far above row 2 as row 2 above Create All; until the gap can be measured, BUTTON_GAP above it, and
+-- a gap measured once stays while the page cannot be measured (a hidden window)
+local function PlaceTopRow()
+    if not allButton then
+        return
+    end
+    local gap = MeasureGap()
+    if gap == nil then
+        if rowGap then
+            return
+        end
+        gap = BUTTON_GAP
+    end
+    if gap ~= rowGap then
+        rowGap = gap
+        allButton:ClearAllPoints()
+        allButton:SetPoint("BOTTOMLEFT", addButton, "TOPLEFT", 0, gap)
+    end
+end
+
+-- What a red button needs for its text: the text's width plus the template's padding
+local function TextWidth(button)
+    return math_floor(button:GetTextWidth() + TEXT_PADDING + 0.5)
+end
+
+-- Show both add buttons while the page shows a recipe you can craft (Blizzard shows its Create button then), usable
+-- while the bags hold the materials for at least one, and Open Queue whenever the AddOn is on
 function ns.UpdateAddButton()
     if not addButton then
         return
@@ -165,21 +252,31 @@ function ns.UpdateAddButton()
     local createButton = page and page.CreateButton
     local enabled = ns.IsEnabled()
     local shown = enabled and createButton ~= nil and createButton:IsShown()
+    allButton:SetShown(shown)
     addButton:SetShown(shown)
     openButton:SetShown(enabled)
+    if not enabled then
+        return
+    end
+    PlaceTopRow()
     if not shown then
         return
     end
-    -- as wide as Create All (which only grows, with its count's digits), wider only when the text needs it
+    -- one width for both: Create All's (which grows with its count's digits), wider only when a text needs it
     local width = page.CreateAllButton:GetWidth()
-    local needed = math_floor(addButton:GetTextWidth() + TEXT_PADDING + 0.5)
-    if type(width) ~= "number" or width < needed then
-        width = needed
+    if type(width) ~= "number" then
+        width = 0
     end
+    width = math_max(width, TextWidth(allButton), TextWidth(addButton))
+    allButton:SetWidth(width)
     addButton:SetWidth(width)
-    addButton:SetEnabled(CraftableCount() >= 1)
-    -- a tooltip open on the button follows the bags
-    if GameTooltip:IsOwned(addButton) then
+    local usable = CraftableCount() >= 1
+    allButton:SetEnabled(usable)
+    addButton:SetEnabled(usable)
+    -- a tooltip open on a button follows the bags
+    if GameTooltip:IsOwned(allButton) then
+        ShowAllTooltip(allButton)
+    elseif GameTooltip:IsOwned(addButton) then
         ShowAddTooltip(addButton)
     end
 end
@@ -218,43 +315,55 @@ function ns.HookProfessions()
 
     local createAll = page.CreateAllButton
     local height = createAll:GetHeight()
-    if type(height) ~= "number" or height < 1 then
-        height = BUTTON_HEIGHT
+    if type(height) == "number" and height >= 1 then
+        buttonHeight = height
     end
     -- the schematic form's art shares the page's frame level and would cover textures at that level
     local form = page.SchematicForm
     local level = (form and form:GetFrameLevel() or page:GetFrameLevel()) + 2
 
+    -- Row 2: Add to Queue starts at Create All's left edge (ns.UpdateAddButton gives it its width); its vertical middle
+    -- is the Track Recipe checkbox's. Two invisible frames of our own carry that: one from Create All's bottom left
+    -- corner to the middle of the checkbox's right edge, and one cut from it to Create All's width, whose top edge is
+    -- the row's middle (and whose height MeasureGap reads). Without the checkbox the row sits BUTTON_GAP above Create
+    -- All.
     addButton = CreatePageButton(page, "ForeverCraftQueueAddButton", L.ADD_TO_QUEUE, OnAddClick, ShowAddTooltip)
-    -- Add all to queue starts at Create All's left edge (ns.UpdateAddButton gives it Create All's width, or what its
-    -- text needs when that is more); its vertical middle is the Track Recipe checkbox's. Two invisible frames of our
-    -- own carry that: one from Create All's bottom left corner to the middle of the checkbox's right edge, and one cut
-    -- from it to Create All's width, whose top edge is the row's middle.
     local track = form and form.TrackRecipeCheckbox
     if type(track) == "table" then
         local reach = CreateFrame("Frame", nil, page)
         reach:SetPoint("BOTTOMLEFT", createAll, "BOTTOMLEFT")
         reach:SetPoint("TOPRIGHT", track, "RIGHT")
-        local row = CreateFrame("Frame", nil, page)
-        row:SetPoint("TOPLEFT", reach, "TOPLEFT")
-        row:SetPoint("BOTTOMRIGHT", createAll, "BOTTOMRIGHT")
-        addButton:SetPoint("LEFT", row, "TOPLEFT")
+        rowSpan = CreateFrame("Frame", nil, page)
+        rowSpan:SetPoint("TOPLEFT", reach, "TOPLEFT")
+        rowSpan:SetPoint("BOTTOMRIGHT", createAll, "BOTTOMRIGHT")
+        addButton:SetPoint("LEFT", rowSpan, "TOPLEFT")
     else
         addButton:SetPoint("BOTTOMLEFT", createAll, "TOPLEFT", 0, BUTTON_GAP)
     end
-    addButton:SetHeight(height)
+    addButton:SetHeight(buttonHeight)
     addButton:SetFrameLevel(level)
 
+    -- Row 1: Add All to Queue above Add to Queue (PlaceTopRow anchors it), Open Queue right of it
+    allButton = CreatePageButton(page, "ForeverCraftQueueAddAllButton", L.ADD_ALL_TO_QUEUE, OnAllClick,
+        ShowAllTooltip)
+    allButton:SetHeight(buttonHeight)
+    allButton:SetFrameLevel(level)
+    PlaceTopRow()
+
     openButton = CreatePageButton(page, "ForeverCraftQueueOpenButton", L.OPEN_QUEUE, OnOpenClick, ShowOpenTooltip)
-    openButton:SetPoint("LEFT", addButton, "RIGHT", BUTTON_GAP, 0)
-    openButton:SetSize(math_floor(openButton:GetTextWidth() + TEXT_PADDING + 0.5), height)
+    openButton:SetPoint("LEFT", allButton, "RIGHT", BUTTON_GAP, 0)
+    openButton:SetSize(TextWidth(openButton), buttonHeight)
     openButton:SetFrameLevel(level)
 
     -- Blizzard decides there whether Create shows (a learned recipe, your own window)
     if page.ValidateControls then
         hooksecurefunc(page, "ValidateControls", ns.UpdateAddButton)
     end
-    page:HookScript("OnShow", ns.UpdateAddButton)
+    -- the page is laid out after it shows: the gap between the rows is measured again a moment later
+    page:HookScript("OnShow", function()
+        ns.UpdateAddButton()
+        C_Timer.After(0, PlaceTopRow)
+    end)
     ns.UpdateAddButton()
 
     if ns.HookProfessionsFrame then

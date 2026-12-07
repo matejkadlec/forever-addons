@@ -1,9 +1,9 @@
 local addonName, ns = ...
 
--- ForeverCraftQueue: a crafting queue across all your professions. "Add all to queue" in the profession window
--- (ProfessionButton.lua) queues the selected recipe, the queue panel (Panel.lua) lists it, and one press of
--- Process queue (the panel's button or a key binding) starts a run: it crafts the next row as one batch, opens
--- another row's profession first, and starts every next row when the batch before it ends (FRV-220), as far as
+-- ForeverCraftQueue: a crafting queue across all your professions. "Add to Queue" and "Add All to Queue" in the
+-- profession window (ProfessionButton.lua) queue the selected recipe, the queue panel (Panel.lua) lists it, and one
+-- press of Process queue (the panel's button or a key binding) starts a run: it crafts the next row as one batch,
+-- opens another row's profession first, and starts every next row when the batch before it ends (FRV-220), as far as
 -- the game lets an AddOn do that without a key press; where it does not, the run waits for one. Crafted units
 -- leave the queue as their casts succeed. This file holds the messages, the saved data, the settings, the
 -- profession window's state, the run (what Core.lua's state machine decides is carried out here), the events and
@@ -119,7 +119,7 @@ ns.GetVersion = GetVersion
 local DEFAULTS = {
     enabled = true,
     dock = true,
-    -- the panel opens with the profession window and on Add all to queue (off: only when asked for)
+    -- the panel opens with the profession window and on Add to Queue / Add All to Queue (off: only when asked for)
     autoOpen = false,
     confirmClear = true,
     doneSound = true,
