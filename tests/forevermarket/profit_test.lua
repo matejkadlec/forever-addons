@@ -527,3 +527,37 @@ H.test("profit: mail on its way stays counted until the mailbox shows all its ma
     OpenMailbox(env)
     H.eq(r.sent.Bee, nil, "dropped once the inbox shows everything")
 end)
+
+-- Rule (FRV-397): a mailbox reading keeps the second it was made at (R.mailboxFull) only when the inbox showed every
+-- mail the server holds and the update came while the mailbox was open; the item cost pool trusts only such a reading
+H.test("profit: the mailbox reading keeps its second when it shows every mail with the mailbox open (FRV-397)", function()
+    local FM, env, state, r = Session(nil, "Bee", "G-B", NOW)
+    -- a complete reading goes to the item cost pool too (trade/Pool.lua, not loaded here)
+    local reads = {}
+    FM.PoolMailRead = function(t, held) reads[#reads + 1] = { t, held[CLOTH] } end
+    state.inbox = { { [CLOTH] = 3 } }
+    OpenMailbox(env)
+    H.eq(r.mailbox.Bee, FM.Stamp(NOW) .. "|0|" .. B(CLOTH) .. ":3", "the reading is saved")
+    H.eq(r.mailboxFull.Bee, nil, "an update while the mailbox is closed: not complete")
+    env.FireEvent("MAIL_SHOW")
+    state.more = 2
+    OpenMailbox(env)
+    H.eq(r.mailboxFull.Bee, nil, "more mail on the server than the inbox shows: not complete")
+    H.eq(#reads, 0, "no incomplete reading goes to the pool")
+    state.more = 0
+    env.clock = NOW + 30
+    OpenMailbox(env)
+    H.eq(r.mailbox.Bee, FM.Stamp(NOW + 30) .. "|0|" .. B(CLOTH) .. ":3", "the reading")
+    H.eq(r.mailboxFull.Bee, NOW + 30, "complete: its second")
+    H.same(reads, { { NOW + 30, 3 } }, "the pool gets its second and what it holds")
+    -- the update came while the mailbox was open, the save a second later after it closed: still the server's answer
+    env.FireEvent("MAIL_INBOX_UPDATE")
+    env.FireEvent("MAIL_CLOSED")
+    env.clock = NOW + 31
+    env.FlushTimers()
+    H.eq(r.mailboxFull.Bee, NOW + 31, "complete")
+    -- forgetting the character forgets the mark with its reading
+    local FM2, _, _, r2 = Session(FM.db, "Ada", "G-A", NOW + 60)
+    H.eq(FM2.ForgetCharacter("Bee"), true, "forgotten")
+    H.same({ r2.mailbox.Bee, r2.mailboxFull.Bee }, { nil, nil }, "both gone")
+end)

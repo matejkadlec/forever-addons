@@ -31,6 +31,9 @@ local _, FM = ...
 --   last readings, for /fm held
 -- R.bank[char]    = "t|id:all:free,..."     your bank as last seen
 -- R.mailbox[char] = "t|money|id:count,..."  your mailbox as last seen
+-- R.mailboxFull[char] = the second of that reading when it showed every mail (1.108, FRV-397: the inbox showed all
+--   the server holds, read after a MAIL_INBOX_UPDATE while the mailbox was open); nil when it did not. The item cost
+--   pool reads it (trade/Pool.lua): only a complete reading tells that a purchase's units have left the mail
 -- R.sent[char]    = { "t|id:count,...", ... }  mail from your other characters on its way to char (scan/Characters.lua)
 -- R.gear          = { "t|wearer|id|units|value|ref|item", ... }  AH purchases equipped as own gear (FRV-93, below)
 
@@ -1095,8 +1098,9 @@ local function SaveBank()
     r.bank[FM.PlayerName()] = FM.Stamp() .. "|" .. table_concat(parts, ",")
 end
 
--- Money and attachments still in the mailbox (cash on delivery mail isn't yours until paid)
-local function SaveMailbox()
+-- Money and attachments still in the mailbox (cash on delivery mail isn't yours until paid). open = the
+-- MAIL_INBOX_UPDATE it follows came while the mailbox was open (the server's answer to its look)
+local function SaveMailbox(open)
     if not (GetInboxNumItems and GetInboxHeaderInfo and GetInboxItem) then return end
     local money, counts = 0, {}
     for i = 1, GetInboxNumItems() do
@@ -1114,14 +1118,21 @@ local function SaveMailbox()
     local r = FM.R()
     if type(r.mailbox) ~= "table" then r.mailbox = {} end
     local char = FM.PlayerName()
-    r.mailbox[char] = FM.Stamp() .. "|" .. Enc(money) .. "|" .. table_concat(parts, ",")
+    local now = FM.Now()
+    r.mailbox[char] = FM.Stamp(now) .. "|" .. Enc(money) .. "|" .. table_concat(parts, ",")
     -- the second of this reading (the saved one keeps its minute): a purchase after it is still on its way (FM.InMail,
     -- trade/Sources.lua, FRV-309)
-    FM.mailboxReadAt = FM.Now()
+    FM.mailboxReadAt = now
     -- mail from your other characters is in this reading now (or taken out of it), so it is no longer on its way;
     -- an inbox that holds more mail than it shows may not show it yet and keeps it counted
     local shown, total = GetInboxNumItems()
     if type(r.sent) == "table" and not (IsNumber(shown) and IsNumber(total) and total > shown) then r.sent[char] = nil end
+    -- a reading of all the mail the server holds tells the item cost pool which purchases have left it (FRV-397)
+    if type(r.mailboxFull) ~= "table" then r.mailboxFull = {} end
+    local all = open and IsNumber(shown) and IsNumber(total) and total <= shown
+    r.mailboxFull[char] = all and now or nil
+    -- and which waiting purchases' mail it holds in full (trade/Pool.lua)
+    if all and FM.PoolMailRead then FM.PoolMailRead(now, counts) end
 end
 
 ---------------------------------------------------------------- readings
@@ -1457,12 +1468,18 @@ FM.On("BANKFRAME_CLOSED", function()
     Later(true)
 end)
 local mailPending = false
+local mailOpen, mailOpenSeen = false, false -- the mailbox is open; an update since the last save came while it was
+FM.On("MAIL_SHOW", function() mailOpen = true end)
+FM.On("MAIL_CLOSED", function() mailOpen = false end)
 FM.On("MAIL_INBOX_UPDATE", function()
+    mailOpenSeen = mailOpenSeen or mailOpen
     if mailPending then return end
     mailPending = true
     C_Timer.After(1, function()
         mailPending = false
-        local ok, err = pcall(SaveMailbox)
+        local open = mailOpenSeen or mailOpen
+        mailOpenSeen = false
+        local ok, err = pcall(SaveMailbox, open)
         if not ok and geterrorhandler then geterrorhandler()(err) end
     end)
 end)
