@@ -18,12 +18,13 @@ local _, FM = ...
 --     bags when the AH opens. The vendor price and the stack size come from the client, which only answers for
 --     items it has loaded: both are kept in the saved data once known (R.facts), so a deposit no longer changes
 --     with what the client happens to have loaded (FRV-216: the Profit tab moved by 57g across a /reload)
---   * per item: what your units cost now and what you paid for them, and the lowest price per unit for listing all
---     your units for 8h / 24h that still nets their AH value (latest price x units) after the cut and one lost
---     deposit (it comes back when the auction sells): a guard against selling under price by mistake
--- Units you crafted count at their materials: now at today's prices, paid at the basis the craft log recorded
--- (trade/Crafts.lua); units you bought at the AH price now and what you paid. Other units you did not buy (skinned,
--- looted) of an item you cannot make are not counted: no purchases, no price.
+--   * per item, the item tooltip's cost section (FRV-396, FM.CostInfo; its lines are ui/Tooltip.lua's FM.CostLines):
+--     the units you have (bags, bank and your auctions) by where they came from, from your pool (trade/Pool.lua: a
+--     unit costs the gold spent on it, looted units nothing, FRV-395), and "Sell at least": the least one unit must
+--     bring so that after the AH's cut you have what it cost (the average of your units that cost gold), or what a
+--     vendor pays when that is more. No deposit is in it (the bare floor, the maintainer's decision of 2026-12-07; how
+--     often a listing does not sell is the analysis FRV-399). An item you do not have: your last purchase, a vendor's
+--     price and the materials of one craft today, where they apply
 --
 -- R.buys     { "t,key,qty,total,char", ... }  newest last, a year (the Profit tab holds bought items);
 --             lines before 1.15.5 have no character: each is read as its writer's (FM.BuyOwner, core/Store.lua,
@@ -48,7 +49,7 @@ local AH_CUT = 0.05
 local KEEP_DAYS = 365
 local MAX_BUYS = 10000
 FM.BUYS_KEEP_DAYS, FM.BUYS_MAX = KEEP_DAYS, MAX_BUYS
-local PAID_DAYS = 30 -- "you paid" looks at this many days
+local PAID_DAYS = 30 -- your latest purchases (FM.BoughtUnit, FM.LastBought) look at this many days
 local PENDING_AGE = 60     -- a confirm without the server's answer after this is dropped
 local MEASURE_AGE = 7 * 86400 -- deposits are measured again after a week
 local PROBE = 1000         -- units for the per unit rate (far above any floor)
@@ -552,6 +553,26 @@ function FM.BoughtUnit(key, n)
     return total / qty, qty
 end
 
+-- Your newest purchase of an item in the last 30 days (this character's; a line without a character is its writer's,
+-- FM.BuyOwner, FRV-230): its price per unit, its units and its time, nil without one (the item tooltip's "You last
+-- bought it at", FRV-396)
+function FM.LastBought(key)
+    local buys = Buys()
+    local since = FM.Now() - PAID_DAYS * 86400
+    local char = FM.PlayerName()
+    local r = FM.R()
+    for i = #buys, 1, -1 do
+        local t, k, q, cost, who = buys[i]:match("^(%d+),([^,]+),(%d+),(%d+),?([^,]*)$")
+        t, q, cost = tonumber(t), tonumber(q), tonumber(cost)
+        if t and t < since then break end
+        if k == key and q and q > 0 and cost then
+            who = FM.BuyOwner(r, t, who)
+            if who == "" or who == char then return cost / q, q, t end
+        end
+    end
+    return nil
+end
+
 ---------------------------------------------------------------- deposits
 
 local function Deposits()
@@ -937,13 +958,6 @@ function FM.VendorPays(key)
     return (Facts(key, nil))
 end
 
--- Buying n units now on the AH: walk the ladder (a single cheap unit hides the real price)
-local function BuyNow(key, n)
-    local ladder = FreshLadder(key)
-    if ladder and FM.BatchUnit then return FM.BatchUnit(ladder, n) end
-    return nil
-end
-
 -- The freshest ladders as a market view, for the market table's material pricing (FM.MaterialUnit)
 local freshView = {}
 function freshView.Get(key)
@@ -974,119 +988,130 @@ local function CraftNow(recipe, n)
     return sum / makes
 end
 
--- The groups of n units of an item that is no vendor item (owned: n are yours; else one stack you would make):
---   * "cost": units you bought, or anything that is no craft of yours: now = buying them on the AH, from the
---     freshest prices (your last AH search of an item when it is newer than the latest snapshot), paid = your latest
---     purchases (FM.BoughtUnit) for the paidN units they cover; the only group of such an item
---   * "crafted": units you made (trade/Crafts.lua): now = their materials now, paid = their materials' basis recorded
---     at the craft for the paidN units your craft lines cover with a known basis (the newest lines first), missing =
---     materials that had no price at such a craft. Units of an item you can make that no line covers (crafted before
---     the log) belong here without a basis; units you do not hold: one stack you would make
---   * "bought": the units your purchases cover next to crafted ones: now = buying them now, paid = those purchases
--- withNow = false leaves out `now` (FM.PaidBasis needs only what you paid)
-local function Groups(key, n, owned, withNow)
-    local recipe = FM.RecipeOf and FM.RecipeOf(key)
-    -- the units you hold: one group at your pool's moving average (FRV-88, trade/Pool.lua), with where its units came
-    -- from (parts, the tooltip's Shift line). An item you can make shows its materials' prices of today next to it.
-    -- Units the pool does not hold (no price was known when they came) have no basis: "you paid (3 of 5)"
-    if owned and FM.PoolActive and FM.PoolActive() then
-        local p = FM.PoolOf(key)
-        local paidN = p and math.min(n, math_floor(p.n + 0.5)) or 0
-        return { { kind = recipe and "crafted" or "cost", n = n,
-            now = withNow and (recipe and CraftNow(recipe, n) or BuyNow(key, n)) or nil,
-            paid = paidN > 0 and p.unit or nil, paidN = paidN > 0 and paidN or nil, parts = paidN > 0 and p.parts or nil,
-            pool = true } }
+local ORIGINS = { "b", "c", "v", "o", "l" } -- the tooltip's order: bought, crafted, from a vendor, from earlier, looted
+local KNOWN_ORIGIN = { b = true, c = true, v = true, o = true, l = true }
+local EPS = 0.0005
+
+-- Whole counts that add up to `total` from the fractional units of each origin: each the floor of its share, the
+-- units left to the largest remainders (the pool's parts are shares: 9.107 bought and 1.895 looted show 9 and 2)
+local function WholeCounts(list, total)
+    local sum = 0
+    for _, o in ipairs(list) do sum = sum + o.units end
+    if sum <= 0 then return end
+    local given = 0
+    for i, o in ipairs(list) do
+        local q = o.units * total / sum
+        o.n, o.rest, o.i = math_floor(q + 1e-9), q - math_floor(q + 1e-9), i
+        given = given + o.n
     end
-    local u = FM.UnitsBasis and FM.UnitsBasis(key, n, not owned)
-    local crafted = u and (u.crafted + (recipe and u.uncovered or 0)) or 0
-    if crafted == 0 then
-        local paid, paidN = FM.BoughtUnit(key, n)
-        return { { kind = "cost", n = n, now = withNow and BuyNow(key, n) or nil, paid = paid,
-            paidN = paid and math.min(paidN, n) or nil } }
+    local order = {}
+    for i, o in ipairs(list) do order[i] = o end
+    table.sort(order, function(a, b)
+        if a.rest ~= b.rest then return a.rest > b.rest end
+        return a.i < b.i
+    end)
+    for i = 1, total - given do
+        if order[i] then order[i].n = order[i].n + 1 end
     end
-    local groups = { { kind = "crafted", n = crafted, now = withNow and recipe and CraftNow(recipe, crafted) or nil,
-        paid = u.known > 0 and u.knownTotal / u.known or nil, paidN = u.known, missing = u.missing } }
-    if u.bought > 0 then
-        groups[2] = { kind = "bought", n = u.bought, now = withNow and BuyNow(key, u.bought) or nil,
-            paid = u.boughtTotal / u.bought, paidN = u.bought }
-    end
-    return groups
 end
 
--- What the groups' units cost you where it is known: the units with a basis and their copper
-local function Basis(groups)
-    local known, total = 0, 0
-    for _, g in ipairs(groups or {}) do
-        if g.paid and (g.paidN or 0) > 0 then
-            local k = math.min(g.paidN, g.n)
-            known, total = known + k, total + k * g.paid
-        end
-    end
-    return known, total
-end
-
--- What your n units of an item cost you (FRV-134), the one basis of the item tooltip and of Picks for the units you
--- hold: your craft lines' material basis and your purchases, newest first (the groups above). Returns the units with
--- a known basis (at most n) and their copper; 0, 0 for a vendor item and for units no log covers
+-- What n units of an item you hold cost you (FRV-134, FRV-395), the basis of Picks' held units and of the Sell and
+-- Auctions tabs' Profit: your pool of the item (trade/Pool.lua) scaled to the n units. Returns the units of the n that
+-- cost gold, their copper, and the units known to have cost nothing (looted or the like); units beyond the pool are in
+-- neither. 0, 0, 0 while the pool has not started or holds none of the item. Until 1.104 a vendor item had none and
+-- looted units counted at their AH price of the moment they came
 function FM.PaidBasis(key, n)
     n = tonumber(n) or 0
-    if n <= 0 or not FM.ItemIDFromKey(key) then return 0, 0 end
-    if FM.VendorUnit and FM.VendorUnit(key, false) then return 0, 0 end
-    local known, total = Basis(Groups(key, n, true, false))
-    return math.min(known, n), total
+    if n <= 0 or not FM.ItemIDFromKey(key) then return 0, 0, 0 end
+    local p = FM.PoolActive and FM.PoolActive() and FM.PoolOf and FM.PoolOf(key)
+    if not p then return 0, 0, 0 end
+    local f = math.min(1, n / p.n)
+    return p.goldN * f, p.gold * f, p.freeN * f
 end
 
--- The tooltip section of an item, or nil:
---   n      units it is about: your sellable units, else one stack
---   owned  true when n are yours
---   vendor true for an item a vendor sells without limit: now = the vendor price (one line in the tooltip)
---   groups the units by how they came to you (Groups), each { kind, n, now, paid, paidN, missing }
---   min8 / min24  lowest price per unit for n units listed for 8h / 24h that nets what they cost you after the cut and
---          one lost deposit (FRV-134): (what you paid for the basisN units with a known basis + the latest AH price
---          (cheapest of others) x the rest + deposit) / 0.95 n. Units you do not hold, a vendor item and units without
---          a basis keep the AH price (before 1.42 every unit did: "Sell at least" always sat above the AH price)
---   basisN units of n that "Sell at least" counts at what you paid (0 = all at the AH price)
+-- The item tooltip's cost section of an item (FRV-396; ui/Tooltip.lua's FM.CostLines draws it), nil for an item that
+-- can never go to the AH (FM.NeverSellable):
+--   held, posted  your sellable units in bags and bank, your units on the AH (trade/Pool.lua's out book, FM.PoolPosted)
+--   n      units you have: held + posted (0: none); owned = n > 0 and your pool has started (until then the section is
+--          that of an item you do not have)
+--   origins  { { kind, n, units, cost, unit } }: where they came from in the order b bought, c crafted, v from a
+--          vendor, o from earlier, l looted; the pool's parts scaled to the held units plus the posted ones, n whole
+--          (largest remainder, adding up to the units the pool knows), unit = cost / units each; origins without a
+--          whole unit left out
+--   goldN, gold  the units that cost gold (every origin but looted) and their copper; basisN = goldN (Picks)
+--   costUnit   gold / goldN; vendorPays  what a vendor pays for one unit (FM.VendorPays, nil for nothing)
+--   floor, floorKind  "Sell at least" per unit, the bare floor: "cost" = costUnit / 0.95, "vendor" = vendorPays /
+--          0.95, the higher of the two; nil without either (looted units of an item no vendor buys). No deposit
+--   deposit8, deposit24  what a listing of the n units that does not sell costs per unit (FM.Deposit), nil unknown
+--   market   the item's AH price (FM.FreshUnitPrice)
+--   recipe, craft  the item has a recipe (FM.RecipeOf); the materials of one craft at today's prices per unit made
+--   vendor   what a vendor asks for one unit (one that sells it without limit)
+--   last     { unit, qty, t } your newest purchase of the last 30 days (an item you do not have only)
 function FM.CostInfo(key)
-    local id = FM.ItemIDFromKey(key)
-    if not id then return nil end
-    local stack = C_Item and C_Item.GetItemMaxStackSizeByID and C_Item.GetItemMaxStackSizeByID(id)
-    local _, sellable = FM.Owned(key)
-    local owned = (sellable or 0) > 0
-    local n = owned and sellable or (IsNumber(stack) and stack > 0 and stack or 1)
-    local info = { n = n, owned = owned, basisN = 0 }
-    local vendor = FM.VendorUnit and FM.VendorUnit(key, false)
-    local any = false
-    if vendor then
-        -- sold by a vendor: its price is the price
-        info.vendor = true
-        info.now = vendor
-        any = true
-    else
-        -- the units your purchases and crafts cover (only crafts for units you do not hold)
-        info.groups = Groups(key, n, owned, true)
-        for _, g in ipairs(info.groups) do
-            if g.now or g.paid or g.kind == "crafted" then any = true end
-        end
+    if not FM.ItemIDFromKey(key) then return nil end
+    if FM.NeverSellable and FM.NeverSellable(key) then return nil end
+    local info = { held = 0, posted = 0, n = 0, owned = false, origins = {}, goldN = 0, gold = 0, basisN = 0 }
+    if FM.PoolActive and FM.PoolActive() then
+        local _, sellable = FM.Owned(key)
+        info.held = (IsNumber(sellable) and sellable > 0) and sellable or 0
+        local posted = FM.PoolPosted and FM.PoolPosted(key)
+        info.posted = posted and math_floor(posted.n + 0.5) or 0
+        info.n = info.held + info.posted
+        info.owned = info.n > 0
     end
-    local f = FM.LatestRecord(key)
-    if not any and not f then return nil end
-    -- what your units cost you where the logs tell (FRV-134); the rest at the item's own latest AH price (cheapest of
-    -- others)
-    local known, total = 0, 0
-    if owned and info.groups then known, total = Basis(info.groups) end
-    known = math.min(known, n)
-    info.basisN = known
-    local ladder = FreshLadder(key)
-    local market = ladder and ladder[1][1] or (f and FM.Dec(f[2]))
-    if market and market > 0 then info.market = market end
-    local rest = n - known
-    if rest <= 0 or info.market then
-        for _, d in ipairs(DURATIONS) do
-            local deposit = FM.Deposit(key, n, d)
-            if deposit then
-                info["min" .. (d == 2 and 8 or 24)] = (total + (info.market or 0) * rest + deposit) / (n * (1 - AH_CUT))
+    if info.owned then
+        local sums = {}
+        local function Add(parts, f)
+            for _, part in ipairs(parts or {}) do
+                local kind = KNOWN_ORIGIN[part.kind] and part.kind or "o"
+                local s = sums[kind] or { kind = kind, units = 0, cost = 0 }
+                sums[kind] = s
+                s.units, s.cost = s.units + part.n * f, s.cost + part.cost * f
             end
         end
+        local p = info.held > 0 and FM.PoolOf and FM.PoolOf(key)
+        if p then Add(p.parts, info.held / p.n) end
+        local posted = info.posted > 0 and FM.PoolPosted(key)
+        if posted then Add(posted.parts, info.posted / posted.n) end
+        local list, known = {}, 0
+        for _, kind in ipairs(ORIGINS) do
+            local s = sums[kind]
+            if s and s.units >= EPS then
+                list[#list + 1] = s
+                known = known + s.units
+                if kind ~= "l" then info.goldN, info.gold = info.goldN + s.units, info.gold + s.cost end
+            end
+        end
+        WholeCounts(list, math_floor(known + 0.5))
+        for _, s in ipairs(list) do
+            s.unit = s.cost / s.units
+            if s.n >= 1 then info.origins[#info.origins + 1] = s end
+        end
+        info.basisN = info.goldN
+        if info.goldN >= EPS then info.costUnit = info.gold / info.goldN end
+        local pays = FM.VendorPays and FM.VendorPays(key)
+        if IsNumber(pays) and pays > 0 then info.vendorPays = pays end
+        local costFloor = info.costUnit and info.costUnit / (1 - AH_CUT)
+        local vendorFloor = info.vendorPays and info.vendorPays / (1 - AH_CUT)
+        if costFloor and (not vendorFloor or costFloor >= vendorFloor) then
+            info.floor, info.floorKind = costFloor, "cost"
+        elseif vendorFloor then
+            info.floor, info.floorKind = vendorFloor, "vendor"
+        end
+        for _, d in ipairs(DURATIONS) do
+            local deposit = FM.Deposit(key, info.n, d)
+            if deposit then info["deposit" .. (d == 2 and 8 or 24)] = deposit / info.n end
+        end
+    else
+        local unit, qty, t = FM.LastBought(key)
+        if unit then info.last = { unit = unit, qty = qty, t = t } end
     end
+    info.market = FM.FreshUnitPrice(key)
+    local recipe = FM.RecipeOf and FM.RecipeOf(key)
+    if recipe then
+        info.recipe = true
+        info.craft = CraftNow(recipe, 1)
+    end
+    info.vendor = FM.VendorUnit and FM.VendorUnit(key, false) or nil
     return info
 end

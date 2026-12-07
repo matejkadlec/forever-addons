@@ -1,7 +1,7 @@
 local _, FM = ...
 
--- Craft log: every craft you make with any profession and what its materials cost you at that moment, for the
--- item tooltip's "Material cost" (trade/Cost.lua). Recorded from the profession window, no combat log needed:
+-- Craft log: every craft you make with any profession and what its materials cost you at that moment, the cost of
+-- your crafted units in the item tooltip (trade/Cost.lua). Recorded from the profession window, no combat log needed:
 --   * C_TradeSkillUI.CraftRecipe (Create and Create All, also when another AddOn crafts through it) is hooked:
 --     the recipe's schematic gives the product and the materials per craft (ForeverArtisan's recipe of that spell
 --     when the schematic says nothing), and the counts of both (bags and every bank) are taken before the first cast
@@ -12,11 +12,12 @@ local _, FM = ...
 --     the next craft. A craft casts long on Forever (Dusky Boots 45 s, FRV-107): until 1.38.5 a batch ended after
 --     30 s, before such a craft took its reagents, and no line was written
 -- Cost basis of the materials (1.67, FRV-225): a craft takes its materials at your pool's average of that moment
--- (trade/Pool.lua, the moving average behind "you paid", FRV-88): units x average for the units the pool holds, the
--- units beyond it (no price was known when they came, or held where the pool does not look) at the rule for units
--- nobody recorded below. The pool is set against your bags right before (FM.PoolUpdate), so units collected a moment
--- ago count. A material's "you paid" and what a craft books for it are one number then, and so are the product's
--- "you paid" (it enters its pool at the line's copper) and the sum of its materials' averages. The line's format is
+-- (trade/Pool.lua, the moving average cost of the units you hold, FRV-88): units x average for the units the pool
+-- holds, the units beyond it (held where the pool does not look) at the rule for units nobody recorded below. The pool
+-- is set against your bags right before (FM.PoolUpdate), so units collected a moment ago count. A material's cost and
+-- what a craft books for it are one number then, and so are the product's cost (it enters its pool at the line's
+-- copper) and the sum of its materials' averages. Looted, skinned or gathered materials cost nothing (FRV-395: a unit
+-- costs the gold spent on it), so the pool's average holds them at 0 and no material is without a price. The line's format is
 -- unchanged, only where its copper comes from; R.craftsPoolAt is the time of the first such line of the bucket: the
 -- one-time repairs below, which replay the craft log from the purchase log's lots, leave every line from then on as
 -- it is (a pool cannot be replayed).
@@ -27,8 +28,8 @@ local _, FM = ...
 --     basis), less what your earlier crafts used of them (the same rule, replayed in time order with the units you
 --     held before each of those crafts); the lots left cover the units you hold, newest first
 --   * what they do not cover (skinned, looted, gathered, fished, from the mail, or older than the logs) counts as the
---     oldest: at the vendor price when a vendor sells it without limit, else at its AH price at the craft (the
---     cheapest of others, the price of the tooltip's Auction line); with neither the craft's basis is unknown
+--     oldest: at the vendor price when a vendor sells it without limit, else at no cost (FRV-395; until 1.104 at its AH
+--     price at the craft, and with neither price the craft's basis was unknown)
 --
 -- R.crafts { "t,key,units,crafts,char,spell,mats", ... }  newest last, a year, 5000 lines at most
 --   t = start of the batch, key = the product, units made, crafts done, char = FM.PlayerName(), spell = recipe ID
@@ -217,16 +218,15 @@ local function CraftLines(key)
 end
 
 -- A unit nobody recorded (looted, skinned, from the mail, older than the logs): a vendor's price when a vendor
--- sells it without limit, else its AH price now (the cheapest of others); nil = no price at all
+-- sells it without limit ("v"), else nothing (0, "l": looted or the like cost no gold, FRV-395; until 1.104 its AH
+-- price at that moment, and nil without one)
 local function UnrecordedUnit(key)
     local vendor = FM.VendorUnit and FM.VendorUnit(key, false)
     if vendor then return vendor, "v" end
-    local ah = FM.FreshUnitPrice and FM.FreshUnitPrice(key)
-    if ah then return ah, "f" end
-    return nil, "x"
+    return 0, "l"
 end
 
-FM.UnrecordedUnit = UnrecordedUnit -- trade/Pool.lua: what a unit nobody recorded enters your pool at (FRV-88)
+FM.UnrecordedUnit = UnrecordedUnit -- trade/Pool.lua: what a unit nobody recorded enters your pool at (FRV-88, FRV-395)
 
 -- The units of an item you hold, oldest first: { { qty, unit|nil, src }, ... } covering `held` units.
 -- The lots the logs still hold cover them newest first; what they leave is the oldest, at UnrecordedUnit.
@@ -258,41 +258,6 @@ local function Take(lots, n)
     end
     if left > 0 then return nil end
     return total
-end
-
--- How your n units of an item came to you: the lots the logs still hold cover them newest first (the ones you
--- most likely still hold), the way FM.BoughtUnit walks purchases; craftsOnly = crafted lots only.
--- { bought, boughtTotal, crafted = units your craft lines cover, known = of those with a known basis,
---   knownTotal, missing = { material keys without a price }, uncovered = units no line covers }
-function FM.UnitsBasis(key, n, craftsOnly)
-    local u = { bought = 0, boughtTotal = 0, crafted = 0, known = 0, knownTotal = 0, uncovered = n }
-    local left = n
-    for _, a in ipairs(Acquisitions(key)) do
-        if left <= 0 then break end
-        if not (craftsOnly and a.src ~= "c") then
-            local take = math_min(a.qty, left)
-            left = left - take
-            if a.src == "b" then
-                u.bought = u.bought + take
-                u.boughtTotal = u.boughtTotal + take * a.unit
-            else
-                u.crafted = u.crafted + take
-                if a.unit then
-                    u.known = u.known + take
-                    u.knownTotal = u.knownTotal + take * a.unit
-                else
-                    u.missing = u.missing or {}
-                    for _, mk in ipairs(a.craft.missing or {}) do
-                        local seen = false
-                        for _, m in ipairs(u.missing) do seen = seen or m == mk end
-                        if not seen then u.missing[#u.missing + 1] = mk end
-                    end
-                end
-            end
-        end
-    end
-    u.uncovered = left
-    return u
 end
 
 -- Units of an item the logged-in character crafted in batches started at or after `since` (time()): what a Picks plan
@@ -568,8 +533,8 @@ local function FromSources(spell)
 end
 
 -- What `used` units of a batch's material cost (FRV-225): from your pool as it was at the batch's start, its units
--- at its average, the units beyond it at the price of a unit nobody recorded (nil without one); without a pool
--- (m.lots) the oldest units of the logs' lots
+-- at its average (looted units at 0, FRV-395), the units beyond it at the price of a unit nobody recorded; without a
+-- pool (m.lots) the oldest units of the logs' lots (nil when a crafted lot among them has no basis)
 local function MatCost(m, used)
     if not m.pool then return Take(m.lots, used) end
     local pooled = math_min(used, m.pool.n)
