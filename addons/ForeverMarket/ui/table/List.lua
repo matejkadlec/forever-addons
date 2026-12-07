@@ -283,8 +283,8 @@ local function FillRow(button, e)
                 -- a flip pick found gone (FRV-214), a Flip row with old prices (FRV-135): its numbers grey
                 if ok and (row.gone or (tab.id == "flips" and FM.FlipStale(row))) then text = GREY .. tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") .. "|r" end
                 cell:SetText(ok and text or (RED .. "err|r"))
-                -- an amount that can be set is an input in place of the text (FRV-154)
-                if col.edit and row.amountEdit then
+                -- an amount that can be set is an input in place of the text (FRV-154); a frozen plan's is text (FRV-404)
+                if col.edit and row.amountEdit and not row.frozen then
                     cell:Hide()
                     amountRow = row
                 end

@@ -511,14 +511,16 @@ H.test("menu: an ignored item's Add item to Picks is greyed with why; a Vendor f
     H.eq(entry["Snipe this item..."].enabled, true, "an AH flip: Snipe this item...")
 end)
 
-H.test("menu: a pick has Add plan to sniper (green), Reset amount and Show price history; empty groups leave no divider", function()
+H.test("menu: a pick has Freeze plan, Add plan to sniper, Reset amount and Show price history; empty groups leave no divider", function()
     local FM, env = MenuSetup()
     FM.TableSelectTab("picks")
     FM.TrackTarget = function() return nil end
     local pick = FM.trade.picks[1]
-    local labels, entry = MenuOf(FM, env, pick)
-    H.eq(table.concat(labels, " | "), "title " .. FM.GetName(pick.key) .. " | Add plan to sniper | Watch item price... | --- | "
+    local labels, entry, items = MenuOf(FM, env, pick)
+    H.eq(table.concat(labels, " | "), "title " .. FM.GetName(pick.key) .. " | Freeze plan | Add plan to sniper | Watch item price... | --- | "
         .. "Favorize this item | Ignore this item | --- | Reset amount | Show price history", "the groups")
+    -- FRV-405: exactly "Add plan to sniper", white (no color code) and clickable
+    H.same({ items[3].label, entry["Add plan to sniper"].enabled }, { "Add plan to sniper", true }, "white, enabled")
     H.eq(entry["Add item to Picks..."], nil, "no Add item to Picks on Picks")
     -- a pick you added: Edit pick... reopens its dialog
     FM.AddSetPick(pick.key, "craft", 2, { ["900"] = 10 * G }, 0)
@@ -536,4 +538,84 @@ H.test("menu: a pick has Add plan to sniper (green), Reset amount and Show price
     labels = MenuOf(FM, env, { key = "999" })
     H.eq(table.concat(labels, " | "), "title " .. FM.GetName("999") .. " | Favorize this item | Ignore this item | --- | Show price history",
         "no empty group's divider")
+end)
+
+H.test("menu: Add plan to sniper keeps its label, greyed with why: sniper off, nothing at the AH, already added (FRV-405)", function()
+    local FM, env = MenuSetup()
+    FM.TableSelectTab("picks")
+    local pick = FM.trade.picks[1]
+    local function Entry()
+        local labels, entry = MenuOf(FM, env, pick)
+        for _, label in ipairs(labels) do
+            H.eq(Has(label, "Add plan to sniper:"), false, "never a suffix: " .. label)
+        end
+        return entry["Add plan to sniper"]
+    end
+    -- the sniper disabled (FRV-253)
+    FM.SetPartEnabled("sniper", false)
+    local e = Entry()
+    H.same({ e.enabled, TooltipOf(env, e) }, { false, "The sniper is disabled / Turn it on in the settings: /fm options." }, "sniper off")
+    FM.SetPartEnabled("sniper", true)
+    -- its plan buys nothing at the AH
+    local buys = pick.buys
+    pick.buys = {}
+    e = Entry()
+    H.same({ e.enabled, Has(TooltipOf(env, e), "Nothing to buy at the AH") }, { false, true }, "nothing at the AH")
+    -- every purchase bought since the plan
+    pick.buys = buys
+    FM.PickBuysLeft = function(p)
+        local left = {}
+        for i, b in ipairs(p.buys) do left[i] = { key = b.key, ah = 0, top = b.top } end
+        return left
+    end
+    e = Entry()
+    H.same({ e.enabled, Has(TooltipOf(env, e), "Nothing left to buy") }, { false, true }, "all bought")
+    FM.PickBuysLeft = nil
+    -- every purchase in the sniper already for this pick of this plan, at its prices (FRV-143)
+    local at = FM.trade.pickAt
+    FM.SnipeTrace = function() return { { mine = true, pick = pick.key, at = at } } end
+    FM.IsSniped = function() return true end
+    FM.SnipeSaved = function(key)
+        for _, b in ipairs(pick.buys) do
+            if b.key == key then return { p = b.top } end
+        end
+    end
+    e = Entry()
+    H.same({ e.enabled, Has(TooltipOf(env, e), "Already added to the sniper") }, { false, true }, "already added")
+    -- at another price the click sets this plan's: clickable
+    FM.SnipeSaved = function() return { p = 1 } end
+    H.eq(Entry().enabled, true, "repriced: enabled")
+end)
+
+H.test("menu: Freeze plan, then Unfreeze plan on the frozen pick, its edits greyed until then (FRV-404)", function()
+    local FM, env = MenuSetup()
+    FM.TableSelectTab("picks")
+    FM.TrackTarget = function() return nil end
+    local pick = FM.trade.picks[1]
+    local _, entry = MenuOf(FM, env, pick)
+    H.eq(Has(TooltipOf(env, entry["Freeze plan"]), "Keeps this pick exactly as shown"), true, "its tooltip")
+    entry["Freeze plan"].fn()
+    H.eq(pick.frozen, true, "frozen")
+    local labels, items
+    labels, entry, items = MenuOf(FM, env, pick)
+    H.eq(items[2].label, "Unfreeze plan", "the first entry: " .. table.concat(labels, " | "))
+    H.same({ entry["Reset amount"].enabled, Has(TooltipOf(env, entry["Reset amount"]), "Unfreeze the plan first") }, { false, true },
+        "Reset amount greyed: unfreeze first")
+    entry["Unfreeze plan"].fn()
+    H.eq(pick.frozen, nil, "unfrozen")
+    -- a pick out of scope cannot be frozen
+    pick.extra = true
+    _, entry = MenuOf(FM, env, pick)
+    H.same({ entry["Freeze plan"].enabled, Has(TooltipOf(env, entry["Freeze plan"]), "Only a pick in the plan") }, { false, true },
+        "out of scope: greyed")
+    pick.extra = nil
+    -- another tab: Add item to Picks... of a frozen item is greyed
+    FM.FreezePick(pick.key)
+    FM.TableSelectTab("latest")
+    local row
+    for _, r in ipairs(FM.trade.crafts) do
+        if r.key == pick.key then row = r end
+    end
+    _, entry, items = MenuOf(FM, env, row)
+    H.same({ entry["Add item to Picks..."].enabled, Has(items[2].label, FM.COLOR.GREEN) }, { false, false }, "greyed, not green")
 end)

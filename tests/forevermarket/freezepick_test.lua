@@ -1,0 +1,450 @@
+-- ForeverMarket trade/Picks.lua, trade/Calc.lua, ui/table/*.lua: "Freeze plan" on a Picks row (FRV-404).
+-- Rules (the maintainer's ticket, 2026-12-07):
+--   * the row menu's first entry of a pick in the plan: it freezes that one pick exactly as shown (amount, Invest,
+--     Expected, steps); all other picks keep updating with Auto-refresh and Refresh; on a frozen pick the entry reads
+--     "Unfreeze plan" and gives it back to the plan
+--   * independent of "Keep edits"; it stays across new plans and a reload (saved per character)
+--   * a frozen plan still counts against the budget: the gold it still needs (its Invest less what was bought for it
+--     since its plan), the AH units it still buys and your units it uses are its own, the other picks are chosen for
+--     what is left; its item is no choice of the plan's
+--   * its row says so (the steps line starts with "Frozen:"), its tooltip has "Frozen: this plan no longer updates"
+--   * Reset amount, Edit pick..., Remove from Picks, Hide this pick and its Amount wait until you unfreeze it
+--   * a frozen plan the AH can no longer serve (fewer units listed at its "up to" price than it still buys) stays frozen
+--     with a red note, as an edited pick the market cannot give its number keeps a red note; Unfreeze plans it anew
+--   * the purchases since its plan count for it first (its plan is older), the new plan's picks get the rest
+-- What the window looks like is the in-game test's job.
+
+local H = require("harness")
+local F = require("fixtures")
+
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua",
+    "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE }
+local B = F.Base36
+local NOW_MINUTES = 400000
+local G = 10000 -- copper in 1g
+
+-- A field of a plan log line (R.plans): its marks are the 10th
+local function PlanField(line, i)
+    local fields = {}
+    for field in (line .. ","):gmatch("([^,]*),") do fields[#fields + 1] = field end
+    return fields[i]
+end
+
+-- Four records, 6 hours apart, each with so many units bought in its interval (as setpicks_test.lua)
+local function Records(perInterval)
+    local list = {}
+    for i = 3, 0, -1 do
+        local f = {}
+        for k = 1, 22 do f[k] = "" end
+        f[1] = "r" .. B(NOW_MINUTES - i * 360)
+        f[2], f[3] = B(10000), B(50)
+        f[9] = B(360)
+        f[10], f[11] = B(perInterval), B(3)
+        f[22] = B(perInterval)
+        list[#list + 1] = table.concat(f, ",")
+    end
+    return table.concat(list, ";")
+end
+
+-- A learned craft of one material at 10g (item 900 from the AH), sold at `sell`
+local function Craft(key, sell)
+    return { key = key, craft = { makes = 1, prof = "lw", recipe = "Recipe " .. key, profName = "Leatherworking" },
+        learned = true, sell = sell, usual = sell, cost = 10 * G, profit = sell * 0.95 - 10 * G, qty = 50, own = 0,
+        sold12 = 200, parts = { { key = "900", n = 1, unit = 10 * G, src = "ah" } } }
+end
+
+-- X, Y and Z: crafts at 10g a unit, X the best, then Y, then Z
+local function Rows()
+    return { crafts = { Craft("201", 16 * G), Craft("202", 155000), Craft("203", 15 * G) } }
+end
+
+-- Budget 70g (set by hand, your gold 100g), Picks 3, the plan held (Auto-refresh off, the default)
+local function Setup()
+    local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
+    FM.InitializeSavedData()
+    FM.GetSettings().tablePicksDynamic = false
+    FM.GetSettings().tablePicksFormula = "ppg"
+    env.clock = FM.EPOCH + NOW_MINUTES * 60
+    env.GetMoney = function() return 100 * G end
+    FM.Owned = function() return 0, 0, 0 end
+    FM.VendorUnit = function() return nil end
+    FM.IsExcluded = function() return false end
+    FM.SuffixUnknown = function() return false end
+    local r = FM.R()
+    for _, key in ipairs({ "201", "202", "203" }) do r.items[key] = { d = Records(27) } end
+    local s = FM.GetSettings()
+    s.tableInvestManual, s.tableInvestPctOn, s.tableInvestAmount, s.tableInvestPicks = true, false, 70 * G, 3
+    return FM, env, r
+end
+
+-- The view of the latest scan: so many units of the material (100,000 by default) at 10g, the products at their price
+local function View(units)
+    return { Get = function(key)
+        if key == "900" then return { ladder = { { 10 * G, units or 100000 } }, qty = units or 100000, own = 0 } end
+        return { ladder = { { 16 * G, 50 } }, qty = 50, own = 0 }
+    end }
+end
+
+-- A new plan (Refresh, or an automatic one with what it carries over) with the set and frozen picks a new plan keeps,
+-- shown in the table
+local function NewPlan(FM, env, out, units, carry)
+    local ctx = { view = View(units), sources = { profs = {} }, now = env.clock, nowMinutes = NOW_MINUTES,
+        set = FM.KeptSetPicks(), frozen = FM.KeptFrozenPicks(), carry = carry }
+    local done = false
+    FM.ComputePicks(out, ctx, function() done = true end)
+    env.FlushTimers()
+    H.eq(done, true, "the pass finished")
+    FM.DropFailedSetPicks(out)
+    FM.trade = out
+    out.t, out.pickAt, out.pickT = env.clock, env.clock, env.clock
+    FM.R().last = { t = env.clock, fp = {} }
+    FM.sources = ctx.sources
+    if not FM.replanWrapped then
+        local replan = FM.ReplanPicks
+        FM.ReplanPicks = function(edited, view, extra) return replan(edited, view or View(), extra) end
+        FM.replanWrapped = true
+    end
+    return out
+end
+
+local function PickOf(out, key)
+    for _, p in ipairs(out.picks) do
+        if p.key == key then return p end
+    end
+    return nil
+end
+
+-- The plan as "key amount" in its order, the picks out of scope with an x, a frozen one with an f
+local function Shape(out)
+    local parts = {}
+    for _, p in ipairs(out.picks) do
+        parts[#parts + 1] = (p.extra and "x" or "") .. (p.frozen and "f" or "") .. p.key .. " " .. tostring(p.amount)
+    end
+    return table.concat(parts, ", ")
+end
+
+local function Plain(text)
+    return (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+end
+
+local function Has(text, part)
+    return type(text) == "string" and text:find(part, 1, true) ~= nil
+end
+
+-- What the table shows of a pick: amount, Invest, Expected and its steps without the frozen mark (after it the steps
+-- start in lower case, as after "On Bankalt: ")
+local function Shown(FM, p)
+    return { p.amount, p.invest, p.expected, (Plain(FM.PickStepsText(p)):gsub("^Frozen: ", ""):lower()) }
+end
+
+H.test("freeze: the pick stays exactly as shown while a new plan changes the others, in its place", function()
+    local FM, env = Setup()
+    local out = NewPlan(FM, env, Rows())
+    H.eq(Shape(out), "201 2, 202 2, 203 3", "the plan: X 2, Y 2, Z 3")
+    local before = Shown(FM, PickOf(out, "202"))
+    H.same({ FM.FreezePick("202") }, { true }, "Y frozen")
+    H.same({ FM.FrozenPickEntry("202").pos, PickOf(out, "202").frozen }, { 2, true }, "saved in its place, marked")
+    H.eq(Shape(out), "201 2, f202 2, 203 3", "nothing planned again: the plan shown stays")
+    H.eq(Has(env.printed[#env.printed], "plan frozen"), true, tostring(env.printed[#env.printed]))
+    -- a smaller budget and a new plan: Y keeps its 2 (20g), X and Z share the 30g left
+    FM.GetSettings().tableInvestAmount = 50 * G
+    env.clock = env.clock + 600
+    out = NewPlan(FM, env, Rows())
+    H.eq(Shape(out), "201 1, f202 2, 203 2", "Y frozen in its place, the others planned for what is left")
+    local y = PickOf(out, "202")
+    H.same(Shown(FM, y), before, "its amount, Invest, Expected and steps as shown when frozen")
+    H.eq(Has(FM.PickStepsText(y), FM.COLOR.BLUE .. "Frozen:|r "), true, "its steps line starts with Frozen: in light blue")
+    H.eq(out.pickNeed, 50 * G, "within the 50g: it counts against the budget")
+    -- one pick per item: the plan's own picks never choose it
+    local n = 0
+    for _, p in ipairs(out.picks) do
+        if p.key == "202" then n = n + 1 end
+    end
+    H.eq(n, 1, "one pick of Y")
+end)
+
+H.test("freeze: it stays across a reload and with Keep edits off; its saved copy holds no row", function()
+    local FM, env, r = Setup()
+    local out = NewPlan(FM, env, Rows())
+    FM.FreezePick("203")
+    local saved = r.frozenPicks[FM.PlayerName()]["203"]
+    H.same({ type(saved.pick), saved.pick.row, saved.pick.key, saved.pos }, { "table", nil, "203", 3 }, "a plain copy, no row")
+    FM.GetSettings().tablePicksLockManual = false
+    FM.trade = nil -- a reload: the table starts again from the saved data
+    out = NewPlan(FM, env, Rows())
+    H.eq(Shape(out), "201 2, 202 2, f203 3", "Z frozen at place 3")
+    H.eq(PickOf(out, "203").row ~= nil, true, "its row from the new pass (the tooltip's market sections)")
+end)
+
+H.test("freeze: Unfreeze gives it back to the plan; with Auto-refresh on a new plan is made at once", function()
+    local FM, env = Setup()
+    local out = NewPlan(FM, env, Rows())
+    FM.FreezePick("202")
+    H.same({ FM.FreezePick("202") }, { false, "its plan is frozen already" }, "twice: refused")
+    H.same({ FM.UnfreezePick("202") }, { true }, "unfrozen")
+    H.same({ FM.FrozenPickEntry("202"), PickOf(out, "202").frozen }, { nil, nil }, "the entry and the mark gone")
+    H.eq(Has(env.printed[#env.printed], "plan unfrozen"), true, tostring(env.printed[#env.printed]))
+    out = NewPlan(FM, env, Rows())
+    H.eq(Shape(out), "201 2, 202 2, 203 3", "the plan's own pick again")
+    H.same({ FM.UnfreezePick("202") }, { false, "its plan is not frozen" }, "not frozen: refused")
+    -- Auto-refresh on: the plan is made again right away
+    FM.FreezePick("202")
+    FM.GetSettings().tablePicksLock = false
+    local computed = 0
+    FM.ComputeTrade = function() computed = computed + 1 end
+    FM.UnfreezePick("202")
+    H.eq(computed, 1, "a new plan")
+end)
+
+H.test("freeze: only a pick in the plan, not one out of scope", function()
+    local FM, env = Setup()
+    local out = NewPlan(FM, env, Rows())
+    -- X set to 7 takes the 70g: Y and Z go out of scope (setpicks_test.lua)
+    FM.SetPickAmount("201", 7)
+    env.FlushTimers()
+    local extra
+    for _, p in ipairs(out.picks) do
+        if p.extra then extra = extra or p end
+    end
+    H.eq(extra ~= nil, true, "a pick out of scope: " .. Shape(out))
+    H.same({ FM.FreezePick(extra.key) }, { false, "only a pick in the plan can be frozen" }, "refused")
+    H.same({ FM.FreezePick("999") }, { false, "it is not in the plan shown" }, "no such pick")
+end)
+
+H.test("freeze: its gold is what it still needs, the purchases since its plan count for it first", function()
+    local FM, env = Setup()
+    local out = NewPlan(FM, env, Rows())
+    local planY = env.clock
+    FM.FreezePick("202") -- Y: 2 of the material, 20g
+    -- one unit of the material bought for it after its plan, then a new plan
+    local boughtAt, bought = planY + 60, 1
+    FM.BoughtSince = function(key, since) return (key == "900" and since <= boughtAt) and bought or 0 end
+    env.clock = planY + 600
+    out = NewPlan(FM, env, Rows())
+    local y, x = PickOf(out, "202"), PickOf(out, "201")
+    H.same({ y.frozenNeed, y.invest }, { 10 * G, 20 * G }, "10g still to spend of its 20g")
+    H.eq(Has(Plain(FM.PickStepsText(y)), "buy 1 more"), true, "its buy step counts the purchase: " .. Plain(FM.PickStepsText(y)))
+    H.eq(FM.PickBuysLeft(x)[1].ah, x.buys[1].ah, "the purchase was before the new plan: none of it is X's")
+    H.eq(out.pickNeed, 10 * G + x.invest + PickOf(out, "203").invest, "the plan needs what Y still needs and the others")
+    -- 3 bought after the new plan: Y takes the 1 it still buys (its plan is older), X the 2 left
+    boughtAt, bought = env.clock + 60, 4
+    H.same({ FM.PickBuysLeft(y)[1].ah, FM.PickBuysLeft(x)[1].ah }, { 0, x.buys[1].ah - 2 }, "Y bought out, X 2 more")
+end)
+
+H.test("freeze: one the AH can no longer serve keeps its plan, with a red note in its steps and tooltip", function()
+    local FM, env = Setup()
+    local out = NewPlan(FM, env, Rows())
+    FM.FreezePick("202")
+    -- only 1 unit of the material is listed now: Y buys 2
+    out = NewPlan(FM, env, Rows(), 1)
+    local y = PickOf(out, "202")
+    H.same({ y.frozen, y.amount }, { true, 2 }, "still frozen at its 2")
+    H.same(y.frozenShort, { { key = "900", left = 2, listed = 1, top = 10 * G } }, "1 of the 2 listed")
+    local steps = FM.PickStepsText(y)
+    H.eq(Has(steps, "|cFFFF5555 (only 1 of 2 listed at its price)|r"), true, "the red note behind its buy step: " .. steps)
+    H.eq(Has(FM.FrozenShortText(y, true)[1], "The AH lists only 1 of the 2"), true, FM.FrozenShortText(y, true)[1])
+end)
+
+H.test("freeze: its edits wait until you unfreeze it, Ignore ends it", function()
+    local FM, env = Setup()
+    local out = NewPlan(FM, env, Rows())
+    FM.FreezePick("202")
+    local y = PickOf(out, "202")
+    local why = "its plan is frozen, unfreeze it first"
+    H.same({ FM.SetPickAmount("202", 5) }, { false, why }, "its Amount")
+    H.same({ FM.SetPickAmount("202", nil) }, { false, why }, "Reset amount")
+    H.same({ FM.RemoveSetPick("202") }, { false, why }, "Remove from Picks")
+    H.same({ FM.AddSetPick("202", "craft", 3) }, { false, why }, "Add item to Picks... / Edit pick...")
+    H.eq(FM.AmountAsked(y, "5"), nil, "the Amount takes no number")
+    -- a number you set before it was frozen applies again once you unfreeze it, not while it is frozen
+    FM.SaveSetPick("202", { n = 5, from = "craft", pos = 2, since = env.clock, at = env.clock })
+    out = NewPlan(FM, env, Rows())
+    H.same({ PickOf(out, "202").frozen, PickOf(out, "202").amount }, { true, 2 }, "frozen: its 2, not your 5")
+    -- Ignore ends it
+    FM.IsExcluded = function(key) return key == "202" end
+    out = NewPlan(FM, env, Rows())
+    H.same({ FM.FrozenPickEntry("202"), PickOf(out, "202") }, { nil, nil }, "ignored: gone")
+end)
+
+H.test("freeze: the plan log marks it e and the picks planned around it r", function()
+    local FM, env, r = Setup()
+    NewPlan(FM, env, Rows())
+    FM.FreezePick("202")
+    FM.GetSettings().tableInvestAmount = 50 * G
+    NewPlan(FM, env, Rows())
+    local marks = {}
+    for i = #r.plans - 2, #r.plans do marks[#marks + 1] = PlanField(r.plans[i], 10) end
+    H.same(marks, { "r", "e", "r" }, "Y yours, X and Z planned around it")
+end)
+
+H.test("freeze: its status reads the price of a scan newer than the one it was frozen with", function()
+    local FM, env = Setup()
+    local out = NewPlan(FM, env, Rows())
+    FM.FreezePick("201")
+    local x = PickOf(out, "201")
+    local seen
+    local status = FM.PickStatus
+    FM.PickStatus = function(p, sellNow, rule)
+        seen = sellNow
+        return status(p, sellNow, rule)
+    end
+    FM.TablePickStatus(x)
+    H.eq(seen, nil, "the scan it was frozen with: its own numbers")
+    -- a newer scan with a new plan (its pickT the new scan's): X lists at 9g now
+    FM.trade = { t = out.t + 600, pickT = out.t + 600, picks = out.picks, pickProfit = out.pickProfit,
+        crafts = { Craft("201", 9 * G), Craft("202", 155000), Craft("203", 15 * G) } }
+    H.eq(FM.TablePickStatus(x), "loss", "9g: not profitable as of now")
+    H.eq(seen, 9 * G, "read at the newer scan's price")
+end)
+
+H.test("freeze: a frozen flip counts what you bought of it since its scan, so it is not short once bought", function()
+    local FM, env = Setup()
+    -- a flip pick as a plan shows it: 5 units of item 300 up to 60s, from a scan a minute ago
+    local flip = { key = "300", kind = "flip", frozen = true, seenAt = env.clock - 60, invest = 5 * 6000,
+        buys = { { key = "300", ah = 5, top = 6000 } }, purchases = { { key = "300", ah = 5, top = 6000, vendor = 0 } } }
+    local bought = 0
+    FM.BoughtSince = function(key, since) return (key == "300" and since <= env.clock) and bought or 0 end
+    H.eq(FM.PickBuysLeft(flip)[1].ah, 5, "nothing bought yet: 5")
+    bought = 5
+    H.eq(FM.PickBuysLeft(flip)[1].ah, 0, "bought: none left")
+    FM.FrozenNeeds({ flip })
+    H.same({ flip.frozenNeed, flip.frozenLeft[1].ah }, { 0, 0 }, "its gold spent, nothing left to buy")
+    -- not frozen: a flip of the plan shown has no progress, as before
+    flip.frozen = nil
+    H.eq(FM.PickBuysLeft(flip)[1].ah, 5, "the plan's flip keeps its units")
+end)
+
+-- Purchases of the material (item 900) at times: FM.BoughtSince over them
+local function Buys(FM, list)
+    FM.BoughtSince = function(key, since)
+        local n = 0
+        for _, b in ipairs(list) do
+            if key == "900" and b[1] >= since then n = n + b[2] end
+        end
+        return n
+    end
+end
+
+H.test("freeze: the purchases its plan gave the picks stay theirs when you freeze one (review round 1 of PR 164)", function()
+    local FM, env = Setup()
+    local t0 = env.clock
+    local out = NewPlan(FM, env, Rows())
+    local x, y = PickOf(out, "201"), PickOf(out, "202")
+    -- 2 bought after the plan: X's, pick #1 (both buy 2)
+    local buys = { { t0 + 60, 2 } }
+    Buys(FM, buys)
+    local xSteps, ySteps = Plain(FM.PickStepsText(x)), Plain(FM.PickStepsText(y))
+    H.same({ FM.PickBuysLeft(x)[1].ah, FM.PickBuysLeft(y)[1].ah }, { 0, 2 }, "X bought out, Y buys its 2")
+    env.clock = t0 + 120
+    FM.FreezePick("202")
+    H.same({ FM.PickBuysLeft(x)[1].ah, FM.PickBuysLeft(y)[1].ah }, { 0, 2 }, "frozen: still X's, Y buys its 2")
+    H.same({ Plain(FM.PickStepsText(x)), (Plain(FM.PickStepsText(y)):gsub("^Frozen: ", ""):lower()) }, { xSteps, ySteps:lower() },
+        "both steps lines as before")
+    H.same(FM.FrozenPickEntry("202").pick.frozenBought, { ["900"] = 0 }, "saved: none of them was Y's")
+    -- a new plan: Y still buys its 2 (20g); 1 bought since the freeze is Y's first
+    env.clock = t0 + 600
+    out = NewPlan(FM, env, Rows())
+    y = PickOf(out, "202")
+    H.same({ y.frozenNeed, FM.PickBuysLeft(y)[1].ah }, { 20 * G, 2 }, "its 20g and 2 units still")
+    buys[2] = { t0 + 700, 1 }
+    H.eq(FM.PickBuysLeft(y)[1].ah, 1, "a purchase since: Y's first")
+end)
+
+H.test("freeze: a frozen craft holds back none of your units once its crafts are made (review round 1 of PR 164)", function()
+    local FM, env = Setup()
+    local held = 4
+    FM.Owned = function(key) if key == "900" then return held, held, held, held end return 0, 0, 0, 0 end
+    local out = NewPlan(FM, env, Rows())
+    local x = PickOf(out, "201")
+    local xUses = x.took.stock["900"] or 0
+    H.eq(xUses > 0, true, "X uses your units: " .. Shape(out))
+    FM.FreezePick("201")
+    -- X's crafts made: its units used up, the rest of yours there for the others
+    local crafted = x.target
+    FM.CraftedSince = function(key) return key == "201" and crafted or 0 end
+    held = held - xUses
+    env.clock = env.clock + 600
+    out = NewPlan(FM, env, Rows())
+    x = PickOf(out, "201")
+    local others = 0
+    for _, p in ipairs(out.picks) do
+        if p.key ~= "201" and p.took then others = others + (p.took.stock["900"] or 0) end
+    end
+    H.same({ x.frozen, x.frozenNeed, others }, { true, 0, held }, "X frozen, needs nothing, the others use your " .. held)
+    -- half made (X makes 6 of 4 of your units and 2 it buys): the 3 crafts left need 3, the 2 it buys and 1 of yours
+    H.same({ x.target, xUses, x.buys[1].ah }, { 6, 4, 2 }, "X as planned")
+    crafted, held = 3, 2
+    out = NewPlan(FM, env, Rows())
+    x = PickOf(out, "201")
+    others = 0
+    for _, p in ipairs(out.picks) do
+        if p.key ~= "201" and p.took then others = others + (p.took.stock["900"] or 0) end
+    end
+    H.same({ x.frozenNeed, others }, { 20 * G, 1 }, "it still buys its 2 (20g), the others use 1 of your 2")
+end)
+
+H.test("freeze: a plan made again after an edit holds back none of the units bought after its moment", function()
+    local FM, env = Setup()
+    local held = 2
+    FM.Owned = function(key) if key == "900" then return held, held, held, held end return 0, 0, 0, 0 end
+    local t0 = env.clock
+    local out = NewPlan(FM, env, Rows())
+    local function Stock()
+        local n = 0
+        for _, p in ipairs(out.picks) do
+            if not p.frozen and p.took then n = n + (p.took.stock["900"] or 0) end
+        end
+        return n
+    end
+    FM.FreezePick("203")
+    local before = Stock()
+    -- 1 bought for Z after its plan (and its freeze): you hold 3 now, the plan's read had 2
+    Buys(FM, { { t0 + 60, 1 } })
+    held = 3
+    env.clock = t0 + 120
+    FM.SetPickAmount("202", 1)
+    env.FlushTimers()
+    out = FM.trade
+    local z = PickOf(out, "203")
+    H.same({ z.frozen, Stock() }, { true, before }, "the others keep your 2 units: " .. Shape(out))
+    H.eq(z.frozenNeed, z.invest, "as of the plan's moment it still buys all: the purchase is its progress")
+    H.eq(FM.PickBuysLeft(z)[1].ah, z.buys[1].ah - 1, "its steps count the purchase")
+end)
+
+H.test("freeze: after Unfreeze in a plan held, a purchase counts once (review round 1 of PR 164)", function()
+    local FM, env = Setup()
+    local t0 = env.clock
+    NewPlan(FM, env, Rows())
+    FM.FreezePick("202")
+    env.clock = t0 + 600
+    local out = NewPlan(FM, env, Rows())
+    FM.UnfreezePick("202") -- the plan held: no new plan
+    local y, x = PickOf(out, "202"), PickOf(out, "201")
+    H.same({ y.frozen, y.planAt ~= x.planAt }, { nil, true }, "Y back with its older plan time")
+    Buys(FM, { { t0 + 660, 2 } })
+    H.same({ FM.PickBuysLeft(y)[1].ah, FM.PickBuysLeft(x)[1].ah }, { 0, x.buys[1].ah }, "Y's (its plan is older), not X's too")
+end)
+
+H.test("freeze: a carried craft holds back all this plan's crafts need, its crafts before the plan aside (review round 2 of PR 164)", function()
+    for _, own in ipairs({ 6, 0 }) do
+        local FM, env = Setup()
+        FM.Owned = function(key) if key == "900" then return own, own, own, own end return 0, 0, 0, 0 end
+        -- X carried from an older plan: target 12, 6 of them crafted before this plan
+        FM.CraftedSince = function(key) return key == "201" and 6 or 0 end
+        local out = NewPlan(FM, env, Rows(), nil, { ["201"] = { target = 12, since = env.clock - 3600, held = 0 } })
+        local x = PickOf(out, "201")
+        H.same({ x.target, x.base, x.made >= 1 }, { 12, 6, true }, own .. " held: X makes of the 6 left what this plan gives it")
+        local uses, buys = x.took.stock["900"] or 0, (x.buys or {})[1] and x.buys[1].ah or 0
+        H.eq(uses + buys, x.made, "its crafts' material")
+        FM.FreezePick("201")
+        env.clock = env.clock + 600
+        out = NewPlan(FM, env, Rows())
+        x = PickOf(out, "201")
+        local others = 0
+        for _, p in ipairs(out.picks) do
+            if p.key ~= "201" and p.took then others = others + (p.took.stock["900"] or 0) end
+        end
+        H.same({ x.frozen, x.frozenNeed, others }, { true, buys * 10 * G, own - uses },
+            own .. " held: it keeps all of yours it uses and needs its whole " .. buys .. " units' gold")
+    end
+end)

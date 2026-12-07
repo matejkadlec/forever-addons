@@ -1098,11 +1098,18 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     **Add item to Picks...** in green (1.104, FRV-381, see Add item to Picks; greyed out with the tooltip "ignored:
     Items > Ignored" for an item you ignore), then **Snipe materials...** (**Snipe this item...** on a Flip row; 1.104,
     FRV-382, see Snipe materials; greyed out on a Vendor flip, bought from its vendor, and on a flip sold per auction).
-    Not on Farm, Upgrades, Sell, Auctions or Profit. On Picks instead **Add plan to sniper** in green (1.25, FRV-44,
-    "Snipe its 3 AH purchases" until 1.103: every AH purchase of its plan, as Shift-click, at the AH and away from it;
-    see Sniper), greyed out as "Add plan to sniper: nothing left to buy" (FRV-185) or "Add plan to sniper: sold per
-    auction" with the tooltip "Only stackable items (commodities) can be sniped. This one is sold per auction." (1.51,
-    FRV-192). Then **Snipe at 2s 50c** for an item whose price watch has a Drops to (1.82, FRV-149: that price as the
+    Not on Farm, Upgrades, Sell, Auctions or Profit. On Picks instead first **Freeze plan** (1.111, FRV-404, see
+    Picks, Freeze plan; **Unfreeze plan** on a frozen pick; greyed out on a pick out of scope), then **Add plan to
+    sniper** (1.25, FRV-44, "Snipe its 3 AH purchases" until 1.103: every AH purchase of its plan, as Shift-click, at
+    the AH and away from it; see Sniper). Since 1.111 (FRV-405) it always reads exactly "Add plan to sniper", in white
+    (green until then), and is greyed out with a tooltip that says why whenever the click would add nothing: "The
+    sniper is disabled" (Enable sniper off), "Nothing left to buy" (its plan's AH purchases were all bought since the
+    plan, FRV-185), "Sold per auction" ("Only stackable items (commodities) can be sniped. This one is sold per
+    auction.", 1.51, FRV-192), "Nothing to buy at the AH" (its plan buys only from a vendor or your bags) or "Already
+    added to the sniper" (every AH purchase of this plan is in the sniper for this pick at its prices; at other prices
+    the click sets the plan's, so it stays clickable). Until 1.110 the greyed entry read "Add plan to sniper: nothing
+    left to buy" or "...: sold per auction". **Add item to Picks...** of an item whose plan is frozen on Picks is
+    greyed out ("Its plan is frozen on Picks"). Then **Snipe at 2s 50c** for an item whose price watch has a Drops to (1.82, FRV-149: that price as the
     sniper's buyout, see Price watch; not for an item sold per auction) and **Watch item price...** / **Edit price
     watch...** for an item with a watch (1.81, FRV-145, on every tab's rows, Sell and Upgrades too: the item's price
     watch dialog, see Price watch).
@@ -1123,7 +1130,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     again), **Hide this pick** (a Flip pick, 1.51, FRV-193, see Picks) and **Reset amount** (a pick with an Amount
     input, also from its steps line; 1.49, FRV-194): the plan's number back and the rest planned again, as emptying
     the input and pressing Enter does (`FM.SetPickAmount(key, nil)`; a refusal is said in the chat), greyed out while
-    the pick has the plan's number. Last, **Show price history** (1.26, FRV-76, "Show price graph" until 1.36, "Show
+    the pick has the plan's number. On a frozen pick these four are greyed out with "Unfreeze the plan first" (1.111,
+    FRV-404). Last, **Show price history** (1.26, FRV-76, "Show price graph" until 1.36, "Show
     history" until 1.103) on every row of an item (all tabs but Farm and Profit): see Item history.
   The row tooltip's last hint says "Right-click for more options". Favorite items get a star everywhere, watched
   items an eye (1.81, FRV-145, Blizzard's atlas `socialqueuing-icon-eye`).
@@ -1494,6 +1502,34 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
       next new plan no longer keeps it; by the row menu's **Remove from Picks** (only on a set pick; its first entry until 1.103,
       in the last group since 1.104, FRV-383): the pick leaves the plan at once and the rest is planned again, a later new plan may
       choose the item again by itself; and by Ignore (out for good) or Hide this pick.
+    * **Freeze plan** (1.111, FRV-404; the row menu's first entry on a pick in the plan, also from its steps line):
+      that one pick stays exactly as it is shown, its amount, Invest, Expected, steps and tooltip, while the other
+      picks keep updating with Auto-refresh and Refresh. Nothing is planned again when you freeze it. It is saved per
+      character (`frozenPicks` in Data format), so it stays through every new plan and a `/reload`, with "Keep edits"
+      on or off. Its steps line starts with "Frozen:" in light blue, its tooltip says "Frozen: this plan no longer
+      updates" and when you froze it, and its Amount is plain text. In every new plan it keeps its place, its item is
+      no choice of the plan's (one pick per item), and it counts against the budget like a set pick: it takes the gold
+      it still needs (its Invest less what was bought for it at its prices, and less what the crafts you already made
+      no longer need), the AH units it still buys and your units its crafts left to make use first, and the plan's
+      other picks are chosen for what is left; it counts in "Picks N". Its progress counts as before ("make 31 more",
+      "buy 1 more ..."): what its plan had given it of your purchases when you froze it stays its own (freezing
+      changes no steps line, also not of the picks before it), and what you buy of a material after you froze it is
+      its own first, before the plan's other picks get any; a frozen flip counts what you bought of it since the scan
+      it came from. A flip found gone by an AH search shows Gone, with "Unfreeze its plan to plan
+      without it"; a confirmation does not change its confidence or Expected.
+      * Reset amount, Edit pick..., Remove from Picks, Hide this pick and its Amount wait until you unfreeze it (greyed
+        out with "Unfreeze the plan first"; a number you had set on it applies again after Unfreeze); Add item to
+        Picks... of its item is greyed out too.
+      * A plan that can no longer be carried out as planned, because the AH lists fewer units at its "up to" price
+        than it still buys (its listings are gone), stays frozen, as a number you set that the market cannot give stays
+        yours: a red note behind its buy step ("only 12 of 40 listed at its price") and in its tooltip ("The AH lists
+        only 12 of the 40 Heavy Leather it still buys up to 2s 75c: it can no longer be carried out as planned."). You
+        decide: buy what is there, wait, or Unfreeze it for a plan of now. Its status icon reads a newer scan's price, as
+        a held plan's does.
+      * **Unfreeze plan** gives it back to the plan: with Auto-refresh on a new plan is made at once (a craft keeps its
+        target and what you crafted of it, as any pick a new plan keeps), with the plan held it stays as shown until you
+        refresh. Ignore ends it too. The sniper follows a frozen pick in a new plan with what it still has to buy, never
+        its plan's units again. The plan log marks it "e" (set by you) and the picks around it "r".
     * Stock picks show the units they list and Learn picks "-", neither is an input. A saved sort of the Picks tab
       follows its columns past the Amount and status columns.
     * The sniper follows the plan made again within it (`FM.SnipeFollowPlan(picks, at, true)`): every traced pick gets
@@ -3785,8 +3821,8 @@ per purchase.
   ("Nothing to snipe for Slayer's Skullcap: what it buys at the AH is sold per auction, only stackable items
   (commodities) can be sniped. Nothing added."; Shift+right-click too). A pick whose AH
   purchases are all bought adds nothing and says so ("Nothing left to buy at the AH for <pick>: its plan's AH
-  purchases were bought since the plan, nothing added."; Shift+right-click too, and the row menu shows a greyed out
-  "Add plan to sniper: nothing left to buy"). A flip or a vendor resell has no progress (no plan time), so it sends its whole
+  purchases were bought since the plan, nothing added."; Shift+right-click too, and the row menu's "Add plan to
+  sniper" is greyed out with the tooltip "Nothing left to buy"). A flip or a vendor resell has no progress (no plan time), so it sends its whole
   units as before. An item the sniper already buys for another pick of the same plan (review rounds 1 and 2 of PR 73):
   its count holds the sniper's purchases for that pick, while what is still to buy hands every purchase since the plan
   to the picks in plan order, so the pick gets back what the plan gave it of those (`TracedBought`: the least of what
@@ -4015,6 +4051,13 @@ Picks skip).
   (an added pick saved before has none: its `at` orders it). An entry goes when you empty its Amount, remove it, ignore
   or hide its item, when it is done (before the next plan), or for every entry of a character at a new plan with Keep edits
   off; the tables go once empty
+* `frozenPicks` (1.111, FRV-404) `{ [character] = { [key] = { pick, pos, at } } }`: the picks whose plan you froze, per
+  character: `pick` a copy of the pick as it was shown (its numbers, steps, purchases and tooltip lines; plain values
+  only, no row), with `frozen = true`, `frozenAt` (when), `frozenT` (the scan of its plan) and `frozenBought` (1.111.1:
+  `{ [material key] = units }`, what its plan had given it of each AH purchase when you froze it; one frozen with
+  1.111.0 has none and counts the purchases since its plan as its own first), `pos` its place in the plan and `at` when
+  you froze it. An entry goes when you unfreeze it or ignore its item, a malformed one at the next
+  plan; the tables go once empty. Older builds ignore it
 * `events` `t,char,kind,...`: owned `osold|opart|ocancel|ogone,key,qty,buyout,auctionID,prev` (prev = the list
   before, 1.15.14 on; buyout is the unit price for commodities; an `osold` line written from a sold row before 1.38
   holds the sale's total there, since 1.38 it ends in `,s`: the list showed the sale; without it the auction was

@@ -12,6 +12,7 @@ local math_floor = math.floor
 local string_format = string.format
 
 local GREY, RED, ORANGE, Money, P1g, Name = T.GREY, T.RED, T.ORANGE, T.Money, T.P1g, T.Name
+local BLUE = FM.COLOR.BLUE
 local Settings = T.Settings
 
 -- The plan's budget (FRV-95): "75% of your gold = 12g 40s", "20g (set manually)", "16g 53s (20g set manually, capped
@@ -264,13 +265,35 @@ local function SincePlan()
     return string.upper(text:sub(1, 1)) .. text:sub(2)
 end
 
+-- What a frozen plan can no longer carry out (FRV-404, trade/Picks.lua FM.FrozenTake): its AH purchases with fewer
+-- units listed at its "up to" price than it still buys. long: a line each for its tooltip; else the steps line's note
+function FM.FrozenShortText(p, long)
+    local short = type(p) == "table" and p.frozenShort
+    if type(short) ~= "table" or type(short[1]) ~= "table" then return nil end
+    if long then
+        local lines = {}
+        for i, s in ipairs(short) do
+            lines[i] = string_format("The AH lists only %s of the %s %s it still buys%s: it can no longer be carried out as planned.",
+                FM.FormatCount(s.listed or 0), FM.FormatCount(s.left or 0), Name(s.key),
+                type(s.top) == "number" and (" up to " .. FM.FormatMoney(s.top)) or "")
+        end
+        return lines
+    end
+    local s = short[1]
+    return string_format("only %s of %s listed at its price", FM.FormatCount(s.listed or 0), FM.FormatCount(s.left or 0))
+        .. (short[2] and string_format(", +%d more", #short - 1) or "")
+end
+
 -- A pick's steps in one line: "Buy 144 Heavy Leather up to 2s 75c (+3 more)  >  make 12  >  list at 1g 09s for 24h";
 -- the make step follows your crafts (FRV-104: "make 31 more"), and once the target is made ("made 51") it and the
--- steps before it are grey: the listing is next
+-- steps before it are grey: the listing is next. A frozen plan (FRV-404) starts with "Frozen:" in light blue
 local function StepsText(p)
-    -- a flip pick whose cheap listings an AH search found gone (FRV-214, a locked plan keeps it until Refresh)
+    local frozen = p.frozen and (BLUE .. "Frozen:|r ") or ""
+    -- a flip pick whose cheap listings an AH search found gone (FRV-214, a locked plan keeps it until Refresh; a frozen
+    -- one until you unfreeze it)
     if p.gone then
-        return GREY .. "Gone: an AH search at " .. date("%H:%M", p.gone) .. " no longer shows its cheap listings. Refresh plans without it.|r"
+        return frozen .. GREY .. "Gone: an AH search at " .. date("%H:%M", p.gone) .. " no longer shows its cheap listings. "
+            .. (p.frozen and "Unfreeze its plan to plan without it." or "Refresh plans without it.") .. "|r"
     end
     local steps = p.steps or {}
     local parts = {}
@@ -286,15 +309,21 @@ local function StepsText(p)
         if i == p.amountStep and p.amountNote then
             step = step .. RED .. " (" .. p.amountNote .. ")|r"
         end
+        -- a frozen plan the AH can no longer serve (FRV-404): what is short, in red behind its buy step
+        if i == (p.buyStep or 1) and p.frozenShort then
+            local note = FM.FrozenShortText(p)
+            if note then step = step .. RED .. " (" .. note .. ")|r" end
+        end
         -- a flip's buy: "(not confirmed yet)" until an AH search confirms it, "(confirmed 18:52)" (FRV-214)
         if i == 1 and p.kind == "flip" and FM.FlipBuyNote then step = step .. GREY .. FM.FlipBuyNote(p) .. "|r" end
-        step = (i == 1 and not p.char) and (string.upper(step:sub(1, 1)) .. step:sub(2)) or step
+        step = (i == 1 and not p.char and not p.frozen) and (string.upper(step:sub(1, 1)) .. step:sub(2)) or step
         local done = (made and i <= p.makeStep) or (bought and i == p.buyStep)
         parts[i] = done and (GREY .. step .. "|r") or step
     end
     -- another character's recipe (FRV-12): the steps are done on it, "On Bankalt: buy ...  >  make ...  >  list ..."
-    local on = p.char and ("On " .. (FM.CharacterLabel and FM.CharacterLabel({ name = p.char, class = p.charClass }) or p.char) .. ": ") or ""
-    return on .. table.concat(parts, GREY .. "  >  |r")
+    local on = p.char and ((p.frozen and "on " or "On ")
+        .. (FM.CharacterLabel and FM.CharacterLabel({ name = p.char, class = p.charClass }) or p.char) .. ": ") or ""
+    return frozen .. on .. table.concat(parts, GREY .. "  >  |r")
 end
 FM.PickStepsText = StepsText -- for the tests
 
@@ -319,7 +348,7 @@ end
 -- What a text left in a pick's Amount input asks for: "set" and the whole number (1 or more, another than the input
 -- shows), "plan" (emptied on a pick whose amount you set: the plan's number back), or nil: the number shown stays
 function FM.AmountAsked(pick, text)
-    if type(pick) ~= "table" or not pick.amountEdit then return nil end
+    if type(pick) ~= "table" or not pick.amountEdit or pick.frozen then return nil end -- frozen (FRV-404): unfreeze first
     text = tostring(text or ""):match("^%s*(.-)%s*$")
     if text == "" then return pick.amountSet and "plan" or nil end
     local n = tonumber(text)

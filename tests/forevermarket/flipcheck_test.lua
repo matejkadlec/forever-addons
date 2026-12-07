@@ -458,3 +458,24 @@ H.test("flip check: the answers to its own searches are logged once per 10 minut
     Answer()
     H.eq(Records(), 3, "not our own: logged")
 end)
+
+H.test("flip check: a frozen flip shows gone and confirmed, its numbers stay as frozen (FRV-404)", function()
+    local FM, env = Setup()
+    local pick = PlanOn(FM, env)
+    local conf, expected = pick.conf, pick.expected
+    pick.frozen = true
+    FM.trade = { picks = { pick }, pickExpected = pick.expected }
+    FM.ComputeTrade = function() end
+    env.clock = env.clock + 10
+    Search(FM, { { 10000, 55 } })
+    H.eq(pick.gone, env.clock, "gone")
+    local steps = Plain(FM.PickStepsText(pick))
+    H.eq(steps:find("Frozen: Gone: an AH search at", 1, true) == 1, true, "the steps line: " .. steps)
+    H.eq(steps:find("Unfreeze its plan to plan without it.", 1, true) ~= nil, true, "unfreeze, not refresh: " .. steps)
+    H.eq(Note(pick, "Unfreeze its plan to plan without it.") ~= nil, true, "the tooltip too")
+    -- listed again: confirmed, its confidence and Expected as frozen
+    env.clock = env.clock + 10
+    Search(FM, LADDER)
+    H.same({ pick.gone, pick.liveState, pick.conf, pick.expected, pick.unconfirmed }, { nil, "confirmed", conf, expected, true },
+        "confirmed, its numbers as frozen")
+end)

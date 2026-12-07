@@ -1104,7 +1104,8 @@ end
 -- the item stays in the list. An item nothing was bought of, which no other pick and no number of yours needs, has
 -- no limit left (0 is no limit, Left), so it leaves the list here too and the chat names it; only the items in the
 -- list are followed, so its number put back does not bring it back: a Shift+click on the pick sends it again (review
--- round 7)
+-- round 7). A frozen pick in a new plan (FRV-404: its units are still its own older plan's) gives what it still has to
+-- buy (FM.PickBuysLeft), never its plan's units again
 function FM.SnipeFollowPlan(picks, at, changed)
     local s = Data()
     if not s or type(at) ~= "number" then return end
@@ -1112,7 +1113,8 @@ function FM.SnipeFollowPlan(picks, at, changed)
     for _, p in ipairs(type(picks) == "table" and picks or {}) do
         if type(p) == "table" and type(p.key) == "string" then
             local units = {}
-            for _, b in ipairs(type(p.buys) == "table" and p.buys or {}) do
+            local buys = p.frozen and FM.PickBuysLeft and FM.PickBuysLeft(p) or p.buys
+            for _, b in ipairs(type(buys) == "table" and buys or {}) do
                 if type(b.key) == "string" and IsNumber(b.ah) and b.ah > 0 then units[b.key] = (units[b.key] or 0) + b.ah end
             end
             plan[p.key] = units
