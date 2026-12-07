@@ -36,10 +36,11 @@ local _, FM = ...
 --   * Arrival by the mailbox reading (FRV-397): until 1.106 a waiting purchase arrived only with a rise seen at the
 --     mailbox, so units that arrived while others left between two looks (a craft running, a post) never did; their
 --     line waited a month and priced the next purchase's units. Now the last complete reading (R.mailbox and
---     R.mailboxFull, scan/Worth.lua: the inbox showed every mail) decides: of an item's waiting lines older than
---     it, all units but those it still holds can have arrived. A rise takes waiting lines only up to that number,
---     wherever the look runs, and after the look lines that can have arrived and no rise took (they came and left
---     between two looks) enter at what they cost and leave again, once the reading is ARRIVE_SECONDS newer
+--     R.mailboxFull, scan/Worth.lua: the inbox showed every mail) decides: of an item's waiting lines as old as it
+--     or older, all units but those it still holds can have arrived. A rise takes waiting lines only up to that
+--     number, wherever the look runs, and after the look lines that can have arrived and no rise took (they came and
+--     left between two looks) enter at what they cost and leave again, once the reading is ARRIVE_SECONDS newer or
+--     an earlier complete reading of the session held all their units (FM.PoolMailRead: their mail had arrived)
 --   * The pool is set against what you really hold whenever your bags or bank changed (FM.CheckStock, 2 s after the
 --     last change, not in combat): a rise is explained in the order above, a fall takes units out. Units that left
 --     and are back within half a minute come back with what they left with (a bag read before its container was
@@ -426,12 +427,14 @@ local function FullReading(r, char)
 end
 
 -- The units of an item's waiting lines (purchases and mail from your characters) that can have arrived by the
--- reading: the units of the lines older than it, less the units of the item it still holds, at least 0
+-- reading: the units of the lines as old as it or older, less the units of the item it still holds, at least 0. Its
+-- own second counts: a won auction's line is written when its mail is read, and the reading after a take can carry
+-- the second of the take that wrote it
 local function CanHaveArrived(book, key, reading)
     local older = 0
     for _, line in ipairs(book.wait) do
         local w = ReadWait(line)
-        if w and w.key == key and w.t < reading.t then older = older + w.n end
+        if w and w.key == key and w.t <= reading.t then older = older + w.n end
     end
     return math_max(0, older - (reading.held[key] or 0))
 end
@@ -601,6 +604,27 @@ local posting = {}
 -- { { key, n, at, to }, ... } units of mails to your other characters the server confirmed that no fall has taken yet
 -- (FRV-398): a fall within SEND_SECONDS of the confirm gives their parts to that character. Session only
 local sending = {}
+-- key -> the second of a complete mailbox reading of this session that held at least all the units of the item's
+-- waiting lines as old as it (FRV-397): the mail of those lines had arrived by then, so they need no ARRIVE_SECONDS
+-- to end when they came and left unseen. Session only
+local arrivedBy = {}
+
+-- A complete mailbox reading of the logged-in character (scan/Worth.lua, after R.mailboxFull is set): t = its second,
+-- held = { [item ID] = units in the mail }. Notes the items whose waiting lines it proves arrived (arrivedBy)
+function FM.PoolMailRead(t, held)
+    if not (IsNumber(t) and type(held) == "table") then return end
+    local book = Book(FM.R(), FM.PlayerName(), false)
+    if not (book and book.t) then return end
+    local older = {}
+    for _, line in ipairs(book.wait) do
+        local w = ReadWait(line)
+        if w and w.t <= t then older[w.key] = (older[w.key] or 0) + w.n end
+    end
+    for key, n in pairs(older) do
+        local units = held[tonumber(key)]
+        if IsNumber(units) and units + EPS >= n and t > (arrivedBy[key] or 0) then arrivedBy[key] = t end
+    end
+end
 
 -- A mail to another character of yours was confirmed (FRV-398; scan/Characters.lua on MAIL_SEND_SUCCESS, never for
 -- cash on delivery mail): items = { [item ID] = units }. What the units cost goes with them: units that already left
@@ -673,7 +697,7 @@ function FM.PoolUpdate()
     -- change at the mailbox since the last look may not have seen that take yet: this look goes without it
     local reading = FullReading(r, char)
     if reading and mailbox.moved and mailbox.at and reading.t < mailbox.at then reading = nil end
-    local latest = reading and reading.t - 1 -- the waiting lines a rise may take: older than the reading
+    local latest = reading and reading.t -- the waiting lines a rise may take: as old as the reading or older
     local unexplained = {} -- { key, pool, units } rises nothing recorded explains
     local keys = {}
     for key in pairs(book.items) do keys[key] = true end
@@ -794,8 +818,9 @@ function FM.PoolUpdate()
     end
     -- units that arrived unseen (FRV-397): waiting units the reading says can have arrived but no rise took (they came
     -- and left between two looks: used or posted at once) enter at what they cost and leave again, so their line ends
-    -- and the average moves as it would have. Only lines ARRIVE_SECONDS older than the reading: the mail of a newer
-    -- one may still be on its way
+    -- and the average moves as it would have. Only lines ARRIVE_SECONDS older than the reading, the mail of a newer
+    -- one may still be on its way, or lines an earlier reading of this session saw in the mail (arrivedBy: units
+    -- collected and used within a minute of their purchase)
     if reading then
         local waiting = {}
         for _, line in ipairs(book.wait) do
@@ -807,7 +832,8 @@ function FM.PoolUpdate()
             if left > EPS then
                 local p = pools[key] or Read(book.items[key])
                 pools[key] = p
-                TakeWaiting(book, key, left, nil, reading.t - ARRIVE_SECONDS, function(n, w, share)
+                local upto = math_max(reading.t - ARRIVE_SECONDS, math_min(arrivedBy[key] or 0, reading.t))
+                TakeWaiting(book, key, left, nil, upto, function(n, w, share)
                     if w.kind == "m" then InParts(p, w.parts, share, now) else In(p, "b", w.t, n, w.copper / w.n, now) end
                     Out(p, n)
                 end)

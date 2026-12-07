@@ -532,6 +532,9 @@ end)
 -- mail the server holds and the update came while the mailbox was open; the item cost pool trusts only such a reading
 H.test("profit: the mailbox reading keeps its second when it shows every mail with the mailbox open (FRV-397)", function()
     local FM, env, state, r = Session(nil, "Bee", "G-B", NOW)
+    -- a complete reading goes to the item cost pool too (trade/Pool.lua, not loaded here)
+    local reads = {}
+    FM.PoolMailRead = function(t, held) reads[#reads + 1] = { t, held[CLOTH] } end
     state.inbox = { { [CLOTH] = 3 } }
     OpenMailbox(env)
     H.eq(r.mailbox.Bee, FM.Stamp(NOW) .. "|0|" .. B(CLOTH) .. ":3", "the reading is saved")
@@ -540,11 +543,13 @@ H.test("profit: the mailbox reading keeps its second when it shows every mail wi
     state.more = 2
     OpenMailbox(env)
     H.eq(r.mailboxFull.Bee, nil, "more mail on the server than the inbox shows: not complete")
+    H.eq(#reads, 0, "no incomplete reading goes to the pool")
     state.more = 0
     env.clock = NOW + 30
     OpenMailbox(env)
     H.eq(r.mailbox.Bee, FM.Stamp(NOW + 30) .. "|0|" .. B(CLOTH) .. ":3", "the reading")
     H.eq(r.mailboxFull.Bee, NOW + 30, "complete: its second")
+    H.same(reads, { { NOW + 30, 3 } }, "the pool gets its second and what it holds")
     -- the update came while the mailbox was open, the save a second later after it closed: still the server's answer
     env.FireEvent("MAIL_INBOX_UPDATE")
     env.FireEvent("MAIL_CLOSED")

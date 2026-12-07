@@ -22,10 +22,11 @@
 --   * units that left and are back within half a minute are the same units (a bag read before its container was
 --     loaded, an item taken back out of a mail): they come back at what they left with; no look right after a login
 --   * a one-time repair (r.poolRepair = 1) sets the cost of every looted part saved before to 0
---   * arrival by the mailbox reading (FRV-397): of an item's waiting lines older than the last complete reading, all
---     units but those it still holds can have arrived; a rise takes waiting lines only up to that number, wherever
---     the look runs, and lines that can have arrived and no rise took enter at their price and leave again once the
---     reading is a minute newer than them. Without a complete reading, only a rise at the mailbox takes them
+--   * arrival by the mailbox reading (FRV-397): of an item's waiting lines as old as the last complete reading or
+--     older, all units but those it still holds can have arrived; a rise takes waiting lines only up to that number,
+--     wherever the look runs, and lines that can have arrived and no rise took enter at their price and leave again
+--     once the reading is a minute newer than them, or at once when an earlier complete reading of the session held
+--     all their units. Without a complete reading, only a rise at the mailbox takes them
 --   * units mailed to another character of yours (FRV-398) leave the sender with their share of every part and wait
 --     in the receiver's book; a rise there takes them after crafts, purchases and returns, with the parts they left with
 -- The AH price is what the test sets (the cheapest of others); a vendor sells item 3 for 30c without limit.
@@ -100,15 +101,20 @@ local function Pool(FM, key)
 end
 
 -- The mailbox reading scan/Worth.lua saves (FRV-397): char's ("Ada") mailbox at second t holding held[key] units,
--- complete (R.mailboxFull) unless partial (the inbox did not show every mail)
+-- complete (R.mailboxFull) unless partial (the inbox did not show every mail). A complete reading of the logged-in
+-- character also goes to FM.PoolMailRead, as SaveMailbox hands it
 local function Reading(FM, r, t, held, char, partial)
     char = char or "Ada"
-    local parts = {}
-    for key, n in pairs(held or {}) do parts[#parts + 1] = FM.Enc(tonumber(key)) .. ":" .. FM.Enc(n) end
+    local parts, ids = {}, {}
+    for key, n in pairs(held or {}) do
+        parts[#parts + 1] = FM.Enc(tonumber(key)) .. ":" .. FM.Enc(n)
+        ids[tonumber(key)] = n
+    end
     if type(r.mailbox) ~= "table" then r.mailbox = {} end
     if type(r.mailboxFull) ~= "table" then r.mailboxFull = {} end
     r.mailbox[char] = FM.Stamp(t) .. "|0|" .. table.concat(parts, ",")
     r.mailboxFull[char] = not partial and t or nil
+    if not partial and char == FM.PlayerName() then FM.PoolMailRead(t, ids) end
 end
 
 ---------------------------------------------------------------- purchases
@@ -382,6 +388,50 @@ H.test("pool: a line that arrived unseen ends once the reading is a minute newer
     H.eq(r.pool.Ada.wait[1]:match("^%d+,%d+,(%d+),"), "5", "its 5 units")
 end)
 
+-- Review round 1 of PR 160: a purchase taken out within a minute of buying it and used before the look. The reading
+-- at the mailbox's opening held all of it, so its mail had arrived: the units that came and left end their line at
+-- once, and neither a later skinned rise nor the next purchase is booked on it
+H.test("pool: units collected and used within a minute of their purchase end their line at once", function()
+    local FM, env, state, r, Look = Started()
+    FM.LogPurchase(HEAVY, 245, 93958) -- 3s 83.5c each
+    FM.LogPurchase(HEAVY, 3, 3 * 350)
+    env.clock = NOW + 20
+    Reading(FM, r, NOW + 20, { [HEAVY] = 248 }) -- the mailbox opened: all in the mail
+    env.clock = NOW + 26
+    Reading(FM, r, NOW + 26, {}) -- all taken, 11 used by a craft before the look
+    state.Collect(HEAVY, 237)
+    H.eq(#r.pool.Ada.wait, 0, "no line waits: the reading at the opening saw all 248 in the mail")
+    H.eq(Pool(FM, HEAVY), "237 at 383", "the 11 came and left: (245 x 3s 83.5c + 3 x 3s 50c) / 248")
+    -- skinned later, away from the mailbox: looted, not bought
+    env.clock = NOW + 3600
+    state.units[HEAVY] = 242
+    Look()
+    local p = FM.PoolOf(HEAVY)
+    H.same({ p.n, p.freeN }, { 242, 5 }, "the 5 skinned are looted at no cost")
+    -- the next day's purchase, collected within a minute: booked at its own price, nothing waits
+    env.clock = NOW + 86400
+    FM.LogPurchase(HEAVY, 120, 120 * 420)
+    env.clock = NOW + 86400 + 20
+    Reading(FM, r, NOW + 86400 + 20, { [HEAVY] = 120 })
+    env.clock = NOW + 86400 + 30
+    Reading(FM, r, NOW + 86400 + 30, {})
+    state.Collect(HEAVY, 362)
+    H.eq(r.pool.Ada.items[HEAVY]:find("b:" .. (NOW + 86400) .. ":120:50400", 1, true) ~= nil, true, "120 at 4s 20c each")
+    H.eq(#r.pool.Ada.wait, 0, "nothing waits")
+end)
+
+-- Review round 1 of PR 160: a won auction's line is written when its mail is read, here at its take, and the
+-- reading after the take can carry the same second
+H.test("pool: a won auction whose line has the second of the reading after its take arrives bought", function()
+    local FM, env, state, r = Started()
+    env.clock = NOW + 101
+    FM.PoolMail({ "Ada", "buyer", "Turtle Scale Bracers", "Seller", FM.Enc(1), FM.Enc(30000), FM.Enc(30000), FM.Enc(0), FM.Enc(0) })
+    Reading(FM, r, NOW + 101, {})
+    state.Collect(BRACERS, 1)
+    H.eq(Pool(FM, BRACERS), "1 at 30000", "bought at the 3g it cost, not looted")
+    H.eq(#r.pool.Ada.wait, 0, "nothing waits")
+end)
+
 H.test("pool: a won auction and a commodity purchase both arrive by the reading", function()
     local FM, env, state, r, Look = Started()
     FM.PoolMail({ "Ada", "buyer", "Turtle Scale Bracers", "Seller", FM.Enc(1), FM.Enc(30000), FM.Enc(30000), FM.Enc(0), FM.Enc(0) })
@@ -508,6 +558,31 @@ H.test("pool: mail from your characters arrives in parts, after the purchases; i
     env4.clock = NOW + 31 * 86400
     Look4()
     H.eq(#r4.pool.Bee.wait, 0, "after 30 days it is gone")
+end)
+
+-- Review round 1 of PR 160: mailed units the receiver takes out and uses before its look end their line by the
+-- reading, as purchases do, with the parts they left with
+H.test("pool: mailed units that came and left before the look end their line with the parts they left with", function()
+    local FM, env, state, r, Look = Started()
+    Leggings(FM, r, state, Look)
+    env.FireEvent("MAIL_SHOW")
+    FM.PoolSent("Bee", { [tonumber(LEGGINGS)] = 8 })
+    state.units[LEGGINGS] = 0
+    Look()
+    env.FireEvent("MAIL_CLOSED")
+    -- Bee holds 2 looted ones; it takes the 8 and uses them before its look
+    local FM2, env2, state2, r2, Look2 = Session(FM.db, NOW + 600, "Bee")
+    Look2()
+    r2.pool.Bee.items[LEGGINGS] = "2|0|l:" .. (NOW + 600) .. ":2:0"
+    state2.units[LEGGINGS] = 2
+    Look2()
+    env2.clock = NOW + 660
+    Reading(FM2, r2, NOW + 660, {}, "Bee")
+    state2.Collect(LEGGINGS, 2)
+    H.eq(#r2.pool.Bee.wait, 0, "the line ended")
+    H.eq(Pool(FM2, LEGGINGS), "2 at 9864", "the 8 crafted at 1g 23s 30c came and left: (2 x 0 + 8 x 1g 23s 30c) / 10")
+    local p = FM2.PoolOf(LEGGINGS)
+    H.same({ p.n, math.floor(p.freeN * 10 + 0.5) }, { 2, 4 }, "of the 2 held, 0.4 looted and 1.6 crafted")
 end)
 
 ---------------------------------------------------------------- other ways in

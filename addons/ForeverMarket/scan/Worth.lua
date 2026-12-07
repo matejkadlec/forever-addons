@@ -1131,6 +1131,8 @@ local function SaveMailbox(open)
     if type(r.mailboxFull) ~= "table" then r.mailboxFull = {} end
     local all = open and IsNumber(shown) and IsNumber(total) and total <= shown
     r.mailboxFull[char] = all and now or nil
+    -- and which waiting purchases' mail it holds in full (trade/Pool.lua)
+    if all and FM.PoolMailRead then FM.PoolMailRead(now, counts) end
 end
 
 ---------------------------------------------------------------- readings

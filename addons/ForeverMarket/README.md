@@ -249,13 +249,14 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
         you collect the mail were not the bought ones. 20 in the bags at 4s, 20 bought at 2s and left in the mail,
         the bags' 20 used in a craft, the mail collected: 20 at 2s (counting at the purchase would say 3s). They
         come out of the mailbox, and since 1.107 (FRV-397) your mailbox reading tells how many of them can have
-        arrived: the units of the purchases made before the last reading that showed all your mail, less the units
-        of the item that reading still holds. A rise of your bags takes waiting purchases only up to that number,
+        arrived: the units of the purchases made before (or in the second of) the last reading that showed all your
+        mail, less the units of the item that reading still holds. A rise of your bags takes waiting purchases only up to that number,
         wherever it is seen (at the mailbox, later away from it, or as the first look after a `/reload`), so 20
         looted while 20 bought ones still wait in the mail are looted units. Units that arrived and left again
         between two looks (taken out of the mail and used in a craft or posted at once) no longer wait: once a
-        reading a minute newer than their purchase no longer holds them, they enter at their price and leave
-        again, so their purchase ends and the average moves as it would have. Until 1.106 such units waited up to
+        reading a minute newer than their purchase no longer holds them, or a reading no longer holds them after
+        an earlier one of the session held all of them (collected within a minute of buying), they enter at their
+        price and leave again, so their purchase ends and the average moves as it would have. Until 1.106 such units waited up to
         a month and priced the next purchase of the item (120 Heavy Leather bought at 4s 20c read "you paid 4s
         16c", 11 of them booked at the price of a purchase the day before). Without a complete reading (more mail
         on the server than the inbox shows, or no reading since 1.107) the rule before stays: only a rise of your
