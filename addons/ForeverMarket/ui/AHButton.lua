@@ -210,7 +210,7 @@ local function CreateButton()
         GameTooltip:AddLine("Picks, favorites, crafts, vendor and flip resell, materials and farming spots. Also /fm"
             .. (key and (" or the key " .. GetBindingText(key)) or "") .. ".", 1, 1, 1, true)
         GameTooltip:AddLine("Click a row (AH open): search what it buys on the AH, in Auctionator's Shopping tab when Auctionator is loaded, else in Blizzard's Buy list.", 0.6, 0.8, 1, true)
-        GameTooltip:AddLine("Shift-click a row (AH open) or Snipe in its right-click menu: snipe what it buys at the AH at the table's prices (a pick: what is still to buy of every AH purchase of its plan).", 0.6, 0.8, 1, true)
+        GameTooltip:AddLine("Shift-click a row (AH open): snipe what it buys at the AH at the table's prices (a pick: what is still to buy of every AH purchase of its plan). Its right-click menu: Snipe materials... (how many items, what is still missing) or, on Picks, Add plan to sniper.", 0.6, 0.8, 1, true)
         GameTooltip:Show()
     end)
     tableButton:SetScript("OnLeave", function() GameTooltip:Hide() end)

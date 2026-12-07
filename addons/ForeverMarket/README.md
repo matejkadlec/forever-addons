@@ -989,33 +989,76 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   window's edge like it; a click opens the Marketplace settings (`/fm options`; in combat a chat line says they cannot
   open then; with the window priority Above anything the window closes first, since it would cover them), its tooltip
   "Settings" on hover.
-* Right-click a row (plain actions since 1.14): on Items' Ignored list, the row of a flip pick you hid first **Show this pick
-  again** (1.57, FRV-218, see Favorites and Ignored); on a pick whose amount you set first **Remove from Picks** (1.57,
-  FRV-188, see Picks, Amount: it leaves the plan and the rest is planned again), on a Flip pick then **Hide this
-  pick** (1.51, FRV-193, see Picks), then **Favorize this item** / Unfavorize (`settings.favorites`), **Ignore
-  this item** / Stop ignoring this item (hidden from the other tabs and the picks, `settings.excluded`; listed in Items' Ignored list, the
-  only one that offers Stop ignoring; `/fm exclude|include|excluded`), **Snipe <item> up to <price>** / **Snipe its 3 AH purchases** (1.25, FRV-44: on
-  every row Shift-click snipes from, at the AH and away from it; see Sniper; a row whose AH purchases are all sold per
-  auction shows a greyed out "Snipe: sold per auction" with the tooltip "Only stackable items (commodities) can be
-  sniped. This one is sold per auction.", 1.51, FRV-192), **Snipe at 2s 50c** for an item whose price watch has a Drops to (1.82,
-  FRV-149: that price as the sniper's buyout, see Price watch; not for an item sold per auction), **Watch item
-  price...** / **Edit price watch...** for an item with a watch (1.81, FRV-145, on every tab's rows, Sell and Upgrades
-  too: the item's price watch dialog, see Price watch), **Track <NPC>** (TomTom arrow to the row's
-  own vendor when it has a known place: a Vendor row's or a vendor pick's, 1.36, FRV-99; with a place chosen only a
-  vendor there: the row's own, else the cheapest one there with a known spot, else no Track; else the cheapest vendor
-  with a known place that sells
-  it; for a recipe still to learn, to the cheapest trainer or recipe vendor with a known place that teaches it;
-  `FM.TrackTarget`, places from ForeverArtisan_Contacts' `mapID`/`m`, `x`, `y`). Track is only offered where there is
-  such an NPC, and is disabled with "Install TomTom to enable NPC tracking" without TomTom. Where there is none and
-  the recipe is only sold as a pattern on the AH, its place holds **Recipe on AH** instead (1.16): light blue and
-  unclickable, it only says where the recipe comes from (`FM.RecipeOnAH`, a `kind = "ah"` learn route). On a pick
-  with an Amount input (also from its steps line), **Reset amount** (1.49, FRV-194): the plan's number back and the
-  rest planned again, as emptying the input and pressing Enter does (`FM.SetPickAmount(key, nil)`; a refusal is said
-  in the chat), greyed out while the pick has the plan's number. Last,
-  **Show history** (1.26, FRV-76, "Show price graph" until 1.36) on every row of an item (all tabs but Farm and Profit):
-  see Item history.
-  The row tooltip's "Right-click:" line lists the menu as it will open. Favorite items get a star everywhere, watched
+* Right-click a row (plain actions since 1.14; in groups since 1.104, FRV-383): the item's name as the title, then
+  groups with a divider between them (`root:QueueDivider(true)`, Blizzard's MenuUtil: a divider shows only before an
+  entry that follows it, so a group with no entry leaves none behind):
+  * The row's context first: **Buy this listing** (an Upgrades row at the AH, FRV-204), **Show this pick again** (on
+    Items' Ignored list the row of a flip pick you hid, 1.57, FRV-218, see Favorites and Ignored). A set bundle of
+    Upgrades has its own menu (Buy <piece>, Try them on).
+  * Outside Picks, on Craft, Learn and Flip rows and on an Items row whose best use is a craft or a flip:
+    **Add item to Picks...** in green (1.104, FRV-381, see Add item to Picks; greyed out with the tooltip "ignored:
+    Items > Ignored" for an item you ignore), then **Snipe materials...** (**Snipe this item...** on a Flip row; 1.104,
+    FRV-382, see Snipe materials; greyed out on a Vendor flip, bought from its vendor, and on a flip sold per auction).
+    Not on Farm, Upgrades, Sell, Auctions or Profit. On Picks instead **Add plan to sniper** in green (1.25, FRV-44,
+    "Snipe its 3 AH purchases" until 1.103: every AH purchase of its plan, as Shift-click, at the AH and away from it;
+    see Sniper), greyed out as "Add plan to sniper: nothing left to buy" (FRV-185) or "Add plan to sniper: sold per
+    auction" with the tooltip "Only stackable items (commodities) can be sniped. This one is sold per auction." (1.51,
+    FRV-192). Then **Snipe at 2s 50c** for an item whose price watch has a Drops to (1.82, FRV-149: that price as the
+    sniper's buyout, see Price watch; not for an item sold per auction) and **Watch item price...** / **Edit price
+    watch...** for an item with a watch (1.81, FRV-145, on every tab's rows, Sell and Upgrades too: the item's price
+    watch dialog, see Price watch).
+  * **Favorize this item** / Unfavorize (`settings.favorites`), **Ignore this item** / Stop ignoring this item (hidden
+    from the other tabs and the picks, `settings.excluded`; listed in Items' Ignored list, the only one that offers
+    Stop ignoring; `/fm exclude|include|excluded`).
+  * **Track <NPC>**, the NPC's name in light blue and no "(learn)" since 1.104, its tooltip "Teaches the recipe of
+    <item>." or "Sells <item>." (TomTom arrow to the row's own vendor when it has a known place: a Vendor row's or a
+    vendor pick's, 1.36, FRV-99; with a place chosen only a vendor there: the row's own, else the cheapest one there
+    with a known spot, else no Track; else the cheapest vendor with a known place that sells it; for a recipe still to
+    learn, to the cheapest trainer or recipe vendor with a known place that teaches it; `FM.TrackTarget`, places from
+    ForeverArtisan_Contacts' `mapID`/`m`, `x`, `y`). Track is only offered where there is such an NPC, and is disabled
+    with "Install TomTom to enable NPC tracking" without TomTom. Where there is none and the recipe is only sold as a
+    pattern on the AH, its place holds **Recipe on AH** instead (1.16): light blue and unclickable, it only says where
+    the recipe comes from (`FM.RecipeOnAH`, a `kind = "ah"` learn route). On Picks then, where they apply: **Edit
+    pick...** (a pick you added with Add item to Picks: its dialog with your number and max prices), **Remove from
+    Picks** (a pick whose amount you set, 1.57, FRV-188, see Picks, Amount: it leaves the plan and the rest is planned
+    again), **Hide this pick** (a Flip pick, 1.51, FRV-193, see Picks) and **Reset amount** (a pick with an Amount
+    input, also from its steps line; 1.49, FRV-194): the plan's number back and the rest planned again, as emptying
+    the input and pressing Enter does (`FM.SetPickAmount(key, nil)`; a refusal is said in the chat), greyed out while
+    the pick has the plan's number. Last, **Show price history** (1.26, FRV-76, "Show price graph" until 1.36, "Show
+    history" until 1.103) on every row of an item (all tabs but Farm and Profit): see Item history.
+  The row tooltip's last hint says "Right-click for more options". Favorite items get a star everywhere, watched
   items an eye (1.81, FRV-145, Blizzard's atlas `socialqueuing-icon-eye`).
+* **Add item to Picks...** (1.104, FRV-381; `ui/AddPick.lua` the dialog, `trade/AddPick.lua` its numbers,
+  `FM.PickPreview` / `FM.AddSetPick` in trade/Calc.lua, `FM.PreviewPick` in trade/Picks.lua): a dialog "Add to Picks:
+  <item>" right of the marketplace (Esc or Cancel closes it).
+  * The plan's steps for it above ("Steps: buy 14 ... > craft 3 ..."); **Amount**: what Picks would plan for the item
+    as a pick now ("items to make (the plan's own number: 3)" beside it), at least 1.
+  * One line per material under "Materials", in the recipe's order: an AH material "<material> max. price: [g] [s]
+    [c]" with what it buys ("buys 14, 3 yours"), prefilled with the price Picks would buy it up to for that amount (its
+    ladder for that many units, the "up to" of the plan's steps; no profit minimum caps it) and filled again when the
+    Amount changes; a price you type stays (empty it for the plan's price again). A material you hold reads "you have
+    20, uses 3", a vendor material "vendor 45c, buys 6", both read only; a material crafted on the way (Cured Rugged
+    Hide) "crafted: 3, its materials below" with its own materials indented under it, as the plan makes it. A Flip
+    row's one line under "Buy" is the item itself. A Learn row's pick learns the recipe first ("learn at ..." in its
+    steps).
+  * A live line: "Gold needed 42g · profit 3g 10s per item (12%)", red at 0 or less; "only 2 of 5: ..." in orange
+    when a flip finds fewer units listed at or under your price.
+  * **Confirm** adds it as a set pick (see Picks, Amount): its number in light blue, red when it does not fit the
+    budget (the Amount column's tooltip says so); its steps carry your max prices ("buy 14 up to 60s 00c"), a unit not
+    listed at or under its max price now counts at it; it takes the first place and stays in whatever a filter (Profit
+    %, skill, circulation) would say, and the plan's other picks are made again within the budget. With no plan shown
+    yet it needs "Keep edits" on (a new plan would drop it). The set pick keeps `added = true` and `prices` (copper by
+    material key) in `r.setPicks`; on Picks its row menu offers **Edit pick...**, the same dialog with its values.
+* **Snipe materials...** (1.104, FRV-382; **Snipe this item...** on a Flip row; the same dialog, `FM.SnipeNeeds` /
+  `FM.SnipeCheck` in trade/AddPick.lua, `FM.SnipeBudgetLeft` in scan/Sniper.lua): **Amount** = how many items to make
+  (or buy); per AH material, read only, the units still missing (the plan's need less what you hold in bags, bank and
+  mail; units on your other characters count as missing; a flip all the units it buys) and the max price (the same
+  prefill as Add item to Picks); a material sold per auction reads "sold per auction: not sniped". A line "Needs 42g ·
+  sniper budget left today 120g" (the budget's remaining, or before today's budget started what it would start with).
+  **Confirm** sends each material to the sniper with its price and "buy at most N units" added to what it holds of it
+  (`FM.SnipeFromPlan`, mode "add"); sniping starts at once where the sniper runs, else the items wait. Confirm is
+  greyed out, its tooltip saying why, when the need is over the budget left today or nothing is left to buy.
+  Shift-click a row keeps the quick snipe of the table's prices.
 * **Items' lists** (1.89, FRV-328): Favorites, Watchlist and Ignored were tabs of their own until 1.88; they are
   lists of the Items tab now, chosen in the dropdown right of its search box ("All items", "Watchlist (5)" or
   "Watchlist (5, 2 met)", "Favorites (12)", "Ignored (3)"; `FM.ItemsListLabel`, `settings.tableItemsList`, account-wide
@@ -1343,8 +1386,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     * A set pick ends when you empty its input and press Enter, or the row menu's Reset amount (1.49, FRV-194): the
       plan's own pick of it back, the rest planned again; when it is done (everything made, or for a flip or a vendor
       resell bought): it behaves as any pick once its target is reached ("made 5", then listing what you hold) and the
-      next new plan no longer keeps it; by the row menu's **Remove from Picks** (only on a set pick, its first entry,
-      above Favorize this item): the pick leaves the plan at once and the rest is planned again, a later new plan may
+      next new plan no longer keeps it; by the row menu's **Remove from Picks** (only on a set pick; its first entry until 1.103,
+      in the last group since 1.104, FRV-383): the pick leaves the plan at once and the rest is planned again, a later new plan may
       choose the item again by itself; and by Ignore (out for good) or Hide this pick.
     * Stock picks show the units they list and Learn picks "-", neither is an input. A saved sort of the Picks tab
       follows its columns past the Amount and status columns.
@@ -1736,7 +1779,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     shown: not held, a pass plans again as after a post (your craft picks keep their targets); held, the pick
     shows it in place, confirmed (its confidence back, in its tooltip and the summary too) or gone (its numbers grey, its steps line "Gone: an AH search at 18:52 no longer shows its cheap listings. Refresh
     plans without it.")
-  * Hide this pick (1.51, FRV-193): the first entry of a Flip pick's row menu (in the plan and in "Also good, but out
+  * Hide this pick (1.51, FRV-193): an entry of a Flip pick's row menu (the first until 1.103, in the last group above
+    Reset amount since 1.104, FRV-383; in the plan and in "Also good, but out
     of scope", also on its steps line) for a flip someone else bought first. "[FM] Slayer's Skullcap: flip pick hidden
     until its listings change.", and the plan is made again without it as after Ignore (`FM.PlanPicks()`), so its gold
     goes to the next pick. The item is not ignored: its rows on the other tabs, its craft picks, the Flip tab and the
@@ -2378,7 +2422,7 @@ them).
   the units of others at or under your price, where the prices come from (a search n ago, or the latest snapshot),
   List at and why, the deposit for 8h and 24h, how long the units take to sell at the measured rate ("about 6h at 40
   per 12h"), You get and Profit. Click: select it for the post bar; Shift+click: link to chat; Alt+click: sticky;
-  right-click: the menu (Favorize, Ignore, Show history; no Snipe)
+  right-click: the menu (Watch item price..., Favorize, Ignore, Show price history; no Snipe)
 * **The post bar** (the last two rows of the list): the selected row's name, Units (a box, all by default; at the AH
   at most `GetAvailablePostCount`), Price (gold / silver / copper, List at by default and again after every check of
   the price until you type one), Length (8 / 24 / 2 hours), the deposit, what you get, and one button that always
@@ -2724,7 +2768,7 @@ The last tab of the group "what next" (Learn, Farm, Upgrades; Profit is the last
 * **Clicks:** a click searches the item at the AH; Alt+click makes the tooltip a sticky window; Ctrl+click tries the
   item on in the Dressing Room (Blizzard's `DressUpLink`; nothing for a ring or a neck); Shift+click at the AH opens the
   buy window below, away from it links the item with its suffix in the chat; right-click: Buy this listing (at the AH),
-  Favorize, Ignore, Show history. An Upgrades row never goes to the sniper (it buys commodities only)
+  Watch item price..., Favorize, Ignore, Show price history. An Upgrades row never goes to the sniper (it buys commodities only)
 
 ### Item set bonuses (1.100, FRV-289: trade/UpgradeSets.lua, trade/ItemSetData.lua)
 
@@ -3130,7 +3174,8 @@ Monday). Only the AH counts: loot, quests, vendors, trainers, repairs and flight
 
 ## Item history (1.26 the price graph, FRV-76; 1.37 the history, FRV-52: trade/PriceHistory.lua, ui/PriceGraph.lua, ui/Chart.lua)
 
-Right-click an item row of the marketplace > **Show history** (until 1.36 "Show price graph"), or `/fm item <link or
+Right-click an item row of the marketplace > **Show price history** (until 1.36 "Show price graph", until 1.103 "Show
+history"), or `/fm item <link or
 ID>` (after its chat summary, the first item given): the item's price over time and your trading of it in its own
 window (760 × 640, movable, closes with its X or Escape, above the marketplace, which stays usable; another item
 replaces the one shown; the item's icon and name in the title, the position is saved in `priceGraphPos`). FRV-52
@@ -3577,9 +3622,10 @@ per purchase.
   list; `AUCTION_HOUSE_SHOW_ERROR`); the last 100 lines are kept, for an analysis outside the game (Data format)
 * Right-click a row (1.82, FRV-149): a menu with **Watch price instead**: the item paused and its price watched at
   its buyout (see Price watch, The sniper); resume the row to snipe it again.
-* Marketplace: with the AH open, Shift-click a row, or anywhere its right-click menu's Snipe entry (1.25, FRV-44;
-  away from the AH the items wait in the sniper and are sniped once its window is open at the AH), to snipe what it
-  buys at the AH at the table's prices. Picks: every AH purchase of the plan (`pick.buys`), each at its "up to"
+* Marketplace: with the AH open, Shift-click a row, or anywhere a pick's right-click menu entry **Add plan to sniper**
+  (1.25, FRV-44, "Snipe its 3 AH purchases" until 1.103, and until then the other rows' "Snipe <item> up to <price>",
+  now the dialog Snipe materials..., see Market table; away from the AH the items wait in the sniper and are sniped
+  once its window is open at the AH), to snipe what it buys at the AH at the table's prices. Picks: every AH purchase of the plan (`pick.buys`), each at its "up to"
   price with what is still to buy of it as its number (1.48, FRV-185, `FM.PickBuysLeft`: the plan's units less what
   was bought for the pick since the plan, by hand or by the sniper, from the purchase log, shared with the other
   picks of the plan in their order as the buy step counts it, so a pick whose steps line reads "buy 31 more Heavy
@@ -3594,7 +3640,7 @@ per purchase.
   (commodities) can be sniped. Nothing added."; Shift+right-click too). A pick whose AH
   purchases are all bought adds nothing and says so ("Nothing left to buy at the AH for <pick>: its plan's AH
   purchases were bought since the plan, nothing added."; Shift+right-click too, and the row menu shows a greyed out
-  "Snipe: nothing left to buy"). A flip or a vendor resell has no progress (no plan time), so it sends its whole
+  "Add plan to sniper: nothing left to buy"). A flip or a vendor resell has no progress (no plan time), so it sends its whole
   units as before. An item the sniper already buys for another pick of the same plan (review rounds 1 and 2 of PR 73):
   its count holds the sniper's purchases for that pick, while what is still to buy hands every purchase since the plan
   to the picks in plan order, so the pick gets back what the plan gave it of those (`TracedBought`: the least of what
@@ -3606,15 +3652,16 @@ per purchase.
   units still in your mail (the sniper bought nothing for it under this plan). A traced pick whose material you bought
   by hand follows at once since 1.57 (FRV-189, see Purchases by hand below). Craft and Learn: the main material at the max material price (the item keeps its number); Flip:
   its units at the buy up to price; Favorites: as in the tab of its best use. The row tooltip names what it snipes
-  with the units ("Shift+click: snipe its 3 AH purchases: 31 Heavy Leather, 12 Thick Leather and 5 Salt", "snipe
-  what is still to buy, ..." once some were bought; the menu's entry keeps the short "Snipe its 3 AH purchases").
-  * Shift-click and the menu's Snipe add (1.43, FRV-128, the maintainer's rule after review round 2): the units go
+  with the units ("Shift+click: add plan to sniper, its 3 AH purchases: 31 Heavy Leather, 12 Thick Leather and 5 Salt"
+  on Picks, "add plan to sniper, what is still to buy, ..." once some were bought; "Shift+click: snipe 144 Heavy
+  Leather up to 2s 75c" on the other tabs; the menu's entry is the short "Add plan to sniper", 1.104, FRV-383).
+  * Shift-click and the menu's Add plan to sniper add (1.43, FRV-128, the maintainer's rule after review round 2): the units go
     on top of the limit an item already has and what was bought stays counted, so two picks that need the same
     material add up (Heavy Leather 60 and 40: 20/100 when 20 were bought; the chat line says "40 added"); an item
     sniped without a limit gets a limit of its Bought now plus the units (20 bought, a pick of 40: 20/60), so it buys
     no more than the pick at the pick's price; a new item, or one removed and added again, gets the units from 0.
     Until 1.45 clicking the same pick twice added it twice (below).
-  * Which picks an item is sniped for (1.45, FRV-143): a pick sent from the table (Shift-click, the menu's Snipe,
+  * Which picks an item is sniped for (1.45, FRV-143): a pick sent from the table (Shift-click, the menu's Add plan to sniper,
     Shift+right-click) is remembered per item with its units and the time of its plan (`FM.trade.pickAt`, always at
     least a second after the plan before, so two plans of one second stay two). The same
     pick of the same plan again adds nothing: "Already sniping 2 items for Deviate Scale Belt with this plan, nothing
@@ -3809,12 +3856,14 @@ Picks skip).
   the item after t (scan/Search.lua: those buyouts are counted only for the session; a commodity's purchases are in
   `buys`). An entry goes 48 hours after t (with the next plan); one keyed by the item alone (1.76.0 to 1.76.3) is
   moved to its `key@character` with the next plan or buyout; none = no key
-* `setPicks` (1.57, FRV-188) `{ [character] = { [key] = { key, n, from, pos, extra, since, at, held, held0, got, gotPlan } } }`: the
-  picks whose amount you set, per character: your number, the candidate's kind (`craft`, `vendor`, `flip`), its place
+* `setPicks` (1.57, FRV-188) `{ [character] = { [key] = { key, n, from, pos, extra, since, at, held, held0, got, gotPlan, added, prices } } }`: the
+  picks whose amount you set, per character: your number, the candidate's kind (`craft`, `vendor`, `flip`; `learn`
+  since 1.104, a recipe to learn first, FRV-381), its place
   in its section (in the plan, or out of scope with `extra`), the plan time a craft's crafts count from, when it was
   set (a flip's purchases count from then), the units of yours a craft listed with it, and for a vendor resell the
   units you held then, the most more of them seen since and how many of those it had when the last new plan kept it
-  (`gotPlan`). An entry goes when you empty its Amount, remove it, ignore
+  (`gotPlan`); since 1.104 (FRV-381) a pick added with Add item to Picks... has `added = true` and `prices`, your max
+  price by AH material (`{ [key] = copper }`, a flip's its own item; older entries have neither). An entry goes when you empty its Amount, remove it, ignore
   or hide its item, when it is done (before the next plan), or for every entry of a character at a new plan with Keep edits
   off; the tables go once empty
 * `events` `t,char,kind,...`: owned `osold|opart|ocancel|ogone,key,qty,buyout,auctionID,prev` (prev = the list

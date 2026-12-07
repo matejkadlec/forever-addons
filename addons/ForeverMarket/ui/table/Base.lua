@@ -17,8 +17,9 @@ local _, FM = ...
 -- tab when Auctionator is loaded, else in Blizzard's Buy list (only what you would buy there: a craft's AH
 -- materials, a pick's AH purchases, a flip's item), Shift+click =
 -- link it in chat (or snipe at the AH: a pick all its AH purchases), Alt+click = the tooltip as a sticky window
--- (ui/StickyTooltip.lua), right-click = menu: Favorize, Ignore, Snipe (where Shift+click snipes, also away from the
--- AH), Watch item price... (FRV-145, ui/Watch.lua), Track <NPC> (TomTom arrow to its vendor or teacher, only where there is one), Show history
+-- (ui/StickyTooltip.lua), right-click = menu in groups (ui/table/Actions.lua, FRV-383): Add item to Picks... and Snipe
+-- materials... (ui/AddPick.lua; on Picks Add plan to sniper), Watch item price... (FRV-145, ui/Watch.lua), Favorize,
+-- Ignore, Track <NPC> (TomTom arrow to its vendor or teacher, only where there is one), Show price history
 -- (ui/PriceGraph.lua: the item's price over time and your posts, sales and purchases of it, FRV-52). Column headers sort. The hints at the bottom of a row tooltip say so, one per line.
 
 FM.TableUI = {} -- the files of the window share their top-level locals here (ui/table/*.lua)

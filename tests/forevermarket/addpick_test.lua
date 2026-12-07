@@ -1,0 +1,505 @@
+-- ForeverMarket trade/AddPick.lua, trade/Picks.lua, trade/Calc.lua, scan/Sniper.lua, ui/table/*.lua: the row menu's
+-- "Add item to Picks..." (FRV-381), "Snipe materials..." (FRV-382) and its groups (FRV-383).
+-- Rules (the maintainer's, 2026-12-07):
+--   * the dialog's Amount starts at what Picks would plan for the item as a pick, at least 1; each AH material's max
+--     price is prefilled with the price Picks would buy it up to for that amount (its ladder for that many units, the
+--     "up to" of its plan steps), not capped by a profit minimum; vendor and held materials are read only; a material
+--     crafted on the way is shown with its own materials
+--   * Confirm adds a set pick (light blue, red when it does not fit the budget) whose steps carry the max prices; it
+--     stays in whatever the filters say, the other picks are planned again within the budget. A Learn row's pick learns
+--     the recipe first, a Flip row's "material" is the item itself
+--   * Snipe materials: per AH material the units still missing (what you hold in bags, bank and mail counts), at the
+--     same max price; Confirm greyed when the need is over the sniper's budget left today or nothing is left to buy; a
+--     material sold per auction is listed, never sent
+--   * the menu in groups with dividers; a group with no entry leaves no divider behind; Track <NPC> without "(learn)",
+--     the NPC's name light blue, its tooltip whether it teaches the recipe or sells the item
+-- What the dialogs look like is the in-game test's job.
+
+local H = require("harness")
+local F = require("fixtures")
+
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua",
+    "trade/Listings.lua", "trade/Picks.lua", "trade/AddPick.lua", H.MARKET_TABLE }
+local B = F.Base36
+local NOW_MINUTES = 400000
+local G = 10000 -- copper in 1g
+local S = 100 -- copper in 1s
+
+-- Four records, 6 hours apart, each with so many units bought in its interval (as setpicks_test.lua)
+local function Records(perInterval)
+    local list = {}
+    for i = 3, 0, -1 do
+        local f = {}
+        for k = 1, 22 do f[k] = "" end
+        f[1] = "r" .. B(NOW_MINUTES - i * 360)
+        f[2], f[3] = B(10000), B(50)
+        f[9] = B(360)
+        f[10], f[11] = B(perInterval), B(3)
+        f[22] = B(perInterval)
+        list[#list + 1] = table.concat(f, ",")
+    end
+    return table.concat(list, ";")
+end
+
+-- A learned craft of parts (default: one 900 from the AH at 10g), sold at sell
+local function Craft(key, sell, parts)
+    parts = parts or { { key = "900", n = 1, unit = 10 * G, src = "ah" } }
+    local cost = 0
+    for _, p in ipairs(parts) do cost = cost + p.n * p.unit end
+    return { key = key, craft = { makes = 1, prof = "lw", recipe = "Recipe " .. key, profName = "Leatherworking" },
+        learned = true, sell = sell, usual = sell, cost = cost, profit = sell * 0.95 - cost, qty = 50, own = 0,
+        sold12 = 200, parts = parts }
+end
+
+-- The ladders of the latest scan: 900 at 10g (5), 12g (5) and 15g (1000); 911 at 1g; the products at 16g; nil: none
+local LADDERS = {
+    ["900"] = { { 10 * G, 5 }, { 12 * G, 5 }, { 15 * G, 1000 } },
+    ["911"] = { { 1 * G, 1000 } },
+}
+local function View()
+    return { Get = function(key)
+        local ladder = LADDERS[key]
+        if ladder then
+            local qty = 0
+            for _, level in ipairs(ladder) do qty = qty + level[2] end
+            return { ladder = ladder, qty = qty, own = 0 }
+        end
+        if key == "910" or key == "905" or key == "901" then return nil end
+        return { ladder = { { 16 * G, 50 } }, qty = 50, own = 0 }
+    end }
+end
+
+-- Budget 70g (set by hand, your gold 100g), Picks 3; owned[key] = the units in your bags and bank, mail[key] in your mail
+local function Setup(owned, mail)
+    local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
+    FM.InitializeSavedData()
+    FM.GetSettings().tablePicksDynamic = false
+    FM.GetSettings().tablePicksFormula = "ppg"
+    env.clock = FM.EPOCH + NOW_MINUTES * 60
+    env.GetMoney = function() return 100 * G end
+    owned, mail = owned or {}, mail or {}
+    FM.Owned = function(key) local n = owned[key] or 0 return n, n, n, n end
+    FM.InMail = function(key) local n = mail[key] or 0 return n, n end
+    FM.VendorUnit = function(key) if key == "905" then return 50, { where = "Drac Roughcut, Duskwood" } end return nil end
+    FM.IsExcluded = function() return false end
+    FM.SuffixUnknown = function() return false end
+    local r = FM.R()
+    for _, key in ipairs({ "201", "202", "203", "204", "205" }) do r.items[key] = { d = Records(27) } end
+    local s = FM.GetSettings()
+    s.tableInvestManual, s.tableInvestPctOn, s.tableInvestAmount, s.tableInvestPicks = true, false, 70 * G, 3
+    return FM, env
+end
+
+-- A new plan of the rows, shown in the table (as setpicks_test.lua)
+local function NewPlan(FM, env, out)
+    local ctx = { view = View(), sources = { profs = {} }, now = env.clock, nowMinutes = NOW_MINUTES, set = FM.KeptSetPicks() }
+    local done = false
+    FM.ComputePicks(out, ctx, function() done = true end)
+    env.FlushTimers()
+    H.eq(done, true, "the pass finished")
+    FM.DropFailedSetPicks(out)
+    FM.trade = out
+    out.t, out.pickAt, out.pickT = env.clock, env.clock, env.clock
+    FM.R().last = { t = env.clock, fp = {} }
+    FM.sources = ctx.sources
+    if not FM.replanWrapped then
+        local replan = FM.ReplanPicks
+        FM.ReplanPicks = function(edited, view, extra) return replan(edited, view or View(), extra) end
+        FM.replanWrapped = true
+    end
+    return out
+end
+
+local function Rows(extra)
+    local crafts = { Craft("201", 16 * G), Craft("202", 155000), Craft("203", 15 * G) }
+    for _, row in ipairs(extra or {}) do crafts[#crafts + 1] = row end
+    return { crafts = crafts }
+end
+
+local function Preview(FM, key, from, n, prices)
+    return FM.PickPreview(key, from, n, prices, View())
+end
+
+local function LineOf(lines, key)
+    for _, l in ipairs(lines) do
+        if l.key == key then return l end
+    end
+    return nil
+end
+
+local function PickOf(out, key)
+    for _, p in ipairs(out.picks) do
+        if p.key == key then return p end
+    end
+    return nil
+end
+
+local function Plain(text)
+    return (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+end
+
+local function Has(text, part)
+    return type(text) == "string" and text:find(part, 1, true) ~= nil
+end
+
+H.test("add pick: the max price is the plan's \"up to\" for the amount, its ladder for that many units", function()
+    local FM, env = Setup()
+    NewPlan(FM, env, Rows())
+    local preview = Preview(FM, "203", "craft", 3)
+    local line = LineOf(FM.AddPickLines(preview), "900")
+    H.same({ preview.n, line.ah, line.top }, { 3, 3, 10 * G }, "3: the 10g level holds them")
+    line = LineOf(FM.AddPickLines(Preview(FM, "203", "craft", 7)), "900")
+    H.same({ line.ah, line.top }, { 7, 12 * G }, "7: five at 10g, two at 12g: up to 12g")
+    line = LineOf(FM.AddPickLines(Preview(FM, "203", "craft", 12)), "900")
+    H.same({ line.ah, line.top }, { 12, 15 * G }, "12: up to 15g, though a unit at 15g makes less than it costs")
+    local sum = FM.AddPickSummary(Preview(FM, "203", "craft", 12).pick)
+    H.eq(sum.bad, false, "on the whole still a profit: " .. tostring(sum.unit))
+end)
+
+H.test("add pick: the live line: gold needed, profit per item and in %, red at 0 or less", function()
+    local FM, env = Setup()
+    NewPlan(FM, env, Rows({ Craft("204", 10 * G) }))
+    local sum = FM.AddPickSummary(Preview(FM, "203", "craft", 3).pick)
+    H.same({ sum.gold, sum.made, sum.bad }, { 30 * G, 3, false }, "three at 10g: 30g")
+    H.eq(math.abs(sum.unit - (15 * G * 0.95 - 10 * G)) < 1, true, "per item: 15g less the cut, less 10g: " .. tostring(sum.unit))
+    H.eq(math.abs(sum.pct - sum.unit / (10 * G) * 100) < 0.01, true, "in % of its cost: " .. tostring(sum.pct))
+    -- 204 sells at 10g for 10g of material: a loss, red, and still a preview (no profit minimum)
+    sum = FM.AddPickSummary(Preview(FM, "204", "craft", 3).pick)
+    H.eq(sum.bad, true, "red: " .. tostring(sum.unit))
+end)
+
+H.test("add pick: the Amount starts at the plan's own number, at least 1", function()
+    local FM, env = Setup()
+    NewPlan(FM, env, Rows())
+    local preview = Preview(FM, "201", "craft", nil)
+    H.eq(preview.own ~= nil and preview.own >= 1, true, "the plan gives X a number of its own: " .. tostring(preview.own))
+    H.eq(preview.n, preview.own, "the Amount starts there")
+    -- an item the plan picks none of on its own (a loss at 16g for 10g of material is none: 9g a craft) still gets 1
+    local loser = Craft("204", 10 * G)
+    NewPlan(FM, env, Rows({ loser }))
+    preview = Preview(FM, "204", "craft", nil)
+    H.same({ preview.own, preview.n }, { nil, 1 }, "none of its own: 1")
+end)
+
+H.test("add pick: held, vendor and crafted materials are read only, a crafted one with its own materials", function()
+    -- 205: one 900 (AH), one 901 (you hold 20), two 905 (vendor, 50c), one 910 crafted of two 911 (AH, 1g)
+    local FM, env = Setup({ ["901"] = 20 })
+    local parts = {
+        { key = "900", n = 1, unit = 10 * G, src = "ah" },
+        { key = "901", n = 1, unit = 1 * G, src = "ah" },
+        { key = "905", n = 2, unit = 50, src = "vendor" },
+        { key = "910", n = 1, unit = 2 * G, src = "craft", makes = 1, parts = { { key = "911", n = 2, unit = 1 * G, src = "ah" } } },
+    }
+    NewPlan(FM, env, Rows({ Craft("205", 40 * G, parts) }))
+    local lines = FM.AddPickLines(Preview(FM, "205", "craft", 3))
+    local keys = {}
+    for i, l in ipairs(lines) do keys[i] = l.key .. ":" .. l.depth end
+    H.eq(table.concat(keys, " "), "900:0 901:0 905:0 910:0 911:1", "the recipe's order, 911 under the crafted 910")
+    local held, vendor, crafted, sub = LineOf(lines, "901"), LineOf(lines, "905"), LineOf(lines, "910"), LineOf(lines, "911")
+    H.same({ held.ah, held.held, held.own }, { 0, 3, 20 }, "901: three of your 20, nothing bought")
+    H.same({ vendor.ah, vendor.vendor, vendor.vendorUnit }, { 0, 6, 50 }, "905: six at the vendor, 50c")
+    H.same({ crafted.ah, crafted.craft }, { 0, 3 }, "910: three crafted")
+    H.same({ sub.ah, sub.top }, { 6, 1 * G }, "911: six bought up to 1g")
+end)
+
+H.test("add pick: your max price buys no dearer unit, the rest counts at it and the step says up to it", function()
+    local FM, env = Setup()
+    NewPlan(FM, env, Rows())
+    -- 7 with 11g: five at 10g, two not listed at or under 11g counted at 11g
+    local preview = Preview(FM, "203", "craft", 7, { ["900"] = 11 * G })
+    local line = LineOf(FM.AddPickLines(preview), "900")
+    H.same({ line.ah, line.top, line.short }, { 7, 11 * G, 2 }, "seven up to 11g, two of them not listed at it now")
+    H.eq(preview.pick.invest, 5 * 10 * G + 2 * 11 * G, "their gold: 5 x 10g + 2 x 11g")
+    H.same({ preview.pick.buys[1].key, preview.pick.buys[1].ah, preview.pick.buys[1].top }, { "900", 7, 11 * G },
+        "the sniper's purchase: seven up to 11g")
+    -- a max price over the plan's: still the cheapest units, the step says your price
+    preview = Preview(FM, "203", "craft", 3, { ["900"] = 14 * G })
+    H.same({ preview.pick.invest, preview.pick.buys[1].top }, { 3 * 10 * G, 14 * G }, "three at 10g, up to your 14g")
+end)
+
+H.test("add pick: Confirm adds a set pick first, in light blue with its max prices; the others are planned again", function()
+    local FM, env = Setup()
+    local out = NewPlan(FM, env, Rows())
+    H.eq(PickOf(out, "203") ~= nil, true, "203 is a pick")
+    H.same({ FM.AddSetPick("203", "craft", 2, { ["900"] = 10 * G }, 0) }, { true }, "added")
+    env.FlushTimers()
+    local e = FM.SetPickEntry("203")
+    H.same({ e.n, e.from, e.added, e.prices["900"] }, { 2, "craft", true, 10 * G }, "saved with your number and price")
+    H.eq(out.picks[1].key, "203", "it takes the first place")
+    H.same({ FM.AmountShown(out.picks[1]) }, { 2, "set" }, "light blue")
+    local buy = out.picks[1].steps[out.picks[1].buyStep]
+    H.eq(Has(Plain(buy), "buy 2 item:900 up to 10g 00s"), true, "the step carries the max price: " .. tostring(buy))
+    H.eq(out.pickNeed <= 70 * G, true, "the plan stays within the 70g")
+    -- 9 at 10g a craft: 90g, over the 70g budget
+    FM.AddSetPick("203", "craft", 9, { ["900"] = 15 * G }, 0)
+    env.FlushTimers()
+    local pick = PickOf(out, "203")
+    H.same({ FM.AmountShown(pick) }, { 9, "over" }, "over the budget: red")
+end)
+
+H.test("add pick: an item removed from the plan comes back when you add it (review round 1 of PR 155)", function()
+    local FM, env = Setup()
+    local out = NewPlan(FM, env, Rows())
+    local key = out.picks[1].key
+    FM.SetPickAmount(key, 2)
+    env.FlushTimers()
+    H.same({ FM.RemoveSetPick(key) }, { true }, "removed")
+    env.FlushTimers()
+    H.eq(PickOf(out, key), nil, "out of the plan")
+    H.same({ FM.AddSetPick(key, "craft", 2, nil, 0) }, { true }, "added again")
+    env.FlushTimers()
+    H.eq(out.picks[1].key, key, "back in the plan, first")
+    H.eq(out.pickRemoved and out.pickRemoved[key], nil, "no longer removed")
+end)
+
+H.test("add pick: a number typed in its Amount keeps its max prices and Edit pick (review round 1 of PR 155)", function()
+    local FM, env = Setup()
+    local out = NewPlan(FM, env, Rows())
+    FM.AddSetPick("203", "craft", 2, { ["900"] = 11 * G }, 0)
+    env.FlushTimers()
+    H.same({ FM.SetPickAmount("203", 7) }, { true }, "typed 7")
+    env.FlushTimers()
+    local e = FM.SetPickEntry("203")
+    H.same({ e.n, e.added, e.prices and e.prices["900"] }, { 7, true, 11 * G }, "still yours with its 11g")
+    local pick = PickOf(out, "203")
+    H.same({ pick.buys[1].ah, pick.buys[1].top }, { 7, 11 * G }, "seven up to 11g, not the plan's 12g")
+end)
+
+H.test("add pick: a pick added takes the first place also beside a number set on the plan's first pick", function()
+    local FM, env = Setup()
+    local out = NewPlan(FM, env, Rows())
+    local first = out.picks[1].key
+    local other = first == "203" and "202" or "203"
+    FM.SetPickAmount(first, 1)
+    env.FlushTimers()
+    H.eq(FM.SetPickEntry(first).pos, 1, "a number set on the first pick: place 1")
+    FM.AddSetPick(other, "craft", 1, nil, 0)
+    env.FlushTimers()
+    H.same({ out.picks[1].key, out.picks[2].key }, { other, first }, "the added pick first, then the other")
+end)
+
+H.test("add pick: a recipe to learn is added from Learn and learns first; a learn set pick keeps its number", function()
+    local FM, env = Setup()
+    local recipe = Craft("205", 16 * G)
+    recipe.learned = false
+    recipe.craft.skillNow = 150
+    recipe.craft.learn = { { kind = "trainer", price = 5 * G, req = 100, where = "Trainer X, Orgrimmar" } }
+    local out = NewPlan(FM, env, Rows({ recipe }))
+    local preview = Preview(FM, "205", "learn", 2)
+    H.eq(preview.kind, "learn", "its candidate learns")
+    H.eq(Has(preview.pick.steps[1], "learn at Trainer X"), true, "first step: " .. tostring(preview.pick.steps[1]))
+    H.same({ FM.AddSetPick("205", "learn", 2, nil, 0) }, { true }, "added")
+    env.FlushTimers()
+    local pick = PickOf(out, "205")
+    H.same({ pick and pick.kind, pick and pick.amount, pick and pick.amountEdit, pick and pick.amountSet }, { "learn", 2, true, true },
+        "a learn pick with your number, editable")
+    H.eq(FM.SetPickList()[1].from, "learn", "kept as a learn set pick")
+    -- learned since: its craft, the same number
+    recipe.learned = true
+    NewPlan(FM, env, Rows({ recipe }))
+    pick = PickOf(FM.trade, "205")
+    H.same({ pick and pick.kind, pick and pick.amountSet }, { "craft", true }, "now a craft, still yours")
+end)
+
+-- The flip of hidepick_test.lua: 2 at 40s and 3 at 60s under a usual price of 1g
+local FLIP = { key = "105", kind = "under", sell = 9999, usual = 10000, top = 6000, units = 5, support = 55, wall = 10000, qty = 60,
+    sold12 = 10, st = { u72 = 10000, buyers = 108, listed72 = 60, swing = 0.2, fresh = true } }
+local FLIP_LADDER = { { 4000, 2 }, { 6000, 3 }, { 10000, 55 } }
+
+H.test("add pick: a flip's material is the item itself: your max price buys only what is listed at or under it", function()
+    local FM, env = Setup()
+    FM.R().items["105"] = { d = Records(27) }
+    FM.trade = { flips = { FLIP }, crafts = {}, picks = {} }
+    FM.sources = { profs = {} }
+    local view = { Get = function(key)
+        if key == "105" then return { ladder = FLIP_LADDER, qty = 60, own = 0 } end
+        return nil
+    end }
+    local lines = FM.AddPickLines((FM.PickPreview("105", "flip", 5, nil, view)))
+    H.same({ #lines, lines[1].key, lines[1].ah, lines[1].top, lines[1].flip }, { 1, "105", 5, 6000, true }, "five up to 60s")
+    lines = FM.AddPickLines((FM.PickPreview("105", "flip", 5, { ["105"] = 5000 }, view)))
+    H.same({ lines[1].ah, lines[1].top }, { 2, 5000 }, "with 50s: the two at 40s, up to 50s")
+    H.eq(FLIP.st.under, nil, "the row's signals are not changed")
+end)
+
+H.test("snipe materials: the missing units count what you hold in bags, bank and mail, at the max price", function()
+    -- two 900 a craft; 2 in your bags, 1 in your mail
+    local FM, env = Setup({ ["900"] = 2 }, { ["900"] = 1 })
+    NewPlan(FM, env, Rows({ Craft("205", 40 * G, { { key = "900", n = 2, unit = 10 * G, src = "ah" } }) }))
+    local lines = FM.AddPickLines(Preview(FM, "205", "craft", 3))
+    local needs = FM.SnipeNeeds(lines, function(key) return key == "900" and 3 or 0 end)
+    H.same({ needs.list[1].need, needs.list[1].have, needs.list[1].missing, needs.list[1].price }, { 6, 3, 3, 10 * G },
+        "six needed, three held, three missing up to 10g")
+    H.same(needs.buys, { { key = "900", price = 10 * G, units = 3 } }, "the sniper gets three")
+    H.eq(needs.gold, 30 * G, "at most 30g")
+    -- units on another character are not here: still missing
+    needs = FM.SnipeNeeds({ { key = "900", need = 6, held = 5, ah = 1, top = 10 * G } }, function() return 2 end)
+    H.eq(needs.list[1].missing, 4, "five of yours, three of them elsewhere: four missing")
+    -- a flip's item: every unit it buys, what you hold goes with them
+    needs = FM.SnipeNeeds({ { key = "105", need = 5, held = 0, ah = 5, top = 6000, flip = true } }, function() return 9 end)
+    H.same(needs.buys, { { key = "105", price = 6000, units = 5 } }, "a flip snipes its five")
+    -- sold per auction: listed, never sent
+    needs = FM.SnipeNeeds({ { key = "950", need = 2, held = 0, ah = 2, top = 5 * G } }, function() return 0 end,
+        function(key) return key == "950" end)
+    H.same({ needs.list[1].auction, #needs.buys, needs.auction }, { true, 0, true }, "listed, not sent")
+end)
+
+H.test("snipe materials: Confirm is greyed over the sniper's budget left today or with nothing left to buy", function()
+    local FM = Setup()
+    local needs = FM.SnipeNeeds({ { key = "900", need = 6, held = 0, ah = 6, top = 10 * G } }, function() return 0 end)
+    H.same({ FM.SnipeCheck(needs, 60 * G) }, { true }, "60g left: it may go")
+    local ok, why = FM.SnipeCheck(needs, 59 * G)
+    H.eq(ok, false, "59g left: greyed")
+    H.eq(Has(why, "over the sniper's budget left today"), true, tostring(why))
+    H.same({ FM.SnipeCheck(needs, nil) }, { true }, "a budget not known: no check")
+    ok, why = FM.SnipeCheck(FM.SnipeNeeds({ { key = "900", need = 6, held = 6, ah = 0, top = 10 * G } }, function() return 6 end), 60 * G)
+    H.eq(ok, false, "nothing to buy: greyed")
+    H.eq(Has(why, "nothing left to buy"), true, tostring(why))
+    needs = FM.SnipeNeeds({ { key = "950", need = 2, held = 0, ah = 2, top = 5 * G } }, function() return 0 end, function() return true end)
+    ok, why = FM.SnipeCheck(needs, 60 * G)
+    H.eq(Has(why, "sold per auction"), true, "only items sold per auction: " .. tostring(why))
+end)
+
+H.test("snipe materials: the sniper's budget left today, also before it started", function()
+    local FM, env = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua",
+        "scan/SearchQueue.lua", "scan/Sniper.lua" })
+    FM.InitializeSavedData()
+    env.clock = 1795100000
+    env.money = 100 * G
+    env.GetMoney = function() return env.money end
+    H.eq(FM.SnipeBudgetInfo(), nil, "no budget yet today")
+    H.eq(FM.SnipeBudgetLeft(), 50 * G, "the cap it would start with: 50% of 100g")
+    FM.GetSettings().snipeManual, FM.GetSettings().snipeManualAmount = true, 30 * G
+    H.eq(FM.SnipeBudgetLeft(), 30 * G, "the manual amount")
+end)
+
+---------------------------------------------------------------- the menu (FRV-383)
+
+-- The menu as the client builds it: a divider queued (QueueDivider, clearQueue) shows only once an entry follows it
+local function MenuOf(FM, env, row)
+    local items, queued = {}, nil
+    local function Flush()
+        for _, d in ipairs(queued or {}) do items[#items + 1] = { label = d } end
+        queued = nil
+    end
+    env.MenuUtil = { CreateContextMenu = function(owner, generate)
+        local root = {}
+        function root:CreateTitle(text)
+            Flush()
+            items[#items + 1] = { label = "title " .. tostring(text) }
+        end
+        function root:CreateButton(label, fn)
+            Flush()
+            local e = { label = label, fn = fn, enabled = true }
+            function e:SetEnabled(on) self.enabled = on end
+            function e:SetTooltip(fn2) self.tooltip = fn2 end
+            items[#items + 1] = e
+            return e
+        end
+        function root:QueueDivider(clear)
+            if clear then queued = nil end
+            queued = queued or {}
+            queued[#queued + 1] = "---"
+        end
+        generate(owner, root)
+    end }
+    env.IsShiftKeyDown = function() return false end
+    env.IsAltKeyDown = function() return false end
+    env.IsControlKeyDown = function() return false end
+    env.GameTooltip = setmetatable({}, { __index = function() return function() end end })
+    FM.TableRowClick({ row = row }, "RightButton")
+    local labels, byLabel = {}, {}
+    for i, e in ipairs(items) do
+        labels[i] = Plain(e.label)
+        byLabel[labels[i]] = e
+    end
+    return labels, byLabel, items
+end
+
+-- The tooltip a menu entry shows: its title and lines
+local function TooltipOf(env, entry)
+    local lines = {}
+    env.GameTooltip_SetTitle = function(_, text) lines[#lines + 1] = text end
+    env.GameTooltip_AddNormalLine = function(_, text) lines[#lines + 1] = text end
+    env.GameTooltip_AddErrorLine = function(_, text) lines[#lines + 1] = text end
+    entry.tooltip({ AddLine = function(_, text) lines[#lines + 1] = text end }, entry)
+    return table.concat(lines, " / ")
+end
+
+local function MenuSetup()
+    local FM, env = Setup()
+    NewPlan(FM, env, Rows())
+    FM.ShowPriceGraph = function() end
+    FM.IsFavorite = function() return false end
+    FM.WatchOpen, FM.Watched = function() end, function() return false end
+    FM.SnipeFromTable = function() return true end
+    FM.TrackTarget = function() return { npc = "Drac Roughcut" }, "learn" end
+    local opened = {}
+    FM.AddPickOpen = function(key, from, mode) opened[#opened + 1] = { key, from, mode } end
+    return FM, env, opened
+end
+
+H.test("menu: a Craft row in groups: Add item to Picks (green) and Snipe materials, the item's, the NPC and the history", function()
+    local FM, env, opened = MenuSetup()
+    FM.TableSelectTab("latest")
+    local row = FM.trade.crafts[3]
+    local labels, entry, items = MenuOf(FM, env, row)
+    H.eq(table.concat(labels, " | "), "title " .. FM.GetName("203") .. " | Add item to Picks... | Snipe materials... | Watch item price... | --- | "
+        .. "Favorize this item | Ignore this item | --- | Track Drac Roughcut | Show price history", "the groups")
+    H.eq(Has(items[2].label, FM.COLOR.GREEN), true, "Add item to Picks... is green")
+    H.eq(Has(entry["Track Drac Roughcut"].label, FM.COLOR.BLUE .. "Drac Roughcut"), true, "the NPC's name light blue")
+    H.eq(Has(TooltipOf(env, entry["Track Drac Roughcut"]), "Teaches the recipe"), true, "its tooltip: it teaches the recipe")
+    H.eq(entry["Track Drac Roughcut"].enabled, false, "disabled without TomTom")
+    H.eq(Has(TooltipOf(env, entry["Track Drac Roughcut"]), "Install TomTom"), true, "and says why")
+    entry["Add item to Picks..."].fn()
+    entry["Snipe materials..."].fn()
+    H.same(opened, { { "203", "craft", "pick" }, { "203", "craft", "snipe" } }, "each opens its dialog")
+    -- a vendor that sells it
+    FM.TrackTarget = function() return { npc = "Drac Roughcut" }, "buy" end
+    labels, entry = MenuOf(FM, env, row)
+    H.eq(Has(TooltipOf(env, entry["Track Drac Roughcut"]), "Sells "), true, "a vendor: it sells the item")
+end)
+
+H.test("menu: an ignored item's Add item to Picks is greyed with why; a Vendor flip has nothing to snipe", function()
+    local FM, env = MenuSetup()
+    FM.TableSelectTab("latest")
+    FM.IsExcluded = function() return true end
+    local labels, entry, items = MenuOf(FM, env, FM.trade.crafts[3])
+    H.eq(entry["Add item to Picks..."].enabled, false, "greyed")
+    H.eq(Has(items[2].label, FM.COLOR.GREEN), false, "not green while greyed")
+    H.eq(TooltipOf(env, entry["Add item to Picks..."]), "ignored: Items > Ignored", "its tooltip")
+    FM.IsExcluded = function() return false end
+    FM.TableSelectTab("flips")
+    labels, entry = MenuOf(FM, env, { key = "105", kind = "vendor", vendorUnit = 50 })
+    H.eq(entry["Add item to Picks..."] ~= nil, true, "a Vendor flip can be added: " .. table.concat(labels, " | "))
+    H.eq(entry["Snipe this item..."].enabled, false, "Snipe this item... greyed: it comes from a vendor")
+    labels, entry = MenuOf(FM, env, { key = "105", kind = "under", top = 6000, units = 5 })
+    H.eq(entry["Snipe this item..."].enabled, true, "an AH flip: Snipe this item...")
+end)
+
+H.test("menu: a pick has Add plan to sniper (green), Reset amount and Show price history; empty groups leave no divider", function()
+    local FM, env = MenuSetup()
+    FM.TableSelectTab("picks")
+    FM.TrackTarget = function() return nil end
+    local pick = FM.trade.picks[1]
+    local labels, entry = MenuOf(FM, env, pick)
+    H.eq(table.concat(labels, " | "), "title " .. FM.GetName(pick.key) .. " | Add plan to sniper | Watch item price... | --- | "
+        .. "Favorize this item | Ignore this item | --- | Reset amount | Show price history", "the groups")
+    H.eq(entry["Add item to Picks..."], nil, "no Add item to Picks on Picks")
+    -- a pick you added: Edit pick... reopens its dialog
+    FM.AddSetPick(pick.key, "craft", 2, { ["900"] = 10 * G }, 0)
+    env.FlushTimers()
+    local opened = {}
+    FM.AddPickOpen = function(key, from, mode) opened[#opened + 1] = { key, from, mode } end
+    labels, entry = MenuOf(FM, env, FM.trade.picks[1])
+    H.eq(table.concat(labels, " | "):find("Ignore this item | --- | Edit pick... | Remove from Picks | Reset amount | Show price history", 1, true)
+        ~= nil, true, "Edit pick... and Remove from Picks in the last group: " .. table.concat(labels, " | "))
+    entry["Edit pick..."].fn()
+    H.same(opened, { { pick.key, "craft", "pick" } }, "Edit pick... opens its dialog")
+    -- an Items row without a use and no watch: nothing before Favorize, no divider after the title or at the end
+    FM.TableSelectTab("database")
+    FM.WatchOpen = nil
+    labels = MenuOf(FM, env, { key = "999" })
+    H.eq(table.concat(labels, " | "), "title " .. FM.GetName("999") .. " | Favorize this item | Ignore this item | --- | Show price history",
+        "no empty group's divider")
+end)

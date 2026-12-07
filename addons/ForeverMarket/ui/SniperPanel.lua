@@ -131,7 +131,7 @@ local HELP = {
     "Scroll the mouse wheel anywhere to buy the newest offer at or under your price, or click Buy in its row. Hold Shift to scroll a window instead: Shift + wheel never buys.",
     "Never pays more than your price, the offers you saw or the budget.",
     "Only stackable items; your own auctions are never bought.",
-    "Marketplace: Shift+click a row, or Snipe in its right-click menu.",
+    "Marketplace: Shift+click a row, or in its right-click menu Snipe materials... (Add plan to sniper on Picks).",
 }
 
 local frame

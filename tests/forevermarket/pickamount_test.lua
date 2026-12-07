@@ -984,12 +984,12 @@ local function MenuOf(FM, env, row)
     return labels, byLabel
 end
 
-H.test("amount: the row menu has Reset amount above Show history, greyed out with the plan's number (FRV-194)", function()
+H.test("amount: the row menu has Reset amount above Show price history, greyed out with the plan's number (FRV-194)", function()
     local FM, env, out = TwoPicks(0)
     local plan = out.picks[1]
     local labels, entry = MenuOf(FM, env, plan)
     H.eq(labels[#labels - 1], "Reset amount", "right above the last entry")
-    H.eq(labels[#labels], "Show history", "Show history stays last")
+    H.eq(labels[#labels], "Show price history", "Show price history stays last (its name since FRV-383)")
     H.eq(entry["Reset amount"].enabled, false, "the plan's number: greyed out")
     H.eq(type(entry["Reset amount"].tooltip), "function", "with a tooltip that says why")
     H.eq(entry["Remove from Picks"], nil, "a pick you did not set has no Remove from Picks (FRV-188)")
@@ -997,7 +997,9 @@ H.test("amount: the row menu has Reset amount above Show history, greyed out wit
     local calls = {}
     FM.SetPickAmount = function(key, n) calls[#calls + 1] = { key, n } return true end
     labels, entry = MenuOf(FM, env, set)
-    H.same({ labels[1], labels[2] }, { "Remove from Picks", "Favorize this item" }, "a set pick: Remove from Picks first (FRV-188)")
+    -- FRV-383: in the last group, after Favorize and Ignore, right above Reset amount
+    H.same({ labels[#labels - 3], labels[#labels - 2], labels[#labels - 1] }, { "Ignore this item", "Remove from Picks", "Reset amount" },
+        "a set pick: Remove from Picks after Ignore (FRV-188): " .. table.concat(labels, " | "))
     H.eq(entry["Reset amount"].enabled, true, "a number you set: enabled")
     entry["Reset amount"].fn()
     H.same(calls, { { plan.key } }, "it asks for the plan's number back, as an emptied input does")

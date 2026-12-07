@@ -153,7 +153,8 @@ local function MenuOf(FM, env, row)
     return labels, entries
 end
 
-H.test("hide pick: \"Hide this pick\" is the first entry of a flip pick and its steps line, not of a craft pick", function()
+-- FRV-383: the menu in groups, Hide this pick in the last one (after Track, before Reset amount)
+H.test("hide pick: \"Hide this pick\" follows Favorize and Ignore on a flip pick and its steps line, not on a craft pick", function()
     local FM, env = Setup()
     local pick = PlanOn(FM, env, LADDER)
     FM.trade = { picks = { pick } }
@@ -161,13 +162,19 @@ H.test("hide pick: \"Hide this pick\" is the first entry of a flip pick and its 
     FM.PlanPicks = function() planned = planned + 1 end
     FM.SetExcluded = function() excluded = true end
     local labels, entries = MenuOf(FM, env, pick)
-    H.eq(labels[1], "Hide this pick", "first: " .. table.concat(labels, " | "))
-    H.eq(labels[2], "Favorize this item", "above Favorize")
-    H.eq(MenuOf(FM, env, { stepsOf = pick, key = pick.key })[1], "Hide this pick", "the steps line has it too")
+    local at, ignore
+    for i, label in ipairs(labels) do
+        if label == "Hide this pick" then at = i end
+        if label == "Ignore this item" then ignore = i end
+    end
+    H.eq(at ~= nil and ignore ~= nil and at > ignore, true, "after Ignore: " .. table.concat(labels, " | "))
+    H.eq(labels[at + 1], "Reset amount", "right above Reset amount")
+    local stepsLabels = MenuOf(FM, env, { stepsOf = pick, key = pick.key })
+    H.eq(table.concat(stepsLabels, "|"):find("Hide this pick", 1, true) ~= nil, true, "the steps line has it too")
     local craft = { key = "100", kind = "craft" }
-    H.eq(MenuOf(FM, env, craft)[1], "Favorize this item", "a craft pick has none")
+    H.eq(table.concat(MenuOf(FM, env, craft), "|"):find("Hide this pick", 1, true), nil, "a craft pick has none")
     local printed = #env.printed
-    entries[1].fn()
+    entries[at].fn()
     H.eq(FM.R().hiddenPicks["105"] ~= nil, true, "the click hides it")
     H.eq(pick.hiddenNow, true, "its row goes at once (BuildRows), before the new plan is shown")
     H.eq(planned, 1, "and plans again")

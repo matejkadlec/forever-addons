@@ -1,7 +1,7 @@
 local _, FM = ...
 
 -- The history of one item (FRV-76 the price graph, FRV-52 the history): right-click an item row of the market table >
--- "Show history", or /fm item <link or ID>. Its own window (movable, closes with its X or Escape, the market table
+-- "Show price history" ("Show history" until 1.103), or /fm item <link or ID>. Its own window (movable, closes with its X or Escape, the market table
 -- stays usable): the cheapest unit price of others over time (trade/PriceHistory.lua) as one dot per day, week or
 -- month, drawn with the Profit tab's chart (ui/Chart.lua). Hollow dots carry the price before (the item was not
 -- listed), a dashed line marks your break-even (the table's Min. price of a craft, or what you paid per unit), a thin

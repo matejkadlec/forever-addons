@@ -667,20 +667,22 @@ local function RowHints(tab, row)
     if FM.ahOpen then targets, _, trace, status = SnipeTargets(row) end
     local sniped, repriced
     if targets then sniped, repriced = SnipedForPlan(targets, trace) end
+    -- a pick's plan goes to the sniper as its row menu's "Add plan to sniper" (FRV-383)
+    local verb = tab.picks and "add plan to sniper" or "snipe"
     if status == "bought" then
-        GameTooltip:AddLine("Shift+click: nothing left to buy at the AH for this pick, adds nothing", HINT_R, HINT_G, HINT_B, true)
+        GameTooltip:AddLine("Shift+click: add plan to sniper, nothing left to buy at the AH, adds nothing", HINT_R, HINT_G, HINT_B, true)
     elseif status == "auction" then
         -- all it buys at the AH is sold per auction (FRV-192): the click says so in the chat, grey as a hint that does nothing
-        GameTooltip:AddLine("Shift+click: cannot snipe, sold per auction", 0.62, 0.62, 0.62, true)
+        GameTooltip:AddLine("Shift+click: cannot " .. verb .. ", sold per auction", 0.62, 0.62, 0.62, true)
     elseif sniped then
         GameTooltip:AddLine(repriced and "Shift+click: sniped for this plan, sets this plan's prices (adds no units)"
             or "Shift+click: already sniped for this plan, adds nothing", HINT_R, HINT_G, HINT_B, true)
-        GameTooltip:AddLine("Shift+right-click: snipe it with Bought now from 0", HINT_R, HINT_G, HINT_B, true)
+        GameTooltip:AddLine("Shift+right-click: " .. verb .. " with Bought now from 0", HINT_R, HINT_G, HINT_B, true)
     elseif targets then
         -- the units it sends (FRV-185): a pick what is still to buy
-        GameTooltip:AddLine("Shift+click: snipe " .. (status == "left" and "what is still to buy, " or "") .. SnipeLabel(targets, true)
-            .. " (adds to what it already snipes)", HINT_R, HINT_G, HINT_B, true)
-        GameTooltip:AddLine("Shift+right-click: snipe it with Bought now from 0", HINT_R, HINT_G, HINT_B, true)
+        GameTooltip:AddLine("Shift+click: " .. verb .. (tab.picks and ", " or " ") .. (status == "left" and "what is still to buy, " or "")
+            .. SnipeLabel(targets, true) .. " (adds to what it already snipes)", HINT_R, HINT_G, HINT_B, true)
+        GameTooltip:AddLine("Shift+right-click: " .. verb .. " with Bought now from 0", HINT_R, HINT_G, HINT_B, true)
     else
         GameTooltip:AddLine("Shift+click: link to chat", HINT_R, HINT_G, HINT_B, true)
     end

@@ -179,7 +179,12 @@ local function BuildRow(b)
             GameTooltip:AddLine(string.format("Set by you: %s. %s.", Count(pick.amountWant or shown), pick.amountWhy
                 or ("Only " .. Count(pick.amount) .. " now: " .. tostring(pick.amountNote))), 1, 0.33, 0.33, true)
         end
-        if how == "set" or (pick.amountSet and pick.amountNote) then
+        if how == "over" then
+            -- over the budget (FRV-381): the set picks up to it need more than the plan's budget
+            GameTooltip:AddLine("Set by you: over what is left of the plan's budget in its place (the picks you set before "
+                .. "it and this one need more than the budget).", 1, 0.33, 0.33, true)
+        end
+        if how == "set" or how == "over" or (pick.amountSet and pick.amountNote) then
             -- a set pick (FRV-188): the plan was made around it, new plans keep it while Keep edits is on
             GameTooltip:AddLine("Set by you: the rest of the plan was made again around it"
                 .. (FM.PicksLockManual() and ", and new plans keep it (Keep edits)." or ".")

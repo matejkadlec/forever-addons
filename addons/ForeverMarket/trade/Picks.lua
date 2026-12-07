@@ -857,8 +857,9 @@ end
 -- crafted run: { at, vs } (FRV-69, the line says how much dearer buying was). Trials chain to a parent.
 
 local function NewTrial(parent)
+    -- short: the units of used that no listing at or under your max price holds now (FRV-381, Buy)
     return { parent = parent, used = {}, stock = {}, made = {}, madeAt = {}, fromMade = {}, vendor = {}, top = {},
-        crafted = {}, buyWhy = {}, craftWhy = {} }
+        crafted = {}, buyWhy = {}, craftWhy = {}, short = {} }
 end
 
 local function Sum(trial, field, key)
@@ -871,7 +872,7 @@ local function Sum(trial, field, key)
 end
 
 local function Merge(dst, src)
-    for _, field in ipairs({ "used", "stock", "made", "fromMade", "vendor", "crafted" }) do
+    for _, field in ipairs({ "used", "stock", "made", "fromMade", "vendor", "crafted", "short" }) do
         for key, n in pairs(src[field]) do dst[field][key] = (dst[field][key] or 0) + n end
     end
     for key, u in pairs(src.top) do
@@ -904,16 +905,21 @@ end
 -- vendor. A unit under the material's reference price counts at the reference (FRV-196, FM.MaterialRef), at most at
 -- the vendor's price (the vendor is there when the cheap units are gone): the plan buys one scan's cheap units but
 -- does not count on them; top keeps what the ladder asks (the buy step's "up to").
+-- A pick you added with your max prices (FRV-381, P.caps by material): no unit over its max price; what the AH does not
+-- hold at or under it now counts at it (short: bought as it comes, the sniper's target) unless a vendor sells the
+-- material, and the buy step's "up to" is your max price.
 -- Returns what it costs, or nil when the AH runs out and no vendor sells it
 local function Buy(key, n, trial)
     local cost = 0
     local vendorUnit = FM.VendorUnit(key, false)
     local ref = FM.MaterialRef and FM.MaterialRef(key, P.view.t)
+    local cap = P.caps and P.caps[key]
     -- never buy what you are selling yourself
     local ladder = Yours(key) > 0 and EMPTY or Ladder(key)
     local skip = (P.used[key] or 0) + Sum(trial, "used", key)
+    local bought = 0
     for _, level in ipairs(ladder) do
-        if n <= 0 then break end
+        if n <= 0 or (cap and level[1] > cap) then break end
         local q = level[2]
         if skip >= q then
             skip = skip - q
@@ -928,8 +934,16 @@ local function Buy(key, n, trial)
             trial.used[key] = (trial.used[key] or 0) + take
             if not trial.top[key] or level[1] > trial.top[key] then trial.top[key] = level[1] end
             n = n - take
+            bought = bought + take
         end
     end
+    if n > 0 and cap and not vendorUnit then
+        cost = cost + n * cap
+        trial.used[key] = (trial.used[key] or 0) + n
+        trial.short[key] = (trial.short[key] or 0) + n
+        bought, n = bought + n, 0
+    end
+    if cap and bought > 0 and (not trial.top[key] or cap > trial.top[key]) then trial.top[key] = cap end
     if n > 0 then
         if not vendorUnit then return nil end
         cost = cost + n * vendorUnit
@@ -1164,7 +1178,8 @@ end
 -- row's materials and the materials of the ones it crafts: { stock = your units outside the mail, where = "bags" /
 -- "bank" / "bags and bank", mail = your units in the mailbox (FRV-309), chars = the units on your other characters and
 -- charNames = theirs, "Bankalt and Miner" (FRV-11), own = all you hold, taken = { { rank, n } } the earlier picks of the
--- plan that use your units (FRV-98), ah = units bought on the AH, top = the dearest AH price,
+-- plan that use your units (FRV-98), ah = units bought on the AH, top = the dearest AH price (your max price for a pick
+-- you added, FRV-381), short = the units of ah not on the AH at or under your max price now,
 -- vendor = units bought at a vendor, vendorUnit, craft = units crafted, craftWhy = { at, vs } (FRV-69), and for a row
 -- material it buys: buyWhy = { at, vs, secs } or { missing = key }, noCraft (trade/Calc.lua, FRV-78) }. crafter: another
 -- character's recipe (FRV-12): its own units first, as its steps take them, named from your side (FRV-354)
@@ -1192,6 +1207,7 @@ local function MaterialPlan(row, trial, crafter)
         end
         e.own = StockOf(key)
         if (trial.used[key] or 0) > 0 then e.ah, e.top = trial.used[key], trial.top[key] end
+        if (trial.short[key] or 0) > 0 then e.short = trial.short[key] end
         if (trial.vendor[key] or 0) > 0 then e.vendor, e.vendorUnit = trial.vendor[key], FM.VendorUnit(key, false) end
         if (trial.crafted[key] or 0) > 0 then e.craft, e.craftWhy = trial.crafted[key], trial.craftWhy[key] or nil end
         return e
@@ -1809,8 +1825,11 @@ local function EvaluateCraft(c)
     if expected <= 0 and not want then return nil, NoExpected(commodity, expected, q * heldGain, held, heldKnown, heldUnit) end
     local score = expected * conf * (waiting and LISTING_HOURS / (LISTING_HOURS + waiting.hours) or 1)
     if c.kind == "learn" then
-        -- the recipe pays only through what you make: back within 3 days of their sales
-        if learnCost / m > LEARN_DAYS * made then return nil, "the recipe would not pay back within 3 days of sales" end
+        -- the recipe pays only through what you make: back within 3 days of their sales (a recipe you added to Picks with
+        -- your number, FRV-381: your choice, as the minimum profit)
+        if not want and (m <= 0 or learnCost / m > LEARN_DAYS * made) then
+            return nil, "the recipe would not pay back within 3 days of sales"
+        end
         score = (LEARN_DAYS * expected * conf - learnCost) / LEARN_DAYS
     end
     if score < P.minScore and not want then return nil, TooSmall(score, conf) end
@@ -1879,7 +1898,8 @@ local function EvaluateCraft(c)
             list[#list + 1] = { "l", "Level", c.charLevel and string_format("%d (%s %d)", c.level,
                 who and (who .. " is") or "you are", c.charLevel) or tostring(c.level) }
         end
-        list[#list + 1] = { "l", "Pays back after", string_format("%d items", math_ceil((c.learnCost or 0) / m)) }
+        list[#list + 1] = { "l", "Pays back after", m > 0 and string_format("%d items", math_ceil((c.learnCost or 0) / m))
+            or "never at this price" }
     end
     list[#list + 1] = { "h", c.kind == "level" and (c.where and "Once learned, one listing could look like"
         or "With the skill to place the station, one listing could look like") or "One listing" }
@@ -2415,6 +2435,10 @@ local function EvaluateFlip(c)
     local st = row.st or {}
     st.floor = FM.MinListPrice and FM.MinListPrice(row.key, P.view.Get(row.key)) or 1
     st.under = row.under
+    -- your max price of a flip you added (FRV-381): only the listings at or under it are bought, as under a vendor's
+    -- price (the rule's st.under, on a copy: the row's signals are cached for the next pass); its buy step says "up to" it
+    local capTop = P.caps and P.caps[row.key]
+    if capTop and (not st.under or capTop + 1 < st.under) then st = setmetatable({ under = capTop + 1 }, { __index = st }) end
     local anyLim = want and { any = true } or nil
     -- the Flip tab's rule on them, without this pick's gold: the flip of the item now
     local whole = FM.FlipRule(left, st, anyLim)
@@ -2475,7 +2499,7 @@ local function EvaluateFlip(c)
     end
     if f then
         n, cost = f.units, f.cost
-        trial.used[row.key], trial.top[row.key] = n, f.top
+        trial.used[row.key], trial.top[row.key] = n, capTop or f.top
     elseif not dipOff then
         -- no buy within the gold that earns the margin (an Underpriced one or a Buy-out listed under every listing that
         -- stays): what it could buy of the market's flip, for the reason
@@ -3000,6 +3024,8 @@ end
 -- P.tried: what a craft or a flip would buy, kept for a candidate that drops out (FRV-133)
 local function Evaluate(c)
     P.tried = nil
+    -- your max prices of a pick you added (FRV-381): Buy and EvaluateFlip read them for this candidate only
+    P.caps = c.set and type(c.set.prices) == "table" and c.set.prices or nil
     local pick, reason = EvaluateKind(c)
     if not pick then return pick, reason end
     -- the deposit of its listing (FRV-250): without "Allow a budget over your gold" what a pick buys and its
@@ -3044,9 +3070,9 @@ local function Evaluate(c)
     if pick.buyStep and pick.trial then pick.purchases = Purchases(pick.trial) end
     -- the Amount column (FRV-154): what a craft makes ("make N") and what a vendor resell or a flip buys, both yours to
     -- set (amountEdit; a set pick, FRV-188, takes your number and the plan is made again around it); a Stock pick's
-    -- units are what you hold; a recipe to learn or to level for has none. amountStep: the step a note on a short
-    -- amount goes behind
-    if pick.kind == "craft" or pick.kind == "wait" then
+    -- units are what you hold; a recipe to learn has one only with your number (FRV-381: added to Picks from Learn), a
+    -- recipe to level for none. amountStep: the step a note on a short amount goes behind
+    if pick.kind == "craft" or pick.kind == "wait" or (pick.kind == "learn" and P.want[pick.key]) then
         pick.amount, pick.amountEdit, pick.amountStep = pick.made, true, pick.makeStep
     elseif pick.kind == "vendor" or pick.kind == "flip" then
         pick.amount, pick.amountEdit, pick.amountStep = (pick.listUnits or 0) - (pick.held or 0), true, 1
@@ -3182,7 +3208,8 @@ local function Commit(pick, rank)
     local took = { used = {}, stock = {}, made = {}, invest = pick.invest or 0, deposit = pick.deposit or 0,
         held = ((pick.held or 0) > 0 and not P.noStock) and pick.held or 0,
         tools = (pick.toolCost or 0) > 0 and pick.tools or nil }
-    for key, n in pairs(trial.used) do took.used[key] = n end
+    -- the units no listing holds at your max price (FRV-381) leave the AH's listings to the picks after it
+    for key, n in pairs(trial.used) do took.used[key] = n - (trial.short[key] or 0) end
     for key, n in pairs(trial.stock) do took.stock[key] = n end
     for key, n in pairs(trial.made) do took.made[key] = n end
     pick.took = took
@@ -3532,11 +3559,13 @@ end
 -- A number set on a pick out of scope keeps it there: it takes nothing and changes nothing. With "Lock manual plan
 -- changes" (tablePicksLockManual, default on) every new plan keeps them in their places with their numbers, the tab's
 -- filters too; off, a new plan drops them. They are saved per character (r.setPicks[character][key], as FRV-169 does
--- for the sniper's trace): { n = your number, from = its candidate's kind (craft, vendor, flip), pos = its place in its
--- section, extra = true when out of scope, since = the plan time its crafts count from, at = when it was set (a
--- flip's purchases count from then), held = the units of yours a craft listed with it then, held0 and got = the units
--- of a vendor resell you held then and the most more of them seen since (no log tells vendor purchases), gotPlan = its
--- got when the last new plan kept it (FM.SetPicksPlanned) }. A set pick
+-- for the sniper's trace): { n = your number, from = its candidate's kind (craft, vendor, flip; learn: a recipe to learn
+-- first, FRV-381), pos = its place in its section, extra = true when out of scope, since = the plan time its crafts
+-- count from, at = when it was set (a flip's purchases count from then), held = the units of yours a craft listed with
+-- it then, held0 and got = the units of a vendor resell you held then and the most more of them seen since (no log
+-- tells vendor purchases), gotPlan = its got when the last new plan kept it (FM.SetPicksPlanned), and for a pick you
+-- added from the row menu (FRV-381, "Add item to Picks...") added = true and prices = your max price by AH material
+-- ({ [key] = copper }; a flip's is its own item) }. A set pick
 -- ends when you empty its input (the plan picks the item again by its own numbers), when it is done (FM.SetPickLeft:
 -- made, or for a flip or vendor resell bought), by "Remove from Picks" (the row menu: out of the plan, a later plan may
 -- choose it again) and by Ignore.
@@ -3585,22 +3614,37 @@ function FM.ClearSetPicks()
     if next(r.setPicks) == nil then r.setPicks = nil end
 end
 
--- Your set picks as a plan takes them, the well formed ones: { key, n, from, pos, extra, since, at, held, held0, got },
--- those in the plan by their place, then those out of scope by theirs
+-- Your set picks as a plan takes them, the well formed ones: { key, n, from, pos, extra, since, at, held, held0, got,
+-- gotPlan, added, prices }, those in the plan by their place, then those out of scope by theirs
 function FM.SetPickList()
     local list = {}
     for key, e in pairs(SetPicksOf(false) or EMPTY) do
         local n = type(e) == "table" and tonumber(e.n)
-        if type(key) == "string" and n and n >= 1 and (e.from == "craft" or e.from == "vendor" or e.from == "flip") then
+        if type(key) == "string" and n and n >= 1
+            and (e.from == "craft" or e.from == "vendor" or e.from == "flip" or e.from == "learn") then
+            -- your max prices (FRV-381): whole copper from 1 by item key, the rest left out
+            local prices
+            for k, v in pairs(type(e.prices) == "table" and e.prices or EMPTY) do
+                v = tonumber(v)
+                if type(k) == "string" and v and v == v and v >= 1 and v < math.huge then
+                    prices = prices or {}
+                    prices[k] = math_floor(v)
+                end
+            end
             list[#list + 1] = { key = key, n = math_floor(n), from = e.from, pos = math_max(1, math_floor(tonumber(e.pos) or 1)),
                 extra = e.extra == true or nil, since = tonumber(e.since) or 0, at = tonumber(e.at) or 0,
                 held = math_max(0, math_floor(tonumber(e.held) or 0)), held0 = math_max(0, math_floor(tonumber(e.held0) or 0)),
-                got = math_max(0, math_floor(tonumber(e.got) or 0)), gotPlan = tonumber(e.gotPlan) }
+                got = math_max(0, math_floor(tonumber(e.got) or 0)), gotPlan = tonumber(e.gotPlan),
+                added = e.added == true or nil, prices = prices }
         end
     end
     table_sort(list, function(a, b)
         if (a.extra or false) ~= (b.extra or false) then return not a.extra end
         if a.pos ~= b.pos then return a.pos < b.pos end
+        -- at one place a pick of "Add item to Picks..." first, the newest of them first: it was priced as the plan's
+        -- first pick (review round 1 of PR 155)
+        if (a.added or false) ~= (b.added or false) then return a.added == true end
+        if a.added and a.at ~= b.at then return (a.at or 0) > (b.at or 0) end
         return a.key < b.key
     end)
     return list
@@ -3615,7 +3659,7 @@ end
 function FM.SetPickLeft(e, asOf)
     local n = math_floor(tonumber(e.n) or 0)
     local done
-    if e.from == "craft" then
+    if e.from == "craft" or e.from == "learn" then
         local since = tonumber(e.since) or 0
         done = FM.CraftedSince and FM.CraftedSince(e.key, since) or 0
         if asOf and FM.CraftedSince then done = done - FM.CraftedSince(e.key, math_max(since, asOf)) end
@@ -3676,7 +3720,8 @@ function FM.SetPicksStock()
 end
 
 -- The candidate of a set pick from the rows of the pass (the tab's filters do not drop it): a learned craft, a vendor
--- resell (at its vendor in the place filter's place when there is one), a flip; nil while the pass has none
+-- resell (at its vendor in the place filter's place when there is one), a flip, a recipe to learn you can learn now
+-- (FRV-381: its craft once you learned it); nil while the pass has none
 local function SetCandidate(out, e)
     local rows = e.from == "vendor" and out.vendor or (e.from == "flip" and out.flips or out.crafts)
     local found
@@ -3696,7 +3741,16 @@ local function SetCandidate(out, e)
     if not found then return nil end
     if e.from == "vendor" then return { kind = "vendor", row = FM.VendorRowIn(found, P.place) or found } end
     if e.from == "flip" then return { kind = "flip", row = found } end
-    if found.learned and found.sell and found.cost and found.parts and not found.missing then return { kind = "craft", row = found } end
+    if not (found.sell and found.cost and found.parts and not found.missing) then return nil end
+    if found.learned then return { kind = "craft", row = found } end
+    if e.from == "learn" and found.learned == false then
+        -- the cheapest way you can learn it now (Learnable; one only within the filters' caps is information, no pick)
+        local l = Learnable(found)
+        if l and l.kind == "learn" then
+            return { kind = "learn", row = found, learnCost = l.price, req = l.req, skill = l.skill, level = l.level,
+                charLevel = l.charLevel, where = l.where, ah = l.ah, pattern = l.pattern, repNeed = l.repNeed }
+        end
+    end
     return nil
 end
 
@@ -4081,8 +4135,9 @@ function FM.ComputePicks(out, ctx, done)
                 c.set, c.left = e, left
                 P.want[e.key] = left
                 -- a craft's crafts since you set it count toward your number (FRV-104's carry: listed with it); what it
-                -- carried before is kept for the plan's own pick of it, should your number give none
-                if e.from == "craft" then
+                -- carried before is kept for the plan's own pick of it, should your number give none (a recipe to learn
+                -- first the same, FRV-381)
+                if e.from == "craft" or e.from == "learn" then
                     P.carry = P.carry or {}
                     c.carryWas = P.carry[e.key]
                     P.carry[e.key] = { target = e.n, since = e.since, held = e.held, done = doneSince }
@@ -4144,7 +4199,7 @@ function FM.ComputePicks(out, ctx, done)
     local function SetFailed(c, reason)
         out.pickSetDropped[c.set.key] = reason or "it is no pick now"
         P.want[c.set.key] = nil
-        if c.set.from == "craft" then P.carry[c.set.key] = c.carryWas end
+        if c.set.from == "craft" or c.set.from == "learn" then P.carry[c.set.key] = c.carryWas end
         for i, d in ipairs(candidates) do
             if d.row.key == c.set.key and not P.removed[d.row.key] then taken[i] = nil end
         end
@@ -4258,6 +4313,8 @@ function FM.ComputePicks(out, ctx, done)
         P.goldAhead = 0 -- your number is not held to the gold (GoldFree)
         local pick, reason = SetPick(c)
         if pick then
+            -- over what is left of the budget in its place (FRV-381): its Amount is red
+            if (pick.invest or 0) > P.budgetLeft + 0.5 then pick.overBudget = true end
             Commit(pick, #chosen + 1)
             chosen[#chosen + 1] = pick
             chosenKey[pick.key] = true
@@ -4630,7 +4687,7 @@ function FM.RemakeExtra(out, ctx, key, e)
             if not c then return nil, "the numbers now have no such pick of it" end
             c.set, c.left = e, left
             P.want[key] = left
-            if e.from == "craft" then
+            if e.from == "craft" or e.from == "learn" then
                 P.carry = P.carry or {}
                 P.carry[key] = { target = e.n, since = e.since, held = e.held, done = doneSince }
             end
@@ -4684,6 +4741,43 @@ function FM.RemakeExtra(out, ctx, key, e)
     pick.rank, pick.listPos = old.rank, old.listPos
     out.picks[index] = pick
     return pick
+end
+
+-- The pick an item would be with your number (FRV-381, FRV-382: ui/AddPick.lua's "Add item to Picks..." and "Snipe
+-- materials..."), judged as the first pick of a plan made now: nothing of the plan shown before it (the cheapest
+-- listings, all your units), your number made whatever the filters say, as a set pick is. from: "craft", "learn",
+-- "flip" or "vendor"; n nil: the number the plan gives it on its own (one pick's share of the gold, the plan's rules),
+-- at least 1; prices: your max price by material ({ [key] = copper }, nil: the plan's own "up to"). ctx as
+-- FM.ComputePicks takes it (trade/Calc.lua's FM.PickPreview builds it). Returns { pick, n, own = the plan's own number
+-- (nil: it gives it none), row = its candidate's row, kind = its candidate's kind }, or nil and why
+function FM.PreviewPick(out, ctx, key, from, n, prices)
+    StartPass(ctx)
+    local ok, res, why = pcall(function()
+        P.perPick = tonumber(out.pickShare) or P.budget / math_max(1, P.slots)
+        local e = { key = key, from = from, n = 1 }
+        local c = SetCandidate(out, e)
+        if not c then
+            return nil, from == "learn" and "you can't learn its recipe now (skill, level or reputation)"
+                or "the numbers now have no such pick of it"
+        end
+        local own
+        local first = Evaluate(c)
+        if first and (tonumber(first.amount) or 0) >= 1 then own = math_floor(first.amount) end
+        n = math_max(1, math_floor(tonumber(n) or own or 1))
+        e.n, e.prices = n, type(prices) == "table" and next(prices) ~= nil and prices or nil
+        c.set, c.left = e, n
+        P.want[key] = n
+        local pick, reason = Evaluate(c)
+        if not pick then return nil, reason or "it is no pick for that amount" end
+        return { pick = pick, n = n, own = own, row = c.row, kind = c.kind }
+    end)
+    P = nil
+    if not ok then
+        if geterrorhandler then geterrorhandler()(res) end
+        return nil, "an error stopped it"
+    end
+    if not res then return nil, why end
+    return res
 end
 
 -- A pick's AH purchases with what is still to buy of each: its plan's units less what was bought for it since the plan
