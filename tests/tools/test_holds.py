@@ -108,7 +108,7 @@ class StrictSaleTest(unittest.TestCase):
     def test_no_count_without_24_covered_hours_after_it(self):
         # FRV-355: the strict sale counts only with three listings' covered hours of records after it, as the strict
         # count of flips: 2 hours before the records end there are none; at hour 80 the clock has 39 hours left, but a
-        # night without scans from hour 100 to 112 leaves 31 covered hours, and at hour 90 only 21
+        # night without scans from hour 100 to 112 (all of it uncovered) leaves 27 covered hours, and at hour 90 only 17
         s = series(lambda k: 1000, buyers_from=0, hours=120)
         self.assertIsNone(fa.hold_dump(s, T0 + 118 * HOUR, 30))
         recs = [record(T0 + k * HOUR) for k in range(101)]
@@ -157,7 +157,7 @@ class DipHoldTest(unittest.TestCase):
         self.assertAlmostEqual(self.sell(s, days=3)["lost"], 8 * 2 * DEPOSIT)
 
     def test_left_out_without_24_covered_hours_after_the_deadline(self):
-        # FRV-355: the deadline (hour 78) is followed by 20 hours of records: no count, also for a hold that sold out
+        # FRV-355: the deadline (hour 78) is followed by 19 hours of records: no count, also for a hold that sold out
         # before it (else the rows near the records' end that sold would stay and the others go)
         self.assertIsNone(self.sell(series(lambda k: 800, hours=98)))
         sold_out = series(lambda k: 800 if k < 38 else 1000, buyers_from=38, hours=98)
