@@ -94,3 +94,29 @@ H.test("picks count: no readings table and a most out of range are taken as none
     H.eq(n, 9, "a most over 12 is 12")
     H.same({ FM.PicksCount(30 * G, Readings(Twelve()), 0) }, { 1, "most" }, "a most under 1 is 1")
 end)
+
+-- FRV-364: Crafting diversity. A reading with place (a craft of an item new to your crafted listings) takes one of
+-- `free` places; the estimate skips the others once they are used, and a count is only one whose plan fills its places
+H.test("picks count: at most free readings with place count, the others fill the rest", function()
+    local FM = Load()
+    local SIM = FM.PICKS_COUNT.Simulate
+    local readings = Readings(Twelve())
+    for i = 1, 12 do readings[i].place = true end
+    H.same({ FM.PicksCount(30 * G, Readings(Twelve())) }, { 9, "small" }, "no limit: 9")
+    H.same({ FM.PicksCount(30 * G, readings, nil, 0, nil) }, { 9, "small" }, "free nil: no limit either")
+    H.same({ FM.PicksCount(30 * G, readings, nil, 0, 4) }, { 4, "all" }, "4 free places: 4, a fifth would stay empty")
+    H.eq(select(2, SIM(30 * G, readings, 6, 0, 4)), 4, "the estimate of 6 places fills 4")
+    -- half of them with place: two free; the plan of 6 takes the two best with place and the four best without
+    for i = 1, 12 do readings[i].place = i % 2 == 1 or nil end -- 0.60, 0.50, 0.40, ... take places
+    H.eq(select(2, SIM(30 * G, readings, 6, 0, 2)), 6, "6 places filled: 2 with place, 4 without")
+    local total = SIM(30 * G, readings, 3, 0, 1)
+    local all = Readings(Twelve())
+    local expect = SIM(30 * G, { all[1], all[2], all[4] }, 3, 0)
+    H.eq(math.abs(total - expect) < 1e-6, true, "1 free: 0.60 with place, then 0.55 and 0.45 without (0.50 skipped)")
+    local six = {}
+    for i, r in ipairs(Readings(Twelve())) do
+        if i % 2 == 0 then six[#six + 1] = r end
+    end
+    H.same({ FM.PicksCount(30 * G, readings, nil, 0, 0) }, { FM.PicksCount(30 * G, six) },
+        "none free: the count of the six without place alone")
+end)

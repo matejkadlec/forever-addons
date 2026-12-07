@@ -686,3 +686,34 @@ H.test("pool: the saved data is bounded", function()
     H.eq(parts <= 7, true, "the bought parts of 40 purchases: the 6 newest and one for the older ones, got " .. parts)
     H.eq(Pool(FM, LEATHER):match("^(%d+) at"), "40", "and all 40 units are counted")
 end)
+
+---------------------------------------------------------------- crafted items on the AH (FRV-364)
+
+-- Crafting diversity counts an item you list as crafted by the origins of the out lines of every character: half a
+-- crafted unit is enough; units bought, from a vendor or looted alone are not crafted. Where the out lines cannot tell
+-- (none, or only units from earlier) the craft log decides: any character crafted the item
+H.test("pool: an item on the AH counts as crafted by its out lines' origins, else by the craft log", function()
+    local FM, _, _, r = Started()
+    r.pool.Ada.out[BRACERS] = "2|2000|" .. NOW .. "|c:" .. NOW .. ":2:2000"
+    r.pool.Ada.out[LEATHER] = "20|4000|" .. NOW .. "|b:" .. NOW .. ":20:4000"
+    r.pool.Ada.out[PEARL] = "5|0|" .. NOW .. "|l:" .. NOW .. ":5:0"
+    r.pool.Bee = { t = NOW, items = {}, wait = {}, out = { ["7000"] = "3|300|" .. NOW .. "|b:" .. NOW .. ":2.6:200;c:" .. NOW .. ":0.4:100",
+        ["7001"] = "3|300|" .. NOW .. "|b:" .. NOW .. ":2.4:200;c:" .. NOW .. ":0.6:100", ["7002"] = "4|400|" .. NOW },
+        crafts = {} }
+    local log = { [LEATHER] = true, [PEARL] = true, ["7000"] = true, ["7002"] = true, ["7003"] = true }
+    H.eq(FM.PostedCrafted(BRACERS, {}), true, "crafted units out: counts")
+    H.eq(FM.PostedCrafted(LEATHER, log), false, "only bought units out: not crafted, whatever the craft log says")
+    H.eq(FM.PostedCrafted(PEARL, log), false, "only looted units out: not crafted")
+    H.eq(FM.PostedCrafted("7000", log), false, "0.4 of a crafted unit: under half a unit")
+    H.eq(FM.PostedCrafted("7001", {}), true, "another character's out line: 0.6 crafted counts")
+    H.eq(FM.PostedCrafted("7002", log), true, "a line saved before 1.105 (units from earlier): the craft log says crafted")
+    H.eq(FM.PostedCrafted("7002", {}), false, "... and not crafted when the craft log does not have it")
+    H.eq(FM.PostedCrafted("7003", log), true, "no out line: the craft log decides")
+    H.eq(FM.PostedCrafted("7004", log), false, "no out line, never crafted")
+    -- the craft log as FM.CraftedKeys reads it: the items crafted with units, any character
+    r.crafts[#r.crafts + 1] = string.format("%d,%s,3,3,Ada,900,%s:12:2400:20", NOW, "7005", LEATHER)
+    r.crafts[#r.crafts + 1] = string.format("%d,%s,0,1,Bee,900,%s:12:2400:20", NOW, "7006", LEATHER)
+    H.eq(FM.CraftedKeys()["7005"], true, "crafted: in the set")
+    H.eq(FM.CraftedKeys()["7006"], nil, "a craft that made nothing: not")
+    H.eq(FM.PostedCrafted("7005"), true, "the craft log read when none is passed")
+end)

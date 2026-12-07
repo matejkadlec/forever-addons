@@ -707,6 +707,35 @@ function FM.PoolPosted(key)
     return o
 end
 
+-- Whether your units of an item on the AH are crafts of yours (Picks' Crafting diversity, FRV-364): the out lines of
+-- every character of the bucket (book.out: the units posted with the origins they left the pool with) hold at least
+-- half a crafted unit (kind c). Where they cannot tell (no out line: posted by a character whose pool has not started,
+-- or before the pool; or units "from earlier", o, which pools saved before 1.105 hold) the craft log decides: the item
+-- counts when any of your characters crafted it in the last year (crafted = FM.CraftedKeys()). Units that came only
+-- from the AH, a vendor or looting (b, v, l) never count
+function FM.PostedCrafted(key, crafted)
+    local r = FM.R()
+    local pools = r and type(r.pool) == "table" and r.pool or {}
+    local made, unknown, seen = 0, 0, false
+    for _, book in pairs(pools) do
+        local o = type(book) == "table" and type(book.out) == "table" and ReadOut(book.out[key]) or nil
+        if o and o.n >= EPS then
+            seen = true
+            for _, part in ipairs(o.parts) do
+                if part.kind == "c" then
+                    made = made + part.n
+                elseif part.kind == "o" then
+                    unknown = unknown + part.n
+                end
+            end
+        end
+    end
+    if made >= 0.5 then return true end
+    if seen and unknown < 0.5 then return false end
+    crafted = crafted or (FM.CraftedKeys and FM.CraftedKeys()) or {}
+    return crafted[key] == true
+end
+
 -- At login the first look runs once the bags are loaded (a later one follows every change of bags or bank)
 FM.On("PLAYER_LOGIN", function()
     if C_Timer and C_Timer.After then

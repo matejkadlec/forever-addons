@@ -68,7 +68,19 @@ local _, FM = ...
 --     fewer picks than Y
 --   * every filter of the Picks tab is an input of the plan, never a filter of a finished plan: the Picks filters
 --     (FM.TableFilters("picks"), FRV-89; its Rarities, FRV-278), "Invest [X] % across [Y] picks", the profession
---     (crafts and recipes only), its Profit, and the settings panel's share of C/24h and logic dropdowns
+--     (crafts and recipes only), its Profit, and the settings panel's share of C/24h, logic dropdowns and the thresholds
+--     in use of "Exclude already listed items"
+--   * "Exclude already listed items" (FRV-89; four thresholds since 1.107, FRV-389, ListedOut): an item you list is no
+--     candidate once your listings reach every threshold in use (Settings > Picks > Thresholds: count, value, a share of
+--     C/8h, a share of C/24h; count and share of C/8h by default); none in use: any listing
+--   * "Crafting diversity [N]" (FRV-364, default 8, 0 = no limit): at most N different items you crafted on the AH at
+--     once, the plan's new crafts included. Counted: the items you list (all characters) whose listed units are crafts
+--     of yours (FM.PostedCrafted: the origins your posts left the pool with; where they cannot tell, units posted before
+--     1.105 or by a character without a pool, an item counts when your craft log holds a craft of it). A craft pick
+--     (Craft and sell, Craft and wait, a recipe to learn) of an item not counted takes a place, a refill of a listed one
+--     none; with no place free it is no pick of the plan (out of scope, its note says why) and the dynamic count gets no
+--     reading of it. Your set picks keep their places first and stay beyond the limit. Stock, vendor resells and flips
+--     are never limited
 --   * room on the AH (1.19): a batch is at most a share of what circulates of the item in 24h (the table's
 --     C/24h, default 25%); what you already list on all your characters (FM.OwnListings: the auction lists and the
 --     posts since) comes off the batch. No room for one craft or one unit = no pick. Your bags and bank do not touch it
@@ -2741,19 +2753,51 @@ local function Learnable(row)
     return best
 end
 
--- "Exclude already listed items" (FRV-89): your listings of the item (all your characters, as the room on the AH
--- counts them, Yours) reach both thresholds, units and their value at your listing prices. Returns why, or nil
-local function ListedOut(key)
-    local F = P.filters
+-- "Exclude already listed items" (FRV-89; four thresholds since 1.107, FRV-389): your listings of the item (all your
+-- characters, as the room on the AH counts them, Yours) reach every threshold in use (P.listedOn: Settings > Picks >
+-- Thresholds): units, their value at your listing prices, a share of the row's C/8h and of its C/24h (the table's own
+-- numbers, sold12 x 8 / 12 and sold12 x 2, not rounded: X% of C/24h is 3X% of C/8h). A share threshold of a row whose
+-- circulation is not known (no sold12) is not reached: the room refuses the item then, with its own reason; with C = 0
+-- any listing reaches it (listed x 100 >= X x C, no division). No threshold in use: any listing. A threshold not in use
+-- is ignored whatever its stored value. Returns why, naming the item's numbers and the thresholds that left it out, or nil
+local function ListedOut(row)
+    local F, on = P.filters, P.listedOn
     if not F.noListed then return nil end
-    local n = Yours(key)
+    local n = Yours(row.key)
     if n <= 0 then return nil end
-    local e = P.listings[key]
+    local e = P.listings[row.key]
     -- the value of the units still counted: the average of what you listed them at; the lowest threshold (1c) holds
     -- for any listing, also one whose price is not known (a bid only auction no post tells about)
     local value = (e and e.value and e.n > 0) and e.value * n / e.n or 0
-    if n < F.listedCount or (F.listedValue > 1 and value < F.listedValue) then return nil end
-    return string_format("you list %s already, worth %s (Exclude already listed items)", Count(n), M(value))
+    local sold12 = type(row.sold12) == "number" and row.sold12 or nil
+    local shares = { { on = on.share8, pct = F.listedShare8, circ = sold12 and sold12 * 8 / 12, name = "C/8h" },
+        { on = on.share24, pct = F.listedShare24, circ = sold12 and sold12 * 2, name = "C/24h" } }
+    if on.count and n < F.listedCount then return nil end
+    if on.value and F.listedValue > 1 and value < F.listedValue then return nil end
+    -- a share is reached at exactly X% too (the small term: C/8h = sold12 x 8 / 12 is seldom exact in floating point)
+    for _, t in ipairs(shares) do
+        if t.on and (not t.circ or n * 100 < t.pct * t.circ - 1e-6) then return nil end
+    end
+    -- the item's numbers and the thresholds in use (a count of 1 and a value of 1c are reached by any listing: unnamed)
+    local bits, from = { string_format("you list %s already", Count(n)) }, {}
+    if on.count and F.listedCount > 1 then from[#from + 1] = string_format("%s units", FM.FormatCount(F.listedCount)) end
+    if on.value and F.listedValue > 1 then
+        bits[#bits + 1] = "worth " .. M(value)
+        from[#from + 1] = M(F.listedValue) .. " worth"
+    end
+    for _, t in ipairs(shares) do
+        if t.on then
+            if t.circ <= 0 then
+                bits[#bits + 1] = string_format("its %s is 0", t.name)
+            else
+                -- reached, so at least the threshold's whole percent (the small term keeps 15.0 from showing as 14%)
+                bits[#bits + 1] = string_format("%d%% of its %s", math_floor(n * 100 / t.circ + 1e-6), t.name)
+            end
+            from[#from + 1] = string_format("%d%% of %s", t.pct, t.name)
+        end
+    end
+    return string_format("%s (Exclude already listed items%s)", table_concat(bits, ", "),
+        from[1] and (": from " .. table_concat(from, " and ")) or "")
 end
 
 -- A learned craft whose price is in a dip (its sell price at most 85% of the usual one) that would earn your minimum
@@ -2799,7 +2843,7 @@ local function Candidates(out, why)
         return string_format("%s at %s skill %d (%s)", string.lower(FM.SKILL_UP_NAMES[level] or "?"), whose, skill or 0, option)
     end
     for _, row in ipairs(out.crafts or EMPTY) do
-        local listedWhy = ListedOut(row.key)
+        local listedWhy = ListedOut(row)
         -- its crafting stations (FRV-362): whether the Picks filters let them count (else why not), and the first one
         -- over your skill that they let count
         local stationsOk, stationWhy, stationOver = true, nil, nil
@@ -2879,7 +2923,7 @@ local function Candidates(out, why)
         end
     end
     for _, row in ipairs(out.vendor or EMPTY) do
-        local listedWhy = ListedOut(row.key)
+        local listedWhy = ListedOut(row)
         -- the place filter (FRV-99): the row as it is at the cheapest of its vendors in the place, or none there. It
         -- limits only what a pick buys: units of it you hold stay a Stock pick wherever its vendors are (noBuy)
         local placed = P.filters.noVendor and row or FM.VendorRowIn(row, P.place)
@@ -2902,7 +2946,7 @@ local function Candidates(out, why)
         end
     end
     for _, row in ipairs(out.flips or EMPTY) do
-        local listedWhy = ListedOut(row.key)
+        local listedWhy = ListedOut(row)
         if FM.IsExcluded(row.key) then
             why[row.key] = "excluded"
         elseif RarityOut(row.key) then
@@ -3344,19 +3388,22 @@ local function OutsideNote(p, drop, chosen)
 end
 
 -- Why the plan has fewer picks than "Picks [Y]" (FRV-133): "budget" (its gold is used up, or every good candidate
--- left wants more than the share it would get), "earn" (the good candidates left are no pick after these), "none" (no
--- other good candidate). nil when the plan fills its slots
+-- left wants more than the share it would get), "diversity" (Crafting diversity kept a good candidate out, FRV-364),
+-- "earn" (the good candidates left are no pick after these), "none" (no other good candidate). nil when the plan fills
+-- its slots
 local function ShortReason(candidates, taken, chosen)
     if #chosen >= P.slots then return nil end
     if P.budgetLeft <= 0 or P.goldLeft <= 0 then return "budget" end
-    local left, gold = 0, 0
+    local left, gold, kept = 0, 0, 0
     for i, c in ipairs(candidates) do
         if not taken[i] and c.valid and c.kind ~= "level" then
             left = left + 1
             if c.drop and c.drop.gold then gold = gold + 1 end
+            if c.keptOut then kept = kept + 1 end
         end
     end
     if left == 0 then return "none" end
+    if kept > 0 then return "diversity" end
     return gold == left and "budget" or "earn"
 end
 
@@ -3806,16 +3853,17 @@ end
 -- them (the share is the gold left over the places still open, the best rate of the Picks formula with the
 -- quarter-share floor: score per gold for theta 0 or nil, score / (gold^(1 - theta) x seconds^theta) else), then the
 -- gold left goes in equal parts to the picks that can use more
-function COUNT.Simulate(budget, readings, n, theta)
+function COUNT.Simulate(budget, readings, n, theta, free)
     local USED_UP = COUNT.USED_UP
     theta = tonumber(theta) or 0
     local left, taken, picks = budget, {}, {}
     local minScore = math_max(MIN_SCORE, 0.01 * budget / n)
+    local placed = 0 -- Crafting diversity (FRV-364): readings with place taken, at most free (nil: no limit)
     for place = 1, n do
         local share = left / (n - place + 1)
         local best, bestRate, bestTake
         for i, r in ipairs(readings) do
-            if not taken[i] and share + 0.5 >= r.min then
+            if not taken[i] and share + 0.5 >= r.min and not (r.place and free and placed >= free) then
                 local take = math_min(r.gold, share)
                 local score = r.gold > 0 and r.score * take / r.gold or r.score
                 if score >= minScore then
@@ -3832,6 +3880,7 @@ function COUNT.Simulate(budget, readings, n, theta)
         end
         if not best then break end
         taken[best] = true
+        if readings[best].place then placed = placed + 1 end
         left = left - bestTake
         picks[#picks + 1] = { r = readings[best], take = bestTake }
     end
@@ -3864,13 +3913,14 @@ function COUNT.Seconds(r, take)
 end
 
 -- The number of picks for a budget: n (1 to most) and why ("empty", "all", "gold", "small", "spread", "most", "time").
--- readings = { { gold, score, min, fixed, grow } } in copper and seconds. Only an n whose plan fills all n places
+-- readings = { { gold, score, min, fixed, grow, place } } in copper and seconds; free (Crafting diversity, FRV-364): at
+-- most this many readings with place in a plan (nil: no limit). Only an n whose plan fills all n places
 -- counts. theta (the Picks formula, FRV-368) 0 or nil (Maximize PPG): the fewest places that keep COUNT_KEEP of the best
 -- total; over 0 (Optimized profit, Maximize PPH): the count with the highest total / (SESSION + its seconds)^theta, the
 -- fewest places on a tie. Then for every theta up to SPREAD_MOST places while the plan keeps SPREAD_KEEP of the best
 -- total and its largest pick takes SPREAD_STEP of the budget less. "time": one more place would have been filled, but
 -- the formula did not take it (theta over 0 only; "gold" and "small" are Maximize PPG's)
-function FM.PicksCount(budget, readings, most, theta)
+function FM.PicksCount(budget, readings, most, theta, free)
     local COUNT_KEEP, SPREAD_MOST, SPREAD_KEEP, SPREAD_STEP, USED_UP = COUNT.KEEP, COUNT.SPREAD_MOST, COUNT.SPREAD_KEEP,
         COUNT.SPREAD_STEP, COUNT.USED_UP
     most = math_max(1, math_min(MAX_PICKS, most or MAX_PICKS))
@@ -3878,7 +3928,7 @@ function FM.PicksCount(budget, readings, most, theta)
     theta = tonumber(theta) or 0
     local T, F, L, G, S, best = {}, {}, {}, {}, {}, 0
     for n = 1, most + 1 do
-        T[n], F[n], L[n], G[n], S[n] = COUNT.Simulate(budget, readings, n, theta)
+        T[n], F[n], L[n], G[n], S[n] = COUNT.Simulate(budget, readings, n, theta, free)
         if n <= most and F[n] == n and T[n] > best then best = T[n] end
     end
     if budget <= 0 or not readings[1] then return 1, "empty" end
@@ -4052,6 +4102,23 @@ local function StartPass(ctx)
     -- "first batch" (settings panel, FRV-71): the most of a commodity's C/24h a pick plans without sales of yours
     local firstPct = tonumber(s.tableFirstPct)
     P.firstShare = (firstPct and math_max(1, math_min(100, firstPct)) or FIRST_PCT) / 100
+    -- the thresholds of "Exclude already listed items" in use (FRV-389, ListedOut): read once per plan
+    P.listedOn = { count = s.tableListedCountOn ~= false, value = s.tableListedValueOn == true,
+        share8 = s.tableListedShare8On ~= false, share24 = s.tableListedShare24On == true }
+    -- Crafting diversity (FRV-364): your listed crafted items (FM.PostedCrafted), counted once per pass; nil while there
+    -- is no limit (0) or the plan crafts nothing (Exclude crafting). new = the plan's own new craft items so far (used of
+    -- them), set = the items your set picks craft new (reserved places: your edit wins), FM.ComputePicks keeps them
+    local limit = tonumber(filters.craftDiversity) or 0
+    if limit > 0 and not filters.noCraft then
+        local counted, n, crafted = {}, 0, FM.CraftedKeys and FM.CraftedKeys() or EMPTY
+        for key in pairs(type(P.listings) == "table" and P.listings or EMPTY) do
+            if type(key) == "string" and Yours(key) > 0 and FM.PostedCrafted and FM.PostedCrafted(key, crafted) then
+                counted[key] = true
+                n = n + 1
+            end
+        end
+        P.diversity = { limit = limit, counted = counted, n = n, new = {}, used = 0, set = {}, reserved = 0 }
+    end
     return funds, gold
 end
 
@@ -4089,6 +4156,48 @@ function FM.ComputePicks(out, ctx, done)
     local taken = {}
     local judged = false -- the first readings are taken: each candidate on its own, with one pick's share of the gold
     local chosenKey = {} -- the items of this pass's picks so far
+
+    -- Crafting diversity (FRV-364, P.diversity): a pick that crafts (Craft and sell, Craft and wait, a recipe to learn)
+    -- an item that is neither among your listed crafted items nor a new craft of the plan so far takes a place. Stock
+    -- picks (they list what you hold), vendor resells and flips never do
+    local function NewCraft(pick)
+        local d = P.diversity
+        if not (d and pick) then return false end
+        if pick.kind ~= "craft" and pick.kind ~= "wait" and pick.kind ~= "learn" then return false end
+        return not d.counted[pick.key] and not d.new[pick.key]
+    end
+    -- The places left for the plan's own new craft items: the limit less your listed crafted items, the places your set
+    -- picks keep and the plan's own new ones so far
+    local function FreePlaces()
+        local d = P.diversity
+        return d.limit - d.n - d.reserved - d.used
+    end
+    -- Why a pick of the plan's own is kept out by the limit (it would take a place, none is free), nil when it is not
+    local function DiversityOut(pick)
+        local d = P.diversity
+        if not NewCraft(pick) or FreePlaces() > 0 then return nil end
+        local new = d.reserved + d.used
+        if new <= 0 then
+            return string_format("you list %d crafted item%s already (Crafting diversity %d)", d.n, d.n == 1 and "" or "s", d.limit)
+        end
+        return string_format("you list %d crafted item%s and the plan crafts %d new one%s (Crafting diversity %d)", d.n,
+            d.n == 1 and "" or "s", new, new == 1 and "" or "s", d.limit)
+    end
+    -- A pick joins the plan: a new craft item takes its place (a set pick's was kept for it)
+    local function TakePlace(pick)
+        local d = P.diversity
+        if not NewCraft(pick) then return end
+        d.new[pick.key] = true
+        if not d.set[pick.key] then d.used = d.used + 1 end
+    end
+    -- A set pick's kept place given back: it gives no pick, or one that crafts nothing new
+    local function FreeSetPlace(key)
+        local d = P.diversity
+        if d and d.set[key] then
+            d.set[key] = nil
+            d.reserved = d.reserved - 1
+        end
+    end
 
     -- The next pick's share (P.perPick): the gold left, less what your set picks to come keep (gold, ahead: Ahead), over
     -- the places still open. A plan planned again (FRV-240) also keeps for each pick of the pass before that could not
@@ -4154,6 +4263,18 @@ function FM.ComputePicks(out, ctx, done)
     for i, c in ipairs(candidates) do
         if setItem[c.row.key] then taken[i] = true end
     end
+    -- Crafting diversity (FRV-364): your set picks in the plan that craft an item new keep their places first (your
+    -- edit wins: they stay also beyond the limit, and then no other new craft item gets in)
+    if P.diversity then
+        for _, c in ipairs(setIn) do
+            local key = c.row.key
+            if ((c.kind == "craft" and not c.stockOnly) or c.kind == "learn") and not P.diversity.counted[key]
+                and not P.diversity.set[key] then
+                P.diversity.set[key] = true
+                P.diversity.reserved = P.diversity.reserved + 1
+            end
+        end
+    end
 
     -- One look at every candidate left, in the plan's state now; returns the index of the best. The first look takes
     -- the readings (each on its own: the picks "Also good, but out of scope", why one is none, the recipes to level for);
@@ -4169,10 +4290,25 @@ function FM.ComputePicks(out, ctx, done)
                     if geterrorhandler then geterrorhandler()(pick) end
                     pick, reason = nil, nil
                 end
+                -- Crafting diversity (FRV-364): a new craft item with no place free is no pick of the plan; judged on its
+                -- own it is still good ("Also good, but out of scope", its note says why)
+                c.keptOut = c.kind ~= "level" and DiversityOut(pick) or nil
+                if c.keptOut then
+                    if reading then
+                        pick.rate = Rate(pick) -- the order of the picks out of scope
+                        first[i] = pick
+                        c.valid = true
+                    end
+                    -- its note names the limit alone: the picks before it took no place it could have had otherwise
+                    if c.valid then c.drop = { why = c.keptOut, after = 0, tried = P.tried, gold = false } end
+                    pick, reason = nil, c.keptOut
+                end
                 cache[i] = pick
                 if reading then
-                    first[i] = pick -- judged on its own, with one pick's share of the plan's gold
-                    if pick then c.valid = true elseif reason then why[c.row.key] = reason end
+                    if not c.keptOut then
+                        first[i] = pick -- judged on its own, with one pick's share of the plan's gold
+                        if pick then c.valid = true elseif reason then why[c.row.key] = reason end
+                    end
                 elseif c.valid and c.kind ~= "level" then
                     -- a good candidate that is no pick after the plan's picks so far (FRV-133): the step it dropped
                     -- out at (the last time it did), why, and what it would buy then
@@ -4202,6 +4338,7 @@ function FM.ComputePicks(out, ctx, done)
     -- number and carry undone, its item's candidates back for the plan
     local function SetFailed(c, reason)
         out.pickSetDropped[c.set.key] = reason or "it is no pick now"
+        FreeSetPlace(c.set.key)
         P.want[c.set.key] = nil
         if c.set.from == "craft" or c.set.from == "learn" then P.carry[c.set.key] = c.carryWas end
         for i, d in ipairs(candidates) do
@@ -4264,13 +4401,22 @@ function FM.ComputePicks(out, ctx, done)
         local own = math_max(0, P.budget - kept)
         P.perPick, P.budgetLeft, P.goldAhead = own, own, keptGold
         P.minScore = math_max(MIN_SCORE, 0.01 * own / MAX_PICKS) -- the lowest any count gives
-        -- one reading per item (the plan has one pick per item): its candidate with the best score
+        -- one reading per item (the plan has one pick per item): its candidate with the best score. Crafting diversity
+        -- (FRV-364): a new craft item takes a place (r.place); with none free it gives no reading, so the count follows
+        -- the limit (FM.PicksCount fills at most `free` places with them)
+        local free = P.diversity and FreePlaces() or nil
+        local limited = false
         local readings, byKey = {}, {}
         for i, c in ipairs(candidates) do
             if not taken[i] and c.kind ~= "level" then
                 local ok, pick = pcall(Evaluate, c)
+                local place = ok and NewCraft(pick)
+                if place and free <= 0 then
+                    ok, pick, limited = true, nil, true
+                end
                 if ok and pick then
                     local r = COUNT.Reading(c, pick)
+                    r.place = place or nil
                     local at = byKey[c.row.key]
                     if not at then
                         readings[#readings + 1] = r
@@ -4284,7 +4430,16 @@ function FM.ComputePicks(out, ctx, done)
             end
         end
         P.tried, P.budgetLeft, P.goldAhead = nil, P.budget, 0
-        local n, why, floorN = FM.PicksCount(own, readings, MAX_PICKS - #setIn, P.theta)
+        if free and free > 0 then
+            local places = 0
+            for _, r in ipairs(readings) do
+                if r.place then places = places + 1 end
+            end
+            limited = limited or places > free
+        end
+        local n, why, floorN = FM.PicksCount(own, readings, MAX_PICKS - #setIn, P.theta, free)
+        -- every candidate it could take is in (or none is left), but the limit kept some out: the summary names the limit
+        if limited and (why == "all" or why == "empty") then why = "diversity" end
         P.slots = math_max(1, math_min(MAX_PICKS, #setIn + n))
         P.places = P.slots
         P.perPick = P.budget / P.places
@@ -4320,6 +4475,8 @@ function FM.ComputePicks(out, ctx, done)
             -- over what is left of the budget in its place (FRV-381): its Amount is red
             if (pick.invest or 0) > P.budgetLeft + 0.5 then pick.overBudget = true end
             Commit(pick, #chosen + 1)
+            -- its kept place (FRV-364): taken when it crafts the item new, given back when it does not
+            if NewCraft(pick) then TakePlace(pick) else FreeSetPlace(pick.key) end
             chosen[#chosen + 1] = pick
             chosenKey[pick.key] = true
             setChosen[#setChosen + 1] = pick
@@ -4343,7 +4500,8 @@ function FM.ComputePicks(out, ctx, done)
         local again, refused = {}, {}
         for i, c in ipairs(candidates) do
             local reason = why[c.row.key] or (c.drop and c.drop.why)
-            if not taken[i] and c.kind ~= "level" and not cache[i] then
+            -- one Crafting diversity keeps out (FRV-364) gets no place with more gold either
+            if not taken[i] and c.kind ~= "level" and not cache[i] and not c.keptOut then
                 refused[i] = ShareRefused(reason)
                 if c.valid or refused[i] then again[#again + 1] = i end
             end
@@ -4360,7 +4518,12 @@ function FM.ComputePicks(out, ctx, done)
             local c = candidates[i]
             local ok, pick = pcall(Evaluate, c)
             if not ok and geterrorhandler then geterrorhandler()(pick) end
-            if ok and pick then
+            -- with more gold it may craft an item new (FRV-364): no place free, it is no candidate here
+            local kept = ok and pick and DiversityOut(pick)
+            if kept then
+                c.keptOut = kept
+                if c.valid then c.drop = { why = kept, after = 0, tried = P.tried, gold = false } end
+            elseif ok and pick then
                 pick.rate = Rate(pick)
                 if pick.rate > bar then
                     pick.wideShare = share
@@ -4408,6 +4571,7 @@ function FM.ComputePicks(out, ctx, done)
             -- one that could not use more keeps its size if the plan is planned again (FRV-240)
             if not CanUseMore(candidates[best], pick) then P.limited[pick.key] = pick.invest or 0 end
             Commit(pick, #chosen + 1)
+            TakePlace(pick) -- a new craft item takes a place of Crafting diversity (FRV-364)
             chosen[#chosen + 1] = pick
             chosenKey[pick.key] = true
             if #chosen < P.places and P.budgetLeft > 0 or setIn[setNext] then
@@ -4548,7 +4712,8 @@ function FM.ComputePicks(out, ctx, done)
                     why[c.row.key] = "needs " .. table_concat(needs, " and ")
                         .. (levelTop[c.row.key] and ", one of the best recipes to level for" or "")
                 else
-                    why[c.row.key] = "a good candidate, but others earn more"
+                    -- one Crafting diversity kept out says so (FRV-364)
+                    why[c.row.key] = c.keptOut or "a good candidate, but others earn more"
                 end
             end
         end
@@ -4582,14 +4747,17 @@ function FM.ComputePicks(out, ctx, done)
         -- picks silently)
         local gone = {}
         if ctx.beforePicks then
-            local inPlan, outScope = {}, {}
+            local inPlan, outScope, kept = {}, {}, {}
             for _, p in ipairs(plan) do inPlan[p.key] = true end
             for _, p in ipairs(picks) do
                 if p.extra then outScope[p.key] = true end
             end
+            for _, c in ipairs(candidates) do
+                if c.keptOut then kept[c.row.key] = c.keptOut end
+            end
             for _, key in ipairs(ctx.beforePicks) do
                 if not inPlan[key] then
-                    gone[#gone + 1] = { key = key, why = why[key]
+                    gone[#gone + 1] = { key = key, why = why[key] or kept[key]
                         or (outScope[key] and "out of scope now: other picks earn "
                             .. (COUNT.EARN[P.formula] or COUNT.EARN.ppg))
                         or "no candidate of the plan now (not on the Craft, Vendor or Flip tab)" }

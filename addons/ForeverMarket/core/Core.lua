@@ -78,6 +78,13 @@ FM.DEFAULTS = {
                                      -- weighs gold against time, "ppg" (Maximize PPG), "optimized" (Optimized profit)
                                      -- or "pph" (Maximize PPH); FM.PicksFormula reads any other value as "optimized"
     tableCircPct = 25, -- picks: the most of an item's C/24h one pick may add to the AH (your listings count), in percent
+    -- picks: the thresholds of "Exclude already listed items" in use (Settings > Picks > Thresholds, FRV-389): an item you
+    -- list is left out once your auctions of it reach every threshold in use; one not in use is ignored and has no row
+    -- in the Filters dialog (FM.FilterRowPresent)
+    tableListedCountOn = true, -- Listed items count threshold (listedCount)
+    tableListedValueOn = false, -- Listed items value threshold (listedValue)
+    tableListedShare8On = true, -- Listed share threshold C/8h (listedShare8)
+    tableListedShare24On = false, -- Listed share threshold C/24h (listedShare24)
     tableFirstPct = 2, -- picks: a commodity without sales of yours plans a first batch of at most this share of C/24h, in percent
     tableTimePct = 2, -- craft materials: buying one you can craft may cost this many % more per second of crafting it saves (FRV-69)
     tableMatRefHours = 8, -- craft materials: one bought on the AH costs at least the average cheapest price of others of
@@ -338,6 +345,8 @@ function FM.InitializeSavedData()
     -- the global filters go (FRV-277): every table of settings takes their values first, once
     FM.DropGlobalFilters(db)
     FM.MigrateFilters(db.settings)
+    -- the four thresholds of "Exclude already listed items" (FRV-389): once, after the sets are in place
+    FM.MigrateListedThresholds(db)
     for _, key in ipairs(REMOVED_SETTINGS) do db.settings[key] = nil end
     -- the dropdowns became inputs (1.32, FRV-86): a saved step stays, the old "Any" minimum profit (nothing saved)
     -- got the default 1c above, a broken value gets the default
@@ -432,6 +441,8 @@ FM.CHAR_SETTINGS = {
     tableNoOutliers = true, tableMinProfit = true, tablePicksOverGold = true, tablePicksDynamic = true, tableInvestLogic = true,
     tableProfitLogic = true,
     tableCircPct = true, tableFirstPct = true, tableTimePct = true, tableMatRefHours = true,
+    -- the thresholds of "Exclude already listed items" in use (FRV-389)
+    tableListedCountOn = true, tableListedValueOn = true, tableListedShare8On = true, tableListedShare24On = true,
     -- "Count my other characters" (FRV-11): their stock in the tooltips and Picks
     stockOtherChars = true,
 }
@@ -748,9 +759,13 @@ FM.FILTER_DEFAULTS = {
     noFlip = false,       -- Exclude AH flips (Picks, FRV-209; the Flip tab's Underpriced, Buy-out and Dip rows, FRV-327)
     noDip = true,         -- Exclude dip flips (Picks and the Flip tab, FRV-259): no Dip flip (FRV-135), checked by
                           -- default; its own option, always clickable (FRV-261)
-    noListed = false,     -- Exclude already listed items (Picks)
-    listedCount = 1,      -- ... at least this many units listed
-    listedValue = 1,      -- ... worth at least this much (copper) at your listing prices
+    noListed = false,     -- Exclude already listed items (Picks): left out once your auctions reach every threshold in use
+    listedCount = 1,      -- ... at least this many units listed (in use: tableListedCountOn)
+    listedValue = 1,      -- ... worth at least this much (copper) at your listing prices (tableListedValueOn)
+    listedShare8 = 15,    -- ... at least this % of the item's C/8h (tableListedShare8On, FRV-389)
+    listedShare24 = 5,    -- ... at least this % of its C/24h (tableListedShare24On, FRV-389)
+    craftDiversity = 8,   -- Crafting diversity (Picks, FRV-364): at most this many different crafted items of yours on the
+                          -- AH at once, the plan's new crafts included; 0 = no limit
     noStock = false,      -- Exclude stock for crafting (Picks, FRV-90)
     allGold = false,      -- Gold of all characters (Picks, FRV-36): the budget counts your other characters' gold too
     profitable = true,    -- Is profitable (Craft, FRV-291): only crafts that earn; unchecked, losing crafts too
@@ -775,16 +790,19 @@ FM.FILTER_TABS = {
     noCraft = { picks = true }, noVendor = { picks = true, flips = true }, noFlip = { picks = true, flips = true },
     noDip = { picks = true, flips = true },
     noListed = { picks = true }, listedCount = { picks = true }, listedValue = { picks = true },
+    listedShare8 = { picks = true }, listedShare24 = { picks = true }, craftDiversity = { picks = true },
     noStock = { picks = true }, allGold = { picks = true },
     profitable = { latest = true }, learnProfitable = { learn = true }, skillUp = { picks = true, latest = true },
     farmMinLevel = { farm = true }, farmMaxLevel = { farm = true }, farmElites = { farm = true },
     farmDungeons = { farm = true },
 }
 
--- Whole numbers within each box's range: the caps from 0, the thresholds from 1 (0 or empty becomes 1); Skill up's
--- choice 0 to 3; Farm's Mob level 0 to 99 (0 or empty follows your level)
+-- Whole numbers within each box's range: the caps from 0, the thresholds from 1 (0 or empty becomes 1; the shares are
+-- percent, FRV-389); Skill up's choice 0 to 3; Farm's Mob level 0 to 99 (0 or empty follows your level); Crafting
+-- diversity 0 to 99 (0 or empty: no limit, FRV-364)
 local FILTER_RANGE = {
     overLevelCap = { 0, 99 }, overSkillCap = { 0, 999 }, stationOverSkillCap = { 0, 999 }, listedCount = { 1, 999 }, listedValue = { 1, 999 * 10000 + 9999 },
+    listedShare8 = { 1, 100 }, listedShare24 = { 1, 100 }, craftDiversity = { 0, 99 },
     skillUp = { 0, 3 }, -- a dropdown's choice (Gray to Orange), FRV-291
     farmMinLevel = { 0, 99 }, farmMaxLevel = { 0, 99 },
 }
@@ -881,6 +899,54 @@ function FM.DropGlobalFilters(db)
     if accountSets then MergeGlobal(accountSets, accountUse) end
     account.tableUseGlobal = nil
     db.globalFiltersGone = GLOBAL_FILTERS_GONE
+end
+
+-- 1.107 (FRV-389): "Exclude already listed items" has four thresholds, each in use or not (FM.LISTED_THRESHOLDS); a
+-- filter that was in use excludes exactly what it did before. Once, for the account's table and every character's own
+-- table of every realm that holds its own tableFilters (a table without them reads the account's values at its first
+-- read, as for every new key), each by its own Picks set: the count in use; the value in use only above 1c (1c was no
+-- value threshold); with the filter checked both shares not in use (his call, FRV-389), unchecked the shares at their
+-- defaults (C/8h in use, C/24h not). listedCount and listedValue are kept, the two shares start at their defaults
+-- (FillFilterSet). Marked by db.listedThresholds
+local LISTED_THRESHOLDS = 1
+FM.LISTED_THRESHOLDS = {
+    { key = "listedCount", setting = "tableListedCountOn" },
+    { key = "listedValue", setting = "tableListedValueOn" },
+    { key = "listedShare8", setting = "tableListedShare8On" },
+    { key = "listedShare24", setting = "tableListedShare24On" },
+}
+
+-- One table of settings by its own Picks set (a missing or broken set reads as the defaults)
+local function ListedThresholdsOf(t)
+    local sets = type(t.tableFilters) == "table" and t.tableFilters or {}
+    local picks = type(sets.picks) == "table" and sets.picks or {}
+    local value = type(picks.listedValue) == "number" and FM.FilterClamp("listedValue", picks.listedValue) or 1
+    local checked = picks.noListed == true
+    t.tableListedCountOn = true
+    t.tableListedValueOn = value > 1
+    t.tableListedShare8On = not checked
+    t.tableListedShare24On = false
+end
+
+function FM.MigrateListedThresholds(db)
+    if type(db) ~= "table" or type(db.settings) ~= "table" then return end
+    if (tonumber(db.listedThresholds) or 0) >= LISTED_THRESHOLDS then return end
+    for _, r in pairs(type(db.realms) == "table" and db.realms or {}) do
+        for _, own in pairs(type(r) == "table" and type(r.settings) == "table" and r.settings or {}) do
+            if type(own) == "table" and type(own.tableFilters) == "table" then ListedThresholdsOf(own) end
+        end
+    end
+    ListedThresholdsOf(db.settings)
+    db.listedThresholds = LISTED_THRESHOLDS
+end
+
+-- Whether a threshold of "Exclude already listed items" is in use (Settings > Picks > Thresholds, FRV-389); key = the
+-- filter's key (listedCount, listedValue, listedShare8, listedShare24). nil for any other key
+function FM.ListedThresholdOn(key, settings)
+    for _, t in ipairs(FM.LISTED_THRESHOLDS) do
+        if t.key == key then return (settings or FM.GetSettings())[t.setting] == true end
+    end
+    return nil
 end
 
 -- The stored set by name (picks, latest, flips, learn, farm), filled in

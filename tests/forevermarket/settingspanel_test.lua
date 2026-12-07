@@ -183,6 +183,9 @@ H.test("settings page: seven tabs, every setting of the page before FRV-255 on o
         tableMatRefHours = "Marketplace > Materials", tableTimePct = "Marketplace > Materials",
         tablePicksOverGold = "Picks > Budget", tableInvestLogic = "Picks > Budget", tableProfitLogic = "Picks > Budget",
         tablePicksDynamic = "Picks > Plan size", tableCircPct = "Picks > Plan size", tableFirstPct = "Picks > Plan size",
+        -- FRV-389: the thresholds of Exclude already listed items in use
+        tableListedCountOn = "Picks > Thresholds", tableListedValueOn = "Picks > Thresholds",
+        tableListedShare8On = "Picks > Thresholds", tableListedShare24On = "Picks > Thresholds",
         snipeSound = "Sniper > Purchases", snipeConfirmClick = "Sniper > Purchases",
         watchChat = "Watchlist > Notifications", watchText = "Watchlist > Notifications", watchSound = "Watchlist > Notifications",
         watchSoundKit = "Watchlist > Notifications", watchFlash = "Watchlist > Notifications",
@@ -328,6 +331,38 @@ H.test("settings page: Allow a budget over your gold turned off brings 300% back
     dynamic.checked = false
     dynamic.scripts.OnClick(dynamic)
     H.same({ FM.GetSettings().tablePicksDynamic, plans() }, { false, 2 }, "off: saved, planned again")
+end)
+
+-- FRV-389: the Picks tab's "Thresholds" group between Budget and Plan size: a caption, then the four thresholds of
+-- "Exclude already listed items" as checkboxes in one column (count and share of C/8h checked by default), each an input
+-- of the plan; Defaults resets them
+H.test("settings page: the Thresholds group, four checkboxes in one column between Budget and Plan size", function()
+    local FM, made, plans = Load(nil)
+    local keys = { "tableListedCountOn", "tableListedValueOn", "tableListedShare8On", "tableListedShare24On" }
+    local labels = { "Listed items count threshold", "Listed items value threshold", "Listed share threshold C/8h",
+        "Listed share threshold C/24h" }
+    local at = {}
+    for i, f in ipairs(made.checks) do at[f.settingKey or f.part] = i end
+    H.eq(at.tablePicksOverGold < at.tableListedCountOn and at.tableListedShare24On < at.tablePicksDynamic, true,
+        "after Budget's option, before Plan size's")
+    for i, key in ipairs(keys) do
+        local c = CheckOf(made, key)
+        H.same({ c.Text:GetText(), c.point[4], c.replan, at[key] }, { labels[i], 10, true, at.tableListedCountOn + i - 1 },
+            key .. ": its label, one column, an input of the plan, in order")
+        H.eq(FM.SettingsPageKeys()[key], "Picks > Thresholds", key .. " in the Thresholds group")
+    end
+    H.eq(CheckOf(made, keys[2]).point[5], CheckOf(made, keys[1]).point[5] - 26, "one under another")
+    H.same({ CheckOf(made, keys[1]).checked, CheckOf(made, keys[2]).checked, CheckOf(made, keys[3]).checked,
+        CheckOf(made, keys[4]).checked }, { true, false, true, false }, "the defaults")
+    local share24 = CheckOf(made, keys[4])
+    share24.checked = true
+    share24.scripts.OnClick(share24)
+    H.same({ FM.GetSettings().tableListedShare24On, plans() }, { true, 1 }, "checked: saved, planned again")
+    local s = FM.GetSettings()
+    s.tableListedCountOn, s.tableListedValueOn, s.tableListedShare8On = false, true, false
+    FM.SettingsPageReset()
+    H.same({ s.tableListedCountOn, s.tableListedValueOn, s.tableListedShare8On, s.tableListedShare24On },
+        { true, false, true, false }, "Defaults: back to their defaults")
 end)
 
 H.test("settings page: short labels, the explanations in the tooltips", function()
