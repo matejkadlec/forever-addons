@@ -1649,7 +1649,7 @@ end)
 
 -- Review round 1 of FRV-375's pull request: the plan's shallow Dip pick is remembered with its flag (R.dipWaits' s), so
 -- the units bought for it keep the shallow Dip's pair once the item leaves the Flip tab (FRV-248's Stock, wait); an
--- entry saved before 1.109 has none and counts by the commodity's
+-- entry saved before 1.110 has none and counts by the commodity's
 H.test("wait: units bought for a commodity's shallow Dip pick keep its pair after the item leaves the Flip tab (FRV-375)", function()
     local FM, env = DipSetup({ tableProfitPct = 5 })
     FM.Deposit = function(_, n) return 665 * (n or 1) end
@@ -1677,7 +1677,7 @@ H.test("wait: units bought for a commodity's shallow Dip pick keep its pair afte
     -- one listing of them (the batch of the market at 90s): 0.93 x (1.00 x 95s x 0.95 - 0.3 x 6s 65c - 82s) + 0.07 x
     -- (0.85 x 90s x 0.95 - 6s 65c - 82s) = 4s 70c
     H.same({ pick.held, Raw(pick) }, { 1, 470 }, "one unit's Expected, 4s 70c")
-    -- an entry saved before 1.109 has no flag: by the commodity's 0.98 and 0.4 the same unit expects 2s 40c, too little
+    -- an entry saved before 1.110 has no flag: by the commodity's 0.98 and 0.4 the same unit expects 2s 40c, too little
     -- for a pick (the gap the flag closes)
     FM.R().dipWaits[id].s = nil
     out = { flips = {} }

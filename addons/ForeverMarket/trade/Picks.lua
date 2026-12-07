@@ -3692,7 +3692,7 @@ function FM.SetPickList()
                 held = math_max(0, math_floor(tonumber(e.held) or 0)), held0 = math_max(0, math_floor(tonumber(e.held0) or 0)),
                 got = math_max(0, math_floor(tonumber(e.got) or 0)), gotPlan = tonumber(e.gotPlan),
                 added = e.added == true or nil, prices = prices,
-                -- the last Confirm of an added pick (FRV-386); one saved before 1.109 has none: when it was added
+                -- the last Confirm of an added pick (FRV-386); one saved before 1.110 has none: when it was added
                 addedAt = e.added == true and (tonumber(e.addedAt) or tonumber(e.at) or 0) or nil }
         end
     end
@@ -4800,7 +4800,7 @@ function FM.ComputePicks(out, ctx, done)
         end
         -- FRV-248: the plan's Dip picks are remembered (R.dipWaits[key .. "@" .. character] = { k = key, c = character,
         -- one entry per item and character (review round 2 of PR 109), t = the plan's time, z = its
-        -- target, p = the rule's chance, h = its hours, s = a commodity's shallow Dip (1.109, FRV-375: its own pair of
+        -- target, p = the rule's chance, h = its hours, s = a commodity's shallow Dip (1.110, FRV-375: its own pair of
         -- FLIP.BACK; an entry without it counts by the commodity's), b = bought since: set at a buyout of an item,
         -- scan/Search.lua, whose count lasts only the session; a commodity's purchases are in R.buys }), so units bought
         -- for one still wait at its target once the item is no Flip row. A Dip pick again keeps the entry's time while
