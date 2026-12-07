@@ -7,7 +7,8 @@
 --   * units you bought since the snapshot are no "gone": "you bought N since the scan"
 --   * the Flip tab follows a search at once (FM.FlipFollowSearch), also one answered while a pass runs
 --   * an empty answer is an empty live entry: a commodity's full one (as before), an item's full one when the search is
---     a sell search of its bare item ID or of an item key a browse search listed; never one of an "of the ..." variant
+--     a sell search of its bare item ID, or an item search with no level range of an item key a browse search listed;
+--     never one of an "of the ..." variant
 --   * a complete browse search whose term is an item's whole name (any case, Blizzard's quotes too), with no level range,
 --     category or filter other than the qualities (and the item's among them), that lacks a flip's item: none listed;
 --     a part of a name or a narrowed search proves nothing
@@ -259,6 +260,7 @@ local function AH(FM, env)
         MakeItemKey = function(id) return { itemID = id, itemLevel = 0, itemSuffix = 0 } end,
         SendSellSearchQuery = function(itemKey) ah.sent[#ah.sent + 1] = "sell " .. itemKey.itemID end,
         SendSearchQuery = function(itemKey) ah.sent[#ah.sent + 1] = "search " .. itemKey.itemID end,
+        RefreshItemSearchResults = function() end,
         SendBrowseQuery = function() end,
         SearchForFavorites = function() end,
         SearchForItemKeys = function() end,
@@ -375,10 +377,27 @@ H.test("item search: an empty full answer counts after a sell search of its item
     env.C_AuctionHouse.SendSellSearchQuery({ itemID = 702 }, {}, true)
     ItemAnswer(env, { itemID = 702, itemLevel = 0, itemSuffix = 1200 })
     H.eq(FM.live["702"], nil, "a variant: nothing")
-    -- the key of a browse row (Blizzard's Buy page searches it, Auctionator's buy view too)
+    -- the key of a browse row, searched with no level range (Blizzard's Buy page searches it, Auctionator's buy view too)
+    local key703 = { itemID = 703, itemLevel = 45, itemSuffix = 0 }
     FM.SearchBrowse({ BrowseRow(703, 50000, 1, { itemLevel = 45 }) })
-    ItemAnswer(env, { itemID = 703, itemLevel = 45, itemSuffix = 0 })
+    ItemAnswer(env, key703)
+    H.eq(FM.live["703"], nil, "a browse row's key no item search asked for: nothing")
+    env.C_AuctionHouse.SendSearchQuery(key703, {}, false, 0, 0)
+    ItemAnswer(env, key703)
     H.same(FM.live["703"] and FM.live["703"].ladder, {}, "a browse row's key: none listed")
+    -- review round 1 of PR 158: Blizzard's Buy page sends the search bar's saved level range; an answer of such a search
+    -- may leave the item out
+    local key704 = { itemID = 704, itemLevel = 30, itemSuffix = 0 }
+    FM.SearchBrowse({ BrowseRow(704, 50000, 1, { itemLevel = 30 }) })
+    env.C_AuctionHouse.SendSearchQuery(key704, {}, false, 50, 60)
+    ItemAnswer(env, key704)
+    H.eq(FM.live["704"], nil, "searched with a level range: nothing")
+    env.C_AuctionHouse.RefreshItemSearchResults(key704, 0, 60)
+    ItemAnswer(env, key704)
+    H.eq(FM.live["704"], nil, "refreshed with a level range: nothing")
+    env.C_AuctionHouse.RefreshItemSearchResults(key704)
+    ItemAnswer(env, key704)
+    H.same(FM.live["704"] and FM.live["704"].ladder, {}, "refreshed with none: none listed")
 end)
 
 H.test("flip check: an item sold per auction is searched with the sell search, a commodity as before", function()

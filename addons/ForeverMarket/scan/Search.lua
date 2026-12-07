@@ -13,7 +13,7 @@ local _, FM = ...
 -- session ({ t = FM.Now(), ladder = { { unit, qty }, ... }, qty, own, ownMin, kind }: own and ownMin your units and cheapest
 -- unit price, FRV-50; an item sold per auction also bonus = { [bonusKey] = ladder } of each "of the ..." variant and
 -- unread = the ladder of the listings whose link had no name yet, FRV-51), also of a sniped item the log skips. A flip pick is
--- judged on them while they are newer than the snapshot it came from (FM.FlipLive, trade/Picks.lua). While the AH is
+-- judged on them while they are newer than the snapshot it came from (FM.FlipLive, trade/Calc.lua). While the AH is
 -- open the flip picks of the plan shown are searched here, one every few seconds, when nothing else uses the AH
 -- (FlipCheck below); a deep scan can be minutes old by the time you buy: the measurements are on FRV-214.
 
@@ -286,12 +286,17 @@ FM.SearchLive = Live -- for the tests
 -- counted (review round 4 of FRV-214). An item search answered empty counts only when the search is one that finds
 -- the item: a sell search by its bare item ID (SendSellSearchQuery, seen in game answering with every "of the ..."
 -- variant: the Sell tab, the Upgrades buy window and the flip check below), or a search of an item key a browse search
--- listed (Blizzard's Buy page and Auctionator's buy view search the AH's own key, with its item level). A bare item
--- ID's SendSearchQuery of an item sold per auction is not verified in game: its empty answer is left alone.
+-- listed (Blizzard's Buy page and Auctionator's buy view search the AH's own key, with its item level) when that item
+-- search itself asked for no level range: Blizzard's Buy page sends the search bar's saved range with it
+-- (AuctionHouseFrameMixin:QueryItem, RefreshSearchResults; review round 1 of PR 158), and such an answer may leave the
+-- item out. A bare item ID's SendSearchQuery of an item sold per auction is not verified in game: its empty answer is
+-- left alone.
 
-local ASKED_WAIT = 10 -- a sell search answered within this long is that search's answer
+local ASKED_WAIT = 10 -- a search answered within this long is that search's answer
 local sellAsked = {}  -- [itemID] = GetTime() of a SendSellSearchQuery of it (ours or anyone's)
 local browseKeys = {} -- [itemID:itemLevel:itemSuffix] = true: the item keys a browse search listed this session
+local keyAsked = {}   -- [itemID:itemLevel:itemSuffix] = { at = GetTime(), levels = a level range asked } of the
+                      -- newest SendSearchQuery / RefreshItemSearchResults of that key
 
 local function Number(v)
     return type(v) == "number" and not FM.IsSecret(v)
@@ -313,8 +318,11 @@ local function EmptyItemAnswer(itemKey)
     if not Number(id) or not NoSuffix(itemKey) then return end
     local ok, full = pcall(C_AuctionHouse.HasFullItemSearchResults, itemKey)
     if not ok or full ~= true then return end
-    local asked = sellAsked[id]
-    if not ((asked and GetTime() - asked < ASKED_WAIT) or browseKeys[KeySig(itemKey)]) then return end
+    local asked, now = sellAsked[id], GetTime()
+    local sig = KeySig(itemKey)
+    local search = keyAsked[sig]
+    local byKey = browseKeys[sig] and search and now - search.at < ASKED_WAIT and not search.levels
+    if not ((asked and now - asked < ASKED_WAIT) or byKey) then return end
     Live(tostring(id), {}, true, "i")
 end
 FM.SearchEmptyItem = EmptyItemAnswer -- for the tests
@@ -454,8 +462,9 @@ FM.On("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", function(added)
     if not ok and geterrorhandler then geterrorhandler()(err) end
 end)
 
--- Who searched what: a sell search of an item (its empty answer counts), a browse query (its term), a search of
--- favorites or of item keys (a browse answer by no name). Hooked, never called here
+-- Who searched what: a sell search of an item (its empty answer counts), an item search of a key (with or without a
+-- level range), a browse query (its term), a search of favorites or of item keys (a browse answer by no name). Hooked,
+-- never called here
 local searchesHooked = false
 local function HookSearches()
     local ah = C_AuctionHouse
@@ -466,6 +475,23 @@ local function HookSearches()
             local id = type(itemKey) == "table" and itemKey.itemID
             if Number(id) then sellAsked[id] = GetTime() end
         end)
+    end
+    -- an item search of a key, and whether it asked for a level range (min or max above 0; a value not read counts as one)
+    local function Levels(minLevel, maxLevel)
+        for _, level in ipairs({ minLevel or 0, maxLevel or 0 }) do
+            if not Number(level) or level > 0 then return true end
+        end
+        return false
+    end
+    for _, name in ipairs({ "SendSearchQuery", "RefreshItemSearchResults" }) do
+        if ah[name] then
+            local levelsAt = name == "SendSearchQuery" and 4 or 2 -- (itemKey, sorts, separateOwnerItems, min, max), (itemKey, min, max)
+            hooksecurefunc(ah, name, function(itemKey, ...)
+                if type(itemKey) ~= "table" or not Number(itemKey.itemID) then return end
+                local args = { ... }
+                keyAsked[KeySig(itemKey)] = { at = GetTime(), levels = Levels(args[levelsAt - 1], args[levelsAt]) }
+            end)
+        end
     end
     if ah.SendBrowseQuery then
         hooksecurefunc(ah, "SendBrowseQuery", function(query)

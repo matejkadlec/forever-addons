@@ -1787,7 +1787,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     makes its flip gone as well ("its listings are gone: the AH search at 18:52 shows none listed", or "only yours
     listed"): a full commodity search with none, a full item search with none when it is a sell search of the item
     (the Sell tab, the Upgrades buy window, the live check above) or a search of an item key a browse search listed
-    (Blizzard's Buy page, Auctionator's buy view), and a complete browse search of an item's whole name (Auctionator's
+    (Blizzard's Buy page, Auctionator's buy view) that asked for no level range (Blizzard's Buy page sends the level
+    range saved in its search bar's filters), and a complete browse search of an item's whole name (Auctionator's
     exact search, or the name typed into Blizzard's search box, any case, quotes too) without the item among its
     results. A browse search narrowed by a level range, a category, a filter other than the qualities (or qualities
     without the item's) or only a part of a name counts for nothing. A browse search's row of an item shows only its
