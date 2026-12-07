@@ -92,7 +92,9 @@ end
 
 -- The recipe's color at your skill now: FM.SKILL_UP_ORANGE (3) down to FM.SKILL_UP_GRAY (0), FM.SKILL_UP_RED (-1) for
 -- a recipe still to learn above your skill; nil when it is not known. Then your skill and the bands (yellow, green,
--- gray) when known, and the skill learning it needs (a recipe still to learn)
+-- gray) when known, and the skill learning it needs (a recipe still to learn). At the highest skill
+-- (FM.PROFESSION_MAX_SKILL) no recipe gives a skill-up any more: gray, whatever the bands say (FRV-380: the client's
+-- data has points above 300: spell 16657 is gray at 310, 16724 yellow at 310)
 function FM.SkillUpLevel(craft)
     if type(craft) ~= "table" then return nil end
     local skill = tonumber(craft.skillNow)
@@ -101,6 +103,7 @@ function FM.SkillUpLevel(craft)
     if not skill then return nil, nil, yellow, green, gray, need end
     -- not learnable yet: red, whatever it would be once learned
     if need and need > skill then return FM.SKILL_UP_RED, skill, yellow, green, gray, need end
+    if skill >= FM.PROFESSION_MAX_SKILL then return FM.SKILL_UP_GRAY, skill, yellow, green, gray, need end
     if yellow then
         local level = skill >= gray and 0 or (skill >= green and 1 or (skill >= yellow and 2 or 3))
         return level, skill, yellow, green, gray, need
@@ -121,22 +124,39 @@ function FM.SkillUpPasses(craft, want)
 end
 
 -- The row tooltip's line: "Skill up: Yellow (your skill 230; green at 245, gray at 265)"; nil without a skill;
--- another character's recipe names that character's skill (FRV-12)
+-- another character's recipe names that character's skill (FRV-12). Never a point above the highest skill (FRV-380):
+-- the first one past it reads "never gray: max skill 300" and the later ones are left out; at the highest skill the
+-- line says no more skill-ups come
 function FM.SkillUpText(craft)
     local level, skill, yellow, green, gray, need = FM.SkillUpLevel(craft)
     if not skill then return nil end
-    local marks = {}
+    -- another character's recipe (FRV-12): "(Bankalt's skill 230; ...)"
+    local whose = FM.CraftOtherChar and FM.CraftOtherChar(craft)
+    whose = whose and (whose .. "'s") or "your"
+    local max = FM.PROFESSION_MAX_SKILL
+    if skill >= max then
+        return string_format("Skill up: %s (%s skill %d is the max: no more skill-ups)", FM.SkillUpName(level), whose, skill)
+    end
+    local marks, capped = {}, false
+    -- one point: "green at 245", or the first past the highest skill "never gray: max skill 300"
+    local function Mark(color, at)
+        if capped then return end
+        if at > max then
+            marks[#marks + 1] = string_format("never %s: max skill %d", color, max)
+            capped = true
+        else
+            marks[#marks + 1] = string_format("%s at %d", color, at)
+        end
+    end
     if need and need > skill then marks[#marks + 1] = string_format("learnable at %d", need) end
     if yellow then
-        if level == 3 or level == -1 then marks[#marks + 1] = string_format("yellow at %d", yellow) end
-        if level >= 2 or level == -1 then marks[#marks + 1] = string_format("green at %d", green) end
-        marks[#marks + 1] = string_format("gray at %d", gray)
+        if level == 3 or level == -1 then Mark("yellow", yellow) end
+        if level >= 2 or level == -1 then Mark("green", green) end
+        Mark("gray", gray)
     elseif type(gray) == "number" then
-        marks[#marks + 1] = string_format("gray at %d", gray)
+        Mark("gray", gray)
     end
     local name = level and FM.SkillUpName(level) or "not known"
     local tail = #marks > 0 and ("; " .. table.concat(marks, ", ")) or ""
-    -- another character's recipe (FRV-12): "(Bankalt's skill 230; ...)"
-    local whose = FM.CraftOtherChar and FM.CraftOtherChar(craft)
-    return string_format("Skill up: %s (%s skill %d%s)", name, whose and (whose .. "'s") or "your", skill, tail)
+    return string_format("Skill up: %s (%s skill %d%s)", name, whose, skill, tail)
 end

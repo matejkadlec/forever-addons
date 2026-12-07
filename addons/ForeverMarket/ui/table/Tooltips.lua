@@ -205,6 +205,10 @@ local function FlipTooltip(row)
     end
     FM.TipMarket(TT, row, nil, true)
     if row.today then Line("Today", Money(row.today)) end
+    -- judged on an AH search newer than the deep scan (FRV-390): its listings, as Picks judges it
+    if row.live then
+        Note(string_format("From the AH search at %s: its listings now, newer than the deep scan.", date("%H:%M", row.live)), GREY)
+    end
     local stale, _, at = FM.FlipStale(row)
     if stale and at then
         Note(string_format("Prices from %s: %s. A click searches the AH; a new scan brings the row back.", date("%H:%M", at),

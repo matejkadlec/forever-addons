@@ -2205,12 +2205,8 @@ local UNCONFIRMED = 0.85
 local CONFIRM_FRESH = 300 -- a confirming search counts for 5 minutes (review round 2: 28% of the cheapest listings go
                           -- within 5 to 10 minutes); at the AH the check searches each flip again after 2
 
--- The live listings of others of an item newer than `since` (a snapshot's time), or nil
-function FM.FlipLive(key, since)
-    local e = FM.live and FM.live[key]
-    if type(e) == "table" and type(e.t) == "number" and e.t > (since or 0) then return e end
-    return nil
-end
+-- FM.FlipLive (the live listings of others of an item newer than a snapshot), FM.FlipLadder, FM.FlipBrowseGone and
+-- FM.FlipGoneWhy are in trade/Calc.lua: the Flip tab judges its rows by them too (FRV-390)
 
 -- "18:52"
 local function Clock(t)
@@ -2232,13 +2228,17 @@ end
 -- A flip pick of the plan shown against the newest search of its item (FRV-214): "confirmed" while that search, newer
 -- than the snapshot the pick came from, still shows the units it buys at its prices (of others, at most its highest
 -- price) or you bought them since that snapshot (review round 1: your own purchase is no "gone"), "gone" when there
--- are fewer; nil without such a search. Also the search and the units it counts
+-- are fewer, or when a browse search since shows its cheapest listing above the pick's price (FRV-391,
+-- FM.FlipBrowseGone: it never confirms one); nil without such a search. Also the search and the units it counts
 function FM.FlipLiveState(pick)
     if type(pick) ~= "table" or pick.kind ~= "flip" or not pick.mainTop then return nil end
     local live = FM.FlipLive(pick.key, pick.seenAt or 0)
-    if not live then return nil end
+    local browse = FM.FlipBrowseGone(pick.key, pick.seenAt or 0, pick.mainTop)
+    if not (live or browse) then return nil end
     local need = math_max(1, (pick.listUnits or 0) - (pick.held or 0))
     local have = BoughtSince(pick.key, pick.seenAt)
+    if browse and have < need then return "gone", browse, have end
+    if not live then return nil end
     for _, level in ipairs(live.ladder or EMPTY) do
         if level[1] > pick.mainTop then break end
         have = have + level[2]
@@ -2427,9 +2427,9 @@ local function EvaluateFlip(c)
     local want = P.want[row.key]
     if Yours(row.key) > 0 and not want then return nil, "you list it yourself" end
     local d = Demand(row.key)
-    -- the listings of a search newer than the snapshot when there is one (FRV-214), else the snapshot's
-    local live = FM.FlipLive(row.key, P.view.t)
-    local ladder = live and live.ladder or Ladder(row.key)
+    -- the listings of a search newer than the snapshot when there is one (FRV-214), else the snapshot's: the Flip tab's
+    -- own judgement (FM.FlipLadder, trade/Calc.lua, FRV-390)
+    local ladder, live = FM.FlipLadder(row.key, P.view.t, Ladder(row.key))
     -- the listings left for this pick: without the units earlier picks of the plan buy
     local left = LadderAfter(ladder, P.used[row.key] or 0)
     local st = row.st or {}
@@ -2488,14 +2488,12 @@ local function EvaluateFlip(c)
     local trial = NewTrial()
     local n, cost = 0, 0
     -- a search newer than the snapshot holds no flip any more, whatever this pick could buy: gone (FRV-214; a flip
-    -- that is only too big for its gold keeps the reasons below)
-    if live and not f and held <= 0 and not whole then
-        -- you bought them yourself since the snapshot (review round 1): that is no "gone"
-        local mine = BoughtSince(row.key, P.view.t)
-        if mine > 0 then
-            return nil, string_format("you bought %s since the scan: list them once they are in your bags", Count(mine))
-        end
-        return nil, string_format("its cheap listings are gone: the AH search at %s shows none that earn the margin", Clock(live.t))
+    -- that is only too big for its gold keeps the reasons below); so does a browse search since whose cheapest listing
+    -- is above the market's flip (FRV-391). The reason is the Flip tab's (FM.FlipGoneWhy: units you bought yourself
+    -- since the snapshot are no "gone")
+    local browse = held <= 0 and whole and FM.FlipBrowseGone(row.key, P.view.t, whole.top) or nil
+    if held <= 0 and ((live and not f and not whole) or browse) then
+        return nil, FM.FlipGoneWhy(row.key, P.view.t, browse or live, whole and whole.top)
     end
     if f then
         n, cost = f.units, f.cost
@@ -2795,6 +2793,10 @@ local function Candidates(out, why)
         whose = whose and (whose .. "'s") or "your"
         if level == FM.SKILL_UP_RED then return string_format("not learnable at %s skill %d yet (%s)", whose, skill or 0, option) end
         if not level then return string_format("its skill-up color is not known (%s)", option) end
+        -- the highest skill (FRV-380): no recipe gives a skill-up any more
+        if skill and skill >= FM.PROFESSION_MAX_SKILL then
+            return string_format("no more skill-ups at %s skill %d, the max (%s)", whose, skill, option)
+        end
         return string_format("%s at %s skill %d (%s)", string.lower(FM.SKILL_UP_NAMES[level] or "?"), whose, skill or 0, option)
     end
     for _, row in ipairs(out.crafts or EMPTY) do
@@ -2947,12 +2949,15 @@ local function Candidates(out, why)
             list[#list + 1] = { kind = "flip", row = row, dipHeld = e }
         end
     end
-    -- an item vendors sell is no AH flip (FRV-233, FM.FlipOf): said where nothing else speaks for the item, so a
-    -- vendor resell of it keeps its own reason
+    -- an item vendors sell is no AH flip (FRV-233, FM.FlipOf), and a flip an AH search since the snapshot shows gone has
+    -- no Flip row (FRV-390, trade/Calc.lua FlipRowNow): said where nothing else speaks for the item, so a vendor resell
+    -- of it keeps its own reason
     local listed = {}
     for _, c in ipairs(list) do listed[c.row.key] = true end
-    for key, text in pairs(out.flipVendorWhy or EMPTY) do
-        if not why[key] and not listed[key] then why[key] = text end
+    for _, whyOf in ipairs({ out.flipVendorWhy or EMPTY, out.flipGoneWhy or EMPTY }) do
+        for key, text in pairs(whyOf) do
+            if not why[key] and not listed[key] then why[key] = text end
+        end
     end
     return list
 end

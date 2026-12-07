@@ -30,6 +30,9 @@ local MAX_DIFF_GAP = 24 * 3600
 local pending = {}
 FM.live = FM.live or {}
 FM.livePartial = FM.livePartial or {} -- the first batch of a longer answer, the same shape (the Sell tab, FRV-50)
+-- An item's cheapest listing, yours included, from the newest browse search that showed it (FRV-391, below):
+-- FM.liveMin[key] = { t, min, qty }; it can only end a flip (FM.FlipBrowseGone, trade/Calc.lua), never confirm one
+FM.liveMin = FM.liveMin or {}
 
 local function OwnerTag(owners, containsOwner)
     if containsOwner then return "@" end
@@ -266,11 +269,216 @@ local function Live(key, rows, full, kind)
         if not ok and geterrorhandler then geterrorhandler()(err) end
     end
     if FM.FlipCheckAnswered then FM.FlipCheckAnswered(key) end
+    -- the Flip tab's row of the item is judged on it at once, as Picks judges it (FRV-390, trade/Calc.lua); an error
+    -- there leaves the rest of the capture going
+    if FM.FlipFollowSearch then
+        local ok, err = pcall(FM.FlipFollowSearch, key)
+        if not ok and geterrorhandler then geterrorhandler()(err) end
+    end
     if FM.FlipSearched then FM.FlipSearched(key) end
     if FM.SellSearched then FM.SellSearched(key) end -- the Sell tab prices the item from it (FRV-50, ui/Sell.lua)
     if FM.AuctionsChanged then FM.AuctionsChanged(key) end -- Undercut and Ahead of your auctions of it (FRV-136)
 end
 FM.SearchLive = Live -- for the tests
+
+---------------------------------------------------------------- answers that find nothing, browse searches (FRV-391)
+-- An answer with nothing listed is news as well: a flip of the item is gone. A commodity's empty full answer always
+-- counted (review round 4 of FRV-214). An item search answered empty counts only when the search is one that finds
+-- the item: a sell search by its bare item ID (SendSellSearchQuery, seen in game answering with every "of the ..."
+-- variant: the Sell tab, the Upgrades buy window and the flip check below), or a search of an item key a browse search
+-- listed (Blizzard's Buy page and Auctionator's buy view search the AH's own key, with its item level). A bare item
+-- ID's SendSearchQuery of an item sold per auction is not verified in game: its empty answer is left alone.
+
+local ASKED_WAIT = 10 -- a sell search answered within this long is that search's answer
+local sellAsked = {}  -- [itemID] = GetTime() of a SendSellSearchQuery of it (ours or anyone's)
+local browseKeys = {} -- [itemID:itemLevel:itemSuffix] = true: the item keys a browse search listed this session
+
+local function Number(v)
+    return type(v) == "number" and not FM.IsSecret(v)
+end
+
+local function KeySig(itemKey)
+    return tostring(itemKey.itemID) .. ":" .. tostring(itemKey.itemLevel or 0) .. ":" .. tostring(itemKey.itemSuffix or 0)
+end
+
+-- Not one "of the ..." variant's key: one variant's answer tells nothing of the others
+local function NoSuffix(itemKey)
+    local suffix = itemKey.itemSuffix
+    return suffix == nil or (Number(suffix) and suffix == 0)
+end
+
+-- An item search answered with nothing listed: an empty live entry when the search is one that finds the item
+local function EmptyItemAnswer(itemKey)
+    local id = itemKey.itemID
+    if not Number(id) or not NoSuffix(itemKey) then return end
+    local ok, full = pcall(C_AuctionHouse.HasFullItemSearchResults, itemKey)
+    if not ok or full ~= true then return end
+    local asked = sellAsked[id]
+    if not ((asked and GetTime() - asked < ASKED_WAIT) or browseKeys[KeySig(itemKey)]) then return end
+    Live(tostring(id), {}, true, "i")
+end
+FM.SearchEmptyItem = EmptyItemAnswer -- for the tests
+
+-- Browse searches (Blizzard's Browse page, Auctionator's Shopping): a browse row shows an item's cheapest listing
+-- (minPrice, yours included) and its count, not its ladder. Every row is kept in FM.liveMin and its item key in
+-- browseKeys. An unfiltered search whose term is an item's whole name (Auctionator's exact search "Name" sends the name
+-- and keeps the rows of that name itself; Blizzard's search box sends what you typed) is judged once its answer is
+-- complete (HasFullBrowseResults): a flip of the Flip tab or the plan whose item has that name and is not among its
+-- rows has nothing listed, an empty live entry. A level range, a category, a filter other than the qualities (or
+-- qualities without the item's) or a part of a name prove nothing
+local browse = { query = nil, seen = {}, judged = true }
+
+-- The item quality each quality filter of Enum.AuctionHouseFilter keeps
+local QUALITY_OF
+local function QualityOf(filter)
+    if not QUALITY_OF then
+        local F = Enum and Enum.AuctionHouseFilter or {}
+        QUALITY_OF = { [F.PoorQuality or 6] = 0, [F.CommonQuality or 7] = 1, [F.UncommonQuality or 8] = 2,
+            [F.RareQuality or 9] = 3, [F.EpicQuality or 10] = 4, [F.LegendaryQuality or 11] = 5,
+            [F.ArtifactQuality or 12] = 6 }
+    end
+    return QUALITY_OF[filter]
+end
+
+-- A browse query that names an item exactly and narrows nothing: { term (lower case), qualities (nil: every
+-- quality) }, else nil
+local function ExactQuery(query)
+    if type(query) ~= "table" then return nil end
+    local term = query.searchString
+    if type(term) ~= "string" or FM.IsSecret(term) then return nil end
+    term = strtrim(term)
+    term = term:match('^"(.*)"$') or term -- the quotes of an exact search typed into Blizzard's box
+    if term == "" then return nil end
+    for _, level in ipairs({ query.minLevel or 0, query.maxLevel or 0 }) do
+        if not Number(level) or level > 0 then return nil end
+    end
+    if type(query.itemClassFilters) == "table" and next(query.itemClassFilters) ~= nil then return nil end
+    local exact = Enum and Enum.AuctionHouseFilter and Enum.AuctionHouseFilter.ExactMatch or 5
+    local qualities
+    for _, filter in ipairs(type(query.filters) == "table" and query.filters or {}) do
+        local quality = QualityOf(filter)
+        if quality then
+            qualities = qualities or {}
+            qualities[quality] = true
+        elseif filter ~= exact and filter ~= 0 then
+            return nil -- a filter that narrows the answer (usable only, uncollected, ...)
+        end
+    end
+    return { term = string.lower(term), qualities = qualities }
+end
+
+-- Whether the item is named exactly as the query's term (any case) and of a quality it keeps
+local function NamedAs(id, q)
+    local item = C_Item
+    if not (item and item.GetItemNameByID) then return false end
+    local ok, name = pcall(item.GetItemNameByID, id)
+    if not ok or type(name) ~= "string" or FM.IsSecret(name) or string.lower(name) ~= q.term then return false end
+    if not q.qualities then return true end
+    local okQ, quality = pcall(item.GetItemQualityByID, id)
+    return okQ and Number(quality) and q.qualities[quality] == true
+end
+
+-- The rows of a browse answer into FM.liveMin and browseKeys; returns the keys whose cheapest listing it gave
+local function BrowseRows(rows)
+    local now, keys, mins = FM.Now(), {}, {}
+    for _, row in ipairs(type(rows) == "table" and rows or {}) do
+        local itemKey = type(row) == "table" and row.itemKey
+        local id = type(itemKey) == "table" and itemKey.itemID
+        if Number(id) then
+            browse.seen[id] = true
+            browseKeys[KeySig(itemKey)] = true
+            local price, qty = row.minPrice, row.totalQuantity
+            if NoSuffix(itemKey) and Number(price) and price > 0 then
+                local key = tostring(id)
+                if not mins[key] then keys[#keys + 1] = key end
+                if not mins[key] or price < mins[key].min then
+                    mins[key] = { t = now, min = price, qty = Number(qty) and qty or nil }
+                end
+            end
+        end
+    end
+    for key, e in pairs(mins) do FM.liveMin[key] = e end
+    return keys
+end
+
+-- The keys of the Flip tab's rows and the plan's flips that a complete exact name search did not show: none listed
+local function BrowseAbsent()
+    local q = browse.query
+    if browse.judged or not q then return {} end
+    local ok, full = pcall(C_AuctionHouse.HasFullBrowseResults)
+    if not ok or full ~= true then return {} end
+    browse.judged = true
+    local trade, wanted, gone = FM.trade, {}, {}
+    for _, row in ipairs(type(trade) == "table" and type(trade.flips) == "table" and trade.flips or {}) do
+        wanted[row.key] = true
+    end
+    for _, pick in ipairs(type(trade) == "table" and type(trade.picks) == "table" and trade.picks or {}) do
+        if pick.kind == "flip" then wanted[pick.key] = true end
+    end
+    for key in pairs(wanted) do
+        local id = FM.ItemIDFromKey(key)
+        if id and tostring(id) == key and not browse.seen[id] and NamedAs(id, q) then gone[#gone + 1] = key end
+    end
+    return gone
+end
+
+-- A browse answer (its first rows, or the rows a later batch added)
+local function OnBrowse(rows)
+    local keys = BrowseRows(rows)
+    for _, key in ipairs(BrowseAbsent()) do
+        Live(key, {}, true, FM.ItemStacks and FM.ItemStacks(key) and "c" or "i")
+    end
+    if not keys[1] then return end
+    -- the Flip tab's rows and the plan's flip picks of these items follow (a cheapest listing above a flip's price)
+    if FM.FlipFollowSearch then
+        local ok, err = pcall(FM.FlipFollowSearch, keys)
+        if not ok and geterrorhandler then geterrorhandler()(err) end
+    end
+    if FM.FlipSearched then
+        for _, key in ipairs(keys) do FM.FlipSearched(key) end
+    end
+end
+FM.SearchBrowse = OnBrowse -- for the tests
+
+FM.On("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", function()
+    local ah = C_AuctionHouse
+    if not (ah and ah.GetBrowseResults) then return end
+    local ok, rows = pcall(ah.GetBrowseResults)
+    if not ok then return end
+    local okRun, err = pcall(OnBrowse, rows)
+    if not okRun and geterrorhandler then geterrorhandler()(err) end
+end)
+
+FM.On("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", function(added)
+    local ok, err = pcall(OnBrowse, added)
+    if not ok and geterrorhandler then geterrorhandler()(err) end
+end)
+
+-- Who searched what: a sell search of an item (its empty answer counts), a browse query (its term), a search of
+-- favorites or of item keys (a browse answer by no name). Hooked, never called here
+local searchesHooked = false
+local function HookSearches()
+    local ah = C_AuctionHouse
+    if searchesHooked or not (ah and hooksecurefunc) then return end
+    searchesHooked = true
+    if ah.SendSellSearchQuery then
+        hooksecurefunc(ah, "SendSellSearchQuery", function(itemKey)
+            local id = type(itemKey) == "table" and itemKey.itemID
+            if Number(id) then sellAsked[id] = GetTime() end
+        end)
+    end
+    if ah.SendBrowseQuery then
+        hooksecurefunc(ah, "SendBrowseQuery", function(query)
+            browse.query, browse.seen, browse.judged = ExactQuery(query), {}, false
+        end)
+    end
+    for _, name in ipairs({ "SearchForFavorites", "SearchForItemKeys" }) do
+        if ah[name] then
+            hooksecurefunc(ah, name, function() browse.query, browse.seen, browse.judged = nil, {}, true end)
+        end
+    end
+end
+FM.SearchHook = HookSearches -- for the tests
 
 local function CaptureCommodity(itemID)
     -- while sniping, a sniped item is searched every few seconds: log it once per 10 minutes only (its live listings
@@ -284,8 +492,8 @@ local function CaptureCommodity(itemID)
     local full = ah.HasFullCommoditySearchResults and ah.HasFullCommoditySearchResults(itemID) or false
     if FM.IsSecret(full) then full = false end
     if n <= 0 then
-        -- none listed at all (review round 4): a full answer is an empty ladder for the live check of a flip pick. Not
-        -- for an item sold per auction: its search by a bare item ID's key is not yet verified in game
+        -- none listed at all (review round 4): a full answer is an empty ladder for the live check of a flip pick (an
+        -- item sold per auction: EmptyItemAnswer above)
         if full then Live(tostring(itemID), {}, true) end
         return
     end
@@ -319,7 +527,8 @@ local function CaptureItem(itemKey)
     local ah = C_AuctionHouse
     if not (ah and ah.GetNumItemSearchResults and ah.GetItemSearchResultInfo) then return end
     local n = ah.GetNumItemSearchResults(itemKey)
-    if type(n) ~= "number" or n <= 0 or FM.IsSecret(n) then return end
+    if type(n) ~= "number" or FM.IsSecret(n) then return end
+    if n <= 0 then return EmptyItemAnswer(itemKey) end -- nothing listed (FRV-391)
     local full = ah.HasFullItemSearchResults and ah.HasFullItemSearchResults(itemKey) or false
     local byKey = {}
     local names = {}
@@ -396,8 +605,11 @@ end)
 -- one every CHECK_GAP seconds at most), each again after CHECK_AGAIN while the AH stays open. Never while the sniper
 -- searches, a deep scan wants the AH or reads it, a pass plans, the AH waits for an answer (FM.AHBusyReason), the AH's
 -- throttle is not ready, in combat, or while Blizzard shows a Buy or Sell page, its buy dialog or its Auctions tab (a
--- search of another item would replace that page's list). Results come back through the capture above like any search's. An item
--- search with an item key of the bare item ID is not yet verified in game (docs/forever-api-notes.md)
+-- search of another item would replace that page's list). Results come back through the capture above like any search's.
+-- An item sold per auction (FM.ItemStacks false) is searched with SendSellSearchQuery by its bare item ID, your auctions
+-- apart (FRV-391: the call of the Sell tab and the Upgrades buy window, seen in game answering with every variant, so
+-- its empty answer is "none listed"); until 1.105 it was SendSearchQuery, whose bare item key is not verified in game
+-- for such an item (docs/forever-api-notes.md)
 
 local CHECK_TICK = 1     -- the loop looks this often
 local CHECK_GAP = 3      -- seconds between two searches of ours
@@ -493,7 +705,15 @@ function FM.FlipCheckTick()
         local order = Enum and Enum.AuctionHouseSortOrder and Enum.AuctionHouseSortOrder.Price or 0
         sorts = { { sortOrder = order, reverseSort = false } }
     end
-    if pcall(ah.SendSearchQuery, itemKey, sorts, false) then
+    -- an item sold per auction: the sell search, whose empty answer counts (FRV-391); a commodity, or an item whose
+    -- kind is not known yet, as the sniper searches
+    local sent
+    if ah.SendSellSearchQuery and FM.ItemStacks and FM.ItemStacks(key) == false then
+        sent = pcall(ah.SendSellSearchQuery, itemKey, sorts, true)
+    else
+        sent = pcall(ah.SendSearchQuery, itemKey, sorts, false)
+    end
+    if sent then
         check.waiting = now
         return key
     end
@@ -561,6 +781,7 @@ end
 
 FM.On("AUCTION_HOUSE_SHOW", function()
     HookBids()
+    HookSearches() -- FRV-391: sell searches, browse queries
     StopCheck()
     check.asked = {} -- a new visit searches every flip pick again
     if C_Timer and C_Timer.NewTicker then

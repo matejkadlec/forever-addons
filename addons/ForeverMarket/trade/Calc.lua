@@ -1459,22 +1459,102 @@ end
 -- A row of the Flip tab: the flip rule on the item's whole ladder (FM.FlipOf: FM.FlipRule, and never an item vendors
 -- sell, FRV-233), with the signals of its records. t = the snapshot's time (how old the prices are). any: a flip whose
 -- amount you set (FRV-188, review round 2 of PR 90): its row also where the market's gates (usual price under 20c, few
--- buyers, stock, the batch, a fresh dip) leave none, which only the tab leaves out.
+-- buyers, stock, the batch, a fresh dip) leave none, which only the tab leaves out. ladder, live: the listings it is
+-- judged on and the AH search they came from (FM.FlipLadder, FRV-390; nil: the snapshot's): its prices are of that
+-- search's time (row.t; row.live), the signals stay the snapshot's.
 -- The second value: why vendors took the flip (FM.FlipOf), for the "Not in the picks" reason
-local function FlipRow(key, p, now, t, any)
+local function FlipRow(key, p, now, t, any, ladder, live)
     local st = FlipSignalsOf(key, t or now, p)
     st.floor = FM.MinListPrice(key, p)
-    local f, vendorWhy, under = FM.FlipOf(key, p.ladder, st, any and { any = true } or nil)
+    local f, vendorWhy, under = FM.FlipOf(key, ladder or p.ladder, st, any and { any = true } or nil)
     if not f then return nil, vendorWhy end
-    f.key, f.st, f.t = key, st, t
+    f.key, f.st, f.t = key, st, live and live.t or t
+    f.live = live and live.t or nil
     f.strategy = FLIP.NAME[f.kind]
     f.usual, f.u72, f.u8d, f.today = f.U, st.u72, st.u8d, st.today
     f.buyers, f.qty, f.own, f.under = st.buyers, p.qty, p.own, under
+    -- On AH from the search: its units of others and yours
+    if live then f.qty, f.own = (tonumber(live.qty) or 0) + (tonumber(live.own) or 0), tonumber(live.own) or 0 end
     f.cheapQty = f.units
     f.profit = f.expected -- the Profit column and the tabs' minimum profit: the expected profit of the flip
     f.p1g = f.cost > 0 and f.expected / f.cost * 10000 or 0
     f.minSell = math_floor(f.cost / f.units / (1 - AH_CUT) + 0.99)
     return f
+end
+
+---------------------------------------------------------------- what the AH searches since a snapshot leave of a flip
+-- FRV-390, FRV-391: one judgement for the Flip tab (its rows in the pass, FlipRowNow, and after every search,
+-- FM.FlipFollowSearch) and for Picks (EvaluateFlip in trade/Picks.lua), so the two cannot disagree. A flip is judged on
+-- the listings of the newest full AH search of its item that is newer than its snapshot (scan/Search.lua FM.live, an
+-- empty one too: an item or commodity search that found none, an exact browse search without the item), else on the
+-- snapshot's. A browse search shows only an item's cheapest listing (FM.liveMin): it never confirms a flip, it only ends
+-- one whose cheapest listing, yours included, is above the flip's "up to" price.
+
+-- The live listings of others of an item newer than `since` (a snapshot's time), or nil (FRV-214)
+function FM.FlipLive(key, since)
+    local e = FM.live and FM.live[key]
+    if type(e) == "table" and type(e.t) == "number" and e.t > (since or 0) then return e end
+    return nil
+end
+
+-- The listings a flip of an item is judged on: those of the newest full search newer than the snapshot (and that
+-- search), else the snapshot's ladder (and nil)
+function FM.FlipLadder(key, since, ladder)
+    local live = FM.FlipLive(key, since)
+    if live then return type(live.ladder) == "table" and live.ladder or {}, live end
+    return ladder, nil
+end
+
+-- A browse search newer than the snapshot, and than the newest full search, whose cheapest listing of the item (yours
+-- included) is above top, the flip's "up to" price: none of the units it buys is listed any more. Returns that answer
+-- ({ t, min, qty }), else nil
+function FM.FlipBrowseGone(key, since, top)
+    local b = FM.liveMin and FM.liveMin[key]
+    if type(b) ~= "table" or type(b.t) ~= "number" or type(b.min) ~= "number" or type(top) ~= "number" then return nil end
+    if b.t <= (since or 0) then return nil end
+    local live = FM.FlipLive(key, since)
+    if live and live.t >= b.t then return nil end -- a full search since knows its whole ladder
+    return b.min > top and b or nil
+end
+
+-- Why the AH searches since a snapshot (since) leave no flip of an item: the units you bought yourself since then
+-- (FRV-214: your own purchase is no "gone"), else the search that shows it gone: a full one (FM.live; an empty one: none
+-- listed) or a browse search's cheapest listing (FM.liveMin, above top, the flip's "up to" price)
+function FM.FlipGoneWhy(key, since, search, top)
+    local mine = (FM.BoughtSince and FM.BoughtSince(key, since or 0) or 0)
+        + (FM.ItemBoughtSince and FM.ItemBoughtSince(key, since or 0) or 0)
+    if mine > 0 then
+        return string_format("you bought %s since the scan: list them once they are in your bags", FM.FormatCount(mine))
+    end
+    search = type(search) == "table" and search or {}
+    local at = date("%H:%M", search.t or FM.Now())
+    if search.min then
+        return string_format("its cheap listings are gone: the AH search at %s shows none at or under %s", at,
+            FM.FormatMoney(top or 0))
+    end
+    if type(search.ladder) == "table" and not search.ladder[1] then
+        return string_format("its listings are gone: the AH search at %s shows %s", at,
+            (tonumber(search.own) or 0) > 0 and "only yours listed" or "none listed")
+    end
+    return string_format("its cheap listings are gone: the AH search at %s shows none that earn the margin", at)
+end
+
+-- A row of the Flip tab judged as Picks judges it (FRV-390): on the newest AH search of the item since the snapshot t
+-- when there is one (FM.FlipLadder; the row's prices are of its time), else on the snapshot. No row when that search
+-- leaves no flip of the snapshot's, or a newer browse search shows its buy gone (FRV-391): the third value then says
+-- why, for Picks' "Not in the picks" (only for an item the snapshot made a flip of). The second value as FlipRow's
+local function FlipRowNow(key, p, now, t, any)
+    local ladder, live = FM.FlipLadder(key, t, p.ladder)
+    local row, why = FlipRow(key, p, now, t, any, ladder, live)
+    if row then
+        local b = FM.FlipBrowseGone(key, t, row.top)
+        if not b then return row, why end
+        return nil, nil, FM.FlipGoneWhy(key, t, b, row.top)
+    end
+    if not live or why then return nil, why end
+    -- the snapshot's own flip, which the search shows gone
+    if not FlipRow(key, p, now, t, any) then return nil end
+    return nil, nil, FM.FlipGoneWhy(key, t, live)
 end
 
 -- Why a flip listed now lists under the cheapest listing of others that stays, nil when it lists just under it: "Under
@@ -1775,6 +1855,87 @@ local running = false
 local queued = false
 local planRequested = false
 local planKeep = false -- the plan asked for keeps the craft picks' progress (FRV-104: the lock switched off)
+
+---------------------------------------------------------------- the Flip tab after an AH search (FRV-390, FRV-391)
+-- A search answer (scan/Search.lua: a full or empty one, FM.live, or a browse search's cheapest listings, FM.liveMin)
+-- judges the Flip tab's rows of its items again at once, as the pass judges them (FlipRowNow): a flip it shows gone
+-- leaves the tab (its reason in trade.flipGoneWhy, Picks' "Not in the picks"), a smaller one shows its numbers, one
+-- still there is fresh by the search's time. The plan's picks follow on their own (FM.FlipSearched, trade/Picks.lua).
+-- A search that comes while a pass runs is judged on its rows once it is done (followLater)
+local followLater = {}
+
+-- Judges the rows of these items again in trade (the pass's result); returns whether any changed
+local function FollowRows(trade, keys)
+    if type(trade) ~= "table" or trade.empty or type(trade.flips) ~= "table" then return false end
+    local r = FM.R()
+    -- a newer snapshot than the pass's: its own pass judges it
+    if not (r.last and r.last.t == trade.t and type(r.last.fp) == "table") then return false end
+    local view = FpView(r.last)
+    local now = FM.Now()
+    local index = {}
+    for _, row in ipairs(trade.flips) do index[row.key] = row end
+    local new, added, changed = {}, {}, false
+    for _, key in ipairs(keys) do
+        local old = index[key]
+        -- an item without a row gets one only from a full search (a browse search never makes a flip)
+        local p = (old or FM.FlipLive(key, trade.t)) and not (FM.HasVariants(key) or FM.SuffixUnknown(key))
+            and view.Get(key) or nil
+        if p and p.ladder[1] and new[key] == nil then
+            local row, _, goneWhy = FlipRowNow(key, p, now, trade.t)
+            if row then
+                -- what the pass adds to a row, which no search changes: its sales, then the lost deposit
+                if old then
+                    row.sold12, row.soldWide = old.sold12, old.soldWide
+                else
+                    row.sold12, row.soldWide = SoldLatest(key, trade.nowMinutes or Minutes(now))
+                    added[#added + 1] = row
+                end
+                pcall(AddDeposit, row)
+            end
+            new[key] = row or false
+            if goneWhy or old then
+                trade.flipGoneWhy = trade.flipGoneWhy or {}
+                trade.flipGoneWhy[key] = goneWhy
+            end
+            changed = changed or row ~= nil or old ~= nil
+        end
+    end
+    if not changed then return false end
+    local list = {}
+    for _, row in ipairs(trade.flips) do
+        local judged = new[row.key]
+        if judged == nil then
+            list[#list + 1] = row
+        elseif judged then
+            list[#list + 1] = judged
+        end
+    end
+    for _, row in ipairs(added) do list[#list + 1] = row end
+    trade.flips = list
+    return true
+end
+
+-- A search answered for one item (key) or several (a list): the Flip tab follows (above)
+function FM.FlipFollowSearch(keys)
+    if type(keys) ~= "table" then keys = { keys } end
+    if running then
+        for _, key in ipairs(keys) do followLater[key] = true end
+        return false
+    end
+    local changed = FollowRows(FM.trade, keys)
+    if changed and FM.RefreshTable then FM.RefreshTable() end
+    return changed
+end
+
+-- The searches that came while a pass ran, judged on its result
+local function FollowLater(trade)
+    if not next(followLater) then return end
+    local keys = {}
+    for key in pairs(followLater) do keys[#keys + 1] = key end
+    followLater = {}
+    local ok, err = pcall(FollowRows, trade, keys)
+    if not ok and geterrorhandler then geterrorhandler()(err) end
+end
 
 -- What one plan of the Picks tab is made of: an automatic pass keeps these while the plan is locked. Every field
 -- FM.ComputePicks writes belongs here (pickProfit and pickShort: the summary's Profit and why the plan has fewer picks,
@@ -2127,22 +2288,26 @@ function FM.ComputeTrade(record, onDone)
             local keys = {}
             for key in pairs(r.last.fp) do keys[#keys + 1] = key end
             local flips = {}
-            -- the items whose flip the vendors took (FRV-233), [key] = why: trade/Picks.lua's "Not in the picks" reason
-            local vendorWhy = {}
+            -- the items whose flip the vendors took (FRV-233), [key] = why: trade/Picks.lua's "Not in the picks" reason;
+            -- those whose flip an AH search since the snapshot shows gone (FRV-390, FlipRowNow), the same
+            local vendorWhy, goneWhy = {}, {}
             FM.RunSliced(keys, FLIP_SLICE, Safe(function(key)
                 -- random suffix items mix variants of different value; gear never checked counts as such
                 if FM.HasVariants(key) or FM.SuffixUnknown(key) then return end
                 local p = view.Get(key)
                 if not p or not p.ladder[1] then return end
-                local row, why = FlipRow(key, p, now, view.t)
+                -- judged on the newest AH search since the snapshot, as Picks judges it (FRV-390)
+                local row, why, gone = FlipRowNow(key, p, now, view.t)
                 if row then flips[#flips + 1] = row end
                 if why then vendorWhy[key] = why end
+                if gone then goneWhy[key] = gone end
             end), function()
                 for _, row in ipairs(flips) do
                     row.sold12, row.soldWide = Sold(row.key, WINDOW_12H)
                 end
                 out.flips = flips
                 out.flipVendorWhy = vendorWhy
+                out.flipGoneWhy = goneWhy
                 done()
             end)
         end,
@@ -2231,6 +2396,7 @@ function FM.ComputeTrade(record, onDone)
         out.err = err
         out.at = FM.Now()
         FM.trade = out
+        FollowLater(out) -- the AH searches that came while it ran (FRV-390)
         -- a new plan: the sniped items traced for its picks follow it (FRV-143, scan/Sniper.lua)
         if plan and not err and out.pickAt and FM.SnipeFollowPlan then
             local ok, e = pcall(FM.SnipeFollowPlan, out.picks, out.pickAt)
@@ -2376,6 +2542,7 @@ function FM.ReplanPicks(edited, view, extra)
     local function Done()
         running = false
         trade.busy = false
+        FollowLater(trade) -- the AH searches that came while it planned (FRV-390)
         trade.pickEdit = (trade.pickEdit or 0) + 1
         FM.DropFailedSetPicks(trade, edited)
         if trade.pickAt and FM.SnipeFollowPlan then
@@ -2393,6 +2560,7 @@ function FM.ReplanPicks(edited, view, extra)
     if not ok then
         running = false
         trade.busy = false
+        FollowLater(trade)
         if geterrorhandler then geterrorhandler()(err) end
         if FM.RefreshTable then FM.RefreshTable() end
         return false, "an error stopped it"
