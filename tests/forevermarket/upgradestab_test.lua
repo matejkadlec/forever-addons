@@ -358,6 +358,93 @@ H.test("upgrades tab: Slots removes rows, Best per slot keeps the best of each a
     H.eq(table.concat(feet, " "), other, "a gone listing never hides one you can buy")
 end)
 
+-- The Slots dropdown of a filter row made now: its menu's checkboxes by name, { IsSelected, Toggle, tooltip lines }
+local function SlotsMenu(FM, env)
+    local create = env.CreateFrame
+    env.CreateFrame = function(...)
+        local frame = create(...)
+        frame.SetupMenu = function(self, gen) self.gen = gen end
+        return frame
+    end
+    -- (ui/Filters.lua is not loaded here: its number box and tooltip hook stand in, the hook keeps what shows a tip)
+    FM.NumberBox = FM.NumberBox or function(parent) return env.CreateFrame("EditBox", nil, parent) end
+    FM.TableTipHook = function(frame, show) frame.tipShow = show end
+    local f = env.CreateFrame("Frame")
+    FM.UpgradesCreateFilters(f)
+    env.CreateFrame = create
+    local boxes = {}
+    -- the dropdown's own (Shift) tooltip, as lines
+    boxes.dropdownTip = function()
+        local lines = {}
+        env.GameTooltip.AddLine = function(_, line) lines[#lines + 1] = line end
+        f.upgradeFilters.slots.tipShow(f.upgradeFilters.slots)
+        env.GameTooltip.AddLine = nil
+        return lines
+    end
+    f.upgradeFilters.slots.gen(nil, { CreateCheckbox = function(_, text, IsSelected, Toggle)
+        local box = { IsSelected = IsSelected, Toggle = Toggle }
+        function box:SetTooltip(fn)
+            local lines = {}
+            fn({ AddLine = function(_, line) lines[#lines + 1] = line end })
+            self.tip = lines
+        end
+        boxes[text] = box
+        return box
+    end })
+    return boxes
+end
+
+-- FRV-358: with a thrown weapon in the ranged slot a Hunter has only Throw, while Pawn scores the weapon as an upgrade;
+-- so Thrown starts unchecked for a Hunter (a menu tooltip says why), a check or uncheck is kept as the choice and wins
+-- over any class's default, and every other class keeps Thrown checked by default
+H.test("upgrades tab: Thrown starts unchecked for a Hunter, a choice is kept, other classes keep it (FRV-358)", function()
+    ITEMS[3107] = { name = "Keen Throwing Knife", quality = 2, minLevel = 40, equipLoc = "INVTYPE_THROWN" }
+    SCORES["3107"] = { [MM] = { 0.22, 30 } }
+    PRICES["3107"] = 4000
+    local ok, err = pcall(function()
+        local FM, env = Load({ [MM] = true })
+        local class = "HUNTER"
+        env.UnitClass = function() return "Hunter", class, 3 end
+        local rows = Rows(FM, env)
+        H.eq(Sorted(rows):find("3107:", 1, true), nil, "a Hunter who never touched Slots: no thrown weapon")
+        H.eq(Sorted(rows):find("2826:", 1, true) ~= nil, true, "the bow stays")
+        H.eq(FM.UpgradeSlotsText(), "Slots: 18", "Slots shows that not all are checked")
+        local boxes = SlotsMenu(FM, env)
+        H.eq(boxes.Thrown.IsSelected(), false, "Thrown unchecked in the menu")
+        H.same(boxes.Thrown.tip, { "Thrown",
+            "Hunter shots need a bow, gun or crossbow; with a thrown weapon you only have Throw." }, "its tooltip says why")
+        H.eq(boxes.Ranged.tip, nil, "no tooltip on the other slots")
+        H.same(boxes.dropdownTip(), { "Slots", "Which slots are listed (default all but Thrown for a Hunter: Hunter shots "
+            .. "need a bow, gun or crossbow; with a thrown weapon you only have Throw.) The Cost-Benefit of the rows "
+            .. "that stay does not change. Saved." }, "the dropdown's Shift tip says it too")
+        -- he checks it: kept as true, so it stays after a /reload whatever the default
+        boxes.Thrown.Toggle()
+        H.eq(FM.GetSettings().upgradeSlots.INVTYPE_THROWN, true, "the check is saved as a choice")
+        H.eq(Sorted(FM.TableRowsOf("upgrades")):find("3107:", 1, true) ~= nil, true, "the thrown weapon is listed again")
+        H.eq(FM.UpgradeSlotsText(), "Slots", "all checked")
+        H.eq(SlotsMenu(FM, env).Thrown.IsSelected(), true, "still checked when the menu is built again")
+        -- a Warrior on the same settings (All characters): the default is checked; an uncheck is kept as well
+        FM.GetSettings().upgradeSlots = {}
+        class = "WARRIOR"
+        boxes = SlotsMenu(FM, env)
+        H.eq(boxes.Thrown.IsSelected(), true, "a Warrior: Thrown checked by default")
+        H.eq(boxes.Thrown.tip, nil, "no Hunter tooltip")
+        H.same(boxes.dropdownTip(), { "Slots", "Which slots are listed (default all). The Cost-Benefit of the rows "
+            .. "that stay does not change. Saved." }, "the dropdown's tip as before")
+        H.eq(Sorted(FM.TableRowsOf("upgrades")):find("3107:", 1, true) ~= nil, true, "a Warrior sees the thrown weapon")
+        boxes.Thrown.Toggle()
+        H.eq(FM.GetSettings().upgradeSlots.INVTYPE_THROWN, false, "his uncheck is kept")
+        class = "HUNTER"
+        H.eq(SlotsMenu(FM, env).Thrown.IsSelected(), false, "and a Hunter reads the same choice")
+        -- a class that cannot be read: every slot checked, as before
+        FM.GetSettings().upgradeSlots = {}
+        env.UnitClass = nil
+        H.eq(FM.UpgradeSlotsText(), "Slots", "no class: all checked")
+    end)
+    ITEMS[3107], SCORES["3107"], PRICES["3107"] = nil, nil, nil
+    if not ok then error(err, 0) end
+end)
+
 H.test("upgrades tab: the Spec dropdown switches Pawn's scale without a new pass, saved per character", function()
     local FM, env, pawn = Load({ [MM] = true, [BM] = true, [SV] = true })
     local scales = {}

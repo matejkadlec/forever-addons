@@ -178,22 +178,49 @@ local function SlotGroups()
 end
 FM.UpgradeSlotGroups = SlotGroups
 
--- Whether a slot is listed (Slots: a slot set to false is not; one the dropdown does not know always is)
+-- The player is a Hunter (UnitClass's class file name; false while it cannot be read)
+local function PlayerIsHunter()
+    if not UnitClass then return false end
+    local ok, _, classFile = pcall(UnitClass, "player")
+    return ok and not FM.IsSecret(classFile) and classFile == "HUNTER"
+end
+
+-- A slot's default (FRV-358): every slot is checked, but Thrown not for a Hunter, whose shots need a bow, gun or
+-- crossbow (with a thrown weapon only Throw is left, while Pawn scores it as an upgrade). Read for the character
+-- logged in, so on All characters each class keeps its own default
+local function SlotDefault(equipLoc)
+    return not (equipLoc == "INVTYPE_THROWN" and PlayerIsHunter())
+end
+
+-- Whether a slot is listed (Slots: true or false is the player's choice, nil the default; one the dropdown does not
+-- know always is)
 local function SlotOn(equipLoc)
     local t = Settings().upgradeSlots
-    return not (type(t) == "table" and t[equipLoc] == false)
+    local choice
+    if type(t) == "table" then choice = t[equipLoc] end
+    if choice == nil then return SlotDefault(equipLoc) end
+    return choice ~= false
 end
 
 local function GroupOn(group)
     return SlotOn(group.locs[1])
 end
 
+-- A check or uncheck is kept as the choice (true or false), so it wins over the default of any class (FRV-358)
 local function SetGroup(group, on)
     local s = Settings()
     if type(s.upgradeSlots) ~= "table" then s.upgradeSlots = {} end
     for _, loc in ipairs(group.locs) do
-        if on then s.upgradeSlots[loc] = nil else s.upgradeSlots[loc] = false end
+        s.upgradeSlots[loc] = on and true or false
     end
+end
+
+local THROWN_HUNTER_TIP = "Hunter shots need a bow, gun or crossbow; with a thrown weapon you only have Throw."
+
+-- A Slots entry's tooltip, nil without one: Thrown says why it starts unchecked for a Hunter
+local function SlotGroupTip(group)
+    if group.locs[1] == "INVTYPE_THROWN" and PlayerIsHunter() then return THROWN_HUNTER_TIP end
+    return nil
 end
 
 -- "Slots", or "Slots: 3" while not all are checked
@@ -1110,22 +1137,35 @@ function FM.UpgradesCreateFilters(f)
         SetRarity(q, not RarityOn(q))
         Changed()
     end, "Which item qualities are listed (default Uncommon to Legendary). Saved.")
-    -- Slots: several at once, every slot checked by default
+    -- Slots: several at once, every slot checked by default (Thrown not for a Hunter, FRV-358)
     w.slots = CreateFrame("DropdownButton", nil, f, "WowStyle1DropdownTemplate")
     w.slots:SetWidth(96)
     if w.slots.SetupMenu then
         w.slots:SetupMenu(function(_, root)
             for _, group in ipairs(SlotGroups()) do
-                root:CreateCheckbox(group.name, function() return GroupOn(group) end, function()
+                local box = root:CreateCheckbox(group.name, function() return GroupOn(group) end, function()
                     SetGroup(group, not GroupOn(group))
                     Changed()
                 end)
+                local why = SlotGroupTip(group)
+                if why and box and box.SetTooltip then
+                    box:SetTooltip(function(tooltip)
+                        tooltip:AddLine(group.name)
+                        tooltip:AddLine(why, 1, 1, 1, true)
+                    end)
+                end
             end
             if root.SetScrollMode then root:SetScrollMode(400) end
         end)
         w.slots:SetSelectionText(function() return FM.UpgradeSlotsText() end)
     end
-    Tip(w.slots, "Slots", "Which slots are listed (default all). The Cost-Benefit of the rows that stay does not change. Saved.")
+    Tip(w.slots, "Slots", function()
+        if PlayerIsHunter() then
+            return "Which slots are listed (default all but Thrown for a Hunter: " .. THROWN_HUNTER_TIP .. ") The "
+                .. "Cost-Benefit of the rows that stay does not change. Saved."
+        end
+        return "Which slots are listed (default all). The Cost-Benefit of the rows that stay does not change. Saved."
+    end)
     -- Spec: one of the scales Pawn shows for this character, by the spec's name (FRV-244: "Marksmanship")
     w.spec = CreateFrame("DropdownButton", nil, f, "WowStyle1DropdownTemplate")
     w.spec:SetWidth(130)

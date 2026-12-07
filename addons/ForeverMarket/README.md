@@ -2829,7 +2829,12 @@ The last tab of the group "what next" (Learn, Farm, Upgrades; Profit is the last
   level, your level - 5 to your level + 1 (within 1 to 60) until a `/reload` or a level-up, not saved; **Rarities**
   (checkboxes in their quality colors, Uncommon to Legendary by default, saved in `settings.upgradeRarities`, quality ->
   checked); **Slots** (one checkbox per slot, all by default, "Slots: 3" while not all are checked, saved in
-  `settings.upgradeSlots`, an equipLoc set to false is not listed); **Spec** (the scales Pawn shows for this character, in
+  `settings.upgradeSlots`: an equipLoc set to false is not listed, one set to true is, one without a value takes its
+  default; since 1.109, FRV-358, Thrown is unchecked by default for a Hunter, whose shots need a bow, gun or crossbow
+  (with a thrown weapon only Throw is left, while Pawn scores the weapon as an upgrade by its DPS): the default is read
+  for the character logged in (`UnitClass`), so on the scope All characters each class keeps its own, and a check or
+  uncheck is kept as true or false and wins over any class's default; the Thrown entry's tooltip says why for a Hunter,
+  and so does the dropdown's); **Spec** (the scales Pawn shows for this character, in
   Pawn's order, only while it shows more than one; saved for this character, a scale Pawn no longer shows falls back
   to the first one; its entries and its selection name the spec only, "Marksmanship" for Pawn's "Hunter:
   Marksmanship", since 1.78, FRV-244: the prefix of the player's class name and ": " goes, the class's name as
@@ -2864,8 +2869,9 @@ The last tab of the group "what next" (Learn, Farm, Upgrades; Profit is the last
     the maintainer's copy) calls every off-hand item with a value an upgrade of an "empty slot" while the off-hand slot
     is empty next to a one-hander (no worn item there: `PercentUpgrade` = `PawnBigUpgradeThreshold`), and compares a
     thrown weapon with the bow in the ranged slot by its DPS (Marksmanship weighs ranged DPS 6.5, melee DPS 2). The
-    maintainer's hunter has Slots set to hide Off Hand (with Shield), Held In Off-hand and Thrown. Upgrade does not
-    change Pawn's answer for these: an empty off-hand slot is an empty slot
+    maintainer's hunter has Slots set to hide Off Hand (with Shield), Held In Off-hand and Thrown (Thrown is unchecked
+    for a Hunter by default since 1.109, FRV-358). Upgrade does not change Pawn's answer for these: an empty off-hand
+    slot is an empty slot
 * **Gear you own** (1.55, FRV-206): the item's name is followed by a grey "(bags)", "(bank)" or "(account bank)",
   Price and Cost-Benefit read a green "owned"; owned rows sort above every number while Cost-Benefit sorts largest first
   (and as costing nothing on Price). Level, Rarities and Slots apply to them as to every row: an item kept for a later
