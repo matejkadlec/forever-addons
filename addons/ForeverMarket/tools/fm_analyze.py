@@ -1255,9 +1255,11 @@ FLIP = {'MARGIN': 0.20, 'CAP': 1.10, 'WALL_MIN': 0.85, 'WALL_UNITS': 3, 'WALL_SH
         'MISS': 0.85, 'MIN_USUAL': 20, 'MIN_PROFIT': 100, 'DEPOSIT_SHARE': 0.07,
         'BUYOUT': 2, 'HALF': 0.5, 'DEPTH_NEAR': 8, 'DEPTH_MAX': 24,   # FRV-279: the Buy-out, the Dip's depth
         # FRV-341: a Dip's listing once the price is back: a unit brings yield x the target after the cut, less deposits
-        # x its 8h deposit (measured in FRV-339 by the strict count: the tables below print a strategy's Expected and
-        # its strict count over the same gold, so a market that no longer fits them shows)
-        'BACK': {False: {'yield': 0.90, 'deposits': 1.1}, True: {'yield': 0.98, 'deposits': 0.4}},
+        # x its 8h deposit (measured in FRV-357 by the fixed count, FRV-375: an item 0.94 and 0.9, a commodity's deep
+        # Dip 0.98 and 0.4, its shallow Dip its own 1.00 and 0.3; the tables below print a strategy's Expected and its
+        # strict count over the same gold, so a market that no longer fits them shows)
+        'BACK': {False: {'yield': 0.94, 'deposits': 0.9}, True: {'yield': 0.98, 'deposits': 0.4},
+                 'shallow': {'yield': 1.00, 'deposits': 0.3}},
         'WAIT': {False: {'near': {'p8': 0.70, 'p24': 0.85, 'p48': 0.95, 'hours': 4},
                          'far': {'p8': 0.40, 'p24': 0.85, 'p48': 0.95, 'hours': 10}},
                  True: {'near': {'p8': 0.60, 'p24': 0.85, 'p48': 0.93, 'hours': 4},
@@ -1290,7 +1292,8 @@ def _round(x):
 def flip_outcome(r, commodity, dep, units, cost, c=FLIP):
     """FM.FlipOutcome: expected, worst, chance, hours, the wait's cell (None for a flip listed now). One batch (r's
     batch, None: all units) is one listing; every unit beyond it counts at HALF the list price less its deposit; a Dip
-    with its cell (r['wait']), its one listing once the price is back by BACK (FRV-341), not by SELLS; a thin market's
+    with its cell (r['wait']), its one listing once the price is back by BACK (FRV-341; a commodity's shallow Dip,
+    r['shallow'], by its own pair, FRV-375), not by SELLS; a thin market's
     Buy-out (r['thin'], FRV-336) with THIN_SELLS; an Underpriced flip with SELLS_UNDER (FRV-356)"""
     cut = 1 - AH_CUT
     if r.get('thin'):
@@ -1308,7 +1311,7 @@ def flip_outcome(r, commodity, dep, units, cost, c=FLIP):
     if r['kind'] != 'dip':
         one = first * (s * z * cut + (1 - s) * late) + extra * half - cost
         return one, first * late + extra * half - cost, s, 0, None
-    b = c['BACK'][bool(commodity)]
+    b = c['BACK']['shallow'] if commodity and r.get('shallow') else c['BACK'][bool(commodity)]
     back = first * (b['yield'] * z * cut - b['deposits'] * dep) + extra * half - cost
     w = r.get('wait') or c['WAIT'][bool(commodity)]['far']
     miss = units * (c['MISS'] * r['rp'] * cut - dep) - cost

@@ -115,21 +115,31 @@ class FlipRuleTest(unittest.TestCase):
         near = fa.FLIP["WAIT"][False]["near"]
         e3, w3, c3, h3, _ = fa.flip_outcome({"kind": "dip", "sell": 9500, "rp": 6000, "wait": near}, False, 100, 10, 50000)
         self.assertEqual((c3, h3), (0.95, 4))
-        # FRV-341: a Dip's listing once the price is back by what such listings brought (FLIP BACK): a commodity's unit
-        # 98% of the target after the cut less 0.4 deposits, an item's 90% less 1.1; the price not back: 85% of the price
-        # at the buy, the deposit lost, which is also the worst case
+        # FRV-341, FRV-375: a Dip's listing once the price is back by what such listings brought (FLIP BACK): a
+        # commodity's deep Dip's unit 98% of the target after the cut less 0.4 deposits, its shallow Dip's 100% less 0.3,
+        # an item's 94% less 0.9; the price not back: 85% of the price at the buy, the deposit lost, which is also the
+        # worst case
         miss = 10 * (0.85 * 6000 * 0.95 - 100) - 50000
         back = 10 * (0.98 * 9500 * 0.95 - 0.4 * 100) - 50000
         self.assertAlmostEqual(e2, 0.78 * back + 0.22 * miss)
         self.assertAlmostEqual(w2, miss)
-        back = 10 * (0.90 * 9500 * 0.95 - 1.1 * 100) - 50000
+        back = 10 * (0.94 * 9500 * 0.95 - 0.9 * 100) - 50000
         self.assertAlmostEqual(e3, 0.95 * back + 0.05 * miss)
         self.assertAlmostEqual(w3, miss)
+        e5, w5, _, _, _ = fa.flip_outcome({"kind": "dip", "sell": 9500, "rp": 6000, "wait": far, "shallow": True}, True,
+                                          100, 10, 50000)
+        back = 10 * (1.00 * 9500 * 0.95 - 0.3 * 100) - 50000
+        self.assertAlmostEqual(e5, 0.78 * back + 0.22 * miss)
+        self.assertAlmostEqual(w5, miss)
+        # shallow is a commodity's alone: an item's row with it counts as an item's Dip
+        self.assertAlmostEqual(fa.flip_outcome({"kind": "dip", "sell": 9500, "rp": 6000, "wait": near, "shallow": True},
+                                               False, 100, 10, 50000)[0], e3)
         # units beyond one listing (those you hold, in a pick) count at half the list price, as for any flip
         e4 = fa.flip_outcome({"kind": "dip", "sell": 9500, "rp": 6000, "wait": near, "batch": 4}, False, 100, 10, 50000)[0]
-        back = 4 * (0.90 * 9500 * 0.95 - 1.1 * 100) + 6 * (0.5 * 9500 * 0.95 - 100) - 50000
+        back = 4 * (0.94 * 9500 * 0.95 - 0.9 * 100) + 6 * (0.5 * 9500 * 0.95 - 100) - 50000
         self.assertAlmostEqual(e4, 0.95 * back + 0.05 * miss)
-        self.assertEqual(fa.FLIP["BACK"], {False: {"yield": 0.90, "deposits": 1.1}, True: {"yield": 0.98, "deposits": 0.4}})
+        self.assertEqual(fa.FLIP["BACK"], {False: {"yield": 0.94, "deposits": 0.9}, True: {"yield": 0.98, "deposits": 0.4},
+                                           "shallow": {"yield": 1.00, "deposits": 0.3}})
         # the rule picks the cell: 8 of others under the target are 6.4h of 30 buyers a day (near), 107 of 134 buyers
         # 19h (far)
         row, _ = fa.flip_rule([(6000, 3), (6500, 10)], {"u72": 10000, "buyers": 30, "listed72": 13, "swing": 0.3,

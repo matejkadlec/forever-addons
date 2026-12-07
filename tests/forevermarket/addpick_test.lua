@@ -278,6 +278,40 @@ H.test("add pick: a pick added takes the first place also beside a number set on
     H.same({ out.picks[1].key, out.picks[2].key }, { other, first }, "the added pick first, then the other")
 end)
 
+H.test("add pick: Edit pick... on the older of two added picks makes it first again, its at stays (FRV-386)", function()
+    local FM, env = Setup()
+    local out = NewPlan(FM, env, Rows())
+    local started = env.clock
+    FM.AddSetPick("201", "craft", 1, nil, 0)
+    env.FlushTimers()
+    env.clock = started + 60
+    FM.AddSetPick("203", "craft", 1, nil, 0)
+    env.FlushTimers()
+    H.same({ out.picks[1].key, out.picks[2].key }, { "203", "201" }, "the newer added pick first")
+    -- Edit pick... on 201 and Confirm: the newest Confirm first, its purchases still counted from when it was added
+    env.clock = started + 120
+    H.same({ FM.AddSetPick("201", "craft", 2, nil, 0) }, { true }, "edited")
+    env.FlushTimers()
+    H.same({ out.picks[1].key, out.picks[2].key }, { "201", "203" }, "the edited pick first")
+    local e = FM.SetPickEntry("201")
+    H.same({ e.at, e.addedAt }, { started, started + 120 }, "at unchanged, addedAt the edit")
+    -- a number typed in its Amount is no Confirm: the order stays
+    env.clock = started + 180
+    FM.SetPickAmount("203", 2)
+    env.FlushTimers()
+    H.eq(FM.SetPickEntry("203").addedAt, started + 60, "203 keeps its Confirm's time")
+    H.same({ out.picks[1].key, out.picks[2].key }, { "201", "203" }, "201 stays first")
+end)
+
+H.test("add pick: an added pick saved before addedAt is ordered by its at (FRV-386)", function()
+    local FM, env = Setup()
+    NewPlan(FM, env, Rows())
+    FM.SaveSetPick("201", { n = 1, from = "craft", added = true, pos = 1, since = env.clock, at = env.clock + 60 })
+    FM.SaveSetPick("203", { n = 1, from = "craft", added = true, pos = 1, since = env.clock, at = env.clock, addedAt = env.clock + 30 })
+    local list = FM.SetPickList()
+    H.same({ list[1].key, list[1].addedAt, list[2].key }, { "201", env.clock + 60, "203" }, "201 by its at, then 203")
+end)
+
 H.test("add pick: a recipe to learn is added from Learn and learns first; a learn set pick keeps its number", function()
     local FM, env = Setup()
     local recipe = Craft("205", 16 * G)
