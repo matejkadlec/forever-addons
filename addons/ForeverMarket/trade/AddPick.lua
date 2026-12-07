@@ -1,0 +1,125 @@
+local _, FM = ...
+
+-- The numbers of the row menu's two dialogs (ui/AddPick.lua): "Add item to Picks..." (FRV-381, a set pick with your max
+-- prices) and "Snipe materials..." / "Snipe this item..." (FRV-382, the sniper's targets for n items). No frames here:
+-- the preview of the pick comes from trade/Calc.lua's FM.PickPreview, these functions read it
+
+local type = type
+local ipairs = ipairs
+local tonumber = tonumber
+local math_floor = math.floor
+local math_max = math.max
+local string_format = string.format
+
+-- What a row is added to Picks as (FRV-381): "craft" (a recipe you know), "learn" (one to learn first), "flip" (an AH
+-- flip), "vendor" (a vendor flip, FRV-327), or nil (none of them: Farm, Upgrades, Sell, Auctions, an Items row without
+-- a craft or flip use). tab, row: the row's source as ui/table/Tooltips.lua's RowSource gives it (an Items row: the
+-- item's best use)
+function FM.AddPickFrom(tab, row)
+    if type(tab) ~= "table" or type(row) ~= "table" or type(row.key) ~= "string" then return nil end
+    if tab.crafts or tab.learn then
+        if type(row.craft) ~= "table" then return nil end
+        return row.learned == false and "learn" or "craft"
+    end
+    if tab.id == "flips" then return row.kind == "vendor" and "vendor" or "flip" end
+    return nil
+end
+
+-- The material lines of a preview (FM.PickPreview's result): a craft's materials in the recipe's order, under a material
+-- the plan crafts its own materials (depth 1), each item once; a flip its item bought on the AH; a vendor resell its
+-- item at the vendor. Each line: { key, depth, need = the units the plan uses (what you hold, then what it buys), held =
+-- the units of yours it uses (bags, bank, mail, other characters), ah = units it buys on the AH, top = their "up to",
+-- short = those not listed at or under your max price now, vendor = units at a vendor, vendorUnit, craft = units it
+-- crafts, own = all you hold of it, flip = true for a flip's item }
+function FM.AddPickLines(preview)
+    local lines = {}
+    local pick = type(preview) == "table" and preview.pick
+    if type(pick) ~= "table" then return lines end
+    local row = type(preview.row) == "table" and preview.row or {}
+    if pick.kind == "flip" then
+        local trial = type(pick.trial) == "table" and pick.trial or {}
+        local ah = trial.used and tonumber(trial.used[pick.key]) or 0
+        lines[1] = { key = pick.key, depth = 0, need = ah, held = 0, ah = ah, top = trial.top and trial.top[pick.key],
+            flip = true }
+        return lines
+    end
+    if pick.kind == "vendor" then
+        local units = math_max(0, (tonumber(pick.listUnits) or 0) - (tonumber(pick.held) or 0))
+        lines[1] = { key = pick.key, depth = 0, need = units, held = 0, ah = 0, vendor = units, vendorUnit = row.vendorUnit }
+        return lines
+    end
+    local mats = type(pick.mats) == "table" and pick.mats or {}
+    local seen = {}
+    local function add(key, depth)
+        if type(key) ~= "string" or seen[key] then return end
+        seen[key] = true
+        local e = mats[key] or {}
+        local held = (tonumber(e.stock) or 0) + (tonumber(e.mail) or 0) + (tonumber(e.chars) or 0)
+        local ah, vendor = tonumber(e.ah) or 0, tonumber(e.vendor) or 0
+        lines[#lines + 1] = { key = key, depth = depth, need = held + ah + vendor, held = held, ah = ah, top = e.top,
+            short = e.short, vendor = vendor, vendorUnit = e.vendorUnit, craft = e.craft, own = e.own }
+    end
+    for _, part in ipairs(type(row.parts) == "table" and row.parts or {}) do
+        add(part.key, 0)
+        local craft = part.src == "craft" and part or part.craftAlt
+        local e = mats[part.key]
+        if e and (tonumber(e.craft) or 0) > 0 and type(craft) == "table" and type(craft.parts) == "table" then
+            for _, sub in ipairs(craft.parts) do add(sub.key, 1) end
+        end
+    end
+    return lines
+end
+
+-- The dialog's live line (FRV-381): the gold the pick needs (its purchases, a recipe's price, the tools it buys), its
+-- profit per item (unitProfit: a craft's at the price it lists at, a flip's expected) and that in % of what an item
+-- costs; bad when the profit is 0 or less (the line is red)
+function FM.AddPickSummary(pick)
+    if type(pick) ~= "table" then return nil end
+    local unit, cost = tonumber(pick.unitProfit) or 0, tonumber(pick.unitCost) or 0
+    return { gold = math_max(0, tonumber(pick.invest) or 0), unit = unit, pct = cost > 0 and unit / cost * 100 or nil,
+        expected = tonumber(pick.expected) or 0, made = tonumber(pick.amount) or tonumber(pick.made), bad = unit <= 0 }
+end
+
+-- "Snipe materials..." (FRV-382): what the sniper gets for the lines of a preview (FM.AddPickLines): each material the
+-- plan buys on the AH, with the units still missing (what the plan uses less what you hold in your bags, bank and mail,
+-- heldOf(key); a flip's item: every unit it buys, what you hold goes with them) at its "up to" price. A material sold
+-- per auction (auctioned(key)) is listed but never sent. Returns { list = { { key, depth, need, have, missing, price,
+-- auction } }, buys = { { key, price, units } } (the sniper's, FM.SnipeFromPlan), gold = what the missing units cost at
+-- most, auction = true when some are sold per auction }; an entry's flip: a flip's item
+function FM.SnipeNeeds(lines, heldOf, auctioned)
+    local out = { list = {}, buys = {}, gold = 0 }
+    for _, l in ipairs(type(lines) == "table" and lines or {}) do
+        if (tonumber(l.ah) or 0) > 0 and type(l.top) == "number" and l.top >= 1 then
+            local need = math_max(0, math_floor(tonumber(l.need) or 0))
+            local have = l.flip and 0 or math_max(0, math_floor(tonumber(heldOf and heldOf(l.key)) or 0))
+            local missing = l.flip and math_floor(l.ah) or math_max(0, need - have)
+            local price = math_floor(l.top)
+            local auction = auctioned and auctioned(l.key) and true or nil
+            out.list[#out.list + 1] = { key = l.key, depth = l.depth or 0, need = need, have = have, missing = missing,
+                price = price, auction = auction, flip = l.flip }
+            if auction then
+                out.auction = true
+            elseif missing > 0 then
+                out.buys[#out.buys + 1] = { key = l.key, price = price, units = missing }
+                out.gold = out.gold + missing * price
+            end
+        end
+    end
+    return out
+end
+
+-- Whether "Snipe materials..." may send (FRV-382): true, or false and why its Confirm is greyed: nothing left to buy
+-- (every unit held, or only items sold per auction), or what the missing units cost at most over the sniper's budget
+-- left today (left: FM.SnipeBudgetLeft; nil: not known, no limit checked)
+function FM.SnipeCheck(needs, left)
+    if type(needs) ~= "table" or not (needs.buys and needs.buys[1]) then
+        if needs and needs.auction then return false, "nothing to snipe: what is missing is sold per auction" end
+        return false, "nothing left to buy: you hold every unit it needs"
+    end
+    left = tonumber(left)
+    if left and needs.gold > left then
+        return false, string_format("needs %s, over the sniper's budget left today (%s)", FM.FormatMoney(needs.gold),
+            FM.FormatMoney(math_max(0, left)))
+    end
+    return true
+end

@@ -301,14 +301,16 @@ local SECTION_TEXT = { plan = "Plan, fitting parameters", extra = "Also good, bu
 ---------------------------------------------------------------- the Amount input of a pick (FRV-154)
 
 -- What a pick's Amount input shows (FRV-187) and how: the plan's number ("plan", white), a number you set that the
--- pick makes or buys ("set", light blue), or a number you set that the market cannot give ("unmet", red: your number,
+-- pick makes or buys ("set", light blue), a number you set that the market cannot give ("unmet", red: your number,
 -- while Invest, Expected, the steps, Ctrl+click and the sniper go by what it really makes or buys, pick.amount; a set
--- pick's amount counts what it did since you set it, FRV-188)
+-- pick's amount counts what it did since you set it, FRV-188), or one over what is left of the budget in its place
+-- ("over", red: FRV-381)
 function FM.AmountShown(pick)
     if type(pick) ~= "table" or type(pick.amount) ~= "number" then return nil end
     if pick.amountSet and pick.amountNote and type(pick.amountWant) == "number" then
         return pick.amountWant, "unmet"
     end
+    if pick.amountSet and pick.overBudget then return pick.amount, "over" end
     return pick.amount, pick.amountSet and "set" or "plan"
 end
 
@@ -324,10 +326,11 @@ function FM.AmountAsked(pick, text)
     return "set", n
 end
 
-local AMOUNT_COLOR = { plan = { 1, 1, 1 }, set = { 0.4, 0.75, 1 }, unmet = { 1, 0.33, 0.33 } } -- RED's color for unmet
+-- RED's color for unmet and over
+local AMOUNT_COLOR = { plan = { 1, 1, 1 }, set = { 0.4, 0.75, 1 }, unmet = { 1, 0.33, 0.33 }, over = { 1, 0.33, 0.33 } }
 
 -- The input shows its pick's amount (not while you type in it): the plan's number in white, one you set in light blue,
--- one you set that cannot be met in red (FM.AmountShown)
+-- one you set that cannot be met or is over the budget in red (FM.AmountShown)
 local function AmountText(box)
     local n, how = FM.AmountShown(box.pick)
     box:SetText(n and tostring(n) or "")

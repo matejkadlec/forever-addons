@@ -127,8 +127,9 @@ H.test("watchlist: the row menu of every tab opens the price watch, Edit for a w
     FM.TableSelectTab("favs")
     local labels = {}
     for _, e in ipairs(Menu(FM, env, { key = "2589" })) do labels[#labels + 1] = e.label end
-    H.eq(table.concat(labels, "|"):find("Ignore this item|Watch item price...", 1, true) ~= nil, true,
-        "after Ignore and Snipe: " .. table.concat(labels, "|"))
+    -- FRV-383: the watch closes the first group, Favorize and Ignore follow in the next
+    H.eq(table.concat(labels, "|"):find("Watch item price...|Favorize this item|Ignore this item", 1, true) ~= nil, true,
+        "the watch, then Favorize and Ignore: " .. table.concat(labels, "|"))
     for _, e in ipairs(Menu(FM, env, { key = "2589" })) do
         if e.label == "Watch item price..." then e.fn() end
     end

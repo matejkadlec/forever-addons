@@ -4,8 +4,9 @@
 --     offered, in the row menu, the row tooltip's hints, Shift+click or Shift+right-click
 --   * an item whose kind is not known yet ("unknown", the client is still loading it) stays offered: the sniper refuses
 --     it safely
---   * a row with nothing left to snipe because of that: the menu shows a disabled "Snipe: sold per auction" with a
---     tooltip, the hint says it cannot snipe, the clicks print one line and send nothing
+--   * a row with nothing left to snipe because of that: the menu shows a disabled "Add plan to sniper: sold per auction"
+--     (a pick's entry since FRV-383, "Snipe: sold per auction" before) with a tooltip, the hint says it cannot add the
+--     plan to the sniper, the clicks print one line and send nothing
 --   * a pick with both kinds sends its stackable ones only, and its label counts only those
 local H = require("harness")
 
@@ -59,8 +60,12 @@ local function MenuOf(FM, env, row)
     FM.IsExcluded = FM.IsExcluded or function() return false end
     FM.TrackTarget = FM.TrackTarget or function() return nil end
     FM.TableRowClick({ row = row }, "RightButton")
+    -- the labels without their color codes (FRV-383: "Add plan to sniper" is green)
     local labels, byLabel = {}, {}
-    for i, e in ipairs(entries) do labels[i], byLabel[e.label] = e.label, e end
+    for i, e in ipairs(entries) do
+        local plain = e.label:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+        labels[i], byLabel[plain] = plain, e
+    end
     return labels, byLabel
 end
 
@@ -113,28 +118,26 @@ H.test("snipe offer: a pick whose stackable purchases are bought and whose gear 
     H.eq(select(4, FM.TableSnipeTargets(pick)), "bought", "everything bought: \"bought\" as before")
 end)
 
-H.test("snipe offer: the row menu shows a disabled \"Snipe: sold per auction\" with a tooltip", function()
+H.test("snipe offer: the row menu shows a disabled \"Add plan to sniper: sold per auction\" with a tooltip", function()
     local FM, env = Load({ ["105"] = "item" })
     local labels, entry = MenuOf(FM, env, Flip("105"))
-    H.eq(entry["Snipe: sold per auction"] ~= nil, true, "the entry: " .. table.concat(labels, " | "))
-    H.eq(entry["Snipe: sold per auction"].enabled, false, "disabled")
-    H.eq(type(entry["Snipe: sold per auction"].tooltip), "function", "with its tooltip")
-    for _, label in ipairs(labels) do
-        H.eq(label:find("^Snipe 1 ") == nil, true, "no Snipe entry that would fail: " .. label)
-    end
-    -- a commodity flip keeps its Snipe entry
+    local name = "Add plan to sniper: sold per auction"
+    H.eq(entry[name] ~= nil, true, "the entry: " .. table.concat(labels, " | "))
+    H.eq(entry[name].enabled, false, "disabled")
+    H.eq(type(entry[name].tooltip), "function", "with its tooltip")
+    H.eq(entry["Add plan to sniper"], nil, "no entry that would fail")
+    -- a commodity flip keeps its entry, enabled
     labels, entry = MenuOf(FM, env, Flip("106"))
-    local found = false
-    for _, label in ipairs(labels) do if label:find("^Snipe 1 ") then found = true end end
-    H.eq(found, true, "a commodity flip: Snipe 1 ... up to ...")
+    H.eq(entry["Add plan to sniper"] ~= nil, true, "a commodity flip: Add plan to sniper: " .. table.concat(labels, " | "))
+    H.eq(entry["Add plan to sniper"].enabled, true, "enabled")
 end)
 
 H.test("snipe offer: the hint says it cannot snipe; Shift+click and Shift+right-click print one line and send nothing", function()
     local FM, env, sent = Load({ ["105"] = "item" })
     local row = Flip("105")
     local lines = Hints(FM, env, row)
-    H.eq(HasLine(lines, "Shift+click: cannot snipe, sold per auction"), true, "the grey hint")
-    H.eq(HasLine(lines, "Shift+click: snipe"), false, "no snipe hint")
+    H.eq(HasLine(lines, "Shift+click: cannot add plan to sniper, sold per auction"), true, "the grey hint")
+    H.eq(HasLine(lines, "Shift+click: add plan to sniper,"), false, "no hint that would send it")
     H.eq(HasLine(lines, "Shift+right-click"), false, "no Shift+right-click hint")
     env.IsShiftKeyDown = function() return true end
     local printed = #env.printed
@@ -145,7 +148,7 @@ H.test("snipe offer: the hint says it cannot snipe; Shift+click and Shift+right-
     H.eq(env.printed[#env.printed]:find("sold per auction", 1, true) ~= nil, true, env.printed[#env.printed])
     -- a commodity flip still snipes on Shift+click, and its hint says so
     lines = Hints(FM, env, Flip("106"))
-    H.eq(HasLine(lines, "Shift+click: snipe 1 "), true, "the commodity's hint")
+    H.eq(HasLine(lines, "Shift+click: add plan to sniper, 1 "), true, "the commodity's hint")
     FM.TableRowClick({ row = Flip("106") }, "LeftButton")
     H.eq(#sent, 1, "the commodity is sent")
 end)

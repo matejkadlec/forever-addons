@@ -2442,6 +2442,73 @@ function FM.SetPickAmount(key, amount)
     return true
 end
 
+-- "Add item to Picks..." and "Snipe materials..." (FRV-381, FRV-382, ui/AddPick.lua): the pick an item would be with
+-- your number (n nil: the plan's own), as of now: the latest scan's prices, your bags, bank and listings now, the budget
+-- of the plan shown (FM.PreviewPick in trade/Picks.lua). from: "craft", "learn", "flip" or "vendor"; prices: your max
+-- prices by material. view: the scan's (a test gives its own). Returns FM.PreviewPick's result, or nil and why
+function FM.PickPreview(key, from, n, prices, view)
+    if running then return nil, "the table is computing, try again in a moment" end
+    local trade = FM.trade
+    if not (type(trade) == "table" and not trade.empty and FM.PreviewPick) then
+        return nil, "the table has no numbers yet"
+    end
+    local r = FM.R()
+    if not view and not (r.last and r.last.t and type(r.last.fp) == "table") then return nil, "there is no scan" end
+    local now = FM.Now()
+    local ctx = { view = view or FpView(r.last), sources = FM.sources or FM.BuildSources(), now = now, nowMinutes = Minutes(now),
+        funds = trade.picks and trade.pickFunds or nil, dynamic = trade.pickDynamic == true,
+        slots = trade.pickDynamic == true and trade.pickSlots or nil, formula = trade.pickFormula }
+    return FM.PreviewPick(trade, ctx, key, from, n, prices)
+end
+
+-- "Add item to Picks..." confirmed (FRV-381): your number of an item as a set pick (FRV-188) with your max prices
+-- (prices by material, nil: none) and added = true ("Edit pick..." on Picks). It takes the first place, also a pick
+-- the plan already shows: the dialog priced it as the plan's first pick, so it buys what the dialog showed (the
+-- cheapest listings, all your units) and the plan's own picks are made again after it with what is left of the budget. held: the units of yours a craft lists with it
+-- (the dialog's). The plan is made again around it (FM.ReplanPicks), or with no plan shown yet a new one is made
+-- (FM.PlanPicks). Returns true, or false and why
+function FM.AddSetPick(key, from, n, prices, held)
+    if running then return false, "the table is computing, try again in a moment" end
+    if not (FM.SaveSetPick and FM.SetPickEntry) then return false, "there is no plan" end
+    if type(key) ~= "string" or not (from == "craft" or from == "learn" or from == "flip" or from == "vendor") then
+        return false, "it can be no pick"
+    end
+    n = tonumber(n)
+    if not n or n ~= n or n < 1 or n >= math.huge then return false, "the amount is a whole number from 1" end
+    local trade = FM.trade
+    local plan = type(trade) == "table" and trade.picks and true or false
+    -- no plan shown yet: the new one keeps your number only with Keep edits on
+    if not plan and not FM.PicksLockManual() then return false, "\"Keep edits\" is off on the Picks tab: a new plan would drop it" end
+    local old = FM.SetPickEntry(key)
+    local now = FM.Now()
+    local caps
+    for k, v in pairs(type(prices) == "table" and prices or {}) do
+        v = tonumber(v)
+        if type(k) == "string" and v and v == v and v >= 1 and v < math.huge then
+            caps = caps or {}
+            caps[k] = math_floor(v)
+        end
+    end
+    FM.SaveSetPick(key, { n = math_floor(n), from = from, added = true, prices = caps,
+        -- first: the dialog priced it as the plan's first pick, so it takes its gold and materials first
+        pos = 1,
+        -- a pick you edit keeps where it counts from; a new one counts from now
+        since = old and old.since or now, at = old and old.at or now,
+        held = math_max(0, math_floor(tonumber(held) or (old and old.held) or 0)),
+        held0 = old and old.held0 or (FM.Owned and tonumber((FM.Owned(key))) or 0), got = old and old.got or 0,
+        gotPlan = old and old.gotPlan or nil })
+    if not plan then
+        FM.PlanPicks()
+        return true
+    end
+    local ok, why = FM.ReplanPicks(key)
+    if not ok then
+        FM.SaveSetPick(key, old) -- nothing changed
+        return false, why
+    end
+    return true
+end
+
 -- "Remove from Picks" (the row menu of a set pick, FRV-188): your number goes, the pick leaves the plan shown and the
 -- plan is made again without it; a later new plan may choose the item again by itself (Ignore keeps it out for good).
 -- Returns true, or false and why

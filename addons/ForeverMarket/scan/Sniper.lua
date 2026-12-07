@@ -621,6 +621,16 @@ function FM.SnipeBudgetInfo()
         manual = pct == nil, floor = b.base - cap, room = Room(b), spent = b.spent, units = b.units }
 end
 
+-- What the sniper may still spend today (FRV-382, the row menu's "Snipe materials..."): the budget's remaining, or before
+-- it started today the cap it starts with (your gold now; the manual amount). nil when your gold is not known
+function FM.SnipeBudgetLeft()
+    local b = Budget(false)
+    if b then return (Allowance(b)) end
+    local money = Money()
+    if not money then return nil end
+    return (Cap({ base = money }))
+end
+
 -- Start the budget again from your gold now (with the manual amount: that amount from now on); what the sniper
 -- spent and bought today stays (FRV-94: only the daily reset zeroes it). Not while a purchase waits for the server's
 -- answer, whose gold belongs to the budget it was confirmed in. quiet: no chat line when it can't (the window's
