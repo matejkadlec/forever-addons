@@ -1,12 +1,12 @@
 local H = require("harness")
 
--- ForeverCraftQueue loaded whole on stubs: Add all to queue on a faked profession window, Process queue as one
--- press that crafts row after row and across two professions (FRV-220), Stop, a batch that ends early, a craft
--- started outside the queue, a game that wants a key press for a craft or for opening a profession (the wait for a
--- press, the mouse wheel, what is remembered), blocked calls, crafts leaving the queue on UNIT_SPELLCAST_SUCCEEDED,
--- short materials, combat, requirements, cooldowns, Clear queue with its confirmation, the saved queue at load and
--- the slash commands. The client's answers are faked here; whether the live client gives them like this is the
--- in-game test's job.
+-- ForeverCraftQueue loaded whole on stubs: Add All to Queue and Add to Queue on a faked profession window, Process
+-- queue as one press that crafts row after row and across two professions (FRV-220), Stop, a batch that ends early,
+-- a craft started outside the queue, a game that wants a key press for a craft or for opening a profession (the wait
+-- for a press, the mouse wheel, what is remembered), blocked calls, crafts leaving the queue on
+-- UNIT_SPELLCAST_SUCCEEDED, short materials, combat, requirements, cooldowns, Clear queue with its confirmation, the
+-- saved queue at load and the slash commands. The client's answers are faked here; whether the live client gives them
+-- like this is the in-game test's job.
 
 local FILES = { "Locale.lua", "Core.lua", "ForeverCraftQueue.lua", "ProfessionButton.lua", "Panel.lua",
     "SettingsPanel.lua" }
@@ -243,28 +243,28 @@ local function Printed(env, text)
     return found
 end
 
--- Queue a recipe from the profession window with Add all to queue while Create All shows count (opens that
+-- Queue a recipe from the profession window with Add All to Queue while Create All shows count (opens that
 -- profession first)
 local function Queue(ns, env, recipeID, count)
     OpenWindow(env, RECIPES[recipeID].skillLine)
     env.selected = recipeID
     env.craftable = count
-    env.ForeverCraftQueueAddButton.scripts.OnClick()
+    env.ForeverCraftQueueAddAllButton.scripts.OnClick()
 end
 
 --------------------------------------------------------------------------------
--- Add all to queue
+-- Add All to Queue and Add to Queue
 --------------------------------------------------------------------------------
 
-H.test("Add all to queue queues the count Create All shows (not the count box's) with the normal materials", function()
+H.test("Add All to Queue queues the count Create All shows (not the count box's) with the normal materials", function()
     local ns, env = Load()
     LoadProfessionWindow(env)
-    H.eq(env.ForeverCraftQueueAddButton.text, "Add all to queue", "label")
+    H.eq(env.ForeverCraftQueueAddAllButton.text, "Add All to Queue", "label")
     OpenWindow(env, LEATHERWORKING)
     env.selected = BOOTS
     env.countBox = 3
     env.craftable = 19
-    env.ForeverCraftQueueAddButton.scripts.OnClick()
+    env.ForeverCraftQueueAddAllButton.scripts.OnClick()
     H.eq(Rows(ns), "Dusky Boots x19", "queue")
     local row = ns.Queue()[1]
     H.eq(row.skillLine, LEATHERWORKING, "skill line")
@@ -289,7 +289,7 @@ end)
 H.test("with materials for none the button is off, its tooltip says why, and a click queues nothing", function()
     local ns, env = Load()
     local page = LoadProfessionWindow(env)
-    local button = env.ForeverCraftQueueAddButton
+    local button = env.ForeverCraftQueueAddAllButton
     button.SetEnabled = function(self, on) self.enabled = on end
     local lines = {}
     env.GameTooltip.AddLine = function(_, text) lines[#lines + 1] = text end
@@ -321,20 +321,120 @@ H.test("when the page cannot count, the game's count of the recipe list is used"
     env.C_TradeSkillUI.GetCraftableCount = function(recipeID) return recipeID == BOOTS and 5 or 0 end
     OpenWindow(env, LEATHERWORKING)
     env.selected = BOOTS
-    env.ForeverCraftQueueAddButton.scripts.OnClick()
+    env.ForeverCraftQueueAddAllButton.scripts.OnClick()
     H.eq(Rows(ns), "Dusky Boots x5", "the game's count")
 end)
 
-H.test("the panel opens only when asked for: Open queue, not Add all to queue or the profession window", function()
+H.test("Add to Queue queues the count box's number (what Create would make), not Create All's", function()
     local ns, env = Load()
     LoadProfessionWindow(env)
-    H.eq(env.ForeverCraftQueueOpenButton:IsShown(), true, "Open queue shown")
+    H.eq(env.ForeverCraftQueueAddButton.text, "Add to Queue", "label")
+    OpenWindow(env, LEATHERWORKING)
+    env.selected = BOOTS
+    env.craftable = 23
+    env.countBox = 13
+    env.ForeverCraftQueueAddButton.scripts.OnClick()
+    H.eq(Rows(ns), "Dusky Boots x13", "the box's number")
+    H.eq(ns.Queue()[1].skillLine, LEATHERWORKING, "the row's data, as Add All to Queue reads it")
+    H.eq(#ns.Queue()[1].reagents, 2, "materials")
+    H.eq(#Printed(env, "Added to the craft queue: |cFFFF8000Dusky Boots x13"), 1, "chat")
+end)
+
+H.test("Add to Queue sets a queued recipe to the box's number, and Add All to Queue back to Create All's", function()
+    local ns, env = Load()
+    LoadProfessionWindow(env)
+    Queue(ns, env, BOOTS, 23)
+    H.eq(Rows(ns), "Dusky Boots x23", "queued by Add All to Queue")
+    env.countBox = 13
+    env.ForeverCraftQueueAddButton.scripts.OnClick()
+    H.eq(Rows(ns), "Dusky Boots x13", "set to 13, not 36")
+    H.eq(#Printed(env, "Craft queue updated: |cFFFF8000Dusky Boots x13 (was x23)"), 1, "chat says it was set")
+    env.countBox = 40
+    env.ForeverCraftQueueAddButton.scripts.OnClick()
+    H.eq(Rows(ns), "Dusky Boots x40", "a number above what the bags allow is queued as Create would try it")
+    env.ForeverCraftQueueAddAllButton.scripts.OnClick()
+    H.eq(Rows(ns), "Dusky Boots x23", "Add All to Queue sets it to Create All's count")
+end)
+
+H.test("a count box that cannot answer queues 1, the box's lowest number", function()
+    local ns, env = Load()
+    local page = LoadProfessionWindow(env)
+    page.CreateMultipleInputBox.GetValue = function() error("no box") end
+    OpenWindow(env, LEATHERWORKING)
+    env.selected = BOOTS
+    env.craftable = 5
+    env.ForeverCraftQueueAddButton.scripts.OnClick()
+    H.eq(Rows(ns), "Dusky Boots x1", "one")
+    env.countBox = 0
+    page.CreateMultipleInputBox.GetValue = function() return env.countBox end
+    env.ForeverCraftQueueAddButton.scripts.OnClick()
+    H.eq(Rows(ns), "Dusky Boots x1", "a 0 in the box is no count either")
+end)
+
+H.test("with materials for none Add to Queue is off like Add All to Queue, its tooltip says why, a click queues nothing",
+    function()
+        local ns, env = Load()
+        local page = LoadProfessionWindow(env)
+        local add, all = env.ForeverCraftQueueAddButton, env.ForeverCraftQueueAddAllButton
+        add.SetEnabled = function(self, on) self.enabled = on end
+        all.SetEnabled = add.SetEnabled
+        local title
+        local lines = {}
+        env.GameTooltip.SetText = function(_, text) title = text end
+        env.GameTooltip.AddLine = function(_, text) lines[#lines + 1] = text end
+        OpenWindow(env, LEATHERWORKING)
+        env.selected = BOOTS
+        env.countBox = 13
+        env.craftable = 0
+        page:ValidateControls()
+        H.eq(add:IsShown(), true, "still shown")
+        H.eq(add.enabled, false, "disabled at 0")
+        H.eq(all.enabled, false, "Add All to Queue too")
+        add.scripts.OnEnter(add)
+        H.eq(title, "Add to Queue", "its own title")
+        H.eq(#lines, 2, "description and reason")
+        H.eq(lines[1]:find("the number in the box next to Create All", 1, true) ~= nil, true, "what it does")
+        H.eq(lines[2], "Your bags hold the materials for none.", "the reason")
+        add.scripts.OnClick()
+        H.eq(#ns.Queue(), 0, "nothing queued")
+        H.eq(#Printed(env, "Your bags hold the materials for none"), 1, "the error")
+        -- an open tooltip follows the bags (Blizzard runs ValidateControls on bag updates)
+        env.GameTooltip.IsOwned = function(_, frame) return frame == add end
+        lines = {}
+        env.craftable = 2
+        page:ValidateControls()
+        H.eq(add.enabled, true, "usable again")
+        H.eq(all.enabled, true, "both")
+        H.eq(#lines, 1, "the open tooltip lost its reason")
+    end)
+
+H.test("both add buttons show only while Blizzard shows Create; Open Queue stays while the AddOn is on", function()
+    local _, env = Load()
+    local page = LoadProfessionWindow(env)
+    H.eq(env.ForeverCraftQueueAddButton:IsShown(), true, "Add to Queue")
+    H.eq(env.ForeverCraftQueueAddAllButton:IsShown(), true, "Add All to Queue")
+    H.eq(env.ForeverCraftQueueOpenButton.text, "Open Queue", "Open Queue's label")
+    page.CreateButton:Hide()
+    page:ValidateControls()
+    H.eq(env.ForeverCraftQueueAddButton:IsShown(), false, "Add to Queue hidden with Create")
+    H.eq(env.ForeverCraftQueueAddAllButton:IsShown(), false, "Add All to Queue hidden with Create")
+    H.eq(env.ForeverCraftQueueOpenButton:IsShown(), true, "Open Queue stays")
+    page.CreateButton:Show()
+    env.SlashCmdList.FCQ("off")
+    H.eq(env.ForeverCraftQueueAddButton:IsShown(), false, "off: Add to Queue hidden")
+    H.eq(env.ForeverCraftQueueOpenButton:IsShown(), false, "off: Open Queue hidden")
+end)
+
+H.test("the panel opens only when asked for: Open Queue, not Add All to Queue or the profession window", function()
+    local ns, env = Load()
+    LoadProfessionWindow(env)
+    H.eq(env.ForeverCraftQueueOpenButton:IsShown(), true, "Open Queue shown")
     Queue(ns, env, BOOTS, 3)
     env.ProfessionsFrame:Show()
     env.ProfessionsFrame.hooks.OnShow()
     H.eq(env.ForeverCraftQueueFrame, nil, "no panel yet")
     env.ForeverCraftQueueOpenButton.scripts.OnClick()
-    H.eq(env.ForeverCraftQueueFrame:IsShown(), true, "Open queue shows it")
+    H.eq(env.ForeverCraftQueueFrame:IsShown(), true, "Open Queue shows it")
     H.eq(env.ForeverCraftQueueFrame.docked, true, "docked to the open window")
     env.ProfessionsFrame.hooks.OnHide()
     H.eq(env.ForeverCraftQueueFrame:IsShown(), false, "hides with the window")
@@ -373,7 +473,7 @@ H.test("a panel that is open docks when the profession window opens", function()
     H.eq(env.ForeverCraftQueueFrame.docked, true, "docked")
 end)
 
-H.test("Open queue window automatically: the profession window and Add all to queue open the panel", function()
+H.test("Open queue window automatically: the profession window and Add All to Queue open the panel", function()
     local ns, env = Load({ settings = { autoOpen = true } })
     LoadProfessionWindow(env)
     env.ProfessionsFrame:Show()
@@ -381,7 +481,7 @@ H.test("Open queue window automatically: the profession window and Add all to qu
     H.eq(env.ForeverCraftQueueFrame:IsShown(), true, "with the window")
     env.ForeverCraftQueueFrame:Hide()
     Queue(ns, env, BOOTS, 1)
-    H.eq(env.ForeverCraftQueueFrame:IsShown(), true, "on Add all to queue")
+    H.eq(env.ForeverCraftQueueFrame:IsShown(), true, "on Add All to Queue")
 end)
 
 H.test("a window that is not your own crafting (a linked list) adds nothing", function()
@@ -1208,7 +1308,7 @@ H.test("/fcq off ignores presses and crafts and adds nothing; /fcq on brings it 
     env.bags = { [LIGHT_LEATHER] = 80, [THREAD] = 20 }
     env.SlashCmdList.FCQ("off")
     H.eq(#Printed(env, "Forever Craft Queue disabled"), 1, "off")
-    H.eq(env.ForeverCraftQueueOpenButton:IsShown(), false, "no Open queue")
+    H.eq(env.ForeverCraftQueueOpenButton:IsShown(), false, "no Open Queue")
     Press(ns, env)
     Crafted(env, BOOTS)
     Queue(ns, env, BOOTS, 1)
