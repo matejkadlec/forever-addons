@@ -56,8 +56,8 @@ local _, FM = ...
 --   * the minimum profit per item (1.42, FRV-126): the Profit of the Picks row, P % of what one unit costs you (default
 --     10) and / or an amount (default 10c, unchecked), both checked the lower by default (a setting); 10c and 3% of the
 --     cost were built in before
---   * units of the pick's item you hold count at what you paid for them (1.42, FRV-134, FM.PaidBasis: the item
---     tooltip's basis), what one more costs now where no log tells
+--   * units of the pick's item you hold that cost gold count at what they cost (1.42, FRV-134, FM.PaidBasis: your pool
+--     of the item, the item tooltip's basis), the rest (looted ones cost nothing, FRV-395) at what one more costs now
 --   * recipes to learn need a known price and a known skill requirement; the price is part of the plan. One you
 --     cannot learn yet (its skill or its character level above yours, within the caps of "Over skill level" and
 --     "Over character level", FRV-91) is "Level for" information, never a step of the plan; one of a Leatherworking
@@ -1503,8 +1503,9 @@ local function SellsLine(list, sold, n)
 end
 
 -- What the n units of a pick's item you hold cost you (FRV-134), the basis of the item tooltip (FM.PaidBasis in
--- trade/Cost.lua: your craft lines' material basis and your purchases): what you paid where the logs tell, `now`
--- (what one more unit costs the pick now) for the rest. Returns the cost per unit and the units with a known basis
+-- trade/Cost.lua: your pool of the item): the units that cost gold at what they cost, `now` (what one more unit costs
+-- the pick now) for the rest, looted ones included (FRV-395: they cost no gold, and today's price is what they could
+-- bring). Returns the cost per unit and the units that cost gold
 local function HeldUnit(key, n, now)
     if n <= 0 or not FM.PaidBasis then return now, 0 end
     local id = key .. ":" .. n
@@ -1534,11 +1535,11 @@ local function HeldLine(list, held, known, heldUnit, mHeld)
         .. "against %s: %s|r", M(heldUnit), HeldBasisText(held, known)) }
 end
 
--- The item tooltip's "Sell at least" (FRV-134): what your units cost you and one lost 8h deposit, after the cut. A pick
--- that lists units you hold under it says why, whenever what you paid is known for some of them (units without a basis
--- count at today's AH price there, and the tooltip's header says so). The tooltip's own number (FM.CostInfo, all your
--- sellable units, cached per pass in P.least); without it (no trade/Cost.lua) the held units' own, when all of them
--- have a basis
+-- The item tooltip's "Sell at least" (FRV-134, FRV-396): the bare floor, what one unit must bring so that after the
+-- AH's cut you have what it cost (the average of your units that cost gold; looted ones cost nothing), or what a
+-- vendor pays when that is more; no deposit (Picks' own Expected keeps the deposits). A pick that lists units you hold
+-- under it says why, whenever some of them cost gold. The tooltip's own number (FM.CostInfo, all your units, cached
+-- per pass in P.least); without it (no trade/Cost.lua) the held units' own, when all of them cost gold
 local function SellAtLeastNote(list, key, n, heldUnit, known, listAt)
     if n <= 0 or known <= 0 or not listAt then return end
     local info = P.least[key]
@@ -1546,20 +1547,18 @@ local function SellAtLeastNote(list, key, n, heldUnit, known, listAt)
         info = FM.CostInfo and FM.CostInfo(key) or false
         P.least[key] = info
     end
-    local least, count, basis
-    if info and info.owned and type(info.min8) == "number" and (info.basisN or 0) > 0 then
-        least, count, basis = info.min8, info.n, info.basisN
+    local least, count, gold, vendor
+    if info and info.owned and type(info.floor) == "number" then
+        least, count, gold, vendor = info.floor, info.n, math_floor((info.goldN or 0) + 0.5), info.floorKind == "vendor"
     elseif known >= n then
-        local dep = FM.Deposit and FM.Deposit(key, n, 2)
-        if type(dep) ~= "number" then return end
-        least, count, basis = (heldUnit * n + dep) / (n * (1 - AH_CUT)), n, n
+        least, count, gold = heldUnit / (1 - AH_CUT), n, n
     end
     if not least or listAt >= least then return end
-    local paid = basis >= count and "what you paid"
-        or string_format("what you paid for %s, today's AH price for %s", Count(basis), Count(count - basis))
+    local what = vendor and "what a vendor pays" or gold >= count and "what they cost you"
+        or string_format("what the %s of them that cost gold cost you", Count(gold))
     local earn = listAt * (1 - AH_CUT) - heldUnit
     list[#list + 1] = { "n", string_format("List at %s is under %s, the Sell at least of your %s on the item tooltip "
-        .. "(%s and one lost 8h deposit, after the cut): %s", M(listAt), M(math_ceil(least)), Count(count), paid,
+        .. "(%s, after the cut): %s", M(listAt), M(math_ceil(least - 0.001)), Count(count), what,
         earn >= 0 and string_format("each one that sells still earns %s, Expected counts the deposits of those that do not.", M(earn))
             or string_format("each one sells at a loss of %s; the pick is chosen for its new units, Expected counts that loss.", M(-earn))),
         ORANGE }

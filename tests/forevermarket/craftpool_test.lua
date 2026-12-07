@@ -3,8 +3,10 @@
 --   * a craft takes its materials at the pool's average of that moment (the moving average behind "you paid", FRV-88):
 --     units x average for the units the pool holds. Until 1.66 the craft log worked their cost out from the logs' lots,
 --     oldest first, so a material's "you paid" and what a craft booked for the same units could disagree
---   * units of a material the pool does not hold (no price was known when they came) keep the rule for units nobody
---     recorded: the vendor's price when a vendor sells it without limit, else its AH price at the craft, else unknown
+--   * looted, skinned or gathered materials cost nothing (FRV-395): the pool holds them at 0, so its average is lower
+--     by them and no material is without a price. Until 1.104 they counted at their AH price
+--   * units of a material the pool does not hold (held where the pool does not look) keep the rule for units nobody
+--     recorded: the vendor's price when a vendor sells it without limit, else no cost
 --   * the pool is set against the bags right before the craft: units collected a moment ago count
 --   * the product enters its own pool at the line's copper, so its "you paid" is the sum of its materials' averages
 --   * the line's format is unchanged ("key:units:copper:held" per material)
@@ -127,42 +129,42 @@ H.test("craft pool: the product's you paid is the sum of its materials' averages
     H.eq(FM.PoolOf(BRACERS).cost, 3600 + 90, "the pool's cost is the line's copper")
 end)
 
-H.test("craft pool: units of a material without a pool keep the rule for units nobody recorded", function()
+H.test("craft pool: looted materials cost nothing, a material a vendor sells counts at its vendor price", function()
     local FM, env, state, r = Session(nil)
     state.Look()
-    -- scales looted while the AH had no price of them: they stay out of the pool; thread and a reagent without any price
+    -- scales looted while the AH asks 60c, thread nobody recorded (a vendor sells it), a reagent without any price
+    state.ah[SCALE] = 60
     state.units[SCALE], state.units[THREAD], state.units["4"] = 6, 2, 1
     state.Look()
-    H.eq(Pool(FM, SCALE), "none", "no price when they came: no pool")
-    -- at the craft the AH asks 60c
-    state.ah[SCALE] = 60
+    H.eq(Pool(FM, SCALE), "6 at 0", "the looted scales at no cost")
+    H.eq(Pool(FM, THREAD), "2 at 30", "the thread at the vendor's 30c")
     env.schematics[902] = Schematic(BRACERS, { { SCALE, 3 }, { THREAD, 1 } })
-    FM.dataVersion = (FM.dataVersion or 0) + 1 -- new market data: the price is asked again
     state.Craft(902, 2, { [SCALE] = -6, [THREAD] = -2, [BRACERS] = 2 })
-    H.same(r.crafts, { Line(NOW, BRACERS, 2, 2, 902, SCALE .. ":6:360:6/" .. THREAD .. ":2:60:2") },
-        "the scales at the AH price at the craft, the thread at the vendor's")
-    -- a material without any price leaves the basis unknown, as before
+    H.same(r.crafts, { Line(NOW, BRACERS, 2, 2, 902, SCALE .. ":6:0:6/" .. THREAD .. ":2:60:2") },
+        "the scales at no cost, the thread at the vendor's price")
+    -- a material without any price is no gap any more: it cost nothing
     env.schematics[903] = Schematic(BRACERS, { { "4", 1 } })
     env.clock = NOW + 60
     state.Craft(903, 1, { ["4"] = -1, [BRACERS] = 1 })
-    H.eq(r.crafts[2], Line(NOW + 60, BRACERS, 1, 1, 903, "4:1::1"), "no price anywhere: unknown")
+    H.eq(r.crafts[2], Line(NOW + 60, BRACERS, 1, 1, 903, "4:1:0:1"), "no price anywhere: no cost")
 end)
 
-H.test("craft pool: units that came without a price enter the pool at the look before the craft, once there is one", function()
+-- The acceptance case of FRV-395: 6 scales bought at 1s and 4 looted, 5 of them used
+H.test("craft pool: a material partly bought and partly looted books the pool's average, the product enters at it", function()
     local FM, env, state, r = Session(nil)
     state.Look()
-    -- 5 scales looted without a price (no pool), then 5 bought at 2s
-    state.units[SCALE] = 5
-    state.Look()
-    FM.LogPurchase(SCALE, 5, 5 * 200)
-    state.Collect(SCALE, 10)
-    H.eq(Pool(FM, SCALE), "5 at 200", "the pool holds the 5 bought")
+    FM.LogPurchase(SCALE, 6, 6 * 100)
+    state.Collect(SCALE, 6)
     state.ah[SCALE] = 60
-    FM.dataVersion = (FM.dataVersion or 0) + 1
-    env.schematics[904] = Schematic(BRACERS, { { SCALE, 4 } })
-    -- the look before the craft prices the 5 looted ones at the AH's 60c: 10 at 1s 30c
-    state.Craft(904, 2, { [SCALE] = -8, [BRACERS] = 2 })
-    H.same(r.crafts, { Line(NOW, BRACERS, 2, 2, 904, SCALE .. ":8:1040:10") }, "8 of the 10 at the pool's 1s 30c")
+    state.units[SCALE] = 10 -- 4 looted
+    state.Look()
+    H.eq(Pool(FM, SCALE), "10 at 60", "6 at 1s and 4 at no cost: 10 at 60c")
+    env.schematics[904] = Schematic(BRACERS, { { SCALE, 5 } })
+    state.Craft(904, 1, { [SCALE] = -5, [BRACERS] = 1 })
+    H.same(r.crafts, { Line(NOW, BRACERS, 1, 1, 904, SCALE .. ":5:300:10") }, "5 of them at the pool's 60c: 3s")
+    state.Look()
+    H.eq(r.pool.Ada.items[BRACERS], "1|300|c:" .. NOW .. ":1:300", "the bracers crafted, at the line's 3s")
+    H.eq(Pool(FM, SCALE), "5 at 60", "the scales left at the same 60c")
 end)
 
 H.test("craft pool: a pool that holds fewer units than the craft uses gives its units, the rest is unrecorded", function()
@@ -177,18 +179,18 @@ H.test("craft pool: a pool that holds fewer units than the craft uses gives its 
     state.Craft(904, 2, { [SCALE] = -5, [BRACERS] = 2 })
     state.beyond[SCALE] = 2
     env.FireEvent("BAG_UPDATE_DELAYED")
-    H.same(r.crafts, { Line(NOW, BRACERS, 2, 2, 904, SCALE .. ":8:1180:10") }, "5 at the pool's 2s, 3 at the AH's 60c")
-    -- the same without any price for the units beyond the pool: the basis is unknown
+    H.same(r.crafts, { Line(NOW, BRACERS, 2, 2, 904, SCALE .. ":8:1000:10") }, "5 at the pool's 2s, 3 at no cost")
+    -- a material a vendor sells: the units beyond the pool at the vendor's price
     local FM2, env2, state2, r2 = Session(nil)
     state2.Look()
-    FM2.LogPurchase(SCALE, 5, 5 * 200)
-    state2.Collect(SCALE, 5)
-    state2.beyond[SCALE] = 5
-    env2.schematics[904] = Schematic(BRACERS, { { SCALE, 4 } })
-    state2.Craft(904, 2, { [SCALE] = -5, [BRACERS] = 2 })
-    state2.beyond[SCALE] = 2
+    state2.units[THREAD] = 2
+    state2.Look()
+    state2.beyond[THREAD] = 3
+    env2.schematics[905] = Schematic(BRACERS, { { THREAD, 5 } })
+    state2.Craft(905, 1, { [THREAD] = -2, [BRACERS] = 1 })
+    state2.beyond[THREAD] = 0
     env2.FireEvent("BAG_UPDATE_DELAYED")
-    H.same(r2.crafts, { Line(NOW, BRACERS, 2, 2, 904, SCALE .. ":8::10") }, "no price for 3 of the 8: unknown")
+    H.same(r2.crafts, { Line(NOW, BRACERS, 1, 1, 905, THREAD .. ":5:150:5") }, "2 in the pool and 3 beyond it at 30c")
 end)
 
 H.test("craft pool: units collected a moment before the craft are in the pool it reads", function()

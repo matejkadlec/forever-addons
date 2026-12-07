@@ -587,6 +587,11 @@ H.test("auctions: Profit of units all on the AH from what they left your bags wi
     -- another character's pool is not yours
     r.pool = { Other = r.pool.Tester }
     H.eq(RowsOf(FM, LEATHER)[1].profit, nil, "not from another character's units")
+    -- looted units cost nothing (FRV-395): the auction's Profit is all it brings
+    r.pool = { Tester = { t = env.clock - 86400, items = {}, wait = {}, crafts = {},
+        out = { [LEATHER] = "20|0|" .. (env.clock - 3600) .. "|l:" .. (env.clock - 7200) .. ":20:0" } } }
+    leather = RowsOf(FM, LEATHER)[1]
+    H.same({ leather.cost, leather.profit }, { 0, 950 }, "looted only: Profit = 20 x 50c after the cut")
 end)
 
 H.test("auctions: the rest of an auction a list lacked is listed only with the AH's word of it", function()

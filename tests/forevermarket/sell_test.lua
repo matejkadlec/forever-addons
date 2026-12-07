@@ -186,6 +186,39 @@ H.test("sell tab: the sellable items of your bags with List at, Length, Deposit 
     H.eq(table.concat(titles, " | "), "Item | Units | List at | Length | Deposit | You get | Profit", "the columns")
 end)
 
+-- Rule (FRV-395): Profit is You get less the gold the units cost (FM.PaidBasis: your pool of the item); looted units cost
+-- nothing, so a looted-only item's Profit is all of You get; when the cost of only some units is known, You get of those
+H.test("sell tab: Profit is You get less the gold the units cost, looted units at no cost", function()
+    local FM = Load({ { id = LEATHER, n = 25 }, { id = LINEN, n = 16 } })
+    Snapshot(FM, LEATHER, { { 205, 100 }, { 230, 40 } })
+    Snapshot(FM, LINEN, { { 289, 100 } })
+    local function Tip(row)
+        local lines = {}
+        FM.SellTooltipLines({ AddDoubleLine = function(_, l, r) lines[#lines + 1] = Plain(l) .. ": " .. Plain(r) end,
+            AddLine = function(_, l) lines[#lines + 1] = Plain(l) end }, row)
+        return table.concat(lines, "\n")
+    end
+    -- all 25 looted
+    FM.PaidBasis = function(_, n) return 0, 0, n end
+    local leather = RowsByKey(FM)[tostring(LEATHER)]
+    H.eq(leather.profit, leather.youGet, "a looted-only item: Profit = You get")
+    H.eq(Tip(leather):find("they cost you nothing", 1, true) ~= nil, true, Tip(leather))
+    -- 20 bought for 30s and 5 looted: all 25 known
+    FM.PaidBasis = function() return 20, 3000, 5 end
+    leather = RowsByKey(FM)[tostring(LEATHER)]
+    H.eq(leather.profit, leather.youGet - 3000, "You get less the 30s the bought ones cost")
+    -- the cost of 10 of the 25 known: You get of those 10
+    FM.PaidBasis = function() return 10, 2000, 0 end
+    leather = RowsByKey(FM)[tostring(LEATHER)]
+    H.eq(leather.profit, math.floor(leather.youGet * 10 / 25 - 2000), "the share whose cost is known")
+    H.eq(Tip(leather):find("for the 10 of 25 units with a known cost", 1, true) ~= nil, true, Tip(leather))
+    -- 16 from a vendor at 7s 20c each while the AH pays 2s 88c: a loss
+    FM.PaidBasis = function(key, n) if key == tostring(LINEN) then return n, n * 720, 0 end return 0, 0, 0 end
+    local linen = RowsByKey(FM)[tostring(LINEN)]
+    H.eq(linen.profit, linen.youGet - 16 * 720, "You get less the vendor's 7s 20c each")
+    H.eq(linen.profit < 0, true, "a loss")
+end)
+
 H.test("sell tab: never under your own cheapest auction, at least 1s for an item, a newer search wins", function()
     local FM = Load(BAGS())
     Snapshot(FM, LEATHER, { { 205, 100 } }, { { 150, 20 } })

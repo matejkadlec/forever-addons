@@ -1,14 +1,14 @@
--- ForeverMarket trade/Crafts.lua and FM.CostInfo (trade/Cost.lua): the craft log and the tooltip's cost groups.
+-- ForeverMarket trade/Crafts.lua: the craft log (the item tooltip's cost section is tests/forevermarket/costsection_test.lua).
 -- Rules:
 --   * a Create / Create All batch (C_TradeSkillUI.CraftRecipe) is one line "t,key,units,crafts,char,spell,mats":
 --     crafts done = the fewest of (a material's units gone / its units per craft), units = the product's count now
 --     - before; written once both have moved, then rewritten in place
---   * a material's basis: the units you hold are your newest acquisitions (purchases, own crafts, less what your
---     earlier crafts used of them) and the craft uses the oldest first; units no record covers are the oldest, at the
---     vendor price, else the AH price at the craft, else unknown ("" in the line); each material also records the
---     units held before the batch
---   * the tooltip groups your units: crafted (materials now, the recorded basis of the units the newest lines cover),
---     bought next to crafted ones (AH now, what you paid); an item that is no craft of yours keeps its old "cost"
+--   * a material's basis (while your pool has not started, else tests/forevermarket/craftpool_test.lua): the units you
+--     hold are your newest acquisitions (purchases, own crafts, less what your earlier crafts used of them) and the
+--     craft uses the oldest first; units no record covers are the oldest, at the vendor price, else at no cost (FRV-395:
+--     looted, skinned or gathered units cost nothing; until 1.104 the AH price at the craft, else unknown, "" in the
+--     line); each material also records the units held before the batch
+--   * a line written before 1.105 with a material without a price ("") still names it in /fm item
 
 local H = require("harness")
 local F = require("fixtures")
@@ -91,7 +91,7 @@ H.test("crafts: a multi-unit recipe counts the units that came out", function()
     H.same(r.crafts, { Line(NOW, "200", 10, 2, 901, "1:4:200:4") }, "2 crafts, 10 units")
 end)
 
-H.test("crafts: units beyond your records are the oldest, at the AH price; a vendor material at the vendor", function()
+H.test("crafts: units beyond your records are the oldest, at no cost; a vendor material at the vendor", function()
     local FM, env, r = Load()
     r.buys = { (NOW - 3600) .. ",1,4,200,Tester" } -- 4 bought at 50c, the other 6 you hold were skinned
     Ladder(r, "1", 60)
@@ -99,11 +99,12 @@ H.test("crafts: units beyond your records are the oldest, at the AH price; a ven
     env.schematics[902] = Schematic(100, { { 1, 4 }, { 3, 1 } })
     env.C_TradeSkillUI.CraftRecipe(902, 2)
     Bags(env, { ["1"] = -8, ["3"] = -2, ["100"] = 2 })
-    -- the 6 skinned ones first at 60c, then 2 of the bought ones at 50c; the thread at the vendor's 30c
-    H.same(r.crafts, { Line(NOW, "100", 2, 2, 902, "1:8:460:10/3:2:60:5") }, "line")
+    -- the 6 skinned ones first at no cost (never the AH's 60c), then 2 of the bought ones at 50c; the thread at the
+    -- vendor's 30c
+    H.same(r.crafts, { Line(NOW, "100", 2, 2, 902, "1:8:100:10/3:2:60:5") }, "line")
 end)
 
-H.test("crafts: a material without any price leaves the basis unknown, the tooltip names it", function()
+H.test("crafts: a material without any price costs nothing, the basis is known", function()
     local FM, env, r = Load()
     r.buys = { (NOW - 3600) .. ",1,2,100,Tester" }
     Ladder(r, "1", 60)
@@ -111,10 +112,7 @@ H.test("crafts: a material without any price leaves the basis unknown, the toolt
     env.schematics[903] = Schematic(100, { { 1, 2 }, { 4, 1 } })
     env.C_TradeSkillUI.CraftRecipe(903, 1)
     Bags(env, { ["1"] = -2, ["4"] = -1, ["100"] = 1 })
-    H.same(r.crafts, { Line(NOW, "100", 1, 1, 903, "1:2:100:2/4:1::1") }, "line")
-    local info = FM.CostInfo("100")
-    -- no price for the reagent now either: "now" stays empty, never the item's own price
-    H.same(info.groups, { { kind = "crafted", n = 1, paidN = 0, missing = { "4" } } }, "groups")
+    H.same(r.crafts, { Line(NOW, "100", 1, 1, 903, "1:2:100:2/4:1:0:1") }, "line")
 end)
 
 H.test("crafts: an intermediate you crafted passes its recorded basis on", function()
@@ -134,7 +132,7 @@ H.test("crafts: an intermediate you crafted passes its recorded basis on", funct
     }, "the hide at 100c each goes into the kit")
 end)
 
-H.test("crafts: materials your earlier crafts used are gone, units you get later count at their AH price", function()
+H.test("crafts: materials your earlier crafts used are gone, units you skin later cost nothing", function()
     local FM, env, r = Load()
     r.buys = { (NOW - 3600) .. ",1,10,1000,Tester" } -- 10 hides at 1s each
     Ladder(r, "1", 30)
@@ -149,18 +147,15 @@ H.test("crafts: materials your earlier crafts used are gone, units you get later
     Bags(env, { ["1"] = -10, ["200"] = 5 })
     H.same(r.crafts, {
         Line(NOW, "200", 5, 5, 904, "1:10:1000:10"),
-        Line(NOW + 60, "200", 5, 5, 904, "1:10:300:10")
-    }, "the bought hides went into the first batch, the skinned ones count at 30c")
-    -- you hold 10 cured hides: 5 of each batch, newest first
-    H.same(FM.CostInfo("200").groups, { { kind = "crafted", n = 10, now = 60, paid = 130, paidN = 10 } }, "groups")
+        Line(NOW + 60, "200", 5, 5, 904, "1:10:0:10")
+    }, "the bought hides went into the first batch, the skinned ones cost nothing (not the AH's 30c)")
 end)
 
-H.test("crafts: only the materials without a price are named, wherever they stand", function()
+H.test("crafts: a line of before 1.105 names only the materials without a price, wherever they stand", function()
     local FM, env, r = Load()
     r.names["4"] = "Salt"
     r.crafts = { Line(NOW - 60, "100", 1, 1, 900, "4:1::1/1:2:100:2") }
     env.counts = { ["100"] = 1 }
-    H.same(FM.CostInfo("100").groups[1].missing, { "4" }, "missing")
     H.eq(FM.CraftReport("100"):find("(no price: Salt)", 1, true) ~= nil, true, FM.CraftReport("100"))
 end)
 
@@ -221,13 +216,13 @@ H.test("crafts: a craft that casts 45 s writes its line, the batch waits while t
     bar.castEnd = env.clock + 45
     Run(45)
     Bags(env, { ["1"] = -8, ["3"] = -2, ["100"] = 1 }) -- the first cast ends, the second starts at once
-    H.same(r.crafts, { Line(NOW, "100", 1, 1, 906, "1:8::16/3:2:60:4") }, "the first craft's line")
+    H.same(r.crafts, { Line(NOW, "100", 1, 1, 906, "1:8:0:16/3:2:60:4") }, "the first craft's line")
     bar.castEnd = env.clock + 45
     Run(45)
     Bags(env, { ["1"] = -8, ["3"] = -2, ["100"] = 1 })
     Run(10)
     Bags(env, { ["1"] = -4, ["100"] = 1 }) -- after the batch: not its own
-    H.same(r.crafts, { Line(NOW, "100", 2, 2, 906, "1:16::16/3:4:120:4") }, "both crafts, the batch ended after them")
+    H.same(r.crafts, { Line(NOW, "100", 2, 2, 906, "1:16:0:16/3:4:120:4") }, "both crafts, the batch ended after them")
 end)
 
 -- Rule: without a cast bar to tell, the recipe's cast time (C_Spell.GetSpellInfo castTime, FM.CraftSeconds) is
@@ -242,7 +237,7 @@ H.test("crafts: a batch waits 30 s plus the recipe's cast time, then an interrup
     env.C_TradeSkillUI.CraftRecipe(906, 1)
     Run(45)
     Bags(env, { ["1"] = -8, ["3"] = -2, ["100"] = 1 })
-    H.same(r.crafts, { Line(NOW, "100", 1, 1, 906, "1:8::16/3:2:60:4") }, "logged after the 45 s cast")
+    H.same(r.crafts, { Line(NOW, "100", 1, 1, 906, "1:8:0:16/3:2:60:4") }, "logged after the 45 s cast")
     -- interrupted: nothing moves for 30 s + 45.5 s, the batch ends and a later change is not its own
     env.C_TradeSkillUI.CraftRecipe(906, 1)
     Run(76)
@@ -316,121 +311,6 @@ H.test("crafts: the repair works the material cost out again from the mended pur
     env.FlushTimers()
     H.eq(env.printed[#env.printed]:find("material cost of 2 crafts", 1, true) ~= nil, true, "the chat says so")
     H.eq(FM.RepairCrafts(r), nil, "once per bucket")
-end)
-
-H.test("cost: crafted units show their materials now and the basis their crafts recorded", function()
-    local FM, env, r = Load()
-    r.crafts = { Line(NOW - 3600, "100", 3, 3, 900, "1:6:300/2:3:600") }
-    Ladder(r, "1", 60)
-    Ladder(r, "2", 250)
-    Ladder(r, "100", 2000)
-    env.counts = { ["100"] = 3 }
-    local info = FM.CostInfo("100")
-    -- now: 2 x 60c + 1 x 250c per bracer; paid: (300 + 600) / 3
-    H.same(info.groups, { { kind = "crafted", n = 3, now = 370, paid = 300, paidN = 3 } }, "groups")
-end)
-
-H.test("cost: units partly bought and partly crafted keep their own basis", function()
-    local FM, env, r = Load()
-    r.buys = { (NOW - 7200) .. ",200,2,300,Tester" }
-    r.crafts = { Line(NOW - 3600, "200", 3, 3, 904, "1:6:300") }
-    Ladder(r, "1", 60)
-    Ladder(r, "200", 160)
-    env.counts = { ["200"] = 5 }
-    local info = FM.CostInfo("200")
-    H.same(info.groups, {
-        { kind = "crafted", n = 3, now = 120, paid = 100, paidN = 3 },
-        { kind = "bought", n = 2, now = 160, paid = 150, paidN = 2 }
-    }, "groups")
-end)
-
-H.test("cost: units of an item you can make that no line covers count as crafted, without a basis", function()
-    local FM, env, r = Load()
-    FM.sources.byKey["100"] = { key = "100", learned = true, makes = 1,
-        reagents = { { key = "1", n = 2 }, { key = "2", n = 1 } } }
-    Ladder(r, "1", 60)
-    Ladder(r, "2", 250)
-    Ladder(r, "100", 2000)
-    env.counts = { ["100"] = 5 }
-    H.same(FM.CostInfo("100").groups, { { kind = "crafted", n = 5, now = 370, paidN = 0 } },
-        "crafted before the log: materials now, no basis, never the bracers' own price")
-    r.crafts = { Line(NOW - 3600, "100", 3, 3, 900, "1:6:300/2:3:600"),
-        string.format("%d,100,2,2,Alt,900,1:4:400/2:2:400", NOW - 60) } -- another character's craft
-    H.same(FM.CostInfo("100").groups, { { kind = "crafted", n = 5, now = 370, paid = 300, paidN = 3 } },
-        "your lines cover 3 of 5")
-end)
-
-H.test("cost: an item you only bought keeps its cost as before", function()
-    local FM, env, r = Load()
-    r.buys = { (NOW - 3600) .. ",1,10,500,Tester" }
-    Ladder(r, "1", 60)
-    env.counts = { ["1"] = 4 }
-    H.same(FM.CostInfo("1").groups, { { kind = "cost", n = 4, now = 60, paid = 50, paidN = 4 } }, "groups")
-end)
-
-H.test("cost: a vendor item keeps its single vendor price", function()
-    local FM, env, r = Load()
-    env.counts = { ["3"] = 7 }
-    local info = FM.CostInfo("3")
-    H.eq(info.vendor, true, "vendor")
-    H.eq(info.now, 30, "vendor price")
-    H.eq(info.groups, nil, "no groups")
-end)
-
--- FRV-134: "Sell at least" of n units you hold nets what they cost you after the cut and one lost deposit: (what you paid
--- for the units with a known basis + the item's AH price x the rest + the deposit) / 0.95 n. Before 1.42 every unit
--- counted at the AH price, so the line always sat above it (the maintainer's Turtle Scale Helm: 3g 19s 54c from the
--- helm's 2g 88s and its 15s 56c deposit, not from what its materials cost). Measured deposits: 8h 1c a unit, at least
--- 1s; 24h 3c a unit, at least 3s
-local function Deposits(r, key)
-    r.deposits = r.deposits or {}
-    r.deposits[key] = { t = NOW, [2] = { 1, 100 }, [3] = { 3, 300 } }
-end
-
-H.test("cost: Sell at least of crafted units you hold starts from what you paid, not today's prices", function()
-    local FM, env, r = Load()
-    r.crafts = { Line(NOW - 3600, "100", 3, 3, 900, "1:6:300/2:3:600") }
-    Ladder(r, "1", 60)
-    Ladder(r, "2", 250)
-    Ladder(r, "100", 2000)
-    Deposits(r, "100")
-    env.counts = { ["100"] = 3 }
-    local info = FM.CostInfo("100")
-    H.eq(info.basisN, 3, "all 3 at what you paid")
-    -- (3 x 3s + 1s) / (3 x 0.95), never (3 x 20s + 1s) / 2.85 from the bracers' AH price
-    H.eq(info.min8, (3 * 300 + 100) / (3 * 0.95), "8h: 3s 51c")
-    H.eq(info.min24, (3 * 300 + 300) / (3 * 0.95), "24h: 4s 21c")
-    H.eq(FM.PaidBasis("100", 3), 3, "Picks' basis: 3 units")
-    H.eq(select(2, FM.PaidBasis("100", 3)), 900, "at 9s")
-    -- your lines cover 3 of 5: the other 2 at the AH price
-    FM.sources.byKey["100"] = { key = "100", learned = true, makes = 1, reagents = { { key = "1", n = 2 }, { key = "2", n = 1 } } }
-    env.counts = { ["100"] = 5 }
-    info = FM.CostInfo("100")
-    H.eq(info.basisN, 3, "3 of 5 with a basis")
-    H.eq(info.min8, (3 * 300 + 2 * 2000 + 100) / (5 * 0.95), "the rest at 20s")
-    -- units you do not hold have cost you nothing yet: the AH price
-    env.counts = {}
-    info = FM.CostInfo("100")
-    H.same({ info.owned, info.basisN }, { false, 0 }, "a stack you would make")
-    H.eq(info.min8, (20 * 2000 + 100) / (20 * 0.95), "20 at the AH price")
-end)
-
-H.test("cost: Sell at least of bought units starts from what you paid, units without a basis from today's AH price", function()
-    local FM, env, r = Load()
-    r.buys = { (NOW - 3600) .. ",1,10,500,Tester" }
-    Ladder(r, "1", 60)
-    Ladder(r, "2", 250)
-    Deposits(r, "1")
-    Deposits(r, "2")
-    env.counts = { ["1"] = 4, ["2"] = 5 }
-    local info = FM.CostInfo("1")
-    H.eq(info.basisN, 4, "bought: all 4 at what you paid")
-    H.eq(info.min8, (4 * 50 + 100) / (4 * 0.95), "(4 x 50c + 1s) / 3.8")
-    info = FM.CostInfo("2")
-    H.eq(info.basisN, 0, "never bought or crafted: no basis")
-    H.eq(info.min8, (5 * 250 + 100) / (5 * 0.95), "today's AH price as before")
-    H.same({ FM.PaidBasis("2", 5) }, { 0, 0 }, "Picks gets no basis either")
-    H.same({ FM.PaidBasis("3", 7) }, { 0, 0 }, "nor for a vendor item")
 end)
 
 H.test("crafts: /fm item reports your crafts of an item", function()

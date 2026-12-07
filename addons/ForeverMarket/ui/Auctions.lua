@@ -46,7 +46,8 @@ local _, FM = ...
 --     is drawn grey, the tooltip names its source and age
 --   * Total = your running units of the item; Profit = what the auction brings after the AH's 5% cut less what its
 --     units cost you: what they left your bags with when you posted them (trade/Pool.lua's out book, FM.PoolPosted),
---     else what the units you hold cost (FM.PaidBasis, as the Sell tab); "-" without a known cost
+--     else what the units you hold cost (FM.PaidBasis, as the Sell tab); looted units cost nothing (FRV-395), so a
+--     looted-only auction's Profit is all it brings; "-" without a known cost
 --   * A row's id comes from its auction (its ID, else its post or event), so a sticky window keeps its row across
 --     redraws (ui/table/Tooltips.lua RowId)
 --   * Sells in (FRV-51): how long Ahead plus the auction's units take to sell at the rate the item sold lately (the
@@ -622,9 +623,10 @@ function FM.AuctionsRows(now)
                 b = { per = posted.unit }
             else
                 local n = math_max(row.total, row.units)
-                local paidN, paid = 0, 0
-                if FM.PaidBasis then paidN, paid = FM.PaidBasis(row.key, n) end
-                b = { per = (paidN or 0) > 0 and paid / paidN or nil }
+                local goldN, gold, freeN = 0, 0, 0
+                if FM.PaidBasis then goldN, gold, freeN = FM.PaidBasis(row.key, n) end
+                local known = (goldN or 0) + (freeN or 0)
+                b = { per = known > 0.0005 and gold / known or nil }
             end
             basis[row.key] = b
         end

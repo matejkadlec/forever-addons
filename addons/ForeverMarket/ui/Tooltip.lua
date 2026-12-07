@@ -1,9 +1,10 @@
 local _, FM = ...
 
--- Item tooltip lines: after a blank line, what the item costs you and the least to sell it for
--- (trade/Cost.lua), in two groups with a gold header and indented rows with right-aligned values.
--- Lines are added synchronously with AddLine (no right column, no wrapping), so they never fight with
--- other tooltip AddOns.
+-- Item tooltip lines: after a blank line, the cost section (FRV-396, FM.CostLines below from trade/Cost.lua's
+-- FM.CostInfo). It answers three questions in this order: what do I have and what did it cost (by origin), what is the
+-- least I should sell it for, what does making one cost today. Every money value names one unit ("each", or a label
+-- that names one); totals only with Shift, in grey notes. Lines are added synchronously with AddLine / AddDoubleLine,
+-- so they never fight with other tooltip AddOns.
 -- The AH price itself is Auctionator's own "Auction" line at the top of the tooltip, which
 -- scan/Auctionator.lua keeps fed from every refresh of our data; where Auctionator leaves none we
 -- add that line ourselves, with the same label and the price in Blizzard's coin format.
@@ -17,18 +18,18 @@ local ipairs = ipairs
 
 local cacheVersion = -1
 
--- Cost now against what you paid: white within 5%, orange 5%+ cheaper, red 15%+ cheaper, green 5%+ dearer
-local CHEAPER, MUCH_CHEAPER, DEARER = 0.05, 0.15, 0.05
 local WHITE = { 1, 1, 1 }
-local ORANGE = { 1, 0.5, 0 }
 local RED = { 1, 0.2, 0.2 }
-local GREEN = { 0.2, 1, 0.2 }
 local LABEL = { 1, 0.82, 0 }
 local ROW = { 0.8, 0.8, 0.8 }
-local NONE = { 0.5, 0.5, 0.5 } -- the grey "-" of a value with nothing to show
-local INDENT = "  " -- rows under a group header, like a set's items in Blizzard's item tooltip
+local NONE = { 0.5, 0.5, 0.5 } -- the grey of a note
+local INDENT = "  " -- rows under a header, like a set's items in Blizzard's item tooltip
 local COST_AGE = 10 -- seconds a cost section stays cached (your bags change)
 local costCache = {}
+
+-- The origins' rows (trade/Cost.lua's ORIGINS order), looted units read "no cost"
+local ORIGIN_LABEL = { b = "bought", c = "crafted (materials)", v = "from a vendor", o = "from earlier",
+    l = "looted or gathered" }
 
 local AUCTION_LABEL = "Auction" -- Auctionator's enUS label; its own locale wins while it is loaded
 
@@ -82,89 +83,77 @@ local function AuctionLine(tooltip, key, link)
     return label, CoinMoney(price)
 end
 
-local function NowColor(now, paid)
-    if not (now and paid and paid > 0) then return WHITE end
-    local diff = (now - paid) / paid
-    if diff < -MUCH_CHEAPER then return RED end
-    if diff < -CHEAPER then return ORANGE end
-    if diff > DEARER then return GREEN end
-    return WHITE
-end
-
+-- Copper as text: rounded, or rounded up (a floor)
 local function Money(v, up)
     v = up and math_ceil(v - 0.001) or math_floor(v + 0.5)
-    return FM.FormatMoney(math.max(1, v))
+    return FM.FormatMoney(v)
 end
 
--- An indented row: the value in its color, or a grey "-" when there is nothing to show
--- (never bought, no AH price, no deposit estimate)
-local function Row(label, v, color, up)
-    if not v then return { INDENT .. label, "-", NONE } end
-    return { INDENT .. label, Money(v, up), color }
+-- The cost section's lines (FRV-396), or false for none. A line is { kind, text, value, color }: kind "head" a gold
+-- header ("You have 11"), "row" an indented origin with its value, "top" a gold label with its value ("Sell at
+-- least", "Craft one today"), "note" a grey wrapped line under its row (only while Shift is held)
+function FM.CostLines(key, shift)
+    local info = FM.CostInfo and FM.CostInfo(key)
+    if not info then return false end
+    local lines = {}
+    local function Add(kind, text, value, color)
+        lines[#lines + 1] = { kind = kind, text = text, value = value, color = color or WHITE }
+    end
+    local function Note(text)
+        if shift then Add("note", INDENT .. INDENT .. text) end
+    end
+    local hasVendor, hasCrafted = false, false
+    if info.owned then
+        -- what you have and what it cost, by where it came from
+        local head = "You have " .. FM.FormatCount(info.n)
+        if info.posted > 0 then head = head .. string_format(" (%s on the AH)", FM.FormatCount(info.posted)) end
+        Add("head", head)
+        for _, o in ipairs(info.origins) do
+            local label = INDENT .. FM.FormatCount(o.n) .. " " .. ORIGIN_LABEL[o.kind]
+            if o.kind == "l" then
+                Add("row", label, "no cost")
+            else
+                Add("row", label, Money(o.unit) .. " each")
+                Note(Money(o.unit * o.n) .. " in total")
+            end
+            hasVendor = hasVendor or o.kind == "v"
+            hasCrafted = hasCrafted or o.kind == "c"
+        end
+        -- the least to sell one for: what it cost (or what a vendor pays) after the AH's cut, red above the AH price
+        if info.floor then
+            local least = math_ceil(info.floor - 0.001)
+            local label = info.floorKind == "vendor"
+                and string_format("Sell at least (a vendor pays %s)", Money(info.vendorPays)) or "Sell at least (your cost + AH cut)"
+            Add("top", label, Money(least) .. " each", (info.market and info.market < least) and RED or WHITE)
+            if info.floorKind == "vendor" then
+                Note(Money(info.vendorPays) .. " a vendor pays, after the 5% AH cut")
+            else
+                Note(Money(info.costUnit) .. " cost, after the 5% AH cut")
+            end
+        end
+        if info.deposit8 and info.deposit24 then
+            Note(string_format("a listing that does not sell costs its deposit: %s each for 8h, %s for 24h",
+                Money(info.deposit8), Money(info.deposit24)))
+        end
+    elseif info.last then
+        Add("top", "You last bought it at", Money(info.last.unit) .. " each")
+        Note(string_format("%s bought %s ago", FM.FormatCount(info.last.qty), FM.FormatAge(FM.Now() - info.last.t)))
+    end
+    if info.vendor and not hasVendor then Add("top", "A vendor sells it for", Money(info.vendor) .. " each") end
+    -- the materials of one craft today: for crafted units you have, an item you do not have, or with Shift
+    if info.craft and (not info.owned or hasCrafted or shift) then
+        Add("top", "Craft one today (materials)", Money(info.craft))
+    end
+    return #lines > 0 and lines or false
 end
 
--- One group of units (trade/Cost.lua, FM.CostInfo): its header, now and what you paid. Crafted units are
--- "Material cost"; when your units are partly crafted and partly bought each group says how many of them it holds.
--- "you paid (3 of 5)" when your craft lines give a basis for only some of the crafted units, then the materials
--- that had no price at a craft.
-local function GroupLines(lines, group, total, single)
-    local title = group.kind == "crafted" and "Material cost" or "Cost"
-    if single then
-        lines[#lines + 1] = { string_format("%s (%s pcs)", title, total) }
-    else
-        lines[#lines + 1] = { string_format("%s (%s of %s pcs)", title, FM.FormatCount(group.n), total) }
-    end
-    -- each row says what it is based on (FRV-134): today's prices of the AH (crafted: of the materials), what you paid
-    lines[#lines + 1] = Row("today's prices", group.now, NowColor(group.now, group.paid))
-    local label = "you paid"
-    if (group.kind == "crafted" or group.pool) and group.paid and group.paidN < group.n then
-        label = string_format("you paid (%s of %s)", FM.FormatCount(group.paidN), FM.FormatCount(group.n))
-    end
-    lines[#lines + 1] = Row(label, group.paid, WHITE)
-    -- Shift: where your pool's units came from (FRV-88): "80 bought this week at 2s 21c, 67 older at 3s 60c"
-    if group.parts and FM.PoolText and IsShiftKeyDown and IsShiftKeyDown() then
-        local text = FM.PoolText(group)
-        if text then lines[#lines + 1] = { INDENT .. INDENT .. text, note = true, wrap = true } end
-    end
-    if group.missing and group.missing[1] then
-        local names = {}
-        for i, key in ipairs(group.missing) do names[i] = FM.GetName(key) end
-        lines[#lines + 1] = { INDENT .. "no price at the craft: " .. table.concat(names, ", "), note = true }
-    end
-end
-
--- { label, value, color } lines of the cost section (a group header has no value, a note line only text), or false
+-- The section of an item, cached per Shift state (its notes show only with Shift)
 local function CostLines(key)
-    -- with Shift held the section has one more line (where the units came from): kept apart
-    local id = key .. ((IsShiftKeyDown and IsShiftKeyDown()) and "+" or "")
+    local shift = (IsShiftKeyDown and IsShiftKeyDown()) and true or false
+    local id = key .. (shift and "+" or "")
     local entry = costCache[id]
     if entry and GetTime() - entry.at <= COST_AGE then return entry.lines end
-    local lines = false
-    local info = FM.CostInfo and FM.CostInfo(key)
-    if info then
-        local n = FM.FormatCount(info.n)
-        -- what your units cost: a vendor's fixed price, or per group (crafted, bought) now and what you paid
-        if info.vendor then
-            lines = { { string_format("Cost (%s pcs)", n) }, Row("vendor", info.now, WHITE) }
-        else
-            lines = {}
-            for _, group in ipairs(info.groups) do GroupLines(lines, group, n, #info.groups == 1) end
-        end
-        -- the lowest unit price that nets what your units cost you after the cut and one lost deposit, per listing
-        -- duration (FRV-134): what you paid where the logs tell, today's AH price of the item for the rest
-        local basis = info.basisN or 0
-        local from
-        if basis >= info.n then
-            from = "from what you paid"
-        elseif basis <= 0 then
-            from = "from today's AH price"
-        else
-            from = string_format("%s at what you paid, %s at today's AH price", FM.FormatCount(basis), FM.FormatCount(info.n - basis))
-        end
-        lines[#lines + 1] = { string_format("Sell at least (%s pcs, %s)", n, from) }
-        lines[#lines + 1] = Row("8h listing", info.min8, WHITE, true)
-        lines[#lines + 1] = Row("24h listing", info.min24, WHITE, true)
-    end
+    local lines = FM.CostLines(key, shift)
     costCache[id] = { lines = lines, at = GetTime() }
     return lines
 end
@@ -209,13 +198,14 @@ local function OnItemTooltip(tooltip, data)
     if cost then
         tooltip:AddLine(" ")
         for _, line in ipairs(cost) do
-            local c = line[3]
-            if line.note then
-                tooltip:AddLine(line[1], NONE[1], NONE[2], NONE[3], line.wrap)
-            elseif line[2] then
-                tooltip:AddDoubleLine(line[1], line[2], ROW[1], ROW[2], ROW[3], c[1], c[2], c[3])
+            local c = line.color
+            if line.kind == "note" then
+                tooltip:AddLine(line.text, NONE[1], NONE[2], NONE[3], true)
+            elseif line.kind == "head" then
+                tooltip:AddLine(line.text, LABEL[1], LABEL[2], LABEL[3])
             else
-                tooltip:AddLine(line[1], LABEL[1], LABEL[2], LABEL[3])
+                local l = line.kind == "top" and LABEL or ROW
+                tooltip:AddDoubleLine(line.text, line.value, l[1], l[2], l[3], c[1], c[2], c[3])
             end
         end
     end

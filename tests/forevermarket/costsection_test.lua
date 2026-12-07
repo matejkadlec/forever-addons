@@ -1,0 +1,274 @@
+-- ForeverMarket ui/Tooltip.lua FM.CostLines over trade/Cost.lua FM.CostInfo: the item tooltip's cost section (FRV-396).
+-- Rules:
+--   * it answers three questions in this order: what you have and what it cost, the least to sell one for, what
+--     making one costs today. Every money value names one unit ("each", or a label that names one); totals only with
+--     Shift, in notes
+--   * an item you have (bags and bank, plus your units on the AH): "You have N" ("(M on the AH)" when some are
+--     posted), one row per origin of your pool (trade/Pool.lua: bought, crafted, from a vendor, from earlier, looted)
+--     with its average each, looted units "no cost"; whole counts that add up to N (largest remainder)
+--   * "Sell at least" is the bare floor, no deposit and the same for any listing length: what the units that cost gold
+--     cost / 0.95, or what a vendor pays / 0.95 when that is more; rounded up, red when the AH price is under it; no
+--     row when neither exists. With Shift the notes say what it is and what a listing that does not sell costs
+--   * "Craft one today (materials)": for crafted units you have, an item you do not have, or with Shift
+--   * an item you do not have: only "You last bought it at" (this character, 30 days), "A vendor sells it for" and
+--     "Craft one today"; none of them, or an item that can never be sold: no section
+--   * until the character's pool has started, every item is one you do not have
+-- Until 1.104 the section was "Material cost" or "Cost" for "N pcs" with "today's prices", "you paid" and an 8h and 24h
+-- "Sell at least" that held one lost deposit (and an AH price for looted units).
+
+local H = require("harness")
+
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Crafts.lua", "trade/Cost.lua", "trade/Pool.lua",
+    "ui/Tooltip.lua" }
+local NOW = 1800000000
+
+-- A session of "Ada" whose pool has started (unless started is false). state.units[key] = her sellable units in bags
+-- and bank, state.ah[key] = the AH price, state.vendor[key] = what a vendor asks (without limit), state.mat[key] = a
+-- material's price today, state.recipes[key] = a recipe of the item, state.bound[key] = it can never be sold. What a
+-- vendor pays and the stack size are the saved item facts (R.facts "sell:stack"): Pays(key, copper, stack)
+local function Session(started)
+    local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
+    local state = { units = { ["6948"] = 1 }, ah = {}, vendor = {}, mat = {}, recipes = {}, bound = {} }
+    env.clock = NOW
+    env.UnitName = function() return "Ada" end
+    env.UnitNameUnmodified = function() return "Ada" end
+    env.UnitGUID = function() return "G-A" end
+    FM.InitializeSavedData()
+    local r = FM.R()
+    FM.StockUnits = function()
+        local units = {}
+        for key, n in pairs(state.units) do
+            if n > 0 then units[key] = n end
+        end
+        return units
+    end
+    FM.Owned = function(key) return state.units[key] or 0, state.units[key] or 0, state.units[key] or 0, state.units[key] or 0 end
+    FM.FreshUnitPrice = function(key) return state.ah[key] end
+    FM.VendorUnit = function(key) return state.vendor[key] end
+    FM.MerchantUnit = function() return nil end
+    FM.MaterialUnit = function(key) return state.mat[key] and { unit = state.mat[key] } or nil end
+    FM.RecipeOf = function(key) return state.recipes[key] end
+    FM.NeverSellable = function(key) return state.bound[key] or false end
+    FM.LatestRecord = function() return nil end
+    function state.Pays(key, copper, stack)
+        r.facts = r.facts or {}
+        r.facts[key] = tostring(copper) .. ":" .. tostring(stack or 20)
+    end
+    if started ~= false then
+        H.eq(FM.PoolUpdate(), true, "the pool starts")
+    end
+    return FM, env, state, r
+end
+
+-- The section as plain lines: "label | value", " (red)" after a red value, "> note" for a note, false for none
+local function Lines(FM, key, shift)
+    local lines = FM.CostLines(key, shift)
+    if not lines then return false end
+    local out = {}
+    for _, line in ipairs(lines) do
+        local text = line.text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("^%s+", "")
+        if line.kind == "note" then
+            text = "> " .. text
+        elseif line.value then
+            text = text .. " | " .. line.value:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+            if line.color[1] == 1 and line.color[2] == 0.2 then text = text .. " (red)" end
+        end
+        out[#out + 1] = text
+    end
+    return out
+end
+
+-- An item's pool and units held: Holds(r, state, key, units, "pool text")
+local function Holds(r, state, key, units, pool)
+    state.units[key] = units
+    r.pool.Ada.items[key] = pool
+end
+
+H.test("cost section: bought units (case 1): what they cost each, the floor from it, the recipe only with Shift", function()
+    local FM, _, state, r = Session()
+    Holds(r, state, "1001", 120, "120|50400|b:" .. NOW .. ":120:50400")
+    state.Pays("1001", 150, 200)
+    state.ah["1001"] = 444
+    state.recipes["1001"] = { key = "1001", makes = 1, reagents = { { key = "9001", n = 1 } } }
+    state.mat["9001"] = 1023
+    H.same(Lines(FM, "1001"), {
+        "You have 120",
+        "120 bought | 4s 20c each",
+        "Sell at least (your cost + AH cut) | 4s 43c each",
+    }, "no Material cost, no today's prices, although the item has a recipe")
+    state.ah["1001"] = 442
+    H.eq(Lines(FM, "1001")[3], "Sell at least (your cost + AH cut) | 4s 43c each (red)", "red at an AH price of 4s 42c")
+    H.same(Lines(FM, "1001", true), {
+        "You have 120",
+        "120 bought | 4s 20c each",
+        "> 5g 4s 0c in total",
+        "Sell at least (your cost + AH cut) | 4s 43c each (red)",
+        "> 4s 20c cost, after the 5% AH cut",
+        "> a listing that does not sell costs its deposit: 30c each for 8h, 90c for 24h",
+        "Craft one today (materials) | 10s 23c",
+    }, "with Shift: the total, what the floor is, the deposits, the recipe")
+end)
+
+H.test("cost section: looted units (case 2) cost nothing; the floor is what a vendor pays, none without one", function()
+    local FM, _, state, r = Session()
+    Holds(r, state, "2002", 12, "12|0|l:" .. NOW .. ":12:0")
+    state.Pays("2002", 500)
+    state.ah["2002"] = 1538
+    H.same(Lines(FM, "2002"), {
+        "You have 12",
+        "12 looted or gathered | no cost",
+        "Sell at least (a vendor pays 5s 0c) | 5s 27c each",
+    }, "the vendor's floor, white")
+    H.same(Lines(FM, "2002", true), {
+        "You have 12",
+        "12 looted or gathered | no cost",
+        "Sell at least (a vendor pays 5s 0c) | 5s 27c each",
+        "> 5s 0c a vendor pays, after the 5% AH cut",
+        "> a listing that does not sell costs its deposit: 1s 0c each for 8h, 3s 0c for 24h",
+    }, "with Shift: no total for units that cost nothing")
+    Holds(r, state, "2003", 12, "12|0|l:" .. NOW .. ":12:0")
+    H.same(Lines(FM, "2003"), { "You have 12", "12 looted or gathered | no cost" }, "no vendor price: no Sell at least")
+end)
+
+H.test("cost section: crafted units (case 3): their materials each, the floor, one craft today", function()
+    local FM, _, state, r = Session()
+    Holds(r, state, "3003", 3, "3|27588|c:" .. NOW .. ":3:27588")
+    state.Pays("3003", 3477, 1)
+    state.ah["3003"] = 11000
+    state.recipes["3003"] = { key = "3003", makes = 1, reagents = { { key = "9001", n = 2 } } }
+    state.mat["9001"] = 4754
+    H.same(Lines(FM, "3003"), {
+        "You have 3",
+        "3 crafted (materials) | 91s 96c each",
+        "Sell at least (your cost + AH cut) | 96s 80c each",
+        "Craft one today (materials) | 95s 8c",
+    }, "case 3")
+end)
+
+H.test("cost section: units from a vendor (case 4): the vendor's price each, no second vendor line", function()
+    local FM, _, state, r = Session()
+    Holds(r, state, "4004", 16, "16|11520|v:" .. NOW .. ":16:11520")
+    state.Pays("4004", 200)
+    state.ah["4004"] = 288
+    state.vendor["4004"] = 720
+    H.same(Lines(FM, "4004"), {
+        "You have 16",
+        "16 from a vendor | 7s 20c each",
+        "Sell at least (your cost + AH cut) | 7s 58c each (red)",
+    }, "case 4: red, the AH asks 2s 88c")
+end)
+
+H.test("cost section: bought and looted units (case 5): a row each, the floor from the bought ones only", function()
+    local FM, _, state, r = Session()
+    Holds(r, state, "5005", 11, "11|30195|b:" .. NOW .. ":9:30195;l:" .. NOW .. ":2:0")
+    state.Pays("5005", 1000)
+    state.ah["5005"] = 3372
+    local expected = {
+        "You have 11",
+        "9 bought | 33s 55c each",
+        "2 looted or gathered | no cost",
+        "Sell at least (your cost + AH cut) | 35s 32c each (red)",
+    }
+    H.same(Lines(FM, "5005"), expected, "case 5")
+    H.eq(Lines(FM, "5005", true)[3], "> 3g 1s 95c in total", "with Shift: the bought ones' total")
+    -- shares of units: 9.107 bought and 1.895 looted show 9 and 2
+    Holds(r, state, "5005", 11, "11.002|30195|b:" .. NOW .. ":9.107:30195;l:" .. NOW .. ":1.895:0")
+    local lines = Lines(FM, "5005")
+    H.same({ lines[2]:match("^(%d+) bought"), lines[3]:match("^(%d+) looted") }, { "9", "2" }, "whole counts that add up")
+end)
+
+H.test("cost section: units on the AH (case 6) are yours: You have N (M on the AH)", function()
+    local FM, _, state, r = Session()
+    Holds(r, state, "6006", 1, "1|9196|c:" .. NOW .. ":1:9196")
+    r.pool.Ada.out["6006"] = "13|119548|" .. NOW .. "|c:" .. NOW .. ":13:119548"
+    state.Pays("6006", 3477, 1)
+    local expected = {
+        "You have 14 (13 on the AH)",
+        "14 crafted (materials) | 91s 96c each",
+        "Sell at least (your cost + AH cut) | 96s 80c each",
+    }
+    H.same(Lines(FM, "6006"), expected, "1 in the bags and 13 posted")
+    Holds(r, state, "6006", 0, nil)
+    H.same(Lines(FM, "6006"), {
+        "You have 13 (13 on the AH)",
+        "13 crafted (materials) | 91s 96c each",
+        "Sell at least (your cost + AH cut) | 96s 80c each",
+    }, "none in the bags")
+    -- an out line of before 1.105 holds units from earlier
+    r.pool.Ada.out["6006"] = "13|119548.4|" .. NOW
+    H.eq(Lines(FM, "6006")[2], "13 from earlier | 91s 96c each", "the old format")
+end)
+
+H.test("cost section: an item you do not have (case 7): only the rows that apply, none of them no section", function()
+    local FM, _, state, r = Session()
+    state.recipes["7001"] = { key = "7001", makes = 1, reagents = { { key = "9001", n = 2 } } }
+    state.mat["9001"] = 4754
+    H.same(Lines(FM, "7001"), { "Craft one today (materials) | 95s 8c" }, "a recipe")
+    r.buys = { (NOW - 3 * 86400) .. ",7002,10,4890,Ada", (NOW - 86400) .. ",7002,5,9999,Bee" }
+    H.same(Lines(FM, "7002"), { "You last bought it at | 4s 89c each" }, "bought 3 days ago, not another character's")
+    H.same(Lines(FM, "7002", true), { "You last bought it at | 4s 89c each", "> 10 bought 3d ago" }, "with Shift")
+    r.buys = { (NOW - 31 * 86400) .. ",7002,10,4890,Ada" }
+    H.eq(Lines(FM, "7002"), false, "a purchase older than 30 days: no section")
+    state.vendor["7003"] = 720
+    H.same(Lines(FM, "7003"), { "A vendor sells it for | 7s 20c each" }, "a vendor sells it")
+    H.eq(Lines(FM, "7004"), false, "none of them: no section")
+    Holds(r, state, "7005", 3, "3|300|b:" .. NOW .. ":3:300")
+    state.bound["7005"] = true
+    H.eq(Lines(FM, "7005"), false, "an item that can never be sold: no section")
+end)
+
+H.test("cost section: the vendor's floor wins when it is higher (case 8)", function()
+    local FM, _, state, r = Session()
+    Holds(r, state, "8008", 10, "10|6024|c:" .. NOW .. ":8:6024;l:" .. NOW .. ":2:0")
+    state.Pays("8008", 1000)
+    H.same(Lines(FM, "8008"), {
+        "You have 10",
+        "8 crafted (materials) | 7s 53c each",
+        "2 looted or gathered | no cost",
+        "Sell at least (a vendor pays 10s 0c) | 10s 53c each",
+    }, "10s 53c, not the cost floor's 7s 93c")
+end)
+
+H.test("cost section: the floor is the same for any listing length (case 9), only the Shift note names both", function()
+    local FM, _, state, r = Session()
+    Holds(r, state, "1001", 120, "120|50400|b:" .. NOW .. ":120:50400")
+    state.Pays("1001", 150, 200)
+    FM.SellDuration = function() return 2 end
+    local at8 = Lines(FM, "1001", true)
+    FM.SellDuration = function() return 3 end
+    H.same(Lines(FM, "1001", true), at8, "the same rows")
+    H.eq(at8[#at8], "> a listing that does not sell costs its deposit: 30c each for 8h, 90c for 24h", "both deposits")
+end)
+
+H.test("cost section: until the pool has started every item is one you do not have", function()
+    local FM, _, state = Session(false)
+    state.units["3003"] = 3
+    state.recipes["3003"] = { key = "3003", makes = 1, reagents = { { key = "9001", n = 2 } } }
+    state.mat["9001"] = 4754
+    H.eq(FM.PoolActive(), false, "not started")
+    H.same(Lines(FM, "3003"), { "Craft one today (materials) | 95s 8c" }, "no You have")
+end)
+
+H.test("cost section: no line says you paid, today's prices or pcs; every value names one unit", function()
+    local FM, _, state, r = Session()
+    Holds(r, state, "5005", 11, "11|30195|b:" .. NOW .. ":9:30195;l:" .. NOW .. ":2:0")
+    Holds(r, state, "3003", 3, "3|27588|c:" .. NOW .. ":3:27588")
+    state.Pays("5005", 1000)
+    state.Pays("3003", 3477, 1)
+    state.recipes["3003"] = { key = "3003", makes = 1, reagents = { { key = "9001", n = 2 } } }
+    state.mat["9001"] = 4754
+    state.vendor["5005"] = 900
+    for _, key in ipairs({ "5005", "3003" }) do
+        for _, shift in ipairs({ false, true }) do
+            for _, line in ipairs(Lines(FM, key, shift)) do
+                H.eq(line:find("you paid", 1, true) or line:find("today's prices", 1, true) or line:find("pcs", 1, true), nil,
+                    "no old wording: " .. line)
+                local value = line:match(" | (.+)$")
+                if value and value ~= "no cost" then
+                    H.eq(value:find(" each", 1, true) ~= nil or line:find("^Craft one today") ~= nil, true,
+                        "a value names one unit: " .. line)
+                end
+            end
+        end
+    end
+end)

@@ -150,31 +150,98 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
 * Tooltip (1.16: the own "Market ..." line is gone, the hover only prices now): the AH price is Auctionator's own
   `Auction` line at the top, which ForeverMarket keeps fed from every refresh of its data (below), so it never
   disagrees with ours. Where Auctionator leaves no such line, ForeverMarket adds it itself (`ui/Tooltip.lua`: left
-  `Auction`, right the price with coin icons in Blizzard's own format, `GetMoneyString`, since 1.20.3), priced from `FM.FreshUnitPrice` — the same freshest ladder of others the Cost section's "now" is walked on,
-  so the two always agree. Auctionator leaves none when it is not installed, when its auction tooltips are off,
+  `Auction`, right the price with coin icons in Blizzard's own format, `GetMoneyString`, since 1.20.3), priced from `FM.FreshUnitPrice` — the same freshest ladder of others the cost section's Sell at least is judged
+  against, so the two always agree. Auctionator leaves none when it is not installed, when its auction tooltips are off,
   and when it skips the item: it bails on anything whose item info is not cached yet (its `cannotAuction`
   starts at `0`, which is true in Lua) and on bound items, which we skip too: its `IsBound` set (bind type not
   0, 2 or 3) is exactly `FM.NeverSellable`'s (bind on pickup and quest items, the rule the picks use), and those
   can never go to the AH, so an AH price on them is noise. Auctionator's tooltip post call is registered before ours
   (`## OptionalDeps` loads it first) so its line is already there when we look; for gear its key lookup is
   asynchronous and only finishes late while the item is uncached, so we stay out of that case instead of
-  risking a second line, and the next hover is right. Then after a blank line what the item costs you and the least to sell it for (trade/Cost.lua): groups with a
-  gold header and indented rows, values right-aligned, a grey "-" when there is nothing to show (never bought, no AH
-  price or deposit estimate). n = your sellable units, else one stack. Your units are grouped by how they came to
-  you (1.21, FRV-64 / FRV-65): your newest purchases and crafts of the item cover them, newest first (the ones you
-  most likely still hold); units of an item you can make (a learned recipe of the ForeverArtisan data, or a craft
-  of yours in the craft log) that no record covers count as crafted before the log; units you do not hold are one
-  stack you would make. Before 1.21 the crafted branch ("Craft cost") applied only once the marketplace had
-  computed its numbers in the session (opening it or a deep scan), so after a login a crafted item showed its own
-  AH price
-  * **you paid is a moving average of the units you hold** (1.62, FRV-88, trade/Pool.lua), for the units you hold
-    of any item; the two rules for "you paid" further down (your newest crafts' basis, your newest purchases) are
-    what it was until 1.61 and still what it is for an item you do not hold. Those averaged your newest purchases
-    until they covered your units, without knowing which were used, sold or vendored since, nor which units were
-    looted: 147 Small Lustrous Pearls bought lately at about 2s 30c read 2s 88c, because dearer purchases of pearls
-    long gone filled up the 147.
-    * **A pool per item and character**: the units in your bags and bank and what they cost together. No stack is
-      followed, so splitting and merging stacks changes nothing.
+  risking a second line, and the next hover is right. Then after a blank line the **cost section** (1.105, FRV-396,
+  `FM.CostLines` in ui/Tooltip.lua from `FM.CostInfo` in trade/Cost.lua): what you have and what it cost, the least to
+  sell one for, what making one costs today, in that order. Gold labels with their values right-aligned, the origins
+  indented under "You have"; every money value names one unit ("each", or a label that names one), totals only with
+  Shift, in grey wrapped notes; cached per item and Shift state for 10 seconds. The item's AH price is the `Auction`
+  line above and is not repeated. Until 1.104 it was "Material cost (n pcs)" (for any item you can make, crafted by
+  you or not) or "Cost (n pcs)" with "today's prices" (three meanings under one label: the materials of a craft, the
+  AH ladder walked for n units, a vendor's price) and "you paid", and "Sell at least (n pcs, from what you paid)" with
+  an 8h and a 24h row that held one lost deposit; looted units counted at their AH price of the moment they came, and
+  units on the AH were not yours to it (FRV-392 found all of it on the maintainer's saved data of 2026-12-07: 13 of 36
+  pooled items were looted only, each with a "you paid"; 3 of 5 "Material cost" sections were of items he bought or
+  looted)
+  * **An item you have** (your sellable units in bags and bank, plus your units on the AH: `FM.PoolPosted`), the
+    maintainer's 9 Major Healing Potions bought and 2 looted:
+    ```
+    You have 11
+      9 bought                               33s 55c each
+      2 looted or gathered                   no cost
+    Sell at least (your cost + AH cut)       35s 32c each
+    ```
+    * **You have N**, with "(M on the AH)" when some are posted: "You have 14 (13 on the AH)", also "You have 13 (13
+      on the AH)" with none in the bags
+    * **One row per origin** of your pool (below), in this order: **N bought** (on the AH), **N crafted
+      (materials)** (at what their materials cost you at the craft), **N from a vendor**, **N from earlier** (units
+      your pool kept before 1.105 without their origin), **N looted or gathered** ("no cost"). The value is the
+      origin's average, "X each". The counts are whole and add up to N: the pool's parts are shares of units, so 9.107
+      bought and 1.895 looted show 9 and 2 (each the floor of its share, the units left to the largest remainders).
+      One example per origin: "120 bought 4s 20c each" (Heavy Leather), "3 crafted (materials) 91s 96c each"
+      (Turtle Scale Gloves), "16 from a vendor 7s 20c each" (Deep Fried Plantains), "13 from earlier 91s 96c each"
+      (gloves back from an unsold auction posted before 1.105), "12 looted or gathered no cost" (Rugged Leather)
+    * **Sell at least**, one row, per unit: the bare floor (the maintainer's decision of 2026-12-07), what a sale must
+      bring so that after the AH's 5% cut you have what the unit cost. **Sell at least (your cost + AH cut)** = the
+      average cost of the units that cost gold / 0.95 (looted units never lower it and never count at an AH price);
+      **Sell at least (a vendor pays 5s 0c)** = what a vendor pays for one (`FM.VendorPays`) / 0.95; the higher of the
+      two is shown, rounded up, red when the item's AH price (`FM.FreshUnitPrice`, the `Auction` line) is known and
+      under it, else white; no row when neither exists (looted units of an item no vendor buys). It holds **no
+      deposit** and is the same for an 8h and a 24h listing: how often a listing does not sell, and so what its
+      deposit costs a sale, becomes a measured estimate per item (FRV-399); Picks' Expected and the tabs' Min. price
+      keep their deposits. The maintainer's cases: 120 Heavy Leather bought at 4s 20c sell at least at 4s 43c (white
+      at an AH price of 4s 44c, red at 4s 42c); 12 Rugged Leather looted, a vendor pays 5s: 5s 27c; 16 Deep Fried
+      Plantains from a vendor at 7s 20c: 7s 58c, red against the AH's 2s 88c; 8 crafted at 7s 53c and 2 looted, a
+      vendor pays 10s: the vendor's 10s 53c, not the cost floor's 7s 93c
+    * **Craft one today (materials)**: the materials of one craft at today's prices, per unit made, when the units
+      you have include crafted ones (with Shift for every item with a recipe)
+    * **A vendor sells it for** "7s 20c each" when a vendor sells the item without limit, unless your units are from
+      a vendor
+    * Until the character's pool has started (the first seconds of its first session) every item is one you do not
+      have
+  * **An item you do not have** (nothing in bags, bank or on the AH): only the rows that apply, each one line:
+    **You last bought it at** "4s 89c each" (the newest purchase of this character in the last 30 days,
+    `FM.LastBought`; with Shift how many and when, "10 bought 3d ago"), **A vendor sells it for** "7s 20c each",
+    **Craft one today (materials)**. None of them: no section; an item that can never go to the AH
+    (`FM.NeverSellable`) has none either
+  * **Hold Shift** for grey notes under their rows: the total of an origin that cost gold ("3g 1s 95c in total"),
+    what the floor is ("33s 55c cost, after the 5% AH cut", "5s 0c a vendor pays, after the 5% AH cut") and what a
+    listing that does not sell costs ("a listing that does not sell costs its deposit: 2s 0c each for 8h, 6s 0c for
+    24h"; left out while the deposit is not known)
+  * **Today's prices of the materials** (Craft one today): priced the way the marketplace prices them
+      (`FM.MaterialUnit`: the vendor or the AH ladder for that many crafts, never under the material's 8 hour
+      reference price (1.50, FRV-196, see Marketplace, Material prices), whichever is cheaper, an intermediate you
+      can make yourself up to 2 levels deep unless buying it costs at most the allowance of the crafting time it
+      saves, FRV-69, see Picks), here on the freshest ladders (below);
+      the recipe is the learned one of the ForeverArtisan data, else the one your newest craft of it used. No row
+      when a material has no price, and never the item's own price
+  * **The AH price** (the `Auction` line, the red of Sell at least): the cheapest unit price of others on the
+    freshest ladder. Prices come from your last AH search
+      of an item (`item.a`, others' auctions only) when it is newer than the latest snapshot, else from the snapshot.
+      One scan is no fact: price levels under 75% of the cheapest price of the scan before (deep / feed record or
+      search, 5 min to 2 days older) are left out until a later scan shows them too (8-10c for hours, then 2c once =
+      2c skipped); when every level is that cheap, the whole market moved and it counts. Tooltip only: the market table keeps cheap units (real buys)
+  * **What your units cost: a moving average per item, by origin** (1.62, FRV-88; origins and looted units at no
+    cost since 1.105, FRV-395; trade/Pool.lua), for the units you hold of any item. Until 1.61 "you paid" averaged
+    your newest purchases until they covered your units, without knowing which were used, sold or vendored since,
+    nor which units were looted: 147 Small Lustrous Pearls bought lately at about 2s 30c read 2s 88c, because dearer
+    purchases of pearls long gone filled up the 147.
+    * **A unit costs the gold that was spent on it** (the decision of FRV-392): looted, skinned, gathered, quest and
+      received units cost nothing, they are never "paid". Until 1.104 they entered at their AH price of the moment
+      they came, so their Sell at least sat above the AH price by construction and went stale with it (Rugged
+      Leather looted at 15s 38c read "you paid 15s 38c"). Why not their AH price: the floor it gives is always above
+      the AH price, the AH price is already the `Auction` line, and the choice "sell the raw material or craft with
+      it" is made before the craft by Picks at today's prices
+    * **A pool per item and character**: the units in your bags and bank, what they cost together and where they
+      came from (bought, crafted, from a vendor, looted, from earlier). No stack is followed, so splitting and merging
+      stacks changes nothing.
     * **Units come in**: new average = (held x old average + new units x their cost) / all units.
       * An AH purchase at its price. The price is recorded at the purchase (a won auction's when its mail is read),
         but the units enter the pool when they reach your bags, not at the purchase: units you use or sell before
@@ -184,63 +251,51 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
         closing) takes waiting purchases, so 20 looted while 20 bought ones wait are looted units (a bag change
         at the mailbox that moved no unit, an item put into another slot, does not count either). The first look
         of a session takes them wherever they arrived (mail collected right before a `/reload` or a logout).
+        Purchases stay bought: those of the last week apart, older ones (and the oldest of more than 6) merged into
+        one bought part (until 1.104 they became "older")
       * Crafted units at their materials' basis from the craft log (below), which since 1.67 (FRV-225) is the sum
         of the materials' pool averages at the craft.
-      * Units back from an auction that did not sell, at what they left with (out of the mailbox, like purchases).
+      * Units back from an auction that did not sell, at what they left with and with their origins (out of the
+        mailbox, like purchases): the out book keeps the share of every origin of the posted units, a sale's mail
+        takes its share of each, and the ones that come back return as bought, crafted or looted units (until 1.104
+        they came back as "older", and a line of the out book saved then still reads as units from earlier).
         Units count as posted when they leave your bags within a minute of the look that found their post (1.66,
         FRV-232): a post is logged at the click on Post, its units leave when the server answers, and a look in
         between (two posts about 2 seconds apart, one post of several auctions made over more than 2 seconds) used
         to use the post up before its units had left, so they left as plain units and came back from an unsold
-        auction as looted ones, at the AH price of that moment. Units that leave later than that minute without a
-        post (used, vendored, mailed) are not taken for posted ones.
+        auction as looted ones. Units that leave later than that minute without a post (used, vendored, mailed) are
+        not taken for posted ones.
       * Units from a vendor at the vendor's price (bags that changed while a merchant window was open): what that
         merchant's list asks for the item in gold, limited stock too, else a vendor price ForeverMarket knows of
         the item. The gold that left you is never taken for the price: it also pays repairs and AH purchases. An
         item neither of the two prices (sold for more than gold, bought back after more than half a minute) counts
         like the units of the next line.
-      * Anything else (looted, skinned, gathered, traded, mailed by another character) at what the craft log takes
-        for units nobody recorded: a vendor's price when one sells the item without limit, else its AH price at
-        that moment (the cheapest of others). An item without any price stays out of the pool until there is one:
-        **you paid (3 of 5)** then, "-" when none of your units has a price.
+      * Anything else (looted, skinned, gathered, traded, mailed by another character): an item a vendor sells
+        without limit at the vendor's price (from a vendor), everything else looted, at no cost. Every unit enters:
+        until 1.104 these units entered at the AH price of that moment, and an item without any price stayed out of
+        the pool ("you paid (3 of 5)"). Units another character of yours mails you arrive as looted units, until mail
+        between your characters is followed
     * **Units go out** (used in a craft, sold, vendored, destroyed, mailed, posted): the count falls, the average
-      stays.
+      stays, every origin gives its share (a unit used of 9 bought and 2 looted leaves 8.18 bought and 1.82 looted).
     * **The pool is set against what you really hold** 2 seconds after your bags or bank last changed (not in
       combat, not in the first 10 seconds after a login): a rise is explained in the order above, a fall takes units
       out. Units that left and are back within half a minute are the same units and come back at what they left
-      with (an item put into a mail and taken back, sold to a vendor and bought back, a bag read too early).
+      with, origins included (an item put into a mail and taken back, sold to a vendor and bought back, a bag read
+      too early).
     * **The start**: once per character, from the data of that moment: the units you hold at the craft log's
       estimate (`FM.HeldLots`: your purchases and crafts less what your crafts used of them, the rest at the rule
-      for units nobody recorded), and the purchases made after your last look into the mailbox wait for their units.
-    * **Hold Shift** over the item for one more grey line under "you paid": where the units came from, "80 bought
-      this week at 2s 21c, 67 older at 3s 60c, 12 looted at 2s 40c" (bought this week, older: earlier purchases,
-      the start and returns from the AH, crafted, looted, from a vendor).
-    * Picks' basis for the units you hold (`FM.PaidBasis`) and "Sell at least" read the same average. An item you
-      can make shows **Material cost** with its materials at today's prices next to it, any other item **Cost**;
-      one group, no longer one per way your units came to you.
-    * Per character, like the purchases; what your other characters hold is not in it. The craft log's own basis of
-      a craft's materials still follows its lots (below), not these averages.
-  * **Material cost (n pcs)** when your n units are crafted (Turtle Scale Bracers, Cured Thick Hide, food):
-    * **today's prices** ("now" until 1.41, FRV-134): the materials of one unit at today's prices, priced the way the marketplace prices them
-      (`FM.MaterialUnit`: the vendor or the AH ladder for that many crafts, never under the material's 8 hour
-      reference price (1.50, FRV-196, see Marketplace, Material prices), whichever is cheaper, an intermediate you
-      can make yourself up to 2 levels deep unless buying it costs at most the allowance of the crafting time it
-      saves, FRV-69, see Picks), here on the freshest ladders (below);
-      the recipe is the learned one of the ForeverArtisan data, else the one your newest craft of it used. Never the
-      item's own price: a material without any price leaves "-"
-    * **you paid**: the materials' basis per unit that the craft log recorded at the craft (below), over the units
-      your newest crafts cover with a known basis; **you paid (3 of 5)** when they cover only some of them, "-" when
-      none (units crafted before 1.21 have no record). A grey line **no price at the craft: <material>** names the
-      materials that had no price at such a craft
-  * **Cost (n pcs)** for units you bought, and for anything that is no craft of yours, exactly as before 1.21:
-    * **vendor** instead of the next two rows for an item a vendor sells without limit: what the vendor sells it for
-    * **today's prices** ("now" until 1.41): buying your units now: the AH ladder walked for that many units. Prices come from your last AH search
-      of an item (`item.a`, others' auctions only) when it is newer than the latest snapshot, else from the snapshot.
-      One scan is no fact: price levels under 75% of the cheapest price of the scan before (deep / feed record or
-      search, 5 min to 2 days older) are left out until a later scan shows them too (8-10c for hours, then 2c once =
-      2c skipped); when every level is that cheap, the whole market moved and it counts. Tooltip only: the market
-      table keeps cheap units (real buys). White within 5% of what you paid, orange 5%+ cheaper, red 15%+ cheaper,
-      green 5%+ dearer (the same colors for "today's prices" of crafted units)
-    * **you paid**: your latest purchases of the last 30 days covering your units (this character's; `R.buys`
+      for units nobody recorded): purchases enter as bought, crafts as crafted, vendor lots from a vendor, the rest
+      looted at no cost; the purchases made after your last look into the mailbox wait for their units.
+    * **Readers**: `FM.PoolOf` (the units, their cost, the units that cost gold and their copper), `FM.PaidBasis`
+      (Picks' basis for the units you hold: the units of n that cost gold, their copper and the looted ones; the Sell
+      and Auctions tabs' Profit) and the cost section read the same pool, so the item tooltip, Picks and the tabs
+      agree.
+    * **The repair of 1.105** (once per realm bucket, `poolRepair` = 1): every looted part of the saved pools of
+      every character costs nothing, the pool's cost falls by it. Nothing else is rewritten: parts from earlier, the
+      out book and crafted parts stay (a crafted part made before keeps a material cost that may hold looted
+      materials at the AH price of then; a pool cannot be replayed).
+    * Per character, like the purchases; what your other characters hold is not in it.
+  * **The purchase log**: every AH purchase, the sniper's too, at what it really cost (per character; `R.buys`
       "t,key,qty,total,char", kept a year, a line before 1.15.5 without a character is read as its writer's, see
       Lines without a character under Profit; kept on
       `COMMODITY_PURCHASE_SUCCEEDED`, each purchase with its own price since 1.36.3, FRV-102: the sniper logs its own
@@ -249,11 +304,7 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
       one that comes before the quote). Until 1.36.2 a confirm took the latest quote seen, and the sniper confirms
       inside its own handler of the quote, before the log saw it: its purchases were logged with the quote before (a
       rejected dearer one, another item's) or not at all; `FM.RepairBuys` mends the saved log once (Data format,
-      `buys`), and 1.40.6 (FRV-113) removes the purchases that repair left in it twice. Farmed, looted or skinned
-      units of an item you cannot make are not counted: never bought = "-"
-  * Units partly crafted and partly bought (some Cured Thick Hide bought, the rest made by you): each part keeps its
-    own basis in a group of its own, **Material cost (3 of 5 pcs)** with the materials and **Cost (2 of 5 pcs)** with
-    the AH price now and what those purchases cost
+      `buys`), and 1.40.6 (FRV-113) removes the purchases that repair left in it twice.
   * **Craft log** (`trade/Crafts.lua`, `R.crafts`): every craft you make with any profession, from the profession
     window's Create / Create All (`C_TradeSkillUI.CraftRecipe` hooked, so also crafts another AddOn starts through
     it). The recipe's schematic (`C_TradeSkillUI.GetRecipeSchematic`; ForeverArtisan's recipe of that spell when the
@@ -266,42 +317,32 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
     craft. A craft casts long on Forever (Dusky Boots 45 s): until 1.38.5 a batch ended after 30 s, before such a
     craft took its reagents, so the higher leatherworking recipes (Comfortable Leather Hat, Turtle Scale Bracers,
     Tough Scorpid Breastplate, Dusky Boots, Shadowskin Gloves) never got a line (FRV-107). **A material's basis at the craft is your pool's average of that moment** (1.67, FRV-225): the moving
-    average behind "you paid" (FRV-88, above), units x average for the units the pool holds, so a material's "you
-    paid" and what a craft books for the same units are one number, and the product's "you paid" (it enters its own
+    average of the units you hold (FRV-88, above), units x average for the units the pool holds, so what a material
+    cost you and what a craft books for the same units are one number, and the product's cost (it enters its own
     pool at the line's copper) is the sum of its materials' averages at the craft: a craft right after buying 20
     leather at 2s on top of 20 held at 4s books its leather at 3s a unit (the lots below said the oldest units, 4s).
-    The pool is set against your bags right before the craft, so units collected a moment ago count. Units of a
-    material the pool does not hold (no price was known when they came, or they lie where the pool does not look,
-    the reagent or account bank) keep the rule for units nobody recorded: the vendor price when a vendor sells it
-    without limit, else its AH price at the craft; with neither the basis is unknown. The line keeps its format. The
-    Profit tab is not touched: its lots (`trade/Basis.lua`, the oldest units first per sale) are a model of their
-    own, which replays which materials a craft used and never reads the line's copper. Until 1.66, and still while
-    the pool has not started (the first seconds after a login), the lots of the logs:
+    Looted, skinned or gathered materials cost nothing (1.105, FRV-395): the pool holds them at 0, so 5 units used of
+    a pool of 6 bought at 1s and 4 looted book 3s, and no material is without a price any more. The pool is set
+    against your bags right before the craft, so units collected a moment ago count. Units of a material the pool
+    does not hold (they lie where the pool does not look, the reagent or account bank) keep the rule for units nobody
+    recorded: the vendor price when a vendor sells it without limit, else no cost (until 1.104 its AH price at the
+    craft, and with neither the basis was unknown). The line keeps its format. The Profit tab is not touched: its
+    lots (`trade/Basis.lua`, the oldest units first per sale) are a model of their own, which replays which materials
+    a craft used, never reads the line's copper and has always counted looted units at nothing. Until 1.66, and still
+    while the pool has not started (the first seconds after a login), the lots of the logs:
     the units you hold are taken to be your newest acquisitions (older ones
     already left your bags) and a craft uses the oldest first: your purchases (`R.buys`, at what you paid) and your
     own crafts of it (`R.crafts`, at their recorded basis, so an intermediate like Cured Thick Hide passes its basis
     on), less what your earlier crafts used of them (replayed in time order by the same rule, with the units you held
     before each of them), cover your units newest first; what they leave (skinned, looted, gathered, fished, from the mail or older
     than the logs) counts as the oldest, at the vendor price when a vendor sells it without limit (thread, salt,
-    vials), else at its AH price at the craft (the cheapest of others, the price of the `Auction` line: 5 hides that
-    sell for 1.1g make 1.1g of material cost next to a 1g item, sell the hides). A material with no price at all
-    leaves the basis unknown. Lines written before the purchase log was mended (2026-11-22, FRV-102) are worked out
+    vials), else at no cost (until 1.104 at its AH price at the craft, and a material with no price at all left the
+    basis unknown; `/fm item` still names such a material of an old line, "no price: Salt"). Lines written before the purchase log was mended (2026-11-22, FRV-102) are worked out
     again once from the mended log where its purchases cover every unit the craft used (1.40.6, FRV-112; Data format,
     `crafts`). `/fm item <item>` adds a line with what you hold of it (bags, bank and how the bank was
     counted, 1.35) and one with your crafts of it (how many, the newest and its
     materials' basis per unit)
-  * **Sell at least (n pcs, from what you paid)**, rows **8h listing** / **24h listing** (1.42, FRV-134): the
-    lowest price per unit that still nets what your units cost you after the 5% cut and one lost deposit, the price
-    under which selling loses money you spent: (what you paid for the units with a known basis, the **you paid** of
-    the groups above (crafted at the craft log's basis, bought at your purchases) + the item's cheapest price of
-    others, from the same freshest source, x the units without one + the deposit) / (0.95 n). The header says the
-    basis: "from what you paid", "3 at what you paid, 2 at today's AH price", "from today's AH price" (units you never
-    bought or crafted with a known basis, a vendor item, units you do not hold). `FM.PaidBasis` in trade/Cost.lua is
-    this basis, and Picks values the units of a pick's item you hold with it (Picks, your stock). Until 1.41 every
-    unit counted at the item's AH price whatever you paid, so the line always sat above the AH price: the
-    maintainer's crafted Turtle Scale Helm (paid 2g 40s 17c, materials today 2g 80s 17c) read 3g 19s 54c = (the
-    helm's 2g 88s + its 15s 56c 8h deposit) / 0.95, over the plan's 2g 87s; now (2g 40s 17c + 15s 56c) / 0.95 =
-    2g 69s 19c. Deposit (`FM.Deposit`; the rule since 1.58, FRV-216, from the real deposits of the maintainer's
+  * **Deposit** (the Shift note; `FM.Deposit`, also Picks' Expected and the tabs' deposits), the rule since 1.58 (FRV-216, from the real deposits of the maintainer's
     sale mails): a share of the vendor sell price, 20% for 8h and 60% for 24h. A commodity pays for the whole post,
     max(1c, share x price x units) (one Mageweave Cloth, vendor price 2s 50c: 50c for 8h). A post made before
     2026-11-18 06:11 CET paid at least 1s, and its estimate keeps that 1s (1.76.0, FRV-242: the AH stopped taking it
@@ -1181,11 +1222,11 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     line names the mailbox on its own ("your 126, from the mailbox 90"), and "You hold" says where the pick's
     own units are ("5 in your mailbox"). A change of your mail (a look that finds other mail, a purchase on its way) is
     a change of what you hold (`FM.stockVersion`, below), seen at the next look at your bags or mailbox; your pools
-    ("you paid", FRV-88) still follow your bags and bank only. The sniper's trace (FRV-143) and the buy step's
+    (what your units cost, FRV-88) still follow your bags and bank only. The sniper's trace (FRV-143) and the buy step's
     progress (FRV-104: "buy 31 more", from the purchases since the plan) are unchanged: a plan made again starts its
     purchases since after the ones it holds, so nothing counts twice. What does not count the mail: the Craft tab
     (it counts no stock), the Sell tab (only what is in your bags can be posted), the row tooltips' "You have" (bags
-    and bank) and the item tooltip's "you paid".
+    and bank) and the item tooltip's cost section (its "You have" counts your units on the AH too).
   * Your other characters are stock too (1.93, FRV-11, `FM.OtherCharsStock`, see Characters): while "Count my other
     characters" is on (Settings > Marketplace > Characters, default on, under the Settings scope), what they hold
     (bags, bank and mailbox as last read on them, mail sent to them since) counts as yours: a material after your
@@ -1252,11 +1293,14 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     not above 0 is no pick ("the deposits of what does not sell eat the profit: about 40% of a commodity listing
     sells"). The minimum profit per item (the Profit of the budget row since 1.42, FRV-126; 10c and 3% of its cost
     before), the minimum score and the worst case at the usual low price stay. Units of the pick's item you hold count
-    at what they cost you (1.42, FRV-134: `FM.PaidBasis`, the item tooltip's "you paid"; what one more costs now for
-    units without a basis): Expected adds 75% (40%) of what they earn more or less per unit than new ones, the tooltip
+    at what they cost you (1.42, FRV-134: `FM.PaidBasis`, your pool of the item as the item tooltip shows it: the units
+    that cost gold at what they cost, the rest at what one more costs now, looted units too since 1.105, FRV-395: they
+    cost no gold, and today's price is what they could bring): Expected adds 75% (40%) of what they earn more or less per unit than new ones, the tooltip
     a line "Your 2 held: +32s 37c per item against 2g 40s 17c: you paid", a Stock pick measures its margin and the
     Profit against it ("under your minimum profit per item, 10% = 24s 2c (your 2 cost 2g 40s 17c each: you paid)"), and
-    a pick that lists them under the item tooltip's Sell at least says why in orange. A pick that their cost alone
+    a pick that lists them under the item tooltip's Sell at least says why in orange ("List at 1g is under 1g 3s
+    16c, the Sell at least of your 5 on the item tooltip (what they cost you, after the cut): ..."; "what the 2 of
+    them that cost gold cost you", "what a vendor pays"; the bare floor since 1.105, FRV-396, no lost deposit in it). A pick that their cost alone
     makes none says so ("your 10 held cost 1g each (you paid): listed with the new ones they lose more than the new
     ones earn"), not that the deposits eat it. Until 1.39: what buyers take of one 8h or 24h listing at the rate above, the better of the two.
   * **Craft and wait** and **Stock, wait** (1.40, FRV-103, `WaitInfo`): when the cheapest price of others is at most
@@ -2405,9 +2449,10 @@ them).
   change of the bags. Units in the bank are named in the row tooltip ("+40 in the bank"): they can't be posted from
   there. Ignored items show in Items' Ignored list only, as in every tab
 * **Columns:** Item | Units (in your bags) | List at (per unit) | Length | Deposit (all units) | You get (all units
-  after the 5% cut, the default sort, largest first) | Profit (You get less what these units cost you, `FM.PaidBasis`:
-  your purchases and the materials of your crafts as in the item tooltip's Cost section; for the part with a known
-  cost when only some units have one; red = a loss; "-" when you never bought them)
+  after the 5% cut, the default sort, largest first) | Profit (You get less the gold these units cost, `FM.PaidBasis`:
+  your pool of the item as the item tooltip's cost section shows it, looted units at no cost (1.105, FRV-395), so a
+  looted-only item's Profit is all of You get; for the part with a known cost when only some units have one; red = a
+  loss; "-" when what they cost is not known)
   * List at = the marketplace's one rule (`FM.SellListAt`, `trade/Calc.lua`): `SellPrice` (1c under the cheapest
     auction of others, never under the 1s floor of an item that does not stack; with none listed your own price, else
     the last seen) and the Craft tab's cap (the usual price when the price is over 125% of it); your own cheapest
@@ -2514,8 +2559,8 @@ Blizzard's own Auctions tab is the reference (1.88.1, the maintainer's in-game t
     auction's variant (an auction posted since: the read after it), and while listings whose variant is not known yet
     lie under your price and none of yours does (the Undercut scan tells)
   * **Profit**: what the auction brings after the AH's 5% cut, less what its units cost you: what they left your bags
-    with when you posted them (else your purchases or the materials of your crafts, as on the Sell tab); red = a loss,
-    "-" when no cost is known
+    with when you posted them (else what the units you hold cost, as on the Sell tab); looted units cost nothing
+    (1.105, FRV-395), so a looted-only auction's Profit is all it brings; red = a loss, "-" when no cost is known
 * **Tooltip:** time left and where it comes from, the state of an ended auction (when a sold row's money comes, or
   that it waits in your mailbox; that a sale the AH told of may be a part of a stack), price, units, when it was posted
   and for how long; Market: Undercut, Ahead (units and auctions), Tied, Lowest and, for an undercut auction of an item
@@ -3971,16 +4016,25 @@ Picks skip).
   bags, 173 in the bank)
 * `sent[char]` lines `t|id:count,...`: the items of the mails your other characters sent to `char`, until its
   mailbox shows all its mail (1.24)
-* `pool[char]` (1.62, FRV-88, trade/Pool.lua) what the units a character holds cost it, the tooltip's "you paid":
-  `t` when it started, `at` the last look, `post` the newest post line seen;
+* `pool[char]` (1.62, FRV-88, trade/Pool.lua) what the units a character holds cost it, the item tooltip's cost
+  section: `t` when it started, `at` the last look, `post` the newest post line seen;
   `items[key]` = `"units|cost|kind:t:units:cost;..."` the units held (bags and bank) and their cost in copper, then
-  where they came from (`b` bought with the purchase's time, `o` older: the start, returns from the AH and purchases
-  older than a week or beyond the 6 newest, `c` crafted, `l` looted or the like, `v` from a vendor; at most a handful
-  of parts, and an item you no longer hold has no entry); `wait` = `"t,key,units,copper,kind"` purchases whose units
+  where they came from, one part per origin (1.105, FRV-395): `b` bought on the AH (`t` = the purchase; the purchases
+  of the last week apart, older ones and the oldest of more than 6 merged into one bought part), `c` crafted (its
+  materials' cost), `v` from a vendor, `l` looted or the like (always at cost 0), `o` from earlier (only pools saved
+  before 1.105 hold it: the start, returns from the AH and purchases older than a week were "older" then; nothing new
+  enters as `o`); at most a handful of parts, and an item you no longer hold has no entry. One example per origin:
+  `"120|50400|b:1796650000:120:50400"`, `"3|27588|c:1796077444:3:27588"`, `"16|11520|v:1796500000:16:11520"`,
+  `"12|0|l:1796657503:12:0"`, `"13|119548.4|o:0:13:119548.4"`, and 9 bought with 2 looted
+  `"11|30195|b:1796650000:9:30195;l:1796657503:2:0"`. `wait` = `"t,key,units,copper,kind"` purchases whose units
   have not reached your bags (`c` a commodity purchase, `w` a won auction; 30 days, 300 lines at most); `out[key]` =
-  `"units|cost|t"` units posted on the AH at what they left with (less every sale's mail; 30 days); `crafts["t:key"]`
-  = the units of a craft line that entered already (a day). `/fm forget <name>` drops a character's pools with its
-  other records
+  `"units|cost|t|kind:t:units:cost;..."` units posted on the AH at what they left with and the share of every origin
+  they came from (less every sale's mail, which takes its share of each part; 30 days); a line saved before 1.105,
+  `"units|cost|t"`, kept no origins and reads as one part from earlier; `crafts["t:key"]` = the units of a craft line
+  that entered already (a day). `/fm forget <name>` drops a character's pools with its other records
+* `poolRepair` (1.105, FRV-395) = 1: the saved pools of every character of the bucket were mended once, every `l`
+  part's cost set to 0 and the pool's cost lowered by it (until 1.104 looted units entered at their AH price of that
+  moment); `o` parts, the out book and `c` parts were left as they were. A new bucket is marked at once
 * `buys` `t,key,qty,total,char` commodity purchases (epoch seconds, a year; no `char` before 1.15.5: such a line is
   read as the line of the character whose own log line is nearest in time, `FM.BuyOwner`, FRV-230). Mended once per
   bucket (FRV-102, `buysRepair` = 2 since 1.36.5, the counts in `buysRepaired` = { t, fixed, added, capped, crafts },
@@ -4037,7 +4091,7 @@ Picks skip).
 * `crafts` `t,key,units,crafts,char,spell,mats` the craft log (1.21): one line per Create / Create All batch, t =
   its start (epoch seconds), key = the product, units made, crafts done, char = the crafting character, spell =
   the recipe ID; `mats` = `key:units:copper:held` per material joined by `/`, copper = the used units' basis at the
-  craft (empty when one of them had no price), held = the units of it you held before the batch; newest last, a year
+  craft (empty when one of them had no price: lines written before 1.105, since then looted materials cost nothing), held = the units of it you held before the batch; newest last, a year
   and 5000 lines at most. Since 1.67 (FRV-225) the copper comes from your pool's average at the craft (the lots of
   the logs before, and while the pool has not started); `craftsPoolAt` (optional) = the time of the bucket's first
   such line, and the two repairs of the craft log (`FM.RepairCrafts`, `FM.RepairCraftBasis`), which replay the

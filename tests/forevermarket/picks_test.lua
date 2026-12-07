@@ -3212,9 +3212,10 @@ H.test("out of scope: a plan that fills its slots has no short reason, its other
 end)
 
 ---------------------------------------------------------------- your units at what they cost you (FRV-134)
--- Rule: units of a pick's item you hold count at what you paid for them (FM.PaidBasis: the craft log's basis, your
--- purchases), the units without one at what one more costs the pick now; Expected counts their margin. A pick whose
--- list price is under the Sell at least of the units you hold (what you paid, one lost 8h deposit, the cut) says why.
+-- Rule: units of a pick's item you hold that cost gold count at what they cost (FM.PaidBasis: your pool of the item),
+-- the rest (looted ones too, FRV-395) at what one more costs the pick now; Expected counts their margin. A pick whose
+-- list price is under the Sell at least of the units you hold (the item tooltip's floor: what the units that cost gold
+-- cost, or what a vendor pays, after the cut; no deposit since FRV-396) says why.
 
 H.test("held: units you hold count at what you paid, the tooltip says so", function()
     local function Run(paid)
@@ -3237,6 +3238,20 @@ H.test("held: units you hold count at what you paid, the tooltip says so", funct
     for _, l in ipairs(part.reasons) do if l[1] == "l" and l[2] == "Your 5 held" then line = l[3] end end
     H.eq(line, "+" .. Mo(FM, 8700) .. "|cFF9D9D9D  per item against " .. Mo(FM, 800) .. ": you paid for 2, one more now for 3|r",
         "a partial basis")
+end)
+
+-- The acceptance case of FRV-395: 9 bought for 3g 1s 95c and 2 looted; the looted ones count at what one more costs now
+-- (10s), never at an AH price of the moment they came: (30195 + 2 x 10s) / 11
+H.test("held: a pool of bought and looted units counts the looted ones at what one more costs now", function()
+    local FM, env = Setup({ ["160"] = 27 })
+    Hold(FM, "160", 11)
+    FM.PaidBasis = function(_, n) return 9 * n / 11, 30195 * n / 11, 2 * n / 11 end
+    local pick = Compute(FM, env, { crafts = { Craft("160", 400) } })["160"]
+    local line
+    for _, l in ipairs(pick.reasons) do if l[1] == "l" and l[2] == "Your 11 held" then line = l[3] end end
+    local heldUnit = (30195 + 2 * 1000) / 11
+    H.eq(line, "+" .. Mo(FM, 9500 - heldUnit) .. "|cFF9D9D9D  per item against " .. Mo(FM, heldUnit)
+        .. ": you paid for 9, one more now for 2|r", "the held units' line")
 end)
 
 -- Rule: a pick whose Expected falls to 0 or below only through the units you hold at what you paid says so, not that
@@ -3274,24 +3289,33 @@ H.test("held: a Stock pick earns at least your Profit against what you paid, a l
     FM.PaidBasis = function(_, n) return n, n * 9800 end
     FM.Deposit = function(_, n) return 10 * (n or 1) end
     local pick = Compute(FM, env, { crafts = { Craft("162", 400) } })["162"]
-    H.eq(Reason(pick, string.format("List at %s is under %s, the Sell at least of your 5 on the item tooltip (what you "
-        .. "paid and one lost 8h deposit, after the cut): each one sells at a loss of %s; the pick is chosen for its new "
-        .. "units, Expected counts that loss.", Mo(FM, 10000), Mo(FM, math.ceil((9800 * 5 + 50) / (5 * 0.95))), Mo(FM, 300)))
-        ~= nil, true, "the note")
-    -- what you paid is known for 2 of the 5 (the others at 10s, one more now): the item tooltip's own Sell at least
-    -- (FM.CostInfo: 2 at what you paid, 3 at today's AH price) is the line, 1g 0s 50c, over the 1g list price
+    H.eq(Reason(pick, string.format("List at %s is under %s, the Sell at least of your 5 on the item tooltip (what they "
+        .. "cost you, after the cut): each one sells at a loss of %s; the pick is chosen for its new units, Expected counts "
+        .. "that loss.", Mo(FM, 10000), Mo(FM, math.ceil(9800 / 0.95)), Mo(FM, 300)))
+        ~= nil, true, "the note: 98s / 0.95, no deposit in it")
+    -- 2 of the 5 cost gold (the others looted, at 10s, one more now): the item tooltip's own floor is the line, what the
+    -- 2 cost after the cut, 1g 3s 16c, over the 1g list price
     FM, env = Setup({ ["163"] = 27 })
     Hold(FM, "163", 5)
-    FM.PaidBasis = function() return 2, 2 * 9800 end
-    FM.CostInfo = function() return { owned = true, n = 5, basisN = 2, min8 = 10050 } end
+    FM.PaidBasis = function() return 2, 2 * 9800, 3 end
+    FM.CostInfo = function() return { owned = true, n = 5, goldN = 2, floor = 9800 / 0.95, floorKind = "cost" } end
     pick = Compute(FM, env, { crafts = { Craft("163", 400) } })["163"]
     local heldUnit = (2 * 9800 + 3 * 1000) / 5
-    H.eq(Reason(pick, string.format("List at %s is under %s, the Sell at least of your 5 on the item tooltip (what you "
-        .. "paid for 2, today's AH price for 3 and one lost 8h deposit, after the cut): each one that sells still earns %s, "
-        .. "Expected counts the deposits of those that do not.", Mo(FM, 10000), Mo(FM, 10050), Mo(FM, 10000 * 0.95 - heldUnit)))
+    H.eq(Reason(pick, string.format("List at %s is under %s, the Sell at least of your 5 on the item tooltip (what the 2 "
+        .. "of them that cost gold cost you, after the cut): each one that sells still earns %s, Expected counts the "
+        .. "deposits of those that do not.", Mo(FM, 10000), Mo(FM, math.ceil(9800 / 0.95)), Mo(FM, 10000 * 0.95 - heldUnit)))
         ~= nil, true, "a partial basis: the tooltip's number")
+    -- a vendor pays more than the units cost: its floor is the line
+    FM.PaidBasis = function() return 2, 2 * 5000, 3 end
+    FM.CostInfo = function() return { owned = true, n = 5, goldN = 2, floor = 10500, floorKind = "vendor" } end
+    pick = Compute(FM, env, { crafts = { Craft("163", 400) } })["163"]
+    heldUnit = (2 * 5000 + 3 * 1000) / 5
+    H.eq(Reason(pick, string.format("List at %s is under %s, the Sell at least of your 5 on the item tooltip (what a "
+        .. "vendor pays, after the cut): each one that sells still earns %s, Expected counts the deposits of those that do "
+        .. "not.", Mo(FM, 10000), Mo(FM, 10500), Mo(FM, 10000 * 0.95 - heldUnit)))
+        ~= nil, true, "the vendor's floor")
     -- the tooltip's line is under the list price: no note
-    FM.CostInfo = function() return { owned = true, n = 5, basisN = 2, min8 = 9990 } end
+    FM.CostInfo = function() return { owned = true, n = 5, goldN = 2, floor = 9990, floorKind = "cost" } end
     pick = Compute(FM, env, { crafts = { Craft("163", 400) } })["163"]
     for _, r in ipairs(pick.reasons) do
         H.eq(r[1] == "n" and r[2]:find("^List at ") ~= nil, false, "no note: " .. tostring(r[2]))
