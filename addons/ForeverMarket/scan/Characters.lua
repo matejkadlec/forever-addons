@@ -249,7 +249,7 @@ FM.On("BANK_TABS_CHANGED", SaveAccountBankSoon)
 -- AH to an alt is no loss (FRV-37). SendMail's recipient is matched by key or full name; the attachments are read
 -- right after the call (they stay in the send slots until the server answers) and logged once MAIL_SEND_SUCCESS
 -- confirms that mail. Verified against the source only (docs/forever-api-notes.md, Mail): every call is guarded.
--- What the items cost goes with them (1.107, FRV-398): the confirmed mail's items go to FM.PoolSent (trade/Pool.lua),
+-- What the items cost goes with them (1.108, FRV-398): the confirmed mail's items go to FM.PoolSent (trade/Pool.lua),
 -- unless the mail is cash on delivery (GetSendMailCOD, read right after the call like the send slots)
 local pendingMail -- { to = key, items = "id:count,...", counts = { [id] = units }, cod } of the mail the server has
                   -- not confirmed yet

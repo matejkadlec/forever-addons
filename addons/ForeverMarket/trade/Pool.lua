@@ -33,7 +33,7 @@ local _, FM = ...
 --   * Units go out (used in a craft, sold, vendored, destroyed, mailed, posted): the count falls, the average stays,
 --     and every origin gives its share. Units mailed to another character of yours give their share to it: they
 --     wait in its book (FM.PoolSent, from scan/Characters.lua when the server confirms the mail)
---   * Arrival by the mailbox reading (FRV-397): until 1.106 a waiting purchase arrived only with a rise seen at the
+--   * Arrival by the mailbox reading (FRV-397): until 1.107 a waiting purchase arrived only with a rise seen at the
 --     mailbox, so units that arrived while others left between two looks (a craft running, a post) never did; their
 --     line waited a month and priced the next purchase's units. Now the last complete reading (R.mailbox and
 --     R.mailboxFull, scan/Worth.lua: the inbox showed every mail) decides: of an item's waiting lines as old as it
@@ -56,7 +56,7 @@ local _, FM = ...
 --           l looted or the like (always at cost 0), o from earlier (only pools saved before 1.105 hold it: the start,
 --           returns from the AH and purchases older than a week were "older" then; nothing new enters as o)
 --   wait  = { "t,key,units,copper,kind", ... }  purchases whose units have not arrived (c commodity, w won auction),
---           and "t,key,units,copper,m,kind:t:units:cost;..." units another character of yours mailed (1.107,
+--           and "t,key,units,copper,m,kind:t:units:cost;..." units another character of yours mailed (1.108,
 --           FRV-398: t = when the server confirmed the mail, copper = what they cost, then the parts they left with);
 --           30 days (a mail's life), 300 lines at most
 --   out   = { [key] = "units|cost|t|kind:t:units:cost;..." }  units posted on the AH with what they left with, and the
@@ -409,7 +409,7 @@ end
 
 -- The character's last mailbox reading when it showed every mail (FRV-397, scan/Worth.lua: R.mailbox and
 -- R.mailboxFull): { t = its second, held = { [key] = units in the mail } }, nil without one (no reading yet, more mail
--- on the server than the inbox showed, or the reading of a build before 1.107, which saved no second)
+-- on the server than the inbox showed, or the reading of a build before 1.108, which saved no second)
 local function FullReading(r, char)
     local t = type(r.mailboxFull) == "table" and r.mailboxFull[char]
     local text = type(r.mailbox) == "table" and r.mailbox[char]

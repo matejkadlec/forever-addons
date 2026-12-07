@@ -31,7 +31,7 @@ local _, FM = ...
 --   last readings, for /fm held
 -- R.bank[char]    = "t|id:all:free,..."     your bank as last seen
 -- R.mailbox[char] = "t|money|id:count,..."  your mailbox as last seen
--- R.mailboxFull[char] = the second of that reading when it showed every mail (1.107, FRV-397: the inbox showed all
+-- R.mailboxFull[char] = the second of that reading when it showed every mail (1.108, FRV-397: the inbox showed all
 --   the server holds, read after a MAIL_INBOX_UPDATE while the mailbox was open); nil when it did not. The item cost
 --   pool reads it (trade/Pool.lua): only a complete reading tells that a purchase's units have left the mail
 -- R.sent[char]    = { "t|id:count,...", ... }  mail from your other characters on its way to char (scan/Characters.lua)

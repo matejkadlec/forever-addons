@@ -274,7 +274,7 @@ end)
 ---------------------------------------------------------------- arrival by the mailbox reading (FRV-397)
 
 -- The acceptance case, the maintainer's Heavy Leather of 2026-12-06 and 12-07 (FRV-392): 368 bought in three lots
--- and taken out of the mail while a craft used 11 of them before the look. Until 1.106 the 11 kept waiting, and the
+-- and taken out of the mail while a craft used 11 of them before the look. Until 1.107 the 11 kept waiting, and the
 -- next day's 120 at 4s 20c were booked as 11 at the old prices and 109 at 4s 20c, with 11 of them waiting again
 H.test("pool: units used before the look end their purchase's line; the next purchase is booked at its own price", function()
     local FM, env, state, r, Look = Started()
@@ -340,7 +340,7 @@ H.test("pool: away from the mailbox a rise takes what the reading says left the 
     state.units[PEARL] = 20 -- the look comes later, away from the mailbox
     Look()
     H.eq(Pool(FM, PEARL), "20 at 200", "bought, at the 2s they cost")
-    -- more mail on the server than the inbox showed: the reading tells nothing, the rule before 1.107 stands
+    -- more mail on the server than the inbox showed: the reading tells nothing, the rule before 1.108 stands
     FM.LogPurchase(LEATHER, 10, 10 * 200)
     env.clock = NOW + 300
     Reading(FM, r, NOW + 300, {}, "Ada", true)
