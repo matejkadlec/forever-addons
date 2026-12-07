@@ -819,6 +819,42 @@ H.test("a selected run never moves over to an unselected twin above it once thei
         H.eq(step.index, 2, "the next take is from P")
     end)
 
+H.test("a run's emptied mail leaves the inbox: the entries below it move up one and stay off the unselected twin "
+    .. "(FRV-363)", function()
+    local function Won(index)
+        return Selectable(index, { subject = "Auction won: Linen Cloth", items = { { 1, 2589, 20 } }, days = 29.9 })
+    end
+    -- X (money only, selected) above T1 (selected) and T2 (not selected, identical to T1 down to its days left)
+    local x = Selectable(1, { subject = "Gold", money = 500 })
+    local before = Snapshot({ x, Won(2), Won(3) })
+    local selection = { ns.Identity(before.mails[1]), ns.Identity(before.mails[2]) }
+    ns.PruneSelection(selection, before.mails)
+    local xEntry, t1Entry = selection[1], selection[2]
+    H.eq(t1Entry.index, 2, "T1's entry at 2")
+    -- X's money taken: the server removed X, so T1 and T2 moved up one
+    local after = Snapshot({ Won(1), Won(2) })
+    H.eq(ns.FollowSelected(selection, xEntry, after.mails, { kind = "money", index = 1, shown = 3 }, after.shown),
+        false, "X left the selection")
+    H.eq(t1Entry.index, 1, "T1's entry moved up with its mail")
+    ns.PruneSelection(selection, after.mails)
+    H.eq(after.mails[1].selected, t1Entry, "the entry stays on T1")
+    H.eq(after.mails[2].selected, nil, "T2 stays unselected")
+    H.eq(ns.NextStep(after, "selected", ns.NewRun("selected"), 10, 0).index, 1, "the next take is from T1")
+    -- the taken mail still at its index (another mail left, or the count is unknown): nothing moves
+    local y = Selectable(1, { subject = "Gold", money = 500, items = { { 1, 2589 } } })
+    local z = Selectable(3, { subject = "Z", money = 100 })
+    selection = { ns.Identity(y), ns.Identity(z) }
+    y.money = 0
+    H.eq(ns.FollowSelected(selection, selection[1], { y, z }, { kind = "money", index = 1, shown = 3 }, 2), true,
+        "the mail stayed")
+    H.eq(selection[2].index, 3, "the entry below kept its index")
+    -- without the count of mails shown now nothing moves: Y's last item taken and Y gone, Z one up
+    local zUp = Selectable(1, { subject = "Z", money = 100 })
+    H.eq(ns.FollowSelected(selection, selection[1], { zUp }, { kind = "item", index = 1, slot = 1, shown = 2 }), false,
+        "Y left the selection")
+    H.eq(selection[1].index, 3, "Z's entry kept its index")
+end)
+
 H.test("a list in transit: no mail shown while the server holds some", function()
     H.eq(ns.InTransit(Snapshot({}, 30)), true, "in transit")
     H.eq(ns.InTransit(Snapshot({}, 0)), false, "an empty mailbox")

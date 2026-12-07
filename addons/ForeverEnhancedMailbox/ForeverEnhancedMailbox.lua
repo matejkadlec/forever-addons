@@ -414,8 +414,9 @@ local function RoomAtLimit(current, snapshot, free)
     return ns.StackRoom(InboxItemIDs(snapshot))
 end
 
--- A selected run: its entries follow the mail of a take that worked (Core.lua: ns.FollowSelected), and the snapshot's
--- mails are matched to the selection (mail.selected) before the next step is chosen from them
+-- A selected run: its entries follow the mail of a take that worked (Core.lua: ns.FollowSelected, which also moves
+-- the other entries' indexes up when the take's mail left), and the snapshot's mails are matched to the selection
+-- (mail.selected) before the next step is chosen from them
 local function FollowSelection(current, snapshot, last, outcome)
     if current.mode ~= "selected" then
         return
@@ -429,7 +430,7 @@ local function FollowSelection(current, snapshot, last, outcome)
         return
     end
     if last and outcome == "success" and last.entry then
-        ns.FollowSelected(selection, last.entry, snapshot.mails, last)
+        ns.FollowSelected(selection, last.entry, snapshot.mails, last, snapshot.shown)
     end
     ns.PruneSelection(selection, snapshot.mails)
 end
