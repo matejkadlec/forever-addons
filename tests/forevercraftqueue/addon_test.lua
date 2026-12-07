@@ -351,7 +351,7 @@ H.test("Add to Queue sets a queued recipe to the box's number, and Add All to Qu
     H.eq(#Printed(env, "Craft queue updated: |cFFFF8000Dusky Boots x13 (was x23)"), 1, "chat says it was set")
     env.countBox = 40
     env.ForeverCraftQueueAddButton.scripts.OnClick()
-    H.eq(Rows(ns), "Dusky Boots x40", "a number above what the bags allow is queued as Create would try it")
+    H.eq(Rows(ns), "Dusky Boots x40", "queued as the box says, no cap of our own (Blizzard clamps the box)")
     env.ForeverCraftQueueAddAllButton.scripts.OnClick()
     H.eq(Rows(ns), "Dusky Boots x23", "Add All to Queue sets it to Create All's count")
 end)

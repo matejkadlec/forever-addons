@@ -4,7 +4,7 @@ local L = ns.L
 
 -- "Add All to Queue", "Open Queue" and "Add to Queue" on the profession window's crafting page (Blizzard_Professions,
 -- loaded on demand), in two rows above Create All, the counterparts of Blizzard's Create All and Create (FRV-384):
---   row 1:  [Add All to Queue] [Open Queue]
+--   row 1:  [Add All to Queue]                [Open Queue]   (Open Queue above Track Recipe, FRV-393)
 --   row 2:  [Add to Queue]                   [ ] Track Recipe   (level with Blizzard's checkbox)
 --   Blizzard's row: [Create All [23]] < 13 > [Create]
 -- Add All to Queue queues the selected recipe with the count Create All shows (the page's own GetCraftableCount: what
@@ -12,8 +12,9 @@ local L = ns.L
 -- a queued recipe to their count. Open Queue shows the queue panel. All three use Create All's own template (the
 -- page's GetButtonTemplate: Camelot's red button with the golden border and font) and height; the two add buttons
 -- start at Create All's left edge with one width (Create All's, wider only when a text needs it), Open Queue is as
--- wide as its text, and row 1 keeps the gap above row 2 that row 2 keeps above Create All. The page is only read and
--- hooked with hooksecurefunc / HookScript; nothing is written onto Blizzard's frames.
+-- wide as its text and ends where the Track Recipe label ends, and row 1 keeps the gap above row 2 that row 2 keeps
+-- above Create All. The page is only read and hooked with hooksecurefunc / HookScript; nothing is written onto
+-- Blizzard's frames.
 
 local ipairs = ipairs
 local pcall = pcall
@@ -28,8 +29,8 @@ if RED_FONT_COLOR and RED_FONT_COLOR.GetRGB then
     RED_R, RED_G, RED_B = RED_FONT_COLOR:GetRGB()
 end
 
--- Room between Add All to Queue and Open Queue, and between the rows when there is no Track Recipe checkbox to
--- level row 2 with (or before the gap could be measured)
+-- Room between the rows when there is no Track Recipe checkbox to level row 2 with (or before the gap could be
+-- measured), and between Add All to Queue and Open Queue when there is no Track Recipe label to end Open Queue at
 local BUTTON_GAP = 4
 -- The red button's height when Create All has none to read (SharedButtonSmallTemplate)
 local BUTTON_HEIGHT = 28
@@ -343,15 +344,26 @@ function ns.HookProfessions()
     addButton:SetHeight(buttonHeight)
     addButton:SetFrameLevel(level)
 
-    -- Row 1: Add All to Queue above Add to Queue (PlaceTopRow anchors it), Open Queue right of it
+    -- Row 1: Add All to Queue above Add to Queue (PlaceTopRow anchors it), Open Queue at the row's right side
     allButton = CreatePageButton(page, "ForeverCraftQueueAddAllButton", L.ADD_ALL_TO_QUEUE, OnAllClick,
         ShowAllTooltip)
     allButton:SetHeight(buttonHeight)
     allButton:SetFrameLevel(level)
     PlaceTopRow()
 
+    -- Open Queue at the right side of row 1, above Track Recipe (FRV-393): an invisible frame of our own from Add All
+    -- to Queue's top left corner to the checkbox label's bottom right corner carries it, its top is row 1's top and its
+    -- right edge the label's end. Without the label Open Queue sits right of Add All to Queue.
     openButton = CreatePageButton(page, "ForeverCraftQueueOpenButton", L.OPEN_QUEUE, OnOpenClick, ShowOpenTooltip)
-    openButton:SetPoint("LEFT", allButton, "RIGHT", BUTTON_GAP, 0)
+    local label = type(track) == "table" and track.Text
+    if type(label) == "table" then
+        local corner = CreateFrame("Frame", nil, page)
+        corner:SetPoint("TOPLEFT", allButton, "TOPLEFT")
+        corner:SetPoint("BOTTOMRIGHT", label, "BOTTOMRIGHT")
+        openButton:SetPoint("TOPRIGHT", corner, "TOPRIGHT")
+    else
+        openButton:SetPoint("LEFT", allButton, "RIGHT", BUTTON_GAP, 0)
+    end
     openButton:SetSize(TextWidth(openButton), buttonHeight)
     openButton:SetFrameLevel(level)
 
