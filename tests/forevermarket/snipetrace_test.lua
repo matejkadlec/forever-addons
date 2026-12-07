@@ -626,3 +626,17 @@ H.test("snipe trace: purchases by hand within the plan shown come off the traced
     FM.SnipeFollowPlan({ { key = BELT, buys = { { key = leather, ah = 30, top = 275 } } } }, 1000, true)
     H.same(State(FM, LEATHER), { 4, 11, 7 }, "at most the 7 it had left after the sniper's 4")
 end)
+
+H.test("snipe trace: a frozen pick in a new plan follows with what it still buys, never its plan's units (FRV-404)", function()
+    local FM, env, ah = Load()
+    local leather = tostring(LEATHER)
+    Send(FM, BELT, 1000, { { key = leather, price = 275, units = 60 } })
+    H.eq(Trace(FM, LEATHER), BELT .. "=60@1000", "sent with 60")
+    -- frozen; 20 bought by hand since its plan: it still buys 40 (FM.PickBuysLeft), while its plan says 60
+    FM.PickBuysLeft = function(p) return { { key = leather, ah = 40, top = 275 } } end
+    FM.SnipeFollowPlan({ { key = BELT, frozen = true, buys = { { key = leather, ah = 60, top = 275 } } } }, 2000)
+    H.eq(Trace(FM, LEATHER), BELT .. "=40@2000", "the 40 it still buys, not its plan's 60")
+    -- a pick that is not frozen follows its plan's units as before
+    FM.SnipeFollowPlan({ { key = BELT, buys = { { key = leather, ah = 30, top = 275 } } } }, 3000)
+    H.eq(Trace(FM, LEATHER), BELT .. "=30@3000", "the new plan's 30")
+end)

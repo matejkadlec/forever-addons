@@ -225,6 +225,13 @@ end
 -- the data its plan handed over
 local function PickTooltip(pick)
     Note((KIND_LABEL[PickKind(pick)] or pick.kind) .. GREY .. string_format("  pick #%d", pick.rank or 0) .. "|r", WHITE)
+    -- a frozen plan (FRV-404): it stays as you froze it; what the AH can no longer give it in red
+    if pick.frozen then
+        Note("Frozen: this plan no longer updates", FM.COLOR.BLUE)
+        Note((type(pick.frozenAt) == "number" and ("Frozen " .. date("%d %b, %H:%M", pick.frozenAt) .. ". ") or "")
+            .. "Right-click > Unfreeze plan to plan it again.")
+        for _, line in ipairs(FM.FrozenShortText and FM.FrozenShortText(pick, true) or {}) do Note(line, RED) end
+    end
     for _, r in ipairs(pick.reasons or {}) do
         if r[1] == "h" then
             Header(r[2])
@@ -781,4 +788,5 @@ end
 -- Handed on to the files after this one
 T.HEAD, T.HINT_R, T.HINT_G, T.HINT_B, T.RowSource = HEAD, HINT_R, HINT_G, HINT_B, RowSource
 T.SnipeTargets, T.SnipeLabel, T.NothingLeft, T.SnipeRow = SnipeTargets, SnipeLabel, NothingLeft, SnipeRow
+T.SnipedForPlan = SnipedForPlan
 T.ShowRowTooltip, T.RowLines, T.RowId = ShowRowTooltip, RowLines, RowId

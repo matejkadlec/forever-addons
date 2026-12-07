@@ -12,7 +12,7 @@ local table_sort = table.sort
 local INFO_COLOR, ItemLink, Name = T.INFO_COLOR, T.ItemLink, T.Name
 local Settings, CurrentTab = T.Settings, T.CurrentTab
 local RowSource, SnipeTargets, SnipeLabel, NothingLeft = T.RowSource, T.SnipeTargets, T.SnipeLabel, T.NothingLeft
-local SnipeRow, RowLines, RowId = T.SnipeRow, T.RowLines, T.RowId
+local SnipeRow, RowLines, RowId, SnipedForPlan = T.SnipeRow, T.RowLines, T.RowId, T.SnipedForPlan
 
 ---------------------------------------------------------------- actions
 
@@ -89,9 +89,8 @@ end
 
 local GREEN, BLUE = FM.COLOR.GREEN, FM.COLOR.BLUE
 
--- A menu entry greyed out with a tooltip that says why
-local function Disable(entry, title, text)
-    if entry.SetEnabled then entry:SetEnabled(false) end
+-- A menu entry's tooltip: its title and one line
+local function Tip(entry, title, text)
     if entry.SetTooltip and title then
         entry:SetTooltip(function(tooltip)
             GameTooltip_SetTitle(tooltip, title)
@@ -100,19 +99,33 @@ local function Disable(entry, title, text)
     end
 end
 
+-- A menu entry greyed out with a tooltip that says why
+local function Disable(entry, title, text)
+    if entry.SetEnabled then entry:SetEnabled(false) end
+    Tip(entry, title, text)
+end
+
+-- An entry of a pick whose plan is frozen (FRV-404): it waits until you unfreeze it
+local function FrozenOff(entry)
+    Disable(entry, "Unfreeze the plan first", "Its plan is frozen: right-click > Unfreeze plan, then this works again.")
+end
+
 -- Right-click menu of a row (FRV-383), in groups with a divider between them (a group without an entry leaves none):
 --   * at the top the entries of the row's context: Buy this listing (an Upgrades row at the AH, FRV-204), Show this pick
 --     again (the Ignored list's flip pick you hid, FRV-218)
 --   * outside Picks: "Add item to Picks..." in green (Craft, Learn, Flip, an Items row with a craft or flip use; greyed
 --     for an item you ignore, FRV-381) and "Snipe materials..." ("Snipe this item..." on a Flip row, FRV-382): their
---     dialogs (ui/AddPick.lua); on Picks "Add plan to sniper" in green (every AH purchase of its plan, as Shift+click;
---     greyed with why when nothing is left to buy or it is sold per auction). Then "Snipe at <price>" for an item with a
---     Drops to watch (FRV-149) and the price watch (FRV-145)
+--     dialogs (ui/AddPick.lua); on Picks first "Freeze plan" or, on a frozen pick, "Unfreeze plan" (FRV-404; greyed
+--     on a pick out of scope), then "Add plan to sniper" (every AH purchase of its plan, as Shift+click; always
+--     that label in white, FRV-405, greyed with a tooltip that says why when the click would add nothing: the sniper is
+--     off, nothing is left to buy, it is sold per auction, the plan buys nothing at the AH, or it is in the sniper
+--     already). Then "Snipe at <price>" for an item with a Drops to watch (FRV-149) and the price watch (FRV-145)
 --   * Favorize or Unfavorize, Ignore or Stop ignoring
 --   * Track <NPC> (the NPC's name in light blue, its tooltip whether it teaches the recipe or sells the item; only where
 --     there is one, disabled without TomTom; a recipe only on the AH says so instead), on Picks Edit pick... (a pick you
 --     added), Remove from Picks (a pick whose amount you set, FRV-188), Hide this pick (a flip, FRV-193) and Reset amount
---     (FRV-194), last Show price history (FRV-76's price graph, FRV-52's history)
+--     (FRV-194; these four greyed on a frozen pick until you unfreeze it, FRV-404), last Show price history (FRV-76's
+--     price graph, FRV-52's history)
 -- A set bundle has its own menu (ShowBundleMenu)
 local function ShowRowMenu(button, row)
     if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
@@ -150,22 +163,63 @@ local function ShowRowMenu(button, row)
         end
         Group()
         -- Picks and the sniper
+        -- "Freeze plan" (FRV-404): the pick stays exactly as shown while the others keep updating; on a frozen pick
+        -- "Unfreeze plan" gives it back to the plan
+        if pick and FM.FreezePick then
+            if pick.frozen then
+                Tip(Add("Unfreeze plan", function()
+                    local ok, why = FM.UnfreezePick(pick.key)
+                    if not ok then FM.PrintError("Failed to unfreeze the plan of " .. Name(pick.key) .. ": " .. tostring(why) .. ".") end
+                end), "Unfreeze plan", "The pick updates with the plan again (Auto-refresh, Refresh).")
+            else
+                local freeze = Add("Freeze plan", function()
+                    local ok, why = FM.FreezePick(pick.key)
+                    if not ok then FM.PrintError("Failed to freeze the plan of " .. Name(pick.key) .. ": " .. tostring(why) .. ".") end
+                end)
+                if pick.extra then
+                    Disable(freeze, "Only a pick in the plan can be frozen", "This pick is out of scope: it is not part of the plan.")
+                else
+                    Tip(freeze, "Freeze plan", "Keeps this pick exactly as shown: its amount, Invest, Expected and steps. "
+                        .. "The other picks keep updating; it still counts in the budget.")
+                end
+            end
+        end
         if pick and FM.SnipeFromTable then
-            if targets then
-                Add(GREEN .. "Add plan to sniper|r", function() SnipeRow(targets, of, "add", trace) end)
+            -- always this one label, white (FRV-405); greyed with a tooltip that says why whenever the click would add
+            -- nothing
+            local snipe = Add("Add plan to sniper", function()
+                if targets then SnipeRow(targets, of, "add", trace) end
+            end)
+            local sniped, repriced
+            if targets then sniped, repriced = SnipedForPlan(targets, trace) end
+            if FM.SniperEnabled and not FM.SniperEnabled() then
+                -- the sniper is off (FRV-253): it would refuse the plan
+                Disable(snipe, "The sniper is disabled", "Turn it on in the settings: /fm options.")
             elseif status == "bought" then
                 -- every AH purchase bought since the plan (FRV-185): nothing to send
-                Disable(Add("Add plan to sniper: nothing left to buy", function() end), "Nothing left to buy",
-                    "Its plan's AH purchases were all bought since the plan.")
+                Disable(snipe, "Nothing left to buy", "Its plan's AH purchases were all bought since the plan.")
             elseif status == "auction" then
                 -- all it buys at the AH is sold per auction (FRV-192): the sniper would refuse it
-                Disable(Add("Add plan to sniper: sold per auction", function() end), "Sold per auction",
-                    "Only stackable items (commodities) can be sniped. This one is sold per auction.")
+                Disable(snipe, "Sold per auction", "Only stackable items (commodities) can be sniped. This one is sold per auction.")
+            elseif not targets then
+                -- its plan buys nothing at the AH (vendor materials, your bags): nothing to send
+                Disable(snipe, "Nothing to buy at the AH", "Its plan buys nothing at the AH: what it needs comes from a vendor or your bags.")
+            elseif sniped and not repriced then
+                -- every purchase is sniped for this pick of this plan already (FRV-143): the click adds nothing; with
+                -- other prices the click sets this plan's, so it stays
+                Disable(snipe, "Already added to the sniper",
+                    "Every AH purchase of this plan is in the sniper already. Shift+right-click the row to start its counts again.")
             end
         elseif from then
-            local addPick = Add(FM.IsExcluded(key) and "Add item to Picks..." or (GREEN .. "Add item to Picks...|r"),
+            local frozen = FM.FrozenPickEntry and FM.FrozenPickEntry(key)
+            local addPick = Add((FM.IsExcluded(key) or frozen) and "Add item to Picks..." or (GREEN .. "Add item to Picks...|r"),
                 function() FM.AddPickOpen(key, from, "pick") end)
-            if FM.IsExcluded(key) then Disable(addPick, "ignored: Items > Ignored") end
+            if FM.IsExcluded(key) then
+                Disable(addPick, "ignored: Items > Ignored")
+            elseif frozen then
+                -- its plan is frozen on Picks (FRV-404): it stays as it is until you unfreeze it
+                Disable(addPick, "Its plan is frozen on Picks", "Unfreeze it there first: right-click its row > Unfreeze plan.")
+            end
             local flip = from == "flip" or from == "vendor"
             local snipe = Add(flip and "Snipe this item..." or "Snipe materials...", function() FM.AddPickOpen(key, from, "snipe") end)
             if from == "vendor" then
@@ -242,20 +296,22 @@ local function ShowRowMenu(button, row)
         -- a pick you added with "Add item to Picks..." (FRV-381): its dialog with its number and max prices
         local entry = pick and FM.SetPickEntry and FM.SetPickEntry(pick.key) or nil
         if pick and pick.amountSet and entry and entry.added and FM.AddPickOpen then
-            Add("Edit pick...", function() FM.AddPickOpen(pick.key, entry.from or pick.from, "pick") end)
+            local edit = Add("Edit pick...", function() FM.AddPickOpen(pick.key, entry.from or pick.from, "pick") end)
+            if pick.frozen then FrozenOff(edit) end
         end
         -- a pick whose amount you set (FRV-188): out of the plan shown and the rest planned again; a later plan may
         -- choose it again by itself (Ignore keeps it out)
         if pick and pick.amountSet and FM.RemoveSetPick then
-            Add("Remove from Picks", function()
+            local remove = Add("Remove from Picks", function()
                 local ok, removeWhy = FM.RemoveSetPick(pick.key)
                 if not ok then FM.PrintError("Failed to remove " .. Name(pick.key) .. " from Picks: " .. tostring(removeWhy) .. ".") end
             end)
+            if pick.frozen then FrozenOff(remove) end
         end
         -- an AH flip pick (FRV-193), for a flip someone else bought first; it hides this flip only (trade/Picks.lua
         -- FM.HideFlipPick), the item is not ignored
         if pick and pick.kind == "flip" and FM.HideFlipPick then
-            Add("Hide this pick", function()
+            local hide = Add("Hide this pick", function()
                 local ok, hideWhy = FM.HideFlipPick(pick)
                 if not ok then
                     FM.PrintError("Failed to hide the pick of " .. Name(pick.key) .. ": " .. tostring(hideWhy) .. ".")
@@ -266,6 +322,7 @@ local function ShowRowMenu(button, row)
                 FM.PlanPicks() -- its gold goes to the next pick, as after Ignore
                 FM.RefreshTable()
             end)
+            if pick.frozen then FrozenOff(hide) end
         end
         -- a pick whose amount can be set (FRV-194): the plan's number back, as emptying the Amount input and pressing
         -- Enter does
@@ -274,7 +331,11 @@ local function ShowRowMenu(button, row)
                 local ok, resetWhy = FM.SetPickAmount(pick.key, nil)
                 if not ok then FM.PrintError("Failed to reset the amount of " .. Name(pick.key) .. ": " .. tostring(resetWhy) .. ".") end
             end)
-            if not pick.amountSet then Disable(reset, "It has the plan's number already") end
+            if pick.frozen then
+                FrozenOff(reset)
+            elseif not pick.amountSet then
+                Disable(reset, "It has the plan's number already")
+            end
         end
         if FM.ShowPriceGraph then
             Add("Show price history", function() FM.ShowPriceGraph(key) end)

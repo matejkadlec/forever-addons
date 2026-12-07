@@ -289,11 +289,13 @@ local function MarketRow(p)
 end
 
 -- A pick's status as of now (FRV-188, the column after Expected): FM.PickStatus (trade/Picks.lua) with the price of its
--- item in the pass shown when that pass is newer than the plan (a plan held with Auto-refresh off after a scan)
+-- item in the pass shown when that pass is newer than the plan (a plan held with Auto-refresh off after a scan; a frozen
+-- plan, FRV-404, after a scan newer than the one it was frozen with)
 function FM.TablePickStatus(p)
     local trade = FM.trade
     if not (FM.PickStatus and type(p) == "table") then return nil end
-    local newer = trade and trade.t and trade.pickT and trade.t ~= trade.pickT
+    local planT = p.frozen and p.frozenT or (trade and trade.pickT)
+    local newer = trade and trade.t and planT and trade.t ~= planT
     local row = newer and MarketRow(p) or nil
     return FM.PickStatus(p, row and row ~= p and row.sell or nil, trade and trade.pickProfit)
 end
@@ -317,7 +319,7 @@ local PICK_COLUMNS = {
     -- the pick's status (FRV-188): no header label, an icon (b.status, placed by LayoutColumns) right of Expected's
     -- numbers, which stay where they are; its 18 px came from On AH, C/8h and C/24h
     { title = "", tipTitle = "Status", status = true, width = 18, text = function() return "" end,
-        tip = "A warning sign: a unit of the pick earns less than your minimum profit (the Profit of the budget row). A red cross: the pick loses money as of now (its Expected under 0). Empty: it earns what it should. A number you set in Amount can do either, and so can a plan held with Auto-refresh off once a scan moved the price. Hover the icon for its words.",
+        tip = "A warning sign: a unit of the pick earns less than your minimum profit (the Profit of the budget row). A red cross: the pick loses money as of now (its Expected under 0). Empty: it earns what it should. A number you set in Amount can do either, and so can a plan held with Auto-refresh off or a frozen plan once a scan moved the price. Hover the icon for its words.",
         sort = function(p)
             local kind = FM.TablePickStatus(p)
             return kind == "loss" and 2 or (kind == "warn" and 1 or 0)

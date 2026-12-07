@@ -4,9 +4,9 @@
 --     offered, in the row menu, the row tooltip's hints, Shift+click or Shift+right-click
 --   * an item whose kind is not known yet ("unknown", the client is still loading it) stays offered: the sniper refuses
 --     it safely
---   * a row with nothing left to snipe because of that: the menu shows a disabled "Add plan to sniper: sold per auction"
---     (a pick's entry since FRV-383, "Snipe: sold per auction" before) with a tooltip, the hint says it cannot add the
---     plan to the sniper, the clicks print one line and send nothing
+--   * a row with nothing left to snipe because of that: the menu shows "Add plan to sniper" disabled (a pick's entry
+--     since FRV-383, always that label since FRV-405) with the tooltip "Sold per auction", the hint says it cannot add
+--     the plan to the sniper, the clicks print one line and send nothing
 --   * a pick with both kinds sends its stackable ones only, and its label counts only those
 local H = require("harness")
 
@@ -118,14 +118,20 @@ H.test("snipe offer: a pick whose stackable purchases are bought and whose gear 
     H.eq(select(4, FM.TableSnipeTargets(pick)), "bought", "everything bought: \"bought\" as before")
 end)
 
-H.test("snipe offer: the row menu shows a disabled \"Add plan to sniper: sold per auction\" with a tooltip", function()
+H.test("snipe offer: the row menu shows \"Add plan to sniper\" disabled with the tooltip \"Sold per auction\"", function()
     local FM, env = Load({ ["105"] = "item" })
     local labels, entry = MenuOf(FM, env, Flip("105"))
-    local name = "Add plan to sniper: sold per auction"
+    local name = "Add plan to sniper"
     H.eq(entry[name] ~= nil, true, "the entry: " .. table.concat(labels, " | "))
     H.eq(entry[name].enabled, false, "disabled")
-    H.eq(type(entry[name].tooltip), "function", "with its tooltip")
-    H.eq(entry["Add plan to sniper"], nil, "no entry that would fail")
+    local title
+    env.GameTooltip_SetTitle = function(_, text) title = title or text end
+    env.GameTooltip_AddNormalLine = function() end
+    entry[name].tooltip({})
+    H.eq(title, "Sold per auction", "its tooltip says why")
+    for _, label in ipairs(labels) do
+        H.eq(label:find("Add plan to sniper:", 1, true), nil, "no suffix on the label: " .. label)
+    end
     -- a commodity flip keeps its entry, enabled
     labels, entry = MenuOf(FM, env, Flip("106"))
     H.eq(entry["Add plan to sniper"] ~= nil, true, "a commodity flip: Add plan to sniper: " .. table.concat(labels, " | "))

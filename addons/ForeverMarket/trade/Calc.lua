@@ -2385,7 +2385,7 @@ function FM.ComputeTrade(record, onDone)
                 return done()
             end
             FM.ComputePicks(out, { view = view, sources = sources, now = now, nowMinutes = nowMinutes, carry = carry,
-                set = FM.KeptSetPicks() }, function()
+                set = FM.KeptSetPicks(), frozen = FM.KeptFrozenPicks and FM.KeptFrozenPicks() or nil }, function()
                 -- when, and with which snapshot, listings and stock, this plan was made (the summary line, Refresh's
                 -- tooltip); the snapshot of the pass's start, not one a deep scan saved while it ran
                 -- pickAt also tells plans apart (the sniper's trace, FRV-143, review round 6): always later than the plan
@@ -2468,14 +2468,14 @@ end
 -- crafted, its gold share no longer cuts it; dropped or cut, its purchases went to another pick of the same material)
 local function ReplanContext(trade, r, view)
     local asOf = trade.pickNow
-    if type(asOf) ~= "number" then -- a plan made before 1.57: the time of its picks
-        for _, p in ipairs(trade.picks) do asOf = asOf or p.planAt end
+    if type(asOf) ~= "number" then -- a plan made before 1.57: the time of its picks (a frozen one's is older, FRV-404)
+        for _, p in ipairs(trade.picks) do asOf = asOf or (not p.frozen and p.planAt or nil) end
         asOf = asOf or trade.pickAt
     end
     local carry = {}
     for key, c in pairs(type(trade.pickCarry) == "table" and trade.pickCarry or {}) do carry[key] = c end
     for _, p in ipairs(trade.picks) do
-        if not p.amountSet and not p.extra and type(p.target) == "number" and type(p.since) == "number" then
+        if not p.amountSet and not p.extra and not p.frozen and type(p.target) == "number" and type(p.since) == "number" then
             local crafted = FM.PickProgress and FM.PickProgress(p) or 0
             local bought = false
             local left = FM.PickBuysLeft and FM.PickBuysLeft(p) or {}
@@ -2490,6 +2490,7 @@ local function ReplanContext(trade, r, view)
     local now = FM.Now()
     return { view = view or FpView(r.last), sources = FM.sources or FM.BuildSources(), now = now, nowMinutes = Minutes(now),
         carry = next(carry) and carry or nil, set = FM.SetPickList and FM.SetPickList() or nil, owned = trade.pickOwned,
+        frozen = FM.FrozenPickList and FM.FrozenPickList() or nil, -- your frozen picks keep their places (FRV-404)
         asOf = asOf, funds = trade.pickFunds, removed = trade.pickRemoved, listed = trade.pickListed,
         -- an edit keeps the plan's count, like its budget and moment (FRV-268): only a new plan chooses it anew
         dynamic = trade.pickDynamic == true, slots = trade.pickDynamic == true and trade.pickSlots or nil,
@@ -2587,6 +2588,7 @@ function FM.SetPickAmount(key, amount)
         if p.key == key then pick = p end
     end
     if not pick then return false, "it is not in the plan shown" end
+    if pick.frozen then return false, "its plan is frozen, unfreeze it first" end -- FRV-404
     local old = FM.SetPickEntry(key)
     if amount == nil then
         if not (old or pick.amountSet) then return false, "it has the plan's number" end
@@ -2653,6 +2655,8 @@ function FM.AddSetPick(key, from, n, prices, held)
     end
     n = tonumber(n)
     if not n or n ~= n or n < 1 or n >= math.huge then return false, "the amount is a whole number from 1" end
+    -- a frozen plan of the item (FRV-404) stays until you unfreeze it
+    if FM.FrozenPickEntry and FM.FrozenPickEntry(key) then return false, "its plan is frozen, unfreeze it first" end
     local trade = FM.trade
     local plan = type(trade) == "table" and trade.picks and true or false
     -- no plan shown yet: the new one keeps your number only with Keep edits on
@@ -2708,6 +2712,7 @@ function FM.RemoveSetPick(key)
     if running then return false, "the table is computing, try again in a moment" end
     local trade = FM.trade
     if not (trade and trade.picks and FM.SaveSetPick) then return false, "there is no plan" end
+    if FM.FrozenPickEntry and FM.FrozenPickEntry(key) then return false, "its plan is frozen, unfreeze it first" end -- FRV-404
     local old = FM.SetPickEntry(key)
     if not old then return false, "only a pick whose amount you set can be removed" end
     FM.SaveSetPick(key, nil)
@@ -2732,6 +2737,51 @@ function FM.RemoveSetPick(key)
         FM.SaveSetPick(key, old)
         trade.pickRemoved = before
         return false, why
+    end
+    return true
+end
+
+-- "Freeze plan" (FRV-404, the Picks row menu): a pick of the plan shown stays exactly as it is shown while the other
+-- picks keep updating; saved for this character (FM.SaveFrozenPick in trade/Picks.lua: a copy of the pick and its
+-- place), so every later plan puts it back in its place and it survives /reload. Nothing is planned again now: the plan
+-- shown already has it. Only a pick in the plan (not one out of scope). Returns true, or false and why
+function FM.FreezePick(key)
+    if running then return false, "the table is computing, try again in a moment" end
+    local trade = FM.trade
+    if not (trade and trade.picks and FM.SaveFrozenPick and FM.FrozenCopy) then return false, "there is no plan" end
+    local pick
+    for _, p in ipairs(trade.picks) do
+        if p.key == key then pick = p end
+    end
+    if not pick then return false, "it is not in the plan shown" end
+    if pick.extra then return false, "only a pick in the plan can be frozen" end
+    if pick.frozen then return false, "its plan is frozen already" end
+    local now = FM.Now()
+    local copy = FM.FrozenCopy(pick)
+    -- when, and from which scan (the status icon reads a newer one's price, like a held plan's)
+    copy.frozen, copy.frozenAt, copy.frozenT = true, now, trade.pickT
+    FM.SaveFrozenPick(key, { pick = copy, pos = pick.rank or 1, at = now })
+    pick.frozen, pick.frozenAt, pick.frozenT, pick.frozenPos = true, now, trade.pickT, pick.rank or 1
+    FM.Print(tostring(FM.GetName(key)) .. ": plan frozen, it no longer updates. Right-click it > Unfreeze plan to plan it again.")
+    if FM.RefreshTable then FM.RefreshTable() end
+    return true
+end
+
+-- "Unfreeze plan" (FRV-404): the pick updates with the plan again. With Auto-refresh on a new plan is made at once (the
+-- pick carries its progress like any pick the plan keeps); with the plan held it stays as shown until you refresh.
+-- Returns true, or false and why
+function FM.UnfreezePick(key)
+    if running then return false, "the table is computing, try again in a moment" end
+    if not (FM.FrozenPickEntry and FM.FrozenPickEntry(key)) then return false, "its plan is not frozen" end
+    FM.SaveFrozenPick(key, nil)
+    for _, p in ipairs(FM.trade and FM.trade.picks or {}) do
+        if p.key == key then p.frozen, p.frozenAt, p.frozenT, p.frozenPos, p.frozenNeed, p.frozenShort = nil, nil, nil, nil, nil, nil end
+    end
+    FM.Print(tostring(FM.GetName(key)) .. ": plan unfrozen, it updates with the plan again.")
+    if not FM.PicksLocked() then
+        FM.ComputeTrade(false)
+    elseif FM.RefreshTable then
+        FM.RefreshTable()
     end
     return true
 end
