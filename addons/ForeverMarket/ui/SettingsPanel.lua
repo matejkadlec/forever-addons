@@ -967,6 +967,21 @@ function BUILD.Picks(tab)
     DropdownRow(g, { key = "tableProfitLogic", kind = "logic", label = "Profit", indent = CHILD_INDENT, part = "market" })
     EndGroup(g)
 
+    -- Picks (FRV-389): which thresholds "Exclude already listed items" uses; one unchecked is not used and has no row in
+    -- the Filters dialog (FM.FilterRowPresent). One column, no second one: the tab has little room
+    g = Group(tab, "Thresholds")
+    caption = Text(g, "For \"Exclude already listed items\" in the Picks filters:", "GameFontHighlight")
+    dependents[#dependents + 1] = { controls = {}, label = caption, part = "market" }
+    local THRESHOLD_TIP = "Checked: \"Exclude already listed items\" uses this threshold, and the Picks filters show it. Unchecked: it is off, not used and not in the Filters dialog."
+    for _, t in ipairs({ { "tableListedCountOn", "Listed items count threshold", "checked" },
+        { "tableListedValueOn", "Listed items value threshold", "unchecked" },
+        { "tableListedShare8On", "Listed share threshold C/8h", "checked" },
+        { "tableListedShare24On", "Listed share threshold C/24h", "unchecked" } }) do
+        Check(g, { key = t[1], part = "market", replan = true, label = t[2],
+            tip = THRESHOLD_TIP .. " Default " .. t[3] .. "." })
+    end
+    EndGroup(g)
+
     g = Group(tab, "Plan size")
     -- Picks (FRV-268): each new plan chooses how many picks it has; off, the Picks row's [N] sets it as before
     Check(g, { key = "tablePicksDynamic", part = "market", replan = true, label = "Dynamic picks count",

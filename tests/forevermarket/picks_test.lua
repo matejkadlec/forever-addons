@@ -2385,25 +2385,27 @@ H.test("picks: soulbound units on your other characters are no stock to sell (FR
     H.eq(StepStarting(pick, "take "), nil, "nothing to fetch")
 end)
 
--- FRV-89: "Exclude already listed items": an item is no pick once your listings reach both thresholds, units and
--- their value at your listing prices; with the defaults (1 unit, 1c) any listing excludes it
+-- FRV-89: "Exclude already listed items": an item is no pick once your listings reach its thresholds. FRV-389: four
+-- of them, each in use by its setting (Settings > Picks > Thresholds): count (on), value at your listing prices (off),
+-- share of C/8h (on, 15%) and share of C/24h (off, 5%); every one in use must be reached. These first tests turn the
+-- share of C/8h off: then a count of 1 excludes any listing, as before 1.107
 local function ListThree(r)
     -- 3 posted an hour ago at 1g each, for 24h
     r.posts[#r.posts + 1] = table.concat({ B(NOW_MINUTES - 60), "Tester", "133", B(3), B(10000), "3", "c" }, ",")
 end
 
-H.test("picks: Exclude already listed items with the defaults: an item you list is no pick and says why", function()
-    local FM, env, r = Setup({ ["133"] = 27 })
+H.test("picks: Exclude already listed items with only the count of 1: an item you list is no pick and says why", function()
+    local FM, env, r = Setup({ ["133"] = 27 }, { tableListedShare8On = false })
     ListThree(r)
     FM.FilterSet("picks").noListed = true
     local out = { crafts = { Craft("133", 400) } }
     local picks = Compute(FM, env, out)
     H.eq(picks["133"], nil, "no pick")
-    H.eq(out.pickWhy["133"], "you list 3 already, worth " .. FM.FormatMoney(30000) .. " (Exclude already listed items)", "the reason")
+    H.eq(out.pickWhy["133"], "you list 3 already (Exclude already listed items)", "the reason")
 end)
 
 H.test("picks: Exclude already listed items with a count threshold of 5: 3 listed can still be a pick", function()
-    local FM, env, r = Setup({ ["133"] = 27 })
+    local FM, env, r = Setup({ ["133"] = 27 }, { tableListedShare8On = false })
     ListThree(r)
     local set = FM.FilterSet("picks")
     set.noListed, set.listedCount = true, 5
@@ -2411,17 +2413,230 @@ H.test("picks: Exclude already listed items with a count threshold of 5: 3 liste
     H.eq(HasStep(picks["133"], "make 15"), true, "18 less your 3 listed: make 15")
 end)
 
-H.test("picks: Exclude already listed items: the value threshold counts too", function()
-    local FM, env, r = Setup({ ["133"] = 27 })
+H.test("picks: Exclude already listed items: the value threshold counts too while it is in use", function()
+    local VALUE_ONLY = { tableListedValueOn = true, tableListedShare8On = false }
+    local FM, env, r = Setup({ ["133"] = 27 }, VALUE_ONLY)
     ListThree(r)
     local set = FM.FilterSet("picks")
     set.noListed, set.listedValue = true, 30001
     H.eq(Compute(FM, env, { crafts = { Craft("133", 400) } })["133"] ~= nil, true, "3g listed, 3g 0s 1c needed: still a pick")
-    FM, env, r = Setup({ ["133"] = 27 })
+    FM, env, r = Setup({ ["133"] = 27 }, VALUE_ONLY)
     ListThree(r)
     set = FM.FilterSet("picks")
     set.noListed, set.listedValue = true, 30000
-    H.eq(Compute(FM, env, { crafts = { Craft("133", 400) } })["133"], nil, "3g needed: excluded")
+    local out = { crafts = { Craft("133", 400) } }
+    H.eq(Compute(FM, env, out)["133"], nil, "3g needed: excluded")
+    H.eq(out.pickWhy["133"], "you list 3 already, worth " .. FM.FormatMoney(30000) .. " (Exclude already listed items: from "
+        .. FM.FormatMoney(30000) .. " worth)", "the reason names its value and the threshold")
+    -- the value threshold not in use: a stored 3g 0s 1c holds nothing back
+    FM, env, r = Setup({ ["133"] = 27 }, { tableListedShare8On = false })
+    ListThree(r)
+    set = FM.FilterSet("picks")
+    set.noListed, set.listedValue = true, 30001
+    H.eq(Compute(FM, env, { crafts = { Craft("133", 400) } })["133"], nil, "value off: the count of 1 excludes it")
+end)
+
+-- FRV-389: the shares. C/8h = sold12 x 8 / 12, C/24h = sold12 x 2 (Craft(key, C/24h) sets sold12 = C/24h / 2); a share
+-- is reached when your listed units x 100 >= X x C. The reason names the item's numbers and the thresholds in use
+local function ListedOut(FM, env, r, circ24, settings, filters)
+    if r then ListThree(r) end
+    local set = FM.FilterSet("picks")
+    set.noListed = true
+    for key, value in pairs(filters or {}) do set[key] = value end
+    for key, value in pairs(settings or {}) do FM.GetSettings()[key] = value end
+    local out = { crafts = { Craft("133", circ24) } }
+    local picks = Compute(FM, env, out)
+    return picks["133"], out.pickWhy["133"]
+end
+
+H.test("picks: Exclude already listed items with the defaults: count 1 and 15% of C/8h", function()
+    -- 3 listed of C/8h 133 (C/24h 400): 2%, under 15%: still a pick, the 3 used up from its batch of 18
+    local FM, env, r = Setup({ ["133"] = 27 })
+    local pick, why = ListedOut(FM, env, r, 400)
+    H.eq(pick and HasStep(pick, "make 15"), true, "3 of C/8h 133: make 15")
+    -- 3 listed of C/8h 6 (C/24h 18): 50%
+    FM, env, r = Setup({ ["133"] = 27 })
+    pick, why = ListedOut(FM, env, r, 18)
+    H.eq(pick, nil, "3 of C/8h 6: no pick")
+    H.eq(why, "you list 3 already, 50% of its C/8h (Exclude already listed items: from 15% of C/8h)", "the reason")
+    -- exactly 15%: reached (20 x 100 = 15 x C/8h 133.3, C/24h 400) with 20 listed of an item sold in batches of 18
+    FM, env, r = Setup({ ["133"] = 27 })
+    r.posts[#r.posts + 1] = table.concat({ B(NOW_MINUTES - 60), "Tester", "133", B(20), B(10000), "20", "c" }, ",")
+    pick, why = ListedOut(FM, env, nil, 400)
+    H.eq(pick, nil, "20 of C/8h 133.3: reached")
+    H.eq(why, "you list 20 already, 15% of its C/8h (Exclude already listed items: from 15% of C/8h)", "15%, not 14%")
+end)
+
+H.test("picks: Exclude already listed items: every threshold in use must be reached", function()
+    -- a count of 5 next to the share: 3 listed reach 50% of C/8h but not 5 units
+    local FM, env, r = Setup({ ["133"] = 27 })
+    local _, why = ListedOut(FM, env, r, 18, nil, { listedCount = 5 })
+    H.eq(why == nil or not why:find("Exclude already listed items", 1, true), true, "count 5 not reached: not excluded")
+    FM, env, r = Setup({ ["133"] = 27 })
+    _, why = ListedOut(FM, env, r, 18, nil, { listedCount = 3 })
+    H.eq(why, "you list 3 already, 50% of its C/8h (Exclude already listed items: from 3 units and 15% of C/8h)",
+        "count 3 and the share reached: both named")
+    -- both shares in use: 50% of C/8h and 16% of C/24h; the stricter one decides
+    FM, env, r = Setup({ ["133"] = 27 })
+    _, why = ListedOut(FM, env, r, 18, { tableListedShare24On = true })
+    H.eq(why, "you list 3 already, 50% of its C/8h, 16% of its C/24h (Exclude already listed items: from 15% of C/8h "
+        .. "and 5% of C/24h)", "both shares reached")
+    FM, env, r = Setup({ ["133"] = 27 })
+    _, why = ListedOut(FM, env, r, 18, { tableListedShare24On = true }, { listedShare24 = 20 })
+    H.eq(why == nil or not why:find("Exclude already listed items", 1, true), true, "16% of C/24h under 20%: not excluded")
+    FM, env, r = Setup({ ["133"] = 27 })
+    _, why = ListedOut(FM, env, r, 18, { tableListedShare24On = true }, { listedShare8 = 60 })
+    H.eq(why == nil or not why:find("Exclude already listed items", 1, true), true, "50% of C/8h under 60%: not excluded")
+end)
+
+H.test("picks: Exclude already listed items with no threshold in use, or one not in use with a stored value", function()
+    local NONE = { tableListedCountOn = false, tableListedValueOn = false, tableListedShare8On = false, tableListedShare24On = false }
+    local FM, env, r = Setup({ ["133"] = 27 })
+    local pick, why = ListedOut(FM, env, r, 400, NONE)
+    H.eq(pick, nil, "none in use: any listing excludes it")
+    H.eq(why, "you list 3 already (Exclude already listed items)", "the reason")
+    -- the share of C/8h not in use: its stored 100% holds nothing back; the count of 1 decides
+    FM, env, r = Setup({ ["133"] = 27 })
+    pick, why = ListedOut(FM, env, r, 18, { tableListedShare8On = false }, { listedShare8 = 100, listedCount = 10 })
+    H.eq(why == nil or not why:find("Exclude already listed items", 1, true), true, "count 10 in use, not reached")
+    FM, env, r = Setup({ ["133"] = 27 })
+    pick, why = ListedOut(FM, env, r, 400, { tableListedShare8On = false }, { listedShare8 = 100 })
+    H.eq(why, "you list 3 already (Exclude already listed items)", "the share off: its 100% is not asked")
+end)
+
+H.test("picks: Exclude already listed items: a share of an item whose circulation is not known, or is 0", function()
+    -- sold12 not known: a share in use is not reached; the room rule then says why the item is no pick
+    local FM, env, r = Setup({ ["133"] = 27 })
+    ListThree(r)
+    FM.FilterSet("picks").noListed = true
+    local row = Craft("133", 400)
+    row.sold12 = nil
+    local out = { crafts = { row } }
+    H.eq(Compute(FM, env, out)["133"], nil, "no pick")
+    H.eq(out.pickWhy["133"], "circulation not known yet (C/24h)", "the room's reason, not the filter's")
+    -- C/8h 0: any listing reaches its share
+    FM, env, r = Setup({ ["133"] = 27 })
+    local pick, why = ListedOut(FM, env, r, 0)
+    H.eq(pick, nil, "C/8h 0: excluded")
+    H.eq(why, "you list 3 already, its C/8h is 0 (Exclude already listed items: from 15% of C/8h)", "the reason")
+    -- the value in use with the share: both named
+    FM, env, r = Setup({ ["133"] = 27 })
+    pick, why = ListedOut(FM, env, r, 18, { tableListedValueOn = true }, { listedValue = 20000 })
+    H.eq(why, "you list 3 already, worth " .. FM.FormatMoney(30000) .. ", 50% of its C/8h (Exclude already listed items: from "
+        .. FM.FormatMoney(20000) .. " worth and 15% of C/8h)", "value and share")
+end)
+
+-- FRV-364: "Crafting diversity [N]" (a Picks filter, default 8, 0 = no limit): your crafted items on the AH plus the
+-- plan's new craft items stay at most N. A craft pick of an item you list crafted already is a refill and takes no
+-- place; Stock picks, vendor resells and flips are not limited. A good candidate the limit keeps out is shown out of
+-- scope and says why; the summary says the limit made the plan smaller. Which listings count as crafted is
+-- FM.PostedCrafted's rule (trade/Pool.lua, tested in pool_test.lua): here a stub says it for the keys given
+local function ListCrafted(FM, r, crafted, bought)
+    local set = {}
+    for _, key in ipairs(crafted) do set[key] = true end
+    FM.CraftedKeys = function() return {} end
+    FM.PostedCrafted = function(key) return set[key] == true end
+    local function Post(key, char)
+        r.posts[#r.posts + 1] = table.concat({ B(NOW_MINUTES - 60), char, key, B(1), B(10000), "3", "c" }, ",")
+    end
+    for i, key in ipairs(crafted) do Post(key, i == 1 and "Bankalt" or "Tester") end -- one of another character's
+    for _, key in ipairs(bought or {}) do Post(key, "Tester") end
+end
+
+local function Keys(from, to)
+    local list = {}
+    for i = from, to do list[#list + 1] = tostring(i) end
+    return list
+end
+
+-- crafts that circulate 400 a day with plenty of buyers, dearer first: 5g, 4g 50s, 4g, ...
+local function NewCrafts(from, to)
+    local list, buyers = {}, {}
+    for i = from, to do
+        local key = tostring(i)
+        list[#list + 1] = Craft(key, 400, 1, 50000 - (i - from) * 5000)
+        buyers[key] = 600
+    end
+    return list, buyers
+end
+
+H.test("crafting diversity: 8 crafted items listed, the default 8: no new craft; refills, Stock and vendor resells stay", function()
+    local crafts, buyers = NewCrafts(601, 602)
+    buyers["501"], buyers["132"], buyers["104"] = 600, 27, 27
+    local FM, env, r = Setup(buyers, { tableInvestPicks = 5 })
+    ListCrafted(FM, r, Keys(501, 508))
+    Own(FM, { ["132"] = { 30, 30, 30, 30 } })
+    crafts[#crafts + 1] = Craft("501", 400) -- a refill of an item you list crafted
+    crafts[#crafts + 1] = Craft("132", 400) -- one you hold 30 of: a Stock pick
+    local vendor = { key = "104", sell = 10000, usual = 10000, vendorUnit = 1000, offer = { where = "Vendor, Zone" }, qty = 200,
+        own = 0, sold12 = 10 }
+    local out = { crafts = crafts, vendor = { vendor } }
+    local picks = Compute(FM, env, out, View({ ["104"] = { ladder = { { 10000, 200 } }, qty = 200, own = 0 } }))
+    H.same({ picks["501"] and picks["501"].kind, picks["501"] and picks["501"].extra }, { "craft", nil }, "the refill is a pick")
+    H.same({ picks["132"] and picks["132"].kind, picks["132"] and picks["132"].extra }, { "stock", nil }, "the Stock pick too")
+    H.same({ picks["104"] and picks["104"].kind, picks["104"] and picks["104"].extra }, { "vendor", nil }, "and the vendor resell")
+    for _, key in ipairs({ "601", "602" }) do
+        H.eq(picks[key] and picks[key].extra, true, key .. ": out of scope")
+        H.eq(Uncolored(picks[key].reasons[1][2]), "Not in the plan: you list 8 crafted items already (Crafting diversity 8).",
+            key .. ": why")
+    end
+    H.same({ out.pickPlan, out.pickShort }, { 3, "diversity" }, "3 of 5 picks: the summary names the limit")
+    -- the limit 0: no limit, the plan of before 1.107
+    FM, env, r = Setup(buyers, { tableInvestPicks = 5 })
+    ListCrafted(FM, r, Keys(501, 508))
+    FM.FilterSet("picks").craftDiversity = 0
+    crafts = NewCrafts(601, 602)
+    picks = Compute(FM, env, { crafts = crafts })
+    H.same({ picks["601"].extra, picks["602"].extra }, { nil, nil }, "0: both new crafts are picks")
+    -- Exclude crafting: nothing to limit
+    FM, env, r = Setup(buyers, { tableInvestPicks = 5 })
+    ListCrafted(FM, r, Keys(501, 508))
+    FM.FilterSet("picks").noCraft = true
+    out = { crafts = { Craft("132", 400) } }
+    Own(FM, { ["132"] = { 30, 30, 30, 30 } })
+    picks = Compute(FM, env, out)
+    H.eq(picks["132"] and picks["132"].kind, "stock", "the Stock pick")
+end)
+
+H.test("crafting diversity: 5 crafted items listed and 8: at most 3 new crafts, the best of the plan's order", function()
+    local crafts, buyers = NewCrafts(601, 605)
+    local FM, env, r = Setup(buyers, { tableInvestPicks = 6 })
+    ListCrafted(FM, r, Keys(501, 505), { "506", "507", "508" }) -- 3 more listed, bought or gathered: not counted
+    local out = { crafts = crafts }
+    local picks = Compute(FM, env, out)
+    for _, key in ipairs({ "601", "602", "603" }) do H.eq(picks[key] and not picks[key].extra, true, key .. " in the plan") end
+    for _, key in ipairs({ "604", "605" }) do
+        H.eq(picks[key] and picks[key].extra, true, key .. ": out of scope")
+        H.eq(Uncolored(picks[key].reasons[1][2]), "Not in the plan: you list 5 crafted items and the plan crafts 3 new "
+            .. "ones (Crafting diversity 8).", key .. ": why")
+    end
+    H.same({ out.pickPlan, out.pickShort }, { 3, "diversity" }, "the summary")
+    -- a limit of 6: one place
+    FM, env, r = Setup(buyers, { tableInvestPicks = 6 })
+    ListCrafted(FM, r, Keys(501, 505))
+    FM.FilterSet("picks").craftDiversity = 6
+    picks = Compute(FM, env, { crafts = NewCrafts(601, 605) })
+    H.same({ picks["601"].extra, picks["602"].extra }, { nil, true }, "the best new craft only")
+    H.eq(Uncolored(picks["602"].reasons[1][2]), "Not in the plan: you list 5 crafted items and the plan crafts 1 new one "
+        .. "(Crafting diversity 6).", "why")
+end)
+
+H.test("crafting diversity: the dynamic count follows the limit", function()
+    -- four crafts held at 1g each by their room: all four with no limit (the dynamic count test above), two places here
+    local FM, env, r = Setup(HELD_BUYERS, Budget(10), 1000000)
+    ListCrafted(FM, r, Keys(501, 506))
+    local out = { crafts = HeldSmall() }
+    local picks = Compute(FM, env, out)
+    H.same({ out.pickSlots, out.pickPlan, out.pickCountWhy }, { 2, 2, "diversity" }, "two places: the limit's")
+    H.same({ picks["401"].extra, picks["402"].extra, picks["403"].extra, picks["404"].extra }, { nil, nil, true, true },
+        "the two best in the plan")
+    -- no place free at all: one place, the reason still the limit's
+    FM, env, r = Setup(HELD_BUYERS, Budget(10), 1000000)
+    ListCrafted(FM, r, Keys(501, 508))
+    out = { crafts = HeldSmall() }
+    picks = Compute(FM, env, out)
+    H.same({ out.pickPlan, out.pickCountWhy }, { 0, "diversity" }, "no pick: the limit's")
+    H.eq(picks["401"] and picks["401"].extra, true, "the best one out of scope")
 end)
 
 -- FRV-91: a recipe above your character level is no candidate unless "Over character level" allows it; then it is
@@ -2775,7 +2990,7 @@ end)
 H.test("picks: Exclude already listed items with the defaults also excludes a listing whose price is not known", function()
     -- a bid only auction in your auction list, no post of it: its value is not known
     local function Setup137(valueMin)
-        local FM, env, r = Setup({ ["137"] = 27 })
+        local FM, env, r = Setup({ ["137"] = 27 }, { tableListedValueOn = true, tableListedShare8On = false })
         r.owned.Tester = { t = env.clock - 3600, list = table.concat({ B(1), "137", B(1), B(0), "a", B(80000) }, ":") }
         local set = FM.FilterSet("picks")
         set.noListed, set.listedValue = true, valueMin
@@ -2784,7 +2999,7 @@ H.test("picks: Exclude already listed items with the defaults also excludes a li
     local FM, env = Setup137(1)
     local out = { crafts = { Craft("137", 400) } }
     H.eq(Compute(FM, env, out)["137"], nil, "1c: any listing excludes it")
-    H.eq(out.pickWhy["137"], "you list 1 already, worth " .. FM.FormatMoney(0) .. " (Exclude already listed items)", "the reason")
+    H.eq(out.pickWhy["137"], "you list 1 already (Exclude already listed items)", "the reason: a value of 1c is no threshold to name")
     FM, env = Setup137(2)
     H.eq(Compute(FM, env, { crafts = { Craft("137", 400) } })["137"] ~= nil, true, "2c: a listing worth nothing known stays a pick")
 end)

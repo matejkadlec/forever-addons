@@ -124,12 +124,18 @@ H.test("picks row: a dynamic count reads \"N picks (why)\" for each reason, neve
     H.eq(Line(2, "earn", 3, "earn"), "2 picks (nothing else earns enough after these)", "earn")
     H.eq(Line(2, "budget", 3, "budget"), "2 picks (the budget ends here)", "budget")
     H.eq(Line(2, "none", 3, "none"), "2 picks (no other candidate)", "none")
+    -- Crafting diversity (FRV-364) kept good crafts out: the count's reason, or the plan's own
+    H.eq(Line(2, "diversity"), "2 picks (Crafting diversity is full)", "diversity")
     H.eq(Line(0, "empty"), "no pick fits these parameters now", "no pick")
     -- the count set by hand: as before
     FM.trade = { picks = {}, pickGold = 77300, pickPlan = 2, pickNeed = 14200, pickExpected = 2100, pickBudget = 69570,
         pickFunds = { mode = "pct", pct = 90, budget = 69570, gold = 77300 }, pickSlots = 5, pickShort = "earn" }
     H.eq(Plain(FM.TablePickSummary()):find("2 of 5 picks (nothing else earns enough after these)", 1, true) ~= nil, true,
         "set by hand: n of Y picks")
+    FM.trade.pickShort = "diversity"
+    H.eq(Plain(FM.TablePickSummary()):find("2 of 5 picks (Crafting diversity is full)", 1, true) ~= nil, true,
+        "set by hand, Crafting diversity kept crafts out (FRV-364)")
+    FM.trade.pickShort = "earn"
     -- FRV-243: a pick that took the gold of the empty places is counted in the reason
     FM.trade.pickPlan, FM.trade.pickShort, FM.trade.pickWide = 1, "none", { got = { ["500"] = 54612 }, no = {} }
     H.eq(Plain(FM.TablePickSummary()):find("1 of 5 picks (no other candidate; 1 with the empty places' gold)", 1, true) ~= nil,

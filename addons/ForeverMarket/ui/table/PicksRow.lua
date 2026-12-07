@@ -46,8 +46,10 @@ end
 
 -- Why the plan has fewer picks than "Picks [Y]" (FRV-133, trade.pickShort from trade/Picks.lua)
 local SHORT_TEXT = { earn = "nothing else earns enough after these", budget = "the budget ends here",
-    none = "no other candidate" }
+    none = "no other candidate", diversity = "Crafting diversity is full" }
 local SHORT_TIP = {
+    -- FRV-364: the Picks filter Crafting diversity kept a good craft of a new item out (also a dynamic count's reason)
+    diversity = "Crafting diversity (Picks filters) allows only so many different crafted items of yours on the AH at once, the plan's new crafts included. A good craft of an item you do not list yet stays out; its row under \"Also good, but out of scope\" says why. Crafts of items you already list, Stock, vendor resells and flips are not limited.",
     earn = "The plan is greedy: each next pick is judged after the picks before it took their materials (your stock, the cheaper AH units) and gold. Every good candidate left is no pick then; its row under \"Also good, but out of scope\" says why.",
     budget = "The plan's gold is used up, or every good candidate left needs more than the share it would get.",
     none = "No other candidate is a pick with these parameters.",
