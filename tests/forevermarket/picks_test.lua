@@ -3507,6 +3507,20 @@ H.test("picks: Skill up Yellow keeps the yellow and orange crafts, the green and
     H.eq(out.pickWhy["101"], "yellow at your skill 105 (Skill up: Orange)", "the yellow one's reason")
 end)
 
+H.test("picks: at skill 300 Skill up above Gray leaves a recipe out as maxed, whatever its points say (FRV-380)", function()
+    local FM, env, rows = SetupSkillUp({ ["100"] = 300, ["101"] = 290 })
+    -- points past 300 (as Forever recipes have): orange by them at 300 and at 290
+    FM.SKILL_UP_BANDS = { [7] = 320340 }
+    for key in pairs({ ["100"] = true, ["101"] = true }) do FM.R().items[key] = { d = Records(27) } end
+    FM.FilterSet("picks").skillUp = FM.SKILL_UP_YELLOW
+    local out, view = AllKinds()
+    out.crafts = rows
+    local picks = Compute(FM, env, out, view)
+    H.eq(picks["100"], nil, "no pick at 300")
+    H.eq(out.pickWhy["100"], "no more skill-ups at your skill 300, the max (Skill up: Yellow and up)", "its reason")
+    H.eq(picks["101"] and picks["101"].kind, "craft", "orange at 290: a pick")
+end)
+
 H.test("picks: Skill up leaves out a recipe to learn above your skill, a color not known and keeps a Stock pick of a gray one", function()
     local FM, env, rows = SetupSkillUp({ ["100"] = 125 }) -- gray
     FM.FilterSet("picks").skillUp = FM.SKILL_UP_GREEN

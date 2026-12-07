@@ -13,6 +13,8 @@
 --     the pattern's tooltip, else estimated as far under yellow as gray is over it (yellow - (gray - yellow)), else 40
 --     under gray; an estimate is never above 300 (the profession's highest skill) nor under 1; Learn's Skill column
 --     marks an estimate with a grey "*", a known skill beats an estimate of the same
+--   * no point above 300, the profession's highest skill (FRV-380): the line's first point past it reads "never <color>:
+--     max skill 300" and the later ones are left out; at 300 every recipe is gray and the line says the skill is maxed
 --   * Learn's PPH (FRV-361): Craft's profit per hour, right before PPG, PPG 7d gone; sorted by it, the most first, a
 --     sort saved before dropped once; a row without PPH ("?") sorts last both ways
 -- Whether the colors match the client's profession window is the in-game test's.
@@ -109,6 +111,46 @@ H.test("skill up: the row tooltip's line names the color, your skill and the nex
         "Skill up: Red (your skill 180; learnable at 185, yellow at 200, green at 210, gray at 220)", "red")
     H.eq(Text(205, { spell = 99, grayAt = 230 }), "Skill up: not known (your skill 205; gray at 230)", "not known")
     H.eq(FM.SkillUpText({ spell = 10509 }), nil, "no skill: no line")
+end)
+
+H.test("skill up: no point above 300 in the line, the first past it says never; at 300 the skill is maxed (FRV-380)", function()
+    local FM = H.LoadAddon("addons/ForeverMarket", SKILL_FILES)
+    local function Text(spell, skill, extra)
+        local craft = { spell = spell, skillNow = skill, learned = true }
+        for k, v in pairs(extra or {}) do craft[k] = v end
+        return Plain(FM.SkillUpText(craft))
+    end
+    -- 16657: yellow at 290, gray at 310 in the client's data, so green at 300
+    H.same({ FM.SkillUpBands({ spell = 16657 }) }, { 290, 300, 310 }, "the data's points past 300")
+    H.eq(Text(16657, 280), "Skill up: Orange (your skill 280; yellow at 290, green at 300, never gray: max skill 300)", "orange")
+    H.eq(Text(16657, 295), "Skill up: Yellow (your skill 295; green at 300, never gray: max skill 300)", "the ticket's case")
+    -- Spiritcaller Epaulets (1292975): 320, 325, 330, every point past 300: only the first one, as never
+    H.eq(Text(1292975, 297), "Skill up: Orange (your skill 297; never yellow: max skill 300)", "every point past 300")
+    H.eq(Text(1292975, 280, { learned = false, learn = { { req = 290 } } }),
+        "Skill up: Red (your skill 280; learnable at 290, never yellow: max skill 300)", "a recipe still to learn")
+    H.eq(Text(16657, 300), "Skill up: Gray (your skill 300 is the max: no more skill-ups)", "maxed")
+    H.eq(Text(1292975, 300), "Skill up: Gray (your skill 300 is the max: no more skill-ups)", "maxed, an orange one by its points")
+    -- points at or under 300 read as before
+    H.eq(Text(10509, 205), "Skill up: Yellow (your skill 205; green at 210, gray at 220)", "under 300: unchanged")
+    -- another character's recipe names that character
+    FM.CraftOtherChar = function() return "Bankalt" end
+    H.eq(Text(16657, 300), "Skill up: Gray (Bankalt's skill 300 is the max: no more skill-ups)", "another character's")
+end)
+
+H.test("skill up: at 300 every recipe is gray, so Skill up above Gray leaves it out (FRV-380)", function()
+    local FM = H.LoadAddon("addons/ForeverMarket", SKILL_FILES)
+    local function At(spell, skill) return { spell = spell, skillNow = skill, learned = true } end
+    H.eq((FM.SkillUpLevel(At(1292975, 299))), FM.SKILL_UP_ORANGE, "orange at 299 by its points")
+    H.eq((FM.SkillUpLevel(At(1292975, 300))), FM.SKILL_UP_GRAY, "gray at 300")
+    H.eq((FM.SkillUpLevel(At(16657, 300))), FM.SKILL_UP_GRAY, "green by its points at 300: gray")
+    H.eq(FM.SkillUpPasses(At(1292975, 300), FM.SKILL_UP_GRAY), true, "Gray keeps it")
+    H.eq(FM.SkillUpPasses(At(1292975, 300), FM.SKILL_UP_GREEN), false, "Green and up leaves it out")
+    H.eq(FM.SkillUpPasses(At(1292975, 300), FM.SKILL_UP_ORANGE), false, "Orange leaves it out")
+    -- a recipe still to learn above your skill stays red; a color read by ForeverArtisan is gray at 300 as well
+    local red = { spell = 1292975, skillNow = 300, learned = false, learn = { { req = 305 } } }
+    H.eq((FM.SkillUpLevel(red)), FM.SKILL_UP_RED, "not learnable yet: red")
+    H.eq((FM.SkillUpLevel({ spell = 99, skillNow = 300, learned = true, color = "orange", scanSkill = 300 })),
+        FM.SKILL_UP_GRAY, "read orange at 300: gray")
 end)
 
 ---------------------------------------------------------------- the Craft and Learn tabs

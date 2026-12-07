@@ -871,9 +871,9 @@ FM.On("BAG_UPDATE_DELAYED", function()
     if not S.post then Refresh() end
 end)
 
--- The answer to our search of an item sold per auction with nothing listed: scan/Search.lua keeps no live listings of
--- an empty item answer (FRV-214 leaves that unverified for searches of its own), this search's empty answer is "none
--- listed" (SendSellSearchQuery, the call of the Upgrades buy window, FRV-204)
+-- The answer to our search of an item sold per auction with nothing listed: "none listed" (SendSellSearchQuery, the
+-- call of the Upgrades buy window, FRV-204). Since 1.106 scan/Search.lua keeps the same empty live entry for every
+-- sell search's empty answer (EmptyItemAnswer, FRV-391); this one stays for the Sell tab's own search
 FM.On("ITEM_SEARCH_RESULTS_UPDATED", function(itemKey)
     local asked = S.asked
     local itemID = type(itemKey) == "table" and itemKey.itemID
