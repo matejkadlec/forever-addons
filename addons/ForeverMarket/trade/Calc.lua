@@ -2432,7 +2432,9 @@ function FM.SetPickAmount(key, amount)
         since = old and old.since or pick.planAt or trade.pickNow or now, at = old and old.at or now,
         held = old and old.held or pick.heldOwn or 0,
         held0 = old and old.held0 or (FM.Owned and tonumber((FM.Owned(key))) or 0), got = old and old.got or 0,
-        gotPlan = old and old.gotPlan or nil }) -- what a vendor resell had when the plan kept it (review round 3 of PR 90)
+        gotPlan = old and old.gotPlan or nil, -- what a vendor resell had when the plan kept it (review round 3 of PR 90)
+        -- a pick of "Add item to Picks..." keeps its max prices and its Edit pick... (review round 1 of PR 155)
+        added = old and old.added or nil, prices = old and old.prices or nil })
     -- out of scope: that pick alone (review round 1 of PR 90: the plan does not change)
     local ok, why = FM.ReplanPicks(key, nil, pick.extra)
     if not ok then
@@ -2501,9 +2503,20 @@ function FM.AddSetPick(key, from, n, prices, held)
         FM.PlanPicks()
         return true
     end
+    -- an item you removed from this plan (Remove from Picks) comes back: the plan made again leaves removed items out
+    -- (review round 1 of PR 155)
+    local before = trade.pickRemoved
+    if type(before) == "table" and before[key] then
+        local removed = {}
+        for k in pairs(before) do
+            if k ~= key then removed[k] = true end
+        end
+        trade.pickRemoved = removed
+    end
     local ok, why = FM.ReplanPicks(key)
     if not ok then
         FM.SaveSetPick(key, old) -- nothing changed
+        trade.pickRemoved = before
         return false, why
     end
     return true

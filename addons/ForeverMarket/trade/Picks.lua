@@ -3641,6 +3641,10 @@ function FM.SetPickList()
     table_sort(list, function(a, b)
         if (a.extra or false) ~= (b.extra or false) then return not a.extra end
         if a.pos ~= b.pos then return a.pos < b.pos end
+        -- at one place a pick of "Add item to Picks..." first, the newest of them first: it was priced as the plan's
+        -- first pick (review round 1 of PR 155)
+        if (a.added or false) ~= (b.added or false) then return a.added == true end
+        if a.added and a.at ~= b.at then return (a.at or 0) > (b.at or 0) end
         return a.key < b.key
     end)
     return list
