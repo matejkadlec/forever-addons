@@ -27,6 +27,11 @@
 # 0.95 x sell + (1 - s) x (0.85 x 0.95 x sell - dep8)) - cost (Deepfury_Bracers: 0.55 x 84548.1 + 0.45 x 65636.025 -
 # 65599 = 10439; Runn_Tum_Tuber_Surprise: 6 x (0.8 x 1757.5 + 0.2 x 1364.375) - 6564 = 3509). No row, reason or Worst
 # changed: the Underpriced loop picks its k by what it promises, not by its Expected.
+# FRV-375 (FLIP.BACK by the fixed count, measured in FRV-357: an item 0.94 and 0.9, a commodity's shallow Dip its own
+# 1.00 and 0.3, a commodity's deep Dip still 0.98 and 0.4) changed the expected of the four item Dip cases and the two
+# shallow ones, each worked out by hand with FRV-341's formula (Imperial_Plate_Chest: 0.95 x (0.94 x 0.95 x 101344 -
+# 0.9 x 7094.08 - 65098) + 0.05 x -19625 = 17085; commodity_shallow_dip_at_77 by its lines above with 1.00 and 0.3). The
+# deep commodity Dips (Elixir_of_Wicked_Regeneration, Prehistoric_Pulled_Raptor) and every row, reason and Worst stay.
 
 case Deepfury_Bracers
 ladder 65599x1 88999x4
@@ -51,7 +56,7 @@ expect kind=buyout units=1 top=30004 cost=30004 sell=39275 chance=0.75 hours=0 e
 case Imperial_Plate_Chest
 ladder 65098x9
 st commodity=0 u72=106678.8 u8d=132823.0199 buyers=11.5669 listed72=29 swing=0.5146 fresh=1 dep8=7094.08
-expect kind=dip units=1 top=65098 cost=65098 sell=101344 chance=0.95 hours=10 expected=12079 worst=-19625 depth=8
+expect kind=dip units=1 top=65098 cost=65098 sell=101344 chance=0.95 hours=10 expected=17085 worst=-19625 depth=8
 
 case Elixir_of_Wicked_Regeneration
 ladder 8097x28 8098x81
@@ -133,7 +138,7 @@ expect kind=under units=2 top=8000 cost=12000 sell=10499 wall=10500
 case dip_last_level_in_part
 ladder 6000x3 6500x10
 st commodity=0 u72=10000 u8d=none buyers=30 listed72=13 swing=0.3 fresh=1 dep8=none
-expect kind=dip units=5 top=6500 cost=31000 sell=9500 chance=0.95 hours=4 expected=5152 worst=-10100 depth=8
+expect kind=dip units=5 top=6500 cost=31000 sell=9500 chance=0.95 hours=4 expected=7499 worst=-10100 depth=8
 
 # FRV-233: a vendor with limited stock at 13s: only the level under it is bought, listed under the 14s that stays
 case vendor_under
@@ -190,7 +195,7 @@ expect kind=buyout units=2 top=1100 cost=2200 sell=1799 chance=0.75 hours=0 expe
 case dip_behind_others_far
 ladder 1100x10
 st commodity=0 u72=2921 u8d=none buyers=14 listed72=12 swing=0.25 fresh=1 dep8=none floor=100
-expect kind=dip units=2 top=1100 cost=2200 sell=2774 chance=0.95 hours=10 expected=1970 worst=-812 depth=8
+expect kind=dip units=2 top=1100 cost=2200 sell=2774 chance=0.95 hours=10 expected=2244 worst=-812 depth=8
 
 # FRV-273: Distilled Firewater as seen on 2026-11-29 18:14: no unit earns the margin under the next price, and 376
 # units of others under the target are 30 hours of its 295 buyers a day
@@ -321,21 +326,23 @@ expect kind=dip units=2 top=68000 cost=136000 sell=95000 chance=0.95 hours=10 de
 # A commodity with a usual price of 1g and 300 buyers a day: one listing is 6 (6% of the buyers of 8h). 10 at 82s are
 # the robust price (2% of the 150 listed are 3 units): 82% of usual, over the dip line of 75% and within 87%, the day
 # before at the usual price: a shallow Dip, no Buy-out. 6 of the 10 bought (82s is at most 82% of usual), listed at 95s;
-# the 44 left under it are 3.5 hours of buyers (the near cell: 93%, 4 hours). Expected (FRV-341): the price back 6 x
-# (0.98 x 90s 25c - 0.4 x the deposit 6s 65c) - 4g 92s = 22s 71c, no way back 6 x (0.85 x 77s 90c - 6s 65c) - 4g 92s
-# = -1g 34s 61c: 0.93 x the first + 0.07 x the second = 11s 70c. By 1.92 (40% of the listing at the target, the rest
-# at 85%) it was -30s 98c, a row without an Expected profit that the Flip tab's minimum profit hid and Picks left
+# the 44 left under it are 3.5 hours of buyers (the near cell: 93%, 4 hours). Expected (FRV-375, a shallow Dip's own
+# pair): the price back 6 x (1.00 x 90s 25c - 0.3 x the deposit 6s 65c) - 4g 92s = 37s 53c, no way back 6 x (0.85 x
+# 77s 90c - 6s 65c) - 4g 92s = -1g 34s 61c: 0.93 x the first + 0.07 x the second = 25s 48c. By FRV-341's 0.98 and 0.4
+# it was 11s 70c; by 1.92 (40% of the listing at the target, the rest at 85%) -30s 98c, a row without an Expected
+# profit that the Flip tab's minimum profit hid and Picks left
 case commodity_shallow_dip_at_82
 ladder 8200x10 8300x40 10000x100
 st commodity=1 u72=10000 u8d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=10000 dep8=none
-expect kind=dip units=6 top=8200 cost=49200 sell=9500 chance=0.93 hours=4 expected=1170 worst=-13461 depth=44
+expect kind=dip units=6 top=8200 cost=49200 sell=9500 chance=0.93 hours=4 expected=2548 worst=-13461 depth=44
 
-# cheaper units and a known deposit of 1s a unit: 6 at 77s, 6 x (0.98 x 90s 25c - 0.4 x 1s) - 4g 62s = 66s 27c when
-# the price is back, 6 x (0.85 x 73s 15c - 1s) - 4g 62s = -94s 93.5c when it is not: 54s 99c expected
+# cheaper units and a known deposit of 1s a unit: 6 at 77s, 6 x (1.00 x 90s 25c - 0.3 x 1s) - 4g 62s = 77s 70c when
+# the price is back, 6 x (0.85 x 73s 15c - 1s) - 4g 62s = -94s 93.5c when it is not: 65s 62c expected (54s 99c by
+# FRV-341's 0.98 and 0.4)
 case commodity_shallow_dip_at_77
 ladder 7700x10 8300x40 10000x100
 st commodity=1 u72=10000 u8d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=10000 dep8=100
-expect kind=dip units=6 top=7700 cost=46200 sell=9500 chance=0.93 hours=4 expected=5499 worst=-9493 depth=44
+expect kind=dip units=6 top=7700 cost=46200 sell=9500 chance=0.93 hours=4 expected=6562 worst=-9493 depth=44
 
 # after a slide (the day before at 94% of usual) it is none
 case commodity_shallow_dip_after_slide
@@ -404,14 +411,15 @@ expect kind=dip units=8 top=16400 cost=131200 sell=19000 chance=0.93 hours=4 dep
 # ---------------------------------------------------------------- a Dip's Expected (FRV-341)
 # An item at the margin's edge: 13 at 75s are all there is of an item with a usual price of 1g and 30 buyers a day (one
 # listing 5; 13 are more than two, so no Buy-out). 5 bought for 3g 75s, listed at 95s behind 8 of others (6.4 hours of
-# buyers: the near cell, 95%). The price back: 5 x (0.90 x 90s 25c - 1.1 x the deposit 6s 65c) - 3g 75s = -5s 45c; not
-# back: 5 x (0.85 x 71s 25c - 6s 65c) - 3g 75s = -1g 05s 43.75c; 0.95 x the first + 0.05 x the second = -10s 45c. By
-# 1.92 (75% of the listing at the target) it showed +43s 19c: an item's Dip with no room above the margin has no
-# Expected profit now, so the Flip tab's minimum profit hides it and Picks leaves it
+# buyers: the near cell, 95%). The price back (FRV-375): 5 x (0.94 x 90s 25c - 0.9 x the deposit 6s 65c) - 3g 75s =
+# 19s 25c; not back: 5 x (0.85 x 71s 25c - 6s 65c) - 3g 75s = -1g 05s 43.75c; 0.95 x the first + 0.05 x the second =
+# 13s 02c. By FRV-341's 0.90 and 1.1 it was -10s 45c, a row the Flip tab's minimum profit hid and Picks left; FRV-357
+# measured such hidden item Dips by the fixed count at +13% of their gold, so the tab lists it again. By 1.92 (75% of
+# the listing at the target) it showed +43s 19c
 case item_dip_at_the_margin
 ladder 7500x13
 st commodity=0 u72=10000 u8d=none buyers=30 listed72=13 swing=0.3 fresh=1 dep8=none
-expect kind=dip units=5 top=7500 cost=37500 sell=9500 chance=0.95 hours=4 expected=-1045 worst=-10544 depth=8
+expect kind=dip units=5 top=7500 cost=37500 sell=9500 chance=0.95 hours=4 expected=1302 worst=-10544 depth=8
 
 # ---------------------------------------------------------------- a thin market's Buy-out (FRV-336)
 # An item with a usual price of 1g and 5 buyers a day (3 to under 10: a thin market): one listing is 1 unit, a Buy-out

@@ -868,10 +868,16 @@ local FLIP = {
     DEPOSIT_SHARE = 0.07, -- the 8h deposit where none is known: 7% of the price (the median of your sale mails)
     BUYOUT = 2,        -- a Buy-out holds at most 2 batches (two listings' worth): 1 or 2 earned the same, 3 to 6 lost
     HALF = 0.5,        -- a unit beyond one batch counts at half the list price (a buy over one batch sold 40% in 24h)
-    -- a Dip's listing once the price is back (FRV-341, measured in FRV-339 by the strict count on 19.8 days): a unit
-    -- brings yield x the target after the cut, less deposits x its 8h deposit. A commodity's sold 80% in its first 8h
-    -- and nearly all within three listings, a little over the target; an item's 50%, a fifth left after three listings
-    BACK = { item = { yield = 0.90, deposits = 1.1 }, commodity = { yield = 0.98, deposits = 0.4 } },
+    -- a Dip's listing once the price is back (FRV-341): a unit brings yield x the target after the cut, less deposits
+    -- x its 8h deposit. Measured in FRV-357 by the fixed count (the strict count on the hours the records cover,
+    -- FRV-355) on 21.8 days, 60 full ladders: an item's Dip brought 0.96 and 0.78 (its halves 0.93 / 0.99 and 0.83 /
+    -- 0.74; up to 5g 0.94 and 0.88), a commodity's shallow Dip 1.01 and 0.26, its deep Dip 0.97 and 0.36. An item's
+    -- pair is the highest that promises no more than its rows brought in either half (Expected +14% of the gold against
+    -- +20% brought), the shallow Dip's +8% against +13%, the deep Dip keeps its pair (+14% against +19%; FRV-375).
+    -- FRV-339 had fitted 0.90 and 1.1 for an item and 0.98 and 0.4 for both commodity Dips to the count that found no
+    -- buyer in the hours without records
+    BACK = { item = { yield = 0.94, deposits = 0.9 }, commodity = { yield = 0.98, deposits = 0.4 },
+        shallow = { yield = 1.00, deposits = 0.3 } }, -- a commodity's shallow Dip (FRV-319): its own pair (FRV-375)
     DEPTH_NEAR = 8,    -- hours of buyers under a Dip's target: up to 8 the near cell of WAIT, up to 24 the far one...
     DEPTH_MAX = 24,    -- ...more: no Dip (it lost 25% by the strict count)
     -- the chance the price is back at the target within 8h / 24h / 48h and the median hours (FRV-274, 128 dips of the
@@ -1129,9 +1135,10 @@ end
 -- flip SELLS_UNDER, FRV-356) at its list price after the cut, the rest later at 85% of it less the lost deposit; every
 -- unit beyond one batch at half the list price (HALF) less its deposit. A Dip with the chance P48 of its cell (r.wait)
 -- that the price is back within 2 days, else sold near the price now (85% of the robust price rp); once the price is
--- back a unit of its one listing brings what such listings brought in the backtest (FLIP.BACK, FRV-341), not the share
--- SELLS. r = the rule's row (kind, sell,
--- batch: nil = all units one batch; a Dip rp and wait; thin: a thin market's Buy-out, whose listing sells THIN_SELLS),
+-- back a unit of its one listing brings what such listings brought in the backtest (FLIP.BACK, FRV-341; a commodity's
+-- shallow Dip its own pair, FRV-375), not the share SELLS. r = the rule's row (kind, sell,
+-- batch: nil = all units one batch; a Dip rp, wait and shallow; thin: a thin market's Buy-out, whose listing sells
+-- THIN_SELLS),
 -- units and cost those of the buy (with units you hold, Picks' own), dep = the 8h deposit of one unit (nil: 7% of the
 -- list price). Returns expected, worst, the chance, the hours of the wait and the wait's cell
 function FM.FlipOutcome(r, commodity, dep, units, cost)
@@ -1149,7 +1156,7 @@ function FM.FlipOutcome(r, commodity, dep, units, cost)
         return one, first * late + extra * half - cost, s, 0, nil
     end
     -- a Dip: its one listing by what such listings brought once the price was back, the rest as any flip's
-    local b = FLIP.BACK[kind]
+    local b = (commodity and r.shallow and FLIP.BACK.shallow) or FLIP.BACK[kind]
     local back = first * (b.yield * z * cut - b.deposits * dep) + extra * half - cost
     local w = r.wait or FLIP.WAIT[kind].far
     local miss = units * (FLIP.MISS * r.rp * cut - dep) - cost
@@ -2601,8 +2608,9 @@ function FM.SetPickAmount(key, amount)
         held = old and old.held or pick.heldOwn or 0,
         held0 = old and old.held0 or (FM.Owned and tonumber((FM.Owned(key))) or 0), got = old and old.got or 0,
         gotPlan = old and old.gotPlan or nil, -- what a vendor resell had when the plan kept it (review round 3 of PR 90)
-        -- a pick of "Add item to Picks..." keeps its max prices and its Edit pick... (review round 1 of PR 155)
-        added = old and old.added or nil, prices = old and old.prices or nil })
+        -- a pick of "Add item to Picks..." keeps its max prices, its Edit pick... (review round 1 of PR 155) and when it
+        -- was confirmed (FRV-386: a number typed is no Confirm)
+        added = old and old.added or nil, prices = old and old.prices or nil, addedAt = old and old.addedAt or nil })
     -- out of scope: that pick alone (review round 1 of PR 90: the plan does not change)
     local ok, why = FM.ReplanPicks(key, nil, pick.extra)
     if not ok then
@@ -2664,6 +2672,9 @@ function FM.AddSetPick(key, from, n, prices, held)
         pos = 1,
         -- a pick you edit keeps where it counts from; a new one counts from now
         since = old and old.since or now, at = old and old.at or now,
+        -- every Confirm is now: among the added picks at one place the newest Confirm comes first (FRV-386), also an
+        -- edit of an older one, whose at stays for counting its progress
+        addedAt = now,
         held = math_max(0, math_floor(tonumber(held) or (old and old.held) or 0)),
         held0 = old and old.held0 or (FM.Owned and tonumber((FM.Owned(key))) or 0), got = old and old.got or 0,
         gotPlan = old and old.gotPlan or nil })

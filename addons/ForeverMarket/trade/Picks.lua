@@ -1603,8 +1603,8 @@ local function StockPick(c, row, n, heldAll, d, room, b, unitCost, conf, notes, 
         -- price was back (FLIP.BACK: a share of the target after the cut, less some deposits), else 85% of the price now
         -- less its deposit; less what the units cost. Not the share of a listing made now (Picks' SELLS_*)
         m = w.T * (1 - AH_CUT) - paidUnit
-        expected = FM.FlipOutcome({ kind = "dip", sell = w.T, rp = w.p, wait = { p48 = w.P48, hours = w.hours } },
-            commodity, b.dep, n, n * paidUnit)
+        expected = FM.FlipOutcome({ kind = "dip", sell = w.T, rp = w.p, wait = { p48 = w.P48, hours = w.hours },
+            shallow = w.shallow }, commodity, b.dep, n, n * paidUnit)
         listAt = w.T
     elseif w then
         -- the price is back at T (P48), or it is not and the units sell at 85% of the price now
@@ -1651,7 +1651,8 @@ local function StockPick(c, row, n, heldAll, d, room, b, unitCost, conf, notes, 
     -- of a listing made now, which its Expected does not count), the others by the share that sells
     local function Sells()
         if not (w and w.dip) then return SellsLine(list, sold, n) end
-        local back = FM.FLIP.BACK[commodity and "commodity" or "item"]
+        -- a commodity's shallow Dip by its own pair (FRV-375)
+        local back = (commodity and w.shallow and FM.FLIP.BACK.shallow) or FM.FLIP.BACK[commodity and "commodity" or "item"]
         list[#list + 1] = { "l", "Sells", string_format("once the price is back, as a Dip's listing in the backtest: "
             .. "%d%% of %s after the cut, less %s deposits per unit", Pct(back.yield), M(w.T), tostring(back.deposits)) }
     end
@@ -2402,7 +2403,8 @@ local function EvaluateFlip(c)
         return string_format("expected %s per item (%s%%) is %s", M(math_floor(perItem + 0.5)), pct, UnderProfit(unitCost))
     end
     -- FRV-248: units bought for a Dip pick of an item no longer on the Flip tab wait at the Dip's target (z) as a Stock,
-    -- wait, with the rule's chance, until the price is back there or 48 hours after the plan that had the Dip pick
+    -- wait, with the rule's chance, until the price is back there or 48 hours after the plan that had the Dip pick; a
+    -- commodity's shallow Dip (s) by its own pair (FRV-375)
     local e = c.dipHeld
     if e then
         local ladder = Ladder(row.key)
@@ -2422,7 +2424,8 @@ local function EvaluateFlip(c)
         local untilT = e.t + 48 * 3600
         local left = math_max(1, (untilT - P.now) / 3600)
         local w = { pays = true, dip = true, U = row.usual, p = price, T = e.z, P48 = tonumber(e.p) or 0.5,
-            hours = math_min(left, math_max(1, (tonumber(e.h) or left) - (P.now - e.t) / 3600)), freshUntil = untilT }
+            hours = math_min(left, math_max(1, (tonumber(e.h) or left) - (P.now - e.t) / 3600)), freshUntil = untilT,
+            shallow = e.s == true or nil }
         local pick, why = StockPick(c, row, held, heldAll, d, room, b, price, conf, notes, w)
         if pick then
             table.insert(pick.reasons, 2, { "n", string_format("Bought for a Dip pick of the plan at %s: the market is no Dip "
@@ -2541,8 +2544,9 @@ local function EvaluateFlip(c)
             local rule = whole or row
             local w = HeldWait(under, d)
             if dip and rule.kind == "dip" then
+                -- shallow: a commodity's shallow Dip counts its listing by its own pair (FRV-375)
                 w = { pays = true, dip = true, U = rule.U or row.usual, p = rule.rp or cheapest, T = rule.sell,
-                    P48 = rule.p48 or rule.chance, hours = rule.hours, freshUntil = P.now + 48 * 3600 }
+                    P48 = rule.p48 or rule.chance, hours = rule.hours, freshUntil = P.now + 48 * 3600, shallow = rule.shallow }
             elseif rule.kind == "buyout" then
                 -- a Buy-out this pick's gold cannot pay for (FRV-279, review rounds 4 and 5 of PR 112): the market
                 -- passed the Dip's gates, so what you hold waits at the Dip's target as a Dip would, behind every unit of
@@ -2613,7 +2617,7 @@ local function EvaluateFlip(c)
     -- unitProfit: the expected profit per item, what the status checks against your minimum (FM.PickStatus)
     local pick = { key = row.key, kind = "flip", flipKind = f.kind, score = score, conf = conf, listAt = sell, invest = cost,
         unitProfit = perItem, unitCost = unitCost, sellShare = q, cand = c, trial = trial, held = held, listUnits = items, batch = items, expected = expected * conf,
-        worst = worst, chance = chance, waitHours = hours > 0 and hours or nil,
+        worst = worst, chance = chance, waitHours = hours > 0 and hours or nil, shallow = f.shallow, -- a commodity's shallow Dip (FRV-375)
         seenAt = P.view.t, seenSource = P.view.source, unconfirmed = not confirmed or nil, -- the snapshot it came from (FRV-214)
         liveState = confirmed and "confirmed" or nil }
     if want and n < want then
@@ -3615,8 +3619,9 @@ end
 -- count from, at = when it was set (a flip's purchases count from then), held = the units of yours a craft listed with
 -- it then, held0 and got = the units of a vendor resell you held then and the most more of them seen since (no log
 -- tells vendor purchases), gotPlan = its got when the last new plan kept it (FM.SetPicksPlanned), and for a pick you
--- added from the row menu (FRV-381, "Add item to Picks...") added = true and prices = your max price by AH material
--- ({ [key] = copper }; a flip's is its own item) }. A set pick
+-- added from the row menu (FRV-381, "Add item to Picks...") added = true, prices = your max price by AH material
+-- ({ [key] = copper }; a flip's is its own item) and addedAt = when it was last confirmed (FRV-386: the order of the
+-- added picks at one place; at stays for counting) }. A set pick
 -- ends when you empty its input (the plan picks the item again by its own numbers), when it is done (FM.SetPickLeft:
 -- made, or for a flip or vendor resell bought), by "Remove from Picks" (the row menu: out of the plan, a later plan may
 -- choose it again) and by Ignore.
@@ -3666,7 +3671,7 @@ function FM.ClearSetPicks()
 end
 
 -- Your set picks as a plan takes them, the well formed ones: { key, n, from, pos, extra, since, at, held, held0, got,
--- gotPlan, added, prices }, those in the plan by their place, then those out of scope by theirs
+-- gotPlan, added, prices, addedAt }, those in the plan by their place, then those out of scope by theirs
 function FM.SetPickList()
     local list = {}
     for key, e in pairs(SetPicksOf(false) or EMPTY) do
@@ -3686,16 +3691,18 @@ function FM.SetPickList()
                 extra = e.extra == true or nil, since = tonumber(e.since) or 0, at = tonumber(e.at) or 0,
                 held = math_max(0, math_floor(tonumber(e.held) or 0)), held0 = math_max(0, math_floor(tonumber(e.held0) or 0)),
                 got = math_max(0, math_floor(tonumber(e.got) or 0)), gotPlan = tonumber(e.gotPlan),
-                added = e.added == true or nil, prices = prices }
+                added = e.added == true or nil, prices = prices,
+                -- the last Confirm of an added pick (FRV-386); one saved before 1.110 has none: when it was added
+                addedAt = e.added == true and (tonumber(e.addedAt) or tonumber(e.at) or 0) or nil }
         end
     end
     table_sort(list, function(a, b)
         if (a.extra or false) ~= (b.extra or false) then return not a.extra end
         if a.pos ~= b.pos then return a.pos < b.pos end
-        -- at one place a pick of "Add item to Picks..." first, the newest of them first: it was priced as the plan's
-        -- first pick (review round 1 of PR 155)
+        -- at one place a pick of "Add item to Picks..." first, the newest Confirm of them first (an edit too, FRV-386):
+        -- it was priced as the plan's first pick (review round 1 of PR 155)
         if (a.added or false) ~= (b.added or false) then return a.added == true end
-        if a.added and a.at ~= b.at then return (a.at or 0) > (b.at or 0) end
+        if a.added and a.addedAt ~= b.addedAt then return a.addedAt > b.addedAt end
         return a.key < b.key
     end)
     return list
@@ -4793,10 +4800,11 @@ function FM.ComputePicks(out, ctx, done)
         end
         -- FRV-248: the plan's Dip picks are remembered (R.dipWaits[key .. "@" .. character] = { k = key, c = character,
         -- one entry per item and character (review round 2 of PR 109), t = the plan's time, z = its
-        -- target, p = the rule's chance, h = its hours, b = bought since: set at a buyout of an item, scan/Search.lua,
-        -- whose count lasts only the session; a commodity's purchases are in R.buys }), so units bought for one still wait
-        -- at its target once the item is no Flip row. A Dip pick again keeps the entry's time while units were bought
-        -- since it; entries 48 hours old go
+        -- target, p = the rule's chance, h = its hours, s = a commodity's shallow Dip (1.110, FRV-375: its own pair of
+        -- FLIP.BACK; an entry without it counts by the commodity's), b = bought since: set at a buyout of an item,
+        -- scan/Search.lua, whose count lasts only the session; a commodity's purchases are in R.buys }), so units bought
+        -- for one still wait at its target once the item is no Flip row. A Dip pick again keeps the entry's time while
+        -- units were bought since it; entries 48 hours old go
         local remembered, rememberErr = pcall(function()
             local r, me = FM.R(), FM.PlayerName()
             local dips = type(r.dipWaits) == "table" and r.dipWaits or {}
@@ -4812,7 +4820,7 @@ function FM.ComputePicks(out, ctx, done)
                     local id = p.key .. "@" .. me
                     local e = dips[id]
                     if not (e and (e.b or BoughtSince(p.key, e.t) > 0)) then e = { k = p.key, c = me, t = P.now } end
-                    e.z, e.p, e.h = p.listAt, p.chance, p.waitHours
+                    e.z, e.p, e.h, e.s = p.listAt, p.chance, p.waitHours, p.shallow
                     dips[id] = e
                 end
             end

@@ -1148,6 +1148,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     %, skill, circulation) would say, and the plan's other picks are made again within the budget. With no plan shown
     yet it needs "Keep edits" on (a new plan would drop it). The set pick keeps `added = true` and `prices` (copper by
     material key) in `r.setPicks`; on Picks its row menu offers **Edit pick...**, the same dialog with its values.
+    Of several added picks the one confirmed last comes first, also when its Confirm was an Edit pick... of an older
+    one (1.110, FRV-386: `addedAt`, set on every Confirm; a flip's purchases still count from when it was first
+    added). A number typed in its Amount column moves it nowhere.
 * **Snipe materials...** (1.104, FRV-382; **Snipe this item...** on a Flip row; the same dialog, `FM.SnipeNeeds` /
   `FM.SnipeCheck` in trade/AddPick.lua, `FM.SnipeBudgetLeft` in scan/Sniper.lua): **Amount** = how many items to make
   (or buy); per AH material, read only, the units still missing (the plan's need less what you hold in bags, bank and
@@ -1830,7 +1833,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     Dip, or held of a Buy-out the gold cannot pay for) has the Dip's own Expected (1.97, FRV-344): what you paid for
     the units against what a Dip's listing brought once the price was back (`FLIP.BACK`, "A Dip's Expected" below),
     or 85% of the price now when it does not come back; its Sells line says so ("once the price is back, as a Dip's
-    listing in the backtest: 98% of 95s after the cut, less 0.4 deposits per unit"). Until 1.96 it counted the share of
+    listing in the backtest: 98% of 95s after the cut, less 0.4 deposits per unit" for a commodity's Dip; since 1.110
+    a shallow Dip's units say 100% and 0.3, an item's 94% and 0.9, FRV-375). Until 1.96 it counted the share of
     a listing made now (40% of a commodity's sells, 75% of an item's), so a commodity Dip's 4 units fell from 53s 09c
     as a Dip pick to 12s 66c once bought, and an item's rose; now buying them changes their Expected only by what they
     cost. Units waiting at what one more costs now, when the logs do not tell what you paid, can be no pick by that
@@ -2093,7 +2097,11 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     hourly records (Expected +6% and +5% of their gold, strict +10% and +12%), and the tab lists those of 1c per
     item or more with its default settings (89 and 378). The ones without one were mostly bought near 82% of usual
     behind 8 to 24 hours of buyers (12 of the 13, 23 of the 31); "Min. profit per item" at 0g 0s 0c shows them
-    all. Its row tooltip says that it is a shallow dip and has the backtest line of these rows
+    all. From 1.110 (FRV-375, measured in FRV-357 by the fixed count on 21.8 days) a shallow Dip's listing counts by
+    a pair of its own, 100% of the target and 0.3 deposits (its rows brought 101% and 0.26): Expected +8% of the gold
+    against +13% brought, in both halves of the days and on the hourly records, and the tab lists 124 of the 126
+    shallow rows of the full ladders (105 by the commodity pair before). Its row tooltip says that it is a shallow dip
+    and has the backtest line of these rows
   * For all three: the usual price is the lower of the median robust price of the last 72h records (24 records at least)
     and the median of the 8 days before today (a day of records: their median robust price; an older day: its rollup's
     average cheapest of others); a record's robust price is one a single cheap unit cannot move (`FM.FlipRobust`:
@@ -2106,21 +2114,26 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     commodity's, 60% in a thin market's Buy-out; an Underpriced flip's 55% of an item's and 80% of a commodity's,
     below), the rest later at 85% with the 8h deposit lost; every unit beyond one listing (a Buy-out of two, units
     you hold) counts at half the list price less its deposit (FRV-279: a buy over one batch sold 40% within 24h).
-    **A Dip's Expected** (1.95, FRV-341, measured in FRV-339) has two cases. With the chance of its depth that the
-    price is back within 2 days (`FLIP.WAIT`'s P48), a unit of its one listing brings `FLIP.BACK`'s yield of the
-    target after the cut, less its deposits: an item 90% and 1.1 times its 8h deposit, a commodity 98% and 0.4
-    times. Else it sells near the price now (85% of the robust price, the deposit lost), which is also its Worst
-    case. The two numbers are what the Dips' listings brought by the strict count once the price was back (19.8
-    days: 323 Dips on the full ladders, 1,308 on the hourly records). A commodity's sold 80% in its first 8h and
-    nearly all within three listings, listed a little over the target (the price had passed it); an item's sold 50%
-    in its first 8h, and a fifth was left after three listings and counted at half. Until 1.94 a Dip's listing was
-    counted as one made now (40% of a commodity's sell, 75% of an item's), which put a commodity's Dip far under what
-    it earned (Expected +2%
-    of the gold, strict +16%) and an item's far over it (+22% against +6% on the full ladders, +30% against +17% on
-    the hourly records); now commodities show +11% and +10%, items +7% and +13%. So a commodity's Dip shows more
-    Profit than before, and an item's less: an item's Dip bought with no room above the margin shows none (28 of 93
-    rows on the full ladders, 88 of 526 on the hourly records; those earned +7% and -2%), so the Flip tab's minimum
-    profit hides it and Picks leaves it. Which Dips the rule finds did not change, nor Underpriced and the Buy-out.
+    **A Dip's Expected** (1.95, FRV-341; its numbers since 1.110, FRV-375, measured in FRV-357) has two cases. With
+    the chance of its depth that the price is back within 2 days (`FLIP.WAIT`'s P48), a unit of its one listing
+    brings `FLIP.BACK`'s yield of the target after the cut, less its deposits: an item 94% and 0.9 times its 8h
+    deposit, a commodity 98% and 0.4 times, a commodity's shallow Dip 100% and 0.3 times. Else it sells near the
+    price now (85% of the robust price, the deposit lost), which is also its Worst case. The numbers come from what
+    the Dips' listings brought once the price was back by the fixed count (the strict count on the hours the records
+    cover, FRV-355; 21.8 days to 06.12., 60 full ladders): an item's 96% and 0.78 times (in the halves of the days 93%
+    and 99%), a shallow Dip's 101% and 0.26, a commodity's other Dips 97% and 0.36. An item's pair is the highest
+    that promises no more than its rows brought in either half: Expected +14% of the gold against +20% brought (on
+    the hourly records +20% against +29%); a shallow Dip shows +8% against +13%, a commodity's other Dips +14%
+    against +19%. A commodity's listing sold most of its units in its first 8h, listed a little over the target (the
+    price had passed it). From 1.95 to 1.109 the pairs were FRV-339's (an item 90% and 1.1, every commodity Dip 98%
+    and 0.4), measured by the count that found no buyer in the hours without records (FRV-342): an item's Dip showed
+    +7% where its rows brought +20%, a shallow Dip +5% against +13%, and the Flip tab's minimum profit per item hid
+    32 of the 104 item Dips (they earned +13%) and 21 of the 126 shallow ones (+15%), which Picks left too; now the
+    tab lists all 104 and 124 of the 126. Until 1.94 a Dip's listing was counted as one made now (40% of a
+    commodity's sell, 75% of an item's), which put a commodity's Dip far under what it earned (Expected +2% of the
+    gold, strict +16%) and an item's far over it (+22% against +6% on the full ladders, +30% against +17% on the
+    hourly records). Which Dips the rule finds changed with neither, nor Underpriced and the Buy-out: a Dip's
+    Expected gates nothing in the rule, it is the row's Profit, which the tab's minimum, its order and Picks read.
     `fm_analyze.py flips` prints each strategy's Expected with its share of the gold next to the strict count, so a
     market that no longer fits the two numbers shows. Worst case: nothing sells in time (Underpriced, Buy-out) or
     the price does not come back (Dip).
@@ -3981,22 +3994,25 @@ Picks skip).
   reads it, FRV-139). Since 1.103 (FRV-368) every line has 12 fields: the 11th is empty for a pick that is no flip, the
   12th the plan's Picks formula (`ppg`, `optimized`, `pph`); a line without it is of a plan of Maximize PPG, and the
   same plan with another formula is another plan to log
-* `dipWaits` (1.76, FRV-248) `{ ["key@character"] = { k, c, t, z, p, h, b } }`: the Dip picks of your plans, one entry
+* `dipWaits` (1.76, FRV-248) `{ ["key@character"] = { k, c, t, z, p, h, s, b } }`: the Dip picks of your plans, one entry
   per item and character, so units bought for one wait at its target after the item leaves the Flip tab: k = the
   item's key, c = the character, t = the time of the plan (seconds; a
   plan with the Dip pick again keeps it while units were bought since, else starts it anew), z = the Dip's target
-  price (95% of the usual price), p = the rule's chance, h = its hours, b = `true` once you bought out an auction of
-  the item after t (scan/Search.lua: those buyouts are counted only for the session; a commodity's purchases are in
-  `buys`). An entry goes 48 hours after t (with the next plan); one keyed by the item alone (1.76.0 to 1.76.3) is
+  price (95% of the usual price), p = the rule's chance, h = its hours, s = `true` for a commodity's shallow Dip (1.110,
+  FRV-375: its units count by the shallow Dip's own pair; an entry without it by the commodity's), b = `true` once you
+  bought out an auction of the item after t (scan/Search.lua: those buyouts are counted only for the session; a
+  commodity's purchases are in `buys`). An entry goes 48 hours after t (with the next plan); one keyed by the item alone (1.76.0 to 1.76.3) is
   moved to its `key@character` with the next plan or buyout; none = no key
-* `setPicks` (1.57, FRV-188) `{ [character] = { [key] = { key, n, from, pos, extra, since, at, held, held0, got, gotPlan, added, prices } } }`: the
+* `setPicks` (1.57, FRV-188) `{ [character] = { [key] = { key, n, from, pos, extra, since, at, held, held0, got, gotPlan, added, prices, addedAt } } }`: the
   picks whose amount you set, per character: your number, the candidate's kind (`craft`, `vendor`, `flip`; `learn`
   since 1.104, a recipe to learn first, FRV-381), its place
   in its section (in the plan, or out of scope with `extra`), the plan time a craft's crafts count from, when it was
   set (a flip's purchases count from then), the units of yours a craft listed with it, and for a vendor resell the
   units you held then, the most more of them seen since and how many of those it had when the last new plan kept it
   (`gotPlan`); since 1.104 (FRV-381) a pick added with Add item to Picks... has `added = true` and `prices`, your max
-  price by AH material (`{ [key] = copper }`, a flip's its own item; older entries have neither). An entry goes when you empty its Amount, remove it, ignore
+  price by AH material (`{ [key] = copper }`, a flip's its own item; older entries have neither), and since 1.110
+  (FRV-386) `addedAt`, the time of its last Confirm, an Edit pick... too, which orders the added picks at one place
+  (an added pick saved before has none: its `at` orders it). An entry goes when you empty its Amount, remove it, ignore
   or hide its item, when it is done (before the next plan), or for every entry of a character at a new plan with Keep edits
   off; the tables go once empty
 * `events` `t,char,kind,...`: owned `osold|opart|ocancel|ogone,key,qty,buyout,auctionID,prev` (prev = the list
@@ -4359,9 +4375,10 @@ analysis FRV-274 measured the rule):
   ladders (the last scan of the file and of each `--older` copy), **one flip per item per 8 hours** (copies are often
   minutes apart: an item is busy 8 hours after its flip's listing, after a waiting Dip 8 hours after the price was
   back or its 48 hours ended), the gold they need, their Expected with its share of that gold (1.95, FRV-341: the
-  rule's own estimate, `flip_outcome`, to hold against the strict count's share; a Dip's by `FLIP`'s `BACK`, the two
-  numbers FRV-339 measured, so a strategy whose Expected stands far from its strict count asks for a new
-  measurement), and the backtest: Underpriced and Buy-out listed at
+  rule's own estimate, `flip_outcome`, to hold against the strict count's share; a Dip's by `FLIP`'s `BACK`, the
+  pairs FRV-357 measured since 1.110, FRV-375: an item's, a commodity's and a commodity's shallow Dip's own, so a
+  strategy whose Expected stands far from its strict count asks for a new measurement), and the backtest:
+  Underpriced and Buy-out listed at
   the ladder's moment and followed with 9 hours of records after it, a Dip listed when the robust price is back at
   its target within 48 hours (else at the price then) and followed with 56 hours after it. The units the sale
   simulator sells (the buyers of the records, undercuts in front of the listing) and its gold, the share of rows with
