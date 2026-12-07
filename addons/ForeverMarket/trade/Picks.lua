@@ -2403,7 +2403,8 @@ local function EvaluateFlip(c)
         return string_format("expected %s per item (%s%%) is %s", M(math_floor(perItem + 0.5)), pct, UnderProfit(unitCost))
     end
     -- FRV-248: units bought for a Dip pick of an item no longer on the Flip tab wait at the Dip's target (z) as a Stock,
-    -- wait, with the rule's chance, until the price is back there or 48 hours after the plan that had the Dip pick
+    -- wait, with the rule's chance, until the price is back there or 48 hours after the plan that had the Dip pick; a
+    -- commodity's shallow Dip (s) by its own pair (FRV-375)
     local e = c.dipHeld
     if e then
         local ladder = Ladder(row.key)
@@ -2423,7 +2424,8 @@ local function EvaluateFlip(c)
         local untilT = e.t + 48 * 3600
         local left = math_max(1, (untilT - P.now) / 3600)
         local w = { pays = true, dip = true, U = row.usual, p = price, T = e.z, P48 = tonumber(e.p) or 0.5,
-            hours = math_min(left, math_max(1, (tonumber(e.h) or left) - (P.now - e.t) / 3600)), freshUntil = untilT }
+            hours = math_min(left, math_max(1, (tonumber(e.h) or left) - (P.now - e.t) / 3600)), freshUntil = untilT,
+            shallow = e.s == true or nil }
         local pick, why = StockPick(c, row, held, heldAll, d, room, b, price, conf, notes, w)
         if pick then
             table.insert(pick.reasons, 2, { "n", string_format("Bought for a Dip pick of the plan at %s: the market is no Dip "
@@ -2615,7 +2617,7 @@ local function EvaluateFlip(c)
     -- unitProfit: the expected profit per item, what the status checks against your minimum (FM.PickStatus)
     local pick = { key = row.key, kind = "flip", flipKind = f.kind, score = score, conf = conf, listAt = sell, invest = cost,
         unitProfit = perItem, unitCost = unitCost, sellShare = q, cand = c, trial = trial, held = held, listUnits = items, batch = items, expected = expected * conf,
-        worst = worst, chance = chance, waitHours = hours > 0 and hours or nil,
+        worst = worst, chance = chance, waitHours = hours > 0 and hours or nil, shallow = f.shallow, -- a commodity's shallow Dip (FRV-375)
         seenAt = P.view.t, seenSource = P.view.source, unconfirmed = not confirmed or nil, -- the snapshot it came from (FRV-214)
         liveState = confirmed and "confirmed" or nil }
     if want and n < want then
@@ -4798,10 +4800,11 @@ function FM.ComputePicks(out, ctx, done)
         end
         -- FRV-248: the plan's Dip picks are remembered (R.dipWaits[key .. "@" .. character] = { k = key, c = character,
         -- one entry per item and character (review round 2 of PR 109), t = the plan's time, z = its
-        -- target, p = the rule's chance, h = its hours, b = bought since: set at a buyout of an item, scan/Search.lua,
-        -- whose count lasts only the session; a commodity's purchases are in R.buys }), so units bought for one still wait
-        -- at its target once the item is no Flip row. A Dip pick again keeps the entry's time while units were bought
-        -- since it; entries 48 hours old go
+        -- target, p = the rule's chance, h = its hours, s = a commodity's shallow Dip (1.109, FRV-375: its own pair of
+        -- FLIP.BACK; an entry without it counts by the commodity's), b = bought since: set at a buyout of an item,
+        -- scan/Search.lua, whose count lasts only the session; a commodity's purchases are in R.buys }), so units bought
+        -- for one still wait at its target once the item is no Flip row. A Dip pick again keeps the entry's time while
+        -- units were bought since it; entries 48 hours old go
         local remembered, rememberErr = pcall(function()
             local r, me = FM.R(), FM.PlayerName()
             local dips = type(r.dipWaits) == "table" and r.dipWaits or {}
@@ -4817,7 +4820,7 @@ function FM.ComputePicks(out, ctx, done)
                     local id = p.key .. "@" .. me
                     local e = dips[id]
                     if not (e and (e.b or BoughtSince(p.key, e.t) > 0)) then e = { k = p.key, c = me, t = P.now } end
-                    e.z, e.p, e.h = p.listAt, p.chance, p.waitHours
+                    e.z, e.p, e.h, e.s = p.listAt, p.chance, p.waitHours, p.shallow
                     dips[id] = e
                 end
             end

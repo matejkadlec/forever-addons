@@ -3994,13 +3994,14 @@ Picks skip).
   reads it, FRV-139). Since 1.103 (FRV-368) every line has 12 fields: the 11th is empty for a pick that is no flip, the
   12th the plan's Picks formula (`ppg`, `optimized`, `pph`); a line without it is of a plan of Maximize PPG, and the
   same plan with another formula is another plan to log
-* `dipWaits` (1.76, FRV-248) `{ ["key@character"] = { k, c, t, z, p, h, b } }`: the Dip picks of your plans, one entry
+* `dipWaits` (1.76, FRV-248) `{ ["key@character"] = { k, c, t, z, p, h, s, b } }`: the Dip picks of your plans, one entry
   per item and character, so units bought for one wait at its target after the item leaves the Flip tab: k = the
   item's key, c = the character, t = the time of the plan (seconds; a
   plan with the Dip pick again keeps it while units were bought since, else starts it anew), z = the Dip's target
-  price (95% of the usual price), p = the rule's chance, h = its hours, b = `true` once you bought out an auction of
-  the item after t (scan/Search.lua: those buyouts are counted only for the session; a commodity's purchases are in
-  `buys`). An entry goes 48 hours after t (with the next plan); one keyed by the item alone (1.76.0 to 1.76.3) is
+  price (95% of the usual price), p = the rule's chance, h = its hours, s = `true` for a commodity's shallow Dip (1.109,
+  FRV-375: its units count by the shallow Dip's own pair; an entry without it by the commodity's), b = `true` once you
+  bought out an auction of the item after t (scan/Search.lua: those buyouts are counted only for the session; a
+  commodity's purchases are in `buys`). An entry goes 48 hours after t (with the next plan); one keyed by the item alone (1.76.0 to 1.76.3) is
   moved to its `key@character` with the next plan or buyout; none = no key
 * `setPicks` (1.57, FRV-188) `{ [character] = { [key] = { key, n, from, pos, extra, since, at, held, held0, got, gotPlan, added, prices, addedAt } } }`: the
   picks whose amount you set, per character: your number, the candidate's kind (`craft`, `vendor`, `flip`; `learn`
