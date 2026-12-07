@@ -1,44 +1,53 @@
 local _, FM = ...
 
--- What the units you hold cost you: a moving average cost per item (FRV-88), the "you paid" of the item tooltip
--- (trade/Cost.lua) and of Picks. Until 1.61 "you paid" averaged your newest purchases until they covered the units
--- you hold, without knowing which of them were used, sold or vendored since, nor which units were looted: 147 Small
--- Lustrous Pearls bought lately at about 2s 30c read 2s 88c, because dearer purchases of pearls long gone filled
--- up the 147.
+-- What the units you hold cost you: a moving average cost per item (FRV-88), the item tooltip's cost section
+-- (trade/Cost.lua, ui/Tooltip.lua) and Picks' held units. Until 1.61 "you paid" averaged your newest purchases until
+-- they covered the units you hold, without knowing which of them were used, sold or vendored since, nor which units
+-- were looted: 147 Small Lustrous Pearls bought lately at about 2s 30c read 2s 88c, because dearer purchases of pearls
+-- long gone filled up the 147.
 --
--- The pool of an item (per character, like the purchases): the units you hold in your bags and bank and what they
--- cost together. No stack is followed, so splitting and merging stacks changes nothing.
+-- A unit costs the gold that was spent on it (FRV-395, the decision of FRV-392): looted, skinned, gathered, quest and
+-- received units cost nothing. Until 1.104 they entered at their AH price of the moment they came, so their "Sell at
+-- least" sat above the AH price by construction and went stale with it.
+--
+-- The pool of an item (per character, like the purchases): the units you hold in your bags and bank, what they cost
+-- together, and where they came from. No stack is followed, so splitting and merging stacks changes nothing.
 --   * Units come in: new average = (held x old average + new units x their cost) / all units
 --       - an AH purchase at its price. The price is recorded at the purchase (FM.LogPurchase; a won auction's when
 --         its mail is read), the units enter when they reach your bags: until then they wait (book.wait), because
 --         units you use or sell meanwhile are not the bought ones. They come out of the mailbox: only a rise seen
 --         while it was open takes them (units looted while a purchase waits are looted units)
---       - crafted units at their materials' basis from the craft log (trade/Crafts.lua)
---       - units back from an auction that did not sell at what they left with (book.out), out of the mailbox too.
---         Units count as posted when they leave within a minute of the look that found their post line (posting)
---       - units from a vendor at the vendor's price (bags that changed at a merchant: what that merchant's list
---         asks for the item, FM.MerchantUnit, limited stock too; else a vendor price ForeverMarket knows)
---       - anything else (looted, skinned, gathered, traded, mailed by an alt) at the price of the craft log's rule
---         for units nobody recorded: a vendor's price when one sells it without limit, else its AH price at that
---         moment. Without any price the units stay out of the pool until there is one
---   * Units go out (used in a craft, sold, vendored, destroyed, mailed, posted): the count falls, the average stays
+--       - crafted units at their materials' cost from the craft log (trade/Crafts.lua)
+--       - units back from an auction that did not sell with what they left with, their origins included (book.out),
+--         out of the mailbox too. Units count as posted when they leave within a minute of the look that found their
+--         post line (posting)
+--       - units from a vendor at the vendor's price (bags that changed at a merchant: what that merchant's list asks
+--         for the item, FM.MerchantUnit, limited stock too; else a vendor price ForeverMarket knows)
+--       - anything else (looted, skinned, gathered, traded, mailed by an alt): an item a vendor sells without limit at
+--         the vendor's price, everything else looted at no cost. Every unit enters: none waits for a price
+--   * Units go out (used in a craft, sold, vendored, destroyed, mailed, posted): the count falls, the average stays,
+--     and every origin gives its share
 --   * The pool is set against what you really hold whenever your bags or bank changed (FM.CheckStock, 2 s after the
 --     last change, not in combat): a rise is explained in the order above, a fall takes units out. Units that left
---     and are back within half a minute come back at what they left with (a bag read before its container was
+--     and are back within half a minute come back with what they left with (a bag read before its container was
 --     loaded would else throw their cost away); no look in the first seconds after a login
 --   * It starts once per character from the data of that moment: the units you hold at the craft log's estimate
---     (FM.HeldLots: your purchases and crafts less what your crafts used, the rest at the rule for unrecorded units),
---     and the purchases made after the last look into the mailbox wait
+--     (FM.HeldLots: your purchases and crafts less what your crafts used, the rest at the rule for units nobody
+--     recorded), and the purchases made after the last look into the mailbox wait
 --
 -- R.pool[char] = {
 --   t = when it started, at = the last look, post = the newest post line seen,
 --   items = { [key] = "units|cost|kind:t:units:cost;..." }  the units held and their cost in copper, then where they
---           came from: kind b bought (t = the purchase), o older (the start, returns from the AH, purchases older
---           than a week), c crafted, l looted or the like, v from a vendor
+--           came from: kind b bought on the AH (t = the purchase), v from a vendor, c crafted (its materials' cost),
+--           l looted or the like (always at cost 0), o from earlier (only pools saved before 1.105 hold it: the start,
+--           returns from the AH and purchases older than a week were "older" then; nothing new enters as o)
 --   wait  = { "t,key,units,copper,kind", ... }  purchases whose units have not arrived (c commodity, w won auction);
 --           30 days (a mail's life), 300 lines at most
---   out   = { [key] = "units|cost|t" }  units posted on the AH at what they left with; 30 days
+--   out   = { [key] = "units|cost|t|kind:t:units:cost;..." }  units posted on the AH with what they left with, and the
+--           origins they came from (a line of before 1.105, "units|cost|t", reads as one o part); 30 days
 --   crafts = { ["t:key"] = units }  craft lines whose units entered already; a day }
+-- r.poolRepair = 1 (1.105, FRV-395): the saved pools of every character of the bucket were mended once, every l part's
+-- cost set to 0 and the pool's cost lowered by it (FM.RepairPool)
 
 local type = type
 local pairs = pairs
@@ -57,14 +66,15 @@ local WAIT_DAYS = 30 -- a mail lives 30 days: a purchase older than that is no l
 local WAIT_MAX = 300
 local OUT_DAYS = 30
 local CRAFT_SEEN = 86400 -- a craft line counts as new for a day
-local WEEK = 7 * 86400 -- "bought this week"
-local RECENT_MAX = 6 -- bought parts kept apart at most; the oldest join "older"
+local WEEK = 7 * 86400 -- purchases older than this merge into one bought part
+local RECENT_MAX = 6 -- bought parts kept apart at most; the oldest merge into one
 local WINDOW_GRACE = 2 -- seconds after the mailbox or a merchant closed that a bag change still counts as from it
 local LOGIN_QUIET = 10 -- seconds after login without a look: the bags' containers may still be loading (FRV-73)
 local BACK_SECONDS = 30 -- units that left and are back within this long are the same units (a bag read too early,
                         -- an item put into a mail or a trade and taken back, sold to a vendor and bought back)
 local POST_SECONDS = 60 -- posted units count as posted for this long after the look that found their post line: the
                         -- line is written at the click on Post, the units leave when the server answers (FRV-232)
+local POOL_REPAIR = 1 -- r.poolRepair: the saved pools' looted parts mended to cost nothing (FRV-395)
 local EPS = 0.0005
 
 local function IsNumber(v)
@@ -98,94 +108,161 @@ local function Book(r, char, create)
     return book
 end
 
+-- "kind:t:units:cost;..." -> { { kind, t, n, cost }, ... }
+local function ReadParts(text)
+    local parts = {}
+    for part in (text or ""):gmatch("[^;]+") do
+        local kind, t, units, copper = part:match("^(%a):(%d+):([%d%.]+):([%d%.]+)$")
+        if kind then
+            parts[#parts + 1] = { kind = kind, t = tonumber(t), n = tonumber(units) or 0, cost = tonumber(copper) or 0 }
+        end
+    end
+    return parts
+end
+
+-- The parts as text (parts under the precision left out)
+local function WriteParts(parts)
+    local out = {}
+    for _, part in ipairs(parts) do
+        if part.n >= EPS then
+            out[#out + 1] = part.kind .. ":" .. tostring(math_floor(part.t or 0)) .. ":" .. Num(part.n) .. ":" .. Num(part.cost)
+        end
+    end
+    return table_concat(out, ";")
+end
+
 -- "units|cost|parts" -> { n, cost, parts = { { kind, t, n, cost }, ... } }, an empty pool for anything else
 local function Read(text)
     local p = { n = 0, cost = 0, parts = {} }
     if type(text) ~= "string" then return p end
     local n, cost, parts = text:match("^([%d%.]+)|([%d%.]+)|(.*)$")
     p.n, p.cost = tonumber(n) or 0, tonumber(cost) or 0
-    for part in (parts or ""):gmatch("[^;]+") do
-        local kind, t, units, copper = part:match("^(%a):(%d+):([%d%.]+):([%d%.]+)$")
-        if kind then
-            p.parts[#p.parts + 1] = { kind = kind, t = tonumber(t), n = tonumber(units) or 0, cost = tonumber(copper) or 0 }
-        end
-    end
+    p.parts = ReadParts(parts)
     return p
 end
 
 -- The pool as text, nil for an empty one
 local function Write(p)
     if p.n < EPS then return nil end
-    local parts = {}
-    for _, part in ipairs(p.parts) do
-        if part.n >= EPS then
-            parts[#parts + 1] = part.kind .. ":" .. tostring(math_floor(part.t or 0)) .. ":" .. Num(part.n) .. ":" .. Num(part.cost)
-        end
-    end
-    return Num(p.n) .. "|" .. Num(p.cost) .. "|" .. table_concat(parts, ";")
+    return Num(p.n) .. "|" .. Num(math_max(0, p.cost)) .. "|" .. WriteParts(p.parts)
 end
 
--- Units into a pool at a price per unit. A kind has one part, except the purchases of the last week, which stay
--- apart (one per purchase) while there are few of them; older ones join "older"
+-- An out line "units|cost|t|parts" -> { n, cost, t, parts }, nil for anything else. A line written before 1.105
+-- ("units|cost|t") kept no origins: one part "from earlier"
+local function ReadOut(text)
+    if type(text) ~= "string" then return nil end
+    local n, cost, t, parts = text:match("^([%d%.]+)|([%d%.]+)|(%d+)|?(.*)$")
+    n, cost, t = tonumber(n), tonumber(cost), tonumber(t)
+    if not (n and cost and t) then return nil end
+    local o = { n = n, cost = cost, t = t, parts = ReadParts(parts) }
+    if parts == "" and n >= EPS then o.parts = { { kind = "o", t = 0, n = n, cost = cost } } end
+    return o
+end
+
+-- The out line as text, nil when no unit is left
+local function WriteOut(o)
+    if not o or o.n < EPS then return nil end
+    return Num(o.n) .. "|" .. Num(math_max(0, o.cost)) .. "|" .. tostring(math_floor(o.t or 0)) .. "|" .. WriteParts(o.parts)
+end
+
+-- Every part scaled by f (what stays of them)
+local function Scale(parts, f)
+    for _, part in ipairs(parts) do part.n, part.cost = part.n * f, part.cost * f end
+end
+
+-- Parts added into a list that keeps one part per kind (out lines, units gone a moment ago)
+local function Merge(into, parts)
+    for _, part in ipairs(parts) do
+        local same
+        for _, have in ipairs(into) do
+            if have.kind == part.kind then same = have end
+        end
+        if same then
+            same.n, same.cost, same.t = same.n + part.n, same.cost + part.cost, math_max(same.t or 0, part.t or 0)
+        else
+            into[#into + 1] = { kind = part.kind, t = part.t or 0, n = part.n, cost = part.cost }
+        end
+    end
+end
+
+-- Units into a pool at a price per unit; looted units (kind l) always at 0. A kind has one part, except the purchases
+-- of the last week, which stay apart (one per purchase, units of the same purchase back from the AH join it) while
+-- there are few of them; older ones, and the oldest of too many, merge into one bought part
 local function In(p, kind, t, n, unit, now)
     if n < EPS then return end
+    if kind == "l" then unit = 0 end
     p.n = p.n + n
     p.cost = p.cost + n * unit
     local parts = p.parts
-    if kind ~= "b" then
-        for _, part in ipairs(parts) do
-            if part.kind == kind then
-                part.n, part.cost = part.n + n, part.cost + n * unit
-                part.t = math_max(part.t or 0, t or 0)
-                return
-            end
+    for _, part in ipairs(parts) do
+        if part.kind == kind and (kind ~= "b" or part.t == (t or 0)) then
+            part.n, part.cost = part.n + n, part.cost + n * unit
+            part.t = math_max(part.t or 0, t or 0)
+            return
         end
     end
     parts[#parts + 1] = { kind = kind, t = t or 0, n = n, cost = n * unit }
-    -- purchases older than a week, and the oldest of too many, become "older"
     local recent = {}
     for _, part in ipairs(parts) do
         if part.kind == "b" then recent[#recent + 1] = part end
     end
     table_sort(recent, function(a, b) return a.t < b.t end)
-    local older
+    local merged
     for i, part in ipairs(recent) do
         if (now and part.t < now - WEEK) or #recent - i >= RECENT_MAX then
-            part.kind = "o"
-            older = true
+            if merged then
+                merged.n, merged.cost, merged.t = merged.n + part.n, merged.cost + part.cost, math_max(merged.t, part.t)
+                part.merged = true
+            else
+                merged = part
+            end
         end
     end
-    if older then
-        local merged, kept = nil, {}
+    if merged then
+        local kept = {}
         for _, part in ipairs(parts) do
-            if part.kind == "o" then
-                if merged then
-                    merged.n, merged.cost = merged.n + part.n, merged.cost + part.cost
-                    merged.t = math_max(merged.t, part.t)
-                else
-                    merged = part
-                    kept[#kept + 1] = part
-                end
-            else
-                kept[#kept + 1] = part
-            end
+            if not part.merged then kept[#kept + 1] = part end
         end
         p.parts = kept
     end
 end
 
+-- The parts of a list into a pool, share f of each (units back from the AH, units back a moment after they left)
+local function InParts(p, parts, f, now)
+    for _, part in ipairs(parts) do
+        local n = part.n * f
+        if n >= EPS then In(p, part.kind, part.t, n, part.cost / part.n, now) end
+    end
+end
+
 -- Units out of a pool: the count falls, the average stays, and every part gives its share. Returns what they cost
+-- and the parts they took
 local function Out(p, n)
     n = math_min(n, p.n)
-    if n < EPS then return 0 end
+    if n < EPS then return 0, {} end
     local cost = p.cost * n / p.n
-    local keep = (p.n - n) / p.n
+    local share = n / p.n
+    local taken = {}
     for _, part in ipairs(p.parts) do
-        part.n, part.cost = part.n * keep, part.cost * keep
+        taken[#taken + 1] = { kind = part.kind, t = part.t, n = part.n * share, cost = part.cost * share }
+        part.n, part.cost = part.n * (1 - share), part.cost * (1 - share)
     end
     p.n, p.cost = p.n - n, p.cost - cost
     if p.n < EPS then p.n, p.cost, p.parts = 0, 0, {} end
-    return cost
+    return cost, taken
+end
+
+-- The units of a list of parts that cost gold (all but looted ones), their copper, and the looted units
+local function Gold(parts)
+    local goldN, gold, freeN = 0, 0, 0
+    for _, part in ipairs(parts) do
+        if part.kind == "l" then
+            freeN = freeN + part.n
+        else
+            goldN, gold = goldN + part.n, gold + part.cost
+        end
+    end
+    return goldN, gold, freeN
 end
 
 ---------------------------------------------------------------- what came since the last look
@@ -201,8 +278,8 @@ local function Prune(book, now)
     end
     while #wait > WAIT_MAX do table_remove(wait, 1) end
     for key, text in pairs(book.out) do
-        local t = type(text) == "string" and tonumber(text:match("|(%d+)$"))
-        if not t or t < now - OUT_DAYS * 86400 then book.out[key] = nil end
+        local o = ReadOut(text)
+        if not o or o.t < now - OUT_DAYS * 86400 then book.out[key] = nil end
     end
     for id in pairs(book.crafts) do
         local t = tonumber(tostring(id):match("^(%d+):"))
@@ -308,7 +385,7 @@ end
 -- An AH mail was read (scan/Ledger.lua, the invoice's fields: char, type, item name, player, units, money, ...):
 --   * "buyer": a won auction. A commodity purchase was recorded when it was made, and its mail is skipped: one
 --     whose units a waiting commodity purchase of the item still covers. Any other is a purchase of its own now
---   * "seller": units you posted have sold: they no longer come back
+--   * "seller": units you posted have sold: they no longer come back, each origin gives its share
 function FM.PoolMail(record)
     if type(record) ~= "table" then return end
     local r = FM.R()
@@ -327,12 +404,12 @@ function FM.PoolMail(record)
         end
         FM.PoolBought(key, qty, money, "w")
     elseif record[2] == "seller" then
-        local text = book.out[key]
-        local n, cost, t = (type(text) == "string" and text or ""):match("^([%d%.]+)|([%d%.]+)|(%d+)$")
-        n, cost = tonumber(n), tonumber(cost)
-        if n and n > EPS then
-            local left = math_max(0, n - qty)
-            book.out[key] = left > EPS and (Num(left) .. "|" .. Num(cost * left / n) .. "|" .. t) or nil
+        local o = ReadOut(book.out[key])
+        if o and o.n > EPS then
+            local left = math_max(0, o.n - qty)
+            Scale(o.parts, left / o.n)
+            o.cost, o.n = o.cost * left / o.n, left
+            book.out[key] = WriteOut(o)
         end
     end
 end
@@ -367,19 +444,13 @@ function FM.PoolSettled()
     mailbox.moved, merchant.moved = false, false
 end
 
--- The price of a unit nobody recorded (trade/Crafts.lua): a vendor's without limit ("v"), else the AH's now ("l");
--- nil without either. An item without a price is not asked again until new market data came
-local noPrice, noPriceVersion = {}, nil
+-- What a unit nobody recorded costs (FM.UnrecordedUnit, trade/Crafts.lua): an item a vendor sells without limit at
+-- the vendor's price ("v"), everything else looted at no cost ("l")
 local function OtherUnit(key)
-    if noPriceVersion ~= FM.dataVersion then noPrice, noPriceVersion = {}, FM.dataVersion end
-    if noPrice[key] then return nil end
     local unit, src
     if FM.UnrecordedUnit then unit, src = FM.UnrecordedUnit(key) end
-    if not unit then
-        noPrice[key] = true
-        return nil
-    end
-    return unit, src == "v" and "v" or "l"
+    if src == "v" and IsNumber(unit) then return unit, "v" end
+    return 0, "l"
 end
 
 -- The first look of a character: the units it holds at the craft log's estimate, the purchases after its last look
@@ -391,9 +462,14 @@ local function Start(r, char, book, units, now)
         local lots = FM.HeldLots and FM.HeldLots(key, held) or {}
         for _, lot in ipairs(lots) do
             local qty, unit, src = lot[1], lot[2], lot[3]
-            if unit and qty > 0 then
-                -- its purchases and what the AH asks count as held before: "older" and "looted"
-                In(p, src == "c" and "c" or src == "v" and "v" or src == "b" and "o" or "l", 0, qty, unit, now)
+            if qty > 0 then
+                if (src == "b" or src == "c" or src == "v") and unit then
+                    -- the lots do not keep their time: purchases merge into one bought part
+                    In(p, src, 0, qty, unit, now)
+                else
+                    -- units nobody recorded, and crafted units whose craft line had no price for a material: no cost known
+                    In(p, "l", 0, qty, 0, now)
+                end
             end
         end
         book.items[key] = Write(p)
@@ -414,12 +490,12 @@ local function Start(r, char, book, units, now)
 end
 
 local lastUnits -- what the character held at the last look of this session (nil before the first)
-local gone = {} -- key -> { n, cost, at } units that left at the last looks of this session, for BACK_SECONDS
+local gone = {} -- key -> { n, cost, at, parts } units that left at the last looks of this session, for BACK_SECONDS
 -- key -> { n, at } units posted that no fall has taken yet (FRV-232). NewPosts moves its mark past a post line at the
 -- look that finds it, and a look can come between the click on Post and the units leaving (two posts 2 s apart, one
 -- post of several auctions made over more than a look): until 1.65 those units then left as "gone" and came back from
--- an unsold auction as looted units, at the AH price. They stay here for the next looks, POST_SECONDS at most, so
--- units that leave later without a post (used, vendored, mailed) are not taken for them. Session only
+-- an unsold auction as looted units. They stay here for the next looks, POST_SECONDS at most, so units that leave
+-- later without a post (used, vendored, mailed) are not taken for them. Session only
 local posting = {}
 
 -- Sets the pools of the logged-in character against what it holds. Returns whether anything was looked at
@@ -468,74 +544,84 @@ function FM.PoolUpdate()
             local crafted, cost = NewCrafts(r, char, book, key, now)
             if crafted > 0 then
                 local take = math_min(crafted, d)
-                local unit = cost and cost / crafted
-                if not unit then
-                    -- a material had no price at the craft: what the item costs otherwise, else your average
-                    unit = OtherUnit(key) or (p.n > EPS and p.cost / p.n) or nil
+                if cost then
+                    In(p, "c", now, take, cost / crafted, now)
+                else
+                    -- a material had no price at the craft (a line written before the pool started): no cost known,
+                    -- like units nobody recorded
+                    local unit, kind = OtherUnit(key)
+                    In(p, kind, now, take, unit, now)
                 end
-                if unit then
-                    In(p, "c", now, take, unit, now)
-                    d = d - take
-                end
+                d = d - take
             end
             -- then, out of the mailbox, the purchases on their way, the oldest first
             if d > EPS and atMail then
                 d = d - TakeWaiting(book, key, d, function(n, unit, t) In(p, "b", t, n, unit, now) end)
             end
-            -- then units back from the AH, at what they left with
+            -- then units back from the AH, with what they left with and their origins
             if d > EPS and atMail then
-                local text = book.out[key]
-                local n, total, t = (type(text) == "string" and text or ""):match("^([%d%.]+)|([%d%.]+)|(%d+)$")
-                n, total = tonumber(n), tonumber(total)
-                if n and n > EPS then
-                    local take = math_min(n, d)
-                    In(p, "o", 0, take, total / n, now)
+                local o = ReadOut(book.out[key])
+                if o and o.n > EPS then
+                    local take = math_min(o.n, d)
+                    InParts(p, o.parts, take / o.n, now)
                     d = d - take
-                    local left = n - take
-                    book.out[key] = left > EPS and (Num(left) .. "|" .. Num(total * left / n) .. "|" .. t) or nil
+                    local left = o.n - take
+                    Scale(o.parts, left / o.n)
+                    o.cost, o.n = o.cost * left / o.n, left
+                    book.out[key] = WriteOut(o)
                 end
             end
-            -- then units that left a moment ago: the same ones, at what they left with
+            -- then units that left a moment ago: the same ones, with what they left with
             local g = gone[key]
             if d > EPS and g and now - g.at <= BACK_SECONDS and g.n > EPS then
                 local take = math_min(g.n, d)
-                In(p, "o", 0, take, g.cost / g.n, now)
+                InParts(p, g.parts, take / g.n, now)
                 d = d - take
+                Scale(g.parts, (g.n - take) / g.n)
                 g.cost, g.n = g.cost * (g.n - take) / g.n, g.n - take
             end
-            -- (an item without any price is unexplained at every look: new = it rose since the last one)
             if d > EPS then
                 unexplained[#unexplained + 1] = { key = key, p = p, n = d,
                     new = lastUnits ~= nil and held > (lastUnits[key] or 0) }
             end
         elseif d < -EPS then
-            -- units left: those you posted wait on the AH at what they cost, the rest is gone
+            -- units left: those you posted wait on the AH with what they cost, the rest is gone
             local out = -d
-            local cost = Out(p, out)
+            local cost, taken = Out(p, out)
             local c = posting[key]
             local listed = math_min(out, c and c.n or 0)
             if c then c.n = c.n - listed end
-            if listed > EPS and cost > 0 then
-                local text = book.out[key]
-                local n, total = (type(text) == "string" and text or ""):match("^([%d%.]+)|([%d%.]+)|")
-                n, total = tonumber(n) or 0, tonumber(total) or 0
-                book.out[key] = Num(n + listed) .. "|" .. Num(total + cost * listed / out) .. "|" .. now
+            if listed > EPS then
+                local o = ReadOut(book.out[key]) or { n = 0, cost = 0, parts = {} }
+                local share = {}
+                for i, part in ipairs(taken) do
+                    share[i] = { kind = part.kind, t = part.t, n = part.n * listed / out, cost = part.cost * listed / out }
+                end
+                Merge(o.parts, share)
+                o.n, o.cost, o.t = o.n + listed, o.cost + cost * listed / out, now
+                book.out[key] = WriteOut(o)
             end
             -- the rest may be back in a moment
             if out - listed > EPS then
                 local g = gone[key]
                 if not g or now - g.at > BACK_SECONDS then
-                    g = { n = 0, cost = 0 }
+                    g = { n = 0, cost = 0, parts = {} }
                     gone[key] = g
                 end
-                g.n, g.cost, g.at = g.n + (out - listed), g.cost + cost * (out - listed) / out, now
+                local f = (out - listed) / out
+                local share = {}
+                for i, part in ipairs(taken) do
+                    share[i] = { kind = part.kind, t = part.t, n = part.n * f, cost = part.cost * f }
+                end
+                Merge(g.parts, share)
+                g.n, g.cost, g.at = g.n + (out - listed), g.cost + cost * f, now
             end
         end
         pools[key] = p
     end
     -- what nothing recorded explains: bought from a vendor (what that merchant's list asks, else a vendor price
     -- ForeverMarket knows; your gold is no measure: it also pays repairs and AH purchases between two looks), else
-    -- looted or the like at the rule for unrecorded units
+    -- the rule for units nobody recorded (a vendor's price without limit, else looted at no cost)
     for _, u in ipairs(unexplained) do
         local unit, kind
         if atMerchant and u.new then
@@ -543,7 +629,7 @@ function FM.PoolUpdate()
             kind = unit and "v" or nil
         end
         if not unit then unit, kind = OtherUnit(u.key) end
-        if unit then In(u.p, kind, now, u.n, unit, now) end
+        In(u.p, kind, now, u.n, unit, now)
     end
     for key, p in pairs(pools) do book.items[key] = Write(p) end
     book.at = now
@@ -551,6 +637,37 @@ function FM.PoolUpdate()
     lastUnits = units
     mailbox.moved, merchant.moved = false, false
     return true
+end
+
+---------------------------------------------------------------- the one-time repair (FRV-395)
+
+-- Once per realm bucket (r.poolRepair, from FM.R): until 1.104 looted units entered a pool at their AH price of that
+-- moment. Every character's saved pools are mended: an l part's cost becomes 0 and the pool's cost falls by it. Nothing
+-- else is rewritten: o parts, out lines and c parts stay (a c part made before keeps a material cost that may hold
+-- looted materials at the AH price of then; a pool cannot be replayed). Returns how many pools changed, nil once marked
+function FM.RepairPool(r)
+    if type(r) ~= "table" or r.poolRepair == POOL_REPAIR then return nil end
+    r.poolRepair = POOL_REPAIR
+    local changed = 0
+    for _, book in pairs(type(r.pool) == "table" and r.pool or {}) do
+        local items = type(book) == "table" and type(book.items) == "table" and book.items or {}
+        for key, text in pairs(items) do
+            local p = Read(text)
+            local mended = false
+            for _, part in ipairs(p.parts) do
+                if part.kind == "l" and part.cost > 0 then
+                    p.cost = math_max(0, p.cost - part.cost)
+                    part.cost = 0
+                    mended = true
+                end
+            end
+            if mended then
+                items[key] = Write(p)
+                changed = changed + 1
+            end
+        end
+    end
+    return changed
 end
 
 ---------------------------------------------------------------- readers
@@ -562,7 +679,8 @@ function FM.PoolActive()
     return book ~= nil and book.t ~= nil
 end
 
--- The pool of an item of the logged-in character: { n = units, cost, unit = the average, parts }, nil without one
+-- The pool of an item of the logged-in character, nil without one: { n = units, cost, unit = the average, parts,
+-- goldN = the units that cost gold (every part but looted ones), gold = their copper, freeN = the looted units }
 function FM.PoolOf(key)
     local r = FM.R()
     local book = r and Book(r, FM.PlayerName(), false)
@@ -571,55 +689,22 @@ function FM.PoolOf(key)
     local p = Read(text)
     if p.n < EPS then return nil end
     p.unit = p.cost / p.n
+    p.goldN, p.gold, p.freeN = Gold(p.parts)
     return p
 end
 
--- What the logged-in character's units on the AH of an item cost: { n = units, unit = the average } at what they
--- left the pool with when they were posted (book.out: the posts of the last 30 days, sold ones too), nil without any
--- (the Auctions tab's Profit, ui/Auctions.lua)
+-- What the logged-in character's units on the AH of an item cost (book.out: the posts of the last 30 days, sold ones
+-- until their mail is read), nil without any: { n = units, cost, unit = the average, parts, goldN, gold, freeN } at
+-- what they left the pool with when they were posted (the Auctions tab's Profit, ui/Auctions.lua; the item tooltip's
+-- "You have", trade/Cost.lua)
 function FM.PoolPosted(key)
     local r = FM.R()
     local book = r and Book(r, FM.PlayerName(), false)
-    local text = book and book.t and book.out[key]
-    local n, total = (type(text) == "string" and text or ""):match("^([%d%.]+)|([%d%.]+)|")
-    n, total = tonumber(n), tonumber(total)
-    if not (n and total) or n < EPS then return nil end
-    return { n = n, unit = total / n }
-end
-
-local LABEL = { "bought this week", "older", "crafted", "looted", "from a vendor" }
-
--- Where a pool's units come from, for the tooltip while Shift is held: "80 bought this week at 2s 21c, 67 older at
--- 3s 60c, 12 looted at 2s 40c" (units under a half are left out)
-function FM.PoolText(p, now)
-    if type(p) ~= "table" or type(p.parts) ~= "table" then return nil end
-    now = now or FM.Now()
-    local sums = {}
-    for i = 1, #LABEL do sums[i] = { n = 0, cost = 0 } end
-    for _, part in ipairs(p.parts) do
-        local slot
-        if part.kind == "b" then
-            slot = part.t >= now - WEEK and 1 or 2
-        elseif part.kind == "o" then
-            slot = 2
-        elseif part.kind == "c" then
-            slot = 3
-        elseif part.kind == "v" then
-            slot = 5
-        else
-            slot = 4
-        end
-        sums[slot].n, sums[slot].cost = sums[slot].n + part.n, sums[slot].cost + part.cost
-    end
-    local out = {}
-    for i, s in ipairs(sums) do
-        local n = math_floor(s.n + 0.5)
-        if n > 0 then
-            out[#out + 1] = string_format("%s %s at %s", FM.FormatCount(n), LABEL[i],
-                FM.FormatMoney(math_max(1, math_floor(s.cost / s.n + 0.5))))
-        end
-    end
-    return #out > 0 and table_concat(out, ", ") or nil
+    local o = book and book.t and ReadOut(book.out[key])
+    if not o or o.n < EPS then return nil end
+    o.unit = o.cost / o.n
+    o.goldN, o.gold, o.freeN = Gold(o.parts)
+    return o
 end
 
 -- At login the first look runs once the bags are loaded (a later one follows every change of bags or bank)

@@ -10,8 +10,9 @@ local _, FM = ...
 --     it is newer than the latest snapshot), else on the latest snapshot; your own cheapest auction is never
 --     undercut. Orange: the cheapest listing is under 80% of the usual price (the market is low today)
 --   * Length: 8h when 100+ units circulate in 24h, else 24h (FM.SellDuration); Deposit: the AH's calculator at the AH,
---     trade/Cost.lua's estimate away from it; You get: all units after the 5% cut; Profit: You get less what the units
---     cost you (FM.PaidBasis: your purchases, the materials of your crafts; red = a loss), "-" without a known cost
+--     trade/Cost.lua's estimate away from it; You get: all units after the 5% cut; Profit: You get less the gold the
+--     units cost (FM.PaidBasis: your pool of the item, trade/Pool.lua; looted units cost nothing, FRV-395; red = a
+--     loss), for the share of units whose cost is known; "-" without one
 --   * The post bar under the list, for the selected row (a click selects it): units (all by default), price (List at
 --     by default), length, the deposit, what you get, and one button. At the AH selecting a row searches the item
 --     through the search queue the sniper shares (scan/SearchQueue.lua) and prices it from the answer; Post is enabled
@@ -216,9 +217,14 @@ local function Row(key, h)
     row.low = (not variants and IsNumber(cheapest) and IsNumber(usual) and cheapest < MARKET_LOW * usual) or false
     row.deposit = Deposit(key, units, duration, kind, nil)
     if listAt then row.youGet = math_floor(listAt * units * (1 - CUT)) end
-    local paidN, paid = FM.PaidBasis(key, units)
-    row.paidN, row.paid = paidN, paid
-    if row.youGet and paidN > 0 then row.profit = math_floor(row.youGet * paidN / units - paid) end
+    -- what the units cost: the gold of those that cost gold, and those known to have cost nothing (looted)
+    local goldN, gold, freeN = FM.PaidBasis(key, units)
+    local known = math_min(units, goldN + freeN)
+    row.knownN, row.paid = known, gold
+    if row.youGet and known > 0.0005 then
+        local share = known >= units - 0.0005 and 1 or known / units
+        row.profit = math_floor(row.youGet * share - gold)
+    end
     return row
 end
 
@@ -253,7 +259,7 @@ FM.SELL_COLUMNS = {
         width = 110, text = function(r) return Money(r.deposit) end, sort = function(r) return r.deposit end },
     { title = "You get", tip = "You get: all units at List at, after the AH's 5% cut.", width = 130, default = true,
         text = function(r) return Money(r.youGet) end, sort = function(r) return r.youGet end },
-    { title = "Profit", tip = "Profit: You get less what these units cost you (your purchases, or the materials of your crafts, as in the item tooltip's Cost section). Red: listing at this price loses money. \"-\": you never bought them.",
+    { title = "Profit", tip = "Profit: You get less the gold these units cost (your purchases, the materials of your crafts, a vendor's price; looted or gathered units cost nothing), as the item tooltip shows. Red: listing at this price loses money. \"-\": what they cost is not known yet.",
         width = 132, text = function(r)
             if not r.profit then return GREY .. "-|r" end
             return Money(r.profit, r.profit < 0 and RED or GREEN)
@@ -332,9 +338,9 @@ function FM.SellTooltipLines(tip, row)
     Line(tip, "Sells in", SellTime(row.units, row.rate) or (GREY .. "not measured yet|r"))
     Line(tip, "You get", Money(row.youGet))
     if row.profit then
-        local of = row.paidN < row.units and (GREY .. string_format("  for the %s of %s units with a known cost (%s)",
-            FM.FormatCount(row.paidN), FM.FormatCount(row.units), FM.FormatMoney(row.paid)) .. "|r")
-            or (GREY .. "  they cost you " .. FM.FormatMoney(row.paid) .. "|r")
+        local of = row.knownN < row.units - 0.0005 and (GREY .. string_format("  for the %s of %s units with a known cost (%s)",
+            FM.FormatCount(math_floor(row.knownN + 0.5)), FM.FormatCount(row.units), FM.FormatMoney(row.paid)) .. "|r")
+            or (GREY .. (row.paid >= 0.5 and ("  they cost you " .. FM.FormatMoney(row.paid)) or "  they cost you nothing") .. "|r")
         Line(tip, "Profit", Money(row.profit, row.profit < 0 and RED or GREEN) .. of)
     end
 end
