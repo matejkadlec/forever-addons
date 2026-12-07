@@ -567,7 +567,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   your skill. The
   row tooltip of a craft or recipe says it under the recipe line: "Skill up: Yellow (your skill 230; green at 245,
   gray at 265)" (orange also names the yellow point, red the skill to learn it). No profession goes above 300
-  (`FM.PROFESSION_MAX_SKILL`), though the client's data has points above it (1.105, FRV-380): the line names no point
+  (`FM.PROFESSION_MAX_SKILL`), though the client's data has points above it (1.106, FRV-380): the line names no point
   above 300, the first one past it reads "never gray: max skill 300" ("Skill up: Yellow (your skill 297; green at 300,
   never gray: max skill 300)"), and at 300 every recipe is Gray: "Skill up: Gray (your skill 300 is the max: no more
   skill-ups)". The **Skill up** filter of Craft and Picks uses it (Filters below). Not yet verified in game
@@ -1816,7 +1816,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     confirmed yet)" and its tooltip "Seen in the deep scan of 18:51, not confirmed yet". While the AH is open,
     ForeverMarket searches the first 6 flip picks of the plan shown itself, plan first, one search every 3 seconds at
     most and each again after 2 minutes (`FM.FlipCheckTick` in `scan/Search.lua`, `C_AuctionHouse.SendSearchQuery`
-    as the sniper sends it, an item sold per auction with `C_AuctionHouse.SendSellSearchQuery` since 1.105; its answers update the live listings every time but go into the item's search log at most
+    as the sniper sends it, an item sold per auction with `C_AuctionHouse.SendSellSearchQuery` since 1.106; its answers update the live listings every time but go into the item's search log at most
     once per 10 minutes, so they do not push out older records), never while the sniper searches, a deep scan or a pass runs, the AH waits for an answer,
     its throttle is not ready, Blizzard shows a Buy or Sell page, its buy dialog or its Auctions tab, or in combat.
     Units of the item you bought yourself since the snapshot count as the flip's own (a commodity from the purchase log,
@@ -1827,7 +1827,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     shown: not held, a pass plans again as after a post (your craft picks keep their targets); held, the pick
     shows it in place, confirmed (its confidence back, in its tooltip and the summary too) or gone (its numbers grey, its steps line "Gone: an AH search at 18:52 no longer shows its cheap listings. Refresh
     plans without it.")
-  * Searches that find nothing, browse searches (1.105, FRV-391): an AH search that shows an item has no listings
+  * Searches that find nothing, browse searches (1.106, FRV-391): an AH search that shows an item has no listings
     makes its flip gone as well ("its listings are gone: the AH search at 18:52 shows none listed", or "only yours
     listed"): a full commodity search with none, a full item search with none when it is a sell search of the item
     (the Sell tab, the Upgrades buy window, the live check above) or a search of an item key a browse search listed
@@ -2097,7 +2097,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     its snapshot or a newer AH search of its item that still shows its buy (`FM.FlipStale`), is grey with "prices from 18:52" after the item's
     name, stays clickable and is no Flip pick; from 15 minutes on a line above the header says it for the whole tab
     ("Prices are 25m old (from 18:52): Underpriced and Buy-out rows grey, ...", `FLIP_STALE`)
-  * **The Flip tab judges a row as Picks judges its pick** (1.105, FRV-390): on the newest AH search of the item that
+  * **The Flip tab judges a row as Picks judges its pick** (1.106, FRV-390): on the newest AH search of the item that
     is newer than the deep scan when there is one (the live check of flip picks below, and the searches that find
     nothing), at once after each search. A search that leaves no flip takes the row away, and Picks' "Not in the
     picks" says why ("its cheap listings are gone: the AH search at 18:52 shows none that earn the margin", "you bought

@@ -872,7 +872,7 @@ FM.On("BAG_UPDATE_DELAYED", function()
 end)
 
 -- The answer to our search of an item sold per auction with nothing listed: "none listed" (SendSellSearchQuery, the
--- call of the Upgrades buy window, FRV-204). Since 1.105 scan/Search.lua keeps the same empty live entry for every
+-- call of the Upgrades buy window, FRV-204). Since 1.106 scan/Search.lua keeps the same empty live entry for every
 -- sell search's empty answer (EmptyItemAnswer, FRV-391); this one stays for the Sell tab's own search
 FM.On("ITEM_SEARCH_RESULTS_UPDATED", function(itemKey)
     local asked = S.asked
