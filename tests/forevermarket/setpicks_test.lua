@@ -212,6 +212,29 @@ H.test("set picks: with Lock manual plan changes a new plan keeps your number an
     H.eq(out.picks[1].key ~= "201", true, "and X is no longer first by itself: " .. Shape(out))
 end)
 
+-- FRV-364: Crafting diversity limits the plan's own new craft items; your set pick wins: it keeps its place, also
+-- beyond the limit, and the plan's own new crafts get only what it leaves
+H.test("set picks: Crafting diversity keeps your set craft, the plan's own new crafts get what it leaves", function()
+    local FM, env = Setup()
+    local out = NewPlan(FM, env, Rows())
+    H.eq(Shape(out), "201 2, 202 2, 203 3", "the plan with the default limit of 8")
+    Set(FM, env, "202", 2)
+    FM.FilterSet("picks").craftDiversity = 1
+    out = NewPlan(FM, env, Rows())
+    local y = PickOf(out, "202")
+    H.same({ y and y.extra, y and y.amountSet, y and y.amount }, { nil, true, 2 }, "your Y stays in the plan with its 2")
+    for _, key in ipairs({ "201", "203" }) do
+        local p = PickOf(out, key)
+        H.eq(p and p.extra, true, key .. ": out of scope")
+        H.eq(Plain(p.reasons[1][2]), "Not in the plan: you list 0 crafted items and the plan crafts 1 new one (Crafting "
+            .. "diversity 1).", key .. ": why")
+    end
+    -- a limit of 2: your Y and the best of the plan's own
+    FM.FilterSet("picks").craftDiversity = 2
+    out = NewPlan(FM, env, Rows())
+    H.same({ PickOf(out, "201").extra, PickOf(out, "202").extra, PickOf(out, "203").extra }, { nil, nil, true }, "X and Y")
+end)
+
 H.test("set picks: one done is no longer kept by the next new plan", function()
     local FM, env = Setup()
     local out = NewPlan(FM, env, Rows())

@@ -196,6 +196,8 @@ end)
 -- stock" and the new options start at their defaults (Gold of all characters, FRV-36: off); the old keys go
 local DEFAULTS = { learn = true, overLevel = false, overLevelCap = 5, overSkill = true, overSkillCap = 10, noVendor = false,
     noListed = false, listedCount = 1, listedValue = 1, noStock = false, allGold = false,
+    listedShare8 = 15, listedShare24 = 5, -- the shares of Exclude already listed items (FRV-389)
+    craftDiversity = 8, -- Crafting diversity (FRV-364)
     noCraft = false, noFlip = false, -- Exclude crafting and Exclude AH flips (FRV-209): off
     noDip = true, -- Exclude dip flips (FRV-259): on, also in sets saved before it
     profitable = true, learnProfitable = false, skillUp = 0, -- Is profitable on Craft and Learn, Skill up Gray (FRV-291,
@@ -333,6 +335,69 @@ H.test("settings: the global filters go once, a table without them is unchanged 
     db.settings.tableUseGlobal = { picks = true }
     FM.InitializeSavedData()
     H.same(FM.TableFilters("picks"), Set({ listedCount = 3 }), "Picks reads its own set")
+end)
+
+-- FRV-389: "Exclude already listed items" has four thresholds, each in use or not (tableListedCountOn, ...ValueOn,
+-- ...Share8On, ...Share24On; count and share of C/8h by default). The update keeps what a filter in use excluded: once,
+-- for the account's table and each character's own table that holds its own tableFilters, by that table's Picks set:
+-- the count in use, the value in use only above 1c, both shares off when the filter is checked, else the shares at their
+-- defaults; marked by ForeverMarketDB.listedThresholds = 1. The two shares and Crafting diversity (FRV-364) are percent
+-- and places: 1 to 100 and 0 to 99
+local function Thresholds(t)
+    return { t.tableListedCountOn, t.tableListedValueOn, t.tableListedShare8On, t.tableListedShare24On }
+end
+
+H.test("settings: a new install uses the count and the share of C/8h, the new values start at their defaults", function()
+    local FM, env = Load(nil)
+    local s = FM.GetSettings()
+    H.same(Thresholds(s), { true, false, true, false }, "count and share of C/8h in use")
+    H.same({ s.tableFilters.picks.listedShare8, s.tableFilters.picks.listedShare24, s.tableFilters.picks.craftDiversity },
+        { 15, 5, 8 }, "15% of C/8h, 5% of C/24h, 8 crafted items")
+    H.eq(env.ForeverMarketDB.listedThresholds, 1, "marked done")
+    H.same({ FM.FilterClamp("listedShare8", 0), FM.FilterClamp("listedShare8", ""), FM.FilterClamp("listedShare24", 250) },
+        { 1, 1, 100 }, "a share: 0 or empty becomes 1, at most 100")
+    H.same({ FM.FilterClamp("craftDiversity", ""), FM.FilterClamp("craftDiversity", 0), FM.FilterClamp("craftDiversity", 150) },
+        { 0, 0, 99 }, "Crafting diversity: 0 or empty is no limit, at most 99")
+    for _, key in ipairs({ "tableListedCountOn", "tableListedValueOn", "tableListedShare8On", "tableListedShare24On" }) do
+        H.eq(FM.CHAR_SETTINGS[key], true, key .. " follows the Settings scope")
+    end
+end)
+
+H.test("settings: the update keeps what Exclude already listed items excluded (FRV-389)", function()
+    -- in use with the count of 5 and the value of 1c: the count only
+    local FM = Load({ settings = { tableFilters = { picks = Set({ noListed = true, listedCount = 5, listedValue = 1 }) } } })
+    local s = FM.GetSettings()
+    H.same(Thresholds(s), { true, false, false, false }, "in use: the count, not the value, no share")
+    H.same({ s.tableFilters.picks.listedCount, s.tableFilters.picks.listedValue, s.tableFilters.picks.listedShare8,
+        s.tableFilters.picks.listedShare24 }, { 5, 1, 15, 5 }, "the values kept, the shares at their defaults")
+    -- a value above 1c is in use
+    FM = Load({ settings = { tableFilters = { picks = Set({ noListed = true, listedValue = 30000 }) } } })
+    H.same(Thresholds(FM.GetSettings()), { true, true, false, false }, "a value above 1c: in use")
+    -- the filter unchecked: the new defaults
+    FM = Load({ settings = { tableFilters = { picks = Set({ noListed = false, listedValue = 30000 }) } } })
+    H.same(Thresholds(FM.GetSettings()), { true, true, true, false }, "unchecked: the share of C/8h in use")
+end)
+
+H.test("settings: the update covers each character's own table by its own set, once (FRV-389)", function()
+    local realm = { settings = {
+        Ada = { tableFilters = { picks = Set({ noListed = true, listedCount = 3 }) } }, -- her own set, in use
+        Bee = { tableFilters = { picks = Set({ listedValue = 500 }) } }, -- her own set, unchecked
+        Dee = { tableInvestPicks = 4 }, -- no filters of her own: reads the account's at her first read
+    } }
+    local FM, env = Load({ settings = { tableFilters = { picks = Set() } }, realms = { ["Realm-Alliance"] = realm } })
+    local own = env.ForeverMarketDB.realms["Realm-Alliance"].settings
+    H.same(Thresholds(own.Ada), { true, false, false, false }, "Ada: the count only")
+    H.same(Thresholds(own.Bee), { true, true, true, false }, "Bee: the value above 1c, the share of C/8h")
+    H.same(own.Dee, { tableInvestPicks = 4 }, "Dee: nothing written")
+    H.same(Thresholds(FM.GetSettings()), { true, false, true, false }, "the account's: unchecked, the defaults")
+    -- once: a later load leaves what you chose since
+    local s = FM.GetSettings()
+    s.tableListedCountOn, s.tableListedShare24On = false, true
+    own.Ada.tableListedValueOn = true
+    FM.InitializeSavedData()
+    H.same(Thresholds(FM.GetSettings()), { false, false, true, true }, "the account's choice stays")
+    H.eq(own.Ada.tableListedValueOn, true, "Ada's choice stays")
+    H.eq(env.ForeverMarketDB.listedThresholds, 1, "the mark")
 end)
 
 -- FRV-126: the Picks row's Profit (the % of a unit's cost, default 10 and checked; the amount, default 10c, unchecked)

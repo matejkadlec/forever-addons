@@ -14,7 +14,9 @@ local _, FM = ...
 -- (FRV-298) Farm has a set too: "Mob level" from / to (two boxes on one row, grey while they follow your level) and
 -- "Elites", since 1.93 "Dungeons" (FRV-303); a change computes the Farm pass again (FM.FarmFiltersChanged). Since 1.89 (FRV-326) a tab's main filters sit
 -- in the table's filter row instead (FM.FILTER_ROW: Craft's Is profitable and Skill up, Learn's Is profitable, Flip's
--- Exclude dip / vendor / AH flips), so Flip has no dialog; this file makes and lays out those controls too.
+-- Exclude dip / vendor / AH flips), so Flip has no dialog; this file makes and lays out those controls too. Since 1.107
+-- Picks has "Crafting diversity" under Exclude crafting (FRV-364) and "Exclude already listed items" four thresholds
+-- (FRV-389): a threshold's row is there only while Settings > Picks > Thresholds has it in use (FM.FilterRowPresent).
 
 local type = type
 local ipairs = ipairs
@@ -47,7 +49,8 @@ local PROFITABLE_TIP = "Only what earns: %s Unchecked%s: %s"
 -- option it is indented under without that (Picks' crafting options under Exclude crafting, FRV-291); box = the digits
 -- of its number box; money = a value in gold, silver and copper boxes; choices = a dropdown of these values;
 -- craftOnly = it only matters for crafting: greyed out in Picks' dialog while Exclude crafting is checked there (FRV-209);
--- to = a second box on the same row for this key (Farm's Mob level from / to, FRV-298)
+-- to = a second box on the same row for this key (Farm's Mob level from / to, FRV-298); suffix = a text after the box
+-- (the shares' "%", FRV-389)
 local OPTIONS = {
     -- Craft (FRV-291) and Learn (FRV-290): the same words, Craft's checked by default (its list until 1.80), Learn's not
     { key = "profitable", label = "Is profitable",
@@ -80,6 +83,9 @@ local OPTIONS = {
         tip = "How many skill points above yours a station may need (default 5)." },
     { key = "noCraft", label = "Exclude crafting",
         tip = "The plan crafts nothing: no Craft and sell, no Craft and wait, no recipe to learn; their gold goes to the other picks (default off). Crafted items you hold can still be a Stock pick: listing them crafts nothing. While it is checked, the options for crafting are off here." },
+    -- FRV-364: under Exclude crafting, above Skill up; off while it is checked like its siblings
+    { key = "craftDiversity", under = "noCraft", label = "Crafting diversity", box = 2, craftOnly = true,
+        tip = "The most different items you crafted that you have on the AH at once (all your characters), counting the new crafts of the plan. Items you already list can be crafted again without taking a new place. Flips, vendor resells and items you bought or gathered do not count, nor does listing crafted units you hold (a Stock pick). 0 or empty: no limit (default 8)." },
     -- FRV-291: last on Craft; on Picks under Exclude crafting with Exclude stock for crafting, both off while it is checked
     { key = "skillUp", under = "noCraft", label = "Skill up", choices = SkillUpChoices, craftOnly = true,
         tip = "Show only recipes that give at least this skill-up chance at your skill now. Gray: every recipe. Orange: every craft is a skill-up, Yellow: usually, Green: sometimes; a recipe you cannot learn yet (red) and one whose color is not known show only with Gray (default Gray). On Picks it limits the crafting picks (Craft and sell, Craft and wait, Learn, Level for); vendor resells and flips stay." },
@@ -93,12 +99,17 @@ local OPTIONS = {
     -- flips); with Exclude AH flips checked it does not matter for Picks, every AH flip is excluded there already
     { key = "noDip", label = "Exclude dip flips",
         tip = "Flips that wait for the price: they buy now and list only once the price is back ('wait until the price is ...'). A Buy-out lists now and stays." },
+    -- FRV-389: four thresholds, each row there only while Settings > Picks > Thresholds has it in use
     { key = "noListed", label = "Exclude already listed items",
-        tip = "An item you list already (all your characters, as the room on the AH counts them) is no pick once your listings reach both thresholds below. With the defaults, any listing excludes it (default off)." },
+        tip = "An item you already have on the AH (all your characters) is left out of Picks once your auctions of it reach every threshold below. Which thresholds are used is set in Settings > Picks > Thresholds; with none of them used, any auction of yours leaves the item out (default off)." },
     { key = "listedCount", parent = "noListed", label = "Listed items count threshold", box = 3,
-        tip = "At least this many units listed (default 1; 0 or empty becomes 1)." },
+        tip = "You have at least this many units of the item on the AH. Next to a share threshold this is a minimum: with fewer units the item is never left out. Default 1 (0 or empty becomes 1)." },
     { key = "listedValue", parent = "noListed", label = "Listed items value threshold", money = true,
-        tip = "Listed for at least this much in all, at your listing prices (default 1c; 0g 0s 0c becomes 1c)." },
+        tip = "Your auctions of the item are worth at least this much in all, at your listing prices. Next to a share threshold this is a minimum too. Default 1c, which any auction reaches (0g 0s 0c becomes 1c)." },
+    { key = "listedShare8", parent = "noListed", label = "Listed share threshold C/8h", box = 3, suffix = "%",
+        tip = "Your auctions of the item are at least this share of its C/8h, the units that leave the AH in about 8 hours (the C/8h column). Example at 15%: of an item with a C/8h of 40, 6 units of yours leave it out and 5 do not. So a food that sells by the thousand stays a pick with 20 units listed, and a rare item with 3 listed does not. While C/8h is not known yet (?), this threshold leaves nothing out. Default 15% (0 or empty becomes 1)." },
+    { key = "listedShare24", parent = "noListed", label = "Listed share threshold C/24h", box = 3, suffix = "%",
+        tip = "The same against C/24h, the units that leave the AH in about 24 hours. C/24h is three times C/8h, so 5% here is the same as 15% of C/8h: use one of the two. At or above \"Share of an item's C/24h per pick\" (Settings > Picks, 25% by default) it changes nothing: a plan adds no more units there anyway. Default 5% (0 or empty becomes 1)." },
     { key = "allGold", label = "Gold of all characters",
         tip = "Checked: your gold for the budget is that of all your characters of this realm and faction, this one's now and the others' as last recorded (/fm chars); the % of the Picks row applies to that sum, the cap at your gold too. Their gold has to be mailed to this character before you can spend it: hover the plan's summary for each character's gold. Unchecked (default): this character's gold only. The sniper always spends this character's gold." },
     -- Farm (FRV-298)
@@ -453,6 +464,12 @@ local function CreateRow(w, opt)
         row.box = NumberBox(w, opt.box)
         row.box:SetPoint("LEFT", row.label, "RIGHT", 10, 0)
         Tip(row.box, opt)
+        -- a text after the box (the shares' "%", FRV-389)
+        if opt.suffix then
+            row.suffix = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+            row.suffix:SetPoint("LEFT", row.box, "RIGHT", 4, 0)
+            row.suffix:SetText(opt.suffix)
+        end
         row.box:HookScript("OnEditFocusLost", function(self)
             local value = FM.FilterClamp(opt.key, self:GetText())
             self:SetText(tostring(value))
@@ -464,6 +481,14 @@ local function CreateRow(w, opt)
             self:ClearFocus()
         end)
         row.width = 10 + (BOX_W[opt.box] or 28) + 4
+        -- the suffix after it, measured at layout when it has its font
+        if row.suffix then
+            row.Width = function()
+                local suffix = row.suffix:GetStringWidth()
+                if type(suffix) ~= "number" or suffix <= 0 then suffix = 10 end
+                return 10 + (BOX_W[opt.box] or 28) + 4 + suffix + 4
+            end
+        end
     else
         row.check = FM.TextCheck(w, opt.label)
         row.label = row.check.label
@@ -480,6 +505,7 @@ local function SetRowShown(row, shown)
     row.label:SetShown(shown)
     if row.check then row.check:SetShown(shown) end
     if row.box then row.box:SetShown(shown) end
+    if row.suffix then row.suffix:SetShown(shown) end
     if row.dropdown then row.dropdown:SetShown(shown) end
     for _, b in ipairs(row.boxes or {}) do
         b:SetShown(shown)
@@ -497,6 +523,7 @@ local function SetRowEnabled(row, on)
         row.label:SetTextColor(v, v, v)
     end
     if row.box then row.box:SetEnabled(on) end
+    if row.suffix then row.suffix:SetTextColor(v, v, v) end
     if row.dropdown then
         row.dropdown:SetEnabled(on)
         row.dropdown:SetAlpha(on and 1 or 0.5)
@@ -568,6 +595,18 @@ local function Create()
     return w
 end
 
+-- Whether a tab's dialog holds an option's row: the tab has the option (FM.FILTER_TABS), it is not in the tab's filter
+-- row (FRV-326), and for a threshold of "Exclude already listed items" it is in use (Settings > Picks > Thresholds,
+-- FRV-389: one not in use has no row at all, never a greyed one). The one rule for what the dialog holds: Layout and
+-- whatever acts on its rows (FRV-385's Restore defaults resets only these)
+function FM.FilterRowPresent(tabId, key)
+    local tabs = tabId and FM.FILTER_TABS[key]
+    if not (tabs and tabs[tabId]) then return false end
+    if RowKeys(tabId)[key] then return false end
+    if FM.ListedThresholdOn and FM.ListedThresholdOn(key) == false then return false end
+    return true
+end
+
 -- The rows of a tab's set: its options, a child whose parent (or under) the tab lacks at the top (as Learn's level and
 -- skill options, Craft's Skill up)
 local function Layout(w, tabId, setName)
@@ -575,11 +614,9 @@ local function Layout(w, tabId, setName)
     w.title:SetText(TAB_NAME[tabId] .. " filters")
     local shown, depth = {}, {}
     local y, width = TOP, w.title:GetStringWidth() + 40
-    local inRow = RowKeys(tabId) -- in the filter row, not here (FRV-326)
     for _, row in ipairs(w.rows) do
         local opt = row.opt
-        local tabs = FM.FILTER_TABS[opt.key] or {}
-        local on = (tabs[tabId] and not inRow[opt.key]) and true or false
+        local on = FM.FilterRowPresent(tabId, opt.key)
         SetRowShown(row, on)
         row.on = on
         row.parent = nil

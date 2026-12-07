@@ -280,6 +280,22 @@ function FM.CraftedSince(key, since)
     return n
 end
 
+-- The items any of your characters crafted in the craft log (a year, R.crafts): key -> true. Picks' Crafting diversity
+-- (FRV-364, FM.PostedCrafted) where your auctions of an item do not tell where their units came from. Built again
+-- whenever the log changed
+local craftedKeys, craftedKeysSig
+function FM.CraftedKeys()
+    local crafts = Crafts()
+    local sig = table_concat({ tostring(crafts), #crafts, crafts[#crafts] or "" }, "\1")
+    if sig == craftedKeysSig and craftedKeys then return craftedKeys end
+    craftedKeys, craftedKeysSig = {}, sig
+    for _, line in ipairs(crafts) do
+        local key, units = line:match("^%d+,([^,]+),(%d+),")
+        if key and (tonumber(units) or 0) > 0 then craftedKeys[key] = true end
+    end
+    return craftedKeys
+end
+
 -- The recipe of an item this character makes: the learned one of the ForeverArtisan data (as the market table
 -- uses it: since 1.99 also another character's, FRV-12, so an item only it crafts has its Material cost too), else the
 -- one your newest craft of it used (materials per craft and units per craft as they came out).

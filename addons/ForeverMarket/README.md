@@ -974,6 +974,19 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
         (...)"); units you hold of such a recipe stay a Stock pick
         as with Exclude crafting; vendor and AH flips stay; a change plans again at once. The footer of Picks and Craft
         says "skill up Yellow and up"
+      * **Crafting diversity** [8] (Picks, 1.107, FRV-364; `craftDiversity`, 0 to 99, 0 or empty = no limit; under
+        Exclude crafting, above Skill up, greyed while it is checked): the plan keeps your different crafted items on the
+        AH at most this many, its own new craft items included. Counted are the items you list (all characters, as the
+        room counts them) that you crafted: by the origins of the units out on the AH (`FM.PostedCrafted` in
+        trade/Pool.lua: half a crafted unit or more counts; units only bought, from a vendor or looted do not), and where
+        those cannot tell (no out line, or units from earlier, saved before 1.105) by the craft log, any character's
+        craft of the item in its year (`FM.CraftedKeys` in trade/Crafts.lua). A Craft and sell, Craft and wait or recipe
+        to learn of an item not counted takes a place; crafting more of an item you list takes none; Stock picks
+        (listing crafted units you hold), vendor resells and flips are never limited. A good craft with no place free
+        stays under "Also good, but out of scope", its note "Not in the plan: you list 5 crafted items and the plan crafts
+        3 new ones (Crafting diversity 8).", and the summary says "(Crafting diversity is full)". The dynamic count counts
+        at most the free places for such crafts. Your set picks win: a new craft you set keeps its place first, also
+        beyond the limit
       * **Exclude stock for crafting** [ ] (Picks, FRV-90; under Exclude crafting since 1.80, FRV-291): checked, the
         plan buys every material as if your bags, bank and mail were empty (tools you own still count); unchecked, your
         materials are used first, also those waiting in your mail (Picks below, FRV-309)
@@ -998,11 +1011,30 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
       all kinds of profits. Include them again in filter settings to see picks." where the rows would be, also while a
       pass runs (no "Computing...") (`FM.PicksAllExcluded` in core/Core.lua)
     * **Exclude already listed items** [ ] (Picks): an item is no pick once your listings of it (all characters, as
-      the room on the AH counts them) reach both **Listed items count threshold** [1] units and **Listed items value
-      threshold** [0g 0s 1c] at your listing prices (`FM.OwnListings`'s `value`: a post at its unit price, an
-      auction list entry at its buyout, per unit for an item, as the unit price for a commodity, a bid only one at
-      its posted bid); 0 or empty becomes 1, 0g 0s 0c becomes 1c. With the defaults any listing excludes the item
-      (1c holds for every listing, also one whose price is not known); the reason names it
+      the room on the AH counts them) reach **every threshold in use** (1.107, FRV-389; until 1.106 both the count and
+      the value). Four thresholds, each in use by its checkbox in Settings > Picks > Thresholds (per character under the
+      Settings scope); the Filters dialog shows a threshold's row only while it is in use:
+      * **Listed items count threshold** [1] units (`listedCount`; in use by default, `tableListedCountOn`)
+      * **Listed items value threshold** [0g 0s 1c] at your listing prices (`listedValue`; not in use by default,
+        `tableListedValueOn`; `FM.OwnListings`'s `value`: a post at its unit price, an auction list entry at its
+        buyout, per unit for an item, as the unit price for a commodity, a bid only one at its posted bid); 1c holds
+        for every listing, also one whose price is not known
+      * **Listed share threshold C/8h** [15] % (`listedShare8`, 1 to 100; in use by default, `tableListedShare8On`):
+        your units are at least this share of the item's C/8h (sold12 x 8 / 12, the C/8h column): reached when units
+        x 100 >= X x C/8h. At 15% an item with a C/8h of 40 is left out from 6 units, not with 5
+      * **Listed share threshold C/24h** [5] % (`listedShare24`, 1 to 100; not in use by default,
+        `tableListedShare24On`): the same against C/24h (sold12 x 2); C/24h is three times C/8h, so 5% equals 15% of
+        C/8h. At or above "Share of an item's C/24h per pick" (25%) it changes nothing: the room cuts there anyway
+      * 0 or empty becomes 1, 0g 0s 0c becomes 1c. A count of 1 and a value of 1c are reached by any listing. A share in
+        use is never reached while the item's circulation is not known (no sold12): the room then says "circulation not
+        known yet (C/24h)"; a C/8h of 0 is reached by any listing. With no threshold in use any listing excludes the item
+      * The reason names the item's numbers and the thresholds that are not trivially reached: "you list 3 already,
+        50% of its C/8h (Exclude already listed items: from 15% of C/8h)", "you list 3 already (Exclude already listed
+        items)" with only the count of 1, "its C/8h is 0" for an item that sells nothing
+      * The settings of a character saved before 1.107 are set once (`db.listedThresholds` = 1, `FM.MigrateListedThresholds`
+        in core/Core.lua): the count stays in use, the value only where its stored threshold is above 1c, the share of C/8h
+        only where "Exclude already listed items" was unchecked (a checked filter keeps excluding what it excluded before),
+        the share of C/24h never
     * **Gold of all characters** [ ] (Picks, 1.35, FRV-36): your gold for the budget is that of all your characters
       of this realm and faction, the logged-in one's now and the others' as last recorded (`R.goldLast` through
       `FM.Characters`, the list `/fm chars` shows; `/fm forget` drops one); the % of the budget row applies to that
@@ -1699,7 +1731,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     (20 you hold)" after 20 crafted).
   * Every filter of the tab is an input of the plan, never a filter of the finished plan (1.17; before, they hid
     picks whose gold stayed reserved): the Picks filters (its own set, and its Rarities since 1.78; "Include not learned recipes"
-    off plans without recipes to learn, "Exclude already listed items" leaves out what you list, "Over skill level"
+    off plans without recipes to learn, "Exclude already listed items" leaves out what you list (by its thresholds in
+    use), "Crafting diversity" limits the new crafted items, "Over skill level"
     and "Over character level" set which recipes to learn are "Level for" information, "Over reputation level"
     whether a recipe your standing does not allow is planned, "Include not learned crafting stations" whether a recipe
     that needs a station you do not have is planned), the profession dropdown
@@ -2266,6 +2299,10 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     "Tab size" and "Font size" (`tableTabSize`, `tableTabFont`, 1.91, FRV-332; see Settings > Tabs > Tab buttons)
   * **Picks**: *Budget* "Allow a budget over your gold (up to 999%)" (`tablePicksOverGold`) and, under "When % and
     amount are both checked in the Picks row:", "Invest" (`tableInvestLogic`) and "Profit" (`tableProfitLogic`);
+    *Thresholds* (1.107, FRV-389) under the caption 'For "Exclude already listed items" in the Picks filters:', four
+    checkboxes in one column: "Listed items count threshold" (`tableListedCountOn`, on), "Listed items value threshold"
+    (`tableListedValueOn`, off), "Listed share threshold C/8h" (`tableListedShare8On`, on) and "Listed share threshold
+    C/24h" (`tableListedShare24On`, off), each an input of the plan (see Exclude already listed items);
     *Plan size* "Dynamic picks count" (`tablePicksDynamic`), "Share of an item's C/24h per pick" (`tableCircPct`, 1 to
     100) and "First batch without your sales [2] % of C/24h" (`tableFirstPct`, 1 to 10)
   * **Sniper**: *Purchases* "Sounds for an offer and a purchase" (`snipeSound`), "Confirm every purchase with a second
