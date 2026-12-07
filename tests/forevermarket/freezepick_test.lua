@@ -85,10 +85,11 @@ local function View(units)
     end }
 end
 
--- A new plan (Refresh, or an automatic one) with the set and frozen picks a new plan keeps, shown in the table
-local function NewPlan(FM, env, out, units)
+-- A new plan (Refresh, or an automatic one with what it carries over) with the set and frozen picks a new plan keeps,
+-- shown in the table
+local function NewPlan(FM, env, out, units, carry)
     local ctx = { view = View(units), sources = { profs = {} }, now = env.clock, nowMinutes = NOW_MINUTES,
-        set = FM.KeptSetPicks(), frozen = FM.KeptFrozenPicks() }
+        set = FM.KeptSetPicks(), frozen = FM.KeptFrozenPicks(), carry = carry }
     local done = false
     FM.ComputePicks(out, ctx, function() done = true end)
     env.FlushTimers()
@@ -422,4 +423,28 @@ H.test("freeze: after Unfreeze in a plan held, a purchase counts once (review ro
     H.same({ y.frozen, y.planAt ~= x.planAt }, { nil, true }, "Y back with its older plan time")
     Buys(FM, { { t0 + 660, 2 } })
     H.same({ FM.PickBuysLeft(y)[1].ah, FM.PickBuysLeft(x)[1].ah }, { 0, x.buys[1].ah }, "Y's (its plan is older), not X's too")
+end)
+
+H.test("freeze: a carried craft holds back all this plan's crafts need, its crafts before the plan aside (review round 2 of PR 164)", function()
+    for _, own in ipairs({ 6, 0 }) do
+        local FM, env = Setup()
+        FM.Owned = function(key) if key == "900" then return own, own, own, own end return 0, 0, 0, 0 end
+        -- X carried from an older plan: target 12, 6 of them crafted before this plan
+        FM.CraftedSince = function(key) return key == "201" and 6 or 0 end
+        local out = NewPlan(FM, env, Rows(), nil, { ["201"] = { target = 12, since = env.clock - 3600, held = 0 } })
+        local x = PickOf(out, "201")
+        H.same({ x.target, x.base, x.made >= 1 }, { 12, 6, true }, own .. " held: X makes of the 6 left what this plan gives it")
+        local uses, buys = x.took.stock["900"] or 0, (x.buys or {})[1] and x.buys[1].ah or 0
+        H.eq(uses + buys, x.made, "its crafts' material")
+        FM.FreezePick("201")
+        env.clock = env.clock + 600
+        out = NewPlan(FM, env, Rows())
+        x = PickOf(out, "201")
+        local others = 0
+        for _, p in ipairs(out.picks) do
+            if p.key ~= "201" and p.took then others = others + (p.took.stock["900"] or 0) end
+        end
+        H.same({ x.frozen, x.frozenNeed, others }, { true, buys * 10 * G, own - uses },
+            own .. " held: it keeps all of yours it uses and needs its whole " .. buys .. " units' gold")
+    end
 end)

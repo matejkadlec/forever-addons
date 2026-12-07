@@ -4084,8 +4084,8 @@ end
 -- was bought for each since its plan: the purchases shared among them alone (they take them before the plan's other
 -- picks, FM.FrozenBoughtFor), a flip's since the scan it came from (FM.PickBuysLeft); in a plan made again after an edit
 -- only those before its moment (P.asOf: its read of your units is as of then, what came after is progress). A craft's
--- crafts since its plan (FM.PickProgress, as of P.asOf too) used their share of its materials: it buys and holds back
--- only what the crafts left to make still need (review round 1 of PR 164: its units used up by its crafts were held back
+-- crafts since its plan (FM.PickProgress less its base, as of P.asOf too) used their share of its materials: it buys
+-- and holds back only what this plan's crafts left to make still need (review round 1 of PR 164: its units used up by its crafts were held back
 -- from the other picks, which bought them again). frozenLeft = per AH purchase { key, ah = units still to buy, now = the
 -- same as of now (its red note), top, keep = your units it holds back }, frozenKeep = your units it holds back of
 -- materials it buys none of at the AH, frozenNeed = its Invest less the purchases it needs no more (bought for it, or
@@ -4093,12 +4093,15 @@ end
 function FM.FrozenNeeds(list)
     local asOf = P and P.asOf or nil
     for _, p in ipairs(list) do
-        -- the share of its crafts still to make (1: none made, or no craft)
+        -- the share of this plan's crafts still to make (1: none made, or no craft): a carried or set craft counts its
+        -- target and progress from its first plan, but its purchases and your units cover only what this plan makes
+        -- (made, after the base crafts done before it; review round 2 of PR 164)
         local share = 1
-        local crafted, target = FM.PickProgress(p)
-        if crafted and target > 0 then
+        local crafted = FM.PickProgress(p)
+        local made = tonumber(p.made) or 0
+        if crafted and made > 0 then
             if asOf and FM.CraftedSince then crafted = crafted - FM.CraftedSince(p.key, math_max(p.since, asOf)) end
-            share = math_max(0, math_min(1, 1 - crafted / target))
+            share = math_max(0, math_min(1, 1 - (crafted - math_max(0, tonumber(p.base) or 0)) / made))
         end
         local function Still(n) return math_ceil(share * n - 0.001) end -- what the crafts left to make need of n
         local took = type(p.took) == "table" and p.took or EMPTY
