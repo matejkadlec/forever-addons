@@ -708,3 +708,38 @@ H.test("characters: the Also on text names three characters with their units, an
     H.same({ FM.StockAgeText(7 * day - 1), FM.StockAgeText(7 * day), FM.StockAgeText(21 * day), FM.StockAgeText(nil) },
         { nil, "1w", "3w", nil }, "the age in whole weeks from 7 days")
 end)
+
+-- Rule (FRV-398): what mailed units cost goes with them. A mail to another character of yours that the server
+-- confirmed hands its items to the cost pool (FM.PoolSent, trade/Pool.lua) with the receiver's key; a cash on delivery
+-- mail and a mail to someone else hand nothing
+H.test("characters: a confirmed mail to another character of yours hands its items to the cost pool, never a COD or a stranger's (FRV-398)", function()
+    local FM, env = Load("G-A", "Ada")
+    FM.InitializeSavedData()
+    local r = FM.R()
+    H.eq(FM.PlayerName(), "Ada", "the character's key")
+    r.charInfo.Bee = { guid = "G-B", full = "Bee Keeper" }
+    local slots, cod, handed = {}, 0, {}
+    env.GetSendMailItem = function(i)
+        if slots[i] then return "item", slots[i][1], nil, slots[i][2] end
+    end
+    env.GetSendMailCOD = function() return cod end
+    env.SendMail = function() end
+    FM.PoolSent = function(to, items) handed[#handed + 1] = { to = to, items = items } end
+    env.FireEvent("PLAYER_LOGIN")
+    slots = { { 2592, 20 }, { 2592, 5 }, [4] = { 4306, 1 } }
+    env.SendMail("Bee Keeper", "subject", "body")
+    H.eq(#handed, 0, "nothing before the server confirms the mail")
+    env.FireEvent("MAIL_SEND_SUCCESS")
+    H.same(handed, { { to = "Bee", items = { [2592] = 25, [4306] = 1 } } }, "the receiver's key and the units per item")
+    -- cash on delivery: on its way as before (R.sent), no cost handed over
+    cod = 5000
+    env.SendMail("Bee", "subject", "body")
+    env.FireEvent("MAIL_SEND_SUCCESS")
+    H.eq(#handed, 1, "a COD mail hands nothing")
+    H.eq(#r.sent.Bee, 2, "but counts as on its way")
+    -- someone not of yours
+    cod = 0
+    env.SendMail("Stranger", "subject", "body")
+    env.FireEvent("MAIL_SEND_SUCCESS")
+    H.eq(#handed, 1, "a stranger's mail hands nothing")
+end)

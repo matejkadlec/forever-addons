@@ -22,6 +22,12 @@
 --   * units that left and are back within half a minute are the same units (a bag read before its container was
 --     loaded, an item taken back out of a mail): they come back at what they left with; no look right after a login
 --   * a one-time repair (r.poolRepair = 1) sets the cost of every looted part saved before to 0
+--   * arrival by the mailbox reading (FRV-397): of an item's waiting lines older than the last complete reading, all
+--     units but those it still holds can have arrived; a rise takes waiting lines only up to that number, wherever
+--     the look runs, and lines that can have arrived and no rise took enter at their price and leave again once the
+--     reading is a minute newer than them. Without a complete reading, only a rise at the mailbox takes them
+--   * units mailed to another character of yours (FRV-398) leave the sender with their share of every part and wait
+--     in the receiver's book; a rise there takes them after crafts, purchases and returns, with the parts they left with
 -- The AH price is what the test sets (the cheapest of others); a vendor sells item 3 for 30c without limit.
 
 local H = require("harness")
@@ -30,19 +36,21 @@ local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Craf
 local NOW = 1800000000
 local S = 100 -- copper in 1s
 local PEARL, LEATHER, THREAD, BRACERS = "5498", "2318", "3", "100"
+local HEAVY, LEGGINGS = "4234", "15059" -- Heavy Leather, Wild Leather Leggings (FRV-392's cases)
 
--- A session of the character "Ada". state.units[key] = what its bags and bank hold, state.ah[key] = the item's AH
--- price now, state.gold its gold; Look() = the bags changed and the AddOn takes its look 2 s later;
+-- A session of the character "Ada" (or name). state.units[key] = what its bags and bank hold, state.ah[key] = the
+-- item's AH price now, state.gold its gold; Look() = the bags changed and the AddOn takes its look 2 s later;
 -- state.Collect(key, n) = the mailbox is opened, mail taken until n units of the item are held, and closed again
-local function Session(saved, clock)
+local function Session(saved, clock, name)
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
     -- a hearthstone: bags that read empty tell nothing; merchant = what the open merchant's list asks per unit
     local state = { units = { ["6948"] = 1 }, ah = {}, gold = 100000, merchant = {} }
+    name = name or "Ada"
     env.clock = clock or NOW
     env.ForeverMarketDB = saved
-    env.UnitName = function() return "Ada" end
-    env.UnitNameUnmodified = function() return "Ada" end
-    env.UnitGUID = function() return "G-A" end
+    env.UnitName = function() return name end
+    env.UnitNameUnmodified = function() return name end
+    env.UnitGUID = function() return "G-" .. name end
     env.GetMoney = function() return state.gold end
     FM.InitializeSavedData()
     local r = FM.R()
@@ -89,6 +97,18 @@ local function Pool(FM, key)
     local p = FM.PoolOf(key)
     if not p then return "none" end
     return string.format("%s at %d", tostring(math.floor(p.n + 0.5)), math.floor(p.unit + 0.5))
+end
+
+-- The mailbox reading scan/Worth.lua saves (FRV-397): char's ("Ada") mailbox at second t holding held[key] units,
+-- complete (R.mailboxFull) unless partial (the inbox did not show every mail)
+local function Reading(FM, r, t, held, char, partial)
+    char = char or "Ada"
+    local parts = {}
+    for key, n in pairs(held or {}) do parts[#parts + 1] = FM.Enc(tonumber(key)) .. ":" .. FM.Enc(n) end
+    if type(r.mailbox) ~= "table" then r.mailbox = {} end
+    if type(r.mailboxFull) ~= "table" then r.mailboxFull = {} end
+    r.mailbox[char] = FM.Stamp(t) .. "|0|" .. table.concat(parts, ",")
+    r.mailboxFull[char] = not partial and t or nil
 end
 
 ---------------------------------------------------------------- purchases
@@ -243,6 +263,251 @@ H.test("pool: a won auction's mail is a purchase, a commodity purchase's mail is
     -- another character's mail is not this one's purchase
     FM.PoolMail({ "Bee", "buyer", "Small Lustrous Pearl", "", FM.Enc(5), FM.Enc(5000), FM.Enc(5000), FM.Enc(0), FM.Enc(0) })
     H.eq(#r.pool.Ada.wait, 0, "nothing waits for Ada")
+end)
+
+---------------------------------------------------------------- arrival by the mailbox reading (FRV-397)
+
+-- The acceptance case, the maintainer's Heavy Leather of 2026-12-06 and 12-07 (FRV-392): 368 bought in three lots
+-- and taken out of the mail while a craft used 11 of them before the look. Until 1.106 the 11 kept waiting, and the
+-- next day's 120 at 4s 20c were booked as 11 at the old prices and 109 at 4s 20c, with 11 of them waiting again
+H.test("pool: units used before the look end their purchase's line; the next purchase is booked at its own price", function()
+    local FM, env, state, r, Look = Started()
+    FM.LogPurchase(HEAVY, 120, 120 * 362)
+    FM.LogPurchase(HEAVY, 245, 93958) -- 3s 83.5c each
+    FM.LogPurchase(HEAVY, 3, 3 * 350)
+    env.clock = NOW + 60
+    Reading(FM, r, NOW + 60, { [HEAVY] = 368 })
+    Look()
+    H.eq(#r.pool.Ada.wait, 3, "all 368 in the mail: the three purchases wait")
+    -- all taken, 11 used by a craft before the look; the reading after the take holds none of them
+    env.clock = NOW + 90
+    Reading(FM, r, NOW + 90, {})
+    state.Collect(HEAVY, 357)
+    local p = FM.PoolOf(HEAVY)
+    H.same({ math.floor(p.n + 0.5), math.floor(p.goldN + 0.5), p.freeN }, { 357, 357, 0 }, "357 bought, none looted")
+    H.eq(#r.pool.Ada.wait, 0, "no line waits: the 11 came and left between two looks")
+    -- used in crafts later
+    env.clock = NOW + 3600
+    state.units[HEAVY] = 0
+    Look()
+    H.eq(Pool(FM, HEAVY), "none", "all used")
+    -- the next day 120 at 4s 20c in three purchases, collected
+    env.clock = NOW + 86400
+    FM.LogPurchase(HEAVY, 43, 43 * 420)
+    FM.LogPurchase(HEAVY, 9, 9 * 420)
+    FM.LogPurchase(HEAVY, 68, 68 * 420)
+    env.clock = NOW + 86400 + 120
+    Reading(FM, r, NOW + 86400 + 120, {})
+    state.Collect(HEAVY, 120)
+    p = FM.PoolOf(HEAVY)
+    H.same({ p.n, p.cost, p.goldN }, { 120, 50400, 120 }, "120 units for 50400c: 4s 20c each, all bought")
+    H.eq(#r.pool.Ada.wait, 0, "and nothing waits again")
+end)
+
+H.test("pool: a session's first look takes a waiting purchase only when the reading says it left the mail", function()
+    -- the reading (newer than the purchase) still holds it: 20 looted before a /reload are looted, the purchase waits
+    local FM, _, _, r = Started()
+    FM.LogPurchase(PEARL, 20, 20 * 2 * S)
+    Reading(FM, r, NOW + 120, { [PEARL] = 20 })
+    local FM2, _, state2, r2, Look2 = Session(FM.db, NOW + 600)
+    state2.units[PEARL] = 20
+    Look2()
+    H.eq(Pool(FM2, PEARL), "20 at 0", "the 20 looted at no cost (FRV-395), not at the purchase's 2s")
+    H.eq(#r2.pool.Ada.wait, 1, "the purchase still waits")
+    -- the mail collected before the /reload: the reading no longer holds it, the first look takes it as bought
+    local FM3, _, _, r3 = Started()
+    FM3.LogPurchase(PEARL, 20, 20 * 2 * S)
+    Reading(FM3, r3, NOW + 120, {})
+    local FM4, _, state4, r4, Look4 = Session(FM3.db, NOW + 600)
+    state4.units[PEARL] = 20
+    Look4()
+    H.eq(Pool(FM4, PEARL), "20 at 200", "20 at the 2s they cost")
+    H.eq(#r4.pool.Ada.wait, 0, "nothing waits any more")
+end)
+
+H.test("pool: away from the mailbox a rise takes what the reading says left the mail; an incomplete reading does not", function()
+    local FM, env, state, r, Look = Started()
+    FM.LogPurchase(PEARL, 20, 20 * 2 * S)
+    env.clock = NOW + 30
+    Reading(FM, r, NOW + 30, {}) -- taken out of the mail
+    env.clock = NOW + 40
+    state.units[PEARL] = 20 -- the look comes later, away from the mailbox
+    Look()
+    H.eq(Pool(FM, PEARL), "20 at 200", "bought, at the 2s they cost")
+    -- more mail on the server than the inbox showed: the reading tells nothing, the rule before 1.107 stands
+    FM.LogPurchase(LEATHER, 10, 10 * 200)
+    env.clock = NOW + 300
+    Reading(FM, r, NOW + 300, {}, "Ada", true)
+    state.units[LEATHER] = 10
+    Look()
+    H.eq(Pool(FM, LEATHER), "10 at 0", "away from the mailbox: looted, as before")
+    H.eq(#r.pool.Ada.wait, 1, "the purchase still waits: nothing is dropped")
+    state.units[LEATHER] = 0
+    Look()
+    state.Collect(LEATHER, 10)
+    H.eq(Pool(FM, LEATHER), "10 at 200", "a rise at the mailbox takes it, as before")
+end)
+
+H.test("pool: a reading older than the take at the mailbox does not decide that look", function()
+    local FM, env, state, r = Started()
+    FM.LogPurchase(PEARL, 20, 20 * 2 * S)
+    Reading(FM, r, NOW + 60, { [PEARL] = 20 }) -- seen in the mail
+    -- taken out; the look comes before the reading after the take was saved
+    env.clock = NOW + 120
+    state.Collect(PEARL, 20)
+    H.eq(Pool(FM, PEARL), "20 at 200", "a rise at the mailbox: bought, as without a reading")
+    H.eq(#r.pool.Ada.wait, 0, "nothing waits")
+end)
+
+H.test("pool: a line that arrived unseen ends once the reading is a minute newer, and moves the average towards it", function()
+    local FM, env, state, r, Look = Started()
+    FM.LogPurchase(PEARL, 10, 10 * S)
+    state.Collect(PEARL, 10)
+    H.eq(Pool(FM, PEARL), "10 at 100", "10 at 1s")
+    -- 10 more at 3s: taken out of the mail and used before any look
+    FM.LogPurchase(PEARL, 10, 10 * 3 * S)
+    env.clock = NOW + 59
+    Reading(FM, r, NOW + 59, {})
+    Look()
+    H.eq(#r.pool.Ada.wait, 1, "a reading 59 s newer: the mail may still be on its way, the line waits")
+    H.eq(Pool(FM, PEARL), "10 at 100", "nothing changed")
+    env.clock = NOW + 60
+    Reading(FM, r, NOW + 60, {})
+    -- a purchase after the reading waits whatever the reading holds
+    env.clock = NOW + 61
+    FM.LogPurchase(PEARL, 5, 5 * 4 * S)
+    Look()
+    H.eq(Pool(FM, PEARL), "10 at 200", "the 10 at 3s came and left: (10 x 1s + 10 x 3s) / 20 for the 10 held")
+    H.eq(#r.pool.Ada.wait, 1, "only the purchase newer than the reading waits")
+    H.eq(r.pool.Ada.wait[1]:match("^%d+,%d+,(%d+),"), "5", "its 5 units")
+end)
+
+H.test("pool: a won auction and a commodity purchase both arrive by the reading", function()
+    local FM, env, state, r, Look = Started()
+    FM.PoolMail({ "Ada", "buyer", "Turtle Scale Bracers", "Seller", FM.Enc(1), FM.Enc(30000), FM.Enc(30000), FM.Enc(0), FM.Enc(0) })
+    FM.LogPurchase(PEARL, 20, 4000)
+    env.clock = NOW + 30
+    Reading(FM, r, NOW + 30, { [BRACERS] = 1 }) -- the pearls taken, the bracers still in the mail
+    state.units[BRACERS], state.units[PEARL] = 1, 20 -- away from the mailbox
+    Look()
+    H.eq(Pool(FM, PEARL), "20 at 200", "the commodity purchase arrived")
+    H.eq(Pool(FM, BRACERS), "1 at 0", "the won bracers are still in the mail: this pair was looted")
+    H.eq(#r.pool.Ada.wait, 1, "the won auction waits")
+    state.units[BRACERS] = 0
+    Look()
+    env.clock = NOW + 100
+    Reading(FM, r, NOW + 100, {})
+    state.units[BRACERS] = 1
+    Look()
+    H.eq(Pool(FM, BRACERS), "1 at 30000", "taken out: at the 3g it cost")
+    H.eq(#r.pool.Ada.wait, 0, "nothing waits")
+end)
+
+---------------------------------------------------------------- mail between your characters (FRV-398)
+
+-- Ada's 8 Wild Leather Leggings crafted at 1g 23s 30c each (FRV-392: Elfiehu's, mailed to his second character)
+local function Leggings(FM, r, state, Look)
+    r.pool.Ada.items[LEGGINGS] = "8|98640|c:" .. NOW .. ":8:98640"
+    state.units[LEGGINGS] = 8
+    Look()
+    H.eq(Pool(FM, LEGGINGS), "8 at 12330", "8 crafted at 1g 23s 30c")
+end
+
+H.test("pool: units mailed to another character of yours keep what they cost and their origin there", function()
+    local FM, env, state, r, Look = Started()
+    Leggings(FM, r, state, Look)
+    -- attached at the mailbox: they leave the bags at once, the server confirms the mail later
+    env.FireEvent("MAIL_SHOW")
+    env.clock = NOW + 5
+    state.units[LEGGINGS] = 0
+    Look()
+    env.clock = NOW + 50
+    FM.PoolSent("Bee", { [tonumber(LEGGINGS)] = 8 })
+    env.FireEvent("MAIL_CLOSED")
+    H.eq(Pool(FM, LEGGINGS), "none", "the sender's pool lost them")
+    H.same(r.pool.Bee.wait, { (NOW + 50) .. "," .. LEGGINGS .. ",8,98640,m,c:" .. NOW .. ":8:98640" },
+        "Bee's book: 8 waiting with a crafted part of 9g 86s 40c")
+    -- Bee logs in and takes the mail
+    local FM2, env2, state2, r2, Look2 = Session(FM.db, NOW + 600, "Bee")
+    H.eq(Look2(), true, "its first look starts its pool")
+    env2.clock = NOW + 660
+    Reading(FM2, r2, NOW + 660, {}, "Bee")
+    state2.Collect(LEGGINGS, 8)
+    H.eq(r2.pool.Bee.items[LEGGINGS], "8|98640|c:" .. NOW .. ":8:98640", "8 crafted at 1g 23s 30c each, not looted")
+    H.eq(#r2.pool.Bee.wait, 0, "nothing waits")
+    -- posted there: what they cost goes out on the AH with them
+    r2.posts[#r2.posts + 1] = table.concat({ FM2.Stamp(NOW + 700), "Bee", LEGGINGS, FM2.Enc(8), FM2.Enc(15000), "2", "i" }, ",")
+    env2.clock = NOW + 700
+    state2.units[LEGGINGS] = 0
+    Look2()
+    H.eq(r2.pool.Bee.out[LEGGINGS], "8|98640|" .. (NOW + 700) .. "|c:" .. NOW .. ":8:98640", "on the AH at what they cost")
+end)
+
+H.test("pool: a mail of bought and looted units arrives as both, at what they cost", function()
+    local FM, env, state, r, Look = Started()
+    r.pool.Ada.items[PEARL] = "10|600|b:" .. NOW .. ":6:600;l:" .. NOW .. ":4:0"
+    state.units[PEARL] = 10
+    Look()
+    -- the server confirms the mail first, the 5 leave the bags before the look after it
+    env.FireEvent("MAIL_SHOW")
+    FM.PoolSent("Bee", { [tonumber(PEARL)] = 5 })
+    state.units[PEARL] = 5
+    Look()
+    env.FireEvent("MAIL_CLOSED")
+    H.eq(Pool(FM, PEARL), "5 at 60", "5 left with Ada: 3 bought and 2 looted")
+    H.same(r.pool.Bee.wait, { NOW .. "," .. PEARL .. ",5,300,m,b:" .. NOW .. ":3:300;l:" .. NOW .. ":2:0" },
+        "3 bought for 3s and 2 looted on their way")
+    local FM2, env2, state2, r2, Look2 = Session(FM.db, NOW + 600, "Bee")
+    Look2()
+    env2.clock = NOW + 660
+    Reading(FM2, r2, NOW + 660, {}, "Bee")
+    state2.Collect(PEARL, 5)
+    local p = FM2.PoolOf(PEARL)
+    H.same({ p.n, p.goldN, p.gold, p.freeN }, { 5, 3, 300, 2 }, "3 bought for 3s, 2 looted at no cost")
+end)
+
+H.test("pool: mail from your characters arrives in parts, after the purchases; its line lives 30 days", function()
+    local FM, env, state, r, Look = Started()
+    Leggings(FM, r, state, Look)
+    env.FireEvent("MAIL_SHOW")
+    FM.PoolSent("Bee", { [tonumber(LEGGINGS)] = 8 })
+    state.units[LEGGINGS] = 0
+    Look()
+    env.FireEvent("MAIL_CLOSED")
+    -- a mail to the character itself writes nothing (scan/Characters.lua passes no stranger's mail at all)
+    FM.PoolSent("Ada", { [tonumber(LEGGINGS)] = 8 })
+    H.eq(#r.pool.Ada.wait, 0, "nothing waits for Ada")
+    H.eq(#r.pool.Bee.wait, 1, "one line for Bee")
+    -- Bee bought 2 on the AH at 1g each; it takes 5 of the 10 in its mail: the purchase first, then 3 mailed ones
+    local FM2, env2, state2, r2, Look2 = Session(FM.db, NOW + 600, "Bee")
+    Look2()
+    FM2.LogPurchase(LEGGINGS, 2, 2 * 10000)
+    env2.clock = NOW + 660
+    Reading(FM2, r2, NOW + 660, { [LEGGINGS] = 5 }, "Bee")
+    state2.Collect(LEGGINGS, 5)
+    local p = FM2.PoolOf(LEGGINGS)
+    H.same({ p.n, p.gold }, { 5, 20000 + 3 * 12330 }, "2 bought at 1g, 3 crafted at 1g 23s 30c")
+    H.same(r2.pool.Bee.wait, { NOW .. "," .. LEGGINGS .. ",5,61650,m,c:" .. NOW .. ":5:61650" }, "the line shrank to 5")
+    -- the rest later
+    env2.clock = NOW + 720
+    Reading(FM2, r2, NOW + 720, {}, "Bee")
+    state2.Collect(LEGGINGS, 10)
+    p = FM2.PoolOf(LEGGINGS)
+    H.same({ p.n, p.gold }, { 10, 20000 + 98640 }, "all 10 at what they cost")
+    H.eq(#r2.pool.Bee.wait, 0, "nothing waits")
+    -- a line never taken is gone after a mail's life
+    local FM3, env3, state3, r3, Look3 = Started()
+    Leggings(FM3, r3, state3, Look3)
+    FM3.PoolSent("Bee", { [tonumber(LEGGINGS)] = 8 })
+    state3.units[LEGGINGS] = 0
+    Look3()
+    local _, env4, _, r4, Look4 = Session(FM3.db, NOW + 29 * 86400, "Bee")
+    Look4()
+    Look4()
+    H.eq(#r4.pool.Bee.wait, 1, "after 29 days it still waits")
+    env4.clock = NOW + 31 * 86400
+    Look4()
+    H.eq(#r4.pool.Bee.wait, 0, "after 30 days it is gone")
 end)
 
 ---------------------------------------------------------------- other ways in

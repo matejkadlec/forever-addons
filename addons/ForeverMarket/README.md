@@ -234,7 +234,8 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
     nor which units were looted: 147 Small Lustrous Pearls bought lately at about 2s 30c read 2s 88c, because dearer
     purchases of pearls long gone filled up the 147.
     * **A unit costs the gold that was spent on it** (the decision of FRV-392): looted, skinned, gathered, quest and
-      received units cost nothing, they are never "paid". Until 1.104 they entered at their AH price of the moment
+      received units cost nothing, they are never "paid" (units another character of yours mails you keep what they
+      cost it since 1.107, below). Until 1.104 they entered at their AH price of the moment
       they came, so their Sell at least sat above the AH price by construction and went stale with it (Rugged
       Leather looted at 15s 38c read "you paid 15s 38c"). Why not their AH price: the floor it gives is always above
       the AH price, the AH price is already the `Auction` line, and the choice "sell the raw material or craft with
@@ -247,12 +248,21 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
         but the units enter the pool when they reach your bags, not at the purchase: units you use or sell before
         you collect the mail were not the bought ones. 20 in the bags at 4s, 20 bought at 2s and left in the mail,
         the bags' 20 used in a craft, the mail collected: 20 at 2s (counting at the purchase would say 3s). They
-        come out of the mailbox: only a rise of your bags while the mailbox was open (or within 2 seconds of its
-        closing) takes waiting purchases, so 20 looted while 20 bought ones wait are looted units (a bag change
-        at the mailbox that moved no unit, an item put into another slot, does not count either). The first look
-        of a session takes them wherever they arrived (mail collected right before a `/reload` or a logout).
-        Purchases stay bought: those of the last week apart, older ones (and the oldest of more than 6) merged into
-        one bought part (until 1.104 they became "older")
+        come out of the mailbox, and since 1.107 (FRV-397) your mailbox reading tells how many of them can have
+        arrived: the units of the purchases made before the last reading that showed all your mail, less the units
+        of the item that reading still holds. A rise of your bags takes waiting purchases only up to that number,
+        wherever it is seen (at the mailbox, later away from it, or as the first look after a `/reload`), so 20
+        looted while 20 bought ones still wait in the mail are looted units. Units that arrived and left again
+        between two looks (taken out of the mail and used in a craft or posted at once) no longer wait: once a
+        reading a minute newer than their purchase no longer holds them, they enter at their price and leave
+        again, so their purchase ends and the average moves as it would have. Until 1.106 such units waited up to
+        a month and priced the next purchase of the item (120 Heavy Leather bought at 4s 20c read "you paid 4s
+        16c", 11 of them booked at the price of a purchase the day before). Without a complete reading (more mail
+        on the server than the inbox shows, or no reading since 1.107) the rule before stays: only a rise of your
+        bags while the mailbox was open (or within 2 seconds of its closing) takes waiting purchases (a bag change
+        at the mailbox that moved no unit, an item put into another slot, does not count), and the first look of
+        a session takes them wherever they arrived. Purchases stay bought: those of the last week apart, older
+        ones (and the oldest of more than 6) merged into one bought part (until 1.104 they became "older")
       * Crafted units at their materials' basis from the craft log (below), which since 1.67 (FRV-225) is the sum
         of the materials' pool averages at the craft.
       * Units back from an auction that did not sell, at what they left with and with their origins (out of the
@@ -265,18 +275,27 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
         to use the post up before its units had left, so they left as plain units and came back from an unsold
         auction as looted ones. Units that leave later than that minute without a post (used, vendored, mailed) are
         not taken for posted ones.
+      * Units another character of yours mailed you (1.107, FRV-398), at what they cost that character and with
+        their origins: crafted stays crafted, bought stays bought, looted stays looted at no cost. When the server
+        confirms a mail to another character of yours, the units it carries leave the sender's pool with their
+        share of every origin and wait in the receiver's (created when it has none yet); they arrive by the same
+        rule as purchases, after them and after the units back from the AH, and a mail taken out in parts arrives
+        in parts. So 8 leggings crafted at 1g 23s 30c and mailed to your other character read 1g 23s 30c there,
+        also once posted, and no longer the AH price of the moment they arrived. Not covered (they arrive like the
+        units of the next line): a trade, cash on delivery mail, the account bank, mail from a character of another
+        account, and a mail that comes back to its sender.
       * Units from a vendor at the vendor's price (bags that changed while a merchant window was open): what that
         merchant's list asks for the item in gold, limited stock too, else a vendor price ForeverMarket knows of
         the item. The gold that left you is never taken for the price: it also pays repairs and AH purchases. An
         item neither of the two prices (sold for more than gold, bought back after more than half a minute) counts
         like the units of the next line.
-      * Anything else (looted, skinned, gathered, traded, mailed by another character): an item a vendor sells
-        without limit at the vendor's price (from a vendor), everything else looted, at no cost. Every unit enters:
-        until 1.104 these units entered at the AH price of that moment, and an item without any price stayed out of
-        the pool ("you paid (3 of 5)"). Units another character of yours mails you arrive as looted units, until mail
-        between your characters is followed
+      * Anything else (looted, skinned, gathered, traded, mailed by someone else, the cases the line above does not
+        cover): an item a vendor sells without limit at the vendor's price (from a vendor), everything else looted,
+        at no cost. Every unit enters: until 1.104 these units entered at the AH price of that moment, and an item
+        without any price stayed out of the pool ("you paid (3 of 5)")
     * **Units go out** (used in a craft, sold, vendored, destroyed, mailed, posted): the count falls, the average
       stays, every origin gives its share (a unit used of 9 bought and 2 looted leaves 8.18 bought and 1.82 looted).
+      Units mailed to another character of yours take their share to it (above).
     * **The pool is set against what you really hold** 2 seconds after your bags or bank last changed (not in
       combat, not in the first 10 seconds after a login): a rise is explained in the order above, a fall takes units
       out. Units that left and are back within half a minute are the same units and come back at what they left
@@ -420,7 +439,9 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
   older than 30 days is gone). The receiver is matched by its key or full name, any case, with or without the
   realm. `SendMail` is hooked with `hooksecurefunc`, the attachments are read with `GetSendMailItem` right after
   the call (not yet verified in game: if the client clears them earlier, nothing is logged and the items count
-  again when the receiver sees them in its mailbox)
+  again when the receiver sees them in its mailbox). Since 1.107 (FRV-398) what the items cost goes with them into
+  the receiver's item cost pool (What your units cost, above), unless the mail is cash on delivery (`GetSendMailCOD`,
+  read right after the call like the attachments)
 * The character key (1.23, `FM.PlayerName`): your records are keyed by the first name, as before; a second
   character with the same first name on this realm and faction gets its full name ("First Surname") as its key,
   in its records and in new log lines. Each key remembers its character's GUID (`charInfo[key]`), so existing keys
@@ -4018,7 +4039,9 @@ Picks skip).
   apart; `seen` = `h` + `b` bank and / or `m` mailbox + the rule, `c4` = counted at cost (1.38: only readings of the
   current rule count for what you held; 1.38.0 wrote `c`, 1.38.1 to 1.38.3 `c2`, 1.38.4 to 1.57 `c3`); `all`, `saw` from 1.24 on, older lines end after `seen`: what all your characters held together and a
   hash of which readings that counted; `mark` (1.38) = `x` left out, it rose without a purchase to match, or `r` a new
-  baseline), `bank[char]` `t|id:all:free,...` and `mailbox[char]` `t|money|id:count,...` as last seen
+  baseline), `bank[char]` `t|id:all:free,...` and `mailbox[char]` `t|money|id:count,...` as last seen;
+  `mailboxFull[char]` (1.107, FRV-397) the second of that mailbox reading when it showed every mail the server holds
+  and came while the mailbox was open, absent when it did not (the item cost pool trusts only such a reading)
 * `gearBank[char]` (1.55, FRV-206, optional, made at the first close of the bank) `t|key/variant,key/variant,...`: the
   weapons and armor in the character's bank as last read while it was open (t = when, `FM.Stamp`; key the item ID,
   variant `FM.GearVariant` of its link as in `last.gear`, empty for an item without a suffix; sorted, each once), written
@@ -4050,7 +4073,10 @@ Picks skip).
   `"120|50400|b:1796650000:120:50400"`, `"3|27588|c:1796077444:3:27588"`, `"16|11520|v:1796500000:16:11520"`,
   `"12|0|l:1796657503:12:0"`, `"13|119548.4|o:0:13:119548.4"`, and 9 bought with 2 looted
   `"11|30195|b:1796650000:9:30195;l:1796657503:2:0"`. `wait` = `"t,key,units,copper,kind"` purchases whose units
-  have not reached your bags (`c` a commodity purchase, `w` a won auction; 30 days, 300 lines at most); `out[key]` =
+  have not reached your bags (`c` a commodity purchase, `w` a won auction), and since 1.107 (FRV-398)
+  `"t,key,units,copper,m,kind:t:units:cost;..."` units another character of yours mailed (`t` when the server
+  confirmed the mail, `copper` what they cost, then the origins they left that character with, e.g.
+  `"1796800000,15059,8,98640,m,c:1796077444:8:98640"`); 30 days, 300 lines at most; `out[key]` =
   `"units|cost|t|kind:t:units:cost;..."` units posted on the AH at what they left with and the share of every origin
   they came from (less every sale's mail, which takes its share of each part; 30 days); a line saved before 1.105,
   `"units|cost|t"`, kept no origins and reads as one part from earlier; `crafts["t:key"]` = the units of a craft line

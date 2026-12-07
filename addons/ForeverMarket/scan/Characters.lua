@@ -6,7 +6,7 @@ local _, FM = ...
 --     lwSpec (its Leatherworking specialization, "" for none) since 1.99 (FRV-12): what its recipes are read with while
 --     another character is logged in
 --   * R.bags[key] = "t|id:all:free,..." the bags at logout and after bag changes (at most every few minutes)
---   * R.bank[key], R.mailbox[key] (scan/Worth.lua), R.owned[key] (scan/Ledger.lua), R.goldLast[key]
+--   * R.bank[key], R.mailbox[key] and R.mailboxFull[key] (scan/Worth.lua), R.owned[key] (scan/Ledger.lua), R.goldLast[key]
 --   * R.accountBank = "t|id:all:free,..." the account bank, once per realm bucket, while Blizzard lets you view it, and
 --     R.accountGear = "t|key/variant,..." the gear in it with its suffixes (FRV-206, the Upgrades tab)
 --   * R.gearBank[key] = "t|key/variant,..." the gear in the character's bank (trade/Sources.lua, FRV-206)
@@ -248,10 +248,13 @@ FM.On("BANK_TABS_CHANGED", SaveAccountBankSoon)
 -- them as on their way until that character reads its mailbox (scan/Worth.lua), so mailing what you bought on the
 -- AH to an alt is no loss (FRV-37). SendMail's recipient is matched by key or full name; the attachments are read
 -- right after the call (they stay in the send slots until the server answers) and logged once MAIL_SEND_SUCCESS
--- confirms that mail. Verified against the source only (docs/forever-api-notes.md, Mail): every call is guarded
-local pendingMail -- { to = key, items = "id:count,..." } of the mail the server has not confirmed yet
+-- confirms that mail. Verified against the source only (docs/forever-api-notes.md, Mail): every call is guarded.
+-- What the items cost goes with them (1.107, FRV-398): the confirmed mail's items go to FM.PoolSent (trade/Pool.lua),
+-- unless the mail is cash on delivery (GetSendMailCOD, read right after the call like the send slots)
+local pendingMail -- { to = key, items = "id:count,...", counts = { [id] = units }, cod } of the mail the server has
+                  -- not confirmed yet
 
--- "id:count,..." of the items in the send slots, nil without any
+-- "id:count,..." of the items in the send slots and { [item ID] = units }, nil without any
 local function SendItems()
     if not GetSendMailItem then return nil end
     local counts = {}
@@ -265,7 +268,7 @@ local function SendItems()
     for id, count in pairs(counts) do parts[#parts + 1] = Enc(id) .. ":" .. Enc(count) end
     if #parts == 0 then return nil end
     table_sort(parts)
-    return table_concat(parts, ",")
+    return table_concat(parts, ","), counts
 end
 
 local function OnSendMail(recipient)
@@ -275,8 +278,12 @@ local function OnSendMail(recipient)
     local name = recipient:match("^%s*(.-)%s*$")
     local to = FM.FindCharacter(name) or FM.FindCharacter(name:match("^(.-)%-[^%-]*$"))
     if not to or to == FM.PlayerName() then return end
-    local items = SendItems()
-    if items then pendingMail = { to = to, items = items } end
+    local items, counts = SendItems()
+    if not items then return end
+    -- a cash on delivery mail (Blizzard's Send button sets the amount right before SendMail)
+    local cod = GetSendMailCOD and GetSendMailCOD()
+    cod = type(cod) == "number" and not FM.IsSecret(cod) and cod > 0
+    pendingMail = { to = to, items = items, counts = counts, cod = cod }
 end
 
 FM.On("MAIL_SEND_SUCCESS", function()
@@ -291,6 +298,11 @@ FM.On("MAIL_SEND_SUCCESS", function()
     while #list > SENT_MAX do table_remove(list, 1) end
     -- what that character holds changed: the next Profit reading reads it again
     if FM.WorthOthersChanged then FM.WorthOthersChanged() end
+    -- what the units cost goes with them (FRV-398); cash on delivery mail is no gift and arrives as units nobody recorded
+    if FM.PoolSent and not mail.cod then
+        local ok, err = pcall(FM.PoolSent, mail.to, mail.counts)
+        if not ok and geterrorhandler then geterrorhandler()(err) end
+    end
 end)
 FM.On("MAIL_FAILED", function() pendingMail = nil end)
 
@@ -580,8 +592,8 @@ end
 function FM.ForgetCharacter(key)
     if key == FM.PlayerName() then return false, "that is the character you are logged in with" end
     local r = FM.R()
-    local fields = { "chars", "charInfo", "bags", "bank", "gearBank", "bankBagSlots", "windowRecipes", "mailbox", "owned",
-        "goldLast", "sent", "pool", "settings", "settingsScope" }
+    local fields = { "chars", "charInfo", "bags", "bank", "gearBank", "bankBagSlots", "windowRecipes", "mailbox",
+        "mailboxFull", "owned", "goldLast", "sent", "pool", "settings", "settingsScope" }
     for _, field in ipairs(fields) do
         if type(r[field]) == "table" then r[field][key] = nil end
     end
