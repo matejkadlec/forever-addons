@@ -312,3 +312,114 @@ H.test("freeze: a frozen flip counts what you bought of it since its scan, so it
     flip.frozen = nil
     H.eq(FM.PickBuysLeft(flip)[1].ah, 5, "the plan's flip keeps its units")
 end)
+
+-- Purchases of the material (item 900) at times: FM.BoughtSince over them
+local function Buys(FM, list)
+    FM.BoughtSince = function(key, since)
+        local n = 0
+        for _, b in ipairs(list) do
+            if key == "900" and b[1] >= since then n = n + b[2] end
+        end
+        return n
+    end
+end
+
+H.test("freeze: the purchases its plan gave the picks stay theirs when you freeze one (review round 1 of PR 164)", function()
+    local FM, env = Setup()
+    local t0 = env.clock
+    local out = NewPlan(FM, env, Rows())
+    local x, y = PickOf(out, "201"), PickOf(out, "202")
+    -- 2 bought after the plan: X's, pick #1 (both buy 2)
+    local buys = { { t0 + 60, 2 } }
+    Buys(FM, buys)
+    local xSteps, ySteps = Plain(FM.PickStepsText(x)), Plain(FM.PickStepsText(y))
+    H.same({ FM.PickBuysLeft(x)[1].ah, FM.PickBuysLeft(y)[1].ah }, { 0, 2 }, "X bought out, Y buys its 2")
+    env.clock = t0 + 120
+    FM.FreezePick("202")
+    H.same({ FM.PickBuysLeft(x)[1].ah, FM.PickBuysLeft(y)[1].ah }, { 0, 2 }, "frozen: still X's, Y buys its 2")
+    H.same({ Plain(FM.PickStepsText(x)), (Plain(FM.PickStepsText(y)):gsub("^Frozen: ", ""):lower()) }, { xSteps, ySteps:lower() },
+        "both steps lines as before")
+    H.same(FM.FrozenPickEntry("202").pick.frozenBought, { ["900"] = 0 }, "saved: none of them was Y's")
+    -- a new plan: Y still buys its 2 (20g); 1 bought since the freeze is Y's first
+    env.clock = t0 + 600
+    out = NewPlan(FM, env, Rows())
+    y = PickOf(out, "202")
+    H.same({ y.frozenNeed, FM.PickBuysLeft(y)[1].ah }, { 20 * G, 2 }, "its 20g and 2 units still")
+    buys[2] = { t0 + 700, 1 }
+    H.eq(FM.PickBuysLeft(y)[1].ah, 1, "a purchase since: Y's first")
+end)
+
+H.test("freeze: a frozen craft holds back none of your units once its crafts are made (review round 1 of PR 164)", function()
+    local FM, env = Setup()
+    local held = 4
+    FM.Owned = function(key) if key == "900" then return held, held, held, held end return 0, 0, 0, 0 end
+    local out = NewPlan(FM, env, Rows())
+    local x = PickOf(out, "201")
+    local xUses = x.took.stock["900"] or 0
+    H.eq(xUses > 0, true, "X uses your units: " .. Shape(out))
+    FM.FreezePick("201")
+    -- X's crafts made: its units used up, the rest of yours there for the others
+    local crafted = x.target
+    FM.CraftedSince = function(key) return key == "201" and crafted or 0 end
+    held = held - xUses
+    env.clock = env.clock + 600
+    out = NewPlan(FM, env, Rows())
+    x = PickOf(out, "201")
+    local others = 0
+    for _, p in ipairs(out.picks) do
+        if p.key ~= "201" and p.took then others = others + (p.took.stock["900"] or 0) end
+    end
+    H.same({ x.frozen, x.frozenNeed, others }, { true, 0, held }, "X frozen, needs nothing, the others use your " .. held)
+    -- half made (X makes 6 of 4 of your units and 2 it buys): the 3 crafts left need 3, the 2 it buys and 1 of yours
+    H.same({ x.target, xUses, x.buys[1].ah }, { 6, 4, 2 }, "X as planned")
+    crafted, held = 3, 2
+    out = NewPlan(FM, env, Rows())
+    x = PickOf(out, "201")
+    others = 0
+    for _, p in ipairs(out.picks) do
+        if p.key ~= "201" and p.took then others = others + (p.took.stock["900"] or 0) end
+    end
+    H.same({ x.frozenNeed, others }, { 20 * G, 1 }, "it still buys its 2 (20g), the others use 1 of your 2")
+end)
+
+H.test("freeze: a plan made again after an edit holds back none of the units bought after its moment", function()
+    local FM, env = Setup()
+    local held = 2
+    FM.Owned = function(key) if key == "900" then return held, held, held, held end return 0, 0, 0, 0 end
+    local t0 = env.clock
+    local out = NewPlan(FM, env, Rows())
+    local function Stock()
+        local n = 0
+        for _, p in ipairs(out.picks) do
+            if not p.frozen and p.took then n = n + (p.took.stock["900"] or 0) end
+        end
+        return n
+    end
+    FM.FreezePick("203")
+    local before = Stock()
+    -- 1 bought for Z after its plan (and its freeze): you hold 3 now, the plan's read had 2
+    Buys(FM, { { t0 + 60, 1 } })
+    held = 3
+    env.clock = t0 + 120
+    FM.SetPickAmount("202", 1)
+    env.FlushTimers()
+    out = FM.trade
+    local z = PickOf(out, "203")
+    H.same({ z.frozen, Stock() }, { true, before }, "the others keep your 2 units: " .. Shape(out))
+    H.eq(z.frozenNeed, z.invest, "as of the plan's moment it still buys all: the purchase is its progress")
+    H.eq(FM.PickBuysLeft(z)[1].ah, z.buys[1].ah - 1, "its steps count the purchase")
+end)
+
+H.test("freeze: after Unfreeze in a plan held, a purchase counts once (review round 1 of PR 164)", function()
+    local FM, env = Setup()
+    local t0 = env.clock
+    NewPlan(FM, env, Rows())
+    FM.FreezePick("202")
+    env.clock = t0 + 600
+    local out = NewPlan(FM, env, Rows())
+    FM.UnfreezePick("202") -- the plan held: no new plan
+    local y, x = PickOf(out, "202"), PickOf(out, "201")
+    H.same({ y.frozen, y.planAt ~= x.planAt }, { nil, true }, "Y back with its older plan time")
+    Buys(FM, { { t0 + 660, 2 } })
+    H.same({ FM.PickBuysLeft(y)[1].ah, FM.PickBuysLeft(x)[1].ah }, { 0, x.buys[1].ah }, "Y's (its plan is older), not X's too")
+end)

@@ -1509,11 +1509,13 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
       on or off. Its steps line starts with "Frozen:" in light blue, its tooltip says "Frozen: this plan no longer
       updates" and when you froze it, and its Amount is plain text. In every new plan it keeps its place, its item is
       no choice of the plan's (one pick per item), and it counts against the budget like a set pick: it takes the gold
-      it still needs (its Invest less what its AH purchases bought since its plan cost at its prices), the AH units it
-      still buys and your units it uses first, and the plan's other picks are chosen for what is left; it counts in
-      "Picks N". Its progress counts as before ("make 31 more", "buy 1 more ..."), and what you buy of a material
-      since its plan is its own first, before the plan's newer picks get any; a frozen flip counts what you bought of
-      it since the scan it came from. A flip found gone by an AH search shows Gone, with "Unfreeze its plan to plan
+      it still needs (its Invest less what was bought for it at its prices, and less what the crafts you already made
+      no longer need), the AH units it still buys and your units its crafts left to make use first, and the plan's
+      other picks are chosen for what is left; it counts in "Picks N". Its progress counts as before ("make 31 more",
+      "buy 1 more ..."): what its plan had given it of your purchases when you froze it stays its own (freezing
+      changes no steps line, also not of the picks before it), and what you buy of a material after you froze it is
+      its own first, before the plan's other picks get any; a frozen flip counts what you bought of it since the scan
+      it came from. A flip found gone by an AH search shows Gone, with "Unfreeze its plan to plan
       without it"; a confirmation does not change its confidence or Expected.
       * Reset amount, Edit pick..., Remove from Picks, Hide this pick and its Amount wait until you unfreeze it (greyed
         out with "Unfreeze the plan first"; a number you had set on it applies again after Unfreeze); Add item to
@@ -4051,8 +4053,10 @@ Picks skip).
   off; the tables go once empty
 * `frozenPicks` (1.111, FRV-404) `{ [character] = { [key] = { pick, pos, at } } }`: the picks whose plan you froze, per
   character: `pick` a copy of the pick as it was shown (its numbers, steps, purchases and tooltip lines; plain values
-  only, no row), with `frozen = true`, `frozenAt` (when) and `frozenT` (the scan of its plan), `pos` its place in the
-  plan and `at` when you froze it. An entry goes when you unfreeze it or ignore its item, a malformed one at the next
+  only, no row), with `frozen = true`, `frozenAt` (when), `frozenT` (the scan of its plan) and `frozenBought` (1.111.1:
+  `{ [material key] = units }`, what its plan had given it of each AH purchase when you froze it; one frozen with
+  1.111.0 has none and counts the purchases since its plan as its own first), `pos` its place in the plan and `at` when
+  you froze it. An entry goes when you unfreeze it or ignore its item, a malformed one at the next
   plan; the tables go once empty. Older builds ignore it
 * `events` `t,char,kind,...`: owned `osold|opart|ocancel|ogone,key,qty,buyout,auctionID,prev` (prev = the list
   before, 1.15.14 on; buyout is the unit price for commodities; an `osold` line written from a sold row before 1.38

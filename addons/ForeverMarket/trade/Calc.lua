@@ -2757,11 +2757,18 @@ function FM.FreezePick(key)
     if pick.extra then return false, "only a pick in the plan can be frozen" end
     if pick.frozen then return false, "its plan is frozen already" end
     local now = FM.Now()
+    -- what its plan had given it of each AH purchase until now (review round 1 of PR 164): it keeps that, so its steps
+    -- and the picks before it stay as shown, and the purchases from now on are its own first (FM.FrozenBoughtFor)
+    local bought = {}
+    local left = FM.PickBuysLeft and FM.PickBuysLeft(pick) or {}
+    for i, b in ipairs(type(pick.buys) == "table" and pick.buys or {}) do
+        if left[i] and left[i].key == b.key then bought[b.key] = math.max(0, (b.ah or 0) - (left[i].ah or 0)) end
+    end
     local copy = FM.FrozenCopy(pick)
     -- when, and from which scan (the status icon reads a newer one's price, like a held plan's)
-    copy.frozen, copy.frozenAt, copy.frozenT = true, now, trade.pickT
+    copy.frozen, copy.frozenAt, copy.frozenT, copy.frozenBought = true, now, trade.pickT, FM.FrozenCopy(bought)
     FM.SaveFrozenPick(key, { pick = copy, pos = pick.rank or 1, at = now })
-    pick.frozen, pick.frozenAt, pick.frozenT, pick.frozenPos = true, now, trade.pickT, pick.rank or 1
+    pick.frozen, pick.frozenAt, pick.frozenT, pick.frozenPos, pick.frozenBought = true, now, trade.pickT, pick.rank or 1, bought
     FM.Print(tostring(FM.GetName(key)) .. ": plan frozen, it no longer updates. Right-click it > Unfreeze plan to plan it again.")
     if FM.RefreshTable then FM.RefreshTable() end
     return true
@@ -2775,7 +2782,9 @@ function FM.UnfreezePick(key)
     if not (FM.FrozenPickEntry and FM.FrozenPickEntry(key)) then return false, "its plan is not frozen" end
     FM.SaveFrozenPick(key, nil)
     for _, p in ipairs(FM.trade and FM.trade.picks or {}) do
-        if p.key == key then p.frozen, p.frozenAt, p.frozenT, p.frozenPos, p.frozenNeed, p.frozenShort = nil, nil, nil, nil, nil, nil end
+        if p.key == key then
+            p.frozen, p.frozenAt, p.frozenT, p.frozenPos, p.frozenNeed, p.frozenShort, p.frozenBought = nil, nil, nil, nil, nil, nil, nil
+        end
     end
     FM.Print(tostring(FM.GetName(key)) .. ": plan unfrozen, it updates with the plan again.")
     if not FM.PicksLocked() then
