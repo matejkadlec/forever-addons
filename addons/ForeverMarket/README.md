@@ -503,13 +503,19 @@ by itself, there is no setting:
 * **Bartering** (2 ranks, 5% off vendor prices each) is counted in every vendor price (1.115, FRV-411): the price
   another character saw is divided by its discount then and multiplied by yours now, `price = seen / (1 - 0.05 x
   their rank at the visit) x (1 - 0.05 x your rank now)`, so a price seen by a character with Bartering 2/2 is right
-  for one without it and the other way round. A visitor whose rank is not known (a visit before 1.115, a character
-  that never logged in with 1.115, Trade Contacts' visits of another character) leaves that factor out on both
-  sides: the price stays what was seen, never under what you pay. It multiplies with the reputation discount above.
+  for one without it and the other way round. The visitor is the character the visit names: Trade Contacts' `seenBy`
+  (any of your characters), or the reader of ForeverMarket's own merchant line; a visit older than the first rank
+  ForeverMarket read for that character counts at that first rank (a character that had the perk before 1.115 keeps
+  its saved prices as they are). A visitor whose rank is not known (ForeverMarket's own merchant lines saved before
+  1.115, which name no reader, a character that never logged in with 1.115 or was forgotten with `/fm forget`)
+  leaves that factor out on both sides: the price stays what was seen, which is under what you pay when that
+  visitor had a discount you lack. A merchant line's time is its minute: a rank learned in the same minute counts as
+  learned before the visit. It multiplies with the reputation discount above.
   Where a vendor price shows, one line says so: the item tooltip under "A vendor sells it for", a Vendor flip's
   row tooltip, a craft's materials from a vendor and Learn's recipe from a vendor, "With your Legacy perk Bartering
-  (2/2): 10% off vendor prices", once per tooltip. Trainer prices and the open merchant's own prices are not
-  converted
+  (2/2): 10% off vendor prices", once per tooltip; where another character's visit changed the price, a grey line
+  names it too ("seen by Bankalt at Honored: 10% more for you"; on a craft's materials with the material's name
+  first, once). Trainer prices and the open merchant's own prices are not converted
 * **Master Chef** and **Bountiful Harvest** are read and kept the same way; what they change comes with later
   versions (FRV-412, FRV-413)
 
@@ -677,8 +683,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   never opened counts as one you are not Honored with, except a price you saw yourself (your reaction then). A line
   that does not say who saw it (saved before 1.115) or at what reaction is read at its saved price, unchanged and not
   rewritten; a visit writes it again in the new form. Bartering (Legacy perks below) multiplies in the same way.
-  The merchant window's own price (Vendor flips at an open merchant, `FM.MerchantUnit`) is already yours and is not
-  converted, nor are trainer prices
+  What a purchase at the open merchant costs (`FM.MerchantUnit`, the units in your pool) is the merchant window's own
+  price, already yours, and is not converted, nor are trainer prices
 * **Material prices** (1.50, FRV-196, `FM.MaterialRef` in trade/Calc.lua): a material bought on the AH costs the
   higher of what the latest scan's ladder asks for a batch of 5 crafts and its reference price, the average of its
   cheapest price of others over the last 8 hours of scans, feed snapshots and Auctionator's browse records (the

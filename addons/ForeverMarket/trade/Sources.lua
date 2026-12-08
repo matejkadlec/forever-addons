@@ -526,8 +526,9 @@ end
 -- The price for you = seen x yours / the visitor's, each side the product of its two factors in percent (90 or 100 for
 -- the reputation, 100 - 5 x rank for Bartering), so a character's own visit at its own standing and rank reads as saved,
 -- and both factors are multiplied (how the game stacks them is not verified). A factor counts only where the visitor's
--- side is known (the reaction saved with the visit, the visitor's rank at the visit: FM.LegacyRankAt); else it is left
--- out on both sides and the saved price stands, never one under what you pay. Your reaction to a vendor: the one
+-- side is known (the reaction saved with the visit, the visitor's rank at the visit: FM.LegacyRankAt, a visit before
+-- its first entry at that entry's rank); else it is left out on both sides and the saved price stands, which is under
+-- what you pay when that visitor had a discount you lack. Your reaction to a vendor: the one
 -- recorded when you last opened it (R.vendorRep[char][npc], FM.ReadMerchant), else the visit's own when it was yours;
 -- none known: no discount. FM.MerchantUnit (the open merchant's own price) and trainers are never converted
 local HONORED = 6       -- the reaction from which a vendor sells cheaper
@@ -692,7 +693,7 @@ local function ReadContacts(profSkill)
                                         npc = entry.name, mapID = entry.mapID or entry.m, x = entry.x, y = entry.y,
                                         level = tonumber(it.levelReq) or ItemLevelReq(id) or RecipeOwnLevel(List(it.tooltip)),
                                         spec = SpecOfLines(it.requires, it.tooltip), prof = prof, pattern = key,
-                                        lines = lines, knownTo = knownTo, barter = adj and adj.barter }
+                                        lines = lines, knownTo = knownTo, repFrom = adj and adj.rep, barter = adj and adj.barter }
                                 end
                             end
                         end
@@ -1057,7 +1058,11 @@ local function SeenOffer(key)
     npc = npc ~= "" and npc or nil
     reader = reader ~= "" and reader or nil
     local seenAt = FM.Unstamp(stamp)
-    local mul, div, adj = VisitFactor(npc, reader, reader ~= nil and reader == FM.PlayerName(), Reaction(tonumber(reaction)), seenAt)
+    -- the stamp is the visit's minute, floored; the visitor's rank is read at that minute's end, so a Bartering rank
+    -- learned in the same minute (its history entry a few seconds after the event) counts: you learn it, then you
+    -- open the vendor (and a vendor opened again writes the line again)
+    local rankAt = seenAt and seenAt + 59
+    local mul, div, adj = VisitFactor(npc, reader, reader ~= nil and reader == FM.PlayerName(), Reaction(tonumber(reaction)), rankAt)
     unit = unit * mul / div
     return { unit = unit, price = unit, stack = 1, npc = npc, seen = seenAt, repFrom = adj and adj.rep, barter = adj and adj.barter,
         where = npc and ("a vendor (seen at " .. npc .. ")") or "a vendor" }

@@ -216,15 +216,16 @@ function FM.TipLearn(tt, row)
         Line(tt, "Cheapest", Money(row.learnCost) ..
             (row.payback and (GREY .. string_format("  pays back after %d crafts", math_ceil(row.payback)) .. "|r") or ""))
     end
-    -- a vendor's pattern priced with your Legacy perk Bartering (FRV-411): one line, not one per vendor
+    -- a vendor's pattern priced for you from another character's visit (FRV-409) or with your Legacy perk Bartering
+    -- (FRV-411): one line of each, not one per vendor
+    local rep, barter
     for i, route in ipairs(FM.VendorPriceNotes and (craft.learnAll or craft.learn) or {}) do
-        if i > 4 then break end
-        local _, barter = FM.VendorPriceNotes(route.kind == "vendor" and route or nil)
-        if barter then
-            Note(tt, barter)
-            break
-        end
+        if i > 4 or (rep and barter) then break end
+        local r, b = FM.VendorPriceNotes(route.kind == "vendor" and route or nil)
+        rep, barter = rep or r, barter or b
     end
+    if rep then Note(tt, rep) end
+    if barter then Note(tt, barter) end
 end
 
 ---------------------------------------------------------------- materials
@@ -427,16 +428,18 @@ function FM.TipMaterials(tt, row, pick)
         Header(tt, string_format("Materials per craft (priced for %d crafts)", FM.TRADE.BATCH))
     end
     local lines = {}
-    -- a line priced at a vendor, or one the plan buys at a vendor (FRV-411: the Bartering line below)
-    local barter
+    -- a line priced at a vendor, or one the plan buys at a vendor: the notes below (FRV-409: another character's visit,
+    -- with the material's name; FRV-411: your Legacy perk Bartering)
+    local rep, barter
     local function Vendor(m, e)
-        if barter or not FM.VendorPriceNotes then return end
+        if (rep and barter) or not FM.VendorPriceNotes then return end
         local buy = m.src == "craft" and m.buy or m
         local atVendor = (buy and buy.src == "vendor") or (type(e) == "table" and (e.vendor or 0) > 0)
         if not atVendor then return end
         local _, offer = FM.VendorUnit(m.key, false)
-        local _, text = FM.VendorPriceNotes(offer)
-        barter = text
+        local r, b = FM.VendorPriceNotes(offer)
+        if r and not rep then rep = Name(m.key) .. ": " .. r end
+        barter = barter or b
     end
     for _, m in ipairs(row.parts or {}) do
         local e = plan and plan[m.key]
@@ -453,7 +456,8 @@ function FM.TipMaterials(tt, row, pick)
         end
     end
     Columns(tt, lines)
-    -- your Legacy perk Bartering lowered a vendor's price here: one line for the section, not one per material
+    -- a vendor's price converted here: one line of each for the section, not one per material
+    if rep then Note(tt, rep) end
     if barter then Note(tt, barter) end
 end
 

@@ -9,6 +9,9 @@
 --     in Learn (a trainer's never), the item tooltip's "A vendor sells it for"
 --   * one grey line where a tooltip names a vendor price your rank lowered: "With your Legacy perk Bartering (2/2): 10%
 --     off vendor prices", once per tooltip; none at rank 0, none without a vendor price, none for a price not converted
+--   * FM's own merchant line keeps the visit's minute (floored): the visitor's rank is read at that minute's end, so a
+--     rank learned in the same minute counts and one of the next minute does not
+--   * the craft and Learn tooltips also name another character's visit that changed a price (FRV-409), once
 -- Prices are copper. How the game rounds a discounted price and stacks the two discounts is the in-game test's job.
 
 local H = require("harness")
@@ -120,6 +123,21 @@ H.test("bartering: a visit older than the visitor's first history entry counts a
     H.eq(Unit(FM), 100, "after the change: rank 2 then")
 end)
 
+H.test("bartering: a merchant line's minute counts a rank learned in that minute, not one of the next", function()
+    local FM, env = Load()
+    local start = FM.EPOCH + NOW_MINUTES * 60 -- the line's minute
+    env.clock = start + 300
+    MyRank(FM, env, 0)
+    local r = FM.R()
+    r.vendorSeen = { [ITEM] = "90," .. B(NOW_MINUTES) .. ",Drac Roughcut,Alice," }
+    -- Alice learned rank 2 ten seconds into that minute, then opened the merchant
+    r.legacy = { Alice = { bartering = { { start - 10 * DAY, 0 }, { start + 10, 2 } } } }
+    H.eq(Unit(FM), 100, "90c seen at rank 2: 1s for you")
+    -- learned in the next minute: the visit was at rank 0
+    r.legacy = { Alice = { bartering = { { start - 10 * DAY, 0 }, { start + 70, 2 } } } }
+    H.eq(Unit(FM), 90, "seen at rank 0: as saved")
+end)
+
 H.test("bartering: with the reputation discount both factors are multiplied", function()
     local FM, env = Load()
     History(FM, env, "Alice", { { 10 * DAY, 2 } })
@@ -185,6 +203,12 @@ H.test("bartering: Learn's price of a vendor's pattern is converted, a trainer's
     local kit = sources.byKey["4265"]
     local trainer = kit and kit.learn and kit.learn[1]
     H.same({ trainer and trainer.kind, trainer and trainer.price }, { "trainer", 1000 }, "the trainer's 10s as saved")
+    H.eq(route and route.repFrom, nil, "seen at Friendly: no reputation note")
+    -- seen at Honored by Alice, Bob never opened Pratt (FRV-409): the route names the visit for Learn's tooltip
+    env.ForeverArtisanContactsDB.entries["vendor:1"].reaction = 6
+    route = FM.BuildSources().byKey["8345"].learn[1]
+    H.same({ route.price, route.repFrom and route.repFrom.who, route.repFrom and route.repFrom.theirs, route.barter },
+        { 5000, "Alice", 6, 2 }, "50s seen at Honored and rank 0: 10% more and 10% off for Bob, the visit named")
 end)
 
 H.test("bartering: the item tooltip's vendor line is the converted price, with one line naming the rank", function()
@@ -263,4 +287,25 @@ H.test("bartering: the craft and Learn tooltips say it once, not once per materi
     tt = Recorder()
     FM.TipLearn(tt, { craft = { skillNow = 300, learnAll = { { kind = "trainer", price = 1000, req = 150, where = "Darnassus" } } } })
     H.eq(Count(tt), 0, "a trainer alone: no line")
+    -- Alice saw them at Honored and Bob never opened that vendor (FRV-409): one reputation note, with the material's name
+    local function Notes(lines)
+        local out = {}
+        for _, text in ipairs(lines) do
+            local plain = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+            if plain:find("seen by", 1, true) or plain == LINE then out[#out + 1] = plain end
+        end
+        return out
+    end
+    Contacts(env, "Alice-Realm", 3600, 6, { { itemId = 2678, priceCopper = 90, stack = 1 }, { itemId = 4289, priceCopper = 45, stack = 1 } })
+    FM.R().names["2678"] = "Mild Spices"
+    FM.sources = nil
+    tt = Recorder()
+    FM.TipMaterials(tt, row)
+    H.same(Notes(tt.lines), { "Mild Spices: seen by Alice at Honored: 10% more for you", LINE },
+        "the materials: the reputation note once, then the Bartering line")
+    tt = Recorder()
+    FM.TipLearn(tt, { craft = { skillNow = 300, learnAll = {
+        { kind = "vendor", price = 5000, req = 225, where = "Feralas", repFrom = { who = "Alice", theirs = 6 } },
+        { kind = "vendor", price = 4600, req = 225, where = "Tanaris", repFrom = { who = "Alice", theirs = 7 }, barter = 2 } } } })
+    H.same(Notes(tt.lines), { "seen by Alice at Honored: 10% more for you", LINE }, "Learn: the first of each")
 end)
