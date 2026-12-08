@@ -32,6 +32,7 @@ local SEEN_MAX = 400   -- remembered corpse GUIDs (a corpse opened again books n
 local SKIN_WINDOW = 2  -- seconds from the Skinning cast to its loot window: one server reply brings both, and a short
                        -- wait keeps a cast whose window never showed (auto loot) from taking a later corpse
 local SKIN_REPAIR = 1  -- R.farm.skinRepair once the skins booked until 1.85.7 are cleared
+FM.SKIN_REPAIR = SKIN_REPAIR -- the test of FRV-437 marks a bucket one above it
 
 -- Skinning's spell IDs (ForeverArtisan_Skinning's list); a spell of the same name counts too
 local SKIN_SPELLS = { [8613] = true, [8617] = true, [8618] = true, [10768] = true }
@@ -299,7 +300,7 @@ end
 -- first, holds the real ones. Kills, coins and drops (l, k, c, d) stay. Returns how many skins went
 function FM.RepairFarmSkins(r)
     local farm = type(r) == "table" and r.farm
-    if type(farm) ~= "table" or farm.skinRepair == SKIN_REPAIR then return nil end
+    if type(farm) ~= "table" or (type(farm.skinRepair) == "number" and farm.skinRepair >= SKIN_REPAIR) then return nil end
     farm.skinRepair = SKIN_REPAIR
     local skins, mobs = 0, 0
     for _, mob in pairs(type(farm.mobs) == "table" and farm.mobs or {}) do

@@ -75,7 +75,7 @@ local function ItemSearchAt(s, stamp)
 end
 
 function FM.RepairItemSearches(r)
-    if type(r) ~= "table" or r.itemSearchRepair == ITEM_SEARCH_REPAIR then return end
+    if type(r) ~= "table" or (type(r.itemSearchRepair) == "number" and r.itemSearchRepair >= ITEM_SEARCH_REPAIR) then return end
     local mended = 0
     for _, item in pairs(type(r.items) == "table" and r.items or {}) do
         local a = type(item) == "table" and item.a

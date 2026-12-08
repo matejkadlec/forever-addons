@@ -434,8 +434,32 @@ H.test("upgrades tab: Thrown starts unchecked for a Hunter, a choice is kept, ot
         H.eq(Sorted(FM.TableRowsOf("upgrades")):find("3107:", 1, true) ~= nil, true, "a Warrior sees the thrown weapon")
         boxes.Thrown.Toggle()
         H.eq(FM.GetSettings().upgradeSlots.INVTYPE_THROWN, false, "his uncheck is kept")
+        H.eq(Sorted(FM.TableRowsOf("upgrades")):find("3107:", 1, true), nil, "his list has no thrown weapon")
         class = "HUNTER"
-        H.eq(SlotsMenu(FM, env).Thrown.IsSelected(), false, "and a Hunter reads the same choice")
+        H.eq(SlotsMenu(FM, env).Thrown.IsSelected(), false, "a Hunter reads it unchecked too")
+        -- FRV-403: the Warrior checks it again, his own default: no choice is kept, so a Hunter who never touched
+        -- Slots still lists no thrown weapon on the shared settings
+        class = "WARRIOR"
+        SlotsMenu(FM, env).Thrown.Toggle()
+        H.eq(FM.GetSettings().upgradeSlots.INVTYPE_THROWN, nil, "his re-check is his default: nothing is saved")
+        H.eq(SlotsMenu(FM, env).Thrown.IsSelected(), true, "checked for him")
+        class = "HUNTER"
+        H.eq(SlotsMenu(FM, env).Thrown.IsSelected(), false, "a Hunter who never touched Slots: unchecked")
+        H.eq(Sorted(FM.TableRowsOf("upgrades")):find("3107:", 1, true), nil, "and no thrown weapon")
+        -- the same for a Hunter: his check is kept, his uncheck of it is his default again
+        SlotsMenu(FM, env).Thrown.Toggle()
+        H.eq(FM.GetSettings().upgradeSlots.INVTYPE_THROWN, true, "a Hunter's check is kept")
+        class = "WARRIOR"
+        H.eq(SlotsMenu(FM, env).Thrown.IsSelected(), true, "a Warrior reads it checked")
+        class = "HUNTER"
+        SlotsMenu(FM, env).Thrown.Toggle()
+        H.eq(FM.GetSettings().upgradeSlots.INVTYPE_THROWN, nil, "unchecked again: his default, nothing is saved")
+        -- any other slot: an uncheck is kept, a check again is the default of every class
+        boxes = SlotsMenu(FM, env)
+        boxes.Head.Toggle()
+        H.eq(FM.GetSettings().upgradeSlots.INVTYPE_HEAD, false, "Head unchecked: kept")
+        SlotsMenu(FM, env).Head.Toggle()
+        H.eq(FM.GetSettings().upgradeSlots.INVTYPE_HEAD, nil, "checked again: nothing is saved")
         -- a class that cannot be read: every slot checked, as before
         FM.GetSettings().upgradeSlots = {}
         env.UnitClass = nil
