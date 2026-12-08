@@ -90,8 +90,9 @@ local function IsPattern(itemType, id)
     return ok and classID == RECIPE_CLASS or false
 end
 
--- recipe items: "Pattern: Tanning Rack", "Recipe: Smoked Sagefish", ...
-local RECIPE_PREFIXES = { "Pattern", "Recipe", "Manual", "Plans", "Formula", "Schematic" }
+-- recipe items: "Pattern: Tanning Rack", "Recipe: Smoked Sagefish", ...; "Blueprint: Sewing Machine" teaches the
+-- Camping recipe of a crafting station (FRV-454)
+local RECIPE_PREFIXES = { "Pattern", "Recipe", "Manual", "Plans", "Formula", "Schematic", "Blueprint" }
 
 -- ForeverArtisan stores arrays both as Lua arrays and as {"1"=..., "2"=...} after some saves
 local function List(t)
@@ -1537,6 +1538,8 @@ function FM.BuildSources()
                             -- the specialization it needs, and specNeed while the character has none (FRV-110)
                             spec = spec, specNeed = spec and not charSpec and spec or nil,
                             fromPattern = r.fromPattern, -- built from its pattern's lines (FRV-199)
+                            -- a Camping recipe (FRV-454): it makes a crafting station, its Blueprint teaches it
+                            camping = r.group == "Camping" or nil,
                             -- whose recipe (FRV-12): the character's key, name, class; other = not the logged-in one,
                             -- its level as last saved and when ForeverArtisan read its recipes
                             char = c.key, charName = c.name, charClass = c.class, other = not c.current or nil,
@@ -1804,8 +1807,8 @@ FM.On("CHAT_MSG_SKILL", SkillChanged)
 -- learned (NEW_RECIPE_LEARNED), a profession window after which ForeverArtisan lists more learned recipes than before
 -- (it reads the window: its lists in memory are what FM.BuildSources reads) or that lists a learned recipe
 -- ForeverArtisan does not (ReadWindow, kept in WindowRecipes), and a pattern item a "known" check waited for
--- (KnownNow) start one a second later. FM.recipesVersion counts the changes; a locked plan stays and Refresh's tooltip
--- says a recipe changed (ui/table/PicksRow.lua), as for your bags (FRV-63, FRV-98)
+-- (KnownNow) start one a second later. FM.recipesVersion counts the changes; the plan stays (with Auto-refresh on too,
+-- FRV-455) and Refresh's tooltip says a recipe changed (ui/table/PicksRow.lua), as for your bags (FRV-63, FRV-98)
 FM.recipesVersion = 0
 local RECIPES_SETTLE = 1
 local recipesPending = false
@@ -2589,9 +2592,8 @@ end
 -- FRV-309): STOCK_SETTLE seconds after the last BAG_UPDATE_DELAYED, bank slot change or MAIL_INBOX_UPDATE, their
 -- units are compared with the last look, and a change counts once (moving items within your bags does not; a
 -- purchase on its way counts at the next look); in combat the look waits for its end. The plan stores the version
--- it was made with (trade/Calc.lua):
--- with "Auto-refresh" on (the plan is not held) the open table or a sticky window plans Picks again at once (FM.EnsureTrade,
--- else when the table opens next); locked, the plan stays and Refresh's tooltip says your bags, bank or mail changed.
+-- it was made with (trade/Calc.lua): the plan stays, with Auto-refresh on too (FRV-455: it plans again by itself only
+-- after new AH data), and Refresh's tooltip says your bags, bank or mail changed.
 local STOCK_SETTLE = 2
 FM.stockVersion = 0
 local stockSig    -- the units of the last look
@@ -2616,9 +2618,8 @@ local function StockSignature()
     return table.concat(parts, ",")
 end
 
--- The settled look: a change counts, and the plan follows when it is not locked and something shows it. While a pass
--- runs, it started with the stock before the change: a pass is queued behind it (FM.ComputeTrade queues, FM.EnsureTrade
--- would return), else a sticky window alone, which has no tick, would stay one change behind
+-- The settled look: a change counts; the plan stays (FRV-455, also with Auto-refresh on) and the open table shows its
+-- progress
 function FM.CheckStock()
     local ok, sig = pcall(StockSignature)
     if not ok then return false end
@@ -2644,15 +2645,8 @@ function FM.CheckStock()
         end
     end
     FM.stockVersion = FM.stockVersion + 1
-    local shown = (FM.TableShown and FM.TableShown()) or (FM.StickyShown and FM.StickyShown())
-    if FM.trade and not FM.trade.empty and FM.PicksLocked and not FM.PicksLocked() and shown then
-        if FM.TradeBusy and FM.TradeBusy() then
-            if FM.ComputeTrade then FM.ComputeTrade(false) end
-        elseif FM.EnsureTrade then
-            FM.EnsureTrade()
-        end
-    elseif FM.trade and not FM.trade.empty and FM.TableShown and FM.TableShown() and FM.RefreshTable then
-        -- locked: the plan stays, its craft picks' Make and make step show what you crafted since (FRV-104)
+    if FM.trade and not FM.trade.empty and FM.TableShown and FM.TableShown() and FM.RefreshTable then
+        -- the plan stays, its craft picks' Make and make step show what you crafted since (FRV-104)
         FM.RefreshTable()
     end
     return true

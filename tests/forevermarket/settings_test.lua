@@ -18,6 +18,13 @@ H.test("settings: a table saved on the removed Materials tab opens on the defaul
     H.eq(s.tableSort.flips, flipSort, "the other tabs' sorts stay")
 end)
 
+-- FRV-453: Crafting diversity's default is 12 (8 before); a value you saved stays
+H.test("settings: a saved Crafting diversity stays, a new set gets 12", function()
+    local FM = Load({ settings = { tableFilters = { picks = { craftDiversity = 8 } } } })
+    H.eq(FM.FilterSet("picks").craftDiversity, 8, "the saved 8 stays")
+    H.eq(Load(nil).FilterSet("picks").craftDiversity, 12, "a new install: 12")
+end)
+
 H.test("settings: another saved tab stays", function()
     local FM = Load({ settings = { tableTab = "learn" } })
     H.eq(FM.GetSettings().tableTab, "learn", "tableTab")
@@ -197,7 +204,7 @@ end)
 local DEFAULTS = { learn = true, overLevel = false, overLevelCap = 5, overSkill = true, overSkillCap = 10, noVendor = false,
     noListed = false, listedCount = 1, listedValue = 1, noStock = false, allGold = false,
     listedShare8 = 15, listedShare24 = 5, -- the shares of Exclude already listed items (FRV-389)
-    craftDiversity = 8, -- Crafting diversity (FRV-364)
+    craftDiversity = 12, -- Crafting diversity (FRV-364; 12 since FRV-453)
     noCraft = false, noFlip = false, -- Exclude crafting and Exclude AH flips (FRV-209): off
     noDip = true, -- Exclude dip flips (FRV-259): on, also in sets saved before it
     profitable = true, learnProfitable = false, skillUp = 0, -- Is profitable on Craft and Learn, Skill up Gray (FRV-291,
@@ -352,7 +359,7 @@ H.test("settings: a new install uses the count and the share of C/8h, the new va
     local s = FM.GetSettings()
     H.same(Thresholds(s), { true, false, true, false }, "count and share of C/8h in use")
     H.same({ s.tableFilters.picks.listedShare8, s.tableFilters.picks.listedShare24, s.tableFilters.picks.craftDiversity },
-        { 15, 5, 8 }, "15% of C/8h, 5% of C/24h, 8 crafted items")
+        { 15, 5, 12 }, "15% of C/8h, 5% of C/24h, 12 crafted items (FRV-453)")
     H.eq(env.ForeverMarketDB.listedThresholds, 1, "marked done")
     H.same({ FM.FilterClamp("listedShare8", 0), FM.FilterClamp("listedShare8", ""), FM.FilterClamp("listedShare24", 250) },
         { 1, 1, 100 }, "a share: 0 or empty becomes 1, at most 100")

@@ -470,7 +470,7 @@ function FM.StickyContent(tabId, id)
     return nil
 end
 
--- The table is open (trade/Sources.lua: a change of your bags or bank plans again while it shows, FRV-98)
+-- The table is open (trade/Sources.lua: a change of your bags, bank or mail shows the plan's progress while it shows)
 function FM.TableShown()
     return T.frame ~= nil and T.frame:IsShown() and true or false
 end

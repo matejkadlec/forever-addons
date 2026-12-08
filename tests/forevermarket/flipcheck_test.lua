@@ -156,7 +156,9 @@ H.test("flip check: a search older than the snapshot counts for nothing", functi
     H.eq(pick.unconfirmed, true, "not confirmed by the older search")
 end)
 
-H.test("flip check: a locked plan shows the answer in place, an unlocked one plans again", function()
+-- FRV-455: with Auto-refresh on too the answer shows in place: only new AH data (a deep scan, a newer feed snapshot) plans
+-- again by itself
+H.test("flip check: the plan shows the answer in place, held or with Auto-refresh on", function()
     local FM, env = Setup()
     local pick = PlanOn(FM, env)
     local conf = pick.conf
@@ -187,16 +189,16 @@ H.test("flip check: a locked plan shows the answer in place, an unlocked one pla
     -- a search of another item changes nothing
     FM.SearchLive("900", { { aid = 1, qty = 1, buyout = 100, left = 60, owner = "?" } }, true)
     H.eq(planned, 0, "another item: nothing")
-    -- unlocked: the same answer again changes nothing, a new one makes a pass plan again (never the plan you ask for)
+    -- Auto-refresh on: the same answer again changes nothing, a new one shows in place too (no pass, no plan you ask for)
     FM.GetSettings().tablePicksLock = false
     Search(FM, LADDER)
     H.eq(planned, 0, "confirmed again: nothing")
     Search(FM, { { 10000, 55 } })
-    H.eq(planned, 1, "gone: a pass plans again")
-    H.eq(asked, 0, "through FM.ComputeTrade, not FM.PlanPicks")
+    H.eq(pick.gone, env.clock, "gone, in place")
+    H.same({ planned, asked }, { 0, 0 }, "gone: no new plan by itself")
     -- a partial result changes nothing
     FM.SearchLive("105", { { aid = 1, qty = 4, buyout = 16000, left = 60, owner = "?" } }, false)
-    H.eq(planned, 1, "a partial result: nothing")
+    H.eq(planned, 0, "a partial result: nothing")
 end)
 
 H.test("flip check: units you bought since the snapshot are the flip's own, no gone", function()

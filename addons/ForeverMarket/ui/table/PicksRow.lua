@@ -50,7 +50,7 @@ local SHORT_TEXT = { earn = "nothing else earns enough after these", budget = "t
     none = "no other candidate", diversity = "Crafting diversity is full" }
 local SHORT_TIP = {
     -- FRV-364: the Picks filter Crafting diversity kept a good craft of a new item out (also a dynamic count's reason)
-    diversity = "Crafting diversity (Picks filters) allows only so many different crafted items of yours on the AH at once, the plan's new crafts included. A good craft of an item you do not list yet stays out; its row under \"Also good, but out of scope\" says why. Crafts of items you already list, Stock, vendor resells and flips are not limited.",
+    diversity = "Crafting diversity (Picks filters) allows only so many different crafted items of yours on the AH at once, the plan's new crafts included. A good craft of an item you do not list yet stays out; its row under \"Also good, but out of scope\" says why. Crafts of items you already list, crafts whose materials you hold (they buy nothing), Stock, vendor resells and flips are not limited.",
     earn = "The plan is greedy: each next pick is judged after the picks before it took their materials (your stock, the cheaper AH units) and gold. Every good candidate left is no pick then; its row under \"Also good, but out of scope\" says why.",
     budget = "The plan's gold is used up, or every good candidate left needs more than the share it would get.",
     none = "No other candidate is a pick with these parameters.",
@@ -342,6 +342,8 @@ local function SincePlan()
     if trade.pickStock and (FM.stockVersion or 0) ~= trade.pickStock then bits[#bits + 1] = "a change in your bags, bank or mail" end
     -- a recipe learned since (FRV-208, FM.recipesVersion in trade/Sources.lua)
     if trade.pickRecipes and (FM.recipesVersion or 0) ~= trade.pickRecipes then bits[#bits + 1] = "a recipe you learned" end
+    -- Where I am moved since (FRV-99, FM.placeVersion in trade/Places.lua; FRV-455: no new plan by itself)
+    if trade.pickPlace and (FM.placeVersion or 0) ~= trade.pickPlace then bits[#bits + 1] = "a move of Where I am" end
     if #bits == 0 then return nil end
     local text = #bits == 1 and bits[1] or (table.concat(bits, ", ", 1, #bits - 1) .. " and " .. bits[#bits])
     return string.upper(text:sub(1, 1)) .. text:sub(2)

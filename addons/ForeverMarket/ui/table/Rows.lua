@@ -428,10 +428,15 @@ local function BuildRows(tab, lookup)
             end
             -- a flip pick hidden just now (FRV-193): gone at once, before the plan made again without it is shown
             if keep and tab.picks and row.hiddenNow then keep = false end
-            -- Upgrades: the name with its suffix ("... of the Monkey"), not the item ID's base name
-            if keep and needle and not string_find(string_lower(tab.upgrades and (row.name or "") or Name(row.key)), needle, 1, true) then
-                keep = false
-                dropped.search = dropped.search + 1
+            -- Upgrades: the name with its suffix ("... of the Monkey"), not the item ID's base name; a crafting station's
+            -- recipe (FRV-454) also by its Blueprint's name ("Blueprint: Sewing Machine")
+            if keep and needle then
+                local hay = tab.upgrades and (row.name or "") or Name(row.key)
+                if row.craft and row.craft.camping then hay = hay .. " Blueprint: " .. tostring(row.craft.recipe or "") end
+                if not string_find(string_lower(hay), needle, 1, true) then
+                    keep = false
+                    dropped.search = dropped.search + 1
+                end
             end
         end
         if keep then out[#out + 1] = row end

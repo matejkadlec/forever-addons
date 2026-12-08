@@ -56,7 +56,7 @@ local function Setup(snapshotAge)
     FM.InitializeSavedData()
     FM.GetSettings().tablePicksDynamic = false
     FM.GetSettings().tablePicksFormula = "ppg"
-    FM.GetSettings().tablePicksLock = false -- every pass plans
+    FM.GetSettings().tablePicksLock = false -- Auto-refresh on
     FM.FilterSet("picks").noDip = false
     env.clock = FM.EPOCH + NOW_MINUTES * 60
     env.GetMoney = function() return 1000000 end
@@ -76,8 +76,10 @@ local function Setup(snapshotAge)
     return FM, env
 end
 
+-- A pass that plans Picks again: the plan you ask for (FRV-455: with Auto-refresh on a pass plans by itself only after
+-- new AH data, a search shows in the plan held)
 local function Pass(FM, env)
-    FM.ComputeTrade(false)
+    FM.PlanPicks()
     env.FlushTimers()
     H.eq(FM.trade.err, nil, "the pass ran through")
 end

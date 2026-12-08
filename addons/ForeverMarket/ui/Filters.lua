@@ -31,6 +31,8 @@ local PAD = 14
 local TOP = 30          -- the title row
 local ROW_H = 26
 local INDENT = 18
+local COLUMN_ROWS = 12 -- more rows than this: two columns (FRV-456)
+local COLUMN_GAP = 10  -- between the two columns
 local TAB_NAME = { picks = "Picks", latest = "Craft", flips = "Flip", learn = "Learn", farm = "Farm" }
 local BOX_W = { [2] = 20, [3] = 28 } -- a number box as wide as its digits
 local DROPDOWN_W = 110 -- a dropdown's width (Skill up)
@@ -85,7 +87,7 @@ local OPTIONS = {
         tip = "The plan crafts nothing: no Craft and sell, no Craft and wait, no recipe to learn; their gold goes to the other picks (default off). Crafted items you hold can still be a Stock pick: listing them crafts nothing. While it is checked, the options for crafting are off here." },
     -- FRV-364: under Exclude crafting, above Skill up; off while it is checked like its siblings
     { key = "craftDiversity", under = "noCraft", label = "Crafting diversity", box = 2, craftOnly = true,
-        tip = "The most different items you crafted that you have on the AH at once (all your characters), counting the new crafts of the plan. Items you already list can be crafted again without taking a new place. Flips, vendor resells and items you bought or gathered do not count, nor does listing crafted units you hold (a Stock pick). 0 or empty: no limit (default 8)." },
+        tip = "The most different items you crafted that you have on the AH at once (all your characters), counting the new crafts of the plan. Items you already list can be crafted again without taking a new place. Flips, vendor resells and items you bought or gathered do not count, nor does listing crafted units you hold (a Stock pick), nor a craft whose materials you hold (it buys nothing). 0 or empty: no limit (default 12)." },
     -- FRV-291: last on Craft; on Picks under Exclude crafting with Exclude stock for crafting, both off while it is checked
     { key = "skillUp", under = "noCraft", label = "Skill up", choices = SkillUpChoices, craftOnly = true,
         tip = "Show only recipes that give at least this skill-up chance at your skill now. Gray: every recipe. Orange: every craft is a skill-up, Yellow: usually, Green: sometimes; a recipe you cannot learn yet (red) and one whose color is not known show only with Gray (default Gray). On Picks it limits the crafting picks (Craft and sell, Craft and wait, Learn, Level for); vendor resells and flips stay." },
@@ -608,12 +610,14 @@ function FM.FilterRowPresent(tabId, key)
 end
 
 -- The rows of a tab's set: its options, a child whose parent (or under) the tab lacks at the top (as Learn's level and
--- skill options, Craft's Skill up)
+-- skill options, Craft's Skill up). More than COLUMN_ROWS rows (FRV-456) stand in two columns, so the dialog grows wider
+-- instead of taller: split between whole groups (an option at the left edge and the rows indented under it, never a
+-- parent apart from its children), read down the left column and then the right one, at the split whose taller column
+-- is shortest (on a tie the one with the shorter left column)
 local function Layout(w, tabId, setName)
     w.tabId, w.setName = tabId, setName
     w.title:SetText(TAB_NAME[tabId] .. " filters")
-    local shown, depth = {}, {}
-    local y, width = TOP, w.title:GetStringWidth() + 40
+    local shown, depth, list = {}, {}, {}
     for _, row in ipairs(w.rows) do
         local opt = row.opt
         local on = FM.FilterRowPresent(tabId, opt.key)
@@ -629,14 +633,34 @@ local function Layout(w, tabId, setName)
             depth[opt.key] = above and depth[above] + 1 or 0
             row.label:SetText(opt.label)
             if row.check then row.check.Fit() end
-            local x = PAD + depth[opt.key] * INDENT
-            row.label:ClearAllPoints()
-            row.label:SetPoint("LEFT", w, "TOPLEFT", x, -(y + ROW_H / 2))
-            width = math_max(width, x + row.label:GetStringWidth() + (row.Width and row.Width() or row.width) + PAD)
-            y = y + ROW_H
+            list[#list + 1] = row
         end
     end
-    w:SetSize(math_floor(width + 0.5), y + PAD - 4)
+    -- the first row of the right column (past the last row: one column)
+    local split = #list + 1
+    if #list > COLUMN_ROWS then
+        local best
+        for i = 2, #list do
+            if depth[list[i].opt.key] == 0 then
+                local tall = math_max(i - 1, #list - i + 1)
+                if not best or tall < best then split, best = i, tall end
+            end
+        end
+    end
+    local width, x0, y, rows = w.title:GetStringWidth() + 40, 0, TOP, 0
+    for i, row in ipairs(list) do
+        if i == split then
+            -- the right column starts past the widest row of the left one
+            x0, y = width - PAD + COLUMN_GAP, TOP
+        end
+        local x = x0 + PAD + depth[row.opt.key] * INDENT
+        row.label:ClearAllPoints()
+        row.label:SetPoint("LEFT", w, "TOPLEFT", x, -(y + ROW_H / 2))
+        width = math_max(width, x + row.label:GetStringWidth() + (row.Width and row.Width() or row.width) + PAD)
+        y = y + ROW_H
+        rows = math_max(rows, (y - TOP) / ROW_H)
+    end
+    w:SetSize(math_floor(width + 0.5), TOP + rows * ROW_H + PAD - 4)
 end
 
 -- The values of the set shown, children greyed out while a parent is unchecked (and in Picks' set the options for

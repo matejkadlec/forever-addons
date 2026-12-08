@@ -236,7 +236,7 @@ function FM.StickyOpen(id, tabId, tabLabel, lines)
     return w
 end
 
--- Some window is open (trade/Sources.lua: a change of your bags or bank plans again while one shows, FRV-98)
+-- Some window is open
 function FM.StickyShown()
     for _, w in ipairs(windows) do
         if w:IsShown() then return true end

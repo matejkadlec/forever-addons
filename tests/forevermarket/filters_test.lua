@@ -153,7 +153,9 @@ H.test("filters dialog: Exclude dip flips sits below Exclude AH flips, not inden
     for i, row in ipairs(env.ForeverMarketFilters.rows) do at[row.opt.key] = i end
     H.eq(at.noFlip + 1, at.noDip, "right below Exclude AH flips")
     local flip, dip = RowOf(env, "noFlip"), RowOf(env, "noDip")
-    H.same({ flip.label.pt[4], dip.label.pt[4] }, { 14, 14 }, "not indented: both at the left edge")
+    -- (FRV-456: in the right column of Picks' two, at its left edge as Exclude crafting)
+    local edge = RowOf(env, "noCraft").label.pt[4]
+    H.same({ flip.label.pt[4], dip.label.pt[4] }, { edge, edge }, "not indented: both at the column's left edge")
     H.eq(dip.label:GetText(), "Exclude dip flips", "Picks' own dialog: no mark")
     H.eq(dip.check:GetChecked(), true, "checked by default")
     H.eq(Enabled(dip), true, "on while Exclude AH flips is unchecked")
@@ -213,8 +215,10 @@ H.test("filters dialog: Craft and Learn keep their other filters, Skill up inden
     FM.FiltersDialogSync("picks")
     H.eq(RowOf(env, "learnProfitable").label:IsShown() or RowOf(env, "profitable").label:IsShown(), false, "no Is profitable on Picks")
     H.eq(RowOf(env, "skillUp").label:IsShown(), true, "Picks keeps Skill up in its dialog")
-    H.same({ RowOf(env, "noCraft").label.pt[4], RowOf(env, "skillUp").label.pt[4], RowOf(env, "noStock").label.pt[4] },
-        { 14, 32, 32 }, "Skill up and Exclude stock for crafting indented under Exclude crafting")
+    -- (FRV-456: in the right column of Picks' two)
+    local edge = RowOf(env, "noCraft").label.pt[4]
+    H.same({ RowOf(env, "skillUp").label.pt[4], RowOf(env, "noStock").label.pt[4] },
+        { edge + 18, edge + 18 }, "Skill up and Exclude stock for crafting indented under Exclude crafting")
     H.eq(Enabled(RowOf(env, "skillUp")), true, "on while Exclude crafting is unchecked")
     FM.FilterSet("picks").noCraft = true
     FM.FiltersDialogSync("picks")
@@ -245,9 +249,10 @@ H.test("filters dialog: Crafting diversity under Exclude crafting, above Skill u
     view.open = true
     FM.FiltersDialogSync("picks")
     local row = RowOf(env, "craftDiversity")
-    H.same({ row.label:GetText(), row.label.pt[4], RowOf(env, "skillUp").label.pt[4] }, { "Crafting diversity", 32, 32 },
-        "indented under Exclude crafting like Skill up")
-    H.eq(row.box.text, "8", "8 by default")
+    local edge = RowOf(env, "noCraft").label.pt[4] -- the right column's left edge (FRV-456)
+    H.same({ row.label:GetText(), row.label.pt[4], RowOf(env, "skillUp").label.pt[4] }, { "Crafting diversity", edge + 18,
+        edge + 18 }, "indented under Exclude crafting like Skill up")
+    H.eq(row.box.text, "12", "12 by default (FRV-453)")
     H.eq(Enabled(row), true, "on while Exclude crafting is unchecked")
     FM.FilterSet("picks").noCraft = true
     FM.FiltersDialogSync("picks")
@@ -281,7 +286,8 @@ H.test("filters dialog: a threshold's row is there only while it is in use", fun
         { true, false, true, false }, "FM.FilterRowPresent says the same")
     local share8 = RowOf(env, "listedShare8")
     H.same({ share8.label:GetText(), share8.box.text, share8.suffix:GetText(), share8.label.pt[4] },
-        { "Listed share threshold C/8h", "15", "%", 32 }, "its label, 15 and % after the box, indented under the option")
+        { "Listed share threshold C/8h", "15", "%", RowOf(env, "noListed").label.pt[4] + 18 },
+        "its label, 15 and % after the box, indented under the option")
     local short = env.ForeverMarketFilters.h
     local s = FM.GetSettings()
     s.tableListedValueOn, s.tableListedShare24On = true, true
@@ -409,4 +415,52 @@ H.test("filter row: Flip's Exclude dip, vendor and AH flips right of Rarities, e
     vendor.check.scripts.OnClick(vendor.check)
     H.same({ FM.FilterSet("flips").noVendor, FM.FilterSet("picks").noVendor, changed }, { true, false, "flips" },
         "Flip's own Exclude vendor flips; Picks keeps its own")
+end)
+
+-- FRV-456: more than 12 rows stand in two columns, split between whole groups (a parent never apart from its children),
+-- read down the left column and then the right one; the dialog grows wider, not taller. Picks' dialog: Include not learned
+-- recipes and Include not learned crafting stations with their children on the left, Exclude crafting and the rest on
+-- the right. 12 rows or fewer stay one column
+H.test("filters dialog: more than 12 rows in two columns, a parent with its children", function()
+    local FM, env, view = LoadMeasured()
+    view.open = true
+    FM.FiltersDialogSync("picks")
+    local w = env.ForeverMarketFilters
+    local rows = Shown(env)
+    H.eq(#rows > 12, true, "Picks' dialog has more than 12 rows: " .. #rows)
+    local leftX = RowOf(env, "learn").label.pt[4]
+    local function Col(key) return RowOf(env, key).label.pt[4] >= RowOf(env, "noCraft").label.pt[4] and "right" or "left" end
+    H.eq(leftX, 14, "Include not learned recipes at the left edge")
+    H.eq(RowOf(env, "noCraft").label.pt[4] > 200, true, "Exclude crafting starts the right column")
+    H.same({ RowOf(env, "learn").label.pt[5], RowOf(env, "noCraft").label.pt[5] }, { -(30 + 13), -(30 + 13) },
+        "both columns start below the title")
+    for _, key in ipairs({ "learn", "overSkill", "overSkillCap", "stations", "stationOverSkill" }) do
+        H.eq(Col(key), "left", key .. " in the left column")
+    end
+    for _, key in ipairs({ "noCraft", "skillUp", "noStock", "craftDiversity", "noVendor", "noFlip", "noDip", "noListed",
+        "allGold" }) do
+        if RowOf(env, key).label:IsShown() then H.eq(Col(key), "right", key .. " in the right column") end
+    end
+    -- the left column top to bottom, then the right one: each column's rows one below the other in the options' order
+    local lastY = {}
+    for _, key in ipairs(rows) do
+        local side, y = Col(key), RowOf(env, key).label.pt[5]
+        if lastY[side] then H.eq(y, lastY[side] - 26, key .. " right below the row before it") end
+        lastY[side] = y
+    end
+    -- as tall as its taller column
+    local left, right = 0, 0
+    for _, key in ipairs(rows) do
+        if Col(key) == "left" then left = left + 1 else right = right + 1 end
+    end
+    H.eq(w.h, 30 + math.max(left, right) * 26 + 14 - 4, "as tall as its taller column")
+    H.eq(w.w > RowOf(env, "noCraft").label.pt[4], true, "wide enough for the right column")
+    -- Craft's dialog has 12 rows or fewer: one column
+    view.tab = "latest"
+    FM.FiltersDialogSync("latest")
+    local craftRows = Shown(env)
+    H.eq(#craftRows <= 12, true, "Craft's dialog has 12 rows or fewer: " .. #craftRows)
+    for _, key in ipairs(craftRows) do
+        H.eq(RowOf(env, key).label.pt[4] < 14 + 3 * 18 + 1, true, key .. " in the one column")
+    end
 end)

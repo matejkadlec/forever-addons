@@ -2150,7 +2150,7 @@ end
 -- this one dropped and why, FRV-282; pickFormula: the Picks formula it was made with, FRV-368)
 local PICK_FIELDS = { "picks", "pickLevels", "pickBudget", "pickSlots", "pickWhy", "pickRank", "pickExtra", "pickPlan",
     "pickNeed", "pickDeposits", "pickExpected", "pickGold", "pickFunds", "pickProfit", "pickShort", "pickAt", "pickT", "pickListings",
-    "pickStock", "pickRecipes", "pickEdit", "pickOwned", "pickHidden", "pickNow", "pickCarry", "pickRemoved", "pickSetDropped", "pickListed",
+    "pickStock", "pickRecipes", "pickPlace", "pickEdit", "pickOwned", "pickHidden", "pickNow", "pickCarry", "pickRemoved", "pickSetDropped", "pickListed",
     "pickPlaces", "pickShare", "pickDynamic", "pickCountWhy", "pickWide", "pickMinSlots", "pickLeft", "pickFormula" }
 FM.PICK_FIELDS = PICK_FIELDS
 
@@ -2189,7 +2189,9 @@ local function ListedMaterials(sources, view)
 end
 
 -- The plan is held (Picks tab, the default; FRV-63): only you make a new plan. The tab's checkbox is "Auto-refresh"
--- since 1.59 (FRV-221), checked while this is false; "Lock plan after refresh" until then
+-- since 1.59 (FRV-221), checked while this is false; "Lock plan after refresh" until then. Auto-refresh plans again by
+-- itself only after new AH data (FRV-455: a deep scan or a newer feed snapshot, FM.ComputeTrade); your posts, auctions,
+-- bags, bank, mail, recipes and moves wait for Refresh, as with the plan held
 function FM.PicksLocked()
     return FM.GetSettings().tablePicksLock ~= false
 end
@@ -2282,11 +2284,13 @@ function FM.ComputeTrade(record, onDone)
     end
     running = true
     PassStart() -- the loader over the tables follows it (FRV-406)
-    -- Picks plans anew when asked, when it is not locked, or when there is no plan yet (or one without any pick, FRV-418)
-    -- and the table shows Picks; otherwise this pass keeps the plan shown now (held)
+    -- Picks plans anew when asked, with Auto-refresh on when the AH data is newer than the plan's (FRV-455: a deep scan
+    -- or a newer feed snapshot; a pass for anything else keeps the plan, as a held one), or when there is no plan yet (or
+    -- one without any pick, FRV-418) and the table shows Picks; otherwise this pass keeps the plan shown now (held)
     local held = FM.trade
     local hasPlan = held and held.picks and true or false
-    local plan = planRequested or not FM.PicksLocked()
+    local newData = not (hasPlan and held.pickT) or held.pickT ~= r.last.t
+    local plan = planRequested or (not FM.PicksLocked() and newData)
         or ((not hasPlan or FM.PicksPlanEmpty(held)) and FM.PicksShown ~= nil and FM.PicksShown())
     -- an automatic plan (the lock off) carries the craft picks' targets and progress over (FRV-104); one you asked for
     -- starts them anew
@@ -2597,7 +2601,7 @@ function FM.ComputeTrade(record, onDone)
                 -- before, also for two plans of the same second
                 local at = math_max(now, ((held and held.pickAt) or 0) + 1)
                 out.pickAt, out.pickT, out.pickListings, out.pickStock = at, out.t, out.listingsVersion, out.stockVersion
-                out.pickRecipes = out.recipesVersion
+                out.pickRecipes, out.pickPlace = out.recipesVersion, out.placeVersion
                 FM.DropFailedSetPicks(out)
                 done()
             end)
@@ -2634,18 +2638,15 @@ function FM.OnDeepScanSaved()
     FM.ComputeTrade(true)
 end
 
--- The table wants numbers: compute when there are none for the latest scan, or when you posted, your auction list
--- was read or your bags, bank or mail changed since they were computed (inputs of the picks; a locked plan keeps its own)
+-- The table wants numbers: compute when there are none for the latest scan (with Auto-refresh on that pass plans Picks
+-- again, FRV-455). Your posts, auction lists, bags, bank, mail, recipes and moves do not: the plan waits for Refresh, whose
+-- tooltip names them (SincePlan in ui/table/PicksRow.lua), also with Auto-refresh on
 function FM.EnsureTrade()
     local r = FM.R()
     local t = r.last and r.last.t
     if running then return end
     local trade = FM.trade
-    local inputs = trade and not trade.empty and not FM.PicksLocked()
-        and (trade.listingsVersion ~= (FM.listingsVersion or 0) or (trade.stockVersion or 0) ~= (FM.stockVersion or 0)
-            or (trade.placeVersion or 0) ~= (FM.placeVersion or 0) -- Where I am moved while the table was closed (FRV-99)
-            or (trade.recipesVersion or 0) ~= (FM.recipesVersion or 0)) -- a recipe learned (FRV-208)
-    if not trade or trade.t ~= t or (trade.empty and t) or inputs then
+    if not trade or trade.t ~= t or (trade.empty and t) then
         FM.ComputeTrade(false)
     end
 end
@@ -2998,8 +2999,9 @@ function FM.FreezePick(key)
     return true
 end
 
--- "Unfreeze plan" (FRV-404): the pick updates with the plan again. With Auto-refresh on a new plan is made at once (the
--- pick carries its progress like any pick the plan keeps); with the plan held it stays as shown until you refresh.
+-- "Unfreeze plan" (FRV-404): the pick updates with the plan again. With Auto-refresh on a new plan is made at once, as
+-- for a change of a Picks input (FRV-455: FM.PlanPicks keeping the craft picks' progress); with the plan held it stays as
+-- shown until you refresh.
 -- Returns true, or false and why
 function FM.UnfreezePick(key)
     if running then return false, "the table is computing, try again in a moment" end
@@ -3012,7 +3014,7 @@ function FM.UnfreezePick(key)
     end
     FM.Print(tostring(FM.GetName(key)) .. ": plan unfrozen, it updates with the plan again.")
     if not FM.PicksLocked() then
-        FM.ComputeTrade(false)
+        FM.PlanPicks(true)
     elseif FM.RefreshTable then
         FM.RefreshTable()
     end

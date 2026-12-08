@@ -684,7 +684,17 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   alone or with other picks"; picks that share one: One station for several picks below). With none on the AH the
   filter decides: unchecked, no pick ("needs a Sewing Machine: none on the AH (Include not learned crafting
   stations)"); checked, information only, no gold planned ("needs a Sewing Machine: none on the AH now"; until 1.112
-  it was planned with less confidence). A station that needs more skill than yours counts only with "Over skill
+  it was planned with less confidence). **From its Blueprint** (1.126, FRV-454, only with the filter checked): a
+  station you lack can also come from its Blueprint, which the plan buys and learns, and then crafts the station from
+  its materials, under the rules of a recipe to learn: the Blueprint must be one you can learn now (your skill reaches
+  what it asks for, FRV-362's rules on it) and its price must pay back within 3 days of the pick's sales. With none on
+  the AH that is the way, and the recipe stays information only when it does not pay off ("needs a Sewing Machine:
+  none on the AH now, and its Blueprint (43g) with one's materials (21s) does not pay off with this recipe"); with one
+  on the AH the plan takes the cheaper of the two for the pick, the Blueprint counted as its price over 3 days plus
+  one station's materials. The pick pays that out of its profit, its steps start "buy Blueprint: Sewing Machine on
+  the AH (3g), learn it, buy its materials (21s) and craft a Sewing Machine", its line says "the plan learns its
+  Blueprint (3g) and crafts one (its materials 21s)", and a later pick that needs the station rides on it. Unchecked,
+  no Blueprint is ever planned, nor learned as a recipe of its own. A station that needs more skill than yours counts only with "Over skill
   level" under it and the gap within its cap (5), on Picks too whether one is on the AH or not, and on Picks such a
   recipe is "Level for" information, no gold planned ("needs Leatherworking 300 for a Sewing Machine (you have
   297)"). Units of it you already hold stay a Stock pick either way: listing them needs no station. A recipe that
@@ -1072,6 +1082,14 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   their requirement red in Where to get; FRV-325), at the top level (the tab holds only recipes still to learn). **Rarities** right of Filters (1.80, FRV-290), as on
   Craft: by the quality of the item the recipe makes. Hover = the craft tooltip with every route (its skill, and the character level
   it needs, red above yours) and the 7 days; right-click = the menu below (Track leads to the teacher).
+  **Blueprints** (1.126, FRV-454): the Camping recipes you have not learned (a crafting station's Blueprint, such as
+  Blueprint: Sewing Machine) are listed like any recipe to learn: the product is the station item at its AH price,
+  its materials priced as for every recipe, Pays back the Blueprint's price over the profit per craft ("never" when
+  crafting one costs more than one sells for). The search finds such a row by the station's name ("sewing") and by
+  the Blueprint's ("blueprint"). Its tooltip names the route "Blueprint on the AH" and says what the station is for:
+  "Lets you craft your own Sewing Machine instead of buying one (4g 33s). Needed by 3 of your recipes (best:
+  Devilsaur Leggings, +12g per craft)." (your learned recipes of that character that need it), and in orange "Buying
+  one is cheaper now (its materials cost 5g)." when its materials cost more than one on the AH.
   Recipes only a vendor's pattern tells of (1.52, FRV-199, `trade/QuestieVendors.lua`, `trade/Sources.lua`):
   * ForeverArtisan lists the recipes its profession window showed, and on Forever that window leaves some out while
     they are unlearned (Turtle Scale Gloves: sold by Pratt McGrubben and Jangdor Swiftstrider, in no list, learned or
@@ -1187,7 +1205,12 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     are back), closing the table closes it and opening the table again opens only the table, Esc closes it (with the
     table and every other ForeverMarket window, as Esc always does: they are all in `UISpecialFrames`). The
     button opens it, a click again closes it. A child option is greyed out and disabled while its parent is
-    unchecked.
+    unchecked. More than 12 rows (Picks' set) stand in two columns (1.126, FRV-456), so the dialog grows wider instead
+    of taller and stays on the screen: read down the left column, then the right one, an option never apart from the
+    rows under it, at the split that keeps the taller column shortest. Picks by default: "Include not learned
+    recipes" and "Include not learned crafting stations" with theirs on the left, "Exclude crafting" with its options,
+    the three flip options, "Exclude already listed items" with its thresholds and "Gold of all characters" on the
+    right. 12 rows or fewer stay one column.
   * Options (Picks has all but Is profitable; the default in brackets):
     * **Is profitable** (1.80; Craft [x], FRV-291, and Learn [ ], FRV-290, the same words; in their filter row since
       1.89, first in their dialogs before):
@@ -1206,7 +1229,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     * **Include not learned crafting stations** [ ] (Picks, Craft, 1.99.8, FRV-362; `stations`): also recipes that
       need a crafting station you do not have (Crafting stations above); unchecked, Craft does not list them, and
       Picks does not plan them when none is on the AH (the reason names the station and the filter; checked they are
-      information only). One on the AH Picks buys into the plan either way (1.112, FRV-407)
+      information only, or planned with the station crafted from its Blueprint when that pays off, 1.126, FRV-454).
+      One on the AH Picks buys into the plan either way (1.112, FRV-407), or its Blueprint when that is cheaper
       * **Over skill level** [ ] (`stationOverSkill`): also a station that needs more skill than yours to place, up to
         **Over skill level cap** [5] points more (`stationOverSkillCap`); on Picks such a recipe is "Level for"
         information only. A set saved before gets the three at their defaults
@@ -1227,7 +1251,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
         (...)"); units you hold of such a recipe stay a Stock pick
         as with Exclude crafting; vendor and AH flips stay; a change plans again at once. The footer of Picks and Craft
         says "skill up Yellow and up"
-      * **Crafting diversity** [8] (Picks, 1.107, FRV-364; `craftDiversity`, 0 to 99, 0 or empty = no limit; under
+      * **Crafting diversity** [12] (Picks, 1.107, FRV-364; 12 since 1.126, FRV-453, 8 before, a value you saved stays;
+        `craftDiversity`, 0 to 99, 0 or empty = no limit; under
         Exclude crafting, above Skill up, greyed while it is checked): the plan keeps your different crafted items on the
         AH at most this many, its own new craft items included. Counted are the items you list (all characters, as the
         room counts them) that you crafted: by the origins of the units out on the AH (`FM.PostedCrafted` in
@@ -1235,9 +1260,14 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
         those cannot tell (no out line, or units from earlier, saved before 1.105) by the craft log, any character's
         craft of the item in its year (`FM.CraftedKeys` in trade/Crafts.lua). A Craft and sell, Craft and wait or recipe
         to learn of an item not counted takes a place; crafting more of an item you list takes none; Stock picks
-        (listing crafted units you hold), vendor resells and flips are never limited. A good craft with no place free
-        stays under "Also good, but out of scope", its note "Not in the plan: you list 5 crafted items and the plan crafts
-        3 new ones (Crafting diversity 8).", and the summary says "(Crafting diversity is full)". The dynamic count counts
+        (listing crafted units you hold), vendor resells and flips are never limited. Nor is a craft whose materials you
+        hold (1.126, FRV-453): a Craft and sell or Craft and wait that buys nothing (no material, no tool, no station),
+        your bags, bank and mail covering its materials after the picks ranked above it took theirs, joins the plan
+        whatever the limit says when it passes the other filters and your minimum profit; it crafts only what your
+        materials cover (1 craft of 10 when they cover one), still takes a place, and its tooltip says "Crafting
+        diversity does not limit it". A recipe to learn never does, and nothing does with Exclude stock for crafting
+        checked. A good craft with no place free stays under "Also good, but out of scope", its note "Not in the plan:
+        you list 5 crafted items and the plan crafts 3 new ones (Crafting diversity 8).", and the summary says "(Crafting diversity is full)". The dynamic count counts
         at most the free places for such crafts. Your set picks win: a new craft you set keeps its place first, also
         beyond the limit
       * **Exclude stock for crafting** [ ] (Picks, FRV-90; under Exclude crafting since 1.80, FRV-291): checked, the
@@ -1547,11 +1577,11 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   * Your bags and bank are an input of the plan (1.35, FRV-98): 2 s after the last bag event (`BAG_UPDATE_DELAYED`,
     a bank slot change) their units are compared with the last look, and a change (moving items between bags and bank,
     crafting, looting, buying, mail taken out; not sorting) counts once (`FM.stockVersion`); in combat (arrows,
-    reagents, potions used) the look waits for the end of the fight, which counts as one change. With "Auto-refresh"
-    on the open table or a sticky window plans again at once (a pass that is running started with the stock
-    before: one more is queued behind it), else the table when it opens next; held (Auto-refresh off), the
-    plan stays and Refresh's tooltip says your bags, bank or mail changed (the mail since 1.90, FRV-309: a look into
-    the mailbox, `MAIL_INBOX_UPDATE`, is looked at the same way). Why the maintainer's pick read "48 from your
+    reagents, potions used) the look waits for the end of the fight, which counts as one change. The plan stays and
+    Refresh's tooltip says your bags, bank or mail changed (the mail since 1.90, FRV-309: a look into the mailbox,
+    `MAIL_INBOX_UPDATE`, is looked at the same way); since 1.126 (FRV-455) also with "Auto-refresh" on, which until
+    then planned again at once while the table or a sticky window showed (and when the table opened next).
+    Why the maintainer's pick read "48 from your
     bank, AH 136" with 200+ Heavy Leather in the bank (2026-11-22): the plan was held and had been made with the stock of its
     moment (until 1.34 nothing planned again for a change of your bags or bank, held or not), and the number fits an
     earlier pick that used the rest (another Heavy Leather craft of the saved craft log takes 5 each: with 203 held, 31
@@ -1923,7 +1953,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     one gets 28g wherever it ranks, not 10g); with the count set by hand that stays as before. An edit (an amount, Remove
     from Picks) keeps the plan's count (`ReplanContext` passes `slots`, `dynamic`, `countWhy`), a held plan keeps it
     (`pickDynamic`, `pickCountWhy` in `PICK_FIELDS`); only a new plan chooses it anew, and with Auto-refresh on every
-    automatic plan does. "one pick's share (...) does not pay for it" names no "fewer picks" while the count is dynamic.
+    automatic plan (after new AH data, FRV-455) does. "one pick's share (...) does not pay for it" names no "fewer picks" while the count is dynamic.
     From 1.14 to 1.19 the one box "% to invest" was the most of your gold one pick
     may use and the number of picks fell out by itself: a saved value under 90 now limits the whole plan.
     The Picks filters ("Exclude vendor flips" and the others, Filters above) are inputs of the plan too. All of them
@@ -2004,9 +2034,14 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     90% of your gold = 15g 95s: ..." (`pickGold`, `pickFunds`, `pickAt`; the time is in the line's tooltip, "Planned at
     14:05: ...", and until 1.58 also in the line as "(locked 14:05)"); Refresh's tooltip says what
     came since ("A newer snapshot, 2 posts and a change in your bags, bank or mail since the plan", `pickT`, `pickListings`,
-    `pickStock`). The plan
-    is not saved: after a `/reload` or a login the first view plans once. Checked: Picks plans again by itself as in
-    1.20.3, and checking it plans at once (keeping what you crafted of its picks, below). An amount you set makes the
+    `pickStock`; a recipe you learned, `pickRecipes`; since 1.126, FRV-455, a move of "Where I am", `pickPlace`). The
+    plan is not saved: after a `/reload` or a login the first view plans once. Checked: Picks plans again by itself
+    only after new AH data (1.126, FRV-455: a deep scan or a newer Data Feed snapshot, the pass whose snapshot differs
+    from the plan's `pickT`), and checking it plans at once (keeping what you crafted of its picks, below). Your posts,
+    newly read auctions, bags, bank, mail, recipes, moves of "Where I am" and an AH search's answer keep the plan then
+    too, as with it unchecked, and Refresh's tooltip lists them; its tooltip reads "Checked: Picks makes a new plan by
+    itself after every deep scan (new AH data). Your posts, auctions, bags, bank and mail wait for Refresh." From 1.20.3
+    to 1.124 a checked Auto-refresh planned again after every one of them too. An amount you set makes the
     plan again whatever this option says (an edit is yours), and "Keep edits" right of it (1.57, FRV-188)
     decides whether a new plan keeps your amounts (see Amount). A plan made again that dropped picks of the plan
     shown before says so (1.79, FRV-282, `pickLeft`): the summary line ends in an orange "  ·  2 left the plan" (also
@@ -2087,7 +2122,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     price is in the plan and must pay back within 3 days of sales. Missing tools (Tanning Rack) are bought into
     the plan; a crafting station when one is on the AH, whatever "Include not learned crafting stations" says, its
     price out of the pick's profit and shared by the picks that need it (1.112, FRV-407; 1.99.8 to 1.111 only with
-    the filter checked, FRV-362; Crafting stations above). Underpriced flips skip falling prices and floods (listed over 2x the 3 day average; a Dip has its own
+    the filter checked, FRV-362; Crafting stations above); with the filter checked also the station's Blueprint and
+    one station's materials, when cheaper or the only way (1.126, FRV-454). Underpriced flips skip falling prices and floods (listed over 2x the 3 day average; a Dip has its own
     rule for both, and a Buy-out passed the Dip's), an item vendors sell is never a Flip pick (1.63, FRV-233, see Flip
     below), and a flip row whose prices are old (1.73, FRV-135: 15 minutes for Underpriced and a Buy-out, an hour for
     a Dip, `FM.FlipStale`) is no pick: "its
@@ -2169,8 +2205,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     since the scan: list them once they are in your bags"). A confirmation counts for 5 minutes: after that the buy
     step says "(not confirmed since 18:52)", and the next plan cuts its confidence again (at the AH each flip pick is
     searched again every 2 minutes). Each new answer reaches the plan
-    shown: not held, a pass plans again as after a post (your craft picks keep their targets); held, the pick
-    shows it in place, confirmed (its confidence back, in its tooltip and the summary too) or gone (its numbers grey, its steps line "Gone: an AH search at 18:52 no longer shows its cheap listings. Refresh
+    shown: the pick shows it in place (with "Auto-refresh" on too since 1.126, FRV-455; until then a pass planned
+    again as after a post), confirmed (its confidence back, in its tooltip and the summary too) or gone (its numbers grey, its steps line "Gone: an AH search at 18:52 no longer shows its cheap listings. Refresh
     plans without it.")
   * Searches that find nothing, browse searches (1.106, FRV-391): an AH search that shows an item has no listings
     makes its flip gone as well ("its listings are gone: the AH search at 18:52 shows none listed", or "only yours
@@ -2257,9 +2293,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     shows only with Any / Any
   * **Where I am**: the map you are in (`C_Map.GetBestMapForUnit("player")`, a micro map, dungeon or cave map taken
     up to its zone), read again on `ZONE_CHANGED_NEW_AREA`, `ZONE_CHANGED`, `ZONE_CHANGED_INDOORS` and
-    `PLAYER_ENTERING_WORLD`: Flip's Vendor flips follow at once; Picks plans again only with "Auto-refresh"
-    on (a held plan keeps the vendors it was made for until Refresh), and when the move came while the table was
-    closed, as it opens (`FM.placeVersion`). Choosing the entry already chosen changes nothing (a held plan stays)
+    `PLAYER_ENTERING_WORLD`: Flip's Vendor flips follow at once; the Picks plan keeps the vendors it was made for
+    until Refresh, whose tooltip names the move (`FM.placeVersion`, `pickPlace`; with "Auto-refresh" on too since
+    1.126, FRV-455: until then it planned again at once, or as the table opened). Choosing the entry already chosen changes nothing (a held plan stays)
   * Flip: a Vendor flip stays when one of its vendors is in the place, at the cheapest of them there (`FM.VendorRowIn`
     in trade/Calc.lua: a copy with that offer, its Vendor price, profit, PPG and Min. price worked out again, at least
     10c of profit, or no row; its units again with that vendor's limited stock); its Buy, row tooltip ("The cheapest

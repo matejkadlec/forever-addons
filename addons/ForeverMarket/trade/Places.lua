@@ -289,9 +289,10 @@ end
 
 ---------------------------------------------------------------- following you
 
--- A zone change moves "Where I am": the Flip tab's Vendor flips show their vendors there; Picks plans again when it is not locked
--- (a locked plan stays as it was made, FRV-63) and its vendor flips are on
-FM.placeVersion = 0 -- counts the moves of Where I am on Picks: an unlocked plan made before one plans again (FM.EnsureTrade)
+-- A zone change moves "Where I am": the Flip tab's Vendor flips show their vendors there; the Picks plan stays as it was
+-- made (FRV-63; with Auto-refresh on too since FRV-455, which plans again only after new AH data), Refresh's tooltip
+-- names the move
+FM.placeVersion = 0 -- counts the moves of Where I am on Picks (a plan keeps the count it was made with, pickPlace)
 local function Moved()
     local before = playerMap
     playerMap = PlayerMapNow()
@@ -299,13 +300,7 @@ local function Moved()
     local vendorHere = FM.PlaceOf("flips").z == HERE
     local picksHere = FM.PlaceOf("picks").z == HERE
     if picksHere then FM.placeVersion = FM.placeVersion + 1 end
-    if picksHere and FM.TableFilters and not FM.TableFilters("picks").noVendor and FM.trade and not FM.trade.empty
-        and FM.PicksLocked and not FM.PicksLocked()
-        and ((FM.TableShown and FM.TableShown()) or (FM.StickyShown and FM.StickyShown())) then
-        if FM.ComputeTrade then FM.ComputeTrade(false) end
-    elseif vendorHere and FM.RefreshTable then
-        FM.RefreshTable()
-    end
+    if (vendorHere or picksHere) and FM.RefreshTable then FM.RefreshTable() end
 end
 FM.PlaceMoved = Moved
 FM.On("ZONE_CHANGED_NEW_AREA", Moved)

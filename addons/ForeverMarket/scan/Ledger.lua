@@ -262,7 +262,8 @@ local function RecordPost(itemLocation, duration, quantity, unit, kind)
         end)
     end
     FM.postsVersion = (FM.postsVersion or 0) + 1
-    -- your listings are an input of the picks: the table plans again on its next tick or opening (FM.EnsureTrade)
+    -- your listings are an input of the picks: Refresh's tooltip names your posts since the plan (FRV-455: no new plan by
+    -- itself)
     FM.listingsVersion = (FM.listingsVersion or 0) + 1
     FM.CapList(posts, FM.LIMITS.postsMax)
     FM.KeepDepth(key, "p")
@@ -516,7 +517,7 @@ local function SnapshotOwned(full)
     end
     cancelled = {}
     r.owned[char] = { t = now, list = table_concat(entries, ","), v = 2, full = full, bonus = table_concat(bonus, ",") }
-    FM.listingsVersion = (FM.listingsVersion or 0) + 1 -- the picks plan again (FM.EnsureTrade)
+    FM.listingsVersion = (FM.listingsVersion or 0) + 1 -- your listings changed (an input of the picks)
     if FM.AuctionsChanged then FM.AuctionsChanged() end -- and the Auctions tab shows the read (FRV-136)
 end
 
@@ -646,7 +647,7 @@ FM.On("AUCTION_CANCELED", function(auctionID)
     if not line then return end
     local text = table_concat(line, ",")
     FM.Log("events", text, FM.LIMITS.eventsMax)
-    FM.listingsVersion = (FM.listingsVersion or 0) + 1 -- the picks plan again (FM.EnsureTrade)
+    FM.listingsVersion = (FM.listingsVersion or 0) + 1 -- your listings changed (an input of the picks)
     if FM.AuctionsChanged then FM.AuctionsChanged() end -- the row leaves the Auctions tab (FRV-136)
     -- units of it may have sold since that list (FRV-315): the first read after the cancel takes them off the line;
     -- for an auction of several units a read a few seconds after the last cancel of a row of them, so it comes this visit

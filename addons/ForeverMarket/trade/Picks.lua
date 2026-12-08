@@ -76,14 +76,17 @@ local _, FM = ...
 --   * "Exclude already listed items" (FRV-89; four thresholds since 1.107, FRV-389, ListedOut): an item you list is no
 --     candidate once your listings reach every threshold in use (Settings > Picks > Thresholds: count, value, a share of
 --     C/8h, a share of C/24h; count and share of C/8h by default); none in use: any listing
---   * "Crafting diversity [N]" (FRV-364, default 8, 0 = no limit): at most N different items you crafted on the AH at
+--   * "Crafting diversity [N]" (FRV-364, default 12 since FRV-453, 8 before; 0 = no limit): at most N different items you crafted on the AH at
 --     once, the plan's new crafts included. Counted: the items you list (all characters) whose listed units are crafts
 --     of yours (FM.PostedCrafted: the origins your posts left the pool with; where they cannot tell, units posted before
 --     1.105 or by a character without a pool, an item counts when your craft log holds a craft of it). A craft pick
 --     (Craft and sell, Craft and wait, a recipe to learn) of an item not counted takes a place, a refill of a listed one
 --     none; with no place free it is no pick of the plan (out of scope, its note says why) and the dynamic count gets no
 --     reading of it. Your set picks keep their places first and stay beyond the limit. Stock, vendor resells and flips
---     are never limited
+--     are never limited, nor (FRV-453, HeldCraft) a craft whose materials you hold: one that buys nothing (no material,
+--     no tool, no station) after the plan's picks before it took theirs joins whatever the limit says, crafting only what
+--     your materials cover (P.heldOnly: Buy buys nothing); it still takes a place. A recipe to learn never, nothing with
+--     "Exclude stock for crafting"
 --   * room on the AH (1.19): a batch is at most a share of what circulates of the item in 24h (the table's
 --     C/24h, default 25%); what you already list on all your characters (FM.OwnListings: the auction lists and the
 --     posts since) comes off the batch. No room for one craft or one unit = no pick. Your bags and bank do not touch it
@@ -929,8 +932,10 @@ end
 -- A pick you added with your max prices (FRV-381, P.caps by material): no unit over its max price; what the AH does not
 -- hold at or under it now counts at it (short: bought as it comes, the sniper's target) unless a vendor sells the
 -- material, and the buy step's "up to" is your max price.
--- Returns what it costs, or nil when the AH runs out and no vendor sells it
+-- Returns what it costs, or nil when the AH runs out and no vendor sells it; nil too while a craft is judged on what you
+-- hold alone (P.heldOnly, FRV-453: HeldCraft in FM.ComputePicks)
 local function Buy(key, n, trial)
+    if P.heldOnly then return nil end
     local cost = 0
     local vendorUnit = FM.VendorUnit(key, false)
     local ref = FM.MaterialRef and FM.MaterialRef(key, P.view.t)
@@ -1109,13 +1114,30 @@ end
 -- not let count. FRV-407: a station's price comes out of the pick's profit (st.cost); picks that need the same one
 -- share it (P.stationGroup = { name, price, n }: the plan buys it once, each of the n picks pays an n-th of it, the
 -- first buys it), and a pick whose station an earlier pick of the plan buys (P.stationBuyer) rides on it (st.ride:
--- that pick's item and the station's price). Returns their cost, a confidence factor, the names of the tools the plan
--- buys and st = { cost, ride, price, name }
-local function Tools(craft, reasons)
+-- that pick's item and the station's price). FRV-454: with "Include not learned crafting stations" checked a station
+-- you lack can come from its Blueprint (FM.PicksBlueprintOf): when none is on the AH, or when the Blueprint over
+-- LEARN_DAYS and one station's materials cost the pick less than one on the AH (never for a group's shared one, nor for
+-- c, a recipe to level for); st.blueprint then, its cost (that charge) out of the profit, the Blueprint and the
+-- materials in the gold it needs. Returns their cost, a confidence factor, the names of the tools the plan buys and
+-- st = { cost, ride, price, name, blueprint }
+local function Tools(craft, reasons, c)
     local cost, conf, bought, st = 0, 1, {}, { cost = 0 }
     local stations = {}
     for _, s in ipairs(FM.CraftStations and FM.CraftStations(craft, P.toolsBought) or EMPTY) do stations[s.name] = s end
     local group = P.stationGroup
+    -- the station from its Blueprint (FRV-454): one your skill can place, for a pick that plans gold
+    local function Blueprint(s)
+        if not (c and c.kind ~= "level" and FM.PicksBlueprintOf) or (s.gap or 0) > 0 then return nil end
+        return FM.PicksBlueprintOf(s, craft)
+    end
+    local function UseBlueprint(bp, text, ahPrice)
+        cost = cost + bp.price + bp.mats
+        st.cost = st.cost + bp.cost
+        st.price, st.name, st.blueprint = bp.cost, bp.name, bp
+        reasons[#reasons + 1] = { "n", string_format("Needs %s: you have none%s; the plan learns its Blueprint (%s) and "
+            .. "crafts one (its materials %s).", text, ahPrice and string_format(", and that costs this pick less than one "
+            .. "on the AH (%s)", M(ahPrice)) or ", and none is on the AH now", M(bp.price), M(bp.mats)), ORANGE }
+    end
     for _, name in ipairs(craft.tools or EMPTY) do
         local s = stations[name]
         local key = s and s.key or KeyOfName(name)
@@ -1132,7 +1154,9 @@ local function Tools(craft, reasons)
             -- buys (FRV-407): that pick's, this one rides on it (its group's: a share of its price)
             local buyer = P.toolsBought[name] and not s.learned and s.held <= 1 and P.stationBuyer[name]
             if buyer or shared then
-                local price = shared and group.price or (top and top[1]) or 0
+                -- (what it would pay itself: the cheaper of one on the AH and its Blueprint's charge, FRV-454)
+                local own = (Blueprint(s) or EMPTY).cost
+                local price = shared and group.price or ((top and own) and math_min(top[1], own)) or (top and top[1]) or own or 0
                 if shared then
                     st.cost = st.cost + part
                 else
@@ -1148,16 +1172,23 @@ local function Tools(craft, reasons)
             -- you have one
         elseif top then
             local price = top[1]
-            cost = cost + price
-            bought[#bought + 1] = name
-            -- a station's price comes out of the profit (FRV-407): all of it, or its group's share
-            if s then
-                st.cost = st.cost + (shared and part or price)
-                st.price, st.name = price, name
+            local bp = s and not shared and Blueprint(s)
+            if bp and bp.cost < price then
+                UseBlueprint(bp, text, price)
+            else
+                cost = cost + price
+                bought[#bought + 1] = name
+                -- a station's price comes out of the profit (FRV-407): all of it, or its group's share
+                if s then
+                    st.cost = st.cost + (shared and part or price)
+                    st.price, st.name = price, name
+                end
+                -- (red while your skill cannot place it, FRV-362: then it is no purchase to warn of but a shortfall)
+                reasons[#reasons + 1] = { "n", string_format("Needs %s: you have none, one is in the plan (%s)%s.%s", text,
+                    M(price), sharedText, short), (s and (s.gap or 0) > 0) and "|cFFFF5555" or ORANGE }
             end
-            -- (red while your skill cannot place it, FRV-362: then it is no purchase to warn of but a shortfall)
-            reasons[#reasons + 1] = { "n", string_format("Needs %s: you have none, one is in the plan (%s)%s.%s", text,
-                M(price), sharedText, short), (s and (s.gap or 0) > 0) and "|cFFFF5555" or ORANGE }
+        elseif s and Blueprint(s) then
+            UseBlueprint(Blueprint(s), text)
         elseif s then
             conf = conf * 0.8
             reasons[#reasons + 1] = { "n", string_format("Needs %s: you have none, and none is on the AH now.%s", text, short),
@@ -1796,7 +1827,9 @@ local function EvaluateCraft(c)
         learnCost = c.learnCost
         cap = cap - learnCost
     end
-    local toolCost, toolConf, toolsToBuy, st = Tools(row.craft, reasons)
+    local toolCost, toolConf, toolsToBuy, st = Tools(row.craft, reasons, c)
+    -- a station from its Blueprint (FRV-454)
+    local bp = c.kind ~= "level" and st.blueprint or nil
     cap = cap - toolCost
     -- (a pick with progress since its plan, carried into the plan made again after an edit: FRV-188, review round 1 of
     -- PR 90, keep: its target stands, the gold is spent already or due)
@@ -1886,6 +1919,15 @@ local function EvaluateCraft(c)
         end
         score = (LEARN_DAYS * expected * conf - learnCost) / LEARN_DAYS
     end
+    -- a station from its Blueprint (FRV-454): the Blueprint pays back as a recipe to learn, within 3 days of sales;
+    -- else (none on the AH) the recipe stays information only, as before
+    local function BlueprintOff()
+        local text = string_format("its Blueprint (%s) with one's materials (%s) does not pay off with this recipe",
+            M(bp.price), M(bp.mats))
+        if c.blueprintNone then return string_format("needs %s: none on the AH now, and %s", FM.StationName(bp.name), text) end
+        return string_format("the %s: %s", bp.name, text)
+    end
+    if bp and not want and (m <= 0 or bp.price / m > LEARN_DAYS * made) then return nil, BlueprintOff() end
     -- the crafting station it buys pays out of its profit (FRV-407): the price, or its group's share of it. Alone it
     -- must earn your minimum after the whole price; in a group (P.stationGroup) after none of it, the group as a whole
     -- after the price once (Groups in FM.ComputePicks)
@@ -1894,6 +1936,7 @@ local function EvaluateCraft(c)
     score = score - stationCost
     if (P.stationGroup and own or score) < P.minScore and not want then
         if stationCost > 0 and own >= P.minScore then
+            if bp then return nil, BlueprintOff() end
             return nil, string_format("the %s (%s) does not pay off with this recipe, alone or with other picks", st.name, M(st.price))
         end
         return nil, TooSmall(own, conf)
@@ -1916,9 +1959,22 @@ local function EvaluateCraft(c)
     -- to that pick ("Only do with Pick #1.", stationWith: the items of the picks it needs, FM.PickOnlyWithText)
     pick.stationCost = stationCost > 0 and stationCost or nil
     if st.ride and c.kind ~= "level" and own - (st.price or 0) < P.minScore then pick.stationWith = { st.ride } end
+    -- FRV-453: a craft that buys nothing (no material, no tool, no station; none another pick buys): what you hold covers
+    -- it, Crafting diversity does not keep it out (HeldCraft in FM.ComputePicks)
+    pick.fromHeld = c.kind == "craft" and not P.noStock and plan.capital <= 0 and toolCost <= 0 and stationCost <= 0
+        and not st.ride or nil
     -- what to do, in order (Evaluate adds the listing): learn > use > take > buy > make > wait
     local steps = {}
     if c.kind == "learn" then steps[#steps + 1] = LearnStep(c) end
+    -- the station from its Blueprint (FRV-454): "buy Blueprint: Sewing Machine on the AH (43g), learn it, buy its
+    -- materials (2g 10s) and craft a Sewing Machine"; a later pick that needs it rides on it (Commit: P.stationBuyer)
+    if bp then
+        local l = bp.learn
+        steps[#steps + 1] = string_format("%s (%s), learn it, buy its materials (%s) and craft %s", l.ah
+            and string_format("buy %s on the AH", Name(l.pattern)) or string_format("buy Blueprint: %s at %s", bp.name,
+            ShortWhere(l.where)), M(bp.price), M(bp.mats), FM.StationName(bp.name))
+        pick.stationsMade = { bp.name }
+    end
     local use = c.kind ~= "level" and UseStep(plan.trial, nil, nil, pick.char) or nil
     if use then
         steps[#steps + 1] = use
@@ -1987,8 +2043,8 @@ local function EvaluateCraft(c)
     list[#list + 1] = { "l", "Expected profit", M(expected) }
     -- the crafting station it buys comes out of its Expected (FRV-407): the price, or its share in a group
     if stationCost > 0 then
-        list[#list + 1] = { "l", "Station", "-" .. M(stationCost) .. GREY .. (P.stationGroup and "  its share, out of Expected|r"
-            or "  out of Expected|r") }
+        list[#list + 1] = { "l", "Station", "-" .. M(stationCost) .. GREY .. (bp and "  its Blueprint over 3 days and one's "
+            .. "materials, out of Expected|r" or P.stationGroup and "  its share, out of Expected|r" or "  out of Expected|r") }
     end
     -- the profit per item at the price now is Result per craft's (a craft makes more than one: per craft there); a wait
     -- sells at its target
@@ -2029,6 +2085,13 @@ local function EvaluateCraft(c)
         if c.ah and c.pattern then shopping[#shopping + 1] = c.pattern end
         for _, buy in ipairs(pick.buys or EMPTY) do shopping[#shopping + 1] = buy.key end
         for _, name in ipairs(toolsToBuy) do shopping[#shopping + 1] = KeyOfName(name) end
+        -- the station's Blueprint on the AH and its materials there (FRV-454)
+        if bp then
+            if bp.learn.ah and bp.learn.pattern then shopping[#shopping + 1] = bp.learn.pattern end
+            for _, part in ipairs(bp.row.parts or EMPTY) do
+                if part.src ~= "vendor" then shopping[#shopping + 1] = part.key end
+            end
+        end
         pick.shopping = shopping
     end
     pick.toolCost = toolCost
@@ -2392,13 +2455,9 @@ function FM.FlipSearched(key)
         end
     end
     if not changed then return end
-    -- not locked: a pass plans again, as after a post or a bag change (FM.ComputeTrade keeps the craft picks' targets,
-    -- review round 1: FM.PlanPicks is the plan you ask for, which starts them anew)
-    if not FM.PicksLocked() and FM.ComputeTrade then
-        FM.ComputeTrade(false)
-    elseif FM.RefreshTable then
-        FM.RefreshTable()
-    end
+    -- the plan stays, with Auto-refresh on too (FRV-455: it plans again by itself only after new AH data); the picks
+    -- show what the search found
+    if FM.RefreshTable then FM.RefreshTable() end
 end
 
 -- Whether a flip's price falls today (FRV-239): judged on what stays after the flip's buy, never on the cheap listings
@@ -2826,6 +2885,23 @@ local function Learnable(row)
     return best
 end
 
+-- The Blueprint of a crafting station you lack (FRV-454), for Tools and Candidates: only with "Include not learned
+-- crafting stations" checked; the Camping recipe of the craft's character that makes the station (P.campRows), not
+-- learned, its materials priced, and one you can learn now (Learnable: your skill, character level and reputation, the
+-- skill rules of FRV-362 on the Blueprint's own requirement; one only within the caps is none). Returns { price, mats,
+-- cost, learn, row, name }: the Blueprint's price, one station's materials, the charge a pick pays (the Blueprint over
+-- LEARN_DAYS, as a recipe to learn, and the materials), the way to learn it, its row and the station's name; else nil.
+-- A function of FM, not a local: the file's main chunk is at Lua 5.1's 200 locals
+function FM.PicksBlueprintOf(s, craft)
+    if not (P.filters and P.filters.stations and P.campRows and type(s) == "table" and type(craft) == "table") then return nil end
+    local row = P.campRows[tostring(craft.char) .. "|" .. tostring(s.key)]
+    if not row or row.learned or row.missing or not row.cost then return nil end
+    local l = Learnable(row)
+    if not (l and l.kind == "learn") then return nil end
+    local mats = row.cost / (row.craft.makes or 1)
+    return { price = l.price, mats = mats, cost = l.price / LEARN_DAYS + mats, learn = l, row = row, name = s.name }
+end
+
 -- "Exclude already listed items" (FRV-89; four thresholds since 1.107, FRV-389): your listings of the item (all your
 -- characters, as the room on the AH counts them, Yours) reach every threshold in use (P.listedOn: Settings > Picks >
 -- Thresholds): units, their value at your listing prices, a share of the row's C/8h and of its C/24h (the table's own
@@ -2927,6 +3003,24 @@ local function Candidates(out, why)
         end
         return nil
     end
+    -- the Camping recipes you have not learned, by character and station (FRV-454: FM.PicksBlueprintOf)
+    P.campRows = {}
+    for _, row in ipairs(out.crafts or EMPTY) do
+        if row.craft.camping and not row.learned then P.campRows[tostring(row.craft.char) .. "|" .. row.key] = row end
+    end
+    -- every station a recipe lacks with none on the AH comes from its Blueprint (FRV-454): then the plan may learn it
+    -- and craft the station (Tools), so the recipe is no information only (FRV-407) but a candidate; EvaluateCraft
+    -- says when the Blueprint does not pay off with it
+    local function BlueprintsCover(craft)
+        local any = false
+        for _, s in ipairs(FM.CraftStations and FM.CraftStations(craft) or EMPTY) do
+            if not s.have and s.gap == 0 and not OnAH(s) then
+                if not FM.PicksBlueprintOf(s, craft) then return false end
+                any = true
+            end
+        end
+        return any
+    end
     for _, row in ipairs(out.crafts or EMPTY) do
         local listedWhy = ListedOut(row)
         -- its crafting stations (FRV-362): whether the Picks filters let them count (else why not), the first one over
@@ -2936,6 +3030,9 @@ local function Candidates(out, why)
         if FM.StationsPass then
             stationsOk, stationWhy, stationOver, stationNone = FM.StationsPass(row.craft, P.filters, nil, OnAH)
         end
+        -- one with none on the AH that its Blueprint can make (FRV-454): the recipe is a candidate (blueprintNone)
+        local viaBlueprint = stationNone and not stationOver and BlueprintsCover(row.craft) and stationNone or nil
+        if viaBlueprint then stationNone = nil end
         -- units you hold of a recipe whose station is over your skill (or, FRV-407, not on the AH) stay a Stock pick, as
         -- with the options off (review round 1): listing them needs no station; the reason names what the station lacks
         local overStock = HeldOf(row.key) > 0 and (stationOver and string_format("needs %s %d for %s (you have %d)",
@@ -2996,11 +3093,22 @@ local function Candidates(out, why)
         elseif row.learned then
             -- too little now, but listed later at 95% of its usual price it would earn: only a wait can make it a pick.
             -- buyStation: the station the plan buys for it (FRV-407: picks that need the same one share it)
-            list[#list + 1] = { kind = "craft", row = row, dipOnly = TooLittle(row) or nil, buyStation = BuyStation(row.craft) }
+            -- blueprintNone (FRV-454): a station it lacks with none on the AH comes from its Blueprint
+            list[#list + 1] = { kind = "craft", row = row, dipOnly = TooLittle(row) or nil, buyStation = BuyStation(row.craft),
+                blueprintNone = viaBlueprint }
         elseif not P.filters.learn then
             why[row.key] = "recipes to learn are off (Include not learned recipes)"
+        elseif row.craft.camping and not P.filters.stations then
+            -- a Camping recipe (a crafting station's Blueprint, FRV-454) is learned only with its filter checked
+            why[row.key] = "a crafting station's Blueprint (Include not learned crafting stations)"
         else
             local l, notWhy = Learnable(row)
+            -- a recipe to level for keeps the station as information (FRV-407): no Blueprint for it
+            if l and l.kind == "level" and viaBlueprint then
+                stationNone, viaBlueprint = viaBlueprint, nil
+                overStock = overStock or (HeldOf(row.key) > 0 and string_format("needs %s: none on the AH now",
+                    FM.StationName(stationNone.name))) or nil
+            end
             if l and overStock then
                 list[#list + 1] = { kind = "craft", row = row, stockOnly = true, stockWhy = overStock }
             elseif l then
@@ -3010,7 +3118,8 @@ local function Candidates(out, why)
                 list[#list + 1] = { kind = info and "level" or l.kind, row = row, learnCost = l.price, req = l.req,
                     skill = l.skill, level = l.level, charLevel = l.charLevel,
                     where = l.where, ah = l.ah, pattern = l.pattern, repNeed = l.repNeed, station = stationOver,
-                    none = stationNone, buyStation = not info and l.kind ~= "level" and BuyStation(row.craft) or nil }
+                    none = stationNone, buyStation = not info and l.kind ~= "level" and BuyStation(row.craft) or nil,
+                    blueprintNone = viaBlueprint }
             else
                 why[row.key] = notWhy
             end
@@ -3359,6 +3468,10 @@ local function Commit(pick, rank)
     Apply(took, pick.key, rank, pick.char)
     -- the crafting stations it buys (FRV-407): a later pick that needs one rides on it (Tools)
     for _, name in ipairs(pick.toolsToBuy or EMPTY) do
+        if P.stationBuyer[name] == nil then P.stationBuyer[name] = pick.key end
+    end
+    -- and the one it crafts from its Blueprint (FRV-454)
+    for _, name in ipairs(pick.stationsMade or EMPTY) do
         if P.stationBuyer[name] == nil then P.stationBuyer[name] = pick.key end
     end
 end
@@ -4311,7 +4424,7 @@ function COUNT.Simulate(budget, readings, n, theta, free)
         local share = left / (n - place + 1)
         local best, bestRate, bestTake
         for i, r in ipairs(readings) do
-            if not taken[i] and share + 0.5 >= r.min and not (r.place and free and placed >= free) then
+            if not taken[i] and share + 0.5 >= r.min and not (r.place and not r.held and free and placed >= free) then
                 local take = math_min(r.gold, share)
                 local score = r.gold > 0 and r.score * take / r.gold or r.score
                 if score >= minScore then
@@ -4632,6 +4745,33 @@ function FM.ComputePicks(out, ctx, done)
         return string_format("you list %d crafted item%s and the plan crafts %d new one%s (Crafting diversity %d)", d.n,
             d.n == 1 and "" or "s", new, new == 1 and "" or "s", d.limit)
     end
+    -- A craft of what you hold (FRV-453): a craft (Craft and sell, Craft and wait) that buys nothing, your bags, bank and
+    -- mail covering its materials after the plan's picks so far took theirs (no double counting), is not kept out by
+    -- Crafting diversity. Returns the pick itself when it buys nothing, else its candidate judged again crafting only
+    -- what your materials cover (P.heldOnly: Buy buys nothing), nil when that is no pick. A recipe to learn never, nor
+    -- anything with Exclude stock for crafting (your stock counts for no craft then)
+    local function HeldCraft(c, pick)
+        if not pick or c.kind ~= "craft" or c.stockOnly or P.noStock then return nil end
+        local held = pick.fromHeld and pick
+        local tried = P.tried
+        if not held then
+            P.heldOnly = true
+            local ok, again = pcall(Evaluate, c)
+            P.heldOnly = nil
+            if not ok then
+                if geterrorhandler then geterrorhandler()(again) end
+                again = nil
+            end
+            P.tried = tried
+            held = again and again.fromHeld and again or nil
+        end
+        -- its tooltip says why the limit let it in
+        if held and type(held.reasons) == "table" then
+            table.insert(held.reasons, 1, { "n", "Crafting diversity does not limit it: your bags, bank and mail hold its "
+                .. "materials, it buys nothing.", GREY })
+        end
+        return held
+    end
     -- A pick joins the plan: a new craft item takes its place (a set pick's was kept for it)
     local function TakePlace(pick)
         local d = P.diversity
@@ -4920,8 +5060,13 @@ function FM.ComputePicks(out, ctx, done)
                     pick, reason = nil, nil
                 end
                 -- Crafting diversity (FRV-364): a new craft item with no place free is no pick of the plan; judged on its
-                -- own it is still good ("Also good, but out of scope", its note says why)
+                -- own it is still good ("Also good, but out of scope", its note says why). FRV-453: one your materials
+                -- cover is a pick still, crafting what they cover
                 c.keptOut = c.kind ~= "level" and DiversityOut(pick) or nil
+                if c.keptOut then
+                    local held = HeldCraft(c, pick)
+                    if held then pick, c.keptOut = held, nil end
+                end
                 if c.keptOut then
                     if reading then
                         pick.rate = Rate(pick) -- the order of the picks out of scope
@@ -5053,12 +5198,18 @@ function FM.ComputePicks(out, ctx, done)
             if not taken[i] and c.kind ~= "level" then
                 local ok, pick = pcall(Evaluate, c)
                 local place = ok and NewCraft(pick)
-                if place and free <= 0 then
-                    ok, pick, limited = true, nil, true
+                -- FRV-453: a craft of what you hold is no pick the limit keeps out (r.held: Simulate lets it take a place
+                -- past the free ones)
+                local held = place and pick.fromHeld
+                if place and free <= 0 and not held then
+                    held = HeldCraft(c, pick)
+                    pick = held
+                    if not held then ok, limited = true, true end
                 end
                 if ok and pick then
                     local r = COUNT.Reading(c, pick)
                     r.place = place or nil
+                    r.held = held and true or nil
                     local at = byKey[c.row.key]
                     if not at then
                         readings[#readings + 1] = r
@@ -5199,8 +5350,13 @@ function FM.ComputePicks(out, ctx, done)
             local c = candidates[i]
             local ok, pick = pcall(Evaluate, c)
             if not ok and geterrorhandler then geterrorhandler()(pick) end
-            -- with more gold it may craft an item new (FRV-364): no place free, it is no candidate here
+            -- with more gold it may craft an item new (FRV-364): no place free, it is no candidate here (FRV-453: unless
+            -- your materials cover it, crafting what they cover)
             local kept = ok and pick and DiversityOut(pick)
+            if kept then
+                local held = HeldCraft(c, pick)
+                if held then pick, kept = held, nil end
+            end
             if kept then
                 c.keptOut = kept
                 if c.valid then c.drop = { why = kept, after = 0, tried = P.tried, gold = false } end
@@ -5349,6 +5505,16 @@ function FM.ComputePicks(out, ctx, done)
         local shown = {}
         for _, p in ipairs(plan) do shown[p.key] = true end
         for _, p in ipairs(setExtra) do shown[p.key] = true end
+        -- FRV-453: a craft your materials covered on its own that the plan's picks left without them is kept out by
+        -- Crafting diversity now, not by the places: its note names the picks that took them and the limit
+        for i, c in ipairs(candidates) do
+            local p = first[i]
+            if p and p.fromHeld and not c.drop and not shown[p.key] then
+                local ok, now = pcall(Evaluate, c)
+                local kept = ok and now and DiversityOut(now)
+                if kept and not HeldCraft(c, now) then c.drop = { why = kept, after = #chosen, tried = P.tried, gold = false } end
+            end
+        end
         -- (picks that share a crafting station, FRV-407: one entry, all of them or none, none already shown)
         local extra = {}
         for i, c in ipairs(candidates) do

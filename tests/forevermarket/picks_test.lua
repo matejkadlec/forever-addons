@@ -2675,12 +2675,13 @@ H.test("picks: Exclude already listed items: a share of an item whose circulatio
         .. FM.FormatMoney(20000) .. " worth and 15% of C/8h)", "value and share")
 end)
 
--- FRV-364: "Crafting diversity [N]" (a Picks filter, default 8, 0 = no limit): your crafted items on the AH plus the
+-- FRV-364: "Crafting diversity [N]" (a Picks filter, default 12 since FRV-453, 8 before and in these tests; 0 = no limit): your crafted items on the AH plus the
 -- plan's new craft items stay at most N. A craft pick of an item you list crafted already is a refill and takes no
 -- place; Stock picks, vendor resells and flips are not limited. A good candidate the limit keeps out is shown out of
 -- scope and says why; the summary says the limit made the plan smaller. Which listings count as crafted is
 -- FM.PostedCrafted's rule (trade/Pool.lua, tested in pool_test.lua): here a stub says it for the keys given
 local function ListCrafted(FM, r, crafted, bought)
+    FM.FilterSet("picks").craftDiversity = 8 -- the default until FRV-453: these tests are about a limit of 8
     local set = {}
     for _, key in ipairs(crafted) do set[key] = true end
     FM.CraftedKeys = function() return {} end
@@ -2709,7 +2710,7 @@ local function NewCrafts(from, to)
     return list, buyers
 end
 
-H.test("crafting diversity: 8 crafted items listed, the default 8: no new craft; refills, Stock and vendor resells stay", function()
+H.test("crafting diversity: 8 crafted items listed, a limit of 8: no new craft; refills, Stock and vendor resells stay", function()
     local crafts, buyers = NewCrafts(601, 602)
     buyers["501"], buyers["132"], buyers["104"] = 600, 27, 27
     local FM, env, r = Setup(buyers, { tableInvestPicks = 5 })
@@ -2786,6 +2787,75 @@ H.test("crafting diversity: the dynamic count follows the limit", function()
     picks = Compute(FM, env, out)
     H.same({ out.pickPlan, out.pickCountWhy }, { 0, "diversity" }, "no pick: the limit's")
     H.eq(picks["401"] and picks["401"].extra, true, "the best one out of scope")
+end)
+
+-- FRV-453: a craft (Craft and sell, Craft and wait) whose materials your bags, bank and mail cover buys nothing: it joins
+-- the plan whatever Crafting diversity says, crafting only what your materials cover after the picks ranked above it
+-- took theirs, and still takes a place. A recipe to learn never does, nothing does with Exclude stock for crafting
+local HELD_NOTE = "Crafting diversity does not limit it: your bags, bank and mail hold its materials, it buys nothing."
+
+H.test("crafting diversity: a craft whose materials you hold buys nothing and joins whatever the limit says", function()
+    -- the limit full (8 listed, 8): two new crafts of 100 each, their material in your bags
+    local crafts, buyers = NewCrafts(601, 602)
+    local FM, env, r = Setup(buyers, { tableInvestPicks = 5 })
+    ListCrafted(FM, r, Keys(501, 508))
+    Own(FM, { ["900"] = { 250, 250, 250, 250 } })
+    local out = { crafts = crafts }
+    local picks = Compute(FM, env, out)
+    for _, key in ipairs({ "601", "602" }) do
+        local pick = picks[key]
+        H.same({ pick and pick.kind, pick and pick.extra, pick and pick.made, pick and pick.invest }, { "craft", nil, 100, 0 },
+            key .. ": in the plan, its 100 from your materials, nothing bought")
+        H.eq(Uncolored(pick.reasons[1][2]), HELD_NOTE, key .. ": its tooltip says why")
+    end
+    H.eq(out.pickShort ~= "diversity", true, "the limit made the plan no smaller")
+    -- with nothing held the same two stay out, as before
+    FM, env, r = Setup(buyers, { tableInvestPicks = 5 })
+    ListCrafted(FM, r, Keys(501, 508))
+    picks = Compute(FM, env, { crafts = NewCrafts(601, 602) })
+    H.same({ picks["601"].extra, picks["602"].extra }, { true, true }, "nothing held: both out of scope")
+end)
+
+H.test("crafting diversity: materials you hold go to the picks by rank, a pick crafts only what they cover", function()
+    local crafts, buyers = NewCrafts(601, 603)
+    -- a recipe to learn of the same material: never let in by what you hold
+    local learn = Craft("604", 400, 1, 50000)
+    learn.learned = false
+    learn.craft.learn = { { kind = "trainer", req = 0, price = 100, level = 0, where = "Bob, Town" } }
+    crafts[#crafts + 1] = learn
+    buyers["604"] = 600
+    local FM, env, r = Setup(buyers, { tableInvestPicks = 6 })
+    ListCrafted(FM, r, Keys(501, 508))
+    Own(FM, { ["900"] = { 150, 150, 150, 150 } })
+    local picks = Compute(FM, env, { crafts = crafts })
+    H.same({ picks["601"].extra, picks["601"].made, picks["601"].invest }, { nil, 100, 0 }, "the best: its whole batch")
+    H.same({ picks["602"].extra, picks["602"].made, picks["602"].invest }, { nil, 50, 0 },
+        "the next: the 50 left, nothing bought (no double counting)")
+    H.eq(picks["603"] and picks["603"].extra, true, "the third: nothing left, out of scope")
+    -- its note: the picks that took your materials, then the limit, which counts the held picks' places
+    local note = Uncolored(picks["603"].reasons[1][2])
+    H.eq(note:find("Not in the plan: pick #1 (item:601) uses 100 item:900 from your bags; pick #2 (item:602) uses 50 "
+        .. "item:900 from your bags", 1, true), 1, "the third: the picks that took your materials")
+    local tail = "Judged again then: you list 8 crafted items and the plan crafts 2 new ones (Crafting diversity 8)."
+    H.eq(note:sub(-#tail), tail, "and the limit")
+    H.eq(picks["604"] and picks["604"].extra, true, "the recipe to learn: out of scope")
+    -- one craft's material of a batch of 100: one craft
+    FM, env, r = Setup(buyers, { tableInvestPicks = 6 })
+    ListCrafted(FM, r, Keys(501, 508))
+    Own(FM, { ["900"] = { 1, 1, 1, 1 } })
+    picks = Compute(FM, env, { crafts = NewCrafts(601, 601) })
+    H.same({ picks["601"].extra, picks["601"].made, picks["601"].invest }, { nil, 1, 0 }, "one held: one craft, in the plan")
+end)
+
+H.test("crafting diversity: Exclude stock for crafting lets no held craft in; the default is 12", function()
+    local crafts, buyers = NewCrafts(601, 602)
+    local FM, env, r = Setup(buyers, { tableInvestPicks = 5 })
+    H.same({ FM.FILTER_DEFAULTS.craftDiversity, FM.FilterSet("picks").craftDiversity }, { 12, 12 }, "12 by default")
+    ListCrafted(FM, r, Keys(501, 508))
+    FM.FilterSet("picks").noStock = true
+    Own(FM, { ["900"] = { 1000, 1000, 1000, 1000 } })
+    local picks = Compute(FM, env, { crafts = crafts })
+    H.same({ picks["601"].extra, picks["602"].extra }, { true, true }, "your stock counts for no craft: both out of scope")
 end)
 
 -- FRV-91: a recipe above your character level is no candidate unless "Over character level" allows it; then it is

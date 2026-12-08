@@ -180,6 +180,40 @@ local function RouteLevel(route, craft)
     return GREY .. ", |r" .. ((level and need > level) and RED or GREY) .. string_format("level %d", need) .. "|r"
 end
 
+-- What a crafting station's Blueprint is for (FRV-454), under a Camping recipe's Learn it: "Lets you craft your own
+-- Sewing Machine instead of buying one (4g 33s). Needed by 3 of your recipes (best: Devilsaur Leggings, +12g per
+-- craft)." and, when one station's materials cost more than one on the AH, "Buying one is cheaper now (its materials
+-- cost 5g)." Your recipes: the learned Craft rows of the same character that need it (FM.trade.crafts), best by their
+-- profit per craft; the AH price is the station's newest record
+function FM.StationUseLines(row)
+    local craft = type(row) == "table" and row.craft or {}
+    local f = FM.LatestRecord and FM.LatestRecord(row.key)
+    local ah = f and FM.Dec and FM.Dec(f[2]) or nil
+    local n, best = 0, nil
+    for _, r in ipairs(FM.trade and FM.trade.crafts or {}) do
+        local c = r.craft
+        if r.learned and type(c) == "table" and c.char == craft.char and type(c.stations) == "table" then
+            for _, s in ipairs(c.stations) do
+                if s.key == row.key then
+                    n = n + 1
+                    if type(r.profit) == "number" and (not best or r.profit > best.profit) then best = r end
+                    break
+                end
+            end
+        end
+    end
+    local name = craft.recipe or Name(row.key)
+    local lines = { string_format("Lets you craft your own %s instead of buying one (%s). Needed by %s of your recipes%s.",
+        name, ah and Money(ah) or "none on the AH now", n > 0 and tostring(n) or "none",
+        best and string_format(" (best: %s, %s%s per craft)", best.craft.recipe or Name(best.key),
+            best.profit >= 0 and "+" or "-", Money(math.abs(best.profit))) or "") }
+    local mats = type(row.cost) == "number" and row.cost / (craft.makes or 1) or nil
+    if ah and mats and mats > ah then
+        lines[2] = string_format("Buying one is cheaper now (its materials cost %s).", Money(mats))
+    end
+    return lines
+end
+
 -- Craft's "Learn it": every way to learn the recipe (up to 4), the cheapest and when it pays back. A pick has its own
 -- (the way its plan takes, trade/Picks.lua)
 function FM.TipLearn(tt, row)
@@ -196,7 +230,7 @@ function FM.TipLearn(tt, row)
         if route.kind == "ah" then
             local f = FM.LatestRecord(route.key)
             local price = f and FM.Dec(f[2])
-            Line(tt, "Pattern on the AH", (price and ("from " .. Money(price)) or "?") ..
+            Line(tt, craft.camping and "Blueprint on the AH" or "Pattern on the AH", (price and ("from " .. Money(price)) or "?") ..
                 (route.req and (GREY .. string_format("  skill %d%s", route.req, route.est and " (estimated)" or "") .. "|r") or "")
                 .. RouteLevel(route, craft) .. lockText)
         else
@@ -215,6 +249,12 @@ function FM.TipLearn(tt, row)
     if row.learnCost then
         Line(tt, "Cheapest", Money(row.learnCost) ..
             (row.payback and (GREY .. string_format("  pays back after %d crafts", math_ceil(row.payback)) .. "|r") or ""))
+    end
+    -- a crafting station's Blueprint (FRV-454): what the station is for, and whether buying one is cheaper now
+    if craft.camping then
+        local lines = FM.StationUseLines(row)
+        Note(tt, lines[1])
+        if lines[2] then Note(tt, lines[2], ORANGE) end
     end
     -- a vendor's pattern priced for you from another character's visit (FRV-409) or with your Legacy perk Bartering
     -- (FRV-411): one line of each, not one per vendor
