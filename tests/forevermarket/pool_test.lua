@@ -2,7 +2,8 @@
 -- with its origin (FRV-395).
 -- Rules (standard inventory accounting; no stacks are followed):
 --   * a pool per item and character: the units held (bags and bank), what they cost together and where they came
---     from: b bought on the AH, v from a vendor, c crafted, l looted or the like, o from earlier (saved data only)
+--     from: b bought on the AH, v from a vendor, c crafted, l looted or the like, h held when the pool started with no
+--     purchase or craft in the logs (FRV-423), o from earlier (saved data only)
 --   * a unit costs the gold that was spent on it (FRV-392): looted, skinned or gathered units cost nothing. Until
 --     1.104 they entered at the item's AH price of that moment, and without one they stayed out of the pool
 --   * units come in: new average = (held x old average + new units x their cost) / all units
@@ -17,7 +18,9 @@
 --   * units posted on the AH that come back unsold come back at what they left with, with their origins; a line of
 --     the out book saved before 1.105 kept no origins and reads as units from earlier
 --   * purchases older than a week, and the oldest of more than 6, merge into one bought part: they stay bought
---   * it starts once from the data of that moment: the units held at the craft log's estimate
+--   * it starts once from the data of that moment: the units held at the craft log's estimate, the rest held before
+--     the pool started (h: at no cost and counted as looted units everywhere, only named apart, FRV-423); pools that
+--     started before keep their start as looted units, nothing is rewritten
 --   * the saved data is bounded: an emptied pool is gone, waiting purchases live 30 days
 --   * units that left and are back within half a minute are the same units (a bag read before its container was
 --     loaded, an item taken back out of a mail): they come back at what they left with; no look right after a login
@@ -881,7 +884,7 @@ H.test("pool: it starts from the units held then, at the craft log's estimate", 
     H.eq(FM.PoolActive(), false, "not started")
     H.eq(Look(), true, "the first look")
     H.eq(r.pool.Ada.items[PEARL], "30|6000|b:0:30:6000", "the pearls bought, at what their purchase cost")
-    H.eq(r.pool.Ada.items[LEATHER], "12|0|l:0:12:0", "the leather nobody recorded: looted, at no cost")
+    H.eq(r.pool.Ada.items[LEATHER], "12|0|h:0:12:0", "the leather nobody recorded: held before the pool started, at no cost")
     H.eq(r.pool.Ada.items[THREAD], "5|150|v:0:5:150", "the thread from a vendor at the vendor's price")
     H.eq(Pool(FM, "6948"), "1 at 0", "a hearthstone: at no cost")
     -- a purchase made after the last look into the mailbox still waits
@@ -893,6 +896,58 @@ H.test("pool: it starts from the units held then, at the craft log's estimate", 
     H.eq(#r2.pool.Ada.wait, 1, "the purchase waits")
     state2.Collect(PEARL, 20)
     H.eq(Pool(FM2, PEARL), "20 at 250", "collected: 20 at 2s 50c")
+end)
+
+-- The case of FRV-423: a new player's logs are empty, so his whole inventory starts with no purchase or craft behind
+-- it. Until 1.112 it read "looted or gathered"; it is held before the pool started now, at no cost all the same
+H.test("pool: units held at the start are their own origin, at no cost like looted ones; units looted later stay looted", function()
+    local FM, env, state, r, Look = Session(nil)
+    state.units[LEATHER] = 40
+    state.ah[LEATHER] = 240
+    H.eq(Look(), true, "the first look")
+    H.eq(r.pool.Ada.items[LEATHER], "40|0|h:0:40:0", "40 held before the pool started, at no cost")
+    local p = FM.PoolOf(LEATHER)
+    H.same({ p.n, p.cost, p.goldN, p.gold, p.freeN }, { 40, 0, 0, 0, 40 }, "none of them cost gold, as looted units")
+    H.same({ FM.PaidBasis(LEATHER, 40) }, { 0, 0, 40 }, "the Sell tab's and Picks' basis: 40 at no cost")
+    local info = FM.CostInfo(LEATHER)
+    H.same({ #info.origins, info.origins[1].kind, info.origins[1].n, info.goldN, info.gold, info.costUnit, info.floor },
+        { 1, "h", 40, 0, 0, nil, nil }, "the cost section's origin: 40 held before, no cost floor")
+    -- 12 skinned after the start: looted, beside the held ones
+    env.clock = NOW + 60
+    state.units[LEATHER] = 52
+    Look()
+    H.eq(r.pool.Ada.items[LEATHER], "52|0|h:0:40:0;l:" .. (NOW + 60) .. ":12:0", "the 12 skinned join as looted units")
+    info = FM.CostInfo(LEATHER)
+    H.same({ info.origins[1].kind, info.origins[1].n, info.origins[2].kind, info.origins[2].n }, { "h", 40, "l", 12 },
+        "40 held before, then 12 looted")
+    H.same({ FM.PaidBasis(LEATHER, 52) }, { 0, 0, 52 }, "all 52 at no cost")
+    -- half of them used: both parts give their share and stay at no cost
+    state.units[LEATHER] = 26
+    Look()
+    H.eq(r.pool.Ada.items[LEATHER], "26|0|h:0:20:0;l:" .. (NOW + 60) .. ":6:0", "each part gives its share")
+end)
+
+-- FRV-423's acceptance: the held units change no number. The same pool with the start saved as looted units (a pool
+-- that started before) gives the same basis, cost and floor; it reads as it was saved, and a look rewrites nothing
+H.test("pool: units held at the start give the numbers looted ones give; a pool saved before keeps its looted start", function()
+    local FM, _, state, r, Look = Session(nil)
+    -- 30 pearls bought a week ago at 2s and 12 nobody recorded
+    r.buys = { (NOW - 7 * 86400) .. "," .. PEARL .. ",30,6000,Ada" }
+    state.units[PEARL] = 42
+    Look()
+    H.eq(r.pool.Ada.items[PEARL], "42|6000|h:0:12:0;b:0:30:6000", "12 held before the pool started, 30 bought")
+    -- the same units of a pool that started before FRV-423: its start saved as looted
+    r.pool.Ada.items[HEAVY] = "42|6000|l:0:12:0;b:0:30:6000"
+    state.units[HEAVY] = 42
+    H.same({ FM.PaidBasis(PEARL, 42) }, { FM.PaidBasis(HEAVY, 42) }, "the same basis: 30 at 6000c, 12 at no cost")
+    H.same({ FM.PaidBasis(PEARL, 42) }, { 30, 6000, 12 }, "30 at 6000c, 12 at no cost")
+    local held, looted = FM.CostInfo(PEARL), FM.CostInfo(HEAVY)
+    H.same({ held.goldN, held.gold, held.costUnit, held.floor, held.floorKind },
+        { looted.goldN, looted.gold, looted.costUnit, looted.floor, looted.floorKind }, "the same Sell at least")
+    H.same({ held.goldN, held.gold, held.costUnit, held.floorKind }, { 30, 6000, 200, "cost" }, "2s each, the cost's floor")
+    H.same({ held.origins[2].kind, looted.origins[2].kind }, { "h", "l" }, "only the origin's name differs")
+    Look()
+    H.eq(r.pool.Ada.items[HEAVY], "42|6000|l:0:12:0;b:0:30:6000", "the pool saved before is not rewritten")
 end)
 
 H.test("pool: units that left and are back within half a minute come back at what they left with", function()

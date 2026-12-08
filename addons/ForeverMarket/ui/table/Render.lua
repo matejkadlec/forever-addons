@@ -117,8 +117,9 @@ local function EmptyText(tab, total)
             return "No recipes known on this character yet: open each profession window once, so ForeverArtisan reads them."
         end
     end
+    -- Farm without Questie (FRV-421): a mob's level comes only from Questie, so no mob row ever fills from your kills
     if tab.farm and FM.farm and FM.farm.questie == false then
-        return "No Questie mob data: the tab fills from your own kills as you farm."
+        return "Farm needs the Questie AddOn: it brings the mobs' levels, drops and places. Install and enable Questie to see farming spots."
     end
     -- Picks: its summary line above says what the plan had to go by; its tooltip why
     if tab.picks and trade and trade.picks then return "No pick fits these parameters now: hover the line above for why." end

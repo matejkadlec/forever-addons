@@ -270,12 +270,14 @@ local function FooterText(total, tab)
     end
     if tab.farm then
         -- the Mob level range in use and elites (its filters, FRV-298), the kills per hour: yours, or the default until
-        -- you have farmed 30 minutes (the tab's tooltip says so)
+        -- you have farmed 30 minutes (the tab's tooltip says so); without Questie that its mobs need it (FRV-421: only
+        -- skin rows can show then)
         local f = FM.farm or {}
         return GREY .. text .. string_format("  ·  your level %s%s, mobs %s%s  ·  %s kills/h (%s)%s", tostring(f.level or "?"),
             (f.skinSkill or 0) > 0 and (", skinning " .. f.skinSkill) or "", f.lo and string_format("%d-%d", f.lo, f.hi) or "?",
             f.elites and " and elites" or "", f.kph and string_format("%.0f", f.kph) or "?", f.kphOwn and "yours" or "default",
-            (f.elites and f.eliteKph) and string_format(", elites %.0f", f.eliteKph) or "") .. hint .. "|r"
+            (f.elites and f.eliteKph) and string_format(", elites %.0f", f.eliteKph) or "")
+            .. (f.questie == false and "  ·  mobs need Questie" or "") .. hint .. "|r"
     end
     if tab.gearView then
         -- "1-4 of 4  ·  3 gear items  ·  scored with Pawn's scale ..." (FRV-207)

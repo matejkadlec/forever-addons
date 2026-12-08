@@ -4,8 +4,9 @@
 --     making one costs today. Every money value names one unit ("each", or a label that names one); totals only with
 --     Shift, in notes
 --   * an item you have (bags and bank, plus your units on the AH): "You have N" ("(M on the AH)" when some are
---     posted), one row per origin of your pool (trade/Pool.lua: bought, crafted, from a vendor, from earlier, looted)
---     with its average each, looted units "no cost"; whole counts that add up to N (largest remainder)
+--     posted), one row per origin of your pool (trade/Pool.lua: bought, crafted, from a vendor, from earlier, held
+--     before Forever Marketplace, looted) with its average each, looted units "no cost", units held before the pool
+--     started "cost not known" (FRV-423); whole counts that add up to N (largest remainder)
 --   * "Sell at least" is the bare floor, no deposit and the same for any listing length: what the units that cost gold
 --     cost / 0.95, or what a vendor pays / 0.95 when that is more; rounded up, red when the AH price is under it; no
 --     row when neither exists. With Shift the notes say what it is and what a listing that does not sell costs
@@ -128,6 +129,28 @@ H.test("cost section: looted units (case 2) cost nothing; the floor is what a ve
     }, "with Shift: no total for units that cost nothing")
     Holds(r, state, "2003", 12, "12|0|l:" .. NOW .. ":12:0")
     H.same(Lines(FM, "2003"), { "You have 12", "12 looted or gathered | no cost" }, "no vendor price: no Sell at least")
+end)
+
+-- FRV-423: a new player's pool starts with his whole inventory and no log line behind it; those units are not called
+-- looted, and their numbers are those of looted units
+H.test("cost section: units held before the pool started: their own row, the cost not known, the floor of looted ones", function()
+    local FM, _, state, r = Session()
+    Holds(r, state, "2004", 52, "52|0|h:0:40:0;l:" .. NOW .. ":12:0")
+    state.Pays("2004", 500)
+    state.ah["2004"] = 1538
+    H.same(Lines(FM, "2004"), {
+        "You have 52",
+        "40 held before Forever Marketplace | cost not known",
+        "12 looted or gathered | no cost",
+        "Sell at least (a vendor pays 5s 0c) | 5s 27c each",
+    }, "40 held before, 12 looted after the start; the vendor's floor as for looted units")
+    -- with bought units: the floor is that of the bought ones, as it is with looted units beside them
+    Holds(r, state, "2005", 42, "42|6000|b:0:30:6000;h:0:12:0")
+    Holds(r, state, "2006", 42, "42|6000|b:0:30:6000;l:0:12:0")
+    local held, looted = Lines(FM, "2005"), Lines(FM, "2006")
+    H.same(held, { "You have 42", "30 bought | 2s 0c each", "12 held before Forever Marketplace | cost not known",
+        "Sell at least (your cost + AH cut) | 2s 11c each" }, "30 bought, 12 held before")
+    H.eq(held[4], looted[4], "the same Sell at least as with 12 looted units")
 end)
 
 H.test("cost section: crafted units (case 3): their materials each, the floor, one craft today", function()

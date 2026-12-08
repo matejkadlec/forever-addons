@@ -627,6 +627,7 @@ local TAB_TIPS = {
     end,
     farm = function()
         return { "Mobs to farm, ranked by gold per hour from their drops and skins.",
+            "Needs the Questie AddOn: it brings the mobs' levels, drops and places.",
             "Kills/h: your own pace once you have farmed 30 minutes, the default until then." }
     end,
     upgrades = function()
