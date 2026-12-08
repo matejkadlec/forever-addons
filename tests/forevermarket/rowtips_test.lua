@@ -15,6 +15,8 @@
 --     the line before ending with ",", every line within FM.TIP_FIT_MAX and nothing of the cell left out (FRV-343)
 --   * Sell's "usual price" names the AH's price it was capped from (a craft's capped, a vendor row's ahSell) and
 --     leaves "(cheapest now ...)" out when neither is known, never "-" (FRV-343)
+--   * a craft whose material has no price says to open a vendor of it once, "a vendor sells it" where QuestieDB names
+--     one (FRV-424)
 -- How wide the client draws each text, and that the columns look aligned there, is the in-game test's job.
 
 local H = require("harness")
@@ -348,4 +350,21 @@ H.test("row tooltips: a wait lists at its target in Sell", function()
     tt = Recorder()
     FM.TipPickSection(tt, "sell", { row = row, listAt = 50000 })
     H.eq(Uncolored(tt.lines[3].text), "List at:  " .. Uncolored(FM.MoneyShort(50000)) .. "  cheapest of others - 1c", "as on Craft")
+end)
+
+-- FRV-424: a craft whose material has no price says what to do: no vendor of it was opened yet, or, where QuestieDB names
+-- a vendor that sells it, that one exists and opening it once reads its price
+H.test("row tooltips: a material without a price says to open a vendor of it once (FRV-424)", function()
+    local FM = Load()
+    local row = CraftRow()
+    row.missing = "912"
+    local tt = Recorder()
+    FM.TipCraft(tt, row)
+    H.eq(Uncolored(tt.lines[#tt.lines].text),
+        "No price for Salt: it is not listed on the AH, and no vendor that sells it was opened yet.", "no vendor known")
+    FM.QuestieSells = function(key) return key == "912" end
+    tt = Recorder()
+    FM.TipCraft(tt, row)
+    H.eq(Uncolored(tt.lines[#tt.lines].text),
+        "No price for Salt: it is not listed on the AH, and a vendor sells it: open one once to read its price.", "QuestieDB knows one")
 end)

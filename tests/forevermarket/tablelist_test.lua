@@ -11,9 +11,12 @@
 --   * a row frame the list lets go ends an Amount input being typed in without applying its number (review round 1 of
 --     PR 142: new rows let every frame go)
 --   * a tab with no rows says why, one reason in this order: a search that matched nothing, filters that hid every row
---     (named), no recipe known on Craft and Learn (ForeverArtisan's data missing, or no profession window opened on this
---     character), on Picks why its plan has no pick (FRV-417, FRV-402: no recipes read, too few scans, the budget,
---     Crafting diversity, else the general line); the Items lists how to add their first item
+--     (named), no recipe known on Craft and Learn (FRV-420: ForeverArtisan's profession modules missing, none of the seven
+--     professions it reads, or no profession window opened on this character, the seven named), Learn while no trainer
+--     was seen (FRV-424: open trainers and vendors once), Flip while the data is short of what a flip needs (FRV-419: the
+--     scans and days there are against the rule's constants) or no vendor was seen, on Picks why its plan has no pick
+--     (FRV-417, FRV-402: no recipes read, too few scans, the budget, Crafting diversity, else the general line); the
+--     Items lists how to add their first item
 --   * before the first snapshot every tab but Upgrades, Auctions and Sell says what to do (FRV-415): one deep scan of the
 --     AH, by itself when it opens or by "FM: scan" and /fm scan, after the server's 15 minutes when they still run, at
 --     the AH the scan's state or its wait; then the tab's own text that needs no snapshot; the footer says it in short
@@ -215,15 +218,37 @@ H.test("empty states: a search, the filters by name, recipes missing, the Picks 
         "a search that matched rows the filters hid: the filters")
     FM.GetSettings().tableMinProfit = 0
     FM.TableRowsOf("latest", "")
-    -- no recipes: ForeverArtisan's data missing, then no profession window opened on this character
+    -- no recipes (FRV-420): ForeverArtisan's profession modules missing, no entry of this character yet, none of the
+    -- seven professions it reads, a profession with a skill whose window was never opened
     FM.trade = { crafts = {}, learn = {} }
     FM.TableRowsOf("latest", "")
-    H.eq(FM.RecipesMissing(), "artisan", "no ForeverArtisan data")
-    H.eq(FM.TableEmptyText("latest"):find("ForeverArtisan has no profession data", 1, true) ~= nil, true, "Craft says so")
+    H.eq(FM.RecipesMissing(), "artisan", "no profession module of ForeverArtisan loaded")
+    H.eq(FM.TableEmptyText("latest"):find("^No recipes: none of ForeverArtisan's profession modules is loaded%.") ~= nil, true,
+        "Craft says so")
+    H.eq(FM.TableEmptyText("latest"):find("ForeverArtisan_<Profession>", 1, true) ~= nil, true, "it names the modules' folders")
     env.ForeverArtisanLeatherworkingDB = { chars = { ["Bankalt-TestRealm-1"] = { skill = 100, recipes = { ["Recipe 700"] = {} } } } }
-    H.eq(FM.RecipesMissing(), "window", "another character's data only")
+    H.eq(FM.RecipesMissing(), "window", "another character's data only: no entry of this one yet")
     FM.TableRowsOf("learn", "")
-    H.eq(FM.TableEmptyText("learn"):find("open each profession window once", 1, true) ~= nil, true, "Learn says so")
+    H.eq(FM.TableEmptyText("learn"), "No recipes known on this character yet. Forever Marketplace reads Alchemy, Blacksmithing, "
+        .. "Cooking, Engineering, First Aid, Leatherworking and Tailoring: open the window of each one you have once, so "
+        .. "ForeverArtisan reads its recipes.", "Learn says so, with the seven professions")
+    -- ForeverArtisan's entries of this character (made at login) with no skill in any of the seven: nothing to open
+    env.ForeverArtisanLeatherworkingDB.chars["Tester-TestRealm-1"] = { recipes = {} }
+    env.ForeverArtisanTailoringDB = { chars = { ["Tester-TestRealm-1"] = { recipes = {} } } }
+    H.eq(FM.RecipesMissing(), "none", "none of the seven professions")
+    H.eq(FM.TableEmptyText("latest"), "No recipes: this character has none of the professions Forever Marketplace reads "
+        .. "(Alchemy, Blacksmithing, Cooking, Engineering, First Aid, Leatherworking and Tailoring). Its other professions have "
+        .. "no crafts here.", "Craft says that nothing can be done")
+    -- ForeverArtisan's account record names Tailoring for this character: its window is what is missing
+    env.UnitGUID = function() return "Player-1-0000000A" end
+    env.ForeverArtisanSettings = { account = { chars = { ["Tester--0000000A"] = { name = "Tester", trades = { tailoring = 75 } } } } }
+    H.eq(FM.RecipesMissing(), "window", "the account record knows the profession")
+    env.ForeverArtisanSettings = { account = { chars = { ["Tester--0000000A"] = { name = "Tester", trades = { enchanting = 75 } } } } }
+    H.eq(FM.RecipesMissing(), "none", "a profession that is not read: still none")
+    -- a skill and an empty recipe list (the window never opened): the window's text, not "Nothing here right now."
+    env.ForeverArtisanTailoringDB.chars["Tester-TestRealm-1"] = { skill = 75, recipes = {} }
+    H.eq(FM.RecipesMissing(), "window", "a profession with a skill and no recipe read")
+    H.eq(FM.TableEmptyText("latest"), FM.RECIPES_MISSING_TEXT.window, "Craft says to open its window")
     env.ForeverArtisanLeatherworkingDB.chars["Tester-TestRealm-1"] = { skill = 100, recipes = { ["Recipe 700"] = {} } }
     H.eq(FM.RecipesMissing(), nil, "this character's recipes are known")
     H.eq(FM.TableEmptyText("latest"), "Nothing here right now.", "nothing to say then")
@@ -317,11 +342,12 @@ H.test("empty states: before the first snapshot every tab says what to do, at th
     FM.DeepScanNextIn = function() return nil end
     H.eq(FM.TableEmptyText("picks"), HEAD .. "Click \"FM: scan\" or type /fm scan. It takes a few seconds: keep the Auction House open until it is saved.",
         "nothing running and nothing to wait for: the button")
-    -- the first snapshot: every tab as before
+    -- the first snapshot: every tab's own text again (an empty Flip: what a flip waits for, FRV-419)
     FM.ahOpen = false
     FM.trade = { crafts = {} }
     FM.TableRowsOf("flips", "")
-    H.eq(FM.TableEmptyText("flips"), "Nothing here right now.", "after the first snapshot: the usual text")
+    H.eq(FM.TableEmptyText("flips"):find(HEAD, 1, true), nil, "after the first snapshot: no first scan's text")
+    H.eq(FM.TableEmptyText("flips"):find("^Flips wait for more scans%.") ~= nil, true, "Flip's own text")
 end)
 
 -- FRV-417, FRV-402: a plan without any pick says why in the empty list, the first reason that applies: no recipes read
@@ -344,8 +370,7 @@ H.test("empty states: a plan without picks says why: no recipes, too few scans, 
     H.eq(FM.RecipesMissing(), "artisan", "no ForeverArtisan data")
     FM.TableRowsOf("latest", "")
     H.eq(FM.TableEmptyText("picks"), FM.TableEmptyText("latest"), "Picks says what Craft says")
-    H.eq(FM.TableEmptyText("picks"), "No recipes: ForeverArtisan has no profession data. Check that it is installed and enabled.",
-        "ForeverArtisan's data missing")
+    H.eq(FM.TableEmptyText("picks"), FM.RECIPES_MISSING_TEXT.artisan, "ForeverArtisan's profession modules missing")
     env.ForeverArtisanLeatherworkingDB = { chars = { ["Bankalt-TestRealm-1"] = { skill = 100, recipes = { ["Recipe 700"] = {} } } } }
     H.eq(FM.TableEmptyText("picks"), FM.RECIPES_MISSING_TEXT.window, "no profession window opened on this character")
     env.ForeverArtisanLeatherworkingDB.chars["Tester-TestRealm-1"] = { skill = 100, recipes = { ["Recipe 700"] = {} } }
@@ -413,6 +438,108 @@ H.test("empty states: Farm without Questie names the AddOn it needs, never your 
     FM.farm = { questie = true }
     H.eq(FM.TableEmptyText("farm"), "Nothing here right now.", "with Questie: the usual text")
     H.eq(FM.TableFooterText(2, "farm"):find("Questie", 1, true), nil, "with Questie: the footer as before")
+end)
+
+-- FRV-419: Flip without a row says what a flip waits for, with what the data has: the scans of the last 72 hours and
+-- the time they cover (an AH flip: 24 records of the item, buyers from 2 hours of scans), the days of the 8 before today
+-- with a scan (a Vendor flip: 3) and whether a vendor was seen. Enough data and a vendor: the usual text; rows, a
+-- search and filters win as on every tab
+H.test("empty states: Flip without rows says what a flip waits for and how much data there is (FRV-419)", function()
+    local FM, env = Load()
+    -- noon of a local day, as trade/Calc.lua counts days (from local midnight of 2020-01-01)
+    local DAY0 = os.time({ year = 2020, month = 1, day = 1, hour = 0 })
+    env.clock = DAY0 + 2500 * 86400 + 12 * 3600
+    local NOW = math.floor((env.clock - FM.EPOCH) / 60) -- minutes since FM.EPOCH
+    -- the scans saved, minutes before now
+    local function Scans(list)
+        local r = FM.R()
+        r.scans = {}
+        for _, ago in ipairs(list) do r.scans[#r.scans + 1] = "r" .. FM.Enc(NOW - ago) .. ",fm,1,1" end
+    end
+    local function Every(step, from, to)
+        local list = {}
+        for ago = from, to, -step do list[#list + 1] = ago end
+        return list
+    end
+    FM.trade = { crafts = {}, flips = {} }
+    FM.TableRowsOf("flips", "")
+    -- one scan: what a flip waits for, how much is there, no vendor seen
+    Scans({ 0 })
+    H.eq(FM.TableEmptyText("flips"), "Flips wait for more scans. So far: 1 scan in the last 72 hours; no scan on the 8 days "
+        .. "before today.\n\nAn AH flip needs the item's usual price, from 24 scans of it within 72 hours, and its buyers, from "
+        .. "the sales seen over at least 2 hours of scans. A Vendor flip needs prices on 3 of the 8 days before today and a "
+        .. "vendor you opened once (none yet). Flips fill in as more scans come in.", "one scan")
+    -- the numbers come from the rule's constants
+    FM.FLIP.MIN_RECORDS = 30
+    H.eq(FM.TableEmptyText("flips"):find("from 30 scans of it within 72 hours", 1, true) ~= nil, true, "FLIP.MIN_RECORDS")
+    FM.FLIP.MIN_RECORDS = 24
+    -- a scan every 15 minutes for the last 14 hours: AH flips have their data, the days do not (yesterday from 22:00)
+    Scans(Every(15, 840, 0))
+    H.same({ FM.ScanCover() }, { 57, 840, 120 }, "57 scans covering 14 hours")
+    H.eq(FM.ScanDays(), 1, "yesterday's evening")
+    H.eq(FM.TableEmptyText("flips"):find("^No AH flip right now, and Vendor flips wait for more days of scans%. So far: 57 scans "
+        .. "in the last 72 hours, covering 14 hours; scans on 1 of the 8 days before today%.") ~= nil, true, FM.TableEmptyText("flips"))
+    -- a scan every hour of the last 5 days: enough for both; no vendor seen yet
+    Scans(Every(60, 5 * 1440, 0))
+    H.eq(FM.ScanDays(), 5, "5 days before today")
+    H.eq(FM.TableEmptyText("flips"), "No flip right now. Vendor flips need vendors you opened once: Forever Marketplace and "
+        .. "ForeverArtisan remember what each vendor you open sells.", "only the vendors missing")
+    -- a vendor seen (your own reading of a merchant): the usual text
+    FM.R().vendorSeen = { ["2320"] = "10,1,Drac Roughcut,Tester," }
+    H.eq(FM.TableEmptyText("flips"), "Nothing here right now.", "enough data and a vendor: as before")
+    H.eq(FM.TableEmptyText("flips", 2), nil, "rows: no text")
+    -- a search that matched nothing still wins
+    FM.R().vendorSeen = nil
+    Scans({ 0 })
+    FM.TableRowsOf("flips", "zzz")
+    H.eq(FM.TableEmptyText("flips"), "No match for \"zzz\".", "the search says so")
+    -- a scan 9 days ago counts for neither; one of today counts for the 72 hours, not for the days before today
+    Scans({ 9 * 1440, 60 })
+    H.eq(FM.ScanDays(), 0, "9 days ago and today: no day of the 8 before today")
+    -- the tab button's tooltip names the same needs in one sentence
+    local tip = FM.TableTabTipLines("flips")
+    H.eq(tip[#tip], "They need data first: an AH flip the item's usual price from 24 scans of it within 72 hours and its "
+        .. "buyers; a Vendor flip prices on 3 of the 8 days before today and a vendor you opened once.", "the tooltip")
+end)
+
+-- FRV-424: Learn while no trainer was seen says that a trainer's or vendor's recipes show once you opened them, and the
+-- patterns on the AH after a scan (naming ForeverArtisan_Contacts while it is not loaded); a trainer of the seven
+-- professions seen: as before (a class trainer, which Trade Contacts keep too, is none: review round 1 of PR 174)
+H.test("empty states: Learn without a trainer seen says to open trainers and vendors once (FRV-424)", function()
+    local FM, env = Load()
+    env.ForeverArtisanLeatherworkingDB = { chars = { ["Tester-TestRealm-1"] = { skill = 100, recipes = { ["Recipe 700"] = {} } } } }
+    FM.trade = { crafts = {}, learn = {} }
+    FM.TableRowsOf("learn", "")
+    H.eq(FM.TableEmptyText("learn"), "Nothing to learn yet: a trainer's recipes show here after you opened that trainer once, "
+        .. "a vendor's patterns after you opened that vendor (ForeverArtisan_Contacts remembers both: install or enable it), "
+        .. "and patterns on the AH after a scan.", "Trade Contacts not loaded")
+    env.ForeverArtisanContactsDB = { entries = {} }
+    local TEXT = "Nothing to learn yet: a trainer's recipes show here after you opened that trainer once, a vendor's patterns "
+        .. "after you opened that vendor (ForeverArtisan remembers both), and patterns on the AH after a scan."
+    H.eq(FM.TableEmptyText("learn"), TEXT, "Trade Contacts without a visit")
+    env.ForeverArtisanContactsDB.entries.v1 = { kind = "vendor", name = "Drac Roughcut", items = {} }
+    H.eq(FM.TableEmptyText("learn"), TEXT, "a vendor seen is no trainer")
+    H.same(FM.VisitsKnown(), { contacts = true, trainers = false, vendors = true }, "what the visits know")
+    -- before the first snapshot: after the first scan's text
+    FM.trade = { empty = true }
+    H.eq(FM.TableEmptyText("learn"):find("\n\n" .. TEXT, 1, true) ~= nil, true, "and before the first snapshot")
+    FM.trade = { crafts = {}, learn = {} }
+    -- a class trainer (Trade Contacts keep it as kind "trainer" too) and an Enchanting trainer teach none of the seven
+    env.ForeverArtisanContactsDB.entries.c1 = { kind = "trainer", name = "Class Trainer", skills = {
+        { name = "Fireball", levelReq = 12, status = "available" } } }
+    env.ForeverArtisanContactsDB.entries.e1 = { kind = "trainer", name = "Enchanter", skills = {
+        { name = "Enchant Bracer - Minor Health", skillReq = "Enchanting 1", status = "available" } } }
+    H.eq(FM.TableEmptyText("learn"), TEXT, "a class or Enchanting trainer: still the text")
+    -- a trainer of a profession that is read: as before
+    env.ForeverArtisanContactsDB.entries.t1 = { kind = "trainer", name = "Trainer Tom", skills = {
+        { name = "Learn Cheap", skillReq = "Leatherworking 100", priceCopper = 500, status = "available" } } }
+    H.eq(FM.TableEmptyText("learn"), "Nothing here right now.", "a trainer seen: the usual text")
+    H.eq(FM.TableEmptyText("latest"), "Nothing here right now.", "Craft keeps its text")
+    -- the tab buttons' tooltips say it too: Learn's recipes after a visit, Craft's vendor materials from vendors opened
+    local learn = FM.TableTabTipLines("learn")
+    H.eq(learn[#learn]:find("after you opened that trainer or vendor once", 1, true) ~= nil, true, "Learn's tooltip")
+    local craft = FM.TableTabTipLines("latest")
+    H.eq(craft[#craft]:find("^Vendor materials are priced from the vendors you opened once") ~= nil, true, "Craft's tooltip")
 end)
 
 ---------------------------------------------------------------- the status line and the tab tooltips

@@ -594,6 +594,16 @@ function FM.TipStations(tt, craft)
     end
 end
 
+-- The note of a Craft row whose material has no price (FRV-424): not on the AH, and no vendor of it opened yet (its
+-- price comes from a vendor you open once: Trade Contacts or R.vendorSeen); where QuestieDB names a vendor that sells
+-- it to your faction (FM.QuestieSells), that one exists
+function FM.NoPriceText(key)
+    if FM.QuestieSells and FM.QuestieSells(key) then
+        return "No price for " .. Name(key) .. ": it is not listed on the AH, and a vendor sells it: open one once to read its price."
+    end
+    return "No price for " .. Name(key) .. ": it is not listed on the AH, and no vendor that sells it was opened yet."
+end
+
 -- A Craft row's tooltip under its item (Craft, Learn, and a favorite, watch or item whose best use is one): the
 -- recipe, Learn it, Materials, the crafting stations you lack, Result per craft, Sell, Market
 function FM.TipCraft(tt, row)
@@ -602,7 +612,7 @@ function FM.TipCraft(tt, row)
     FM.TipMaterials(tt, row)
     FM.TipStations(tt, row.craft)
     if row.missing then
-        Note(tt, "No price for " .. Name(row.missing) .. " (not listed, no vendor).", RED)
+        Note(tt, FM.NoPriceText(row.missing), RED)
         return
     end
     FM.TipResult(tt, row)

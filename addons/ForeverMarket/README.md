@@ -540,9 +540,16 @@ be read, before the Legacy system is open for the character). Not yet verified i
 
 Refreshes by itself after every deep scan, nothing to maintain by hand:
 
-* Rows come from the ForeverArtisan AddOns of the logged in character: every recipe of its professions
-  (learned, plus recipes it can learn now from a trainer, a vendor pattern or a pattern on the AH up to the
-  skill cap) and every vendor offer in Trade Contacts.
+* Rows come from the ForeverArtisan AddOns of the logged in character: every recipe of its professions that
+  ForeverMarket reads, Alchemy, Blacksmithing, Cooking, Engineering, First Aid, Leatherworking and Tailoring
+  (`PROFESSIONS` in trade/Sources.lua; Enchanting, smelting and the gathering professions have no crafts here),
+  learned, plus recipes it can learn now from a trainer, a vendor pattern or a pattern on the AH up to the skill cap,
+  and every vendor offer in Trade Contacts. A trainer's and a vendor's recipes and prices are known only after the
+  trainer or vendor was opened once (Trade Contacts, `R.vendorSeen`): Learn's empty text, Learn's and Craft's tab
+  tooltips and the note of a craft whose material has no price (`FM.NoPriceText` in ui/RowTips.lua, 1.117, FRV-424:
+  "No price for Coarse Thread: it is not listed on the AH, and no vendor that sells it was opened yet.", "... and a
+  vendor sells it: open one once to read its price." where QuestieDB names one, `FM.QuestieSells`; until 1.116 "(not
+  listed, no vendor)") say so.
   Recipes that need a higher skill cap (`FM.sources.later`) only go to the Learn tab.
 * Leatherworking specializations (1.39, FRV-110, trade/Sources.lua): a recipe still to learn that needs Dragonscale,
   Elemental or Tribal Leatherworking (`craft.spec`) is gone in every tab (Craft, Learn, Picks, Favorites' best use)
@@ -839,8 +846,30 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   Watchlist, Favorites or Ignored list (how to add its first item); a search that matched nothing ("No match for
   "leather"."); filters that hid every row, named ("Everything here is hidden by your filters: Minimum profit, Is
   profitable.", the filters `BuildRows` saw drop a row, `view.dropped`); on Craft and Learn no recipe known
-  (`FM.RecipesMissing` in trade/Sources.lua: ForeverArtisan's data missing, or none for this character: "open each
-  profession window once"); Farm without Questie ("Farm needs the Questie AddOn: ...", FRV-421); on Picks why its plan has no pick (1.114, FRV-417,
+  (`FM.RecipesMissing` in trade/Sources.lua, its texts `FM.RECIPES_MISSING_TEXT`, 1.117, FRV-420), one of three
+  reasons: "artisan" while none of ForeverArtisan's seven profession modules is loaded ("No recipes: none of
+  ForeverArtisan's profession modules is loaded. Install or enable the ForeverArtisan_<Profession> AddOn of each
+  profession you have ..."; until 1.116 it said ForeverArtisan itself had no data, though it is a required
+  dependency), "none" while ForeverArtisan's entries of this character and its account record name no skill in any of
+  the seven ("this character has none of the professions Forever Marketplace reads (...). Its other professions have
+  no crafts here."), "window" while a profession of the seven has a skill and no recipe read (ForeverArtisan makes the
+  entry at login with an empty recipe list: until 1.116 that case said "Nothing here right now.") or no entry of this
+  character exists yet ("No recipes known on this character yet. Forever Marketplace reads Alchemy, Blacksmithing,
+  Cooking, Engineering, First Aid, Leatherworking and Tailoring: open the window of each one you have once, ..."); on
+  Learn while no trainer was seen (1.117, FRV-424, `FM.VisitsKnown` in trade/Sources.lua: a Trade Contacts trainer
+  with a skill that needs one of the seven professions; Trade Contacts keep class trainers as "trainer" too): "Nothing to learn yet: a trainer's recipes show here after you opened that trainer once, a vendor's
+  patterns after you opened that vendor (ForeverArtisan remembers both), and patterns on the AH after a scan." (with
+  "ForeverArtisan_Contacts remembers both: install or enable it" while that module is not loaded; also under the first
+  scan's text); on Flip what a flip waits for while the data is short (1.117, FRV-419, `FlipEmptyText` in
+  ui/table/Render.lua, the numbers from `FM.FLIP` and `FM.LIMITS.detailHours`): the scans of the last 72 hours with
+  the time they cover (`FM.ScanCover`) and the days of the 8 before today with a scan (`FM.ScanDays` in
+  trade/Calc.lua) against what an AH flip needs (24 records of the item within 72 hours, its buyers from 2 hours of
+  scans) and a Vendor flip (prices on 3 of the 8 days before today, `FLIP.USUAL_MIN_DAYS` / `FLIP.USUAL_DAYS`, the
+  days `UsualPrice` and `FlipSignals`' 8 days' price read, and a vendor you opened once): "Flips wait for more scans.
+  So far: 1 scan in the last 72 hours; no scan on the 8 days before today." with the needs under it ("No AH flip
+  right now, and Vendor flips wait for more days of scans." when only the days are short); with enough data and no
+  vendor seen (`FM.VisitsKnown`: Trade Contacts or `R.vendorSeen`) "No flip right now. Vendor flips need vendors you
+  opened once: ..."; else "Nothing here right now."; Farm without Questie ("Farm needs the Questie AddOn: ...", FRV-421); on Picks why its plan has no pick (1.114, FRV-417,
   FRV-402, `FM.PICKS_COUNT_UI.Empty` in ui/table/PicksRow.lua), the first reason that applies: no recipe read on this
   character (what Craft says, `FM.RECIPES_MISSING_TEXT`), too few scans for sales rates ("Too few scans yet: 2 scans
   over 40 minutes; sales rates need scans over about 2 hours. Picks fill in as more scans come in.", `FM.ScanCover` in
@@ -870,7 +899,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   Not yet verified in game
 * Tab tooltips (1.98, FRV-27, `TabTip` in ui/table/Tabs.lua, on hover): every tab button says what the tab is and how
   its numbers are worked out, the sentences the footer had until 1.97 (Picks' "# = a day's profit, Expected = one
-  listing of all of it", Craft's materials and PPH, Flip's three strategies and the Vendor flips' rules, Farm's pace);
+  listing of all of it", Craft's materials and PPH, Flip's three strategies and the Vendor flips' rules, Farm's pace;
+  since 1.117 Craft's vendor materials priced from the vendors you opened and Learn's recipes after a visit, FRV-424,
+  and Flip's data a flip needs first from `FM.FLIP`, FRV-419);
   Items' (`FM.DatabaseTabTip`) adds the list shown, Auctions' is its own (`FM.AuctionsTabTip`). The footer says only
   the state: the rows shown, what the filters hide, Farm's level and paces, and the Shift hint. A row's tooltip opens
   beside the mouse pointer (`ANCHOR_CURSOR_RIGHT`, 16 px right; the Upgrades rows too), next to where you look and never over the row
