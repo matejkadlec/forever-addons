@@ -41,7 +41,7 @@ GUIDE.tabs = {
         needs = "one scan" },
     -- the lists of Items (FRV-328)
     watch = { text = "Your price watches; right-click any row on any tab > Watch item price... adds one." },
-    favs = { text = "The items you favorized; right-click any row > Favorize this item adds one." },
+    favs = { text = "Your favorite items; right-click any row > Add to Favorites adds one." },
     ignored = { text = "Items hidden from the other tabs and the picks; right-click a row > Stop ignoring this item brings one back." },
 }
 
@@ -152,7 +152,7 @@ GUIDE.clicks = {
         text = "Opens the row's tooltip as a window of its own that stays." },
     { id = "row.menu", section = "rows", where = "A row", keys = "Right-click", hint = "for more options",
         tabs = { "picks", "latest", "flips", "sell", "auctions", "learn", "upgrades", "database", "watch", "favs", "ignored" },
-        text = "Opens the row's menu: watch its price, favorize or ignore it, snipe its materials, its price history and more." },
+        text = "Opens the row's menu: watch its price, add it to Favorites or ignore it, snipe its materials, its price history and more." },
     { id = "farm.waypoint", section = "rows", where = "A Farm row", keys = "Click", tabs = { "farm" },
         text = "A TomTom arrow to the spawns or the dungeon's entrance; without TomTom the place in the chat." },
     { id = "upgrade.buy", section = "rows", where = "An Upgrades row, at the Auction House", keys = "Shift+click",
@@ -213,7 +213,7 @@ GUIDE.commands = {
     { word = "table", alias = "" },
     { word = "on", text = "Turn the marketplace and the sniper on", level = "first" },
     { word = "off", text = "Turn the marketplace and the sniper off (the scans, logs and tooltips go on)", level = "first" },
-    { word = "market", args = "<on|off>", text = "Turn the marketplace on or off: the market table and its plan", level = "first" },
+    { word = "market", args = "<on|off>", text = "Turn the marketplace on or off: its window and its plan", level = "first" },
     { word = "sniper", args = "<on|off>", text = "Turn the sniper on or off: its window and its searches", level = "first" },
     { word = "snipe", text = "Open or close the snipe window (sniping runs while it is open at the AH)", level = "first" },
     { word = "upgrades", text = "Open the marketplace on Upgrades: gear on the AH that beats what you wear (needs Pawn)", level = "more" },
@@ -236,7 +236,7 @@ GUIDE.commands = {
     { word = "auctionator", args = "<on|off>", text = "Feed Auctionator from Forever Marketplace", level = "more" },
     { word = "options", text = "Open the settings panel", level = "first" },
     { word = "config", alias = "options" },
-    { word = "wipe", args = "confirm", text = "Delete all market data of this realm and faction", level = "more" },
+    { word = "wipe", args = "confirm", text = "Delete all data of this realm and faction: the market data, your own logs, the Profit history, your picks and the sniper's list", level = "more" },
     { word = "help", text = "This list, and the help page", level = "first" },
 }
 
@@ -282,10 +282,13 @@ GUIDE.steps = {
 -- sentence read it from here (FM.GuideWordTip, FM.GuideWord): the columns of ui/table/Base.lua and Columns.lua,
 -- Items' Usual and On AH (ui/Database.lua), the Watchlist's On AH (ui/Watch.lua), Undercut and Ahead
 -- (ui/Auctions.lua), the sniper row's "Sold per auction" (ui/SniperPanel.lua), Profit's "Held from the AH"
--- (ui/Performance.lua), the marketplace's status (ui/table/Frame.lua), the deep scan button (ui/AHButton.lua)
+-- (ui/Performance.lua), the marketplace's status (ui/table/Frame.lua), the deep scan button (ui/AHButton.lua).
+-- feed: the sentence while the Battle.net feed's AddOn is installed, text the one without it (FRV-432: a player from
+-- CurseForge has no feed); FM.GuideWordText picks one
 GUIDE.words = {
     { id = "snapshot", word = "Latest snapshot",
-        text = "How old the newest market data is: a deep scan at the Auction House or a Battle.net snapshot from the feed, whichever is newer." },
+        text = "How old the newest market data is: the latest deep scan at the Auction House.",
+        feed = "How old the newest market data is: a deep scan at the Auction House or a Battle.net snapshot from the feed, whichever is newer." },
     { id = "deepScan", word = "Deep scan",
         text = "Reads every auction of the AH at once and saves it for the marketplace, the picks and the item tooltips (and Auctionator's prices when that option is on). The server allows one every 15 minutes. Also /fm scan." },
     { id = "c8", word = "C/8h",
@@ -308,7 +311,8 @@ GUIDE.words = {
         text = "the highest price for the main AH material that still leaves 10% profit (its icon shows which material)." },
     { id = "perAuction", word = "Sold per auction", text = "only stackable items can be sniped." },
     { id = "undercut", word = "Undercut",
-        text = "Yes when someone else lists the item under your price, from the newest full view of the item: a deep scan, the Battle.net feed's snapshot or a search of the item at the AH (the Undercut scan)." },
+        text = "Yes when someone else lists the item under your price, from the newest full view of the item: a deep scan or a search of the item at the AH (the Undercut scan).",
+        feed = "Yes when someone else lists the item under your price, from the newest full view of the item: a deep scan, the Battle.net feed's snapshot or a search of the item at the AH (the Undercut scan)." },
     { id = "ahead", word = "Ahead",
         text = "units of others listed under your price, which buyers take before yours (in brackets their auctions, where the view tells them; \"+\": at least, the view does not hold all of them)." },
     { id = "held", word = "Held from the AH",
@@ -347,6 +351,12 @@ function FM.GuideHint(id, text)
     return entry.keys .. ": " .. text
 end
 
+-- A word's sentence: with the feed while its AddOn is installed (FRV-432), else the one without it
+function FM.GuideWordText(entry)
+    if entry.feed and FM.FeedInstalled and FM.FeedInstalled() then return entry.feed end
+    return entry.text
+end
+
 -- A word's entry by its id, nil for an unknown id
 local wordById
 function FM.GuideWord(id)
@@ -361,5 +371,5 @@ end
 -- tooltip says more
 function FM.GuideWordTip(id, more)
     local entry = FM.GuideWord(id)
-    return entry.word .. ": " .. entry.text .. (more and (" " .. more) or "")
+    return entry.word .. ": " .. FM.GuideWordText(entry) .. (more and (" " .. more) or "")
 end

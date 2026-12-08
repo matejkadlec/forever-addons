@@ -135,11 +135,31 @@ end
 
 ---------------------------------------------------------------- texts
 
--- The two parts' switches (FRV-253), both on by default
+-- The two parts' switches (FRV-253), both on by default. The marketplace's names the feed and Auctionator's prices only
+-- where they are installed (FRV-432), read when the tooltip shows
 local PART_TIPS = {
-    market = "Off: the market table does not open (U, the AH's FM: table button, " .. FM.SLASH_COMMAND .. ") and plans nothing; its options here are greyed. The scans, the feed, your logs, the item tooltips and Auctionator's prices go on, so it finds everything current when you turn it on again.",
-    sniper = "Off: the sniper window does not open (Y, the AH's FM: snipe button, " .. FM.SLASH_COMMAND .. " snipe), nothing goes on the mouse wheel at the AH and the market table's Shift+click does not snipe. Its items and budgets are kept.",
+    market = function()
+        local goOn = { "the scans" }
+        if FM.FeedInstalled() then goOn[#goOn + 1] = "the feed" end
+        goOn[#goOn + 1] = "your logs"
+        goOn[#goOn + 1] = "the item tooltips"
+        if FM.AuctionatorInstalled and FM.AuctionatorInstalled() then goOn[#goOn + 1] = "Auctionator's prices" end
+        local list = table.concat(goOn, ", ", 1, #goOn - 1) .. " and " .. goOn[#goOn]
+        return "Off: the marketplace does not open (U, the AH's FM: table button, " .. FM.SLASH_COMMAND .. ") and plans nothing; its options here are greyed. "
+            .. list:sub(1, 1):upper() .. list:sub(2) .. " go on, so it finds everything current when you turn it on again."
+    end,
+    sniper = "Off: the sniper window does not open (Y, the AH's FM: snipe button, " .. FM.SLASH_COMMAND .. " snipe), nothing goes on the mouse wheel at the AH and the marketplace's Shift+click does not snipe. Its items and budgets are kept.",
 }
+
+-- The setting that writes our prices into Auctionator's price database (FRV-434: on by default, the maintainer's
+-- decision, so the tooltip says what it does and how to stop it; FRV-432: greyed without Auctionator, and why)
+local function AuctionatorTip()
+    local text = "Writes " .. FM.DISPLAY_NAME .. "'s prices into Auctionator's price database: after every "
+        .. FM.IfFeed("deep scan, feed import and search", "deep scan and search") .. " of an item, its lowest price and the units listed, the way Auctionator's own full scan stores them, so Auctionator's tooltip line, selling tab and price history stay current without a full scan of its own. On by default; untick it (or "
+        .. FM.SLASH_COMMAND .. " auctionator off) to stop it."
+    if not FM.AuctionatorInstalled or FM.AuctionatorInstalled() then return text end
+    return FM.AUCTIONATOR_MISSING .. "\n\n" .. text
+end
 
 -- Settings scope (FRV-254): which values the marketplace's filters, the Picks row and this page's plan and row
 -- settings use on the logged-in character
@@ -160,7 +180,7 @@ local INPUT_TIPS = {
     -- Picks: a commodity without sales of yours plans a first batch of at most this share of its C/24h (FRV-71)
     tableFirstPct = "A commodity you have no sales of plans a first batch of at most this share of its C/24h. 1 to 10 (default 2).",
     -- Craft materials: one bought on the AH costs at least its average cheapest price of these hours (FRV-196)
-    tableMatRefHours = "A material bought on the AH costs at least the average of its cheapest price over these hours of scans and feed snapshots, each counted for the time until the next one, so the cheap listings of one scan no longer make a craft look good: they are often bought within minutes. A price that rose counts at what the AH asks now. With fewer than 3 prices in that time it looks further back, up to 24 hours; still fewer: the latest scan alone. Craft, Learn, Picks and the item tooltips follow it; Picks' buy steps still name what the AH asks now, and the sniper keeps its prices. 0: the latest scan alone. 0 to 24 (default 8).",
+    tableMatRefHours = "A material bought on the AH costs at least the average of its cheapest price over these hours of " .. FM.IfFeed("scans and feed snapshots", "scans") .. ", each counted for the time until the next one, so the cheap listings of one scan no longer make a craft look good: they are often bought within minutes. A price that rose counts at what the AH asks now. With fewer than 3 prices in that time it looks further back, up to 24 hours; still fewer: the latest scan alone. Craft, Learn, Picks and the item tooltips follow it; Picks' buy steps still name what the AH asks now, and the sniper keeps its prices. 0: the latest scan alone. 0 to 24 (default 8).",
     -- Craft materials: buying a material you can craft saves its crafting time, so it may cost a little more (FRV-69)
     tableTimePct = "A material you can craft yourself is bought instead when buying it costs at most this many percent more than crafting it, per second of crafting one unit that buying saves (its cast time plus 0.5 s between crafts): at 2, a 3 s craft allows 6%. Craft, Picks and the item tooltips follow it. 0: always the cheaper route. A material whose cast time is not known yet (its recipe not read in the profession window) takes the cheaper route. 0 to 20 (default 2).",
     -- the Watchlist tab (FRV-145, trade/Watch.lua)
@@ -251,7 +271,7 @@ end
 -- a dropdown and a slider grey their own text when disabled
 local function ShowEnabled(d, settings)
     local on = (not d.part or FM.PartEnabled(d.part)) and (not d.part2 or FM.PartEnabled(d.part2))
-        and (not d.parent or settings[d.parent] == true)
+        and (not d.parent or settings[d.parent] == true) and (not d.needs or d.needs())
     local font = on and "GameFontHighlight" or "GameFontDisable"
     for _, control in ipairs(d.controls) do
         if control.SetEnabled then control:SetEnabled(on) end
@@ -312,7 +332,7 @@ local function Refresh()
         for _ in pairs(r.items) do items = items + 1 end
         local last = r.last and r.last.t and (FM.FormatAge(FM.Now() - r.last.t) .. " ago") or "never"
         infoText:SetText(string_format("%s\nVersion %s\nRealm: %s\nItems tracked: %s  ·  Last deep scan: %s", AUTHOR_LINE,
-            FM.GetVersion and FM.GetVersion() or "?", FM.realmKey or "?", FM.FormatCount(items), last))
+            FM.GetVersion and FM.GetVersion() or "?", FM.RealmLabel(), FM.FormatCount(items), last))
     end
 end
 FM.RefreshSettingsPanel = Refresh
@@ -358,6 +378,7 @@ FM.SettingsPageReset = ResetToDefaults
 ---------------------------------------------------------------- tooltips
 
 local function ShowTip(owner, anchor, title, text, note)
+    if type(text) == "function" then text = text() end -- a text that depends on what is installed (FRV-432)
     GameTooltip:SetOwner(owner, anchor or "ANCHOR_RIGHT")
     GameTooltip:AddLine(title)
     if text then GameTooltip:AddLine(text, 1, 1, 1, true) end
@@ -419,8 +440,9 @@ local function Keep(g, settingKey)
 end
 
 -- A checkbox on the group's next row, or (col 2) right of the one before it. def: key (a setting) or part (a part's
--- switch, FRV-253), label, tip; part / part2: greyed while that part is off; parent: indented under that checkbox and
--- greyed while it is off; replan: an input of the picks plan
+-- switch, FRV-253), label, tip (a text, or a function that returns it when it shows); part / part2: greyed while that
+-- part is off; parent: indented under that checkbox and greyed while it is off; needs: greyed while it returns false
+-- (another AddOn the option works with is not there, FRV-432); replan: an input of the picks plan
 local function Check(g, def, col)
     local checkbox = CreateFrame("CheckButton", "ForeverMarketSettings_" .. (def.key or def.part), g.box, "UICheckButtonTemplate")
     checkbox:SetSize(26, 26)
@@ -465,9 +487,9 @@ local function Check(g, def, col)
             if FM.RefreshTable then FM.RefreshTable() end
             Refresh() -- an option that depends on this one follows (FRV-251)
         end)
-        if def.part or def.part2 or def.parent then
+        if def.part or def.part2 or def.parent or def.needs then
             dependents[#dependents + 1] = { controls = { checkbox }, part = def.part, part2 = def.part2,
-                parent = def.parent, checkbox = true }
+                parent = def.parent, needs = def.needs, checkbox = true }
         end
         Keep(g, def.key)
     end
@@ -862,12 +884,12 @@ function BUILD.General(tab)
 
     g = Group(tab, "Integration and display")
     -- the labels of FRV-251; the old ones are the tooltips
-    Check(g, { key = "feedAuctionator", label = "Feed Auctionator from Forever Marketplace",
-        tip = "Keeps Auctionator's prices fed from our data (deep scans, feed imports, searches), so Auctionator needs no full scan of its own." })
+    Check(g, { key = "feedAuctionator", label = "Feed Auctionator from Forever Marketplace", tip = AuctionatorTip,
+        needs = FM.AuctionatorInstalled })
     Check(g, { key = "tooltip", label = "Show auction house pricing on item tooltips",
         tip = "The AH price, your cost and the sell prices on item tooltips." })
     Check(g, { key = "chatSummary", label = "Chat line after each saved scan",
-        tip = "One chat line after each deep scan or feed import is saved: how many items, what changed." })
+        tip = "One chat line after each " .. FM.IfFeed("deep scan or feed import", "deep scan") .. " is saved: how many items, what changed." })
     EndGroup(g)
 
     g = Group(tab, "Windows")
@@ -996,7 +1018,7 @@ function BUILD.Watchlist(tab)
     -- how a met watch says so (FRV-147): the chat line of FRV-145, the text on the screen, the sound with its list and
     -- play button, the taskbar flash; each applies at once
     Check(g, { key = "watchChat", part = "market", label = "Chat line when a watch is met",
-        tip = "One chat line when a check (a deep scan, a feed import, a search of the item) finds price watches met: the items, their prices (a click opens the history), their conditions and where the prices come from. Off: no line, Items > Watchlist still shows them met (default on)." })
+        tip = "One chat line when a check (" .. FM.IfFeed("a deep scan, a feed import, a search of the item", "a deep scan or a search of the item") .. ") finds price watches met: the items, their prices (a click opens the history), their conditions and where the prices come from. Off: no line, Items > Watchlist still shows them met (default on)." })
     Check(g, { key = "watchText", part = "market", label = "Text on the screen",
         tip = "The chat line's summary in a box in the middle of the screen for about 6 seconds, under Camp Features' alerts; it takes no clicks (default on)." }, 2)
     local soundY = g.y

@@ -479,7 +479,7 @@ H.test("menu: a Craft row in groups: Add item to Picks (green) and Snipe materia
     local row = FM.trade.crafts[3]
     local labels, entry, items = MenuOf(FM, env, row)
     H.eq(table.concat(labels, " | "), "title " .. FM.GetName("203") .. " | Add item to Picks... | Snipe materials... | Watch item price... | --- | "
-        .. "Favorize this item | Ignore this item | --- | Track Drac Roughcut | Show price history", "the groups")
+        .. "Add to Favorites | Ignore this item | --- | Track Drac Roughcut | Show price history", "the groups")
     H.eq(Has(items[2].label, FM.COLOR.GREEN), true, "Add item to Picks... is green")
     H.eq(Has(entry["Track Drac Roughcut"].label, FM.COLOR.BLUE .. "Drac Roughcut"), true, "the NPC's name light blue")
     H.eq(Has(TooltipOf(env, entry["Track Drac Roughcut"]), "Teaches the recipe"), true, "its tooltip: it teaches the recipe")
@@ -518,7 +518,7 @@ H.test("menu: a pick has Freeze plan, Add plan to sniper, Reset amount and Show 
     local pick = FM.trade.picks[1]
     local labels, entry, items = MenuOf(FM, env, pick)
     H.eq(table.concat(labels, " | "), "title " .. FM.GetName(pick.key) .. " | Freeze plan | Add plan to sniper | Watch item price... | --- | "
-        .. "Favorize this item | Ignore this item | --- | Reset amount | Show price history", "the groups")
+        .. "Add to Favorites | Ignore this item | --- | Reset amount | Show price history", "the groups")
     -- FRV-405: exactly "Add plan to sniper", white (no color code) and clickable
     H.same({ items[3].label, entry["Add plan to sniper"].enabled }, { "Add plan to sniper", true }, "white, enabled")
     H.eq(entry["Add item to Picks..."], nil, "no Add item to Picks on Picks")
@@ -536,7 +536,7 @@ H.test("menu: a pick has Freeze plan, Add plan to sniper, Reset amount and Show 
     FM.TableSelectTab("database")
     FM.WatchOpen = nil
     labels = MenuOf(FM, env, { key = "999" })
-    H.eq(table.concat(labels, " | "), "title " .. FM.GetName("999") .. " | Favorize this item | Ignore this item | --- | Show price history",
+    H.eq(table.concat(labels, " | "), "title " .. FM.GetName("999") .. " | Add to Favorites | Ignore this item | --- | Show price history",
         "no empty group's divider")
 end)
 

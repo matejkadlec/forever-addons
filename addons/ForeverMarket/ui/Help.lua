@@ -191,7 +191,7 @@ function BUILD.commands(lines)
 end
 
 function BUILD.words(lines)
-    for _, entry in ipairs(FM.GUIDE.words) do Line(lines, entry.word, Sentence(entry.text)) end
+    for _, entry in ipairs(FM.GUIDE.words) do Line(lines, entry.word, Sentence(FM.GuideWordText(entry))) end
 end
 
 -- A section's lines as plain data (see Head, Line, Note); an unknown section has none

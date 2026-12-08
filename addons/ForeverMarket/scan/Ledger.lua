@@ -1077,7 +1077,7 @@ function FM.RepairMailLog(r)
     r.mailRepaired = result
     if dropped > 0 and C_Timer and FM.Print then
         C_Timer.After(6, function()
-            FM.Print(string.format("AH mail log repaired (FRV-106): %d mails that were logged twice removed, %s of sales the Profit tab had counted twice.",
+            FM.Print(string.format("AH mail log repaired: %d mails that were logged twice removed, %s of sales the Profit tab had counted twice.",
                 dropped, FM.FormatMoney(sales)))
         end)
     end

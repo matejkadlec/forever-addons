@@ -279,12 +279,13 @@ H.test("guide: every /fm word has its handler and its entry, on and off after th
 end)
 
 -- The help list before FRV-448 (FM.HELP_LINES, FRV-255), written out: the source keeps every line as it was, help's
--- with the help page since FRV-449
+-- with the help page since FRV-449, market's ("the marketplace" for "the market table") and wipe's (it deletes your own
+-- logs too) since FRV-427
 local HELP_BEFORE = {
     { "", "Open or close the marketplace" },
     { "on", "Turn the marketplace and the sniper on" },
     { "off", "Turn the marketplace and the sniper off (the scans, logs and tooltips go on)" },
-    { "market <on|off>", "Turn the marketplace on or off: the market table and its plan" },
+    { "market <on|off>", "Turn the marketplace on or off: its window and its plan" },
     { "sniper <on|off>", "Turn the sniper on or off: its window and its searches" },
     { "snipe", "Open or close the snipe window (sniping runs while it is open at the AH)" },
     { "upgrades", "Open the marketplace on Upgrades: gear on the AH that beats what you wear (needs Pawn)" },
@@ -304,7 +305,7 @@ local HELP_BEFORE = {
     { "rescan <on|off>", "Deep scan again every 15 min while the AH is open" },
     { "auctionator <on|off>", "Feed Auctionator from Forever Marketplace" },
     { "options", "Open the settings panel" },
-    { "wipe confirm", "Delete all market data of this realm and faction" },
+    { "wipe confirm", "Delete all data of this realm and faction: the market data, your own logs, the Profit history, your picks and the sniper's list" },
     { "help", "This list, and the help page" },
 }
 
@@ -322,9 +323,14 @@ H.test("guide: /fm help lists the same 25 lines as before, built from the entrie
     slash("options")
     H.same({ opened, settings }, { 2, 2 }, "the bare command and table, options and config")
     local printed = #env.printed
-    slash("nosuchword")
-    H.eq(env.printed[printed + 1]:find("Available commands", 1, true) ~= nil, true, "an unknown word: the help, as before")
+    slash("help")
+    H.eq(env.printed[printed + 1]:find("Available commands", 1, true) ~= nil, true, "help: the list")
     H.eq(#env.printed - printed, 26, "the heading and its 25 lines")
+    -- an unknown word: the error of addons/AGENTS.md since FRV-427 (the help until then)
+    printed = #env.printed
+    slash("nosuchword")
+    H.eq(#env.printed - printed, 1, "an unknown word: one line")
+    H.eq(env.printed[printed + 1]:find("Failed to find subcommand 'nosuchword'", 1, true) ~= nil, true, "the error")
 end)
 
 H.test("guide: every click has an id, where, keys, text and a section; a tab with rows has its plain click", function()

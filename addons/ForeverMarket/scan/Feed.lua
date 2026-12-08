@@ -25,6 +25,7 @@ local pairs = pairs
 local type = type
 
 local FEED_ADDON = "ForeverMarket_Feed"
+FM.FEED_ADDON = FEED_ADDON -- what FM.FeedInstalled (core/Core.lua) asks the client for
 local FEED_VERSION = 1
 local PER_FRAME = 400 -- records looked at per frame
 
@@ -36,12 +37,12 @@ end
 local function LoadFeed()
     local addons = C_AddOns
     if not (addons and addons.LoadAddOn) then return nil end
-    if addons.DoesAddOnExist and not addons.DoesAddOnExist(FEED_ADDON) then return nil end
+    if addons.DoesAddOnExist and not FM.FeedInstalled() then return nil end
     local ok, loaded, reason = pcall(addons.LoadAddOn, FEED_ADDON)
     local data = _G.ForeverMarketFeedData
     _G.ForeverMarketFeedData = nil
     if not data and ok and not loaded and reason and reason ~= "MISSING" then
-        FM.PrintError(string.format("load the Battle.net feed ('Forever Marketplace [Data Feed]' in the AddOn list: %s)", tostring(reason)))
+        FM.PrintError(string.format("Failed to load the Battle.net feed ('Forever Marketplace [Data Feed]' in the AddOn list: %s)", tostring(reason)))
     end
     return type(data) == "table" and data or nil
 end

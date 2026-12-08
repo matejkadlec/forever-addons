@@ -263,7 +263,7 @@ H.test("empty states: a search, the filters by name, recipes missing, the Picks 
     -- the lists of Items: how to add the first item
     H.eq(FM.TableEmptyText("watch"), "No items on your Watchlist yet: right-click a row in any tab > Watch item price..., or /fm watch <item>.",
         "an empty Watchlist")
-    H.eq(FM.TableEmptyText("favs"), "No items in your Favorites yet: right-click a row in any tab > Favorize this item.",
+    H.eq(FM.TableEmptyText("favs"), "No items in your Favorites yet: right-click a row in any tab > Add to Favorites.",
         "no Favorites")
     H.eq(FM.TableEmptyText("ignored"), "No items on your Ignored list yet: right-click a row in any tab > Ignore this item.",
         "nothing ignored")
@@ -293,7 +293,7 @@ H.test("empty states: before the first snapshot every tab says what to do, at th
     H.eq(FM.TableEmptyText("learn"), AWAY .. "\n\n" .. FM.RECIPES_MISSING_TEXT.artisan, "Learn: and its recipes")
     H.eq(FM.TableEmptyText("watch"), AWAY .. "\n\nNo items on your Watchlist yet: right-click a row in any tab > Watch item price..., or /fm watch <item>.",
         "the Watchlist: and how to add its first item")
-    H.eq(FM.TableEmptyText("favs"), AWAY .. "\n\nNo items in your Favorites yet: right-click a row in any tab > Favorize this item.",
+    H.eq(FM.TableEmptyText("favs"), AWAY .. "\n\nNo items in your Favorites yet: right-click a row in any tab > Add to Favorites.",
         "Favorites")
     H.eq(FM.TableEmptyText("ignored"), AWAY .. "\n\nNo items on your Ignored list yet: right-click a row in any tab > Ignore this item.",
         "Ignored")

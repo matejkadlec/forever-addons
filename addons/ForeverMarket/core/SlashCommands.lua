@@ -68,9 +68,10 @@ local function Status()
             if kind == "r" then deep24 = deep24 + 1 else browse24 = browse24 + 1 end
         end
     end
-    FM.Print("Realm:", FM.realmKey)
+    FM.Print("Realm:", FM.RealmLabel())
     FM.Print("Items tracked:", FM.FormatCount(items) .. " (" .. FM.FormatCount(deep) .. " with full depth)")
-    FM.Print("Scans in the last 24h:", deep24 .. " deep, " .. browse24 .. " Auctionator")
+    -- Auctionator's scans only where there are any (FRV-427: a player may not have Auctionator)
+    FM.Print("Scans in the last 24h:", deep24 .. " deep" .. (browse24 > 0 and (", " .. browse24 .. " Auctionator") or ""))
     FM.Print("Last deep scan:", r.last and r.last.t and (FM.FormatAge(now - r.last.t) .. " ago") or "never")
     -- the gear variants of the latest snapshot (FRV-200): its listings of others and the gear items they belong to
     local gearText = "none yet"
@@ -137,7 +138,7 @@ local function ListCharacters()
         FM.Print("No characters known on this realm and faction yet.")
         return
     end
-    FM.Print("Your characters on " .. tostring(FM.realmKey) .. ":")
+    FM.Print("Your characters on " .. FM.RealmLabel() .. ":")
     for _, c in ipairs(list) do
         local gold = c.gold and FM.FormatMoney(c.gold) or "?"
         local seen = c.current and "logged in" or ("seen " .. FM.ReadingAge(c.seen))
@@ -170,7 +171,10 @@ local function Forget(rest)
     FM.Print("Forgot", key .. " (its saved bags, bank, mailbox, auctions and gold; its logs stay)")
 end
 
--- /fm wipe confirm: deletes the market data of this realm and faction
+-- What /fm wipe confirm deletes besides the market data, and what it keeps (FRV-427): its help line says it short
+local WIPE_TEXT = "This deletes all data of this realm and faction: the market data and your own logs (posts, sales, purchases, crafts, gold), the Profit history, the cost of what you hold, your characters' saved bags, bank and mailbox, your set and frozen picks and the sniper's list. Your characters, settings, price watches and Legacy perks stay."
+
+-- /fm wipe confirm: deletes the market data of this realm and faction, and your logs there
 local function Wipe(arg)
     if arg == "confirm" then
         -- which characters are this realm's (charInfo, no market data) stays: with GetRealmName() empty the realm
@@ -187,9 +191,9 @@ local function Wipe(arg)
         FM.R()
         FM.ResetSignatures()
         FM.dataVersion = FM.dataVersion + 1
-        FM.Print("All market data of " .. key .. " deleted.")
+        FM.Print("All data of " .. FM.RealmLabel(key) .. " deleted.")
     else
-        FM.PrintError("This deletes all market data of this realm. Type " .. CMD .. " wipe confirm")
+        FM.PrintError(WIPE_TEXT .. " Type " .. CMD .. " wipe confirm to do it.")
     end
 end
 
@@ -252,9 +256,16 @@ local SUBCOMMANDS = {
     item = { handler = function(_, _, rest) ItemSummary(rest) end },
     held = { handler = function() FM.PrintHeld() end },
     tooltip = { handler = function(_, arg) Toggle("tooltip", arg, "Auction house pricing on item tooltips") end },
-    autoscan = { handler = function(_, arg) Toggle("autoDeepScan", arg, "Auto deep scan") end },
+    autoscan = { handler = function(_, arg) Toggle("autoDeepScan", arg, "Deep scan when the AH opens") end },
     rescan = { handler = function(_, arg) Toggle("rescanWhileOpen", arg, "Deep scan every 15 min while the AH is open") end },
-    auctionator = { handler = function(_, arg) Toggle("feedAuctionator", arg, "Feed Auctionator from Forever Marketplace") end },
+    -- the setting is saved also without Auctionator (it applies once Auctionator is there), and the line says why
+    -- nothing is fed until then (FRV-432)
+    auctionator = { handler = function(_, arg)
+        Toggle("feedAuctionator", arg, "Feed Auctionator from Forever Marketplace")
+        if FM.AuctionatorInstalled and not FM.AuctionatorInstalled() then
+            FM.Print(FM.AUCTIONATOR_MISSING, "Nothing is fed until it is.")
+        end
+    end },
     options = { handler = OpenSettings },
     config = { handler = OpenSettings },
     wipe = { handler = function(_, arg) Wipe(arg) end },
@@ -266,7 +277,7 @@ local SUBCOMMANDS = {
 }
 FM.SLASH_SUBCOMMANDS = SUBCOMMANDS -- for the tests: every word has its entry in FM.GUIDE.commands
 
--- A word /fm does not know prints the help, as it always did
+-- A word /fm does not know: the error of addons/AGENTS.md, Slash Command Rules (FRV-427; until 1.122 the help)
 local function HandleSlash(msg)
     msg = msg or ""
     local command, rest = msg:match("^%s*(%S*)%s*(.-)%s*$")
@@ -275,7 +286,7 @@ local function HandleSlash(msg)
     if subcommand then
         subcommand.handler(command, string_lower(rest or ""), rest)
     else
-        PrintHelp()
+        FM.PrintError("Failed to find subcommand '" .. command .. "'. Use " .. CMD .. " help to see available commands")
     end
 end
 

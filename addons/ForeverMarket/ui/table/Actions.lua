@@ -66,7 +66,7 @@ local function SearchFavorites()
     end
     table_sort(keys)
     if FM.ahOpen and not keys[1] then
-        FM.Print("No favorites yet: right-click a row in any tab > Favorize this item.")
+        FM.Print("No favorites yet: right-click a row in any tab > Add to Favorites.")
         return
     end
     local n = SearchKeys(keys)
@@ -120,7 +120,7 @@ end
 --     that label in white, FRV-405, greyed with a tooltip that says why when the click would add nothing: the sniper is
 --     off, nothing is left to buy, it is sold per auction, the plan buys nothing at the AH, or it is in the sniper
 --     already). Then "Snipe at <price>" for an item with a Drops to watch (FRV-149) and the price watch (FRV-145)
---   * Favorize or Unfavorize, Ignore or Stop ignoring
+--   * Add to Favorites or Remove from Favorites, Ignore or Stop ignoring
 --   * Track <NPC> (the NPC's name in light blue, its tooltip whether it teaches the recipe or sells the item; only where
 --     there is one, disabled without TomTom; a recipe only on the AH says so instead), on Picks Edit pick... (a pick you
 --     added), Remove from Picks (a pick whose amount you set, FRV-188), Hide this pick (a flip, FRV-193) and Reset amount
@@ -241,7 +241,7 @@ local function ShowRowMenu(button, row)
         end
         Group()
         local favorite = FM.IsFavorite(key)
-        Add(favorite and "Unfavorize this item" or "Favorize this item", function()
+        Add(favorite and "Remove from Favorites" or "Add to Favorites", function()
             FM.SetFavorite(key, not favorite)
             FM.Print(Name(key) .. (favorite and " removed from the favorites." or " added to the favorites."))
             FM.RefreshTable()

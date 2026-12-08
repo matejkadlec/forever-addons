@@ -1427,8 +1427,11 @@ function FM.PrintHeld()
     end)
     local sum = 0
     for _, item in ipairs(items) do sum = sum + item.value end
-    print(string.format("  %sitems at what they cost you %s%s%s, the largest of %d:|r", FM.COLOR.YELLOW, FM.COLOR.ORANGE, Money(sum),
-        FM.COLOR.YELLOW, #items))
+    -- the items' line only with items to list (FRV-427: "the largest of 0:" said nothing)
+    if #items > 0 then
+        print(string.format("  %sitems at what they cost you %s%s%s, the largest of %d:|r", FM.COLOR.YELLOW, FM.COLOR.ORANGE,
+            Money(sum), FM.COLOR.YELLOW, #items))
+    end
     for i = 1, math_min(HELD_LOG_ITEMS, #items) do
         local item = items[i]
         print(string.format("  %s%d. %s%s%s x%d at %s = %s%s%s (%s)%s|r", FM.COLOR.YELLOW, i, FM.COLOR.ORANGE, FM.GetName(item.key),

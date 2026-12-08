@@ -91,7 +91,18 @@ H.test("realm: /fm wipe confirm keeps the realm's key when the realm name is emp
     H.eq(FM.R().items["2318"], nil, "its market data is gone")
     H.same(FM.R().posts, {}, "its logs too")
     H.eq(FM.R().charInfo.Tester.guid, GUID, "its characters stay")
-    H.eq(env.printed[#env.printed]:find("All market data of Old Realm-Alliance deleted.", 1, true) ~= nil, true, "the chat names it")
+    H.eq(env.printed[#env.printed]:find("All data of Old Realm-Alliance deleted.", 1, true) ~= nil, true, "the chat names it")
+end)
+
+-- FRV-427: the texts name a realm by its key while it has a name, "this realm (Alliance)" while the key holds only the
+-- server's number or nothing yet; the key itself stays
+H.test("realm: the texts say this realm where the key has no realm name", function()
+    local FM = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua" })
+    H.eq(FM.RealmLabel("Old Realm-Alliance"), "Old Realm-Alliance", "a named realm: its key")
+    H.eq(FM.RealmLabel("Server 6842-Alliance"), "this realm (Alliance)", "only the server's number")
+    H.eq(FM.RealmLabel("?-Horde"), "this realm (Horde)", "not known yet")
+    H.eq(FM.RealmLabel("Server 6842 East-Horde"), "Server 6842 East-Horde", "a realm whose name only starts so")
+    H.eq(FM.RealmLabel(nil), "?", "no key")
 end)
 
 H.test("realm: without a GUID yet, the only saved realm of the faction, else nothing is kept for the session", function()

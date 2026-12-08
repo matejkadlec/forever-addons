@@ -1,14 +1,26 @@
 local _, FM = ...
 
--- Auctionator integration: listens to Auctionator's own event bus.
---   * incremental (browse) full scan finished -> light "b" records, then our deep scan may run
---   * replicate full scan finished             -> Auctionator already loaded every auction with its
---                                                 link and time left, saved as a deep snapshot
--- Nothing in Auctionator is changed; if Auctionator is missing or its internals change, this
--- module just stays silent.
+-- Auctionator integration (an optional dependency), both ways:
+--   * it listens to Auctionator's own event bus:
+--       incremental (browse) full scan finished -> light "b" records, then our deep scan may run
+--       replicate full scan finished             -> Auctionator already loaded every auction with its
+--                                                   link and time left, saved as a deep snapshot
+--   * it writes prices into Auctionator's price database (Auctionator.Database:SetPrice, below): after
+--     every deep scan, feed import and item search of ours, the lowest unit price and the quantity of
+--     each item, the way Auctionator's own full scan stores them. On by default ("Feed Auctionator from
+--     Forever Marketplace", feedAuctionator; the maintainer's decision on FRV-434, which the setting's
+--     tooltip and the READMEs tell the player), off with that setting or /fm auctionator off
+-- If Auctionator is missing or its internals change, this module just stays silent.
 
 local type = type
 local tostring = tostring
+
+-- Whether Auctionator is loaded (## OptionalDeps: it loads before ForeverMarket). Without it the setting that feeds
+-- its prices is greyed and says why, and /fm auctionator says the same (FRV-432)
+FM.AUCTIONATOR_MISSING = "Auctionator is not installed."
+function FM.AuctionatorInstalled()
+    return type(_G.Auctionator) == "table"
+end
 
 FM.aucScanRunning = false
 FM.aucReplicateRunning = false
