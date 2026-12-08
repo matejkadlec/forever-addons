@@ -79,6 +79,20 @@ local function MinSec(seconds)
     return string_format("%d:%02d", math_floor(seconds / 60), math_floor(seconds % 60))
 end
 
+-- The time until the next deep scan may start, "12:40" as FM.DeepScanRefusal words it (the server's 15 minutes, or a
+-- retry's wait while the AH is open); nil when one may start now. The marketplace's text before the first snapshot
+-- names it (FRV-415)
+function FM.DeepScanNextIn()
+    local left = FM.DeepScanCooldown()
+    return left > 0 and MinSec(left) or nil
+end
+
+-- Whether a snapshot is saved for this realm and faction (r.last, what the marketplace computes from)
+local function HasSnapshot()
+    local last = FM.R().last
+    return type(last) == "table" and last.t ~= nil and type(last.fp) == "table"
+end
+
 local function SetState(state, progress)
     FM.deep.state = state
     FM.deep.progress = progress or 0
@@ -157,6 +171,18 @@ local function Abort(reason, out)
     if reason then FM.PrintError("Deep scan stopped: " .. reason) end
 end
 FM.AbortDeepScan = Abort
+
+-- Why a deep scan of ours stopped when the AH closed (FRV-416): with when the server allows the next one while its 15
+-- minutes run (they started with its first answer), and before the first snapshot that nothing was saved
+local function ClosedReason()
+    local text = "the Auction House was closed."
+    local window = WindowLeft()
+    if window > 0 then text = text .. " The server allows the next one in " .. MinSec(window) .. "." end
+    if not HasSnapshot() then
+        text = text .. " Nothing was saved yet: the marketplace stays empty until the next deep scan."
+    end
+    return text
+end
 
 -- The server answered: its 15 minutes started with the request
 local function StartWindow()
@@ -452,7 +478,7 @@ local function Walk(cut)
     local function step()
         if deep.snap ~= snap then return end
         if not FM.ahOpen then
-            Abort(not foreign and "the Auction House was closed" or nil, "closed")
+            Abort(not foreign and ClosedReason() or nil, "closed")
             return
         end
         local stop = math_min(total, index + WALK_PER_FRAME)
@@ -534,7 +560,7 @@ local function WaitTick()
         return
     end
     if not FM.ahOpen then
-        Abort(deep.source ~= "rep" and "the Auction House was closed" or nil, "closed")
+        Abort(deep.source ~= "rep" and ClosedReason() or nil, "closed")
         return
     end
     local now = GetTime()
@@ -685,7 +711,14 @@ local function Send()
         if geterrorhandler then geterrorhandler()(err) end
         return
     end
-    if deep.manual or FM.GetSettings().chatSummary then
+    local settings = FM.GetSettings()
+    if not (deep.manual or settings.chatSummary) then return end
+    if deep.how == "auto" and not HasSnapshot() then
+        -- the first automatic scan of this realm and faction (FRV-416): that it runs by itself, and where to change it
+        FM.Print(string_format("Deep scan started by itself: %s reads the whole Auction House when you open it%s. It takes a few seconds, keep the Auction House open until it is saved. Change it in",
+            FM.DISPLAY_NAME, settings.rescanWhileOpen and " and again every 15 minutes while it stays open"
+            or " (the server allows one every 15 minutes)"), FM.SLASH_COMMAND .. " options")
+    else
         FM.Print("Deep scan started, it takes a few seconds.")
     end
 end
@@ -756,39 +789,42 @@ RetryDue = function(token)
 end
 
 -- Why a deep scan cannot start now, nil when it can: /fm scan prints it, the "FM: scan" button (FRV-84) is
--- disabled and says it in its tooltip
+-- disabled and says it in its tooltip. The second value is its kind (FRV-415: the marketplace's text before the first
+-- snapshot): "unsupported", "closed" (the AH), "queued", "running", "auctionator", "retry", "window" (the 15 minutes)
 function FM.DeepScanRefusal()
-    if not FM.DeepScanSupported() then return "Deep scan is not supported by this client." end
-    if not FM.ahOpen then return "Open the Auction House first." end
+    if not FM.DeepScanSupported() then return "Deep scan is not supported by this client.", "unsupported" end
+    if not FM.ahOpen then return "Open the Auction House first.", "closed" end
     local deep = FM.deep
     local state = deep.state
     local other = deep.source == "rep"
     if state == "queued" then
-        return "A deep scan waits for the Auction House to be free: " .. (deep.busy or "a moment") .. "."
+        return "A deep scan waits for the Auction House to be free: " .. (deep.busy or "a moment") .. ".", "queued"
     end
     if state == "waiting" then
-        if other then return "Another AddOn asked for the full list, " .. FM.DISPLAY_NAME .. " reads it too." end
-        return "A deep scan is already running: waiting for the server's list."
+        if other then return "Another AddOn asked for the full list, " .. FM.DISPLAY_NAME .. " reads it too.", "running" end
+        return "A deep scan is already running: waiting for the server's list.", "running"
     end
     if state == "walking" then
         return string_format("%s: reading the list, %d%%.", other and "Another AddOn's full scan is being saved"
-            or "A deep scan is already running", math_floor((deep.progress or 0) * 100))
+            or "A deep scan is already running", math_floor((deep.progress or 0) * 100)), "running"
     end
-    if state ~= "idle" then return "A deep scan is already running: saving it." end
-    if FM.aucReplicateRunning then return "Auctionator is running its own full scan, " .. FM.DISPLAY_NAME .. " saves that one." end
+    if state ~= "idle" then return "A deep scan is already running: saving it.", "running" end
+    if FM.aucReplicateRunning then
+        return "Auctionator is running its own full scan, " .. FM.DISPLAY_NAME .. " saves that one.", "auctionator"
+    end
     local window, retry = WindowLeft(), RetryLeft()
     if retry > 0 and retry >= window then
         return string_format("No answer from the Auction House: the deep scan tries again in %s (try %d of %d).",
-            MinSec(retry), (deep.retries or 0) + 1, MAX_RETRIES + 1)
+            MinSec(retry), (deep.retries or 0) + 1, MAX_RETRIES + 1), "retry"
     end
     if window > 0 then
         local by = FM.R().lastReplicateBy
         if by == "rep" then
-            return "Another AddOn's full scan used the server's 15 minutes, next deep scan in " .. MinSec(window) .. "."
+            return "Another AddOn's full scan used the server's 15 minutes, next deep scan in " .. MinSec(window) .. ".", "window"
         elseif by == "aucr" then
-            return "Auctionator's full scan used the server's 15 minutes, next deep scan in " .. MinSec(window) .. "."
+            return "Auctionator's full scan used the server's 15 minutes, next deep scan in " .. MinSec(window) .. ".", "window"
         end
-        return "The server allows a deep scan every 15 minutes, next one in " .. MinSec(window) .. "."
+        return "The server allows a deep scan every 15 minutes, next one in " .. MinSec(window) .. ".", "window"
     end
     return nil
 end
@@ -852,7 +888,7 @@ FM.On("AUCTION_HOUSE_CLOSED", function()
         -- the walk is complete and only its unread gear links are read again (FRV-215): that ends, the scan is saved
         deep.rereadEnd()
     elseif state == "waiting" or state == "walking" then
-        Abort(deep.source ~= "rep" and "the Auction House was closed" or nil, "closed")
+        Abort(deep.source ~= "rep" and ClosedReason() or nil, "closed")
     end
     -- a retry series ends with the visit
     deep.retries, deep.retryAt, deep.lastNoAnswer = 0, nil, nil

@@ -63,7 +63,7 @@ Paths are relative to `addons/ForeverMarket/` unless they start with `tests/` or
 | Column headers | A click sorts, a second click flips, Shift+click adds a sort level; each header's tooltip says what the column is and how it is worked out |
 | List | Rows with a hover tooltip that ends in the row's click hints; the mouse wheel scrolls it |
 | Busy overlay | After 0.2 s of computing the header and rows are dimmed under a progress bar ("Computing... NN%"); the filter row and the tabs stay usable (FRV-406) |
-| Footer | Before any scan: "No deep scan yet: open the Auction House and click "FM: scan"."; else "1-22 of 310", the tab's notes and the Shift hint ("hold Shift over inputs, dropdowns and checkboxes for their tips") |
+| Footer | Before any scan: "No deep scan yet: open the Auction House and click "FM: scan"." (since 1.115, FRV-415: the first scan's state in short, "No deep scan yet: it starts by itself when you open the Auction House."); else "1-22 of 310", the tab's notes and the Shift hint ("hold Shift over inputs, dropdowns and checkboxes for their tips") |
 | Tab strip | Blizzard's tabs below the bottom edge, in four colored groups; a hover shows what the tab is and how its numbers are worked out |
 
 **The Shift rule** (`FM.TableTip`, `ui/Filters.lua:243`): rows, headers, tabs, buttons and the summary line show their tooltip on hover; inputs, dropdowns and checkboxes show theirs only while Shift is held, and nothing shows while a box of the window has the keyboard focus. The setting "Input tooltips only while Shift is held" (on) switches it off. The sniper window, the settings page and the Auction House buttons always show on hover.
@@ -133,7 +133,7 @@ The deep scan, as a new player meets it (`scan/DeepScan.lua`):
 
 - **It starts by itself** about 4 s after the Auction House opens ("Deep scan when the AH opens", on by default), and again every 15 minutes while the Auction House stays open ("Repeat every 15 min while it stays open", on by default). The server allows one full scan per 15 minutes, and Auctionator's or another AddOn's full scan uses the same 15 minutes
 - **What he sees:** one chat line "Deep scan started, it takes a few seconds." and, when it is saved, "Deep scan saved: N auctions, M items." There is no progress bar: the only progress is in the `FM: scan` tooltip ("A deep scan is already running: reading the list, 40%.")
-- **Closing the Auction House while it reads** stops it ("Deep scan stopped: the Auction House was closed") and the 15 minutes run all the same; FRV-416 adds the wait to that line
+- **Closing the Auction House while it reads** stops it ("Deep scan stopped: the Auction House was closed") and the 15 minutes run all the same; FRV-416 adds the wait to that line (1.115, with "Nothing was saved yet" before the first snapshot, and a fuller start line for the first automatic scan)
 - **After it:** the price watches are checked and the marketplace's tables are worked out again; `FM: scan` stays disabled for 15 minutes with the time left in its tooltip
 - **With Auctionator:** a row click at the Auction House searches in Auctionator's Shopping tab instead of Blizzard's Buy list (`ui/AHButton.lua:48-118`), and Auctionator's price database is written after each scan ("Feed Auctionator from Forever Marketplace", on by default; FRV-434 says so to the player). Without it nothing is printed and nothing is missing
 

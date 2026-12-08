@@ -135,6 +135,14 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
   come: a call is only noted and an update then is the list read already. Auctionator's own full scan keeps its
   integration (scan/Auctionator.lua, `aucr`). Seen in the maintainer's AddOns on 2026-11-23: only Auctionator calls
   `ReplicateItems` (its replicate scan switched off), ForeverArtisan_Core only listens to the list
+* **What the chat says** (1.115, FRV-416): "Deep scan started, it takes a few seconds." when one starts (with "Chat
+  line after each saved scan" on, or one you started); the first automatic scan of a realm and faction without a
+  saved snapshot says more: that Forever Marketplace reads the whole Auction House when you open it and again every 15
+  minutes while it stays open, that it takes a few seconds with the AH open, and where to change it (`/fm options`).
+  Closing the AH while a scan of ours waits for its list or reads it: "Deep scan stopped: the Auction House was
+  closed. The server allows the next one in 14:40." (its 15 minutes started with the server's first answer; the time
+  `FM.DeepScanRefusal` gives), and before the first snapshot also "Nothing was saved yet: the marketplace stays empty
+  until the next deep scan."
 * **`/fm scanlog [n]`** prints the last n attempts (10 without n) and what the deep scan does right now: when, whose
   (automatic, manual, retry, another AddOn's, Auctionator's, a list nobody asked for, a late answer), the try, the
   outcome, how long it was queued and why, the throttle at the request, the requests of the 10 s before it, the
@@ -767,7 +775,19 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   its number (`ReleaseRow`, the view's element resetter), as when its row showed another pick until 1.97. Not yet
   verified in game
 * Why a tab is empty (1.98, FRV-27, `EmptyText` in ui/table/Render.lua, `FM.TableEmptyText`): one place for every
-  tab, in this order: Picks with every kind excluded; Upgrades' own reasons (Pawn, its scale, gear data, scoring);
+  tab. Before the first snapshot (1.115, FRV-415: `FM.trade.empty`) every tab but Upgrades, Auctions, Sell (what you
+  hold needs none) and an Items tab with prices from another source says what to do ("Forever Marketplace needs one
+  deep scan of the Auction House first."): away from the AH "It starts by itself when you open the Auction House and
+  again every 15 minutes while it stays open." ("At the Auction House, click "FM: scan" or type /fm scan." with "Deep
+  scan when the AH opens" off; "The server allows the next one in 14:20, ..." after a scan stopped by closing the AH),
+  that it takes a few seconds with the AH open, and which of Sell and Auctions show only at the AH; at the AH the
+  scan's state or its wait in `FM.DeepScanRefusal`'s words ("A deep scan is already running: reading the list, 42%.
+  Keep the Auction House open until it is saved."), drawn again each second (`FirstScanText` in ui/table/Layout.lua).
+  The tab's own text that needs no snapshot follows: how to add an empty list's first item, Craft's and Learn's "No
+  recipes", Farm without Questie. The footer says it in short ("No deep scan yet: it starts by itself when you open
+  the Auction House."; never "click" while the automatic scan is on). Until 1.114 every list was blank then and the
+  footer said "No deep scan yet: open the Auction House and click "FM: scan"." After it, in this order: Picks with
+  every kind excluded; Upgrades' own reasons (Pawn, its scale, gear data, scoring);
   "Computing..." while a pass runs (from 0.2 s on the loader says it instead, below); the own words of a Gear view, Sell, Auctions and Items' list of every item; an empty
   Watchlist, Favorites or Ignored list (how to add its first item); a search that matched nothing ("No match for
   "leather"."); filters that hid every row, named ("Everything here is hidden by your filters: Minimum profit, Is
@@ -3109,6 +3129,12 @@ offers the cheapest auction of the row's suffix with a buyout that is not yours:
 Your **AH result** as a line from 0 with one dot per day, week or month (**Daily** / **Weekly** /
 **Monthly** in the filter row, the last 30 days / 26 weeks / 12 months, from the first AH money on; weeks start on
 Monday). Only the AH counts: loot, quests, vendors, trainers, repairs and flights never move it.
+
+* **Before any AH activity** (1.115, FRV-425: `series.activity`, `FM.PerfEmptyText`): while the logs hold no AH
+  purchase, post or AH mail of the character shown (or of any, with "All characters"), a text stands in the graph's
+  place instead of a lone dot at 0: that none is logged yet, what Profit counts (since the first reading of what you
+  hold, its date, when one is saved) and that the graph starts with your first purchase, post or sale at the AH. The
+  header (Gold, Held from the AH) stays; the footer leaves out "hover a dot"
 
 * **The y-axis in four equal steps** (1.58, FRV-217, replacing the round steps of 1.43, FRV-117; `FM.ChartSteps` /
   `FM.ChartStepText` in `ui/Chart.lua`, the chart's `roundSteps`, which only this tab turns on: the item history
