@@ -310,8 +310,9 @@ local REMOVED_SETTINGS = { "adviceLine", "reloadPopup", "alerts" }
 -- older release: CurseForge offers every file) runs no one-time repair, migration or cleanup of old data
 -- (FM.SavedDataNewer: the conversions of FM.InitializeSavedData, the stray buckets' fold, the key migration and the
 -- repairs of FM.R), keeps the higher version and says so once per session; it still fills in and checks the settings
--- it reads. Each repair's own mark is compared with >= too, so data a newer build repaired is left alone. Until 1.117
--- the version was set to 1 and never read
+-- it reads, and a realm bucket it makes itself (no keyVersion yet: a new realm or faction, /fm wipe confirm) gets its
+-- marks as on any data. Each repair's own mark is compared with >= too, so data a newer build repaired is left alone.
+-- Until 1.117 the version was set to 1 and never read
 FM.DB_VERSION = 1
 
 -- Whether the saved data comes from a newer build than this one (ForeverMarketDB.version above FM.DB_VERSION)
@@ -1368,9 +1369,13 @@ function FM.R()
     local realm, faction = SplitKey(key)
     if StrayRealm(realm) then return r end -- not known yet: the next call looks again
     FM.realm = r
-    -- data a newer build saved is neither folded, migrated nor repaired (FRV-437: FM.DB_VERSION)
-    if not FM.SavedDataNewer() then
-        FoldStrayBuckets(r, faction)
+    -- data a newer build saved is neither folded, migrated nor repaired (FRV-437: FM.DB_VERSION). A bucket no build has
+    -- marked yet (keyVersion, the key migration's mark, every build writes it) is one this session made (a new realm
+    -- or faction, /fm wipe confirm): it holds only this build's data and gets its marks as on any data, each repair
+    -- finding nothing to mend, so the newer build does not repair it again after an update (review round 1 of PR 173)
+    local newer = FM.SavedDataNewer()
+    if not newer then FoldStrayBuckets(r, faction) end
+    if not newer or r.keyVersion == nil then
         if FM.MigrateRealm then FM.MigrateRealm(r) end
         -- the one-time repairs, each once per bucket: the AH mail first, the purchase log is mended from it (FRV-113: a
         -- mail logged twice gave the purchase repair a copy), the craft log's material cost from the mended purchase log

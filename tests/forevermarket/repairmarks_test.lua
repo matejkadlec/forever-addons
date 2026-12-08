@@ -142,7 +142,10 @@ H.test("repair marks: a higher saved version runs no repair or migration and say
     local db, r, FM = Saved()
     H.eq(db.version, FM.DB_VERSION, "a new file gets this build's version")
     db.version = FM.DB_VERSION + 1
-    for _, m in ipairs(MARKS) do SetMark(r, m, nil) end -- every repair would run
+    -- every repair but the key migration would run (a bucket a build saved always holds keyVersion)
+    for _, m in ipairs(MARKS) do
+        if m.field ~= "keyVersion" then SetMark(r, m, nil) end
+    end
     r.watch = { [QUIVER] = "f" } -- the items with full depth of before 1.80 would move to R.depth
     r.inv = { x = 1 } -- the counts of FRV-85 would go
     r.ahev = { "x" } -- the purchase event lines of FRV-54 would go
@@ -170,6 +173,24 @@ H.test("repair marks: a higher saved version runs no repair or migration and say
     FM2.InitializeSavedData()
     env.FlushTimers()
     H.eq(#env.printed, 1, "once per session")
+end)
+
+-- Review round 1 of PR 173: a bucket this build makes on newer data (a new realm or faction, or what /fm wipe confirm
+-- leaves: charInfo and the settings, no mark) holds only this build's data. It gets this build's marks as any new
+-- bucket does, or the newer build would repair it from scratch after the update; stray buckets still stay apart
+H.test("repair marks: a bucket made on newer data gets this build's marks, nothing is folded into it", function()
+    for _, case in ipairs({ "a new realm", "after /fm wipe confirm" }) do
+        local db = { version = 99, settings = {}, realms = { ["-Alliance"] = { gold = { "x" } } } }
+        if case ~= "a new realm" then db.realms[REALM] = { charInfo = { Ada = { guid = "G-Ada" } } } end
+        local FM, _, r = Session(db)
+        H.eq(FM.SavedDataNewer(), true, case .. ": newer data")
+        for _, m in ipairs(MARKS) do
+            H.eq(GetMark(r, m), FM[m.mark], case .. ": " .. m.name .. " marked")
+        end
+        H.same(db.realms["-Alliance"], { gold = { "x" } }, case .. ": the stray bucket stays where it is")
+        H.eq(db.version, 99, case .. ": the higher version stays")
+        if case ~= "a new realm" then H.same(r.charInfo, { Ada = { guid = "G-Ada" } }, case .. ": charInfo stays") end
+    end
 end)
 
 -- Acceptance 2: data at this build's version, below it or without a number gets this build's version and is repaired

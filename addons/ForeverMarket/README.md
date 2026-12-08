@@ -4063,18 +4063,19 @@ per purchase.
 
 ## Data format (ForeverMarketDB.realms["Realm-Faction"])
 
-`ForeverMarketDB.version` is `FM.DB_VERSION` (1; since 1.117, FRV-437, before it was set to 1 and never read),
-raised whenever a build changes the saved format in a way an older build must not touch. A build that loads a higher
-version (a player who went back to an older release: CurseForge offers every file) runs no one-time repair, migration
-or cleanup of old data (the conversions of old settings, the fold of a stray bucket below, the item key migration and
+`ForeverMarketDB.version` is `FM.DB_VERSION` (1; since 1.117, FRV-437, before it was set to 1 and never read), raised
+whenever a build changes the saved format in a way an older build must not touch. A build that loads a higher version
+(a player who went back to an older release: CurseForge offers every file) runs no one-time repair, migration or
+cleanup of old data (the conversions of old settings, the fold of a stray bucket below, the item key migration and
 the repairs), keeps the higher version and says once per session "Failed to check the saved data: it was saved by a
 newer version of Forever Marketplace. Update the AddOn; until then nothing is repaired or converted."; the settings
-it reads are still filled in. Every one-time repair marks a bucket it has done with its number (`keyVersion`,
-`mailRepair`, `buysRepair`, `craftsRepair`, `poolRepair`, `variantsRepair`, `itemSearchRepair`, `farm.skinRepair`)
-and leaves a bucket at that number or above alone; until 1.117 only exactly its own number, so an older build
-repaired data a newer one had repaired (the repairs are not safe twice: on the maintainer's file the invoice log lost
-10 lines and the item searches' rows were multiplied again) and wrote its lower number. A mark that is not a number
-counts as not done.
+it reads are still filled in, and a bucket it makes itself (a new realm or faction, `/fm wipe confirm`: no
+`keyVersion` yet) gets its marks as any new bucket does, so the newer build does not repair it again. Every one-time
+repair marks a bucket it has done with its number (`keyVersion`, `mailRepair`, `buysRepair`, `craftsRepair`,
+`poolRepair`, `variantsRepair`, `itemSearchRepair`, `farm.skinRepair`) and leaves a bucket at that number or above
+alone; until 1.117 only exactly its own number, so an older build repaired data a newer one had repaired (the repairs
+are not safe twice: on the maintainer's file the invoice log lost 10 lines and the item searches' rows were
+multiplied again) and wrote its lower number. A mark that is not a number counts as not done.
 
 The realm is `GetRealmName()`. Since the client 1.60.1.71037 it is empty on Forever (FRV-92), so 1.30.2 finds the
 realm in the saved data (`FM.RealmName`): the bucket whose characters (`charInfo`) hold the logged-in character's
