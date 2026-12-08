@@ -168,9 +168,72 @@ H.test("trade: with the plan locked, the table shown on Picks without a plan pla
     FM.PicksShown = function() return true end
     Pass(FM, env, "auto")
     H.eq(type(FM.trade.picks), "table", "planned: the first view of Picks")
+    -- a plan with a pick (the market here has none to pick: one is put into it) is held from then on
+    FM.trade.picks[1] = { key = "700" }
     local plan = FM.trade.picks
     Pass(FM, env, "auto")
     H.eq(FM.trade.picks, plan, "then held")
+end)
+
+-- FRV-418: with the plan held (Auto-refresh off), a plan without any pick (none in the plan or out of scope, no set and
+-- no frozen pick) counts as no plan: the next pass with Picks shown makes a new one. A plan with a pick of any kind is
+-- held as before; with Picks not shown nothing is planned; with Auto-refresh on every pass plans, as before
+H.test("trade: with the plan held, a plan without any pick plans again while Picks shows; one with a pick is held (FRV-418)", function()
+    local FM, env = H.LoadAddon("addons/ForeverMarket", PLAN_FILES)
+    FM.InitializeSavedData()
+    FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
+    FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.102 (FRV-368)
+    H.eq(FM.PicksLocked(), true, "held by default (Auto-refresh off)")
+    env.clock = FM.EPOCH + 1000 * 60
+    FM.R().last = { t = env.clock, fp = {} } -- a first scan: nothing has a sales rate, the plan has no pick
+    local shown = true
+    FM.PicksShown = function() return shown end
+    Pass(FM, env, "scan")
+    local first = FM.trade.pickAt
+    H.same({ type(FM.trade.picks), FM.trade.pickPlan }, { "table", 0 }, "the first plan: no pick")
+    H.eq(FM.PicksPlanEmpty(FM.trade), true, "a plan without any pick")
+    -- 1. the next pass with Picks shown makes a new plan
+    env.clock = env.clock + 3600
+    FM.R().last = { t = env.clock, fp = {} }
+    Pass(FM, env, "scan")
+    H.eq(FM.trade.pickAt, env.clock, "a new plan with the new scan")
+    H.eq(FM.trade.pickAt > first, true, "not the first one")
+    -- Picks not shown: the empty plan stays as it is until Picks shows
+    shown = false
+    local held = FM.trade.pickAt
+    env.clock = env.clock + 3600
+    FM.R().last = { t = env.clock, fp = {} }
+    Pass(FM, env, "scan")
+    H.same({ FM.trade.pickAt, FM.trade.pickT ~= FM.trade.t }, { held, true }, "held while Picks is not shown, of the scan before")
+    shown = true
+    -- 2. a plan with a pick of any kind is held: in the plan, out of scope, a set pick, a frozen pick
+    local function Held(what, prepare)
+        prepare()
+        local picks, at = FM.trade.picks, FM.trade.pickAt
+        env.clock = env.clock + 3600
+        FM.R().last = { t = env.clock, fp = {} }
+        Pass(FM, env, "scan")
+        H.same({ FM.trade.picks == picks, FM.trade.pickAt }, { true, at }, what .. ": held")
+        FM.trade.picks = {}
+    end
+    Held("a pick in the plan", function() FM.trade.picks = { { key = "700", rank = 1 } } end)
+    Held("a pick out of scope only", function() FM.trade.picks = { { key = "700", extra = true } } end)
+    Held("an amount you set", function()
+        FM.SaveSetPick("700", { n = 5, from = "craft", pos = 1, at = env.clock })
+        H.eq(FM.PicksPlanEmpty(FM.trade), false, "a set pick: not empty")
+    end)
+    FM.SaveSetPick("700", nil)
+    Held("a pick you froze", function()
+        FM.SaveFrozenPick("700", { pick = { key = "700" }, pos = 1, at = env.clock })
+        H.eq(FM.PicksPlanEmpty(FM.trade), false, "a frozen pick: not empty")
+    end)
+    FM.SaveFrozenPick("700", nil)
+    -- 3. Auto-refresh on: every pass plans, as before
+    FM.GetSettings().tablePicksLock = false
+    FM.trade.picks = { { key = "700", rank = 1 } }
+    local at = FM.trade.pickAt
+    Pass(FM, env, "auto")
+    H.eq(FM.trade.pickAt > at, true, "Auto-refresh on: the pass planned again")
 end)
 
 H.test("trade: with the plan locked, a post or a new auction list computes nothing, a newer scan does", function()

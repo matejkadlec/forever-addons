@@ -1475,6 +1475,12 @@ function FM.RecipesMissing()
     return any and "window" or "artisan"
 end
 
+-- What Craft, Learn and Picks (a plan without picks, FRV-417) say for each reason of FM.RecipesMissing
+FM.RECIPES_MISSING_TEXT = {
+    artisan = "No recipes: ForeverArtisan has no profession data. Check that it is installed and enabled.",
+    window = "No recipes known on this character yet: open each profession window once, so ForeverArtisan reads them.",
+}
+
 ---------------------------------------------------------------- your skill changed (FRV-291)
 -- The skill-up colors of Craft, Learn and Picks are at your skill now (trade/SkillUp.lua), and a craft carries the skill
 -- ForeverArtisan held when the sources were built (craft.skillNow). ForeverArtisan keeps its skill live on the same

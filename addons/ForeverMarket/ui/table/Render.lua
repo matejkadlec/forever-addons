@@ -51,15 +51,18 @@ local function RenderGraph(tab)
 end
 
 -- Picks (or Learn, whose green arrows come from the plan) shown without a plan: a locked plan is never made by an
--- automatic pass, so the first view plans once. Not while a pass runs (it plans when it started with the tab shown)
--- and not after one failed
+-- automatic pass, so the first view plans once. A held plan without any pick counts as none (FRV-418) once the numbers
+-- shown are of a newer snapshot than it (its new plan has the snapshot's: it plans once). Not while a pass runs (it
+-- plans when it started with the tab shown) and not after one failed
 local function EnsurePlan(tab)
     local trade = FM.trade
-    if not ((tab.picks or tab.learn) and trade) or trade.empty or trade.busy or trade.err or trade.picks then return false end
+    if not ((tab.picks or tab.learn) and trade) or trade.empty or trade.busy or trade.err then return false end
+    if trade.picks and not (trade.pickT ~= trade.t and FM.PicksPlanEmpty(trade)) then return false end
     if FM.TradeBusy and FM.TradeBusy() then return false end
     FM.PlanPicks()
     return true
 end
+FM.TableEnsurePlan = function(tabId) return EnsurePlan(TAB_BY_ID[tabId]) end -- for the tests
 
 -- Favorites holds no item at all (not: none that the search or the view leaves)
 local function NoFavorites()
@@ -74,7 +77,7 @@ end
 -- Sell, Auctions and Items' list of every item; an empty Watchlist, Favorites or Ignored list (how to add the first);
 -- a search that matched nothing; filters that hid every row, named (BuildRows: view.dropped); no recipe known on Craft
 -- and Learn (ForeverArtisan's data missing, or no profession window opened on this character); Farm without Questie;
--- on Picks its summary line's reason
+-- on Picks the reason its plan has no pick (FM.PICKS_COUNT_UI.Empty, FRV-417)
 local function EmptyText(tab, total)
     if total > 0 then return nil end
     local trade = FM.trade
@@ -111,17 +114,14 @@ local function EmptyText(tab, total)
     end
     if (tab.crafts or tab.learn) and FM.RecipesMissing then
         local why = FM.RecipesMissing()
-        if why == "artisan" then
-            return "No recipes: ForeverArtisan has no profession data. Check that it is installed and enabled."
-        elseif why == "window" then
-            return "No recipes known on this character yet: open each profession window once, so ForeverArtisan reads them."
-        end
+        if why and FM.RECIPES_MISSING_TEXT[why] then return FM.RECIPES_MISSING_TEXT[why] end
     end
     if tab.farm and FM.farm and FM.farm.questie == false then
         return "No Questie mob data: the tab fills from your own kills as you farm."
     end
-    -- Picks: its summary line above says what the plan had to go by; its tooltip why
-    if tab.picks and trade and trade.picks then return "No pick fits these parameters now: hover the line above for why." end
+    -- Picks: the reason a plan has no pick (FRV-417, FRV-402: no recipes, too few scans, the budget, Crafting diversity);
+    -- it points at the summary line above only when the line's tooltip has more to say
+    if tab.picks and trade and trade.picks then return FM.PICKS_COUNT_UI.Empty(trade).text end
     return "Nothing here right now."
 end
 FM.TableEmptyText = function(tabId, total) return EmptyText(TAB_BY_ID[tabId], total or 0) end -- for the tests
