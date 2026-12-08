@@ -16,8 +16,8 @@
 --     not learned crafting stations)"); checked, information only (no gold planned)
 --   * FRV-407: picks that need the same station share it: bought once, by one of them (the one that pays for it alone,
 --     else the best); a pick that pays off only with it shared starts its steps line with "Only do with Pick #2." in
---     orange; the group passes the minimum one pick must, after the price once, in every Picks formula, and stays in one
---     section (the plan, or "Also good, but out of scope"), never split; each pays the
+--     orange; the group passes the minimum one pick must, after the price once, in every Picks formula and with Dynamic
+--     picks count, and stays in one section (the plan, or "Also good, but out of scope"), never split; each pays the
 --     part of the price its profit is of the group's (none at a loss); units you hold (a Stock pick) join no group
 -- Whether ForeverArtisan names the tools and the station's tooltip reads like this in the game is the in-game test's.
 
@@ -580,6 +580,32 @@ H.test("crafting stations: units you hold of a recipe are a Stock pick that shar
     H.eq(by["811"].onlyWith, nil, "with no other pick")
     H.eq(by["812"], nil, "812 is no pick: nothing shares the station with it")
     H.eq(Buyers(out), 0, "no station bought")
+end)
+
+H.test("crafting stations: with Dynamic picks count two picks that pay off only together are planned together (review round 1)", function()
+    local FM, env = SetupPicks()
+    local a, b, _, least = FreeScores(FM, env)
+    local price = math.floor(math.max(a, b)) + 100
+    H.eq(a + b - price >= least, true, "together they pay")
+    FM.GetSettings().tablePicksDynamic = true
+    for _, formula in ipairs({ "ppg", "optimized", "pph" }) do
+        local rows = { SewRow(FM, "811", 10000), SewRow(FM, "812", 10000), SewRow(FM, "813", 16000, false) }
+        local by, out = PlanRows(FM, env, rows, price, formula)
+        local p1, p2 = by["811"], by["812"]
+        H.eq(p1 ~= nil and p2 ~= nil, true, formula .. ": both are picks")
+        H.eq(by["813"] and by["813"].extra or false, false, formula .. ": the craft without a station in the plan")
+        if formula == "pph" then
+            -- Profit per hour plans 813 alone here, as it does with the station learned: the pair out of scope together
+            H.same({ out.pickSlots, p1.extra or false, p2.extra or false }, { 1, true, true }, formula .. ": both out of scope")
+            H.eq(math.abs(p1.rank - p2.rank), 1, formula .. ": next to each other")
+        else
+            H.same({ p1.extra or false, p2.extra or false }, { false, false }, formula .. ": both in the plan")
+            H.eq(out.pickSlots >= 3, true, formula .. ": a count with room for the three (" .. tostring(out.pickSlots) .. ")")
+        end
+        H.eq(Buyers(out), 1, formula .. ": the station is bought once")
+        H.eq(p1.onlyWith, "Only do with Pick #" .. p2.rank .. ".", formula .. ": 811 needs 812")
+        Near(p1.expected + p2.expected, a + b - price, formula .. ": the plan's Expected after one station")
+    end
 end)
 
 H.test("crafting stations: a group that does not fit the plan goes out of scope whole, its numbers the shown ones (FRV-407)", function()
