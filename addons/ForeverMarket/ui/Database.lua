@@ -94,9 +94,9 @@ local TIPS = {
     level = "Lvl: the level the item requires (1: none). \"?\" until the game has told it: it loads in the background while this tab is open.",
     type = "Type / Slot: where gear goes, a weapon's kind, else the kind of item. The row tooltip has it in full.",
     price = "Price: the cheapest unit price of others now, from your latest scan or your last search of the item at the AH (one far cheaper unit alone is left out until a later scan shows it too). \"-\": none listed.",
-    usual = "Usual: the usual price, the median of the daily low prices of the last 8 days (at least 3 of them).",
+    usual = FM.GuideWordTip("usual"), -- a word of the help page (core/Guide.lua, FRV-449), as On AH
     trend = "Trend 7d: how much the usual price moved over the last 7 days: green up, red down.",
-    onAH = "On AH: units listed in the latest snapshot or deep scan (yours in brackets).",
+    onAH = FM.GuideWordTip("onAH"),
     c8 = "C/8h: units that leave the AH in about 8 hours, bought or taken down. Grey = from the 3 day window.",
     c24 = "C/24h: the same over about 24 hours. Grey = from the 3 day window.",
     vendor = "Vendor: what a vendor pays you for one.",

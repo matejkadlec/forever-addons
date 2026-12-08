@@ -1033,6 +1033,14 @@ function BUILD.About(tab)
     infoText = Text(g, AUTHOR_LINE .. "\nVersion ?\nRealm: ?\nItems tracked: ?", "GameFontHighlight")
     EndGroup(g)
 
+    -- the help page (FRV-449, ui/Help.lua): with either part off too, so the button belongs to neither
+    g = Group(tab, "Help")
+    Text(g, "The help page: the first steps, every tab, click, key and command, the sniper's rules and the words. Also the ? in the marketplace's title bar and " .. FM.SLASH_COMMAND .. " help.")
+    Button(g, "Open help", 130, function() if FM.HelpToggle then FM.HelpToggle() end end, nil, nil,
+        "Opens or closes the help page. It shows in the Marketplace window's layer (General > Windows): under Standard these settings cover it until you close them.")
+    g.y = g.y - 30
+    EndGroup(g)
+
     g = Group(tab, "Commands")
     local lines = {}
     for _, line in ipairs(FM.HELP_LINES or {}) do

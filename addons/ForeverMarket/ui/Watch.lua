@@ -623,7 +623,7 @@ FM.WATCH_COLUMNS = {
         sort = function(r) return r.watch.pr or nil end },
     { title = "Usual", tip = USUAL_TIP, width = 90, text = function(r) return FM.MoneyShort(r.usual) end,
         sort = function(r) return r.usual end },
-    { title = "On AH", tip = "On AH: units listed in the latest snapshot or deep scan (yours in brackets).", width = 80,
+    { title = "On AH", tip = FM.GuideWordTip("onAH"), width = 80,
         text = function(r) return FM.TableOnAH(r) end, sort = function(r) return r.qty end },
     { title = "State", tip = STATE_TIP, width = 150, align = "LEFT", asc = true,
         text = function(r) return r.met and (GREEN .. r.state .. "|r") or (r.paused and (GREY .. r.state .. "|r") or r.state) end,

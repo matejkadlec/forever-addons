@@ -77,6 +77,7 @@ local function KeyProblems(xml, guide, env)
         if type(env["BINDING_NAME_" .. name]) ~= "string" then problems[#problems + 1] = name .. ": no BINDING_NAME_ global" end
         if type(entry.key) ~= "string" or entry.key == "" then problems[#problems + 1] = name .. ": no default key" end
         if type(entry.text) ~= "string" then problems[#problems + 1] = name .. ": no text" end
+        if type(entry.command) ~= "string" then problems[#problems + 1] = name .. ": no command" end
     end
     return problems
 end
@@ -166,12 +167,22 @@ end
 
 H.test("guide: the source loads alone, with nothing of the client", function()
     local FM = GuideAlone()
-    for _, part in ipairs({ "tabs", "groups", "keys", "clicks", "commands", "sniper" }) do
+    for _, part in ipairs({ "tabs", "lists", "groups", "keys", "clicks", "commands", "sniper", "steps", "words" }) do
         H.eq(type(FM.GUIDE[part]), "table", part)
     end
     H.eq(#FM.GUIDE.sniper, 5, "the sniper's five lines")
     H.eq(FM.GuideClick("row.sticky").keys, "Alt+click", "a click by its id")
     H.eq(FM.GuideClick("no.such"), nil, "an unknown id")
+    -- the help page's First steps and Words (FRV-449): seven steps, each word once with its sentence
+    H.eq(#FM.GUIDE.steps, 7, "seven steps")
+    local seen = {}
+    for i, entry in ipairs(FM.GUIDE.words) do
+        H.eq(type(entry.id) == "string" and not seen[entry.id], true, "word " .. i .. ": an id, once")
+        H.eq(type(entry.word) == "string" and type(entry.text) == "string" and entry.text ~= "", true, "word " .. i)
+        seen[entry.id] = true
+    end
+    H.eq(FM.GuideWordTip("ppg"), "PPG: profit per 1g invested (materials, or what you buy to resell).", "a word's tooltip")
+    H.eq(FM.GuideWordTip("listAt", "More."), "List at: the price per unit to list at now. More.", "with more after it")
 end)
 
 H.test("guide: every tab and list of Items has its entry, every group its line, and no entry is left over", function()
@@ -179,6 +190,15 @@ H.test("guide: every tab and list of Items has its entry, every group its line, 
     H.same(TabProblems(FM.TableTabs, T.TAB_BY_ID, FM.TableTabStrip, FM.GUIDE), {}, "the tabs")
     -- the Gear views of Favorites and Ignored are views of those lists, no lists of their own
     H.eq(FM.GUIDE.tabs.favsGear, nil, "no entry for a Gear view")
+    -- GUIDE.lists, the help page's order of the lists, holds each list of Items once (FRV-449)
+    local lists, listed = {}, {}
+    for id, t in pairs(T.TAB_BY_ID) do
+        if t.listOf and not t.gearView then lists[#lists + 1] = id end
+    end
+    for i, id in ipairs(FM.GUIDE.lists) do listed[i] = id end
+    table.sort(lists)
+    table.sort(listed)
+    H.same(listed, lists, "the lists of Items in GUIDE.lists")
     -- a tab added without its entry fails, and so do a list of Items and a group
     local tabs = Copy(FM.TableTabs)
     tabs[#tabs + 1] = { id = "invest", group = "market" }
@@ -253,7 +273,8 @@ H.test("guide: every /fm word has its handler and its entry, on and off after th
         "help right after the bare entry")
 end)
 
--- The help list before FRV-448 (FM.HELP_LINES, FRV-255), written out: the source keeps every line as it was
+-- The help list before FRV-448 (FM.HELP_LINES, FRV-255), written out: the source keeps every line as it was, help's
+-- with the help page since FRV-449
 local HELP_BEFORE = {
     { "", "Open or close the marketplace" },
     { "on", "Turn the marketplace and the sniper on" },
@@ -279,7 +300,7 @@ local HELP_BEFORE = {
     { "auctionator <on|off>", "Feed Auctionator from Forever Marketplace" },
     { "options", "Open the settings panel" },
     { "wipe confirm", "Delete all market data of this realm and faction" },
-    { "help", "This list" },
+    { "help", "This list, and the help page" },
 }
 
 H.test("guide: /fm help lists the same 25 lines as before, built from the entries; table and config still work", function()

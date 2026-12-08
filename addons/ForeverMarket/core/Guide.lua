@@ -45,6 +45,9 @@ GUIDE.tabs = {
     ignored = { text = "Items hidden from the other tabs and the picks; right-click a row > Stop ignoring this item brings one back." },
 }
 
+-- The lists of Items in the order of its dropdown, as the help page lists them (FRV-449)
+GUIDE.lists = { "watch", "favs", "ignored" }
+
 -- One line per group of the tab strip (TAB_STRIP.groups): what the group's tabs are for
 GUIDE.groups = {
     market = { text = "What to do with your gold now: the plan, crafts and flips." },
@@ -56,10 +59,10 @@ GUIDE.groups = {
 ---------------------------------------------------------------- key bindings
 
 -- One entry per <Binding> of Bindings.xml: key = the default key it is given (ForeverMarket.lua DEFAULT_KEYS), order =
--- its place in lists
+-- its place in lists, command = the /fm word that does the same (the help page names it while no key is bound)
 GUIDE.keys = {
-    FOREVERMARKET_TABLE = { key = "U", order = 1, text = "Opens or closes the marketplace." },
-    FOREVERMARKET_SNIPE = { key = "Y", order = 2, text = "Opens or closes the sniper window." },
+    FOREVERMARKET_TABLE = { key = "U", order = 1, command = "", text = "Opens or closes the marketplace." },
+    FOREVERMARKET_SNIPE = { key = "Y", order = 2, command = "snipe", text = "Opens or closes the sniper window." },
 }
 
 ---------------------------------------------------------------- clicks, gestures and keys
@@ -100,6 +103,8 @@ GUIDE.clicks = {
         text = "Moves it around the minimap.", shared = true },
 
     -- the marketplace
+    { id = "table.help", section = "market", where = "The ? left of the gear in the title bar", keys = "Click",
+        text = "Opens or closes this page." },
     { id = "table.wheel", section = "market", where = "The marketplace's list", keys = "Mouse wheel",
         text = "Scrolls the list." },
     { id = "header.sort", section = "market", where = "A column header", keys = "Click", hint = "sort by this column",
@@ -183,6 +188,8 @@ GUIDE.clicks = {
         text = "Empties the list: a second click within 3 seconds." },
     { id = "snipe.close", section = "sniper", where = "The sniper window", keys = "Its X, Esc or its key",
         text = "Closed by hand, it does not come back by itself when the Auction House opens." },
+    { id = "snipe.help", section = "sniper", where = "The ? by the sniper window's X", keys = "Click", hint = "open the help page",
+        text = "Opens or closes this page; pointing at it shows the sniper's rules." },
 
     -- item tooltips and chat
     { id = "item.shift", section = "items", where = "An item's tooltip", keys = "Shift held",
@@ -230,7 +237,7 @@ GUIDE.commands = {
     { word = "options", text = "Open the settings panel", level = "first" },
     { word = "config", alias = "options" },
     { word = "wipe", args = "confirm", text = "Delete all market data of this realm and faction", level = "more" },
-    { word = "help", text = "This list", level = "first" },
+    { word = "help", text = "This list, and the help page", level = "first" },
 }
 
 -- A command's help line as /fm help prints it after "/fm ": its word (or usage) and its args
@@ -251,6 +258,71 @@ GUIDE.sniper = {
     "Marketplace: Shift+click a row, or in its right-click menu Snipe materials... (Add plan to sniper on Picks).",
 }
 
+---------------------------------------------------------------- first steps
+
+-- The help page's First steps (FRV-449, the analysis's section 3), in their order. text: the step; "{key:<binding>}"
+-- in it is the bound key ("Press U") or, with no key, its command ("Type /fm"). mark: the saved fact that tells the
+-- step is done (ui/Help.lua reads it: "recipes" = recipes read on this character, "snapshot" = a snapshot saved,
+-- "plan" = a plan with a pick); none where nothing saved can tell (the mailbox, the bank, other characters)
+GUIDE.steps = {
+    { text = "Open each of your profession windows once: their recipes are read then.", mark = "recipes" },
+    { text = "Go to an Auction House and keep it open for a few seconds: the first scan runs by itself.", mark = "snapshot" },
+    { text = "{key:FOREVERMARKET_TABLE}: the marketplace. Items works at once." },
+    { text = "Visit your trainers and recipe vendors, open your mailbox and your bank once and log in your other characters: Learn, the Vendor flips and what you hold come from them." },
+    { text = "Come back after about two hours of scans, one per 15 minutes while the Auction House is open: the sales columns and the first Picks plan need them.",
+        mark = "plan" },
+    { text = "Flip fills after about a day of prices, its Vendor flips from the fourth day." },
+    { text = "Before you use the sniper, read its section: the mouse wheel buys." },
+}
+
+---------------------------------------------------------------- words
+
+-- The help page's Words (FRV-449): the terms that stand in several places, in their order. word: the term; text: the
+-- sentence of the tooltip that defines it today, after "<word>: " (no new wording). The tooltips that are that
+-- sentence read it from here (FM.GuideWordTip, FM.GuideWord): the columns of ui/table/Base.lua and Columns.lua,
+-- Items' Usual and On AH (ui/Database.lua), the Watchlist's On AH (ui/Watch.lua), Undercut and Ahead
+-- (ui/Auctions.lua), the sniper row's "Sold per auction" (ui/SniperPanel.lua), Profit's "Held from the AH"
+-- (ui/Performance.lua), the marketplace's status (ui/table/Frame.lua), the deep scan button (ui/AHButton.lua)
+GUIDE.words = {
+    { id = "snapshot", word = "Latest snapshot",
+        text = "How old the newest market data is: a deep scan at the Auction House or a Battle.net snapshot from the feed, whichever is newer." },
+    { id = "deepScan", word = "Deep scan",
+        text = "Reads every auction of the AH at once and saves it for the marketplace, the picks and the item tooltips (and Auctionator's prices when that option is on). The server allows one every 15 minutes. Also /fm scan." },
+    { id = "c8", word = "C/8h",
+        text = "units that leave the AH in about 8 hours, bought or taken down (Forever hides sellers)." },
+    { id = "c24", word = "C/24h", text = "the same over about 24 hours, so it says whether a 24h listing sells." },
+    { id = "conf", word = "Conf.",
+        text = "how far the numbers can be trusted: buyer counts estimated from older records, little price history, listings far above the usual price, days of stock listed by others, estimated prices, few units of a material at its price." },
+    { id = "ppg", word = "PPG", text = "profit per 1g invested (materials, or what you buy to resell)." },
+    { id = "pph", word = "PPH",
+        text = "profit per hour of crafting = profit per craft / craft time (cast time + 0.5s between crafts)." },
+    { id = "expected", word = "Expected",
+        text = "the profit of one 8h listing of the pick's units at its confidence: about 75% of an item's listing sells (40% of a commodity's; an Underpriced flip's 55% of an item's, 80% of a commodity's), what doesn't sell loses its deposit." },
+    { id = "listAt", word = "List at", text = "the price per unit to list at now." },
+    { id = "usual", word = "Usual",
+        text = "the usual price, the median of the daily low prices of the last 8 days (at least 3 of them)." },
+    { id = "onAH", word = "On AH", text = "units listed in the latest snapshot or deep scan (yours in brackets)." },
+    { id = "minPrice", word = "Min. price",
+        text = "the lowest price per unit that still pays, after the 5% AH cut and one lost deposit for a stack (8h when 100+ circulate in 24h, else 24h)." },
+    { id = "maxMat", word = "Max mat buy",
+        text = "the highest price for the main AH material that still leaves 10% profit (its icon shows which material)." },
+    { id = "perAuction", word = "Sold per auction", text = "only stackable items can be sniped." },
+    { id = "undercut", word = "Undercut",
+        text = "Yes when someone else lists the item under your price, from the newest full view of the item: a deep scan, the Battle.net feed's snapshot or a search of the item at the AH (the Undercut scan)." },
+    { id = "ahead", word = "Ahead",
+        text = "units of others listed under your price, which buyers take before yours (in brackets their auctions, where the view tells them; \"+\": at least, the view does not hold all of them)." },
+    { id = "held", word = "Held from the AH",
+        text = "items bought there or crafted from them (at cost) and your auctions' deposits" },
+    -- the Flip strategies, as the Strategy column's tooltip names them (ui/table/Columns.lua)
+    { id = "underpriced", word = "Underpriced", text = "cheap listings under the price that stays, bought and listed again now" },
+    { id = "buyout", word = "Buy-out",
+        text = "the whole market is under its usual price and every unit under your list price fits two listings: buy them all, list now" },
+    { id = "dip", word = "Dip",
+        text = "the whole market is under its usual price: buy one listing's worth now, list once the price is back" },
+    { id = "vendorFlip", word = "Vendor flip",
+        text = "an item a vendor sells, bought from the vendor and listed now (the vendor is in the row's tooltip)" },
+}
+
 ---------------------------------------------------------------- lookups
 
 -- A click entry by its id, nil for an unknown id
@@ -261,4 +333,21 @@ function FM.GuideClick(id)
         for _, entry in ipairs(GUIDE.clicks) do clickById[entry.id] = entry end
     end
     return clickById[id]
+end
+
+-- A word's entry by its id, nil for an unknown id
+local wordById
+function FM.GuideWord(id)
+    if not wordById then
+        wordById = {}
+        for _, entry in ipairs(GUIDE.words) do wordById[entry.id] = entry end
+    end
+    return wordById[id]
+end
+
+-- A column's tooltip that is a word's sentence: "PPG: profit per 1g invested (...)", and more after it where the
+-- tooltip says more
+function FM.GuideWordTip(id, more)
+    local entry = FM.GuideWord(id)
+    return entry.word .. ": " .. entry.text .. (more and (" " .. more) or "")
 end

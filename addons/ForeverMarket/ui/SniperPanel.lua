@@ -538,6 +538,10 @@ local function ShowHelp(self)
     for i, line in ipairs(FM.GUIDE.sniper) do -- the help source's lines (core/Guide.lua, FRV-448)
         GameTooltip:AddLine(i .. ". " .. line, 1, 1, 1, true)
     end
+    -- a click opens the help page (FRV-449, ui/Help.lua): the light blue of the marketplace's click hints
+    local click = FM.GuideClick("snipe.help")
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine(click.keys .. ": " .. click.hint, 0.4, 0.75, 1, true)
     GameTooltip:Show()
 end
 
@@ -552,7 +556,7 @@ local function RowTooltip(self)
     GameTooltip:AddLine(QualityName(key))
     GameTooltip:AddDoubleLine("Buyout", FM.FormatMoney(saved and saved.p), 1, 0.82, 0, 1, 1, 1)
     if state.kind == "item" then
-        GameTooltip:AddLine("Sold per auction: only stackable items can be sniped.", 1, 0.35, 0.35, true)
+        GameTooltip:AddLine(FM.GuideWordTip("perAuction"), 1, 0.35, 0.35, true) -- the help source's Words (FRV-449)
     end
     if state.pauseWhy then
         -- the sniper paused it after failures (FRV-373)
@@ -1405,7 +1409,7 @@ local function CreateWindow()
     title:SetText("|cFFFF8000Forever|r Marketplace Sniper")
     if type(f.TitleText) == "table" and f.TitleText.SetText then f.TitleText:SetText("") end
 
-    -- the ? shows the help
+    -- the ? shows the sniper's help on hover; a click opens or closes the help page (FRV-449, ui/Help.lua)
     local help = CreateFrame("Button", nil, f)
     help:SetSize(20, 20)
     if f.CloseButton then
@@ -1420,6 +1424,7 @@ local function CreateWindow()
     help:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
     help:SetScript("OnEnter", ShowHelp)
     help:SetScript("OnLeave", HideTooltip)
+    help:SetScript("OnClick", function() FM.HelpToggle("sniper") end)
 
     -- the banner under the title (FRV-40)
     local banner = CreateFrame("Frame", nil, f)

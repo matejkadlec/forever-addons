@@ -107,11 +107,34 @@ local function CreateTable()
     end, "hover")
     f.gear = gear
 
-    -- how old the market data is, left of the gear: its age white, yellow from 2 hours, red from 8 (FRV-27,
+    -- the ? left of the gear (FRV-449): the help page (ui/Help.lua), on the same grey square button and of its size, a
+    -- gold ? as the sniper window's
+    local help = CreateFrame("Button", nil, f)
+    help:SetSize(gear:GetWidth(), gear:GetHeight())
+    help:SetPoint("RIGHT", gear, "LEFT", -2, 0)
+    help:SetFrameLevel(gear:GetFrameLevel())
+    help:SetNormalTexture("Interface\\Buttons\\UI-SquareButton-Up")
+    help:SetPushedTexture("Interface\\Buttons\\UI-SquareButton-Down")
+    help:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+    help.mark = help:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    help.mark:SetPoint("CENTER", 0, 0)
+    help.mark:SetText("?")
+    help:SetScript("OnMouseDown", function(self) self.mark:SetPoint("CENTER", -1, -1) end)
+    help:SetScript("OnMouseUp", function(self) self.mark:SetPoint("CENTER", 0, 0) end)
+    help:SetScript("OnClick", function() FM.HelpToggle() end)
+    FM.TableTip(help, function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Help")
+        GameTooltip:AddLine("Every tab, click, key and command.", 0.6, 0.6, 0.6, true)
+        GameTooltip:Show()
+    end, "hover")
+    f.help = help
+
+    -- how old the market data is, left of the ?: its age white, yellow from 2 hours, red from 8 (FRV-27,
     -- ui/table/Layout.lua StatusText); on hover why the colors
     f.status = Text(f, "GameFontDisableSmall", "TOPRIGHT", -32, -9)
     f.status:ClearAllPoints()
-    f.status:SetPoint("RIGHT", gear, "LEFT", -4, 0)
+    f.status:SetPoint("RIGHT", help, "LEFT", -4, 0)
     f.status:SetJustifyH("RIGHT")
     local statusZone = CreateFrame("Frame", nil, f)
     statusZone:SetPoint("TOPLEFT", f.status, "TOPLEFT", -2, 3)
@@ -123,8 +146,9 @@ local function CreateTable()
             GameTooltip:AddLine("Watchlist")
             GameTooltip:AddLine("When the watches were last checked against the prices, and from where: a deep scan, the feed or a search.", 1, 1, 1, true)
         else
-            GameTooltip:AddLine("Latest snapshot")
-            GameTooltip:AddLine("How old the newest market data is: a deep scan at the Auction House or a Battle.net snapshot from the feed, whichever is newer.", 1, 1, 1, true)
+            local word = FM.GuideWord("snapshot") -- the help source's Words (core/Guide.lua, FRV-449)
+            GameTooltip:AddLine(word.word)
+            GameTooltip:AddLine(word.text, 1, 1, 1, true)
             GameTooltip:AddLine(string_format("Yellow from %d hours: cheap listings go within minutes, so some of what the tabs count on is sold by now.", FM.SNAPSHOT_OLD / 3600), 1, 0.82, 0, true)
             GameTooltip:AddLine(string_format("Red from %d hours: even the shortest listings (8 hours) may have run out since, so the prices are a guess. A deep scan brings fresh ones.", FM.SNAPSHOT_STALE / 3600), 1, 0.33, 0.33, true)
         end

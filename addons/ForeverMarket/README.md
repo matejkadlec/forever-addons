@@ -419,7 +419,7 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
   written into the AddOn's `data/` folder, the reload offer after the AH closed, `/fm save`, the bag counts of the
   items with full depth `inv`) and the chat alerts for undercuts and buy prices (`/fm popup`, `/fm alerts`); their saved keys go at
   load
-* `/fm` or the key `U` opens the marketplace (`/fm help` for commands; `/fm held` prints what the Profit tab's "Held from the AH" is made of; `/fm scanlog [n]` the last deep scan attempts, below), settings under Options → AddOns → Jim's Forever AddOns → Marketplace ("Market" until 1.49)
+* `/fm` or the key `U` opens the marketplace (`/fm help` for commands and the help page, below; `/fm held` prints what the Profit tab's "Held from the AH" is made of; `/fm scanlog [n]` the last deep scan attempts, below), settings under Options → AddOns → Jim's Forever AddOns → Marketplace ("Market" until 1.49)
 * No loading line of its own since 1.50 (FRV-176): the shared `[JFA] Jim's Forever AddOns: ...` line of all of Jim's
   Forever AddOns names it, and right under it, at every login and `/reload`, its key line from your current key
   bindings, in its own chat style: "[FM] Forever Marketplace: press U to open the marketplace, Y to open the sniper
@@ -544,6 +544,39 @@ visitor had then (`FM.LegacyRankAt(char, perk, t)`). `/fm status` prints one lin
 Master Chef 3/5", "Legacy perks: none of the three FM counts" or "Legacy perks: not available yet" (the tree could not
 be read, before the Legacy system is open for the character). Not yet verified in game
 ([docs/forever-api-notes.md](../../docs/forever-api-notes.md#legacy-perks-c_traits))
+
+## Help page (1.121, FRV-449: ui/Help.lua)
+
+One window with everything that can be listed, read from the help source (`core/Guide.lua`, 1.120, FRV-448), so it
+never lists a tab, click or command the AddOn does not have:
+
+* **Ways in:** the `?` left of the gear in the marketplace's title bar (tooltip "Help" / "Every tab, click, key and
+  command."), a click on the sniper window's `?` (its hover keeps the sniper's five lines and ends in "Click: open the
+  help page"; it opens on the Sniper section), `/fm help` (it still prints the command list in the chat) and **Open
+  help** on the settings page's About tab. Each of them opens the page or closes it when it is open
+* **The window:** "Forever Marketplace Help", about 620 x 560, movable by dragging (not in combat), an X, Esc closes it,
+  its place saved (`helpPos`); it follows "Marketplace window priority" like the marketplace's other windows, so under
+  Standard the settings page covers it until you close them. It calls nothing protected: it opens in combat and with
+  the marketplace or the sniper switched off
+* **Left:** one button per section; **right:** the section's lines, scrolling with the mouse wheel or the scroll bar
+  that shows when they do not fit:
+  * **First steps:** seven numbered steps (open each profession window once, the first scan at the AH, the marketplace's
+    key, trainers, vendors, mailbox, bank and your other characters, about two hours of scans for the first Picks plan,
+    Flip after about a day, the sniper's wheel). Three of them say "done" with a check or "not yet" from your saved
+    data: recipes read on this character, a snapshot saved, a plan with a pick (the plan shown now, else the plan log
+    of the last 14 days). Step 3 names the key bound now ("Press U") or, with no key, `/fm`
+  * **Tabs:** the four groups in their colors with what each is for, one line per tab in the strip's order with what
+    it needs ("Needs Pawn."), "(hidden in the settings)" after a tab hidden in Settings > Tabs, then the lists of
+    Items (Watchlist, Favorites, Ignored)
+  * **Clicks and keys:** every click, modified click, gesture and key, grouped: anywhere in the game, the marketplace,
+    its rows (with the tabs where a click works), the sniper, item tooltips and chat. The two keys as they are bound
+    now, "not bound" when you cleared one
+  * **Sniper:** the five lines of the sniper's `?`
+  * **Commands:** every `/fm` word, the ones to start with first, then the rest, what is stored and why last
+  * **Words:** the terms that stand in several places (Latest snapshot, Deep scan, C/8h, C/24h, Conf., PPG, PPH,
+    Expected, List at, Usual, On AH, Min. price, Max mat buy, Sold per auction, Undercut, Ahead, Held from the AH and
+    the four Flip strategies), each with the sentence of the tooltip that defines it; those tooltips read the same
+    sentence from the help source
 
 ## Marketplace (`/fm`, key `U`, "FM: table" at the AH, settings button)
 
@@ -2573,7 +2606,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     off, account-wide, no input of the plan. The section's own Defaults button of 1.81 is gone: the header's Defaults
     covers the page
   * **About**: "Author: Matej Kadlec (Jim Morioriarty)" (1.91, FRV-331), the version, the realm, the items tracked and
-    the last deep scan; the commands of `/fm help`
+    the last deep scan; **Open help**, the help page (1.121, FRV-449, above); the commands of `/fm help`
     (`FM.HELP_LINES`, core/SlashCommands.lua: one list for both, built from the help source
     `core/Guide.lua` since 1.120, FRV-448); where to report a bug or an idea (the repository's
     GitHub issues, the link in a box to copy it from)

@@ -146,7 +146,7 @@ local SNAPSHOT_SOURCE = { fm = "deep scan", aucr = "Auctionator's full scan", ap
 local function ShowScanTooltip(self)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
     GameTooltip:AddLine(FM.COLOR.ORANGE .. "Forever|r Marketplace deep scan")
-    GameTooltip:AddLine("Reads every auction of the AH at once and saves it for the marketplace, the picks and the item tooltips (and Auctionator's prices when that option is on). The server allows one every 15 minutes. Also /fm scan.", 1, 1, 1, true)
+    GameTooltip:AddLine(FM.GuideWord("deepScan").text, 1, 1, 1, true) -- the word of the help page (core/Guide.lua, FRV-449)
     local r = FM.R()
     local last = r and r.last
     local source = last and SNAPSHOT_SOURCE[last.source]

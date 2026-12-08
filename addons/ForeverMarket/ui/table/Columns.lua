@@ -153,7 +153,7 @@ local CRAFT_COLUMNS = {
     { title = "PPG", tip = PPG_TIP, width = 96, text = function(r) return P1g(r.p1g, r.approx or (r.avg and r.avg.est > 0)) end,
         sort = function(r) return r.p1g end },
     -- a recipe still to learn shows its cost in the name cell (NameCell); sorting by it is on the Learn tab
-    { title = "Max mat buy", tip = "Max mat buy: the highest price for the main AH material that still leaves 10% profit (its icon shows which material).", width = 120, text = MaxMatCell, sort = function(r) return r.maxMat end },
+    { title = "Max mat buy", tip = FM.GuideWordTip("maxMat"), width = 120, text = MaxMatCell, sort = function(r) return r.maxMat end },
     { title = "Min. price", tip = MIN_TIP, width = 96, text = function(r) return Money(r.minSell) end, sort = function(r) return r.minSell end },
     { title = "On AH", tip = ON_AH_TIP, width = 84, text = OnAH, sort = function(r) return r.qty end },
     { title = "C/8h", tip = C8_TIP, width = 55, text = function(r) return Sold(r.sold12, r.soldWide, 8) end, sort = function(r) return r.sold12 end },
@@ -170,7 +170,9 @@ local FLIP_COLUMNS = {
         local stale, _, at = FM.FlipStale(r)
         return NameCell(r) .. (stale and at and (GREY .. "  prices from " .. date("%H:%M", at) .. "|r") or "")
     end, sort = function(r) return Name(r.key) end },
-    { title = "Strategy", tip = "Strategy: Underpriced = cheap listings under the price that stays, bought and listed again now; Buy-out = the whole market is under its usual price and every unit under your list price fits two listings: buy them all, list now; Dip = the whole market is under its usual price: buy one listing's worth now, list once the price is back. The three the backtests kept (FRV-137, FRV-274). Vendor flip = an item a vendor sells, bought from the vendor and listed now (the vendor is in the row's tooltip).",
+    { title = "Strategy", tip = "Strategy: Underpriced = " .. FM.GuideWord("underpriced").text .. "; Buy-out = " .. FM.GuideWord("buyout").text
+        .. "; Dip = " .. FM.GuideWord("dip").text .. ". The three the backtests kept (FRV-137, FRV-274). Vendor flip = "
+        .. FM.GuideWord("vendorFlip").text .. ".", -- the strategies are words of the help page (core/Guide.lua)
         width = 86, align = "LEFT", text = function(r) return r.strategy or "?" end, sort = function(r) return r.strategy or "" end },
     { title = "Buy", tip = "Buy: the units to buy and the price to buy up to (every listing of others up to it); a Vendor flip, the units to buy from the vendor at its price (never more than a limited stock).", width = 150,
         text = function(r)
@@ -251,9 +253,9 @@ end
 
 local RANK_TIP = "#: the pick's place in the plan, by your Picks formula (the dropdown on the Picks tab): its expected profit against the gold it needs (a pick needing less than a quarter of one pick's share counts as needing that quarter) and, with Optimized profit and Maximize PPH, against its time."
 local INVEST_TIP = "Invest: the gold the pick needs now: what you buy on the AH and at vendors, plus a recipe or tool it still needs. The deposit of its listing comes on top (its tooltip)."
-local EXPECTED_TIP = "Expected: the profit of one 8h listing of the pick's units at its confidence: about 75% of an item's listing sells (40% of a commodity's; an Underpriced flip's 55% of an item's, 80% of a commodity's), what doesn't sell loses its deposit. A Craft and wait or Stock, wait pick lists later, once the price is back."
+local EXPECTED_TIP = FM.GuideWordTip("expected", "A Craft and wait or Stock, wait pick lists later, once the price is back.")
 local AMOUNT_TIP = "Amount: what the pick makes (a craft's \"make N\") or buys (a vendor resell, a flip). Click the number, type yours and press Enter: the pick takes it by the plan's rules (its steps, Invest and Expected follow) and keeps its place, and the rest of the plan is made again around it with what is left of the budget. It may be more than the room on the AH, the pick's share of the gold or what earns your minimum profit (the icon after Expected says so). Set on a pick out of scope, it stays there and changes nothing. Empty it and press Enter for the plan's own number; with Keep edits on, new plans keep your numbers. A Stock pick shows the units you list, a recipe to learn none."
-local CONF_TIP = "Conf.: how far the numbers can be trusted: buyer counts estimated from older records, little price history, listings far above the usual price, days of stock listed by others, estimated prices, few units of a material at its price. The row tooltip says what lowered it."
+local CONF_TIP = FM.GuideWordTip("conf", "The row tooltip says what lowered it.")
 
 -- A pick's icon and name in its quality color; the favorite mark as everywhere
 local function PickName(p)

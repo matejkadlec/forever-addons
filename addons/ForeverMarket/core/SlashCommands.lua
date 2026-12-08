@@ -258,7 +258,11 @@ local SUBCOMMANDS = {
     options = { handler = OpenSettings },
     config = { handler = OpenSettings },
     wipe = { handler = function(_, arg) Wipe(arg) end },
-    help = { handler = function() PrintHelp() end },
+    -- the list in the chat as always, and the help page opened or closed (FRV-449, ui/Help.lua)
+    help = { handler = function()
+        PrintHelp()
+        if FM.HelpToggle then FM.HelpToggle() end
+    end },
 }
 FM.SLASH_SUBCOMMANDS = SUBCOMMANDS -- for the tests: every word has its entry in FM.GUIDE.commands
 

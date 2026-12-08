@@ -271,7 +271,7 @@ local function Render()
         .. " shown" .. (series.updating and "  ·  updating..." or "") .. "|r")
     p.title:SetText(series.all and "AH result, all characters" or ("AH result, " .. CharacterName(series.char)))
     -- another character's numbers are its last saved ones: the second line says so, the tooltip how old they are
-    local what = "items bought there or crafted from them (at cost) and your auctions' deposits"
+    local what = FM.GuideWord("held").text -- the word of the help page (core/Guide.lua, FRV-449)
     if series.all then
         what = "items your characters bought there or crafted from them (at cost) and their auctions' deposits"
     elseif not series.live then
