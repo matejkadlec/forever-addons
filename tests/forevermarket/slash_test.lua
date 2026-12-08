@@ -199,6 +199,27 @@ H.test("slash: /fm tour show <step>, check, and an unknown word", function()
     H.eq(env.printed[#env.printed]:find("Invalid value 'bogus' for 'tour'", 1, true) ~= nil, true, "an unknown word")
 end)
 
+-- Review round 1 of the tour's pull request: a /fm tour show bubble still up when the tour starts or stops must not
+-- keep the driver from showing the tour's bubbles
+H.test("slash: /fm tour while a /fm tour show bubble is up starts the tour and its bubbles show", function()
+    local FM, env, slash = Load()
+    slash("tour show done")
+    H.eq(FM.TourBubble.Shown(), true, "the debug bubble")
+    slash("tour")
+    H.eq(FM.TourBubble.Shown(), false, "starting the tour takes it away")
+    FM.TourTick()
+    env.clock = env.clock + 0.3
+    FM.TourTick()
+    H.same({ FM.TourBubble.Shown(), FM.TourBubble.Current().step }, { true, "welcome" }, "the tour's first bubble")
+    slash("tour show done")
+    slash("tour stop")
+    slash("tour")
+    FM.TourTick()
+    env.clock = env.clock + 0.3
+    FM.TourTick()
+    H.same({ FM.TourBubble.Shown(), FM.TourBubble.Current().step }, { true, "welcome" }, "after stop and start too")
+end)
+
 H.test("slash: /fm tour while the tour waits says what for; the same again within 10 s starts it again", function()
     local FM, env, slash = Load()
     FM.TOUR_STEPS = {

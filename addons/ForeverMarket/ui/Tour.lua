@@ -493,9 +493,10 @@ local function RunDriver()
     end
 end
 
--- After a button or a command changed the state: the bubble goes, the driver follows the state, the settings
--- button its label
+-- After a button or a command changed the state: the bubble goes (a /fm tour show bubble too, so the driver shows
+-- bubbles again), the driver follows the state, the settings button its label
 local function Changed()
+    debugShown = false
     HideBubble()
     tabAsked = nil
     RunDriver()
