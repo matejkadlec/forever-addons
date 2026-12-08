@@ -510,47 +510,51 @@ H.test("upgrades tab: an empty list says why, the age line, the footer", functio
         .. "  ·  hold Shift over inputs, dropdowns and checkboxes for their tips", "the footer, never cut short (FRV-27)")
 end)
 
-H.test("upgrades tab: a scoring that runs half a second dims the list under a progress bar (FRV-293)", function()
+H.test("upgrades tab: a scoring that runs 0.2 s dims the list under the shared loader (FRV-293, FRV-406)", function()
     local FM, env = Load({ [MM] = true })
     H.eq(FM.UpgradesProgressText(1234, 56789), "Scoring gear with Pawn... 1,234 / 56,789", "the text, thousands separated")
     H.eq(FM.UpgradesOverlayDue(), false, "no scoring: no overlay")
     FM.TableRowsOf("upgrades")
     H.eq(FM.UpgradesBusy(), true, "scoring")
     local f = env.CreateFrame()
-    FM.UpgradesShowOverlay(f, true, 14, -100, 946, -500)
-    local o = f.upgradesOverlay
+    local tab = FM.TableUI.TAB_BY_ID.upgrades
+    FM.TableShowBusy(f, tab)
+    local o = f.busyOverlay
     H.eq(o:IsShown(), false, "just started: nothing over the list")
     H.eq(FM.UpgradesEmptyText():find("^Scoring gear with Pawn%.%.%. %d+ / 10$") ~= nil, true, "the empty list's line until then")
-    env.clock = env.clock + 0.4
-    o.driver.scripts.OnUpdate(o.driver, 1)
-    H.same({ FM.UpgradesOverlayDue(), o:IsShown() }, { false, false }, "0.4 s: not yet")
     env.clock = env.clock + 0.1
-    H.eq(FM.UpgradesOverlayDue(), true, "0.5 s: due")
+    o.driver.scripts.OnUpdate(o.driver, 1)
+    H.same({ FM.UpgradesOverlayDue(), o:IsShown() }, { false, false }, "0.1 s: not yet")
+    env.clock = env.clock + 0.15
+    H.same({ FM.UpgradesOverlayDue(), FM.TableBusyDue("upgrades") }, { true, true }, "0.25 s: due")
     o.driver.scripts.OnUpdate(o.driver, 1)
     H.eq(o:IsShown(), true, "the overlay shows")
     H.eq(o.text:GetText():find("^Scoring gear with Pawn%.%.%. %d+ / 10$") ~= nil, true, "the bar's text with the progress")
     H.eq(FM.UpgradesEmptyText(), "", "the empty list's line gives way to it")
-    -- the bar: 40% of the list's width, its center a third of the list's height down
+    -- the bar: 40% of the list's width, its center a third of the list's height down (the header's top -66 to the last
+    -- row's bottom -574: 508 high)
     local edge = {}
     function o.edge:SetWidth(w) edge.width = w end
     function o.edge:SetPoint(...) edge.point = { ... } end
-    FM.UpgradesShowOverlay(f, true, 14, -100, 946, -500)
+    FM.TableShowBusy(f, tab)
     H.same({ edge.width, edge.point[1], edge.point[2] == o, edge.point[3], edge.point[4], edge.point[5] },
-        { 372, "CENTER", true, "TOP", 0, -133 }, "the bar's width and place")
+        { 372, "CENTER", true, "TOP", 0, -169 }, "the bar's width and place")
     H.eq(o.driver:IsShown(), true, "the driver follows the scoring while the tab shows")
-    FM.UpgradesShowOverlay(f, false)
-    H.same({ o:IsShown(), o.driver:IsShown() }, { false, false }, "another tab: hidden, the driver resting")
-    FM.UpgradesShowOverlay(f, true, 14, -100, 946, -500)
+    FM.TableShowBusy(f, nil)
+    H.same({ o:IsShown(), o.driver:IsShown() }, { false, false }, "the Profit graph: hidden, the driver resting")
+    FM.TableShowBusy(f, FM.TableUI.TAB_BY_ID.sell)
+    H.eq(o:IsShown(), false, "Sell: nothing of Pawn's covers it")
+    FM.TableShowBusy(f, tab)
     H.eq(o:IsShown(), true, "back on Upgrades while it scores: shown")
     env.Run()
     H.eq(FM.UpgradesBusy(), false, "done")
     o.driver.scripts.OnUpdate(o.driver, 1)
     H.eq(o:IsShown(), false, "the scoring done: gone")
-    -- a scoring that ends within half a second never shows it
+    -- a scoring that ends within 0.2 s never shows it
     FM.UpgradesSetLevelRange(1, 60)
     FM.TableRowsOf("upgrades")
     H.eq(FM.UpgradesBusy(), true, "another range: scoring again")
-    env.clock = env.clock + 0.3
+    env.clock = env.clock + 0.1
     env.Run()
     o.driver.scripts.OnUpdate(o.driver, 1)
     H.same({ FM.UpgradesBusy(), o:IsShown() }, { false, false }, "a short scoring: nothing")

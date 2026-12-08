@@ -792,10 +792,13 @@ end
 -- asks for more skill than yours only within Over skill level's cap. Returns true, nil and the first station over your
 -- skill that passed (Picks: information only, as "Level for"), or false and why: "needs a Sewing Machine you do not
 -- have (Include not learned crafting stations)", "needs a Sewing Machine (Leatherworking 300, you have 297; Over skill
--- level for crafting stations is off)"
-function FM.StationsPass(craft, filters, bought)
+-- level for crafting stations is off)". Picks (FRV-407) passes onAH(s), true while one is on the AH: a station you lack
+-- but your skill can place then passes whatever Include not learned crafting stations says (the plan buys it); with
+-- none on the AH that filter decides: unchecked "needs a Sewing Machine: none on the AH (Include not learned crafting
+-- stations)", checked it passes as information only (the fourth value: the first such station)
+function FM.StationsPass(craft, filters, bought, onAH)
     filters = type(filters) == "table" and filters or {}
-    local over
+    local over, none
     for _, s in ipairs(FM.CraftStations(craft, bought)) do
         if not s.have then
             local name = FM.StationName(s.name)
@@ -813,12 +816,19 @@ function FM.StationsPass(craft, filters, bought)
                     return false, string.format("needs %s (%s %d, you have %d; %s)", name, s.prof or "?", s.req, s.skill, limit)
                 end
                 over = over or s
+            elseif onAH then
+                if not onAH(s) then
+                    if not filters.stations then
+                        return false, string.format("needs %s: none on the AH (Include not learned crafting stations)", name)
+                    end
+                    none = none or s
+                end
             elseif not filters.stations then
                 return false, string.format("needs %s you do not have (Include not learned crafting stations)", name)
             end
         end
     end
-    return true, nil, over
+    return true, nil, over, none
 end
 
 -- The character's specialization as read last ("" none; nil before the first reading); ReadSpec returns it (nil for

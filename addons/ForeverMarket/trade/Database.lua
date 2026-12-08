@@ -291,7 +291,8 @@ local function Ensure()
     if worker.sig == sig and worker.done == #D.rows then return false end
     worker.token = worker.token + 1
     worker.running, worker.sig, worker.index, worker.done = true, sig, 1, #D.rows
-    worker.refreshAt = (GetTime and GetTime() or 0) + REFRESH_SECONDS
+    worker.since = GetTime and GetTime() or 0 -- the loader over the Items tab shows only for a pass that lasts (FRV-406)
+    worker.refreshAt = worker.since + REFRESH_SECONDS
     local token = worker.token
     if C_Timer and C_Timer.After then
         C_Timer.After(0, function() Slice(token) end)
@@ -320,6 +321,11 @@ end
 
 function FM.DatabaseBusy()
     return worker.running
+end
+
+-- When the pass that runs started (GetTime()); nil while none runs
+function FM.DatabaseBusySince()
+    return worker.running and worker.since or nil
 end
 
 -- How far the pass is: rows done and all rows

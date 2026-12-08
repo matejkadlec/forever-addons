@@ -383,6 +383,13 @@ function FM.FarmBusy()
     return state.busy
 end
 
+-- How far the pass that runs is, from 0 to 1 (its first half the drops per item, its second the mobs), and when it
+-- started (GetTime()); nil while none runs. For the loader over the Farm tab (FRV-406, ui/table/Busy.lua)
+function FM.FarmProgress()
+    if not state.busy then return nil end
+    return state.share or 0, state.since
+end
+
 -- The Farm filters now: the Mob level range for this level, whether elites are listed (FRV-298) and whether dungeon
 -- mobs are (FRV-303)
 local function FarmFilters(level)
@@ -398,6 +405,7 @@ function FM.ComputeFarm(onDone)
     end
     state.busy = true
     state.again = false
+    state.since, state.share = GetTime and GetTime() or 0, 0 -- the loader's start and progress (FRV-406)
     local r = FM.R()
     local view = FM.FpView(r.last)
     local now = FM.Now()
@@ -569,7 +577,8 @@ function FM.ComputeFarm(onDone)
                 questieItems[tostring(itemId)] = true
             end
         end
-        FM.RunSliced(items, 150, function(itemId)
+        FM.RunSliced(items, 150, function(itemId, i)
+            state.share = i / #items / 2
             local ok, err = pcall(function()
             local key = tostring(itemId)
             local value = Value(key)
@@ -605,7 +614,8 @@ function FM.ComputeFarm(onDone)
             for id in pairs(knownSkin) do
                 if not isCandidate[id] then candidates[#candidates + 1] = { id = id, q = perNpc[id] } end
             end
-            FM.RunSliced(candidates, 120, function(c)
+            FM.RunSliced(candidates, 120, function(c, i)
+                state.share = 0.5 + i / #candidates / 2
                 local ok, err = pcall(function()
                 local info = FM.QuestieNPC(c.id)
                 local own = mobs[tostring(c.id)]

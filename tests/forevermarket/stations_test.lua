@@ -10,6 +10,14 @@
 --   * Picks: a recipe they do not let count is no pick and its reason says why; one with a station over your skill is
 --     information only ("Level for", no gold); the line of a station you lack is red with the skill it misses. Craft
 --     leaves such a recipe out, and its row tooltip has the same red line
+--   * FRV-407, Picks only: a station you lack that your skill can place and that is on the AH is bought into the plan
+--     whatever Include not learned crafting stations says, its line orange; the recipe is a pick only when it pays off
+--     after the station's price. None on the AH: unchecked, no pick ("needs a Sewing Machine: none on the AH (Include
+--     not learned crafting stations)"); checked, information only (no gold planned)
+--   * FRV-407: picks that need the same station share it: bought once, by one of them (the one that pays for it alone,
+--     else the best); a pick that pays off only with it shared starts its steps line with "Only do with Pick #2." in
+--     orange; the group passes the minimum one pick must, after the price once, in every Picks formula, and stays in one
+--     section (the plan, or "Also good, but out of scope"), never split
 -- Whether ForeverArtisan names the tools and the station's tooltip reads like this in the game is the in-game test's.
 
 local H = require("harness")
@@ -163,6 +171,27 @@ H.test("crafting stations: the filters let a recipe count, every station must pa
     H.same({ FM.StationsPass({ tools = { "Black Forge" } }, Filters()) }, { true }, "no station: it counts")
 end)
 
+H.test("crafting stations: Picks' rule (FRV-407): one on the AH counts whatever the filter says, none on the AH only with it", function()
+    local FM, env = H.LoadAddon("addons/ForeverMarket", SOURCE_FILES)
+    Stub(FM, env)
+    local sewing = Station("Sewing Machine", SEWING, false, 300)
+    local function OnAH() return true end
+    local function NoneOnAH() return false end
+    H.same({ FM.StationsPass({ stations = { sewing } }, Filters(), nil, OnAH) }, { true }, "on the AH: it counts, filter off")
+    H.same({ FM.StationsPass({ stations = { sewing } }, Filters(), nil, NoneOnAH) }, { false,
+        "needs a Sewing Machine: none on the AH (Include not learned crafting stations)" }, "none on the AH, filter off")
+    local ok, why, over, none = FM.StationsPass({ stations = { sewing } }, Filters(true), nil, NoneOnAH)
+    H.same({ ok, why, over, none and none.name }, { true, nil, nil, "Sewing Machine" }, "none on the AH, filter on: information only")
+    -- a station over your skill keeps FRV-362's rule, on the AH or not
+    local short = Station("Sewing Machine", SEWING, false, 297)
+    H.same({ FM.StationsPass({ stations = { short } }, Filters(), nil, OnAH) }, { false,
+        "needs a Sewing Machine (Leatherworking 300, you have 297; Include not learned crafting stations is off)" },
+        "over your skill: the filter still decides")
+    -- Craft passes no onAH: FRV-362's words
+    H.same({ FM.StationsPass({ stations = { sewing } }, Filters()) }, { false,
+        "needs a Sewing Machine you do not have (Include not learned crafting stations)" }, "Craft: unchanged")
+end)
+
 ---------------------------------------------------------------- Craft
 
 local function LoadTable()
@@ -283,18 +312,20 @@ local function PickRow(station)
         parts = { { key = "900", n = 1, unit = 1000, src = "ah" } } }
 end
 
-local function View()
+-- The AH: the material, the Sewing Machine at 4g 69s (or at price; false: none on the AH), each item at its sell price
+local function View(price, sells)
+    if price == nil then price = 46900 end
     return { Get = function(key)
         if key == "900" then return { ladder = { { 1000, 100000 } }, qty = 100000, own = 0 } end
-        if key == SEWING then return { ladder = { { 46900, 3 } }, qty = 3, own = 0 } end
-        return { ladder = { { 10000, 50 } }, qty = 50, own = 0 }
+        if key == SEWING then return price and { ladder = { { price, 3 } }, qty = 3, own = 0 } or nil end
+        return { ladder = { { sells and sells[key] or 10000, 50 } }, qty = 50, own = 0 }
     end }
 end
 
 -- The plan's pick of 811 (or its recipe to level for) and the pass's output
-local function Plan(FM, env, station)
+local function Plan(FM, env, station, price)
     local out = { crafts = { PickRow(station) } }
-    FM.ComputePicks(out, { view = View(), sources = { profs = { { short = "lw", skill = 297 } } }, now = env.clock,
+    FM.ComputePicks(out, { view = View(price), sources = { profs = { { short = "lw", skill = 297 } } }, now = env.clock,
         nowMinutes = NOW_MINUTES }, function() end)
     env.FlushTimers()
     for _, list in ipairs({ out.picks or {}, out.pickLevels or {} }) do
@@ -313,15 +344,53 @@ local function StationLine(pick)
     return nil
 end
 
+local ORANGE = "|cFFFF9933"
+
+local function Near(a, b, what)
+    H.eq(math.abs((a or 0) - (b or 0)) <= 1, true, string.format("%s (%s, %s)", what, tostring(a), tostring(b)))
+end
+
 H.test("crafting stations: Picks plans no Devilsaur Leggings at 297 without a Sewing Machine and says why", function()
     local FM, env = SetupPicks()
     local pick, out = Plan(FM, env, Station("Sewing Machine", SEWING, false, 297))
     H.eq(pick, nil, "defaults: no pick")
     H.eq(out.pickWhy["811"],
         "needs a Sewing Machine (Leatherworking 300, you have 297; Include not learned crafting stations is off)", "the reason")
-    pick, out = Plan(FM, env, Station("Sewing Machine", SEWING, false, 300))
-    H.eq(pick, nil, "at 300 without one: no pick")
-    H.eq(out.pickWhy["811"], "needs a Sewing Machine you do not have (Include not learned crafting stations)", "the reason")
+    -- at 300 none on the AH (FRV-407): the filter decides, and names itself
+    pick, out = Plan(FM, env, Station("Sewing Machine", SEWING, false, 300), false)
+    H.eq(pick, nil, "at 300, none on the AH: no pick")
+    H.eq(out.pickWhy["811"], "needs a Sewing Machine: none on the AH (Include not learned crafting stations)", "the reason")
+end)
+
+H.test("crafting stations: Picks buys a Sewing Machine on the AH with every option off and plans the craft after its price (FRV-407)", function()
+    local FM, env = SetupPicks()
+    -- the station learned: what the craft earns with nothing to buy
+    local free = Plan(FM, env, Station("Sewing Machine", SEWING, true, 300))
+    H.eq(free and free.kind, "craft", "with its Blueprint: a pick")
+    local pick, out = Plan(FM, env, Station("Sewing Machine", SEWING, false, 300))
+    H.eq(pick and pick.kind, "craft", "at 300 with one on the AH, the options off: a pick")
+    H.eq(out.pickWhy["811"], nil, "no reason against it")
+    H.same(pick.toolsToBuy, { "Sewing Machine" }, "the plan buys it")
+    local text, color = StationLine(pick)
+    H.eq(text, "Needs a Sewing Machine: you have none, one is in the plan (4g 69s 0c).", "its line")
+    H.eq(color, ORANGE, "in orange: an extra purchase")
+    Near(pick.expected, free.expected - 46900, "Expected after the station's price")
+    Near(pick.score, free.score - 46900, "and its score")
+    H.eq(pick.onlyWith, nil, "it pays for the station alone: no Only do with")
+    -- a station that costs more than the craft earns: no pick, the reason says so
+    pick, out = Plan(FM, env, Station("Sewing Machine", SEWING, false, 300), math.floor(free.score) + 1000)
+    H.eq(pick, nil, "a dearer station: no pick")
+    H.eq((Plain(out.pickWhy["811"]):gsub(" %(.-%)", "")), "the Sewing Machine does not pay off with this recipe, alone or with other picks",
+        "the reason")
+end)
+
+H.test("crafting stations: Picks with Include not learned crafting stations and none on the AH: information only, no gold (FRV-407)", function()
+    local FM, env = SetupPicks()
+    FM.FilterSet("picks").stations = true
+    local pick, out = Plan(FM, env, Station("Sewing Machine", SEWING, false, 300), false)
+    H.eq(pick, nil, "no pick and no recipe to level for")
+    H.eq(out.picks[1], nil, "no gold planned")
+    H.eq(out.pickWhy["811"], "needs a Sewing Machine: none on the AH now", "why it is no pick")
 end)
 
 H.test("crafting stations: Picks with the options: within the cap information only, at the skill the station in the plan, in red", function()
@@ -343,12 +412,12 @@ H.test("crafting stations: Picks with the options: within the cap information on
     H.eq(out.pickWhy["811"],
         "needs a Sewing Machine (Leatherworking 300, you have 297; Over skill level cap for crafting stations is 2)",
         "the reason names the cap")
-    -- at 300 the plan buys it: a craft pick, its line red
+    -- at 300 the plan buys it: a craft pick, its line orange (FRV-407: an extra purchase; red stays for the skill)
     pick = Plan(FM, env, Station("Sewing Machine", SEWING, false, 300))
     H.eq(pick and pick.kind, "craft", "a pick")
     text, color = StationLine(pick)
     H.eq(text, "Needs a Sewing Machine: you have none, one is in the plan (4g 69s 0c).", "its line")
-    H.eq(color, RED, "in red")
+    H.eq(color, ORANGE, "in orange")
     H.same(pick.toolsToBuy, { "Sewing Machine" }, "the plan buys it")
 end)
 
@@ -379,6 +448,138 @@ H.test("crafting stations: Picks keeps units of it you hold as a Stock pick, a h
     H.eq(pick and pick.kind, "level", "information only")
     H.eq(StationLine(pick), "Needs a Sewing Machine: you hold one. It needs Leatherworking 300 to be placed, you have 297.",
         "you hold one: no purchase")
+end)
+
+---------------------------------------------------------------- one station for several picks (FRV-407)
+
+-- A recipe that needs the Sewing Machine at skill 300 (none learned or held), selling at sell; stations false: none
+local function SewRow(FM, key, sell, stations)
+    FM.R().items[key] = { d = Records(27) }
+    FM.R().names[key] = "Recipe " .. key
+    local row = PickRow(Station("Sewing Machine", SEWING, false, 300))
+    row.key, row.sell, row.usual, row.profit = key, sell, sell, sell * 0.95 - 1000
+    row.craft.recipe = "Recipe " .. key
+    if stations == false then row.craft.tools, row.craft.stations = {}, {} end
+    return row
+end
+
+-- The plan of these rows with the Sewing Machine at price (false: none on the AH) in the formula given: its picks by
+-- item and the pass's output
+local function PlanRows(FM, env, rows, price, formula)
+    local sells = {}
+    for _, row in ipairs(rows) do sells[row.key] = row.sell end
+    local out = { crafts = rows }
+    FM.ComputePicks(out, { view = View(price, sells), sources = { profs = { { short = "lw", skill = 300 } } }, now = env.clock,
+        nowMinutes = NOW_MINUTES, formula = formula }, function() end)
+    env.FlushTimers()
+    local by = {}
+    for _, p in ipairs(out.picks or {}) do by[p.key] = p end
+    return by, out
+end
+
+-- How many picks buy the Sewing Machine
+local function Buyers(out)
+    local n = 0
+    for _, p in ipairs(out.picks or {}) do
+        for _, name in ipairs(p.toolsToBuy or {}) do
+            if name == "Sewing Machine" then n = n + 1 end
+        end
+    end
+    return n
+end
+
+-- What each craft earns with nothing to buy (its station learned): 811 and 812 the same, 813 more
+local function FreeScores(FM, env)
+    local rows = { SewRow(FM, "811", 10000), SewRow(FM, "812", 10000), SewRow(FM, "813", 16000) }
+    for _, row in ipairs(rows) do row.craft.stations[1].learned = true end
+    local by, out = PlanRows(FM, env, rows, 46900)
+    return by["811"].score, by["812"].score, by["813"].score, math.max(200, 0.01 * out.pickBudget / out.pickSlots)
+end
+
+H.test("crafting stations: two picks that pay off only together share one Sewing Machine, each Only do with the other (FRV-407)", function()
+    local FM, env = SetupPicks()
+    local a, b, _, least = FreeScores(FM, env)
+    H.eq(a > least and b > least, true, "each earns your minimum with the station free")
+    -- the station costs more than either earns, less than both: neither pays for it alone
+    local price = math.floor(math.max(a, b)) + 100
+    H.eq(a + b - price >= least, true, "together they do")
+    for _, formula in ipairs({ "ppg", "optimized", "pph" }) do
+        local by, out = PlanRows(FM, env, { SewRow(FM, "811", 10000), SewRow(FM, "812", 10000) }, price, formula)
+        local p1, p2 = by["811"], by["812"]
+        H.eq(p1 ~= nil and p2 ~= nil, true, formula .. ": both are picks")
+        H.same({ p1 and p1.extra or false, p2 and p2.extra or false }, { false, false }, formula .. ": both in the plan")
+        H.eq(Buyers(out), 1, formula .. ": the station is bought once")
+        H.eq(p1.onlyWith, "Only do with Pick #" .. p2.rank .. ".", formula .. ": 811 needs 812")
+        H.eq(p2.onlyWith, "Only do with Pick #" .. p1.rank .. ".", formula .. ": 812 needs 811")
+        -- the station's price once, shared: the plan's Expected is what both earn less it
+        Near(p1.expected + p2.expected, a + b - price, formula .. ": the plan's Expected after one station")
+        H.eq(out.pickWhy["811"], nil, formula .. ": no reason against 811")
+        local text, color = StationLine(p1.toolsToBuy and p1 or p2)
+        H.eq(text, string.format("Needs a Sewing Machine: you have none, one is in the plan (%s), its price shared by the 2 picks that need it.",
+            Plain(FM.FormatMoney(price))), formula .. ": the buyer's line")
+        H.eq(color, ORANGE, formula .. ": in orange")
+    end
+end)
+
+H.test("crafting stations: two picks that each pay for the Sewing Machine alone: no Only do with, the station bought once (FRV-407)", function()
+    local FM, env = SetupPicks()
+    local a, b, _, least = FreeScores(FM, env)
+    local price = 20000
+    H.eq(a - price >= least and b - price >= least, true, "each pays for it alone")
+    local by, out = PlanRows(FM, env, { SewRow(FM, "811", 10000), SewRow(FM, "812", 10000) }, price)
+    H.eq(by["811"] ~= nil and by["812"] ~= nil, true, "both are picks")
+    H.same({ by["811"].onlyWith, by["812"].onlyWith }, {}, "no Only do with")
+    H.eq(Buyers(out), 1, "the station is bought once")
+end)
+
+H.test("crafting stations: one pays for the Sewing Machine alone, the other only with it bought: only the second says so (FRV-407)", function()
+    local FM, env = SetupPicks()
+    local a, _, c, least = FreeScores(FM, env)
+    local price = math.floor(a) + 100
+    H.eq(c - price >= least and a - price < least, true, "813 pays for it alone, 811 does not")
+    local by, out = PlanRows(FM, env, { SewRow(FM, "811", 10000), SewRow(FM, "813", 16000) }, price)
+    local p1, p3 = by["811"], by["813"]
+    H.eq(p1 ~= nil and p3 ~= nil, true, "both are picks")
+    H.same({ p1.extra or false, p3.extra or false }, { false, false }, "both in the plan")
+    H.same(p3.toolsToBuy, { "Sewing Machine" }, "813 buys it")
+    H.eq(Buyers(out), 1, "the station is bought once")
+    H.eq(p3.onlyWith, nil, "813 needs no other")
+    H.eq(p1.onlyWith, "Only do with Pick #" .. p3.rank .. ".", "811 needs 813")
+    -- its tooltip names the purchase of the other pick, in orange
+    local text, color = StationLine(p1)
+    H.eq(text and text:find("^Needs a Sewing Machine: you have none, another pick of the plan buys one") ~= nil, true, "811's line")
+    H.eq(color, ORANGE, "in orange")
+end)
+
+H.test("crafting stations: a group that does not fit the plan goes out of scope whole, its numbers the shown ones (FRV-407)", function()
+    local FM, env = SetupPicks()
+    local a, b, _, least = FreeScores(FM, env)
+    FM.GetSettings().tableInvestPicks = 1
+    least = math.max(least, 0.01 * 900000) -- one place: 1% of the whole budget
+    local price = math.floor(math.max(a, b)) + 100
+    H.eq(a + b - price >= least, true, "together they pass one place's minimum")
+    -- the plan's one place goes to a craft that needs no station; the group of two cannot have it
+    local rows = { SewRow(FM, "811", 10000), SewRow(FM, "812", 10000), SewRow(FM, "813", 16000, false) }
+    local by, out = PlanRows(FM, env, rows, price)
+    local p1, p2, p3 = by["811"], by["812"], by["813"]
+    H.eq(p3 and p3.extra or false, false, "the plan: 813")
+    H.eq(p1 ~= nil and p2 ~= nil, true, "the group is shown")
+    H.same({ p1.extra, p2.extra }, { true, true }, "both out of scope")
+    H.eq(math.abs(p1.rank - p2.rank), 1, "next to each other")
+    H.eq(p1.onlyWith, "Only do with Pick #" .. p2.rank .. ".", "811 names 812's number")
+    H.eq(p2.onlyWith, "Only do with Pick #" .. p1.rank .. ".", "812 names 811's number")
+    H.eq(Buyers(out), 1, "the station once")
+end)
+
+H.test("crafting stations: Only do with lists several picks, and the steps line starts with it in orange (FRV-407)", function()
+    local FM = LoadTable()
+    H.eq(FM.PickOnlyWithText({ 2 }), "Only do with Pick #2.", "one")
+    H.eq(FM.PickOnlyWithText({ 2, 5 }), "Only do with Picks #2 and #5.", "two")
+    H.eq(FM.PickOnlyWithText({ 2, 3, 5 }), "Only do with Picks #2, #3 and #5.", "three")
+    H.eq(FM.PickOnlyWithText({}), nil, "none")
+    local text = FM.PickStepsText({ steps = { "buy 80 Thick Leather up to 1g", "make 2" }, onlyWith = "Only do with Pick #2." })
+    H.eq(text:find("^" .. ORANGE .. "Only do with Pick #2%.|r ") ~= nil, true, "in orange first")
+    H.eq(Plain(text), "Only do with Pick #2. Buy 80 Thick Leather up to 1g  >  make 2", "then Buy ...")
 end)
 
 ---------------------------------------------------------------- the filters dialog

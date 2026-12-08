@@ -548,18 +548,45 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   station's recipe is learned), or when you hold one (bags, bank or mail) and your skill in its profession reaches
   what placing it needs. That skill comes from the station item's tooltip line "Requires Leatherworking (300)", else
   from its Blueprint's skill in the game's own item data (`trade/SkillUpData.lua`: Blueprint: Sewing Machine 300,
-  Blueprint: Tanning Rack 125); unknown, any skill counts. The filters (Filters below): unchecked by default, Picks
-  and Craft leave out a recipe that needs a station you do not have; "Include not learned crafting stations" counts
-  it, and Picks buys the station into the plan (or plans it with less confidence when none is on the AH); a station
-  that needs more skill than yours counts only with "Over skill level" under it and the gap within its cap (5), and
-  on Picks such a recipe is "Level for" information, no gold planned ("needs Leatherworking 300 for a Sewing Machine
-  (you have 297)"). Units of it you already hold stay a Stock pick either way: listing them needs no station. A recipe that needs several stations: each must pass. The reason of a recipe left out names the
-  station: "needs a Sewing Machine (Leatherworking 300, you have 297; Over skill level for crafting stations is
-  off)", "needs a Sewing Machine you do not have (Include not learned crafting stations)". The pick tooltip's "Needs
-  a Sewing Machine: you have none, one is in the plan (4g 69s)." is red, with "It needs Leatherworking 300 to be
-  placed, you have 297." when your skill is short, and Craft's row tooltip shows a red "Needs a Sewing Machine: you
-  have none (on the AH from 4g 69s)." for each station you lack. A tool that is no station and that Picks cannot
-  check stays orange: "Needs Black Forge (could not check if you have one)." Not yet verified in game
+  Blueprint: Tanning Rack 125); unknown, any skill counts. The filters (Filters below): unchecked by default, Craft
+  leaves out a recipe that needs a station you do not have; "Include not learned crafting stations" counts it. Picks
+  (1.112, FRV-407; `FM.StationsPass` with its `onAH`): not having learned a station is not the same as not having
+  one. A station you do not have that your skill can place and that is on the AH is bought into the plan whatever
+  the filter says, an ordinary purchase of the plan like a material, and the recipe is a pick only when it still
+  pays off after the station's price: its Expected is what is left (crafts that earn 20g with a 5g station plan
+  15g), and the minimum profit of a pick counts after it ("the Sewing Machine (8g) does not pay off with this recipe,
+  alone or with other picks"; picks that share one: One station for several picks below). With none on the AH the
+  filter decides: unchecked, no pick ("needs a Sewing Machine: none on the AH (Include not learned crafting
+  stations)"); checked, information only, no gold planned ("needs a Sewing Machine: none on the AH now"; until 1.112
+  it was planned with less confidence). A station that needs more skill than yours counts only with "Over skill
+  level" under it and the gap within its cap (5), on Picks too whether one is on the AH or not, and on Picks such a
+  recipe is "Level for" information, no gold planned ("needs Leatherworking 300 for a Sewing Machine (you have
+  297)"). Units of it you already hold stay a Stock pick either way: listing them needs no station. A recipe that
+  needs several stations: each must pass. The reason of a recipe left out names the station: "needs a Sewing Machine
+  (Leatherworking 300, you have 297; Over skill level for crafting stations is off)", Craft's "needs a Sewing Machine
+  you do not have (Include not learned crafting stations)". The pick tooltip's "Needs a Sewing Machine: you have
+  none, one is in the plan (4g 69s)." is orange (an extra purchase, 1.112; red until then), red with "It needs
+  Leatherworking 300 to be placed, you have 297." when your skill is short, and a "Station  -4g 69s  out of Expected"
+  line follows its Expected profit; Craft's row tooltip shows a red "Needs a Sewing Machine: you have none (on the AH
+  from 4g 69s)." for each station you lack. A tool that is no station and that Picks cannot check stays orange:
+  "Needs Black Forge (could not check if you have one)." Not yet verified in game
+* **One station for several picks** (1.112, FRV-407; `Groups` in trade/Picks.lua `FM.ComputePicks`,
+  `FM.PickOnlyWithText`): picks that need the same station you do not have share it, and the plan buys it once. In
+  each look the planner also judges, for each such station on the AH, the candidates that need it as if it were
+  bought, best rate first, and takes the first of them as one group: as many (2 at least) as give the best rate,
+  while the group earns the minimum one pick must (1% of one share of Picks) after the station's price once. Each of
+  them pays an n-th of the price out of its Expected ("Station  -2g 50s  its share, out of Expected"), and the station
+  is in the buy list of one of them: the first that pays for it alone, else the best. The group's rate is that of its
+  whole profit, gold and time, in every Picks formula (Optimized profit, Maximize PPG, Maximize PPH), and it takes
+  its places when that rate beats the best single pick, all of them or none: in the plan only while there are
+  places for all of them, and in "Also good, but out of scope" (judged on its own, as a group) only all of them, so
+  a group that does not fit the plan goes there whole; the dynamic count (FRV-268) counts its picks too. A pick of
+  the group that would not pay for the station alone starts its steps line with "Only do with Pick #2." in orange
+  ("Only do with Picks #2 and #5.", "Only do with Picks #2, #3 and #5."): the pick that pays for it alone, else every
+  other pick of the group, by the numbers the table shows. A pick that pays for the station alone can also take a
+  place on its own as before; a later pick that needs the station then gets it free ("Needs a Sewing Machine: you
+  have none, another pick of the plan buys one (4g 69s).", orange) and starts with "Only do with Pick #1." when it
+  would not pay for the station alone. Craft is unchanged. Not yet verified in game
 * Skill-up colors (1.80, FRV-291, `trade/SkillUp.lua`): a recipe's color at your skill now, as the profession window
   colors it: **Orange** (every craft a skill-up) below its yellow point, **Yellow** (usually) from it, **Green**
   (sometimes) from halfway to gray, **Gray** (never) from its gray point; a recipe still to learn that every known way
@@ -730,13 +757,28 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   verified in game
 * Why a tab is empty (1.98, FRV-27, `EmptyText` in ui/table/Render.lua, `FM.TableEmptyText`): one place for every
   tab, in this order: Picks with every kind excluded; Upgrades' own reasons (Pawn, its scale, gear data, scoring);
-  "Computing..." while a pass runs; the own words of a Gear view, Sell, Auctions and Items' list of every item; an empty
+  "Computing..." while a pass runs (from 0.2 s on the loader says it instead, below); the own words of a Gear view, Sell, Auctions and Items' list of every item; an empty
   Watchlist, Favorites or Ignored list (how to add its first item); a search that matched nothing ("No match for
   "leather"."); filters that hid every row, named ("Everything here is hidden by your filters: Minimum profit, Is
   profitable.", the filters `BuildRows` saw drop a row, `view.dropped`); on Craft and Learn no recipe known
   (`FM.RecipesMissing` in trade/Sources.lua: ForeverArtisan's data missing, or none for this character: "open each
   profession window once"); Farm without Questie's mob data; on Picks "No pick fits these parameters now: hover the
   line above for why."; else "Nothing here right now."
+* **The loader over a table** (1.112, FRV-406, ui/table/Busy.lua `ShowBusy`, `FM.TableShowBusy`; FRV-293's Upgrades
+  overlay made one component for every tab): while the numbers of the tab shown are computed, its list (the header
+  and the rows; not the filter row, the tab bar or the window's top controls) is dimmed and takes no clicks, wheel or
+  hover, and a progress bar sits on it: centered, a third of the list's height from its top (two thirds from the
+  bottom), 40% of its width, a blue fill in a dark rounded border with its text above it. It shows only once the
+  computing has run 0.2 s (`BUSY_DELAY`: a quick one shows nothing) and goes as soon as the table is ready; a pass
+  queued in the same frame keeps it up. What it follows: Picks, Craft, Flip, Learn and Items' Watchlist, Favorites
+  and Ignored lists the pass of trade/Calc.lua or the plan made again after an edit ("Computing... 43%",
+  `FM.TradeProgress`: its steps and the share of the one it is in, `FM.TradeBusySince`); Upgrades and the Gear views
+  Pawn's scoring ("Scoring gear with Pawn... 611 / 28,111"); Farm its pass ("Computing farm spots... 43%",
+  `FM.FarmProgress`); Items' list of every item its prices pass ("Working out prices... 2,000 / 7,674",
+  `FM.DatabaseBusySince`). A computing that cannot tell how far it is runs a block across the bar. Sell, Auctions and
+  Profit are drawn at once from data no pass computes, so nothing covers them. The chat's "the table is computing,
+  try again in a moment" stays for an edit that still gets through (an Amount typed in before the loader came up).
+  Not yet verified in game
 * Tab tooltips (1.98, FRV-27, `TabTip` in ui/table/Tabs.lua, on hover): every tab button says what the tab is and how
   its numbers are worked out, the sentences the footer had until 1.97 (Picks' "# = a day's profit, Expected = one
   listing of all of it", Craft's materials and PPH, Flip's three strategies and the Vendor flips' rules, Farm's pace);
@@ -974,8 +1016,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
         `overRep` (Picks, Craft) and `learnOverRep` (Learn), as their defaults differ; a set saved before gets them
         at their defaults
     * **Include not learned crafting stations** [ ] (Picks, Craft, 1.99.8, FRV-362; `stations`): also recipes that
-      need a crafting station you do not have (Crafting stations above); unchecked, Picks does not plan them (the
-      reason names the station) and Craft does not list them
+      need a crafting station you do not have (Crafting stations above); unchecked, Craft does not list them, and
+      Picks does not plan them when none is on the AH (the reason names the station and the filter; checked they are
+      information only). One on the AH Picks buys into the plan either way (1.112, FRV-407)
       * **Over skill level** [ ] (`stationOverSkill`): also a station that needs more skill than yours to place, up to
         **Over skill level cap** [5] points more (`stationOverSkillCap`); on Picks such a recipe is "Level for"
         information only. A set saved before gets the three at their defaults
@@ -1796,7 +1839,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     use), "Crafting diversity" limits the new crafted items, "Over skill level"
     and "Over character level" set which recipes to learn are "Level for" information, "Over reputation level"
     whether a recipe your standing does not allow is planned, "Include not learned crafting stations" whether a recipe
-    that needs a station you do not have is planned), the profession dropdown
+    that needs a station you do not have, with none on the AH, is information or left out (one on the AH is bought
+    into the plan either way, FRV-407)), the profession dropdown
     limits crafts and recipes only (vendor resells and flips stay), the budget row's Profit leaves out picks that earn
     less per item (the settings panel's minimum profit per item until 1.41), the settings panel's share of C/24h sets
     the room of every pick (1.19). Each change makes a new plan (also while it is held, 1.22), so the ranks run 1..n without
@@ -1836,8 +1880,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     from older records (confidence 50%).
   * Learn picks need a known price and an exact skill requirement (trainer, vendor, pattern tooltip), the
     price is in the plan and must pay back within 3 days of sales. Missing tools (Tanning Rack) are bought into
-    the plan; a crafting station only with "Include not learned crafting stations" checked (1.99.8, FRV-362,
-    Crafting stations above). Underpriced flips skip falling prices and floods (listed over 2x the 3 day average; a Dip has its own
+    the plan; a crafting station when one is on the AH, whatever "Include not learned crafting stations" says, its
+    price out of the pick's profit and shared by the picks that need it (1.112, FRV-407; 1.99.8 to 1.111 only with
+    the filter checked, FRV-362; Crafting stations above). Underpriced flips skip falling prices and floods (listed over 2x the 3 day average; a Dip has its own
     rule for both, and a Buy-out passed the Dip's), an item vendors sell is never a Flip pick (1.63, FRV-233, see Flip
     below), and a flip row whose prices are old (1.73, FRV-135: 15 minutes for Underpriced and a Buy-out, an hour for
     a Dip, `FM.FlipStale`) is no pick: "its
@@ -2936,10 +2981,11 @@ The last tab of the group "what next" (Learn, Farm, Upgrades; Profit is the last
 * **Around the list:** an empty list says why: "Upgrades needs the Pawn AddOn ...", "Pawn shows no scale for this
   character ...", "Waiting for Pawn to start...", "No gear data yet: run a deep scan ...", "Scoring gear with Pawn...
   420 / 2,900" (the title bar's "computing..." while rows are already shown), else "No upgrades in this level range and
-  these rarities right now."; a scoring that runs longer than half a second (the first look after a deep scan) dims
-  the list, its header and rows, and shows a blue progress bar a third down it with "Scoring gear with Pawn... 1,234
-  / 5,678" above it (1.91, FRV-293; the filter row stays usable, the title's "computing..." and the footer stay as
-  they are; a short scoring after an equipment change shows nothing); from an hour on a line above the list says the listings are that old; the footer reads
+  these rarities right now."; a scoring that runs longer than 0.2 s (the first look after a deep scan) shows the
+  loader every table has (The loader over a table above; 1.91, FRV-293, half a second until 1.112): the list, its
+  header and rows dimmed, a blue progress bar a third down it with "Scoring gear with Pawn... 1,234 / 5,678" above it
+  (the filter row stays usable, the title's "computing..." and the footer stay as they are; a short scoring after an
+  equipment change shows nothing); from an hour on a line above the list says the listings are that old; the footer reads
   "1-20 of 214 upgrades  ·  scored with Pawn's scale Hunter: Marksmanship" ("1-20 of 530 items" while Upgrade is
   unchecked, 1.78)
 * **Row tooltip:** the item's own tooltip (Pawn adds its lines to it), then the price ("the cheapest of 3 listed"),
