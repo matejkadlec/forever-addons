@@ -6,7 +6,7 @@
 --   * Usual price: own scans and rollups only, whatever Auctionator holds
 --   * Vendor prices of its own: at an open merchant, what it sells for gold without limit (numAvailable < 0, no
 --     extended cost = no price in items or a currency, no currencyID = not a currency it sells) is kept as
---     R.vendorSeen[key] = "<unit price>,<time>,<npc name>,<reader>,<reaction>" (the last two since 1.115, FRV-409:
+--     R.vendorSeen[key] = "<unit price>,<time>,<npc name>,<reader>,<reaction>" (the last two since 1.116, FRV-409:
 --     the character that read it and the vendor's reaction to it, empty when not known); a secret NPC name keeps the
 --     price without a name. FM.VendorUnit uses it where ForeverArtisan's Trade Contacts have no offer
 --   * Crafting time of a Craft row (FRV-69, FM.CraftRowSeconds): its own cast time plus, per material it crafts, the

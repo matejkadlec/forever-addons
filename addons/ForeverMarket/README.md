@@ -135,6 +135,14 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
   come: a call is only noted and an update then is the list read already. Auctionator's own full scan keeps its
   integration (scan/Auctionator.lua, `aucr`). Seen in the maintainer's AddOns on 2026-11-23: only Auctionator calls
   `ReplicateItems` (its replicate scan switched off), ForeverArtisan_Core only listens to the list
+* **What the chat says** (1.115, FRV-416): "Deep scan started, it takes a few seconds." when one starts (with "Chat
+  line after each saved scan" on, or one you started); the first automatic scan of a realm and faction without a
+  saved snapshot says more: that Forever Marketplace reads the whole Auction House when you open it and again every 15
+  minutes while it stays open, that it takes a few seconds with the AH open, and where to change it (`/fm options`).
+  Closing the AH while a scan of ours waits for its list or reads it: "Deep scan stopped: the Auction House was
+  closed. The server allows the next one in 14:40." (its 15 minutes started with the server's first answer; the time
+  `FM.DeepScanRefusal` gives), and before the first snapshot also "Nothing was saved yet: the marketplace stays empty
+  until the next deep scan."
 * **`/fm scanlog [n]`** prints the last n attempts (10 without n) and what the deep scan does right now: when, whose
   (automatic, manual, retry, another AddOn's, Auctionator's, a list nobody asked for, a late answer), the try, the
   outcome, how long it was queued and why, the throttle at the request, the requests of the 10 s before it, the
@@ -207,7 +215,7 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
     * **Craft one today (materials)**: the materials of one craft at today's prices, per unit made, when the units
       you have include crafted ones (with Shift for every item with a recipe)
     * **A vendor sells it for** "7s 20c each" when a vendor sells the item without limit, unless your units are from
-      a vendor: the price for the logged-in character (1.115, FRV-409, FRV-411: Legacy perks below). Under it, with
+      a vendor: the price for the logged-in character (1.116, FRV-409, FRV-411: Legacy perks below). Under it, with
       your Legacy perk Bartering, "With your Legacy perk Bartering (2/2): 10% off vendor prices", and with Shift
       the grey note when another character's visit changed it, "seen by Bankalt at Honored: 10% more for you"
     * Until the character's pool has started (the first seconds of its first session) every item is one you do not
@@ -430,7 +438,7 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
   its class color with the surname, gold as last recorded, last seen, how old their saved bags, bank and mailbox
   are); `/fm forget <name>` removes a deleted, renamed or moved character: its entry, saved bags, bank, mailbox,
   auction list, inventory reading, last gold, its own settings and scope (FRV-228, FRV-254), its reactions to merchants
-  and its Legacy perk ranks (1.115), so it counts nowhere any more (its posts, invoices, events,
+  and its Legacy perk ranks (1.116), so it counts nowhere any more (its posts, invoices, events,
   purchases and Profit readings stay; the logged-in character is refused). Each character's bags are saved at
   logout and a few minutes after bag changes (`bags[char]`); a read at login (before the bags have loaded, read
   afresh) or at logout (the containers may be gone) that finds no item is not saved and keeps the last reading,
@@ -495,19 +503,19 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
   logs in again, under a new key. Without a surname nothing tells two characters of one name apart: they share
   their key as before
 
-## Legacy perks (1.115, FRV-410, FRV-411: trade/Legacy.lua)
+## Legacy perks (1.116, FRV-410, FRV-411: trade/Legacy.lua)
 
 The Legacy system's Professions tree has three perks that change what ForeverMarket computes; it reads their ranks
 by itself, there is no setting:
 
-* **Bartering** (2 ranks, 5% off vendor prices each) is counted in every vendor price (1.115, FRV-411): the price
+* **Bartering** (2 ranks, 5% off vendor prices each) is counted in every vendor price (1.116, FRV-411): the price
   another character saw is divided by its discount then and multiplied by yours now, `price = seen / (1 - 0.05 x
   their rank at the visit) x (1 - 0.05 x your rank now)`, so a price seen by a character with Bartering 2/2 is right
   for one without it and the other way round. The visitor is the character the visit names: Trade Contacts' `seenBy`
   (any of your characters), or the reader of ForeverMarket's own merchant line; a visit older than the first rank
-  ForeverMarket read for that character counts at that first rank (a character that had the perk before 1.115 keeps
+  ForeverMarket read for that character counts at that first rank (a character that had the perk before 1.116 keeps
   its saved prices as they are). A visitor whose rank is not known (ForeverMarket's own merchant lines saved before
-  1.115, which name no reader, a character that never logged in with 1.115 or was forgotten with `/fm forget`)
+  1.116, which name no reader, a character that never logged in with 1.116 or was forgotten with `/fm forget`)
   leaves that factor out on both sides: the price stays what was seen, which is under what you pay when that
   visitor had a discount you lack. A merchant line's time is its minute: a rank learned in the same minute counts as
   learned before the visit. It multiplies with the reputation discount above.
@@ -674,14 +682,14 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   `currencyID`; `price` is for `stackCount` units) is kept with the NPC's name (`UnitName("npc")`, kept without it
   when secret); a visit replaces what it saw; the material line names it "a vendor (seen at <npc>)". Until 1.32 the
   fallback was Auctionator's own cache of vendor prices ("a vendor (Auctionator saw it)").
-  Every vendor price is the logged-in character's (1.115, FRV-409): a merchant takes 10% off at Honored and above
+  Every vendor price is the logged-in character's (1.116, FRV-409): a merchant takes 10% off at Honored and above
   (nothing at Friendly on Forever), and a price was seen by one character at its own reputation. So a visit keeps who
   saw it and their reaction (`UnitReaction("npc", "player")`, 4 Neutral to 8 Exalted; Trade Contacts keep
   `seenBy` and `reaction` themselves), each character's reaction to each merchant it opened is kept
   (`vendorRep`), and the price is converted: the base price is the seen one / 0.9 when the visitor was Honored or
   above, and yours is the base x 0.9 when your own reaction to that merchant is Honored or above. A merchant you
   never opened counts as one you are not Honored with, except a price you saw yourself (your reaction then). A line
-  that does not say who saw it (saved before 1.115) or at what reaction is read at its saved price, unchanged and not
+  that does not say who saw it (saved before 1.116) or at what reaction is read at its saved price, unchanged and not
   rewritten; a visit writes it again in the new form. Bartering (Legacy perks below) multiplies in the same way.
   What a purchase at the open merchant costs (`FM.MerchantUnit`, the units in your pool) is the merchant window's own
   price, already yours, and is not converted, nor are trainer prices
@@ -814,7 +822,19 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   its number (`ReleaseRow`, the view's element resetter), as when its row showed another pick until 1.97. Not yet
   verified in game
 * Why a tab is empty (1.98, FRV-27, `EmptyText` in ui/table/Render.lua, `FM.TableEmptyText`): one place for every
-  tab, in this order: Picks with every kind excluded; Upgrades' own reasons (Pawn, its scale, gear data, scoring);
+  tab. Before the first snapshot (1.115, FRV-415: `FM.trade.empty`) every tab but Upgrades, Auctions, Sell (what you
+  hold needs none) and an Items tab with prices from another source says what to do ("Forever Marketplace needs one
+  deep scan of the Auction House first."): away from the AH "It starts by itself when you open the Auction House and
+  again every 15 minutes while it stays open." ("At the Auction House, click "FM: scan" or type /fm scan." with "Deep
+  scan when the AH opens" off; "The server allows the next one in 14:20, ..." after a scan stopped by closing the AH),
+  that it takes a few seconds with the AH open, and which of Sell and Auctions show only at the AH; at the AH the
+  scan's state or its wait in `FM.DeepScanRefusal`'s words ("A deep scan is already running: reading the list, 42%.
+  Keep the Auction House open until it is saved."), drawn again each second (`FirstScanText` in ui/table/Layout.lua).
+  The tab's own text that needs no snapshot follows: how to add an empty list's first item, Craft's and Learn's "No
+  recipes", Farm without Questie. The footer says it in short ("No deep scan yet: it starts by itself when you open
+  the Auction House."; never "click" while the automatic scan is on). Until 1.114 every list was blank then and the
+  footer said "No deep scan yet: open the Auction House and click "FM: scan"." After it, in this order: Picks with
+  every kind excluded; Upgrades' own reasons (Pawn, its scale, gear data, scoring);
   "Computing..." while a pass runs (from 0.2 s on the loader says it instead, below); the own words of a Gear view, Sell, Auctions and Items' list of every item; an empty
   Watchlist, Favorites or Ignored list (how to add its first item); a search that matched nothing ("No match for
   "leather"."); filters that hid every row, named ("Everything here is hidden by your filters: Minimum profit, Is
@@ -3157,6 +3177,12 @@ Your **AH result** as a line from 0 with one dot per day, week or month (**Daily
 **Monthly** in the filter row, the last 30 days / 26 weeks / 12 months, from the first AH money on; weeks start on
 Monday). Only the AH counts: loot, quests, vendors, trainers, repairs and flights never move it.
 
+* **Before any AH activity** (1.115, FRV-425: `series.activity`, `FM.PerfEmptyText`): while the logs hold no AH
+  purchase, post or AH mail of the character shown (or of any, with "All characters"), a text stands in the graph's
+  place instead of a lone dot at 0: that none is logged yet, what Profit counts (since the first reading of what you
+  hold, its date, when one is saved) and that the graph starts with your first purchase, post or sale at the AH. The
+  header (Gold, Held from the AH) stays; the footer leaves out "hover a dot"
+
 * **The y-axis in four equal steps** (1.58, FRV-217, replacing the round steps of 1.43, FRV-117; `FM.ChartSteps` /
   `FM.ChartStepText` in `ui/Chart.lua`, the chart's `roundSteps`, which only this tab turns on: the item history
   keeps its 4 evenly spaced lines): the lines above 0 are 0, s, 2s, 3s and 4s, evenly spaced. The step s is a round
@@ -4389,16 +4415,16 @@ Picks skip).
   hid, `t` when (epoch seconds), `top` its "up to" price and `levels` the prices it bought, cheapest first (copper);
   it counts for 24 hours, then it is dropped at load; a click on the Picks footer's "n hidden" drops them all, the
   Ignored list's "Show this pick again" one (FRV-218)
-* `vendorSeen[key]` `<unit price>,<t>,<npc>,<char>,<reaction>` (1.33, FRV-48, optional; the last two fields 1.115,
+* `vendorSeen[key]` `<unit price>,<t>,<npc>,<char>,<reaction>` (1.33, FRV-48, optional; the last two fields 1.116,
   FRV-409): what a merchant was seen selling the item for without limit, for gold; the unit price is plain copper
   (decimals for a stack of several, the one number here that is not base36), t the visit, npc the merchant's name
   (empty when it was secret), char the visitor's key (`FM.PlayerName()`) and reaction the merchant's reaction to the
   visitor (1 Hated to 8 Exalted, empty when it could not be read); a later visit replaces the line. A line of three
-  fields (before 1.115) is read at its saved price and stays as it is
-* `vendorRep[char][npc]` (1.115, FRV-409, optional, made on the first merchant visit): a character's reaction to a
+  fields (before 1.116) is read at its saved price and stays as it is
+* `vendorRep[char][npc]` (1.116, FRV-409, optional, made on the first merchant visit): a character's reaction to a
   merchant (1 to 8), written whenever that merchant's window opens; it converts vendor prices seen by another
   character (Legacy perks above). `/fm wipe confirm` keeps it
-* `legacy[char][perk]` (1.115, FRV-410, optional, made at the first read of the Legacy tree): `{ { t, rank }, ... }`
+* `legacy[char][perk]` (1.116, FRV-410, optional, made at the first read of the Legacy tree): `{ { t, rank }, ... }`
   oldest first (epoch seconds), one entry each time the character's rank of the perk (`bartering`, `masterChef`,
   `bountifulHarvest`) changed; `FM.LegacyRankAt(char, perk, t)` reads it. `/fm wipe confirm` keeps it
 * `snipe` sniper: `list` (sniped keys in order), `saved[key] = { p = copper, n, got, paid, paused, pauseWhy, picks, tracedGot, tracedMax, traceId }` (kept after removal;

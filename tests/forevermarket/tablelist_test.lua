@@ -14,6 +14,9 @@
 --     (named), no recipe known on Craft and Learn (ForeverArtisan's data missing, or no profession window opened on this
 --     character), on Picks why its plan has no pick (FRV-417, FRV-402: no recipes read, too few scans, the budget,
 --     Crafting diversity, else the general line); the Items lists how to add their first item
+--   * before the first snapshot every tab but Upgrades, Auctions and Sell says what to do (FRV-415): one deep scan of the
+--     AH, by itself when it opens or by "FM: scan" and /fm scan, after the server's 15 minutes when they still run, at
+--     the AH the scan's state or its wait; then the tab's own text that needs no snapshot; the footer says it in short
 --   * the latest snapshot's age is white under 2 hours, yellow from 2 hours, red from 8 hours
 --   * every tab button has a tooltip that says what the tab is; the Items tab's names the list its dropdown shows
 -- Where the list sits, how it scrolls and that the bar shows only when the rows do not fit is the in-game test's job:
@@ -239,6 +242,86 @@ H.test("empty states: a search, the filters by name, recipes missing, the Picks 
         "no Favorites")
     H.eq(FM.TableEmptyText("ignored"), "No items on your Ignored list yet: right-click a row in any tab > Ignore this item.",
         "nothing ignored")
+end)
+
+-- FRV-415: before the first snapshot every tab's list says what to do: one deep scan of the AH first, by itself when the
+-- AH opens (never "click" then) or by "FM: scan" and /fm scan, after the server's 15 minutes when they still run, and
+-- that Sell and Auctions show only at the AH; at the AH the scan's state or its wait in FM.DeepScanRefusal's words. A
+-- tab's own text that needs no snapshot follows (an empty list's first item, Craft's and Learn's "No recipes")
+H.test("empty states: before the first snapshot every tab says what to do, at the AH the scan's state (FRV-415)", function()
+    local FM = Load()
+    FM.trade = { empty = true }
+    local s = FM.GetSettings()
+    H.eq(s.autoDeepScan and s.rescanWhileOpen and true or false, true, "the defaults: the automatic scan and its repeat on")
+    local HEAD = "Forever Marketplace needs one deep scan of the Auction House first. "
+    local AWAY = HEAD .. "It starts by itself when you open the Auction House and again every 15 minutes while it stays open. "
+        .. "It takes a few seconds: keep the Auction House open until it is saved. Sell and Auctions show only while the Auction House is open."
+    -- away from the AH, nothing saved: no tab is blank (Items without any price: trade/Database.lua's list is empty)
+    local itemRows = {}
+    FM.DatabaseRows = function() return itemRows end
+    for _, id in ipairs({ "picks", "flips", "farm" }) do
+        FM.TableRowsOf(id, "")
+        H.eq(FM.TableEmptyText(id), AWAY, id .. ": what to do")
+    end
+    H.eq(FM.TableEmptyText("database"), AWAY, "Items: what to do")
+    H.eq(FM.TableEmptyText("latest"), AWAY .. "\n\n" .. FM.RECIPES_MISSING_TEXT.artisan, "Craft: and its recipes")
+    H.eq(FM.TableEmptyText("learn"), AWAY .. "\n\n" .. FM.RECIPES_MISSING_TEXT.artisan, "Learn: and its recipes")
+    H.eq(FM.TableEmptyText("watch"), AWAY .. "\n\nNo items on your Watchlist yet: right-click a row in any tab > Watch item price..., or /fm watch <item>.",
+        "the Watchlist: and how to add its first item")
+    H.eq(FM.TableEmptyText("favs"), AWAY .. "\n\nNo items in your Favorites yet: right-click a row in any tab > Favorize this item.",
+        "Favorites")
+    H.eq(FM.TableEmptyText("ignored"), AWAY .. "\n\nNo items on your Ignored list yet: right-click a row in any tab > Ignore this item.",
+        "Ignored")
+    H.eq(FM.TableEmptyText("farm", 3), nil, "rows: no text")
+    H.eq(FM.TableEmptyText("sell"):find(HEAD, 1, true), nil, "Sell keeps its own words: what you hold needs no snapshot")
+    itemRows[1] = { key = "700" }
+    H.eq(FM.TableEmptyText("database"), "Every item is hidden by Rarities or Level.",
+        "Items with prices from another source: its own words (its search, its filters)")
+    itemRows[1] = nil
+    H.eq(FM.TableFirstScanText(true), "No deep scan yet: it starts by itself when you open the Auction House.",
+        "the footer in short, no \"click\"")
+    -- Sell hidden in Settings > Tabs: only Auctions is named
+    s.tableTabs = { sell = false }
+    H.eq(FM.TableEmptyText("flips"):find("Auctions shows only while the Auction House is open.", 1, true) ~= nil, true,
+        FM.TableEmptyText("flips"))
+    s.tableTabs = nil
+    -- a scan stopped by closing the AH: the server's 15 minutes still run
+    FM.DeepScanNextIn = function() return "14:20" end
+    H.eq(FM.TableEmptyText("flips"):find(HEAD .. "The server allows the next one in 14:20, then it starts by itself when you open the Auction House.", 1, true) ~= nil,
+        true, FM.TableEmptyText("flips"))
+    H.eq(FM.TableFirstScanText(true), "No deep scan yet: the server allows the next one in 14:20.", "the footer")
+    -- the automatic scan off: "FM: scan" and /fm scan
+    s.autoDeepScan = false
+    H.eq(FM.TableEmptyText("flips"):find("; then click \"FM: scan\" at the Auction House or type /fm scan there.", 1, true) ~= nil,
+        true, FM.TableEmptyText("flips"))
+    FM.DeepScanNextIn = function() return nil end
+    H.eq(FM.TableEmptyText("flips"):find(HEAD .. "At the Auction House, click \"FM: scan\" or type /fm scan. It takes a few seconds", 1, true) ~= nil,
+        true, FM.TableEmptyText("flips"))
+    H.eq(FM.TableFirstScanText(true), "No deep scan yet: at the Auction House, click \"FM: scan\" or type /fm scan.", "the footer")
+    -- at the AH: the scan's state or its wait, as FM.DeepScanRefusal words them (scan/DeepScan.lua)
+    s.autoDeepScan = true
+    FM.ahOpen = true
+    local refusal, kind
+    FM.DeepScanRefusal = function() return refusal, kind end
+    refusal, kind = "A deep scan is already running: reading the list, 42%.", "running"
+    H.eq(FM.TableEmptyText("picks"), HEAD .. refusal .. " Keep the Auction House open until it is saved.", "the running scan")
+    H.eq(FM.TableFirstScanText(true), "Deep scan running: keep the Auction House open until it is saved.", "the footer")
+    refusal, kind = "The server allows a deep scan every 15 minutes, next one in 12:40.", "window"
+    FM.DeepScanNextIn = function() return "12:40" end
+    H.eq(FM.TableEmptyText("picks"), HEAD .. refusal .. " It starts by itself then while the Auction House stays open.",
+        "the wait with its time left")
+    H.eq(FM.TableFirstScanText(true), "No deep scan yet: the next one in 12:40, it starts by itself then.", "the footer")
+    s.rescanWhileOpen = false
+    H.eq(FM.TableEmptyText("picks"), HEAD .. refusal .. " Then click \"FM: scan\" or type /fm scan.", "no repeat: the button then")
+    refusal, kind = nil, nil
+    FM.DeepScanNextIn = function() return nil end
+    H.eq(FM.TableEmptyText("picks"), HEAD .. "Click \"FM: scan\" or type /fm scan. It takes a few seconds: keep the Auction House open until it is saved.",
+        "nothing running and nothing to wait for: the button")
+    -- the first snapshot: every tab as before
+    FM.ahOpen = false
+    FM.trade = { crafts = {} }
+    FM.TableRowsOf("flips", "")
+    H.eq(FM.TableEmptyText("flips"), "Nothing here right now.", "after the first snapshot: the usual text")
 end)
 
 -- FRV-417, FRV-402: a plan without any pick says why in the empty list, the first reason that applies: no recipes read

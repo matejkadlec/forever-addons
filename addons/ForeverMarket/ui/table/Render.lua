@@ -70,8 +70,35 @@ local function NoFavorites()
     return not (type(favorites) == "table" and next(favorites) ~= nil)
 end
 
--- Why a tab shows no rows (FRV-27), one place for every tab, the lists of Items too; nil while it has rows and before
--- the first deep scan (the footer says that). In this order: Picks with every kind excluded (FRV-209); Upgrades' own
+local IGNORED_EMPTY = "No items on your Ignored list yet: right-click a row in any tab > Ignore this item."
+local FAVS_EMPTY = "No items in your Favorites yet: right-click a row in any tab > Favorize this item."
+local FARM_QUESTIE = "Farm needs the Questie AddOn: it brings the mobs' levels, drops and places. Install and enable Questie to see farming spots."
+
+-- What a tab says before the first snapshot (FRV-415): the first deep scan it needs (T.FirstScanText: how it comes, at
+-- the AH its state), then the tab's own text that needs no snapshot: how to add the first item to an empty Watchlist,
+-- Favorites or Ignored list, Craft's and Learn's "No recipes", Farm without Questie
+local function FirstScanEmptyText(tab)
+    local own
+    if tab.watch then
+        own = FM.WatchCount and FM.WatchCount() == 0 and FM.WatchEmptyText and FM.WatchEmptyText() or nil
+    elseif tab.ignored then
+        own = FM.IgnoredTabCount() == 0 and IGNORED_EMPTY or nil
+    elseif tab.favs then
+        own = NoFavorites() and FAVS_EMPTY or nil
+    elseif (tab.crafts or tab.learn) and FM.RecipesMissing then
+        local why = FM.RecipesMissing()
+        own = why and FM.RECIPES_MISSING_TEXT[why] or nil
+    elseif tab.farm and FM.farm and FM.farm.questie == false then
+        own = FARM_QUESTIE
+    end
+    local text = T.FirstScanText(false)
+    return own and (text .. "\n\n" .. own) or text
+end
+
+-- Why a tab shows no rows (FRV-27), one place for every tab, the lists of Items too; nil while it has rows. Before the
+-- first deep scan the first scan's text (FRV-415), except where a tab has its own words then: Upgrades, Auctions, Sell
+-- (what you hold needs no snapshot) and Items while it has prices from another source (its search, its filters).
+-- Else in this order: Picks with every kind excluded (FRV-209); Upgrades' own
 -- reason (Pawn, its scale, no gear data, its scoring); "Computing..." while a pass runs (nothing once the loader over the
 -- list says it, FRV-406); the own words of a Gear view,
 -- Sell, Auctions and Items' list of every item; an empty Watchlist, Favorites or Ignored list (how to add the first);
@@ -81,7 +108,10 @@ end
 local function EmptyText(tab, total)
     if total > 0 then return nil end
     local trade = FM.trade
-    if trade and trade.empty and not (tab.upgrades or tab.auctions) then return nil end
+    if trade and trade.empty and not (tab.upgrades or tab.auctions or tab.sell)
+        and not (tab.database and FM.DatabaseRows and #FM.DatabaseRows() > 0) then
+        return FirstScanEmptyText(tab)
+    end
     if tab.picks and FM.PicksAllExcluded() then
         return "You've excluded all kinds of profits. Include them again in filter settings to see picks."
     end
@@ -97,12 +127,8 @@ local function EmptyText(tab, total)
     if tab.database and FM.DatabaseEmptyText then return FM.DatabaseEmptyText(view.search.database, view.found) end
     -- an empty list of Items (FRV-328): how to add its first item
     if tab.watch and FM.WatchCount and FM.WatchCount() == 0 and FM.WatchEmptyText then return FM.WatchEmptyText() end
-    if tab.ignored and FM.IgnoredTabCount() == 0 then
-        return "No items on your Ignored list yet: right-click a row in any tab > Ignore this item."
-    end
-    if tab.favs and not tab.ignored and NoFavorites() then
-        return "No items in your Favorites yet: right-click a row in any tab > Favorize this item."
-    end
+    if tab.ignored and FM.IgnoredTabCount() == 0 then return IGNORED_EMPTY end
+    if tab.favs and not tab.ignored and NoFavorites() then return FAVS_EMPTY end
     local search = view.search[tab.gearOf or tab.id]
     local dropped = view.dropped
     dropped = (type(dropped) == "table" and dropped.tab == tab.id) and dropped or nil
@@ -117,15 +143,37 @@ local function EmptyText(tab, total)
         if why and FM.RECIPES_MISSING_TEXT[why] then return FM.RECIPES_MISSING_TEXT[why] end
     end
     -- Farm without Questie (FRV-421): a mob's level comes only from Questie, so no mob row ever fills from your kills
-    if tab.farm and FM.farm and FM.farm.questie == false then
-        return "Farm needs the Questie AddOn: it brings the mobs' levels, drops and places. Install and enable Questie to see farming spots."
-    end
+    if tab.farm and FM.farm and FM.farm.questie == false then return FARM_QUESTIE end
     -- Picks: the reason a plan has no pick (FRV-417, FRV-402: no recipes, too few scans, the budget, Crafting diversity);
     -- it points at the summary line above only when the line's tooltip has more to say
     if tab.picks and trade and trade.picks then return FM.PICKS_COUNT_UI.Empty(trade).text end
     return "Nothing here right now."
 end
 FM.TableEmptyText = function(tabId, total) return EmptyText(TAB_BY_ID[tabId], total or 0) end -- for the tests
+
+-- Before the first snapshot the list's text and the footer name the scan's state and the server's wait (FRV-415): only
+-- they are drawn again, each second while either can change (the AH open, or the wait running). The first snapshot
+-- draws the whole window (FM.RefreshTable after its pass)
+local firstScanDue = false
+local FirstScanSchedule
+local function FirstScanTick()
+    firstScanDue = false
+    if not (T.frame and T.frame:IsShown() and FM.trade and FM.trade.empty) then return end
+    local tab = CurrentTab()
+    if tab.graph then return end
+    local total = T.rowsCache and #T.rowsCache or 0
+    local empty = EmptyText(tab, total)
+    T.frame.empty:SetText(empty and (GREY .. empty .. "|r") or "")
+    T.frame.empty:SetShown(empty ~= nil)
+    T.frame.footer:SetText(FooterText(total))
+    FirstScanSchedule()
+end
+FirstScanSchedule = function()
+    if firstScanDue or not (FM.trade and FM.trade.empty) then return end
+    if not (FM.ahOpen or (FM.DeepScanCooldown and FM.DeepScanCooldown() > 0)) then return end
+    firstScanDue = true
+    C_Timer.After(1, FirstScanTick)
+end
 
 local Render
 
@@ -266,6 +314,7 @@ Render = function()
     local empty = EmptyText(tab, total)
     T.frame.empty:SetText(empty and (GREY .. empty .. "|r") or "")
     T.frame.empty:SetShown(empty ~= nil)
+    FirstScanSchedule() -- before the first snapshot: the scan's state, each second (FRV-415)
     -- the list dimmed under a progress bar while its numbers are computed (FRV-406, ui/table/Busy.lua; Upgrades' Pawn
     -- scoring since FRV-293)
     ShowBusy(T.frame, tab)

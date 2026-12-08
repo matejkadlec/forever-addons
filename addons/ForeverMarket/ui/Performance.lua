@@ -215,8 +215,11 @@ local function CreatePanel(parent, geo)
     p.source:EnableMouse(true)
     FM.TableTip(p.source, ShowSource, "hover")
 
+    -- the graph's place while no AH purchase, post or sale is logged (FRV-425, FM.PerfEmptyText)
     p.empty = p:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     p.empty:SetPoint("CENTER", p, "CENTER", 0, 0)
+    p.empty:SetWidth(geo.w - 200)
+    p.empty:SetWordWrap(true)
 
     -- the chart under the header, the same size as the panel
     p.chart = FM.CreateChart(p, { w = geo.w, h = geo.h, left = PAD_LEFT, right = PAD_RIGHT, top = HEADER_H + 10,
@@ -232,6 +235,21 @@ function FM.PerfHover(i, owner)
         return
     end
     ShowPeriod(owner, p, series.mode)
+end
+
+-- In the graph's place while the logs hold no AH purchase, post or sale of the character shown, or of any of them
+-- (FRV-425): what Profit counts, since when it tracks (the first reading of what you hold, when one is saved), and
+-- that the graph starts with the first of them
+function FM.PerfEmptyText(series)
+    local none = series.all and "No purchase, post or sale at the Auction House is logged yet."
+        or ("No purchase, post or sale at the Auction House is logged for " .. CharacterName(series.char) .. " yet.")
+    local since = ""
+    if type(series.heldSince) == "number" then
+        since = " since " .. date("%m/%d/%Y", series.heldSince) .. ", when " .. FM.DISPLAY_NAME .. " started tracking"
+            .. (series.all and " your characters" or " this character")
+    end
+    return none .. "\n\nProfit shows your result at the Auction House" .. since
+        .. ": the money of your sales there after its cut, less what you paid for purchases and deposits, plus what you still hold from it at what it cost you. The graph starts with your first purchase, post or sale at the Auction House."
 end
 
 local function Render()
@@ -261,6 +279,15 @@ local function Render()
     end
     p.split:SetText(string_format("Held from the AH %s  ·  Gold %s|n%s%s|r",
         series.heldNow and Coins(series.heldNow) or "-", series.goldNow and Coins(series.goldNow) or "-", GREY, what))
+    -- nothing logged at the AH yet (FRV-425): what the tab counts in the graph's place, no lone dot at 0
+    local quiet = not series.activity
+    p.chart.frame:SetShown(not quiet)
+    if quiet then
+        if p.chart.hover then p.chart:Hover(nil) end
+        p.empty:SetText(FM.PerfEmptyText(series))
+        p.empty:Show()
+        return
+    end
     p.empty:Hide()
 
     -- the line from 0 at the plot's left edge (green when the range went up, red when down), dots colored by their
@@ -309,9 +336,11 @@ function FM.PerfFooter()
         parts[#parts + 1] = (Character(series.char) and Character(series.char).name or series.char) .. " alone"
     end
     parts[#parts + 1] = "AH only: sales after the cut, less what the sold units cost you and lost deposits; buying, crafting and posting move gold into items"
-    parts[#parts + 1] = "% = change against the AH result before the dot"
+    -- no dots without any AH purchase, post or sale logged (FRV-425): nothing to hover
+    local quiet = series and not series.activity
+    if not quiet then parts[#parts + 1] = "% = change against the AH result before the dot" end
     if series and series.heldSince then parts[#parts + 1] = "held items since " .. date("%m/%d/%Y", series.heldSince) end
-    parts[#parts + 1] = "hover a dot"
+    if not quiet then parts[#parts + 1] = "hover a dot" end
     return GREY .. table.concat(parts, "  ·  ") .. "|r"
 end
 

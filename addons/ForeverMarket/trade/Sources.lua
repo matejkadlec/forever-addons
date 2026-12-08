@@ -547,7 +547,7 @@ local function Reaction(value)
     return value
 end
 
--- The logged-in character's reaction to a vendor, recorded when it last opened it (nil: not since 1.115)
+-- The logged-in character's reaction to a vendor, recorded when it last opened it (nil: not since 1.116)
 local function MyVendorReaction(npc)
     local r = npc and FM.R and FM.R()
     local all = r and type(r.vendorRep) == "table" and r.vendorRep
@@ -949,7 +949,7 @@ end)
 ---------------------------------------------------------------- vendor prices seen at merchants (FRV-48)
 -- While a merchant window is open, what it sells for gold without limit is kept per realm and faction:
 -- R.vendorSeen[key] = "<unit price>,<time>,<npc name>,<reader>,<reaction>": copper per unit (a plain number, decimals
--- for a stack of several), FM.Stamp(), the NPC's name (empty when it was secret), since 1.115 (FRV-409) the character
+-- for a stack of several), FM.Stamp(), the NPC's name (empty when it was secret), since 1.116 (FRV-409) the character
 -- that read it (FM.PlayerName()) and the vendor's reaction to it (UnitReaction("npc", "player"), empty when not known):
 -- the price is read for the logged-in character (VisitFactor); a line of three fields (saved before) at its saved price,
 -- never rewritten but by the next visit. The character's reaction to each vendor it opens is kept too:
@@ -1044,7 +1044,7 @@ function FM.ReadMerchant()
 end
 
 -- What a merchant was seen selling an item for, as the logged-in character pays it (VisitFactor):
--- { unit, where, npc, seen = epoch seconds, repFrom, barter } or nil. A line of three fields (saved before 1.115) has
+-- { unit, where, npc, seen = epoch seconds, repFrom, barter } or nil. A line of three fields (saved before 1.116) has
 -- no reader: its saved price
 local function SeenOffer(key)
     local r = FM.R()
