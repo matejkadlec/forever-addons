@@ -927,3 +927,22 @@ H.test("crafting stations: a pick that needs the Sewing Machine another pick cra
     H.eq((StationLine(rider) or ""):find("^Needs a Sewing Machine: you have none, another pick of the plan buys one") ~= nil,
         true, "the other rides on it")
 end)
+
+H.test("crafting stations: a Blueprint that gives no pick leaves the units you hold a Stock pick, or the one on the AH bought (review round 1 of PR 180)", function()
+    local FM, env, held = SetupPicks()
+    FM.FilterSet("picks").stations = true
+    -- none on the AH, a 29g Blueprint (within one pick's 30g, but it does not pay back within 3 days of the crafts' sales):
+    -- no craft, the 4 Devilsaur Leggings you hold are still listed
+    held["811"] = 4
+    local pick, out = BlueprintPlan(FM, env, false, 290000)
+    H.eq(pick and pick.kind, "stock", "your units: a Stock pick")
+    H.eq(out.pickWhy["811"], nil, "it is a pick")
+    -- a 4g Sewing Machine on the AH and a 9g Blueprint (3g over 3 days and 21s, less than 4g): with 12 held only 3 are
+    -- crafted, the Blueprint does not pay back within 3 days of their sales (9g / 85s > 9), buying the station does
+    held["811"] = 12
+    pick, out = BlueprintPlan(FM, env, 40000, 90000)
+    H.eq(pick and pick.kind, "craft", "a pick")
+    H.same(pick and pick.toolsToBuy, { "Sewing Machine" }, "the one on the AH")
+    H.eq(pick and pick.stationsMade, nil, "no Blueprint")
+    H.eq(out.pickWhy["811"], nil, "no reason against it")
+end)

@@ -1125,12 +1125,15 @@ local function Tools(craft, reasons, c)
     local stations = {}
     for _, s in ipairs(FM.CraftStations and FM.CraftStations(craft, P.toolsBought) or EMPTY) do stations[s.name] = s end
     local group = P.stationGroup
-    -- the station from its Blueprint (FRV-454): one your skill can place, for a pick that plans gold
+    -- the station from its Blueprint (FRV-454): one your skill can place, for a pick that plans gold; none while the
+    -- pick is judged again buying the one on the AH (P.noBlueprint, EvaluateKind)
     local function Blueprint(s)
-        if not (c and c.kind ~= "level" and FM.PicksBlueprintOf) or (s.gap or 0) > 0 then return nil end
+        if P.noBlueprint or not (c and c.kind ~= "level" and FM.PicksBlueprintOf) or (s.gap or 0) > 0 then return nil end
         return FM.PicksBlueprintOf(s, craft)
     end
     local function UseBlueprint(bp, text, ahPrice)
+        -- it beat one on the AH: when the pick fails with it, EvaluateKind judges it again buying that one
+        if ahPrice then P.blueprintOverAH = true end
         cost = cost + bp.price + bp.mats
         st.cost = st.cost + bp.cost
         st.price, st.name, st.blueprint = bp.cost, bp.name, bp
@@ -2418,10 +2421,10 @@ local function LiveNote(pick, state, live, have)
         live = true }
 end
 
--- A search of an item came (scan/Search.lua): a flip pick of it in the plan shown follows. Not locked: the plan is made
--- again (on the live listings). Locked: the pick shows what the search says, confirmed (its confidence back from the
--- unconfirmed cut) or gone (grey, Refresh plans without it). A frozen pick (FRV-404) shows confirmed or gone too, its
--- numbers stay as you froze them
+-- A search of an item came (scan/Search.lua): a flip pick of it in the plan shown follows in place, with Auto-refresh
+-- on too since FRV-455 (a search is no new AH data): confirmed (its confidence back from the unconfirmed cut) or gone
+-- (grey, Refresh plans without it). A frozen pick (FRV-404) shows confirmed or gone too, its numbers stay as you froze
+-- them
 function FM.FlipSearched(key)
     local trade = FM.trade
     if not (trade and trade.picks) then return end
@@ -3211,7 +3214,29 @@ end
 local function EvaluateKind(c)
     if c.kind == "vendor" then return EvaluateVendor(c) end
     if c.kind == "flip" then return EvaluateFlip(c) end
-    return EvaluateCraft(c)
+    -- (FRV-454, review round 1 of PR 180) a station's Blueprint taken over one on the AH (Tools: its charge was less)
+    -- that gives no pick, for its gold, payback or profit: judged again buying the one on the AH (never for a recipe
+    -- whose other station only its Blueprint can make, blueprintNone)
+    P.blueprintOverAH = nil
+    local pick, why = EvaluateCraft(c)
+    if not pick and P.blueprintOverAH and not c.blueprintNone and not P.noBlueprint then
+        P.noBlueprint = true
+        local ok, again, againWhy = pcall(EvaluateCraft, c)
+        P.noBlueprint = nil
+        if not ok then error(again, 0) end
+        pick, why = again, againWhy
+    end
+    -- a recipe whose station only its Blueprint can make (FRV-454): when that gives no pick, the units of it you hold
+    -- stay a Stock pick, as with none on the AH before (FRV-407: listing them needs no station; review round 1 of PR 180)
+    if not pick and c.blueprintNone and c.kind ~= "level" and not c.stockOnly and HeldOf(c.row.key) > 0 then
+        local kind = c.kind
+        c.kind, c.stockOnly, c.stockWhy = "craft", true, why
+        local ok, held, heldWhy = pcall(EvaluateCraft, c)
+        c.kind, c.stockOnly, c.stockWhy = kind, nil, nil
+        if not ok then error(held, 0) end
+        pick, why = held, heldWhy
+    end
+    return pick, why
 end
 
 -- The deposit of a pick's listing (FRV-250): its units for 8h, as Deposit8 reads them (the deposits you paid, else the
