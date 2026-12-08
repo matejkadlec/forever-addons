@@ -34,8 +34,8 @@ local H = require("harness")
 local F = require("fixtures")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Ledger.lua", "scan/Search.lua",
-    "scan/SearchQueue.lua", "trade/Sources.lua", "trade/Calc.lua", "trade/Crafts.lua", "trade/Cost.lua", "ui/Filters.lua",
-    "ui/Sell.lua" }
+    "scan/SearchQueue.lua", "trade/Sources.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Crafts.lua", "trade/Cost.lua",
+    "ui/Filters.lua", "ui/Sell.lua" }
 local LEATHER, SWORD, HEARTH, BOP, LINEN = 2318, 2488, 6948, 9999, 2589
 local NOW_MINUTES = 400000
 -- name, stack size, vendor sell price, bind type (1 = bind on pickup)
@@ -217,6 +217,22 @@ H.test("sell tab: Profit is You get less the gold the units cost, looted units a
     local linen = RowsByKey(FM)[tostring(LINEN)]
     H.eq(linen.profit, linen.youGet - 16 * 720, "You get less the vendor's 7s 20c each")
     H.eq(linen.profit < 0, true, "a loss")
+end)
+
+-- FRV-442: the row's tooltip says what your last listings of the item sold, while it has a closed batch
+H.test("sell tab: the row tooltip names your last listings of the item and what they sold", function()
+    local FM = Load({ { id = LEATHER, n = 25 } })
+    Snapshot(FM, LEATHER, { { 205, 100 } })
+    local function Tip(row)
+        local lines = {}
+        FM.SellTooltipLines({ AddDoubleLine = function(_, l, r) lines[#lines + 1] = Plain(l) .. ": " .. Plain(r) end,
+            AddLine = function(_, l) lines[#lines + 1] = Plain(l) end }, row)
+        return table.concat(lines, "\n")
+    end
+    local leather = RowsByKey(FM)[tostring(LEATHER)]
+    H.eq(Tip(leather):find("Your last", 1, true), nil, "no batch: no line")
+    FM.R().batches[tostring(LEATHER)] = FM.Enc(NOW_MINUTES - 900) .. ",a,3,;" .. FM.Enc(NOW_MINUTES - 600) .. ",a,8,"
+    H.eq(Tip(leather):find("Your last 2 listings:%s+11 of 20 sold %(55%%%)") ~= nil, true, Tip(leather))
 end)
 
 H.test("sell tab: never under your own cheapest auction, at least 1s for an item, a newer search wins", function()

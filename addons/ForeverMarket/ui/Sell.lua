@@ -337,6 +337,10 @@ function FM.SellTooltipLines(tip, row)
         Line(tip, "Deposit " .. Hours(d), Money(Deposit(row.key, row.units, d, row.kind, nil)))
     end
     Line(tip, "Sells in", SellTime(row.units, row.rate) or (GREY .. "not measured yet|r"))
+    -- what your last listings of it sold (FRV-442): "Your last 6 listings: 41 of 60 sold (68%)"
+    local batchesLabel, batchesValue
+    if FM.OwnBatchesLine then batchesLabel, batchesValue = FM.OwnBatchesLine(row.key) end
+    if batchesLabel then Line(tip, batchesLabel, batchesValue) end
     Line(tip, "You get", Money(row.youGet))
     if row.profit then
         local of = row.knownN < row.units - 0.0005 and (GREY .. string_format("  for the %s of %s units with a known cost (%s)",

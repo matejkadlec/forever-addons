@@ -1302,14 +1302,15 @@ H.test("batch: proven 25 and your units ran out: one listing of 31, what you hol
     H.eq(HasStep(pick, "list 31 at " .. Mo(FM, 2000) .. " for 8h (20 you hold)"), true, "list 31, 20 of them yours")
     H.eq(pick.batch, 31, "the batch")
     H.eq(pick.kind, "craft", "Craft and sell")
-    -- Expected: 31 x (0.75 x 5s 47c - 0.25 x 2s 05c) = 1g 11s 29c, for 8h
-    H.eq(Raw(pick), 11129, "Expected before the confidence")
+    -- Expected (FRV-441): 31 units for the 120 buyers of 8h (360 a day), a load of 0.26, at its usual price: 82% sells,
+    -- 31 x (0.816 x 5s 47c - 0.184 x 2s 05c) = 1g 26s 61c, for 8h (1g 11s 29c by the flat 75% until 1.123)
+    H.eq(Raw(pick), 12661, "Expected before the confidence")
     H.eq(pick.listHours, 8, "8h")
     H.eq(Reason(pick, "Proven: 25 sold within 8h (" .. os.date("%d.%m. %H:%M", FM.EPOCH + (NOW_MINUTES - 1800) * 60)
         .. "), your units ran out: one listing 31 (x 1.25)") ~= nil, true, "the batch line")
     local sells
     for _, l in ipairs(pick.reasons) do if l[1] == "l" and l[2] == "Sells" then sells = l[3] end end
-    H.eq(sells, "about 23 of 31 in 8h", "what sells")
+    H.eq(sells, "82% of one listing (31 units for 120 buyers in 8h, listed at its usual price)", "what sells and why")
     -- C/24h 80: the room's cap of 20 is under the 31
     FM, env, r = Setup({ ["801"] = 90 }, nil, 100000)
     craft, view = BatchMarket(FM, "801", 2000, 1353, 205, 80)
@@ -1346,8 +1347,9 @@ H.test("batch: without your own record, a first batch of half the buyers of 8h, 
     H.eq(Make("804", 2, 10000, 5590, 1165, 1000000).batch, 10, "at least 10")
     -- 112 buyers a day (37.3 in 8h), m 3s 59c, d 20c: 18.7, an item is never doubled: 18
     H.eq(Make("805", 28, 1000, 591, 20).batch, 18, "no boost for an item")
-    -- m exactly the deposit: not halved
-    H.eq(Make("814", 9, 10000, 8500, 1000, 1000000).batch, 10, "a margin as big as the deposit is not under it")
+    -- m exactly the deposit: not halved (60 buyers a day, 20 in 8h: a first batch of 10, a load of 0.5 that sells 75%;
+    -- FRV-441: with 36 a day the share of 10 units is 68%, under the minimum score)
+    H.eq(Make("814", 15, 10000, 8500, 1000, 1000000).batch, 10, "a margin as big as the deposit is not under it")
 end)
 
 H.test("batch: a commodity's first batch is 6% of the buyers of 8h, twice with a margin of 4 deposits or more", function()
@@ -1430,12 +1432,75 @@ H.test("expected: of one 8h listing 40% of a commodity sells, what does not lose
     end
     local pick, out = Make("817", 850)
     H.eq(pick, nil, "no pick")
-    H.eq(out.pickWhy["817"], "the deposits of what does not sell eat the profit: about 40% of a commodity listing sells",
+    H.eq(out.pickWhy["817"], "the deposits of what does not sell eat the profit: about 40% of its listing sells",
         "the reason")
     -- m 2s 05c: 100 x (0.4 x 2s 05c - 0.6 x 1s) = 22s
     pick = Make("818", 745)
     H.eq(pick.batch, 100, "100")
     H.eq(Raw(pick), 2200, "22s")
+end)
+
+---------------------------------------------------------------- the share that sells (FRV-441)
+-- Rule: a pick that is no flip counts the share of its 8h listing that FM.SellShare gives (trade/Calc.lua, its values
+-- in sellshare_test.lua): its units and yours already listed against the buyers of 8h, its list price against the
+-- usual price; pick.sellShare holds it. Flips keep their own shares (FLIP.SELLS, FLIP.SELLS_UNDER): a Buy-out's and a
+-- Dip's Expected are what they were in 1.123 (75% / 40% of their listing)
+
+H.test("sell share: a craft pick 25% over its usual price counts 48% of its 20 units sold", function()
+    -- 120 buyers a day, 40 in 8h: a first batch of 20, a load of 0.5 (75% at the usual price), x (16s / 20s)^2: 48%
+    local FM, env = Setup({ ["830"] = 30 }, nil, 100000)
+    local craft, view = BatchMarket(FM, "830", 2000, 1353, 205, 664)
+    craft.usual = 1600
+    local out = { crafts = { craft } }
+    local pick = Compute(FM, env, out, view)["830"]
+    H.eq(pick ~= nil and pick.kind, "craft", "Craft and sell, not " .. tostring(out.pickWhy and out.pickWhy["830"]))
+    H.eq(pick.batch, 20, "the batch")
+    H.eq(math.abs(pick.sellShare - 0.48) < 1e-9, true, "its share")
+    -- 20 x (0.48 x 5s 47c - 0.52 x 2s 05c) = 31s 19c
+    H.eq(Raw(pick), 3119, "Expected before the confidence")
+    H.eq(LineOf(pick, "Sells"), "48% of one listing (20 units for 40 buyers in 8h, listed 25% over its usual price)",
+        "the Sells line")
+end)
+
+H.test("sell share: a Stock pick of 15 for the 120 buyers of 8h counts 86% of them sold", function()
+    -- the Stock pick of "a margin under the deposit halves it": 15 units, a load of 0.125 at the usual price, m 1s 28c
+    local FM, env, r = Setup({ ["802"] = 90 }, { tableProfitPct = 5 }, 100000)
+    local craft, view = BatchMarket(FM, "802", 2000, 1772, 205, 664)
+    HillmanRecord(FM, r, "802", 2000)
+    Hold(FM, "802", 20)
+    local pick = Compute(FM, env, { crafts = { craft } }, view)["802"]
+    H.eq(pick.kind, "stock", "Stock")
+    local q = 0.9 / (1 + 15 / 120 / 2.5)
+    H.eq(math.abs(pick.sellShare - q) < 1e-9, true, "its share")
+    H.eq(Raw(pick), math.floor(15 * (q * 128 - (1 - q) * 205) + 0.5), "Expected before the confidence")
+    H.eq(LineOf(pick, "Sells"), "86% of one listing (15 units for 120 buyers in 8h, listed at its usual price)", "the Sells line")
+end)
+
+H.test("sell share: the share of a pick whose amount you set follows your number", function()
+    -- your 60 for the 40 buyers of 8h: a load of 1.5, 56% sells (the first batch of 20 would sell 75%)
+    local FM, env = Setup({ ["831"] = 30 }, nil, 100000)
+    local craft, view = BatchMarket(FM, "831", 2000, 1353, 205, 664)
+    FM.SaveSetPick("831", { n = 60, from = "craft", pos = 1, since = env.clock, at = env.clock })
+    local out = { crafts = { craft } }
+    FM.ComputePicks(out, { view = view, sources = { profs = {} }, now = env.clock, nowMinutes = NOW_MINUTES,
+        set = FM.SetPickList() }, function() end)
+    env.FlushTimers()
+    local pick
+    for _, p in ipairs(out.picks) do if p.key == "831" then pick = p end end
+    H.eq(pick ~= nil, true, "a pick, not " .. tostring(out.pickWhy and out.pickWhy["831"]))
+    H.same({ pick.amountSet, pick.listUnits }, { true, 60 }, "your 60")
+    H.eq(math.abs(pick.sellShare - 0.5625) < 1e-9, true, "its share: 0.9 / (1 + 1.5 / 2.5)")
+    H.eq(Raw(pick), math.floor(60 * (0.5625 * 547 - 0.4375 * 205) + 0.5), "Expected before the confidence")
+end)
+
+H.test("sell share: a Buy-out's and a Dip's Expected did not change (FLIP.SELLS)", function()
+    local FM, env = AxeSetup()
+    local pick = Compute(FM, env, { flips = { AxeRow(FM) } }, AxeView())["120"]
+    H.same({ pick.flipKind, pick.sellShare, Raw(pick) }, { "buyout", 0.75, 2823 }, "the Thick War Axe: 75%, 28s 23c as in 1.123")
+    FM, env = DipSetup({ tableProfitPct = 5 })
+    local row, ladder = DipCommodity(FM)
+    pick = Compute(FM, env, { flips = { row } }, View({ ["107"] = { ladder = ladder, qty = 80, own = 0 } }))["107"]
+    H.same({ pick.flipKind, pick.sellShare, Raw(pick) }, { "dip", 0.4, 5309 }, "the commodity Dip: 40%, 53s 09c as in 1.123")
 end)
 
 ---------------------------------------------------------------- Craft and wait (FRV-103)
@@ -1535,9 +1600,12 @@ H.test("wait: the materials 11% under their usual cost: Craft and wait, listed a
     H.eq(HasStep(pick, "make 20"), true, Steps(pick))
     H.eq(HasStep(pick, WaitText(FM, pick.wait, "estimated 10h, 84% within 2 days")), true, "the wait step")
     H.eq(HasStep(pick, "list at " .. Mo(FM, 1752) .. " for 8h"), true, "then list")
-    -- up 484c, down -50c: EVu 399c; Expected 20 x (0.75 x 399 - 0.25 x 50)
+    -- up 484c, down -50c: EVu 399c; Expected 20 x (q x 399 - (1 - q) x 50), q the share of 20 units for the 40 buyers
+    -- of 8h (a load of 0.5) at 17s 52c against the usual 18s 45c (FRV-441: 83%)
     H.eq(math.floor(pick.unitProfit + 0.5), 484, "up")
-    H.eq(Raw(pick), math.floor(20 * (0.75 * (0.84 * 484.4 + 0.16 * (1399 * 0.85 * 0.95 - 1180)) - 0.25 * 50) + 0.5), "Expected")
+    local q = 0.9 / (1 + 0.5 / 2.5) * (1845 / 1752) ^ 2
+    H.eq(Raw(pick), math.floor(20 * (q * (0.84 * 484.4 + 0.16 * (1399 * 0.85 * 0.95 - 1180)) - (1 - q) * 50) + 0.5), "Expected")
+    H.eq(math.abs(pick.sellShare - q) < 1e-9, true, "its share")
     local why
     for _, l in ipairs(pick.reasons) do if l[1] == "h" and l[2] == "Why wait" then why = true end end
     H.eq(why, true, "the tooltip says why it waits")
@@ -1692,11 +1760,13 @@ H.test("wait: a craft's Stock, wait (no Dip) still counts the share of a listing
     Hold(FM, "820", 20)
     local pick = Compute(FM, env, { crafts = { craft } }, view)["820"]
     H.same({ FM.PickKind(pick), pick.wait.dip }, { "swait", nil }, "Picks' own wait")
-    -- 20 x (0.75 x (0.84 x 17s 52c + 0.16 x 0.85 x 13s 99c) x 0.95 - 0.75 x paid - 0.25 x 50c)
-    local q, paid = 0.75, pick.unitCost
+    -- 20 x (q x (0.84 x 17s 52c + 0.16 x 0.85 x 13s 99c) x 0.95 - q x paid - (1 - q) x 50c), q the share of the 20
+    -- for the 40 buyers of 8h at the target 17s 52c against the usual 18s 45c (FRV-441: 83%)
+    local q, paid = 0.9 / (1 + 0.5 / 2.5) * (1845 / 1752) ^ 2, pick.unitCost
     H.eq(Raw(pick), math.floor(20 * (q * (0.84 * 1752 + 0.16 * 0.85 * 1399) * 0.95 - q * paid - (1 - q) * 50) + 0.5),
         "the share's Expected")
-    H.eq(LineOf(pick, "Sells"), "about 15 of 20 in 8h", "the share sold in 8h")
+    H.eq(LineOf(pick, "Sells"), "83% of one listing (20 units for 40 buyers in 8h, listed 5% under its usual price)",
+        "the share sold in 8h and why")
 end)
 
 H.test("wait: it ends a day after the price was last at 95% of usual, then the pick is judged at the price now", function()

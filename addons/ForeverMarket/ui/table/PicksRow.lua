@@ -128,8 +128,9 @@ local function ScansText(n, cover)
     return scans .. " over " .. MinutesText(cover)
 end
 
--- Why a plan has no pick at all (FRV-417, FRV-402), the first reason that applies: "recipes" (none read on this
--- character: what Craft says), "scans" (the scans do not cover the 2 hours a sales rate needs yet), "budget" (the plan's
+-- Why a plan has no pick at all (FRV-417, FRV-402), the first reason that applies: "recipes" (no character's recipes
+-- read and Exclude crafting off: what Craft says; FRV-447: Picks plans every character's crafts and flips, so an alt
+-- without professions gets the reasons below), "scans" (the scans do not cover the 2 hours a sales rate needs yet), "budget" (the plan's
 -- gold buys no good candidate), "diversity" (Crafting diversity kept every good craft out), "earn" (each good candidate
 -- is no pick after all, its row says why); else no reason to name. Returns { code, short = the summary line's "(...)",
 -- text = the empty list's line, head and tip = the reason in the summary's tooltip }; the list's line points at the
@@ -140,7 +141,12 @@ local EMPTY_HOVER = EMPTY_LINE .. ": hover the line above for why."
 function FM.PICKS_COUNT_UI.Empty(trade)
     trade = type(trade) == "table" and trade or {}
     if (trade.pickPlan or 0) > 0 then return { text = EMPTY_HOVER } end -- picks the list does not show: the line names them
-    local missing = FM.RecipesMissing and FM.RecipesMissing()
+    -- recipes are an input of the plan only with Exclude crafting off, and any character's do (trade.crafts: the crafts
+    -- of every character the pass read)
+    local crafts = type(trade.crafts) == "table" and #trade.crafts > 0
+    local filters = FM.TableFilters and FM.TableFilters("picks")
+    local noCraft = type(filters) == "table" and filters.noCraft
+    local missing = not crafts and not noCraft and FM.RecipesMissing and FM.RecipesMissing()
     local text = missing and FM.RECIPES_MISSING_TEXT and FM.RECIPES_MISSING_TEXT[missing]
     if text then
         return { code = "recipes", short = "no recipes read", text = text, head = "No pick: no recipes read", tip = text }

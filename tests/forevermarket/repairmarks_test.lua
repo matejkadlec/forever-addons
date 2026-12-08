@@ -4,7 +4,8 @@
 --   * each repair marks a realm bucket it has done with its number and leaves a bucket at that number or above alone
 --     (>=; until 1.118 only exactly its own number): the item key migration (keyVersion), the AH mail log
 --     (mailRepair), the purchase log (buysRepair), the craft log (craftsRepair), the pools (poolRepair), the random
---     suffix marks (variantsRepair), the item searches (itemSearchRepair) and the farm log (farm.skinRepair)
+--     suffix marks (variantsRepair), the item searches (itemSearchRepair), the farm log (farm.skinRepair) and the fill
+--     of your batches per item (batchesFill, FRV-442)
 --   * a mark that is not a number counts as not done, as before
 --   * ForeverMarketDB.version is FM.DB_VERSION: a build that loads a higher one runs no repair, migration or cleanup of
 --     old data (the conversions of the settings, the stray buckets' fold, the key migration, the repairs), keeps the
@@ -14,14 +15,15 @@
 local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Search.lua",
-    "scan/Ledger.lua", "scan/FarmLog.lua", "trade/Sources.lua", "trade/Crafts.lua", "trade/Cost.lua", "trade/Pool.lua" }
+    "scan/Ledger.lua", "scan/FarmLog.lua", "trade/Sources.lua", "trade/Crafts.lua", "trade/Cost.lua", "trade/Pool.lua",
+    "trade/Listings.lua" }
 local NOW = 1800000000
 local REALM = "TestRealm-Alliance" -- the stubs' realm and faction
 local QUIVER = "264043" -- Craftsman's Writ: Heavy Quiver, sold by the auction (an item search's rows of several)
 local NEWER = "Failed to check the saved data: it was saved by a newer version of Forever Marketplace. Update the AddOn; "
     .. "until then nothing is repaired or converted."
 
--- The eight marks: where each is saved and the build's number of it
+-- The nine marks: where each is saved and the build's number of it
 local MARKS = {
     { name = "the item key migration", field = "keyVersion", mark = "KEY_VERSION" },
     { name = "the AH mail repair", field = "mailRepair", mark = "MAIL_REPAIR" },
@@ -31,6 +33,7 @@ local MARKS = {
     { name = "the variants repair", field = "variantsRepair", mark = "VARIANTS_REPAIR" },
     { name = "the item search repair", field = "itemSearchRepair", mark = "ITEM_SEARCH_REPAIR" },
     { name = "the farm log repair", field = "skinRepair", mark = "SKIN_REPAIR", farm = true },
+    { name = "the own batches fill", field = "batchesFill", mark = "BATCHES_FILL" },
 }
 
 local function SetMark(r, m, value)
@@ -88,6 +91,10 @@ local function Saved()
         wait = {}, out = {}, crafts = {} } }
     -- the farm log repair clears every mob's skins
     r.farm.mobs = { ["1"] = { k = 2, l = 2, s = 2, sk = { ["2318"] = 2 } } }
+    -- the own batches fill records a closed 8h post of a day ago (the oldest event two days ago, its list read since)
+    r.events[#r.events + 1] = FM.Stamp(NOW - 2 * 86400) .. ",Ada,ocancel,9999,1,1,x1,"
+    r.posts[#r.posts + 1] = FM.Stamp(NOW - 86400) .. ",Ada,2318,5,64,2,i,"
+    r.owned.Ada = { t = NOW - 60, list = "", v = 2 }
     for _, m in ipairs(MARKS) do
         H.eq(GetMark(r, m), FM[m.mark], m.name .. ": a new bucket is marked at this build's number")
     end
@@ -101,9 +108,9 @@ H.test("repair marks: a bucket marked at this build's numbers loads unchanged (n
     H.same(again, before, "bucket")
 end)
 
--- Acceptance 1: each of the eight one above this build's number: no repair runs, no line changes, the higher mark stays.
+-- Acceptance 1: each of the nine one above this build's number: no repair runs, no line changes, the higher mark stays.
 -- Without the mark the same bucket is repaired, so the data is one the repair would change
-H.test("repair marks: one above this build's number runs no repair and changes nothing, for each of the eight", function()
+H.test("repair marks: one above this build's number runs no repair and changes nothing, for each of the nine", function()
     for _, m in ipairs(MARKS) do
         local db, r, FM = Saved()
         local above = FM[m.mark] + 1

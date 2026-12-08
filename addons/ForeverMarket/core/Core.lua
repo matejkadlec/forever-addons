@@ -1185,7 +1185,7 @@ function FM.RealmLabel(key)
 end
 
 local REALM_TABLES = { "scans", "items", "names", "quality", "depth", "posts", "events", "invoices", "invSeen", "owned", "gold",
-    "chars", "farm", "worth", "bank", "mailbox", "bags", "charInfo", "sent", "watchlist" }
+    "chars", "farm", "worth", "bank", "mailbox", "bags", "charInfo", "sent", "watchlist", "batches" }
 
 -- What a stray bucket must not hold to be dropped: market data and logs that nothing else can bring back
 local STRAY_MARKET = { "items", "scans", "posts", "events", "invoices", "owned", "sent", "crafts", "buys",
@@ -1415,6 +1415,8 @@ function FM.R()
         if FM.RepairVariants then FM.RepairVariants(r) end -- the random suffix marks an empty name set go (FRV-138, core/Store.lua)
         if FM.RepairItemSearches then FM.RepairItemSearches(r) end -- item searches' last auctions in one unit (FRV-276, scan/Search.lua)
         if FM.RepairFarmSkins then FM.RepairFarmSkins(r) end -- the farm log's false skins go (FRV-295, scan/FarmLog.lua)
+        -- your batches per item filled once from the logs, after the AH mail repair (FRV-442, trade/Listings.lua)
+        if FM.FillOwnBatches then FM.FillOwnBatches(r) end
     end
     if FM.PruneHiddenFlips then FM.PruneHiddenFlips(r) end -- flip picks hidden 24 hours ago count no more (FRV-193, trade/Picks.lua)
     return r

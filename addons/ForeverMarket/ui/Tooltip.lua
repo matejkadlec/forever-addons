@@ -93,7 +93,7 @@ end
 
 -- The cost section's lines (FRV-396), or false for none. A line is { kind, text, value, color }: kind "head" a gold
 -- header ("You have 11"), "row" an indented origin with its value, "top" a gold label with its value ("Sell at
--- least", "Craft one today"), "note" a grey wrapped line under its row (only while Shift is held)
+-- least", "Your last 6 listings", "Craft one today"), "note" a grey wrapped line under its row (only while Shift is held)
 function FM.CostLines(key, shift)
     local info = FM.CostInfo and FM.CostInfo(key)
     if not info then return false end
@@ -140,6 +140,13 @@ function FM.CostLines(key, shift)
     elseif info.last then
         Add("top", "You last bought it at", Money(info.last.unit) .. " each")
         Note(string_format("%s bought %s ago", FM.FormatCount(info.last.qty), FM.FormatAge(FM.Now() - info.last.t)))
+    end
+    -- what your last listings of it sold (FRV-442): "Your last 6 listings: 41 of 60 sold (68%)"
+    local batchesLabel, batchesValue
+    if FM.OwnBatchesLine then batchesLabel, batchesValue = FM.OwnBatchesLine(key) end
+    if batchesLabel then
+        Add("top", batchesLabel, batchesValue)
+        Note("a listing: your 8h posts of it within an hour, all characters; one cancelled within 2 hours is left out")
     end
     if info.vendor and not hasVendor then
         Add("top", "A vendor sells it for", Money(info.vendor) .. " each")

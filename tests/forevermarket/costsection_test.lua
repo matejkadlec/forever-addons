@@ -19,8 +19,8 @@
 
 local H = require("harness")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Crafts.lua", "trade/Cost.lua", "trade/Pool.lua",
-    "ui/Tooltip.lua" }
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Listings.lua", "trade/Crafts.lua", "trade/Cost.lua",
+    "trade/Pool.lua", "ui/Tooltip.lua" }
 local NOW = 1800000000
 
 -- A session of "Ada" whose pool has started (unless started is false). state.units[key] = her sellable units in bags
@@ -294,4 +294,28 @@ H.test("cost section: no line says you paid, today's prices or pcs; every value 
             end
         end
     end
+end)
+
+-- FRV-442: what your last listings of the item sold, one line after what you have (or what you last bought), while the
+-- item has a closed batch; with Shift a note says what a listing is
+H.test("cost section: your last listings of the item and what they sold, after what you have", function()
+    local FM, _, state, r = Session()
+    Holds(r, state, "1001", 120, "120|50400|b:" .. NOW .. ":120:50400")
+    state.Pays("1001", 150, 200)
+    state.ah["1001"] = 444
+    r.batches["1001"] = FM.Stamp(NOW - 6000) .. ",a,3,"
+    H.same(Lines(FM, "1001"), {
+        "You have 120",
+        "120 bought | 4s 20c each",
+        "Sell at least (your cost + AH cut) | 4s 43c each",
+        "Your last listing | 3 of 10 sold (30%)",
+    }, "one batch")
+    local lines = Lines(FM, "1001", true)
+    H.eq(lines[#lines], "> a listing: your 8h posts of it within an hour, all characters; one cancelled within 2 hours is "
+        .. "left out", "with Shift: what a listing is")
+    -- an item you do not have: after what you last bought
+    r.batches["1002"] = FM.Stamp(NOW - 6000) .. ",a,3,;" .. FM.Stamp(NOW - 3000) .. ",a,a,"
+    state.vendor["1002"] = 500
+    H.same(Lines(FM, "1002"), { "Your last 2 listings | 13 of 20 sold (65%)", "A vendor sells it for | 5s 0c each" },
+        "two batches, before the vendor's price")
 end)
