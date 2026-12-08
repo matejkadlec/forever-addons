@@ -856,8 +856,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   entry at login with an empty recipe list: until 1.116 that case said "Nothing here right now.") or no entry of this
   character exists yet ("No recipes known on this character yet. Forever Marketplace reads Alchemy, Blacksmithing,
   Cooking, Engineering, First Aid, Leatherworking and Tailoring: open the window of each one you have once, ..."); on
-  Learn while no trainer was seen (1.117, FRV-424, `FM.VisitsKnown` in trade/Sources.lua: a Trade Contacts entry of
-  kind "trainer"): "Nothing to learn yet: a trainer's recipes show here after you opened that trainer once, a vendor's
+  Learn while no trainer was seen (1.117, FRV-424, `FM.VisitsKnown` in trade/Sources.lua: a Trade Contacts trainer
+  with a skill that needs one of the seven professions; Trade Contacts keep class trainers as "trainer" too): "Nothing to learn yet: a trainer's recipes show here after you opened that trainer once, a vendor's
   patterns after you opened that vendor (ForeverArtisan remembers both), and patterns on the AH after a scan." (with
   "ForeverArtisan_Contacts remembers both: install or enable it" while that module is not loaded; also under the first
   scan's text); on Flip what a flip waits for while the data is short (1.117, FRV-419, `FlipEmptyText` in

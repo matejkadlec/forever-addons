@@ -503,7 +503,8 @@ H.test("empty states: Flip without rows says what a flip waits for and how much 
 end)
 
 -- FRV-424: Learn while no trainer was seen says that a trainer's or vendor's recipes show once you opened them, and the
--- patterns on the AH after a scan (naming ForeverArtisan_Contacts while it is not loaded); a trainer seen: as before
+-- patterns on the AH after a scan (naming ForeverArtisan_Contacts while it is not loaded); a trainer of the seven
+-- professions seen: as before (a class trainer, which Trade Contacts keep too, is none: review round 1 of PR 174)
 H.test("empty states: Learn without a trainer seen says to open trainers and vendors once (FRV-424)", function()
     local FM, env = Load()
     env.ForeverArtisanLeatherworkingDB = { chars = { ["Tester-TestRealm-1"] = { skill = 100, recipes = { ["Recipe 700"] = {} } } } }
@@ -523,8 +524,15 @@ H.test("empty states: Learn without a trainer seen says to open trainers and ven
     FM.trade = { empty = true }
     H.eq(FM.TableEmptyText("learn"):find("\n\n" .. TEXT, 1, true) ~= nil, true, "and before the first snapshot")
     FM.trade = { crafts = {}, learn = {} }
-    -- a trainer seen: as before
-    env.ForeverArtisanContactsDB.entries.t1 = { kind = "trainer", name = "Trainer Tom", skills = {} }
+    -- a class trainer (Trade Contacts keep it as kind "trainer" too) and an Enchanting trainer teach none of the seven
+    env.ForeverArtisanContactsDB.entries.c1 = { kind = "trainer", name = "Class Trainer", skills = {
+        { name = "Fireball", levelReq = 12, status = "available" } } }
+    env.ForeverArtisanContactsDB.entries.e1 = { kind = "trainer", name = "Enchanter", skills = {
+        { name = "Enchant Bracer - Minor Health", skillReq = "Enchanting 1", status = "available" } } }
+    H.eq(FM.TableEmptyText("learn"), TEXT, "a class or Enchanting trainer: still the text")
+    -- a trainer of a profession that is read: as before
+    env.ForeverArtisanContactsDB.entries.t1 = { kind = "trainer", name = "Trainer Tom", skills = {
+        { name = "Learn Cheap", skillReq = "Leatherworking 100", priceCopper = 500, status = "available" } } }
     H.eq(FM.TableEmptyText("learn"), "Nothing here right now.", "a trainer seen: the usual text")
     H.eq(FM.TableEmptyText("latest"), "Nothing here right now.", "Craft keeps its text")
     -- the tab buttons' tooltips say it too: Learn's recipes after a visit, Craft's vendor materials from vendors opened

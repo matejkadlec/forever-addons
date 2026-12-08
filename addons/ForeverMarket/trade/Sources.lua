@@ -1649,14 +1649,28 @@ end
 
 -- What ForeverArtisan's Trade Contacts and your own merchant readings know (FRV-424: the texts that tell a new player
 -- to open trainers and vendors once): { contacts = ForeverArtisan_Contacts is loaded (its saved table exists),
--- trainers = a trainer was seen, vendors = a vendor's goods were seen (Trade Contacts, or R.vendorSeen) }
+-- trainers = a trainer of the seven professions was seen (one of its skills needs one of them, read as ReadContacts
+-- reads skillReq: Trade Contacts keep class trainers as kind "trainer" too, review round 1 of PR 174), vendors = a
+-- vendor's goods were seen (Trade Contacts, or R.vendorSeen) }
 function FM.VisitsKnown()
     local db = _G.ForeverArtisanContactsDB
     local entries = type(db) == "table" and db.entries
+    local reads = {}
+    for _, prof in ipairs(PROFESSIONS) do reads[prof.name] = true end
     local trainers, vendors = false, false
     for _, entry in pairs(type(entries) == "table" and entries or {}) do
         if type(entry) == "table" then
-            if entry.kind == "trainer" then trainers = true elseif entry.kind == "vendor" then vendors = true end
+            if entry.kind == "trainer" and not trainers then
+                for _, skill in ipairs(List(entry.skills)) do
+                    local prof = type(skill) == "table" and string_match(tostring(skill.skillReq or ""), "^(.-)%s+%d+$")
+                    if prof and reads[prof] then
+                        trainers = true
+                        break
+                    end
+                end
+            elseif entry.kind == "vendor" then
+                vendors = true
+            end
             if trainers and vendors then break end
         end
     end
