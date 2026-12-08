@@ -610,12 +610,21 @@ local TAB_TIPS = {
     end,
     latest = function()
         return { "Every recipe of your professions (read from ForeverArtisan) with what its craft earns.",
-            string_format("Materials priced for %d crafts, 5%% AH cut; Max mat buy keeps 10%% profit; PPH = profit per craft / (cast time + 0.5s).", FM.TRADE and FM.TRADE.BATCH or 5) }
+            string_format("Materials priced for %d crafts, 5%% AH cut; Max mat buy keeps 10%% profit; PPH = profit per craft / (cast time + 0.5s).", FM.TRADE and FM.TRADE.BATCH or 5),
+            -- FRV-424: a new player has no vendor seen yet
+            "Vendor materials are priced from the vendors you opened once (ForeverArtisan and Forever Marketplace remember them): one that no AH lists and no opened vendor sells has no price yet." }
     end,
     flips = function()
-        return { "Items to buy and list again for more.",
+        local lines = { "Items to buy and list again for more.",
             "Underpriced, Buy-out: bought and relisted now under what stays. Dip: bought in a dip, listed once the price is back.",
             "Vendor flips: bought from a vendor, only items that circulated in the last 3 days, sold at most at the usual price." }
+        -- what a flip waits for (FRV-419), from the rule's constants (trade/Calc.lua)
+        local F = FM.FLIP
+        if F and FM.LIMITS then
+            lines[#lines + 1] = string_format("They need data first: an AH flip the item's usual price from %d scans of it within %d hours and its buyers; a Vendor flip prices on %d of the %d days before today and a vendor you opened once.",
+                F.MIN_RECORDS, FM.LIMITS.detailHours, F.USUAL_MIN_DAYS, F.USUAL_DAYS)
+        end
+        return lines
     end,
     sell = function()
         return { "What your bags hold that can go to the AH, with its price to list at: 1c under the cheapest of others, never under your own.",
@@ -623,7 +632,9 @@ local TAB_TIPS = {
     end,
     learn = function()
         return { "Every recipe you can still learn, with what it costs, after how many crafts it pays back and where to get it; a green arrow marks those the picks would take once you can learn them.",
-            "Sorted by PPH, the most profit per hour of crafting first. Is profitable lists only the recipes whose craft earns." }
+            "Sorted by PPH, the most profit per hour of crafting first. Is profitable lists only the recipes whose craft earns.",
+            -- FRV-424: what a new player has not seen yet
+            "A trainer's or vendor's recipes show after you opened that trainer or vendor once (ForeverArtisan remembers them); patterns on the AH after a scan." }
     end,
     farm = function()
         return { "Mobs to farm, ranked by gold per hour from their drops and skins.",

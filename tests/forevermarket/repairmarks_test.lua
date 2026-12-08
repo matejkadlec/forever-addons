@@ -2,7 +2,7 @@
 -- can go back to an older release (CurseForge offers every file); its repairs must not run again on data a newer build
 -- repaired, and not write their lower number over the newer one. Rules:
 --   * each repair marks a realm bucket it has done with its number and leaves a bucket at that number or above alone
---     (>=; until 1.117 only exactly its own number): the item key migration (keyVersion), the AH mail log
+--     (>=; until 1.118 only exactly its own number): the item key migration (keyVersion), the AH mail log
 --     (mailRepair), the purchase log (buysRepair), the craft log (craftsRepair), the pools (poolRepair), the random
 --     suffix marks (variantsRepair), the item searches (itemSearchRepair) and the farm log (farm.skinRepair)
 --   * a mark that is not a number counts as not done, as before

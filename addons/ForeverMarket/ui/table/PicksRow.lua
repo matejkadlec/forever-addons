@@ -482,3 +482,4 @@ end
 T.SHORT_TEXT, T.SHORT_TIP, T.PickSummary, T.ProfitTooltip = SHORT_TEXT, SHORT_TIP, PickSummary, ProfitTooltip
 T.BudgetTooltip, T.SincePlan, T.StepsText, T.SECTION_TEXT = BudgetTooltip, SincePlan, StepsText, SECTION_TEXT
 T.AmountShow, T.AmountApply = AmountShow, AmountApply
+T.MinutesText = MinutesText -- the Flip tab's empty text (FRV-419)
