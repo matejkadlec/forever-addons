@@ -629,9 +629,11 @@ local function Note(tip, text, color)
     tip:AddLine((color or GREY) .. text .. "|r", 1, 1, 1, true)
 end
 
--- The scale the rows are scored with: its localized name, nil without one
+-- The scale the rows are scored with: its localized name, nil without one. Without a scale FM.UpgradeScale's second
+-- value is why ("nopawn", "notready", "noscale"), never a name (FRV-422: the footer read "scale nopawn")
 local function ScaleText()
-    local _, localized = FM.UpgradeScale(FM.UpgradeScaleChoice())
+    local scale, localized = FM.UpgradeScale(FM.UpgradeScaleChoice())
+    if not scale then return nil end
     return localized
 end
 
@@ -927,7 +929,8 @@ end
 
 -- The text of an empty list, the first case that holds
 function FM.UpgradesEmptyText()
-    local _, why = FM.UpgradeScale(FM.UpgradeScaleChoice())
+    local scale, why = FM.UpgradeScale(FM.UpgradeScaleChoice())
+    if scale then why = nil end -- with a scale the second value is its name, no reason (FRV-422)
     if why == "nopawn" then
         return "Upgrades needs the Pawn AddOn, which scores gear for your class and spec. With Pawn installed this tab lists the gear on the Auction House that beats what you wear."
     elseif why == "noscale" then
@@ -1362,8 +1365,9 @@ function FM.GearViewEmptyText(tabId)
         return tabId == "ignored" and "None of your ignored items is gear. Marketplace (the dropdown left of Refresh) lists them all."
             or "None of your favorites is gear. Marketplace (the dropdown left of Refresh) lists them all."
     end
-    local _, why = FM.UpgradeScale(FM.UpgradeScaleChoice())
-    if why or not (FM.GearSnapshot and FM.GearSnapshot()) then return FM.UpgradesEmptyText() end
+    -- no scale (FRV-422: the second value is a scale's name when there is one, so it is no reason to test)
+    local scale = FM.UpgradeScale(FM.UpgradeScaleChoice())
+    if not scale or not (FM.GearSnapshot and FM.GearSnapshot()) then return FM.UpgradesEmptyText() end
     return "Nothing here matches the search."
 end
 

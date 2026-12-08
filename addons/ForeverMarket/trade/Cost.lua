@@ -988,8 +988,10 @@ local function CraftNow(recipe, n)
     return sum / makes
 end
 
-local ORIGINS = { "b", "c", "v", "o", "l" } -- the tooltip's order: bought, crafted, from a vendor, from earlier, looted
-local KNOWN_ORIGIN = { b = true, c = true, v = true, o = true, l = true }
+-- the tooltip's order: bought, crafted, from a vendor, from earlier, held before the pool started (FRV-423), looted
+local ORIGINS = { "b", "c", "v", "o", "h", "l" }
+local KNOWN_ORIGIN = { b = true, c = true, v = true, o = true, h = true, l = true }
+local NO_COST = { h = true, l = true } -- origins that cost no gold (FRV-395): looted, held before the pool started
 local EPS = 0.0005
 
 -- Whole counts that add up to `total` from the fractional units of each origin: each the floor of its share, the
@@ -1017,9 +1019,9 @@ end
 
 -- What n units of an item you hold cost you (FRV-134, FRV-395), the basis of Picks' held units and of the Sell and
 -- Auctions tabs' Profit: your pool of the item (trade/Pool.lua) scaled to the n units. Returns the units of the n that
--- cost gold, their copper, and the units known to have cost nothing (looted or the like); units beyond the pool are in
--- neither. 0, 0, 0 while the pool has not started or holds none of the item. Until 1.104 a vendor item had none and
--- looted units counted at their AH price of the moment they came
+-- cost gold, their copper, and the units counted at no cost (looted or the like, held before the pool started);
+-- units beyond the pool are in neither. 0, 0, 0 while the pool has not started or holds none of the item. Until 1.104
+-- a vendor item had none and looted units counted at their AH price of the moment they came
 function FM.PaidBasis(key, n)
     n = tonumber(n) or 0
     if n <= 0 or not FM.ItemIDFromKey(key) then return 0, 0, 0 end
@@ -1035,10 +1037,10 @@ end
 --   n      units you have: held + posted (0: none); owned = n > 0 and your pool has started (until then the section is
 --          that of an item you do not have)
 --   origins  { { kind, n, units, cost, unit } }: where they came from in the order b bought, c crafted, v from a
---          vendor, o from earlier, l looted; the pool's parts scaled to the held units plus the posted ones, n whole
---          (largest remainder, adding up to the units the pool knows), unit = cost / units each; origins without a
---          whole unit left out
---   goldN, gold  the units that cost gold (every origin but looted) and their copper; basisN = goldN (Picks)
+--          vendor, o from earlier, h held before the pool started (FRV-423), l looted; the pool's parts scaled to the
+--          held units plus the posted ones, n whole (largest remainder, adding up to the units the pool knows), unit =
+--          cost / units each; origins without a whole unit left out
+--   goldN, gold  the units that cost gold (every origin but h and l) and their copper; basisN = goldN (Picks)
 --   costUnit   gold / goldN; vendorPays  what a vendor pays for one unit (FM.VendorPays, nil for nothing)
 --   floor, floorKind  "Sell at least" per unit, the bare floor: "cost" = costUnit / 0.95, "vendor" = vendorPays /
 --          0.95, the higher of the two; nil without either (looted units of an item no vendor buys). No deposit
@@ -1079,7 +1081,7 @@ function FM.CostInfo(key)
             if s and s.units >= EPS then
                 list[#list + 1] = s
                 known = known + s.units
-                if kind ~= "l" then info.goldN, info.gold = info.goldN + s.units, info.gold + s.cost end
+                if not NO_COST[kind] then info.goldN, info.gold = info.goldN + s.units, info.gold + s.cost end
             end
         end
         WholeCounts(list, math_floor(known + 0.5))

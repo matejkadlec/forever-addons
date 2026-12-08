@@ -182,15 +182,19 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
       on the AH)" with none in the bags
     * **One row per origin** of your pool (below), in this order: **N bought** (on the AH), **N crafted
       (materials)** (at what their materials cost you at the craft), **N from a vendor**, **N from earlier** (units
-      your pool kept before 1.105 without their origin), **N looted or gathered** ("no cost"). The value is the
+      your pool kept before 1.105 without their origin), **N held before Forever Marketplace** ("cost not known":
+      units the character held when its pool started with no purchase or craft in the logs, 1.113, FRV-423),
+      **N looted or gathered** ("no cost"). The value is the
       origin's average, "X each". The counts are whole and add up to N: the pool's parts are shares of units, so 9.107
       bought and 1.895 looted show 9 and 2 (each the floor of its share, the units left to the largest remainders).
       One example per origin: "120 bought 4s 20c each" (Heavy Leather), "3 crafted (materials) 91s 96c each"
       (Turtle Scale Gloves), "16 from a vendor 7s 20c each" (Deep Fried Plantains), "13 from earlier 91s 96c each"
-      (gloves back from an unsold auction posted before 1.105), "12 looted or gathered no cost" (Rugged Leather)
+      (gloves back from an unsold auction posted before 1.105), "40 held before Forever Marketplace cost not known"
+      (a new player's leather on his first hover), "12 looted or gathered no cost" (Rugged Leather)
     * **Sell at least**, one row, per unit: the bare floor (the maintainer's decision of 2026-12-07), what a sale must
       bring so that after the AH's 5% cut you have what the unit cost. **Sell at least (your cost + AH cut)** = the
-      average cost of the units that cost gold / 0.95 (looted units never lower it and never count at an AH price);
+      average cost of the units that cost gold / 0.95 (looted units and those held before Forever Marketplace never
+      lower it and never count at an AH price);
       **Sell at least (a vendor pays 5s 0c)** = what a vendor pays for one (`FM.VendorPays`) / 0.95; the higher of the
       two is shown, rounded up, red when the item's AH price (`FM.FreshUnitPrice`, the `Auction` line) is known and
       under it, else white; no row when neither exists (looted units of an item no vendor buys). It holds **no
@@ -241,7 +245,8 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
       the AH price, the AH price is already the `Auction` line, and the choice "sell the raw material or craft with
       it" is made before the craft by Picks at today's prices
     * **A pool per item and character**: the units in your bags and bank, what they cost together and where they
-      came from (bought, crafted, from a vendor, looted, from earlier). No stack is followed, so splitting and merging
+      came from (bought, crafted, from a vendor, looted, held before the pool started, from earlier). No stack is
+      followed, so splitting and merging
       stacks changes nothing.
     * **Units come in**: new average = (held x old average + new units x their cost) / all units.
       * An AH purchase at its price. The price is recorded at the purchase (a won auction's when its mail is read),
@@ -303,11 +308,15 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
       with, origins included (an item put into a mail and taken back, sold to a vendor and bought back, a bag read
       too early).
     * **The start**: once per character, from the data of that moment: the units you hold at the craft log's
-      estimate (`FM.HeldLots`: your purchases and crafts less what your crafts used of them, the rest at the rule
-      for units nobody recorded): purchases enter as bought, crafts as crafted, vendor lots from a vendor, the rest
-      looted at no cost; the purchases made after your last look into the mailbox wait for their units.
+      estimate (`FM.HeldLots`: your purchases and crafts less what your crafts used of them): purchases enter as
+      bought, crafts as crafted, vendor lots from a vendor, the rest as held before the pool started at no cost
+      (1.113, FRV-423: they count as looted units in every number, but a new player's logs are empty, so his whole
+      inventory, also what he bought on the AH last week, read "looted or gathered" until then; pools that started
+      before keep their start as looted units, nothing is rewritten); the purchases made after your last look into
+      the mailbox wait for their units.
     * **Readers**: `FM.PoolOf` (the units, their cost, the units that cost gold and their copper), `FM.PaidBasis`
-      (Picks' basis for the units you hold: the units of n that cost gold, their copper and the looted ones; the Sell
+      (Picks' basis for the units you hold: the units of n that cost gold, their copper and those at no cost, looted
+      or held before the pool started; the Sell
       and Auctions tabs' Profit) and the cost section read the same pool, so the item tooltip, Picks and the tabs
       agree.
     * **The repair of 1.105** (once per realm bucket, `poolRepair` = 1): every looted part of the saved pools of
@@ -764,7 +773,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   "leather"."); filters that hid every row, named ("Everything here is hidden by your filters: Minimum profit, Is
   profitable.", the filters `BuildRows` saw drop a row, `view.dropped`); on Craft and Learn no recipe known
   (`FM.RecipesMissing` in trade/Sources.lua: ForeverArtisan's data missing, or none for this character: "open each
-  profession window once"); Farm without Questie's mob data; on Picks "No pick fits these parameters now: hover the
+  profession window once"); Farm without Questie ("Farm needs the Questie AddOn: ...", FRV-421); on Picks "No pick fits these parameters now: hover the
   line above for why."; else "Nothing here right now."
 * **The loader over a table** (1.112, FRV-406, ui/table/Busy.lua `ShowBusy`, `FM.TableShowBusy`; FRV-293's Upgrades
   overlay made one component for every tab): while the numbers of the tab shown are computed, its list (the header
@@ -2293,8 +2302,13 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   from the last deep scan (cheapest of others - 1c, the usual price when under 3 are listed, after the cut) or
   the vendor price. Kills per hour: yours after 30 min of farming, else 60, at most 12 per spawn point.
   Columns Mob, Zone, Level, Gold/h, Per kill, Kills/h, Best drop, Sure.
-  Click = TomTom arrow to the middle of the spawns (a dungeon row: to the dungeon's entrance). Without Questie only
-  your own kills and skins fill it.
+  Click = TomTom arrow to the middle of the spawns (a dungeon row: to the dungeon's entrance); without TomTom the
+  click prints the place in the chat and the row's hint says so ("Click: the spawns' place in the chat (an arrow
+  needs TomTom)", 1.113, FRV-421). **Farm needs Questie**: a mob's level reaches the farm log only from Questie, and a
+  mob without a level is never listed, so without Questie no mob row ever shows, only skin rows (until 1.112 the tab
+  said it fills from your kills, FRV-421). The empty tab says "Farm needs the Questie AddOn: it brings the mobs'
+  levels, drops and places. Install and enable Questie to see farming spots.", the footer ends with "mobs need
+  Questie" and the tab's tooltip names it.
   * Filters (1.86, FRV-298, `tableFilters.farm`): **Mob level** from / to, two boxes on one row (`farmMinLevel`,
     `farmMaxLevel`; 0 or an emptied box follows your level: 15 below it, at least 1, to 2 above it, shown grey; a box
     left without typing keeps following it), so a 60 sees the Blasted Lands' 46 to 53; a mob shows when any of its
@@ -2989,7 +3003,8 @@ The last tab of the group "what next" (Learn, Farm, Upgrades; Profit is the last
   (the filter row stays usable, the title's "computing..." and the footer stay as they are; a short scoring after an
   equipment change shows nothing); from an hour on a line above the list says the listings are that old; the footer reads
   "1-20 of 214 upgrades  ·  scored with Pawn's scale Hunter: Marksmanship" ("1-20 of 530 items" while Upgrade is
-  unchecked, 1.78)
+  unchecked, 1.78); without a scale (no Pawn, Pawn starting, no scale shown) it names none (until 1.112 it read
+  "scored with Pawn's scale nopawn", FRV-422)
 * **Row tooltip:** the item's own tooltip (Pawn adds its lines to it), then the price ("the cheapest of 3 listed"),
   "Upgrade: 30% over [what you wear]" (the item's link; until 1.78.2 Pawn's raw item string, "item:11913::::...") or
   "fills an empty slot", the scale, Cost-Benefit with the Pawn points gained and
@@ -4218,11 +4233,13 @@ Picks skip).
   `items[key]` = `"units|cost|kind:t:units:cost;..."` the units held (bags and bank) and their cost in copper, then
   where they came from, one part per origin (1.105, FRV-395): `b` bought on the AH (`t` = the purchase; the purchases
   of the last week apart, older ones and the oldest of more than 6 merged into one bought part), `c` crafted (its
-  materials' cost), `v` from a vendor, `l` looted or the like (always at cost 0), `o` from earlier (only pools saved
+  materials' cost), `v` from a vendor, `l` looted or the like (always at cost 0), `h` held when the pool started with
+  no purchase or craft in the logs (always at cost 0, read as `l` everywhere but the tooltip's label; 1.113, FRV-423:
+  only pools that start from then on, older ones keep their start as `l`), `o` from earlier (only pools saved
   before 1.105 hold it: the start, returns from the AH and purchases older than a week were "older" then; nothing new
   enters as `o`); at most a handful of parts, and an item you no longer hold has no entry. One example per origin:
   `"120|50400|b:1796650000:120:50400"`, `"3|27588|c:1796077444:3:27588"`, `"16|11520|v:1796500000:16:11520"`,
-  `"12|0|l:1796657503:12:0"`, `"13|119548.4|o:0:13:119548.4"`, and 9 bought with 2 looted
+  `"12|0|l:1796657503:12:0"`, `"40|0|h:0:40:0"`, `"13|119548.4|o:0:13:119548.4"`, and 9 bought with 2 looted
   `"11|30195|b:1796650000:9:30195;l:1796657503:2:0"`. `wait` = `"t,key,units,copper,kind"` purchases whose units
   have not reached your bags (`c` a commodity purchase, `w` a won auction), and since 1.108 (FRV-398)
   `"t,key,units,copper,m,kind:t:units:cost;..."` units another character of yours mailed (`t` when the server

@@ -290,6 +290,9 @@ H.test("gear view: no rows and the Upgrades tab's texts without Pawn or gear dat
     H.eq(FM.GearViewEmptyText("favs"):find("Pawn AddOn", 1, true) ~= nil, true, "it names Pawn")
     FM = Load(true)
     FM.GetSettings().favorites = FAVORITES
+    -- Pawn with a scale and gear data: a search that matched nothing says so (FRV-422: the scale's name was read as
+    -- a reason, so the Upgrades tab's text showed)
+    H.eq(FM.GearViewEmptyText("favs"), "Nothing here matches the search.", "the search")
     FM.R().last.gear = nil -- a snapshot without gear data
     H.eq(#FM.TableRowsOf("favsGear"), 0, "no rows without gear data")
     H.eq(FM.GearViewEmptyText("favs"):find("No gear data yet", 1, true) ~= nil, true, "says so")

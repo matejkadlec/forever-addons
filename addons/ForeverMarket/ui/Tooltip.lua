@@ -27,9 +27,11 @@ local INDENT = "  " -- rows under a header, like a set's items in Blizzard's ite
 local COST_AGE = 10 -- seconds a cost section stays cached (your bags change)
 local costCache = {}
 
--- The origins' rows (trade/Cost.lua's ORIGINS order), looted units read "no cost"
+-- The origins' rows (trade/Cost.lua's ORIGINS order), looted units read "no cost", units held before the pool started
+-- "cost not known" (FRV-423: a new player's whole inventory, which he may have bought)
 local ORIGIN_LABEL = { b = "bought", c = "crafted (materials)", v = "from a vendor", o = "from earlier",
-    l = "looted or gathered" }
+    h = "held before Forever Marketplace", l = "looted or gathered" }
+local NO_COST_TEXT = { h = "cost not known", l = "no cost" }
 
 local AUCTION_LABEL = "Auction" -- Auctionator's enUS label; its own locale wins while it is loaded
 
@@ -110,8 +112,8 @@ function FM.CostLines(key, shift)
         Add("head", head)
         for _, o in ipairs(info.origins) do
             local label = INDENT .. FM.FormatCount(o.n) .. " " .. ORIGIN_LABEL[o.kind]
-            if o.kind == "l" then
-                Add("row", label, "no cost")
+            if NO_COST_TEXT[o.kind] then
+                Add("row", label, NO_COST_TEXT[o.kind])
             else
                 Add("row", label, Money(o.unit) .. " each")
                 Note(Money(o.unit * o.n) .. " in total")

@@ -22,7 +22,8 @@ local _, FM = ...
 --     with their value per kill and no rate (no Gold/h, no Kills/h: what you kill alone and how a group shares is yours
 --     to judge); sorted by Gold/h they stay below the rows with a rate (FM.FarmGphBefore)
 -- Computed when the Farm tab opens after a new scan, and again when its filters change. Everything reads other AddOns
--- through pcall: without Questie the tab still shows the mobs from your own farm log.
+-- through pcall. Without Questie no mob is listed: the farm log learns a mob's level only from Questie
+-- (scan/FarmLog.lua) and a candidate without one is dropped, so only skin rows can show; the tab says so (FRV-421).
 
 local type = type
 local pairs = pairs
