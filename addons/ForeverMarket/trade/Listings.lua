@@ -436,7 +436,8 @@ local function KeyBatches(list, looked)
     return out
 end
 
--- The share Picks counted for a batch at its first post (FM.SellShare), in percent; nil when it cannot be told
+-- The share Picks counted for a batch at its first post (FM.SellShare), in percent; nil when it cannot be told. The
+-- rule's share alone (no key: no correction by the item's own listings, FRV-444), so the misses it measures stay the rule's
 local function CountedShare(r, key, b, book)
     if not (FM.SellShare and FM.Buyers and FM.DetailRecords) or b.n <= 0 then return nil end
     local item = type(r.items) == "table" and r.items[key] or nil
@@ -511,6 +512,21 @@ function FM.OwnBatches(key)
         end
     end
     return list, sums
+end
+
+-- What an item's own listings add to the share Picks counts for it (FRV-444, measured in FRV-399): over its last
+-- BATCHES_KEEP closed batches that carry a counted share, the sum of (the share of the batch that sold - the share
+-- counted at its post) / (their number + 8), so few batches move it little. Returns the correction and the number of
+-- batches it read; nil without such a batch. FM.SellShare adds it to an item's share (a commodity's is never corrected)
+function FM.OwnShareCorrection(key)
+    local list = FM.OwnBatches(key)
+    local sum, count = 0, 0
+    for i = math_max(1, #list - BATCHES_KEEP + 1), #list do
+        local b = list[i]
+        if b.q then sum, count = sum + (b.sold / b.n - b.q), count + 1 end
+    end
+    if count == 0 then return nil end
+    return sum / (count + FM.SELL_SHARE.OWN_PRIOR), count
 end
 
 -- The tooltip line of your batches of an item (the item tooltip's cost section, the Sell tab's row): "Your last 6

@@ -1596,9 +1596,14 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     1.25, at most 95%: a first batch of half the buyers of 8h at the usual price 75%, a batch of twice the buyers 50%,
     a list price 20% over the usual price 31% less; no usual price, no price factor; buyers not known 50%. A commodity
     sells 90% of a small lot (a load up to 0.05), 40% of a larger one or when its buyers are not known; its price
-    adds nothing. The tooltip says where it comes from ("Sells: 58% of one listing (22 units for 30 buyers in 8h,
-    listed 12% over its usual price)", "Sells: 50% of one listing (its buyers are not known yet)"), and an amount you
-    set counts its own share. Flips keep their own shares (below). A pick whose Expected is not above 0 is no pick
+    adds nothing. An item's own listings correct it (1.125, FRV-444, as FRV-399 measured it: 2.5% less error over
+    all batches, 6% for items with 6 or more): over its last 10 closed listings that carry the share counted at their
+    post (the item tooltip's "Your last 6 listings"), what each sold less what was counted, summed and divided by
+    their number + 8, so a few listings move it little (2 that sold out against a counted 60%: +8 points; 10 that
+    sold nothing: -33), within 3% and 95% (a rule's share under 3% stays); a commodity's is not corrected. The
+    tooltip says where it comes from ("Sells: 58% of one listing (22 units for 30 buyers in 8h, listed 12% over its
+    usual price)", "Sells: 50% of one listing (its buyers are not known yet)"; the correction from 2 points on: "...;
+    your last 7 listings of it sold better than that: +5%)"), and an amount you set counts its own share. Flips keep their own shares (below). A pick whose Expected is not above 0 is no pick
     ("the deposits of what does not sell eat the profit: about 40% of its listing sells"). The minimum profit per item (the Profit of the budget row since 1.42, FRV-126; 10c and 3% of its cost
     before), the minimum score and the worst case at the usual low price stay. Units of the pick's item you hold count
     at what they cost you (1.42, FRV-134: `FM.PaidBasis`, your pool of the item as the item tooltip shows it: the units
@@ -4626,6 +4631,13 @@ hold, the analysis behind its constants (FRV-111, FRV-115; the Confluence page
 - the batch constants: the value that earns the most per resample (views nothing more and middle), and the measured
   shares that sell (your proven listings, days of stock of others); the wait table and the materials threshold rest
   on the price dips and are not part of it (`waits` measures them)
+- your batches (1.125, FRV-445: your 8h posts of one item within 60 minutes of the first, closed, without a cancel,
+  as FRV-371 measured them for Picks' share that sells, FRV-441): the units sold by the load (the batch's units and
+  yours of the item listed before it against its buyers of 8h) for items and commodities, and for items by the price
+  against the usual price (the port of `FM.UsualPrice` at the first post), each band next to Picks' share then (the
+  port of `FM.SellShare`, held to the same cases by `tests/tools/test_sell_share.py`; without the correction by the
+  item's own listings, FRV-444), and the squared error per unit of that share against the flat 75% / 40% of until
+  1.123; `--older` adds the batches whose market an older copy still holds
 - the plan log (`plans`): per Picks formula (`ppg` for a plan of before 1.103), kind and part what you listed of each
   pick's item within 12h of its plan and what those listings sold within 8h, and the last plans pick by pick with
   their formula

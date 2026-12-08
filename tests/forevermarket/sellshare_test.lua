@@ -8,6 +8,13 @@
 --   * the pick tooltip's Sells line says where the share comes from: "58% of one listing (22 units for 30 buyers in 8h,
 --     listed 12% over its usual price)"; a part that does not apply is left out; "50% of one listing (its buyers are
 --     not known yet)"
+--   * an item's own listings correct its share (FRV-444, FM.OwnShareCorrection in trade/Listings.lua): + the sum of
+--     (the share of a batch that sold - the share counted at its post) / (n + 8) over its last 10 batches (R.batches)
+--     that carry a counted share; the result within 3% and 95% (a rule's share under 3% is not raised); a commodity is
+--     never corrected; the Sells line names it from 2 points on: "...; your last 7 listings of it sold better than
+--     that: +5%)"
+--   * tests/fixtures/sell_share_cases.txt holds FM.SellShare and its port in tools/fm_analyze.py (sell_share, FRV-445) to
+--     the same shares
 -- Until 1.123 Picks counted a flat 75% of an item's listing and 40% of a commodity's.
 
 local H = require("harness")
@@ -81,4 +88,144 @@ H.test("sell share: the Sells line says where the share comes from", function()
         "a commodity: no price part")
     H.eq(Text(10, 0, 1, false, 1000, 1000), "7% of one listing (10 units for under 1 buyer in 8h, listed at its usual price)",
         "under one buyer of 8h")
+end)
+
+---------------------------------------------------------------- the item's own listings (FRV-444)
+
+local OWN_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
+    "trade/Calc.lua", "trade/Listings.lua" }
+local NOW_MINUTES = 400000 -- minutes since FM.EPOCH
+
+-- The AddOn with a realm bucket whose R.batches["900"] holds `batches` = { { units, sold, counted share in percent or
+-- nil }, ... }, oldest first, 10 hours apart
+local function LoadOwn(batches)
+    local FM, env = H.LoadAddon("addons/ForeverMarket", OWN_FILES)
+    env.clock = FM.EPOCH + NOW_MINUTES * 60
+    FM.InitializeSavedData()
+    local r = FM.R()
+    local lines = {}
+    for i, b in ipairs(batches or {}) do
+        lines[i] = table.concat({ FM.Enc(NOW_MINUTES - (#batches - i + 1) * 600), FM.Enc(b[1]), FM.Enc(b[2]),
+            b[3] and FM.Enc(b[3]) or "" }, ",")
+    end
+    if #lines > 0 then r.batches["900"] = table.concat(lines, ";") end
+    return FM, r
+end
+
+-- n batches of 10 units that sold `sold` of them against a counted share of `q` percent
+local function Same(n, sold, q)
+    local out = {}
+    for i = 1, n do out[i] = { 10, sold, q } end
+    return out
+end
+
+-- An item's share for 5 units to 30 buyers a day (a load of 0.5) at its usual price: the rule's 75%
+local function ItemShare(FM, key)
+    return FM.SellShare(5, 0, PER_DAY, false, 1000, 1000, key)
+end
+
+H.test("own listings: without batches an item's share is the rule's", function()
+    local FM = LoadOwn()
+    local q, info = ItemShare(FM, "900")
+    H.eq(R2(q), 0.75, "the rule's share")
+    H.same({ info.rule, info.own, info.ownDiff }, { q }, "no correction")
+    H.eq(FM.OwnShareCorrection("900"), nil, "nothing to correct by")
+end)
+
+H.test("own listings: 2 batches that sold out against 60% add 8 points, 10 that sold nothing take 33", function()
+    local FM = LoadOwn(Same(2, 10, 60))
+    local diff, batches = FM.OwnShareCorrection("900")
+    H.same({ R2(diff), batches }, { 0.08, 2 }, "(2 x 0.40) / (2 + 8)")
+    local q, info = ItemShare(FM, "900")
+    H.eq(R2(q), 0.83, "75% + 8")
+    H.same({ R2(info.rule), info.own, R2(info.ownDiff) }, { 0.75, 2, 0.08 }, "how it came about")
+    FM = LoadOwn(Same(10, 0, 60))
+    diff, batches = FM.OwnShareCorrection("900")
+    H.same({ R2(diff), batches }, { -0.33, 10 }, "(10 x -0.60) / (10 + 8)")
+    H.eq(R2((ItemShare(FM, "900"))), 0.42, "75% - 33")
+end)
+
+H.test("own listings: only the last 10 batches are read, and those without a counted share are skipped", function()
+    -- an 11th, older batch that sold out against a counted 0% would move it up
+    local batches = Same(10, 0, 60)
+    table.insert(batches, 1, { 10, 10, 0 })
+    local FM = LoadOwn(batches)
+    local diff, n = FM.OwnShareCorrection("900")
+    H.same({ R2(diff), n }, { -0.33, 10 }, "the 11th is not read")
+    -- 2 batches with a share among 3 of the fill (none counted)
+    FM = LoadOwn({ { 10, 0, nil }, { 10, 10, 60 }, { 10, 0, nil }, { 10, 10, 60 }, { 10, 0, nil } })
+    diff, n = FM.OwnShareCorrection("900")
+    H.same({ R2(diff), n }, { 0.08, 2 }, "the 2 with a counted share")
+    FM = LoadOwn({ { 10, 0, nil }, { 10, 5, nil } })
+    H.eq(FM.OwnShareCorrection("900"), nil, "none with a counted share: no correction")
+end)
+
+H.test("own listings: the corrected share stays within 3% and 95%; a commodity is never corrected", function()
+    local FM = LoadOwn(Same(2, 10, 60))
+    -- load 0 at 80% of usual: the rule's 95% + 8 points
+    H.eq((FM.SellShare(0, 0, PER_DAY, false, 800, 1000, "900")), 0.95, "at most 95%")
+    FM = LoadOwn(Same(10, 0, 60))
+    -- 60 units for 10 buyers of 8h (a load of 6): the rule's 26% - 33 points
+    H.eq((FM.SellShare(60, 0, PER_DAY, false, 1000, 1000, "900")), 0.03, "at least 3%")
+    -- 500 units (a load of 50): the rule's 4% - 33 points
+    H.eq(R2((FM.SellShare(500, 0, PER_DAY, false, 1000, 1000, "900"))), 0.03, "4% down to 3%")
+    -- 1,000 units (a load of 100): the rule's 2.2% is not raised to 3%
+    local rule = FM.SellShare(1000, 0, PER_DAY, false, 1000, 1000)
+    H.eq((FM.SellShare(1000, 0, PER_DAY, false, 1000, 1000, "900")), rule, "a rule's share under 3% stays")
+    -- a commodity: 3,000 buyers a day, 1,000 in 8h
+    H.eq((FM.SellShare(50, 0, 3000, true, 1000, 1000, "900")), 0.90, "a commodity's small lot")
+    H.eq((FM.SellShare(60, 0, 3000, true, 1000, 1000, "900")), 0.40, "a commodity's larger one")
+    H.eq((FM.SellShare(10, 0, nil, true, 1000, 1000, "900")), 0.40, "a commodity without buyers")
+    -- an item without buyers known is corrected like any item's
+    H.eq(R2((FM.SellShare(10, 0, nil, false, 1000, 1000, "900"))), 0.17, "50% - 33 points")
+end)
+
+H.test("own listings: the Sells line names the correction from 2 points on", function()
+    local function Text(batches, n, perDay)
+        local FM = LoadOwn(batches)
+        return FM.SellShareText(FM.SellShare(n or 5, 0, perDay == nil and PER_DAY or perDay, false, 1000, 1000, "900"))
+    end
+    H.eq(Text(Same(2, 10, 60)), "83% of one listing (5 units for 10 buyers in 8h, listed at its usual price; your last 2 "
+        .. "listings of it sold better than that: +8%)", "better")
+    H.eq(Text(Same(10, 0, 60)), "42% of one listing (5 units for 10 buyers in 8h, listed at its usual price; your last 10 "
+        .. "listings of it sold worse than that: -33%)", "worse")
+    -- one batch that sold out against 60%: 0.40 / 9
+    H.eq(Text(Same(1, 10, 60)), "79% of one listing (5 units for 10 buyers in 8h, listed at its usual price; your last "
+        .. "listing of it sold better than that: +4%)", "one listing")
+    -- one batch that sold 7 of 10 against 60%: 0.10 / 9, a point
+    H.eq(Text(Same(1, 7, 60)), "76% of one listing (5 units for 10 buyers in 8h, listed at its usual price)",
+        "under 2 points: not named")
+    H.eq(Text(Same(2, 10, 60), 5, false), "58% of one listing (its buyers are not known yet; your last 2 listings of it "
+        .. "sold better than that: +8%)", "no buyers")
+end)
+
+---------------------------------------------------------------- the port of tools/fm_analyze.py (FRV-445)
+
+-- The shared cases of tests/fixtures/sell_share_cases.txt: FM.SellShare gives each case's share, as sell_share in
+-- tools/fm_analyze.py must (tests/tools/test_sell_share.py)
+local function ShareCases(path)
+    local out = {}
+    for line in io.lines(path) do
+        local text = line:gsub("#.*$", "")
+        local name = text:match("^%s*case%s+(%S+)")
+        if name then
+            local case = { name = name }
+            for k, v in text:gmatch("(%w+)=(%S+)") do
+                if v == "none" then case[k] = nil else case[k] = tonumber(v) end
+            end
+            out[#out + 1] = case
+        end
+    end
+    return out
+end
+
+H.test("sell share: the cases shared with the port of tools/fm_analyze.py", function()
+    local FM = Load()
+    local cases = ShareCases("tests/fixtures/sell_share_cases.txt")
+    H.eq(#cases >= 20, true, "the cases are read")
+    for _, c in ipairs(cases) do
+        local q = FM.SellShare(c.n, c.listed, c.perDay, c.commodity == 1, c.price, c.usual)
+        H.eq(math.abs(q - c.share) < 5e-7, true, c.name .. ": " .. string.format("%.6f", q) .. ", the file says "
+            .. string.format("%.6f", c.share))
+    end
 end)
