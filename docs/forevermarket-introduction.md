@@ -2,7 +2,7 @@
 
 > **Authority:** what a player who installs ForeverMarket for the first time meets, as an inventory of the AddOn (every window and tab, every key, modified click and slash command, the settings a beginner needs), what of it a help page, a first-run tour and the tooltips should each carry, the design of both, and the one source with its tests that keeps them complete (analysis FRV-307, 2026-12-08).
 >
-> **Maintenance:** the inventory is a snapshot of ForeverMarket 1.114.0 (`origin/master` at `b6647cb`); line numbers are those of that commit. Once the help source exists in the AddOn (FRV-448), that file is the living list and its tests keep it complete: this document then keeps the reasoning and the design, and its inventory is not kept in step. Update the design sections (3 to 6) when a ticket of the Epic FRV-156 changes them.
+> **Maintenance:** the inventory is a snapshot of ForeverMarket 1.114.0 (`origin/master` at `b6647cb`); line numbers are those of that commit. The help source exists in the AddOn since 1.120 (FRV-448, `addons/ForeverMarket/core/Guide.lua`): that file is the living list and its tests keep it complete, this document keeps the reasoning and the design, and its inventory is not kept in step. Update the design sections (3 to 6) when a ticket of the Epic FRV-156 changes them.
 
 The question behind it: someone who downloads ForeverMarket from CurseForge should roughly know what is going on: every tab, every keyboard shortcut and every modified click. A first-run tour was designed on 2026-11-24 for ForeverMarket 1.44 (FRV-157, the Epic FRV-156) and never built; the AddOn has more than doubled since. The maintainer decided on 2026-12-08 that the AddOn is nearly done and that a help page and the tour go into the CurseForge release.
 

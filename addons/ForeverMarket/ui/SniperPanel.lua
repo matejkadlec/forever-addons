@@ -126,14 +126,6 @@ local BANNER = {
     idle = { bg = { 0.12, 0.12, 0.12 }, text = { 1, 0.82, 0 } },
 }
 
-local HELP = {
-    "Runs while this window is open at the Auction House; pauses in combat and during a deep scan.",
-    "Scroll the mouse wheel anywhere to buy the newest offer at or under your price, or click Buy in its row. Hold Shift to scroll a window instead: Shift + wheel never buys.",
-    "Never pays more than your price, the offers you saw or the budget.",
-    "Only stackable items; your own auctions are never bought.",
-    "Marketplace: Shift+click a row, or in its right-click menu Snipe materials... (Add plan to sniper on Picks).",
-}
-
 local frame
 local selected        -- key loaded into the add row
 local selectedText = "" -- what Select wrote into the item box (a never seen item shows "item:<id>" until its name loads)
@@ -543,7 +535,7 @@ end
 local function ShowHelp(self)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:AddLine("|cFFFF8000Forever|r Marketplace Sniper")
-    for i, line in ipairs(HELP) do
+    for i, line in ipairs(FM.GUIDE.sniper) do -- the help source's lines (core/Guide.lua, FRV-448)
         GameTooltip:AddLine(i .. ". " .. line, 1, 1, 1, true)
     end
     GameTooltip:Show()

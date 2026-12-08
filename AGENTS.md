@@ -212,6 +212,7 @@ Tests and documents are required where they pay off, and only there. A ticket's 
 - **`README.md`** (the root one, and the AddOn's own where it has one): for what the player sees and does: a feature, a window or tab, a command, a setting, installation and sync
 - **The AddOn's inventory in `AGENTS.md`** (its row in [Current AddOn Inventory](#current-addon-inventory), and the inventory and file tables of its own guide): only when files, modules or shared functions are added, removed or renamed; a new, renamed or removed AddOn is such a change
   - A change of layout, colors or text adds nothing there
+- **ForeverMarket's help source** (`addons/ForeverMarket/core/Guide.lua`, FRV-448): when a change adds, renames or removes a tab, a list of Items, a key binding, a modified click, a mouse gesture or a slash command of ForeverMarket, its entry changes in the same change; the help page and `/fm` read it, and `tests/run.sh` fails while one is missing ([`addons/ForeverMarket/AGENTS.md`](addons/ForeverMarket/AGENTS.md), Help source)
 - A text the change makes wrong is corrected in the same change, in whichever document it stands: one that still describes what the change removed misleads the player or the next agent
 - The rules a guide holds (conventions, safety rules, data formats, port details, `docs/forever-api-notes.md`) are not inventory: they are kept as each guide's Maintenance line says
 

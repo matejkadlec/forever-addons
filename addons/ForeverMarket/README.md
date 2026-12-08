@@ -2574,7 +2574,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     covers the page
   * **About**: "Author: Matej Kadlec (Jim Morioriarty)" (1.91, FRV-331), the version, the realm, the items tracked and
     the last deep scan; the commands of `/fm help`
-    (`FM.HELP_LINES`, core/SlashCommands.lua: one list for both); where to report a bug or an idea (the repository's
+    (`FM.HELP_LINES`, core/SlashCommands.lua: one list for both, built from the help source
+    `core/Guide.lua` since 1.120, FRV-448); where to report a bug or an idea (the repository's
     GitHub issues, the link in a box to copy it from)
 * **Enable marketplace / Enable sniper** (1.75, FRV-253; `/fm on`, `/fm off` for both, `/fm market <on|off>`,
   `/fm sniper <on|off>`; account-wide, both on, no `/reload` needed): the marketplace off, the market table does not

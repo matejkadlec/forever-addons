@@ -707,11 +707,19 @@ end)
 
 H.test("upgrades tab: /fm upgrades opens the marketplace on the tab", function()
     local FM = Load({ [MM] = true })
-    local src = assert(io.open("addons/ForeverMarket/core/SlashCommands.lua", "r")):read("*a")
-    H.eq(src:find('command == "upgrades" then', 1, true) ~= nil and src:find('FM.OpenTable("upgrades")', 1, true) ~= nil, true,
-        "the command")
-    H.eq(src:find('{ "upgrades", ', 1, true) ~= nil, true, "its help line (FM.HELP_LINES, FRV-255)")
     H.eq(FM.TableSortOf("upgrades") ~= nil, true, "the tab exists")
+    -- the command (core/SlashCommands.lua, a handler per word since FRV-448) and its help line (FM.HELP_LINES, FRV-255)
+    local S, env = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "core/SlashCommands.lua" })
+    local opened
+    S.OpenTable = function(id) opened = id end
+    S.RegisterSlashCommands()
+    env.SlashCmdList.FOREVERMARKET("upgrades")
+    H.eq(opened, "upgrades", "the command")
+    local line
+    for _, l in ipairs(S.HELP_LINES) do
+        if l[1] == "upgrades" then line = l end
+    end
+    H.eq(line ~= nil, true, "its help line")
 end)
 
 -- FRV-244: the Upgrade checkbox. Rules: checked (the default) the tab lists only Pawn's upgrades for the chosen spec, as
