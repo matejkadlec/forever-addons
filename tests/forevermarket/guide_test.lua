@@ -6,6 +6,11 @@
 --     fails here: each check below is shown failing once on a doctored copy
 --   * /fm runs from a handler per word, and /fm help lists the same 25 lines as before, built from the entries
 --   * Settings > Tabs, the default keys and the sniper's ? read the source
+--   * (FRV-450) every hint line of a tooltip is built by FM.GuideHint, none is written by hand, and every line of the
+--     AddOn's own Lua files that reads a modifier or a gesture carries a "-- guide: <ids>" marker (or "-- guide: none,
+--     <why>"); every id a marker or a FM.GuideHint call names exists, and every click entry that is not the shared
+--     file's is named by one. What the scan cannot see: a new meaning under a line already marked (a new branch of
+--     OnRowClick) needs its entry by the rule; the marker's ids are what a reviewer reads
 
 local H = require("harness")
 
@@ -342,4 +347,153 @@ H.test("guide: Settings > Tabs, the sniper's ? and the default keys read the sou
     H.eq(source("ui/SniperPanel.lua"):find("local HELP", 1, true), nil, "the sniper: no local HELP")
     H.eq(source("ui/SniperPanel.lua"):find("ipairs(FM.GUIDE.sniper)", 1, true) ~= nil, true, "its ? from the source")
     H.eq(source("ForeverMarket.lua"):find('key = "U"', 1, true), nil, "the default keys: no letter of their own")
+end)
+
+---------------------------------------------------------------- the scan (FRV-450)
+
+-- What reads a modifier or a gesture: a line of the AddOn's own Lua files with one of these in its code carries a marker
+local GESTURES = { "IsShiftKeyDown(", "IsControlKeyDown(", "IsAltKeyDown(", "IsModifiedClick(", "IsModifierKeyDown(",
+    '"RightButton"', '"MiddleButton"', '"OnMouseWheel"', '"OnReceiveDrag"', '"OnDoubleClick"', '"OnKeyDown"',
+    "SetOverrideBinding", "HandleModifiedItemClick", '"SetItemRef"', '"InsertLink"', "UISpecialFrames" }
+
+-- How a hint line starts: no string literal outside core/Guide.lua starts so (FM.GuideHint builds them)
+local HAND_HINTS = { "Click:", "Shift+click:", "Shift+right-click:", "Ctrl+click:", "Alt+click:", "Right-click:",
+    "Right-click for" }
+
+-- The Lua files the .toc lists, as { name, text }: not Libs/ (third-party code) and not the shared JimsForeverAddOns.lua
+-- (the same file in every AddOn; its entries are marked shared)
+local function OwnFiles()
+    local files = {}
+    for line in io.lines(ADDON .. "/ForeverMarket.toc") do
+        local name = line:gsub("\r", ""):match("^([%w_\\/]+%.lua)$")
+        if name then
+            name = name:gsub("\\", "/")
+            if not name:find("^Libs/") and name ~= "JimsForeverAddOns.lua" then
+                files[#files + 1] = { name = name, text = assert(io.open(ADDON .. "/" .. name, "r")):read("*a") }
+            end
+        end
+    end
+    return files
+end
+
+-- A line's code, its comment (from "--" outside a string) and its string literals' contents
+local function Split(line)
+    local literals, quote, start = {}, nil, nil
+    local i = 1
+    while i <= #line do
+        local ch = line:sub(i, i)
+        if quote then
+            if ch == "\\" then
+                i = i + 1
+            elseif ch == quote then
+                literals[#literals + 1] = line:sub(start, i - 1)
+                quote = nil
+            end
+        elseif ch == '"' or ch == "'" then
+            quote, start = ch, i + 1
+        elseif line:sub(i, i + 1) == "--" then
+            return line:sub(1, i - 1), line:sub(i), literals
+        end
+        i = i + 1
+    end
+    return line, "", literals
+end
+
+-- The problems of the lines of files: a gesture line without a marker, a "none" marker without its why, a marker or a
+-- FM.GuideHint call that names no entry, a hint written by hand. Returns them and the ids named
+local function LineProblems(files, guide)
+    local known, named, problems = {}, {}, {}
+    for _, entry in ipairs(guide.clicks) do known[entry.id] = true end
+    for _, file in ipairs(files) do
+        local n = 0
+        for line in (file.text .. "\n"):gmatch("([^\n]*)\n") do
+            n = n + 1
+            local at = file.name .. ":" .. n
+            local code, comment, literals = Split(line)
+            local marker = comment:match("guide:%s*(.-)%s*$")
+            if marker and marker:find("^none") then
+                if not marker:find("^none,%s*%S") then problems[#problems + 1] = at .. ": a none marker without its why" end
+            elseif marker then
+                for id in marker:gmatch("[^,]+") do
+                    id = id:match("^%s*(.-)%s*$")
+                    if known[id] then named[id] = true else problems[#problems + 1] = at .. ": the marker names no entry " .. id end
+                end
+            end
+            for _, pattern in ipairs(GESTURES) do
+                if not marker and code:find(pattern, 1, true) then
+                    problems[#problems + 1] = at .. ": " .. pattern .. " without a guide marker"
+                    break
+                end
+            end
+            for id in code:gmatch('FM%.GuideHint%("([^"]*)"') do
+                if known[id] then named[id] = true else problems[#problems + 1] = at .. ": FM.GuideHint names no entry " .. id end
+            end
+            if file.name ~= "core/Guide.lua" then
+                for _, literal in ipairs(literals) do
+                    for _, opening in ipairs(HAND_HINTS) do
+                        if literal:sub(1, #opening) == opening then
+                            problems[#problems + 1] = at .. ": a hint line written by hand (" .. opening .. ")"
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return problems, named
+end
+
+-- Every click entry that is not the shared file's is named by a marker or a FM.GuideHint call
+local function OrphanProblems(guide, named)
+    local problems = {}
+    for _, entry in ipairs(guide.clicks) do
+        if not entry.shared and not named[entry.id] then problems[#problems + 1] = "click " .. entry.id .. ": nothing names it" end
+    end
+    return problems
+end
+
+H.test("guide: every hint line comes from FM.GuideHint and reads as before", function()
+    local FM = GuideAlone()
+    H.eq(FM.GuideHint("row.sticky"), "Alt+click: make this tooltip sticky", "an entry's hint")
+    H.eq(FM.GuideHint("row.menu"), "Right-click for more options", "a hint that starts with for: no colon")
+    H.eq(FM.GuideHint("row.menu", "menu"), "Right-click: menu", "the caller's text")
+    H.eq(FM.GuideHint("row.snipeRestart", "snipe with Bought now from 0"), "Shift+right-click: snipe with Bought now from 0",
+        "an entry without a hint of its own")
+    H.eq(FM.GuideHint("auctions.cancel"), "Ban icon: cancel it at the AH", "the ban icon")
+    H.eq(pcall(FM.GuideHint, "row.nosuch"), false, "an unknown id is an error")
+end)
+
+H.test("guide: every modifier and gesture line has its marker, every id exists, every entry is named", function()
+    local FM = GuideAlone()
+    local files = OwnFiles()
+    H.eq(#files > 30, true, "the .toc's own Lua files")
+    local problems, named = LineProblems(files, FM.GUIDE)
+    H.same(problems, {}, "the lines")
+    H.same(OrphanProblems(FM.GUIDE, named), {}, "the entries")
+    -- each failure once, on a doctored file next to the real ones
+    local function With(text)
+        local more = {}
+        for i, file in ipairs(files) do more[i] = file end
+        more[#more + 1] = { name = "ui/Doctored.lua", text = text }
+        return (LineProblems(more, FM.GUIDE))
+    end
+    H.same(With("    if IsAltKeyDown() then Pin() end"), { "ui/Doctored.lua:1: IsAltKeyDown( without a guide marker" },
+        "a modifier without a marker")
+    H.same(With('    b:SetScript("OnDoubleClick", Open)'), { 'ui/Doctored.lua:1: "OnDoubleClick" without a guide marker' },
+        "a gesture without a marker")
+    H.same(With("    if IsAltKeyDown() then Pin() end -- guide: row.pin"), { "ui/Doctored.lua:1: the marker names no entry row.pin" },
+        "a marker with an unknown id")
+    H.same(With("    o:SetScript(\"OnMouseWheel\", Nothing) -- guide: none"), { "ui/Doctored.lua:1: a none marker without its why" },
+        "none without its why")
+    H.same(With('    tip:AddLine(FM.GuideHint("row.pin"))'), { "ui/Doctored.lua:1: FM.GuideHint names no entry row.pin" },
+        "a FM.GuideHint call with an unknown id")
+    H.same(With('    tip:AddLine("Alt+click: make this tooltip sticky", r, g, b, true)'),
+        { "ui/Doctored.lua:1: a hint line written by hand (Alt+click:)" }, "a hint written by hand")
+    H.same(With('    tip:AddLine("Right-click for more options") -- a comment: "Click: no"'),
+        { "ui/Doctored.lua:1: a hint line written by hand (Right-click for)" }, "in the code, not in the comment")
+    -- an entry nothing names
+    local guide = { clicks = {} }
+    for i, entry in ipairs(FM.GUIDE.clicks) do guide.clicks[i] = entry end
+    guide.clicks[#guide.clicks + 1] = { id = "row.doubleClick", section = "rows", where = "A row", keys = "Double-click",
+        text = "Opens it." }
+    H.same(OrphanProblems(guide, named), { "click row.doubleClick: nothing names it" }, "an entry nothing names")
 end)

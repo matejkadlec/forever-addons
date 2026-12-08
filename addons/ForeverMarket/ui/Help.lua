@@ -296,7 +296,7 @@ local function CreateWindow()
     f:EnableMouse(true)
     f:SetClampedToScreen(true)
     f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", function(self) if not InCombatLockdown() then self:StartMoving() end end)
+    f:SetScript("OnDragStart", function(self) if not InCombatLockdown() then self:StartMoving() end end) -- guide: window.drag
     f:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
         local point, _, relPoint, x, y = self:GetPoint()
@@ -309,7 +309,7 @@ local function CreateWindow()
     else
         f:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
     end
-    tinsert(UISpecialFrames, FRAME_NAME)
+    tinsert(UISpecialFrames, FRAME_NAME) -- guide: window.esc
 
     if type(f.TitleText) == "table" and f.TitleText.SetText then f.TitleText:SetText("") end
     local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")

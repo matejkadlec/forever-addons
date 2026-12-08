@@ -2018,7 +2018,7 @@ end
 
 -- Shift is held: the wheel scrolls the window under the cursor and never buys (FRV-374)
 local function ShiftHeld()
-    return IsShiftKeyDown ~= nil and IsShiftKeyDown() and true or false
+    return IsShiftKeyDown ~= nil and IsShiftKeyDown() and true or false -- guide: snipe.shiftWheel
 end
 
 -- The wheel buys now: sniping runs and Shift is not held (the sniper window's list scrolls otherwise, FRV-374)
@@ -2063,12 +2063,12 @@ local function SetBindings(on)
     S.bindWanted = nil
     if on and not bound then
         local shifted = ShiftWheelActions()
-        local ok = pcall(SetOverrideBindingClick, bindingOwner, true, "MOUSEWHEELUP", BUTTON_NAME, "LeftButton")
-        ok = pcall(SetOverrideBindingClick, bindingOwner, true, "MOUSEWHEELDOWN", BUTTON_NAME, "LeftButton") and ok
+        local ok = pcall(SetOverrideBindingClick, bindingOwner, true, "MOUSEWHEELUP", BUTTON_NAME, "LeftButton") -- guide: snipe.wheel, snipe.confirm
+        ok = pcall(SetOverrideBindingClick, bindingOwner, true, "MOUSEWHEELDOWN", BUTTON_NAME, "LeftButton") and ok -- guide: snipe.wheel, snipe.confirm
         bound = ok
         if not ok then FM.PrintError("Failed to put buying on the mouse wheel.") end
         -- set and cleared with the plain ones (ClearOverrideBindings), never in combat
-        for key, action in pairs(shifted) do pcall(SetOverrideBinding, bindingOwner, true, key, action) end
+        for key, action in pairs(shifted) do pcall(SetOverrideBinding, bindingOwner, true, key, action) end -- guide: snipe.shiftWheel
     elseif not on and bound then
         pcall(ClearOverrideBindings, bindingOwner)
         bound = false
@@ -2088,7 +2088,7 @@ catcher:SetMouseMotionEnabled(false)
 catcher:Hide()
 local catcherOff = false -- the game blocked a purchase call from it: the bindings buy until /reload
 
-catcher:SetScript("OnMouseWheel", function()
+catcher:SetScript("OnMouseWheel", function() -- guide: snipe.wheel, snipe.confirm, snipe.shiftWheel
     -- Shift held before the catcher could hide (FRV-374): the step is swallowed, nothing is bought
     if ShiftHeld() then return end
     WheelStep()

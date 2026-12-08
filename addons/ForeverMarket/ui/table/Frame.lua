@@ -45,7 +45,7 @@ local function CreateTable()
     f:EnableMouse(true)
     f:SetClampedToScreen(true)
     f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", function(self) if not InCombatLockdown() then self:StartMoving() end end)
+    f:SetScript("OnDragStart", function(self) if not InCombatLockdown() then self:StartMoving() end end) -- guide: window.drag
     f:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
         local point, _, relPoint, x, y = self:GetPoint()
@@ -58,7 +58,7 @@ local function CreateTable()
     else
         f:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
     end
-    tinsert(UISpecialFrames, FRAME_NAME)
+    tinsert(UISpecialFrames, FRAME_NAME) -- guide: window.esc
 
     local title = Text(f, "GameFontNormal", "TOP", 0, -6)
     title:SetText("|cFFFF8000Forever|r Marketplace")
@@ -121,7 +121,7 @@ local function CreateTable()
     help.mark:SetText("?")
     help:SetScript("OnMouseDown", function(self) self.mark:SetPoint("CENTER", -1, -1) end)
     help:SetScript("OnMouseUp", function(self) self.mark:SetPoint("CENTER", 0, 0) end)
-    help:SetScript("OnClick", function() FM.HelpToggle() end)
+    help:SetScript("OnClick", function() FM.HelpToggle() end) -- guide: table.help
     FM.TableTip(help, function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:AddLine("Help")
@@ -529,7 +529,7 @@ local function CreateTable()
         header.arrow:SetSize(12, 12)
         -- sorted from the first row (FRV-360, ui/table/Render.lua)
         header:SetScript("OnClick", function()
-            FM.TableSortClick(i, IsShiftKeyDown and IsShiftKeyDown())
+            FM.TableSortClick(i, IsShiftKeyDown and IsShiftKeyDown()) -- guide: header.sort, header.sortNext
         end)
         FM.TableTip(header, function(self)
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -539,8 +539,8 @@ local function CreateTable()
                 GameTooltip:AddLine(col.tip, 1, 1, 1, true)
                 GameTooltip:AddLine(" ")
             end
-            GameTooltip:AddLine("Click: sort by this column")
-            GameTooltip:AddLine("Shift+click: sort by it next (after the columns already sorted); again to flip it", 1, 1, 1, true)
+            GameTooltip:AddLine(FM.GuideHint("header.sort")) -- the sort hints from the help source (FRV-450)
+            GameTooltip:AddLine(FM.GuideHint("header.sortNext"), 1, 1, 1, true)
             GameTooltip:Show()
         end, "hover")
         f.headers[i] = header
@@ -683,7 +683,7 @@ local function CreateTable()
     -- scrolls it
     CreateList(f)
     f:EnableMouseWheel(true)
-    f:SetScript("OnMouseWheel", function(_, delta) Scroll(delta) end)
+    f:SetScript("OnMouseWheel", function(_, delta) Scroll(delta) end) -- guide: table.wheel
 
     f.empty = Text(f, "GameFontHighlight", "TOP", 0, TOP - 60)
     f.empty:SetWidth(W - 160) -- Upgrades' texts about Pawn wrap inside the window
@@ -713,7 +713,7 @@ local function CreateTable()
                 1, 1, 1, 1, 1, 1)
         end
         GameTooltip:AddLine("Each comes back by itself once its flip buys at another price (a new cheaper listing), or 24 hours after you hid it.", 0.6, 0.6, 0.6, true)
-        GameTooltip:AddLine("Click: show them all again", HINT_R, HINT_G, HINT_B, true)
+        GameTooltip:AddLine(FM.GuideHint("hidden.show"), HINT_R, HINT_G, HINT_B, true)
         GameTooltip:Show()
     end, "hover") -- a button, as Refresh: its tooltip on plain hover (FRV-186)
     hiddenPicks:Hide()

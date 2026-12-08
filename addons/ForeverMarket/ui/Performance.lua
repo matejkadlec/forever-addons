@@ -63,7 +63,7 @@ local function List(title, list, row, color)
     if #list == 0 then return end
     local c = color or LABEL_RGB
     Tooltip():AddLine(title, c[1], c[2], c[3])
-    local all = IsShiftKeyDown and IsShiftKeyDown()
+    local all = IsShiftKeyDown and IsShiftKeyDown() -- guide: chart.dot
     local n = all and #list or math_min(#list, TOP)
     for i = 1, n do Tooltip():AddLine("  " .. row(list[i]), 1, 1, 1) end
     if #list > n then Tooltip():AddLine(string_format("  +%d more (hold Shift)", #list - n), 0.62, 0.62, 0.62) end

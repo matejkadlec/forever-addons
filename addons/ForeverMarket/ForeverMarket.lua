@@ -50,9 +50,9 @@ end
 -- client has no function that tells the layout. The letters are the help source's (FM.GUIDE.keys, core/Guide.lua;
 -- FRV-448)
 local DEFAULT_KEYS = {
-    { action = "FOREVERMARKET_TABLE", key = FM.GUIDE.keys.FOREVERMARKET_TABLE.key, flag = "keyGiven", name = "marketplace",
+    { action = "FOREVERMARKET_TABLE", key = FM.GUIDE.keys.FOREVERMARKET_TABLE.key, flag = "keyGiven", name = "marketplace", -- guide: key.table
         what = "The marketplace opens" },
-    { action = "FOREVERMARKET_SNIPE", key = FM.GUIDE.keys.FOREVERMARKET_SNIPE.key, flag = "snipeKeyGiven",
+    { action = "FOREVERMARKET_SNIPE", key = FM.GUIDE.keys.FOREVERMARKET_SNIPE.key, flag = "snipeKeyGiven", -- guide: key.snipe
         name = "sniper window", what = "The sniper window opens and closes" },
 }
 

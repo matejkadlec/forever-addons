@@ -335,6 +335,18 @@ function FM.GuideClick(id)
     return clickById[id]
 end
 
+-- A tooltip's click hint (FRV-450): the entry's keys and its hint, "Alt+click: make this tooltip sticky", or the
+-- caller's text where the line depends on the row ("Shift+click: snipe Heavy Leather x20"); a text that starts with
+-- "for " follows the keys without a colon ("Right-click for more options"). Every hint line of the AddOn is built here
+-- (tests/forevermarket/guide_test.lua finds a hand-written one), and an unknown id is an error
+function FM.GuideHint(id, text)
+    local entry = FM.GuideClick(id)
+    if not entry then error("FM.GuideHint: no click entry " .. tostring(id), 2) end
+    text = text or entry.hint
+    if text:sub(1, 4) == "for " then return entry.keys .. " " .. text end
+    return entry.keys .. ": " .. text
+end
+
 -- A word's entry by its id, nil for an unknown id
 local wordById
 function FM.GuideWord(id)

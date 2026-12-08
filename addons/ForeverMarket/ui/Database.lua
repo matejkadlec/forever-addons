@@ -498,8 +498,8 @@ end
 -- Only Ctrl and Alt held (Shift free: Shift+click links), and the setting on
 local function FindClick()
     if FM.GetSettings().databaseClick == false then return false end
-    return IsControlKeyDown and IsControlKeyDown() and IsAltKeyDown and IsAltKeyDown()
-        and not (IsShiftKeyDown and IsShiftKeyDown()) and true or false
+    return IsControlKeyDown and IsControlKeyDown() and IsAltKeyDown and IsAltKeyDown() -- guide: item.find
+        and not (IsShiftKeyDown and IsShiftKeyDown()) and true or false -- guide: item.find
 end
 FM.DatabaseFindClick = FindClick -- for the tests
 
@@ -533,7 +533,7 @@ local function OnModifiedItemClick(link)
     -- a right-click with Ctrl+Alt is no find (GetMouseButtonClicked: the button of the click being handled)
     if GetMouseButtonClicked then
         local ok, button = pcall(GetMouseButtonClicked)
-        if ok and button == "RightButton" then return end
+        if ok and button == "RightButton" then return end -- guide: item.find
     end
     FM.DatabaseFind(link)
 end
@@ -599,7 +599,7 @@ end
 
 -- the game's function exists before any AddOn loads: hooked at once, so an AddOn that keeps it in a local later
 -- calls the hooked one
-if type(_G.HandleModifiedItemClick) == "function" then hooksecurefunc("HandleModifiedItemClick", OnModifiedItemClick) end
+if type(_G.HandleModifiedItemClick) == "function" then hooksecurefunc("HandleModifiedItemClick", OnModifiedItemClick) end -- guide: item.find
 FM.On("PLAYER_LOGIN", function()
     HookAH()
     HookProfessions()

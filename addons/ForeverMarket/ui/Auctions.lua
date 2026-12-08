@@ -911,14 +911,14 @@ function FM.AuctionsTooltipLines(tip, row)
     end
 end
 
--- The hints at the bottom of the hover tooltip
+-- The hints at the bottom of the hover tooltip, each from the help source (FM.GuideHint, FRV-450)
 function FM.AuctionsHints(tip, row)
     local r, g, b = 0.4, 0.75, 1
-    tip:AddLine("Click: search at the AH", r, g, b, true)
-    if row.state == "run" then tip:AddLine("Ban icon: cancel it at the AH", r, g, b, true) end
-    tip:AddLine("Shift+click: link to chat", r, g, b, true)
-    tip:AddLine("Alt+click: make this tooltip sticky", r, g, b, true)
-    tip:AddLine("Right-click: menu", r, g, b, true)
+    tip:AddLine(FM.GuideHint("row.search"), r, g, b, true)
+    if row.state == "run" then tip:AddLine(FM.GuideHint("auctions.cancel"), r, g, b, true) end
+    tip:AddLine(FM.GuideHint("row.link"), r, g, b, true)
+    tip:AddLine(FM.GuideHint("row.sticky"), r, g, b, true)
+    tip:AddLine(FM.GuideHint("row.menu", "menu"), r, g, b, true)
 end
 
 -- The footer's note: what runs, what is undercut, sold and expired, and how old the data is (never cut short, FRV-27)

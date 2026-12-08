@@ -146,7 +146,7 @@ local function Build()
     f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", function(self) self:StartMoving() end)
     f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
-    tinsert(UISpecialFrames, NAME) -- Esc closes it
+    tinsert(UISpecialFrames, NAME) -- Esc closes it; guide: window.esc
     local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     title:SetPoint("TOP", f, "TOP", 0, -6)
     title:SetText("Buy this listing")
