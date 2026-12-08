@@ -728,6 +728,39 @@ local function SoldPer12h(key, nowMinutes, window, records)
 end
 FM.SoldPer12h = SoldPer12h
 
+-- The scans a sales rate can count (FRV-417: why a plan has no pick yet): the deep scans and feed imports of the last
+-- 3 days and the minutes of their intervals up to 8 hours, as SoldPer12h counts an item's. Returns the scans, the
+-- covered minutes and the minutes a sales rate needs (2 hours). The summary line, its tooltip and the empty list ask on
+-- each draw: the answer is kept while the scan log and the minute stay the same
+local scanCoverMemo = {}
+function FM.ScanCover(nowMinutes)
+    nowMinutes = nowMinutes or Minutes(FM.Now())
+    local scans = FM.R().scans
+    local memo = scanCoverMemo
+    if memo.scans == scans and memo.count == (type(scans) == "table" and #scans or 0) and memo.now == nowMinutes
+        and memo.last == (type(scans) == "table" and scans[#scans] or nil) then
+        return memo.n, memo.cover, MIN_COVER
+    end
+    local stamps = {}
+    for _, scan in ipairs(type(scans) == "table" and scans or {}) do
+        local stamp = type(scan) == "string" and string_byte(scan, 1) == 114 and scan:match("^r([^,]+)") -- "r": a deep scan
+        local minutes = stamp and Dec(stamp)
+        if minutes then stamps[#stamps + 1] = minutes end
+    end
+    table_sort(stamps)
+    local n, cover = 0, 0
+    for i, minutes in ipairs(stamps) do
+        if minutes > nowMinutes - HISTORY_MIN and minutes <= nowMinutes then
+            n = n + 1
+            local gap = i > 1 and minutes - stamps[i - 1] or 0
+            if gap > 0 and gap <= CLEAN_GAP then cover = cover + gap end
+        end
+    end
+    scanCoverMemo = { scans = scans, count = type(scans) == "table" and #scans or 0, now = nowMinutes,
+        last = type(scans) == "table" and scans[#scans] or nil, n = n, cover = cover }
+    return n, cover, MIN_COVER
+end
+
 -- Sold ~12h for the latest numbers: the last 12h, or the last 3 days when 12h has too little coverage
 local function SoldLatest(key, nowMinutes)
     local rate, cover = SoldPer12h(key, nowMinutes, WINDOW_12H)
@@ -2035,6 +2068,16 @@ function FM.PicksLocked()
     return FM.GetSettings().tablePicksLock ~= false
 end
 
+-- A plan without any pick (FRV-418): none in the plan or out of scope, no amount you set and no pick you froze. It holds
+-- nothing worth keeping (no target, no amount, no progress), so a held one counts as no plan: Picks shown plans again,
+-- as before the first plan (a new player's first plan comes before any item has a sales rate)
+function FM.PicksPlanEmpty(trade)
+    if not (type(trade) == "table" and type(trade.picks) == "table") or trade.picks[1] ~= nil then return false end
+    if FM.SetPickList and FM.SetPickList()[1] then return false end
+    if FM.FrozenPickList and FM.FrozenPickList()[1] then return false end
+    return true
+end
+
 -- "Dynamic picks count" (settings panel, per character, default on, FRV-268): each new plan chooses how many picks it
 -- has (FM.PicksCount in trade/Picks.lua); off, "Picks [Y]" (tableInvestPicks) decides as before
 function FM.PicksDynamic()
@@ -2113,12 +2156,12 @@ function FM.ComputeTrade(record, onDone)
     end
     running = true
     PassStart() -- the loader over the tables follows it (FRV-406)
-    -- Picks plans anew when asked, when it is not locked, or when there is no plan yet and the table shows Picks;
-    -- otherwise this pass keeps the plan shown now (held)
+    -- Picks plans anew when asked, when it is not locked, or when there is no plan yet (or one without any pick, FRV-418)
+    -- and the table shows Picks; otherwise this pass keeps the plan shown now (held)
     local held = FM.trade
     local hasPlan = held and held.picks and true or false
     local plan = planRequested or not FM.PicksLocked()
-        or (not hasPlan and FM.PicksShown ~= nil and FM.PicksShown())
+        or ((not hasPlan or FM.PicksPlanEmpty(held)) and FM.PicksShown ~= nil and FM.PicksShown())
     -- an automatic plan (the lock off) carries the craft picks' targets and progress over (FRV-104); one you asked for
     -- starts them anew
     local carry = plan and hasPlan and (not planRequested or planKeep) and FM.PickCarry and FM.PickCarry(held.picks) or nil

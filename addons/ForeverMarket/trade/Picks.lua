@@ -3475,19 +3475,25 @@ end
 -- Why the plan has fewer picks than "Picks [Y]" (FRV-133): "budget" (its gold is used up, or every good candidate
 -- left wants more than the share it would get), "diversity" (Crafting diversity kept a good candidate out, FRV-364),
 -- "earn" (the good candidates left are no pick after these), "none" (no other good candidate). nil when the plan fills
--- its slots
-local function ShortReason(candidates, taken, chosen)
+-- its slots. why: the first reading's reasons by item, for a plan with no pick at all
+local function ShortReason(candidates, taken, chosen, why)
     if #chosen >= P.slots then return nil end
     if P.budgetLeft <= 0 or P.goldLeft <= 0 then return "budget" end
-    local left, gold, kept = 0, 0, 0
+    local left, gold, kept, refused = 0, 0, 0, false
     for i, c in ipairs(candidates) do
-        if not taken[i] and c.valid and c.kind ~= "level" then
-            left = left + 1
-            if c.drop and c.drop.gold then gold = gold + 1 end
-            if c.keptOut then kept = kept + 1 end
+        if not taken[i] and c.kind ~= "level" then
+            if c.valid then
+                left = left + 1
+                if c.drop and c.drop.gold then gold = gold + 1 end
+                if c.keptOut then kept = kept + 1 end
+            elseif #chosen == 0 and why and ShareRefused(why[c.row.key]) then
+                refused = true
+            end
         end
     end
-    if left == 0 then return "none" end
+    -- no good candidate: a plan with no pick whose candidates were refused for their share of the gold names the
+    -- budget (FRV-417: a few copper leave every candidate unread, so none is good)
+    if left == 0 then return refused and "budget" or "none" end
     if kept > 0 then return "diversity" end
     return gold == left and "budget" or "earn"
 end
@@ -5314,7 +5320,7 @@ function FM.ComputePicks(out, ctx, done)
         -- could not use more (its gold stays its own) while another could; with the count set by hand it stays as it is
         if not changed and P.dynamic and P.pass == 1 and next(P.limited) ~= nil then changed = true end
         if P.pass < 4 and own > 0 and more and changed and P.budgetLeft > 0 and P.budgetLeft >= 0.01 * P.budget then
-            local short = ctx.again and ctx.again.short or ShortReason(candidates, taken, chosen)
+            local short = ctx.again and ctx.again.short or ShortReason(candidates, taken, chosen, why)
             local again = setmetatable({ funds = funds, owned = P.owned, listed = out.pickListed,
                 dynamic = P.dynamic == true, slots = P.slots, countWhy = P.countWhy, minSlots = P.minSlots, formula = P.formula,
                 again = { pass = P.pass + 1, places = #chosen, keep = P.limited, short = short, wide = wide } }, { __index = ctx })
@@ -5380,7 +5386,7 @@ function FM.ComputePicks(out, ctx, done)
         end
         -- why the plan has fewer picks than Y: as its first pass found it (FRV-240: a pass planned again with the places
         -- the first one filled fills them, the reason stays)
-        out.pickShort = ctx.again and ctx.again.short or ShortReason(candidates, taken, chosen)
+        out.pickShort = ctx.again and ctx.again.short or ShortReason(candidates, taken, chosen, why)
         local levelTop = {}
         for _, p in ipairs(levels) do levelTop[p.key] = true end
         for _, c in ipairs(candidates) do

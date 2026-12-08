@@ -574,6 +574,14 @@ local function CreateTable()
             GameTooltip:AddLine(string_format("%d of %d picks: %s", FM.trade.pickPlan, FM.trade.pickSlots or 0, SHORT_TEXT[short]))
             GameTooltip:AddLine(SHORT_TIP[short], 1, 1, 1, true)
         end
+        -- no pick at all (FRV-417, FRV-402): the reason that applies (no recipes, too few scans, the budget, Crafting
+        -- diversity), as the empty list says it
+        local empty = n == 0 and FM.PICKS_COUNT_UI.Empty(FM.trade)
+        if empty and empty.tip then
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddLine(empty.head)
+            GameTooltip:AddLine(empty.tip, 1, 1, 1, true)
+        end
         -- FRV-282: the picks the plan before had that this one dropped, and why
         local nLeft, leftLine = FM.PICKS_COUNT_UI.Left(FM.trade)
         if leftLine then

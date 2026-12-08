@@ -104,6 +104,7 @@ H.test("picks row: a dynamic count reads \"N picks (why)\" for each reason, neve
     local FM = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
         "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE })
     FM.InitializeSavedData()
+    FM.ScanCover = function() return 12, 720, 120 end -- scans over 12 hours: enough for sales rates (FRV-417)
     local function Plain(text)
         return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
     end
@@ -127,6 +128,8 @@ H.test("picks row: a dynamic count reads \"N picks (why)\" for each reason, neve
     -- Crafting diversity (FRV-364) kept good crafts out: the count's reason, or the plan's own
     H.eq(Line(2, "diversity"), "2 picks (Crafting diversity is full)", "diversity")
     H.eq(Line(0, "empty"), "no pick fits these parameters now", "no pick")
+    -- no pick because Crafting diversity kept every good craft out (FRV-402): the line names the limit
+    H.eq(Line(0, "diversity", 3, "diversity"), "no pick fits these parameters now (Crafting diversity is full)", "no pick, diversity")
     -- the count set by hand: as before
     FM.trade = { picks = {}, pickGold = 77300, pickPlan = 2, pickNeed = 14200, pickExpected = 2100, pickBudget = 69570,
         pickFunds = { mode = "pct", pct = 90, budget = 69570, gold = 77300 }, pickSlots = 5, pickShort = "earn" }
@@ -148,6 +151,7 @@ H.test("picks row: picks the plan before had and this one dropped are named, nev
     local FM = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
         "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE })
     FM.InitializeSavedData()
+    FM.ScanCover = function() return 12, 720, 120 end -- scans over 12 hours: enough for sales rates (FRV-417)
     FM.GetName = function(key) return ({ ["211855"] = "Scroll: Sthenic Lunate", ["5002"] = "Glowing Green Talisman" })[key] end
     local function Plain(text)
         return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
@@ -170,6 +174,63 @@ H.test("picks row: picks the plan before had and this one dropped are named, nev
         "the empty plan's line: " .. Plain(FM.TablePickSummary()))
     FM.trade.pickLeft = nil
     H.eq(Plain(FM.TablePickSummary()):find("left the plan", 1, true), nil, "none left: nothing said")
+end)
+
+-- FRV-417, FRV-402: a plan without any pick names on its line and in the line's tooltip the first reason that applies:
+-- no recipes read, too few scans for sales rates, the budget, Crafting diversity; else only the general line
+H.test("picks row: a plan without picks names its reason on the line and in its tooltip (FRV-417, FRV-402)", function()
+    local FM, env = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua",
+        "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE })
+    FM.InitializeSavedData()
+    env.clock = FM.EPOCH + 100000 * 60
+    local function Plain(text)
+        return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+    end
+    local function Line()
+        return Plain(FM.TablePickSummary()):match(":   (.*)$")
+    end
+    -- the deep scans saved, minutes before now
+    local function Scans(...)
+        local r, now = FM.R(), 100000
+        r.scans = {}
+        for _, ago in ipairs({ ... }) do r.scans[#r.scans + 1] = "r" .. FM.Enc(now - ago) .. ",fm,1,1" end
+    end
+    FM.trade = { picks = {}, pickPlan = 0, pickGold = 50, pickBudget = 45, pickShort = "budget", pickDynamic = true,
+        pickCountWhy = "budget", pickSlots = 1, pickFunds = { mode = "pct", pct = 90, budget = 45, gold = 50 } }
+    Scans(0)
+    -- no recipe read on this character: what Craft says
+    H.eq(FM.RecipesMissing(), "artisan", "no ForeverArtisan data")
+    H.eq(Line(), "no pick fits these parameters now (no recipes read)", "the line")
+    local empty = FM.PICKS_COUNT_UI.Empty(FM.trade)
+    H.same({ empty.code, empty.head, empty.tip }, { "recipes", "No pick: no recipes read", FM.RECIPES_MISSING_TEXT.artisan },
+        "the tooltip: Craft's words")
+    env.ForeverArtisanLeatherworkingDB = { chars = { ["Tester-TestRealm-1"] = { skill = 100, recipes = { ["Recipe 700"] = {} } } } }
+    -- one scan: too few for sales rates, how many over what time
+    H.eq(Line(), "no pick fits these parameters now (too few scans yet)", "the line, one scan")
+    empty = FM.PICKS_COUNT_UI.Empty(FM.trade)
+    H.eq(empty.head, "No pick: too few scans yet", "the tooltip's head")
+    H.eq(empty.tip, "Picks are planned from sales rates. An item's sales rate needs scans over about 2 hours of the last 3 days, each at most 8 hours after the one before. Yours: 1 scan so far.",
+        "the tooltip, one scan")
+    Scans(40, 0)
+    H.eq(FM.PICKS_COUNT_UI.Empty(FM.trade).tip:match("Yours: (.*)$"), "2 scans over 40 minutes.", "two scans 40 minutes apart")
+    -- scans over 2 hours, 50 copper: the budget
+    Scans(120, 60, 0)
+    H.eq(Line(), "no pick fits these parameters now (the budget is too small)", "the line, the budget")
+    empty = FM.PICKS_COUNT_UI.Empty(FM.trade)
+    H.same({ empty.code, empty.head }, { "budget", "No pick: the budget is too small" }, "the tooltip names the budget")
+    -- Crafting diversity kept every good craft out (FRV-402): its line and its tooltip
+    FM.trade.pickShort, FM.trade.pickCountWhy = "diversity", "diversity"
+    H.eq(Line(), "no pick fits these parameters now (Crafting diversity is full)", "the line, Crafting diversity")
+    empty = FM.PICKS_COUNT_UI.Empty(FM.trade)
+    H.eq(empty.head, "No pick: Crafting diversity is full", "the tooltip's head")
+    H.eq(empty.tip:find("^Crafting diversity %(Picks filters%) allows only so many") ~= nil, true, "the limit explained: " .. empty.tip)
+    -- no reason to name: the general line, nothing in the tooltip
+    FM.trade.pickShort, FM.trade.pickCountWhy = "none", "none"
+    H.eq(Line(), "no pick fits these parameters now", "the line, no reason")
+    H.eq(FM.PICKS_COUNT_UI.Empty(FM.trade).tip, nil, "the tooltip: no reason block")
+    -- a plan with picks: as before
+    FM.trade.pickPlan, FM.trade.pickNeed, FM.trade.pickExpected, FM.trade.pickCountWhy = 2, 14200, 2100, "all"
+    H.eq(Line():find("^2 picks %(every good candidate is in%)") ~= nil, true, "a plan with picks: " .. Line())
 end)
 
 H.test("picks row: Dynamic picks count is on by default, per character, and a key of the plan's (FRV-268)", function()

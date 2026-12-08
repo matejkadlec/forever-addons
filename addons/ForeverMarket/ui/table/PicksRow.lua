@@ -109,6 +109,78 @@ function FM.PICKS_COUNT_UI.Wide(trade)
     for _ in pairs(type(trade.pickWide) == "table" and trade.pickWide.got or {}) do n = n + 1 end
     return n
 end
+
+-- A time in words (FRV-417): "40 minutes", "1 hour", "1 hour 10 minutes"
+local function MinutesText(m)
+    m = math_floor((tonumber(m) or 0) + 0.5)
+    local h, rest = math_floor(m / 60), m % 60
+    local hours = h > 0 and string_format("%d hour%s", h, h == 1 and "" or "s") or nil
+    local minutes = (rest > 0 or not hours) and string_format("%d minute%s", rest, rest == 1 and "" or "s") or nil
+    return hours and minutes and (hours .. " " .. minutes) or hours or minutes
+end
+
+-- The scans a sales rate can count so far (FM.ScanCover): "2 scans over 40 minutes", "1 scan so far", "no scan in the
+-- last 3 days"
+local function ScansText(n, cover)
+    if n == 0 then return "no scan in the last 3 days" end
+    local scans = string_format("%d scan%s", n, n == 1 and "" or "s")
+    if cover <= 0 then return scans .. " so far" end
+    return scans .. " over " .. MinutesText(cover)
+end
+
+-- Why a plan has no pick at all (FRV-417, FRV-402), the first reason that applies: "recipes" (none read on this
+-- character: what Craft says), "scans" (the scans do not cover the 2 hours a sales rate needs yet), "budget" (the plan's
+-- gold buys no good candidate), "diversity" (Crafting diversity kept every good craft out), "earn" (each good candidate
+-- is no pick after all, its row says why); else no reason to name. Returns { code, short = the summary line's "(...)",
+-- text = the empty list's line, head and tip = the reason in the summary's tooltip }; the list's line points at the
+-- summary only when its tooltip has more to say (a reason, picks that left the plan, candidates judged with the gold of
+-- the empty places)
+local EMPTY_LINE = "No pick fits these parameters now"
+local EMPTY_HOVER = EMPTY_LINE .. ": hover the line above for why."
+function FM.PICKS_COUNT_UI.Empty(trade)
+    trade = type(trade) == "table" and trade or {}
+    if (trade.pickPlan or 0) > 0 then return { text = EMPTY_HOVER } end -- picks the list does not show: the line names them
+    local missing = FM.RecipesMissing and FM.RecipesMissing()
+    local text = missing and FM.RECIPES_MISSING_TEXT and FM.RECIPES_MISSING_TEXT[missing]
+    if text then
+        return { code = "recipes", short = "no recipes read", text = text, head = "No pick: no recipes read", tip = text }
+    end
+    local n, cover, need
+    if FM.ScanCover then n, cover, need = FM.ScanCover() end
+    if n and cover < need then
+        local scans = ScansText(n, cover)
+        return { code = "scans", short = "too few scans yet",
+            text = string_format("Too few scans yet: %s; sales rates need scans over about %s. Picks fill in as more scans come in.",
+                scans, MinutesText(need)),
+            head = "No pick: too few scans yet",
+            tip = string_format("Picks are planned from sales rates. An item's sales rate needs scans over about %s of the last 3 days, each at most 8 hours after the one before. Yours: %s.",
+                MinutesText(need), scans) }
+    end
+    local short = trade.pickShort
+    if short == "budget" then
+        local funds = trade.pickFunds
+        local budget = funds and string_format(" Budget: %s; your gold: %s.", BudgetText(funds), GoldText(funds)) or ""
+        return { code = "budget", short = "the budget is too small",
+            text = "The budget is too small for any pick." .. budget .. " Raise Invest in the row above, or come back with more gold.",
+            head = "No pick: the budget is too small",
+            tip = "Every good candidate needs more gold than the budget gives it. Raise Invest in the row above, or come back with more gold." }
+    end
+    if short == "diversity" then
+        return { code = "diversity", short = SHORT_TEXT.diversity,
+            text = EMPTY_LINE .. ": " .. SHORT_TEXT.diversity .. " (hover the line above for why).",
+            head = "No pick: " .. SHORT_TEXT.diversity, tip = SHORT_TIP.diversity }
+    end
+    if short == "earn" then
+        return { code = "earn", text = EMPTY_HOVER, head = EMPTY_LINE,
+            tip = "Every good candidate is no pick with these parameters: its row under \"Also good, but out of scope\" says why." }
+    end
+    -- no reason to name: the line's tooltip may still name picks that left the plan (FRV-282) or candidates judged with
+    -- the gold of the empty places (FRV-243)
+    local wide = type(trade.pickWide) == "table" and trade.pickWide or nil
+    local more = FM.PICKS_COUNT_UI.Left(trade) > 0 or FM.PICKS_COUNT_UI.Wide(trade) > 0
+        or (wide ~= nil and type(wide.no) == "table" and next(wide.no) ~= nil)
+    return { text = more and EMPTY_HOVER or (EMPTY_LINE .. ".") }
+end
 -- The Picks input as the setting wants it: greyed with the plan's number of picks (empty without a plan) while the
 -- count is dynamic, its cover over it carrying the tooltip (a disabled edit box may get no OnEnter); else yours
 function FM.PICKS_COUNT_UI.Refresh(frame, s)
@@ -150,7 +222,11 @@ local function PickSummary(short)
     -- FRV-282: picks the plan before had and this one dropped, never silently (why: the tooltip)
     local nLeft = FM.PICKS_COUNT_UI.Left(trade)
     local leftText = nLeft > 0 and (sep .. ORANGE .. string_format("%d left the plan", nLeft) .. "|r") or ""
-    if n == 0 then return text .. GREY .. "no pick fits these parameters now|r" .. leftText end
+    if n == 0 then
+        -- why, when a reason applies (FRV-417, FRV-402): "no pick fits these parameters now (too few scans yet)"
+        local why = FM.PICKS_COUNT_UI.Empty(trade).short
+        return text .. GREY .. "no pick fits these parameters now" .. (why and (" (" .. why .. ")") or "") .. "|r" .. leftText
+    end
     local count = string_format("%d pick%s", n, n == 1 and "" or "s")
     -- FRV-243: picks that took the gold of the empty places, named in the tooltip
     local wide = FM.PICKS_COUNT_UI.Wide(trade)

@@ -12,7 +12,8 @@
 --     PR 142: new rows let every frame go)
 --   * a tab with no rows says why, one reason in this order: a search that matched nothing, filters that hid every row
 --     (named), no recipe known on Craft and Learn (ForeverArtisan's data missing, or no profession window opened on this
---     character), the Picks summary line's reason; the Items lists how to add their first item
+--     character), on Picks why its plan has no pick (FRV-417, FRV-402: no recipes read, too few scans, the budget,
+--     Crafting diversity, else the general line); the Items lists how to add their first item
 --   * the latest snapshot's age is white under 2 hours, yellow from 2 hours, red from 8 hours
 --   * every tab button has a tooltip that says what the tab is; the Items tab's names the list its dropdown shows
 -- Where the list sits, how it scrolls and that the bar shows only when the rows do not fit is the in-game test's job:
@@ -223,10 +224,14 @@ H.test("empty states: a search, the filters by name, recipes missing, the Picks 
     env.ForeverArtisanLeatherworkingDB.chars["Tester-TestRealm-1"] = { skill = 100, recipes = { ["Recipe 700"] = {} } }
     H.eq(FM.RecipesMissing(), nil, "this character's recipes are known")
     H.eq(FM.TableEmptyText("latest"), "Nothing here right now.", "nothing to say then")
-    -- Picks: its summary line's reason
-    FM.trade.picks = { list = {} }
+    -- Picks: why its plan has no pick (FRV-417); with scans over 12 hours and no reason to name, the general line
+    FM.ScanCover = function() return 12, 720, 120 end
+    FM.trade.picks = {}
     FM.TableRowsOf("picks", "")
-    H.eq(FM.TableEmptyText("picks"), "No pick fits these parameters now: hover the line above for why.", "Picks points at its line")
+    H.eq(FM.TableEmptyText("picks"), "No pick fits these parameters now.", "Picks: the general line")
+    FM.trade.pickLeft = { { key = "700", why = "you list it yourself" } }
+    H.eq(FM.TableEmptyText("picks"), "No pick fits these parameters now: hover the line above for why.",
+        "a pick left the plan: the line above names it, so the text points at it")
     -- the lists of Items: how to add the first item
     H.eq(FM.TableEmptyText("watch"), "No items on your Watchlist yet: right-click a row in any tab > Watch item price..., or /fm watch <item>.",
         "an empty Watchlist")
@@ -234,6 +239,83 @@ H.test("empty states: a search, the filters by name, recipes missing, the Picks 
         "no Favorites")
     H.eq(FM.TableEmptyText("ignored"), "No items on your Ignored list yet: right-click a row in any tab > Ignore this item.",
         "nothing ignored")
+end)
+
+-- FRV-417, FRV-402: a plan without any pick says why in the empty list, the first reason that applies: no recipes read
+-- (what Craft says), too few scans for sales rates (how many over what time), the budget (your gold and Invest),
+-- Crafting diversity; else the general line. It points at the summary line only when the line's tooltip says more
+H.test("empty states: a plan without picks says why: no recipes, too few scans, the budget, Crafting diversity", function()
+    local FM, env = Load()
+    env.clock = FM.EPOCH + 100000 * 60
+    -- the scans saved, minutes before now: deep scans ("r", the feed's too) and Auctionator's ("b", no sales rates)
+    local function Scans(list)
+        local r = FM.R()
+        r.scans = {}
+        for _, s in ipairs(list) do r.scans[#r.scans + 1] = s[1] .. FM.Enc(100000 - s[2]) .. "," .. (s[3] or "fm") .. ",1,1" end
+    end
+    FM.trade = { crafts = {}, picks = {}, pickPlan = 0, pickGold = 50, pickBudget = 45, pickShort = "budget",
+        pickFunds = { mode = "pct", pct = 90, budget = 45, gold = 50 } }
+    FM.TableRowsOf("picks", "")
+    Scans({ { "r", 0 } })
+    -- 1. a character whose recipes are not read: what Craft says
+    H.eq(FM.RecipesMissing(), "artisan", "no ForeverArtisan data")
+    FM.TableRowsOf("latest", "")
+    H.eq(FM.TableEmptyText("picks"), FM.TableEmptyText("latest"), "Picks says what Craft says")
+    H.eq(FM.TableEmptyText("picks"), "No recipes: ForeverArtisan has no profession data. Check that it is installed and enabled.",
+        "ForeverArtisan's data missing")
+    env.ForeverArtisanLeatherworkingDB = { chars = { ["Bankalt-TestRealm-1"] = { skill = 100, recipes = { ["Recipe 700"] = {} } } } }
+    H.eq(FM.TableEmptyText("picks"), FM.RECIPES_MISSING_TEXT.window, "no profession window opened on this character")
+    env.ForeverArtisanLeatherworkingDB.chars["Tester-TestRealm-1"] = { skill = 100, recipes = { ["Recipe 700"] = {} } }
+    -- 2. one scan saved: sales rates need more, with how many there are and over what time
+    H.eq(FM.TableEmptyText("picks"),
+        "Too few scans yet: 1 scan so far; sales rates need scans over about 2 hours. Picks fill in as more scans come in.", "one scan")
+    Scans({ { "r", 40 }, { "r", 0 } })
+    H.eq(FM.TableEmptyText("picks"),
+        "Too few scans yet: 2 scans over 40 minutes; sales rates need scans over about 2 hours. Picks fill in as more scans come in.",
+        "two scans 40 minutes apart")
+    -- a feed import counts, Auctionator's scans do not; an interval over 8 hours does not count, nor a scan of 4 days ago
+    Scans({ { "r", 4 * 1440 }, { "r", 700 }, { "r", 100, "api" }, { "b", 50 }, { "r", 30 }, { "r", 0 } })
+    H.same({ FM.ScanCover() }, { 4, 100, 120 }, "4 scans of the last 3 days; 70 + 30 minutes count")
+    H.eq(FM.TableEmptyText("picks"):find("4 scans over 1 hour 40 minutes;", 1, true) ~= nil, true, FM.TableEmptyText("picks"))
+    Scans({})
+    H.eq(FM.TableEmptyText("picks"):find("^Too few scans yet: no scan in the last 3 days;") ~= nil, true, FM.TableEmptyText("picks"))
+    -- 3. scans over 2 hours and 50 copper: the budget, with your gold and the Invest setting
+    Scans({ { "r", 120 }, { "r", 60 }, { "r", 0 } })
+    H.same({ FM.ScanCover() }, { 3, 120, 120 }, "2 hours covered")
+    H.eq(Plain(FM.TableEmptyText("picks")),
+        "The budget is too small for any pick. Budget: 90% of your gold = 45c; your gold: 50c. Raise Invest in the row above, or come back with more gold.",
+        "the budget")
+    -- 4. Crafting diversity kept every good craft out (FRV-402)
+    FM.trade.pickShort = "diversity"
+    H.eq(FM.TableEmptyText("picks"), "No pick fits these parameters now: Crafting diversity is full (hover the line above for why).",
+        "Crafting diversity")
+    -- every good candidate is no pick after all: the tooltip says where to read why
+    FM.trade.pickShort = "earn"
+    H.eq(FM.TableEmptyText("picks"), "No pick fits these parameters now: hover the line above for why.", "earn: the line's tooltip")
+    -- no reason to name: the general line, not pointing at a tooltip without a reason
+    FM.trade.pickShort = "none"
+    H.eq(FM.TableEmptyText("picks"), "No pick fits these parameters now.", "the general line")
+end)
+
+-- FRV-418: Picks shown with a held plan that has no pick plans again once the numbers are of a newer snapshot than the
+-- plan; a plan with a pick, a plan of this snapshot and a pass that runs do not
+H.test("empty states: Picks shown with a held plan without picks of an older snapshot plans once (FRV-418)", function()
+    local FM = Load()
+    local planned = 0
+    FM.PlanPicks = function() planned = planned + 1 end
+    FM.trade = { t = 2000, picks = {}, pickPlan = 0, pickT = 1000 }
+    H.eq(FM.TableEnsurePlan("picks"), true, "an empty plan of an older snapshot: a new plan")
+    H.eq(planned, 1, "asked for once")
+    FM.trade.pickT = 2000
+    H.eq(FM.TableEnsurePlan("picks"), false, "planned for this snapshot already: shown as it is")
+    FM.trade.pickT = 1000
+    FM.trade.picks = { { key = "700" } }
+    H.eq(FM.TableEnsurePlan("picks"), false, "a plan with a pick is held")
+    FM.trade.picks, FM.trade.busy = {}, true
+    H.eq(FM.TableEnsurePlan("picks"), false, "not while a pass runs")
+    FM.trade.busy = nil
+    H.eq(FM.TableEnsurePlan("latest"), false, "Craft shown: nothing")
+    H.eq(planned, 1, "nothing else asked for")
 end)
 
 -- FRV-421: without Questie no mob gets a level, so the Farm tab cannot fill from your kills; it says what it needs

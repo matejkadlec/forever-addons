@@ -773,8 +773,19 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   "leather"."); filters that hid every row, named ("Everything here is hidden by your filters: Minimum profit, Is
   profitable.", the filters `BuildRows` saw drop a row, `view.dropped`); on Craft and Learn no recipe known
   (`FM.RecipesMissing` in trade/Sources.lua: ForeverArtisan's data missing, or none for this character: "open each
-  profession window once"); Farm without Questie ("Farm needs the Questie AddOn: ...", FRV-421); on Picks "No pick fits these parameters now: hover the
-  line above for why."; else "Nothing here right now."
+  profession window once"); Farm without Questie ("Farm needs the Questie AddOn: ...", FRV-421); on Picks why its plan has no pick (1.114, FRV-417,
+  FRV-402, `FM.PICKS_COUNT_UI.Empty` in ui/table/PicksRow.lua), the first reason that applies: no recipe read on this
+  character (what Craft says, `FM.RECIPES_MISSING_TEXT`), too few scans for sales rates ("Too few scans yet: 2 scans
+  over 40 minutes; sales rates need scans over about 2 hours. Picks fill in as more scans come in.", `FM.ScanCover` in
+  trade/Calc.lua: the deep scans and feed imports of the last 3 days and their intervals up to 8 hours, as an item's
+  sales rate counts them), the budget ("The budget is too small for any pick. Budget: 90% of your gold = 45c; your
+  gold: 50c. Raise Invest in the row above, or come back with more gold."), Crafting diversity ("No pick fits these
+  parameters now: Crafting diversity is full (hover the line above for why)."), every good candidate no pick after
+  all ("No pick fits these parameters now: hover the line above for why."), else "No pick fits these parameters now."
+  (pointing at the line above only when its tooltip names picks that left the plan or the empty places' gold). The
+  summary line names the same reason in brackets ("no pick fits these parameters now (too few scans yet)") and its
+  tooltip explains it; until 1.113 the list always said "No pick fits these parameters now: hover the line above for
+  why." and the tooltip had no reason for a plan without picks. Else "Nothing here right now."
 * **The loader over a table** (1.112, FRV-406, ui/table/Busy.lua `ShowBusy`, `FM.TableShowBusy`; FRV-293's Upgrades
   overlay made one component for every tab): while the numbers of the tab shown are computed, its list (the header
   and the rows; not the filter row, the tab bar or the window's top controls) is dimmed and takes no clicks, wheel or
@@ -1803,7 +1814,11 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     unchecked. Unchecked, Picks keeps its plan while you buy, craft and post it: only the
     Refresh button, a change of a Picks input (below, also Ignore / Stop ignoring an item and `/fm exclude`) and the
     first view of Picks (or Learn, whose green arrows come from the plan) in a session make a new plan
-    (`FM.PlanPicks`). Deep scans, feed imports, posts, newly read auction lists, changes of your bags, bank or mail, opening
+    (`FM.PlanPicks`). A plan without any pick (none in the plan or out of scope, no amount you set and no frozen pick;
+    1.114, FRV-418, `FM.PicksPlanEmpty` in trade/Calc.lua) holds nothing worth keeping and is not held: it counts as no
+    plan, so the next pass with Picks or Learn shown plans again, and showing Picks plans once when that plan is of an
+    older snapshot than the numbers shown (`EnsurePlan` in ui/table/Render.lua); until 1.113 a new player's first plan,
+    made before any item had a sales rate, stayed empty until Refresh or a `/reload`. Deep scans, feed imports, posts, newly read auction lists, changes of your bags, bank or mail, opening
     the table and its 15 s tick compute the other tabs again and keep the plan (`FM.ComputeTrade` copies the `pick*`
     fields of the plan shown; `FM.EnsureTrade` no longer computes for a post, an auction list or a change of your
     stock). The summary line keeps the gold and budget the plan was made with and its time, "Gold: 17g 73s  ·  Budget:
