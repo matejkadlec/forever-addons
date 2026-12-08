@@ -945,4 +945,13 @@ H.test("crafting stations: a Blueprint that gives no pick leaves the units you h
     H.same(pick and pick.toolsToBuy, { "Sewing Machine" }, "the one on the AH")
     H.eq(pick and pick.stationsMade, nil, "no Blueprint")
     H.eq(out.pickWhy["811"], nil, "no reason against it")
+    -- (review round 2) a budget under 12g 21s: a 4g 50s Sewing Machine and a 12g Blueprint (4g over 3 days and 21s, less
+    -- than 4g 50s) the plan cannot afford with its materials; with 4 held that was only their Stock pick, buying the
+    -- station crafts
+    env.GetMoney = function() return 130000 end
+    held["811"] = 4
+    pick, out = BlueprintPlan(FM, env, 45000, 120000)
+    H.eq(out.pickBudget < 120000 + 2100, true, "the budget is short of the Blueprint and its materials")
+    H.eq(pick and pick.kind, "craft", "a pick that crafts")
+    H.same(pick and pick.toolsToBuy, { "Sewing Machine" }, "the one on the AH")
 end)

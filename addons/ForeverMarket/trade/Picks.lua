@@ -3214,17 +3214,19 @@ end
 local function EvaluateKind(c)
     if c.kind == "vendor" then return EvaluateVendor(c) end
     if c.kind == "flip" then return EvaluateFlip(c) end
-    -- (FRV-454, review round 1 of PR 180) a station's Blueprint taken over one on the AH (Tools: its charge was less)
-    -- that gives no pick, for its gold, payback or profit: judged again buying the one on the AH (never for a recipe
-    -- whose other station only its Blueprint can make, blueprintNone)
+    -- (FRV-454, review rounds 1 and 2 of PR 180) a station's Blueprint taken over one on the AH (Tools: its charge was
+    -- less) that gives no pick for its payback or profit, or only the Stock pick of your units as its gold is short:
+    -- judged again buying the one on the AH, kept when that gives a pick (one that crafts, over a Stock pick); never for
+    -- a recipe whose other station only its Blueprint can make (blueprintNone)
     P.blueprintOverAH = nil
     local pick, why = EvaluateCraft(c)
-    if not pick and P.blueprintOverAH and not c.blueprintNone and not P.noBlueprint then
+    if (not pick or (pick.kind == "stock" and not c.stockOnly)) and P.blueprintOverAH and not c.blueprintNone
+        and not P.noBlueprint then
         P.noBlueprint = true
         local ok, again, againWhy = pcall(EvaluateCraft, c)
         P.noBlueprint = nil
         if not ok then error(again, 0) end
-        pick, why = again, againWhy
+        if not pick or (again and again.kind ~= "stock") then pick, why = again, againWhy end
     end
     -- a recipe whose station only its Blueprint can make (FRV-454): when that gives no pick, the units of it you hold
     -- stay a Stock pick, as with none on the AH before (FRV-407: listing them needs no station; review round 1 of PR 180)

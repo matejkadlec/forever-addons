@@ -693,8 +693,10 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   on the AH the plan takes the cheaper of the two for the pick, the Blueprint counted as its price over 3 days plus
   one station's materials. The pick pays that out of its profit, its steps start "buy Blueprint: Sewing Machine on
   the AH (3g), learn it, buy its materials (21s) and craft a Sewing Machine", its line says "the plan learns its
-  Blueprint (3g) and crafts one (its materials 21s)", and a later pick that needs the station rides on it. Unchecked,
-  no Blueprint is ever planned, nor learned as a recipe of its own. A station that needs more skill than yours counts only with "Over skill
+  Blueprint (3g) and crafts one (its materials 21s)", and a later pick that needs the station rides on it. When the
+  Blueprint was taken over one on the AH and does not pay off or your gold is short for it, the pick is judged again
+  buying the one on the AH; units of the item you hold stay a Stock pick when no route pays off. Unchecked, no
+  Blueprint is ever planned, nor learned as a recipe of its own. A station that needs more skill than yours counts only with "Over skill
   level" under it and the gap within its cap (5), on Picks too whether one is on the AH or not, and on Picks such a
   recipe is "Level for" information, no gold planned ("needs Leatherworking 300 for a Sewing Machine (you have
   297)"). Units of it you already hold stay a Stock pick either way: listing them needs no station. A recipe that
