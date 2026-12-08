@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """The release script (.github/scripts/release_addon.py, the "Release" workflow, FRV-129): the tag
-against the AddOn's .toc, the checks, the zip with only the AddOn's folder at its top, the changelog,
-the CurseForge game version lookup and upload with the API faked, and that the workflow names no
-AddOn and uploads nothing before the checks. Standard library and git only; run from the repository
+against the AddOn's .toc, the checks, the zip with only the AddOn's folder at its top (without what
+## X-Release-Exclude names, FRV-429), the changelog (none stops a tag run, FRV-431), the CurseForge
+game version lookup and upload with the API faked, and that the workflow names no AddOn and uploads
+nothing before the checks. Standard library and git only; run from the repository
 root (tests/run.sh).
 """
 import contextlib
@@ -262,7 +263,7 @@ class BuildTests(unittest.TestCase):
     def tearDown(self):
         self.repo.close()
 
-    def build(self, message=""):
+    def build(self, message="- a change"):
         info = ra.prepare(self.repo.root, "TestCamp-v1.2.3")
         entries, printed = quiet(ra.build, self.repo.root, info, message)
         with zipfile.ZipFile(os.path.join(self.repo.root, info["zip"])) as archive:
@@ -336,10 +337,29 @@ class ChangelogTests(unittest.TestCase):
         with self.assertRaisesRegex(ra.ReleaseError, "has no section for 1.2.3"):
             ra.build_changelog(self.folder, info, "tag message")
 
-    def test_tag_message_then_display_name(self):
+    def test_tag_message_without_changelog_file(self):
         info = ra.prepare(self.repo.root, "TestCamp-v1.2.3")
         self.assertEqual(ra.build_changelog(self.folder, info, "- tagged")[0], "- tagged")
-        self.assertEqual(ra.build_changelog(self.folder, info, "")[0], "Forever Test Camp 1.2.3")
+        self.assertEqual(ra.build_changelog(self.folder, info, "- tagged", dry_run=True)[0], "- tagged")
+
+    def test_no_changelog_text_stops_a_tag_run(self):
+        # FRV-431: CurseForge wants a change log with every file, so the display name is never sent as one
+        info = ra.prepare(self.repo.root, "TestCamp-v1.2.3")
+        with self.assertRaises(ra.ReleaseError) as caught:
+            ra.build_changelog(self.folder, info, "")
+        error = str(caught.exception)
+        self.assertIn("no changelog text for Forever Test Camp 1.2.3", error)
+        self.assertIn('git tag -a TestCamp-v1.2.3 -m "<the changes>"', error)
+        self.assertIn("a section for 1.2.3 in addons/TestCamp/CHANGELOG.md", error)
+        self.assertIn("Nothing was uploaded", error)
+
+    def test_no_changelog_text_only_warns_in_a_dry_run(self):
+        info = ra.prepare(self.repo.root, "TestCamp-v1.2.3")
+        (changelog, source), printed = quiet(ra.build_changelog, self.folder, info, "", dry_run=True)
+        self.assertEqual(changelog, "Forever Test Camp 1.2.3")
+        self.assertIn("dry run only", source)
+        self.assertIn("::warning::No changelog text: a real release of Forever Test Camp 1.2.3 would stop here", printed)
+        self.assertIn('git tag -a TestCamp-v1.2.3 -m "<the changes>"', printed)
 
     def test_tag_message_of_annotated_tags_only(self):
         git(self.repo.root, "tag", "-a", "TestCamp-v1.2.3", "-m", "Fixed the alert\n\n- one\n- two")
@@ -347,6 +367,89 @@ class ChangelogTests(unittest.TestCase):
         self.assertEqual(ra.tag_message(self.repo.root, "TestCamp-v1.2.3"), "Fixed the alert\n\n- one\n- two")
         self.assertEqual(ra.tag_message(self.repo.root, "TestCamp-v1.2.4"), "")
         self.assertEqual(ra.tag_message(self.repo.root, "TestCamp-v9.9.9"), "")
+
+
+class ExcludeTests(unittest.TestCase):
+    """## X-Release-Exclude (FRV-429): the developer files an AddOn's zip leaves out."""
+
+    def setUp(self):
+        self.repo = addon_repo()
+        self.repo.write("addons/TestCamp/tools/fm_analyze.py", "print(1)\n")
+        self.repo.write("addons/TestCamp/tools/sub/build.py", "print(2)\n")
+        self.repo.write("addons/TestCamp/toolset/keep.txt", "kept\n")
+        self.repo.write("addons/TestCamp/REFERENCE.md", "# Developer reference\n")
+        self.repo.write("addons/TestCamp/Bindings.xml", "<Bindings/>\n")
+        self.repo.write("addons/TestCamp/Media/Icon.tga", "tga")
+        self.repo.commit()
+
+    def tearDown(self):
+        self.repo.close()
+
+    def with_field(self, value, toc=TOC):
+        self.repo.write("addons/TestCamp/TestCamp.toc", toc + "## X-Release-Exclude: %s\n" % value)
+
+    def zip_files(self, info):
+        _, printed = quiet(ra.build, self.repo.root, info, "- a change")
+        with zipfile.ZipFile(os.path.join(self.repo.root, info["zip"])) as archive:
+            return archive.namelist(), printed
+
+    def test_no_field_ships_every_tracked_file(self):
+        info = ra.prepare(self.repo.root, "TestCamp-v1.2.3")
+        self.assertEqual(info["exclude"], [])
+        names, printed = self.zip_files(info)
+        for name in ("TestCamp/tools/fm_analyze.py", "TestCamp/REFERENCE.md", "TestCamp/Bindings.xml"):
+            self.assertIn(name, names)
+        self.assertNotIn("Left out of the zip", printed)
+
+    def test_an_excluded_folder_and_file(self):
+        self.with_field("tools, REFERENCE.md")
+        info = ra.prepare(self.repo.root, "TestCamp-v1.2.3")
+        self.assertEqual(info["exclude"], ["tools", "REFERENCE.md"])
+        names, printed = self.zip_files(info)
+        self.assertEqual([name for name in names if "tools/" in name or "REFERENCE" in name], [])
+        # a name that only starts like the folder stays; everything the game reads is there
+        for name in ("TestCamp/toolset/keep.txt", "TestCamp/TestCamp.toc", "TestCamp/Core.lua", "TestCamp/ui/Panel.lua",
+                     "TestCamp/Bindings.xml", "TestCamp/Media/Icon.tga", "TestCamp/LICENSE", "TestCamp/README.md"):
+            self.assertIn(name, names)
+        self.assertIn("::notice::Left out of the zip by ## X-Release-Exclude: tools/ (2 files), REFERENCE.md (1 file)",
+                      printed)
+
+    def test_path_forms(self):
+        self.with_field("tools/ ,, ui\\Panel.lua, tools")
+        self.assertEqual(ra.prepare(self.repo.root, "TestCamp-v1.2.3")["exclude"], ["tools", "ui/Panel.lua"])
+
+    def test_a_path_that_does_not_exist_fails(self):
+        self.repo.write("addons/TestCamp/untracked.md", "not in Git\n")
+        for value, name in (("tools, tool", "'tool'"), ("reference.md", "'reference.md'"), ("untracked.md", "'untracked.md'")):
+            self.with_field(value)
+            with self.assertRaisesRegex(ra.ReleaseError, "X-Release-Exclude: %s in addons/TestCamp/TestCamp.toc names no "
+                                        "folder or file that Git tracks" % name, msg=value):
+                ra.prepare(self.repo.root, "TestCamp-v1.2.3")
+
+    def test_a_path_outside_the_folder_fails(self):
+        for value in ("../OtherAddOn", "/etc", "tools//sub", "./tools", "."):
+            self.with_field(value)
+            with self.assertRaisesRegex(ra.ReleaseError, "is no path inside addons/TestCamp/", msg=value):
+                ra.prepare(self.repo.root, "TestCamp-v1.2.3")
+
+    def test_what_the_game_loads_cannot_be_left_out(self):
+        toc = TOC + "ui\\Panel.lua\n"
+        for value, loaded in (("ui", "ui/Panel.lua"), ("Core.lua", "Core.lua"), ("TestCamp.toc", "TestCamp.toc"),
+                              ("Bindings.xml", "Bindings.xml")):
+            self.with_field(value, toc=toc)
+            with self.assertRaisesRegex(ra.ReleaseError, "leaves out %s, which the game loads" % loaded, msg=value):
+                ra.prepare(self.repo.root, "TestCamp-v1.2.3")
+
+    def test_the_workflow_steps_carry_the_field(self):
+        self.with_field("tools")
+        self.repo.commit()
+        git(self.repo.root, "tag", "-a", "TestCamp-v1.2.3", "-m", "- the fix")
+        env = {"RELEASE_TAG": "TestCamp-v1.2.3", "DRY_RUN": "true"}
+        self.assertEqual(quiet(ra.main, ["prepare"], root=self.repo.root, env=env)[0], 0)
+        result, printed = quiet(ra.main, ["build"], root=self.repo.root, env=env)
+        self.assertEqual(result, 0)
+        self.assertNotIn("TestCamp/tools/", printed)
+        self.assertIn("Left out of the zip by ## X-Release-Exclude: tools/ (2 files)", printed)
 
 
 class CheckTests(unittest.TestCase):
@@ -530,6 +633,40 @@ class MainTests(unittest.TestCase):
             self.assertEqual(result, 1)
             self.assertIn("::error file=addons/TestCamp/Core.lua::luac5.1 -p:", printed)
             self.assertRegex(printed, r"::error::\d check\(s\) failed: nothing is uploaded")
+
+    def test_a_tag_run_without_changelog_text_builds_nothing(self):
+        git(self.repo.root, "tag", "-d", "TestCamp-v1.2.3")
+        git(self.repo.root, "tag", "TestCamp-v1.2.3")  # a lightweight tag: no message
+        api = FakeApi()
+        self.assertEqual(self.run_main("prepare", api)[0], 0)
+        result, printed = self.run_main("build", api)
+        self.assertEqual(result, 1)
+        self.assertIn("::error::no changelog text for Forever Test Camp 1.2.3", printed)
+        # the step fails before the zip exists, so the GitHub release and the CurseForge upload after it have nothing
+        self.assertFalse(os.path.exists(os.path.join(self.repo.root, "dist", "TestCamp-1.2.3.zip")))
+        self.assertFalse(os.path.exists(os.path.join(self.repo.root, "dist", "changelog.md")))
+        self.assertEqual(api.requests, [])
+
+    def test_a_tag_run_with_a_changelog_section_and_no_tag_message(self):
+        git(self.repo.root, "tag", "-d", "TestCamp-v1.2.3")
+        git(self.repo.root, "tag", "TestCamp-v1.2.3")
+        self.repo.write("addons/TestCamp/CHANGELOG.md", "# Changelog\n\n## 1.2.3\n- from the file\n")
+        self.repo.commit()
+        api = FakeApi()
+        self.run_main("prepare", api)
+        result, printed = self.run_main("build", api)
+        self.assertEqual(result, 0)
+        self.assertIn("Changelog from addons/TestCamp/CHANGELOG.md, section 1.2.3:\n- from the file", printed)
+
+    def test_a_dry_run_without_changelog_text_warns_and_builds(self):
+        git(self.repo.root, "tag", "-d", "TestCamp-v1.2.3")  # a dry run before the tag is pushed
+        api = FakeApi()
+        self.run_main("prepare", api, DRY_RUN="true")
+        result, printed = self.run_main("build", api, DRY_RUN="true")
+        self.assertEqual(result, 0)
+        self.assertIn("::warning::No changelog text: a real release of Forever Test Camp 1.2.3 would stop here", printed)
+        self.assertTrue(os.path.exists(os.path.join(self.repo.root, "dist", "TestCamp-1.2.3.zip")))
+        self.assertEqual(self.run_main("cf-metadata", api, DRY_RUN="true")[0], 0)
 
     def test_a_wrong_tag_stops_at_prepare(self):
         result, printed = self.run_main("prepare", FakeApi(), RELEASE_TAG="TestCamp-v1.2.2")

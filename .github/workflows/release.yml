@@ -65,6 +65,8 @@ jobs:
       - name: Check the AddOn (luac5.1 -p, its Lua tests)
         run: python3 .github/scripts/release_addon.py check
 
+      # Fails here, before anything is built or uploaded, when a tag run has no changelog text (no
+      # CHANGELOG.md section, no tag message); a dry run only warns
       - name: Build the zip
         run: python3 .github/scripts/release_addon.py build
 
