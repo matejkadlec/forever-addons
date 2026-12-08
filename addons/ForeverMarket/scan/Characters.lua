@@ -593,7 +593,7 @@ function FM.ForgetCharacter(key)
     if key == FM.PlayerName() then return false, "that is the character you are logged in with" end
     local r = FM.R()
     local fields = { "chars", "charInfo", "bags", "bank", "gearBank", "bankBagSlots", "windowRecipes", "mailbox",
-        "mailboxFull", "owned", "goldLast", "sent", "pool", "settings", "settingsScope" }
+        "mailboxFull", "owned", "goldLast", "sent", "pool", "settings", "settingsScope", "legacy", "vendorRep" }
     for _, field in ipairs(fields) do
         if type(r[field]) == "table" then r[field][key] = nil end
     end

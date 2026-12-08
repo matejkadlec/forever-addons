@@ -517,6 +517,94 @@ function FM.RepLocked(craft)
     return lowest
 end
 
+---------------------------------------------------------------- vendor prices for you (FRV-409, FRV-411)
+-- A vendor price is saved as one character saw it at one visit (ForeverArtisan's Trade Contacts, R.vendorSeen). Two
+-- things made it cheaper for that character, maybe not for you (or the other way round):
+--   * reputation (FRV-409): a vendor whose faction the visitor was Honored with or above (reaction 6+) sold 10% cheaper;
+--     Friendly gives no discount on Forever (FRV-400 measured the saved prices against the items' base prices)
+--   * the Legacy perk Bartering (FRV-411): 5% off per rank (trade/Legacy.lua)
+-- The price for you = seen x yours / the visitor's, each side the product of its two factors in percent (90 or 100 for
+-- the reputation, 100 - 5 x rank for Bartering), so a character's own visit at its own standing and rank reads as saved,
+-- and both factors are multiplied (how the game stacks them is not verified). A factor counts only where the visitor's
+-- side is known (the reaction saved with the visit, the visitor's rank at the visit: FM.LegacyRankAt, a visit before
+-- its first entry at that entry's rank); else it is left out on both sides and the saved price stands, which is under
+-- what you pay when that visitor had a discount you lack. Your reaction to a vendor: the one
+-- recorded when you last opened it (R.vendorRep[char][npc], FM.ReadMerchant), else the visit's own when it was yours;
+-- none known: no discount. FM.MerchantUnit (the open merchant's own price) and trainers are never converted
+local HONORED = 6       -- the reaction from which a vendor sells cheaper
+local REP_PCT = 90      -- what such a vendor asks, in percent
+local BARTER_PCT = 5    -- Bartering's discount per rank, in percent
+
+-- An NPC's name as the saved lines keep it (no separators)
+local function CleanName(name)
+    if FM.IsSecret(name) or type(name) ~= "string" or name == "" then return nil end
+    return (name:gsub("[,;]", ""))
+end
+
+-- A reaction (1 Hated to 8 Exalted) as a plain number, nil for anything else
+local function Reaction(value)
+    if FM.IsSecret(value) or type(value) ~= "number" or value < 1 or value > 8 then return nil end
+    return value
+end
+
+-- The logged-in character's reaction to a vendor, recorded when it last opened it (nil: not since 1.116)
+local function MyVendorReaction(npc)
+    local r = npc and FM.R and FM.R()
+    local all = r and type(r.vendorRep) == "table" and r.vendorRep
+    local mine = all and all[FM.PlayerName()]
+    return type(mine) == "table" and Reaction(mine[npc]) or nil
+end
+
+-- The factor that turns a price seen at one visit into yours: mul, div (price for you = seen x mul / div) and what
+-- changed it (nil for nothing): { rep = { who, theirs, mine } when the reputation discount differs, barter = your
+-- Bartering rank when it was counted and is above 0 }. visitor: the visitor's key (nil: not known, nothing counts);
+-- own: the visit was yours; reaction: the vendor's to the visitor at the visit; t: the visit's time (epoch seconds)
+local function VisitFactor(npc, visitor, own, reaction, t)
+    if not visitor then return 1, 1, nil end
+    local mul, div, adj = 1, 1, nil
+    if reaction then
+        local mine = MyVendorReaction(npc)
+        if mine == nil and own then mine = reaction end
+        local theirs = reaction >= HONORED and REP_PCT or 100
+        local yours = (mine and mine >= HONORED) and REP_PCT or 100
+        mul, div = mul * yours, div * theirs
+        if theirs ~= yours then adj = { rep = { who = visitor, theirs = reaction, mine = mine } } end
+    end
+    local theirRank = FM.LegacyRankAt and FM.LegacyRankAt(visitor, "bartering", t)
+    if theirRank then
+        local myRank = FM.LegacyRankNow and FM.LegacyRankNow("bartering") or 0
+        mul, div = mul * (100 - BARTER_PCT * myRank), div * (100 - BARTER_PCT * theirRank)
+        if myRank > 0 then
+            adj = adj or {}
+            adj.barter = myRank
+        end
+    end
+    return mul, div, adj
+end
+FM.VendorVisitFactor = VisitFactor -- for the tests
+
+-- The grey lines a tooltip shows under a vendor price (an offer of FM.VendorUnit, FM.Sources().vendors or a route to
+-- learn): the reputation's when it changed the price (FRV-409: "seen by Elfiehu at Honored: 10% more for you"), and
+-- your Bartering's when it lowered it (FRV-411: "With your Legacy perk Bartering (2/2): 10% off vendor prices"); nil
+-- for each that does not apply
+function FM.VendorPriceNotes(offer)
+    if type(offer) ~= "table" then return nil, nil end
+    local repText, barterText
+    local rep = offer.repFrom
+    if type(rep) == "table" then
+        local theirsHonored = (rep.theirs or 0) >= HONORED
+        repText = string.format("seen by %s at %s: %d%% %s for you", tostring(rep.who), FM.StandingName(rep.theirs),
+            100 - REP_PCT, theirsHonored and "more" or "less")
+        if not theirsHonored and rep.mine then repText = repText .. " (you are " .. FM.StandingName(rep.mine) .. ")" end
+    end
+    local rank = tonumber(offer.barter)
+    if rank and rank > 0 then
+        barterText = string.format("With your Legacy perk %s: %d%% off vendor prices",
+            FM.LegacyPerkText and FM.LegacyPerkText("bartering", rank) or ("Bartering (" .. rank .. ")"), BARTER_PCT * rank)
+    end
+    return repText, barterText
+end
+
 -- Contacts: vendor offers per item and the ways to learn a recipe (trainer / vendor pattern), at any
 -- skill of your professions (BuildSources tells "learnable now" from "at a higher skill"). Each way to learn
 -- carries the level needed to learn it (level, 0 = none, nil = not known yet): a trainer's from ForeverArtisan's
@@ -524,7 +612,10 @@ end
 -- its item info now, else its own tooltip lines; a vendor pattern also the specialization its lines ask for (spec).
 -- ForeverArtisan_Contacts saves a vendor's lines as the character that opened it saw them (seenBy, "Name-Realm"): a
 -- pattern they call "Already known" is a way to learn for your other characters (FRV-354), knownTo names the one it
--- is not (RoutesFor); without seenBy it is no way for anyone, as before
+-- is not (RoutesFor); without seenBy it is no way for anyone, as before.
+-- Every vendor price (an offer, a vendor pattern's price) is the logged-in character's (VisitFactor, FRV-409, FRV-411):
+-- the visit is seenBy's at lastSeen, with the vendor's reaction to it; an entry without seenBy or reaction keeps its
+-- saved price for that factor. offer.repFrom and offer.barter (route.barter) say what changed it
 local function ReadContacts(profSkill)
     local vendors, routes = {}, {}
     local db = _G.ForeverArtisanContactsDB
@@ -547,6 +638,11 @@ local function ReadContacts(profSkill)
             end
         elseif type(entry) == "table" and entry.kind == "vendor" then
             local visitor = type(entry.seenBy) == "string" and string_match(entry.seenBy, "^([^%-]+)") or nil
+            -- the visit's prices for you: the same factor for every item of the vendor (the visitor's own key for its
+            -- history: the logged-in character's is FM.PlayerName(), another's its first name)
+            local own = visitor ~= nil and visitor == FM.PlayerFirstName()
+            local mul, div, adj = VisitFactor(CleanName(entry.name), own and FM.PlayerName() or visitor, own,
+                Reaction(entry.reaction), tonumber(entry.lastSeen))
             for _, it in ipairs(List(entry.items)) do
                 local id, price = it.itemId, it.priceCopper
                 local hasCurrency = it.cost ~= nil and it.cost ~= "" and it.cost ~= 0
@@ -555,9 +651,11 @@ local function ReadContacts(profSkill)
                     local stack = (type(it.stack) == "number" and it.stack > 0) and it.stack or 1
                     local limited = it.limited
                     if type(limited) ~= "number" or limited <= 0 then limited = nil end
+                    price = price * mul / div
                     -- zone: the zone's name, for a vendor without a mapID (the place filter, trade/Places.lua)
                     local offer = { unit = price / stack, price = price, stack = stack, where = Place(entry), limited = limited,
-                        npc = entry.name, mapID = entry.mapID or entry.m, x = entry.x, y = entry.y, zone = entry.zone or entry.mapName }
+                        npc = entry.name, mapID = entry.mapID or entry.m, x = entry.x, y = entry.y, zone = entry.zone or entry.mapName,
+                        repFrom = adj and adj.rep, barter = adj and adj.barter }
                     local v = vendors[key]
                     if not v then
                         v = { offers = {} }
@@ -595,7 +693,7 @@ local function ReadContacts(profSkill)
                                         npc = entry.name, mapID = entry.mapID or entry.m, x = entry.x, y = entry.y,
                                         level = tonumber(it.levelReq) or ItemLevelReq(id) or RecipeOwnLevel(List(it.tooltip)),
                                         spec = SpecOfLines(it.requires, it.tooltip), prof = prof, pattern = key,
-                                        lines = lines, knownTo = knownTo }
+                                        lines = lines, knownTo = knownTo, repFrom = adj and adj.rep, barter = adj and adj.barter }
                                 end
                             end
                         end
@@ -850,8 +948,12 @@ end)
 
 ---------------------------------------------------------------- vendor prices seen at merchants (FRV-48)
 -- While a merchant window is open, what it sells for gold without limit is kept per realm and faction:
--- R.vendorSeen[key] = "<unit price>,<time>,<npc name>": copper per unit (a plain number, decimals for a stack of
--- several), FM.Stamp(), the NPC's name (empty when it was secret). A visit replaces what it saw. Limited stock (a
+-- R.vendorSeen[key] = "<unit price>,<time>,<npc name>,<reader>,<reaction>": copper per unit (a plain number, decimals
+-- for a stack of several), FM.Stamp(), the NPC's name (empty when it was secret), since 1.116 (FRV-409) the character
+-- that read it (FM.PlayerName()) and the vendor's reaction to it (UnitReaction("npc", "player"), empty when not known):
+-- the price is read for the logged-in character (VisitFactor); a line of three fields (saved before) at its saved price,
+-- never rewritten but by the next visit. The character's reaction to each vendor it opens is kept too:
+-- R.vendorRep[char][npc name] = reaction (FRV-409). A visit replaces what it saw. Limited stock (a
 -- numAvailable of 0 or more: Blizzard shows a stock above 0 and greys an item at 0) and an extended cost (a price in
 -- items or a currency) are not recorded: they cannot supply a batch of crafts; nor is a currency the merchant sells
 -- (currencyID). Auctionator's own vendor cache was read until 1.32
@@ -876,15 +978,47 @@ function FM.MerchantUnit(key)
     return merchantUnits[key]
 end
 
--- Reads the open merchant's offers into R.vendorSeen; returns how many it recorded
+-- The open merchant's reaction to you (UnitReaction: no secret returns in its documentation, nil when not known; guarded
+-- anyway), nil when it cannot be read
+local function MerchantReaction()
+    if not UnitReaction then return nil end
+    local ok, reaction = pcall(UnitReaction, "npc", "player")
+    return ok and Reaction(reaction) or nil
+end
+
+-- Keeps your reaction to the open merchant (R.vendorRep[char][npc]); a changed one builds the sources again, so every
+-- price of that vendor follows (FRV-409)
+local function RecordReaction(r, npc, reaction)
+    local me = FM.PlayerName()
+    if npc == "" or not reaction or me == "?" then return end
+    if type(r.vendorRep) ~= "table" then r.vendorRep = {} end
+    local mine = r.vendorRep[me]
+    if type(mine) ~= "table" then
+        mine = {}
+        r.vendorRep[me] = mine
+    end
+    if mine[npc] ~= reaction then
+        mine[npc] = reaction
+        FM.sources = nil
+    end
+end
+
+-- Reads the open merchant's offers into R.vendorSeen and your reaction to it into R.vendorRep (whatever it lists);
+-- returns how many offers it recorded
 function FM.ReadMerchant()
+    local r = FM.R()
+    if not r then return 0 end
+    local npc, reaction = MerchantName(), MerchantReaction()
+    RecordReaction(r, npc, reaction)
     local getInfo = C_MerchantFrame and C_MerchantFrame.GetItemInfo
     local count = GetMerchantNumItems and GetMerchantNumItems()
     if not getInfo or FM.IsSecret(count) or type(count) ~= "number" or count <= 0 then return 0 end
-    local r = FM.R()
-    if not r then return 0 end
     if type(r.vendorSeen) ~= "table" then r.vendorSeen = {} end
-    local seen, npc, stamp, recorded = r.vendorSeen, MerchantName(), FM.Stamp(), 0
+    local seen, stamp, recorded = r.vendorSeen, FM.Stamp(), 0
+    -- who read it and the vendor's reaction to them (FRV-409): the line's last two fields
+    local reader = FM.PlayerName()
+    reader = reader ~= "?" and CleanName(reader) or ""
+    local tail = "," .. npc .. "," .. reader .. "," .. (reaction and tostring(reaction) or "")
     for index = 1, count do
         local ok, info = pcall(getInfo, index)
         if ok and type(info) == "table" then
@@ -899,7 +1033,7 @@ function FM.ReadMerchant()
                     if type(stack) ~= "number" or stack < 1 then stack = 1 end
                     merchantUnits[key] = price / stack
                     if type(available) == "number" and available < 0 then
-                        seen[key] = UnitText(price / stack) .. "," .. stamp .. "," .. npc
+                        seen[key] = UnitText(price / stack) .. "," .. stamp .. tail
                         recorded = recorded + 1
                     end
                 end
@@ -909,16 +1043,28 @@ function FM.ReadMerchant()
     return recorded
 end
 
--- What a merchant was seen selling an item for: { unit, where, npc, seen = epoch seconds } or nil
+-- What a merchant was seen selling an item for, as the logged-in character pays it (VisitFactor):
+-- { unit, where, npc, seen = epoch seconds, repFrom, barter } or nil. A line of three fields (saved before 1.116) has
+-- no reader: its saved price
 local function SeenOffer(key)
     local r = FM.R()
     local line = r and type(r.vendorSeen) == "table" and r.vendorSeen[key]
     if type(line) ~= "string" then return nil end
-    local unit, stamp, npc = line:match("^([^,]*),([^,]*),(.*)$")
+    local unit, stamp, rest = line:match("^([^,]*),([^,]*),(.*)$")
     unit = tonumber(unit)
     if not unit or unit <= 0 then return nil end
+    local npc, reader, reaction = rest:match("^([^,]*),([^,]*),([^,]*)$")
+    if not npc then npc = rest end
     npc = npc ~= "" and npc or nil
-    return { unit = unit, price = unit, stack = 1, npc = npc, seen = FM.Unstamp(stamp),
+    reader = reader ~= "" and reader or nil
+    local seenAt = FM.Unstamp(stamp)
+    -- the stamp is the visit's minute, floored; the visitor's rank is read at that minute's end, so a Bartering rank
+    -- learned in the same minute (its history entry a few seconds after the event) counts: you learn it, then you
+    -- open the vendor (and a vendor opened again writes the line again)
+    local rankAt = seenAt and seenAt + 59
+    local mul, div, adj = VisitFactor(npc, reader, reader ~= nil and reader == FM.PlayerName(), Reaction(tonumber(reaction)), rankAt)
+    unit = unit * mul / div
+    return { unit = unit, price = unit, stack = 1, npc = npc, seen = seenAt, repFrom = adj and adj.rep, barter = adj and adj.barter,
         where = npc and ("a vendor (seen at " .. npc .. ")") or "a vendor" }
 end
 FM.SeenVendorOffer = SeenOffer

@@ -107,6 +107,11 @@ local function VendorTooltip(row)
     Line("Gold needed", Money(row.cost))
     Line("Where", WHITE .. (o and o.where or "?") .. "|r")
     Line("Vendor price", Money(o and o.price) .. ((o and o.stack or 1) > 1 and string_format(GREY .. "  per %d|r", o.stack) or ""))
+    -- the price for you: seen at another standing (FRV-409), your Legacy perk Bartering (FRV-411)
+    local rep, barter
+    if FM.VendorPriceNotes then rep, barter = FM.VendorPriceNotes(o) end
+    if rep then Note(rep) end
+    if barter then Note(barter) end
     if o and o.limited then Note("Limited stock: " .. o.limited .. " at a time; the buy is never more.", ORANGE) end
     if row.placeText then
         -- the place filter (FRV-99): the cheapest vendor there, its numbers below

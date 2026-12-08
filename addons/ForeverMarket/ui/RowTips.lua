@@ -216,6 +216,16 @@ function FM.TipLearn(tt, row)
         Line(tt, "Cheapest", Money(row.learnCost) ..
             (row.payback and (GREY .. string_format("  pays back after %d crafts", math_ceil(row.payback)) .. "|r") or ""))
     end
+    -- a vendor's pattern priced for you from another character's visit (FRV-409) or with your Legacy perk Bartering
+    -- (FRV-411): one line of each, not one per vendor
+    local rep, barter
+    for i, route in ipairs(FM.VendorPriceNotes and (craft.learnAll or craft.learn) or {}) do
+        if i > 4 or (rep and barter) then break end
+        local r, b = FM.VendorPriceNotes(route.kind == "vendor" and route or nil)
+        rep, barter = rep or r, barter or b
+    end
+    if rep then Note(tt, rep) end
+    if barter then Note(tt, barter) end
 end
 
 ---------------------------------------------------------------- materials
@@ -418,19 +428,37 @@ function FM.TipMaterials(tt, row, pick)
         Header(tt, string_format("Materials per craft (priced for %d crafts)", FM.TRADE.BATCH))
     end
     local lines = {}
+    -- a line priced at a vendor, or one the plan buys at a vendor: the notes below (FRV-409: another character's visit,
+    -- with the material's name; FRV-411: your Legacy perk Bartering)
+    local rep, barter
+    local function Vendor(m, e)
+        if (rep and barter) or not FM.VendorPriceNotes then return end
+        local buy = m.src == "craft" and m.buy or m
+        local atVendor = (buy and buy.src == "vendor") or (type(e) == "table" and (e.vendor or 0) > 0)
+        if not atVendor then return end
+        local _, offer = FM.VendorUnit(m.key, false)
+        local r, b = FM.VendorPriceNotes(offer)
+        if r and not rep then rep = Name(m.key) .. ": " .. r end
+        barter = barter or b
+    end
     for _, m in ipairs(row.parts or {}) do
         local e = plan and plan[m.key]
         lines[#lines + 1] = Cells(m, m.n or 1, 0, plan, e)
+        Vendor(m, e)
         local craft = m.src == "craft" and m or m.craftAlt
         local crafted
         if plan then crafted = type(e) == "table" and (e.craft or 0) > 0 else crafted = m.src == "craft" end
         if crafted and craft and craft.parts then
             for _, sub in ipairs(craft.parts) do
                 lines[#lines + 1] = Cells(sub, (sub.n or 1) * (m.n or 1) / (craft.makes or 1), 1, plan, plan and plan[sub.key])
+                Vendor(sub, plan and plan[sub.key])
             end
         end
     end
     Columns(tt, lines)
+    -- a vendor's price converted here: one line of each for the section, not one per material
+    if rep then Note(tt, rep) end
+    if barter then Note(tt, barter) end
 end
 
 ---------------------------------------------------------------- result, sell, market

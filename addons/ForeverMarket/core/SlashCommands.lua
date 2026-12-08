@@ -110,6 +110,8 @@ local function Status()
     end
     FM.Print("Gear variants in the latest snapshot:", gearText)
     FM.Print("Your posts / sales logged:", #r.posts .. " / " .. #r.invoices)
+    -- the Legacy perks ForeverMarket counts, as read from the Legacy window's trees (FRV-410, trade/Legacy.lua)
+    if FM.LegacyStatusText then FM.Print("Legacy perks:", FM.LegacyStatusText()) end
     -- what the reads at the mail take-out calls saw (scan/Ledger.lua, FRV-108)
     local takes = FM.MailTakesText and FM.MailTakesText()
     if takes then FM.Print("AH mail:", takes) end
@@ -265,11 +267,13 @@ local function HandleSlash(msg)
             -- which characters are this realm's (charInfo, no market data) stays: with GetRealmName() empty the realm
             -- is found by them (FM.RealmName, FRV-92), so the key and the feed import stay the same. Their own
             -- settings and scopes (FRV-228, FRV-254: filters, the Picks row) are no market data either and stay, and so
-            -- do your price watches (FRV-145): the next check gives them prices again
+            -- do your price watches (FRV-145): the next check gives them prices again, your characters' Legacy perk
+            -- history (FRV-410) and their reactions to vendors (FRV-409)
             local old = FM.R()
             local key = FM.realmKey
             FM.db.realms[key] = { charInfo = old and old.charInfo or {}, settings = old and old.settings or nil,
-                settingsScope = old and old.settingsScope or nil, watchlist = old and old.watchlist or nil }
+                settingsScope = old and old.settingsScope or nil, watchlist = old and old.watchlist or nil,
+                legacy = old and old.legacy or nil, vendorRep = old and old.vendorRep or nil }
             FM.realm = nil
             FM.R()
             FM.ResetSignatures()
