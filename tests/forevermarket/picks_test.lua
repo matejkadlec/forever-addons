@@ -3488,6 +3488,37 @@ H.test("out of scope: a plan that fills its slots has no short reason, its other
     H.eq(picks["302"].reasons[1][2], "Not in the plan: its 1 pick earns more per gold put in.", "why 302 is not in it")
 end)
 
+-- Rule (FRV-417): a plan with no pick names the budget when its candidates were refused for their share of the gold
+-- (a few copper leave no candidate good, so only the first reading's reasons tell); one whose candidates earn nothing
+-- has no such reason. 5c of gold, 90% invested: a budget of 4.5c, every craft needs a material of 10s
+
+H.test("why short: 5 copper leave the plan with no pick and name the budget, the count dynamic or set by hand", function()
+    for _, dynamic in ipairs({ true, false }) do
+        local FM, env = Setup({ ["401"] = 600, ["402"] = 600 }, { tablePicksDynamic = dynamic }, 5)
+        local out = { crafts = { Craft("401", 160, 1, 50000), Craft("402", 160, 1, 40000) } }
+        Compute(FM, env, out)
+        local label = dynamic and "dynamic: " or "by hand: "
+        H.same({ out.pickPlan, out.pickBudget, out.pickShort }, { 0, 4.5, "budget" }, label .. "no pick, a budget of 4.5c")
+    end
+end)
+
+H.test("why short: 5 copper and candidates that earn nothing: no pick, and the budget is not the reason", function()
+    local FM, env = Setup({ ["401"] = 600 }, { tablePicksDynamic = true }, 5)
+    local loss = Craft("401", 160, 1, 900) -- sells at 9c, its material costs 10s
+    loss.profit = 900 * 0.95 - 1000
+    local out = { crafts = { loss } }
+    Compute(FM, env, out)
+    H.same({ out.pickPlan, out.pickShort }, { 0, "none" }, "no pick, no budget reason")
+end)
+
+H.test("why short: with 100g the same crafts are picks, and the budget is no reason", function()
+    local FM, env = Setup({ ["401"] = 600, ["402"] = 600 }, { tablePicksDynamic = true })
+    local out = { crafts = { Craft("401", 160, 1, 50000), Craft("402", 160, 1, 40000) } }
+    Compute(FM, env, out)
+    H.eq(out.pickPlan > 0, true, "picks")
+    H.eq(out.pickShort ~= "budget", true, "no budget note in the summary")
+end)
+
 ---------------------------------------------------------------- your units at what they cost you (FRV-134)
 -- Rule: units of a pick's item you hold that cost gold count at what they cost (FM.PaidBasis: your pool of the item),
 -- the rest (looted ones too, FRV-395) at what one more costs the pick now; Expected counts their margin. A pick whose

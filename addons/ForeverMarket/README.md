@@ -769,8 +769,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   character (what Craft says, `FM.RECIPES_MISSING_TEXT`), too few scans for sales rates ("Too few scans yet: 2 scans
   over 40 minutes; sales rates need scans over about 2 hours. Picks fill in as more scans come in.", `FM.ScanCover` in
   trade/Calc.lua: the deep scans and feed imports of the last 3 days and their intervals up to 8 hours, as an item's
-  sales rate counts them), the budget ("The budget is too small for any pick. Budget: 90% of your gold = 4c; your
-  gold: 5c. Raise Invest in the row above, or come back with more gold."), Crafting diversity ("No pick fits these
+  sales rate counts them), the budget ("The budget is too small for any pick. Budget: 90% of your gold = 45c; your
+  gold: 50c. Raise Invest in the row above, or come back with more gold."), Crafting diversity ("No pick fits these
   parameters now: Crafting diversity is full (hover the line above for why)."), every good candidate no pick after
   all ("No pick fits these parameters now: hover the line above for why."), else "No pick fits these parameters now."
   (pointing at the line above only when its tooltip names picks that left the plan or the empty places' gold). The

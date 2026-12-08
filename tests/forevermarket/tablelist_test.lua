@@ -253,8 +253,8 @@ H.test("empty states: a plan without picks says why: no recipes, too few scans, 
         r.scans = {}
         for _, s in ipairs(list) do r.scans[#r.scans + 1] = s[1] .. FM.Enc(100000 - s[2]) .. "," .. (s[3] or "fm") .. ",1,1" end
     end
-    FM.trade = { crafts = {}, picks = {}, pickPlan = 0, pickGold = 5, pickBudget = 4, pickShort = "budget",
-        pickFunds = { mode = "pct", pct = 90, budget = 4, gold = 5 } }
+    FM.trade = { crafts = {}, picks = {}, pickPlan = 0, pickGold = 50, pickBudget = 45, pickShort = "budget",
+        pickFunds = { mode = "pct", pct = 90, budget = 45, gold = 50 } }
     FM.TableRowsOf("picks", "")
     Scans({ { "r", 0 } })
     -- 1. a character whose recipes are not read: what Craft says
@@ -279,11 +279,11 @@ H.test("empty states: a plan without picks says why: no recipes, too few scans, 
     H.eq(FM.TableEmptyText("picks"):find("4 scans over 1 hour 40 minutes;", 1, true) ~= nil, true, FM.TableEmptyText("picks"))
     Scans({})
     H.eq(FM.TableEmptyText("picks"):find("^Too few scans yet: no scan in the last 3 days;") ~= nil, true, FM.TableEmptyText("picks"))
-    -- 3. scans over 2 hours and 5 copper: the budget, with your gold and the Invest setting
+    -- 3. scans over 2 hours and 50 copper: the budget, with your gold and the Invest setting
     Scans({ { "r", 120 }, { "r", 60 }, { "r", 0 } })
     H.same({ FM.ScanCover() }, { 3, 120, 120 }, "2 hours covered")
     H.eq(Plain(FM.TableEmptyText("picks")),
-        "The budget is too small for any pick. Budget: 90% of your gold = 4c; your gold: 5c. Raise Invest in the row above, or come back with more gold.",
+        "The budget is too small for any pick. Budget: 90% of your gold = 45c; your gold: 50c. Raise Invest in the row above, or come back with more gold.",
         "the budget")
     -- 4. Crafting diversity kept every good craft out (FRV-402)
     FM.trade.pickShort = "diversity"

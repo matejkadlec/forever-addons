@@ -195,8 +195,8 @@ H.test("picks row: a plan without picks names its reason on the line and in its 
         r.scans = {}
         for _, ago in ipairs({ ... }) do r.scans[#r.scans + 1] = "r" .. FM.Enc(now - ago) .. ",fm,1,1" end
     end
-    FM.trade = { picks = {}, pickPlan = 0, pickGold = 5, pickBudget = 4, pickShort = "budget", pickDynamic = true,
-        pickCountWhy = "budget", pickSlots = 1, pickFunds = { mode = "pct", pct = 90, budget = 4, gold = 5 } }
+    FM.trade = { picks = {}, pickPlan = 0, pickGold = 50, pickBudget = 45, pickShort = "budget", pickDynamic = true,
+        pickCountWhy = "budget", pickSlots = 1, pickFunds = { mode = "pct", pct = 90, budget = 45, gold = 50 } }
     Scans(0)
     -- no recipe read on this character: what Craft says
     H.eq(FM.RecipesMissing(), "artisan", "no ForeverArtisan data")
@@ -213,7 +213,7 @@ H.test("picks row: a plan without picks names its reason on the line and in its 
         "the tooltip, one scan")
     Scans(40, 0)
     H.eq(FM.PICKS_COUNT_UI.Empty(FM.trade).tip:match("Yours: (.*)$"), "2 scans over 40 minutes.", "two scans 40 minutes apart")
-    -- scans over 2 hours, 5 copper: the budget
+    -- scans over 2 hours, 50 copper: the budget
     Scans(120, 60, 0)
     H.eq(Line(), "no pick fits these parameters now (the budget is too small)", "the line, the budget")
     empty = FM.PICKS_COUNT_UI.Empty(FM.trade)
