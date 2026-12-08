@@ -216,6 +216,7 @@ end)
 -- at 1 gets what that version missed (RepairAfterFirst)
 -- 3 since 1.40.6 (FRV-113): a bucket at 1 or 2 loses the copies the repair made (DropCopies)
 local BUYS_REPAIR = 3
+FM.BUYS_REPAIR = BUYS_REPAIR -- the test of FRV-437 marks a bucket one above it
 local REPAIR_MATCH = 15 * 60
 
 -- The buyer mails by "char|item name|units", and the same mails by "item name|units" for a line without a character
@@ -416,7 +417,7 @@ local function DropCopies(r, before)
 end
 
 function FM.RepairBuys(r)
-    if type(r) ~= "table" or r.buysRepair == BUYS_REPAIR then return nil end
+    if type(r) ~= "table" or (type(r.buysRepair) == "number" and r.buysRepair >= BUYS_REPAIR) then return nil end
     local was = r.buysRepair
     r.buysRepair = BUYS_REPAIR
     if was == 1 or was == 2 then
@@ -1021,13 +1022,25 @@ end
 -- Auctions tabs' Profit: your pool of the item (trade/Pool.lua) scaled to the n units. Returns the units of the n that
 -- cost gold, their copper, and the units counted at no cost (looted or the like, held before the pool started);
 -- units beyond the pool are in neither. 0, 0, 0 while the pool has not started or holds none of the item. Until 1.104
--- a vendor item had none and looted units counted at their AH price of the moment they came
+-- a vendor item had none and looted units counted at their AH price of the moment they came. The pool's parts are
+-- saved with at most 3 decimals, so parts that miss the pool's units by no more than PARTS_ROUNDING are the whole
+-- pool: their units add up to the units asked for (at most the pool's), each origin its share, and their copper is
+-- the pool's share as before (FRV-401: three bought parts of 7.333 read as 21.999 of 22 units, "you paid for 22, one
+-- more now for <1")
+local PARTS_ROUNDING = 0.01
 function FM.PaidBasis(key, n)
     n = tonumber(n) or 0
     if n <= 0 or not FM.ItemIDFromKey(key) then return 0, 0, 0 end
     local p = FM.PoolActive and FM.PoolActive() and FM.PoolOf and FM.PoolOf(key)
     if not p then return 0, 0, 0 end
     local f = math.min(1, n / p.n)
+    local parts = p.goldN + p.freeN
+    if parts > 0 and math.abs(parts - p.n) <= PARTS_ROUNDING then
+        local whole = math.min(n, p.n)
+        -- the units that cost gold exactly whole when none came at no cost, so "you paid" reads for all of them
+        local goldN = p.freeN > 0 and p.goldN * whole / parts or whole
+        return goldN, p.gold * f, whole - goldN
+    end
     return p.goldN * f, p.gold * f, p.freeN * f
 end
 

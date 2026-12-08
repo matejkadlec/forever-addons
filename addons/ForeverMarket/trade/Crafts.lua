@@ -477,9 +477,10 @@ end
 -- r.craftsRepaired = { t, lines, mats }; a chat line too.
 -- Both repairs stay on the lots (FRV-225): they mend lines written from the lots, the ones before r.craftsPoolAt
 local CRAFTS_REPAIR = 1
+FM.CRAFTS_REPAIR = CRAFTS_REPAIR -- the test of FRV-437 marks a bucket one above it
 
 function FM.RepairCrafts(r)
-    if type(r) ~= "table" or r.craftsRepair == CRAFTS_REPAIR then return nil end
+    if type(r) ~= "table" or (type(r.craftsRepair) == "number" and r.craftsRepair >= CRAFTS_REPAIR) then return nil end
     r.craftsRepair = CRAFTS_REPAIR
     local lines, mats = ReplayCrafts(r, nil)
     if lines == 0 then return nil end

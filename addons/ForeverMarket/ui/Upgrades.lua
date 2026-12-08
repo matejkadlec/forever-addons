@@ -206,12 +206,19 @@ local function GroupOn(group)
     return SlotOn(group.locs[1])
 end
 
--- A check or uncheck is kept as the choice (true or false), so it wins over the default of any class (FRV-358)
+-- A check or uncheck that differs from the default of the character logged in is kept as the choice (true or false),
+-- so it wins over the default of any class (FRV-358); one that equals it is no choice and keeps nothing (FRV-403: on
+-- All characters a Warrior's uncheck and re-check of Thrown saved true, and Hunters listed thrown weapons again)
 local function SetGroup(group, on)
     local s = Settings()
     if type(s.upgradeSlots) ~= "table" then s.upgradeSlots = {} end
+    on = on and true or false
     for _, loc in ipairs(group.locs) do
-        s.upgradeSlots[loc] = on and true or false
+        if on == SlotDefault(loc) then
+            s.upgradeSlots[loc] = nil
+        else
+            s.upgradeSlots[loc] = on
+        end
     end
 end
 

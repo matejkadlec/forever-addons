@@ -65,7 +65,7 @@ local VARIANTS_REPAIR = 1
 FM.VARIANTS_REPAIR = VARIANTS_REPAIR
 
 function FM.RepairVariants(r)
-    if type(r) ~= "table" or r.variantsRepair == VARIANTS_REPAIR then return end
+    if type(r) ~= "table" or (type(r.variantsRepair) == "number" and r.variantsRepair >= VARIANTS_REPAIR) then return end
     local dropped = 0
     for _, item in pairs(type(r.items) == "table" and r.items or {}) do
         if type(item) == "table" and item.v == 1 then
@@ -780,13 +780,14 @@ end
 -- "itemID:suffixID" (one key per random suffix variant): fold their "b" records into the item ID key,
 -- merging records of the same scan (lowest price, summed quantity). Runs once per realm bucket.
 local KEY_VERSION = 2
+FM.KEY_VERSION = KEY_VERSION -- the test of FRV-437 marks a bucket one above it
 
 local function RecordTime(f)
     return Dec(string_sub(f[1], 2)) or 0
 end
 
 function FM.MigrateRealm(r)
-    if r.keyVersion == KEY_VERSION then return end
+    if type(r.keyVersion) == "number" and r.keyVersion >= KEY_VERSION then return end
     local suffixed = {}
     for key in pairs(r.items) do
         if type(key) == "string" and string_find(key, ":", 1, true) then

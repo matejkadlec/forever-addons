@@ -95,6 +95,7 @@ local BACK_SECONDS = 30 -- units that left and are back within this long are the
 local POST_SECONDS = 60 -- posted units count as posted for this long after the look that found their post line: the
                         -- line is written at the click on Post, the units leave when the server answers (FRV-232)
 local POOL_REPAIR = 1 -- r.poolRepair: the saved pools' looted parts mended to cost nothing (FRV-395)
+FM.POOL_REPAIR = POOL_REPAIR -- the test of FRV-437 marks a bucket one above it
 local ARRIVE_SECONDS = 60 -- a waiting line counts as arrived unseen only by a reading this much newer than it: the
                           -- mail of a purchase may still be on its way (FRV-397)
 local SEND_SECONDS = 60 -- units count as mailed to another character of yours when they leave within this long of the
@@ -862,7 +863,7 @@ end
 -- else is rewritten: o parts, out lines and c parts stay (a c part made before keeps a material cost that may hold
 -- looted materials at the AH price of then; a pool cannot be replayed). Returns how many pools changed, nil once marked
 function FM.RepairPool(r)
-    if type(r) ~= "table" or r.poolRepair == POOL_REPAIR then return nil end
+    if type(r) ~= "table" or (type(r.poolRepair) == "number" and r.poolRepair >= POOL_REPAIR) then return nil end
     r.poolRepair = POOL_REPAIR
     local changed = 0
     for _, book in pairs(type(r.pool) == "table" and r.pool or {}) do

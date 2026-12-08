@@ -630,6 +630,41 @@ H.test("pool: a pool of bought and looted units: what cost gold, the units used 
     H.eq(r.pool.Ada.items[PEARL], "10|27450|b:" .. NOW .. ":8.182:27450;l:" .. NOW .. ":1.818:0", "the saved text")
 end)
 
+-- FRV-401: the parts are saved with at most 3 decimals, so three purchases of 10 with 8 units used leave three bought
+-- parts of 7.333: 21.999 units in a pool of 22. The basis of all 22 is still all 22 (Picks' "you paid", the Sell tab's
+-- "they cost you"); units the parts do not explain and units beyond the pool still read as partial
+H.test("pool: parts that miss the pool's units only by their rounding are the basis of the whole pool", function()
+    local FM, env, state, r, Look = Started()
+    for i = 1, 3 do
+        env.clock = NOW + i * 3600
+        FM.LogPurchase(PEARL, 10, 10 * 2 * S)
+        state.Collect(PEARL, 10 * i)
+    end
+    state.units[PEARL] = 22 -- 8 used in a craft
+    Look()
+    local p = FM.PoolOf(PEARL)
+    H.eq(string.format("%.3f of %d", p.goldN + p.freeN, p.n), "21.999 of 22", "the saved parts add up to 21.999")
+    local goldN, gold, freeN = FM.PaidBasis(PEARL, 22)
+    H.same({ goldN, freeN }, { 22, 0 }, "the basis of all 22: all 22 cost gold, exactly")
+    H.eq(math.floor(gold + 0.5), 4400, "at the 4400c the pool holds")
+    goldN, gold, freeN = FM.PaidBasis(PEARL, 11)
+    H.same({ goldN, freeN, math.floor(gold + 0.5) }, { 11, 0, 2200 }, "half of them: 11 at half the copper")
+    -- a request beyond the pool: only the pool's 22 have a known cost
+    goldN, gold, freeN = FM.PaidBasis(PEARL, 30)
+    H.same({ goldN, freeN, math.floor(gold + 0.5) }, { 22, 0, 4400 }, "30 asked: 22 known, 8 not")
+    -- bought and looted parts that miss by their rounding: each origin its share, adding up to the units asked for
+    r.pool.Ada.items[LEATHER] = "22|3000|b:" .. NOW .. ":14.666:3000;l:" .. NOW .. ":7.333:0"
+    goldN, gold, freeN = FM.PaidBasis(LEATHER, 22)
+    H.eq(string.format("%.3f + %.3f = %s", goldN, freeN, tostring(goldN + freeN)), "14.667 + 7.333 = 22",
+        "14.667 cost gold, 7.333 none, all 22 known")
+    H.eq(gold, 3000, "the copper stays")
+    -- parts that really leave units unexplained: partial as before
+    r.pool.Ada.items[LEATHER] = "22|3000|b:" .. NOW .. ":20:3000"
+    H.same({ FM.PaidBasis(LEATHER, 22) }, { 20, 3000, 0 }, "20 of 22 explained: 2 of unknown cost")
+    r.pool.Ada.items[LEATHER] = "22|3000|b:" .. NOW .. ":21.98:3000"
+    H.same({ FM.PaidBasis(LEATHER, 22) }, { 21.98, 3000, 0 }, "0.02 short: more than rounding, still partial")
+end)
+
 H.test("pool: vendor purchases enter at the merchant's listed price, never at the gold that left", function()
     local FM, env, state, r, Look = Started()
     state.ah[THREAD] = 90 -- the AH is dearer than the vendor

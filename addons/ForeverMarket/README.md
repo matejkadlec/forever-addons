@@ -3055,8 +3055,10 @@ The last tab of the group "what next" (Learn, Farm, Upgrades; Profit is the last
   `settings.upgradeSlots`: an equipLoc set to false is not listed, one set to true is, one without a value takes its
   default; since 1.109, FRV-358, Thrown is unchecked by default for a Hunter, whose shots need a bow, gun or crossbow
   (with a thrown weapon only Throw is left, while Pawn scores the weapon as an upgrade by its DPS): the default is read
-  for the character logged in (`UnitClass`), so on the scope All characters each class keeps its own, and a check or
-  uncheck is kept as true or false and wins over any class's default; the Thrown entry's tooltip says why for a Hunter,
+  for the character logged in (`UnitClass`), so on the scope All characters each class keeps its own; a check or
+  uncheck that differs from the default of the character logged in is kept as true or false and wins over any class's
+  default, one that equals it keeps nothing (since 1.118, FRV-403: a Warrior who unchecks Thrown and checks it again
+  leaves the Hunters of the account their default); the Thrown entry's tooltip says why for a Hunter,
   and so does the dropdown's); **Spec** (the scales Pawn shows for this character, in
   Pawn's order, only while it shows more than one; saved for this character, a scale Pawn no longer shows falls back
   to the first one; its entries and its selection name the spec only, "Marksmanship" for Pawn's "Hunter:
@@ -4091,6 +4093,20 @@ per purchase.
 * While sniping, the searches of a sniped item go into the market log once per 10 minutes at most.
 
 ## Data format (ForeverMarketDB.realms["Realm-Faction"])
+
+`ForeverMarketDB.version` is `FM.DB_VERSION` (1; since 1.118, FRV-437, before it was set to 1 and never read), raised
+whenever a build changes the saved format in a way an older build must not touch. A build that loads a higher version
+(a player who went back to an older release: CurseForge offers every file) runs no one-time repair, migration or
+cleanup of old data (the conversions of old settings, the fold of a stray bucket below, the item key migration and
+the repairs), keeps the higher version and says once per session "Failed to check the saved data: it was saved by a
+newer version of Forever Marketplace. Update the AddOn; until then nothing is repaired or converted."; the settings
+it reads are still filled in, and a bucket it makes itself (a new realm or faction, `/fm wipe confirm`: no
+`keyVersion` yet) gets its marks as any new bucket does, so the newer build does not repair it again. Every one-time
+repair marks a bucket it has done with its number (`keyVersion`, `mailRepair`, `buysRepair`, `craftsRepair`,
+`poolRepair`, `variantsRepair`, `itemSearchRepair`, `farm.skinRepair`) and leaves a bucket at that number or above
+alone; until 1.118 only exactly its own number, so an older build repaired data a newer one had repaired (the repairs
+are not safe twice: on the maintainer's file the invoice log lost 10 lines and the item searches' rows were
+multiplied again) and wrote its lower number. A mark that is not a number counts as not done.
 
 The realm is `GetRealmName()`. Since the client 1.60.1.71037 it is empty on Forever (FRV-92), so 1.30.2 finds the
 realm in the saved data (`FM.RealmName`): the bucket whose characters (`charInfo`) hold the logged-in character's

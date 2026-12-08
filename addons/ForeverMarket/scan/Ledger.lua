@@ -1067,7 +1067,7 @@ end
 FM.PairMailTwins = PairMailTwins
 
 function FM.RepairMailLog(r)
-    if type(r) ~= "table" or r.mailRepair == MAIL_REPAIR then return nil end
+    if type(r) ~= "table" or (type(r.mailRepair) == "number" and r.mailRepair >= MAIL_REPAIR) then return nil end
     local mended = r.mailRepair == 1 or r.mailRepair == 2
     r.mailRepair = MAIL_REPAIR
     r.mailSeen = nil

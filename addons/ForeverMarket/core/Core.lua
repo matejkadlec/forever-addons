@@ -305,16 +305,47 @@ end
 -- game (FRV-85), the chat alerts for undercuts and buy prices (FRV-87)
 local REMOVED_SETTINGS = { "adviceLine", "reloadPopup", "alerts" }
 
+-- The saved format's version (ForeverMarketDB.version, FRV-437): raised whenever a build changes the saved format in a
+-- way an older build must not touch. A build that loads a higher version than its own (a player who went back to an
+-- older release: CurseForge offers every file) runs no one-time repair, migration or cleanup of old data
+-- (FM.SavedDataNewer: the conversions of FM.InitializeSavedData, the stray buckets' fold, the key migration and the
+-- repairs of FM.R), keeps the higher version and says so once per session; it still fills in and checks the settings
+-- it reads, and a realm bucket it makes itself (no keyVersion yet: a new realm or faction, /fm wipe confirm) gets its
+-- marks as on any data. Each repair's own mark is compared with >= too, so data a newer build repaired is left alone.
+-- Until 1.118 the version was set to 1 and never read
+FM.DB_VERSION = 1
+
+-- Whether the saved data comes from a newer build than this one (ForeverMarketDB.version above FM.DB_VERSION)
+function FM.SavedDataNewer()
+    return FM.dataNewer == true
+end
+
+local NEWER_DATA = "Failed to check the saved data: it was saved by a newer version of Forever Marketplace. Update the "
+    .. "AddOn; until then nothing is repaired or converted."
+
 -- Create or load the saved variables root and fill in missing settings
 function FM.InitializeSavedData()
     if type(ForeverMarketDB) ~= "table" then
         ForeverMarketDB = {}
     end
     local db = ForeverMarketDB
-    db.version = db.version or 1
+    -- a version that is not a number reads as none: this build's is set
+    FM.dataNewer = type(db.version) == "number" and db.version > FM.DB_VERSION
+    if not FM.dataNewer then
+        db.version = FM.DB_VERSION
+    elseif not FM.newerDataSaid then
+        -- once per session, after the login lines
+        FM.newerDataSaid = true
+        if C_Timer and C_Timer.After then
+            C_Timer.After(5, function() FM.PrintError(NEWER_DATA) end)
+        else
+            FM.PrintError(NEWER_DATA)
+        end
+    end
+    local convert = not FM.dataNewer -- the one-time conversions of old data below run only on data of this build or older
     if type(db.settings) ~= "table" then db.settings = {} end
     -- the Invest pair became two checkboxes (FRV-126): a choice saved before stays, the % or the amount alone
-    if db.settings.tableInvestPctOn == nil and db.settings.tableInvestManual ~= nil then
+    if convert and db.settings.tableInvestPctOn == nil and db.settings.tableInvestManual ~= nil then
         db.settings.tableInvestPctOn = db.settings.tableInvestManual ~= true
     end
     for key, value in pairs(FM.DEFAULTS) do
@@ -329,25 +360,30 @@ function FM.InitializeSavedData()
             db.settings[key] = value
         end
     end
-    -- the Materials tab is gone (1.18): a table saved on it opens on the default tab, its saved sort goes
-    if db.settings.tableTab == "mats" then db.settings.tableTab = nil end
-    if type(db.settings.tableSort) == "table" then db.settings.tableSort.mats = nil end
-    -- 1.89: the Vendor tab's rows are Flip's (FRV-327), Favorites, Watchlist and Ignored are lists of Items (FRV-328):
-    -- a table saved on one of them opens there (each list keeps its saved sort, tableSort.favs / .watch / .ignored);
-    -- the Vendor tab's sort goes, Flip has its own
-    local savedTab = db.settings.tableTab
-    if savedTab == "vendor" then
-        db.settings.tableTab = "flips"
-    elseif savedTab == "favs" or savedTab == "watch" or savedTab == "ignored" then
-        db.settings.tableTab, db.settings.tableItemsList = "database", savedTab
+    if convert then
+        -- the Materials tab is gone (1.18): a table saved on it opens on the default tab, its saved sort goes
+        if db.settings.tableTab == "mats" then db.settings.tableTab = nil end
+        if type(db.settings.tableSort) == "table" then db.settings.tableSort.mats = nil end
+        -- 1.89: the Vendor tab's rows are Flip's (FRV-327), Favorites, Watchlist and Ignored are lists of Items
+        -- (FRV-328): a table saved on one of them opens there (each list keeps its saved sort, tableSort.favs / .watch
+        -- / .ignored); the Vendor tab's sort goes, Flip has its own
+        local savedTab = db.settings.tableTab
+        if savedTab == "vendor" then
+            db.settings.tableTab = "flips"
+        elseif savedTab == "favs" or savedTab == "watch" or savedTab == "ignored" then
+            db.settings.tableTab, db.settings.tableItemsList = "database", savedTab
+        end
+        if type(db.settings.tableSort) == "table" then db.settings.tableSort.vendor = nil end
+        -- the global filters go (FRV-277): every table of settings takes their values first, once
+        FM.DropGlobalFilters(db)
     end
-    if type(db.settings.tableSort) == "table" then db.settings.tableSort.vendor = nil end
-    -- the global filters go (FRV-277): every table of settings takes their values first, once
-    FM.DropGlobalFilters(db)
+    -- the filter sets of the tabs, filled in (made from the options of before 1.29 where there are none yet)
     FM.MigrateFilters(db.settings)
-    -- the four thresholds of "Exclude already listed items" (FRV-389): once, after the sets are in place
-    FM.MigrateListedThresholds(db)
-    for _, key in ipairs(REMOVED_SETTINGS) do db.settings[key] = nil end
+    if convert then
+        -- the four thresholds of "Exclude already listed items" (FRV-389): once, after the sets are in place
+        FM.MigrateListedThresholds(db)
+        for _, key in ipairs(REMOVED_SETTINGS) do db.settings[key] = nil end
+    end
     -- the dropdowns became inputs (1.32, FRV-86): a saved step stays, the old "Any" minimum profit (nothing saved)
     -- got the default 1c above, a broken value gets the default
     for key in pairs(FM.SETTING_RANGE) do
@@ -366,14 +402,14 @@ function FM.InitializeSavedData()
     end
     if type(db.realms) ~= "table" then db.realms = {} end
     -- the bag and bank counts of the items with full depth (R.inv) were written only for reading outside the game (FRV-85)
-    for _, r in pairs(db.realms) do
+    for _, r in pairs(convert and db.realms or {}) do
         if type(r) == "table" then r.inv = nil end
     end
     -- the items with full depth were R.watch until 1.80 (FRV-144: "watch" is the price watch's word now): every bucket,
     -- before FM.R folds stray ones, gets its entries under R.depth, the stronger reason per item where it has both, and
     -- R.watch goes. The old table is its own mark: a bucket without it is left alone, so a second load changes nothing,
     -- and entries an older build writes there again later join R.depth at the next load
-    for _, r in pairs(db.realms) do
+    for _, r in pairs(convert and db.realms or {}) do
         if type(r) == "table" and r.watch ~= nil then
             if type(r.watch) == "table" then
                 if type(r.depth) ~= "table" then r.depth = {} end
@@ -1175,7 +1211,7 @@ local STRAY_LOGS = {
 -- later session, once both are known in the realm's charInfo. A fold before the repair leaves both to the repair
 local function MergeStrayLogs(r, stray)
     local moved = 0
-    local mended = FM.MAIL_REPAIR ~= nil and r.mailRepair == FM.MAIL_REPAIR
+    local mended = FM.MAIL_REPAIR ~= nil and type(r.mailRepair) == "number" and r.mailRepair >= FM.MAIL_REPAIR
     if mended and stray.mailRepair == nil and FM.PairMailTwins and type(stray.invoices) == "table" then
         FM.PairMailTwins(stray.invoices)
     end
@@ -1327,22 +1363,30 @@ function FM.R()
         if type(r[name]) ~= "table" then r[name] = {} end
     end
     r.lastReplicateT = r.lastReplicateT or 0
-    r.ahev = nil -- the FRV-54 test's purchase event lines (1.25 to 1.29): the test is over, they go
+    -- the FRV-54 test's purchase event lines (1.25 to 1.29): the test is over, they go
+    if not FM.SavedDataNewer() then r.ahev = nil end
     FM.realmKey = key
     local realm, faction = SplitKey(key)
     if StrayRealm(realm) then return r end -- not known yet: the next call looks again
     FM.realm = r
-    FoldStrayBuckets(r, faction)
-    if FM.MigrateRealm then FM.MigrateRealm(r) end
-    -- the one-time repairs, each once per bucket: the AH mail first, the purchase log is mended from it (FRV-113: a
-    -- mail logged twice gave the purchase repair a copy), the craft log's material cost from the mended purchase log
-    if FM.RepairMailLog then FM.RepairMailLog(r) end -- AH mails logged twice go once (FRV-106, scan/Ledger.lua)
-    if FM.RepairBuys then FM.RepairBuys(r) end -- the purchase log mended once from your AH mail (FRV-102, FRV-113, trade/Cost.lua)
-    if FM.RepairCrafts then FM.RepairCrafts(r) end -- the craft log's material cost worked out again (FRV-112, trade/Crafts.lua)
-    if FM.RepairPool then FM.RepairPool(r) end -- looted units in your pools cost nothing (FRV-395, trade/Pool.lua)
-    if FM.RepairVariants then FM.RepairVariants(r) end -- the random suffix marks an empty name set go (FRV-138, core/Store.lua)
-    if FM.RepairItemSearches then FM.RepairItemSearches(r) end -- item searches' last auctions in one unit (FRV-276, scan/Search.lua)
-    if FM.RepairFarmSkins then FM.RepairFarmSkins(r) end -- the farm log's false skins go (FRV-295, scan/FarmLog.lua)
+    -- data a newer build saved is neither folded, migrated nor repaired (FRV-437: FM.DB_VERSION). A bucket no build has
+    -- marked yet (keyVersion, the key migration's mark, every build writes it) is one this session made (a new realm
+    -- or faction, /fm wipe confirm): it holds only this build's data and gets its marks as on any data, each repair
+    -- finding nothing to mend, so the newer build does not repair it again after an update (review round 1 of PR 173)
+    local newer = FM.SavedDataNewer()
+    if not newer then FoldStrayBuckets(r, faction) end
+    if not newer or r.keyVersion == nil then
+        if FM.MigrateRealm then FM.MigrateRealm(r) end
+        -- the one-time repairs, each once per bucket: the AH mail first, the purchase log is mended from it (FRV-113: a
+        -- mail logged twice gave the purchase repair a copy), the craft log's material cost from the mended purchase log
+        if FM.RepairMailLog then FM.RepairMailLog(r) end -- AH mails logged twice go once (FRV-106, scan/Ledger.lua)
+        if FM.RepairBuys then FM.RepairBuys(r) end -- the purchase log mended once from your AH mail (FRV-102, FRV-113, trade/Cost.lua)
+        if FM.RepairCrafts then FM.RepairCrafts(r) end -- the craft log's material cost worked out again (FRV-112, trade/Crafts.lua)
+        if FM.RepairPool then FM.RepairPool(r) end -- looted units in your pools cost nothing (FRV-395, trade/Pool.lua)
+        if FM.RepairVariants then FM.RepairVariants(r) end -- the random suffix marks an empty name set go (FRV-138, core/Store.lua)
+        if FM.RepairItemSearches then FM.RepairItemSearches(r) end -- item searches' last auctions in one unit (FRV-276, scan/Search.lua)
+        if FM.RepairFarmSkins then FM.RepairFarmSkins(r) end -- the farm log's false skins go (FRV-295, scan/FarmLog.lua)
+    end
     if FM.PruneHiddenFlips then FM.PruneHiddenFlips(r) end -- flip picks hidden 24 hours ago count no more (FRV-193, trade/Picks.lua)
     return r
 end
