@@ -513,11 +513,12 @@ local function CreateTable()
         GameTooltip:AddLine("Reads your recipes and vendors again (after learning a recipe) and plans Picks again from the data now.", 1, 1, 1, true)
         if FM.PicksLocked() then
             GameTooltip:AddLine("The other tabs refresh by themselves after every deep scan; Picks keeps its plan until you refresh it (Auto-refresh is off).", 1, 1, 1, true)
-            local since = SincePlan()
-            if since then GameTooltip:AddLine(since .. " since the plan.", 1, 0.82, 0, true) end
         else
-            GameTooltip:AddLine("The numbers, Picks too, also refresh by themselves after every deep scan, post, read of your auctions and change of your bags, bank or mail.", 1, 1, 1, true)
+            -- FRV-455: Auto-refresh plans again only after new AH data, the rest waits for Refresh as with the plan held
+            GameTooltip:AddLine("The numbers, Picks too, refresh by themselves after every deep scan (Auto-refresh is on); your posts, auctions, bags, bank and mail wait for Refresh.", 1, 1, 1, true)
         end
+        local since = SincePlan()
+        if since then GameTooltip:AddLine(since .. " since the plan.", 1, 0.82, 0, true) end
         GameTooltip:Show()
     end, "hover")
 
@@ -632,8 +633,12 @@ local function CreateTable()
                     FM.GetName(key) or key, Money(gold)), 0.6, 0.6, 0.6, true)
             end
         end
-        if FM.PicksLocked() and FM.trade.pickAt then
-            GameTooltip:AddLine(string_format("Planned at %s: with Auto-refresh off the plan keeps this gold and budget until you refresh it.", date("%H:%M", FM.trade.pickAt)), 0.6, 0.6, 0.6, true)
+        if FM.trade.pickAt then
+            -- FRV-455: with Auto-refresh on only new AH data makes a new plan
+            GameTooltip:AddLine(string_format(FM.PicksLocked()
+                and "Planned at %s: with Auto-refresh off the plan keeps this gold and budget until you refresh it."
+                or "Planned at %s: the plan keeps this gold and budget until the next deep scan or until you refresh it.",
+                date("%H:%M", FM.trade.pickAt)), 0.6, 0.6, 0.6, true)
         end
         GameTooltip:Show()
     end, "hover")
@@ -674,7 +679,7 @@ local function CreateTable()
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine("Auto-refresh")
         GameTooltip:AddLine("Unchecked (default): the plan stays as it is while you buy, craft and post it, until you press Refresh or change a Picks setting; Refresh's tooltip says what came since. The other tabs keep refreshing.", 1, 1, 1, true)
-        GameTooltip:AddLine("Checked: Picks makes a new plan by itself after every deep scan, post, read of your auctions and change of your bags, bank or mail.", 1, 1, 1, true)
+        GameTooltip:AddLine("Checked: Picks makes a new plan by itself after every deep scan (new AH data). Your posts, auctions, bags, bank and mail wait for Refresh.", 1, 1, 1, true)
         GameTooltip:Show()
     end, "shift") -- a checkbox
     f.autoRefresh:Hide()
@@ -720,13 +725,13 @@ local function CreateTable()
     hiddenPicks:Hide()
     f.hiddenPicks = hiddenPicks
 
-    -- "x min ago" stays fresh, and the picks plan again while the table stays open
+    -- "x min ago" stays fresh, and the numbers follow a newer snapshot while the table stays open
     local elapsed = 0
     f:SetScript("OnUpdate", function(_, dt)
         elapsed = elapsed + dt
         if elapsed >= 15 then
             elapsed = 0
-            -- a post or a newly read auction list since the plan: plan again (returns at once when nothing changed)
+            -- a snapshot newer than the numbers: compute again (returns at once when nothing changed)
             FM.EnsureTrade()
             f.status:SetText(StatusText())
             -- Flip and Upgrades: the age line comes, goes and counts up with the latest snapshot

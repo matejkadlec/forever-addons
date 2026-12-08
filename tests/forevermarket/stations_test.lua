@@ -14,6 +14,13 @@
 --     whatever Include not learned crafting stations says, its line orange; the recipe is a pick only when it pays off
 --     after the station's price. None on the AH: unchecked, no pick ("needs a Sewing Machine: none on the AH (Include
 --     not learned crafting stations)"); checked, information only (no gold planned)
+--   * FRV-454: with Include not learned crafting stations checked a station you lack can come from its Blueprint (the
+--     Camping recipe that makes it, learnable now: your skill reaches the Blueprint's): when none is on the AH, or when
+--     the Blueprint over 3 days and one station's materials cost the pick less than one on the AH; the pick pays that
+--     charge out of its profit and the Blueprint's price must pay back within 3 days of its sales, else none on the AH
+--     stays information only. Unchecked, no Blueprint is ever planned, nor learned as a recipe of its own. A later pick
+--     rides on the station a pick crafts. Learn lists Blueprints you lack, found by the station's name and the
+--     Blueprint's; their tooltip says what the station is for
 --   * FRV-407: picks that need the same station share it: bought once, by one of them (the one that pays for it alone,
 --     else the best); a pick that pays off only with it shared starts its steps line with "Only do with Pick #2." in
 --     orange; the group passes the minimum one pick must, after the price once, in every Picks formula and with Dynamic
@@ -738,4 +745,213 @@ H.test("crafting stations: the options' defaults on Picks and Craft, and an olde
     FM.MigrateFilters(s)
     H.same({ s.tableFilters.picks.stations, s.tableFilters.picks.stationOverSkillCap, s.tableFilters.picks.overSkillCap },
         { false, 999, 25 }, "missing: the default; a cap over 999: 999")
+end)
+
+---------------------------------------------------------------- a station from its Blueprint (FRV-454)
+
+local BLUEPRINT, THREAD = "279946", "901"
+
+H.test("crafting stations: Blueprint: Sewing Machine on the AH teaches its Camping recipe, a recipe to learn (FRV-454)", function()
+    local FM, env = H.LoadAddon("addons/ForeverMarket", SOURCE_FILES)
+    FM.InitializeSavedData()
+    Stub(FM, env)
+    FM.R().names[BLUEPRINT] = "Blueprint: Sewing Machine"
+    FM.R().names["279947"] = "Blueprint: Tanning Rack"
+    FM.PatternSkill = function(key) return (key == BLUEPRINT and 300) or (key == "279947" and 125) or nil end
+    env.ForeverArtisanLeatherworkingDB = { chars = { ["Tester-TestRealm-1"] = { skill = 300, skillMax = 300, recipes = {
+        ["Sewing Machine"] = { itemId = 279945, group = "Camping", name = "Sewing Machine", learned = false,
+            reagents = { { id = 901, n = 1 } } },
+        ["Tanning Rack"] = { itemId = 279941, group = "Camping", name = "Tanning Rack", learned = true,
+            reagents = { { id = 902, n = 1 } } },
+    } } } }
+    local byKey = FM.BuildSources().byKey
+    local sewing = byKey[SEWING]
+    H.eq(sewing and sewing.learned, false, "the Sewing Machine's recipe: to learn")
+    H.eq(sewing and sewing.camping, true, "a Camping recipe")
+    local route = sewing and sewing.learn and sewing.learn[1] or {}
+    H.same({ #sewing.learn, route.kind, route.key, route.req, route.est }, { 1, "ah", BLUEPRINT, 300, false },
+        "learned from its Blueprint on the AH, Leatherworking 300")
+    H.same({ byKey[TANNING].learned, byKey[TANNING].camping, byKey[TANNING].learn }, { true, true, nil },
+        "the Tanning Rack's, learned: a craft, nothing to learn (not in Learn)")
+end)
+
+-- The Sewing Machine's Camping recipe, not learned: its Blueprint on the AH (skill req, 300 by default), one material
+-- at mats
+local function CampRow(mats, req)
+    return { key = SEWING, craft = { makes = 1, prof = "lw", recipe = "Sewing Machine", profName = "Leatherworking",
+        learned = false, camping = true, tools = {}, skillNow = 300,
+        learn = { { kind = "ah", key = BLUEPRINT, req = req or 300, level = 0 } } }, learned = false, sell = 46900,
+        usual = 46900, cost = mats, profit = 46900 * 0.95 - mats, qty = 3, own = 0, sold12 = 1,
+        parts = { { key = THREAD, n = 1, unit = mats, src = "ah" } } }
+end
+
+H.test("crafting stations: Learn finds a Blueprint by the station's name and its own; its tooltip says what it is for (FRV-454)", function()
+    local FM, env = LoadTable()
+    FM.GetName = function(key) return ({ [SEWING] = "Sewing Machine", ["811"] = "Devilsaur Leggings" })[key] or ("Item " .. key) end
+    local camp = CampRow(2100)
+    FM.trade = { learn = { camp }, crafts = {} }
+    local function Found(search)
+        local rows = FM.TableRowsOf("learn", search)
+        return #rows == 1 and rows[1].key or nil
+    end
+    H.eq(Found("sewing"), SEWING, "\"sewing\": the station's name")
+    H.eq(Found("blueprint: sew"), SEWING, "\"blueprint: sew\": the Blueprint's name")
+    H.eq(Found("tanning"), nil, "another name: nothing")
+    -- its tooltip: the recipes of yours that need one, the best by profit per craft
+    FM, env = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua",
+        "trade/Sources.lua", "ui/RowTips.lua" })
+    FM.InitializeSavedData()
+    FM.trade = {}
+    FM.MoneyShort = function(copper) return FM.FormatMoney(copper) end
+    FM.LatestRecord = function(key) return key == SEWING and { "r", "x" } or nil end
+    FM.Dec = function() return 46900 end
+    local a = PickRow(Station("Sewing Machine", SEWING, false, 300))
+    local b = PickRow(Station("Sewing Machine", SEWING, false, 300))
+    b.key, b.craft.recipe, b.profit = "812", "Devilsaur Gauntlets", 12000
+    local other = PickRow(Station("Sewing Machine", SEWING, false, 300))
+    other.key, other.learned = "813", false -- one you have not learned: not yours yet
+    FM.trade.crafts = { a, b, other, CraftRow("814") }
+    local lines = FM.StationUseLines(camp)
+    for i, line in ipairs(lines) do lines[i] = Plain(line) end
+    H.same(lines, { "Lets you craft your own Sewing Machine instead of buying one (4g 69s 0c). Needed by 2 of your recipes "
+        .. "(best: Devilsaur Gauntlets, +1g 20s 0c per craft)." }, "what it is for")
+    -- its materials cost more than one on the AH: buying one is cheaper now
+    lines = FM.StationUseLines(CampRow(50000))
+    H.eq(Plain(lines[2]), "Buying one is cheaper now (its materials cost 5g 0s 0c).", "buying is cheaper")
+    FM.trade.crafts = {}
+    H.eq(Plain(FM.StationUseLines(camp)[1]), "Lets you craft your own Sewing Machine instead of buying one (4g 69s 0c). Needed by "
+        .. "none of your recipes.", "no recipe of yours needs one")
+end)
+
+-- The plan of Devilsaur Leggings (811, the Sewing Machine not learned, Leatherworking 300) with the Sewing Machine at
+-- price (false: none on the AH) and its Blueprint at bpPrice (its materials mats, 21s by default; req: the skill it asks
+-- for). No pick sells Sewing Machines here
+local function BlueprintPlan(FM, env, price, bpPrice, mats, req)
+    FM.IsExcluded = function(key) return key == SEWING end
+    FM.R().names[BLUEPRINT] = "Blueprint: Sewing Machine"
+    local out = { crafts = { PickRow(Station("Sewing Machine", SEWING, false, 300)), CampRow(mats or 2100, req) } }
+    FM.ComputePicks(out, { view = View(price, { [BLUEPRINT] = bpPrice, [THREAD] = mats or 2100 }),
+        sources = { profs = { { short = "lw", skill = 300 } } }, now = env.clock, nowMinutes = NOW_MINUTES }, function() end)
+    env.FlushTimers()
+    for _, pick in ipairs(out.picks or {}) do
+        if pick.key == "811" then return pick, out end
+    end
+    return nil, out
+end
+
+local function Has(list, value)
+    for _, v in ipairs(list or {}) do
+        if v == value then return true end
+    end
+    return false
+end
+
+H.test("crafting stations: Picks with Include not learned crafting stations off plans no Blueprint (FRV-454)", function()
+    local FM, env = SetupPicks()
+    local pick, out = BlueprintPlan(FM, env, false, 30000)
+    H.eq(pick, nil, "none on the AH: no pick")
+    H.eq(out.pickWhy["811"], "needs a Sewing Machine: none on the AH (Include not learned crafting stations)", "FRV-407's reason")
+    pick = BlueprintPlan(FM, env, 46900, 30000)
+    H.same(pick and pick.toolsToBuy, { "Sewing Machine" }, "one on the AH: bought, never its Blueprint")
+    H.eq(pick.stationsMade, nil, "nothing crafted")
+    -- nor is the Blueprint a recipe to learn of its own
+    FM.IsExcluded = function() return false end
+    local out2 = { crafts = { CampRow(2100) } }
+    FM.ComputePicks(out2, { view = View(46900, { [BLUEPRINT] = 30000, [THREAD] = 2100 }),
+        sources = { profs = { { short = "lw", skill = 300 } } }, now = env.clock, nowMinutes = NOW_MINUTES }, function() end)
+    env.FlushTimers()
+    H.eq(out2.pickWhy[SEWING], "a crafting station's Blueprint (Include not learned crafting stations)", "the Blueprint: why not")
+end)
+
+H.test("crafting stations: Picks with none on the AH learns the Blueprint when it pays off, else information only (FRV-454)", function()
+    local FM, env = SetupPicks()
+    FM.FilterSet("picks").stations = true
+    -- the craft with the station learned: what it earns with nothing to buy
+    local free = Plan(FM, env, Station("Sewing Machine", SEWING, true, 300))
+    local pick, out = BlueprintPlan(FM, env, false, 30000)
+    H.eq(pick and pick.kind, "craft", "a 3g Blueprint: a pick")
+    H.eq(out.pickWhy["811"], nil, "no reason against it")
+    local text, color = StationLine(pick)
+    H.eq(text, "Needs a Sewing Machine: you have none, and none is on the AH now; the plan learns its Blueprint (3g 0s 0c) "
+        .. "and crafts one (its materials 21s 0c).", "its line")
+    H.eq(color, ORANGE, "in orange")
+    H.same(pick.stationsMade, { "Sewing Machine" }, "it crafts the station")
+    H.eq(pick.toolsToBuy == nil or #pick.toolsToBuy == 0, true, "it buys none on the AH")
+    -- the Blueprint over 3 days and the materials out of Expected; both in the gold it needs
+    Near(pick.expected, free.expected - (30000 / 3 + 2100), "Expected after the Blueprint's charge")
+    Near(pick.invest, free.invest + 30000 + 2100, "the gold it needs")
+    H.eq(Plain(pick.steps[1]), "buy Blueprint: Sewing Machine on the AH (3g 0s 0c), learn it, buy its materials (21s 0c) "
+        .. "and craft a Sewing Machine", "its first step")
+    H.eq(Has(pick.shopping, BLUEPRINT) and Has(pick.shopping, THREAD), true, "the Blueprint and its material to buy")
+    -- a Blueprint that does not pay back within 3 days of sales (gold enough for it): information only, as before
+    env.GetMoney = function() return 100000000 end
+    pick, out = BlueprintPlan(FM, env, false, 5000000)
+    H.eq(pick, nil, "a 500g Blueprint: no pick")
+    H.eq(Plain(out.pickWhy["811"]), "needs a Sewing Machine: none on the AH now, and its Blueprint (500g 0s 0c) with one's "
+        .. "materials (21s 0c) does not pay off with this recipe", "why")
+    -- a Blueprint over your skill (FRV-362's rules on its requirement): none, as before
+    env.GetMoney = function() return 1000000 end
+    pick, out = BlueprintPlan(FM, env, false, 30000, 2100, 305)
+    H.eq(pick, nil, "a Blueprint at 305: no pick")
+    H.eq(out.pickWhy["811"], "needs a Sewing Machine: none on the AH now", "FRV-407's information")
+end)
+
+H.test("crafting stations: Picks with one on the AH takes the cheaper of buying it and its Blueprint (FRV-454)", function()
+    local FM, env = SetupPicks()
+    FM.FilterSet("picks").stations = true
+    -- a 3g Blueprint: 1g over 3 days and 21s of materials, less than the 4g 69s one on the AH
+    local pick = BlueprintPlan(FM, env, 46900, 30000)
+    H.same(pick and pick.stationsMade, { "Sewing Machine" }, "the Blueprint")
+    H.eq(StationLine(pick), "Needs a Sewing Machine: you have none, and that costs this pick less than one on the AH "
+        .. "(4g 69s 0c); the plan learns its Blueprint (3g 0s 0c) and crafts one (its materials 21s 0c).", "its line")
+    -- a 43g Blueprint: 14g 33s over 3 days, more than the one on the AH
+    pick = BlueprintPlan(FM, env, 46900, 430000)
+    H.same(pick and pick.toolsToBuy, { "Sewing Machine" }, "the one on the AH")
+    H.eq(pick.stationsMade, nil, "no Blueprint")
+end)
+
+H.test("crafting stations: a pick that needs the Sewing Machine another pick crafts from its Blueprint rides on it (FRV-454)", function()
+    local FM, env = SetupPicks()
+    FM.FilterSet("picks").stations = true
+    FM.IsExcluded = function(key) return key == SEWING end
+    local rows = { SewRow(FM, "811", 10000), SewRow(FM, "812", 10000), CampRow(2100) }
+    local by, out = PlanRows(FM, env, rows, false)
+    -- PlanRows prices every other item at its row's sell price: the Blueprint and its material too
+    H.eq(by["811"] ~= nil and by["812"] ~= nil, true, "both are picks")
+    local made = 0
+    for _, p in ipairs(out.picks or {}) do
+        if p.stationsMade then made = made + 1 end
+    end
+    H.eq(made, 1, "one of them learns the Blueprint and crafts the station")
+    local rider = by["811"].stationsMade and by["812"] or by["811"]
+    H.eq((StationLine(rider) or ""):find("^Needs a Sewing Machine: you have none, another pick of the plan buys one") ~= nil,
+        true, "the other rides on it")
+end)
+
+H.test("crafting stations: a Blueprint that gives no pick leaves the units you hold a Stock pick, or the one on the AH bought (review round 1 of PR 180)", function()
+    local FM, env, held = SetupPicks()
+    FM.FilterSet("picks").stations = true
+    -- none on the AH, a 29g Blueprint (within one pick's 30g, but it does not pay back within 3 days of the crafts' sales):
+    -- no craft, the 4 Devilsaur Leggings you hold are still listed
+    held["811"] = 4
+    local pick, out = BlueprintPlan(FM, env, false, 290000)
+    H.eq(pick and pick.kind, "stock", "your units: a Stock pick")
+    H.eq(out.pickWhy["811"], nil, "it is a pick")
+    -- a 4g Sewing Machine on the AH and a 9g Blueprint (3g over 3 days and 21s, less than 4g): with 12 held only 3 are
+    -- crafted, the Blueprint does not pay back within 3 days of their sales (9g / 85s > 9), buying the station does
+    held["811"] = 12
+    pick, out = BlueprintPlan(FM, env, 40000, 90000)
+    H.eq(pick and pick.kind, "craft", "a pick")
+    H.same(pick and pick.toolsToBuy, { "Sewing Machine" }, "the one on the AH")
+    H.eq(pick and pick.stationsMade, nil, "no Blueprint")
+    H.eq(out.pickWhy["811"], nil, "no reason against it")
+    -- (review round 2) a budget under 12g 21s: a 4g 50s Sewing Machine and a 12g Blueprint (4g over 3 days and 21s, less
+    -- than 4g 50s) the plan cannot afford with its materials; with 4 held that was only their Stock pick, buying the
+    -- station crafts
+    env.GetMoney = function() return 130000 end
+    held["811"] = 4
+    pick, out = BlueprintPlan(FM, env, 45000, 120000)
+    H.eq(out.pickBudget < 120000 + 2100, true, "the budget is short of the Blueprint and its materials")
+    H.eq(pick and pick.kind, "craft", "a pick that crafts")
+    H.same(pick and pick.toolsToBuy, { "Sewing Machine" }, "the one on the AH")
 end)

@@ -116,34 +116,40 @@ local function Moves(env, n)
     env.FlushTimers()
 end
 
-H.test("stock: lock off, a change of your bags plans again once, 2 s after the last of its events", function()
+-- FRV-455: with Auto-refresh on a change of your bags counts once, 2 s after the last of its events, and plans nothing:
+-- the open table shows the plan's progress, Refresh's tooltip names the change; only new AH data plans by itself
+H.test("stock: Auto-refresh on, a change of your bags counts once, 2 s after its last event, and plans nothing", function()
     local state = { bags = 5, bank = 0, api = 0 }
     local FM, env = Load(state)
     FM.GetSettings().tablePicksLock = false
-    local shown = true
+    local shown, refreshes = true, 0
     FM.TableShown = function() return shown end
+    FM.StickyShown = function() return true end
+    FM.RefreshTable = function() refreshes = refreshes + 1 end
     Moves(env, 1) -- the first look at your bags
     local computes = { n = 0 }
     Planned(FM, computes)
-    local version = FM.stockVersion
+    local version, planned = FM.stockVersion, FM.trade.pickStock
+    refreshes = 0
     state.bags = 105 -- 100 taken out of the mail: three bag events
     Moves(env, 3)
     H.eq(FM.stockVersion, version + 1, "one change")
-    H.eq(computes.n, 1, "planned again once")
+    H.same({ computes.n, refreshes }, { 0, 1 }, "no new plan: the open table shows it once")
     Moves(env, 2) -- sorted, nothing changed
-    H.eq(computes.n, 1, "no new plan without a change")
-    -- the table closed: the change waits for its opening
+    H.same({ computes.n, refreshes }, { 0, 1 }, "nothing without a change")
+    FM.EnsureTrade()
+    H.eq(computes.n, 0, "the table's tick plans nothing either")
+    H.eq(FM.trade.pickStock ~= FM.stockVersion and FM.trade.pickStock == planned, true, "Refresh's tooltip sees the change")
+    -- the table closed, a sticky window open: nothing either
     shown = false
     state.bags = 50
     Moves(env, 1)
-    H.eq(computes.n, 1, "nothing computed while nothing shows it")
     FM.EnsureTrade()
-    H.eq(computes.n, 2, "the table opens: planned with your bags now")
-    -- a sticky window shows it too
-    FM.StickyShown = function() return true end
-    state.bags = 60
-    Moves(env, 1)
-    H.eq(computes.n, 3, "a sticky window follows")
+    H.same({ computes.n, refreshes }, { 0, 1 }, "a sticky window alone: nothing")
+    -- new AH data: the table's tick computes, and that pass plans again (FM.ComputeTrade, view_test.lua)
+    FM.R().last = { t = 2000, fp = {} }
+    FM.EnsureTrade()
+    H.eq(computes.n, 1, "a newer snapshot: a pass")
 end)
 
 H.test("stock: the settled look tells the pool a change (FM.PoolUpdate) from bag events that moved no unit (FM.PoolSettled)", function()
@@ -181,34 +187,9 @@ H.test("stock: lock on, a change of your bags or bank computes nothing, the plan
     H.eq(FM.stockVersion ~= planned, true, "Refresh's tooltip sees the change")
 end)
 
-H.test("stock: lock off, a change while a pass runs queues a pass behind it, with only a sticky window open", function()
-    local state = { bags = 5, bank = 0, api = 0 }
-    local FM, env = Load(state)
-    FM.GetSettings().tablePicksLock = false
-    FM.TableShown = function() return false end
-    FM.StickyShown = function() return true end
-    Moves(env, 1)
-    local computes = { n = 0 }
-    Planned(FM, computes)
-    local busy = true -- a pass started before the change (a deep scan's, the table's tick)
-    FM.TradeBusy = function() return busy end
-    -- FM.EnsureTrade returns while a pass runs: asking it then would drop the change
-    local ensures = 0
-    FM.EnsureTrade = function() ensures = ensures + 1 end
-    state.bags = 45
-    Moves(env, 1)
-    H.eq(computes.n, 1, "a pass is asked for while one runs: FM.ComputeTrade queues it behind the running one")
-    H.eq(ensures, 0, "not through FM.EnsureTrade, which would return")
-    busy = false
-    state.bags = 50
-    Moves(env, 1)
-    H.eq(ensures, 1, "not busy: FM.EnsureTrade plans when the stock changed")
-end)
-
--- Rule (FRV-99): Picks' "Where I am" is an input of the plan like your bags: lock off, a move plans again at once while
--- the table or a sticky window shows, else when the table opens next (FM.EnsureTrade, FM.placeVersion); lock on,
--- nothing is computed
-H.test("place: lock off, Where I am follows a move at once or when the table opens; lock on, never", function()
+-- Rule (FRV-99, FRV-455): Picks' "Where I am" is an input of the plan like your bags: a move keeps the plan, with
+-- Auto-refresh on too (only new AH data plans by itself); the open table shows it and Refresh's tooltip names the move
+H.test("place: a move of Where I am keeps the plan, Auto-refresh on or off; Refresh's tooltip names it", function()
     local state = { bags = 5, bank = 0, api = 0 }
     local FM, env = Load(state)
     env.maps = { [1414] = { name = "Kalimdor", mapType = 2, parentMapID = 947 },
@@ -218,26 +199,27 @@ H.test("place: lock off, Where I am follows a move at once or when the table ope
     FM.PlaceMoved() -- where you are at login
     FM.GetSettings().tablePicksLock = false
     FM.SetPlace("picks", nil, FM.PLACE_HERE)
-    local shown = false
+    local shown, refreshes = false, 0
     FM.TableShown = function() return shown end
+    FM.RefreshTable = function() refreshes = refreshes + 1 end
     local computes = { n = 0 }
     Planned(FM, computes)
+    FM.trade.pickPlace = FM.placeVersion
     env.playerMap = 1457 -- into Darnassus with the table closed
     FM.PlaceMoved()
-    H.eq(computes.n, 0, "nothing computed while nothing shows it")
     FM.EnsureTrade()
-    H.eq(computes.n, 1, "the table opens: planned for where you are now")
-    FM.EnsureTrade()
-    H.eq(computes.n, 1, "no move since: nothing again")
+    H.eq(computes.n, 0, "the table opens: the plan stays")
+    H.eq(FM.trade.pickPlace ~= FM.placeVersion, true, "Refresh's tooltip sees the move")
     shown = true
+    refreshes = 0
     env.playerMap = 1438
     FM.PlaceMoved()
-    H.eq(computes.n, 2, "the table shown: planned again at once")
+    H.same({ computes.n, refreshes }, { 0, 1 }, "the table shown: no new plan, shown again")
     FM.GetSettings().tablePicksLock = true
     env.playerMap = 1457
     FM.PlaceMoved()
     FM.EnsureTrade()
-    H.eq(computes.n, 2, "lock on: the plan keeps its vendors")
+    H.eq(computes.n, 0, "lock on: the plan keeps its vendors")
 end)
 
 H.test("stock: in combat the look waits for the end of the fight, which counts as one change", function()
@@ -261,10 +243,10 @@ H.test("stock: in combat the look waits for the end of the fight, which counts a
     env.FireEvent("PLAYER_REGEN_ENABLED")
     env.FlushTimers()
     H.eq(FM.stockVersion, version + 1, "the fight is one change")
-    H.eq(computes.n, 1, "planned once after it")
+    H.eq(computes.n, 0, "no new plan after it either (FRV-455)")
     env.FireEvent("PLAYER_REGEN_ENABLED")
     env.FlushTimers()
-    H.eq(computes.n, 1, "a fight without a change of your bags plans nothing")
+    H.eq(FM.stockVersion, version + 1, "a fight without a change of your bags counts nothing")
 end)
 
 H.test("stock: a saved bank reading without any item leaves the bank to the client's count", function()

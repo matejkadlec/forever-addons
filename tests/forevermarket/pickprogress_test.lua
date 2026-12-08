@@ -284,6 +284,11 @@ H.test("pick progress: the pass carries the craft picks over into an automatic p
     H.eq(FM.trade.pickAt, first + 1, "one second later")
     table.remove(seen)
     FM.GetSettings().tablePicksLock = false
+    -- (FRV-455: Auto-refresh plans by itself only after new AH data; a pass on the same snapshot keeps the plan)
+    Pass(function() FM.ComputeTrade(false) end)
+    H.eq(#seen, 1, "lock off, the same snapshot: the plan stays")
+    env.clock = env.clock + 60
+    FM.R().last = { t = env.clock, fp = {} }
     Pass(function() FM.ComputeTrade(false) end)
     H.eq(type(seen[2]), "table", "lock off, an automatic plan carries them")
     H.eq(seen[2]["801"].target, 51, "the target")
