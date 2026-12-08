@@ -178,8 +178,10 @@ H.test("guide: the source loads alone, with nothing of the client", function()
     H.eq(#FM.GUIDE.sniper, 5, "the sniper's five lines")
     H.eq(FM.GuideClick("row.sticky").keys, "Alt+click", "a click by its id")
     H.eq(FM.GuideClick("no.such"), nil, "an unknown id")
-    -- the help page's First steps and Words (FRV-449): seven steps, each word once with its sentence
-    H.eq(#FM.GUIDE.steps, 7, "seven steps")
+    -- the help page's First steps and Words (FRV-449): eight steps (the tour's the last, FRV-161), each word once with
+    -- its sentence
+    H.eq(#FM.GUIDE.steps, 8, "eight steps")
+    H.eq(FM.GUIDE.steps[8].text, "/fm tour shows you around.", "the last step names the tour")
     local seen = {}
     for i, entry in ipairs(FM.GUIDE.words) do
         H.eq(type(entry.id) == "string" and not seen[entry.id], true, "word " .. i .. ": an id, once")
@@ -259,11 +261,11 @@ end)
 H.test("guide: every /fm word has its handler and its entry, on and off after the bare entry, help last", function()
     local FM = H.LoadAddon(ADDON, { "core/Core.lua", "core/SlashCommands.lua" })
     H.same(CommandProblems(FM.SLASH_SUBCOMMANDS, FM.GUIDE.commands), {}, "the commands")
-    H.eq(#FM.GUIDE.commands, 28, "28 words, table, config and include among them")
+    H.eq(#FM.GUIDE.commands, 29, "29 words, table, config and include among them (tour since FRV-161)")
     -- a word with a handler and no entry fails, and so does an entry without a handler
     local handlers = Copy(FM.SLASH_SUBCOMMANDS)
-    handlers.tour = { handler = function() end }
-    H.same(CommandProblems(handlers, FM.GUIDE.commands), { "word tour: no entry" }, "a word added without its entry")
+    handlers.frobnicate = { handler = function() end }
+    H.same(CommandProblems(handlers, FM.GUIDE.commands), { "word frobnicate: no entry" }, "a word added without its entry")
     handlers = Copy(FM.SLASH_SUBCOMMANDS)
     handlers.held = nil
     H.same(CommandProblems(handlers, FM.GUIDE.commands), { "word held: an entry, but none in the AddOn" },
@@ -280,7 +282,7 @@ end)
 
 -- The help list before FRV-448 (FM.HELP_LINES, FRV-255), written out: the source keeps every line as it was, help's
 -- with the help page since FRV-449, market's ("the marketplace" for "the market table") and wipe's (it deletes your own
--- logs too) since FRV-427
+-- logs too) since FRV-427, and tour's since FRV-161
 local HELP_BEFORE = {
     { "", "Open or close the marketplace" },
     { "on", "Turn the marketplace and the sniper on" },
@@ -305,11 +307,12 @@ local HELP_BEFORE = {
     { "rescan <on|off>", "Deep scan again every 15 min while the AH is open" },
     { "auctionator <on|off>", "Feed Auctionator from Forever Marketplace" },
     { "options", "Open the settings panel" },
+    { "tour [stop]", "The guided tour (also in the settings)" },
     { "wipe confirm", "Delete all data of this realm and faction: the market data, your own logs, the Profit history, your picks and the sniper's list" },
     { "help", "This list, and the help page" },
 }
 
-H.test("guide: /fm help lists the same 25 lines as before, built from the entries; table and config still work", function()
+H.test("guide: /fm help lists the same 26 lines as before, built from the entries; table and config still work", function()
     local FM, env = H.LoadAddon(ADDON, { "core/Core.lua", "core/SlashCommands.lua" })
     H.same(FM.HELP_LINES, HELP_BEFORE, "the help list")
     local opened, settings = 0, 0
@@ -325,7 +328,7 @@ H.test("guide: /fm help lists the same 25 lines as before, built from the entrie
     local printed = #env.printed
     slash("help")
     H.eq(env.printed[printed + 1]:find("Available commands", 1, true) ~= nil, true, "help: the list")
-    H.eq(#env.printed - printed, 26, "the heading and its 25 lines")
+    H.eq(#env.printed - printed, 27, "the heading and its 26 lines")
     -- an unknown word: the error of addons/AGENTS.md since FRV-427 (the help until then)
     printed = #env.printed
     slash("nosuchword")

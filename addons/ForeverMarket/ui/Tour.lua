@@ -1,0 +1,789 @@
+local _, FM = ...
+
+-- The guided tour on screen (FRV-160, FRV-161; the design: docs/forevermarket-introduction.md, section 4). The steps,
+-- the rules and the saved state are core/Tour.lua; this file draws them:
+--   * the bubble: one frame of its own on Blizzard's GlowBox art (GlowBoxTemplate, GlowBoxArrowTemplate of
+--     Blizzard_HelpPlate: textures only), never Blizzard's HelpTip pool (docs/forever-api-notes.md, Help tips), placed
+--     next to its widget with an arrow and a gold outline around the widget, or at the top center without them
+--   * FM.TourWorld: the world state core/Tour.lua decides from
+--   * the driver: while the tour is active (or a new install's welcome is due) it builds the world 5 times a second,
+--     asks FM.TourView and shows, moves or hides the bubble; it hides at once in combat and while a purchase or a
+--     popup is up
+--   * /fm tour [stop | reset | check | show <step>] and the settings page's Start / Stop the tour
+-- The bubble never takes the mouse wheel or a key: the sniper's wheel catcher (TOOLTIP strata) stays above it, Esc
+-- and the key bindings work as without it. It calls nothing protected: shown and hidden in combat too. The tour only
+-- points: it never opens the sniper window, scans, searches, buys, posts or cancels; the one thing it does by itself
+-- is selecting a tab of the marketplace.
+
+local ipairs = ipairs
+local type = type
+local math_max = math.max
+local math_floor = math.floor
+
+local CMD = FM.SLASH_COMMAND
+local C = FM.COLOR
+
+local W = 300             -- the bubble's width
+local PAD = 16            -- its left and right padding: the text wraps at 268 px
+local TEXT_W = W - 2 * PAD
+local STRATA = "FULLSCREEN_DIALOG" -- above the windows at every priority and the settings, under the wheel catcher
+local TICK = 0.2          -- the driver and the placement, 5 times a second
+local SHOW_DELAY = 0.3    -- a bubble shows once its conditions held this long
+local WELCOME_DELAY = 6   -- a new install's welcome, after the first loading screen of the session
+local LINE_DELAY = 8      -- the chat line of a resumed tour or of the news, after the loading screen
+local COMBAT_BACK = 1     -- the bubble back this long after a fight
+local AGAIN = 10          -- /fm tour typed again within this many seconds starts the tour again
+
+local CLOSED_LINE = "Tour closed. " .. CMD .. " tour starts it again."
+local NEWS_LINE = "New: a guided tour of " .. FM.DISPLAY_NAME .. ". " .. CMD .. " tour starts it."
+
+---------------------------------------------------------------- regions on screen
+
+local function Number(value)
+    return type(value) == "number" and not FM.IsSecret(value)
+end
+
+-- A region's rectangle in UIParent's units { left, right, top, bottom }, nil when it is not visible or has no
+-- rectangle yet (it counts as not on screen)
+function FM.TourRegionRect(region)
+    if type(region) ~= "table" or type(region.IsVisible) ~= "function" or not region:IsVisible() then return nil end
+    local left, right, top, bottom = region:GetLeft(), region:GetRight(), region:GetTop(), region:GetBottom()
+    local scale = region.GetEffectiveScale and region:GetEffectiveScale()
+    local base = UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()
+    if not (Number(left) and Number(right) and Number(top) and Number(bottom) and Number(scale) and Number(base)) then
+        return nil
+    end
+    if base <= 0 then return nil end
+    local k = scale / base
+    return { left = left * k, right = right * k, top = top * k, bottom = bottom * k }
+end
+
+local function ScreenRect()
+    local width, height = UIParent:GetWidth(), UIParent:GetHeight()
+    if not (Number(width) and Number(height)) or width <= 0 or height <= 0 then return nil end
+    return { left = 0, right = width, top = height, bottom = 0 }
+end
+
+---------------------------------------------------------------- the bubble
+
+local Bubble = {}
+FM.TourBubble = Bubble
+
+local f, highlight
+local current -- { view, handlers } of the bubble shown
+
+-- The arrow per side of the bubble (where it sits next to its widget): its rotation as HelpTip's (0 down, 90 left,
+-- 180 up, 270 right), the bubble's corner it is set from and its glow's offset (HelpTip.ArrowGlowOffsets turned)
+local ARROW = {
+    bottom = { degrees = 180, glowX = 0, glowY = 4 },
+    top = { degrees = 0, glowX = 0, glowY = -4 },
+    right = { degrees = 90, glowX = -4, glowY = 0 },
+    left = { degrees = 270, glowX = 4, glowY = 0 },
+}
+
+local GOLD = { 1, 0.82, 0 }
+
+local function Height(fs)
+    local height = fs and fs:GetStringHeight()
+    if not Number(height) or height <= 0 then return 14 end
+    return height
+end
+
+-- The button's width from its text, at least min
+local function FitButton(button, min)
+    local width = button.GetTextWidth and button:GetTextWidth()
+    if not Number(width) then width = 0 end
+    button:SetWidth(math_max(min, math_floor(width + 24)))
+end
+
+local function Click(which)
+    local c = current
+    if not c then return end
+    local handler = c.handlers[which]
+    if handler then handler(c.view) end
+end
+
+local function CreateArrow(parent)
+    local ok, arrow = pcall(CreateFrame, "Frame", nil, parent, "GlowBoxArrowTemplate")
+    if not ok or not arrow then return nil end
+    arrow:EnableMouse(false) -- a click on it reaches what is under it
+    if type(arrow.Arrow) == "table" and type(arrow.Glow) == "table" then
+        -- centered on the frame, the glow on the arrow, as HelpTipTemplateMixin:OnLoad sets them
+        arrow.Arrow:ClearAllPoints()
+        arrow.Arrow:SetPoint("CENTER")
+        arrow.Glow:ClearAllPoints()
+        arrow.Glow:SetPoint("CENTER", arrow.Arrow, "CENTER", 0, -4)
+    end
+    arrow:Hide()
+    return arrow
+end
+
+-- The gold outline around the widget: four 2 px edges 3 px outside it, pulsing slowly; no mouse
+local function CreateHighlight()
+    local h = CreateFrame("Frame", "ForeverMarketTourHighlight", UIParent)
+    h:SetFrameStrata(STRATA)
+    h:SetFrameLevel(10)
+    h:EnableMouse(false)
+    local edges = {
+        { "TOPLEFT", "TOPRIGHT", nil, 2 }, { "BOTTOMLEFT", "BOTTOMRIGHT", nil, 2 },
+        { "TOPLEFT", "BOTTOMLEFT", 2, nil }, { "TOPRIGHT", "BOTTOMRIGHT", 2, nil },
+    }
+    for _, e in ipairs(edges) do
+        local t = h:CreateTexture(nil, "OVERLAY")
+        t:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 1)
+        t:SetPoint(e[1])
+        t:SetPoint(e[2])
+        if e[3] then t:SetWidth(e[3]) end
+        if e[4] then t:SetHeight(e[4]) end
+    end
+    local pulse = h:CreateAnimationGroup()
+    if pulse then
+        pulse:SetLooping("BOUNCE")
+        local fade = pulse:CreateAnimation("Alpha")
+        fade:SetFromAlpha(1)
+        fade:SetToAlpha(0.35)
+        fade:SetDuration(0.9)
+        h.pulse = pulse
+    end
+    h:Hide()
+    return h
+end
+
+local Place -- below
+
+local function CreateBubble()
+    local ok, frame = pcall(CreateFrame, "Frame", "ForeverMarketTour", UIParent, "GlowBoxTemplate")
+    if not ok or not frame then
+        frame = CreateFrame("Frame", "ForeverMarketTour", UIParent, "TooltipBackdropTemplate")
+    end
+    frame:Hide()
+    frame:SetSize(W, 120)
+    frame:SetFrameStrata(STRATA)
+    frame:SetFrameLevel(20)
+    frame:SetClampedToScreen(true) -- the last guard; FM.TourPlace keeps it on screen
+    -- clicks on it do not reach the world; never the wheel or a key (the sniper's wheel, the key bindings)
+    frame:EnableMouse(true)
+
+    frame.top = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    frame.top:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -10)
+    frame.top:SetJustifyH("LEFT")
+    frame.pips = {}
+    frame.title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    frame.title:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -26)
+    frame.title:SetWidth(TEXT_W - 16) -- clear of the close button
+    frame.title:SetJustifyH("LEFT")
+    frame.text = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    frame.text:SetPoint("TOPLEFT", frame.title, "BOTTOMLEFT", 0, -6)
+    frame.text:SetWidth(TEXT_W)
+    frame.text:SetJustifyH("LEFT")
+    frame.text:SetJustifyV("TOP")
+    frame.text:SetWordWrap(true)
+    frame.status = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    frame.status:SetPoint("TOPLEFT", frame.text, "BOTTOMLEFT", 0, -6)
+    frame.status:SetWidth(TEXT_W)
+    frame.status:SetJustifyH("LEFT")
+
+    frame.primary = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+    frame.primary:SetSize(90, 22)
+    frame.primary:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -12, 10)
+    frame.primary:SetScript("OnClick", function()
+        Click(current and current.view.ok and "ok" or "next")
+    end)
+    frame.extra = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+    frame.extra:SetSize(90, 22)
+    frame.extra:SetScript("OnClick", function() Click("extra") end)
+    -- Skip: a text button bottom left
+    frame.skip = CreateFrame("Button", nil, frame)
+    frame.skip:SetSize(44, 22)
+    frame.skip:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", PAD - 4, 10)
+    frame.skip:SetNormalFontObject("GameFontNormalSmall")
+    frame.skip:SetHighlightFontObject("GameFontHighlightSmall")
+    frame.skip:SetText("Skip")
+    frame.skip:SetScript("OnClick", function() Click("skip") end)
+    frame.close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
+    frame.close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 2, 2)
+    frame.close:SetScript("OnClick", function() Click("close") end)
+    frame.close:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Close the tour")
+        GameTooltip:Show()
+    end)
+    frame.close:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+    frame.arrow = CreateArrow(frame)
+    -- fades in over 0.2 s
+    local fade = frame:CreateAnimationGroup()
+    if fade then
+        local alpha = fade:CreateAnimation("Alpha")
+        alpha:SetFromAlpha(0)
+        alpha:SetToAlpha(1)
+        alpha:SetDuration(0.2)
+        frame.fade = fade
+    end
+    -- the widget's window can be dragged: the bubble follows it 5 times a second
+    local wait = 0
+    frame:SetScript("OnUpdate", function(_, elapsed)
+        wait = wait + (elapsed or 0)
+        if wait < TICK then return end
+        wait = 0
+        Place()
+    end)
+    frame:SetScript("OnHide", function()
+        if highlight then highlight:Hide() end
+    end)
+    highlight = CreateHighlight()
+    f = frame
+end
+
+-- One pip per chapter at the top line's right, left of the close button: the current one gold, the ones before it
+-- dim gold, the ones after it grey
+local function FillPips(view)
+    for i = 1, math_max(view.chapters or 0, #f.pips) do
+        local pip = f.pips[i]
+        if i <= (view.chapters or 0) then
+            if not pip then
+                pip = f:CreateTexture(nil, "OVERLAY")
+                pip:SetSize(6, 6)
+                f.pips[i] = pip
+            end
+            pip:ClearAllPoints()
+            pip:SetPoint("TOPRIGHT", f, "TOPRIGHT", -30 - (view.chapters - i) * 10, -13)
+            if i == view.chapterIndex then
+                pip:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 1)
+            elseif i < (view.chapterIndex or 0) then
+                pip:SetColorTexture(0.6, 0.5, 0.1, 1)
+            else
+                pip:SetColorTexture(0.35, 0.35, 0.35, 1)
+            end
+            pip:Show()
+        elseif pip then
+            pip:Hide()
+        end
+    end
+end
+
+-- The view's texts and buttons, and the bubble's height from them
+local function Fill(view)
+    f.top:SetText("Tour \194\183 " .. (view.chapterTitle or ""))
+    FillPips(view)
+    f.title:SetText(view.title or "")
+    f.text:SetText(view.text or "")
+    local height = 26 + Height(f.title) + 6 + Height(f.text)
+    if view.status then
+        local c = view.statusColor or { 0.8, 0.8, 0.8 }
+        f.status:SetText(view.status)
+        f.status:SetTextColor(c[1], c[2], c[3])
+        f.status:Show()
+        height = height + 6 + Height(f.status)
+    else
+        f.status:Hide()
+    end
+    if view.button then
+        f.primary:SetText(view.button)
+        FitButton(f.primary, 90)
+        f.primary:Show()
+    else
+        f.primary:Hide()
+    end
+    if view.extra then
+        f.extra:SetText(view.extra.label or "")
+        FitButton(f.extra, 90)
+        f.extra:ClearAllPoints()
+        if view.button then
+            f.extra:SetPoint("RIGHT", f.primary, "LEFT", -6, 0)
+        else
+            f.extra:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -12, 10)
+        end
+        f.extra:Show()
+    else
+        f.extra:Hide()
+    end
+    f.skip:SetShown(view.skippable and true or false)
+    f.height = math_floor(height + 14 + 22 + 10)
+    f:SetHeight(f.height)
+end
+
+-- The arrow on the edge that faces the widget, at at along it (FM.TourPlace), turned the way HelpTip turns its own
+local function PointArrow(side, at)
+    local arrow = f.arrow
+    if not arrow then return end
+    local spec = ARROW[side]
+    if not spec then
+        arrow:Hide()
+        return
+    end
+    if arrow.rotation ~= spec.degrees and type(arrow.Arrow) == "table" and type(arrow.Glow) == "table"
+        and type(SetClampedTextureRotation) == "function" then
+        SetClampedTextureRotation(arrow.Arrow, spec.degrees)
+        SetClampedTextureRotation(arrow.Glow, spec.degrees)
+        arrow.Glow:ClearAllPoints()
+        arrow.Glow:SetPoint("CENTER", arrow.Arrow, "CENTER", spec.glowX, spec.glowY)
+        arrow.rotation = spec.degrees
+    end
+    arrow:ClearAllPoints()
+    -- its center 5 px outside the edge, as HelpTip.ArrowOffsets
+    if side == "bottom" then
+        arrow:SetPoint("CENTER", f, "TOPLEFT", at, 5)
+    elseif side == "top" then
+        arrow:SetPoint("CENTER", f, "BOTTOMLEFT", at, -5)
+    elseif side == "right" then
+        arrow:SetPoint("CENTER", f, "TOPLEFT", -5, -at)
+    else
+        arrow:SetPoint("CENTER", f, "TOPRIGHT", 5, -at)
+    end
+    arrow:Show()
+end
+
+local function Float()
+    f:ClearAllPoints()
+    f:SetPoint("TOP", UIParent, "TOP", 0, -160)
+    if f.arrow then f.arrow:Hide() end
+    highlight:Hide()
+end
+
+-- The bubble next to its widget (one SetPoint on UIParent), the arrow and the outline; without an anchor at the top
+-- center. A widget that is gone for a moment leaves the bubble where it was
+Place = function()
+    local c = current
+    if not (f and c) then return end
+    local anchor = c.view.anchor
+    if not anchor then
+        Float()
+        return
+    end
+    local target = FM.TourRegionRect(FM.TourRegion(anchor))
+    local screen = ScreenRect()
+    if not (target and screen) then
+        if not f.placed then Float() end
+        return
+    end
+    local side, rect, at = FM.TourPlace(target, { w = W, h = f.height or 120 }, screen, c.view.sides, c.view.align)
+    f:ClearAllPoints()
+    f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", rect.left, rect.top)
+    f.placed = true
+    PointArrow(side, at)
+    highlight:ClearAllPoints()
+    highlight:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", target.left - 5, target.top + 5)
+    highlight:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", target.right + 5, target.bottom - 5)
+    highlight:Show()
+    if highlight.pulse and not highlight.pulse:IsPlaying() then highlight.pulse:Play() end
+end
+
+-- A view shown (FM.TourStepView's fields); handlers: next, skip, close, ok, extra, each called with the view. The same
+-- step at the same anchor again only updates the texts (no new fade)
+function Bubble.Show(view, handlers)
+    if not f then
+        local ok, err = pcall(CreateBubble)
+        if not ok then
+            FM.PrintError("Failed to create the tour's bubble: " .. tostring(err))
+            return
+        end
+    end
+    local same = f:IsShown() and current ~= nil and current.view.step == view.step and current.view.anchor == view.anchor
+    current = { view = view, handlers = handlers or {} }
+    Fill(view)
+    if not same then f.placed = false end
+    Place()
+    if not same then
+        f:Show()
+        if f.fade then f.fade:Play() end
+    end
+end
+
+function Bubble.Hide()
+    current = nil
+    if f then f:Hide() end
+    if highlight then highlight:Hide() end
+end
+
+function Bubble.Shown()
+    return f ~= nil and f:IsShown() and true or false
+end
+
+-- The view shown, nil when none (the tests)
+function Bubble.Current()
+    return current and current.view or nil
+end
+
+---------------------------------------------------------------- the world state
+
+local combatHold = false -- from PLAYER_REGEN_DISABLED until a second after the fight
+
+local function BoundKey(binding)
+    local key = GetBindingKey and GetBindingKey(binding)
+    if type(key) ~= "string" or key == "" then return nil end
+    return (GetBindingText and GetBindingText(key)) or key
+end
+
+-- The picks of the plan shown (FM.trade, trade/Picks.lua), nil without a plan
+local function PlanPicks()
+    local trade = FM.trade
+    if type(trade) ~= "table" or type(trade.picks) ~= "table" then return nil end
+    local n = 0
+    for _, pick in ipairs(trade.picks) do
+        if type(pick) == "table" and not pick.extra then n = n + 1 end
+    end
+    return n
+end
+
+-- A purchase runs or waits, or something asks the player: the sniper's banner holds an offer or buys, a purchase
+-- waits for its confirm, the Upgrades buy window, Blizzard's buy dialog of the Auction House or a popup is up (read
+-- only)
+local function Buying()
+    if FM.SnipeShown and FM.SnipeShown() and FM.SnipeStatus then
+        local ok, _, kind = pcall(FM.SnipeStatus)
+        if ok and (kind == "hit" or kind == "buying") then return true end
+    end
+    if FM.SnipeConfirming and FM.SnipeConfirming() then return true end
+    local buy = _G.ForeverMarketUpgradeBuy
+    if type(buy) == "table" and buy.IsShown and buy:IsShown() then return true end
+    local ah = _G.AuctionHouseFrame
+    local dialog = type(ah) == "table" and ah.BuyDialog
+    if type(dialog) == "table" and dialog.IsShown and dialog:IsShown() then return true end
+    if type(StaticPopup_IsAnyDialogShown) == "function" and StaticPopup_IsAnyDialogShown() then return true end
+    return false
+end
+
+-- The world state of core/Tour.lua from what exists now
+function FM.TourWorld()
+    local w = { anchors = {}, keys = {} }
+    w.ah = FM.ahOpen == true
+    local r = FM.realm
+    w.snapshot = type(r) == "table" and type(r.last) == "table" and type(r.last.t) == "number" or false
+    w.scans = type(r) == "table" and type(r.scans) == "table" and #r.scans or 0 -- the scan log's lines
+    w.table = FM.TableShown and FM.TableShown() or false
+    w.tab = FM.TableTabShown and FM.TableTabShown() or nil
+    w.busy = FM.TableBusyShown and FM.TableBusyShown() or false
+    w.snipe = FM.SnipeShown and FM.SnipeShown() or false
+    w.picks = PlanPicks()
+    w.combat = (InCombatLockdown and InCombatLockdown()) or combatHold
+    w.buying = Buying()
+    w.keys.FOREVERMARKET_TABLE = BoundKey("FOREVERMARKET_TABLE")
+    w.keys.FOREVERMARKET_SNIPE = BoundKey("FOREVERMARKET_SNIPE")
+    for _, id in ipairs(FM.TourAnchorIds()) do
+        if FM.TourRegionRect(FM.TourRegion(id)) then w.anchors[id] = true end
+    end
+    return w
+end
+
+---------------------------------------------------------------- the driver
+
+local driver = CreateFrame("Frame")
+driver:Hide()
+local welcomeDue = false   -- a new install's welcome may show (6 s after the first loading screen)
+local debugShown = false   -- /fm tour show holds the bubble
+local shownKey             -- the step and anchor of the bubble the driver shows
+local pendingKey, pendingSince -- the one whose conditions hold, not yet SHOW_DELAY long
+local tabAsked             -- the step whose tab was selected once
+local lastAsk              -- when /fm tour said what the tour waits for
+
+local function HideBubble()
+    Bubble.Hide()
+    shownKey, pendingKey = nil, nil
+end
+
+local function RunDriver()
+    local tour = FM.Tour()
+    local run = tour ~= nil and (tour.state == "active" or (tour.state == "new" and welcomeDue))
+    if run then
+        driver:Show()
+    else
+        driver:Hide()
+        if not debugShown then HideBubble() end
+    end
+end
+
+-- After a button or a command changed the state: the bubble goes (a /fm tour show bubble too, so the driver shows
+-- bubbles again), the driver follows the state, the settings button its label
+local function Changed()
+    debugShown = false
+    HideBubble()
+    tabAsked = nil
+    RunDriver()
+    if FM.RefreshTourButton then FM.RefreshTourButton() end
+end
+
+local handlers = {}
+function handlers.next()
+    local tour = FM.Tour()
+    if not tour then return end
+    -- the welcome of a new install: Start the tour
+    if tour.state == "new" then FM.TourStart(tour) end
+    welcomeDue = false
+    FM.TourNext(tour, FM.TourWorld())
+    Changed()
+end
+handlers.skip = handlers.next -- FM.TourNext knows a Skip from a Next
+function handlers.ok()
+    FM.TourOk(FM.Tour())
+    Changed()
+end
+function handlers.close()
+    local tour = FM.Tour()
+    if tour then FM.TourStop(tour, "x") end
+    welcomeDue = false
+    Changed()
+    FM.Print(CLOSED_LINE)
+end
+-- the second button runs its action and leaves the step up
+function handlers.extra(view)
+    if view and view.extra and type(view.extra.action) == "function" then view.extra.action() end
+end
+
+-- The bubble of a view once its conditions held SHOW_DELAY long; nothing to show hides it
+local function Present(view)
+    if not (view and view.show) then
+        pendingKey = nil
+        if shownKey then HideBubble() end
+        return
+    end
+    local key = view.step .. "|" .. (view.anchor or "")
+    if shownKey == key and Bubble.Shown() then
+        Bubble.Show(view, handlers) -- the same bubble, its texts again
+        return
+    end
+    if shownKey then HideBubble() end
+    local now = GetTime()
+    if pendingKey ~= key then
+        pendingKey, pendingSince = key, now
+        return
+    end
+    if now - pendingSince < SHOW_DELAY then return end
+    Bubble.Show(view, handlers)
+    shownKey, pendingKey = key, nil
+end
+
+-- One look: the world, the view, the bubble
+local function Tick()
+    if debugShown then return end
+    local tour = FM.Tour()
+    if not tour or not (tour.state == "active" or (tour.state == "new" and welcomeDue)) then
+        RunDriver()
+        return
+    end
+    local w = FM.TourWorld()
+    local view
+    if tour.state == "active" then
+        view = FM.TourView(tour, w)
+        if tour.state ~= "active" then -- passed its last step
+            Changed()
+            return
+        end
+        if view and view.selectTab and tabAsked ~= view.step and FM.OpenTable then
+            tabAsked = view.step
+            FM.OpenTable(view.selectTab)
+        end
+    elseif not (w.combat or w.buying) then
+        local step = FM.TourStep("welcome") or FM.TOUR_STEPS[1]
+        view = step and FM.TourStepView(step, w, false)
+    end
+    Present(view)
+end
+FM.TourTick = Tick -- for the tests
+
+local elapsedTotal = 0
+driver:SetScript("OnUpdate", function(_, elapsed)
+    elapsedTotal = elapsedTotal + (elapsed or 0)
+    if elapsedTotal < TICK then return end
+    elapsedTotal = 0
+    Tick()
+end)
+
+---------------------------------------------------------------- what the tour waits for
+
+-- "it goes on after the fight", "open the marketplace (U) to go on", ... for a chat line; nil when the tour waits for
+-- nothing (its bubble is about to show)
+local function WaitLine(tour)
+    local w = FM.TourWorld()
+    if w.combat then return "it goes on after the fight." end
+    if w.buying then return "it goes on after the purchase." end
+    local view = FM.TourView(tour, w)
+    if tour.state ~= "active" then return nil end
+    local wait = view and FM.TourWaitText(view.waitsFor, w)
+    if wait then return wait .. " to go on." end
+    if view and view.idle then return "it goes on when the marketplace has finished computing." end
+    return nil
+end
+
+---------------------------------------------------------------- login, combat
+
+local entered = false
+FM.On("PLAYER_ENTERING_WORLD", function()
+    if entered then return end
+    entered = true
+    local tour = FM.Tour()
+    if not tour then return end
+    -- an account that already used the AddOn: one chat line, once
+    if tour.news then
+        C_Timer.After(LINE_DELAY, function()
+            local t = FM.Tour()
+            if not (t and t.news) then return end
+            t.news = nil
+            FM.Print(NEWS_LINE)
+        end)
+    end
+    -- a new install: the welcome after the default keys were given, out of combat (the driver waits for that)
+    if tour.state == "new" then
+        C_Timer.After(WELCOME_DELAY, function()
+            welcomeDue = true
+            RunDriver()
+        end)
+    elseif tour.state == "active" then
+        -- a tour in the middle (a /reload, another character): on at the same step, and what it waits for, once
+        RunDriver()
+        C_Timer.After(LINE_DELAY, function()
+            local t = FM.Tour()
+            if not (t and t.state == "active") or Bubble.Shown() then return end
+            local w = FM.TourWorld()
+            local view = FM.TourView(t, w)
+            local wait = view and FM.TourWaitText(view.waitsFor, w)
+            if wait then FM.Print("Tour: " .. wait .. " to go on. " .. CMD .. " tour stop ends it.") end
+        end)
+    end
+end)
+
+-- In combat the bubble goes at once (InCombatLockdown is not true yet at this event) and nothing shows or advances;
+-- back a second after the fight
+local combatToken = 0
+FM.On("PLAYER_REGEN_DISABLED", function()
+    combatHold = true
+    combatToken = combatToken + 1
+    if not debugShown then HideBubble() end
+end)
+FM.On("PLAYER_REGEN_ENABLED", function()
+    combatToken = combatToken + 1
+    local token = combatToken
+    C_Timer.After(COMBAT_BACK, function()
+        if token == combatToken then combatHold = false end
+    end)
+end)
+
+---------------------------------------------------------------- commands and the settings button
+
+-- The tour from its first step (/fm tour, the settings button); after /fm tour reset a fresh record
+local function Begin()
+    local tour = FM.Tour()
+    if not tour then
+        if not FM.db then return end
+        tour = FM.TourInit(FM.db, true)
+    end
+    lastAsk = nil
+    welcomeDue = false
+    FM.TourStart(tour)
+    Changed()
+end
+
+-- /fm tour stop and the settings button: the tour (or a new install's welcome) closed, with its line
+local function Stop(how)
+    local tour = FM.Tour()
+    if not (tour and (tour.state == "active" or tour.state == "new")) then
+        FM.Print("The tour is not running. " .. CMD .. " tour starts it.")
+        return
+    end
+    FM.TourStop(tour, how)
+    welcomeDue = false
+    Changed()
+    FM.Print(CLOSED_LINE)
+end
+
+-- /fm tour show <step>: that step's bubble now, at its anchor when that is on screen, else at the top center; its
+-- buttons just close it (the second one still runs its action)
+local function StepIds()
+    local ids = {}
+    for _, step in ipairs(FM.TOUR_STEPS) do ids[#ids + 1] = step.id end
+    return table.concat(ids, ", ")
+end
+
+local debugHandlers = {}
+local function DebugClose()
+    debugShown = false
+    HideBubble()
+    RunDriver()
+end
+debugHandlers.next, debugHandlers.skip, debugHandlers.close, debugHandlers.ok = DebugClose, DebugClose, DebugClose, DebugClose
+debugHandlers.extra = handlers.extra
+
+local function ShowStep(id)
+    local step = id ~= "" and FM.TourStep(id) or nil
+    if not step then
+        FM.PrintError(string.format("Failed to execute command. Invalid value '%s' for 'tour show' (expected one of: %s)",
+            id, StepIds()))
+        return
+    end
+    local w = FM.TourWorld()
+    HideBubble()
+    debugShown = true
+    Bubble.Show(FM.TourStepView(step, w, step.anchor ~= nil and w.anchors[step.anchor] == true), debugHandlers)
+end
+
+-- /fm tour check: one line per step with its anchor and whether it is on screen now
+local function Check()
+    local w = FM.TourWorld()
+    FM.Print("Tour steps (id, chapter, anchor):")
+    for _, step in ipairs(FM.TOUR_STEPS) do
+        local where
+        if not step.anchor then
+            where = "no anchor"
+        elseif not FM.TourRegistered(step.anchor) then
+            where = step.anchor .. ": not registered"
+        else
+            where = step.anchor .. ": " .. (w.anchors[step.anchor] and "on screen" or "not on screen")
+        end
+        print(string.format("  %s%s %s%s, %s|r", C.ORANGE, step.id, C.YELLOW, step.chapter, where))
+    end
+end
+
+-- /fm tour [stop | reset | check | show <step>]
+function FM.TourCommand(arg)
+    local word, rest = (arg or ""):match("^%s*(%S*)%s*(.-)%s*$")
+    word = (word or ""):lower()
+    if word == "" then
+        -- active with nothing on screen: say what it waits for; the same again within 10 s starts it again
+        local tour = FM.Tour()
+        if tour and tour.state == "active" and not Bubble.Shown() and not (lastAsk and GetTime() - lastAsk <= AGAIN) then
+            local line = WaitLine(tour)
+            if line then
+                lastAsk = GetTime()
+                FM.Print("Tour: " .. line .. " " .. CMD .. " tour again starts it from the beginning, " .. CMD
+                    .. " tour stop ends it.")
+                return
+            end
+        end
+        Begin()
+    elseif word == "stop" then
+        Stop("command")
+    elseif word == "reset" then
+        -- for testing: a new install again at the next /reload (FM.TourInit reads the mark as no saved data)
+        if FM.db then
+            FM.db.tour = nil
+            FM.db.tourReset = true
+        end
+        welcomeDue, debugShown = false, false
+        Changed()
+        FM.Print("Tour reset: after a /reload this account is a new install for the tour, and its welcome shows "
+            .. WELCOME_DELAY .. " seconds after the loading screen.")
+    elseif word == "check" then
+        Check()
+    elseif word == "show" then
+        ShowStep((rest or ""):lower())
+    else
+        FM.PrintError(string.format("Failed to execute command. Invalid value '%s' for 'tour' (expected stop, reset, check or show <step>)",
+            word))
+    end
+end
+
+-- The settings page's button (About tab): its label, and what a click does
+function FM.TourButtonLabel()
+    local tour = FM.Tour()
+    return (tour and tour.state == "active") and "Stop the tour" or "Start the tour"
+end
+
+function FM.TourSettingsClick()
+    local tour = FM.Tour()
+    if tour and tour.state == "active" then Stop("settings") else Begin() end
+end
+
+-- Whether the driver runs (the tests)
+function FM.TourDriverRuns()
+    return driver:IsShown() and true or false
+end

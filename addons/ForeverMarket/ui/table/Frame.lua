@@ -129,6 +129,7 @@ local function CreateTable()
         GameTooltip:Show()
     end, "hover")
     f.help = help
+    FM.TourAnchor("table.help", help) -- the tour's last step points at it (core/Tour.lua)
 
     -- how old the market data is, left of the ?: its age white, yellow from 2 hours, red from 8 (FRV-27,
     -- ui/table/Layout.lua StatusText); on hover why the colors

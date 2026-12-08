@@ -343,7 +343,9 @@ local NEWER_DATA = "Failed to check the saved data: it was saved by a newer vers
 
 -- Create or load the saved variables root and fill in missing settings
 function FM.InitializeSavedData()
-    if type(ForeverMarketDB) ~= "table" then
+    -- whether the account had saved data before this load: the tour offers itself to a new install only (FRV-159)
+    local existed = type(ForeverMarketDB) == "table"
+    if not existed then
         ForeverMarketDB = {}
     end
     local db = ForeverMarketDB
@@ -441,6 +443,8 @@ function FM.InitializeSavedData()
             r.watch = nil
         end
     end
+    -- the tour's state at the root of the saved data (core/Tour.lua, FRV-159): made once, mended where broken
+    if FM.TourInit then FM.TourInit(db, existed) end
     FM.db = db
 end
 

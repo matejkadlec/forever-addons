@@ -1511,6 +1511,11 @@ function FM.ToggleSnipe()
     end
 end
 
+-- Whether the sniper window is shown (the tour, ui/Tour.lua)
+function FM.SnipeShown()
+    return frame ~= nil and frame:IsShown() and true or false
+end
+
 -- The sniper turned off (FRV-253): its window closes as if by hand (it does not come back with the AH), sniping stops
 function FM.HideSnipe()
     reopenWithAH = false

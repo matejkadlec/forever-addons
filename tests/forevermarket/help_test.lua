@@ -73,31 +73,32 @@ H.test("help: First steps marks a step done from the saved data, none on a fresh
         for i, line in ipairs(FM.HelpLines("steps")) do marks[i] = line.mark == nil and "-" or tostring(line.mark) end
         return table.concat(marks, " ")
     end
-    H.eq(#FM.HelpLines("steps"), 7, "seven steps")
+    H.eq(#FM.HelpLines("steps"), 8, "eight steps (the tour's the last, FRV-161)")
     -- a fresh install: the three steps with a mark are not done yet, the others have none
-    H.eq(Marks(), "false false - - false - -", "a fresh install")
+    H.eq(Marks(), "false false - - false - - -", "a fresh install")
     -- recipes read, then a snapshot, then a plan with a pick (the plan shown now)
     FM.RecipesMissing = function() return nil end
-    H.eq(Marks(), "true false - - false - -", "recipes read")
+    H.eq(Marks(), "true false - - false - - -", "recipes read")
     r.last = { t = 12345 }
-    H.eq(Marks(), "true true - - false - -", "a snapshot")
+    H.eq(Marks(), "true true - - false - - -", "a snapshot")
     FM.trade = { picks = { { key = "1", extra = true } } }
-    H.eq(Marks(), "true true - - false - -", "a pick outside the plan is no plan")
+    H.eq(Marks(), "true true - - false - - -", "a pick outside the plan is no plan")
     FM.trade = { picks = { { key = "1", extra = true }, { key = "2" } } }
-    H.eq(Marks(), "true true - - true - -", "a plan with a pick")
+    H.eq(Marks(), "true true - - true - - -", "a plan with a pick")
     -- after a /reload: the plan log tells (its 10th field "x..." for a pick outside the plan)
     FM.trade = nil
     r.plans = { "t1,Me,123,craft,5,100,50,80,1,x,,ppg" }
-    H.eq(Marks(), "true true - - false - -", "the log holds only a pick outside the plan")
+    H.eq(Marks(), "true true - - false - - -", "the log holds only a pick outside the plan")
     r.plans[2] = "t1,Me,456,craft,5,100,50,80,2,,,ppg"
-    H.eq(Marks(), "true true - - true - -", "the log holds a pick of a plan")
+    H.eq(Marks(), "true true - - true - - -", "the log holds a pick of a plan")
     r.plans = { "t1,Me,789,flip,5,100,50,80,1,e,under,ppg" }
-    H.eq(Marks(), "true true - - true - -", "a pick whose amount you set is in the plan")
+    H.eq(Marks(), "true true - - true - - -", "a pick whose amount you set is in the plan")
     -- step 3: the key as it is bound now, else the command
     H.eq(FM.HelpLines("steps")[3].text, "Type /fm: the marketplace. Items works at once.", "no key bound")
     keys.FOREVERMARKET_TABLE = "U"
     H.eq(FM.HelpLines("steps")[3].text, "Press U: the marketplace. Items works at once.", "U bound")
     H.eq(FM.HelpLines("steps")[3].term, "3.", "numbered")
+    H.eq(FM.HelpLines("steps")[8].text, "/fm tour shows you around.", "the last step names the tour")
 end)
 
 H.test("help: Tabs lists the groups and every tab in the strip's order with what it needs, then the lists of Items", function()
@@ -166,7 +167,7 @@ H.test("help: Sniper, Commands by level, Words with their sentences", function()
         H.eq(at ~= nil and at >= last, true, line.term .. ": ordered by level")
         last = at or last
     end
-    H.eq(count, 25, "every command, no alias")
+    H.eq(count, 26, "every command, no alias")
     H.eq(Terms(commands)[1], "/fm", "the bare command first")
 
     local words = FM.HelpLines("words")
@@ -208,7 +209,7 @@ H.test("help: the window opens and closes from the ?, the sniper's ?, /fm help a
     local printed = #senv.printed
     senv.SlashCmdList.FOREVERMARKET("help")
     H.eq(toggled, 1, "/fm help opens it")
-    H.eq(#senv.printed - printed, 26, "and prints its list")
+    H.eq(#senv.printed - printed, 27, "and prints its list")
 end)
 
 H.test("help: ui/Help.lua names no tab, click or command of its own", function()

@@ -236,6 +236,7 @@ GUIDE.commands = {
     { word = "auctionator", args = "<on|off>", text = "Feed Auctionator from Forever Marketplace", level = "more" },
     { word = "options", text = "Open the settings panel", level = "first" },
     { word = "config", alias = "options" },
+    { word = "tour", args = "[stop]", text = "The guided tour (also in the settings)", level = "first" },
     { word = "wipe", args = "confirm", text = "Delete all data of this realm and faction: the market data, your own logs, the Profit history, your picks and the sniper's list", level = "more" },
     { word = "help", text = "This list, and the help page", level = "first" },
 }
@@ -273,6 +274,7 @@ GUIDE.steps = {
         mark = "plan" },
     { text = "Flip fills after about a day of prices, its Vendor flips from the fourth day." },
     { text = "Before you use the sniper, read its section: the mouse wheel buys." },
+    { text = "/fm tour shows you around." },
 }
 
 ---------------------------------------------------------------- words

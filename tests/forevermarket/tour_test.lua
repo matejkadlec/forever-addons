@@ -1,0 +1,521 @@
+-- ForeverMarket's guided tour: core/Tour.lua (FRV-159: the step table, its rules, the placement, the anchor registry
+-- and the saved state) and ui/Tour.lua (FRV-160: the bubble, the world state; FRV-161: the driver, the welcome, the
+-- news line, combat and purchases, the done step).
+-- Rules:
+--   * every step and variant: a unique id, a known chapter, known predicates and needs, a title of at most 40
+--     characters and a text of at most 400 after its placeholders, every placeholder resolved, none of the words
+--     "Claude", "Anthropic" or a stand-alone "AI"
+--   * every anchor a step names is registered by exactly one FM.TourAnchor("<id>" line of the Lua files the .toc lists
+--   * the rules of FM.TourView, FM.TourNext, FM.TourOk, FM.TourStart and FM.TourStop on a step list of this test's own
+--   * FM.TourInit: a new install "new", an account with saved data "closed" with news, a broken record mended, a second
+--     run changes nothing
+--   * FM.TourPlace: each side and alignment, the next side where one does not fit, the push back at a screen edge, the
+--     arrow into the widget
+--   * ui/Tour.lua under the stubs: the bubble shows and hides; a new install's welcome after the loading screen, Start
+--     the tour, Done; the close button's line; the news line once; nothing in combat or while buying; a resumed tour's
+--     line; the done step floating, then at the ?, with "Open help"
+-- What the bubble looks like and where it sits on the live screen is the in-game test's job.
+
+local H = require("harness")
+
+local ADDON = "addons/ForeverMarket"
+
+-- The marketplace's files too, so a {tab:<id>} and {groups} resolve as in the game
+local TABLE_FILES = { "core/Core.lua", "core/Tour.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua",
+    "scan/Snapshot.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua",
+    "trade/Picks.lua", "trade/Upgrades.lua", "ui/Layers.lua", "ui/Upgrades.lua", "ui/Chart.lua", H.MARKET_TABLE,
+    "ui/Filters.lua", "core/SlashCommands.lua" }
+
+local function Core()
+    local FM, env = H.LoadAddon(ADDON, { "core/Core.lua", "core/Tour.lua" })
+    return FM, env
+end
+
+-- With the bubble and the driver: saved = ForeverMarketDB before the load (nil: a new install); setup(FM) runs before
+-- the saved data is read
+local function WithUI(saved, setup)
+    local FM, env = H.LoadAddon(ADDON, { "core/Core.lua", "core/Tour.lua", "core/SlashCommands.lua", "ui/Tour.lua" })
+    if setup then setup(FM) end
+    env.ForeverMarketDB = saved
+    FM.InitializeSavedData()
+    FM.RegisterSlashCommands()
+    return FM, env
+end
+
+local function Copy(t)
+    if type(t) ~= "table" then return t end
+    local out = {}
+    for k, v in pairs(t) do out[k] = Copy(v) end
+    return out
+end
+
+local function Has(list, text)
+    for _, line in ipairs(list) do
+        if line:find(text, 1, true) then return true end
+    end
+    return false
+end
+
+---------------------------------------------------------------- the step table
+
+H.test("tour: every step and variant has a known chapter, predicates and needs, short texts and resolved placeholders", function()
+    local FM = H.LoadAddon(ADDON, TABLE_FILES)
+    FM.InitializeSavedData()
+    local chapters = {}
+    for _, chapter in ipairs(FM.TOUR_CHAPTERS) do chapters[chapter.id] = true end
+    H.eq(#FM.TOUR_CHAPTERS, 6, "six chapters")
+    H.eq(#FM.TOUR_STEPS >= 2, true, "the welcome and the done step at least")
+    H.eq(FM.TOUR_STEPS[1].id, "welcome", "the welcome first")
+    H.eq(FM.TOUR_STEPS[#FM.TOUR_STEPS].id, "done", "the done step last")
+    local w = { keys = {} }
+    local function Text(what, text, max)
+        local out, missing = FM.TourText(text, w)
+        H.same(missing, {}, what .. ": every placeholder resolves")
+        H.eq(#out <= max, true, what .. ": at most " .. max .. " characters")
+        for _, word in ipairs({ "Claude", "Anthropic" }) do
+            H.eq(out:find(word, 1, true), nil, what .. ": no " .. word)
+        end
+        H.eq(out:find("%f[%w]AI%f[%W]"), nil, what .. ": no stand-alone AI")
+    end
+    local ids = {}
+    for _, step in ipairs(FM.TOUR_STEPS) do
+        local id = step.id
+        H.eq(type(id) == "string" and not ids[id], true, tostring(id) .. ": an id, once")
+        ids[id] = true
+        H.eq(chapters[step.chapter], true, id .. ": a known chapter")
+        H.eq(step.advance == "next" or FM.TOUR_WHEN[step.advance] ~= nil, true, id .. ": a known advance")
+        for _, need in ipairs(step.needs or {}) do
+            local tab = need:match("^tab:(.+)$")
+            H.eq(FM.TOUR_NEEDS[need] or (tab ~= nil and FM.GUIDE.tabs[tab] ~= nil) or false, true, id .. ": need " .. need)
+        end
+        H.eq(step.missing == nil or step.missing == "skip" or step.missing == "float", true, id .. ": missing")
+        Text(id .. " title", step.title, 40)
+        Text(id .. " text", step.text, 400)
+        for i, variant in ipairs(step.variants or {}) do
+            H.eq(FM.TOUR_WHEN[variant.when] ~= nil, true, id .. " variant " .. i .. ": a known predicate")
+            if variant.title then Text(id .. " variant " .. i .. " title", variant.title, 40) end
+            if variant.text then Text(id .. " variant " .. i .. " text", variant.text, 400) end
+        end
+    end
+end)
+
+H.test("tour: every anchor a step names is registered once in the files of the .toc", function()
+    local FM = Core()
+    local source = {}
+    for line in io.lines(ADDON .. "/ForeverMarket.toc") do
+        local file = line:match("^([%w_\\]+%.lua)%s*$")
+        if file then
+            local handle = assert(io.open(ADDON .. "/" .. file:gsub("\\", "/"), "r"))
+            source[#source + 1] = handle:read("*a")
+            handle:close()
+        end
+    end
+    source = table.concat(source, "\n")
+    H.eq(source:find("ui\\Tour.lua", 1, true), nil, "(the source, not the .toc)")
+    for _, step in ipairs(FM.TOUR_STEPS) do
+        if step.anchor then
+            local needle = 'FM.TourAnchor("' .. step.anchor .. '"'
+            local count, at = 0, 1
+            while true do
+                local found = source:find(needle, at, true)
+                if not found then break end
+                count, at = count + 1, found + 1
+            end
+            H.eq(count, 1, step.id .. ": its anchor " .. step.anchor .. " registered once")
+        end
+    end
+end)
+
+H.test("tour: placeholders read the help source: a bound key or its command, a click, a tab, the groups", function()
+    local FM = H.LoadAddon(ADDON, TABLE_FILES)
+    FM.InitializeSavedData()
+    local w = { keys = { FOREVERMARKET_TABLE = "U" } }
+    H.eq((FM.TourText("Press {key:FOREVERMARKET_TABLE}.", w)), "Press U.", "a bound key")
+    H.eq((FM.TourText("Press {key:FOREVERMARKET_SNIPE}.", w)), "Press /fm snipe.", "unbound: its command")
+    H.eq((FM.TourText("Press {key:FOREVERMARKET_TABLE}.", {})), "Press /fm.", "the bare command")
+    H.eq((FM.TourText("{click:row.sticky} a row", w)), "Alt+click a row", "a click's keys")
+    H.eq((FM.TourText("{tab:picks}", w)), FM.TableUI.TAB_BY_ID.picks.label, "a tab's label")
+    local groups = FM.TourText("{groups}", w)
+    local lines = 0
+    for _ in groups:gmatch("[^\n]+") do lines = lines + 1 end
+    H.eq(lines, 4, "four group lines")
+    H.eq(groups:find("^Market: what to do with your gold now") ~= nil, true, "each after its group's name")
+    local out, missing = FM.TourText("{key:NO_SUCH} {click:no.such} {tab:nosuch} {what:ever}", w)
+    H.same(missing, { "{key:NO_SUCH}", "{click:no.such}", "{tab:nosuch}", "{what:ever}" }, "unknown ones are reported")
+    H.eq(out, "{key:NO_SUCH} {click:no.such} {tab:nosuch} {what:ever}", "and left as they are")
+    H.eq(FM.TourWaitText("table", w), "open the marketplace (U)", "what the tour waits for, the key as bound")
+    H.eq(FM.TourWaitText("snipe", w), "open the sniper (/fm snipe)", "the sniper without a key")
+    H.eq(FM.TourWaitText("ah", w), "open the Auction House", "the Auction House")
+end)
+
+---------------------------------------------------------------- the rules
+
+-- The test's own steps: a welcome, the Auction House (passed with a snapshot), one that waits for its scan with OK,
+-- opening the marketplace, a tab at an anchor, a step that floats with a variant, the sniper, the end
+local function Steps(FM)
+    FM.TOUR_STEPS = {
+        { id = "a", chapter = "start", advance = "next", title = "A", text = "Press {key:FOREVERMARKET_TABLE}." },
+        { id = "b", chapter = "ah", needs = { "ah" }, advance = "next", title = "B", text = "At the AH." },
+        { id = "b2", chapter = "ah", needs = { "ah" }, ok = true, advance = "snapshot", title = "B2", text = "Wait." },
+        { id = "c", chapter = "table", advance = "table", title = "C", text = "Open it." },
+        { id = "d", chapter = "table", needs = { "tab:picks" }, anchor = "x.one", advance = "next", title = "D", text = "D." },
+        { id = "e", chapter = "picks", needs = { "table", "idle" }, anchor = "x.two", missing = "float", advance = "next",
+            variants = { { when = "noPicks", title = "E0", text = "No picks." } }, title = "E", text = "Picks." },
+        { id = "f", chapter = "sniper", needs = { "snipe" }, anchor = "x.three", advance = "next", title = "F", text = "F." },
+        { id = "g", chapter = "finish", advance = "next", button = "Done", title = "G", text = "G." },
+    }
+end
+
+H.test("tour: nothing shows while the tour is not active, in combat or while buying, and nothing advances then", function()
+    local FM = Core()
+    Steps(FM)
+    for _, state in ipairs({ "new", "closed", "done" }) do
+        H.eq(FM.TourView({ state = state, step = "a", seen = {}, ack = {} }, {}), nil, state)
+    end
+    local tour = {}
+    FM.TourStart(tour)
+    H.same({ tour.state, tour.step }, { "active", "a" }, "started at the first step")
+    H.eq(FM.TourView(tour, { combat = true }), nil, "in combat")
+    H.eq(FM.TourView(tour, { buying = true, table = true }), nil, "while buying")
+    tour.step = "c"
+    H.eq(FM.TourView(tour, { combat = true, table = true }), nil, "c's advance holds in combat")
+    H.eq(tour.step, "c", "but nothing advanced")
+end)
+
+H.test("tour: start, Next to the end; the key as bound; the chapter's index; a reload goes on at the same step", function()
+    local FM = Core()
+    Steps(FM)
+    local tour = { seen = { old = true }, ack = { old = true }, how = "x" }
+    FM.TourStart(tour)
+    H.same({ tour.seen, tour.ack, tour.how }, { {}, {}, nil }, "seen and ack emptied")
+    local view = FM.TourView(tour, { keys = { FOREVERMARKET_TABLE = "U" } })
+    H.same({ view.step, view.text, view.button, view.skippable, view.chapterIndex, view.chapters, view.chapterTitle },
+        { "a", "Press U.", "Next", false, 1, 6, "Welcome" }, "the first step")
+    H.eq(view.anchor, nil, "no anchor")
+    H.eq(FM.TourView(tour, {}).text, "Press /fm.", "no key bound: the command")
+    FM.TourNext(tour, {})
+    H.same({ tour.step, tour.seen.a }, { "b", true }, "Next: seen, the next one")
+    -- a /reload: the same table again goes on where it was
+    local saved = Copy(tour)
+    local w = { ah = true }
+    H.eq(FM.TourView(saved, w).step, "b", "after a reload")
+    tour.step = "g"
+    view = FM.TourView(tour, {})
+    H.same({ view.button, view.chapterIndex }, { "Done", 6 }, "the last step's own button")
+    FM.TourNext(tour, {})
+    H.eq(tour.state, "done", "Next on the last step ends the tour")
+    H.eq(FM.TourView(tour, {}), nil, "nothing after it")
+end)
+
+H.test("tour: needs not met wait for their window; the AH need is passed with a snapshot; OK hides a waiting step", function()
+    local FM = Core()
+    Steps(FM)
+    local tour = {}
+    FM.TourStart(tour)
+    tour.step = "b"
+    local view = FM.TourView(tour, {})
+    H.same({ view.step, view.waitsFor, view.show }, { "b", "ah", nil }, "the AH closed: nothing shows, it waits")
+    view = FM.TourView(tour, { ah = true })
+    H.same({ view.step, view.show }, { "b", true }, "the AH open: b shows")
+    FM.TourNext(tour, { ah = true })
+    view = FM.TourView(tour, { ah = true })
+    H.same({ view.step, view.button, view.ok, view.skippable }, { "b2", "OK", true, false }, "b2 with OK, no Skip")
+    FM.TourOk(tour)
+    view = FM.TourView(tour, { ah = true })
+    H.same({ view.step, view.acked, view.show }, { "b2", true, nil }, "OK: it hides and keeps waiting")
+    view = FM.TourView(tour, { ah = true, snapshot = true })
+    H.same({ view.step, tour.seen.b2 }, { "c", true }, "its advance holds: passed, c shows")
+    H.same({ view.skippable, view.button }, { true, nil }, "c ends by itself: Skip and no button")
+    -- a new tour on an account with a snapshot: the AH chapter has done its job
+    FM.TourStart(tour)
+    tour.step = "b"
+    view = FM.TourView(tour, { snapshot = true })
+    H.same({ view.step, tour.seen.b, tour.seen.b2 }, { "c", "skipped", true }, "the AH need passed with a snapshot")
+end)
+
+H.test("tour: a step passed when its advance holds; a tab selected; idle waits; anchors skipped or floated; variants", function()
+    local FM = Core()
+    Steps(FM)
+    local tour = {}
+    FM.TourStart(tour)
+    tour.step = "c"
+    local view = FM.TourView(tour, { table = true, tab = "latest" })
+    H.same({ view.step, view.selectTab, tour.seen.c }, { "d", "picks", true }, "c passed, d selects its tab")
+    view = FM.TourView(tour, { table = true, tab = "picks", anchors = { ["x.one"] = true } })
+    H.same({ view.step, view.anchor, view.show }, { "d", "x.one", true }, "d at its anchor")
+    view = FM.TourView(tour, { table = true, tab = "picks", anchors = {}, busy = true })
+    H.same({ view.step, view.idle, tour.seen.d }, { "e", true, "skipped" }, "d's anchor gone: skipped; e waits for idle")
+    view = FM.TourView(tour, { table = true, anchors = {} })
+    H.same({ view.step, view.anchor, view.title, view.text }, { "e", nil, "E0", "No picks." }, "e floats, no picks")
+    view = FM.TourView(tour, { table = true, anchors = { ["x.two"] = true }, picks = 3 })
+    H.same({ view.anchor, view.title, view.text }, { "x.two", "E", "Picks." }, "at its anchor, with picks")
+    -- a tab need without the marketplace waits for the marketplace: the tour never opens it
+    tour.step = "d"
+    view = FM.TourView(tour, { tab = "picks" })
+    H.same({ view.step, view.waitsFor, view.selectTab }, { "d", "table", nil }, "no window: it waits")
+end)
+
+H.test("tour: Skip on a step that waits for a window passes the steps that need it; Stop keeps how", function()
+    local FM = Core()
+    Steps(FM)
+    local tour = {}
+    FM.TourStart(tour)
+    tour.step = "c"
+    FM.TourNext(tour, {})
+    H.same({ tour.step, tour.seen.c, tour.seen.d, tour.seen.e }, { "f", "skipped", "skipped", "skipped" },
+        "Skip on opening the marketplace: its steps are passed too")
+    H.eq(FM.TourView(tour, {}).waitsFor, "snipe", "f waits for the sniper")
+    FM.TourStop(tour, "command")
+    H.same({ tour.state, tour.how }, { "closed", "command" }, "stopped")
+    H.eq(FM.TourView(tour, { snipe = true }), nil, "nothing shows")
+end)
+
+---------------------------------------------------------------- the saved state
+
+H.test("tour: a new install gets new, an account with saved data closed with news; a second run changes nothing", function()
+    local FM, env = Core()
+    env.ForeverMarketDB = nil
+    FM.InitializeSavedData()
+    H.same(env.ForeverMarketDB.tour, { v = 1, state = "new", seen = {}, ack = {} }, "a new install")
+    local before = Copy(env.ForeverMarketDB.tour)
+    FM.InitializeSavedData()
+    H.same(env.ForeverMarketDB.tour, before, "a second load changes nothing")
+
+    FM, env = Core()
+    env.ForeverMarketDB = { settings = {} }
+    FM.InitializeSavedData()
+    H.same(env.ForeverMarketDB.tour, { v = 1, state = "closed", seen = {}, ack = {}, news = true }, "saved data before")
+    before = Copy(env.ForeverMarketDB.tour)
+    FM.InitializeSavedData()
+    H.same(env.ForeverMarketDB.tour, before, "a second load changes nothing")
+end)
+
+H.test("tour: a broken record is mended; the reset mark reads as a new install; newer saved data is left alone", function()
+    local FM = Core()
+    local db = { tour = "broken" }
+    H.same(FM.TourInit(db, true), { v = 1, state = "closed", seen = {}, ack = {} }, "not a table")
+    db = { tour = { state = "weird", seen = 3, news = "yes" } }
+    H.same(FM.TourInit(db, true), { v = 1, state = "closed", seen = {}, ack = {} }, "an unknown state, broken fields")
+    db = { tour = { v = 1, state = "active", step = "gone", seen = {}, ack = {} } }
+    H.eq(FM.TourInit(db, true).step, "welcome", "a step that no longer exists: the first one")
+    db = { tour = { v = 1, state = "closed", step = "gone", seen = {}, ack = {} } }
+    H.eq(FM.TourInit(db, true).step, nil, "not active: no step")
+    db = { tourReset = true }
+    H.same(FM.TourInit(db, true), { v = 1, state = "new", seen = {}, ack = {} }, "after /fm tour reset")
+    H.eq(db.tourReset, nil, "the mark is read once")
+    FM.dataNewer = true
+    db = { tour = { v = 2, state = "future", seen = {}, ack = {} } }
+    H.same(FM.TourInit(db, true), { v = 2, state = "future", seen = {}, ack = {} }, "newer saved data: as it is")
+end)
+
+---------------------------------------------------------------- placement
+
+local SCREEN = { left = 0, right = 1000, top = 800, bottom = 0 }
+local SIZE = { w = 300, h = 120 }
+local TARGET = { left = 400, right = 500, top = 500, bottom = 470 }
+
+H.test("tour: placement on each side and alignment, the arrow at the widget", function()
+    local FM = Core()
+    local side, rect, at = FM.TourPlace(TARGET, SIZE, SCREEN, { "bottom" }, "center")
+    H.same({ side, rect, at }, { "bottom", { left = 300, right = 600, top = 450, bottom = 330 }, 150 }, "below, centered")
+    side, rect, at = FM.TourPlace(TARGET, SIZE, SCREEN, { "top" }, "center")
+    H.same({ side, rect, at }, { "top", { left = 300, right = 600, top = 640, bottom = 520 }, 150 }, "above")
+    side, rect, at = FM.TourPlace(TARGET, SIZE, SCREEN, { "right" }, "center")
+    H.same({ side, rect, at }, { "right", { left = 520, right = 820, top = 545, bottom = 425 }, 60 }, "right of it")
+    side, rect, at = FM.TourPlace(TARGET, SIZE, SCREEN, { "left" }, "center")
+    H.same({ side, rect, at }, { "left", { left = 80, right = 380, top = 545, bottom = 425 }, 60 }, "left of it")
+    side, rect, at = FM.TourPlace(TARGET, SIZE, SCREEN, { "bottom" }, "start")
+    H.same({ rect.left, at }, { 400, 50 }, "start: the left ends together")
+    side, rect, at = FM.TourPlace(TARGET, SIZE, SCREEN, { "bottom" }, "end")
+    H.same({ rect.right, at }, { 500, 250 }, "end: the right ends together")
+    side, rect, at = FM.TourPlace(TARGET, SIZE, SCREEN, { "right" }, "start")
+    H.same({ rect.top, at }, { 500, 30 }, "start on a side: the tops together, the arrow off the corner and on the widget")
+    side = FM.TourPlace(TARGET, SIZE, SCREEN, nil, nil)
+    H.eq(side, "bottom", "no sides: below first")
+end)
+
+H.test("tour: placement takes the next side where one does not fit and slides along a screen edge", function()
+    local FM = Core()
+    -- near the bottom: below does not fit, above does
+    local side, rect = FM.TourPlace({ left = 400, right = 500, top = 100, bottom = 70 }, SIZE, SCREEN, { "bottom", "top" })
+    H.same({ side, rect.bottom }, { "top", 120 }, "the next side")
+    -- near the right edge: still below, slid left, the arrow into the widget
+    local at
+    side, rect, at = FM.TourPlace({ left = 950, right = 990, top = 500, bottom = 470 }, SIZE, SCREEN, { "bottom" })
+    H.same({ side, rect.left, rect.right, at }, { "bottom", 700, 1000, 270 }, "slid to the screen's edge")
+    H.eq(rect.left + at >= 950 and rect.left + at <= 990, true, "the arrow points into the widget")
+    -- a small widget at the left edge: the arrow leaves the corner's margin to stay on it
+    side, rect, at = FM.TourPlace({ left = 0, right = 24, top = 500, bottom = 470 }, SIZE, SCREEN, { "bottom" })
+    H.same({ rect.left, at }, { 0, 14 }, "the arrow on the widget, off the corner")
+    -- on a side near the top: slid down
+    side, rect, at = FM.TourPlace({ left = 400, right = 500, top = 790, bottom = 760 }, SIZE, SCREEN, { "right" })
+    H.same({ side, rect.top, at }, { "right", 800, 30 }, "slid down, the arrow at the widget")
+    -- nothing fits: the first side, pushed back inside the screen
+    local small = { left = 0, right = 300, top = 200, bottom = 0 }
+    side, rect, at = FM.TourPlace({ left = 100, right = 200, top = 150, bottom = 50 }, SIZE, small, { "bottom", "top" })
+    H.same({ side, rect, at }, { "bottom", { left = 0, right = 300, top = 120, bottom = 0 }, 150 }, "pushed back")
+end)
+
+---------------------------------------------------------------- the anchor registry
+
+H.test("tour: anchors are registered as regions or functions; a failing function is no region", function()
+    local FM = Core()
+    local region = {}
+    FM.TourAnchor("x.frame", region)
+    FM.TourAnchor("x.fn", function() return region end)
+    FM.TourAnchor("x.bad", function() error("gone") end)
+    H.eq(FM.TourRegion("x.frame"), region, "a region")
+    H.eq(FM.TourRegion("x.fn"), region, "a function's region")
+    H.eq(FM.TourRegion("x.bad"), nil, "a failing function")
+    H.eq(FM.TourRegion("x.none"), nil, "not registered")
+    H.same({ FM.TourRegistered("x.fn"), FM.TourRegistered("x.none") }, { true, false }, "registered")
+    H.same(FM.TourAnchorIds(), { "x.bad", "x.fn", "x.frame" }, "every id, sorted")
+end)
+
+---------------------------------------------------------------- the bubble and the driver
+
+-- One look of the driver after the bubble's delay: two ticks 0.3 s apart
+local function Settle(FM, env)
+    FM.TourTick()
+    env.clock = env.clock + 0.3
+    FM.TourTick()
+end
+
+H.test("tour: ui/Tour.lua loads under the stubs; the bubble shows a view and hides", function()
+    local FM, env = WithUI({ settings = {} })
+    H.eq(FM.TourBubble.Shown(), false, "nothing at first")
+    local view = FM.TourStepView(FM.TourStep("welcome"), FM.TourWorld(), false)
+    FM.TourBubble.Show(view, {})
+    local f = env.ForeverMarketTour
+    H.same({ FM.TourBubble.Shown(), f.title.text, f.primary.text, f:GetFrameStrata() },
+        { true, "Welcome to Forever Marketplace", "Start the tour", "FULLSCREEN_DIALOG" }, "the welcome")
+    H.eq(f.top.text, "Tour \194\183 Welcome", "the top line names the chapter")
+    H.same({ f.skip:IsShown(), f.extra:IsShown() }, { false, false }, "no Skip, no second button")
+    FM.TourBubble.Hide()
+    H.same({ FM.TourBubble.Shown(), FM.TourBubble.Current() }, { false, nil }, "hidden")
+    -- the world from the client: nothing open, no snapshot, the stubs' frames have no rectangle
+    local w = FM.TourWorld()
+    H.same({ w.ah, w.snapshot, w.table, w.snipe, w.combat, w.buying }, { false, false, false, false, false, false },
+        "the world state")
+end)
+
+H.test("tour: a new install's welcome after the loading screen, Start the tour, the done step, Done", function()
+    local FM, env = WithUI(nil)
+    H.eq(FM.Tour().state, "new", "a new install")
+    env.FireEvent("PLAYER_ENTERING_WORLD")
+    H.eq(FM.TourDriverRuns(), false, "not at once")
+    env.FlushTimers()
+    H.eq(FM.TourDriverRuns(), true, "after its delay the driver runs")
+    FM.TourTick()
+    H.eq(FM.TourBubble.Shown(), false, "the bubble waits 0.3 s")
+    env.clock = env.clock + 0.3
+    FM.TourTick()
+    local f = env.ForeverMarketTour
+    H.same({ FM.TourBubble.Shown(), f.title.text }, { true, "Welcome to Forever Marketplace" }, "the welcome")
+    local printed = #env.printed
+    f.primary.scripts.OnClick(f.primary)
+    H.same({ FM.Tour().state, FM.Tour().step, FM.TourBubble.Shown() }, { "active", "done", false }, "Start the tour")
+    Settle(FM, env)
+    H.same({ f.title.text, f.primary.text, f.extra.text, FM.TourBubble.Current().anchor },
+        { "That's the tour", "Done", "Open help", nil }, "the done step floats without the marketplace")
+    local opened = 0
+    FM.HelpOpen = function() opened = opened + 1 end
+    f.extra.scripts.OnClick(f.extra)
+    H.same({ opened, FM.TourBubble.Shown(), FM.Tour().state }, { 1, true, "active" }, "Open help: the step stays up")
+    f.primary.scripts.OnClick(f.primary)
+    H.same({ FM.Tour().state, FM.TourBubble.Shown(), FM.TourDriverRuns() }, { "done", false, false }, "Done ends it")
+    H.eq(#env.printed, printed, "without a line")
+end)
+
+H.test("tour: the done step points at the ? while the marketplace shows it", function()
+    local FM = WithUI({ settings = {} })
+    local tour = FM.Tour()
+    FM.TourStart(tour)
+    tour.step = "done"
+    local view = FM.TourView(tour, { anchors = {} })
+    H.same({ view.step, view.anchor }, { "done", nil }, "floating")
+    view = FM.TourView(tour, { anchors = { ["table.help"] = true } })
+    H.same({ view.anchor, view.sides, view.align, view.extra.label }, { "table.help", { "bottom", "left" }, "end", "Open help" },
+        "below the ?, with Open help")
+    local opened = 0
+    FM.HelpOpen = function() opened = opened + 1 end
+    view.extra.action()
+    H.eq(opened, 1, "Open help opens the help page")
+end)
+
+H.test("tour: the welcome's close button closes it for good with one line; the welcome waits for a fight's end", function()
+    local FM, env = WithUI(nil)
+    env.FireEvent("PLAYER_ENTERING_WORLD")
+    env.FlushTimers()
+    env.FireEvent("PLAYER_REGEN_DISABLED")
+    Settle(FM, env)
+    H.eq(FM.TourBubble.Shown(), false, "no welcome during a fight")
+    env.FireEvent("PLAYER_REGEN_ENABLED")
+    env.FlushTimers()
+    Settle(FM, env)
+    H.eq(FM.TourBubble.Shown(), true, "after it")
+    local f = env.ForeverMarketTour
+    f.close.scripts.OnClick(f.close)
+    H.same({ FM.Tour().state, FM.Tour().how, FM.TourBubble.Shown() }, { "closed", "x", false }, "closed")
+    H.eq(env.printed[#env.printed]:find("Tour closed. /fm tour starts it again.", 1, true) ~= nil, true, "its line")
+    H.eq(FM.TourDriverRuns(), false, "the driver stops")
+end)
+
+H.test("tour: an account with saved data gets the news line once and no bubble", function()
+    local FM, env = WithUI({ settings = {} })
+    env.FireEvent("PLAYER_ENTERING_WORLD")
+    env.FlushTimers()
+    H.eq(Has(env.printed, "New: a guided tour of Forever Marketplace. /fm tour starts it."), true, "the line")
+    H.same({ FM.Tour().news, FM.Tour().state, FM.TourDriverRuns() }, { nil, "closed", false }, "once, no bubble")
+    local printed = #env.printed
+    env.FireEvent("PLAYER_ENTERING_WORLD")
+    env.FlushTimers()
+    H.eq(#env.printed, printed, "not again")
+end)
+
+H.test("tour: combat hides the bubble at once and brings it back after the fight; a purchase or a popup hides it", function()
+    local FM, env = WithUI({ settings = {} })
+    FM.TourCommand("")
+    Settle(FM, env)
+    H.eq(FM.TourBubble.Shown(), true, "the tour's first bubble")
+    env.FireEvent("PLAYER_REGEN_DISABLED")
+    H.eq(FM.TourBubble.Shown(), false, "hidden at once")
+    Settle(FM, env)
+    H.eq(FM.TourBubble.Shown(), false, "nothing in the fight")
+    env.FireEvent("PLAYER_REGEN_ENABLED")
+    Settle(FM, env)
+    H.eq(FM.TourBubble.Shown(), false, "not before a second after it")
+    env.FlushTimers()
+    Settle(FM, env)
+    H.eq(FM.TourBubble.Shown(), true, "back")
+    -- the sniper holds an offer, a purchase waits for its confirm, a popup is up
+    FM.SnipeShown = function() return true end
+    FM.SnipeStatus = function() return "Scroll or click Buy", "hit" end
+    FM.TourTick()
+    H.eq(FM.TourBubble.Shown(), false, "the sniper's offer")
+    FM.SnipeStatus = function() return "Sniping", "sniping" end
+    Settle(FM, env)
+    H.eq(FM.TourBubble.Shown(), true, "back after it")
+    FM.SnipeConfirming = function() return true end
+    FM.TourTick()
+    H.eq(FM.TourBubble.Shown(), false, "a purchase waits for its confirm")
+    FM.SnipeConfirming = nil
+    env.StaticPopup_IsAnyDialogShown = function() return true end
+    FM.TourTick()
+    H.eq(FM.TourBubble.Shown(), false, "a popup")
+    env.StaticPopup_IsAnyDialogShown = nil
+    local buy = env.CreateFrame("Frame", "ForeverMarketUpgradeBuy")
+    buy:Show()
+    FM.TourTick()
+    H.eq(FM.TourBubble.Shown(), false, "the Upgrades buy window")
+end)
+
+H.test("tour: a tour in the middle says once what it waits for after the loading screen", function()
+    -- d needs a tab of the marketplace: without the marketplace it waits for it
+    local FM, env = WithUI({ settings = {}, tour = { v = 1, state = "active", step = "d", seen = {}, ack = {} } }, Steps)
+    H.eq(FM.Tour().step, "d", "the saved step")
+    env.FireEvent("PLAYER_ENTERING_WORLD")
+    H.eq(FM.TourDriverRuns(), true, "the driver runs at once")
+    env.FlushTimers()
+    H.eq(Has(env.printed, "Tour: open the marketplace (/fm) to go on. /fm tour stop ends it."), true, "the line")
+end)
