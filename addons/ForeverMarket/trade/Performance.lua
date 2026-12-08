@@ -436,6 +436,9 @@ local function Build(r, char, mode, now)
     local series = { mode = mode, all = all, periods = {}, heldSince = earliest, golds = golds }
     local intake = Intake(r, char, cover)
     local nameKeys, buys, posts, invoices = intake.nameKeys, intake.buys, intake.posts, intake.invoices
+    -- any AH purchase, post or AH mail logged of the character (or of any): without one the tab says what it will show
+    -- in the graph's place (FRV-425)
+    series.activity = buys[1] ~= nil or next(posts) ~= nil or invoices[1] ~= nil
     -- what your units cost and what the logs say you held (trade/Basis.lua; without the file, after a /reload that
     -- did not load it yet, nothing is held)
     local book = FM.BasisBook and FM.BasisBook(r, char, intake) or { cost = {}, HeldAt = function() return 0 end }
@@ -719,9 +722,10 @@ function FM.PerfPercentText(pct)
 end
 
 -- { mode, all, periods = { { from, to, value, change, pct, flow, heldDelta, gold, sold, bought, expired, losses,
--- lossTotal } }, change, since, heldSince, heldNow, goldNow, updating, char, live, heldT }: value = the AH result since
--- the first dot's start. who = "*" (or "all") all your characters together, a character's key (or "char": the
--- logged-in one) that character alone; default FM.PerfWho. The last period ends now, with a live reading when the
+-- lossTotal } }, change, since, heldSince, heldNow, goldNow, updating, char, live, heldT, activity }: value = the AH
+-- result since the first dot's start; activity = any AH purchase, post or AH mail in the logs it counts (FRV-425).
+-- who = "*" (or "all") all your characters together, a character's key (or "char": the logged-in one) that character
+-- alone; default FM.PerfWho. The last period ends now, with a live reading when the
 -- logged-in character is part of it (live); another character's ends with its last saved reading (heldT = when it
 -- was taken) and its gold as last recorded (FRV-231).
 -- updating (FRV-216) = numbers are on their way: a post's deposit waits for its item's data (trade/Cost.lua). Until

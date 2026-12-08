@@ -380,6 +380,24 @@ H.test("profit: this character alone counts only its own money and readings", fu
     H.eq(sold, 7, "both sales in the lists")
 end)
 
+-- FRV-425: a series whose logs hold no AH purchase, post or AH mail of the character shown (or of any) is marked, so
+-- the tab says what it will show in the graph's place; from the first of them on it draws the graph
+H.test("profit: without any AH purchase, post or sale logged the series says so, for all characters and for each", function()
+    local FM, _, _, r = Session(nil, "Ada", "G-A", NOW)
+    H.eq(FM.PerfSeries("day", NOW, "all").activity, false, "a new install: nothing logged")
+    H.eq(FM.PerfSeries("day", NOW, "char").activity, false, "nor for her")
+    r.posts[#r.posts + 1] = table.concat({ FM.Stamp(NOW - 3600), "Ada", tostring(CLOTH), B(5), B(100), "3", "c" }, ",")
+    H.eq(FM.PerfSeries("day", NOW, "all").activity, true, "a post")
+    H.eq(FM.PerfSeries("day", NOW, "char").activity, true, "hers")
+    H.eq(FM.PerfSeries("day", NOW, "Bee").activity, false, "another character without any")
+    SaleMail(FM, r, "Bee", CLOTH_NAME, 1, 100, 0, 5, NOW - 1800, NOW - 1200)
+    H.eq(FM.PerfSeries("day", NOW, "Bee").activity, true, "a sale of his")
+    r.posts, r.invoices = {}, {}
+    Buy(r, NOW - 600, CLOTH, 2, 200, "Ada")
+    H.eq(FM.PerfSeries("day", NOW, "all").activity, true, "a purchase")
+    H.eq(FM.PerfSeries("day", NOW, "Bee").activity, false, "not his")
+end)
+
 -- Rule (FRV-75): every won auction counts as a purchase; before 1.31 the second of two of the same item within 12
 -- hours was taken for the first one's logged purchase and left out
 H.test("profit: two won auctions of the same item within 12 hours are two purchases", function()

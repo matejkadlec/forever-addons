@@ -252,17 +252,84 @@ local function ShownRange(tab, total)
     return total > 0 and 1 or 0, math_min(total, visible), total
 end
 
+-- The Auction House tabs the strip shows only while the AH is open (Sell, Auctions; those Settings > Tabs leaves
+-- checked), named once in the text before the first snapshot (FRV-415); nil when both are unchecked
+local function AHTabsNote()
+    local names = {}
+    for _, id in ipairs({ "sell", "auctions" }) do
+        local tab = TAB_BY_ID[id]
+        if tab and (not FM.TableTabChecked or FM.TableTabChecked(id)) then names[#names + 1] = tab.label end
+    end
+    if not names[1] then return nil end
+    return table.concat(names, " and ") .. (names[2] and " show" or " shows") .. " only while the Auction House is open."
+end
+
+local SCAN_TAKES = "It takes a few seconds: keep the Auction House open until it is saved."
+
+-- Before the first snapshot (FRV-415): the marketplace needs one deep scan of the Auction House, and how it comes. Away
+-- from the AH: by itself when you open it ("Deep scan when the AH opens", on by default; never "click" then), else
+-- "FM: scan" or /fm scan there, after the server's 15 minutes when they still run (a scan stopped by closing the AH,
+-- FM.DeepScanNextIn), and which tabs show only at the AH. At the AH: the scan's state or why it waits, in
+-- FM.DeepScanRefusal's words. short: the footer's one line
+local function FirstScanText(short)
+    local s = FM.GetSettings()
+    local auto = s.autoDeepScan and true or false
+    local rescan = auto and s.rescanWhileOpen and true or false
+    local nextIn = FM.DeepScanNextIn and FM.DeepScanNextIn()
+    local head = FM.DISPLAY_NAME .. " needs one deep scan of the Auction House first."
+    if FM.ahOpen then
+        local refusal, kind
+        if FM.DeepScanRefusal then refusal, kind = FM.DeepScanRefusal() end
+        if kind == "queued" or kind == "running" then
+            if short then return "Deep scan running: keep the Auction House open until it is saved." end
+            return head .. " " .. refusal .. " Keep the Auction House open until it is saved."
+        end
+        if kind == "window" then
+            -- the rescan starts it when the 15 minutes are over while the AH stays open (scan/DeepScan.lua)
+            if short then
+                return "No deep scan yet: the next one in " .. (nextIn or "a moment")
+                    .. (rescan and ", it starts by itself then." or ", then click \"FM: scan\".")
+            end
+            return head .. " " .. refusal .. (rescan and " It starts by itself then while the Auction House stays open."
+                or " Then click \"FM: scan\" or type /fm scan.")
+        end
+        if refusal then
+            if short then return "No deep scan yet: " .. refusal end
+            return head .. " " .. refusal
+        end
+        if short then return "No deep scan yet: click \"FM: scan\" or type /fm scan." end
+        return head .. " Click \"FM: scan\" or type /fm scan. " .. SCAN_TAKES
+    end
+    local text
+    if nextIn then
+        if short then return "No deep scan yet: the server allows the next one in " .. nextIn .. "." end
+        text = head .. " The server allows the next one in " .. nextIn .. (auto
+            and ", then it starts by itself when you open the Auction House."
+            or "; then click \"FM: scan\" at the Auction House or type /fm scan there.")
+    elseif auto then
+        if short then return "No deep scan yet: it starts by itself when you open the Auction House." end
+        text = head .. " It starts by itself when you open the Auction House"
+            .. (rescan and " and again every 15 minutes while it stays open." or ".")
+    else
+        if short then return "No deep scan yet: at the Auction House, click \"FM: scan\" or type /fm scan." end
+        text = head .. " At the Auction House, click \"FM: scan\" or type /fm scan."
+    end
+    text = text .. " " .. SCAN_TAKES
+    local note = AHTabsNote()
+    return note and (text .. " " .. note) or text
+end
+FM.TableFirstScanText = FirstScanText -- for the tests
+
 -- The line at the bottom (FRV-27: state only, never cut short): the rows shown, what is hidden (outliers, the tab's
 -- filters), Farm's level and kills/h, and last the hint how tooltips show (FRV-155, FRV-186: "hold Shift over ... for
 -- their tips", only with the setting on). What each tab is and how its numbers are worked out is its tab button's
--- tooltip (ui/table/Tabs.lua TabTip). tab: the tab shown unless another is given (the tests)
+-- tooltip (ui/table/Tabs.lua TabTip). Before the first snapshot: the first-scan text in short (FRV-415). tab: the tab
+-- shown unless another is given (the tests)
 local function FooterText(total, tab)
     tab = tab or CurrentTab()
     local hint = TipsOnHover() and "" or ShiftHint(tab)
     local trade = FM.trade
-    if trade and trade.empty then
-        return "No deep scan yet: open the Auction House and click \"FM: scan\"."
-    end
+    if trade and trade.empty then return FirstScanText(true) end
     local first, last, count = ShownRange(tab, total)
     local text = string_format("%d-%d of %d", first, last, count)
     if (view.outliers or 0) > 0 then
@@ -336,3 +403,4 @@ end
 T.ColumnX, T.ListShift, T.FlipStaleText, T.ShownCount = ColumnX, ListShift, FlipStaleText, ShownCount
 T.VisibleRows, T.LayoutColumns, T.StatusText, T.FooterText = VisibleRows, LayoutColumns, StatusText, FooterText
 T.LayoutRow = LayoutRow
+T.FirstScanText = FirstScanText
