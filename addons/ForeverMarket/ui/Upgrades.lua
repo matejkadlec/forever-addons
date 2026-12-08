@@ -963,106 +963,18 @@ function FM.UpgradesFooterNote()
     return "  ·  scored with Pawn's scale " .. scale
 end
 
----------------------------------------------------------------- the scoring overlay (FRV-293)
--- While Pawn scores the gear, the list (its header and rows; not the filter row above it, whose changes start the
--- scoring of the new slice as before) is dimmed, the rows found so far under it, and a progress bar sits on it:
--- centered, its middle at a third of the list's height (twice as much room under it as above), 40% of the list's
--- width, a blue fill in a dark, rounded border (the tooltip's edge), "Scoring gear with Pawn... 2,447 / 23,405" just
--- above it. A scoring that ends within OVERLAY_DELAY shows nothing (a few rows after an equipment change). The overlay
--- takes the clicks meant for the dimmed rows; the title bar's "computing..." and the footer stay as they are
-local OVERLAY_DELAY = 0.5 -- seconds of scoring before the overlay shows
-local OVERLAY_TICK = 0.25 -- the bar follows the scoring this often while the tab shows
-local BAR_SHARE = 0.4     -- the bar's width, of the list's
-local BAR_HEIGHT = 14     -- the fill's height; the border adds 4 px around it
-local BAR_BACKDROP = {
-    bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-    tile = true, tileEdge = true, tileSize = 16, edgeSize = 12,
-    insets = { left = 3, right = 3, top = 3, bottom = 3 },
-}
+---------------------------------------------------------------- the scoring's progress (FRV-293, FRV-406)
+-- While Pawn scores the gear, the list is dimmed under a progress bar: the loader every tab shares since FRV-406
+-- (ui/table/Busy.lua), with this text; a scoring that ends within its delay shows nothing
 
 -- The text of the progress: the rows done and all rows, with thousands separators
 function FM.UpgradesProgressText(done, total)
     return string_format("Scoring gear with Pawn... %s / %s", FM.FormatCount(done), FM.FormatCount(total))
 end
 
--- Whether the overlay is due now: a scoring has run for OVERLAY_DELAY at least (now: GetTime() by default)
+-- Whether the loader is due now: a scoring has run long enough (now: GetTime() by default)
 function FM.UpgradesOverlayDue(now)
-    local since = FM.UpgradesBusySince and FM.UpgradesBusySince()
-    if type(since) ~= "number" then return false end
-    return (now or GetTime()) - since >= OVERLAY_DELAY
-end
-
--- The overlay shown while it is wanted (the Upgrades tab shows) and due, its bar and text at the progress; else hidden
-local function UpdateOverlay(o)
-    if o.wanted and FM.UpgradesOverlayDue() then
-        local done, total = FM.UpgradesProgress()
-        o.bar:SetMinMaxValues(0, math_max(total, 1))
-        o.bar:SetValue(math_min(done, total))
-        o.text:SetText(FM.UpgradesProgressText(done, total))
-        o:Show()
-    else
-        o:Hide()
-    end
-end
-
-local function CreateOverlay(f)
-    local o = CreateFrame("Frame", nil, f)
-    o:SetFrameLevel(f:GetFrameLevel() + 20) -- above the header and the rows
-    o:EnableMouse(true)
-    local dim = o:CreateTexture(nil, "BACKGROUND")
-    dim:SetAllPoints()
-    dim:SetColorTexture(0, 0, 0, 0.6)
-    local edge = CreateFrame("Frame", nil, o, "BackdropTemplate")
-    edge:SetHeight(BAR_HEIGHT + 8)
-    if edge.SetBackdrop then
-        edge:SetBackdrop(BAR_BACKDROP)
-        edge:SetBackdropColor(0, 0, 0, 0.9)
-        edge:SetBackdropBorderColor(0.25, 0.25, 0.25)
-    end
-    local bar = CreateFrame("StatusBar", nil, edge)
-    bar:SetPoint("TOPLEFT", edge, "TOPLEFT", 4, -4)
-    bar:SetPoint("BOTTOMRIGHT", edge, "BOTTOMRIGHT", -4, 4)
-    bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
-    bar:SetStatusBarColor(0.2, 0.45, 1)
-    local text = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    text:SetPoint("BOTTOM", edge, "TOP", 0, 4)
-    o.edge, o.bar, o.text = edge, bar, text
-    -- the driver: shown while the tab shows (the overlay itself stays hidden until it is due), it looks every
-    -- OVERLAY_TICK; a child of the window, so it rests while the window is closed
-    local driver = CreateFrame("Frame", nil, f)
-    local wait = 0
-    driver:SetScript("OnUpdate", function(_, elapsed)
-        wait = wait - (tonumber(elapsed) or 0)
-        if wait > 0 then return end
-        wait = OVERLAY_TICK
-        UpdateOverlay(o)
-    end)
-    o.driver = driver
-    o:Hide()
-    return o
-end
-
--- From Render: the overlay wanted on the Upgrades tab (on) over its list, whose edges in the window are left, top (the
--- header's top), right and bottom (the last row's bottom); not wanted on every other tab
-function FM.UpgradesShowOverlay(f, on, left, top, right, bottom)
-    local o = f.upgradesOverlay
-    if not o then
-        if not on then return end
-        o = CreateOverlay(f)
-        f.upgradesOverlay = o
-    end
-    o.wanted = on and true or false
-    if o.wanted then
-        o:ClearAllPoints()
-        o:SetPoint("TOPLEFT", f, "TOPLEFT", left, top)
-        o:SetPoint("BOTTOMRIGHT", f, "TOPLEFT", right, bottom)
-        o.edge:ClearAllPoints()
-        o.edge:SetWidth(math_floor((right - left) * BAR_SHARE))
-        o.edge:SetPoint("CENTER", o, "TOP", 0, -math_floor((top - bottom) / 3))
-    end
-    o.driver:SetShown(o.wanted)
-    UpdateOverlay(o)
+    return FM.TableBusyLate and FM.TableBusyLate(FM.UpgradesBusySince and FM.UpgradesBusySince(), now) or false
 end
 
 ---------------------------------------------------------------- filter widgets (right of the search box)

@@ -9,7 +9,8 @@ local _, FM = ...
 -- Favorites or Ignored instead, FRV-328). Settings > Tabs hides any tab (FRV-330).
 -- Split by responsibility into ui/table/*.lua (FRV-338; one ui/Table.lua until 1.96.3), loaded in the .toc's order:
 -- Base (this file: constants, colors, shared state, formatting), Columns, Tabs, Rows, Tooltips, Actions, FilterRow,
--- Layout, PicksRow, List (the rows: Blizzard's scroll list, FRV-27), Render, Frame. The files share their top-level locals as fields of FM.TableUI (T): each file
+-- Layout, PicksRow, List (the rows: Blizzard's scroll list, FRV-27), Busy (the loader over a table that computes,
+-- FRV-406), Render, Frame. The files share their top-level locals as fields of FM.TableUI (T): each file
 -- takes what it needs from the files before it at its top and hands on what the files after it use at its end;
 -- the window (T.frame) and the rows shown (T.rowsCache) change, so they are read as T fields where they are used.
 -- Numbers come from trade/Calc.lua and refresh by themselves after every deep scan.

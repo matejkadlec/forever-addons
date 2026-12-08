@@ -11,16 +11,17 @@ local tonumber = tonumber
 local next = next
 local string_format = string.format
 
-local W, ROW_H, ROWS, TOP, FILTER_Y, LINE_Y, SUMMARY_Y = T.W, T.ROW_H, T.ROWS, T.TOP, T.FILTER_Y, T.LINE_Y, T.SUMMARY_Y
+local W, FILTER_Y, LINE_Y, SUMMARY_Y = T.W, T.FILTER_Y, T.LINE_Y, T.SUMMARY_Y
 local H, GREY, view, Name = T.H, T.GREY, T.view, T.Name
 local TAB_STRIP, TAB_BY_ID = T.TAB_STRIP, T.TAB_BY_ID
 local Settings, CurrentTab, BuildRows, SortBy = T.Settings, T.CurrentTab, T.BuildRows, T.SortBy
 local RowLines, RowId = T.RowLines, T.RowId
 local LayoutFilters = T.LayoutFilters
-local ListShift, FlipStaleText = T.ListShift, T.FlipStaleText
+local FlipStaleText = T.FlipStaleText
 local LayoutColumns, StatusText, FooterText = T.LayoutColumns, T.StatusText, T.FooterText
 local PickSummary = T.PickSummary
 local ListUpdate, ListShow, ListForget, ListShowKey = T.ListUpdate, T.ListShow, T.ListForget, T.ListShowKey
+local ShowBusy, BusyDue = T.ShowBusy, T.BusyDue
 
 -- Where the Profit graph sits: from under the filter row to above the footer
 local GRAPH_GEO = { x = 14, y = FILTER_Y - 30, w = W - 28, h = H + FILTER_Y - 30 - 34, filterY = FILTER_Y }
@@ -36,7 +37,7 @@ local function RenderGraph(tab)
         w:Hide()
     end
     if FM.UpgradesShowFilters then FM.UpgradesShowFilters(T.frame, false) end
-    if FM.UpgradesShowOverlay then FM.UpgradesShowOverlay(T.frame, false) end -- the scoring overlay (FRV-293)
+    ShowBusy(T.frame, nil) -- no loader over the graph (FRV-406)
     if FM.DatabaseShowFilters then FM.DatabaseShowFilters(T.frame, false) end
     if FM.SellShowBar then FM.SellShowBar(T.frame, false) end
     if FM.AuctionsShowBar then FM.AuctionsShowBar(T.frame, false) end
@@ -68,7 +69,8 @@ end
 
 -- Why a tab shows no rows (FRV-27), one place for every tab, the lists of Items too; nil while it has rows and before
 -- the first deep scan (the footer says that). In this order: Picks with every kind excluded (FRV-209); Upgrades' own
--- reason (Pawn, its scale, no gear data, its scoring); "Computing..." while a pass runs; the own words of a Gear view,
+-- reason (Pawn, its scale, no gear data, its scoring); "Computing..." while a pass runs (nothing once the loader over the
+-- list says it, FRV-406); the own words of a Gear view,
 -- Sell, Auctions and Items' list of every item; an empty Watchlist, Favorites or Ignored list (how to add the first);
 -- a search that matched nothing; filters that hid every row, named (BuildRows: view.dropped); no recipe known on Craft
 -- and Learn (ForeverArtisan's data missing, or no profession window opened on this character); Farm without Questie;
@@ -83,6 +85,7 @@ local function EmptyText(tab, total)
     -- Upgrades says why its list is empty also before the first deep scan and while Pawn scores (no Pawn, no scale, ...)
     if tab.upgrades and not tab.gearView and FM.UpgradesEmptyText then return FM.UpgradesEmptyText() end
     if (trade and trade.busy) or (FM.TradeBusy and FM.TradeBusy()) or (tab.farm and FM.FarmBusy and FM.FarmBusy()) then
+        if BusyDue(tab) then return nil end
         return "Computing..."
     end
     if tab.gearView and FM.GearViewEmptyText then return FM.GearViewEmptyText(tab.gearOf) end -- FRV-207
@@ -236,12 +239,6 @@ Render = function()
     if tab.picks and T.frame.formula.GenerateMenu then T.frame.formula:GenerateMenu() end -- the formula's name
     -- Upgrades: Level, Rarities, Slots, Spec, Upgrade, BiS, Set and Owned (ui/Upgrades.lua), only on that tab
     if FM.UpgradesShowFilters then FM.UpgradesShowFilters(T.frame, (tab.upgrades and not tab.gearView) and true or false) end
-    -- the list dimmed with a progress bar while Pawn scores (FRV-293): over the header and the rows, from the header's
-    -- top to the last row's bottom
-    if FM.UpgradesShowOverlay then
-        FM.UpgradesShowOverlay(T.frame, (tab.upgrades and not tab.gearView) and true or false, 14, TOP + 24 - ListShift(tab),
-            W - 14, TOP - ROWS * ROW_H)
-    end
     -- Database: its Level boxes right of Rarities (FRV-77, ui/Database.lua)
     if FM.DatabaseShowFilters then FM.DatabaseShowFilters(T.frame, tab.database and true or false) end
     -- Sell: the post bar under its list (FRV-50, ui/Sell.lua)
@@ -268,6 +265,9 @@ Render = function()
     local empty = EmptyText(tab, total)
     T.frame.empty:SetText(empty and (GREY .. empty .. "|r") or "")
     T.frame.empty:SetShown(empty ~= nil)
+    -- the list dimmed under a progress bar while its numbers are computed (FRV-406, ui/table/Busy.lua; Upgrades' Pawn
+    -- scoring since FRV-293)
+    ShowBusy(T.frame, tab)
 end
 
 function FM.RefreshTable()

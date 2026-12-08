@@ -106,7 +106,11 @@ local function Pass(npcs, drops, opts)
     FM.Buyers = function(item) return { perDay = buyers[item.id] } end
     -- scan/Snapshot.lua's slicing, run at once
     FM.RunSliced = function(list, _, fn, onDone)
-        for i, entry in ipairs(list) do fn(entry, i) end
+        for i, entry in ipairs(list) do
+            fn(entry, i)
+            if opts.progress then opts.progress[#opts.progress + 1] = FM.FarmProgress() end -- the loader's (FRV-406)
+            if opts.during then opts.during(FM, env) end
+        end
         if onDone then onDone() end
     end
     FM.SkinningSkill = function() return opts.skill or 300 end
@@ -114,7 +118,7 @@ local function Pass(npcs, drops, opts)
     env.FlushTimers()
     local byName = {}
     for _, row in ipairs(FM.farm.rows or {}) do byName[row.mobName] = row end
-    return byName, FM
+    return byName, FM, env
 end
 
 local function Npc(name, friendlyToFaction, spawns, extra)
@@ -152,6 +156,38 @@ H.test("farm pass: hostile mobs of the world are listed, friendly, dungeon and u
     local horde = Pass(npcs, drops, { faction = "Horde" })
     H.eq(horde["Horde Guard"], nil, "for a Horde character the Horde's NPC is friendly")
     H.eq(horde["Alliance Guard"] ~= nil, true, "and the Alliance's hostile")
+end)
+
+H.test("farm pass: its progress for the loader runs to 1 over its two halves, none once it is done (FRV-406)", function()
+    local world = { [139] = { { 40, 50 } } }
+    local npcs = { [11] = Npc("Scarlet Medic", nil, world), [12] = Npc("Horde Guard", "H", world) }
+    local progress = {}
+    local _, FM = Pass(npcs, { [18401] = { [11] = 4, [12] = 4 }, [18402] = { [11] = 4 } }, { progress = progress })
+    H.same({ progress[1], progress[2] }, { 0.25, 0.5 }, "two items: the first half")
+    for i = 3, #progress do H.eq(progress[i] > progress[i - 1], true, "the mobs: the second half, growing " .. i) end
+    H.eq(progress[#progress], 1, "to 1 at the last mob")
+    H.eq(FM.FarmProgress(), nil, "done: none")
+end)
+
+H.test("farm pass: one more pass after a filter change keeps the loader's start, a pass of a later frame starts anew (FRV-406)", function()
+    local world = { [139] = { { 40, 50 } } }
+    local starts, first = {}, nil
+    local _, FM, env = Pass({ [11] = Npc("Scarlet Medic", nil, world) }, { [18401] = { [11] = 4 } }, { during = function(FM, env)
+        local _, since = FM.FarmProgress()
+        starts[#starts + 1] = since
+        if not first then
+            first = since
+            env.clock = env.clock + 0.5 -- the pass runs on
+            FM.ComputeFarm() -- a filter changed while it runs: one more pass when it ends
+        end
+    end })
+    H.eq(#starts > 2, true, "the second pass ran")
+    for i, since in ipairs(starts) do H.eq(since, first, "the second pass keeps the first one's start " .. i) end
+    starts = {}
+    env.clock = env.clock + 5
+    FM.ComputeFarm()
+    env.FlushTimers()
+    H.eq(starts[1], env.clock, "a pass of a later frame: its own start")
 end)
 
 H.test("farm pass: a mob with no spawn point is listed once you killed it, a dungeon mob never", function()

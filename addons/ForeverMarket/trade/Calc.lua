@@ -1610,11 +1610,46 @@ local function Safe(fn)
     end
 end
 
+-- How far the pass that runs is (FRV-406: the loader over the tables, ui/table/Busy.lua): the steps of its Chain, the
+-- one it is in and the share of that one done (Sliced: its entries; the plan: its places, FM.ComputePicks's
+-- ctx.onStep); since = GetTime() at its start, ended = GetTime() at the end of the pass before
+local pass = { since = 0, step = 0, steps = 1, part = 0, ended = nil }
+
+-- A pass starts. One that follows the pass before in the same frame (queued, or a plan made again right after) keeps
+-- that one's start, so the loader stays up without a gap
+local function PassStart()
+    local now = GetTime and GetTime() or 0
+    if pass.ended ~= now then pass.since = now end
+    pass.step, pass.steps, pass.part, pass.ended = 0, 1, 0, nil
+end
+
+-- The pass ended: the table draws its new numbers
+local function PassEnd()
+    pass.ended = GetTime and GetTime() or 0
+end
+
+-- The share of the step done, from the plan's places (FM.ComputePicks: ctx.onStep)
+local function PassPart(share)
+    if type(share) == "number" then pass.part = math_max(0, math_min(1, share)) end
+end
+
+-- FM.RunSliced inside the pass: how far it is goes into the step's share
+local function Sliced(list, perFrame, fn, onDone)
+    local total = #list
+    pass.part = 0
+    FM.RunSliced(list, perFrame, function(entry, i)
+        pass.part = i / total
+        return fn(entry, i)
+    end, onDone)
+end
+
 -- Run steps one after another, each step(done) on its own frame
 local function Chain(steps, onDone)
     local i = 0
+    pass.steps = #steps
     local function run()
         i = i + 1
+        pass.step, pass.part = i, 0
         if i > #steps then
             if onDone then onDone() end
             return
@@ -1650,7 +1685,7 @@ local function Backfill(sources, latestMinutes, nowMinutes, done)
     end
     if #stamps == 0 then return done() end
     local recordsOf = RecordIndex()
-    FM.RunSliced(stamps, 1, Safe(function(stamp)
+    Sliced(stamps, 1, Safe(function(stamp)
         local view = RecordView(stamp, recordsOf)
         local rows = {}
         for _, craft in ipairs(sources.crafts) do
@@ -2077,6 +2112,7 @@ function FM.ComputeTrade(record, onDone)
         return
     end
     running = true
+    PassStart() -- the loader over the tables follows it (FRV-406)
     -- Picks plans anew when asked, when it is not locked, or when there is no plan yet and the table shows Picks;
     -- otherwise this pass keeps the plan shown now (held)
     local held = FM.trade
@@ -2127,7 +2163,7 @@ function FM.ComputeTrade(record, onDone)
             passCrafts = sources.byChar and (sources.byChar[sources.me] or {}) or sources.byKey
             passByChar = sources.byChar or {}
             -- the materials' reference prices (FRV-196), cached for the rows, Picks and the item tooltips
-            FM.RunSliced(ListedMaterials(sources, view), 40, Safe(function(key)
+            Sliced(ListedMaterials(sources, view), 40, Safe(function(key)
                 FM.MaterialRef(key, view.t)
             end), done)
         end,
@@ -2143,7 +2179,7 @@ function FM.ComputeTrade(record, onDone)
             -- one odd listing far above the usual price (the only one left) is not what it sells for:
             -- list at the usual price then (median daily low of the last week)
             usualCache, usualNow = {}, now
-            FM.RunSliced(out.crafts, 30, Safe(CapSell), function()
+            Sliced(out.crafts, 30, Safe(CapSell), function()
                 AddHistory(latestMinutes, "", LadderRows(out.crafts, view))
                 done()
             end)
@@ -2196,7 +2232,7 @@ function FM.ComputeTrade(record, onDone)
                     keys[#keys + 1] = row.key
                 end
             end
-            FM.RunSliced(keys, 40, Safe(function(key)
+            Sliced(keys, 40, Safe(function(key)
                 Sold(key, WINDOW_12H)
                 Sold(key, HISTORY_MIN)
             end), done)
@@ -2223,7 +2259,7 @@ function FM.ComputeTrade(record, onDone)
                 rows[#rows + 1] = row
             end
             usualNow = now
-            FM.RunSliced(rows, 20, Safe(function(row)
+            Sliced(rows, 20, Safe(function(row)
                 LearnInfo(row)
                 if not row.sold12 then row.sold12, row.soldWide = Sold(row.key, WINDOW_12H) end
             end), function()
@@ -2250,7 +2286,7 @@ function FM.ComputeTrade(record, onDone)
                 end
             end
             local rows = {}
-            FM.RunSliced(candidates, 40, Safe(function(row)
+            Sliced(candidates, 40, Safe(function(row)
                 row.sold3d = Sold(row.key, HISTORY_MIN)
                 if not row.sold3d or row.sold3d < 0.5 then return end
                 -- one odd listing far above the usual price is no market: list at most at the usual price,
@@ -2280,7 +2316,7 @@ function FM.ComputeTrade(record, onDone)
                     if geterrorhandler then geterrorhandler()(size) end
                     return done()
                 end
-                FM.RunSliced(rows, 40, Safe(function(row)
+                Sliced(rows, 40, Safe(function(row)
                     local f, why = size(row)
                     if f then
                         row.flipMax, row.flipDep, row.flipCommodity = f.max, f.dep, f.commodity
@@ -2298,7 +2334,7 @@ function FM.ComputeTrade(record, onDone)
             -- the items whose flip the vendors took (FRV-233), [key] = why: trade/Picks.lua's "Not in the picks" reason;
             -- those whose flip an AH search since the snapshot shows gone (FRV-390, FlipRowNow), the same
             local vendorWhy, goneWhy = {}, {}
-            FM.RunSliced(keys, FLIP_SLICE, Safe(function(key)
+            Sliced(keys, FLIP_SLICE, Safe(function(key)
                 -- random suffix items mix variants of different value; gear never checked counts as such
                 if FM.HasVariants(key) or FM.SuffixUnknown(key) then return end
                 local p = view.Get(key)
@@ -2385,7 +2421,7 @@ function FM.ComputeTrade(record, onDone)
                 return done()
             end
             FM.ComputePicks(out, { view = view, sources = sources, now = now, nowMinutes = nowMinutes, carry = carry,
-                set = FM.KeptSetPicks(), frozen = FM.KeptFrozenPicks and FM.KeptFrozenPicks() or nil }, function()
+                set = FM.KeptSetPicks(), frozen = FM.KeptFrozenPicks and FM.KeptFrozenPicks() or nil, onStep = PassPart }, function()
                 -- when, and with which snapshot, listings and stock, this plan was made (the summary line, Refresh's
                 -- tooltip); the snapshot of the pass's start, not one a deep scan saved while it ran
                 -- pickAt also tells plans apart (the sniper's trace, FRV-143, review round 6): always later than the plan
@@ -2399,6 +2435,7 @@ function FM.ComputeTrade(record, onDone)
         end
     }, function(err)
         running = false
+        PassEnd()
         out.busy = false
         out.err = err
         out.at = FM.Now()
@@ -2445,6 +2482,19 @@ function FM.EnsureTrade()
 end
 
 FM.TradeBusy = function() return running end
+
+-- How far the pass that runs (or the plan made again after an edit) is, from 0 to 1, for the loader over the tables
+-- (FRV-406, ui/table/Busy.lua): its steps done and the share of the step it is in; nil while none runs
+function FM.TradeProgress()
+    if not running then return nil end
+    local share = (math_max(0, pass.step - 1) + pass.part) / math_max(1, pass.steps)
+    return math_max(0, math_min(1, share))
+end
+
+-- When the pass that runs started (GetTime()); nil while none runs. A pass queued behind the one before keeps its start
+function FM.TradeBusySince()
+    return running and pass.since or nil
+end
 
 ---------------------------------------------------------------- amounts you set (FRV-154, FRV-188)
 
@@ -2547,8 +2597,12 @@ function FM.ReplanPicks(edited, view, extra)
     end
     running = true
     trade.busy = true
+    PassStart() -- one step: the plan (FRV-406)
+    pass.step = 1
+    ctx.onStep = PassPart
     local function Done()
         running = false
+        PassEnd()
         trade.busy = false
         FollowLater(trade) -- the AH searches that came while it planned (FRV-390)
         trade.pickEdit = (trade.pickEdit or 0) + 1
@@ -2567,6 +2621,7 @@ function FM.ReplanPicks(edited, view, extra)
     local ok, err = pcall(FM.ComputePicks, trade, ctx, Done)
     if not ok then
         running = false
+        PassEnd()
         trade.busy = false
         FollowLater(trade)
         if geterrorhandler then geterrorhandler()(err) end

@@ -286,9 +286,10 @@ end
 
 -- A pick's steps in one line: "Buy 144 Heavy Leather up to 2s 75c (+3 more)  >  make 12  >  list at 1g 09s for 24h";
 -- the make step follows your crafts (FRV-104: "make 31 more"), and once the target is made ("made 51") it and the
--- steps before it are grey: the listing is next. A frozen plan (FRV-404) starts with "Frozen:" in light blue
+-- steps before it are grey: the listing is next. A frozen plan (FRV-404) starts with "Frozen:" in light blue; a pick
+-- that shares a crafting station it would not pay for alone (FRV-407) with "Only do with Pick #2." in orange
 local function StepsText(p)
-    local frozen = p.frozen and (BLUE .. "Frozen:|r ") or ""
+    local frozen = (p.frozen and (BLUE .. "Frozen:|r ") or "") .. (p.onlyWith and (ORANGE .. p.onlyWith .. "|r ") or "")
     -- a flip pick whose cheap listings an AH search found gone (FRV-214, a locked plan keeps it until Refresh; a frozen
     -- one until you unfreeze it)
     if p.gone then
@@ -316,7 +317,7 @@ local function StepsText(p)
         end
         -- a flip's buy: "(not confirmed yet)" until an AH search confirms it, "(confirmed 18:52)" (FRV-214)
         if i == 1 and p.kind == "flip" and FM.FlipBuyNote then step = step .. GREY .. FM.FlipBuyNote(p) .. "|r" end
-        step = (i == 1 and not p.char and not p.frozen) and (string.upper(step:sub(1, 1)) .. step:sub(2)) or step
+        step = (i == 1 and not p.char and (not p.frozen or p.onlyWith)) and (string.upper(step:sub(1, 1)) .. step:sub(2)) or step
         local done = (made and i <= p.makeStep) or (bought and i == p.buyStep)
         parts[i] = done and (GREY .. step .. "|r") or step
     end
