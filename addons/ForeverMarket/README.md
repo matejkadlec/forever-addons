@@ -584,9 +584,9 @@ never lists a tab, click or command the AddOn does not have:
   the marketplace or the sniper switched off
 * **Left:** one button per section; **right:** the section's lines, scrolling with the mouse wheel or the scroll bar
   that shows when they do not fit:
-  * **First steps:** seven numbered steps (open each profession window once, the first scan at the AH, the marketplace's
+  * **First steps:** eight numbered steps (open each profession window once, the first scan at the AH, the marketplace's
     key, trainers, vendors, mailbox, bank and your other characters, about two hours of scans for the first Picks plan,
-    Flip after about a day, the sniper's wheel). Three of them say "done" with a check or "not yet" from your saved
+    Flip after about a day, the sniper's wheel, and since 1.127 "/fm tour shows you around."). Three of them say "done" with a check or "not yet" from your saved
     data: recipes read on this character, a snapshot saved, a plan with a pick (the plan shown now, else the plan log
     of the last 14 days). Step 3 names the key bound now ("Press U") or, with no key, `/fm`
   * **Tabs:** the four groups in their colors with what each is for, one line per tab in the strip's order with what
@@ -601,6 +601,33 @@ never lists a tab, click or command the AddOn does not have:
     Expected, List at, Usual, On AH, Min. price, Max mat buy, Sold per auction, Undercut, Ahead, Held from the AH and
     the four Flip strategies), each with the sentence of the tooltip that defines it; those tooltips read the same
     sentence from the help source
+
+## Guided tour (1.127, FRV-159 to FRV-161: core/Tour.lua, ui/Tour.lua)
+
+Bubbles that point at the parts of the marketplace and the sniper, one step at a time, with an arrow and a gold
+outline around what they point at. Everything they say is also on the help page. So far the tour has two steps: the
+welcome and "That's the tour", which points at the help page's `?` while the marketplace is open (else it sits at the
+top of the screen) and has **Open help** next to **Done**; the next versions add the steps in between.
+
+* **When it starts:** on a new install, 6 seconds after the first loading screen and never during a fight, the
+  welcome asks once per login until you click **Start the tour** or its X. An account that already used the AddOn gets
+  one chat line about the tour instead ("New: a guided tour of Forever Marketplace. /fm tour starts it."), once.
+  `/fm tour` and **Start the tour** on the settings page's About tab start it from the beginning at any time
+* **Closing it:** the bubble's X, `/fm tour stop` or **Stop the tour** on the About tab, each with the line "Tour
+  closed. /fm tour starts it again."; **Done** on the last step ends it without a line
+* **What it waits for:** a step that needs the Auction House, the marketplace or the sniper window waits silently while
+  that is closed; `/fm tour` then says what it waits for ("open the marketplace (U) to go on"), and typed again within
+  10 seconds starts the tour from the beginning. After a `/reload`, a logout or on another character of the account it
+  goes on at the same step and says once in the chat what it waits for
+* **It hides** at once when a fight starts (back a second after it), while the sniper shows an offer or buys, while a
+  purchase waits for its confirm, while the Upgrades buy window, the Auction House's buy dialog or a popup is up
+* **It only points:** it never opens the sniper window, scans, searches, buys, posts or cancels; the one thing it does
+  by itself is selecting a tab of the marketplace. The mouse wheel over a bubble still reaches the sniper, Esc and the
+  keys of the marketplace and the sniper work as without it, and the bubble hides with the UI (Alt+Z)
+* **For testing:** `/fm tour reset` (after a `/reload` the account is a new install for the tour), `/fm tour check`
+  (each step with its anchor and whether that is on screen now) and `/fm tour show <step>` (that step's bubble now;
+  its buttons just close it)
+* The state is saved for the account in `ForeverMarketDB.tour`; the settings' Defaults and `/fm wipe confirm` leave it
 
 ## Marketplace (`/fm`, key `U`, "FM: table" at the AH, settings button)
 
@@ -2684,7 +2711,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     off, account-wide, no input of the plan. The section's own Defaults button of 1.81 is gone: the header's Defaults
     covers the page
   * **About**: "Author: Matej Kadlec (Jim Morioriarty)" (1.91, FRV-331), the version, the realm, the items tracked and
-    the last deep scan; **Open help**, the help page (1.121, FRV-449, above); the commands of `/fm help`
+    the last deep scan; **Open help**, the help page (1.121, FRV-449, above), and next to it **Start the tour** ("Stop the
+    tour" while it runs; 1.127, FRV-161, Guided tour above); the commands of `/fm help`
     (`FM.HELP_LINES`, core/SlashCommands.lua: one list for both, built from the help source
     `core/Guide.lua` since 1.120, FRV-448); where to report a bug or an idea (the repository's
     GitHub issues, the link in a box to copy it from)

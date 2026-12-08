@@ -268,6 +268,8 @@ local SUBCOMMANDS = {
     end },
     options = { handler = OpenSettings },
     config = { handler = OpenSettings },
+    -- the guided tour (FRV-161, ui/Tour.lua): start, stop, and the debug forms reset, check and show <step>
+    tour = { handler = function(_, arg) if FM.TourCommand then FM.TourCommand(arg) end end },
     wipe = { handler = function(_, arg) Wipe(arg) end },
     -- the list in the chat as always, and the help page opened or closed (FRV-449, ui/Help.lua)
     help = { handler = function()

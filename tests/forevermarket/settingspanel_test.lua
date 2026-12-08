@@ -87,9 +87,14 @@ local TABLE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan
     "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/Upgrades.lua", "ui/Layers.lua",
     "ui/Upgrades.lua", "ui/Chart.lua", H.MARKET_TABLE, "ui/Filters.lua", "core/SlashCommands.lua" }
 
-local function Load(saved, withTable)
-    local FM, env = H.LoadAddon("addons/ForeverMarket", withTable and TABLE_FILES
-        or { "core/Core.lua", "core/SlashCommands.lua", "ui/Layers.lua", "ui/Filters.lua" })
+local function Load(saved, withTable, withTour)
+    local files = withTable and TABLE_FILES or { "core/Core.lua", "core/SlashCommands.lua", "ui/Layers.lua", "ui/Filters.lua" }
+    if withTour then
+        files = { unpack(files) }
+        files[#files + 1] = "core/Tour.lua"
+        files[#files + 1] = "ui/Tour.lua"
+    end
+    local FM, env = H.LoadAddon("addons/ForeverMarket", files)
     env.ForeverMarketDB = saved
     FM.InitializeSavedData()
     local made = Stubs(env)
@@ -478,9 +483,24 @@ H.test("settings page: Defaults and Restore All Defaults reset every setting of 
     H.eq(FM.SettingsPage().OnRefresh ~= nil, true, "and Settings can refresh the page")
 end)
 
+-- FRV-161: "Start the tour" next to "Open help"; "Stop the tour" while the tour runs
+H.test("settings page: the About tab's tour button starts and stops the tour, its label follows", function()
+    local FM, made = Load({ settings = {} }, false, true)
+    local button = ButtonOf(made, "Start the tour")
+    H.eq(button ~= nil, true, "the button")
+    button.scripts.OnClick(button)
+    H.same({ FM.Tour().state, FM.Tour().step, button.text }, { "active", "welcome", "Stop the tour" }, "started")
+    FM.RefreshSettingsPanel()
+    H.eq(button.text, "Stop the tour", "a refresh keeps it")
+    button.scripts.OnClick(button)
+    H.same({ FM.Tour().state, FM.Tour().how, button.text }, { "closed", "settings", "Start the tour" }, "stopped")
+    FM.TourCommand("")
+    H.eq(button.text, "Stop the tour", "/fm tour changes it too")
+end)
+
 H.test("settings page: the About tab lists the version, the commands of /fm help and where to report", function()
     local FM, made = Load(nil)
-    H.eq(#FM.HELP_LINES, 25, "the commands of /fm help")
+    H.eq(#FM.HELP_LINES, 26, "the commands of /fm help")
     local box
     for _, b in ipairs(made.boxes) do
         if b.text == "https://github.com/matejkadlec/forever-addons/issues" then box = b end

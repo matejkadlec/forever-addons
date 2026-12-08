@@ -67,6 +67,7 @@ local checkboxes = {}
 local inputs = {}
 local dropdowns = {}
 local infoText
+local tourButton -- "Start the tour" / "Stop the tour" (FRV-161): its label follows the tour's state
 local soundDropdown -- the sound of a met price watch (FRV-147): its text is set by Refresh, not by the menu
 -- the controls that belong to a part (FRV-253: greyed while it is off) or to a checkbox above them (FRV-251):
 -- { controls, part, part2, parent, label, texts, fade, checkbox }
@@ -326,6 +327,7 @@ local function Refresh()
     end
     for _, d in ipairs(dependents) do ShowEnabled(d, settings) end
     for _, c in ipairs(tabChecks) do ShowTabCheck(c) end
+    if tourButton and FM.TourButtonLabel then tourButton:SetText(FM.TourButtonLabel()) end
     if infoText and FM.realm then
         local r = FM.realm
         local items = 0
@@ -336,6 +338,11 @@ local function Refresh()
     end
 end
 FM.RefreshSettingsPanel = Refresh
+
+-- The tour's button label after the tour started or stopped (ui/Tour.lua)
+function FM.RefreshTourButton()
+    if tourButton and FM.TourButtonLabel then tourButton:SetText(FM.TourButtonLabel()) end
+end
 
 -- The inputs once more a frame after the page or a tab is shown, now that it has its size (FRV-251: the fallback of
 -- docs/forever-api-notes.md for a box that still shows nothing)
@@ -1060,6 +1067,10 @@ function BUILD.About(tab)
     Text(g, "The help page: the first steps, every tab, click, key and command, the sniper's rules and the words. Also the ? in the marketplace's title bar and " .. FM.SLASH_COMMAND .. " help.")
     Button(g, "Open help", 130, function() if FM.HelpToggle then FM.HelpToggle() end end, nil, nil,
         "Opens or closes the help page. It shows in the Marketplace window's layer (General > Windows): under Standard these settings cover it until you close them.")
+    -- the guided tour (FRV-161, ui/Tour.lua): "Stop the tour" while it runs, Refresh keeps the label
+    tourButton = Button(g, FM.TourButtonLabel and FM.TourButtonLabel() or "Start the tour", 130, function()
+        if FM.TourSettingsClick then FM.TourSettingsClick() end
+    end, 152, nil, "Starts the guided tour from its beginning: bubbles that point at the parts of the marketplace and the sniper, a few minutes, closed at any time. While it runs, stops it. Also " .. FM.SLASH_COMMAND .. " tour.")
     g.y = g.y - 30
     EndGroup(g)
 

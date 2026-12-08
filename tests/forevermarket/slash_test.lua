@@ -2,8 +2,8 @@
 
 local H = require("harness")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua",
-    "core/SlashCommands.lua" }
+local FILES = { "core/Core.lua", "core/Tour.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua",
+    "core/SlashCommands.lua", "ui/Tour.lua" }
 
 local function Load()
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
@@ -151,4 +151,66 @@ H.test("slash: /fm status leaves out Auctionator's scans at 0", function()
     slash("status")
     text = table.concat(env.printed, "\n")
     H.eq(text:find("0 deep, 1 Auctionator", 1, true) ~= nil, true, "with one: " .. text)
+end)
+
+-- FRV-161: /fm tour starts the guided tour from its beginning, /fm tour stop ends it, /fm tour reset makes the account
+-- a new install for the tour at the next /reload; FRV-160: /fm tour show <step> and /fm tour check
+H.test("slash: /fm tour starts the tour, stop ends it with its line, reset makes a new install of the next load", function()
+    local FM, env, slash = Load()
+    H.eq(FM.Tour().state, "new", "a new install")
+    slash("tour")
+    H.same({ FM.Tour().state, FM.Tour().step }, { "active", "welcome" }, "tour: started at the first step")
+    FM.Tour().step = "done"
+    slash("  TOUR  ")
+    H.eq(FM.Tour().step, "welcome", "again: from the beginning")
+    slash("tour stop")
+    H.same({ FM.Tour().state, FM.Tour().how }, { "closed", "command" }, "stop")
+    H.eq(env.printed[#env.printed]:find("Tour closed. /fm tour starts it again.", 1, true) ~= nil, true, "its line")
+    slash("tour stop")
+    H.eq(env.printed[#env.printed]:find("The tour is not running", 1, true) ~= nil, true, "stop again: not running")
+    slash("tour reset")
+    H.same({ env.ForeverMarketDB.tour, env.ForeverMarketDB.tourReset }, { nil, true }, "reset: no record, the mark")
+    H.eq(env.printed[#env.printed]:find("after a /reload this account is a new install for the tour", 1, true) ~= nil,
+        true, "reset says so")
+    FM.InitializeSavedData()
+    H.same({ FM.Tour().state, env.ForeverMarketDB.tourReset }, { "new", nil }, "the next load: a new install")
+    -- after a reset without a reload /fm tour still starts it
+    slash("tour reset")
+    slash("tour")
+    H.eq(FM.Tour().state, "active", "a fresh record started")
+end)
+
+H.test("slash: /fm tour show <step>, check, and an unknown word", function()
+    local FM, env, slash = Load()
+    slash("tour show nosuch")
+    H.eq(env.printed[#env.printed]:find("Invalid value 'nosuch' for 'tour show' (expected one of: welcome, done)", 1,
+        true) ~= nil, true, "an unknown step lists the ids")
+    slash("tour show done")
+    H.same({ FM.TourBubble.Shown(), env.ForeverMarketTour.title.text }, { true, "That's the tour" }, "the step's bubble")
+    H.eq(FM.Tour().state, "new", "the tour itself unchanged")
+    local close = env.ForeverMarketTour.close
+    close.scripts.OnClick(close)
+    H.eq(FM.TourBubble.Shown(), false, "its close button just closes it")
+    local printed = #env.printed
+    slash("tour check")
+    H.eq(#env.printed - printed, 3, "a heading and one line per step")
+    H.eq(env.printed[#env.printed]:find("table.help: not registered", 1, true) ~= nil, true, "the ?'s anchor")
+    slash("tour bogus")
+    H.eq(env.printed[#env.printed]:find("Invalid value 'bogus' for 'tour'", 1, true) ~= nil, true, "an unknown word")
+end)
+
+H.test("slash: /fm tour while the tour waits says what for; the same again within 10 s starts it again", function()
+    local FM, env, slash = Load()
+    FM.TOUR_STEPS = {
+        { id = "w", chapter = "start", advance = "next", title = "W", text = "W." },
+        { id = "t", chapter = "table", needs = { "table" }, advance = "next", title = "T", text = "T." },
+    }
+    slash("tour")
+    FM.Tour().step = "t"
+    slash("tour")
+    H.eq(env.printed[#env.printed]:find("Tour: open the marketplace (/fm) to go on.", 1, true) ~= nil, true, "what it waits for")
+    H.eq(FM.Tour().step, "t", "not started again")
+    env.clock = env.clock + 5
+    slash("tour")
+    H.eq(FM.Tour().step, "w", "again within 10 s: from the beginning")
 end)
