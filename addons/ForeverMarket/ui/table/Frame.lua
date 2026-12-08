@@ -144,11 +144,12 @@ local function CreateTable()
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         if CurrentTab().watch then
             GameTooltip:AddLine("Watchlist")
-            GameTooltip:AddLine("When the watches were last checked against the prices, and from where: a deep scan, the feed or a search.", 1, 1, 1, true)
+            GameTooltip:AddLine("When the watches were last checked against the prices, and from where: "
+                .. FM.IfFeed("a deep scan, the feed or a search.", "a deep scan or a search."), 1, 1, 1, true) -- FRV-432
         else
             local word = FM.GuideWord("snapshot") -- the help source's Words (core/Guide.lua, FRV-449)
             GameTooltip:AddLine(word.word)
-            GameTooltip:AddLine(word.text, 1, 1, 1, true)
+            GameTooltip:AddLine(FM.GuideWordText(word), 1, 1, 1, true)
             GameTooltip:AddLine(string_format("Yellow from %d hours: cheap listings go within minutes, so some of what the tabs count on is sold by now.", FM.SNAPSHOT_OLD / 3600), 1, 0.82, 0, true)
             GameTooltip:AddLine(string_format("Red from %d hours: even the shortest listings (8 hours) may have run out since, so the prices are a guess. A deep scan brings fresh ones.", FM.SNAPSHOT_STALE / 3600), 1, 0.33, 0.33, true)
         end

@@ -195,7 +195,8 @@ local CHANGE_TIP = "Met when the price moved this many percent from the price at
 local UNITS_TIP = "The price that counts is that of the Nth cheapest unit of others: with 20, a single cheap unit does not trip Drops to. Your own auctions never count."
 -- the conditions that follow the market by themselves (FRV-150)
 local DIP_TIP = "A dip, as the Flip tab calls it: met when the market is at least this many percent under the item's usual price, the one the Flip tab uses (the lower of the median robust price of the last 72 hours and of the 8 days before today; an item needs 24 scans for it). The Flip tab's test decides: the price where a few units of others wait (one cheap unit is no dip), not under usual for over a day already, no flood of listings, a price that does not swing; the price that counts (Min. units) must be under it too. It moves with the usual price: no price to type. 25% (the default) is the depth the Flip tab calls a dip. It notifies once; then it stays met and silent until a later check finds the price 3% above the dip price."
-local LOW_TIP = "Met when the price is at or under the lowest price of others of these days: today and the days before it (scans, feed snapshots, daily rollups and your searches of the item; the data being checked left out). An item with fewer days of data uses the days it has; 1 is today alone. It notifies once; then it stays met and silent until a later check finds the price 3% above that low."
+-- the feed's snapshots only where its AddOn is installed (FRV-432)
+local LOW_TIP = "Met when the price is at or under the lowest price of others of these days: today and the days before it (scans, " .. FM.IfFeed("feed snapshots, ", "") .. "daily rollups and your searches of the item; the data being checked left out). An item with fewer days of data uses the days it has; 1 is today alone. It notifies once; then it stays met and silent until a later check finds the price 3% above that low."
 local AGAIN_TIP = "For an item nobody else lists: met when others list it again (at least Min. units of them) after a check found none. It notifies once, and again only after the item was gone and came back."
 
 local function SavePosition(w)
@@ -310,7 +311,7 @@ local function Refresh(w)
     elseif watch then
         w.note:SetText(GREY .. "Now: " .. FM.WatchState(watch, now, key) .. "|r")
     else
-        w.note:SetText(GREY .. "Not watched yet. A watch notifies in the chat after deep scans, feed imports and searches.|r")
+        w.note:SetText(GREY .. "Not watched yet. A watch notifies in the chat after " .. FM.IfFeed("deep scans, feed imports and searches", "deep scans and searches") .. ".|r")
     end
 end
 
@@ -523,7 +524,7 @@ local function Create()
     w.snipe:SetPoint("BOTTOMRIGHT", w, "BOTTOMRIGHT", -PAD, 12)
     w.snipe:Hide()
     Tip(w.snipe, "Snipe at this price", "Puts the item into the sniper with the price of Drops to as its buyout, or sets that buyout when the sniper has it already (a paused one snipes again); its max. units and what it bought stay. Set the units in the sniper window.", "hover")
-    Tip(w.save, "Save", "Saves the watch and checks it at once against the newest prices; after that, after every deep scan, feed import and search of the item. One chat line per check, at most one per watch in the quiet time (settings).", "hover")
+    Tip(w.save, "Save", "Saves the watch and checks it at once against the newest prices; after that, after every " .. FM.IfFeed("deep scan, feed import and search", "deep scan and search") .. " of the item. One chat line per check, at most one per watch in the quiet time (settings).", "hover")
     Tip(w.pause, "Pause", "A paused watch stays in the list and keeps its price current, but is never met and says nothing until you resume it.", "hover")
 
     tinsert(UISpecialFrames, NAME) -- guide: window.esc
@@ -675,7 +676,7 @@ function FM.WatchStatusText()
     for _, w in pairs(r and type(r.watchlist) == "table" and r.watchlist or {}) do
         if type(w) == "table" and tonumber(w.ct) and (not newest or w.ct > newest) then newest, source = w.ct, w.cs end
     end
-    if not newest then return GREY .. "not checked yet: a deep scan, the feed or a search checks the watches|r" end
+    if not newest then return GREY .. "not checked yet: " .. FM.IfFeed("a deep scan, the feed or a search", "a deep scan or a search") .. " checks the watches|r" end
     local age = FM.WatchAge(FM.Now() - newest)
     local text = age == "a moment ago" and "checked just now" or ("checked " .. age)
     if source == "feed" then return GREY .. text .. " (feed)  ·  /reload reads the feed again|r" end

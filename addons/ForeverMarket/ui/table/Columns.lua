@@ -171,7 +171,7 @@ local FLIP_COLUMNS = {
         return NameCell(r) .. (stale and at and (GREY .. "  prices from " .. date("%H:%M", at) .. "|r") or "")
     end, sort = function(r) return Name(r.key) end },
     { title = "Strategy", tip = "Strategy: Underpriced = " .. FM.GuideWord("underpriced").text .. "; Buy-out = " .. FM.GuideWord("buyout").text
-        .. "; Dip = " .. FM.GuideWord("dip").text .. ". The three the backtests kept (FRV-137, FRV-274). Vendor flip = "
+        .. "; Dip = " .. FM.GuideWord("dip").text .. ". The three strategies that held up in backtests on saved prices. Vendor flip = "
         .. FM.GuideWord("vendorFlip").text .. ".", -- the strategies are words of the help page (core/Guide.lua)
         width = 86, align = "LEFT", text = function(r) return r.strategy or "?" end, sort = function(r) return r.strategy or "" end },
     { title = "Buy", tip = "Buy: the units to buy and the price to buy up to (every listing of others up to it); a Vendor flip, the units to buy from the vendor at its price (never more than a limited stock).", width = 150,

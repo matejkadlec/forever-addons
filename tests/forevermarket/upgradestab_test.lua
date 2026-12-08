@@ -696,12 +696,12 @@ H.test("upgrades tab: clicks: search, link, buy window, Dressing Room, sticky wi
     FM.ShowPriceGraph = function() end
     FM.SetFavorite, FM.SetExcluded = function() end, function() end
     Click("RightButton")
-    H.eq(table.concat(entries, " | "), "title Champion's Greaves of Power | Buy this listing | Favorize this item | Ignore this item | Show price history",
+    H.eq(table.concat(entries, " | "), "title Champion's Greaves of Power | Buy this listing | Add to Favorites | Ignore this item | Show price history",
         "at the AH: Buy this listing first; no Snipe, no Track")
     entries = {}
     FM.ahOpen = false
     Click("RightButton")
-    H.eq(table.concat(entries, " | "), "title Champion's Greaves of Power | Favorize this item | Ignore this item | Show price history",
+    H.eq(table.concat(entries, " | "), "title Champion's Greaves of Power | Add to Favorites | Ignore this item | Show price history",
         "away from the AH")
 end)
 

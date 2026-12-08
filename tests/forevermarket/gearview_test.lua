@@ -300,7 +300,7 @@ H.test("gear view: no rows and the Upgrades tab's texts without Pawn or gear dat
     H.eq(FM.GearViewEmptyText("favs"), "None of your favorites is gear. Marketplace (the dropdown left of Refresh) lists them all.",
         "favorites without gear")
     FM.GetSettings().favorites = {}
-    H.eq(FM.GearViewEmptyText("favs"), "No favorites yet: right-click a row in any tab > Favorize this item.", "no favorites")
+    H.eq(FM.GearViewEmptyText("favs"), "No favorites yet: right-click a row in any tab > Add to Favorites.", "no favorites")
     H.eq(FM.GearViewEmptyText("ignored"), "No ignored items: right-click a row in any tab > Ignore this item.", "nothing ignored")
 end)
 

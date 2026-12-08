@@ -488,7 +488,7 @@ function FM.RepairCrafts(r)
     r.craftsRepaired = result
     if C_Timer and FM.Print then
         C_Timer.After(5, function()
-            FM.Print(string.format("Craft log repaired (FRV-112): the material cost of %d crafts (%d materials) worked out again from your purchase log.",
+            FM.Print(string.format("Craft log repaired: the material cost of %d crafts (%d materials) worked out again from your purchase log.",
                 lines, mats))
         end)
     end

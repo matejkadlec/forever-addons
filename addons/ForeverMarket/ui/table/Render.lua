@@ -71,7 +71,7 @@ local function NoFavorites()
 end
 
 local IGNORED_EMPTY = "No items on your Ignored list yet: right-click a row in any tab > Ignore this item."
-local FAVS_EMPTY = "No items in your Favorites yet: right-click a row in any tab > Favorize this item."
+local FAVS_EMPTY = "No items in your Favorites yet: right-click a row in any tab > Add to Favorites."
 local FARM_QUESTIE = "Farm needs the Questie AddOn: it brings the mobs' levels, drops and places. Install and enable Questie to see farming spots."
 
 -- Learn while no trainer was ever seen (FRV-424): a trainer's or vendor's recipes show only after you opened them once,

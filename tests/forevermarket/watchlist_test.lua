@@ -96,6 +96,29 @@ H.test("watchlist: its cells, its entry in Items' dropdown, footer and status li
     H.eq(FM.WatchEmptyText():find("right-click a row in any tab > Watch item price...", 1, true) ~= nil, true, "how to add the first")
 end)
 
+-- FRV-432: the Battle.net feed is the maintainer's own; a player without its AddOn (ForeverMarket_Feed) reads the texts
+-- without the feed, a player with it as before. FM.FeedInstalled asks the client for the AddOn scan/Feed.lua names
+H.test("watchlist: the status line names the feed only while its AddOn is installed", function()
+    local files = {}
+    for i, file in ipairs(FILES) do files[i] = file end
+    table.insert(files, 4, "scan/Feed.lua")
+    local FM, env = H.LoadAddon("addons/ForeverMarket", files)
+    FM.InitializeSavedData()
+    local asked = {}
+    local installed = false
+    env.C_AddOns.DoesAddOnExist = function(name)
+        asked[#asked + 1] = name
+        return installed
+    end
+    H.eq(Plain(FM.WatchStatusText()), "not checked yet: a deep scan or a search checks the watches", "without the feed")
+    H.eq(asked[#asked], "ForeverMarket_Feed", "asked for the feed's AddOn")
+    installed = true
+    H.eq(Plain(FM.WatchStatusText()), "not checked yet: a deep scan, the feed or a search checks the watches",
+        "with the feed: as before")
+    env.C_AddOns.DoesAddOnExist = nil
+    H.eq(FM.FeedInstalled(), false, "a client without the call: not installed")
+end)
+
 -- The labels of a row's right-click menu (the menu stubbed as hidepick_test.lua does)
 local function Menu(FM, env, row)
     local entries = {}
@@ -128,7 +151,7 @@ H.test("watchlist: the row menu of every tab opens the price watch, Edit for a w
     local labels = {}
     for _, e in ipairs(Menu(FM, env, { key = "2589" })) do labels[#labels + 1] = e.label end
     -- FRV-383: the watch closes the first group, Favorize and Ignore follow in the next
-    H.eq(table.concat(labels, "|"):find("Watch item price...|Favorize this item|Ignore this item", 1, true) ~= nil, true,
+    H.eq(table.concat(labels, "|"):find("Watch item price...|Add to Favorites|Ignore this item", 1, true) ~= nil, true,
         "the watch, then Favorize and Ignore: " .. table.concat(labels, "|"))
     for _, e in ipairs(Menu(FM, env, { key = "2589" })) do
         if e.label == "Watch item price..." then e.fn() end

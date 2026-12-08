@@ -21,7 +21,7 @@ end)
 
 -- FRV-144: /fm watch, /fm unwatch and /fm watchlist no longer keep or list full depth; FRV-145 and FRV-146 gave
 -- /fm watch <item> (the price watch's dialog) and /fm watchlist (the Watchlist tab)
-H.test("slash: /fm unwatch shows the help, /fm watch and /fm watchlist touch no full depth", function()
+H.test("slash: /fm unwatch is an unknown command, /fm watch and /fm watchlist touch no full depth", function()
     local FM, env, slash = Load()
     FM.R().depth["2589"] = "p"
     local opened, tab = {}, nil
@@ -29,7 +29,8 @@ H.test("slash: /fm unwatch shows the help, /fm watch and /fm watchlist touch no 
     FM.OpenTable = function(id) tab = id end
     local printed = #env.printed
     slash("  UNWATCH   2589  ")
-    H.eq(env.printed[printed + 1]:find("Available commands", 1, true) ~= nil, true, "unwatch: the help, as any unknown command")
+    H.eq(env.printed[printed + 1]:find("Failed to find subcommand 'unwatch'", 1, true) ~= nil, true,
+        "unwatch: the error of any unknown command")
     slash("watch 2589")
     H.same(opened, { "2589" }, "watch <ID>: the price watch's dialog of the item")
     slash("watch |cffffffff|Hitem:4306:0:0|h[Silk Cloth]|h|r")
@@ -79,12 +80,14 @@ H.test("slash: on / off switches set exactly their setting", function()
     H.eq(settings.chatSummary, true, "other settings untouched")
 end)
 
--- FRV-85, FRV-87: the commands of the removed features are gone, they show the help like any unknown command
-H.test("slash: save, popup and alerts are gone and show the help", function()
+-- FRV-85, FRV-87: the commands of the removed features are gone, they get the error of any unknown command (FRV-427;
+-- the help until 1.122)
+H.test("slash: save, popup and alerts are gone and are unknown commands", function()
     for _, command in ipairs({ "save", "popup off", "alerts off" }) do
         local FM, env, slash = Load()
         slash(command)
-        H.eq(env.printed[1]:find("Available commands:", 1, true) ~= nil, true, command .. ": help header")
+        local word = command:match("^%S+")
+        H.eq(env.printed[1]:find("Failed to find subcommand '" .. word .. "'", 1, true) ~= nil, true, command .. ": the error")
         H.eq(FM.GetSettings().chatSummary, true, command .. ": settings untouched")
     end
 end)
@@ -99,17 +102,53 @@ H.test("slash: the help lists no removed command", function()
 end)
 
 H.test("slash: wipe deletes the realm's data only with confirm", function()
-    local FM, _, slash = Load()
+    local FM, env, slash = Load()
     FM.Item("2589").d = "r1,64"
     slash("wipe")
     H.eq(FM.R().items["2589"].d, "r1,64", "kept without confirm")
+    -- FRV-427: the line before confirm names your own logs too, and what stays
+    local warning = env.printed[#env.printed]
+    for _, part in ipairs({ "your own logs (posts, sales, purchases, crafts, gold)", "the Profit history",
+        "the cost of what you hold", "your set and frozen picks", "the sniper's list", "price watches", "/fm wipe confirm" }) do
+        H.eq(warning:find(part, 1, true) ~= nil, true, "the warning names " .. part)
+    end
     slash("wipe confirm")
     H.eq(FM.R().items["2589"], nil, "deleted with confirm")
 end)
 
-H.test("slash: an unknown command shows the help", function()
+-- addons/AGENTS.md, Slash Command Rules (FRV-427): an unknown word is an error that names it and points to the help
+H.test("slash: an unknown command is an error that names it", function()
     local _, env, slash = Load()
-    slash("frobnicate")
-    H.eq(env.printed[1]:find("Available commands:", 1, true) ~= nil, true, "help header")
-    H.eq(#env.printed > 10, true, "help lines")
+    slash("Frobnicate now")
+    H.eq(#env.printed, 1, "one line, no help list")
+    H.eq(env.printed[1]:find("Failed to find subcommand 'frobnicate'. Use /fm help to see available commands", 1, true) ~= nil,
+        true, "the error: " .. env.printed[1])
+end)
+
+-- FRV-432: /fm auctionator still saves the setting without Auctionator and says why nothing is fed
+H.test("slash: /fm auctionator without Auctionator says it is not installed", function()
+    local FM, env, slash = Load()
+    FM.AuctionatorInstalled = function() return env.Auctionator ~= nil end -- scan/Auctionator.lua's, not loaded here
+    FM.AUCTIONATOR_MISSING = "Auctionator is not installed."
+    slash("auctionator off")
+    H.eq(FM.GetSettings().feedAuctionator, false, "saved")
+    H.eq(env.printed[#env.printed]:find("Auctionator is not installed.", 1, true) ~= nil, true, "and why nothing is fed")
+    env.Auctionator = {}
+    local printed = #env.printed
+    slash("auctionator on")
+    H.eq(#env.printed, printed + 1, "with Auctionator: the setting's line alone")
+    H.eq(FM.GetSettings().feedAuctionator, true, "saved")
+end)
+
+-- FRV-427: /fm status names Auctionator's scans only when there are any
+H.test("slash: /fm status leaves out Auctionator's scans at 0", function()
+    local FM, env, slash = Load()
+    env.clock = FM.EPOCH + 86400 * 30 -- the stubs' clock starts at 0, before the scan log's epoch
+    slash("status")
+    local text = table.concat(env.printed, "\n")
+    H.eq(text:find("Auctionator", 1, true), nil, "no Auctionator part without its scans")
+    FM.R().scans[#FM.R().scans + 1] = "b" .. FM.Stamp(FM.Now() - 60) .. ",aucb"
+    slash("status")
+    text = table.concat(env.printed, "\n")
+    H.eq(text:find("0 deep, 1 Auctionator", 1, true) ~= nil, true, "with one: " .. text)
 end)

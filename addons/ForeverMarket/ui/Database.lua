@@ -300,7 +300,7 @@ end
 -- What the list Items shows is, under the tab's own words (FRV-27)
 local LIST_TIPS = {
     watch = "Watchlist: your price watches. Right-click any row on any tab > Watch item price... adds one.",
-    favs = "Favorites: right-click any row > Favorize this item adds it here; best use = the highest PPG of its tabs.",
+    favs = "Favorites: right-click any row > Add to Favorites adds it here; best use = the highest PPG of its tabs.",
     ignored = "Ignored: hidden from the other tabs and the picks. Right-click a row > Stop ignoring this item (a hidden flip pick: Show this pick again) brings it back.",
 }
 
@@ -308,7 +308,7 @@ local LIST_TIPS = {
 function FM.DatabaseTabTip(self)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:AddLine("Items")
-    GameTooltip:AddLine("Every item ForeverMarket has prices for, to look any of them up by name, whatever its profit. Ctrl+Alt+click an item anywhere (bags, bank, a chat link, the profession window) to find it here.", 1, 1, 1, true)
+    GameTooltip:AddLine("Every item " .. FM.DISPLAY_NAME .. " has prices for, to look any of them up by name, whatever its profit. Ctrl+Alt+click an item anywhere (bags, bank, a chat link, the profession window) to find it here.", 1, 1, 1, true)
     GameTooltip:AddLine("The dropdown right of the search box shows your Watchlist, Favorites or Ignored items instead.", 1, 1, 1, true)
     -- the list shown (FRV-27: these were its footer's sentences until 1.97)
     local list = FM.TableItemsList and FM.TableItemsList()
@@ -364,9 +364,9 @@ end
 
 -- An entry's tooltip (the tabs' own tooltips until 1.88)
 local LIST_TIP = {
-    all = { "All items", "Every item ForeverMarket has prices for, to look any of them up by name, whatever its profit. Ctrl+Alt+click an item anywhere (bags, bank, a chat link, the profession window) to find it here." },
-    watch = { "Watchlist", "Your price watches, one row each; met ones first, in green. Right-click a row in any tab > Watch item price... adds one; here, Edit price watch... changes, pauses or removes it. They are checked after every deep scan, feed import and search of the item, and a met one says so in one chat line." },
-    favs = { "Favorites", "Your favorite items, one row each with its best use among Craft, Flip and Learn (the highest PPG). Right-click a row in any tab > Favorize this item adds one; here, Unfavorize this item takes it out. Search all at the AH searches every favorite at once; the dropdown left of Refresh shows their gear with the Upgrades tab's numbers." },
+    all = { "All items", "Every item " .. FM.DISPLAY_NAME .. " has prices for, to look any of them up by name, whatever its profit. Ctrl+Alt+click an item anywhere (bags, bank, a chat link, the profession window) to find it here." },
+    watch = { "Watchlist", "Your price watches, one row each; met ones first, in green. Right-click a row in any tab > Watch item price... adds one; here, Edit price watch... changes, pauses or removes it. They are checked after every " .. FM.IfFeed("deep scan, feed import and search", "deep scan and search") .. " of the item, and a met one says so in one chat line." },
+    favs = { "Favorites", "Your favorite items, one row each with its best use among Craft, Flip and Learn (the highest PPG). Right-click a row in any tab > Add to Favorites adds one; here, Remove from Favorites takes it out. Search all at the AH searches every favorite at once; the dropdown left of Refresh shows their gear with the Upgrades tab's numbers." },
     ignored = { "Ignored", "Every item you ignored, a table like Favorites. Ignored items show in no other tab and never become picks. Right-click a row in any tab > Ignore this item adds it here; here, Stop ignoring this item brings it back. Also /fm exclude, /fm include, /fm excluded. The flip picks you hid (Hide this pick) are listed here too, \"(hidden)\", for 24 hours after you hid them (also once the flip is a pick again at another price); right-click > Show this pick again brings one back." },
 }
 function FM.ItemsListTip(tooltip, list)
@@ -414,10 +414,10 @@ function FM.DatabaseFooterNote()
     return string_format("  ·  prices of %s of %s items worked out...", FM.FormatCount(done), FM.FormatCount(total))
 end
 
--- Why the list is empty: an item a Ctrl+Alt+click found has no row only when ForeverMarket has no data of it
+-- Why the list is empty: an item a Ctrl+Alt+click found has no row only when Forever Marketplace has no data of it
 function FM.DatabaseEmptyText(needle, found)
     if found and not (FM.DatabaseRow and FM.DatabaseRow(found)) then
-        return "ForeverMarket has no prices for " .. FM.GetName(found) .. " yet: it was never seen on the Auction House."
+        return FM.DISPLAY_NAME .. " has no prices for " .. FM.GetName(found) .. " yet: it was never seen on the Auction House."
     end
     if needle then return "No item with prices has that in its name." end
     if FM.DatabaseRows and #FM.DatabaseRows() > 0 then

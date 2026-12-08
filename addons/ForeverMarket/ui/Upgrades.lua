@@ -1211,7 +1211,7 @@ end)
 -- chosen spec (without the set bonuses of Set, FRV-289), "-" when it is none; Cost-Benefit the number this tab shows
 -- for that row now, "-" where it lists none (its Level, Rarities, Slots or BiS, no upgrade, or ignored); an item not
 -- listed is one row with "not listed" as its
--- price. The rows are copies: this tab's own rows keep their numbers. Favorize and Ignore stay per item ID
+-- price. The rows are copies: this tab's own rows keep their numbers. Favorites and Ignore stay per item ID
 
 local VIEW_SETTING = { favs = "favoritesView", ignored = "ignoredView" }
 local VIEW_TIP = "Marketplace: your items with the market columns. Gear: your gear with the Upgrades tab's columns."
@@ -1364,7 +1364,7 @@ function FM.GearViewEmptyText(tabId)
     end
     if not any then
         return tabId == "ignored" and "No ignored items: right-click a row in any tab > Ignore this item."
-            or "No favorites yet: right-click a row in any tab > Favorize this item."
+            or "No favorites yet: right-click a row in any tab > Add to Favorites."
     end
     local _, n = GearKeys(set)
     if n == 0 then

@@ -315,7 +315,7 @@ function FM.RepairFarmSkins(r)
     end
     if skins > 0 and C_Timer and FM.Print then
         C_Timer.After(5, function()
-            FM.Print(string.format("Farm log repaired (FRV-295): %d skins of %d mobs cleared, most of them a corpse opened again. The Farm tab takes skins from ForeverArtisan's skinning log.",
+            FM.Print(string.format("Farm log repaired: %d skins of %d mobs cleared, most of them a corpse opened again. The Farm tab takes skins from ForeverArtisan's skinning log.",
                 skins, mobs))
         end)
     end

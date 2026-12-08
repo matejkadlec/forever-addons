@@ -113,7 +113,7 @@ Right-click on a row of every tab but Farm (`ShowRowMenu`, `ui/table/Actions.lua
 - "Freeze plan" / "Unfreeze plan", "Add plan to sniper" (Picks)
 - "Add item to Picks...", "Snipe materials..." (a flip: "Snipe this item...") (the other tabs)
 - "Snipe at <price>" (an item with a "Drops to" price watch)
-- "Watch item price..." / "Edit price watch...", "Favorize this item" / "Unfavorize this item", "Ignore this item" / "Stop ignoring this item"
+- "Watch item price..." / "Edit price watch...", "Add to Favorites" / "Remove from Favorites" ("Favorize this item" / "Unfavorize this item" until 1.122, FRV-427), "Ignore this item" / "Stop ignoring this item"
 - "Track <NPC>" (a vendor or trainer; needs TomTom), or the title "Recipe on AH"
 - "Edit pick...", "Remove from Picks", "Hide this pick", "Reset amount" (Picks)
 - "Show price history" (always last)

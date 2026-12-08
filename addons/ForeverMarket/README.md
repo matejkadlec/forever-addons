@@ -24,6 +24,17 @@ so the CurseForge app installs it with ForeverMarket.
 Upgrades tab (1.54, below; without Pawn the tab says it needs it). `## OptionalDeps: Pawn` loads it first when it is installed, `## X-Curse-Optional-Dependencies:
 pawn` names it as an Optional Dependency on CurseForge; without it ForeverMarket works as before.
 
+**The Battle.net feed is optional** (1.123, FRV-432): it needs the maintainer's own program and server
+(`services/forever-market-feed`), which write the load-on-demand AddOn `ForeverMarket_Feed`; a player who installs from
+CurseForge has none, ForeverMarket imports nothing then, and its texts name only deep scans and searches
+(`FM.FeedInstalled`, `FM.IfFeed`).
+
+**[Auctionator](https://www.curseforge.com/wow/addons/auctionator) is optional** too: with it, Forever Marketplace
+writes its prices into Auctionator's price database after every deep scan, feed import and item search (below, In
+game). That is on by default (the maintainer's decision on FRV-434): untick "Feed Auctionator from Forever
+Marketplace" (Settings > General) or type `/fm auctionator off` to stop it. Without Auctionator that setting is greyed
+and its tooltip and `/fm auctionator` say "Auctionator is not installed." (1.123, FRV-432).
+
 **Client language** (1.119, FRV-426, FRV-433): everything about prices works on every client language. Recipes still
 to learn are partly found by English game texts: on a client that is not English (`GetLocale()` neither `enUS` nor
 `enGB`) Learn lists the recipes trainers teach (their skill requirement is read in the client's language) but no
@@ -414,7 +425,9 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
   Auctionator's own full scan does — deep scans, Battle.net feed imports (1.16) and full item searches (1.16;
   a search the AH did not finish may not hold the cheapest unit, so it is skipped rather than guessed).
   Auctionator's own scans are left alone, it already stored them itself. This is what keeps its `Auction` tooltip line, selling tab and price history in
-  step with ours instead of showing a price from the last in-game deep scan
+  step with ours instead of showing a price from the last in-game deep scan. On by default; the setting's tooltip says
+  so and how to stop it, untick it or `/fm auctionator off` (1.123, FRV-434), and without Auctionator it is greyed
+  (FRV-432)
 * 1.32 (FRV-85, FRV-87) removed what only served a price analysis outside the game (a tooltip line and row notes
   written into the AddOn's `data/` folder, the reload offer after the AH closed, `/fm save`, the bag counts of the
   items with full depth `inv`) and the chat alerts for undercuts and buy prices (`/fm popup`, `/fm alerts`); their saved keys go at
@@ -552,8 +565,9 @@ never lists a tab, click or command the AddOn does not have:
 
 * **Ways in:** the `?` left of the gear in the marketplace's title bar (tooltip "Help" / "Every tab, click, key and
   command."), a click on the sniper window's `?` (its hover keeps the sniper's five lines and ends in "Click: open the
-  help page"; it opens on the Sniper section), `/fm help` (it still prints the command list in the chat) and **Open
-  help** on the settings page's About tab. Each of them opens the page or closes it when it is open
+  help page"; it opens on the Sniper section), `/fm help` (it still prints the command list in the chat; a word `/fm`
+  does not know prints "Failed to find subcommand 'X'. Use /fm help to see available commands" since 1.123, FRV-427,
+  the list until then) and **Open help** on the settings page's About tab. Each of them opens the page or closes it when it is open
 * **The window:** "Forever Marketplace Help", about 620 x 560, movable by dragging (not in combat), an X, Esc closes it,
   its place saved (`helpPos`); it follows "Marketplace window priority" like the marketplace's other windows, so under
   Standard the settings page covers it until you close them. It calls nothing protected: it opens in combat and with
@@ -1318,7 +1332,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     sniper's buyout, see Price watch; not for an item sold per auction) and **Watch item price...** / **Edit price
     watch...** for an item with a watch (1.81, FRV-145, on every tab's rows, Sell and Upgrades too: the item's price
     watch dialog, see Price watch).
-  * **Favorize this item** / Unfavorize (`settings.favorites`), **Ignore this item** / Stop ignoring this item (hidden
+  * **Add to Favorites** / Remove from Favorites (`settings.favorites`; "Favorize this item" / "Unfavorize this item"
+    until 1.122, FRV-427), **Ignore this item** / Stop ignoring this item (hidden
     from the other tabs and the picks, `settings.excluded`; listed in Items' Ignored list, the only one that offers
     Stop ignoring; `/fm exclude|include|excluded`).
   * **Track <NPC>**, the NPC's name in light blue and no "(learn)" since 1.104, its tooltip "Teaches the recipe of
@@ -1427,8 +1442,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   the number the Upgrades tab shows for that row now, "-" where it lists none (its Level, Rarities, Slots or BiS, a set
   bonus it breaks, no upgrade, or ignored: on Ignored
   every row). Row
-  tooltip, clicks and menu as on Upgrades; the menu keeps "Unfavorize this item" / "Stop ignoring this item", and an
-  item not listed has nothing to buy (Shift+click links it). Favorize and Ignore stay per item ID: all variants go
+  tooltip, clicks and menu as on Upgrades; the menu keeps "Remove from Favorites" / "Stop ignoring this item", and an
+  item not listed has nothing to buy (Shift+click links it). Favorites and Ignore stay per item ID: all variants go
   together. The search box is the tab's own in both views; the footer says "1-4 of 4  ·  3 gear items  ·  scored with
   Pawn's scale ..."; without Pawn or gear data the Upgrades tab's texts, without gear among the items "None of your
   favorites is gear. Marketplace (the dropdown left of Refresh) lists them all." (ui/Upgrades.lua `FM.GearViewRows`,
@@ -2815,7 +2830,7 @@ them).
   the units of others at or under your price, where the prices come from (a search n ago, or the latest snapshot),
   List at and why, the deposit for 8h and 24h, how long the units take to sell at the measured rate ("about 6h at 40
   per 12h"), You get and Profit. Click: select it for the post bar; Shift+click: link to chat; Alt+click: sticky;
-  right-click: the menu (Watch item price..., Favorize, Ignore, Show price history; no Snipe)
+  right-click: the menu (Watch item price..., Add to Favorites, Ignore, Show price history; no Snipe)
 * **The post bar** (the last two rows of the list): the selected row's name, Units (a box, all by default; at the AH
   at most `GetAvailablePostCount`), Price (gold / silver / copper, List at by default and again after every check of
   the price until you type one), Length (8 / 24 / 2 hours), the deposit, what you get, and one button that always
@@ -2994,7 +3009,7 @@ Overview group; its tooltip says what it holds.
   trend with the usual price of 7 days before, On AH, C/8h, C/24h, last seen with its date) and what you have. Click
   searches the item at the AH; Shift+click links it (at the AH it snipes as on Favorites: the item's best use among
   Craft, Flip and Learn); Ctrl+click opens its recipe where its best use is a craft; Alt+click makes the
-  tooltip sticky; right-click: Favorize, Ignore, Snipe (where Shift+click snipes), Watch item price..., Track, Show
+  tooltip sticky; right-click: Add to Favorites, Ignore, Snipe (where Shift+click snipes), Watch item price..., Track, Show
   history
 * **Speed** (the maintainer's data of 2026-12-02: 7,674 items): the rows are made once per data change (21 ms); the
   numbers of every row parse its records once (`FM.DatabaseNumbers`, the same functions as the other tabs, with the
@@ -3171,7 +3186,7 @@ The last tab of the group "what next" (Learn, Farm, Upgrades; Profit is the last
 * **Clicks:** a click searches the item at the AH; Alt+click makes the tooltip a sticky window; Ctrl+click tries the
   item on in the Dressing Room (Blizzard's `DressUpLink`; nothing for a ring or a neck); Shift+click at the AH opens the
   buy window below, away from it links the item with its suffix in the chat; right-click: Buy this listing (at the AH),
-  Watch item price..., Favorize, Ignore, Show price history. An Upgrades row never goes to the sniper (it buys commodities only)
+  Watch item price..., Add to Favorites, Ignore, Show price history. An Upgrades row never goes to the sniper (it buys commodities only)
 
 ### Item set bonuses (1.100, FRV-289: trade/UpgradeSets.lua, trade/ItemSetData.lua)
 
@@ -3222,7 +3237,7 @@ them; unchecked it shows the rows and numbers of before.
   first piece still listed (a piece the buy window bought counts as yours until the next scan, so the next
   Shift+click buys the one after it, and the bundle's price is what is left to buy),
   away from it links every piece in the chat; Ctrl+click tries every piece on; right-click: "Buy <piece>" for each
-  listing (at the AH) and "Try them on"; a bundle has no Favorize, Ignore, watch or history of its own (each piece's
+  listing (at the AH) and "Try them on"; a bundle has no Favorites, Ignore, watch or history of its own (each piece's
   row has them). Not yet verified in game
 
 ### Buying a listing (1.54, FRV-204: ui/UpgradeBuy.lua)
@@ -4155,7 +4170,8 @@ The realm is `GetRealmName()`. Since the client 1.60.1.71037 it is empty on Fore
 realm in the saved data (`FM.RealmName`): the bucket whose characters (`charInfo`) hold the logged-in character's
 GUID, else one with a character of the same server (the GUID's second part), else the only realm saved for the
 faction when nothing says it is another server (no readable GUID, or its characters have none saved), else "Server
-<id>". `/fm wipe confirm` keeps the realm's `charInfo` (which characters are its), so the key stays, and `settings`
+<id>". The texts (`/fm status`, `/fm chars`, `/fm wipe`, Settings > About) name such a key "this realm (Alliance)"
+(1.123, FRV-427: `FM.RealmLabel`); the key itself stays. `/fm wipe confirm` keeps the realm's `charInfo` (which characters are its), so the key stays, and `settings`
 and `settingsScope` (the characters' own settings and their scopes, FRV-228, FRV-254: no market data). A bucket the
 empty name made ("-Alliance", "?-Alliance") gives its gold lines to the realm's bucket and is removed. One that
 holds market data gives its logs too when its characters are the realm's own, the same keys with the same GUIDs

@@ -312,7 +312,7 @@ local function RepairAfterFirst(r)
     r.buysRepaired = result
     if fixed + dropped > 0 and C_Timer and FM.Print then
         C_Timer.After(5, function()
-            FM.Print(string.format("Purchase log repaired again (FRV-102): %d old purchases priced from your AH mail, %d copies of them removed. The material cost of your crafts stays as 1.36.3 left it.",
+            FM.Print(string.format("Purchase log repaired again: %d old purchases priced from your AH mail, %d copies of them removed. The material cost of your crafts stays as 1.36.3 left it.",
                 fixed, dropped))
         end)
     end
@@ -409,7 +409,7 @@ local function DropCopies(r, before)
     r.buysCopies = { t = FM.Now(), dropped = dropped, total = total, mails = split }
     if C_Timer and FM.Print then
         C_Timer.After(5, function()
-            FM.Print(string.format("Purchase log repaired (FRV-113): %d purchases that stood in it twice removed, %s: %d copies of an AH mail that was logged twice, %d purchases that came as several mails.",
+            FM.Print(string.format("Purchase log repaired: %d purchases that stood in it twice removed, %s: %d copies of an AH mail that was logged twice, %d purchases that came as several mails.",
                 dropped, FM.FormatMoney(total), dropped - split, split))
         end)
     end
@@ -525,7 +525,7 @@ function FM.RepairBuys(r)
     r.buysRepaired = result
     if fixed + added + capped > 0 and C_Timer and FM.Print then
         C_Timer.After(5, function()
-            FM.Print(string.format("Purchase log repaired (FRV-102): %d totals from your AH mail, %d purchases added that were never logged, %d capped at your sniper price, %d crafts' material cost worked out again.",
+            FM.Print(string.format("Purchase log repaired: %d totals from your AH mail, %d purchases added that were never logged, %d capped at your sniper price, %d crafts' material cost worked out again.",
                 fixed, added, capped, crafts))
         end)
     end

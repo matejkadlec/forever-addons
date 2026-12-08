@@ -187,6 +187,24 @@ function FM.GetVersion()
     return (getMetadata and getMetadata(addonName, "Version")) or "?"
 end
 
+-- Whether the Battle.net feed's data AddOn is installed (FM.FEED_ADDON, named and loaded by scan/Feed.lua): the
+-- maintainer's own program writes it, so a player who installs from CurseForge has none (FRV-432). The texts that name
+-- the feed ask it when they are built; the client reads the AddOn list once at its start, so the answer holds for the
+-- session
+function FM.FeedInstalled()
+    local addons = C_AddOns
+    if type(FM.FEED_ADDON) ~= "string" or type(addons) ~= "table" or type(addons.DoesAddOnExist) ~= "function" then
+        return false
+    end
+    return addons.DoesAddOnExist(FM.FEED_ADDON) == true
+end
+
+-- A text that names the feed, or the same text without it when the feed's AddOn is not installed (FRV-432)
+function FM.IfFeed(withFeed, withoutFeed)
+    if FM.FeedInstalled() then return withFeed end
+    return withoutFeed
+end
+
 function FM.Now()
     return time()
 end
@@ -1153,6 +1171,17 @@ end
 
 function FM.RealmKey()
     return (FM.RealmName() or "?") .. "-" .. Faction()
+end
+
+-- The realm as the texts name it (FRV-427: /fm status, /fm chars, /fm wipe, Settings > About): its key, "Realm-Alliance",
+-- or "this realm (Alliance)" while the key holds no realm name, only the server's number ("Server 6842-Alliance") or
+-- nothing yet ("?-Alliance"). The saved data's key stays as it is
+function FM.RealmLabel(key)
+    key = key or FM.realmKey
+    local realm, faction = SplitKey(key)
+    if not realm then return "?" end
+    if StrayRealm(realm) or realm:match("^Server %d+$") then return "this realm (" .. faction .. ")" end
+    return key
 end
 
 local REALM_TABLES = { "scans", "items", "names", "quality", "depth", "posts", "events", "invoices", "invSeen", "owned", "gold",
