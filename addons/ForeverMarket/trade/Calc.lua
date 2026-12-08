@@ -1099,38 +1099,65 @@ FM.SELL_SHARE = {
     COMMODITY = 0.40,     -- ...a larger one 40% (50% of 7,080 units; his 14 crafted commodity picks 18%), and one
                           -- whose buyers are not known
     HOURS = 8,            -- the load counts the buyers of one 8h listing: a day's / 3
+    OWN_PRIOR = 8,        -- FRV-444 (FRV-399): an item's own miss is drawn to zero by 8 batches: sum / (n + 8)
+    OWN_LEAST = 0.03,     -- FRV-444: the corrected share at least 3% (a rule's share under it is not raised)...
+    OWN_SHOW = 2,         -- ...and the Sells line names the correction from 2 points on
 }
 
 -- The share of one 8h listing of n units that sells (FRV-441). listed = your units of the item already listed, perDay =
 -- its buyers a day (Picks' Demand, trusted or not), price = the list price, usual = its usual price (nil: no price
--- factor; a commodity never has one). Returns the share and how it came about: { units (n + listed), listed, b8 (the
--- buyers of 8h), load, over (price / usual - 1, an item with a usual price), noBuyers, commodity }
-function FM.SellShare(n, listed, perDay, commodity, price, usual)
+-- factor; a commodity never has one), key = the item, for the correction by its own listings (FRV-444, an item only;
+-- nil: the rule alone, as the share a batch records, trade/Listings.lua). Returns the share and how it came about:
+-- { units (n + listed), listed, b8 (the buyers of 8h), load, over (price / usual - 1, an item with a usual price),
+-- noBuyers, commodity, rule (the rule's share), own (the batches the correction read), ownDiff (what it moved) }
+function FM.SellShare(n, listed, perDay, commodity, price, usual, key)
     local S = FM.SELL_SHARE
     listed = math_max(0, tonumber(listed) or 0)
     local info = { units = math_max(0, tonumber(n) or 0) + listed, listed = listed, commodity = commodity and true or false }
+    local q
     if type(perDay) ~= "number" or perDay <= 0 then
         info.noBuyers = true
-        return commodity and S.COMMODITY or S.NO_BUYERS, info
+        q = commodity and S.COMMODITY or S.NO_BUYERS
+    else
+        info.b8 = perDay * S.HOURS / 24
+        info.load = info.units / info.b8
+        if commodity then return info.load <= S.SMALL_LOT + 1e-9 and S.SMALL_LOT_SELLS or S.COMMODITY, info end
+        local factor = 1
+        if type(usual) == "number" and usual > 0 and type(price) == "number" and price > 0 then
+            factor = math_min(S.PRICE_MOST, (usual / price) ^ S.PRICE_POWER)
+            info.over = price / usual - 1
+        end
+        q = math_min(S.MOST, S.ITEM / (1 + info.load / S.LOAD_HALF) * factor)
     end
-    info.b8 = perDay * S.HOURS / 24
-    info.load = info.units / info.b8
-    if commodity then return info.load <= S.SMALL_LOT + 1e-9 and S.SMALL_LOT_SELLS or S.COMMODITY, info end
-    local factor = 1
-    if type(usual) == "number" and usual > 0 and type(price) == "number" and price > 0 then
-        factor = math_min(S.PRICE_MOST, (usual / price) ^ S.PRICE_POWER)
-        info.over = price / usual - 1
-    end
-    return math_min(S.MOST, S.ITEM / (1 + info.load / S.LOAD_HALF) * factor), info
+    info.rule = q
+    if commodity or key == nil or not FM.OwnShareCorrection then return q, info end
+    -- FRV-444: the item's own listings move it by their mean miss, drawn to zero by 8 batches, within 3% and 95%
+    local diff, batches = FM.OwnShareCorrection(key)
+    if not diff then return q, info end
+    local corrected = math_max(math_min(q, S.OWN_LEAST), math_min(S.MOST, q + diff))
+    info.own, info.ownDiff = batches, corrected - q
+    return corrected, info
 end
 
 -- The pick tooltip's Sells line (FRV-441): "58% of one listing (22 units for 30 buyers in 8h, listed 12% over its
 -- usual price)", "... (17 units and your 5 already listed for 30 buyers in 8h)"; a part that does not apply is left
--- out; "50% of one listing (its buyers are not known yet)"
+-- out; "50% of one listing (its buyers are not known yet)". The item's own listings, where they moved it by 2 points
+-- or more (FRV-444): "63% of one listing (22 units ..., listed 12% over its usual price; your last 7 listings of it
+-- sold better than that: +5%)"
 function FM.SellShareText(q, info)
     local pct = math_floor((tonumber(q) or 0) * 100 + 0.5)
     if type(info) ~= "table" then return string_format("%d%% of one listing", pct) end
-    if info.noBuyers then return string_format("%d%% of one listing (its buyers are not known yet)", pct) end
+    -- the correction by the item's own listings, nil under 2 points
+    local own
+    local diff = info.own and math_floor(math.abs(info.ownDiff or 0) * 100 + 0.5) or 0
+    if diff >= FM.SELL_SHARE.OWN_SHOW then
+        own = string_format("%s of it sold %s than that: %s%d%%", info.own == 1 and "your last listing"
+            or string_format("your last %d listings", info.own), info.ownDiff > 0 and "better" or "worse",
+            info.ownDiff > 0 and "+" or "-", diff)
+    end
+    if info.noBuyers then
+        return string_format("%d%% of one listing (its buyers are not known yet%s)", pct, own and "; " .. own or "")
+    end
     local function Count(x)
         if x > 0 and x < 1 then return "<1" end
         return FM.FormatCount(math_floor(x + 0.5))
@@ -1145,7 +1172,7 @@ function FM.SellShareText(q, info)
         parts[2] = over == 0 and "listed at its usual price"
             or string_format("listed %d%% %s its usual price", over, info.over > 0 and "over" or "under")
     end
-    return string_format("%d%% of one listing (%s)", pct, table_concat(parts, ", "))
+    return string_format("%d%% of one listing (%s%s)", pct, table_concat(parts, ", "), own and "; " .. own or "")
 end
 
 local DAY_SECONDS = 86400

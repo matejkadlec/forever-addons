@@ -1476,6 +1476,23 @@ H.test("sell share: a Stock pick of 15 for the 120 buyers of 8h counts 86% of th
     H.eq(LineOf(pick, "Sells"), "86% of one listing (15 units for 120 buyers in 8h, listed at its usual price)", "the Sells line")
 end)
 
+H.test("sell share: the same Stock pick, whose last 2 listings sold out against 60%, counts 8 points more", function()
+    -- FRV-444: + (2 x 0.40) / (2 + 8) from the item's own batches (R.batches, FM.OwnShareCorrection)
+    local FM, env, r = Setup({ ["802"] = 90 }, { tableProfitPct = 5 }, 100000)
+    local craft, view = BatchMarket(FM, "802", 2000, 1772, 205, 664)
+    HillmanRecord(FM, r, "802", 2000)
+    Hold(FM, "802", 20)
+    r.batches["802"] = table.concat({ B(NOW_MINUTES - 1200) .. "," .. B(10) .. "," .. B(10) .. "," .. B(60),
+        B(NOW_MINUTES - 600) .. "," .. B(12) .. "," .. B(12) .. "," .. B(60) }, ";")
+    local pick = Compute(FM, env, { crafts = { craft } }, view)["802"]
+    H.eq(pick.kind, "stock", "Stock")
+    local q = 0.9 / (1 + 15 / 120 / 2.5) + 0.08
+    H.eq(math.abs(pick.sellShare - q) < 1e-9, true, "its share")
+    H.eq(Raw(pick), math.floor(15 * (q * 128 - (1 - q) * 205) + 0.5), "Expected before the confidence")
+    H.eq(LineOf(pick, "Sells"), "94% of one listing (15 units for 120 buyers in 8h, listed at its usual price; your last 2 "
+        .. "listings of it sold better than that: +8%)", "the Sells line")
+end)
+
 H.test("sell share: the share of a pick whose amount you set follows your number", function()
     -- your 60 for the 40 buyers of 8h: a load of 1.5, 56% sells (the first batch of 20 would sell 75%)
     local FM, env = Setup({ ["831"] = 30 }, nil, 100000)

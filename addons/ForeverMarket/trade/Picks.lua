@@ -474,9 +474,10 @@ end
 
 -- The share q of one 8h listing of n units of row's item at price that sells (FM.SellShare, FRV-441): with your listed
 -- units of it (Batch's b.listed) against its buyers a day (Demand's d.perDay, trusted or not) and the price against
--- row.usual. Returns q and how it came about (FM.SellShareText). A pick that is no flip only: flips keep FLIP's shares
+-- row.usual, an item's corrected by its own listings (FM.OwnShareCorrection, FRV-444). Returns q and how it came about
+-- (FM.SellShareText). A pick that is no flip only: flips keep FLIP's shares
 local function Share(row, d, n, listed, price)
-    return FM.SellShare(n, listed, d.perDay, d.commodity, price, row.usual)
+    return FM.SellShare(n, listed, d.perDay, d.commodity, price, row.usual, row.key)
 end
 
 -- Buyers of an item from the deep scan records of the last 3 days (FM.Buyers in trade/Calc.lua: one copy for Picks

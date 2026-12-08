@@ -1,0 +1,29 @@
+# Picks' share of one 8h listing that sells (FRV-441): FM.SellShare in addons/ForeverMarket/trade/Calc.lua and its
+# port sell_share in addons/ForeverMarket/tools/fm_analyze.py (FRV-445) must give the same share for every case:
+# tests/forevermarket/sellshare_test.lua and tests/tools/test_sell_share.py read this file. Money in copper.
+#   case <name> n=<units of the listing> listed=<your units of the item already listed> perDay=<its buyers a day, none:
+#        not known> commodity=<1 or 0> price=<the list price, none> usual=<the usual price, none> share=<the share>
+# The first cases are FRV-441's values (an item: load 0.5 at the usual price 0.75, load 1 0.64, load 2 0.50, load 5
+# 0.30, load 0.5 at 120% of usual 0.52, at 85% 0.94, load 0 at 80% 0.95, no usual price 0.64, no buyers 0.50; a
+# commodity: load 0.05 0.90, load 0.06 0.40, no buyers 0.40) to 6 places, the rest the lines of the rule around them.
+# FRV-444's correction by an item's own listings is not part of it (no key)
+case item_load_half_at_usual n=5 listed=0 perDay=30 commodity=0 price=1000 usual=1000 share=0.750000
+case item_load_1 n=10 listed=0 perDay=30 commodity=0 price=1000 usual=1000 share=0.642857
+case item_load_2 n=20 listed=0 perDay=30 commodity=0 price=1000 usual=1000 share=0.500000
+case item_load_5 n=50 listed=0 perDay=30 commodity=0 price=1000 usual=1000 share=0.300000
+case item_120_percent_of_usual n=5 listed=0 perDay=30 commodity=0 price=1200 usual=1000 share=0.520833
+case item_85_percent_of_usual n=5 listed=0 perDay=30 commodity=0 price=850 usual=1000 share=0.937500
+case item_load_0_at_80_percent n=0 listed=0 perDay=30 commodity=0 price=800 usual=1000 share=0.950000
+case item_no_usual_price n=10 listed=0 perDay=30 commodity=0 price=1000 usual=none share=0.642857
+case item_no_list_price n=10 listed=0 perDay=30 commodity=0 price=none usual=1000 share=0.642857
+case item_buyers_not_known n=5 listed=0 perDay=none commodity=0 price=1000 usual=1000 share=0.500000
+case item_no_buyers_a_day n=5 listed=0 perDay=0 commodity=0 price=1000 usual=1000 share=0.500000
+case item_your_units_listed n=5 listed=5 perDay=30 commodity=0 price=1000 usual=1000 share=0.642857
+case item_under_one_buyer n=10 listed=0 perDay=1 commodity=0 price=1000 usual=1000 share=0.069231
+case item_odd_numbers n=7 listed=3 perDay=47.5 commodity=0 price=1333 usual=1200 share=0.582266
+case item_dear_crowded n=120 listed=40 perDay=90 commodity=0 price=2600 usual=1000 share=0.042490
+case commodity_small_lot n=50 listed=0 perDay=3000 commodity=1 price=1000 usual=1000 share=0.900000
+case commodity_larger_lot n=60 listed=0 perDay=3000 commodity=1 price=1000 usual=1000 share=0.400000
+case commodity_your_units_listed n=30 listed=20 perDay=3000 commodity=1 price=1000 usual=1000 share=0.900000
+case commodity_twice_its_usual_price n=10 listed=0 perDay=3000 commodity=1 price=2000 usual=1000 share=0.900000
+case commodity_buyers_not_known n=10 listed=0 perDay=none commodity=1 price=1000 usual=1000 share=0.400000
