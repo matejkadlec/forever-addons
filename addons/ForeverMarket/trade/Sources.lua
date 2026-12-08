@@ -1607,25 +1607,65 @@ function FM.Sources()
     return FM.sources or FM.BuildSources()
 end
 
--- Why no recipe is known (the empty text of Craft and Learn, FRV-27): "artisan" while ForeverArtisan holds no profession
--- data at all (not installed or not enabled), "window" while it holds none of this character's (no profession window
--- opened on it yet); nil while it knows a profession of this character
+-- Why no recipe is known (the empty text of Craft and Learn, FRV-27; FRV-420): "artisan" while none of ForeverArtisan's
+-- seven profession modules (PROFESSIONS) is loaded (none of their saved tables exists); nil while one of them has read
+-- recipes of this character; "none" while this character has none of the seven (ForeverArtisan's entries of it and its
+-- account record name no skill in them: its professions are ones Forever Marketplace does not read); else "window": a
+-- profession of the seven has a skill and no recipe read (ForeverArtisan makes the entry at login, with an empty recipe
+-- list until the window is opened), or ForeverArtisan holds no entry of this character yet
 function FM.RecipesMissing()
-    local any = false
+    local any, entry, known = false, false, false
+    local account = AccountChar()
     for _, prof in ipairs(PROFESSIONS) do
         local db = _G[prof.db]
         if type(db) == "table" then any = true end
         local data = CharData(db)
-        if data and type(data.recipes) == "table" and (data.skill or 0) > 0 then return nil end
+        local skill = data and tonumber(data.skill) or 0
+        if skill > 0 and type(data.recipes) == "table" and next(data.recipes) ~= nil then return nil end
+        if data then entry = true end
+        if skill > 0 or HasTrade(account, prof.name) then known = true end
     end
-    return any and "window" or "artisan"
+    if not any then return "artisan" end
+    if entry and not known then return "none" end
+    return "window"
 end
 
--- What Craft, Learn and Picks (a plan without picks, FRV-417) say for each reason of FM.RecipesMissing
-FM.RECIPES_MISSING_TEXT = {
-    artisan = "No recipes: ForeverArtisan has no profession data. Check that it is installed and enabled.",
-    window = "No recipes known on this character yet: open each profession window once, so ForeverArtisan reads them.",
-}
+-- What Craft, Learn and Picks (a plan without picks, FRV-417) say for each reason of FM.RecipesMissing; the professions
+-- named from PROFESSIONS, A to Z (FRV-420)
+do
+    local names = {}
+    for i, prof in ipairs(PROFESSIONS) do names[i] = prof.name end
+    table.sort(names)
+    local read = table.concat(names, ", ", 1, #names - 1) .. " and " .. names[#names]
+    FM.RECIPES_MISSING_TEXT = {
+        artisan = "No recipes: none of ForeverArtisan's profession modules is loaded. Install or enable the ForeverArtisan_<Profession> AddOn of each profession you have (for example ForeverArtisan_Tailoring). Forever Marketplace reads "
+            .. read .. ".",
+        window = "No recipes known on this character yet. Forever Marketplace reads " .. read
+            .. ": open the window of each one you have once, so ForeverArtisan reads its recipes.",
+        none = "No recipes: this character has none of the professions Forever Marketplace reads (" .. read
+            .. "). Its other professions have no crafts here.",
+    }
+end
+
+-- What ForeverArtisan's Trade Contacts and your own merchant readings know (FRV-424: the texts that tell a new player
+-- to open trainers and vendors once): { contacts = ForeverArtisan_Contacts is loaded (its saved table exists),
+-- trainers = a trainer was seen, vendors = a vendor's goods were seen (Trade Contacts, or R.vendorSeen) }
+function FM.VisitsKnown()
+    local db = _G.ForeverArtisanContactsDB
+    local entries = type(db) == "table" and db.entries
+    local trainers, vendors = false, false
+    for _, entry in pairs(type(entries) == "table" and entries or {}) do
+        if type(entry) == "table" then
+            if entry.kind == "trainer" then trainers = true elseif entry.kind == "vendor" then vendors = true end
+            if trainers and vendors then break end
+        end
+    end
+    if not vendors then
+        local r = FM.R()
+        vendors = (r and type(r.vendorSeen) == "table" and next(r.vendorSeen) ~= nil) and true or false
+    end
+    return { contacts = type(db) == "table", trainers = trainers, vendors = vendors }
+end
 
 ---------------------------------------------------------------- your skill changed (FRV-291)
 -- The skill-up colors of Craft, Learn and Picks are at your skill now (trade/SkillUp.lua), and a craft carries the skill

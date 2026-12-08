@@ -19,7 +19,7 @@ local RowLines, RowId = T.RowLines, T.RowId
 local LayoutFilters = T.LayoutFilters
 local FlipStaleText = T.FlipStaleText
 local LayoutColumns, StatusText, FooterText = T.LayoutColumns, T.StatusText, T.FooterText
-local PickSummary = T.PickSummary
+local PickSummary, MinutesText = T.PickSummary, T.MinutesText
 local ListUpdate, ListShow, ListForget, ListShowKey = T.ListUpdate, T.ListShow, T.ListForget, T.ListShowKey
 local ShowBusy, BusyDue = T.ShowBusy, T.BusyDue
 
@@ -74,9 +74,53 @@ local IGNORED_EMPTY = "No items on your Ignored list yet: right-click a row in a
 local FAVS_EMPTY = "No items in your Favorites yet: right-click a row in any tab > Favorize this item."
 local FARM_QUESTIE = "Farm needs the Questie AddOn: it brings the mobs' levels, drops and places. Install and enable Questie to see farming spots."
 
+-- Learn while no trainer was ever seen (FRV-424): a trainer's or vendor's recipes show only after you opened them once,
+-- ForeverArtisan's Trade Contacts remember them (without that module nothing is remembered); nil once a trainer was seen
+local function LearnVisitsText()
+    local visits = FM.VisitsKnown and FM.VisitsKnown()
+    if not visits or visits.trainers then return nil end
+    return "Nothing to learn yet: a trainer's recipes show here after you opened that trainer once, a vendor's patterns after you opened that vendor"
+        .. (visits.contacts and " (ForeverArtisan remembers both)" or " (ForeverArtisan_Contacts remembers both: install or enable it)")
+        .. ", and patterns on the AH after a scan."
+end
+
+-- Why Flip has no row while no search or filter explains it (FRV-419): what a flip waits for against what the realm's
+-- data has. An AH flip needs the item's usual price from FLIP.MIN_RECORDS records within the records' 72 hours
+-- (FM.LIMITS.detailHours: one record per scan that lists it; FM.ScanCover counts the scans of the same 72 hours) and
+-- its buyers from the sales between scans (FM.ScanCover's 2 hours); a Vendor flip a usual price on FLIP.USUAL_MIN_DAYS
+-- of the FLIP.USUAL_DAYS days before today (FM.ScanDays) and a vendor seen (FM.VisitsKnown). nil while the data is
+-- enough and a vendor was seen: "Nothing here right now." then
+local function FlipEmptyText()
+    local F = FM.FLIP
+    if not (F and FM.ScanCover and FM.ScanDays and MinutesText) then return nil end
+    local n, cover, need = FM.ScanCover()
+    local days = FM.ScanDays()
+    local visits = FM.VisitsKnown and FM.VisitsKnown()
+    local noVendor = visits ~= nil and not visits.vendors
+    local ahShort = n < F.MIN_RECORDS or cover < need
+    if not ahShort and days >= F.USUAL_MIN_DAYS then
+        if not noVendor then return nil end
+        return "No flip right now. Vendor flips need vendors you opened once: Forever Marketplace and ForeverArtisan remember what each vendor you open sells."
+    end
+    local hours = FM.LIMITS.detailHours
+    local have
+    if n == 0 then
+        have = string_format("no scan in the last %d hours", hours)
+    else
+        have = string_format("%d scan%s in the last %d hours", n, n == 1 and "" or "s", hours)
+            .. (cover > 0 and (", covering " .. MinutesText(cover)) or "")
+    end
+    have = have .. (days == 0 and string_format("; no scan on the %d days before today", F.USUAL_DAYS)
+        or string_format("; scans on %d of the %d days before today", days, F.USUAL_DAYS))
+    local head = ahShort and "Flips wait for more scans." or "No AH flip right now, and Vendor flips wait for more days of scans."
+    return string_format("%s So far: %s.\n\nAn AH flip needs the item's usual price, from %d scans of it within %d hours, and its buyers, from the sales seen over at least %s of scans. A Vendor flip needs prices on %d of the %d days before today and a vendor you opened once%s. Flips fill in as more scans come in.",
+        head, have, F.MIN_RECORDS, hours, MinutesText(need), F.USUAL_MIN_DAYS, F.USUAL_DAYS, noVendor and " (none yet)" or "")
+end
+
 -- What a tab says before the first snapshot (FRV-415): the first deep scan it needs (T.FirstScanText: how it comes, at
 -- the AH its state), then the tab's own text that needs no snapshot: how to add the first item to an empty Watchlist,
--- Favorites or Ignored list, Craft's and Learn's "No recipes", Farm without Questie
+-- Favorites or Ignored list, Craft's and Learn's "No recipes" (Learn's trainers and vendors to open, FRV-424), Farm
+-- without Questie
 local function FirstScanEmptyText(tab)
     local own
     if tab.watch then
@@ -88,6 +132,7 @@ local function FirstScanEmptyText(tab)
     elseif (tab.crafts or tab.learn) and FM.RecipesMissing then
         local why = FM.RecipesMissing()
         own = why and FM.RECIPES_MISSING_TEXT[why] or nil
+        if not own and tab.learn then own = LearnVisitsText() end -- FRV-424
     elseif tab.farm and FM.farm and FM.farm.questie == false then
         own = FARM_QUESTIE
     end
@@ -103,8 +148,10 @@ end
 -- list says it, FRV-406); the own words of a Gear view,
 -- Sell, Auctions and Items' list of every item; an empty Watchlist, Favorites or Ignored list (how to add the first);
 -- a search that matched nothing; filters that hid every row, named (BuildRows: view.dropped); no recipe known on Craft
--- and Learn (ForeverArtisan's data missing, or no profession window opened on this character); Farm without Questie;
--- on Picks the reason its plan has no pick (FM.PICKS_COUNT_UI.Empty, FRV-417)
+-- and Learn (FM.RecipesMissing: ForeverArtisan's profession modules missing, none of the seven professions it reads, or
+-- no profession window opened on this character, FRV-420); Learn while no trainer was seen (FRV-424); Flip while the
+-- data is short of what a flip needs, or no vendor was seen (FRV-419); Farm without Questie; on Picks the reason its
+-- plan has no pick (FM.PICKS_COUNT_UI.Empty, FRV-417)
 local function EmptyText(tab, total)
     if total > 0 then return nil end
     local trade = FM.trade
@@ -141,6 +188,14 @@ local function EmptyText(tab, total)
     if (tab.crafts or tab.learn) and FM.RecipesMissing then
         local why = FM.RecipesMissing()
         if why and FM.RECIPES_MISSING_TEXT[why] then return FM.RECIPES_MISSING_TEXT[why] end
+    end
+    if tab.learn then
+        local visits = LearnVisitsText()
+        if visits then return visits end
+    end
+    if tab.id == "flips" then
+        local waits = FlipEmptyText()
+        if waits then return waits end
     end
     -- Farm without Questie (FRV-421): a mob's level comes only from Questie, so no mob row ever fills from your kills
     if tab.farm and FM.farm and FM.farm.questie == false then return FARM_QUESTIE end

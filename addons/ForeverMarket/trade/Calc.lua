@@ -772,6 +772,9 @@ end
 ---------------------------------------------------------------- usual price (flips)
 
 local DAY0 = time({ year = 2020, month = 1, day = 1, hour = 0 }) -- local days, counted from 2020-01-01
+-- The days a usual price reads (UsualPrice, FlipSignals' u8d): the 8 days before today, a price on 3 of them at least;
+-- in FM.FLIP too, for the Flip tab's empty text (FRV-419)
+local USUAL_DAYS, USUAL_MIN_DAYS = 8, 3
 
 local function DayOf(seconds)
     return math_floor((seconds - DAY0) / 86400)
@@ -801,7 +804,7 @@ local function UsualPrice(key, now, records)
         local minPrice = Dec(f[2])
         if minutes and minPrice then
             local day = DayOf(FM.EPOCH + minutes * 60)
-            if day >= today - 8 and day < today then
+            if day >= today - USUAL_DAYS and day < today then
                 local list = ours[day] or {}
                 ours[day] = list
                 list[#list + 1] = minPrice
@@ -819,7 +822,7 @@ local function UsualPrice(key, now, records)
         end
     end
     local values, recent = {}, {}
-    for day = today - 8, today - 1 do
+    for day = today - USUAL_DAYS, today - 1 do
         local v
         if ours[day] then
             v = Median(ours[day])
@@ -831,10 +834,34 @@ local function UsualPrice(key, now, records)
             if day >= today - 2 then recent[#recent + 1] = v end
         end
     end
-    if #values < 3 then return nil end
+    if #values < USUAL_MIN_DAYS then return nil end
     return Median(values), Median(recent), todays[1] and Median(todays) or nil
 end
 FM.UsualPrice = UsualPrice
+
+-- On how many of the USUAL_DAYS days before today a deep scan or a feed import was saved (FRV-419: the Flip tab's
+-- empty text; a usual price needs USUAL_MIN_DAYS of them). The answer is kept while the scan log and the day stay
+local scanDaysMemo = {}
+function FM.ScanDays(now)
+    local today = DayOf(now or FM.Now())
+    local scans = FM.R().scans
+    local count = type(scans) == "table" and #scans or 0
+    local last = type(scans) == "table" and scans[count] or nil
+    local memo = scanDaysMemo
+    if memo.scans == scans and memo.count == count and memo.last == last and memo.today == today then return memo.days end
+    local seen, days = {}, 0
+    for _, scan in ipairs(type(scans) == "table" and scans or {}) do
+        local stamp = type(scan) == "string" and string_byte(scan, 1) == 114 and scan:match("^r([^,]+)") -- "r": a deep scan
+        local minutes = stamp and Dec(stamp)
+        local day = minutes and DayOf(FM.EPOCH + minutes * 60)
+        if day and day >= today - USUAL_DAYS and day < today and not seen[day] then
+            seen[day] = true
+            days = days + 1
+        end
+    end
+    scanDaysMemo = { scans = scans, count = count, last = last, today = today, days = days }
+    return days
+end
 
 ---------------------------------------------------------------- the flip rule (FRV-135)
 -- Three strategies, measured on the saved data and backtested in FRV-137 and FRV-274: Confluence "ForeverMarket Flip:
@@ -923,6 +950,7 @@ local FLIP = {
             far = { p8 = 0.20, p24 = 0.65, p48 = 0.78, hours = 11 } },
     },
     MIN_RECORDS = 24,  -- an item needs 24 records for a usual price
+    USUAL_DAYS = USUAL_DAYS, USUAL_MIN_DAYS = USUAL_MIN_DAYS, -- the 8 days' price: on 3 of the 8 days before today
     -- a row's prices from then on are old: grey, not handed to Picks (a Buy-out lists now, as Underpriced)
     STALE = { under = 15 * 60, buyout = 15 * 60, dip = 60 * 60 },
     -- the backtest of each strategy and kind, every line from one run (FRV-355): tools/fm_analyze.py flips of 1.101.0
@@ -1095,7 +1123,7 @@ function FM.FlipSignals(key, now, p)
                 local day = DayOf(FM.EPOCH + minutes * 60)
                 if day == today then
                     todays[#todays + 1] = rp
-                elseif day >= today - 8 and day < today then
+                elseif day >= today - USUAL_DAYS and day < today then
                     local list = days[day] or {}
                     days[day] = list
                     list[#list + 1] = rp
@@ -1121,16 +1149,16 @@ function FM.FlipSignals(key, now, p)
         local utcDay = Dec(string_sub(f[1], 2))
         local count, _, sum = FM.RollupOthers(f)
         local day = utcDay and DayOf(FM.EPOCH + utcDay * DAY_SECONDS + 43200)
-        if day and day >= today - 8 and day < today and not days[day] and count > 0 and sum then
+        if day and day >= today - USUAL_DAYS and day < today and not days[day] and count > 0 and sum then
             days[day] = sum / count
         end
     end
-    for day = today - 8, today - 1 do
+    for day = today - USUAL_DAYS, today - 1 do
         local v = days[day]
         if type(v) == "table" then v = FlipMedian(v) end
         if v then values[#values + 1] = v end
     end
-    if #values >= 3 then st.u8d = FlipMedian(values) end
+    if #values >= USUAL_MIN_DAYS then st.u8d = FlipMedian(values) end
     st.today = FlipMedian(todays)
     local U = FM.FlipUsual(st)
     if U then
