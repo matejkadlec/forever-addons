@@ -631,10 +631,14 @@ local TAB_TIPS = {
             "Select a row to post it with the bar under the list." }
     end,
     learn = function()
-        return { "Every recipe you can still learn, with what it costs, after how many crafts it pays back and where to get it; a green arrow marks those the picks would take once you can learn them.",
+        local lines = { "Every recipe you can still learn, with what it costs, after how many crafts it pays back and where to get it; a green arrow marks those the picks would take once you can learn them.",
             "Sorted by PPH, the most profit per hour of crafting first. Is profitable lists only the recipes whose craft earns.",
             -- FRV-424: what a new player has not seen yet
             "A trainer's or vendor's recipes show after you opened that trainer or vendor once (ForeverArtisan remembers them); patterns on the AH after a scan." }
+        -- FRV-426: on a client that is not English, what Learn cannot find
+        local language = FM.LearnLanguageText and FM.LearnLanguageText()
+        if language then lines[#lines + 1] = language end
+        return lines
     end,
     farm = function()
         return { "Mobs to farm, ranked by gold per hour from their drops and skins.",

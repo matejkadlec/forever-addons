@@ -44,50 +44,61 @@ function ForeverMarket_ToggleSnipe()
 end
 
 -- The default keys, each given once per binding set and remembered in its own saved flag: U for the marketplace
--- (FRV-94, also when another action has it), Y for the sniper window only while Y is free (FRV-1: Z until 1.49, a
--- QWERTZ choice; a binding set that got Z keeps it, its flag is set)
+-- (FRV-94) and Y for the sniper window (FRV-1: Z until 1.49, a QWERTZ choice; a binding set that got Z keeps it, its
+-- flag is set). Both are taken also from another action (FRV-414, the maintainer's decision; until 1.118 Y only while
+-- it was free), and the chat names that action and whether it is left without a key. Y on every keyboard layout: the
+-- client has no function that tells the layout
 local DEFAULT_KEYS = {
-    { action = "FOREVERMARKET_TABLE", key = "U", flag = "keyGiven", what = "The marketplace opens" },
-    { action = "FOREVERMARKET_SNIPE", key = "Y", flag = "snipeKeyGiven", what = "The sniper window opens and closes",
-        onlyFree = true, command = FM.SLASH_COMMAND .. " snipe" },
+    { action = "FOREVERMARKET_TABLE", key = "U", flag = "keyGiven", name = "marketplace", what = "The marketplace opens" },
+    { action = "FOREVERMARKET_SNIPE", key = "Y", flag = "snipeKeyGiven", name = "sniper window",
+        what = "The sniper window opens and closes" },
 }
 
--- Each default key once per binding set (account, or a character with its own bindings). After that the player's
--- choice stands: rebinding or clearing it in Options -> Keybindings is never undone, nor a key it already had
+local CHANGE_KEY = " Change it in Options -> Keybindings -> Jim's Forever AddOns."
+
+-- The chat line of a key just given (d: its DEFAULT_KEYS entry, old: the action the key had before). A free key: "The
+-- marketplace opens with the key U now."; a taken one names the action it overwrote and whether that action is now
+-- unbound or keeps another key (FRV-414), read once every default key was given, so no line names a key the next one took
+local function KeyGivenLine(d, old)
+    local ORANGE, YELLOW = FM.COLOR.ORANGE, FM.COLOR.YELLOW
+    if type(old) ~= "string" or old == "" then
+        return d.what .. " with the key " .. ORANGE .. d.key .. YELLOW .. " now." .. CHANGE_KEY
+    end
+    local name = GetBindingName(old)
+    if type(name) ~= "string" or name == "" then name = old end
+    local k1, k2 = GetBindingKey(old)
+    local still = (k1 ~= d.key and k1) or (k2 ~= d.key and k2) or nil
+    local after = ", which is now unbound."
+    if still then after = ", which keeps its key " .. ORANGE .. (GetBindingText(still) or still) .. YELLOW .. "." end
+    return "The " .. d.name .. " key " .. ORANGE .. d.key .. YELLOW .. " has overwritten " .. ORANGE .. name .. YELLOW
+        .. after .. CHANGE_KEY
+end
+
+-- Each default key once per binding set (account, or a character with its own bindings), also over another action.
+-- After that the player's choice stands: rebinding or clearing it in Options -> Keybindings is never undone, nor a key
+-- it already had
 local function GiveDefaultKey()
     if InCombatLockdown() then return false end -- bindings cannot change in combat
     local set = GetCurrentBindingSet()
     local settings = FM.GetSettings()
     local slot = (set == Enum.BindingSet.Character) and FM.PlayerName() or "account"
-    local changed = false
+    local given = {} -- { d, old } of each key given now, for the chat lines after
     for _, d in ipairs(DEFAULT_KEYS) do
         if type(settings[d.flag]) ~= "table" then settings[d.flag] = {} end
-        local given = settings[d.flag]
-        if not given[slot] then
+        local flags = settings[d.flag]
+        if not flags[slot] then
             local old = GetBindingAction(d.key)
             if GetBindingKey(d.action) then
-                given[slot] = true -- already has a key
-            elseif d.onlyFree and type(old) == "string" and old ~= "" then
-                -- the key does another thing: nothing taken, once; the key line says the slash command
-                given[slot] = true
-                FM.Print(d.what .. " with " .. d.command .. ": the key " .. FM.COLOR.ORANGE .. d.key
-                    .. FM.COLOR.YELLOW .. " is " .. (GetBindingName(old) or old) .. ". Bind one in Options -> Keybindings -> Jim's Forever AddOns.")
-            else
+                flags[slot] = true -- already has a key
+            elseif SetBinding(d.key, d.action) then
                 -- an unknown binding leaves the flag unset: tried again next login
-                if SetBinding(d.key, d.action) then
-                    given[slot] = true
-                    changed = true
-                    local before = ""
-                    if type(old) == "string" and old ~= "" then
-                        before = " (instead of " .. (GetBindingName(old) or old) .. ")"
-                    end
-                    FM.Print(d.what .. " with the key " .. FM.COLOR.ORANGE .. d.key .. FM.COLOR.YELLOW .. before
-                        .. " now. Change it in Options -> Keybindings -> Jim's Forever AddOns.")
-                end
+                flags[slot] = true
+                given[#given + 1] = { d = d, old = old }
             end
         end
     end
-    if changed then SaveBindings(set) end
+    if given[1] then SaveBindings(set) end
+    for _, g in ipairs(given) do FM.Print(KeyGivenLine(g.d, g.old)) end
     return true
 end
 

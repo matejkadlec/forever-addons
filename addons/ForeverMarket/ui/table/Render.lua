@@ -84,6 +84,15 @@ local function LearnVisitsText()
         .. ", and patterns on the AH after a scan."
 end
 
+-- Learn's own empty text: the trainers and vendors to open (FRV-424), and on a client that is not English what it
+-- cannot find there (FRV-426, FM.LearnLanguageText); nil when neither applies
+local function LearnEmptyText()
+    local visits = LearnVisitsText()
+    local language = FM.LearnLanguageText and FM.LearnLanguageText()
+    if visits and language then return visits .. "\n\n" .. language end
+    return visits or language
+end
+
 -- Why Flip has no row while no search or filter explains it (FRV-419): what a flip waits for against what the realm's
 -- data has. An AH flip needs the item's usual price from FLIP.MIN_RECORDS records within the records' 72 hours
 -- (FM.LIMITS.detailHours: one record per scan that lists it; FM.ScanCover counts the scans of the same 72 hours) and
@@ -119,8 +128,8 @@ end
 
 -- What a tab says before the first snapshot (FRV-415): the first deep scan it needs (T.FirstScanText: how it comes, at
 -- the AH its state), then the tab's own text that needs no snapshot: how to add the first item to an empty Watchlist,
--- Favorites or Ignored list, Craft's and Learn's "No recipes" (Learn's trainers and vendors to open, FRV-424), Farm
--- without Questie
+-- Favorites or Ignored list, Craft's and Learn's "No recipes" (Learn's trainers and vendors to open, FRV-424, and what
+-- it cannot find on a client that is not English, FRV-426), Farm without Questie
 local function FirstScanEmptyText(tab)
     local own
     if tab.watch then
@@ -132,7 +141,7 @@ local function FirstScanEmptyText(tab)
     elseif (tab.crafts or tab.learn) and FM.RecipesMissing then
         local why = FM.RecipesMissing()
         own = why and FM.RECIPES_MISSING_TEXT[why] or nil
-        if not own and tab.learn then own = LearnVisitsText() end -- FRV-424
+        if not own and tab.learn then own = LearnEmptyText() end -- FRV-424, FRV-426
     elseif tab.farm and FM.farm and FM.farm.questie == false then
         own = FARM_QUESTIE
     end
@@ -190,8 +199,8 @@ local function EmptyText(tab, total)
         if why and FM.RECIPES_MISSING_TEXT[why] then return FM.RECIPES_MISSING_TEXT[why] end
     end
     if tab.learn then
-        local visits = LearnVisitsText()
-        if visits then return visits end
+        local own = LearnEmptyText()
+        if own then return own end
     end
     if tab.id == "flips" then
         local waits = FlipEmptyText()

@@ -24,6 +24,12 @@ so the CurseForge app installs it with ForeverMarket.
 Upgrades tab (1.54, below; without Pawn the tab says it needs it). `## OptionalDeps: Pawn` loads it first when it is installed, `## X-Curse-Optional-Dependencies:
 pawn` names it as an Optional Dependency on CurseForge; without it ForeverMarket works as before.
 
+**Client language** (1.119, FRV-426, FRV-433): everything about prices works on every client language. Recipes still
+to learn are partly found by English game texts: on a client that is not English (`GetLocale()` neither `enUS` nor
+`enGB`) Learn lists the recipes trainers teach (their skill requirement is read in the client's language) but no
+pattern from a vendor or the AH, whose names are matched in English ("Pattern: ...", "Recipe: ..."), so Picks plans
+none of those; the Learn tab's empty text and its tab tooltip say so there.
+
 ## What it records
 
 | Source | When | What |
@@ -421,12 +427,15 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
   key: "type /fm ...", "/fm snipe"; while the client has not loaded the bindings yet at the login, the same line
   comes a moment later, still after the `[JFA]` line)
 * Key bindings (`Bindings.xml`, Options → Keybindings → Jim's Forever AddOns): "Forever Marketplace: toggle
-  marketplace window" and "toggle sniper window". The marketplace gets `U` (1.34, FRV-94), replacing what the key did
-  (the chat says what), and the sniper window `Y` only while `Y` does nothing else (1.50, FRV-1: `Z` until 1.49, a
-  choice on a QWERTZ keyboard; a taken `Y` is left alone and the chat says once to bind a key), once per binding set
-  (account, or a character with its own bindings); after that a rebind or a cleared key stays as the player set it
-  (`settings.keyGiven`, `settings.snipeKeyGiven`: a set that got `Z` keeps it), and a binding that already has a key
-  is left alone
+  marketplace window" and "toggle sniper window". The marketplace gets `U` (1.34, FRV-94) and the sniper window `Y`
+  (1.50, FRV-1: `Z` until 1.49, a choice on a QWERTZ keyboard; `Y` on every layout, the client cannot tell the
+  layout), both also over another action (1.119, FRV-414; from 1.50 to 1.118 `Y` only while it did nothing else),
+  once per binding set (account, or a character with its own bindings). One chat line per key given: a free key "The
+  marketplace opens with the key U now.", a taken one "The marketplace key U has overwritten <the action's name>,
+  which is now unbound." (or "..., which keeps its key <its other key>." when that action has another one), each
+  with "Change it in Options -> Keybindings -> Jim's Forever AddOns."; after that a rebind or a cleared key stays as the player set it
+  (`settings.keyGiven`, `settings.snipeKeyGiven`: a set that got `Z` keeps it, a set that had `Y` taken by another
+  action from 1.50 to 1.118 keeps that), and a binding that already has a key is left alone
 * `/fm snipe`, the key `Y` or "FM: snipe" at the AH opens and closes the sniper (below)
 * AH title bar buttons, right to left (ui/AHButton.lua): "FM: snipe", "FM: scan" (1.30, FRV-84, back where it was
   until 1.7: a click starts the same deep scan as the automatic one, `FM.StartDeepScan(true)`; disabled while a
