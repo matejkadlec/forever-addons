@@ -46,15 +46,19 @@ local _, FM = ...
 --     and are back within half a minute come back with what they left with (a bag read before its container was
 --     loaded would else throw their cost away); no look in the first seconds after a login
 --   * It starts once per character from the data of that moment: the units you hold at the craft log's estimate
---     (FM.HeldLots: your purchases and crafts less what your crafts used, the rest at the rule for units nobody
---     recorded), and the purchases made after the last look into the mailbox wait
+--     (FM.HeldLots: your purchases and crafts less what your crafts used), the rest held before the pool started
+--     (kind h, FRV-423: at no cost like looted units, but a new player's logs are empty, so his whole inventory was
+--     "looted or gathered" until 1.112), and the purchases made after the last look into the mailbox wait
 --
 -- R.pool[char] = {
 --   t = when it started, at = the last look, post = the newest post line seen,
 --   items = { [key] = "units|cost|kind:t:units:cost;..." }  the units held and their cost in copper, then where they
 --           came from: kind b bought on the AH (t = the purchase), v from a vendor, c crafted (its materials' cost),
---           l looted or the like (always at cost 0), o from earlier (only pools saved before 1.105 hold it: the start,
---           returns from the AH and purchases older than a week were "older" then; nothing new enters as o)
+--           l looted or the like (always at cost 0), h held when the pool started with no purchase or craft in the
+--           logs (always at cost 0, counted as l everywhere but its label; only pools that start after FRV-423:
+--           older pools keep their start as l, nothing is rewritten), o from earlier (only pools saved before 1.105
+--           hold it: the start, returns from the AH and purchases older than a week were "older" then; nothing new
+--           enters as o)
 --   wait  = { "t,key,units,copper,kind", ... }  purchases whose units have not arrived (c commodity, w won auction),
 --           and "t,key,units,copper,m,kind:t:units:cost;..." units another character of yours mailed (1.108,
 --           FRV-398: t = when the server confirmed the mail, copper = what they cost, then the parts they left with);
@@ -233,12 +237,13 @@ local function Merge(into, parts)
     end
 end
 
--- Units into a pool at a price per unit; looted units (kind l) always at 0. A kind has one part, except the purchases
--- of the last week, which stay apart (one per purchase, units of the same purchase back from the AH join it) while
--- there are few of them; older ones, and the oldest of too many, merge into one bought part
+-- Units into a pool at a price per unit; looted units (kind l) and units held before the pool started (h) always at
+-- 0. A kind has one part, except the purchases of the last week, which stay apart (one per purchase, units of the same
+-- purchase back from the AH join it) while there are few of them; older ones, and the oldest of too many, merge into
+-- one bought part
 local function In(p, kind, t, n, unit, now)
     if n < EPS then return end
-    if kind == "l" then unit = 0 end
+    if kind == "l" or kind == "h" then unit = 0 end
     p.n = p.n + n
     p.cost = p.cost + n * unit
     local parts = p.parts
@@ -300,11 +305,12 @@ local function Out(p, n)
     return cost, taken
 end
 
--- The units of a list of parts that cost gold (all but looted ones), their copper, and the looted units
+-- The units of a list of parts that cost gold (all but looted ones and those held before the pool started), their
+-- copper, and the units at no cost (l and h)
 local function Gold(parts)
     local goldN, gold, freeN = 0, 0, 0
     for _, part in ipairs(parts) do
-        if part.kind == "l" then
+        if part.kind == "l" or part.kind == "h" then
             freeN = freeN + part.n
         else
             goldN, gold = goldN + part.n, gold + part.cost
@@ -569,8 +575,9 @@ local function Start(r, char, book, units, now)
                     -- the lots do not keep their time: purchases merge into one bought part
                     In(p, src, 0, qty, unit, now)
                 else
-                    -- units nobody recorded, and crafted units whose craft line had no price for a material: no cost known
-                    In(p, "l", 0, qty, 0, now)
+                    -- units nobody recorded, and crafted units whose craft line had no price for a material: held
+                    -- before the pool started, no cost known (FRV-423: not "looted", they may have been bought)
+                    In(p, "h", 0, qty, 0, now)
                 end
             end
         end
@@ -889,7 +896,8 @@ function FM.PoolActive()
 end
 
 -- The pool of an item of the logged-in character, nil without one: { n = units, cost, unit = the average, parts,
--- goldN = the units that cost gold (every part but looted ones), gold = their copper, freeN = the looted units }
+-- goldN = the units that cost gold (every part but l and h), gold = their copper, freeN = the units at no cost: looted
+-- ones and those held before the pool started }
 function FM.PoolOf(key)
     local r = FM.R()
     local book = r and Book(r, FM.PlayerName(), false)
@@ -921,7 +929,8 @@ end
 -- half a crafted unit (kind c). Where they cannot tell (no out line: posted by a character whose pool has not started,
 -- or before the pool; or units "from earlier", o, which pools saved before 1.105 hold) the craft log decides: the item
 -- counts when any of your characters crafted it in the last year (crafted = FM.CraftedKeys()). Units that came only
--- from the AH, a vendor or looting (b, v, l) never count
+-- from the AH, a vendor or looting, or were held at the pool's start with no craft in the logs (b, v, l, h), never
+-- count
 function FM.PostedCrafted(key, crafted)
     local r = FM.R()
     local pools = r and type(r.pool) == "table" and r.pool or {}

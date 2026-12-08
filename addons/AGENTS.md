@@ -14,6 +14,7 @@ The AddOn inventory is in the root guide. ForeverMarket, ForeverCraftQueue, Fore
 - Each AddOn picks a unique three letter shortname starting with `F` (used for the chat prefix and the slash command)
 - Each AddOn is fully standalone, no cross-AddOn dependencies; the one exception is ForeverMarket, which requires the third-party ForeverArtisan (`## Dependencies: ForeverArtisan_Core` since 1.48, the maintainer's decision on FRV-164, FRV-175)
 - `## X-Curse-Required-Dependencies:` / `## X-Curse-Optional-Dependencies:` (comma separated CurseForge project slugs) declare the relations the `Release` workflow sends with an upload ([`docs/releasing.md`](../docs/releasing.md)); `## Dependencies:` names folders, a relation names a project, so an AddOn that requires another declares both
+- `## X-Release-Exclude:` (comma separated folders and files relative to the AddOn's folder, for example `tools, REFERENCE.md`) names the developer files that the `Release` workflow leaves out of the AddOn's zip (FRV-429, [`docs/releasing.md`](../docs/releasing.md#what-the-zip-leaves-out)); a name Git does not track there, or one that the game loads (the `.toc`, a file it lists, `Bindings.xml`), stops the release, and the sync still copies everything into the game
 - Each AddOn carries the shared file `JimsForeverAddOns.lua` as the first file of its `.toc`, its icon `Media/JimsForeverAddOns.tga` and `JimsForeverAddOnsDB` in its `## SavedVariables:` (see [Shared file](#shared-file-jimsforeveraddonslua))
 - Required `.toc` fields for first-party AddOns:
   ```ini

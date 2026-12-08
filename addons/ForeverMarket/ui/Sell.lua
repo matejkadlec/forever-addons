@@ -217,7 +217,8 @@ local function Row(key, h)
     row.low = (not variants and IsNumber(cheapest) and IsNumber(usual) and cheapest < MARKET_LOW * usual) or false
     row.deposit = Deposit(key, units, duration, kind, nil)
     if listAt then row.youGet = math_floor(listAt * units * (1 - CUT)) end
-    -- what the units cost: the gold of those that cost gold, and those known to have cost nothing (looted)
+    -- what the units cost: the gold of those that cost gold, and those counted at no cost (looted, or held before the
+    -- pool started)
     local goldN, gold, freeN = FM.PaidBasis(key, units)
     local known = math_min(units, goldN + freeN)
     row.knownN, row.paid = known, gold
@@ -259,7 +260,7 @@ FM.SELL_COLUMNS = {
         width = 110, text = function(r) return Money(r.deposit) end, sort = function(r) return r.deposit end },
     { title = "You get", tip = "You get: all units at List at, after the AH's 5% cut.", width = 130, default = true,
         text = function(r) return Money(r.youGet) end, sort = function(r) return r.youGet end },
-    { title = "Profit", tip = "Profit: You get less the gold these units cost (your purchases, the materials of your crafts, a vendor's price; looted or gathered units cost nothing), as the item tooltip shows. Red: listing at this price loses money. \"-\": what they cost is not known yet.",
+    { title = "Profit", tip = "Profit: You get less the gold these units cost (your purchases, the materials of your crafts, a vendor's price; looted or gathered units and units held before Forever Marketplace count at no cost), as the item tooltip shows. Red: listing at this price loses money. \"-\": what they cost is not known yet.",
         width = 132, text = function(r)
             if not r.profit then return GREY .. "-|r" end
             return Money(r.profit, r.profit < 0 and RED or GREEN)

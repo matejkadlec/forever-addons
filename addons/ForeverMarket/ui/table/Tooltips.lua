@@ -654,8 +654,15 @@ end
 local function RowHints(tab, row)
     GameTooltip:AddLine(" ")
     if tab.farm then
-        GameTooltip:AddLine(row.dungeon and "Click: TomTom arrow to the dungeon's entrance" or "Click: TomTom arrow to the spawns",
-            HINT_R, HINT_G, HINT_B, true)
+        -- the arrow only with TomTom (FRV-421); without it the click prints the place in the chat (FM.FarmWaypoint)
+        local tomtom = _G.TomTom
+        if type(tomtom) == "table" and tomtom.AddWaypoint then
+            GameTooltip:AddLine(row.dungeon and "Click: TomTom arrow to the dungeon's entrance" or "Click: TomTom arrow to the spawns",
+                HINT_R, HINT_G, HINT_B, true)
+        else
+            GameTooltip:AddLine(row.dungeon and "Click: the dungeon's entrance in the chat (an arrow needs TomTom)"
+                or "Click: the spawns' place in the chat (an arrow needs TomTom)", HINT_R, HINT_G, HINT_B, true)
+        end
         GameTooltip:AddLine("Shift+click: link the best drop to chat", HINT_R, HINT_G, HINT_B, true)
         GameTooltip:AddLine("Alt+click: make this tooltip sticky", HINT_R, HINT_G, HINT_B, true)
         return

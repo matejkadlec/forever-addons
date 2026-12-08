@@ -318,6 +318,20 @@ H.test("empty states: Picks shown with a held plan without picks of an older sna
     H.eq(planned, 1, "nothing else asked for")
 end)
 
+-- FRV-421: without Questie no mob gets a level, so the Farm tab cannot fill from your kills; it says what it needs
+H.test("empty states: Farm without Questie names the AddOn it needs, never your kills", function()
+    local FM = Load()
+    FM.farm = { questie = false }
+    local text = FM.TableEmptyText("farm")
+    H.eq(text, "Farm needs the Questie AddOn: it brings the mobs' levels, drops and places. Install and enable Questie to see farming spots.",
+        "names Questie")
+    H.eq(text:find("kills", 1, true), nil, "no promise of your kills")
+    H.eq(FM.TableFooterText(2, "farm"):find("mobs need Questie", 1, true) ~= nil, true, "the footer says it under skin rows")
+    FM.farm = { questie = true }
+    H.eq(FM.TableEmptyText("farm"), "Nothing here right now.", "with Questie: the usual text")
+    H.eq(FM.TableFooterText(2, "farm"):find("Questie", 1, true), nil, "with Questie: the footer as before")
+end)
+
 ---------------------------------------------------------------- the status line and the tab tooltips
 
 H.test("status line: the snapshot's age is white under 2 hours, yellow from 2, red from 8", function()

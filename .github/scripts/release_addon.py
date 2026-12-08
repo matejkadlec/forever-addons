@@ -6,14 +6,16 @@ from the Actions tab. The maintainer's guide is docs/releasing.md.
 Subcommands, run by the workflow in this order from the repository root:
   prepare      checks RELEASE_TAG against addons/<AddOn>/<AddOn>.toc, writes dist/release.json
   check        luac5.1 -p on every Lua file of the AddOn, then its Lua tests in tests/<addon>/
-  build        dist/<AddOn>-<version>.zip with only <AddOn>/ at its top, the changelog and notes
+  build        the changelog (none stops a tag run: FRV-431), then dist/<AddOn>-<version>.zip with only
+               <AddOn>/ at its top (without what ## X-Release-Exclude names: FRV-429) and the notes
   cf-metadata  looks up the CurseForge game version IDs, writes dist/curseforge.json
   cf-upload    uploads the zip with that metadata to the AddOn's CurseForge project
 
 Nothing is uploaded before cf-upload, and each step stops the run with a clear "::error::" line.
 Everything per AddOn comes from its tag and its .toc (## X-Curse-Project-ID for CurseForge, and the
 CurseForge relations of its file: ## X-Curse-Required-Dependencies / ## X-Curse-Optional-Dependencies,
-the slugs of other CurseForge projects), so the workflow names no AddOn. The API token comes from CURSEFORGE_API_TOKEN and is never printed.
+the slugs of other CurseForge projects; ## X-Release-Exclude, the developer files its zip leaves out),
+so the workflow names no AddOn. The API token comes from CURSEFORGE_API_TOKEN and is never printed.
 Standard library only; tested by tests/github/test_release_addon.py (tests/run.sh).
 """
 
@@ -55,6 +57,11 @@ RELATION_FIELDS = (
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 # Agent guide files at an AddOn's top level are not AddOn files (AGENTS.md): never shipped
 AGENT_FILES = ("AGENTS.md", "CLAUDE.md")
+# What an AddOn's zip leaves out (FRV-429): its folders and files relative to the AddOn's folder, comma separated,
+# for example "## X-Release-Exclude: tools, REFERENCE.md"; the sync into the game still copies them
+EXCLUDE_FIELD = "X-Release-Exclude"
+# The client loads Bindings.xml from the AddOn's folder without the .toc listing it
+LOADED_UNLISTED = ("Bindings.xml",)
 # A folder entry's attributes: Unix drwxr-xr-x and the MS-DOS directory flag, so unzip on Linux and
 # macOS makes a folder the game can read (a bare ZipInfo would extract as mode 000)
 FOLDER_ATTR = (0o40755 << 16) | 0x10
@@ -72,6 +79,10 @@ def annotate(kind, message, file=None):
 
 def notice(message):
     annotate("notice", message)
+
+
+def warning(message):
+    annotate("warning", message)
 
 
 def parse_tag(tag):
@@ -95,6 +106,14 @@ def read_toc(path):
         if match and match.group(1) not in fields:
             fields[match.group(1)] = match.group(2)
     return fields
+
+
+def toc_file_list(path):
+    """The files a .toc lists (its lines that are no comment), relative to its folder with forward slashes."""
+    with open(path, "rb") as handle:
+        text = handle.read().decode("utf-8-sig")
+    lines = (line.strip() for line in text.splitlines())
+    return [line.replace("\\", "/") for line in lines if line and not line.startswith("#")]
 
 
 def clean_title(title):
@@ -132,6 +151,53 @@ def toc_relations(toc, where):
     return relations
 
 
+def excluded_by(relative, exclude):
+    """The entry of ## X-Release-Exclude that leaves this file (relative to the AddOn's folder) out, or None."""
+    for path in exclude:
+        if relative == path or relative.startswith(path + "/"):
+            return path
+    return None
+
+
+def release_exclude(root, addon, toc):
+    """The paths the .toc's ## X-Release-Exclude names, each checked: a folder or file Git tracks in the AddOn's
+    folder (a typo must not ship what it meant to leave out), and none that the game loads; [] without the field."""
+    where = "addons/%s/%s.toc" % (addon, addon)
+    exclude = []
+    for part in toc.get(EXCLUDE_FIELD, "").split(","):
+        raw = part.strip().replace("\\", "/")
+        if not raw:
+            continue
+        path = raw.rstrip("/")
+        if raw.startswith("/") or any(segment in ("", ".", "..") for segment in path.split("/")):
+            raise ReleaseError(
+                "## %s: %r in %s is no path inside addons/%s/: name a folder or file relative to the AddOn's "
+                "folder, for example tools or docs/REFERENCE.md" % (EXCLUDE_FIELD, part.strip(), where, addon)
+            )
+        if path not in exclude:
+            exclude.append(path)
+    if not exclude:
+        return []
+    tracked = tracked_files(root, addon)
+    for path in exclude:
+        if not any(excluded_by(relative, [path]) for relative in tracked):
+            raise ReleaseError(
+                "## %s: %r in %s names no folder or file that Git tracks in addons/%s/ (the spelling and case "
+                "count): fix it, or the zip ships what it meant to leave out" % (EXCLUDE_FIELD, path, where, addon)
+            )
+    # The game loads the .toc, the files it lists and Bindings.xml: leaving one out breaks the released AddOn
+    loaded = [addon + ".toc"] + list(LOADED_UNLISTED) + toc_file_list(os.path.join(root, where))
+    lowered = [path.lower() for path in exclude]
+    for relative in loaded:
+        entry = excluded_by(relative.lower(), lowered)
+        if entry is not None:
+            raise ReleaseError(
+                "## %s: %r in %s leaves out %s, which the game loads: the released AddOn would not work. "
+                "Name only developer files" % (EXCLUDE_FIELD, exclude[lowered.index(entry)], where, relative)
+            )
+    return exclude
+
+
 def prepare(root, tag):
     """Check a tag against its AddOn's .toc and return what the release needs."""
     addon, version, base, release_type = parse_tag(tag)
@@ -166,6 +232,7 @@ def prepare(root, tag):
             "CurseForge project's page" % (project_id, addon, addon)
         )
     relations = toc_relations(toc, "addons/%s/%s.toc" % (addon, addon))
+    exclude = release_exclude(root, addon, toc)
     return {
         "tag": tag,
         "addon": addon,
@@ -178,25 +245,36 @@ def prepare(root, tag):
         "game_versions": game_versions,
         "project_id": project_id,
         "relations": relations,
+        "exclude": exclude,
     }
 
 
-def addon_files(root, addon):
-    """The AddOn's files Git tracks, relative to its folder, without the agent guide files at its top."""
+def tracked_files(root, addon):
+    """Every file Git tracks in the AddOn's folder, relative to it."""
     output = subprocess.run(
         ["git", "ls-files", "-z", "--", "addons/%s/" % addon],
         cwd=root, check=True, stdout=subprocess.PIPE,
     ).stdout.decode("utf-8")
     prefix = "addons/%s/" % addon
-    files = []
-    for path in output.split("\0"):
-        if not path.startswith(prefix):
-            continue
-        relative = path[len(prefix):]
-        if relative in AGENT_FILES:
-            continue
-        files.append(relative)
-    return sorted(files)
+    return sorted(path[len(prefix):] for path in output.split("\0") if path.startswith(prefix))
+
+
+def addon_files(root, addon, exclude=()):
+    """The AddOn's files Git tracks, relative to its folder, without the agent guide files at its top and
+    without what ## X-Release-Exclude names (exclude, from prepare)."""
+    return [relative for relative in tracked_files(root, addon)
+            if relative not in AGENT_FILES and excluded_by(relative, exclude) is None]
+
+
+def left_out_summary(root, addon, exclude):
+    """'tools/ (4 files), REFERENCE.md': what ## X-Release-Exclude leaves out, in its order; '' for nothing."""
+    tracked = tracked_files(root, addon)
+    parts = []
+    for path in exclude:
+        count = sum(1 for relative in tracked if excluded_by(relative, [path]) is not None)
+        folder = any(relative.startswith(path + "/") for relative in tracked)
+        parts.append("%s%s (%d file%s)" % (path, "/" if folder else "", count, "" if count == 1 else "s"))
+    return ", ".join(parts)
 
 
 def check(root, info, run=subprocess.run):
@@ -270,8 +348,10 @@ def changelog_section(text, version):
     return None
 
 
-def build_changelog(folder, info, message):
-    """Return (changelog, source): the AddOn's CHANGELOG.md section of this version, else the tag's message."""
+def build_changelog(folder, info, message, dry_run=False):
+    """Return (changelog, source): the AddOn's CHANGELOG.md section of this version, else the tag's message.
+    With neither a tag run stops (CurseForge wants a change log with every file, FRV-431); a dry run warns and
+    goes on with the display name."""
     changelog_path = os.path.join(folder, "CHANGELOG.md")
     if os.path.isfile(changelog_path):
         with open(changelog_path, encoding="utf-8-sig") as handle:
@@ -286,14 +366,33 @@ def build_changelog(folder, info, message):
         )
     if message:
         return message, "the message of the tag %s" % info["tag"]
-    return info["display_name"], "no CHANGELOG.md and no tag message: the display name"
+    how = (
+        "give the text one of two ways: the tag's message, git tag -a %s -m \"<the changes>\", or a section "
+        "for %s in addons/%s/CHANGELOG.md (docs/releasing.md, Changelog)" % (info["tag"], info["version"], info["addon"])
+    )
+    if dry_run:
+        warning(
+            "No changelog text: a real release of %s would stop here, since addons/%s/ has no CHANGELOG.md and "
+            "the tag %s has no message (or is not pushed yet). Before you tag, %s"
+            % (info["display_name"], info["addon"], info["tag"], how)
+        )
+        return info["display_name"], "nothing: the display name stands in for the dry run only"
+    raise ReleaseError(
+        "no changelog text for %s: addons/%s/ has no CHANGELOG.md and the tag %s has no message (a tag made "
+        "without -a has none), and CurseForge wants a change log with every file. Nothing was uploaded. Delete "
+        "the tag (docs/releasing.md, A wrong tag), then %s, and tag again"
+        % (info["display_name"], info["addon"], info["tag"], how)
+    )
 
 
-def build(root, info, message):
+def build(root, info, message, dry_run=False):
     """Write the zip with only <AddOn>/ at its top, dist/changelog.md and dist/release-notes.md."""
     addon = info["addon"]
     folder = os.path.join(root, "addons", addon)
-    files = addon_files(root, addon)
+    # The changelog first: a tag run without one stops before anything is built or uploaded
+    changelog, source = build_changelog(folder, info, message, dry_run)
+    exclude = info.get("exclude") or []
+    files = addon_files(root, addon, exclude)
     if not files:
         raise ReleaseError("Git tracks no file in addons/%s/" % addon)
     os.makedirs(os.path.join(root, DIST), exist_ok=True)
@@ -324,8 +423,9 @@ def build(root, info, message):
             notice("addons/%s/ has no LICENSE of its own: the zip carries the repository's LICENSE (All Rights Reserved)" % addon)
     if "README.md" not in files:
         notice("addons/%s/ has no README.md: the zip has none" % addon)
+    if exclude:
+        notice("Left out of the zip by ## %s: %s" % (EXCLUDE_FIELD, left_out_summary(root, addon, exclude)))
 
-    changelog, source = build_changelog(folder, info, message)
     with open(os.path.join(root, DIST, "changelog.md"), "w", encoding="utf-8") as handle:
         handle.write(changelog + "\n")
     with open(os.path.join(root, DIST, "release-notes.md"), "w", encoding="utf-8") as handle:
@@ -496,7 +596,7 @@ def main(argv=None, root=ROOT, env=None, opener=None):
             return 0
         if command == "build":
             info = load_info(root)
-            build(root, info, tag_message(root, info["tag"]))
+            build(root, info, tag_message(root, info["tag"]), dry_run=dry_run)
             return 0
         if command == "cf-metadata":
             info = load_info(root)

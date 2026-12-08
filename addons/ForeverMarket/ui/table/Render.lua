@@ -116,8 +116,9 @@ local function EmptyText(tab, total)
         local why = FM.RecipesMissing()
         if why and FM.RECIPES_MISSING_TEXT[why] then return FM.RECIPES_MISSING_TEXT[why] end
     end
+    -- Farm without Questie (FRV-421): a mob's level comes only from Questie, so no mob row ever fills from your kills
     if tab.farm and FM.farm and FM.farm.questie == false then
-        return "No Questie mob data: the tab fills from your own kills as you farm."
+        return "Farm needs the Questie AddOn: it brings the mobs' levels, drops and places. Install and enable Questie to see farming spots."
     end
     -- Picks: the reason a plan has no pick (FRV-417, FRV-402: no recipes, too few scans, the budget, Crafting diversity);
     -- it points at the summary line above only when the line's tooltip has more to say

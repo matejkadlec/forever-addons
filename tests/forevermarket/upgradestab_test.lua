@@ -483,11 +483,17 @@ H.test("upgrades tab: an empty list says why, the age line, the footer", functio
     local FM, env = Load(nil)
     H.eq(FM.UpgradesEmptyText():find("^Upgrades needs the Pawn AddOn") ~= nil, true, "no Pawn")
     H.eq(#FM.TableRowsOf("upgrades"), 0, "no rows without Pawn")
+    -- without a scale the footer names none (FRV-422: it read "scored with Pawn's scale nopawn")
+    H.eq(FM.UpgradesFooterNote(), "", "no Pawn: no scale in the footer")
+    H.eq(Plain(FM.TableFooterText(0, "upgrades")):find("scale", 1, true), nil, "the footer line names none")
     local pawn = StubPawn(FM, env, {})
     H.eq(FM.UpgradesEmptyText(), "Pawn shows no scale for this character: open Pawn (/pawn) and tick the scale of your spec.", "no scale")
+    H.eq(FM.UpgradesFooterNote(), "", "no scale: none in the footer")
     pawn.ready = false
     H.eq(FM.UpgradesEmptyText(), "Waiting for Pawn to start...", "Pawn not ready yet")
+    H.eq(FM.UpgradesFooterNote(), "", "Pawn not ready: none in the footer")
     pawn.ready, pawn.scales = true, Scales({ [MM] = true })
+    H.eq(FM.UpgradesFooterNote(), "  ·  scored with Pawn's scale Hunter: Marksmanship", "a scale: the footer names it")
     local last = FM.R().last
     FM.R().last = { t = last.t, fp = last.fp }
     H.eq(FM.UpgradesEmptyText(), "No gear data yet: run a deep scan at the Auction House (the \"FM: scan\" button).", "no gear data")
