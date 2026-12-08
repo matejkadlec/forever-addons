@@ -414,7 +414,7 @@ local function CreateWindow()
     else
         f:SetPoint("CENTER", UIParent, "CENTER", 0, -60)
     end
-    tinsert(UISpecialFrames, FRAME_NAME)
+    tinsert(UISpecialFrames, FRAME_NAME) -- guide: window.esc
     f:SetScript("OnHide", function()
         if chart and chart.hover then chart:Hover(nil) end
         Tooltip():Hide()

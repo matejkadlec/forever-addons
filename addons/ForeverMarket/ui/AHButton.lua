@@ -146,7 +146,7 @@ local SNAPSHOT_SOURCE = { fm = "deep scan", aucr = "Auctionator's full scan", ap
 local function ShowScanTooltip(self)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
     GameTooltip:AddLine(FM.COLOR.ORANGE .. "Forever|r Marketplace deep scan")
-    GameTooltip:AddLine("Reads every auction of the AH at once and saves it for the marketplace, the picks and the item tooltips (and Auctionator's prices when that option is on). The server allows one every 15 minutes. Also /fm scan.", 1, 1, 1, true)
+    GameTooltip:AddLine(FM.GuideWord("deepScan").text, 1, 1, 1, true) -- the word of the help page (core/Guide.lua, FRV-449)
     local r = FM.R()
     local last = r and r.last
     local source = last and SNAPSHOT_SOURCE[last.source]
@@ -170,7 +170,7 @@ local function CreateButton()
         button:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -30, -2)
     end
     button:SetFrameLevel((anchor and anchor:GetFrameLevel() or frame:GetFrameLevel()) + 2)
-    button:SetScript("OnClick", function() FM.ToggleSnipe() end)
+    button:SetScript("OnClick", function() FM.ToggleSnipe() end) -- guide: ah.buttons
     button:SetScript("OnEnter", ShowTooltip)
     button:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
@@ -181,7 +181,7 @@ local function CreateButton()
     scanButton:SetFrameLevel(button:GetFrameLevel())
     scanButton:SetText("FM: scan")
     scanButton:SetMotionScriptsWhileDisabled(true) -- the tooltip says why it is disabled
-    scanButton:SetScript("OnClick", function()
+    scanButton:SetScript("OnClick", function() -- guide: ah.buttons
         FM.StartDeepScan(true)
         UpdateScanButton()
     end)
@@ -202,7 +202,7 @@ local function CreateButton()
     tableButton:SetPoint("RIGHT", scanButton, "LEFT", -4, 0)
     tableButton:SetFrameLevel(button:GetFrameLevel())
     tableButton:SetText("FM: table")
-    tableButton:SetScript("OnClick", function() FM.ToggleTable() end)
+    tableButton:SetScript("OnClick", function() FM.ToggleTable() end) -- guide: ah.buttons
     tableButton:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
         GameTooltip:AddLine(FM.COLOR.ORANGE .. "Forever|r Marketplace")

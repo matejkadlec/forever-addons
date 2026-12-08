@@ -166,7 +166,7 @@ local function Create(f)
     o:SetFrameLevel(f:GetFrameLevel() + 20) -- above the header and the rows
     o:EnableMouse(true) -- clicks and hover stop here
     if o.EnableMouseWheel then o:EnableMouseWheel(true) end -- and the wheel: the list does not scroll under it
-    o:SetScript("OnMouseWheel", function() end)
+    o:SetScript("OnMouseWheel", function() end) -- guide: none, the busy overlay takes the wheel so the list does not scroll under it
     local dim = o:CreateTexture(nil, "BACKGROUND")
     dim:SetAllPoints()
     dim:SetColorTexture(0, 0, 0, 0.6)

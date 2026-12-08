@@ -55,10 +55,11 @@ A ticket is **in flight** while it is In Progress or In Review. It belongs to th
   - **Labels:** the AddOn's label; `fable-5.2` when he says so; `decision` for his decision
   - **Priority:** the one the maintainer names. When he names none, his order "a fix of broken behavior >>> a change of how it works >>> a change of the look" decides: High for a fix of broken behavior, Medium for a change of how something works, Low for a change of the look only. This holds for every new ticket: `flow2`, follow-ups, the tickets an analysis proposes
   - **Description:** English Markdown: a bug has `## Problem`, `## Reproduction`, `## Proposed fix`, `## Acceptance criteria`; any other ticket `## Scope` (or `## Context` and `## Task`), `## Acceptance criteria`
-  - **Acceptance criteria** ask for a test, a README change or an inventory update only where [AGENTS.md, Tests and Documentation](../AGENTS.md#tests-and-documentation) requires one:
+  - **Acceptance criteria** ask for a test, a README change, an inventory update or an entry of ForeverMarket's help source only where [AGENTS.md, Tests and Documentation](../AGENTS.md#tests-and-documentation) requires one:
     - a test for logic (calculations, plans, prices, parsing, saved data and migrations, sniper and purchase decisions), never for layout, colors or text
     - `README.md` for what the player sees and does
     - the AddOn's inventory in `AGENTS.md` only when files, modules or shared functions are added, removed or renamed
+    - ForeverMarket's help source (`addons/ForeverMarket/core/Guide.lua`) when the ticket adds, renames or removes a tab, a list of Items, a key binding, a modified click, a mouse gesture or a slash command of ForeverMarket
     - so a ticket for a change of the look asks for no test and no inventory update
   - **Dependencies:** every "after FRV-n" is also a `Blocks` link
 - New tickets go to To Do; where they sit on the board (the order within one priority) is the maintainer's planning

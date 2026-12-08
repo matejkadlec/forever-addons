@@ -45,7 +45,7 @@ local function CreateTable()
     f:EnableMouse(true)
     f:SetClampedToScreen(true)
     f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", function(self) if not InCombatLockdown() then self:StartMoving() end end)
+    f:SetScript("OnDragStart", function(self) if not InCombatLockdown() then self:StartMoving() end end) -- guide: window.drag
     f:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
         local point, _, relPoint, x, y = self:GetPoint()
@@ -58,7 +58,7 @@ local function CreateTable()
     else
         f:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
     end
-    tinsert(UISpecialFrames, FRAME_NAME)
+    tinsert(UISpecialFrames, FRAME_NAME) -- guide: window.esc
 
     local title = Text(f, "GameFontNormal", "TOP", 0, -6)
     title:SetText("|cFFFF8000Forever|r Marketplace")
@@ -107,11 +107,34 @@ local function CreateTable()
     end, "hover")
     f.gear = gear
 
-    -- how old the market data is, left of the gear: its age white, yellow from 2 hours, red from 8 (FRV-27,
+    -- the ? left of the gear (FRV-449): the help page (ui/Help.lua), on the same grey square button and of its size, a
+    -- gold ? as the sniper window's
+    local help = CreateFrame("Button", nil, f)
+    help:SetSize(gear:GetWidth(), gear:GetHeight())
+    help:SetPoint("RIGHT", gear, "LEFT", -2, 0)
+    help:SetFrameLevel(gear:GetFrameLevel())
+    help:SetNormalTexture("Interface\\Buttons\\UI-SquareButton-Up")
+    help:SetPushedTexture("Interface\\Buttons\\UI-SquareButton-Down")
+    help:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+    help.mark = help:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    help.mark:SetPoint("CENTER", 0, 0)
+    help.mark:SetText("?")
+    help:SetScript("OnMouseDown", function(self) self.mark:SetPoint("CENTER", -1, -1) end)
+    help:SetScript("OnMouseUp", function(self) self.mark:SetPoint("CENTER", 0, 0) end)
+    help:SetScript("OnClick", function() FM.HelpToggle() end) -- guide: table.help
+    FM.TableTip(help, function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Help")
+        GameTooltip:AddLine("Every tab, click, key and command.", 0.6, 0.6, 0.6, true)
+        GameTooltip:Show()
+    end, "hover")
+    f.help = help
+
+    -- how old the market data is, left of the ?: its age white, yellow from 2 hours, red from 8 (FRV-27,
     -- ui/table/Layout.lua StatusText); on hover why the colors
     f.status = Text(f, "GameFontDisableSmall", "TOPRIGHT", -32, -9)
     f.status:ClearAllPoints()
-    f.status:SetPoint("RIGHT", gear, "LEFT", -4, 0)
+    f.status:SetPoint("RIGHT", help, "LEFT", -4, 0)
     f.status:SetJustifyH("RIGHT")
     local statusZone = CreateFrame("Frame", nil, f)
     statusZone:SetPoint("TOPLEFT", f.status, "TOPLEFT", -2, 3)
@@ -123,8 +146,9 @@ local function CreateTable()
             GameTooltip:AddLine("Watchlist")
             GameTooltip:AddLine("When the watches were last checked against the prices, and from where: a deep scan, the feed or a search.", 1, 1, 1, true)
         else
-            GameTooltip:AddLine("Latest snapshot")
-            GameTooltip:AddLine("How old the newest market data is: a deep scan at the Auction House or a Battle.net snapshot from the feed, whichever is newer.", 1, 1, 1, true)
+            local word = FM.GuideWord("snapshot") -- the help source's Words (core/Guide.lua, FRV-449)
+            GameTooltip:AddLine(word.word)
+            GameTooltip:AddLine(word.text, 1, 1, 1, true)
             GameTooltip:AddLine(string_format("Yellow from %d hours: cheap listings go within minutes, so some of what the tabs count on is sold by now.", FM.SNAPSHOT_OLD / 3600), 1, 0.82, 0, true)
             GameTooltip:AddLine(string_format("Red from %d hours: even the shortest listings (8 hours) may have run out since, so the prices are a guess. A deep scan brings fresh ones.", FM.SNAPSHOT_STALE / 3600), 1, 0.33, 0.33, true)
         end
@@ -505,7 +529,7 @@ local function CreateTable()
         header.arrow:SetSize(12, 12)
         -- sorted from the first row (FRV-360, ui/table/Render.lua)
         header:SetScript("OnClick", function()
-            FM.TableSortClick(i, IsShiftKeyDown and IsShiftKeyDown())
+            FM.TableSortClick(i, IsShiftKeyDown and IsShiftKeyDown()) -- guide: header.sort, header.sortNext
         end)
         FM.TableTip(header, function(self)
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -515,8 +539,8 @@ local function CreateTable()
                 GameTooltip:AddLine(col.tip, 1, 1, 1, true)
                 GameTooltip:AddLine(" ")
             end
-            GameTooltip:AddLine("Click: sort by this column")
-            GameTooltip:AddLine("Shift+click: sort by it next (after the columns already sorted); again to flip it", 1, 1, 1, true)
+            GameTooltip:AddLine(FM.GuideHint("header.sort")) -- the sort hints from the help source (FRV-450)
+            GameTooltip:AddLine(FM.GuideHint("header.sortNext"), 1, 1, 1, true)
             GameTooltip:Show()
         end, "hover")
         f.headers[i] = header
@@ -659,7 +683,7 @@ local function CreateTable()
     -- scrolls it
     CreateList(f)
     f:EnableMouseWheel(true)
-    f:SetScript("OnMouseWheel", function(_, delta) Scroll(delta) end)
+    f:SetScript("OnMouseWheel", function(_, delta) Scroll(delta) end) -- guide: table.wheel
 
     f.empty = Text(f, "GameFontHighlight", "TOP", 0, TOP - 60)
     f.empty:SetWidth(W - 160) -- Upgrades' texts about Pawn wrap inside the window
@@ -689,7 +713,7 @@ local function CreateTable()
                 1, 1, 1, 1, 1, 1)
         end
         GameTooltip:AddLine("Each comes back by itself once its flip buys at another price (a new cheaper listing), or 24 hours after you hid it.", 0.6, 0.6, 0.6, true)
-        GameTooltip:AddLine("Click: show them all again", HINT_R, HINT_G, HINT_B, true)
+        GameTooltip:AddLine(FM.GuideHint("hidden.show"), HINT_R, HINT_G, HINT_B, true)
         GameTooltip:Show()
     end, "hover") -- a button, as Refresh: its tooltip on plain hover (FRV-186)
     hiddenPicks:Hide()

@@ -1,0 +1,230 @@
+-- ForeverMarket's help page, ui/Help.lua (FRV-449, analysis FRV-307: docs/forevermarket-introduction.md, section 3).
+-- Rules:
+--   * six sections in their order (First steps, Tabs, Clicks and keys, Sniper, Commands, Words), every line read
+--     from the help source (core/Guide.lua): ui/Help.lua names no tab, click or command of its own
+--   * First steps marks a step done from the saved data (recipes read, a snapshot, a plan with a pick), none on a
+--     fresh install; the key of step 3 as it is bound now, else its command
+--   * Tabs: the groups in the strip's order, one line per tab of FM.TableTabs with what it needs, a tab hidden in
+--     Settings > Tabs said so, then the three lists of Items
+--   * Clicks and keys: every click under its section, a key binding as it is bound now or "not bound"
+--   * Commands: by level, the first ones first and the diagnosis last; no alias
+--   * the ? in the title bar, the sniper's ?, /fm help and the About tab's button open and close it
+-- The window's layout has no test: that is in-game QA
+
+local H = require("harness")
+
+local ADDON = "addons/ForeverMarket"
+
+-- The marketplace's tab tables (ui/table/*.lua) with what their files read, and the page
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "trade/Sources.lua",
+    "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/SkillUpData.lua",
+    "trade/SkillUp.lua", "trade/Watch.lua", "ui/Watch.lua", "ui/Database.lua", "ui/Upgrades.lua", "ui/Sell.lua",
+    "ui/Auctions.lua", H.MARKET_TABLE, "ui/Help.lua" }
+
+-- The page loaded, with no key bound and the saved data of a fresh install
+local function Page()
+    local FM, env = H.LoadAddon(ADDON, FILES)
+    local keys = {}
+    env.GetBindingKey = function(binding) return keys[binding] end
+    env.GetBindingText = function(key) return key end
+    local r = {}
+    FM.R = function() return r end
+    FM.RecipesMissing = function() return "window" end
+    FM.trade = nil
+    return FM, env, keys, r
+end
+
+-- A section's lines of one kind
+local function Of(lines, kind)
+    local list = {}
+    for _, line in ipairs(lines) do
+        if line.kind == kind then list[#list + 1] = line end
+    end
+    return list
+end
+
+local function Terms(lines)
+    local list = {}
+    for _, line in ipairs(Of(lines, "line")) do list[#list + 1] = line.term end
+    return list
+end
+
+local function Texts(lines, kind)
+    local list = {}
+    for _, line in ipairs(Of(lines, kind)) do list[#list + 1] = line.text end
+    return list
+end
+
+H.test("help: six sections in their order, each with lines; an unknown one has none", function()
+    local FM = Page()
+    local ids = {}
+    for _, section in ipairs(FM.HELP_SECTIONS) do
+        ids[#ids + 1] = section.id
+        H.eq(#FM.HelpLines(section.id) > 0, true, section.id .. " has lines")
+    end
+    H.same(ids, { "steps", "tabs", "clicks", "sniper", "commands", "words" }, "the sections")
+    H.same(FM.HelpLines("nosuch"), {}, "an unknown section")
+end)
+
+H.test("help: First steps marks a step done from the saved data, none on a fresh install", function()
+    local FM, _, keys, r = Page()
+    local function Marks()
+        local marks = {}
+        for i, line in ipairs(FM.HelpLines("steps")) do marks[i] = line.mark == nil and "-" or tostring(line.mark) end
+        return table.concat(marks, " ")
+    end
+    H.eq(#FM.HelpLines("steps"), 7, "seven steps")
+    -- a fresh install: the three steps with a mark are not done yet, the others have none
+    H.eq(Marks(), "false false - - false - -", "a fresh install")
+    -- recipes read, then a snapshot, then a plan with a pick (the plan shown now)
+    FM.RecipesMissing = function() return nil end
+    H.eq(Marks(), "true false - - false - -", "recipes read")
+    r.last = { t = 12345 }
+    H.eq(Marks(), "true true - - false - -", "a snapshot")
+    FM.trade = { picks = { { key = "1", extra = true } } }
+    H.eq(Marks(), "true true - - false - -", "a pick outside the plan is no plan")
+    FM.trade = { picks = { { key = "1", extra = true }, { key = "2" } } }
+    H.eq(Marks(), "true true - - true - -", "a plan with a pick")
+    -- after a /reload: the plan log tells (its 10th field "x..." for a pick outside the plan)
+    FM.trade = nil
+    r.plans = { "t1,Me,123,craft,5,100,50,80,1,x,,ppg" }
+    H.eq(Marks(), "true true - - false - -", "the log holds only a pick outside the plan")
+    r.plans[2] = "t1,Me,456,craft,5,100,50,80,2,,,ppg"
+    H.eq(Marks(), "true true - - true - -", "the log holds a pick of a plan")
+    r.plans = { "t1,Me,789,flip,5,100,50,80,1,e,under,ppg" }
+    H.eq(Marks(), "true true - - true - -", "a pick whose amount you set is in the plan")
+    -- step 3: the key as it is bound now, else the command
+    H.eq(FM.HelpLines("steps")[3].text, "Type /fm: the marketplace. Items works at once.", "no key bound")
+    keys.FOREVERMARKET_TABLE = "U"
+    H.eq(FM.HelpLines("steps")[3].text, "Press U: the marketplace. Items works at once.", "U bound")
+    H.eq(FM.HelpLines("steps")[3].term, "3.", "numbered")
+end)
+
+H.test("help: Tabs lists the groups and every tab in the strip's order with what it needs, then the lists of Items", function()
+    local FM = Page()
+    local lines = FM.HelpLines("tabs")
+    local labels = {}
+    for _, tab in ipairs(FM.TableTabs) do labels[#labels + 1] = tab.label end
+    labels[#labels + 1], labels[#labels + 2], labels[#labels + 3] = "Watchlist", "Favorites", "Ignored"
+    H.same(Terms(lines), labels, "every tab in the strip's order, then the three lists")
+    local heads = Of(lines, "head")
+    H.same(Texts(lines, "head"), { "Market", "Auction House", "Character", "Overview", "The lists of Items" }, "the headings")
+    H.same(heads[1].color, { 1, 0.82, 0 }, "a group in its color")
+    -- each group's line under its heading, each tab under its group
+    H.eq(lines[1].kind .. lines[2].kind, "headnote", "a group's heading, then its line")
+    for _, line in ipairs(Of(lines, "line")) do
+        if line.term == "Upgrades" then H.eq(line.text:find("Needs Pawn.", 1, true) ~= nil, true, "Upgrades needs Pawn") end
+        if line.term == "Sell" then H.eq(line.text:find("Needs the Auction House open.", 1, true) ~= nil, true, "Sell") end
+        H.eq(line.text:find("hidden in the settings", 1, true), nil, line.term .. ": shown")
+    end
+    -- a tab hidden in Settings > Tabs is listed, and says so
+    FM.TableTabChecked = function(id) return id ~= "farm" end
+    for _, line in ipairs(Of(FM.HelpLines("tabs"), "line")) do
+        local hidden = line.text:find("(hidden in the settings)", 1, true) ~= nil
+        H.eq(hidden, line.term == "Farm", line.term .. ": hidden only when it is")
+    end
+end)
+
+H.test("help: Clicks and keys lists every click under its section, the keys as they are bound now", function()
+    local FM, _, keys = Page()
+    local lines = FM.HelpLines("clicks")
+    H.eq(#Of(lines, "line"), #FM.GUIDE.clicks, "every click once")
+    local names = {}
+    for _, section in ipairs(FM.GUIDE.clickSections) do names[#names + 1] = section.name end
+    H.same(Texts(lines, "head"), names, "the sections in their order")
+    -- the two keys: "not bound" while no key is bound, the key once one is
+    H.eq(Terms(lines)[1] .. " / " .. Terms(lines)[2], "not bound / not bound", "keys cleared")
+    keys.FOREVERMARKET_TABLE, keys.FOREVERMARKET_SNIPE = "U", "SHIFT-Y"
+    lines = FM.HelpLines("clicks")
+    H.eq(Terms(lines)[1] .. " / " .. Terms(lines)[2], "U / SHIFT-Y", "the keys bound now")
+    -- a row click names its tabs by their labels
+    for _, line in ipairs(Of(lines, "line")) do
+        if line.term == "Ctrl+click" and line.text:find("profession window", 1, true) then
+            H.eq(line.text:find("On Picks, Craft, Flip, Learn, Items, Watchlist, Favorites and Ignored.", 1, true) ~= nil,
+                true, "Ctrl+click's tabs")
+        end
+    end
+end)
+
+H.test("help: Sniper, Commands by level, Words with their sentences", function()
+    local FM = Page()
+    local sniper = FM.HelpLines("sniper")
+    H.eq(#sniper, 5, "the sniper's five lines")
+    H.eq(sniper[1].text, FM.GUIDE.sniper[1], "the source's line")
+    H.eq(sniper[5].term, "5.", "numbered")
+
+    local commands = FM.HelpLines("commands")
+    H.same(Texts(commands, "head"), { "To start with", "More", "What is stored and why" }, "the levels")
+    local level, order, count = {}, { first = 1, more = 2, debug = 3 }, 0
+    for _, entry in ipairs(FM.GUIDE.commands) do
+        if not entry.alias then level["/fm" .. (FM.GuideCommandLine(entry) ~= "" and (" " .. FM.GuideCommandLine(entry)) or "")] = entry.level end
+    end
+    local last = 0
+    for _, line in ipairs(Of(commands, "line")) do
+        count = count + 1
+        local at = order[level[line.term]]
+        H.eq(at ~= nil and at >= last, true, line.term .. ": ordered by level")
+        last = at or last
+    end
+    H.eq(count, 25, "every command, no alias")
+    H.eq(Terms(commands)[1], "/fm", "the bare command first")
+
+    local words = FM.HelpLines("words")
+    H.eq(#words, #FM.GUIDE.words, "every word")
+    for _, line in ipairs(words) do
+        H.eq(line.text:find("[%.!?]$") ~= nil, true, line.term .. ": a sentence")
+    end
+    H.eq(words[1].term, "Latest snapshot", "the first word")
+end)
+
+H.test("help: the window opens and closes from the ?, the sniper's ?, /fm help and the About tab", function()
+    local FM, env = Page()
+    H.eq(FM.HelpShown(), false, "closed at first")
+    FM.HelpToggle()
+    H.eq(FM.HelpShown(), true, "the ? opens it")
+    H.eq(env.UISpecialFrames[#env.UISpecialFrames], "ForeverMarketHelp", "Esc closes it")
+    -- drawn on show (the stubs run no OnShow): every section draws
+    local f = env.ForeverMarketHelp
+    for _, section in ipairs(FM.HELP_SECTIONS) do
+        f.section = section.id
+        f.scripts.OnShow(f)
+        H.eq(f.section, section.id, section.id .. " drawn")
+    end
+    FM.HelpToggle()
+    H.eq(FM.HelpShown(), false, "again closes it")
+    FM.HelpOpen("words")
+    H.eq(FM.HelpShown() and f.section, "words", "opened on a section")
+
+    -- the ways in call it: the title bar's ?, the sniper's ?, /fm help (with its list in the chat), the About tab
+    local source = function(file) return assert(io.open(ADDON .. "/" .. file, "r")):read("*a") end
+    H.eq(H.MarketTableSource():find('help:SetScript("OnClick", function() FM.HelpToggle() end)', 1, true) ~= nil, true,
+        "the title bar's ?")
+    H.eq(source("ui/SniperPanel.lua"):find('FM.HelpToggle("sniper")', 1, true) ~= nil, true, "the sniper's ?")
+    H.eq(source("ui/SettingsPanel.lua"):find('Button(g, "Open help"', 1, true) ~= nil, true, "the About tab")
+    local S, senv = H.LoadAddon(ADDON, { "core/Core.lua", "core/SlashCommands.lua" })
+    local toggled = 0
+    S.HelpToggle = function() toggled = toggled + 1 end
+    S.RegisterSlashCommands()
+    local printed = #senv.printed
+    senv.SlashCmdList.FOREVERMARKET("help")
+    H.eq(toggled, 1, "/fm help opens it")
+    H.eq(#senv.printed - printed, 26, "and prints its list")
+end)
+
+H.test("help: ui/Help.lua names no tab, click or command of its own", function()
+    local FM = Page()
+    local text = assert(io.open(ADDON .. "/ui/Help.lua", "r")):read("*a")
+    -- its own ids: the sections and the levels of Commands
+    local own = { steps = true, tabs = true, clicks = true, sniper = true, commands = true, words = true, first = true,
+        more = true, debug = true, table = true, string = true, number = true, -- and Lua's type names
+        market = true } -- the Marketplace window's layer (FM.LayerRegister)
+    local names = {}
+    for id in pairs(FM.GUIDE.tabs) do names[#names + 1] = id end
+    for _, entry in ipairs(FM.GUIDE.clicks) do names[#names + 1] = entry.id end
+    for _, entry in ipairs(FM.GUIDE.commands) do
+        if entry.word ~= "" then names[#names + 1] = entry.word end
+    end
+    for _, name in ipairs(names) do
+        if not own[name] then H.eq(text:find('"' .. name .. '"', 1, true), nil, name .. ": not in ui/Help.lua") end
+    end
+end)

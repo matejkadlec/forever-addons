@@ -839,30 +839,29 @@ function FM.UpgradeTooltipLines(tip, row, withTitle)
 end
 
 -- The click hints at the bottom of the hover tooltip, one per line (gear you own: nothing to buy, FRV-206; a set
--- bundle, FRV-289: its pieces)
+-- bundle, FRV-289: its pieces), each from the help source (FM.GuideHint, FRV-450)
 function FM.UpgradeHints(tip, row)
     local atAH = FM.ahOpen and FM.UpgradeBuyOpen
     if type(row) == "table" and row.bundle then
-        tip:AddLine("Click: search the pieces at the AH", HINT_R, HINT_G, HINT_B, true)
-        tip:AddLine(atAH and "Shift+click: find the next piece's listing and buy it" or "Shift+click: link the pieces to chat",
-            HINT_R, HINT_G, HINT_B, true)
-        tip:AddLine("Ctrl+click: try them on", HINT_R, HINT_G, HINT_B, true)
-        tip:AddLine("Alt+click: make this tooltip sticky", HINT_R, HINT_G, HINT_B, true)
-        tip:AddLine("Right-click for more options", HINT_R, HINT_G, HINT_B, true)
+        tip:AddLine(FM.GuideHint("row.search", "search the pieces at the AH"), HINT_R, HINT_G, HINT_B, true)
+        tip:AddLine(atAH and FM.GuideHint("upgrade.buy", "find the next piece's listing and buy it")
+            or FM.GuideHint("row.link", "link the pieces to chat"), HINT_R, HINT_G, HINT_B, true)
+        tip:AddLine(FM.GuideHint("upgrade.tryOn", "try them on"), HINT_R, HINT_G, HINT_B, true)
+        tip:AddLine(FM.GuideHint("row.sticky"), HINT_R, HINT_G, HINT_B, true)
+        tip:AddLine(FM.GuideHint("row.menu"), HINT_R, HINT_G, HINT_B, true)
         return
     end
-    tip:AddLine("Click: search at the AH", HINT_R, HINT_G, HINT_B, true)
+    tip:AddLine(FM.GuideHint("row.search"), HINT_R, HINT_G, HINT_B, true)
     local owned, notListed = type(row) == "table" and row.owned, type(row) == "table" and row.notListed
     -- an item of the Gear view that is not listed (FRV-207): no listing to buy, Shift+click links it
     if notListed then
-        tip:AddLine("Shift+click: link to chat", HINT_R, HINT_G, HINT_B, true)
+        tip:AddLine(FM.GuideHint("row.link"), HINT_R, HINT_G, HINT_B, true)
     elseif not (atAH and owned) then
-        tip:AddLine(atAH and "Shift+click: find this listing and buy it" or "Shift+click: link to chat",
-            HINT_R, HINT_G, HINT_B, true)
+        tip:AddLine(atAH and FM.GuideHint("upgrade.buy") or FM.GuideHint("row.link"), HINT_R, HINT_G, HINT_B, true)
     end
-    tip:AddLine("Ctrl+click: try it on", HINT_R, HINT_G, HINT_B, true)
-    tip:AddLine("Alt+click: make this tooltip sticky", HINT_R, HINT_G, HINT_B, true)
-    tip:AddLine("Right-click for more options", HINT_R, HINT_G, HINT_B, true)
+    tip:AddLine(FM.GuideHint("upgrade.tryOn"), HINT_R, HINT_G, HINT_B, true)
+    tip:AddLine(FM.GuideHint("row.sticky"), HINT_R, HINT_G, HINT_B, true)
+    tip:AddLine(FM.GuideHint("row.menu"), HINT_R, HINT_G, HINT_B, true)
 end
 
 -- Whether the worn item shows next to the tooltip: Blizzard's rule (Shift, the COMPAREITEMS modifier, or the
@@ -872,7 +871,7 @@ local function Compare()
         local ok, yes = pcall(TooltipUtil.ShouldDoItemComparison, GameTooltip)
         if ok and not FM.IsSecret(yes) then return yes and true or false end
     end
-    return IsShiftKeyDown and IsShiftKeyDown() and true or false
+    return IsShiftKeyDown and IsShiftKeyDown() and true or false -- guide: upgrade.compare
 end
 
 local hoverTip = {} -- the row whose hover tooltip shows: { button, row, hints }, so Shift can draw it again

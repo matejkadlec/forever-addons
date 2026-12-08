@@ -196,20 +196,9 @@ local function ListFilterChanged(settingKey)
     if LIST_FILTER_KEY[settingKey] and FM.TableFromTop then FM.TableFromTop("latest", "flips") end
 end
 
--- The Tabs tab (FRV-330): what each tab of the marketplace holds, its checkbox's tooltip; the notes of the Auction House
--- group and of the last tab on outside it (its checkbox greyed)
-local TAB_TIPS = {
-    picks = "The plan: what to craft, flip, buy from vendors or list from your bags with your budget.",
-    latest = "Every recipe you know (and those to learn while Include not learned recipes is checked) with what a craft earns.",
-    flips = "Items to buy and list again: AH flips (Underpriced, Buy-out, Dip) and Vendor flips, items vendors sell for less than the AH pays.",
-    sell = "What you hold with a price to list at, posted from the table.",
-    auctions = "Your auctions on this character: running, sold and ended ones, with Undercut and Ahead.",
-    learn = "Every recipe still to learn, with what it costs and how it pays back.",
-    farm = "Mobs to farm, from Questie's drop data and your own farm log.",
-    upgrades = "Gear on the AH that beats what you wear, scored by Pawn.",
-    perf = "The graph of your AH result: the AH's money and what you hold from the AH.",
-    database = "Every item with prices; its dropdown lists your Watchlist, Favorites or Ignored items instead.",
-}
+-- The Tabs tab (FRV-330): what each tab of the marketplace holds is its checkbox's tooltip, from the help source
+-- (FM.GUIDE.tabs, core/Guide.lua; FRV-448); the notes of the Auction House group and of the last tab on outside it (its
+-- checkbox greyed)
 local TAB_AH_NOTE = "Shown only while the Auction House is open."
 local TAB_LAST_NOTE = "One tab outside the Auction House group always stays on, and this is the last one: turn another tab on first."
 local GROUP_LAST_NOTE = "One tab outside the Auction House group always stays on, and the last ones on are in this group: turn a tab of another group on first."
@@ -943,7 +932,7 @@ function BUILD.Tabs(tab)
         TabCheck(g, { group = group.id, label = "All " .. group.name .. " tabs", ah = ah,
             tip = "Shows or hides every tab of the " .. group.name .. " group: " .. table.concat(names, ", ") .. "." })
         for i, t in ipairs(list) do
-            TabCheck(g, { tab = t.id, label = t.label, tip = TAB_TIPS[t.id] or ("The " .. t.label .. " tab."), ah = t.ahOnly }, i)
+            TabCheck(g, { tab = t.id, label = t.label, tip = FM.GUIDE.tabs[t.id] and FM.GUIDE.tabs[t.id].text or ("The " .. t.label .. " tab."), ah = t.ahOnly }, i)
         end
         g.y = g.y - CHECK_ROW
         EndGroup(g)
@@ -1042,6 +1031,14 @@ function BUILD.About(tab)
     local g = Group(tab, "Forever Marketplace [Core]")
     -- four lines (the author first, FRV-331), Refresh fills them
     infoText = Text(g, AUTHOR_LINE .. "\nVersion ?\nRealm: ?\nItems tracked: ?", "GameFontHighlight")
+    EndGroup(g)
+
+    -- the help page (FRV-449, ui/Help.lua): with either part off too, so the button belongs to neither
+    g = Group(tab, "Help")
+    Text(g, "The help page: the first steps, every tab, click, key and command, the sniper's rules and the words. Also the ? in the marketplace's title bar and " .. FM.SLASH_COMMAND .. " help.")
+    Button(g, "Open help", 130, function() if FM.HelpToggle then FM.HelpToggle() end end, nil, nil,
+        "Opens or closes the help page. It shows in the Marketplace window's layer (General > Windows): under Standard these settings cover it until you close them.")
+    g.y = g.y - 30
     EndGroup(g)
 
     g = Group(tab, "Commands")

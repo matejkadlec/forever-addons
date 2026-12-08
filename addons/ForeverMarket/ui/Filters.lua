@@ -215,7 +215,7 @@ local function TipWanted(kind)
     if TipsOnHover() then return true end
     if TypingHere() then return false end
     if kind == "hover" then return true end
-    return IsShiftKeyDown and IsShiftKeyDown() and true or false
+    return IsShiftKeyDown and IsShiftKeyDown() and true or false -- guide: tip.shift
 end
 
 local function TipEnter(self, show, kind)
@@ -314,7 +314,7 @@ local function NumberBox(parent, digits)
     b:SetNumeric(true)
     b:SetMaxLetters(digits)
     b:SetJustifyH("CENTER")
-    b:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    b:SetScript("OnEnterPressed", function(self) self:ClearFocus() end) -- guide: box.enter
     return b
 end
 FM.NumberBox = NumberBox
@@ -590,7 +590,7 @@ local function Create()
     w.title:SetPoint("TOPLEFT", w, "TOPLEFT", PAD, -11)
     w.rows = {}
     for i, opt in ipairs(OPTIONS) do w.rows[i] = CreateRow(w, opt) end
-    tinsert(UISpecialFrames, NAME)
+    tinsert(UISpecialFrames, NAME) -- guide: window.esc
     if FM.LayerRegister then FM.LayerRegister(w, "market") end
     return w
 end

@@ -261,7 +261,7 @@ function FM.CreateChart(parent, geo, onHover)
                 local d = math_abs(dot - x)
                 if not dist or d < dist then best, dist = i, d end
             end
-            local shift = IsShiftKeyDown and IsShiftKeyDown() or false
+            local shift = IsShiftKeyDown and IsShiftKeyDown() or false -- guide: none, the hover is drawn again when Shift changes (what Shift shows: chart.dot in ui/Performance.lua)
             if best ~= c.hover or shift ~= c.shift then
                 c.shift = shift
                 c:Hover(best)

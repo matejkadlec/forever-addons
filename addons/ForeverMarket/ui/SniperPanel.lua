@@ -126,14 +126,6 @@ local BANNER = {
     idle = { bg = { 0.12, 0.12, 0.12 }, text = { 1, 0.82, 0 } },
 }
 
-local HELP = {
-    "Runs while this window is open at the Auction House; pauses in combat and during a deep scan.",
-    "Scroll the mouse wheel anywhere to buy the newest offer at or under your price, or click Buy in its row. Hold Shift to scroll a window instead: Shift + wheel never buys.",
-    "Never pays more than your price, the offers you saw or the budget.",
-    "Only stackable items; your own auctions are never bought.",
-    "Marketplace: Shift+click a row, or in its right-click menu Snipe materials... (Add plan to sniper on Picks).",
-}
-
 local frame
 local selected        -- key loaded into the add row
 local selectedText = "" -- what Select wrote into the item box (a never seen item shows "item:<id>" until its name loads)
@@ -543,9 +535,12 @@ end
 local function ShowHelp(self)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:AddLine("|cFFFF8000Forever|r Marketplace Sniper")
-    for i, line in ipairs(HELP) do
+    for i, line in ipairs(FM.GUIDE.sniper) do -- the help source's lines (core/Guide.lua, FRV-448)
         GameTooltip:AddLine(i .. ". " .. line, 1, 1, 1, true)
     end
+    -- a click opens the help page (FRV-449, ui/Help.lua): the light blue of the marketplace's click hints
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine(FM.GuideHint("snipe.help"), 0.4, 0.75, 1, true)
     GameTooltip:Show()
 end
 
@@ -560,7 +555,7 @@ local function RowTooltip(self)
     GameTooltip:AddLine(QualityName(key))
     GameTooltip:AddDoubleLine("Buyout", FM.FormatMoney(saved and saved.p), 1, 0.82, 0, 1, 1, 1)
     if state.kind == "item" then
-        GameTooltip:AddLine("Sold per auction: only stackable items can be sniped.", 1, 0.35, 0.35, true)
+        GameTooltip:AddLine(FM.GuideWordTip("perAuction"), 1, 0.35, 0.35, true) -- the help source's Words (FRV-449)
     end
     if state.pauseWhy then
         -- the sniper paused it after failures (FRV-373)
@@ -728,15 +723,15 @@ local function BuildRow(row)
     row.state = Cell(COL.state, COL.stateW)
     -- a right-click opens the row's menu (FRV-149): "Watch price instead"
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    row:SetScript("OnClick", function(self, button)
-        if button == "RightButton" then
+    row:SetScript("OnClick", function(self, button) -- guide: snipe.edit
+        if button == "RightButton" then -- guide: snipe.rowMenu
             if self.key then RowMenu(self) end
             return
         end
         if TakeCursorItem() then return end
         if self.key then Select(self.key) end
     end)
-    row:SetScript("OnReceiveDrag", TakeCursorItem)
+    row:SetScript("OnReceiveDrag", TakeCursorItem) -- guide: snipe.drop
     row:SetScript("OnEnter", RowTooltip)
     row:SetScript("OnLeave", HideTooltip)
     -- the row's own Buy: that row's offer, through the same checks as a wheel step (FRV-40); left of pause and remove
@@ -746,7 +741,7 @@ local function BuildRow(row)
     buy:SetNormalFontObject("GameFontNormalSmall")
     buy:SetHighlightFontObject("GameFontHighlightSmall")
     buy:SetDisabledFontObject("GameFontDisableSmall")
-    buy:SetScript("OnClick", function() FM.SnipeBuyRow(row.key) end)
+    buy:SetScript("OnClick", function() FM.SnipeBuyRow(row.key) end) -- guide: snipe.buy
     buy:Hide()
     row.buy = buy
     local remove = CreateFrame("Button", nil, row)
@@ -1088,7 +1083,7 @@ local function CreateAddRow(f)
             MarkHint(marked <= 1 and n or marked - 1)
         end
     end)
-    search:SetScript("OnReceiveDrag", TakeCursorItem)
+    search:SetScript("OnReceiveDrag", TakeCursorItem) -- guide: snipe.drop
     search:HookScript("OnMouseUp", function()
         if CursorHasItem and CursorHasItem() then TakeCursorItem() end
     end)
@@ -1127,7 +1122,7 @@ local function CreateAddRow(f)
     end)
     units:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
     units:SetScript("OnTabPressed", function()
-        if IsShiftKeyDown() then price.copper:SetFocus() else search:SetFocus() end
+        if IsShiftKeyDown() then price.copper:SetFocus() else search:SetFocus() end -- guide: snipe.keys
     end)
     units:SetScript("OnEnter", function(self)
         Tooltip(self, "ANCHOR_TOP", "Buy at most",
@@ -1137,7 +1132,7 @@ local function CreateAddRow(f)
     f.units = units
 
     search:SetScript("OnTabPressed", function()
-        if IsShiftKeyDown() then units:SetFocus() else price.gold:SetFocus() end
+        if IsShiftKeyDown() then units:SetFocus() else price.gold:SetFocus() end -- guide: snipe.keys
     end)
     MoneyInputFrame_SetPreviousFocus(price, search)
     MoneyInputFrame_SetNextFocus(price, units)
@@ -1286,7 +1281,7 @@ local function CreateBudget(f)
 
     -- "Clear done", "Clear paused" and "Clear all" at the right end of that row (FRV-223, in place of FRV-171's
     -- "Clear"), one group whose right edge is on the refresh icon's below; Clear all after a second click within 3 s
-    f.clear = Button(f, "Clear all", CLEAR_W, ClearClicked)
+    f.clear = Button(f, "Clear all", CLEAR_W, ClearClicked) -- guide: snipe.clearAll
     f.clear:SetPoint("RIGHT", f, "BOTTOMRIGHT", -16, 92)
     f.clearPaused = Button(f, CLEAR_WHAT.paused.label, CLEAR_W, function() ClearSomeClicked("paused") end)
     f.clearPaused:SetPoint("RIGHT", f.clear, "LEFT", -CLEAR_GAP, 0)
@@ -1403,17 +1398,17 @@ local function CreateWindow()
         Settings().snipePos = { point, relPoint, x, y }
     end)
     -- an item dragged onto the window goes into the add row (FRV-41)
-    f:SetScript("OnReceiveDrag", TakeCursorItem)
+    f:SetScript("OnReceiveDrag", TakeCursorItem) -- guide: snipe.drop
     f:SetScript("OnMouseUp", function()
         if CursorHasItem and CursorHasItem() then TakeCursorItem() end
     end)
-    tinsert(UISpecialFrames, FRAME_NAME)
+    tinsert(UISpecialFrames, FRAME_NAME) -- guide: window.esc, snipe.close
 
     local title = Text(f, "GameFontNormal", "TOP", 0, -6)
     title:SetText("|cFFFF8000Forever|r Marketplace Sniper")
     if type(f.TitleText) == "table" and f.TitleText.SetText then f.TitleText:SetText("") end
 
-    -- the ? shows the help
+    -- the ? shows the sniper's help on hover; a click opens or closes the help page (FRV-449, ui/Help.lua)
     local help = CreateFrame("Button", nil, f)
     help:SetSize(20, 20)
     if f.CloseButton then
@@ -1428,6 +1423,7 @@ local function CreateWindow()
     help:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
     help:SetScript("OnEnter", ShowHelp)
     help:SetScript("OnLeave", HideTooltip)
+    help:SetScript("OnClick", function() FM.HelpToggle("sniper") end) -- guide: snipe.help
 
     -- the banner under the title (FRV-40)
     local banner = CreateFrame("Frame", nil, f)
@@ -1471,7 +1467,7 @@ local function CreateWindow()
 
     -- Shift+click an item while the item box has the focus (FRV-41; ChatEdit_InsertLink is its deprecated alias)
     if type(ChatFrameUtil) == "table" and type(ChatFrameUtil.InsertLink) == "function" then
-        hooksecurefunc(ChatFrameUtil, "InsertLink", OnInsertLink)
+        hooksecurefunc(ChatFrameUtil, "InsertLink", OnInsertLink) -- guide: snipe.shiftClick
     end
 
     f:SetScript("OnShow", function()

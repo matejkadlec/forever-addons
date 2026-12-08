@@ -158,7 +158,7 @@ end
 
 -- The section of an item, cached per Shift state (its notes show only with Shift)
 local function CostLines(key)
-    local shift = (IsShiftKeyDown and IsShiftKeyDown()) and true or false
+    local shift = (IsShiftKeyDown and IsShiftKeyDown()) and true or false -- guide: item.shift
     local id = key .. (shift and "+" or "")
     local entry = costCache[id]
     if entry and GetTime() - entry.at <= COST_AGE then return entry.lines end

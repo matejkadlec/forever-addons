@@ -154,7 +154,7 @@ end
 -- Typing a price or a percent into a condition's boxes checks it
 local function CheckOnInput(boxes, check)
     for _, b in ipairs(boxes) do
-        b:HookScript("OnTextChanged", function(_, userInput)
+        b:HookScript("OnTextChanged", function(_, userInput) -- guide: watch.type
             if userInput then check:SetChecked(true) end
         end)
     end
@@ -526,7 +526,7 @@ local function Create()
     Tip(w.save, "Save", "Saves the watch and checks it at once against the newest prices; after that, after every deep scan, feed import and search of the item. One chat line per check, at most one per watch in the quiet time (settings).", "hover")
     Tip(w.pause, "Pause", "A paused watch stays in the list and keeps its price current, but is never met and says nothing until you resume it.", "hover")
 
-    tinsert(UISpecialFrames, NAME)
+    tinsert(UISpecialFrames, NAME) -- guide: window.esc
     if FM.LayerRegister then FM.LayerRegister(w, "market") end
     return w
 end
@@ -591,7 +591,7 @@ end
 if EventRegistry and EventRegistry.RegisterCallback then
     -- every owner's callback sees every addon: link (docs/forever-api-notes.md); this table is ours
     local owner = {}
-    EventRegistry:RegisterCallback("SetItemRef", function(_, link) FM.WatchLinkClicked(link) end, owner)
+    EventRegistry:RegisterCallback("SetItemRef", function(_, link) FM.WatchLinkClicked(link) end, owner) -- guide: chat.history, chat.watchlist
 end
 
 ---------------------------------------------------------------- the Watchlist, a list of Items (FRV-146, FRV-328)
@@ -623,7 +623,7 @@ FM.WATCH_COLUMNS = {
         sort = function(r) return r.watch.pr or nil end },
     { title = "Usual", tip = USUAL_TIP, width = 90, text = function(r) return FM.MoneyShort(r.usual) end,
         sort = function(r) return r.usual end },
-    { title = "On AH", tip = "On AH: units listed in the latest snapshot or deep scan (yours in brackets).", width = 80,
+    { title = "On AH", tip = FM.GuideWordTip("onAH"), width = 80,
         text = function(r) return FM.TableOnAH(r) end, sort = function(r) return r.qty end },
     { title = "State", tip = STATE_TIP, width = 150, align = "LEFT", asc = true,
         text = function(r) return r.met and (GREEN .. r.state .. "|r") or (r.paused and (GREY .. r.state .. "|r") or r.state) end,

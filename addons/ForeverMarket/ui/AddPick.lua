@@ -449,7 +449,7 @@ local function Create()
     cancel:SetPoint("RIGHT", w.confirm, "LEFT", -8, 0)
     cancel:SetScript("OnClick", function() w:Hide() end)
 
-    tinsert(UISpecialFrames, NAME)
+    tinsert(UISpecialFrames, NAME) -- guide: window.esc
     if FM.LayerRegister then FM.LayerRegister(w, "market") end
     return w
 end

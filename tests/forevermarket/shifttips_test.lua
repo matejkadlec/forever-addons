@@ -373,6 +373,7 @@ H.test("shift tooltips: the window's elements have the kinds of FRV-186", functi
         "table/List.lua amount \"shift\"",             -- a row's Amount input
         "table/List.lua status \"hover\"",             -- a pick's status icon after Expected (FRV-188): an icon, no input
         "table/Frame.lua gear \"hover\"",              -- the title bar's gear: the settings (FRV-249)
+        "table/Frame.lua help \"hover\"",              -- the title bar's ?: the help page (FRV-449)
         "table/Frame.lua statusZone \"hover\"",        -- the status line: what its colored age means (FRV-27)
         "table/Frame.lua b \"hover\"",                 -- every tab button: what the tab is (FRV-27; the Items tab's names the
                                                        -- list its dropdown shows, FRV-328)

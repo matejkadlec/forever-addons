@@ -346,14 +346,14 @@ function FM.SellTooltipLines(tip, row)
     end
 end
 
--- The hints at the bottom of the hover tooltip
+-- The hints at the bottom of the hover tooltip, each from the help source (FM.GuideHint, FRV-450)
 function FM.SellHints(tip, row)
     local r, g, b = 0.4, 0.75, 1
-    tip:AddLine(FM.ahOpen and "Click: select it for the post bar (its price is checked)" or "Click: select it for the post bar",
-        r, g, b, true)
-    tip:AddLine("Shift+click: link to chat", r, g, b, true)
-    tip:AddLine("Alt+click: make this tooltip sticky", r, g, b, true)
-    tip:AddLine("Right-click: menu", r, g, b, true)
+    tip:AddLine(FM.ahOpen and FM.GuideHint("sell.select", "select it for the post bar (its price is checked)")
+        or FM.GuideHint("sell.select"), r, g, b, true)
+    tip:AddLine(FM.GuideHint("row.link"), r, g, b, true)
+    tip:AddLine(FM.GuideHint("row.sticky"), r, g, b, true)
+    tip:AddLine(FM.GuideHint("row.menu", "menu"), r, g, b, true)
 end
 
 -- The text of an empty list (what the tab is: its tab button's tooltip, ui/table/Tabs.lua)
@@ -818,7 +818,7 @@ function FM.SellCreateBar(f, geo)
     local post = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
     post:SetSize(130, 24)
     post:SetPoint("RIGHT", bar, "TOPRIGHT", -2, -22)
-    post:SetScript("OnClick", PostClicked)
+    post:SetScript("OnClick", PostClicked) -- guide: sell.post
     post:SetMotionScriptsWhileDisabled(true)
     bar.post = post
 

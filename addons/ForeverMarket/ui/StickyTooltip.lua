@@ -202,7 +202,7 @@ local function CreateWindow()
     w.child:SetSize(1, 1)
     w.scroll:SetScrollChild(w.child)
     w.fonts = {}
-    tinsert(UISpecialFrames, name)
+    tinsert(UISpecialFrames, name) -- guide: window.esc
     if FM.LayerRegister then FM.LayerRegister(w, "market") end
     return w
 end

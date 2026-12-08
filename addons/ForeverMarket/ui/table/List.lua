@@ -152,7 +152,7 @@ local function BuildRow(b)
     amount:SetJustifyH("RIGHT")
     amount:SetTextInsets(0, 4, 0, 0)
     amount:Hide()
-    amount:HookScript("OnEditFocusGained", function(self)
+    amount:HookScript("OnEditFocusGained", function(self) -- guide: pick.amount
         self.editing = true
         self.key = self.pick and self.pick.key
         self:HighlightText()
@@ -167,7 +167,7 @@ local function BuildRow(b)
         self:ClearFocus()
     end)
     amount:EnableMouseWheel(true)
-    amount:SetScript("OnMouseWheel", function(_, delta) Scroll(delta) end)
+    amount:SetScript("OnMouseWheel", function(_, delta) Scroll(delta) end) -- guide: table.wheel
     FM.TableTip(amount, function(self)
         local pick = self.pick
         if not pick then return end
@@ -217,7 +217,7 @@ local function BuildRow(b)
     -- protected on this client)
     status:SetScript("OnMouseUp", function(_, mouseButton) OnRowClick(b, mouseButton) end)
     status:EnableMouseWheel(true)
-    status:SetScript("OnMouseWheel", function(_, delta) Scroll(delta) end)
+    status:SetScript("OnMouseWheel", function(_, delta) Scroll(delta) end) -- guide: table.wheel
     FM.TableTip(status, function(self)
         if not self.kind then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -376,8 +376,8 @@ local function CreateList(f)
     listView:SetPanExtent(ROW_H) -- the bar's arrows: a row a click
     ScrollUtil.InitScrollBoxListWithScrollBar(box, bar, listView)
     -- the wheel over the rows and the bar as over the rest of the window
-    box:SetScript("OnMouseWheel", function(_, delta) Scroll(delta) end)
-    bar:SetScript("OnMouseWheel", function(_, delta) Scroll(delta) end)
+    box:SetScript("OnMouseWheel", function(_, delta) Scroll(delta) end) -- guide: table.wheel
+    bar:SetScript("OnMouseWheel", function(_, delta) Scroll(delta) end) -- guide: table.wheel
     box:RegisterCallback(BaseScrollBoxEvents.OnScroll, OnScroll, list)
     list.holder, list.box, list.bar = holder, box, bar
 end

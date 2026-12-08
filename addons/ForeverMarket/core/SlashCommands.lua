@@ -17,34 +17,11 @@ local function PrintHelpLine(subcommand, description)
 end
 
 -- The help of /fm, one { subcommand, description } per line: /fm help prints it, the settings page's About tab lists it
--- (FRV-255)
-FM.HELP_LINES = {
-    { "", "Open or close the marketplace" },
-    { "on", "Turn the marketplace and the sniper on" },
-    { "off", "Turn the marketplace and the sniper off (the scans, logs and tooltips go on)" },
-    { "market <on|off>", "Turn the marketplace on or off: the market table and its plan" },
-    { "sniper <on|off>", "Turn the sniper on or off: its window and its searches" },
-    { "snipe", "Open or close the snipe window (sniping runs while it is open at the AH)" },
-    { "upgrades", "Open the marketplace on Upgrades: gear on the AH that beats what you wear (needs Pawn)" },
-    { "watch <item link or ID>", "Watch an item's price: its price watch (or right-click a row > Watch item price...)" },
-    { "watchlist", "Open the marketplace on the Watchlist: your price watches" },
-    { "status", "What is stored, last scans" },
-    { "scan", "Deep scan now (AH open, once per 15 min)" },
-    { "scanlog [n]", "The last deep scan attempts (10 without n): what the AH was busy with and what came back" },
-    { "exclude / include <item links or IDs>", "Ignore items in the marketplace and its picks (or right-click a row > Ignore this item)" },
-    { "excluded", "List ignored items" },
-    { "chars", "Your characters on this realm and faction: gold, last seen, saved bags, bank and mailbox" },
-    { "forget <name>", "Forget a deleted, renamed or moved character (its logs stay)" },
-    { "item <item link or ID>", "Market summary of one item (and your crafts of it) and its history window" },
-    { "held", "What the Profit tab's \"Held from the AH\" is made of, now and in its last readings" },
-    { "tooltip <on|off>", "Show auction house pricing on item tooltips" },
-    { "autoscan <on|off>", "Deep scan when the AH opens" },
-    { "rescan <on|off>", "Deep scan again every 15 min while the AH is open" },
-    { "auctionator <on|off>", "Feed Auctionator from Forever Marketplace" },
-    { "options", "Open the settings panel" },
-    { "wipe confirm", "Delete all market data of this realm and faction" },
-    { "help", "This list" },
-}
+-- (FRV-255). Built from the help source (core/Guide.lua, FRV-448): one line per command, none for an alias
+FM.HELP_LINES = {}
+for _, entry in ipairs(FM.GUIDE.commands) do
+    if not entry.alias then FM.HELP_LINES[#FM.HELP_LINES + 1] = { FM.GuideCommandLine(entry), entry.text } end
+end
 
 local function PrintHelp()
     FM.Print("Available commands:")
@@ -193,95 +170,110 @@ local function Forget(rest)
     FM.Print("Forgot", key .. " (its saved bags, bank, mailbox, auctions and gold; its logs stay)")
 end
 
-local function HandleSlash(msg)
-    msg = msg or ""
-    local command, rest = msg:match("^%s*(%S*)%s*(.-)%s*$")
-    command = string_lower(command or "")
-    local arg = string_lower(rest or "")
+-- /fm wipe confirm: deletes the market data of this realm and faction
+local function Wipe(arg)
+    if arg == "confirm" then
+        -- which characters are this realm's (charInfo, no market data) stays: with GetRealmName() empty the realm
+        -- is found by them (FM.RealmName, FRV-92), so the key and the feed import stay the same. Their own
+        -- settings and scopes (FRV-228, FRV-254: filters, the Picks row) are no market data either and stay, and so
+        -- do your price watches (FRV-145): the next check gives them prices again, your characters' Legacy perk
+        -- history (FRV-410) and their reactions to vendors (FRV-409)
+        local old = FM.R()
+        local key = FM.realmKey
+        FM.db.realms[key] = { charInfo = old and old.charInfo or {}, settings = old and old.settings or nil,
+            settingsScope = old and old.settingsScope or nil, watchlist = old and old.watchlist or nil,
+            legacy = old and old.legacy or nil, vendorRep = old and old.vendorRep or nil }
+        FM.realm = nil
+        FM.R()
+        FM.ResetSignatures()
+        FM.dataVersion = FM.dataVersion + 1
+        FM.Print("All market data of " .. key .. " deleted.")
+    else
+        FM.PrintError("This deletes all market data of this realm. Type " .. CMD .. " wipe confirm")
+    end
+end
 
-    if command == "" or command == "table" then
-        FM.ToggleTable()
-    elseif command == "on" or command == "off" then
-        FM.SetPartEnabled("market", command == "on")
-        FM.SetPartEnabled("sniper", command == "on")
-        FM.Print("Marketplace and sniper:", command)
-    elseif command == "market" or command == "sniper" then
-        SwitchPart(command, arg)
-    elseif command == "snipe" then
-        FM.ToggleSnipe()
-    elseif command == "upgrades" then
-        -- the marketplace on its Upgrades tab (FRV-203): gear on the AH that beats what you wear
-        FM.OpenTable("upgrades")
-    elseif command == "help" then
-        PrintHelp()
-    elseif command == "status" then
-        Status()
-    elseif command == "scan" then
-        FM.StartDeepScan(true)
-    elseif command == "scanlog" then
-        FM.PrintScanLog(tonumber(arg))
-    elseif command == "watch" then
-        -- the price watch of one item (FRV-145, ui/Watch.lua); until 1.80 /fm watch kept an item's full depth (FRV-144)
+-- /fm exclude and /fm include: items ignored in the marketplace and its picks, or back in them
+local function Exclude(command, rest)
+    local keys = FM.KeysFromText(rest)
+    if #keys == 0 then
+        FM.PrintError("Give item links (shift click) or item IDs. Or right-click the row in the table.")
+        return
+    end
+    for _, key in ipairs(keys) do FM.SetExcluded(key, command == "exclude") end
+    FM.Print(command == "exclude" and "Ignored in the marketplace:" or "Back in the marketplace:", #keys .. " item(s)")
+    FM.PlanPicks() -- the picks plan again without (or with) them
+end
+
+-- One handler per word /fm takes (the SUBCOMMANDS rule of addons/AGENTS.md, FRV-448; until then an if / elseif chain).
+-- Every word has its entry in the help source (FM.GUIDE.commands, core/Guide.lua), which builds the help list; each
+-- handler checks its own arguments, as /fm did before the rule. handler(command, arg, rest): the word, the rest of
+-- the line lowercased and as typed
+local function ToggleTable() FM.ToggleTable() end
+local function OpenSettings() FM.OpenSettings() end
+local function SwitchBoth(command)
+    FM.SetPartEnabled("market", command == "on")
+    FM.SetPartEnabled("sniper", command == "on")
+    FM.Print("Marketplace and sniper:", command)
+end
+local SUBCOMMANDS = {
+    [""] = { handler = ToggleTable },
+    table = { handler = ToggleTable },
+    on = { handler = SwitchBoth },
+    off = { handler = SwitchBoth },
+    market = { handler = SwitchPart },
+    sniper = { handler = SwitchPart },
+    snipe = { handler = function() FM.ToggleSnipe() end },
+    -- the marketplace on its Upgrades tab (FRV-203): gear on the AH that beats what you wear
+    upgrades = { handler = function() FM.OpenTable("upgrades") end },
+    -- the price watch of one item (FRV-145, ui/Watch.lua); until 1.80 /fm watch kept an item's full depth (FRV-144)
+    watch = { handler = function(_, _, rest)
         local keys = FM.KeysFromText(rest)
         if #keys ~= 1 then
             FM.PrintError("Failed to execute command. Wrong number of arguments for 'watch' (expected 1: an item link or ID)")
             return
         end
         if FM.WatchOpen then FM.WatchOpen(keys[1]) end
-    elseif command == "watchlist" then
-        -- the marketplace on Items with its Watchlist (FRV-146; a tab of its own until 1.88, FRV-328)
-        FM.OpenTable("watch")
-    elseif command == "exclude" or command == "include" then
-        local keys = FM.KeysFromText(rest)
-        if #keys == 0 then
-            FM.PrintError("Give item links (shift click) or item IDs. Or right-click the row in the table.")
-            return
-        end
-        for _, key in ipairs(keys) do FM.SetExcluded(key, command == "exclude") end
-        FM.Print(command == "exclude" and "Ignored in the marketplace:" or "Back in the marketplace:", #keys .. " item(s)")
-        FM.PlanPicks() -- the picks plan again without (or with) them
-    elseif command == "excluded" then
+    end },
+    -- the marketplace on Items with its Watchlist (FRV-146; a tab of its own until 1.88, FRV-328)
+    watchlist = { handler = function() FM.OpenTable("watch") end },
+    status = { handler = function() Status() end },
+    scan = { handler = function() FM.StartDeepScan(true) end },
+    scanlog = { handler = function(_, arg) FM.PrintScanLog(tonumber(arg)) end },
+    exclude = { handler = function(command, _, rest) Exclude(command, rest) end },
+    include = { handler = function(command, _, rest) Exclude(command, rest) end },
+    excluded = { handler = function()
         local excluded = FM.GetSettings().excluded or {}
         FM.Print("Ignored in the marketplace:")
         for key in pairs(excluded) do print("  " .. ORANGE .. FM.GetName(key) .. "|r") end
-    elseif command == "chars" then
-        ListCharacters()
-    elseif command == "forget" then
-        Forget(rest)
-    elseif command == "item" then
-        ItemSummary(rest)
-    elseif command == "held" then
-        FM.PrintHeld()
-    elseif command == "tooltip" then
-        Toggle("tooltip", arg, "Auction house pricing on item tooltips")
-    elseif command == "autoscan" then
-        Toggle("autoDeepScan", arg, "Auto deep scan")
-    elseif command == "rescan" then
-        Toggle("rescanWhileOpen", arg, "Deep scan every 15 min while the AH is open")
-    elseif command == "auctionator" then
-        Toggle("feedAuctionator", arg, "Feed Auctionator from Forever Marketplace")
-    elseif command == "options" or command == "config" then
-        FM.OpenSettings()
-    elseif command == "wipe" then
-        if arg == "confirm" then
-            -- which characters are this realm's (charInfo, no market data) stays: with GetRealmName() empty the realm
-            -- is found by them (FM.RealmName, FRV-92), so the key and the feed import stay the same. Their own
-            -- settings and scopes (FRV-228, FRV-254: filters, the Picks row) are no market data either and stay, and so
-            -- do your price watches (FRV-145): the next check gives them prices again, your characters' Legacy perk
-            -- history (FRV-410) and their reactions to vendors (FRV-409)
-            local old = FM.R()
-            local key = FM.realmKey
-            FM.db.realms[key] = { charInfo = old and old.charInfo or {}, settings = old and old.settings or nil,
-                settingsScope = old and old.settingsScope or nil, watchlist = old and old.watchlist or nil,
-                legacy = old and old.legacy or nil, vendorRep = old and old.vendorRep or nil }
-            FM.realm = nil
-            FM.R()
-            FM.ResetSignatures()
-            FM.dataVersion = FM.dataVersion + 1
-            FM.Print("All market data of " .. key .. " deleted.")
-        else
-            FM.PrintError("This deletes all market data of this realm. Type " .. CMD .. " wipe confirm")
-        end
+    end },
+    chars = { handler = function() ListCharacters() end },
+    forget = { handler = function(_, _, rest) Forget(rest) end },
+    item = { handler = function(_, _, rest) ItemSummary(rest) end },
+    held = { handler = function() FM.PrintHeld() end },
+    tooltip = { handler = function(_, arg) Toggle("tooltip", arg, "Auction house pricing on item tooltips") end },
+    autoscan = { handler = function(_, arg) Toggle("autoDeepScan", arg, "Auto deep scan") end },
+    rescan = { handler = function(_, arg) Toggle("rescanWhileOpen", arg, "Deep scan every 15 min while the AH is open") end },
+    auctionator = { handler = function(_, arg) Toggle("feedAuctionator", arg, "Feed Auctionator from Forever Marketplace") end },
+    options = { handler = OpenSettings },
+    config = { handler = OpenSettings },
+    wipe = { handler = function(_, arg) Wipe(arg) end },
+    -- the list in the chat as always, and the help page opened or closed (FRV-449, ui/Help.lua)
+    help = { handler = function()
+        PrintHelp()
+        if FM.HelpToggle then FM.HelpToggle() end
+    end },
+}
+FM.SLASH_SUBCOMMANDS = SUBCOMMANDS -- for the tests: every word has its entry in FM.GUIDE.commands
+
+-- A word /fm does not know prints the help, as it always did
+local function HandleSlash(msg)
+    msg = msg or ""
+    local command, rest = msg:match("^%s*(%S*)%s*(.-)%s*$")
+    command = string_lower(command or "")
+    local subcommand = SUBCOMMANDS[command]
+    if subcommand then
+        subcommand.handler(command, string_lower(rest or ""), rest)
     else
         PrintHelp()
     end

@@ -242,10 +242,11 @@ function FM.OpenRecipe(target)
     return true
 end
 
--- The row tooltip's hint (FRV-81 order): "Ctrl+click: open in Leatherworking", only where it works
+-- The row tooltip's hint (FRV-81 order): "Ctrl+click: open in Leatherworking", only where it works; from the help
+-- source (FM.GuideHint, FRV-450)
 function FM.CraftHint(tab, row)
     local target = FM.CraftTarget(tab, row)
-    return target and ("Ctrl+click: open in " .. tostring(target.profName)) or nil
+    return target and FM.GuideHint("row.recipe", "open in " .. tostring(target.profName)) or nil
 end
 
 ---------------------------------------------------------------- events

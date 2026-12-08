@@ -47,11 +47,13 @@ end
 -- (FRV-94) and Y for the sniper window (FRV-1: Z until 1.49, a QWERTZ choice; a binding set that got Z keeps it, its
 -- flag is set). Both are taken also from another action (FRV-414, the maintainer's decision; until 1.118 Y only while
 -- it was free), and the chat names that action and whether it is left without a key. Y on every keyboard layout: the
--- client has no function that tells the layout
+-- client has no function that tells the layout. The letters are the help source's (FM.GUIDE.keys, core/Guide.lua;
+-- FRV-448)
 local DEFAULT_KEYS = {
-    { action = "FOREVERMARKET_TABLE", key = "U", flag = "keyGiven", name = "marketplace", what = "The marketplace opens" },
-    { action = "FOREVERMARKET_SNIPE", key = "Y", flag = "snipeKeyGiven", name = "sniper window",
-        what = "The sniper window opens and closes" },
+    { action = "FOREVERMARKET_TABLE", key = FM.GUIDE.keys.FOREVERMARKET_TABLE.key, flag = "keyGiven", name = "marketplace", -- guide: key.table
+        what = "The marketplace opens" },
+    { action = "FOREVERMARKET_SNIPE", key = FM.GUIDE.keys.FOREVERMARKET_SNIPE.key, flag = "snipeKeyGiven", -- guide: key.snipe
+        name = "sniper window", what = "The sniper window opens and closes" },
 }
 
 local CHANGE_KEY = " Change it in Options -> Keybindings -> Jim's Forever AddOns."

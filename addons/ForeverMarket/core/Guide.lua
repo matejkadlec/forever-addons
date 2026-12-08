@@ -1,0 +1,365 @@
+local _, FM = ...
+
+-- The help source (FRV-448, analysis FRV-307 in docs/forevermarket-introduction.md): every tab and list of Items,
+-- every tab group, both key bindings, every click, modified click, mouse gesture and key the AddOn reads, every /fm
+-- word and the sniper's help lines, in one place. /fm is dispatched from it (core/SlashCommands.lua), Settings > Tabs,
+-- the default keys and the sniper's ? read it, and the help page and the tour show it. Tables only: no frame and no
+-- client call, so a test loads it alone.
+--
+-- The rule (addons/ForeverMarket/AGENTS.md): a change that adds, renames or removes a tab, a key binding, a modified
+-- click, a mouse gesture or a slash command updates this file in the same change; tests/forevermarket/guide_test.lua
+-- fails while an entry is missing.
+
+local GUIDE = {}
+FM.GUIDE = GUIDE
+
+---------------------------------------------------------------- tabs and groups
+
+-- One entry per tab id of FM.TableTabs (ui/table/Tabs.lua) and per list of Items (TAB_BY_ID's listOf entries; the
+-- Gear views of Favorites and Ignored are views of those lists, not lists of their own). text: what it is for, one
+-- sentence (Settings > Tabs shows it as the checkbox's tooltip); needs: what it shows nothing without (optional)
+GUIDE.tabs = {
+    picks = { text = "The plan: what to craft, flip, buy from vendors or list from your bags with your budget.",
+        needs = "scans over about two hours for sales rates, and your recipes read" },
+    latest = { text = "Every recipe you know (and those to learn while Include not learned recipes is checked) with what a craft earns.",
+        needs = "your recipes read" },
+    flips = { text = "Items to buy and list again: AH flips (Underpriced, Buy-out, Dip) and Vendor flips, items vendors sell for less than the AH pays.",
+        needs = "about a day of prices, and for Vendor flips the vendors you opened once" },
+    sell = { text = "What you hold with a price to list at, posted from the table.",
+        needs = "the Auction House open" },
+    auctions = { text = "Your auctions on this character: running, sold and ended ones, with Undercut and Ahead.",
+        needs = "the Auction House open, and your mailbox for sold and expired ones" },
+    learn = { text = "Every recipe still to learn, with what it costs and how it pays back.",
+        needs = "your recipes read, and the trainers and vendors you opened once" },
+    farm = { text = "Mobs to farm, from Questie's drop data and your own farm log.",
+        needs = "Questie (TomTom for the arrow)" },
+    upgrades = { text = "Gear on the AH that beats what you wear, scored by Pawn.",
+        needs = "Pawn" },
+    perf = { text = "The graph of your AH result: the AH's money and what you hold from the AH.",
+        needs = "your sales and purchases at the Auction House" },
+    database = { text = "Every item with prices; its dropdown lists your Watchlist, Favorites or Ignored items instead.",
+        needs = "one scan" },
+    -- the lists of Items (FRV-328)
+    watch = { text = "Your price watches; right-click any row on any tab > Watch item price... adds one." },
+    favs = { text = "The items you favorized; right-click any row > Favorize this item adds one." },
+    ignored = { text = "Items hidden from the other tabs and the picks; right-click a row > Stop ignoring this item brings one back." },
+}
+
+-- The lists of Items in the order of its dropdown, as the help page lists them (FRV-449)
+GUIDE.lists = { "watch", "favs", "ignored" }
+
+-- One line per group of the tab strip (TAB_STRIP.groups): what the group's tabs are for
+GUIDE.groups = {
+    market = { text = "What to do with your gold now: the plan, crafts and flips." },
+    ah = { text = "What you can post and what you have listed, only while the Auction House is open." },
+    character = { text = "Recipes to learn, mobs to farm and gear to buy." },
+    overview = { text = "Your profit, and every item with its prices." },
+}
+
+---------------------------------------------------------------- key bindings
+
+-- One entry per <Binding> of Bindings.xml: key = the default key it is given (ForeverMarket.lua DEFAULT_KEYS), order =
+-- its place in lists, command = the /fm word that does the same (the help page names it while no key is bound)
+GUIDE.keys = {
+    FOREVERMARKET_TABLE = { key = "U", order = 1, command = "", text = "Opens or closes the marketplace." },
+    FOREVERMARKET_SNIPE = { key = "Y", order = 2, command = "snipe", text = "Opens or closes the sniper window." },
+}
+
+---------------------------------------------------------------- clicks, gestures and keys
+
+-- The help page's groups of clicks, in their order
+GUIDE.clickSections = {
+    { id = "game", name = "Anywhere in the game" },
+    { id = "market", name = "The marketplace" },
+    { id = "rows", name = "The marketplace's rows" },
+    { id = "sniper", name = "The sniper" },
+    { id = "items", name = "Item tooltips and chat" },
+}
+
+-- Every click, modified click, mouse gesture and key the AddOn reads, under the ids of the analysis's table "Clicks
+-- and gestures". section: the help page's group; where: where it works; keys: the gesture ("Shift+click"); hint: the
+-- short text of a tooltip's hint line where one reads it; text: the help page's sentence; tabs: the tabs a row click
+-- works on (ids of FM.TableTabs and lists of Items), where not every tab has it; binding: a key binding's entry, shown
+-- as it is bound now; shared: the shared file JimsForeverAddOns.lua reads it, not this AddOn's own code
+GUIDE.clicks = {
+    -- anywhere in the game
+    { id = "key.table", section = "game", where = "Anywhere", keys = GUIDE.keys.FOREVERMARKET_TABLE.key,
+        binding = "FOREVERMARKET_TABLE", text = "Opens or closes the marketplace." },
+    { id = "key.snipe", section = "game", where = "Anywhere", keys = GUIDE.keys.FOREVERMARKET_SNIPE.key,
+        binding = "FOREVERMARKET_SNIPE", text = "Opens or closes the sniper window." },
+    { id = "item.find", section = "game", where = "Any item: bags, bank, a chat link, the Auction House, the profession window",
+        keys = "Ctrl+Alt+click", text = "Opens the marketplace on Items with the item found (not with Shift held; Settings > Marketplace switches it off)." },
+    { id = "ah.buttons", section = "game", where = "The Auction House's title bar", keys = "FM: table, FM: scan, FM: snipe",
+        text = "Open or close the marketplace, start a deep scan by hand, open or close the sniper window." },
+    { id = "window.esc", section = "game", where = "Every window of the AddOn", keys = "Esc",
+        text = "Closes it (all sticky tooltips at once)." },
+    { id = "window.drag", section = "game", where = "Every window of the AddOn", keys = "Left-drag",
+        text = "Moves it; not in combat." },
+    { id = "minimap.click", section = "game", where = "The Jim's Forever AddOns minimap button", keys = "Click",
+        hint = "overview", text = "Opens the overview page of Jim's Forever AddOns.", shared = true },
+    { id = "minimap.menu", section = "game", where = "The Jim's Forever AddOns minimap button", keys = "Right-click",
+        hint = "open an AddOn's settings", text = "A menu of the AddOns' settings: Marketplace opens this AddOn's.", shared = true },
+    { id = "minimap.drag", section = "game", where = "The Jim's Forever AddOns minimap button", keys = "Drag",
+        text = "Moves it around the minimap.", shared = true },
+
+    -- the marketplace
+    { id = "table.help", section = "market", where = "The ? left of the gear in the title bar", keys = "Click",
+        text = "Opens or closes this page." },
+    { id = "table.wheel", section = "market", where = "The marketplace's list", keys = "Mouse wheel",
+        text = "Scrolls the list." },
+    { id = "header.sort", section = "market", where = "A column header", keys = "Click", hint = "sort by this column",
+        text = "Sorts by the column; a second click flips the direction." },
+    { id = "header.sortNext", section = "market", where = "A column header", keys = "Shift+click",
+        hint = "sort by it next (after the columns already sorted); again to flip it",
+        text = "Adds the column as the next sort level, after the columns already sorted; again flips it." },
+    { id = "tip.shift", section = "market", where = "The marketplace's boxes, dropdowns and checkboxes", keys = "Shift held",
+        text = "Shows their tooltips (Settings > Marketplace: Input tooltips only while Shift is held)." },
+    { id = "box.enter", section = "market", where = "Number and money boxes", keys = "Enter, Esc",
+        text = "Enter or a click elsewhere applies the value, Esc puts the saved one back." },
+    { id = "hidden.show", section = "market", where = "\"N hidden\" in Picks' footer", keys = "Click",
+        hint = "show them all again", text = "Shows the flip picks you hid again." },
+    { id = "pick.amount", section = "market", where = "A pick's Amount on Picks", keys = "Click, type, Enter",
+        text = "Your own amount for the pick: the plan is made again around it. Empty and Enter: the plan's number; Esc: the old one." },
+    { id = "chart.dot", section = "market", where = "Profit and the price history", keys = "Hover a dot",
+        text = "Shows the period's numbers; on Profit, Shift held lists every entry." },
+    { id = "sell.post", section = "market", where = "Sell's post bar", keys = "Post",
+        text = "Posts the auction; a price under half the cheapest listing needs a second click." },
+    { id = "auctions.cancel", section = "market", where = "A running auction on Auctions", keys = "Ban icon",
+        hint = "cancel it at the AH", text = "Cancels the auction at the AH; one with a bid on it needs a second click within 10 seconds." },
+    { id = "auctions.cancelNext", section = "market", where = "Auctions", keys = "Cancel undercut",
+        text = "Cancels your next undercut auction, one per click." },
+    { id = "auctions.scan", section = "market", where = "Auctions", keys = "Undercut scan",
+        text = "Searches each of your items once for fresh prices; again while it runs stops it." },
+    { id = "watch.type", section = "market", where = "The price watch dialog", keys = "Typing into a condition's box",
+        text = "Checks that condition." },
+
+    -- the marketplace's rows
+    { id = "row.search", section = "rows", where = "A row", keys = "Click", hint = "search at the AH",
+        tabs = { "picks", "latest", "flips", "learn", "upgrades", "auctions", "database", "watch", "favs", "ignored" },
+        text = "Searches what the row buys at the Auction House (in Auctionator's Shopping tab when it is loaded); away from it a line in the chat." },
+    { id = "row.snipe", section = "rows", where = "A row, at the Auction House", keys = "Shift+click",
+        hint = "snipe", tabs = { "picks", "latest", "flips", "learn", "database", "watch", "favs", "ignored" },
+        text = "Snipes what the row buys: a pick every AH purchase of its plan, a Craft or Learn row its main material." },
+    { id = "row.snipeRestart", section = "rows", where = "A row, at the Auction House", keys = "Shift+right-click",
+        tabs = { "picks", "latest", "flips", "learn", "database", "watch", "favs", "ignored" },
+        text = "Snipes the same with Bought now from 0." },
+    { id = "row.link", section = "rows", where = "A row", keys = "Shift+click", hint = "link to chat",
+        text = "Links the item in the chat box: away from the Auction House or with nothing to snipe; on Sell and Auctions always; on Farm the best drop." },
+    { id = "row.recipe", section = "rows", where = "A row whose item this character can craft", keys = "Ctrl+click",
+        tabs = { "picks", "latest", "flips", "learn", "database", "watch", "favs", "ignored" },
+        text = "Opens the profession window on the recipe, a pick's crafts in the count box." },
+    { id = "row.sticky", section = "rows", where = "A row", keys = "Alt+click", hint = "make this tooltip sticky",
+        text = "Opens the row's tooltip as a window of its own that stays." },
+    { id = "row.menu", section = "rows", where = "A row", keys = "Right-click", hint = "for more options",
+        tabs = { "picks", "latest", "flips", "sell", "auctions", "learn", "upgrades", "database", "watch", "favs", "ignored" },
+        text = "Opens the row's menu: watch its price, favorize or ignore it, snipe its materials, its price history and more." },
+    { id = "farm.waypoint", section = "rows", where = "A Farm row", keys = "Click", tabs = { "farm" },
+        text = "A TomTom arrow to the spawns or the dungeon's entrance; without TomTom the place in the chat." },
+    { id = "upgrade.buy", section = "rows", where = "An Upgrades row, at the Auction House", keys = "Shift+click",
+        hint = "find this listing and buy it", tabs = { "upgrades" },
+        text = "Opens the buy window on that listing (a set: its next piece)." },
+    { id = "upgrade.tryOn", section = "rows", where = "An Upgrades row", keys = "Ctrl+click", hint = "try it on",
+        tabs = { "upgrades" }, text = "Shows it in the Dressing Room." },
+    { id = "upgrade.compare", section = "rows", where = "An Upgrades row", keys = "Shift held", tabs = { "upgrades" },
+        text = "Shows the item you wear beside the tooltip." },
+    { id = "sell.select", section = "rows", where = "A Sell row", keys = "Click", hint = "select it for the post bar",
+        tabs = { "sell" }, text = "Selects the row for the post bar; at the Auction House its price is checked." },
+
+    -- the sniper
+    { id = "snipe.wheel", section = "sniper", where = "Anywhere on the screen while sniping runs", keys = "Mouse wheel",
+        text = "Buys the newest offer at or under your price: one step, up or down, without Shift." },
+    { id = "snipe.confirm", section = "sniper", where = "The same", keys = "A second wheel step",
+        text = "Confirms the purchase, with Confirm every purchase with a second wheel step on (Settings > Sniper)." },
+    { id = "snipe.shiftWheel", section = "sniper", where = "The same", keys = "Shift + mouse wheel",
+        text = "Never buys: scrolls and zooms as usual." },
+    { id = "snipe.buy", section = "sniper", where = "A sniper row", keys = "Buy",
+        text = "Buys that row's offer." },
+    { id = "snipe.edit", section = "sniper", where = "A sniper row", keys = "Click",
+        text = "Loads the item into the add row." },
+    { id = "snipe.rowMenu", section = "sniper", where = "A sniper row", keys = "Right-click",
+        text = "Watch price instead: a price watch in place of the snipe." },
+    { id = "snipe.drop", section = "sniper", where = "The sniper window", keys = "Drag an item onto it",
+        text = "Puts the item into the add row." },
+    { id = "snipe.shiftClick", section = "sniper", where = "Bags, a chat link, an Auction House row", keys = "Shift+click",
+        text = "Puts the item into the add row while its item box has the focus." },
+    { id = "snipe.keys", section = "sniper", where = "The add row", keys = "Up, Down, Enter, Tab",
+        text = "Up and Down mark a suggestion, Enter takes it and then adds; Tab and Shift+Tab walk item, gold, silver, copper, max units." },
+    { id = "snipe.clearAll", section = "sniper", where = "The sniper", keys = "Clear all, twice",
+        text = "Empties the list: a second click within 3 seconds." },
+    { id = "snipe.close", section = "sniper", where = "The sniper window", keys = "Its X, Esc or its key",
+        text = "Closed by hand, it does not come back by itself when the Auction House opens." },
+    { id = "snipe.help", section = "sniper", where = "The ? by the sniper window's X", keys = "Click", hint = "open the help page",
+        text = "Opens or closes this page; pointing at it shows the sniper's rules." },
+
+    -- item tooltips and chat
+    { id = "item.shift", section = "items", where = "An item's tooltip", keys = "Shift held",
+        text = "Adds the grey detail lines of its cost section: hold Shift, then point at the item." },
+    { id = "chat.history", section = "items", where = "A price watch's chat line", keys = "Click a price",
+        text = "Opens the item's price history." },
+    { id = "chat.watchlist", section = "items", where = "A price watch's chat line", keys = "Click Watchlist",
+        text = "Opens Items with its Watchlist." },
+    { id = "chat.versions", section = "items", where = "The [JFA] login line", keys = "Click [versions]",
+        text = "Lists the loaded Jim's Forever AddOns with their versions.", shared = true },
+}
+
+---------------------------------------------------------------- slash commands
+
+-- Every word /fm takes, in the order of its help list (/fm help, the settings page's About tab): word, args (shown
+-- after it), text (its help line), level (first: what a new player needs; more: later; debug: what is stored and why),
+-- usage (the help line's own form where one line covers two words). alias: a second word of the same command (its
+-- word's entry), no help line of its own. core/SlashCommands.lua has one handler per word
+GUIDE.commands = {
+    { word = "", text = "Open or close the marketplace", level = "first" },
+    { word = "table", alias = "" },
+    { word = "on", text = "Turn the marketplace and the sniper on", level = "first" },
+    { word = "off", text = "Turn the marketplace and the sniper off (the scans, logs and tooltips go on)", level = "first" },
+    { word = "market", args = "<on|off>", text = "Turn the marketplace on or off: the market table and its plan", level = "first" },
+    { word = "sniper", args = "<on|off>", text = "Turn the sniper on or off: its window and its searches", level = "first" },
+    { word = "snipe", text = "Open or close the snipe window (sniping runs while it is open at the AH)", level = "first" },
+    { word = "upgrades", text = "Open the marketplace on Upgrades: gear on the AH that beats what you wear (needs Pawn)", level = "more" },
+    { word = "watch", args = "<item link or ID>", text = "Watch an item's price: its price watch (or right-click a row > Watch item price...)", level = "more" },
+    { word = "watchlist", text = "Open the marketplace on the Watchlist: your price watches", level = "more" },
+    { word = "status", text = "What is stored, last scans", level = "debug" },
+    { word = "scan", text = "Deep scan now (AH open, once per 15 min)", level = "first" },
+    { word = "scanlog", args = "[n]", text = "The last deep scan attempts (10 without n): what the AH was busy with and what came back", level = "debug" },
+    { word = "exclude", usage = "exclude / include", args = "<item links or IDs>",
+        text = "Ignore items in the marketplace and its picks (or right-click a row > Ignore this item)", level = "more" },
+    { word = "include", alias = "exclude" },
+    { word = "excluded", text = "List ignored items", level = "more" },
+    { word = "chars", text = "Your characters on this realm and faction: gold, last seen, saved bags, bank and mailbox", level = "more" },
+    { word = "forget", args = "<name>", text = "Forget a deleted, renamed or moved character (its logs stay)", level = "more" },
+    { word = "item", args = "<item link or ID>", text = "Market summary of one item (and your crafts of it) and its history window", level = "more" },
+    { word = "held", text = "What the Profit tab's \"Held from the AH\" is made of, now and in its last readings", level = "debug" },
+    { word = "tooltip", args = "<on|off>", text = "Show auction house pricing on item tooltips", level = "more" },
+    { word = "autoscan", args = "<on|off>", text = "Deep scan when the AH opens", level = "more" },
+    { word = "rescan", args = "<on|off>", text = "Deep scan again every 15 min while the AH is open", level = "more" },
+    { word = "auctionator", args = "<on|off>", text = "Feed Auctionator from Forever Marketplace", level = "more" },
+    { word = "options", text = "Open the settings panel", level = "first" },
+    { word = "config", alias = "options" },
+    { word = "wipe", args = "confirm", text = "Delete all market data of this realm and faction", level = "more" },
+    { word = "help", text = "This list, and the help page", level = "first" },
+}
+
+-- A command's help line as /fm help prints it after "/fm ": its word (or usage) and its args
+function FM.GuideCommandLine(entry)
+    local usage = entry.usage or entry.word
+    if entry.args then usage = (usage ~= "" and (usage .. " ") or "") .. entry.args end
+    return usage
+end
+
+---------------------------------------------------------------- the sniper's help
+
+-- The lines of the sniper window's ? (ui/SniperPanel.lua), in their order
+GUIDE.sniper = {
+    "Runs while this window is open at the Auction House; pauses in combat and during a deep scan.",
+    "Scroll the mouse wheel anywhere to buy the newest offer at or under your price, or click Buy in its row. Hold Shift to scroll a window instead: Shift + wheel never buys.",
+    "Never pays more than your price, the offers you saw or the budget.",
+    "Only stackable items; your own auctions are never bought.",
+    "Marketplace: Shift+click a row, or in its right-click menu Snipe materials... (Add plan to sniper on Picks).",
+}
+
+---------------------------------------------------------------- first steps
+
+-- The help page's First steps (FRV-449, the analysis's section 3), in their order. text: the step; "{key:<binding>}"
+-- in it is the bound key ("Press U") or, with no key, its command ("Type /fm"). mark: the saved fact that tells the
+-- step is done (ui/Help.lua reads it: "recipes" = recipes read on this character, "snapshot" = a snapshot saved,
+-- "plan" = a plan with a pick); none where nothing saved can tell (the mailbox, the bank, other characters)
+GUIDE.steps = {
+    { text = "Open each of your profession windows once: their recipes are read then.", mark = "recipes" },
+    { text = "Go to an Auction House and keep it open for a few seconds: the first scan runs by itself.", mark = "snapshot" },
+    { text = "{key:FOREVERMARKET_TABLE}: the marketplace. Items works at once." },
+    { text = "Visit your trainers and recipe vendors, open your mailbox and your bank once and log in your other characters: Learn, the Vendor flips and what you hold come from them." },
+    { text = "Come back after about two hours of scans, one per 15 minutes while the Auction House is open: the sales columns and the first Picks plan need them.",
+        mark = "plan" },
+    { text = "Flip fills after about a day of prices, its Vendor flips from the fourth day." },
+    { text = "Before you use the sniper, read its section: the mouse wheel buys." },
+}
+
+---------------------------------------------------------------- words
+
+-- The help page's Words (FRV-449): the terms that stand in several places, in their order. word: the term; text: the
+-- sentence of the tooltip that defines it today, after "<word>: " (no new wording). The tooltips that are that
+-- sentence read it from here (FM.GuideWordTip, FM.GuideWord): the columns of ui/table/Base.lua and Columns.lua,
+-- Items' Usual and On AH (ui/Database.lua), the Watchlist's On AH (ui/Watch.lua), Undercut and Ahead
+-- (ui/Auctions.lua), the sniper row's "Sold per auction" (ui/SniperPanel.lua), Profit's "Held from the AH"
+-- (ui/Performance.lua), the marketplace's status (ui/table/Frame.lua), the deep scan button (ui/AHButton.lua)
+GUIDE.words = {
+    { id = "snapshot", word = "Latest snapshot",
+        text = "How old the newest market data is: a deep scan at the Auction House or a Battle.net snapshot from the feed, whichever is newer." },
+    { id = "deepScan", word = "Deep scan",
+        text = "Reads every auction of the AH at once and saves it for the marketplace, the picks and the item tooltips (and Auctionator's prices when that option is on). The server allows one every 15 minutes. Also /fm scan." },
+    { id = "c8", word = "C/8h",
+        text = "units that leave the AH in about 8 hours, bought or taken down (Forever hides sellers)." },
+    { id = "c24", word = "C/24h", text = "the same over about 24 hours, so it says whether a 24h listing sells." },
+    { id = "conf", word = "Conf.",
+        text = "how far the numbers can be trusted: buyer counts estimated from older records, little price history, listings far above the usual price, days of stock listed by others, estimated prices, few units of a material at its price." },
+    { id = "ppg", word = "PPG", text = "profit per 1g invested (materials, or what you buy to resell)." },
+    { id = "pph", word = "PPH",
+        text = "profit per hour of crafting = profit per craft / craft time (cast time + 0.5s between crafts)." },
+    { id = "expected", word = "Expected",
+        text = "the profit of one 8h listing of the pick's units at its confidence: about 75% of an item's listing sells (40% of a commodity's; an Underpriced flip's 55% of an item's, 80% of a commodity's), what doesn't sell loses its deposit." },
+    { id = "listAt", word = "List at", text = "the price per unit to list at now." },
+    { id = "usual", word = "Usual",
+        text = "the usual price, the median of the daily low prices of the last 8 days (at least 3 of them)." },
+    { id = "onAH", word = "On AH", text = "units listed in the latest snapshot or deep scan (yours in brackets)." },
+    { id = "minPrice", word = "Min. price",
+        text = "the lowest price per unit that still pays, after the 5% AH cut and one lost deposit for a stack (8h when 100+ circulate in 24h, else 24h)." },
+    { id = "maxMat", word = "Max mat buy",
+        text = "the highest price for the main AH material that still leaves 10% profit (its icon shows which material)." },
+    { id = "perAuction", word = "Sold per auction", text = "only stackable items can be sniped." },
+    { id = "undercut", word = "Undercut",
+        text = "Yes when someone else lists the item under your price, from the newest full view of the item: a deep scan, the Battle.net feed's snapshot or a search of the item at the AH (the Undercut scan)." },
+    { id = "ahead", word = "Ahead",
+        text = "units of others listed under your price, which buyers take before yours (in brackets their auctions, where the view tells them; \"+\": at least, the view does not hold all of them)." },
+    { id = "held", word = "Held from the AH",
+        text = "items bought there or crafted from them (at cost) and your auctions' deposits" },
+    -- the Flip strategies, as the Strategy column's tooltip names them (ui/table/Columns.lua)
+    { id = "underpriced", word = "Underpriced", text = "cheap listings under the price that stays, bought and listed again now" },
+    { id = "buyout", word = "Buy-out",
+        text = "the whole market is under its usual price and every unit under your list price fits two listings: buy them all, list now" },
+    { id = "dip", word = "Dip",
+        text = "the whole market is under its usual price: buy one listing's worth now, list once the price is back" },
+    { id = "vendorFlip", word = "Vendor flip",
+        text = "an item a vendor sells, bought from the vendor and listed now (the vendor is in the row's tooltip)" },
+}
+
+---------------------------------------------------------------- lookups
+
+-- A click entry by its id, nil for an unknown id
+local clickById
+function FM.GuideClick(id)
+    if not clickById then
+        clickById = {}
+        for _, entry in ipairs(GUIDE.clicks) do clickById[entry.id] = entry end
+    end
+    return clickById[id]
+end
+
+-- A tooltip's click hint (FRV-450): the entry's keys and its hint, "Alt+click: make this tooltip sticky", or the
+-- caller's text where the line depends on the row ("Shift+click: snipe Heavy Leather x20"); a text that starts with
+-- "for " follows the keys without a colon ("Right-click for more options"). Every hint line of the AddOn is built here
+-- (tests/forevermarket/guide_test.lua finds a hand-written one), and an unknown id is an error
+function FM.GuideHint(id, text)
+    local entry = FM.GuideClick(id)
+    if not entry then error("FM.GuideHint: no click entry " .. tostring(id), 2) end
+    text = text or entry.hint
+    if text:sub(1, 4) == "for " then return entry.keys .. " " .. text end
+    return entry.keys .. ": " .. text
+end
+
+-- A word's entry by its id, nil for an unknown id
+local wordById
+function FM.GuideWord(id)
+    if not wordById then
+        wordById = {}
+        for _, entry in ipairs(GUIDE.words) do wordById[entry.id] = entry end
+    end
+    return wordById[id]
+end
+
+-- A column's tooltip that is a word's sentence: "PPG: profit per 1g invested (...)", and more after it where the
+-- tooltip says more
+function FM.GuideWordTip(id, more)
+    local entry = FM.GuideWord(id)
+    return entry.word .. ": " .. entry.text .. (more and (" " .. more) or "")
+end

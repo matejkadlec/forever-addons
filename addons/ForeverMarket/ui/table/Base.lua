@@ -109,15 +109,16 @@ local function Count(n)
     return FM.FormatCount(math_floor(n + 0.5))
 end
 
-local PPG_TIP = "PPG: profit per 1g invested (materials, or what you buy to resell)."
-local PPH_TIP = "PPH: profit per hour of crafting = profit per craft / craft time (cast time + 0.5s between crafts). Picks weighs your gold against your time by its Picks formula (the dropdown on the Picks tab): Maximize PPG does not count time, Optimized profit and Maximize PPH do."
-local MIN_TIP = "Min. price: the lowest price per unit that still pays, after the 5% AH cut and one lost deposit for a stack (8h when 100+ circulate in 24h, else 24h)."
-local ON_AH_TIP = "On AH: units listed in the latest snapshot or deep scan (yours in brackets)."
+-- the columns' tooltips that are a word of the help page start with its sentence (core/Guide.lua, FM.GUIDE.words, FRV-449)
+local PPG_TIP = FM.GuideWordTip("ppg")
+local PPH_TIP = FM.GuideWordTip("pph", "Picks weighs your gold against your time by its Picks formula (the dropdown on the Picks tab): Maximize PPG does not count time, Optimized profit and Maximize PPH do.")
+local MIN_TIP = FM.GuideWordTip("minPrice")
+local ON_AH_TIP = FM.GuideWordTip("onAH")
 -- Picks: the row tooltip's "you list" (Room on the AH) also counts your posts since the snapshot (FRV-67)
 local PICK_ON_AH_TIP = ON_AH_TIP .. " The row tooltip's \"you list\" (Room on the AH) also counts your posts since the snapshot, so the two can differ."
-local C8_TIP = "C/8h: units that leave the AH in about 8 hours, bought or taken down (Forever hides sellers). From the measured circulation rate, so it says whether an 8h listing sells. Grey = from the 3 day window."
-local C24_TIP = "C/24h: the same over about 24 hours, so it says whether a 24h listing sells. Grey = from the 3 day window."
-local LIST_TIP = "List at: the price per unit to list at now. The row tooltip says how it was worked out."
+local C8_TIP = FM.GuideWordTip("c8", "From the measured circulation rate, so it says whether an 8h listing sells. Grey = from the 3 day window.")
+local C24_TIP = FM.GuideWordTip("c24", "Grey = from the 3 day window.")
+local LIST_TIP = FM.GuideWordTip("listAt", "The row tooltip says how it was worked out.")
 
 -- Units circulating over `hours`, from the measured ~12h rate (sold12): "?" without enough coverage,
 -- grey when the rate had to come from the 3 day window

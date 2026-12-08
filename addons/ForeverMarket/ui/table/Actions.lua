@@ -347,7 +347,7 @@ local function OnRowClick(button, mouseButton)
     local row = button.row
     if not row then return end
     -- Alt+click: the row's tooltip as a window of its own (FRV-80), on every tab
-    if mouseButton ~= "RightButton" and IsAltKeyDown and IsAltKeyDown() then
+    if mouseButton ~= "RightButton" and IsAltKeyDown and IsAltKeyDown() then -- guide: row.sticky
         local tab = CurrentTab()
         if FM.StickyOpen then
             GameTooltip:Hide()
@@ -358,10 +358,10 @@ local function OnRowClick(button, mouseButton)
     -- Sell (FRV-50): a click selects the row for the post bar (at the AH its price is checked), Shift+click links it,
     -- right-click the menu; no search, no snipe, no recipe. Auctions (FRV-136): the same, a click searches the item
     if CurrentTab().sell or CurrentTab().auctions then
-        if mouseButton == "RightButton" then
+        if mouseButton == "RightButton" then -- guide: row.menu
             GameTooltip:Hide()
             ShowRowMenu(button, row)
-        elseif IsShiftKeyDown and IsShiftKeyDown() then
+        elseif IsShiftKeyDown and IsShiftKeyDown() then -- guide: row.link
             local link = ItemLink(row.key)
             if link and ChatEdit_InsertLink then ChatEdit_InsertLink(link) end
         elseif CurrentTab().auctions then
@@ -373,7 +373,7 @@ local function OnRowClick(button, mouseButton)
     end
     -- Ctrl+click: the row's recipe in its profession window, a pick's crafts in the count box (FRV-132, ui/OpenRecipe.lua);
     -- a row without a craft you know says why
-    if mouseButton ~= "RightButton" and IsControlKeyDown and IsControlKeyDown() then
+    if mouseButton ~= "RightButton" and IsControlKeyDown and IsControlKeyDown() then -- guide: row.recipe, upgrade.tryOn
         -- Upgrades: the item in the Dressing Room (FRV-205), no chat line
         if CurrentTab().upgrades then
             if FM.UpgradeTryOn then FM.UpgradeTryOn(row) end
@@ -392,10 +392,10 @@ local function OnRowClick(button, mouseButton)
         return
     end
     if CurrentTab().farm then
-        if IsShiftKeyDown and IsShiftKeyDown() then
+        if IsShiftKeyDown and IsShiftKeyDown() then -- guide: row.link
             local link = ItemLink(row.key)
             if link and ChatEdit_InsertLink then ChatEdit_InsertLink(link) end
-        elseif mouseButton ~= "RightButton" then
+        elseif mouseButton ~= "RightButton" then -- guide: farm.waypoint
             FM.FarmWaypoint(row)
         end
         return
@@ -403,10 +403,10 @@ local function OnRowClick(button, mouseButton)
     if CurrentTab().upgrades then
         -- a gear listing (FRV-203): never the sniper; at the AH Shift+click finds it and offers it to buy (FRV-204),
         -- away from it links the item with its suffix in the chat
-        if mouseButton == "RightButton" then
+        if mouseButton == "RightButton" then -- guide: row.menu
             GameTooltip:Hide()
             ShowRowMenu(button, row)
-        elseif IsShiftKeyDown and IsShiftKeyDown() and row.bundle then
+        elseif IsShiftKeyDown and IsShiftKeyDown() and row.bundle then -- guide: upgrade.buy, row.link
             -- a set bundle (FRV-289): at the AH the buy window on its first piece still listed (a piece the buy window
             -- bought counts as yours until the next snapshot, so the next click buys the one after it), away from it
             -- every piece's link
@@ -427,7 +427,7 @@ local function OnRowClick(button, mouseButton)
                     if type(piece.link) == "string" then ChatEdit_InsertLink(piece.link) end
                 end
             end
-        elseif IsShiftKeyDown and IsShiftKeyDown() then
+        elseif IsShiftKeyDown and IsShiftKeyDown() then -- guide: upgrade.buy, row.link
             -- an item of the Gear view not listed (FRV-207): nothing to buy, the link goes to the chat
             if FM.ahOpen and FM.UpgradeBuyOpen and not row.notListed then
                 GameTooltip:Hide()
@@ -440,12 +440,12 @@ local function OnRowClick(button, mouseButton)
         end
         return
     end
-    local shift = IsShiftKeyDown and IsShiftKeyDown()
+    local shift = IsShiftKeyDown and IsShiftKeyDown() -- guide: row.snipe, row.link
     -- AH open: Shift+click snipes what the row buys at the AH at the table's prices (a pick: all its AH purchases),
     -- adding to what each item already snipes; Shift+right-click the same with the counts from 0 (FRV-128)
     local targets, of, trace, status
     if shift and FM.ahOpen and FM.SnipeFromTable then
-        targets, of, trace, status = SnipeTargets(row, mouseButton == "RightButton" and "restart" or "add")
+        targets, of, trace, status = SnipeTargets(row, mouseButton == "RightButton" and "restart" or "add") -- guide: row.snipeRestart
     end
     -- a pick with everything bought since the plan (FRV-185): both clicks add nothing and say so
     if status == "bought" then
@@ -458,7 +458,7 @@ local function OnRowClick(button, mouseButton)
             .. " items (commodities) can be sniped. Nothing added.")
         return
     end
-    if mouseButton == "RightButton" then
+    if mouseButton == "RightButton" then -- guide: row.snipeRestart, row.menu
         GameTooltip:Hide()
         if targets then
             SnipeRow(targets, of, "restart", trace)

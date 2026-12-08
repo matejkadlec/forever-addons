@@ -714,7 +714,7 @@ FM.AUCTIONS_COLUMNS = {
         text = function(r) return FM.FormatCount(r.units) end, sort = function(r) return r.units end },
     { title = "Total", tip = "Total: your running units of this item, all its auctions together.", width = 55,
         text = function(r) return FM.FormatCount(r.total) end, sort = function(r) return r.total end },
-    { title = "Undercut", tip = "Undercut: Yes when someone else lists the item under your price, from the newest full view of the item: a deep scan, the Battle.net feed's snapshot or a search of the item at the AH (the Undercut scan). An item with \"of the ...\" variants is judged on your auction's variant only. \"?\": no full view since you posted it, or listings whose variant is not known are under your price. Grey: the view is over an hour old (the tooltip says how old).",
+    { title = "Undercut", tip = FM.GuideWordTip("undercut", "An item with \"of the ...\" variants is judged on your auction's variant only. \"?\": no full view since you posted it, or listings whose variant is not known are under your price. Grey: the view is over an hour old (the tooltip says how old)."), -- Undercut and Ahead start with their words of the help page (core/Guide.lua, FRV-449)
         width = 70, text = function(r)
             return MarketText(r, r.undercut and (RED .. "Yes|r") or (GREEN .. "No|r"))
         end, sort = function(r)
@@ -722,7 +722,7 @@ FM.AUCTIONS_COLUMNS = {
             if r.undercut == nil then return 1 end
             return r.undercut and 2 or 0
         end },
-    { title = "Ahead", tip = "Ahead: units of others listed under your price, which buyers take before yours (in brackets their auctions, where the view tells them; \"+\": at least, the view does not hold all of them). Others at exactly your price are in the tooltip: the AH's order among them is not known. Your own auctions never count.",
+    { title = "Ahead", tip = FM.GuideWordTip("ahead", "Others at exactly your price are in the tooltip: the AH's order among them is not known. Your own auctions never count."),
         width = 75, text = function(r)
             if r.ahead == nil then return MarketText(r, "") end
             return MarketText(r, FM.FormatCount(r.ahead) .. (r.aheadPlus and "+" or "") .. ((r.aheadAuctions and r.ahead > 0)
@@ -911,14 +911,14 @@ function FM.AuctionsTooltipLines(tip, row)
     end
 end
 
--- The hints at the bottom of the hover tooltip
+-- The hints at the bottom of the hover tooltip, each from the help source (FM.GuideHint, FRV-450)
 function FM.AuctionsHints(tip, row)
     local r, g, b = 0.4, 0.75, 1
-    tip:AddLine("Click: search at the AH", r, g, b, true)
-    if row.state == "run" then tip:AddLine("Ban icon: cancel it at the AH", r, g, b, true) end
-    tip:AddLine("Shift+click: link to chat", r, g, b, true)
-    tip:AddLine("Alt+click: make this tooltip sticky", r, g, b, true)
-    tip:AddLine("Right-click: menu", r, g, b, true)
+    tip:AddLine(FM.GuideHint("row.search"), r, g, b, true)
+    if row.state == "run" then tip:AddLine(FM.GuideHint("auctions.cancel"), r, g, b, true) end
+    tip:AddLine(FM.GuideHint("row.link"), r, g, b, true)
+    tip:AddLine(FM.GuideHint("row.sticky"), r, g, b, true)
+    tip:AddLine(FM.GuideHint("row.menu", "menu"), r, g, b, true)
 end
 
 -- The footer's note: what runs, what is undercut, sold and expired, and how old the data is (never cut short, FRV-27)

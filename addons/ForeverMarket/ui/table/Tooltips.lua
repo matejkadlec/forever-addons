@@ -655,21 +655,22 @@ local function RowTooltipLines(tip, tab, row)
     TT = GameTooltip
 end
 
--- The click hints at the bottom of the hover tooltip, one per line (FRV-81); a sticky window shows none
+-- The click hints at the bottom of the hover tooltip, one per line (FRV-81), each from the help source (FM.GuideHint,
+-- core/Guide.lua, FRV-450); a sticky window shows none
 local function RowHints(tab, row)
     GameTooltip:AddLine(" ")
     if tab.farm then
         -- the arrow only with TomTom (FRV-421); without it the click prints the place in the chat (FM.FarmWaypoint)
         local tomtom = _G.TomTom
         if type(tomtom) == "table" and tomtom.AddWaypoint then
-            GameTooltip:AddLine(row.dungeon and "Click: TomTom arrow to the dungeon's entrance" or "Click: TomTom arrow to the spawns",
-                HINT_R, HINT_G, HINT_B, true)
+            GameTooltip:AddLine(FM.GuideHint("farm.waypoint", row.dungeon and "TomTom arrow to the dungeon's entrance"
+                or "TomTom arrow to the spawns"), HINT_R, HINT_G, HINT_B, true)
         else
-            GameTooltip:AddLine(row.dungeon and "Click: the dungeon's entrance in the chat (an arrow needs TomTom)"
-                or "Click: the spawns' place in the chat (an arrow needs TomTom)", HINT_R, HINT_G, HINT_B, true)
+            GameTooltip:AddLine(FM.GuideHint("farm.waypoint", row.dungeon and "the dungeon's entrance in the chat (an arrow needs TomTom)"
+                or "the spawns' place in the chat (an arrow needs TomTom)"), HINT_R, HINT_G, HINT_B, true)
         end
-        GameTooltip:AddLine("Shift+click: link the best drop to chat", HINT_R, HINT_G, HINT_B, true)
-        GameTooltip:AddLine("Alt+click: make this tooltip sticky", HINT_R, HINT_G, HINT_B, true)
+        GameTooltip:AddLine(FM.GuideHint("row.link", "link the best drop to chat"), HINT_R, HINT_G, HINT_B, true)
+        GameTooltip:AddLine(FM.GuideHint("row.sticky"), HINT_R, HINT_G, HINT_B, true)
         return
     end
     if tab.upgrades then
@@ -684,7 +685,7 @@ local function RowHints(tab, row)
         FM.AuctionsHints(GameTooltip, row) -- a click searches the item, no snipe (FRV-136)
         return
     end
-    GameTooltip:AddLine("Click: search at the AH", HINT_R, HINT_G, HINT_B, true)
+    GameTooltip:AddLine(FM.GuideHint("row.search"), HINT_R, HINT_G, HINT_B, true)
     -- at the AH, Shift+click snipes what the row buys there (a pick: every AH purchase of its plan)
     local targets, _, trace, status
     if FM.ahOpen then targets, _, trace, status = SnipeTargets(row) end
@@ -693,27 +694,28 @@ local function RowHints(tab, row)
     -- a pick's plan goes to the sniper as its row menu's "Add plan to sniper" (FRV-383)
     local verb = tab.picks and "add plan to sniper" or "snipe"
     if status == "bought" then
-        GameTooltip:AddLine("Shift+click: add plan to sniper, nothing left to buy at the AH, adds nothing", HINT_R, HINT_G, HINT_B, true)
+        GameTooltip:AddLine(FM.GuideHint("row.snipe", "add plan to sniper, nothing left to buy at the AH, adds nothing"),
+            HINT_R, HINT_G, HINT_B, true)
     elseif status == "auction" then
         -- all it buys at the AH is sold per auction (FRV-192): the click says so in the chat, grey as a hint that does nothing
-        GameTooltip:AddLine("Shift+click: cannot " .. verb .. ", sold per auction", 0.62, 0.62, 0.62, true)
+        GameTooltip:AddLine(FM.GuideHint("row.snipe", "cannot " .. verb .. ", sold per auction"), 0.62, 0.62, 0.62, true)
     elseif sniped then
-        GameTooltip:AddLine(repriced and "Shift+click: sniped for this plan, sets this plan's prices (adds no units)"
-            or "Shift+click: already sniped for this plan, adds nothing", HINT_R, HINT_G, HINT_B, true)
-        GameTooltip:AddLine("Shift+right-click: " .. verb .. " with Bought now from 0", HINT_R, HINT_G, HINT_B, true)
+        GameTooltip:AddLine(FM.GuideHint("row.snipe", repriced and "sniped for this plan, sets this plan's prices (adds no units)"
+            or "already sniped for this plan, adds nothing"), HINT_R, HINT_G, HINT_B, true)
+        GameTooltip:AddLine(FM.GuideHint("row.snipeRestart", verb .. " with Bought now from 0"), HINT_R, HINT_G, HINT_B, true)
     elseif targets then
         -- the units it sends (FRV-185): a pick what is still to buy
-        GameTooltip:AddLine("Shift+click: " .. verb .. (tab.picks and ", " or " ") .. (status == "left" and "what is still to buy, " or "")
-            .. SnipeLabel(targets, true) .. " (adds to what it already snipes)", HINT_R, HINT_G, HINT_B, true)
-        GameTooltip:AddLine("Shift+right-click: " .. verb .. " with Bought now from 0", HINT_R, HINT_G, HINT_B, true)
+        GameTooltip:AddLine(FM.GuideHint("row.snipe", verb .. (tab.picks and ", " or " ") .. (status == "left" and "what is still to buy, " or "")
+            .. SnipeLabel(targets, true) .. " (adds to what it already snipes)"), HINT_R, HINT_G, HINT_B, true)
+        GameTooltip:AddLine(FM.GuideHint("row.snipeRestart", verb .. " with Bought now from 0"), HINT_R, HINT_G, HINT_B, true)
     else
-        GameTooltip:AddLine("Shift+click: link to chat", HINT_R, HINT_G, HINT_B, true)
+        GameTooltip:AddLine(FM.GuideHint("row.link"), HINT_R, HINT_G, HINT_B, true)
     end
     -- a row whose recipe you know: Ctrl+click opens its profession window on it (FRV-132)
     local craftHint = FM.CraftHint and FM.CraftHint(RowSource(row.stepsOf or row, tab))
     if craftHint then GameTooltip:AddLine(craftHint, HINT_R, HINT_G, HINT_B, true) end
-    GameTooltip:AddLine("Alt+click: make this tooltip sticky", HINT_R, HINT_G, HINT_B, true)
-    GameTooltip:AddLine("Right-click for more options", HINT_R, HINT_G, HINT_B, true)
+    GameTooltip:AddLine(FM.GuideHint("row.sticky"), HINT_R, HINT_G, HINT_B, true)
+    GameTooltip:AddLine(FM.GuideHint("row.menu"), HINT_R, HINT_G, HINT_B, true)
 end
 FM.TableRowHints = function(row) RowHints(CurrentTab(), row) end -- for the tests (FRV-192)
 

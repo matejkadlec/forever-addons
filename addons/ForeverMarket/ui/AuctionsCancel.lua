@@ -433,7 +433,7 @@ function FM.AuctionsCreateRowButton(b)
     icon:SetPoint("CENTER", b, "RIGHT", ICON_RIGHT, 0)
     icon:SetMotionScriptsWhileDisabled(true)
     icon:SetScript("OnMouseDown", RowPressed)
-    icon:SetScript("OnClick", RowClicked)
+    icon:SetScript("OnClick", RowClicked) -- guide: auctions.cancel
     local ring = Circle(icon, ICON, 0)
     local hole = Circle(icon, ICON - 5, 1)
     hole:SetVertexColor(0.08, 0.08, 0.08, 0.9)
@@ -514,7 +514,7 @@ function FM.AuctionsCreateBar(f, geo)
     scan:SetSize(150, 22)
     scan:SetPoint("LEFT", bar, "LEFT", 0, 0)
     scan:SetMotionScriptsWhileDisabled(true)
-    scan:SetScript("OnClick", function()
+    scan:SetScript("OnClick", function() -- guide: auctions.scan
         ScanClicked()
         Update()
     end)
@@ -524,7 +524,7 @@ function FM.AuctionsCreateBar(f, geo)
     nextButton:SetSize(170, 22)
     nextButton:SetPoint("RIGHT", bar, "RIGHT", 0, 0)
     nextButton:SetMotionScriptsWhileDisabled(true)
-    nextButton:SetScript("OnClick", NextClicked)
+    nextButton:SetScript("OnClick", NextClicked) -- guide: auctions.cancelNext
     bar.next = nextButton
 
     Tip(scan, "Undercut scan", function()

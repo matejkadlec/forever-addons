@@ -94,9 +94,9 @@ local TIPS = {
     level = "Lvl: the level the item requires (1: none). \"?\" until the game has told it: it loads in the background while this tab is open.",
     type = "Type / Slot: where gear goes, a weapon's kind, else the kind of item. The row tooltip has it in full.",
     price = "Price: the cheapest unit price of others now, from your latest scan or your last search of the item at the AH (one far cheaper unit alone is left out until a later scan shows it too). \"-\": none listed.",
-    usual = "Usual: the usual price, the median of the daily low prices of the last 8 days (at least 3 of them).",
+    usual = FM.GuideWordTip("usual"), -- a word of the help page (core/Guide.lua, FRV-449), as On AH
     trend = "Trend 7d: how much the usual price moved over the last 7 days: green up, red down.",
-    onAH = "On AH: units listed in the latest snapshot or deep scan (yours in brackets).",
+    onAH = FM.GuideWordTip("onAH"),
     c8 = "C/8h: units that leave the AH in about 8 hours, bought or taken down. Grey = from the 3 day window.",
     c24 = "C/24h: the same over about 24 hours. Grey = from the 3 day window.",
     vendor = "Vendor: what a vendor pays you for one.",
@@ -498,8 +498,8 @@ end
 -- Only Ctrl and Alt held (Shift free: Shift+click links), and the setting on
 local function FindClick()
     if FM.GetSettings().databaseClick == false then return false end
-    return IsControlKeyDown and IsControlKeyDown() and IsAltKeyDown and IsAltKeyDown()
-        and not (IsShiftKeyDown and IsShiftKeyDown()) and true or false
+    return IsControlKeyDown and IsControlKeyDown() and IsAltKeyDown and IsAltKeyDown() -- guide: item.find
+        and not (IsShiftKeyDown and IsShiftKeyDown()) and true or false -- guide: item.find
 end
 FM.DatabaseFindClick = FindClick -- for the tests
 
@@ -533,7 +533,7 @@ local function OnModifiedItemClick(link)
     -- a right-click with Ctrl+Alt is no find (GetMouseButtonClicked: the button of the click being handled)
     if GetMouseButtonClicked then
         local ok, button = pcall(GetMouseButtonClicked)
-        if ok and button == "RightButton" then return end
+        if ok and button == "RightButton" then return end -- guide: item.find
     end
     FM.DatabaseFind(link)
 end
@@ -599,7 +599,7 @@ end
 
 -- the game's function exists before any AddOn loads: hooked at once, so an AddOn that keeps it in a local later
 -- calls the hooked one
-if type(_G.HandleModifiedItemClick) == "function" then hooksecurefunc("HandleModifiedItemClick", OnModifiedItemClick) end
+if type(_G.HandleModifiedItemClick) == "function" then hooksecurefunc("HandleModifiedItemClick", OnModifiedItemClick) end -- guide: item.find
 FM.On("PLAYER_LOGIN", function()
     HookAH()
     HookProfessions()
