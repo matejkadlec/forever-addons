@@ -1116,6 +1116,8 @@ local function Tools(craft, reasons)
         -- the share of a station its group pays (FRV-407): ", its price shared by the 2 picks that need it"
         local shared = s and group and group.name == name
         local sharedText = shared and string_format(", its price shared by the %d picks that need it", group.n) or ""
+        -- its part: as much of the price as of the group's profit it brings (review round 1: never a pick at a loss)
+        local part = shared and (group.share and group.share[craft] or group.price / group.n)
         if s and s.have then
             -- you have it: its Blueprint learned, or one held at the skill it asks for; or one an earlier pick of the plan
             -- buys (FRV-407): that pick's, this one rides on it (its group's: a share of its price)
@@ -1123,7 +1125,7 @@ local function Tools(craft, reasons)
             if buyer or shared then
                 local price = shared and group.price or (top and top[1]) or 0
                 if shared then
-                    st.cost = st.cost + price / group.n
+                    st.cost = st.cost + part
                 else
                     st.ride, st.price, st.name = buyer, price, name
                 end
@@ -1141,7 +1143,7 @@ local function Tools(craft, reasons)
             bought[#bought + 1] = name
             -- a station's price comes out of the profit (FRV-407): all of it, or its group's share
             if s then
-                st.cost = st.cost + (shared and price / group.n or price)
+                st.cost = st.cost + (shared and part or price)
                 st.price, st.name = price, name
             end
             -- (red while your skill cannot place it, FRV-362: then it is no purchase to warn of but a shortfall)
@@ -4726,7 +4728,8 @@ function FM.ComputePicks(out, ctx, done)
             for _, i in ipairs(need[name]) do
                 local ok, pick = pcall(Evaluate, candidates[i])
                 if not ok and geterrorhandler then geterrorhandler()(pick) end
-                if ok and pick then
+                -- (only a pick that makes it: a Stock pick lists what you hold and needs no station, review round 1)
+                if ok and pick and pick.kind ~= "stock" then
                     local m = { i = i, pick = pick, rate = Rate(pick) }
                     if not at[pick.key] then
                         members[#members + 1] = m
@@ -4763,14 +4766,18 @@ function FM.ComputePicks(out, ctx, done)
                 for k = 1, size do
                     if k ~= buyer then order[#order + 1] = members[k] end
                 end
-                -- judged one after another as the plan would take them, then undone
+                -- each pays as much of the price as it brings of the group's profit (Tools)
+                local share, sum = {}, 0
+                for k = 1, size do sum = sum + members[k].pick.score end
+                for k = 1, size do share[candidates[members[k].i].row.craft] = price * members[k].pick.score / sum end
+                -- judged one after another as the plan would take them, then undone; each must pay its part
                 local snap = Snap()
-                P.stationGroup = { name = name, price = price, n = size }
+                P.stationGroup = { name = name, price = price, n = size, share = share }
                 local ok, picks = pcall(function()
                     local list = {}
                     for j, m in ipairs(order) do
                         local pick = Evaluate(candidates[m.i])
-                        if not pick or DiversityOut(pick) then return nil end
+                        if not pick or not pick.stationCost or DiversityOut(pick) then return nil end
                         Commit(pick, #chosen + j)
                         TakePlace(pick)
                         list[j] = pick

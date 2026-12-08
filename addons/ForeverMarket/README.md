@@ -574,8 +574,10 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   `FM.PickOnlyWithText`): picks that need the same station you do not have share it, and the plan buys it once. In
   each look the planner also judges, for each such station on the AH, the candidates that need it as if it were
   bought, best rate first, and takes the first of them as one group: as many (2 at least) as give the best rate,
-  while the group earns the minimum one pick must (1% of one share of Picks) after the station's price once. Each of
-  them pays an n-th of the price out of its Expected ("Station  -2g 50s  its share, out of Expected"), and the station
+  while the group earns the minimum one pick must (1% of one share of Picks) after the station's price once. Units
+  you already hold of a recipe (a Stock pick) need no station and join no group. Each of them pays out of its
+  Expected the part of the price that its own profit is of the group's ("Station  -2g 50s  its share, out of
+  Expected"), so none of them shows a loss, and the station
   is in the buy list of one of them: the first that pays for it alone, else the best. The group's rate is that of its
   whole profit, gold and time, in every Picks formula (Optimized profit, Maximize PPG, Maximize PPH), and it takes
   its places when that rate beats the best single pick, all of them or none: in the plan only while there are

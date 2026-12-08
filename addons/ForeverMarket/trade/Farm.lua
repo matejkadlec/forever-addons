@@ -405,7 +405,11 @@ function FM.ComputeFarm(onDone)
     end
     state.busy = true
     state.again = false
-    state.since, state.share = GetTime and GetTime() or 0, 0 -- the loader's start and progress (FRV-406)
+    -- the loader's start and progress (FRV-406); a pass that follows the one before in the same frame (a filter changed
+    -- while it ran) keeps that one's start, so the loader stays up without a gap (review round 1)
+    local now = GetTime and GetTime() or 0
+    if state.ended ~= now then state.since = now end
+    state.share, state.ended = 0, nil
     local r = FM.R()
     local view = FM.FpView(r.last)
     local now = FM.Now()
@@ -790,6 +794,7 @@ function FM.ComputeFarm(onDone)
                 state.lo, state.hi, state.elites, state.dungeons = lo, hi, elites, dungeons
                 state.skinSkill = skinSkill
                 state.busy = false
+                state.ended = GetTime and GetTime() or 0
                 if FM.RefreshTable then FM.RefreshTable() end
                 if onDone then onDone() end
                 -- the filters changed while it ran: once more with them

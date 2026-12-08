@@ -17,7 +17,8 @@
 --   * FRV-407: picks that need the same station share it: bought once, by one of them (the one that pays for it alone,
 --     else the best); a pick that pays off only with it shared starts its steps line with "Only do with Pick #2." in
 --     orange; the group passes the minimum one pick must, after the price once, in every Picks formula, and stays in one
---     section (the plan, or "Also good, but out of scope"), never split
+--     section (the plan, or "Also good, but out of scope"), never split; each pays the
+--     part of the price its profit is of the group's (none at a loss); units you hold (a Stock pick) join no group
 -- Whether ForeverArtisan names the tools and the station's tooltip reads like this in the game is the in-game test's.
 
 local H = require("harness")
@@ -549,6 +550,36 @@ H.test("crafting stations: one pays for the Sewing Machine alone, the other only
     local text, color = StationLine(p1)
     H.eq(text and text:find("^Needs a Sewing Machine: you have none, another pick of the plan buys one") ~= nil, true, "811's line")
     H.eq(color, ORANGE, "in orange")
+end)
+
+H.test("crafting stations: a group shares the station's price by what each brings, no pick of it at a loss (review round 1)", function()
+    local FM, env = SetupPicks()
+    local a, _, c, least = FreeScores(FM, env)
+    -- the station costs more than either earns: neither pays for it alone, together they do
+    local price = math.floor(c) + 100
+    H.eq(a + c - price >= least and c - price < least, true, "only together")
+    local by, out = PlanRows(FM, env, { SewRow(FM, "811", 10000), SewRow(FM, "813", 16000) }, price)
+    local p1, p3 = by["811"], by["813"]
+    H.eq(p1 ~= nil and p3 ~= nil, true, "both are picks")
+    H.eq(Buyers(out), 1, "the station is bought once")
+    Near(p1.stationCost, price * a / (a + c), "811's part: as much of the price as of the profit it brings")
+    Near(p3.stationCost, price * c / (a + c), "813's part")
+    Near(p1.expected + p3.expected, a + c - price, "the plan's Expected after one station")
+    H.eq(p1.expected > 0 and p3.expected > 0, true, "neither at a loss")
+    H.same({ FM.PickStatus(p1) ~= "loss", FM.PickStatus(p3) ~= "loss" }, { true, true }, "no red cross")
+end)
+
+H.test("crafting stations: units you hold of a recipe are a Stock pick that shares no station with another (review round 1)", function()
+    local FM, env, held = SetupPicks()
+    local _, b, _, least = FreeScores(FM, env)
+    local price = math.floor(b) + 100
+    H.eq(b - price < least, true, "812 does not pay for the station alone")
+    held["811"] = 50 -- they cover its batch: nothing to make, no station
+    local by, out = PlanRows(FM, env, { SewRow(FM, "811", 10000), SewRow(FM, "812", 10000) }, price)
+    H.eq(by["811"] and by["811"].kind, "stock", "811: your units listed")
+    H.eq(by["811"].onlyWith, nil, "with no other pick")
+    H.eq(by["812"], nil, "812 is no pick: nothing shares the station with it")
+    H.eq(Buyers(out), 0, "no station bought")
 end)
 
 H.test("crafting stations: a group that does not fit the plan goes out of scope whole, its numbers the shown ones (FRV-407)", function()
