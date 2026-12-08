@@ -233,6 +233,40 @@ H.test("picks row: a plan without picks names its reason on the line and in its 
     H.eq(Line():find("^2 picks %(every good candidate is in%)") ~= nil, true, "a plan with picks: " .. Line())
 end)
 
+-- FRV-447: Picks plans the crafts of every character and flips, which need no recipes. "No recipes read" is its reason
+-- only while no character's recipes are read (the pass has no craft) and Exclude crafting is off
+H.test("picks row: an empty plan names missing recipes only when no character has any and crafting is on (FRV-447)", function()
+    local FM, env = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua",
+        "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE })
+    FM.InitializeSavedData()
+    env.clock = FM.EPOCH + 100000 * 60
+    -- one scan: too few for sales rates
+    FM.R().scans = { "r" .. FM.Enc(100000) .. ",fm,1,1" }
+    -- this character has a profession of the seven and no recipe read (ForeverArtisan's entry from the login)
+    env.ForeverArtisanLeatherworkingDB = { chars = { ["Tester-TestRealm-1"] = { skill = 0, recipes = {} } } }
+    H.eq(FM.RecipesMissing() ~= nil, true, "no recipe read on this character")
+    -- a bank alt whose other characters' recipes are read: the pass holds their crafts, the reason is the scans
+    FM.trade = { picks = {}, pickPlan = 0, crafts = { { key = "700" } } }
+    local empty = FM.PICKS_COUNT_UI.Empty(FM.trade)
+    H.eq(empty.code, "scans", "another character's recipes: too few scans, not missing recipes")
+    -- scans over 2 hours and a budget too small: the budget
+    FM.R().scans = { "r" .. FM.Enc(100000 - 120) .. ",fm,1,1", "r" .. FM.Enc(100000 - 60) .. ",fm,1,1",
+        "r" .. FM.Enc(100000) .. ",fm,1,1" }
+    FM.trade.pickShort = "budget"
+    H.eq(FM.PICKS_COUNT_UI.Empty(FM.trade).code, "budget", "another character's recipes: the budget")
+    -- no character's recipes read and Exclude crafting off: what Craft says
+    FM.trade.crafts = {}
+    empty = FM.PICKS_COUNT_UI.Empty(FM.trade)
+    H.same({ empty.code, empty.tip }, { "recipes", FM.RECIPES_MISSING_TEXT[FM.RecipesMissing()] }, "no recipes anywhere: Craft's words")
+    FM.trade.crafts = nil
+    H.eq(FM.PICKS_COUNT_UI.Empty(FM.trade).code, "recipes", "a pass without crafts at all: the same")
+    -- Exclude crafting checked: recipes are no input of the plan, never named
+    FM.TableFilters("picks").noCraft = true
+    H.eq(FM.PICKS_COUNT_UI.Empty(FM.trade).code, "budget", "Exclude crafting: the budget, not missing recipes")
+    FM.R().scans = { "r" .. FM.Enc(100000) .. ",fm,1,1" }
+    H.eq(FM.PICKS_COUNT_UI.Empty(FM.trade).code, "scans", "Exclude crafting: too few scans, not missing recipes")
+end)
+
 H.test("picks row: Dynamic picks count is on by default, per character, and a key of the plan's (FRV-268)", function()
     local FM = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Calc.lua" })
     FM.InitializeSavedData()

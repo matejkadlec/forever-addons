@@ -919,7 +919,9 @@ local FLIP = {
     THIN_GOLD = 50000, -- without a cap the dear thin items lost it all (-28% on 229g)
     THIN_SELLS = 0.60, -- in place of SELLS.item for its Expected and the Sells cell
     BATCH = { item = 0.5, commodity = 0.06 },     -- one listing: this share of the buyers of 8h (Picks' first batch)
-    SELLS = { item = 0.75, commodity = 0.40 },    -- the share of a listing that sells (Picks' SELLS_*): Buy-out, Vendor
+    -- the share of a flip's listing that sells: Buy-out, Vendor, a Buy-out or Dip pick (Picks' own flat share until
+    -- 1.123; its other picks count FM.SellShare since, FRV-441)
+    SELLS = { item = 0.75, commodity = 0.40 },
     -- an Underpriced flip's listing (FRV-356, measured in FRV-342 on the hours the records cover): an item's sold 53 to
     -- 64% in its first 8h, a commodity's 81 to 84% (its units are cheap against the wall: they go first)
     SELLS_UNDER = { item = 0.55, commodity = 0.80 },
@@ -1075,6 +1077,75 @@ function FM.Buyers(records, nowMinutes)
         out.oldStyle = oldStyle
     end
     return out
+end
+
+-- The share of one 8h listing that sells, for Picks' Expected (FRV-441; the flat 75% of an item's and 40% of a
+-- commodity's until 1.123). Measured in FRV-371 on his own listings (15.11. to 7.12.2026: 755 item batches of 264 items,
+-- 305 commodity batches of 112 items, a batch = his 8h posts of one item within 60 minutes): what a listing sells
+-- depends on its load, its units and yours of the item already listed against the item's buyers of 8 hours, and on its
+-- price against the item's usual price (FM.UsualPrice). Cross-validated by item the rule has 35% less squared error than
+-- the flat 75% (0.1418 against 0.2191 per unit). Price class, origin (crafted, bought, held) and buyers a day alone added
+-- nothing next to these; a curve for commodities over-predicted their larger lots (buyers inflated by relists), so they
+-- keep a step. The Confluence page of the Picks formula (linked in trade/Picks.lua) has the tables
+FM.SELL_SHARE = {
+    ITEM = 0.90,          -- FRV-371: an item's share at no load at its usual price...
+    LOAD_HALF = 2.5,      -- ...falls as 1 / (1 + load / 2.5): 80% sold up to a load of 0.25, 63% at 0.5 to 1, 53% at 2 to 3
+    PRICE_POWER = 2,      -- FRV-371: times (usual / price)^2: 48% sold at 115% to 125% of usual, 20% at 150% to 200%...
+    PRICE_MOST = 1.25,    -- ...and at most 1.25 under it (75% sold at 80% to 95% of usual)
+    MOST = 0.95,          -- FRV-371: never more than 95% of a listing
+    NO_BUYERS = 0.50,     -- FRV-371: an item whose buyers are not known (the maintainer's start, FRV-399)
+    SMALL_LOT = 0.05,     -- FRV-371: a commodity's lot up to a load of 0.05...
+    SMALL_LOT_SELLS = 0.90, -- ...sells 90% (92% of 2,517 units, 222 batches of 99 items)...
+    COMMODITY = 0.40,     -- ...a larger one 40% (50% of 7,080 units; his 14 crafted commodity picks 18%), and one
+                          -- whose buyers are not known
+    HOURS = 8,            -- the load counts the buyers of one 8h listing: a day's / 3
+}
+
+-- The share of one 8h listing of n units that sells (FRV-441). listed = your units of the item already listed, perDay =
+-- its buyers a day (Picks' Demand, trusted or not), price = the list price, usual = its usual price (nil: no price
+-- factor; a commodity never has one). Returns the share and how it came about: { units (n + listed), listed, b8 (the
+-- buyers of 8h), load, over (price / usual - 1, an item with a usual price), noBuyers, commodity }
+function FM.SellShare(n, listed, perDay, commodity, price, usual)
+    local S = FM.SELL_SHARE
+    listed = math_max(0, tonumber(listed) or 0)
+    local info = { units = math_max(0, tonumber(n) or 0) + listed, listed = listed, commodity = commodity and true or false }
+    if type(perDay) ~= "number" or perDay <= 0 then
+        info.noBuyers = true
+        return commodity and S.COMMODITY or S.NO_BUYERS, info
+    end
+    info.b8 = perDay * S.HOURS / 24
+    info.load = info.units / info.b8
+    if commodity then return info.load <= S.SMALL_LOT + 1e-9 and S.SMALL_LOT_SELLS or S.COMMODITY, info end
+    local factor = 1
+    if type(usual) == "number" and usual > 0 and type(price) == "number" and price > 0 then
+        factor = math_min(S.PRICE_MOST, (usual / price) ^ S.PRICE_POWER)
+        info.over = price / usual - 1
+    end
+    return math_min(S.MOST, S.ITEM / (1 + info.load / S.LOAD_HALF) * factor), info
+end
+
+-- The pick tooltip's Sells line (FRV-441): "58% of one listing (22 units for 30 buyers in 8h, listed 12% over its
+-- usual price)", "... (17 units and your 5 already listed for 30 buyers in 8h)"; a part that does not apply is left
+-- out; "50% of one listing (its buyers are not known yet)"
+function FM.SellShareText(q, info)
+    local pct = math_floor((tonumber(q) or 0) * 100 + 0.5)
+    if type(info) ~= "table" then return string_format("%d%% of one listing", pct) end
+    if info.noBuyers then return string_format("%d%% of one listing (its buyers are not known yet)", pct) end
+    local function Count(x)
+        if x > 0 and x < 1 then return "<1" end
+        return FM.FormatCount(math_floor(x + 0.5))
+    end
+    local n = math_floor(info.units - info.listed + 1e-9)
+    local b8 = math_floor(info.b8 + 0.5)
+    local buyers = info.b8 < 1 and "under 1 buyer" or string_format("%s buyer%s", Count(info.b8), b8 == 1 and "" or "s")
+    local parts = { string_format("%s unit%s%s for %s in 8h", Count(n), n == 1 and "" or "s",
+        info.listed >= 0.5 and string_format(" and your %s already listed", Count(info.listed)) or "", buyers) }
+    if info.over then
+        local over = math_floor(math.abs(info.over) * 100 + 0.5)
+        parts[2] = over == 0 and "listed at its usual price"
+            or string_format("listed %d%% %s its usual price", over, info.over > 0 and "over" or "under")
+    end
+    return string_format("%d%% of one listing (%s)", pct, table_concat(parts, ", "))
 end
 
 local DAY_SECONDS = 86400

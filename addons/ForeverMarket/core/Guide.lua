@@ -300,7 +300,7 @@ GUIDE.words = {
     { id = "pph", word = "PPH",
         text = "profit per hour of crafting = profit per craft / craft time (cast time + 0.5s between crafts)." },
     { id = "expected", word = "Expected",
-        text = "the profit of one 8h listing of the pick's units at its confidence: about 75% of an item's listing sells (40% of a commodity's; an Underpriced flip's 55% of an item's, 80% of a commodity's), what doesn't sell loses its deposit." },
+        text = "the profit of one 8h listing of the pick's units at its confidence: the share that sells falls as its units and yours already listed grow against the item's buyers and as its price rises over the usual price (about 75% of a first batch at the usual price; a commodity's small lot 90%, a larger one 40%; a flip's its own, an Underpriced flip's 55% of an item's, 80% of a commodity's), what doesn't sell loses its deposit." },
     { id = "listAt", word = "List at", text = "the price per unit to list at now." },
     { id = "usual", word = "Usual",
         text = "the usual price, the median of the daily low prices of the last 8 days (at least 3 of them)." },

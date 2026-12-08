@@ -229,6 +229,15 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
       at an AH price of 4s 44c, red at 4s 42c); 12 Rugged Leather looted, a vendor pays 5s: 5s 27c; 16 Deep Fried
       Plantains from a vendor at 7s 20c: 7s 58c, red against the AH's 2s 88c; 8 crafted at 7s 53c and 2 looted, a
       vendor pays 10s: the vendor's 10s 53c, not the cost floor's 7s 93c
+    * **Your last 6 listings** "41 of 60 sold (68%)" (1.124, FRV-442; with one, **Your last listing** "3 of 10 sold
+      (30%)"), while the item has a closed listing: what your last listings of it (up to 10) sold. A listing here is
+      what the measurement of FRV-371 / FRV-399 calls a batch: your 8h posts of the item within an hour of the first
+      of them, all characters; a post cancelled within 2 hours of its post is left out (it was listed again, mostly
+      cheaper: no "did not sell"), one cancelled later counts what it sold till then; 2h and 24h posts are left out.
+      It counts once every post of it is over and its character's auction list was read after its end. Your listings
+      of the last 10 days or so are read in once from the logs when the build first loads; older ones are not in the
+      logs any more. Also for an item you do not have (after You last bought it at), and on the Sell tab's row. With
+      Shift a grey note says what a listing is
     * **Craft one today (materials)**: the materials of one craft at today's prices, per unit made, when the units
       you have include crafted ones (with Shift for every item with a recipe)
     * **A vendor sells it for** "7s 20c each" when a vendor sells the item without limit, unless your units are from
@@ -239,7 +248,8 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
       have
   * **An item you do not have** (nothing in bags, bank or on the AH): only the rows that apply, each one line:
     **You last bought it at** "4s 89c each" (the newest purchase of this character in the last 30 days,
-    `FM.LastBought`; with Shift how many and when, "10 bought 3d ago"), **A vendor sells it for** "7s 20c each",
+    `FM.LastBought`; with Shift how many and when, "10 bought 3d ago"), **Your last 2 listings** "13 of 20 sold
+    (65%)", **A vendor sells it for** "7s 20c each",
     **Craft one today (materials)**. None of them: no section; an item that can never go to the AH
     (`FM.NeverSellable`) has none either
   * **Hold Shift** for grey notes under their rows: the total of an origin that cost gold ("3g 1s 95c in total"),
@@ -927,7 +937,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   vendor seen (`FM.VisitsKnown`: Trade Contacts or `R.vendorSeen`) "No flip right now. Vendor flips need vendors you
   opened once: ..."; else "Nothing here right now."; Farm without Questie ("Farm needs the Questie AddOn: ...", FRV-421); on Picks why its plan has no pick (1.114, FRV-417,
   FRV-402, `FM.PICKS_COUNT_UI.Empty` in ui/table/PicksRow.lua), the first reason that applies: no recipe read on this
-  character (what Craft says, `FM.RECIPES_MISSING_TEXT`), too few scans for sales rates ("Too few scans yet: 2 scans
+  character (what Craft says, `FM.RECIPES_MISSING_TEXT`; since 1.124, FRV-447, only while no character's recipes are
+  read and Exclude crafting is off: Picks plans every character's crafts and flips, so an alt without professions
+  gets the reasons below), too few scans for sales rates ("Too few scans yet: 2 scans
   over 40 minutes; sales rates need scans over about 2 hours. Picks fill in as more scans come in.", `FM.ScanCover` in
   trade/Calc.lua: the deep scans and feed imports of the last 3 days and their intervals up to 8 hours, as an item's
   sales rate counts them), the budget ("The budget is too small for any pick. Budget: 90% of your gold = 45c; your
@@ -1576,15 +1588,22 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     your characters comes off. A batch under one craft or one unit is no pick, and the reason says why ("you list 70
     already (last seen 1h ago): one listing sells 55 (1.25 x the 44 you sold within 8h)", "a first batch is 3 (6% of
     the 50 buyers of 8h), one craft makes 5").
-  * Expected (1.40, FRV-103): of one 8h listing 75% of an item's units sell and 40% of a commodity's (measured on
-    your listings); each sold unit earns its margin, each unsold one loses its 8h deposit (trade/Cost.lua, else the
-    share of the price your sale mails show). "Sells: about 23 of 31 in 8h" in the tooltip; a pick whose Expected is
-    not above 0 is no pick ("the deposits of what does not sell eat the profit: about 40% of a commodity listing
-    sells"). The minimum profit per item (the Profit of the budget row since 1.42, FRV-126; 10c and 3% of its cost
+  * Expected (1.40, FRV-103): each sold unit of one 8h listing earns its margin, each unsold one loses its 8h deposit
+    (trade/Cost.lua, else the share of the price your sale mails show). The share that sells (1.124, FRV-441, as
+    FRV-371 measured it on 755 batches of your item listings and 305 of commodities; a flat 75% of an item's and 40% of
+    a commodity's until then): its load is the listing's units and yours of the item already listed against the item's
+    buyers of 8h (a day's / 3). An item sells 0.90 / (1 + load / 2.5) of it, times (usual price / list price)^2 at most
+    1.25, at most 95%: a first batch of half the buyers of 8h at the usual price 75%, a batch of twice the buyers 50%,
+    a list price 20% over the usual price 31% less; no usual price, no price factor; buyers not known 50%. A commodity
+    sells 90% of a small lot (a load up to 0.05), 40% of a larger one or when its buyers are not known; its price
+    adds nothing. The tooltip says where it comes from ("Sells: 58% of one listing (22 units for 30 buyers in 8h,
+    listed 12% over its usual price)", "Sells: 50% of one listing (its buyers are not known yet)"), and an amount you
+    set counts its own share. Flips keep their own shares (below). A pick whose Expected is not above 0 is no pick
+    ("the deposits of what does not sell eat the profit: about 40% of its listing sells"). The minimum profit per item (the Profit of the budget row since 1.42, FRV-126; 10c and 3% of its cost
     before), the minimum score and the worst case at the usual low price stay. Units of the pick's item you hold count
     at what they cost you (1.42, FRV-134: `FM.PaidBasis`, your pool of the item as the item tooltip shows it: the units
     that cost gold at what they cost, the rest at what one more costs now, looted units too since 1.105, FRV-395: they
-    cost no gold, and today's price is what they could bring): Expected adds 75% (40%) of what they earn more or less per unit than new ones, the tooltip
+    cost no gold, and today's price is what they could bring): Expected adds the share that sells of what they earn more or less per unit than new ones, the tooltip
     a line "Your 2 held: +32s 37c per item against 2g 40s 17c: you paid", a Stock pick measures its margin and the
     Profit against it ("under your minimum profit per item, 10% = 24s 2c (your 2 cost 2g 40s 17c each: you paid)"), and
     a pick that lists them under the item tooltip's Sell at least says why in orange ("List at 1g is under 1g 3s
@@ -2760,7 +2779,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   craft** (Craft: priced for 5 crafts; Picks: for the plan's crafts), **Result per craft** (Cost, After the 5% AH cut,
   Profit, PPG, Craft time, PPH, Max <main material>, Min. price), **Sell** (List at and how it was worked out, a wait's
   target; Last 3 days with its scans), **Market** (On AH with yours, C/8h, C/24h, C/24h over 3 days, Buyers, Your
-  sales; on Picks then "Sells: about 23 of 31 in 8h"); then Picks' Room on the AH and Confidence, Craft's picks status.
+  sales; on Picks then "Sells: 58% of one listing (22 units for 30 buyers in 8h, listed 12% over its usual price)"); then
+  Picks' Room on the AH and Confidence, Craft's picks status.
   - Each material line has four columns, each starting at one position on every line: the item with its icon ("8x
     Cured Thick Hide"), the price of one unit (right-aligned), where it comes from ("AH", "vendor", "last seen"; a
     material you can craft: its AH price and "(craft price 14s 77c)", the cheaper green) and on Picks what the plan
@@ -2829,7 +2849,8 @@ them).
 * **Row tooltip:** your units (and the bank's), the price levels of others now, the usual price, your cheapest auction,
   the units of others at or under your price, where the prices come from (a search n ago, or the latest snapshot),
   List at and why, the deposit for 8h and 24h, how long the units take to sell at the measured rate ("about 6h at 40
-  per 12h"), You get and Profit. Click: select it for the post bar; Shift+click: link to chat; Alt+click: sticky;
+  per 12h"), what your last listings of it sold ("Your last 6 listings: 41 of 60 sold (68%)", 1.124, FRV-442, as in
+  the item tooltip), You get and Profit. Click: select it for the post bar; Shift+click: link to chat; Alt+click: sticky;
   right-click: the menu (Watch item price..., Add to Favorites, Ignore, Show price history; no Snipe)
 * **The post bar** (the last two rows of the list): the selected row's name, Units (a box, all by default; at the AH
   at most `GetAvailablePostCount`), Price (gold / silver / copper, List at by default and again after every check of
@@ -4600,7 +4621,8 @@ hold, the analysis behind its constants (FRV-111, FRV-115; the Confluence page
   vendor price, the recipe at the cheaper of vendor and AH), the 8h deposit and the age curve of a listing
 - the gold table: the 1.40 batch (your settings' share of C/24h and first batch share) against what you listed,
   under four views of the demand a sold-out episode had (cut only, nothing more, middle, speed), the difference
-  with the 90% range of resamples of the items, and the share of the listed units that sells (Expected's 75% / 40%)
+  with the 90% range of resamples of the items, and the share of the listed units that sells (against Expected's share,
+  FRV-441)
 - the batch constants: the value that earns the most per resample (views nothing more and middle), and the measured
   shares that sell (your proven listings, days of stock of others); the wait table and the materials threshold rest
   on the price dips and are not part of it (`waits` measures them)
