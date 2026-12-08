@@ -1114,6 +1114,7 @@ function FM.CostInfo(key)
         info.recipe = true
         info.craft = CraftNow(recipe, 1)
     end
-    info.vendor = FM.VendorUnit and FM.VendorUnit(key, false) or nil
+    -- the offer too: its notes (reputation, Bartering: FM.VendorPriceNotes, FRV-409, FRV-411)
+    if FM.VendorUnit then info.vendor, info.vendorOffer = FM.VendorUnit(key, false) end
     return info
 end

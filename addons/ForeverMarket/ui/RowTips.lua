@@ -216,6 +216,15 @@ function FM.TipLearn(tt, row)
         Line(tt, "Cheapest", Money(row.learnCost) ..
             (row.payback and (GREY .. string_format("  pays back after %d crafts", math_ceil(row.payback)) .. "|r") or ""))
     end
+    -- a vendor's pattern priced with your Legacy perk Bartering (FRV-411): one line, not one per vendor
+    for i, route in ipairs(FM.VendorPriceNotes and (craft.learnAll or craft.learn) or {}) do
+        if i > 4 then break end
+        local _, barter = FM.VendorPriceNotes(route.kind == "vendor" and route or nil)
+        if barter then
+            Note(tt, barter)
+            break
+        end
+    end
 end
 
 ---------------------------------------------------------------- materials
@@ -418,19 +427,34 @@ function FM.TipMaterials(tt, row, pick)
         Header(tt, string_format("Materials per craft (priced for %d crafts)", FM.TRADE.BATCH))
     end
     local lines = {}
+    -- a line priced at a vendor, or one the plan buys at a vendor (FRV-411: the Bartering line below)
+    local barter
+    local function Vendor(m, e)
+        if barter or not FM.VendorPriceNotes then return end
+        local buy = m.src == "craft" and m.buy or m
+        local atVendor = (buy and buy.src == "vendor") or (type(e) == "table" and (e.vendor or 0) > 0)
+        if not atVendor then return end
+        local _, offer = FM.VendorUnit(m.key, false)
+        local _, text = FM.VendorPriceNotes(offer)
+        barter = text
+    end
     for _, m in ipairs(row.parts or {}) do
         local e = plan and plan[m.key]
         lines[#lines + 1] = Cells(m, m.n or 1, 0, plan, e)
+        Vendor(m, e)
         local craft = m.src == "craft" and m or m.craftAlt
         local crafted
         if plan then crafted = type(e) == "table" and (e.craft or 0) > 0 else crafted = m.src == "craft" end
         if crafted and craft and craft.parts then
             for _, sub in ipairs(craft.parts) do
                 lines[#lines + 1] = Cells(sub, (sub.n or 1) * (m.n or 1) / (craft.makes or 1), 1, plan, plan and plan[sub.key])
+                Vendor(sub, plan and plan[sub.key])
             end
         end
     end
     Columns(tt, lines)
+    -- your Legacy perk Bartering lowered a vendor's price here: one line for the section, not one per material
+    if barter then Note(tt, barter) end
 end
 
 ---------------------------------------------------------------- result, sell, market

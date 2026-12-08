@@ -141,7 +141,14 @@ function FM.CostLines(key, shift)
         Add("top", "You last bought it at", Money(info.last.unit) .. " each")
         Note(string_format("%s bought %s ago", FM.FormatCount(info.last.qty), FM.FormatAge(FM.Now() - info.last.t)))
     end
-    if info.vendor and not hasVendor then Add("top", "A vendor sells it for", Money(info.vendor) .. " each") end
+    if info.vendor and not hasVendor then
+        Add("top", "A vendor sells it for", Money(info.vendor) .. " each")
+        -- a price another character saw at another standing (FRV-409: with Shift), your Bartering (FRV-411: always)
+        local rep, barter
+        if FM.VendorPriceNotes then rep, barter = FM.VendorPriceNotes(info.vendorOffer) end
+        if rep then Note(rep) end
+        if barter then Add("note", INDENT .. INDENT .. barter) end
+    end
     -- the materials of one craft today: for crafted units you have, an item you do not have, or with Shift
     if info.craft and (not info.owned or hasCrafted or shift) then
         Add("top", "Craft one today (materials)", Money(info.craft))

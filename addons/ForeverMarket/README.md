@@ -207,7 +207,9 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
     * **Craft one today (materials)**: the materials of one craft at today's prices, per unit made, when the units
       you have include crafted ones (with Shift for every item with a recipe)
     * **A vendor sells it for** "7s 20c each" when a vendor sells the item without limit, unless your units are from
-      a vendor
+      a vendor: the price for the logged-in character (1.115, FRV-409, FRV-411: Legacy perks below). Under it, with
+      your Legacy perk Bartering, "With your Legacy perk Bartering (2/2): 10% off vendor prices", and with Shift
+      the grey note when another character's visit changed it, "seen by Bankalt at Honored: 10% more for you"
     * Until the character's pool has started (the first seconds of its first session) every item is one you do not
       have
   * **An item you do not have** (nothing in bags, bank or on the AH): only the rows that apply, each one line:
@@ -427,7 +429,8 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
 * Your characters (1.23, scan/Characters.lua): `/fm chars` lists the characters of this realm and faction (name in
   its class color with the surname, gold as last recorded, last seen, how old their saved bags, bank and mailbox
   are); `/fm forget <name>` removes a deleted, renamed or moved character: its entry, saved bags, bank, mailbox,
-  auction list, inventory reading, last gold and its own settings and scope (FRV-228, FRV-254), so it counts nowhere any more (its posts, invoices, events,
+  auction list, inventory reading, last gold, its own settings and scope (FRV-228, FRV-254), its reactions to merchants
+  and its Legacy perk ranks (1.115), so it counts nowhere any more (its posts, invoices, events,
   purchases and Profit readings stay; the logged-in character is refused). Each character's bags are saved at
   logout and a few minutes after bag changes (`bags[char]`); a read at login (before the bags have loaded, read
   afresh) or at logout (the containers may be gone) that finds no item is not saved and keeps the last reading,
@@ -491,6 +494,33 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
   A character renamed away from a name that another of yours then takes is forgotten the same way until it
   logs in again, under a new key. Without a surname nothing tells two characters of one name apart: they share
   their key as before
+
+## Legacy perks (1.115, FRV-410, FRV-411: trade/Legacy.lua)
+
+The Legacy system's Professions tree has three perks that change what ForeverMarket computes; it reads their ranks
+by itself, there is no setting:
+
+* **Bartering** (2 ranks, 5% off vendor prices each) is counted in every vendor price (1.115, FRV-411): the price
+  another character saw is divided by its discount then and multiplied by yours now, `price = seen / (1 - 0.05 x
+  their rank at the visit) x (1 - 0.05 x your rank now)`, so a price seen by a character with Bartering 2/2 is right
+  for one without it and the other way round. A visitor whose rank is not known (a visit before 1.115, a character
+  that never logged in with 1.115, Trade Contacts' visits of another character) leaves that factor out on both
+  sides: the price stays what was seen, never under what you pay. It multiplies with the reputation discount above.
+  Where a vendor price shows, one line says so: the item tooltip under "A vendor sells it for", a Vendor flip's
+  row tooltip, a craft's materials from a vendor and Learn's recipe from a vendor, "With your Legacy perk Bartering
+  (2/2): 10% off vendor prices", once per tooltip. Trainer prices and the open merchant's own prices are not
+  converted
+* **Master Chef** and **Bountiful Harvest** are read and kept the same way; what they change comes with later
+  versions (FRV-412, FRV-413)
+
+How it reads them: `C_Traits` (`FM.LegacyRank(perk)`: the rank and whether the tree could be read), each perk found by
+its spell in the tree (`FM.LEGACY_PERKS`), at login (again 5 and 30 seconds later while nothing could be read) and
+half a second after the trait events; a changed rank makes the marketplace compute again. Every character's ranks
+are kept with the time they changed (`legacy` in the data), so a price seen earlier is converted with the rank the
+visitor had then (`FM.LegacyRankAt(char, perk, t)`). `/fm status` prints one line: "Legacy perks: Bartering 2/2,
+Master Chef 3/5", "Legacy perks: none of the three FM counts" or "Legacy perks: not available yet" (the tree could not
+be read, before the Legacy system is open for the character). Not yet verified in game
+([docs/forever-api-notes.md](../../docs/forever-api-notes.md#legacy-perks-c_traits))
 
 ## Marketplace (`/fm`, key `U`, "FM: table" at the AH, settings button)
 
@@ -638,6 +668,17 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   `currencyID`; `price` is for `stackCount` units) is kept with the NPC's name (`UnitName("npc")`, kept without it
   when secret); a visit replaces what it saw; the material line names it "a vendor (seen at <npc>)". Until 1.32 the
   fallback was Auctionator's own cache of vendor prices ("a vendor (Auctionator saw it)").
+  Every vendor price is the logged-in character's (1.115, FRV-409): a merchant takes 10% off at Honored and above
+  (nothing at Friendly on Forever), and a price was seen by one character at its own reputation. So a visit keeps who
+  saw it and their reaction (`UnitReaction("npc", "player")`, 4 Neutral to 8 Exalted; Trade Contacts keep
+  `seenBy` and `reaction` themselves), each character's reaction to each merchant it opened is kept
+  (`vendorRep`), and the price is converted: the base price is the seen one / 0.9 when the visitor was Honored or
+  above, and yours is the base x 0.9 when your own reaction to that merchant is Honored or above. A merchant you
+  never opened counts as one you are not Honored with, except a price you saw yourself (your reaction then). A line
+  that does not say who saw it (saved before 1.115) or at what reaction is read at its saved price, unchanged and not
+  rewritten; a visit writes it again in the new form. Bartering (Legacy perks below) multiplies in the same way.
+  The merchant window's own price (Vendor flips at an open merchant, `FM.MerchantUnit`) is already yours and is not
+  converted, nor are trainer prices
 * **Material prices** (1.50, FRV-196, `FM.MaterialRef` in trade/Calc.lua): a material bought on the AH costs the
   higher of what the latest scan's ladder asks for a batch of 5 crafts and its reference price, the average of its
   cheapest price of others over the last 8 hours of scans, feed snapshots and Auctionator's browse records (the
@@ -4342,9 +4383,18 @@ Picks skip).
   hid, `t` when (epoch seconds), `top` its "up to" price and `levels` the prices it bought, cheapest first (copper);
   it counts for 24 hours, then it is dropped at load; a click on the Picks footer's "n hidden" drops them all, the
   Ignored list's "Show this pick again" one (FRV-218)
-* `vendorSeen[key]` `<unit price>,<t>,<npc>` (1.33, FRV-48, optional): what a merchant was seen selling the item for
-  without limit, for gold; the unit price is plain copper (decimals for a stack of several, the one number here that is
-  not base36), t the visit, npc the merchant's name (empty when it was secret); a later visit replaces the line
+* `vendorSeen[key]` `<unit price>,<t>,<npc>,<char>,<reaction>` (1.33, FRV-48, optional; the last two fields 1.115,
+  FRV-409): what a merchant was seen selling the item for without limit, for gold; the unit price is plain copper
+  (decimals for a stack of several, the one number here that is not base36), t the visit, npc the merchant's name
+  (empty when it was secret), char the visitor's key (`FM.PlayerName()`) and reaction the merchant's reaction to the
+  visitor (1 Hated to 8 Exalted, empty when it could not be read); a later visit replaces the line. A line of three
+  fields (before 1.115) is read at its saved price and stays as it is
+* `vendorRep[char][npc]` (1.115, FRV-409, optional, made on the first merchant visit): a character's reaction to a
+  merchant (1 to 8), written whenever that merchant's window opens; it converts vendor prices seen by another
+  character (Legacy perks above). `/fm wipe confirm` keeps it
+* `legacy[char][perk]` (1.115, FRV-410, optional, made at the first read of the Legacy tree): `{ { t, rank }, ... }`
+  oldest first (epoch seconds), one entry each time the character's rank of the perk (`bartering`, `masterChef`,
+  `bountifulHarvest`) changed; `FM.LegacyRankAt(char, perk, t)` reads it. `/fm wipe confirm` keeps it
 * `snipe` sniper: `list` (sniped keys in order), `saved[key] = { p = copper, n, got, paid, paused, pauseWhy, picks, tracedGot, tracedMax, traceId }` (kept after removal;
   `n` = "buy at most", 1.25 on; `got`, `paid` = units bought since the count was last reset and what they cost, only
   with a number until 1.42, with or without one since 1.43 (FRV-128: set to 0 when the item is added to the list or

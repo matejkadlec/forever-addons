@@ -6,8 +6,9 @@
 --   * Usual price: own scans and rollups only, whatever Auctionator holds
 --   * Vendor prices of its own: at an open merchant, what it sells for gold without limit (numAvailable < 0, no
 --     extended cost = no price in items or a currency, no currencyID = not a currency it sells) is kept as
---     R.vendorSeen[key] = "<unit price>,<time>,<npc name>"; a secret NPC name
---     keeps the price without a name. FM.VendorUnit uses it where ForeverArtisan's Trade Contacts have no offer
+--     R.vendorSeen[key] = "<unit price>,<time>,<npc name>,<reader>,<reaction>" (the last two since 1.115, FRV-409:
+--     the character that read it and the vendor's reaction to it, empty when not known); a secret NPC name keeps the
+--     price without a name. FM.VendorUnit uses it where ForeverArtisan's Trade Contacts have no offer
 --   * Crafting time of a Craft row (FRV-69, FM.CraftRowSeconds): its own cast time plus, per material it crafts, the
 --     material's seconds per unit (its cast time and its own crafted materials', over the units one craft makes)
 --     times the units needed; a bought or vendor material and a cast time not known yet add nothing; nil while the
@@ -136,8 +137,8 @@ H.test("vendor prices: a merchant's unlimited offers for gold are kept, limited 
     }, "Drac Roughcut")
     H.eq(FM.ReadMerchant(), 2, "two offers recorded")
     local stamp = B(NOW_MINUTES)
-    H.eq(r.vendorSeen["2678"], "10," .. stamp .. ",Drac Roughcut", "Mild Spices: 10c, now, the NPC")
-    H.eq(r.vendorSeen["4289"], "5," .. stamp .. ",Drac Roughcut", "Salt: 5c per unit")
+    H.eq(r.vendorSeen["2678"], "10," .. stamp .. ",Drac Roughcut,Tester,", "Mild Spices: 10c, now, the NPC, the reader")
+    H.eq(r.vendorSeen["4289"], "5," .. stamp .. ",Drac Roughcut,Tester,", "Salt: 5c per unit")
     for _, key in ipairs({ "7005", "7006", "7007", "7008", "7009" }) do
         H.eq(r.vendorSeen[key], nil, key .. " not recorded")
     end
@@ -179,7 +180,7 @@ H.test("vendor prices: a secret NPC name keeps the price without a name, a later
     FM.IsSecret = function(v) return v == SECRET or isSecret(v) end
     Merchant(env, { { id = 2678, info = Info(10, 1, -1) }, { id = 159, info = Info(5, 1, -1) } }, SECRET)
     FM.ReadMerchant()
-    H.eq(r.vendorSeen["2678"], "10," .. B(NOW_MINUTES) .. ",", "the price, no name")
+    H.eq(r.vendorSeen["2678"], "10," .. B(NOW_MINUTES) .. ",,Tester,", "the price, no name")
     local unit, offer = FM.VendorUnit("2678", false)
     H.eq(unit, 10, "its vendor price")
     H.eq(offer and offer.where, "a vendor", "where: a vendor")
@@ -187,8 +188,8 @@ H.test("vendor prices: a secret NPC name keeps the price without a name, a later
     env.clock = env.clock + 86400
     Merchant(env, { { id = 2678, info = Info(37, 3, -1) } }, "Tharynn Bouden")
     FM.ReadMerchant()
-    H.eq(r.vendorSeen["2678"], "12.3333," .. B(NOW_MINUTES + DAY) .. ",Tharynn Bouden", "replaced by the newer visit")
-    H.eq(r.vendorSeen["159"], "5," .. B(NOW_MINUTES) .. ",", "what the second visit did not see stays")
+    H.eq(r.vendorSeen["2678"], "12.3333," .. B(NOW_MINUTES + DAY) .. ",Tharynn Bouden,Tester,", "replaced by the newer visit")
+    H.eq(r.vendorSeen["159"], "5," .. B(NOW_MINUTES) .. ",,Tester,", "what the second visit did not see stays")
     unit, offer = FM.VendorUnit("2678", false)
     H.eq(math.floor(unit * 10000 + 0.5), 123333, "12.3333c per unit")
     H.eq(offer.where, "a vendor (seen at Tharynn Bouden)", "where: the NPC")
