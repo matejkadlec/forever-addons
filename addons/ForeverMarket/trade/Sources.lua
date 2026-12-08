@@ -15,16 +15,80 @@ local tonumber = tonumber
 local string_find = string.find
 local string_match = string.match
 
+-- line: the profession's skill line (the IDs of ui/OpenRecipe.lua's SKILL_LINES and FM.PATTERN_SKILL_LINES)
 local PROFESSIONS = {
-    { db = "ForeverArtisanLeatherworkingDB", name = "Leatherworking", short = "LW" },
-    { db = "ForeverArtisanCookingDB", name = "Cooking", short = "Cook" },
-    { db = "ForeverArtisanFirstAidDB", name = "First Aid", short = "FA" },
-    { db = "ForeverArtisanTailoringDB", name = "Tailoring", short = "Tail" },
-    { db = "ForeverArtisanBlacksmithingDB", name = "Blacksmithing", short = "BS" },
-    { db = "ForeverArtisanAlchemyDB", name = "Alchemy", short = "Alch" },
-    { db = "ForeverArtisanEngineeringDB", name = "Engineering", short = "Eng" },
+    { db = "ForeverArtisanLeatherworkingDB", name = "Leatherworking", short = "LW", line = 165 },
+    { db = "ForeverArtisanCookingDB", name = "Cooking", short = "Cook", line = 185 },
+    { db = "ForeverArtisanFirstAidDB", name = "First Aid", short = "FA", line = 129 },
+    { db = "ForeverArtisanTailoringDB", name = "Tailoring", short = "Tail", line = 197 },
+    { db = "ForeverArtisanBlacksmithingDB", name = "Blacksmithing", short = "BS", line = 164 },
+    { db = "ForeverArtisanAlchemyDB", name = "Alchemy", short = "Alch", line = 171 },
+    { db = "ForeverArtisanEngineeringDB", name = "Engineering", short = "Eng", line = 202 },
 }
 FM.PROFESSIONS = PROFESSIONS
+
+-- The professions' names in the client's language (FRV-433: Forever's realms have French, German, Spanish, Russian and
+-- Portuguese players), which a trainer's skill requirement (ForeverArtisan Contacts' skillReq, the client's
+-- GetTrainerServiceSkillReq) and a pattern's "Requires Leatherworking (200)" line use: English name -> the client's,
+-- from C_TradeSkillUI.GetTradeSkillDisplayName(skill line); kept once all seven answered
+local localNames
+local function LocalNames()
+    if localNames then return localNames end
+    local api = C_TradeSkillUI and C_TradeSkillUI.GetTradeSkillDisplayName
+    local out, n = {}, 0
+    for _, prof in ipairs(PROFESSIONS) do
+        local ok, name = false, nil
+        if api then ok, name = pcall(api, prof.line) end
+        if ok and type(name) == "string" and name ~= "" and not FM.IsSecret(name) then
+            out[prof.name] = name
+            n = n + 1
+        end
+    end
+    if n == #PROFESSIONS then localNames = out end
+    return out
+end
+
+-- ForeverMarket's (English) name of a profession, named in the client's language or in English; nil for any other
+-- (Enchanting, a class trainer's skills)
+local function ProfessionOf(name)
+    if type(name) ~= "string" or name == "" then return nil end
+    local names = LocalNames()
+    for _, prof in ipairs(PROFESSIONS) do
+        if prof.name == name or names[prof.name] == name then return prof.name end
+    end
+    return nil
+end
+FM.ProfessionOf = ProfessionOf -- for the tests
+
+-- The skill a requirement line asks for in a profession: "Requires Leatherworking (200)", or the same in the client's
+-- language ("Benötigt Lederverarbeitung (200)"), found by the profession's name in either; nil without one
+local function EscapePattern(text)
+    return (string.gsub(text, "[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0"))
+end
+local function SkillInText(text, profName)
+    local own = LocalNames()[profName]
+    local req = own and own ~= profName and tonumber(string_match(text, EscapePattern(own) .. " %((%d+)%)"))
+    return req or tonumber(string_match(text, EscapePattern(profName) .. " %((%d+)%)"))
+end
+
+-- "Already known" in the client's language (ITEM_SPELL_KNOWN): what a pattern's tooltip says once you know its recipe
+local function Known()
+    return type(ITEM_SPELL_KNOWN) == "string" and ITEM_SPELL_KNOWN ~= "" and ITEM_SPELL_KNOWN or "Already known"
+end
+
+-- Whether a vendor's item is a recipe item (pattern, plans, recipe, ...), in any client language (FRV-433): the client's
+-- data of patterns (FM.PATTERN_SKILL, by item ID), the item type ForeverArtisan saved ("Recipe" on an English client),
+-- else its item class (Enum.ItemClass.Recipe, 9: C_Item.GetItemInfoInstant)
+local RECIPE_CLASS = (Enum and Enum.ItemClass and Enum.ItemClass.Recipe) or 9
+local function IsPattern(itemType, id)
+    id = tonumber(id)
+    if id and FM.PATTERN_SKILL and FM.PATTERN_SKILL[id] then return true end
+    if itemType == "Recipe" then return true end
+    local instant = C_Item and C_Item.GetItemInfoInstant
+    if not (id and instant) then return false end
+    local ok, _, _, _, _, _, classID = pcall(instant, id)
+    return ok and classID == RECIPE_CLASS or false
+end
 
 -- recipe items: "Pattern: Tanning Rack", "Recipe: Smoked Sagefish", ...
 local RECIPE_PREFIXES = { "Pattern", "Recipe", "Manual", "Plans", "Formula", "Schematic" }
@@ -624,7 +688,9 @@ local function ReadContacts(profSkill)
     for _, entry in pairs(entries) do
         if type(entry) == "table" and entry.kind == "trainer" then
             for _, skill in ipairs(List(entry.skills)) do
+                -- the profession as the client names it (FRV-433: "Lederverarbeitung 150" on a German client)
                 local prof, req = string_match(tostring(skill.skillReq or ""), "^(.-)%s+(%d+)$")
+                prof = ProfessionOf(prof)
                 req = tonumber(req)
                 if prof and req and skill.status ~= "used" and type(skill.name) == "string" then
                     if profSkill[prof] then
@@ -668,16 +734,18 @@ local function ReadContacts(profSkill)
                     if not limited and (not v.unlimited or offer.unit < v.unlimited.unit) then
                         v.unlimited = offer
                     end
-                    -- a recipe to learn; one the visitor knew already, for your other characters (FRV-354)
+                    -- a recipe to learn; one the visitor knew already, for your other characters (FRV-354). The item's
+                    -- kind, "Already known" and the skill it asks for are read in any client language (FRV-433)
                     local recipe = RecipeName(it.name)
-                    if recipe and it.type == "Recipe" then
+                    if recipe and IsPattern(it.type, id) then
                         local text = Joined(it.requires) .. "\n" .. Joined(it.tooltip)
                         -- knownTo: the visitor's name, false when no visitor is saved (no way for anyone)
                         local knownTo
-                        if string_find(text, "Already known", 1, true) then knownTo = visitor or false end
+                        if string_find(text, Known(), 1, true) then knownTo = visitor or false end
                         if knownTo ~= false then
-                            for prof, cap in pairs(profSkill) do
-                                local req = tonumber(string_match(text, prof .. " %((%d+)%)"))
+                            for prof in pairs(profSkill) do
+                                -- the client's data by item ID first (FRV-359), else its requirement line
+                                local req = (FM.PatternSkill and FM.PatternSkill(key, prof)) or SkillInText(text, prof)
                                 if req then
                                     local list = routes[recipe] or {}
                                     routes[recipe] = list
@@ -741,7 +809,8 @@ end
 
 -- Skill a recipe item asks for: the client's own data (FM.PatternSkill, FRV-359: known for every pattern of the build
 -- the data was made from, whether the client has loaded the item or not), else read from its tooltip ("Requires
--- Leatherworking (200)"); nil until the client has the item (it is requested then, the next pass knows it)
+-- Leatherworking (200)", or the profession's name in the client's language, FRV-433); nil until the client has the
+-- item (it is requested then, the next pass knows it)
 local reqCache = {}
 local function PatternReq(key, profName)
     local cached = reqCache[key]
@@ -756,7 +825,7 @@ local function PatternReq(key, profName)
         for _, line in ipairs(data.lines) do
             local text = type(line) == "table" and line.leftText
             if type(text) == "string" and not FM.IsSecret(text) then
-                local req = tonumber(string_match(text, profName .. " %((%d+)%)"))
+                local req = SkillInText(text, profName)
                 if req then
                     reqCache[key] = req
                     return req
@@ -1180,8 +1249,7 @@ end
 -- the tooltip is loaded (it has its "Teaches you how to" line) and does not; nil: the client has not loaded the item
 -- yet (FRV-208: then no line says either, and until 1.55 that read as "not known"): it is asked for, and the recipes
 -- are built again when it arrives (awaitedItems, below); three requests at most per item (an item of another game
--- version never loads)
-local KNOWN = type(ITEM_SPELL_KNOWN) == "string" and ITEM_SPELL_KNOWN or "Already known"
+-- version never loads). Known(): above ReadContacts
 local knownAsked, awaitedItems = {}, {}
 local function KnownNow(id)
     local api = C_TooltipInfo and C_TooltipInfo.GetItemByID
@@ -1193,7 +1261,7 @@ local function KnownNow(id)
         for i, line in ipairs(data.lines) do
             local text = type(line) == "table" and line.leftText
             if type(text) == "string" and not FM.IsSecret(text) then
-                if string_find(text, KNOWN, 1, true) then return true end
+                if string_find(text, Known(), 1, true) then return true end
                 lines[i] = text
             else
                 lines[i] = ""
@@ -1655,15 +1723,14 @@ end
 function FM.VisitsKnown()
     local db = _G.ForeverArtisanContactsDB
     local entries = type(db) == "table" and db.entries
-    local reads = {}
-    for _, prof in ipairs(PROFESSIONS) do reads[prof.name] = true end
     local trainers, vendors = false, false
     for _, entry in pairs(type(entries) == "table" and entries or {}) do
         if type(entry) == "table" then
             if entry.kind == "trainer" and not trainers then
                 for _, skill in ipairs(List(entry.skills)) do
+                    -- in the client's language too (FRV-433)
                     local prof = type(skill) == "table" and string_match(tostring(skill.skillReq or ""), "^(.-)%s+%d+$")
-                    if prof and reads[prof] then
+                    if prof and ProfessionOf(prof) then
                         trainers = true
                         break
                     end
@@ -1679,6 +1746,17 @@ function FM.VisitsKnown()
         vendors = (r and type(r.vendorSeen) == "table" and next(r.vendorSeen) ~= nil) and true or false
     end
     return { contacts = type(db) == "table", trainers = trainers, vendors = vendors }
+end
+
+-- What Learn cannot find on a client that is not English (FRV-426; GetLocale() neither enUS nor enGB, a client without
+-- the function counts as English), nil on an English one: since FRV-433 a trainer's recipes are read in any language,
+-- while a pattern from a vendor or the AH is still found by its English name ("Pattern: ...", RecipeName)
+function FM.LearnLanguageText()
+    if type(GetLocale) ~= "function" then return nil end
+    local ok, locale = pcall(GetLocale)
+    if not ok or type(locale) ~= "string" or locale == "enUS" or locale == "enGB" then return nil end
+    return "On this client language Learn lists only the recipes trainers teach: patterns from vendors and the AH are "
+        .. "found by their English names (\"Pattern: ...\"), so they are missing here and Picks plans none of them. The other tabs work."
 end
 
 ---------------------------------------------------------------- your skill changed (FRV-291)

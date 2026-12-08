@@ -6,12 +6,17 @@
 --     FM.Print): the shared file calls the registered function at that place, which prints it and returns nil
 --   * the bindings not loaded yet at the login (no BINDINGS_LOADED / UPDATE_BINDINGS before it and neither binding has
 --     a key): the line is owed and printed once when they load
---   * the default keys, once per binding set: U for the marketplace, Y for the sniper window only while Y is free (Z
---     until 1.49); a set that has its flag keeps what it has
+--   * the default keys, once per binding set: U for the marketplace, Y for the sniper window (Z until 1.49), both also
+--     over another action (FRV-414: until 1.118 Y only while it was free); one chat line per key given: a free key "The
+--     marketplace opens with the key U now.", a taken one names the action it overwrote and says that it is now unbound,
+--     or which key it keeps; a set that has its flag keeps what it has and hears nothing
 
 local H = require("harness")
 
 local ORANGE, YELLOW = "|cFFFF8000", "|cFFFFFF00"
+
+-- the names Options -> Keybindings shows (GetBindingName); any other action is named by itself
+local NAMES = { TOGGLEACHIEVEMENT = "Achievements", TOGGLECHARACTER2 = "Reputation", MOVEFORWARD = "Move Forward" }
 
 -- ForeverMarket alone loaded, with these key bindings ({ action = key }) and actions on keys ({ key = action })
 local function Client(keys, actions)
@@ -26,14 +31,27 @@ local function Client(keys, actions)
         IsAddOnLoaded = function() return true end,
         IsAddOnLoadOnDemand = function() return false end
     }
-    env.GetBindingKey = function(action) return keys[action] end
+    -- every key of an action, as the client gives them: its key in keys first, then the others actions names (A to Z)
+    env.GetBindingKey = function(action)
+        local found, more = {}, {}
+        if keys[action] then found[1] = keys[action] end
+        for key, a in pairs(actions) do
+            if a == action and key ~= keys[action] then more[#more + 1] = key end
+        end
+        table.sort(more)
+        for _, key in ipairs(more) do found[#found + 1] = key end
+        return unpack(found)
+    end
     env.GetBindingText = function(key) return key end
     env.GetBindingAction = function(key) return actions[key] or "" end
-    env.GetBindingName = function(action) return action == "TOGGLEACHIEVEMENT" and "Achievements" or action end
+    env.GetBindingName = function(action) return NAMES[action] or action end
     env.set = {}
+    -- a key has one action: the action it had loses it
     env.SetBinding = function(key, action)
         env.set[#env.set + 1] = key .. "=" .. action
-        keys[action] = key
+        local old = actions[key]
+        if old and keys[old] == key then keys[old] = nil end
+        keys[action] = keys[action] or key
         actions[key] = action
         return true
     end
@@ -91,28 +109,81 @@ H.test("key line: bindings not loaded at the login, the line comes once when the
         .. " to open the sniper window") }, "the owed line, once")
 end)
 
-H.test("default keys: U and Y for a new binding set, Y only while it is free, a set with its flag keeps its keys", function()
-    local FM, env = Client({}, {})
+-- one [FM] line as FM.Print prints it
+local function Said(text) return ORANGE .. "[FM] " .. YELLOW .. text .. "|r" end
+
+local CHANGE = " Change it in Options -> Keybindings -> Jim's Forever AddOns."
+
+-- The login of a client with these bindings: the default keys 2 s after the loading screen
+local function Enter(keys, actions, flags)
+    local FM, env = Client(keys, actions)
+    for flag, value in pairs(flags or {}) do FM.GetSettings()[flag] = value end
     env.FireEvent("PLAYER_ENTERING_WORLD")
     env.FlushTimers()
+    return FM, env
+end
+
+H.test("default keys: free U and Y are given, one line each as before (FRV-414, criterion 3)", function()
+    local FM, env = Enter({}, {})
     H.same(env.set, { "U=FOREVERMARKET_TABLE", "Y=FOREVERMARKET_SNIPE" }, "both given")
+    H.eq(FM.GetSettings().keyGiven.account, true, "the marketplace's flag")
     H.eq(FM.GetSettings().snipeKeyGiven.account, true, "the sniper's flag")
+    H.same(env.printed, {
+        Said("The marketplace opens with the key " .. Key("U") .. " now." .. CHANGE),
+        Said("The sniper window opens and closes with the key " .. Key("Y") .. " now." .. CHANGE) }, "no overwritten")
+end)
 
-    -- Y does another thing: not taken, said once; U is given also over another action, as before
-    FM, env = Client({}, { Y = "TOGGLEACHIEVEMENT", U = "TOGGLECHARACTER2" })
-    env.FireEvent("PLAYER_ENTERING_WORLD")
-    env.FlushTimers()
-    H.same(env.set, { "U=FOREVERMARKET_TABLE" }, "only U")
+H.test("default keys: U and Y taken from actions with no other key, the line says they are unbound, once (FRV-414, criterion 1)", function()
+    local keys, actions = { TOGGLECHARACTER2 = "U" }, { U = "TOGGLECHARACTER2", Y = "TOGGLEACHIEVEMENT" }
+    local FM, env = Enter(keys, actions)
+    H.same(env.set, { "U=FOREVERMARKET_TABLE", "Y=FOREVERMARKET_SNIPE" }, "both taken")
+    H.same(env.printed, {
+        Said("The marketplace key " .. Key("U") .. " has overwritten " .. Key("Reputation") .. ", which is now unbound." .. CHANGE),
+        Said("The sniper window key " .. Key("Y") .. " has overwritten " .. Key("Achievements") .. ", which is now unbound."
+            .. CHANGE) }, "one line per key")
+    H.eq(actions.U == "FOREVERMARKET_TABLE" and actions.Y == "FOREVERMARKET_SNIPE", true, "the AddOn's actions have the keys")
+    -- the next login: the flags saved, the keys as they were left; nothing is bound and nothing said again
+    local flags = { keyGiven = FM.GetSettings().keyGiven, snipeKeyGiven = FM.GetSettings().snipeKeyGiven }
+    local _, again = Enter(keys, actions, flags)
+    H.same(again.set, {}, "nothing bound at the next login")
+    H.same(again.printed, {}, "nothing said at the next login")
+end)
+
+H.test("default keys: an action that keeps another key is named with it, not as unbound (FRV-414, criterion 2)", function()
+    local _, env = Enter({}, { U = "TOGGLECHARACTER2", R = "TOGGLECHARACTER2", Y = "TOGGLEACHIEVEMENT", J = "TOGGLEACHIEVEMENT" })
+    H.same(env.printed, {
+        Said("The marketplace key " .. Key("U") .. " has overwritten " .. Key("Reputation") .. ", which keeps its key "
+            .. Key("R") .. "." .. CHANGE),
+        Said("The sniper window key " .. Key("Y") .. " has overwritten " .. Key("Achievements") .. ", which keeps its key "
+            .. Key("J") .. "." .. CHANGE) }, "keeps its key")
+    -- one action on both U and Y: after both are given it has none, and neither line says it keeps one
+    _, env = Enter({}, { U = "MOVEFORWARD", Y = "MOVEFORWARD" })
+    H.same(env.printed, {
+        Said("The marketplace key " .. Key("U") .. " has overwritten " .. Key("Move Forward") .. ", which is now unbound." .. CHANGE),
+        Said("The sniper window key " .. Key("Y") .. " has overwritten " .. Key("Move Forward") .. ", which is now unbound."
+            .. CHANGE) }, "read after both keys were given")
+    -- one taken, one free
+    _, env = Enter({}, { Y = "TOGGLEACHIEVEMENT" })
+    H.same(env.printed, {
+        Said("The marketplace opens with the key " .. Key("U") .. " now." .. CHANGE),
+        Said("The sniper window key " .. Key("Y") .. " has overwritten " .. Key("Achievements") .. ", which is now unbound."
+            .. CHANGE) }, "a free U, a taken Y")
+end)
+
+H.test("default keys: a binding set with its flags keeps its keys and hears nothing (FRV-414, criterion 4)", function()
+    local FLAGS = { keyGiven = { account = true }, snipeKeyGiven = { account = true } }
+    -- the sniper on Z from 1.49 or earlier
+    local _, env = Enter({ FOREVERMARKET_TABLE = "U", FOREVERMARKET_SNIPE = "Z" }, {}, FLAGS)
+    H.same(env.set, {}, "Z: nothing bound")
+    H.same(env.printed, {}, "Z: nothing said")
+    -- the sniper without a key, Y on another action (1.50 to 1.118 left Y alone and set the flag)
+    _, env = Enter({ FOREVERMARKET_TABLE = "U" }, { Y = "TOGGLEACHIEVEMENT" }, FLAGS)
+    H.same(env.set, {}, "no key: nothing bound")
+    H.same(env.printed, {}, "no key: nothing said")
+    -- a binding that has a key already is not given another, also without its flag, and nothing is said
+    local FM
+    FM, env = Enter({ FOREVERMARKET_TABLE = "N", FOREVERMARKET_SNIPE = "M" }, { U = "TOGGLECHARACTER2" })
+    H.same(env.set, {}, "keys of their own: nothing bound")
+    H.same(env.printed, {}, "keys of their own: nothing said")
     H.eq(FM.GetSettings().snipeKeyGiven.account, true, "decided once")
-    local said = table.concat(env.printed, "\n")
-    H.eq(said:find("with /fm snipe: the key " .. ORANGE .. "Y" .. YELLOW .. " is Achievements", 1, true) ~= nil, true,
-        "the sniper window's line: " .. said)
-
-    -- a binding set that got Z from 1.49 or earlier: its flag is set, nothing changes
-    FM, env = Client({ FOREVERMARKET_TABLE = "U", FOREVERMARKET_SNIPE = "Z" }, {})
-    FM.GetSettings().keyGiven = { account = true }
-    FM.GetSettings().snipeKeyGiven = { account = true }
-    env.FireEvent("PLAYER_ENTERING_WORLD")
-    env.FlushTimers()
-    H.same(env.set, {}, "nothing bound")
 end)
