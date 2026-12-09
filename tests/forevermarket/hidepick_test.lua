@@ -154,7 +154,7 @@ local function MenuOf(FM, env, row)
 end
 
 -- FRV-383: the menu in groups, Hide this pick in the last one (after Track, before Reset amount)
-H.test("hide pick: \"Hide this pick\" follows Favorize and Ignore on a flip pick and its steps line, not on a craft pick", function()
+H.test("hide pick: \"Hide this pick\" follows Add to Favorites and Ignore on a flip pick and its steps line, not on a craft pick", function()
     local FM, env = Setup()
     local pick = PlanOn(FM, env, LADDER)
     FM.trade = { picks = { pick } }

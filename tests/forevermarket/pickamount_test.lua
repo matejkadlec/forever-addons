@@ -997,7 +997,7 @@ H.test("amount: the row menu has Reset amount above Show price history, greyed o
     local calls = {}
     FM.SetPickAmount = function(key, n) calls[#calls + 1] = { key, n } return true end
     labels, entry = MenuOf(FM, env, set)
-    -- FRV-383: in the last group, after Favorize and Ignore, right above Reset amount
+    -- FRV-383: in the last group, after Add to Favorites and Ignore, right above Reset amount
     H.same({ labels[#labels - 3], labels[#labels - 2], labels[#labels - 1] }, { "Ignore this item", "Remove from Picks", "Reset amount" },
         "a set pick: Remove from Picks after Ignore (FRV-188): " .. table.concat(labels, " | "))
     H.eq(entry["Reset amount"].enabled, true, "a number you set: enabled")

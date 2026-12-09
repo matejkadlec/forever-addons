@@ -532,7 +532,7 @@ H.test("menu: a pick has Freeze plan, Add plan to sniper, Reset amount and Show 
         ~= nil, true, "Edit pick... and Remove from Picks in the last group: " .. table.concat(labels, " | "))
     entry["Edit pick..."].fn()
     H.same(opened, { { pick.key, "craft", "pick" } }, "Edit pick... opens its dialog")
-    -- an Items row without a use and no watch: nothing before Favorize, no divider after the title or at the end
+    -- an Items row without a use and no watch: nothing before Add to Favorites, no divider after the title or at the end
     FM.TableSelectTab("database")
     FM.WatchOpen = nil
     labels = MenuOf(FM, env, { key = "999" })
