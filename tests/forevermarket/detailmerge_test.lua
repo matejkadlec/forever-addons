@@ -162,10 +162,17 @@ local function Market(FM, env, start, every, count)
     local seed = 12345
     local function Random(n)
         seed = (seed * 1103515245 + 12345) % 2147483648
-        return seed % n
+        return math.floor(seed / 65536) % n -- the high bits: the low ones of this generator repeat soon
+    end
+    -- lot sizes in turn, so a lot bought is seldom read as reposted (the Diff takes a gone auction with a new one of
+    -- its size near its price for a repost)
+    local serial = 0
+    local function Lot()
+        serial = serial + 1
+        return 5 + serial % 40
     end
     local cloth, gear = {}, {}
-    for i = 1, 30 do cloth[#cloth + 1] = { count = 5 + Random(16), unit = 95 + Random(20) } end
+    for i = 1, 30 do cloth[#cloth + 1] = { count = Lot(), unit = 95 + Random(20) } end
     for i = 1, 4 do gear[#gear + 1] = { count = 1, unit = 2400 + 50 * i } end
     local function Cheapest(list)
         table.sort(list, function(a, b) return a.unit < b.unit end)
@@ -176,13 +183,17 @@ local function Market(FM, env, start, every, count)
             Cheapest(cloth)
             -- buyers: whole auctions off the cheapest end
             for _ = 1, Random(4) do table.remove(cloth, 1) end
-            for _ = 1, Random(4) do cloth[#cloth + 1] = { count = 5 + Random(16), unit = 95 + Random(25) } end
+            for _ = 1, Random(4) do cloth[#cloth + 1] = { count = Lot(), unit = 95 + Random(25) } end
+            -- sellers keep the market stocked over days
+            if #cloth < 15 then
+                for _ = 1, 3 do cloth[#cloth + 1] = { count = Lot(), unit = 95 + Random(25) } end
+            end
             if scan == 25 then
                 -- a relist burst: most auctions gone from the cheap end and as many posted again
                 Cheapest(cloth)
                 for _ = 1, math.floor(#cloth * 0.6) do table.remove(cloth, 1) end
-                -- (larger lots: the Diff reads a gone auction with a new one of its size as reposted)
-                for _ = 1, 6 do cloth[#cloth + 1] = { count = 40 + Random(10), unit = 100 + Random(10) } end
+                -- (larger lots than any other: the Diff reads a gone auction with a new one of its size as reposted)
+                for _ = 1, 6 do cloth[#cloth + 1] = { count = 50 + Random(10), unit = 100 + Random(10) } end
             end
             if Random(5) == 0 and #gear > 1 then
                 Cheapest(gear)
@@ -290,6 +301,22 @@ H.test("detail merge: 10 hours of 15-minute scans read the same as the records a
     H.eq(sa.records, sb.records, "flip signals: the scans their records hold")
     H.eq(sb.records >= 24, true, "flip signals: enough scans for a usual price")
     Near(sa.u72, sb.u72, 0.05, "flip signals: the 72h usual price")
+end)
+
+-- Rule: over 4 days of 15-minute scans the usual price (the median of each day's scan minimums, the folded days from
+-- their rollups) and the 3 days' sales read the same as from the records apart
+H.test("detail merge: 4 days of 15-minute scans give the same usual price and 3 days' sales", function()
+    local merged, _, now = Evening(nil, 15, 4 * 96)
+    local apart = Evening(0, 15, 4 * 96)
+    local nowT = merged.EPOCH + now * 60
+    for _, key in ipairs({ "2589", "4306" }) do
+        local ua, ra = merged.UsualPrice(key, nowT)
+        local ub, rb = apart.UsualPrice(key, nowT)
+        Near(ua, ub, 0.03, key .. ": usual price")
+        Near(ra, rb, 0.03, key .. ": usual price of the last 2 days")
+        Near(merged.SoldPer12h(key, now, 72 * 60), apart.SoldPer12h(key, now, 72 * 60), 0.03, key .. ": sold per 12h, 3 days")
+        H.eq(merged.R().items[key].r ~= nil and apart.R().items[key].r ~= nil, true, key .. ": folded days in both")
+    end
 end)
 
 -- Rule: scans further apart than 30 minutes write their records as before
