@@ -2482,9 +2482,10 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     lists at most at 95% of the usual price ..."); with nothing of others left, at the target. Every unit earns the
     margin, the k of the highest Expected wins. A pick buys the Buy-out of the most Expected its gold pays for (fewer
     whole levels, listed under the next one, so nothing of others stays under it either); when none fits it is no pick,
-    and no Dip takes its place. Backtest (FRV-355's run on covered hours, 20.8 days): 51 rows, items +48% (strict
-    +48%), commodities +45% (+43%); 1.97 to 1.100 FRV-340's by the clock, items strict +41%; until 1.96 FRV-274's 32
-    rows, items +55% (+43%), commodities +33% (+34%)
+    and no Dip takes its place. Backtest (FRV-376's run on covered hours, 21.8 days): 50 rows, items +48% (strict
+    +48%), commodities +52% (+50%); 1.101 to 1.135 FRV-355's on 20.8 days, 51 rows, commodities +45% (+43%); 1.97
+    to 1.100 FRV-340's by the clock, items strict +41%; until 1.96 FRV-274's 32 rows, items +55% (+43%), commodities
+    +33% (+34%)
     **A thin market's Buy-out** (1.96, FRV-336, measured in FRV-313): an item (not a commodity) with 3 to under 10
     buyers a day (`FLIP.THIN_BUYERS` to `FLIP.MIN_BUYERS`), too few for any flip until then, gets the Buy-out alone,
     never Underpriced or a Dip. It takes a price level only while its unit costs at most 40% of the usual price
@@ -2497,9 +2498,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     20 buy-outs on the full ladders, +219% on the gold, every one with a gain; under 3 buyers a day they lost or the
     halves of the days disagreed, the band from 40 to 50% of usual earned 12% on the ladders and lost by the lower
     bound, and without the 5g the dear ones lost it all (-28% on 229g). The row tooltip says "Thin market: 5 buyers a
-    day, bought at most at 40% of the usual price and for 5g at most." and its backtest line ("20 buy-outs, +234% by
-    the strict count, every one with a gain": FRV-355's run of the tool on 20.8 days, on covered hours; FRV-340's 21,
-    +206% by the clock 1.97 to 1.100; FRV-313's 20 until 1.96); an amount you set
+    day, bought at most at 40% of the usual price and for 5g at most." and its backtest line ("21 buy-outs, +220% by
+    the strict count, every one with a gain": FRV-376's run of the tool on 21.8 days, on covered hours; FRV-355's 20,
+    +234% on 20.8 days 1.101 to 1.135; FRV-340's 21, +206% by the clock 1.97 to 1.100; FRV-313's 20 until 1.96); an amount you set
     in Picks plans such an item as before, every strategy and no thin limit. `fm_analyze.py flips` reports these
     rows apart ("Buy-out, thin market") with a table of their variants (40% against 30, 50 and 60%, 5g against 1g, 10g
     and any gold, 3 buyers against 2, 4 and 5, the swing gate off)
@@ -2541,8 +2542,14 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     in both halves of the days; without both the whole rule gained +37.5g on the full ladders and +46.1g on the
     hourly records, in both halves and in every one of 4,000 resamples of the items. So since 1.136 (FRV-376) a
     shallow Dip is no longer refused after a slide, reads no price of the day before, and takes a lot up to 10g (over
-    it 2 and 6 rows, their halves apart). SHALLOW_RUN_PLACEHOLDER Measured with
-    `fm_analyze.py flips` on 19.8 days (the strict count): the shallow rows earned +14.6g on 136.5g (+11%, 110 rows)
+    it 2 and 6 rows, their halves apart). `fm_analyze.py flips` of 1.136 on the same data (the run of
+    `FLIP.BACKTEST`): 303 shallow rows on the full ladders, 243 counted, +61.4g by the strict count on 468.9g (+13%,
+    84% of them with a gain; 1.135: 156 rows, 126 counted, +19.4g, +13%), 715 counted on the hourly records, +12%
+    (1.135: 496, +13%); the whole rule +262.9g by the strict count on the full ladders against +227.1g (a shallow
+    Dip keeps its item busy for 8h, so 16 ordinary Dips and 3 other rows of commodities fewer), the Dip of
+    commodities on the hourly records +243.8g against +197.6g; the newest full ladder (06.12. 18:19) 28 rows that
+    expect 5.81g in place of 21 and 3.92g. FRV-319 measured the rule of 1.92 with `fm_analyze.py flips` on 19.8 days
+    (the strict count): the shallow rows earned +14.6g on 136.5g (+11%, 110 rows)
     on the full ladders and +56.7g on 499.1g (+11%, 420 rows) on the hourly records, in both halves of the days and
     in every one of 4,000 resamples of the items; with a lot of any gold +7% and +8%. **Its Profit** was far lower
     than that from 1.92 to 1.94: a Dip's Expected counted its listing as one made now (40% of a commodity's sells at
@@ -2609,12 +2616,12 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     against 2 days of buyers), the backtest's line of its strategy and kind under the header "Backtest" with a grey
     "measured on the author's realm, Nov to Dec 2026" (1.131, FRV-428: on another realm an estimate, not a measurement
     of its market; the player README says the same) (rows with a gain, gold, strict count;
-    every line from one run of `fm_analyze.py flips` since 1.101, FRV-355: 20.8 days to 05.12., 57 full ladders, the
-    strict count on the hours the records cover; 1.97 to 1.100 FRV-340's by the clock, until 1.96 FRV-274's 15 days):
-    Underpriced items 88%, +18%, 83%, +15%, commodities 96%, +31%, 95%, +32%; Buy-out items 95%, +48%, 89%, +48%,
-    commodities 100%, +45%, 100%, +43%; Dip items 96%, +29%, 81%, +16%, commodities 88%, +22%, 87%, +19% (the ordinary
-    Dip; a shallow one has its own line, 90%, +14%, 88%, +13%; a thin market's Buy-out "20 buy-outs, +234% by the
-    strict count, every one with a gain"), the market
+    every line from one run of `fm_analyze.py flips` since 1.136, FRV-376: 21.8 days to 06.12., 60 full ladders, the
+    strict count on the hours the records cover; 1.101 to 1.135 FRV-355's on 20.8 days, 1.97 to 1.100 FRV-340's by
+    the clock, until 1.96 FRV-274's 15 days): Underpriced items 89%, +18%, 83%, +15%, commodities 96%, +32%, 95%,
+    +32%; Buy-out items 95%, +48%, 89%, +48%, commodities 100%, +52%, 100%, +50%; Dip items 96%, +31%, 82%, +20%,
+    commodities 90%, +22%, 90%, +19% (the ordinary Dip; a shallow one has its own line, 85%, +14%, 84%, +13%; a thin
+    market's Buy-out "21 buy-outs, +220% by the strict count, every one with a gain"), the market
   * **Dip rows are hidden while Exclude dip flips is checked** (1.74, FRV-259, the default; in Flip's filter row since
     1.89, in its Filters dialog until then; the footer says "dip flips hidden"): only the flips that wait for the price; a Buy-out lists now
     and stays (FRV-279). Uncheck it to see all three strategies

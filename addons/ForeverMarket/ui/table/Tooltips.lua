@@ -138,7 +138,7 @@ end
 -- batch, the units listed), the backtest's line of its strategy and kind, the market (Sell and Market as every row
 -- tooltip has them, ui/RowTips.lua, FRV-68; the buyers are in Why)
 -- The Backtest header (FRV-428): its numbers and a Dip's chances were measured on the author's realm, an estimate on
--- another (FLIP.BACKTEST: tools/fm_analyze.py flips on 20.8 days to 2026-12-05)
+-- another (FLIP.BACKTEST: tools/fm_analyze.py flips on 21.8 days to 2026-12-06)
 local BACKTEST_HEAD = "Backtest" .. GREY .. "  measured on the author's realm, Nov to Dec 2026|r"
 local function FlipTooltip(row)
     if row.kind == "vendor" then return VendorTooltip(row) end -- a Vendor flip (FRV-327)

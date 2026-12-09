@@ -1239,8 +1239,10 @@ def cmd_craft(m, args):
 # the record stats, as FRV-137 did: more rows, no depth). flip_rule and flip_outcome are
 # FM.FlipRule and FM.FlipOutcome rule for rule: tests/tools/test_flip_rule.py holds them to tests/fixtures/
 # flip_cases.txt, which tests/forevermarket/flips_test.lua holds the Lua to. The Dip of an item over 5g has two more
-# gates since 1.92 (FRV-310, FRV-311, measured in FRV-308), and a commodity has a shallow Dip (FRV-319): the guards
-# table (GUARDS) measures the Dip with and without each, by both halves of the days and a bootstrap over the items.
+# gates since 1.92 (FRV-310, FRV-311, measured in FRV-308), and a commodity has a shallow Dip (FRV-319; after a slide
+# too and with a lot up to 10g since 1.136, FRV-376, measured in FRV-357): the guards table (GUARDS) measures the Dip
+# with and without each, the shallow Dip's bounds until 1.135 too, by both halves of the days and a bootstrap over the
+# items.
 # An item with 3 to under 10 buyers a day (a thin market, FRV-336, measured in FRV-313) gets the Buy-out alone, of
 # units up to 40% of usual and 5g in all: its rows are reported apart, and THIN_VARIANTS measures each of its constants.
 # The backtest runs on covered hours (FRV-355, measured in FRV-342): a listing's clock runs only inside record

@@ -964,19 +964,19 @@ local FLIP = {
     USUAL_DAYS = USUAL_DAYS, USUAL_MIN_DAYS = USUAL_MIN_DAYS, -- the 8 days' price: on 3 of the 8 days before today
     -- a row's prices from then on are old: grey, not handed to Picks (a Buy-out lists now, as Underpriced)
     STALE = { under = 15 * 60, buyout = 15 * 60, dip = 60 * 60 },
-    -- the backtest of each strategy and kind, every line from one run (FRV-355): tools/fm_analyze.py flips of 1.101.0
-    -- on 20.8 days to 2026-12-05 19:31, 57 full ladders (its strategies table), the strict count on the hours the
-    -- records cover; FRV-340's by the clock 1.97 to 1.100, FRV-274's until 1.96. The rows with a gain, gold (the
-    -- simulator), and the strict count's two
+    -- the backtest of each strategy and kind, every line from one run (FRV-376): tools/fm_analyze.py flips of 1.136.0
+    -- on 21.8 days to 2026-12-06 18:19, 60 full ladders (its strategies table), the strict count on the hours the
+    -- records cover; FRV-355's on 20.8 days 1.101 to 1.135, FRV-340's by the clock 1.97 to 1.100, FRV-274's until
+    -- 1.96. The rows with a gain, gold (the simulator), and the strict count's two
     BACKTEST = {
-        under = { item = { 88, 18, 83, 15 }, commodity = { 96, 31, 95, 32 } },
-        buyout = { item = { 95, 48, 89, 48 }, commodity = { 100, 45, 100, 43 } },
-        -- a commodity's ordinary Dip without the shallow ones (the tool's "not shallow" line: 136 rows, 133 counted)
-        dip = { item = { 96, 29, 81, 16 }, commodity = { 88, 22, 87, 19 } },
-        -- a commodity's shallow Dip (FRV-319), the tool's "shallow" line (117 rows)
-        shallow = { commodity = { 90, 14, 88, 13 } },
+        under = { item = { 89, 18, 83, 15 }, commodity = { 96, 32, 95, 32 } },
+        buyout = { item = { 95, 48, 89, 48 }, commodity = { 100, 52, 100, 50 } },
+        -- a commodity's ordinary Dip without the shallow ones (the tool's "not shallow" line: 163 rows, 124 counted)
+        dip = { item = { 96, 31, 82, 20 }, commodity = { 90, 22, 90, 19 } },
+        -- a commodity's shallow Dip (FRV-319, its bounds FRV-376), the tool's "shallow" line (303 rows, 243 counted)
+        shallow = { commodity = { 85, 14, 84, 13 } },
         -- a thin market's Buy-out (FRV-336), by the strict count alone: rows, the gain on the gold, the rows with a gain
-        thin = { item = { 20, 234, 100 } },
+        thin = { item = { 21, 220, 100 } },
     },
     NAME = { under = "Underpriced", buyout = "Buy-out", dip = "Dip", vendor = "Vendor flip" }, -- vendor: FRV-327
 }
