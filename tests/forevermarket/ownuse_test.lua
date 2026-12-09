@@ -222,6 +222,12 @@ H.test("ownuse: a post lists the newest units: potions drunk before a flip of th
     local units, _, own = Own(FM, r, { [POTION] = 20 })
     H.eq(units[POTION], 10, "10 own use")
     H.eq(own.list[1] and own.list[1].unit, 100, "the ones bought first, at 1s")
+    -- the 20 sold: the sale takes the listed units, not the ones drunk
+    r.invoices[#r.invoices + 1] = table.concat({ FM.Stamp(NOW - 2 * HOUR), "Ada", "seller", NAMES[POTION], "Buyer", B(20),
+        B(6000), B(6000), B(0), B(300), FM.Stamp(NOW - 2 * HOUR) }, ",")
+    units, _, own = Own(FM, r, {})
+    H.eq(units[POTION], 10, "sold: still the 10 drunk")
+    H.eq(own.list[1] and own.list[1].unit, 100, "sold: the ones bought first")
 end)
 
 H.test("ownuse: an auction that came back unsold and is posted again does not list a newer purchase", function()
@@ -417,6 +423,13 @@ H.test("ownuse: one character's view: a mail of units that were not own use leav
     FM.WorthOthersChanged()
     H.same({ Bought(FM.PerfSeries("day", env.clock, "char", true)) }, { 20, 2000 },
         "Ada alone: the 20 flipped stay, the 10 she drank are out")
+    -- Bee's auction sold and its mail read
+    r.invoices[#r.invoices + 1] = table.concat({ FM.Stamp(day + 6 * HOUR + 600), "Bee", "seller", NAMES[POTION], "Buyer",
+        B(20), B(6000), B(6000), B(0), B(300), FM.Stamp(day + 6 * HOUR + 600) }, ",")
+    env.clock = day + 7 * HOUR + 60
+    FM.WorthOthersChanged()
+    H.same({ Bought(FM.PerfSeries("day", env.clock, "char", true)) }, { 20, 2000 },
+        "Ada alone, Bee's auction sold: still the 20 flipped, the 10 she drank out")
     -- the same with 20 potions she crafted and mailed
     local FM2, env2, r2, day2, ReadAt2 = MailDay()
     Buy(r2, day2 + HOUR, POTION, 10, 1000)

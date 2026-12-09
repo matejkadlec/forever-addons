@@ -3445,8 +3445,8 @@ Monday). Only the AH counts: loot, quests, vendors, trainers, repairs and flight
     count exactly; learned and worn units leave at once; the others' drop is spread evenly over the readings between
     their arrival (or the first reading of what you held, when it found them) and the next purchase of the same item
     (or now), for a character you are not logged in with up to its last reading. On the maintainer's data of
-    2026-12-09: 25,628 units of 190 purchases are own use, 2,822 of them still held, 82 learned or worn, 1,536 gone
-    before the first reading or in a craft that made nothing, 21,188 (mostly ammo) spread
+    2026-12-09: 26,886 units of 194 purchases are own use, 2,822 of them still held, 82 learned or worn, 1,572 gone
+    before the first reading or in a craft that made nothing, 22,410 (mostly ammo) spread
   * `/fm held` lists what the tab leaves out of Held from the AH right now as your own use
   * Vendor flips are not touched: an item bought from a vendor is no AH purchase, and a vendor's money for an AH
     purchase is not logged, so such a unit leaves unlisted as own use (counting the vendor's money is FRV-469)
