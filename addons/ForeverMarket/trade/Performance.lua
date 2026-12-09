@@ -560,8 +560,10 @@ end
 
 -- One character's view (FRV-467): the units of its own use it mailed to another of your characters keep the rule of
 -- every purchase (that character used them, not this one). R.mailed (scan/Characters.lua, 1.130 on) gives the mails;
--- they go to the character's purchases of the item before them, oldest first, and a purchase's mailed units are the
--- ones it did not trade first. Returns { [purchase] = units that stay }; char = nil: none
+-- they go to the character's purchases of the item before them (the mail's minute included), oldest first, each only
+-- with the units it could still hold then (not those still held now, nor own use gone before the mail), and a
+-- purchase's mailed units are the ones it did not trade first. Returns { [purchase] = units that stay }; char = nil:
+-- none
 local function MailedOut(r, char, intake, own)
     local keep = {}
     local lines = char and type(r.mailed) == "table" and r.mailed[char]
@@ -576,24 +578,35 @@ local function MailedOut(r, char, intake, own)
             list = {}
             byKey[key] = list
         end
-        list[#list + 1] = { p = p, t = t, room = qty, sent = 0, traded = qty - e.units, e = e }
+        list[#list + 1] = { p = p, t = t, qty = qty, sent = 0, traded = qty - e.units, e = e }
     end
     for _, b in ipairs(intake.buys) do Add(b, b.key, b.t, b.qty) end
     for _, inv in ipairs(intake.invoices) do
         if inv.won then Add(inv, intake.nameKeys[inv.name], inv.t, inv.qty) end
     end
     for _, list in pairs(byKey) do table_sort(list, function(a, b) return a.t < b.t end) end
+    -- the units of a purchase a mail of time t can hold: not those still held now, nor own use gone before t (the
+    -- units mailed before are gone too: the larger of the two)
+    local function Room(b, t)
+        local before = 0
+        for _, g in ipairs(b.e.gone) do
+            if g.to < t then before = before + g.units end
+        end
+        return math_max(0, b.qty - b.e.held - math_max(b.sent, before))
+    end
     for _, line in ipairs(lines) do
         local stamp, items
         if type(line) == "string" then stamp, items = line:match("^(%w+)|(.*)$") end
+        -- the end of the mail's minute (FM.Stamp): a purchase of that minute came before it
         local t = stamp and FM.Unstamp(stamp)
+        t = t and t + 59
         for id, count in (t and items or ""):gmatch("(%w+):(%w+)") do
             local list = byKey[tostring(Dec(id))]
             local n = Dec(count) or 0
             for _, b in ipairs(list or {}) do
                 if n <= 0 or b.t > t then break end
-                local take = math_min(b.room, n)
-                b.room, b.sent, n = b.room - take, b.sent + take, n - take
+                local take = math_min(Room(b, t), n)
+                b.sent, n = b.sent + take, n - take
             end
         end
     end

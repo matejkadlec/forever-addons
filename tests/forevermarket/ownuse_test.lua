@@ -13,7 +13,7 @@
 --   * checked, own use is out of the AH's money, Bought and the "Paid over the usual price" loss, and out of what you
 --     hold; unchecked, every purchase counts as before
 --   * All characters: listed by any of them; one character alone: a unit it mailed to another of yours (R.mailed)
---     keeps the rule of every purchase in its own view
+--     keeps the rule of every purchase in its own view, charged to the units it could still hold when it was sent
 -- The readings here are readings of what you hold at cost ("hbmc4"); the bags hold a hearthstone, so they never read
 -- empty.
 
@@ -307,4 +307,29 @@ H.test("ownuse: one character's view: a unit it mailed to another of yours keeps
     H.eq(Round(alone.change), -1000, "Ada alone: the potions she mailed count as before, the pattern she learned is out")
     H.same({ Bought(alone) }, { 10, 1000 }, "Ada alone: the potions stay in Bought")
     H.eq(Round(FM.PerfSeries("day", env.clock, "all", true).change), 0, "all characters: both are out")
+end)
+
+H.test("ownuse: one character's view: a mail goes to the units it could hold, not to an earlier purchase used up", function()
+    local FM, env, state, r = Session()
+    local day = FM.PerfStart("day", NOW)
+    local function ReadAt(t, bags)
+        env.clock = t
+        state.bags = bags
+        FM.WorthOthersChanged()
+        FM.RecordWorth(true)
+    end
+    ReadAt(day - HOUR, { ["6948"] = 1 })
+    -- 20 potions at 1s 50c drunk by Ada, then 10 at 1s mailed to Bee in the minute they were bought
+    Buy(r, day + HOUR, POTION, 20, 3000)
+    ReadAt(day + 2 * HOUR, { ["6948"] = 1, [POTION] = 20 })
+    ReadAt(day + 4 * HOUR, { ["6948"] = 1 })
+    local minute = FM.Unstamp(FM.Stamp(day + 5 * HOUR))
+    Buy(r, minute + 30, POTION, 10, 1000)
+    r.mailed = { Ada = { FM.Stamp(minute + 50) .. "|" .. B(tonumber(POTION)) .. ":" .. B(10) } }
+    ReadAt(day + 6 * HOUR, { ["6948"] = 1 })
+    env.clock = day + 7 * HOUR
+    FM.WorthOthersChanged()
+    local alone = FM.PerfSeries("day", env.clock, "char", true)
+    H.same({ Bought(alone) }, { 10, 1000 }, "Ada alone: the 10 she mailed stay in Bought, the 20 she drank are out")
+    H.eq(Round(alone.change), -1000, "Ada alone: only the mailed potions move the line")
 end)
