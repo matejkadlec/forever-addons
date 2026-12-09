@@ -15,6 +15,8 @@
 --   * the setting tablePicksFormula is the character's (Settings scope), any unknown value reads as "optimized"; the plan
 --     log names each plan's formula as its 12th field; the dropdown saves a choice and plans again once, the entry
 --     already chosen plans nothing
+--   * a change of the formula plans with the formula chosen, whatever was chosen before and also while the pass of the
+--     change before still runs: the plan is the one Refresh gives with it (FRV-480); Maximize PPG never names "time"
 
 local H = require("harness")
 local F = require("fixtures")
@@ -299,4 +301,140 @@ H.test("picks formula: the dropdown saves a choice and plans once; the entry cho
     H.same(calls, {}, "nothing")
     FM.GetSettings().tablePicksFormula = "fast"
     H.eq(UI.Label(), "Optimized profit", "an unknown saved value: Optimized profit")
+end)
+
+---------------------------------------------------------------- a change of the formula plans with it (FRV-480)
+
+local PASS_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua",
+    "scan/Ledger.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua",
+    H.MARKET_TABLE }
+
+-- The market of PlanOf in the real pass (the dropdown's Choose, FM.PlanPicks, trade/Calc.lua's pass, FM.ComputePicks):
+-- its plan step gets the slow craft and the quick flip, the scan their ladders. castSecs: the craft's cast and gap (60.5:
+-- Optimized profit plans the craft, Maximize PPH the flip; 200.5: Maximize PPG the craft, the other two the flip).
+-- Timers run one at a time (env.Step) so a switch can come while a pass runs
+local function PassMarket(formula, castSecs)
+    local FM, env = Load(PASS_FILES)
+    local s = FM.GetSettings()
+    s.tablePicksDynamic, s.tableInvestPicks, s.tablePicksFormula = false, 1, formula
+    env.GetMoney = function() return 20 * G end
+    FM.Owned = function() return 0, 0, 0, 0 end
+    FM.VendorUnit = function() return nil end
+    FM.IsExcluded = function() return false end
+    FM.SuffixUnknown = function() return false end
+    FM.ItemStacks = function() return false end
+    FM.Deposit = function(_, n) return n or 1 end
+    FM.CraftSeconds = function(craft) return craft.spell == "slow" and castSecs or nil end
+    FM.R().items["100"] = { d = Records(27) }
+    FM.R().items["810"] = { d = Records(27, 8000) }
+    -- the scan's ladders, one auction of others per level ("owner:count:buyout:band", base 36)
+    local function Fp(ladder)
+        local parts = {}
+        for i, level in ipairs(ladder) do parts[i] = ":" .. B(level[2]) .. ":" .. B(level[1] * level[2]) .. ":1" end
+        return table.concat(parts, ",")
+    end
+    FM.R().last = { t = env.clock - 60, fp = { ["810"] = Fp(FLIP_LADDER), ["900"] = Fp({ { 1000, 100000 } }),
+        ["100"] = Fp({ { 10000, 50 } }) } }
+    local compute = FM.ComputePicks
+    FM.ComputePicks = function(out, ctx, done)
+        if not ctx.again then out.crafts, out.flips = { SlowCraft() }, { QuickFlip(FM) } end
+        return compute(out, ctx, done)
+    end
+    local queue = {}
+    env.C_Timer.After = function(_, fn) queue[#queue + 1] = fn end
+    function env.Step()
+        local fn = table.remove(queue, 1)
+        if fn then fn() end
+        return fn ~= nil
+    end
+    function env.FlushTimers()
+        for _ = 1, 100000 do
+            if not env.Step() then return end
+        end
+        error("timers keep queueing new timers")
+    end
+    return FM, env
+end
+
+-- The plan shown, in a line: its picks in order (out of scope ones marked), its count and the formula it was made with
+local function PlanLine(FM)
+    local trade = FM.trade
+    local parts = {}
+    for _, p in ipairs(trade.picks or {}) do
+        parts[#parts + 1] = p.key .. (p.extra and "(out)" or "#" .. tostring(p.rank)) .. ":" .. tostring(p.kind)
+    end
+    return table.concat(parts, " ") .. " | " .. tostring(trade.pickPlan) .. " " .. tostring(trade.pickFormula)
+end
+
+-- A fresh plan with the formula (Refresh on a new install of the same market)
+local function FreshPlan(formula, castSecs)
+    local FM, env = PassMarket(formula, castSecs)
+    FM.PlanPicks()
+    env.FlushTimers()
+    H.eq(FM.trade.err, nil, "the fresh pass ran through")
+    H.eq(FM.trade.pickPlan, 1, formula .. ": one pick planned")
+    return PlanLine(FM)
+end
+
+H.test("picks formula: switching the formula and back gives the plan Refresh gives with it (FRV-480)", function()
+    for _, case in ipairs({ { 60.5, "pph" }, { 200.5, "ppg" } }) do
+        local castSecs, other = case[1], case[2]
+        local fresh = { optimized = FreshPlan("optimized", castSecs), [other] = FreshPlan(other, castSecs) }
+        H.eq(fresh.optimized ~= fresh[other], true, other .. ": the two formulas plan differently here")
+        local FM, env = PassMarket("optimized", castSecs)
+        FM.PlanPicks()
+        env.FlushTimers()
+        H.eq(PlanLine(FM), fresh.optimized, other .. ": Optimized profit first")
+        for _, formula in ipairs({ other, "optimized", other, "optimized" }) do
+            env.clock = env.clock + 60
+            H.eq(FM.PICKS_FORMULA_UI.Choose(formula), true, "chosen: " .. formula)
+            env.FlushTimers()
+            H.eq(FM.trade.err, nil, "the pass ran through")
+            H.eq(PlanLine(FM), fresh[formula], "Optimized profit -> " .. other .. " ...: " .. formula .. " as a fresh plan")
+        end
+    end
+end)
+
+H.test("picks formula: a switch while the pass of the switch before still runs plans with the last choice (FRV-480)", function()
+    local fresh = { optimized = FreshPlan("optimized", 60.5), pph = FreshPlan("pph", 60.5) }
+    for steps = 0, 40, 4 do
+        local FM, env = PassMarket("optimized", 60.5)
+        FM.PlanPicks()
+        env.FlushTimers()
+        FM.PICKS_FORMULA_UI.Choose("pph")
+        for _ = 1, steps do env.Step() end -- the PPH pass part way (or done)
+        FM.PICKS_FORMULA_UI.Choose("optimized")
+        env.FlushTimers()
+        H.eq(PlanLine(FM), fresh.optimized, steps .. " steps into the PPH pass: back to Optimized profit's plan")
+        H.eq(FM.TradeBusy(), false, "no pass left running")
+    end
+end)
+
+H.test("picks formula: a Maximize PPG plan never gives the count reason time (FRV-480)", function()
+    local FM = Load()
+    -- readings of every shape: quick and slow, large and small, the session's time dominating or not
+    local seed = 7
+    local function Rand(n)
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        return seed % n
+    end
+    for _ = 1, 300 do
+        local list = {}
+        for i = 1, 1 + Rand(12) do
+            list[i] = { gold = (1 + Rand(40)) * G, score = (1 + Rand(30)) * 1000, min = 0, fixed = 25 + Rand(400),
+                grow = Rand(900) }
+        end
+        local budget = (1 + Rand(60)) * G
+        local _, why = FM.PicksCount(budget, list, nil, 0)
+        H.eq(why ~= "time", true, "theta 0: " .. tostring(why))
+        _, why = FM.PicksCount(budget, list, nil, nil)
+        H.eq(why ~= "time", true, "no theta: " .. tostring(why))
+    end
+    -- and a plan of the pass with Maximize PPG and a dynamic count names no time either
+    local PFM, env = PassMarket("ppg", 60.5)
+    PFM.GetSettings().tablePicksDynamic = true
+    PFM.PlanPicks()
+    env.FlushTimers()
+    H.same({ PFM.trade.pickFormula, PFM.trade.pickPlan >= 1, PFM.trade.pickCountWhy ~= "time" }, { "ppg", true, true },
+        "a dynamic PPG plan: " .. tostring(PFM.trade.pickCountWhy))
 end)
