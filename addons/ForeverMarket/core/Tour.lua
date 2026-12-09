@@ -337,7 +337,8 @@ end
 -- What a view of FM.TourView that shows nothing waits for, as a chat line says it (FRV-464): its window
 -- (FM.TourWaitText), "open the Auction House for the Sell tab" for a tab of the Auction House group, "click the Picks
 -- tab in the marketplace" while its tab is not selected (the tour selects it once per step: a click on another tab
--- stays); nil when it waits for nothing the player can open
+-- stays; a tab of the Auction House group is selected again after the AH closed and opened, FRV-478); nil when it
+-- waits for nothing the player can open
 function FM.TourViewWait(view, w)
     if type(view) ~= "table" then return nil end
     local wait = FM.TourWaitText(view.waitsFor, w)

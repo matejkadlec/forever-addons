@@ -983,3 +983,39 @@ H.test("tour: /fm tour at a tab that is not selected or shows only at the AH say
     FM.TourCommand("")
     H.eq(FM.Tour().step, "a", "again within 10 s: from the beginning")
 end)
+
+H.test("tour: a step on an Auction House tab selects it again after the AH closed and opened (FRV-478)", function()
+    local opened = {}
+    local shownTab = "picks"
+    local FM, env = WithUI({ settings = {}, tour = { v = 1, state = "active", step = "s", seen = {}, ack = {} } },
+        function(FM)
+            TabSteps(FM)
+            FM.TableUI = { TAB_BY_ID = { picks = { id = "picks", label = "Picks" },
+                sell = { id = "sell", label = "Sell", ahOnly = true } } }
+            FM.TableTabChecked = function() return true end
+            FM.TableTabVisible = function(id) return id ~= "sell" or FM.ahOpen == true end
+            FM.TableShown = function() return true end
+            FM.TableTabShown = function() return shownTab end
+            -- the selection works: the strip shows the tab asked for
+            FM.OpenTable = function(id) opened[#opened + 1] = id; shownTab = id end
+        end)
+    FM.ahOpen = true
+    Settle(FM, env)
+    H.same(opened, { "sell" }, "at the AH: Sell selected")
+    Settle(FM, env)
+    H.same({ opened, FM.TourBubble.Current().step }, { { "sell" }, "s" }, "once per step; its bubble shows")
+    -- the AH closes: the strip falls back to its first tab, the step waits for the AH
+    FM.ahOpen, shownTab = false, "picks"
+    Settle(FM, env)
+    H.same({ opened, FM.TourBubble.Shown() }, { { "sell" }, false }, "away from the AH: nothing selected, no bubble")
+    -- it opens again: Sell is selected again without a click
+    FM.ahOpen = true
+    Settle(FM, env)
+    H.same(opened, { "sell", "sell" }, "the AH again: Sell selected again")
+    Settle(FM, env)
+    H.eq(FM.TourBubble.Current().step, "s", "and its bubble shows")
+    -- a click on another tab at the open AH still stays
+    shownTab = "picks"
+    Settle(FM, env)
+    H.same({ opened, FM.TourBubble.Shown() }, { { "sell", "sell" }, false }, "a click on Picks stays")
+end)
