@@ -183,8 +183,11 @@ end)
 H.test("slash: /fm tour show <step>, check, and an unknown word", function()
     local FM, env, slash = Load()
     slash("tour show nosuch")
-    H.eq(env.printed[#env.printed]:find("Invalid value 'nosuch' for 'tour show' (expected one of: welcome, done)", 1,
-        true) ~= nil, true, "an unknown step lists the ids")
+    local ids = {}
+    for _, step in ipairs(FM.TOUR_STEPS) do ids[#ids + 1] = step.id end
+    H.eq(ids[2], "go-to-ah", "(the chapters' steps between the welcome and the done step)")
+    H.eq(env.printed[#env.printed]:find("Invalid value 'nosuch' for 'tour show' (expected one of: "
+        .. table.concat(ids, ", ") .. ")", 1, true) ~= nil, true, "an unknown step lists the ids")
     slash("tour show done")
     H.same({ FM.TourBubble.Shown(), env.ForeverMarketTour.title.text }, { true, "That's the tour" }, "the step's bubble")
     H.eq(FM.Tour().state, "new", "the tour itself unchanged")
@@ -193,7 +196,13 @@ H.test("slash: /fm tour show <step>, check, and an unknown word", function()
     H.eq(FM.TourBubble.Shown(), false, "its close button just closes it")
     local printed = #env.printed
     slash("tour check")
-    H.eq(#env.printed - printed, 3, "a heading and one line per step")
+    H.eq(#env.printed - printed, 1 + #FM.TOUR_STEPS, "a heading and one line per step")
+    local wheel
+    for i = printed + 1, #env.printed do
+        if env.printed[i]:find("sniper-wheel", 1, true) then wheel = env.printed[i] end
+    end
+    H.eq(wheel and wheel:find("snipe.light: not registered, else snipe.banner: not registered, beside snipe.window: "
+        .. "not registered", 1, true) ~= nil, true, "a step's fallback and window too")
     H.eq(env.printed[#env.printed]:find("table.help: not registered", 1, true) ~= nil, true, "the ?'s anchor")
     slash("tour bogus")
     H.eq(env.printed[#env.printed]:find("Invalid value 'bogus' for 'tour'", 1, true) ~= nil, true, "an unknown word")

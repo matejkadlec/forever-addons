@@ -215,6 +215,12 @@ local function CreateButton()
         GameTooltip:Show()
     end)
     tableButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    -- the guided tour's Auction House steps (core/Tour.lua, FRV-162, FRV-167) point at the three buttons and keep their
+    -- bubbles beside the AH window: the tour only reads its rectangle, it writes nothing onto Blizzard's frame
+    FM.TourAnchor("ah.table", tableButton)
+    FM.TourAnchor("ah.scan", scanButton)
+    FM.TourAnchor("ah.snipe", button)
+    FM.TourAnchor("ah.window", frame)
     FM.UpdateAHButton()
 end
 
