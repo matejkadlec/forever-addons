@@ -8,8 +8,8 @@
 --   * everything else is held at cost while held, and own use once it leaves without ever having been listed
 --   * a crafting station (a Camping recipe's product) and its materials are a cost of your crafting, never own use
 --   * a unit listed after the window is traded again: its sale counts against its purchase cost
---   * a post lists the units bought or made in its own minute; units that came back unsold (expired, cancelled) are
---     listed no longer, so posting them again does not list a newer purchase
+--   * a post lists the newest units not listed yet, also those bought or made in its own minute; units that came back
+--     unsold (expired, cancelled) are listed no longer and the next post lists them first, not a newer purchase
 --   * checked, own use is out of the AH's money, Bought and the "Paid over the usual price" loss, and out of what you
 --     hold; unchecked, every purchase counts as before
 --   * All characters: listed by any of them; one character alone: a unit it mailed to another of yours (R.mailed)
@@ -210,6 +210,17 @@ H.test("ownuse: units bought and posted in the same minute are the ones listed",
     Craft(r2, craftMinute + 10, BRACERS, 2, LEATHER, 10)
     Post(FM2, r2, craftMinute + 40, BRACERS, 2)
     H.same(Own(FM2, r2, {}), {}, "the bracers were listed: their leather is traded")
+end)
+
+H.test("ownuse: a post lists the newest units: potions drunk before a flip of the item stay own use", function()
+    local FM, _, _, r = Session()
+    -- 10 potions at 1s drunk, then 20 at 2s bought and listed 10 minutes later
+    Buy(r, NOW - 5 * HOUR, POTION, 10, 1000)
+    Buy(r, NOW - 3 * HOUR, POTION, 20, 4000)
+    Post(FM, r, NOW - 3 * HOUR + 600, POTION, 20)
+    local units, _, own = Own(FM, r, { [POTION] = 20 })
+    H.eq(units[POTION], 10, "10 own use")
+    H.eq(own.list[1] and own.list[1].unit, 100, "the ones bought first, at 1s")
 end)
 
 H.test("ownuse: an auction that came back unsold and is posted again does not list a newer purchase", function()

@@ -33,8 +33,9 @@ local _, FM = ...
 --
 -- The fates of the units (1.130, FRV-467, FM.UnitFates): the same replay with your posts in it, for the Profit tab's
 -- "Ignore non-profit purchases" (trade/Performance.lua FM.OwnUse). Every lot then knows which purchases its units come
--- from (a craft's product carries its materials' purchases) and how many of them were listed: a post lists the
--- oldest units not listed yet, a sale takes the listed units first (a sale without a logged post lists them too), a
+-- from (a craft's product carries its materials' purchases) and how many of them were listed: a post lists the units
+-- that came back unsold first (an expired or cancelled auction), then the newest units not listed yet (you list what
+-- you just bought or made), a sale takes the listed units first (a sale without a logged post lists them too), a
 -- craft the units not listed first (the listed ones are on the AH). A purchase's unit that was listed or sold, or is a
 -- material of a product that was, is traded, for good
 
@@ -231,9 +232,10 @@ local function LoggedRecipes(r, char)
     return recipes
 end
 
--- track (FM.UnitFates, FRV-467): the lots carry the purchases their units come from and how many were listed; the
--- posts list units, and an auction that comes back unsold (an expired mail, a cancel) lists them no longer, so their
--- next post lists them again and not a newer purchase of the item; units that leave without a sale (the first reading did not find them, a craft that made nothing)
+-- track (FM.UnitFates, FRV-467): the lots carry the purchases their units come from and how many were listed; a
+-- post lists the newest units not listed yet (you list what you just bought or made), and an auction that comes back
+-- unsold (an expired mail, a cancel) lists them no longer: the next post lists those first, not a newer purchase of
+-- the item; units that leave without a sale (the first reading did not find them, a craft that made nothing)
 -- go to their purchase's fates = { { units, from, to, key }, ... } (units not listed; from = when their lot came,
 -- to = when they were gone at the latest); track.arrivals[key] = the times lots of the item came, oldest first
 local function Replay(r, char, intake, track)
@@ -253,7 +255,8 @@ local function Replay(r, char, intake, track)
         local lot = { qty = qty, unit = unit, t = t }
         if track then
             -- raw: the purchase whose own lot it is
-            lot.parts, lot.listed, lot.key, lot.raw = parts or {}, 0, key, raw
+            -- back: units that came back unsold and were not listed again
+            lot.parts, lot.listed, lot.back, lot.key, lot.raw = parts or {}, 0, 0, key, raw
             local arrivals = track.arrivals[key]
             if not arrivals then
                 arrivals = {}
@@ -392,18 +395,28 @@ local function Replay(r, char, intake, track)
             for _, lot in ipairs(lots[d.key] or {}) do
                 if left <= TINY then break end
                 local u = math_min(lot.listed, left)
-                if u > TINY then lot.listed, left = lot.listed - u, left - u end
+                if u > TINY then lot.listed, lot.back, left = lot.listed - u, lot.back + u, left - u end
             end
         elseif e.kind == "post" then
-            -- the oldest units not listed yet are listed now: their purchases are traded
-            local left = d.qty
-            for _, lot in ipairs(lots[d.key] or {}) do
+            -- units listed now: those that came back unsold first (a post again), then the newest not listed yet (you
+            -- list what you just bought or made); their purchases are traded
+            local list, left = lots[d.key] or {}, d.qty
+            local function List(lot, u)
+                for p, units in pairs(lot.parts) do p.traded = (p.traded or 0) + units * u / lot.qty end
+                lot.listed, left = lot.listed + u, left - u
+            end
+            for _, lot in ipairs(list) do
                 if left <= TINY then break end
-                local u = math_min(lot.qty - lot.listed, left)
+                local u = math_min(lot.back, lot.qty - lot.listed, left)
                 if u > TINY then
-                    for p, units in pairs(lot.parts) do p.traded = (p.traded or 0) + units * u / lot.qty end
-                    lot.listed, left = lot.listed + u, left - u
+                    lot.back = lot.back - u
+                    List(lot, u)
                 end
+            end
+            for i = #list, 1, -1 do
+                if left <= TINY then break end
+                local u = math_min(list[i].qty - list[i].listed, left)
+                if u > TINY then List(list[i], u) end
             end
         else
             local key = nameKeys[d.name]
