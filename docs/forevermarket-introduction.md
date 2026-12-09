@@ -74,7 +74,7 @@ Paths are relative to `addons/ForeverMarket/` unless they start with `tests/` or
 
 | Group | Tab (id) | For | Needs | Columns | Its own controls |
 | ----- | -------- | --- | ----- | ------- | ---------------- |
-| Market (gold) | Picks (`picks`) | The plan: what to buy, craft and list now with your gold | Scans about two hours apart for sales; recipes read | #, Pick, Type, Amount, Invest, Expected, a status icon, On AH, C/8h, C/24h, Conf. | The budget row, the summary line, the Picks formula, "Keep edits", "Auto-refresh", an Amount box per pick (below) |
+| Market (gold) | Picks (`picks`) | The plan: what to buy, craft and list now with your gold | Scans over about two hours for sales rates; recipes read | #, Pick, Type, Amount, Invest, Expected, a status icon, On AH, C/8h, C/24h, Conf. | The budget row, the summary line, the Picks formula, "Keep edits", "Auto-refresh", an Amount box per pick (below) |
 | | Craft (`latest`) | Every recipe of your professions with what its craft earns | Recipes read | Item, PPH, PPG, Max mat buy, Min. price, On AH, C/8h, C/24h, Character | "Is profitable", "Skill up" |
 | | Flip (`flips`) | Items to buy and list again: Underpriced, Buy-out, Dip, and the Vendor flip rows | About a day of prices; vendors seen | Item, Strategy, Buy, List at, Sells, Profit, Worst, Gold | "Exclude dip flips", "Exclude vendor flips", "Exclude AH flips"; no Filters dialog |
 | Auction House (blue) | Sell (`sell`) | What your bags hold that can be posted, posted from the table | The Auction House open | Item, Units, List at, Length, Deposit, You get, Profit | The post bar under the list: Units, Price, Length, Post |
@@ -104,6 +104,7 @@ Paths are relative to `addons/ForeverMarket/` unless they start with `tests/` or
 | Amount box in a row | Click the number, type yours, Enter: the plan is made again around it. White = the plan's number, light blue = yours, red = unmet |
 | Status icon | A warning sign (under your minimum profit) or a red cross (loses money now) |
 | "N hidden" in the footer | Hidden flip picks; a click shows them again |
+| Crafting stations (FRV-407) | A recipe that needs a crafting station you lack (a Sewing Machine, a Tanning Rack, ...) can still be a pick while one is on the AH: the plan buys it out of the pick's profit (an orange line in the pick's tooltip), and picks that need the same one share its price. A pick that needs a station an earlier pick buys, and would not pay for it alone, starts its steps line with an orange "Only do with Pick #2." (`FM.PickOnlyWithText`, `trade/Picks.lua`). For a station none is on the AH for, the filter "Include not learned crafting stations" decides |
 
 #### The row menu
 
@@ -159,7 +160,7 @@ What each window has to be opened for, once (no chat line announces any of it; o
 | Add row | Item box ("Add an item", suggestions, takes a Shift+clicked link or a dragged item), the buyout per unit, "max units", `Add` / `Update`, `Refresh` | Only stackable items (commodities) can be sniped. Buyout = the most paid per unit |
 | List | Item, Buyout, Cheapest now, Bought now, Bought today, a state word; per row `Buy` (only with an offer), pause / resume, remove | A row click loads the item into the add row; right-click: "Watch price instead" |
 | Under the list | "Automatically refresh budget", `Clear done`, `Clear paused`, `Clear all` | |
-| Budget | "Budget" [1 to 100] %, the bar "spent of budget", a refresh icon; "Set budget manually" with an amount | **The budget is set here, not in the settings.** Default: 50% of the gold you had when sniping started that day, per character, until the daily reset |
+| Budget | "Budget" [1 to 100] %, the bar "spent of budget", a refresh icon; "Set budget manually" with an amount | **The budget is set here, not in the settings.** Default: 50% of the gold you had when the budget was last refreshed, per character. "Automatically refresh budget" (on by default) refreshes it at every opening of the window; unchecked, it is one budget until the daily reset |
 
 How a purchase happens (`scan/Sniper.lua:1372-1419`, `:1488-1505`, `:1750-1816`):
 
@@ -229,7 +230,7 @@ Every click, modified click and mouse gesture the AddOn reads, with the hint the
 | `row.snipe` | Rows: Picks, Craft, Learn, Flip, Items and its lists | Shift+click at the Auction House | Snipes what the row buys (a pick: its plan's purchases) | Row tooltip, sniper `?`, `FM: table` tooltip |
 | `row.link` | Rows of every tab | Shift+click away from the Auction House, or with nothing to snipe; Sell and Auctions always; Farm: the best drop | The item's link in the chat box | Row tooltip |
 | `row.snipeRestart` | Rows as `row.snipe` | Shift+right-click at the Auction House | Snipes with "Bought now" from 0 | Row tooltip, only while there is something to snipe |
-| `row.recipe` | Rows whose item this character can craft | Ctrl+click | Opens the profession window on the recipe, the count box set to a pick's crafts | Row tooltip where it works; elsewhere the click prints why not |
+| `row.recipe` | Rows whose item this character can craft, not on Sell and Auctions (a Ctrl+click there is a plain click) | Ctrl+click | Opens the profession window on the recipe, the count box set to a pick's crafts | Row tooltip where it works; elsewhere the click prints why not |
 | `row.sticky` | Rows of every tab | Alt+click | The row's tooltip as a window of its own | Row tooltip |
 | `row.menu` | Rows of every tab but Farm | Right-click | The row menu | Row tooltip ("Right-click for more options"; Sell, Auctions: "Right-click: menu") |
 | `farm.waypoint` | Farm rows | Click | A TomTom arrow to the spawns or the dungeon's entrance; without TomTom the place in the chat | Row tooltip |
@@ -394,7 +395,7 @@ A window of its own, read from the help source (section 5). No text is written i
 
 The design of 2026-11-24 holds; its Blizzard facts were checked again in wow-ui-source `forever` at build 1.60.1.71309:
 
-- **An own bubble on Blizzard's art, not Blizzard's help tips.** `GlowBoxTemplate` and `GlowBoxArrowTemplate` (`Blizzard_HelpPlate/Blizzard_HelpPlate.xml:105`, `:126`) are textures only, and `SetClampedTextureRotation` (`Blizzard_SharedXMLBase/TextureUtil.lua:60`) turns the arrow. `HelpTip` (`Blizzard_SharedXML/HelpTip.lua`) is still one shared frame pool that Blizzard's own frames walk (the Auction House's Sell page shows a tip at `Blizzard_AuctionHouseSellFrame.lua:517`), so a tip shown by an AddOn taints those paths, and it shows nothing while the player's `hideHelptips` is set. `HelpPlate`'s button is still hidden on Camelot (`Camelot/HelpPlateOverrides.lua`)
+- **An own bubble on Blizzard's art, not Blizzard's help tips.** `GlowBoxTemplate` and `GlowBoxArrowTemplate` (`Blizzard_HelpPlate/Blizzard_HelpPlate.xml:126`, `:105`) are textures only, and `SetClampedTextureRotation` (`Blizzard_SharedXMLBase/TextureUtil.lua:60`) turns the arrow. `HelpTip` (`Blizzard_SharedXML/HelpTip.lua`) is still one shared frame pool that Blizzard's own frames walk (the Auction House's Sell page shows a tip at `Blizzard_AuctionHouseSellFrame.lua:517`), so a tip shown by an AddOn taints those paths, and it shows nothing while the player's `hideHelptips` is set. `HelpPlate`'s button is still hidden on Camelot (`Camelot/HelpPlateOverrides.lua`)
 - **It only points.** The tour never opens the sniper window, never starts a scan, never searches, buys, posts or cancels. The one thing it does by itself is selecting a tab
 - **The bubble never takes the wheel or a key:** strata `FULLSCREEN_DIALOG` (above the sniper window, the settings and the marketplace at its highest priority, below the sniper's wheel catcher), never `EnableMouseWheel` or `EnableKeyboard`, not in `UISpecialFrames`, no dimming of the screen. It is hidden in combat, while the sniper holds an offer or buys, and while a Blizzard popup is up (`StaticPopup_IsAnyDialogShown`, `Blizzard_StaticPopup/StaticPopup.lua:1051`)
 - **One step table as plain Lua** (`core/Tour.lua`: steps, rules, placement, tested without the client), widgets named by anchor id and registered where they are created (`FM.TourAnchor`), the bubble in `ui/Tour.lua`
@@ -410,6 +411,7 @@ The design of 2026-11-24 holds; its Blizzard facts were checked again in wow-ui-
 5. **The busy overlay** (FRV-406): a step that points at the list waits while it shows
 6. **Empty tabs explain themselves** (FRV-415 to FRV-425): the Picks step's variant for an empty plan points at the list's text and gives no reasons of its own
 7. **ForeverArtisan is required:** the orange "no profession data" line is gone; the first waiting step says to open the profession windows
+8. **Crafting stations** (FRV-407): no step names them. A pick that buys one, or that rides on the one another pick buys, says so in its steps line ("Only do with Pick #2.") and its tooltip, which is where a new player learns of them
 8. **In-game QA:** by today's rule ([In-Game QA](../AGENTS.md#in-game-qa)) every tour ticket is the optional kind: the tour spends no gold and moves no item. Each ticket gives its scene; the scenes at the sniper are the ones worth his look
 9. **The tickets:** the help page comes first, and the Picks steps move into the Marketplace chapter's ticket (the same window and file)
 
@@ -433,7 +435,7 @@ Six chapters: Welcome, Auction House, Marketplace, Picks, Sniper, Help. "Floats"
 | 12 | `sniper-open` | Sniper window closed; `FM: snipe` at the Auction House, else floats | The sniper | The sniper watches stackable goods you name (cloth, leather, herbs, ore) and lets you buy them the moment they are listed at or under your price. It spends gold, so read the next step before you scroll. Open it: click FM: snipe, or press {key:FOREVERMARKET_SNIPE}. | By itself when the window opens; Skip passes the chapter |
 | 13 | `sniper-wheel` | Sniper window shown; the wheel light, the bubble beside the window | The mouse wheel buys | While this window is open at the Auction House, every step of your mouse wheel, anywhere on the screen, buys the newest offer at or under your price. This light says when. Hold Shift to scroll or zoom: Shift + wheel never buys. Close the window and the wheel is yours again. | Next |
 | 14 | `sniper-add` | Sniper window shown; the add row | Add an item | Type an item's name or drag it here from your bags. Set the most you pay for one and, if you like, how many at most, then click Add. The sniper never pays more than your price. In the marketplace, {click:row.snipe} on a row adds what it buys. | Next |
-| 15 | `sniper-budget` | Sniper window shown; the budget row | A budget for the day | Budget is the most the sniper may spend in a day: half of the gold you had when it started, unless you set a share or an amount here. When it is used up, the sniper stops buying. | Next |
+| 15 | `sniper-budget` | Sniper window shown; the budget row | The budget | Budget is the most the sniper may spend before it stops: half of the gold you have when this window opens, unless you set another share or an amount here. It starts again each time you open the window; uncheck "Automatically refresh budget" to make it one budget for the day. | Next |
 | 16 | `done` | The marketplace's `?` while it is shown, else floats | That's the tour | The help page lists every tab, every click and key, and every command: the ? in the marketplace's title bar, or /fm help. The gear next to it opens the settings. /fm tour starts this tour again. Good luck at the Auction House! | "Done"; a second button "Open help" |
 
 - A step that needs a window waits silently while it is closed and never asks twice on screen; with a snapshot saved, the steps that need the Auction House are passed, so `/fm tour` in the wild goes from the welcome to `open-table`
@@ -474,7 +476,7 @@ A new file `core/Guide.lua`, right after `core/Core.lua` in the `.toc`: tables o
 
 | What exists | Fails when | How |
 | ----------- | ---------- | --- |
-| A tab or a list of Items | It has no entry in `tabs`, or an entry names a tab that is gone; a group has no line | The ids of `FM.TableTabs` and the `listOf` entries of `FM.TableUI.TAB_BY_ID` against the table, both ways (`tablelist_test.lua:355` walks the tabs the same way for their tooltips) |
+| A tab or a list of Items | It has no entry in `tabs`, or an entry names a tab that is gone; a group has no line | The ids of `FM.TableTabs` and the `listOf` entries of `FM.TableUI.TAB_BY_ID` without `gearView` against the table, both ways (`tablelist_test.lua:355` walks the tabs the same way for their tooltips) |
 | A key binding | `Bindings.xml` has a `<Binding>` without an entry, or the other way round; its `BINDING_NAME_` global is missing; the default key given is not the entry's | `Bindings.xml` read as text; `ForeverMarket.lua` loaded as `keyline_test.lua` loads it |
 | A slash command | A word has a handler and no entry, or an entry and no handler; `on` and `off` do not follow the bare entry or `help` is not last | The handler table's keys against `commands`, both ways |
 | A hint line | It is written by hand: a string literal outside `core/Guide.lua` that starts with "Click:", "Shift+click:", "Shift+right-click:", "Ctrl+click:", "Alt+click:", "Right-click:" or "Right-click for"; or `FM.GuideHint` is called with an id that has no entry | A scan of the `.toc`'s Lua files as text |
