@@ -8,8 +8,8 @@ local _, FM = ...
 --   * the batch: what one 8h listing sells (Batch). Your own record first: "proven" = the most of your units sold
 --     within 8h of a post of yours in the last 72h (trade/Listings.lua reads your posts, auctions and mail), x 1.25
 --     when your units ran out in that time, x 0.75 when units were left; without one a first batch (an item: half
---     the buyers of 8h, at least 10; a commodity: 6% of them, at most the settings panel's first batch share of
---     C/24h). Half that when the margin is under the 8h deposit, twice for a commodity whose margin is 4 deposits
+--     the buyers of 8h, at least 10 but never above the buyers of a day, 3 x b8, and at least 1, FRV-443; a
+--     commodity: 6% of them, at most the settings panel's first batch share of C/24h). Half that when the margin is under the 8h deposit, twice for a commodity whose margin is 4 deposits
 --     or more; at most the room on the AH and 100 units (an item) or 200 (a commodity), less what you list
 --   * buyers per day come from units that left the AH while nothing cheaper stayed listed (soldLow,
 --     since 1.4; older records: early-gone units x0.3 with relist bursts capped); the first batch and the stock

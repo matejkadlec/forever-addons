@@ -119,8 +119,8 @@ end
 
 -- What a tab says before the first snapshot (FRV-415): the first deep scan it needs (T.FirstScanText: how it comes, at
 -- the AH its state), then the tab's own text that needs no snapshot: how to add the first item to an empty Watchlist,
--- Favorites or Ignored list, Craft's and Learn's "No recipes" (Learn's trainers and vendors to open, FRV-424, and what
--- it cannot find on a client that is not English, FRV-426), Farm without Questie
+-- Favorites or Ignored list, Craft's and Learn's "No recipes" (Learn's trainers and vendors to open, FRV-424), Farm
+-- without Questie
 local function FirstScanEmptyText(tab)
     local own
     if tab.watch then
