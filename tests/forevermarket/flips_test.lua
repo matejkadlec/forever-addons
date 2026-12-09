@@ -546,7 +546,8 @@ H.test("flip picks: a Dip buys its batch and waits for the price, its score coun
         if r[2] == "Sells" then sells = r[3] end
         if r[1] == "n" and r[2]:find("^The buy is one listing's worth") then size = r[2] end
     end
-    H.eq(sells, "back within 8h 70%, a day 85%, 2 days 95%; 25 of others under it (about 6h of buyers)", "its Sells line")
+    H.eq(sells, "back within 8h about 70%, a day 85%, 2 days 95%|cFF9D9D9D (measured on the author's realm)|r; 25 of others"
+        .. " under it (about 6h of buyers)", "its Sells line, its chances marked as the author's realm's (FRV-428)")
     H.eq(size, "The buy is one listing's worth: 18. Under your price stay 25 of others: about 6h of buyers", "its Size line")
     -- the plan log names the strategy (FRV-139 reads it)
     local plans = PFM.R().plans or {}

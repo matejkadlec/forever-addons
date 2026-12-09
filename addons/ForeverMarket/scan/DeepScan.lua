@@ -122,7 +122,7 @@ end
 -- in it, read = auctions read, req = time() of the request a late answer belongs to, out = the outcome (ok, none = no
 -- answer, a retry follows, gave = no answer on the last try, closed, qclosed = queued until the AH closed, empty, part
 -- = not read completely, one = one update only, nolist, inwin = another AddOn's call inside the 15 minutes, auc, error,
--- wait = not finished), next = time() of the next try (README.md, Data format)
+-- wait = not finished), next = time() of the next try (REFERENCE.md, Data format)
 local function LogAttempt(a)
     local r = FM.R()
     if type(r.scanLog) ~= "table" then r.scanLog = {} end
