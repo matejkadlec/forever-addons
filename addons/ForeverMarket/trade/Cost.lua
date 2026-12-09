@@ -978,8 +978,9 @@ local recipes = setmetatable({}, { __index = function(_, key) return FM.RecipeOf
 -- a material has no price
 local function CraftNow(recipe, n)
     if not FM.MaterialUnit then return nil end
-    local makes = recipe.makes or 1
-    local runs = math.ceil(n / makes)
+    -- per unit at what one craft makes on average (FRV-412: Master Chef's extra results)
+    local makes = FM.CraftYield(recipe)
+    local runs = FM.CraftRunsFor(recipe, n)
     local sum = 0
     for _, g in ipairs(recipe.reagents) do
         local m = FM.MaterialUnit(g.key, g.n * runs, freshView, 0, recipes)
@@ -1126,6 +1127,8 @@ function FM.CostInfo(key)
     if recipe then
         info.recipe = true
         info.craft = CraftNow(recipe, 1)
+        -- the Legacy perk Master Chef in that price (FRV-412): its grey line under the craft row
+        info.chef = FM.MasterChefText and FM.MasterChefText(recipe) or nil
     end
     -- the offer too: its notes (reputation, Bartering: FM.VendorPriceNotes, FRV-409, FRV-411)
     if FM.VendorUnit then info.vendor, info.vendorOffer = FM.VendorUnit(key, false) end

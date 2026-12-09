@@ -453,8 +453,10 @@ local function MaterialUnit(key, need, view, depth, crafts)
     local craft = depth < MAX_DEPTH and crafts[key]
     local alt, noCraft
     if craft and craft.learned then
-        local makes = craft.makes or 1
-        local runs = math.ceil(need / makes)
+        -- makes: what one craft makes on average (a Legacy perk's extra results, FRV-412: FM.CraftYield), so the unit
+        -- price, the seconds per unit and the crafts the need takes are averages too
+        local makes = FM.CraftYield(craft)
+        local runs = FM.CraftRunsFor(craft, need)
         local cost, parts, approx = 0, {}, false
         for i, g in ipairs(craft.reagents) do
             if g.key == key then cost = nil break end
@@ -557,7 +559,8 @@ end
 function FM.DeriveCraft(row)
     local craft, sell, cost, parts = row.craft, row.sell, row.cost, row.parts
     if not sell or not cost then return row end
-    local makes = craft.makes or 1
+    -- per craft and per unit at what one craft makes on average (FRV-412: Master Chef's extra results)
+    local makes = FM.CraftYield(craft)
     local net = sell * makes * (1 - AH_CUT)
     row.net = net
     row.profit = net - cost
@@ -1936,7 +1939,7 @@ local function LearnInfo(row)
         if not unit then return end
         cost7 = cost7 + unit * g.n
     end
-    cost7 = cost7 / (craft.makes or 1)
+    cost7 = cost7 / FM.CraftYield(craft) -- per unit, at the average yield (FRV-412)
     if cost7 <= 0 then return end
     row.sell7, row.cost7 = sell7, cost7
     row.profit7 = sell7 * (1 - AH_CUT) - cost7
@@ -2369,8 +2372,9 @@ function FM.ComputeTrade(record, onDone)
                 local a = avg[craft.key]
                 local row = { key = craft.key, craft = craft, learned = craft.learned, avg = a, qty = a and a.qty or 0 }
                 if a then
-                    -- profit of the average prices (an average of ratios would let one cheap scan dominate)
-                    local makes = craft.makes or 1
+                    -- profit of the average prices (an average of ratios would let one cheap scan dominate), at what
+                    -- one craft makes on average (FRV-412)
+                    local makes = FM.CraftYield(craft)
                     row.sell, row.maxMat = a.sell, a.maxMat
                     if a.cost then
                         row.minSell = a.cost / (makes * (1 - AH_CUT))

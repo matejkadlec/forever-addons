@@ -239,7 +239,9 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
       logs any more. Also for an item you do not have (after You last bought it at), and on the Sell tab's row. With
       Shift a grey note says what a listing is
     * **Craft one today (materials)**: the materials of one craft at today's prices, per unit made, when the units
-      you have include crafted ones (with Shift for every item with a recipe)
+      you have include crafted ones (with Shift for every item with a recipe); for a Cooking recipe with your Legacy
+      perk Master Chef, per unit of its average result, with a grey line under it, "With your Legacy perk Master Chef
+      (3/5): 1.3 per craft on average" (1.128, FRV-412: Legacy perks below)
     * **A vendor sells it for** "7s 20c each" when a vendor sells the item without limit, unless your units are from
       a vendor: the price for the logged-in character (1.116, FRV-409, FRV-411: Legacy perks below). Under it, with
       your Legacy perk Bartering, "With your Legacy perk Bartering (2/2): 10% off vendor prices", and with Shift
@@ -556,8 +558,24 @@ by itself, there is no setting:
   (2/2): 10% off vendor prices", once per tooltip; where another character's visit changed the price, a grey line
   names it too ("seen by Bankalt at Honored: 10% more for you"; on a craft's materials with the material's name
   first, once). Trainer prices and the open merchant's own prices are not converted
-* **Master Chef** and **Bountiful Harvest** are read and kept the same way; what they change comes with later
-  versions (FRV-412, FRV-413)
+* **Master Chef** (5 ranks, a 10% chance per rank of one extra result when you cook) is counted in every Cooking
+  recipe (1.128, FRV-412): the recipe makes its count plus 0.1 per rank on average (`craft.yield` beside the sure
+  `craft.makes`; 1.3 for one unit at 3/5, 1.5 at 5/5), and every value per unit takes that average: the cost and
+  profit per unit, PPH, PPG, the material price of a Cooking intermediate, Craft one today. A plan's Cooking pick
+  keeps its units whole and buys the materials of the crafts that average needs, rounded up (30 units at 3/5 are
+  about 24 crafts, `FM.CraftRunsFor`), so a batch of 24 crafts brings about 30, sometimes more, sometimes less; its
+  make step and its Make line say "(about 24 crafts)", and its Ctrl+click count is those crafts. Where a count must
+  be sure (room in the bags, a batch's short materials) it keeps `craft.makes`. A grey line names it in a Cooking
+  row's tooltip (Picks, Craft, Learn) and under the item tooltip's Craft one today: "With your Legacy perk Master
+  Chef (3/5): 1.3 per craft on average"; a recipe of another character takes that character's rank ("With
+  Bankalt's Legacy perk ..."). What a craft log or a history already holds (the extra units you got) is not raised
+  again
+* **Bountiful Harvest** (5 ranks) raises only the chance of the nine **Scarce** materials (`FM.SCARCE`: the Scarce
+  hides, scales and leathers of the Legacy system, about 2% of the maintainer's skins), not all leather, and the
+  Farm tab's skin values are your own skins, which hold what it found already: nothing changes and there is no
+  setting. The Farm row tooltip marks a Scarce item "(Scarce)" where it lists the skin's items, and with the perk a
+  grey line under them: "Your Legacy perk Bountiful Harvest (5/5) raises only the chance of Scarce materials; what it
+  found is in your own skins above" (none on a known-skin guess row; 1.128, FRV-413)
 
 How it reads them: `C_Traits` (`FM.LegacyRank(perk)`: the rank and whether the tree could be read), each perk found by
 its spell in the tree (`FM.LEGACY_PERKS`), at login (again 5 and 30 seconds later while nothing could be read) and
@@ -602,7 +620,7 @@ never lists a tab, click or command the AddOn does not have:
     the four Flip strategies), each with the sentence of the tooltip that defines it; those tooltips read the same
     sentence from the help source
 
-## Guided tour (1.127, FRV-159 to FRV-161; its chapters since 1.128, FRV-162, FRV-163, FRV-167: core/Tour.lua, ui/Tour.lua)
+## Guided tour (1.127, FRV-159 to FRV-161; its chapters since 1.129, FRV-162, FRV-163, FRV-167: core/Tour.lua, ui/Tour.lua)
 
 Bubbles that point at the parts of the marketplace and the sniper, one step at a time, with an arrow and a gold
 outline around what they point at. Everything they say is also on the help page. After the welcome come four chapters:
@@ -2617,7 +2635,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     Questie's rates, coins and other loot from your average at that level; **guess** = any part is an estimate (no
     drop rates, no average at that level, the default pace, a drop or skin item without a buyers figure or cut by
     the depth, a known skin, a dungeon row without a rate; 1.93, FRV-300, FRV-303), the tooltip names which. Row tooltip: Sure, then one line per part with its source (Coins, Other
-    loot, each drop as "rate x value = per kill", the rest of the drops past 10 in one line, Skin), which add up to
+    loot, each drop as "rate x value = per kill", the rest of the drops past 10 in one line, Skin, with each of a
+    skin's items on a line of its own when it has several and a Scarce material marked "(Scarce)", 1.128, FRV-413:
+    Legacy perks, Bountiful Harvest), which add up to
     Per kill, then "per kill x kills = gold per hour", Kills per hour and why (your pace, the default, an elite's,
     limited by n spawn points) and On paper
   * Hostile (1.85.10, FRV-296): Questie's own `friendly` flag is true for a mob hostile to both factions, so until
@@ -4279,11 +4299,12 @@ alone; until 1.118 only exactly its own number, so an older build repaired data 
 are not safe twice: on the maintainer's file the invoice log lost 10 lines and the item searches' rows were
 multiplied again) and wrote its lower number. A mark that is not a number counts as not done.
 
-The realm is `GetRealmName()`. Since the client 1.60.1.71037 it is empty on Forever (FRV-92), so 1.30.2 finds the
+The realm was `GetRealmName()`. Since the client 1.60.1.71037 it is empty on Forever (FRV-92), so 1.30.2 finds the
 realm in the saved data (`FM.RealmName`): the bucket whose characters (`charInfo`) hold the logged-in character's
-GUID, else one with a character of the same server (the GUID's second part), else the only realm saved for the
-faction when nothing says it is another server (no readable GUID, or its characters have none saved), else "Server
-<id>". The texts (`/fm status`, `/fm chars`, `/fm wipe`, Settings > About) name such a key "this realm (Alliance)"
+GUID (the one it was seen in last), else one with a character of the same server (the GUID's second part), and only
+then the name the client gives (1.128, FRV-438: a client that names the realm again keeps writing into the bucket
+saved under "Server <id>"; nothing is renamed), else the only realm saved for the faction when nothing says it is
+another server (no readable GUID, or its characters have none saved), else "Server <id>". The texts (`/fm status`, `/fm chars`, `/fm wipe`, Settings > About) name such a key "this realm (Alliance)"
 (1.123, FRV-427: `FM.RealmLabel`); the key itself stays. `/fm wipe confirm` keeps the realm's `charInfo` (which characters are its), so the key stays, and `settings`
 and `settingsScope` (the characters' own settings and their scopes, FRV-228, FRV-254: no market data). A bucket the
 empty name made ("-Alliance", "?-Alliance") gives its gold lines to the realm's bucket and is removed. One that

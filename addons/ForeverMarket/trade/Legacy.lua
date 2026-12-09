@@ -2,9 +2,10 @@ local _, FM = ...
 
 -- Legacy perks (FRV-410): the account's Legacy window holds three trait trees (Constants.LegacyConsts: Professions 1187,
 -- Adventure 1188, Resourcefulness 1189). Three perks of the Professions tree change a number ForeverMarket shows
--- (FRV-400): Bartering (vendor prices, FRV-411), Master Chef (what a Cooking craft makes) and Bountiful Harvest (Scarce
--- skins). This file reads the logged-in character's committed ranks of them and keeps their history per character, so
--- a price another character saw can be read with the rank that character had at the time.
+-- (FRV-400): Bartering (vendor prices, FRV-411), Master Chef (what a Cooking craft makes on average, FRV-412) and
+-- Bountiful Harvest (only the chance of Scarce skins, a tooltip line, FRV-413). This file reads the logged-in
+-- character's committed ranks of them and keeps their history per character, so a price another character saw can be
+-- read with the rank that character had at the time.
 --   * Reading (docs/forever-api-notes.md, Legacy perks): C_Traits.GetConfigIDByTreeID(tree), then the perk's node, found
 --     by its spell (a patch can renumber nodes): GetNodeInfo(config, node).entryIDs -> GetEntryInfo(config,
 --     entry).definitionID -> GetDefinitionInfo(definition).spellID; the rank is the node's activeRank (currentRank also
@@ -197,6 +198,66 @@ function FM.LegacyPerkText(perkKey, rank)
     local perk = PERK[perkKey]
     if not perk then return tostring(perkKey) end
     return string_format("%s (%d/%d)", perk.name, rank or 0, perk.max)
+end
+
+-- Master Chef (FRV-412): each rank a 10% chance that a Cooking craft creates an extra result (the client's tables, spell
+-- 1225457, FRV-400). An extra result counts as one more unit: every Cooking recipe of the maintainer's data makes 1,
+-- where one more unit and the result once more are the same; whether a recipe that makes several gets its whole result
+-- again is not verified in game (FM's craft log shows it once one is cooked with the perk), and EXTRA_UNITS is the one
+-- number to change then
+FM.MASTER_CHEF_CHANCE = 0.10    -- the chance of an extra result per rank
+FM.MASTER_CHEF_EXTRA_UNITS = 1  -- units an extra result adds
+
+-- The Master Chef rank a recipe's character has: the logged-in one's now (current), another character's newest in its
+-- history, 0 for one ForeverMarket never read
+function FM.MasterChefRank(char, current)
+    if current then return FM.LegacyRankNow("masterChef") end
+    return FM.LegacyRankAt(char, "masterChef") or 0
+end
+
+-- What a Cooking craft that makes `makes` makes on average at a rank
+function FM.MasterChefYield(makes, rank)
+    return makes + FM.MASTER_CHEF_EXTRA_UNITS * FM.MASTER_CHEF_CHANCE * (rank or 0)
+end
+
+-- "1.3", "2.5": an average yield with at most two decimals, no trailing zeros
+local function YieldText(y)
+    local text = string_format("%.2f", y or 0):gsub("0+$", ""):gsub("%.$", "")
+    return text
+end
+
+-- The grey line of a craft the perk changed (FRV-412: the row tooltips of Picks, Craft and Learn, the item tooltip's
+-- craft row): "With your Legacy perk Master Chef (3/5): 1.3 per craft on average", another character's recipe with its
+-- name ("With Bankalt's ..."); nil for a craft the perk does not change
+function FM.MasterChefText(craft)
+    local rank = type(craft) == "table" and craft.chefRank
+    if not (type(rank) == "number" and rank > 0 and type(craft.yield) == "number") then return nil end
+    local who = craft.other and (craft.charName or craft.char)
+    return string_format("With %s Legacy perk %s: %s per craft on average", who and (tostring(who) .. "'s") or "your",
+        FM.LegacyPerkText("masterChef", rank), YieldText(craft.yield))
+end
+
+-- The Scarce materials (FRV-413, from FRV-400): the nine items whose tooltip says "Scarce" (the client's
+-- ItemNameDescription 14483, all of uncommon quality). Bountiful Harvest raises only the chance to find these, never
+-- the ordinary leather, ore or herbs
+FM.SCARCE = {
+    ["249427"] = true, ["249428"] = true, ["249429"] = true, -- Skinning: Pristine Leather, Pristine Hide, Pristine Scale
+    ["249391"] = true, ["249425"] = true, ["249426"] = true, -- Mining: Pyrite, Bauxite, Pitchblende
+    ["249399"] = true, ["249424"] = true, ["249274"] = true, -- Herbalism: Frilled Lichen, Rosecap, Stranglevine
+}
+
+-- Whether an item (its key or ID) is one of the Scarce materials
+function FM.IsScarce(key)
+    return key ~= nil and FM.SCARCE[tostring(key)] == true
+end
+
+-- The Farm tooltip's grey line under a skin's items (FRV-413): what Bountiful Harvest does there; nil without the perk.
+-- The Farm tab values a skin from your own logged skins, so what the perk found is in them already (no number changes)
+function FM.BountifulHarvestText()
+    local rank = FM.LegacyRankNow("bountifulHarvest")
+    if not (type(rank) == "number" and rank > 0) then return nil end
+    return "Your Legacy perk " .. FM.LegacyPerkText("bountifulHarvest", rank)
+        .. " raises only the chance of Scarce materials; what it found is in your own skins above"
 end
 
 -- /fm status's line (FRV-410): the learned perks ForeverMarket counts, none of them, or not readable yet

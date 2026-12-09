@@ -159,6 +159,8 @@ function FM.CostLines(key, shift)
     -- the materials of one craft today: for crafted units you have, an item you do not have, or with Shift
     if info.craft and (not info.owned or hasCrafted or shift) then
         Add("top", "Craft one today (materials)", Money(info.craft))
+        -- a Cooking craft with Master Chef (FRV-412): the average it is priced at, always (as Bartering's line)
+        if info.chef then Add("note", INDENT .. INDENT .. info.chef) end
     end
     return #lines > 0 and lines or false
 end

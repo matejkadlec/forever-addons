@@ -152,6 +152,9 @@ function FM.TipRecipe(tt, craft)
     if repLine then Note(tt, repLine, not repMet and RED or nil) end
     Note(tt, string_format("%s, %s%s", craft.recipe or "?", craft.profName or craft.prof or "?",
         (craft.makes or 1) > 1 and string_format(", makes %d", craft.makes) or ""), LABEL)
+    -- the Legacy perk Master Chef (FRV-412): the average every number of the row is per craft and per unit at
+    local chef = FM.MasterChefText and FM.MasterChefText(craft)
+    if chef then Note(tt, chef) end
     local skillUp = FM.SkillUpText and FM.SkillUpText(craft)
     if skillUp then Note(tt, skillUp, LABEL) end
     -- another character's recipe (FRV-12): who crafts or learns it, and how old ForeverArtisan's reading of its
@@ -207,7 +210,7 @@ function FM.StationUseLines(row)
         name, ah and Money(ah) or "none on the AH now", n > 0 and tostring(n) or "none",
         best and string_format(" (best: %s, %s%s per craft)", best.craft.recipe or Name(best.key),
             best.profit >= 0 and "+" or "-", Money(math.abs(best.profit))) or "") }
-    local mats = type(row.cost) == "number" and row.cost / (craft.makes or 1) or nil
+    local mats = type(row.cost) == "number" and row.cost / FM.CraftYield(craft) or nil
     if ah and mats and mats > ah then
         lines[2] = string_format("Buying one is cheaper now (its materials cost %s).", Money(mats))
     end

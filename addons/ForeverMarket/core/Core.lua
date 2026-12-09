@@ -1134,29 +1134,42 @@ local function ServerOf(guid)
     return type(guid) == "string" and guid:match("^Player%-(%d+)%-") or nil
 end
 
+-- Whether a saved character was seen after the one kept so far (the newest wins; the same time: the smaller realm, so
+-- the choice does not hang on the order pairs() gives)
+local function SeenLater(seen, realm, keptSeen, keptRealm)
+    if not keptRealm then return true end
+    if seen ~= keptSeen then return seen > keptSeen end
+    return realm < keptRealm
+end
+
 -- The realm's name, the first part of the saved data's key (FRV-92). Since the client 1.60.1.71037 (2026-11-20)
--- GetRealmName() returns "" on Forever (that build's Blizzard Lua stopped comparing realm names); then the realm
--- is the saved one whose characters (charInfo) hold this character's GUID, else one of the same server (the GUID's
--- second part; the most recently seen), else the only realm saved for this faction when nothing says it is another
--- server (the GUID cannot be read, or that realm's characters have no GUID saved), else "Server <id>" for a realm
--- without saved data. nil while neither the name nor the GUID can be read and the saved data does not decide it
+-- GetRealmName() returns "" on Forever (that build's Blizzard Lua stopped comparing realm names), so every bucket
+-- saved since is keyed "Server <id>". The realm is the saved one whose characters (charInfo) hold this character's
+-- GUID, else one of the same server (the GUID's second part; the most recently seen), and only then the name the
+-- client gives (FRV-438: a client that names the realm again keeps writing into the bucket its characters are saved
+-- in, nothing is renamed), else the only realm saved for this faction when nothing says it is another server (the GUID
+-- cannot be read, or that realm's characters have no GUID saved), else "Server <id>" for a realm without saved data.
+-- nil while neither the name nor the GUID can be read and the saved data does not decide it. The realm part is the
+-- same for both factions, so a bucket of the other faction names the realm as well
 function FM.RealmName()
     local name = GetRealmName and GetRealmName()
-    if not FM.IsSecret(name) and type(name) == "string" and name ~= "" then return name end
+    if FM.IsSecret(name) or type(name) ~= "string" then name = "" end
     local guid = FM.PlayerGUID and FM.PlayerGUID()
     local server = ServerOf(guid)
     local faction = Faction()
-    local sameServer, sameSeen, only, onlyHasGuids, several
+    local own, ownSeen, sameServer, sameSeen, only, onlyHasGuids, several
     for key, r in pairs(FM.db and FM.db.realms or {}) do
         local realm, keyFaction = SplitKey(key)
         if not StrayRealm(realm) and type(r) == "table" then
             local hasGuids = false
             for _, info in pairs(type(r.charInfo) == "table" and r.charInfo or {}) do
                 if type(info) == "table" and type(info.guid) == "string" then
-                    if guid and info.guid == guid then return realm end
                     hasGuids = true
                     local seen = tonumber(info.seen) or 0
-                    if server and ServerOf(info.guid) == server and (not sameServer or seen > sameSeen) then
+                    if guid and info.guid == guid and SeenLater(seen, realm, ownSeen, own) then
+                        own, ownSeen = realm, seen
+                    end
+                    if server and ServerOf(info.guid) == server and SeenLater(seen, realm, sameSeen, sameServer) then
                         sameServer, sameSeen = realm, seen
                     end
                 end
@@ -1167,7 +1180,9 @@ function FM.RealmName()
             end
         end
     end
+    if own then return own end
     if sameServer then return sameServer end
+    if name ~= "" then return name end
     -- its characters are on other servers: a character of a new realm does not write into it
     if only and not several and not (server and onlyHasGuids) then return only end
     return server and ("Server " .. server) or nil
@@ -1537,6 +1552,27 @@ end
 function FM.CraftOtherChar(craft)
     if type(craft) ~= "table" or not craft.other then return nil end
     return craft.charName or craft.char
+end
+
+-- What one craft makes on average (FRV-412): craft.yield where a Legacy perk adds to it (Master Chef on a Cooking
+-- recipe, trade/Legacy.lua, set by FM.BuildSources), else craft.makes, the sure whole number; 1 without either. Values
+-- per unit (cost, profit, Min. price, gold per hour) and the crafts a plan needs for its units take it; what must hold
+-- for sure keeps craft.makes
+function FM.CraftYield(craft)
+    if type(craft) ~= "table" then return 1 end
+    return craft.yield or craft.makes or 1
+end
+
+-- The crafts n units take at a craft's average yield (FRV-412): ceil(n / yield), a hair under a whole number counted
+-- as that number (1.3 x 10 is not exactly 13 in floating point)
+function FM.CraftRunsFor(craft, n)
+    return math.ceil(n / FM.CraftYield(craft) - 1e-9)
+end
+
+-- Whether a craft makes a different number on average than for sure (a Legacy perk's extra results, FRV-412): its
+-- crafts and units are then averages ("about 24 crafts")
+function FM.CraftYieldAverage(craft)
+    return type(craft) == "table" and craft.yield ~= nil and craft.yield ~= (craft.makes or 1)
 end
 
 -- The level of a craft's character (FRV-12): yours now, another character's as last saved (nil: not known)

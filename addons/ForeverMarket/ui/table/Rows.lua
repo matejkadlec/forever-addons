@@ -147,8 +147,7 @@ end
 local function ProfitPerItem(row)
     if type(row.profit) ~= "number" then return nil end
     if row.units then return row.profit / math_max(row.units, 1) end
-    local makes = row.craft and row.craft.makes or 1
-    return row.profit / makes
+    return row.profit / FM.CraftYield(row.craft) -- what one craft makes on average (FRV-412)
 end
 
 -- Outliers: Tukey fences (3x the interquartile range) on profit per 1g within the tab, and vendor items
