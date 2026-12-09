@@ -272,6 +272,40 @@ H.test("characters: /fm forget removes a character's records and readings, keeps
     H.eq(env.printed[#env.printed]:find("Wrong number of arguments for 'forget' (expected 1)", 1, true) ~= nil, true, "no name")
 end)
 
+-- Rule (FRV-435): /fm forget leaves no entry of the character in a per-character table of the realm but its Profit
+-- history (worth, expected, mailed); since 1.136 that includes its first held reading, its held log, its last mailbox
+-- visit, its set and frozen picks and its sniper budget. The logged-in character's entries stay
+H.test("characters: /fm forget leaves no key of the character but its Profit history", function()
+    local FM, env = Load("Player-1-A", "Tester", "Surname")
+    FM.InitializeSavedData()
+    FM.RegisterSlashCommands()
+    local slash = env.SlashCmdList.FOREVERMARKET
+    local r = FM.R()
+    FM.PlayerName()
+    r.chars.Tester, r.chars.Alt = "HUNTER", "MAGE"
+    r.charInfo.Alt = { guid = "Player-1-C", full = "Alt Family" }
+    local perChar = { "bags", "bank", "gearBank", "bankBagSlots", "windowRecipes", "mailbox", "mailboxFull", "owned",
+        "goldLast", "sent", "pool", "settings", "settingsScope", "legacy", "vendorRep", "heldBase", "heldLog",
+        "mailVisit", "setPicks", "frozenPicks", "worth", "expected", "mailed" }
+    local six = { "heldBase", "heldLog", "mailVisit", "setPicks", "frozenPicks" }
+    for _, field in ipairs(perChar) do
+        r[field] = type(r[field]) == "table" and r[field] or {}
+        r[field].Alt = { 1 }
+    end
+    for _, field in ipairs(six) do r[field].Tester = { 2 } end
+    r.snipe = { list = {}, saved = {}, budget = { Alt = { base = 1 }, Tester = { base = 2 } } }
+    slash("forget alt family")
+    local left = {}
+    for field, t in pairs(r) do
+        if type(t) == "table" and t.Alt ~= nil then left[#left + 1] = field end
+    end
+    if r.snipe.budget.Alt ~= nil then left[#left + 1] = "snipe.budget" end
+    table.sort(left)
+    H.eq(table.concat(left, " "), "expected mailed worth", "only its Profit history stays")
+    for _, field in ipairs(six) do H.same(r[field].Tester, { 2 }, field .. ": the logged-in character's stays") end
+    H.same(r.snipe.budget.Tester, { base = 2 }, "the logged-in character's budget stays")
+end)
+
 -- Rule (FRV-236): a full name belongs to one character of a realm at a time (both names are checked together when a
 -- character is made). A character deleted and made again under the same first name and surname has a new GUID, and
 -- where the deleted one's key was its first name the key rule gives the new one a key of its own (its full name);

@@ -431,7 +431,7 @@ function FM.ItemActivity(key)
     return out
 end
 
--- The cheapest price of others over the last 3 days (the per-scan records): lowest, highest and how many records had
+-- The cheapest price of others over the last 3 days (the per-scan records): lowest, highest and how many scans had
 -- one; nil without any
 function FM.PriceRange3d(key, now)
     local r = FM.R()
@@ -443,7 +443,7 @@ function FM.PriceRange3d(key, now)
         local t = FM.Unstamp(string_sub(f[1] or "", 2))
         local p = t and t >= since and FM.OthersMin(f, key)
         if p then
-            lo, hi, n = Min(lo, p), math_max(hi or p, p), (n or 0) + 1
+            lo, hi, n = Min(lo, p), math_max(hi or p, p), (n or 0) + FM.RecordScans(f) -- a merged record's scans (FRV-436)
         end
     end
     return lo, hi, n

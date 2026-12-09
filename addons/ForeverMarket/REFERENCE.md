@@ -215,7 +215,8 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
     * **One row per origin** of your pool (below), in this order: **N bought** (on the AH), **N crafted
       (materials)** (at what their materials cost you at the craft), **N from a vendor**, **N from earlier** (units
       your pool kept before 1.105 without their origin), **N held before Forever Marketplace** ("cost not known":
-      units the character held when its pool started with no purchase or craft in the logs, 1.113, FRV-423),
+      units the character held when its pool started with no purchase or craft in the logs, an item a vendor sells
+      without limit counted from a vendor instead, 1.113, FRV-423),
       **N looted or gathered** ("no cost"). The value is the
       origin's average, "X each". The counts are whole and add up to N: the pool's parts are shares of units, so 9.107
       bought and 1.895 looted show 9 and 2 (each the floor of its share, the units left to the largest remainders).
@@ -355,11 +356,12 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
       too early).
     * **The start**: once per character, from the data of that moment: the units you hold at the craft log's
       estimate (`FM.HeldLots`: your purchases and crafts less what your crafts used of them): purchases enter as
-      bought, crafts as crafted, vendor lots from a vendor, the rest as held before the pool started at no cost
-      (1.113, FRV-423: they count as looted units in every number, but a new player's logs are empty, so his whole
-      inventory, also what he bought on the AH last week, read "looted or gathered" until then; pools that started
-      before keep their start as looted units, nothing is rewritten); the purchases made after your last look into
-      the mailbox wait for their units.
+      bought, crafts as crafted, vendor lots from a vendor, the rest by the rule for units nobody recorded: an item
+      a vendor sells without limit from a vendor at the vendor's price, everything else held before the pool started
+      at no cost (1.113, FRV-423: they count as looted units in every number, but a new player's logs are empty, so
+      most of his inventory, also what he bought on the AH last week, read "looted or gathered" until then; pools
+      that started before keep their start as looted units, nothing is rewritten); the purchases made after your
+      last look into the mailbox wait for their units.
     * **Readers**: `FM.PoolOf` (the units, their cost, the units that cost gold and their copper), `FM.PaidBasis`
       (Picks' basis for the units you hold: the units of n that cost gold, their copper and those at no cost, looted
       or held before the pool started; the Sell
@@ -479,8 +481,10 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
   its class color with the surname, gold as last recorded, last seen, how old their saved bags, bank and mailbox
   are); `/fm forget <name>` removes a deleted, renamed or moved character: its entry, saved bags, bank, mailbox,
   auction list, inventory reading, last gold, its own settings and scope (FRV-228, FRV-254), its reactions to merchants
-  and its Legacy perk ranks (1.116), so it counts nowhere any more (its posts, invoices, events,
-  purchases and Profit readings stay; the logged-in character is refused). Each character's bags are saved at
+  and its Legacy perk ranks (1.116), its first held reading and held log, its last mailbox visit, its set and frozen
+  picks and its sniper budget (1.136, FRV-435), so it counts nowhere any more (its posts, invoices, events,
+  purchases and Profit readings, the worth, expected and mailed history of the Profit tab, stay; the logged-in
+  character is refused). Each character's bags are saved at
   logout and a few minutes after bag changes (`bags[char]`); a read at login (before the bags have loaded, read
   afresh) or at logout (the containers may be gone) that finds no item is not saved and keeps the last reading,
   `/fm chars` then adds "(bags read empty at logout 2h ago, not saved)" (1.31, FRV-73: an empty `"t|"` was seen
@@ -4488,9 +4492,22 @@ Picks skip).
 * `items[key].d` deep `r` / browse `b` records, `;` separated. Deep fields:
   `r<t>, min, qty, auctions, qty≤min+5%, qty≤min+20%, median, yours, gapMin, sold, soldAuctions, soldValue,
   ambiguous, reposted, new, newMin, ladder(full depth), sales(full depth), newLadder(full depth), yourMin, othersMin,
-  soldLow`. soldLow (since 1.4) = sold units priced at or below the cheapest previous auction that is still
+  soldLow, scans`. soldLow (since 1.4) = sold units priced at or below the cheapest previous auction that is still
   listed (buyers take the cheapest first, so the rest were most likely cancelled); empty in older records.
-  `r<t>,=,<gap>` = market unchanged since the previous full deep record.
+  `r<t>,=,<gap>[,<scans>]` = market unchanged since the previous full deep record.
+  scans (1.136, FRV-436) = the scans a merged record holds, empty (one) otherwise. The record of a scan that came at
+  most `LIMITS.detailMergeMinutes` (30) after the one before joins the item's newest record (`FM.MergeDetail` from
+  `FM.AppendDetail`, core/Store.lua) when that record is of the scan right before and both together cover at most
+  twice the limit: the newer scan's time and market state, gap, sold, soldAuctions, soldValue, ambiguous, reposted,
+  new and scans summed, the cheaper newMin, both sales lists (at most 40 sales) and new listings ladders (the
+  cheapest 6 price levels), soldLow the units buyers took in each scan with `FM.Buyers`' relist cap applied scan by
+  scan (`FM.BoughtUnits`, never capped again); two unchanged records stay one unchanged record. So an item keeps at
+  most two records an hour however often the AH is scanned (the maintainer's 15-minute scans: 77% of the records
+  differed from the one before, about 0.35 MB of the saved file per scan, FRV-408), and scans further apart than the
+  limit write their records as before. Readers that count records count the scans they hold (`FM.RecordScans`:
+  `FM.FlipSignals`' records, `FM.FairPrice`'s snapshots, `FM.PriceRange3d`'s scans, a daily rollup's n, nMin, nOth
+  and their sums); `FM.Buyers`' intervals count a merged record once. Only the AddOn merges: the feed writes and
+  imports hourly records, which are never within the limit. Records written before 1.136 are not rewritten
 * `items[key].r` daily rollups `D<day>,n,nMin,minMin,sumMin,sumQty,sold,soldVal,amb,gap[,nOth,minOth,sumOth]`
   (older than 72h, kept 60 days); nOth, minOth, sumOth (1.26) = others' cheapest per record (your auctions left out),
   written only on a day where yours made them differ from nMin, minMin, sumMin; without them those count
@@ -4505,7 +4522,19 @@ Picks skip).
   demand is not known (never 0): the price graph shows no bar for it, `tools/fm_analyze.py` (`Market.months`, the
   `item` command's Monthly lines) says "sold not known". No migration: nothing saved before is rewritten
 * `items[key].s` searches `s<t>,kind,full,auctions,ladder,gap,sold,soldVal,reposted,new,othersMin` (the diff's
-  fields empty without a diff; othersMin = the cheapest unit price of others, 1.26 on)
+  fields empty without a diff; othersMin = the cheapest unit price of others, 1.26 on); kept `LIMITS.searchDays` (14)
+* The sweep (1.136, FRV-435, `FM.SweepItems` in core/Store.lua): an item's records are pruned when it gets a new one,
+  so the records of an item no later scan or search touched stayed for good (on the maintainer's file of 2026-12-07,
+  FRV-408: 379 items that left the AH, 341 KB; the searches of 794 items, 1.03 MB; 795 depth flags, their records
+  4.70 MB). Once per session, 20 seconds after login, it applies to every item and depth flag the limits the writes
+  apply: deep and browse records older than `LIMITS.detailHours` folded into the daily rollups as `FM.PruneDetail`
+  does, daily rollups older than `LIMITS.rollupDays` into the monthly ones and monthly ones past
+  `LIMITS.monthlyDays` dropped, search records older than `LIMITS.searchDays` dropped and the last search's auctions
+  `a` of that age with them, a `depth` flag `p` or `s` dropped when the item was neither posted (`R.posts`) nor
+  searched within `LIMITS.searchDays`, is not in `watchlist`, not in the sniper's list, in no character's `owned`
+  list and got no reason this session (`m` stays), and an item entry with nothing left removed. It marks nothing (the
+  limits the writes apply, safe every session), works 200 keys per frame, waits while a scan is read or saved, the
+  feed imports, Auctionator scans or a pass that reads the records runs, and leaves data a newer build saved alone
 * `items[key].a` the auctions of the item's last search, `<t>|<full>|aid:qty:buyout:secondsLeft:owner,...`: buyout
   is all of the row's units. A row of an item search (kind `i`) groups `qty` auctions of one unit each and the AH
   gives the price of one of them (FRV-276, [`docs/forever-api-notes.md`](../../docs/forever-api-notes.md#auction-house));
@@ -4719,7 +4748,8 @@ Picks skip).
   where they came from, one part per origin (1.105, FRV-395): `b` bought on the AH (`t` = the purchase; the purchases
   of the last week apart, older ones and the oldest of more than 6 merged into one bought part), `c` crafted (its
   materials' cost), `v` from a vendor, `l` looted or the like (always at cost 0), `h` held when the pool started with
-  no purchase or craft in the logs (always at cost 0, read as `l` everywhere but the tooltip's label; 1.113, FRV-423:
+  no purchase or craft in the logs (an item a vendor sells without limit starts as `v` at the vendor's price instead;
+  always at cost 0, read as `l` everywhere but the tooltip's label; 1.113, FRV-423:
   only pools that start from then on, older ones keep their start as `l`), `o` from earlier (only pools saved
   before 1.105 hold it: the start, returns from the AH and purchases older than a week were "older" then; nothing new
   enters as `o`); at most a handful of parts, and an item you no longer hold has no entry. One example per origin:

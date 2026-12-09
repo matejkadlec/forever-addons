@@ -598,16 +598,20 @@ function FM.FindCharacter(name)
 end
 
 -- Forgets a character that was deleted, renamed or moved away: its records and readings (the mail on its way to
--- it too), not its logs (posts, invoices, events, purchases, Profit readings). Returns false and why for the
--- logged-in character
+-- it too), not its logs (posts, invoices, events, purchases) and not its Profit history (worth, expected, the mails it
+-- sent to your other characters: mailed), by design. Since 1.136 (FRV-435) also its first held reading, its held log,
+-- its last mailbox visit, its set and frozen picks and its sniper budget. Returns false and why for the logged-in
+-- character
 function FM.ForgetCharacter(key)
     if key == FM.PlayerName() then return false, "that is the character you are logged in with" end
     local r = FM.R()
     local fields = { "chars", "charInfo", "bags", "bank", "gearBank", "bankBagSlots", "windowRecipes", "mailbox",
-        "mailboxFull", "owned", "goldLast", "sent", "pool", "settings", "settingsScope", "legacy", "vendorRep" }
+        "mailboxFull", "owned", "goldLast", "sent", "pool", "settings", "settingsScope", "legacy", "vendorRep",
+        "heldBase", "heldLog", "mailVisit", "setPicks", "frozenPicks" }
     for _, field in ipairs(fields) do
         if type(r[field]) == "table" then r[field][key] = nil end
     end
+    if type(r.snipe) == "table" and type(r.snipe.budget) == "table" then r.snipe.budget[key] = nil end
     -- its auction list counted as your listings
     FM.listingsVersion = (FM.listingsVersion or 0) + 1
     FM.dataVersion = (FM.dataVersion or 0) + 1
