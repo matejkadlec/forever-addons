@@ -1608,6 +1608,21 @@ H.test("wait: the materials 10% over their usual cost: Craft and wait (FRV-346)"
     H.eq(pick ~= nil and pick.kind, "wait", "1.02: Craft and wait, not " .. tostring(out.pickWhy and out.pickWhy["829"]))
 end)
 
+-- FRV-412 (review round 1): with Master Chef the 15% allowance compares the materials per unit at the average yield on
+-- both sides; 20 units are 14 crafts at 1.5, so per planned unit they cost 1.05 x what they make on average
+H.test("wait: Master Chef 5/5, the materials 10% over their usual cost: still Craft and wait, 110% in Why wait", function()
+    local FM, env = Setup({ ["830"] = 30 }, nil, 100000)
+    local craft, view = DipMarket(FM, "830", 1100, 1000) -- 11s now against 10s usually (1.10)
+    craft.craft.profName, craft.craft.yield, craft.craft.chefRank = "Cooking", 1.5, 5
+    local out = { crafts = { craft } }
+    local pick = Compute(FM, env, out, view)["830"]
+    H.eq(pick ~= nil and pick.kind, "wait", "Craft and wait, not " .. tostring(out.pickWhy and out.pickWhy["830"]))
+    H.eq(HasStep(pick, "make 20 (about 14 crafts)"), true, Steps(pick))
+    local materials
+    for _, line in ipairs(pick.reasons) do if line[2] == "Materials" then materials = line[3] end end
+    H.eq(materials ~= nil and materials:find("(110%)", 1, true) ~= nil, true, "Why wait's Materials line: " .. tostring(materials))
+end)
+
 H.test("wait: the materials 11% under their usual cost: Craft and wait, listed at 17s 52c for 8h", function()
     local FM, env = Setup({ ["822"] = 30 }, nil, 100000)
     local craft, view = DipMarket(FM, "822", 1180, 1328) -- 11s 80c against 13s 28c (0.89)

@@ -1907,7 +1907,9 @@ local function EvaluateCraft(c)
         -- craft now only with materials at most 15% over their usual cost (FRV-346: crafting at the dip earned more than
         -- waiting up to there), and only when the upside outweighs the downside three times
         costUsual = CostUsual(row)
-        local cheap = costPerItem <= CHEAP_MATERIALS * costUsual
+        -- both per unit at the average yield (FRV-412): costPerItem counts only the plan's whole units, which a Legacy
+        -- perk's extra results exceed; at a sure yield the two are the same
+        local cheap = plan.value / (plan.runs * yield) <= CHEAP_MATERIALS * costUsual
         local up = waiting.T * (1 - AH_CUT) - costPerItem
         local down = waiting.p * MISS_PRICE * (1 - AH_CUT) - costPerItem
         evu = waiting.P48 * up + (1 - waiting.P48) * down
@@ -2080,7 +2082,7 @@ local function EvaluateCraft(c)
         list[#list + 1] = { "n", "Stops there: " .. (stops[plan.stop] or plan.stop) .. ".", GREY }
     end
     if waiting then
-        WaitLines(list, row, waiting, costPerItem, costUsual,
+        WaitLines(list, row, waiting, plan.value / (plan.runs * yield), costUsual,
             (ListingExpected(items, sellNet - costPerItem, dep, (Share(row, d, items, b.listed, row.sell)))))
     end
     -- what the plan does with each material, for plan.runs crafts (a recipe to level for: what it would do)
