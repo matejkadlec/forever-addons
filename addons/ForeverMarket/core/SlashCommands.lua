@@ -6,6 +6,7 @@ local ipairs = ipairs
 local type = type
 local string_format = string.format
 local string_lower = string.lower
+local string_upper = string.upper
 
 local CMD = FM.SLASH_COMMAND
 local ORANGE = FM.COLOR.ORANGE
@@ -292,8 +293,29 @@ local function HandleSlash(msg)
     end
 end
 
+-- Another AddOn may claim /fm too (FarmMap sets SLASH_FARMMAP1 = "/fm" and keeps it). The chat moves new SlashCmdList
+-- entries into hash_SlashCmdList in ChatFrameUtil.ImportAllListsToHash, in no fixed order, and the token goes to
+-- whichever entry it moved last (Blizzard_ChatFrameBase/Shared/ChatFrameUtil.lua, ImportListToHash). ParseText runs
+-- that import right before it looks the typed command up, so /fm is pointed back at ours after every import: the other
+-- AddOn keeps its own other commands (/farmmap), /forevermarket stays ours (FRV-483)
+local TOKEN = string_upper(CMD)
+local reclaimHooked = false
+
+local function ReclaimToken()
+    local hash = hash_SlashCmdList
+    if type(hash) == "table" and hash[TOKEN] ~= HandleSlash then
+        hash[TOKEN] = HandleSlash
+    end
+end
+
 function FM.RegisterSlashCommands()
     SLASH_FOREVERMARKET1 = CMD
     SLASH_FOREVERMARKET2 = "/forevermarket"
     SlashCmdList["FOREVERMARKET"] = HandleSlash
+    if not reclaimHooked and type(hooksecurefunc) == "function" and type(ChatFrameUtil) == "table"
+        and type(ChatFrameUtil.ImportAllListsToHash) == "function" then
+        reclaimHooked = true
+        hooksecurefunc(ChatFrameUtil, "ImportAllListsToHash", ReclaimToken)
+    end
+    ReclaimToken()
 end
