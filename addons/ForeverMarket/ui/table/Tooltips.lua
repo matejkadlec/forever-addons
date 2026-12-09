@@ -313,8 +313,34 @@ local function FarmTooltip(r)
     if (r.skin or 0) > 0 then
         -- FRV-300: a beast known for its leather counts one unit of it a skin until 5 skins of yours
         local source = r.skinSource == "known skin" and "known for it, one unit a skin" or (r.skinSource or "")
-        Line("Skin", Money(r.skin) .. GREY .. "  " .. (r.skinKey and (Name(r.skinKey) .. ", ") or "") .. source .. "|r")
-        for _, p in ipairs(r.skinParts or {}) do DepthNote(p) end
+        local skinParts = r.skinParts or {}
+        -- a Scarce material (FRV-413) is marked after its name
+        local function Scarce(key) return FM.IsScarce and FM.IsScarce(key) and " (Scarce)" or "" end
+        if #skinParts <= 1 then
+            -- one item: the Skin line names it
+            Line("Skin", Money(r.skin) .. GREY .. "  " .. (r.skinKey and (Name(r.skinKey) .. Scarce(r.skinKey) .. ", ") or "")
+                .. source .. "|r")
+            for _, p in ipairs(skinParts) do DepthNote(p) end
+        else
+            -- several (FRV-413): one line each, units a skin x value = per kill, as the drops above
+            Line("Skin", Money(r.skin) .. GREY .. "  " .. source .. "|r")
+            local skinRest, skinRestN = 0, 0
+            for i, p in ipairs(skinParts) do
+                if i > 10 then
+                    skinRest, skinRestN = skinRest + p.per, skinRestN + 1
+                else
+                    TT:AddLine(string_format("  %s%s%s%s|r  %s%.2f a skin x |r%s%s = |r%s", IconText(p.key), WHITE,
+                        Name(p.key), Scarce(p.key), GREY, p.rate, Money(p.value), GREY, Money(p.per)), 1, 1, 1, true)
+                    DepthNote(p)
+                end
+            end
+            if skinRestN > 0 then
+                TT:AddLine(string_format("  %s%d more items = |r%s", GREY, skinRestN, Money(skinRest)), 1, 1, 1, true)
+            end
+        end
+        -- the Legacy perk Bountiful Harvest (FRV-413): your own skins hold what it found; none on a known skin's guess
+        local harvest = r.skinSource ~= "known skin" and FM.BountifulHarvestText and FM.BountifulHarvestText()
+        if harvest then Note(harvest) end
     end
     Line("Per kill", Money(r.perKill))
     if r.noRate then
