@@ -3635,7 +3635,15 @@ Monday). Only the AH counts: loot, quests, vendors, trainers, repairs and flight
   mailbox (they wait in the mail) and your auctions, at most the lots' units, at what the newest of them cost. Units
   of an item you craft beyond its lots were made in a craft nobody recorded: what the material units missing from
   your bags cost counts for them, until the sale's mail takes those materials out of their lots. Plus the deposits of
-  your running auctions and the money of sold ones still on its way. So buying, crafting and posting move gold into
+  your running auctions and the money of sold ones still on its way.
+  * Every auction has its post (1.132, FRV-471): an item post of 5 cloaks is 5 auctions, and each of them that runs
+    holds its fifth of the post's deposit (until 1.132 only the first auction of a post found it: the readings were
+    4g to 7g short of the deposits you had out). A sold one brings its share back with its money.
+  * No running auction is dropped (1.132, FRV-470): one whose time left the client did not tell runs for its post's
+    duration (until 1.132 it ended at once, and went from the readings with the next look into the mailbox), and a
+    post your list of auctions does not show yet runs while that list was asked for before the post (or after it by
+    less than 2 minutes); a list asked for later ends what it lacks. On 2026-12-07 and 2026-12-09 readings missed
+    64g and 150g of running auctions this way. So buying, crafting and posting move gold into
   items and deposits and don't move the line; a sale moves it by its money after the cut less what its units cost,
   a lost deposit by itself, and a bought unit that leaves without a sale (used, vendored, destroyed, mailed away) by
   what it cost. An item you didn't buy on the AH (farmed, looted) counts when it sells there, all of its money.
@@ -3651,9 +3659,13 @@ Monday). Only the AH counts: loot, quests, vendors, trainers, repairs and flight
   food, the materials of a craft whose product never sold on the AH). The step from the logs onto that reading
   counts nothing.
 * **The guard** (1.38): what you hold only rises by what you bought, by the deposits you paid and by the money of
-  sold auctions on its way, or back to where it was: a fall from one reading to the next without a sale's mail in
-  it is a reading that missed units (a bank not read, a list of your auctions still loading) or units that left,
-  and the next reading may rise back by it, which heals the fall. A reading that rises by more than that since the
+  sold auctions on its way, or back to where it was: the part of a fall from one reading to the next that neither
+  the units that left your lots nor the money of the sales whose mail was read in it explain is a reading that
+  missed units (a bank not read, a list of your auctions still loading), and the next reading may rise back by it,
+  which heals the fall (1.132, FRV-468: until then a sale's mail read in the fall made it heal nothing, so on
+  2026-12-09 a reading that missed 146g of running auctions left every reading after it out, and 12 hours later
+  the low level became the baseline). Once, 1.132 judged the readings saved with the marks `x` and `r` again by this
+  rule (`heldRepair`): a reading it counts loses its mark; none gets one. A reading that rises by more than that since the
   last reading that counts (plus 1g or 5% of what you held) is a mistake of that reading, never a gain: it is saved
   with the mark `x` and left out of the dots, the reading of right now gets no step, and the chat says so once per
   session. Left out for 12 hours, the level is taken as it is: the next reading is marked `r`, a new baseline whose
@@ -3664,7 +3676,9 @@ Monday). Only the AH counts: loot, quests, vendors, trainers, repairs and flight
 * **`/fm held`** (1.38): what "Held from the AH" is made of right now: the deposits, the sold auctions' money on its
   way, and the largest items with their units, what one cost, the value and where they are (bags, bank, mail,
   auctions, other characters; "from a craft nobody recorded" where the cost is the recipe's materials). Then the
-  last 8 readings (`heldLog[char]`) with their total, deposits, sold money and largest items.
+  last 8 readings (`heldLog[char]`) with their total, deposits, sold money and largest items, and (1.132, FRV-470)
+  the list of your auctions they were made from: its time, whether it came complete, how many auctions ran, how
+  many of them without their time left, and how long before it was read it was asked for.
 * Every won auction is a purchase (1.31, FRV-75): a mail of a won auction is left out only when it is the mail of a
   commodity purchase of the purchase log (same item and quantity, within 12 hours), or one of the mails of such a
   purchase that came as several (1.40.6, FRV-113): a mail holds at most 16 stacks, so 407 Light Leather arrive as
@@ -4367,7 +4381,7 @@ newer version of Forever Marketplace. Update the AddOn; until then nothing is re
 it reads are still filled in, and a bucket it makes itself (a new realm or faction, `/fm wipe confirm`: no
 `keyVersion` yet) gets its marks as any new bucket does, so the newer build does not repair it again. Every one-time
 repair marks a bucket it has done with its number (`keyVersion`, `mailRepair`, `buysRepair`, `craftsRepair`,
-`poolRepair`, `variantsRepair`, `itemSearchRepair`, `batchesFill`, `farm.skinRepair`) and leaves a bucket at that number or above
+`poolRepair`, `variantsRepair`, `itemSearchRepair`, `batchesFill`, `farm.skinRepair`, `heldRepair`) and leaves a bucket at that number or above
 alone; until 1.118 only exactly its own number, so an older build repaired data a newer one had repaired (the repairs
 are not safe twice: on the maintainer's file the invoice log lost 10 lines and the item searches' rows were
 multiplied again) and wrote its lower number. A mark that is not a number counts as not done.
@@ -4487,6 +4501,8 @@ Picks skip).
   one-time fill or one recorded over a day after t). A post cancelled within 2 hours of its post is left out. An
   item's line is dropped 60 days after its newest batch. The one-time fill from the logs marks the bucket
   `batchesFill` = 1
+* `heldRepair` (1.132, FRV-468) = 1: the one-time repair of the readings' marks (`worth`, `heldLog`) by the guard's
+  rule of 1.132 has run
 * `plans` (1.40, FRV-103) `t,char,key,kind,batch,invest,expected,conf,rank,x`: the picks of every plan (Picks, the
   order and the plan to be measured later against what sold, FRV-125), one line each: t = when it was planned, kind
   `craft` (Craft and sell) / `wait` (Craft and wait) / `stock` / `swait` (Stock, wait) / `learn` / `vendor` / `flip`,
@@ -4570,12 +4586,14 @@ Picks skip).
   nameless one logged first, the second goes and the first gets its name; lines sent in the same minute pair first,
   then lines a minute apart; `mailSeen` is made again from the mended log. A bucket that 1.38.0 to 1.38.2 mended
   keeps its log and only gets its `mailSeen` made again
-* `owned[char]` = `{ t, list = "aid:key:qty:buyout:status:secondsLeft,...", v = 2, full, bonus }`: status `s` = sold, its
+* `owned[char]` = `{ t, list = "aid:key:qty:buyout:status:secondsLeft,...", v = 2, full, bonus, q }`: status `s` = sold, its
   mail not sent yet (a stack sold in parts: a sold row per part, all with the auction's ID, next to its running
   rest); `v = 2` (1.38): a sold row's buyout per unit, like a running row's (lists without `v` hold the sale's total
   there); `full` (1.38.5): what `C_AuctionHouse.HasFullOwnedAuctionResults()` said of the list, 1 complete, 0 taken
   as it was after 5 s of no, missing when the client cannot tell; `bonus` (1.88.1, FRV-51) = `aid=bonusKey,...`: the
-  "of the ..." of each running auction whose link was loaded (its sorted bonus IDs, "" for none)
+  "of the ..." of each running auction whose link was loaded (its sorted bonus IDs, "" for none); `q` (1.132,
+  FRV-470) = when the last query of the list went out before it was read (0: none this session, missing before
+  1.132); secondsLeft 0 = the client did not tell
 * `mailTakes` (1.39.1, FRV-108) `{ since, calls, ah, logged, gone }`: what the reads at the take-out calls saw since
   the first one, for checking in game that a call still finds its mail listed: the calls with the mailbox open, those
   on an AH mail, the AH mails first logged by the read at their own call, and the calls whose mail had already left the
@@ -4631,9 +4649,11 @@ Picks skip).
   with what the client has loaded. One short text per item a deposit was ever asked for
 * `heldBase[char]` and `heldBase["*"]` (1.38) `t|key=units;...`: the units of the first reading at cost, of the
   character and of all of them (sold auctions' units with them), `heldRule` the rule they and `heldLog` were made by; `heldLog[char]` (1.38) the last 8 readings' parts
-  for `/fm held`: `t|mark|scope|total|deposits|sold|key:units:value:places:made;...` (places = a letter and the units
+  for `/fm held`: `t|mark|scope|total|deposits|sold|key:units:value:places:made;...[|list]` (places = a letter and the units
   per place, joined by `.`: `b` bags, `k` bank, `m` mail, `a` auctions, `o` other characters; `b9.k4t` = 9 in the
-  bags, 173 in the bank)
+  bags, 173 in the bank; `list` (1.132, FRV-470) = `t:full:asked:rows:zero` of the list of your auctions read for it:
+  its minute, `full` as saved, the seconds between its query and its read (`n` no query this session, empty before
+  1.132), the running auctions and how many of them had no time left)
 * `sent[char]` lines `t|id:count,...`: the items of the mails your other characters sent to `char`, until its
   mailbox shows all its mail (1.24)
 * `pool[char]` (1.62, FRV-88, trade/Pool.lua) what the units a character holds cost it, the item tooltip's cost

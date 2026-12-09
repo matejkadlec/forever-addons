@@ -50,7 +50,12 @@ local _, FM = ...
 --            price; of that list only the rows whose seconds left reach past the gap between the two, FRV-118) is one
 --            osold line marked "s"; the running row's fall beyond the units of those rows is an opart. bonus (1.88.1,
 --            FRV-51) = "aid=bonusKey,..." the "of the ..." of each auction whose link was loaded (FM.GearBonusKey of
---            FM.GearVariant, "" for none): the Auctions tab tells a gear variant's Undercut by it
+--            FM.GearVariant, "" for none): the Auctions tab tells a gear variant's Undercut by it. q (1.132, FRV-470)
+--            = when the last request for the list went out before this read (C_AuctionHouse.QueryOwnedAuctions, by
+--            ForeverMarket or Blizzard's Auctions tab; seconds, 0 when none went out this session): the list holds
+--            what you posted before then, so a post made later that it lacks has not ended (scan/Worth.lua). A list
+--            without q (before 1.132) counts as asked for when it was read. secondsLeft 0 = the client gave none
+--            (timeLeftSeconds is nilable): FM.OwnedRowEnds says how long such a row runs
 -- R.mailVisit[char] (1.88.1, FRV-51) = when the character last opened a mailbox: AH mail that came before is taken
 
 local Enc, Dec = FM.Enc, FM.Dec
@@ -516,7 +521,11 @@ local function SnapshotOwned(full)
         end
     end
     cancelled = {}
-    r.owned[char] = { t = now, list = table_concat(entries, ","), v = 2, full = full, bonus = table_concat(bonus, ",") }
+    -- when the list was last asked for (FRV-470): a read that follows no new query (a sale's notification, a cancel)
+    -- keeps the time of the query before it, so a post made since is not taken for ended
+    local asked = FM.AHTrafficSentAt and FM.AHTrafficSentAt("owned") or 0
+    r.owned[char] = { t = now, list = table_concat(entries, ","), v = 2, full = full, bonus = table_concat(bonus, ","),
+        q = math.min(asked, now) }
     FM.listingsVersion = (FM.listingsVersion or 0) + 1 -- your listings changed (an input of the picks)
     if FM.AuctionsChanged then FM.AuctionsChanged() end -- and the Auctions tab shows the read (FRV-136)
 end
@@ -697,11 +706,46 @@ FM.On("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", function(notification, text, 
     end
 end)
 
--- When an auction of a list read at listT ends. The client may hand an owned auction out without its seconds
--- left (timeLeftSeconds is nilable, stored as 0): then it counts as running for the longest listing, 24h
+-- Hours of Blizzard's duration menu (index 1 to 3) on Forever, seen in game
+local DURATION_HOURS = { ["1"] = 2, ["2"] = 8, ["3"] = 24 }
 local LONGEST_LISTING = 86400
-local function EndsAt(listT, entry)
-    return listT + (entry.left > 0 and entry.left or LONGEST_LISTING)
+
+-- When an auction of a list read at listT ends (FRV-470: the one rule of scan/Ledger.lua and scan/Worth.lua): at its
+-- seconds left. The client may hand an owned auction out without them (timeLeftSeconds is nilable, stored as 0): then
+-- it runs for its post's duration from its post's time (postT, hours), or for the longest listing, 24h from the list,
+-- when no post tells (or its post's time was over before the list, which still had it); never 0
+function FM.OwnedRowEnds(listT, left, postT, hours)
+    if type(left) == "number" and left > 0 then return listT + left end
+    local ends = postT and postT + (hours or 24) * 3600
+    if ends and ends > listT then return ends end
+    return listT + LONGEST_LISTING
+end
+
+-- A lookup of the posts of the last 2 days by character and the auction ID their line holds ("char:aid" -> { t,
+-- hours }), read from the log at its first use
+local function PostsLookup(r, now)
+    local byAid
+    return function()
+        if byAid then return byAid end
+        byAid = {}
+        for i = #r.posts, 1, -1 do
+            local f = FM.Split(r.posts[i], ",")
+            local t = FM.Unstamp(f[1])
+            if not t or now - t > 2 * 86400 then break end
+            if f[2] and f[8] and f[8] ~= "" and not byAid[f[2] .. ":" .. f[8]] then
+                byAid[f[2] .. ":" .. f[8]] = { t = t, hours = DURATION_HOURS[f[6]] or 24 }
+            end
+        end
+        return byAid
+    end
+end
+
+-- When an auction of a character's list read at listT ends (FM.OwnedRowEnds); its post is looked up only for a row
+-- without its seconds left
+local function EndsAt(listT, entry, char, lookup)
+    if entry.left > 0 then return listT + entry.left end
+    local post = lookup()[char .. ":" .. entry.aid]
+    return FM.OwnedRowEnds(listT, 0, post and post.t, post and post.hours)
 end
 
 -- Your auctions that should be on the AH right now, by item: the last list of your auctions of each of
@@ -721,6 +765,7 @@ function FM.BuildOwnPool()
         list[#list + 1] = { units = units, left = qty }
     end
     local since, inList = {}, {}
+    local lookup = PostsLookup(r, now)
     for char, snap in pairs(r.owned) do
         if type(snap) == "table" and snap.t then
             since[char] = snap.t
@@ -730,7 +775,7 @@ function FM.BuildOwnPool()
                 aids[aid] = true
                 local qty = Dec(e.qty) or 1
                 local buyout = Dec(e.buyout) or 0
-                if e.status ~= "s" and buyout > 0 and EndsAt(snap.t, e) > now then
+                if e.status ~= "s" and buyout > 0 and EndsAt(snap.t, e, char, lookup) > now then
                     -- buyout is the unit price for commodities and the auction's total for items
                     add(e.key, { buyout, math_floor(buyout / qty + 0.5) }, qty)
                 end
@@ -752,9 +797,6 @@ function FM.BuildOwnPool()
     end
     return pool
 end
-
--- Hours of Blizzard's duration menu (index 1 to 3) on Forever, seen in game
-local DURATION_HOURS = { ["1"] = 2, ["2"] = 8, ["3"] = 24 }
 
 -- Units you have listed right now, per item, all your characters: each character's last list of its auctions
 -- (active ones that have not run out since) plus what it posted after that list and can still be running.
@@ -805,6 +847,7 @@ function FM.OwnListings(cutT)
         if f[3] and commodity[f[3]] == nil and (f[7] == "c" or f[7] == "i") then commodity[f[3]] = f[7] == "c" end
     end
     local since, inList = {}, {}
+    local lookup = PostsLookup(r, now)
     for char, snap in pairs(r.owned) do
         if type(snap) == "table" and snap.t then
             since[char] = snap.t
@@ -814,7 +857,7 @@ function FM.OwnListings(cutT)
             inList[char] = aids
             for aid, e in pairs(ParseOwned(snap.list)) do
                 aids[aid] = true
-                if e.status ~= "s" and EndsAt(snap.t, e) > now then
+                if e.status ~= "s" and EndsAt(snap.t, e, char, lookup) > now then
                     local qty = Dec(e.qty) or 1
                     local buyout = Dec(e.buyout) or 0
                     -- buyout is the unit price for commodities and the auction's total for items
