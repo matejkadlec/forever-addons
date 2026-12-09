@@ -119,7 +119,7 @@ GUIDE.clicks = {
     { id = "hidden.show", section = "market", where = "\"N hidden\" in Picks' footer", keys = "Click",
         hint = "show them all again", text = "Shows the flip picks you hid again." },
     { id = "pick.amount", section = "market", where = "A pick's Amount on Picks", keys = "Click, type, Enter",
-        text = "Your own amount for the pick: the plan is made again around it. Empty and Enter: the plan's number; Esc: the old one." },
+        text = "Your own amount for the pick: the plan is made again around it. A Cooking recipe with Master Chef: what its crafts make for sure, the extra on top. Empty and Enter: the plan's number; Esc: the old one." },
     { id = "chart.dot", section = "market", where = "Profit and the price history", keys = "Hover a dot",
         text = "Shows the period's numbers; on Profit, Shift held lists every entry." },
     { id = "sell.post", section = "market", where = "Sell's post bar", keys = "Post",

@@ -262,8 +262,10 @@ end
 
 -- Units of an item the logged-in character crafted in batches started at or after `since` (time()): what a Picks plan
 -- made at that time has crafted of its target since (FRV-104). The open batch's line is written again on every bag
--- update, so a craft counts as soon as its units are in your bags
-function FM.CraftedSince(key, since)
+-- update, so a craft counts as soon as its units are in your bags. sure: count each craft as that many units instead
+-- (FRV-477: a recipe that makes more on average, Master Chef, plans its crafts at the sure yield, and the extra units
+-- they made never cut the crafts still to do)
+function FM.CraftedSince(key, since, sure)
     if type(key) ~= "string" or type(since) ~= "number" then return 0 end
     local r = FM.R()
     local crafts = r and type(r.crafts) == "table" and r.crafts or nil
@@ -272,10 +274,12 @@ function FM.CraftedSince(key, since)
     local n = 0
     -- newest last: a batch's line is added at its first craft, so the walk ends at the first batch before `since`
     for i = #crafts, 1, -1 do
-        local t, k, units, who = crafts[i]:match("^(%d+),([^,]+),(%d+),%d+,([^,]*),")
+        local t, k, units, runs, who = crafts[i]:match("^(%d+),([^,]+),(%d+),(%d+),([^,]*),")
         t = tonumber(t)
         if t and t < since then break end
-        if t and k == key and who == char then n = n + (tonumber(units) or 0) end
+        if t and k == key and who == char then
+            n = n + (sure and (tonumber(runs) or 0) * sure or (tonumber(units) or 0))
+        end
     end
     return n
 end

@@ -226,6 +226,14 @@ H.test("row tooltips: on Picks the plan column says what the plan does, the reas
     FM.TipMaterials(tt, row, pick)
     H.eq(Plans(FM, tt)[4], "your 9, from the mailbox 4, from Bankalt and Miner 25 (of your 158, pick #2 uses 120), buy 3 up to "
         .. M(520), "yours, your mail, then your other characters")
+    -- a vendor's price your Legacy perk Bartering lowered names the discount (FRV-477)
+    pick.mats["912"].barterPct = 10
+    pick.mats["913"] = { ah = 5, top = 520, vendor = 2, vendorUnit = 600, barterPct = 5 }
+    tt = Recorder()
+    FM.TipMaterials(tt, row, pick)
+    plans = Plans(FM, tt)
+    H.eq(plans[3], "buy 6 at " .. M(45) .. " (-10%)", "a vendor's with Bartering 2/2")
+    H.eq(plans[4], "buy 5 up to " .. M(520) .. ", buy 2 at " .. M(600) .. " from a vendor (-5%)", "and with the AH's")
 end)
 
 H.test("row tooltips: a long plan cell goes on at the plan column, every line within the limit, nothing left out", function()

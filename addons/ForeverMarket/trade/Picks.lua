@@ -1031,7 +1031,8 @@ local function Take(key, n, part, trial, depth)
     if n <= 0 then return value, capital end
     local craft = depth < 1 and (part.src == "craft" and part or part.craftAlt)
     if craft and craft.parts then
-        local makes = craft.makes or 1
+        -- the units a run makes for sure (FRV-477: a Cooking intermediate with Master Chef buys for its sure yield)
+        local makes = craft.sure or craft.makes or 1
         while n > 0 do
             local units = math_min(n, makes)
             -- one run crafted, against buying the units still needed, per unit: a run's spare units stay as made for
@@ -1083,15 +1084,16 @@ end
 -- Craft one by one until the margin, the gold or the batch run out; sellAt = the price the units list at (row.sell,
 -- or a wait's target price); anyMargin: an amount you set (FRV-188), which your minimum profit no longer cuts.
 -- A craft that makes more on average than for sure (a Legacy perk's extra results, FRV-412, FM.CraftYieldAverage):
--- unitsCap is the plan's units, its crafts ceil(units / average), each run's profit at the average, and the units it
--- makes stay a whole number (the units, or what fewer runs make on average, rounded down)
+-- unitsCap counts the units its crafts make for sure, so the crafts and their materials are the ones of a sure yield
+-- (FRV-477: an amount of 200 at 1 a craft buys the materials of 200 crafts); each run's profit is at the average, and
+-- plan.bonus is the whole units the extra results add on average (0 for a sure yield)
 local function PlanCraft(row, cap, unitsCap, sellAt, anyMargin)
-    local makes = FM.CraftYield(row.craft)
-    local avg = FM.CraftYieldAverage(row.craft)
+    local makes = FM.CraftYield(row.craft) -- on average
+    local sure = row.craft.makes or 1
     local sellNet = (sellAt or row.sell) * (1 - AH_CUT)
     local trial = NewTrial()
     local plan = { runs = 0, value = 0, capital = 0, profit = 0, trial = trial }
-    local maxRuns = avg and FM.CraftRunsFor(row.craft, unitsCap) or math_floor(unitsCap / makes)
+    local maxRuns = math_floor(unitsCap / sure + 1e-9)
     while plan.runs < maxRuns do
         local run = NewTrial(trial)
         local value, capital, ok = 0, 0, true
@@ -1125,8 +1127,8 @@ local function PlanCraft(row, cap, unitsCap, sellAt, anyMargin)
         plan.capital = plan.capital + capital
         plan.profit = plan.profit + runProfit
     end
-    plan.items = plan.runs * makes
-    if avg then plan.items = math_min(unitsCap, math_floor(plan.items + 1e-9)) end
+    plan.items = plan.runs * sure
+    plan.bonus = math_max(0, math_floor(plan.runs * (makes - sure) + 1e-9))
     return plan
 end
 
@@ -1299,9 +1301,10 @@ end
 -- charNames = theirs, "Bankalt and Miner" (FRV-11), own = all you hold, taken = { { rank, n } } the earlier picks of the
 -- plan that use your units (FRV-98), ah = units bought on the AH, top = the dearest AH price (your max price for a pick
 -- you added, FRV-381), short = the units of ah not on the AH at or under your max price now,
--- vendor = units bought at a vendor, vendorUnit, craft = units crafted, craftWhy = { at, vs } (FRV-69), and for a row
--- material it buys: buyWhy = { at, vs, secs } or { missing = key }, noCraft (trade/Calc.lua, FRV-78) }. crafter: another
--- character's recipe (FRV-12): its own units first, as its steps take them, named from your side (FRV-354)
+-- vendor = units bought at a vendor, vendorUnit, barterPct = your Bartering's discount on it (FRV-477), craft = units
+-- crafted, craftWhy = { at, vs } (FRV-69), and for a row material it buys: buyWhy = { at, vs, secs } or { missing = key },
+-- noCraft (trade/Calc.lua, FRV-78) }. crafter: another character's recipe (FRV-12): its own units first, as its steps
+-- take them, named from your side (FRV-354)
 local function MaterialPlan(row, trial, crafter)
     local plan = {}
     local function describe(key)
@@ -1327,7 +1330,11 @@ local function MaterialPlan(row, trial, crafter)
         e.own = StockOf(key)
         if (trial.used[key] or 0) > 0 then e.ah, e.top = trial.used[key], trial.top[key] end
         if (trial.short[key] or 0) > 0 then e.short = trial.short[key] end
-        if (trial.vendor[key] or 0) > 0 then e.vendor, e.vendorUnit = trial.vendor[key], FM.VendorUnit(key, false) end
+        if (trial.vendor[key] or 0) > 0 then
+            -- barterPct: your Bartering's discount on the vendor's price, in percent (FRV-477)
+            local unit, offer = FM.VendorUnit(key, false)
+            e.vendor, e.vendorUnit, e.barterPct = trial.vendor[key], unit, FM.BarterPct and FM.BarterPct(offer) or nil
+        end
         if (trial.crafted[key] or 0) > 0 then e.craft, e.craftWhy = trial.crafted[key], trial.craftWhy[key] or nil end
         return e
     end
@@ -1442,12 +1449,14 @@ function FM.ShoppingList(kind, row)
     return list
 end
 
--- One purchase as a step: "buy 144 Heavy Leather up to 2s 75c", "buy 20 Salt at Drac Roughcut (5c each)"
+-- One purchase as a step: "buy 144 Heavy Leather up to 2s 75c", "buy 20 Salt at Drac Roughcut (5c each)", a vendor's
+-- price with your Bartering "(5c each, -5%)" (FRV-477)
 local function BuyText(e)
     local text = string_format("buy %s %s", Count(e.ah + e.vendor), Name(e.key))
     if e.vendor <= 0 then return text .. " up to " .. M(e.top) end
     local unit, offer = FM.VendorUnit(e.key, false)
-    local atVendor = string_format("at %s (%s each)", ShortWhere(offer and offer.where), M(unit or 0))
+    local atVendor = string_format("at %s (%s each%s)", ShortWhere(offer and offer.where), M(unit or 0),
+        FM.BarterSuffix and FM.BarterSuffix(offer) or "")
     if e.ah > 0 then
         return text .. string_format(": %s up to %s, %s %s", Count(e.ah), M(e.top), Count(e.vendor), atVendor)
     end
@@ -1464,10 +1473,12 @@ local function BuyStep(trial, tools)
     return BuyText(buys[1]) .. (more > 0 and string_format(" (+%d more)", more) or "")
 end
 
--- Learning a recipe as a step: at a trainer or vendor, or its pattern bought on the AH
+-- Learning a recipe as a step: at a trainer or vendor, or its pattern bought on the AH; a vendor's price with your
+-- Bartering names the discount (FRV-477: "learn at Drac Roughcut (90s, -10%)")
 local function LearnStep(c)
     if c.ah then return string_format("buy the recipe on the AH (%s), learn it", M(c.learnCost)) end
-    return string_format("learn at %s (%s)", ShortWhere(c.where), M(c.learnCost))
+    return string_format("learn at %s (%s%s)", ShortWhere(c.where), M(c.learnCost),
+        FM.BarterSuffix and FM.BarterSuffix(c) or "")
 end
 
 -- Why a candidate got no gold in its first reading: one pick's share of the plan does not pay for one unit of it
@@ -1802,8 +1813,9 @@ end
 local function EvaluateCraft(c)
     local row = c.row
     local makes = row.craft.makes or 1 -- for sure: the room and the batch must hold one craft
-    -- a Legacy perk's extra results (FRV-412, Master Chef): values per unit at the average, the crafts of the plan's
-    -- units ceil(units / average), "about N crafts"
+    -- a Legacy perk's extra results (FRV-412, Master Chef): values per unit at the average; the plan's units (the batch,
+    -- your amount, a carried target), its crafts and their materials at the sure yield, the extra units on top of them,
+    -- listed and counted in Expected (FRV-477: "make 200 (+20%)")
     local yield, avg = FM.CraftYield(row.craft), FM.CraftYieldAverage(row.craft)
     local d = Demand(row.key)
     -- an amount you set for this pick in the table (FRV-154, FRV-188: P.want, what it still makes of your number): it
@@ -1845,9 +1857,11 @@ local function EvaluateCraft(c)
     -- a carried pick: the units crafted for it that you still hold go to the AH with it, and of the rest what you held
     -- when its plan was made (heldOwn)
     local crafted, craftedHeld = 0, 0
+    local bonus = 0 -- the extra units of a craft that makes more on average (FRV-477), from its plan below
     if carry then
+        -- (done: the progress, at the sure yield for one that makes more on average; units: what its crafts made, FRV-477)
         crafted = carry.done
-        craftedHeld = math_min(crafted, heldAll)
+        craftedHeld = math_min(carry.units or crafted, heldAll)
         held = math_min(heldAll - craftedHeld, carry.held) + craftedHeld
     end
     -- its target and progress (FRV-104): a new pick's target is what it makes now, from now on; a carried one keeps its
@@ -1859,8 +1873,12 @@ local function EvaluateCraft(c)
         else
             pick.target, pick.since, pick.base = made, P.asOf or P.now, 0
         end
-        pick.made, pick.makes, pick.heldOwn, pick.craftedHeld = made, yield, held - craftedHeld, craftedHeld
-        pick.makesAvg = avg or nil -- its crafts are averages: "about N crafts" (FRV-412)
+        pick.made, pick.makes, pick.heldOwn, pick.craftedHeld = made, makes, held - craftedHeld, craftedHeld
+        -- more on average (FRV-412, FRV-477): its target and progress at the sure yield (sure: what a craft counts,
+        -- FM.PickProgress), the average for "+20%" (yield) and the extra units its plan expects
+        pick.makesAvg = avg or nil
+        pick.sure, pick.yield = avg and makes or nil, avg and yield or nil
+        pick.bonus = avg and made > 0 and bonus > 0 and bonus or nil
         pick.planAt = P.asOf or P.now -- its plan: its purchases are counted from here (FM.PickBuyStep)
         return pick
     end
@@ -1905,13 +1923,6 @@ local function EvaluateCraft(c)
     if carry then runsMax = math_ceil(math_max(0, carry.target - crafted) / makes) end
     if want then runsMax = math_ceil(want / makes) end
     local unitsMax = runsMax * makes
-    if avg then
-        -- an average yield (FRV-412): the plan's units stay whole, its crafts are what they take on average
-        unitsMax = math_max(0, batch - held)
-        if carry then unitsMax = math_max(0, carry.target - crafted) end
-        if want then unitsMax = want end
-        runsMax = FM.CraftRunsFor(row.craft, unitsMax)
-    end
     if runsMax < 1 then return OnlyHeld(BatchShort(b, room, makes)) end
     if cap <= 0 then return OnlyHeld(NoGold()) end
     local plan = PlanCraft(row, cap, unitsMax, waiting and waiting.T or nil, want ~= nil)
@@ -1923,8 +1934,11 @@ local function EvaluateCraft(c)
             or "no craft earns its margin with the materials on the AH now")
     end
     local made = plan.items
-    local items = made + held
-    local costPerItem = plan.value / made
+    -- the whole units a Legacy perk's extra results add on average (FRV-477): listed with the others, in Expected and
+    -- the cost per item, never in the crafts or the materials
+    bonus = plan.bonus
+    local items = made + bonus + held
+    local costPerItem = plan.value / (made + bonus)
     -- the units you hold at what they cost you (FRV-134): what you paid where the logs tell, else as a new one; they
     -- earn heldGain more (less) per sale than new ones
     local heldUnit, heldKnown = HeldUnit(row.key, held, costPerItem)
@@ -1939,8 +1953,8 @@ local function EvaluateCraft(c)
         -- craft now only with materials at most 15% over their usual cost (FRV-346: crafting at the dip earned more than
         -- waiting up to there), and only when the upside outweighs the downside three times
         costUsual = CostUsual(row)
-        -- both per unit at the average yield (FRV-412): costPerItem counts only the plan's whole units, which a Legacy
-        -- perk's extra results exceed; at a sure yield the two are the same
+        -- both per unit at the average yield (FRV-412): costPerItem counts the extra results' whole units only (FRV-477),
+        -- which the average exceeds; at a sure yield the two are the same
         local cheap = plan.value / (plan.runs * yield) <= CHEAP_MATERIALS * costUsual
         local up = waiting.T * (1 - AH_CUT) - costPerItem
         local down = waiting.p * MISS_PRICE * (1 - AH_CUT) - costPerItem
@@ -1968,7 +1982,7 @@ local function EvaluateCraft(c)
     if c.kind == "learn" then
         -- the recipe pays only through what you make: back within 3 days of their sales (a recipe you added to Picks with
         -- your number, FRV-381: your choice, as the minimum profit)
-        if not want and (m <= 0 or learnCost / m > LEARN_DAYS * made) then
+        if not want and (m <= 0 or learnCost / m > LEARN_DAYS * (made + bonus)) then
             return nil, "the recipe would not pay back within 3 days of sales"
         end
         score = (LEARN_DAYS * expected * conf - learnCost) / LEARN_DAYS
@@ -1981,7 +1995,7 @@ local function EvaluateCraft(c)
         if c.blueprintNone then return string_format("needs %s: none on the AH now, and %s", FM.StationName(bp.name), text) end
         return string_format("the %s: %s", bp.name, text)
     end
-    if bp and not want and (m <= 0 or bp.price / m > LEARN_DAYS * made) then return nil, BlueprintOff() end
+    if bp and not want and (m <= 0 or bp.price / m > LEARN_DAYS * (made + bonus)) then return nil, BlueprintOff() end
     -- the crafting station it buys pays out of its profit (FRV-407): the price, or its group's share of it. Alone it
     -- must earn your minimum after the whole price; in a group (P.stationGroup) after none of it, the group as a whole
     -- after the price once (Groups in FM.ComputePicks)
@@ -2024,9 +2038,11 @@ local function EvaluateCraft(c)
     -- materials (2g 10s) and craft a Sewing Machine"; a later pick that needs it rides on it (Commit: P.stationBuyer)
     if bp then
         local l = bp.learn
-        steps[#steps + 1] = string_format("%s (%s), learn it, buy its materials (%s) and craft %s", l.ah
+        -- (at a vendor with your Bartering: "(43g, -5%)", FRV-477)
+        steps[#steps + 1] = string_format("%s (%s%s), learn it, buy its materials (%s) and craft %s", l.ah
             and string_format("buy %s on the AH", Name(l.pattern)) or string_format("buy Blueprint: %s at %s", bp.name,
-            ShortWhere(l.where)), M(bp.price), M(bp.mats), FM.StationName(bp.name))
+            ShortWhere(l.where)), M(bp.price), not l.ah and FM.BarterSuffix and FM.BarterSuffix(l) or "", M(bp.mats),
+            FM.StationName(bp.name))
         pick.stationsMade = { bp.name }
     end
     local use = c.kind ~= "level" and UseStep(plan.trial, nil, nil, pick.char) or nil
@@ -2045,7 +2061,8 @@ local function EvaluateCraft(c)
     -- the buy step follows your AH purchases since this plan (FRV-104, review round 1: FM.PickBuyStep; Evaluate keeps
     -- the plan's purchases for it)
     if c.kind ~= "level" and #steps > beforeBuy then pick.buyStep, pick.toolsToBuy = #steps, toolsToBuy end
-    steps[#steps + 1] = string_format("make %s", Count(made)) .. (avg and string_format(" (about %d crafts)", plan.runs) or "")
+    -- more on average (FRV-477): "make 200 (+20%)", "make 50 (10 crafts, +20%)"
+    steps[#steps + 1] = string_format("make %s", Count(made)) .. FM.MakeExtraText(makes, avg and yield, plan.runs)
     -- the make step follows your crafts (FRV-104: "make 31 more", "made 51"), a recipe to level for has none
     if c.kind ~= "level" then pick.makeStep = #steps end
     if waiting then steps[#steps + 1] = WaitStep(waiting) end
@@ -2085,8 +2102,8 @@ local function EvaluateCraft(c)
         or c.none and string_format("With %s, one listing could look like", FM.StationName(c.none.name))
         or "With the skill to place the station, one listing could look like") or "One listing" }
     if c.kind == "level" then
-        list[#list + 1] = { "l", "Make", Count(made) .. ((avg or makes > 1) and string_format(" (%s%d crafts)",
-            avg and "about " or "", plan.runs) or "") }
+        list[#list + 1] = { "l", "Make", Count(made) .. (avg and FM.MakeExtraText(makes, yield, plan.runs)
+            or makes > 1 and string_format(" (%d crafts)", plan.runs) or "") }
     else
         list[#list + 1] = { "p", "Make" } -- "20 / 51": crafted since the plan / its target (FM.PickMakeText, FRV-104)
     end
@@ -2241,7 +2258,9 @@ local function EvaluateVendor(c)
         pick.amountNote = "the vendor has no more"
         pick.amountWhy = string_format("Only %s can be bought now: the vendor sells %s at a time", Count(n), Count(row.offer.limited or n))
     end
-    pick.steps = { string_format("buy %s at %s (%s each)", Count(n), ShortWhere(where), M(unit)) }
+    -- (with your Bartering: "(5c each, -5%)", FRV-477)
+    pick.steps = { string_format("buy %s at %s (%s each%s)", Count(n), ShortWhere(where), M(unit),
+        FM.BarterSuffix and FM.BarterSuffix(row.offer) or "") }
     local list = {
         { "h", "One listing" },
         { "l", "Buy", string_format("%s at %s each", Count(n), M(unit)) },
@@ -2912,7 +2931,8 @@ local function Learnable(row)
             local e = { price = price, req = route.req, level = route.level or 0, ah = route.kind == "ah",
                 pattern = route.kind == "ah" and route.key or nil,
                 where = route.kind == "ah" and "pattern on the AH" or (route.where or "?"),
-                repNeed = FM.RouteRepLocked and FM.RouteRepLocked(row.craft, route) or nil }
+                repNeed = FM.RouteRepLocked and FM.RouteRepLocked(row.craft, route) or nil,
+                barter = route.kind == "vendor" and route.barter or nil } -- your Bartering on its price (FRV-477)
             if e.req <= skill and (not level or e.level <= level) then
                 if e.repNeed then
                     if not lockedNow or price < lockedNow.price then lockedNow = e end
@@ -3175,7 +3195,8 @@ local function Candidates(out, why)
                 local info = stationOver or stationNone
                 list[#list + 1] = { kind = info and "level" or l.kind, row = row, learnCost = l.price, req = l.req,
                     skill = l.skill, level = l.level, charLevel = l.charLevel,
-                    where = l.where, ah = l.ah, pattern = l.pattern, repNeed = l.repNeed, station = stationOver,
+                    where = l.where, ah = l.ah, pattern = l.pattern, repNeed = l.repNeed, barter = l.barter,
+                    station = stationOver,
                     none = stationNone, buyStation = not info and l.kind ~= "level" and BuyStation(row.craft) or nil,
                     blueprintNone = viaBlueprint }
             else
@@ -3799,27 +3820,57 @@ function FM.PickCarry(picks)
         local p = type(shown) == "table" and not shown.amountSet and shown or nil
         if type(p) == "table" and type(p.key) == "string" and type(p.target) == "number" and type(p.since) == "number" then
             carry = carry or {}
-            carry[p.key] = { target = p.target, since = p.since, held = p.heldOwn or 0 }
+            -- sure: a craft that makes more on average counts its progress at the sure yield (FRV-477)
+            carry[p.key] = { target = p.target, since = p.since, held = p.heldOwn or 0, sure = p.sure }
         end
     end
     return carry
 end
 
--- A pick's progress: units crafted since its plan was made, its target and what is left; nil for a pick without one
+-- A pick's progress: units crafted since its plan was made, its target and what is left; nil for a pick without one.
+-- A craft that makes more on average (a Legacy perk, FRV-412) counts its crafts at the sure yield (pick.sure, FRV-477):
+-- its target is what its crafts make for sure, the extra units they made on top never cut the crafts still to do
 function FM.PickProgress(pick)
     if type(pick) ~= "table" or type(pick.target) ~= "number" or type(pick.since) ~= "number" then return nil end
-    local crafted = FM.CraftedSince and FM.CraftedSince(pick.key, pick.since) or 0
+    local crafted = FM.CraftedSince and FM.CraftedSince(pick.key, pick.since, pick.sure) or 0
     return crafted, pick.target, math_max(0, pick.target - crafted)
 end
 
+-- The extra yield of a craft that makes more on average than for sure (FRV-477: Master Chef, FRV-412), in percent of
+-- what it makes for sure (average / sure - 1): "+20%", "+0.5%" under one percent; nil for a sure yield. makes: the sure
+-- units of a craft, yield: the average
+function FM.YieldPctText(makes, yield)
+    makes = tonumber(makes) or 1
+    if type(yield) ~= "number" or makes <= 0 or yield <= makes + 1e-9 then return nil end
+    local pct = (yield / makes - 1) * 100
+    if pct < 1 then return string_format("+%.1f%%", pct) end
+    return string_format("+%d%%", math_floor(pct + 0.5))
+end
+
+-- What follows "make N" of a craft that makes more on average (FRV-477): " (+20%)", with its crafts when one makes
+-- several " (10 crafts, +20%)"; "" for a sure yield. runs: the crafts to name (nil: none)
+function FM.MakeExtraText(makes, yield, runs)
+    local pct = FM.YieldPctText(makes, yield)
+    if not pct then return "" end
+    if (tonumber(makes) or 1) > 1 and runs then return string_format(" (%d crafts, %s)", runs, pct) end
+    return " (" .. pct .. ")"
+end
+
 -- The tooltip's Make line: "20 / 51" (crafted / target, "0 / 51" before the first craft), "(9 crafts left)" for a
--- recipe that makes several, "(about 24 crafts)" for one that makes more on average (a Legacy perk, FRV-412)
+-- recipe that makes several; one that makes more on average (a Legacy perk, FRV-477) its extra yield and units,
+-- "20 / 200 (+20%, about 40 more on average)" ("(about 24 crafts)" for a pick frozen before 1.135, FRV-412)
 function FM.PickMakeText(pick)
     local crafted, target, left = FM.PickProgress(pick)
     if not crafted then return "?" end
     local text = Count(crafted) .. " / " .. Count(target)
     local makes = pick.makes or 1
     if left <= 0 then return text .. ", done" end
+    local pct = pick.sure and FM.YieldPctText(makes, pick.yield)
+    if pct then
+        local runs = makes > 1 and string_format("%d crafts%s, ", FM.PickRunsLeft(pick), crafted > 0 and " left" or "") or ""
+        local more = (tonumber(pick.bonus) or 0) > 0 and string_format(", about %s more on average", Count(pick.bonus)) or ""
+        return text .. " (" .. runs .. pct .. more .. ")"
+    end
     if makes > 1 or pick.makesAvg then
         text = text .. string_format(" (%s%d crafts%s)", pick.makesAvg and "about " or "", FM.PickRunsLeft(pick),
             crafted > 0 and " left" or "")
@@ -3833,8 +3884,10 @@ function FM.PickMakeStep(pick)
     local crafted, target, left = FM.PickProgress(pick)
     if not crafted then return nil, false end
     if left <= 0 then return "made " .. Count(crafted), true end
-    -- a craft that makes more on average (a Legacy perk, FRV-412): "make 30 (about 24 crafts)"
-    local about = pick.makesAvg and string_format(" (about %d crafts)", FM.PickRunsLeft(pick)) or ""
+    -- a craft that makes more on average (a Legacy perk, FRV-477): "make 200 (+20%)", "make 40 more (8 crafts, +4%)";
+    -- a pick frozen before 1.135 (no pick.sure) as it was shown, "make 30 (about 24 crafts)" (FRV-412)
+    local about = pick.sure and FM.MakeExtraText(pick.makes, pick.yield, FM.PickRunsLeft(pick))
+        or pick.makesAvg and string_format(" (about %d crafts)", FM.PickRunsLeft(pick)) or ""
     if crafted > 0 then return "make " .. Count(left) .. " more" .. about, false end
     return "make " .. Count(target) .. about, false
 end
@@ -3913,7 +3966,8 @@ function FM.PickOnlyWithText(nums)
 end
 
 -- The crafts left of a craft pick (Ctrl+click's count box, FRV-132): what its target still needs, else its plan's runs.
--- A craft that makes more on average (FRV-412): what the units left take on average, as the plan bought for
+-- A craft that makes more on average: what the units left take at the sure yield (FRV-477), as the plan bought for (a
+-- pick frozen before 1.135: at the average, pick.makes was the average then, FRV-412)
 function FM.PickRunsLeft(pick)
     local crafted, _, left = FM.PickProgress(pick)
     if not crafted then return pick and pick.runs end
@@ -4028,7 +4082,8 @@ function FM.SetPickList()
     return list
 end
 
--- What a set pick still makes or buys of your number, and what it did since you set it: a craft its crafts since its
+-- What a set pick still makes or buys of your number, what it did since you set it and (a craft) the units its crafts
+-- made, the extra units of one that makes more on average included (FRV-477): a craft its crafts since its
 -- plan time (since), a flip its AH purchases since you set it (the purchase log, and this session's buyouts of an item
 -- sold per auction), a vendor resell the most units more you held since (got). asOf: a plan made again as of its moment
 -- (FRV-188) counts only what was done before it; what came after is its progress in that plan (a craft's
@@ -4036,11 +4091,18 @@ end
 -- (review round 1 of PR 90: dropped, the plan's own number came back and the sniper bought its materials again)
 function FM.SetPickLeft(e, asOf)
     local n = math_floor(tonumber(e.n) or 0)
-    local done
+    local done, units
     if e.from == "craft" or e.from == "learn" then
         local since = tonumber(e.since) or 0
-        done = FM.CraftedSince and FM.CraftedSince(e.key, since) or 0
-        if asOf and FM.CraftedSince then done = done - FM.CraftedSince(e.key, math_max(since, asOf)) end
+        -- your number of a craft that makes more on average counts its crafts at the sure yield (FRV-477); units: what
+        -- they made, the extra units included
+        local sure = FM.SureMakesOf(e.key)
+        done = FM.CraftedSince and FM.CraftedSince(e.key, since, sure) or 0
+        units = sure and FM.CraftedSince and FM.CraftedSince(e.key, since) or nil
+        if asOf and FM.CraftedSince then
+            done = done - FM.CraftedSince(e.key, math_max(since, asOf), sure)
+            if units then units = units - FM.CraftedSince(e.key, math_max(since, asOf)) end
+        end
     elseif e.from == "flip" then
         local function Bought(since)
             return (FM.BoughtSince and FM.BoughtSince(e.key, since) or 0) + (FM.ItemBoughtSince and FM.ItemBoughtSince(e.key, since) or 0)
@@ -4055,7 +4117,19 @@ function FM.SetPickLeft(e, asOf)
         if asOf then done = (tonumber(e.at) or 0) >= asOf and 0 or (tonumber(e.gotPlan) or done) end
     end
     done = math_max(0, math_floor(done))
+    if e.from == "craft" or e.from == "learn" then
+        return n - done, done, units and math_max(0, math_floor(units)) or done
+    end
     return n - done, done
+end
+
+-- What one craft of an item makes for sure when its recipe makes more on average (FRV-477: Master Chef, FRV-412; the
+-- recipe the market table uses, FM.Sources().byKey), else nil: what the progress of your number for it counts per craft
+function FM.SureMakesOf(key)
+    local sources = FM.Sources and FM.Sources()
+    local craft = type(key) == "string" and sources and sources.byKey and sources.byKey[key]
+    if not (craft and FM.CraftYieldAverage(craft)) then return nil end
+    return craft.makes or 1
 end
 
 -- Before a plan: the set picks that ended go (done, ignored, malformed); keepDone: a plan made again after an edit
@@ -4126,7 +4200,7 @@ local function SetCandidate(out, e)
         local l = Learnable(found)
         if l and l.kind == "learn" then
             return { kind = "learn", row = found, learnCost = l.price, req = l.req, skill = l.skill, level = l.level,
-                charLevel = l.charLevel, where = l.where, ah = l.ah, pattern = l.pattern, repNeed = l.repNeed }
+                charLevel = l.charLevel, where = l.where, ah = l.ah, pattern = l.pattern, repNeed = l.repNeed, barter = l.barter }
         end
     end
     return nil
@@ -4405,7 +4479,7 @@ function FM.FrozenNeeds(list)
         local crafted = FM.PickProgress(p)
         local made = tonumber(p.made) or 0
         if crafted and made > 0 then
-            if asOf and FM.CraftedSince then crafted = crafted - FM.CraftedSince(p.key, math_max(p.since, asOf)) end
+            if asOf and FM.CraftedSince then crafted = crafted - FM.CraftedSince(p.key, math_max(p.since, asOf), p.sure) end
             share = math_max(0, math_min(1, 1 - (crafted - math_max(0, tonumber(p.base) or 0)) / made))
         end
         local function Still(n) return math_ceil(share * n - 0.001) end -- what the crafts left to make need of n
@@ -4698,9 +4772,17 @@ local function StartPass(ctx)
     if type(ctx.carry) == "table" then
         P.carry = {}
         for key, c in pairs(ctx.carry) do
-            local done = FM.CraftedSince and FM.CraftedSince(key, c.since) or 0
-            if P.asOf and FM.CraftedSince then done = math_max(0, done - FM.CraftedSince(key, math_max(c.since, P.asOf))) end
-            P.carry[key] = { target = c.target, since = c.since, held = c.held or 0, done = done, keep = c.keep }
+            -- done: its progress (at the sure yield for a craft that makes more on average, c.sure, FRV-477); units: what
+            -- its crafts made, the extra units included (the ones of them you hold are listed with it)
+            local sure = tonumber(c.sure)
+            local done = FM.CraftedSince and FM.CraftedSince(key, c.since, sure) or 0
+            local units = sure and FM.CraftedSince and FM.CraftedSince(key, c.since) or done
+            if P.asOf and FM.CraftedSince then
+                local later = math_max(c.since, P.asOf)
+                done = math_max(0, done - FM.CraftedSince(key, later, sure))
+                if sure then units = math_max(0, units - FM.CraftedSince(key, later)) else units = done end
+            end
+            P.carry[key] = { target = c.target, since = c.since, held = c.held or 0, done = done, units = units, keep = c.keep }
         end
     end
     -- the budget (FM.PicksBudget) over Y = the picks the plan has at most; Step gives each pick its share of what
@@ -5097,7 +5179,7 @@ function FM.ComputePicks(out, ctx, done)
     -- it could be neither emptied nor removed): the plan may pick the item by its own numbers
     local setIn, setOut, setItem = {}, {}, {}
     for _, e in ipairs(type(ctx.set) == "table" and ctx.set or EMPTY) do
-        local left, doneSince = FM.SetPickLeft(e, P.asOf)
+        local left, doneSince, unitsSince = FM.SetPickLeft(e, P.asOf)
         if left >= 1 and not setItem[e.key] and not P.removed[e.key] and not frozenItem[e.key] then
             local c = SetCandidate(out, e)
             if not c then out.pickSetDropped[e.key] = "the numbers now have no such pick of it" end
@@ -5111,7 +5193,7 @@ function FM.ComputePicks(out, ctx, done)
                 if e.from == "craft" or e.from == "learn" then
                     P.carry = P.carry or {}
                     c.carryWas = P.carry[e.key]
-                    P.carry[e.key] = { target = e.n, since = e.since, held = e.held, done = doneSince }
+                    P.carry[e.key] = { target = e.n, since = e.since, held = e.held, done = doneSince, units = unitsSince }
                 end
                 local list = e.extra and setOut or setIn
                 list[#list + 1] = c
@@ -5844,7 +5926,7 @@ function FM.RemakeExtra(out, ctx, key, e)
         P.perPick = tonumber(out.pickShare) or P.budget / math_max(1, P.slots)
         local c
         if e then
-            local left, doneSince = FM.SetPickLeft(e, P.asOf)
+            local left, doneSince, unitsSince = FM.SetPickLeft(e, P.asOf)
             if left < 1 then return nil, "it is done already" end
             c = SetCandidate(out, e)
             if not c then return nil, "the numbers now have no such pick of it" end
@@ -5852,7 +5934,7 @@ function FM.RemakeExtra(out, ctx, key, e)
             P.want[key] = left
             if e.from == "craft" or e.from == "learn" then
                 P.carry = P.carry or {}
-                P.carry[key] = { target = e.n, since = e.since, held = e.held, done = doneSince }
+                P.carry[key] = { target = e.n, since = e.since, held = e.held, done = doneSince, units = unitsSince }
             end
         else
             for _, d in ipairs(Candidates(out, {})) do

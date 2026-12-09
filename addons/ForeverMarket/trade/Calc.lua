@@ -476,7 +476,9 @@ local function MaterialUnit(key, need, view, depth, crafts)
             local unit = cost / makes
             -- secs: one craft's seconds (cast time + the gap), nil while not known (FRV-69's allowance needs it)
             local secs = FM.CraftSeconds and FM.CraftSeconds(craft) or nil
-            alt = { unit = unit, src = "craft", parts = parts, recipe = craft.recipe, makes = makes, approx = approx, secs = secs }
+            -- sure: what one craft makes for sure, the units a Picks plan crafts it for (FRV-477)
+            alt = { unit = unit, src = "craft", parts = parts, recipe = craft.recipe, makes = makes, sure = craft.makes or 1,
+                approx = approx, secs = secs }
             if not best or best.short or FM.CraftBeatsBuying(unit, best.unit, secs and secs / makes) then
                 alt.buy = best
                 best, alt = alt, nil
@@ -2714,7 +2716,7 @@ local function ReplanContext(trade, r, view)
                 if left[i] and (left[i].ah or 0) < (b.ah or 0) then bought = true end
             end
             if crafted > 0 or bought then
-                carry[p.key] = { target = p.target, since = p.since, held = p.heldOwn or 0, keep = true }
+                carry[p.key] = { target = p.target, since = p.since, held = p.heldOwn or 0, keep = true, sure = p.sure }
             end
         end
     end

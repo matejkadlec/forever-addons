@@ -1563,8 +1563,8 @@ end
 
 -- What one craft makes on average (FRV-412): craft.yield where a Legacy perk adds to it (Master Chef on a Cooking
 -- recipe, trade/Legacy.lua, set by FM.BuildSources), else craft.makes, the sure whole number; 1 without either. Values
--- per unit (cost, profit, Min. price, gold per hour) and the crafts a plan needs for its units take it; what must hold
--- for sure keeps craft.makes
+-- per unit (cost, profit, Min. price, gold per hour) and the crafts a material is priced for take it; what must hold
+-- for sure keeps craft.makes, and so do a Picks plan's units, crafts and materials (FRV-477)
 function FM.CraftYield(craft)
     if type(craft) ~= "table" then return 1 end
     return craft.yield or craft.makes or 1
@@ -1576,8 +1576,8 @@ function FM.CraftRunsFor(craft, n)
     return math.ceil(n / FM.CraftYield(craft) - 1e-9)
 end
 
--- Whether a craft makes a different number on average than for sure (a Legacy perk's extra results, FRV-412): its
--- crafts and units are then averages ("about 24 crafts")
+-- Whether a craft makes a different number on average than for sure (a Legacy perk's extra results, FRV-412): a Picks
+-- plan then names the extra units in percent, "make 200 (+20%)" (FRV-477)
 function FM.CraftYieldAverage(craft)
     return type(craft) == "table" and craft.yield ~= nil and craft.yield ~= (craft.makes or 1)
 end
