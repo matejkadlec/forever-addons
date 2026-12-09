@@ -1437,6 +1437,9 @@ function FM.R()
         if FM.RepairFarmSkins then FM.RepairFarmSkins(r) end -- the farm log's false skins go (FRV-295, scan/FarmLog.lua)
         -- your batches per item filled once from the logs, after the AH mail repair (FRV-442, trade/Listings.lua)
         if FM.FillOwnBatches then FM.FillOwnBatches(r) end
+        -- the Profit tab's readings left out because a fall with a sale's mail in it could not heal, judged again after
+        -- the log repairs (FRV-468, scan/Worth.lua)
+        if FM.RepairHeldMarks then FM.RepairHeldMarks(r) end
     end
     if FM.PruneHiddenFlips then FM.PruneHiddenFlips(r) end -- flip picks hidden 24 hours ago count no more (FRV-193, trade/Picks.lua)
     return r

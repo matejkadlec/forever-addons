@@ -59,7 +59,8 @@ local THROTTLE_EVENTS = {
     { event = "AUCTION_HOUSE_THROTTLED_SYSTEM_READY", name = "ready" },
 }
 
--- kind id -> { sent = GetTime of its last request, answered = GetTime of its last answer, n = requests this session }
+-- kind id -> { sent = GetTime of its last request, at = FM.Now of it, answered = GetTime of its last answer,
+-- n = requests this session }
 local state = {}
 for _, kind in ipairs(KINDS) do state[kind.id] = { n = 0 } end
 local throttle = {}  -- throttle event name -> count this session
@@ -70,7 +71,7 @@ local multisell      -- { at = GetTime of its last step } while a post of severa
 local function Sent(kind)
     local now = GetTime()
     local s = state[kind.id]
-    s.sent, s.n = now, s.n + 1
+    s.sent, s.at, s.n = now, FM.Now(), s.n + 1
     lastRequest = now
 end
 
@@ -175,6 +176,13 @@ end
 function FM.AHTrafficCount(id)
     local s = state[id]
     return s and s.n or 0
+end
+
+-- When the last request of a kind went out this session (FM.Now seconds), nil without one: scan/Ledger.lua keeps the
+-- owned-auctions query's time with the list it brings (FRV-470), Blizzard's Auctions tab's queries counted too
+function FM.AHTrafficSentAt(id)
+    local s = state[id]
+    return s and s.at or nil
 end
 
 -- What has happened so far, for FM.AHTrafficSince

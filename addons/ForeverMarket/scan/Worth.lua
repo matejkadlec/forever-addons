@@ -61,7 +61,10 @@ local table_sort = table.sort
 -- left out), and an item that does not stack counted 1s per auction where the AH takes its share of the vendor
 -- price (trade/Cost.lua). 1.76.0 (FRV-242) keeps "c4": the 1s commodity floor left calc and the estimates for posts
 -- since 2026-11-18, but a reading counts only posts of the last POSTS_BACK days, whose lines carry paid or calc since
--- 1.70 and are not rewritten; only a post without both (no calculator answer) can count up to 99c less, once
+-- 1.70 and are not rewritten; only a post without both (no calculator answer) can count up to 99c less, once.
+-- 1.132.0 (FRV-470, FRV-471) keeps "c4" too: its readings also count the running auctions a reading missed and every
+-- auction's share of its post's deposit, so they hold more than the ones before; a new rule would drop every reading
+-- before it from the Profit tab, while the step onto the first of them is a rise the guard judges like any other
 local RULE = "c4"
 FM.HELD_RULE = RULE
 
@@ -76,6 +79,7 @@ local MAIL_LATE = 2 * 3600 -- a sale's mail may go out this long after a list sh
 local SOLD_ROW_LIFE = 61 * 60 -- a sold row is listed until its mail goes out, at most an hour after the sale
 local SAME_MAIL = 2 * 60 -- two lines of a sold row whose mail times are this close are the same row (FRV-118)
 local SENT_KEEP = 30 * 86400 -- mail lives 30 days: one of your characters' mails older than this is gone
+local POST_IN_LIST = 120 -- a list holds a post when it was asked for this long after the post's minute (FRV-470)
 local OTHERS_KEEP = 300 -- seconds the reading of your other characters is kept (their auctions run out with time)
 
 local function IsNumber(v)
@@ -230,24 +234,41 @@ local function Repeats(refs, t, shown, mail)
     return not (shown and t > (ref.mail and ref.mail + 60 or ref.t + SOLD_ROW_LIFE))
 end
 
--- Your auctions, from the last list of them plus what you posted after it, by what happened since:
+-- Your auctions, from the last list of them plus what you posted that it does not tell of, by what happened since:
 --   running: their units (add) and their deposit (it comes back with a sale)
 --   sold, its mail not read: the money after the cut and the deposit, on their way by mail
 --   ended or cancelled after the last look into the mailbox: their units, on their way back by mail
 -- Without any mailbox reading, "the last look" is login (opening it would have made one); look = the last look of
 -- a character that is not logged in (FRV-37).
+-- Each auction of the list and of the changes below has its post (FRV-471): the one whose line holds its ID, else the
+-- newest post of the item at its price made before the list that had it and with an auction no other one took (an
+-- item post of n units is n auctions of one unit, its line holds only the first one's ID); its deposit is its share of
+-- that post's. A post the list does not tell of (asked for before it, FRV-470: R.owned's q) runs with the units no
+-- auction of the list or of a change took until its duration is over; a list asked for later ended what it lacks.
 -- What the lists saw change (osold, also still shown sold, opart, ocancel, ogone) is matched to the mails you read
 -- of the item: a matched mail is that change's; an unmatched one is still on its way while its mail can't have
 -- been in the mailbox at the last look (a sale's mail goes out up to MAIL_LATE after the list saw it). Other
--- sales, expiries and cancels read from your mail since the list take their units off the running ones, oldest
--- first. Returns the deposits and money counted. add gets the place of the units as its third value ("auctions"
--- running, "mail" on their way back); notes (optional, FM.HeldBreakdown) collects the money's parts: notes.deposits
--- = the running auctions' deposits, notes.sold = { { key, qty, money }, ... } the sold ones on their way.
+-- sales, expiries and cancels read from your mail since an auction's list or post take their units off the running
+-- ones, oldest first. Returns the deposits and money counted. add gets the place of the units as its third value
+-- ("auctions" running, "mail" on their way back); notes (optional, FM.HeldBreakdown) collects the money's parts:
+-- notes.deposits = the running auctions' deposits, notes.sold = { { key, qty, money }, ... } the sold ones on their
+-- way, notes.list = { t, full, q, rows, zero } of the list (when it was read, complete or not, when it was asked for,
+-- its running rows and how many of them came without their seconds left)
 local function Auctions(r, char, now, mailT, add, look, notes)
     local lookT = look or mailT or FM.loginAt or now
     local owned = type(r.owned) == "table" and r.owned[char]
     local listT = type(owned) == "table" and owned.t or nil
+    -- until when the list tells which of your posts still run (FRV-470): it was asked for then (a post holds when the
+    -- list was asked for POST_IN_LIST after its minute), or, saved before 1.132, when it was read (as before: a post
+    -- of up to a minute before). One that followed no query this session (q 0) or was taken incomplete (full 0) tells
+    -- of none
+    local asked, slack
+    if listT then
+        asked = (owned.full == 0 and 0) or (type(owned.q) == "number" and owned.q) or listT
+        slack = type(owned.q) == "number" and POST_IN_LIST or 60
+    end
     local running, inList = {}, {}
+    local rows = {} -- the list's rows: { aid, key, qty, unit, status, left }
     local soldRows = {} -- the sales the list shows (their mail hasn't gone out yet), one row per sale
     local soldAid, runningAid = {}, {} -- auction ID -> the units of its sold rows, and of its running row
     local total = 0
@@ -259,10 +280,19 @@ local function Auctions(r, char, now, mailT, add, look, notes)
         if not t or now - t > POSTS_BACK then break end
         if f[2] == char and f[3] then
             local post = { t = t, key = f[3], qty = Dec(f[4]) or 1, unit = Dec(f[5]), duration = tonumber(f[6]),
-                kind = f[7], aid = f[8], known = FM.PostDepositKnown and FM.PostDepositKnown(r, i) or nil }
+                kind = f[7], aid = f[8], known = FM.PostDepositKnown and FM.PostDepositKnown(r, i) or nil, taken = 0 }
+            -- its auctions: an item post's units each, a commodity post's one
+            post.auctions = (post.kind == "i" or post.kind == "b") and post.qty or 1
             posts[#posts + 1] = post
-            if post.aid and post.aid ~= "" then byAid[post.aid] = post end
+            if post.aid and post.aid ~= "" and not byAid[post.aid] then byAid[post.aid] = post end
         end
+    end
+    -- a post's deposit, worked out once and only for a post an auction needs (an unknown one asks for the item's data)
+    local function DepositOf(post)
+        if not post.deposit then
+            post.deposit = PostDeposit(post.key, post.qty, post.duration, post.kind, post.known, post.t)
+        end
+        return post.deposit
     end
     if listT and type(owned.list) == "string" then
         for entry in owned.list:gmatch("[^,]+") do
@@ -272,24 +302,30 @@ local function Auctions(r, char, now, mailT, add, look, notes)
                 -- aid:key:qty:buyout:status:left (read from the end)
                 local aid, key = f[1], table_concat(f, ":", 2, n - 4)
                 local qty, buyout, status, left = Dec(f[n - 3]) or 1, Dec(f[n - 2]) or 0, f[n - 1], Dec(f[n]) or 0
-                local post = byAid[aid]
-                local deposit = post and PostDeposit(key, post.qty, post.duration, post.kind, post.known, post.t) * qty / math_max(post.qty, 1) or 0
                 inList[aid] = true
+                -- a sold row holds the sale's total: lists since 1.38 (v = 2) store its price per unit, older ones the
+                -- total itself (FRV-106: counted as the unit price it made a stack's money many times over); a stack
+                -- sold in parts has a row per part, all with the auction's ID
+                local unit = buyout
+                if status == "s" and owned.v ~= 2 and qty > 1 then unit = buyout / qty end
+                rows[#rows + 1] = { aid = aid, key = key, qty = qty, unit = unit, status = status, left = left }
                 if status == "s" then
-                    -- a sold row holds the sale's total: lists since 1.38 (v = 2) store its price per unit, older
-                    -- ones the total itself (FRV-106: counted as the unit price it made a stack's money many times
-                    -- over); a stack sold in parts has a row per part, all with the auction's ID
-                    local unit = buyout
-                    if owned.v ~= 2 and qty > 1 then unit = buyout / qty end
-                    soldRows[#soldRows + 1] = { key = key, qty = qty, unit = unit, aid = aid }
                     soldAid[aid] = (soldAid[aid] or 0) + qty
                 else
                     runningAid[aid] = (runningAid[aid] or 0) + qty
-                    running[#running + 1] = { t = listT, key = key, qty = qty, deposit = deposit, ends = listT + left }
                 end
             end
         end
     end
+    -- the auctions to tie to their posts: the list's (by its time), then those of the change lines whose auction is
+    -- not in it (by the list before the line), each once
+    local auctions, seenAid = {}, {}
+    local function Auction(aid, key, price, seen)
+        if not aid or aid == "" or seenAid[aid] then return end
+        seenAid[aid] = true
+        auctions[#auctions + 1] = { aid = aid, key = key, price = price, seen = seen }
+    end
+    for _, row in ipairs(rows) do Auction(row.aid, row.key, row.unit, listT) end
     -- the mails you read of each item, oldest first: sales (invoices) and returns (expired, cancelled)
     local nameKeys = NameKeys(r)
     local mails = {} -- key -> { { t = sent, qty, sale, used }, ... }
@@ -310,12 +346,17 @@ local function Auctions(r, char, now, mailT, add, look, notes)
     -- what the lists saw change since shortly before the last mailbox look or the list; a change's mail went out
     -- after the list before it (prev, 1.15.14 on; before: up to MAIL_LATE earlier) and by the list that saw it, a
     -- sale's up to MAIL_LATE later (the list shows it sold until then)
-    local changes, cancelled, logged = {}, {}, {}
+    local changes, logged = {}, {}
     local oldest = math_min(lookT, listT or now) - MAIL_LATE -- a sale stays on its way until MAIL_LATE after the list
     for _, line in ipairs(r.events or {}) do
         local f = string_find(line, named, 1, true) and FM.Split(line, ",") or {}
         local kind, t = f[3], FM.Unstamp(f[1])
         if f[2] == char and f[4] and t then
+            -- an auction of the last days that the list no longer has: its post's auction is accounted for
+            if (kind == "osold" or kind == "opart" or kind == "ocancel" or kind == "ogone") and now - t <= POSTS_BACK
+                and f[7] and not inList[f[7]] then
+                Auction(f[7], f[4], Dec(f[6]) or 0, FM.Unstamp(f[8]) or t)
+            end
             if kind == "mexpired" or kind == "mcancelled" then
                 local name, count = f[4]:match("^(.-) %((%d+)%)$")
                 Mail(name or f[4], tonumber(count) or 1, t)
@@ -323,7 +364,6 @@ local function Auctions(r, char, now, mailT, add, look, notes)
                 local prev = FM.Unstamp(f[8])
                 local aid = f[7]
                 local qty, unit = Dec(f[5]) or 1, Dec(f[6]) or 0
-                if kind == "ocancel" and aid then cancelled[aid] = true end
                 local post = aid and byAid[aid]
                 local stack = post and post.kind == "c" and post.unit and post.unit > 0
                 -- an osold line is a sale a list showed (its sold row: marked "s" since 1.38; a line of before holds
@@ -397,10 +437,64 @@ local function Auctions(r, char, now, mailT, add, look, notes)
             end
         end
     end
+    -- each auction's post (FRV-471): the one whose line holds its ID first, then a post of the item at its price made
+    -- before the list that had the auction, while it has an auction no other one took (a bid-only post's price can
+    -- only have risen by a bid): auction IDs grow, so the newest whose first ID is not above the auction's own made
+    -- it; the newest of all when no ID tells (an order of IDs not verified in game: without a fit by it, the newest)
+    local postOf = {} -- aid -> its post
+    for _, a in ipairs(auctions) do
+        local post = byAid[a.aid]
+        if post then
+            postOf[a.aid], a.done = post, true
+            post.taken = post.taken + 1
+        end
+    end
+    for _, a in ipairs(auctions) do
+        if not a.done then
+            local id = Dec(a.aid)
+            local pick, newest
+            for _, p in ipairs(posts) do -- newest first
+                if p.key == a.key and p.t <= a.seen and p.taken < p.auctions and p.unit
+                    and (p.unit == a.price or (p.kind == "b" and a.price >= p.unit)) then
+                    local first = p.aid and p.aid ~= "" and Dec(p.aid) or nil
+                    newest = newest or p
+                    if id and first and first <= id then
+                        pick = p
+                        break
+                    end
+                end
+            end
+            pick = pick or newest
+            if pick then
+                postOf[a.aid] = pick
+                pick.taken = pick.taken + 1
+            end
+        end
+    end
+    local zero = 0 -- running rows that came without their seconds left
+    for _, row in ipairs(rows) do
+        local post = postOf[row.aid]
+        if row.status == "s" then
+            soldRows[#soldRows + 1] = { key = row.key, qty = row.qty, unit = row.unit, aid = row.aid, post = post }
+        else
+            if row.left <= 0 then zero = zero + 1 end
+            -- its share of its post's deposit; one without its seconds left runs for its post's duration (FRV-470)
+            local hours = post and (POST_HOURS[post.duration or 3] or 24)
+            running[#running + 1] = { t = listT, key = row.key, qty = row.qty,
+                deposit = post and DepositOf(post) * row.qty / math_max(post.qty, 1) or 0,
+                ends = FM.OwnedRowEnds(listT, row.left, post and post.t, hours) }
+        end
+    end
+    if notes and listT then
+        notes.list = { t = listT, full = owned.full, q = owned.q, rows = #running, zero = zero }
+    end
+    for _, c in ipairs(changes) do
+        if c.aid then c.post = postOf[c.aid] end
+    end
     -- the sales the list shows: each row is one sale, sold by the list (its mail goes out after it)
     for _, e in ipairs(soldRows) do
         changes[#changes + 1] = { t = listT, kind = "osold", key = e.key, qty = e.qty, unit = e.unit, aid = e.aid,
-            sale = true, from = listT - 60, to = listT + MAIL_LATE }
+            sale = true, from = listT - 60, to = listT + MAIL_LATE, post = e.post }
     end
     for _, list in pairs(mails) do table_sort(list, function(a, b) return a.t < b.t end) end
     table_sort(changes, function(a, b) return a.t < b.t end)
@@ -417,37 +511,43 @@ local function Auctions(r, char, now, mailT, add, look, notes)
         c.open = need
     end
     for _, post in ipairs(posts) do
-        -- posted after the list (minute stamps: one of the same minute may be in it already, its ID tells)
-        if not (post.aid and (inList[post.aid] or cancelled[post.aid])) and (not listT or post.t >= listT - 60) then
-            running[#running + 1] = { t = post.t, key = post.key, qty = post.qty,
-                deposit = PostDeposit(post.key, post.qty, post.duration, post.kind, post.known, post.t),
-                ends = post.t + (POST_HOURS[post.duration or 3] or 24) * 3600 }
+        -- a post the list does not tell of (none, or asked for before the post's minute was over, FRV-470): its units
+        -- that no auction of the list or of a change took still run (a commodity post's one auction takes all)
+        if not asked or post.t + slack >= asked then
+            local left = post.auctions > 1 and post.qty - post.taken or (post.taken > 0 and 0 or post.qty)
+            if left > 0 then
+                running[#running + 1] = { t = post.t, key = post.key, qty = left,
+                    deposit = DepositOf(post) * left / math_max(post.qty, 1),
+                    ends = post.t + (POST_HOURS[post.duration or 3] or 24) * 3600 }
+            end
         end
     end
     table_sort(running, function(a, b) return a.t < b.t end)
     -- what the other mails took off them since, and after them off the auctions that were gone from a list but can
-    -- still be running (below): a sale's or a return's mail of the item is theirs
+    -- still be running (below): a sale's or a return's mail of the item sent after an auction's list or post (each
+    -- from its own time: a post the list did not tell of can be older than it) is theirs, the oldest first
+    local function Take(key, from, want)
+        local got = 0
+        for _, m in ipairs(mails[key] or {}) do
+            if got >= want then break end
+            if m.t >= from and m.used < m.qty then
+                local n = math_min(want - got, m.qty - m.used)
+                m.used, got = m.used + n, got + n
+            end
+        end
+        return got
+    end
+    for _, a in ipairs(running) do
+        local off = Take(a.key, a.t - 60, a.qty)
+        if off > 0 then
+            a.deposit = a.deposit * (a.qty - off) / a.qty
+            a.qty = a.qty - off
+        end
+    end
     local since = listT or (running[1] and running[1].t)
     if since then
-        local taken = {}
-        for key, list in pairs(mails) do
-            local n = 0
-            for _, m in ipairs(list) do
-                if m.t >= since - 60 then n = n + m.qty - m.used end
-            end
-            taken[key] = n
-        end
-        for _, a in ipairs(running) do
-            local off = math_min(a.qty, taken[a.key] or 0)
-            if off > 0 then
-                taken[a.key] = taken[a.key] - off
-                a.deposit = a.deposit * (a.qty - off) / a.qty
-                a.qty = a.qty - off
-            end
-        end
         for _, c in ipairs(changes) do
-            local off = c.ends and math_min(c.open, taken[c.key] or 0) or 0
-            if off > 0 then taken[c.key], c.open = taken[c.key] - off, c.open - off end
+            if c.ends and c.open > 0 then c.open = c.open - Take(c.key, since - 60, c.open) end
         end
     end
     -- changes whose mail you haven't read and that weren't in the mailbox at the last look: on their way by mail (a
@@ -458,9 +558,10 @@ local function Auctions(r, char, now, mailT, add, look, notes)
         local running = c.ends and c.ends > now
         if c.open > 0 and (c.sale and lookT < c.t + MAIL_LATE or c.t > lookT or running) then
             if c.sale then
-                -- the unit price (commodities) or the auction's buyout (one item), and a sold auction's deposit
-                local post = c.kind == "osold" and c.aid and byAid[c.aid]
-                local deposit = post and PostDeposit(c.key, post.qty, post.duration, post.kind, post.known, post.t) * c.open / math_max(post.qty, 1) or 0
+                -- the unit price (commodities) or the auction's buyout (one item), and a sold auction's deposit: its
+                -- share of its post's (FRV-471)
+                local post = c.kind == "osold" and c.post
+                local deposit = post and DepositOf(post) * c.open / math_max(post.qty, 1) or 0
                 local money = c.unit * c.open * (1 - AH_CUT) + deposit
                 total = total + money
                 if notes then notes.sold[#notes.sold + 1] = { key = c.key, qty = c.open, money = money } end
@@ -1085,6 +1186,8 @@ function FM.WorthNow(detail)
         parts.all.deposits, parts.all.sold, parts.all.total = notes.deposits, notes.sold, math_floor(all + 0.5)
         parts.all.others, parts.all.othersSold = rest.money, rest.sold
         parts.own.units, parts.all.units = units, allUnits
+        -- the list of this character's auctions the reading was made from (FRV-470)
+        parts.own.list, parts.all.list = notes.list, notes.list
     end
     return gold, math_floor(held + 0.5), seen, math_floor(all + 0.5), SawAll(char, places, rest.flags, account), parts
 end
@@ -1166,36 +1269,57 @@ end
 -- deposits of your posts (of char, or of all your characters). since is a reading's time, a whole minute, and so
 -- are a mail's read time and a post's time: one of the reading's own minute may have come after it and counts
 -- (FRV-216: the maintainer's reading of 2026-11-27 13:53 was taken seconds before 28 won auctions' mails of 39g
--- were read in the same minute; the next readings, which held their items, were left out for three hours)
-local function SpentSince(r, char, since)
+-- were read in the same minute; the next readings, which held their items, were left out for three hours). upto
+-- (FRV-468, the repair of the marks): only what came up to that reading's minute, else up to now
+local function SpentSince(r, char, since, upto)
+    local last = upto and upto + 59 or math.huge
     local sum = 0
     for i = #(r.buys or {}), 1, -1 do
         local t, total, who = r.buys[i]:match("^(%d+),[^,]+,%d+,(%d+),?([^,]*)$")
         if not t or tonumber(t) <= since then break end
         -- a line without a character is its writer's (FM.BuyOwner, FRV-230)
         if char then who = FM.BuyOwner(r, t, who) end
-        if not char or who == "" or who == char then sum = sum + tonumber(total) end
+        if tonumber(t) <= last and (not char or who == "" or who == char) then sum = sum + tonumber(total) end
     end
     for i = #(r.invoices or {}), 1, -1 do
         local f = FM.Split(r.invoices[i], ",")
         local read = FM.Unstamp(f[11]) or FM.Unstamp(f[1])
         if not read or read < since - 86400 then break end -- the log is in the order the mails were read
-        if f[3] == "buyer" and read >= since and (not char or f[2] == char) then sum = sum + (Dec(f[7]) or 0) end
+        if f[3] == "buyer" and read >= since and read <= last and (not char or f[2] == char) then
+            sum = sum + (Dec(f[7]) or 0)
+        end
     end
     for i = #(r.posts or {}), 1, -1 do
         local f = FM.Split(r.posts[i], ",")
         local t = FM.Unstamp(f[1])
         if not t or t < since then break end
-        if f[3] and (not char or f[2] == char) then
+        if f[3] and t <= last and (not char or f[2] == char) then
             sum = sum + PostDeposit(f[3], Dec(f[4]) or 1, tonumber(f[6]), f[7], FM.PostDepositKnown and FM.PostDepositKnown(r, i) or nil, t)
         end
     end
     return sum
 end
 
--- One part of a reading for /fm held: "scope|total|deposits|sold|key:units:value:places:made;..." with its largest
--- items (places = a letter and the units per place, FM.HELD_PLACES, joined by "." as the letters are base36 digits
--- too: "b9.k4t" = 9 in the bags, 173 in the bank)
+-- The list of your auctions a reading was made from (FRV-470), for its part: "t:full:asked:rows:zero" (t its stamp,
+-- full 1 complete / 0 not / "" the client cannot tell, asked = how many seconds before the read it was asked for, "n"
+-- when it followed no query this session, "" a list saved before 1.132; rows its running rows, zero those of them
+-- without their seconds left), "" without a list
+local function ListField(list)
+    if type(list) ~= "table" or not list.t then return "" end
+    local asked = ""
+    if list.q == 0 then
+        asked = "n"
+    elseif type(list.q) == "number" then
+        asked = Enc(math_max(0, math_floor(list.t - list.q + 0.5)))
+    end
+    return table_concat({ FM.Stamp(list.t), list.full == 1 and "1" or list.full == 0 and "0" or "", asked,
+        Enc(list.rows or 0), Enc(list.zero or 0) }, ":")
+end
+
+-- One part of a reading for /fm held: "scope|total|deposits|sold|key:units:value:places:made;...|list" with its
+-- largest items (places = a letter and the units per place, FM.HELD_PLACES, joined by "." as the letters are base36
+-- digits too: "b9.k4t" = 9 in the bags, 173 in the bank) and the list of your auctions it was made from (ListField,
+-- 1.132; lines before have no list field)
 local function PartLine(scope, part)
     local sold = 0
     for _, e in ipairs(part.sold or {}) do sold = sold + e.money end
@@ -1217,7 +1341,7 @@ local function PartLine(scope, part)
             table_concat(places, "."), item.made and "1" or "" }, ":")
     end
     return table_concat({ scope, Enc(part.total), Enc(math_floor((part.deposits or 0) + (part.others or 0) + 0.5)),
-        Enc(math_floor(sold + 0.5)), table_concat(out, ";") }, "|")
+        Enc(math_floor(sold + 0.5)), table_concat(out, ";"), ListField(part.list) }, "|")
 end
 
 -- "key=units;..." of what a part held, the units of its sold auctions (their money is on its way) with them: the
@@ -1237,26 +1361,38 @@ end
 -- The guard (FRV-106): what you hold only rises by what you bought on the AH, by the deposits you paid and by the
 -- money of sold auctions on its way (sold; others = that of your other characters' auctions, in a reading of all of
 -- them), or back to what it was (back, FM.HeldFall). How much more than that (and a small tolerance) it rose since
--- the reading of since that held was: above 0 the new reading is a mistake, never a gain
-function FM.HeldJump(r, char, since, was, held, sold, others, back)
-    return held - was - SpentSince(r, char, since) - (sold or 0) - (others or 0) - (back or 0)
+-- the reading of since that held was: above 0 the new reading is a mistake, never a gain. upto: the new reading's
+-- time when it was not made just now (FM.RepairHeldMarks), so what came after it does not count
+function FM.HeldJump(r, char, since, was, held, sold, others, back, upto)
+    return held - was - SpentSince(r, char, since, upto) - (sold or 0) - (others or 0) - (back or 0)
         - math_max(GUARD_MIN, GUARD_SHARE * was)
 end
 
--- What a reading may rise by to come back to the level before it: the fall from the reading before (before held
--- at from) to it (was held at to), when no sale's mail was read between the two. Such a fall is a reading that
--- missed units (a list of your auctions that was still loading, a bank not read yet) or units that left without a
--- sale; coming back from it is no gain, and counting it heals the fall. A fall with a sale's mail in it took the
--- sold units out for good: nothing comes back from that
+-- What a reading may rise by to come back to the level before it (FRV-468): the fall from the reading before (before
+-- held at from) to it (was held at to), less what the logs say left you between the two (of char, or of all your
+-- characters): the lots and deposits that left (FM.BasisBook: sold units at their mail's read, a deposit at its sale's
+-- mail or its auction's end, net of what was bought and posted) or the money of the sales whose mail was read (it went
+-- into your gold), the larger of the two. The rest of the fall is a reading that missed units (a list of your auctions
+-- that lacked running ones, a bank not read yet) or units that left without a sale; coming back from it is no gain,
+-- and counting it heals the fall. What a sale took out is out for good: nothing comes back from that. Until 1.132 a
+-- fall with any sale's mail read in it healed nothing (12/09: a reading that missed 146g of running auctions, and every
+-- reading after it, were left out)
 function FM.HeldFall(r, char, from, to, before, was)
-    if not (from and before) or before <= was then return 0 end
+    if not (from and to and before and was) or before <= was then return 0 end
+    local money = 0
     for i = #(r.invoices or {}), 1, -1 do
         local f = FM.Split(r.invoices[i], ",")
         local read = FM.Unstamp(f[11]) or FM.Unstamp(f[1])
         if not read or read < from - 86400 then break end -- the log is in the order the mails were read
-        if f[3] == "seller" and read > from and read <= to and (not char or f[2] == char) then return 0 end
+        if f[3] == "seller" and read > from and read <= to and (not char or f[2] == char) then
+            -- the sale's money, its deposit back, less the AH's cut
+            money = money + (Dec(f[7]) or 0) + (Dec(f[9]) or 0) - (Dec(f[10]) or 0)
+        end
     end
-    return before - was
+    -- stamps are whole minutes, and so are the readings: what happened after from's minute up to to's
+    local book = FM.BasisBook and FM.BasisBook(r, char)
+    local left = book and book.HeldAt and book.HeldAt(from + 1) - book.HeldAt(to + 1) or 0
+    return math_max(0, before - was - math_max(left, money))
 end
 
 local warned = false -- the chat line about a reading left out is printed once per session
@@ -1382,6 +1518,64 @@ function FM.RecordWorth(force, atLogout)
     while #log > HELD_LOG do table.remove(log, 1) end
 end
 
+-- The one-time repair of the guard's marks (FRV-468, R.heldRepair; a bucket at this number or above is left alone):
+-- until 1.132 a fall with a sale's mail read in it healed nothing, so a reading that came back from a fall no sale
+-- explained was left out ("x"), every reading after it was set against the false low and left out too, and after 12
+-- hours the low became a new baseline ("r"). Each character's readings of the current rule are judged again in order by
+-- today's guard, a left-out or baseline one against the last one that counts, as FM.RecordWorth does: one the guard
+-- counts loses its mark, in R.heldLog too. The money of sold auctions on its way is not saved with a reading and
+-- counts as none here, stricter than at the time: a mark only goes, none is added. Returns the readings whose mark went
+local HELD_REPAIR = 1
+FM.HELD_REPAIR = HELD_REPAIR -- the test of FRV-437 marks a bucket one above it
+
+function FM.RepairHeldMarks(r)
+    if type(r) ~= "table" or (type(r.heldRepair) == "number" and r.heldRepair >= HELD_REPAIR) then return 0 end
+    r.heldRepair = HELD_REPAIR
+    local fixed = 0
+    for char, list in pairs(type(r.worth) == "table" and r.worth or {}) do
+        if type(list) == "table" then
+            local before, earlier
+            local gone = {} -- the stamps of the readings whose mark went
+            for i, line in ipairs(list) do
+                local f = FM.Split(line, ",")
+                if (f[7] == "x" or f[7] == "r") and string_sub(f[4] or "", -#RULE) == RULE then
+                    local counts = true
+                    if before and Saw(before) == Saw(line) then
+                        local b = FM.Split(before, ",")
+                        local t, wasHeld, wasAll = FM.Unstamp(b[1]), Dec(b[3]) or 0, Dec(b[5]) or 0
+                        local backOwn, backAll = 0, 0
+                        if earlier and Saw(earlier) == Saw(line) and Mark(before) ~= "r" then
+                            local e = FM.Split(earlier, ",")
+                            local from = FM.Unstamp(e[1])
+                            backOwn = FM.HeldFall(r, char, from, t, Dec(e[3]) or 0, wasHeld)
+                            backAll = FM.HeldFall(r, nil, from, t, Dec(e[5]) or 0, wasAll)
+                        end
+                        -- what was bought and posted up to this reading, not since
+                        local upto = FM.Unstamp(f[1])
+                        counts = (t and upto) and math_max(FM.HeldJump(r, char, t, wasHeld, Dec(f[3]) or 0, 0, 0, backOwn, upto),
+                            FM.HeldJump(r, nil, t, wasAll, Dec(f[5]) or 0, 0, 0, backAll, upto)) <= 0 or false
+                    end
+                    if counts then
+                        gone[f[1]] = true
+                        f[7] = nil
+                        line = table_concat(f, ",")
+                        list[i] = line
+                        fixed = fixed + 1
+                    end
+                end
+                if Mark(line) ~= "x" then before, earlier = line, before end
+            end
+            -- the readings' parts carry the mark too
+            local log = type(r.heldLog) == "table" and r.heldLog[char]
+            for i, detail in ipairs(type(log) == "table" and log or {}) do
+                local stamp, rest = detail:match("^(%w+)|%a*|(.*)$")
+                if stamp and gone[stamp] then log[i] = stamp .. "||" .. rest end
+            end
+        end
+    end
+    return fixed
+end
+
 ---------------------------------------------------------------- /fm held
 
 local PLACE_NAMES = { b = "bags", k = "bank", m = "mail", a = "auctions", o = "other characters" }
@@ -1405,6 +1599,24 @@ local function PlacesText(where, saved)
         end
     end
     return table_concat(out, ", ")
+end
+
+-- "your auctions as listed 00:09 (complete, 38 running, 2 without their time left, asked for 12 s before)" from a
+-- reading's list field (ListField; FRV-470), nil without one
+local function ListText(field)
+    local stamp, full, asked, rows, zero = (field or ""):match("^(%w+):(%w*):(%w*):(%w*):(%w*)$")
+    local t = stamp and FM.Unstamp(stamp)
+    if not t then return nil end
+    local out = {}
+    if full == "1" then out[#out + 1] = "complete" elseif full == "0" then out[#out + 1] = "incomplete" end
+    out[#out + 1] = (Dec(rows) or 0) .. " running"
+    if (Dec(zero) or 0) > 0 then out[#out + 1] = Dec(zero) .. " without their time left" end
+    if asked == "n" then
+        out[#out + 1] = "not asked for this session"
+    elseif asked ~= "" then
+        out[#out + 1] = "asked for " .. (Dec(asked) or 0) .. " s before"
+    end
+    return "your auctions as listed " .. date("%H:%M", t) .. " (" .. table_concat(out, ", ") .. ")"
 end
 
 -- /fm held: what "Held from the AH" is made of right now (its largest items with their units, what one cost, the
@@ -1461,7 +1673,8 @@ function FM.PrintHeld()
     if type(log) ~= "table" or #log == 0 then return end
     FM.Print("The last readings (newest first):")
     for i = #log, 1, -1 do
-        local stamp, mark, _, total, deposits, soldThen, list = log[i]:match("^(%w+)|(%a*)|(%a+)|(%w*)|(%w*)|(%w*)|(.*)$")
+        local stamp, mark, _, total, deposits, soldThen, list, auctions =
+            log[i]:match("^(%w+)|(%a*)|(%a+)|(%w*)|(%w*)|(%w*)|([^|]*)|?(.*)$")
         local t = stamp and FM.Unstamp(stamp)
         if t then
             local top = {}
@@ -1472,10 +1685,12 @@ function FM.PrintHeld()
                         PlacesText(nil, places))
                 end
             end
-            print(string.format("  %s%s %s%s%s, deposits %s, sold on its way %s%s: %s|r", FM.COLOR.YELLOW, date("%m/%d %H:%M", t),
+            -- the list of your auctions it was made from (FRV-470: a reading that misses running auctions names its cause)
+            local listed = ListText(auctions)
+            print(string.format("  %s%s %s%s%s, deposits %s, sold on its way %s%s: %s%s|r", FM.COLOR.YELLOW, date("%m/%d %H:%M", t),
                 FM.COLOR.ORANGE, Money(Dec(total)), FM.COLOR.YELLOW, Money(Dec(deposits)), Money(Dec(soldThen)),
                 mark == "x" and " (left out: it rose without a purchase to match)" or mark == "r" and " (new baseline)" or "",
-                table_concat(top, "; ")))
+                table_concat(top, "; "), listed and "; " .. listed or ""))
         end
     end
 end
