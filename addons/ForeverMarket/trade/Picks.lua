@@ -168,8 +168,10 @@ local ITEM_LIMIT = 100          -- units of an item one pick lists at most...
 local COMMODITY_LIMIT = 200     -- ...and of a commodity
 local GROW = 1.25               -- your units ran out within 8h: one listing of a quarter more
 local HOLD = 0.75               -- units were left: three quarters of what sold
-local FIRST_ITEM_SHARE = 0.5    -- a first batch of an item: half the buyers of 8h...
-local FIRST_ITEM_MIN = 10       -- ...at least 10
+-- a first batch of an item: half the buyers of 8h (SHARE), at least 10 (MIN), but that 10 never above the buyers of a
+-- day (DAY x those of 8h, FRV-443: FRV-371 measured 23% sold for batches of 8 or more units of items with fewer than 6
+-- buyers in 8h), and at least 1 unit. One table: the main chunk is at Lua 5.1's 200 locals
+local FIRST_ITEM = { SHARE = 0.5, MIN = 10, DAY = 3 }
 local FIRST_COMMODITY_SHARE = 0.06 -- of a commodity: 6% of the buyers of 8h (its buyers are mostly relists)
 local ECO_HALF = 0.5            -- the margin under the 8h deposit: an unsold unit costs more than a sold one earns
 local ECO_TWICE = 2             -- a commodity whose margin is 4 deposits or more: an unsold unit costs next to nothing
@@ -532,8 +534,9 @@ end
 -- rest), what you list already off. m = the margin of a unit that sells (after the cut), dep = its 8h deposit
 -- (Deposit8), room = Room's. Returns b = { batch (floor(cap - listed)), cap, base, source ("proven" | "first"), eco
 -- (0.5 | 1 | 2), limit (what set the cap: "base" | "room" | "first" | "most"), most, listed, own (OwnRecord), b8 (the
--- buyers of 8h), m, dep, commodity, key }, or nil and why the item is no pick. any: an amount you set (FRV-188, review
--- round 3 of PR 90): without sales known a batch of none (source "none"), so your number does not end there
+-- buyers of 8h), firstBy (an item's first batch: which bound set it, "half" | "min" | "day" | "one", FRV-443), m, dep,
+-- commodity, key }, or nil and why the item is no pick. any: an amount you set (FRV-188, review round 3 of PR 90):
+-- without sales known a batch of none (source "none"), so your number does not end there
 local function Batch(row, d, m, dep, room, any)
     local own = OwnRecord(row.key)
     local B = (d.perDay and d.trusted) and d.perDay or nil
@@ -541,9 +544,22 @@ local function Batch(row, d, m, dep, room, any)
     if own.proven > 0 then
         b.source = "proven"
         b.base = own.proven * (own.ranOut and GROW or HOLD)
-    elseif b.b8 then
+    elseif b.b8 and d.commodity then
         b.source = "first"
-        b.base = d.commodity and FIRST_COMMODITY_SHARE * b.b8 or math_max(FIRST_ITEM_SHARE * b.b8, FIRST_ITEM_MIN)
+        b.base = FIRST_COMMODITY_SHARE * b.b8
+    elseif b.b8 then
+        -- an item: max(half of 8h, min(10, a day)), at least 1 (FRV-443)
+        b.source = "first"
+        local half, day = FIRST_ITEM.SHARE * b.b8, FIRST_ITEM.DAY * b.b8
+        if half >= FIRST_ITEM.MIN then
+            b.base, b.firstBy = half, "half"
+        elseif day >= FIRST_ITEM.MIN then
+            b.base, b.firstBy = FIRST_ITEM.MIN, "min"
+        elseif day >= 1 then
+            b.base, b.firstBy = day, "day"
+        else
+            b.base, b.firstBy = 1, "one"
+        end
     elseif any then
         b.source, b.base, b.b8 = "none", 0, 0
     else
@@ -584,10 +600,17 @@ local function CapText(b, room)
             Factor(b.own.ranOut and GROW or HOLD), Units(b.own.proven), eco)
     elseif b.commodity then
         return string_format("a first batch is %s (6%% of the %s buyers of 8h%s)", Units(b.cap), Count(b.b8), eco)
-    elseif FIRST_ITEM_SHARE * b.b8 >= FIRST_ITEM_MIN then
+    elseif b.firstBy == "half" then
         return string_format("a first batch is %s (half of the %s buyers of 8h%s)", Units(b.cap), Count(b.b8), eco)
+    elseif b.firstBy == "day" then
+        -- FRV-443: the "at least 10" never above the buyers of a day
+        return string_format("a first batch is %s (the buyers of a day; %d would be more than they buy%s)", Units(b.cap),
+            FIRST_ITEM.MIN, eco)
+    elseif b.firstBy == "one" then
+        return string_format("a first batch is %s (at least 1: the buyers of a day are fewer; %d would be more than they buy%s)",
+            Units(b.cap), FIRST_ITEM.MIN, eco)
     end
-    return string_format("a first batch is %s (at least %d%s)", Units(b.cap), FIRST_ITEM_MIN, eco)
+    return string_format("a first batch is %s (at least %d%s)", Units(b.cap), FIRST_ITEM.MIN, eco)
 end
 
 -- Why a batch is no pick: under one craft or one unit, by itself or after what you list ("you list 70 already: one
@@ -617,12 +640,19 @@ local function RoomLines(list, row, room, b, verb, n)
     elseif b.commodity then
         list[#list + 1] = { "n", string_format("No sales of your own yet: a first batch, 6%% of the %s buyers of 8h = %s",
             Count(b.b8), Units(b.base)), WHITE }
-    elseif FIRST_ITEM_SHARE * b.b8 >= FIRST_ITEM_MIN then
+    elseif b.firstBy == "half" then
         list[#list + 1] = { "n", string_format("No sales of your own yet: a first batch, half of the %s buyers of 8h = %s",
             Count(b.b8), Units(b.base)), WHITE }
+    elseif b.firstBy == "day" then
+        -- FRV-443: 10 would be more than the item's buyers of a day
+        list[#list + 1] = { "n", string_format("No sales of your own yet: a first batch, the buyers of a day (%s x the %s of 8h) = %s; %d would be more than they buy",
+            Factor(FIRST_ITEM.DAY), Count(b.b8), Units(b.base), FIRST_ITEM.MIN), WHITE }
+    elseif b.firstBy == "one" then
+        list[#list + 1] = { "n", string_format("No sales of your own yet: a first batch of 1 (the buyers of a day, %s x those of 8h, are under one; %d would be more than they buy)",
+            Factor(FIRST_ITEM.DAY), FIRST_ITEM.MIN), WHITE }
     else
         list[#list + 1] = { "n", string_format("No sales of your own yet: at least %d for a first batch (half of the %s buyers of 8h is less)",
-            FIRST_ITEM_MIN, Count(b.b8)), WHITE }
+            FIRST_ITEM.MIN, Count(b.b8)), WHITE }
     end
     if b.eco == ECO_HALF then
         list[#list + 1] = { "n", string_format("Margin %s under the deposit %s: half, %s", M(b.m), M(b.dep), Units(b.base * b.eco)), WHITE }

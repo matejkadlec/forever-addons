@@ -1682,7 +1682,10 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   * The batch (1.40, FRV-103): what one 8h listing of the pick has, what you hold included. Proven x 1.25 when your
     units ran out, x 0.75 when units were left ("Proven: 25 sold within 8h (21.11. 15:29), your units ran out: one
     listing 31 (x 1.25)"); without a record of yours a first batch: an item half the buyers of 8h, at least 10
-    ("No sales of your own yet: a first batch, half of the 152 buyers of 8h = 76"), a commodity 6% of them and at
+    ("No sales of your own yet: a first batch, half of the 152 buyers of 8h = 76"), but that 10 never above the
+    item's buyers of a day (3 times those of 8h) and at least 1 unit (1.130, FRV-443: FRV-371 measured 23% sold for
+    batches of 8 or more units of items with fewer than 6 buyers in 8h, 58% for single units): "a first batch is 6
+    (the buyers of a day; 10 would be more than they buy)" for 2 buyers of 8h. A commodity 6% of them and at
     most the settings panel's first batch share of C/24h (FRV-71). Half when the margin (the price after the cut,
     less the cost of one unit) is under the 8h deposit of one unit ("Margin 1s 28c under the deposit 2s 05c: half,
     15"), twice for a commodity whose margin is 4 deposits or more ("Margin 3s 38c is 169 deposits (2c): twice,
@@ -4298,7 +4301,7 @@ newer version of Forever Marketplace. Update the AddOn; until then nothing is re
 it reads are still filled in, and a bucket it makes itself (a new realm or faction, `/fm wipe confirm`: no
 `keyVersion` yet) gets its marks as any new bucket does, so the newer build does not repair it again. Every one-time
 repair marks a bucket it has done with its number (`keyVersion`, `mailRepair`, `buysRepair`, `craftsRepair`,
-`poolRepair`, `variantsRepair`, `itemSearchRepair`, `farm.skinRepair`) and leaves a bucket at that number or above
+`poolRepair`, `variantsRepair`, `itemSearchRepair`, `batchesFill`, `farm.skinRepair`) and leaves a bucket at that number or above
 alone; until 1.118 only exactly its own number, so an older build repaired data a newer one had repaired (the repairs
 are not safe twice: on the maintainer's file the invoice log lost 10 lines and the item searches' rows were
 multiplied again) and wrote its lower number. A mark that is not a number counts as not done.
@@ -4411,6 +4414,13 @@ Picks skip).
   grows at its end: the auction ID a moment after
   the post, then both deposit fields together once the post is settled; without an auction ID its field is empty.
   Every reader takes the fields by their place from the start (`tools/fm_analyze.py` too)
+* `batches[key]` (1.124, FRV-442) `"t,n,s,q;..."`: your last closed batches of the item, oldest first, at most 10 per
+  item (FM.Enc numbers; the item tooltip's "Your last 6 listings"). A batch is your 8h posts of the item on all
+  characters within 60 minutes of the first of them: t = the minute of its first post, n = the units listed, s = the
+  units sold, q = the share of such a listing Picks counted then in percent (FRV-441; empty for a batch of the
+  one-time fill or one recorded over a day after t). A post cancelled within 2 hours of its post is left out. An
+  item's line is dropped 60 days after its newest batch. The one-time fill from the logs marks the bucket
+  `batchesFill` = 1
 * `plans` (1.40, FRV-103) `t,char,key,kind,batch,invest,expected,conf,rank,x`: the picks of every plan (Picks, the
   order and the plan to be measured later against what sold, FRV-125), one line each: t = when it was planned, kind
   `craft` (Craft and sell) / `wait` (Craft and wait) / `stock` / `swait` (Stock, wait) / `learn` / `vendor` / `flip`,
