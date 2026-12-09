@@ -327,7 +327,7 @@ On every item tooltip of `GameTooltip` and of clicked chat links (`ui/Tooltip.lu
 | Empty-state texts and the footer before the first scan | `EmptyText`, `FooterText` | Why a tab is empty now (FRV-415 to FRV-425) |
 | `/fm help`, the settings' About tab | `FM.HELP_LINES` | The commands |
 | The login line, the one-time key lines | Chat | The two keys |
-| `README.md` in the AddOn's folder | Outside the game | Everything, at length (FRV-430 writes the player README of the release) |
+| `README.md` in the AddOn's folder | Outside the game | Everything, at length (since 1.131, FRV-430, the player README of the release; everything at length is `REFERENCE.md`) |
 
 What is missing: a place that lists the tabs, the clicks and the keys together; a first-run path; a `?` in the marketplace.
 

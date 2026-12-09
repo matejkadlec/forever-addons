@@ -1,5 +1,9 @@
 # Forever Marketplace [Core]
 
+> The developer reference of ForeverMarket (the folder's `README.md` until 1.130): every feature at length, the data
+> format and the analysis outside the game. The player's guide is [README.md](README.md); the release zip leaves this
+> file out (`## X-Release-Exclude:` in the `.toc`, FRV-430).
+
 Forever Marketplace [Core] (folder `ForeverMarket`, `/fm`; "Forever Market" until 1.49, FRV-1) is an Auction House
 market logger for WoW: Forever. It records the market over time and works out from it what
 sells, how fast, at which price and what to craft, buy or flip: the marketplace and its picks, the item

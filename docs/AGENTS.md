@@ -9,7 +9,7 @@
 - [`README.md`](README.md) is the index: it records which file is authoritative for each topic
 - Prefer updating the one authoritative document over copying the same fact into several guides
 - Jira project `FRV` is the source for tasks and planning; durable technical findings belong in a document, not only in a Jira comment
-- User-facing descriptions of the AddOns belong in the root `README.md` (and `addons/ForeverMarket/README.md`), not here
+- User-facing descriptions of the AddOns belong in the root `README.md` (and ForeverMarket's own `README.md`, the player's guide, and `REFERENCE.md`, the details), not here
 
 ## `forever-api-notes.md`
 

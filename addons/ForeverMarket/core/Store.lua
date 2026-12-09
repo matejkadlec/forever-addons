@@ -10,7 +10,7 @@ local _, FM = ...
 --   s = targeted search records (commodity / item search results), ";" separated
 --   a = auctions of the last targeted search, used to diff the next one
 -- }
--- Field layout is documented in README.md and parsed by tools/fm_analyze.py.
+-- Field layout is documented in REFERENCE.md and parsed by tools/fm_analyze.py.
 
 local Enc, Dec = FM.Enc, FM.Dec
 local math_floor = math.floor

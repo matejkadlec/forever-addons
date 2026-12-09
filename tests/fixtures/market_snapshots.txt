@@ -1,5 +1,5 @@
 # Deep scans of the whole AH and the per item records they must produce (ForeverMarket scan/Snapshot.lua
-# FM.FinalizeSnapshot, record format in its header and in addons/ForeverMarket/README.md).
+# FM.FinalizeSnapshot, record format in its header and in addons/ForeverMarket/REFERENCE.md).
 # Shared by tests/forevermarket/snapshot_test.lua and tests/feed/test_feed.py: the feed's Python port
 # (build_records with record_hours 0 and compact records, like a deep scan in the game) must write
 # byte for byte the same records. Every seller is unknown, as in Forever's full scan and the Battle.net API.

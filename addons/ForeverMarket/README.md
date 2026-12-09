@@ -1,0 +1,163 @@
+# Forever Marketplace [Core]
+
+An AddOn for **WoW: Forever** that records the Auction House over time and works out from it what sells, how fast and at which price: what to craft, what to buy and list again, which recipes to learn, what your items are worth. Everything happens in the game, in one window, the marketplace, with a sniper window next to it.
+
+The AddOn's folder is `ForeverMarket` and its command is `/fm`.
+
+## What you need
+
+- **[ForeverArtisan: All Tradeskills](https://www.curseforge.com/wow/addons/foreverartisan)** (required): the recipes of your professions come from it. Without it, or with it disabled, the game does not load Forever Marketplace at all; the AddOn list then shows the missing dependency. The CurseForge app installs it with Forever Marketplace
+- Optional AddOns, each used when it is installed and enabled:
+
+| AddOn | What it adds |
+| --- | --- |
+| [Auctionator](https://www.curseforge.com/wow/addons/auctionator) | Forever Marketplace writes its prices into Auctionator's price database after every scan, so Auctionator's tooltip line and selling tab agree with it (on by default; `/fm auctionator off` stops it). A click on a row searches in Auctionator's Shopping tab instead of the Auction House's Buy list |
+| [Pawn](https://www.curseforge.com/wow/addons/pawn) | The Upgrades tab: gear on the Auction House that beats what you wear, scored by Pawn for your spec |
+| [Questie](https://www.curseforge.com/wow/addons/questie) | The Farm tab (mobs to farm, from Questie's drop data) and, on Learn, the recipes sold by vendors you have not visited yet |
+| [TomTom](https://www.curseforge.com/wow/addons/tomtom) | Arrows to farm spots, dungeon entrances and vendors or trainers ("Track" in a row's menu) |
+
+## Install
+
+The CurseForge app installs and updates it for you. From a zip: copy the `ForeverMarket` folder (the zip's only folder) into `World of Warcraft/_forever_/Interface/AddOns`, next to ForeverArtisan's folders, keep its name as it is, and restart the game if it was running.
+
+## First steps
+
+The AddOn knows nothing about your realm until it has scanned the Auction House. The help page (below) shows these steps with the ones you have done ticked:
+
+1. Open each of your profession windows once: their recipes are read then
+2. Go to an Auction House and keep it open for a few seconds: the first scan runs by itself
+3. Press `U`: the marketplace. Items works at once
+4. Visit your trainers and recipe vendors, open your mailbox and your bank once and log in your other characters: Learn, the vendor flips and what you hold come from them
+5. Come back after about two hours of scans (one per 15 minutes while the Auction House is open): the sales columns and the first Picks plan need them
+6. Flip fills after about a day of prices, its vendor flips from the fourth day
+7. Before you use the sniper, read its section below: **the mouse wheel buys**
+8. `/fm tour` shows you around: a short guided tour, also offered once when you first log in with the AddOn
+
+## What it records
+
+- **Deep scans:** the whole Auction House, by itself when you open it and every 15 minutes while it stays open (the server allows one every 15 minutes; `FM: scan` in the Auction House's title bar or `/fm scan` starts one by hand). A scan takes a few seconds with the Auction House open; closing it stops the scan. Forever does not tell who sells an auction, so what was bought is worked out by comparing each scan with the one before
+- **Searches:** every item the Auction House shows you, with every price
+- **Your own trade:** your posts, auctions, sales, purchases and mail from the Auction House, and every craft with what its materials cost you
+- **Your characters:** gold, bags, bank and mailbox of each character of the realm and faction, as last seen on it, and the prices of the vendors you open
+
+Only prices of your own realm and faction are used, and only what the AddOn saw itself.
+
+## The marketplace
+
+`U`, `/fm`, or `FM: table` in the Auction House's title bar. Its tabs sit at the bottom edge in four colored groups. Settings > Tabs hides the ones you do not use.
+
+| Group | Tab | What it shows | It fills |
+| --- | --- | --- | --- |
+| Market | **Picks** | The plan: what to craft, flip, buy from vendors or list from your bags with your budget, step by step | After about two hours of scans, with your recipes read |
+| Market | **Craft** | Every recipe you know (and, if you like, those still to learn) with what a craft earns per hour and per gold | After the first scan, with your recipes read |
+| Market | **Flip** | Items to buy and list again: cheap listings, markets under their usual price, and items vendors sell for less than the Auction House pays | After about a day of prices; vendor flips from the fourth day, from vendors you opened |
+| Auction House | **Sell** | What you hold with a price to list at, posted from the table | Only while the Auction House is open |
+| Auction House | **Auctions** | Your auctions: running, sold and expired, which are undercut and by how much; cancel them from here | Only while the Auction House is open; sold and expired ones after you open your mailbox |
+| Character | **Learn** | Every recipe still to learn, what it costs, after how many crafts it pays back and where to get it | With your recipes read and the trainers and vendors you opened once |
+| Character | **Farm** | Mobs to farm, ranked by gold per hour from their drops and your own kills | Needs Questie (TomTom for the arrows) |
+| Character | **Upgrades** | Gear on the Auction House that beats what you wear (and the better gear already in your bags and bank) | Needs Pawn |
+| Overview | **Profit** | A graph of your Auction House result: sales after the cut, less what the sold items cost you | With your sales and purchases at the Auction House |
+| Overview | **Items** | Every item with its prices; its dropdown shows your Watchlist, Favorites or Ignored items instead | After the first scan |
+
+A row is a button. Its tooltip explains every number; at the bottom it lists what the clicks do:
+
+- **Click:** search what the row buys at the Auction House
+- **Shift+click:** at the Auction House, snipe it (see The sniper); elsewhere, link the item in the chat
+- **Ctrl+click:** open the profession window on its recipe
+- **Alt+click:** keep the tooltip open as a window of its own
+- **Right-click:** watch its price, add it to Favorites or ignore it, snipe its materials, add it to Picks, track its vendor, its price history and more
+- **Ctrl+Alt+click** any item in the game (bags, bank, a chat link, the Auction House): the Items tab with that item found
+
+The boxes, dropdowns and checkboxes of the window show their tooltips while you hold Shift over them.
+
+### Picks
+
+Picks makes a plan for your budget (90% of your gold by default) of up to 3 picks (by default it chooses the number itself), each one 8 hour listing of an item: what to learn, use, buy, craft, wait for and list, in that order. A pick's Expected is the profit of that listing, counting the share of it that sells, measured on your own listings once you have some. The plan uses your own materials first, also those on your other characters, and stays as it is while you carry it out: Refresh makes a new one, and so does every change of a Picks setting. Type a number into a pick's Amount and the plan is made again around it. The dropdown left of the professions picks what the plan optimizes: profit for your gold and time (the default), profit per gold, or profit per hour.
+
+When a price is well under its usual level and should come back, a craft becomes **Craft and wait** (craft now, list once the price is back) and units you hold **Stock, wait**.
+
+### Flip
+
+Three strategies, each held up by a backtest on days of saved market data:
+
+- **Underpriced:** buy the cheap listings under the price that stays, list them again now
+- **Buy-out:** the whole market fell under its usual price and its units fit two listings: buy them all, list now
+- **Dip:** the whole market fell under its usual price: buy one listing's worth now, list once the price is back (hidden by default: Flip's "Exclude dip flips")
+
+Next to them, **Vendor flips**: items a vendor sells for less than the Auction House pays; the row's tooltip names the vendor and where it is.
+
+The numbers in a Flip row's Backtest section, and the chances that a Dip's or a Craft and wait pick's price comes back, were measured on the author's realm, from November to December 2026. On your realm, with its own players and prices, they are an estimate, not a measurement of your market. Which rows are flips and which picks wait is decided on your own data.
+
+## The sniper
+
+`Y`, `/fm snipe`, or `FM: snipe` in the Auction House's title bar. While its window is open at the Auction House, it searches your items over and over, and when someone lists one at or under your price:
+
+- **One step of the mouse wheel, anywhere on the screen, buys it.** Over every window, the marketplace and the chat too, the wheel buys and does not scroll. Hold Shift to scroll instead: Shift + wheel never buys. A row with an offer also has a Buy button
+- It never pays more than the price you set, nor more than the offer it showed you: the server's price is checked before any gold leaves
+- It spends at most its budget, all items together: 50% of your gold by default, taken again every time the window opens, or an amount you set
+- It buys only stackable items (commodities) and never your own auctions. It pauses in combat and during a deep scan
+- Settings > Sniper can ask for a second wheel step before every purchase
+
+Add an item by typing its name, by Shift+clicking it in your bags, a chat link or the Auction House, or by dragging it onto the window; set its price per unit and, if you like, the most units to buy. From the marketplace, Shift+click a row at the Auction House, or use "Add plan to sniper" or "Snipe materials..." in a row's right-click menu. The `?` next to the window's X repeats these rules.
+
+## Item tooltips
+
+Every item that can go to the Auction House gets its price (Auctionator's own line when Auctionator is installed, else the same line from Forever Marketplace) and a cost section: how many you have (bags, bank and the Auction House) and what they cost you, the least to sell one for after the Auction House's cut, what crafting one costs today, and which of your other characters hold it. Hold Shift for the details.
+
+## Price watches
+
+Right-click a row > Watch item price..., or `/fm watch <item>`: get told when an item drops to a price, rises to one, changes by a percent, falls well under its usual price, is the cheapest of the last days, or is listed again. A met watch gives one chat line, a text on the screen and a sound (each can be switched off in Settings > Watchlist). The Items tab's Watchlist lists your watches.
+
+## Keys and commands
+
+`U` opens the marketplace and `Y` the sniper window, given at your first login (also when another action had the key: the chat then names that action, so you can give it a new key). Change them in `Esc -> Options -> Keybindings -> Jim's Forever AddOns`.
+
+| Command | What it does |
+| --- | --- |
+| `/fm` | Opens or closes the marketplace |
+| `/fm on`, `/fm off` | Turns the marketplace and the sniper on or off (the scans, the logs and the tooltips go on) |
+| `/fm market <on\|off>`, `/fm sniper <on\|off>` | Turns one of the two on or off |
+| `/fm snipe` | Opens or closes the sniper window |
+| `/fm upgrades` | The Upgrades tab (needs Pawn) |
+| `/fm watch <item>`, `/fm watchlist` | An item's price watch; the list of your watches |
+| `/fm scan` | A deep scan now (the Auction House open, once per 15 minutes) |
+| `/fm exclude <items>`, `/fm include <items>`, `/fm excluded` | Ignores items in the marketplace and its picks, brings them back, lists them |
+| `/fm item <item>` | One item's market summary and its price history |
+| `/fm chars`, `/fm forget <name>` | Your characters on this realm and faction; forgets a deleted, renamed or moved one |
+| `/fm tooltip`, `/fm autoscan`, `/fm rescan`, `/fm auctionator` `<on\|off>` | The tooltip lines, the scan when the Auction House opens, the scan every 15 minutes while it stays open, the prices written into Auctionator |
+| `/fm options` | The settings |
+| `/fm tour`, `/fm tour stop` | The guided tour |
+| `/fm wipe confirm` | Deletes all data of this realm and faction: the market data, your own logs, the Profit history, your picks and the sniper's list |
+| `/fm help` | The commands, and the help page |
+| `/fm status`, `/fm scanlog`, `/fm held` | What is stored, the last scans and what the Profit tab holds (for bug reports) |
+
+**The help page** (the `?` in the marketplace's title bar, or `/fm help`) lists the first steps, every tab with what it needs, every click and key, the sniper's rules, every command and the words the AddOn uses.
+
+## Settings
+
+`Esc -> Options -> AddOns -> Jim's Forever AddOns -> Marketplace`, or the gear in the marketplace's title bar. One page with tabs: **General** (the marketplace and the sniper on or off, scans, Auctionator, tooltips, window priorities), **Marketplace** (the table, minimum profit, material prices, your other characters), **Tabs** (which tabs show, their size and font), **Picks** (budget and plan), **Sniper** (sounds, the second wheel step), **Watchlist** (how a met watch tells you) and **About**. "Settings scope" at the top right chooses whether this character shares its filter and plan settings with your other characters (the default) or keeps its own.
+
+## Your data
+
+Everything is saved in `WTF/Account/<account>/SavedVariables/ForeverMarket.lua`, one part per realm and faction, shared by your characters there. It grows with your scans: detailed records are kept for 72 hours, daily prices for 60 days and monthly ones for a year. The author's file, with the market read every half hour around the clock, is about 30 MB after four weeks. `/fm wipe confirm` deletes the data of the realm and faction you play.
+
+## Good to know
+
+- The AddOn's texts are in English. Recipes and patterns are matched by their item IDs, so it works on a game client in any language
+- It never buys, posts or cancels anything without your click or wheel step, and never in combat
+- Single items are never priced under 1s (Forever's server drops cheaper posts)
+- It shares a small piece of code with the other Jim's Forever AddOns, so with one of them or several you get, once:
+  - A minimap button "Jim's Forever AddOns" (an orange J): a click opens their overview page in the settings, a right-click a menu of their settings pages; drag it around the minimap's edge, or let MinimapButtonButton collect it. "Show minimap button" on the overview page (`Esc -> Options -> AddOns -> Jim's Forever AddOns`) hides it
+  - One login line in place of a line per AddOn (with several of them: how many, and `[versions]` to click)
+  - `/jfa`, the list of them with their versions
+
+## Bugs and ideas
+
+Please report them on GitHub, not in the comments, so nothing gets lost:
+
+- A bug: [bug report](https://github.com/matejkadlec/forever-addons/issues/new?template=bug_report.yml) (the AddOn's version (`/jfa` prints it), the game's version, what happened, and the output of `/fm status` or `/fm scanlog` when it is about scans)
+- An idea: [feature request](https://github.com/matejkadlec/forever-addons/issues/new?template=feature_request.yml)
+
+## License
+
+All Rights Reserved, Copyright (c) 2026 Matěj Kadlec, see `LICENSE`. You may download the AddOn and use it in your own game client; copying, changing, redistributing or republishing it needs the author's written permission. Source: https://github.com/matejkadlec/forever-addons
