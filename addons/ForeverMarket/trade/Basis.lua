@@ -299,9 +299,11 @@ local function Replay(r, char, intake, track)
         if c and (char == nil or c.char == char) and c.t >= intake.cover then Push(c.t, 2, "craft", c) end
     end
     if track then
+        -- a post's time is its minute (FM.Stamp), a purchase's and a craft's their second: a post goes after those of
+        -- its own minute, so the units bought or made just before it are the ones it lists
         for _, byKey in pairs(intake.posts) do
             for key, list in pairs(byKey) do
-                for _, post in ipairs(list) do Push(post.t, 2.5, "post", { key = key, qty = post.qty }) end
+                for _, post in ipairs(list) do Push(post.t + 59, 2.5, "post", { key = key, qty = post.qty }) end
             end
         end
     end

@@ -192,6 +192,23 @@ H.test("ownuse: a unit listed later than the window comes back as a flip at its 
     H.eq(series.change, 1500 - 75 - 1000, "the sale against what the 10 potions cost, not at no cost")
 end)
 
+H.test("ownuse: units bought and posted in the same minute are the ones listed", function()
+    local FM, _, _, r = Session()
+    -- 20 potions bought at 20 seconds into a minute and posted 25 seconds later (a post's time is its minute)
+    local minute = FM.Unstamp(FM.Stamp(NOW - 2 * HOUR))
+    Buy(r, minute + 20, POTION, 20, 2000)
+    Post(FM, r, minute + 45, POTION, 20)
+    H.same(Own(FM, r, { [POTION] = 20 }), {}, "on the AH past the hour: a flip, no own use while held")
+    H.same(Own(FM, r, {}), {}, "back unsold and drunk: traded, a real loss and no own use")
+    -- a product posted in the minute its craft started is listed too
+    local FM2, _, _, r2 = Session()
+    Buy(r2, NOW - 6 * HOUR, LEATHER, 10, 1000)
+    local craftMinute = FM2.Unstamp(FM2.Stamp(NOW - 5 * HOUR))
+    Craft(r2, craftMinute + 10, BRACERS, 2, LEATHER, 10)
+    Post(FM2, r2, craftMinute + 40, BRACERS, 2)
+    H.same(Own(FM2, r2, {}), {}, "the bracers were listed: their leather is traded")
+end)
+
 H.test("ownuse: a crafting station and its materials are a cost of crafting, never own use", function()
     local FM, _, _, r = Session()
     FM.sources = { crafts = { { key = RACK, camping = true } } }
