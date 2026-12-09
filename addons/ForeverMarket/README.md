@@ -3425,6 +3425,52 @@ Monday). Only the AH counts: loot, quests, vendors, trainers, repairs and flight
   hold, its date, when one is saved) and that the graph starts with your first purchase, post or sale at the AH. The
   header (Gold, Held from the AH) stays; the footer leaves out "hover a dot"
 
+* **Ignore non-profit purchases** (1.130, FRV-467; `FM.OwnUse`, `FM.UnitFates`): a checkbox right of Monthly,
+  **checked by default** and saved for the character you are logged in with like the character dropdown. Checked,
+  the tab tracks only what you earn on the AH by crafting and flipping; what you bought for normal play leaves it
+  completely, on every day back to the start: not in the AH's money, not in Held from the AH, not in Sold, Bought or
+  Real losses ("Paid over the usual price" included), so the line moves neither when you buy it nor when you use it.
+  Unchecked, every AH purchase counts as it did before, own use too: the real expenses; the title then reads "AH
+  result, all characters, every purchase" and the footer "every purchase, your own use too" (checked: "purchases for
+  your own use left out"). Its tooltip (Shift held): "Ignore items that were purchased for a reason other than making
+  a profit. Includes, but is not limited to: consumables, gear, ammo, poisons, mounts, pets, toys.", then the rule in
+  short in grey. The rule, with no list of single items:
+  * **A purchase counts once its units are traded**: listed on the AH again by any of your characters, sold, or
+    crafted into something that was listed (through the crafts the tab already follows, several steps deep)
+  * **Consumables, ammo, recipes, mounts and companion pets** (by item class: food, drink, potions, elixirs,
+    flasks, bandages, scrolls, poisons, arrows and bullets, patterns, plans, formulae, Blueprints) **not listed
+    within an hour** of the purchase are your own use, held or not. The hour is measured on the maintainer's data:
+    164 of the 193 listings after purchases of such items came within 41 minutes of the purchase, the next one only
+    13.5 hours later. Forever has no toy box, so a toy counts as below
+  * **Everything else** (materials, gear, bags) counts at what it cost while you hold it; once units leave your hands
+    without ever having been listed (worn, used, destroyed, crafted into something that itself was never listed, as
+    a skill-up craft is) they were your own use
+  * **Crafting stations** (a Camping recipe's product such as a Sewing Machine or a Tanning Rack, a station your
+    recipes name, an item whose Blueprint is known) are a cost of your crafting, as Picks plans them: never own use.
+    A station's Blueprint is a recipe like any other
+  * **A unit listed after all**, later than the hour, is a flip again: its sale counts against its purchase cost, not
+    as profit at no cost
+  * **What stays a real loss**: a traded unit that later leaves without a sale, an expired deposit, a sale under cost,
+    paying over the usual price for units that were traded
+  * **Which units a post lists**: those that came back unsold first (an expired or cancelled auction posted again),
+    then the newest ones you hold (you list what you just bought or made). A sale takes the listed units; a craft,
+    and what a reading of your items no longer finds, the units not listed (the listed ones are on the AH, sold, or on
+    their way back, and the reading counts them, the sales of your other characters whose mail they have not read yet
+    too)
+  * **All characters**: listed by any of them. **One character**: a unit it mailed to another of yours keeps the rule
+    of every purchase in its own view (the other character used it, not this one). A mail takes the newest units the
+    character bought or crafted of the item before it, not those it still holds; units it looted or bought from a
+    vendor are not known, so a mail of them changes nothing. The sender's log of such mails (`R.mailed`) starts with
+    1.130: older mails are not known, and their units follow the rule of all characters
+  * **When units left**: no saved reading says which item left when, only what you held in gold. Units still held
+    count exactly; learned and worn units leave at once; the others' drop is spread evenly over the readings between
+    their arrival (or the first reading of what you held, when it found them) and the next purchase of the same item
+    (or now), for a character you are not logged in with up to its last reading. On the maintainer's data of
+    2026-12-09: 26,788 units of 194 purchases are own use, 2,822 of them still held, 109 learned or worn, 1,447 gone
+    before the first reading or in a craft that made nothing, 22,410 (mostly ammo) spread
+  * `/fm held` lists what the tab leaves out of Held from the AH right now as your own use
+  * Vendor flips are not touched: an item bought from a vendor is no AH purchase, and a vendor's money for an AH
+    purchase is not logged, so such a unit leaves unlisted as own use (counting the vendor's money is FRV-469)
 * **The y-axis in four equal steps** (1.58, FRV-217, replacing the round steps of 1.43, FRV-117; `FM.ChartSteps` /
   `FM.ChartStepText` in `ui/Chart.lua`, the chart's `roundSteps`, which only this tab turns on: the item history
   keeps its 4 evenly spaced lines): the lines above 0 are 0, s, 2s, 3s and 4s, evenly spaced. The step s is a round

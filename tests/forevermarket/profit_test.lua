@@ -18,7 +18,9 @@
 --     what the logs say (the cost of the units bought and not sold), and the step onto that reading counts nothing
 --   * the tab offers the choice only with more than one character with AH logs (posts, purchases, AH mail)
 --   * a mail with items to another character of yours is logged when the server confirms it, and counts as on its
---     way until that character's mailbox shows all its mail
+--     way until that character's mailbox shows all its mail; the sender keeps its own log of it (R.mailed, FRV-467)
+--   * these are the rules of every purchase: "Ignore non-profit purchases" is unchecked here (its rule:
+--     tests/forevermarket/ownuse_test.lua)
 -- A vendor pays nothing; FM.Deposit is set by the tests.
 
 local H = require("harness")
@@ -57,6 +59,7 @@ local function Session(saved, first, guid, clock)
         end
     end
     FM.InitializeSavedData()
+    FM.PerfSetIgnoreOwn(false) -- the rules here are those of every purchase ("Ignore non-profit purchases" unchecked)
     FM.FairPrice = function() return 100 end -- the usual price (only the "paid over it" loss looks at it)
     FM.Deposit = function() return 50 end -- every post's deposit
     FM.BagIndex = function()
@@ -506,6 +509,7 @@ H.test("profit: a mail with items to another character of yours is logged once t
     H.eq(r.sent.Bee, nil, "nothing before the server answers")
     env.FireEvent("MAIL_SEND_SUCCESS")
     H.same(r.sent.Bee, { FM.Stamp(NOW) .. "|" .. B(CLOTH) .. ":" .. B(25) .. "," .. B(4306) .. ":1" }, "the mail's items")
+    H.same(r.mailed.Ada, r.sent.Bee, "the sender's own log of it (FRV-467), kept once Bee reads her mailbox")
     -- a second confirmation without a new mail logs nothing
     env.FireEvent("MAIL_SEND_SUCCESS")
     H.eq(#r.sent.Bee, 1, "logged once")
@@ -525,6 +529,7 @@ H.test("profit: a mail with items to another character of yours is logged once t
     env.SendMail("Bee-TestRealm", "subject", "body")
     env.FireEvent("MAIL_SEND_SUCCESS")
     H.eq(r.sent.Bee[2], FM.Stamp(NOW) .. "|" .. B(CLOTH) .. ":1", "Name-Realm")
+    H.eq(#r.mailed.Ada, 2, "the sender's log has both")
     -- forgetting the character forgets the mail on its way to it, and what its units cost it (R.pool, FRV-88)
     r.pool = { Bee = { t = NOW, items = { [tostring(CLOTH)] = "5|450|o:0:5:450" } }, Ada = { t = NOW, items = {} } }
     H.eq(FM.ForgetCharacter("Bee"), true, "forgotten")

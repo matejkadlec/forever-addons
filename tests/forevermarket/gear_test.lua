@@ -10,6 +10,8 @@
 --   * the readings of what you held counted the item, at what it cost (FRV-106), from its arrival until it was
 --     equipped: both steps are taken back, so neither the day it arrived nor the day it was equipped moves
 -- The readings here are readings of what you hold at cost (what they saw ends in the rule, "c4").
+-- These are the rules of every purchase: "Ignore non-profit purchases" (FRV-467) is unchecked here; its rule is
+-- tests/forevermarket/ownuse_test.lua.
 
 local H = require("harness")
 local F = require("fixtures")
@@ -40,6 +42,7 @@ local function Session(saved, first, guid, clock)
         return "|cff1eff00|Hitem:" .. id .. "::::::::60:::::|h[" .. name .. "]|h|r"
     end
     FM.InitializeSavedData()
+    FM.PerfSetIgnoreOwn(false) -- the rules here are those of every purchase ("Ignore non-profit purchases" unchecked)
     FM.FairPrice = function(key) return key == tostring(SWORD) and 450 or 100 end
     FM.BagIndex = function()
         local index = {}

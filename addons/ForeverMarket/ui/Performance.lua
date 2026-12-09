@@ -5,8 +5,11 @@ local _, FM = ...
 -- bought and the real losses. Daily / Weekly / Monthly sit in the filter row, and at its right end, under the
 -- Upgrades tab, the character dropdown (1.69, FRV-231): "All characters" (the default) and every known character of
 -- this realm and faction, the logged-in one or not; until 1.68 two buttons, "This character" / "All characters", shown
--- once more than one character had AH logs (1.24, FRV-37). The drawing is the shared chart of ui/Chart.lua (FRV-76),
--- the price graph's too.
+-- once more than one character had AH logs (1.24, FRV-37). Right of Monthly "Ignore non-profit purchases" (1.130,
+-- FRV-467, checked by default, saved per character like the dropdown): only crafting and flipping count, what you
+-- bought for your own use leaves the tab (FM.OwnUse in trade/Performance.lua); unchecked, every purchase counts as
+-- before, and the title and the footer say so. The drawing is the shared chart of ui/Chart.lua (FRV-76), the price
+-- graph's too.
 
 local type = type
 local ipairs = ipairs
@@ -129,6 +132,25 @@ local function SetWho(who)
     if FM.RefreshTable then FM.RefreshTable() end
 end
 
+-- "Ignore non-profit purchases" (FRV-467): the maintainer's words, then the rule in short
+local OWN_LABEL = "Ignore non-profit purchases"
+local OWN_TIP = "Ignore items that were purchased for a reason other than making a profit. Includes, but is not limited to: consumables, gear, ammo, poisons, mounts, pets, toys."
+local OWN_RULE_TIP = "A purchase counts once any of your characters lists its units again or crafts them into something listed. Consumables, ammo, recipes, mounts and pets not listed within an hour, and other items that leave you without ever being listed, were your own use. Crafting stations always count. Unchecked: every purchase counts. Saved for the character you are logged in with."
+
+local function SetIgnoreOwn(on)
+    if FM.PerfIgnoreOwn() == on then return end
+    FM.PerfSetIgnoreOwn(on)
+    if FM.RefreshTable then FM.RefreshTable() end
+end
+
+local function ShowOwnTip(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:AddLine(OWN_LABEL)
+    GameTooltip:AddLine(OWN_TIP, 1, 1, 1, true)
+    GameTooltip:AddLine(OWN_RULE_TIP, GREY_RGB[1], GREY_RGB[2], GREY_RGB[3], true)
+    GameTooltip:Show()
+end
+
 -- A known character by its key: its entry of FM.Characters, nil for none
 local function Character(key)
     for _, c in ipairs(FM.Characters and FM.Characters() or {}) do
@@ -173,6 +195,13 @@ local function CreatePanel(parent, geo)
 
     -- Daily / Weekly / Monthly in the table's filter row
     p.modes = FM.ChartModeButtons(p, parent, 22, geo.filterY, SetMode)
+    -- right of Monthly: "Ignore non-profit purchases" (FRV-467), its tooltip while Shift is held like the table's other
+    -- checkboxes (FM.TableTip in ui/Filters.lua)
+    local own = FM.TextCheck(p, OWN_LABEL)
+    own.label:SetPoint("LEFT", p.modes[FM.PERF_MODE_ORDER[#FM.PERF_MODE_ORDER]], "RIGHT", 14, 0)
+    own:SetScript("OnClick", function(self) SetIgnoreOwn(self:GetChecked() and true or false) end)
+    FM.TableTip(own, ShowOwnTip, "shift")
+    p.own = own
     -- the character dropdown at the row's right end, its right edge under the Upgrades tab's (FRV-231): Blizzard's
     -- dropdown, as the table's other ones; always there, also with one known character
     local who = CreateFrame("DropdownButton", nil, p, "WowStyle1DropdownTemplate")
@@ -260,6 +289,7 @@ local function Render()
     -- all your characters or one of them (FRV-231): the dropdown shows the choice, its list the characters known now
     local who = FM.PerfWho()
     if p.who.GenerateMenu then p.who:GenerateMenu() end
+    p.own:SetChecked(FM.PerfIgnoreOwn())
     series = FM.PerfSeries(mode, nil, who)
     local periods = series.periods
 
@@ -269,7 +299,9 @@ local function Render()
     p.value:SetTextColor(c[1], c[2], c[3])
     p.change:SetText(GREY .. "over the " .. #periods .. " " .. (mode == "day" and "day" or mode) .. (#periods == 1 and "" or "s")
         .. " shown" .. (series.updating and "  ·  updating..." or "") .. "|r")
-    p.title:SetText(series.all and "AH result, all characters" or ("AH result, " .. CharacterName(series.char)))
+    -- unchecked "Ignore non-profit purchases" (FRV-467): the title says that every purchase counts
+    p.title:SetText((series.all and "AH result, all characters" or ("AH result, " .. CharacterName(series.char)))
+        .. (series.ignoreOwn and "" or ", every purchase"))
     -- another character's numbers are its last saved ones: the second line says so, the tooltip how old they are
     local what = FM.GuideWord("held").text -- the word of the help page (core/Guide.lua, FRV-449)
     if series.all then
@@ -334,6 +366,10 @@ function FM.PerfFooter()
         parts[#parts + 1] = "all your characters together"
     elseif series and series.char then
         parts[#parts + 1] = (Character(series.char) and Character(series.char).name or series.char) .. " alone"
+    end
+    -- which view (FRV-467): crafting and flipping only, or every purchase
+    if series then
+        parts[#parts + 1] = series.ignoreOwn and "purchases for your own use left out" or "every purchase, your own use too"
     end
     parts[#parts + 1] = "AH only: sales after the cut, less what the sold units cost you and lost deposits; buying, crafting and posting move gold into items"
     -- no dots without any AH purchase, post or sale logged (FRV-425): nothing to hover
