@@ -36,21 +36,123 @@ FM.TOUR_CHAPTERS = {
 --   title, text   what the bubble says, with placeholders (FM.TourText)
 --   variants  optional { when = "<predicate>", title, text, button }: the first whose predicate holds replaces those
 --   needs     optional, all must hold for the step to show: "ah" (the Auction House open), "table" (the marketplace
---             shown), "tab:<id>" (that tab selected), "snipe" (the sniper window shown), "idle" (the marketplace is
---             not computing: its busy overlay is not up)
+--             shown), "tab:<id>" (that tab selected; a tab hidden in Settings > Tabs passes the step), "snipe" (the
+--             sniper window shown), "idle" (the marketplace is not computing: its busy overlay is not up)
+--   unless    optional predicate of FM.TOUR_WHEN: while it holds the step is passed (seen "skipped")
 --   anchor    optional anchor id (FM.TourAnchor); none: a bubble at the top center without an arrow
+--   fallback  optional anchor id pointed at while anchor is not on screen (FM.TourAnchorOn)
+--   around    optional anchor id of a window the bubble keeps off: it sits beside that window's edge, its arrow at the
+--             window's edge next to the anchor (FM.TourPlace)
 --   sides, align  where the bubble may sit next to its anchor, in order of preference ("top", "bottom", "left",
 --             "right"), and along that edge ("start", "center", "end"): FM.TourPlace
 --   advance   "next" (a button ends the step) or a predicate of FM.TOUR_WHEN (the step ends by itself when it holds)
 --   button    the primary button's label (default "Next"; "OK" on a step with ok; none on a step that ends by itself)
 --   ok        true: an OK button hides the step while it keeps waiting for its advance predicate
---   missing   the needs met but the anchor not on screen: "skip" (the default) or "float" (shown without an arrow)
+--   missing   the needs met but no anchor on screen: "skip" (the default) or "float" (shown without an arrow)
 --   extra     optional second button { label, action }: action runs and the step stays up
 --   status    optional function(w) returning a line under the text and its color { r, g, b }
+
+-- The Auction House chapter's bubbles sit above the AH window, else right of it, else below it (FRV-162); the sniper's
+-- beside its window: right of it, else below it, else left of it, which is over the Auction House when the window opened
+-- at its right edge (FRV-167)
+local AH_SIDES = { "top", "right", "bottom" }
+local SNIPE_SIDES = { "right", "bottom", "left" }
+
+-- The first scan's status line, 5 times a second (FRV-162): why a scan cannot start now (FM.DeepScanRefusal: running
+-- with its percent, waiting, the 15 minutes with the time left) in orange, else that the automatic one is about to
+-- start; nothing while automatic scans are off and one could start (the variant's text says to click FM: scan)
+local ORANGE_RGB, GREY_RGB = { 1, 0.5, 0.2 }, { 0.8, 0.8, 0.8 }
+local function ScanStatus(w)
+    if type(w.scanText) == "string" and w.scanText ~= "" then return w.scanText, ORANGE_RGB end
+    if w.autoScan ~= false then return "A scan is about to start...", GREY_RGB end
+    return nil
+end
+
 FM.TOUR_STEPS = {
     { id = "welcome", chapter = "start", advance = "next", button = "Start the tour",
         title = "Welcome to Forever Marketplace",
         text = "Forever Marketplace records the Auction House and works out from it what to craft, buy and resell, and what your items are worth. A short tour shows you around: about three minutes, and you can close it at any time. Everything it says is also on the help page." },
+
+    -- Auction House (FRV-162): a new player has no data, so the first stop is the Auction House and its first scan. With
+    -- a scan saved its steps are passed away from the Auction House: /fm tour in the wild goes on at open-table
+    { id = "go-to-ah", chapter = "ah", unless = "snapshot", advance = "ah", ok = true,
+        title = "First stop: an Auction House",
+        text = "Forever Marketplace knows nothing about your realm yet: it learns by scanning the Auction House. On your way, open each of your profession windows once, so their recipes are read. The tour goes on by itself when the Auction House opens." },
+    { id = "ah-buttons", chapter = "ah", needs = { "ah" }, advance = "next",
+        anchor = "ah.scan", around = "ah.window", sides = AH_SIDES, align = "start",
+        title = "Three new buttons",
+        text = "Forever Marketplace adds these to the Auction House. FM: table opens the marketplace. FM: scan reads every auction at once. FM: snipe opens the sniper, your bargain hunter." },
+    -- the tour never clicks FM: scan: it waits for the automatic scan or the player's; without the button on screen (an
+    -- AddOn that replaces the AH window) it floats, so the tour still waits for the scan
+    { id = "first-scan", chapter = "ah", needs = { "ah" }, advance = "snapshot", status = ScanStatus, missing = "float",
+        anchor = "ah.scan", around = "ah.window", sides = AH_SIDES, align = "start",
+        variants = { { when = "noAutoScan",
+            text = "Automatic scans are switched off in the settings. Click FM: scan to read the Auction House now." } },
+        title = "The first scan",
+        text = "A scan starts by itself a few seconds after the Auction House opens, at most every 15 minutes, and takes a few seconds. Nothing to click. Keep the Auction House open until it is saved: closing it stops the scan." },
+    { id = "open-table", chapter = "ah", advance = "table", missing = "float",
+        anchor = "ah.table", around = "ah.window", sides = AH_SIDES, align = "start",
+        variants = { { when = "noAh", text = "{Press:FOREVERMARKET_TABLE} to open the marketplace." } },
+        title = "Open the marketplace",
+        text = "Scanned: item tooltips show an Auction House price from now on. Now open the marketplace: click FM: table, or {press:FOREVERMARKET_TABLE} anywhere in the game." },
+
+    -- Marketplace (FRV-163): the window shown
+    { id = "table-intro", chapter = "table", needs = { "table" }, advance = "next",
+        anchor = "table.status", sides = { "bottom", "top" }, align = "end",
+        title = "The marketplace",
+        text = "Everything Forever Marketplace worked out from its scans. Up here: how old the prices are, yellow from 2 hours, red from 8. The numbers refresh by themselves after every scan." },
+    { id = "tabs", chapter = "table", needs = { "table" }, advance = "next",
+        anchor = "table.tabs", sides = { "bottom", "top" }, align = "center",
+        variants = { { when = "groupsHidden", title = "Groups of tabs" } },
+        title = "Four groups of tabs",
+        text = "{groups}\nHover a tab for what it shows." },
+    { id = "rows", chapter = "table", needs = { "table", "idle" }, advance = "next",
+        anchor = "table.firstRow", missing = "float", sides = { "bottom", "top" }, align = "start",
+        variants = { { when = "noShiftTips",
+            text = "{click:row.search} a row at the Auction House to search what it needs. {click:row.menu} it for everything else: watch its price, make it a favorite, ignore it, see its price history. Hover it for how its numbers were worked out; boxes and dropdowns show their tips on hover." } },
+        title = "Rows are buttons",
+        text = "{click:row.search} a row at the Auction House to search what it needs. {click:row.menu} it for everything else: watch its price, make it a favorite, ignore it, see its price history. Hover it for how its numbers were worked out; boxes and dropdowns show their tips while you hold Shift." },
+
+    -- Picks (FRV-163): the tour selects the tab when the chapter begins
+    { id = "picks-plan", chapter = "picks", needs = { "table", "tab:picks", "idle" }, advance = "next",
+        anchor = "table.summary", missing = "float", sides = { "top", "bottom" }, align = "start",
+        variants = { { when = "noPicks",
+            text = "Picks is the plan: the best ways to turn your gold into more. It is empty for now, and the text in the list says why: mostly it needs a few scans at least 15 minutes apart, about two hours of them, to see what really sells." } },
+        title = "Picks: your plan",
+        text = "Picks is the plan: the best ways to turn your gold into more, crafts, vendor goods and flips together. This line sums it up: what it needs and what it should earn. Each pick has its steps on a second line: what to buy, make and list." },
+    { id = "picks-budget", chapter = "picks", needs = { "table", "tab:picks" }, advance = "next",
+        anchor = "table.budget", sides = { "bottom", "top" }, align = "start",
+        variants = { { when = "noDynamicPicks",
+            text = "Invest: how much of your gold the plan may use, as a share or an amount. Profit: the least a pick must earn on each item. Picks: how many picks the plan may have. Change a value and press Enter: the plan is made again." } },
+        title = "The budget row",
+        text = "Invest: how much of your gold the plan may use, as a share or an amount. Profit: the least a pick must earn on each item. The number of picks is chosen for you. Change a value and press Enter: the plan is made again." },
+    { id = "picks-refresh", chapter = "picks", needs = { "table", "tab:picks" }, advance = "next",
+        anchor = "table.refresh", sides = { "bottom", "left" }, align = "end",
+        title = "The plan waits for you",
+        text = "A plan stays as it is while you buy, craft and post it, even when new scans come in. Click Refresh for a new one from the prices now; Auto-refresh, in the budget row, makes Picks do that by itself." },
+
+    -- Sniper (FRV-167): the tour never opens its window (at the Auction House that arms the wheel), the player does;
+    -- Skip on sniper-open passes the chapter. The bubbles in the window sit beside it, never on its banner, list or a
+    -- Buy button
+    { id = "sniper-open", chapter = "sniper", advance = "snipe", missing = "float",
+        anchor = "ah.snipe", around = "ah.window", sides = AH_SIDES, align = "start",
+        title = "The sniper",
+        text = "The sniper watches stackable goods you name (cloth, leather, herbs, ore) and lets you buy them the moment they are listed at or under your price. It spends gold, so read the next step before you scroll. Open it: click FM: snipe, or {press:FOREVERMARKET_SNIPE}." },
+    { id = "sniper-wheel", chapter = "sniper", needs = { "snipe" }, advance = "next",
+        anchor = "snipe.light", fallback = "snipe.banner", around = "snipe.window", sides = SNIPE_SIDES, align = "center",
+        title = "The mouse wheel buys",
+        text = "While this window is open at the Auction House, every step of your mouse wheel, anywhere on the screen, buys the newest offer at or under your price. This light says when. Hold Shift to scroll or zoom: Shift + wheel never buys. Close the window and the wheel is yours again." },
+    { id = "sniper-add", chapter = "sniper", needs = { "snipe" }, advance = "next",
+        anchor = "snipe.addRow", around = "snipe.window", sides = SNIPE_SIDES, align = "center",
+        title = "Add an item",
+        text = "Type an item's name or drag it here from your bags. Set the most you pay for one and, if you like, how many at most, then click Add. The sniper never pays more than your price. In the marketplace, {click:row.snipe} on a row adds what it buys." },
+    -- the budget as scan/Sniper.lua has it: snipeUniversalPct (50) % of your gold when it was last refreshed, refreshed
+    -- at every opening of the window while "Automatically refresh budget" (snipeAutoRefresh) is on, else at the daily reset
+    { id = "sniper-budget", chapter = "sniper", needs = { "snipe" }, advance = "next",
+        anchor = "snipe.budget", around = "snipe.window", sides = SNIPE_SIDES, align = "center",
+        title = "The budget",
+        text = "Budget is the most the sniper may spend before it stops: half of the gold you have when this window opens, unless you set another share or an amount here. It starts again each time you open the window; uncheck \"Automatically refresh budget\" to make it one budget for the day." },
+
     { id = "done", chapter = "finish", advance = "next", button = "Done",
         anchor = "table.help", sides = { "bottom", "left" }, align = "end", missing = "float",
         extra = { label = "Open help", action = function() if FM.HelpOpen then FM.HelpOpen() end end },
@@ -61,11 +163,17 @@ FM.TOUR_STEPS = {
 -- The named predicates of advance and variants, each a function of the world state w (below)
 FM.TOUR_WHEN = {
     ah = function(w) return w.ah == true end,
+    noAh = function(w) return w.ah ~= true end,
     snapshot = function(w) return w.snapshot == true end,
     noSnapshot = function(w) return w.snapshot ~= true end,
     table = function(w) return w.table == true end,
     snipe = function(w) return w.snipe == true end,
     noPicks = function(w) return (w.picks or 0) == 0 end,
+    -- the settings a text depends on, each with its default when w does not say
+    noAutoScan = function(w) return w.autoScan == false end,         -- "Deep scan when the AH opens" off
+    noShiftTips = function(w) return w.shiftTips == false end,       -- "Input tooltips only while Shift is held" off
+    noDynamicPicks = function(w) return w.dynamicPicks == false end, -- "Dynamic picks count" off
+    groupsHidden = function(w) return w.groupsHidden == true end,    -- a group of tabs hidden in Settings > Tabs
 }
 
 -- The needs a step can have besides "tab:<id>"
@@ -75,9 +183,11 @@ FM.TOUR_NEEDS = { ah = true, table = true, snipe = true, idle = true }
 local WINDOWS = { ah = true, table = true, snipe = true }
 
 -- The world state w, built a few times a second by ui/Tour.lua (FM.TourWorld) and by hand in the tests:
---   ah, snapshot (a scan is saved), scans (how many, the scan log's lines), table, tab (the tab shown), busy (the marketplace computes), snipe, picks (picks
---   in the plan, nil without a plan), combat, buying (the sniper holds an offer or buys, a buy window or a Blizzard
---   popup is up), anchors (set of anchor ids on screen now), keys = { [binding] = key }
+--   ah, snapshot (a scan is saved), scans (how many, the scan log's lines), scanText (FM.DeepScanRefusal's sentence at
+--   the Auction House), table, tab (the tab shown), tabs (set of the tab ids the strip shows), busy (the marketplace
+--   computes), snipe, picks (picks in the plan, nil without a plan), combat, buying (the sniper holds an offer or buys,
+--   a buy window or a Blizzard popup is up), anchors (set of anchor ids on screen now), keys = { [binding] = key },
+--   autoScan, shiftTips, dynamicPicks (those settings), groupsHidden
 
 ---------------------------------------------------------------- lookups
 
@@ -112,13 +222,23 @@ end
 
 ---------------------------------------------------------------- placeholders
 
--- The key a binding has ("U"), else the command that does the same ("/fm", "/fm snipe"); nil for no key entry
+-- The key a binding has ("U"), else the command that does the same ("/fm", "/fm snipe"); nil for no key entry. Second
+-- value: whether it is a key
 local function KeyText(binding, w)
     local entry = FM.GUIDE.keys[binding]
     if not entry then return nil end
     local key = type(w) == "table" and type(w.keys) == "table" and w.keys[binding] or nil
-    if type(key) == "string" and key ~= "" then return key end
-    return FM.SLASH_COMMAND .. ((entry.command or "") ~= "" and (" " .. entry.command) or "")
+    if type(key) == "string" and key ~= "" then return key, true end
+    return FM.SLASH_COMMAND .. ((entry.command or "") ~= "" and (" " .. entry.command) or ""), false
+end
+
+-- "press U" with the key bound, else "type /fm" (FRV-162); capital: "Press U" / "Type /fm" at a sentence's start
+local function PressText(binding, w, capital)
+    local text, isKey = KeyText(binding, w)
+    if not text then return nil end
+    local verb = isKey and "press " or "type "
+    if capital then verb = verb:sub(1, 1):upper() .. verb:sub(2) end
+    return verb .. text
 end
 
 -- A tab's label as the strip has it (a list of Items too), nil for an unknown tab or with the window's files absent
@@ -129,9 +249,30 @@ local function TabText(id)
     return tab.label
 end
 
--- The four group lines of the help source, each after its group's name, in the strip's order
-local function GroupsText()
+-- The groups of the tab strip in its order ({ id, name, color }), without a group whose tabs are all hidden in
+-- Settings > Tabs (FRV-163); nil with the window's files absent. Second value: how many groups the strip has
+function FM.TourShownGroups()
     local groups = FM.TableTabGroups and FM.TableTabGroups()
+    if type(groups) ~= "table" then return nil, 0 end
+    local shown = {}
+    for _, group in ipairs(groups) do
+        local on = not (FM.TableGroupTabs and FM.TableTabChecked)
+        if not on then
+            for _, tab in ipairs(FM.TableGroupTabs(group.id)) do
+                if FM.TableTabChecked(tab.id) then
+                    on = true
+                    break
+                end
+            end
+        end
+        if on then shown[#shown + 1] = group end
+    end
+    return shown, #groups
+end
+
+-- The group lines of the help source, each after its group's name, in the strip's order
+local function GroupsText()
+    local groups = FM.TourShownGroups()
     if type(groups) ~= "table" or not groups[1] then return nil end
     local lines = {}
     for _, group in ipairs(groups) do
@@ -143,14 +284,17 @@ local function GroupsText()
 end
 
 local PLACEHOLDERS = {
-    key = function(arg, w) return KeyText(arg, w) end,
+    key = function(arg, w) return (KeyText(arg, w)) end,
+    press = function(arg, w) return PressText(arg, w, false) end,
+    Press = function(arg, w) return PressText(arg, w, true) end,
     click = function(arg) local entry = FM.GuideClick(arg); return entry and entry.keys or nil end,
     tab = function(arg) return TabText(arg) end,
 }
 
--- A title or text with its placeholders filled: {key:<BINDING>} the bound key or its command, {click:<id>} the keys of
--- that click entry, {tab:<id>} the tab's label, {groups} the four group lines. Returns the text and the list of the
--- placeholders it could not fill (left as they are; the tests fail on one)
+-- A title or text with its placeholders filled: {key:<BINDING>} the bound key or its command, {press:<BINDING>} "press
+-- U" or "type /fm" ({Press:...} capitalized), {click:<id>} the keys of that click entry, {tab:<id>} the tab's label,
+-- {groups} the group lines. Returns the text and the list of the placeholders it could not fill (left as they are; the
+-- tests fail on one)
 function FM.TourText(text, w)
     local missing = {}
     if type(text) ~= "string" then return "", missing end
@@ -182,9 +326,18 @@ end
 
 ---------------------------------------------------------------- the view
 
--- A step's view as the bubble shows it: its variant and placeholders applied. anchored: the anchor is on screen (the
--- view points at it), else it floats. Fields: show, step, chapter, chapterTitle, chapterIndex, chapters, title, text,
--- button, ok, skippable, extra, anchor, sides, align, status, statusColor
+-- The anchor a step points at now: its anchor while that is on screen, else its fallback while that is, else nil
+function FM.TourAnchorOn(step, w)
+    local on = type(w) == "table" and type(w.anchors) == "table" and w.anchors or {}
+    if step.anchor and on[step.anchor] then return step.anchor end
+    if step.fallback and on[step.fallback] then return step.fallback end
+    return nil
+end
+
+-- A step's view as the bubble shows it: its variant and placeholders applied. anchored: the anchor id the view points
+-- at (FM.TourAnchorOn), or true for the step's anchor; nil or false: it floats. Fields: show, step, chapter,
+-- chapterTitle, chapterIndex, chapters, title, text, button, ok, skippable, extra, anchor, around, sides, align, status,
+-- statusColor
 function FM.TourStepView(step, w, anchored)
     w = w or {}
     local title, text, button = step.title, step.text, step.button
@@ -208,7 +361,12 @@ function FM.TourStepView(step, w, anchored)
         skippable = step.advance ~= "next" and not step.ok,
         extra = step.extra, sides = step.sides, align = step.align,
     }
-    if anchored and step.anchor then view.anchor = step.anchor end
+    if type(anchored) == "string" then
+        view.anchor = anchored
+    elseif anchored and step.anchor then
+        view.anchor = step.anchor
+    end
+    if view.anchor then view.around = step.around end
     if type(step.status) == "function" then view.status, view.statusColor = step.status(w) end
     return view
 end
@@ -239,10 +397,11 @@ local function NeedsWindow(step, window)
 end
 
 -- What to show now, or nil. Nothing in combat or while buying (and nothing advances), nothing while the tour is not
--- active. Else from tour.step on: a step whose advance predicate already holds is passed (seen); a step whose needs
--- are not met shows nothing and says what the tour waits for (waitsFor "ah", "table" or "snipe"), is passed when it
--- needs the Auction House and a scan is saved, selects its tab (selectTab) or waits for the computing to end (idle);
--- a step with OK that was acknowledged waits silently (acked); a step whose anchor is not on screen floats
+-- active. Else from tour.step on: a step whose advance predicate already holds is passed (seen), one whose unless
+-- predicate holds too (seen "skipped"); a step whose needs are not met shows nothing and says what the tour waits for
+-- (waitsFor "ah", "table" or "snipe"), is passed when it needs the Auction House and a scan is saved or needs a tab the
+-- strip does not show (w.tabs), selects its tab (selectTab) or waits for the computing to end (idle); a step with OK
+-- that was acknowledged waits silently (acked); a step with neither its anchor nor its fallback on screen floats
 -- (missing = "float") or is passed (seen "skipped"); else its view (FM.TourStepView). Passing the last step ends the
 -- tour (state "done")
 function FM.TourView(tour, w)
@@ -265,26 +424,31 @@ function FM.TourView(tour, w)
         if step.advance ~= "next" and When(step.advance, w) then
             tour.seen[step.id] = true
             pass = true
+        elseif step.unless and When(step.unless, w) then
+            tour.seen[step.id] = "skipped"
+            pass = true
         else
             local need = Unmet(step, w)
-            if need == "ah" and w.snapshot == true then
-                -- the Auction House chapter has done its job
+            local tab = need and need:match("^tab:(.+)$")
+            local anchor = FM.TourAnchorOn(step, w)
+            if (need == "ah" and w.snapshot == true) or (tab and type(w.tabs) == "table" and not w.tabs[tab]) then
+                -- the Auction House chapter has done its job; a tab hidden in Settings > Tabs is never selected
                 tour.seen[step.id] = "skipped"
                 pass = true
             elseif need and WINDOWS[need] then
                 return { step = step.id, waitsFor = need }
-            elseif need and need:find("^tab:") then
-                return { step = step.id, selectTab = need:sub(5) }
+            elseif tab then
+                return { step = step.id, selectTab = tab }
             elseif need == "idle" then
                 return { step = step.id, idle = true }
             elseif step.ok and tour.ack[step.id] then
                 return { step = step.id, acked = true, waitsFor = WINDOWS[step.advance] and step.advance or nil }
-            elseif step.anchor and not (type(w.anchors) == "table" and w.anchors[step.anchor]) then
+            elseif step.anchor and not anchor then
                 if step.missing == "float" then return FM.TourStepView(step, w, false) end
                 tour.seen[step.id] = "skipped"
                 pass = true
             else
-                return FM.TourStepView(step, w, true)
+                return FM.TourStepView(step, w, anchor)
             end
         end
         if pass then index = index + 1 end
@@ -421,21 +585,37 @@ local function ArrowAt(target, rect, side)
     return at - low
 end
 
--- Where the bubble sits next to its widget. target and screen are rectangles { left, right, top, bottom } (y up, as
--- GetTop / GetBottom), size { w, h }. The first side of sides where the bubble fits on the screen (moved along that
--- edge where it would cross the screen's edge); none fits: the first side, pushed back inside the screen. Returns the
--- side, the bubble's rectangle and the arrow's place on its edge (ArrowAt)
-function FM.TourPlace(target, size, screen, sides, align)
+-- What a side places against when the bubble keeps off a window (around, FRV-162, FRV-167): the window's edge on that
+-- side with the widget's extent along it, so the bubble sits beside the window and its arrow points at the window's
+-- edge next to the widget. Without a window: the widget
+local function Beside(target, around, side)
+    if type(around) ~= "table" then return target end
+    if side == "top" or side == "bottom" then
+        return { left = target.left, right = target.right,
+            top = math_max(target.top, around.top), bottom = math_min(target.bottom, around.bottom) }
+    end
+    return { left = math_min(target.left, around.left), right = math_max(target.right, around.right),
+        top = target.top, bottom = target.bottom }
+end
+
+-- Where the bubble sits next to its widget. target, screen and around (optional: a window the bubble keeps off,
+-- Beside) are rectangles { left, right, top, bottom } (y up, as GetTop / GetBottom), size { w, h }. The first side of
+-- sides where the bubble fits on the screen (moved along that edge where it would cross the screen's edge); none
+-- fits: the first side, pushed back inside the screen. Returns the side, the bubble's rectangle and the arrow's place
+-- on its edge (ArrowAt)
+function FM.TourPlace(target, size, screen, sides, align, around)
     if type(sides) ~= "table" or not sides[1] then sides = { "bottom", "top", "right", "left" } end
     local w, h = size.w, size.h
     for _, side in ipairs(sides) do
         local vertical = side == "top" or side == "bottom"
-        local rect = Slide(SideRect(target, w, h, side, align), screen, vertical, not vertical)
-        if Inside(rect, screen) then return side, rect, ArrowAt(target, rect, side) end
+        local edge = Beside(target, around, side)
+        local rect = Slide(SideRect(edge, w, h, side, align), screen, vertical, not vertical)
+        if Inside(rect, screen) then return side, rect, ArrowAt(edge, rect, side) end
     end
     local side = sides[1]
-    local rect = Slide(SideRect(target, w, h, side, align), screen, true, true)
-    return side, rect, ArrowAt(target, rect, side)
+    local edge = Beside(target, around, side)
+    local rect = Slide(SideRect(edge, w, h, side, align), screen, true, true)
+    return side, rect, ArrowAt(edge, rect, side)
 end
 
 ---------------------------------------------------------------- the anchor registry

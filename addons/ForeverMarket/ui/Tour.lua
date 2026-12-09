@@ -341,8 +341,9 @@ local function Float()
     highlight:Hide()
 end
 
--- The bubble next to its widget (one SetPoint on UIParent), the arrow and the outline; without an anchor at the top
--- center. A widget that is gone for a moment leaves the bubble where it was
+-- The bubble next to its widget (one SetPoint on UIParent), beside the step's window when it has one (around), the
+-- arrow and the outline around the widget; without an anchor at the top center. A widget that is gone for a moment
+-- leaves the bubble where it was
 Place = function()
     local c = current
     if not (f and c) then return end
@@ -357,7 +358,8 @@ Place = function()
         if not f.placed then Float() end
         return
     end
-    local side, rect, at = FM.TourPlace(target, { w = W, h = f.height or 120 }, screen, c.view.sides, c.view.align)
+    local around = c.view.around and FM.TourRegionRect(FM.TourRegion(c.view.around)) or nil
+    local side, rect, at = FM.TourPlace(target, { w = W, h = f.height or 120 }, screen, c.view.sides, c.view.align, around)
     f:ClearAllPoints()
     f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", rect.left, rect.top)
     f.placed = true
@@ -444,6 +446,25 @@ local function Buying()
     return false
 end
 
+-- The tab ids the strip shows now (Settings > Tabs, the Auction House group only while it is open); nil with the
+-- window's files absent
+local function ShownTabs()
+    local byId = FM.TableUI and FM.TableUI.TAB_BY_ID
+    if type(byId) ~= "table" or not FM.TableTabVisible then return nil end
+    local shown = {}
+    for id in pairs(byId) do
+        if FM.TableTabVisible(id) then shown[id] = true end
+    end
+    return shown
+end
+
+-- Why a deep scan cannot start now (scan/DeepScan.lua), read only at the Auction House: the first scan's status line
+local function ScanText()
+    if not FM.DeepScanRefusal then return nil end
+    local ok, text = pcall(FM.DeepScanRefusal)
+    return (ok and type(text) == "string") and text or nil
+end
+
 -- The world state of core/Tour.lua from what exists now
 function FM.TourWorld()
     local w = { anchors = {}, keys = {} }
@@ -451,8 +472,16 @@ function FM.TourWorld()
     local r = FM.realm
     w.snapshot = type(r) == "table" and type(r.last) == "table" and type(r.last.t) == "number" or false
     w.scans = type(r) == "table" and type(r.scans) == "table" and #r.scans or 0 -- the scan log's lines
+    w.scanText = w.ah and ScanText() or nil
+    local s = FM.GetSettings and FM.GetSettings() or {}
+    w.autoScan = s.autoDeepScan and true or false
+    w.shiftTips = s.tableShiftTips and true or false
+    w.dynamicPicks = s.tablePicksDynamic and true or false
     w.table = FM.TableShown and FM.TableShown() or false
     w.tab = FM.TableTabShown and FM.TableTabShown() or nil
+    w.tabs = ShownTabs()
+    local groups, all = FM.TourShownGroups()
+    w.groupsHidden = type(groups) == "table" and #groups < all or false
     w.busy = FM.TableBusyShown and FM.TableBusyShown() or false
     w.snipe = FM.SnipeShown and FM.SnipeShown() or false
     w.picks = PlanPicks()
@@ -713,22 +742,21 @@ local function ShowStep(id)
     local w = FM.TourWorld()
     HideBubble()
     debugShown = true
-    Bubble.Show(FM.TourStepView(step, w, step.anchor ~= nil and w.anchors[step.anchor] == true), debugHandlers)
+    Bubble.Show(FM.TourStepView(step, w, FM.TourAnchorOn(step, w)), debugHandlers)
 end
 
--- /fm tour check: one line per step with its anchor and whether it is on screen now
+-- /fm tour check: one line per step with its anchor, its fallback and its window, each with whether it is on screen now
 local function Check()
     local w = FM.TourWorld()
+    local function State(id)
+        if not FM.TourRegistered(id) then return id .. ": not registered" end
+        return id .. ": " .. (w.anchors[id] and "on screen" or "not on screen")
+    end
     FM.Print("Tour steps (id, chapter, anchor):")
     for _, step in ipairs(FM.TOUR_STEPS) do
-        local where
-        if not step.anchor then
-            where = "no anchor"
-        elseif not FM.TourRegistered(step.anchor) then
-            where = step.anchor .. ": not registered"
-        else
-            where = step.anchor .. ": " .. (w.anchors[step.anchor] and "on screen" or "not on screen")
-        end
+        local where = step.anchor and State(step.anchor) or "no anchor"
+        if step.fallback then where = where .. ", else " .. State(step.fallback) end
+        if step.around then where = where .. ", beside " .. State(step.around) end
         print(string.format("  %s%s %s%s, %s|r", C.ORANGE, step.id, C.YELLOW, step.chapter, where))
     end
 end

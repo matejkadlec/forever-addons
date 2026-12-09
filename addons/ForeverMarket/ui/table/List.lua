@@ -380,6 +380,20 @@ local function CreateList(f)
     bar:SetScript("OnMouseWheel", function(_, delta) Scroll(delta) end) -- guide: table.wheel
     box:RegisterCallback(BaseScrollBoxEvents.OnScroll, OnScroll, list)
     list.holder, list.box, list.bar = holder, box, bar
+    -- the guided tour's rows step points at the first row in view (core/Tour.lua, FRV-163): the frames are pooled, so
+    -- a function finds it each time; nil with the list hidden or without a row (a section heading is none)
+    FM.TourAnchor("table.firstRow", function()
+        if not holder:IsShown() then return nil end
+        local found, at
+        box:ForEachFrame(function(frame)
+            local e = frame.element
+            if frame.row and e and e.index >= (list.first or 1) and e.index <= (list.last or e.index)
+                and (not at or e.index < at) then
+                found, at = frame, e.index
+            end
+        end)
+        return found
+    end)
 end
 
 -- From Render: the list where the tab's rows go, its rows (new ones at the tab's place), the frames in view filled

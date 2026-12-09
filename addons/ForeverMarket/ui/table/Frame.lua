@@ -141,6 +141,7 @@ local function CreateTable()
     statusZone:SetPoint("TOPLEFT", f.status, "TOPLEFT", -2, 3)
     statusZone:SetPoint("BOTTOMRIGHT", f.status, "BOTTOMRIGHT", 2, -3)
     statusZone:EnableMouse(true)
+    FM.TourAnchor("table.status", statusZone) -- the guided tour's table-intro step (core/Tour.lua, FRV-163)
     FM.TableTip(statusZone, function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         if CurrentTab().watch then
@@ -186,6 +187,10 @@ local function CreateTable()
         f.tabs[t.id] = b
     end
     if PanelTemplates_SetNumTabs then PanelTemplates_SetNumTabs(f, #f.Tabs) end
+    -- the row of tabs shown, from the first to the last (TAB_STRIP.Layout anchors it): the guided tour's tabs step
+    -- outlines it (core/Tour.lua, FRV-163)
+    f.tabZone = CreateFrame("Frame", nil, f)
+    FM.TourAnchor("table.tabs", f.tabZone)
     -- only the tabs Settings > Tabs and the AH leave shown (FRV-330), at the tab size and font in use (FRV-332); its
     -- layout also sets the window's clamp to the screen, which holds the tabs too (TAB_STRIP.Apply: hang at the scale)
     TAB_STRIP.Refresh(f)
@@ -458,6 +463,12 @@ local function CreateTable()
         pctTip = PROFIT_WHAT .. " This % (checked, the default): 0 to 999, default 10." .. PROFIT_BOTH .. " Enter or click elsewhere to apply.",
         manualTitle = "Profit: amount per item",
         manualTip = PROFIT_WHAT .. " This amount (checked; default 10c, unchecked)." .. PROFIT_BOTH .. " Enter or click elsewhere to apply, Esc keeps the saved amount." })
+    -- the budget row's inputs, from Picks to Profit's last checkbox: the guided tour's picks-budget step outlines them
+    -- (core/Tour.lua, FRV-163); shown and hidden with the row
+    local budgetZone = CreateFrame("Frame", nil, budget)
+    budgetZone:SetPoint("TOPLEFT", budget, "TOPLEFT")
+    budgetZone:SetPoint("BOTTOMRIGHT", f.profitPair.manualCheck, "BOTTOMRIGHT")
+    FM.TourAnchor("table.budget", budgetZone)
     -- profession filter: Blizzard's dropdown with every profession of this character, and of your other characters
     -- (FRV-12: "Tailoring (Bankalt)", once per character that has it; the value "LW@Bankalt", FM.CraftInProf). Under
     -- them the professions whose recipes ForeverArtisan never read (no window opened on that character yet)
@@ -498,6 +509,7 @@ local function CreateTable()
     refresh:SetPoint("TOPRIGHT", f, "TOPRIGHT", -14, FILTER_Y + 2)
     refresh:SetScript("OnClick", FM.TableRefresh)
     f.refresh = refresh -- the shown buttons line up from it to the left (LayoutFilters)
+    FM.TourAnchor("table.refresh", refresh) -- the guided tour's picks-refresh step (core/Tour.lua, FRV-163)
     -- Upgrades: Level, Rarities, Slots, Spec, Upgrade, BiS, Set and Owned (FRV-203, FRV-205, FRV-289; ui/Upgrades.lua)
     if FM.UpgradesCreateFilters then FM.UpgradesCreateFilters(f) end
     -- Database: Level (FRV-77; ui/Database.lua)
@@ -645,6 +657,7 @@ local function CreateTable()
     end, "hover")
     summaryZone:Hide()
     f.summaryZone = summaryZone
+    FM.TourAnchor("table.summary", summaryZone) -- the guided tour's picks-plan step (core/Tour.lua, FRV-163)
     -- Picks: "Auto-refresh" and "Keep edits" side by side at the right end of the budget row (FRV-221), each with its
     -- text first (FRV-89). Until 1.58 they were "Lock plan after refresh" there and "Lock manual plan changes" at the
     -- end of the summary line, where it covered the line's end

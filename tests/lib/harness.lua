@@ -49,12 +49,13 @@ function H.same(actual, expected, what)
 end
 
 -- A file that always comes right after another in an AddOn's .toc and that the files after it read: loaded with it
--- unless the list names it itself. ForeverMarket's help source (core/Guide.lua, FRV-448: tables only) follows
--- core/Core.lua, and /fm, the settings page, the sniper's ? and the hint lines read it
-local FOLLOWS = { ["addons/ForeverMarket"] = { ["core/Core.lua"] = "core/Guide.lua" } }
+-- unless the list names it itself, and the one that follows it in turn. ForeverMarket's help source (core/Guide.lua,
+-- FRV-448: tables only) follows core/Core.lua, and /fm, the settings page, the sniper's ? and the hint lines read it;
+-- the guided tour's tables (core/Tour.lua, FRV-159) follow it, and the UI files register the tour's anchors with it
+local FOLLOWS = { ["addons/ForeverMarket"] = { ["core/Core.lua"] = "core/Guide.lua", ["core/Guide.lua"] = "core/Tour.lua" } }
 
 -- Load AddOn files the way the client does: each file gets (addonName, namespace) as its varargs. An entry of files
--- that is a list (H.MARKET_TABLE) loads its files in its order; a file of FOLLOWS brings the one after it.
+-- that is a list (H.MARKET_TABLE) loads its files in its order; a file of FOLLOWS brings the ones after it.
 -- Returns the namespace and the fresh global environment the files ran in.
 function H.LoadAddon(folder, files)
     local env = Stubs.NewEnvironment()
@@ -76,7 +77,10 @@ function H.LoadAddon(folder, files)
     for _, file in ipairs(list) do
         Load(file)
         local after = follows[file]
-        if after and not named[after] then Load(after) end
+        while after and not named[after] do
+            Load(after)
+            after = follows[after]
+        end
     end
     return ns, env
 end

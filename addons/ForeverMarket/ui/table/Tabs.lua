@@ -268,6 +268,12 @@ function TAB_STRIP.Layout(f)
         end
         TAB_STRIP.Join(b, first, i == #tabs or tabs[i + 1].group ~= b.group)
     end
+    -- the row of tabs shown, for the guided tour's tabs step (ui/table/Frame.lua's f.tabZone, FRV-163)
+    if f.tabZone then
+        f.tabZone:ClearAllPoints()
+        f.tabZone:SetPoint("TOPLEFT", tabs[1], "TOPLEFT")
+        f.tabZone:SetPoint("BOTTOMRIGHT", tabs[#tabs], "BOTTOMRIGHT")
+    end
     return width, gap, padding
 end
 

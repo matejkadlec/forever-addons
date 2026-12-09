@@ -620,12 +620,32 @@ never lists a tab, click or command the AddOn does not have:
     the four Flip strategies), each with the sentence of the tooltip that defines it; those tooltips read the same
     sentence from the help source
 
-## Guided tour (1.127, FRV-159 to FRV-161: core/Tour.lua, ui/Tour.lua)
+## Guided tour (1.127, FRV-159 to FRV-161; its chapters since 1.129, FRV-162, FRV-163, FRV-167: core/Tour.lua, ui/Tour.lua)
 
 Bubbles that point at the parts of the marketplace and the sniper, one step at a time, with an arrow and a gold
-outline around what they point at. Everything they say is also on the help page. So far the tour has two steps: the
-welcome and "That's the tour", which points at the help page's `?` while the marketplace is open (else it sits at the
-top of the screen) and has **Open help** next to **Done**; the next versions add the steps in between.
+outline around what they point at. Everything they say is also on the help page. After the welcome come four chapters:
+
+* **Auction House:** with nothing saved yet, "First stop: an Auction House" (also: open each profession window once so
+  its recipes are read), hidden by its **OK** until you get there. At the Auction House it shows the three buttons,
+  then waits for the first scan without clicking anything: a line under its text says why no scan starts yet (a scan
+  running with its percent, the server's 15 minutes with the time left) or that one is about to start; with automatic
+  scans off in the settings it asks you to click **FM: scan**. Once a scan is saved it asks you to open the marketplace
+  (**FM: table**, or the key as you bound it, `/fm` without one). Its bubbles sit above the Auction House, else right of
+  it, else below it, never over its list. With a scan already saved, `/fm tour` away from the Auction House goes on at
+  "Open the marketplace"
+* **Marketplace:** the status line (how old the prices are), the groups of tabs with their lines from the help page
+  (a group whose tabs are all hidden in Settings > Tabs is left out), the first row (what a click and a right-click
+  do; without a row in the list the bubble sits at the top of the screen)
+* **Picks:** the tour selects the Picks tab and waits while it computes: the plan's summary line (or why it is empty
+  for now), the budget row (Invest, Profit, Picks as "Dynamic picks count" has it) and Refresh. With Picks hidden in
+  Settings > Tabs the chapter is passed
+* **Sniper:** it asks you to open the sniper (**FM: snipe** or its key) and never opens it itself; then the mouse
+  wheel's light (it buys while the window is open at the Auction House), the add row and the budget, each bubble beside
+  the window: right of it, else below it, else left of it. **Skip** on "The sniper" passes the chapter
+
+The last step, "That's the tour", points at the help page's `?` while the marketplace is open (else it sits at the
+top of the screen) and has **Open help** next to **Done**. A step whose text depends on a setting says it the way the
+setting is: automatic scans, "Input tooltips only while Shift is held", "Dynamic picks count", the keys you bound.
 
 * **When it starts:** on a new install, 6 seconds after the first loading screen and never during a fight, the
   welcome asks once per login until you click **Start the tour** or its X. An account that already used the AddOn gets
@@ -643,8 +663,8 @@ top of the screen) and has **Open help** next to **Done**; the next versions add
   by itself is selecting a tab of the marketplace. The mouse wheel over a bubble still reaches the sniper, Esc and the
   keys of the marketplace and the sniper work as without it, and the bubble hides with the UI (Alt+Z)
 * **For testing:** `/fm tour reset` (after a `/reload` the account is a new install for the tour), `/fm tour check`
-  (each step with its anchor and whether that is on screen now) and `/fm tour show <step>` (that step's bubble now;
-  its buttons just close it)
+  (each step with its anchor, its fallback and the window it sits beside, each with whether it is on screen now) and
+  `/fm tour show <step>` (that step's bubble now; its buttons just close it)
 * The state is saved for the account in `ForeverMarketDB.tour`; the settings' Defaults and `/fm wipe confirm` leave it
 
 ## Marketplace (`/fm`, key `U`, "FM: table" at the AH, settings button)
