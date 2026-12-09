@@ -84,15 +84,6 @@ local function LearnVisitsText()
         .. ", and patterns on the AH after a scan."
 end
 
--- Learn's own empty text: the trainers and vendors to open (FRV-424), and on a client that is not English what it
--- cannot find there (FRV-426, FM.LearnLanguageText); nil when neither applies
-local function LearnEmptyText()
-    local visits = LearnVisitsText()
-    local language = FM.LearnLanguageText and FM.LearnLanguageText()
-    if visits and language then return visits .. "\n\n" .. language end
-    return visits or language
-end
-
 -- Why Flip has no row while no search or filter explains it (FRV-419): what a flip waits for against what the realm's
 -- data has. An AH flip needs the item's usual price from FLIP.MIN_RECORDS records within the records' 72 hours
 -- (FM.LIMITS.detailHours: one record per scan that lists it; FM.ScanCover counts the scans of the same 72 hours) and
@@ -141,7 +132,7 @@ local function FirstScanEmptyText(tab)
     elseif (tab.crafts or tab.learn) and FM.RecipesMissing then
         local why = FM.RecipesMissing()
         own = why and FM.RECIPES_MISSING_TEXT[why] or nil
-        if not own and tab.learn then own = LearnEmptyText() end -- FRV-424, FRV-426
+        if not own and tab.learn then own = LearnVisitsText() end -- FRV-424
     elseif tab.farm and FM.farm and FM.farm.questie == false then
         own = FARM_QUESTIE
     end
@@ -199,7 +190,7 @@ local function EmptyText(tab, total)
         if why and FM.RECIPES_MISSING_TEXT[why] then return FM.RECIPES_MISSING_TEXT[why] end
     end
     if tab.learn then
-        local own = LearnEmptyText()
+        local own = LearnVisitsText()
         if own then return own end
     end
     if tab.id == "flips" then

@@ -641,9 +641,6 @@ local TAB_TIPS = {
             "Sorted by PPH, the most profit per hour of crafting first. Is profitable lists only the recipes whose craft earns.",
             -- FRV-424: what a new player has not seen yet
             "A trainer's or vendor's recipes show after you opened that trainer or vendor once (ForeverArtisan remembers them); patterns on the AH after a scan." }
-        -- FRV-426: on a client that is not English, what Learn cannot find
-        local language = FM.LearnLanguageText and FM.LearnLanguageText()
-        if language then lines[#lines + 1] = language end
         return lines
     end,
     farm = function()

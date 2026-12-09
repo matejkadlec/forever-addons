@@ -542,41 +542,28 @@ H.test("empty states: Learn without a trainer seen says to open trainers and ven
     H.eq(craft[#craft]:find("^Vendor materials are priced from the vendors you opened once") ~= nil, true, "Craft's tooltip")
 end)
 
--- FRV-426: on a client that is not English (GetLocale() neither enUS nor enGB) Learn's empty text and its tab tooltip say
--- what it cannot find there: patterns from vendors and the AH, found by their English names (a trainer's recipes are
--- read in any language since FRV-433); an English client keeps its texts
-H.test("empty states: Learn on a client that is not English says what it cannot find (FRV-426)", function()
+-- FRV-426 gave Learn a note on a client that is not English (patterns were found by their English names); FRV-458 finds
+-- them by item ID in every language, so the note is gone: every client has the English client's texts
+H.test("empty states: Learn has the same texts on a client that is not English (FRV-426, FRV-458)", function()
     local FM, env = Load()
     env.ForeverArtisanLeatherworkingDB = { chars = { ["Tester-TestRealm-1"] = { skill = 100, recipes = { ["Recipe 700"] = {} } } } }
     env.ForeverArtisanContactsDB = { entries = { t1 = { kind = "trainer", name = "Lehrer Tom", skills = {
         { name = "Lehrlingsset", skillReq = "Leatherworking 100", priceCopper = 500, status = "available" } } } } }
     FM.trade = { crafts = {}, learn = {} }
     FM.TableRowsOf("learn", "")
-    local LANGUAGE = "On this client language Learn lists only the recipes trainers teach: patterns from vendors and the AH "
-        .. "are found by their English names (\"Pattern: ...\"), so they are missing here and Picks plans none of them. The other tabs work."
+    for _, locale in ipairs({ "deDE", "frFR", "enUS" }) do
+        env.GetLocale = function() return locale end
+        H.eq(FM.TableEmptyText("learn"), "Nothing here right now.", locale .. ": a trainer seen, no learn route")
+        local tip = FM.TableTabTipLines("learn")
+        H.eq(tip[#tip]:find("after you opened that trainer or vendor once", 1, true) ~= nil, true, locale .. ": the tooltip")
+    end
+    -- no trainer seen yet: the trainers and vendors to open, nothing after them
     env.GetLocale = function() return "deDE" end
-    H.eq(FM.TableEmptyText("learn"), LANGUAGE, "deDE, a trainer seen and no learn route")
-    local tip = FM.TableTabTipLines("learn")
-    H.eq(tip[#tip], LANGUAGE, "the tab button's tooltip")
-    -- no trainer seen yet: after the trainers and vendors to open
     env.ForeverArtisanContactsDB = { entries = {} }
     H.eq(FM.TableEmptyText("learn"), "Nothing to learn yet: a trainer's recipes show here after you opened that trainer once, "
-        .. "a vendor's patterns after you opened that vendor (ForeverArtisan remembers both), and patterns on the AH after a scan."
-        .. "\n\n" .. LANGUAGE, "deDE, no trainer seen")
-    -- an English client, or one without GetLocale: as before
-    env.ForeverArtisanContactsDB = { entries = { t1 = { kind = "trainer", name = "Trainer Tom", skills = {
-        { name = "Learn Cheap", skillReq = "Leatherworking 100", priceCopper = 500, status = "available" } } } } }
-    for _, locale in ipairs({ "enUS", "enGB" }) do
-        env.GetLocale = function() return locale end
-        H.eq(FM.TableEmptyText("learn"), "Nothing here right now.", locale .. ": unchanged")
-        tip = FM.TableTabTipLines("learn")
-        H.eq(tip[#tip]:find("after you opened that trainer or vendor once", 1, true) ~= nil, true, locale .. ": the tooltip unchanged")
-    end
-    env.GetLocale = nil
-    H.eq(FM.TableEmptyText("learn"), "Nothing here right now.", "no GetLocale: as English")
-    -- other tabs keep their texts on any client
-    env.GetLocale = function() return "frFR" end
-    H.eq(FM.TableEmptyText("latest"), "Nothing here right now.", "Craft keeps its text")
+        .. "a vendor's patterns after you opened that vendor (ForeverArtisan remembers both), and patterns on the AH after a scan.",
+        "deDE, no trainer seen")
+    H.eq(FM.LearnLanguageText, nil, "no language note any more")
 end)
 
 ---------------------------------------------------------------- the status line and the tab tooltips
