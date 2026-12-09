@@ -471,6 +471,10 @@ H.test("tour: the sniper chapter beside its window, the wheel's light or banner;
     H.same({ view.step, view.anchor, view.around, view.sides }, { "sniper-add", "snipe.addRow", "snipe.window", sides },
         "the add row")
     H.eq(view.text:find("Shift+click on a row adds what it buys", 1, true) ~= nil, true, "the click from the help source")
+    -- the window closed in the middle: nothing shows, the tour waits for it and goes on at the same step
+    view = FM.TourView(tour, { ah = true, anchors = {} })
+    H.same({ view.step, view.waitsFor, view.show }, { "sniper-add", "snipe", nil }, "closed: it waits for the sniper")
+    H.eq(FM.TourView(tour, w).step, "sniper-add", "opened again: the same step")
     FM.TourNext(tour, w)
     view = FM.TourView(tour, w)
     H.same({ view.step, view.anchor, view.title }, { "sniper-budget", "snipe.budget", "The budget" }, "the budget")
