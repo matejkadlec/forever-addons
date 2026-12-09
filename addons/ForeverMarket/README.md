@@ -70,6 +70,8 @@ A row is a button. Its tooltip explains every number; at the bottom it lists wha
 
 The boxes, dropdowns and checkboxes of the window show their tooltips while you hold Shift over them.
 
+Picks, Craft, Learn and Farm have a **Filters** button that opens the tab's filters; **Restore defaults** at the top of that window sets them all back to their defaults at once.
+
 ### Picks
 
 Picks makes a plan for your budget (90% of your gold by default) of picks, each one 8 hour listing of an item. By default the plan chooses how many picks it has, from your budget and what the Auction House offers; with "Dynamic picks count" off (Settings > Picks) it has the number you set, 3 at first. Each pick says what to learn, use, buy, craft, wait for and list, in that order. A pick's Expected is the profit of that listing, counting the share of it that sells, measured on your own listings once you have some. The plan uses your own materials first, also those on your other characters, and stays as it is while you carry it out: Refresh makes a new one, and so does every change of a Picks setting. Type a number into a pick's Amount and the plan is made again around it. The dropdown left of the professions picks what the plan optimizes: profit for your gold and time (the default), profit per gold, or profit per hour.
