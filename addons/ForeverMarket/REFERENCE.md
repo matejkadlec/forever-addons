@@ -4532,8 +4532,8 @@ Picks skip).
   new and scans summed, the cheaper newMin, both sales lists (at most 40 sales) and new listings ladders (the
   cheapest 6 price levels), soldLow the units buyers took in each scan with `FM.Buyers`' relist cap applied scan by
   scan (`FM.BoughtUnits`, never capped again), buyScans the scans with such units; two unchanged records stay one
-  unchanged record, and an unchanged older record without a full record before it is not merged. So an item keeps at
-  most two records an hour however often the AH is scanned (the maintainer's 15-minute scans: 77% of the records
+  unchanged record, and an unchanged older record without a full record before it is not merged. So an item keeps
+  usually at most two records an hour however often the AH is scanned (the maintainer's 15-minute scans: 77% of the records
   differed from the one before, about 0.35 MB of the saved file per scan, FRV-408), and scans further apart than the
   limit write their records as before. Readers count a merged record's state once per scan it holds (`FM.RecordScans`:
   `FM.FlipSignals`' records and the prices of its medians and swing, `FM.FairPrice`'s snapshots, `FM.PriceRange3d`'s

@@ -460,10 +460,15 @@ end
 -- field), about 0.35 MB of saved file per scan. So the record of a scan that came at most LIMITS.detailMergeMinutes
 -- after the one before takes the place of the item's newest record while the two cover at most twice that together:
 -- the market state of the newer one, the sums of what both measured, the scans both hold (field 23) and those of them
--- with a buy (field 24). An item keeps at most two records an hour however often the AH is scanned, every sale is
+-- with a buy (field 24). An item keeps usually at most two records an hour however often the AH is scanned, every sale is
 -- still counted, and scans further apart than the limit write records as before. A price drop the outlier check of
 -- "Cheapest now" waits to see confirmed keeps the records apart (below), so the record of the scan before still tells it
 FM.OUTLIER_DROP = 0.75 -- a cheapest price under 75% of the scan before counts only once a later scan shows it too
+-- A merged record's older scans came after the scan before its first: its time less its gap, give or take the rounding
+-- of whole minutes (each stamp floored, each gap rounded: up to 3 minutes over the 4 scans an hour holds). Readers that
+-- look a scan up by its stamp take only the scans this many minutes after that point; full scans are at least 15
+-- minutes apart (the server's limit), so the scan before the first one never counts as one of them
+FM.MERGE_SLACK = 5
 local SUMMED = { 10, 11, 12, 13, 14, 15 } -- sold, sold auctions, sold value, sold or expired, reposted, new
 local SALES_MAX = 40   -- a record's sales list holds at most this many sales (FM.DiffFingerprints)
 local NEW_LEVELS = 6   -- and its new listings ladder this many price levels

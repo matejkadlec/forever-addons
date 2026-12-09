@@ -414,6 +414,41 @@ H.test("detail merge: 4 days of 15-minute scans give the same usual price and 3 
     end
 end)
 
+-- Rule: a scan that missed the item is never read as one a merged record holds, also when the scans' times are off whole
+-- minutes (stamps floored, gaps rounded: the record's time less its gap lands a minute before the scan before its first)
+H.test("detail merge: the scan before a merged record's first keeps its own state", function()
+    local scanner, scanEnv = Load(SCAN_FILES)
+    local start = 300 * 1440 + 10 * 60
+    local stamps = {}
+    -- the cloth listed, gone for two scans, listed again for two that merge; scans 15 min 40 s apart
+    for scan, listed in ipairs({ true, false, false, true, true }) do
+        scanEnv.clock = scanner.EPOCH + start * 60 + (scan - 1) * 940
+        local snap = scanner.NewSnapshot("test")
+        if listed then scanner.SnapshotAdd(snap, "2589", nil, 20, 2000, nil, 3) end
+        scanner.SnapshotAdd(snap, "4306", nil, 1, 2500, nil, 3)
+        scanner.FinalizeSnapshot(snap, function() end)
+        scanEnv.FlushTimers()
+        stamps[scan] = "r" .. scanner.Enc(math.floor((scanEnv.clock - scanner.EPOCH) / 60))
+    end
+    local FM, env = Load()
+    FM.R().items, FM.R().scans = scanner.R().items, scanner.R().scans
+    env.clock = scanEnv.clock
+    local records = FM.DetailRecords(FM.R().items["2589"])
+    local newest = records[#records]
+    H.eq(FM.RecordScans(newest), 2, "the last two scans in one record")
+    H.eq(FM.RecordMinutes(newest[1]) - FM.Dec(newest[9]) < FM.RecordMinutes(stamps[3]), true,
+        "its time less its gap lands before the scan that missed the item")
+    -- the price history's day: three scans with the cloth, the two without it carry its price
+    local day = FM.PriceSeries("2589", "day").periods[1]
+    H.eq(day.n, 3, "scans with it")
+    H.eq(day.car, 2, "scans without it")
+    -- the view of each scan as "Past 3 days" rebuilds it (the second scan's record: none listed)
+    local idx = FM.RecordIndex()
+    for scan, has in ipairs({ true, false, false, true, true }) do
+        H.eq(FM.RecordView(stamps[scan], idx).Get("2589") ~= nil, has, "a view of scan " .. scan)
+    end
+end)
+
 -- Rule: scans further apart than 30 minutes write their records as before
 H.test("detail merge: 40-minute scans write a record each", function()
     local merged = Evening(nil, 40, 12)

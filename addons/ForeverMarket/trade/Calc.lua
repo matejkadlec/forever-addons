@@ -190,7 +190,7 @@ local function RecordView(stamp, recordsOf)
 end
 
 -- Stored deep records of an item indexed by stamp ("r..." -> expanded fields), and the spans of its merged records
--- (merged: { from = the scan before its first, to = its newest, f }), cached per pass
+-- (merged: { from = just after the scan before its first, FM.MERGE_SLACK, to = its newest, f }), cached per pass
 local function RecordIndex()
     local cache = {}
     return function(key)
@@ -202,7 +202,7 @@ local function RecordIndex()
                 idx[f[1]] = f
                 local to = Dec(string_sub(f[1], 2))
                 if to and FM.RecordScans(f) > 1 then
-                    idx.merged[#idx.merged + 1] = { from = to - (Dec(f[9]) or 0), to = to, f = f }
+                    idx.merged[#idx.merged + 1] = { from = to - (Dec(f[9]) or 0) + FM.MERGE_SLACK, to = to, f = f }
                 end
             end
         end

@@ -170,7 +170,7 @@ local function Collect(r, item, key)
         -- an own deep scan a merged record holds (FRV-436: the scans after the one before it, up to it) saw its state
         local merged = recs[k + 1]
         if not s.feed and state[s.stamp] == nil and string_sub(s.stamp, 1, 1) == "r" and merged and merged.scans > 1
-            and merged.t - merged.gap * 60 < s.t then
+            and merged.t - (merged.gap - FM.MERGE_SLACK) * 60 < s.t then
             state[s.stamp] = merged.st
             seen[#seen + 1] = { t = s.t, p = merged.p, qty = merged.qty }
         end
