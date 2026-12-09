@@ -3437,8 +3437,10 @@ Monday). Only the AH counts: loot, quests, vendors, trainers, repairs and flight
   * **Which units a post lists**: those that came back unsold first (an expired or cancelled auction posted again),
     then the newest ones you hold (you list what you just bought or made)
   * **All characters**: listed by any of them. **One character**: a unit it mailed to another of yours keeps the rule
-    of every purchase in its own view (the other character used it, not this one). The sender's log of such mails
-    (`R.mailed`) starts with 1.130: older mails are not known, and their units follow the rule of all characters
+    of every purchase in its own view (the other character used it, not this one). A mail takes the newest units the
+    character bought or crafted of the item before it, not those it still holds; units it looted or bought from a
+    vendor are not known, so a mail of them changes nothing. The sender's log of such mails (`R.mailed`) starts with
+    1.130: older mails are not known, and their units follow the rule of all characters
   * **When units left**: no saved reading says which item left when, only what you held in gold. Units still held
     count exactly; learned and worn units leave at once; the others' drop is spread evenly over the readings between
     their arrival (or the first reading of what you held, when it found them) and the next purchase of the same item

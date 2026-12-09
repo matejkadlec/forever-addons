@@ -13,8 +13,9 @@
 --   * checked, own use is out of the AH's money, Bought and the "Paid over the usual price" loss, and out of what you
 --     hold; unchecked, every purchase counts as before
 --   * All characters: listed by any of them; one character alone: a unit it mailed to another of yours (R.mailed)
---     keeps the rule of every purchase in its own view, charged to the units not known to be gone when it was sent,
---     never lost (the other character may still hold them)
+--     keeps the rule of every purchase in its own view: a mail takes the sender's newest units of the item from before
+--     it (its purchases, traded or own use, and its crafts), not those it still holds, nor own use known to be gone
+--     before it; units no logged purchase or craft can give (looted) take nothing
 -- The readings here are readings of what you hold at cost ("hbmc4"); the bags hold a hearthstone, so they never read
 -- empty.
 
@@ -400,4 +401,45 @@ H.test("ownuse: one character's view: a mail after a restock keeps all its units
     FM.WorthOthersChanged()
     local alone = FM.PerfSeries("day", env.clock, "char", true)
     H.eq((Bought(alone)), 20, "Ada alone: the 20 she mailed stay in Bought, her 10 drunk are out")
+end)
+
+H.test("ownuse: one character's view: a mail of units that were not own use leaves the own use out", function()
+    -- 10 potions drunk, then 20 bought to flip mailed to Bee, who lists them
+    local FM, env, r, day, ReadAt = MailDay()
+    Buy(r, day + HOUR, POTION, 10, 1000)
+    ReadAt(day + 2 * HOUR, { ["6948"] = 1, [POTION] = 10 })
+    ReadAt(day + 3 * HOUR, { ["6948"] = 1 })
+    Buy(r, day + 4 * HOUR, POTION, 20, 2000)
+    Mail(FM, r, day + 4 * HOUR + 600, POTION, 20)
+    Post(FM, r, day + 5 * HOUR, POTION, 20, "Bee")
+    ReadAt(day + 6 * HOUR, { ["6948"] = 1 })
+    env.clock = day + 7 * HOUR
+    FM.WorthOthersChanged()
+    H.same({ Bought(FM.PerfSeries("day", env.clock, "char", true)) }, { 20, 2000 },
+        "Ada alone: the 20 flipped stay, the 10 she drank are out")
+    -- the same with 20 potions she crafted and mailed
+    local FM2, env2, r2, day2, ReadAt2 = MailDay()
+    Buy(r2, day2 + HOUR, POTION, 10, 1000)
+    ReadAt2(day2 + 2 * HOUR, { ["6948"] = 1, [POTION] = 10 })
+    ReadAt2(day2 + 3 * HOUR, { ["6948"] = 1 })
+    Craft(r2, day2 + 4 * HOUR, POTION, 20, LEATHER, 10)
+    Mail(FM2, r2, day2 + 4 * HOUR + 600, POTION, 20)
+    ReadAt2(day2 + 6 * HOUR, { ["6948"] = 1 })
+    env2.clock = day2 + 7 * HOUR
+    FM2.WorthOthersChanged()
+    H.same({ Bought(FM2.PerfSeries("day", env2.clock, "char", true)) }, { 0, 0 },
+        "Ada alone: her crafted potions went, the 10 she drank are out")
+end)
+
+H.test("ownuse: one character's view: a mail takes none of the units the sender still holds", function()
+    -- 10 potions kept in the bags past the hour, then 20 looted potions mailed to Bee
+    local FM, env, r, day, ReadAt = MailDay()
+    Buy(r, day + HOUR, POTION, 10, 1000)
+    ReadAt(day + 2 * HOUR, { ["6948"] = 1, [POTION] = 10 })
+    Mail(FM, r, day + 4 * HOUR, POTION, 20)
+    ReadAt(day + 5 * HOUR, { ["6948"] = 1, [POTION] = 10 })
+    env.clock = day + 6 * HOUR
+    FM.WorthOthersChanged()
+    H.same({ Bought(FM.PerfSeries("day", env.clock, "char", true)) }, { 0, 0 },
+        "Ada alone: the potions she holds are her own use, the looted ones mailed take nothing")
 end)

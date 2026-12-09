@@ -482,8 +482,8 @@ local function After(list, t)
 end
 
 -- Your purchases that were your own use, of all your characters (the rule above): { byId = { [purchase id] = { units,
--- held = units still held, gone = { { units, from, to, after, once }, ... }, kind, key, name, unit } }, list = the same in
--- purchase order }. held = { [key] = units } all your characters hold right now (bags, bank, mail, auctions and
+-- held = units still held, gone = { { units, from, to, after, once, exact }, ... }, kind, key, name, unit } },
+-- list = the same in purchase order }. held = { [key] = units } all your characters hold right now (bags, bank, mail, auctions and
 -- sold auctions whose mail is not read yet), nil when not known: then no unit counts as gone (a consumable past the
 -- window is held). now = the moment of the rule
 function FM.OwnUse(r, now, held)
@@ -525,7 +525,7 @@ function FM.OwnUse(r, now, held)
             if not stations[f.key] then
                 local fk = Kind(f.key)
                 gone[#gone + 1] = { units = f.units, from = f.from, to = f.to or f.from, after = f.after,
-                    once = fk == "learn" or fk == "wear" }
+                    once = fk == "learn" or fk == "wear", exact = f.exact }
                 units = units + f.units
             end
         end
@@ -559,67 +559,78 @@ function FM.OwnUse(r, now, held)
 end
 
 -- One character's view (FRV-467): the units of its own use it mailed to another of your characters keep the rule of
--- every purchase (that character used them, not this one). R.mailed (scan/Characters.lua, 1.130 on) gives the mails;
--- they go to the character's purchases of the item before them (the mail's minute included), oldest first: first
--- to the units not known to be gone before the mail (own use whose spread ended before it, an estimate), then what
--- is left to any units not mailed yet, so no mailed unit is lost. A purchase's mailed units are the ones it did not
--- trade first. Returns { [purchase] = units that stay }; char = nil: none
+-- every purchase (that character used them, not this one). R.mailed (scan/Characters.lua, 1.130 on) gives the mails.
+-- A mail takes the character's units of the item from before the end of its minute, the newest first (the units you
+-- hold are your newest): its purchases, traded or own use, and its crafts of the item. Not the units it still holds
+-- now (the logged-in character's reading: its newest units), nor own use known to be gone before the mail (the first
+-- reading did not find it, a craft that made nothing). A purchase's mailed units are the ones it did not trade first.
+-- Units no logged purchase or craft can give (looted, from a vendor) take nothing: their own-use units follow the
+-- rule of all your characters. Returns { [purchase] = units that stay }; char = nil: none
 local function MailedOut(r, char, intake, own)
     local keep = {}
     local lines = char and type(r.mailed) == "table" and r.mailed[char]
     if type(lines) ~= "table" or #lines == 0 then return keep end
-    -- the character's purchases of each item that hold own use, oldest first
+    -- the character's units of each item: its purchases and its crafts, oldest first
     local byKey = {}
     local function Add(p, key, t, qty)
-        local e = own.byId[p.id]
-        if not (e and key and qty > 0) then return end
+        if not (key and qty > 0) then return end
         local list = byKey[key]
         if not list then
             list = {}
             byKey[key] = list
         end
-        list[#list + 1] = { p = p, t = t, qty = qty, sent = 0, traded = qty - e.units, e = e }
+        local e = p and own.byId[p.id]
+        list[#list + 1] = { p = p, t = t, room = qty, sent = 0, traded = e and qty - e.units or qty, e = e }
     end
     for _, b in ipairs(intake.buys) do Add(b, b.key, b.t, b.qty) end
     for _, inv in ipairs(intake.invoices) do
         if inv.won then Add(inv, intake.nameKeys[inv.name], inv.t, inv.qty) end
     end
+    for _, line in ipairs(type(r.crafts) == "table" and r.crafts or {}) do
+        local c = FM.ParseCraft and FM.ParseCraft(line)
+        if c and c.char == char and c.t >= intake.cover then Add(nil, c.key, c.t, c.units) end
+    end
     for _, list in pairs(byKey) do table_sort(list, function(a, b) return a.t < b.t end) end
-    -- the units of a purchase a mail of time t takes first: not own use whose spread ended before t (the units
-    -- mailed before are gone too: the larger of the two). What your characters hold now is no bound: the units the
-    -- other character still holds are the mailed ones
-    local function Room(b, t)
-        local before = 0
-        for _, g in ipairs(b.e.gone) do
-            if g.to < t then before = before + g.units end
+    -- what the logged-in character holds now are its newest units: no mail took them
+    local held = own.mine and FM.PlayerName and char == FM.PlayerName() and own.mine
+    for key, list in pairs(held and byKey or {}) do
+        local h = held[key] or 0
+        for i = #list, 1, -1 do
+            if h <= 0 then break end
+            local u = math_min(list[i].room, h)
+            list[i].room, h = list[i].room - u, h - u
         end
-        return math_max(0, b.qty - math_max(b.sent, before))
+    end
+    -- the own use of a purchase known to be gone before t
+    local function GoneBefore(b, t)
+        local n = 0
+        for _, g in ipairs(b.e and b.e.gone or {}) do
+            if g.exact and g.to < t then n = n + g.units end
+        end
+        return n
     end
     for _, line in ipairs(lines) do
         local stamp, items
         if type(line) == "string" then stamp, items = line:match("^(%w+)|(.*)$") end
-        -- the end of the mail's minute (FM.Stamp): a purchase of that minute came before it
+        -- the end of the mail's minute (FM.Stamp): a purchase or craft of that minute came before it
         local t = stamp and FM.Unstamp(stamp)
         t = t and t + 59
         for id, count in (t and items or ""):gmatch("(%w+):(%w+)") do
-            local list = byKey[tostring(Dec(id))]
+            local list = byKey[tostring(Dec(id))] or {}
             local n = Dec(count) or 0
-            for _, b in ipairs(list or {}) do
-                if n <= 0 or b.t > t then break end
-                local take = math_min(Room(b, t), n)
-                b.sent, n = b.sent + take, n - take
-            end
-            -- the spread is an estimate: what is left goes to any units of those purchases not mailed yet
-            for _, b in ipairs(list or {}) do
-                if n <= 0 or b.t > t then break end
-                local take = math_min(math_max(0, b.qty - b.sent), n)
-                b.sent, n = b.sent + take, n - take
+            for i = #list, 1, -1 do
+                if n <= 0 then break end
+                local b = list[i]
+                if b.t <= t then
+                    local take = math_min(math_max(0, b.room - b.sent - GoneBefore(b, t)), n)
+                    b.sent, n = b.sent + take, n - take
+                end
             end
         end
     end
     for _, list in pairs(byKey) do
         for _, b in ipairs(list) do
-            local stay = math_min(b.e.units, math_max(0, b.sent - b.traded))
+            local stay = b.e and math_min(b.e.units, math_max(0, b.sent - b.traded)) or 0
             if stay > 0 then keep[b.p] = stay end
         end
     end
@@ -1110,6 +1121,8 @@ function FM.PerfSeries(modeId, now, scope, ignoreOwn)
     local c = cache[id]
     if not (c and c.r == r and c.char == char and c.sig == sig) then
         local own = ignoreOwn and FM.OwnUse(r, now, OwnHeld(liveParts)) or nil
+        -- what the logged-in character holds now: the units its mails cannot have taken (MailedOut)
+        if own then own.mine = liveParts and liveParts.own and liveParts.own.units end
         local built = Build(r, char, mode, now, own)
         local waiting = FM.DepositsPending and FM.DepositsPending() or false
         local same = c and c.r == r and c.char == char

@@ -236,8 +236,8 @@ end
 -- post lists the newest units not listed yet (you list what you just bought or made), and an auction that comes back
 -- unsold (an expired mail, a cancel) lists them no longer: the next post lists those first, not a newer purchase of
 -- the item; units that leave without a sale (the first reading did not find them, a craft that made nothing)
--- go to their purchase's fates = { { units, from, to, key }, ... } (units not listed; from = when their lot came,
--- to = when they were gone at the latest); track.arrivals[key] = the times lots of the item came, oldest first
+-- go to their purchase's fates = { { units, from, to, key, exact }, ... } (units not listed; from = when their lot
+-- came, to = when they were gone at the latest; exact: a known time, not an estimate); track.arrivals[key] = the times lots of the item came, oldest first
 local function Replay(r, char, intake, track)
     local nameKeys = intake.nameKeys
     local lots = {}
@@ -270,7 +270,7 @@ local function Replay(r, char, intake, track)
     local function Gone(lot, p, _, free, to)
         if free > TINY then
             p.fates = p.fates or {}
-            p.fates[#p.fates + 1] = { units = free, from = lot.t, to = to, key = lot.key }
+            p.fates[#p.fates + 1] = { units = free, from = lot.t, to = to, key = lot.key, exact = true }
         end
     end
     -- a sale lists the units it takes that no logged post listed
