@@ -391,6 +391,7 @@ H.test("shift tooltips: the window's elements have the kinds of FRV-186", functi
         "table/Frame.lua hiddenPicks \"hover\"",       -- Picks' footer: the flip picks you hid (FRV-193)
         "Filters.lua frame \"shift\"",                 -- the dialog's dropdown, Skill up (Tip, hooked; FRV-291)
         "Filters.lua frame \"shift\"",                 -- the dialog's boxes and checkboxes (Tip)
+        "Filters.lua restore \"hover\"",               -- the dialog's Restore defaults: a button (FRV-385)
         "Filters.lua dd \"shift\"",                    -- a filter in the row: Skill up (FRV-326)
         "Filters.lua c \"shift\"",                     -- a filter in the row: Is profitable, Exclude ... flips (FRV-326, FRV-327)
         "Performance.lua own \"shift\"",               -- the "Ignore non-profit purchases" checkbox (FRV-467)

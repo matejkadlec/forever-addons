@@ -464,3 +464,73 @@ H.test("filters dialog: more than 12 rows in two columns, a parent with its chil
         H.eq(RowOf(env, key).label.pt[4] < 14 + 3 * 18 + 1, true, key .. " in the one column")
     end
 end)
+
+-- FRV-385: "Restore defaults" on the title line, left of the X, sets every filter of the tab's set that its dialog holds
+-- and its filter row shows back to its default, as one change (FM.TableFiltersChanged once); a threshold of "Exclude
+-- already listed items" not in use, the other tabs' sets and the settings stay
+H.test("filters dialog: Restore defaults sets the tab's filters back to their defaults at once, nothing else", function()
+    local FM, env, view = LoadMeasured()
+    local calls = {}
+    FM.TableFiltersChanged = function(setName)
+        calls[#calls + 1] = setName
+        FM.FiltersDialogSync(view.tab)
+    end
+    view.open = true
+    FM.FiltersDialogSync("picks")
+    local w = env.ForeverMarketFilters
+    local restore = w.restore
+    H.eq(restore.text, "Restore defaults", "its text")
+    local close = restore.pt[2]
+    H.same({ restore.pt[1], restore.pt[3], close.pt[1], close.pt[2] == w, close.pt[3] }, { "RIGHT", "LEFT", "TOPRIGHT", true,
+        "TOPRIGHT" }, "right next to the X at the top right")
+    H.eq(type(restore.scripts.OnEnter), "function", "a tooltip on hover")
+    -- Picks: checkboxes, number boxes, the Skill up dropdown and a share changed; the value threshold is not in use, so
+    -- its stored value and the share of C/24h (not in use either) stay
+    local picks = FM.FilterSet("picks")
+    picks.learn, picks.noVendor, picks.noDip, picks.noListed = false, true, false, true
+    picks.overLevelCap, picks.craftDiversity, picks.listedShare8, picks.skillUp = 9, 3, 40, 2
+    picks.listedValue, picks.listedShare24 = 50000, 7
+    local craft = FM.FilterSet("latest")
+    craft.profitable, craft.skillUp, craft.overSkillCap = false, 3, 20
+    FM.FilterSet("learn").learnProfitable = true
+    FM.FiltersDialogSync("picks")
+    restore.scripts.OnClick(restore)
+    H.same(calls, { "picks" }, "one change: Picks plans again once")
+    for key, tabs in pairs(FM.FILTER_TABS) do
+        if tabs.picks and FM.FilterRowPresent("picks", key) then
+            H.eq(picks[key], FM.FILTER_DEFAULTS[key], key .. " back to its default")
+        end
+    end
+    H.same({ picks.listedValue, picks.listedShare24 }, { 50000, 7 }, "the thresholds not in use keep their values")
+    H.same({ RowOf(env, "learn").check.checked, RowOf(env, "overLevelCap").box.text, RowOf(env, "listedShare8").box.text },
+        { true, "5", "15" }, "the dialog shows the defaults")
+    H.same({ craft.profitable, craft.skillUp, craft.overSkillCap, FM.FilterSet("learn").learnProfitable }, { false, 3, 20, true },
+        "the other tabs' sets are untouched")
+    H.eq(FM.GetSettings().tableListedValueOn, false, "the settings are untouched")
+    -- Craft: its filter row's Is profitable and Skill up come back too
+    view.tab = "latest"
+    FM.FiltersDialogSync("latest")
+    restore.scripts.OnClick(restore)
+    H.same(calls, { "picks", "latest" }, "Craft's set, once")
+    H.same({ craft.profitable, craft.skillUp, craft.overSkillCap }, { true, 0, 10 }, "the row's filters and the dialog's")
+    H.eq(picks.noVendor, false, "Picks' set as its restore left it")
+    -- every value at its default already: no change, no new plan
+    H.eq(FM.FiltersRestoreDefaults("latest"), 0, "nothing to restore")
+    H.same(calls, { "picks", "latest" }, "no call without a change")
+    -- Farm: Mob level follows your level again
+    local farm = FM.FilterSet("farm")
+    farm.farmMinLevel, farm.farmElites = 40, true
+    H.eq(FM.FiltersRestoreDefaults("farm"), 2, "two values")
+    H.same({ farm.farmMinLevel, farm.farmElites, calls[3] }, { 0, false, "farm" }, "Farm computes again")
+end)
+
+H.test("filters dialog: the title, Restore defaults and the X fit side by side on the narrowest dialog", function()
+    local FM, env, view = LoadMeasured()
+    view.open = true
+    view.tab = "learn"
+    FM.FiltersDialogSync("learn")
+    local w = env.ForeverMarketFilters
+    local need = 14 + w.title:GetStringWidth() + 8 + w.restoreW + 2 + 24 + 3
+    H.eq(w.w >= need, true, "no overlap: " .. tostring(w.w) .. " against " .. need)
+    H.eq(w.restore.w, w.restoreW, "the button as wide as measured")
+end)

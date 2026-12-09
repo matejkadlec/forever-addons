@@ -381,7 +381,7 @@ H.test("flip rule: a dear item's Dip reads the last 24 hours of its records: non
     H.same({ cheap and cheap.kind, cheap and cheap.units }, { "dip", 6 }, "an item at 4g after the same slide: a Dip")
 end)
 
-H.test("flip rule: a commodity's shallow Dip reads the day before from its records: none after a slide (FRV-319)", function()
+H.test("flip rule: a commodity's shallow Dip from its records, after a slide too (FRV-319, FRV-376)", function()
     local FM, env = Load()
     FM.ItemStacks = function() return true end
     FM.Deposit = function(_, n) return 100 * n end
@@ -414,21 +414,23 @@ H.test("flip rule: a commodity's shallow Dip reads the day before from its recor
     H.eq(rp, nil, "the watch's dip keeps its line of 75%")
     H.eq(notDip, nil, "and gives no reason above it")
     H.eq(now, 8200, "the robust price now is its third value")
-    -- the day before at 94s (94% of usual): a slide
+    -- the day before at 94s (94% of usual): a slide, the same shallow Dip since 1.136 (FRV-376: until then none)
     local slide = Signals("721", 9400)
     H.eq(slide.med24, 9400, "the day before at 94%")
-    local none, slid = FM.FlipRule(ladder, Copy(slide))
-    H.same({ none, slid }, { nil, "under usual for a day: a slide, not a dip" }, "a day under 95% of usual: no shallow Dip")
-    -- no record in the day before the newest one: nothing tells that it is no slide
+    local slid, why2 = FM.FlipRule(ladder, Copy(slide))
+    H.same({ slid and slid.kind, slid and slid.units, slid and slid.top, slid and slid.expected, slid and slid.shallow },
+        { "dip", 6, 8200, f and f.expected, true }, "a day under 95% of usual: the same shallow Dip; not " .. tostring(why2))
+    -- no record in the day before the newest one: the same row too (until 1.135 "no price of the day before")
     local blind = Signals("722", nil)
     H.eq(blind.med24, nil, "no record of the day before")
     H.eq(blind.u72, 10000, "the usual price still known")
-    local none2, unknown = FM.FlipRule(ladder, Copy(blind))
-    H.same({ none2, unknown }, { nil, "a shallow dip: no price of the day before" }, "the day not known: no shallow Dip")
-    -- an amount you set passes both, the prices hold: 8 of the units up to 82% of usual
+    local unknown, why3 = FM.FlipRule(ladder, Copy(blind))
+    H.same({ unknown and unknown.kind, unknown and unknown.units, unknown and unknown.shallow }, { "dip", 6, true },
+        "the day not known: the same shallow Dip; not " .. tostring(why3))
+    -- an amount you set: the prices hold, 8 of the units up to 82% of usual
     local set = FM.FlipRule(ladder, Copy(slide), { any = true, maxUnits = 8 })
     H.same({ set and set.kind, set and set.units, set and set.top }, { "dip", 8, 8200 }, "an amount you set: a shallow Dip of it")
-    -- a dip under the dip line is the rule's Dip as before, after the same slide too (the guard is the shallow dip's)
+    -- a dip under the dip line is the rule's Dip as before, after the same slide too
     local deep = FM.FlipRule({ { 7000, 60 }, { 10000, 100 } }, Copy(slide))
     H.same({ deep and deep.kind, deep and deep.units, deep and deep.shallow }, { "dip", 6, nil }, "70% of usual: the Dip")
 end)

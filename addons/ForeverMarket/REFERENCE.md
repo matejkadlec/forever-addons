@@ -797,9 +797,12 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   the AH (3g), learn it, buy its materials (21s) and craft a Sewing Machine", its line says "the plan learns its
   Blueprint (3g) and crafts one (its materials 21s)", and a later pick that needs the station rides on it. When the
   Blueprint was taken over one on the AH and does not pay off or your gold is short for it, the pick is judged again
-  buying the one on the AH (when your gold is short for both, the units of the item you hold stay a Stock pick); with
-  none on the AH, the units you hold stay a Stock pick when its Blueprint does not pay off. Unchecked, no Blueprint is
-  ever planned, nor learned as a recipe of its own. A station that needs more skill than yours counts only with "Over skill
+  buying the one on the AH (when neither route crafts and your gold was short for at least one of them, the units of
+  the item you hold stay a Stock pick; when neither pays off, no pick); with none on the AH, the units you hold stay a
+  Stock pick when its Blueprint does not pay off. A pick out of scope with a number you set and the "Add item to
+  Picks..." preview judge the station the same way (1.136, FRV-463: `FM.PicksCampRows` builds the Camping recipes not
+  learned for them too; until then they had no Blueprint route, only the red "you have none, and none is on the AH
+  now" line). Unchecked, no Blueprint is ever planned, nor learned as a recipe of its own. A station that needs more skill than yours counts only with "Over skill
   level" under it and the gap within its cap (5), on Picks too whether one is on the AH or not, and on Picks such a
   recipe is "Level for" information, no gold planned ("needs Leatherworking 300 for a Sewing Machine (you have
   297)"). Units of it you already hold stay a Stock pick either way: listing them needs no station. A recipe that
@@ -1243,6 +1246,16 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     dialog's options, the same tooltips (while Shift is held), each label whole (the row measures them); a change
     applies at once. Flip has nothing else to filter, so it has no Filters button or dialog since. Picks keeps all of
     them in its dialog
+  * **Restore defaults** (1.136, FRV-385, the maintainer's request): a red button on the dialog's title line, left of
+    its X, as wide as its text in the small font (the dialog is at least as wide as the title, the button and the X
+    side by side). A click sets every filter of the tab's set that the dialog holds or the tab's filter row shows
+    (Craft's Is profitable and Skill up too) back to its default from `FM.FILTER_DEFAULTS`
+    (`FM.FiltersRestoreDefaults(tabId)` in `ui/Filters.lua`), at once and as one change: `FM.TableFiltersChanged`
+    once (Picks plans again once, Farm computes again), none when every value was its default already. A threshold of
+    "Exclude already listed items" not in use keeps its stored value (it has no row: `FM.FilterRowPresent`), and the
+    other tabs' sets, the settings and the Settings scope stay. No confirmation, as the settings page's Defaults has
+    none; its tooltip shows on hover like the table's other buttons: "Every filter of this tab back to its default."
+    A box still being typed in gives up its text first, as a click elsewhere does. Tests `filters_test.lua`
   * **No global filters since 1.78** (FRV-277, the maintainer: almost every option of the global set was "(Picks
     only)", and two sets with a greyed-out button per tab confused more than they helped): until 1.77 one global set
     (`.global`) applied to every tab whose **Use global filters** was checked (`settings.tableUseGlobal[tab]`), with
@@ -2514,14 +2527,21 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     and from -17.3g (-1%, 516 rows) to +136.4g (+16%, 480 rows) on the hourly records, a gain in 85% and 100% of
     4,000 resamples of the items; `fm_analyze.py flips` measures both again (its table of the Dip's guards).
     **A commodity in a shallow dip** (1.92, FRV-319) is a Dip too: its robust price now is over 75% of usual and at
-    most 87% (`FLIP.SHALLOW`), with the same gates (no flood, a price that holds) and three of its own. The day
-    before the newest record is known and was no slide: its median robust price is at least 95% of usual
-    (`FLIP.SLIDE`; else "under usual for a day: a slide, not a dip", or "a shallow dip: no price of the day
-    before"). The units bought are those up to 82% of usual (`FLIP.SHALLOW_BUY`), not only those with the margin at
-    the target, which would be 75% (none: "a shallow dip: no unit at 82% of the usual price or under"). And one
-    listing's worth of them costs 5g at most (`FLIP.SHALLOW_COST`; else "a shallow dip: a buy over 5g": the market's
-    lot counts, not the part a pick's gold would buy). It has no Buy-out; an item at such a price is no dip, and the
-    price watch keeps its line of 75%. An amount you set in Picks passes the slide and the 5g. Measured with
+    most 87% (`FLIP.SHALLOW`), with the same gates (no flood, a price that holds) and two of its own. The units
+    bought are those up to 82% of usual (`FLIP.SHALLOW_BUY`), not only those with the margin at the target, which
+    would be 75% (none: "a shallow dip: no unit at 82% of the usual price or under"). And one listing's worth of
+    them costs 10g at most (`FLIP.SHALLOW_COST`; else "a shallow dip: a buy over 10g": the market's lot counts, not
+    the part a pick's gold would buy). It has no Buy-out; an item at such a price is no dip, and the price watch
+    keeps its line of 75%. An amount you set in Picks passes the 10g. From 1.92 to 1.135 it also needed the day
+    before the newest record known and no slide (its median robust price at least 95% of usual, `FLIP.SLIDE`; else
+    "under usual for a day: a slide, not a dip", or "a shallow dip: no price of the day before") and a lot of 5g at
+    most. FRV-357 measured both bounds again by the fixed count (the strict count on the hours the records cover) on
+    21.8 days, 60 full ladders: the rows the slide guard refused earned +14% (89 rows on the full ladders, 173 on
+    the hourly records) and those of a lot of 5 to 10g +13% and +10% (19 and 38 rows), as the kept ones did (+13%),
+    in both halves of the days; without both the whole rule gained +37.5g on the full ladders and +46.1g on the
+    hourly records, in both halves and in every one of 4,000 resamples of the items. So since 1.136 (FRV-376) a
+    shallow Dip is no longer refused after a slide, reads no price of the day before, and takes a lot up to 10g (over
+    it 2 and 6 rows, their halves apart). SHALLOW_RUN_PLACEHOLDER Measured with
     `fm_analyze.py flips` on 19.8 days (the strict count): the shallow rows earned +14.6g on 136.5g (+11%, 110 rows)
     on the full ladders and +56.7g on 499.1g (+11%, 420 rows) on the hourly records, in both halves of the days and
     in every one of 4,000 resamples of the items; with a lot of any gold +7% and +8%. **Its Profit** was far lower
@@ -5017,13 +5037,15 @@ analysis FRV-274 measured the rule):
 - each constant (margin, buyers a day, days of stock, swing, cap, dip line, the Buy-out's listings `BUYOUT`, the
   Dip's depth `DEPTH_MAX`, the share of the list price beyond one listing `HALF`, and since 1.92 a dear item's three:
   from which usual price it is dear `DEAR`, its dip line `DIP_DEAR` and the slide guard `SLIDE`, and a commodity's
-  shallow Dip's three: its line `SHALLOW`, its units' price `SHALLOW_BUY` and its lot's gold `SHALLOW_COST`) with one
+  shallow Dip's three: its line `SHALLOW`, its units' price `SHALLOW_BUY` and its lot's gold `SHALLOW_COST`, and
+  since 1.136 the slide guard it had until 1.135, `SHALLOW_SLIDE`, the tool's alone: off in the rule, FRV-376) with one
   line per value: the rows on the full ladders, their gold, both strict counts, the Dip on the hourly records where it reads the
   constant, and the value that earns the most on the data at hand, so a change of the market shows
 - the Dip's guards (1.92, FRV-310, FRV-311, FRV-319), on the full ladders and on the hourly records: the Dip of
   items by the rule, without the slide guard, without a dear item's dip line and without both (the rule until 1.91),
-  and the Dip of commodities by the rule, without the **shallow Dip** (the rule until 1.91), with a shallow Dip's
-  lot of any gold and with a shallow Dip bought only with the margin (up to 75% of usual); under a line with shallow
+  and the Dip of commodities by the rule, without the **shallow Dip** (the rule until 1.91), with a shallow Dip not
+  after a slide, with its lot up to 5g and with both (the shallow Dip from 1.92 to 1.135, FRV-376), with a shallow
+  Dip's lot of any gold and with a shallow Dip bought only with the margin (up to 75% of usual); under a line with shallow
   Dips, those rows alone, and those of them with an Expected profit (the rows the Flip tab lists with its default
   minimum profit, and Picks takes). Each line is the rule run with those constants, so a refused row leaves its item
   free for the next one, and has the rows with the strict count, their gold in, the strict gold, its gain in the

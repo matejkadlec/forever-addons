@@ -356,10 +356,27 @@ class FlipGuardsTest(unittest.TestCase):
         st = {"commodity": True, "u72": 20000, "buyers": 300, "listed72": 150, "swing": 0.3, "fresh": True,
               "med24": 20000}
         ladder = [(16400, 10), (16600, 40), (20000, 100)]
-        self.assertEqual(fa.flip_rule(ladder, dict(st))[:2], (None, "a shallow dip: a buy over 5g"))
+        # the rule takes a lot up to 10g (FRV-376); the lot up to 5g (the rule until 1.135) refuses it, naming its gold
+        row = fa.flip_rule(ladder, dict(st))[0]
+        self.assertEqual((row["kind"], row["units"], row["cost"], row["shallow"]), ("dip", 6, 98400, True))
+        self.assertEqual(fa.flip_rule(ladder, dict(st), c=dict(fa.FLIP, SHALLOW_COST=50000))[:2],
+                         (None, "a shallow dip: a buy over 5g"))
         # a lot of any gold
         row = fa.flip_rule(ladder, dict(st), c=dict(fa.FLIP, SHALLOW_COST=None))[0]
         self.assertEqual((row["kind"], row["units"], row["cost"], row["shallow"]), ("dip", 6, 98400, True))
+        # the slide guard the shallow Dip had until 1.135 (SHALLOW_SLIDE, the port's alone): after a day at 94% of
+        # usual, and without a price of the day before, the rule's row stays, the variant refuses it
+        slid = dict(st, med24=18800)
+        self.assertEqual(fa.flip_rule(ladder, dict(slid))[0]["kind"], "dip")
+        guard = dict(fa.FLIP, SHALLOW_SLIDE=fa.FLIP["SLIDE"])
+        self.assertEqual(fa.flip_rule(ladder, dict(slid), c=guard)[:2],
+                         (None, "under usual for a day: a slide, not a dip"))
+        blind = dict(st)
+        del blind["med24"]
+        self.assertEqual(fa.flip_rule(ladder, dict(blind))[0]["kind"], "dip")
+        self.assertEqual(fa.flip_rule(ladder, dict(blind), c=guard)[:2],
+                         (None, "a shallow dip: no price of the day before"))
+        self.assertEqual(fa.flip_rule(ladder, dict(st), c=guard)[0]["kind"], "dip", "the day at usual: no slide")
         # without the shallow Dip (the line at the dip line: the rule until 1.91) it is no dip
         self.assertEqual(fa.flip_rule(ladder, dict(st), c=dict(fa.FLIP, SHALLOW=fa.FLIP["DIP"]))[:2],
                          (None, "no cheap units under a wall"))

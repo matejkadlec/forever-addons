@@ -182,7 +182,8 @@ local function FlipTooltip(row)
     end
     -- a commodity's shallow Dip (FRV-319): what makes it one
     if row.shallow then
-        Note("A shallow dip: a commodity over 75% of its usual price. Its units up to 82% of usual are bought, only after a day at the usual price and for 5g at most.")
+        Note(string_format("A shallow dip: a commodity over 75%% of its usual price. Its units up to %d%% of usual are bought, for %s at most.",
+            pct(FM.FLIP.SHALLOW_BUY), FM.FormatMoney(FM.FLIP.SHALLOW_COST)))
     end
     -- a thin market's Buy-out (FRV-336): what makes it one
     if row.thin then
