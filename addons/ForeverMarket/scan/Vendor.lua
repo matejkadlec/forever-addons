@@ -24,6 +24,7 @@ local tonumber = tonumber
 local tostring = tostring
 local math_floor = math.floor
 local math_min = math.min
+local math_max = math.max
 local table_concat = table.concat
 local table_remove = table.remove
 
@@ -225,18 +226,20 @@ local function Buying(index, quantity)
     purchases[#purchases + 1] = { key = key, units = units, unit = unit, before = BagUnits(key, true), at = FM.Now() }
 end
 
--- The units that reached your bags since a purchase was asked for: they are its units, the oldest purchase first
+-- The units that reached your bags since a purchase was asked for: they are its units, the oldest purchase first. Each
+-- counts from the higher of its own count before and the level the purchase before it of the item reached in this look:
+-- units that arrived before the next purchase was asked for are in that one's count already (review round 1 of PR 190)
 function FM.VendorReadPurchases()
     local now = FM.Now()
-    local counted = {} -- key -> units already given to a purchase this look
+    local reached = {} -- key -> the bags' units the purchases of this look took up to
     local i = 1
     while purchases[i] do
         local p = purchases[i]
-        local rise = BagUnits(p.key, true) - p.before - (counted[p.key] or 0)
-        local units = math_min(p.units, rise)
+        local floor = math_max(p.before, reached[p.key] or p.before)
+        local units = math_min(p.units, BagUnits(p.key, true) - floor)
         if units > 0 then
             Write("b", p.key, units, units * p.unit)
-            counted[p.key] = (counted[p.key] or 0) + units
+            reached[p.key] = floor + units
             table_remove(purchases, i)
         elseif now - p.at > PURCHASE_WAIT then
             table_remove(purchases, i)

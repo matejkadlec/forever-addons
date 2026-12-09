@@ -453,7 +453,7 @@ function FM.PerfFooter()
     if series then
         parts[#parts + 1] = series.ignoreOwn and "purchases for your own use left out" or "every purchase, your own use too"
     end
-    parts[#parts + 1] = "AH only: sales after the cut, less what the sold units cost you and lost deposits; buying, crafting and posting move gold into items"
+    parts[#parts + 1] = "AH sales, and vendor sales of what you bought there, after the cut, less what the sold units cost you (a vendor's price for what you bought from one) and lost deposits; buying, crafting and posting move gold into items"
     -- the Expected view (FRV-474): what it adds, an estimate; the grey line is the Realized result
     local view = FM.PerfView and FM.PerfView() or "realized"
     if view == "expected" then

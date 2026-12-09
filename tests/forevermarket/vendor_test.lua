@@ -201,6 +201,34 @@ H.test("vendor: a purchase counts the units that reach your bags, at the offer's
     H.eq(#r.vendor, 3, "selling by drag is no purchase")
 end)
 
+H.test("vendor: quick purchases of one item, some delivered before the next is asked for, all count in one read", function()
+    local FM, env, m, r = Merchant()
+    m.offers = { { key = SALT, price = 50, stack = 5 } }
+    env.FireEvent("MERCHANT_SHOW")
+    -- a click, its stack arrives; another click, its stack arrives; then two asked for before their stacks arrive
+    env.BuyMerchantItem(1)
+    m.Deliver()
+    env.BuyMerchantItem(1)
+    m.Deliver()
+    env.BuyMerchantItem(1, 15)
+    env.BuyMerchantItem(1)
+    m.Deliver()
+    Settle(env)
+    H.same(Lines(FM, r), { { "b", SALT, 5, 50, "Ada" }, { "b", SALT, 5, 50, "Ada" }, { "b", SALT, 15, 150, "Ada" },
+        { "b", SALT, 5, 50, "Ada" } }, "30 salt in four purchases")
+    -- the last of three asked for has not arrived yet: the two that did count, it waits
+    env.BuyMerchantItem(1)
+    m.Deliver()
+    env.BuyMerchantItem(1)
+    m.Deliver()
+    env.BuyMerchantItem(1)
+    Settle(env)
+    H.eq(#r.vendor, 6, "two more")
+    m.Deliver()
+    Settle(env)
+    H.eq(#r.vendor, 7, "the third when it arrives")
+end)
+
 H.test("vendor: the log keeps a year and 10000 lines, and its lines parse", function()
     local FM, env, m, r = Merchant()
     r.vendor = {}

@@ -266,6 +266,10 @@ H.test("expected: the saved part at a moment: the newest day at or before it, an
     H.eq(FM.ExpectedAt(DAY1 + 3 * DAY, "Ada", true), -400, "and without own use")
     H.same({ FM.ExpectedAt(DAY1 + DAY + 23 * HOUR, "*") }, { 2500, false, DAY1 + DAY + 22 * HOUR }, "all: Bee's newer line")
     H.eq(FM.ExpectedNow("Bee", false), 700, "another character right now: its last saved day")
+    -- a reading whose last number is 11 copper ends in ",b" too: five fields, no estimate
+    r.expected.Cy = { FM.Stamp(DAY1 + 20 * HOUR) .. "," .. B(1) .. "," .. B(1) .. "," .. B(1) .. "," .. B(11) }
+    H.eq(B(11), "b", "11 copper reads b")
+    H.eq(select(2, FM.ExpectedAt(DAY1 + DAY, "Cy")), false, "a reading, not an estimate")
     -- of one day, a reading wins over an estimate at the day's end
     table.insert(r.expected.Bee, FM.Stamp(DAY1 + 3 * DAY - 60) .. "," .. B(1) .. "," .. B(9999) .. "," .. B(1) .. "," .. B(9999) .. ",b")
     H.eq(FM.ExpectedAt(DAY1 + 3 * DAY, "*"), 4000, "day 3: Ada's reading, not Bee's later estimate")

@@ -249,8 +249,10 @@ local function Live(parts)
     local r = FM.R()
     local now = FM.Now()
     local c = live
+    -- the same reading, or one of the same data within KEEP seconds (the Profit tab redraws with a fresh reading each
+    -- time: review round 1 of PR 190)
     if c and c.r == r and ((parts and c.parts == parts)
-        or (not parts and c.version == FM.dataVersion and now >= c.at and now - c.at < KEEP)) then
+        or (c.version == FM.dataVersion and now >= c.at and now - c.at < KEEP)) then
         return c.result
     end
     if not parts then
@@ -307,8 +309,9 @@ local function LineT(line)
     return type(line) == "string" and FM.Unstamp(line:match("^(%w+),")) or nil
 end
 
+-- An estimate has a sixth field "b" (a reading's line has five: its last number can itself read "b", 11 copper)
 local function Estimated(line)
-    return line:sub(-2) == ",b"
+    return line:match("^[^,]*,[^,]*,[^,]*,[^,]*,[^,]*,b$") ~= nil
 end
 
 -- A counted reading of the logged-in character (FM.RecordWorth): its day's line, written or replaced
