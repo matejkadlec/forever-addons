@@ -36,13 +36,15 @@ FM.TOUR_CHAPTERS = {
 --   title, text   what the bubble says, with placeholders (FM.TourText)
 --   variants  optional { when = "<predicate>", title, text, button }: the first whose predicate holds replaces those
 --   needs     optional, all must hold for the step to show: "ah" (the Auction House open), "table" (the marketplace
---             shown), "tab:<id>" (that tab selected; a tab hidden in Settings > Tabs passes the step), "snipe" (the
---             sniper window shown), "idle" (the marketplace is not computing: its busy overlay is not up)
+--             shown), "tab:<id>" (that tab selected; a tab hidden in Settings > Tabs passes the step, a tab of the
+--             Auction House group waits for the Auction House, FRV-464), "snipe" (the sniper window shown), "idle" (the
+--             marketplace is not computing: its busy overlay is not up)
 --   unless    optional predicate of FM.TOUR_WHEN: while it holds the step is passed (seen "skipped")
 --   anchor    optional anchor id (FM.TourAnchor); none: a bubble at the top center without an arrow
 --   fallback  optional anchor id pointed at while anchor is not on screen (FM.TourAnchorOn)
 --   around    optional anchor id of a window the bubble keeps off: it sits beside that window's edge, its arrow at the
 --             window's edge next to the anchor (FM.TourPlace)
+--   avoid     optional anchor id of another window the bubble keeps off while it is shown (FM.TourPlace, FRV-465)
 --   sides, align  where the bubble may sit next to its anchor, in order of preference ("top", "bottom", "left",
 --             "right"), and along that edge ("start", "center", "end"): FM.TourPlace
 --   advance   "next" (a button ends the step) or a predicate of FM.TOUR_WHEN (the step ends by itself when it holds)
@@ -52,11 +54,13 @@ FM.TOUR_CHAPTERS = {
 --   extra     optional second button { label, action }: action runs and the step stays up
 --   status    optional function(w) returning a line under the text and its color { r, g, b }
 
--- The Auction House chapter's bubbles sit above the AH window, else right of it, else below it (FRV-162); the sniper's
--- beside its window: right of it, else below it, else left of it, which is over the Auction House when the window opened
--- at its right edge (FRV-167)
+-- The Auction House chapter's bubbles sit above the AH window, else right of it, else below it (FRV-162), and keep off
+-- an open sniper window, which opens at the AH's right edge (avoid, FRV-465). The sniper's wheel and add steps sit
+-- beside its window, right of it, else left of it, which is over the Auction House when the window opened at its right
+-- edge (FRV-167, FRV-465: never below it, far from the light); its budget step may also sit below it
 local AH_SIDES = { "top", "right", "bottom" }
-local SNIPE_SIDES = { "right", "bottom", "left" }
+local SNIPE_SIDES = { "right", "left" }
+local SNIPE_BUDGET_SIDES = { "right", "bottom", "left" }
 
 -- The first scan's status line, 5 times a second (FRV-162): why a scan cannot start now (FM.DeepScanRefusal: running
 -- with its percent, waiting, the 15 minutes with the time left) in orange, else that the automatic one is about to
@@ -79,19 +83,19 @@ FM.TOUR_STEPS = {
         title = "First stop: an Auction House",
         text = "Forever Marketplace knows nothing about your realm yet: it learns by scanning the Auction House. On your way, open each of your profession windows once, so their recipes are read. The tour goes on by itself when the Auction House opens." },
     { id = "ah-buttons", chapter = "ah", needs = { "ah" }, advance = "next",
-        anchor = "ah.scan", around = "ah.window", sides = AH_SIDES, align = "start",
+        anchor = "ah.scan", around = "ah.window", avoid = "snipe.window", sides = AH_SIDES, align = "start",
         title = "Three new buttons",
         text = "Forever Marketplace adds these to the Auction House. FM: table opens the marketplace. FM: scan reads every auction at once. FM: snipe opens the sniper, your bargain hunter." },
     -- the tour never clicks FM: scan: it waits for the automatic scan or the player's; without the button on screen (an
     -- AddOn that replaces the AH window) it floats, so the tour still waits for the scan
     { id = "first-scan", chapter = "ah", needs = { "ah" }, advance = "snapshot", status = ScanStatus, missing = "float",
-        anchor = "ah.scan", around = "ah.window", sides = AH_SIDES, align = "start",
+        anchor = "ah.scan", around = "ah.window", avoid = "snipe.window", sides = AH_SIDES, align = "start",
         variants = { { when = "noAutoScan",
             text = "Automatic scans are switched off in the settings. Click FM: scan to read the Auction House now." } },
         title = "The first scan",
         text = "A scan starts by itself a few seconds after the Auction House opens, at most every 15 minutes, and takes a few seconds. Nothing to click. Keep the Auction House open until it is saved: closing it stops the scan." },
     { id = "open-table", chapter = "ah", advance = "table", missing = "float",
-        anchor = "ah.table", around = "ah.window", sides = AH_SIDES, align = "start",
+        anchor = "ah.table", around = "ah.window", avoid = "snipe.window", sides = AH_SIDES, align = "start",
         variants = { { when = "noAh", text = "{Press:FOREVERMARKET_TABLE} to open the marketplace." } },
         title = "Open the marketplace",
         text = "Scanned: item tooltips show an Auction House price from now on. Now open the marketplace: click FM: table, or {press:FOREVERMARKET_TABLE} anywhere in the game." },
@@ -149,7 +153,7 @@ FM.TOUR_STEPS = {
     -- the budget as scan/Sniper.lua has it: snipeUniversalPct (50) % of your gold when it was last refreshed, refreshed
     -- at every opening of the window while "Automatically refresh budget" (snipeAutoRefresh) is on, else at the daily reset
     { id = "sniper-budget", chapter = "sniper", needs = { "snipe" }, advance = "next",
-        anchor = "snipe.budget", around = "snipe.window", sides = SNIPE_SIDES, align = "center",
+        anchor = "snipe.budget", around = "snipe.window", sides = SNIPE_BUDGET_SIDES, align = "center",
         title = "The budget",
         text = "Budget is the most the sniper may spend before it stops: half of the gold you have when this window opens, unless you set another share or an amount here. It starts again each time you open the window; uncheck \"Automatically refresh budget\" to make it one budget for the day." },
 
@@ -184,7 +188,8 @@ local WINDOWS = { ah = true, table = true, snipe = true }
 
 -- The world state w, built a few times a second by ui/Tour.lua (FM.TourWorld) and by hand in the tests:
 --   ah, snapshot (a scan is saved), scans (how many, the scan log's lines), scanText (FM.DeepScanRefusal's sentence at
---   the Auction House), table, tab (the tab shown), tabs (set of the tab ids the strip shows), busy (the marketplace
+--   the Auction House), table, tab (the tab shown), tabs (set of the tab ids the strip shows), ahTabs (set of the tab
+--   ids checked in Settings > Tabs that the strip shows only while the Auction House is open), busy (the marketplace
 --   computes), snipe, picks (picks in the plan, nil without a plan), combat, buying (the sniper holds an offer or buys,
 --   a buy window or a Blizzard popup is up), anchors (set of anchor ids on screen now), keys = { [binding] = key },
 --   autoScan, shiftTips, dynamicPicks (those settings), groupsHidden
@@ -324,6 +329,24 @@ function FM.TourWaitText(waitsFor, w)
     return nil
 end
 
+-- A tab's label, else its id with a capital (the window's files absent)
+local function TabName(id)
+    return TabText(id) or (id:sub(1, 1):upper() .. id:sub(2))
+end
+
+-- What a view of FM.TourView that shows nothing waits for, as a chat line says it (FRV-464): its window
+-- (FM.TourWaitText), "open the Auction House for the Sell tab" for a tab of the Auction House group, "click the Picks
+-- tab in the marketplace" while its tab is not selected (the tour selects it once per step: a click on another tab
+-- stays); nil when it waits for nothing the player can open
+function FM.TourViewWait(view, w)
+    if type(view) ~= "table" then return nil end
+    local wait = FM.TourWaitText(view.waitsFor, w)
+    if wait and type(view.tab) == "string" then return wait .. " for the " .. TabName(view.tab) .. " tab" end
+    if wait then return wait end
+    if type(view.selectTab) == "string" then return "click the " .. TabName(view.selectTab) .. " tab in the marketplace" end
+    return nil
+end
+
 ---------------------------------------------------------------- the view
 
 -- The anchor a step points at now: its anchor while that is on screen, else its fallback while that is, else nil
@@ -336,8 +359,8 @@ end
 
 -- A step's view as the bubble shows it: its variant and placeholders applied. anchored: the anchor id the view points
 -- at (FM.TourAnchorOn), or true for the step's anchor; nil or false: it floats. Fields: show, step, chapter,
--- chapterTitle, chapterIndex, chapters, title, text, button, ok, skippable, extra, anchor, around, sides, align, status,
--- statusColor
+-- chapterTitle, chapterIndex, chapters, title, text, button, ok, skippable, extra, anchor, around, avoid, sides, align,
+-- status, statusColor
 function FM.TourStepView(step, w, anchored)
     w = w or {}
     local title, text, button = step.title, step.text, step.button
@@ -366,7 +389,7 @@ function FM.TourStepView(step, w, anchored)
     elseif anchored and step.anchor then
         view.anchor = step.anchor
     end
-    if view.anchor then view.around = step.around end
+    if view.anchor then view.around, view.avoid = step.around, step.avoid end
     if type(step.status) == "function" then view.status, view.statusColor = step.status(w) end
     return view
 end
@@ -388,19 +411,33 @@ local function Unmet(step, w)
     return nil
 end
 
--- Whether a step needs a window (a tab need counts as the marketplace)
-local function NeedsWindow(step, window)
+-- The first tab of a step's needs that the strip shows only while the Auction House is open (w.ahTabs), nil when it
+-- needs none (FRV-464)
+local function AhTab(step, w)
+    if type(w) ~= "table" or type(w.ahTabs) ~= "table" then return nil end
+    for _, need in ipairs(step.needs or {}) do
+        local tab = need:match("^tab:(.+)$")
+        if tab and w.ahTabs[tab] then return tab end
+    end
+    return nil
+end
+
+-- Whether a step needs a window (a tab need counts as the marketplace, a tab of the Auction House group as the
+-- Auction House too)
+local function NeedsWindow(step, window, w)
     for _, need in ipairs(step.needs or {}) do
         if need == window or (window == "table" and need:find("^tab:")) then return true end
     end
-    return false
+    return window == "ah" and AhTab(step, w) ~= nil
 end
 
 -- What to show now, or nil. Nothing in combat or while buying (and nothing advances), nothing while the tour is not
 -- active. Else from tour.step on: a step whose advance predicate already holds is passed (seen), one whose unless
 -- predicate holds too (seen "skipped"); a step whose needs are not met shows nothing and says what the tour waits for
--- (waitsFor "ah", "table" or "snipe"), is passed when it needs the Auction House and a scan is saved or needs a tab the
--- strip does not show (w.tabs), selects its tab (selectTab) or waits for the computing to end (idle); a step with OK
+-- (waitsFor "ah", "table" or "snipe"; "ah" with tab for a tab of the Auction House group while it is closed, whatever
+-- else the step needs, FRV-464), is passed when it needs the Auction House and a scan is saved or needs a tab the strip
+-- does not show (w.tabs: hidden in Settings > Tabs), selects its tab (selectTab) or waits for the computing to end
+-- (idle); a step with OK
 -- that was acknowledged waits silently (acked); a step with neither its anchor nor its fallback on screen floats
 -- (missing = "float") or is passed (seen "skipped"); else its view (FM.TourStepView). Passing the last step ends the
 -- tour (state "done")
@@ -431,7 +468,11 @@ function FM.TourView(tour, w)
             local need = Unmet(step, w)
             local tab = need and need:match("^tab:(.+)$")
             local anchor = FM.TourAnchorOn(step, w)
-            if (need == "ah" and w.snapshot == true) or (tab and type(w.tabs) == "table" and not w.tabs[tab]) then
+            local ahTab = w.ah ~= true and AhTab(step, w) or nil
+            if ahTab then
+                -- Sell or Auctions: the strip shows it only at the Auction House, never passed for a saved scan
+                return { step = step.id, waitsFor = "ah", tab = ahTab }
+            elseif (need == "ah" and w.snapshot == true) or (tab and type(w.tabs) == "table" and not w.tabs[tab]) then
                 -- the Auction House chapter has done its job; a tab hidden in Settings > Tabs is never selected
                 tour.seen[step.id] = "skipped"
                 pass = true
@@ -472,7 +513,7 @@ function FM.TourNext(tour, w)
     tour.seen[step.id] = skipped and "skipped" or true
     local window = skipped and WINDOWS[step.advance] and step.advance or nil
     index = index + 1
-    while window and steps[index] and NeedsWindow(steps[index], window) do
+    while window and steps[index] and NeedsWindow(steps[index], window, w) do
         tour.seen[steps[index].id] = "skipped"
         index = index + 1
     end
@@ -598,19 +639,51 @@ local function Beside(target, around, side)
         top = target.top, bottom = target.bottom }
 end
 
--- Where the bubble sits next to its widget. target, screen and around (optional: a window the bubble keeps off,
--- Beside) are rectangles { left, right, top, bottom } (y up, as GetTop / GetBottom), size { w, h }. The first side of
--- sides where the bubble fits on the screen (moved along that edge where it would cross the screen's edge); none
--- fits: the first side, pushed back inside the screen. Returns the side, the bubble's rectangle and the arrow's place
--- on its edge (ArrowAt)
-function FM.TourPlace(target, size, screen, sides, align, around)
+-- Whether two rectangles overlap (touching edges do not)
+local function Overlap(a, b)
+    return a.left < b.right and a.right > b.left and a.bottom < b.top and a.top > b.bottom
+end
+
+-- Where the bubble sits next to its widget. target, screen, around (optional: a window the bubble keeps off, Beside)
+-- and avoid (optional: another window it keeps off while that is shown, FRV-465) are rectangles { left, right, top,
+-- bottom } (y up, as GetTop / GetBottom), size { w, h }. The first side of sides where the bubble fits on the screen
+-- (moved along that edge where it would cross the screen's edge) and misses avoid; else, with avoid, the first side
+-- right next to the widget, over around, that misses it, in the step's align, else in another (the sniper at the
+-- Auction House's right edge on a small screen: under the button, over the AH's list); else the first side that fits;
+-- none fits: the first side, pushed back inside the screen. Returns the side, the bubble's rectangle and the arrow's
+-- place on its edge (ArrowAt)
+function FM.TourPlace(target, size, screen, sides, align, around, avoid)
     if type(sides) ~= "table" or not sides[1] then sides = { "bottom", "top", "right", "left" } end
+    if type(avoid) ~= "table" then avoid = nil end
     local w, h = size.w, size.h
-    for _, side in ipairs(sides) do
+    -- the bubble on a side of edge in an alignment, when it fits on the screen (and misses avoid, unless free)
+    local function Fit(edge, side, alignment, free)
         local vertical = side == "top" or side == "bottom"
+        local rect = Slide(SideRect(edge, w, h, side, alignment), screen, vertical, not vertical)
+        if Inside(rect, screen) and (free or not avoid or not Overlap(rect, avoid)) then return rect end
+        return nil
+    end
+    for _, side in ipairs(sides) do
         local edge = Beside(target, around, side)
-        local rect = Slide(SideRect(edge, w, h, side, align), screen, vertical, not vertical)
-        if Inside(rect, screen) then return side, rect, ArrowAt(edge, rect, side) end
+        local rect = Fit(edge, side, align, false)
+        if rect then return side, rect, ArrowAt(edge, rect, side) end
+    end
+    if avoid then
+        local aligns = { align or "center" }
+        for _, other in ipairs({ "start", "center", "end" }) do
+            if other ~= aligns[1] then aligns[#aligns + 1] = other end
+        end
+        for _, side in ipairs(sides) do
+            for _, alignment in ipairs(aligns) do
+                local rect = Fit(target, side, alignment, false)
+                if rect then return side, rect, ArrowAt(target, rect, side) end
+            end
+        end
+        for _, side in ipairs(sides) do
+            local edge = Beside(target, around, side)
+            local rect = Fit(edge, side, align, true)
+            if rect then return side, rect, ArrowAt(edge, rect, side) end
+        end
     end
     local side = sides[1]
     local edge = Beside(target, around, side)
