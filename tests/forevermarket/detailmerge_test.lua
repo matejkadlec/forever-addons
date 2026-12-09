@@ -5,11 +5,11 @@ local H = require("harness")
 
 local SCAN_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua" }
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua",
-    "scan/Worth.lua", "trade/Performance.lua", "trade/PriceHistory.lua" }
+    "scan/Worth.lua", "trade/Performance.lua", "trade/PriceHistory.lua", "scan/Diff.lua", "trade/Cost.lua" }
 
 local NAMES = { min = 2, qty = 3, n = 4, q5 = 5, q20 = 6, median = 7, own = 8, gap = 9, sold = 10, soldN = 11,
     soldVal = 12, amb = 13, rep = 14, new = 15, newMin = 16, ladder = 17, sales = 18, newLadder = 19, ownMin = 20,
-    minOther = 21, soldLow = 22, scans = 23 }
+    minOther = 21, soldLow = 22, scans = 23, buyScans = 24 }
 
 local function Load(files)
     local FM, env = H.LoadAddon("addons/ForeverMarket", files or FILES)
@@ -60,6 +60,7 @@ H.test("detail merge: two full records of scans 15 minutes apart are one record"
     H.eq(FM.Dec(f[22]), 10, "units bought summed")
     H.eq(FM.Dec(f[23]), 2, "two scans")
     H.eq(FM.RecordScans(f), 2, "FM.RecordScans reads them")
+    H.eq(FM.Dec(f[24]), 2, "both with a buy")
 end)
 
 -- Rule: an unchanged record keeps its form when both are unchanged, and gives way to the full one otherwise
@@ -68,13 +69,17 @@ H.test("detail merge: unchanged records join the full record, two unchanged ones
     local full = Record(FM, 1000, { min = 100, qty = 40, gap = 15, sold = 2, soldLow = 2 })
     local same1 = "r" .. FM.Enc(1015) .. ",=,f"
     H.eq(FM.MergeDetail(full, same1, function() return "" end),
-        Record(FM, 1015, { min = 100, qty = 40, gap = 30, sold = 2, soldLow = 2, scans = 2 }),
+        Record(FM, 1015, { min = 100, qty = 40, gap = 30, sold = 2, soldLow = 2, scans = 2, buyScans = 1 }),
         "full then unchanged: the full record at the newer time")
     local same0 = "r" .. FM.Enc(985) .. ",=,f"
     local full2 = Record(FM, 1000, { min = 101, qty = 39, gap = 15, sold = 1, soldLow = 1 })
     H.eq(FM.MergeDetail(same0, full2, function() return Record(FM, 970, { min = 100, qty = 40, gap = 15 }) end),
-        Record(FM, 1000, { min = 101, qty = 39, gap = 30, sold = 1, soldLow = 1, scans = 2 }),
+        Record(FM, 1000, { min = 101, qty = 39, gap = 30, sold = 1, soldLow = 1, scans = 2, buyScans = 1 }),
         "unchanged then full: the full record")
+    H.eq(FM.MergeDetail(same0, full2, function() return "" end), nil,
+        "unchanged with no full record before it: apart (nothing tells what it saw)")
+    H.eq(FM.MergeDetail(same0, Record(FM, 1000, { qty = 0, gap = 15, sold = 3, soldLow = 3 }), function() return "" end),
+        nil, "also when the newer one lists none")
     H.eq(FM.MergeDetail(same0, "r" .. FM.Enc(1000) .. ",=,f", function() return "" end),
         "r" .. FM.Enc(1000) .. ",=,u,2", "two unchanged: one unchanged record of two scans")
     H.eq(FM.MergeDetail("r" .. FM.Enc(1000) .. ",=,u,2", "r" .. FM.Enc(1015) .. ",=,f", function() return "" end),
@@ -97,6 +102,59 @@ H.test("detail merge: records stay apart past the limits", function()
     H.eq(FM.MergeDetail("b" .. FM.Enc(1000) .. ",100,40", Full(1015, 15), none), nil, "a browse record")
     FM.LIMITS.detailMergeMinutes = 0
     H.eq(FM.MergeDetail(Full(1000, 15), Full(1015, 15), none), nil, "a limit of 0 merges nothing")
+end)
+
+-- Rule: records stay apart when others' cheapest price drops under 75% of the scan before (the drop "Cheapest now"
+-- waits to see confirmed, trade/Cost.lua), or appears or vanishes; others' cheapest is field 21, else the cheapest
+H.test("detail merge: a price drop of others keeps the records apart", function()
+    local FM = Load()
+    local none = function() return "" end
+    local function Rec(t, fields)
+        fields.gap, fields.qty = 15, fields.qty or 40
+        return Record(FM, t, fields)
+    end
+    H.eq(FM.MergeDetail(Rec(1000, { min = 100 }), Rec(1015, { min = 74 }), none), nil, "74 after 100: apart")
+    H.eq(FM.MergeDetail(Rec(1000, { min = 100 }), Rec(1015, { min = 75 }), none) ~= nil, true, "75 after 100: merged")
+    H.eq(FM.MergeDetail(Rec(1000, { min = 100 }), Rec(1015, { min = 300 }), none) ~= nil, true, "a rise: merged")
+    H.eq(FM.MergeDetail(Rec(1000, { min = 50, minOther = 100 }), Rec(1015, { min = 50, minOther = 80 }), none) ~= nil,
+        true, "your cheaper auction aside: others' 80 after 100 merged")
+    H.eq(FM.MergeDetail(Rec(1000, { min = 100, minOther = 120 }), Rec(1015, { min = 100, minOther = 70 }), none), nil,
+        "others' 70 after 120: apart")
+    H.eq(FM.MergeDetail(Rec(1000, { qty = 0 }), Rec(1015, { min = 100 }), none), nil, "listed again: apart")
+    H.eq(FM.MergeDetail(Rec(1000, { min = 100 }), Rec(1015, { qty = 0 }), none), nil, "gone: apart")
+    H.eq(FM.MergeDetail(Rec(1000, { qty = 0 }), Rec(1015, { qty = 0 }), none) ~= nil, true, "none in both: merged")
+    -- an unchanged older record has the state of the full record before it
+    local same = "r" .. FM.Enc(1000) .. ",=,f"
+    H.eq(FM.MergeDetail(same, Rec(1015, { min = 70 }), function() return Rec(985, { min = 100 }) end), nil,
+        "70 after an unchanged 100: apart")
+    H.eq(FM.MergeDetail(same, Rec(1015, { min = 90 }), function() return Rec(985, { min = 100 }) end) ~= nil, true,
+        "90 after an unchanged 100: merged")
+end)
+
+-- Rule: "Cheapest now" leaves a price far under the scan before out until a later scan shows it too, also when the
+-- later scans' records merge: the scan before is the merged record's older scan
+H.test("detail merge: Cheapest now confirms a drop as with the records apart", function()
+    local FM = Load()
+    local t0 = 500000
+    local function Scan(t, min)
+        FM.AppendDetail("2589", Record(FM, t, { min = min, qty = 40, gap = 15 }), t)
+    end
+    -- a search at minutes t with others' auctions at 50 and 100 (FM.FreshUnitPrice reads the newer search)
+    local function SearchAt(t)
+        FM.Item("2589").a = FM.Enc(t) .. "|1|x:" .. FM.Enc(10) .. ":" .. FM.Enc(500) .. ":x:o,x:" .. FM.Enc(10) .. ":"
+            .. FM.Enc(1000) .. ":x:o"
+        return FM.FreshUnitPrice("2589")
+    end
+    Scan(t0, 100)
+    Scan(t0 + 15, 50)
+    H.eq(#FM.DetailRecords(FM.Item("2589")), 2, "the drop stays its own record")
+    H.eq(SearchAt(t0 + 18), 100, "one scan at 50: not yet")
+    Scan(t0 + 30, 50)
+    H.eq(#FM.DetailRecords(FM.Item("2589")), 2, "the next scan joins the drop's record")
+    H.eq(SearchAt(t0 + 33), 50, "two scans at 50: confirmed")
+    Scan(t0 + 45, 50)
+    H.eq(SearchAt(t0 + 48), 50, "three: still")
+    H.eq(SearchAt(t0 + 52), 50, "a search after the merged record")
 end)
 
 -- Rule: a relist burst is capped scan by scan when records merge (FM.Buyers would have capped each record apart), and a
@@ -219,6 +277,7 @@ local function Evening(mergeMinutes, every, count)
     local last = Market(scanner, scanEnv, 300 * 1440 + 17 * 60, every, count)
     local FM, env = Load()
     FM.R().items = scanner.R().items
+    FM.R().scans = scanner.R().scans
     env.clock = FM.EPOCH + last * 60
     return FM, env, last
 end
@@ -278,6 +337,7 @@ H.test("detail merge: 10 hours of 15-minute scans read the same as the records a
         local ba = merged.Buyers(merged.DetailRecords(merged.R().items[key]), nowMinutes)
         local bb = apart.Buyers(apart.DetailRecords(apart.R().items[key]), nowMinutes)
         H.eq(ba.auctions, bb.auctions, key .. ": the auctions buyers took")
+        H.eq(ba.intervals, bb.intervals, key .. ": the scans with a buy (Picks' trust)")
         if bb.perDay then
             -- whole units: the relist cap's units are rounded once per merged record
             H.eq(math.abs(ba.perDay - bb.perDay) * 10 * 60 / 1440 <= 1, true,
@@ -289,6 +349,22 @@ H.test("detail merge: 10 hours of 15-minute scans read the same as the records a
         local _, _, nb = apart.PriceRange3d(key, nowT)
         H.eq(na, nb, key .. ": the 3 days' scans with a price")
         Near(merged.FairPrice(key, nowT, true), apart.FairPrice(key, nowT, true), 0.05, key .. ": fair price")
+        -- the price history's day: the scans with the item and those that carried the price before
+        local pa, pb = merged.PriceSeries(key, "day").periods, apart.PriceSeries(key, "day").periods
+        H.eq(#pa, #pb, key .. ": price history days")
+        for i, p in ipairs(pb) do
+            H.eq(pa[i].n, p.n, key .. ": scans with it on day " .. i)
+            H.eq(pa[i].car, p.car, key .. ": scans without it on day " .. i)
+            Near(pa[i].value, p.value, 0.05, key .. ": the day's average price")
+        end
+        -- the view of each scan as "Past 3 days" rebuilds it: every scan finds the item
+        local idx = merged.RecordIndex()
+        for _, line in ipairs(merged.R().scans) do
+            local stamp = line:match("^(r[^,]*)")
+            local va = merged.RecordView(stamp, idx).Get(key)
+            local vb = apart.RecordView(stamp, apart.RecordIndex()).Get(key)
+            H.eq(va ~= nil, vb ~= nil, key .. ": a view of scan " .. stamp)
+        end
     end
     -- the relist burst was capped: the buyers of the records apart are under their raw units
     local raw = 0
@@ -301,10 +377,24 @@ H.test("detail merge: 10 hours of 15-minute scans read the same as the records a
     H.eq(sa.records, sb.records, "flip signals: the scans their records hold")
     H.eq(sb.records >= 24, true, "flip signals: enough scans for a usual price")
     Near(sa.u72, sb.u72, 0.05, "flip signals: the 72h usual price")
+    Near(sa.swing, sb.swing, 0.25, "flip signals: the swing")
+end)
+
+-- Rule: the swing of the flip rule is known after as many scans as with the records apart (6 hours of 15-minute scans:
+-- 25 scans in 7 records)
+H.test("detail merge: the flip rule's swing after 6 hours of 15-minute scans", function()
+    local merged, _, now = Evening(nil, 15, 25)
+    local apart = Evening(0, 15, 25)
+    local nowT = merged.EPOCH + now * 60
+    local sa, sb = merged.FlipSignals("2589", nowT), apart.FlipSignals("2589", nowT)
+    H.eq(sb.swing ~= nil and sb.u72 ~= nil, true, "apart: a swing and a usual price")
+    H.eq(sa.swing ~= nil and sa.u72 ~= nil, true, "merged: a swing and a usual price")
+    Near(sa.swing, sb.swing, 0.25, "the swing")
 end)
 
 -- Rule: over 4 days of 15-minute scans the usual price (the median of each day's scan minimums, the folded days from
--- their rollups) and the 3 days' sales read the same as from the records apart
+-- their rollups), the 3 days' sales and the flip rule's usual prices, units listed and swing read the same as from the
+-- records apart
 H.test("detail merge: 4 days of 15-minute scans give the same usual price and 3 days' sales", function()
     local merged, _, now = Evening(nil, 15, 4 * 96)
     local apart = Evening(0, 15, 4 * 96)
@@ -316,6 +406,11 @@ H.test("detail merge: 4 days of 15-minute scans give the same usual price and 3 
         Near(ra, rb, 0.03, key .. ": usual price of the last 2 days")
         Near(merged.SoldPer12h(key, now, 72 * 60), apart.SoldPer12h(key, now, 72 * 60), 0.03, key .. ": sold per 12h, 3 days")
         H.eq(merged.R().items[key].r ~= nil and apart.R().items[key].r ~= nil, true, key .. ": folded days in both")
+        local sa, sb = merged.FlipSignals(key, nowT), apart.FlipSignals(key, nowT)
+        Near(sa.u72, sb.u72, 0.03, key .. ": the flip rule's 72h usual price")
+        Near(sa.u8d, sb.u8d, 0.03, key .. ": its 8 days' usual price")
+        Near(sa.listed72, sb.listed72, 0.1, key .. ": the units listed")
+        Near(sa.swing, sb.swing, 0.1, key .. ": the swing")
     end
 end)
 

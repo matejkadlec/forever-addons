@@ -62,7 +62,7 @@ local DEPOSIT_LEAST = 1 -- 1c: the least a commodity post pays since
 local FLOOR_UNTIL = 1794978660
 local FACTS_WAIT = 10 -- seconds a post's deposit waits for its item's data before it counts as unknown
 local FACTS_SETTLE = 0.5 -- item data arrives in bursts: one refresh after this long without more
-local OUTLIER_DROP = 0.75 -- a cheapest price under 75% of the scan before counts only once a later scan shows it too
+local OUTLIER_DROP = FM.OUTLIER_DROP -- 75% (core/Store.lua: the merge of records keeps such a drop apart, FRV-436)
 local CONFIRM_GAP = 5 * 60 -- a confirming scan is at least 5 min older than the one it confirms
 local CONFIRM_AGE = 2 * 86400 -- scans older than 2 days confirm nothing (prices move)
 
@@ -899,7 +899,11 @@ local function PreviousMin(key, before, records)
         if f and f[1] and f[1]:sub(1, 1) == "r" then
             local t = FM.Unstamp(f[1]:sub(2))
             local m = FM.Dec(f[21]) or FM.Dec(f[2]) -- others' cheapest when the record has it
-            if t and m and t <= before and (not bestT or t > bestT) then bestT, bestMin = t, m end
+            -- a merged record (FRV-436) whose older scans lie before t: its state stands for them (each of its scans
+            -- was at least OUTLIER_DROP of the one before, or they would not have merged)
+            local at = t
+            if t and t > before and FM.RecordScans(f) > 1 and t - (FM.Dec(f[9]) or 0) * 60 < before then at = before end
+            if at and m and at <= before and (not bestT or at > bestT) then bestT, bestMin = at, m end
         end
     end
     for record in (type(item.s) == "string" and item.s or ""):gmatch("[^;]+") do

@@ -354,9 +354,11 @@ def find_paths(args):
 
 # --------------------------------------------------------------------------- market data
 
-# scans (field 23, 1.136, FRV-436): the scans a merged record holds, empty (1) for a record of one scan
+# scans (field 23, 1.136, FRV-436): the scans a merged record holds, empty (1) for a record of one scan; buys (field 24):
+# those of them with a buy, which Picks' trust counts (FM.Buyers: intervals)
 DEEP_FIELDS = ['t', 'min', 'qty', 'n', 'q5', 'q20', 'median', 'own', 'gap', 'sold', 'soldN', 'soldVal',
-               'amb', 'rep', 'new', 'newMin', 'ladder', 'sales', 'newLadder', 'ownMin', 'minOther', 'soldLow', 'scans']
+               'amb', 'rep', 'new', 'newMin', 'ladder', 'sales', 'newLadder', 'ownMin', 'minOther', 'soldLow', 'scans',
+               'buys']
 CARRIED = ['min', 'qty', 'n', 'q5', 'q20', 'median', 'own', 'ladder', 'ownMin', 'minOther']
 
 
@@ -469,7 +471,7 @@ class Market:
                 rec = {k: (last_full or {}).get(k) for k in CARRIED}
                 rec.update({'kind': 'r', 't': t, 'gap': b36(f[2]) if len(f) > 2 else None, 'unchanged': True,
                             'scans': (b36(f[3]) if len(f) > 3 else None) or 1})
-                for k in ('sold', 'soldN', 'soldVal', 'amb', 'rep', 'new', 'soldLow'):
+                for k in ('sold', 'soldN', 'soldVal', 'amb', 'rep', 'new', 'soldLow', 'buys'):
                     rec[k] = 0
                 out.append(rec)
                 continue
@@ -1653,12 +1655,17 @@ class FlipSeries:
         out['fresh'] = bool(U) and st['_max24'] is not None and st['_max24'] > c['DIP'] * U
         return out
 
+    def _weighted(self, values, a, b):
+        """values[a:b] that are set, each as often as the scans its record holds (FRV-436: a merged record's state
+        stands for each of its scans, as FM.FlipSignals counts them)"""
+        return [v for v, s in zip(values[a:b], self.S[a:b]) if v for _ in range(s)]
+
     def _signals_of(self, i):
         a72, a24 = self.lo(i, 72), self.lo(i, 24)
-        rp72 = [p for p in self.RP[a72:i + 1] if p]
+        rp72 = self._weighted(self.RP, a72, i + 1)
         st = {'commodity': self.commodity, 'records': sum(self.S[a72:i + 1])}  # FM.FlipSignals counts scans
         st['u72'] = _median(rp72) if st['records'] >= FLIP['MIN_RECORDS'] and len(rp72) >= 4 else None
-        qs = [q for q in self.Q[a72:i + 1] if q > 0]
+        qs = [q for q in self._weighted(self.Q, a72, i + 1) if q > 0]
         st['listed72'] = _median(qs)
         st['swing'] = None
         if len(rp72) >= 8:
@@ -1673,9 +1680,9 @@ class FlipSeries:
                 continue
             d = _day_index(self.T[j])
             if d == today:
-                todays.append(p)
+                todays.extend([p] * self.S[j])
             elif today - 8 <= d < today:
-                days.setdefault(d, []).append(p)
+                days.setdefault(d, []).extend([p] * self.S[j])
         vals = []
         for d in range(today - 8, today):
             v = statistics.median(days[d]) if d in days else self.rolls.get(d)
@@ -1686,8 +1693,8 @@ class FlipSeries:
         st['_U'] = st['u72'] and (min(st['u72'], st['u8d']) if st['u8d'] is not None else st['u72'])
         rp24 = [p for p in self.RP[a24:i + 1] if p]
         st['_max24'] = max(rp24, default=None)
-        # the slide guard of a dear item's Dip (FRV-310): the day before this record, which is the dip itself
-        st['med24'] = _median([p for p in self.RP[a24:i] if p])
+        # the slide guard of a dear item's Dip (FRV-310): the day before this record's newest scan, the dip itself
+        st['med24'] = _median(self._weighted(self.RP, a24, i) + ([self.RP[i]] * (self.S[i] - 1) if self.RP[i] else []))
         bought = cover = 0.0
         for j in range(a72, i + 1):
             g = self.GAP[j]
@@ -2601,12 +2608,20 @@ def picks_buyers(m, key, now):
                     units = min(units, 0.15 * prev_qty)
                 if units > 0:
                     bought += units
-                    intervals += 1
+                    intervals += buy_scans(rec)
                     auctions += rec.get('soldN') or 0
         prev_qty = rec.get('qty') or 0
     if cover < MIN_COVER_H * 60:
         return None, False
     return bought / cover * 1440, intervals >= 3 and auctions >= 5
+
+
+def buy_scans(rec):
+    """the scans with a buy a record with buyers stands for (FM.Buyers: intervals): a merged record's field 24
+    (FRV-436), else 1"""
+    if (rec.get('scans') or 1) > 1:
+        return rec.get('buys') or 1
+    return 1
 
 
 def picks_circulation(m, key, now):
@@ -3163,7 +3178,7 @@ class MarketAt:
                             units = min(units, 0.15 * prev_qty)
                         if units > 0:
                             bought += units
-                            intervals += 1
+                            intervals += buy_scans(x)
                             auctions += x.get('soldN') or 0
             prev_qty = x.get('qty') or 0
         if cover < MIN_COVER_H * 60:

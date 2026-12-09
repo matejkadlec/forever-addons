@@ -143,7 +143,8 @@ local function Collect(r, item, key)
             local st = "?"
             if p then st = true elseif listed == false then st = false end
             state[f[1]] = st
-            recs[#recs + 1] = { t = t, p = p, st = st, qty = Dec(f[3]) or 0, stamp = f[1] }
+            recs[#recs + 1] = { t = t, p = p, st = st, qty = Dec(f[3]) or 0, stamp = f[1], scans = FM.RecordScans(f),
+                gap = Dec(f[9]) or 0 }
             -- a deep or feed record knows the units gone since the scan before (an unchanged one: none), when there was
             -- a scan before (its gap, field 9)
             if string_sub(f[1], 1, 1) == "r" then
@@ -166,6 +167,13 @@ local function Collect(r, item, key)
     for _, s in ipairs(scans) do
         while k < #recs and recs[k + 1].t <= s.t do k = k + 1 end
         if not s.feed then gameT = s.t end
+        -- an own deep scan a merged record holds (FRV-436: the scans after the one before it, up to it) saw its state
+        local merged = recs[k + 1]
+        if not s.feed and state[s.stamp] == nil and string_sub(s.stamp, 1, 1) == "r" and merged and merged.scans > 1
+            and merged.t - merged.gap * 60 < s.t then
+            state[s.stamp] = merged.st
+            seen[#seen + 1] = { t = s.t, p = merged.p, qty = merged.qty }
+        end
         if s.feed and state[s.stamp] == nil then
             local before = recs[k]
             if before and (not feed[before.stamp] or (gameT and gameT > before.t)) then

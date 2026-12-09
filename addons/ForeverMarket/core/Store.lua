@@ -409,9 +409,10 @@ function FM.PruneDetail(item, nowMinutes, key)
 end
 
 -- An unchanged deep record "r<t>,=,<gap>[,<scans>]" copies the market state of the previous full deep record; scans
--- (field 23 of a full record) = the scans a merged record holds (FRV-436, below), empty for one
+-- (field 23 of a full record) = the scans a merged record holds (FRV-436, below), empty for one; an unchanged record
+-- saw no buy (field 24 of a merged full record: its scans with a buy)
 local CARRIED = { 2, 3, 4, 5, 6, 7, 8, 17, 20, 21 }
-local DEEP_FIELDS = 23
+local DEEP_FIELDS = 24
 function FM.ExpandUnchanged(f, previous)
     local out = { f[1] }
     if previous then
@@ -458,9 +459,11 @@ end
 -- of an item's records then differed from the one before (new listings, sales, reposts: the market itself, no one
 -- field), about 0.35 MB of saved file per scan. So the record of a scan that came at most LIMITS.detailMergeMinutes
 -- after the one before takes the place of the item's newest record while the two cover at most twice that together:
--- the market state of the newer one, the sums of what both measured, the scans both hold (field 23). An item keeps at
--- most two records an hour however often the AH is scanned, every sale is still counted, and scans further apart than
--- the limit write records as before
+-- the market state of the newer one, the sums of what both measured, the scans both hold (field 23) and those of them
+-- with a buy (field 24). An item keeps at most two records an hour however often the AH is scanned, every sale is
+-- still counted, and scans further apart than the limit write records as before. A price drop the outlier check of
+-- "Cheapest now" waits to see confirmed keeps the records apart (below), so the record of the scan before still tells it
+FM.OUTLIER_DROP = 0.75 -- a cheapest price under 75% of the scan before counts only once a later scan shows it too
 local SUMMED = { 10, 11, 12, 13, 14, 15 } -- sold, sold auctions, sold value, sold or expired, reposted, new
 local SALES_MAX = 40   -- a record's sales list holds at most this many sales (FM.DiffFingerprints)
 local NEW_LEVELS = 6   -- and its new listings ladder this many price levels
@@ -522,25 +525,38 @@ function FM.BoughtUnits(f, prevQty)
     return units, oldStyle
 end
 
--- The units listed at the newest deep record of a ";" list of records (an unchanged one carries its full record's):
--- what FM.Buyers takes as the units listed before the record after them; nil without one
-local function ListedAtEnd(detail)
-    for _ = 1, 50 do
-        if not detail or detail == "" then return nil end
+-- Others' cheapest price of a full deep record (field 21, else the cheapest of all, field 2), as trade/Cost.lua's
+-- PreviousMin reads it; nil: none listed
+local function Cheapest(f)
+    return Dec(f[21]) or Dec(f[2])
+end
+
+-- The newest full deep record of a ";" list of records (an unchanged one carries its state): its units listed, what
+-- FM.Buyers takes as the units listed before the record after them, and its cheapest price; found false without one
+local function NewestFull(detail)
+    while detail and detail ~= "" do
         local start = string.match(detail, ".*;()") or 1
         local record = string_sub(detail, start)
         if string_sub(record, 1, 1) == "r" then
-            local second, third = string.match(record, "^[^,]*,([^,]*),?([^,]*)")
-            if second ~= "=" then return Dec(third) or 0 end
+            local f = FM.Split(record, ",")
+            if f[2] ~= "=" then return Dec(f[3]) or 0, Cheapest(f), true end
         end
         detail = start > 1 and string_sub(detail, 1, start - 2) or ""
     end
-    return nil
+    return nil, nil, false
+end
+
+-- The scans of one part of a merge with a buy: a merged record's field 24, else 1 when its buyers took units
+local function BuyScans(f, units, scans)
+    if f[2] == "=" then return 0 end
+    if scans > 1 then return Dec(f[24]) or (units > 0 and 1 or 0) end
+    return units > 0 and 1 or 0
 end
 
 -- The newest record of an item (last) and the record of the scan after it as one record, or nil when they stay apart:
 -- both deep records with a gap, the newer one's at most the limit, both together at most twice it, the newer one
--- written by the scan right after the older one. before(): the item's records before last (the units listed then)
+-- written by the scan right after the older one, its cheapest price not under OUTLIER_DROP of the older one's (and a
+-- price of others in both or in neither). before(): the item's records before last (the state before it)
 local function MergeDetail(last, record, before)
     if string_sub(last, 1, 1) ~= "r" or string_sub(record, 1, 1) ~= "r" then return nil end
     local p, n = FM.Split(last, ","), FM.Split(record, ",")
@@ -554,11 +570,26 @@ local function MergeDetail(last, record, before)
     if not (tP and tN and tN > tP and math.abs(tN - tP - gapN) <= 1) then return nil end
     local gap, scans = Enc(gapP + gapN), Enc(scansP + scansN)
     if p[2] == "=" and n[2] == "=" then return n[1] .. ",=," .. gap .. "," .. scans end
+    -- the state before the older part (an unchanged older part carries it; nothing tells it without a full record)
+    local listedBefore, cheapestBefore, found
+    if p[2] == "=" or scansP == 1 then listedBefore, cheapestBefore, found = NewestFull(before and before() or "") end
+    if p[2] == "=" and not found then return nil end
+    local listedP, cheapestP
+    if p[2] == "=" then
+        listedP, cheapestP = listedBefore, cheapestBefore
+    else
+        listedP, cheapestP = Dec(p[3]) or 0, Cheapest(p)
+    end
+    -- a price drop "Cheapest now" waits to see confirmed (trade/Cost.lua, Confirmed) needs the scan before as a record
+    local cheapestN = n[2] == "=" and cheapestP or Cheapest(n)
+    if (cheapestP == nil) ~= (cheapestN == nil) then return nil end
+    if cheapestN and cheapestN < FM.OUTLIER_DROP * cheapestP then return nil end
     -- the units buyers took in each part, the relist cap applied scan by scan as FM.Buyers would have: the older
-    -- part against the units listed before it, the newer against the older part's (its scan right before)
-    local listedBefore = (p[2] == "=" or scansP == 1) and before and ListedAtEnd(before()) or nil
-    local listedP = p[2] == "=" and listedBefore or (Dec(p[3]) or 0)
-    local bought = FM.BoughtUnits(p, listedBefore) + FM.BoughtUnits(n, listedP)
+    -- part against the units listed before it, the newer against the older part's (its scan right before); and the
+    -- scans with a buy, which Picks' trust counts (FM.Buyers: intervals)
+    local unitsP, unitsN = FM.BoughtUnits(p, listedBefore), FM.BoughtUnits(n, listedP)
+    local bought = unitsP + unitsN
+    local buys = BuyScans(p, unitsP, scansP) + BuyScans(n, unitsN, scansN)
     local f
     if n[2] == "=" then
         -- the market as the newest record left it: its state and what it measured, at the newer scan's time
@@ -576,7 +607,7 @@ local function MergeDetail(last, record, before)
         f[19] = JoinLadders(p[19], n[19])
     end
     f[22] = Enc(bought) -- always written (empty: a record from before 1.4), whole units
-    f[9], f[23] = gap, scans
+    f[9], f[23], f[24] = gap, scans, buys > 0 and Enc(buys) or ""
     for i = 2, DEEP_FIELDS do
         if f[i] == nil then f[i] = "" end
     end

@@ -4492,21 +4492,27 @@ Picks skip).
 * `items[key].d` deep `r` / browse `b` records, `;` separated. Deep fields:
   `r<t>, min, qty, auctions, qty≤min+5%, qty≤min+20%, median, yours, gapMin, sold, soldAuctions, soldValue,
   ambiguous, reposted, new, newMin, ladder(full depth), sales(full depth), newLadder(full depth), yourMin, othersMin,
-  soldLow, scans`. soldLow (since 1.4) = sold units priced at or below the cheapest previous auction that is still
+  soldLow, scans, buyScans`. soldLow (since 1.4) = sold units priced at or below the cheapest previous auction that is still
   listed (buyers take the cheapest first, so the rest were most likely cancelled); empty in older records.
   `r<t>,=,<gap>[,<scans>]` = market unchanged since the previous full deep record.
-  scans (1.136, FRV-436) = the scans a merged record holds, empty (one) otherwise. The record of a scan that came at
+  scans (1.136, FRV-436) = the scans a merged record holds, empty (one) otherwise; buyScans = those of them in which
+  buyers took units, empty (none) when none did. The record of a scan that came at
   most `LIMITS.detailMergeMinutes` (30) after the one before joins the item's newest record (`FM.MergeDetail` from
-  `FM.AppendDetail`, core/Store.lua) when that record is of the scan right before and both together cover at most
-  twice the limit: the newer scan's time and market state, gap, sold, soldAuctions, soldValue, ambiguous, reposted,
+  `FM.AppendDetail`, core/Store.lua) when that record is of the scan right before, both together cover at most
+  twice the limit, and others' cheapest price (othersMin, else min) is in both or in neither and the newer one is not
+  under 75% of the older one (`FM.OUTLIER_DROP`: the drop "Cheapest now" waits to see confirmed keeps the scan before
+  as its own record): the newer scan's time and market state, gap, sold, soldAuctions, soldValue, ambiguous, reposted,
   new and scans summed, the cheaper newMin, both sales lists (at most 40 sales) and new listings ladders (the
   cheapest 6 price levels), soldLow the units buyers took in each scan with `FM.Buyers`' relist cap applied scan by
-  scan (`FM.BoughtUnits`, never capped again); two unchanged records stay one unchanged record. So an item keeps at
+  scan (`FM.BoughtUnits`, never capped again), buyScans the scans with such units; two unchanged records stay one
+  unchanged record, and an unchanged older record without a full record before it is not merged. So an item keeps at
   most two records an hour however often the AH is scanned (the maintainer's 15-minute scans: 77% of the records
   differed from the one before, about 0.35 MB of the saved file per scan, FRV-408), and scans further apart than the
-  limit write their records as before. Readers that count records count the scans they hold (`FM.RecordScans`:
-  `FM.FlipSignals`' records, `FM.FairPrice`'s snapshots, `FM.PriceRange3d`'s scans, a daily rollup's n, nMin, nOth
-  and their sums); `FM.Buyers`' intervals count a merged record once. Only the AddOn merges: the feed writes and
+  limit write their records as before. Readers count a merged record's state once per scan it holds (`FM.RecordScans`:
+  `FM.FlipSignals`' records and the prices of its medians and swing, `FM.FairPrice`'s snapshots, `FM.PriceRange3d`'s
+  scans, a daily rollup's n, nMin, nOth and their sums); `FM.Buyers`' intervals count its buyScans; a scan stamp it
+  holds reads its state (the price history's scans with the item, the "Past 3 days" rebuild's view of that scan,
+  "Cheapest now"'s scan before). Only the AddOn merges: the feed writes and
   imports hourly records, which are never within the limit. Records written before 1.136 are not rewritten
 * `items[key].r` daily rollups `D<day>,n,nMin,minMin,sumMin,sumQty,sold,soldVal,amb,gap[,nOth,minOth,sumOth]`
   (older than 72h, kept 60 days); nOth, minOth, sumOth (1.26) = others' cheapest per record (your auctions left out),

@@ -168,30 +168,49 @@ local function FromRecord(f)
     return { ladder = ladder, qty = qty, own = own, ownMin = Dec(f[20]), approx = approx }
 end
 
--- View of the scan with record stamp "r<minutes36>", from the items' stored records
+-- View of the scan with record stamp "r<minutes36>", from the items' stored records: an older scan a merged record
+-- holds (FRV-436) reads that record's state
 local function RecordView(stamp, recordsOf)
     local view = { t = FM.Unstamp(string_sub(stamp, 2)), estimated = true }
+    local minutes = Dec(string_sub(stamp, 2))
     function view.Get(key)
-        local f = recordsOf(key)[stamp]
+        local idx = recordsOf(key)
+        local f = idx[stamp]
+        if not f and minutes then
+            for _, span in ipairs(idx.merged) do
+                if span.from < minutes and minutes < span.to then
+                    f = span.f
+                    break
+                end
+            end
+        end
         return f and FromRecord(f) or nil
     end
     return view
 end
 
--- Stored deep records of an item indexed by stamp ("r..." -> expanded fields), cached per pass
+-- Stored deep records of an item indexed by stamp ("r..." -> expanded fields), and the spans of its merged records
+-- (merged: { from = the scan before its first, to = its newest, f }), cached per pass
 local function RecordIndex()
     local cache = {}
     return function(key)
         local idx = cache[key]
         if idx then return idx end
-        idx = {}
+        idx = { merged = {} }
         for _, f in ipairs(FM.DetailRecords(FM.R().items[key])) do
-            if string_byte(f[1], 1) == 114 then idx[f[1]] = f end -- "r"
+            if string_byte(f[1], 1) == 114 then -- "r"
+                idx[f[1]] = f
+                local to = Dec(string_sub(f[1], 2))
+                if to and FM.RecordScans(f) > 1 then
+                    idx.merged[#idx.merged + 1] = { from = to - (Dec(f[9]) or 0), to = to, f = f }
+                end
+            end
         end
         cache[key] = idx
         return idx
     end
 end
+FM.RecordView, FM.RecordIndex = RecordView, RecordIndex -- the view of an older scan, as "Past 3 days" builds it
 
 ---------------------------------------------------------------- prices
 
@@ -1040,8 +1059,8 @@ end
 -- Buyers of an item from its deep records of the last 72 hours (Picks' Demand, FRV-103; one copy for Picks and the
 -- flip rule): the units each record's buyers took (FM.BoughtUnits, core/Store.lua: soldLow, field 22, a relist burst
 -- capped; one copy for this and the merge of records, FRV-436) over the minutes of scan intervals up to 8h. records =
--- FM.DetailRecords. Returns { perDay (nil under 2h of such intervals), intervals (records with a buy: a merged record
--- is one), auctions (their auctions), oldStyle (a record without soldLow counted) }
+-- FM.DetailRecords. Returns { perDay (nil under 2h of such intervals), intervals (scans with a buy: a merged record's
+-- field 24), auctions (their auctions), oldStyle (a record without soldLow counted) }
 local BUYERS_WINDOW = 72 * 60
 function FM.Buyers(records, nowMinutes)
     local since = nowMinutes - BUYERS_WINDOW
@@ -1060,7 +1079,7 @@ function FM.Buyers(records, nowMinutes)
                     if old then oldStyle = true end
                     if units > 0 then
                         bought = bought + units
-                        out.intervals = out.intervals + 1
+                        out.intervals = out.intervals + (FM.RecordScans(f) > 1 and (Dec(f[24]) or 1) or 1)
                         out.auctions = out.auctions + (Dec(f[11]) or 0)
                     end
                 end
@@ -1201,26 +1220,30 @@ function FM.FlipSignals(key, now, p)
     for _, f in ipairs(records) do
         local minutes = string_byte(f[1], 1) == 114 and Dec(string_sub(f[1], 2)) or nil
         if minutes and minutes <= nowMinutes then
-            n = n + FM.RecordScans(f) -- a merged record counts each scan it holds (FRV-436)
+            -- a merged record counts each scan it holds, its state standing for each of them (FRV-436)
+            local scans = FM.RecordScans(f)
+            n = n + scans
             newest = nil
             local rp = FM.FlipRobust(f)
-            if minutes > nowMinutes - 72 * 60 then
-                local qty = Dec(f[3]) or 0
-                if qty > 0 then qty72[#qty72 + 1] = qty end
-                if rp then rp72[#rp72 + 1] = rp end
-            end
-            if rp then
-                if minutes > nowMinutes - 24 * 60 then
-                    rp24[#rp24 + 1] = rp
-                    newest = #rp24
+            for _ = 1, scans do
+                if minutes > nowMinutes - 72 * 60 then
+                    local qty = Dec(f[3]) or 0
+                    if qty > 0 then qty72[#qty72 + 1] = qty end
+                    if rp then rp72[#rp72 + 1] = rp end
                 end
-                local day = DayOf(FM.EPOCH + minutes * 60)
-                if day == today then
-                    todays[#todays + 1] = rp
-                elseif day >= today - USUAL_DAYS and day < today then
-                    local list = days[day] or {}
-                    days[day] = list
-                    list[#list + 1] = rp
+                if rp then
+                    if minutes > nowMinutes - 24 * 60 then
+                        rp24[#rp24 + 1] = rp
+                        newest = #rp24
+                    end
+                    local day = DayOf(FM.EPOCH + minutes * 60)
+                    if day == today then
+                        todays[#todays + 1] = rp
+                    elseif day >= today - USUAL_DAYS and day < today then
+                        local list = days[day] or {}
+                        days[day] = list
+                        list[#list + 1] = rp
+                    end
                 end
             end
         end
@@ -1260,7 +1283,7 @@ function FM.FlipSignals(key, now, p)
             if rp > FLIP.DIP * U then st.fresh = true break end
         end
     end
-    -- the day before the newest record: that one is the dip itself, not its own slide (as FRV-308 measured the guard)
+    -- the day before the newest scan: that one is the dip itself, not its own slide (as FRV-308 measured the guard)
     if newest then table.remove(rp24, newest) end
     st.med24 = FlipMedian(rp24)
     local b = FM.Buyers(records, nowMinutes)
