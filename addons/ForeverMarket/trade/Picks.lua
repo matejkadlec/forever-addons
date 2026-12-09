@@ -4770,6 +4770,17 @@ local function StartPass(ctx)
     return funds, gold
 end
 
+-- The share of the plan step a planning pass reports for the loader over the tables (FRV-479): pass (1 to 4, FRV-240)
+-- fills its own slice of the step with fill (its places filled, 0 to 1). The first pass 0 to 0.7, each later one half
+-- of what is left (0.7 to 0.85, 0.85 to 0.925, ...): a plan planned again goes on from where the pass before ended
+function FM.PlanPassShare(pass, fill)
+    pass = math_max(1, math_floor(tonumber(pass) or 1))
+    fill = math_max(0, math_min(1, tonumber(fill) or 0))
+    local from = pass == 1 and 0 or 1 - 0.3 * 0.5 ^ (pass - 2)
+    local to = 1 - 0.3 * 0.5 ^ (pass - 1)
+    return from + (to - from) * fill
+end
+
 -- ctx = { view, sources, now, nowMinutes, carry (FRV-104), set = FM.SetPickList() (FRV-188), and for a plan made again
 -- after an edit asOf, owned, funds, removed }. A plan that fills fewer places than Y with gold left is planned again
 -- (FRV-240): this function once more, a frame later, with ctx.again = { pass, places (the places it filled), keep (its
@@ -5463,8 +5474,9 @@ function FM.ComputePicks(out, ctx, done)
 
     local Finished
     local function Step()
-        -- how far the plan is, its places filled, for the loader over the tables (FRV-406, trade/Calc.lua)
-        if ctx.onStep then ctx.onStep(#chosen / math_max(1, tonumber(P.places) or 1)) end
+        -- how far the plan is, its places filled, for the loader over the tables (FRV-406, trade/Calc.lua): each planning
+        -- pass in its own slice of the plan step, so the plan planned again (FRV-240) does not move the bar back (FRV-479)
+        if ctx.onStep then ctx.onStep(FM.PlanPassShare(P.pass, #chosen / math_max(1, tonumber(P.places) or 1))) end
         -- a frozen pick whose place it is takes it (FRV-404), then a set pick whose place it is
         while frozenIn[frozenNext] and frozenIn[frozenNext].frozenPos <= #chosen + 1 do PlaceFrozen() end
         local c = setIn[setNext]

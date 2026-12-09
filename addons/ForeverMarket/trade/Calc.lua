@@ -1774,14 +1774,18 @@ end
 
 -- How far the pass that runs is (FRV-406: the loader over the tables, ui/table/Busy.lua): the steps of its Chain, the
 -- one it is in and the share of that one done (Sliced: its entries; the plan: its places, FM.ComputePicks's
--- ctx.onStep); since = GetTime() at its start, ended = GetTime() at the end of the pass before
-local pass = { since = 0, step = 0, steps = 1, part = 0, ended = nil }
+-- ctx.onStep, each planning pass in its own slice, FM.PlanPassShare); since = GetTime() at its start, ended = GetTime()
+-- at the end of the pass before, again = it follows that one in the same frame. Within one pass the share never goes
+-- back (FRV-479): a step's share is held at the highest it reached
+local pass = { since = 0, step = 0, steps = 1, part = 0, ended = nil, again = false }
 
 -- A pass starts. One that follows the pass before in the same frame (queued, or a plan made again right after) keeps
--- that one's start, so the loader stays up without a gap
+-- that one's start, so the loader stays up without a gap; its share starts from 0 again, and the loader says so
+-- ("Computing again...", FRV-479)
 local function PassStart()
     local now = GetTime and GetTime() or 0
-    if pass.ended ~= now then pass.since = now end
+    pass.again = pass.ended == now
+    if not pass.again then pass.since = now end
     pass.step, pass.steps, pass.part, pass.ended = 0, 1, 0, nil
 end
 
@@ -1790,17 +1794,18 @@ local function PassEnd()
     pass.ended = GetTime and GetTime() or 0
 end
 
--- The share of the step done, from the plan's places (FM.ComputePicks: ctx.onStep)
+-- The share of the step done, from the plan's places (FM.ComputePicks: ctx.onStep), held at the highest it reached: a
+-- plan whose places fall (a dynamic count, a pick dropped for another) does not move the bar back (FRV-479)
 local function PassPart(share)
-    if type(share) == "number" then pass.part = math_max(0, math_min(1, share)) end
+    if type(share) == "number" then pass.part = math_max(pass.part, math_min(1, share)) end
 end
 
--- FM.RunSliced inside the pass: how far it is goes into the step's share
+-- FM.RunSliced inside the pass: how far it is goes into the step's share (the Chain starts each step at 0); a second
+-- one in the same step (the vendor step's flip sizes) holds the share the first reached until it passes it (FRV-479)
 local function Sliced(list, perFrame, fn, onDone)
     local total = #list
-    pass.part = 0
     FM.RunSliced(list, perFrame, function(entry, i)
-        pass.part = i / total
+        pass.part = math_max(pass.part, i / total)
         return fn(entry, i)
     end, onDone)
 end
@@ -2658,11 +2663,13 @@ end
 FM.TradeBusy = function() return running end
 
 -- How far the pass that runs (or the plan made again after an edit) is, from 0 to 1, for the loader over the tables
--- (FRV-406, ui/table/Busy.lua): its steps done and the share of the step it is in; nil while none runs
+-- (FRV-406, ui/table/Busy.lua): its steps done and the share of the step it is in, never lower than before within one
+-- pass (FRV-479); nil while none runs. Second: whether this pass follows the one before in the same frame (queued, or a
+-- plan made again right after one): it started from 0 again ("Computing again...")
 function FM.TradeProgress()
     if not running then return nil end
     local share = (math_max(0, pass.step - 1) + pass.part) / math_max(1, pass.steps)
-    return math_max(0, math_min(1, share))
+    return math_max(0, math_min(1, share)), pass.again == true
 end
 
 -- When the pass that runs started (GetTime()); nil while none runs. A pass queued behind the one before keeps its start
