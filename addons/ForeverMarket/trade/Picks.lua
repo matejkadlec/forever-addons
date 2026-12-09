@@ -2843,8 +2843,11 @@ local function EvaluateFlip(c)
         { "l", "Expected profit", M(expected) },
         { "l", "Worst case", M(worst) .. GREY .. (dip and "  the price does not come back"
             or ("  what does not sell, later at 85%" .. (overOne and "; beyond one listing at half" or ""))) .. "|r" },
-        { "l", "Sells", dip and string_format("back within 8h %d%%, a day %d%%, 2 days %d%%; %s of others under it (about %dh of buyers)",
-            Pct(f.p8), Pct(f.p24), Pct(f.p48), Count(f.depth or 0), math_floor((f.depthHours or 0) + 0.5))
+        -- a Dip's chances to be back come from the backtest on the author's realm: an estimate for yours (FRV-428)
+        { "l", "Sells", dip and (string_format("back within 8h about %d%%, a day %d%%, 2 days %d%%", Pct(f.p8), Pct(f.p24),
+            Pct(f.p48)) .. GREY .. " (measured on the author's realm)|r"
+            .. string_format("; %s of others under it (about %dh of buyers)", Count(f.depth or 0),
+            math_floor((f.depthHours or 0) + 0.5)))
             or (overOne and string_format("about %d%% of one listing (%s) in 8h", Pct(chance), Count(f.batch))
             or string_format("about %d%% of %s in 8h", Pct(chance), Count(items))) },
         { "h", "Market" },
