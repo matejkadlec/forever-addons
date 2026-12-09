@@ -1051,13 +1051,17 @@ local function Take(key, n, part, trial, depth)
 end
 
 -- Craft one by one until the margin, the gold or the batch run out; sellAt = the price the units list at (row.sell,
--- or a wait's target price); anyMargin: an amount you set (FRV-188), which your minimum profit no longer cuts
+-- or a wait's target price); anyMargin: an amount you set (FRV-188), which your minimum profit no longer cuts.
+-- A craft that makes more on average than for sure (a Legacy perk's extra results, FRV-412, FM.CraftYieldAverage):
+-- unitsCap is the plan's units, its crafts ceil(units / average), each run's profit at the average, and the units it
+-- makes stay a whole number (the units, or what fewer runs make on average, rounded down)
 local function PlanCraft(row, cap, unitsCap, sellAt, anyMargin)
-    local makes = row.craft.makes or 1
+    local makes = FM.CraftYield(row.craft)
+    local avg = FM.CraftYieldAverage(row.craft)
     local sellNet = (sellAt or row.sell) * (1 - AH_CUT)
     local trial = NewTrial()
     local plan = { runs = 0, value = 0, capital = 0, profit = 0, trial = trial }
-    local maxRuns = math_floor(unitsCap / makes)
+    local maxRuns = avg and FM.CraftRunsFor(row.craft, unitsCap) or math_floor(unitsCap / makes)
     while plan.runs < maxRuns do
         local run = NewTrial(trial)
         local value, capital, ok = 0, 0, true
@@ -1092,6 +1096,7 @@ local function PlanCraft(row, cap, unitsCap, sellAt, anyMargin)
         plan.profit = plan.profit + runProfit
     end
     plan.items = plan.runs * makes
+    if avg then plan.items = math_min(unitsCap, math_floor(plan.items + 1e-9)) end
     return plan
 end
 
@@ -1466,7 +1471,7 @@ local function CostUsual(row)
         if vendor and (not unit or vendor < unit) then unit = vendor end
         total = total + part.n * (unit or part.unit or 0)
     end
-    return total / (row.craft and row.craft.makes or 1)
+    return total / FM.CraftYield(row.craft) -- per unit, at the average yield (FRV-412)
 end
 
 -- Whether waiting for the price beats listing now (FRV-103). The cheapest price of others p is at most 85% of the
@@ -1764,7 +1769,10 @@ end
 -- pick; units you hold of it are "Stock, wait"
 local function EvaluateCraft(c)
     local row = c.row
-    local makes = row.craft.makes or 1
+    local makes = row.craft.makes or 1 -- for sure: the room and the batch must hold one craft
+    -- a Legacy perk's extra results (FRV-412, Master Chef): values per unit at the average, the crafts of the plan's
+    -- units ceil(units / average), "about N crafts"
+    local yield, avg = FM.CraftYield(row.craft), FM.CraftYieldAverage(row.craft)
     local d = Demand(row.key)
     -- an amount you set for this pick in the table (FRV-154, FRV-188: P.want, what it still makes of your number): it
     -- makes that many, whatever the room, the batch, its share of the gold, the stock listed and your minimum profit say
@@ -1774,7 +1782,7 @@ local function EvaluateCraft(c)
     if not room then return nil, noRoom end
     local others = row.qty - (row.own or 0)
     local sellNet = row.sell * (1 - AH_CUT)
-    local tableCost = row.cost / makes
+    local tableCost = row.cost / yield
     local dep = Deposit8(row.key, row.sell)
     -- waiting: a learned craft and what you hold of it; a recipe still to learn (or to level for) never waits
     local w = c.kind == "craft" and WaitInfo(row, d) or nil
@@ -1819,7 +1827,8 @@ local function EvaluateCraft(c)
         else
             pick.target, pick.since, pick.base = made, P.asOf or P.now, 0
         end
-        pick.made, pick.makes, pick.heldOwn, pick.craftedHeld = made, makes, held - craftedHeld, craftedHeld
+        pick.made, pick.makes, pick.heldOwn, pick.craftedHeld = made, yield, held - craftedHeld, craftedHeld
+        pick.makesAvg = avg or nil -- its crafts are averages: "about N crafts" (FRV-412)
         pick.planAt = P.asOf or P.now -- its plan: its purchases are counted from here (FM.PickBuyStep)
         return pick
     end
@@ -1863,9 +1872,17 @@ local function EvaluateCraft(c)
     local runsMax = math_floor((batch - held) / makes)
     if carry then runsMax = math_ceil(math_max(0, carry.target - crafted) / makes) end
     if want then runsMax = math_ceil(want / makes) end
+    local unitsMax = runsMax * makes
+    if avg then
+        -- an average yield (FRV-412): the plan's units stay whole, its crafts are what they take on average
+        unitsMax = math_max(0, batch - held)
+        if carry then unitsMax = math_max(0, carry.target - crafted) end
+        if want then unitsMax = want end
+        runsMax = FM.CraftRunsFor(row.craft, unitsMax)
+    end
     if runsMax < 1 then return OnlyHeld(BatchShort(b, room, makes)) end
     if cap <= 0 then return OnlyHeld(NoGold()) end
-    local plan = PlanCraft(row, cap, runsMax * makes, waiting and waiting.T or nil, want ~= nil)
+    local plan = PlanCraft(row, cap, unitsMax, waiting and waiting.T or nil, want ~= nil)
     P.tried = plan.tried or plan.trial -- what the materials would cost, for the reason of a later drop (FRV-133)
     if plan.runs == 0 then
         if plan.stop == "gold" then return OnlyHeld(NoGold()) end
@@ -1994,7 +2011,7 @@ local function EvaluateCraft(c)
     -- the buy step follows your AH purchases since this plan (FRV-104, review round 1: FM.PickBuyStep; Evaluate keeps
     -- the plan's purchases for it)
     if c.kind ~= "level" and #steps > beforeBuy then pick.buyStep, pick.toolsToBuy = #steps, toolsToBuy end
-    steps[#steps + 1] = string_format("make %s", Count(made))
+    steps[#steps + 1] = string_format("make %s", Count(made)) .. (avg and string_format(" (about %d crafts)", plan.runs) or "")
     -- the make step follows your crafts (FRV-104: "make 31 more", "made 51"), a recipe to level for has none
     if c.kind ~= "level" then pick.makeStep = #steps end
     if waiting then steps[#steps + 1] = WaitStep(waiting) end
@@ -2034,7 +2051,8 @@ local function EvaluateCraft(c)
         or c.none and string_format("With %s, one listing could look like", FM.StationName(c.none.name))
         or "With the skill to place the station, one listing could look like") or "One listing" }
     if c.kind == "level" then
-        list[#list + 1] = { "l", "Make", Count(made) .. (makes > 1 and string_format(" (%d crafts)", plan.runs) or "") }
+        list[#list + 1] = { "l", "Make", Count(made) .. ((avg or makes > 1) and string_format(" (%s%d crafts)",
+            avg and "about " or "", plan.runs) or "") }
     else
         list[#list + 1] = { "p", "Make" } -- "20 / 51": crafted since the plan / its target (FM.PickMakeText, FRV-104)
     end
@@ -2901,7 +2919,7 @@ function FM.PicksBlueprintOf(s, craft)
     if not row or row.learned or row.missing or not row.cost then return nil end
     local l = Learnable(row)
     if not (l and l.kind == "learn") then return nil end
-    local mats = row.cost / (row.craft.makes or 1)
+    local mats = row.cost / FM.CraftYield(row.craft)
     return { price = l.price, mats = mats, cost = l.price / LEARN_DAYS + mats, learn = l, row = row, name = s.name }
 end
 
@@ -2957,14 +2975,14 @@ end
 -- little now
 local function MayWait(row)
     if not (row.usual and row.sell and row.cost) or row.sell > DIP * row.usual then return false end
-    local unit = row.cost / (row.craft.makes or 1)
+    local unit = row.cost / FM.CraftYield(row.craft) -- per unit at the average yield (FRV-412)
     return math_floor(TARGET * row.usual) * (1 - AH_CUT) - unit >= MinUnit(unit)
 end
 
 -- A craft row of the table earns too little per item for a pick now (no known profit, or under your minimum profit per
 -- item of the Picks row, FRV-126)
 local function TooLittle(row)
-    local makes = row.craft.makes or 1
+    local makes = FM.CraftYield(row.craft) -- per unit at the average yield (FRV-412)
     return not row.profit or row.profit / makes < MinUnit(row.cost / makes)
 end
 
@@ -3059,7 +3077,7 @@ local function Candidates(out, why)
         elseif row.missing or not row.cost or not row.parts then
             why[row.key] = "a material has no price"
         elseif TooLittle(row) and not (row.learned and MayWait(row)) then
-            why[row.key] = UnderProfit(row.cost / (row.craft.makes or 1))
+            why[row.key] = UnderProfit(row.cost / FM.CraftYield(row.craft))
         elseif not FM.CraftInProf(row.craft, P.prof) then
             -- the profession dropdown limits crafts and recipes only, vendor resells and flips stay; it names the
             -- character too (FRV-12: "Tailoring (Bankalt)")
@@ -3758,15 +3776,16 @@ function FM.PickProgress(pick)
 end
 
 -- The tooltip's Make line: "20 / 51" (crafted / target, "0 / 51" before the first craft), "(9 crafts left)" for a
--- recipe that makes several
+-- recipe that makes several, "(about 24 crafts)" for one that makes more on average (a Legacy perk, FRV-412)
 function FM.PickMakeText(pick)
     local crafted, target, left = FM.PickProgress(pick)
     if not crafted then return "?" end
     local text = Count(crafted) .. " / " .. Count(target)
     local makes = pick.makes or 1
     if left <= 0 then return text .. ", done" end
-    if makes > 1 then
-        text = text .. string_format(" (%d crafts%s)", math_ceil(left / makes), crafted > 0 and " left" or "")
+    if makes > 1 or pick.makesAvg then
+        text = text .. string_format(" (%s%d crafts%s)", pick.makesAvg and "about " or "", FM.PickRunsLeft(pick),
+            crafted > 0 and " left" or "")
     end
     return text
 end
@@ -3777,8 +3796,10 @@ function FM.PickMakeStep(pick)
     local crafted, target, left = FM.PickProgress(pick)
     if not crafted then return nil, false end
     if left <= 0 then return "made " .. Count(crafted), true end
-    if crafted > 0 then return "make " .. Count(left) .. " more", false end
-    return "make " .. Count(target), false
+    -- a craft that makes more on average (a Legacy perk, FRV-412): "make 30 (about 24 crafts)"
+    local about = pick.makesAvg and string_format(" (about %d crafts)", FM.PickRunsLeft(pick)) or ""
+    if crafted > 0 then return "make " .. Count(left) .. " more" .. about, false end
+    return "make " .. Count(target) .. about, false
 end
 
 -- Of the AH purchases of an item since a plan was made, the part a pick's purchase of it gets: the picks of the plan
@@ -3854,12 +3875,13 @@ function FM.PickOnlyWithText(nums)
     return "Only do with Picks " .. table_concat(list, ", ", 1, #list - 1) .. " and " .. list[#list] .. "."
 end
 
--- The crafts left of a craft pick (Ctrl+click's count box, FRV-132): what its target still needs, else its plan's runs
+-- The crafts left of a craft pick (Ctrl+click's count box, FRV-132): what its target still needs, else its plan's runs.
+-- A craft that makes more on average (FRV-412): what the units left take on average, as the plan bought for
 function FM.PickRunsLeft(pick)
     local crafted, _, left = FM.PickProgress(pick)
     if not crafted then return pick and pick.runs end
     if left <= 0 then return nil end
-    return math_ceil(left / (pick.makes or 1))
+    return math_ceil(left / (pick.makes or 1) - 1e-9)
 end
 
 ---------------------------------------------------------------- amounts you set (FRV-154, FRV-188)

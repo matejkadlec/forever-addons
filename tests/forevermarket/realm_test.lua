@@ -1,11 +1,12 @@
 -- ForeverMarket core/Core.lua: which saved bucket is this realm's (FM.RealmName, FM.RealmKey, FM.R) and
 -- ForeverArtisan's entries of the character (FM.ArtisanEntries; trade/Sources.lua, scan/FarmLog.lua). FRV-92.
 -- Rules:
---   * the saved data's key is "Realm-Faction"; GetRealmName() gives the realm, as before
---   * since the client 1.60.1.71037 GetRealmName() is "" on Forever: the realm is then the saved one whose characters
---     hold this character's GUID, else one with a character of the same server (the GUID's second part), else the
---     only realm saved for this faction, else "Server <id>"; while none of that decides it, the session keeps nothing
---     and looks again on the next call
+--   * the saved data's key is "Realm-Faction"; the realm is the saved one whose characters hold this character's GUID
+--     (the one it was seen in last), else one with a character of the same server (the GUID's second part), and only
+--     then the name GetRealmName() gives (FRV-438: since the client 1.60.1.71037 it is "" on Forever, so the data is
+--     saved under "Server <id>", and a client that names the realm again keeps that bucket), else the only realm saved
+--     for this faction, else "Server <id>"; while none of that decides it, the session keeps nothing and looks again
+--     on the next call
 --   * a bucket an unreadable realm made ("-Alliance", "?-Alliance") gives its gold lines to the realm's bucket and
 --     goes. One that holds market data gives its logs and its item searches too (AH mail, posts, purchases, crafts,
 --     each line at its moment) when its characters are the realm's own, the same keys with the same GUIDs (FRV-106),
@@ -37,11 +38,47 @@ local function Bucket(guid, items)
         posts = { "p1" }, gold = { "a0,Tester,1", "a1,Tester,2" } }
 end
 
-H.test("realm: a readable realm name keys the data as before", function()
-    local FM = Load({ ["Old Realm-Alliance"] = Bucket(GUID) }, "TestRealm", GUID)
-    local r = FM.R()
+H.test("realm: a fresh install keys the data by the name the client gives, without one by the server's id", function()
+    local FM = Load({}, "TestRealm", GUID)
+    FM.R()
     H.eq(FM.realmKey, "TestRealm-Alliance", "the name the client gives")
-    H.eq(r.posts[1], nil, "its own bucket")
+    local FM2 = Load({}, "", GUID)
+    FM2.R()
+    H.eq(FM2.realmKey, "Server 6842-Alliance", "today's client: the server of the GUID")
+    -- a realm whose saved characters are all of other servers is another realm: the name, as before
+    local FM3 = Load({ ["Old Realm-Alliance"] = Bucket("Player-99-0001") }, "TestRealm", GUID)
+    H.eq(FM3.RealmName(), "TestRealm", "no bucket of this character or its server")
+end)
+
+-- FRV-438: the day the client names the realm, the data saved under "Server <id>" stays the realm's
+H.test("realm: a realm that gets its name later keeps the bucket that holds this character", function()
+    local main = Bucket("Player-1234-00CB83C3")
+    local FM, env = Load({ ["Server 1234-Alliance"] = main, ["Server 99-Alliance"] = Bucket("Player-99-0001") },
+        "Somerealm", "Player-1234-00CB83C3")
+    H.eq(FM.RealmName(), "Server 1234", "the saved bucket's realm, not the client's name")
+    local r = FM.R()
+    H.eq(r, main, "that bucket")
+    H.eq(FM.realmKey, "Server 1234-Alliance", "its key")
+    H.eq(r.items["2318"].d, "r1,2,3", "its market data")
+    H.eq(env.ForeverMarketDB.realms["Somerealm-Alliance"], nil, "no new bucket under the name")
+end)
+
+H.test("realm: a second character of that server, not saved yet, lands in the same bucket", function()
+    local main = Bucket("Player-1234-00CB83C3")
+    local FM, env = Load({ ["Server 1234-Alliance"] = main }, "Somerealm", "Player-1234-000000FF")
+    H.eq(FM.RealmName(), "Server 1234", "the realm of another character on the same server")
+    H.eq(FM.R(), main, "that bucket")
+    H.eq(env.ForeverMarketDB.realms["Somerealm-Alliance"], nil, "no new bucket under the name")
+end)
+
+H.test("realm: a character saved in two buckets keeps the one it was seen in last", function()
+    local older, newer = Bucket(GUID), Bucket(GUID)
+    newer.charInfo.Tester.seen = 200
+    local FM = Load({ ["Server 6842-Alliance"] = older, ["Somerealm-Alliance"] = newer }, "Somerealm", GUID)
+    H.eq(FM.RealmName(), "Somerealm", "the newest")
+    older.charInfo.Tester.seen = 300
+    local FM2 = Load({ ["Server 6842-Alliance"] = older, ["Somerealm-Alliance"] = newer }, "Somerealm", GUID)
+    H.eq(FM2.RealmName(), "Server 6842", "the newest, whatever the client calls the realm")
 end)
 
 H.test("realm: an empty name finds the bucket that holds this character's GUID", function()

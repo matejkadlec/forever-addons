@@ -1546,6 +1546,14 @@ function FM.BuildSources()
                             charLevel = not c.current and c.level or nil,
                             scanned = not c.current and tonumber(data.scanned) or nil
                         }
+                        -- Master Chef (FRV-412): a Cooking craft makes more on average by the rank of the recipe's
+                        -- character (FM.CraftYield); makes stays the sure, whole number
+                        if prof.name == "Cooking" and FM.MasterChefRank then
+                            local chef = FM.MasterChefRank(c.key, c.current)
+                            if type(chef) == "number" and chef > 0 then
+                                craft.yield, craft.chefRank = FM.MasterChefYield(craft.makes, chef), chef
+                            end
+                        end
                         if later then
                             -- the Learn tab only: no craft row, no picks
                             if not laterByKey[product] then
