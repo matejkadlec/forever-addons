@@ -9,6 +9,9 @@
 --   * Clicks and keys: every click under its section, a key binding as it is bound now or "not bound"
 --   * Commands: by level, the first ones first and the diagnosis last; no alias
 --   * the ? in the title bar, the sniper's ?, /fm help and the About tab's button open and close it
+--   * FRV-459: the About tab's Open help lifts the page above the settings until it closes (under every window
+--     priority); a click closes the page only while it is lifted, a page the settings cover comes up instead
+--   * FRV-459: while sniping runs, every section starts with the help source's note that the wheel buys over the page
 -- The window's layout has no test: that is in-game QA
 
 local H = require("harness")
@@ -201,7 +204,8 @@ H.test("help: the window opens and closes from the ?, the sniper's ?, /fm help a
     H.eq(H.MarketTableSource():find('help:SetScript("OnClick", function() FM.HelpToggle() end)', 1, true) ~= nil, true,
         "the title bar's ?")
     H.eq(source("ui/SniperPanel.lua"):find('FM.HelpToggle("sniper")', 1, true) ~= nil, true, "the sniper's ?")
-    H.eq(source("ui/SettingsPanel.lua"):find('Button(g, "Open help"', 1, true) ~= nil, true, "the About tab")
+    H.eq(source("ui/SettingsPanel.lua"):find('Button(g, "Open help", 130, function() if FM.HelpFromSettings then FM.HelpFromSettings() end end', 1, true) ~= nil,
+        true, "the About tab")
     local S, senv = H.LoadAddon(ADDON, { "core/Core.lua", "core/SlashCommands.lua" })
     local toggled = 0
     S.HelpToggle = function() toggled = toggled + 1 end
@@ -210,6 +214,71 @@ H.test("help: the window opens and closes from the ?, the sniper's ?, /fm help a
     senv.SlashCmdList.FOREVERMARKET("help")
     H.eq(toggled, 1, "/fm help opens it")
     H.eq(#senv.printed - printed, 27, "and prints its list")
+end)
+
+-- The page with the window layers (ui/Layers.lua) and the saved settings, Marketplace window priority as given
+local function PageWithLayers(priority)
+    local files = {}
+    for i, file in ipairs(FILES) do files[i] = file end
+    table.insert(files, #files, "ui/Layers.lua")
+    local FM, env = H.LoadAddon(ADDON, files)
+    env.ForeverMarketDB = { settings = { windowMarket = priority } }
+    FM.InitializeSavedData()
+    env.GetBindingKey = function() return nil end
+    env.GetBindingText = function(key) return key end
+    local r = {}
+    FM.R = function() return r end
+    FM.RecipesMissing = function() return "window" end
+    FM.trade = nil
+    return FM, env
+end
+
+H.test("help: Open help on the About tab lifts the page above the settings until it closes (FRV-459)", function()
+    for _, priority in ipairs({ "standard", "vanilla", "anything" }) do
+        local FM, env = PageWithLayers(priority)
+        FM.HelpFromSettings()
+        local f = env.ForeverMarketHelp
+        H.eq(FM.HelpShown(), true, priority .. ": opened")
+        H.eq(FM.LayerLifted(f), true, priority .. ": lifted")
+        H.eq(f:GetFrameStrata(), "DIALOG", priority .. ": above the settings panel's HIGH layer")
+        FM.HelpFromSettings()
+        H.eq(FM.HelpShown(), false, priority .. ": a second click closes it")
+        FM.LayerHidden(f) -- the client runs the window's hooked OnHide
+        H.eq(FM.LayerLifted(f), false, priority .. ": closed: the lift ends")
+        -- opened from the marketplace's ?: in its layer, which the settings cover under Standard and Above vanilla
+        FM.HelpToggle()
+        H.eq(FM.LayerLifted(f), false, priority .. ": the ? does not lift it")
+        H.eq(f:GetFrameStrata(), ({ standard = "MEDIUM", vanilla = "HIGH", anything = "DIALOG" })[priority],
+            priority .. ": the Marketplace's layer")
+        FM.HelpFromSettings()
+        H.eq(FM.HelpShown(), true, priority .. ": Open help over a page the settings cover brings it up, not closes it")
+        H.eq(FM.LayerLifted(f) and f:GetFrameStrata(), "DIALOG", priority .. ": lifted now")
+    end
+end)
+
+H.test("help: while sniping runs every section starts with the note that the wheel buys over the page (FRV-459)", function()
+    local FM, env = Page()
+    local active = false
+    FM.SnipeIsActive = function() return active end
+    for _, section in ipairs(FM.HELP_SECTIONS) do
+        H.eq(FM.HelpLines(section.id)[1].text ~= FM.GUIDE.helpWheel, true, section.id .. ": no note while sniping is off")
+    end
+    active = true
+    for _, section in ipairs(FM.HELP_SECTIONS) do
+        local first = FM.HelpLines(section.id)[1]
+        H.same({ first.kind, first.text }, { "note", FM.GUIDE.helpWheel }, section.id .. ": the note first")
+    end
+    H.eq(FM.GUIDE.helpWheel:find("Shift + mouse wheel", 1, true) ~= nil and FM.GUIDE.helpWheel:find("scroll bar", 1, true) ~= nil,
+        true, "it names Shift + mouse wheel and the scroll bar")
+    H.eq(#FM.HelpLines("sniper"), 6, "the note, then the sniper's five lines")
+    H.eq(#FM.HelpLines("nope"), 0, "an unknown section still has none")
+    FM.HelpOpen("sniper")
+    local f = env.ForeverMarketHelp
+    f.scripts.OnShow(f)
+    H.eq(f.wheelNote, true, "the window drawn with the note")
+    active = false
+    f.scripts.OnShow(f)
+    H.eq(f.wheelNote, false, "and without it once sniping stopped")
 end)
 
 H.test("help: ui/Help.lua names no tab, click or command of its own", function()

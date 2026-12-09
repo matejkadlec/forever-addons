@@ -34,113 +34,24 @@
 -- How it looks and whether the client accepts these calls is the in-game test's job.
 
 local H = require("harness")
+local UI = require("ui_stubs")
 
 -- core/Tour.lua: the window registers the guided tour's anchors (FRV-167); core/Guide.lua comes before it, as in the .toc
 local FILES = { "core/Core.lua", "core/Guide.lua", "core/Tour.lua", "core/Codec.lua", "core/Store.lua", "scan/SearchQueue.lua", "scan/Sniper.lua", "ui/Filters.lua", "ui/SniperPanel.lua" }
 local LEATHER, HIDE, SWORD = 2318, 4235, 2488 -- two commodities and an item sold per auction
 local GOLD = 1000000
 
--- Stub frames that keep text, focus, shown state, scripts and hooks, plus the templates the window builds on
-local function Frames(env)
-    local create = env.CreateFrame
-    local function Make(kind, name, parent, template)
-        local f = create(kind, name, parent, template)
-        f.hooks = {}
-        function f:SetText(text) self.text = text ~= nil and tostring(text) or "" end
-        function f:GetText() return self.text or "" end
-        function f:HasFocus() return self.focus == true end
-        function f:SetFocus()
-            for _, other in ipairs(env.focusable) do
-                if other ~= self and other.focus then other:ClearFocus() end
-            end
-            self.focus = true
-            for _, fn in ipairs(self.hooks.OnEditFocusGained or {}) do fn(self) end
-        end
-        function f:ClearFocus()
-            if not self.focus then return end
-            self.focus = false
-            for _, fn in ipairs(self.hooks.OnEditFocusLost or {}) do fn(self) end
-        end
-        function f:HookScript(script, fn)
-            self.hooks[script] = self.hooks[script] or {}
-            table.insert(self.hooks[script], fn)
-        end
-        function f:Show()
-            local was = self.shown
-            self.shown = true
-            if not was and self.scripts.OnShow then self.scripts.OnShow(self) end
-        end
-        function f:SetShown(on) if on then self:Show() else self:Hide() end end
-        function f:SetEnabled(on) self.enabled = on and true or false end
-        function f:SetChecked(on) self.checked = on and true or false end
-        function f:GetChecked() return self.checked == true end
-        function f:GetFrameLevel() return self.level or 1 end
-        function f:SetFrameLevel(level) self.level = level end
-        function f:SetNormalTexture(texture) self.normalTexture = texture end
-        function f:SetAlpha(alpha) self.alpha = alpha end
-        -- FRV-128: sizes, alignment, color and the wheel are kept; a font string measures env.charWidth px per letter
-        function f:SetSize(w, h) self.width, self.height = w, h end
-        function f:SetWidth(w) self.width = w end
-        function f:SetJustifyH(justify) self.justifyH = justify end
-        function f:SetTextColor(r, g, b) self.color = { r, g, b } end
-        function f:EnableMouseWheel(on) self.mouseWheel = on and true or false end
-        function f:SetPoint(...) self.anchor = { ... } end -- FRV-223: where the Clear buttons sit
-        function f:GetUnboundedStringWidth()
-            local plain = (self.text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
-            return #plain * (env.charWidth or 0)
-        end
-        function f:CreateTexture() return Make() end
-        function f:CreateAnimationGroup()
-            return { CreateAnimation = function() return Make() end, Play = function() end }
-        end
-        if kind == "EditBox" then env.focusable[#env.focusable + 1] = f end
-        if template == "SearchBoxTemplate" then f.Instructions = Make() end
-        if template == "MoneyInputFrameTemplate" then
-            f.gold, f.silver, f.copper = Make("EditBox", nil, f), Make("EditBox", nil, f), Make("EditBox", nil, f)
-        end
-        if template == "WowScrollBoxList" then
-            f.rows = {}
-            function f:SetDataProvider(data)
-                self.rows = {}
-                for i, element in ipairs(data) do
-                    local row = Make("Button", nil, self)
-                    self.view.initializer(row, element)
-                    self.rows[i] = row
-                end
-            end
-            function f:ForEachFrame(fn)
-                for _, row in ipairs(self.rows) do fn(row, nil) end
-            end
-        end
-        return f
-    end
-    env.focusable = {}
-    env.CreateFrame = Make
-    env.UIParent = Make()
-end
-
--- Run a script and the hooks on it, as the client does
-local function Fire(frame, script, ...)
-    if frame.scripts[script] then frame.scripts[script](frame, ...) end
-    for _, fn in ipairs(frame.hooks[script] or {}) do fn(frame, ...) end
-end
-
--- Type into an edit box (user input)
-local function Type(box, text)
-    box.text = text
-    Fire(box, "OnTextChanged", true)
-end
+-- The richer frames and the templates the window builds on (SearchBoxTemplate, MoneyInputFrameTemplate, the ScrollBox):
+-- tests/lib/ui_stubs.lua, shared with touranchors_test.lua
+local Fire, Type = UI.Fire, UI.Type
 
 local function Load()
     local FM, env = H.LoadAddon("addons/ForeverMarket", {})
-    Frames(env)
+    UI.Install(env)
     env.wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
     env.clock = 1795100000
     env.money = GOLD
     env.GetMoney = function() return env.money end
-    env.SetOverrideBindingClick = function() end
-    env.ClearOverrideBindings = function() end
-    env.C_Timer.NewTicker = function() return { Cancel = function() end } end
     env.C_Item = {
         GetItemMaxStackSizeByID = function(id) return id == SWORD and 1 or 20 end,
         GetItemNameByID = function() return nil end,
@@ -152,43 +63,12 @@ local function Load()
     ah.ConfirmCommoditiesPurchase = function(id, qty) ah.confirmed[#ah.confirmed + 1] = { id, qty } end
     ah.CancelCommoditiesPurchase = function() end
     env.C_AuctionHouse = ah
-    env.GameTooltip = setmetatable({}, { __index = function() return function() end end })
     env.ChatFrameUtil = { InsertLink = function() return false end }
     env.cleared = 0
     env.GetCursorInfo = function() return nil end
     env.ClearCursor = function() env.cleared = env.cleared + 1 end
     env.CursorHasItem = function() return false end
     env.IsShiftKeyDown = function() return false end
-    -- MoneyInputFrameTemplate's functions, as Blizzard_MoneyFrame/Mainline/MoneyInputFrame.lua has them
-    env.MoneyInputFrame_GetCopper = function(m)
-        return (tonumber(m.gold:GetText()) or 0) * 10000 + (tonumber(m.silver:GetText()) or 0) * 100 + (tonumber(m.copper:GetText()) or 0)
-    end
-    env.MoneyInputFrame_SetCopper = function(m, c)
-        m.gold.text, m.silver.text, m.copper.text = tostring(math.floor(c / 10000)), tostring(math.floor(c / 100) % 100), tostring(c % 100)
-    end
-    env.MoneyInputFrame_ResetMoney = function(m) m.gold.text, m.silver.text, m.copper.text = "", "", "" end
-    env.MoneyInputFrame_ClearFocus = function(m) m.gold:ClearFocus() m.silver:ClearFocus() m.copper:ClearFocus() end
-    env.MoneyInputFrame_SetOnValueChangedFunc = function() end
-    env.MoneyInputFrame_SetPreviousFocus = function() end
-    env.MoneyInputFrame_SetNextFocus = function() end
-    env.CreateScrollBoxListLinearView = function()
-        local view = {}
-        function view.SetElementExtent() end
-        function view.SetElementInitializer(_, _, fn) view.initializer = fn end
-        return view
-    end
-    -- the managed scroll bar (FRV-101): the anchors of the list without its bar are the ones it starts with
-    env.CreateAnchor = function(point, relativeTo, relativePoint, x, y)
-        return { point = point, relativeTo = relativeTo, relativePoint = relativePoint, x = x, y = y }
-    end
-    env.ScrollUtil = {
-        InitScrollBoxListWithScrollBar = function(box, _, view) box.view = view end,
-        AddManagedScrollBarVisibilityBehavior = function(box, _, withBar, withoutBar)
-            box.anchorsWithBar, box.anchors = withBar, withoutBar
-        end,
-    }
-    env.CreateDataProvider = function(data) return data end
-    env.ScrollBoxConstants = { RetainScrollPosition = true }
     for _, file in ipairs(FILES) do
         local chunk = assert(loadfile("addons/ForeverMarket/" .. file))
         setfenv(chunk, env)
