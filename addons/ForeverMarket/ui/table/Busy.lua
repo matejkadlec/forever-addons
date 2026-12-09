@@ -10,7 +10,10 @@ local _, FM = ...
 -- flicker) and goes as soon as the table is ready (the end of every computing draws the table). What computes the
 -- numbers of each tab (Busy):
 --   * Picks, Craft, Flip, Learn and the Watchlist, Favorites and Ignored lists of Items: the pass of trade/Calc.lua (or
---     the plan made again after an edit), "Computing... 43%": its steps and the share of the one it is in
+--     the plan made again after an edit), "Computing... 43%": its steps and the share of the one it is in, which never
+--     goes back within one pass (FRV-479: the plan's planning passes each fill their own slice of its step); a pass that
+--     follows the one before in the same frame (queued behind it, a plan made again right after it) starts from 0 again
+--     and says so, "Computing again... 5%"
 --   * Upgrades and the Gear views of Favorites and Ignored: Pawn's scoring (trade/Upgrades.lua), "Scoring gear with
 --     Pawn... 611 / 28,111"
 --   * Farm: its pass (trade/Farm.lua), "Computing farm spots... 43%"
@@ -89,8 +92,9 @@ local function Busy(tab)
     -- Picks, Craft, Flip, Learn, the lists of Items with the marketplace's numbers
     if not (FM.TradeBusy and FM.TradeBusy()) then return nil end
     return { since = FM.TradeBusySince and FM.TradeBusySince() or Now(), Progress = function()
-        local share = FM.TradeProgress and FM.TradeProgress()
-        return share, Percent("Computing...", share)
+        local share, again
+        if FM.TradeProgress then share, again = FM.TradeProgress() end
+        return share, Percent(again and "Computing again..." or "Computing...", share)
     end }
 end
 

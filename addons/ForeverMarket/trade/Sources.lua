@@ -787,6 +787,20 @@ function FM.VendorPriceNotes(offer)
     return repText, barterText
 end
 
+-- The discount your Bartering gave a vendor price (an offer or a way to learn, as FM.VendorPriceNotes reads them), in
+-- percent; nil where it gave none
+function FM.BarterPct(offer)
+    local rank = type(offer) == "table" and tonumber(offer.barter)
+    if not rank or rank <= 0 then return nil end
+    return BARTER_PCT * rank
+end
+
+-- The same as the plan's steps name it (FRV-477: "buy 20 Salt at Drac Roughcut (5c each, -5%)"): ", -5%"; "" for none
+function FM.BarterSuffix(offer)
+    local pct = FM.BarterPct(offer)
+    return pct and string.format(", -%d%%", pct) or ""
+end
+
 -- Contacts: vendor offers per item and the ways to learn a recipe (trainer / vendor pattern), at any
 -- skill of your professions (BuildSources tells "learnable now" from "at a higher skill"). Each way to learn
 -- carries the level needed to learn it (level, 0 = none, nil = not known yet): a trainer's from ForeverArtisan's

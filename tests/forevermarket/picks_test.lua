@@ -330,6 +330,46 @@ H.test("picks: vendor resells are capped by the room, flips are sized by the fli
     H.eq(Reason(picks["105"], "The buy is every cheap unit under the listing that stays: 5") ~= nil, true, "the flip's size")
 end)
 
+-- Rule (FRV-477, the maintainer's of 2026-12-09): a plan step that buys at a vendor at a price your Legacy perk Bartering
+-- lowered (the offer's barter, trade/Sources.lua) names the discount, 5% a rank: a craft's buy step "(9s each, -10%)" and
+-- its material's line in the tooltip, a vendor resell's step; at rank 0 (a price it did not lower) neither
+-- trade/Legacy.lua and trade/Sources.lua (FM.BarterSuffix) on top of Setup's files; FM.VendorUnit stays the test's
+local function WithSources(FM, env)
+    local vendorUnit = FM.VendorUnit
+    for _, file in ipairs({ "trade/Legacy.lua", "trade/Sources.lua" }) do
+        local chunk = assert(loadfile("addons/ForeverMarket/" .. file))
+        setfenv(chunk, env)
+        chunk("ForeverMarket", FM)
+    end
+    FM.VendorUnit = vendorUnit
+end
+
+H.test("picks: Bartering names its discount in the steps that buy at a vendor, rank 0 none", function()
+    local function Run(rank)
+        local FM, env = Setup({ ["101"] = 27, ["104"] = 27 })
+        WithSources(FM, env)
+        local offer = { where = "Drac Roughcut, Duskwood", barter = rank > 0 and rank or nil }
+        FM.VendorUnit = function(key) if key == "804" then return 900, offer end return nil end
+        -- a craft of 1 from the AH at 10s and 2 from the vendor at 9s: the vendor's is its main purchase
+        local craft = Craft("101", 43)
+        craft.parts = { { key = "900", n = 1, unit = 1000, src = "ah" }, { key = "804", n = 2, unit = 900, src = "vendor" } }
+        craft.cost, craft.profit = 2800, 10000 * 0.95 - 2800
+        local vendor = { key = "104", sell = 10000, usual = 10000, vendorUnit = 1000, qty = 200, own = 0, sold12 = 10,
+            offer = { where = "Vendor, Zone", barter = rank > 0 and rank or nil } }
+        return Compute(FM, env, { crafts = { craft }, vendor = { vendor } }, View({
+            ["104"] = { ladder = { { 10000, 200 } }, qty = 200, own = 0 } }))
+    end
+    local with, without = Run(2), Run(0)
+    local step = with["101"].steps[with["101"].buyStep]
+    H.eq(step:find("^buy %d+ item:804 at Drac Roughcut %(.- each, %-10%%%) %(%+1 more%)$") ~= nil, true, "the craft's: " .. step)
+    H.eq(with["101"].mats["804"].barterPct, 10, "its material's line: 10%")
+    H.eq(with["104"].steps[1]:find("each, -10%)", 1, true) ~= nil, true, "the vendor resell's: " .. with["104"].steps[1])
+    local plain = without["101"].steps[without["101"].buyStep]
+    H.eq(plain:find("%", 1, true), nil, "rank 0, the craft's: " .. plain)
+    H.eq(without["101"].mats["804"].barterPct, nil, "rank 0, its material's line")
+    H.eq(without["104"].steps[1]:find("%", 1, true), nil, "rank 0, the vendor resell's: " .. without["104"].steps[1])
+end)
+
 -- Rule (FRV-327): the Flip tab's Vendor flips are sized by a vendor pick's demand rules (FM.VendorFlipSizer): the room,
 -- one listing's batch, the stock listed by others; not by the plan's gold, budget or minimum profit. Where those rules
 -- leave nothing, no units and why
@@ -1665,7 +1705,8 @@ H.test("wait: the materials 10% over their usual cost: Craft and wait (FRV-346)"
 end)
 
 -- FRV-412 (review round 1): with Master Chef the 15% allowance compares the materials per unit at the average yield on
--- both sides; 20 units are 14 crafts at 1.5, so per planned unit they cost 1.05 x what they make on average
+-- both sides. Since FRV-477 the 20 units are 20 crafts at the sure yield, 30 units on average: per sure unit the
+-- materials cost 1.5 x what they make on average
 H.test("wait: Master Chef 5/5, the materials 10% over their usual cost: still Craft and wait, 110% in Why wait", function()
     local FM, env = Setup({ ["830"] = 30 }, nil, 100000)
     local craft, view = DipMarket(FM, "830", 1100, 1000) -- 11s now against 10s usually (1.10)
@@ -1673,7 +1714,8 @@ H.test("wait: Master Chef 5/5, the materials 10% over their usual cost: still Cr
     local out = { crafts = { craft } }
     local pick = Compute(FM, env, out, view)["830"]
     H.eq(pick ~= nil and pick.kind, "wait", "Craft and wait, not " .. tostring(out.pickWhy and out.pickWhy["830"]))
-    H.eq(HasStep(pick, "make 20 (about 14 crafts)"), true, Steps(pick))
+    H.eq(HasStep(pick, "make 20 (+50%)"), true, Steps(pick))
+    H.same({ pick.runs, pick.bonus, pick.listUnits }, { 20, 10, 30 }, "20 crafts, 10 more on average, listed with them")
     local materials
     for _, line in ipairs(pick.reasons) do if line[2] == "Materials" then materials = line[3] end end
     H.eq(materials ~= nil and materials:find("(110%)", 1, true) ~= nil, true, "Why wait's Materials line: " .. tostring(materials))
@@ -2981,6 +3023,25 @@ H.test("picks: a recipe your level allows is a pick that learns it", function()
     env.UnitLevel = function() return 45 end
     local pick = Compute(FM, env, { crafts = { LevelRecipe("134", 45) } })["134"]
     H.eq(pick and pick.kind, "learn", "learn and make")
+end)
+
+-- FRV-477: learning a vendor's pattern at a price your Bartering lowered names the discount in the learn step, as a
+-- purchase at a vendor does; a trainer's price has none
+H.test("picks: learning at a vendor with Bartering 2/2 names its -10%, at a trainer nothing", function()
+    local function Learn(route)
+        local FM, env = Setup({ ["134"] = 27 })
+        WithSources(FM, env)
+        env.UnitLevel = function() return 45 end
+        local row = LevelRecipe("134", 45)
+        row.craft.learn = { route }
+        local pick = Compute(FM, env, { crafts = { row } })["134"]
+        H.eq(pick and pick.kind, "learn", "learn and make")
+        return pick.steps[1]
+    end
+    local vendor = Learn({ kind = "vendor", req = 0, price = 100, level = 45, where = "Drac Roughcut, Duskwood", barter = 2 })
+    H.eq(vendor:find("^learn at Drac Roughcut %(.-, %-10%%%)$") ~= nil, true, "the vendor's: " .. vendor)
+    local trainer = Learn({ kind = "trainer", req = 0, price = 100, level = 45, where = "Bob, Town", barter = 2 })
+    H.eq(trainer:find("%", 1, true), nil, "the trainer's: " .. trainer)
 end)
 
 -- FRV-12: another character's level not known (never saved by this version, none in ForeverArtisan): no limit, as on

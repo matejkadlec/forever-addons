@@ -9,7 +9,11 @@
 --   * its text and bar: the pass "Computing... 43%" (its steps and the share of the one it is in, never 100% while it
 --     runs), Farm "Computing farm spots... 43%", Items "Working out prices... 2,000 / 7,674", Upgrades its Pawn line; a
 --     computing that cannot tell how far it is shows a block running across the bar
---   * a pass queued behind the one before (the same frame) keeps that one's start: no gap in which the list shows
+--   * a pass queued behind the one before (the same frame) keeps that one's start: no gap in which the list shows; its
+--     share starts from 0 again and its text says so, "Computing again... 0%" (FRV-479)
+--   * within one pass the share never goes back (FRV-479): the plan step's planning passes (FRV-240) each fill their own
+--     slice of it (the first 0 to 0.7, each later one half of what is left), a share of a step that falls (the places
+--     counted again, a second sliced list in one step) holds the highest it reached
 --   * the overlay takes the mouse and the wheel; the progress bar is 40% of the list wide, its middle a third down
 -- How it looks in the client (the dim, the bar, the rows taking no clicks) is the in-game test's.
 
@@ -178,4 +182,141 @@ H.test("loader: a plan made again after an edit is computing too", function()
     H.same(seen, { true, 0, env.clock }, "Picks dims while it plans, from 0, from now")
     env.FlushTimers()
     H.eq(FM.TableBusyOf("picks"), nil, "done")
+end)
+
+---------------------------------------------------------------- the share never goes back within a pass (FRV-479)
+
+H.test("loader: each planning pass of the plan step fills its own slice of it (FRV-479)", function()
+    local FM = Load()
+    local S = FM.PlanPassShare
+    H.same({ S(1, 0), S(1, 0.5), S(1, 1) }, { 0, 0.35, 0.7 }, "the first pass: 0 to 0.7")
+    H.same({ S(2, 0), S(2, 1) }, { 0.7, 0.85 }, "the second: half of what is left")
+    H.eq(math.abs(S(3, 1) - 0.925) < 1e-12 and math.abs(S(4, 1) - 0.9625) < 1e-12, true, "then 0.925, 0.9625")
+    H.same({ S(nil, 2), S(1, -1), S(0, 0.5) }, { 0.7, 0, 0.35 }, "out of range: clamped")
+    for k = 1, 4 do
+        for _, fill in ipairs({ 0, 0.3, 1 }) do
+            H.eq(S(k + 1, 0) >= S(k, fill), true, "pass " .. (k + 1) .. " starts where pass " .. k .. " can end")
+        end
+    end
+end)
+
+H.test("loader: a plan whose places fall (a dynamic count, a pick dropped) holds its share (FRV-479)", function()
+    local FM, env = Load()
+    local onStep
+    FM.ComputePicks = function(out, ctx, done)
+        onStep = ctx.onStep
+        out.picks = {}
+        env.C_Timer.After(0, function() env.C_Timer.After(0, done) end)
+    end
+    FM.PlanPicks()
+    local function Run() -- steps until the plan step holds its onStep
+        for _ = 1, 1000 do
+            if onStep then return end
+            env.Step()
+        end
+    end
+    Run()
+    local before = FM.TradeProgress()
+    onStep(0.7)
+    local high = FM.TradeProgress()
+    H.eq(high > before, true, "0.7 of the step: further")
+    onStep(0.2) -- the places counted again: 1 of 5 where it was 7 of 10
+    H.eq(FM.TradeProgress(), high, "a lower share holds")
+    onStep(0.9)
+    H.eq(FM.TradeProgress() > high, true, "a higher one moves on")
+    env.FlushTimers()
+end)
+
+-- The market of picksformula_test.lua: a slow craft and a quick flip, three places and the count set by hand; the craft
+-- sells enough to use more than one share, so the plan is planned again with the places it filled (FRV-240)
+local B = require("fixtures").Base36
+local G = 10000
+local function Records(now, perInterval, minPrice)
+    local list = {}
+    for i = 3, 0, -1 do
+        local f = {}
+        for k = 1, 22 do f[k] = "" end
+        f[1] = "r" .. B(now - i * 360)
+        f[2], f[3], f[9], f[10], f[11], f[22] = B(minPrice or 10000), B(50), B(360), B(perInterval), B(3), B(perInterval)
+        list[#list + 1] = table.concat(f, ",")
+    end
+    return table.concat(list, ";")
+end
+local function Fp(ladder)
+    local parts = {}
+    for i, level in ipairs(ladder) do parts[i] = ":" .. B(level[2]) .. ":" .. B(level[1] * level[2]) .. ":1" end
+    return table.concat(parts, ",")
+end
+
+H.test("loader: a plan planned again with the places it filled goes on from where its first pass ended (FRV-479)", function()
+    local FM, env = Load()
+    local s = FM.GetSettings()
+    s.tableInvestPicks = 3
+    env.GetMoney = function() return 20 * G end
+    FM.Owned = function() return 0, 0, 0, 0 end
+    FM.VendorUnit = function() return nil end
+    FM.IsExcluded = function() return false end
+    FM.SuffixUnknown = function() return false end
+    FM.ItemStacks = function() return false end
+    FM.Deposit = function(_, n) return n or 1 end
+    FM.CraftSeconds = function() return 60.5 end
+    env.clock = FM.EPOCH + 400000 * 60 -- the records' 18 hours lie after the epoch
+    local now = 400000
+    FM.R().items["100"] = { d = Records(now, 270) } -- a craft that sells 1080 a day: it could use more gold
+    FM.R().items["810"] = { d = Records(now, 27, 8000) }
+    local flipLadder = { { 6000, 3 }, { 6500, 10 } }
+    FM.R().last = { t = env.clock - 60, fp = { ["810"] = Fp(flipLadder), ["900"] = Fp({ { 1000, 100000 } }),
+        ["100"] = Fp({ { 10000, 500 } }) } }
+    local compute, passes = FM.ComputePicks, {}
+    FM.ComputePicks = function(out, ctx, done)
+        passes[#passes + 1] = ctx.again and ctx.again.pass or 1
+        if not ctx.again then
+            local st = { u72 = 10000, buyers = 108, listed72 = 13, swing = 0.3, fresh = true, floor = 100 }
+            local flip = FM.FlipRule(flipLadder, st)
+            flip.key, flip.st, flip.usual, flip.qty, flip.own, flip.sold12 = "810", st, flip.U, 13, 0, 20
+            out.crafts = { { key = "100", craft = { makes = 1, prof = "lw", recipe = "Recipe 100",
+                profName = "Leatherworking", spell = "slow" }, learned = true, sell = 10000, usual = 10000, cost = 1000,
+                profit = 8500, qty = 500, own = 0, sold12 = 215, parts = { { key = "900", n = 1, unit = 1000, src = "ah" } } } }
+            out.flips = { flip }
+        end
+        return compute(out, ctx, done)
+    end
+    FM.PlanPicks()
+    local last, seen = -1, 0
+    while FM.TradeBusy() do
+        local share, again = FM.TradeProgress()
+        H.eq(share >= last, true, "never back: " .. share .. " after " .. last)
+        H.eq(again, false, "one pass: no again")
+        last, seen = share, seen + 1
+        H.eq(env.Step(), true, "a step to run")
+    end
+    H.eq(FM.trade.err, nil, "the pass ran through")
+    H.eq(#passes >= 2, true, "the plan was planned again: " .. #passes .. " planning passes")
+    local craft = FM.trade.picks[1]
+    H.same({ craft.key, craft.invest > 18 * G / 3 }, { "100", true }, "the craft took more than one share of the three")
+end)
+
+H.test("loader: a pass queued behind the one before starts from 0 and says so (FRV-479)", function()
+    local FM, env = Load()
+    FM.ComputeTrade(false)
+    FM.ComputeTrade(false) -- queued behind it
+    local texts, first = {}, true
+    while FM.TradeBusy() do
+        local share, text = FM.TableBusyOf("latest").Progress()
+        local _, again = FM.TradeProgress()
+        if again and first then
+            first = false
+            H.same({ share, text }, { 0, "Computing again... 0%" }, "the queued pass: from 0, its text says why")
+        end
+        texts[again and "again" or "first"] = text
+        H.eq(env.Step(), true, "a step to run")
+    end
+    H.eq(first, false, "the queued pass ran")
+    H.eq(texts.first:find("^Computing%.%.%. %d+%%$") ~= nil, true, "the first pass: " .. texts.first)
+    H.eq(texts.again:find("^Computing again%.%.%. %d+%%$") ~= nil, true, "the queued one: " .. texts.again)
+    -- a pass of a later frame is a pass of its own
+    env.clock = env.clock + 5
+    FM.ComputeTrade(false)
+    H.eq(select(2, FM.TradeProgress()), false, "a later pass: no again")
+    env.FlushTimers()
 end)

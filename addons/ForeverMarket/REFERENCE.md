@@ -564,15 +564,27 @@ by itself, there is no setting:
   row tooltip, a craft's materials from a vendor and Learn's recipe from a vendor, "With your Legacy perk Bartering
   (2/2): 10% off vendor prices", once per tooltip; where another character's visit changed the price, a grey line
   names it too ("seen by Bankalt at Honored: 10% more for you"; on a craft's materials with the material's name
-  first, once). Trainer prices and the open merchant's own prices are not converted
+  first, once). Trainer prices and the open merchant's own prices are not converted. A Picks step that buys at a
+  vendor at a price your Bartering lowered names the discount (1.135, FRV-477): a craft's buy step "buy 20 Salt at
+  Drac Roughcut (5c each, -10%)" and its material's line in the tooltip "buy 20 at 5c (-10%)", a vendor resell's
+  step, learning a vendor's pattern "learn at ... (90s, -10%)" and a Blueprint bought at a vendor; nothing at rank 0
 * **Master Chef** (5 ranks, a 10% chance per rank of one extra result when you cook) is counted in every Cooking
   recipe (1.128, FRV-412): the recipe makes its count plus 0.1 per rank on average (`craft.yield` beside the sure
   `craft.makes`; 1.3 for one unit at 3/5, 1.5 at 5/5), and every value per unit takes that average: the cost and
   profit per unit, PPH, PPG, the material price of a Cooking intermediate, Craft one today. A plan's Cooking pick
-  keeps its units whole and buys the materials of the crafts that average needs, rounded up (30 units at 3/5 are
-  about 24 crafts, `FM.CraftRunsFor`), so a batch of 24 crafts brings about 30, sometimes more, sometimes less; its
-  make step and its Make line say "(about 24 crafts)", and its Ctrl+click count is those crafts. Where a count must
-  be sure (room in the bags, a batch's short materials) it keeps `craft.makes`. A grey line names it in a Cooking
+  (1.135, FRV-477, the maintainer's rule) counts its amount at the sure yield: your number, the automatic batch and a
+  carried target are what its crafts make for sure, and the crafts, the materials, the buy step and what the sniper,
+  "Add plan to sniper", "Add item to Picks..." and "Snipe materials..." buy follow from them (an amount of 200 at 2
+  meat a craft: 200 crafts, 400 meat). The units the perk adds on average (whole ones: 200 crafts at 2/5 make about
+  40 more) come on top: listed with the others, counted in Expected and in the cost per item, never in the
+  materials; the automatic batch sizes the sure units by the room on the AH as before and the extra units go over it,
+  which the share that sells (FRV-441) counts. The make step names them in percent of the sure units, "make 200
+  (+20%)", with the crafts where a craft makes several, "make 30 (15 crafts, +10%)"; the Make line adds the units,
+  "0 / 200 (+20%, about 40 more on average)". Its progress counts your crafts at the sure yield (the craft log's
+  crafts, not its units), so the extra units never cut the crafts or the materials still to do, and the ones you
+  hold are listed with it; its Ctrl+click count is the crafts left. A pick frozen before 1.135 keeps the old count
+  and its "(about 24 crafts)". Where a count must be sure (room in the bags, a batch's short materials) it keeps
+  `craft.makes`. A grey line names it in a Cooking
   row's tooltip (Picks, Craft, Learn) and under the item tooltip's Craft one today: "With your Legacy perk Master
   Chef (3/5): 1.3 per craft on average"; a recipe of another character takes that character's rank ("With
   Bankalt's Legacy perk ..."). What a craft log or a history already holds (the extra units you got) is not raised

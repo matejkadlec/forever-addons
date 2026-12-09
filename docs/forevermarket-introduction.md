@@ -242,7 +242,7 @@ Every click, modified click and mouse gesture the AddOn reads, with the hint the
 | `auctions.cancel` | Auctions rows | The ban icon (a bid on it: a second click within 10 s) | Cancels the auction | Row tooltip, icon tooltip |
 | `auctions.cancelNext` | Auctions | "Cancel undercut" | Cancels the next undercut auction, one per click | Its tooltip |
 | `auctions.scan` | Auctions | "Undercut scan" (again while it runs: stops) | Searches each of your items once | Its tooltip |
-| `pick.amount` | Picks rows | Click the Amount, type, Enter (empty and Enter: the plan's number; Esc: the old one) | Your own amount for the pick | Its tooltip (Shift), the header |
+| `pick.amount` | Picks rows | Click the Amount, type, Enter (empty and Enter: the plan's number; Esc: the old one) | Your own amount for the pick (a Cooking recipe with Master Chef: what its crafts make for sure, the extra on top) | Its tooltip (Shift), the header |
 | `chart.dot` | Profit, price history | Hover a dot; Shift held on Profit | The period's numbers; with Shift every entry of its lists | Footer ("hover a dot"), "+N more (hold Shift)" |
 | `snipe.wheel` | Anywhere on the screen while sniping runs | A mouse wheel step, up or down, without Shift | **Buys** the newest offer at or under your price | Sniper `?`, wheel light, banner, `FM: snipe` tooltip |
 | `snipe.confirm` | The same | A second wheel step, with the setting on | Confirms the purchase | The setting, the banner |

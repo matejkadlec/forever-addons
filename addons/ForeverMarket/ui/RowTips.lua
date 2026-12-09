@@ -336,7 +336,10 @@ local function PlanParts(e)
     if taken and not bits[1] and (e.own or 0) > 0 then bits[1] = string_format("none of your %s (%s)", Count(e.own), taken) end
     if (e.ah or 0) > 0 then bits[#bits + 1] = string_format("buy %s up to %s", Count(e.ah), Money(e.top)) end
     if (e.vendor or 0) > 0 then
-        bits[#bits + 1] = string_format("buy %s at %s%s", Count(e.vendor), Money(e.vendorUnit), (e.ah or 0) > 0 and " from a vendor" or "")
+        -- your Bartering's discount on the vendor's price (FRV-477): "buy 20 at 5c (-5%)"
+        local pct = tonumber(e.barterPct)
+        bits[#bits + 1] = string_format("buy %s at %s%s%s", Count(e.vendor), Money(e.vendorUnit), (e.ah or 0) > 0 and " from a vendor" or "",
+            pct and string_format(" (-%d%%)", pct) or "")
     end
     if (e.craft or 0) > 0 then bits[#bits + 1] = "craft " .. Count(e.craft) end
     if not bits[1] then return nil end

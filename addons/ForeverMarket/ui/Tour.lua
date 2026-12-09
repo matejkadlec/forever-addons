@@ -602,6 +602,9 @@ local function Tick()
             Changed()
             return
         end
+        -- a closed AH undid the selection of its tab (the strip falls back to its first tab, FRV-478): select it
+        -- again once the AH is open
+        if view and view.waitsFor == "ah" and view.tab then tabAsked = nil end
         if view and view.selectTab and tabAsked ~= view.step and FM.OpenTable then
             tabAsked = view.step
             FM.OpenTable(view.selectTab)
