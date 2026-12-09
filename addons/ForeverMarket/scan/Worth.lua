@@ -938,7 +938,8 @@ end
 
 -- What your other characters of this realm and faction hold, from their saved records (FRV-37): the units in
 -- their bags, bank and mailbox, their purchases and your mail still on the way to them and their auctions; the
--- deposits and sold money of those auctions; and which readings each one has ("h" bags, "b" bank, "m" mailbox).
+-- deposits and sold money of those auctions, and their sales on the way (sold = { { key, qty, money }, ... }); and
+-- which readings each one has ("h" bags, "b" bank, "m" mailbox).
 -- Their records only change while they are logged in (mail you send them aside: FM.WorthOthersChanged) and their
 -- auctions run out with time, so one reading is kept for a few minutes.
 local others
@@ -949,6 +950,7 @@ local function Others(r, me, now)
     end
     local units, flags, money = {}, {}, 0
     local function add(key, n) units[key] = (units[key] or 0) + n end
+    local notes = { deposits = 0, sold = {} }
     local chars = {}
     for _, field in ipairs({ "chars", "charInfo", "bags", "bank", "mailbox", "owned" }) do
         for key in pairs(type(r[field]) == "table" and r[field] or {}) do
@@ -968,9 +970,10 @@ local function Others(r, me, now)
         -- its last look into the mailbox, else when it was last seen (its mail came after that)
         local info = type(r.charInfo) == "table" and r.charInfo[char]
         local look = mailT or (type(info) == "table" and type(info.seen) == "number" and info.seen) or now
-        money = money + Auctions(r, char, now, mailT, add, look)
+        money = money + Auctions(r, char, now, mailT, add, look, notes)
     end
-    others = { r = r, me = me, version = FM.dataVersion, at = now, units = units, flags = flags, money = money }
+    others = { r = r, me = me, version = FM.dataVersion, at = now, units = units, flags = flags, money = money,
+        sold = notes.sold }
     return others
 end
 
@@ -997,7 +1000,8 @@ end
 -- auctions on its way.
 -- detail = true (FM.HeldBreakdown): a sixth value says what the two sums are made of, { own = part, all = part },
 -- part = { items = { { key, units = counted, have = held in all, lots = units the logs say you hold, value,
--- where = { place = units } }, ... }, deposits, sold = { { key, qty, money }, ... }, total }
+-- where = { place = units } }, ... }, deposits, sold = { { key, qty, money }, ... }, total }; all.othersSold = the
+-- other characters' sales on the way, the same way (their money is in all.others)
 function FM.WorthNow(detail)
     local gold = GetMoney and GetMoney()
     if not IsNumber(gold) then return nil end
@@ -1079,7 +1083,7 @@ function FM.WorthNow(detail)
         parts.own.deposits, parts.own.sold, parts.own.total = notes.deposits, notes.sold, math_floor(held + 0.5)
         -- the other characters' auctions: their deposits and sold money in one sum
         parts.all.deposits, parts.all.sold, parts.all.total = notes.deposits, notes.sold, math_floor(all + 0.5)
-        parts.all.others = rest.money
+        parts.all.others, parts.all.othersSold = rest.money, rest.sold
         parts.own.units, parts.all.units = units, allUnits
     end
     return gold, math_floor(held + 0.5), seen, math_floor(all + 0.5), SawAll(char, places, rest.flags, account), parts

@@ -36,8 +36,8 @@ local _, FM = ...
 -- from (a craft's product carries its materials' purchases) and how many of them were listed: a post lists the units
 -- that came back unsold first (an expired or cancelled auction), then the newest units not listed yet (you list what
 -- you just bought or made), a sale takes the listed units first, of any lot (a sale without a logged post lists them
--- too), a craft the units not listed first (the listed ones are on the AH). A purchase's unit that was listed or sold,
--- or is a material of a product that was, is traded, for good
+-- too), a craft the units not listed first, of any lot (the listed ones are on the AH). A purchase's unit that was
+-- listed or sold, or is a material of a product that was, is traded, for good
 
 local type = type
 local ipairs = ipairs
@@ -56,31 +56,43 @@ local TINY = 1e-6 -- units below this are none (recipes of several units per cra
 -- Takes n units off the lots, the oldest first. Returns what they cost and how many there were. o (optional):
 -- o.piece(lot, q) sees each piece taken; with the fates (FM.UnitFates) the lots carry parts = { [purchase] = its
 -- units in the lot } and listed = how many of the lot's units were listed, and o.each(lot, purchase, units, free) gets
--- each purchase's units taken and of them those that were not listed (free). o.listedFirst: the listed units of every
--- lot go first (a sale, units gone from a reading), else the others (a craft)
+-- each purchase's units taken and of them those that were not listed (free). With the fates, o.listedFirst (a sale)
+-- takes the listed units of every lot first, the newest first (a post lists the newest units); any other take (a
+-- craft, the units a reading no longer found) takes the units not listed of every lot first, the oldest first: the
+-- listed ones are on the AH, sold or on their way back, and a reading counts them (FM.OwnUse)
 local function TakeOldest(list, n, o)
     local cost, left = 0, n
-    -- o.listedFirst: the listed units of every lot go before any unit not listed (a post lists the newest units, so
-    -- they need not sit in the oldest lots); the lots of the book without fates have none
-    if o and o.listedFirst and list then
+    -- with the fates: q units off list[i], fromListed of them listed
+    local function Take(i, q, fromListed)
+        local lot = list[i]
+        cost = cost + q * lot.unit
+        if o.piece then o.piece(lot, q) end
+        local share, free = q / lot.qty, (q - fromListed) / q
+        for p, units in pairs(lot.parts) do
+            local u = units * share
+            lot.parts[p] = units - u
+            if o.each then o.each(lot, p, u, u * free) end
+        end
+        lot.listed, lot.qty, left = lot.listed - fromListed, lot.qty - q, left - q
+        if lot.qty <= TINY then table_remove(list, i) end
+    end
+    -- the lots of the book without fates have no parts: theirs is the oldest first alone
+    if o and list and o.listedFirst then
         for i = #list, 1, -1 do
             if left <= TINY then break end
+            local q = list[i].parts and math_min(list[i].listed, left) or 0
+            if q > TINY then Take(i, q, q) end
+        end
+    elseif o and list then
+        local i = 1
+        while list[i] and left > TINY do
             local lot = list[i]
-            local q = lot.parts and math_min(lot.listed or 0, left) or 0
-            if q > TINY then
-                cost = cost + q * lot.unit
-                if o.piece then o.piece(lot, q) end
-                local share = q / lot.qty
-                for p, units in pairs(lot.parts) do
-                    local u = units * share
-                    lot.parts[p] = units - u
-                    if o.each then o.each(lot, p, u, 0) end
-                end
-                lot.listed, lot.qty, left = lot.listed - q, lot.qty - q, left - q
-                if lot.qty <= TINY then table_remove(list, i) end
-            end
+            local q = lot.parts and math_min(lot.qty - lot.listed, left) or 0
+            if q > TINY then Take(i, q, 0) end
+            if list[i] == lot then i = i + 1 end
         end
     end
+    -- what is left: the oldest first (with the fates the other kind of units, the passes above took theirs)
     while list and list[1] and left > TINY do
         local lot = list[1]
         local q = math_min(lot.qty, left)
@@ -375,8 +387,9 @@ local function Replay(r, char, intake, track)
     local function Base()
         local _, _, gone = FM.LotsHeld(lots, function(key) return MadeRecipe(key, logged) end, baseUnits)
         local at = baseT
-        -- the fates: the listed units go first (a sold auction whose mail was not read yet is no longer held)
-        local o = { listedFirst = true, piece = function(lot, q) Change(costs, lot.t, -q * lot.unit) end }
+        -- the fates: the units not listed go first (the reading counts your auctions and their sales on the way; that
+        -- of all your characters only the logged-in one's sales, R.heldBase is kept as it was read)
+        local o = { piece = function(lot, q) Change(costs, lot.t, -q * lot.unit) end }
         if track then o.each = function(lot, p, u, free) Gone(lot, p, u, free, at) end end
         for key, n in pairs(gone) do TakeOldest(lots[key], n, o) end
         baseT = nil

@@ -10,6 +10,8 @@
 --   * a unit listed after the window is traded again: its sale counts against its purchase cost
 --   * a post lists the newest units not listed yet, also those bought or made in its own minute; units that came back
 --     unsold (expired, cancelled) are listed no longer and the next post lists them first, not a newer purchase
+--   * a sale takes the listed units, of any purchase; a craft and the units a reading no longer finds take the units
+--     not listed (a reading counts your auctions, and the sales of every character whose mail is not read yet)
 --   * checked, own use is out of the AH's money, Bought and the "Paid over the usual price" loss, and out of what you
 --     hold; unchecked, every purchase counts as before
 --   * All characters: listed by any of them; one character alone: a unit it mailed to another of yours (R.mailed)
@@ -123,13 +125,13 @@ H.test("ownuse: potions listed again within the hour are a flip; drunk, or kept 
     Buy(r, NOW - 3 * HOUR, POTION, 20, 2000)
     Post(FM, r, NOW - 3 * HOUR + 1800, POTION, 20)
     H.same(Own(FM, r, {}), {}, "a flip is no own use")
-    -- 10 more bought: 6 drunk, 4 still in the bags 2 hours later
+    -- 10 more bought: 6 drunk, 4 still in the bags 2 hours later (a reading counts the 20 on the AH too)
     Buy(r, NOW - 2 * HOUR, POTION, 10, 1000)
-    local units, kept = Own(FM, r, { [POTION] = 4 })
+    local units, kept = Own(FM, r, { [POTION] = 24 })
     H.eq(units[POTION], 10, "drunk and kept past the hour: all 10 are own use")
     H.eq(kept[POTION], 4, "of them 4 still held")
     -- within the hour the ones still held count as bought to trade; the ones drunk are gone unlisted already
-    local soon, soonKept = Own(FM, r, { [POTION] = 4 }, NOW - 2 * HOUR + 1200)
+    local soon, soonKept = Own(FM, r, { [POTION] = 24 }, NOW - 2 * HOUR + 1200)
     H.eq(soon[POTION], 6, "20 minutes after the purchase: only the 6 drunk")
     H.eq(soonKept[POTION], 0, "the 4 held are not decided yet")
     H.eq(FM.OWN_USE_WINDOW, HOUR, "the window is an hour")
@@ -219,15 +221,41 @@ H.test("ownuse: a post lists the newest units: potions drunk before a flip of th
     Buy(r, NOW - 5 * HOUR, POTION, 10, 1000)
     Buy(r, NOW - 3 * HOUR, POTION, 20, 4000)
     Post(FM, r, NOW - 3 * HOUR + 600, POTION, 20)
-    local units, _, own = Own(FM, r, { [POTION] = 20 })
+    local units, kept, own = Own(FM, r, { [POTION] = 20 })
     H.eq(units[POTION], 10, "10 own use")
     H.eq(own.list[1] and own.list[1].unit, 100, "the ones bought first, at 1s")
+    H.eq(kept[POTION], 0, "the 20 the reading found are the ones on the AH: none of the 10 is held")
     -- the 20 sold: the sale takes the listed units, not the ones drunk
     r.invoices[#r.invoices + 1] = table.concat({ FM.Stamp(NOW - 2 * HOUR), "Ada", "seller", NAMES[POTION], "Buyer", B(20),
         B(6000), B(6000), B(0), B(300), FM.Stamp(NOW - 2 * HOUR) }, ",")
     units, _, own = Own(FM, r, {})
     H.eq(units[POTION], 10, "sold: still the 10 drunk")
     H.eq(own.list[1] and own.list[1].unit, 100, "sold: the ones bought first")
+end)
+
+H.test("ownuse: a flip listed before potions bought and drunk: the reading leaves the listed ones on the AH", function()
+    local FM, _, _, r = Session()
+    -- 20 at 2s bought and listed; while they run, 10 at 1s bought and drunk
+    Buy(r, NOW - 5 * HOUR, POTION, 20, 4000)
+    Post(FM, r, NOW - 5 * HOUR + 600, POTION, 20)
+    Buy(r, NOW - 3 * HOUR, POTION, 10, 1000)
+    local units, kept, own = Own(FM, r, { [POTION] = 20 })
+    H.eq(units[POTION], 10, "the 10 drunk are own use")
+    H.eq(kept[POTION], 0, "none of them held")
+    H.eq(own.list[1] and own.list[1].unit, 100, "the ones bought last, at 1s")
+    -- a material listed, then more bought and crafted into bracers never listed: the craft takes the ones not listed
+    local FM2, _, _, r2 = Session()
+    Buy(r2, NOW - 6 * HOUR, LEATHER, 10, 1000)
+    Post(FM2, r2, NOW - 6 * HOUR + 600, LEATHER, 10)
+    Buy(r2, NOW - 5 * HOUR, LEATHER, 10, 2000)
+    Craft(r2, NOW - 4 * HOUR, BRACERS, 2, LEATHER, 10)
+    local units2, _, own2 = Own(FM2, r2, { [LEATHER] = 10 })
+    H.eq(units2[LEATHER], 10, "the 10 crafted are own use")
+    H.eq(own2.list[1] and own2.list[1].unit, 200, "the ones bought last, at 2s")
+    -- the listed leather sold: still the same
+    r2.invoices[#r2.invoices + 1] = table.concat({ FM2.Stamp(NOW - 2 * HOUR), "Ada", "seller", NAMES[LEATHER], "Buyer",
+        B(10), B(3000), B(3000), B(0), B(150), FM2.Stamp(NOW - 2 * HOUR) }, ",")
+    H.eq(Own(FM2, r2, {})[LEATHER], 10, "sold: the 10 crafted are still own use")
 end)
 
 H.test("ownuse: an auction that came back unsold and is posted again does not list a newer purchase", function()
@@ -294,6 +322,22 @@ local function UsedDay()
     FM.WorthOthersChanged()
     return FM, env, state, r, day
 end
+
+H.test("ownuse: All characters: an auction another character sold, whose mail it has not read yet, is held", function()
+    local FM, _, state, r = Session()
+    -- Ada keeps 10 potions past the hour; Bee bought 20, listed them and they sold, its mail not read yet
+    Buy(r, NOW - 5 * HOUR, POTION, 10, 1000)
+    state.bags[POTION] = 10
+    Buy(r, NOW - 4 * HOUR, POTION, 20, 4000, "Bee")
+    Post(FM, r, NOW - 4 * HOUR + 600, POTION, 20, "Bee")
+    r.charInfo.Bee = { guid = "G-B", seen = NOW - HOUR }
+    r.owned.Bee = { t = NOW - HOUR, v = 2, list = table.concat({ B(7), POTION, B(20), B(300), "s", B(0) }, ":") }
+    FM.WorthOthersChanged()
+    local parts = select(6, FM.WorthNow(true))
+    H.eq(parts.all.othersSold and #parts.all.othersSold, 1, "Bee's sale is on its way")
+    local items = FM.PerfOwnHeldNow(parts, NOW)
+    H.eq(items[1] and Round(items[1].units), 10, "Ada's 10 potions are own use she still holds, not gone")
+end)
 
 H.test("ownuse: unchecked, every purchase counts as before; checked, own use leaves the line, Bought and the losses", function()
     local FM, env = UsedDay()
@@ -379,6 +423,22 @@ local function Mail(FM, r, t, key, units, to)
         r.charInfo[to] = { seen = t - HOUR }
     end
 end
+
+H.test("ownuse: potions drunk, then a flip of the same potion still on the AH: checked, the line does not move", function()
+    local FM, env, r, day, ReadAt = MailDay()
+    Buy(r, day + HOUR, POTION, 10, 1000)
+    ReadAt(day + 2 * HOUR, { ["6948"] = 1, [POTION] = 10 })
+    ReadAt(day + 3 * HOUR, { ["6948"] = 1 })
+    Buy(r, day + 4 * HOUR, POTION, 20, 4000)
+    Post(FM, r, day + 4 * HOUR + 600, POTION, 20)
+    -- the auction running, 12 hours left
+    r.owned.Ada = { t = day + 4 * HOUR + 700, v = 2,
+        list = table.concat({ B(9), POTION, B(20), B(300), "r", B(12 * HOUR) }, ":") }
+    ReadAt(day + 5 * HOUR, { ["6948"] = 1 })
+    env.clock = day + 6 * HOUR
+    H.eq(Round(FM.PerfSeries("day", env.clock, "all", false).change), -1000, "unchecked: the 10 drunk are a loss")
+    H.eq(Round(FM.PerfSeries("day", env.clock, "all", true).change), 0, "checked: they are own use, the flip is held")
+end)
 
 H.test("ownuse: one character's view: units mailed to another of yours that it still holds stay in the sender's view", function()
     local FM, env, r, day, ReadAt = MailDay()

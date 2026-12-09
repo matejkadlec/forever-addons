@@ -3435,7 +3435,10 @@ Monday). Only the AH counts: loot, quests, vendors, trainers, repairs and flight
   * **What stays a real loss**: a traded unit that later leaves without a sale, an expired deposit, a sale under cost,
     paying over the usual price for units that were traded
   * **Which units a post lists**: those that came back unsold first (an expired or cancelled auction posted again),
-    then the newest ones you hold (you list what you just bought or made)
+    then the newest ones you hold (you list what you just bought or made). A sale takes the listed units; a craft,
+    and what a reading of your items no longer finds, the units not listed (the listed ones are on the AH, sold, or on
+    their way back, and the reading counts them, the sales of your other characters whose mail they have not read yet
+    too)
   * **All characters**: listed by any of them. **One character**: a unit it mailed to another of yours keeps the rule
     of every purchase in its own view (the other character used it, not this one). A mail takes the newest units the
     character bought or crafted of the item before it, not those it still holds; units it looted or bought from a
@@ -3445,7 +3448,7 @@ Monday). Only the AH counts: loot, quests, vendors, trainers, repairs and flight
     count exactly; learned and worn units leave at once; the others' drop is spread evenly over the readings between
     their arrival (or the first reading of what you held, when it found them) and the next purchase of the same item
     (or now), for a character you are not logged in with up to its last reading. On the maintainer's data of
-    2026-12-09: 26,886 units of 194 purchases are own use, 2,822 of them still held, 82 learned or worn, 1,572 gone
+    2026-12-09: 26,788 units of 194 purchases are own use, 2,822 of them still held, 109 learned or worn, 1,447 gone
     before the first reading or in a craft that made nothing, 22,410 (mostly ammo) spread
   * `/fm held` lists what the tab leaves out of Held from the AH right now as your own use
   * Vendor flips are not touched: an item bought from a vendor is no AH purchase, and a vendor's money for an AH

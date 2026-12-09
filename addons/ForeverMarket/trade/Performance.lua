@@ -494,13 +494,13 @@ function FM.OwnUse(r, now, held)
     local stations = Stations(r, nameKeys)
     local arrivals = book.arrivals
     -- the lot units you no longer hold: the oldest of each item's lots (the newest are those held, scan/Worth.lua),
-    -- the listed ones first (an auction your other character sold, whose mail is not read yet, is held by nobody):
-    -- what is not known to be gone stays held
+    -- those not listed first (held counts your auctions, running, sold or on their way back: OwnHeld): what is not
+    -- known to be gone stays held
     if held then
         local _, _, gone = FM.LotsHeld(book.lots, book.Recipe, held)
         -- the first reading found them (it took those it did not find): they left after it
         local baseT = FM.HeldBase and FM.HeldBase(r, "*")
-        local o = { listedFirst = true, each = function(lot, p, _, free)
+        local o = { each = function(lot, p, _, free)
             if free > 1e-6 then
                 p.fates = p.fates or {}
                 p.fates[#p.fates + 1] = { units = free, from = lot.t, to = After(arrivals[lot.key], lot.t) or now, key = lot.key,
@@ -1016,15 +1016,17 @@ local cache = {} -- scope, mode and "Ignore non-profit purchases" -> { r, char, 
 -- The rule of your own use (FRV-467) in the series' key: a series of an earlier rule is built again
 local OWN_RULE = 1
 
--- What all your characters hold right now for FM.OwnUse: the live reading's units with its sold auctions (their mail
--- is not read yet), nil without a reading
+-- What all your characters hold right now for FM.OwnUse: the live reading's units with the sold auctions of every
+-- character (their mail is not read yet), nil without a reading
 local function OwnHeld(parts)
     local all = type(parts) == "table" and parts.all
     if not (all and type(all.units) == "table") then return nil end
     local held = {}
     for key, n in pairs(all.units) do held[key] = n end
-    for _, e in ipairs(all.sold or {}) do
-        if e.key then held[e.key] = (held[e.key] or 0) + (e.qty or 0) end
+    for _, sold in ipairs({ all.sold or {}, all.othersSold or {} }) do
+        for _, e in ipairs(sold) do
+            if e.key then held[e.key] = (held[e.key] or 0) + (e.qty or 0) end
+        end
     end
     return held
 end
