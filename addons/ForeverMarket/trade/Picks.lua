@@ -2638,7 +2638,7 @@ local function EvaluateFlip(c)
     -- an amount you set for this pick in the table (FRV-154, FRV-188: P.want, what it still buys of your number): it
     -- buys up to that many, whatever the market's mood, its share of the gold and your minimum profit say; the flip
     -- rule's prices still hold (whole price levels listed under what stays; a dip's margin; a commodity's shallow dip
-    -- its units up to 82% of usual, FLIP.SHALLOW_BUY, while your number passes its day and 5g gates: FRV-340)
+    -- its units up to 82% of usual, FLIP.SHALLOW_BUY, while your number passes its 10g gate: FRV-340, FRV-376)
     local want = P.want[row.key]
     if Yours(row.key) > 0 and not want then return nil, "you list it yourself" end
     local d = Demand(row.key)
@@ -2980,6 +2980,17 @@ function FM.PicksBlueprintOf(s, craft)
     return { price = l.price, mats = mats, cost = l.price / LEARN_DAYS + mats, learn = l, row = row, name = s.name }
 end
 
+-- The Camping recipes you have not learned, by character and station (P.campRows, FM.PicksBlueprintOf's table), from
+-- the pass's crafts (out.crafts). Every pass that judges a craft builds it (FRV-463): Candidates for the plan,
+-- FM.RemakeExtra for an edited pick out of scope and FM.PreviewPick for "Add item to Picks...", so these take a
+-- station's Blueprint as the plan does. A function of FM, not a local: the main chunk is at Lua 5.1's 200 locals
+function FM.PicksCampRows(out)
+    P.campRows = {}
+    for _, row in ipairs(type(out) == "table" and out.crafts or EMPTY) do
+        if row.craft.camping and not row.learned then P.campRows[tostring(row.craft.char) .. "|" .. row.key] = row end
+    end
+end
+
 -- "Exclude already listed items" (FRV-89; four thresholds since 1.107, FRV-389): your listings of the item (all your
 -- characters, as the room on the AH counts them, Yours) reach every threshold in use (P.listedOn: Settings > Picks >
 -- Thresholds): units, their value at your listing prices, a share of the row's C/8h and of its C/24h (the table's own
@@ -3082,10 +3093,7 @@ local function Candidates(out, why)
         return nil
     end
     -- the Camping recipes you have not learned, by character and station (FRV-454: FM.PicksBlueprintOf)
-    P.campRows = {}
-    for _, row in ipairs(out.crafts or EMPTY) do
-        if row.craft.camping and not row.learned then P.campRows[tostring(row.craft.char) .. "|" .. row.key] = row end
-    end
+    FM.PicksCampRows(out)
     -- every station a recipe lacks with none on the AH comes from its Blueprint (FRV-454): then the plan may learn it
     -- and craft the station (Tools), so the recipe is no information only (FRV-407) but a candidate; EvaluateCraft
     -- says when the Blueprint does not pay off with it
@@ -5921,6 +5929,8 @@ function FM.RemakeExtra(out, ctx, key, e)
     if not (old and old.extra) then return nil, "it is not out of scope in the plan shown" end
     StartPass(ctx)
     local ok, pick, reason = pcall(function()
+        -- a station's Blueprint as the plan judges it (FRV-463): your number too, not only Candidates' own pick
+        FM.PicksCampRows(out)
         -- on its own: one pick's share of the plan's gold, the one its plan judged its picks out of scope with (FRV-240:
         -- larger when the plan was planned again with the places it filled)
         P.perPick = tonumber(out.pickShare) or P.budget / math_max(1, P.slots)
@@ -5998,6 +6008,7 @@ end
 function FM.PreviewPick(out, ctx, key, from, n, prices)
     StartPass(ctx)
     local ok, res, why = pcall(function()
+        FM.PicksCampRows(out) -- a station's Blueprint as the plan judges it (FRV-463)
         P.perPick = tonumber(out.pickShare) or P.budget / math_max(1, P.slots)
         local e = { key = key, from = from, n = 1 }
         local c = SetCandidate(out, e)

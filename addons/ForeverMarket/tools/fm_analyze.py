@@ -354,7 +354,7 @@ def find_paths(args):
 
 # --------------------------------------------------------------------------- market data
 
-# scans (field 23, 1.136, FRV-436): the scans a merged record holds, empty (1) for a record of one scan; buys (field 24):
+# scans (field 23, 1.137, FRV-436): the scans a merged record holds, empty (1) for a record of one scan; buys (field 24):
 # those of them with a buy, which Picks' trust counts (FM.Buyers: intervals)
 DEEP_FIELDS = ['t', 'min', 'qty', 'n', 'q5', 'q20', 'median', 'own', 'gap', 'sold', 'soldN', 'soldVal',
                'amb', 'rep', 'new', 'newMin', 'ladder', 'sales', 'newLadder', 'ownMin', 'minOther', 'soldLow', 'scans',
@@ -1244,8 +1244,10 @@ def cmd_craft(m, args):
 # the record stats, as FRV-137 did: more rows, no depth). flip_rule and flip_outcome are
 # FM.FlipRule and FM.FlipOutcome rule for rule: tests/tools/test_flip_rule.py holds them to tests/fixtures/
 # flip_cases.txt, which tests/forevermarket/flips_test.lua holds the Lua to. The Dip of an item over 5g has two more
-# gates since 1.92 (FRV-310, FRV-311, measured in FRV-308), and a commodity has a shallow Dip (FRV-319): the guards
-# table (GUARDS) measures the Dip with and without each, by both halves of the days and a bootstrap over the items.
+# gates since 1.92 (FRV-310, FRV-311, measured in FRV-308), and a commodity has a shallow Dip (FRV-319; after a slide
+# too and with a lot up to 10g since 1.136, FRV-376, measured in FRV-357): the guards table (GUARDS) measures the Dip
+# with and without each, the shallow Dip's bounds until 1.135 too, by both halves of the days and a bootstrap over the
+# items.
 # An item with 3 to under 10 buyers a day (a thin market, FRV-336, measured in FRV-313) gets the Buy-out alone, of
 # units up to 40% of usual and 5g in all: its rows are reported apart, and THIN_VARIANTS measures each of its constants.
 # The backtest runs on covered hours (FRV-355, measured in FRV-342): a listing's clock runs only inside record
@@ -1270,10 +1272,11 @@ FLIP = {'MARGIN': 0.20, 'CAP': 1.10, 'WALL_MIN': 0.85, 'WALL_UNITS': 3, 'WALL_SH
                  True: {'near': {'p8': 0.60, 'p24': 0.85, 'p48': 0.93, 'hours': 4},
                         'far': {'p8': 0.20, 'p24': 0.65, 'p48': 0.78, 'hours': 11}}},
         'MIN_RECORDS': 24,
-        # FRV-319: a commodity's shallow Dip: the robust price over DIP and at most SHALLOW x usual, no slide (the 24h
-        # median known and at SLIDE x usual or more), units up to SHALLOW_BUY x usual, one batch of them SHALLOW_COST at
-        # most (None in a variant: any gold)
-        'SHALLOW': 0.87, 'SHALLOW_BUY': 0.82, 'SHALLOW_COST': 50000,
+        # FRV-319: a commodity's shallow Dip: the robust price over DIP and at most SHALLOW x usual, units up to
+        # SHALLOW_BUY x usual, one batch of them SHALLOW_COST at most (None in a variant: any gold; 5g until 1.135).
+        # SHALLOW_SLIDE is the port's alone: None = after a slide too (FRV-376, measured in FRV-357); a number measures
+        # the guard the shallow Dip had until 1.135 (the 24h median known and at that x usual or more, 0.95)
+        'SHALLOW': 0.87, 'SHALLOW_BUY': 0.82, 'SHALLOW_COST': 100000, 'SHALLOW_SLIDE': None,
         # FRV-336 (measured in FRV-313): a thin market, an item with THIN_BUYERS to under MIN_BUYERS buyers a day, gets
         # the Buy-out alone, of units at most THIN_TOP x usual, THIN_GOLD in all (None in a variant: any gold), its
         # listing sold THIN_SELLS in 8h. THIN_SWING is the port's alone: False measures these rows without the SWING gate
@@ -1438,10 +1441,12 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
             return None, 'a flood: 1.5 times the usual units listed'
         if (st.get('swing') is None or st['swing'] >= c['SWING']) and not (thin and not c['THIN_SWING']):
             return None, 'the price swings too much for a usual price'
-        if shallow and st.get('med24') is None:
-            return None, 'a shallow dip: no price of the day before'
-        if shallow and st['med24'] < c['SLIDE'] * U:
-            return None, 'under usual for a day: a slide, not a dip'
+        # a shallow Dip has no slide guard since 1.136 (FRV-376); SHALLOW_SLIDE measures the one it had
+        if shallow and c['SHALLOW_SLIDE'] is not None:
+            if st.get('med24') is None:
+                return None, 'a shallow dip: no price of the day before'
+            if st['med24'] < c['SHALLOW_SLIDE'] * U:
+                return None, 'under usual for a day: a slide, not a dip'
     target = c['TARGET'] * U
     z = int(math.floor(target))
     if z < floor:
@@ -1544,7 +1549,8 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
             take = min(q, batch - lot_units)
             lot_units, lot = lot_units + take, lot + take * u
         if lot > c['SHALLOW_COST']:
-            return None, 'a shallow dip: a buy over 5g'
+            # FM.FlipRule's text at the rule's 10g; a variant names its own gold
+            return None, 'a shallow dip: a buy over %gg' % (c['SHALLOW_COST'] / 10000.0)
     depth = sum(q for u, q in ladder if u < z) - units
     hours = depth / (buyers / 24.0) if buyers > 0 else 0
     if hours > c['DEPTH_MAX'] and not anyl:
@@ -2246,11 +2252,11 @@ SWEEPS = [('MARGIN', 'margin after the cut', [0.10, 0.15, 0.20, 0.25, 0.30], Tru
           ('DIP', 'the dip line x usual', [0.65, 0.70, 0.75, 0.80], True),
           ('DEAR', 'a dear item: usual price over', [10000, 20000, 30000, 50000, 100000], True),
           ('DIP_DEAR', 'a dear item\'s dip line x usual (0.75: none)', [0.65, 0.70, 0.75], True),
-          ('SLIDE', 'no Dip of a dear item, no shallow Dip: 24h median under x usual (0: off)', [0, 0.90, 0.95, 1.0],
-           True),
+          ('SLIDE', 'no Dip of a dear item: 24h median under x usual (0: off)', [0, 0.90, 0.95, 1.0], True),
           ('SHALLOW', 'a commodity\'s shallow dip up to x usual (0.75: none)', [0.75, 0.80, 0.84, 0.87, 0.90], True),
           ('SHALLOW_BUY', 'a shallow dip\'s units up to x usual', [0.78, 0.80, 0.82, 0.84], True),
-          ('SHALLOW_COST', 'a shallow dip\'s lot at most', [10000, 20000, 50000, 100000, None], True),
+          ('SHALLOW_COST', 'a shallow dip\'s lot at most', [20000, 50000, 100000, 200000, None], True),
+          ('SHALLOW_SLIDE', 'no shallow Dip: 24h median under x usual (off: none)', [None, 0.90, 0.95, 1.0], True),
           ('BUYOUT', 'a Buy-out: listings at most', [1, 2, 3], False),
           ('DEPTH_MAX', 'a Dip waits behind hours of buyers', [8, 24, 48], False),
           ('HALF', 'units beyond one listing at x price', [0.5, 0.85], False)]
@@ -2296,6 +2302,8 @@ def _say(text):
 def _sweep_value(v, name=None):
     if name in ('DEAR', 'SHALLOW_COST'):
         return money(v) if v is not None else 'any gold'
+    if name == 'SHALLOW_SLIDE' and v is None:
+        return 'off'
     return '/'.join(str(x) for x in v) if isinstance(v, tuple) else str(v)
 
 
@@ -2306,8 +2314,12 @@ GUARDS = [(False, 'the rule', {}),
           (False, 'without the slide guard (SLIDE 0)', {'SLIDE': 0}),
           (False, 'without a dear item\'s dip line (DIP_DEAR = DIP)', {'DIP_DEAR': FLIP['DIP']}),
           (False, 'without both (the rule until 1.91)', {'SLIDE': 0, 'DIP_DEAR': FLIP['DIP']}),
-          (True, 'the rule (a shallow Dip: up to 87% of usual, bought up to 82%, no slide, the lot up to 5g)', {}),
+          (True, 'the rule (a shallow Dip: up to 87% of usual, bought up to 82%, after a slide too, the lot up to 10g)',
+           {}),
           (True, 'without the shallow Dip (the rule until 1.91)', {'SHALLOW': FLIP['DIP']}),
+          (True, 'a shallow Dip not after a slide (FRV-376: the rule until 1.135)', {'SHALLOW_SLIDE': FLIP['SLIDE']}),
+          (True, 'a shallow Dip\'s lot up to 5g (FRV-376: the rule until 1.135)', {'SHALLOW_COST': 50000}),
+          (True, 'both (the shallow Dip from 1.92 to 1.135)', {'SHALLOW_SLIDE': FLIP['SLIDE'], 'SHALLOW_COST': 50000}),
           (True, 'a shallow Dip\'s lot of any gold', {'SHALLOW_COST': None}),
           (True, 'a shallow Dip bought with the margin (up to 75% of usual)', {'SHALLOW_BUY': FLIP_MARGIN_BUY})]
 FLIP_DRAWS = 4000   # resamples of the items (FRV-308's bootstrap, seed 7)

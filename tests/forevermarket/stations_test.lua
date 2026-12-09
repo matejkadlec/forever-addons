@@ -955,3 +955,44 @@ H.test("crafting stations: a Blueprint that gives no pick leaves the units you h
     H.eq(pick and pick.kind, "craft", "a pick that crafts")
     H.same(pick and pick.toolsToBuy, { "Sewing Machine" }, "the one on the AH")
 end)
+
+-- FRV-463: an out-of-scope pick with a number you set (FM.RemakeExtra) and the "Add item to Picks..." preview
+-- (FM.PreviewPick) judge a station you lack as the plan does: they build the Camping recipes not learned too
+-- (FM.PicksCampRows), so with Include not learned crafting stations checked the Blueprint route applies; unchecked,
+-- nothing changes
+H.test("crafting stations: Add item to Picks... and an edited pick out of scope take the Blueprint route as the plan does (FRV-463)", function()
+    local FM, env = SetupPicks()
+    FM.FilterSet("picks").stations = true
+    local plan, out = BlueprintPlan(FM, env, false, 30000)
+    H.same(plan and plan.stationsMade, { "Sewing Machine" }, "the plan learns the Blueprint")
+    local ctx = { view = View(false, { [BLUEPRINT] = 30000, [THREAD] = 2100 }),
+        sources = { profs = { { short = "lw", skill = 300 } } }, now = env.clock, nowMinutes = NOW_MINUTES }
+    local BLUEPRINT_LINE = "Needs a Sewing Machine: you have none, and none is on the AH now; the plan learns its "
+        .. "Blueprint (3g 0s 0c) and crafts one (its materials 21s 0c)."
+    -- Add item to Picks...: 2 Devilsaur Leggings
+    local res, why = FM.PreviewPick(out, ctx, "811", "craft", 2)
+    local pick = res and res.pick
+    H.same(pick and pick.stationsMade, { "Sewing Machine" }, "the preview learns the Blueprint; not " .. tostring(why))
+    H.eq(pick and StationLine(pick), BLUEPRINT_LINE, "its line")
+    H.eq(pick and Plain(pick.steps[1]), "buy Blueprint: Sewing Machine on the AH (3g 0s 0c), learn it, buy its materials "
+        .. "(21s 0c) and craft a Sewing Machine", "its step")
+    H.eq(pick and Has(pick.shopping, BLUEPRINT), true, "the Blueprint to buy")
+    -- the plan's pick out of scope, with your number of 2
+    plan.extra = true
+    local e = { key = "811", n = 2, from = "craft", since = env.clock, at = env.clock, held = 0 }
+    local extra, why2 = FM.RemakeExtra(out, ctx, "811", e)
+    H.same(extra and extra.stationsMade, { "Sewing Machine" }, "the edited pick learns the Blueprint; not " .. tostring(why2))
+    H.eq(extra and StationLine(extra), BLUEPRINT_LINE, "its line")
+    -- its charge: the Blueprint over 3 days and one station's materials, out of Expected as in the preview
+    H.eq(extra and pick and extra.expected, pick and pick.expected, "the same Expected as the preview of the same number")
+    -- unchecked: neither learns it, the red line of a station you lack stays (as before FRV-463)
+    FM.FilterSet("picks").stations = false
+    res = FM.PreviewPick(out, ctx, "811", "craft", 2)
+    pick = res and res.pick
+    H.eq(pick and pick.stationsMade, nil, "the preview: no Blueprint")
+    local text, color = StationLine(pick)
+    H.same({ text, color }, { "Needs a Sewing Machine: you have none, and none is on the AH now.", RED }, "the red line")
+    out.picks[#out.picks + 1] = { key = "812", extra = true }
+    extra = FM.RemakeExtra(out, ctx, "811", e)
+    H.eq(extra and extra.stationsMade, nil, "the edited pick: no Blueprint")
+end)

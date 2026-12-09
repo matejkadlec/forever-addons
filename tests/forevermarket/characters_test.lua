@@ -273,7 +273,7 @@ H.test("characters: /fm forget removes a character's records and readings, keeps
 end)
 
 -- Rule (FRV-435): /fm forget leaves no entry of the character in a per-character table of the realm but its Profit
--- history (worth, expected, mailed); since 1.136 that includes its first held reading, its held log, its last mailbox
+-- history (worth, expected, mailed); since 1.137 that includes its first held reading, its held log, its last mailbox
 -- visit, its set and frozen picks and its sniper budget. The logged-in character's entries stay
 H.test("characters: /fm forget leaves no key of the character but its Profit history", function()
     local FM, env = Load("Player-1-A", "Tester", "Surname")

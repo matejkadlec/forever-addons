@@ -915,8 +915,10 @@ end
 --                count): only at 70% of usual or under, and not after a slide (the median robust price of the 24
 --                hours before the newest record under 95% of usual: the usual price follows a lower price days late).
 --                A commodity also in a shallow dip (FRV-319, 1.92): the robust price over 75% and at most 87% of usual,
---                the day before at 95% of usual or more (no slide), no Buy-out: one batch of the units up to 82% of
---                usual, when that lot costs 5g at most (the rows of it earned 11% by the strict count)
+--                no Buy-out: one batch of the units up to 82% of usual, when that lot costs 10g at most. Since 1.136
+--                (FRV-376, measured in FRV-357 by the fixed count on 21.8 days) also after a slide and with a lot of 5
+--                to 10g: those rows earned +14% and +13%, as the others did (+13%); until then not after a slide and
+--                5g at most
 -- Rising prices and buying out a thin market above the usual price lost money in every variant: not built.
 local FLIP = {
     MARGIN = 0.20,     -- the list price after the cut is 20% over the dearest unit bought
@@ -927,9 +929,11 @@ local FLIP = {
     DEAR = 50000,      -- a dear item: its usual price over 5g; its Dip (never a commodity's, not its Buy-out) has two gates
     DIP_DEAR = 0.70,   -- a dear item's Dip: the robust price now at most 70% of usual (FRV-311: from 70 to 76% they lost)
     SLIDE = 0.95,      -- and none after a slide: st.med24, the 24h before the newest record, under 95% of usual (FRV-310)
-    SHALLOW = 0.87,    -- a commodity's shallow dip (FRV-319): the robust price over DIP and at most 87% of usual, no slide
+    SHALLOW = 0.87,    -- a commodity's shallow dip (FRV-319): the robust price over DIP and at most 87% of usual (after
+                       -- a slide too since 1.136, FRV-376: those rows earned +14%, the others +13%)
     SHALLOW_BUY = 0.82,     -- its units bought up to 82% of usual (the margin at the target would ask for 75%)
-    SHALLOW_COST = 50000,   -- and only when one batch of them costs 5g at most (a dearer lot earned 3%)
+    SHALLOW_COST = 100000,  -- and only when one batch of them costs 10g at most (FRV-376: a lot of 5 to 10g earned +13%
+                            -- as the others did; over 10g 2 rows, their halves apart; 5g until 1.135)
     TARGET = 0.95,     -- a dip is listed later at 95% of usual
     FLOOD = 1.5,       -- a dip with 1.5 times the usual units listed is a flood
     STOCK_DAYS = 2,    -- others list at most 2 days of buyers
@@ -979,19 +983,19 @@ local FLIP = {
     USUAL_DAYS = USUAL_DAYS, USUAL_MIN_DAYS = USUAL_MIN_DAYS, -- the 8 days' price: on 3 of the 8 days before today
     -- a row's prices from then on are old: grey, not handed to Picks (a Buy-out lists now, as Underpriced)
     STALE = { under = 15 * 60, buyout = 15 * 60, dip = 60 * 60 },
-    -- the backtest of each strategy and kind, every line from one run (FRV-355): tools/fm_analyze.py flips of 1.101.0
-    -- on 20.8 days to 2026-12-05 19:31, 57 full ladders (its strategies table), the strict count on the hours the
-    -- records cover; FRV-340's by the clock 1.97 to 1.100, FRV-274's until 1.96. The rows with a gain, gold (the
-    -- simulator), and the strict count's two
+    -- the backtest of each strategy and kind, every line from one run (FRV-376): tools/fm_analyze.py flips of 1.136.0
+    -- on 21.8 days to 2026-12-06 18:19, 60 full ladders (its strategies table), the strict count on the hours the
+    -- records cover; FRV-355's on 20.8 days 1.101 to 1.135, FRV-340's by the clock 1.97 to 1.100, FRV-274's until
+    -- 1.96. The rows with a gain, gold (the simulator), and the strict count's two
     BACKTEST = {
-        under = { item = { 88, 18, 83, 15 }, commodity = { 96, 31, 95, 32 } },
-        buyout = { item = { 95, 48, 89, 48 }, commodity = { 100, 45, 100, 43 } },
-        -- a commodity's ordinary Dip without the shallow ones (the tool's "not shallow" line: 136 rows, 133 counted)
-        dip = { item = { 96, 29, 81, 16 }, commodity = { 88, 22, 87, 19 } },
-        -- a commodity's shallow Dip (FRV-319), the tool's "shallow" line (117 rows)
-        shallow = { commodity = { 90, 14, 88, 13 } },
+        under = { item = { 89, 18, 83, 15 }, commodity = { 96, 32, 95, 32 } },
+        buyout = { item = { 95, 48, 89, 48 }, commodity = { 100, 52, 100, 50 } },
+        -- a commodity's ordinary Dip without the shallow ones (the tool's "not shallow" line: 163 rows, 124 counted)
+        dip = { item = { 96, 31, 82, 20 }, commodity = { 90, 22, 90, 19 } },
+        -- a commodity's shallow Dip (FRV-319, its bounds FRV-376), the tool's "shallow" line (303 rows, 243 counted)
+        shallow = { commodity = { 85, 14, 84, 13 } },
         -- a thin market's Buy-out (FRV-336), by the strict count alone: rows, the gain on the gold, the rows with a gain
-        thin = { item = { 20, 234, 100 } },
+        thin = { item = { 21, 220, 100 } },
     },
     NAME = { under = "Underpriced", buyout = "Buy-out", dip = "Dip", vendor = "Vendor flip" }, -- vendor: FRV-327
 }
@@ -1353,8 +1357,8 @@ end
 -- any } (any: an amount you set, FRV-188: the market's gates do not stop it, the price rule holds); nil = the market's
 -- flip. The Dip of an item whose usual price is over FLIP.DEAR has two more gates (FRV-310, FRV-311): the robust price
 -- at most FLIP.DIP_DEAR of usual, and st.med24 not under FLIP.SLIDE of usual; its Buy-out and Underpriced flip do not.
--- A commodity over the dip line and at most FLIP.SHALLOW of usual is a shallow dip (FRV-319): a Dip only, st.med24 known
--- and not under FLIP.SLIDE of usual, units up to FLIP.SHALLOW_BUY of usual, one batch of them FLIP.SHALLOW_COST at most.
+-- A commodity over the dip line and at most FLIP.SHALLOW of usual is a shallow dip (FRV-319): a Dip only, units up to
+-- FLIP.SHALLOW_BUY of usual, one batch of them FLIP.SHALLOW_COST at most; a slide does not stop it (FRV-376).
 -- An item with FLIP.THIN_BUYERS to under FLIP.MIN_BUYERS buyers a day (a thin market, FRV-336; not with lim.any) gets
 -- the Buy-out alone, of units at most FLIP.THIN_TOP of usual and FLIP.THIN_GOLD in all, its Expected by THIN_SELLS.
 -- Returns the row { kind ("under" | "buyout" | "dip"), units, cost, top (the dearest unit bought), sell (the list price
@@ -1441,19 +1445,11 @@ function FM.FlipRule(ladder, st, lim)
     if full then return nil, "the limits leave no buy that earns the margin under the listing that stays", full end
     -- the Dip's gates (FM.FlipDip, the price watch's dip too): the market itself is under the usual price
     local rp, notDip, now = FM.FlipDip(ladder, st, U, FLIP.DIP, any)
-    -- a commodity's shallow dip (FRV-319): over the dip line and at most FLIP.SHALLOW of usual, the same gates, and the
-    -- day before the newest record known and no slide (a record over the dip line is always "fresh")
+    -- a commodity's shallow dip (FRV-319): over the dip line and at most FLIP.SHALLOW of usual, the same gates (a record
+    -- over the dip line is always "fresh"). After a slide too since 1.136 (FRV-376: those rows earned as the others),
+    -- so it reads no price of the day before
     local shallow = not rp and not notDip and kind == "commodity" and now and now <= FLIP.SHALLOW * U or false
-    if shallow then
-        rp, notDip = FM.FlipDip(ladder, st, U, FLIP.SHALLOW, any)
-        if rp and not any then
-            if not st.med24 then
-                rp, notDip = nil, "a shallow dip: no price of the day before"
-            elseif st.med24 < FLIP.SLIDE * U then
-                rp, notDip = nil, "under usual for a day: a slide, not a dip"
-            end
-        end
-    end
+    if shallow then rp, notDip = FM.FlipDip(ladder, st, U, FLIP.SHALLOW, any) end
     if not rp then return nil, notDip or why end
     local target = FLIP.TARGET * U
     local z = math_floor(target)
@@ -1553,7 +1549,7 @@ function FM.FlipRule(ladder, st, lim)
             local take = math_min(l[2], batch - lotUnits)
             lotUnits, lot = lotUnits + take, lot + take * l[1]
         end
-        if lot > FLIP.SHALLOW_COST then return nil, "a shallow dip: a buy over 5g" end
+        if lot > FLIP.SHALLOW_COST then return nil, "a shallow dip: a buy over 10g" end
     end
     -- the units of others still under the target after its buy: how many hours of buyers the Dip waits behind
     local depth = -units

@@ -17,6 +17,8 @@ local _, FM = ...
 -- Exclude dip / vendor / AH flips), so Flip has no dialog; this file makes and lays out those controls too. Since 1.107
 -- Picks has "Crafting diversity" under Exclude crafting (FRV-364) and "Exclude already listed items" four thresholds
 -- (FRV-389): a threshold's row is there only while Settings > Picks > Thresholds has it in use (FM.FilterRowPresent).
+-- Since 1.136 "Restore defaults" left of the X sets the tab's filters back to their defaults at once (FRV-385,
+-- FM.FiltersRestoreDefaults): what its dialog holds and its filter row shows, nothing of another tab.
 
 local type = type
 local ipairs = ipairs
@@ -37,6 +39,9 @@ local TAB_NAME = { picks = "Picks", latest = "Craft", flips = "Flip", learn = "L
 local BOX_W = { [2] = 20, [3] = 28 } -- a number box as wide as its digits
 local DROPDOWN_W = 110 -- a dropdown's width (Skill up)
 local COIN = { "|cFFFFD700g|r", "|cFFC7C7CFs|r", "|cFFEDA55Fc|r" }
+local CLOSE_W = 24     -- the X (UIPanelCloseButtonNoScripts), 3 px in from the corner
+local RESTORE_GAP = 2  -- Restore defaults right of the title, this far left of the X (FRV-385)
+local RESTORE_TIP = "Every filter of this tab back to its default."
 
 -- Skill up's choices (FRV-291): at least this color at your skill now (trade/SkillUp.lua), each in its color
 local function SkillUpChoices()
@@ -588,6 +593,29 @@ local function Create()
     local close = CreateFrame("Button", nil, w, "UIPanelCloseButtonNoScripts")
     close:SetPoint("TOPRIGHT", w, "TOPRIGHT", -3, -3)
     close:SetScript("OnClick", function() w:Hide() end)
+    -- Restore defaults (FRV-385): on the title line left of the X, red like the settings page's Defaults, as wide as its
+    -- text in the small font; no confirmation, as Defaults has none
+    local restore = CreateFrame("Button", nil, w, "UIPanelButtonTemplate")
+    restore:SetNormalFontObject("GameFontNormalSmall")
+    restore:SetHighlightFontObject("GameFontHighlightSmall")
+    restore:SetText("Restore defaults")
+    local textW = restore:GetTextWidth()
+    w.restoreW = math_floor((type(textW) == "number" and textW > 0 and textW or 84) + 20.5)
+    restore:SetSize(w.restoreW, 20)
+    restore:SetPoint("RIGHT", close, "LEFT", -RESTORE_GAP, 0)
+    restore:SetScript("OnClick", function()
+        -- a box still being typed in gives its text up first, as a click elsewhere does
+        local focus = GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()
+        if focus and TypingHere() and focus.ClearFocus then focus:ClearFocus() end
+        FM.FiltersRestoreDefaults(w.tabId)
+    end)
+    FM.TableTip(restore, function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine("Restore defaults")
+        GameTooltip:AddLine(RESTORE_TIP, 1, 1, 1, true)
+        GameTooltip:Show()
+    end, "hover") -- a button: on hover (FRV-155)
+    w.restore = restore
     w.title = w:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     w.title:SetPoint("TOPLEFT", w, "TOPLEFT", PAD, -11)
     w.rows = {}
@@ -607,6 +635,26 @@ function FM.FilterRowPresent(tabId, key)
     if RowKeys(tabId)[key] then return false end
     if FM.ListedThresholdOn and FM.ListedThresholdOn(key) == false then return false end
     return true
+end
+
+-- Restore defaults (FRV-385): every filter of a tab's set that its dialog holds (FM.FilterRowPresent) or its filter row
+-- shows (FM.FILTER_ROW: Craft's Is profitable and Skill up) back to its default (FM.FILTER_DEFAULTS, core/Core.lua). A
+-- threshold of "Exclude already listed items" not in use keeps its value, and so do the other tabs' sets, the settings
+-- and the Settings scope. One change: FM.TableFiltersChanged once (Picks plans again, Farm computes again), not at all
+-- when every value was its default already. Returns how many values changed
+function FM.FiltersRestoreDefaults(tabId)
+    if not tabId then return 0 end
+    local set, setName = FM.TableFilters(tabId)
+    local inRow, changed = RowKeys(tabId), 0
+    for key, tabs in pairs(FM.FILTER_TABS) do
+        local default = FM.FILTER_DEFAULTS[key]
+        if tabs[tabId] and default ~= nil and (inRow[key] or FM.FilterRowPresent(tabId, key)) and set[key] ~= default then
+            set[key] = default
+            changed = changed + 1
+        end
+    end
+    if changed > 0 then FM.TableFiltersChanged(setName) end
+    return changed
 end
 
 -- The rows of a tab's set: its options, a child whose parent (or under) the tab lacks at the top (as Learn's level and
@@ -660,6 +708,8 @@ local function Layout(w, tabId, setName)
         y = y + ROW_H
         rows = math_max(rows, (y - TOP) / ROW_H)
     end
+    -- at least the title, Restore defaults and the X side by side on the title line (FRV-385)
+    width = math_max(width, PAD + w.title:GetStringWidth() + 8 + (w.restoreW or 0) + RESTORE_GAP + CLOSE_W + 3)
     w:SetSize(math_floor(width + 0.5), TOP + rows * ROW_H + PAD - 4)
 end
 
