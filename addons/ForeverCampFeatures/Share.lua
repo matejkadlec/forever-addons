@@ -238,6 +238,14 @@ local function TellRepair()
     end
 end
 
+-- True when this character's channel repair is done: its mark at CHANNEL_REPAIR or above, compared with >= (root
+-- AGENTS.md, Coding Rules), so an older release a player goes back to neither repairs again nor writes its lower
+-- number over a newer release's mark
+local function ChannelRepaired()
+    local mark = ns.CharData().channelRepair
+    return type(mark) == "number" and mark >= CHANNEL_REPAIR
+end
+
 -- Once per character: the permanent channel of a version before 1.6.0, which the game joined at every login before
 -- General, goes behind the player's channels and is left for good. When it is already gone but left number 1 empty
 -- with General on 2, every channel moves back one number. The repair is marked done only when a check finds the
@@ -245,10 +253,10 @@ end
 -- channel. Returns "changed" when it changed the channel list, "stuck" when the old channel would not go after
 -- MAX_JOIN_TRIES tries (nothing is joined then), nil when it is done
 local function RepairOldChannel()
-    local char = ns.CharData()
-    if char.channelRepair == CHANNEL_REPAIR then
+    if ChannelRepaired() then
         return nil
     end
+    local char = ns.CharData()
     local id = ChannelID()
     local others, last = OtherChannels(id)
     if id > 0 then
@@ -315,7 +323,7 @@ function ns.UpdateChannel(changedNow, unsettled)
         return JOIN_RETRY
     end
     local id = ChannelID()
-    local repaired = ns.CharData().channelRepair == CHANNEL_REPAIR
+    local repaired = ChannelRepaired()
     if repaired and not WantsChannel() then
         channelProblem = nil
         freshJoin = false
@@ -515,7 +523,7 @@ function ns.DebugShareLines()
     local _, last = OtherChannels(id)
     lines[#lines + 1] = string_format(L.DEBUG_CHANNEL_ORDER, last,
         channelProblem and L[channelProblem] or (id > last and L.DEBUG_CHANNEL_BEHIND or "-"),
-        ns.CharData().channelRepair == CHANNEL_REPAIR and L.DEBUG_CHANNEL_REPAIR_DONE or L.DEBUG_CHANNEL_REPAIR_DUE)
+        ChannelRepaired() and L.DEBUG_CHANNEL_REPAIR_DONE or L.DEBUG_CHANNEL_REPAIR_DUE)
     local C = C_ChatInfo
     local restricted = C.AreOutgoingAddonChatMessagesRestricted and Show(C.AreOutgoingAddonChatMessagesRestricted()) or "?"
     local lockdown = C.InChatMessagingLockdown and Show(C.InChatMessagingLockdown()) or "?"

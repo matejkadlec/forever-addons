@@ -681,6 +681,18 @@ H.test("the channel (FRV-287): a repair marked by a review build runs once more 
     H.eq(env.ForeverCampFeaturesSettings.chars["Player-6842-00CB83C3"].channelRepair, 2, "marked done")
 end)
 
+H.test("the channel (FRV-457): a newer release's higher repair mark counts as done and is never written over", function()
+    local saved = { chars = { ["Player-6842-00CB83C3"] = { foci = {}, channelRepair = 3 } } }
+    local _, env, seen = Load({ saved = saved, joinedAs = 5 })
+    H.eq(seen.left, nil, "nothing left")
+    H.same(seen.joined, {}, "nothing joined again")
+    H.same(seen.swaps, {}, "nothing moved")
+    H.eq(env.channel, 5, "still on its number")
+    H.eq(env.ForeverCampFeaturesSettings.chars["Player-6842-00CB83C3"].channelRepair, 3, "the newer mark stays")
+    env.SlashCmdList.FCF("debug")
+    H.eq(#Printed(env, "old channel repair: done"), 1, "/fcf debug calls it done")
+end)
+
 H.test("the channel (FRV-287): a setting changed right after login waits for the quiet channel list", function()
     local joinedEarly
     local _, env, seen = Load({ oldChannel = true, atLogin = function(ns, env, seen)
