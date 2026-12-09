@@ -27,8 +27,8 @@ local _, FM = ...
 -- R.heldBase[char], R.heldBase["*"] = "t|key=units;..."  the units of the first reading at cost, of the character and
 --   of all of them: what it did not find of your lots was gone by then (trade/Basis.lua)
 -- R.heldRule = the rule R.heldBase and R.heldLog were made by: under another rule both start again
--- R.heldLog[char] = { "t|mark|scope|total|deposits|sold|key:units:value:places:made;...", ... }  the parts of the
---   last readings, for /fm held
+-- R.heldLog[char] = { "t|mark|scope|total|deposits|sold|key:units:value:places:made;...[|list]", ... }  the parts of
+--   the last readings, for /fm held (list, 1.132: the list of your auctions read for it, ListField below)
 -- R.bank[char]    = "t|id:all:free,..."     your bank as last seen
 -- R.mailbox[char] = "t|money|id:count,..."  your mailbox as last seen
 -- R.mailboxFull[char] = the second of that reading when it showed every mail (1.108, FRV-397: the inbox showed all
@@ -352,10 +352,12 @@ local function Auctions(r, char, now, mailT, add, look, notes)
         local f = string_find(line, named, 1, true) and FM.Split(line, ",") or {}
         local kind, t = f[3], FM.Unstamp(f[1])
         if f[2] == char and f[4] and t then
-            -- an auction of the last days that the list no longer has: its post's auction is accounted for
+            -- an auction of the last days that the list no longer has: its post's auction is accounted for. It ran in
+            -- the list before the line's (prev), unless it is a sold row the line's own list showed first: that list
+            -- saw it (a post made after the list before can be sold before the next one)
             if (kind == "osold" or kind == "opart" or kind == "ocancel" or kind == "ogone") and now - t <= POSTS_BACK
                 and f[7] and not inList[f[7]] then
-                Auction(f[7], f[4], Dec(f[6]) or 0, FM.Unstamp(f[8]) or t)
+                Auction(f[7], f[4], Dec(f[6]) or 0, (kind == "osold" and f[9] == "s") and t or FM.Unstamp(f[8]) or t)
             end
             if kind == "mexpired" or kind == "mcancelled" then
                 local name, count = f[4]:match("^(.-) %((%d+)%)$")

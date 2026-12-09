@@ -204,6 +204,30 @@ H.test("held readings: a post the list of a later query lacks has ended, as befo
     H.eq(parts.own.units[CLOAK], nil, "an older list read 90 s after: ended")
 end)
 
+H.test("held readings: an auction sold between two lists takes its unit off its post, also when no list tells of posts", function()
+    local t0 = DAY1 + 10 * 3600
+    for _, case in ipairs({ { name = "an incomplete list", full = 0, q = t0 + 4790 }, { name = "no query this session", full = 1, q = 0 } }) do
+        local FM, env, _, r = Session(t0 + 4900)
+        r.mailbox.Ada = FM.Stamp(t0 - 3600) .. "|0|"
+        -- 2 cloaks posted 10:00, 10 minutes after a list; the 10:30 list showed the second one sold (its line's prev is
+        -- the list of 09:50, before the post); the list of 11:20 has the first one alone
+        Post(FM, r, t0, CLOAK, 2, 1000, 2, "i", B(100))
+        r.events[#r.events + 1] = table.concat({ FM.Stamp(t0 + 1800), "Ada", "osold", CLOAK, B(1), B(1000), B(101),
+            FM.Stamp(t0 - 600), "s", B(1), FM.Stamp(t0 + 1800 + 3600) }, ",")
+        r.owned.Ada = { t = t0 + 4800, q = case.q, v = 2, full = case.full, list = Row(B(100), CLOAK, 1, 1000, "a", 7 * 3600) }
+        local _, _, _, _, _, parts = FM.WorthNow(true)
+        H.eq(parts.own.units[CLOAK], 1, case.name .. ": the one running, no second one from the post")
+        H.eq(Round(parts.own.deposits), 10, case.name .. ": its half of the deposit")
+        H.eq(Round(SoldMoney(parts)), 950 + 10, case.name .. ": the sale on its way with the other half")
+        -- the sale's mail read: the sale is done, the running one stays
+        SaleMail(FM, r, C.names[CLOAK], 1, 1000, 10, 50, t0 + 1800 + 3600, t0 + 1800 + 3660)
+        env.clock = t0 + 5500
+        _, _, _, _, _, parts = FM.WorthNow(true)
+        H.eq(parts.own.units[CLOAK], 1, case.name .. ", the mail read: the one running")
+        H.eq(#parts.own.sold, 0, case.name .. ", the mail read: nothing on its way")
+    end
+end)
+
 H.test("held readings: an item post with some of its auctions in the list counts every unit once", function()
     local t0 = DAY1 + 10 * 3600
     local FM, _, _, r = Session(t0 + 600)
