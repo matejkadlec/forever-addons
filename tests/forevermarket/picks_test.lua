@@ -1231,7 +1231,8 @@ end)
 
 ---------------------------------------------------------------- the batch (FRV-103)
 -- Rule: proven x 1.25 when your units ran out, x 0.75 when units were left; without your own record a first batch
--- (an item: half the buyers of 8h, at least 10; a commodity: 6% of them, at most the first batch share of C/24h);
+-- (an item: half the buyers of 8h, at least 10 but that 10 never above the buyers of a day, at least 1, FRV-443; a
+-- commodity: 6% of them, at most the first batch share of C/24h);
 -- half when the margin is under the 8h deposit, twice for a commodity whose margin is 4 deposits or more; at most the
 -- room (share of C/24h) and 100 units (item) or 200 (commodity); what you list comes off, what you hold is inside it
 
@@ -1343,13 +1344,68 @@ H.test("batch: without your own record, a first batch of half the buyers of 8h, 
     end
     -- 440 buyers a day (146.7 in 8h), m 1s 28c, d 2s 05c: half of 73.3 = 36.7: 36
     H.eq(Make("803", 110, 300, 157, 205).batch, 36, "half of a first batch under the deposit")
-    -- 8 buyers a day (2.7 in 8h), m 39s 10c, d 11s 65c (Shadowskin Gloves): at least 10
-    H.eq(Make("804", 2, 10000, 5590, 1165, 1000000).batch, 10, "at least 10")
+    -- 8 buyers a day (2.7 in 8h), m 39s 10c, d 11s 65c (Shadowskin Gloves): at least 10 until 1.129, the buyers of a
+    -- day since FRV-443 (10 would be more than they buy)
+    H.eq(Make("804", 2, 10000, 5590, 1165, 1000000).batch, 8, "the buyers of a day, not 10")
+    -- 40 buyers a day (13.3 in 8h): at least 10
+    H.eq(Make("817", 10, 10000, 5590, 1165, 1000000).batch, 10, "at least 10")
     -- 112 buyers a day (37.3 in 8h), m 3s 59c, d 20c: 18.7, an item is never doubled: 18
     H.eq(Make("805", 28, 1000, 591, 20).batch, 18, "no boost for an item")
     -- m exactly the deposit: not halved (60 buyers a day, 20 in 8h: a first batch of 10, a load of 0.5 that sells 75%;
     -- FRV-441: with 36 a day the share of 10 units is 68%, under the minimum score)
     H.eq(Make("814", 15, 10000, 8500, 1000, 1000000).batch, 10, "a margin as big as the deposit is not under it")
+end)
+
+-- FRV-443 (FRV-371's table: batches far above the buyers of 8h did not sell): an item's first batch is
+-- max(half the buyers of 8h, min(10, the buyers of a day)), at least 1; the texts name the bound that set it
+H.test("batch: an item's first batch keeps its 10 under the buyers of a day, at least 1 (FRV-443)", function()
+    -- an item with b8 buyers in 8h (the buyers a day = 3 x b8) that sells at 10g (a single unit earns enough), d 1c,
+    -- C/24h 400 (room 100), one unit of others listed (more would be days of stock for so few buyers)
+    local function Make(key, b8, makes)
+        local FM, env = Setup({ [key] = 27 }, nil, 1000000)
+        local buyers = FM.Buyers
+        FM.Buyers = function(records, now)
+            local b = buyers(records, now)
+            b.perDay = 3 * b8
+            return b
+        end
+        local craft = BatchMarket(FM, key, 100000, 1000 * (makes or 1), 1, 400, makes)
+        craft.qty = 1
+        local view = View({ ["900"] = { ladder = { { 1000 * (makes or 1), 100000 } }, qty = 100000, own = 0 },
+            [key] = { ladder = { { 100000, 1 } }, qty = 1, own = 0 } })
+        local out = { crafts = { craft } }
+        return Compute(FM, env, out, view)[key], out
+    end
+    local cases = {
+        { 2, 6, "No sales of your own yet: a first batch, the buyers of a day (3 x the 2 of 8h) = 6; 10 would be more than they buy" },
+        { 1, 3, "No sales of your own yet: a first batch, the buyers of a day (3 x the 1 of 8h) = 3; 10 would be more than they buy" },
+        { 0.2, 1, "No sales of your own yet: a first batch of 1 (the buyers of a day, 3 x those of 8h, are under one; 10 would be more than they buy)" },
+        { 4, 10, "No sales of your own yet: at least 10 for a first batch (half of the 4 buyers of 8h is less)" },
+        { 30, 15, "No sales of your own yet: a first batch, half of the 30 buyers of 8h = 15" },
+    }
+    for i, c in ipairs(cases) do
+        local key = tostring(820 + i)
+        local pick, out = Make(key, c[1])
+        H.eq(pick and pick.batch, c[2], c[1] .. " buyers of 8h: " .. tostring(pick and "" or out.pickWhy and out.pickWhy[key]))
+        H.eq(pick and Reason(pick, c[3]) ~= nil, true, c[1] .. " buyers of 8h: the tooltip's line")
+    end
+    -- the reason of a batch under one craft names the bound that set it
+    local function Why(key, b8, makes)
+        local pick, out = Make(key, b8, makes)
+        H.eq(pick, nil, b8 .. " buyers of 8h, one craft makes " .. makes .. ": no pick")
+        return Uncolored(tostring(out.pickWhy and out.pickWhy[key]))
+    end
+    local why = Why("830", 2, 10)
+    H.eq(why:find("a first batch is 6 (the buyers of a day; 10 would be more than they buy), one craft makes 10", 1, true) ~= nil,
+        true, "the day bound: " .. why)
+    why = Why("831", 0.2, 2)
+    H.eq(why:find("a first batch is 1 (at least 1: the buyers of a day are fewer; 10 would be more than they buy), one craft makes 2",
+        1, true) ~= nil, true, "at least 1: " .. why)
+    why = Why("832", 4, 20)
+    H.eq(why:find("a first batch is 10 (at least 10), one craft makes 20", 1, true) ~= nil, true, "at least 10 as before: " .. why)
+    why = Why("833", 30, 20)
+    H.eq(why:find("a first batch is 15 (half of the 30 buyers of 8h), one craft makes 20", 1, true) ~= nil, true,
+        "half as before: " .. why)
 end)
 
 H.test("batch: a commodity's first batch is 6% of the buyers of 8h, twice with a margin of 4 deposits or more", function()

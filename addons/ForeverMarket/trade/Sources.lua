@@ -157,6 +157,85 @@ local function RecipeName(itemName)
 end
 FM.RecipeNameOf = RecipeName -- the recipe a pattern item's name teaches (trade/QuestieVendors.lua, FRV-199)
 
+---------------------------------------------------------------- a pattern's recipe by item ID (FRV-458)
+-- A pattern is matched to its recipe by the spell it teaches, from the client's own data (trade/PatternData.lua, made by
+-- tools/build_patterns.py: FM.PATTERN_SPELL by item ID, FM.PATTERN_RECIPE and FM.PATTERN_REP), and the recipe's spell
+-- is ForeverArtisan's recipe id: no item name or tooltip text is read, so it works in every client language. Only an
+-- item the data does not have (a later client patch before the data is made again) is still found by its English name
+-- ("Pattern: ...", RecipeName). The main chunk is near Lua 5.1's 200 locals: the caches share one table
+local patternCache = {
+    artisan = {},  -- [spell] = ForeverArtisan's recipe name (the profession window's), set by FM.BuildSources
+    spells = {},   -- [spell] = the client's name of it (C_Spell.GetSpellName)
+    factions = {}, -- [faction ID] = the client's name of it
+}
+
+-- The recipe spell a pattern item teaches, nil for an item the data does not have
+local function PatternSpell(id)
+    local spells = FM.PATTERN_SPELL
+    return spells and spells[tonumber(id) or -1] or nil
+end
+FM.PatternSpell = PatternSpell -- trade/QuestieVendors.lua
+
+-- A recipe spell's name in the client's language: ForeverArtisan's, else the client's (C_Spell.GetSpellName: the
+-- profession window names a recipe by its spell, as NEW_RECIPE_LEARNED's is named); nil when neither has one
+local function RecipeOfSpell(spell)
+    if not spell then return nil end
+    local name = patternCache.artisan[spell] or patternCache.spells[spell]
+    if name then return name end
+    local api = C_Spell and C_Spell.GetSpellName
+    local ok, read = false, nil
+    if api then ok, read = pcall(api, spell) end
+    if ok and type(read) == "string" and read ~= "" and not FM.IsSecret(read) then
+        patternCache.spells[spell] = read
+        return read
+    end
+    return nil
+end
+
+-- The recipe a pattern item teaches: its name as ForeverArtisan keys it and its spell; for an item the data does not
+-- have (or a spell the client does not name), the recipe its English name says ("Pattern: Tanning Rack")
+local function RecipeOfPattern(id, itemName)
+    local spell = PatternSpell(id)
+    return (spell and RecipeOfSpell(spell)) or RecipeName(itemName), spell
+end
+
+-- Whether a way to learn that teaches spell `taught` is one for recipe r (its spell r.id): a spell not known on either
+-- side leaves it to the name, two known ones must be equal (the client has two recipes named Turtle Scale Gloves: 10509,
+-- taught by pattern 8385, and 439118, taught by 217271)
+local function SameRecipe(r, taught)
+    local spell = type(r) == "table" and type(r.id) == "number" and r.id or nil
+    return not (spell and taught) or spell == taught
+end
+
+-- One entry of a table of patterns by recipe ({ bySpell, byName }: PatternKeys, the QuestieDB patterns): the one of the
+-- recipe's spell, else the one of its name that teaches no other spell (spellOf(entry): the spell an entry teaches)
+local function ByRecipe(t, recipeName, r, spellOf)
+    local hit = type(r) == "table" and type(r.id) == "number" and t.bySpell[r.id]
+    if hit then return hit end
+    hit = t.byName[recipeName]
+    if hit and SameRecipe(r, spellOf(hit)) then return hit end
+    return nil
+end
+
+-- A recipe from the client's data of the spell its pattern teaches, shaped like ForeverArtisan's (the same loop takes
+-- both): its made item and count and its materials by item ID; nil when the data does not have it
+local function DataRecipe(spell)
+    local d = FM.PATTERN_RECIPE and FM.PATTERN_RECIPE[spell]
+    if type(d) ~= "table" or not d[3] then return nil end
+    local reagents = {}
+    for i = 3, #d - 1, 2 do reagents[#reagents + 1] = { id = tostring(d[i]), n = d[i + 1] } end
+    return { id = spell, itemId = tostring(d[1]), learned = false, reagents = reagents, makes = d[2] or 1, fromPattern = true }
+end
+
+-- Whether the client holds an item's data (C_Item.IsItemDataCachedByID): its tooltip is complete then, in any language
+local function ItemCached(id)
+    local api = C_Item and C_Item.IsItemDataCachedByID
+    id = tonumber(id)
+    if not (api and id) then return false end
+    local ok, cached = pcall(api, id)
+    return ok and not FM.IsSecret(cached) and cached == true
+end
+
 local function Joined(lines)
     local out = {}
     for i, line in ipairs(List(lines)) do out[i] = tostring(line) end
@@ -262,10 +341,17 @@ local function SpecSpellName(spec)
     return spec.name .. " Leatherworking"
 end
 
--- The specialization one tooltip line of a pattern asks for ("Requires Tribal Leatherworking"): its name, else nil
+-- The specialization one tooltip line of a pattern asks for ("Requires Tribal Leatherworking"; FRV-458: the client's
+-- ITEM_REQ_SKILL, "Requires %s", when it has one plain %s, else the English form): its name, else nil
 local function SpecOfLine(text)
     if type(text) ~= "string" or FM.IsSecret(text) then return nil end
-    local need = string_match(text, "^Requires (.+)$")
+    local need
+    local fmt = ITEM_REQ_SKILL
+    if type(fmt) == "string" and not FM.IsSecret(fmt) and select(2, fmt:gsub("%%s", "")) == 1 and not fmt:find("%%%d") then
+        local before, after = string_match(fmt, "^(.-)%%s(.*)$")
+        need = string_match(text, "^" .. EscapePattern(before) .. "(.+)" .. EscapePattern(after) .. "$")
+    end
+    need = need or string_match(text, "^Requires (.+)$")
     if not need then return nil end
     for _, spec in ipairs(LW_SPECS) do
         if need == SpecSpellName(spec) then return spec.name end
@@ -386,12 +472,41 @@ local function RepOfLines(lines)
 end
 FM.RepOfLines = RepOfLines -- for the tests
 
--- The reputation a pattern item asks for, from the client's tooltip of it: { faction, standing }, false for none (its
--- tooltip is loaded: it has its "Use: Teaches you how to" line), nil while the client has not loaded it (asked for)
+-- The reputation a pattern item asks for by the client's data (FM.PATTERN_REP, FRV-458): { faction, standing } with the
+-- faction's name in the client's language (C_Reputation.GetFactionDataByID, as your standings are named), and true when
+-- the data has one; nil and true while the client does not name its faction; nil and false for none or an item the
+-- data does not have
+local function DataRep(id)
+    local packed = FM.PATTERN_REP and FM.PATTERN_REP[tonumber(id) or -1]
+    if type(packed) ~= "number" then return nil, false end
+    local factionID, standing = math.floor(packed / 10), packed % 10
+    local name = patternCache.factions[factionID]
+    local api = C_Reputation and C_Reputation.GetFactionDataByID
+    if not name and api then
+        local ok, d = pcall(api, factionID)
+        local read = ok and type(d) == "table" and d.name
+        if type(read) == "string" and read ~= "" and not FM.IsSecret(read) then
+            name = read
+            patternCache.factions[factionID] = read
+        end
+    end
+    if not name then return nil, true end
+    return { faction = name, standing = standing }, true
+end
+
+-- The reputation a pattern item asks for: the client's data by item ID (DataRep, FRV-458; false for a pattern the data
+-- has without one), else the client's tooltip of it: { faction, standing }, false for none (its tooltip is loaded: it
+-- has its "Use: Teaches you how to" line, or the client holds the item's data), nil while the client has not loaded it
+-- (asked for)
 local patternReps = {}
 local function PatternRep(key)
     local cached = patternReps[key]
     if cached ~= nil then return cached end
+    local dataRep, hasRep = DataRep(key)
+    if dataRep or (not hasRep and PatternSpell(key)) then
+        patternReps[key] = dataRep or false
+        return patternReps[key]
+    end
     local api = C_TooltipInfo and C_TooltipInfo.GetItemByID
     local id = tonumber(key)
     if not (api and id) then return nil end
@@ -404,13 +519,15 @@ local function PatternRep(key)
             lines[i] = text
             if string_find(text, "^Use: Teaches you how to ") then loaded = true end
         end
+        if lines[1] and ItemCached(id) then loaded = true end
     end
     local rep = RepOfLines(lines)
-    if rep or loaded then
+    -- a loaded tooltip without the line is none, unless the data says the pattern asks for one (not known yet then)
+    if rep or (loaded and not hasRep) then
         patternReps[key] = rep or false
         return patternReps[key]
     end
-    if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+    if not loaded and C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
     return nil
 end
 
@@ -736,8 +853,9 @@ local function ReadContacts(profSkill)
                         v.unlimited = offer
                     end
                     -- a recipe to learn; one the visitor knew already, for your other characters (FRV-354). The item's
-                    -- kind, "Already known" and the skill it asks for are read in any client language (FRV-433)
-                    local recipe = RecipeName(it.name)
+                    -- kind, "Already known" and the skill it asks for are read in any client language (FRV-433), the
+                    -- recipe it teaches by its item ID (FRV-458: its spell, named as ForeverArtisan names it)
+                    local recipe, spell = RecipeOfPattern(id, it.name)
                     if recipe and IsPattern(it.type, id) then
                         local text = Joined(it.requires) .. "\n" .. Joined(it.tooltip)
                         -- knownTo: the visitor's name, false when no visitor is saved (no way for anyone)
@@ -752,16 +870,21 @@ local function ReadContacts(profSkill)
                                     routes[recipe] = list
                                     -- prof, pattern and lines: a recipe ForeverArtisan does not list is built from its
                                     -- pattern's saved lines (FRV-199, PatternRecipe)
-                                    -- rep: its lines say it needs a reputation; repReq: which (FRV-246), when they name
-                                    -- the faction
+                                    -- rep: it needs a reputation; repReq: which (FRV-246), when the client's data or
+                                    -- its lines name the faction (FRV-458: the data first)
                                     local lines = List(it.tooltip)
+                                    local dataRep, hasRep = DataRep(id)
                                     local repReq, unnamed = RepOfLines(lines[1] and lines or List(it.requires))
+                                    repReq = dataRep or repReq
+                                    -- spec: by the recipe's spell when the data knows it (SPEC_RECIPES), else its lines
+                                    local spec
+                                    if spell then spec = SPEC_RECIPES[spell] else spec = SpecOfLines(it.requires, it.tooltip) end
                                     list[#list + 1] = { kind = "vendor", req = req, price = price, where = Place(entry),
                                         limited = limited, repReq = repReq,
-                                        rep = (repReq or unnamed or string_find(text, "with this faction", 1, true)) and true or nil,
+                                        rep = (repReq or unnamed or hasRep or string_find(text, "with this faction", 1, true)) and true or nil,
                                         npc = entry.name, mapID = entry.mapID or entry.m, x = entry.x, y = entry.y,
                                         level = tonumber(it.levelReq) or ItemLevelReq(id) or RecipeOwnLevel(List(it.tooltip)),
-                                        spec = SpecOfLines(it.requires, it.tooltip), prof = prof, pattern = key,
+                                        spec = spec, prof = prof, pattern = key, spell = spell,
                                         lines = lines, knownTo = knownTo, repFrom = adj and adj.rep, barter = adj and adj.barter }
                                 end
                             end
@@ -797,13 +920,15 @@ local function RoutesFor(routes, first)
     return out
 end
 
--- Recipe items seen on the AH (by name), so "learn" can point at a pattern to buy
+-- Recipe items seen on the AH, so "learn" can point at a pattern to buy: { bySpell = { [recipe spell] = key }, byName =
+-- { [recipe name] = key } } (FRV-458: by the spell its item ID teaches, named as ForeverArtisan names it; an item the
+-- client's data does not have by its English name). Read with ByRecipe
 local function PatternKeys()
-    local out = {}
-    local names = FM.R().names
-    for key, name in pairs(names) do
-        local recipe = RecipeName(name)
-        if recipe then out[recipe] = key end
+    local out = { bySpell = {}, byName = {} }
+    for key, name in pairs(FM.R().names or {}) do
+        local recipe, spell = RecipeOfPattern(key, name)
+        if spell then out.bySpell[spell] = key end
+        if recipe then out.byName[recipe] = key end
     end
     return out
 end
@@ -853,12 +978,18 @@ local function PatternLevel(key)
     return RecipeOwnLevel(lines)
 end
 
--- The specialization a pattern on the AH asks for, from its own tooltip lines (FRV-110): its name, false for none,
--- nil while the client has not loaded the item (none is only kept once its name is known, so its lines are complete)
+-- The specialization a pattern on the AH asks for: by the spell its item ID teaches (FRV-458, SPEC_RECIPES), else from
+-- its own tooltip lines (FRV-110): its name, false for none, nil while the client has not loaded the item (none is only
+-- kept once its name is known, so its lines are complete)
 local patternSpecs = {}
 local function PatternSpec(key)
     local cached = patternSpecs[key]
     if cached ~= nil then return cached end
+    local spell = PatternSpell(key)
+    if spell then
+        patternSpecs[key] = SPEC_RECIPES[spell] or false
+        return patternSpecs[key]
+    end
     local api = C_TooltipInfo and C_TooltipInfo.GetItemByID
     local id = tonumber(key)
     if not (api and id) then return nil end
@@ -879,10 +1010,10 @@ local function PatternSpec(key)
 end
 
 -- The specialization a Leatherworking recipe still to learn needs (FRV-110), nil for none: what one of its vendor
--- patterns' lines or its pattern on the AH ask for, else SPEC_RECIPES by its spell ID
+-- patterns (of its spell, FRV-458) or its pattern on the AH ask for, else SPEC_RECIPES by its spell ID
 local function RecipeSpecOf(r, recipeName, routes, patternKey)
     for _, route in ipairs(routes[recipeName] or {}) do
-        if route.spec then return route.spec end
+        if route.spec and SameRecipe(r, route.spell) then return route.spec end
     end
     local spec = patternKey and PatternSpec(patternKey)
     if spec then return spec end
@@ -896,10 +1027,23 @@ end
 -- recipe of its profession in the group "Camping" (FM.BuildSources: craft.stations). A tool without such a recipe (an
 -- Enchanting rod, the Black Forge) is no station: Picks keeps its plain check for it (trade/Picks.lua Tools).
 
--- The Blueprints among the items the AddOn knows by name (R.names): "Sewing Machine" -> the key of "Blueprint: Sewing
--- Machine"; read again for each new FM.sources
+-- A station's Blueprint (s: a craft's station, FM.BuildSources): the pattern item that teaches the spell of its recipe
+-- (s.spell) in the client's data (FRV-458; of two, the lower item ID), else among the items the AddOn knows by name
+-- (R.names) the one named "Blueprint: <the station's name>", read again for each new FM.sources
 local blueprintKeys, blueprintsFor
-local function BlueprintKey(name)
+local function BlueprintKey(s)
+    if s.spell and FM.PATTERN_SPELL then
+        local teachers = patternCache.teachers
+        if not teachers then
+            teachers = {}
+            for id, spell in pairs(FM.PATTERN_SPELL) do
+                if not teachers[spell] or id < teachers[spell] then teachers[spell] = id end
+            end
+            patternCache.teachers = teachers
+        end
+        if teachers[s.spell] then return tostring(teachers[s.spell]) end
+    end
+    local name = s.name
     local built = FM.sources and FM.sources.built or true
     if blueprintsFor ~= built then
         blueprintKeys, blueprintsFor = {}, built
@@ -919,7 +1063,7 @@ end
 function FM.StationSkill(s)
     local req = PatternReq(s.key, s.prof)
     if req then return req end
-    local blueprint = BlueprintKey(s.name)
+    local blueprint = BlueprintKey(s)
     return blueprint and FM.PatternSkill and FM.PatternSkill(blueprint, s.prof) or nil
 end
 
@@ -1269,7 +1413,8 @@ local function KnownNow(id)
             end
         end
     end
-    if PatternLines(lines) then return false end
+    -- loaded: its English "Teaches you how to" line, or in any language the client holds the item's data (FRV-458)
+    if PatternLines(lines) or (lines[1] and ItemCached(id)) then return false end
     if (knownAsked[id] or 0) < 3 then
         knownAsked[id] = (knownAsked[id] or 0) + 1
         awaitedItems[id] = true
@@ -1416,12 +1561,37 @@ function FM.BuildSources()
         -- "Tailoring (Bankalt)" for another character's; the logged-in character's as before
         p.label = (multi and not p.current) and string.format("%s (%s)", p.name, p.char) or p.name
     end
+    -- ForeverArtisan's names of the recipe spells (FRV-458): a pattern's recipe is named by them, so it is found under
+    -- the name ForeverArtisan keys the recipe by (its recipes' key, in the client's language)
+    local artisan = {}
+    for _, entry in ipairs(charRecipes) do
+        for recipeName, r in pairs(entry.data.recipes) do
+            if type(r) == "table" and type(r.id) == "number" and type(recipeName) == "string" and not artisan[r.id] then
+                artisan[r.id] = recipeName
+            end
+        end
+    end
+    patternCache.artisan = artisan
     local vendors, contactRoutes = ReadContacts(profNames)
     local routesByChar = {} -- each character's ways to learn (RoutesFor)
     local patterns = PatternKeys()
-    -- the patterns vendors sell, from QuestieDB (FRV-199): nil while it is read, false without it
+    -- the patterns vendors sell, from QuestieDB (FRV-199): nil while it is read, false without it. By recipe (FRV-458):
+    -- [profession] = { bySpell, byName }, an entry of a spell named as ForeverArtisan names it (read with ByRecipe)
     local qdb = FM.QuestiePatterns and FM.QuestiePatterns() or nil
-    local sold = type(qdb) == "table" and qdb or {}
+    local sold = {}
+    for profName, list in pairs(type(qdb) == "table" and qdb or {}) do
+        local t = { bySpell = {}, byName = {} }
+        for rkey, e in pairs(list) do
+            local name = rkey
+            if type(rkey) == "number" then
+                t.bySpell[rkey] = e
+                name = RecipeOfSpell(rkey) or e.name
+            end
+            if name then t.byName[name] = e end
+        end
+        sold[profName] = t
+    end
+    local function SoldSpell(e) return e.spell end
     local index -- item names to keys, made when a pattern's lines are read
 
     -- the crafting stations of each character (FRV-362): ForeverArtisan lists a station as a recipe of its profession in
@@ -1438,8 +1608,9 @@ function FM.BuildSources()
                 local name = type(r.name) == "string" and r.name or recipeName
                 local learned = (r.learned or windowKnown[name] or (c.current and learnedNow[name])) and true or false
                 if not own[name] or (learned and not own[name].learned) then
+                    -- spell: its recipe's, which its Blueprint teaches (FRV-458, BlueprintKey)
                     own[name] = { name = name, key = tostring(r.itemId), prof = entry.prof.name, learned = learned,
-                        skill = tonumber(data.skill) or 0 }
+                        skill = tonumber(data.skill) or 0, spell = type(r.id) == "number" and r.id or nil }
                 end
             end
         end
@@ -1469,14 +1640,20 @@ function FM.BuildSources()
         -- One recipe of a profession: ForeverArtisan's, or one built from its pattern (FRV-199), shaped alike
         local function Consider(recipeName, r)
             local product = type(r) == "table" and r.itemId and tostring(r.itemId)
+            -- its ways to learn of its name that teach its spell (FRV-458), its pattern on the AH
+            local mine = {}
+            for _, route in ipairs(product and routes[recipeName] or {}) do
+                if SameRecipe(r, route.spell) then mine[#mine + 1] = route end
+            end
+            local patternKey = product and ByRecipe(patterns, recipeName, r, PatternSpell) or nil
             -- nothing teaches it: the vendors of its pattern QuestieDB names, "not visited yet" (FRV-199)
-            local unvisited = product and not r.learned and not routes[recipeName] and not patterns[recipeName]
-                and sold[prof.name] and sold[prof.name][recipeName]
+            local unvisited = product and not r.learned and not mine[1] and not patternKey and sold[prof.name]
+                and ByRecipe(sold[prof.name], recipeName, r, SoldSpell)
             unvisited = unvisited and UnvisitedRoutes(unvisited, prof.name, r.id, r.grayAt) or nil
             -- a Leatherworking recipe of another specialization than the character's is gone (FRV-110); a learned one
             -- always stays
             local spec = product and not r.learned and prof.name == "Leatherworking"
-                and (RecipeSpecOf(r, recipeName, routes, patterns[recipeName]) or (unvisited and unvisited[1].spec)) or nil
+                and (RecipeSpecOf(r, recipeName, routes, patternKey) or (unvisited and unvisited[1].spec)) or nil
             if spec and charSpec and spec ~= charSpec then product = nil end
             if product then
                 local learned = r.learned and true or false
@@ -1484,8 +1661,7 @@ function FM.BuildSources()
                 local learn, learnAll
                 if not learned then
                     learn, learnAll = {}, {}
-                    for _, route in ipairs(routes[recipeName] or {}) do learnAll[#learnAll + 1] = route end
-                    local patternKey = patterns[recipeName]
+                    for _, route in ipairs(mine) do learnAll[#learnAll + 1] = route end
                     if patternKey then
                         -- the client's data or the tooltip knows the skill; without them, an estimate from where the
                         -- recipe turns yellow and gray (FRV-359: never above the profession's 300)
@@ -1578,21 +1754,26 @@ function FM.BuildSources()
             end
         end
         for recipeName, r in pairs(data.recipes) do Consider(recipeName, r) end
-        -- the recipes ForeverArtisan does not list (FRV-199): from a vendor you opened (its saved lines), else from a
-        -- pattern QuestieDB names (the client's tooltip of it)
+        -- the recipes ForeverArtisan does not list (FRV-199): from a vendor you opened, else from a pattern QuestieDB
+        -- names; by the client's data of the spell it teaches (FRV-458, DataRecipe), else from its lines (a vendor's
+        -- saved ones, the client's tooltip of a QuestieDB one) in English
         local extra = {}
         for recipeName, list in pairs(routes) do
             if not data.recipes[recipeName] then
                 for _, route in ipairs(list) do
-                    if not extra[recipeName] and route.kind == "vendor" and route.prof == prof.name and route.lines then
-                        index = index or NameIndex(charRecipes)
-                        extra[recipeName] = PatternRecipe(route.lines, index)
+                    if not extra[recipeName] and route.kind == "vendor" and route.prof == prof.name then
+                        extra[recipeName] = route.spell and DataRecipe(route.spell) or nil
+                        if not extra[recipeName] and route.lines then
+                            index = index or NameIndex(charRecipes)
+                            extra[recipeName] = PatternRecipe(route.lines, index)
+                        end
                     end
                 end
             end
         end
-        for recipeName, e in pairs(sold[prof.name] or {}) do
+        for recipeName, e in pairs(sold[prof.name] and sold[prof.name].byName or {}) do
             if not data.recipes[recipeName] and not extra[recipeName] and not routes[recipeName] then
+                extra[recipeName] = e.spell and DataRecipe(e.spell) or nil
                 for _, id in ipairs(e.ids) do
                     local lines = not extra[recipeName] and TooltipLines(id)
                     if lines then
@@ -1614,7 +1795,7 @@ function FM.BuildSources()
                 for _, route in ipairs(routes[recipeName] or {}) do
                     if not known and route.pattern and KnownNow(route.pattern) == true then known = true end
                 end
-                local e = sold[prof.name] and sold[prof.name][recipeName]
+                local e = sold[prof.name] and ByRecipe(sold[prof.name], recipeName, r, SoldSpell)
                 for _, id in ipairs(not known and e and e.ids or {}) do
                     if not known and KnownNow(id) == true then known = true end
                 end
@@ -1757,17 +1938,6 @@ function FM.VisitsKnown()
         vendors = (r and type(r.vendorSeen) == "table" and next(r.vendorSeen) ~= nil) and true or false
     end
     return { contacts = type(db) == "table", trainers = trainers, vendors = vendors }
-end
-
--- What Learn cannot find on a client that is not English (FRV-426; GetLocale() neither enUS nor enGB, a client without
--- the function counts as English), nil on an English one: since FRV-433 a trainer's recipes are read in any language,
--- while a pattern from a vendor or the AH is still found by its English name ("Pattern: ...", RecipeName)
-function FM.LearnLanguageText()
-    if type(GetLocale) ~= "function" then return nil end
-    local ok, locale = pcall(GetLocale)
-    if not ok or type(locale) ~= "string" or locale == "enUS" or locale == "enGB" then return nil end
-    return "On this client language Learn lists only the recipes trainers teach: patterns from vendors and the AH are "
-        .. "found by their English names (\"Pattern: ...\"), so they are missing here and Picks plans none of them. The other tabs work."
 end
 
 ---------------------------------------------------------------- your skill changed (FRV-291)

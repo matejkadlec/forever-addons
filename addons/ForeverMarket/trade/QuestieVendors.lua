@@ -6,9 +6,12 @@ local _, FM = ...
 -- for other AddOns, LibQuestieDB, with a version contract: Item.class / subClass / name / vendors and Npc.name /
 -- friendlyToFaction / spawns, one getter per field. Nothing of it is copied into this AddOn; without QuestieDB (or with
 -- a contract this code does not know) everything here returns nothing and the Learn tab stays as before.
---   FM.QuestiePatterns()   [profession name][recipe name] = { ids = { pattern item IDs }, vendors = { NPC IDs } }: the
---                          recipe items (class 9) a vendor sells, read once per session in slices; nil while the read
---                          runs (it starts with the first call), false without QuestieDB
+--   FM.QuestiePatterns()   [profession name][recipe] = { ids = { pattern item IDs }, vendors = { NPC IDs }, spell, name }:
+--                          the recipe items (class 9) a vendor sells, read once per session in slices; nil while the
+--                          read runs (it starts with the first call), false without QuestieDB. recipe: the spell the
+--                          item teaches by the client's data (FRV-458, FM.PatternSpell: any client language), else for
+--                          an item the data does not have the recipe its English name says (QuestieDB's names are
+--                          English); name: that English recipe name
 --   FM.QuestieVendor(id)   { npc, mapID, x, y, zone, where } of a vendor friendly to your faction, nil else
 --   FM.QuestieSells(key)   whether such a vendor sells an item at all (FRV-233: the flip rule), per item on request
 -- The read ends with FM.sources dropped and the tables computed again, so the new routes show without a /reload.
@@ -70,15 +73,17 @@ local function StartRead(lib)
             if Field(lib.Item, "class", id) == RECIPE_CLASS then
                 local vendors = Field(lib.Item, "vendors", id)
                 local prof = PROFESSION_OF[Field(lib.Item, "subClass", id) or -1]
+                local spell = FM.PatternSpell and FM.PatternSpell(id) or nil
                 local name = Field(lib.Item, "name", id)
-                local recipe = prof and type(vendors) == "table" and vendors[1] and type(name) == "string"
-                    and FM.RecipeNameOf and FM.RecipeNameOf(name) or nil
-                if recipe then
-                    -- one recipe can have several pattern items (an ID of another game version with the same name)
-                    local byName = out[prof] or {}
-                    out[prof] = byName
-                    local e = byName[recipe] or { ids = {}, vendors = {} }
-                    byName[recipe] = e
+                local english = type(name) == "string" and FM.RecipeNameOf and FM.RecipeNameOf(name) or nil
+                local recipe = spell or english
+                if prof and type(vendors) == "table" and vendors[1] and recipe then
+                    -- one recipe can have several pattern items (an ID of another game version teaching it); name: the
+                    -- English recipe name, for a spell the client does not name
+                    local byRecipe = out[prof] or {}
+                    out[prof] = byRecipe
+                    local e = byRecipe[recipe] or { ids = {}, vendors = {}, spell = spell, name = english }
+                    byRecipe[recipe] = e
                     e.ids[#e.ids + 1] = id
                     for _, npc in ipairs(vendors) do
                         local seen = false

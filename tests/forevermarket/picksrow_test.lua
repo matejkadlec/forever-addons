@@ -245,8 +245,8 @@ H.test("picks row: an empty plan names missing recipes only when no character ha
     -- this character has a profession of the seven and no recipe read (ForeverArtisan's entry from the login)
     env.ForeverArtisanLeatherworkingDB = { chars = { ["Tester-TestRealm-1"] = { skill = 0, recipes = {} } } }
     H.eq(FM.RecipesMissing() ~= nil, true, "no recipe read on this character")
-    -- a bank alt whose other characters' recipes are read: the pass holds their crafts, the reason is the scans
-    FM.trade = { picks = {}, pickPlan = 0, crafts = { { key = "700" } } }
+    -- a bank alt whose other characters' recipes are read: the pass holds their learned crafts, the reason is the scans
+    FM.trade = { picks = {}, pickPlan = 0, crafts = { { key = "700", learned = true } } }
     local empty = FM.PICKS_COUNT_UI.Empty(FM.trade)
     H.eq(empty.code, "scans", "another character's recipes: too few scans, not missing recipes")
     -- scans over 2 hours and a budget too small: the budget
@@ -265,6 +265,29 @@ H.test("picks row: an empty plan names missing recipes only when no character ha
     H.eq(FM.PICKS_COUNT_UI.Empty(FM.trade).code, "budget", "Exclude crafting: the budget, not missing recipes")
     FM.R().scans = { "r" .. FM.Enc(100000) .. ",fm,1,1" }
     H.eq(FM.PICKS_COUNT_UI.Empty(FM.trade).code, "scans", "Exclude crafting: too few scans, not missing recipes")
+end)
+
+-- FRV-461: trade.crafts also holds the recipes that can be learned now (a trainer's, a vendor's or the AH's pattern), so a
+-- character that never opened its profession window has rows too. Only a learned one keeps "no recipes read" away
+H.test("picks row: a pass with only recipes to learn still names missing recipes, as Craft does (FRV-461)", function()
+    local FM, env = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua",
+        "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE })
+    FM.InitializeSavedData()
+    env.clock = FM.EPOCH + 100000 * 60
+    -- scans over 2 hours and a budget too small: no other reason comes first
+    FM.R().scans = { "r" .. FM.Enc(100000 - 120) .. ",fm,1,1", "r" .. FM.Enc(100000 - 60) .. ",fm,1,1",
+        "r" .. FM.Enc(100000) .. ",fm,1,1" }
+    env.ForeverArtisanLeatherworkingDB = { chars = { ["Tester-TestRealm-1"] = { skill = 0, recipes = {} } } }
+    H.eq(FM.RecipesMissing() ~= nil, true, "no recipe read on this character")
+    -- two patterns to learn, none learned
+    FM.trade = { picks = {}, pickPlan = 0, pickShort = "budget",
+        crafts = { { key = "700", learned = false }, { key = "701", learned = false } } }
+    local empty = FM.PICKS_COUNT_UI.Empty(FM.trade)
+    H.same({ empty.code, empty.short, empty.tip }, { "recipes", "no recipes read", FM.RECIPES_MISSING_TEXT[FM.RecipesMissing()] },
+        "only recipes to learn: Craft's words")
+    -- one learned recipe among them: recipes are read, the budget is the reason
+    FM.trade.crafts[2].learned = true
+    H.eq(FM.PICKS_COUNT_UI.Empty(FM.trade).code, "budget", "a learned recipe: the budget")
 end)
 
 H.test("picks row: Dynamic picks count is on by default, per character, and a key of the plan's (FRV-268)", function()
