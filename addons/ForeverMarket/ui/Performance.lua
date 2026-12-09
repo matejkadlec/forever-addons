@@ -1,8 +1,11 @@
 local _, FM = ...
 
--- The Profit tab of the market table: your AH result as a line from 0 with one dot per day, week or month
--- (trade/Performance.lua). Hover a dot for that period: the AH result so far, the change, what sold, what you
--- bought and the real losses. Daily / Weekly / Monthly sit in the filter row, and at its right end, under the
+-- The Profit tab of the market table: your Realized result as a line from 0 with one dot per day, week or month
+-- (trade/Performance.lua). Hover a dot for that period: the Realized result so far, the change, what sold, what you
+-- bought and the real losses. Left of the character dropdown Realized / Expected (1.134, FRV-474, saved per character
+-- like it, Realized on a fresh install): the Expected result adds to each dot what your items for sale should still
+-- bring at the period's end (trade/Expected.lua), the last dot live, with the Realized line thin and grey under it.
+-- Until 1.134 the tab's numbers were called "AH result". Daily / Weekly / Monthly sit in the filter row, and at its right end, under the
 -- Upgrades tab, the character dropdown (1.69, FRV-231): "All characters" (the default) and every known character of
 -- this realm and faction, the logged-in one or not; until 1.68 two buttons, "This character" / "All characters", shown
 -- once more than one character had AH logs (1.24, FRV-37). Right of Monthly "Ignore non-profit purchases" (1.130,
@@ -22,7 +25,7 @@ local GREEN_RGB = { 0.2, 1, 0.4 }
 local RED_RGB = { 1, 0.33, 0.33 }
 local GREY_RGB = { 0.62, 0.62, 0.62 }
 
-local HEADER_H = 52 -- the AH result and what you hold above the chart
+local HEADER_H = 52 -- the result and what you hold above the chart
 local AXIS_H = 18 -- date labels under the chart
 local PAD_LEFT, PAD_RIGHT = 84, 18
 local TOP = 3 -- rows per list in a tooltip (all of them with Shift)
@@ -56,7 +59,7 @@ local PeriodTitle, AxisLabel = FM.ChartPeriodTitle, FM.ChartAxisLabel
 
 ---------------------------------------------------------------- tooltip
 
--- The graph's own tooltip with the AH result so far in small grey text in its top right corner
+-- The graph's own tooltip with the Realized or Expected result so far in small grey text in its top right corner
 local function Tooltip()
     return FM.ChartTooltip("ForeverMarketPerfTooltip")
 end
@@ -76,6 +79,18 @@ local function Item(e)
     return string_format("%sx %s (%s)", FM.FormatCount(e.qty), e.name, Coins(e.money))
 end
 
+-- The Expected view's numbers of the series on screen (FM.PerfExpectedValues), nil in the Realized view
+local expected
+
+-- "day", "week", "month": the period before a dot in words
+local PERIOD_WORD = { day = "day", week = "week", month = "month" }
+
+-- An item of the last dot's Expected list: "Pristine Scorpid Leggings +18g 39s (50% of one listing)"
+local function ExpectedItem(e)
+    local name = FM.GetName and FM.GetName(e.key) or e.key
+    return string_format("%s %s (%d%% of one listing)", name or e.key, Signed(e.gain), math.floor(e.share * 100 + 0.5))
+end
+
 local LOSS_LABEL = { under = "Sold under cost", over = "Paid over the usual price", deposit = "Expired deposit" }
 
 -- The real losses of a period in one list, largest first
@@ -91,16 +106,34 @@ local function Losses(p)
     return list
 end
 
-local function ShowPeriod(owner, p, mode)
+local function ShowPeriod(owner, p, mode, i)
     local tip = Tooltip()
     tip:SetOwner(owner, "ANCHOR_CURSOR")
     tip:AddLine(PeriodTitle(p, mode), 1, 1, 1)
-    -- "+80g 93s 55c since 11/15/2026" in the corner, with room for it next to the date: the AH result since the start
-    -- of tracking, also when the range shown starts later (series.before, FRV-284), the base of the dot's percent
-    tip.corner:SetText(Signed((series.before or 0) + p.value, true) .. " since " .. date("%m/%d/%Y", series.since or p.from))
+    -- "+80g 93s 55c since 11/15/2026" in the corner, with room for it next to the date: the Realized result since the
+    -- start of tracking, also when the range shown starts later (series.before, FRV-284), the base of the dot's
+    -- percent; in the Expected view the Expected result so far (FRV-474)
+    local before = series.before or 0
+    local value, change, pct = p.value, p.change, p.pct
+    if expected then value, change, pct = expected.values[i], expected.changes[i], expected.pcts[i] end
+    tip.corner:SetText(Signed(before + value, true) .. " since " .. date("%m/%d/%Y", series.since or p.from))
     tip:SetMinimumWidth(math_ceil(tip.TextLeft1:GetStringWidth() + tip.corner:GetStringWidth() + 40))
-    local c = ChangeColor(p.change)
-    tip:AddLine(Signed(p.change) .. Percent(p.pct), c[1], c[2], c[3])
+    local c = ChangeColor(change)
+    tip:AddLine(Signed(change) .. Percent(pct), c[1], c[2], c[3])
+    if expected then
+        -- what the dot is made of: the Realized result so far and what was still for sale, each with its change
+        local since = " on the " .. (PERIOD_WORD[mode] or "day") .. " before)"
+        tip:AddLine("Realized " .. Signed(before + p.value) .. GREY .. " (" .. Signed(p.change, true) .. since .. "|r", 1, 1, 1)
+        tip:AddLine("Still for sale, expected " .. Signed(expected.gains[i]) .. GREY .. " ("
+            .. Signed(expected.gainChanges[i], true) .. since .. "|r", 1, 1, 1)
+        -- the last dot (live): the items with the largest gain or loss, up to 5
+        if i == #series.periods then
+            for _, e in ipairs(expected.items) do tip:AddLine("  " .. ExpectedItem(e), 1, 1, 1) end
+        end
+        if expected.estimated[i] then
+            tip:AddLine("Estimated from your posts: the market of that day is not saved.", GREY_RGB[1], GREY_RGB[2], GREY_RGB[3], true)
+        end
+    end
     List("Sold", p.sold, Item)
     List("Bought", p.bought, Item)
     List("Real losses", Losses(p), function(l)
@@ -124,7 +157,7 @@ end
 -- The character dropdown (FRV-231): "*" = all your characters together, else a character's key
 local ALL = "*"
 local WHO_W = 190
-local WHO_TIP = "Whose AH result the tab shows. All characters: all your characters of this realm and faction together, where an item one of them buys and another one sells counts as that sale against that purchase, and a mail between them is no loss. One character: its own result alone, from its own posts, purchases and mails; what it holds is read right now for the character you are logged in with, and is the last saved reading for another one. The choice is saved for the character you are logged in with."
+local WHO_TIP = "Whose result the tab shows. All characters: all your characters of this realm and faction together, where an item one of them buys and another one sells counts as that sale against that purchase, and a mail between them is no loss. One character: its own result alone, from its own posts, purchases and mails; what it holds is read right now for the character you are logged in with, and is the last saved reading for another one. The choice is saved for the character you are logged in with."
 
 local function SetWho(who)
     if FM.PerfWho() == who then return end
@@ -136,6 +169,20 @@ end
 local OWN_LABEL = "Ignore non-profit purchases"
 local OWN_TIP = "Ignore items that were purchased for a reason other than making a profit. Includes, but is not limited to: consumables, gear, ammo, poisons, mounts, pets, toys."
 local OWN_RULE_TIP = "A purchase counts once any of your characters lists its units again or crafts them into something listed. Consumables, ammo, recipes, mounts and pets not listed within an hour, and other items that leave you without ever being listed, were your own use. Crafting stations always count. Unchecked: every purchase counts. Saved for the character you are logged in with."
+
+-- Realized / Expected (FRV-474): the ticket's words for each
+local VIEW_W, VIEW_GAP = 84, 4
+local VIEW_TIP = {
+    realized = "Gold your sales actually brought in, after the cut, costs and lost deposits.",
+    expected = "Realized result plus what the items you have for sale should still bring: each by the share of a listing that sells, over its next three listings, less the deposits it would lose. An estimate.",
+}
+local VIEW_LABEL = { realized = "Realized", expected = "Expected" }
+
+local function SetView(view)
+    if FM.PerfView() == view then return end
+    FM.PerfSetView(view)
+    if FM.RefreshTable then FM.RefreshTable() end
+end
 
 local function SetIgnoreOwn(on)
     if FM.PerfIgnoreOwn() == on then return end
@@ -224,11 +271,28 @@ local function CreatePanel(parent, geo)
         GameTooltip:Show()
     end, "shift")
     p.who = who
+    -- Realized / Expected right before the dropdown (FRV-474), the selected one lit like the mode buttons
+    p.views = {}
+    local right = -16 - WHO_W - 10
+    for k, view in ipairs({ "expected", "realized" }) do
+        local b = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
+        b:SetSize(VIEW_W, 22)
+        b:SetText(VIEW_LABEL[view])
+        b:SetPoint("TOPRIGHT", parent, "TOPRIGHT", right - (k - 1) * (VIEW_W + VIEW_GAP), geo.filterY)
+        b:SetScript("OnClick", function(self) if not self.selected then SetView(view) end end)
+        FM.TableTip(b, function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:AddLine(VIEW_LABEL[view] .. " result")
+            GameTooltip:AddLine(VIEW_TIP[view], 1, 1, 1, true)
+            GameTooltip:Show()
+        end, "shift")
+        p.views[view] = b
+    end
 
-    -- header: the AH result over the dots shown, what you hold from the AH, your gold
+    -- header: the Realized (or Expected) result over the dots shown, what you hold from the AH, your gold
     p.title = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     p.title:SetPoint("TOPLEFT", p, "TOPLEFT", 4, -2)
-    p.title:SetText("AH result")
+    p.title:SetText("Realized result")
     p.value = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
     p.value:SetPoint("TOPLEFT", p.title, "BOTTOMLEFT", 0, -4)
     p.change = p:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -263,7 +327,7 @@ function FM.PerfHover(i, owner)
         Tooltip():Hide()
         return
     end
-    ShowPeriod(owner, p, series.mode)
+    ShowPeriod(owner, p, series.mode, i)
 end
 
 -- In the graph's place while the logs hold no AH purchase, post or sale of the character shown, or of any of them
@@ -277,8 +341,13 @@ function FM.PerfEmptyText(series)
         since = " since " .. date("%m/%d/%Y", series.heldSince) .. ", when " .. FM.DISPLAY_NAME .. " started tracking"
             .. (series.all and " your characters" or " this character")
     end
-    return none .. "\n\nProfit shows your result at the Auction House" .. since
+    local text = none .. "\n\nProfit shows your Realized result at the Auction House" .. since
         .. ": the money of your sales there after its cut, less what you paid for purchases and deposits, plus what you still hold from it at what it cost you. The graph starts with your first purchase, post or sale at the Auction House."
+    -- the Expected view (FRV-474) adds what the items for sale should still bring
+    if FM.PerfView and FM.PerfView() == "expected" then
+        text = text .. " Expected adds what the items you have for sale should still bring."
+    end
+    return text
 end
 
 local function Render()
@@ -290,17 +359,23 @@ local function Render()
     local who = FM.PerfWho()
     if p.who.GenerateMenu then p.who:GenerateMenu() end
     p.own:SetChecked(FM.PerfIgnoreOwn())
+    local view = FM.PerfView()
+    FM.ChartShowMode(p.views, view)
     series = FM.PerfSeries(mode, nil, who)
     local periods = series.periods
+    -- the Expected view (FRV-474): its values from the series already built, each dot plus what was for sale
+    expected = view == "expected" and FM.PerfExpectedValues(series, who, series.ignoreOwn) or nil
+    local total = expected and expected.change or series.change
 
-    -- header: the AH result over the dots shown, what you hold from the AH and your gold
-    local c = ChangeColor(series.change)
-    p.value:SetText(Signed(series.change))
+    -- header: the result over the dots shown, what you hold from the AH and your gold
+    local c = ChangeColor(total)
+    p.value:SetText(Signed(total))
     p.value:SetTextColor(c[1], c[2], c[3])
     p.change:SetText(GREY .. "over the " .. #periods .. " " .. (mode == "day" and "day" or mode) .. (#periods == 1 and "" or "s")
         .. " shown" .. (series.updating and "  ·  updating..." or "") .. "|r")
     -- unchecked "Ignore non-profit purchases" (FRV-467): the title says that every purchase counts
-    p.title:SetText((series.all and "AH result, all characters" or ("AH result, " .. CharacterName(series.char)))
+    local name = VIEW_LABEL[view] .. " result"
+    p.title:SetText((series.all and (name .. ", all characters") or (name .. ", " .. CharacterName(series.char)))
         .. (series.ignoreOwn and "" or ", every purchase"))
     -- another character's numbers are its last saved ones: the second line says so, the tooltip how old they are
     local what = FM.GuideWord("held").text -- the word of the help page (core/Guide.lua, FRV-449)
@@ -309,8 +384,11 @@ local function Render()
     elseif not series.live then
         what = "as last saved for this character: it is not the one you are logged in with"
     end
-    p.split:SetText(string_format("Held from the AH %s  ·  Gold %s|n%s%s|r",
-        series.heldNow and Coins(series.heldNow) or "-", series.goldNow and Coins(series.goldNow) or "-", GREY, what))
+    -- Expected: what you hold is expected to bring (the last dot's part, FRV-474)
+    local bring = ""
+    if expected and #periods > 0 then bring = " (expected to bring " .. Signed(expected.gains[#periods]) .. ")" end
+    p.split:SetText(string_format("Held from the AH %s%s  ·  Gold %s|n%s%s|r",
+        series.heldNow and Coins(series.heldNow) or "-", bring, series.goldNow and Coins(series.goldNow) or "-", GREY, what))
     -- nothing logged at the AH yet (FRV-425): what the tab counts in the graph's place, no lone dot at 0
     local quiet = not series.activity
     p.chart.frame:SetShown(not quiet)
@@ -326,12 +404,16 @@ local function Render()
     -- change, 0 always in the scale; the y-axis in four equal round steps above 0, the same step under it (FRV-217)
     local values = {}
     for i, per in ipairs(periods) do values[i] = per.value end
+    -- Expected (FRV-474): its line from what was for sale at the start, the Realized line thin and grey under it
+    local changes = {}
+    for i, per in ipairs(periods) do changes[i] = expected and expected.changes[i] or per.change end
     p.chart:Draw({
-        values = values,
+        values = expected and expected.values or values,
         axis = function(i) return AxisLabel(periods[i], mode) end,
-        dotColor = function(i) return ChangeColor(periods[i].change) end,
-        lineColor = ChangeColor(series.change),
-        startValue = 0,
+        dotColor = function(i) return ChangeColor(changes[i]) end,
+        lineColor = ChangeColor(total),
+        startValue = expected and expected.startGain or 0,
+        under = expected and { values = values, startValue = 0, color = GREY_RGB, alpha = 0.7 } or nil,
         withZero = true,
         roundSteps = true,
     })
@@ -371,10 +453,15 @@ function FM.PerfFooter()
     if series then
         parts[#parts + 1] = series.ignoreOwn and "purchases for your own use left out" or "every purchase, your own use too"
     end
-    parts[#parts + 1] = "AH only: sales after the cut, less what the sold units cost you and lost deposits; buying, crafting and posting move gold into items"
+    parts[#parts + 1] = "AH sales, and vendor sales of what you bought there, after the cut, less what the sold units cost you (a vendor's price for what you bought from one) and lost deposits; buying, crafting and posting move gold into items"
+    -- the Expected view (FRV-474): what it adds, an estimate; the grey line is the Realized result
+    local view = FM.PerfView and FM.PerfView() or "realized"
+    if view == "expected" then
+        parts[#parts + 1] = "Expected adds what your items for sale should still bring (an estimate); the grey line is the Realized result"
+    end
     -- no dots without any AH purchase, post or sale logged (FRV-425): nothing to hover
     local quiet = series and not series.activity
-    if not quiet then parts[#parts + 1] = "% = change against the AH result before the dot" end
+    if not quiet then parts[#parts + 1] = "% = change against the " .. VIEW_LABEL[view] .. " result before the dot" end
     if series and series.heldSince then parts[#parts + 1] = "held items since " .. date("%m/%d/%Y", series.heldSince) end
     if not quiet then parts[#parts + 1] = "hover a dot" end
     return GREY .. table.concat(parts, "  ·  ") .. "|r"

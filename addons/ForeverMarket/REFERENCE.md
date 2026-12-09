@@ -3433,9 +3433,42 @@ offers the cheapest auction of the row's suffix with a buyout that is not yours:
 
 ## Profit tab (1.15, named Performance until 1.15.11: scan/Worth.lua, trade/Performance.lua, ui/Performance.lua)
 
-Your **AH result** as a line from 0 with one dot per day, week or month (**Daily** / **Weekly** /
-**Monthly** in the filter row, the last 30 days / 26 weeks / 12 months, from the first AH money on; weeks start on
-Monday). Only the AH counts: loot, quests, vendors, trainers, repairs and flights never move it.
+Your **Realized result** (called the AH result until 1.134, FRV-474) as a line from 0 with one dot per day, week or
+month (**Daily** / **Weekly** / **Monthly** in the filter row, the last 30 days / 26 weeks / 12 months, from the first
+AH money on; weeks start on Monday). Only the AH counts, and since 1.134 the vendor trades of what has a cost from the
+AH (below): loot, quests, trainers, repairs and flights never move it.
+
+* **Realized / Expected** (1.134, FRV-473, FRV-474; `trade/Expected.lua`): two buttons left of the character dropdown
+  switch the graph, saved in the Settings scope (`perfView`, Realized on a fresh install). Their tooltips (Shift
+  held): Realized "Gold your sales actually brought in, after the cut, costs and lost deposits." Expected "Realized
+  result plus what the items you have for sale should still bring: each by the share of a listing that sells, over
+  its next three listings, less the deposits it would lose. An estimate."
+  * Expected = Realized + what the items you have for sale should still bring at the end of each dot's period (the
+    last dot right now); the Realized line stays under it as a thin grey line. The title reads "Expected result, all
+    characters", the header "Held from the AH 344g 62s (expected to bring +39g 16s)", a dot's tooltip "Expected result
+    so far" in its corner with the lines "Realized +12g 30s" and "Still for sale, expected +39g 16s", each with its
+    change against the period before; the last dot lists up to 5 items ("Pristine Scorpid Leggings +18g 39s (50% of one
+    listing)"), and a day before 1.134 says in grey "Estimated from your posts: the market of that day is not saved."
+  * For sale: units with a cost from the AH (bought there, or crafted from what you bought) that run in your auctions,
+    or that you hold of an item one of your characters posted within 7 days (waiting). A unit without a cost (loot), a
+    material you never post and an item not posted for 7 days are not for sale. Each unit: q = the item's share of a
+    listing that sells (the Listings rule, `FM.SellShare`, of all its units for sale), then over 3 listings: q x (price
+    after the 5% cut - what it cost) - (1 - q) x the deposit of the listing, each next listing reached by (1 - q) x 0.85
+    at 95% of the price before. A running unit starts at its auction's price; a waiting one at 95% of the item's
+    newest post, 0.85 x two listings. It can be negative (a unit listed under its cost)
+  * "Ignore non-profit purchases" leaves out the share of the waiting units that is your own use
+  * Saved once a day per character (`R.expected[char]`: `stamp,own,all,ownIgnore,allIgnore[,b]`, replaced by every
+    reading of the day, never by one marked `x`; 800 days), so the past keeps the market of its day; a day without a
+    line takes the newest before it. All characters take the newest line of any character (of one day a reading
+    before an estimate). The days before 1.134 were filled once from your posts (`R.expectedFill`; marked `b`: no
+    buyers known, so each item counts at the share of an item without buyers)
+* **Vendors** (1.134, FRV-469; `scan/Vendor.lua`, `R.vendor`): while a merchant's window is open the AddOn logs what
+  you sell to it (new entries of its buyback list; a buyback takes the sale back) and what you buy from it for gold
+  (the units that reach your bags, at its price per unit). A unit you bought on the AH, or crafted from what you bought
+  there, and sold to a vendor counts as sold at the vendor's money against what it cost ("Thick Leather (vendor)" in
+  Sold, under cost a real loss), also with Ignore non-profit purchases (it is no own use). A unit you bought from a
+  vendor and sold on the AH counts against the vendor's price (a vendor flip). Loot sold to a vendor counts nothing.
+  Not yet verified in game
 
 * **Before any AH activity** (1.115, FRV-425: `series.activity`, `FM.PerfEmptyText`): while the logs hold no AH
   purchase, post or AH mail of the character shown (or of any, with "All characters"), a text stands in the graph's
@@ -3568,7 +3601,7 @@ Monday). Only the AH counts: loot, quests, vendors, trainers, repairs and flight
   * On the maintainer's data of 2026-11-27 (865 posts, 1,816 sale mails, 1,797 of them matched to a post): the sum of
     the differences between the deposit booked for a sold auction and the one its mail gave back falls from 89s 76c
     (the rule; 1,698 of 1,814 exact) to 22s 36c (1,806 exact); 796 posts get their deposit from mails, 69 keep the
-    rule. The "Expired deposit" losses of the 13 days move from 72g 89s 82c to 72g 88s 38c, the hunter's AH result
+    rule. The "Expired deposit" losses of the 13 days move from 72g 89s 82c to 72g 88s 38c, the hunter's Realized result
     from 95g 25s 96c to 94g 75s 75c: the rule had charged about 50s less than the mails gave back.
 * **The character dropdown** (1.69, FRV-231; at the right end of the row of Daily / Weekly / Monthly, its right edge
   16 px in from the window's; until 1.71 under the Upgrades tab's button, which moved to the bottom edge with FRV-25): **All characters**, the default, then every known character of this realm and faction
@@ -3581,7 +3614,7 @@ Monday). Only the AH counts: loot, quests, vendors, trainers, repairs and flight
     what it holds is read right now; for another one it is its last saved reading (`worth[char]`) and its gold as last
     recorded, the header's second line says "as last saved for this character", and the header's tooltip says how
     old the reading is ("Elfiehu Ntress is not logged in: what it holds is its last saved reading, taken 2h ago").
-    The title names the character ("AH result, Elfiehu Ntress").
+    The title names the character ("Realized result, Elfiehu Ntress").
   * The choice is saved for the character you are logged in with, like the table's filters (`perfChar`, FRV-228: `*`
     or a character's key). A character removed with `/fm forget` is no longer listed, and a saved choice of it falls
     back to All characters. Until a choice is made, "This character" of the switch below stays this character.
@@ -3623,7 +3656,7 @@ Monday). Only the AH counts: loot, quests, vendors, trainers, repairs and flight
   * The header shows what all of them hold and their gold (this character's right now, the others' as last
     recorded).
 
-* AH result = the AH's money + what you hold from the AH. The AH's money: sales after the cut plus their deposit back
+* Realized result = the AH's money + what you hold from the AH. The AH's money: sales after the cut plus their deposit back
   (from the sale mails, counted when you read the mail: until then the readings still hold the auction or its sold
   money; mails read before 1.15.13 count when they were sent), less purchases (`buys`, kept a year now) and won auctions (a commodity purchase's own mail
   left out, also counted when its mail was read) and the deposits paid at posting.
@@ -3634,9 +3667,12 @@ Monday). Only the AH counts: loot, quests, vendors, trainers, repairs and flight
     product at what they cost. Units of a material beyond your lots (skinned, looted, from a vendor: the craft line
     says how many you held) cost nothing and are used first, as the craft log counts them
   * a sale (a seller mail, when you read it) takes the oldest units of its item's lots: that is what the sold units
-    cost. Units no lot covers cost nothing (loot), unless you craft the item: then its craft was not recorded and its
+    cost. Units no lot covers cost the vendor's price when you bought them from a vendor (1.134, FRV-469, the oldest
+    vendor purchase first), else nothing (loot), unless you craft the item: then its craft was not recorded and its
     materials leave their lots with the sale, by its recipe (your first recorded craft of it, else a learned recipe
     that ForeverArtisan counted crafts of; a learned recipe alone does not say that you make the item)
+  * a sale to a vendor (1.134, FRV-469) takes the oldest units of its item's lots that are not on the AH; the
+    vendor's money counts for the units the lots covered
   * own gear has no lot (below)
 
   What you hold (`R.worth` readings and right now): of every item with lots, the units you really hold in bags, bank
@@ -3696,7 +3732,7 @@ Monday). Only the AH counts: loot, quests, vendors, trainers, repairs and flight
   and the money twice. Before 1.31 the second of two
   won auctions of the same item and quantity within 12 hours took the first one's place as "its logged purchase"
   and was left out: it was missing in Bought and in what was spent on the AH, and its money was not taken off. The
-  stored history changes for such auctions: the AH result of those days falls by the auctions that were left out.
+  stored history changes for such auctions: the Realized result of those days falls by the auctions that were left out.
 * **Own gear** (1.31, FRV-93, scan/Worth.lua): an item bought on the AH that one of your characters equips (head to
   tabard, `GetInventoryItemID` / `GetInventoryItemLink`) is your own gear, not a trade, and its purchase leaves the
   tab: out of its day's Bought list, out of the AH's money (the day and the "+X since" total rise by its price), out
@@ -3795,14 +3831,14 @@ Monday). Only the AH counts: loot, quests, vendors, trainers, repairs and flight
   rollup, its average weighted by its snapshot count), so one odd snapshot doesn't move it. To judge a purchase it
   needs 3 snapshots (`strict`). Since 1.38 it only judges purchases ("paid over the usual price"); what you hold
   counts at cost.
-* Header: the AH result over the dots shown (green / red), what you hold from the AH and your gold. The line is green
+* Header: the Realized result over the dots shown (green / red), what you hold from the AH and your gold. The line is green
   when the range went up, red when down; each dot green / red by its own change. The axis starts at 0 unless the
   line goes under it.
-* Hover a dot: the date (`11/18/2026`, `Week of 11/16/2026`, `November 2026`) with the AH result up to that dot in
+* Hover a dot: the date (`11/18/2026`, `Week of 11/16/2026`, `November 2026`) with the Realized result up to that dot in
   small grey text in the top right corner, `+80g 93s 55c since 11/15/2026` (the start of tracking: your first reading
-  or AH money; since 1.84.3 also when the range shown begins later, the AH result before its first dot counted in,
+  or AH money; since 1.84.3 also when the range shown begins later, the Realized result before its first dot counted in,
   where until then it counted from the first dot's start; the graph has its own tooltip for that), the
-  change and its % (1.83, FRV-284: the change against the AH result before the dot, the grey amount less the change:
+  change and its % (1.83, FRV-284: the change against the Realized result before the dot, the grey amount less the change:
   +18g 59s on 206g 40s = +9.0%; the result before the range shown counts too, so a Daily range that starts after
   tracking began still gives its first dot a %, review round 2 of PR 119; none where that result is 0 or less, so
   the first dot of tracking shows its change alone; until

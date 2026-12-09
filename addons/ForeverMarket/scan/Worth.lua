@@ -4,8 +4,8 @@ local _, FM = ...
 -- Buying on the AH, crafting and posting turn gold into items and a deposit (it comes back with a sale), so the
 -- items you bought there or crafted from them and still hold count at what they cost you (FRV-106, trade/Basis.lua;
 -- the usual AH price until 1.37) and running auctions with their deposit; only selling under cost, the AH cut, lost
--- deposits and bought units that leave without a sale make the AH result fall. Loot, quests, vendors, trainers and
--- the like don't count: an item you didn't buy on the AH counts when it sells there.
+-- deposits and bought units that leave without a sale make the Realized result fall. Loot, quests, trainers and the like
+-- don't count: an item you didn't buy on the AH counts when it sells there (vendors: trade/Performance.lua, FRV-469).
 --
 -- R.worth[char]   = { "t,gold,held,hseen,all,saw[,mark]", ... }  t = FM.Stamp minutes, about one line per hour (its
 --   last reading; the first reading that saw something new stays as its own line);
@@ -203,6 +203,7 @@ function FM.CoveredFrom(r, char, now)
     end)
     Check(r.posts, FM.LIMITS.postsMax, First)
     Check(r.buys, FM.BUYS_MAX or 10000, function(line) return tonumber(line:match("^(%d+),")) end)
+    Check(r.vendor, FM.VENDOR_MAX or 10000, function(line) return tonumber(line:match("^(%d+),")) end)
     if char then
         Check(type(r.worth) == "table" and r.worth[char], WORTH_MAX, First)
     else
@@ -253,7 +254,9 @@ end
 -- ("auctions" running, "mail" on their way back); notes (optional, FM.HeldBreakdown) collects the money's parts:
 -- notes.deposits = the running auctions' deposits, notes.sold = { { key, qty, money }, ... } the sold ones on their
 -- way, notes.list = { t, full, q, rows, zero } of the list (when it was read, complete or not, when it was asked for,
--- its running rows and how many of them came without their seconds left)
+-- its running rows and how many of them came without their seconds left), notes.running = { { key, qty, unit,
+-- deposit = per unit, commodity, post }, ... } the auctions still running with their price (FRV-473: trade/Expected.lua;
+-- post = when the auction was posted, nil for one of a list without its post)
 local function Auctions(r, char, now, mailT, add, look, notes)
     local lookT = look or mailT or FM.loginAt or now
     local owned = type(r.owned) == "table" and r.owned[char]
@@ -484,7 +487,8 @@ local function Auctions(r, char, now, mailT, add, look, notes)
             local hours = post and (POST_HOURS[post.duration or 3] or 24)
             running[#running + 1] = { t = listT, key = row.key, qty = row.qty,
                 deposit = post and DepositOf(post) * row.qty / math_max(post.qty, 1) or 0,
-                ends = FM.OwnedRowEnds(listT, row.left, post and post.t, hours) }
+                ends = FM.OwnedRowEnds(listT, row.left, post and post.t, hours),
+                unit = row.unit, post = post }
         end
     end
     if notes and listT then
@@ -520,7 +524,7 @@ local function Auctions(r, char, now, mailT, add, look, notes)
             if left > 0 then
                 running[#running + 1] = { t = post.t, key = post.key, qty = left,
                     deposit = DepositOf(post) * left / math_max(post.qty, 1),
-                    ends = post.t + (POST_HOURS[post.duration or 3] or 24) * 3600 }
+                    ends = post.t + (POST_HOURS[post.duration or 3] or 24) * 3600, unit = post.unit, post = post }
             end
         end
     end
@@ -570,6 +574,13 @@ local function Auctions(r, char, now, mailT, add, look, notes)
             else
                 -- cancelled or gone (most likely expired): the units, the deposit is gone
                 add(c.key, c.open, running and "auctions" or "mail")
+                -- one that can still be running is for sale at its price (FRV-473)
+                if running and notes and notes.running then
+                    local post = c.post
+                    notes.running[#notes.running + 1] = { key = c.key, qty = c.open, unit = c.unit,
+                        deposit = post and DepositOf(post) / math_max(post.qty, 1) or nil,
+                        commodity = post and post.kind == "c" or nil, post = post and post.t or nil }
+                end
             end
         end
     end
@@ -579,6 +590,11 @@ local function Auctions(r, char, now, mailT, add, look, notes)
                 add(a.key, a.qty, "auctions")
                 total = total + a.deposit
                 if notes then notes.deposits = notes.deposits + a.deposit end
+                if notes and notes.running then
+                    notes.running[#notes.running + 1] = { key = a.key, qty = a.qty, unit = a.unit,
+                        deposit = a.post and a.deposit / a.qty or nil,
+                        commodity = a.post and a.post.kind == "c" or nil, post = a.post and a.post.t or nil }
+                end
             elseif a.ends >= lookT then
                 add(a.key, a.qty, "mail") -- expired: coming back by mail, the deposit is gone
             end
@@ -1053,7 +1069,7 @@ local function Others(r, me, now)
     end
     local units, flags, money = {}, {}, 0
     local function add(key, n) units[key] = (units[key] or 0) + n end
-    local notes = { deposits = 0, sold = {} }
+    local notes = { deposits = 0, sold = {}, running = {} }
     local chars = {}
     for _, field in ipairs({ "chars", "charInfo", "bags", "bank", "mailbox", "owned" }) do
         for key in pairs(type(r[field]) == "table" and r[field] or {}) do
@@ -1076,7 +1092,7 @@ local function Others(r, me, now)
         money = money + Auctions(r, char, now, mailT, add, look, notes)
     end
     others = { r = r, me = me, version = FM.dataVersion, at = now, units = units, flags = flags, money = money,
-        sold = notes.sold }
+        sold = notes.sold, running = notes.running }
     return others
 end
 
@@ -1104,7 +1120,8 @@ end
 -- detail = true (FM.HeldBreakdown): a sixth value says what the two sums are made of, { own = part, all = part },
 -- part = { items = { { key, units = counted, have = held in all, lots = units the logs say you hold, value,
 -- where = { place = units } }, ... }, deposits, sold = { { key, qty, money }, ... }, total }; all.othersSold = the
--- other characters' sales on the way, the same way (their money is in all.others)
+-- other characters' sales on the way, the same way (their money is in all.others); running = the auctions still
+-- running with their prices, { { key, qty, unit, deposit, commodity, post }, ... } (FRV-473, Auctions)
 function FM.WorthNow(detail)
     local gold = GetMoney and GetMoney()
     if not IsNumber(gold) then return nil end
@@ -1149,7 +1166,7 @@ function FM.WorthNow(detail)
     local places = seen
     seen = seen .. RULE
     InTransit(r, char, mailT or FM.loginAt or now, add)
-    local notes = detail and { deposits = 0, sold = {} } or nil
+    local notes = detail and { deposits = 0, sold = {}, running = {} } or nil
     local money = Auctions(r, char, now, mailT, add, nil, notes)
     local parts = detail and { own = { items = {} }, all = { items = {} } } or nil
     -- what you hold set against your lots (trade/Basis.lua)
@@ -1190,6 +1207,12 @@ function FM.WorthNow(detail)
         parts.own.units, parts.all.units = units, allUnits
         -- the list of this character's auctions the reading was made from (FRV-470)
         parts.own.list, parts.all.list = notes.list, notes.list
+        -- the auctions still running with their prices (FRV-473): this character's, and every character's
+        parts.own.running = notes.running
+        local running = {}
+        for _, e in ipairs(notes.running) do running[#running + 1] = e end
+        for _, e in ipairs(rest.running or {}) do running[#running + 1] = e end
+        parts.all.running = running
     end
     return gold, math_floor(held + 0.5), seen, math_floor(all + 0.5), SawAll(char, places, rest.flags, account), parts
 end
@@ -1518,6 +1541,8 @@ function FM.RecordWorth(force, atLogout)
         log[#log + 1] = detail
     end
     while #log > HELD_LOG do table.remove(log, 1) end
+    -- the Profit tab's Expected result of the day (FRV-473, trade/Expected.lua): from a reading that counts
+    if mark ~= "x" and FM.ExpectedRecord then FM.ExpectedRecord(r, char, now, parts) end
 end
 
 -- The one-time repair of the guard's marks (FRV-468, R.heldRepair; a bucket at this number or above is left alone):
@@ -1734,7 +1759,7 @@ FM.On("PLAYER_LOGOUT", function()
     end)
 end)
 FM.On("PLAYER_LOGIN", function()
-    FM.R().money = nil -- the hourly money log of 1.15.0-1.15.1 (the AH result needs none)
+    FM.R().money = nil -- the hourly money log of 1.15.0-1.15.1 (the Realized result needs none)
     C_Timer.After(40, function() FM.RecordWorth(true) end)
     C_Timer.NewTicker(900, function() FM.RecordWorth(false) end)
 end)

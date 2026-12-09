@@ -201,8 +201,8 @@ local RecordBatches -- below: your batches per item (FRV-442)
 -- The record of your listings at minute now: { listings, byKey = { [key] = { listing, ... } } } and the questions
 -- Picks asks of it (Proven, SoldIn). Each listing: t, finish, key, n, unit, hours, kind, aid, char, sold, times
 -- ({ minute, units }), cancelled, expired, open. Building it records your closed batches per item (R.batches,
--- FRV-442). fill (FM.FillOwnBatches only): { r = the realm bucket, from = the minute the logs are read from } in place
--- of the last 96 hours, its batches without a counted share
+-- FRV-442). fill (FM.FillOwnBatches, FM.FillExpected): { r = the realm bucket, from = the minute the logs are read
+-- from } in place of the last 96 hours, its batches without a counted share; fill.noBatches (FRV-473) records none
 function FM.ListingsRecord(now, fill)
     local r = fill and fill.r or FM.R()
     local since = fill and fill.from or (now - WINDOW - LONGEST)
@@ -346,6 +346,13 @@ function FM.ListingsRecord(now, fill)
         return total
     end
 
+    -- Units of a listing still listed at minute t (FRV-473): posted before t, not over (its end, or its cancel), less
+    -- what it sold by then
+    function book.LeftAt(L, t)
+        if L.t < t and t < L.finish then return math_max(0, L.n - SoldBefore(L, t)) end
+        return 0
+    end
+
     -- Units of yours of the key sold within (a, b]
     function book.SoldIn(key, a, b)
         local n = 0
@@ -379,7 +386,7 @@ function FM.ListingsRecord(now, fill)
         return got
     end
 
-    RecordBatches(book, r, fill ~= nil)
+    if not (fill and fill.noBatches) then RecordBatches(book, r, fill ~= nil) end
     return book
 end
 

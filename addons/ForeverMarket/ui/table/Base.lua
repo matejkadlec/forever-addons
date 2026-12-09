@@ -4,7 +4,7 @@ local _, FM = ...
 -- Blizzard's tabs at the window's bottom edge (FRV-25), in four colored groups with a wider gap between them (FRV-329):
 -- Market (Picks, Craft, Flip with its Vendor flips, FRV-327) | Auction House (Sell, ui/Sell.lua, FRV-50; Auctions,
 -- ui/Auctions.lua, FRV-136; shown only while the AH is open) | Character (Learn, Farm, Upgrades; Upgrades' columns,
--- filters and texts in ui/Upgrades.lua) | Overview (Profit, a graph of your AH result, ui/Performance.lua; Items, every
+-- filters and texts in ui/Upgrades.lua) | Overview (Profit, a graph of your Realized result, ui/Performance.lua; Items, every
 -- item with prices, FRV-77: ui/Database.lua, trade/Database.lua, whose dropdown shows the Watchlist (ui/Watch.lua),
 -- Favorites or Ignored instead, FRV-328). Settings > Tabs hides any tab (FRV-330).
 -- Split by responsibility into ui/table/*.lua (FRV-338; one ui/Table.lua until 1.96.3), loaded in the .toc's order:

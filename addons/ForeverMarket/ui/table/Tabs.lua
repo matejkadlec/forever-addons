@@ -653,7 +653,8 @@ local TAB_TIPS = {
             "Upgrade unchecked lists the gear that is no upgrade too." }
     end,
     perf = function()
-        return { "A graph of your AH result: sales after the cut, less what the sold units cost you and lost deposits." }
+        return { "A graph of your Realized result at the AH: sales after the cut, less what the sold units cost you and lost deposits.",
+            "Expected adds what the items you have for sale should still bring (an estimate)." }
     end,
 }
 
