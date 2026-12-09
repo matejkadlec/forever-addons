@@ -134,6 +134,7 @@ FM.DEFAULTS = {
     perfScope = "all", -- Profit tab until 1.68: the switch "All characters" / "This character" ("char"). Since 1.69 the
     -- character dropdown's choice is perfChar, the logged-in character's own (FRV-231, FM.PerfWho): "*" = all of them,
     -- else a character's key; a "char" saved here stays this character until a choice is made
+    perfOwn = true, -- Profit tab: "Ignore non-profit purchases" (FRV-467, FM.PerfIgnoreOwn), the character's own
     priceMode = "day" -- price graph: one dot per day, week or month
 }
 
@@ -493,8 +494,8 @@ FM.CHAR_SETTINGS = {
     tableTabs = true, tableTabSize = true, tableTabFont = true,
     upgradeRarities = true, upgradeSlots = true, upgradeBestPerSlot = true, upgradeOwned = true, upgradeOnly = true,
     upgradeSets = true,
-    -- the Profit tab's character dropdown (FRV-231)
-    perfChar = true,
+    -- the Profit tab's character dropdown (FRV-231) and its "Ignore non-profit purchases" (FRV-467)
+    perfChar = true, perfOwn = true,
     -- the settings panel's inputs of the plan and of the tabs' rows
     tableNoOutliers = true, tableMinProfit = true, tablePicksOverGold = true, tablePicksDynamic = true, tableInvestLogic = true,
     tableProfitLogic = true,
@@ -1207,7 +1208,7 @@ local REALM_TABLES = { "scans", "items", "names", "quality", "depth", "posts", "
     "chars", "farm", "worth", "bank", "mailbox", "bags", "charInfo", "sent", "watchlist", "batches" }
 
 -- What a stray bucket must not hold to be dropped: market data and logs that nothing else can bring back
-local STRAY_MARKET = { "items", "scans", "posts", "events", "invoices", "owned", "sent", "crafts", "buys",
+local STRAY_MARKET = { "items", "scans", "posts", "events", "invoices", "owned", "sent", "mailed", "crafts", "buys",
     "deposits", "track", "depth", "mailSeen", "watchlist" }
 
 local function HoldsMarketData(stray)

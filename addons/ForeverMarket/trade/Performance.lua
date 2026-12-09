@@ -10,6 +10,11 @@ local _, FM = ...
 -- what sold, what you bought, what expired unsold and the real losses (sold under what it cost, paid over the usual
 -- price, lost deposits).
 --
+-- Your own use (1.130, FRV-467, "Ignore non-profit purchases", checked by default): only crafting and flipping count.
+-- A purchase whose units nobody lists again, nor crafts into something listed (FM.OwnUse below, from the units' fates
+-- of trade/Basis.lua), leaves the tab: out of the AH's money, Bought and "Paid over the usual price", and out of what
+-- you hold. Unchecked, every purchase counts as it did before; the two views are two series, each with its own key.
+--
 -- What you held, over time: from the first reading of 1.38 on (what it saw ends in the rule, scan/Worth.lua) the readings
 -- of what you really hold, step by step; before it the logs alone (the cost of the lots and the deposits out,
 -- FM.BasisBook's HeldAt): the readings of 1.15 to 1.37 counted units at the usual AH price and a sold stack's
@@ -184,13 +189,14 @@ end
 -- has it, which an own-gear mark of the purchase names (FM.GearRef)
 local function Purchases(r, char, from)
     local byKey, all = {}, {}
-    for _, line in ipairs(type(r.buys) == "table" and r.buys or {}) do
+    for index, line in ipairs(type(r.buys) == "table" and r.buys or {}) do
         local t, key, qty, total, ref = line:match("^(%d+),([^,]+),(%d+),(%d+),?([^,]*)$")
         t, qty, total = tonumber(t), tonumber(qty), tonumber(total)
         if t and t >= from and qty and qty > 0 and total then
             local who = FM.BuyOwner(r, t, ref)
             if who == "" or not char or who == char then
-                local b = { t = t, key = key, qty = qty, total = total, who = who, ref = ref }
+                -- id: the line, the same in every view (FM.OwnUse)
+                local b = { t = t, key = key, qty = qty, total = total, who = who, ref = ref, id = "b" .. index }
                 byKey[key] = byKey[key] or {}
                 byKey[key][#byKey[key] + 1] = b
                 all[#all + 1] = b
@@ -286,12 +292,12 @@ local function Intake(r, char, cover)
     -- mail money counts when you read the mail (before 1.15.13: when it was sent): until then the readings still
     -- hold the auction or its sold money, and a won item isn't in your bags yet
     local invoices = {}
-    for _, line in ipairs(type(r.invoices) == "table" and r.invoices or {}) do
+    for index, line in ipairs(type(r.invoices) == "table" and r.invoices or {}) do
         local f = FM.Split(line, ",")
         local sent = FM.Unstamp(f[1])
         local t = FM.Unstamp(f[11]) or sent
         if f[2] and (all or f[2] == char) and t and t >= cover then
-            invoices[#invoices + 1] = { t = t, sent = sent, stamp = f[1], who = f[2], kind = f[3], name = f[4] or "?",
+            invoices[#invoices + 1] = { t = t, sent = sent, stamp = f[1], who = f[2], kind = f[3], name = f[4] or "?", id = "i" .. index,
                 qty = Dec(f[6]) or 1, money = Dec(f[7]) or 0, deposit = Dec(f[9]) or 0, cut = Dec(f[10]) or 0 }
         end
     end
@@ -389,9 +395,251 @@ local function Intake(r, char, cover)
 end
 FM.PerfIntake = Intake
 
+---------------------------------------------------------------- own use (FRV-467)
+
+-- "Ignore non-profit purchases" (checked by default): the tab counts only what you buy to trade, by crafting or
+-- flipping. A purchase's units are traded when they were listed on the AH again by any of your characters, sold, or
+-- crafted into something that was (trade/Basis.lua FM.UnitFates); the rest is your own use:
+--   * consumables, ammo, recipes, mounts and companion pets (by item class: C_Item.GetItemInfoInstant, no server
+--     query) not listed within USE_WINDOW of their purchase: own use from then on, held or not. Forever has no toy box
+--     (Blizzard_Collections does not load for it), so a toy is an item like any other below
+--   * everything else (materials, gear, bags, ...) is held at cost while you hold it; once units leave your hands
+--     without ever having been listed (used, worn, destroyed, crafted into something that is itself never listed)
+--     they are own use
+--   * a crafting station (a Camping recipe's product, a station a recipe of yours names, an item whose "Blueprint:"
+--     the AddOn knows) is a cost of your crafting, as Picks plans it (FRV-362, the maintainer's answer on FRV-467):
+--     never own use. Its Blueprint is a recipe like any other
+--   * a unit listed after all, later than the window, is traded again with its purchase cost (point 5 of the ticket)
+--   * one character's view: a unit it mailed to another of yours (R.mailed, MailedOut) keeps the rule of every
+--     purchase there, as the ticket asks; all characters together it is judged like any other
+-- Own use leaves the tab: its purchase is out of the AH's money, Bought and "Paid over the usual price", its units out
+-- of what you held. The readings of what you held (scan/Worth.lua) counted those units from their arrival until they
+-- left, so both steps are taken back as the own-gear marks' are (FRV-93): the arrival's at once, the leaving's where it
+-- most likely was, since no reading tells which item left when: recipes, mounts, pets, gear and bags at once (they are
+-- learned or worn), the rest evenly over the readings (your time logged in) between its lot's arrival (or the first
+-- reading of what you held, when that found them) and the next lot of the same item (or now; a character you are not
+-- logged in with: its last reading). Units still held count exactly: their step is taken back and stays so
+local USE_WINDOW = 3600
+FM.OWN_USE_WINDOW = USE_WINDOW
+-- Enum.ItemClass: Consumable 0, Container 1, Weapon 2, Armor 4, Projectile 6, Recipe 9, Quiver 11, Miscellaneous 15
+-- (its subclasses Companion Pets 2, Mount 5)
+local USE_CLASS = { [0] = "use", [6] = "use", [9] = "learn", [1] = "wear", [2] = "wear", [4] = "wear", [11] = "wear" }
+local MISC_CLASS, MISC_LEARN = 15, { [2] = true, [5] = true }
+
+-- What an item is to the rule: "use" (consumables, ammo), "learn" (recipes, mounts, pets: both "use" and gone at once
+-- when they leave), "wear" (gear, bags, quivers: gone at once), false (the rest); kept per key
+local kinds = {}
+local function Kind(key)
+    local k = kinds[key]
+    if k ~= nil then return k end
+    k = false
+    local id = tonumber(key)
+    local instant = C_Item and C_Item.GetItemInfoInstant
+    if id and instant then
+        local ok, _, _, _, _, _, classID, subClassID = pcall(instant, id)
+        if ok and type(classID) == "number" then
+            k = USE_CLASS[classID] or (classID == MISC_CLASS and MISC_LEARN[subClassID] and "learn") or false
+        end
+    end
+    kinds[key] = k
+    return k
+end
+FM.OwnUseKind = Kind
+
+-- The crafting stations among your items: a Camping recipe's product, the stations your recipes name (FRV-362,
+-- trade/Sources.lua), and an item whose "Blueprint: <name>" the AddOn knows by name
+local function Stations(r, nameKeys)
+    local set = {}
+    local sources = FM.sources or (FM.Sources and FM.Sources())
+    for _, craft in pairs(type(sources) == "table" and type(sources.crafts) == "table" and sources.crafts or {}) do
+        if type(craft) == "table" then
+            if craft.camping and craft.key then set[craft.key] = true end
+            for _, s in ipairs(type(craft.stations) == "table" and craft.stations or {}) do
+                if s.key then set[s.key] = true end
+            end
+        end
+    end
+    for _, name in pairs(type(r.names) == "table" and r.names or {}) do
+        local station = type(name) == "string" and name:match("^Blueprint: (.+)$")
+        if station and nameKeys[station] then set[nameKeys[station]] = true end
+    end
+    return set
+end
+
+-- The first time in a sorted list after t, nil for none
+local function After(list, t)
+    local lo, hi, found = 1, #(list or {}), nil
+    while lo <= hi do
+        local mid = math_floor((lo + hi) / 2)
+        if list[mid] > t then
+            found = list[mid]
+            hi = mid - 1
+        else
+            lo = mid + 1
+        end
+    end
+    return found
+end
+
+-- Your purchases that were your own use, of all your characters (the rule above): { byId = { [purchase id] = { units,
+-- held = units still held, gone = { { units, from, to, after, once }, ... }, kind, key, name, unit } }, list = the same in
+-- purchase order }. held = { [key] = units } all your characters hold right now (bags, bank, mail, auctions and
+-- sold auctions whose mail is not read yet), nil when not known: then no unit counts as gone (a consumable past the
+-- window is held). now = the moment of the rule
+function FM.OwnUse(r, now, held)
+    if not FM.UnitFates then return nil end
+    local intake = Intake(r, nil, FM.CoveredFrom and FM.CoveredFrom(r, nil, now) or 0)
+    local book = FM.UnitFates(r, intake)
+    local nameKeys = intake.nameKeys
+    local stations = Stations(r, nameKeys)
+    local arrivals = book.arrivals
+    -- the lot units you no longer hold: the oldest of each item's lots (the newest are those held, scan/Worth.lua),
+    -- the listed ones first (an auction your other character sold, whose mail is not read yet, is held by nobody):
+    -- what is not known to be gone stays held
+    if held then
+        local _, _, gone = FM.LotsHeld(book.lots, book.Recipe, held)
+        -- the first reading found them (it took those it did not find): they left after it
+        local baseT = FM.HeldBase and FM.HeldBase(r, "*")
+        local o = { listedFirst = true, each = function(lot, p, _, free)
+            if free > 1e-6 then
+                p.fates = p.fates or {}
+                p.fates[#p.fates + 1] = { units = free, from = lot.t, to = After(arrivals[lot.key], lot.t) or now, key = lot.key,
+                    after = baseT }
+            end
+        end }
+        for key, n in pairs(gone) do FM.LotTake(book.lots[key], n, o) end
+    end
+    -- the units of a purchase still in its own lot and not listed
+    local raw = {}
+    for _, list in pairs(book.lots) do
+        for _, lot in ipairs(list) do
+            if lot.raw then raw[lot.raw] = (raw[lot.raw] or 0) + math_max(0, lot.qty - lot.listed) end
+        end
+    end
+    local out = { byId = {}, list = {} }
+    local function Judge(p, key, name, t, qty, total)
+        if not key or stations[key] or qty <= 0 then return end
+        local kind = Kind(key)
+        local gone, units = {}, 0
+        for _, f in ipairs(p.fates or {}) do
+            if not stations[f.key] then
+                local fk = Kind(f.key)
+                gone[#gone + 1] = { units = f.units, from = f.from, to = f.to or f.from, after = f.after,
+                    once = fk == "learn" or fk == "wear" }
+                units = units + f.units
+            end
+        end
+        -- a consumable, ammo, recipe, mount or pet still held and not listed within the window: own use while held
+        local heldOwn = 0
+        if (kind == "use" or kind == "learn") and now - t >= USE_WINDOW then heldOwn = raw[p] or 0 end
+        units = units + heldOwn
+        -- what was listed or sold is traded, whatever else happened to it (a material of a product gone unlisted)
+        local free = qty - math_min(qty, p.traded or 0)
+        if units > free then
+            local scale = free / units
+            for _, g in ipairs(gone) do g.units = g.units * scale end
+            heldOwn, units = heldOwn * scale, free
+        end
+        -- whole units: a purchase's own use is a count of what you bought
+        local whole = math_floor(units + 0.5)
+        if whole <= 0 then return end
+        local scale = whole / units
+        for _, g in ipairs(gone) do g.units = g.units * scale end
+        local e = { id = p.id, units = whole, held = heldOwn * scale, gone = gone, kind = kind, key = key, name = name,
+            unit = total / qty, t = t }
+        out.byId[p.id] = e
+        out.list[#out.list + 1] = e
+    end
+    for _, b in ipairs(intake.buys) do Judge(b, b.key, nil, b.t, b.qty, b.total) end
+    for _, inv in ipairs(intake.invoices) do
+        if inv.won then Judge(inv, nameKeys[inv.name], inv.name, inv.t, inv.qty, inv.money) end
+    end
+    table_sort(out.list, function(a, b) return a.t < b.t end)
+    return out
+end
+
+-- One character's view (FRV-467): the units of its own use it mailed to another of your characters keep the rule of
+-- every purchase (that character used them, not this one). R.mailed (scan/Characters.lua, 1.130 on) gives the mails;
+-- they go to the character's purchases of the item before them, oldest first, and a purchase's mailed units are the
+-- ones it did not trade first. Returns { [purchase] = units that stay }; char = nil: none
+local function MailedOut(r, char, intake, own)
+    local keep = {}
+    local lines = char and type(r.mailed) == "table" and r.mailed[char]
+    if type(lines) ~= "table" or #lines == 0 then return keep end
+    -- the character's purchases of each item that hold own use, oldest first
+    local byKey = {}
+    local function Add(p, key, t, qty)
+        local e = own.byId[p.id]
+        if not (e and key and qty > 0) then return end
+        local list = byKey[key]
+        if not list then
+            list = {}
+            byKey[key] = list
+        end
+        list[#list + 1] = { p = p, t = t, room = qty, sent = 0, traded = qty - e.units, e = e }
+    end
+    for _, b in ipairs(intake.buys) do Add(b, b.key, b.t, b.qty) end
+    for _, inv in ipairs(intake.invoices) do
+        if inv.won then Add(inv, intake.nameKeys[inv.name], inv.t, inv.qty) end
+    end
+    for _, list in pairs(byKey) do table_sort(list, function(a, b) return a.t < b.t end) end
+    for _, line in ipairs(lines) do
+        local stamp, items
+        if type(line) == "string" then stamp, items = line:match("^(%w+)|(.*)$") end
+        local t = stamp and FM.Unstamp(stamp)
+        for id, count in (t and items or ""):gmatch("(%w+):(%w+)") do
+            local list = byKey[tostring(Dec(id))]
+            local n = Dec(count) or 0
+            for _, b in ipairs(list or {}) do
+                if n <= 0 or b.t > t then break end
+                local take = math_min(b.room, n)
+                b.room, b.sent, n = b.room - take, b.sent + take, n - take
+            end
+        end
+    end
+    for _, list in pairs(byKey) do
+        for _, b in ipairs(list) do
+            local stay = math_min(b.e.units, math_max(0, b.sent - b.traded))
+            if stay > 0 then keep[b.p] = stay end
+        end
+    end
+    return keep
+end
+
+-- Your own use (FM.OwnUse) out of intake: each purchase loses its own-use units (its money, Bought, the over-price
+-- loss, its lot), as own gear does; keep = { [purchase] = own-use units that stay, MailedOut }. Returns what the
+-- readings' steps need: { { arrival, unit, units, share, e } }
+local function TakeOwn(intake, own, keep)
+    local out = {}
+    local function Take(p, arrival, qty, money)
+        local e = own.byId[p.id]
+        if not (e and qty > 0) then return nil end
+        local n = math_min(qty, e.units - (keep[p] or 0))
+        if n <= 0 then return nil end
+        local unit = money / qty
+        out[#out + 1] = { arrival = arrival, unit = unit, units = n, share = n / e.units, e = e }
+        return n, unit
+    end
+    for _, b in ipairs(intake.buys) do
+        local n, unit = Take(b, b.t, b.qty, b.total)
+        if n then b.qty, b.total = b.qty - n, b.total - n * unit end
+    end
+    for _, inv in ipairs(intake.invoices) do
+        if inv.won then
+            local n, unit = Take(inv, inv.t, inv.qty, inv.money)
+            if n then
+                inv.qty, inv.money = inv.qty - n, inv.money - n * unit
+                if inv.qty <= 0 then inv.won = nil end
+            end
+        end
+    end
+    return out
+end
+
 -- Periods with the AH's money, the steps of what you held (the reading of right now is added per call), and what
--- happened in them, of char or (char = nil) of all your characters together
-local function Build(r, char, mode, now)
+-- happened in them, of char or (char = nil) of all your characters together. own = your own use (FM.OwnUse) to leave
+-- out ("Ignore non-profit purchases", FRV-467), nil: every purchase counts
+local function Build(r, char, mode, now, own)
     local all = char == nil
     -- only the span all logs cover: a dropped sale or deposit would show as a loss
     local cover = FM.CoveredFrom and FM.CoveredFrom(r, char, now) or 0
@@ -433,12 +681,14 @@ local function Build(r, char, mode, now)
         if t and (not earliest or t < earliest) then earliest = t end
         golds[who] = GoldPoints(r, who, list)
     end
-    local series = { mode = mode, all = all, periods = {}, heldSince = earliest, golds = golds }
+    local series = { mode = mode, all = all, periods = {}, heldSince = earliest, golds = golds, ignoreOwn = own and true or nil }
     local intake = Intake(r, char, cover)
     local nameKeys, buys, posts, invoices = intake.nameKeys, intake.buys, intake.posts, intake.invoices
     -- any AH purchase, post or AH mail logged of the character (or of any): without one the tab says what it will show
     -- in the graph's place (FRV-425)
     series.activity = buys[1] ~= nil or next(posts) ~= nil or invoices[1] ~= nil
+    -- your own use leaves the purchases before anything counts them (FRV-467)
+    local owned = own and TakeOwn(intake, own, MailedOut(r, char, intake, own)) or {}
     -- what your units cost and what the logs say you held (trade/Basis.lua; without the file, after a /reload that
     -- did not load it yet, nothing is held)
     local book = FM.BasisBook and FM.BasisBook(r, char, intake) or { cost = {}, HeldAt = function() return 0 end }
@@ -570,6 +820,39 @@ local function Build(r, char, mode, now)
             end
         end
     end
+    -- your own use in what you held (FRV-467, FM.OwnUse): the readings counted its units at cost from their arrival
+    -- until they left. The arrival's step is taken back; the leaving's at the reading where the rule places it (at once,
+    -- or spread evenly over the readings of its span: adds[k], summed from its start), none for units still held. A
+    -- character you are not logged in with has no reading of right now: what it no longer holds left by its last one
+    series.ownHeld = 0
+    local adds = {}
+    local lastK = (all or char == FM.PlayerName()) and #counted + 1 or #counted
+    local function Spread(kS, kE, value)
+        kE = math_min(kE, lastK)
+        if kE < kS then kE = kS end
+        local each = value / (kE - kS + 1)
+        adds[kS] = (adds[kS] or 0) + each
+        adds[kE + 1] = (adds[kE + 1] or 0) - each
+    end
+    for _, o in ipairs(owned) do
+        local value = o.units * o.unit
+        Fix(FirstFrom(o.arrival), -value)
+        series.ownHeld = series.ownHeld + o.e.held * o.share * o.unit
+        for _, g in ipairs(o.e.gone) do
+            -- units the first reading of what you held found left after it (after); the step onto the first reading
+            -- counts nothing (Fix), like their arrival's before it
+            local kS = FirstFrom(g.from)
+            if g.after then kS = math_max(kS, FirstFrom(g.after + 1)) end
+            Spread(kS, g.once and kS or FirstFrom(g.to), g.units * o.share * o.unit)
+        end
+    end
+    if next(adds) then
+        local run = 0
+        for k = 1, #counted + 1 do
+            run = run + (adds[k] or 0)
+            if run > 1e-6 or run < -1e-6 then Fix(k, run) end
+        end
+    end
 
     for _, inv in ipairs(invoices) do
         local p = PeriodOf(inv.t)
@@ -697,7 +980,59 @@ function FM.PerfScope()
     return FM.PerfWho() == "*" and "all" or "char"
 end
 
-local cache = {} -- scope and mode -> { r, char, sig, series, waiting, shown }
+local cache = {} -- scope, mode and "Ignore non-profit purchases" -> { r, char, sig, series, waiting, shown }
+
+-- The rule of your own use (FRV-467) in the series' key: a series of an earlier rule is built again
+local OWN_RULE = 1
+
+-- What all your characters hold right now for FM.OwnUse: the live reading's units with its sold auctions (their mail
+-- is not read yet), nil without a reading
+local function OwnHeld(parts)
+    local all = type(parts) == "table" and parts.all
+    if not (all and type(all.units) == "table") then return nil end
+    local held = {}
+    for key, n in pairs(all.units) do held[key] = n end
+    for _, e in ipairs(all.sold or {}) do
+        if e.key then held[e.key] = (held[e.key] or 0) + (e.qty or 0) end
+    end
+    return held
+end
+
+-- "Ignore non-profit purchases" (FRV-467): the logged-in character's own choice like the character dropdown's
+-- (perfOwn, FM.CHAR_SETTINGS), checked by default
+function FM.PerfIgnoreOwn()
+    return FM.GetSettings().perfOwn ~= false
+end
+
+function FM.PerfSetIgnoreOwn(on)
+    FM.GetSettings().perfOwn = on and true or false
+end
+
+-- /fm held (FRV-467): what of your characters' items the tab's "Held from the AH" leaves out right now as your own use
+-- (a consumable, ammo or recipe kept past the window): { { key, units, value }, ... } largest first, and their sum.
+-- parts: FM.WorthNow's
+function FM.PerfOwnHeldNow(parts, now)
+    local own = FM.OwnUse(FM.R(), now or FM.Now(), OwnHeld(parts))
+    local items, byKey, sum = {}, {}, 0
+    for _, e in ipairs(own.list) do
+        if e.held > 0 then
+            local item = byKey[e.key]
+            if not item then
+                item = { key = e.key, units = 0, value = 0 }
+                byKey[e.key] = item
+                items[#items + 1] = item
+            end
+            item.units = item.units + e.held
+            item.value = item.value + e.held * e.unit
+            sum = sum + e.held * e.unit
+        end
+    end
+    table_sort(items, function(a, b)
+        if a.value ~= b.value then return a.value > b.value end
+        return a.key < b.key
+    end)
+    return items, sum
+end
 
 -- A dot's percent (FRV-284): its change against the AH result before it (the grey "since" amount of its tooltip less
 -- its change), e.g. +18g 59s on 206g 40s = +9.0%; a loss the same way with its minus. nil where the result before is 0
@@ -725,13 +1060,14 @@ end
 -- lossTotal } }, change, since, heldSince, heldNow, goldNow, updating, char, live, heldT, activity }: value = the AH
 -- result since the first dot's start; activity = any AH purchase, post or AH mail in the logs it counts (FRV-425).
 -- who = "*" (or "all") all your characters together, a character's key (or "char": the logged-in one) that character
--- alone; default FM.PerfWho. The last period ends now, with a live reading when the
+-- alone; default FM.PerfWho. ignoreOwn (FRV-467): true leaves your own use out, false counts every purchase; default
+-- FM.PerfIgnoreOwn (series.ignoreOwn says which). The last period ends now, with a live reading when the
 -- logged-in character is part of it (live); another character's ends with its last saved reading (heldT = when it
 -- was taken) and its gold as last recorded (FRV-231).
 -- updating (FRV-216) = numbers are on their way: a post's deposit waits for its item's data (trade/Cost.lua). Until
 -- they are there (a few seconds at most) the series is the last finished one, so a dot never shows a value that is
 -- about to change; without a finished one yet (the first look after a login) it is what is known so far
-function FM.PerfSeries(modeId, now, scope)
+function FM.PerfSeries(modeId, now, scope, ignoreOwn)
     now = now or FM.Now()
     local mode = MODES[modeId] and modeId or "day"
     local r = FM.R()
@@ -741,11 +1077,20 @@ function FM.PerfSeries(modeId, now, scope)
     local char = not all and (who == "char" and me or who) or nil
     -- what is held right now can only be read of the logged-in character
     local live = all or char == me
+    -- "Ignore non-profit purchases" (FRV-467): its own series, and a rule of its own in the key
+    if ignoreOwn == nil then ignoreOwn = FM.PerfIgnoreOwn() end
+    -- the reading of right now (the logged-in character's, and all of them together): the last period's step, and what
+    -- your characters hold for the rule of your own use
+    local liveGold, liveHeld, liveSeen, liveAll, liveSaw, liveParts
+    if (live or ignoreOwn) and FM.WorthNow then liveGold, liveHeld, liveSeen, liveAll, liveSaw, liveParts = FM.WorthNow(true) end
+    -- the own-use series is built again once what you hold can be read (right after a login it cannot)
     local sig = Signature(r, char, mode, Start(mode, now))
-    local id = (char or "*") .. ":" .. mode
+        .. (ignoreOwn and ("|own:" .. OWN_RULE .. (liveParts and "" or "?")) or "|every")
+    local id = (char or "*") .. ":" .. mode .. (ignoreOwn and ":own" or "")
     local c = cache[id]
     if not (c and c.r == r and c.char == char and c.sig == sig) then
-        local built = Build(r, char, mode, now)
+        local own = ignoreOwn and FM.OwnUse(r, now, OwnHeld(liveParts)) or nil
+        local built = Build(r, char, mode, now, own)
         local waiting = FM.DepositsPending and FM.DepositsPending() or false
         local same = c and c.r == r and c.char == char
         c = { r = r, char = char, sig = sig, series = built, waiting = waiting,
@@ -761,8 +1106,7 @@ function FM.PerfSeries(modeId, now, scope)
     local last = periods[#periods]
     -- the last period: the AH's money until now, and a reading of right now as one more step after the last one
     last.flow = FlowAt(series.flows, now + 1)
-    local liveGold, liveHeld, liveSeen, liveAll, liveSaw, liveParts
-    if live and FM.WorthNow then liveGold, liveHeld, liveSeen, liveAll, liveSaw, liveParts = FM.WorthNow(true) end
+    if not live then liveGold, liveHeld, liveSeen, liveAll, liveSaw, liveParts = nil, nil, nil, nil, nil, nil end
     if all then liveHeld, liveSeen = liveAll, liveSaw end
     -- a live reading made while a deposit is still unknown holds less than the next one will: the step of the last
     -- finished one stands until then, so the dot stays where it was
@@ -796,6 +1140,10 @@ function FM.PerfSeries(modeId, now, scope)
         last.gold = liveGold or GoldAt(series.golds, now + 1)
     end
     series.heldNow = liveGold and liveHeld or series.lastHeld
+    -- without your own use still held (FRV-467: a consumable past the window is no longer held from the AH)
+    if series.heldNow and series.ownHeld and series.ownHeld > 0 then
+        series.heldNow = math_max(0, series.heldNow - math_floor(series.ownHeld + 0.5))
+    end
     series.goldNow = last.gold
     -- whose it is, and whether what is held was read right now or is the last saved reading (heldT: when)
     series.char, series.live, series.heldT = char, liveGold ~= nil, (not liveGold) and series.lastT or nil

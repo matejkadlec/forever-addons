@@ -14,6 +14,9 @@ local _, FM = ...
 --     ForeverArtisan does not (trade/Sources.lua, FRV-208)
 --   * R.sent[key] = { "t|id:count,...", ... } the items of the mails your other characters sent to the key's
 --     character, until it reads its mailbox (1.24, FRV-37)
+--   * R.mailed[key] = { "t|id:count,...", ... } the items of the mails the key's character sent to another of yours,
+--     kept (the newest MAILED_MAX): in that character's own Profit view a unit it mailed keeps the rule of every
+--     purchase, also with "Ignore non-profit purchases" (1.130, FRV-467, trade/Performance.lua)
 -- FM.Owned (trade/Sources.lua) stays the logged-in character, live; the reader never counts it.
 
 local Enc, Dec = FM.Enc, FM.Dec
@@ -29,6 +32,7 @@ local string_lower = string.lower
 
 local BAGS_GAP = 180 -- seconds: bag changes are saved at most this often (and always at logout)
 local SENT_MAX = 200 -- mails on their way kept per character (reading its mailbox drops them)
+local MAILED_MAX = 1000 -- mails to your other characters kept per sender (R.mailed)
 
 -- "t|id:all:free,..." of an index [itemID] = { all, free }
 local function Encode(index)
@@ -296,6 +300,13 @@ FM.On("MAIL_SEND_SUCCESS", function()
     local list = r.sent[mail.to]
     list[#list + 1] = FM.Stamp() .. "|" .. mail.items
     while #list > SENT_MAX do table_remove(list, 1) end
+    -- the sender's own log of it (FRV-467): R.sent forgets the mail once it is read
+    local me = FM.PlayerName()
+    if type(r.mailed) ~= "table" then r.mailed = {} end
+    if type(r.mailed[me]) ~= "table" then r.mailed[me] = {} end
+    local mine = r.mailed[me]
+    mine[#mine + 1] = FM.Stamp() .. "|" .. mail.items
+    while #mine > MAILED_MAX do table_remove(mine, 1) end
     -- what that character holds changed: the next Profit reading reads it again
     if FM.WorthOthersChanged then FM.WorthOthersChanged() end
     -- what the units cost goes with them (FRV-398); cash on delivery mail is no gift and arrives as units nobody recorded

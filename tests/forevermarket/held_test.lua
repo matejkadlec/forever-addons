@@ -24,6 +24,8 @@
 --     rise back to the level before a fall without a sale is no gain and counts: it heals the fall
 --   * at logout the client's gold reads 0: the gold recorded before stays
 -- A post's deposit is 10c a unit here (FM.Deposit is set by the tests).
+-- These are the rules of every purchase: "Ignore non-profit purchases" (FRV-467) is unchecked here; its rule is
+-- tests/forevermarket/ownuse_test.lua.
 
 local H = require("harness")
 local F = require("fixtures")
@@ -46,6 +48,7 @@ local function Session(saved, clock)
     env.UnitGUID = function() return "G-A" end
     env.GetMoney = function() return state.gold end
     FM.InitializeSavedData()
+    FM.PerfSetIgnoreOwn(false) -- the rules here are those of every purchase ("Ignore non-profit purchases" unchecked)
     FM.Deposit = function(_, n) return n * 10 end
     FM.BagIndex = function()
         local index = {}

@@ -1404,7 +1404,8 @@ local function PlacesText(where, saved)
 end
 
 -- /fm held: what "Held from the AH" is made of right now (its largest items with their units, what one cost, the
--- value and where they are; the deposits; the sold auctions' money on its way), and the same of the last readings
+-- value and where they are; the deposits; the sold auctions' money on its way; with "Ignore non-profit purchases" what
+-- the Profit tab leaves out of it as your own use, FRV-467), and the same of the last readings
 function FM.PrintHeld()
     local gold, held, _, all, _, parts = FM.WorthNow(true)
     if not gold then
@@ -1438,6 +1439,19 @@ function FM.PrintHeld()
             FM.COLOR.YELLOW, math_floor(item.units + 0.5), Money(item.value / math_max(item.units, 1)), FM.COLOR.ORANGE,
             Money(item.value), FM.COLOR.YELLOW, PlacesText(item.where),
             item.made and ", from a craft nobody recorded: at its materials" or ""))
+    end
+    -- "Ignore non-profit purchases" checked (FRV-467): what the Profit tab leaves out of the number above as your own use
+    if FM.PerfIgnoreOwn and FM.PerfIgnoreOwn() and FM.PerfOwnHeldNow then
+        local own, ownSum = FM.PerfOwnHeldNow(parts)
+        if #own > 0 then
+            print(string.format("  %sthe Profit tab leaves out %s%s%s of your characters' items as your own use (Ignore non-profit purchases), the largest of %d:|r",
+                FM.COLOR.YELLOW, FM.COLOR.ORANGE, Money(ownSum), FM.COLOR.YELLOW, #own))
+            for i = 1, math_min(HELD_LOG_ITEMS, #own) do
+                local item = own[i]
+                print(string.format("  %s%d. %s%s%s x%d = %s%s|r", FM.COLOR.YELLOW, i, FM.COLOR.ORANGE, FM.GetName(item.key),
+                    FM.COLOR.YELLOW, math_floor(item.units + 0.5), FM.COLOR.ORANGE, Money(item.value)))
+            end
+        end
     end
     local log = type(FM.R().heldLog) == "table" and FM.R().heldLog[FM.PlayerName()]
     if type(log) ~= "table" or #log == 0 then return end
