@@ -412,8 +412,8 @@ The design of 2026-11-24 holds; its Blizzard facts were checked again in wow-ui-
 6. **Empty tabs explain themselves** (FRV-415 to FRV-425): the Picks step's variant for an empty plan points at the list's text and gives no reasons of its own
 7. **ForeverArtisan is required:** the orange "no profession data" line is gone; the first waiting step says to open the profession windows
 8. **Crafting stations** (FRV-407): no step names them. A pick that buys one, or that rides on the one another pick buys, says so in its steps line ("Only do with Pick #2.") and its tooltip, which is where a new player learns of them
-8. **In-game QA:** by today's rule ([In-Game QA](../AGENTS.md#in-game-qa)) every tour ticket is the optional kind: the tour spends no gold and moves no item. Each ticket gives its scene; the scenes at the sniper are the ones worth his look
-9. **The tickets:** the help page comes first, and the Picks steps move into the Marketplace chapter's ticket (the same window and file)
+9. **In-game QA:** by today's rule ([In-Game QA](../AGENTS.md#in-game-qa)) every tour ticket is the optional kind: the tour spends no gold and moves no item. Each ticket gives its scene; the scenes at the sniper are the ones worth his look
+10. **The tickets:** the help page comes first, and the Picks steps move into the Marketplace chapter's ticket (the same window and file)
 
 ### The steps
 
@@ -486,7 +486,7 @@ A new file `core/Guide.lua`, right after `core/Core.lua` in the `.toc`: tables o
 
 - **What the scan cannot see:** a new meaning added under a check that is already marked (a new branch of `OnRowClick` for one tab). The marker's ids on that line are what a reviewer reads; the rule below asks for the entry
 - **The tests pin today's texts:** `upgradestab_test.lua`, `snipeoffer_test.lua`, `openrecipe_test.lua` and `auctionscancel_test.lua` compare exact hint strings, so the move into the source keeps every text as it is
-- **A test that builds the marketplace window is not needed for any of this**, and the stubs cannot build it today: with all 74 files loaded, `FM.OpenTable()` stops at `ui/table/Frame.lua:75` (the stub answers the template's `CloseButton` with a function), and the files of `ui/table/` read 28 globals the stubs lack. That is FRV-168's work for the tour's anchors
+- **A test that builds the marketplace window is not needed for any of this.** When this was written the stubs could not build it; since FRV-168 they can: [`tests/lib/ui_stubs.lua`](../tests/lib/ui_stubs.lua) gives the frames, templates and globals the files of `ui/table/` read, and [`tests/forevermarket/touranchors_test.lua`](../tests/forevermarket/touranchors_test.lua) builds the marketplace, the Auction House's buttons and the sniper window with them to prove every tour step's anchor on screen
 
 ### The rule
 

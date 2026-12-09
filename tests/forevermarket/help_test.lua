@@ -10,7 +10,8 @@
 --   * Commands: by level, the first ones first and the diagnosis last; no alias
 --   * the ? in the title bar, the sniper's ?, /fm help and the About tab's button open and close it
 --   * FRV-459: the About tab's Open help lifts the page above the settings until it closes (under every window
---     priority); a click closes the page only while it is lifted, a page the settings cover comes up instead
+--     priority); a click closes the page only while it shows above the settings (lifted, or under Above anything
+--     however it was opened, FRV-472), a page the settings cover comes up instead
 --   * FRV-459: while sniping runs, every section starts with the help source's note that the wheel buys over the page
 -- The window's layout has no test: that is in-game QA
 
@@ -251,8 +252,16 @@ H.test("help: Open help on the About tab lifts the page above the settings until
         H.eq(f:GetFrameStrata(), ({ standard = "MEDIUM", vanilla = "HIGH", anything = "DIALOG" })[priority],
             priority .. ": the Marketplace's layer")
         FM.HelpFromSettings()
-        H.eq(FM.HelpShown(), true, priority .. ": Open help over a page the settings cover brings it up, not closes it")
-        H.eq(FM.LayerLifted(f) and f:GetFrameStrata(), "DIALOG", priority .. ": lifted now")
+        if priority == "anything" then
+            -- its layer is above the settings already: one click closes it (FRV-472)
+            H.eq(FM.HelpShown(), false, priority .. ": Open help closes a page shown above the settings at once")
+            FM.LayerHidden(f)
+            FM.HelpFromSettings()
+            H.same({ FM.HelpShown(), FM.LayerLifted(f) }, { true, true }, priority .. ": and opens it again, lifted")
+        else
+            H.eq(FM.HelpShown(), true, priority .. ": Open help over a page the settings cover brings it up, not closes it")
+            H.eq(FM.LayerLifted(f) and f:GetFrameStrata(), "DIALOG", priority .. ": lifted now")
+        end
     end
 end)
 

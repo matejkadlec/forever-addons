@@ -603,8 +603,8 @@ never lists a tab, click or command the AddOn does not have:
   help page"; it opens on the Sniper section), `/fm help` (it still prints the command list in the chat; a word `/fm`
   does not know prints "Failed to find subcommand 'X'. Use /fm help to see available commands" since 1.123, FRV-427,
   the list until then) and **Open help** on the settings page's About tab. Each of them opens the page or closes it when it is open;
-  Open help (1.129.1, FRV-459) opens it above the settings page and closes only a page shown there: a page the
-  settings cover comes up instead
+  Open help (1.129.1, FRV-459) opens it above the settings page and closes only a page shown there (under "Above
+  anything" every open page is, 1.133, FRV-472): a page the settings cover comes up instead
 * **The window:** "Forever Marketplace Help", about 620 x 560, movable by dragging (not in combat), an X, Esc closes it,
   its place saved (`helpPos`); it follows "Marketplace window priority" like the marketplace's other windows, except
   when Open help opened it: then it stays above the settings page (and every window) until you close it. It calls
@@ -642,17 +642,23 @@ outline around what they point at. Everything they say is also on the help page.
   running with its percent, the server's 15 minutes with the time left) or that one is about to start; with automatic
   scans off in the settings it asks you to click **FM: scan**. Once a scan is saved it asks you to open the marketplace
   (**FM: table**, or the key as you bound it, `/fm` without one). Its bubbles sit above the Auction House, else right of
-  it, else below it, never over its list. With a scan already saved, `/fm tour` away from the Auction House goes on at
+  it, else below it, never over its list. While the sniper window is open they keep off it too (1.133, FRV-465): right
+  of the Auction House only where that misses the sniper, else below it, and where neither fits (a small screen with
+  the sniper at the Auction House's right edge) right next to the button, over the Auction House's list. With a scan
+  already saved, `/fm tour` away from the Auction House goes on at
   "Open the marketplace"
 * **Marketplace:** the status line (how old the prices are), the groups of tabs with their lines from the help page
   (a group whose tabs are all hidden in Settings > Tabs is left out), the first row (what a click and a right-click
   do; without a row in the list the bubble sits at the top of the screen)
 * **Picks:** the tour selects the Picks tab and waits while it computes: the plan's summary line (or why it is empty
   for now), the budget row (Invest, Profit, Picks as "Dynamic picks count" has it) and Refresh. With Picks hidden in
-  Settings > Tabs the chapter is passed
+  Settings > Tabs the chapter is passed. The tour selects the tab once per step: when you click another tab, its bubble
+  waits until Picks is shown again
 * **Sniper:** it asks you to open the sniper (**FM: snipe** or its key) and never opens it itself; then the mouse
   wheel's light (it buys while the window is open at the Auction House), the add row and the budget, each bubble beside
-  the window: right of it, else below it, else left of it. **Skip** on "The sniper" passes the chapter
+  the window: the light's and the add row's right of it, else left of it, level with what they point at (1.133,
+  FRV-465: never below the window, far from the light); the budget's right of it, else below it, else left of it.
+  **Skip** on "The sniper" passes the chapter
 
 The last step, "That's the tour", points at the help page's `?` while the marketplace is open (else it sits at the
 top of the screen) and has **Open help** next to **Done**. A step whose text depends on a setting says it the way the
@@ -666,7 +672,10 @@ setting is: automatic scans, "Input tooltips only while Shift is held", "Dynamic
   closed. /fm tour starts it again."; **Done** on the last step ends it without a line
 * **What it waits for:** a step that needs the Auction House, the marketplace or the sniper window waits silently while
   that is closed; `/fm tour` then says what it waits for ("open the marketplace (U) to go on"), and typed again within
-  10 seconds starts the tour from the beginning. After a `/reload`, a logout or on another character of the account it
+  10 seconds starts the tour from the beginning. Since 1.133 (FRV-464) it also says which tab to click when you left the
+  tab a step needs ("click the Picks tab in the marketplace to go on"), and a step on a tab of the Auction House group
+  (Sell, Auctions) waits for the Auction House ("open the Auction House for the Sell tab to go on"); a step on a tab
+  hidden in Settings > Tabs is passed. After a `/reload`, a logout or on another character of the account it
   goes on at the same step and says once in the chat what it waits for
 * **It hides** at once when a fight starts (back a second after it), while the sniper shows an offer or buys, while a
   purchase waits for its confirm, while the Upgrades buy window, the Auction House's buy dialog or a popup is up

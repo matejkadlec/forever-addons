@@ -390,9 +390,12 @@ end
 
 -- Open help on the settings page's About tab (FRV-459): Blizzard's settings panel covers the Marketplace's layer under
 -- Standard and Above vanilla, so the page opened from there is lifted above it until it closes (FM.LayerLift). A
--- click closes the page only while it shows above the settings; a page they cover comes up instead
+-- click closes the page only while it shows above the settings: lifted, or under Above anything, whose layer is above
+-- them however the page was opened (FRV-472); a page they cover comes up instead
 function FM.HelpFromSettings()
-    if window and window:IsShown() and FM.LayerLifted and FM.LayerLifted(window) then
+    local above = window and window:IsShown() and ((FM.LayerLifted and FM.LayerLifted(window))
+        or (FM.WindowPriority and FM.WindowPriority("market") == "anything"))
+    if above then
         window:Hide()
         return
     end

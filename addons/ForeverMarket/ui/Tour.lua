@@ -341,9 +341,9 @@ local function Float()
     highlight:Hide()
 end
 
--- The bubble next to its widget (one SetPoint on UIParent), beside the step's window when it has one (around), the
--- arrow and the outline around the widget; without an anchor at the top center. A widget that is gone for a moment
--- leaves the bubble where it was
+-- The bubble next to its widget (one SetPoint on UIParent), beside the step's window when it has one (around), off
+-- the window it avoids while that is shown (avoid, FRV-465), the arrow and the outline around the widget; without an
+-- anchor at the top center. A widget that is gone for a moment leaves the bubble where it was
 Place = function()
     local c = current
     if not (f and c) then return end
@@ -359,7 +359,9 @@ Place = function()
         return
     end
     local around = c.view.around and FM.TourRegionRect(FM.TourRegion(c.view.around)) or nil
-    local side, rect, at = FM.TourPlace(target, { w = W, h = f.height or 120 }, screen, c.view.sides, c.view.align, around)
+    local avoid = c.view.avoid and FM.TourRegionRect(FM.TourRegion(c.view.avoid)) or nil
+    local side, rect, at = FM.TourPlace(target, { w = W, h = f.height or 120 }, screen, c.view.sides, c.view.align, around,
+        avoid)
     f:ClearAllPoints()
     f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", rect.left, rect.top)
     f.placed = true
@@ -446,16 +448,18 @@ local function Buying()
     return false
 end
 
--- The tab ids the strip shows now (Settings > Tabs, the Auction House group only while it is open); nil with the
--- window's files absent
+-- The tab ids the strip shows now (Settings > Tabs, the Auction House group only while it is open), and the ids of the
+-- Auction House group's tabs checked in Settings > Tabs (FRV-464: a step on one waits for the Auction House); nil with
+-- the window's files absent
 local function ShownTabs()
     local byId = FM.TableUI and FM.TableUI.TAB_BY_ID
-    if type(byId) ~= "table" or not FM.TableTabVisible then return nil end
-    local shown = {}
-    for id in pairs(byId) do
+    if type(byId) ~= "table" or not FM.TableTabVisible then return nil, nil end
+    local shown, ahTabs = {}, {}
+    for id, tab in pairs(byId) do
         if FM.TableTabVisible(id) then shown[id] = true end
+        if type(tab) == "table" and tab.ahOnly and FM.TableTabChecked and FM.TableTabChecked(id) then ahTabs[id] = true end
     end
-    return shown
+    return shown, ahTabs
 end
 
 -- Why a deep scan cannot start now (scan/DeepScan.lua), read only at the Auction House: the first scan's status line
@@ -479,7 +483,7 @@ function FM.TourWorld()
     w.dynamicPicks = s.tablePicksDynamic and true or false
     w.table = FM.TableShown and FM.TableShown() or false
     w.tab = FM.TableTabShown and FM.TableTabShown() or nil
-    w.tabs = ShownTabs()
+    w.tabs, w.ahTabs = ShownTabs()
     local groups, all = FM.TourShownGroups()
     w.groupsHidden = type(groups) == "table" and #groups < all or false
     w.busy = FM.TableBusyShown and FM.TableBusyShown() or false
@@ -620,15 +624,15 @@ end)
 
 ---------------------------------------------------------------- what the tour waits for
 
--- "it goes on after the fight", "open the marketplace (U) to go on", ... for a chat line; nil when the tour waits for
--- nothing (its bubble is about to show)
+-- "it goes on after the fight", "open the marketplace (U) to go on", "click the Picks tab in the marketplace to go
+-- on", ... for a chat line; nil when the tour waits for nothing (its bubble is about to show)
 local function WaitLine(tour)
     local w = FM.TourWorld()
     if w.combat then return "it goes on after the fight." end
     if w.buying then return "it goes on after the purchase." end
     local view = FM.TourView(tour, w)
     if tour.state ~= "active" then return nil end
-    local wait = view and FM.TourWaitText(view.waitsFor, w)
+    local wait = FM.TourViewWait(view, w)
     if wait then return wait .. " to go on." end
     if view and view.idle then return "it goes on when the marketplace has finished computing." end
     return nil
@@ -664,8 +668,7 @@ FM.On("PLAYER_ENTERING_WORLD", function()
             local t = FM.Tour()
             if not (t and t.state == "active") or Bubble.Shown() then return end
             local w = FM.TourWorld()
-            local view = FM.TourView(t, w)
-            local wait = view and FM.TourWaitText(view.waitsFor, w)
+            local wait = FM.TourViewWait(FM.TourView(t, w), w)
             if wait then FM.Print("Tour: " .. wait .. " to go on. " .. CMD .. " tour stop ends it.") end
         end)
     end
@@ -745,7 +748,8 @@ local function ShowStep(id)
     Bubble.Show(FM.TourStepView(step, w, FM.TourAnchorOn(step, w)), debugHandlers)
 end
 
--- /fm tour check: one line per step with its anchor, its fallback and its window, each with whether it is on screen now
+-- /fm tour check: one line per step with its anchor, its fallback, its window and the window it keeps off, each with
+-- whether it is on screen now
 local function Check()
     local w = FM.TourWorld()
     local function State(id)
@@ -757,6 +761,7 @@ local function Check()
         local where = step.anchor and State(step.anchor) or "no anchor"
         if step.fallback then where = where .. ", else " .. State(step.fallback) end
         if step.around then where = where .. ", beside " .. State(step.around) end
+        if step.avoid then where = where .. ", off " .. State(step.avoid) end
         print(string.format("  %s%s %s%s, %s|r", C.ORANGE, step.id, C.YELLOW, step.chapter, where))
     end
 end
