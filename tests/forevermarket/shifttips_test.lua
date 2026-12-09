@@ -395,6 +395,7 @@ H.test("shift tooltips: the window's elements have the kinds of FRV-186", functi
         "Filters.lua c \"shift\"",                     -- a filter in the row: Is profitable, Exclude ... flips (FRV-326, FRV-327)
         "Performance.lua own \"shift\"",               -- the "Ignore non-profit purchases" checkbox (FRV-467)
         "Performance.lua who \"shift\"",               -- the character dropdown (FRV-231)
+        "Performance.lua b \"shift\"",                 -- Realized / Expected (FRV-474)
         "Performance.lua p.source \"hover\"",          -- the header's Held from the AH / Gold: where they come from
         "Upgrades.lua widget \"shift\"",               -- Upgrades: the Level boxes, Rarities (also the one of Picks, Craft,
                                                        -- Flip and Learn, FRV-278), Slots, Spec, Upgrade, BiS, Set, Owned (Tip)

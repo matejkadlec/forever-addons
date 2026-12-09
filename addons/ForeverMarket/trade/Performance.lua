@@ -1,14 +1,19 @@
 local _, FM = ...
 
--- Numbers of the Profit tab (ui/Performance.lua): your AH result at the end of each day, week or month and
--- what happened in it. AH result = the AH's money (sales after the cut and their deposit back, less purchases,
+-- Numbers of the Profit tab (ui/Performance.lua): your Realized result at the end of each day, week or month and
+-- what happened in it. Realized result = the AH's money (sales after the cut and their deposit back, less purchases,
 -- won auctions and deposits paid) + what you hold from the AH at what it cost you (FRV-106, trade/Basis.lua: the
 -- units you bought there, the units you crafted from them at their materials' cost, your running auctions'
 -- deposits, the money of sold auctions on its way). So buying, crafting and posting don't move it; a sale moves it
 -- by its money less what its units cost, a lost deposit and bought units that left without a sale by what they
--- cost; loot, quests, vendors and trainers never count. The line starts at 0 at the first dot shown. What happened:
+-- cost; loot, quests and trainers never count (vendors: below). The line starts at 0 at the first dot shown. What happened:
 -- what sold, what you bought, what expired unsold and the real losses (sold under what it cost, paid over the usual
 -- price, lost deposits).
+--
+-- Vendors (1.134, FRV-469, scan/Vendor.lua R.vendor): a unit you bought on the AH (or crafted from what you bought
+-- there) and sold to a vendor counts as sold at the vendor's money against what it cost, at the sale, in both views
+-- (it is no own use); a unit you bought from a vendor and sold on the AH counts against the vendor's price at its sale
+-- (a vendor flip). Looted units sold to a vendor, and the vendor units you never sell on the AH, still count nothing.
 --
 -- Your own use (1.130, FRV-467, "Ignore non-profit purchases", checked by default): only crafting and flipping count.
 -- A purchase whose units nobody lists again, nor crafts into something listed (FM.OwnUse below, from the units' fates
@@ -276,13 +281,14 @@ local function Signature(r, char, mode, lastStart)
         table_sort(names)
         for _, who in ipairs(names) do parts[#parts + 1] = who .. "=" .. Tail(worth[who]) end
     end
-    for _, name in ipairs({ "gold", "invoices", "buys", "events", "posts", "gear", "crafts" }) do parts[#parts + 1] = Tail(r[name]) end
+    for _, name in ipairs({ "gold", "invoices", "buys", "events", "posts", "gear", "crafts", "vendor" }) do parts[#parts + 1] = Tail(r[name]) end
     return table.concat(parts, "|")
 end
 
 -- What the tab counts of your AH logs since cover, of char or (char = nil) of all your characters together: the
 -- purchases (R.buys; own gear, FRV-93, taken out), your AH mails (a won auction that is no logged purchase's mail is
--- a purchase too: won), your posts with their deposits, and the own-gear marks to take back in what you held (fixes).
+-- a purchase too: won), your posts with their deposits, the own-gear marks to take back in what you held (fixes), and
+-- what you sold to and bought from vendors (vendor = { sales, buys }, FRV-469: { t, key, qty, money, who, name }).
 -- trade/Basis.lua works out what your units cost from the same lists
 local function Intake(r, char, cover)
     local all = char == nil
@@ -391,7 +397,18 @@ local function Intake(r, char, cover)
             end
         end
     end
-    return { cover = cover, nameKeys = nameKeys, buys = buys, posts = posts, invoices = invoices, fixes = fixes }
+    -- vendors (FRV-469, scan/Vendor.lua)
+    local vendor = { sales = {}, buys = {} }
+    for _, line in ipairs(type(r.vendor) == "table" and r.vendor or {}) do
+        local e = FM.ParseVendorLine and FM.ParseVendorLine(line)
+        if e and e.qty > 0 and e.t >= cover and (all or e.who == char) then
+            e.name = FM.GetName and FM.GetName(e.key) or e.key
+            local list = e.kind == "s" and vendor.sales or vendor.buys
+            list[#list + 1] = e
+        end
+    end
+    return { cover = cover, nameKeys = nameKeys, buys = buys, posts = posts, invoices = invoices, fixes = fixes,
+        vendor = vendor }
 end
 FM.PerfIntake = Intake
 
@@ -742,6 +759,16 @@ local function Build(r, char, mode, now, own)
     for _, b in ipairs(buys) do
         if b.qty > 0 then flows[#flows + 1] = { b.t, -b.total } end
     end
+    -- vendors (FRV-469): the vendor's money for the units of a sale your lots covered, and the vendor's price of the
+    -- units an AH sale took from what you bought at a vendor
+    local vendorSold = book.vendorSold or {}
+    for _, v in ipairs(intake.vendor.sales) do
+        local units = vendorSold[v] or 0
+        if units > 0 then flows[#flows + 1] = { v.t, v.money * units / v.qty } end
+    end
+    for inv, cost in pairs(book.vendorCost or {}) do
+        if cost > 0 then flows[#flows + 1] = { inv.t, -cost } end
+    end
     table_sort(flows, function(a, b) return a[1] < b[1] end)
     local sum = 0
     for _, f in ipairs(flows) do
@@ -751,7 +778,7 @@ local function Build(r, char, mode, now, own)
     series.flows = flows
 
     -- the periods back from now, starting with the one of the first AH money or reading: all of them, also those
-    -- before the range shown, whose AH result is the base of the first dot's percent (FRV-284, review round 2 of PR
+    -- before the range shown, whose Realized result is the base of the first dot's percent (FRV-284, review round 2 of PR
     -- 119); only the last MODES[mode].count stay (the end of Build). At most MAX_PERIODS, a bound only
     local firstT = flows[1] and flows[1][1]
     if earliest and (not firstT or earliest < firstT) then firstT = earliest end
@@ -772,7 +799,7 @@ local function Build(r, char, mode, now, own)
     end
     local from = periods[1].from
     series.startFlow, series.startGold = FlowAt(flows, from), GoldAt(golds, from)
-    -- the start of tracking: the dots' tooltips give the AH result since then (series.before + the dot's value)
+    -- the start of tracking: the dots' tooltips give the Realized result since then (series.before + the dot's value)
     series.since = math_max(firstT, from)
 
     -- which period a moment is in
@@ -893,8 +920,23 @@ local function Build(r, char, mode, now, own)
             -- sales, and the ones under what their units cost you (bought, or crafted from bought materials)
             local net = inv.money - inv.cut
             Add(p.sold, inv.name, inv.qty, net)
+            -- what its units cost: from your AH lots, and the vendor's price of those you bought at a vendor (FRV-469)
             local cost = book.cost[inv]
+            local vendorCost = book.vendorCost and book.vendorCost[inv]
+            if vendorCost then cost = (cost or 0) + vendorCost end
             if cost and cost - net >= 1 then AddLoss(p, "under", inv.name, inv.qty, cost - net) end
+        end
+    end
+    -- sales to a vendor of units your lots covered (FRV-469): "Item (vendor)" in Sold, under their cost a real loss
+    for _, v in ipairs(intake.vendor.sales) do
+        local units = vendorSold[v] or 0
+        local p = units > 0 and PeriodOf(v.t)
+        if p then
+            local name = v.name .. " (vendor)"
+            local money = v.money * units / v.qty
+            Add(p.sold, name, units, money)
+            local cost = book.vendorSaleCost and book.vendorSaleCost[v]
+            if cost and cost - money >= 1 then AddLoss(p, "under", name, units, cost - money) end
         end
     end
     -- commodity purchases, judged against the usual price before them
@@ -929,7 +971,7 @@ local function Build(r, char, mode, now, own)
             end
         end
     end
-    -- the range shown: the last MODES[mode].count periods; the AH result of those before it is series.before (0 while
+    -- the range shown: the last MODES[mode].count periods; the Realized result of those before it is series.before (0 while
     -- the range holds all of tracking), the values count from the first dot shown
     local count = MODES[mode].count
     series.before = 0
@@ -980,7 +1022,7 @@ function FM.PerfCharacters()
     return list
 end
 
--- Whose AH result the tab shows (1.69, FRV-231: the character dropdown): "*" = all your characters of this realm and
+-- Whose Realized result the tab shows (1.69, FRV-231: the character dropdown): "*" = all your characters of this realm and
 -- faction together, the default, else the key of one of them, the logged-in one or another. The choice is the
 -- logged-in character's own setting (perfChar, FRV-228). Until one is made, "This character" of the switch until 1.68
 -- (perfScope "char") stays this character. A character that is no longer known (/fm forget) falls back to all
@@ -1030,6 +1072,7 @@ local function OwnHeld(parts)
     end
     return held
 end
+FM.PerfOwnHeld = OwnHeld -- trade/Expected.lua (FRV-473): your own use among the units waiting for a post
 
 -- "Ignore non-profit purchases" (FRV-467): the logged-in character's own choice like the character dropdown's
 -- (perfOwn, FM.CHAR_SETTINGS), checked by default
@@ -1067,7 +1110,7 @@ function FM.PerfOwnHeldNow(parts, now)
     return items, sum
 end
 
--- A dot's percent (FRV-284): its change against the AH result before it (the grey "since" amount of its tooltip less
+-- A dot's percent (FRV-284): its change against the Realized result before it (the grey "since" amount of its tooltip less
 -- its change), e.g. +18g 59s on 206g 40s = +9.0%; a loss the same way with its minus. nil where the result before is 0
 -- or less: the first dot (growth from nothing has no percentage) and a dot after a result at or under 0. Until 1.82
 -- (FRV-17) the percent was of the dot's capital: all that was spent on the AH by its end plus the result before
@@ -1180,10 +1223,12 @@ function FM.PerfSeries(modeId, now, scope, ignoreOwn)
         series.heldNow = math_max(0, series.heldNow - math_floor(series.ownHeld + 0.5))
     end
     series.goldNow = last.gold
-    -- whose it is, and whether what is held was read right now or is the last saved reading (heldT: when)
+    -- whose it is, and whether what is held was read right now or is the last saved reading (heldT: when); the live
+    -- reading's parts for the Expected view (FRV-474: trade/Expected.lua reads the same reading again)
     series.char, series.live, series.heldT = char, liveGold ~= nil, (not liveGold) and series.lastT or nil
+    series.liveParts = liveGold and liveParts or nil
     -- change against the end of the period before (the first: against its start); the percent is that change against
-    -- the AH result before the dot since the start of tracking (FRV-284: the grey "since" amount less the change; the
+    -- the Realized result before the dot since the start of tracking (FRV-284: the grey "since" amount less the change; the
     -- result before the range shown, series.before, counts too), none where that is 0 or less
     local prevFlow = series.startFlow
     local value = 0

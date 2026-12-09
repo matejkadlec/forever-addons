@@ -135,6 +135,7 @@ FM.DEFAULTS = {
     -- character dropdown's choice is perfChar, the logged-in character's own (FRV-231, FM.PerfWho): "*" = all of them,
     -- else a character's key; a "char" saved here stays this character until a choice is made
     perfOwn = true, -- Profit tab: "Ignore non-profit purchases" (FRV-467, FM.PerfIgnoreOwn), the character's own
+    perfView = "realized", -- Profit tab: the Realized or the Expected result (FRV-474, FM.PerfView, trade/Expected.lua)
     priceMode = "day" -- price graph: one dot per day, week or month
 }
 
@@ -494,8 +495,9 @@ FM.CHAR_SETTINGS = {
     tableTabs = true, tableTabSize = true, tableTabFont = true,
     upgradeRarities = true, upgradeSlots = true, upgradeBestPerSlot = true, upgradeOwned = true, upgradeOnly = true,
     upgradeSets = true,
-    -- the Profit tab's character dropdown (FRV-231) and its "Ignore non-profit purchases" (FRV-467)
-    perfChar = true, perfOwn = true,
+    -- the Profit tab's character dropdown (FRV-231), its "Ignore non-profit purchases" (FRV-467) and its Realized /
+    -- Expected switch (FRV-474)
+    perfChar = true, perfOwn = true, perfView = true,
     -- the settings panel's inputs of the plan and of the tabs' rows
     tableNoOutliers = true, tableMinProfit = true, tablePicksOverGold = true, tablePicksDynamic = true, tableInvestLogic = true,
     tableProfitLogic = true,
@@ -1205,11 +1207,11 @@ function FM.RealmLabel(key)
 end
 
 local REALM_TABLES = { "scans", "items", "names", "quality", "depth", "posts", "events", "invoices", "invSeen", "owned", "gold",
-    "chars", "farm", "worth", "bank", "mailbox", "bags", "charInfo", "sent", "watchlist", "batches" }
+    "chars", "farm", "worth", "bank", "mailbox", "bags", "charInfo", "sent", "watchlist", "batches", "expected" }
 
 -- What a stray bucket must not hold to be dropped: market data and logs that nothing else can bring back
 local STRAY_MARKET = { "items", "scans", "posts", "events", "invoices", "owned", "sent", "mailed", "crafts", "buys",
-    "deposits", "track", "depth", "mailSeen", "watchlist" }
+    "deposits", "track", "depth", "mailSeen", "watchlist", "vendor" }
 
 local function HoldsMarketData(stray)
     for _, name in ipairs(STRAY_MARKET) do
@@ -1249,6 +1251,7 @@ local STRAY_LOGS = {
     gold = function(line) return FM.Unstamp(line:match("^(%w+),")) end,
     buys = function(line) return tonumber(line:match("^(%d+),")) end,
     crafts = function(line) return tonumber(line:match("^(%d+),")) end,
+    vendor = function(line) return tonumber(line:match("^(%d+),")) end, -- FRV-469 (scan/Vendor.lua)
 }
 
 -- The logs of a stray bucket into the realm's, each line at its moment (a line the realm's log holds already is not

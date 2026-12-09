@@ -14,7 +14,11 @@ local _, FM = ...
 --     not recorded (before the craft log of 1.21, or one it missed: in the maintainer's data of 2026-11-22 it held
 --     no craft of five recipes ForeverArtisan had counted) and its materials leave their lots now, by its recipe
 --   * own gear (FRV-93) has no lot: FM.PerfIntake leaves its units out
--- So buying, crafting and posting move nothing, and a sale moves the AH result by its money less what its units
+--   * a sale to a vendor (FRV-469, scan/Vendor.lua) takes the oldest units of its item's lots like an AH sale (book
+--     .vendorSold = the units the lots covered, .vendorSaleCost = what they cost); units no lot covers (loot) count
+--     nothing. A purchase from a vendor is a lot of its own, outside what you hold (vendor lots): an AH sale takes the
+--     units its AH lots do not cover from them, the oldest first, at the vendor's price (book.vendorCost)
+-- So buying, crafting and posting move nothing, and a sale moves the Realized result by its money less what its units
 -- cost. The deposits of your posts count while their auctions can still sell: FM.PostDeposit at the post, less the
 -- share of every sale's mail (when it is read: its money brings the deposit back), the rest gone when the auction
 -- ends.
@@ -271,7 +275,9 @@ end
 -- the item; units that leave without a sale (the first reading did not find them, a craft that made nothing)
 -- go to their purchase's fates = { { units, from, to, key, exact }, ... } (units not listed; from = when their lot
 -- came, to = when they were gone at the latest; exact: a known time, not an estimate); track.arrivals[key] = the times lots of the item came, oldest first
-local function Replay(r, char, intake, track)
+-- stops (FM.LotsOverTime, FRV-473): { times = { t, ... } oldest first, fn(t, lots) } sees the lots as they are at each
+-- of the times (the events before it done), in their order
+local function Replay(r, char, intake, track, stops)
     local nameKeys = intake.nameKeys
     local lots = {}
     local costs, deposits = {}, {}
@@ -319,6 +325,10 @@ local function Replay(r, char, intake, track)
     for _, b in ipairs(intake.buys) do
         if b.qty > 0 then Push(b.t, 1, "buy", b) end
     end
+    -- vendors (FRV-469): a purchase before anything else of its moment, a sale with the AH's
+    local vendor = intake.vendor or { sales = {}, buys = {} }
+    for _, v in ipairs(vendor.buys) do Push(v.t, 1, "vbuy", v) end
+    for _, v in ipairs(vendor.sales) do Push(v.t, 3, "vsale", v) end
     local sales = {}
     for _, inv in ipairs(intake.invoices) do
         if inv.won then
@@ -395,8 +405,21 @@ local function Replay(r, char, intake, track)
         baseT = nil
     end
 
+    -- the stops before the moment upto: the first reading's gone units leave before a stop after it
+    local stop = 1
+    local function Stops(upto)
+        while stops and stops.times[stop] and stops.times[stop] < upto do
+            if baseT and stops.times[stop] > baseT then Base() end
+            stops.fn(stops.times[stop], lots)
+            stop = stop + 1
+        end
+    end
+
     local cost = {}
+    local vlots = {} -- key -> the vendor purchases' lots (FRV-469), oldest first
+    local vendorSold, vendorSaleCost, vendorCost = {}, {}, {}
     for _, e in ipairs(events) do
+        Stops(e.t)
         if baseT and e.t > baseT then Base() end
         local d = e.data
         if e.kind == "buy" then
@@ -422,6 +445,18 @@ local function Replay(r, char, intake, track)
             else
                 Change(costs, e.t, -moved) -- nothing came out: the materials are gone
                 for p, u in pairs(into or {}) do Gone({ t = e.t, key = d.key }, p, u, u, e.t) end
+            end
+        elseif e.kind == "vbuy" then
+            -- bought from a vendor: a lot outside what you hold, for an AH sale of units your AH lots do not cover
+            vlots[d.key] = vlots[d.key] or {}
+            table.insert(vlots[d.key], { qty = d.qty, unit = d.money / d.qty, t = e.t })
+        elseif e.kind == "vsale" then
+            -- sold to a vendor: its units leave their lots (listed or not: what was on the AH is not in your bags), the
+            -- vendor's money counts for those the lots covered (trade/Performance.lua)
+            local sold, got = TakeOldest(lots[d.key], d.qty, madeTake)
+            if got > TINY then
+                vendorSold[d], vendorSaleCost[d] = got, sold
+                Change(costs, e.t, -sold)
             end
         elseif e.kind == "back" then
             -- units that came back unsold are listed no longer (their purchases stay traded): the oldest listed ones
@@ -458,12 +493,21 @@ local function Replay(r, char, intake, track)
             if key then
                 local got
                 sold, got = TakeOldest(lots[key], d.qty, saleTake)
+                -- units your AH lots do not cover: bought from a vendor (FRV-469, at its price), else crafted unrecorded
+                if d.qty - got > TINY and vlots[key] then
+                    local paid, from = TakeOldest(vlots[key], d.qty - got)
+                    if from > TINY then
+                        vendorCost[d] = paid
+                        got = got + from
+                    end
+                end
                 if d.qty - got > TINY then sold = sold + Unrecorded(key, d.qty - got, 1) end
             end
             cost[d] = sold
             Change(costs, e.t, -sold)
         end
     end
+    Stops(math.huge)
     if baseT then Base() end
 
     -- the deposits: each sale's mail takes the units of the oldest post of its character and item that it can be of
@@ -503,6 +547,9 @@ local function Replay(r, char, intake, track)
     return {
         lots = lots,
         cost = cost,
+        vendorSold = vendorSold,
+        vendorSaleCost = vendorSaleCost,
+        vendorCost = vendorCost,
         Recipe = function(key) return MadeRecipe(key, logged) end,
         HeldAt = function(t) return Before(costs, t) + Before(deposits, t) end,
         LotsAt = function(t) return Before(costs, t) end,
@@ -522,7 +569,7 @@ function FM.BasisBook(r, char, intake)
     if intake then return Replay(r, char, intake) end
     if not FM.PerfIntake then return nil end
     local parts = { tostring(FM.dataVersion), tostring(FM.sources), tostring(type(r.heldBase) == "table" and r.heldBase[char or "*"]) }
-    for _, name in ipairs({ "buys", "invoices", "crafts", "posts", "gear" }) do parts[#parts + 1] = Tail(r[name]) end
+    for _, name in ipairs({ "buys", "invoices", "crafts", "posts", "gear", "vendor" }) do parts[#parts + 1] = Tail(r[name]) end
     local sig = table.concat(parts, "|")
     local id = char or "*"
     local c = kept[id]
@@ -531,6 +578,15 @@ function FM.BasisBook(r, char, intake)
     local book = Replay(r, char, FM.PerfIntake(r, char, cover))
     kept[id] = { r = r, sig = sig, book = book }
     return book
+end
+
+-- The lots of a character (char = nil: all your characters together) at each of the moments times (oldest first,
+-- FRV-473: FM.FillExpected): fn(t, lots) sees them as the logs say they were then; lots = { [key] = { { qty, unit,
+-- t }, ... } } changes after fn returns, so fn takes what it needs (FM.LotUnits, FM.LotCost)
+function FM.LotsOverTime(r, char, times, fn)
+    if not FM.PerfIntake then return end
+    local cover = FM.CoveredFrom and FM.CoveredFrom(r, char) or 0
+    Replay(r, char, FM.PerfIntake(r, char, cover), nil, { times = times, fn = fn })
 end
 
 -- The fates of the units of intake (FM.PerfIntake of all your characters, FRV-467): the replay with your posts, see

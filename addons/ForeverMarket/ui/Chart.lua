@@ -225,6 +225,12 @@ function FM.CreateChart(parent, geo, onHover)
         l:SetThickness(2)
         return l
     end)
+    -- a second line under the main one (FRV-474: the Profit tab's Realized result under the Expected one): thin, behind it
+    c.under = Pool(function()
+        local l = f:CreateLine(nil, "ARTWORK", nil, -2)
+        l:SetThickness(1)
+        return l
+    end)
     c.dashes = Pool(function()
         local t = f:CreateTexture(nil, "ARTWORK", nil, -1)
         t:SetHeight(1)
@@ -307,7 +313,9 @@ end
 --     (the label under the line), edge (the line takes no part in the scale; outside it, FM.ChartEdge, its label sits
 --     at the plot's top or bottom edge after a chevron pointing out of the chart, and no line is drawn)
 --   bars = { values = { v or nil per dot }, color = { r, g, b } } bars from the bottom on their own scale
---   marks(i) -> { { r, g, b }, ... } small squares above dot i }
+--   marks(i) -> { { r, g, b }, ... } small squares above dot i
+--   under = { values, startValue, color, alpha } a thin line without dots behind the main one, on the same scale
+--     (FRV-474: the Profit tab's Realized result under its Expected one) }
 -- The horizontal lines of a spec: its ref, then its refs
 local function Refs(spec)
     local refs = {}
@@ -324,6 +332,14 @@ function FM.ChartRange(spec)
     if spec.withZero then lo, hi = 0, 0 end
     for _, v in ipairs(spec.values or {}) do
         lo, hi = lo and math_min(lo, v) or v, hi and math_max(hi, v) or v
+    end
+    -- the line under the main one, and both lines' starts, take part like the main line
+    local under = spec.under
+    for _, v in ipairs(under and under.values or {}) do
+        lo, hi = lo and math_min(lo, v) or v, hi and math_max(hi, v) or v
+    end
+    for _, v in ipairs({ spec.startValue, under and under.startValue }) do
+        if type(v) == "number" and lo then lo, hi = math_min(lo, v), math_max(hi, v) end
     end
     for _, ref in ipairs(Refs(spec)) do
         if not ref.edge then
@@ -358,7 +374,7 @@ function FM.ChartEdge(value, lo, hi)
 end
 
 function Chart:Draw(spec)
-    local pools = { self.grid, self.labels, self.lines, self.dots, self.dashes, self.bars, self.marks }
+    local pools = { self.grid, self.labels, self.lines, self.under, self.dots, self.dashes, self.bars, self.marks }
     for _, pool in ipairs(pools) do pool.used = 0 end
     self.dotX = {}
     if self.hover then self:Hover(nil) end
@@ -458,6 +474,23 @@ function Chart:Draw(spec)
     end
     local barW = math_max(2, math_min(10, (n > 1 and width / (n - 1) or 20) * 0.5))
     local bc = spec.bars and spec.bars.color or { 0.6, 0.6, 0.6 }
+    -- the line under the main one (spec.under), without dots: from its own start at the plot's left edge
+    local under = spec.under
+    if under and under.values then
+        local uc = under.color or { 0.62, 0.62, 0.62 }
+        local ux, uy
+        if under.startValue then ux, uy = self.plotLeft, Y(under.startValue) end
+        for i, v in ipairs(under.values) do
+            local x, y = X(i), Y(v)
+            if ux then
+                local l = Take(self.under)
+                l:SetColorTexture(uc[1], uc[2], uc[3], under.alpha or 0.8)
+                l:SetStartPoint("BOTTOMLEFT", self.frame, ux, uy)
+                l:SetEndPoint("BOTTOMLEFT", self.frame, x, y)
+            end
+            ux, uy = x, y
+        end
+    end
     local prevX, prevY
     if spec.startValue then prevX, prevY = self.plotLeft, Y(spec.startValue) end
     local step = math_max(1, math_ceil(n / 7))

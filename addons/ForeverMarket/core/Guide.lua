@@ -35,7 +35,7 @@ GUIDE.tabs = {
         needs = "Questie (TomTom for the arrow)" },
     upgrades = { text = "Gear on the AH that beats what you wear, scored by Pawn.",
         needs = "Pawn" },
-    perf = { text = "The graph of your AH result: the AH's money and what you hold from the AH. Ignore non-profit purchases (on by default) leaves out what you bought for your own use.",
+    perf = { text = "The graph of your result at the AH. Realized: the AH's money and what you hold from the AH, at cost. Expected: that plus what the items you have for sale should still bring, an estimate. Ignore non-profit purchases (on by default) leaves out what you bought for your own use.",
         needs = "your sales and purchases at the Auction House" },
     database = { text = "Every item with prices; its dropdown lists your Watchlist, Favorites or Ignored items instead.",
         needs = "one scan" },
