@@ -5,11 +5,13 @@ local _, FM = ...
 -- FM.GUIDE). This file holds only the headings and the button labels: FM.HelpLines builds a section's lines as plain
 -- data (tests/forevermarket/help_test.lua), the window only draws them.
 -- Ways in: the ? left of the gear in the marketplace's title bar (ui/table/Frame.lua), a click on the sniper window's
--- ? (ui/SniperPanel.lua), /fm help (core/SlashCommands.lua), Open help on the settings page's About tab, and
--- FM.HelpToggle / FM.HelpOpen for the tour's last step (FRV-161).
+-- ? (ui/SniperPanel.lua), /fm help (core/SlashCommands.lua), Open help on the settings page's About tab
+-- (FM.HelpFromSettings), and FM.HelpToggle / FM.HelpOpen for the tour's last step (FRV-161).
 -- It calls nothing protected and reads no secret value: it opens in combat and with either part switched off. Moved
 -- by its title bar (not in combat, like the AddOn's other windows), its place saved in helpPos, Esc closes it
--- (UISpecialFrames), and it follows the Marketplace window's layer (FM.LayerRegister, ui/Layers.lua).
+-- (UISpecialFrames), and it follows the Marketplace window's layer (FM.LayerRegister, ui/Layers.lua), lifted above
+-- the settings when Open help opened it (FM.LayerLift, FRV-459). While sniping runs, each section starts with a note
+-- that the wheel buys over the page too (FRV-459).
 
 local ipairs = ipairs
 local type = type
@@ -102,16 +104,18 @@ function MARKS.plan()
 end
 
 -- One line of the page: kind "head" (a heading inside the section, in color = { r, g, b } when it has one), "line"
--- (term in gold, then text) or "note" (grey). mark: true = done, false = not yet, nil = none (First steps)
+-- (term in gold, then text) or "note" (grey, or in color). mark: true = done, false = not yet, nil = none (First steps)
 local function Head(lines, text, color)
     lines[#lines + 1] = { kind = "head", text = text, color = color }
 end
 local function Line(lines, term, text, mark)
     lines[#lines + 1] = { kind = "line", term = term, text = text, mark = mark }
 end
-local function Note(lines, text)
-    lines[#lines + 1] = { kind = "note", text = text }
+local function Note(lines, text, color)
+    lines[#lines + 1] = { kind = "note", text = text, color = color }
 end
+
+local ORANGE_RGB = { 1, 0.5, 0.2 } -- the note while sniping runs
 
 local BUILD = {}
 
@@ -197,7 +201,11 @@ end
 -- A section's lines as plain data (see Head, Line, Note); an unknown section has none
 function FM.HelpLines(section)
     local lines = {}
-    if BUILD[section] then BUILD[section](lines) end
+    if BUILD[section] then
+        -- while sniping runs the wheel buys over the page too (FRV-459): the section's first line says how it scrolls
+        if FM.SnipeIsActive and FM.SnipeIsActive() then Note(lines, FM.GUIDE.helpWheel, ORANGE_RGB) end
+        BUILD[section](lines)
+    end
     return lines
 end
 
@@ -241,6 +249,7 @@ local FONT = { head = "GameFontNormal", line = "GameFontHighlight", note = "Game
 -- The section's lines into the scroll list, from its top
 local function Draw(f)
     local lines = FM.HelpLines(f.section)
+    f.wheelNote = lines[1] ~= nil and lines[1].text == FM.GUIDE.helpWheel -- drawn with the note while sniping runs
     local width = LIST_W
     local y = 0
     for i, line in ipairs(lines) do
@@ -252,7 +261,8 @@ local function Draw(f)
             fs:SetTextColor(c[1], c[2], c[3])
             if i > 1 then y = y + 8 end -- a heading starts a block
         elseif line.kind == "note" then
-            fs:SetTextColor(0.62, 0.62, 0.62)
+            local c = line.color or { 0.62, 0.62, 0.62 }
+            fs:SetTextColor(c[1], c[2], c[3])
         else
             fs:SetTextColor(1, 1, 1)
         end
@@ -378,7 +388,29 @@ function FM.HelpToggle(section)
     FM.HelpOpen(section)
 end
 
+-- Open help on the settings page's About tab (FRV-459): Blizzard's settings panel covers the Marketplace's layer under
+-- Standard and Above vanilla, so the page opened from there is lifted above it until it closes (FM.LayerLift). A
+-- click closes the page only while it shows above the settings; a page they cover comes up instead
+function FM.HelpFromSettings()
+    if window and window:IsShown() and FM.LayerLifted and FM.LayerLifted(window) then
+        window:Hide()
+        return
+    end
+    FM.HelpOpen()
+    if window and window:IsShown() and FM.LayerLift then FM.LayerLift(window) end
+end
+
 -- Whether the page is open (the tests)
 function FM.HelpShown()
     return window ~= nil and window:IsShown() and true or false
 end
+
+-- The note while sniping runs follows sniping while the page is open: drawn again only when sniping started or stopped
+-- since it was drawn (FRV-459)
+local function SnipingChanged()
+    if not (window and window:IsShown()) then return end
+    local active = FM.SnipeIsActive and FM.SnipeIsActive() and true or false
+    if active ~= (window.wheelNote == true) then Select(window, window.section or SECTIONS[1].id) end
+end
+if FM.SnipeStart then hooksecurefunc(FM, "SnipeStart", SnipingChanged) end
+if FM.SnipeStop then hooksecurefunc(FM, "SnipeStop", SnipingChanged) end

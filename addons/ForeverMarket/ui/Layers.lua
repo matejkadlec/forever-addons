@@ -16,6 +16,8 @@ local _, FM = ...
 -- click on the world, on a bar, a menu or a tooltip changes nothing.
 -- The Marketplace's other windows (the item history, the sticky row tooltips, the filters dialogs, the upgrade buy
 -- window) follow the Marketplace window's layer and are raised after it, so they stay above it.
+-- One exception (FRV-459): the help page opened from the settings page's Open help is lifted above Blizzard's settings
+-- panel (FM.LayerLift) until it closes.
 --
 -- Every click is seen through GLOBAL_MOUSE_DOWN and GetMouseFoci (both documented; Blizzard's color picker and
 -- damage meter close on the same event). SetFrameStrata, SetToplevel, Raise and Lower are protected for protected
@@ -47,6 +49,7 @@ local group = {} -- frame -> "market" | "sniper"
 local stack = {} -- the Marketplace's other windows, the one raised last at the end
 local front -- the group clicked last, nil after a click on another window
 local pending = false -- a change that waits for the end of combat (a protected frame)
+local lifted = {} -- frame -> true: shown above Blizzard's settings panel until it is hidden (FM.LayerLift)
 
 -- The saved priority of a group's window
 function FM.WindowPriority(which)
@@ -90,7 +93,7 @@ end
 local function Apply()
     local fell = {}
     for frame, which in pairs(group) do
-        local strata = Strata(which)
+        local strata = lifted[frame] and STRATA.anything or Strata(which)
         local now = frame:GetFrameStrata()
         local known = not IsSecret(now)
         if not known or now ~= strata then
@@ -173,10 +176,25 @@ end
 function FM.LayerHidden(frame)
     local which = group[frame]
     if not which then return end
+    lifted[frame] = nil -- a lift lasts until the window closes
     local raise = front == "market"
     if frame == main[which] and front == which then front = nil end
     Apply()
     if raise then RaiseStack() end
+end
+
+-- A shown window of ours opened from Blizzard's settings panel (its HIGH strata covers Standard and Above vanilla,
+-- Blizzard_SettingsPanel.xml): the help page from the settings page's About tab (FRV-459). It takes the DIALOG strata,
+-- whatever its group's setting, and comes to the front, until it is hidden; then it follows its group's layer again
+function FM.LayerLift(frame)
+    if not (group[frame] and Shown(frame)) then return end
+    lifted[frame] = true
+    FM.LayerShown(frame)
+end
+
+-- Whether a window is lifted now
+function FM.LayerLifted(frame)
+    return lifted[frame] == true
 end
 
 -- Register a window: which = "market" or "sniper", isMain = the Marketplace or the Sniper window itself (else one

@@ -10,6 +10,8 @@
 --     anything" and it is not
 --   * the Marketplace's other windows (item history, sticky tooltips, filters) follow its setting and stay above it
 --   * a change of a setting applies at once
+--   * FRV-459: a window opened from Blizzard's settings panel (the help page's Open help) is lifted above the panel
+--     (HIGH) whatever the setting, and stays there through clicks until it is hidden; then it follows the setting again
 -- "Above" between two frames here: the higher layer, and within one layer the frame raised last (the stub frames
 -- keep their strata and the order of Raise and Lower calls). What the client draws is the in-game test's job.
 
@@ -245,6 +247,33 @@ H.test("layers: a window that is hidden gives a borrowed layer back, a saved val
     local FM2 = Setup("top", 7)
     H.eq(FM2.GetSettings().windowMarket, "standard", "a broken saved value: Standard")
     H.eq(FM2.GetSettings().windowSniper, "standard", "for the Sniper too")
+end)
+
+H.test("layers: a window opened from the settings is lifted above them until it is hidden (FRV-459)", function()
+    for _, priority in ipairs({ "standard", "vanilla", "anything" }) do
+        local FM, w = Setup(priority, "standard")
+        -- Blizzard's settings panel: a toplevel window of the game in the HIGH layer (Blizzard_SettingsPanel.xml)
+        local settings = w.env.CreateFrame("Frame", "SettingsPanel", w.env.UIParent)
+        settings:SetToplevel(true)
+        settings:SetFrameStrata("HIGH")
+        settings:Show()
+        w.Click(settings)
+        H.eq(FM.LayerLifted(w.history), false, priority .. ": not lifted at first")
+        FM.LayerLift(w.history)
+        H.eq(FM.LayerLifted(w.history), true, priority .. ": lifted")
+        H.eq(Above(w.history, settings), true, priority .. ": above the settings")
+        w.Click(settings)
+        H.eq(Above(w.history, settings), true, priority .. ": still above them after a click on them")
+        w.Click(w.market)
+        H.eq(Above(w.history, settings) and Above(w.history, w.market), true,
+            priority .. ": and after a click on the Marketplace, above it too")
+        w.history:Hide()
+        FM.LayerHidden(w.history)
+        H.eq(FM.LayerLifted(w.history), false, priority .. ": hidden: the lift ends")
+        H.eq(w.history:GetFrameStrata(), w.market:GetFrameStrata(), priority .. ": the Marketplace's layer again")
+        FM.LayerLift(w.history)
+        H.eq(FM.LayerLifted(w.history), false, priority .. ": a hidden window is not lifted")
+    end
 end)
 
 -- Rule (AGENTS.md, Coding Rules): what a frame of the game tells of itself can be a secret value; it is checked

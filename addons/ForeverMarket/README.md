@@ -595,13 +595,17 @@ never lists a tab, click or command the AddOn does not have:
   command."), a click on the sniper window's `?` (its hover keeps the sniper's five lines and ends in "Click: open the
   help page"; it opens on the Sniper section), `/fm help` (it still prints the command list in the chat; a word `/fm`
   does not know prints "Failed to find subcommand 'X'. Use /fm help to see available commands" since 1.123, FRV-427,
-  the list until then) and **Open help** on the settings page's About tab. Each of them opens the page or closes it when it is open
+  the list until then) and **Open help** on the settings page's About tab. Each of them opens the page or closes it when it is open;
+  Open help (1.129.1, FRV-459) opens it above the settings page and closes only a page shown there: a page the
+  settings cover comes up instead
 * **The window:** "Forever Marketplace Help", about 620 x 560, movable by dragging (not in combat), an X, Esc closes it,
-  its place saved (`helpPos`); it follows "Marketplace window priority" like the marketplace's other windows, so under
-  Standard the settings page covers it until you close them. It calls nothing protected: it opens in combat and with
-  the marketplace or the sniper switched off
+  its place saved (`helpPos`); it follows "Marketplace window priority" like the marketplace's other windows, except
+  when Open help opened it: then it stays above the settings page (and every window) until you close it. It calls
+  nothing protected: it opens in combat and with the marketplace or the sniper switched off
 * **Left:** one button per section; **right:** the section's lines, scrolling with the mouse wheel or the scroll bar
-  that shows when they do not fit:
+  that shows when they do not fit. While sniping runs at the Auction House the wheel buys over this page too, as over
+  every window (the sniper's rule): Shift + mouse wheel or the scroll bar scrolls it then, and each section starts with
+  an orange line that says so (1.129.1, FRV-459):
   * **First steps:** eight numbered steps (open each profession window once, the first scan at the AH, the marketplace's
     key, trainers, vendors, mailbox, bank and your other characters, about two hours of scans for the first Picks plan,
     Flip after about a day, the sniper's wheel, and since 1.127 "/fm tour shows you around."). Three of them say "done" with a check or "not yet" from your saved

@@ -259,6 +259,9 @@ GUIDE.sniper = {
     "Marketplace: Shift+click a row, or in its right-click menu Snipe materials... (Add plan to sniper on Picks).",
 }
 
+-- The help page's first line while sniping runs (FRV-459): the sniper's wheel buys over every window, the page too
+GUIDE.helpWheel = "Sniping runs: the mouse wheel buys, also over this page. Scroll it with Shift + mouse wheel or its scroll bar."
+
 ---------------------------------------------------------------- first steps
 
 -- The help page's First steps (FRV-449, the analysis's section 3), in their order. text: the step; "{key:<binding>}"
