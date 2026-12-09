@@ -464,11 +464,9 @@ end
 -- still counted, and scans further apart than the limit write records as before. A price drop the outlier check of
 -- "Cheapest now" waits to see confirmed keeps the records apart (below), so the record of the scan before still tells it
 FM.OUTLIER_DROP = 0.75 -- a cheapest price under 75% of the scan before counts only once a later scan shows it too
--- A merged record's older scans came after the scan before its first: its time less its gap, give or take the rounding
--- of whole minutes (each stamp floored, each gap rounded: up to 3 minutes over the 4 scans an hour holds). Readers that
--- look a scan up by its stamp take only the scans this many minutes after that point; full scans are at least 15
--- minutes apart (the server's limit), so the scan before the first one never counts as one of them
-FM.MERGE_SLACK = 5
+-- A merged record's older scans lie within its gap before its time, give or take the rounding of whole minutes (each
+-- stamp floored, each gap rounded: up to 3 minutes over the 4 scans an hour holds)
+local MERGE_ROUNDING = 5
 local SUMMED = { 10, 11, 12, 13, 14, 15 } -- sold, sold auctions, sold value, sold or expired, reposted, new
 local SALES_MAX = 40   -- a record's sales list holds at most this many sales (FM.DiffFingerprints)
 local NEW_LEVELS = 6   -- and its new listings ladder this many price levels
@@ -621,6 +619,39 @@ local function MergeDetail(last, record, before)
     return table_concat(f, ",", 1, count)
 end
 FM.MergeDetail = MergeDetail
+
+-- The own deep scans of a realm's scan log (R.scans "r<stamp>,<source>,...", the feed's "api" ones left out), oldest
+-- first: { list = { { stamp, minutes } }, at = { [stamp] = its place } }
+function FM.OwnScans(r)
+    local list, at = {}, {}
+    for _, line in ipairs(type(r.scans) == "table" and r.scans or {}) do
+        local stamp, source
+        if type(line) == "string" then stamp, source = string.match(line, "^(r[^,]*),?([^,]*)") end
+        local minutes = stamp and Dec(string_sub(stamp, 2))
+        if minutes and source ~= "api" and not at[stamp] then
+            at[stamp] = true
+            list[#list + 1] = { stamp = stamp, minutes = minutes }
+        end
+    end
+    table.sort(list, function(a, b) return a.minutes < b.minutes end)
+    for i, s in ipairs(list) do at[s.stamp] = i end
+    return { list = list, at = at }
+end
+
+-- The stamps of the older scans a merged record holds (its stamp, scans and gap in minutes; own = FM.OwnScans): the
+-- scans - 1 own deep scans right before its own in the log, as each part's gap counts from the scan right before it
+-- (R.last; a feed import between them would have kept the records apart), only those within its gap of its time
+function FM.HeldScans(own, stamp, scans, gap)
+    local out = {}
+    local i, minutes = own.at[stamp], Dec(string_sub(stamp, 2))
+    if not (i and minutes and scans > 1) then return out end
+    for j = i - 1, math.max(1, i - scans + 1), -1 do
+        local s = own.list[j]
+        if s.minutes < minutes - (gap or 0) - MERGE_ROUNDING then break end
+        out[#out + 1] = s.stamp
+    end
+    return out
+end
 
 function FM.AppendDetail(key, record, nowMinutes)
     local item = FM.Item(key)

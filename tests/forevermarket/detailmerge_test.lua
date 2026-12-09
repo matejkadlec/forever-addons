@@ -449,6 +449,44 @@ H.test("detail merge: the scan before a merged record's first keeps its own stat
     end
 end)
 
+-- Rule: the scans a merged record holds come from the scan log, so its first scan counts also when its gap counts from a
+-- feed import a few minutes before it (the import takes R.last: the gap is short, the record's span starts late)
+H.test("detail merge: a merged record's first scan counts after a feed import", function()
+    local scanner, scanEnv = Load(SCAN_FILES)
+    local start = 300 * 1440 + 10 * 60
+    local stamps = {}
+    local function Scan(minutes)
+        scanEnv.clock = scanner.EPOCH + (start + minutes) * 60
+        local snap = scanner.NewSnapshot("test")
+        scanner.SnapshotAdd(snap, "2589", nil, 20, 2000, nil, 3)
+        scanner.SnapshotAdd(snap, "4306", nil, 1, 2500, nil, 3)
+        scanner.FinalizeSnapshot(snap, function() end)
+        scanEnv.FlushTimers()
+        stamps[#stamps + 1] = "r" .. scanner.Enc(start + minutes)
+    end
+    Scan(0)
+    -- a feed snapshot of 10:12 imported at a /reload: the scan log's "api" line and R.last (scan/Feed.lua, Finish)
+    local r = scanner.R()
+    r.last = { t = scanner.EPOCH + (start + 12) * 60, fp = r.last.fp, source = "api" }
+    r.scans[#r.scans + 1] = "r" .. scanner.Enc(start + 12) .. ",api,1,1"
+    Scan(15)
+    Scan(30)
+    local FM, env = Load()
+    FM.R().items, FM.R().scans = scanner.R().items, scanner.R().scans
+    env.clock = scanEnv.clock
+    local records = FM.DetailRecords(FM.R().items["2589"])
+    H.eq(#records, 2, "the first scan's record and one of the two after the import")
+    H.eq(FM.Dec(records[2][9]), 18, "its gap counts from the feed snapshot")
+    H.eq(FM.RecordScans(records[2]), 2, "two scans")
+    local day = FM.PriceSeries("2589", "day").periods[1]
+    H.eq(day.n, 3, "scans with it")
+    H.eq(day.car, 0, "none without it")
+    local idx = FM.RecordIndex()
+    for i, stamp in ipairs(stamps) do
+        H.eq(FM.RecordView(stamp, idx).Get("2589") ~= nil, true, "a view of scan " .. i)
+    end
+end)
+
 -- Rule: scans further apart than 30 minutes write their records as before
 H.test("detail merge: 40-minute scans write a record each", function()
     local merged = Evening(nil, 40, 12)

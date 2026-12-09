@@ -4539,7 +4539,8 @@ Picks skip).
   `FM.FlipSignals`' records and the prices of its medians and swing, `FM.FairPrice`'s snapshots, `FM.PriceRange3d`'s
   scans, a daily rollup's n, nMin, nOth and their sums); `FM.Buyers`' intervals count its buyScans; a scan stamp it
   holds reads its state (the price history's scans with the item, the "Past 3 days" rebuild's view of that scan,
-  "Cheapest now"'s scan before). Only the AddOn merges: the feed writes and
+  "Cheapest now"'s scan before); the price history and the rebuild take those scans from the scan log, the own deep
+  scans right before its stamp (`FM.HeldScans`), so a feed import just before its first scan changes nothing. Only the AddOn merges: the feed writes and
   imports hourly records, which are never within the limit. Records written before 1.137 are not rewritten
 * `items[key].r` daily rollups `D<day>,n,nMin,minMin,sumMin,sumQty,sold,soldVal,amb,gap[,nOth,minOth,sumOth]`
   (older than 72h, kept 60 days); nOth, minOth, sumOth (1.26) = others' cheapest per record (your auctions left out),

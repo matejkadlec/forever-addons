@@ -159,6 +159,13 @@ local function Collect(r, item, key)
     -- feed record too, with no in-game scan since: the same price (within FEED_RECORD_SPAN), or still not listed;
     -- else it cannot tell (after an in-game scan the import drops the feed's next record)
     local scans = Scans(r)
+    -- the own deep scans a merged record holds (FRV-436): from the scan log, the ones right before its own
+    local own, held = FM.OwnScans(r), {}
+    for _, e in ipairs(recs) do
+        if e.scans > 1 then
+            for _, stamp in ipairs(FM.HeldScans(own, e.stamp, e.scans, e.gap)) do held[stamp] = e end
+        end
+    end
     local feed = {}
     for _, s in ipairs(scans) do
         if s.feed then feed[s.stamp] = true end
@@ -167,10 +174,9 @@ local function Collect(r, item, key)
     for _, s in ipairs(scans) do
         while k < #recs and recs[k + 1].t <= s.t do k = k + 1 end
         if not s.feed then gameT = s.t end
-        -- an own deep scan a merged record holds (FRV-436: the scans after the one before it, up to it) saw its state
-        local merged = recs[k + 1]
-        if not s.feed and state[s.stamp] == nil and string_sub(s.stamp, 1, 1) == "r" and merged and merged.scans > 1
-            and merged.t - (merged.gap - FM.MERGE_SLACK) * 60 < s.t then
+        -- an own deep scan a merged record holds saw its state
+        local merged = held[s.stamp]
+        if merged and state[s.stamp] == nil then
             state[s.stamp] = merged.st
             seen[#seen + 1] = { t = s.t, p = merged.p, qty = merged.qty }
         end

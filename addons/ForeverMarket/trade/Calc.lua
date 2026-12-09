@@ -172,37 +172,29 @@ end
 -- holds (FRV-436) reads that record's state
 local function RecordView(stamp, recordsOf)
     local view = { t = FM.Unstamp(string_sub(stamp, 2)), estimated = true }
-    local minutes = Dec(string_sub(stamp, 2))
     function view.Get(key)
         local idx = recordsOf(key)
-        local f = idx[stamp]
-        if not f and minutes then
-            for _, span in ipairs(idx.merged) do
-                if span.from < minutes and minutes < span.to then
-                    f = span.f
-                    break
-                end
-            end
-        end
+        local f = idx[stamp] or idx.held[stamp]
         return f and FromRecord(f) or nil
     end
     return view
 end
 
--- Stored deep records of an item indexed by stamp ("r..." -> expanded fields), and the spans of its merged records
--- (merged: { from = just after the scan before its first, FM.MERGE_SLACK, to = its newest, f }), cached per pass
+-- Stored deep records of an item indexed by stamp ("r..." -> expanded fields), and the older scans its merged records
+-- hold (held: stamp -> the merged record, FM.HeldScans from the scan log), cached per pass
 local function RecordIndex()
-    local cache = {}
+    local cache, own = {}, nil
     return function(key)
         local idx = cache[key]
         if idx then return idx end
-        idx = { merged = {} }
+        idx = { held = {} }
         for _, f in ipairs(FM.DetailRecords(FM.R().items[key])) do
             if string_byte(f[1], 1) == 114 then -- "r"
                 idx[f[1]] = f
-                local to = Dec(string_sub(f[1], 2))
-                if to and FM.RecordScans(f) > 1 then
-                    idx.merged[#idx.merged + 1] = { from = to - (Dec(f[9]) or 0) + FM.MERGE_SLACK, to = to, f = f }
+                local scans = FM.RecordScans(f)
+                if scans > 1 then
+                    own = own or FM.OwnScans(FM.R())
+                    for _, stamp in ipairs(FM.HeldScans(own, f[1], scans, Dec(f[9]))) do idx.held[stamp] = f end
                 end
             end
         end
