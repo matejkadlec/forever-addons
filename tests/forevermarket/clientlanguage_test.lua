@@ -8,8 +8,13 @@
 --     ITEM_SPELL_KNOWN; the skill it asks for comes from the client's data by item ID, else from its requirement line
 --     with the profession's name in the client's language ("Benötigt Lederverarbeitung (155)")
 --   * the English names keep working on every client
--- A pattern is still found by its English name ("Pattern: ..."): the German name ("Muster: ...") is a later ticket's,
--- so the patterns below keep English names and everything else in German.
+--   * FRV-458: a pattern is matched to its recipe by the spell its item ID teaches in the client's data
+--     (trade/PatternData.lua: FM.PATTERN_SPELL, FM.PATTERN_RECIPE, FM.PATTERN_REP), never by its name: a vendor's
+--     pattern, a pattern on the AH, a pattern QuestieDB names and a station's Blueprint are ways to learn with German
+--     names ("Muster: ...", "Bauplan: ..."); a recipe ForeverArtisan does not list is built from the data and named by
+--     the client (C_Spell.GetSpellName); the specialization and reputation a pattern asks for come from the data too
+--     (the faction named by C_Reputation.GetFactionDataByID). The tests up to FRV-458's keep English pattern names and
+--     no data: an item the data does not have is still found by its English name
 
 local H = require("harness")
 
@@ -114,4 +119,152 @@ end)
 H.test("client language: a pattern on the AH asks for the skill its German line names (FRV-433)", function()
     local route = Routes(Load(), "7391").ah
     H.eq(route and route.req, 160, "Benötigt Lederverarbeitung (160)")
+end)
+
+---------------------------------------------------------------- patterns by item ID (FRV-458)
+
+local DATA_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/SkillUpData.lua", "trade/SkillUp.lua",
+    "trade/PatternData.lua", "trade/Sources.lua", "trade/QuestieVendors.lua" }
+
+-- the German client's names of the recipe spells the patterns below teach
+local SPELLS = { [9202] = "Grüne Welpenarmschienen", [9195] = "Dunkle Lederhose", [10509] = "Schildkrötenschuppenhandschuhe",
+    [10560] = "Wolfskopfhelm", [20853] = "Kernhundstiefel", [1263031] = "Gerbregal" }
+
+-- A leatherworker at 240 (cap 300) on a German client with the client's pattern data: ForeverArtisan lists its recipes by
+-- their German names with their spells; a vendor (Händler Bob) sells the bracers' pattern (7451), the Corehound Boots'
+-- (17022, Tribal, Thorium Brotherhood Friendly) and Turtle Scale Gloves' (8385, a recipe ForeverArtisan does not list),
+-- all named in German; the AH lists the leggings' pattern (7449) and the Tanning Rack's Blueprint (273096); QuestieDB
+-- names a vendor of Wolfshead Helm's pattern (8389). The client's tooltips are German and never name a recipe in English
+local function LoadGerman()
+    local FM, env = H.LoadAddon("addons/ForeverMarket", DATA_FILES)
+    FM.InitializeSavedData()
+    env.GetLocale = function() return "deDE" end
+    env.C_TradeSkillUI = { GetTradeSkillDisplayName = function(line) return GERMAN[line] end }
+    env.ITEM_SPELL_KNOWN = "Bereits bekannt"
+    env.C_Spell = { GetSpellName = function(spell) return SPELLS[spell] end }
+    env.C_Reputation = { GetFactionDataByID = function(id) return id == 59 and { factionID = 59, name = "Thoriumbruderschaft" } or nil end }
+    local function Recipe(id, itemId, extra)
+        local r = { id = id, itemId = itemId, learned = false, reagents = { { id = 4234, n = 2 } } }
+        for k, v in pairs(extra or {}) do r[k] = v end
+        return r
+    end
+    env.ForeverArtisanLeatherworkingDB = { chars = { ["Tester-TestRealm-1"] = { skill = 240, skillMax = 300, recipes = {
+        ["Grüne Welpenarmschienen"] = Recipe(9202, 7386),
+        ["Dunkle Lederhose"] = Recipe(9195, 7373),
+        ["Wolfskopfhelm"] = Recipe(10560, 8202),
+        ["Kernhundstiefel"] = Recipe(20853, 16982),
+        -- the Tanning Rack's Camping recipe (its Blueprint teaches it) and a learned craft that needs the rack
+        ["Gerbregal"] = Recipe(1263031, 279941, { group = "Camping", name = "Gerbregal" }),
+        ["Leichtes Rüstungsset"] = Recipe(2152, 2304, { learned = true, tools = { { name = "Gerbregal" } } }),
+    } } } }
+    local function Pattern(itemId, name, req)
+        return { itemId = itemId, type = "Rezept", name = name, priceCopper = 2520, requires = { "Benötigt Lederverarbeitung (" .. req .. ")" },
+            tooltip = { name, "Benutzen: Lehrt Euch, etwas herzustellen.", "Benötigt Lederverarbeitung (" .. req .. ")" } }
+    end
+    env.ForeverArtisanContactsDB = { entries = { v1 = { kind = "vendor", name = "Händler Bob", zone = "Stadt", items = {
+        Pattern(7451, "Muster: Grüne Welpenarmschienen", 165),
+        Pattern(17022, "Muster: Kernhundstiefel", 295),
+        Pattern(8385, "Muster: Schildkrötenschuppenhandschuhe", 180),
+    } } } }
+    FM.R().names["7449"] = "Muster: Dunkle Lederhose"
+    FM.R().names["273096"] = "Bauplan: Gerbregal"
+    env.C_Item = {
+        GetItemInfoInstant = function(id) return id, "Rezept", "Lederverarbeitung", "", 0, 9, 1 end,
+        GetItemInfo = function() return nil end,
+        IsItemDataCachedByID = function() return true end,
+        RequestLoadItemDataByID = function() end,
+    }
+    -- German tooltips: a pattern's name and its German use line only
+    env.C_TooltipInfo = { GetItemByID = function(id)
+        local name = FM.R().names[tostring(id)]
+        if not name then return nil end
+        return { lines = { { leftText = name }, { leftText = "Benutzen: Lehrt Euch, etwas herzustellen." } } }
+    end }
+    -- QuestieDB: the helm's pattern (English names, as QuestieDB has them) and its vendor
+    local items = { [8389] = { class = 9, subClass = 1, name = "Pattern: Wolfshead Helm", vendors = { 7852 } } }
+    local npcs = { [7852] = { name = "Pratt McGrubben", friendlyToFaction = "A", spawns = { [357] = { { 30.63, 42.71 } } } } }
+    local function Entity(rows)
+        return setmetatable({ GetAllIds = function() return { 8389 } end }, { __index = function(_, field)
+            return function(id) return rows[id] and rows[id][field] end
+        end })
+    end
+    env.LibQuestieDB = { RequireContract = function(n) return n >= 1 and n <= 4 end, Item = Entity(items), Npc = Entity(npcs) }
+    env.UnitFactionGroup = function() return "Alliance", "Alliance" end
+    return FM, env
+end
+
+-- The sources once QuestieDB was read (its read runs in slices and starts with the first build)
+local function GermanSources(FM, env)
+    FM.BuildSources()
+    env.FlushTimers()
+    return FM.BuildSources()
+end
+
+local function RoutesOf(craft)
+    local out = {}
+    for _, route in ipairs(craft and craft.learnAll or {}) do out[route.kind] = route end
+    return out
+end
+
+H.test("client language: a vendor's German pattern is a way to learn by its item ID, skill, spec and reputation from the data (FRV-458)", function()
+    local FM, env = LoadGerman()
+    local byKey = GermanSources(FM, env).byKey
+    local route = RoutesOf(byKey["7386"]).vendor
+    H.eq(route ~= nil, true, "Muster: Grüne Welpenarmschienen teaches spell 9202, ForeverArtisan's Grüne Welpenarmschienen")
+    H.same({ route.req, route.prof, route.pattern, route.spell, route.spec, route.repReq, route.rep },
+        { 165, "Leatherworking", "7451", 9202, nil, nil, nil }, "skill 165 from the data, no spec, no reputation")
+    route = RoutesOf(byKey["16982"]).vendor
+    H.eq(route ~= nil, true, "Muster: Kernhundstiefel")
+    H.same({ route.req, route.spec, route.rep }, { 295, "Tribal", true }, "Tribal by its spell, a reputation")
+    H.same(route.repReq, { faction = "Thoriumbruderschaft", standing = 5 }, "Thorium Brotherhood Friendly, named by the client")
+    H.same(FM.CraftRep(byKey["16982"]), { faction = "Thoriumbruderschaft", standing = 5 }, "the row tooltips' reputation")
+end)
+
+H.test("client language: a recipe ForeverArtisan does not list is built from the data of a German vendor pattern (FRV-458)", function()
+    local FM, env = LoadGerman()
+    local craft = GermanSources(FM, env).byKey["8187"]
+    H.eq(craft ~= nil, true, "Schildkrötenschuppenhandschuhe is a recipe to learn")
+    H.same({ craft.recipe, craft.learned, craft.makes, craft.fromPattern, craft.spell },
+        { "Schildkrötenschuppenhandschuhe", false, 1, true, 10509 }, "named by the client, from spell 10509's data")
+    local keys = {}
+    for i, g in ipairs(craft.reagents) do keys[i] = { g.key, g.n } end
+    H.same(keys, { { "4304", 6 }, { "8167", 8 }, { "8343", 1 } }, "its materials by item ID")
+    H.eq(RoutesOf(craft).vendor and RoutesOf(craft).vendor.req, 180, "Händler Bob's pattern, skill 180")
+end)
+
+H.test("client language: a German pattern on the AH and a QuestieDB pattern are ways to learn by item ID (FRV-458)", function()
+    local FM, env = LoadGerman()
+    local byKey = GermanSources(FM, env).byKey
+    local route = RoutesOf(byKey["7373"]).ah
+    H.same(route and { route.key, route.req }, { "7449", 140 }, "Muster: Dunkle Lederhose on the AH, skill 140 from the data")
+    route = RoutesOf(byKey["8202"]).vendor
+    H.same(route and { route.unvisited, route.pattern, route.req, route.npc }, { true, "8389", 215, "Pratt McGrubben" },
+        "QuestieDB's vendor of the helm's pattern, matched by spell 10560 to Wolfskopfhelm")
+end)
+
+H.test("client language: a station's German Blueprint is a way to learn and gives the station's skill (FRV-458)", function()
+    local FM, env = LoadGerman()
+    local byKey = GermanSources(FM, env).byKey
+    local route = RoutesOf(byKey["279941"]).ah
+    H.same(route and { route.key, route.req }, { "273096", 125 }, "Bauplan: Gerbregal on the AH teaches the rack's recipe")
+    local station = byKey["2304"].stations[1]
+    H.same({ station.name, station.spell }, { "Gerbregal", 1263031 }, "the craft's station and its recipe's spell")
+    H.eq(FM.StationSkill(station), 125, "the skill to place it: its Blueprint's, found by spell, not by \"Blueprint: <name>\"")
+end)
+
+H.test("client language: a pattern the data does not have is still found by its English name (FRV-458)", function()
+    local FM, env = LoadGerman()
+    FM.R().names["999001"] = "Pattern: Dunkle Lederhose"
+    FM.R().names["7449"] = nil
+    local route = RoutesOf(GermanSources(FM, env).byKey["7373"]).ah
+    H.eq(route and route.key, "999001", "the English name names ForeverArtisan's recipe")
+    -- one that teaches another spell of the same name is no way for it (two recipes named Turtle Scale Gloves)
+    FM, env = LoadGerman()
+    FM.PATTERN_SPELL[999002] = 439118
+    FM.R().names["999002"] = "Muster: Dunkle Lederhose"
+    FM.R().names["7449"] = nil
+    SPELLS[439118] = "Dunkle Lederhose"
+    route = RoutesOf(GermanSources(FM, env).byKey["7373"]).ah
+    SPELLS[439118] = nil
+    H.eq(route, nil, "spell 439118 is not ForeverArtisan's 9195")
 end)

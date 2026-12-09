@@ -35,11 +35,14 @@ game). That is on by default (the maintainer's decision on FRV-434): untick "Fee
 Marketplace" (Settings > General) or type `/fm auctionator off` to stop it. Without Auctionator that setting is greyed
 and its tooltip and `/fm auctionator` say "Auctionator is not installed." (1.123, FRV-432).
 
-**Client language** (1.119, FRV-426, FRV-433): everything about prices works on every client language. Recipes still
-to learn are partly found by English game texts: on a client that is not English (`GetLocale()` neither `enUS` nor
-`enGB`) Learn lists the recipes trainers teach (their skill requirement is read in the client's language) but no
-pattern from a vendor or the AH, whose names are matched in English ("Pattern: ...", "Recipe: ..."), so Picks plans
-none of those; the Learn tab's empty text and its tab tooltip say so there.
+**Client language** (1.119, FRV-433; 1.130, FRV-458): everything works on every client language. A trainer's recipes
+are read with the profession named in the client's language; a pattern from a vendor, the AH or a vendor QuestieDB
+names, and a crafting station's Blueprint, are matched to their recipe by the recipe the item teaches in the game's
+own data (`trade/PatternData.lua`, by item ID), never by their names, so "Muster: ..." on a German client teaches
+the same recipe as "Pattern: ..." on an English one. Only a pattern the game's data does not have yet (a later
+client patch, before the data is made again) is still found by its English name. From 1.119 to 1.129 a client that
+was not English found no pattern from a vendor or the AH, and the Learn tab's empty text and tab tooltip said so
+(FRV-426); that note is gone. Not yet verified in game on a client that is not English.
 
 ## What it records
 
@@ -691,9 +694,10 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   for a character with another specialization; with its own it is as before. Without a specialization it stays in
   Craft and Learn with a grey "Tribal" after its name and "Requires Tribal specialization" in red under the name in
   its tooltip (`craft.specNeed`), and Picks never plans it: its reason is "needs the Tribal Leatherworking
-  specialization". A learned recipe always stays. Which recipe needs which: a vendor pattern's lines that
-  ForeverArtisan saved or a pattern on the AH from its tooltip ("Requires Tribal Leatherworking"), else a table from
-  the WoW: Forever client's own data (build 1.60.1.71037: every pattern whose `RequiredAbility` is the
+  specialization". A learned recipe always stays. Which recipe needs which: for a pattern the game's data has (1.130,
+  FRV-458: the recipe its item ID teaches), the table below by that recipe; else a vendor pattern's lines that
+  ForeverArtisan saved or a pattern on the AH from its tooltip ("Requires Tribal Leatherworking", in the client's
+  words when it has them), else that table from the WoW: Forever client's own data (build 1.60.1.71037: every pattern whose `RequiredAbility` is the
   specialization's spell, and the recipe it teaches): 20 Dragonscale, 19 Elemental and 21 Tribal recipes taught by
   a pattern, plus the four the specialization trainers teach (Dragonscale Gauntlets and Breastplate, Helm of Fire,
   Feathered Breastplate); of them ForeverArtisan's Leatherworking list holds 14, 17 and 20 (the rest are Season of
@@ -708,9 +712,12 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   "Requires %s - %s", and its standing names `FACTION_STANDING_LABEL1` to `8`), the whole line red while you are
   below it, grey once you have it; "(you have no standing yet)" for a faction your list does not have, and "(your
   standing is not known: expand every header of your Reputation window)" when a collapsed header of that window may
-  hide it. The requirement is the pattern's own line after its "Use: Teaches you how to ..." line (the lines before
-  it are the made item's): a vendor pattern's lines ForeverArtisan_Contacts saved, else the game's tooltip of the
-  pattern item (a vendor's, on the AH or one QuestieDB names), kept per pattern once read; while the game has not
+  hide it. The requirement comes first from the game's own data of the pattern item (1.130, FRV-458: its
+  `MinFactionID` and `MinReputation` in `trade/PatternData.lua`, the faction named by the game in your language,
+  `C_Reputation.GetFactionDataByID`; a pattern the data has without one asks for none). Else it is the pattern's own
+  line after its "Use: Teaches you how to ..." line (the lines before it are the made item's): a vendor pattern's
+  lines ForeverArtisan_Contacts saved, else the game's tooltip of the pattern item (a vendor's, on the AH or one
+  QuestieDB names), kept per pattern once read; while the game has not
   loaded the item there is no line (it is asked for, the next hover shows it). At the merchant the game writes
   "Requires Friendly with this faction." without the faction: the pattern's own tooltip names it. Your standing comes
   from your faction list (`C_Reputation.GetNumFactions`, `GetFactionDataByIndex`; a faction seen this session whose
@@ -743,7 +750,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   station's recipe is learned), or when you hold one (bags, bank or mail) and your skill in its profession reaches
   what placing it needs. That skill comes from the station item's tooltip line "Requires Leatherworking (300)", else
   from its Blueprint's skill in the game's own item data (`trade/SkillUpData.lua`: Blueprint: Sewing Machine 300,
-  Blueprint: Tanning Rack 125); unknown, any skill counts. The filters (Filters below): unchecked by default, Craft
+  Blueprint: Tanning Rack 125; the Blueprint found by the station's recipe it teaches, `trade/PatternData.lua`,
+  1.130, FRV-458, else by its English name among the items the AddOn knows); unknown, any skill counts. The filters (Filters below): unchecked by default, Craft
   leaves out a recipe that needs a station you do not have; "Include not learned crafting stations" counts it. Picks
   (1.112, FRV-407; `FM.StationsPass` with its `onAH`): not having learned a station is not the same as not having
   one. A station you do not have that your skill can place and that is on the AH is bought into the plan whatever
@@ -1165,11 +1173,14 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   Recipes only a vendor's pattern tells of (1.52, FRV-199, `trade/QuestieVendors.lua`, `trade/Sources.lua`):
   * ForeverArtisan lists the recipes its profession window showed, and on Forever that window leaves some out while
     they are unlearned (Turtle Scale Gloves: sold by Pratt McGrubben and Jangdor Swiftstrider, in no list, learned or
-    not). Such a recipe is built from its pattern: the lines ForeverArtisan_Contacts saved at a vendor you opened,
-    else the game's tooltip of the pattern item QuestieDB names. The line "Use: Teaches you how to craft X." names the
-    made item, the line after it the materials ("Thick Leather (6), Turtle Scale (8), Heavy Silken Thread"), each
-    found by its name among the items the market saw and ForeverArtisan's materials; an unknown name = no recipe. One
-    made item per craft (the lines do not say more). Its tooltip and rows are those of any recipe to learn
+    not). Such a recipe is built from its pattern (a vendor's you opened, else one QuestieDB names): since 1.130
+    (FRV-458) from the game's own data of the recipe the pattern teaches (`trade/PatternData.lua`: the made item, how
+    many one craft makes and the materials, by item ID), named by the game in your language. A pattern the data does
+    not have: the lines ForeverArtisan_Contacts saved at the vendor, else the game's tooltip of the pattern item; the
+    line "Use: Teaches you how to craft X." names the made item, the line after it the materials ("Thick Leather (6),
+    Turtle Scale (8), Heavy Silken Thread"), each found by its name among the items the market saw and
+    ForeverArtisan's materials; an unknown name = no recipe, one made item per craft (the lines do not say more). Its
+    tooltip and rows are those of any recipe to learn
   * Once you know it (1.55, FRV-208) it is a learned recipe made from the same lines: Craft lists it, Picks can plan
     it as "Craft and sell" or "Craft and wait", Learn no longer lists it (until ForeverArtisan lists it itself at its
     next look at the profession window). You know it when:
@@ -1682,7 +1693,10 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   * The batch (1.40, FRV-103): what one 8h listing of the pick has, what you hold included. Proven x 1.25 when your
     units ran out, x 0.75 when units were left ("Proven: 25 sold within 8h (21.11. 15:29), your units ran out: one
     listing 31 (x 1.25)"); without a record of yours a first batch: an item half the buyers of 8h, at least 10
-    ("No sales of your own yet: a first batch, half of the 152 buyers of 8h = 76"), a commodity 6% of them and at
+    ("No sales of your own yet: a first batch, half of the 152 buyers of 8h = 76"), but that 10 never above the
+    item's buyers of a day (3 times those of 8h) and at least 1 unit (1.130, FRV-443: FRV-371 measured 23% sold for
+    batches of 8 or more units of items with fewer than 6 buyers in 8h, 58% for single units): "a first batch is 6
+    (the buyers of a day; 10 would be more than they buy)" for 2 buyers of 8h. A commodity 6% of them and at
     most the settings panel's first batch share of C/24h (FRV-71). Half when the margin (the price after the cut,
     less the cost of one unit) is under the 8h deposit of one unit ("Margin 1s 28c under the deposit 2s 05c: half,
     15"), twice for a commodity whose margin is 4 deposits or more ("Margin 3s 38c is 169 deposits (2c): twice,
@@ -4298,7 +4312,7 @@ newer version of Forever Marketplace. Update the AddOn; until then nothing is re
 it reads are still filled in, and a bucket it makes itself (a new realm or faction, `/fm wipe confirm`: no
 `keyVersion` yet) gets its marks as any new bucket does, so the newer build does not repair it again. Every one-time
 repair marks a bucket it has done with its number (`keyVersion`, `mailRepair`, `buysRepair`, `craftsRepair`,
-`poolRepair`, `variantsRepair`, `itemSearchRepair`, `farm.skinRepair`) and leaves a bucket at that number or above
+`poolRepair`, `variantsRepair`, `itemSearchRepair`, `batchesFill`, `farm.skinRepair`) and leaves a bucket at that number or above
 alone; until 1.118 only exactly its own number, so an older build repaired data a newer one had repaired (the repairs
 are not safe twice: on the maintainer's file the invoice log lost 10 lines and the item searches' rows were
 multiplied again) and wrote its lower number. A mark that is not a number counts as not done.
@@ -4411,6 +4425,13 @@ Picks skip).
   grows at its end: the auction ID a moment after
   the post, then both deposit fields together once the post is settled; without an auction ID its field is empty.
   Every reader takes the fields by their place from the start (`tools/fm_analyze.py` too)
+* `batches[key]` (1.124, FRV-442) `"t,n,s,q;..."`: your last closed batches of the item, oldest first, at most 10 per
+  item (FM.Enc numbers; the item tooltip's "Your last 6 listings"). A batch is your 8h posts of the item on all
+  characters within 60 minutes of the first of them: t = the minute of its first post, n = the units listed, s = the
+  units sold, q = the share of such a listing Picks counted then in percent (FRV-441; empty for a batch of the
+  one-time fill or one recorded over a day after t). A post cancelled within 2 hours of its post is left out. An
+  item's line is dropped 60 days after its newest batch. The one-time fill from the logs marks the bucket
+  `batchesFill` = 1
 * `plans` (1.40, FRV-103) `t,char,key,kind,batch,invest,expected,conf,rank,x`: the picks of every plan (Picks, the
   order and the plan to be measured later against what sold, FRV-125), one line each: t = when it was planned, kind
   `craft` (Craft and sell) / `wait` (Craft and wait) / `stock` / `swait` (Stock, wait) / `learn` / `vendor` / `flip`,
@@ -4907,6 +4928,19 @@ tables; run it again after a client patch and bump the version:
 python3 tools/build_skillup.py                        # the newest Forever build
 python3 tools/build_skillup.py --build 1.60.1.71309   # one build
 python3 tools/build_skillup.py --csv SkillLineAbility.csv --item Item.csv --item-sparse ItemSparse.csv --build 1.60.1.71309
+```
+
+`tools/build_patterns.py` (1.130, FRV-458; Python 3.8+, standard library only) makes `trade/PatternData.lua`: the
+recipe each pattern of the seven professions teaches (`Item` class 9, `ItemXItemEffect` and `ItemEffect` with
+trigger 6, `SkillLineAbility`), what that recipe makes and needs (`SpellEffect`, `SpellReagents`) and the reputation
+the pattern asks for (`ItemSparse`), from the client's tables on wago.tools (product `wowf`; build 1.60.1.71346:
+1,832 patterns, 1,767 recipes, 168 reputations), so patterns are matched to recipes by item ID in every client
+language; run it again after a client patch and bump the version:
+
+```
+python3 tools/build_patterns.py                        # the newest Forever build
+python3 tools/build_patterns.py --build 1.60.1.71346   # one build
+python3 tools/build_patterns.py --dir <folder> --build 1.60.1.71346   # the seven tables' CSVs already downloaded
 ```
 
 `tools/build_itemsets.py` (1.100, FRV-289; Python 3.8+, standard library only) makes `trade/ItemSetData.lua`: how
