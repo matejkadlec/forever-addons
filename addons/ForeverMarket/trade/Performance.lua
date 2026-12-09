@@ -560,10 +560,10 @@ end
 
 -- One character's view (FRV-467): the units of its own use it mailed to another of your characters keep the rule of
 -- every purchase (that character used them, not this one). R.mailed (scan/Characters.lua, 1.130 on) gives the mails;
--- they go to the character's purchases of the item before them (the mail's minute included), oldest first, each only
--- with the units it could still hold then (not those still held now, nor own use gone before the mail), and a
--- purchase's mailed units are the ones it did not trade first. Returns { [purchase] = units that stay }; char = nil:
--- none
+-- they go to the character's purchases of the item before them (the mail's minute included), oldest first: first
+-- to the units not known to be gone before the mail (own use whose spread ended before it, an estimate), then what
+-- is left to any units not mailed yet, so no mailed unit is lost. A purchase's mailed units are the ones it did not
+-- trade first. Returns { [purchase] = units that stay }; char = nil: none
 local function MailedOut(r, char, intake, own)
     local keep = {}
     local lines = char and type(r.mailed) == "table" and r.mailed[char]
@@ -585,14 +585,15 @@ local function MailedOut(r, char, intake, own)
         if inv.won then Add(inv, intake.nameKeys[inv.name], inv.t, inv.qty) end
     end
     for _, list in pairs(byKey) do table_sort(list, function(a, b) return a.t < b.t end) end
-    -- the units of a purchase a mail of time t can hold: not those still held now, nor own use gone before t (the
-    -- units mailed before are gone too: the larger of the two)
+    -- the units of a purchase a mail of time t takes first: not own use whose spread ended before t (the units
+    -- mailed before are gone too: the larger of the two). What your characters hold now is no bound: the units the
+    -- other character still holds are the mailed ones
     local function Room(b, t)
         local before = 0
         for _, g in ipairs(b.e.gone) do
             if g.to < t then before = before + g.units end
         end
-        return math_max(0, b.qty - b.e.held - math_max(b.sent, before))
+        return math_max(0, b.qty - math_max(b.sent, before))
     end
     for _, line in ipairs(lines) do
         local stamp, items
@@ -606,6 +607,12 @@ local function MailedOut(r, char, intake, own)
             for _, b in ipairs(list or {}) do
                 if n <= 0 or b.t > t then break end
                 local take = math_min(Room(b, t), n)
+                b.sent, n = b.sent + take, n - take
+            end
+            -- the spread is an estimate: what is left goes to any units of those purchases not mailed yet
+            for _, b in ipairs(list or {}) do
+                if n <= 0 or b.t > t then break end
+                local take = math_min(math_max(0, b.qty - b.sent), n)
                 b.sent, n = b.sent + take, n - take
             end
         end

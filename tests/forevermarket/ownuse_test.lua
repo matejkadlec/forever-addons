@@ -13,7 +13,8 @@
 --   * checked, own use is out of the AH's money, Bought and the "Paid over the usual price" loss, and out of what you
 --     hold; unchecked, every purchase counts as before
 --   * All characters: listed by any of them; one character alone: a unit it mailed to another of yours (R.mailed)
---     keeps the rule of every purchase in its own view, charged to the units it could still hold when it was sent
+--     keeps the rule of every purchase in its own view, charged to the units not known to be gone when it was sent,
+--     never lost (the other character may still hold them)
 -- The readings here are readings of what you hold at cost ("hbmc4"); the bags hold a hearthstone, so they never read
 -- empty.
 
@@ -332,4 +333,60 @@ H.test("ownuse: one character's view: a mail goes to the units it could hold, no
     local alone = FM.PerfSeries("day", env.clock, "char", true)
     H.same({ Bought(alone) }, { 10, 1000 }, "Ada alone: the 10 she mailed stay in Bought, the 20 she drank are out")
     H.eq(Round(alone.change), -1000, "Ada alone: only the mailed potions move the line")
+end)
+
+-- Ada's day for the mails below: a reading before, then readAt(t, bags) at each step
+local function MailDay()
+    local FM, env, state, r = Session()
+    local day = FM.PerfStart("day", NOW)
+    local function ReadAt(t, bags)
+        env.clock = t
+        state.bags = bags
+        FM.WorthOthersChanged()
+        FM.RecordWorth(true)
+    end
+    ReadAt(day - HOUR, { ["6948"] = 1 })
+    return FM, env, r, day, ReadAt
+end
+
+local function Mail(FM, r, t, key, units, to)
+    local line = FM.Stamp(t) .. "|" .. B(tonumber(key)) .. ":" .. B(units)
+    r.mailed = r.mailed or {}
+    r.mailed.Ada = r.mailed.Ada or {}
+    table.insert(r.mailed.Ada, line)
+    if to then
+        -- on its way to the other character, who has not read its mailbox yet
+        r.sent[to] = r.sent[to] or {}
+        table.insert(r.sent[to], line)
+        r.charInfo[to] = { seen = t - HOUR }
+    end
+end
+
+H.test("ownuse: one character's view: units mailed to another of yours that it still holds stay in the sender's view", function()
+    local FM, env, r, day, ReadAt = MailDay()
+    Buy(r, day + HOUR, POTION, 20, 2000)
+    ReadAt(day + 2 * HOUR, { ["6948"] = 1, [POTION] = 20 })
+    Mail(FM, r, day + 3 * HOUR, POTION, 20, "Bee")
+    ReadAt(day + 4 * HOUR, { ["6948"] = 1 })
+    env.clock = day + 5 * HOUR
+    FM.WorthOthersChanged()
+    H.eq(Own(FM, r, { [POTION] = 20 }, env.clock)[POTION], 20, "all your characters: Bee keeps them past the hour, own use")
+    local alone = FM.PerfSeries("day", env.clock, "char", true)
+    H.same({ Bought(alone) }, { 20, 2000 }, "Ada alone: the 20 she mailed stay in Bought")
+    H.eq(Round(alone.change), -2000, "Ada alone: they left her at their cost, as before")
+end)
+
+H.test("ownuse: one character's view: a mail after a restock keeps all its units", function()
+    local FM, env, r, day, ReadAt = MailDay()
+    -- 20 potions, 10 more while she still holds them, then 20 mailed to Bee and her 10 drunk
+    Buy(r, day + HOUR, POTION, 20, 2000)
+    ReadAt(day + 2 * HOUR, { ["6948"] = 1, [POTION] = 20 })
+    Buy(r, day + 3 * HOUR, POTION, 10, 1500)
+    ReadAt(day + 4 * HOUR, { ["6948"] = 1, [POTION] = 30 })
+    Mail(FM, r, day + 5 * HOUR, POTION, 20)
+    ReadAt(day + 6 * HOUR, { ["6948"] = 1 })
+    env.clock = day + 7 * HOUR
+    FM.WorthOthersChanged()
+    local alone = FM.PerfSeries("day", env.clock, "char", true)
+    H.eq((Bought(alone)), 20, "Ada alone: the 20 she mailed stay in Bought, her 10 drunk are out")
 end)
