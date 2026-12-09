@@ -258,6 +258,24 @@ H.test("ownuse: a flip listed before potions bought and drunk: the reading leave
     H.eq(Own(FM2, r2, {})[LEATHER], 10, "sold: the 10 crafted are still own use")
 end)
 
+H.test("ownuse: the first reading, with a flip on the AH: the units it did not find are the drunk ones, gone at the reading", function()
+    local FM, _, _, r = Session()
+    -- 10 potions at 1s drunk, then 20 at 2s bought and listed; the first reading of all characters finds the 20 on the AH
+    Buy(r, NOW - 6 * HOUR, POTION, 10, 1000)
+    Buy(r, NOW - 5 * HOUR, POTION, 20, 4000)
+    Post(FM, r, NOW - 5 * HOUR + 600, POTION, 20)
+    r.heldRule = FM.HELD_RULE
+    r.heldBase = { ["*"] = FM.Stamp(NOW - 4 * HOUR) .. "|" .. POTION .. "=" .. B(20) .. ";6948=1" }
+    local units, kept, own = Own(FM, r, { [POTION] = 20 })
+    local e = own.list[1]
+    H.eq(units[POTION], 10, "the 10 drunk are own use")
+    H.eq(kept[POTION], 0, "none of them held: the listed ones are those the reading found")
+    H.eq(e and e.unit, 100, "the ones bought first, at 1s")
+    H.eq(e and #e.gone, 1, "one fate")
+    H.eq(e and e.gone[1] and e.gone[1].exact, true, "gone by the first reading, a known time")
+    H.eq(e and e.gone[1] and Round(e.gone[1].units), 10, "all 10")
+end)
+
 H.test("ownuse: an auction that came back unsold and is posted again does not list a newer purchase", function()
     -- 20 potions listed, back unsold, 10 more bought and drunk, the 20 posted again
     local function Case(back)
