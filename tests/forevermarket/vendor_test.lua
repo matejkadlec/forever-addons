@@ -227,6 +227,19 @@ H.test("vendor: quick purchases of one item, some delivered before the next is a
     m.Deliver()
     Settle(env)
     H.eq(#r.vendor, 7, "the third when it arrives")
+    -- two asked for at once, only the first arrives (gold ran out): one line, also at the next look
+    env.BuyMerchantItem(1)
+    env.BuyMerchantItem(1)
+    table.remove(m.bought)
+    m.Deliver()
+    Settle(env)
+    Settle(env)
+    env.FireEvent("MERCHANT_UPDATE")
+    env.FlushTimers()
+    H.eq(#r.vendor, 8, "the one that arrived, once")
+    env.clock = NOW + 10
+    Settle(env)
+    H.eq(#r.vendor, 8, "the other one is forgotten")
 end)
 
 H.test("vendor: the log keeps a year and 10000 lines, and its lines parse", function()

@@ -244,6 +244,9 @@ function FM.VendorReadPurchases()
         elseif now - p.at > PURCHASE_WAIT then
             table_remove(purchases, i)
         else
+            -- it waits: the next look counts from here, so units a purchase before it took are never its own (review
+            -- round 2 of PR 190)
+            p.before = floor
             i = i + 1
         end
     end

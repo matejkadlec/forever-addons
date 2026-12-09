@@ -241,18 +241,42 @@ end
 
 ---------------------------------------------------------------- live and saved
 
-local live -- { r, parts, at, version, result }: the last answer
+local live -- { r, parts, print, at, version, result }: the last answer
+
+-- What a reading holds: per part its value at cost, each item's units and value, each running auction's units and price.
+-- Two readings with the same print hold the same for sale (review round 2 of PR 190: a purchase, a craft or a vendor
+-- trade changes what you hold without a new FM.dataVersion)
+local function Print(parts)
+    local out = {}
+    for _, name in ipairs({ "own", "all" }) do
+        local part = parts[name] or {}
+        out[#out + 1] = tostring(part.total or 0)
+        for _, e in ipairs(part.items or {}) do
+            out[#out + 1] = tostring(e.key) .. ":" .. tostring(e.units or 0) .. ":" .. tostring(e.value or 0)
+        end
+        out[#out + 1] = "|"
+        for _, e in ipairs(part.running or {}) do
+            out[#out + 1] = tostring(e.key) .. ":" .. tostring(e.qty or 0) .. ":" .. tostring(e.unit or 0)
+        end
+        out[#out + 1] = "|"
+    end
+    return table_concat(out, ";")
+end
+
+local function Remember(r, parts, now, result)
+    live = { r = r, parts = parts, print = Print(parts), at = now, version = FM.dataVersion, result = result }
+end
 
 -- The answer of right now: of the reading parts (FM.WorthNow's, a series' liveParts), else of a new reading; nil while
--- what you hold can't be read
+-- what you hold can't be read. A reading that holds the same as the last one, of the same data within KEEP seconds,
+-- gets its answer again (the Profit tab redraws with a fresh reading each time: review round 1 of PR 190)
 local function Live(parts)
     local r = FM.R()
     local now = FM.Now()
     local c = live
-    -- the same reading, or one of the same data within KEEP seconds (the Profit tab redraws with a fresh reading each
-    -- time: review round 1 of PR 190)
     if c and c.r == r and ((parts and c.parts == parts)
-        or (c.version == FM.dataVersion and now >= c.at and now - c.at < KEEP)) then
+        or (c.version == FM.dataVersion and now >= c.at and now - c.at < KEEP
+            and (not parts or (parts.own and parts.all and c.print == Print(parts))))) then
         return c.result
     end
     if not parts then
@@ -263,7 +287,7 @@ local function Live(parts)
     end
     if not (parts and parts.own and parts.all) then return nil end
     local result = Compute(r, parts, now)
-    live = { r = r, parts = parts, at = now, version = FM.dataVersion, result = result }
+    Remember(r, parts, now, result)
     return result
 end
 
@@ -318,7 +342,7 @@ end
 function FM.ExpectedRecord(r, char, now, parts)
     if not (type(r) == "table" and char and parts and parts.own and parts.all) then return end
     local result = Compute(r, parts, now)
-    live = { r = r, parts = parts, at = now, version = FM.dataVersion, result = result }
+    Remember(r, parts, now, result)
     if type(r.expected) ~= "table" then r.expected = {} end
     if type(r.expected[char]) ~= "table" then r.expected[char] = {} end
     local list = r.expected[char]

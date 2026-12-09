@@ -156,7 +156,7 @@ local function Item(scope, key)
 end
 
 H.test("expected: running and waiting units of an item you posted; no cost, a material and an old post have no part", function()
-    local FM, env, _, r, n = Shop()
+    local FM, env, state, r, n = Shop()
     local parts = select(6, FM.WorthNow(true))
     local b = FM.ExpectedBreakdown(parts, env.clock)
     local gloves = Item(b.own, GLOVES)
@@ -174,6 +174,13 @@ H.test("expected: running and waiting units of an item you posted; no cost, a ma
     local gain, items = FM.ExpectedNow("char", false)
     Near(gain, gloves.gain, "FM.ExpectedNow")
     H.same({ #items, items[1].key, items[1].units }, { 1, GLOVES, 4 }, "its item")
+    -- a fresh reading of the same holdings gets the same answer; one that holds less, a moment later, its own
+    H.eq(FM.ExpectedNow("char", false, select(6, FM.WorthNow(true))), gain, "the same holdings")
+    state.bags[GLOVES] = 1
+    local fewer = select(6, FM.WorthNow(true))
+    Near(FM.ExpectedNow("char", false, fewer), FM.ExpectedBreakdown(fewer, env.clock).own.gain, "one glove less: computed again")
+    H.eq(FM.ExpectedNow("char", false, fewer) < gain, true, "less for sale")
+    state.bags[GLOVES] = 2
     -- the waiting price follows the newest post: an older one at 1.2g changes nothing
     Post(FM, r, env.clock - 2 * DAY, GLOVES, 1, 12000, 3, "i")
     r.events[#r.events + 1] = table.concat({ FM.Stamp(env.clock - DAY), "Ada", "mexpired", NAMES[GLOVES] }, ",")
