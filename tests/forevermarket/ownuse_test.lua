@@ -8,6 +8,8 @@
 --   * everything else is held at cost while held, and own use once it leaves without ever having been listed
 --   * a crafting station (a Camping recipe's product) and its materials are a cost of your crafting, never own use
 --   * a unit listed after the window is traded again: its sale counts against its purchase cost
+--   * a post lists the units bought or made in its own minute; units that came back unsold (expired, cancelled) are
+--     listed no longer, so posting them again does not list a newer purchase
 --   * checked, own use is out of the AH's money, Bought and the "Paid over the usual price" loss, and out of what you
 --     hold; unchecked, every purchase counts as before
 --   * All characters: listed by any of them; one character alone: a unit it mailed to another of yours (R.mailed)
@@ -207,6 +209,27 @@ H.test("ownuse: units bought and posted in the same minute are the ones listed",
     Craft(r2, craftMinute + 10, BRACERS, 2, LEATHER, 10)
     Post(FM2, r2, craftMinute + 40, BRACERS, 2)
     H.same(Own(FM2, r2, {}), {}, "the bracers were listed: their leather is traded")
+end)
+
+H.test("ownuse: an auction that came back unsold and is posted again does not list a newer purchase", function()
+    -- 20 potions listed, back unsold, 10 more bought and drunk, the 20 posted again
+    local function Case(back)
+        local FM, _, _, r = Session()
+        Buy(r, NOW - 6 * HOUR, POTION, 20, 2000)
+        Post(FM, r, NOW - 6 * HOUR + 600, POTION, 20)
+        back(FM, r, NOW - 4 * HOUR)
+        Buy(r, NOW - 3 * HOUR, POTION, 10, 1000)
+        Post(FM, r, NOW - 2 * HOUR, POTION, 20)
+        return Own(FM, r, { [POTION] = 20 })[POTION]
+    end
+    H.eq(Case(function(FM, r, t)
+        r.events[#r.events + 1] = table.concat({ FM.Stamp(t), "Ada", "mexpired", NAMES[POTION] .. " (20)" }, ",")
+    end), 10, "expired: the 10 drunk are own use")
+    H.eq(Case(function(FM, r, t)
+        r.events[#r.events + 1] = table.concat({ FM.Stamp(t), "Ada", "ocancel", POTION, B(20), B(100), "aid1",
+            FM.Stamp(t - 600) }, ",")
+    end), 10, "cancelled: the 10 drunk are own use")
+    H.eq(Case(function() end), nil, "with no return logged the second post lists the newer ones, as before")
 end)
 
 H.test("ownuse: a crafting station and its materials are a cost of crafting, never own use", function()

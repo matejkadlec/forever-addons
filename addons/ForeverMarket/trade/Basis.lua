@@ -232,7 +232,8 @@ local function LoggedRecipes(r, char)
 end
 
 -- track (FM.UnitFates, FRV-467): the lots carry the purchases their units come from and how many were listed; the
--- posts list units; units that leave without a sale (the first reading did not find them, a craft that made nothing)
+-- posts list units, and an auction that comes back unsold (an expired mail, a cancel) lists them no longer, so their
+-- next post lists them again and not a newer purchase of the item; units that leave without a sale (the first reading did not find them, a craft that made nothing)
 -- go to their purchase's fates = { { units, from, to, key }, ... } (units not listed; from = when their lot came,
 -- to = when they were gone at the latest); track.arrivals[key] = the times lots of the item came, oldest first
 local function Replay(r, char, intake, track)
@@ -273,8 +274,8 @@ local function Replay(r, char, intake, track)
     local saleTake = track and { listedFirst = true, each = function(_, p, _, free) p.traded = (p.traded or 0) + free end }
     local madeTake = track and { each = saleTake.each }
 
-    -- everything in time order; within one moment purchases, then crafts, then posts (the fates only), then sales,
-    -- each in its log's order
+    -- everything in time order; within one moment purchases, then crafts, then posts and returns (the fates only),
+    -- then sales, each in its log's order
     local events = {}
     local function Push(t, rank, kind, data)
         events[#events + 1] = { t = t, rank = rank, n = #events, kind = kind, data = data }
@@ -304,6 +305,23 @@ local function Replay(r, char, intake, track)
         for _, byKey in pairs(intake.posts) do
             for key, list in pairs(byKey) do
                 for _, post in ipairs(list) do Push(post.t + 59, 2.5, "post", { key = key, qty = post.qty }) end
+            end
+        end
+        -- auctions that came back unsold: an expired mail ("Light Leather (20)") and a cancel (ocancel, its key and
+        -- units; a cancelled auction's mail is rarely logged)
+        for _, line in ipairs(type(r.events) == "table" and r.events or {}) do
+            local f = FM.Split(line, ",")
+            local t = f[3] and (f[3] == "mexpired" or f[3] == "ocancel") and (char == nil or f[2] == char)
+                and FM.Unstamp(f[1])
+            if t and t >= intake.cover and f[4] then
+                local key, qty
+                if f[3] == "ocancel" then
+                    key, qty = f[4], FM.Dec(f[5] or "")
+                else
+                    local name, count = f[4]:match("^(.-) %((%d+)%)$")
+                    key, qty = nameKeys[name or f[4]], tonumber(count) or 1
+                end
+                if key and qty and qty > 0 then Push(t + 59, 2.6, "back", { key = key, qty = qty }) end
             end
         end
     end
@@ -367,6 +385,14 @@ local function Replay(r, char, intake, track)
             else
                 Change(costs, e.t, -moved) -- nothing came out: the materials are gone
                 for p, u in pairs(into or {}) do Gone({ t = e.t, key = d.key }, p, u, u, e.t) end
+            end
+        elseif e.kind == "back" then
+            -- units that came back unsold are listed no longer (their purchases stay traded): the oldest listed ones
+            local left = d.qty
+            for _, lot in ipairs(lots[d.key] or {}) do
+                if left <= TINY then break end
+                local u = math_min(lot.listed, left)
+                if u > TINY then lot.listed, left = lot.listed - u, left - u end
             end
         elseif e.kind == "post" then
             -- the oldest units not listed yet are listed now: their purchases are traded
