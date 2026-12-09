@@ -137,6 +137,9 @@ end
 -- parts, the price now, the ladder's cheap levels and the wall, what stays under the list price, the buyers and the
 -- batch, the units listed), the backtest's line of its strategy and kind, the market (Sell and Market as every row
 -- tooltip has them, ui/RowTips.lua, FRV-68; the buyers are in Why)
+-- The Backtest header (FRV-428): its numbers and a Dip's chances were measured on the author's realm, an estimate on
+-- another (FLIP.BACKTEST: tools/fm_analyze.py flips on 20.8 days to 2026-12-05)
+local BACKTEST_HEAD = "Backtest" .. GREY .. "  measured on the author's realm, Nov to Dec 2026|r"
 local function FlipTooltip(row)
     if row.kind == "vendor" then return VendorTooltip(row) end -- a Vendor flip (FRV-327)
     local dip = row.kind == "dip"
@@ -146,7 +149,8 @@ local function FlipTooltip(row)
     Line("Buy", string_format("%s up to %s", Count(row.units), Money(row.top)))
     Line("Gold needed", Money(row.cost))
     if dip then
-        Line("Back at it", string_format("%d%% within 8h, %d%% within a day, %d%% within 2 days", pct(row.p8), pct(row.p24), pct(row.p48)))
+        Line("Back at it", string_format("about %d%% within 8h, %d%% within a day, %d%% within 2 days", pct(row.p8), pct(row.p24),
+            pct(row.p48)) .. GREY .. "  measured on the author's realm|r")
     elseif row.batch and row.units > row.batch then
         -- a buy over one listing (a Buy-out, FRV-279): the share of one listing, the rest at half the list price
         Line("Sells", string_format("about %d%% of one listing (%s) in 8h; the rest counts at half the list price",
@@ -199,11 +203,11 @@ local function FlipTooltip(row)
     if row.thin then
         -- a thin market's own line (FRV-336), by the strict count alone (FRV-313's until 1.96, FRV-340, FRV-355)
         local t = FM.FLIP.BACKTEST.thin.item
-        Header("Backtest")
+        Header(BACKTEST_HEAD)
         Line("Buy-out, thin market", string_format("%d buy-outs, %+d%% by the strict count, %s", t[1], t[2],
             t[3] >= 100 and "every one with a gain" or string_format("%d%% with a gain", t[3])))
     elseif bt then
-        Header("Backtest")
+        Header(BACKTEST_HEAD)
         Line(string_format("%s, %s", row.shallow and "Dip over 75% of usual" or row.strategy,
             kind == "commodity" and "commodities" or "items"), string_format(
             "%d%% of the rows gained, %+d%% on the gold; strict count %d%%, %+d%%", bt[1], bt[2], bt[3], bt[4]))

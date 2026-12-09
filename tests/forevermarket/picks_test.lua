@@ -1644,8 +1644,8 @@ H.test("wait: nothing held, the materials 20% over their usual cost: no pick, wa
     local out = { crafts = { craft } }
     local picks = Compute(FM, env, out, view)
     H.eq(picks["821"], nil, "no pick")
-    H.eq(out.pickWhy["821"], "wait, craft later: the price is 24% under usual and comes back in about 10h (84% within 2 "
-        .. "days); the materials cost more than 15% over their usual cost now", "the reason")
+    H.eq(out.pickWhy["821"], "wait, craft later: the price is 24% under usual and comes back in about 10h (about 84% within 2 "
+        .. "days, measured on the author's realm); the materials cost more than 15% over their usual cost now", "the reason")
 end)
 
 H.test("wait: the materials 10% over their usual cost: Craft and wait (FRV-346)", function()

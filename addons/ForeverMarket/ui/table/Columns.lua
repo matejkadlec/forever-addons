@@ -171,7 +171,7 @@ local FLIP_COLUMNS = {
         return NameCell(r) .. (stale and at and (GREY .. "  prices from " .. date("%H:%M", at) .. "|r") or "")
     end, sort = function(r) return Name(r.key) end },
     { title = "Strategy", tip = "Strategy: Underpriced = " .. FM.GuideWord("underpriced").text .. "; Buy-out = " .. FM.GuideWord("buyout").text
-        .. "; Dip = " .. FM.GuideWord("dip").text .. ". The three strategies that held up in backtests on saved prices. Vendor flip = "
+        .. "; Dip = " .. FM.GuideWord("dip").text .. ". The three strategies that held up in backtests on saved prices of the author's realm. Vendor flip = "
         .. FM.GuideWord("vendorFlip").text .. ".", -- the strategies are words of the help page (core/Guide.lua)
         width = 86, align = "LEFT", text = function(r) return r.strategy or "?" end, sort = function(r) return r.strategy or "" end },
     { title = "Buy", tip = "Buy: the units to buy and the price to buy up to (every listing of others up to it); a Vendor flip, the units to buy from the vendor at its price (never more than a limited stock).", width = 150,
@@ -182,7 +182,7 @@ local FLIP_COLUMNS = {
         width = 144, text = function(r)
             return Money(r.sell) .. GREY .. (r.kind == "dip" and string_format("  wait ~%dh", r.hours or 0) or "  now, 8h") .. "|r"
         end, sort = function(r) return r.sell end },
-    { title = "Sells", tip = "Sells: the chance it sells in that time: an Underpriced flip's listing sells about 55% of an item's units in 8h (80% of a commodity's), a Buy-out's or a Vendor flip's 75% of an item's (40% of a commodity's, a Buy-out in a thin market 60%), a Buy-out over one listing that share of one listing; a Dip, how often the price was back within a day in the backtest.",
+    { title = "Sells", tip = "Sells: the chance it sells in that time: an Underpriced flip's listing sells about 55% of an item's units in 8h (80% of a commodity's), a Buy-out's or a Vendor flip's 75% of an item's (40% of a commodity's, a Buy-out in a thin market 60%), a Buy-out over one listing that share of one listing; a Dip, how often the price was back within a day in the backtest on the author's realm (an estimate for yours).",
         width = 110, text = function(r)
             if r.kind == "dip" then return string_format("%d%% back in a day", math_floor((r.p24 or 0) * 100 + 0.5)) end
             -- a buy over one listing (FRV-279): the rest counts at half the list price

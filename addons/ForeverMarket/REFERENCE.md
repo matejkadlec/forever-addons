@@ -1741,11 +1741,13 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     FRV-346: until 1.96 only 10% or more under it) and the upside outweighs the downside three times; then it lists
     later at 95% of the usual price: "make 12 > wait until the price is 17s 52c (estimated 10h, 84% within 2 days;
     waits until 06:52 tomorrow at the latest) > list at 17s 52c for 8h". With dearer materials it is no pick ("wait,
-    craft later: the price is 24% under usual and comes back in about 10h (84% within 2 days); the materials cost
-    more than 15% over their usual cost now"); units of it you hold wait as **Stock,
+    craft later: the price is 24% under usual and comes back in about 10h (about 84% within 2 days, measured on the
+    author's realm); the materials cost more than 15% over their usual cost now"); units of it you hold wait as **Stock,
     wait** ("wait until ... > list your 20 at 17s 52c for 8h"), also those of a vendor resell or a flip, which never
     wait themselves. The gold is tied up longer: the score counts 8 / (8 + the hours). The tooltip's **Why wait**
-    shows the price now against the usual one, the units at the low price, the chance, the materials now against
+    shows the price now against the usual one, the units at the low price, the chance ("estimated 10h, about 84%
+    within 2 days" with a grey "measured on the author's realm": the wait table and `FLIP.WAIT` were measured on the
+    maintainer's realm, an estimate on any other; 1.131, FRV-428), the materials now against
     their usual cost, what listing now would earn and until when it waits: a day after the scan that last saw 95% of
     usual; then the pick is judged again at that moment's price, as Craft and sell or a held stock, and stays no pick
     while that price is under what its units cost. A recipe still to learn never waits. `tools/fm_analyze.py waits`
@@ -2555,10 +2557,13 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     the profit per 8 hours of the gold tied up, a Dip's wait counted: expected x 8 / (8 + hours)), **Worst**, **Gold**.
     On AH and the buyers are in the row tooltip: what to do (Buy, Gold needed, List at with what waits above it, "next:
     16 at 9g 29s" or "79s 99c  next: 1 at 80s, 18 more up to 1g 05s", `FM.FlipNextText`; a Dip's chance within 8h / a
-    day / 2 days; nothing of others left above a Buy-out: "nothing of others stays"), Expected and Worst case, then why
+    day / 2 days, "about 70% within 8h, ..." with a grey "measured on the author's realm" (1.131, FRV-428); nothing of
+    others left above a Buy-out: "nothing of others stays"), Expected and Worst case, then why
     (the usual price and its two parts, the price now and how far under, the wall, **Under your price**: a Buy-out "none
     of others: all 4 are bought", a Dip "25 of others (about 6h of buyers)", the buyers and one listing, the units listed
-    against 2 days of buyers), the backtest's line of its strategy and kind (rows with a gain, gold, strict count;
+    against 2 days of buyers), the backtest's line of its strategy and kind under the header "Backtest" with a grey
+    "measured on the author's realm, Nov to Dec 2026" (1.131, FRV-428: on another realm an estimate, not a measurement
+    of its market; the player README says the same) (rows with a gain, gold, strict count;
     every line from one run of `fm_analyze.py flips` since 1.101, FRV-355: 20.8 days to 05.12., 57 full ladders, the
     strict count on the hours the records cover; 1.97 to 1.100 FRV-340's by the clock, until 1.96 FRV-274's 15 days):
     Underpriced items 88%, +18%, 83%, +15%, commodities 96%, +31%, 95%, +32%; Buy-out items 95%, +48%, 89%, +48%,

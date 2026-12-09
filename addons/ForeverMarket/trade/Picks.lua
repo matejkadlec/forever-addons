@@ -1568,11 +1568,11 @@ local function WaitStep(w)
         WhenText(w.freshUntil))
 end
 
--- Why a craft in a dip is no pick: "wait, craft later: the price is 24% under usual and comes back in about 10h (84%
--- within 2 days); the materials cost more than 15% over their usual cost now"
+-- Why a craft in a dip is no pick: "wait, craft later: the price is 24% under usual and comes back in about 10h (about
+-- 84% within 2 days, measured on the author's realm); the materials cost more than 15% over their usual cost now"
 local function WaitLater(w, cheap)
-    return string_format("wait, craft later: the price is %d%% under usual and comes back in about %dh (%d%% within 2 "
-        .. "days); %s", Pct(1 - w.p / w.U), w.hours, Pct(w.P48),
+    return string_format("wait, craft later: the price is %d%% under usual and comes back in about %dh (about %d%% "
+        .. "within 2 days, measured on the author's realm); %s", Pct(1 - w.p / w.U), w.hours, Pct(w.P48),
         cheap and string_format("crafting now would not pay at %s", M(w.T))
             or string_format("the materials cost more than %d%% over their usual cost now", Pct(CHEAP_MATERIALS - 1)))
 end
@@ -1586,7 +1586,9 @@ local function WaitLines(list, row, w, costNow, costUsual, sellNow)
         or "  median daily low, last week|r") }
     list[#list + 1] = { "l", "At the low price", string_format("%s of %s listed%s", Count(NearMin(row.key)),
         Count(OthersListed(row.key)), w.flood and ", more listed than usual" or "") }
-    list[#list + 1] = { "l", "Back at " .. M(w.T), WaitChance(w) }
+    -- the chance is FM.FLIP.WAIT's or WAIT_TABLE's, measured on the author's realm: an estimate on another (FRV-428)
+    list[#list + 1] = { "l", "Back at " .. M(w.T), string_format("estimated %dh, about %d%% within 2 days", w.hours,
+        Pct(w.P48)) .. GREY .. "  measured on the author's realm|r" }
     if costNow and costUsual and costUsual > 0 then
         list[#list + 1] = { "l", "Materials", string_format("%s now, %s usually (%d%%)", M(costNow), M(costUsual),
             Pct(costNow / costUsual)) }
@@ -1595,8 +1597,8 @@ local function WaitLines(list, row, w, costNow, costUsual, sellNow)
     -- the units of a Dip (FRV-135): the flip rule's wait
     if w.dip then
         list[#list + 1] = { "n", string_format("A Dip (the Flip tab's rule): the price was back at 95%% of usual within "
-            .. "2 days in %d%% of the backtest's dips. Each plan judges it again; once the market is out of the dip the "
-            .. "units are yours to list.", Pct(w.P48)), GREY }
+            .. "2 days in about %d%% of the backtest's dips on the author's realm (an estimate for yours). Each plan "
+            .. "judges it again; once the market is out of the dip the units are yours to list.", Pct(w.P48)), GREY }
         return
     end
     list[#list + 1] = { "n", string_format("Waits until %s at the latest: the price was last back at 95%% of usual a day "
