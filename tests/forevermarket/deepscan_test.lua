@@ -14,6 +14,9 @@
 --     minutes from that request, no retry
 --   * another AddOn's full scan (its ReplicateItems call, or a list nobody here asked for) starts the 15 minutes and is
 --     saved like ours ("rep") when it could be read completely; inside the 15 minutes no new list can come
+--   * an update with the count of the list the client holds is that list's, also after the 15 minutes: no list nobody
+--     asked for and no late answer, logged once as such; a waiting request passes it over while that list's updates
+--     keep coming (FRV-484)
 --   * every attempt goes into r.scanLog (the last 50), /fm scanlog prints the last ones
 --   * the first automatic scan without a saved snapshot says in chat that it runs by itself, its repeat and where to
 --     change it; a scan stopped by closing the AH names the server's wait and, before the first snapshot, that nothing
@@ -109,6 +112,11 @@ end
 local function LastAttempt(FM)
     local log = FM.R().scanLog
     return log and log[#log]
+end
+
+-- A /fm scanlog line without its colors
+local function Plain(line)
+    return (line:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
 end
 
 H.test("deep scan: it starts only with the AH open, and then once until the 15 minutes are over", function()
@@ -370,10 +378,198 @@ H.test("deep scan: a list nobody here asked for is saved when it arrives in step
     H.eq(FM.R().lastReplicateT, arrived, "the 15 minutes from its arrival")
 
     local logged = #FM.R().scanLog
-    Arrive(env, ah, 6)
+    Arrive(env, ah, 7) -- the list read already, its count still changing (a walk cut off while it changed)
     Settle(env)
     H.eq(#FM.saved, 1, "inside the 15 minutes an update belongs to the list read already")
     H.eq(#FM.R().scanLog, logged, "and makes no attempt")
+    -- after them an update with the count it had last is still that list's (FRV-484)
+    env.clock = arrived + 15 * 60
+    env.FireEvent("REPLICATE_ITEM_LIST_UPDATE")
+    env.FireEvent("REPLICATE_ITEM_LIST_UPDATE")
+    Settle(env)
+    H.eq(#FM.saved, 1, "not read again")
+    H.eq(LastAttempt(FM).how, "old", "logged as the list read already")
+    H.eq(LastAttempt(FM).n, 7, "with the count it had last")
+    H.eq(FM.R().lastReplicateT, arrived, "no new 15 minutes")
+end)
+
+-- FRV-484: the client keeps firing REPLICATE_ITEM_LIST_UPDATE for the list read already, also after the server's 15
+-- minutes (the maintainer's scan log of 2026-12-10: a "list nobody here asked for" right as they ended, with exactly
+-- the auctions of the list read 15 minutes before, blocked the next deep scan for 15 minutes and saved nothing)
+H.test("deep scan: an update of the list read already, after the 15 minutes, is no new full scan (FRV-484)", function()
+    local FM, env, ah = Load()
+    FM.GetSettings().autoDeepScan = false
+    FM.ahOpen = true
+    local requested = env.clock
+    FM.StartDeepScan(true)
+    Arrive(env, ah, 5)
+    Settle(env)
+    H.eq(#FM.saved, 1, "our deep scan is saved")
+    local logged = #FM.R().scanLog
+    -- its updates keep coming every few seconds, up to the end of the 15 minutes and after it
+    while env.clock < requested + 15 * 60 + 30 do
+        env.clock = env.clock + 5
+        env.FireEvent("REPLICATE_ITEM_LIST_UPDATE")
+        env.Tick()
+    end
+    env.FlushTimers()
+    H.eq(#FM.saved, 1, "nothing read or saved again")
+    H.eq(FM.deep.state, "idle", "nothing waits for a list")
+    H.eq(FM.R().lastReplicateT, requested, "the 15 minutes did not start again")
+    H.eq(FM.R().lastReplicateBy, "fm", "they stay our deep scan's")
+    H.eq(FM.DeepScanRefusal(), nil, "a deep scan may start")
+    H.eq(#FM.R().scanLog, logged + 1, "one line in the log, not one per update")
+    local a = LastAttempt(FM)
+    H.eq(a.how, "old", "an update of the list read already")
+    H.eq(a.out, "old", "taken for no new full scan")
+    H.eq(a.n, 5, "with its auctions")
+    H.eq(a.gap, 5, "and the seconds since its previous update")
+    H.eq(a.of ~= nil and a.of <= requested + 4, true, "the list it belongs to: " .. tostring(a.of))
+    local line = Plain(FM.DescribeScanAttempt(a))
+    H.eq(Has(line, "an update of the list read already: the same 5 auctions as the list of"), true, line)
+    H.eq(Has(line, "no new full scan: the 15 minutes did not start"), true, line)
+    H.eq(Has(line, "its previous update 5 s before"), true, line)
+    H.eq(Has(line, "nobody here asked"), false, line)
+
+    -- our next request: the old list's updates that keep coming are no answer, the new list is
+    local again = env.clock
+    FM.StartDeepScan(true)
+    H.eq(ah.asked, 2, "asked")
+    env.clock = env.clock + 1
+    env.FireEvent("REPLICATE_ITEM_LIST_UPDATE")
+    env.FireEvent("REPLICATE_ITEM_LIST_UPDATE")
+    env.Tick()
+    H.eq(FM.deep.state, "waiting", "it still waits for its list")
+    H.eq(FM.R().lastReplicateT, requested, "no answer yet: the 15 minutes did not start")
+    Arrive(env, ah, 7)
+    H.eq(FM.R().lastReplicateT, again, "the new list starts them at the request")
+    Settle(env)
+    H.eq(#FM.saved, 2, "and is saved")
+    H.eq(FM.saved[2].n, 7, "with every auction of it")
+    a = LastAttempt(FM)
+    H.eq(a.old, 2, "the updates passed over are logged")
+    H.eq(Has(Plain(FM.DescribeScanAttempt(a)), "2 updates of the list before passed over"), true,
+        Plain(FM.DescribeScanAttempt(a)))
+end)
+
+H.test("deep scan: after a /reload the scan log names the list the client holds (FRV-484)", function()
+    local FM, env, ah = Load()
+    FM.GetSettings().autoDeepScan = false
+    FM.ahOpen = true
+    -- the session before the /reload read a list of 5 auctions; its 15 minutes ended a minute ago
+    local read = env.clock - 16 * 60
+    FM.R().scanLog = { { t = read, how = "manual", out = "ok", n = 5 } }
+    FM.R().lastReplicateT, FM.R().lastReplicateBy = read, "fm"
+    ah.n = 5
+    for i = 1, 5 do ah.list[i] = { id = 1000 + i, count = 1, buyout = 100, name = "Item" } end
+    env.FireEvent("REPLICATE_ITEM_LIST_UPDATE")
+    env.FireEvent("REPLICATE_ITEM_LIST_UPDATE")
+    Settle(env)
+    H.eq(#FM.saved, 0, "not read as a new list")
+    H.eq(FM.R().lastReplicateT, read, "no new 15 minutes")
+    H.eq(LastAttempt(FM).how, "old", "logged as the list read already")
+    H.eq(LastAttempt(FM).of, read, "the list of the log's line")
+    H.eq(FM.DeepScanRefusal(), nil, "a deep scan may start")
+
+    -- a list with another count is still a new one
+    Arrive(env, ah, 6)
+    Settle(env)
+    H.eq(#FM.saved, 1, "saved")
+    H.eq(LastAttempt(FM).how, "list", "as a list nobody here asked for")
+end)
+
+H.test("deep scan: once the old list's updates stopped, a request's answer with its count is taken (FRV-484)", function()
+    local FM, env, ah = Load()
+    FM.GetSettings().autoDeepScan = false
+    FM.ahOpen = true
+    FM.StartDeepScan(true)
+    Arrive(env, ah, 5)
+    Settle(env)
+    -- a quiet AH: the next list has the same auctions, and the old list's updates ended long ago
+    env.clock = env.clock + 15 * 60
+    local again = env.clock
+    FM.StartDeepScan(true)
+    Arrive(env, ah, 5)
+    H.eq(FM.R().lastReplicateT, again, "taken for the answer")
+    Settle(env)
+    H.eq(#FM.saved, 2, "and saved")
+end)
+
+H.test("deep scan: after the 15 minutes another AddOn's new list or call is still read and saved (FRV-484, FRV-130)", function()
+    local FM, env, ah = Load()
+    FM.GetSettings().autoDeepScan = false
+    FM.ahOpen = true
+    FM.StartDeepScan(true)
+    Arrive(env, ah, 5)
+    Settle(env)
+    env.clock = env.clock + 15 * 60
+    env.FireEvent("REPLICATE_ITEM_LIST_UPDATE") -- the old list's, right after the 15 minutes
+    H.eq(LastAttempt(FM).how, "old", "taken for the list read already")
+
+    -- a list with another count that nobody here asked for: a new full scan
+    env.clock = env.clock + 1
+    local arrived = env.clock
+    Arrive(env, ah, 6)
+    Settle(env)
+    H.eq(#FM.saved, 2, "saved")
+    H.eq(FM.saved[2].source, "rep", "as another AddOn's")
+    local a = LastAttempt(FM)
+    H.eq(a.how, "list", "logged as a list nobody here asked for")
+    H.eq(a.was, 5, "with the list the client held before")
+    H.eq(a.gap, 1, "and that list's last update")
+    H.eq(Has(Plain(FM.DescribeScanAttempt(a)), "the list before had 5 auctions; its previous update 1 s before"), true,
+        Plain(FM.DescribeScanAttempt(a)))
+    H.eq(FM.R().lastReplicateT, arrived, "its 15 minutes")
+    H.eq(FM.R().lastReplicateBy, "rep", "another AddOn's")
+
+    -- another AddOn's call after them: the old list's updates are passed over until its list comes
+    env.clock = env.clock + 15 * 60
+    env.FireEvent("REPLICATE_ITEM_LIST_UPDATE")
+    local called = env.clock
+    ah.ReplicateItems()
+    H.eq(FM.deep.state, "waiting", "its list is awaited")
+    env.clock = env.clock + 2
+    env.FireEvent("REPLICATE_ITEM_LIST_UPDATE")
+    H.eq(FM.R().lastReplicateT, arrived, "an update of the old list is not its answer")
+    Arrive(env, ah, 8)
+    H.eq(FM.R().lastReplicateT, called, "its list starts the 15 minutes at its call")
+    Settle(env)
+    H.eq(#FM.saved, 3, "and is saved")
+    H.eq(LastAttempt(FM).how, "addon", "as another AddOn's call")
+    H.eq(LastAttempt(FM).old, 1, "with the update passed over")
+end)
+
+H.test("deep scan: an update of the list read already is no late answer; the late list still is (FRV-484, FRV-130)", function()
+    local FM, env, ah = Load()
+    FM.GetSettings().autoDeepScan = false
+    FM.ahOpen = true
+    FM.StartDeepScan(true)
+    Arrive(env, ah, 5)
+    Settle(env)
+    env.clock = env.clock + 15 * 60
+    local requested = env.clock
+    FM.StartDeepScan(true)
+    env.clock = env.clock + 61
+    env.Tick()
+    H.eq(LastAttempt(FM).out, "none", "no answer in time")
+    env.clock = env.clock + 10
+    env.FireEvent("REPLICATE_ITEM_LIST_UPDATE") -- the old list's
+    env.FireEvent("REPLICATE_ITEM_LIST_UPDATE")
+    for _ = 1, 2 do
+        env.clock = env.clock + 2
+        env.Tick()
+    end
+    H.eq(FM.deep.state, "idle", "not taken for the late answer")
+    H.eq(#FM.saved, 1, "nothing saved")
+    H.eq(LastAttempt(FM).how, "old", "logged as the list read already")
+
+    Arrive(env, ah, 6)
+    Settle(env)
+    H.eq(#FM.saved, 2, "the late list is saved")
+    H.eq(FM.saved[2].source, "fm", "as our deep scan")
+    H.eq(LastAttempt(FM).how, "late", "logged as the late answer")
+    H.eq(LastAttempt(FM).req, requested, "to that request")
+    H.eq(FM.R().lastReplicateT, requested, "the 15 minutes from it")
 end)
 
 H.test("deep scan: another AddOn's list is saved only when it could be read completely, ours always (FRV-130)", function()

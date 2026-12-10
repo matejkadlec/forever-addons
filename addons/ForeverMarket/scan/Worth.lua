@@ -322,7 +322,8 @@ local function Auctions(r, char, now, mailT, add, look, notes)
         end
     end
     -- the auctions to tie to their posts: the list's (by its time), then those of the change lines whose auction is
-    -- not in it (by the list before the line), each once
+    -- not in it (by the list before the line, its prev, or, for a sold row a list showed (an osold marked "s"), by
+    -- that line's own list), each once
     local auctions, seenAid = {}, {}
     local function Auction(aid, key, price, seen)
         if not aid or aid == "" or seenAid[aid] then return end
