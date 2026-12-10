@@ -106,7 +106,8 @@ local function Mins(key)
             local others, yours = Dec(f[21]), Dec(f[20])
             local p = others or (not yours and Dec(f[2])) or nil
             local m = Dec(string_sub(f[1] or "", 2))
-            if m and p and p > 0 then list[#list + 1] = { m, p, 1 } end
+            -- weighs as the scans the record holds (a merged record, FRV-436)
+            if m and p and p > 0 then list[#list + 1] = { m, p, FM.RecordScans(f) } end
         end
         for roll in (item.r or ""):gmatch("[^;]+") do
             local f = FM.Split(roll, ",")

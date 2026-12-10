@@ -141,7 +141,7 @@ Right-click a row > Watch item price..., or `/fm watch <item>`: get told when an
 
 ## Your data
 
-Everything is saved in `WTF/Account/<account>/SavedVariables/ForeverMarket.lua`, one part per realm and faction, shared by your characters there. It grows with your scans: detailed records are kept for 72 hours, daily prices for 60 days and monthly ones for a year. The author's file, with the market read every half hour around the clock, is about 30 MB after four weeks. `/fm wipe confirm` deletes the data of the realm and faction you play.
+Everything is saved in `WTF/Account/<account>/SavedVariables/ForeverMarket.lua`, one part per realm and faction, shared by your characters there. It grows with your scans: detailed records are kept for 72 hours (scans less than half an hour apart share one record, so an item keeps usually at most two an hour however often you scan; a price drop of a quarter or more keeps its own), daily prices for 60 days, monthly ones for a year and your item searches for 14 days. Shortly after each login, whatever has passed these limits is cleared, also for items that are no longer on the Auction House. The author's file, with the market read every half hour around the clock, is about 30 MB after four weeks. `/fm wipe confirm` deletes the data of the realm and faction you play.
 
 ## Good to know
 

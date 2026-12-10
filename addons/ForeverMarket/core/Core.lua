@@ -141,6 +141,7 @@ FM.DEFAULTS = {
 
 FM.LIMITS = {
     detailHours = 72, -- full per-scan records are kept this long, then folded into daily rollups
+    detailMergeMinutes = 30, -- a scan this soon after the one before joins the item's newest record (FRV-436)
     rollupDays = 60, -- daily rollups, then folded into monthly ones (365 days of daily ones: about 75 MB, FRV-76)
     monthlyDays = 365, -- monthly rollups of the price graph's Monthly view
     searchDays = 14,

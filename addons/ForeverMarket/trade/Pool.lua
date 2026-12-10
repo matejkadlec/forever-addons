@@ -46,9 +46,11 @@ local _, FM = ...
 --     and are back within half a minute come back with what they left with (a bag read before its container was
 --     loaded would else throw their cost away); no look in the first seconds after a login
 --   * It starts once per character from the data of that moment: the units you hold at the craft log's estimate
---     (FM.HeldLots: your purchases and crafts less what your crafts used), the rest held before the pool started
---     (kind h, FRV-423: at no cost like looted units, but a new player's logs are empty, so his whole inventory was
---     "looted or gathered" until 1.112), and the purchases made after the last look into the mailbox wait
+--     (FM.HeldLots: your purchases and crafts less what your crafts used), the rest by the rule for units nobody
+--     recorded (FM.UnrecordedUnit): an item a vendor sells without limit from a vendor at the vendor's price, everything
+--     else held before the pool started (kind h, FRV-423: at no cost like looted units, but a new player's logs are
+--     empty, so most of his inventory was "looted or gathered" until 1.112), and the purchases made after the last
+--     look into the mailbox wait
 --
 -- R.pool[char] = {
 --   t = when it started, at = the last look, post = the newest post line seen,
@@ -576,8 +578,10 @@ local function Start(r, char, book, units, now)
                     -- the lots do not keep their time: purchases merge into one bought part
                     In(p, src, 0, qty, unit, now)
                 else
-                    -- units nobody recorded, and crafted units whose craft line had no price for a material: held
-                    -- before the pool started, no cost known (FRV-423: not "looted", they may have been bought)
+                    -- units nobody recorded of an item no vendor sells without limit (FM.HeldLots gives those of
+                    -- one "v" at the vendor's price, above), and crafted units whose craft line had no price for a
+                    -- material: held before the pool started, no cost known (FRV-423: not "looted", they may have
+                    -- been bought)
                     In(p, "h", 0, qty, 0, now)
                 end
             end

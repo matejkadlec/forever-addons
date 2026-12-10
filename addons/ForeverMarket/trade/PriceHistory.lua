@@ -143,7 +143,8 @@ local function Collect(r, item, key)
             local st = "?"
             if p then st = true elseif listed == false then st = false end
             state[f[1]] = st
-            recs[#recs + 1] = { t = t, p = p, st = st, qty = Dec(f[3]) or 0, stamp = f[1] }
+            recs[#recs + 1] = { t = t, p = p, st = st, qty = Dec(f[3]) or 0, stamp = f[1], scans = FM.RecordScans(f),
+                gap = Dec(f[9]) or 0 }
             -- a deep or feed record knows the units gone since the scan before (an unchanged one: none), when there was
             -- a scan before (its gap, field 9)
             if string_sub(f[1], 1, 1) == "r" then
@@ -158,6 +159,13 @@ local function Collect(r, item, key)
     -- feed record too, with no in-game scan since: the same price (within FEED_RECORD_SPAN), or still not listed;
     -- else it cannot tell (after an in-game scan the import drops the feed's next record)
     local scans = Scans(r)
+    -- the own deep scans a merged record holds (FRV-436): from the scan log, the ones right before its own
+    local own, held = FM.OwnScans(r), {}
+    for _, e in ipairs(recs) do
+        if e.scans > 1 then
+            for _, stamp in ipairs(FM.HeldScans(own, e.stamp, e.scans, e.gap)) do held[stamp] = e end
+        end
+    end
     local feed = {}
     for _, s in ipairs(scans) do
         if s.feed then feed[s.stamp] = true end
@@ -166,6 +174,12 @@ local function Collect(r, item, key)
     for _, s in ipairs(scans) do
         while k < #recs and recs[k + 1].t <= s.t do k = k + 1 end
         if not s.feed then gameT = s.t end
+        -- an own deep scan a merged record holds saw its state
+        local merged = held[s.stamp]
+        if merged and state[s.stamp] == nil then
+            state[s.stamp] = merged.st
+            seen[#seen + 1] = { t = s.t, p = merged.p, qty = merged.qty }
+        end
         if s.feed and state[s.stamp] == nil then
             local before = recs[k]
             if before and (not feed[before.stamp] or (gameT and gameT > before.t)) then
@@ -431,7 +445,7 @@ function FM.ItemActivity(key)
     return out
 end
 
--- The cheapest price of others over the last 3 days (the per-scan records): lowest, highest and how many records had
+-- The cheapest price of others over the last 3 days (the per-scan records): lowest, highest and how many scans had
 -- one; nil without any
 function FM.PriceRange3d(key, now)
     local r = FM.R()
@@ -443,7 +457,7 @@ function FM.PriceRange3d(key, now)
         local t = FM.Unstamp(string_sub(f[1] or "", 2))
         local p = t and t >= since and FM.OthersMin(f, key)
         if p then
-            lo, hi, n = Min(lo, p), math_max(hi or p, p), (n or 0) + 1
+            lo, hi, n = Min(lo, p), math_max(hi or p, p), (n or 0) + FM.RecordScans(f) -- a merged record's scans (FRV-436)
         end
     end
     return lo, hi, n
