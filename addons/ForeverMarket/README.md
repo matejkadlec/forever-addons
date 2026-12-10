@@ -2,7 +2,7 @@
 
 An AddOn for **WoW: Forever** that records the Auction House over time and works out from it what sells, how fast and at which price: what to craft, what to buy and list again, which recipes to learn, what your items are worth. Everything happens in the game, in one window, the marketplace, with a sniper window next to it.
 
-The AddOn's folder is `ForeverMarket` and its command is `/fm`.
+The AddOn's folder is `ForeverMarket` and its command is `/fm` (also `/forevermarket`). Another AddOn that claims `/fm` as well, such as FarmMap, keeps its own other commands (`/farmmap`), while `/fm` stays Forever Marketplace's.
 
 ## What you need
 
