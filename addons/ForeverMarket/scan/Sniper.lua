@@ -26,7 +26,10 @@ local addonName, FM = ...
 -- units, and that the server then refuses again, is a ghost listing (the Forever AH shows listings that no longer
 -- exist). It is saved (R.snipe.ghosts) and left out of the item's offers until the AH shows another number of units at
 -- its price or none (then it is judged again), at most 48 hours; the item keeps sniping the next units at its price.
--- One chat line names each new ghost, the window's row tooltip the ones it ignores.
+-- A refused purchase of several offers cannot tell which of them the server lacks: after a refusal the item's hits
+-- take one offer at a time (its cheapest) until a purchase succeeds, and only a refused purchase of one offer makes
+-- a ghost, so real units next to a ghost are bought. One chat line names each new ghost, the window's row tooltip the
+-- ones it ignores.
 -- Every failure, every ghost, and the AH's error events while sniping, go into R.snipe.log (the last 100) with the
 -- quote's numbers
 -- Only one purchase is in flight at a time and a hit is used once; the next search finds what is left.
@@ -186,7 +189,7 @@ local S = {
     answer = {},     -- [itemID] = GetTime() the sniper sent the search whose answer the client holds for it, false
                      -- for an answer to someone else's search (FRV-482: only its own search sent after a refusal counts)
     refused = {},    -- [key] = { at = GetTime(), offers = { [unit] = listed units } } the offers of its last purchase
-                     -- the server refused (FRV-482)
+                     -- the server refused (FRV-482); while it is there the item's hits take one offer at a time
     kind = {},       -- [key] = "item" when the AH sells it per auction (not a commodity)
     buy = nil,       -- the purchase in flight, see SnipeBuyClick
     buyId = 0,
@@ -1530,7 +1533,8 @@ end
 -- An offer changed when the answer shows another number of units at its price, or none while it shows a dearer row or
 -- no row at all (a first page of results may end under it): a ghost is then judged again (dropped, one log line), and
 -- an offer of the last refused purchase no longer counts toward a ghost (someone bought, or listed more, since: a ghost
--- needs two refusals of one unchanged offer). Returns the rows left and the ghosts' units left out
+-- needs two refusals of one unchanged offer), and with none of its offers left the item's hits take every offer again.
+-- Returns the rows left and the ghosts' units left out
 local function Unghosted(key, rows)
     local shown, top = {}, rows[#rows] and rows[#rows][1] or nil
     for _, row in ipairs(rows) do shown[row[1]] = row[2] end -- one row per price (Evaluate)
@@ -1542,6 +1546,7 @@ local function Unghosted(key, rows)
         for unit, listed in pairs(last.offers) do
             if Changed(unit, listed) then last.offers[unit] = nil end
         end
+        if next(last.offers) == nil then S.refused[key] = nil end
     end
     local s = Data()
     local mine = s and Ghosts(s, key)
@@ -1612,7 +1617,9 @@ Evaluate = function(itemID)
     local room = b and Room(b) or 0
     local left = Left(key)
     local paused = Paused(key)
-    local qty, total, top, taken = TakeUnits(atPrice, room, left)
+    -- after a refusal of the server's one offer at a time, the cheapest, until a purchase succeeds (FRV-482): only a
+    -- refused purchase of one offer tells which units the server lacks
+    local qty, total, top, taken = TakeUnits(S.refused[key] and { atPrice[1] } or atPrice, room, left)
     -- offers at your price, but not enough budget left
     seen.short = seen.units > 0 and qty == 0 and not (left and left <= 0) and not paused
     local hit
@@ -1767,24 +1774,27 @@ local function MarkGhosts(key, found)
     EvaluateHeld(key)
 end
 
--- The server refused a purchase (FRV-482). An offer of it (one price, with the units the search showed others list
--- there) that the item's last refused purchase held with the same units is a ghost when this purchase's hit came from
--- the sniper's own search, sent after that refusal was answered: a search that still shows units the server refused.
--- When someone was faster, that search shows them gone or fewer. This refusal becomes the item's last one
+-- The server refused a purchase (FRV-482). A purchase of one offer (one price, with the units the search showed others
+-- list there) that the item's last refused purchase held with the same units is a ghost when this purchase's hit came
+-- from the sniper's own search, sent after that refusal was answered: a search that still shows units the server
+-- refused. When someone was faster, that search shows them gone or fewer. A purchase of several offers makes none (it
+-- cannot tell which of them the server lacks); the next hits take one offer at a time (Evaluate). This refusal becomes
+-- the item's last one
 local function Refused(buy)
     local key = buy.key
     local last = S.refused[key]
     local fresh = last ~= nil and IsNumber(buy.sent) and buy.sent > last.at
-    local offers, found = {}, {}
+    local offers, found, n = {}, {}, 0
     for _, row in ipairs(buy.rows or {}) do
         local unit, listed = row[1], row[3] or row[2]
         if IsNumber(unit) and IsNumber(listed) then
             offers[unit] = listed
+            n = n + 1
             if fresh and last.offers[unit] == listed then found[#found + 1] = { unit, listed } end
         end
     end
     S.refused[key] = { at = GetTime(), offers = offers }
-    if found[1] then MarkGhosts(key, found) end
+    if n == 1 and found[1] then MarkGhosts(key, found) end
 end
 
 -- A purchase failed (FRV-373). The log gets a line every time; the chat only when the item's reason or offer (the units
