@@ -2642,13 +2642,18 @@ function FM.ComputeTrade(record, onDone)
 end
 
 -- After every saved deep scan and feed import: the price watches first (FRV-145, trade/Watch.lua: one chat line for
--- all it trips), then the numbers
+-- all it trips), then the numbers, then the Items tab's prices in the background (trade/Database.lua, FRV-485: its pass
+-- waits while this one runs)
 function FM.OnDeepScanSaved()
     if FM.WatchCheckSnapshot then
         local ok, err = pcall(FM.WatchCheckSnapshot)
         if not ok and geterrorhandler then geterrorhandler()(err) end
     end
     FM.ComputeTrade(true)
+    if FM.DatabaseStartPass then
+        local ok, err = pcall(FM.DatabaseStartPass)
+        if not ok and geterrorhandler then geterrorhandler()(err) end
+    end
 end
 
 -- The table wants numbers: compute when there are none for the latest scan (with Auto-refresh on that pass plans Picks

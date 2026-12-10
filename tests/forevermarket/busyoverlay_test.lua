@@ -3,12 +3,13 @@
 -- Rules:
 --   * what computes a tab's numbers: Picks, Craft, Flip, Learn and the Watchlist, Favorites and Ignored lists of Items
 --     the pass of trade/Calc.lua (also a plan made again after an edit); Upgrades and the Gear views Pawn's scoring; Farm
---     its pass; Items' list of every item its prices pass; Sell, Auctions and Profit nothing (no pass computes them)
+--     its pass; Sell, Auctions and Profit nothing (no pass computes them); Items' list of every item is never covered
+--     (FRV-485: its prices pass runs in the background, its rows show at once, its footer says how far the pass is)
 --   * the overlay shows over the tab shown once that computing has run 0.2 s, and goes when it ends; the list's empty
 --     line ("Computing...") gives way to it
 --   * its text and bar: the pass "Computing... 43%" (its steps and the share of the one it is in, never 100% while it
---     runs), Farm "Computing farm spots... 43%", Items "Working out prices... 2,000 / 7,674", Upgrades its Pawn line; a
---     computing that cannot tell how far it is shows a block running across the bar
+--     runs), Farm "Computing farm spots... 43%", Upgrades its Pawn line; a computing that cannot tell how far it is
+--     shows a block running across the bar
 --   * a pass queued behind the one before (the same frame) keeps that one's start: no gap in which the list shows; its
 --     share starts from 0 again and its text says so, "Computing again... 0%" (FRV-479)
 --   * within one pass the share never goes back (FRV-479): the plan step's planning passes (FRV-240) each fill their own
@@ -135,7 +136,7 @@ H.test("loader: a pass queued behind the one before keeps its start, a later one
     env.FlushTimers()
 end)
 
-H.test("loader: Farm, Items and Upgrades with their own progress, a block when none is known", function()
+H.test("loader: Farm and Upgrades with their own progress, Items never covered, a block when none is known", function()
     local FM, env = Load()
     local f = env.CreateFrame()
     local share, farmSince = 0.437, env.clock
@@ -143,12 +144,11 @@ H.test("loader: Farm, Items and Upgrades with their own progress, a block when n
     FM.FarmProgress = function() return share, farmSince end
     local busy = FM.TableBusyOf("farm")
     H.same({ busy.since, busy.Progress() }, { env.clock, 0.437, "Computing farm spots... 43%" }, "Farm")
+    -- Items' prices pass (FRV-485): its list shows at once, the loader never covers it, also long after the pass began
     FM.DatabaseBusy = function() return true end
-    FM.DatabaseBusySince = function() return env.clock - 1 end
     FM.DatabaseProgress = function() return 2000, 7674 end
-    busy = FM.TableBusyOf("database")
-    local s, text = busy.Progress()
-    H.same({ busy.since, math.floor(s * 1000), text }, { env.clock - 1, 260, "Working out prices... 2,000 / 7,674" }, "Items")
+    H.eq(FM.TableBusyOf("database"), nil, "Items: nothing covers its list while its prices pass runs")
+    H.eq(FM.TableBusyDue("database", env.clock + 60), false, "not a minute later either")
     H.eq(FM.TableBusyOf("watch"), nil, "the Watchlist is the pass's numbers, not the prices pass's")
     FM.UpgradesBusy = function() return true end
     FM.UpgradesBusySince = function() return env.clock end

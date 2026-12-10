@@ -6,6 +6,12 @@
 --     usual price (FM.UsualPrice) and its trend against the usual price of 7 days before, On AH from the latest
 --     snapshot (yours in brackets), C/8h and C/24h from the rate of 12 hours (3 days when 12 hours have too little),
 --     when it was last seen listed; one parse of the item's records gives the same numbers as each function alone
+--   * the numbers are worked out by a pass in the background (FRV-485): after every saved deep scan or feed import and
+--     a few seconds after login, without the tab shown; it waits in combat and while another pass runs, and keeps its
+--     budget per frame; once it is through, opening the tab starts nothing (no progress in the footer)
+--   * the columns (FRV-486): Item, Type / Slot, Price, 7d Avg, 7d Diff, On AH, C/8h, C/24h, Bags, Last seen, filling the
+--     window's 932 px, every header with its sort arrow inside its column (measured with the header font's advances);
+--     the level and the vendor price ("Vendor:") in the row tooltip; a sort saved by Lvl or Vendor starts by Item
 --   * Rarities (the tab's own selection) and Level (1 to 60, this session) filter; an item whose quality or level is not
 --     known yet stays listed
 --   * sorted by name by default; typing in the search box filters the sorted list without sorting it again
@@ -185,20 +191,21 @@ H.test("database: every item with data is a row, ignored ones too, found by name
     local ring = FM.DatabaseRow(RING)
     H.same({ ring.level, ring.info }, { nil, nil }, "the ring: the client has not loaded it")
     H.eq(env.asked[1], 1980, "so its data was asked for")
-    -- the columns read
+    -- the columns read (FRV-486)
     local cols = FM.DATABASE_COLUMNS
-    local titles = {}
-    for i, col in ipairs(cols) do titles[i] = col.title end
-    H.eq(table.concat(titles, ", "), "Item, Lvl, Type / Slot, Price, Usual, Trend 7d, On AH, C/8h, C/24h, Vendor, You have, Last seen",
-        "the twelve columns")
-    local width = 0
-    for _, col in ipairs(cols) do width = width + col.width end
-    H.eq(width, 932, "they fill the window's 932 px, nothing past it")
-    H.eq(Plain(cols[11].text(cloth)), "37", "You have: bags and bank")
-    H.eq(Plain(cols[11].text(vest)), "-", "none")
-    H.eq(Plain(cols[2].text(ring)), "?", "a level not known yet")
-    H.eq(Plain(cols[7].text(cloth)), "260 (20)", "On AH with yours in brackets")
-    H.eq(Plain(cols[12].text(cloth)), "2h", "last seen 2 hours ago")
+    H.eq(Plain(cols[9].text(cloth)), "37", "Bags: bags and bank")
+    H.eq(Plain(cols[9].text(vest)), "-", "none")
+    H.eq(Plain(cols[4].text(cloth)), "2s 40c", "7d Avg: the usual price")
+    H.eq(Plain(cols[5].text(cloth)), "+20%", "7d Diff: its move over 7 days")
+    H.eq(Plain(cols[6].text(cloth)), "260 (20)", "On AH with yours in brackets")
+    H.eq(Plain(cols[10].text(cloth)), "2h", "last seen 2 hours ago")
+    -- the level and the vendor price in the tooltip only, "Vendor:" (FRV-486)
+    local tip = {}
+    FM.DatabaseTooltipLines({ AddLine = function(_, text) tip[#tip + 1] = Plain(text) end }, ring)
+    H.same({ tip[4], tip[6] }, { "Required level:  not known yet", "Vendor:  not known yet" }, "the ring: not loaded yet")
+    tip = {}
+    FM.DatabaseTooltipLines({ AddLine = function(_, text) tip[#tip + 1] = Plain(text) end }, vest)
+    H.same({ tip[4], tip[6] }, { "Required level:  25", "Vendor:  18s 40c" }, "the vest: its level and what a vendor pays")
     -- the tooltip's You have names the soulbound units (review round 1 of PR 119: the second value was cut off)
     FM.OwnedCount = function() return 37, 30 end
     local lines = {}
@@ -230,7 +237,7 @@ H.test("database: Rarities and Level filter, an unknown quality or level stays; 
     H.same({ FM.DatabaseSetLevelRange(30, 5) }, { 5, 30 }, "the two swapped")
     FM.DatabaseSetLevelRange(1, 60)
     -- by price, dearest first: the ring, the vest has none (last)
-    FM.TableSortOf("database").list = { { col = 4, desc = true } }
+    FM.TableSortOf("database").list = { { col = 3, desc = true } }
     H.same(Keys(FM.TableRowsOf("database", "")), { RING, BOLT, CLOTH, PEBBLE, CHEST }, "by price; an item not listed last")
     -- typing filters the kept order: no new sort while nothing it depends on changed
     local sorts = 0
@@ -240,6 +247,156 @@ H.test("database: Rarities and Level filter, an unknown quality or level stays; 
     table.sort = sort
     H.same(found, { RING, BOLT, CLOTH, CHEST }, "the rows holding \"o\", in the kept order")
     H.eq(sorts, 0, "no sort while typing")
+end)
+
+---------------------------------------------------------------- the columns (FRV-486)
+
+-- Friz Quadrata TT's advances, per 1000 units of its em, for the characters 32 (space) to 126: fonts/FRIZQT__.TTF (file
+-- 615960 on wago.tools), the font of the headers' GameFontNormal (Blizzard_Fonts_Shared Fonts.xml: SystemFont_Shadow_Med1,
+-- 12 px)
+local ADVANCES = { 261, 426, 640, 640, 556, 738, 852, 426, 322, 325, 640, 640, 257, 393, 257, 430, 640, 640, 640, 640, 640,
+    640, 640, 640, 640, 640, 257, 257, 521, 640, 521, 532, 889, 767, 633, 670, 743, 550, 469, 793, 791, 304, 290, 657, 552, 1003,
+    788, 856, 577, 855, 633, 580, 538, 752, 655, 1002, 722, 638, 654, 333, 374, 328, 521, 521, 521, 545, 588, 521, 624, 582, 333,
+    619, 589, 256, 254, 528, 252, 926, 593, 631, 627, 625, 349, 467, 347, 589, 568, 833, 552, 561, 517, 333, 521, 333, 695 }
+
+-- A header's width on the screen at 12 px (kerning left out: it narrows these headers by a few tenths of a pixel)
+local function HeaderWidth(text)
+    local units = 0
+    for i = 1, #text do units = units + ADVANCES[text:byte(i) - 31] end
+    return units * 12 / 1000
+end
+
+H.test("database: ten columns in the maintainer's order fill the window, every header with its sort arrow fits", function()
+    local FM = Setup()
+    local titles, width = {}, 0
+    for i, col in ipairs(FM.DATABASE_COLUMNS) do
+        titles[i] = col.title
+        width = width + col.width
+    end
+    H.eq(table.concat(titles, ", "), "Item, Type / Slot, Price, 7d Avg, 7d Diff, On AH, C/8h, C/24h, Bags, Last seen",
+        "the ten columns, no Lvl and no Vendor")
+    H.eq(width, 932, "they fill the window's 932 px (it has one width), nothing past it")
+    -- ui/table/Layout.lua: a header is its column less 4 px, its text 2 px in from its aligned side, the sort arrow (12 px)
+    -- 2 px beyond the text; the text taken 20% wider than the font file says, for the client's rounding to pixels
+    for _, col in ipairs(FM.DATABASE_COLUMNS) do
+        local need = math.ceil(HeaderWidth(col.title) * 1.2) + 2 + 2 + 12 + 4
+        H.eq(col.width >= need, true, string.format("%s: %d px hold %d", col.title, col.width, need))
+    end
+    -- the tips say what the numbers are
+    local tips = {}
+    for _, col in ipairs(FM.DATABASE_COLUMNS) do tips[col.title] = col.tip end
+    H.eq(tips["7d Avg"]:find("usual price", 1, true) ~= nil, true, "7d Avg: the usual price")
+    H.eq(tips["7d Avg"]:find(FM.FLIP.USUAL_DAYS .. " days", 1, true) ~= nil, true, "of the window trade/Calc.lua uses")
+    H.eq(tips["Bags"]:find("bags and bank", 1, true) ~= nil, true, "Bags: this character's bags and bank")
+end)
+
+H.test("database: a sort saved by Lvl or Vendor (before FRV-486) starts by Item, A to Z, without an error", function()
+    local OLD = "Item|Lvl|Type / Slot|Price|Usual|Trend 7d|On AH|C/8h|C/24h|Vendor|You have|Last seen"
+    for _, col in ipairs({ 2, 10 }) do
+        local FM, env = Setup()
+        FM.GetSettings().tableSort = { database = { list = { { col = col, desc = true } }, sig = OLD } }
+        local state = FM.TableSortOf("database")
+        H.same({ #state.list, state.list[1].col, state.list[1].desc }, { 1, 1, false }, "saved by column " .. col .. ": Item, A to Z")
+        FM.TableRowsOf("database", "")
+        env.FlushTimers()
+        H.same(Keys(FM.TableRowsOf("database", "")), { BOLT, CHEST, PEBBLE, RING, CLOTH }, "the rows by name")
+    end
+end)
+
+---------------------------------------------------------------- the pass in the background (FRV-485)
+
+-- Timers one at a time (env.Step); the clock moves only by hand
+local function Stepper(env)
+    local queue = {}
+    env.C_Timer.After = function(_, fn) queue[#queue + 1] = fn end
+    function env.Step()
+        local fn = table.remove(queue, 1)
+        if fn then fn() end
+        return fn ~= nil
+    end
+end
+
+-- Steps the timers until the prices pass is through
+local function RunPass(FM, env)
+    for _ = 1, 1000 do
+        if not FM.DatabaseBusy() then return end
+        env.Step()
+    end
+    error("the pass never ended")
+end
+
+H.test("database: a saved deep scan or feed import works the prices out in the background, the tab not shown", function()
+    local FM, env, r = Setup()
+    Stepper(env)
+    FM.ComputeTrade = function() end -- the trade pass is another test's
+    FM.OnDeepScanSaved()
+    H.eq(FM.DatabaseBusy(), true, "the pass runs")
+    RunPass(FM, env)
+    H.same({ FM.DatabaseProgress() }, { 5, 5 }, "every row worked out")
+    local cloth = FM.DatabaseRow(CLOTH)
+    H.same({ cloth.price, cloth.usual, cloth.qty, cloth.own }, { 245, 240, 260, 20 }, "Wool Cloth's numbers, as the tab shows them")
+    H.eq(FM.TableTabShown(), nil, "the tab was never shown")
+    -- opening Items now: nothing to work out, no progress in the footer
+    FM.TableRowsOf("database", "")
+    H.eq(FM.DatabaseBusy(), false, "opening Items starts nothing")
+    H.eq(FM.DatabaseFooterNote(), "", "the footer shows no progress")
+    -- a newer snapshot: worked out again, the footer says how far while it runs
+    r.last = { t = env.clock, fp = r.last.fp }
+    FM.OnDeepScanSaved()
+    H.eq(FM.DatabaseFooterNote():find("prices of 0 of 5 items worked out", 1, true) ~= nil, true, "a new snapshot: the pass again")
+    RunPass(FM, env)
+    H.same({ FM.DatabaseProgress() }, { 5, 5 }, "through again")
+    -- the marketplace off (FRV-253): nothing in the background
+    FM.GetSettings().marketEnabled = false
+    r.last = { t = env.clock + 60, fp = r.last.fp }
+    FM.OnDeepScanSaved()
+    H.eq(FM.DatabaseBusy(), false, "the marketplace off: no pass")
+end)
+
+H.test("database: after login the pass waits a few seconds, then works every price out", function()
+    local FM, env = Setup()
+    Stepper(env)
+    FM.SweepItems = function() end -- the saved data's sweep is its own test's
+    env.FireEvent("PLAYER_LOGIN")
+    for _ = 1, 10 do env.Step() end
+    H.eq(FM.DatabaseBusy(), true, "started by the login")
+    H.eq(FM.DatabaseHeld(), "login", "it waits out the login's first seconds")
+    H.eq((FM.DatabaseProgress()), 0, "nothing worked out yet")
+    env.clock = env.clock + 5
+    RunPass(FM, env)
+    H.same({ FM.DatabaseProgress() }, { 5, 5 }, "five seconds on: every row")
+end)
+
+H.test("database: the pass waits in combat and while another pass runs, and keeps its budget per frame", function()
+    local FM, env = Setup()
+    Stepper(env)
+    local combat, trade = true, false
+    env.InCombatLockdown = function() return combat end
+    FM.TradeBusy = function() return trade end
+    local ms = 0 -- 4 ms per look at the clock: a frame of the pass works out two rows in its 6 ms
+    env.debugprofilestop = function()
+        ms = ms + 4
+        return ms
+    end
+    FM.DatabaseStartPass()
+    for _ = 1, 5 do env.Step() end
+    H.eq(FM.DatabaseHeld(), "combat", "in combat it waits")
+    H.eq((FM.DatabaseProgress()), 0, "nothing worked out in combat")
+    combat, trade = false, true
+    for _ = 1, 5 do env.Step() end
+    H.eq(FM.DatabaseHeld(), "pass", "the trade pass runs: it waits")
+    H.eq((FM.DatabaseProgress()), 0, "nothing worked out beside it")
+    trade = false
+    env.Step()
+    H.eq((FM.DatabaseProgress()), 2, "one frame: two rows")
+    RunPass(FM, env)
+    H.same({ FM.DatabaseProgress() }, { 5, 5 }, "then the rest, frame by frame")
+    -- a row on screen is worked out at once also in combat (FM.DatabaseFresh): what you look at is current
+    combat = true
+    FM.R().last = { t = env.clock, fp = FM.R().last.fp }
+    local row = FM.DatabaseRow(BOLT)
+    FM.DatabaseFresh(row)
+    H.eq(row.price, 900, "the bolt on screen: worked out in combat")
 end)
 
 ---------------------------------------------------------------- Ctrl+Alt+click
