@@ -249,7 +249,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 
 ### ForeverCraftQueue
 
-📜 A crafting queue across all your professions, right in the profession window: queue what you want to make, then craft all of it with one press.
+📜 A crafting queue across all your professions, right in the profession window: queue what you want to make, then craft it row after row with Process queue, one press per row.
 
 - Three red buttons in two rows above Create All in the profession window, the queue's counterparts of Blizzard's Create All and Create:
   - **Add All to Queue** (the upper row) queues the selected recipe with the count Create All shows ("Create All [19]" queues 19: what your bags hold the materials for)
@@ -260,13 +260,14 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - One list across every profession (10x Dusky Boots, 10x Hillman's Cloak, 60x Smoked Bear Meat, ...): icon, name, profession, the count (type a new one and press Enter), up / down and remove
   - A row whose materials are short says for how many crafts your bags hold them, in red; its tooltip lists each material with what your bags hold and what all of the row's crafts need
   - **Clear queue** empties it after a confirmation in the panel
-- **Process queue** (the panel's button, or its key binding) crafts the whole queue with one press: each row as one batch, the next row as soon as the batch before it ends, across professions
+- **Process queue** (the panel's button, or its key binding) crafts the queue row after row: each row as one batch, across professions
+  - The game starts a craft only on a key press or click (seen in WoW: Forever in December 2026), so each row takes one press: when a batch ends, the button reads **Continue**, and the button, the Process queue key or one step of the mouse wheel anywhere crafts the next row
   - The next row is the first one your bags hold the materials for at least one craft of: its whole count as one batch (like Create with that count), or as many as the materials allow
-  - When a row needs another profession, its window is opened and the row crafted once it is there
+  - When a row needs another profession, a press opens its window and the next press crafts the row
   - While it runs the button reads **Stop**: a press lets the current batch finish and stops after it (a second press takes that back); Process queue later goes on from where it stopped
   - The status line says what happens: "Crafting 31 Cured Light Hide (row 1 of 2), next: 10 Dusky Boots", at the end "Queue done: 2 recipes, 41 crafts" (also in the chat, with a sound)
   - It stops by itself, says why in the status line and the chat ("Stopped: missing 3 Salt for Cured Light Hide") and plays a sound, and the rest stays queued: no row with materials, a fight, moving or another cast when the next row would start, a batch that ended early (an interrupt, full bags), the profession window closed, a recipe on cooldown or one that needs a fire, an anvil or a forge you are not at
-  - Where the game starts a craft or opens a profession only on a key press or click, the queue waits there: the button reads **Continue**, a sound calls you, and the button, the Process queue key or one step of the mouse wheel anywhere goes on. The AddOn finds this out by itself (it tries without a press first), tells you in the chat and remembers it, so the wait is ready the moment a batch ends; its settings page shows what the game allowed and has "Try again"
+  - Where the game starts a craft or opens a profession only on a key press or click, the queue waits there: the button reads **Continue**, a sound calls you, and the button, the Process queue key or one step of the mouse wheel anywhere goes on. The AddOn finds this out by itself (it tries without a press first), tells you in the chat and remembers it, also over game updates once the game refused it, so the wait is ready the moment a batch ends; its settings page shows what the game allowed and has "Try again"
   - A recipe on cooldown (transmutes, Mooncloth, ...) is passed over until it is ready; its row shows the time left
   - Crafted units leave the queue as each cast succeeds, also when you craft a queued recipe with the game's own Create; a batch started that way never locks the queue (a press during it goes on when it ends)
   - In combat the button is off and says so

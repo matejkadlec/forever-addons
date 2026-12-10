@@ -4,7 +4,8 @@ local addonName, ns = ...
 -- profession window (ProfessionButton.lua) queue the selected recipe, the queue panel (Panel.lua) lists it, and one
 -- press of Process queue (the panel's button or a key binding) starts a run: it crafts the next row as one batch,
 -- opens another row's profession first, and starts every next row when the batch before it ends (FRV-220), as far as
--- the game lets an AddOn do that without a key press; where it does not, the run waits for one. Crafted units
+-- the game lets an AddOn do that without a key press; where it does not, the run waits for one (Forever blocks a
+-- craft without one, FRV-238, so each row's batch takes a press). Crafted units
 -- leave the queue as their casts succeed. This file holds the messages, the saved data, the settings, the
 -- profession window's state, the run (what Core.lua's state machine decides is carried out here), the events and
 -- the slash commands. Written from scratch on Forever's API; the idea comes from Advanced Trade Skill Window.
@@ -149,7 +150,7 @@ local function CleanPosition(value)
     return { point = value.point, relPoint = value.relPoint, x = value.x, y = value.y }
 end
 
--- The client build as "1.60.1.71139" (what the game allows without a key press is kept per build), or nil
+-- The client build as "1.60.1.71139" (what worked without a key press is checked again on another build), or nil
 local function ClientBuild()
     if not GetBuildInfo then
         return nil
@@ -305,6 +306,17 @@ function ns.IsCrafting()
         return GetTime() - castAt < RECAST_GRACE
     end
     return false
+end
+
+-- The count of casts left of a batch as text for the trace ("?" when the game gives none or a secret one): what it
+-- reads after a batch that ended early is what the trace answers (FRV-238)
+local function CastsLeft()
+    local api = C_TradeSkillUI
+    local remaining = api and api.GetRemainingRecasts and api.GetRemainingRecasts()
+    if type(remaining) ~= "number" or IsSecret(remaining) then
+        return "?"
+    end
+    return tostring(remaining)
 end
 
 -- True while you cast or channel something that is no craft (the cast's name can be secret, so it is only asked
@@ -747,7 +759,8 @@ end
 -- A run ended: the status line keeps why, the chat says it, a sound calls you (not for your own Stop)
 local function OnHalt(action)
     local reason = action.reason
-    Trace("run ended: " .. reason .. (action.text and (" (" .. action.text .. ")") or ""))
+    Trace("run ended: " .. reason .. (action.text and (" (" .. action.text .. ")") or "")
+        .. (reason == "early" and (", casts left " .. CastsLeft()) or ""))
     if reason == "empty" or reason == "off" then
         return
     end
@@ -807,7 +820,7 @@ local function UpdateCatcher()
         catcher:SetMouseClickEnabled(false)
         catcher:SetMouseMotionEnabled(false)
         catcher:SetScript("OnMouseWheel", function()
-            ns.Process()
+            ns.Process("wheel")
         end)
     end
     if catcher then
@@ -905,9 +918,10 @@ function ns.EndRun()
     UpdateRun()
 end
 
--- A press of Process queue (the panel's button, the key binding, a mouse wheel step while a run waits): starts
--- the run, does what a waiting run waits for, or asks a going run to stop after its batch
-function ns.Process()
+-- A press of Process queue (source: "button" for the panel's button, "key" for the key binding, "wheel" for a mouse
+-- wheel step while a run waits; the trace names it): starts the run, does what a waiting run waits for, or asks a
+-- going run to stop after its batch
+function ns.Process(source)
     if not db then
         return
     end
@@ -928,7 +942,8 @@ function ns.Process()
         -- only a window closed during the run ends it
         closedAt = nil
     end
-    Trace(string_format("press (%s)", runner.active and (runner.phase or "run") or "idle"))
+    Trace(string_format("press (%s)%s", runner.active and (runner.phase or "run") or "idle",
+        type(source) == "string" and (" by " .. source) or ""))
     Perform(ns.RunnerPress(runner, World(true)), true)
 end
 
@@ -1131,7 +1146,7 @@ FCQ:SetScript("OnEvent", function(self, event, ...)
         -- only noted for the trace: a saved log of the game shows it when a batch ends, also early
         -- (docs/forever-api-notes.md); the run tells a batch's end from the casts themselves
         if runner.active then
-            Trace("UPDATE_TRADESKILL_CAST_STOPPED")
+            Trace("UPDATE_TRADESKILL_CAST_STOPPED, casts left " .. CastsLeft())
         end
         ns.RequestRefresh()
     elseif event == "UI_ERROR_MESSAGE" then
@@ -1166,7 +1181,7 @@ BINDING_NAME_FOREVERCRAFTQUEUE_TOGGLE = L.BINDING_TOGGLE
 
 -- The Process queue key: starts the run, continues a waiting one, stops a going one after its batch
 function ForeverCraftQueue_Process()
-    ns.Process()
+    ns.Process("key")
 end
 
 -- The show/hide key of the queue panel

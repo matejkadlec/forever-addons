@@ -351,23 +351,31 @@ ns.AUTO_STRIKES = 2
 
 -- What the game allowed without a key press so far (saved): craft / open = true (seen working), false (seen
 -- refused), nil (not tried yet); craftStrikes / openStrikes count the refused tries that a press then did;
--- blocked: the game's last blocked call; build: the client build all of it was seen on (another build starts
--- afresh)
+-- blocked: the game's last blocked call; build: the client build it was last seen on. Another build checks again
+-- what worked, but a refusal stays, with its blocked call (FRV-238: the game blocks a craft without a press, and a
+-- try after every client update only brought its "Interface action failed" line back); Try again forgets it.
 function ns.CleanAuto(saved, build)
     local auto = { craftStrikes = 0, openStrikes = 0, build = build }
-    if type(saved) ~= "table" or saved.build ~= build then
+    if type(saved) ~= "table" then
         return auto
     end
+    local sameBuild = saved.build == build
     for _, what in ipairs({ "craft", "open" }) do
-        if type(saved[what]) == "boolean" then
-            auto[what] = saved[what]
-        end
-        local strikes = saved[what .. "Strikes"]
-        if IsPositiveInteger(strikes) then
-            auto[what .. "Strikes"] = math_min(strikes, ns.AUTO_STRIKES)
+        if saved[what] == false then
+            auto[what], auto[what .. "Strikes"] = false, ns.AUTO_STRIKES
+        elseif sameBuild then
+            if saved[what] == true then
+                auto[what] = true
+            end
+            local strikes = saved[what .. "Strikes"]
+            if IsPositiveInteger(strikes) then
+                auto[what .. "Strikes"] = math_min(strikes, ns.AUTO_STRIKES)
+            end
         end
     end
-    auto.blocked = CleanString(saved.blocked)
+    if sameBuild or auto.craft == false or auto.open == false then
+        auto.blocked = CleanString(saved.blocked)
+    end
     return auto
 end
 

@@ -437,7 +437,9 @@ local function CreatePanel()
     local process = CreateFrame("Button", "ForeverCraftQueueProcessButton", f, "UIPanelButtonTemplate")
     process:SetSize(170, 26)
     process:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 10, 12)
-    process:SetScript("OnClick", ns.Process)
+    process:SetScript("OnClick", function()
+        ns.Process("button")
+    end)
     f.process = process
 
     local clear = CreateFrame("Button", "ForeverCraftQueueClearButton", f, "UIPanelButtonTemplate")

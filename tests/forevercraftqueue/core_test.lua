@@ -872,15 +872,26 @@ H.test("a run is ended from outside only while it goes", function()
     H.eq(runner.batch, nil, "no batch")
 end)
 
-H.test("what the game allowed is kept per client build and cleaned at load", function()
+H.test("what the game allowed is cleaned at load; another client build checks what worked again, a refusal stays", function()
     local ns = Load()
     H.same(ns.CleanAuto(nil, "1.60.1.71139"), { craftStrikes = 0, openStrikes = 0, build = "1.60.1.71139" }, "nothing saved")
     local saved = { craft = true, open = false, craftStrikes = 1, openStrikes = 9, build = "1.60.1.71139",
         blocked = "ADDON_ACTION_BLOCKED: C_TradeSkillUI.OpenTradeSkill()", junk = "x" }
     H.same(ns.CleanAuto(saved, "1.60.1.71139"), { craft = true, open = false, craftStrikes = 1, openStrikes = 2,
         build = "1.60.1.71139", blocked = "ADDON_ACTION_BLOCKED: C_TradeSkillUI.OpenTradeSkill()" }, "kept")
-    H.same(ns.CleanAuto(saved, "1.60.2.72000"), { craftStrikes = 0, openStrikes = 0, build = "1.60.2.72000" },
-        "another build starts afresh")
+    H.same(ns.CleanAuto(saved, "1.60.1.71346"), { open = false, craftStrikes = 0, openStrikes = 2,
+        build = "1.60.1.71346", blocked = "ADDON_ACTION_BLOCKED: C_TradeSkillUI.OpenTradeSkill()" },
+        "another build: the refusal stays with its blocked call, what worked is tried again")
+    -- FRV-238: the game's answer of 2026-12-06 survives the client update that dropped it before
+    local blockedCraft = { craft = false, craftStrikes = 2, openStrikes = 1, build = "1.60.1.71139",
+        blocked = "ADDON_ACTION_BLOCKED: UNKNOWN()" }
+    H.same(ns.CleanAuto(blockedCraft, "1.60.1.71346"), { craft = false, craftStrikes = 2, openStrikes = 0,
+        build = "1.60.1.71346", blocked = "ADDON_ACTION_BLOCKED: UNKNOWN()" }, "a blocked craft stays blocked")
+    H.same(ns.CleanAuto({ craft = false, build = "1.60.1.71139" }, "1.60.1.71139"),
+        { craft = false, craftStrikes = 2, openStrikes = 0, build = "1.60.1.71139" }, "a refusal counts as tried enough")
+    H.same(ns.CleanAuto({ craft = true, open = true, craftStrikes = 1, blocked = "ADDON_ACTION_FORBIDDEN: x()",
+        build = "1.60.1.71139" }, "1.60.1.71346"), { craftStrikes = 0, openStrikes = 0, build = "1.60.1.71346" },
+        "nothing refused: another build starts afresh")
     H.same(ns.CleanAuto({ craft = "yes", craftStrikes = -1, openStrikes = 1.5 }), { craftStrikes = 0, openStrikes = 0 },
         "broken values")
 end)
