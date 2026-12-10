@@ -18,8 +18,8 @@ local _, FM = ...
 --   list      the sniped items in Blizzard's ScrollBox (8 rows, a scroll bar with more): item, buyout, cheapest now
 --             (with the units at or under your buyout), bought now (against the limit, "490/600", or since the count
 --             was last reset), bought today, the state in words, a Buy button on a row with an offer (FRV-40), pause /
---             resume (FRV-101: a paused row is greyed with "paused"; one the sniper paused after failures reads
---             "paused: failed" in orange with the reason in its tooltip, FRV-373), x = stop sniping it, the two at the row's right
+--             resume (FRV-101: a paused row is greyed with "paused"; only you pause an item, FRV-482: the tooltip names
+--             the ghost listings the sniper ignores instead), x = stop sniping it, the two at the row's right
 --             end; a click loads the item into the add row, a right-click opens its menu: "Watch price instead"
 --             pauses the snipe and watches the item's price at its buyout (FRV-149). Without the scroll bar the rows
 --             reach the end of the header line (FRV-101). Each column is as wide as its widest value (FRV-128, Layout:
@@ -100,8 +100,7 @@ local COLUMNS = {
     { id = "now", header = "Bought now", fallback = 84, samples = function() return { "99,999/99,999" } end },
     { id = "today", header = "Bought today", fallback = 72, samples = function() return { "999,999" } end },
     { id = "state", fallback = 82, samples = function()
-        return { "not stackable", "done", "paused", "paused: failed", "confirm", "buying", "at your price", "budget spent",
-            "over budget" }
+        return { "not stackable", "done", "paused", "confirm", "buying", "at your price", "budget spent", "over budget" }
     end },
 }
 
@@ -557,12 +556,16 @@ local function RowTooltip(self)
     if state.kind == "item" then
         GameTooltip:AddLine(FM.GuideWordTip("perAuction"), 1, 0.35, 0.35, true) -- the help source's Words (FRV-449)
     end
-    if state.pauseWhy then
-        -- the sniper paused it after failures (FRV-373)
-        GameTooltip:AddLine(string_format("Paused by the sniper: 3 purchases of the same offer failed in a row (%s). Resume it to try again; it also resumes the next time sniping starts.",
-            state.pauseWhy), 1, 0.6, 0.2, true)
-    elseif state.paused then
+    if state.paused then
         GameTooltip:AddLine("Paused: not searched or bought until you resume it.", 0.6, 0.6, 0.6, true)
+    end
+    -- the ghost listings it ignores (FRV-482): the AH shows them, the server refused them twice
+    local ghosts = FM.SnipeGhosts and FM.SnipeGhosts(key)
+    if ghosts then
+        GameTooltip:AddLine("Ignored: ghost listings (the server refuses them, but the AH still shows them)", 1, 0.6, 0.2, true)
+        for _, g in ipairs(ghosts) do
+            GameTooltip:AddLine("  " .. FM.FormatCount(g.qty) .. " at " .. FM.FormatMoney(g.unit), 1, 0.6, 0.2)
+        end
     end
     -- what it bought since its count was last reset, against the limit when it has one (FRV-128)
     if state.n or state.got > 0 then
@@ -611,7 +614,6 @@ end
 local function RowState(state)
     if state.kind == "item" then return "not stackable", GREY, nil, true end
     if state.done then return "done", GREY, nil, true end
-    if state.pauseWhy then return "paused: failed", ORANGE, nil, true end -- the sniper paused it (FRV-373)
     if state.paused then return "paused", GREY, nil, true end
     if state.confirm then return "confirm", GREEN, { 0.1, 0.6, 0.2 } end
     if state.buying then return "buying", "|cFF66CCFF", { 0.1, 0.35, 0.7 } end

@@ -29,7 +29,7 @@
 --     done leaves only the item still sniped (Thick Leather 30/30, Light Leather 248/248, Light Hide 31/31 done,
 --     Deeprock Salt 0/5), Clear paused removes only the paused rows (a done and paused one too), each at once; a button
 --     with nothing to remove is disabled and its tooltip says how many items it removes
---   * FRV-373: an item the sniper paused after failures reads "paused: failed" in orange; its resume button lifts it
+--   * FRV-482: a row's tooltip names the ghost listings the sniper ignores, Cheapest now shows the next real units
 --   * FRV-374: while sniping the list and its bar take the wheel only while Shift is held
 -- How it looks and whether the client accepts these calls is the in-game test's job.
 
@@ -334,10 +334,10 @@ H.test("sniper window: the headers, and every column as wide as its widest value
     H.eq(row.cheap.width, 22 * 6 + 2, "Cheapest now fits 999g 99s 99c  (99,999)")
     H.eq(row.now.width, 13 * 6 + 2, "Bought now fits 99,999/99,999")
     H.eq(row.today.width, 12 * 6 + 2, "Bought today fits its header, wider than 999,999")
-    H.eq(row.state.width, 14 * 6 + 2, "the state fits paused: failed (FRV-373), wider than not stackable")
+    H.eq(row.state.width, 13 * 6 + 2, "the state fits not stackable and at your price")
     -- name 24 + 150, then each column and its 8 px gap, the 92 px of Buy, pause and remove, the list's 14 px on
     -- the left and 34 px with the scroll bar on the right
-    local columns = 24 + 150 + 8 + (74 + 8) + (134 + 8) + (80 + 8) + (74 + 8) + (86 + 8)
+    local columns = 24 + 150 + 8 + (74 + 8) + (134 + 8) + (80 + 8) + (74 + 8) + (80 + 8)
     H.eq(f.width, 14 + columns + 92 + 34, "the window widened so the state ends left of Buy also with the bar")
 end)
 
@@ -642,25 +642,35 @@ H.test("sniper window: 15 items all reach the list, the list takes the wheel onl
     H.eq(f.scrollBox.mouseWheel, true, "sniping off: the wheel scrolls the list")
 end)
 
-H.test("sniper window: an item the sniper paused after failures reads paused: failed in orange, resume lifts it (FRV-373)", function()
+H.test("sniper window: a row's tooltip names the ghost listings it ignores, Cheapest now shows the next units (FRV-482)", function()
     local FM, env, ah = Load()
     local key = tostring(HIDE)
     FM.SnipeSet(key, 500)
     local f = Open(FM, env)
-    for _ = 1, 3 do
-        ah.results[HIDE] = { { unitPrice = 400, quantity = 3, numOwnerItems = 0 } }
-        env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", HIDE)
-        FM.SnipeBuyClick()
-        env.FireEvent("COMMODITY_PRICE_UPDATED", 450, 1350) -- dearer than the offer shown
-    end
-    H.eq(FM.SnipeItemState(key).pauseWhy, "it got dearer, someone was faster", "paused by the sniper")
+    FM.R().snipe.ghosts = { [key] = { [400] = { q = 3, t = env.clock } } } -- refused twice while the AH still showed it
+    ah.results[HIDE] = {
+        { unitPrice = 400, quantity = 3, numOwnerItems = 0 },
+        { unitPrice = 450, quantity = 2, numOwnerItems = 0 }
+    }
+    env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", HIDE)
     local row = f.scrollBox.rows[1]
-    H.eq(row.state:GetText(), "|cFFFF9933paused: failed|r", "the state in orange")
-    H.eq(row.alpha, 0.6, "greyed like a paused row")
-    H.eq(row.pause.normalTexture, "Interface\\Buttons\\UI-SpellbookIcon-NextPage-Up", "the play icon to resume")
-    Fire(row.pause, "OnClick")
-    H.eq(FM.SnipePaused(key), false, "the resume button resumes it")
-    H.eq(f.scrollBox.rows[1].state:GetText():find("paused", 1, true), nil, "the row no longer says paused")
+    H.eq(row.cheap:GetText():find(FM.FormatMoney(450), 1, true), 1, "Cheapest now: the next real units, not the ghost")
+    H.eq(FM.SnipePaused(key), false, "nothing paused")
+    H.eq(row.state:GetText():find("paused", 1, true), nil, "the row does not say paused")
+    local lines = {}
+    env.GameTooltip = {
+        SetOwner = function() lines = {} end,
+        AddLine = function(_, text) lines[#lines + 1] = text end,
+        AddDoubleLine = function(_, left, right) lines[#lines + 1] = left .. ": " .. right end,
+        Show = function() end,
+        Hide = function() end
+    }
+    Fire(row, "OnEnter")
+    local text = table.concat(lines, "\n")
+    H.eq(text:find("Ignored: ghost listings (the server refuses them, but the AH still shows them)", 1, true) ~= nil, true,
+        "the tooltip says why it ignores them")
+    H.eq(text:find("  3 at " .. FM.FormatMoney(400), 1, true) ~= nil, true, "and names the ghost: 3 at its price")
+    H.eq(text:find("Cheapest now: " .. FM.FormatMoney(450), 1, true) ~= nil, true, "Cheapest now leaves the ghost out")
 end)
 
 H.test("sniper window: while sniping the list takes the wheel only with Shift held (FRV-374)", function()

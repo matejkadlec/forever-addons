@@ -4193,8 +4193,8 @@ per purchase.
     (every unit of the item the sniper bought today on this character, "980"; until 1.42 one "Bought today" column
     held both, "980  490/600") and the state in words: "at your
     price" (green row), "buying" (blue), "confirm", "budget spent", "over budget", "not stackable", "done", "paused"
-    (both greyed; a done item says "done" also while paused), "paused: failed" in orange and greyed (1.102, FRV-373:
-    the sniper paused it after failures, see Pause). A row with an offer has a Buy button (Confirm while its
+    (both greyed; a done item says "done" also while paused; "paused: failed" in orange, the sniper's own pause of
+    1.102 to 1.138, is gone since 1.139, FRV-482). A row with an offer has a Buy button (Confirm while its
     quote waits for a second step, see below). At the row's right end (1.39, FRV-101): pause / resume (Blizzard's
     stopwatch pair: the pause icon while it snipes, the play icon while it is paused, below) and x = stop sniping it
     (its price and number stay saved, its count starts at 0 when it is added again); without the scroll bar the rows
@@ -4361,21 +4361,27 @@ per purchase.
   paused, done ... Resume one or add another." (with only done items: "Every item is done (its number bought) or
   cannot be sniped. Refresh a done item to buy its number again, or add another.", 1.46, FRV-153); on Blizzard's Buy page of a paused item "... is paused. Resume it, or
   go back to the item list for the others."; the marketplace's chat line ends "(paused)" for a paused item.
-  * Paused by the sniper (1.102, FRV-373, `saved.pauseWhy`): 3 failures in a row of the same offer (its units and what
-    the search showed for them) with a reason the server gave (a quote under or over the offers shown, the offer
-    gone, no valid price, the purchase failed, a confirmed purchase the server failed) pause the item as your pause
-    does, with that reason kept: the row reads "paused: failed" in orange, its tooltip "Paused by the sniper: 3
-    purchases of the same offer failed in a row (<reason>). Resume it to try again; it also resumes the next time
-    sniping starts.", and one chat line says so. Its resume button, a change of the snipe (Update, Refresh, the
-    marketplace) or the next start of sniping (the window opened at the AH, "Try again") lifts it; your own pause is
-    never lifted that way. Your own state (over budget, Blizzard's buy window open) counts nothing, a new offer starts
-    the count again, a purchase of the item clears it
+  * Only you pause an item (1.139, FRV-482): from 1.102 to 1.138 (FRV-373, `saved.pauseWhy`) the sniper paused an
+    item itself after 3 failures in a row of the same offer, and with the AH's ghost listings that paused items whose
+    next units were real. An item it paused that way resumes at the first read of the saved data; your own pauses stay
+* Ghost listings (1.139, FRV-482): the Forever AH can keep listing commodity units the server no longer sells. An
+  offer (the units of others at one price, as the search showed them) is a ghost when the server refuses it (a quote
+  over the offers shown, the offer gone, no valid price, the purchase failed or a confirmed one failed; a quote under
+  them never counts, see above, nor your own state: a pause, the budget, Blizzard's buy window, a missed wheel step),
+  the sniper's own search sent after that refusal still shows it with the same units, and the server refuses it
+  again. Its units are then left out of the item's offers, so the next units at your price are offered at once; one
+  chat line names it ("Murloc Eye: ignoring 20 at 1s 5c: the server refuses them, but the AH still shows them (a
+  ghost listing)", two ghosts of one refusal in one line), the row's tooltip lists the item's ghosts ("Ignored: ghost
+  listings ...", one line each with its units and price), Cheapest now and the units at your price leave them out.
+  A ghost is judged again as soon as a search shows another number of units at its price, or none there while its
+  rows reach past that price (an empty answer too); it is saved (`R.snipe.ghosts`), so it outlasts a `/reload`, and forgotten after 48 hours.
+  An offer refused together with a ghost in both refusals, its units unchanged, is a ghost too until its units change
 * Each failure is said once (1.102, FRV-373): the chat line "Snipe of <item> cancelled: <reason>" (or "failed: ..."
   for a confirmed purchase) comes once per item, reason and offer, so a wheel step that meets the same refusal again
   says nothing new; a new offer or another reason says it again, and a purchase of the item forgets it. Until 1.101
   every wheel step printed its line. Every failure still goes into the log (below)
 * The log (1.102, FRV-373, `R.snipe.log`): every failure is one line, with the quote's numbers next to what the search
-  showed, and AH errors while sniping (`AUCTION_HOUSE_BROWSE_FAILURE`, "Internal auction error." on Blizzard's browse
+  showed, every ghost found or judged again (1.139, FRV-482), and AH errors while sniping (`AUCTION_HOUSE_BROWSE_FAILURE`, "Internal auction error." on Blizzard's browse
   list; `AUCTION_HOUSE_SHOW_ERROR`); the last 100 lines are kept, for an analysis outside the game (Data format)
 * Right-click a row (1.82, FRV-149): a menu with **Watch price instead**: the item paused and its price watched at
   its buyout (see Price watch, The sniper); resume the row to snipe it again.
@@ -4916,12 +4922,13 @@ Picks skip).
 * `legacy[char][perk]` (1.116, FRV-410, optional, made at the first read of the Legacy tree): `{ { t, rank }, ... }`
   oldest first (epoch seconds), one entry each time the character's rank of the perk (`bartering`, `masterChef`,
   `bountifulHarvest`) changed; `FM.LegacyRankAt(char, perk, t)` reads it. `/fm wipe confirm` keeps it
-* `snipe` sniper: `list` (sniped keys in order), `saved[key] = { p = copper, n, got, paid, paused, pauseWhy, picks, tracedGot, tracedMax, traceId }` (kept after removal;
+* `snipe` sniper: `list` (sniped keys in order), `saved[key] = { p = copper, n, got, paid, paused, picks, tracedGot, tracedMax, traceId }` (kept after removal;
   `n` = "buy at most", 1.25 on; `got`, `paid` = units bought since the count was last reset and what they cost, only
   with a number until 1.42, with or without one since 1.43 (FRV-128: set to 0 when the item is added to the list or
   reset; a saved entry from before keeps its count, an item without a number starts at 0); `paused` =
-  true while the item is paused, 1.39, FRV-101, optional; `pauseWhy` = the reason when the sniper paused it after 3
-  failures of one offer (1.102, FRV-373, optional; cleared with the pause, a pause without it is yours); `picks[id] = { n, at, char, pick, sent }` = the picks of the market
+  true while the item is paused, 1.39, FRV-101, optional; `pauseWhy` (1.102 to 1.138, FRV-373) = the reason
+  when the sniper paused it after 3 failures of one offer; since 1.139 (FRV-482) the first read of the saved data
+  clears it with the pause it marked, a pause without it is yours and stays; `picks[id] = { n, at, char, pick, sent }` = the picks of the market
   table the item is sniped for (1.45, FRV-143, optional): `n` units still to buy for it as of `tracedGot` (the item's
   `got` then; what was bought since comes off the picks in proportion; 0 = all it may bought, its plan still asks),
   `at` the time of its plan (`FM.trade.pickAt`), `char` the character that sent it and `pick` its item key (1.46,
@@ -4941,7 +4948,11 @@ Picks skip).
   from the start to the quote, the seconds from the search to the quote, the offer's rows and the search's first 5 as
   `unit:units/unit:units`, the reason in words, which may hold commas: the rest of the line; a field without a value
   is empty), an AH error `t,e,browse` (`AUCTION_HOUSE_BROWSE_FAILURE`) or `t,e,error,<n>` (`AUCTION_HOUSE_SHOW_ERROR`,
-  `Enum.AuctionHouseError`)
+  `Enum.AuctionHouseError`), a ghost found `t,g,key,unit,qty` or judged again `t,r,key,unit,qty,shown` (1.139, FRV-482:
+  its unit price and units; shown = the units a search shows at that price now, 0 for none). `ghosts` (1.139, FRV-482,
+  optional): `ghosts[key][unit] = { q, t }` = the ghost listings the sniper ignores, `q` units of others at `unit`
+  copper, found at `t` (epoch seconds); one goes when a search shows another number at its price or none, or 48 hours
+  after `t` (pruned at the first read of a session and whenever the item's ghosts are read)
 
 ## Analysis outside the game
 

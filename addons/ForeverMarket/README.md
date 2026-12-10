@@ -98,6 +98,7 @@ The numbers in a Flip row's Backtest section, and the chances that a Dip's or a 
 - It never pays more than the price you set, nor more than the offer it showed you: the server's price is checked before any gold leaves
 - It spends at most its budget, all items together: 50% of your gold by default, taken again every time the window opens, or an amount you set
 - It buys only stackable items (commodities) and never your own auctions. It pauses in combat and during a deep scan
+- The Auction House sometimes shows units that are no longer there. When the server refuses to sell the same units twice while the Auction House still lists them, the sniper ignores them and buys the next ones at your price; the chat says so once and the row's tooltip lists what it ignores
 - Settings > Sniper can ask for a second wheel step before every purchase
 
 Add an item by typing its name, by Shift+clicking it in your bags, a chat link or the Auction House, or by dragging it onto the window; set its price per unit and, if you like, the most units to buy. From the marketplace, Shift+click a row at the Auction House, or use "Add plan to sniper" or "Snipe materials..." in a row's right-click menu. The `?` next to the window's X repeats these rules.
