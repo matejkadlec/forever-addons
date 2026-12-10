@@ -4375,9 +4375,10 @@ per purchase.
   listings ...", one line each with its units and price), Cheapest now and the units at your price leave them out.
   A ghost is judged again as soon as a search shows another number of units at its price, or none there while its
   rows reach past that price (an empty answer too); it is saved (`R.snipe.ghosts`), so it outlasts a `/reload`, and forgotten after 48 hours.
-  A refused purchase of several offers makes no ghost, since it cannot tell which of them the server lacks: after a
-  refusal the item buys one offer (its cheapest) at a time until a purchase succeeds or the refused offers change, so
-  a ghost next to real units is found alone and the real ones are bought, with a limit or without one
+  A refused purchase of several offers counts for neither of the two refusals, since it cannot tell which of them the
+  server lacks: after a refusal the item buys one offer (its cheapest) at a time until a purchase succeeds or the
+  refused offers change, and a ghost needs two refused purchases of its offer alone, so a ghost next to real units is
+  found alone and the real ones are bought, with a limit or without one
 * Each failure is said once (1.102, FRV-373): the chat line "Snipe of <item> cancelled: <reason>" (or "failed: ..."
   for a confirmed purchase) comes once per item, reason and offer, so a wheel step that meets the same refusal again
   says nothing new; a new offer or another reason says it again, and a purchase of the item forgets it. Until 1.101

@@ -27,8 +27,8 @@ local addonName, FM = ...
 -- exist). It is saved (R.snipe.ghosts) and left out of the item's offers until the AH shows another number of units at
 -- its price or none (then it is judged again), at most 48 hours; the item keeps sniping the next units at its price.
 -- A refused purchase of several offers cannot tell which of them the server lacks: after a refusal the item's hits
--- take one offer at a time (its cheapest) until a purchase succeeds, and only a refused purchase of one offer makes
--- a ghost, so real units next to a ghost are bought. One chat line names each new ghost, the window's row tooltip the
+-- take one offer at a time (its cheapest) until a purchase succeeds, and a ghost needs two refused purchases of that
+-- one offer alone, so real units next to a ghost are bought. One chat line names each new ghost, the window's row tooltip the
 -- ones it ignores.
 -- Every failure, every ghost, and the AH's error events while sniping, go into R.snipe.log (the last 100) with the
 -- quote's numbers
@@ -188,8 +188,9 @@ local S = {
                      -- ghost listings left out (FRV-482)
     answer = {},     -- [itemID] = GetTime() the sniper sent the search whose answer the client holds for it, false
                      -- for an answer to someone else's search (FRV-482: only its own search sent after a refusal counts)
-    refused = {},    -- [key] = { at = GetTime(), offers = { [unit] = listed units } } the offers of its last purchase
-                     -- the server refused (FRV-482); while it is there the item's hits take one offer at a time
+    refused = {},    -- [key] = { at = GetTime(), offers = { [unit] = listed units }, one } the offers of its last
+                     -- purchase the server refused, one = it held a single offer (FRV-482); while it is there the
+                     -- item's hits take one offer at a time
     kind = {},       -- [key] = "item" when the AH sells it per auction (not a commodity)
     buy = nil,       -- the purchase in flight, see SnipeBuyClick
     buyId = 0,
@@ -1747,15 +1748,15 @@ local function Call(which, fn, ...)
     return ok, err
 end
 
--- "20 at 1s 05c and 6 at 1s 60c": ghost listings for the chat ({ { unit, qty }, ... })
+-- "20 at 1s 05c": ghost listings for the chat ({ { unit, qty }, ... }; one since a ghost comes from a one-offer purchase)
 local function GhostsText(list)
     local parts = {}
     for i, g in ipairs(list) do parts[i] = FM.FormatCount(g[2]) .. " at " .. FM.FormatMoney(g[1]) end
     return table_concat(parts, " and ")
 end
 
--- Offers of the refused purchase that became ghost listings (FRV-482): saved, one log line each, one chat line for them
--- together; the item's hit goes, and the results the client holds are evaluated again without them, so the next units
+-- The offer of the refused purchase that became a ghost listing (FRV-482): saved, one log line, one chat line; the
+-- item's hit goes, and the results the client holds are evaluated again without them, so the next units
 -- at its price are offered at once
 local function MarkGhosts(key, found)
     local s = Data()
@@ -1775,15 +1776,15 @@ local function MarkGhosts(key, found)
 end
 
 -- The server refused a purchase (FRV-482). A purchase of one offer (one price, with the units the search showed others
--- list there) that the item's last refused purchase held with the same units is a ghost when this purchase's hit came
--- from the sniper's own search, sent after that refusal was answered: a search that still shows units the server
--- refused. When someone was faster, that search shows them gone or fewer. A purchase of several offers makes none (it
--- cannot tell which of them the server lacks); the next hits take one offer at a time (Evaluate). This refusal becomes
--- the item's last one
+-- list there) is a ghost when the item's last refused purchase was of that offer alone with the same units, and this
+-- purchase's hit came from the sniper's own search, sent after that refusal was answered: a search that still shows
+-- units the server refused. When someone was faster, that search shows them gone or fewer. A purchase of several
+-- offers counts for neither refusal (it cannot tell which of them the server lacks); the next hits take one offer at a
+-- time (Evaluate). This refusal becomes the item's last one
 local function Refused(buy)
     local key = buy.key
     local last = S.refused[key]
-    local fresh = last ~= nil and IsNumber(buy.sent) and buy.sent > last.at
+    local fresh = last ~= nil and last.one and IsNumber(buy.sent) and buy.sent > last.at
     local offers, found, n = {}, {}, 0
     for _, row in ipairs(buy.rows or {}) do
         local unit, listed = row[1], row[3] or row[2]
@@ -1793,7 +1794,8 @@ local function Refused(buy)
             if fresh and last.offers[unit] == listed then found[#found + 1] = { unit, listed } end
         end
     end
-    S.refused[key] = { at = GetTime(), offers = offers }
+    -- one: the count when it was refused (Unghosted takes changed offers out of the record later)
+    S.refused[key] = { at = GetTime(), offers = offers, one = n == 1 }
     if n == 1 and found[1] then MarkGhosts(key, found) end
 end
 
