@@ -1060,11 +1060,11 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   "ForeverArtisan_Contacts remembers both: install or enable it" while that module is not loaded; also under the first
   scan's text); on Flip what a flip waits for while the data is short (1.117, FRV-419, `FlipEmptyText` in
   ui/table/Render.lua, the numbers from `FM.FLIP` and `FM.LIMITS.detailHours`): the scans of the last 72 hours with
-  the time they cover (`FM.ScanCover`) and the days of the 8 before today with a scan (`FM.ScanDays` in
+  the time they cover (`FM.ScanCover`) and the days of the 7 before today with a scan (`FM.ScanDays` in
   trade/Calc.lua) against what an AH flip needs (24 records of the item within 72 hours, its buyers from 2 hours of
-  scans) and a Vendor flip (prices on 3 of the 8 days before today, `FLIP.USUAL_MIN_DAYS` / `FLIP.USUAL_DAYS`, the
-  days `UsualPrice` and `FlipSignals`' 8 days' price read, and a vendor you opened once): "Flips wait for more scans.
-  So far: 1 scan in the last 72 hours; no scan on the 8 days before today." with the needs under it ("No AH flip
+  scans) and a Vendor flip (prices on 3 of the 7 days before today, `FLIP.USUAL_MIN_DAYS` / `FLIP.USUAL_DAYS`, the
+  days `UsualPrice` and `FlipSignals`' 7 days' price read, and a vendor you opened once): "Flips wait for more scans.
+  So far: 1 scan in the last 72 hours; no scan on the 7 days before today." with the needs under it ("No AH flip
   right now, and Vendor flips wait for more days of scans." when only the days are short); with enough data and no
   vendor seen (`FM.VisitsKnown`: Trade Contacts or `R.vendorSeen`) "No flip right now. Vendor flips need vendors you
   opened once: ..."; else "Nothing here right now."; Farm without Questie ("Farm needs the Questie AddOn: ...", FRV-421); on Picks why its plan has no pick (1.114, FRV-417,
@@ -2395,9 +2395,11 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   the per-scan records of 72 hours first, then the daily rollups of 60 days; nothing in 60 days = no price. It is
   marked "last" (an estimate, counted as today's) for a craft's list price and a material. Until 1.32 it was
   Auctionator's last price, mostly a copy of our own data since 1.16.
-* Usual price (`FM.UsualPrice`): the median of the daily lows of the last 8 days (today left out) from our own scans,
-  else the day's rollup; since 1.33 (FRV-48) nothing else, before Auctionator's daily lows filled the days without
-  either, so the usual price is the same with and without Auctionator.
+* Usual price (`FM.UsualPrice`): the median of the daily lows of the last 7 days (today left out; 8 days until 1.139,
+  FRV-487: `USUAL_DAYS` in trade/Calc.lua, also the flip rule's 7 days' price `u7d`, `u8d` until then, and
+  `tools/fm_analyze.py`'s `USUAL_DAYS`) from our own scans, else the day's rollup; since 1.33 (FRV-48) nothing else,
+  before Auctionator's daily lows filled the days without either, so the usual price is the same with and without
+  Auctionator.
 * 3 day history (`r.track.h`, one line per scan `<t>|<flag>|key:cost:sell:maxMat:onAH;...`, flag `~` = estimated
   from records): the 3 day ranges in tooltips and picks (the "Past 3 days" tab is gone since 1.10).
 * **Vendor flips** (1.89, FRV-327; the **Vendor** tab until 1.88, "Vendor resell" until 1.10): the items a vendor sells
@@ -2497,8 +2499,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     lists at most at 95% of the usual price ..."); with nothing of others left, at the target. Every unit earns the
     margin, the k of the highest Expected wins. A pick buys the Buy-out of the most Expected its gold pays for (fewer
     whole levels, listed under the next one, so nothing of others stays under it either); when none fits it is no pick,
-    and no Dip takes its place. Backtest (FRV-376's run on covered hours, 21.8 days): 50 rows, items +48% (strict
-    +48%), commodities +52% (+50%); 1.101 to 1.135 FRV-355's on 20.8 days, 51 rows, commodities +45% (+43%); 1.97
+    and no Dip takes its place. Backtest (FRV-487's run on covered hours, 25.8 days): 64 rows, items +52% (strict
+    +49%), commodities +51% (+49%); 1.136 to 1.139 FRV-376's on 21.8 days, 50 rows, items +48% (+48%), commodities
+    +52% (+50%); 1.101 to 1.135 FRV-355's on 20.8 days, 51 rows, commodities +45% (+43%); 1.97
     to 1.100 FRV-340's by the clock, items strict +41%; until 1.96 FRV-274's 32 rows, items +55% (+43%), commodities
     +33% (+34%)
     **A thin market's Buy-out** (1.96, FRV-336, measured in FRV-313): an item (not a commodity) with 3 to under 10
@@ -2513,9 +2516,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     20 buy-outs on the full ladders, +219% on the gold, every one with a gain; under 3 buyers a day they lost or the
     halves of the days disagreed, the band from 40 to 50% of usual earned 12% on the ladders and lost by the lower
     bound, and without the 5g the dear ones lost it all (-28% on 229g). The row tooltip says "Thin market: 5 buyers a
-    day, bought at most at 40% of the usual price and for 5g at most." and its backtest line ("21 buy-outs, +220% by
-    the strict count, every one with a gain": FRV-376's run of the tool on 21.8 days, on covered hours; FRV-355's 20,
-    +234% on 20.8 days 1.101 to 1.135; FRV-340's 21, +206% by the clock 1.97 to 1.100; FRV-313's 20 until 1.96); an amount you set
+    day, bought at most at 40% of the usual price and for 5g at most." and its backtest line ("25 buy-outs, +209% by
+    the strict count, every one with a gain": FRV-487's run of the tool on 25.8 days, on covered hours; FRV-376's 21,
+    +220% on 21.8 days 1.136 to 1.139; FRV-355's 20, +234% on 20.8 days 1.101 to 1.135; FRV-340's 21, +206% by the clock 1.97 to 1.100; FRV-313's 20 until 1.96); an amount you set
     in Picks plans such an item as before, every strategy and no thin limit. `fm_analyze.py flips` reports these
     rows apart ("Buy-out, thin market") with a table of their variants (40% against 30, 50 and 60%, 5g against 1g, 10g
     and any gold, 3 buyers against 2, 4 and 5, the swing gate off)
@@ -2580,7 +2583,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     shallow rows of the full ladders (105 by the commodity pair before). Its row tooltip says that it is a shallow dip
     and has the backtest line of these rows
   * For all three: the usual price is the lower of the median robust price of the last 72h records (24 records at least)
-    and the median of the 8 days before today (a day of records: their median robust price; an older day: its rollup's
+    and the median of the 7 days before today (a day of records: their median robust price; an older day: its rollup's
     average cheapest of others); a record's robust price is one a single cheap unit cannot move (`FM.FlipRobust`:
     the cheapest when 2% of the listed, at least 2, are within 5% of it, else 1.1 x it with them within 20%, else 1.2 x
     it plus 0.3 of how far the median is above that; never under the cheapest of others in a record with yours). The
@@ -2631,12 +2634,13 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     against 2 days of buyers), the backtest's line of its strategy and kind under the header "Backtest" with a grey
     "measured on the author's realm, Nov to Dec 2026" (1.131, FRV-428: on another realm an estimate, not a measurement
     of its market; the player README says the same) (rows with a gain, gold, strict count;
-    every line from one run of `fm_analyze.py flips` since 1.136, FRV-376: 21.8 days to 06.12., 60 full ladders, the
-    strict count on the hours the records cover; 1.101 to 1.135 FRV-355's on 20.8 days, 1.97 to 1.100 FRV-340's by
-    the clock, until 1.96 FRV-274's 15 days): Underpriced items 89%, +18%, 83%, +15%, commodities 96%, +32%, 95%,
-    +32%; Buy-out items 95%, +48%, 89%, +48%, commodities 100%, +52%, 100%, +50%; Dip items 96%, +31%, 82%, +20%,
-    commodities 90%, +22%, 90%, +19% (the ordinary Dip; a shallow one has its own line, 85%, +14%, 84%, +13%; a thin
-    market's Buy-out "21 buy-outs, +220% by the strict count, every one with a gain"), the market
+    every line from one run of `fm_analyze.py flips` since 1.140, FRV-487: 25.8 days to 10.12., 78 full ladders, the
+    strict count on the hours the records cover; 1.136 to 1.139 FRV-376's on 21.8 days, 1.101 to 1.135 FRV-355's on
+    20.8 days, 1.97 to 1.100 FRV-340's by the clock, until 1.96 FRV-274's 15 days): Underpriced items 89%, +19%, 83%,
+    +14%, commodities 95%, +31%, 95%, +31%; Buy-out items 98%, +52%, 87%, +49%, commodities 100%, +51%, 92%, +49%;
+    Dip items 94%, +23%, 80%, +18%, commodities 88%, +22%, 88%, +20% (the ordinary Dip; a shallow one has its own
+    line, 83%, +13%, 81%, +12%; a thin market's Buy-out "25 buy-outs, +209% by the strict count, every one with a
+    gain"), the market
   * **Dip rows are hidden while Exclude dip flips is checked** (1.74, FRV-259, the default; in Flip's filter row since
     1.89, in its Filters dialog until then; the footer says "dip flips hidden"): only the flips that wait for the price; a Buy-out lists now
     and stays (FRV-279). Uncheck it to see all three strategies
@@ -3223,7 +3227,7 @@ Overview group; its tooltip says what it holds.
   headers ran into each other): Item 258 px, Type / Slot 104 (gear its slot, a weapon its kind, else its subtype,
   from `C_Item.GetItemInfoInstant`), Price 88 (the cheapest unit price of others now: `FM.FreshUnitPrice`, the item
   tooltip's, your last search when it is newer than the snapshot), 7d Avg 88 (the usual price, `FM.UsualPrice`: the
-  median daily low of 8 days; "Usual" until 1.137), 7d Diff 68 (the usual price against the one of 7 days before,
+  median daily low of 7 days; "Usual" until 1.137), 7d Diff 68 (the usual price against the one of 7 days before,
   green up, red down; "Trend 7d"), On AH 70 (yours in brackets), C/8h 54, C/24h 64 (grey from the 3 day window), Bags
   54 (this character's bags and bank; "You have"), Last seen 84 (since it was last listed: its newest record or search
   with a price, else its newest daily rollup; "-" beyond 60 days). They fill the window's 932 px (it has one width).
@@ -4025,7 +4029,7 @@ Watchlist is a list of the Items tab, in Marketplace above).
     * **N % under its usual price** (a dip; `b`, 1 to 99, default 25): the Flip tab's dip test at that depth
       (`FM.FlipDip`, trade/Calc.lua, which `FM.FlipRule` uses too: one rule for both) on the item's usual price, the
       Flip tab's (`FM.FlipUsual` on `FM.FlipSignals`: the lower of the median robust price of the last 72 hours and of
-      the 8 days before today; an item needs 24 scans for it): the ladder's robust price (where max(2, 2 % of the
+      the 7 days before today; an item needs 24 scans for it): the ladder's robust price (where max(2, 2 % of the
       listed) units of others wait: one cheap unit is no dip) at most (100 - N) % of usual, not under 75 % of usual for
       over a day already, no flood, a price that does not swing; the price that counts (Min. units) under it too. At
       the default 25 % it is what the Flip tab calls a dip (`FLIP.DIP`) for the same item and data; the two gates the
@@ -5016,7 +5020,7 @@ hold, the analysis behind its constants (FRV-111, FRV-115; the Confluence page
 `waits` (1.96.3, FRV-127) measures the price dips behind **Craft and wait** again (FRV-103's wait table and materials
 threshold, first measured in FRV-111 and FRV-115) on the days your saved variables hold:
 - the dips: of an item with 25+ deep records over 48h or more and 5+ units listed on average, a record at or under
-  90% of the usual price (the median daily low of the 8 days before, at least 3) right after one above it starts a
+  90% of the usual price (the median daily low of the 7 days before, at least 3) right after one above it starts a
   dip, and the first record at 95% of usual or more ends it; a dip that is not back when its records end counts up to
   there (Kaplan-Meier). One file holds about 3 days of an item's deep records (the AddOn keeps them 72h): `--older`
   (repeatable) adds the deep records and daily lows of older copies of `ForeverMarket.lua`, and the output says the

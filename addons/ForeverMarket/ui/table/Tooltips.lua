@@ -138,7 +138,7 @@ end
 -- batch, the units listed), the backtest's line of its strategy and kind, the market (Sell and Market as every row
 -- tooltip has them, ui/RowTips.lua, FRV-68; the buyers are in Why)
 -- The Backtest header (FRV-428): its numbers and a Dip's chances were measured on the author's realm, an estimate on
--- another (FLIP.BACKTEST: tools/fm_analyze.py flips on 21.8 days to 2026-12-06)
+-- another (FLIP.BACKTEST: tools/fm_analyze.py flips on 25.8 days to 2026-12-10)
 local BACKTEST_HEAD = "Backtest" .. GREY .. "  measured on the author's realm, Nov to Dec 2026|r"
 local function FlipTooltip(row)
     if row.kind == "vendor" then return VendorTooltip(row) end -- a Vendor flip (FRV-327)
@@ -172,8 +172,8 @@ local function FlipTooltip(row)
         if capText then Note(capText) end
     end
     Header("Why")
-    Line("Usual price", Money(row.usual) .. GREY .. "  the lower of 72h " .. Money(row.u72) .. GREY .. " and 8 days "
-        .. (row.u8d and Money(row.u8d) or "?") .. "|r")
+    Line("Usual price", Money(row.usual) .. GREY .. "  the lower of 72h " .. Money(row.u72) .. GREY .. " and 7 days "
+        .. (row.u7d and Money(row.u7d) or "?") .. "|r")
     local inDip = row.kind ~= "under" -- a Buy-out and a Dip: the whole market under its usual price
     local now = inDip and row.rp or row.top
     if now and row.usual and row.usual > 0 then

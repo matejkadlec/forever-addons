@@ -788,9 +788,9 @@ end
 ---------------------------------------------------------------- usual price (flips)
 
 local DAY0 = time({ year = 2020, month = 1, day = 1, hour = 0 }) -- local days, counted from 2020-01-01
--- The days a usual price reads (UsualPrice, FlipSignals' u8d): the 8 days before today, a price on 3 of them at least;
--- in FM.FLIP too, for the Flip tab's empty text (FRV-419)
-local USUAL_DAYS, USUAL_MIN_DAYS = 8, 3
+-- The days a usual price reads (UsualPrice, FlipSignals' u7d): the 7 days before today, a price on 3 of them at least
+-- (8 days until 1.139, FRV-487); in FM.FLIP too, for the Flip tab's empty text (FRV-419)
+local USUAL_DAYS, USUAL_MIN_DAYS = 7, 3
 
 local function DayOf(seconds)
     return math_floor((seconds - DAY0) / 86400)
@@ -805,7 +805,7 @@ local function Median(list)
     return list[math_floor(#list / 2) + 1]
 end
 
--- Median of the daily lowest prices of the last 8 days (today left out) and of the last 2 of them, and today's: the
+-- Median of the daily lowest prices of the last 7 days (today left out) and of the last 2 of them, and today's: the
 -- median of today's scans' minimums so far (FRV-214, nil before today's first scan; it never counts for the usual).
 -- Per day: our scans (median of their minimums), else the daily rollup; no other source (FRV-48: Auctionator's daily
 -- lows filled the days without either until 1.32)
@@ -972,22 +972,23 @@ local FLIP = {
             far = { p8 = 0.20, p24 = 0.65, p48 = 0.78, hours = 11 } },
     },
     MIN_RECORDS = 24,  -- an item needs 24 records for a usual price
-    USUAL_DAYS = USUAL_DAYS, USUAL_MIN_DAYS = USUAL_MIN_DAYS, -- the 8 days' price: on 3 of the 8 days before today
+    USUAL_DAYS = USUAL_DAYS, USUAL_MIN_DAYS = USUAL_MIN_DAYS, -- the 7 days' price: on 3 of the 7 days before today
     -- a row's prices from then on are old: grey, not handed to Picks (a Buy-out lists now, as Underpriced)
     STALE = { under = 15 * 60, buyout = 15 * 60, dip = 60 * 60 },
-    -- the backtest of each strategy and kind, every line from one run (FRV-376): tools/fm_analyze.py flips of 1.136.0
-    -- on 21.8 days to 2026-12-06 18:19, 60 full ladders (its strategies table), the strict count on the hours the
-    -- records cover; FRV-355's on 20.8 days 1.101 to 1.135, FRV-340's by the clock 1.97 to 1.100, FRV-274's until
-    -- 1.96. The rows with a gain, gold (the simulator), and the strict count's two
+    -- the backtest of each strategy and kind, every line from one run (FRV-487): tools/fm_analyze.py flips of 1.140.0
+    -- (the usual price over 7 days) on 25.8 days to 2026-12-10 18:24, 78 full ladders (its strategies table), the
+    -- strict count on the hours the records cover; FRV-376's on 21.8 days 1.136 to 1.139, FRV-355's on 20.8 days
+    -- 1.101 to 1.135, FRV-340's by the clock 1.97 to 1.100, FRV-274's until 1.96. The rows with a gain, gold (the
+    -- simulator), and the strict count's two
     BACKTEST = {
-        under = { item = { 89, 18, 83, 15 }, commodity = { 96, 32, 95, 32 } },
-        buyout = { item = { 95, 48, 89, 48 }, commodity = { 100, 52, 100, 50 } },
-        -- a commodity's ordinary Dip without the shallow ones (the tool's "not shallow" line: 163 rows, 124 counted)
-        dip = { item = { 96, 31, 82, 20 }, commodity = { 90, 22, 90, 19 } },
-        -- a commodity's shallow Dip (FRV-319, its bounds FRV-376), the tool's "shallow" line (303 rows, 243 counted)
-        shallow = { commodity = { 85, 14, 84, 13 } },
+        under = { item = { 89, 19, 83, 14 }, commodity = { 95, 31, 95, 31 } },
+        buyout = { item = { 98, 52, 87, 49 }, commodity = { 100, 51, 92, 49 } },
+        -- a commodity's ordinary Dip without the shallow ones (the tool's "not shallow" line: 240 rows, 195 counted)
+        dip = { item = { 94, 23, 80, 18 }, commodity = { 88, 22, 88, 20 } },
+        -- a commodity's shallow Dip (FRV-319, its bounds FRV-376), the tool's "shallow" line (402 rows, 348 counted)
+        shallow = { commodity = { 83, 13, 81, 12 } },
         -- a thin market's Buy-out (FRV-336), by the strict count alone: rows, the gain on the gold, the rows with a gain
-        thin = { item = { 21, 220, 100 } },
+        thin = { item = { 25, 209, 100 } },
     },
     NAME = { under = "Underpriced", buyout = "Buy-out", dip = "Dip", vendor = "Vendor flip" }, -- vendor: FRV-327
 }
@@ -1187,18 +1188,18 @@ function FM.SellShareText(q, info)
 end
 
 local DAY_SECONDS = 86400
--- The usual price of the flip rule: the lower of the 72h median robust price and the 8 days' (u72, u8d), nil without
+-- The usual price of the flip rule: the lower of the 72h median robust price and the 7 days' (u72, u7d), nil without
 -- u72. One rule for the Flip tab and the price watch's "N % under its usual price" (FRV-150, trade/Watch.lua)
 function FM.FlipUsual(st)
     if type(st) ~= "table" or not st.u72 then return nil end
-    return st.u8d and math_min(st.u72, st.u8d) or st.u72
+    return st.u7d and math_min(st.u72, st.u7d) or st.u72
 end
 
 -- The signals of the flip rule for one item (FRV-135, as FRV-137 measured them), all from what the AddOn stores: its
 -- per-scan records (72h) and daily rollups. now = the moment (the pass's time), p = the latest scan's listings of it
 -- (FpView: whether it stacks while its item info loads). Returns st = { commodity, u72 (median robust price of the
--- records of the last 72h; nil under 24 scans of it: a merged record counts each scan it holds, FRV-436), u8d
--- (median over the 8 days before today of the day's price: the median robust price of its records, else the rollup's
+-- records of the last 72h; nil under 24 scans of it: a merged record counts each scan it holds, FRV-436), u7d
+-- (median over the 7 days before today of the day's price: the median robust price of its records, else the rollup's
 -- average cheapest of others; nil under 3 days), buyers (a day, FM.Buyers), listed72 (median units listed in the 72h
 -- records), swing ((p90 - p10) / median of the 72h robust prices, nil under 8), fresh (a record of the last 24h above
 -- 75% of the usual price), med24 (the median robust price of the records of the last 24h before the newest one, which
@@ -1271,7 +1272,7 @@ function FM.FlipSignals(key, now, p)
         if type(v) == "table" then v = FlipMedian(v) end
         if v then values[#values + 1] = v end
     end
-    if #values >= USUAL_MIN_DAYS then st.u8d = FlipMedian(values) end
+    if #values >= USUAL_MIN_DAYS then st.u7d = FlipMedian(values) end
     st.today = FlipMedian(todays)
     local U = FM.FlipUsual(st)
     if U then
@@ -1644,7 +1645,7 @@ local function FlipRow(key, p, now, t, any, ladder, live)
     f.key, f.st, f.t = key, st, live and live.t or t
     f.live = live and live.t or nil
     f.strategy = FLIP.NAME[f.kind]
-    f.usual, f.u72, f.u8d, f.today = f.U, st.u72, st.u8d, st.today
+    f.usual, f.u72, f.u7d, f.today = f.U, st.u72, st.u7d, st.today
     f.buyers, f.qty, f.own, f.under = st.buyers, p.qty, p.own, under
     -- On AH from the search: its units of others and yours
     if live then f.qty, f.own = (tonumber(live.qty) or 0) + (tonumber(live.own) or 0), tonumber(live.own) or 0 end

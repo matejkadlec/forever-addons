@@ -99,7 +99,7 @@ H.test("watch conditions: the dip is the Flip tab's: the same usual price, 25% b
     local FM, env = Load()
     H.eq(FM.WATCH_DIP_PCT, 25, "25% by default")
     H.eq(1 - FM.WATCH_DIP_PCT / 100, FM.FLIP.DIP, "the Flip tab's dip depth")
-    local st = { u72 = 13000, u8d = 12000, buyers = 300, listed72 = 40, swing = 0.2, fresh = true, floor = 1,
+    local st = { u72 = 13000, u7d = 12000, buyers = 300, listed72 = 40, swing = 0.2, fresh = true, floor = 1,
         commodity = true }
     -- the market itself 30% under usual: a Dip (or a Buy-out) on the Flip tab
     local ladder = { { 8400, 3 }, { 8450, 4 }, { 8500, 10 }, { 8600, 20 } }
@@ -107,7 +107,7 @@ H.test("watch conditions: the dip is the Flip tab's: the same usual price, 25% b
     H.eq(f ~= nil, true, "the Flip tab sees a flip in this market")
     FM.FlipSignals = function() return st end
     H.eq(FM.WatchUsual(LEATHER, env.clock), f.U, "the watch's usual price is the Flip tab's")
-    H.eq(FM.WatchUsual(LEATHER, env.clock), 12000, "the lower of the 72h and the 8 days' price")
+    H.eq(FM.WatchUsual(LEATHER, env.clock), 12000, "the lower of the 72h and the 7 days' price")
     FM.WatchSave(LEATHER, { b = FM.WATCH_DIP_PCT }, env.clock)
     local hits = Scan(FM, env, { [LEATHER] = ladder })
     H.same(hits[1] and hits[1].conds, { "b" }, "met where the Flip tab sees the dip")

@@ -1254,6 +1254,10 @@ def cmd_craft(m, args):
 # intervals of at most CLEAN_GAP_MIN, as a record after a night without scans shows about no sale (scan/Diff.lua);
 # the count by the clock stays beside it as the lower bound. An Underpriced flip's listing sells SELLS_UNDER (FRV-356).
 
+# FM.UsualPrice and FM.FlipSignals' u7d (trade/Calc.lua): the 7 days before the day, a price on 3 of them at least (8
+# days until 1.139, FRV-487). The flip port, usual_price and the waits report read the same window
+USUAL_DAYS, USUAL_MIN_DAYS = 7, 3
+
 FLIP = {'MARGIN': 0.20, 'CAP': 1.10, 'WALL_MIN': 0.85, 'WALL_UNITS': 3, 'WALL_SHARE': 0.10, 'DIP': 0.75,
         'DEAR': 50000, 'DIP_DEAR': 0.70, 'SLIDE': 0.95,   # FRV-310, FRV-311: the Dip of an item over 5g
         'TARGET': 0.95, 'FLOOD': 1.5, 'STOCK_DAYS': 2, 'SWING': 0.60,
@@ -1337,7 +1341,7 @@ def _robust_now(ladder, listed):
 
 def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip')):
     """FM.FlipRule: (row, why[, the market's Underpriced flip or Buy-out the limits left no buy of]). ladder = [(unit,
-    units)] of others cheapest first, st = the signals (commodity, u72, u8d, buyers, listed72, swing, fresh, floor,
+    units)] of others cheapest first, st = the signals (commodity, u72, u7d, buyers, listed72, swing, fresh, floor,
     under, med24, dep8 or deposit(units, price)), lim = {maxUnits, maxCost, any}. strategies: the hourly records have
     no full ladders, so the backtest runs only the Dip on them (FRV-137 did the same). An item with THIN_BUYERS to
     under MIN_BUYERS buyers a day (a thin market, FRV-336; not with any) gets the Buy-out alone: its row has thin"""
@@ -1348,7 +1352,7 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
     lim = lim or {}
     anyl = lim.get('any')
     com = bool(st.get('commodity'))
-    U = min(st['u72'], st['u8d']) if st.get('u8d') is not None else st['u72']
+    U = min(st['u72'], st['u7d']) if st.get('u7d') is not None else st['u72']
     if U < c['MIN_USUAL'] and not anyl:
         return None, 'usual price under 20c'
     buyers = st.get('buyers') or 0
@@ -1687,16 +1691,16 @@ class FlipSeries:
             d = _day_index(self.T[j])
             if d == today:
                 todays.extend([p] * self.S[j])
-            elif today - 8 <= d < today:
+            elif today - USUAL_DAYS <= d < today:
                 days.setdefault(d, []).extend([p] * self.S[j])
         vals = []
-        for d in range(today - 8, today):
+        for d in range(today - USUAL_DAYS, today):
             v = statistics.median(days[d]) if d in days else self.rolls.get(d)
             if v is not None:
                 vals.append(v)
-        st['u8d'] = statistics.median(vals) if len(vals) >= 3 else None
+        st['u7d'] = statistics.median(vals) if len(vals) >= USUAL_MIN_DAYS else None
         st['today'] = _median(todays)
-        st['_U'] = st['u72'] and (min(st['u72'], st['u8d']) if st['u8d'] is not None else st['u72'])
+        st['_U'] = st['u72'] and (min(st['u72'], st['u7d']) if st['u7d'] is not None else st['u72'])
         rp24 = [p for p in self.RP[a24:i + 1] if p]
         st['_max24'] = max(rp24, default=None)
         # the slide guard of a dear item's Dip (FRV-310): the day before this record's newest scan, the dip itself
@@ -3556,7 +3560,6 @@ FLAT_SHARE = {'i': 0.75, 'c': 0.40}   # Picks' flat share until 1.123, the error
 SHARE_GAP = 60                        # a batch: your 8h posts of one item within 60 minutes of the first (FRV-371)
 SHARE_LOADS = (0, 0.05, 0.25, 0.5, 1, 2, 3, 5, 10, math.inf)       # FRV-371's bands of the load (0.05: the commodity step)
 SHARE_PRICES = (0, 0.80, 0.95, 1.05, 1.15, 1.25, 1.50, 2, math.inf)  # FRV-371's bands of the price against usual
-USUAL_DAYS, USUAL_MIN_DAYS = 8, 3     # FM.UsualPrice: the 8 days before the day, a price on 3 of them at least
 
 
 def sell_share(n, listed, per_day, commodity, price=None, usual=None):
@@ -3589,9 +3592,10 @@ def _upper_median(vals):
 
 
 def usual_price(recs, rolls, t):
-    """FM.UsualPrice at the moment t (epoch seconds): per local day of the 8 before t's day, the median of its
-    records' minimums, else that day's rollup (its average cheapest price); the median of those days, None under 3
-    of them. recs: [{'t' (epoch seconds), 'min'}] (Market.records), rolls: [{'day', 'avgMin'}] (Market.rollups)"""
+    """FM.UsualPrice at the moment t (epoch seconds): per local day of the USUAL_DAYS (7) before t's day, the median of
+    its records' minimums, else that day's rollup (its average cheapest price); the median of those days, None under
+    USUAL_MIN_DAYS (3) of them. recs: [{'t' (epoch seconds), 'min'}] (Market.records), rolls: [{'day', 'avgMin'}]
+    (Market.rollups)"""
     today = _day_index(t)
     ours = {}
     for x in recs:
@@ -4014,11 +4018,12 @@ class WaitSeries:
         self._usual = {}
 
     def usual(self, t):
-        """the usual price before t: the median of the daily average lows of up to 8 days before t's day, at least 3"""
+        """the usual price before t: the median of the daily average lows of up to USUAL_DAYS (7) days before t's day,
+        at least USUAL_MIN_DAYS (3)"""
         day = int((t - EPOCH) // 86400)
         if day not in self._usual:
-            vals = [self.days[d] for d in range(day - 8, day) if d in self.days]
-            self._usual[day] = statistics.median(vals) if len(vals) >= 3 else None
+            vals = [self.days[d] for d in range(day - USUAL_DAYS, day) if d in self.days]
+            self._usual[day] = statistics.median(vals) if len(vals) >= USUAL_MIN_DAYS else None
         return self._usual[day]
 
     def at(self, t):
@@ -4245,8 +4250,9 @@ def cmd_waits(m, args):
         print('  (trade/Picks.lua\'s WAIT_TABLE was not found next to the tool: its values are left out)')
     dips = [x for s in counted for x in wait_dips(s)]
     print('Dips (a record at or under %d%% of usual right after one above it; usual = the median of the daily average '
-          'lows of the 8 days before, at least 3; back = a record at %d%% of usual or more, else followed to the end of '
-          'the records): %d of %d items' % (100 * WAIT_START, 100 * WAIT_BACK, len(dips), len({x['key'] for x in dips})))
+          'lows of the %d days before, at least %d; back = a record at %d%% of usual or more, else followed to the end '
+          'of the records): %d of %d items' % (100 * WAIT_START, USUAL_DAYS, USUAL_MIN_DAYS, 100 * WAIT_BACK, len(dips),
+                                               len({x['key'] for x in dips})))
     rnd = random.Random(4)
 
     def p48(ds):

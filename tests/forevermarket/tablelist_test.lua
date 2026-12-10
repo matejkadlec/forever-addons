@@ -441,7 +441,7 @@ H.test("empty states: Farm without Questie names the AddOn it needs, never your 
 end)
 
 -- FRV-419: Flip without a row says what a flip waits for, with what the data has: the scans of the last 72 hours and
--- the time they cover (an AH flip: 24 records of the item, buyers from 2 hours of scans), the days of the 8 before today
+-- the time they cover (an AH flip: 24 records of the item, buyers from 2 hours of scans), the days of the 7 before today
 -- with a scan (a Vendor flip: 3) and whether a vendor was seen. Enough data and a vendor: the usual text; rows, a
 -- search and filters win as on every tab
 H.test("empty states: Flip without rows says what a flip waits for and how much data there is (FRV-419)", function()
@@ -465,9 +465,9 @@ H.test("empty states: Flip without rows says what a flip waits for and how much 
     FM.TableRowsOf("flips", "")
     -- one scan: what a flip waits for, how much is there, no vendor seen
     Scans({ 0 })
-    H.eq(FM.TableEmptyText("flips"), "Flips wait for more scans. So far: 1 scan in the last 72 hours; no scan on the 8 days "
+    H.eq(FM.TableEmptyText("flips"), "Flips wait for more scans. So far: 1 scan in the last 72 hours; no scan on the 7 days "
         .. "before today.\n\nAn AH flip needs the item's usual price, from 24 scans of it within 72 hours, and its buyers, from "
-        .. "the sales seen over at least 2 hours of scans. A Vendor flip needs prices on 3 of the 8 days before today and a "
+        .. "the sales seen over at least 2 hours of scans. A Vendor flip needs prices on 3 of the 7 days before today and a "
         .. "vendor you opened once (none yet). Flips fill in as more scans come in.", "one scan")
     -- the numbers come from the rule's constants
     FM.FLIP.MIN_RECORDS = 30
@@ -478,7 +478,7 @@ H.test("empty states: Flip without rows says what a flip waits for and how much 
     H.same({ FM.ScanCover() }, { 57, 840, 120 }, "57 scans covering 14 hours")
     H.eq(FM.ScanDays(), 1, "yesterday's evening")
     H.eq(FM.TableEmptyText("flips"):find("^No AH flip right now, and Vendor flips wait for more days of scans%. So far: 57 scans "
-        .. "in the last 72 hours, covering 14 hours; scans on 1 of the 8 days before today%.") ~= nil, true, FM.TableEmptyText("flips"))
+        .. "in the last 72 hours, covering 14 hours; scans on 1 of the 7 days before today%.") ~= nil, true, FM.TableEmptyText("flips"))
     -- a scan every hour of the last 5 days: enough for both; no vendor seen yet
     Scans(Every(60, 5 * 1440, 0))
     H.eq(FM.ScanDays(), 5, "5 days before today")
@@ -495,11 +495,16 @@ H.test("empty states: Flip without rows says what a flip waits for and how much 
     H.eq(FM.TableEmptyText("flips"), "No match for \"zzz\".", "the search says so")
     -- a scan 9 days ago counts for neither; one of today counts for the 72 hours, not for the days before today
     Scans({ 9 * 1440, 60 })
-    H.eq(FM.ScanDays(), 0, "9 days ago and today: no day of the 8 before today")
+    H.eq(FM.ScanDays(), 0, "9 days ago and today: no day of the 7 before today")
+    -- FRV-487: the window is the 7 days before today (8 until 1.139): a scan 8 days ago is out of it, 7 days ago in it
+    Scans({ 8 * 1440 })
+    H.eq(FM.ScanDays(), 0, "8 days ago: out of the window")
+    Scans({ 7 * 1440 })
+    H.eq(FM.ScanDays(), 1, "7 days ago: in it")
     -- the tab button's tooltip names the same needs in one sentence
     local tip = FM.TableTabTipLines("flips")
     H.eq(tip[#tip], "They need data first: an AH flip the item's usual price from 24 scans of it within 72 hours and its "
-        .. "buyers; a Vendor flip prices on 3 of the 8 days before today and a vendor you opened once.", "the tooltip")
+        .. "buyers; a Vendor flip prices on 3 of the 7 days before today and a vendor you opened once.", "the tooltip")
 end)
 
 -- FRV-424: Learn while no trainer was seen says that a trainer's or vendor's recipes show once you opened them, and the

@@ -8,6 +8,7 @@ small fixture of listing rows. Standard library only; run from the repository ro
 import calendar
 import importlib.util
 import os
+import re
 import time
 import unittest
 
@@ -68,7 +69,7 @@ def utc_day(y, m, d):
 
 
 class UsualPriceTest(unittest.TestCase):
-    # the moment: 10 December, noon; its 8 days are 2 to 9 December
+    # the moment: 10 December, noon; its 7 days are 3 to 9 December (8 days, 2 to 9 December, until 1.139: FRV-487)
     T = local_noon(2026, 12, 10)
 
     def recs(self, *days_prices):
@@ -83,12 +84,29 @@ class UsualPriceTest(unittest.TestCase):
         recs = self.recs((9, [100, 300, 200]), (8, [150]), (5, [400, 100]))
         self.assertEqual(fa.usual_price(recs, [], self.T), 200)
 
-    def test_three_days_at_least_and_only_the_8_days_before(self):
-        # today's and 1 December's records do not count: two days are left
-        recs = self.recs((10, [50]), (1, [60]), (9, [100]), (8, [200]))
+    def test_three_days_at_least_and_only_the_7_days_before(self):
+        # today's, 1 and 2 December's records do not count: two days are left
+        recs = self.recs((10, [50]), (1, [60]), (2, [70]), (9, [100]), (8, [200]))
         self.assertIsNone(fa.usual_price(recs, [], self.T))
-        recs += self.recs((2, [300]))
+        recs += self.recs((3, [300]))
         self.assertEqual(fa.usual_price(recs, [], self.T), 200)
+
+    def test_the_8th_day_back_is_left_out(self):
+        # FRV-487, the days of tests/forevermarket/flips_test.lua's case: 2 December (8 days back) 3s, 3 to 6 December
+        # 1s, 7 to 9 December 3s: the 7 days give 1s (with 2 December the upper middle of 8 was 3s)
+        recs = self.recs((2, [300]), (3, [100]), (4, [100]), (5, [100]), (6, [100]), (7, [300]), (8, [300]), (9, [300]))
+        self.assertEqual(fa.usual_price(recs, [], self.T), 100)
+        # 2, 8 and 9 December: 2 days in the window, none (the 8 days had 3)
+        recs = self.recs((2, [100]), (8, [100]), (9, [100]))
+        self.assertIsNone(fa.usual_price(recs, [], self.T))
+
+    def test_the_window_is_trade_calc_luas(self):
+        # the port reads the days FM.UsualPrice and FM.FlipSignals read
+        with open(os.path.join(ROOT, "addons", "ForeverMarket", "trade", "Calc.lua"), encoding="utf-8") as fh:
+            got = re.search(r"^local USUAL_DAYS, USUAL_MIN_DAYS = (\d+), (\d+)$", fh.read(), re.M)
+        self.assertIsNotNone(got)
+        self.assertEqual((fa.USUAL_DAYS, fa.USUAL_MIN_DAYS), (int(got.group(1)), int(got.group(2))))
+        self.assertEqual((fa.USUAL_DAYS, fa.USUAL_MIN_DAYS), (7, 3))
 
     def test_a_day_without_records_takes_its_rollup(self):
         rolls = [{"day": utc_day(2026, 12, 7), "avgMin": 500}, {"day": utc_day(2026, 12, 9), "avgMin": 9999}]

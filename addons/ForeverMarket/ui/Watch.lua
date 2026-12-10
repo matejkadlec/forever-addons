@@ -183,7 +183,7 @@ local function PriceRow(w, label, y, tip)
     row.breakEven:SetPoint("LEFT", row.usual, "RIGHT", 4, 0)
     Tip(row.check, label, tip)
     for _, b in ipairs(row.money.boxes) do Tip(b, label, tip) end
-    Tip(row.usual, "usual", "Fills in the item's usual price: the median of its daily lows of the last 8 days.", "hover")
+    Tip(row.usual, "usual", "Fills in the item's usual price: the median of its daily lows of the last 7 days.", "hover")
     Tip(row.breakEven, "break-even", "Fills in the item's break-even, the dashed line of its history: the Min. price of a craft you know, else what you paid for it, else the Min. price of a craft you could learn.", "hover")
     CheckOnInput(row.money.boxes, row.check)
     return row
@@ -194,7 +194,7 @@ local RISE_TIP = "Met when fewer than Min. units of others are listed under this
 local CHANGE_TIP = "Met when the price moved this many percent from the price at the last notification (the first time: the price when you saved the watch), in the direction chosen; with \"and at least\" also by that much. Each notification moves the reference to the price then, so a steady slide notifies once per step."
 local UNITS_TIP = "The price that counts is that of the Nth cheapest unit of others: with 20, a single cheap unit does not trip Drops to. Your own auctions never count."
 -- the conditions that follow the market by themselves (FRV-150)
-local DIP_TIP = "A dip, as the Flip tab calls it: met when the market is at least this many percent under the item's usual price, the one the Flip tab uses (the lower of the median robust price of the last 72 hours and of the 8 days before today; an item needs 24 scans for it). The Flip tab's test decides: the price where a few units of others wait (one cheap unit is no dip), not under usual for over a day already, no flood of listings, a price that does not swing; the price that counts (Min. units) must be under it too. It moves with the usual price: no price to type. 25% (the default) is the depth the Flip tab calls a dip. It notifies once; then it stays met and silent until a later check finds the price 3% above the dip price."
+local DIP_TIP = "A dip, as the Flip tab calls it: met when the market is at least this many percent under the item's usual price, the one the Flip tab uses (the lower of the median robust price of the last 72 hours and of the 7 days before today; an item needs 24 scans for it). The Flip tab's test decides: the price where a few units of others wait (one cheap unit is no dip), not under usual for over a day already, no flood of listings, a price that does not swing; the price that counts (Min. units) must be under it too. It moves with the usual price: no price to type. 25% (the default) is the depth the Flip tab calls a dip. It notifies once; then it stays met and silent until a later check finds the price 3% above the dip price."
 -- the feed's snapshots only where its AddOn is installed (FRV-432)
 local LOW_TIP = "Met when the price is at or under the lowest price of others of these days: today and the days before it (scans, " .. FM.IfFeed("feed snapshots, ", "") .. "daily rollups and your searches of the item; the data being checked left out). An item with fewer days of data uses the days it has; 1 is today alone. It notifies once; then it stays met and silent until a later check finds the price 3% above that low."
 local AGAIN_TIP = "For an item nobody else lists: met when others list it again (at least Min. units of them) after a check found none. It notifies once, and again only after the item was gone and came back."
@@ -598,7 +598,7 @@ end
 ---------------------------------------------------------------- the Watchlist, a list of Items (FRV-146, FRV-328)
 
 local CHEAPEST_TIP = "Cheapest now: the price that counts for the watch, of the last check: the Nth cheapest unit of others (Min. units). In brackets the units of others at or under the price of Drops to."
-local USUAL_TIP = "Usual: the median of the item's daily lows of the last 8 days."
+local USUAL_TIP = "Usual: the median of the item's daily lows of the last 7 days."
 local STATE_TIP = "State: met (and when), how far the price is from the nearest condition, sniped (the sniper snipes the item, so its Drops to stays silent), done (the sniper bought its max. units), or paused. Met watches are at the top."
 
 -- A met watch's cells in green

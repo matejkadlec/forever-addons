@@ -37,176 +37,178 @@
 # commodity_shallow_dip_at_82: the day before is not read) and of the lot of 9g 84s (commodity_shallow_dip_lot_5_to_10g,
 # until then refused over 5g), and moved the refusal over the lot's gold to a commodity at 3g (over 10g). The dear
 # item's slide cases stay.
+# FRV-487 (the usual price over the 7 days before today, 8 until 1.139) renamed the signal u8d to u7d and the two cases
+# of it. The signals here are the rule's input, so no value, row or reason changed.
 
 case Deepfury_Bracers
 ladder 65599x1 88999x4
-st commodity=0 u72=84000 u8d=112947.9318 buyers=15.1446 listed72=7 swing=1.0296 fresh=1 dep8=6229.86
+st commodity=0 u72=84000 u7d=112947.9318 buyers=15.1446 listed72=7 swing=1.0296 fresh=1 dep8=6229.86
 expect kind=under units=1 top=65599 cost=65599 sell=88998 chance=0.55 hours=0 expected=10439 worst=37 wall=88999
 
 case Barbaric_Iron_Helm
 ladder 5566x3 7122x23
-st commodity=0 u72=7122 u8d=17700.0 buyers=21.1702 listed72=33 swing=1.8553 fresh=1 dep8=498.47
+st commodity=0 u72=7122 u7d=17700.0 buyers=21.1702 listed72=33 swing=1.8553 fresh=1 dep8=498.47
 expect kind=under units=3 top=5566 cost=16698 sell=7121 chance=0.55 hours=0 expected=1554 worst=-943 wall=7122
 
 case Runn_Tum_Tuber_Surprise
 ladder 1094x6 3200x25
-st commodity=1 u72=1682.5 u8d=1847.0 buyers=394.0799 listed72=305.5 swing=0.529 fresh=1 dep8=129.5
+st commodity=1 u72=1682.5 u7d=1847.0 buyers=394.0799 listed72=305.5 swing=0.529 fresh=1 dep8=129.5
 expect kind=under units=6 top=1094 cost=6564 sell=1850 chance=0.8 hours=0 expected=3509 worst=1622 wall=3200
 
 case Shining_Mithril_Breastplate
 ladder 30004x1
-st commodity=0 u72=44000.0 u8d=41342.5 buyers=14.7815 listed72=11 swing=0.4565 fresh=1 dep8=2749.25
+st commodity=0 u72=44000.0 u7d=41342.5 buyers=14.7815 listed72=11 swing=0.4565 fresh=1 dep8=2749.25
 expect kind=buyout units=1 top=30004 cost=30004 sell=39275 chance=0.75 hours=0 expected=5221 worst=-1039
 
 case Imperial_Plate_Chest
 ladder 65098x9
-st commodity=0 u72=106678.8 u8d=132823.0199 buyers=11.5669 listed72=29 swing=0.5146 fresh=1 dep8=7094.08
+st commodity=0 u72=106678.8 u7d=132823.0199 buyers=11.5669 listed72=29 swing=0.5146 fresh=1 dep8=7094.08
 expect kind=dip units=1 top=65098 cost=65098 sell=101344 chance=0.95 hours=10 expected=17085 worst=-19625 depth=8
 
 case Elixir_of_Wicked_Regeneration
 ladder 8097x28 8098x81
-st commodity=1 u72=17696 u8d=16146.0 buyers=134.1981 listed72=136 swing=0.5426 fresh=1 dep8=1073.66
+st commodity=1 u72=17696 u7d=16146.0 buyers=134.1981 listed72=136 swing=0.5426 fresh=1 dep8=1073.66
 expect kind=dip units=2 top=8097 cost=16194 sell=15338 chance=0.78 hours=11 expected=7817 worst=-5265 depth=107
 
 case Prehistoric_Pulled_Raptor
 ladder 1499x96 2432x104 2435x188
-st commodity=1 u72=2435 u8d=2499.8889 buyers=804.9518 listed72=297 swing=0.538 fresh=1 dep8=161.91
+st commodity=1 u72=2435 u7d=2499.8889 buyers=804.9518 listed72=297 swing=0.538 fresh=1 dep8=161.91
 expect kind=dip units=16 top=1499 cost=23984 sell=2313 chance=0.93 hours=4 expected=8269 worst=-7207 depth=80
 
 case Gnomish_Shrink_Ray
 ladder 11099x12 18999x8
-st commodity=0 u72=13679.0 u8d=16017.087 buyers=10.3424 listed72=23.5 swing=0.9066 fresh=1 dep8=none
+st commodity=0 u72=13679.0 u7d=16017.087 buyers=10.3424 listed72=23.5 swing=0.9066 fresh=1 dep8=none
 none the cheap units are more than one listing sells
 
 case Long_Soft_Tail
 ladder 805x20 806x115
-st commodity=1 u72=806 u8d=806.0 buyers=158.177 listed72=190 swing=0.0062 fresh=1 dep8=none
+st commodity=1 u72=806 u7d=806.0 buyers=158.177 listed72=190 swing=0.0062 fresh=1 dep8=none
 none no cheap units under a wall
 
 case Arcane_Bands
 ladder 18299x24 20097x1
-st commodity=0 u72=18299.0 u8d=16766.8524 buyers=11.3351 listed72=17.5 swing=1.3771 fresh=1 dep8=none
+st commodity=0 u72=18299.0 u7d=16766.8524 buyers=11.3351 listed72=17.5 swing=1.3771 fresh=1 dep8=none
 none more than 2 days of stock listed
 
 case Cured_Leather_Armor
 ladder 5000x1 6000x2
-st commodity=0 u72=5908 u8d=5253.4 buyers=1.3833 listed72=3 swing=0.5403 fresh=1 dep8=none
+st commodity=0 u72=5908 u7d=5253.4 buyers=1.3833 listed72=3 swing=0.5403 fresh=1 dep8=none
 none too few buyers
 
 case Greater_Shadow_Protection_Potion
 ladder 7500x113 10968x80
-st commodity=1 u72=12968.0 u8d=19992.0 buyers=171.2813 listed72=105.5 swing=0.9636 fresh=1 dep8=none
+st commodity=1 u72=12968.0 u7d=19992.0 buyers=171.2813 listed72=105.5 swing=0.9636 fresh=1 dep8=none
 none a flood: 1.5 times the usual units listed
 
 case Three_of_Elementals
 ladder 20999x11 29897x1
-st commodity=0 u72=30100 u8d=35168.4 buyers=10.2436 listed72=19 swing=0.9235 fresh=1 dep8=none
+st commodity=0 u72=30100 u7d=35168.4 buyers=10.2436 listed72=19 swing=0.9235 fresh=1 dep8=none
 none the price swings too much for a usual price
 
 case Cloudy_Windraveled_Footwraps
 ladder 1300x9 1400x9
-st commodity=0 u72=2300.0 u8d=2200.0 buyers=16.5668 listed72=20.0 swing=1.3043 fresh=0 dep8=none
+st commodity=0 u72=2300.0 u7d=2200.0 buyers=16.5668 listed72=20.0 swing=1.3043 fresh=0 dep8=none
 none under usual for over a day: a new price, not a dip
 
-# without the 8 days' price the usual price is the 72h one
-case u8d_missing
+# without the 7 days' price the usual price is the 72h one
+case u7d_missing
 ladder 5000x2 9000x10
-st commodity=0 u72=9000 u8d=none buyers=30 listed72=12 swing=0.3 fresh=1 dep8=none
+st commodity=0 u72=9000 u7d=none buyers=30 listed72=12 swing=0.3 fresh=1 dep8=none
 expect kind=under units=2 top=5000 cost=10000 sell=8999 wall=9000
 
 # the lower of the two is the usual price: the list price stops at 110% of it
-case u8d_lower
+case u7d_lower
 ladder 5000x2 9000x10
-st commodity=0 u72=9000 u8d=6000 buyers=30 listed72=12 swing=0.3 fresh=1 dep8=none
+st commodity=0 u72=9000 u7d=6000 buyers=30 listed72=12 swing=0.3 fresh=1 dep8=none
 expect kind=under units=2 top=5000 cost=10000 sell=6600 wall=9000
 
 # the cap (the Confluence page's Skystriker Bow): the wall at 5g 00s 88c is far above the usual 3g 94s 99c
 case Skystriker_Bow_cap
 ladder 20000x1 50088x5
-st commodity=0 u72=39499 u8d=none buyers=12 listed72=6 swing=0.3 fresh=1 dep8=none
+st commodity=0 u72=39499 u7d=none buyers=12 listed72=6 swing=0.3 fresh=1 dep8=none
 expect kind=under units=1 top=20000 cost=20000 sell=43448 wall=50088
 
 # FRV-172: never above a listing that stays. The 90s unit earns no margin under 1g 05s, so it stays and the 40s one
 # lists under it (FRV-137's rule.py listed under the wall, 1g 04s 99c, above it)
 case thin_level_stays
 ladder 4000x1 9000x1 10500x18
-st commodity=0 u72=10000 u8d=none buyers=108 listed72=20 swing=0.2 fresh=1 dep8=none
+st commodity=0 u72=10000 u7d=none buyers=108 listed72=20 swing=0.2 fresh=1 dep8=none
 expect kind=under units=1 top=4000 cost=4000 sell=8999 wall=10500
 
 # the thin level earns the margin under the wall: both are bought, listed under the 1g 05s
 case thin_level_bought
 ladder 4000x1 8000x1 10500x18
-st commodity=0 u72=10000 u8d=none buyers=108 listed72=20 swing=0.2 fresh=1 dep8=none
+st commodity=0 u72=10000 u7d=none buyers=108 listed72=20 swing=0.2 fresh=1 dep8=none
 expect kind=under units=2 top=8000 cost=12000 sell=10499 wall=10500
 
 # a Dip's buy is one batch: the last level in part
 case dip_last_level_in_part
 ladder 6000x3 6500x10
-st commodity=0 u72=10000 u8d=none buyers=30 listed72=13 swing=0.3 fresh=1 dep8=none
+st commodity=0 u72=10000 u7d=none buyers=30 listed72=13 swing=0.3 fresh=1 dep8=none
 expect kind=dip units=5 top=6500 cost=31000 sell=9500 chance=0.95 hours=4 expected=7499 worst=-10100 depth=8
 
 # FRV-233: a vendor with limited stock at 13s: only the level under it is bought, listed under the 14s that stays
 case vendor_under
 ladder 1000x2 1400x2 2500x40
-st commodity=0 u72=2500 u8d=none buyers=108 listed72=44 swing=0.2 fresh=1 dep8=none under=1300
+st commodity=0 u72=2500 u7d=none buyers=108 listed72=44 swing=0.2 fresh=1 dep8=none under=1300
 expect kind=under units=2 top=1000 cost=2000 sell=1399 wall=2500
 
 # a pick's limits: two units buy only the 40s level, listed under the 60s that stays
 case limit_units
 ladder 4000x2 6000x3 10000x55
-st commodity=0 u72=10000 u8d=none buyers=108 listed72=60 swing=0.2 fresh=1 dep8=none
+st commodity=0 u72=10000 u7d=none buyers=108 listed72=60 swing=0.2 fresh=1 dep8=none
 lim maxUnits=2
 expect kind=under units=2 top=4000 cost=8000 sell=5999 wall=10000
 
 # gold for none of the levels: no buy within the limits, and no Dip in their place
 case limit_gold
 ladder 4000x2 6000x3 10000x55
-st commodity=0 u72=10000 u8d=none buyers=108 listed72=60 swing=0.2 fresh=1 dep8=none
+st commodity=0 u72=10000 u7d=none buyers=108 listed72=60 swing=0.2 fresh=1 dep8=none
 lim maxCost=5000
 none the limits leave no buy that earns the margin under the listing that stays
 
 # an amount you set (FRV-188): too few buyers do not stop it, the price rule holds
 case set_amount_any
 ladder 4000x2 10000x10
-st commodity=0 u72=10000 u8d=none buyers=3 listed72=12 swing=0.2 fresh=1 dep8=none
+st commodity=0 u72=10000 u7d=none buyers=3 listed72=12 swing=0.2 fresh=1 dep8=none
 lim maxUnits=5 any=1
 expect kind=under units=2 top=4000 cost=8000 sell=9999 wall=10000
 
 # the lowest price the AH allows (an item sold per auction: 1s): no Underpriced list price and no Dip target under it
 case under_the_floor
 ladder 40x2 89x10
-st commodity=0 u72=100 u8d=none buyers=30 listed72=12 swing=0.2 fresh=1 dep8=none floor=100
+st commodity=0 u72=100 u7d=none buyers=30 listed72=12 swing=0.2 fresh=1 dep8=none floor=100
 none the target price is under the lowest price the AH allows
 
 # the whole market is 4 units far under usual, 2 batches: a Buy-out of all 4, listed now at the target
 case Thick_War_Axe_buyout
 ladder 1100x4
-st commodity=0 u72=2921 u8d=none buyers=14 listed72=8 swing=0.25 fresh=1 dep8=none floor=100
+st commodity=0 u72=2921 u7d=none buyers=14 listed72=8 swing=0.25 fresh=1 dep8=none floor=100
 expect kind=buyout units=4 top=1100 cost=4400 sell=2774 chance=0.75 hours=0 expected=2823 worst=1939
 
 # 20 units at one price, then the real market: more than one batch (12), at most two: all 20, listed 1c under the wall
 case buyout_level_then_jump
 ladder 5000x20 9500x15
-st commodity=0 u72=10000 u8d=none buyers=72 listed72=30 swing=0.3 fresh=1 dep8=none
+st commodity=0 u72=10000 u7d=none buyers=72 listed72=30 swing=0.3 fresh=1 dep8=none
 expect kind=buyout units=20 top=5000 cost=100000 sell=9499 chance=0.75 hours=0 expected=33010 worst=14843
 
 # the cheap level is bought, a low level stays: the Buy-out lists under it, not at the target
 case buyout_lists_under_what_stays
 ladder 1100x2 1800x6
-st commodity=0 u72=2921 u8d=none buyers=14 listed72=8 swing=0.25 fresh=1 dep8=none floor=100
+st commodity=0 u72=2921 u7d=none buyers=14 listed72=8 swing=0.25 fresh=1 dep8=none floor=100
 expect kind=buyout units=2 top=1100 cost=2200 sell=1799 chance=0.75 hours=0 expected=1027 worst=454
 
 # 10 cheap units are more than two batches (4): no Buy-out; the Dip buys one batch behind 8 of others = 14h of buyers
 case dip_behind_others_far
 ladder 1100x10
-st commodity=0 u72=2921 u8d=none buyers=14 listed72=12 swing=0.25 fresh=1 dep8=none floor=100
+st commodity=0 u72=2921 u7d=none buyers=14 listed72=12 swing=0.25 fresh=1 dep8=none floor=100
 expect kind=dip units=2 top=1100 cost=2200 sell=2774 chance=0.95 hours=10 expected=2244 worst=-812 depth=8
 
 # FRV-273: Distilled Firewater as seen on 2026-11-29 18:14: no unit earns the margin under the next price, and 376
 # units of others under the target are 30 hours of its 295 buyers a day
 case Distilled_Firewater_depth
 ladder 11698x1 11699x197 11746x43 11747x1 11748x26 11848x22 11850x1 13356x10 14959x70 14961x10 16564x20
-st commodity=1 u72=16100 u8d=none buyers=295 listed72=400 swing=0.3 fresh=1 dep8=none
+st commodity=1 u72=16100 u7d=none buyers=295 listed72=400 swing=0.3 fresh=1 dep8=none
 none 376 units of others under the target: about 30h of buyers (a Dip waits behind 24h at most)
 
 # Dark Phantom Cape (2026-11-28): 16 units of others under the target against 12 buyers a day. Its usual price is 30s
@@ -214,19 +216,19 @@ none 376 units of others under the target: about 30h of buyers (a Dip waits behi
 # 6g 44s) and the depth decides
 case Dark_Phantom_Cape_depth
 ladder 64098x4 69999x6 70000x1 78999x1 79000x6
-st commodity=0 u72=92000 u8d=none buyers=12 listed72=18 swing=0.3 fresh=1 dep8=none floor=100
+st commodity=0 u72=92000 u7d=none buyers=12 listed72=18 swing=0.3 fresh=1 dep8=none floor=100
 none 16 units of others under the target: about 32h of buyers (a Dip waits behind 24h at most)
 
 # FRV-311: the same cape at its real usual price of 8g 90s: its 6g 40s 98c is 72% of it, over a dear item's 70%
 case Dark_Phantom_Cape_dear
 ladder 64098x4 69999x6 70000x1 78999x1 79000x6
-st commodity=0 u72=89000 u8d=none buyers=12 listed72=18 swing=0.3 fresh=1 dep8=none floor=100
+st commodity=0 u72=89000 u7d=none buyers=12 listed72=18 swing=0.3 fresh=1 dep8=none floor=100
 none an item over 5g: a Dip only at 70% of the usual price or under
 
 # a pick whose gold pays for 2 of the 4 units: no part of a Buy-out and no wait behind the rest
 case buyout_limit_gold
 ladder 1100x4
-st commodity=0 u72=2921 u8d=none buyers=14 listed72=8 swing=0.25 fresh=1 dep8=none floor=100
+st commodity=0 u72=2921 u7d=none buyers=14 listed72=8 swing=0.25 fresh=1 dep8=none floor=100
 lim maxCost=2500
 none the limits leave no buy-out of the units under the list price
 
@@ -236,33 +238,33 @@ none the limits leave no buy-out of the units under the list price
 # item's line of 70%
 case dear_item_dip_at_72
 ladder 72000x12
-st commodity=0 u72=100000 u8d=none buyers=24 listed72=12 swing=0.3 fresh=1 med24=100000 dep8=none
+st commodity=0 u72=100000 u7d=none buyers=24 listed72=12 swing=0.3 fresh=1 med24=100000 dep8=none
 none an item over 5g: a Dip only at 70% of the usual price or under
 
 # at 6g 80s (68%) it is a Dip: 4 bought (6g 80s is under 9g 50s x 0.95 / 1.20 = 7g 52s), listed at 95% of usual; the
 # 8 left under it are 8 hours of the 24 buyers a day, the near cell (95%, 4 hours)
 case dear_item_dip_at_68
 ladder 68000x12
-st commodity=0 u72=100000 u8d=none buyers=24 listed72=12 swing=0.3 fresh=1 med24=100000 dep8=none
+st commodity=0 u72=100000 u7d=none buyers=24 listed72=12 swing=0.3 fresh=1 med24=100000 dep8=none
 expect kind=dip units=4 top=68000 cost=272000 sell=95000 chance=0.95 hours=4 depth=8
 
 # an item at 4g is not dear: at 72% of usual (2g 88s) it stays a Dip, also after a day at 90% of usual
 case cheaper_item_dip_at_72
 ladder 28800x12
-st commodity=0 u72=40000 u8d=none buyers=24 listed72=12 swing=0.3 fresh=1 med24=36000 dep8=none
+st commodity=0 u72=40000 u7d=none buyers=24 listed72=12 swing=0.3 fresh=1 med24=36000 dep8=none
 expect kind=dip units=4 top=28800 cost=115200 sell=38000 chance=0.95 hours=4 depth=8
 
 # a usual price of exactly 5g is not over 5g: 3g 60s (72%) stays a Dip
 case item_at_5g_dip_at_72
 ladder 36000x12
-st commodity=0 u72=50000 u8d=none buyers=24 listed72=12 swing=0.3 fresh=1 med24=45000 dep8=none
+st commodity=0 u72=50000 u7d=none buyers=24 listed72=12 swing=0.3 fresh=1 med24=45000 dep8=none
 expect kind=dip units=4 top=36000 cost=144000 sell=47500 chance=0.95 hours=4 depth=8
 
 # a commodity at 10g is never dear: 240 buyers a day, one listing 4 (6% of the buyers of 8h, 4.8); at 72% of usual and
 # after a day at 90% it stays a Dip, the 36 left under it 3.6 hours of buyers (a commodity's near cell: 93%, 4 hours)
 case commodity_dip_at_72
 ladder 72000x40
-st commodity=1 u72=100000 u8d=none buyers=240 listed72=40 swing=0.3 fresh=1 med24=90000 dep8=none
+st commodity=1 u72=100000 u7d=none buyers=240 listed72=40 swing=0.3 fresh=1 med24=90000 dep8=none
 expect kind=dip units=4 top=72000 cost=288000 sell=95000 chance=0.93 hours=4 depth=36
 
 # the Buy-out keeps the general line of 75%, and no slide stops it: 4 units at 72% of usual are one listing, all bought
@@ -270,14 +272,14 @@ expect kind=dip units=4 top=72000 cost=288000 sell=95000 chance=0.93 hours=4 dep
 # - 28g 80s = 5g 28s 13c; worst (nothing sells in 8h): 4 x 7g 00s 62.5c - 28g 80s = -77s 50c
 case dear_item_buyout_at_72
 ladder 72000x4
-st commodity=0 u72=100000 u8d=none buyers=24 listed72=4 swing=0.3 fresh=1 med24=90000 dep8=none
+st commodity=0 u72=100000 u7d=none buyers=24 listed72=4 swing=0.3 fresh=1 med24=90000 dep8=none
 expect kind=buyout units=4 top=72000 cost=288000 sell=95000 chance=0.75 hours=0 expected=52813 worst=-7750
 
 # an amount you set (FRV-188) passes the dear item's line as it passes the market's other gates: 2 of the 12 at 72%,
 # the 10 left under the target 10 hours of buyers (the far cell: 95%, 10 hours)
 case dear_item_dip_at_72_set_amount
 ladder 72000x12
-st commodity=0 u72=100000 u8d=none buyers=24 listed72=12 swing=0.3 fresh=1 med24=100000 dep8=none
+st commodity=0 u72=100000 u7d=none buyers=24 listed72=12 swing=0.3 fresh=1 med24=100000 dep8=none
 lim maxUnits=2 any=1
 expect kind=dip units=2 top=72000 cost=144000 sell=95000 chance=0.95 hours=10 depth=10
 
@@ -286,44 +288,44 @@ expect kind=dip units=2 top=72000 cost=144000 sell=95000 chance=0.95 hours=10 de
 # the price slid, the usual price follows days late
 case dear_item_after_slide
 ladder 68000x12
-st commodity=0 u72=100000 u8d=none buyers=24 listed72=12 swing=0.3 fresh=1 med24=94999 dep8=none
+st commodity=0 u72=100000 u7d=none buyers=24 listed72=12 swing=0.3 fresh=1 med24=94999 dep8=none
 none under usual for a day: a slide, not a dip
 
 # the same with the day's median at 95% of usual: a Dip
 case dear_item_day_at_95
 ladder 68000x12
-st commodity=0 u72=100000 u8d=none buyers=24 listed72=12 swing=0.3 fresh=1 med24=95000 dep8=none
+st commodity=0 u72=100000 u7d=none buyers=24 listed72=12 swing=0.3 fresh=1 med24=95000 dep8=none
 expect kind=dip units=4 top=68000 cost=272000 sell=95000 chance=0.95 hours=4 depth=8
 
 # an item at 4g after the same slide (the day at 90% of usual) is untouched: the guard is a dear item's
 case cheaper_item_after_slide
 ladder 27200x12
-st commodity=0 u72=40000 u8d=none buyers=24 listed72=12 swing=0.3 fresh=1 med24=36000 dep8=none
+st commodity=0 u72=40000 u7d=none buyers=24 listed72=12 swing=0.3 fresh=1 med24=36000 dep8=none
 expect kind=dip units=4 top=27200 cost=108800 sell=38000 chance=0.95 hours=4 depth=8
 
 # a commodity at 10g after it is untouched too
 case commodity_after_slide
 ladder 68000x40
-st commodity=1 u72=100000 u8d=none buyers=240 listed72=40 swing=0.3 fresh=1 med24=90000 dep8=none
+st commodity=1 u72=100000 u7d=none buyers=240 listed72=40 swing=0.3 fresh=1 med24=90000 dep8=none
 expect kind=dip units=4 top=68000 cost=272000 sell=95000 chance=0.93 hours=4 depth=36
 
 # the guard is the Dip's alone: a Buy-out of the dear item after the slide stays (4 x 8g 52s 03c - 27g 20s = 6g 88s
 # 13c expected; worst 4 x 7g 00s 62.5c - 27g 20s = 82s 50c)
 case dear_item_after_slide_buyout
 ladder 68000x4
-st commodity=0 u72=100000 u8d=none buyers=24 listed72=4 swing=0.3 fresh=1 med24=90000 dep8=none
+st commodity=0 u72=100000 u7d=none buyers=24 listed72=4 swing=0.3 fresh=1 med24=90000 dep8=none
 expect kind=buyout units=4 top=68000 cost=272000 sell=95000 chance=0.75 hours=0 expected=68813 worst=8250
 
 # and so does an Underpriced flip: one unit at 6g under the wall of 10 at 10g, listed 1c under it
 case dear_item_after_slide_underpriced
 ladder 60000x1 100000x10
-st commodity=0 u72=100000 u8d=none buyers=24 listed72=11 swing=0.3 fresh=1 med24=90000 dep8=none
+st commodity=0 u72=100000 u7d=none buyers=24 listed72=11 swing=0.3 fresh=1 med24=90000 dep8=none
 expect kind=under units=1 top=60000 cost=60000 sell=99999 wall=100000
 
 # an amount you set passes the slide guard as well
 case dear_item_after_slide_set_amount
 ladder 68000x12
-st commodity=0 u72=100000 u8d=none buyers=24 listed72=12 swing=0.3 fresh=1 med24=90000 dep8=none
+st commodity=0 u72=100000 u7d=none buyers=24 listed72=12 swing=0.3 fresh=1 med24=90000 dep8=none
 lim maxUnits=2 any=1
 expect kind=dip units=2 top=68000 cost=136000 sell=95000 chance=0.95 hours=10 depth=10
 
@@ -338,7 +340,7 @@ expect kind=dip units=2 top=68000 cost=136000 sell=95000 chance=0.95 hours=10 de
 # profit that the Flip tab's minimum profit hid and Picks left
 case commodity_shallow_dip_at_82
 ladder 8200x10 8300x40 10000x100
-st commodity=1 u72=10000 u8d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=10000 dep8=none
+st commodity=1 u72=10000 u7d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=10000 dep8=none
 expect kind=dip units=6 top=8200 cost=49200 sell=9500 chance=0.93 hours=4 expected=2548 worst=-13461 depth=44
 
 # cheaper units and a known deposit of 1s a unit: 6 at 77s, 6 x (1.00 x 90s 25c - 0.3 x 1s) - 4g 62s = 77s 70c when
@@ -346,20 +348,20 @@ expect kind=dip units=6 top=8200 cost=49200 sell=9500 chance=0.93 hours=4 expect
 # FRV-341's 0.98 and 0.4)
 case commodity_shallow_dip_at_77
 ladder 7700x10 8300x40 10000x100
-st commodity=1 u72=10000 u8d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=10000 dep8=100
+st commodity=1 u72=10000 u7d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=10000 dep8=100
 expect kind=dip units=6 top=7700 cost=46200 sell=9500 chance=0.93 hours=4 expected=6562 worst=-9493 depth=44
 
 # after a slide (the day before at 94% of usual) the same row (FRV-376: until 1.135 none, "under usual for a day: a
 # slide, not a dip")
 case commodity_shallow_dip_after_slide
 ladder 8200x10 8300x40 10000x100
-st commodity=1 u72=10000 u8d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=9400 dep8=none
+st commodity=1 u72=10000 u7d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=9400 dep8=none
 expect kind=dip units=6 top=8200 cost=49200 sell=9500 chance=0.93 hours=4 expected=2548 worst=-13461 depth=44
 
 # and without a record of the day before (until 1.135 none, "a shallow dip: no price of the day before")
 case commodity_shallow_dip_day_unknown
 ladder 8200x10 8300x40 10000x100
-st commodity=1 u72=10000 u8d=none buyers=300 listed72=150 swing=0.3 fresh=1 dep8=none
+st commodity=1 u72=10000 u7d=none buyers=300 listed72=150 swing=0.3 fresh=1 dep8=none
 expect kind=dip units=6 top=8200 cost=49200 sell=9500 chance=0.93 hours=4 expected=2548 worst=-13461 depth=44
 
 # a commodity at 2g: 6 at 1g 64s are 9g 84s, a lot of 5 to 10g (FRV-376: until 1.135 none, over 5g). Listed at 1g 90s,
@@ -368,58 +370,58 @@ expect kind=dip units=6 top=8200 cost=49200 sell=9500 chance=0.93 hours=4 expect
 # 0.93 x the first + 0.07 x the second = 50s 96c
 case commodity_shallow_dip_lot_5_to_10g
 ladder 16400x10 16600x40 20000x100
-st commodity=1 u72=20000 u8d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=20000 dep8=none
+st commodity=1 u72=20000 u7d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=20000 dep8=none
 expect kind=dip units=6 top=16400 cost=98400 sell=19000 chance=0.93 hours=4 expected=5096 worst=-26922 depth=44
 
 # a commodity at 3g: 6 at 2g 46s are 14g 76s, over 10g
 case commodity_shallow_dip_over_10g
 ladder 24600x10 24900x40 30000x100
-st commodity=1 u72=30000 u8d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=30000 dep8=none
+st commodity=1 u72=30000 u7d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=30000 dep8=none
 none a shallow dip: a buy over 10g
 
 # the market's lot decides, not the part a pick's gold pays for: 4g buy 1 of them, and it stays none
 case commodity_shallow_dip_over_10g_pick_gold
 ladder 24600x10 24900x40 30000x100
-st commodity=1 u72=30000 u8d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=30000 dep8=none
+st commodity=1 u72=30000 u7d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=30000 dep8=none
 lim maxCost=40000
 none a shallow dip: a buy over 10g
 
 # a pick's gold within a lot of 10g at most buys its part: 2g pay for 2 of the 6 at 82s, 48 stay under the target
 case commodity_shallow_dip_pick_gold
 ladder 8200x10 8300x40 10000x100
-st commodity=1 u72=10000 u8d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=10000 dep8=none
+st commodity=1 u72=10000 u7d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=10000 dep8=none
 lim maxCost=20000
 expect kind=dip units=2 top=8200 cost=16400 sell=9500 chance=0.93 hours=4 depth=48
 
 # the robust price at 83% of usual is a shallow dip, but its units are over 82% of usual: no buy
 case commodity_shallow_dip_units_over_82
 ladder 8300x10 8400x40 10000x100
-st commodity=1 u72=10000 u8d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=10000 dep8=none
+st commodity=1 u72=10000 u7d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=10000 dep8=none
 none a shallow dip: no unit at 82% of the usual price or under
 
 # at 88% of usual it is no dip at all: the Underpriced flip's reason stays
 case commodity_at_88
 ladder 8800x10 8900x40 10000x100
-st commodity=1 u72=10000 u8d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=10000 dep8=none
+st commodity=1 u72=10000 u7d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=10000 dep8=none
 none no cheap units under a wall
 
 # an item at 82% of usual is none either: the shallow Dip is a commodity's (30 buyers a day, one listing 5)
 case item_at_82
 ladder 8200x10 8300x20 10000x20
-st commodity=0 u72=10000 u8d=none buyers=30 listed72=50 swing=0.3 fresh=1 med24=10000 dep8=none
+st commodity=0 u72=10000 u7d=none buyers=30 listed72=50 swing=0.3 fresh=1 med24=10000 dep8=none
 none no cheap units under a wall
 
 # a flood stops a shallow dip as it stops a dip: 150 listed where 90 are usual
 case commodity_shallow_dip_flood
 ladder 8200x10 8300x40 10000x100
-st commodity=1 u72=10000 u8d=none buyers=300 listed72=90 swing=0.3 fresh=1 med24=10000 dep8=none
+st commodity=1 u72=10000 u7d=none buyers=300 listed72=90 swing=0.3 fresh=1 med24=10000 dep8=none
 none a flood: 1.5 times the usual units listed
 
 # an amount you set (FRV-188) passes the 10g as it passes the market's other gates, the prices hold: 8 of the commodity
 # at 2g up to 1g 64s (a slide does not matter since 1.136); the 42 left under the target are 3.4 hours of buyers
 case commodity_shallow_dip_set_amount
 ladder 16400x10 16600x40 20000x100
-st commodity=1 u72=20000 u8d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=18800 dep8=none
+st commodity=1 u72=20000 u7d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=18800 dep8=none
 lim maxUnits=8 any=1
 expect kind=dip units=8 top=16400 cost=131200 sell=19000 chance=0.93 hours=4 depth=42
 
@@ -433,7 +435,7 @@ expect kind=dip units=8 top=16400 cost=131200 sell=19000 chance=0.93 hours=4 dep
 # the listing at the target) it showed +43s 19c
 case item_dip_at_the_margin
 ladder 7500x13
-st commodity=0 u72=10000 u8d=none buyers=30 listed72=13 swing=0.3 fresh=1 dep8=none
+st commodity=0 u72=10000 u7d=none buyers=30 listed72=13 swing=0.3 fresh=1 dep8=none
 expect kind=dip units=5 top=7500 cost=37500 sell=9500 chance=0.95 hours=4 expected=1302 worst=-10544 depth=8
 
 # ---------------------------------------------------------------- a thin market's Buy-out (FRV-336)
@@ -444,13 +446,13 @@ expect kind=dip units=5 top=7500 cost=37500 sell=9500 chance=0.95 hours=4 expect
 # = 52s 17.5c expected; worst 70s 06.25c - 30s = 40s 06.25c
 case thin_buyout
 ladder 3000x1
-st commodity=0 u72=10000 u8d=none buyers=5 listed72=2 swing=0.3 fresh=1 dep8=none
+st commodity=0 u72=10000 u7d=none buyers=5 listed72=2 swing=0.3 fresh=1 dep8=none
 expect kind=buyout units=1 top=3000 cost=3000 sell=9500 chance=0.6 hours=0 expected=5218 worst=4006 thin=1
 
 # the line itself: a unit at exactly 40% of usual is bought (90s 25c x 0.60 + 28s 02.5c - 40s = 42s 17.5c)
 case thin_buyout_at_40
 ladder 4000x1
-st commodity=0 u72=10000 u8d=none buyers=5 listed72=2 swing=0.3 fresh=1 dep8=none
+st commodity=0 u72=10000 u7d=none buyers=5 listed72=2 swing=0.3 fresh=1 dep8=none
 expect kind=buyout units=1 top=4000 cost=4000 sell=9500 chance=0.6 expected=4218 worst=3006 thin=1
 
 # two units, the second over one listing at half the list price: 20s and 25s; 20s alone would list under the 25s that
@@ -458,25 +460,25 @@ expect kind=buyout units=1 top=4000 cost=4000 sell=9500 chance=0.6 expected=4218
 # (0.5 x 90s 25c - 6s 65c) - 45s = 75s 65c expected; worst 70s 06.25c + 38s 47.5c - 45s = 63s 53.75c
 case thin_buyout_two_units
 ladder 2000x1 2500x1
-st commodity=0 u72=10000 u8d=none buyers=5 listed72=2 swing=0.3 fresh=1 dep8=none
+st commodity=0 u72=10000 u7d=none buyers=5 listed72=2 swing=0.3 fresh=1 dep8=none
 expect kind=buyout units=2 top=2500 cost=4500 sell=9500 chance=0.6 expected=7565 worst=6354 thin=1
 
 # under 3 buyers a day: none
 case thin_under_3_buyers
 ladder 3000x1
-st commodity=0 u72=10000 u8d=none buyers=2.5 listed72=2 swing=0.3 fresh=1 dep8=none
+st commodity=0 u72=10000 u7d=none buyers=2.5 listed72=2 swing=0.3 fresh=1 dep8=none
 none too few buyers
 
 # a unit over 40% of usual: none, no Dip either
 case thin_unit_over_40
 ladder 4100x1
-st commodity=0 u72=10000 u8d=none buyers=5 listed72=2 swing=0.3 fresh=1 dep8=none
+st commodity=0 u72=10000 u7d=none buyers=5 listed72=2 swing=0.3 fresh=1 dep8=none
 none a thin market: no unit at 40% of the usual price or under
 
 # a buy over 5g: an item at 20g, its one unit at 6g (30% of usual)
 case thin_buy_over_5g
 ladder 60000x1
-st commodity=0 u72=200000 u8d=none buyers=5 listed72=2 swing=0.3 fresh=1 dep8=none
+st commodity=0 u72=200000 u7d=none buyers=5 listed72=2 swing=0.3 fresh=1 dep8=none
 none a thin market: a buy over 5g
 
 # the 5g stop the buy at the first unit: an item at 20g, 3g bought (the 4g one would make 7g), listed 1c under the 4g
@@ -484,47 +486,47 @@ none a thin market: a buy over 5g
 # x (0.85 x it - the deposit 27s 99.93c) - 3g = 45s 99.13c expected
 case thin_buyout_stops_at_5g
 ladder 30000x1 40000x1
-st commodity=0 u72=200000 u8d=none buyers=5 listed72=2 swing=0.3 fresh=1 dep8=none
+st commodity=0 u72=200000 u7d=none buyers=5 listed72=2 swing=0.3 fresh=1 dep8=none
 expect kind=buyout units=1 top=30000 cost=30000 sell=39999 chance=0.6 expected=4599 thin=1
 
 # the price swings: the SWING gate of the Dip holds for it (0.6 or more, or not known)
 case thin_swing
 ladder 3000x1
-st commodity=0 u72=10000 u8d=none buyers=5 listed72=2 swing=0.6 fresh=1 dep8=none
+st commodity=0 u72=10000 u7d=none buyers=5 listed72=2 swing=0.6 fresh=1 dep8=none
 none the price swings too much for a usual price
 
 case thin_swing_unknown
 ladder 3000x1
-st commodity=0 u72=10000 u8d=none buyers=5 listed72=2 swing=none fresh=1 dep8=none
+st commodity=0 u72=10000 u7d=none buyers=5 listed72=2 swing=none fresh=1 dep8=none
 none the price swings too much for a usual price
 
 # more cheap units than two listings sell: no Buy-out, and no Dip in a thin market
 case thin_three_units
 ladder 3000x3
-st commodity=0 u72=10000 u8d=none buyers=5 listed72=3 swing=0.3 fresh=1 dep8=none
+st commodity=0 u72=10000 u7d=none buyers=5 listed72=3 swing=0.3 fresh=1 dep8=none
 none a thin market: more cheap units than two listings sell
 
 # no Underpriced flip either: 50s under a wall of 5 at 90s is one at 12 buyers a day, but the market is not under its
 # usual price (the robust price 90s), so a thin market has nothing
 case thin_no_underpriced
 ladder 5000x1 9000x5
-st commodity=0 u72=10000 u8d=none buyers=5 listed72=6 swing=0.3 fresh=1 dep8=none
+st commodity=0 u72=10000 u7d=none buyers=5 listed72=6 swing=0.3 fresh=1 dep8=none
 none a thin market: a Buy-out only, of a market at 75% of its usual price or under
 
 case underpriced_at_12_buyers
 ladder 5000x1 9000x5
-st commodity=0 u72=10000 u8d=none buyers=12 listed72=6 swing=0.3 fresh=1 dep8=none
+st commodity=0 u72=10000 u7d=none buyers=12 listed72=6 swing=0.3 fresh=1 dep8=none
 expect kind=under units=1 top=5000 sell=8999 wall=9000
 
 # an amount you set (FRV-188) passes the buyers gate and keeps every strategy: the same Underpriced flip at 5 buyers
 case thin_set_amount
 ladder 5000x1 9000x5
-st commodity=0 u72=10000 u8d=none buyers=5 listed72=6 swing=0.3 fresh=1 dep8=none
+st commodity=0 u72=10000 u7d=none buyers=5 listed72=6 swing=0.3 fresh=1 dep8=none
 lim maxUnits=1 any=1
 expect kind=under units=1 top=5000 sell=8999 expected=2689 worst=1637
 
 # a commodity with 5 buyers a day is no thin market: too few buyers
 case thin_is_an_items
 ladder 3000x1
-st commodity=1 u72=10000 u8d=none buyers=5 listed72=2 swing=0.3 fresh=1 dep8=none
+st commodity=1 u72=10000 u7d=none buyers=5 listed72=2 swing=0.3 fresh=1 dep8=none
 none too few buyers

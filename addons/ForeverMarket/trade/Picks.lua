@@ -1596,7 +1596,7 @@ end
 local function WaitLines(list, row, w, costNow, costUsual, sellNow)
     list[#list + 1] = { "h", "Why wait" }
     list[#list + 1] = { "l", "Price now", M(w.p) .. GREY .. string_format("  %d%% under usual|r", Pct(1 - w.p / w.U)) }
-    list[#list + 1] = { "l", "Usual price", M(w.U) .. GREY .. (w.dip and "  the lower of 72h and 8 days|r"
+    list[#list + 1] = { "l", "Usual price", M(w.U) .. GREY .. (w.dip and "  the lower of 72h and 7 days|r"
         or "  median daily low, last week|r") }
     list[#list + 1] = { "l", "At the low price", string_format("%s of %s listed%s", Count(NearMin(row.key)),
         Count(OthersListed(row.key)), w.flood and ", more listed than usual" or "") }
@@ -2873,7 +2873,7 @@ local function EvaluateFlip(c)
             or (overOne and string_format("about %d%% of one listing (%s) in 8h", Pct(chance), Count(f.batch))
             or string_format("about %d%% of %s in 8h", Pct(chance), Count(items))) },
         { "h", "Market" },
-        { "l", "Usual price", M(row.usual) .. GREY .. "  the lower of 72h and 8 days|r" },
+        { "l", "Usual price", M(row.usual) .. GREY .. "  the lower of 72h and 7 days|r" },
         { "l", "Profit per item", M(m) .. GREY .. "  at the list price|r" },
         { "l", "Expected per item", M(math_floor(perItem + 0.5)) .. GREY .. "  your minimum profit is checked on it|r" },
         { "l", "Today", d.todayMedian and M(d.todayMedian) or "?" },

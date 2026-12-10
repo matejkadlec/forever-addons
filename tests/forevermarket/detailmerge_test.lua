@@ -408,7 +408,7 @@ H.test("detail merge: 4 days of 15-minute scans give the same usual price and 3 
         H.eq(merged.R().items[key].r ~= nil and apart.R().items[key].r ~= nil, true, key .. ": folded days in both")
         local sa, sb = merged.FlipSignals(key, nowT), apart.FlipSignals(key, nowT)
         Near(sa.u72, sb.u72, 0.03, key .. ": the flip rule's 72h usual price")
-        Near(sa.u8d, sb.u8d, 0.03, key .. ": its 8 days' usual price")
+        Near(sa.u7d, sb.u7d, 0.03, key .. ": its 7 days' usual price")
         Near(sa.listed72, sb.listed72, 0.1, key .. ": the units listed")
         Near(sa.swing, sb.swing, 0.1, key .. ": the swing")
     end
