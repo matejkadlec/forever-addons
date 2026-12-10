@@ -7,9 +7,14 @@ local _, FM = ...
 --   * the search box, Rarities (the tab's own selection, FM.TableRarityOn("database", q)) and a Level range (the
 --     required level, 1 to 60 by default, this session only); an item whose level the client has not told yet stays
 --     listed. Ignored items are listed too, marked "(ignored)": it is a database
+--   * columns (FRV-486): Item, Type / Slot, Price, 7d Avg (the usual price), 7d Diff (its move over 7 days), On AH,
+--     C/8h, C/24h, Bags (this character's bags and bank), Last seen; the required level and the vendor price are in the
+--     row tooltip. A sort saved by a column that is gone (Lvl, Vendor) starts by Item (ui/table/Rows.lua SortState)
 --   * sorting: the rows filtered and sorted are kept until something they depend on changes (the rows or names, the
---     levels, the numbers, your bags for You have); typing in the search box filters that sorted list, it sorts
+--     levels, the numbers, your bags for Bags); typing in the search box filters that sorted list, it sorts
 --     nothing again
+--   * the list is never covered by the loader (FRV-485): its prices pass runs in the background (trade/Database.lua),
+--     the rows on screen are worked out when they are drawn, the footer says how far the pass is while it runs
 --   * Ctrl+Alt+click on an item anywhere (bags, bank, chat links, the character window, loot, the AH's lists, the
 --     profession window's product and reagents) opens the marketplace on this tab with the item found: its name in the
 --     search box, its row lit and scrolled into view. Hooks only (hooksecurefunc, HookScript): the game's own clicks
@@ -85,54 +90,51 @@ local function Have(row)
     return type(all) == "number" and all or 0
 end
 
-local function LevelText(row)
-    if type(row.level) ~= "number" then return GREY .. "?|r" end
-    return tostring(row.level)
-end
-
 local TIPS = {
-    level = "Lvl: the level the item requires (1: none). \"?\" until the game has told it: it loads in the background while this tab is open.",
     type = "Type / Slot: where gear goes, a weapon's kind, else the kind of item. The row tooltip has it in full.",
     price = "Price: the cheapest unit price of others now, from your latest scan or your last search of the item at the AH (one far cheaper unit alone is left out until a later scan shows it too). \"-\": none listed.",
-    usual = FM.GuideWordTip("usual"), -- a word of the help page (core/Guide.lua, FRV-449), as On AH
-    trend = "Trend 7d: how much the usual price moved over the last 7 days: green up, red down.",
+    -- the usual price under the maintainer's header (FRV-486), in the words of the help page (core/Guide.lua, FRV-449),
+    -- which name the window trade/Calc.lua uses
+    usual = "7d Avg: " .. FM.GuideWordText(FM.GuideWord("usual")),
+    trend = "7d Diff: how much the usual price (7d Avg) moved over the last 7 days: green up, red down.",
     onAH = FM.GuideWordTip("onAH"),
     c8 = "C/8h: units that leave the AH in about 8 hours, bought or taken down. Grey = from the 3 day window.",
     c24 = "C/24h: the same over about 24 hours. Grey = from the 3 day window.",
-    vendor = "Vendor: what a vendor pays you for one.",
-    have = "You have: units in this character's bags and bank.",
+    have = "Bags: units in this character's bags and bank.",
     seen = "Last seen: how long ago it was last listed on the AH. \"-\": not in the last 60 days.",
 }
 
+-- The columns (FRV-486: no Lvl and no Vendor, both in the row tooltip; the Level filter stays). The window is 960 px
+-- wide and cannot be resized, so the columns fill its 932 px at every size. Every header fits its column with the sort
+-- arrow: a right-aligned header's text (GameFontNormal, Friz Quadrata at 12 px) measured from the font file and 20%
+-- more for the client's rounding, plus the arrow and its gap (14 px), the header's inset (2 px) and the button's (4 px)
+-- (tests/forevermarket/database_test.lua checks it with the font's advances); the Item column takes what is left.
 -- dep: what a sort by the column depends on (DatabaseTabRows sorts again when it changed): "name" the rows and their
--- names, "info" the required levels, "numbers" the prices, "have" your bags
+-- names, "numbers" the prices, "have" your bags
 FM.DATABASE_COLUMNS = {
-    { title = "Item", width = 216, align = "LEFT", dep = "name",
+    { title = "Item", width = 258, align = "LEFT", dep = "name",
         text = function(row) return QualityHex(row.key) .. (row.name or FM.GetName(row.key)) .. "|r" .. FM.TableNameMarks(row) end,
         sort = function(row) return row.lname end },
-    { title = "Lvl", tip = TIPS.level, width = 34, asc = true, dep = "info", text = LevelText, sort = function(row) return row.level end },
     { title = "Type / Slot", tip = TIPS.type, width = 104, align = "LEFT", dep = "name",
         text = function(row) return row.typeText or (GREY .. "-|r") end, sort = function(row) return row.typeText end },
     { title = "Price", tip = TIPS.price, width = 88, dep = "numbers", text = function(row) return Money(row.price) end,
         sort = function(row) return row.price end },
-    { title = "Usual", tip = TIPS.usual, width = 88, dep = "numbers", text = function(row) return Money(row.usual) end,
+    { title = "7d Avg", tip = TIPS.usual, width = 88, dep = "numbers", text = function(row) return Money(row.usual) end,
         sort = function(row) return row.usual end },
-    { title = "Trend 7d", tip = TIPS.trend, width = 58, dep = "numbers",
+    { title = "7d Diff", tip = TIPS.trend, width = 68, dep = "numbers",
         text = function(row) return FM.DatabaseTrendText(row.trend) end, sort = function(row) return row.trend end },
-    { title = "On AH", tip = TIPS.onAH, width = 62, dep = "numbers", text = function(row) return FM.TableOnAH(row) end,
+    { title = "On AH", tip = TIPS.onAH, width = 70, dep = "numbers", text = function(row) return FM.TableOnAH(row) end,
         sort = function(row) return row.qty end },
-    { title = "C/8h", tip = TIPS.c8, width = 46, dep = "numbers", text = function(row) return Sold(row, 8) end,
+    { title = "C/8h", tip = TIPS.c8, width = 54, dep = "numbers", text = function(row) return Sold(row, 8) end,
         sort = function(row) return row.sold12 end },
-    { title = "C/24h", tip = TIPS.c24, width = 50, dep = "numbers", text = function(row) return Sold(row, 24) end,
+    { title = "C/24h", tip = TIPS.c24, width = 64, dep = "numbers", text = function(row) return Sold(row, 24) end,
         sort = function(row) return row.sold12 end },
-    { title = "Vendor", tip = TIPS.vendor, width = 72, dep = "info", text = function(row) return Money(row.vendor) end,
-        sort = function(row) return row.vendor end },
-    { title = "You have", tip = TIPS.have, width = 58, dep = "have",
+    { title = "Bags", tip = TIPS.have, width = 54, dep = "have",
         text = function(row)
             local n = Have(row)
             return n > 0 and FM.FormatCount(n) or (GREY .. "-|r")
         end, sort = Have },
-    { title = "Last seen", tip = TIPS.seen, width = 56, dep = "numbers", text = SeenText, sort = function(row) return row.seen end },
+    { title = "Last seen", tip = TIPS.seen, width = 84, dep = "numbers", text = SeenText, sort = function(row) return row.seen end },
 }
 
 ---------------------------------------------------------------- the rows as the tab shows them
@@ -153,7 +155,7 @@ function FM.DatabaseSetLevelRange(min, max)
     return lo, hi
 end
 
-local haveVersion = 0 -- your bags or bank changed: a sort by You have is made again
+local haveVersion = 0 -- your bags or bank changed: a sort by Bags is made again
 FM.On("BAG_UPDATE_DELAYED", function() haveVersion = haveVersion + 1 end)
 FM.On("PLAYERBANKSLOTS_CHANGED", function() haveVersion = haveVersion + 1 end)
 
@@ -265,7 +267,7 @@ function FM.DatabaseTooltipLines(tip, row)
     Header("Item")
     Line("Required level", type(row.level) == "number" and tostring(row.level) or (GREY .. "not known yet|r"))
     Line("Type", row.typeFull or (GREY .. "-|r"))
-    Line("Vendor pays", type(row.vendor) == "number" and Money(row.vendor) or (GREY .. "not known yet|r"))
+    Line("Vendor", type(row.vendor) == "number" and Money(row.vendor) or (GREY .. "not known yet|r")) -- what a vendor pays (FRV-486)
     Header("Market")
     Line("Cheapest now", type(row.price) == "number" and Money(row.price) or (GREY .. "none listed|r"))
     if type(row.usual) == "number" then

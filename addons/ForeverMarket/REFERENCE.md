@@ -1082,9 +1082,10 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   and Ignored lists the pass of trade/Calc.lua or the plan made again after an edit ("Computing... 43%",
   `FM.TradeProgress`: its steps and the share of the one it is in, `FM.TradeBusySince`); Upgrades and the Gear views
   Pawn's scoring ("Scoring gear with Pawn... 611 / 28,111"); Farm its pass ("Computing farm spots... 43%",
-  `FM.FarmProgress`); Items' list of every item its prices pass ("Working out prices... 2,000 / 7,674",
-  `FM.DatabaseBusySince`). A computing that cannot tell how far it is runs a block across the bar. Sell, Auctions and
-  Profit are drawn at once from data no pass computes, so nothing covers them. The chat's "the table is computing,
+  `FM.FarmProgress`). A computing that cannot tell how far it is runs a block across the bar. Sell, Auctions and
+  Profit are drawn at once from data no pass computes, so nothing covers them; nor Items' list of every item (1.138,
+  FRV-485: its prices pass runs in the background, its rows show at once and the rows on screen are worked out when
+  drawn; until 1.137 the loader said "Working out prices... 2,000 / 7,674" over it). The chat's "the table is computing,
   try again in a moment" stays for an edit that still gets through (an Amount typed in before the loader came up).
   Not yet verified in game
 * Tab tooltips (1.98, FRV-27, `TabTip` in ui/table/Tabs.lua, on hover): every tab button says what the tab is and how
@@ -3208,16 +3209,21 @@ Overview group; its tooltip says what it holds.
 * **Filters:** the search box (part of the name, any case), **Rarities** (the tab's own selection, saved like the other
   tabs' in `tableRarities.database`) and **Level** (the required level, 1 to 60 by default, for the session). An item
   whose quality or level the game has not told yet stays listed
-* **Columns** (12, the window's 932 px; `MAX_COLUMNS` went from 11 to 12, nothing moved to the tooltip): Item, Lvl
-  (required level, "?" until the game has it), Type / Slot (gear its slot, a weapon its kind, else its subtype, from
-  `C_Item.GetItemInfoInstant`), Price (the cheapest unit price of others now: `FM.FreshUnitPrice`, the item tooltip's,
-  your last search when it is newer than the snapshot), Usual (`FM.UsualPrice`: the median daily low of 8 days),
-  Trend 7d (the usual price against the one of 7 days before, green up, red down), On AH (yours in brackets), C/8h,
-  C/24h (grey from the 3 day window), Vendor (what a vendor pays for one, `FM.VendorPays`: the client's answer, else
-  the one kept for a deposit), You have (this character's bags and bank), Last seen (since it was last listed: its
-  newest record or search with a price, else its newest daily rollup; "-" beyond 60 days). Each sorts; by name by
-  default. The narrowest are Lvl 34 and C/8h 46 px; a long item name ends in "..." (the tooltip has it whole)
-* **Row tooltip:** the item (required level, type in full, vendor price), the market (cheapest now, usual price, the
+* **Columns** (10 since 1.138, FRV-486: the maintainer's order and headers; 12 with Lvl and Vendor until 1.137, whose
+  headers ran into each other): Item 258 px, Type / Slot 104 (gear its slot, a weapon its kind, else its subtype,
+  from `C_Item.GetItemInfoInstant`), Price 88 (the cheapest unit price of others now: `FM.FreshUnitPrice`, the item
+  tooltip's, your last search when it is newer than the snapshot), 7d Avg 88 (the usual price, `FM.UsualPrice`: the
+  median daily low of 8 days; "Usual" until 1.137), 7d Diff 68 (the usual price against the one of 7 days before,
+  green up, red down; "Trend 7d"), On AH 70 (yours in brackets), C/8h 54, C/24h 64 (grey from the 3 day window), Bags
+  54 (this character's bags and bank; "You have"), Last seen 84 (since it was last listed: its newest record or search
+  with a price, else its newest daily rollup; "-" beyond 60 days). They fill the window's 932 px (it has one width).
+  Each sorts; by name by default; a sort saved by a column that is gone (Lvl, Vendor) starts by Item (`SortState`:
+  the saved sort follows its columns only while all of them are there). Every header fits its column with its sort
+  arrow: its text in `GameFontNormal` (Friz Quadrata at 12 px) as the font file's advances give it, taken 20% wider
+  for the client's rounding, plus the arrow and its gap (14 px), the header's inset (2) and the button's (4);
+  `database_test.lua` checks it with the advances. A long item name ends in "..." (the tooltip has it whole)
+* **Row tooltip:** the item (required level, type in full, "Vendor:" what a vendor pays, `FM.VendorPays`: the
+  client's answer, else the one kept for a deposit; "Vendor pays:" until 1.137), the market (cheapest now, usual price, the
   trend with the usual price of 7 days before, On AH, C/8h, C/24h, last seen with its date) and what you have. Click
   searches the item at the AH; Shift+click links it (at the AH it snipes as on Favorites: the item's best use among
   Craft, Flip and Learn); Ctrl+click opens its recipe where its best use is a craft; Alt+click makes the
@@ -3225,11 +3231,20 @@ Overview group; its tooltip says what it holds.
   history
 * **Speed** (the maintainer's data of 2026-12-02: 7,674 items): the rows are made once per data change (21 ms); the
   numbers of every row parse its records once (`FM.DatabaseNumbers`, the same functions as the other tabs, with the
-  records passed in), about 3 s of work in all, done 6 ms per frame while the tab is open, again whenever the latest
-  snapshot or the day changes; a row on screen is worked out at once when its numbers are older than the data. The
-  footer says "prices of n of m items worked out..." meanwhile. Sorting all rows takes about 30 ms and is kept until
-  the rows, levels, numbers or (for You have) your bags change; typing filters the sorted list (2 ms). The required
-  level and vendor price of items the game has not loaded are asked for 25 per frame while the pass runs
+  records passed in), about 3 s of work in all, done 6 ms per frame, again whenever the latest snapshot or the day
+  changes; a row on screen is worked out at once when its numbers are older than the data. Since 1.138 (FRV-485) the
+  pass runs in the background: 5 s after login (`LOGIN_DELAY`) and after every saved deep scan or feed import
+  (`FM.DatabaseStartPass` from `FM.OnDeepScanSaved`), else when the tab opens on numbers of an older snapshot or day;
+  it waits (`Held`, every 0.5 s) in combat, while a deep scan is read or saved, the feed is imported or another pass
+  runs (the trade pass, Farm's, Pawn's scoring), and not at all while the marketplace is off. So the tab opens on
+  numbers worked out already, never under the loader; the footer says "prices of n of m items worked out..." while
+  the pass runs. The numbers stay in memory, never in the saved variables. No incremental pass (measured on the
+  maintainer's data of 2026-12-10, 7,795 items, 3.25 s a pass: 7,265 items were listed in the latest snapshot, so
+  their price and On AH change with each snapshot, and C/8h and C/24h count records up to now, so any item with a
+  record in the last 3 days changes with time; the rows that could be skipped exactly took 0.2% of the pass). Sorting
+  all rows takes about 30 ms and is kept until the rows, levels, numbers or (for Bags) your bags change; typing
+  filters the sorted list (2 ms). The required level and vendor price of items the game has not loaded are asked for
+  25 per frame while the pass runs
 * **Ctrl+Alt+click** on any item opens the marketplace on this tab with the item found: its name in the search box,
   its row lit and scrolled into view, listed whatever Rarities and Level say until you type in the search box (an item
   without prices: the empty list says so). Only Ctrl and Alt (with Shift it

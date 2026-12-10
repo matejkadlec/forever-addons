@@ -42,7 +42,7 @@ local TOP = -90 -- first row
 local FILTER_Y = -30
 local LINE_Y = TOP + 24 - ROW_H / 2 -- the line above the header: Picks' budget row (FRV-95), Flip's age line
 local SUMMARY_Y = LINE_Y - ROW_H -- Picks: the plan's summary, under its budget row
-local MAX_COLUMNS = 12 -- per tab, in W - 28 = 932 px (Database has 12 since FRV-77, Picks 11 since FRV-188, the others up to 8)
+local MAX_COLUMNS = 12 -- per tab, in W - 28 = 932 px (Picks 11 since FRV-188, Items 10 since FRV-486 (12 from FRV-77), the others up to 8)
 local H = -TOP + ROWS * ROW_H + 44
 local FLIP_STALE = 15 * 60 -- Flip: from this age of the latest snapshot on a line above the rows warns (FM.FLIP.STALE)
 

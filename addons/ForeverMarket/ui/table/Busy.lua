@@ -17,7 +17,10 @@ local _, FM = ...
 --   * Upgrades and the Gear views of Favorites and Ignored: Pawn's scoring (trade/Upgrades.lua), "Scoring gear with
 --     Pawn... 611 / 28,111"
 --   * Farm: its pass (trade/Farm.lua), "Computing farm spots... 43%"
---   * Items' list of every item: its prices pass (trade/Database.lua), "Working out prices... 2,000 / 7,674"
+--   * Items' list of every item is never covered (FRV-485): its rows show at once, the rows on screen are worked out
+--     when they are drawn (FM.DatabaseFresh), and its prices pass runs in the background after login and after every
+--     new snapshot (trade/Database.lua); the footer says how far it is while it runs ("prices of 2,000 of 7,674 items
+--     worked out...")
 --   * Sell, Auctions and Profit are drawn at once from data no pass computes: nothing ever covers them
 -- A computing that cannot tell how far it is gets a block running across the bar instead of a fill.
 local T = FM.TableUI
@@ -66,7 +69,7 @@ end
 -- function giving how far it is (0 to 1, nil: it cannot tell) and the line above the bar }. Progress is read only while
 -- the overlay shows (Pawn's counts every row)
 local function Busy(tab)
-    if type(tab) ~= "table" or tab.graph or tab.sell or tab.auctions then return nil end
+    if type(tab) ~= "table" or tab.graph or tab.sell or tab.auctions or tab.database then return nil end
     if tab.upgrades or tab.gearView then
         if not (FM.UpgradesBusy and FM.UpgradesBusy()) then return nil end
         return { since = FM.UpgradesBusySince and FM.UpgradesBusySince() or Now(), Progress = function()
@@ -80,13 +83,6 @@ local function Busy(tab)
         return { since = since or Now(), Progress = function()
             local share = FM.FarmProgress()
             return share, Percent("Computing farm spots...", share)
-        end }
-    end
-    if tab.database then
-        if not (FM.DatabaseBusy and FM.DatabaseBusy()) then return nil end
-        return { since = FM.DatabaseBusySince and FM.DatabaseBusySince() or Now(), Progress = function()
-            local done, total = FM.DatabaseProgress()
-            return Share(done, total), string_format("Working out prices... %s / %s", FM.FormatCount(done), FM.FormatCount(total))
         end }
     end
     -- Picks, Craft, Flip, Learn, the lists of Items with the marketplace's numbers

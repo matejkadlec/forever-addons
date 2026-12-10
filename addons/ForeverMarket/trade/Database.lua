@@ -5,13 +5,23 @@ local _, FM = ...
 -- profit, so any item can be looked up by name.
 --   * the rows are made once per change of the item set or of the realm's data (FM.dataVersion), cheaply: key, name,
 --     type and slot (C_Item.GetItemInfoInstant, no server query), the required level and vendor price once the client
---     has the item (C_Item.GetItemInfo; the rest is asked for in the background while the tab is shown)
+--     has the item (C_Item.GetItemInfo; the rest is asked for by the pass, LOADS_PER_SLICE per frame)
 --   * the numbers of a row (the cheapest price now, the usual price and its trend over 7 days, On AH, C/8h, C/24h,
 --     when it was last seen) parse the item's records once (FM.DetailRecords) and use the functions the other tabs use
---     (FM.FreshUnitPrice, FM.UsualPrice, FM.SoldPer12h): about 2 s for 7,700 items on the maintainer's data of
---     2026-12-02, so they are worked out by a pass of at most SLICE_MS per frame, again for every row when the latest
+--     (FM.FreshUnitPrice, FM.UsualPrice, FM.SoldPer12h): about 3 s for 7,800 items on the maintainer's data of
+--     2026-12-10, so they are worked out by a pass of at most SLICE_MS per frame, again for every row when the latest
 --     snapshot or the day changes (the pass's sig); a row shown on screen is worked out at once when its numbers are
 --     older than the data (FM.DatabaseFresh), so what you look at is always current
+--   * the pass runs in the background (FRV-485), so the tab opens on numbers already worked out: LOGIN_DELAY seconds
+--     after login and after every saved deep scan or feed import (FM.DatabaseStartPass from trade/Calc.lua's
+--     FM.OnDeepScanSaved), and when the tab opens on numbers of an older snapshot or day. It waits (Held) in combat and
+--     while a deep scan is read or saved, the feed is imported or another pass works (the trade pass, Farm's, Pawn's
+--     scoring), so it never adds to their work in a frame; nothing runs while the marketplace is off (FRV-253). The
+--     numbers stay in memory only: never in the saved variables (FRV-436 bounds their size)
+--   * no incremental pass (FRV-485 measured it on the maintainer's data of 2026-12-10: 7,265 of 7,795 items were
+--     listed in the latest snapshot, so their price and On AH change with every snapshot, and C/8h, C/24h count records
+--     up to now, so every item with a record in the last 3 days changes with time; the rows that could be skipped
+--     exactly took 0.2% of the pass's 3.25 s)
 --   * FM.DatabaseVersion() goes up whenever rows or numbers changed, so the tab sorts again only then
 
 local type = type
@@ -27,6 +37,8 @@ local string_gmatch = string.gmatch
 local SLICE_MS = 6 -- work of the pass per frame (as the Upgrades tab's)
 local LOADS_PER_SLICE = 25 -- items whose data the pass asks the client for per frame (as the Upgrades tab's)
 local REFRESH_SECONDS = 1 -- the table is drawn again at most this often while the pass runs or item data arrives
+local LOGIN_DELAY = 5 -- seconds after login before the pass may run: the login and its first frames stay its own
+local HOLD_SECONDS = 0.5 -- a held pass looks again this often whether it may go on
 local WEEK = 7 * 86400
 local WINDOW_12H, WINDOW_3D = 12 * 60, 72 * 60
 
@@ -244,9 +256,32 @@ local function RefreshShownTable()
     if FM.TableTabShown and FM.TableTabShown() == "database" and FM.RefreshTable then FM.RefreshTable() end
 end
 
+local readyAt = 0 -- GetTime() from which the pass may run: LOGIN_DELAY after login
+
+-- Why the pass waits now, nil when it may go on: combat, the first seconds after login, a deep scan read or saved, the
+-- feed imported, another pass at work (each keeps its own budget per frame; side by side they would add up)
+local function Held()
+    if InCombatLockdown and InCombatLockdown() then return "combat" end
+    if GetTime and GetTime() < readyAt then return "login" end
+    if FM.feedImporting then return "feed" end
+    local state = FM.deep and FM.deep.state
+    if state == "walking" or state == "saving" then return "scan" end
+    for _, busy in ipairs({ FM.TradeBusy, FM.FarmBusy, FM.UpgradesBusy }) do
+        if type(busy) == "function" and busy() then return "pass" end
+    end
+    return nil
+end
+FM.DatabaseHeld = Held -- for the tests
+
+-- One frame's work of the pass (direct: the whole pass at once, no timers: nothing waits)
 local Slice
-Slice = function(token)
+Slice = function(token, direct)
     if token ~= worker.token then return end
+    -- waiting: looked at again a moment later (the rows on screen are still worked out at once, FM.DatabaseFresh)
+    if not direct and Held() then
+        C_Timer.After(HOLD_SECONDS, function() Slice(token) end)
+        return
+    end
     local rows = D.rows
     local clock = debugprofilestop
     local started = clock and clock()
@@ -277,6 +312,7 @@ Slice = function(token)
         Bump()
         RefreshShownTable()
     end
+    if direct then return end
     C_Timer.After(0, function() Slice(token) end)
 end
 
@@ -291,23 +327,37 @@ local function Ensure()
     if worker.sig == sig and worker.done == #D.rows then return false end
     worker.token = worker.token + 1
     worker.running, worker.sig, worker.index, worker.done = true, sig, 1, #D.rows
-    worker.since = GetTime and GetTime() or 0 -- the loader over the Items tab shows only for a pass that lasts (FRV-406)
-    worker.refreshAt = worker.since + REFRESH_SECONDS
+    worker.refreshAt = (GetTime and GetTime() or 0) + REFRESH_SECONDS
     local token = worker.token
     if C_Timer and C_Timer.After then
         C_Timer.After(0, function() Slice(token) end)
     else
-        -- no timers (the tests): the whole pass at once
-        while worker.running and token == worker.token do Slice(token) end
+        -- no timers: the whole pass at once
+        while worker.running and token == worker.token do Slice(token, true) end
     end
     return true
 end
 
--- Every row, the numbers as far as the pass has them (the pass runs on); read only while the tab is shown
+-- Every row, the numbers as far as the pass has them (the pass runs on); read while the tab is shown, which starts the
+-- pass when the background one has not run for this snapshot and day yet
 function FM.DatabaseRows()
     Ensure()
     return D.rows
 end
+
+-- Starts the pass in the background (FRV-485): after a saved deep scan or feed import (trade/Calc.lua
+-- FM.OnDeepScanSaved) and after login; nothing while the marketplace is off (FRV-253). True while it runs
+function FM.DatabaseStartPass()
+    if FM.MarketEnabled and not FM.MarketEnabled() then return false end
+    return Ensure()
+end
+
+-- After login: the realm's data is there from PLAYER_LOGIN on; the pass waits LOGIN_DELAY seconds more, a pass a feed
+-- import started at login too
+FM.On("PLAYER_LOGIN", function()
+    readyAt = (GetTime and GetTime() or 0) + LOGIN_DELAY
+    if C_Timer and C_Timer.After then C_Timer.After(LOGIN_DELAY, function() FM.DatabaseStartPass() end) end
+end)
 
 -- A row shown on screen: its numbers worked out now when they are older than the data, its level and vendor price
 -- read once the client has the item
@@ -319,16 +369,12 @@ function FM.DatabaseFresh(row)
     if not row.info then ReadInfo(row) end
 end
 
+-- Whether the pass runs (or waits, Held): the Items footer says how far it is, the sweep of the saved data waits
 function FM.DatabaseBusy()
     return worker.running
 end
 
--- When the pass that runs started (GetTime()); nil while none runs
-function FM.DatabaseBusySince()
-    return worker.running and worker.since or nil
-end
-
--- How far the pass is: rows done and all rows
+-- How far the pass is: rows done and all rows (the Items footer)
 function FM.DatabaseProgress()
     local done = 0
     for _, row in ipairs(D.rows) do
