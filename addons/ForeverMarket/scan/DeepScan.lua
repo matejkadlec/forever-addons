@@ -19,7 +19,8 @@ local _, FM = ...
 --     15 minutes (seen in the maintainer's scan log of 2026-12-10: twice a "list nobody asked for" right as they
 --     ended, with exactly the auctions of the list read 15 minutes before). An update with the count of the list the
 --     client held (SeeList) is that list's: no list nobody asked for and no late answer. A request waiting for its
---     list passes it over while that list's updates keep coming (LIST_GAP): a quiet AH's answer can have its count
+--     list passes it over while that list's updates keep coming (LIST_GAP): a quiet AH's answer can have its count.
+--     After a /reload the newest scan log line that counted a list stands for it (KnownList)
 --   * Every attempt goes into r.scanLog (the last ATTEMPTS_MAX), /fm scanlog prints it
 
 local GetTime = GetTime
@@ -219,8 +220,26 @@ local function SeeList(n, read)
     deep.listAt = GetTime()
 end
 
+-- After a /reload FM.deep starts empty while the client may still hold the list it read: the newest attempt of the
+-- scan log that counted a list names it, once per session (an old list gone since has another count)
+local function KnownList()
+    local deep = FM.deep
+    if deep.listN ~= nil or deep.listFromLog then return end
+    deep.listFromLog = true
+    local log = FM.R().scanLog
+    if type(log) ~= "table" then return end
+    for i = #log, 1, -1 do
+        local e = log[i]
+        if type(e) == "table" and type(e.n) == "number" then
+            deep.listN, deep.listT = e.n, e.of or e.t
+            return
+        end
+    end
+end
+
 -- true when an update with n auctions belongs to the list the client held already: a new list has another count
 local function SameList(n)
+    KnownList()
     return FM.deep.listN ~= nil and n == FM.deep.listN
 end
 

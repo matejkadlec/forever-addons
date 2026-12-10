@@ -378,10 +378,19 @@ H.test("deep scan: a list nobody here asked for is saved when it arrives in step
     H.eq(FM.R().lastReplicateT, arrived, "the 15 minutes from its arrival")
 
     local logged = #FM.R().scanLog
-    Arrive(env, ah, 6)
+    Arrive(env, ah, 7) -- the list read already, its count still changing (a walk cut off while it changed)
     Settle(env)
     H.eq(#FM.saved, 1, "inside the 15 minutes an update belongs to the list read already")
     H.eq(#FM.R().scanLog, logged, "and makes no attempt")
+    -- after them an update with the count it had last is still that list's (FRV-484)
+    env.clock = arrived + 15 * 60
+    env.FireEvent("REPLICATE_ITEM_LIST_UPDATE")
+    env.FireEvent("REPLICATE_ITEM_LIST_UPDATE")
+    Settle(env)
+    H.eq(#FM.saved, 1, "not read again")
+    H.eq(LastAttempt(FM).how, "old", "logged as the list read already")
+    H.eq(LastAttempt(FM).n, 7, "with the count it had last")
+    H.eq(FM.R().lastReplicateT, arrived, "no new 15 minutes")
 end)
 
 -- FRV-484: the client keeps firing REPLICATE_ITEM_LIST_UPDATE for the list read already, also after the server's 15
@@ -441,6 +450,32 @@ H.test("deep scan: an update of the list read already, after the 15 minutes, is 
     H.eq(a.old, 2, "the updates passed over are logged")
     H.eq(Has(Plain(FM.DescribeScanAttempt(a)), "2 updates of the list before passed over"), true,
         Plain(FM.DescribeScanAttempt(a)))
+end)
+
+H.test("deep scan: after a /reload the scan log names the list the client holds (FRV-484)", function()
+    local FM, env, ah = Load()
+    FM.GetSettings().autoDeepScan = false
+    FM.ahOpen = true
+    -- the session before the /reload read a list of 5 auctions; its 15 minutes ended a minute ago
+    local read = env.clock - 16 * 60
+    FM.R().scanLog = { { t = read, how = "manual", out = "ok", n = 5 } }
+    FM.R().lastReplicateT, FM.R().lastReplicateBy = read, "fm"
+    ah.n = 5
+    for i = 1, 5 do ah.list[i] = { id = 1000 + i, count = 1, buyout = 100, name = "Item" } end
+    env.FireEvent("REPLICATE_ITEM_LIST_UPDATE")
+    env.FireEvent("REPLICATE_ITEM_LIST_UPDATE")
+    Settle(env)
+    H.eq(#FM.saved, 0, "not read as a new list")
+    H.eq(FM.R().lastReplicateT, read, "no new 15 minutes")
+    H.eq(LastAttempt(FM).how, "old", "logged as the list read already")
+    H.eq(LastAttempt(FM).of, read, "the list of the log's line")
+    H.eq(FM.DeepScanRefusal(), nil, "a deep scan may start")
+
+    -- a list with another count is still a new one
+    Arrive(env, ah, 6)
+    Settle(env)
+    H.eq(#FM.saved, 1, "saved")
+    H.eq(LastAttempt(FM).how, "list", "as a list nobody here asked for")
 end)
 
 H.test("deep scan: once the old list's updates stopped, a request's answer with its count is taken (FRV-484)", function()
