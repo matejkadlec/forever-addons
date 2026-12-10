@@ -15,6 +15,12 @@ local _, FM = ...
 --     starts the 15 minutes too, and its list is read like ours and saved (source "rep") when it is complete.
 --     Auctionator's own full scan stays with scan/Auctionator.lua ("aucr"). A list that comes after our request gave
 --     up waiting is that request's late answer
+--   * FRV-484: the client keeps firing REPLICATE_ITEM_LIST_UPDATE for a list read already, also after the server's
+--     15 minutes (seen in the maintainer's scan log of 2026-12-10: twice a "list nobody asked for" right as they
+--     ended, with exactly the auctions of the list read 15 minutes before). An update with the count of the list the
+--     client held (SeeList) is that list's: no list nobody asked for and no late answer. A request waiting for its
+--     list passes it over while that list's updates keep coming (LIST_GAP): a quiet AH's answer can have its count.
+--     After a /reload the newest scan log line that counted a list stands for it (KnownList)
 --   * Every attempt goes into r.scanLog (the last ATTEMPTS_MAX), /fm scanlog prints it
 
 local GetTime = GetTime
@@ -41,6 +47,7 @@ local COMPLETE_SHARE = 0.99   -- another AddOn's list is saved when this share o
 local MIN_LIST_UPDATES = 2    -- a list without any request counts as a full scan only when it arrives in steps
 local LOAD_PER_FRAME = 200    -- item data requests per frame for the gear links that came without a name (FRV-215)
 local LOAD_WAIT = 8           -- seconds those links wait for their items' data before they are read again
+local LIST_GAP = 60           -- a waiting request passes over the old list's updates only while they come this often
 
 FM.deep = { state = "idle", progress = 0, retries = 0 }
 
@@ -122,7 +129,10 @@ end
 -- in it, read = auctions read, req = time() of the request a late answer belongs to, out = the outcome (ok, none = no
 -- answer, a retry follows, gave = no answer on the last try, closed, qclosed = queued until the AH closed, empty, part
 -- = not read completely, one = one update only, nolist, inwin = another AddOn's call inside the 15 minutes, auc, error,
--- wait = not finished), next = time() of the next try (REFERENCE.md, Data format)
+-- wait = not finished, old = an update of the list read already after the 15 minutes), next = time() of the next try.
+-- FRV-484: was / gap = the auctions of the list the client held before and the seconds since its last update, old =
+-- its updates passed over while the attempt waited for its list; how = old (out = old) logs, once per list, its first
+-- update after the 15 minutes, of = when that list was read or first seen (REFERENCE.md, Data format)
 local function LogAttempt(a)
     local r = FM.R()
     if type(r.scanLog) ~= "table" then r.scanLog = {} end
@@ -190,6 +200,47 @@ local function StartWindow()
     local r = FM.R()
     r.lastReplicateT = deep.requestedT
     r.lastReplicateBy = deep.source
+end
+
+-- The auctions in the list the client holds (0 when it cannot be told)
+local function ListCount()
+    local n = AH().GetNumReplicateItems() or 0
+    if FM.IsSecret(n) or type(n) ~= "number" then return 0 end
+    return n
+end
+
+-- The list the client holds, as last seen (FRV-484): its auctions (listN), when it was read or first seen (listT),
+-- its last update (listAt, GetTime()) and whether its first update after the 15 minutes was logged (listLogged).
+-- read: a walk reads it now, so it counts as a new one even with the count of the one before
+local function SeeList(n, read)
+    local deep = FM.deep
+    if read or n ~= deep.listN then
+        deep.listN, deep.listT, deep.listLogged = n, FM.Now(), nil
+    end
+    deep.listAt = GetTime()
+end
+
+-- After a /reload FM.deep starts empty while the client may still hold the list it read: the newest attempt of the
+-- scan log that counted a list names it, once per session (an old list gone since has another count)
+local function KnownList()
+    local deep = FM.deep
+    if deep.listN ~= nil or deep.listFromLog then return end
+    deep.listFromLog = true
+    local log = FM.R().scanLog
+    if type(log) ~= "table" then return end
+    for i = #log, 1, -1 do
+        local e = log[i]
+        if type(e) == "table" and type(e.n) == "number" then
+            deep.listN, deep.listT = e.n, e.of or e.t
+            return
+        end
+    end
+end
+
+-- true when an update with n auctions belongs to the list the client held already: a new list has another count
+local function SameList(n)
+    KnownList()
+    return FM.deep.listN ~= nil and n == FM.deep.listN
 end
 
 -- Items are keyed by item ID (see FM.KeyFromLink), so no item link is needed here. Names that are
@@ -440,22 +491,21 @@ local function Walk(cut)
     local deep = FM.deep
     local a = deep.attempt
     FillTraffic(a)
-    local total = AH().GetNumReplicateItems() or 0
-    if FM.IsSecret(total) then total = 0 end
+    local total = ListCount()
+    SeeList(total, true) -- the list the client holds now; its later updates are no new list (FRV-484)
     if a then
         a.first = deep.firstEventAt and deep.requestedAt and math_floor(deep.firstEventAt - deep.requestedAt + 0.5)
         a.n, a.cut = total, cut or nil
     end
     local foreign = deep.source == "rep"
-    if deep.how == "list" then
-        -- a list nobody here asked for: a full scan arrives in many steps, one update alone may be an old list
-        if (deep.events or 0) < MIN_LIST_UPDATES then
-            if a then a.out = "one" end
-            SetState("idle")
-            return
-        end
-        StartWindow()
+    -- a list nobody here asked for: a full scan arrives in many steps, one update alone may be an old list
+    if deep.how == "list" and (deep.events or 0) < MIN_LIST_UPDATES then
+        if a then a.out = "one" end
+        SetState("idle")
+        return
     end
+    -- such a list with auctions in it is taken for a new full scan: the server's 15 minutes started with it
+    if deep.how == "list" and total > 0 then StartWindow() end
     if total <= 0 then
         if foreign then
             if a then a.out = "empty" end
@@ -568,7 +618,7 @@ local function WaitTick()
         if now - deep.requestedAt > MAX_WAIT_FOR_RESPONSE then NoAnswer() end
         return
     end
-    local n = AH().GetNumReplicateItems() or 0
+    local n = ListCount()
     if n ~= deep.lastN then
         deep.lastN = n
         deep.lastChangeAt = now
@@ -613,6 +663,9 @@ local function BeginForeign(how)
     deep.source = late and "fm" or "rep"
     deep.retryAt, deep.retryToken = nil, (deep.retryToken or 0) + 1
     local a = NewAttempt(how)
+    -- the list the client held until now and its last update (FRV-484): /fm scanlog tells a new list from it
+    a.was = deep.listN
+    a.gap = deep.listAt and math_floor(GetTime() - deep.listAt + 0.5) or nil
     if late then
         deep.requestedAt, deep.requestedT = late.at, late.t
         a.req = late.t
@@ -625,18 +678,39 @@ local function BeginForeign(how)
 end
 
 -- Every update of the list. The event stays registered so that a list nobody here asked for is seen too
--- (ForeverArtisan_Core listens to it the same way)
+-- (ForeverArtisan_Core listens to it the same way). An update with the count of the list the client held already is
+-- that list's (FRV-484): the client keeps firing it long after the list was read, past the server's 15 minutes too
 FM.On("REPLICATE_ITEM_LIST_UPDATE", function()
     local deep = FM.deep
+    local n = ListCount()
     if deep.state == "waiting" then
+        -- the list read already, not the one awaited: passed over, counted with the attempt. Only while its updates
+        -- keep coming: on a quiet AH the answer can have the same count, and once they stopped it is taken for that
+        if not deep.firstEventAt and SameList(n) and GetTime() - (deep.listAt or 0) < LIST_GAP then
+            SeeList(n)
+            local a = deep.attempt
+            if a then a.old = (a.old or 0) + 1 end
+            return
+        end
         ListUpdate()
         return
     end
     if deep.state ~= "idle" and deep.state ~= "queued" then return end -- our own list is read already
     if not FM.ahOpen or FM.aucReplicateRunning then return end -- Auctionator's own: scan/Auctionator.lua
+    if SameList(n) then
+        -- the list read already: no new full scan and no late answer; its first update after the 15 minutes is logged
+        local gap = deep.listAt and math_floor(GetTime() - deep.listAt + 0.5) or nil
+        SeeList(n)
+        if WindowLeft() <= 0 and not deep.listLogged then
+            deep.listLogged = true
+            LogAttempt({ t = FM.Now(), how = "old", out = "old", n = n, of = deep.listT, gap = gap })
+        end
+        return
+    end
     if deep.lastNoAnswer and GetTime() - deep.lastNoAnswer.at <= LATE_WINDOW then
         BeginForeign("late")
     elseif WindowLeft() > 0 then
+        SeeList(n)
         return -- inside the server's 15 minutes no new list can come: an update of the list read already
     else
         BeginForeign("list")
@@ -898,7 +972,8 @@ end)
 ---------------------------------------------------------------- /fm scanlog
 
 local HOW = { auto = "automatic", manual = "manual", retry = "retry", addon = "another AddOn's full scan",
-    auc = "Auctionator's full scan", list = "a list nobody here asked for", late = "late answer" }
+    auc = "Auctionator's full scan", list = "a list nobody here asked for", late = "late answer",
+    old = "an update of the list read already" }
 
 local OUTCOME = { closed = "the AH closed", qclosed = "the AH closed before it was free", empty = "the list was empty",
     one = "one update only, taken for an old list", nolist = "no list came", auc = "Auctionator saves it",
@@ -916,6 +991,11 @@ local function Outcome(a)
             a.next and Clock(a.next) or "?")
     end
     if out == "part" then return string_format("read %s of %s auctions, not saved", tostring(a.read), tostring(a.n)) end
+    if out == "old" then
+        -- FRV-484: after the server's 15 minutes, taken for no new full scan
+        return string_format("the same %s auctions as the list of %s, no new full scan: the 15 minutes did not start",
+            tostring(a.n), a.of and Clock(a.of) or "?")
+    end
     return OUTCOME[out] or tostring(out)
 end
 
@@ -928,6 +1008,10 @@ function FM.DescribeScanAttempt(a)
     local head = (HOW[a.how] or tostring(a.how)) .. ((a.try or 1) > 1 and (", try " .. a.try) or "")
     local parts = { Outcome(a) }
     if a.req then parts[#parts + 1] = "to the request of " .. Clock(a.req) end
+    -- the list the client held before, its last update and its updates passed over while waiting (FRV-484)
+    if a.was then parts[#parts + 1] = "the list before had " .. tostring(a.was) .. " auctions" end
+    if a.gap then parts[#parts + 1] = "its previous update " .. tostring(a.gap) .. " s before" end
+    if a.old then parts[#parts + 1] = tostring(a.old) .. " updates of the list before passed over" end
     if a.first then parts[#parts + 1] = "list after " .. a.first .. " s" end
     -- the walk's time, its reading time and the gear links it read (FRV-200)
     if a.walk then

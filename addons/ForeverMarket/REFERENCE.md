@@ -156,7 +156,15 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
   without any request seen here starts the 15 minutes (`lastReplicateBy` says whose), and ForeverMarket reads the
   list like its own and saves it as a deep snapshot (source `rep`, also into Auctionator's prices) when at least 99%
   of its auctions could be read and it was not cut off while still changing. Inside the 15 minutes no new list can
-  come: a call is only noted and an update then is the list read already. Auctionator's own full scan keeps its
+  come: a call is only noted and an update then is the list read already. Since 1.137.4 (FRV-484) an update with the
+  auctions of the list the client holds is that list's also after the 15 minutes: the client keeps firing updates of
+  a list read already (the maintainer's scan log of 2026-12-10: twice a "list nobody here asked for" right as the 15
+  minutes ended, with exactly the auctions of the list read then, which started the 15 minutes again and saved
+  nothing). Such an update is no list nobody asked for and no late answer, and `/fm scanlog` notes the first one after
+  the 15 minutes once ("an update of the list read already"); a request waiting for its list passes such updates
+  over while they keep coming (the previous one less than 60 s before), since on a quiet AH the answer can have the
+  same count. After a /reload the newest `/fm scanlog` line that counted a list stands for the list the client holds.
+  A list nobody asked for starts the 15 minutes only when it holds auctions. Auctionator's own full scan keeps its
   integration (scan/Auctionator.lua, `aucr`). Seen in the maintainer's AddOns on 2026-11-23: only Auctionator calls
   `ReplicateItems` (its replicate scan switched off), ForeverArtisan_Core only listens to the list
 * **What the chat says** (1.115, FRV-416): "Deep scan started, it takes a few seconds." when one starts (with "Chat
@@ -168,8 +176,10 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
   `FM.DeepScanRefusal` gives), and before the first snapshot also "Nothing was saved yet: the marketplace stays empty
   until the next deep scan."
 * **`/fm scanlog [n]`** prints the last n attempts (10 without n) and what the deep scan does right now: when, whose
-  (automatic, manual, retry, another AddOn's, Auctionator's, a list nobody asked for, a late answer), the try, the
-  outcome, how long it was queued and why, the throttle at the request, the requests of the 10 s before it, the
+  (automatic, manual, retry, another AddOn's, Auctionator's, a list nobody asked for, a late answer, an update of the
+  list read already), the try, the outcome, for another AddOn's list, a list nobody asked for or a late answer the
+  auctions of the list before and the seconds since that list's last update, the updates of the list before that a
+  waiting request passed over (1.137.4, FRV-484), how long it was queued and why, the throttle at the request, the requests of the 10 s before it, the
   requests, throttle events (`AUCTION_HOUSE_THROTTLED_MESSAGE_SENT` / `QUEUED` / `DROPPED` / `RESPONSE_RECEIVED`,
   `AUCTION_HOUSE_THROTTLED_SYSTEM_READY`) and AH errors (`AUCTION_HOUSE_SHOW_ERROR`) while it waited, how long
   the list took, and for a list it read (1.53, FRV-200) "read in 14.2 s (812 ms reading, 107,776 gear links)": the
@@ -4612,7 +4622,8 @@ Picks skip).
   AddOn's full scan, `aucr` Auctionator's
 * `scanLog` (1.41, FRV-130) the last 50 deep scan attempts for `/fm scanlog`, one table each: `t` the request
   (seconds), `how` (`auto`, `manual`, `retry`, `addon` another AddOn's call, `auc` Auctionator's, `list` a list nobody
-  here asked for, `late` a late answer, then `req` = its request), `try`, `q` seconds queued and `busy` why, `thr` the
+  here asked for, `late` a late answer, then `req` = its request, `old` an update of the list read already after the
+  15 minutes, 1.137.4), `try`, `q` seconds queued and `busy` why, `thr` the
   throttle at the request (`ready` / `busy` / `?`), `before` the requests of the 10 s before it, `during` / `tev` /
   `err` the requests, throttle events and AH errors while it waited, `first` seconds to the list, `n` auctions in it,
   `read` auctions read, `walk` seconds the walk took, `cpu` ms spent in its reads and `links` gear links read (1.53,
@@ -4622,7 +4633,9 @@ Picks skip).
   said, `still` auctions left under the empty variant unread (1.61, FRV-215), `cut` the list still changed after 25 s, `out` the outcome (`ok` saved, `none` no answer and
   a retry follows, `gave` no answer on the last try, `closed`, `qclosed` queued until the AH closed, `empty`, `part`
   not read completely, `one` one update only, `nolist`, `inwin` a call inside the 15 minutes, `auc`, `error`, `wait`
-  not finished), `next` the next try (seconds)
+  not finished, `old` no new full scan), `next` the next try (seconds); since 1.137.4 (FRV-484) `was` the auctions of
+  the list the client held before and `gap` the seconds since its last update, `old` (a number) the updates of that
+  list a waiting request passed over, and for an `old` line `of` when that list was read or first seen (seconds)
 * `posts` `t,char,key,qty,unit,duration(1=2h 2=8h 3=24h),kind[,auctionID[,paid,calc]]`: `paid` and `calc` (1.70,
   FRV-226) are the post's deposit, the gold that left you after it (empty when that could not be told) and what the
   client's calculator said (a commodity at least 1c; at least 1s in lines of 1.70 to 1.75, FRV-242). A line only
