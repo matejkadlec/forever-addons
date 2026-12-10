@@ -322,6 +322,25 @@ class CoveredHoursTest(unittest.TestCase):
             self.assertEqual(s.uncovered(t1, 24), (0, 24))
 
 
+class UsualDaysTest(unittest.TestCase):
+    """FRV-487: the flip signals' price of the days before today (u7d) reads the 7 days before today, as FM.FlipSignals
+    does (8 until 1.139); the days of tests/forevermarket/flips_test.lua's case, one record a day at this time of day"""
+
+    NOW = T0 + 10 * 86400
+
+    def u7d(self, prices):
+        """prices: days ago -> the day's record's cheapest (its robust price); the signals of a record now"""
+        recs = [record(self.NOW - ago * 86400, min=p, median=p) for ago, p in sorted(prices.items(), reverse=True)]
+        recs.append(record(self.NOW, min=500, median=500))   # today's: never counted
+        return series(recs).signals(len(recs) - 1)["u7d"]
+
+    def test_the_8th_day_back_is_left_out(self):
+        # 8 days ago 3s, 7 to 4 days ago 1s, 3 to 1 days ago 3s: the 7 days give 1s (with the 8th day: 2s)
+        self.assertEqual(self.u7d({8: 300, 7: 100, 6: 100, 5: 100, 4: 100, 3: 300, 2: 300, 1: 300}), 100)
+        # 8, 2 and 1 days ago: 2 days in the window, none (the 8 days had 3)
+        self.assertIsNone(self.u7d({8: 100, 2: 100, 1: 100}))
+
+
 class FlipGuardsTest(unittest.TestCase):
     """FRV-310, FRV-311: the gates of a dear item's Dip in the tool's own parts (the rule's cases are in the shared
     file), and the variants of a commodity's shallow Dip (FRV-319) that `flips` measures"""
@@ -339,7 +358,7 @@ class FlipGuardsTest(unittest.TestCase):
     def test_slide_guard_reads_the_day_before_the_newest_record(self):
         # the last day at 9g, the newest record the dip itself: the 23 records before it tell the slide (90% of usual)
         st = self.item(90000, 65000)
-        self.assertEqual((st["u72"], st["u8d"], st["med24"], st["fresh"]), (100000, 100000, 90000, True))
+        self.assertEqual((st["u72"], st["u7d"], st["med24"], st["fresh"]), (100000, 100000, 90000, True))
         self.assertEqual(fa.flip_rule(self.LADDER, st)[:2], (None, "under usual for a day: a slide, not a dip"))
         # the day at 10g and only the newest record down: the dip does not count as its own slide
         st = self.item(100000, 65000)

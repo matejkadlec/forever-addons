@@ -573,7 +573,7 @@ H.test("flip picks: a commodity whose first batch is under one unit is a pick of
     local FM, env = Setup({ ["106"] = 27 }, nil, 30000)
     FM.ItemStacks = function(key) return key == "106" end
     local ladder = { { 1094, 6 }, { 3200, 25 } }
-    local st = { commodity = true, u72 = 1682.5, u8d = 1847, buyers = 394.0799, listed72 = 305.5, swing = 0.529, fresh = true,
+    local st = { commodity = true, u72 = 1682.5, u7d = 1847, buyers = 394.0799, listed72 = 305.5, swing = 0.529, fresh = true,
         dep8 = 129.5 }
     local row = FM.FlipRule(ladder, st)
     row.key, row.st, row.usual, row.qty, row.own, row.sold12 = "106", st, row.U, 31, 0, 10
@@ -593,7 +593,7 @@ H.test("flip picks: a unit you hold of a commodity with a first batch under one 
         FM.ItemStacks = function(key) return key == "106" end
         FM.Owned = function(key) if key == "106" then return 1, 1, 1, 1 end return 0, 0, 0, 0 end
         local ladder = { { 1094, 6 }, { 3200, 25 } }
-        local st = { commodity = true, u72 = 1682.5, u8d = 1847, buyers = 394.0799, listed72 = 305.5, swing = 0.529,
+        local st = { commodity = true, u72 = 1682.5, u7d = 1847, buyers = 394.0799, listed72 = 305.5, swing = 0.529,
             fresh = true, dep8 = 129.5 }
         local row = FM.FlipRule(ladder, st)
         row.key, row.st, row.usual, row.qty, row.own, row.sold12 = "106", st, row.U, 31, 0, 10
@@ -678,10 +678,10 @@ local function Rows282(FM)
     return {
         -- Glowing Green Talisman: 2 at 61s under 9 at 80s (his saved data)
         Row("5002", { { 6100, 2 }, { 8000, 9 }, { 10000, 1 } },
-            { u72 = 7240, u8d = 7020, buyers = 25.61, listed72 = 8, swing = 0.352, fresh = true, floor = 100 }, 12),
+            { u72 = 7240, u7d = 7020, buyers = 25.61, listed72 = 8, swing = 0.352, fresh = true, floor = 100 }, 12),
         -- Hunting Bow: 3 at 5s 55c and 5s 97c under 12s 97c
         Row("8180", { { 555, 2 }, { 597, 1 }, { 1297, 1 }, { 1298, 2 }, { 1299, 1 }, { 1300, 6 }, { 1500, 1 } },
-            { u72 = 1225, u8d = 930.87, buyers = 42.11, listed72 = 56.5, swing = 1.074, fresh = true, floor = 100 }, 14),
+            { u72 = 1225, u7d = 930.87, buyers = 42.11, listed72 = 56.5, swing = 1.074, fresh = true, floor = 100 }, 14),
         -- the sixth pick, searched: 3 at 10s under 20 at 20s
         Row("211855", { { 1000, 3 }, { 2000, 20 } },
             { u72 = 2000, buyers = 30, listed72 = 23, swing = 0.3, fresh = true, floor = 100 }, 23),

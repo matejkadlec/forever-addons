@@ -26,17 +26,17 @@ def load_tool():
 
 fa = load_tool()
 
-DAY = 10                         # the records' day: days 2 to 9 hold the daily lows, so usual is their median
+DAY = 10                         # the records' day: days 3 to 9 hold the daily lows, so usual is their median
 T0 = fa.EPOCH + DAY * 86400 + 3600
 
 
 def series(prices, qty=None, q5=None, key="1", commodity=False, lows=None, step=3600):
-    """One item's hourly records from T0 with the daily lows of the 8 days before (100 by default)"""
+    """One item's hourly records from T0 with the daily lows of the 7 days before (100 by default)"""
     n = len(prices)
     qty = qty or [20] * n
     q5 = q5 or [2] * n
     recs = {T0 + i * step: (prices[i], qty[i], q5[i]) for i in range(n)}
-    days = lows if lows is not None else {d: 100 for d in range(DAY - 8, DAY)}
+    days = lows if lows is not None else {d: 100 for d in range(DAY - 7, DAY)}
     return fa.WaitSeries(key, recs, days, commodity)
 
 
@@ -83,9 +83,11 @@ class PicksConstants(unittest.TestCase):
 class Dips(unittest.TestCase):
     def test_usual_needs_three_days(self):
         self.assertEqual(series([100]).usual(T0), 100)
-        self.assertEqual(series([100], lows={2: 80, 5: 100, 9: 120}).usual(T0), 100)
+        self.assertEqual(series([100], lows={3: 80, 5: 100, 9: 120}).usual(T0), 100)
         self.assertIsNone(series([100], lows={8: 100, 9: 100}).usual(T0))
-        self.assertIsNone(series([100], lows={d: 100 for d in range(DAY - 12, DAY - 8)}).usual(T0))   # older than 8 days
+        self.assertIsNone(series([100], lows={d: 100 for d in range(DAY - 12, DAY - 7)}).usual(T0))   # older than 7 days
+        # FRV-487: the 7 days before (8 until 1.139): day 2 is out, so 2, 8 and 9 are 2 days, none
+        self.assertIsNone(series([100], lows={2: 100, 8: 100, 9: 100}).usual(T0))
 
     def test_one_dip_at_a_time_and_censored(self):
         s = series([100, 100, 85, 88, 89, 96, 100, 80, 82, 92],

@@ -271,9 +271,9 @@ function FM.DatabaseTooltipLines(tip, row)
     Header("Market")
     Line("Cheapest now", type(row.price) == "number" and Money(row.price) or (GREY .. "none listed|r"))
     if type(row.usual) == "number" then
-        Line("Usual price", Money(row.usual) .. GREY .. "  median daily low of 8 days|r")
+        Line("Usual price", Money(row.usual) .. GREY .. "  median daily low of 7 days|r")
     else
-        Line("Usual price", GREY .. "not enough days yet (3 of the last 8)|r")
+        Line("Usual price", GREY .. "not enough days yet (3 of the last 7)|r")
     end
     if type(row.trend) == "number" then
         Line("Trend 7d", FM.DatabaseTrendText(row.trend) .. GREY .. "  usual 7 days ago: |r" .. Money(row.usualThen))

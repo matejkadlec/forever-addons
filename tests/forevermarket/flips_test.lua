@@ -12,8 +12,9 @@
 --     Dip by its own pair, FRV-375), else near the price now
 --   * a flip never lists above a listing of others that stays on the AH after its buy (FRV-172): a thin level is bought
 --     too when the margin of 20% after the cut holds, else the list price is just under it
---   * the usual price is the lower of the 72h robust price and the 8 days' price; the cases of tests/fixtures/
---     flip_cases.txt hold FM.FlipRule and the port of tools/fm_analyze.py (FRV-139) to the same results
+--   * the usual price is the lower of the 72h robust price and the 7 days' price (8 until 1.139, FRV-487); the cases
+--     of tests/fixtures/flip_cases.txt hold FM.FlipRule and the port of tools/fm_analyze.py (FRV-139) to the same
+--     results
 --   * the signals come from the item's records (FM.FlipSignals): the robust price of a record, the usual prices, the
 --     units listed, the swing, a fresh price, the buyers (FM.Buyers, also Picks' Demand)
 --   * a row's prices are old after 15 minutes (Underpriced, Buy-out) or an hour (Dip), counted from its snapshot or a
@@ -312,7 +313,7 @@ H.test("flip signals: the usual prices, the units listed, the swing and a fresh 
     -- buyers (the last 72 hours): 3 in an interval of 2h, 36 a day
     H.eq(math.abs(st.buyers - 36) < 1e-9, true, "36 buyers a day: " .. tostring(st.buyers))
     H.eq(st.deposit(4, 9500), 70, "the 8h deposit of one unit")
-    H.eq(st.u8d, 10000, "the days of the records give the 8 days' price")
+    H.eq(st.u7d, 10000, "the days of the records give the 7 days' price")
     -- an unchanged record ("=") is its full record before it; under 24 records the item has no 72h price
     local few = {}
     for i = 9, 0, -1 do
@@ -346,7 +347,7 @@ H.test("flip rule: a dear item's Dip reads the last 24 hours of its records: non
     -- now 3 at 6g 50s and 20 at 6g 60s under the 10g: 65% of usual, more units than two listings (no Buy-out)
     local ladder = { { 65000, 3 }, { 66000, 20 }, { 100000, 30 } }
     local slide = Signals("710", 90000)
-    H.same({ slide.u72, slide.u8d, slide.med24, slide.fresh }, { 100000, 100000, 90000, true },
+    H.same({ slide.u72, slide.u7d, slide.med24, slide.fresh }, { 100000, 100000, 90000, true },
         "the usual price 10g, the last day at 9g: 90% of it")
     local f, why = FM.FlipRule(ladder, Copy(slide))
     H.same({ f, why }, { nil, "under usual for a day: a slide, not a dip" }, "a day under 95% of usual: no Dip")
@@ -435,7 +436,7 @@ H.test("flip rule: a commodity's shallow Dip from its records, after a slide too
     H.same({ deep and deep.kind, deep and deep.units, deep and deep.shallow }, { "dip", 6, nil }, "70% of usual: the Dip")
 end)
 
-H.test("flip signals: the 8 days' price from rollups where no record is left, others' cheapest where they have it", function()
+H.test("flip signals: the 7 days' price from rollups where no record is left, others' cheapest where they have it", function()
     local FM, env = Load()
     FM.ItemStacks = function() return true end
     -- the local day of a rollup is the day of its UTC day's noon (as FM.UsualPrice reads it)
@@ -449,9 +450,35 @@ H.test("flip signals: the 8 days' price from rollups where no record is left, ot
     FM.R().items["702"] = { r = table.concat({ Roll(2, 4, 4000), Roll(3, 4, 4400, { 4, 6000 }), Roll(4, 2, 2400) }, ";") }
     local st = FM.FlipSignals("702", env.clock)
     -- the days: 10s, others' 15s (not 11s), 12s: the median 12s
-    H.eq(st.u8d, 1200, "the median of the days")
+    H.eq(st.u7d, 1200, "the median of the days")
     H.eq(st.commodity, true, "a commodity")
     H.eq(st.u72, nil, "no records: no 72h price")
+end)
+
+-- FRV-487: a usual price reads the 7 days before today (8 until 1.139). One record a day at this time of day: 8 days
+-- ago 3s, 7 to 4 days ago 1s, 3 to 1 days ago 3s. The 7 days give 1s (four of seven); with the 8th day back it would
+-- be 2s (FM.FlipSignals' mean of the middle two) or 3s (FM.UsualPrice's upper middle). tests/tools/test_flip_rule.py
+-- and tests/tools/test_sell_share.py hold the port of tools/fm_analyze.py to the same numbers on the same days
+H.test("usual price: the 7 days before today, the 8th day back left out; under 3 of them none (FRV-487)", function()
+    local FM, env = Load()
+    FM.ItemStacks = function() return false end
+    H.same({ FM.FLIP.USUAL_DAYS, FM.FLIP.USUAL_MIN_DAYS }, { 7, 3 }, "the window: 7 days, a price on 3 of them")
+    -- one record on each day given (days ago -> its cheapest, 8 units near it: its robust price)
+    local function Days(prices)
+        local list = {}
+        for daysAgo = 8, 1, -1 do
+            if prices[daysAgo] then list[#list + 1] = Record(daysAgo * 1440, { [2] = prices[daysAgo], [3] = 40, [5] = 8 }) end
+        end
+        return table.concat(list, ";")
+    end
+    local r = FM.R()
+    r.items["710"] = { d = Days({ [8] = 300, [7] = 100, [6] = 100, [5] = 100, [4] = 100, [3] = 300, [2] = 300, [1] = 300 }) }
+    H.eq((FM.UsualPrice("710", env.clock)), 100, "FM.UsualPrice: the median daily low of the 7 days")
+    H.eq(FM.FlipSignals("710", env.clock).u7d, 100, "FM.FlipSignals: the 7 days' price")
+    -- 8, 2 and 1 days ago: 2 days in the window, no usual price (the 8 days had 3)
+    r.items["711"] = { d = Days({ [8] = 100, [2] = 100, [1] = 100 }) }
+    H.eq(FM.UsualPrice("711", env.clock), nil, "FM.UsualPrice: 2 days, none")
+    H.eq(FM.FlipSignals("711", env.clock).u7d, nil, "FM.FlipSignals: none")
 end)
 
 ---------------------------------------------------------------- old prices

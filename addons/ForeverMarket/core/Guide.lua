@@ -308,7 +308,7 @@ GUIDE.words = {
         text = "the profit of one 8h listing of the pick's units at its confidence: the share that sells falls as its units and yours already listed grow against the item's buyers and as its price rises over the usual price (about 75% of a first batch at the usual price, moved by how your last listings of the item sold; a commodity's small lot 90%, a larger one 40%; a flip's its own, an Underpriced flip's 55% of an item's, 80% of a commodity's), what doesn't sell loses its deposit." },
     { id = "listAt", word = "List at", text = "the price per unit to list at now." },
     { id = "usual", word = "Usual",
-        text = "the usual price, the median of the daily low prices of the last 8 days (at least 3 of them)." },
+        text = "the usual price, the median of the daily low prices of the last 7 days (at least 3 of them)." },
     { id = "onAH", word = "On AH", text = "units listed in the latest snapshot or deep scan (yours in brackets)." },
     { id = "minPrice", word = "Min. price",
         text = "the lowest price per unit that still pays, after the 5% AH cut and one lost deposit for a stack (8h when 100+ circulate in 24h, else 24h)." },
