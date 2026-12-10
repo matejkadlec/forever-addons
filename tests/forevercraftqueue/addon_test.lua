@@ -130,6 +130,10 @@ local function Load(options)
     if options.settings then
         env.ForeverCraftQueueSettings = options.settings
     end
+    -- the client build (GetBuildInfo's version and build), when the test needs one
+    if options.build then
+        env.GetBuildInfo = function() return options.build[1], options.build[2] end
+    end
     env.FireEvent("ADDON_LOADED", "ForeverCraftQueue")
     env.FireEvent("PLAYER_LOGIN")
     env.FlushTimers()
@@ -868,6 +872,64 @@ H.test("what the game allowed is kept over a reload, shown, and forgotten by Try
     Make(env)
     Wait(env, 0.6)
     H.same(seen.asked[#seen.asked], { CLOAK, 1, "auto" }, "tried again")
+end)
+
+H.test("a client update keeps a craft the game blocked: no new try, so no new blocked call (FRV-238)", function()
+    local ns, env, seen = Load({ build = { "1.60.1", "71346" }, settings = { auto = { craft = false, craftStrikes = 2,
+        open = true, build = "1.60.1.71139", blocked = "ADDON_ACTION_BLOCKED: UNKNOWN()" } } })
+    LoadProfessionWindow(env)
+    env.blockCraft = true
+    env.bags = PLENTY
+    local craft, open, blocked = ns.AutoState()
+    H.eq(craft, false, "the blocked craft stays")
+    H.eq(open, nil, "what worked is tried again on the new build")
+    H.eq(blocked, "ADDON_ACTION_BLOCKED: UNKNOWN()", "with the game's message")
+    H.eq(env.ForeverCraftQueueSettings.auto.build, "1.60.1.71346", "seen on the new build from now on")
+    H.eq(#env.printed, 0, "nothing said at load")
+    Queue(ns, env, BOOTS, 1)
+    Queue(ns, env, CLOAK, 1)
+    Press(ns, env)
+    Make(env)
+    Wait(env, 0.6)
+    H.same(seen.asked, { { BOOTS, 1, "press" } }, "no try without a press")
+    H.eq(select(1, ns.ProcessState()), "Continue", "the press is ready the moment the batch ends")
+end)
+
+H.test("the trace names what pressed (button, key, mouse wheel) and the casts left when a batch stops (FRV-238)", function()
+    local ns, env = Load({ settings = { auto = { craft = false, craftStrikes = 2 } } })
+    LoadProfessionWindow(env)
+    env.bags = PLENTY
+    Queue(ns, env, BOOTS, 3)
+    Queue(ns, env, CLOAK, 1)
+    env.ForeverCraftQueueOpenButton.scripts.OnClick()
+    local process = env.ForeverCraftQueueFrame.process
+    env.pressing = true
+    process.scripts.OnClick(process, "LeftButton", false)
+    env.pressing = false
+    Make(env, 1)
+    -- the batch stops early: the game's event comes while two casts are still counted, the count is gone a moment later
+    env.recasts = 2
+    env.FireEvent("UPDATE_TRADESKILL_CAST_STOPPED", false)
+    Interrupt(env, "Interrupted")
+    env.recasts = 0
+    Wait(env, 0.6)
+    env.pressing = true
+    env.ForeverCraftQueue_Process()
+    env.pressing = false
+    Make(env)
+    Wait(env, 0.6)
+    local catcher = env.ForeverCraftQueueWheelCatcher
+    env.pressing = true
+    catcher.scripts.OnMouseWheel(catcher, 1)
+    env.pressing = false
+    Make(env)
+    local trace = table.concat(env.ForeverCraftQueueDB.trace, "\n")
+    for _, text in ipairs({ "press (idle) by button", "CraftRecipe(9207, 3) ran, from a press",
+        "UPDATE_TRADESKILL_CAST_STOPPED, casts left 2", "run ended: early (Interrupted), casts left 0",
+        "press (idle) by key", "CraftRecipe(9207, 2) ran, from a press", "waits for a press: craft (known)",
+        "press (press) by wheel", "CraftRecipe(3760, 1) ran, from a press", "run ended: empty" }) do
+        H.eq(trace:find(text, 1, true) ~= nil, true, text)
+    end
 end)
 
 H.test("short materials: a row is crafted as far as the bags allow, a row without any is passed over, the end names what is missing", function()
