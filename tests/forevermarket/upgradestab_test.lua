@@ -13,7 +13,7 @@
 --   * an empty list says why (no Pawn, no scale, Pawn starting, no gear data, scoring, nothing in the range); a line
 --     above the list once the snapshot is an hour old; the footer names the scale
 --   * clicks: plain = AH search, Shift = the buy window at the AH (FRV-204) else the suffixed link in the chat, never
---     the sniper; Ctrl = the Dressing Room (DressUpLink), no chat line; Alt = a sticky window; right-click = Favorize,
+--     the sniper; Ctrl = the Dressing Room (DressUpLink), no chat line; Alt = a sticky window; right-click = Add to Favorites,
 --     Ignore, Show history (and Buy this listing at the AH)
 -- What the window looks like and Pawn's real numbers are the in-game test's job.
 

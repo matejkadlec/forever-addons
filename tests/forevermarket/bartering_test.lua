@@ -244,28 +244,36 @@ H.test("bartering: the item tooltip's vendor line is the converted price, with o
     H.eq(FM.CostLines("9999", false), false, "no vendor price: no section, no line")
 end)
 
+-- The row tooltips (ui/RowTips.lua) with the Bartering line at rank 2, a tooltip that records its texts, and the count of
+-- that line in it
+local ROWTIPS = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Legacy.lua",
+    "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE,
+    "ui/RowTips.lua" }
+local LINE = "With your Legacy perk Bartering (2/2): 10% off vendor prices"
+
+local function Plain(text) return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+
+local function Count(tt)
+    local n = 0
+    for _, text in ipairs(tt.lines) do
+        if Plain(text) == LINE then n = n + 1 end
+    end
+    return n
+end
+
+local function Recorder()
+    local t = { lines = {} }
+    function t:AddLine(text) self.lines[#self.lines + 1] = text end
+    function t:MarkFit() end
+    return t
+end
+
 H.test("bartering: the craft and Learn tooltips say it once, not once per material or vendor", function()
-    local FM, env = Load({ "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Legacy.lua",
-        "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE,
-        "ui/RowTips.lua" })
+    local FM, env = Load(ROWTIPS)
     FM.TipTextWidth = function(text) return #text * 7 end
     History(FM, env, "Alice", { { 10 * DAY, 0 } })
     Contacts(env, "Alice-Realm", 3600, 5, { { itemId = 2678, priceCopper = 100, stack = 1 }, { itemId = 4289, priceCopper = 50, stack = 1 } })
     MyRank(FM, env, 2)
-    local LINE = "With your Legacy perk Bartering (2/2): 10% off vendor prices"
-    local function Count(tt)
-        local n = 0
-        for _, text in ipairs(tt.lines) do
-            if (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) == LINE then n = n + 1 end
-        end
-        return n
-    end
-    local function Recorder()
-        local t = { lines = {} }
-        function t:AddLine(text) self.lines[#self.lines + 1] = text end
-        function t:MarkFit() end
-        return t
-    end
     -- two vendor materials and one from the AH
     local row = { key = "800", craft = { makes = 1 }, parts = {
         { key = "2678", n = 2, unit = 90, src = "vendor" }, { key = "4289", n = 3, unit = 45, src = "vendor" },
@@ -308,4 +316,57 @@ H.test("bartering: the craft and Learn tooltips say it once, not once per materi
         { kind = "vendor", price = 5000, req = 225, where = "Feralas", repFrom = { who = "Alice", theirs = 6 } },
         { kind = "vendor", price = 4600, req = 225, where = "Tanaris", repFrom = { who = "Alice", theirs = 7 }, barter = 2 } } } })
     H.same(Notes(tt.lines), { "seen by Alice at Honored: 10% more for you", LINE }, "Learn: the first of each")
+end)
+
+-- FRV-452: a Learn row's tooltip runs Learn it and then the materials, and both can name a vendor price your rank lowered:
+-- the line once, under Learn it when that section wrote it, else under the materials
+H.test("bartering: a Craft row's whole tooltip says it once, also with a vendor pattern and a vendor material (FRV-452)", function()
+    local FM, env = Load(ROWTIPS)
+    FM.TipTextWidth = function(text) return #Plain(text) * 7 end
+    local names = FM.R().names
+    names["800"], names["2678"], names["911"] = "Thick Armor Kit", "Mild Spices", "Thick Hide"
+    History(FM, env, "Alice", { { 10 * DAY, 0 } })
+    Contacts(env, "Alice-Realm", 3600, 5, { { itemId = 2678, priceCopper = 100, stack = 1 } })
+    MyRank(FM, env, 2)
+    local PATTERN = { kind = "vendor", price = 4500, req = 225, where = "Feralas", barter = 2 }
+    local TRAINER = { kind = "trainer", price = 1000, req = 150, where = "Darnassus" }
+    local SPICES = { key = "2678", n = 2, unit = 90, src = "vendor" }
+    local HIDE = { key = "911", n = 1, unit = 1342, src = "ah" }
+    -- a craft row of Thick Armor Kit, learned or not, its ways to learn and its materials
+    local function Row(learned, learnAll, parts)
+        return { key = "800", learned = learned, learnCost = learnAll[1].price, payback = 3,
+            craft = { makes = 1, prof = "lw", recipe = "Thick Armor Kit", profName = "Leatherworking", skillNow = 300,
+                learnAll = learnAll },
+            sell = 50000, sellSrc = "ah", sellMin = 48000, sellMax = 52000, avgN = 6, cost = 4000, net = 47500,
+            profit = 43500, p1g = 10.9, qty = 30, own = 2, sold12 = 12, sold3d = 10, minSell = 4300, parts = parts }
+    end
+    -- the index of the line and of the materials' header
+    local function Where(tt)
+        local line, header
+        for i, text in ipairs(tt.lines) do
+            local plain = Plain(text)
+            if plain == LINE then line = line or i end
+            if plain:find("^Materials per craft") then header = header or i end
+        end
+        return line, header
+    end
+    local tt = Recorder()
+    FM.TipCraft(tt, Row(false, { PATTERN, TRAINER }, { SPICES, HIDE }))
+    H.eq(Count(tt), 1, "a vendor pattern and a vendor material: one line")
+    local line, header = Where(tt)
+    H.eq(line ~= nil and header ~= nil and line < header, true, "under Learn it, above the materials")
+    tt = Recorder()
+    FM.TipCraft(tt, Row(false, { PATTERN }, { HIDE }))
+    H.eq(Count(tt), 1, "a vendor pattern, no vendor material: one line")
+    tt = Recorder()
+    FM.TipCraft(tt, Row(false, { TRAINER }, { SPICES, HIDE }))
+    H.eq(Count(tt), 1, "a trainer's recipe and a vendor material: one line")
+    line, header = Where(tt)
+    H.eq(line ~= nil and header ~= nil and line > header, true, "under the materials")
+    tt = Recorder()
+    FM.TipCraft(tt, Row(true, { PATTERN }, { SPICES, HIDE }))
+    H.eq(Count(tt), 1, "a learned craft with a vendor material: one line, no Learn it")
+    tt = Recorder()
+    FM.TipCraft(tt, Row(false, { TRAINER }, { HIDE }))
+    H.eq(Count(tt), 0, "nothing from a vendor: no line")
 end)

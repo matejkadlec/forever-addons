@@ -218,7 +218,7 @@ function FM.StationUseLines(row)
 end
 
 -- Craft's "Learn it": every way to learn the recipe (up to 4), the cheapest and when it pays back. A pick has its own
--- (the way its plan takes, trade/Picks.lua)
+-- (the way its plan takes, trade/Picks.lua). Returns true when it wrote the Bartering line (FM.TipCraft, FRV-452)
 function FM.TipLearn(tt, row)
     local craft = row.craft
     Header(tt, "Learn it")
@@ -269,6 +269,7 @@ function FM.TipLearn(tt, row)
     end
     if rep then Note(tt, rep) end
     if barter then Note(tt, barter) end
+    return barter ~= nil
 end
 
 ---------------------------------------------------------------- materials
@@ -464,8 +465,9 @@ end
 
 -- Materials per craft: one line each, and under one that is crafted (on Craft: its route for 5 crafts; on Picks: the
 -- plan crafts some) its own materials, counted for all units of the line above, priced per unit like every line.
--- pick: a craft pick, whose plan column says what its plan does (pick.mats) for pick.matRuns crafts
-function FM.TipMaterials(tt, row, pick)
+-- pick: a craft pick, whose plan column says what its plan does (pick.mats) for pick.matRuns crafts.
+-- barterShown: the tooltip's Learn section above already wrote the Bartering line, so this one leaves it out (FRV-452)
+function FM.TipMaterials(tt, row, pick, barterShown)
     local plan = pick and pick.mats
     if plan then
         local runs = pick.matRuns or 0
@@ -478,7 +480,7 @@ function FM.TipMaterials(tt, row, pick)
     -- with the material's name; FRV-411: your Legacy perk Bartering)
     local rep, barter
     local function Vendor(m, e)
-        if (rep and barter) or not FM.VendorPriceNotes then return end
+        if (rep and (barter or barterShown)) or not FM.VendorPriceNotes then return end
         local buy = m.src == "craft" and m.buy or m
         local atVendor = (buy and buy.src == "vendor") or (type(e) == "table" and (e.vendor or 0) > 0)
         if not atVendor then return end
@@ -502,9 +504,10 @@ function FM.TipMaterials(tt, row, pick)
         end
     end
     Columns(tt, lines)
-    -- a vendor's price converted here: one line of each for the section, not one per material
+    -- a vendor's price converted here: one line of each for the section, not one per material, and the Bartering line
+    -- once per tooltip
     if rep then Note(tt, rep) end
-    if barter then Note(tt, barter) end
+    if barter and not barterShown then Note(tt, barter) end
 end
 
 ---------------------------------------------------------------- result, sell, market
@@ -654,8 +657,9 @@ end
 -- recipe, Learn it, Materials, the crafting stations you lack, Result per craft, Sell, Market
 function FM.TipCraft(tt, row)
     FM.TipRecipe(tt, row.craft)
-    if row.learned == false then FM.TipLearn(tt, row) end
-    FM.TipMaterials(tt, row)
+    -- the Bartering line once per tooltip (FRV-452): under Learn it when it wrote it, else under the materials
+    local barterShown = row.learned == false and FM.TipLearn(tt, row)
+    FM.TipMaterials(tt, row, nil, barterShown)
     FM.TipStations(tt, row.craft)
     if row.missing then
         Note(tt, FM.NoPriceText(row.missing), RED)

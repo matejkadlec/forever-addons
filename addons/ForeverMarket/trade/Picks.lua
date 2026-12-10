@@ -17,8 +17,10 @@ local _, FM = ...
 --   * Expected: of one 8h listing of the batch the share FM.SellShare gives sells (FRV-441, measured in FRV-371; the flat
 --     75% of an item's and 40% of a commodity's until 1.123): an item's by its load, its units and yours already listed
 --     against the buyers of 8h, and by its price against the usual price; a commodity's small lot 90%, a larger one 40%.
---     What does not sell loses its 8h deposit (a flip: FM.FlipOutcome, an Underpriced flip's listing 55% / 80%,
---     FRV-356; a Buy-out's and a Dip's FLIP.SELLS, 75% / 40%). The plan is ordered
+--     An item's share is also moved by its own last batches (FM.OwnShareCorrection, FRV-444: the sum of (share sold -
+--     share counted) / (n + 8) over its last 10 batches, the result within 3% and 95%); commodities and flips are not
+--     corrected. What does not sell loses its 8h deposit (a flip: FM.FlipOutcome, an Underpriced flip's listing
+--     55% / 80%, FRV-356; a Buy-out's and a Dip's FLIP.SELLS, 75% / 40%). The plan is ordered
 --     by the Picks formula (FRV-368, measured in FRV-366; the Picks tab's dropdown, FM.PicksFormula): score /
 --     (gold^(1 - theta) x seconds^theta), the gold put in counting at least a quarter of one pick's share. theta 0 =
 --     Maximize PPG (score per gold: time does not count, the plan of 1.102), 0.5 = Optimized profit (the default), 1 =
@@ -1149,9 +1151,10 @@ end
 -- reputation line) and names the skill it misses. One the plan buys is an extra purchase (FRV-407): its line is orange,
 -- like a tool that could not be checked. Candidates has already left out a recipe whose stations the Picks filters do
 -- not let count. FRV-407: a station's price comes out of the pick's profit (st.cost); picks that need the same one
--- share it (P.stationGroup = { name, price, n }: the plan buys it once, each of the n picks pays an n-th of it, the
--- first buys it), and a pick whose station an earlier pick of the plan buys (P.stationBuyer) rides on it (st.ride:
--- that pick's item and the station's price). FRV-454: with "Include not learned crafting stations" checked a station
+-- share it (P.stationGroup = { name, price, n, share }: the plan buys it once, each of the n picks pays share[craft],
+-- the part of the price its score is of the group's, so none pays more than it brings; the first buys it), and a pick
+-- whose station an earlier pick of the plan buys (P.stationBuyer) rides on it (st.ride: that pick's item and the
+-- station's price). FRV-454: with "Include not learned crafting stations" checked a station
 -- you lack can come from its Blueprint (FM.PicksBlueprintOf): when none is on the AH, or when the Blueprint over
 -- LEARN_DAYS and one station's materials cost the pick less than one on the AH (never for a group's shared one, nor for
 -- c, a recipe to level for); st.blueprint then, its cost (that charge) out of the profit, the Blueprint and the
@@ -5044,7 +5047,8 @@ function FM.ComputePicks(out, ctx, done)
     -- such station the candidates left that need it are judged with it bought (each on its own, the best of an item),
     -- best rate first; the group is the first of them, as many as give the best rate after the station's price once (2
     -- at least, `places` at most) while your minimum profit is passed, as one pick must. Its picks are then judged one
-    -- after another as the plan would take them, each paying an n-th of the price (Tools; the first buys it: the first
+    -- after another as the plan would take them, each paying the part of the price its score is of the group's, none at
+    -- a loss (P.stationGroup.share, Tools; the first buys it: the first
     -- that pays for it alone, else the best), and undone. A pick that pays for the station alone needs no other; one that
     -- does not is tied to the one that does, else to all the others (stationWith: "Only do with Pick #2."). The group is
     -- planned all or nothing, its rate (Rate of its whole profit, gold and time) its order in every Picks formula.
