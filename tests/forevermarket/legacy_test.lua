@@ -11,7 +11,7 @@
 --     character never read
 --   * the trait events of one change are collected into one read; a changed rank builds the sources again and starts
 --     a pass of the open table, an unchanged one does not
---   * /fm status: "Legacy perks: Bartering 2/2, Master Chef 3/5" (the learned ones), "none of the three FM counts", or
+--   * /fm status: "Legacy perks: Bartering 2/2, Master Chef 3/5" (the learned ones), "none of the four FM counts", or
 --     "not available yet" when the tree cannot be read
 -- Whether the client answers like the stubs is the in-game test's job (docs/forever-api-notes.md).
 
@@ -20,12 +20,13 @@ local H = require("harness")
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua",
     "trade/Legacy.lua", "core/SlashCommands.lua" }
 local CONFIG = 77
-local SPELL = { bartering = 1225459, masterChef = 1225457, bountifulHarvest = 1225435 }
-local NODE = { bartering = 110286, masterChef = 110289, bountifulHarvest = 110291 }
+local SPELL = { bartering = 1225459, masterChef = 1225457, bountifulHarvest = 1225435, diplomat = 1225485 }
+local NODE = { bartering = 110286, masterChef = 110289, bountifulHarvest = 110291, diplomat = 110314 }
+local TREE = { [1187] = true, [1189] = true } -- the Professions tree and Diplomat's Progression tree (FRV-509)
 
--- A stubbed C_Traits: tree 1187 with one node per perk (opts.nodes[perk] its node ID, the table's by default) at
--- opts.ranks[perk], one entry and definition each, and opts.extra nodes that grant other spells. opts.config false: no
--- config (not unlocked). calls counts GetConfigIDByTreeID (one per read)
+-- A stubbed C_Traits: trees 1187 and 1189 with one node per perk (opts.nodes[perk] its node ID, the table's by default)
+-- at opts.ranks[perk], one entry and definition each, and opts.extra nodes that grant other spells. opts.config false:
+-- no config (not unlocked). calls counts GetConfigIDByTreeID of tree 1187 (one per read)
 local function Traits(env, opts)
     opts = opts or {}
     local nodes, entries, defs = {}, {}, {}
@@ -44,13 +45,13 @@ local function Traits(env, opts)
     local state = { calls = 0, nodes = nodes }
     env.C_Traits = {
         GetConfigIDByTreeID = function(tree)
-            state.calls = state.calls + 1
-            if tree ~= 1187 or opts.config == false then return nil end
+            if tree == 1187 then state.calls = state.calls + 1 end
+            if not TREE[tree] or opts.config == false then return nil end
             return opts.config or CONFIG
         end,
         GetTreeNodes = function(tree)
             local list = {}
-            if tree == 1187 then for id in pairs(nodes) do list[#list + 1] = id end end
+            if TREE[tree] then for id in pairs(nodes) do list[#list + 1] = id end end
             table.sort(list)
             return list
         end,
@@ -135,13 +136,20 @@ H.test("legacy: secret, nil or malformed values read as not learned, without an 
     H.same({ none.LegacyRank("bartering") }, { 0, false }, "no C_Traits: not readable")
 end)
 
+H.test("legacy: Diplomat is read from its own tree (FRV-509), the Professions tree's perks as before", function()
+    local FM = Load({ ranks = { diplomat = 3, bartering = 1 } })
+    H.same({ FM.LegacyRank("diplomat") }, { 3, true }, "Diplomat 3/5 from tree 1189")
+    H.same({ FM.LegacyRank("bartering") }, { 1, true }, "Bartering as before")
+    H.eq(FM.LegacyPerkText("diplomat", 3), "Diplomat (3/5)", "its name and highest rank")
+end)
+
 H.test("legacy: the history per character: one entry per perk, a change adds one, unlearning back to 0 too", function()
     local FM, env, state = Load({ ranks = { bartering = 1 } })
     local t0 = env.clock
     FM.LegacyRead()
     local mine = FM.R().legacy.Tester
-    H.same(mine, { bartering = { { t0, 1 } }, masterChef = { { t0, 0 } }, bountifulHarvest = { { t0, 0 } } },
-        "the first read: one entry per perk")
+    H.same(mine, { bartering = { { t0, 1 } }, masterChef = { { t0, 0 } }, bountifulHarvest = { { t0, 0 } },
+        diplomat = { { t0, 0 } } }, "the first read: one entry per perk")
     env.clock = t0 + 3600
     H.eq(FM.LegacyRead(), false, "an unchanged read: no change")
     H.same(mine.bartering, { { t0, 1 } }, "and no entry")
@@ -237,7 +245,7 @@ H.test("legacy: /fm status names the learned perks, none, or not available yet",
     for _, line in ipairs(env2.printed) do
         if Plain(line):find("Legacy perks:", 1, true) then found = Plain(line) end
     end
-    H.eq(found, "[FM] Legacy perks: none of the three FM counts", "none learned")
+    H.eq(found, "[FM] Legacy perks: none of the four FM counts", "none learned")
     local locked, env3 = Load({ config = false })
     locked.RegisterSlashCommands()
     env3.printed = {}

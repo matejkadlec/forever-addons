@@ -1956,6 +1956,96 @@ local function LearnInfo(row)
     row.p1g7 = row.profit7 / cost7 * 10000
 end
 
+---------------------------------------------------------------- Learn: the route to a standing and the days (FRV-510)
+-- A recipe whose every way to learn it is locked by a reputation (FM.RepLocked) and whose character has a route to that
+-- standing (FM.RepRoute, FRV-509: turn-ins bought on the AH) counts the route: Learn's Cost is the route plus the recipe
+-- at the standing the route reaches (a vendor's 10% from Honored, FM.RoutePriceAt), Pays back the crafts until both are
+-- back. row.learnCost keeps the recipe's own price: Picks' learn candidates and Craft's name cell are as before. Every
+-- Learn row also gets the days its payback takes at the pace you sell (FRV-494): three listings a day of half the 8h
+-- buyers, 75% of each sold, measured on the maintainer's own sales (5.6 and 5.5 units a day against 4.9 and 6.3 by
+-- this rule)
+FM.PAYBACK_PACE = 0.375
+
+-- The character a recipe's route counts for: another character's key (FRV-12), nil for the logged-in one
+local function RouteChar(craft)
+    return type(craft) == "table" and craft.other and craft.char or nil
+end
+
+-- The days n crafts of a row take to sell at FM.PAYBACK_PACE of its made item's buyers a day (row.buyersDay); nil when
+-- the buyers are not known
+function FM.PaybackDays(crafts, row)
+    local perDay = type(row) == "table" and row.buyersDay
+    if type(crafts) ~= "number" or type(perDay) ~= "number" or perDay <= 0 then return nil end
+    return crafts * FM.CraftYield(row.craft) / (FM.PAYBACK_PACE * perDay)
+end
+
+-- What a row's way to learn (row.route, Learn's choice) costs at a standing with its vendor; a pattern on the AH and
+-- a way without a price: the row's own learn cost
+local function RecipeAt(row, standing)
+    local route = row.route
+    if type(route) == "table" and route.kind ~= "ah" and type(route.price) == "number" then
+        return FM.RoutePriceAt(route, standing)
+    end
+    return row.learnCost
+end
+
+-- The profit a row makes a day at FM.PAYBACK_PACE of its buyers a day: 0 when it makes none or the buyers are not known
+local function ProfitPerDay(row)
+    if type(row.profit) ~= "number" or row.profit <= 0 or type(row.buyersDay) ~= "number" then return 0 end
+    return row.profit * FM.PAYBACK_PACE * row.buyersDay / FM.CraftYield(row.craft)
+end
+
+-- A Learn row's route and days (in the pass, after LearnInfo): row.repRoute, row.routeCost and row.routeRecipe (the
+-- recipe at the standing reached) for a row with a route, row.payback counting them; row.buyersDay (FM.Buyers of the
+-- made item) and row.paybackDays for every row with a payback. view: the pass's prices; nowMinutes: the pass's time
+function FM.LearnRoute(row, view, nowMinutes)
+    row.repRoute, row.routeCost, row.routeRecipe, row.paybackDays = nil, nil, nil, nil
+    local craft = row.craft
+    local r = FM.R and FM.R()
+    if r and nowMinutes and FM.DetailRecords then
+        local ok, b = pcall(FM.Buyers, FM.DetailRecords(r.items and r.items[row.key]), nowMinutes)
+        row.buyersDay = ok and type(b) == "table" and b.perDay or nil
+    end
+    local lock = row.learned == false and FM.RepLocked and FM.RepLocked(craft)
+    local route = lock and FM.RepRoute and FM.RepRoute(lock, RouteChar(craft), view)
+    local recipe = route and RecipeAt(row, route.standing)
+    if route and type(recipe) == "number" then
+        row.repRoute, row.routeCost, row.routeRecipe = route, route.cost, recipe
+        row.payback = nil
+        if type(row.profit) == "number" and row.profit > 0 then row.payback = (route.cost + recipe) / row.profit end
+    end
+    if type(row.payback) == "number" and row.payback > 0 then
+        row.paybackDays = FM.PaybackDays(math_max(1, math.ceil(row.payback - 1e-9)), row)
+    end
+end
+
+-- The other recipes a row's route also unlocks (the tooltip's "Also unlocks"): the Learn rows (rows: FM.trade.learn) of
+-- the same character that the same faction locks at the route's standing or a lower one and that earn something; and
+-- the days the route and all their recipes (this row's too, each at the standing reached) take to come back from their
+-- profit a day together. nil without a route or without such a row; days nil when no profit a day is known
+function FM.RouteAlsoUnlocks(row, rows)
+    local route = type(row) == "table" and row.repRoute
+    if not route then return nil end
+    local char = RouteChar(row.craft)
+    local list = {}
+    for _, other in ipairs(rows or {}) do
+        if other ~= row and other.learned == false and type(other.craft) == "table" and RouteChar(other.craft) == char
+            and type(other.profit) == "number" and other.profit > 0 then
+            local lock = FM.RepLocked and FM.RepLocked(other.craft)
+            if lock and lock.standing <= route.standing and FM.RepFactionID(lock.faction) == route.faction then
+                list[#list + 1] = other
+            end
+        end
+    end
+    if not list[1] then return nil end
+    local gold, perDay = route.cost + (row.routeRecipe or RecipeAt(row, route.standing) or 0), ProfitPerDay(row)
+    for _, other in ipairs(list) do
+        gold = gold + (RecipeAt(other, route.standing) or 0)
+        perDay = perDay + ProfitPerDay(other)
+    end
+    return { rows = list, days = perDay > 0 and gold / perDay or nil }
+end
+
 -- One lost deposit per unit, listed a stack at a time, added to the min item sell (and today's break-even):
 -- the 8h deposit when 100+ units circulate in 24h (C/24h = sold12 x 2), else (or unknown) the 24h one
 local function AddDeposit(row)
@@ -2448,6 +2538,8 @@ function FM.ComputeTrade(record, onDone)
             usualNow = now
             Sliced(rows, 20, Safe(function(row)
                 LearnInfo(row)
+                -- a recipe behind a reputation counts the route that buys it; the days of every payback (FRV-510)
+                FM.LearnRoute(row, view, nowMinutes)
                 if not row.sold12 then row.sold12, row.soldWide = Sold(row.key, WINDOW_12H) end
             end), function()
                 out.learn = rows

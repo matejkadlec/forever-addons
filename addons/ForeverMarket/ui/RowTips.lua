@@ -217,6 +217,122 @@ function FM.StationUseLines(row)
     return lines
 end
 
+---------------------------------------------------------------- a reputation route (FRV-510)
+
+-- The days n crafts of a row take to sell (FM.PaybackDays, trade/Calc.lua), rounded up, in fmt ("(about %d days)");
+-- "" when the buyers are not known
+local function AboutDays(n, row, fmt)
+    local days = FM.PaybackDays and FM.PaybackDays(n, row)
+    if not days then return "" end
+    return string_format(fmt, math_max(1, math_ceil(days - 1e-9)))
+end
+
+-- The units a route still buys, item by item: "205 x Blackmaw Pouch", "960 x Dark Iron Residue, 15 x Blood of the
+-- Mountain"; held only: "your 205 x Blackmaw Pouch"
+local function RouteUnitsText(route)
+    local parts, held = {}, {}
+    for _, s in ipairs(route.steps or {}) do
+        if (s.buy or 0) > 0 then parts[#parts + 1] = string_format("%s x %s", FM.FormatCount(s.buy), Name(s.item)) end
+        held[#held + 1] = string_format("%s x %s", FM.FormatCount(s.units or 0), Name(s.item))
+    end
+    if parts[1] then return table.concat(parts, ", ") end
+    return "your " .. table.concat(held, ", ")
+end
+
+-- A requirement a route buys, as Learn's Where to get names it in orange: "Honored with Timbermaw Hold: 205 x Blackmaw
+-- Pouch" (the turn-in items still to buy)
+function FM.RepRouteNeedText(route)
+    return string_format("%s with %s: %s", FM.StandingName(route.standing), tostring(route.factionName or "?"),
+        RouteUnitsText(route))
+end
+
+-- "Friendly 1,900 / 6,000": a standing's numbers as the Reputation window shows them
+local function StandingNumbers(now)
+    local start, nextStart = FM.REP_START[now.standing], FM.REP_START[now.standing + 1]
+    if not (start and nextStart) then return FM.StandingName(now.standing) end
+    return string_format("%s %s / %s", FM.StandingName(now.standing), FM.FormatCount(now.value - start),
+        FM.FormatCount(nextStart - start))
+end
+
+-- An NPC's place without its coordinates: "Ekkal, Ruins of Eldarath, Azshara"
+local function Place(where)
+    return ((where or "?"):gsub("%s*%([%d%.]+, [%d%.]+%)$", ""))
+end
+
+-- The steps of a route in the wording of a pick's steps: buy > turn in > the standing > buy the recipe > paid back
+local function RouteSteps(row, route)
+    local parts = {}
+    for _, s in ipairs(route.steps) do
+        if s.buy > 0 then
+            parts[#parts + 1] = string_format("buy %s x %s up to %s (%s%s)", FM.FormatCount(s.buy), Name(s.item),
+                Money(s.top), Money(s.cost), s.held > 0 and ("; you have " .. FM.FormatCount(s.held)) or "")
+        else
+            parts[#parts + 1] = string_format("take your %s x %s", FM.FormatCount(s.units), Name(s.item))
+        end
+        parts[#parts + 1] = string_format("turn in %d at a time at %s (%s turn-in%s)", s.per, Place(s.row.where),
+            FM.FormatCount(s.turnIns), s.turnIns == 1 and "" or "s")
+    end
+    parts[#parts + 1] = string_format("%s %s", tostring(route.factionName), FM.StandingName(route.standing))
+    local way = row.route
+    local pattern = way and (way.pattern or (way.kind == "ah" and way.key)) or nil
+    local what = pattern and Name(pattern) or (row.craft and row.craft.recipe) or "the recipe"
+    local at = (way and way.kind ~= "ah" and way.where) and ("at " .. Place(way.where)) or "on the AH"
+    parts[#parts + 1] = string_format("%s %s %s (%s)", way and way.kind == "trainer" and "learn" or "buy", what, at,
+        Money(row.routeRecipe))
+    local crafts = row.payback and math_max(1, math_ceil(row.payback - 1e-9))
+    if crafts then
+        parts[#parts + 1] = string_format("paid back after %s craft%s%s", FM.FormatCount(crafts), crafts == 1 and "" or "s",
+            AboutDays(crafts, row, " (about %d days)"))
+    else
+        parts[#parts + 1] = "not paid back at the profit per craft now"
+    end
+    local text = table.concat(parts, " > ")
+    return (text:gsub("^%l", string.upper))
+end
+FM.RepRouteStepsText = RouteSteps -- for the tests
+
+-- The row tooltip's "Reputation route" (FRV-510), under Learn it, for a row whose recipe a route buys (row.repRoute):
+-- the steps, the standing and what is missing, the turn-ins, what the route and the recipe cost, the other recipes it
+-- unlocks; an orange line when the AH lists fewer units than the route buys, a red one under the quest's level, a grey
+-- last line when its numbers are not confirmed on Forever
+function FM.TipRepRoute(tt, row)
+    local route = type(row) == "table" and row.repRoute
+    if not route then return end
+    Header(tt, "Reputation route")
+    tt:AddLine(RouteSteps(row, route), 1, 1, 1, true)
+    Line(tt, tostring(route.factionName), string_format("%s, %s to %s", StandingNumbers(route.now),
+        FM.FormatCount(route.missing), FM.StandingName(route.standing)))
+    local turnIns, listed, cheapest, first = {}, {}, 0, nil
+    for _, s in ipairs(route.steps) do
+        turnIns[#turnIns + 1] = string_format("%s x %s reputation", FM.FormatCount(s.turnIns), FM.FormatCount(s.gain))
+        listed[#listed + 1] = FM.FormatCount(s.listed or 0)
+        cheapest = cheapest + (s.cheapest or 0)
+        if s.first then first = FM.RepGain(s.row.first.rep, route.char) end
+    end
+    Line(tt, "Turn-ins", table.concat(turnIns, ", ") .. (first and (GREY .. string_format(", the first %s", FM.FormatCount(first)) .. "|r") or ""))
+    Line(tt, "Route", Money(route.cost) .. GREY .. " (at the cheapest " .. Money(cheapest) .. GREY .. "; "
+        .. table.concat(listed, " and ") .. " listed)|r")
+    Line(tt, "Recipe", Money(row.routeRecipe))
+    local also = FM.RouteAlsoUnlocks and FM.RouteAlsoUnlocks(row, FM.trade and FM.trade.learn)
+    if also then
+        local names = {}
+        for i, other in ipairs(also.rows) do names[i] = (other.craft and other.craft.recipe) or Name(other.key) end
+        Line(tt, "Also unlocks", table.concat(names, ", ") .. (also.days and (GREY .. string_format("; with %s back in about %d days",
+            #names == 1 and "it" or "them", math_max(1, math_ceil(also.days - 1e-9))) .. "|r") or ""))
+    end
+    for _, s in ipairs(route.steps) do
+        if (s.short or 0) > 0 then
+            Note(tt, string_format("Only %s%s listed now, the rest counted at %s%s", FM.FormatCount(math_max(0, s.buy - s.short)),
+                #route.steps > 1 and (" " .. Name(s.item)) or "", Money(s.top), ORANGE), ORANGE)
+        end
+    end
+    local level = FM.CraftLevel and FM.CraftLevel(row.craft)
+    if type(level) == "number" and (route.level or 0) > level then
+        Note(tt, string_format("The turn-in needs level %d", route.level), RED)
+    end
+    if not route.confirmed then Note(tt, "Turn-in numbers from before Forever, not confirmed here yet") end
+end
+
 -- Craft's "Learn it": every way to learn the recipe (up to 4), the cheapest and when it pays back. A pick has its own
 -- (the way its plan takes, trade/Picks.lua). Returns true when it wrote the Bartering line (FM.TipCraft, FRV-452)
 function FM.TipLearn(tt, row)
@@ -250,8 +366,10 @@ function FM.TipLearn(tt, row)
         end
     end
     if row.learnCost then
-        Line(tt, "Cheapest", Money(row.learnCost) ..
-            (row.payback and (GREY .. string_format("  pays back after %d crafts", math_ceil(row.payback)) .. "|r") or ""))
+        -- with a reputation route the payback counts the route too, and every payback its days (FRV-510)
+        local crafts = row.payback and math_max(1, math_ceil(row.payback - 1e-9))
+        Line(tt, "Cheapest", Money(row.learnCost) .. (crafts and (GREY .. string_format("  pays back after %d crafts%s%s",
+            crafts, row.repRoute and " with the reputation route" or "", AboutDays(crafts, row, " (about %d days)")) .. "|r") or ""))
     end
     -- a crafting station's Blueprint (FRV-454): what the station is for, and whether buying one is cheaper now
     if craft.camping then
@@ -269,6 +387,7 @@ function FM.TipLearn(tt, row)
     end
     if rep then Note(tt, rep) end
     if barter then Note(tt, barter) end
+    FM.TipRepRoute(tt, row)
     return barter ~= nil
 end
 

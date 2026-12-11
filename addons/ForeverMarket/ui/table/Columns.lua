@@ -11,7 +11,7 @@ local math_floor = math.floor
 local math_max = math.max
 local string_format = string.format
 
-local GREY, GREEN, RED, YELLOW, BLUE, LEVEL_MARK = T.GREY, T.GREEN, T.RED, T.YELLOW, T.BLUE, T.LEVEL_MARK
+local GREY, GREEN, RED, YELLOW, BLUE, LEVEL_MARK, ORANGE = T.GREY, T.GREEN, T.RED, T.YELLOW, T.BLUE, T.LEVEL_MARK, T.ORANGE
 local WHITE, Money, P1g, Count, PPG_TIP, PPH_TIP = T.WHITE, T.Money, T.P1g, T.Count, T.PPG_TIP, T.PPH_TIP
 local MIN_TIP, ON_AH_TIP, PICK_ON_AH_TIP, C8_TIP = T.MIN_TIP, T.ON_AH_TIP, T.PICK_ON_AH_TIP, T.C8_TIP
 local C24_TIP, LIST_TIP, Sold, IconText, QualityColor = T.C24_TIP, T.LIST_TIP, T.Sold, T.IconText, T.QualityColor
@@ -35,8 +35,11 @@ end
 FM.TableNameMarks = Marks -- for the tests
 
 -- What learning a recipe costs (row.learnCost, the cheapest route); a recipe sold only as a pattern that is not on
--- the AH now: its last seen price, true as the second value (shown grey, as the tooltip's Learn it does, ui/RowTips.lua)
-local function LearnCost(row)
+-- the AH now: its last seen price, true as the second value (shown grey, as the tooltip's Learn it does, ui/RowTips.lua).
+-- withRoute (Learn's Cost and Pays back, FRV-510): a recipe behind a reputation with a route to it costs the route and
+-- the recipe at the standing reached (trade/Calc.lua FM.LearnRoute); Craft's name cell keeps the recipe's own price
+local function LearnCost(row, withRoute)
+    if withRoute and row.repRoute and row.routeCost and row.routeRecipe then return row.routeCost + row.routeRecipe, false end
     if row.learnCost then return row.learnCost, false end
     local route = row.route
     if route and route.kind == "ah" then
@@ -48,8 +51,8 @@ local function LearnCost(row)
 end
 
 -- A learn cost for a cell: grey when it is a last seen price
-local function LearnCostText(row)
-    local cost, seen = LearnCost(row)
+local function LearnCostText(row, withRoute)
+    local cost, seen = LearnCost(row, withRoute)
     if not cost then return nil end
     return Money(cost, seen and GREY or nil)
 end
@@ -375,9 +378,13 @@ local function WhereCell(r)
     local route = r.route
     if not route then return GREY .. "-|r" end
     -- the standing this way asks for while you lack it, in red (FRV-325): "needs Honored with Timbermaw Hold (you are
-    -- Friendly)"
+    -- Friendly)"; in orange with the turn-ins still to buy when a route buys it (FRV-510): "needs Honored with Timbermaw
+    -- Hold: 205 x Blackmaw Pouch"
     local locked = FM.RouteRepLocked and r.craft and FM.RouteRepLocked(r.craft, route)
     local lockText = locked and (GREY .. ", |r" .. RED .. "needs " .. FM.RepNeedText(locked) .. "|r") or ""
+    if locked and r.repRoute and FM.RepRouteNeedText then
+        lockText = GREY .. ", |r" .. ORANGE .. "needs " .. FM.RepRouteNeedText(r.repRoute) .. "|r"
+    end
     if route.kind == "ah" then return GREY .. "Pattern on the AH|r" .. lockText end
     -- a vendor QuestieDB names that you have not opened yet (FRV-199): its price comes with your visit
     return GREY .. NoCoords(route.where) .. (route.unvisited and ", not visited yet" or "") .. "|r" .. lockText
@@ -385,40 +392,52 @@ end
 FM.TableWhereCell = WhereCell -- for the tests
 
 -- Crafts until the recipe has paid for itself at the profit per craft now (row.payback; from the last seen price of a
--- pattern not on the AH now)
+-- pattern not on the AH now; with a reputation route, the route too: FRV-510)
 local function Payback(r)
-    local cost = LearnCost(r)
+    local cost = LearnCost(r, true)
     if not cost or type(r.profit) ~= "number" or r.profit <= 0 then return nil end
     return cost / r.profit
 end
 
+-- "(8 d)" after the crafts (FRV-510): the days n crafts take to sell (FM.PaybackDays), rounded up, "(99+ d)" above 99;
+-- "" when the buyers of the made item are not known
+local function DaysText(n, r)
+    local days = FM.PaybackDays and FM.PaybackDays(n, r)
+    if not days then return "" end
+    days = math.ceil(days - 1e-9)
+    return days > 99 and " (99+ d)" or string_format(" (%d d)", math_max(1, days))
+end
+
 local function PaybackCell(r)
-    local cost, seen = LearnCost(r)
+    local cost, seen = LearnCost(r, true)
     if not cost then return GREY .. "?|r" end
     if cost <= 0 then return GREY .. "-|r" end -- nothing to pay back
     if type(r.profit) ~= "number" then return GREY .. "?|r" end
     local payback = Payback(r)
     if not payback then return GREY .. "never|r" end -- no profit per craft now
-    local n = math_max(1, math.ceil(payback))
-    return (seen and GREY or "") .. string_format("%s craft%s", FM.FormatCount(n), n == 1 and "" or "s") .. (seen and "|r" or "")
+    local n = math_max(1, math.ceil(payback - 1e-9))
+    return (seen and GREY or "") .. string_format("%s craft%s", FM.FormatCount(n), n == 1 and "" or "s")
+        .. (seen and "|r" or "") .. GREY .. DaysText(n, r) .. "|r"
 end
+FM.TablePaybackCell = PaybackCell -- for the tests
 
 -- PPH before PPG and no PPG 7d (FRV-361, 1.99.6: the usual-price PPG stays in the row tooltip); the default sort by PPH
 -- (Tabs.lua). Profession and Character last: shown only while the dropdown says "All professions" (ShownCount;
 -- Character also only while more than one of your characters has professions, FRV-12), so the other columns and a
--- saved sort keep their places; Where to get takes their width then (fill)
+-- saved sort keep their places; Where to get takes their width then (fill). Pays back is as wide as its longest text
+-- with the days, "1,234 crafts (99+ d)" (FRV-510: 32 px more, from Where to get)
 local LEARN_PPH_TIP = "PPH: profit per hour of crafting, once you know the recipe: the profit of one craft at the prices now, times the crafts that fit in an hour (each takes its cast time + 0.5s, plus the time to craft the materials it makes itself). \"?\": not known yet (no price or no craft time); such rows always sort last."
 local LEARN_COLUMNS = {
     { title = "Recipe", width = 222, align = "LEFT", text = LearnNameCell, sort = function(r) return Name(r.key) end },
     { title = "Skill", tip = "Skill: the lowest skill any trainer, vendor or pattern asks for (white: you have it, red: not yet; a grey \"*\": estimated, the pattern's skill is not known yet).", width = 50,
         text = SkillCell, sort = function(r) return r.minSkill end, asc = true },
-    { title = "Cost", tip = "Cost: what learning the recipe costs, the cheapest trainer, vendor or pattern on the AH. Grey: a pattern not on the AH now, its last seen price.",
-        width = 86, text = function(r) return LearnCostText(r) or (GREY .. "?|r") end, sort = function(r) return (LearnCost(r)) end, asc = true },
-    { title = "Pays back", tip = "Pays back: crafts until the recipe has paid for itself, at the profit per craft now (\"never\" without a profit; grey: from a last seen price).",
-        width = 84, text = PaybackCell, sort = Payback, asc = true },
+    { title = "Cost", tip = "Cost: what learning the recipe costs, the cheapest trainer, vendor or pattern on the AH. Grey: a pattern not on the AH now, its last seen price. A recipe behind a reputation whose standing you can buy with turn-ins from the AH (Where to get in orange): the turn-ins and the recipe together.",
+        width = 86, text = function(r) return LearnCostText(r, true) or (GREY .. "?|r") end, sort = function(r) return (LearnCost(r, true)) end, asc = true },
+    { title = "Pays back", tip = "Pays back: crafts until the recipe (and the turn-ins of a reputation it needs) has paid for itself, at the profit per craft now (\"never\" without a profit; grey: from a last seen price), and the days its sales take when you sell about 3 of every 8 units the market buys (99+ d above 99 days; no days when the buyers are not known).",
+        width = 116, text = PaybackCell, sort = Payback, asc = true },
     { title = "PPH", tip = LEARN_PPH_TIP, width = 94, text = PPHCell, sort = ProfitPerHour },
     { title = "PPG", tip = PPG_TIP .. " At the prices now.", width = 94, text = function(r) return P1g(r.p1g) end, sort = function(r) return r.p1g end },
-    { title = "Where to get", width = 108, align = "LEFT", text = WhereCell, fill = true,
+    { title = "Where to get", width = 76, align = "LEFT", text = WhereCell, fill = true,
         sort = function(r) return r.route and (r.route.where or r.route.kind) or "" end },
     { title = "Profession", width = 110, align = "LEFT", hideWithProf = true,
         text = function(r) return r.craft.profName or r.craft.prof or "?" end,
