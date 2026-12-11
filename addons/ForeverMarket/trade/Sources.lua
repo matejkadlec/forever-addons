@@ -2335,11 +2335,13 @@ local function ReadWindow()
         end
     end
     local kept, added = nil, false
+    local cooled = {} -- the learned recipes with a cooldown (FRV-520): their cooldowns read below
     for _, id in ipairs(ids) do
         if type(id) == "number" and not FM.IsSecret(id) then
             local okInfo, info = pcall(T.GetRecipeInfo, id)
-            local name = okInfo and type(info) == "table" and not FM.IsSecret(info.learned) and info.learned == true
-                and info.name
+            local learned = okInfo and type(info) == "table" and not FM.IsSecret(info.learned) and info.learned == true
+            if learned and FM.RecipeCooldownData and FM.RecipeCooldownData(id) then cooled[#cooled + 1] = id end
+            local name = learned and info.name
             if type(name) == "string" and not FM.IsSecret(name) and name ~= "" and not listed[name] then
                 kept = kept or WindowRecipes(true)
                 if kept[name] == nil then
@@ -2348,6 +2350,11 @@ local function ReadWindow()
                 end
             end
         end
+    end
+    -- when each cooldown of the character's ends (FRV-520, trade/Cooldowns.lua): the window answers for its own recipes
+    if cooled[1] and FM.CooldownWindowRead then
+        local okRead, err = pcall(FM.CooldownWindowRead, cooled)
+        if not okRead and geterrorhandler then geterrorhandler()(err) end
     end
     return added
 end

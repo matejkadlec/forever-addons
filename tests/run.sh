@@ -54,6 +54,9 @@ python3 -B tests/tools/test_levels.py || status=1
 echo "== Plan log reader tests"
 python3 -B tests/tools/test_plans.py || status=1
 
+echo "== Recipe cooldowns generator tests"
+python3 -B tests/tools/test_build_cooldowns.py || status=1
+
 echo "== Issue labeler tests"
 python3 -B tests/github/test_issue_labels.py || status=1
 

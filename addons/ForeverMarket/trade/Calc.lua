@@ -488,8 +488,9 @@ local function MaterialUnit(key, need, view, depth, crafts)
             -- secs: one craft's seconds (cast time + the gap), nil while not known (FRV-69's allowance needs it)
             local secs = FM.CraftSeconds and FM.CraftSeconds(craft) or nil
             -- sure: what one craft makes for sure, the units a Picks plan crafts it for (FRV-477)
+            -- spell and char: its recipe's cooldown for the plan (FRV-520, FM.CraftCooldown)
             alt = { unit = unit, src = "craft", parts = parts, recipe = craft.recipe, makes = makes, sure = craft.makes or 1,
-                approx = approx, secs = secs }
+                approx = approx, secs = secs, spell = craft.spell, char = craft.char }
             if not best or best.short or FM.CraftBeatsBuying(unit, best.unit, secs and secs / makes) then
                 alt.buy = best
                 best, alt = alt, nil

@@ -157,6 +157,18 @@ function FM.TipRecipe(tt, craft)
     if chef then Note(tt, chef) end
     local skillUp = FM.SkillUpText and FM.SkillUpText(craft)
     if skillUp then Note(tt, skillUp, LABEL) end
+    -- a recipe with a cooldown (FRV-520, FRV-521): "Cooldown: 47 h, shared with the other transmutes", whether it is
+    -- ready for its character (a learned one), and the recipe that earns more with the cooldown it shares
+    local cooldown = FM.CooldownLine and FM.CooldownLine(craft)
+    if cooldown then
+        local _, _, left = FM.CraftCooldown(craft)
+        Note(tt, cooldown, LABEL)
+        if craft.learned then
+            Note(tt, left > 0 and ("Ready in " .. FM.CooldownLeftText(left)) or "Ready", left > 0 and RED or GREEN)
+        end
+        local lost = FM.CooldownLostLine(craft)
+        if lost then Note(tt, lost, ORANGE) end
+    end
     -- another character's recipe (FRV-12): who crafts or learns it, and how old ForeverArtisan's reading of its
     -- recipes is (that character's profession window, opened last at that time)
     if craft.other and FM.CraftCharLabel then
@@ -479,6 +491,9 @@ local function PlanNotes(m, e, notes)
         notes[#notes + 1] = { "bought: crafting costs " .. Money(why.at) .. GREY .. " each" .. (premium and (", " .. premium) or "") }
     elseif type(why) == "table" and why.missing then
         notes[#notes + 1] = { "bought: no " .. Name(why.missing) .. " left to craft it" }
+    elseif type(why) == "table" and type(why.cooldown) == "string" then
+        -- its recipe's cooldown (FRV-520): ready later, or the plan's one cast is another pick's or run's
+        notes[#notes + 1] = { "bought: " .. why.cooldown }
     elseif e.noCraft == "recipe not learned" then
         notes[#notes + 1] = { "bought: recipe not learned" }
     elseif type(e.noCraft) == "table" and e.noCraft.missing then

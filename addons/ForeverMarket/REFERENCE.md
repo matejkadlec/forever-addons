@@ -512,7 +512,7 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
   its class color with the surname, gold as last recorded, last seen, how old their saved bags, bank and mailbox
   are); `/fm forget <name>` removes a deleted, renamed or moved character: its entry, saved bags, bank, mailbox,
   auction list, inventory reading, last gold, its own settings and scope (FRV-228, FRV-254), its reactions to merchants
-  and its Legacy perk ranks (1.116), its reputation standings (1.142), its first held reading and held log, its last mailbox visit, its set and frozen
+  and its Legacy perk ranks (1.116), its reputation standings (1.142), its recipe cooldowns (1.144), its first held reading and held log, its last mailbox visit, its set and frozen
   picks and its sniper budget (1.137, FRV-435), so it counts nowhere any more (its posts, invoices, events,
   purchases and Profit readings, the worth, expected and mailed history of the Profit tab, stay; the logged-in
   character is refused). Each character's bags are saved at
@@ -1917,6 +1917,43 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   * The plan log (1.40, FRV-103): every plan's picks go to `plans` (Data format), so the order and the plan can be
     measured later against what sold (FRV-125, the `listings` report of tools/fm_analyze.py); since 1.103 each line
     names the plan's Picks formula (FRV-368), so the formulas can be measured on what sold (FRV-372).
+  * **Recipe cooldowns** (1.144, FRV-520, FRV-521; `trade/Cooldowns.lua`, `trade/CooldownData.lua`, `FM.PicksCooldownWhy`
+    and `FM.PicksCooldownChoice` in trade/Picks.lua): a recipe with a cooldown can be crafted once until its cooldown
+    ends (Transmute: Arcanite 47 h, Mooncloth 95 h), and the transmutes of Alchemy share one: after any transmute none
+    is ready until the cooldown of the one cast ends (10 min after Transmute: Elemental Fire). The cooldowns come from
+    the client's own tables (`tools/build_cooldowns.py`). When each one ends is saved per character: your own cast of
+    such a recipe sets it at once (now + its cooldown, for every recipe that shares it), and every read of your open
+    profession window's recipes replaces it with what the window says (`C_TradeSkillUI.GetRecipeCooldown`, a secret
+    value changes nothing); an end in the past, or none saved, is ready. Another character's cooldown is known from
+    its own casts and its own window reads, else it reads as ready.
+    * **One craft a cooldown.** A pick of such a recipe makes the units of **one** craft while it is ready, wherever
+      the market would take more (the batch, the room on the AH); none while its cooldown runs: then it is no pick
+      (what you hold of it is still a Stock pick) and its reason says when it is ready, "On cooldown: ready in 13 h"
+      (hours rounded up, minutes under an hour). An amount you set (below) and the rest of a pick an automatic plan
+      kept are cut the same way: your number shows red with "(one craft per cooldown)" and the input's tooltip "Only
+      1 can be made now: its recipe is crafted once per cooldown (cooldown: 47 h, shared with the other transmutes)";
+      a kept pick's target becomes that one craft. A cooldown is cast by one pick of a plan: once a pick has it, a
+      later pick of a recipe that shares it is no pick ("its cooldown is used by the plan's pick of Arcanite Bar
+      (Transmute: Arcanite)"); your set picks and frozen picks keep theirs ("kept for your pick of ..."). A material
+      the plan crafts with a cooldown (Arcanite Bars for Arcanite Reaper) is crafted once and the rest bought, its
+      material line saying "bought: its cooldown is used by Transmute: Arcanite in this pick" (or "On cooldown:
+      ready in ..." while it runs).
+    * **Which recipe gets a shared cooldown** (FRV-521). Of the ready recipes of one cooldown (the same character's)
+      that would be picks of the plan's own, only the one that earns the most per hour of its **effective
+      cooldown** is offered: its Craft row's profit per craft at the prices now divided by the longer of the
+      recipe's own cooldown and your **usual gap** between uses of that cooldown, the median gap between the
+      character's last 10 uses of it in the craft log (any recipe that shares it), 24 hours while fewer than 3 are
+      logged (a tie: the first). So with no use logged Transmute: Arcanite (16g 83s a cast over 47 h) wins over
+      Undeath to Water (2g 24s over 24 h), though Undeath to Water earns more per gold; someone who transmutes
+      every ten minutes gets Elemental Fire (78s every 10 minutes). The others give no pick and say why, "Transmute:
+      Arcanite earns more with the shared cooldown (35s an hour of it, against 9s)". A recipe still to learn, your
+      set pick and a cooldown of its own (Mooncloth) take no part; the plan made with the gold of the empty places
+      and Dynamic picks count choose the same way.
+    * **Tooltips:** a Craft row's and a pick's tooltip name the recipe's cooldown under the recipe line, "Cooldown:
+      47 h, shared with the other transmutes" ("Cooldown: 95 h" for one of its own), then for a learned recipe its
+      state, **Ready** in green or "Ready in 13 h" in red, and for a recipe that loses its cooldown to another of the
+      character's learned, ready recipes the line in orange that names the one that earns more. A recipe on
+      cooldown stays in the Craft tab with its numbers.
   * **Amount** (1.47, FRV-154), a column between Type and Invest and an input: what a craft makes (the "make N" of
     its steps line) and what a vendor resell or a flip buys. Click the number, type yours and press Enter (a click
     elsewhere applies too, Escape puts the old number back; whole numbers from 1, anything else changes nothing): the
@@ -1932,7 +1969,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
       stock and the flip rule still stop it: it then makes or buys what they allow (Invest, Expected, the steps,
       Ctrl+click's count and the sniper go by that), the input shows **your** number in **red** (1.48, FRV-187,
       `FM.AmountShown`) and the steps line ends the step it is about with a short red note (`pick.amountNote`): "(no
-      more available for flipping)", "(the vendor has no more)", "(no more materials on the AH at a usable price)";
+      more available for flipping)", "(the vendor has no more)", "(no more materials on the AH at a usable price)",
+      "(one craft per cooldown)" (1.144, FRV-520: a recipe with a cooldown, above);
       the input's tooltip has the full reason (`pick.amountWhy`, "Set by you: 2. Only 1 can be bought now: ..."). When
       nothing at all can be made or bought for it, at the edit or at a later plan (its cheap listings gone, no craft of
       it in the numbers now), your number ends, the plan picks the item by its own numbers and a chat line says why
@@ -5040,6 +5078,11 @@ Picks skip).
   oldest first (epoch seconds), one entry each time the character's rank of the perk (`bartering`, `masterChef`,
   `bountifulHarvest`, `diplomat` since 1.142) changed; `FM.LegacyRankAt(char, perk, t)` reads it. `/fm wipe confirm`
   keeps it
+* `cooldowns[char][key]` (1.144, FRV-520, optional, made at the first cast or read): when a recipe cooldown of the
+  character ends (epoch seconds), key `c<spell category>` for a cooldown its recipes share (`c310` the transmutes),
+  `s<spell>` for a recipe's own (`s18560` Mooncloth); written by the character's own cast and by each read of its
+  profession window, an end in the past dropped at the next write. `/fm forget` drops the character's, `/fm wipe
+  confirm` keeps it
 * `standings[char][factionID]` (1.142, FRV-509, optional, made at the first read): a character's reputation value with
   each faction of a reputation route (`FM.REP_ROUTES`: 576 Timbermaw Hold, 609 Cenarion Circle, 59 Thorium
   Brotherhood), the client's `currentStanding` (-42000 Hated to 42000 Exalted), written when a read differs (at

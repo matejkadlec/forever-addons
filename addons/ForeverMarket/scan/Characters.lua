@@ -600,14 +600,14 @@ end
 -- Forgets a character that was deleted, renamed or moved away: its records and readings (the mail on its way to
 -- it too), not its logs (posts, invoices, events, purchases) and not its Profit history (worth, expected, the mails it
 -- sent to your other characters: mailed), by design. Since 1.137 (FRV-435) also its first held reading, its held log,
--- its last mailbox visit, its set and frozen picks and its sniper budget. Returns false and why for the logged-in
--- character
+-- its last mailbox visit, its set and frozen picks and its sniper budget; since 1.144 (FRV-520) its recipe cooldowns.
+-- Returns false and why for the logged-in character
 function FM.ForgetCharacter(key)
     if key == FM.PlayerName() then return false, "that is the character you are logged in with" end
     local r = FM.R()
     local fields = { "chars", "charInfo", "bags", "bank", "gearBank", "bankBagSlots", "windowRecipes", "mailbox",
         "mailboxFull", "owned", "goldLast", "sent", "pool", "settings", "settingsScope", "legacy", "vendorRep",
-        "heldBase", "heldLog", "mailVisit", "setPicks", "frozenPicks", "standings" }
+        "heldBase", "heldLog", "mailVisit", "setPicks", "frozenPicks", "standings", "cooldowns" }
     for _, field in ipairs(fields) do
         if type(r[field]) == "table" then r[field][key] = nil end
     end
