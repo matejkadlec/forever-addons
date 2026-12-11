@@ -883,10 +883,12 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   for several picks apply: a plan buys one Laboratory and counts it ("Needs an Alchemy Laboratory: you have none, one
   is in the plan (2g 16s)."), no line when you have one. Without the Camping recipe in ForeverArtisan's data the tool
   stays "Alchemy Lab", as before. **A tool that can never be bought:** the 19 recipes that need a Philosopher's Stone
-  (the transmutes, Refined Scale of Onyxia and four flasks) are checked by its items, the Philosopher's Stone (9149) and
+  (13 transmutes, Refined Scale of Onyxia and five flasks) are checked by its items, the Philosopher's Stone (9149) and
   the Alchemist's Stone (13503), both bound on pickup and so never on the AH: either one in your bags or bank (or
   mail), no line; neither, a red "Needs a Philosopher's Stone: craft it once." and the confidence a station you lack
-  with none on the AH loses (x 0.8), in place of the orange "could not check". Tools sold by vendors and on the AH
+  with none on the AH loses (x 0.8), in place of the orange "could not check". Five flasks need both: the Laboratory
+  is their station and the Stone their tool, each checked once (`FM.CraftRequirements` tells the two apart by the
+  Stone's name, else by the client's order, which lists the spell focus first). Tools sold by vendors and on the AH
   (Blacksmith Hammer, Arclight Spanner, Flint and Tinder) keep the check by name. Not yet verified in game
 * **One camp feature at a time** (1.144, FRV-523; `FM.CampNotes`, `FM.CampCooldownLeft` in trade/Sources.lua): every
   camp feature (the 36 items of the game's spell category 97 "Camping Feature": stations, Greenhouse, Seed
@@ -894,7 +896,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   picks are as before; the picks of each further, different station get an orange note "Camp features share a 1 hour
   cooldown: place a Sewing Machine an hour after a Tanning Rack, or use one someone placed." (after the station before
   it in the plan's order). While the cooldown runs, read from a camp feature you hold in your bags or bank
-  (`C_Container.GetItemCooldown`; none held, or no clear answer, counts as not running), the first station's picks
+  (`C_Container.GetItemCooldown`; none held, no clear answer, or only the global cooldown of a cast, counts as not
+  running), the first station's picks
   say "Your camp features are on cooldown for 37 min: use a placed Tanning Rack, or wait." (the minutes as of the
   plan). A note only: amounts, order and confidence stay, since someone else's station nearby is common. Only the
   plan's picks that craft get it (not a Stock pick, a flip, a resell or a pick out of scope). Not yet verified in game
@@ -5327,6 +5330,22 @@ language; run it again after a client patch and bump the version:
 python3 tools/build_patterns.py                        # the newest Forever build
 python3 tools/build_patterns.py --build 1.60.1.71346   # one build
 python3 tools/build_patterns.py --dir <folder> --build 1.60.1.71346   # the seven tables' CSVs already downloaded
+```
+
+`tools/build_requirements.py` (1.144, FRV-522, FRV-523; Python 3.8+, standard library only) makes
+`trade/RequirementData.lua`: a recipe's station by an alias of its spell focus (`ALIASES`, each with its evidence:
+focus 663 "Alchemy Lab" is the Alchemy Laboratory), the items of a tool that can never be bought (bound on pickup,
+made by a recipe: the Philosopher's Stone) and the camp features with their shared cooldown, from the client's tables
+on wago.tools (product `wowf`; `SkillLineAbility`, `SpellCastingRequirements`, `SpellTotems`, `TotemCategory`,
+`ItemSparse`, `SpellEffect`, `ItemEffect`, `ItemXItemEffect`, `SpellName`; build 1.60.1.71346: 14 stations, 19 tools,
+36 camp features). It stops when an alias no longer points to a camp feature, when a recipe needs two such tools or
+when the camp cooldown is no longer 1 hour, since the texts say so; run it again after a client patch and bump the
+version:
+
+```
+python3 tools/build_requirements.py                        # the newest Forever build
+python3 tools/build_requirements.py --build 1.60.1.71346   # one build
+python3 tools/build_requirements.py --dir <folder> --build 1.60.1.71346   # the nine tables' CSVs already downloaded
 ```
 
 `tools/build_itemsets.py` (1.100, FRV-289; Python 3.8+, standard library only) makes `trade/ItemSetData.lua`: how

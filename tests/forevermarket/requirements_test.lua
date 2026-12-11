@@ -7,7 +7,9 @@
 --   * a tool that can never be bought (FM.CRAFT_TOOL: the Philosopher's Stone, items 9149 and 13503, bound on pickup) is
 --     checked by its items: any of them held, no line; none, the red line "Needs a Philosopher's Stone: craft it once."
 --     and the confidence of a station you lack (x 0.8), also when its name finds one of its items. A recipe without an
---     entry keeps "could not check"
+--     entry keeps "could not check". A flask that needs both (Flask of Petrification: "Alchemy Lab, Philosopher's
+--     Stone") has one station and one tool (FM.CraftRequirements: the Stone by its name, else by the client's order,
+--     the spell focus first); without the Camping recipe the Alchemy Lab keeps "could not check" (review round 1)
 --   * FRV-523: camp features share one cooldown of 1 hour. In a plan, the first station's picks are as before; each
 --     further, different station's picks get the orange note "Camp features share a 1 hour cooldown: place a Sewing
 --     Machine an hour after a Tanning Rack, or use one someone placed." (after the station before it). While the
@@ -111,6 +113,52 @@ H.test("requirements by ID: a flask's Alchemy Lab is the Camping recipe Alchemy 
     H.same(byKey["13510"].tools, { "Alchemy Lab" }, "no Camping recipe: the tool as named")
 end)
 
+H.test("requirements by ID: a flask that needs the Alchemy Lab and a Stone has one station and one tool (review round 1)", function()
+    local FM, env = H.LoadAddon("addons/ForeverMarket", SOURCE_FILES)
+    FM.InitializeSavedData()
+    Stub(FM, env)
+    local lab = { name = "Alchemy Laboratory", key = LAB }
+    local camp = { ["Alchemy Laboratory"] = lab }
+    local stones = { 9149, 13503 }
+    -- the client's order, the Stone's name not known: the focus is the first tool, the Stone the last
+    local tools, stations, toolItems = FM.CraftRequirements(17634, { "Alchemy Lab", "Philosopher's Stone" }, camp)
+    H.same(tools, { "Alchemy Laboratory", "Philosopher's Stone" }, "the Laboratory and the Stone")
+    H.same(stations, { lab }, "one station")
+    H.same(toolItems, { ["Philosopher's Stone"] = stones }, "the Stone by its items")
+    -- without the Camping recipe: the focus stays as named and is never taken for the Stone
+    tools, stations, toolItems = FM.CraftRequirements(17634, { "Alchemy Lab", "Philosopher's Stone" }, nil)
+    H.same(tools, { "Alchemy Lab", "Philosopher's Stone" }, "no Camping recipe: as named")
+    H.same(stations, {}, "no Camping recipe: no station")
+    H.same(toolItems, { ["Philosopher's Stone"] = stones }, "no Camping recipe: still the Stone by its items")
+    -- the other order, the Stone's name known (R.names, else the client's cache)
+    FM.R().names[STONE] = "Philosopher's Stone"
+    tools, stations, toolItems = FM.CraftRequirements(17634, { "Philosopher's Stone", "Alchemy Lab" }, camp)
+    H.same(tools, { "Philosopher's Stone", "Alchemy Laboratory" }, "the Stone found by its name")
+    H.same(stations, { lab }, "the other order: one station")
+    H.same(toolItems, { ["Philosopher's Stone"] = stones }, "the other order: the Stone by its items")
+    FM.R().names[STONE] = nil
+    env.C_Item.GetItemNameByID = function(id) return id == 13503 and "Alchemist's Stone" or nil end
+    tools, _, toolItems = FM.CraftRequirements(17634, { "Alchemist's Stone", "Alchemy Lab" }, camp)
+    H.same(tools, { "Alchemist's Stone", "Alchemy Laboratory" }, "the name from the client's cache")
+    H.same(toolItems, { ["Alchemist's Stone"] = stones }, "that tool by its items")
+    -- the focus alone, the Stone alone, no entry
+    tools, stations, toolItems = FM.CraftRequirements(17635, { "Alchemy Lab" }, camp)
+    H.same(tools, { "Alchemy Laboratory" }, "Flask of the Titans: the station")
+    H.eq(toolItems, nil, "Flask of the Titans: no tool by items")
+    tools, stations, toolItems = FM.CraftRequirements(17187, { "Philosopher's Stone" }, camp)
+    H.same(tools, { "Philosopher's Stone" }, "a transmute: its Stone")
+    H.same(stations, {}, "a transmute: no station")
+    H.same(toolItems, { ["Philosopher's Stone"] = stones }, "a transmute: the Stone by its items")
+    tools, stations, toolItems = FM.CraftRequirements(99999, { "Alchemy Lab", "Philosopher's Stone" }, camp)
+    H.same(tools, { "Alchemy Lab", "Philosopher's Stone" }, "no entry: as named")
+    H.same(stations, {}, "no entry: no station")
+    H.eq(toolItems, nil, "no entry: no tool by items")
+    -- a station listed by its own name and by the focus it serves is named once
+    tools, stations = FM.CraftRequirements(17635, { "Alchemy Laboratory", "Alchemy Lab" }, camp)
+    H.same(tools, { "Alchemy Laboratory" }, "named once")
+    H.same(stations, { lab }, "named once: one station")
+end)
+
 -- The plan of one row (key, its craft, selling at sell) with the AH given: the material, the Laboratory at labPrice
 -- (false: none on the AH), everything else at its sell price. Returns its pick (or nil) and the pass's output
 local function Records(perInterval)
@@ -209,15 +257,17 @@ end)
 
 ---------------------------------------------------------------- the tool by its items (FRV-522)
 
-local function Transmute(spell)
+-- A transmute's craft as FM.BuildSources makes it (its tools through FM.CraftRequirements); spell nil: no entry
+local function Transmute(FM, spell)
+    local tools, _, toolItems = FM.CraftRequirements(spell, { "Philosopher's Stone" }, nil)
     return { makes = 1, prof = "Alch", recipe = "Transmute: Arcanite", profName = "Alchemy", learned = true,
-        tools = { "Philosopher's Stone" }, spell = spell }
+        tools = tools, toolItems = toolItems, spell = spell }
 end
 
 H.test("requirements by ID: a transmute finds a Philosopher's Stone or an Alchemist's Stone you hold; none, craft it once", function()
     local FM, env, held = SetupPicks()
     local function Plan()
-        local by = PlanRows(FM, env, { Row("12360", Transmute(17187), 20000) }, "Alch")
+        local by = PlanRows(FM, env, { Row("12360", Transmute(FM, 17187), 20000) }, "Alch")
         return by["12360"]
     end
     held[STONE] = 1
@@ -239,9 +289,41 @@ end)
 
 H.test("requirements by ID: a recipe without an entry keeps could not check, as before", function()
     local FM, env = SetupPicks()
-    local by = PlanRows(FM, env, { Row("12360", Transmute(nil), 20000) }, "Alch")
+    local by = PlanRows(FM, env, { Row("12360", Transmute(FM, nil), 20000) }, "Alch")
     H.same(Lines(by["12360"], "Philosopher's Stone"), { { "Needs Philosopher's Stone (could not check if you have one).", ORANGE } },
         "no spell, no entry: the orange line")
+end)
+
+H.test("requirements by ID: Flask of Petrification's plan buys one Laboratory and checks its Stone (review round 1)", function()
+    local FM, env, held = SetupPicks()
+    local function Flask(lab)
+        local recipes = { ["Flask of Petrification"] = Recipe(17634, 13506, nil,
+            { tools = { { name = "Alchemy Lab" }, { name = "Philosopher's Stone" } } }) }
+        if lab then recipes["Alchemy Laboratory"] = LabRecipe(false) end
+        Alchemist(env, recipes)
+        return FM.BuildSources().byKey["13506"]
+    end
+    local craft = Flask(true)
+    H.same(craft.tools, { "Alchemy Laboratory", "Philosopher's Stone" }, "its tools: the Laboratory and the Stone")
+    H.eq(#craft.stations, 1, "one station")
+    -- no Laboratory (one on the AH) and no Stone: the plan buys one Laboratory, the Stone has its red line
+    local pick = PlanRows(FM, env, { Row("13506", craft, 100000) }, "Alch", 21600)["13506"]
+    H.eq(pick and pick.kind, "craft", "a pick")
+    H.same(pick.toolsToBuy, { "Alchemy Laboratory" }, "one Laboratory to buy")
+    H.same(Lines(pick, "Alchemy La"), { { "Needs an Alchemy Laboratory: you have none, one is in the plan (2g 16s 0c).", ORANGE } },
+        "one line about the Laboratory")
+    H.same(Lines(pick, "Philosopher's Stone"), { { "Needs a Philosopher's Stone: craft it once.", RED } }, "the Stone's red line")
+    -- a Stone held: no line about it
+    held[STONE] = 1
+    pick = PlanRows(FM, env, { Row("13506", Flask(true), 100000) }, "Alch", 21600)["13506"]
+    H.same(Lines(pick, "Philosopher's Stone"), {}, "a Stone held: no line")
+    -- no Camping recipe: the Alchemy Lab could not be checked, as before, and is not taken for the Stone
+    held[STONE] = nil
+    pick = PlanRows(FM, env, { Row("13506", Flask(false), 100000) }, "Alch", 21600)["13506"]
+    H.same(Lines(pick, "Alchemy Lab"), { { "Needs Alchemy Lab (could not check if you have one).", ORANGE } },
+        "no Camping recipe: the orange line, as before")
+    H.same(Lines(pick, "Philosopher's Stone"), { { "Needs a Philosopher's Stone: craft it once.", RED } },
+        "no Camping recipe: the Stone's red line")
 end)
 
 ---------------------------------------------------------------- the camp cooldown (FRV-523)
@@ -297,6 +379,8 @@ H.test("camp cooldown: read from a camp feature you hold; none held, on hold, ov
     H.eq(FM.CampCooldownLeft(), nil, "over: none")
     answer = { 0, 0, 1 }
     H.eq(FM.CampCooldownLeft(), nil, "no cooldown: none")
+    answer = { env.clock - 0.5, 1.5, 1 }
+    H.eq(FM.CampCooldownLeft(), nil, "the global cooldown after a cast: none (review round 1)")
     answer = {}
     H.eq(FM.CampCooldownLeft(), nil, "no answer: not known")
     answer = { env.clock - 23 * 60, 3600, 1 }

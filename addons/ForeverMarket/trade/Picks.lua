@@ -1159,18 +1159,16 @@ end
 -- LEARN_DAYS and one station's materials cost the pick less than one on the AH (never for a group's shared one, nor for
 -- c, a recipe to level for); st.blueprint then, its cost (that charge) out of the profit, the Blueprint and the
 -- materials in the gold it needs. FRV-522: a tool that can never be bought (a Philosopher's Stone: bound on pickup,
--- made by a recipe) is checked by its items in the client's data (trade/RequirementData.lua FM.CRAFT_TOOL, by the
--- recipe's spell), not by its name among the items on the AH: any of them you hold, no line; none, a red line "Needs a
--- Philosopher's Stone: craft it once." and the confidence of a station you lack with none on the AH. Of several tools
--- that applies to the one whose name finds no item or one of those. Returns their cost, a confidence factor, the names
--- of the tools the plan buys and st = { cost, ride, price, name, blueprint }
+-- made by a recipe) is checked by its items in the client's data (trade/RequirementData.lua FM.CRAFT_TOOL; the tool
+-- they belong to is the one trade/Sources.lua FM.CraftRequirements named, craft.toolItems), not by its name among the
+-- items on the AH: any of them you hold, no line; none, a red line "Needs a Philosopher's Stone: craft it once." and the
+-- confidence of a station you lack with none on the AH. Returns their cost, a confidence factor, the names of the tools
+-- the plan buys and st = { cost, ride, price, name, blueprint }
 local function Tools(craft, reasons, c)
     local cost, conf, bought, st = 0, 1, {}, { cost = 0 }
     local stations = {}
     for _, s in ipairs(FM.CraftStations and FM.CraftStations(craft, P.toolsBought) or EMPTY) do stations[s.name] = s end
     local group = P.stationGroup
-    -- the items of its tool that can never be bought (FRV-522), by the recipe's spell
-    local toolItems = FM.CRAFT_TOOL and craft.spell and FM.CRAFT_TOOL[craft.spell]
     -- the station from its Blueprint (FRV-454): one your skill can place, for a pick that plans gold; none while the
     -- pick is judged again buying the one on the AH (P.noBlueprint, EvaluateKind)
     local function Blueprint(s)
@@ -1198,13 +1196,8 @@ local function Tools(craft, reasons, c)
         local sharedText = shared and string_format(", its price shared by the %d picks that need it", group.n) or ""
         -- its part: as much of the price as of the group's profit it brings (review round 1: never a pick at a loss)
         local part = shared and (group.share and group.share[craft] or group.price / group.n)
-        -- a tool that can never be bought (FRV-522): of several tools, the one whose name finds no item or one of its own
-        local items = not s and type(toolItems) == "table" and toolItems or nil
-        if items and key and #craft.tools > 1 then
-            local mine = false
-            for _, id in ipairs(items) do mine = mine or tostring(id) == key end
-            if not mine then items = nil end
-        end
+        -- a tool that can never be bought (FRV-522): its items, as FM.BuildSources named them for this tool
+        local items = not s and type(craft.toolItems) == "table" and craft.toolItems[name] or nil
         local held = false
         for _, id in ipairs(items or EMPTY) do held = held or ItemCount(tostring(id)) > 0 end
         if items then
