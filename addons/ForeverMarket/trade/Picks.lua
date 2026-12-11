@@ -1158,13 +1158,19 @@ end
 -- you lack can come from its Blueprint (FM.PicksBlueprintOf): when none is on the AH, or when the Blueprint over
 -- LEARN_DAYS and one station's materials cost the pick less than one on the AH (never for a group's shared one, nor for
 -- c, a recipe to level for); st.blueprint then, its cost (that charge) out of the profit, the Blueprint and the
--- materials in the gold it needs. Returns their cost, a confidence factor, the names of the tools the plan buys and
--- st = { cost, ride, price, name, blueprint }
+-- materials in the gold it needs. FRV-522: a tool that can never be bought (a Philosopher's Stone: bound on pickup,
+-- made by a recipe) is checked by its items in the client's data (trade/RequirementData.lua FM.CRAFT_TOOL, by the
+-- recipe's spell), not by its name among the items on the AH: any of them you hold, no line; none, a red line "Needs a
+-- Philosopher's Stone: craft it once." and the confidence of a station you lack with none on the AH. Of several tools
+-- that applies to the one whose name finds no item or one of those. Returns their cost, a confidence factor, the names
+-- of the tools the plan buys and st = { cost, ride, price, name, blueprint }
 local function Tools(craft, reasons, c)
     local cost, conf, bought, st = 0, 1, {}, { cost = 0 }
     local stations = {}
     for _, s in ipairs(FM.CraftStations and FM.CraftStations(craft, P.toolsBought) or EMPTY) do stations[s.name] = s end
     local group = P.stationGroup
+    -- the items of its tool that can never be bought (FRV-522), by the recipe's spell
+    local toolItems = FM.CRAFT_TOOL and craft.spell and FM.CRAFT_TOOL[craft.spell]
     -- the station from its Blueprint (FRV-454): one your skill can place, for a pick that plans gold; none while the
     -- pick is judged again buying the one on the AH (P.noBlueprint, EvaluateKind)
     local function Blueprint(s)
@@ -1192,7 +1198,21 @@ local function Tools(craft, reasons, c)
         local sharedText = shared and string_format(", its price shared by the %d picks that need it", group.n) or ""
         -- its part: as much of the price as of the group's profit it brings (review round 1: never a pick at a loss)
         local part = shared and (group.share and group.share[craft] or group.price / group.n)
-        if s and s.have then
+        -- a tool that can never be bought (FRV-522): of several tools, the one whose name finds no item or one of its own
+        local items = not s and type(toolItems) == "table" and toolItems or nil
+        if items and key and #craft.tools > 1 then
+            local mine = false
+            for _, id in ipairs(items) do mine = mine or tostring(id) == key end
+            if not mine then items = nil end
+        end
+        local held = false
+        for _, id in ipairs(items or EMPTY) do held = held or ItemCount(tostring(id)) > 0 end
+        if items then
+            if not held then
+                conf = conf * 0.8
+                reasons[#reasons + 1] = { "n", string_format("Needs %s: craft it once.", text), "|cFFFF5555" }
+            end
+        elseif s and s.have then
             -- you have it: its Blueprint learned, or one held at the skill it asks for; or one an earlier pick of the plan
             -- buys (FRV-407): that pick's, this one rides on it (its group's: a share of its price)
             local buyer = P.toolsBought[name] and not s.learned and s.held <= 1 and P.stationBuyer[name]
@@ -5793,6 +5813,13 @@ function FM.ComputePicks(out, ctx, done)
         for i, p in ipairs(picks) do
             p.rank = i
             Finish(p)
+        end
+        -- camp features share one cooldown (FRV-523, trade/Sources.lua FM.AddCampNotes): a note on the picks of each
+        -- further station of the plan, and the time left on the first station's picks while it runs. A note only:
+        -- amounts, order and confidence stay
+        if FM.AddCampNotes then
+            local campOk, campErr = pcall(function() FM.AddCampNotes(picks, FM.CampCooldownLeft()) end)
+            if not campOk and geterrorhandler then geterrorhandler()(campErr) end
         end
         -- the picks a pick that shares a crafting station needs (FRV-407): "Only do with Pick #2." by their numbers
         local rankOf = {}

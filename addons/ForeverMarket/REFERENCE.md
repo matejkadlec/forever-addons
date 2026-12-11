@@ -809,8 +809,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
 * **Crafting stations** (1.99.8, FRV-362, trade/Sources.lua `FM.CraftStations`, `FM.StationsPass`): the Forever camp
   objects a recipe needs nearby (Sewing Machine, Tanning Rack, Iron Oven, Loom, Spinning Wheel, ...) are items made
   from a Blueprint you learn, "Requires Leatherworking (300)" to place, and sold on the AH. A tool of a recipe is a
-  station when ForeverArtisan lists a recipe of that name under "Camping" in the profession's window (Enchanting's
-  rods and the Black Forge are tools, no stations). You **have** a station when you learned its Blueprint (the
+  station when ForeverArtisan lists a recipe of that name under "Camping" in the profession's window, or the one the
+  game's data names for the recipe under another name (a flask's "Alchemy Lab" is the Alchemy Laboratory: Requirements
+  by ID below; Enchanting's rods and the Black Forge are tools, no stations). You **have** a station when you learned its Blueprint (the
   station's recipe is learned), or when you hold one (bags, bank or mail) and your skill in its profession reaches
   what placing it needs. That skill comes from the station item's tooltip line "Requires Leatherworking (300)", else
   from its Blueprint's skill in the game's own item data (`trade/SkillUpData.lua`: Blueprint: Sewing Machine 300,
@@ -852,7 +853,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   Leatherworking 300 to be placed, you have 297." when your skill is short, and a "Station  -4g 69s  out of Expected"
   line follows its Expected profit; Craft's row tooltip shows a red "Needs a Sewing Machine: you have none (on the AH
   from 4g 69s)." for each station you lack. A tool that is no station and that Picks cannot check stays orange:
-  "Needs Black Forge (could not check if you have one)." Not yet verified in game
+  "Needs Black Forge (could not check if you have one)." (a Philosopher's Stone is checked: Requirements by ID below).
+  Not yet verified in game
 * **One station for several picks** (1.112, FRV-407; `Groups` in trade/Picks.lua `FM.ComputePicks`,
   `FM.PickOnlyWithText`): picks that need the same station you do not have share it, and the plan buys it once. In
   each look the planner also judges, for each such station on the AH, the candidates that need it as if it were
@@ -872,6 +874,30 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   place on its own as before; a later pick that needs the station then gets it free ("Needs a Sewing Machine: you
   have none, another pick of the plan buys one (4g 69s).", orange) and starts with "Only do with Pick #1." when it
   would not pay for the station alone. Craft is unchanged. Not yet verified in game
+* **Requirements by ID** (1.144, FRV-522; `trade/RequirementData.lua`, made by `tools/build_requirements.py` from the
+  game's own tables, build 1.60.1.71346): what a recipe needs besides its materials, by the recipe's spell, so it holds
+  in every client language. **A station of another name:** the 14 recipes that need the "Alchemy Lab" (the flasks and
+  Alchemist's Stone) have the camp feature Alchemy Laboratory (item 279990) as their crafting station, as the wiki's
+  Camping page says ("crafting station for recipes requiring an Alchemy Lab"; the generator lists each such alias with
+  its evidence). The flask's tool is then named "Alchemy Laboratory", and the rules of Crafting stations and One station
+  for several picks apply: a plan buys one Laboratory and counts it ("Needs an Alchemy Laboratory: you have none, one
+  is in the plan (2g 16s)."), no line when you have one. Without the Camping recipe in ForeverArtisan's data the tool
+  stays "Alchemy Lab", as before. **A tool that can never be bought:** the 19 recipes that need a Philosopher's Stone
+  (the transmutes, Refined Scale of Onyxia and four flasks) are checked by its items, the Philosopher's Stone (9149) and
+  the Alchemist's Stone (13503), both bound on pickup and so never on the AH: either one in your bags or bank (or
+  mail), no line; neither, a red "Needs a Philosopher's Stone: craft it once." and the confidence a station you lack
+  with none on the AH loses (x 0.8), in place of the orange "could not check". Tools sold by vendors and on the AH
+  (Blacksmith Hammer, Arclight Spanner, Flint and Tinder) keep the check by name. Not yet verified in game
+* **One camp feature at a time** (1.144, FRV-523; `FM.CampNotes`, `FM.CampCooldownLeft` in trade/Sources.lua): every
+  camp feature (the 36 items of the game's spell category 97 "Camping Feature": stations, Greenhouse, Seed
+  Hybridizer, ...) shares one cooldown of 1 hour. In a plan with picks of different stations, the first station's
+  picks are as before; the picks of each further, different station get an orange note "Camp features share a 1 hour
+  cooldown: place a Sewing Machine an hour after a Tanning Rack, or use one someone placed." (after the station before
+  it in the plan's order). While the cooldown runs, read from a camp feature you hold in your bags or bank
+  (`C_Container.GetItemCooldown`; none held, or no clear answer, counts as not running), the first station's picks
+  say "Your camp features are on cooldown for 37 min: use a placed Tanning Rack, or wait." (the minutes as of the
+  plan). A note only: amounts, order and confidence stay, since someone else's station nearby is common. Only the
+  plan's picks that craft get it (not a Stock pick, a flip, a resell or a pick out of scope). Not yet verified in game
 * Skill-up colors (1.80, FRV-291, `trade/SkillUp.lua`): a recipe's color at your skill now, as the profession window
   colors it: **Orange** (every craft a skill-up) below its yellow point, **Yellow** (usually) from it, **Green**
   (sometimes) from halfway to gray, **Gray** (never) from its gray point; a recipe still to learn that every known way
