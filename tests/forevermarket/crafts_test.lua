@@ -341,7 +341,7 @@ local function Bracers(env)
 end
 
 -- The maintainer's session of 2026-12-07 15:24 (FRV-490): the 7 bracers of the batch before were posted while the
--- first of a batch of 3 cast. Until 1.141 the count never rose above its start, and the batch had no line
+-- first of a batch of 3 cast. Until 1.142 the count never rose above its start, and the batch had no line
 H.test("crafts: units posted while the batch casts do not shorten its line (the bracers of 2026-12-07)", function()
     local FM, env, r = Load()
     Bracers(env)
@@ -474,7 +474,7 @@ H.test("crafts: without a readable cast success the bags decide, by the material
     H.eq(r.crafts[2], Line(NOW + 60, "200", 2, 2, 904, "1:4:0:4"), "2 crafts, 2 units")
 end)
 
--- Wild Leather Shoulders of 2026-12-05 19:39: 2 units of 5 crafts, until 1.141 the Profit tab's recipe of the item
+-- Wild Leather Shoulders of 2026-12-05 19:39: 2 units of 5 crafts, until 1.142 the Profit tab's recipe of the item
 -- (materials / units) and 2.5 times the real one
 H.test("crafts: the Profit tab's recipe of an item skips a line short of units when another line has it", function()
     local FM = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua",

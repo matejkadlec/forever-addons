@@ -256,7 +256,7 @@ local function MadeRecipe(key, logged)
 end
 
 -- The first recipe of every product in the craft log (of char, or of every character): materials per unit made. A
--- line with fewer units than crafts is short (until 1.141 units that left the bags while the batch ran were taken off
+-- line with fewer units than crafts is short (until 1.142 units that left the bags while the batch ran were taken off
 -- it, FRV-507: Wild Leather Shoulders of 2026-12-05, 2 units of 5 crafts, gave 2.5 times the recipe): the product's
 -- first line that is not short is its recipe, the short one only when it has no other
 local function LoggedRecipes(r, char)

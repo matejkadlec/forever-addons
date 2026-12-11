@@ -255,7 +255,7 @@ end)
 
 -- FRV-507: the next craft (ForeverCraftQueue's next row) closed the batch right after its last cast, before that cast's
 -- bracers arrived. The line has both; the pool's look at the next craft takes the one in the bags, the other enters
--- at the line's copper when it arrives (until 1.141 the look marked the whole line and it came in at no cost)
+-- at the line's copper when it arrives (until 1.142 the look marked the whole line and it came in at no cost)
 H.test("craft pool: a unit that arrives after the next craft closed its batch enters at the line's copper", function()
     local FM, env, state, r = LeatherAt3s()
     env.schematics[902] = Schematic(BRACERS, { { LEATHER, 4 } })

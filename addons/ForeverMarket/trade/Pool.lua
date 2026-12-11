@@ -384,7 +384,7 @@ end
 -- lines of the last day whose units grew since they were last looked at, the oldest first, up to room units (the
 -- rise of the bags). Returns units, copper (nil while a material had no price at the craft) and marks what it took
 -- seen: a line's units beyond the rise stay new for the next look, as they do when the bags did not rise at all (a
--- product that arrives after the next craft closed its batch, whose line counts it already, FRV-507; until 1.141 the
+-- product that arrives after the next craft closed its batch, whose line counts it already, FRV-507; until 1.142 the
 -- whole line was marked and such a unit came in at no cost)
 local function NewCrafts(r, char, book, key, now, room)
     local fresh = {}

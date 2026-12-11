@@ -3,10 +3,10 @@
 -- Rules:
 --   * a sale is a new entry of the merchant's buyback list (the first read of a session is the base); a full list
 --     drops its oldest entry for it; a buyback gives the sale's units and money back
---   * FRV-508: the list is read only while the window is open; a read with an entry not loaded yet (0 copper) is no
---     read; one shorter than the last without a buyback never replaces the base; a full list explains old entries only
---     by keeping one of them, one it does not explain is the new base with nothing counted, one that shares no entry
---     with the last read is all new
+--   * FRV-508: the list is read only while the window is open, a run of changes once, 0.3 s after its last; a read
+--     with an entry not loaded yet (0 copper) is no read; one shorter than the last without a buyback never replaces
+--     the base; a full list explains old entries only by keeping one of them, one it does not explain is the new base
+--     with nothing counted, one that shares no entry with the last read is all new
 --   * the one-time repair (R.vendorRepair = 1): each character's sale lines replayed against its buyback list as the
 --     log has it (its last 12 sales within 12 hours), one second at a time; a run of 2 or more that repeats the list or
 --     the second's kept lines goes, a sale at 0 copper goes, one listed line between two that went goes; any other
@@ -274,7 +274,7 @@ H.test("vendor: a list read short, not loaded yet or after the window closed cou
     m.buyback = full
     env.FireEvent("MERCHANT_UPDATE")
     env.FlushTimers()
-    H.eq(#r.vendor, 12, "until 1.141 the reads of the next visit counted the 12 sales again")
+    H.eq(#r.vendor, 12, "until 1.142 the reads of the next visit counted the 12 sales again")
     -- the next sale counts once
     Sell(m, RING, 1, 300)
     Settle(env)
@@ -292,7 +292,7 @@ H.test("vendor: a full list the last read does not explain counts nothing, one w
     for i = 1, 6 do m.buyback[i] = base[i] end
     for i = 7, 12 do m.buyback[i] = { key = SALT, qty = 5, price = 20 + i } end
     Settle(env)
-    H.eq(#(r.vendor or {}), 0, "until 1.141 all 12 entries counted")
+    H.eq(#(r.vendor or {}), 0, "until 1.142 all 12 entries counted")
     -- it is the new base: the next sale counts once
     Sell(m, RING, 1, 300)
     Settle(env)
@@ -303,6 +303,57 @@ H.test("vendor: a full list the last read does not explain counts nothing, one w
     H.eq(#r.vendor, 13, "12 more")
     H.same(Lines(FM, r)[2], { "s", LEATHER, 1, 32, "Ada" }, "from the second of the 13")
     H.same(Lines(FM, r)[13], { "s", LEATHER, 1, 43, "Ada" }, "to the last")
+end)
+
+-- Seconds that pass: C_Timer.After waits its time (the harness runs every queued timer at once). Returns Pass(dt)
+local function Clock(env)
+    local now, due = 0, {}
+    env.C_Timer.After = function(delay, callback) due[#due + 1] = { at = now + delay, run = callback } end
+    return function(dt)
+        now = now + dt
+        local k = 1
+        while due[k] do
+            if due[k].at <= now + 1e-9 then table.remove(due, k).run() else k = k + 1 end
+        end
+    end
+end
+
+-- Review round 1 of PR 206: Shapri's junk sale of 2026-12-11 02:18:06 to 02:18:07 (UTC), seven items, was read three
+-- times while the list changed; the reads in the middle saw it out of order and only the last one held all seven
+H.test("vendor: a junk seller's sale is read once, after the list settled; all its sales count", function()
+    local FM, env, m, r = Merchant()
+    local Pass = Clock(env)
+    for i = 1, 12 do Sell(m, POTION, 1, 40 + i) end
+    env.FireEvent("MERCHANT_SHOW")
+    local base = m.buyback
+    local sold = {}
+    for i = 1, 7 do sold[i] = { key = LEATHER, qty = i, price = 30 * i } end
+    local function List(from, entries)
+        local list = {}
+        for i = from, 12 do list[#list + 1] = base[i] end
+        for _, e in ipairs(entries) do list[#list + 1] = e end
+        return list
+    end
+    -- the list as the client shows it while the seven go: the sixth first, then the fifth still missing
+    m.buyback = List(2, { sold[6] })
+    env.FireEvent("MERCHANT_UPDATE")
+    Pass(0.2)
+    m.buyback = List(7, { sold[1], sold[2], sold[3], sold[4], sold[6], sold[7] })
+    env.FireEvent("BAG_UPDATE_DELAYED")
+    Pass(0.2)
+    m.buyback = List(8, sold)
+    env.FireEvent("MERCHANT_UPDATE")
+    Pass(0.2)
+    H.eq(#(r.vendor or {}), 0, "nothing read while it changes")
+    Pass(0.2)
+    local want = {}
+    for i, e in ipairs(sold) do want[i] = { "s", LEATHER, e.qty, e.price, "Ada" } end
+    H.same(Lines(FM, r), want, "until 1.142 the read 0.3 s after the first change took the list in the middle")
+    -- a sale on its own still counts 0.3 s later
+    Sell(m, RING, 1, 300)
+    env.FireEvent("MERCHANT_UPDATE")
+    Pass(0.3)
+    H.same(Lines(FM, r)[8], { "s", RING, 1, 300, "Ada" }, "the ring")
 end)
 
 -- Sale lines as R.vendor holds them: { seconds after NOW, key, qty, money, who (Ada), kind (s) }

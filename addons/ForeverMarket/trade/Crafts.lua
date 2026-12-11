@@ -5,7 +5,7 @@ local _, FM = ...
 --   * C_TradeSkillUI.CraftRecipe (Create and Create All, also when another AddOn crafts through it) is hooked:
 --     the recipe's schematic gives the product and the materials per craft (ForeverArtisan's recipe of that spell
 --     when the schematic says nothing), and the counts of both (bags and every bank) are taken before the first cast
---   * what the batch did is counted step by step (1.142, FRV-507), never as the net change since its start, so units
+--   * what the batch did is counted step by step (1.143, FRV-507), never as the net change since its start, so units
 --     posted, mailed or sold and materials bought or collected while it runs are no part of it:
 --       - crafts done = the player's own cast successes of the recipe (UNIT_SPELLCAST_SUCCEEDED, at most the batch's
 --         casts); while none with a readable spell ID came, the fewest of (a material's falls between two readings /
@@ -14,7 +14,7 @@ local _, FM = ...
 --         multi-unit and random amounts as they came out), a fall left out; when the batch ends, at least crafts done x
 --         the recipe's least units per craft (a rise and a fall within one reading, a product that arrives after the
 --         next craft closed the batch)
---     Until 1.141 units = the product's count now - before and crafts = the fewest of (a material's units gone / its
+--     Until 1.142 units = the product's count now - before and crafts = the fewest of (a material's units gone / its
 --     units per craft): the 7 Turtle Scale Bracers posted while a batch of 3 cast (2026-12-07) left that batch
 --     without a line (FRV-490)
 --   * the batch's line is written again at each change, and the batch ends once its crafts are done and nothing
