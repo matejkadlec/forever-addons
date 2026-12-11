@@ -1157,7 +1157,9 @@ end)
 -- first build with FRV-469), and its purchases: Elfiehu 75 Morning Glory Dew, Shapri 20 Dalaran Sharp and 20 Ice Cold
 -- Milk. Parts "from a vendor" no purchase explains: Elfiehu's 17 Roasted Quail (looted; a vendor sells it without
 -- limit, so a rise of it anywhere counted at 7s 20c) and Shapri's Refreshing Spring Water. The Black Lotus of FRV-492
--- (50g, out of a quest's package opened at a merchant) had been posted and sold by then; here it is still on the AH
+-- (50g, out of a quest's package opened at a merchant) had been posted and sold by then; here it is still on the AH.
+-- Units mailed between your characters keep their origin (FRV-398): the buyer's own parts take its purchases first,
+-- then the other characters' parts of the item take what is left
 H.test("pool: the repair makes the vendor parts no recorded purchase explains looted, at no cost, once", function()
     local FM, _, _, r = Started()
     local DEW, QUAIL, CHEESE, MILK, WATER, SPICES = "8766", "8952", "414", "1179", "159", "2692"
@@ -1172,6 +1174,7 @@ H.test("pool: the repair makes the vendor parts no recorded purchase explains lo
     r.pool.Elfiehu = { t = 1796311800, items = {
         [QUAIL] = "17|12888.715|v:1796932213:17:12888.715",
         [DEW] = "11|7927.007|v:1796933848:11:7927.007",
+        [MILK] = "15|375|v:1796856000:15:375", -- mailed by Shapri: 13 of her 20 are left after her own 7
         ["8529"] = "4|2800|v:1795902428:4:2800", -- before the log: no purchase was recorded then
         ["6529"] = "3|135|v:0:3:135", -- the pool's start: an item a vendor sells without limit
     }, out = { [LOTUS] = "1|500000|1796938000|v:1796936000:1:500000" }, wait = {}, crafts = {} }
@@ -1179,7 +1182,7 @@ H.test("pool: the repair makes the vendor parts no recorded purchase explains lo
         [WATER] = "5|5|v:1796915672:1:5;l:1796900000:4:0",
         [CHEESE] = "18|450|v:1796855553:18:450",
         [MILK] = "7|175|v:1796855560:7:175",
-        [SPICES] = "5|180|v:1796860000:5:180", -- Elfiehu bought spices, Shapri did not
+        [SPICES] = "5|180|v:1796860000:5:180", -- Elfiehu bought them and mailed them to Shapri
     }, out = { [CHEESE] = "6|150|1796860000|v:1796855553:6:150" }, wait = {}, crafts = {} }
     r.poolRepair = 1 -- the looted parts were mended in 1.105
     H.eq(FM.RepairPool(r), 5, "five lines mended")
@@ -1191,7 +1194,9 @@ H.test("pool: the repair makes the vendor parts no recorded purchase explains lo
     H.eq(r.pool.Elfiehu.items["6529"], "3|135|v:0:3:135", "the start's part stays")
     H.eq(r.pool.Shapri.items[WATER], "5|0|l:1796915672:5:0", "the water joins the looted part")
     H.eq(r.pool.Shapri.items[MILK], "7|175|v:1796855560:7:175", "7 milk of the 20 bought: as it was")
-    H.eq(r.pool.Shapri.items[SPICES], "5|0|l:1796860000:5:0", "another character's purchases explain nothing here")
+    H.eq(r.pool.Shapri.items[SPICES], "5|180|v:1796860000:5:180", "Elfiehu's purchase, mailed to Shapri: as it was")
+    H.eq(r.pool.Elfiehu.items[MILK], "15|325|v:1796856000:13:325;l:1796856000:2:0",
+        "Shapri's milk mailed to Elfiehu: what her own 7 leave covers 13, 2 looted")
     H.eq(r.pool.Shapri.items[CHEESE], "18|450|v:1796855553:18:450", "18 cheese of the 20 bought: as it was")
     H.eq(r.pool.Shapri.out[CHEESE], "6|50|1796860000|v:1796855553:2:50;l:1796855553:4:0",
         "on the AH: the 2 the purchases still cover at their price, 4 looted")

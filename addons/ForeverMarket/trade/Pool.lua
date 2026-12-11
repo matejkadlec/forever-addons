@@ -75,11 +75,11 @@ local _, FM = ...
 --           origins they came from (a line of before 1.105, "units|cost|t", reads as one o part); 30 days
 --   crafts = { ["t:key"] = units }  craft lines whose units entered already; a day
 --   vbuys  = { ["t:key"] = units }  units of this character's vendor purchase lines of that second a look has seen
---           (1.140.1, FRV-492: they entered then, or had left before it); kept while their lines are not older than
+--           (1.140.2, FRV-492: they entered then, or had left before it); kept while their lines are not older than
 --           the last look }
 -- r.poolRepair (FM.RepairPool, each step once per bucket):
 --   1 (1.105, FRV-395): every l part's cost set to 0 and the pool's cost lowered by it
---   2 (1.140.1, FRV-492): the v parts no vendor purchase line explains are looted units at no cost
+--   2 (1.140.2, FRV-492): the v parts no vendor purchase line explains are looted units at no cost
 
 local type = type
 local pairs = pairs
@@ -569,8 +569,8 @@ end
 -- The window units come through, the mailbox: moved = your bags changed while it was open (or within WINDOW_GRACE of
 -- its closing: a take arrives a moment after the click) since the last look. The look itself comes 2 s after the
 -- last change, or after a fight, so what it sees is judged by where the change happened. at = the second of the last
--- such change, visit = counts the times it opened in this session. A merchant's window explains nothing since 1.140.1
--- (FRV-492): its purchases are recorded (scan/Vendor.lua, TakeVendorBuys)
+-- such change, visit = counts the times it opened in this session. A merchant's window explains nothing since 1.140.2
+-- (FRV-492): its purchases are recorded (scan/Vendor.lua, NewVendorBuys)
 local mailbox = { open = false, moved = false, visit = 0 }
 FM.On("MAIL_SHOW", function()
     mailbox.open = true
@@ -914,20 +914,21 @@ local function MendLooted(r, mark)
     end
 end
 
--- Step 2 (1.140.1, FRV-492): until 1.140 a rise at a merchant's window entered as bought there (at what its list or
+-- Step 2 (1.140.2, FRV-492): until 1.140 a rise at a merchant's window entered as bought there (at what its list or
 -- any vendor asked, limited stock too), and a rise of an item a vendor sells without limit as bought anywhere: a looted
 -- Black Lotus read "from a vendor, 50g". Since 1.134 (FRV-469) every purchase from a vendor is recorded (R.vendor lines
 -- of kind b), from the bucket's oldest R.vendor line on at the latest. A v part (of a pool or an out line) whose
--- newest unit came after that line, and whose units are more than the character's recorded purchases of the item,
--- keeps as many units as they cover at its own price; the rest are looted units at no cost and the cost falls by
--- them. A part whose newest unit came before (or a bucket with no R.vendor line yet) is left as it was: no purchase
--- was recorded then. A part's units are shares of every unit that entered it, so this is the most that can be told
--- without a replay. Calls mark(book, key) for each line it changed
+-- newest unit came after that line keeps as many units as the recorded purchases of the item cover, at its own price:
+-- first the character's own, then what the other characters' purchases leave (units mailed between your characters
+-- keep their origin, FRV-398); the rest are looted units at no cost and the cost falls by them. A part whose newest
+-- unit came before (or a bucket with no R.vendor line yet) is left as it was: no purchase was recorded then. A part's
+-- units are shares of every unit that entered it, so this is the most that can be told without a replay. Characters
+-- and items in name order, so a run always gives the same result. Calls mark(book, key) for each line it changed
 local function MendVendor(r, mark)
     local log = type(r.vendor) == "table" and r.vendor or {}
     local first = log[1] and tonumber(tostring(log[1]):match("^(%d+),"))
     if not first then return end
-    local bought = {} -- "char\1key" -> the units of the recorded purchases
+    local bought = {} -- "char\1key" -> the units of the character's recorded purchases not yet given to a part
     for _, line in ipairs(log) do
         local e = FM.ParseVendorLine and FM.ParseVendorLine(line)
         if e and e.kind == "b" then
@@ -935,46 +936,69 @@ local function MendVendor(r, mark)
             bought[id] = (bought[id] or 0) + e.qty
         end
     end
-    -- the units of a v part beyond what the purchases left cover become an l part (one per kind, Merge); true when
-    -- the line changed
-    local function Mend(p, char, key)
-        local mended = false
-        for _, part in ipairs(p.parts) do
-            if part.kind == "v" and part.n >= EPS and (part.t or 0) >= first then
-                local id = char .. "\1" .. key
-                local covered = math_min(part.n, bought[id] or 0)
-                bought[id] = (bought[id] or 0) - covered
-                local loot = part.n - covered
-                if loot >= EPS then
-                    local cost = part.cost * loot / part.n
-                    part.n, part.cost = covered, part.cost - cost
-                    p.cost = math_max(0, p.cost - cost)
-                    Merge(p.parts, { { kind = "l", t = part.t, n = loot, cost = 0 } })
-                    mended = true
+    -- every line with a v part as new as the log: the units held first, then those out on the AH, per character
+    local lines = {}
+    local chars = {}
+    for char, book in pairs(type(r.pool) == "table" and r.pool or {}) do
+        if type(book) == "table" and type(char) == "string" then chars[#chars + 1] = char end
+    end
+    table_sort(chars)
+    for _, char in ipairs(chars) do
+        local book = r.pool[char]
+        for _, out in ipairs({ false, true }) do
+            local list = out and book.out or book.items
+            if type(list) == "table" then
+                local keys = {}
+                for key in pairs(list) do keys[#keys + 1] = key end
+                table_sort(keys, function(x, y) return tostring(x) < tostring(y) end)
+                for _, key in ipairs(keys) do
+                    local p
+                    if out then p = ReadOut(list[key]) else p = Read(list[key]) end
+                    local parts = {}
+                    for _, part in ipairs(p and p.parts or {}) do
+                        if part.kind == "v" and part.n >= EPS and (part.t or 0) >= first then parts[#parts + 1] = part end
+                    end
+                    if parts[1] then
+                        lines[#lines + 1] = { char = char, book = book, list = list, key = key, out = out, p = p,
+                            parts = parts, covered = {} }
+                    end
                 end
             end
         end
-        return mended
     end
-    for char, book in pairs(type(r.pool) == "table" and r.pool or {}) do
-        if type(book) == "table" and type(char) == "string" then
-            -- the units held first, then those out on the AH
-            local items = type(book.items) == "table" and book.items or {}
-            for key, text in pairs(items) do
-                local p = Read(text)
-                if Mend(p, char, key) then
-                    items[key] = Write(p)
-                    mark(book, key)
-                end
+    -- the character's own purchases first
+    for _, l in ipairs(lines) do
+        local id = l.char .. "\1" .. l.key
+        for i, part in ipairs(l.parts) do
+            local take = math_min(part.n, bought[id] or 0)
+            bought[id] = (bought[id] or 0) - take
+            l.covered[i] = take
+        end
+    end
+    -- then what all purchases of the item left, for units another character of yours mailed
+    local spare = {} -- key -> units
+    for id, n in pairs(bought) do
+        local key = id:match("\1(.*)$")
+        if key and n > 0 then spare[key] = (spare[key] or 0) + n end
+    end
+    for _, l in ipairs(lines) do
+        local p, mended = l.p, false
+        for i, part in ipairs(l.parts) do
+            local take = math_min(part.n - l.covered[i], spare[l.key] or 0)
+            if take > 0 then spare[l.key] = spare[l.key] - take end
+            local covered = l.covered[i] + take
+            local loot = part.n - covered
+            if loot >= EPS then
+                local cost = part.cost * loot / part.n
+                part.n, part.cost = covered, part.cost - cost
+                p.cost = math_max(0, p.cost - cost)
+                Merge(p.parts, { { kind = "l", t = part.t, n = loot, cost = 0 } })
+                mended = true
             end
-            local out = type(book.out) == "table" and book.out or {}
-            for key, text in pairs(out) do
-                local o = ReadOut(text)
-                if o and Mend(o, char, key) then
-                    out[key] = WriteOut(o)
-                    mark(book, key)
-                end
-            end
+        end
+        if mended then
+            l.list[l.key] = l.out and WriteOut(p) or Write(p)
+            mark(l.book, l.key)
         end
     end
 end
