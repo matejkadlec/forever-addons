@@ -2610,6 +2610,9 @@ function FM.SnipeStatus()
     if pageItem and Paused(tostring(pageItem)) then
         -- the Buy page keeps sniping to its item, which is paused: nothing is searched
         return "Paused: " .. Name(tostring(pageItem)) .. " is paused. Resume it, or go back to the item list for the others.", "paused"
+    elseif pageItem and NeedsUnits(tostring(pageItem)) then
+        -- the same for an item that waits for its max units (FRV-506, review round 1 of PR 203): nothing is searched
+        return "No max units: " .. Name(tostring(pageItem)) .. " buys nothing until you set them in its row, or go back to the item list for the others.", "paused"
     elseif pageItem then
         -- the Buy page of a sniped item: only that one is searched
         return "Sniping " .. Name(tostring(pageItem)) .. " on its Buy page" .. (#list > 1 and

@@ -222,6 +222,22 @@ H.test("max units: an item saved without a number stays, is not searched or boug
     H.eq(Hit(FM, LEATHER), 10, "a hit without a limit")
 end)
 
+H.test("max units: on the Buy page of an item without max units the banner says it buys nothing (review round 1 of PR 203)", function()
+    local FM, env = Load(function(FM)
+        FM.R().names[tostring(LEATHER)] = "Light Leather"
+        FM.R().snipe = { list = { tostring(LEATHER), tostring(THICK) }, saved = {
+            [tostring(LEATHER)] = { p = 100 }, [tostring(THICK)] = { p = 500, n = 20 } } }
+    end)
+    env.AuctionHouseFrame = { CommoditiesBuyFrame = { IsShown = function() return true end,
+        GetItemID = function() return LEATHER end } }
+    local text, kind = FM.SnipeStatus()
+    H.eq(text, "No max units: Light Leather buys nothing until you set them in its row, or go back to the item list for the others.",
+        "the banner says why")
+    H.eq(kind, "paused", "held, like a paused item")
+    env.AuctionHouseFrame.CommoditiesBuyFrame.GetItemID = function() return THICK end
+    H.eq((FM.SnipeStatus()):find("Sniping ", 1, true) == 1, true, "the item with a number is sniped on its page")
+end)
+
 H.test("max units: an item saved without a number and a waiting purchase: switched on, the purchase stops", function()
     local FM, env, ah = Load()
     FM.GetSettings().snipeRequireUnits = false

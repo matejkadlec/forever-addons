@@ -140,7 +140,7 @@ Right-click a row > Watch item price..., or `/fm watch <item>`: get told when an
 
 ## Settings
 
-`Esc -> Options -> AddOns -> Jim's Forever AddOns -> Marketplace`, or the gear in the marketplace's title bar. One page with tabs: **General** (the marketplace and the sniper on or off, scans, Auctionator, tooltips, window priorities), **Marketplace** (the table, minimum profit, material prices, your other characters), **Tabs** (which tabs show, their size and font), **Picks** (budget and plan), **Sniper** (sounds, the second wheel step), **Watchlist** (how a met watch tells you) and **About**. "Settings scope" at the top right chooses whether this character shares its filter and plan settings with your other characters (the default) or keeps its own.
+`Esc -> Options -> AddOns -> Jim's Forever AddOns -> Marketplace`, or the gear in the marketplace's title bar. One page with tabs: **General** (the marketplace and the sniper on or off, scans, Auctionator, tooltips, window priorities), **Marketplace** (the table, minimum profit, material prices, your other characters), **Tabs** (which tabs show, their size and font), **Picks** (budget and plan), **Sniper** (sounds, the second wheel step, max units), **Watchlist** (how a met watch tells you) and **About**. "Settings scope" at the top right chooses whether this character shares its filter and plan settings with your other characters (the default) or keeps its own.
 
 ## Your data
 
