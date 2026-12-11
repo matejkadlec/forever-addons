@@ -29,7 +29,7 @@ GUIDE.tabs = {
         needs = "the Auction House open" },
     auctions = { text = "Your auctions on this character: running, sold and ended ones, with Undercut and Ahead.",
         needs = "the Auction House open, and your mailbox for sold and expired ones" },
-    learn = { text = "Every recipe still to learn, with what it costs and how it pays back.",
+    learn = { text = "Every recipe still to learn, with what it costs and how it pays back; a recipe behind a reputation with the turn-ins that buy the standing.",
         needs = "your recipes read, and the trainers and vendors you opened once" },
     farm = { text = "Mobs to farm, from Questie's drop data and your own farm log.",
         needs = "Questie (TomTom for the arrow)" },

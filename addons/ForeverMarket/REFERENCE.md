@@ -512,7 +512,7 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
   its class color with the surname, gold as last recorded, last seen, how old their saved bags, bank and mailbox
   are); `/fm forget <name>` removes a deleted, renamed or moved character: its entry, saved bags, bank, mailbox,
   auction list, inventory reading, last gold, its own settings and scope (FRV-228, FRV-254), its reactions to merchants
-  and its Legacy perk ranks (1.116), its first held reading and held log, its last mailbox visit, its set and frozen
+  and its Legacy perk ranks (1.116), its reputation standings (1.142), its first held reading and held log, its last mailbox visit, its set and frozen
   picks and its sniper budget (1.137, FRV-435), so it counts nowhere any more (its posts, invoices, events,
   purchases and Profit readings, the worth, expected and mailed history of the Profit tab, stay; the logged-in
   character is refused). Each character's bags are saved at
@@ -581,8 +581,8 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
 
 ## Legacy perks (1.116, FRV-410, FRV-411: trade/Legacy.lua)
 
-The Legacy system's Professions tree has three perks that change what ForeverMarket computes; it reads their ranks
-by itself, there is no setting:
+The Legacy system's Professions tree has three perks that change what ForeverMarket computes, and its Progression
+tree (1189) a fourth, Diplomat (1.142); it reads their ranks by itself, there is no setting:
 
 * **Bartering** (2 ranks, 5% off vendor prices each) is counted in every vendor price (1.116, FRV-411): the price
   another character saw is divided by its discount then and multiplied by yours now, `price = seen / (1 - 0.05 x
@@ -630,13 +630,17 @@ by itself, there is no setting:
   setting. The Farm row tooltip marks a Scarce item "(Scarce)" where it lists the skin's items, and with the perk a
   grey line under them: "Your Legacy perk Bountiful Harvest (5/5) raises only the chance of Scarce materials; what it
   found is in your own skins above" (none on a known-skin guess row; 1.128, FRV-413)
+* **Diplomat** (5 ranks, 2% more reputation each; tree 1189, node 110314) is counted in every turn-in of a
+  reputation route (1.142, FRV-509: Learn below): a turn-in of 100 reputation gives `floor(100 x (100 + 2 x rank) /
+  100)`, 110 at 5/5, so the route needs fewer turn-ins; another character's route takes that character's newest
+  saved rank
 
 How it reads them: `C_Traits` (`FM.LegacyRank(perk)`: the rank and whether the tree could be read), each perk found by
 its spell in the tree (`FM.LEGACY_PERKS`), at login (again 5 and 30 seconds later while nothing could be read) and
 half a second after the trait events; a changed rank makes the marketplace compute again. Every character's ranks
 are kept with the time they changed (`legacy` in the data), so a price seen earlier is converted with the rank the
 visitor had then (`FM.LegacyRankAt(char, perk, t)`). `/fm status` prints one line: "Legacy perks: Bartering 2/2,
-Master Chef 3/5", "Legacy perks: none of the three FM counts" or "Legacy perks: not available yet" (the tree could not
+Master Chef 3/5", "Legacy perks: none of the four FM counts" or "Legacy perks: not available yet" (the tree could not
 be read, before the Legacy system is open for the character). Not yet verified in game
 ([docs/forever-api-notes.md](../../docs/forever-api-notes.md#legacy-perks-c_traits))
 
@@ -1208,8 +1212,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
 * **Learn** = every recipe still to learn, losing ones too (1.18 layout): **Recipe** first (icon, quality color, no
   "learn": every row is one), **Skill** (until 1.17 "Min": the lowest skill of its routes; white when you have it,
   red when not; a grey "*" after it when the skill is estimated, 1.99.6, FRV-359, below), **Cost** (the cheapest route, `row.learnCost`; grey = the last seen price of a pattern that is not
-  on the AH now), **Pays back** (crafts until the recipe has paid for itself at the profit per craft now,
-  `row.payback`; "never" without a profit, grey when from a last seen price), **PPH** (1.99.6, FRV-361: Craft's profit
+  on the AH now; with a reputation route the route plus the recipe, below), **Pays back** (crafts until the recipe has
+  paid for itself at the profit per craft now, `row.payback`, and after it in grey the days that takes, "(4 d)",
+  `row.paybackDays`, below; "never" without a profit, grey when from a last seen price), **PPH** (1.99.6, FRV-361: Craft's profit
   per hour of crafting, the same column function: the profit of one craft at the prices now x the crafts that fit in
   an hour, each its cast time + 0.5s plus the time to craft the materials it makes itself; grey "?" without a profit
   or a craft time), PPG now (as in Craft; PPG 7d, the usual-price PPG `row.p1g7`, until 1.99.5, still computed for the
@@ -1234,6 +1239,43 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   "Lets you craft your own Sewing Machine instead of buying one (4g 33s). Needed by 3 of your recipes (best:
   Devilsaur Leggings, +12g per craft)." (your learned recipes of that character that need it), and in orange "Buying
   one is cheaper now (its materials cost 5g)." when its materials cost more than one on the AH.
+  **Reputation routes** (1.142, FRV-509, FRV-510: `trade/RepRouteData.lua`, `FM.RepRoute` in `trade/Sources.lua`,
+  `FM.LearnRoute` in `trade/Calc.lua`, `FM.TipRepRoute` in `ui/RowTips.lua`): a recipe whose every way to learn it
+  needs a standing you do not have (listed while "Over reputation level" is checked) and whose faction takes turn-ins
+  of an item the AH sells (Timbermaw Hold: Blackmaw Pouch, 5 for 100 at Ekkal in Azshara from Friendly 1,900 to
+  Honored; Cenarion Circle: Encrypted Twilight Text, 10 for 100 at Bor Wildmane in Silithus; Thorium Brotherhood:
+  Dark Iron Residue from Friendly to Honored at Master Smith Burninate, Dark Iron Ore and Blood of the Mountain at
+  Lokhtos Darkbargainer) counts the route that buys the standing:
+  * The standing as numbers: `C_Reputation.GetFactionDataByID` (`currentStanding` between the standing's thresholds,
+    which must be `FM.REP_START`'s, else no route), the logged-in character's read live and saved per character
+    (`standings` in the data), another character's from that save; the reputation missing is the standing's start
+    less the value now ("Friendly 1,900 / 6,000, 4,100 to Honored")
+  * The turn-ins: each turn-in's reputation with the character's Legacy perk Diplomat (above), rounded down; from the
+    value now, at each point the row of the table that counts there and costs least per reputation point at its
+    cheapest listing, up to its end or the standing; a stretch where no row is known to count takes the cheapest
+    anyway and marks the route not confirmed; a faction's one-time first turn-in that the logged-in character has not
+    done (`C_QuestLog.IsQuestFlaggedCompleted`, Timbermaw's 150) is the first one
+  * The cost: the units less what the character holds (bags, bank and mail; another character's as last read), bought
+    up the others' listings of the newest snapshot, the units beyond what is listed at the dearest listing seen
+  * On the row: Cost is the route plus the recipe at the standing reached (a vendor's 10% off from Honored, whichever
+    character's visit saw the price; `FM.RoutePriceAt`), Pays back the crafts until both are back, and Where to get
+    the requirement in orange with what is still to buy, "needs Honored with Timbermaw Hold: 205 x Blackmaw Pouch".
+    `row.learnCost` stays the recipe's own price, so Picks plans and Craft's columns are as before (Craft's row tooltip
+    of the same recipe, listed while its "Over reputation level" is checked, is the same row and shows the same Learn
+    it with the route, one layout for a craft's row tooltip); a recipe whose standing has no numbers, or whose turn-in
+    item is not on the AH, stays as before (red, today's Cost)
+  * The tooltip's **Reputation route**, under Learn it: the steps ("Buy 205 x Blackmaw Pouch up to 44s 30c (90g 82s) >
+    turn in 5 at a time at Ekkal, Ruins of Eldarath, Azshara (41 turn-ins) > Timbermaw Hold Honored > buy Pattern: ...
+    at Meilosh, Felwood (1g 98s) > paid back after 4 crafts (about 8 days)"), the standing, the turn-ins, the route's
+    cost against its cost at the cheapest listing and the units listed, the recipe, **Also unlocks** (the other
+    recipes of the same character the same faction locks at that standing or a lower one that earn something, and
+    the days the route and all their recipes take to come back together), in orange "Only 666 listed now, the rest
+    counted at 64s 99c", in red "The turn-in needs level 55" under the quest's level, and in grey "Turn-in numbers
+    from before Forever, not confirmed here yet" while a row is not confirmed on Forever (each but Timbermaw's now)
+  * The days (`FM.PaybackDays`, every Learn row with a payback): the crafts x the units a craft makes / (0.375 x the
+    made item's buyers a day, `FM.Buyers`): three listings a day of half the 8h buyers, 75% of each sold
+    (`FM.PAYBACK_PACE`, FRV-494, measured on the maintainer's sales); none without buyers. In the tooltip's Cheapest
+    line too, "pays back after 4 crafts (about 8 days)"
   Recipes only a vendor's pattern tells of (1.52, FRV-199, `trade/QuestieVendors.lua`, `trade/Sources.lua`):
   * ForeverArtisan lists the recipes its profession window showed, and on Forever that window leaves some out while
     they are unlearned (Turtle Scale Gloves: sold by Pratt McGrubben and Jangdor Swiftstrider, in no list, learned or
@@ -4996,7 +5038,13 @@ Picks skip).
   character (Legacy perks above). `/fm wipe confirm` keeps it
 * `legacy[char][perk]` (1.116, FRV-410, optional, made at the first read of the Legacy tree): `{ { t, rank }, ... }`
   oldest first (epoch seconds), one entry each time the character's rank of the perk (`bartering`, `masterChef`,
-  `bountifulHarvest`) changed; `FM.LegacyRankAt(char, perk, t)` reads it. `/fm wipe confirm` keeps it
+  `bountifulHarvest`, `diplomat` since 1.142) changed; `FM.LegacyRankAt(char, perk, t)` reads it. `/fm wipe confirm`
+  keeps it
+* `standings[char][factionID]` (1.142, FRV-509, optional, made at the first read): a character's reputation value with
+  each faction of a reputation route (`FM.REP_ROUTES`: 576 Timbermaw Hold, 609 Cenarion Circle, 59 Thorium
+  Brotherhood), the client's `currentStanding` (-42000 Hated to 42000 Exalted), written when a read differs (at
+  login and a moment after each UPDATE_FACTION); another character's route counts from it. `/fm forget` drops the
+  character's, `/fm wipe confirm` keeps it
 * `snipe` sniper: `list` (sniped keys in order), `saved[key] = { p = copper, n, got, paid, paused, picks, tracedGot, tracedMax, traceId }` (kept after removal;
   `n` = "buy at most", 1.25 on; `got`, `paid` = units bought since the count was last reset and what they cost, only
   with a number until 1.42, with or without one since 1.43 (FRV-128: set to 0 when the item is added to the list or

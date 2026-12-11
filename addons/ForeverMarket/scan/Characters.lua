@@ -607,7 +607,7 @@ function FM.ForgetCharacter(key)
     local r = FM.R()
     local fields = { "chars", "charInfo", "bags", "bank", "gearBank", "bankBagSlots", "windowRecipes", "mailbox",
         "mailboxFull", "owned", "goldLast", "sent", "pool", "settings", "settingsScope", "legacy", "vendorRep",
-        "heldBase", "heldLog", "mailVisit", "setPicks", "frozenPicks" }
+        "heldBase", "heldLog", "mailVisit", "setPicks", "frozenPicks", "standings" }
     for _, field in ipairs(fields) do
         if type(r[field]) == "table" then r[field][key] = nil end
     end

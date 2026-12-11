@@ -590,14 +590,297 @@ local function StandingSignature()
     return table.concat(names, ",") .. (repHidden and ";hidden" or "")
 end
 
+---------------------------------------------------------------- the standing as numbers (FRV-509)
+-- A reputation route (FM.RepRoute below, the turn-ins of trade/RepRouteData.lua) needs how much reputation is still
+-- missing, not only the standing's name: C_Reputation.GetFactionDataByID gives the value (currentStanding) and the
+-- current standing's thresholds, the three numbers Camelot's reputation frame draws a faction's bar from
+-- (docs/forever-api-notes.md, Reputation). Read per faction for the logged-in character, kept for the session and
+-- dropped on UPDATE_FACTION like the standings above, and saved per character (R.standings[char][factionID] = value,
+-- written when a read differs) so another character's recipe (FRV-12) counts from that character's standing as last
+-- seen; nothing saved for a character = no numbers for it. A missing table reads as empty
+local progress = {} -- [factionID] = { standing, value } of the logged-in character, false when it cannot be read
+local DIPLOMAT_PCT = 2 -- the Legacy perk Diplomat: +2% reputation per rank (trade/Legacy.lua)
+
+-- A plain number from the API, nil for a secret or anything else
+local function PlainNumber(value)
+    if FM.IsSecret(value) or type(value) ~= "number" then return nil end
+    return value
+end
+
+-- The standing (1 to 8) a reputation value is in, by FM.REP_START
+local function StandingOfValue(value)
+    local standing = 1
+    for s = 1, 8 do
+        if value >= FM.REP_START[s] then standing = s end
+    end
+    return standing
+end
+
+-- The logged-in character's standing and value with a faction from the client; nil when a field is missing or secret,
+-- or when the client's thresholds of the standing are not FM.REP_START's (another scale: no numbers, never an error)
+local function ReadProgress(factionID)
+    local api = C_Reputation and C_Reputation.GetFactionDataByID
+    if not (api and FM.REP_START) then return nil end
+    local ok, d = pcall(api, factionID)
+    if not ok or FM.IsSecret(d) or type(d) ~= "table" then return nil end
+    local reaction, value = PlainNumber(d.reaction), PlainNumber(d.currentStanding)
+    local low, high = PlainNumber(d.currentReactionThreshold), PlainNumber(d.nextReactionThreshold)
+    if not (reaction and value and low and high) then return nil end
+    local start, nextStart = FM.REP_START[reaction], FM.REP_START[reaction + 1]
+    if not start or low ~= start or (nextStart and high ~= nextStart) then return nil end
+    if value < low or (nextStart and value >= high) then return nil end
+    return reaction, value
+end
+
+-- Keeps the logged-in character's value with a faction in the realm's data when it differs from the saved one
+local function SaveStanding(factionID, value)
+    local r = FM.R and FM.R()
+    local me = FM.PlayerName and FM.PlayerName()
+    if not r or type(me) ~= "string" or me == "" or me == "?" then return end
+    if type(r.standings) ~= "table" then r.standings = {} end
+    local mine = r.standings[me]
+    if type(mine) ~= "table" then
+        mine = {}
+        r.standings[me] = mine
+    end
+    if mine[factionID] ~= value then mine[factionID] = value end
+end
+
+-- Whether a character key is the logged-in character's (nil: the logged-in one)
+local function IsMe(char)
+    return char == nil or char == (FM.PlayerName and FM.PlayerName())
+end
+
+-- A character's standing with a faction as numbers: { standing = 1 to 8, value = the reputation value, saved = true for
+-- another character's saved reading }; the logged-in character's from the client (kept per session), another's from its
+-- saved value. nil when there are no numbers. Read only: the table is shared
+function FM.RepProgress(factionID, char)
+    factionID = tonumber(factionID)
+    if not (factionID and FM.REP_START) then return nil end
+    if IsMe(char) then
+        local cached = progress[factionID]
+        if cached == nil then
+            local standing, value = ReadProgress(factionID)
+            cached = standing and { standing = standing, value = value } or false
+            progress[factionID] = cached
+            if cached then SaveStanding(factionID, value) end
+        end
+        return cached or nil
+    end
+    local r = FM.R and FM.R()
+    local saved = r and type(r.standings) == "table" and r.standings[char]
+    local value = type(saved) == "table" and saved[factionID]
+    if type(value) ~= "number" then return nil end
+    return { standing = StandingOfValue(value), value = value, saved = true }
+end
+
+-- The reputation missing from a standing's numbers (FM.RepProgress) to a standing: FM.REP_START[standing] - value, 0
+-- when it is reached
+function FM.RepMissing(now, standing)
+    local target = FM.REP_START and FM.REP_START[standing]
+    if type(now) ~= "table" or type(now.value) ~= "number" or not target then return nil end
+    return math.max(0, target - now.value)
+end
+
+-- The reputation one turn-in gives a character: rep raised by its Legacy perk Diplomat (2% per rank; the logged-in
+-- character's rank now, another's newest saved one), rounded down until the game shows otherwise. The client's tables
+-- hold no racial reputation bonus on Forever
+function FM.RepGain(rep, char)
+    local rank
+    if IsMe(char) then
+        rank = FM.LegacyRankNow and FM.LegacyRankNow("diplomat") or 0
+    else
+        rank = FM.LegacyRankAt and FM.LegacyRankAt(char, "diplomat") or 0
+    end
+    -- in whole numbers: 100 x 106 / 100 is exactly 106
+    return math.floor((rep or 0) * (100 + DIPLOMAT_PCT * (rank or 0)) / 100)
+end
+
+-- The factionID of FM.REP_ROUTES a faction's name (as a requirement names it) belongs to: the faction list's own IDs
+-- first, else the client's name of each route faction (C_Reputation.GetFactionDataByID), else its English name
+function FM.RepFactionID(name)
+    if type(name) ~= "string" or name == "" or not FM.REP_ROUTES then return nil end
+    local known = factionIDs[name]
+    if known and FM.REP_ROUTES[known] then return known end
+    local api = C_Reputation and C_Reputation.GetFactionDataByID
+    for factionID, def in pairs(FM.REP_ROUTES) do
+        local client = patternCache.factions[factionID]
+        if not client and api then
+            local ok, d = pcall(api, factionID)
+            local read = ok and type(d) == "table" and d.name
+            if type(read) == "string" and read ~= "" and not FM.IsSecret(read) then
+                client = read
+                patternCache.factions[factionID] = read
+            end
+        end
+        if client == name or def.name == name then return factionID end
+    end
+    return nil
+end
+
+-- Units of an item a route's character holds: the logged-in one's bags, bank and mail (FM.Owned + FM.InMail), another
+-- character's as last read (FM.OtherCharsStock)
+local function HeldFor(key, char)
+    if IsMe(char) then
+        return (FM.Owned and FM.Owned(key) or 0) + (FM.InMail and FM.InMail(key) or 0)
+    end
+    for _, c in ipairs(FM.OtherCharsStock and FM.OtherCharsStock(key) or {}) do
+        if c.char == char then return c.all or 0 end
+    end
+    return 0
+end
+
+-- Whether the logged-in character has still to do a row's one-time first turn-in (C_QuestLog.IsQuestFlaggedCompleted);
+-- another character's is not known: no first turn-in counted for it
+local function FirstOpen(row, char)
+    if not (IsMe(char) and type(row.first) == "table" and row.first.quest) then return false end
+    local api = C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted
+    if not api then return false end
+    local ok, done = pcall(api, row.first.quest)
+    if not ok or FM.IsSecret(done) then return false end
+    return done == false
+end
+
+-- Buys n units up a ladder of others' auctions ({ { unit, qty }, ... }, cheapest first) after the first skip units:
+-- what they cost, the price it reaches (top), the units the ladder does not hold (short, counted at top) and the units
+-- listed in all
+local function WalkLadder(ladder, n, skip)
+    local cost, top, listed = 0, nil, 0
+    for _, level in ipairs(ladder) do listed = listed + level[2] end
+    for _, level in ipairs(ladder) do
+        if n <= 0 then break end
+        local q = level[2]
+        if skip >= q then
+            skip = skip - q
+        else
+            q = q - skip
+            skip = 0
+            local take = math.min(q, n)
+            cost = cost + take * level[1]
+            top = level[1]
+            n = n - take
+        end
+    end
+    -- more than the AH lists: the rest at the dearest price seen
+    local short = 0
+    if n > 0 then
+        top = top or (ladder[#ladder] and ladder[#ladder][1])
+        short = n
+        cost = cost + n * (top or 0)
+    end
+    return cost, top, short, listed
+end
+
+-- The route that buys a standing (FRV-509): rep = { faction, standing } as FM.CraftRep gives it, char = the character
+-- (nil: the logged-in one), view = the prices to walk (a Calc view, Get(key).ladder = others' auctions; nil: the newest
+-- snapshot's). nil when the standing is met, the faction has no turn-ins, the character's standing has no numbers, or
+-- no turn-in item is on the AH. Else { faction (ID), factionName, standing (the one bought), char, now (FM.RepProgress),
+-- missing, reached (the value after the turn-ins), steps, cost, turnIns, buy, confirmed, level }. A step is one row of
+-- the table: from the value where it starts, the row known to count there that is cheapest per reputation point (its
+-- cheapest listing), up to its end or the standing; where no row is known to count, the cheapest row anyway (the step
+-- is then not confirmed) up to where one starts. Per step: { row, item, per, gain, turnIns (a first turn-in not done
+-- yet, for the logged-in character, is one of them: first), units, held, buy, cost, top, short, listed, cheapest (buy
+-- at the cheapest price), inRange, confirmed, from, to }; two steps of the same row one after the other are one
+function FM.RepRoute(rep, char, view)
+    if type(rep) ~= "table" or not FM.REP_ROUTES or not FM.REP_START then return nil end
+    local target = FM.REP_START[rep.standing]
+    local factionID = FM.RepFactionID(rep.faction)
+    local def = factionID and FM.REP_ROUTES[factionID]
+    if not (target and def and def[1]) then return nil end
+    local now = FM.RepProgress(factionID, char)
+    if not now or now.value >= target then return nil end
+    if not view then
+        local r = FM.R and FM.R()
+        view = r and FM.FpView and FM.FpView(r.last)
+    end
+    if not view then return nil end
+    -- the rows whose item others list now, each with its cheapest price per reputation point
+    local usable = {}
+    for _, row in ipairs(def) do
+        local p = view.Get(row.item)
+        local ladder = p and p.ladder
+        local gain = FM.RepGain(row.rep, char)
+        if type(ladder) == "table" and ladder[1] and gain > 0 then
+            usable[#usable + 1] = { row = row, ladder = ladder, gain = gain, perPoint = ladder[1][1] * row.per / gain }
+        end
+    end
+    if not usable[1] then return nil end
+    local steps, cur, firstDone = {}, now.value, {}
+    for _ = 1, 20 do
+        if cur >= target then break end
+        local best, inRange, stop = nil, false, target
+        for _, u in ipairs(usable) do
+            local r = u.row
+            if (not r.from or cur >= r.from) and (not r.to or cur < r.to) and (not best or u.perPoint < best.perPoint) then
+                best = u
+            end
+        end
+        if best then
+            inRange = true
+            if best.row.to and best.row.to < stop then stop = best.row.to end
+        else
+            -- no row known to count here: the cheapest one, up to where a row starts to count
+            for _, u in ipairs(usable) do
+                if not best or u.perPoint < best.perPoint then best = u end
+                if u.row.from and u.row.from > cur and u.row.from < stop then stop = u.row.from end
+            end
+        end
+        local turnIns, reached, first = 0, cur, false
+        if not firstDone[best.row] and FirstOpen(best.row, char) then
+            firstDone[best.row], first = true, true
+            turnIns, reached = 1, reached + FM.RepGain(best.row.first.rep, char)
+        end
+        if reached < stop then
+            local n = math.ceil((stop - reached) / best.gain)
+            turnIns, reached = turnIns + n, reached + n * best.gain
+        end
+        local last = steps[#steps]
+        if last and last.row == best.row then
+            last.turnIns, last.to = last.turnIns + turnIns, reached
+            last.inRange = last.inRange and inRange
+            last.first = last.first or first
+        else
+            steps[#steps + 1] = { row = best.row, item = best.row.item, per = best.row.per, gain = best.gain,
+                ladder = best.ladder, turnIns = turnIns, inRange = inRange, first = first, from = cur, to = reached }
+        end
+        cur = reached
+    end
+    if cur < target then return nil end
+    -- what each step buys: its units less what the character holds, up the ladder after what a step before it took
+    local route = { faction = factionID, factionName = rep.faction, standing = rep.standing, now = now, char = char,
+        missing = target - now.value, reached = cur, steps = steps, cost = 0, turnIns = 0, buy = 0, confirmed = true,
+        level = 0 }
+    local heldLeft, taken = {}, {}
+    for _, s in ipairs(steps) do
+        s.units = s.turnIns * s.per
+        if heldLeft[s.item] == nil then heldLeft[s.item] = HeldFor(s.item, char) end
+        s.held = math.min(heldLeft[s.item], s.units)
+        heldLeft[s.item] = heldLeft[s.item] - s.held
+        s.buy = s.units - s.held
+        s.cost, s.top, s.short, s.listed = WalkLadder(s.ladder, s.buy, taken[s.item] or 0)
+        taken[s.item] = (taken[s.item] or 0) + s.buy
+        s.cheapest = s.buy * s.ladder[1][1]
+        s.ladder = nil
+        s.confirmed = s.row.confirmed == true and s.inRange
+        route.cost = route.cost + s.cost
+        route.turnIns = route.turnIns + s.turnIns
+        route.buy = route.buy + s.buy
+        if not s.confirmed then route.confirmed = false end
+        if (s.row.level or 0) > route.level then route.level = s.row.level end
+    end
+    return route
+end
+
 -- A new standing (FRV-325): the recipes "Over reputation level" leaves out come back, or go, without a /reload. A
 -- moment after UPDATE_FACTION the list is read again, and when a standing differs from the one the last check saw (not a
 -- gain inside the same standing: that fires on every kill), an automatic pass like a skill-up's (SkillChanged): the
--- rows, the plan and the tooltips follow, a held plan stays held. At most one check every REP_GAP seconds
+-- rows, the plan and the tooltips follow, a held plan stays held. At most one check every REP_GAP seconds. The numbers
+-- of the route factions (FRV-509) are read again then too, so the saved ones follow every gain
 local REP_SETTLE, REP_GAP = 1, 10
 local repPending, repCheckedAt, repSig = false, nil, nil
 FM.On("UPDATE_FACTION", function()
     standings = nil
+    progress = {}
     if repPending then return end
     repPending = true
     local wait, now = REP_SETTLE, GetTime()
@@ -606,7 +889,9 @@ FM.On("UPDATE_FACTION", function()
         repPending = false
         repCheckedAt = GetTime()
         standings = nil
+        progress = {}
         ReadStandings()
+        for factionID in pairs(FM.REP_ROUTES or {}) do FM.RepProgress(factionID) end
         local sig, before = StandingSignature(), repSig
         repSig = sig
         if before == nil or sig == before then return end
@@ -740,16 +1025,18 @@ end
 -- The factor that turns a price seen at one visit into yours: mul, div (price for you = seen x mul / div) and what
 -- changed it (nil for nothing): { rep = { who, theirs, mine } when the reputation discount differs, barter = your
 -- Bartering rank when it was counted and is above 0 }. visitor: the visitor's key (nil: not known, nothing counts);
--- own: the visit was yours; reaction: the vendor's to the visitor at the visit; t: the visit's time (epoch seconds)
+-- own: the visit was yours; reaction: the vendor's to the visitor at the visit; t: the visit's time (epoch seconds).
+-- The fourth value: the reputation part on your side in percent (90 or 100), nil when the reputation was not counted
+-- (FRV-510: FM.RoutePriceAt reads a pattern's price again for the standing a reputation route reaches)
 local function VisitFactor(npc, visitor, own, reaction, t)
-    if not visitor then return 1, 1, nil end
-    local mul, div, adj = 1, 1, nil
+    if not visitor then return 1, 1, nil, nil end
+    local mul, div, adj, yoursPct = 1, 1, nil, nil
     if reaction then
         local mine = MyVendorReaction(npc)
         if mine == nil and own then mine = reaction end
         local theirs = reaction >= HONORED and REP_PCT or 100
         local yours = (mine and mine >= HONORED) and REP_PCT or 100
-        mul, div = mul * yours, div * theirs
+        mul, div, yoursPct = mul * yours, div * theirs, yours
         if theirs ~= yours then adj = { rep = { who = visitor, theirs = reaction, mine = mine } } end
     end
     local theirRank = FM.LegacyRankAt and FM.LegacyRankAt(visitor, "bartering", t)
@@ -761,7 +1048,7 @@ local function VisitFactor(npc, visitor, own, reaction, t)
             adj.barter = myRank
         end
     end
-    return mul, div, adj
+    return mul, div, adj, yoursPct
 end
 FM.VendorVisitFactor = VisitFactor -- for the tests
 
@@ -799,6 +1086,17 @@ end
 function FM.BarterSuffix(offer)
     local pct = FM.BarterPct(offer)
     return pct and string.format(", -%d%%", pct) or ""
+end
+
+-- What a way to learn a recipe costs once you stand at a reaction with its vendor (FRV-510: the standing a reputation
+-- route reaches): a vendor pattern whose price counted your reaction (route.repPct, VisitFactor's fourth value) at the
+-- vendor's 10% from Honored; any other way (a trainer, a pattern on the AH, a vendor price without a known reaction) at
+-- its price as it is; nil without a price
+function FM.RoutePriceAt(route, reaction)
+    if type(route) ~= "table" or type(route.price) ~= "number" then return nil end
+    if route.kind ~= "vendor" or not route.repPct then return route.price end
+    local pct = (reaction or 0) >= HONORED and REP_PCT or 100
+    return route.price * pct / route.repPct
 end
 
 -- Contacts: vendor offers per item and the ways to learn a recipe (trainer / vendor pattern), at any
@@ -839,7 +1137,7 @@ local function ReadContacts(profSkill)
             -- the visit's prices for you: the same factor for every item of the vendor (the visitor's own key for its
             -- history: the logged-in character's is FM.PlayerName(), another's its first name)
             local own = visitor ~= nil and visitor == FM.PlayerFirstName()
-            local mul, div, adj = VisitFactor(CleanName(entry.name), own and FM.PlayerName() or visitor, own,
+            local mul, div, adj, repPct = VisitFactor(CleanName(entry.name), own and FM.PlayerName() or visitor, own,
                 Reaction(entry.reaction), tonumber(entry.lastSeen))
             for _, it in ipairs(List(entry.items)) do
                 local id, price = it.itemId, it.priceCopper
@@ -899,7 +1197,8 @@ local function ReadContacts(profSkill)
                                         npc = entry.name, mapID = entry.mapID or entry.m, x = entry.x, y = entry.y,
                                         level = tonumber(it.levelReq) or ItemLevelReq(id) or RecipeOwnLevel(List(it.tooltip)),
                                         spec = spec, prof = prof, pattern = key, spell = spell,
-                                        lines = lines, knownTo = knownTo, repFrom = adj and adj.rep, barter = adj and adj.barter }
+                                        lines = lines, knownTo = knownTo, repFrom = adj and adj.rep, barter = adj and adj.barter,
+                                        repPct = repPct }
                                 end
                             end
                         end

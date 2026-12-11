@@ -173,7 +173,7 @@ local function Forget(rest)
 end
 
 -- What /fm wipe confirm deletes besides the market data, and what it keeps (FRV-427): its help line says it short
-local WIPE_TEXT = "This deletes all data of this realm and faction: the market data and your own logs (posts, sales, purchases, crafts, gold), the Profit history, the cost of what you hold, your characters' saved bags, bank and mailbox, your set and frozen picks and the sniper's list. Your characters, settings, price watches and Legacy perks stay."
+local WIPE_TEXT = "This deletes all data of this realm and faction: the market data and your own logs (posts, sales, purchases, crafts, gold), the Profit history, the cost of what you hold, your characters' saved bags, bank and mailbox, your set and frozen picks and the sniper's list. Your characters, settings, price watches, Legacy perks and reputation standings stay."
 
 -- /fm wipe confirm: deletes the market data of this realm and faction, and your logs there
 local function Wipe(arg)
@@ -182,12 +182,13 @@ local function Wipe(arg)
         -- is found by them (FM.RealmName, FRV-92), so the key and the feed import stay the same. Their own
         -- settings and scopes (FRV-228, FRV-254: filters, the Picks row) are no market data either and stay, and so
         -- do your price watches (FRV-145): the next check gives them prices again, your characters' Legacy perk
-        -- history (FRV-410) and their reactions to vendors (FRV-409)
+        -- history (FRV-410), their reactions to vendors (FRV-409) and their standings with the route factions (FRV-509)
         local old = FM.R()
         local key = FM.realmKey
         FM.db.realms[key] = { charInfo = old and old.charInfo or {}, settings = old and old.settings or nil,
             settingsScope = old and old.settingsScope or nil, watchlist = old and old.watchlist or nil,
-            legacy = old and old.legacy or nil, vendorRep = old and old.vendorRep or nil }
+            legacy = old and old.legacy or nil, vendorRep = old and old.vendorRep or nil,
+            standings = old and old.standings or nil }
         FM.realm = nil
         FM.R()
         FM.ResetSignatures()

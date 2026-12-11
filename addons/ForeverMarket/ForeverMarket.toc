@@ -38,6 +38,7 @@ trade\Legacy.lua
 trade\Sources.lua
 trade\SkillUpData.lua
 trade\PatternData.lua
+trade\RepRouteData.lua
 trade\SkillUp.lua
 trade\Upgrades.lua
 trade\ItemSetData.lua
