@@ -280,6 +280,28 @@ H.test("cooldown choice: with no use logged the plan offers Arcanite, not Undeat
         "its reason names Arcanite: " .. tostring(Plain(out.pickWhy["7080"])))
 end)
 
+-- Review round 1 of PR 208: a recipe Crafting diversity keeps out (FRV-364) takes no part, so it leaves the cooldown to
+-- the best of the others
+H.test("cooldown choice: a winner Crafting diversity keeps out leaves the cooldown to the next recipe", function()
+    local FM, env, r = Setup()
+    -- a limit of 1, filled by your listing of Essence of Water: Undeath to Water is a refill, Arcanite Bar a new craft item
+    FM.FilterSet("picks").craftDiversity = 1
+    FM.CraftedKeys = function() return {} end
+    FM.PostedCrafted = function(key) return key == "7080" end
+    r.posts[#r.posts + 1] = table.concat({ B(NOW_MINUTES - 60), "Tester", "7080", B(1), B(30000), "3", "c" }, ",")
+    local out = Plan(FM, env, { Undeath(FM), Arcanite(FM) })
+    H.eq(PickOf(out, "12360"), nil, "Arcanite kept out by the limit")
+    local extra
+    for _, p in ipairs(out.picks or {}) do
+        if p.key == "12360" and p.extra then extra = p end
+    end
+    local note = extra and type(extra.reasons) == "table" and extra.reasons[1] and extra.reasons[1][2]
+    H.eq(Has(note, "(Crafting diversity 1)"), true, "out of scope, the limit named: " .. tostring(Plain(note)))
+    local undeath = PickOf(out, "7080")
+    H.eq(undeath ~= nil, true, "Undeath to Water gets the cooldown: " .. tostring(Plain(out.pickWhy["7080"])))
+    H.eq(undeath and undeath.runs, 1, "one cast")
+end)
+
 H.test("cooldown choice: with uses ten minutes apart the plan offers Elemental Fire", function()
     local FM, env, r = Setup()
     local me = FM.PlayerName()

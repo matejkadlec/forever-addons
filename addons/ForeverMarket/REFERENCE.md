@@ -1947,8 +1947,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
       Undeath to Water (2g 24s over 24 h), though Undeath to Water earns more per gold; someone who transmutes
       every ten minutes gets Elemental Fire (78s every 10 minutes). The others give no pick and say why, "Transmute:
       Arcanite earns more with the shared cooldown (35s an hour of it, against 9s)". A recipe still to learn, your
-      set pick and a cooldown of its own (Mooncloth) take no part; the plan made with the gold of the empty places
-      and Dynamic picks count choose the same way.
+      set pick, a recipe Crafting diversity keeps out (it leaves the cooldown to the best of the others) and a
+      cooldown of its own (Mooncloth) take no part; the plan made with the gold of the empty places and Dynamic
+      picks count choose the same way.
     * **Tooltips:** a Craft row's and a pick's tooltip name the recipe's cooldown under the recipe line, "Cooldown:
       47 h, shared with the other transmutes" ("Cooldown: 95 h" for one of its own), then for a learned recipe its
       state, **Ready** in green or "Ready in 13 h" in red, and for a recipe that loses its cooldown to another of the
