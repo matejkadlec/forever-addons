@@ -31,6 +31,12 @@
 --     with nothing to remove is disabled and its tooltip says how many items it removes
 --   * FRV-482: a row's tooltip names the ghost listings the sniper ignores, Cheapest now shows the next real units
 --   * FRV-374: while sniping the list and its bar take the wheel only while Shift is held
+--   * FRV-506 (Require max units in sniper on): the Amount dialog has the item's name as its title, a focused box, no
+--     close button, Esc closes it; Enter 2 adds the item at the path's price as 0/2; Esc, an empty box or 0 add nothing
+--     (an empty box or 0 says so in the chat); a second item takes the first one's place. Update with an empty max units
+--     box adds nothing, says why and focuses the box; an item saved without a number reads "set max units" and has no
+--     Buy; FM.ShowSnipe(key, "units") loads the item with the max units box focused. The tests before FRV-506 run with
+--     the requirement off
 -- How it looks and whether the client accepts these calls is the in-game test's job.
 
 local H = require("harness")
@@ -75,6 +81,9 @@ local function Load()
         chunk("ForeverMarket", FM)
     end
     FM.InitializeSavedData()
+    -- the rules before FRV-506 (an item without a number buys what the budget allows) hold with Require max units in
+    -- sniper off; the requirement's own tests turn it on
+    FM.GetSettings().snipeRequireUnits = false
     FM.TextCheck = function(parent)
         local c = env.CreateFrame("CheckButton", nil, parent)
         c.label = parent:CreateFontString()
@@ -688,4 +697,95 @@ H.test("sniper window: while sniping the list takes the wheel only with Shift he
     shift = false
     env.FireEvent("MODIFIER_STATE_CHANGED", "RSHIFT", 0)
     H.same({ f.scrollBox.mouseWheel, f.scrollBar.mouseWheel }, { false, false }, "released: the wheel buys again")
+end)
+
+-- FRV-506: Require max units in sniper (on by default), the Amount dialog, an item that waits for its number
+local function Required(FM)
+    FM.GetSettings().snipeRequireUnits = true
+end
+
+H.test("sniper window: the Amount dialog: the item's name, a focused box, Enter 2 adds it as 0/2 (FRV-506)", function()
+    local FM, env = Load()
+    Required(FM)
+    local key = tostring(LEATHER)
+    local f = Open(FM, env)
+    H.same({ FM.SnipeFromTable(key, 7000, nil, "add") }, { false, "ask" }, "the marketplace's Shift+click asks")
+    local d = env.ForeverMarketSnipeAmount
+    H.eq(d ~= nil and d.shown, true, "the dialog is shown")
+    H.eq(d.title:GetText():find("Heavy Leather", 1, true) ~= nil, true, "its title is the item's name")
+    H.eq(d.box:HasFocus(), true, "the box has the focus")
+    H.eq(d.box:GetText(), "", "empty")
+    H.eq(d.CloseButton.shown, false, "no close button")
+    local listed = false
+    for _, name in ipairs(env.UISpecialFrames) do listed = listed or name == "ForeverMarketSnipeAmount" end
+    H.eq(listed, true, "Esc closes it")
+    H.eq(FM.SnipeAmountAsked().key, key, "it asks for this item")
+    Type(d.box, "2")
+    Fire(d.box, "OnEnterPressed")
+    H.eq(d.shown, false, "Enter closes it")
+    local saved = FM.SnipeSaved(key)
+    H.same({ FM.IsSniped(key), saved.p, saved.n, saved.got or 0 }, { true, 7000, 2, 0 }, "added at the row's price with 2")
+    H.eq(f.scrollBox.rows[1].now:GetText(), GREY .. "0/2|r", "its row reads 0/2")
+end)
+
+H.test("sniper window: the Amount dialog: Esc, an empty box or 0 add nothing; a second item takes its place (FRV-506)", function()
+    local FM, env = Load()
+    Required(FM)
+    Open(FM, env)
+    FM.SnipeFromTable(tostring(LEATHER), 7000, nil, "add")
+    local d = env.ForeverMarketSnipeAmount
+    Type(d.box, "5")
+    Fire(d.box, "OnEscapePressed")
+    H.same({ d.shown, FM.IsSniped(tostring(LEATHER)) }, { false, false }, "Esc: closed, nothing added")
+    local printed = #env.printed
+    FM.SnipeFromTable(tostring(LEATHER), 7000, nil, "add")
+    Fire(d.box, "OnEnterPressed")
+    H.same({ d.shown, FM.IsSniped(tostring(LEATHER)) }, { false, false }, "empty: closed, nothing added")
+    H.eq(env.printed[printed + 1]:find("Nothing added to the sniper: no amount for Heavy Leather.", 1, true) ~= nil, true,
+        "the chat says so: " .. tostring(env.printed[printed + 1]))
+    FM.SnipeFromTable(tostring(LEATHER), 7000, nil, "add")
+    Type(d.box, "0")
+    Fire(d.box, "OnEnterPressed")
+    H.eq(FM.IsSniped(tostring(LEATHER)), false, "0: nothing added")
+    -- one at a time: the second item replaces the first, Enter adds only it
+    FM.SnipeFromTable(tostring(LEATHER), 7000, nil, "add")
+    FM.SnipeFromTable(tostring(HIDE), 500, nil, "add")
+    H.eq(d.title:GetText():find("Heavy Hide", 1, true) ~= nil, true, "the second item's name")
+    Type(d.box, "3")
+    Fire(d.box, "OnEnterPressed")
+    H.same({ FM.IsSniped(tostring(LEATHER)), FM.IsSniped(tostring(HIDE)), FM.SnipeSaved(tostring(HIDE)).n }, { false, true, 3 },
+        "only the second, with 3")
+end)
+
+H.test("sniper window: Update with an empty max units box adds nothing while they are required (FRV-506)", function()
+    local FM, env = Load()
+    Required(FM)
+    local f = Open(FM, env)
+    f.search:SetFocus()
+    Type(f.search, "heavy l")
+    Fire(f.search, "OnEnterPressed")
+    f.price.silver.text = "2"
+    Fire(f.price.copper, "OnEnterPressed")
+    H.eq(FM.IsSniped(tostring(LEATHER)), false, "not added")
+    H.eq(f.note:GetText():find("Max units: a number of units, 1 or more", 1, true) ~= nil, true, "the line says why: " .. f.note:GetText())
+    H.eq(f.units:HasFocus(), true, "the focus is on max units")
+    Type(f.units, "40")
+    Fire(f.add, "OnClick")
+    H.same({ FM.IsSniped(tostring(LEATHER)), FM.SnipeSaved(tostring(LEATHER)).n }, { true, 40 }, "with a number: added")
+end)
+
+H.test("sniper window: an item without max units reads \"set max units\"; opened for it, the box has the focus (FRV-506)", function()
+    local FM, env, ah = Load()
+    FM.SnipeSet(tostring(HIDE), 500) -- saved without a number (the requirement still off)
+    Required(FM)
+    FM.SnipeUnitsRuleChanged()
+    local f = Open(FM, env)
+    ah.results[HIDE] = { { unitPrice = 400, quantity = 3, numOwnerItems = 0 } }
+    env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", HIDE)
+    local row = f.scrollBox.rows[1]
+    H.eq(row.state:GetText():find("set max units", 1, true) ~= nil, true, "its state: " .. row.state:GetText())
+    H.eq(row.buy.shown, false, "no Buy")
+    FM.ShowSnipe(tostring(HIDE), "units")
+    H.eq(f.units:HasFocus(), true, "max units focused")
+    H.eq(f.search:GetText(), "Heavy Hide", "with the item loaded")
 end)

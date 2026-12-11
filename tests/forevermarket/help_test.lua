@@ -154,7 +154,7 @@ end)
 H.test("help: Sniper, Commands by level, Words with their sentences", function()
     local FM = Page()
     local sniper = FM.HelpLines("sniper")
-    H.eq(#sniper, 5, "the sniper's five lines")
+    H.eq(#sniper, 6, "the sniper's six lines (FRV-506: max units)")
     H.eq(sniper[1].text, FM.GUIDE.sniper[1], "the source's line")
     H.eq(sniper[5].term, "5.", "numbered")
 
@@ -279,7 +279,7 @@ H.test("help: while sniping runs every section starts with the note that the whe
     end
     H.eq(FM.GUIDE.helpWheel:find("Shift + mouse wheel", 1, true) ~= nil and FM.GUIDE.helpWheel:find("scroll bar", 1, true) ~= nil,
         true, "it names Shift + mouse wheel and the scroll bar")
-    H.eq(#FM.HelpLines("sniper"), 6, "the note, then the sniper's five lines")
+    H.eq(#FM.HelpLines("sniper"), 7, "the note, then the sniper's six lines")
     H.eq(#FM.HelpLines("nope"), 0, "an unknown section still has none")
     FM.HelpOpen("sniper")
     local f = env.ForeverMarketHelp

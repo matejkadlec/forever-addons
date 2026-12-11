@@ -19,6 +19,10 @@
 --     every one checked by default; a click shows or hides at once; the last tab on outside the Auction House group and
 --     the group that holds the last ones are greyed and say why; the AH tabs say they show only while the AH is open;
 --     Defaults turns every tab on again (a copy of the default, never the default's own table)
+--   * FRV-506: Sniper > Max units: "Require max units in sniper" on, "After adding an item without a plan to the
+--     sniper" with three choices, the Amount dialog selected, "Add it without max units" greyed with why while the
+--     requirement is on and pickable once it is off (on again, the dialog is the choice shown); the footnote under it;
+--     each switch and Defaults tell the sniper (FM.SnipeUnitsRuleChanged); the sniper off greys all three
 -- How the page looks (nothing overlapping, nothing past the canvas) is the in-game test's job.
 
 local H = require("harness")
@@ -27,9 +31,10 @@ local H = require("harness")
 -- menu, sliders their value (and run their callback on a change, as the client's OnValueChanged), buttons their text
 local function Stubs(env)
     local create = env.CreateFrame
-    local made = { boxes = {}, dropdowns = {}, checks = {}, buttons = {}, sliders = {}, tabs = {}, scrolls = {} }
+    local made = { boxes = {}, dropdowns = {}, checks = {}, buttons = {}, sliders = {}, tabs = {}, scrolls = {}, texts = {} }
     env.CreateFrame = function(kind, name, parent, template)
         local f = create(kind, name, parent, template)
+        if kind == nil then table.insert(made.texts, f) end -- a font string (CreateFontString makes one this way)
         f.Text = create() -- a check button's label
         if kind == "CheckButton" then
             function f:SetChecked(on) self.checked = on and true or false end
@@ -192,6 +197,7 @@ H.test("settings page: seven tabs, every setting of the page before FRV-255 on o
         tableListedCountOn = "Picks > Thresholds", tableListedValueOn = "Picks > Thresholds",
         tableListedShare8On = "Picks > Thresholds", tableListedShare24On = "Picks > Thresholds",
         snipeSound = "Sniper > Purchases", snipeConfirmClick = "Sniper > Purchases",
+        snipeRequireUnits = "Sniper > Max units", snipeNoPlan = "Sniper > Max units", -- FRV-506
         watchChat = "Watchlist > Notifications", watchText = "Watchlist > Notifications", watchSound = "Watchlist > Notifications",
         watchSoundKit = "Watchlist > Notifications", watchFlash = "Watchlist > Notifications",
         watchQuietMin = "Watchlist > Notifications",
@@ -676,4 +682,53 @@ H.test("settings page: Tabs > Tab buttons, Tab size and Font size, what does not
     H.eq(RadioOf(SizeRadios(env, size), "giant").enabled, true, "eight tabs on: Giant clickable")
     ButtonOf(made, "Defaults").scripts.OnClick()
     H.same({ FM.TableTabSize(), FM.TableTabFont() }, { "medium", "medium" }, "Defaults: Medium and Medium")
+end)
+
+-- FRV-506: Settings > Sniper > Max units
+local function TextOf(made, text)
+    for _, f in ipairs(made.texts) do
+        if f.GetText and f:GetText() == text then return f end
+    end
+    return nil
+end
+
+H.test("settings page: Sniper > Max units: Require max units on, the Amount dialog, the third choice greyed (FRV-506)", function()
+    local FM, made, _, env = Load(nil)
+    local changed = 0
+    FM.SnipeUnitsRuleChanged = function() changed = changed + 1 end
+    local require = CheckOf(made, "snipeRequireUnits")
+    H.same({ require ~= nil, require.checked, require.Text:GetText() }, { true, true, "Require max units in sniper" }, "on by default")
+    local dd = DropdownOf(made, "snipeNoPlan")
+    H.eq(dd ~= nil, true, "the dropdown")
+    local radios = SizeRadios(env, dd)
+    local texts = {}
+    for i, radio in ipairs(radios) do texts[i] = radio.text end
+    H.same(texts, { 'Show "Amount" dialog', 'Add it and focus "max units"', 'Add it without "max units"*' }, "three choices")
+    H.eq(RadioOf(radios, "dialog").IsSelected("dialog"), true, "the dialog selected")
+    local none = RadioOf(radios, "none")
+    H.same({ none.enabled, none.tip }, { false, "Turn off Require max units in sniper first." }, "the third greyed, with why")
+    H.same({ RadioOf(radios, "focus").enabled, RadioOf(radios, "dialog").enabled }, { true, true }, "the others clickable")
+    local note = TextOf(made, "*Highly not recommended. A single item can waste your entire budget unintentionally. Only select if you know what you are doing.")
+    H.eq(note ~= nil, true, "the footnote under it")
+    -- off: the third choice can be picked
+    Click(require, false)
+    H.same({ FM.GetSettings().snipeRequireUnits, changed }, { false, 1 }, "saved, the sniper follows")
+    radios = SizeRadios(env, dd)
+    RadioOf(radios, "none").SetSelected("none")
+    H.same({ RadioOf(radios, "none").enabled, FM.GetSettings().snipeNoPlan }, { true, "none" }, "picked")
+    -- on again: it reads as the dialog
+    Click(require, true)
+    H.eq(changed, 2, "the sniper follows again")
+    H.eq(RadioOf(SizeRadios(env, dd), "dialog").IsSelected("dialog"), true, "the dialog shown as the choice")
+    -- Defaults
+    FM.GetSettings().snipeRequireUnits, FM.GetSettings().snipeNoPlan = false, "focus"
+    ButtonOf(made, "Defaults").scripts.OnClick()
+    H.same({ FM.GetSettings().snipeRequireUnits, FM.GetSettings().snipeNoPlan, changed }, { true, "dialog", 3 },
+        "Defaults: required, the dialog, the sniper follows")
+    -- the sniper off greys them
+    function note:SetAlpha(a) self.alpha = a end
+    local sniper = CheckOf(made, "sniper")
+    sniper.checked = false
+    sniper.scripts.OnClick(sniper)
+    H.same({ require.enabled, dd.enabled, note.alpha }, { false, false, 0.45 }, "greyed with the sniper, the footnote too")
 end)

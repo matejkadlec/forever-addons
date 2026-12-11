@@ -8,6 +8,8 @@
 --     since FRV-383, always that label since FRV-405) with the tooltip "Sold per auction", the hint says it cannot add
 --     the plan to the sniper, the clicks print one line and send nothing
 --   * a pick with both kinds sends its stackable ones only, and its label counts only those
+--   * FRV-506, with the real sniper: a row that sends no units (a pick without AH purchases) opens the Amount dialog and
+--     adds nothing; a pick's purchases and a flip go with their units, no dialog
 local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua",
@@ -157,4 +159,40 @@ H.test("snipe offer: the hint says it cannot snipe; Shift+click and Shift+right-
     H.eq(HasLine(lines, "Shift+click: add plan to sniper, 1 "), true, "the commodity's hint")
     FM.TableRowClick({ row = Flip("106") }, "LeftButton")
     H.eq(#sent, 1, "the commodity is sent")
+end)
+
+-- FRV-506: the marketplace with the real sniper (scan/Sniper.lua), max units required by default
+local function LoadWithSniper()
+    local files = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "scan/SearchQueue.lua",
+        "scan/Sniper.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua" }
+    for _, file in ipairs(H.MARKET_TABLE) do files[#files + 1] = file end
+    local FM, env = H.LoadAddon("addons/ForeverMarket", files)
+    FM.InitializeSavedData()
+    FM.trade = { picks = {} }
+    FM.SnipeKind = function() return "commodity" end
+    FM.PickBuysLeft = function(pick) return pick.left or pick.buys end
+    env.GameTooltip = setmetatable({}, { __index = function() return function() end end })
+    env.C_Item = { GetItemMaxStackSizeByID = function() return 20 end }
+    local asked = {}
+    FM.SnipeAskAmount = function(key, price, mode) asked[#asked + 1] = { key = key, price = price, mode = mode } end
+    FM.ShowSnipe = function() end
+    FM.ahOpen = true
+    return FM, env, asked
+end
+
+H.test("snipe offer: Shift+click on a row that sends no units asks for max units; a pick's units go as before (FRV-506)", function()
+    local FM, env, asked = LoadWithSniper()
+    env.IsShiftKeyDown = function() return true end
+    -- a pick without AH purchases (Stock): its item, no units
+    local stock = { key = "100", kind = "stock", mainKey = "900", mainTop = 1000 }
+    FM.TableRowClick({ row = stock }, "LeftButton")
+    H.same(asked, { { key = "900", price = 1000, mode = "add" } }, "the Amount dialog asks at its price")
+    H.eq(FM.IsSniped("900"), false, "nothing added")
+    -- a pick with its AH purchases: their units, no dialog
+    local craft = { key = "101", kind = "craft", buys = { { key = "901", top = 300, ah = 11 }, { key = "902", top = 500, ah = 4 } } }
+    FM.TableRowClick({ row = craft }, "LeftButton")
+    H.same({ #asked, FM.SnipeSaved("901").n, FM.SnipeSaved("902").n }, { 1, 11, 4 }, "each with its units")
+    -- a commodity flip: its units
+    FM.TableRowClick({ row = Flip("903") }, "LeftButton")
+    H.same({ #asked, FM.SnipeSaved("903").n }, { 1, 1 }, "the flip's 1")
 end)

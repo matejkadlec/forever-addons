@@ -523,7 +523,7 @@ local function Create()
     w.snipe:SetHeight(22)
     w.snipe:SetPoint("BOTTOMRIGHT", w, "BOTTOMRIGHT", -PAD, 12)
     w.snipe:Hide()
-    Tip(w.snipe, "Snipe at this price", "Puts the item into the sniper with the price of Drops to as its buyout, or sets that buyout when the sniper has it already (a paused one snipes again); its max. units and what it bought stay. Set the units in the sniper window.", "hover")
+    Tip(w.snipe, "Snipe at this price", "Puts the item into the sniper with the price of Drops to as its buyout, or sets that buyout when the sniper has it already (a paused one snipes again); its max. units and what it bought stay. An item without max. units asks for them first (Settings > Sniper > Max units).", "hover")
     Tip(w.save, "Save", "Saves the watch and checks it at once against the newest prices; after that, after every " .. FM.IfFeed("deep scan, feed import and search", "deep scan and search") .. " of the item. One chat line per check, at most one per watch in the quiet time (settings).", "hover")
     Tip(w.pause, "Pause", "A paused watch stays in the list and keeps its price current, but is never met and says nothing until you resume it.", "hover")
 

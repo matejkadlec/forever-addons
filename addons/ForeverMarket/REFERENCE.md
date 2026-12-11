@@ -2847,7 +2847,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     *Plan size* "Dynamic picks count" (`tablePicksDynamic`), "Share of an item's C/24h per pick" (`tableCircPct`, 1 to
     100) and "First batch without your sales [2] % of C/24h" (`tableFirstPct`, 1 to 10)
   * **Sniper**: *Purchases* "Sounds for an offer and a purchase" (`snipeSound`), "Confirm every purchase with a second
-    wheel step" (`snipeConfirmClick`)
+    wheel step" (`snipeConfirmClick`); *Max units* (1.141, FRV-506) "Require max units in sniper"
+    (`snipeRequireUnits`), "After adding an item without a plan to the sniper" (`snipeNoPlan`) and its footnote
   * **Watchlist** (a tab of its own: FRV-145, FRV-147 and FRV-151 came after FRV-255 was written): *Notifications*
     "Chat line when a watch is met" (`watchChat`, on), "Text on the screen" (`watchText`, on), "Sound" (`watchSound`,
     on) with the list of every sound of the game A-Z (`watchSoundKit`, default `ALARM_CLOCK_WARNING_2`, the game
@@ -4138,8 +4139,10 @@ Watchlist is a list of the Items tab, in Marketplace above).
 * **The sniper** (1.82, FRV-149): a watch and a snipe hand each other the price
   * **Snipe at 2s 50c** (the row menu of an item whose watch has a Drops to, the dialog's button): the item into the
     sniper at that buyout, or its buyout set when the sniper has it already, its max. units and what it bought kept
-    (`FM.SnipeFromTable` without units, FRV-128); a snipe paused in the sniper window snipes again; set the units in
-    the sniper window. Not for an item the AH sells per auction (gear, a recipe): no entry, no button
+    (`FM.SnipeFromTable` without units, FRV-128); a snipe paused in the sniper window snipes again once the item is
+    added. An item without max units is an item without a plan (1.141, FRV-506): with the defaults the Amount dialog
+    asks for them first (Esc adds nothing and keeps a pause), or the sniper window opens with its max units focused,
+    as Settings > Sniper > Max units says. Not for an item the AH sells per auction (gear, a recipe): no entry, no button
   * **Watch price instead** (a sniper row's right-click menu): the snipe is paused (its buyout, max. units and what it
     bought stay, nothing is bought) and the item gets a Drops to at its buyout; a watch it has already keeps its
     other conditions and its own Drops to (a paused watch is resumed). Resuming the row makes it a snipe again; the
@@ -4185,11 +4188,13 @@ per purchase.
     buys
   * The add row (FRV-41): the item box (Blizzard's `SearchBoxTemplate` with "Add an item" and its own clear button),
     the buyout per unit (Blizzard's `MoneyInputFrameTemplate`: gold, silver and copper boxes, two digits for silver
-    and copper), "max units" (buy at most, empty = no limit; right-aligned since 1.43) and Add (**Update** for an
+    and copper), "max units" (buy at most; right-aligned since 1.43; required by default since 1.141, FRV-506: Update and Refresh
+    with an empty box add nothing, say why in red and put the focus on it; empty = no limit only with "Require max
+    units in sniper" off) and Add (**Update** for an
     item already sniped, "Save" until 1.42; Update keeps what was bought, with a new number or buyout too: 190 of
     200, 300 typed = 190/300). **Refresh** (1.46, FRV-153) shows left of Update while an item of the list is loaded:
     it saves the row like Update and starts the item's Bought now again at 0 with the limit kept (Turtle Scale
-    180/12 -> 0/12, 20 typed -> 0/20, an empty box -> no limit and 0), so a done item is active again at once;
+    180/12 -> 0/12, 20 typed -> 0/20, an empty box -> no limit and 0 with the requirement off), so a done item is active again at once;
     Bought today stays. Its tooltip: "Save this item and start its Bought now count again at 0. Max units stay."
     The window is at least as wide as the add row with both buttons (`ADD_ROW_W`). From 1.43 to 1.45 an x right of
     "max units" cleared the limit and made the next Update start the count at 0 (two steps, and the limit had to be
@@ -4254,7 +4259,7 @@ per purchase.
     confirmation step like a row's Buy -> Confirm: the first click turns it into "Confirm" for 3 seconds, the second
     click clears and the line under the add row says "Stopped sniping 8 items."; after 3 seconds, or when the window
     closes, it is "Clear all" again. Disabled while the list is empty. An add row that was editing a listed item empties
-  * The `?`: five lines of help
+  * The `?`: six lines of help (the sixth since 1.141, FRV-506: max units)
 * Where it opens: a dragged position (`snipePos`, also one saved by an older version: the window is clamped to the
   screen), else at the AH's right edge while the AH is open, else the screen's center. It follows the AH: when the AH
   closes the window hides (a frame later, so an Esc that closes the AH and the window together counts as closed by
@@ -4263,7 +4268,25 @@ per purchase.
   for editing the list
 * Settings (FRV-45; the Sniper tab since 1.85, FRV-255): "Sounds for an offer and a purchase" (`snipeSound`, on) and
   "Confirm every purchase with a second wheel step" (`snipeConfirmClick`, off; the game may switch it on itself, see
-  below, and the chat line then names this option)
+  below, and the chat line then names this option); the group "Max units" (1.141, FRV-506, below)
+* Max units (1.141, FRV-506; until then an item without a number bought what the budget allowed: one Shift+click on
+  Fel Hide bought 10 for 70g each): "Require max units in sniper" (`snipeRequireUnits`, on) and "After adding an item
+  without a plan to the sniper" (`snipeNoPlan`): Show "Amount" dialog (`dialog`, the default), Add it and focus "max
+  units" (`focus`), Add it without "max units"* (`none`, greyed with "Turn off Require max units in sniper first."
+  while required, where it reads as the dialog), with the footnote "*Highly not recommended. ..." under it
+  * While required no path adds an item without a number: `FM.SnipeSet` and the add row refuse one, `FM.SnipeFromPlan`
+    names a purchase without units ("no max units, not added: ..."), and an item without a plan (a marketplace row
+    that sends no units, a pick without AH purchases, a watch's Snipe at; no units and no number of its own) goes by
+    the choice: the Amount dialog (nothing added until its Enter), or added with the window opened and its max units
+    box focused (`FM.ShowSnipe(key, "units")`), or, with the requirement off, added as it is
+  * The Amount dialog (`ForeverMarketSnipeAmount`): the item's name as its title, "Amount" and a box of up to 5 digits
+    with the focus, no buttons; Enter adds the item with that number at the price its path gave (a new item reads
+    0/2 for 2), an empty box or 0 adds nothing and says so in the chat, Esc closes it; one at a time
+  * An item without a number while required (saved before 1.141, or added by Add it and focus): it stays in the list,
+    neither paused nor removed, but is not searched, gets no hit and is never bought; its row reads "set max units"
+    (orange, greyed) with a tooltip line, its Buy page's banner says so, and one chat line names such items at the
+    first start of sniping in a session. Switching the requirement (or Defaults) takes effect at once
+    (`FM.SnipeUnitsRuleChanged`)
 * Runs only while the window is open at the AH: the sniped items are searched round robin with
   `C_AuctionHouse.SendSearchQuery` through the search queue the Sell tab shares (1.72, FRV-50, `scan/SearchQueue.lua`:
   one search at a time, the sniper's first; a Sell tab search takes the sniper's slot when it has nothing to search or

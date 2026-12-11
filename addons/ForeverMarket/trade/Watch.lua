@@ -618,8 +618,10 @@ end
 
 -- "Snipe at 2s 50c" (the row menu, the dialog): the item into the sniper at that buyout, or its buyout updated when it
 -- is there already, its max. units and what it bought kept (FM.SnipeFromTable without units, FRV-128). A snipe paused
--- in the sniper window snipes again: you asked to buy at that price. price nil: the watch's Drops to. Returns true
--- when it snipes
+-- in the sniper window snipes again once it is set: you asked to buy at that price. An item without max units is an
+-- item without a plan (FRV-506): the Amount dialog asks for its number first (Esc adds nothing and keeps a pause), or
+-- the sniper window opens for it, as Settings > Sniper says. price nil: the watch's Drops to. Returns true when it
+-- snipes (false while the dialog asks)
 function FM.WatchSnipe(key, price)
     price = tonumber(price) or FM.WatchSnipePrice(key)
     if not (price and price > 0 and FM.SnipeFromTable) then return false end
@@ -627,8 +629,7 @@ function FM.WatchSnipe(key, price)
         FM.PrintPartOff("sniper")
         return false
     end
-    if FM.IsSniped(key) and FM.SnipePaused(key) then FM.SnipeSetPaused(key, false) end
-    return FM.SnipeFromTable(key, math_floor(price + 0.5)) and true or false
+    return FM.SnipeFromTable(key, math_floor(price + 0.5), nil, nil, nil, true) and true or false
 end
 
 -- "Watch price instead" on a sniper row: the snipe is paused (its buyout, max. units and what it bought stay), the

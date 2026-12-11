@@ -57,7 +57,7 @@ local addonName, FM = ...
 --          reset zeroes them (FRV-94; until 1.34 Reset dropped them with the budget)
 --   all items together may spend snipeUniversalPct % of base, or the manual amount (snipeManual, FRV-94), then
 --   sniping stops; it also never takes your gold under base minus that (the floor), whatever the bookkeeping says
--- Buy at most N units of an item (FRV-43, optional): saved[key].n = N. saved[key].got = units bought since the count
+-- Buy at most N units of an item (FRV-43; optional until FRV-506): saved[key].n = N. saved[key].got = units bought since the count
 -- was last reset, with or without a number (paid = what they cost; the window's "Bought now", FRV-128). A hit never
 -- takes more than N - got; an item at N is done: not searched, never bought. Since 1.43 (FRV-128) a new number or
 -- price keeps the count (190 of 200 bought, 300 set: 190 of 300); it starts again only on a reset (the window's
@@ -65,6 +65,15 @@ local addonName, FM = ...
 -- when the item is added to the list (again). The market table's Shift+click adds a pick's units to the limit and
 -- keeps the count, its Shift+right-click sets the limit and starts the count again (until 1.42 a new number, typed
 -- or from the table, started it again). The daily reset doesn't touch it.
+-- Require max units (FRV-506, Settings > Sniper, snipeRequireUnits, on by default; until then an item without a number
+-- bought what the budget allowed: 10 Fel Hide for 70g each from one Shift+click): while it is on an item without a
+-- number waits for one, like a paused item (not searched, no hit, never bought; its row says "set max units"), but it
+-- is neither removed nor paused, and one chat line names such items at the first start of sniping in a session. No path
+-- adds an item without one then: the window's Update with an empty max units refuses, and an item without a plan (the
+-- table's Shift+click and Snipe entry of a row that sends no units, a watch's "Snipe at", a pick without AH purchases)
+-- goes by "After adding an item without a plan to the sniper" (snipeNoPlan): the Amount dialog (ui/SniperPanel.lua,
+-- FM.SnipeAskAmount; Enter adds it with that number), added and the window opened with its max units focused, or, only
+-- with the requirement off, added without a number as before. A pick's purchases always carry their units.
 -- A purchase's total and units are counted the moment it is confirmed and only given back when the server
 -- reports that it failed; when no answer comes at all, they stay counted (better too careful than too much spent).
 -- Paused (FRV-101, saved[key].paused, the window's pause button): the item stays in the list with its price, its
@@ -385,12 +394,26 @@ local function Paused(key)
 end
 FM.SnipePaused = Paused
 
+-- "Require max units in sniper" (FRV-506, Settings > Sniper, on by default; core/Core.lua)
+local function UnitsRequired()
+    return FM.SnipeUnitsRequired()
+end
+
+-- An item that waits for its max units (FRV-506): the requirement is on and it has no number. It is held like a paused
+-- item (not searched, no hit, never bought), but it is neither removed nor paused
+local function NeedsUnits(key)
+    return UnitsRequired() and (Left(key)) == nil
+end
+FM.SnipeNeedsUnits = NeedsUnits
+
 -- How the sniper holds an item for its price watch (FRV-149, trade/Watch.lua silences Drops to): "done" and the units
 -- it bought once its "buy at most" is reached (in the list, not paused), "sniped" while it snipes it (in the list, not
 -- paused, not done, the sniper switched on), "paused" while it is paused in the window, nil when it is not in the list
+-- or waits for its max units (FRV-506: it buys nothing, so its watch's Drops to speaks)
 function FM.SnipeHold(key)
     if not FM.IsSniped(key) then return nil end
     if Paused(key) then return "paused" end
+    if NeedsUnits(key) then return nil end
     local left = Left(key)
     if left ~= nil and left <= 0 then
         local saved = FM.SnipeSaved(key)
@@ -866,9 +889,15 @@ local function Set(key, price, units, reset)
 end
 
 -- The same from the window or /fm: a number set by hand is yours, the picks the item was sniped for are forgotten
--- (FRV-143); a new price with the same number keeps them
+-- (FRV-143); a new price with the same number keeps them. While max units are required (FRV-506) an item is never left
+-- without a number: false and "units" for an empty number (units false or 0, or nil for an item without one)
 function FM.SnipeSet(key, price, units, reset)
     local saved = FM.SnipeSaved(key)
+    if UnitsRequired() then
+        local n = tonumber(units)
+        if units == nil then n = saved and tonumber(saved.n) end
+        if not (n and n == n and n >= 1) then return false, "units" end
+    end
     if saved and units ~= nil then
         local n = tonumber(units)
         n = (n and n == n and n >= 1) and math_min(MAX_UNITS, math_floor(n)) or nil
@@ -956,6 +985,27 @@ function FM.SnipeSetPaused(key, on)
     return true
 end
 
+-- "Require max units in sniper" switched (FRV-506, the settings page and its Defaults): an item that now waits for its
+-- number loses its hit and a purchase of it that is not confirmed yet; one that no longer waits looks at the results the
+-- client holds. Switched on, "Add it without max units" is no longer a choice: the Amount dialog takes its place
+function FM.SnipeUnitsRuleChanged()
+    local settings = FM.GetSettings()
+    if UnitsRequired() and settings.snipeNoPlan == "none" then settings.snipeNoPlan = "dialog" end
+    for _, key in ipairs(FM.SnipeList()) do
+        if (Left(key)) == nil then
+            if NeedsUnits(key) then
+                S.hits[key] = nil
+                if S.seen[key] then S.seen[key].short = nil end
+                if S.buy and S.buy.key == key and S.buy.stage ~= "confirm" then CancelBuy() end
+            else
+                EvaluateHeld(key)
+            end
+            WatchFollows(key)
+        end
+    end
+    Refresh()
+end
+
 -- One snipe from the market table (FRV-128, the maintainer's rule after review round 2): true and the units added to
 -- the item's limit, or false and why ("price", "auction"). mode "add" (Shift+click, the row menu's Snipe) adds the
 -- units to the limit the item has and keeps what was bought (two picks needing one material sum up); an item in the
@@ -966,8 +1016,9 @@ end
 -- trace = { pick = the pick's item key, at = its plan's time } (FRV-143): the pick is remembered with its units and
 -- the logged-in character (FRV-169); the same pick of the same plan again adds nothing (true, nil, 0, "again"), the
 -- same pick of a newer plan replaces its units with the new ones ("updated"); the same pick of another character is
--- left alone and this one adds as a pick of its own
-local function AddFromTable(key, price, units, mode, restarted, trace)
+-- left alone and this one adds as a pick of its own. While max units are required (FRV-506) an item that would be
+-- left without a number is refused (false, "units"), unless bare: added for its number to be typed in the window
+local function AddFromTable(key, price, units, mode, restarted, trace, bare)
     price = tonumber(price)
     if type(key) ~= "string" or not price or price < 1 then return false, "price" end
     if Kind(key) == "item" then return false, "auction" end
@@ -1001,6 +1052,8 @@ local function AddFromTable(key, price, units, mode, restarted, trace)
             limit, added = base + math_floor(units), math_floor(units)
         end
     end
+    -- no units and no number of its own: it would buy what the budget allows (FRV-506)
+    if not limit and not n and not bare and UnitsRequired() then return false, "units" end
     if not Set(key, price, limit, reset) then return false, "price" end
     if reset and restarted then restarted[key] = true end
     saved = FM.SnipeSaved(key)
@@ -1029,7 +1082,8 @@ end
 -- "144 Heavy Leather up to 2s 75c", "Heavy Leather up to 2s 75c (37 / 144 bought)" for the chat, the real count also
 -- when it is above the number ("(150 / 60 bought, done)"); added: "40 added" to the limit (FRV-128), restarted:
 -- "count started again", how: "already sniped for this plan" ("again") or "updated to the new plan" (FRV-143);
--- "(paused)" after it while the item is paused in the window (FRV-101)
+-- "(paused)" after it while the item is paused in the window (FRV-101), and a note while it waits for its max units
+-- (FRV-506)
 local HOW_TEXT = { again = "already sniped for this plan", updated = "updated to the new plan",
     price = "this plan's price, no units added" }
 local function Describe(key, added, restarted, how)
@@ -1048,6 +1102,7 @@ local function Describe(key, added, restarted, how)
     if how and HOW_TEXT[how] then notes[#notes + 1] = HOW_TEXT[how] end
     if notes[1] then text = text .. " (" .. table_concat(notes, ", ") .. ")" end
     if Paused(key) then text = text .. " (paused)" end
+    if NeedsUnits(key) then text = text .. " (no max units yet: it buys nothing until you set them in the sniper window)" end
     return text
 end
 
@@ -1057,33 +1112,64 @@ local function OpenAt(key)
     EvaluateHeld(key) -- the window may have started sniping only now, after SnipeSet
 end
 
+-- An item sent without a plan (FRV-506): no units, no number of its own, and a key and a price the sniper takes (else
+-- AddFromTable says why it cannot)
+local function WithoutPlan(key, price, units)
+    local u = tonumber(units)
+    if u and u == u and u >= 1 then return false end
+    price = tonumber(price)
+    if type(key) ~= "string" or not FM.ItemIDFromKey(key) or not price or price < 1 or Kind(key) == "item" then return false end
+    return (Left(key)) == nil
+end
+
 -- The market table (Shift-click, the row menu): snipe this item at the table's price. units = the plan's number
 -- ("buy at most"), nil keeps the item's number as it is; mode "add" (default: adds the units to the item's limit,
 -- what was bought stays counted) or "restart" (the limit is the units, the count starts at 0), FRV-128; trace as
--- AddFromTable's (FRV-143: a pick)
-function FM.SnipeFromTable(key, price, units, mode, trace)
+-- AddFromTable's (FRV-143: a pick); resume: a snipe of the item paused in the window snipes again once it is added (a
+-- watch's "Snipe at", FRV-149). An item without a plan (FRV-506: no units, no number) goes by FM.SnipeNoPlanMode: the
+-- Amount dialog asks for its number (nothing is added now: false, "ask"; its Enter comes back here with the number),
+-- or it is added and the sniper window opens with its max units focused, or (requirement off) it is added as it is
+function FM.SnipeFromTable(key, price, units, mode, trace, resume)
     -- the sniper off (FRV-253): the table's Shift+click and its row menu say so, nothing is added
     if FM.SniperEnabled and not FM.SniperEnabled() then
         FM.PrintPartOff("sniper")
         return false
     end
+    local bare = false
+    if WithoutPlan(key, price, units) then
+        local noPlan = FM.SnipeNoPlanMode()
+        if noPlan == "dialog" and FM.SnipeAskAmount then
+            FM.SnipeAskAmount(key, math_floor(tonumber(price)), mode, resume)
+            return false, "ask"
+        end
+        bare = noPlan == "focus"
+    end
     local restarted = {}
-    local ok, why, added, how = AddFromTable(key, price, units, mode, restarted, trace)
+    local ok, why, added, how = AddFromTable(key, price, units, mode, restarted, trace, bare)
     if not ok then
         if why == "auction" then
             FM.PrintError("Failed to snipe " .. Name(key) .. ": only stackable items (commodities) can be sniped.")
+        elseif why == "units" then
+            FM.PrintError("Failed to snipe " .. Name(key) .. ": it has no max units (Settings > Sniper: Require max units in sniper).")
         else
             FM.PrintError("Failed to snipe: the table has no buy price for it.")
         end
         return false
     end
+    if resume and Paused(key) then FM.SnipeSetPaused(key, false) end
     if how == "again" then
         FM.Print("Already sniping " .. Describe(key) .. (trace.name and (" for " .. trace.name) or "")
             .. " with this plan: nothing added (Shift+right-click starts the count again)")
     else
         FM.Print("Sniping " .. Describe(key, added, restarted[key], how) .. (trace and trace.name and (" for " .. trace.name) or ""))
     end
-    OpenAt(key)
+    if bare and FM.ShowSnipe then
+        -- its number is typed in the window (FRV-506), also away from the AH
+        FM.ShowSnipe(key, "units")
+        EvaluateHeld(key)
+    else
+        OpenAt(key)
+    end
     WatchFollows(key)
     return true
 end
@@ -1120,7 +1206,7 @@ function FM.SnipeFromPlan(name, buys, mainKey, mode, trace)
         local b = type(buys) == "table" and buys[1]
         return b and FM.SnipeFromTable(b.key, b.price, b.units, mode, trace) or false
     end
-    local order, addedOf, before, skipped, first, restarted, hows = {}, {}, {}, {}, nil, {}, {}
+    local order, addedOf, before, skipped, first, restarted, hows, bare = {}, {}, {}, {}, nil, {}, {}, {}
     for _, b in ipairs(buys) do
         if before[b.key] == nil then before[b.key] = FM.IsSniped(b.key) end
         local ok, why, more, how = AddFromTable(b.key, b.price, b.units, mode, restarted, trace)
@@ -1131,6 +1217,8 @@ function FM.SnipeFromPlan(name, buys, mainKey, mode, trace)
             first = first or b.key
         elseif why == "auction" then
             skipped[#skipped + 1] = Name(b.key)
+        elseif why == "units" then
+            bare[#bare + 1] = Name(b.key) -- a purchase without units while max units are required (FRV-506)
         end
     end
     -- "40 added" only for an item that was in the list before this click and kept its count
@@ -1139,6 +1227,10 @@ function FM.SnipeFromPlan(name, buys, mainKey, mode, trace)
         added[i] = Describe(key, before[key] and not restarted[key] and addedOf[key] or nil, restarted[key], hows[key])
     end
     local sold = #skipped > 0 and ("sold per auction, can't be sniped: " .. table_concat(skipped, ", ")) or nil
+    if bare[1] then
+        local none = "no max units, not added: " .. table_concat(bare, ", ")
+        sold = sold and (sold .. "; " .. none) or none
+    end
     if not first then
         FM.PrintError("Failed to snipe for " .. tostring(name) .. ": " .. (sold or "the plan buys nothing at the AH") .. ".")
         return false
@@ -1305,7 +1397,7 @@ end
 local DeepScanBusy = FM.SearchDeepScanBusy
 
 local function Searchable(key, b)
-    if Kind(key) == "item" or not Limit(key) or Paused(key) then return false end
+    if Kind(key) == "item" or not Limit(key) or Paused(key) or NeedsUnits(key) then return false end
     local left = Left(key)
     if left and left <= 0 then return false end -- done: its number is bought
     return Room(b) > 0
@@ -1334,7 +1426,8 @@ local function SendSearch(key)
     if itemID then S.waiting = { itemID = itemID, key = key, sent = sent } end
 end
 
--- Items sniping searches now (not sold per auction, with a price, not paused, not done, budget left)
+-- Items sniping searches now (not sold per auction, with a price, not paused, not waiting for its max units, not done,
+-- budget left)
 local function CountSearchable(b)
     local n = 0
     for _, key in ipairs(FM.SnipeList()) do
@@ -1617,7 +1710,7 @@ Evaluate = function(itemID)
     local b = Budget(true)
     local room = b and Room(b) or 0
     local left = Left(key)
-    local paused = Paused(key)
+    local paused = Paused(key) or NeedsUnits(key) -- waiting for its max units (FRV-506): held like a paused item
     -- after a refusal of the server's one offer at a time, the cheapest, until a purchase succeeds (FRV-482): only a
     -- refused purchase of one offer tells which units the server lacks
     local qty, total, top, taken = TakeUnits(S.refused[key] and { atPrice[1] } or atPrice, room, left)
@@ -1682,20 +1775,21 @@ end)
 
 ---------------------------------------------------------------- buying
 
--- The newest hit that is still fresh
+-- The newest hit that is still fresh (not of an item that waits for its max units, FRV-506)
 local function NewestHit()
     local now = GetTime()
     local best
     for _, hit in pairs(S.hits) do
-        if now - hit.t <= HIT_MAX_AGE and (not best or hit.t > best.t) then best = hit end
+        if now - hit.t <= HIT_MAX_AGE and not NeedsUnits(hit.key) and (not best or hit.t > best.t) then best = hit end
     end
     return best
 end
 
--- The hit of one item while it is still fresh (a row's Buy button)
+-- The hit of one item while it is still fresh (a row's Buy button); none while the item waits for its max units (FRV-506:
+-- the requirement switched on after its hit was found)
 local function FreshHit(key)
     local hit = S.hits[key]
-    if hit and GetTime() - hit.t <= HIT_MAX_AGE then return hit end
+    if hit and GetTime() - hit.t <= HIT_MAX_AGE and not NeedsUnits(key) then return hit end
     return nil
 end
 
@@ -1718,6 +1812,7 @@ local function QuoteOK(buy, total, unit)
     if Cheaper(buy, total) and not buy.cheaperOK then return false, WHY.cheaper end
     if BlizzardBuying() then return false, WHY.blizzard end
     if Paused(buy.key) then return false, "you paused it" end
+    if NeedsUnits(buy.key) then return false, "it has no max units" end
     local limit = Limit(buy.key)
     if not limit or unit > limit or total > limit * buy.qty then return false, "above your price" end
     local left = Left(buy.key)
@@ -2328,6 +2423,23 @@ function FM.SnipeIsActive()
     return S.active
 end
 
+-- The items of the list that wait for their max units (FRV-506), named in one chat line at the first start of sniping in a
+-- session while the requirement is on (an item saved without a number used to buy what the budget allowed)
+local unitsNamed = false
+local function NameWaitingForUnits()
+    if unitsNamed or not UnitsRequired() then return end
+    unitsNamed = true
+    local names = {}
+    for _, key in ipairs(FM.SnipeList()) do
+        if Kind(key) ~= "item" and NeedsUnits(key) then names[#names + 1] = Name(key) end
+    end
+    if not names[1] then return end
+    local one = #names == 1
+    FM.Print(string_format("%d sniped item%s without max units %s nothing until you set %s (click its row in the sniper "
+        .. "window): %s. Settings > Sniper: Require max units in sniper.", #names, one and "" or "s", one and "buys" or "buy",
+        one and "it" or "them", table_concat(names, ", ")))
+end
+
 -- Sniping runs while the snipe window is open at the Auction House
 function FM.SnipeStart()
     -- the sniper off (FRV-253): no searches, nothing on the mouse wheel
@@ -2356,6 +2468,7 @@ function FM.SnipeStart()
     if ticker then ticker:Cancel() end
     ticker = C_Timer.NewTicker(TICK, SafeTick)
     Refresh()
+    NameWaitingForUnits()
 end
 
 function FM.SnipeStop()
@@ -2453,12 +2566,15 @@ function FM.SnipeStatus()
             end
         end
         if not any then
-            -- an item that could still be bought waits for the budget; else every item is done, paused or no commodity
-            local waits, paused = false, false
+            -- an item that could still be bought waits for the budget; else every item is done, paused, waits for its
+            -- max units (FRV-506) or is no commodity
+            local waits, paused, bare = false, false, false
             for _, key in ipairs(list) do
                 local left = Left(key)
                 if Paused(key) then
                     paused = true
+                elseif NeedsUnits(key) and Kind(key) ~= "item" then
+                    bare = true
                 elseif Kind(key) ~= "item" and Limit(key) and not (left and left <= 0) then
                     waits = true
                     break
@@ -2467,7 +2583,10 @@ function FM.SnipeStatus()
             -- the watched items are checked all the same (FRV-151)
             local also = watching > 0 and ("  ·  checking " .. WatchedText(watching)) or ""
             if not waits and watching > 0 then
-                return "Checking " .. WatchedText(watching) .. "  ·  no sniped item to search (paused, done or not a commodity)", "sniping"
+                return "Checking " .. WatchedText(watching) .. "  ·  no sniped item to search (paused, done, "
+                    .. (bare and "without max units " or "") .. "or not a commodity)", "sniping"
+            elseif not waits and bare then
+                return "Every item is paused, done, without max units or cannot be sniped. Click a row to set its max units, or add another.", "idle"
             elseif not waits and paused then
                 return "Every item is paused, done (its number bought) or cannot be sniped. Resume one or add another.", "idle"
             elseif not waits then
@@ -2491,6 +2610,9 @@ function FM.SnipeStatus()
     if pageItem and Paused(tostring(pageItem)) then
         -- the Buy page keeps sniping to its item, which is paused: nothing is searched
         return "Paused: " .. Name(tostring(pageItem)) .. " is paused. Resume it, or go back to the item list for the others.", "paused"
+    elseif pageItem and NeedsUnits(tostring(pageItem)) then
+        -- the same for an item that waits for its max units (FRV-506, review round 1 of PR 203): nothing is searched
+        return "No max units: " .. Name(tostring(pageItem)) .. " buys nothing until you set them in its row, or go back to the item list for the others.", "paused"
     elseif pageItem then
         -- the Buy page of a sniped item: only that one is searched
         return "Sniping " .. Name(tostring(pageItem)) .. " on its Buy page" .. (#list > 1 and
@@ -2512,7 +2634,8 @@ end
 -- State of one sniped item for the window's list: hit, seen, kind, budget info, what the sniper bought of it today
 -- (units, spent; FRV-40), whether its quote waits for a confirm (confirm), its "buy at most" (n, left, done; nil
 -- without a number), what it bought since its count was last reset (got, paid; with or without a number, FRV-128),
--- whether it is paused (paused, FRV-101; only you pause an item, FRV-482)
+-- whether it is paused (paused, FRV-101; only you pause an item, FRV-482), whether it waits for its max units
+-- (needsUnits, FRV-506)
 function FM.SnipeItemState(key)
     local hit = FreshHit(key)
     local seen = S.seen[key]
@@ -2535,6 +2658,7 @@ function FM.SnipeItemState(key)
         paid = saved and tonumber(saved.paid) or 0,
         left = left,
         done = left ~= nil and left <= 0,
-        paused = Paused(key)
+        paused = Paused(key),
+        needsUnits = NeedsUnits(key) -- waits for its max units (FRV-506)
     }
 end

@@ -175,7 +175,7 @@ H.test("guide: the source loads alone, with nothing of the client", function()
     for _, part in ipairs({ "tabs", "lists", "groups", "keys", "clicks", "commands", "sniper", "steps", "words" }) do
         H.eq(type(FM.GUIDE[part]), "table", part)
     end
-    H.eq(#FM.GUIDE.sniper, 5, "the sniper's five lines")
+    H.eq(#FM.GUIDE.sniper, 6, "the sniper's six lines (FRV-506: max units)")
     H.eq(FM.GuideClick("row.sticky").keys, "Alt+click", "a click by its id")
     H.eq(FM.GuideClick("no.such"), nil, "an unknown id")
     -- the help page's First steps and Words (FRV-449): eight steps (the tour's the last, FRV-161), each word once with
