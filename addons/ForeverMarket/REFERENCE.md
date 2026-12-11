@@ -1254,8 +1254,10 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   * On the row: Cost is the route plus the recipe at the standing reached (a vendor's 10% off from Honored, whichever
     character's visit saw the price; `FM.RoutePriceAt`), Pays back the crafts until both are back, and Where to get
     the requirement in orange with what is still to buy, "needs Honored with Timbermaw Hold: 205 x Blackmaw Pouch".
-    `row.learnCost` stays the recipe's own price, so Picks and Craft are as before; a recipe whose standing has no
-    numbers, or whose turn-in item is not on the AH, stays as before (red, today's Cost)
+    `row.learnCost` stays the recipe's own price, so Picks plans and Craft's columns are as before (Craft's row tooltip
+    of the same recipe, listed while its "Over reputation level" is checked, is the same row and shows the same Learn
+    it with the route, one layout for a craft's row tooltip); a recipe whose standing has no numbers, or whose turn-in
+    item is not on the AH, stays as before (red, today's Cost)
   * The tooltip's **Reputation route**, under Learn it: the steps ("Buy 205 x Blackmaw Pouch up to 44s 30c (90g 82s) >
     turn in 5 at a time at Ekkal, Ruins of Eldarath, Azshara (41 turn-ins) > Timbermaw Hold Honored > buy Pattern: ...
     at Meilosh, Felwood (1g 98s) > paid back after 4 crafts (about 8 days)"), the standing, the turn-ins, the route's

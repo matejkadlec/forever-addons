@@ -378,6 +378,82 @@ H.test("rep routes: Thorium's numbers are not confirmed: the tooltip says so", f
     H.eq(tt.lines[#tt.lines], "Turn-in numbers from before Forever, not confirmed here yet", "the grey last line")
 end)
 
+---------------------------------------------------------------- Picks (FRV-510: unchanged)
+
+local PICK_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Sources.lua",
+    "trade/RepRouteData.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua" }
+
+-- Four 6h deep records of an item, each with perInterval units bought
+local function Records(perInterval)
+    local B = require("fixtures").Base36
+    local list = {}
+    for i = 3, 0, -1 do
+        local f = {}
+        for k = 1, 22 do f[k] = "" end
+        f[1] = "r" .. B(NOW_MINUTES - i * 360)
+        f[2], f[3] = B(10000), B(50)
+        f[9] = B(360)
+        f[10], f[11] = B(perInterval), B(3)
+        f[22] = B(perInterval)
+        list[#list + 1] = table.concat(f, ",")
+    end
+    return table.concat(list, ";")
+end
+
+-- The plan of one locked recipe (Over reputation level checked), with or without its Learn row's route
+local function PlanOf(withRoute)
+    local FM, env = H.LoadAddon("addons/ForeverMarket", PICK_FILES)
+    FM.InitializeSavedData()
+    Stub(env, { [576] = 4900 })
+    FM.GetSettings().tablePicksDynamic = false
+    FM.GetSettings().tablePicksFormula = "ppg"
+    FM.FilterSet("picks").overRep = true
+    env.clock = FM.EPOCH + NOW_MINUTES * 60
+    env.GetMoney = function() return 1000000 end
+    FM.Owned = function() return 0, 0, 0 end
+    FM.InMail = function() return 0 end
+    FM.VendorUnit = function() return nil end
+    FM.IsExcluded = function() return false end
+    FM.SuffixUnknown = function() return false end
+    FM.Deposit = function(_, n) return n or 1 end
+    FM.LegacyRankNow = function() return 0 end
+    FM.R().items["811"] = { d = Records(27) }
+    local view = { Get = function(key)
+        if key == "900" then return { ladder = { { 1000, 100000 } }, qty = 100000, own = 0 } end
+        if key == POUCH then return { ladder = POUCHES[POUCH], qty = 1100, own = 0 } end
+        return { ladder = { { 10000, 50 } }, qty = 50, own = 0 }
+    end }
+    local routes = { Meilosh() }
+    local row = { key = "811", craft = { makes = 1, prof = "lw", recipe = "Might of the Timbermaw", profName = "Leatherworking",
+        learned = false, learn = routes, learnAll = routes }, learned = false, sell = 10000, usual = 10000, cost = 1000,
+        profit = 10000 * 0.95 - 1000, qty = 50, own = 0, sold12 = 30, route = routes[1], learnCost = 22000,
+        parts = { { key = "900", n = 1, unit = 1000, src = "ah" } } }
+    if withRoute then
+        FM.LearnRoute(row, view, NOW_MINUTES)
+        H.eq(row.repRoute ~= nil, true, "the row has its route")
+    end
+    local out = { crafts = { row } }
+    FM.ComputePicks(out, { view = view, sources = { profs = { { short = "lw", skill = 300 } } }, now = env.clock,
+        nowMinutes = NOW_MINUTES }, function() end)
+    env.FlushTimers()
+    for _, pick in ipairs(out.picks) do
+        if pick.key == "811" then
+            local lines = {}
+            for _, r in ipairs(pick.reasons) do
+                if r[1] == "l" then lines[#lines + 1] = r[2] .. "=" .. Plain(r[3]) end
+            end
+            return { pick.kind, pick.invest, pick.expected, table.concat(lines, "|") }
+        end
+    end
+    return { "no pick", out.pickWhy and out.pickWhy["811"] }
+end
+
+H.test("rep routes: Picks plans a locked recipe the same with or without its Learn row's route", function()
+    local before = PlanOf(false)
+    H.eq(before[1], "learn", "a pick that learns it")
+    H.same(PlanOf(true), before, "the same pick, invest, Expected and lines")
+end)
+
 ---------------------------------------------------------------- saved data
 
 H.test("rep routes: /fm wipe confirm keeps the characters' standings", function()
