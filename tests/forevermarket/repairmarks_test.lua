@@ -5,8 +5,8 @@
 --     (>=; until 1.118 only exactly its own number): the item key migration (keyVersion), the AH mail log
 --     (mailRepair), the purchase log (buysRepair), the craft log (craftsRepair), the pools (poolRepair), the random
 --     suffix marks (variantsRepair), the item searches (itemSearchRepair), the farm log (farm.skinRepair), the fill
---     of your batches per item (batchesFill, FRV-442) and the guard's marks of the Profit tab's readings (heldRepair,
---     FRV-468)
+--     of your batches per item (batchesFill, FRV-442), the guard's marks of the Profit tab's readings (heldRepair,
+--     FRV-468) and the vendor log's sales logged twice (vendorRepair, FRV-508)
 --   * a mark that is not a number counts as not done, as before
 --   * ForeverMarketDB.version is FM.DB_VERSION: a build that loads a higher one runs no repair, migration or cleanup of
 --     old data (the conversions of the settings, the stray buckets' fold, the key migration, the repairs), keeps the
@@ -16,15 +16,15 @@
 local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Search.lua",
-    "scan/Ledger.lua", "scan/Worth.lua", "scan/FarmLog.lua", "trade/Sources.lua", "trade/Crafts.lua", "trade/Cost.lua",
-    "trade/Pool.lua", "trade/Listings.lua", "trade/Basis.lua", "trade/Performance.lua" }
+    "scan/Ledger.lua", "scan/Worth.lua", "scan/FarmLog.lua", "scan/Vendor.lua", "trade/Sources.lua", "trade/Crafts.lua",
+    "trade/Cost.lua", "trade/Pool.lua", "trade/Listings.lua", "trade/Basis.lua", "trade/Performance.lua" }
 local NOW = 1800000000
 local REALM = "TestRealm-Alliance" -- the stubs' realm and faction
 local QUIVER = "264043" -- Craftsman's Writ: Heavy Quiver, sold by the auction (an item search's rows of several)
 local NEWER = "Failed to check the saved data: it was saved by a newer version of Forever Marketplace. Update the AddOn; "
     .. "until then nothing is repaired or converted."
 
--- The ten marks: where each is saved and the build's number of it
+-- The eleven marks: where each is saved and the build's number of it
 local MARKS = {
     { name = "the item key migration", field = "keyVersion", mark = "KEY_VERSION" },
     { name = "the AH mail repair", field = "mailRepair", mark = "MAIL_REPAIR" },
@@ -36,6 +36,7 @@ local MARKS = {
     { name = "the farm log repair", field = "skinRepair", mark = "SKIN_REPAIR", farm = true },
     { name = "the own batches fill", field = "batchesFill", mark = "BATCHES_FILL" },
     { name = "the repair of the Profit tab's marks", field = "heldRepair", mark = "HELD_REPAIR" },
+    { name = "the vendor log repair", field = "vendorRepair", mark = "VENDOR_REPAIR" },
 }
 
 local function SetMark(r, m, value)
@@ -102,6 +103,9 @@ local function Saved()
     r.worth.Ada = { FM.Stamp(NOW - 7200) .. ",1," .. B(1000) .. ",hc4," .. B(1000) .. ",",
         FM.Stamp(NOW - 5400) .. ",1," .. B(100) .. ",hc4," .. B(100) .. ",",
         FM.Stamp(NOW - 3600) .. ",1," .. B(1000) .. ",hc4," .. B(1000) .. ",,x" }
+    -- the vendor log repair drops two sales read again a minute later
+    r.vendor = { (NOW - 120) .. ",s,4304,1,300,Ada", (NOW - 120) .. ",s,2589,1,10,Ada", (NOW - 60) .. ",s,4304,1,300,Ada",
+        (NOW - 60) .. ",s,2589,1,10,Ada" }
     for _, m in ipairs(MARKS) do
         H.eq(GetMark(r, m), FM[m.mark], m.name .. ": a new bucket is marked at this build's number")
     end
@@ -115,9 +119,9 @@ H.test("repair marks: a bucket marked at this build's numbers loads unchanged (n
     H.same(again, before, "bucket")
 end)
 
--- Acceptance 1: each of the ten one above this build's number: no repair runs, no line changes, the higher mark stays.
+-- Acceptance 1: each of the eleven one above this build's number: no repair runs, no line changes, the higher mark stays.
 -- Without the mark the same bucket is repaired, so the data is one the repair would change
-H.test("repair marks: one above this build's number runs no repair and changes nothing, for each of the ten", function()
+H.test("repair marks: one above this build's number runs no repair and changes nothing, for each of the eleven", function()
     for _, m in ipairs(MARKS) do
         local db, r, FM = Saved()
         local above = FM[m.mark] + 1

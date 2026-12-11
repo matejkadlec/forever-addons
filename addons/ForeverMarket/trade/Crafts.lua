@@ -5,12 +5,22 @@ local _, FM = ...
 --   * C_TradeSkillUI.CraftRecipe (Create and Create All, also when another AddOn crafts through it) is hooked:
 --     the recipe's schematic gives the product and the materials per craft (ForeverArtisan's recipe of that spell
 --     when the schematic says nothing), and the counts of both (bags and every bank) are taken before the first cast
---   * every BAG_UPDATE_DELAYED after that: crafts done = the fewest of (a material's units gone / its units per
---     craft), units made = the product's count now - before (multi-unit and random amounts as they came out);
---     the batch's line is written again each time, and the batch ends once its crafts are done and nothing changed
---     for 3 s, after 30 s without a change (plus the recipe's cast time) while no profession cast is running, or with
---     the next craft. A craft casts long on Forever (Dusky Boots 45 s, FRV-107): until 1.38.5 a batch ended after
---     30 s, before such a craft took its reagents, and no line was written
+--   * what the batch did is counted step by step (1.143, FRV-507), never as the net change since its start, so units
+--     posted, mailed or sold and materials bought or collected while it runs are no part of it:
+--       - crafts done = the player's own cast successes of the recipe (UNIT_SPELLCAST_SUCCEEDED, at most the batch's
+--         casts); while none with a readable spell ID came, the fewest of (a material's falls between two readings /
+--         its units per craft), its rises left out
+--       - units made = the sum of the product's rises between two readings (BAG_UPDATE_DELAYED and the 2 s check;
+--         multi-unit and random amounts as they came out), a fall left out; when the batch ends, at least crafts done x
+--         the recipe's least units per craft (a rise and a fall within one reading, a product that arrives after the
+--         next craft closed the batch)
+--     Until 1.142 units = the product's count now - before and crafts = the fewest of (a material's units gone / its
+--     units per craft): the 7 Turtle Scale Bracers posted while a batch of 3 cast (2026-12-07) left that batch
+--     without a line (FRV-490)
+--   * the batch's line is written again at each change, and the batch ends once its crafts are done and nothing
+--     changed for 3 s, after 30 s without a change (plus the recipe's cast time) while no profession cast is running,
+--     or with the next craft. A craft casts long on Forever (Dusky Boots 45 s, FRV-107): until 1.38.5 a batch ended
+--     after 30 s, before such a craft took its reagents, and no line was written
 -- Cost basis of the materials (1.67, FRV-225): a craft takes its materials at your pool's average of that moment
 -- (trade/Pool.lua, the moving average cost of the units you hold, FRV-88): units x average for the units the pool
 -- holds, the units beyond it (held where the pool does not look) at the rule for units nobody recorded below. The pool
@@ -502,7 +512,10 @@ end
 ---------------------------------------------------------------- recording
 
 local batch -- the craft batch in progress: { spell, key, crafts, before, mats, t, done, units, touched, idle, line, index,
-            -- pooled = its materials' copper comes from your pools (FRV-225) }
+            -- pooled = its materials' copper comes from your pools (FRV-225), least = the recipe's least units per
+            -- craft, last = the product's count at the last reading, rose = its rises so far, casts = the recipe's
+            -- cast successes so far, unread = a success whose spell ID was secret came (FRV-507) }
+            -- each of mats: { key, n, before, last = its count at the last reading, fell = its falls so far, ... }
 
 -- Units of an item you hold: bags, bank, reagent bank and account bank (a craft may take reagents from any of
 -- them), nil when the client cannot tell
@@ -515,7 +528,14 @@ local function Count(key)
     return nil
 end
 
--- Product and basic reagents of a recipe from the profession window's schematic, nil when it has no item product
+-- The least units a craft makes: a whole number of 1 or more (1 when the source does not say)
+local function Least(n)
+    if IsNumber(n) and n >= 1 then return math_floor(n) end
+    return 1
+end
+
+-- Product, basic reagents and the least units per craft (quantityMin) of a recipe from the profession window's
+-- schematic, nil when it has no item product
 local function FromSchematic(spell)
     local api = C_TradeSkillUI and C_TradeSkillUI.GetRecipeSchematic
     if not api then return nil end
@@ -541,14 +561,15 @@ local function FromSchematic(spell)
         end
     end
     if #reagents == 0 then return nil end
-    return { key = tostring(product), reagents = reagents }
+    return { key = tostring(product), reagents = reagents, least = Least(s.quantityMin) }
 end
 
--- The same from ForeverArtisan's recipe of that spell (its recipe ID is the spell ID)
+-- The same from ForeverArtisan's recipe of that spell (its recipe ID is the spell ID; makes is the sure, whole number
+-- of units a craft makes, trade/Sources.lua)
 local function FromSources(spell)
     local sources = FM.Sources and FM.Sources()
     for _, craft in ipairs(sources and sources.crafts or {}) do
-        if craft.spell == spell then return { key = craft.key, reagents = craft.reagents } end
+        if craft.spell == spell then return { key = craft.key, reagents = craft.reagents, least = Least(craft.makes) } end
     end
     return nil
 end
@@ -591,20 +612,35 @@ local function Write(b)
     b.line = line
 end
 
--- Count again: crafts done and units made so far (never fewer than counted before)
-local function Update()
+-- Count again (FRV-507): a reading of the bags adds the falls of each material and the rises of the product since
+-- the last one (a material that came in, units of the product that left: moved for another reason, no part of the
+-- batch). Crafts done = the recipe's cast successes, or while no readable one came the fewest of (a material's falls /
+-- its units per craft); both when a success's spell ID was secret. Never fewer than counted before. closing: the batch
+-- ends, its units at least crafts done x the recipe's least units per craft
+local function Update(closing)
     local b = batch
     if not b then return end
-    local done = b.crafts
+    -- the whole reading first: a count the client cannot tell leaves it out
+    local counts = {}
     for _, m in ipairs(b.mats) do
-        local now = Count(m.key)
-        if not now then return end
-        done = math_min(done, math_floor((m.before - now) / m.n))
+        counts[m] = Count(m.key)
+        if not counts[m] then return end
     end
     local now = Count(b.key)
     if not now then return end
-    done = math_max(b.done, done)
-    local units = math_max(b.units, now - b.before)
+    local fallen = b.crafts
+    for _, m in ipairs(b.mats) do
+        if counts[m] < m.last then m.fell = m.fell + m.last - counts[m] end
+        m.last = counts[m]
+        fallen = math_min(fallen, math_floor(m.fell / m.n))
+    end
+    if now > b.last then b.rose = b.rose + now - b.last end
+    b.last = now
+    local done = fallen
+    if b.casts > 0 then done = b.unread and math_max(b.casts, fallen) or b.casts end
+    done = math_max(b.done, math_min(b.crafts, done))
+    local units = math_max(b.units, b.rose)
+    if closing then units = math_max(units, done * b.least) end
     if done == b.done and units == b.units then return end
     b.done, b.units = done, units
     b.touched = GetTime()
@@ -612,10 +648,27 @@ local function Update()
     if done > 0 and units > 0 then Write(b) end
 end
 
-local function Close()
+-- The batch ends; sameProduct: the next craft makes its item, so a unit of it still on its way counts there when it
+-- arrives, not here at least units per craft
+local function Close(sameProduct)
     if not batch then return end
-    Update()
+    Update(not sameProduct)
     batch = nil
+end
+
+-- The player's own cast success (UNIT_SPELLCAST_SUCCEEDED, SecretWhenUnitSpellCastRestricted: the spell ID is checked
+-- with issecretvalue before it is compared): one craft of the open batch's recipe done
+local function OnCast(unit, _, spell)
+    local b = batch
+    if not b or FM.IsSecret(unit) or unit ~= "player" then return end
+    if FM.IsSecret(spell) then
+        b.unread = true
+    elseif spell == b.spell then
+        b.casts = b.casts + 1
+    else
+        return
+    end
+    Update()
 end
 
 local function Tick(b)
@@ -633,11 +686,14 @@ end
 
 -- Create / Create All: a new batch of `casts` crafts of the recipe
 local function Open(spell, casts)
-    Close()
-    if not IsNumber(spell) then return end
-    casts = (IsNumber(casts) and casts >= 1) and math_floor(casts) or 1
-    local recipe = FromSchematic(spell) or FromSources(spell)
+    local recipe = IsNumber(spell) and (FromSchematic(spell) or FromSources(spell)) or nil
+    -- the batch before ends (FRV-507): at least its crafts x its least units per craft, so a product still on its way
+    -- when this craft closed it (ForeverCraftQueue's next row, a quick press) is in its line, and your pool takes it
+    -- at the line's copper when it arrives (trade/Pool.lua NewCrafts); not when this craft makes the same item: this
+    -- batch counts that unit when it arrives
+    Close(recipe ~= nil and batch ~= nil and recipe.key == batch.key)
     if not recipe then return end
+    casts = (IsNumber(casts) and casts >= 1) and math_floor(casts) or 1
     local before = Count(recipe.key)
     if not before then return end
     -- your pools as they are right now (FRV-225): set against the bags first, so units that arrived since the last
@@ -651,7 +707,7 @@ local function Open(spell, casts)
     for i, g in ipairs(recipe.reagents) do
         local held = Count(g.key)
         if not held then return end
-        local m = { key = g.key, n = g.n, before = held }
+        local m = { key = g.key, n = g.n, before = held, last = held, fell = 0 }
         if pooled then
             local p = FM.PoolOf(g.key)
             m.pool = { n = p and p.n or 0, unit = p and p.unit or 0 }
@@ -664,7 +720,8 @@ local function Open(spell, casts)
     -- an interrupted batch ends after IDLE_MAX without a change, counted from the end of a cast it may still wait for
     local castSeconds = FM.CraftSeconds and FM.CraftSeconds({ spell = spell }) or 0
     batch = { spell = spell, key = recipe.key, crafts = casts, before = before, mats = mats, t = FM.Now(),
-        done = 0, units = 0, touched = GetTime(), idle = IDLE_MAX + castSeconds, pooled = pooled or nil }
+        done = 0, units = 0, touched = GetTime(), idle = IDLE_MAX + castSeconds, pooled = pooled or nil,
+        least = recipe.least or 1, last = before, rose = 0, casts = 0 }
     local b = batch
     C_Timer.After(TICK, function() Tick(b) end)
 end
@@ -680,7 +737,16 @@ local function HookCrafting()
 end
 
 FM.On("PLAYER_LOGIN", HookCrafting)
-FM.On("BAG_UPDATE_DELAYED", Update)
+FM.On("BAG_UPDATE_DELAYED", function() Update() end)
+
+-- The player's own casts only: a frame of its own with the unit filter (FM.On registers for every unit), as
+-- scan/FarmLog.lua does
+local castFrame = CreateFrame("Frame")
+pcall(castFrame.RegisterUnitEvent, castFrame, "UNIT_SPELLCAST_SUCCEEDED", "player")
+castFrame:SetScript("OnEvent", function(_, _, ...)
+    local ok, err = pcall(OnCast, ...)
+    if not ok and geterrorhandler then geterrorhandler()(err) end
+end)
 
 ---------------------------------------------------------------- report
 

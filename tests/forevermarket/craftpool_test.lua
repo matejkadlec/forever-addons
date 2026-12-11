@@ -10,6 +10,8 @@
 --     vendor only when scan/Vendor.lua recorded their purchase, FRV-492)
 --   * the pool is set against the bags right before the craft: units collected a moment ago count
 --   * the product enters its own pool at the line's copper, so its "you paid" is the sum of its materials' averages
+--     also a unit that arrives after the next craft closed its batch (FRV-507): a look takes as many of a line's
+--     units as the bags rose, the rest at the next look
 --   * the line's format is unchanged ("key:units:copper:held" per material)
 --   * while the pool has not started, the lots of the logs as before
 --   * the one-time repairs of the craft log replay the purchase log's lots: they leave every line from the bucket's
@@ -249,4 +251,27 @@ H.test("craft pool: the repairs of the craft log leave the lines from the pool a
     H.same({ result.lines, result.mats }, { 1, 1 }, "one line, one material")
     H.eq(FM.RepairCraftBasis(r, { (NOW - 7200) .. "," .. LEATHER .. ",40,20000,Ada" }), 0, "the purchase log's repair leaves it too")
     H.eq(r.crafts[2], fromPool, "still as the pool wrote it")
+end)
+
+-- FRV-507: the next craft (ForeverCraftQueue's next row) closed the batch right after its last cast, before that cast's
+-- bracers arrived. The line has both; the pool's look at the next craft takes the one in the bags, the other enters
+-- at the line's copper when it arrives (until 1.142 the look marked the whole line and it came in at no cost)
+H.test("craft pool: a unit that arrives after the next craft closed its batch enters at the line's copper", function()
+    local FM, env, state, r = LeatherAt3s()
+    env.schematics[902] = Schematic(BRACERS, { { LEATHER, 4 } })
+    env.schematics[903] = Schematic(SCALE, { { LEATHER, 2 } })
+    env.C_TradeSkillUI.CraftRecipe(902, 2)
+    env.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-3-1", 902)
+    state.units[LEATHER], state.units[BRACERS] = 36, 1
+    env.FireEvent("BAG_UPDATE_DELAYED")
+    env.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-3-2", 902)
+    state.units[LEATHER] = 32 -- the second craft's leather is gone, its bracers are on their way
+    env.FireEvent("BAG_UPDATE_DELAYED")
+    env.C_TradeSkillUI.CraftRecipe(903, 1)
+    H.eq(r.crafts[1], Line(NOW, BRACERS, 2, 2, 902, LEATHER .. ":8:2400:40"), "the line has both bracers")
+    H.eq(Pool(FM, BRACERS), "1 at 1200", "the look at the next craft took the one in the bags")
+    state.units[BRACERS] = 2
+    state.Look()
+    H.eq(Pool(FM, BRACERS), "2 at 1200", "the second at the line's copper, not at no cost")
+    H.eq(FM.PoolOf(BRACERS).cost, 2400, "the pool's cost is the line's copper")
 end)

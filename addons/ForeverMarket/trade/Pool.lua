@@ -381,23 +381,30 @@ local function NewPosts(r, char, book)
 end
 
 -- The units of an item this character crafted that have not entered its pool, with what they cost: the craft
--- lines of the last day whose units grew since they were last looked at. Returns units, copper (nil while a
--- material had no price at the craft) and marks them seen
-local function NewCrafts(r, char, book, key, now)
-    local units, cost, priced = 0, 0, true
+-- lines of the last day whose units grew since they were last looked at, the oldest first, up to room units (the
+-- rise of the bags). Returns units, copper (nil while a material had no price at the craft) and marks what it took
+-- seen: a line's units beyond the rise stay new for the next look, as they do when the bags did not rise at all (a
+-- product that arrives after the next craft closed its batch, whose line counts it already, FRV-507; until 1.142 the
+-- whole line was marked and such a unit came in at no cost)
+local function NewCrafts(r, char, book, key, now, room)
+    local fresh = {}
     local crafts = type(r.crafts) == "table" and r.crafts or {}
     for i = #crafts, 1, -1 do
         local c = FM.ParseCraft and FM.ParseCraft(crafts[i])
         if not c or c.t < now - CRAFT_SEEN or c.t < (book.t or 0) then break end
         if c.key == key and c.char == char and c.units > 0 then
             local id = c.t .. ":" .. key
-            local fresh = c.units - (book.crafts[id] or 0)
-            if fresh > 0 then
-                units = units + fresh
-                if c.total then cost = cost + c.total * fresh / c.units else priced = false end
-                book.crafts[id] = c.units
-            end
+            local n = c.units - (book.crafts[id] or 0)
+            if n > 0 then table_insert(fresh, 1, { id = id, c = c, n = n }) end
         end
+    end
+    local units, cost, priced = 0, 0, true
+    for _, f in ipairs(fresh) do
+        local take = math_min(f.n, room - units)
+        if take <= 0 then break end
+        units = units + take
+        if f.c.total then cost = cost + f.c.total * take / f.c.units else priced = false end
+        book.crafts[f.id] = (book.crafts[f.id] or 0) + take
     end
     return units, priced and cost or nil
 end
@@ -750,10 +757,10 @@ function FM.PoolUpdate()
         local held = units[key] or 0
         local d = held - p.n
         if d > EPS then
-            -- crafted units first: the craft log wrote their line before this look
-            local crafted, cost = NewCrafts(r, char, book, key, now)
+            -- crafted units first: the craft log wrote their line before this look (as many as the rise, FRV-507)
+            local crafted, cost = NewCrafts(r, char, book, key, now, d)
             if crafted > 0 then
-                local take = math_min(crafted, d)
+                local take = crafted
                 if cost then
                     In(p, "c", now, take, cost / crafted, now)
                 else

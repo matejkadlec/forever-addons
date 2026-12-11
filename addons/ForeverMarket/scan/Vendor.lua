@@ -9,8 +9,13 @@ local _, FM = ...
 -- R.buys). Written while a merchant's window is open:
 --   * a sale: the merchant's buyback list (GetBuybackItemInfo: the last 12 items you sold this session, the newest
 --     last, its price what the vendor paid for the stack) gains an entry. Read at MERCHANT_SHOW and again after every
---     MERCHANT_UPDATE and bag change, so every way of selling counts (right-click, drag, a junk seller's button); the
---     first read of the session is the base, its entries were sold before
+--     MERCHANT_UPDATE and bag change while the window is open, so every way of selling counts (right-click, drag, a
+--     junk seller's button); the first read of the session is the base, its entries were sold before. Since 1.143
+--     (FRV-508) a run of changes is read once, READ_DELAY after its last (a read in the middle of a junk seller's
+--     sale saw the list out of order), a read with an entry not loaded yet (0 copper) is no read, one shorter than
+--     the last without a buyback never replaces the base, a full list explains old entries only by keeping at least
+--     one of them, and the list is not read once the window closed: until then such reads wrote the whole list again
+--     (the 12 sales of 2026-12-10 20:25 to 20:26 again at 20:28)
 --   * a buyback (BuybackItem, hooked): its entry leaves the list, and the sale's line of this session gives its units
 --     and money back
 --   * a purchase (BuyMerchantItem and PickupMerchantItem, hooked; PickupMerchantItem(0) sells the item on the cursor):
@@ -31,7 +36,8 @@ local table_remove = table.remove
 local KEEP_DAYS = 365
 local MAX_LINES = 10000
 local BUYBACK_MAX = 12 -- the buyback list's size: a full list drops its oldest entry for a new one
-local READ_DELAY = 0.3 -- a read follows a change after this long (the list and the bags update a moment later)
+local READ_DELAY = 0.3 -- a read follows the last of a run of changes after this long (the list and the bags update a
+-- moment later; a junk seller's sale changes the list many times, and a read in the middle of it can see it out of order)
 local PURCHASE_WAIT = 5 -- seconds a purchase's units may take to reach your bags
 local BUYBACK_WAIT = 5 -- seconds a buyback may take to leave the list
 
@@ -79,7 +85,9 @@ end
 local last -- the buyback list as last read this session: { { key, qty, price }, ... }; nil before the first read
 local buybacks = {} -- entries a BuybackItem call took: { entry, at }
 
--- The buyback list right now, nil when it can't be read (a value secret, an entry without its item)
+-- The buyback list right now, nil when it can't be read (a value secret, an entry without its item) or is not loaded
+-- yet: the first read of a visit can see an entry at 1 unit and 0 copper (2026-12-10 22:33:27, its stack and price a
+-- second later), and a vendor pays for every item it takes
 local function ReadBuyback()
     if not (GetNumBuybackItems and GetBuybackItemInfo) then return nil end
     local ok, n = pcall(GetNumBuybackItems)
@@ -94,7 +102,7 @@ local function ReadBuyback()
             local okId, id = pcall(C_MerchantFrame.GetBuybackItemID, i)
             if okId and Plain(id) then key = tostring(id) end
         end
-        if not (okInfo and key and Plain(price) and Plain(qty)) then return nil end
+        if not (okInfo and key and Plain(price) and Plain(qty)) or price <= 0 or qty <= 0 then return nil end
         list[i] = { key = key, qty = qty, price = price }
     end
     return list
@@ -105,9 +113,12 @@ local function Same(a, b)
 end
 
 -- The entries of new that old did not have: new is old with drop entries gone from its start (a full list makes
--- room) and the new sales after it. drop above 0 only when new is full. nil when new is not such a list
+-- room) and the new sales after it, the fewest new sales that fit (identical entries count once each). drop above 0
+-- only when new is full, and it keeps at least one entry of old: until 1.142 dropping all of them explained any full
+-- list, so a read against a wrong base counted all 12 entries again (FRV-508). A full list that shares no entry with
+-- old is all new (12 sales or more between two reads). nil when new is not such a list
 local function Added(old, new)
-    local most = #new >= BUYBACK_MAX and #old or 0
+    local most = #new >= BUYBACK_MAX and math_max(0, #old - 1) or 0
     for drop = 0, most do
         local kept = #old - drop
         if kept <= #new then
@@ -125,7 +136,15 @@ local function Added(old, new)
             end
         end
     end
-    return nil
+    if #old == 0 or #new < BUYBACK_MAX then return nil end
+    for _, a in ipairs(old) do
+        for _, b in ipairs(new) do
+            if Same(a, b) then return nil end
+        end
+    end
+    local added = {}
+    for i = 1, #new do added[i] = new[i] end
+    return added
 end
 
 -- A buyback gives the units and the money of its sale back: the newest sale line of this session of the item
@@ -179,11 +198,15 @@ function FM.VendorReadSales()
             for _, e in ipairs(taken) do TakeBack(e) end
         end
     end
-    -- a list nothing explains (a change nobody saw): it is the new base
-    for _, e in ipairs(added or {}) do
-        if e.qty > 0 and e.price >= 0 then Write("s", e.key, e.qty, e.price) end
+    if added then
+        for _, e in ipairs(added) do Write("s", e.key, e.qty, e.price) end
+        last = list
+    elseif #list >= #last then
+        -- a list nothing explains (a change nobody saw): it is the new base, none of it counts
+        last = list
     end
-    last = list
+    -- a shorter one is a list not loaded yet: the list never shrinks but by a buyback, the base stays (until 1.142
+    -- such a read became the base, and the next full read counted every entry again, FRV-508)
     for k = #buybacks, 1, -1 do
         if now - buybacks[k].at > BUYBACK_WAIT then table_remove(buybacks, k) end
     end
@@ -255,20 +278,25 @@ end
 ---------------------------------------------------------------- the merchant window
 
 local open = false
-local soon = false
+local soon = 0 -- the newest read asked for: only it reads, once nothing changed for READ_DELAY
 
+-- The sales only while the window is open (FRV-508: the list read after its close was taken as the base, and the next
+-- visit counted it all again), the purchases also after it, until their units arrived
 local function Read()
-    local ok, err = pcall(FM.VendorReadSales)
-    if not ok and geterrorhandler then geterrorhandler()(err) end
-    ok, err = pcall(FM.VendorReadPurchases)
+    if open then
+        local ok, err = pcall(FM.VendorReadSales)
+        if not ok and geterrorhandler then geterrorhandler()(err) end
+    end
+    local ok, err = pcall(FM.VendorReadPurchases)
     if not ok and geterrorhandler then geterrorhandler()(err) end
 end
 
 local function ReadSoon()
-    if soon or not (C_Timer and C_Timer.After) then return end
-    soon = true
+    if not (C_Timer and C_Timer.After) then return end
+    soon = soon + 1
+    local mine = soon
     C_Timer.After(READ_DELAY, function()
-        soon = false
+        if mine ~= soon then return end -- a later change asked again: its read comes after it
         Read()
     end)
 end
@@ -280,7 +308,10 @@ end)
 FM.On("MERCHANT_UPDATE", function() if open then ReadSoon() end end)
 FM.On("BAG_UPDATE_DELAYED", function() if open or purchases[1] then ReadSoon() end end)
 FM.On("MERCHANT_CLOSED", function()
-    if open then Read() end
+    if open then
+        local ok, err = pcall(FM.VendorReadPurchases)
+        if not ok and geterrorhandler then geterrorhandler()(err) end
+    end
     open = false
 end)
 
@@ -296,7 +327,129 @@ if hooksecurefunc then
     end
 end
 
+---------------------------------------------------------------- the repair of sales logged twice (FRV-508)
+
+-- Until 1.142 a read of the buyback list against a wrong base wrote the list again: the read at the window's close
+-- became the base, and the next visit's first read counted every entry as a new sale (2026-12-10 20:28:03: the 12
+-- sales of 20:25 to 20:26 again); that first read could also see entries not loaded yet (1 unit at 0 copper) and the
+-- read a second later the loaded list (22:33:27 and 22:33:28: 12 lines each); and reads during a junk seller's sale
+-- took the same entries twice (20:25:19). Once per realm bucket (r.vendorRepair = 1, r.vendorRepaired = { t, lines,
+-- money }, a chat line), each character's sale lines are replayed in log order against its buyback list as the log
+-- has it (its last 12 sales kept, of the last REPAIR_REACH: the list is the session's), one second's lines at a time:
+--   * a run of 2 or more that repeats a run of that list or of the second's lines kept before it (the same items,
+--     counts and money; a line at 0 copper matches its item at any count) goes
+--   * a sale at 0 copper goes: an entry not loaded yet (a vendor pays for every item it takes)
+--   * one line that repeats an entry, between two lines that went, goes: it is part of the same list read again
+-- Any other line stays, one that repeats one entry too: an identical stack sold again is a sale. Purchases stay
+local VENDOR_REPAIR = 1
+local REPAIR_REACH = 12 * 3600
+local REPAIR_RUN = 2
+FM.VENDOR_REPAIR = VENDOR_REPAIR
+
+local function Repeats(line, entry)
+    return line.key == entry.key and (line.money == 0 or (line.qty == entry.qty and line.money == entry.money))
+end
+
+-- The longest run of the block's lines from p on that repeats a run of seq: the list, then the lines of the block kept
+-- before p (the buyback list as it stands, newest last)
+local function RepeatRun(block, p, seq)
+    local best = 0
+    for q = 1, #seq do
+        local n = 0
+        while block[p + n] and seq[q + n] and Repeats(block[p + n], seq[q + n]) do n = n + 1 end
+        if n > best then best = n end
+    end
+    return best
+end
+
+local function Listed(line, list)
+    for _, entry in ipairs(list) do
+        if line.key == entry.key and line.qty == entry.qty and line.money == entry.money then return true end
+    end
+    return false
+end
+
+-- The lines of one character's block of one second (oldest first): those that go are marked in drop[index]; the rest
+-- join the list (12 at most) after the block, so a line kept in it pushes no entry out while the block is read
+-- against them. Returns the lines and copper that go
+local function RepairBlock(block, list, drop)
+    -- entries from before the reach are another session's: the list starts empty at a login
+    while list[1] and list[1].t < block[1].t - REPAIR_REACH do table_remove(list, 1) end
+    local gone, seq = {}, {}
+    for i, entry in ipairs(list) do seq[i] = entry end
+    local p = 1
+    while block[p] do
+        local n = RepeatRun(block, p, seq)
+        if n < REPAIR_RUN then n = block[p].money == 0 and 1 or 0 end
+        for k = p, p + n - 1 do gone[k] = true end
+        if n == 0 then
+            seq[#seq + 1] = block[p]
+            n = 1
+        end
+        p = p + n
+    end
+    for k = 2, #block - 1 do
+        if not gone[k] and gone[k - 1] and gone[k + 1] and Listed(block[k], list) then gone[k] = true end
+    end
+    local lines, money = 0, 0
+    for k, line in ipairs(block) do
+        if gone[k] then
+            drop[line.index] = true
+            lines, money = lines + 1, money + line.money
+        else
+            list[#list + 1] = line
+            if #list > BUYBACK_MAX then table_remove(list, 1) end
+        end
+    end
+    return lines, money
+end
+
+function FM.RepairVendorSales(r)
+    if type(r) ~= "table" or (type(r.vendorRepair) == "number" and r.vendorRepair >= VENDOR_REPAIR) then return nil end
+    r.vendorRepair = VENDOR_REPAIR
+    local log = type(r.vendor) == "table" and r.vendor or nil
+    if not log or #log == 0 then return nil end
+    -- each character's sale lines in log order, in blocks of one second
+    local blocks, current = {}, {}
+    for i, line in ipairs(log) do
+        local e = FM.ParseVendorLine(line)
+        if e and e.kind == "s" then
+            e.index = i
+            local block = current[e.who]
+            if not block or block[1].t ~= e.t then
+                block = { e }
+                current[e.who] = block
+                blocks[#blocks + 1] = block
+            else
+                block[#block + 1] = e
+            end
+        end
+    end
+    local drop, lists, lines, money = {}, {}, 0, 0
+    for _, block in ipairs(blocks) do
+        local who = block[1].who
+        lists[who] = lists[who] or {}
+        local n, m = RepairBlock(block, lists[who], drop)
+        lines, money = lines + n, money + m
+    end
+    if lines == 0 then return nil end
+    local kept = {}
+    for i, line in ipairs(log) do
+        if not drop[i] then kept[#kept + 1] = line end
+    end
+    r.vendor = kept
+    local result = { t = FM.Now(), lines = lines, money = money }
+    r.vendorRepaired = result
+    if C_Timer and FM.Print and FM.FormatMoney then
+        C_Timer.After(5, function()
+            FM.Print(string.format("Vendor log repaired: %d sales to a vendor that were logged twice removed, %s the Profit tab had counted twice.",
+                lines, FM.FormatMoney(money)))
+        end)
+    end
+    return result
+end
+
 -- Tests: the session starts again (no buyback list read yet, nothing waiting)
 function FM.VendorReset()
-    last, buybacks, purchases, open, soon = nil, {}, {}, false, false
+    last, buybacks, purchases, open, soon = nil, {}, {}, false, 0
 end
