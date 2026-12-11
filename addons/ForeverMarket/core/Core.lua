@@ -127,6 +127,10 @@ FM.DEFAULTS = {
     snipeAutoRefresh = true, -- sniper: "Automatically refresh budget" from your gold every time the window opens (FRV-94)
     snipeManual = false, -- sniper: "Set budget manually": the budget is snipeManualAmount instead of the % (FRV-94)
     snipeManualAmount = 0, -- sniper: the manual budget, in copper
+    snipeRequireUnits = true, -- sniper: "Require max units in sniper" (FRV-506): an item without a number buys nothing
+    -- sniper: "After adding an item without a plan to the sniper" (FRV-506): "dialog" (the Amount dialog), "focus" (added,
+    -- the window opens with its max units focused) or "none" (added without a number, only with snipeRequireUnits off)
+    snipeNoPlan = "dialog",
     windowMarket = "standard", -- "Marketplace window priority" (settings panel, FRV-219): "standard" = like the game's
     -- own windows, "vanilla" = above them, "anything" = above everything (ui/Layers.lua); "vanilla" was built in until 1.59
     windowSniper = "standard", -- "Sniper window priority", the same choices; "anything" was built in until 1.59
@@ -775,6 +779,21 @@ end
 
 function FM.MarketEnabled() return FM.PartEnabled("market") end
 function FM.SniperEnabled() return FM.PartEnabled("sniper") end
+
+-- "Require max units in sniper" (FRV-506, Settings > Sniper, on by default): an item without a number buys nothing
+function FM.SnipeUnitsRequired()
+    return FM.GetSettings().snipeRequireUnits ~= false
+end
+
+-- "After adding an item without a plan to the sniper" (FRV-506), the choice in use: "dialog" (the Amount dialog, the
+-- default), "focus" (added, the sniper window opens with its max units focused) or "none" (added without a number;
+-- only with the requirement off, else the dialog)
+FM.SNIPE_NO_PLAN = { "dialog", "focus", "none" }
+function FM.SnipeNoPlanMode()
+    local mode = FM.GetSettings().snipeNoPlan
+    if mode == "focus" or (mode == "none" and not FM.SnipeUnitsRequired()) then return mode end
+    return "dialog"
+end
 
 -- The one line every way into a part that is off says ("The marketplace is disabled: /fm options")
 function FM.PrintPartOff(part)

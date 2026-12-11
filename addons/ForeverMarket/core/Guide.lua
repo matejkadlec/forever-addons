@@ -182,6 +182,8 @@ GUIDE.clicks = {
         text = "Puts the item into the add row." },
     { id = "snipe.shiftClick", section = "sniper", where = "Bags, a chat link, an Auction House row", keys = "Shift+click",
         text = "Puts the item into the add row while its item box has the focus." },
+    { id = "snipe.amount", section = "sniper", where = "The Amount dialog", keys = "Enter, Esc",
+        text = "An item without a plan (sent without units and without max units of its own) asks for its max units here: Enter adds it with that number, Esc or an empty box adds nothing. Settings > Sniper > Max units." },
     { id = "snipe.keys", section = "sniper", where = "The add row", keys = "Up, Down, Enter, Tab",
         text = "Up and Down mark a suggestion, Enter takes it and then adds; Tab and Shift+Tab walk item, gold, silver, copper, max units." },
     { id = "snipe.clearAll", section = "sniper", where = "The sniper", keys = "Clear all, twice",
@@ -257,6 +259,7 @@ GUIDE.sniper = {
     "Never pays more than your price, the offers you saw or the budget.",
     "Only stackable items; your own auctions are never bought.",
     "Marketplace: Shift+click a row, or in its right-click menu Snipe materials... (Add plan to sniper on Picks).",
+    "Every item needs its max units (Settings > Sniper: Require max units in sniper): one without them buys nothing and its row says set max units; an item without a plan asks for them in the Amount dialog.",
 }
 
 -- The help page's first line while sniping runs (FRV-459): the sniper's wheel buys over every window, the page too

@@ -205,6 +205,18 @@ local PRIORITY_TIPS = {
 local PRIORITY_CHOICES_TIP = "Standard (default): like the game's own windows, the one you click comes to the front, so a click on the Auction House puts this window behind it. Above vanilla: always above the game's windows. Above anything: above everything but menus and tooltips; only a window with the same setting can be above it."
 local PRIORITY_NOTE = "Same priority: the window you clicked last is on top."
 
+-- The sniper's max units (FRV-506): the requirement's tooltip, "After adding an item without a plan to the sniper" with
+-- its choices (the third greyed while the requirement is on, with why) and the footnote under it
+local REQUIRE_UNITS_TIP = "On (the default): every sniped item needs its max units (Buy at most). An item without them is not searched or bought, its row says \"set max units\", and no way of adding an item leaves it without them. Off: an item without max units buys whatever the budget allows."
+local NO_PLAN_CHOICES = {
+    { value = "dialog", text = "Show \"Amount\" dialog" },
+    { value = "focus", text = "Add it and focus \"max units\"" },
+    { value = "none", text = "Add it without \"max units\"*" },
+}
+local NO_PLAN_TIP = "An item without a plan: one sent to the sniper without units and without max units of its own, from a marketplace row that buys no set number (Craft, Learn, Items), a pick without AH purchases or a price watch's Snipe at.\n\nShow \"Amount\" dialog (default): a small window asks for its max units; Enter adds it, Esc adds nothing.\nAdd it and focus \"max units\": it is added and the sniper window opens with its max units box focused; while max units are required it buys nothing until you type them.\nAdd it without \"max units\": it is added as it is and buys whatever the budget allows; only with Require max units in sniper off."
+local NO_PLAN_LOCKED = "Turn off Require max units in sniper first."
+local NO_PLAN_NOTE = "*Highly not recommended. A single item can waste your entire budget unintentionally. Only select if you know what you are doing."
+
 -- The settings of the Watchlist tab (FRV-145, FRV-147, FRV-151): no input of the picks plan
 local WATCH_KEY = { watchChat = true, watchText = true, watchSound = true, watchSoundKit = true, watchFlash = true,
     watchMinUnits = true, watchChangePct = true, watchQuietMin = true, watchLiveCheck = true }
@@ -377,6 +389,7 @@ local function ResetToDefaults()
     if FM.trade and FM.PlanPicks then FM.PlanPicks() end
     if FM.RefreshTable then FM.RefreshTable() end
     if FM.WatchChanged then FM.WatchChanged() end
+    if FM.SnipeUnitsRuleChanged then FM.SnipeUnitsRuleChanged() end -- max units required again (FRV-506)
     Refresh()
     FM.Print("Marketplace settings restored to their defaults.")
 end
@@ -491,6 +504,8 @@ local function Check(g, def, col)
                 if key == "watchLiveCheck" and FM.RefreshSnipe then FM.RefreshSnipe() end -- the sniper's banner
             end
             ListFilterChanged(key)
+            -- the items without max units stop or start sniping at once (FRV-506)
+            if key == "snipeRequireUnits" and FM.SnipeUnitsRuleChanged then FM.SnipeUnitsRuleChanged() end
             if FM.RefreshTable then FM.RefreshTable() end
             Refresh() -- an option that depends on this one follows (FRV-251)
         end)
@@ -778,6 +793,40 @@ local function TabSizeRow(g, def)
     return dd
 end
 
+-- "After adding an item without a plan to the sniper" (FRV-506): Blizzard's dropdown of NO_PLAN_CHOICES, the one in use
+-- selected (FM.SnipeNoPlanMode: "Add it without max units" reads as the dialog while max units are required), that
+-- choice greyed then with its reason as its tooltip; a pick saves at once. Its long label takes two lines left of it
+local function NoPlanRow(g, def)
+    local label = RowLabel(g, def.label)
+    label:SetWidth(CONTROL_X - 16 - 8)
+    label:SetJustifyH("LEFT")
+    local dd = CreateFrame("DropdownButton", nil, g.box, "WowStyle1DropdownTemplate")
+    dd:SetWidth(230)
+    AtControl(g, dd)
+    if dd.SetupMenu then
+        dd:SetupMenu(function(_, root)
+            local function IsSelected(value) return FM.SnipeNoPlanMode() == value end
+            local function SetSelected(value) FM.GetSettings()[def.key] = value end
+            for _, choice in ipairs(NO_PLAN_CHOICES) do
+                local radio = root:CreateRadio(choice.text, IsSelected, SetSelected, choice.value)
+                if choice.value == "none" and FM.SnipeUnitsRequired() and radio then
+                    if radio.SetEnabled then radio:SetEnabled(false) end
+                    if radio.SetTooltip then
+                        radio:SetTooltip(function(tooltip) GameTooltip_SetTitle(tooltip, NO_PLAN_LOCKED) end)
+                    end
+                end
+            end
+        end)
+    end
+    HookTip(dd, def.label, NO_PLAN_TIP)
+    dd.settingKey = def.key
+    dropdowns[#dropdowns + 1] = dd
+    dependents[#dependents + 1] = { controls = { dd }, label = label, part = def.part }
+    Keep(g, def.key)
+    g.y = g.y - VALUE_ROW
+    return dd
+end
+
 -- A button on the group's next row (x: after the button before it)
 local function Button(g, text, width, onClick, x, part, tip)
     local button = CreateFrame("Button", nil, g.box, "UIPanelButtonTemplate")
@@ -1017,6 +1066,14 @@ function BUILD.Sniper(tab)
         tip = "A map ping when the sniper finds an offer at your price, a coin when it bought." })
     Check(g, { key = "snipeConfirmClick", part = "sniper", label = "Confirm every purchase with a second wheel step",
         tip = "Off (the default): a wheel step buys at once. On: the first step asks the server for the price, a second step (or Confirm) buys. The game may switch it on by itself when it blocks the automatic confirm; the chat line then names this option." })
+    EndGroup(g)
+
+    -- FRV-506: no item snipes without its max units unless you allow it, and what an item without a plan does
+    g = Group(tab, "Max units")
+    Check(g, { key = "snipeRequireUnits", part = "sniper", label = "Require max units in sniper", tip = REQUIRE_UNITS_TIP })
+    NoPlanRow(g, { key = "snipeNoPlan", part = "sniper", label = "After adding an item without a plan to the sniper" })
+    local note = Text(g, NO_PLAN_NOTE)
+    dependents[#dependents + 1] = { controls = {}, texts = { note }, part = "sniper" }
     EndGroup(g)
 end
 

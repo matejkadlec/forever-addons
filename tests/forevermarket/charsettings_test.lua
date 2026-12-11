@@ -409,6 +409,8 @@ H.test("scope: every key of FM.CHAR_SETTINGS and of FM.DEFAULTS is one or the ot
         databaseClick = true, -- Ctrl+Alt+click: the Items tab (FRV-77)
         -- watched items in the sniper's search round (FRV-151)
         watchLiveCheck = true,
+        -- the sniper's max units (FRV-506): its list is the realm's, as its other settings are the account's
+        snipeRequireUnits = true, snipeNoPlan = true,
         tableItemsList = true } -- the list Items shows (FRV-328), like the tab shown (tableTab): the window's state
     local unsorted = {}
     for key in pairs(FM.DEFAULTS) do

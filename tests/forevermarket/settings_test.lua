@@ -48,6 +48,9 @@ H.test("settings: missing settings get their defaults, saved ones stay", functio
     H.eq(s.snipeAutoRefresh, true, "Automatically refresh budget: on")
     H.eq(s.snipeManual, false, "Set budget manually: off")
     H.eq(s.snipeManualAmount, 0, "manual amount: 0")
+    -- max units (FRV-506): required, an item without a plan asks in the Amount dialog
+    H.eq(s.snipeRequireUnits, true, "Require max units in sniper: on")
+    H.eq(s.snipeNoPlan, "dialog", "After adding an item without a plan: the Amount dialog")
     -- the Picks budget row (FRV-95): the % checked, no amount set, the option over your gold off
     H.eq(s.tableInvestManual, false, "Invest (set manually): off, the % is the budget")
     H.eq(s.tableInvestAmount, 0, "the amount set: 0")

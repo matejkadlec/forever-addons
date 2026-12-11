@@ -65,6 +65,9 @@ local GOLD = 1000000 -- 100g, so the default budget (50%) is 50g
 local function Load()
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
     FM.InitializeSavedData()
+    -- the rules before FRV-506 (an item without a number buys what the budget allows) hold with Require max units in
+    -- sniper off; the requirement's own tests turn it on
+    FM.GetSettings().snipeRequireUnits = false
     env.clock = 1795100000
     env.wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
     env.InCombatLockdown = function() return false end

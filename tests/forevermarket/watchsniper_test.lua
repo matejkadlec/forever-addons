@@ -24,6 +24,9 @@ local LEATHER, CLOTH, SWORD = "2318", "2592", "2488" -- two commodities and an i
 local function Load()
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
     FM.InitializeSavedData()
+    -- the rules before FRV-506 (an item without a number buys what the budget allows) hold with Require max units in
+    -- sniper off; the requirement's own tests turn it on
+    FM.GetSettings().snipeRequireUnits = false
     env.clock = FM.EPOCH + 400000 * 60
     env.C_Item = { GetItemMaxStackSizeByID = function(id) return id == tonumber(SWORD) and 1 or 20 end }
     local r = FM.R()

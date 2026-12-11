@@ -100,7 +100,8 @@ local COLUMNS = {
     { id = "now", header = "Bought now", fallback = 84, samples = function() return { "99,999/99,999" } end },
     { id = "today", header = "Bought today", fallback = 72, samples = function() return { "999,999" } end },
     { id = "state", fallback = 82, samples = function()
-        return { "not stackable", "done", "paused", "confirm", "buying", "at your price", "budget spent", "over budget" }
+        return { "not stackable", "done", "paused", "set max units", "confirm", "buying", "at your price", "budget spent",
+            "over budget" }
     end },
 }
 
@@ -491,17 +492,23 @@ local function SubmitSnipe(restart)
         Message("Enter a price per unit.", RED)
         return
     end
-    -- what the box shows is the limit (empty = none); Update keeps what was bought (FRV-128: 190 of 200, 300 typed =
-    -- 190 of 300), only Refresh starts the count again (FRV-153). A new item's count starts at 0 anyway
+    -- what the box shows is the limit (empty = none, only while max units are not required: FRV-506); Update keeps what
+    -- was bought (FRV-128: 190 of 200, 300 typed = 190 of 300), only Refresh starts the count again (FRV-153). A new
+    -- item's count starts at 0 anyway
+    local required = FM.SnipeUnitsRequired and FM.SnipeUnitsRequired()
     local typed = frame.units:GetText() or ""
     local units = false
     if typed ~= "" then
         local shown = tonumber(typed)
         if not shown or shown < 1 then
-            Message("Max units: a number of units, 1 or more (empty = no limit).", RED)
+            Message("Max units: a number of units, 1 or more" .. (required and "." or " (empty = no limit)."), RED)
             return
         end
         units = math_floor(shown)
+    elseif required then
+        Message("Max units: a number of units, 1 or more (Settings > Sniper: Require max units in sniper).", RED)
+        frame.units:SetFocus()
+        return
     end
     local wasSniped = FM.IsSniped(key)
     local reset = restart == true and wasSniped -- Refresh shows only for an item of the list
@@ -559,6 +566,11 @@ local function RowTooltip(self)
     if state.paused then
         GameTooltip:AddLine("Paused: not searched or bought until you resume it.", 0.6, 0.6, 0.6, true)
     end
+    if state.needsUnits then
+        -- FRV-506: Require max units in sniper is on and the item has no number
+        GameTooltip:AddLine("No max units: not searched or bought until you set them. Click the row, type max units, Update.",
+            1, 0.6, 0.2, true)
+    end
     -- the ghost listings it ignores (FRV-482): the AH shows them, the server refused them twice
     local ghosts = FM.SnipeGhosts and FM.SnipeGhosts(key)
     if ghosts then
@@ -610,11 +622,12 @@ local function RowTooltip(self)
 end
 
 -- The state in words and its look: text, color, tint of the row (r, g, b) or nil, dim (greyed out). A done item
--- says "done" also while it is paused (FRV-101)
+-- says "done" also while it is paused (FRV-101), a paused one "paused" also without max units (FRV-506)
 local function RowState(state)
     if state.kind == "item" then return "not stackable", GREY, nil, true end
     if state.done then return "done", GREY, nil, true end
     if state.paused then return "paused", GREY, nil, true end
+    if state.needsUnits then return "set max units", ORANGE, nil, true end -- buys nothing until it has a number (FRV-506)
     if state.confirm then return "confirm", GREEN, { 0.1, 0.6, 0.2 } end
     if state.buying then return "buying", "|cFF66CCFF", { 0.1, 0.35, 0.7 } end
     if state.hit then return "at your price", GREEN, { 0.1, 0.6, 0.2 } end
@@ -1127,8 +1140,12 @@ local function CreateAddRow(f)
         if IsShiftKeyDown() then price.copper:SetFocus() else search:SetFocus() end -- guide: snipe.keys
     end)
     units:SetScript("OnEnter", function(self)
-        Tooltip(self, "ANCHOR_TOP", "Buy at most",
-            "Empty: no limit but the budget. With a number, sniping stops once that many units of the item are bought now (across days too). Update keeps what was bought, also with a new number or buyout; Refresh starts the count again at 0 and keeps the number.")
+        -- FRV-506: required by default, an item without it buys nothing
+        local required = FM.SnipeUnitsRequired and FM.SnipeUnitsRequired()
+        Tooltip(self, "ANCHOR_TOP", "Buy at most", (required
+            and "Required (Settings > Sniper: Require max units in sniper): an item without it buys nothing."
+            or "Empty: no limit but the budget.")
+            .. " Sniping stops once that many units of the item are bought now (across days too). Update keeps what was bought, also with a new number or buyout; Refresh starts the count again at 0 and keeps the number.")
     end)
     units:SetScript("OnLeave", HideTooltip)
     f.units = units
@@ -1504,8 +1521,9 @@ local function CreateWindow()
     return f
 end
 
--- Open the window (key: load that item into the add row); the sniper off (FRV-253): one line instead
-function FM.ShowSnipe(key)
+-- Open the window (key: load that item into the add row; focus "units": its max units box gets the focus, FRV-506: an
+-- item added without a plan); the sniper off (FRV-253): one line instead
+function FM.ShowSnipe(key, focus)
     if FM.SniperEnabled and not FM.SniperEnabled() then
         FM.PrintPartOff("sniper")
         return
@@ -1513,6 +1531,7 @@ function FM.ShowSnipe(key)
     if not frame then CreateWindow() end
     if not frame:IsShown() then frame:Show() end
     if key then Select(key) end
+    if key and focus == "units" then frame.units:SetFocus() end
     FM.RefreshSnipe()
 end
 
@@ -1533,6 +1552,88 @@ end
 function FM.HideSnipe()
     reopenWithAH = false
     if frame and frame:IsShown() then frame:Hide() end
+end
+
+---------------------------------------------------------------- the Amount dialog (FRV-506)
+
+-- An item without a plan sent to the sniper (the marketplace's Shift+click and Snipe entry of a row that sends no units,
+-- a watch's "Snipe at", a pick without AH purchases; scan/Sniper.lua FM.SnipeFromTable) while "After adding an item
+-- without a plan to the sniper" is "Show Amount dialog" (the default): a small window with the item's name as its title,
+-- "Amount" and a box of digits that has the focus, no buttons. Enter adds the item with that number as its max units, at
+-- the price its path gave (FM.SnipeFromTable again, with the number); empty or 0 closes it and adds nothing, so does
+-- Esc. One at a time: a second item takes the place of the first
+local AMOUNT_NAME = "ForeverMarketSnipeAmount"
+local amount -- the dialog, made on first use; amount.ask = { key, price, mode, resume } of the item it asks for
+
+local function CloseAmount()
+    if not amount then return end
+    amount.ask = nil
+    amount.box:ClearFocus()
+    amount:Hide()
+end
+
+-- Enter: the number typed is the item's max units; nothing typed or 0 adds nothing
+local function SubmitAmount()
+    local ask = amount and amount.ask
+    local n = tonumber(amount and amount.box:GetText() or "")
+    CloseAmount()
+    if not ask then return end
+    if not n or n < 1 then
+        FM.Print("Nothing added to the sniper: no amount for " .. Name(ask.key) .. ".")
+        return
+    end
+    FM.SnipeFromTable(ask.key, ask.price, math_floor(n), ask.mode, nil, ask.resume)
+end
+
+local function CreateAmount()
+    local f = CreateFrame("Frame", AMOUNT_NAME, UIParent, "BasicFrameTemplateWithInset")
+    f:SetSize(220, 72)
+    f:SetPoint("CENTER", UIParent, "CENTER", 0, 160)
+    f:SetFrameStrata("FULLSCREEN_DIALOG") -- above both windows, also at "Above anything" (DIALOG, ui/Layers.lua)
+    f:SetToplevel(true)
+    f:EnableMouse(true)
+    f:SetClampedToScreen(true)
+    if f.CloseButton then f.CloseButton:Hide() end -- no buttons: Enter adds, Esc closes
+    if type(f.TitleText) == "table" and f.TitleText.SetText then f.TitleText:SetText("") end
+    f.title = Text(f, "GameFontNormal", "TOP", 0, -6)
+    f.title:SetWidth(196)
+    if f.title.SetWordWrap then f.title:SetWordWrap(false) end
+    local label = Text(f, "GameFontHighlight", "BOTTOMLEFT", 22, 20)
+    label:SetText("Amount")
+    local box = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
+    box:SetSize(80, 22)
+    box:SetPoint("LEFT", label, "RIGHT", 14, 0)
+    box:SetAutoFocus(false)
+    box:SetNumeric(true) -- digits only
+    box:SetMaxLetters(5) -- the sniper's most, 99,999
+    box:SetJustifyH("RIGHT")
+    box:SetTextInsets(0, 4, 0, 0)
+    box:SetScript("OnEnterPressed", SubmitAmount)
+    box:SetScript("OnEscapePressed", CloseAmount)
+    f.box = box
+    f:SetScript("OnHide", function(self) self.ask = nil end)
+    -- Esc closes it also when the box lost its focus
+    tinsert(UISpecialFrames, AMOUNT_NAME) -- guide: snipe.amount
+    f:Hide()
+    return f
+end
+
+-- Ask for the max units of an item without a plan (FRV-506): price = the path's buyout, mode = FM.SnipeFromTable's
+-- ("add" or "restart"), resume = a paused snipe of it snipes again once it is added (a watch's "Snipe at")
+function FM.SnipeAskAmount(key, price, mode, resume)
+    if type(key) ~= "string" then return end
+    if not amount then amount = CreateAmount() end
+    amount.ask = { key = key, price = price, mode = mode, resume = resume }
+    amount.title:SetText(QualityName(key))
+    amount.box:SetText("")
+    amount:Show()
+    amount:Raise()
+    amount.box:SetFocus()
+end
+
+-- The item the Amount dialog asks for, nil while it is closed (the tests)
+function FM.SnipeAmountAsked()
+    return amount and amount:IsShown() and amount.ask or nil
 end
 
 -- It follows the AH (FRV-39): it hides when the AH closes and comes back when the AH opens again in this session,
