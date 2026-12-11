@@ -3,6 +3,14 @@
 -- Rules:
 --   * a sale is a new entry of the merchant's buyback list (the first read of a session is the base); a full list
 --     drops its oldest entry for it; a buyback gives the sale's units and money back
+--   * FRV-508: the list is read only while the window is open; a read with an entry not loaded yet (0 copper) is no
+--     read; one shorter than the last without a buyback never replaces the base; a full list explains old entries only
+--     by keeping one of them, one it does not explain is the new base with nothing counted, one that shares no entry
+--     with the last read is all new
+--   * the one-time repair (R.vendorRepair = 1): each character's sale lines replayed against its buyback list as the
+--     log has it (its last 12 sales within 12 hours), one second at a time; a run of 2 or more that repeats the list or
+--     the second's kept lines goes, a sale at 0 copper goes, one listed line between two that went goes; any other
+--     line stays, purchases too
 --   * a purchase (BuyMerchantItem: quantity in units, none = one stack; PickupMerchantItem: one stack) is written for
 --     the units that reach your bags, at the offer's price per unit; an offer that costs items or a currency is none
 --   * Profit: a unit you bought on the AH and sold to a vendor counts as sold at the vendor's money against what it
@@ -240,6 +248,158 @@ H.test("vendor: quick purchases of one item, some delivered before the next is a
     env.clock = NOW + 10
     Settle(env)
     H.eq(#r.vendor, 8, "the other one is forgotten")
+end)
+
+-- FRV-508: on 2026-12-10 the reads around a window's close counted the same 12 sales again at the next visit
+H.test("vendor: a list read short, not loaded yet or after the window closed counts no sale twice (FRV-508)", function()
+    local FM, env, m, r = Merchant()
+    env.FireEvent("MERCHANT_SHOW")
+    for i = 1, 12 do
+        Sell(m, POTION, 1, 40 + i)
+        Settle(env)
+    end
+    H.eq(#r.vendor, 12, "12 sales")
+    -- the window closes, and the list reads empty a moment later as the bags change: not read
+    local full = m.buyback
+    env.FireEvent("MERCHANT_CLOSED")
+    m.buyback = {}
+    Settle(env)
+    -- the next visit: the first read sees three entries, the next one entries not loaded yet (0 copper), then all
+    m.buyback = { full[1], full[2], full[3] }
+    env.FireEvent("MERCHANT_SHOW")
+    m.buyback = {}
+    for i, e in ipairs(full) do m.buyback[i] = { key = e.key, qty = e.qty, price = i <= 6 and 0 or e.price } end
+    env.FireEvent("MERCHANT_UPDATE")
+    env.FlushTimers()
+    m.buyback = full
+    env.FireEvent("MERCHANT_UPDATE")
+    env.FlushTimers()
+    H.eq(#r.vendor, 12, "until 1.141 the reads of the next visit counted the 12 sales again")
+    -- the next sale counts once
+    Sell(m, RING, 1, 300)
+    Settle(env)
+    H.eq(#r.vendor, 13, "one line")
+    H.same(Lines(FM, r)[13], { "s", RING, 1, 300, "Ada" }, "the ring")
+end)
+
+H.test("vendor: a full list the last read does not explain counts nothing, one with none of its entries counts all", function()
+    local FM, env, m, r = Merchant()
+    for i = 1, 12 do Sell(m, POTION, 1, 40 + i) end
+    env.FireEvent("MERCHANT_SHOW")
+    -- the six oldest entries first, six others after them: a list never loses its newest entries but by a buyback
+    local base = m.buyback
+    m.buyback = {}
+    for i = 1, 6 do m.buyback[i] = base[i] end
+    for i = 7, 12 do m.buyback[i] = { key = SALT, qty = 5, price = 20 + i } end
+    Settle(env)
+    H.eq(#(r.vendor or {}), 0, "until 1.141 all 12 entries counted")
+    -- it is the new base: the next sale counts once
+    Sell(m, RING, 1, 300)
+    Settle(env)
+    H.same(Lines(FM, r), { { "s", RING, 1, 300, "Ada" } }, "the ring")
+    -- 13 sales between two reads (a junk seller): the list holds the last 12, none of the last read's; all 12 count
+    for i = 1, 13 do Sell(m, LEATHER, 1, 30 + i) end
+    Settle(env)
+    H.eq(#r.vendor, 13, "12 more")
+    H.same(Lines(FM, r)[2], { "s", LEATHER, 1, 32, "Ada" }, "from the second of the 13")
+    H.same(Lines(FM, r)[13], { "s", LEATHER, 1, 43, "Ada" }, "to the last")
+end)
+
+-- Sale lines as R.vendor holds them: { seconds after NOW, key, qty, money, who (Ada), kind (s) }
+local function VendorLog(rows)
+    local out = {}
+    for i, row in ipairs(rows) do
+        out[i] = table.concat({ tostring(NOW + row[1]), row[6] or "s", row[2], tostring(row[3]), tostring(row[4]),
+            row[5] or "Ada" }, ",")
+    end
+    return out
+end
+
+-- { key, qty, money } of 2026-12-10, Elfiehu: the 12 sales of 20:25:19 to 20:26:29
+local TWELVE = { { "1074", 2, 982 }, { "6300", 1, 443 }, { "16681", 1, 12769 }, { "4304", 1, 300 },
+    { "10112", 1, 19071 }, { "18945", 9, 900 }, { "10285", 2, 2000 }, { "4337", 2, 1500 }, { "12037", 1, 87 },
+    { "12208", 2, 300 }, { "12203", 3, 261 }, { "12205", 6, 672 } }
+
+-- One second's lines; zero[i]: the entry not loaded yet (1 unit at 0 copper)
+local function At(t, sales, who, zero)
+    local rows = {}
+    for i, e in ipairs(sales) do
+        local unloaded = zero and zero[i]
+        rows[i] = { t, e[1], unloaded and 1 or e[2], unloaded and 0 or e[3], who }
+    end
+    return rows
+end
+
+local function Join(...)
+    local out = {}
+    for _, part in ipairs({ ... }) do
+        for _, row in ipairs(part) do out[#out + 1] = row end
+    end
+    return out
+end
+
+H.test("vendor repair: the lists counted again go once per bucket; sales, purchases and other characters stay", function()
+    local FM, env, m, r = Merchant()
+    H.eq(r.vendorRepair, 1, "a new bucket is marked")
+    r.vendorRepair = nil
+    local rows = {}
+    for i, e in ipairs(TWELVE) do rows[i] = { i, e[1], e[2], e[3] } end
+    -- the next visit's first read: the same 12 again in one second (20:28:03), a purchase and Bea's own sales between
+    local later = { { 102, "13146", 1, 34704 }, { 110, "272016", 1, 100000 } }
+    -- the list read with entries not loaded yet (0 copper) and a second later loaded (22:33:27 and 22:33:28): the last
+    -- 12 sales, TWELVE's first two gone for the two later sales
+    local list = {}
+    for i = 3, 12 do list[#list + 1] = TWELVE[i] end
+    list[11], list[12] = { "13146", 1, 34704 }, { "272016", 1, 100000 }
+    local zero = { true, false, true, false, true, true, false, true, true, false, true, true }
+    rows = Join(rows, At(100, TWELVE), { { 100, SALT, 20, 100, "Ada", "b" } }, At(100, TWELVE, "Bea"), later,
+        At(200, list, "Ada", zero), At(201, list),
+        -- an identical stack sold again in a second of its own stays; two identical stacks in one second stay
+        { { 300, "4304", 1, 300 }, { 301, "2589", 1, 10 }, { 301, "2589", 1, 10 } },
+        -- 13 hours later (another session, its list starts empty): the same two sales again stay
+        { { 13 * HOUR, "13146", 1, 34704 }, { 13 * HOUR, "272016", 1, 100000 } })
+    r.vendor = VendorLog(rows)
+    local result = FM.RepairVendorSales(r)
+    H.eq(r.vendorRepair, 1, "the mark")
+    H.same(result, { t = NOW, lines = 36, money = 39285 + 1959 + 172564 }, "36 lines, 21g 38s 8c")
+    H.same(r.vendorRepaired, result, "saved")
+    local want = Join((function()
+        local first = {}
+        for i, e in ipairs(TWELVE) do first[i] = { i, e[1], e[2], e[3] } end
+        return first
+    end)(), { { 100, SALT, 20, 100, "Ada", "b" } }, At(100, TWELVE, "Bea"), later,
+        { { 300, "4304", 1, 300 }, { 301, "2589", 1, 10 }, { 301, "2589", 1, 10 } },
+        { { 13 * HOUR, "13146", 1, 34704 }, { 13 * HOUR, "272016", 1, 100000 } })
+    H.same(r.vendor, VendorLog(want), "the log")
+    env.FlushTimers()
+    H.eq(env.printed[#env.printed]:find("36 sales to a vendor that were logged twice removed", 1, true) ~= nil, true,
+        "the chat says what went")
+    -- it runs once: a sale logged after it stays at the next load
+    r.vendor[#r.vendor + 1] = VendorLog({ { 13 * HOUR + 1, "13146", 1, 34704 } })[1]
+    H.eq(FM.RepairVendorSales(r), nil, "once")
+    H.eq(#r.vendor, #want + 1, "the new line stays")
+end)
+
+-- 2026-12-10 20:25:19, Elfiehu: a junk seller's sale read while the list changed took entries twice in one second
+H.test("vendor repair: within one second, the entries a read took twice go and the sales between them stay", function()
+    local FM, env, m, r = Merchant()
+    r.vendorRepair = nil
+    local rows = { { 1, "15415", 1, 500 }, { 1, "15416", 1, 1000 }, { 2, "8171", 1, 500 }, { 2, "4304", 1, 300 } }
+    local block = { { "4787", 1, 577 }, { "13818", 1, 13431 }, { "13817", 1, 18796 }, { "4585", 5, 2915 },
+        { "15416", 1, 1000 }, { "8171", 1, 500 }, { "4304", 1, 300 }, -- the list's last three again
+        { "19934", 1, 1400 }, { "4583", 2, 1624 }, { "4584", 1, 937 },
+        { "4787", 1, 577 }, { "13818", 1, 13431 }, { "13817", 1, 18796 }, { "4585", 5, 2915 }, -- this second's first four
+        { "1074", 2, 982 }, { "6300", 1, 443 } }
+    -- a later read of the list with its newest entry between two others (Shapri, 2026-12-10 14:04:03: the sale the
+    -- read before had found between two runs of the list read again)
+    local again = { { "8171", 1, 500 }, { "4304", 1, 300 }, { "19934", 1, 1400 }, { "4583", 2, 1624 }, { "6300", 1, 443 },
+        { "4584", 1, 937 }, { "1074", 2, 982 } }
+    r.vendor = VendorLog(Join(rows, At(50, block), At(60, again)))
+    local result = FM.RepairVendorSales(r)
+    H.same(result, { t = NOW, lines = 14, money = 1800 + 35719 + 6186 }, "7 lines and the 7 read again")
+    local keep = {}
+    for _, i in ipairs({ 1, 2, 3, 4, 8, 9, 10, 15, 16 }) do keep[#keep + 1] = block[i] end
+    H.same(r.vendor, VendorLog(Join(rows, At(50, keep))), "the sales of that second, each once")
 end)
 
 H.test("vendor: the log keeps a year and 10000 lines, and its lines parse", function()

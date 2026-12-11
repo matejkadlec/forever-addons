@@ -255,19 +255,27 @@ local function MadeRecipe(key, logged)
     return recipe
 end
 
--- The first recipe of every product in the craft log (of char, or of every character): materials per unit made
+-- The first recipe of every product in the craft log (of char, or of every character): materials per unit made. A
+-- line with fewer units than crafts is short (until 1.141 units that left the bags while the batch ran were taken off
+-- it, FRV-507: Wild Leather Shoulders of 2026-12-05, 2 units of 5 crafts, gave 2.5 times the recipe): the product's
+-- first line that is not short is its recipe, the short one only when it has no other
 local function LoggedRecipes(r, char)
-    local recipes = {}
+    local recipes, short = {}, {}
     for _, line in ipairs(type(r.crafts) == "table" and r.crafts or {}) do
         local c = FM.ParseCraft and FM.ParseCraft(line)
-        if c and (char == nil or c.char == char) and not recipes[c.key] and c.units > 0 and #c.mats > 0 then
-            local recipe = {}
-            for i, m in ipairs(c.mats) do recipe[i] = { key = m.key, n = m.units / c.units } end
-            recipes[c.key] = recipe
+        if c and (char == nil or c.char == char) and (not recipes[c.key] or short[c.key]) and c.units > 0
+            and #c.mats > 0 then
+            local isShort = c.units < c.crafts
+            if not recipes[c.key] or not isShort then
+                local recipe = {}
+                for i, m in ipairs(c.mats) do recipe[i] = { key = m.key, n = m.units / c.units } end
+                recipes[c.key], short[c.key] = recipe, isShort or nil
+            end
         end
     end
     return recipes
 end
+FM.LoggedRecipes = LoggedRecipes -- for the tests (tests/forevermarket/crafts_test.lua)
 
 -- track (FM.UnitFates, FRV-467): the lots carry the purchases their units come from and how many were listed; a
 -- post lists the newest units not listed yet (you list what you just bought or made), and an auction that comes back

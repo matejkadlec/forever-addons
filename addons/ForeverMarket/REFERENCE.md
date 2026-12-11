@@ -411,9 +411,15 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
     window's Create / Create All (`C_TradeSkillUI.CraftRecipe` hooked, so also crafts another AddOn starts through
     it). The recipe's schematic (`C_TradeSkillUI.GetRecipeSchematic`; ForeverArtisan's recipe of that spell when the
     schematic has no item product) gives the product and the materials per craft; their counts (bags and every
-    bank) are taken before the first cast, and after every bag update crafts done = the fewest of (a material's
-    units gone / its units per craft) and units made = the product's count now - before, so Create All batches,
-    multi-unit recipes and random amounts count as they came out. One line per batch, written again as it goes; a
+    bank) are taken before the first cast. Since 1.142 (FRV-507) what the batch did is counted step by step: units
+    made = the sum of the product's rises between two looks (after every bag update), crafts done = your own
+    successful casts of the recipe (while none with a readable spell ID came, the fewest of a material's falls / its
+    units per craft), and a batch that ends writes at least its crafts x the recipe's least units per craft (a unit
+    still on its way when the next craft closed it), so Create All batches, multi-unit recipes and random amounts
+    count as they came out, and units posted, mailed or sold or materials bought while it runs are no part of it.
+    Until 1.141 units made = the product's count now - before: 7 Turtle Scale Bracers posted while a batch of 3 cast
+    (2026-12-07) left that batch without a line (FRV-490). The Profit tab's recipe of an item from the log leaves
+    out a short line (fewer units than crafts) when the item has another line. One line per batch, written again as it goes; a
     batch ends once its crafts are done and nothing changed for 3 s, after 30 s without a change (plus the recipe's
     cast time) while no profession cast is running (`UnitCastingInfo("player")`'s `isTradeskill`), or with the next
     craft. A craft casts long on Forever (Dusky Boots 45 s): until 1.38.5 a batch ended after 30 s, before such a
@@ -3560,8 +3566,16 @@ AH (below): loot, quests, trainers, repairs and flights never move it.
   units cost" in the item tooltip above): what reaches your bags at a merchant without one is looted. The
   maintainer's saved data of 2026-12-11 holds 57 purchase lines of two characters (Elfiehu, Shapri) from 2026-12-09
   on, as he clicked them (stacks of 20 Hot Spices, 5 Morning Glory Dew), so the purchase hooks record in game; that
-  no purchase is ever missed is not proven. Sales are partly logged twice there (the 12 sales of 20:25 again at 20:28
-  on 2026-12-10, FRV-508)
+  no purchase is ever missed is not proven. Sales were partly logged twice there (the 12 sales of 20:25 again at 20:28
+  on 2026-12-10, FRV-508): until 1.141 the list read at the window's close, or the next visit's first reads (a list
+  not loaded yet, its entries at 0 copper), became the base, and the next full read counted every entry again. Since
+  1.142 the list is read only while the window is open, a read with an entry not loaded yet is no read, a list
+  shorter than the base never replaces it, and a full list explains old entries only by keeping one of them. A
+  one-time repair (`vendorRepair`, a chat line) removed the sales logged twice: each character's sales replayed
+  against its buyback list as the log has it (its last 12 sales within 12 hours), a run of 2 or more lines in one
+  second that repeats the list (or that second's lines) goes, a sale at 0 copper goes, one listed line between two
+  that went goes; on the maintainer's data 156 lines (42g 57s 81c, almost all of it Elfiehu's lists read again on
+  2026-12-10 and 11), purchases untouched
 
 * **Before any AH activity** (1.115, FRV-425: `series.activity`, `FM.PerfEmptyText`): while the logs hold no AH
   purchase, post or AH mail of the character shown (or of any, with "All characters"), a text stands in the graph's
@@ -4550,7 +4564,7 @@ newer version of Forever Marketplace. Update the AddOn; until then nothing is re
 it reads are still filled in, and a bucket it makes itself (a new realm or faction, `/fm wipe confirm`: no
 `keyVersion` yet) gets its marks as any new bucket does, so the newer build does not repair it again. Every one-time
 repair marks a bucket it has done with its number (`keyVersion`, `mailRepair`, `buysRepair`, `craftsRepair`,
-`poolRepair`, `variantsRepair`, `itemSearchRepair`, `batchesFill`, `farm.skinRepair`, `heldRepair`) and leaves a bucket at that number or above
+`poolRepair`, `variantsRepair`, `itemSearchRepair`, `batchesFill`, `farm.skinRepair`, `heldRepair`, `vendorRepair`) and leaves a bucket at that number or above
 alone; until 1.118 only exactly its own number, so an older build repaired data a newer one had repaired (the repairs
 are not safe twice: on the maintainer's file the invoice log lost 10 lines and the item searches' rows were
 multiplied again) and wrote its lower number. A mark that is not a number counts as not done.
@@ -4707,6 +4721,8 @@ Picks skip).
   `batchesFill` = 1
 * `heldRepair` (1.132, FRV-468) = 1: the one-time repair of the readings' marks (`worth`, `heldLog`) by the guard's
   rule of 1.132 has run
+* `vendorRepair` (1.142, FRV-508) = 1: the one-time repair of the vendor log's sales logged twice has run;
+  `vendorRepaired` = { t, lines, money } what it removed (absent when it found nothing)
 * `plans` (1.40, FRV-103) `t,char,key,kind,batch,invest,expected,conf,rank,x`: the picks of every plan (Picks, the
   order and the plan to be measured later against what sold, FRV-125), one line each: t = when it was planned, kind
   `craft` (Craft and sell) / `wait` (Craft and wait) / `stock` / `swait` (Stock, wait) / `learn` / `vendor` / `flip`,

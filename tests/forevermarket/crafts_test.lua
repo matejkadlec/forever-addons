@@ -1,8 +1,14 @@
 -- ForeverMarket trade/Crafts.lua: the craft log (the item tooltip's cost section is tests/forevermarket/costsection_test.lua).
 -- Rules:
 --   * a Create / Create All batch (C_TradeSkillUI.CraftRecipe) is one line "t,key,units,crafts,char,spell,mats":
---     crafts done = the fewest of (a material's units gone / its units per craft), units = the product's count now
---     - before; written once both have moved, then rewritten in place
+--     written once crafts and units have moved, then rewritten in place. Counted step by step (FRV-507), so what
+--     moves for another reason while the batch runs is no part of it:
+--       - crafts done = the player's cast successes of the recipe (UNIT_SPELLCAST_SUCCEEDED), at most the batch's
+--         casts; without a readable one (a secret spell ID, no event) the fewest of (a material's falls / its units
+--         per craft), a material that came in left out
+--       - units = the sum of the product's rises, units that left (posted, mailed) left out; when the batch ends at
+--         least crafts x the recipe's least units per craft (quantityMin), unless the next craft makes the same item
+--   * the Profit tab's recipe of a product (trade/Basis.lua) is its first line that is not short of units
 --   * a material's basis (while your pool has not started, else tests/forevermarket/craftpool_test.lua): the units you
 --     hold are your newest acquisitions (purchases, own crafts, less what your earlier crafts used of them) and the
 --     craft uses the oldest first; units no record covers are the oldest, at the vendor price, else at no cost (FRV-395:
@@ -64,6 +70,11 @@ end
 
 local function Line(t, key, units, crafts, spell, mats)
     return string.format("%d,%s,%d,%d,Tester,%d,%s", t, key, units, crafts, spell, mats)
+end
+
+-- The player's cast of a recipe succeeds (UNIT_SPELLCAST_SUCCEEDED: unit, cast GUID, spell ID)
+local function Cast(env, spell)
+    env.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-3-1", spell)
 end
 
 H.test("crafts: a Create All batch is one line with its crafts, units and the materials' basis", function()
@@ -320,4 +331,160 @@ H.test("crafts: /fm item reports your crafts of an item", function()
     H.eq(FM.CraftReport("100"), "crafted 5 in 2 batches; newest 1h ago, 3 units, materials " .. FM.FormatMoney(300)
         .. " per unit", "report")
     H.eq(FM.CraftReport("1"), nil, "never crafted")
+end)
+
+---------------------------------------------------------------- counted step by step (FRV-507)
+
+-- Turtle Scale Bracers (100) from 8 Thick Leather (1), 12 Turtle Scale (2) and 1 Heavy Silken Thread (3, 30c at a vendor)
+local function Bracers(env)
+    env.schematics[908] = Schematic(100, { { 1, 8 }, { 2, 12 }, { 3, 1 } })
+end
+
+-- The maintainer's session of 2026-12-07 15:24 (FRV-490): the 7 bracers of the batch before were posted while the
+-- first of a batch of 3 cast. Until 1.141 the count never rose above its start, and the batch had no line
+H.test("crafts: units posted while the batch casts do not shorten its line (the bracers of 2026-12-07)", function()
+    local FM, env, r = Load()
+    Bracers(env)
+    env.counts = { ["1"] = 24, ["2"] = 36, ["3"] = 3, ["100"] = 7 }
+    env.C_TradeSkillUI.CraftRecipe(908, 3)
+    Bags(env, { ["100"] = -7 }) -- posted at the AH
+    for _ = 1, 3 do
+        Cast(env, 908)
+        Bags(env, { ["1"] = -8, ["2"] = -12, ["3"] = -1, ["100"] = 1 })
+    end
+    H.same(r.crafts, { Line(NOW, "100", 3, 3, 908, "1:24:0:24/2:36:0:36/3:3:90:3") }, "3 units, 3 crafts, the materials of 3")
+    -- the post and the first craft's bracers in one reading (a net fall): the batch ends with its 3 units
+    env.clock = NOW + 60
+    env.FlushTimers()
+    env.counts = { ["1"] = 24, ["2"] = 36, ["3"] = 3, ["100"] = 7 }
+    env.C_TradeSkillUI.CraftRecipe(908, 3)
+    Cast(env, 908)
+    Bags(env, { ["1"] = -8, ["2"] = -12, ["3"] = -1, ["100"] = 1 - 7 })
+    for _ = 1, 2 do
+        Cast(env, 908)
+        Bags(env, { ["1"] = -8, ["2"] = -12, ["3"] = -1, ["100"] = 1 })
+    end
+    env.clock = NOW + 65
+    env.FlushTimers()
+    H.eq(r.crafts[2], Line(NOW + 60, "100", 3, 3, 908, "1:24:0:24/2:36:0:36/3:3:90:3"), "3 units once the batch ended")
+end)
+
+-- Light Leather Reagent Bag of 2026-11-27 14:22: 22 units posted while the batch ran, the line said 22 of 30 crafts
+H.test("crafts: 30 crafts with 22 units posted after the 22nd make 30 units", function()
+    local FM, env, r = Load()
+    env.counts = { ["1"] = 60 }
+    env.schematics[904] = Schematic(200, { { 1, 2 } })
+    env.C_TradeSkillUI.CraftRecipe(904, 30)
+    for i = 1, 30 do
+        Cast(env, 904)
+        Bags(env, { ["1"] = -2, ["200"] = 1 })
+        if i == 22 then Bags(env, { ["200"] = -22 }) end
+    end
+    H.same(r.crafts, { Line(NOW, "200", 30, 30, 904, "1:60:0:60") }, "30 units, 30 crafts")
+end)
+
+-- Dark Leather Tunic of 2026-11-24 00:08: thread and dye came in during the batch, the line said 3 crafts of 5
+H.test("crafts: materials that arrive during a batch cut neither its crafts nor its materials", function()
+    local FM, env, r = Load()
+    env.counts = { ["1"] = 30, ["3"] = 10 }
+    env.schematics[909] = Schematic(100, { { 1, 6 }, { 3, 2 } })
+    env.C_TradeSkillUI.CraftRecipe(909, 5)
+    for i = 1, 5 do
+        Cast(env, 909)
+        Bags(env, { ["1"] = -6, ["3"] = -2, ["100"] = 1 })
+        if i == 3 then Bags(env, { ["3"] = 20 }) end -- thread bought from a vendor
+    end
+    H.same(r.crafts, { Line(NOW, "100", 5, 5, 909, "1:30:0:30/3:10:300:10") }, "5 crafts, 5 units, the materials of 5")
+    -- the cast successes decide: a purchase in the same reading as a craft, and leather mailed away, change nothing
+    env.clock = NOW + 60
+    env.FlushTimers()
+    env.counts = { ["1"] = 40, ["3"] = 6, ["100"] = 0 }
+    env.C_TradeSkillUI.CraftRecipe(909, 3)
+    Cast(env, 909)
+    Bags(env, { ["1"] = -6, ["3"] = -2 + 10, ["100"] = 1 })
+    Bags(env, { ["1"] = -10 }) -- mailed to another character
+    Cast(env, 909)
+    Bags(env, { ["1"] = -6, ["3"] = -2, ["100"] = 1 })
+    H.eq(r.crafts[2], Line(NOW + 60, "100", 2, 2, 909, "1:12:0:40/3:4:120:6"), "2 crafts by their casts")
+end)
+
+-- Herbalist's Gloves of 2026-12-06 16:42: the next batch started in the second the eighth cast ended, before its
+-- gloves arrived; the line said 7 units of 8 crafts
+H.test("crafts: a batch the next craft closes right after its last cast succeeded has all its units", function()
+    local FM, env, r = Load()
+    env.counts = { ["1"] = 16, ["2"] = 4 }
+    env.schematics[910] = Schematic(100, { { 1, 2 } })
+    env.schematics[911] = Schematic(300, { { 2, 1 } })
+    env.C_TradeSkillUI.CraftRecipe(910, 8)
+    for i = 1, 8 do
+        Cast(env, 910)
+        Bags(env, { ["1"] = -2, ["100"] = i < 8 and 1 or 0 })
+    end
+    H.same(r.crafts, { Line(NOW, "100", 7, 8, 910, "1:16:0:16") }, "the eighth pair of gloves is not in the bags yet")
+    env.clock = NOW + 1
+    env.C_TradeSkillUI.CraftRecipe(911, 4) -- the queue's next row
+    H.eq(r.crafts[1], Line(NOW, "100", 8, 8, 910, "1:16:0:16"), "closed with its 8 units")
+    Bags(env, { ["100"] = 1 }) -- the gloves arrive: no part of the next batch
+    Cast(env, 911)
+    Bags(env, { ["2"] = -1, ["300"] = 1 })
+    H.same(r.crafts, { Line(NOW, "100", 8, 8, 910, "1:16:0:16"), Line(NOW + 1, "300", 1, 1, 911, "2:1:0:4") }, "both lines")
+    -- the next craft makes the same item: its batch counts the unit on its way when it arrives
+    env.clock = NOW + 60
+    env.FlushTimers()
+    env.counts = { ["1"] = 8, ["100"] = 0 }
+    env.C_TradeSkillUI.CraftRecipe(910, 2)
+    Cast(env, 910)
+    Bags(env, { ["1"] = -2, ["100"] = 1 })
+    Cast(env, 910)
+    Bags(env, { ["1"] = -2 })
+    env.clock = NOW + 61
+    env.C_TradeSkillUI.CraftRecipe(910, 2)
+    Bags(env, { ["100"] = 1 }) -- the second craft's gloves
+    for _ = 1, 2 do
+        Cast(env, 910)
+        Bags(env, { ["1"] = -2, ["100"] = 1 })
+    end
+    H.eq(r.crafts[3], Line(NOW + 60, "100", 1, 2, 910, "1:4:0:8"), "the first batch keeps its unit in the bags")
+    H.eq(r.crafts[4], Line(NOW + 61, "100", 3, 2, 910, "1:4:0:4"), "the second counts the unit that arrived during it")
+end)
+
+-- The event is SecretWhenUnitSpellCastRestricted: a secret spell ID cannot be compared, the bags decide
+H.test("crafts: without a readable cast success the bags decide, by the materials' falls and the product's rises", function()
+    local FM, env, r = Load()
+    local SECRET = {}
+    env.issecretvalue = function(v) return v == SECRET end
+    env.counts = { ["1"] = 10, ["200"] = 4 }
+    env.schematics[904] = Schematic(200, { { 1, 2 } })
+    env.C_TradeSkillUI.CraftRecipe(904, 5)
+    for i = 1, 5 do
+        Cast(env, SECRET)
+        Bags(env, { ["1"] = -2, ["200"] = 1 })
+        if i == 1 then Bags(env, { ["200"] = -5 }) end -- posted
+        if i == 2 then Bags(env, { ["1"] = 4 }) end -- bought
+    end
+    H.same(r.crafts, { Line(NOW, "200", 5, 5, 904, "1:10:0:10") }, "5 crafts by the falls, 5 units by the rises")
+    -- no cast event at all: the same
+    env.clock = NOW + 60
+    env.FlushTimers()
+    env.counts = { ["1"] = 4, ["200"] = 3 }
+    env.C_TradeSkillUI.CraftRecipe(904, 2)
+    Bags(env, { ["1"] = -2, ["200"] = 1 })
+    Bags(env, { ["200"] = -4 })
+    Bags(env, { ["1"] = -2, ["200"] = 1 })
+    H.eq(r.crafts[2], Line(NOW + 60, "200", 2, 2, 904, "1:4:0:4"), "2 crafts, 2 units")
+end)
+
+-- Wild Leather Shoulders of 2026-12-05 19:39: 2 units of 5 crafts, until 1.141 the Profit tab's recipe of the item
+-- (materials / units) and 2.5 times the real one
+H.test("crafts: the Profit tab's recipe of an item skips a line short of units when another line has it", function()
+    local FM = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua",
+        "trade/Crafts.lua", "trade/Basis.lua" })
+    local r = { crafts = {
+        Line(NOW - 7200, "100", 2, 5, 912, "1:40:0:40"),
+        Line(NOW - 3600, "100", 3, 3, 912, "1:24:0:30"),
+        Line(NOW - 1800, "300", 1, 2, 913, "2:2:0:2"),
+    } }
+    local recipes = FM.LoggedRecipes(r)
+    H.same(recipes["100"], { { key = "1", n = 8 } }, "8 leather a unit, from the line of 3, not 20 from the short one")
+    H.same(recipes["300"], { { key = "2", n = 2 } }, "a short line is the recipe when the item has no other")
 end)

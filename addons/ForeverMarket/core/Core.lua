@@ -1458,6 +1458,7 @@ function FM.R()
         if FM.RepairVariants then FM.RepairVariants(r) end -- the random suffix marks an empty name set go (FRV-138, core/Store.lua)
         if FM.RepairItemSearches then FM.RepairItemSearches(r) end -- item searches' last auctions in one unit (FRV-276, scan/Search.lua)
         if FM.RepairFarmSkins then FM.RepairFarmSkins(r) end -- the farm log's false skins go (FRV-295, scan/FarmLog.lua)
+        if FM.RepairVendorSales then FM.RepairVendorSales(r) end -- sales to a vendor logged twice go (FRV-508, scan/Vendor.lua)
         -- your batches per item filled once from the logs, after the AH mail repair (FRV-442, trade/Listings.lua)
         if FM.FillOwnBatches then FM.FillOwnBatches(r) end
         -- the Profit tab's readings left out because a fall with a sale's mail in it could not heal, judged again after
