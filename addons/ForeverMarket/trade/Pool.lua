@@ -25,11 +25,16 @@ local _, FM = ...
 --       - units another character of yours mailed (FRV-398): with the parts they left that character with, so
 --         crafted stays crafted, bought stays bought and looted stays looted. They wait in this character's book
 --         (book.wait, kind m) and arrive by the same rule as purchases
---       - units from a vendor at the vendor's price (bags that changed at a merchant: what that merchant's list asks
---         for the item, FM.MerchantUnit, limited stock too; else a vendor price ForeverMarket knows)
---       - anything else (looted, skinned, gathered, traded, mail from someone else, cash on delivery mail): an item a
---         vendor sells without limit at the vendor's price, everything else looted at no cost. Every unit enters:
---         none waits for a price
+--       - units from a vendor at the price you paid: only the purchases scan/Vendor.lua recorded (R.vendor lines of
+--         kind b, FRV-469: the units that reached your bags after a click on a merchant's offer for gold), written
+--         since the last look (FRV-492); a rise takes them right after crafted units. Until 1.140 a rise while a
+--         merchant's window was open, or closed less than 2 s before, counted as bought there at what its list asked
+--         (limited stock too), else at any vendor price ForeverMarket knew, so a quest's reward or a container opened
+--         at a merchant read "from a vendor": a Black Lotus at 50g
+--       - anything else (looted, skinned, gathered, a quest's reward, traded, mail from someone else, cash on delivery
+--         mail): looted at no cost. Every unit enters: none waits for a price. Until 1.140 an item a vendor sells
+--         without limit entered at the vendor's price here too; since every purchase from a vendor is recorded, a
+--         unit no purchase line covers was not bought there (17 Roasted Quail looted read "from a vendor, 7s 58c")
 --   * Units go out (used in a craft, sold, vendored, destroyed, mailed, posted): the count falls, the average stays,
 --     and every origin gives its share. Units mailed to another character of yours give their share to it: they
 --     wait in its book (FM.PoolSent, from scan/Characters.lua when the server confirms the mail)
@@ -47,10 +52,11 @@ local _, FM = ...
 --     loaded would else throw their cost away); no look in the first seconds after a login
 --   * It starts once per character from the data of that moment: the units you hold at the craft log's estimate
 --     (FM.HeldLots: your purchases and crafts less what your crafts used), the rest by the rule for units nobody
---     recorded (FM.UnrecordedUnit): an item a vendor sells without limit from a vendor at the vendor's price, everything
---     else held before the pool started (kind h, FRV-423: at no cost like looted units, but a new player's logs are
---     empty, so most of his inventory was "looted or gathered" until 1.112), and the purchases made after the last
---     look into the mailbox wait
+--     recorded (FM.UnrecordedUnit): an item a vendor sells without limit from a vendor at the vendor's price (no log
+--     tells where units held before the pool came from; this guess stays at the start only), everything else held
+--     before the pool started (kind h, FRV-423: at no cost like looted units, but a new player's logs are empty, so
+--     most of his inventory was "looted or gathered" until 1.112), and the purchases made after the last look into the
+--     mailbox wait
 --
 -- R.pool[char] = {
 --   t = when it started, at = the last look, post = the newest post line seen,
@@ -67,9 +73,13 @@ local _, FM = ...
 --           30 days (a mail's life), 300 lines at most
 --   out   = { [key] = "units|cost|t|kind:t:units:cost;..." }  units posted on the AH with what they left with, and the
 --           origins they came from (a line of before 1.105, "units|cost|t", reads as one o part); 30 days
---   crafts = { ["t:key"] = units }  craft lines whose units entered already; a day }
--- r.poolRepair = 1 (1.105, FRV-395): the saved pools of every character of the bucket were mended once, every l part's
--- cost set to 0 and the pool's cost lowered by it (FM.RepairPool)
+--   crafts = { ["t:key"] = units }  craft lines whose units entered already; a day
+--   vbuys  = { ["t:key"] = units }  units of this character's vendor purchase lines of that second a look has seen
+--           (1.140.1, FRV-492: they entered then, or had left before it); kept while their lines are not older than
+--           the last look }
+-- r.poolRepair (FM.RepairPool, each step once per bucket):
+--   1 (1.105, FRV-395): every l part's cost set to 0 and the pool's cost lowered by it
+--   2 (1.140.1, FRV-492): the v parts no vendor purchase line explains are looted units at no cost
 
 local type = type
 local pairs = pairs
@@ -82,6 +92,7 @@ local math_max = math.max
 local string_format = string.format
 local table_concat = table.concat
 local table_remove = table.remove
+local table_insert = table.insert
 local table_sort = table.sort
 
 local WAIT_DAYS = 30 -- a mail lives 30 days: a purchase older than that is no longer on its way
@@ -90,13 +101,14 @@ local OUT_DAYS = 30
 local CRAFT_SEEN = 86400 -- a craft line counts as new for a day
 local WEEK = 7 * 86400 -- purchases older than this merge into one bought part
 local RECENT_MAX = 6 -- bought parts kept apart at most; the oldest merge into one
-local WINDOW_GRACE = 2 -- seconds after the mailbox or a merchant closed that a bag change still counts as from it
+local WINDOW_GRACE = 2 -- seconds after the mailbox closed that a bag change still counts as from it
 local LOGIN_QUIET = 10 -- seconds after login without a look: the bags' containers may still be loading (FRV-73)
 local BACK_SECONDS = 30 -- units that left and are back within this long are the same units (a bag read too early,
                         -- an item put into a mail or a trade and taken back, sold to a vendor and bought back)
 local POST_SECONDS = 60 -- posted units count as posted for this long after the look that found their post line: the
                         -- line is written at the click on Post, the units leave when the server answers (FRV-232)
-local POOL_REPAIR = 1 -- r.poolRepair: the saved pools' looted parts mended to cost nothing (FRV-395)
+local POOL_REPAIR = 2 -- r.poolRepair: 1 the saved pools' looted parts mended to cost nothing (FRV-395), 2 their
+                      -- vendor parts no purchase line explains made looted (FRV-492)
 FM.POOL_REPAIR = POOL_REPAIR -- the test of FRV-437 marks a bucket one above it
 local ARRIVE_SECONDS = 60 -- a waiting line counts as arrived unseen only by a reading this much newer than it: the
                           -- mail of a purchase may still be on its way (FRV-397)
@@ -129,7 +141,7 @@ local function Book(r, char, create)
         book = {}
         r.pool[char] = book
     end
-    for _, name in ipairs({ "items", "wait", "out", "crafts" }) do
+    for _, name in ipairs({ "items", "wait", "out", "crafts", "vbuys" }) do
         if type(book[name]) ~= "table" then book[name] = {} end
     end
     return book
@@ -325,8 +337,12 @@ end
 ---------------------------------------------------------------- what came since the last look
 
 -- Lines older than the pool keeps go: waiting purchases after a mail's life, units out on the AH after the same,
--- seen craft lines after a day
+-- seen craft lines after a day, the marks of vendor purchase lines older than the last look (no rise takes them)
 local function Prune(book, now)
+    for id in pairs(book.vbuys) do
+        local t = tonumber(tostring(id):match("^(%d+):"))
+        if not t or t < (book.at or 0) then book.vbuys[id] = nil end
+    end
     local wait = book.wait
     local i = 1
     while wait[i] do
@@ -384,6 +400,36 @@ local function NewCrafts(r, char, book, key, now)
         end
     end
     return units, priced and cost or nil
+end
+
+-- This character's purchases from a vendor a look can take (FRV-492): the lines of kind b of scan/Vendor.lua
+-- (R.vendor, oldest first, written when the units reached your bags) as new as the last look or newer, those of one
+-- second and item together, less what the looks before saw of them (book.vbuys: a line of the last look's second is
+-- in this window too). Returns key -> { { id, units, money, fresh }, ... } oldest first, and id -> the same entry. A
+-- look sees every line it can take at its full units (FM.PoolUpdate marks them at its end): units it did not take
+-- were used or left before it, so a line explains a rise only at the first look after it was written
+local function NewVendorBuys(r, char, book)
+    local list = type(r.vendor) == "table" and r.vendor or {}
+    local since = math_max(book.t or 0, book.at or 0)
+    local byKey, byId = {}, {}
+    for i = #list, 1, -1 do
+        local t = tonumber(tostring(list[i]):match("^(%d+),"))
+        if not t or t < since then break end
+        local e = FM.ParseVendorLine and FM.ParseVendorLine(list[i])
+        if e and e.kind == "b" and e.who == char and e.qty > 0 then
+            local id = e.t .. ":" .. e.key
+            local s = byId[id]
+            if not s then
+                s = { id = id, units = 0, money = 0 }
+                byId[id] = s
+                byKey[e.key] = byKey[e.key] or {}
+                table_insert(byKey[e.key], 1, s)
+            end
+            s.units, s.money = s.units + e.qty, s.money + e.money
+        end
+    end
+    for _, s in pairs(byId) do s.fresh = s.units - (book.vbuys[s.id] or 0) end
+    return byKey, byId
 end
 
 -- Takes up to n units of an item from its waiting lines, the oldest first: which = "buy" the purchases, "mail" the
@@ -520,48 +566,32 @@ end
 
 ---------------------------------------------------------------- the look
 
--- The windows units come through, the mailbox and a merchant: moved = your bags changed while it was open (or
--- within WINDOW_GRACE of its closing: a take arrives a moment after the click) since the last look. The look
--- itself comes 2 s after the last change, or after a fight, so what it sees is judged by where the change happened.
--- at = the second of the last such change, visit = counts the times it opened in this session
-local function Window(show, close)
-    local w = { open = false, moved = false, visit = 0 }
-    FM.On(show, function()
-        w.open = true
-        w.visit = w.visit + 1
-    end)
-    FM.On(close, function()
-        if w.open then w.closedAt = GetTime() end
-        w.open = false
-    end)
-    return w
-end
-local mailbox = Window("MAIL_SHOW", "MAIL_CLOSED")
-local merchant = Window("MERCHANT_SHOW", "MERCHANT_CLOSED")
+-- The window units come through, the mailbox: moved = your bags changed while it was open (or within WINDOW_GRACE of
+-- its closing: a take arrives a moment after the click) since the last look. The look itself comes 2 s after the
+-- last change, or after a fight, so what it sees is judged by where the change happened. at = the second of the last
+-- such change, visit = counts the times it opened in this session. A merchant's window explains nothing since 1.140.1
+-- (FRV-492): its purchases are recorded (scan/Vendor.lua, TakeVendorBuys)
+local mailbox = { open = false, moved = false, visit = 0 }
+FM.On("MAIL_SHOW", function()
+    mailbox.open = true
+    mailbox.visit = mailbox.visit + 1
+end)
+FM.On("MAIL_CLOSED", function()
+    if mailbox.open then mailbox.closedAt = GetTime() end
+    mailbox.open = false
+end)
 FM.On("BAG_UPDATE_DELAYED", function()
-    local now = GetTime()
-    for _, w in ipairs({ mailbox, merchant }) do
-        if w.open or (w.closedAt and now - w.closedAt < WINDOW_GRACE) then
-            w.moved = true
-            w.at = FM.Now()
-        end
+    if mailbox.open or (mailbox.closedAt and GetTime() - mailbox.closedAt < WINDOW_GRACE) then
+        mailbox.moved = true
+        mailbox.at = FM.Now()
     end
 end)
 
 -- The settled look found your bags and bank unchanged (FM.CheckStock, trade/Sources.lua): the bag events since the
--- last look moved no unit (an item put into another slot, a stack split at the open mailbox or merchant), so they
--- explain no rise that comes later, somewhere else
+-- last look moved no unit (an item put into another slot, a stack split at the open mailbox), so they explain no rise
+-- that comes later, somewhere else
 function FM.PoolSettled()
-    mailbox.moved, merchant.moved = false, false
-end
-
--- What a unit nobody recorded costs (FM.UnrecordedUnit, trade/Crafts.lua): an item a vendor sells without limit at
--- the vendor's price ("v"), everything else looted at no cost ("l")
-local function OtherUnit(key)
-    local unit, src
-    if FM.UnrecordedUnit then unit, src = FM.UnrecordedUnit(key) end
-    if src == "v" and IsNumber(unit) then return unit, "v" end
-    return 0, "l"
+    mailbox.moved = false
 end
 
 -- The first look of a character: the units it holds at the craft log's estimate, the purchases after its last look
@@ -683,7 +713,7 @@ function FM.PoolUpdate()
     local book = Book(r, char, true)
     if not book.t then
         lastUnits = units
-        mailbox.moved, merchant.moved = false, false -- what is held now is the start: no change is left to explain
+        mailbox.moved = false -- what is held now is the start: no change is left to explain
         return Start(r, char, book, units, now)
     end
     Prune(book, now)
@@ -704,13 +734,13 @@ function FM.PoolUpdate()
     end
     -- where the bags changed since the last look. The first look of a session cannot know (mail collected right
     -- before a /reload or a logout): what waits may have arrived
-    local atMail, atMerchant = mailbox.moved or lastUnits == nil, merchant.moved
+    local atMail = mailbox.moved or lastUnits == nil
     -- the last complete mailbox reading tells how many waiting units can have arrived (FRV-397). One older than a bag
     -- change at the mailbox since the last look may not have seen that take yet: this look goes without it
     local reading = FullReading(r, char)
     if reading and mailbox.moved and mailbox.at and reading.t < mailbox.at then reading = nil end
     local latest = reading and reading.t -- the waiting lines a rise may take: as old as the reading or older
-    local unexplained = {} -- { key, pool, units } rises nothing recorded explains
+    local vendorBuys, vendorSeen = NewVendorBuys(r, char, book)
     local keys = {}
     for key in pairs(book.items) do keys[key] = true end
     for key in pairs(units) do keys[key] = true end
@@ -729,10 +759,18 @@ function FM.PoolUpdate()
                 else
                     -- a material had no price at the craft (a line written before the pool started): no cost known,
                     -- like units nobody recorded
-                    local unit, kind = OtherUnit(key)
-                    In(p, kind, now, take, unit, now)
+                    In(p, "l", now, take, 0, now)
                 end
                 d = d - take
+            end
+            -- then the purchases from a vendor (FRV-492): the lines scan/Vendor.lua wrote when their units reached
+            -- your bags, the oldest first, at the price paid
+            for _, s in ipairs(vendorBuys[key] or {}) do
+                local take = math_min(s.fresh, d)
+                if take > EPS then
+                    In(p, "v", now, take, s.money / s.units, now)
+                    s.fresh, d = s.fresh - take, d - take
+                end
             end
             -- then, out of the mail, the purchases on their way, the oldest first: as many as the reading lets arrive
             -- (FRV-397), wherever the look runs; without a complete reading, a rise at the mailbox takes them
@@ -771,10 +809,9 @@ function FM.PoolUpdate()
                 Scale(g.parts, (g.n - take) / g.n)
                 g.cost, g.n = g.cost * (g.n - take) / g.n, g.n - take
             end
-            if d > EPS then
-                unexplained[#unexplained + 1] = { key = key, p = p, n = d,
-                    new = lastUnits ~= nil and held > (lastUnits[key] or 0) }
-            end
+            -- what nothing recorded explains (looted, skinned, gathered, a quest's reward, a container opened, traded,
+            -- mail from someone else): no cost, also at a merchant and for an item a vendor sells (FRV-492)
+            if d > EPS then In(p, "l", now, d, 0, now) end
         elseif d < -EPS then
             -- units left: those you posted wait on the AH with what they cost, the rest is gone
             local out = -d
@@ -816,18 +853,6 @@ function FM.PoolUpdate()
         end
         pools[key] = p
     end
-    -- what nothing recorded explains: bought from a vendor (what that merchant's list asks, else a vendor price
-    -- ForeverMarket knows; your gold is no measure: it also pays repairs and AH purchases between two looks), else
-    -- the rule for units nobody recorded (a vendor's price without limit, else looted at no cost)
-    for _, u in ipairs(unexplained) do
-        local unit, kind
-        if atMerchant and u.new then
-            unit = (FM.MerchantUnit and FM.MerchantUnit(u.key)) or (FM.VendorUnit and FM.VendorUnit(u.key, true)) or nil
-            kind = unit and "v" or nil
-        end
-        if not unit then unit, kind = OtherUnit(u.key) end
-        In(u.p, kind, now, u.n, unit, now)
-    end
     -- units that arrived unseen (FRV-397): waiting units the reading says can have arrived but no rise took (they came
     -- and left between two looks: used or posted at once) enter at what they cost and leave again, so their line ends
     -- and the average moves as it would have. Only lines ARRIVE_SECONDS older than the reading, the mail of a newer
@@ -853,23 +878,22 @@ function FM.PoolUpdate()
         end
     end
     for key, p in pairs(pools) do book.items[key] = Write(p) end
+    -- every vendor purchase line this look could take is seen at its full units (NewVendorBuys)
+    for id, s in pairs(vendorSeen) do book.vbuys[id] = s.units end
     book.at = now
     book.money = nil -- written by 1.62.0 to 1.62.3 (your gold at the last look), no longer used
     lastUnits = units
-    mailbox.moved, merchant.moved = false, false
+    mailbox.moved = false
     return true
 end
 
----------------------------------------------------------------- the one-time repair (FRV-395)
+---------------------------------------------------------------- the one-time repairs (FRV-395, FRV-492)
 
--- Once per realm bucket (r.poolRepair, from FM.R): until 1.104 looted units entered a pool at their AH price of that
--- moment. Every character's saved pools are mended: an l part's cost becomes 0 and the pool's cost falls by it. Nothing
--- else is rewritten: o parts, out lines and c parts stay (a c part made before keeps a material cost that may hold
--- looted materials at the AH price of then; a pool cannot be replayed). Returns how many pools changed, nil once marked
-function FM.RepairPool(r)
-    if type(r) ~= "table" or (type(r.poolRepair) == "number" and r.poolRepair >= POOL_REPAIR) then return nil end
-    r.poolRepair = POOL_REPAIR
-    local changed = 0
+-- Step 1 (1.105, FRV-395): until 1.104 looted units entered a pool at their AH price of that moment. An l part's cost
+-- becomes 0 and the pool's cost falls by it. Nothing else is rewritten: o parts, out lines and c parts stay (a c part
+-- made before keeps a material cost that may hold looted materials at the AH price of then; a pool cannot be
+-- replayed). Calls mark(book, key) for each pool it changed
+local function MendLooted(r, mark)
     for _, book in pairs(type(r.pool) == "table" and r.pool or {}) do
         local items = type(book) == "table" and type(book.items) == "table" and book.items or {}
         for key, text in pairs(items) do
@@ -884,10 +908,94 @@ function FM.RepairPool(r)
             end
             if mended then
                 items[key] = Write(p)
-                changed = changed + 1
+                mark(book, key)
             end
         end
     end
+end
+
+-- Step 2 (1.140.1, FRV-492): until 1.140 a rise at a merchant's window entered as bought there (at what its list or
+-- any vendor asked, limited stock too), and a rise of an item a vendor sells without limit as bought anywhere: a looted
+-- Black Lotus read "from a vendor, 50g". Since 1.134 (FRV-469) every purchase from a vendor is recorded (R.vendor lines
+-- of kind b), from the bucket's oldest R.vendor line on at the latest. A v part (of a pool or an out line) whose
+-- newest unit came after that line, and whose units are more than the character's recorded purchases of the item,
+-- keeps as many units as they cover at its own price; the rest are looted units at no cost and the cost falls by
+-- them. A part whose newest unit came before (or a bucket with no R.vendor line yet) is left as it was: no purchase
+-- was recorded then. A part's units are shares of every unit that entered it, so this is the most that can be told
+-- without a replay. Calls mark(book, key) for each line it changed
+local function MendVendor(r, mark)
+    local log = type(r.vendor) == "table" and r.vendor or {}
+    local first = log[1] and tonumber(tostring(log[1]):match("^(%d+),"))
+    if not first then return end
+    local bought = {} -- "char\1key" -> the units of the recorded purchases
+    for _, line in ipairs(log) do
+        local e = FM.ParseVendorLine and FM.ParseVendorLine(line)
+        if e and e.kind == "b" then
+            local id = e.who .. "\1" .. e.key
+            bought[id] = (bought[id] or 0) + e.qty
+        end
+    end
+    -- the units of a v part beyond what the purchases left cover become an l part (one per kind, Merge); true when
+    -- the line changed
+    local function Mend(p, char, key)
+        local mended = false
+        for _, part in ipairs(p.parts) do
+            if part.kind == "v" and part.n >= EPS and (part.t or 0) >= first then
+                local id = char .. "\1" .. key
+                local covered = math_min(part.n, bought[id] or 0)
+                bought[id] = (bought[id] or 0) - covered
+                local loot = part.n - covered
+                if loot >= EPS then
+                    local cost = part.cost * loot / part.n
+                    part.n, part.cost = covered, part.cost - cost
+                    p.cost = math_max(0, p.cost - cost)
+                    Merge(p.parts, { { kind = "l", t = part.t, n = loot, cost = 0 } })
+                    mended = true
+                end
+            end
+        end
+        return mended
+    end
+    for char, book in pairs(type(r.pool) == "table" and r.pool or {}) do
+        if type(book) == "table" and type(char) == "string" then
+            -- the units held first, then those out on the AH
+            local items = type(book.items) == "table" and book.items or {}
+            for key, text in pairs(items) do
+                local p = Read(text)
+                if Mend(p, char, key) then
+                    items[key] = Write(p)
+                    mark(book, key)
+                end
+            end
+            local out = type(book.out) == "table" and book.out or {}
+            for key, text in pairs(out) do
+                local o = ReadOut(text)
+                if o and Mend(o, char, key) then
+                    out[key] = WriteOut(o)
+                    mark(book, key)
+                end
+            end
+        end
+    end
+end
+
+-- Once per realm bucket (r.poolRepair, from FM.R): the steps the bucket's mark has not had yet. Returns how many
+-- pools changed (an item of a character's pool or out book counts once), nil once marked
+function FM.RepairPool(r)
+    if type(r) ~= "table" then return nil end
+    local done = type(r.poolRepair) == "number" and r.poolRepair or 0
+    if done >= POOL_REPAIR then return nil end
+    r.poolRepair = POOL_REPAIR
+    local changed, seen = 0, {}
+    local function mark(book, key)
+        seen[book] = seen[book] or {}
+        if not seen[book][key] then
+            seen[book][key] = true
+            changed = changed + 1
+        end
+    end
+    if done < 1 then MendLooted(r, mark) end
+    if done < 2 then MendVendor(r, mark) end
     return changed
 end
 

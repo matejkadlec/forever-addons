@@ -6,7 +6,8 @@
 --   * looted, skinned or gathered materials cost nothing (FRV-395): the pool holds them at 0, so its average is lower
 --     by them and no material is without a price. Until 1.104 they counted at their AH price
 --   * units of a material the pool does not hold (held where the pool does not look) keep the rule for units nobody
---     recorded: the vendor's price when a vendor sells it without limit, else no cost
+--     recorded: the vendor's price when a vendor sells it without limit, else no cost (units in the pool are from a
+--     vendor only when scan/Vendor.lua recorded their purchase, FRV-492)
 --   * the pool is set against the bags right before the craft: units collected a moment ago count
 --   * the product enters its own pool at the line's copper, so its "you paid" is the sum of its materials' averages
 --   * the line's format is unchanged ("key:units:copper:held" per material)
@@ -16,7 +17,8 @@
 -- A vendor sells item 3 for 30c without limit; the AH price is what the test sets.
 local H = require("harness")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Crafts.lua", "trade/Cost.lua", "trade/Pool.lua" }
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Vendor.lua", "trade/Crafts.lua", "trade/Cost.lua",
+    "trade/Pool.lua" }
 local NOW = 1800000000
 local LEATHER, THREAD, SCALE, BRACERS = "2318", "3", "8167", "100"
 
@@ -48,7 +50,6 @@ local function Session(saved)
     end
     FM.FreshUnitPrice = function(key) return state.ah[key] end
     FM.VendorUnit = function(key) return key == THREAD and 30 or nil end
-    FM.MerchantUnit = function() return nil end
     FM.Owned = function(key) return state.units[key] or 0, state.units[key] or 0, state.units[key] or 0, state.units[key] or 0 end
     FM.LatestRecord = function() return nil end
     r.names[LEATHER], r.names[BRACERS] = "Light Leather", "Turtle Scale Bracers"
@@ -85,6 +86,13 @@ local function Line(t, key, units, crafts, spell, mats)
     return string.format("%d,%s,%d,%d,Ada,%d,%s", t, key, units, crafts, spell, mats)
 end
 
+-- A purchase from a vendor as scan/Vendor.lua writes it when its units reach the bags (FRV-469): R.vendor
+-- "t,b,key,qty,money,char", t = now; since FRV-492 the only units that enter a pool "from a vendor"
+local function VendorBuy(env, r, key, qty, money)
+    if type(r.vendor) ~= "table" then r.vendor = {} end
+    r.vendor[#r.vendor + 1] = table.concat({ tostring(env.clock), "b", key, tostring(qty), tostring(money), "Ada" }, ",")
+end
+
 -- An item's pool as "units at average"
 local function Pool(FM, key)
     local p = FM.PoolOf(key)
@@ -117,7 +125,8 @@ end)
 
 H.test("craft pool: the product's you paid is the sum of its materials' averages at the craft", function()
     local FM, env, state, r = LeatherAt3s()
-    -- thread from a vendor: in the pool at the vendor's 30c
+    -- thread bought from a vendor (the line scan/Vendor.lua writes, FRV-492): in the pool at the 30c paid
+    VendorBuy(env, r, THREAD, 5, 150)
     state.units[THREAD] = 5
     state.Look()
     H.eq(Pool(FM, THREAD), "5 at 30", "the thread at the vendor's price")
@@ -129,19 +138,20 @@ H.test("craft pool: the product's you paid is the sum of its materials' averages
     H.eq(FM.PoolOf(BRACERS).cost, 3600 + 90, "the pool's cost is the line's copper")
 end)
 
-H.test("craft pool: looted materials cost nothing, a material a vendor sells counts at its vendor price", function()
+H.test("craft pool: looted materials cost nothing, a material bought from a vendor counts at the price paid", function()
     local FM, env, state, r = Session(nil)
     state.Look()
-    -- scales looted while the AH asks 60c, thread nobody recorded (a vendor sells it), a reagent without any price
+    -- scales looted while the AH asks 60c, thread bought from a vendor at 30c, a reagent without any price
     state.ah[SCALE] = 60
+    VendorBuy(env, r, THREAD, 2, 60)
     state.units[SCALE], state.units[THREAD], state.units["4"] = 6, 2, 1
     state.Look()
     H.eq(Pool(FM, SCALE), "6 at 0", "the looted scales at no cost")
-    H.eq(Pool(FM, THREAD), "2 at 30", "the thread at the vendor's 30c")
+    H.eq(Pool(FM, THREAD), "2 at 30", "the thread at the 30c paid")
     env.schematics[902] = Schematic(BRACERS, { { SCALE, 3 }, { THREAD, 1 } })
     state.Craft(902, 2, { [SCALE] = -6, [THREAD] = -2, [BRACERS] = 2 })
     H.same(r.crafts, { Line(NOW, BRACERS, 2, 2, 902, SCALE .. ":6:0:6/" .. THREAD .. ":2:60:2") },
-        "the scales at no cost, the thread at the vendor's price")
+        "the scales at no cost, the thread at its price")
     -- a material without any price is no gap any more: it cost nothing
     env.schematics[903] = Schematic(BRACERS, { { "4", 1 } })
     env.clock = NOW + 60
@@ -183,6 +193,7 @@ H.test("craft pool: a pool that holds fewer units than the craft uses gives its 
     -- a material a vendor sells: the units beyond the pool at the vendor's price
     local FM2, env2, state2, r2 = Session(nil)
     state2.Look()
+    VendorBuy(env2, r2, THREAD, 2, 60) -- 2 bought from a vendor at 30c
     state2.units[THREAD] = 2
     state2.Look()
     state2.beyond[THREAD] = 3

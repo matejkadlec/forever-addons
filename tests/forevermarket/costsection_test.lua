@@ -46,7 +46,6 @@ local function Session(started)
     FM.Owned = function(key) return state.units[key] or 0, state.units[key] or 0, state.units[key] or 0, state.units[key] or 0 end
     FM.FreshUnitPrice = function(key) return state.ah[key] end
     FM.VendorUnit = function(key) return state.vendor[key] end
-    FM.MerchantUnit = function() return nil end
     FM.MaterialUnit = function(key) return state.mat[key] and { unit = state.mat[key] } or nil end
     FM.RecipeOf = function(key) return state.recipes[key] end
     FM.NeverSellable = function(key) return state.bound[key] or false end
