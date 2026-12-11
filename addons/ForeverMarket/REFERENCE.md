@@ -347,15 +347,21 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
         also once posted, and no longer the AH price of the moment they arrived. Not covered (they arrive like the
         units of the next line): a trade, cash on delivery mail, the account bank, mail from a character of another
         account, and a mail that comes back to its sender.
-      * Units from a vendor at the vendor's price (bags that changed while a merchant window was open): what that
-        merchant's list asks for the item in gold, limited stock too, else a vendor price ForeverMarket knows of
-        the item. The gold that left you is never taken for the price: it also pays repairs and AH purchases. An
-        item neither of the two prices (sold for more than gold, bought back after more than half a minute) counts
-        like the units of the next line.
-      * Anything else (looted, skinned, gathered, traded, mailed by someone else, the cases the line above does not
-        cover): an item a vendor sells without limit at the vendor's price (from a vendor), everything else looted,
-        at no cost. Every unit enters: until 1.104 these units entered at the AH price of that moment, and an item
-        without any price stayed out of the pool ("you paid (3 of 5)")
+      * Units from a vendor at the price you paid, and only those (1.140.2, FRV-492): the purchases the vendor log
+        recorded (Vendors below, `R.vendor`: the units that reached your bags after a click on a merchant's offer
+        for gold, at its price), written since the pool's last look; a rise takes them right after crafted units.
+        The gold that left you is never taken for the price: it also pays repairs and AH purchases. Until 1.140 any
+        rise while a merchant window was open (or closed less than 2 seconds before) counted as bought there, at
+        what that merchant's list asked for the item (limited stock too), else at any vendor price ForeverMarket
+        knew: a Black Lotus out of a weekly quest's package, opened at the quest's NPC (a merchant), read "1 from a
+        vendor, 50g each". An item bought for more than gold, or bought back after more than half a minute, has no
+        purchase line and counts like the units of the next line.
+      * Anything else (looted, skinned, gathered, a quest's reward, a container opened, traded, mailed by someone
+        else, also at an open merchant): looted, at no cost. Every unit enters: until 1.104 these units entered at
+        the AH price of that moment, and an item without any price stayed out of the pool ("you paid (3 of 5)").
+        Until 1.140 an item a vendor sells without limit entered here at the vendor's price (from a vendor); since
+        every purchase from a vendor is recorded (1.134), a unit no purchase covers was not bought there: 17 Roasted
+        Quail, a common drop, read "from a vendor, 7s 58c each"
     * **Units go out** (used in a craft, sold, vendored, destroyed, mailed, posted): the count falls, the average
       stays, every origin gives its share (a unit used of 9 bought and 2 looted leaves 8.18 bought and 1.82 looted).
       Units mailed to another character of yours take their share to it (above).
@@ -366,8 +372,9 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
       too early).
     * **The start**: once per character, from the data of that moment: the units you hold at the craft log's
       estimate (`FM.HeldLots`: your purchases and crafts less what your crafts used of them): purchases enter as
-      bought, crafts as crafted, vendor lots from a vendor, the rest by the rule for units nobody recorded: an item
-      a vendor sells without limit from a vendor at the vendor's price, everything else held before the pool started
+      bought, crafts as crafted, the rest by the rule for units nobody recorded: an item a vendor sells without
+      limit from a vendor at the vendor's price (no log tells where units held before the pool came from: this
+      guess stays at the start, FRV-492), everything else held before the pool started
       at no cost (1.113, FRV-423: they count as looted units in every number, but a new player's logs are empty, so
       most of his inventory, also what he bought on the AH last week, read "looted or gathered" until then; pools
       that started before keep their start as looted units, nothing is rewritten); the purchases made after your
@@ -381,6 +388,14 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
       every character costs nothing, the pool's cost falls by it. Nothing else is rewritten: parts from earlier, the
       out book and crafted parts stay (a crafted part made before keeps a material cost that may hold looted
       materials at the AH price of then; a pool cannot be replayed).
+    * **The repair of 1.140.2** (once per realm bucket, `poolRepair` = 2, FRV-492): the units "from a vendor" that
+      no recorded purchase explains become looted units at no cost, in the pools and the out book of every
+      character. A vendor part counts only when its newest unit came after the vendor log's first line (purchases
+      are recorded from 1.134 on); its units are covered first by the character's own recorded purchases of the
+      item, then, since units mailed between your characters keep their origin, by what your other characters'
+      purchases of it leave. Covered units stay from a vendor at the part's price, the rest keep nothing of its
+      cost. Parts from before the log, and the start's, stay as they were. In the maintainer's data of 2026-12-11: Elfiehu's 17 Roasted Quail and Shapri's Refreshing
+      Spring Water (the Black Lotus had been posted and sold by then).
     * Per character, like the purchases; what your other characters hold is not in it.
   * **The purchase log**: every AH purchase, the sniper's too, at what it really cost (per character; `R.buys`
       "t,key,qty,total,char", kept a year, a line before 1.15.5 without a character is read as its writer's, see
@@ -896,8 +911,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   never opened counts as one you are not Honored with, except a price you saw yourself (your reaction then). A line
   that does not say who saw it (saved before 1.116) or at what reaction is read at its saved price, unchanged and not
   rewritten; a visit writes it again in the new form. Bartering (Legacy perks below) multiplies in the same way.
-  What a purchase at the open merchant costs (`FM.MerchantUnit`, the units in your pool) is the merchant window's own
-  price, already yours, and is not converted, nor are trainer prices
+  Trainer prices are not converted. What a purchase from a vendor cost you is what the vendor log recorded (Vendors
+  below), never a converted price
 * **Material prices** (1.50, FRV-196, `FM.MaterialRef` in trade/Calc.lua): a material bought on the AH costs the
   higher of what the latest scan's ladder asks for a batch of 5 crafts and its reference price, the average of its
   cheapest price of others over the last 8 hours of scans, feed snapshots and Auctionator's browse records (the
@@ -2561,7 +2576,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     hourly records, in both halves and in every one of 4,000 resamples of the items. So since 1.136 (FRV-376) a
     shallow Dip is no longer refused after a slide, reads no price of the day before, and takes a lot up to 10g (over
     it 2 and 6 rows, their halves apart). `fm_analyze.py flips` of 1.136 on the same data (the run of
-    `FLIP.BACKTEST`): 303 shallow rows on the full ladders, 243 counted, +61.4g by the strict count on 468.9g (+13%,
+    `FLIP.BACKTEST` from 1.136 to 1.139; since 1.140 it comes from FRV-487's run): 303 shallow rows on the full ladders, 243 counted, +61.4g by the strict count on 468.9g (+13%,
     84% of them with a gain; 1.135: 156 rows, 126 counted, +19.4g, +13%), 715 counted on the hourly records, +12%
     (1.135: 496, +13%); the whole rule +262.9g by the strict count on the full ladders against +227.1g (a shallow
     Dip keeps its item busy for 8h, so 16 ordinary Dips and 3 other rows of commodities fewer), the Dip of
@@ -3540,7 +3555,12 @@ AH (below): loot, quests, trainers, repairs and flights never move it.
   there, and sold to a vendor counts as sold at the vendor's money against what it cost ("Thick Leather (vendor)" in
   Sold, under cost a real loss), also with Ignore non-profit purchases (it is no own use). A unit you bought from a
   vendor and sold on the AH counts against the vendor's price (a vendor flip). Loot sold to a vendor counts nothing.
-  Not yet verified in game
+  Since 1.140.2 (FRV-492) the purchase lines are also the only units the cost pool counts "from a vendor" ("What your
+  units cost" in the item tooltip above): what reaches your bags at a merchant without one is looted. The
+  maintainer's saved data of 2026-12-11 holds 57 purchase lines of two characters (Elfiehu, Shapri) from 2026-12-09
+  on, as he clicked them (stacks of 20 Hot Spices, 5 Morning Glory Dew), so the purchase hooks record in game; that
+  no purchase is ever missed is not proven. Sales are partly logged twice there (the 12 sales of 20:25 again at 20:28
+  on 2026-12-10, FRV-508)
 
 * **Before any AH activity** (1.115, FRV-425: `series.activity`, `FM.PerfEmptyText`): while the logs hold no AH
   purchase, post or AH mail of the character shown (or of any, with "All characters"), a text stands in the graph's
@@ -4822,7 +4842,9 @@ Picks skip).
   `items[key]` = `"units|cost|kind:t:units:cost;..."` the units held (bags and bank) and their cost in copper, then
   where they came from, one part per origin (1.105, FRV-395): `b` bought on the AH (`t` = the purchase; the purchases
   of the last week apart, older ones and the oldest of more than 6 merged into one bought part), `c` crafted (its
-  materials' cost), `v` from a vendor, `l` looted or the like (always at cost 0), `h` held when the pool started with
+  materials' cost), `v` from a vendor (a purchase the vendor log recorded, 1.140.2, FRV-492; before, any rise at an
+  open merchant, and anywhere for an item a vendor sells without limit), `l` looted or the like (always at cost 0),
+  `h` held when the pool started with
   no purchase or craft in the logs (an item a vendor sells without limit starts as `v` at the vendor's price instead;
   always at cost 0, read as `l` everywhere but the tooltip's label; 1.113, FRV-423:
   only pools that start from then on, older ones keep their start as `l`), `o` from earlier (only pools saved
@@ -4838,10 +4860,16 @@ Picks skip).
   `"units|cost|t|kind:t:units:cost;..."` units posted on the AH at what they left with and the share of every origin
   they came from (less every sale's mail, which takes its share of each part; 30 days); a line saved before 1.105,
   `"units|cost|t"`, kept no origins and reads as one part from earlier; `crafts["t:key"]` = the units of a craft line
-  that entered already (a day). `/fm forget <name>` drops a character's pools with its other records
-* `poolRepair` (1.105, FRV-395) = 1: the saved pools of every character of the bucket were mended once, every `l`
-  part's cost set to 0 and the pool's cost lowered by it (until 1.104 looted units entered at their AH price of that
-  moment); `o` parts, the out book and `c` parts were left as they were. A new bucket is marked at once
+  that entered already (a day); `vbuys["t:key"]` (1.140.2, FRV-492) = the units of the character's vendor purchase
+  lines (`vendor`, kind `b`) of that second a look has seen (they entered then, or had left before it), kept while
+  those lines are not older than the last look. `/fm forget <name>` drops a character's pools with its other records
+* `poolRepair`: the one-time repairs of the pools, each step once per bucket, a new bucket marked at once. 1 (1.105,
+  FRV-395): the saved pools of every character were mended, every `l` part's cost set to 0 and the pool's cost
+  lowered by it (until 1.104 looted units entered at their AH price of that moment); `o` parts, the out book and `c`
+  parts were left as they were. 2 (1.140.2, FRV-492): every `v` part of the pools and the out book whose `t` is not
+  older than the bucket's first `vendor` line keeps as many units as the recorded purchases of the item cover (pools
+  first, then the out book; the character's own purchases first, then what all characters' purchases leave, for units
+  mailed between them; characters and items in name order) at its price; the rest join the `l` part at no cost
 * `buys` `t,key,qty,total,char` commodity purchases (epoch seconds, a year; no `char` before 1.15.5: such a line is
   read as the line of the character whose own log line is nearest in time, `FM.BuyOwner`, FRV-230). Mended once per
   bucket (FRV-102, `buysRepair` = 2 since 1.36.5, the counts in `buysRepaired` = { t, fixed, added, capped, crafts },

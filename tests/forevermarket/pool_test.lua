@@ -11,20 +11,26 @@
 --         at the purchase (units you use or sell before you collect the mail were not the bought ones). They come
 --         out of the mailbox: units that appear elsewhere while a purchase waits are not the bought ones either
 --       - crafted units at their materials' basis from the craft log
---       - vendor purchases at the vendor price
---       - anything else: an item a vendor sells without limit at the vendor's price, everything else looted at 0
+--       - vendor purchases at the price paid: only the purchases scan/Vendor.lua recorded (R.vendor lines of kind b,
+--         FRV-469) written since the last look (FRV-492)
+--       - anything else: looted at 0, also at an open merchant and for an item a vendor sells without limit (until
+--         1.140 a rise at a merchant counted as bought there, and such an item at the vendor's price anywhere: a
+--         Black Lotus out of a quest's package read "from a vendor, 50g")
 --   * units go out (used in a craft, sold, vendored, destroyed, mailed, posted): the count falls, the average stays,
 --     every origin gives its share
 --   * units posted on the AH that come back unsold come back at what they left with, with their origins; a line of
 --     the out book saved before 1.105 kept no origins and reads as units from earlier
 --   * purchases older than a week, and the oldest of more than 6, merge into one bought part: they stay bought
 --   * it starts once from the data of that moment: the units held at the craft log's estimate, the rest held before
---     the pool started (h: at no cost and counted as looted units everywhere, only named apart, FRV-423); pools that
---     started before keep their start as looted units, nothing is rewritten
+--     the pool started (h: at no cost and counted as looted units everywhere, only named apart, FRV-423; an item a
+--     vendor sells without limit from a vendor at its price); pools that started before keep their start as looted
+--     units, nothing is rewritten
 --   * the saved data is bounded: an emptied pool is gone, waiting purchases live 30 days
 --   * units that left and are back within half a minute are the same units (a bag read before its container was
 --     loaded, an item taken back out of a mail): they come back at what they left with; no look right after a login
---   * a one-time repair (r.poolRepair = 1) sets the cost of every looted part saved before to 0
+--   * one-time repairs (r.poolRepair, each step once): 1 sets the cost of every looted part saved before to 0; 2
+--     makes the units of a vendor part beyond the character's recorded purchases of the item looted at no cost, for
+--     parts that took a unit after vendor purchases began to be recorded (FRV-492)
 --   * arrival by the mailbox reading (FRV-397): of an item's waiting lines as old as the last complete reading or
 --     older, all units but those it still holds can have arrived; a rise takes waiting lines only up to that number,
 --     wherever the look runs, and lines that can have arrived and no rise took enter at their price and leave again
@@ -32,23 +38,26 @@
 --     all their units. Without a complete reading, only a rise at the mailbox takes them
 --   * units mailed to another character of yours (FRV-398) leave the sender with their share of every part and wait
 --     in the receiver's book; a rise there takes them after crafts, purchases and returns, with the parts they left with
--- The AH price is what the test sets (the cheapest of others); a vendor sells item 3 for 30c without limit.
+-- The AH price is what the test sets (the cheapest of others); a vendor sells item 3 for 30c without limit, and one
+-- with limited stock sells a Black Lotus for 50g.
 
 local H = require("harness")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Crafts.lua", "trade/Cost.lua", "trade/Pool.lua" }
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Vendor.lua", "trade/Crafts.lua", "trade/Cost.lua",
+    "trade/Pool.lua" }
 local NOW = 1800000000
 local S = 100 -- copper in 1s
 local PEARL, LEATHER, THREAD, BRACERS = "5498", "2318", "3", "100"
 local HEAVY, LEGGINGS = "4234", "15059" -- Heavy Leather, Wild Leather Leggings (FRV-392's cases)
+local LOTUS = "13468" -- Black Lotus (FRV-492's case)
 
 -- A session of the character "Ada" (or name). state.units[key] = what its bags and bank hold, state.ah[key] = the
 -- item's AH price now, state.gold its gold; Look() = the bags changed and the AddOn takes its look 2 s later;
 -- state.Collect(key, n) = the mailbox is opened, mail taken until n units of the item are held, and closed again
 local function Session(saved, clock, name)
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
-    -- a hearthstone: bags that read empty tell nothing; merchant = what the open merchant's list asks per unit
-    local state = { units = { ["6948"] = 1 }, ah = {}, gold = 100000, merchant = {} }
+    -- a hearthstone: bags that read empty tell nothing
+    local state = { units = { ["6948"] = 1 }, ah = {}, gold = 100000 }
     name = name or "Ada"
     env.clock = clock or NOW
     env.ForeverMarketDB = saved
@@ -66,8 +75,11 @@ local function Session(saved, clock, name)
         return units
     end
     FM.FreshUnitPrice = function(key) return state.ah[key] end
-    FM.VendorUnit = function(key) return key == THREAD and 30 or nil end
-    FM.MerchantUnit = function(key) return state.merchant[key] end
+    FM.VendorUnit = function(key, allowLimited)
+        if key == THREAD then return 30 end
+        if key == LOTUS and allowLimited ~= false then return 500000 end
+        return nil
+    end
     FM.Owned = function(key) return state.units[key] or 0, state.units[key] or 0, state.units[key] or 0, state.units[key] or 0 end
     FM.RecipeOf = function() return nil end
     FM.LatestRecord = function() return nil end
@@ -94,6 +106,13 @@ local function Started(units, ah)
     H.eq(Look(), true, "the first look")
     H.eq(FM.PoolActive(), true, "the pool has started")
     return FM, env, state, r, Look
+end
+
+-- A purchase from a vendor as scan/Vendor.lua writes it when its units reach the bags (FRV-469): R.vendor
+-- "t,b,key,qty,money,char", t = now
+local function VendorBuy(env, r, key, qty, money, char)
+    if type(r.vendor) ~= "table" then r.vendor = {} end
+    r.vendor[#r.vendor + 1] = table.concat({ tostring(env.clock), "b", key, tostring(qty), tostring(money), char or "Ada" }, ",")
 end
 
 -- An item's pool as "units at average" (the average rounded to copper)
@@ -210,8 +229,8 @@ H.test("pool: a bag event at the mailbox or a merchant that moved no unit explai
     H.eq(#r.pool.Ada.wait, 1, "the purchase still waits")
     state.Collect(PEARL, 40)
     H.eq(Pool(FM, PEARL), "40 at 100", "the mail collected: 20 more at the 2s they cost")
-    -- the same at a merchant: bags rearranged there, then a drop of something its list holds for 5s
-    state.merchant["777"], state.ah["777"] = 500, 250
+    -- the same at a merchant: bags rearranged there, then a drop of something it sells
+    state.ah["777"] = 250
     env.FireEvent("MERCHANT_SHOW")
     env.FireEvent("BAG_UPDATE_DELAYED")
     FM.PoolSettled()
@@ -219,7 +238,7 @@ H.test("pool: a bag event at the mailbox or a merchant that moved no unit explai
     env.clock = env.clock + 600
     state.units["777"] = 4
     Look()
-    H.eq(Pool(FM, "777"), "4 at 0", "4 found later: looted at no cost, not bought at the merchant's 5s")
+    H.eq(Pool(FM, "777"), "4 at 0", "4 found later: looted at no cost")
     -- a change seen at the open mailbox still takes what waits
     FM.LogPurchase(LEATHER, 10, 10 * 200)
     state.ah[LEATHER] = 500
@@ -665,34 +684,38 @@ H.test("pool: parts that miss the pool's units only by their rounding are the ba
     H.same({ FM.PaidBasis(LEATHER, 22) }, { 21.98, 3000, 0 }, "0.02 short: more than rounding, still partial")
 end)
 
-H.test("pool: vendor purchases enter at the merchant's listed price, never at the gold that left", function()
+H.test("pool: vendor purchases enter at the price scan/Vendor.lua recorded, never at the gold that left", function()
     local FM, env, state, r, Look = Started()
     state.ah[THREAD] = 90 -- the AH is dearer than the vendor
     env.FireEvent("MERCHANT_SHOW")
-    state.units[THREAD], state.gold = 10, state.gold - 300
+    -- 10 thread bought at this merchant's 25c (a vendor elsewhere asks 30c): the line is written as they arrive
+    state.units[THREAD], state.gold = 10, state.gold - 250
+    VendorBuy(env, r, THREAD, 10, 250)
     Look()
-    H.eq(Pool(FM, THREAD), "10 at 30", "not in this merchant's list: the vendor price ForeverMarket knows, 30c")
-    -- limited stock: no vendor price is known of it, the open merchant's list asks 5s. A repair of 1g and an AH
-    -- purchase of 3g between the two looks are no part of what the 4 units cost
-    state.merchant["777"] = 500
+    H.eq(Pool(FM, THREAD), "10 at 25", "the 25c paid, not a vendor price known elsewhere")
+    H.eq(FM.PoolOf(THREAD).parts[1].kind, "v", "from a vendor")
+    -- limited stock at 5s. A repair of 1g and an AH purchase of 3g between the two looks are no part of what the 4
+    -- units cost
+    env.clock = env.clock + 10
     FM.LogPurchase(PEARL, 10, 30000)
     state.units["777"], state.gold = 4, state.gold - 2000 - 10000 - 30000
+    VendorBuy(env, r, "777", 4, 2000)
     Look()
-    H.eq(Pool(FM, "777"), "4 at 500", "4 at the 5s of the merchant's list")
+    H.eq(Pool(FM, "777"), "4 at 500", "4 at the 5s paid")
     H.eq(Pool(FM, PEARL), "none", "the pearls bought meanwhile still wait in the mail")
-    -- the open merchant's own price goes before a price seen elsewhere
-    state.merchant[THREAD] = 20
-    state.units[THREAD], state.gold = 20, state.gold - 200
+    -- two clicks in one second, at two prices: both
+    env.clock = env.clock + 10
+    VendorBuy(env, r, THREAD, 5, 100)
+    VendorBuy(env, r, THREAD, 5, 150)
+    state.units[THREAD], state.gold = 20, state.gold - 250
     Look()
-    H.eq(Pool(FM, THREAD), "20 at 25", "10 more at this merchant's 20c: 10 at 30c and 10 at 20c")
-    -- an item neither the list nor a known vendor prices (paid in a currency, bought back): like looted units
+    H.eq(Pool(FM, THREAD), "20 at 25", "10 more: 5 at 20c, 5 at 30c")
+    -- an item bought for items or a currency, or bought back after more than half a minute: no line, like looted
+    -- units
     state.ah["778"] = 250
     state.units["778"], state.gold = 2, state.gold - 9000
     Look()
-    H.eq(Pool(FM, "778"), "2 at 0", "no price from the merchant: no cost, not the AH price nor the 90s that left")
-    state.units["779"], state.gold = 1, state.gold - 9000
-    Look()
-    H.eq(Pool(FM, "779"), "1 at 0", "no price at all: in the pool at no cost")
+    H.eq(Pool(FM, "778"), "2 at 0", "no purchase recorded: no cost, not the AH price nor the 90s that left")
     env.FireEvent("MERCHANT_CLOSED")
     -- the gold of the last look, saved by 1.62.0 to 1.62.3, is dropped
     r.pool.Ada.money = 12345
@@ -743,18 +766,68 @@ H.test("pool: units posted on the AH come back at what they left with, sold ones
     H.eq(Pool(FM, BRACERS), "5 at 800", "(4 x 10s + 1 x 0) / 5")
 end)
 
--- An item a vendor sells without limit (thread, 30c): a rise nothing explains is bought from a vendor, at a merchant
--- whose list does not hold it and away from any merchant (traded, mailed by an alt)
-H.test("pool: an unexplained rise of an item a vendor sells without limit enters from a vendor, anywhere", function()
+-- An item a vendor sells without limit (thread, 30c): a rise nothing recorded explains is looted at no cost, at a
+-- merchant that sells it and away from any merchant (traded, mailed by someone else). Until 1.140 it entered from a
+-- vendor at 30c anywhere; every purchase from a vendor is recorded since 1.134 (FRV-492: 17 Roasted Quail looted read
+-- "from a vendor, 7s 58c")
+H.test("pool: an unexplained rise of an item a vendor sells without limit is looted, at a merchant too", function()
     local FM, env, state, r, Look = Started()
     state.units[THREAD] = 4 -- far from a merchant
     Look()
-    H.eq(r.pool.Ada.items[THREAD], "4|120|v:" .. NOW .. ":4:120", "4 from a vendor at 30c, away from a merchant")
+    H.eq(r.pool.Ada.items[THREAD], "4|0|l:" .. NOW .. ":4:0", "4 looted at no cost, not the vendor's 30c")
     env.FireEvent("MERCHANT_SHOW")
     state.units[THREAD] = 10
     Look()
     env.FireEvent("MERCHANT_CLOSED")
-    H.eq(r.pool.Ada.items[THREAD], "10|300|v:" .. NOW .. ":10:300", "6 more at a merchant, at the same 30c")
+    H.eq(r.pool.Ada.items[THREAD], "10|0|l:" .. NOW .. ":10:0", "6 more at a merchant that sells it, none bought: looted")
+end)
+
+-- FRV-492, the maintainer's Black Lotus of 2026-12-11 (1.140.0): it came out of the package a Booty Bay NPC gives for
+-- a weekly quest, opened at that NPC (a merchant), and read "1 from a vendor, 50g each" (the price of a vendor with
+-- limited stock). A unit is from a vendor only when a purchase line covers it
+H.test("pool: a unit looted at an open merchant or just after it closed is looted; a recorded purchase there is from a vendor", function()
+    local FM, env, state, r, Look = Started()
+    env.FireEvent("MERCHANT_SHOW")
+    state.units[LOTUS] = 1 -- the package opened at the open merchant
+    Look()
+    H.eq(r.pool.Ada.items[LOTUS], "1|0|l:" .. NOW .. ":1:0", "looted at no cost, not the 50g a vendor asks")
+    env.FireEvent("MERCHANT_CLOSED")
+    -- a quest's reward a second after the window closed
+    env.clock = env.clock + 1
+    state.units[LOTUS] = 2
+    Look()
+    H.eq(Pool(FM, LOTUS), "2 at 0", "looted too")
+    -- at the merchant again: 5 thread bought at its 20c and 2 thread of a quest's reward in the same second
+    env.FireEvent("MERCHANT_SHOW")
+    env.clock = env.clock + 60
+    local t = env.clock
+    VendorBuy(env, r, THREAD, 5, 100)
+    state.units[THREAD] = 7
+    Look()
+    H.eq(r.pool.Ada.items[THREAD], "7|100|v:" .. t .. ":5:100;l:" .. t .. ":2:0", "5 from a vendor at the 20c paid, 2 looted")
+    -- 3 more looted in the same second as that look: its purchase line is taken once
+    state.units[THREAD] = 10
+    Look()
+    H.eq(r.pool.Ada.items[THREAD], "10|100|v:" .. t .. ":5:100;l:" .. t .. ":5:0", "the 5 bought once, the rest looted")
+    -- another character's purchase (the log is the bucket's) explains no rise of this one
+    env.clock = env.clock + 5
+    VendorBuy(env, r, THREAD, 5, 100, "Bee")
+    state.units[THREAD] = 12
+    Look()
+    H.eq(Pool(FM, THREAD), "12 at 8", "2 more looted: 5 x 20c / 12")
+    -- a purchase whose units were used before a look saw them (its line written before that look) explains no later
+    -- rise
+    env.clock = env.clock + 5
+    VendorBuy(env, r, THREAD, 5, 100)
+    Look() -- the units came and went between two looks: nothing rose
+    env.clock = env.clock + 30
+    state.units[THREAD] = 13
+    Look()
+    H.eq(Pool(FM, THREAD), "13 at 8", "1 more looted, not from the purchase before the last look")
+    env.FireEvent("MERCHANT_CLOSED")
+    env.clock = env.clock + 60
+    Look()
+    H.eq(next(r.pool.Ada.vbuys), nil, "the marks of lines older than the last look are gone")
 end)
 
 -- Rule (FRV-395): units keep their origins through the AH: posted ones leave with the share of every part, a sale's
@@ -1055,7 +1128,7 @@ H.test("pool: the cost section reads the pool: bought units by what they cost, l
     H.same({ FM.PaidBasis(PEARL, 159) }, { 147, gold, 12 }, "Picks' basis: 147 at what they cost, 12 at no cost")
 end)
 
----------------------------------------------------------------- the one-time repair (FRV-395)
+---------------------------------------------------------------- the one-time repairs (FRV-395, FRV-492)
 
 -- The maintainer's saved pools of 2026-12-07 (character Elfiehu): looted parts at the AH price of their moment
 H.test("pool: the repair sets every looted part to no cost, once, in every character's pools", function()
@@ -1067,7 +1140,7 @@ H.test("pool: the repair sets every looted part to no cost, once, in every chara
     r.pool.Bee = { t = NOW, items = { ["2318"] = "4|1400|b:1796657503:2:800;l:1796657600:2:600" }, wait = {}, out = {}, crafts = {} }
     r.poolRepair = nil -- FM.R() marked the new bucket
     H.eq(FM.RepairPool(r), 3, "three pools mended")
-    H.eq(r.poolRepair, 1, "marked")
+    H.eq(r.poolRepair, 2, "marked with both steps")
     H.eq(r.pool.Ada.items["12345"], "10|5813.765|c:1796077444:7.725:5813.765;l:1796309286:2.275:0",
         "10 units at 5813.765c: the crafted part as it was, the looted part at 0")
     H.eq(r.pool.Ada.items["2318"], "12|0|l:1796657503:12:0", "12 looted units at no cost")
@@ -1080,15 +1153,85 @@ H.test("pool: the repair sets every looted part to no cost, once, in every chara
     H.eq(r.pool.Ada.items["2318"], "12|18456|l:1796657503:12:18456", "nothing rewritten")
 end)
 
+-- The maintainer's saved data of 2026-12-11 (1.140.0). His vendor log starts on 2026-12-09 20:24 (1796847869, the
+-- first build with FRV-469), and its purchases: Elfiehu 75 Morning Glory Dew, Shapri 20 Dalaran Sharp and 20 Ice Cold
+-- Milk. Parts "from a vendor" no purchase explains: Elfiehu's 17 Roasted Quail (looted; a vendor sells it without
+-- limit, so a rise of it anywhere counted at 7s 20c) and Shapri's Refreshing Spring Water. The Black Lotus of FRV-492
+-- (50g, out of a quest's package opened at a merchant) had been posted and sold by then; here it is still on the AH.
+-- Units mailed between your characters keep their origin (FRV-398): the buyer's own parts take its purchases first,
+-- then the other characters' parts of the item take what is left
+H.test("pool: the repair makes the vendor parts no recorded purchase explains looted, at no cost, once", function()
+    local FM, _, _, r = Started()
+    local DEW, QUAIL, CHEESE, MILK, WATER, SPICES = "8766", "8952", "414", "1179", "159", "2692"
+    r.vendor = { "1796847869,s,2222,1,1005,Elfiehu" } -- the log's first line: purchases are recorded from here on
+    local function bought(times, line)
+        for _ = 1, times do r.vendor[#r.vendor + 1] = line end
+    end
+    bought(1, "1796847923,b," .. SPICES .. ",20,720,Elfiehu")
+    bought(4, "1796855553,b," .. CHEESE .. ",5,125,Shapri")
+    bought(4, "1796855560,b," .. MILK .. ",5,125,Shapri")
+    bought(15, "1796927640,b," .. DEW .. ",5,3600,Elfiehu")
+    r.pool.Elfiehu = { t = 1796311800, items = {
+        [QUAIL] = "17|12888.715|v:1796932213:17:12888.715",
+        [DEW] = "11|7927.007|v:1796933848:11:7927.007",
+        [MILK] = "15|375|v:1796856000:15:375", -- mailed by Shapri: 13 of her 20 are left after her own 7
+        ["8529"] = "4|2800|v:1795902428:4:2800", -- before the log: no purchase was recorded then
+        ["6529"] = "3|135|v:0:3:135", -- the pool's start: an item a vendor sells without limit
+    }, out = { [LOTUS] = "1|500000|1796938000|v:1796936000:1:500000" }, wait = {}, crafts = {} }
+    r.pool.Shapri = { t = 1796851800, items = {
+        [WATER] = "5|5|v:1796915672:1:5;l:1796900000:4:0",
+        [CHEESE] = "18|450|v:1796855553:18:450",
+        [MILK] = "7|175|v:1796855560:7:175",
+        [SPICES] = "5|180|v:1796860000:5:180", -- Elfiehu bought them and mailed them to Shapri
+    }, out = { [CHEESE] = "6|150|1796860000|v:1796855553:6:150" }, wait = {}, crafts = {} }
+    r.poolRepair = 1 -- the looted parts were mended in 1.105
+    H.eq(FM.RepairPool(r), 5, "five lines mended")
+    H.eq(r.poolRepair, 2, "marked")
+    H.eq(r.pool.Elfiehu.items[QUAIL], "17|0|l:1796932213:17:0", "17 Roasted Quail looted at no cost")
+    H.eq(r.pool.Elfiehu.out[LOTUS], "1|0|1796938000|l:1796936000:1:0", "the Black Lotus on the AH: looted at no cost")
+    H.eq(r.pool.Elfiehu.items[DEW], "11|7927.007|v:1796933848:11:7927.007", "11 dew of the 75 bought: as it was")
+    H.eq(r.pool.Elfiehu.items["8529"], "4|2800|v:1795902428:4:2800", "a part from before the log stays")
+    H.eq(r.pool.Elfiehu.items["6529"], "3|135|v:0:3:135", "the start's part stays")
+    H.eq(r.pool.Shapri.items[WATER], "5|0|l:1796915672:5:0", "the water joins the looted part")
+    H.eq(r.pool.Shapri.items[MILK], "7|175|v:1796855560:7:175", "7 milk of the 20 bought: as it was")
+    H.eq(r.pool.Shapri.items[SPICES], "5|180|v:1796860000:5:180", "Elfiehu's purchase, mailed to Shapri: as it was")
+    H.eq(r.pool.Elfiehu.items[MILK], "15|325|v:1796856000:13:325;l:1796856000:2:0",
+        "Shapri's milk mailed to Elfiehu: what her own 7 leave covers 13, 2 looted")
+    H.eq(r.pool.Shapri.items[CHEESE], "18|450|v:1796855553:18:450", "18 cheese of the 20 bought: as it was")
+    H.eq(r.pool.Shapri.out[CHEESE], "6|50|1796860000|v:1796855553:2:50;l:1796855553:4:0",
+        "on the AH: the 2 the purchases still cover at their price, 4 looted")
+    -- once per bucket
+    r.pool.Elfiehu.items[QUAIL] = "17|12888.715|v:1796932213:17:12888.715"
+    H.eq(FM.RepairPool(r), nil, "once")
+    H.eq(r.pool.Elfiehu.items[QUAIL], "17|12888.715|v:1796932213:17:12888.715", "nothing rewritten")
+end)
+
+H.test("pool: without a vendor log line the vendor parts stay as they are", function()
+    local FM, _, _, r = Started()
+    r.vendor = nil
+    r.pool.Ada.items["8952"] = "17|12888.715|v:1796932213:17:12888.715"
+    r.poolRepair = 1
+    H.eq(FM.RepairPool(r), 0, "nothing mended")
+    H.eq(r.poolRepair, 2, "marked")
+    H.eq(r.pool.Ada.items["8952"], "17|12888.715|v:1796932213:17:12888.715", "no purchase was recorded yet: as it was")
+end)
+
 H.test("pool: the repair runs when the saved data loads, a new bucket is marked without one", function()
     local FM, _, _, r = Started()
-    H.eq(r.poolRepair, 1, "a new bucket: marked at once")
+    H.eq(r.poolRepair, 2, "a new bucket: marked at once")
     -- saved data of 1.104: no mark, a looted part at the AH price of then; the next session mends it as it loads
     r.poolRepair = nil
     r.pool.Ada.items["2318"] = "12|18456|l:1796657503:12:18456"
     local _, _, _, r2 = Session(FM.db)
-    H.eq(r2.poolRepair, 1, "marked")
+    H.eq(r2.poolRepair, 2, "marked")
     H.eq(r2.pool.Ada.items["2318"], "12|0|l:1796657503:12:0", "mended")
+    -- saved data of 1.140.0: marked 1, a vendor part no purchase explains; mended as it loads
+    r2.poolRepair = 1
+    r2.vendor = { "1796847869,s,2222,1,1005,Ada" }
+    r2.pool.Ada.items[LOTUS] = "1|500000|v:1796936000:1:500000"
+    local _, _, _, r3 = Session(FM.db)
+    H.eq(r3.poolRepair, 2, "marked")
+    H.eq(r3.pool.Ada.items[LOTUS], "1|0|l:1796936000:1:0", "the Black Lotus looted at no cost")
 end)
 
 H.test("pool: the saved data is bounded", function()

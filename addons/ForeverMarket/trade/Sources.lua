@@ -712,7 +712,7 @@ end
 -- its first entry at that entry's rank); else it is left out on both sides and the saved price stands, which is under
 -- what you pay when that visitor had a discount you lack. Your reaction to a vendor: the one
 -- recorded when you last opened it (R.vendorRep[char][npc], FM.ReadMerchant), else the visit's own when it was yours;
--- none known: no discount. FM.MerchantUnit (the open merchant's own price) and trainers are never converted
+-- none known: no discount. Trainers are never converted
 local HONORED = 6       -- the reaction from which a vendor sells cheaper
 local REP_PCT = 90      -- what such a vendor asks, in percent
 local BARTER_PCT = 5    -- Bartering's discount per rank, in percent
@@ -1199,13 +1199,6 @@ local function MerchantName()
     return (name:gsub("[,;]", ""))
 end
 
--- What the merchant whose window was last open asks in gold for one unit of an item, limited stock too: a purchase
--- there enters your pool of the item at it (trade/Pool.lua, FRV-88). Session only, emptied when a merchant opens
-local merchantUnits = {}
-function FM.MerchantUnit(key)
-    return merchantUnits[key]
-end
-
 -- The open merchant's reaction to you (UnitReaction: no secret returns in its documentation, nil when not known; guarded
 -- anyway), nil when it cannot be read
 local function MerchantReaction()
@@ -1253,13 +1246,13 @@ function FM.ReadMerchant()
             local price, stack, available = info.price, info.stackCount, info.numAvailable
             local plain = not (FM.IsSecret(price) or FM.IsSecret(stack) or FM.IsSecret(available)
                 or FM.IsSecret(info.hasExtendedCost) or FM.IsSecret(info.currencyID))
-            -- for gold alone: what a purchase here costs (FM.MerchantUnit); without limit: an offer to keep
+            -- for gold alone and without limit: an offer to keep (a purchase enters your pool at what it cost, recorded
+            -- by scan/Vendor.lua, FRV-492)
             if plain and type(price) == "number" and price > 0 and not info.hasExtendedCost and info.currencyID == nil then
                 local link = GetMerchantItemLink and GetMerchantItemLink(index)
                 local key = not FM.IsSecret(link) and FM.KeyFromLink(link)
                 if key then
                     if type(stack) ~= "number" or stack < 1 then stack = 1 end
-                    merchantUnits[key] = price / stack
                     if type(available) == "number" and available < 0 then
                         seen[key] = UnitText(price / stack) .. "," .. stamp .. tail
                         recorded = recorded + 1
@@ -1302,7 +1295,6 @@ FM.SeenVendorOffer = SeenOffer
 local merchantOpen = false
 FM.On("MERCHANT_SHOW", function()
     merchantOpen = true
-    merchantUnits = {} -- another merchant's prices are not this one's
     FM.ReadMerchant()
     C_Timer.After(2, function()
         if merchantOpen then FM.ReadMerchant() end
@@ -2820,7 +2812,7 @@ function FM.CheckStock()
     local mailMoved = mailOk and mailSig ~= stockMailSig
     if mailOk then stockMailSig = mailSig end
     if sig == stockSig then
-        -- no unit came or left: a bag event at the mailbox or a merchant explains no later rise (trade/Pool.lua)
+        -- no unit came or left: a bag event at the mailbox explains no later rise (trade/Pool.lua)
         if FM.PoolSettled then FM.PoolSettled() end
         if not mailMoved then return false end
     else
