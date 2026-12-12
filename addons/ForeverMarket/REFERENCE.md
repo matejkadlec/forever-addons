@@ -650,7 +650,7 @@ One window with everything that can be listed, read from the help source (`core/
 never lists a tab, click or command the AddOn does not have:
 
 * **Ways in:** the `?` left of the gear in the marketplace's title bar (tooltip "Help" / "Every tab, click, key and
-  command."), a click on the sniper window's `?` (its hover keeps the sniper's five lines and ends in "Click: open the
+  command."), a click on the sniper window's `?` (its hover keeps the sniper's six lines and ends in "Click: open the
   help page"; it opens on the Sniper section), `/fm help` (it still prints the command list in the chat; a word `/fm`
   does not know prints "Failed to find subcommand 'X'. Use /fm help to see available commands" since 1.123, FRV-427,
   the list until then) and **Open help** on the settings page's About tab. Each of them opens the page or closes it when it is open;
@@ -675,7 +675,7 @@ never lists a tab, click or command the AddOn does not have:
   * **Clicks and keys:** every click, modified click, gesture and key, grouped: anywhere in the game, the marketplace,
     its rows (with the tabs where a click works), the sniper, item tooltips and chat. The two keys as they are bound
     now, "not bound" when you cleared one
-  * **Sniper:** the five lines of the sniper's `?`
+  * **Sniper:** the six lines of the sniper's `?`
   * **Commands:** every `/fm` word, the ones to start with first, then the rest, what is stored and why last
   * **Words:** the terms that stand in several places (Latest snapshot, Deep scan, C/8h, C/24h, Conf., PPG, PPH,
     Expected, List at, Usual, On AH, Min. price, Max mat buy, Sold per auction, Undercut, Ahead, Held from the AH and
@@ -3232,8 +3232,11 @@ them).
   stack's link), and the units start at what that stack's post can take. The price belongs to that variant (1.72.5):
   another variant first in the bags starts the form again, and Post and Confirm go only while the slot holds that
   variant (`FM.GearVariant` of its link)
-* SavedVariables: nothing new. Not yet verified in game: posting, confirming and the hidden popup from an AddOn's own
-  button, `GetItemCommodityStatus`, `IsSellItemValid`, `GetAvailablePostCount` (`docs/forever-api-notes.md`)
+* SavedVariables: nothing new. Verified in game by the maintainer's `qa1` of 1.72.5 (2026-11-28): `PostCommodity` and
+  `PostItem` from the Post button's click. Not yet verified in game: the confirm (`needsConfirmation`,
+  `ConfirmPostCommodity` / `ConfirmPostItem`) with Blizzard's popup hidden, the multisell events of a post of several
+  single auctions, what the checks before a post returned (`IsSellItemValid`, `GetItemCommodityStatus`,
+  `GetAvailablePostCount`) (`docs/forever-api-notes.md`)
 
 ## Auctions tab (1.86, FRV-136: ui/Auctions.lua)
 

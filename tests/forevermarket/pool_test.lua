@@ -29,8 +29,9 @@
 --   * units that left and are back within half a minute are the same units (a bag read before its container was
 --     loaded, an item taken back out of a mail): they come back at what they left with; no look right after a login
 --   * one-time repairs (r.poolRepair, each step once): 1 sets the cost of every looted part saved before to 0; 2
---     makes the units of a vendor part beyond the character's recorded purchases of the item looted at no cost, for
---     parts that took a unit after vendor purchases began to be recorded (FRV-492)
+--     makes the units of a vendor part beyond the character's own recorded purchases of the item and what the other
+--     characters' purchases of it leave (units mailed between them keep their origin) looted at no cost, for parts
+--     that took a unit after vendor purchases began to be recorded (FRV-492)
 --   * arrival by the mailbox reading (FRV-397): of an item's waiting lines as old as the last complete reading or
 --     older, all units but those it still holds can have arrived; a rise takes waiting lines only up to that number,
 --     wherever the look runs, and lines that can have arrived and no rise took enter at their price and leave again
