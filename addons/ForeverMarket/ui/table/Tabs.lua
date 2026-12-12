@@ -18,7 +18,7 @@ local CRAFT_COLUMNS, FLIP_COLUMNS, FARM_COLUMNS = T.CRAFT_COLUMNS, T.FLIP_COLUMN
 local PICK_COLUMNS, FAV_COLUMNS, LEARN_COLUMNS = T.PICK_COLUMNS, T.FAV_COLUMNS, T.LEARN_COLUMNS
 
 -- The tabs in their order at the bottom edge (FRV-25), in four groups with a color each (FRV-329, TAB_STRIP.groups):
--- Market (Picks, Craft, Flip), Auction House (Sell, Auctions: shown only while the AH is open, ahOnly), Character
+-- Market (Picks, Craft, Flip), Auction House (Buy, Sell, Auctions: shown only while the AH is open, ahOnly), Character
 -- (Learn, Farm, Upgrades), Overview (Profit, Items). A new tab is one entry here with its group (the planned Invest tab,
 -- FRV-322, goes into Market); Settings > Tabs hides any of them (FRV-330). Until 1.88 fourteen tabs in six groups: the
 -- Vendor tab's rows are Flip's Vendor flips (FRV-327), Favorites, Watchlist and Ignored are lists of Items (FRV-328)
@@ -31,6 +31,10 @@ end
 TABS[#TABS + 1] = { id = "latest", label = "Craft", columns = CRAFT_COLUMNS, data = "crafts", crafts = true, group = "market",
     defaultSort = { { 2, true } } } -- profit per hour of crafting
 TABS[#TABS + 1] = { id = "flips", label = "Flip", columns = FLIP_COLUMNS, data = "flips", group = "market" }
+-- lists and searches with live prices that stay while you buy (FRV-97, ui/Buy.lua; the listings panel right of its
+-- list, the bar under both); its rows sort within their groups
+TABS[#TABS + 1] = { id = "buy", label = "Buy", columns = FM.BUY_COLUMNS, buy = true, group = "ah", ahOnly = true,
+    defaultSort = { { 1, false } } }
 -- what you hold with a price to list at, posted from the table (FRV-50, ui/Sell.lua; the post bar under its list)
 TABS[#TABS + 1] = { id = "sell", label = "Sell", columns = FM.SELL_COLUMNS, sell = true, group = "ah", ahOnly = true,
     defaultSort = { { 6, true } } } -- You get, largest first
@@ -568,7 +572,7 @@ function FM.TableTabSizeBlocked(id)
     if not t then return "Unknown size." end
     local labels = TAB_STRIP.CheckedLabels()
     if TAB_STRIP.SizeFits(t, labels) then return nil end
-    return string_format("Too wide for the window with the %d tabs on above (Sell and Auctions count: they show at the "
+    return string_format("Too wide for the window with the %d tabs on above (Buy, Sell and Auctions count: they show at the "
         .. "Auction House). Turn tabs off to use it.", #labels)
 end
 
@@ -631,6 +635,10 @@ local TAB_TIPS = {
                 F.MIN_RECORDS, FM.LIMITS.detailHours, F.USUAL_MIN_DAYS, F.USUAL_DAYS)
         end
         return lines
+    end,
+    buy = function()
+        return { "What to buy, with live prices that stay while you buy: the plan's AH purchases, the Flip tab's AH flips, your Favorites and Watchlist, a row's shopping list (its menu > Show on Buy tab) or a search.",
+            "The selected row's listings show on the right, the bar under them adds up what its units cost up to its price. At the AH every row is checked live in turn, the selected one first." }
     end,
     sell = function()
         return { "What your bags hold that can go to the AH, with its price to list at: 1c under the cheapest of others, never under your own.",

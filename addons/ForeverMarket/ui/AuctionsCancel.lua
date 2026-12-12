@@ -271,8 +271,9 @@ local function Step()
         ScanEnded(nil)
         return true
     end
-    -- the Sell tab's request waits: it goes first (a request replaces the one before it)
-    if FM.SearchRequestWaiting and FM.SearchRequestWaiting() then return false end
+    -- the Sell tab's request waits: it goes first (its newest row replaces the one before it); the Buy tab's requests
+    -- (FRV-97) share the list first-in first-out, so the scan's request goes in its turn after them
+    if FM.SearchRequestWaiting and FM.SearchRequestWaiting("sell") then return false end
     c.i = c.i + 1
     local key = c.keys[c.i]
     if not (FM.SearchRequest and FM.SearchRequest(key, (FM.ItemStacks and FM.ItemStacks(key)) and "c" or "i")) then

@@ -76,9 +76,9 @@ function ShownWidth(tab, i)
     return width
 end
 
--- the Sell tab's post bar takes the last two rows (FRV-50)
+-- the Sell tab's post bar takes the last two rows (FRV-50), so does the Buy tab's bar (FRV-97)
 local function VisibleRows(tab)
-    return ROWS - ListShift(tab) / ROW_H - (tab.sell and 2 or 0)
+    return ROWS - ListShift(tab) / ROW_H - ((tab.sell or tab.buy) and 2 or 0)
 end
 
 local function LayoutColumns()
@@ -90,7 +90,12 @@ local function LayoutColumns()
     local iconRoom = tab.inlineIcon and 0 or 22 -- room for the row icon left of the first column
     T.frame.headerLine:ClearAllPoints()
     T.frame.headerLine:SetPoint("TOPLEFT", T.frame, "TOPLEFT", 14, TOP + 1 - shift)
-    T.frame.headerLine:SetPoint("TOPRIGHT", T.frame, "TOPRIGHT", -14, TOP + 1 - shift)
+    if tab.buy and FM.BUY_LIST_W then
+        -- Buy: the listings panel takes the right of the window (FRV-97, ui/Buy.lua)
+        T.frame.headerLine:SetPoint("TOPRIGHT", T.frame, "TOPLEFT", 14 + FM.BUY_LIST_W, TOP + 1 - shift)
+    else
+        T.frame.headerLine:SetPoint("TOPRIGHT", T.frame, "TOPRIGHT", -14, TOP + 1 - shift)
+    end
     for i, header in ipairs(T.frame.headers) do
         local col = i <= shown and columns[i] or nil
         if col then
@@ -218,6 +223,8 @@ local function ShiftHint(tab)
     if tab.watch then return "  ·  hold Shift over the search box and the dropdown for their tips" end
     if tab.picks or tab.upgrades then return "  ·  hold Shift over inputs, dropdowns and checkboxes for their tips" end
     if tab.sell then return "  ·  hold Shift over inputs and the dropdown for their tips" end -- the post bar (FRV-50)
+    -- Buy: the search box, Recent, List, Only what is left to buy and the bar's inputs (FRV-97)
+    if tab.buy then return "  ·  hold Shift over inputs, dropdowns and the checkbox for their tips" end
     -- Craft and Learn: the search box, Rarities (FRV-278; Learn's since 1.80, FRV-290) and their row filters (FRV-326)
     if tab.crafts then return "  ·  hold Shift over the search box, Rarities, Is profitable and Skill up for their tips" end
     if tab.learn then return "  ·  hold Shift over the search box, Rarities and Is profitable for their tips" end
@@ -229,13 +236,13 @@ end
 
 -- The rows a tab shows, for the footer: first, last and how many there are. The list's own (ui/table/List.lua: the rows
 -- more than half in view) while it holds this tab's rows; else from the top (the tests: the stubs cannot build it).
--- Picks counts picks, not its section lines
+-- Picks counts picks, not its section lines; so does Buy its items, not its group headings (FRV-97)
 local function ShownRange(tab, total)
     local first, last, count = nil, nil, nil
     if T.ListRange then first, last, count = T.ListRange(tab) end
     if first then return first, last, count end
     local visible = VisibleRows(tab)
-    if tab.picks then
+    if tab.picks or tab.buy then
         local firstPos, lastPos
         count = 0
         for i, row in ipairs(T.rowsCache or {}) do
@@ -252,16 +259,18 @@ local function ShownRange(tab, total)
     return total > 0 and 1 or 0, math_min(total, visible), total
 end
 
--- The Auction House tabs the strip shows only while the AH is open (Sell, Auctions; those Settings > Tabs leaves
--- checked), named once in the text before the first snapshot (FRV-415); nil when both are unchecked
+-- The Auction House tabs the strip shows only while the AH is open (Buy, Sell, Auctions; those Settings > Tabs leaves
+-- checked), named once in the text before the first snapshot (FRV-415); nil when all are unchecked
 local function AHTabsNote()
     local names = {}
-    for _, id in ipairs({ "sell", "auctions" }) do
+    for _, id in ipairs({ "buy", "sell", "auctions" }) do
         local tab = TAB_BY_ID[id]
         if tab and (not FM.TableTabChecked or FM.TableTabChecked(id)) then names[#names + 1] = tab.label end
     end
     if not names[1] then return nil end
-    return table.concat(names, " and ") .. (names[2] and " show" or " shows") .. " only while the Auction House is open."
+    local text = names[1]
+    for i = 2, #names do text = text .. (i == #names and " and " or ", ") .. names[i] end
+    return text .. (names[2] and " show" or " shows") .. " only while the Auction House is open."
 end
 
 local SCAN_TAKES = "It takes a few seconds: keep the Auction House open until it is saved."
@@ -376,6 +385,9 @@ local function FooterText(total, tab)
         if not FM.TableFilters("learn").learnProfitable then text = text .. "  ·  losing ones too" end
     elseif tab.sell then
         text = text .. (count == 1 and " item" or " items") -- "1-20 of 34 items" (FRV-50)
+    elseif tab.buy then
+        -- "1-20 of 34 items  ·  12 of 34 checked live" (FRV-97, ui/Buy.lua)
+        text = text .. (count == 1 and " item" or " items") .. (FM.BuyFooterNote and FM.BuyFooterNote() or "")
     elseif tab.auctions then
         -- "1-20 of 34 auctions  ·  30 running (...), 4 undercut, ..." (FRV-136, ui/Auctions.lua)
         text = text .. (count == 1 and " auction" or " auctions") .. (FM.AuctionsFooterNote and FM.AuctionsFooterNote() or "")

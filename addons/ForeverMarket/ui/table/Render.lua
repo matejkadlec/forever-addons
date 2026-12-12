@@ -40,6 +40,7 @@ local function RenderGraph(tab)
     ShowBusy(T.frame, nil) -- no loader over the graph (FRV-406)
     if FM.DatabaseShowFilters then FM.DatabaseShowFilters(T.frame, false) end
     if FM.SellShowBar then FM.SellShowBar(T.frame, false) end
+    if FM.BuyShow then FM.BuyShow(T.frame, false) end
     if FM.AuctionsShowBar then FM.AuctionsShowBar(T.frame, false) end
     if FM.TableViewShow then FM.TableViewShow(T.frame, nil) end
     if FM.FiltersDialogSync then FM.FiltersDialogSync(nil) end
@@ -155,7 +156,7 @@ end
 local function EmptyText(tab, total)
     if total > 0 then return nil end
     local trade = FM.trade
-    if trade and trade.empty and not (tab.upgrades or tab.auctions or tab.sell)
+    if trade and trade.empty and not (tab.upgrades or tab.auctions or tab.sell or tab.buy)
         and not (tab.database and FM.DatabaseRows and #FM.DatabaseRows() > 0) then
         return FirstScanEmptyText(tab)
     end
@@ -170,6 +171,7 @@ local function EmptyText(tab, total)
     end
     if tab.gearView and FM.GearViewEmptyText then return FM.GearViewEmptyText(tab.gearOf) end -- FRV-207
     if tab.sell and FM.SellEmptyText then return FM.SellEmptyText() end
+    if tab.buy and FM.BuyEmptyText then return FM.BuyEmptyText() end -- FRV-97: why its list shown is empty
     if tab.auctions and FM.AuctionsEmptyText then return FM.AuctionsEmptyText() end -- FRV-136
     if tab.database and FM.DatabaseEmptyText then return FM.DatabaseEmptyText(view.search.database, view.found) end
     -- an empty list of Items (FRV-328): how to add its first item
@@ -347,6 +349,8 @@ Render = function()
     if FM.DatabaseShowFilters then FM.DatabaseShowFilters(T.frame, tab.database and true or false) end
     -- Sell: the post bar under its list (FRV-50, ui/Sell.lua)
     if FM.SellShowBar then FM.SellShowBar(T.frame, tab.sell) end
+    -- Buy: its filter-row controls, the listings panel and the bar (FRV-97, ui/Buy.lua)
+    if FM.BuyShow then FM.BuyShow(T.frame, tab.buy) end
     -- Auctions: Undercut scan and Cancel undercut above its header (FRV-51, ui/AuctionsCancel.lua)
     if FM.AuctionsShowBar then FM.AuctionsShowBar(T.frame, tab.auctions) end
     -- Favorites and Ignored: the Marketplace / Gear dropdown left of Refresh (FRV-207)
@@ -369,6 +373,15 @@ Render = function()
     local empty = EmptyText(tab, total)
     T.frame.empty:SetText(empty and (GREY .. empty .. "|r") or "")
     T.frame.empty:SetShown(empty ~= nil)
+    -- Buy: the text over its list, left of the listings panel (FRV-97)
+    T.frame.empty:ClearAllPoints()
+    if tab.buy and FM.BUY_LIST_W then
+        T.frame.empty:SetPoint("TOP", T.frame, "TOPLEFT", 14 + FM.BUY_LIST_W / 2, T.TOP - 60)
+        T.frame.empty:SetWidth(FM.BUY_LIST_W - 40)
+    else
+        T.frame.empty:SetPoint("TOP", T.frame, "TOP", 0, T.TOP - 60)
+        T.frame.empty:SetWidth(W - 160)
+    end
     FirstScanSchedule() -- before the first snapshot: the scan's state, each second (FRV-415)
     -- the list dimmed under a progress bar while its numbers are computed (FRV-406, ui/table/Busy.lua; Upgrades' Pawn
     -- scoring since FRV-293)
@@ -536,6 +549,14 @@ end
 -- The item a Ctrl+Alt+click found and the Items tab's search, for the tests
 function FM.TableFound()
     return view.found, view.search.database
+end
+
+-- The rows of a tab with its filters, without its search box, its sort or the footer's counts (BuildRows' lookup): the
+-- Buy tab's Flips list is the Flip tab's AH flips as that tab lists them (FRV-97, trade/Buy.lua)
+function FM.TableTabRows(tabId)
+    local tab = TAB_BY_ID[tabId]
+    if not tab then return nil end
+    return BuildRows(tab, true)
 end
 
 -- The rows of a tab as the table shows them (its search, filters and sort), for the tests; search: a text as if typed

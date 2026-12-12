@@ -56,15 +56,15 @@ local function Tabs(env, labels, groups, charWidth, side, hidden)
     return { Tabs = tabs }
 end
 
-local TODAY = { "Picks", "Craft", "Flip", "Sell", "Auctions", "Learn", "Farm", "Upgrades", "Profit", "Items" }
-local TODAY_GROUPS = { "market", "market", "market", "ah", "ah", "character", "character", "character", "overview", "overview" }
+local TODAY = { "Picks", "Craft", "Flip", "Buy", "Sell", "Auctions", "Learn", "Farm", "Upgrades", "Profit", "Items" }
+local TODAY_GROUPS = { "market", "market", "market", "ah", "ah", "ah", "character", "character", "character", "overview", "overview" }
 
-H.test("tabs: ten tabs in four groups, a new tab is one entry", function()
+H.test("tabs: eleven tabs in four groups, a new tab is one entry", function()
     local FM = Load()
     local labels, ids, groups = {}, {}, {}
     for i, t in ipairs(FM.TableTabs) do labels[i], ids[i], groups[i] = t.label, t.id, t.group end
     H.eq(table.concat(labels, " "), table.concat(TODAY, " "), "the order")
-    H.eq(table.concat(ids, " "), "picks latest flips sell auctions learn farm upgrades perf database", "the ids: Items keeps database")
+    H.eq(table.concat(ids, " "), "picks latest flips buy sell auctions learn farm upgrades perf database", "the ids: Items keeps database")
     H.eq(table.concat(groups, " "), table.concat(TODAY_GROUPS, " "), "the groups")
     local names = {}
     for i, g in ipairs(FM.TableTabGroups()) do names[i] = g.id .. "=" .. g.name end
@@ -129,7 +129,7 @@ H.test("tabs: under the window, a group's tabs against each other, 3 + 14 px bet
     H.same({ tabs[2].anchor[1], tabs[2].anchor[2] == tabs[1], tabs[2].anchor[3], tabs[2].anchor[4] }, { "TOPLEFT", true, "TOPRIGHT", 0 },
         "within a group: right against the tab before (FRV-333)")
     H.eq(tabs[4].anchor[4], 17, "between groups: 3 + 14 px")
-    H.eq(tabs[5].width, #"Auctions" * 6 + 20, "as wide as its text")
+    H.eq(tabs[6].width, #"Auctions" * 6 + 20, "as wide as its text")
     H.eq(tabs[3].width, 44, "Flip too")
     H.eq(width <= 938, true, "the row ends inside the window")
     H.eq(f.tabPadding, 0, "the template's own resizes take the same padding")
@@ -137,13 +137,13 @@ end)
 
 H.test("tabs: a hidden tab is left out of the row, a group with none shown has no gap", function()
     local FM, env = Load()
-    -- the AH closed (Sell, Auctions hidden) and Craft hidden in Settings > Tabs
-    local f = Tabs(env, TODAY, TODAY_GROUPS, 6, 30, { [2] = true, [4] = true, [5] = true })
+    -- the AH closed (Buy, Sell, Auctions hidden) and Craft hidden in Settings > Tabs
+    local f = Tabs(env, TODAY, TODAY_GROUPS, 6, 30, { [2] = true, [4] = true, [5] = true, [6] = true })
     FM.TableTabStrip.Layout(f)
     local tabs = f.Tabs
-    H.same({ tabs[2].anchor, tabs[4].anchor, tabs[5].anchor }, { nil, nil, nil }, "the hidden tabs are not placed")
+    H.same({ tabs[2].anchor, tabs[4].anchor, tabs[5].anchor, tabs[6].anchor }, { nil, nil, nil, nil }, "the hidden tabs are not placed")
     H.same({ tabs[3].anchor[2] == tabs[1], tabs[3].anchor[4] }, { true, 0 }, "Flip right against Picks")
-    H.same({ tabs[6].anchor[2] == tabs[3], tabs[6].anchor[4] }, { true, 17 }, "Learn after Flip: one group gap, none for the AH group")
+    H.same({ tabs[7].anchor[2] == tabs[3], tabs[7].anchor[4] }, { true, 17 }, "Learn after Flip: one group gap, none for the AH group")
     -- the first tab hidden: the next one shown starts the row
     f = Tabs(env, TODAY, TODAY_GROUPS, 6, 30, { [1] = true })
     FM.TableTabStrip.Layout(f)
@@ -181,29 +181,31 @@ H.test("tabs: too wide, the gaps narrow first, then the padding; labels stay who
     H.eq(f.Tabs[13].anchor[2], f.Tabs[12], "still one row")
 end)
 
--- Today's ten tabs and the planned Invest (FRV-322) in Market: one row inside the window, also with a larger font
-H.test("tabs: today's ten tabs and Invest in Market stay one row inside the window", function()
+-- Today's eleven tabs and the planned Invest (FRV-322) in Market: one row inside the window, also with a larger font
+H.test("tabs: today's eleven tabs and Invest in Market stay one row inside the window", function()
     local FM, env = Load()
     local strip = FM.TableTabStrip
-    local labels = { "Picks", "Craft", "Flip", "Invest", "Sell", "Auctions", "Learn", "Farm", "Upgrades", "Profit", "Items" }
-    local groups = { "market", "market", "market", "market", "ah", "ah", "character", "character", "character", "overview", "overview" }
+    local labels = { "Picks", "Craft", "Flip", "Invest", "Buy", "Sell", "Auctions", "Learn", "Farm", "Upgrades", "Profit", "Items" }
+    local groups = { "market", "market", "market", "market", "ah", "ah", "ah", "character", "character", "character", "overview",
+        "overview" }
     for _, charWidth in ipairs({ 6, 6.6, 8 }) do
         local f = Tabs(env, labels, groups, charWidth, 30)
         local width, gap = strip.Layout(f)
         H.eq(width <= 938, true, charWidth .. " px per letter: inside the window")
         H.eq(gap, 14, charWidth .. " px per letter: the full gaps")
-        H.eq(f.Tabs[11].anchor[2], f.Tabs[10], charWidth .. " px per letter: one row")
+        H.eq(f.Tabs[12].anchor[2], f.Tabs[11], charWidth .. " px per letter: one row")
     end
 end)
 
-H.test("tabs: every tab on by default; Sell and Auctions show only while the AH is open", function()
+H.test("tabs: every tab on by default; Buy, Sell and Auctions show only while the AH is open", function()
     local FM = Load()
     for _, t in ipairs(FM.TableTabs) do H.eq(FM.TableTabChecked(t.id), true, t.id .. " checked") end
     FM.ahOpen = false
-    H.same({ FM.TableTabVisible("picks"), FM.TableTabVisible("sell"), FM.TableTabVisible("auctions") }, { true, false, false },
-        "the AH closed: Sell and Auctions hidden")
+    H.same({ FM.TableTabVisible("picks"), FM.TableTabVisible("buy"), FM.TableTabVisible("sell"), FM.TableTabVisible("auctions") },
+        { true, false, false, false }, "the AH closed: Buy, Sell and Auctions hidden")
     FM.ahOpen = true
-    H.same({ FM.TableTabVisible("sell"), FM.TableTabVisible("auctions") }, { true, true }, "the AH open: shown")
+    H.same({ FM.TableTabVisible("buy"), FM.TableTabVisible("sell"), FM.TableTabVisible("auctions") }, { true, true, true },
+        "the AH open: shown")
     H.same({ FM.TableTabVisible("favs"), FM.TableTabVisible("vendor"), FM.TableTabChecked("watch") }, { false, false, false },
         "a list of Items and an old id are no tab of the strip")
     H.eq(FM.CHAR_SETTINGS.tableTabs, true, "the Settings scope covers the tabs shown")
@@ -227,7 +229,7 @@ H.test("tabs: one tab outside the AH group always stays on, its group's checkbox
     H.same({ FM.TableTabLocked("database"), FM.SetTableTabChecked("database", false) }, { false, true }, "now Items may go")
     H.eq(FM.TableTabLocked("farm"), true, "and Farm is the last one")
     H.same(FM.GetSettings().tableTabs, { picks = false, latest = false, flips = false, learn = false, upgrades = false,
-        perf = false, database = false, sell = false, auctions = false }, "saved: only what is off")
+        perf = false, database = false, buy = false, sell = false, auctions = false }, "saved: only what is off")
 end)
 
 H.test("tabs: saved data with no tab on outside the AH group reads Picks as on", function()
@@ -254,7 +256,7 @@ H.test("tabs: a hidden tab gives way to the first tab shown", function()
     FM.SetTableGroupChecked("market", false)
     H.eq(strip.First(), "learn", "Market hidden, the AH closed: Learn")
     FM.ahOpen = true
-    H.eq(strip.First(), "sell", "the AH open: Sell")
+    H.eq(strip.First(), "buy", "the AH open: Buy")
 end)
 
 H.test("tabs: an id of before 1.89 opens its tab now", function()
@@ -351,14 +353,14 @@ H.test("tabs: a group's tabs are one piece, inner edges hidden, a line where two
     local strip = FM.TableTabStrip
     local f = WithArt(Tabs(env, TODAY, TODAY_GROUPS, 6, 30))
     strip.Layout(f)
-    local picks, craft, flip, sell, auctions = f.Tabs[1], f.Tabs[2], f.Tabs[3], f.Tabs[4], f.Tabs[5]
+    local picks, craft, flip, buy, auctions = f.Tabs[1], f.Tabs[2], f.Tabs[3], f.Tabs[4], f.Tabs[6]
     H.same({ picks.Left.alpha, picks.LeftActive.alpha, picks.LeftHighlight.alpha, picks.Right.alpha, picks.RightActive.alpha,
         picks.RightHighlight.alpha }, { 1, 1, 0.4, 0, 0, 0 }, "Picks, the group's first: its left edge only, its hover at the template's 0.4")
     H.same({ craft.Left.alpha, craft.Right.alpha, craft.LeftHighlight.alpha, craft.RightActive.alpha }, { 0, 0, 0, 0 },
         "Craft, inside the group: no edge")
     H.same({ flip.Left.alpha, flip.Right.alpha, flip.RightActive.alpha, flip.RightHighlight.alpha }, { 0, 1, 1, 0.4 },
         "Flip, the group's last: its right edge only, its hover at 0.4")
-    H.same({ sell.Left.alpha, sell.Right.alpha, auctions.Left.alpha, auctions.Right.alpha }, { 1, 0, 0, 1 },
+    H.same({ buy.Left.alpha, buy.Right.alpha, auctions.Left.alpha, auctions.Right.alpha }, { 1, 0, 0, 1 },
         "the next group starts its own piece")
     -- the tiled middle runs to the button's edge at an inner edge, between the template's pieces at an outer one
     H.same({ picks.Middle.points.TOPLEFT.rel == picks.Left, picks.Middle.points.TOPRIGHT.rel == picks, picks.Middle.points.TOPRIGHT.relPoint },
@@ -367,7 +369,7 @@ H.test("tabs: a group's tabs are one piece, inner edges hidden, a line where two
         { true, true, true }, "Craft's middle (and its selected one) across the whole button")
     H.eq(flip.Middle.points.TOPRIGHT.rel, flip.Right, "Flip's middle up to its right edge")
     -- the line where two tabs of a group meet, in the group's color
-    H.same({ picks.joinLine, craft.joinLine.shown, flip.joinLine.shown, sell.joinLine, auctions.joinLine.shown }, { nil, true, true, nil, true },
+    H.same({ picks.joinLine, craft.joinLine.shown, flip.joinLine.shown, buy.joinLine, auctions.joinLine.shown }, { nil, true, true, nil, true },
         "a line before every tab but a group's first")
     local gold = FM.TableTabGroups()[1].color
     H.same(craft.joinLine.color, { gold[1], gold[2], gold[3], 0.6 }, "in the group's color")

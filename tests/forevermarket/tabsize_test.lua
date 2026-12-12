@@ -99,21 +99,23 @@ H.test("tab size: the row at its narrowest, each tab at least the template's min
         "unmeasured: the minimum")
 end)
 
-H.test("tab size: Giant is too wide with all ten tabs on, fits with fewer; the AH tabs count while it is closed", function()
+H.test("tab size: Giant is too wide with all eleven tabs on, fits with fewer; the AH tabs count while it is closed", function()
     local FM = Load()
     FM.ahOpen = false
     local why = FM.TableTabSizeBlocked("giant")
-    H.eq(type(why) == "string" and why:find("Too wide for the window with the 10 tabs on above", 1, true) ~= nil, true,
-        "all ten on: Giant too wide, the reason names them")
-    H.eq(why:find("Sell and Auctions count", 1, true) ~= nil, true, "and says the AH tabs count")
+    H.eq(type(why) == "string" and why:find("Too wide for the window with the 11 tabs on above", 1, true) ~= nil, true,
+        "all eleven on: Giant too wide, the reason names them")
+    H.eq(why:find("Buy, Sell and Auctions count", 1, true) ~= nil, true, "and says the AH tabs count")
     for _, id in ipairs({ "tiny", "small", "medium", "large" }) do
         H.eq(FM.TableTabSizeBlocked(id), nil, id .. " fits")
     end
     H.eq(FM.SetTableTabSize("giant"), false, "refused")
     H.eq(FM.GetSettings().tableTabSize, "medium", "nothing saved")
     FM.SetTableTabChecked("auctions", false)
+    FM.SetTableTabChecked("buy", false)
     H.eq(FM.TableTabSizeBlocked("giant"), nil, "nine on: Giant fits")
     FM.SetTableTabChecked("auctions", true)
+    FM.SetTableTabChecked("buy", true)
     FM.SetTableGroupChecked("ah", false)
     H.eq(FM.SetTableTabSize("giant"), true, "eight on: picked")
     H.same({ FM.TableTabSize(), FM.TableTabFont() }, { "giant", "medium" }, "the font stays")

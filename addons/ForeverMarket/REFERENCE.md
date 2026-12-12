@@ -748,7 +748,7 @@ setting is: automatic scans, "Input tooltips only while Shift is held", "Dynamic
   that is closed; `/fm tour` then says what it waits for ("open the marketplace (U) to go on"), and typed again within
   10 seconds starts the tour from the beginning. Since 1.133 (FRV-464) it also says which tab to click when you left the
   tab a step needs ("click the Picks tab in the marketplace to go on"), and a step on a tab of the Auction House group
-  (Sell, Auctions) waits for the Auction House ("open the Auction House for the Sell tab to go on"); a step on a tab
+  (Buy, Sell, Auctions) waits for the Auction House ("open the Auction House for the Sell tab to go on"); a step on a tab
   hidden in Settings > Tabs is passed. After a `/reload`, a logout or on another character of the account it
   goes on at the same step and says once in the chat what it waits for
 * **It hides** at once when a fight starts (back a second after it), while the sniper shows an offer or buys, while a
@@ -995,9 +995,10 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   stays the average of each scan's own numbers, and the sniper keeps its prices (a craft row's Shift+click snipes its
   main material at its max price, which that material's own reference does not move)
 * Tabs at the window's bottom edge (1.72, FRV-25: Blizzard's `PanelTabButtonTemplate` with `PanelTemplates_SetNumTabs` /
-  `PanelTemplates_SetTab`, as under the Auction House and the battleground scoreboard), ten tabs in four colored groups
-  since 1.89 (FRV-329) with a wider gap between them: **Market** (gold) **Picks**, **Craft**, **Flip** (with the Vendor
-  flips, FRV-327, see Flip below) | **Auction House** (blue) **Sell** (1.72, FRV-50, see below), **Auctions** (1.86,
+  `PanelTemplates_SetTab`, as under the Auction House and the battleground scoreboard), eleven tabs (ten from 1.89 to
+  1.147) in four colored groups since 1.89 (FRV-329) with a wider gap between them: **Market** (gold) **Picks**,
+  **Craft**, **Flip** (with the Vendor flips, FRV-327, see Flip below) | **Auction House** (blue) **Buy** (1.148,
+  FRV-97, see below), **Sell** (1.72, FRV-50, see below), **Auctions** (1.86,
   FRV-136, see below), shown only while the Auction House is open | **Character** (green) **Learn**, **Farm**,
   **Upgrades** (1.54) | **Overview** (purple) **Profit** (1.15, a graph), **Items** (1.84, FRV-77, "Database" until
   1.88; its dropdown also lists your Watchlist, Favorites and Ignored items, FRV-328, see Items below). A tab's label
@@ -1019,11 +1020,11 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     hides the tab at once: the strip is laid out again (a hidden tab takes no place, a group with none shown takes no
     gap either), and when the tab shown is hidden the window switches to the first tab shown, its Filters dialog
     closing with it. At least one tab outside the Auction House group always stays on: the last one's checkbox (and
-    that of the group holding the last ones) is greyed, its tooltip says why; Sell's and Auctions' tooltips say they
+    that of the group holding the last ones) is greyed, its tooltip says why; Buy's, Sell's and Auctions' tooltips say they
     show only while the AH is open, so they never count as that tab. Saved data with no such tab on (an older build,
     an edit by hand) reads Picks as on (Craft without Picks). Opening a hidden tab (`/fm upgrades`, `/fm watchlist`,
     Ctrl+Alt+click and a watch's chat link for Items) prints "<Tab> is hidden: Settings > Tabs" and opens nothing; a saved tab
-    that is hidden, or Sell / Auctions with the AH closed, gives way to the first tab shown without changing what is
+    that is hidden, or Buy / Sell / Auctions with the AH closed, gives way to the first tab shown without changing what is
     saved, so Sell comes back with the AH
   * **Settings > Tabs > Tab buttons** (1.91, FRV-332): **Tab size** and **Font size**, each Tiny, Small, Medium (the
     default, the look until 1.90), Large or Giant, saved as `tableTabSize` / `tableTabFont` under the Settings scope
@@ -1031,9 +1032,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     font size is the label's size on the screen (8, 9, 10, 12, 16 px). A font a tab size cannot hold is greyed with
     "Too large for Small tabs": Tiny and Small tabs hold up to Large, the others every font. A smaller tab size steps
     the font down to the largest it holds (Giant on Medium tabs, then Small tabs: Large), a larger one never raises it
-    again. The row of tabs has to fit the window: a tab size whose row, with the tabs checked above (Sell and Auctions
-    count, they show at the Auction House, so opening it never changes the size) at their narrowest and with the
-    largest font the size holds, is wider than the window is greyed with the reason (Giant with all ten tabs on);
+    again. The row of tabs has to fit the window: a tab size whose row, with the tabs checked above (Buy, Sell and
+    Auctions count, they show at the Auction House, so opening it never changes the size) at their narrowest and with
+    the largest font the size holds, is wider than the window is greyed with the reason (Giant with all eleven tabs on);
     turning a tab on that makes the chosen size too wide steps it down. Saved values that break a rule (an edit by
     hand, the other scope) are drawn by the same rules
   * **Before 1.89** there were fourteen tabs in six groups without colors (mine Picks, Favorites, Watchlist, Ignored |
@@ -1105,11 +1106,11 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   verified in game
 * Why a tab is empty (1.98, FRV-27, `EmptyText` in ui/table/Render.lua, `FM.TableEmptyText`): one place for every
   tab. Before the first snapshot (1.115, FRV-415: `FM.trade.empty`) every tab but Upgrades, Auctions, Sell (what you
-  hold needs none) and an Items tab with prices from another source says what to do ("Forever Marketplace needs one
+  hold needs none), Buy (its own words) and an Items tab with prices from another source says what to do ("Forever Marketplace needs one
   deep scan of the Auction House first."): away from the AH "It starts by itself when you open the Auction House and
   again every 15 minutes while it stays open." ("At the Auction House, click "FM: scan" or type /fm scan." with "Deep
   scan when the AH opens" off; "The server allows the next one in 14:20, ..." after a scan stopped by closing the AH),
-  that it takes a few seconds with the AH open, and which of Sell and Auctions show only at the AH; at the AH the
+  that it takes a few seconds with the AH open, and which of Buy, Sell and Auctions show only at the AH; at the AH the
   scan's state or its wait in `FM.DeepScanRefusal`'s words ("A deep scan is already running: reading the list, 42%.
   Keep the Auction House open until it is saved."), drawn again each second (`FirstScanText` in ui/table/Layout.lua).
   The tab's own text that needs no snapshot follows: how to add an empty list's first item, Craft's and Learn's "No
@@ -1117,7 +1118,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   the Auction House."; never "click" while the automatic scan is on). Until 1.114 every list was blank then and the
   footer said "No deep scan yet: open the Auction House and click "FM: scan"." After it, in this order: Picks with
   every kind excluded; Upgrades' own reasons (Pawn, its scale, gear data, scoring);
-  "Computing..." while a pass runs (from 0.2 s on the loader says it instead, below); the own words of a Gear view, Sell, Auctions and Items' list of every item; an empty
+  "Computing..." while a pass runs (from 0.2 s on the loader says it instead, below); the own words of a Gear view, Buy, Sell, Auctions and Items' list of every item; an empty
   Watchlist, Favorites or Ignored list (how to add its first item); a search that matched nothing ("No match for
   "leather"."); filters that hid every row, named ("Everything here is hidden by your filters: Minimum profit, Is
   profitable.", the filters `BuildRows` saw drop a row, `view.dropped`); on Craft and Learn no recipe known
@@ -3234,6 +3235,72 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
 * No "~" in game texts (1.15.3): it doesn't render well in the game's font; estimates are marked with a grey "*"
   (material prices from short or stored ladders); the Farm tab's estimates show in its Sure column (1.86, FRV-299).
 
+## Buy tab (1.148, FRV-97: trade/Buy.lua, ui/Buy.lua, scan/SearchQueue.lua)
+
+What to buy, with live prices that stay while you buy: the first tab of the Auction House group, shown only while the
+AH is open. The design is the analysis FRV-493's (the maintainer uses only Auctionator's Shopping tab); nothing of
+Auctionator's code is used. `trade/Buy.lua` holds the lists, the name search, the browse query, the history, the bar's
+numbers and the queue's order; `ui/Buy.lua` the tab's columns, rows, row tooltip, texts, filter-row controls, the
+listings panel and the bar as `FM` fields (loaded before the marketplace's files in `ui/table/`, which have only the
+branches that call them). No call into `AuctionHouseFrame`: only `C_AuctionHouse` functions and events.
+
+* **Layout:** the list on the left (540 px, `FM.BUY_LIST_W`), the selected row's listings on the right, the bar under
+  both (the last two rows, as Sell's post bar)
+* **Lists** (the List dropdown right of the search box, saved for the account as `buyList`, Plan by default):
+  * **Plan**: one group per pick of the plan shown (not the picks out of its scope, `pick.extra`, or hidden for now),
+    headed "Pick 2: Heavy Leather": its AH purchases with what is still to buy (`FM.PickBuysLeft`: what you bought
+    since the plan goes to the plan's picks in their order) and the plan's max price as Up to; vendor and bag materials
+    are none of them. A material two picks share is in both groups, each with its own units
+  * **Flips**: the Flip tab's AH flips as it lists them (its filters too, `FM.TableTabRows("flips")`), their units and
+    the price they buy up to; Vendor flips and ignored items are none of them
+  * **Favorites**, **Watchlist**: no number; an item's price watch gives its "Drops to" price as Up to
+  * **Selection**: what a row's menu sent with **Show on Buy tab** (every other tab's rows; the row's shopping list,
+    what a click searches at the AH: a pick's AH purchases with what is still to buy, a craft's AH materials, the item
+    itself), titled after the row; greyed away from the AH, with the Buy tab hidden, or with nothing to buy at the AH
+  * **Search**: typing into the search box shows it: the items whose name holds the text (any case) from the names
+    Forever Marketplace knows, at once, sorted by name (at most 200). **Enter** also asks the AH: one
+    `C_AuctionHouse.SendBrowseQuery({ searchString, sorts = { Price, Name } })` (`SecretArguments` AllowedWhenUntainted,
+    no `HasRestrictions`; Blizzard's search bar builds the same query), its answer from
+    `AUCTION_HOUSE_BROWSE_RESULTS_UPDATED` (`GetBrowseResults`) and `_ADDED`: every row of an item ID is one key (its
+    cheapest `minPrice`, all its `totalQuantity`), added after the known names. A browse query anyone else sends after
+    ours (Blizzard's search bar, another AddOn: `hooksecurefunc` on `SendBrowseQuery`) makes its answer not ours. The
+    text searched goes into **Recent** (the dropdown left of List): the last 30, newest first, the same text in
+    another case once, saved for the account as `buyHistory`; a click searches it again, "Clear the history" empties it
+* **Only what is left to buy** (a checkbox, on by default, `buyLeftOnly`): hides the rows whose Need is 0
+* **Columns:** Item (its quality's color, the watch eye) | Need (the units still to buy; "-" on a list without a number)
+  | Up to (the most to pay per unit) | Cheapest (the cheapest unit of others now: green at or under Up to, orange above
+  it; a grey "~" before it while the price is the latest snapshot's, not checked live yet) | Listed (the units of others;
+  yours in the row tooltip). Each column sorts; a group stays together under its heading (Plan, and a list of more than one group), its
+  rows sorted within it
+* **Live prices:** while the tab shows at the AH, a clock (0.5 s) keeps two of its requests in the search queue
+  (`FM.BuyQueueOrder`): the list's rows in their order, none checked live within a minute (`FM.BUY_RECHECK` 60 s); a
+  click on a row selects it and puts it first (a lead request), unless it was checked within that minute; Refresh (on
+  the listings panel) asks it again at once. A commodity is searched with `SendSearchQuery`, an item sold per auction
+  (`FM.ItemStacks` false) with `SendSellSearchQuery(itemKey, sorts, true)`. The answers (`FM.live`, scan/Search.lua,
+  which calls `FM.BuySearched`) price the rows and the panel at once; a price newer than the latest snapshot wins.
+  The tab hidden, another list or a selection sent: its requests that have not gone out leave the queue
+  (`FM.SearchRequestDrop("buy")`) and count as never asked
+* **The listings panel:** the selected item's icon and name, Refresh, the answer's age ("Checked 12s ago · 340 listed,
+  20 yours") or "Latest snapshot, 4 min ago: not checked live yet", then its listings cheapest first, yours marked
+  "yours": Price, Units, the running total of units and of gold of others. An item sold per auction lists each auction
+  (scan/Search.lua keeps every row of an item search with its link since 1.148, `FM.live[key].list`; nothing of it is
+  saved): its name with "of the ..." (the link, its tooltip on hover), its buyout, its time left and the running units.
+  The listings the bar's units take up to its price are tinted green
+* **The bar:** the selected row's name, **Units** (its Need by default, 1 without one), **Up to** (gold / silver /
+  copper, the row's Up to by default, else the cheapest price now; empty: any price), **Total** (what the units cost from the cheapest listings of
+  others up to Up to, with the average each, `FM.BuyTake`; "only 12 at or under Up to" when the listings run out) and
+  **Open in the AH** (`FM.SearchAH({ key })`: Auctionator's Shopping tab when it is loaded, else Blizzard's Buy list,
+  where you buy it). The line under them says whether the price is live, being checked or the snapshot's
+* **Clicks:** a click selects the row (its listings, the bar), Shift+click links the item, Alt+click keeps its tooltip
+  open, right-click the menu
+* **The search queue** (scan/SearchQueue.lua) since 1.148: the Sell tab, Undercut scan and the Buy tab ask through
+  one short first-in first-out list (at most 8), never an item twice; a lead request (the Sell tab's row, the Buy
+  tab's selected row) goes to the front and replaces its asker's older lead request. While the sniper snipes, the list
+  goes in the sniper's slot once the sniper has nothing to search or the request has waited 2 s since it was asked and
+  since the last request went out: the sniper and the list take turns. Undercut scan waits while a Sell request waits
+* Tests `buy_test.lua`, `searchqueue_test.lua`. Not yet verified in game: `SendBrowseQuery` from AddOn code and the
+  browse events (`docs/forever-api-notes.md`)
+
 ## Sell tab (1.72, FRV-50: ui/Sell.lua, scan/SearchQueue.lua)
 
 What you hold in your bags with a price to list at, posted from the table (the maintainer's decision on FRV-46: a tab
@@ -3300,8 +3367,9 @@ them).
   time (the next waits for the answer, at most 3 s), at least 0.65 s apart, only with the AH's throttle ready, never
   in combat, for a deep scan or over Blizzard's commodity Sell page and the Buy page of an item not sniped (an item
   search also over Blizzard's item Buy and Sell pages). While the sniper snipes its searches come first: a Sell tab
-  search goes in the sniper's slot once the sniper has nothing to search or the request has waited 2 s; the newest
-  request replaces an older one
+  search goes in the sniper's slot once the sniper has nothing to search or the request has waited 2 s; until 1.147 the
+  newest request replaced an older one, since 1.148 (FRV-97, the Buy tab) requests wait in a short first-in first-out
+  list (see Buy tab below)
 * **Items with variants** (1.72.4): gear with "of the ..." variants (`FM.HasVariants`, or gear never checked for them,
   `FM.SuffixUnknown`) gets no List at ("type a price"): the AH's prices of its item ID mix variants of different value,
   as Flip and Picks know (they skip such items). The price is typed, the bar names the variant it posts (the first

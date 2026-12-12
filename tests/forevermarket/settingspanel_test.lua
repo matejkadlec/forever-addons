@@ -543,7 +543,7 @@ H.test("settings page: Tabs has a group per group of the marketplace's tabs, a c
     for _, f in ipairs(made.checks) do
         if f.groupId then ids[#ids + 1] = "[" .. f.groupId .. "]" elseif f.tabId then ids[#ids + 1] = f.tabId end
     end
-    H.eq(table.concat(ids, " "), "[market] picks latest flips [ah] sell auctions [character] learn farm upgrades [overview] perf database",
+    H.eq(table.concat(ids, " "), "[market] picks latest flips [ah] buy sell auctions [character] learn farm upgrades [overview] perf database",
         "the groups in their order, each with its tabs")
     for _, f in ipairs(made.checks) do
         if f.groupId or f.tabId then
@@ -665,8 +665,8 @@ H.test("settings page: Tabs > Tab buttons, Tab size and Font size, what does not
     H.same({ RadioOf(radios, "medium").IsSelected("medium"), RadioOf(radios, "large").IsSelected("large") }, { true, false },
         "Medium selected")
     local giant = RadioOf(radios, "giant")
-    H.eq(giant.enabled, false, "Giant greyed with all ten tabs on")
-    H.eq(giant.tip:find("Too wide for the window with the 10 tabs on above", 1, true) ~= nil, true, "its reason")
+    H.eq(giant.enabled, false, "Giant greyed with all eleven tabs on")
+    H.eq(giant.tip:find("Too wide for the window with the 11 tabs on above", 1, true) ~= nil, true, "its reason")
     H.eq(RadioOf(radios, "large").enabled, true, "Large clickable")
     for _, radio in ipairs(SizeRadios(env, font)) do H.eq(radio.enabled, true, radio.value .. ": every font on Medium tabs") end
     -- Giant font, then Small tabs: the font steps down to Large, Giant greyed

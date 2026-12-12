@@ -121,6 +121,11 @@ FM.DEFAULTS = {
     -- gear with the Upgrades tab's columns), the dropdown left of Refresh
     favoritesView = "market",
     ignoredView = "market",
+    -- the Buy tab (FRV-97, ui/Buy.lua), for the account: the list it shows ("plan", "flips", "favs", "watch", "selection"
+    -- or "search"), "Only what is left to buy", the search texts of Recent (the newest first, at most 30)
+    buyList = "plan",
+    buyLeftOnly = true,
+    buyHistory = {},
     snipeUniversalPct = 50, -- sniper: the budget, % of your gold when it was last refreshed that all items may spend together
     snipeConfirmClick = false, -- sniper: confirm purchases with a second wheel step (settings panel; the game may switch it on)
     snipeSound = true, -- sniper: a sound for an offer and a purchase (settings panel, FRV-45)

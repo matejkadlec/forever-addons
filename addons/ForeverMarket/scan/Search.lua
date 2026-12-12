@@ -214,8 +214,10 @@ local function Save(key, kind, rows, full)
 end
 
 -- The listings of others of a full search (FRV-214): FM.live[key], newest first; a partial result may lack the
--- cheapest units and changes nothing there: it goes to FM.livePartial[key], which the Sell tab reads for its own
--- search sorted by price (FRV-50). The plan shown hears of a full one (FM.FlipSearched, trade/Picks.lua)
+-- cheapest units and changes nothing there: it goes to FM.livePartial[key], which the Sell and Buy tabs read for their
+-- own searches sorted by price (FRV-50, FRV-97). The plan shown hears of a full one (FM.FlipSearched, trade/Picks.lua).
+-- entry.list: every listing, yours too, cheapest first ({ unit, qty, own, left, link }: an item's auction with its
+-- link and its "of the ...", FRV-97), for the Buy tab's listings panel
 local function Live(key, rows, full, kind)
     local levels, qty = {}, 0
     local own, ownMin = 0, nil -- your own units and your cheapest unit price (the Sell tab never undercuts it, FRV-50)
@@ -223,9 +225,12 @@ local function Live(key, rows, full, kind)
     -- an item's listings of others per "of the ..." variant, and those whose variant the link did not tell (FRV-51: the
     -- Auctions tab's Undercut of a gear variant)
     local byBonus, unread = kind == "i" and {} or nil, kind == "i" and {} or nil
+    local list = {}
     for _, row in ipairs(rows) do
         local n = row.owner ~= "@" and row.qty or (row.othersQty or 0)
         local unit = FM.UnitPrice(row.qty, row.buyout)
+        if n > 0 then list[#list + 1] = { unit = unit, qty = n, left = row.left, link = row.link } end
+        if row.qty > n then list[#list + 1] = { unit = unit, qty = row.qty - n, own = true, left = row.left, link = row.link } end
         if n > 0 then
             levels[unit] = (levels[unit] or 0) + n
             qty = qty + n
@@ -244,8 +249,12 @@ local function Live(key, rows, full, kind)
             if not ownMin or unit < ownMin then ownMin = unit end
         end
     end
+    table.sort(list, function(a, b)
+        if a.unit ~= b.unit then return a.unit < b.unit end
+        return (a.own and 1 or 0) < (b.own and 1 or 0)
+    end)
     local entry = { t = FM.Now(), ladder = FM.SortedLevels(levels), qty = qty, aids = aids, own = own, ownMin = ownMin,
-        kind = kind or "c" }
+        kind = kind or "c", list = list }
     if byBonus then
         entry.bonus = {}
         for bonus, of in pairs(byBonus) do entry.bonus[bonus] = FM.SortedLevels(of) end
@@ -257,6 +266,7 @@ local function Live(key, rows, full, kind)
         entry.partial = true
         FM.livePartial[key] = entry
         if FM.SellSearched then FM.SellSearched(key) end
+        if FM.BuySearched then FM.BuySearched(key) end -- the Buy tab's row and listings (FRV-97, ui/Buy.lua)
         if FM.AuctionsChanged then FM.AuctionsChanged(key) end -- its cheapest listings for your auctions of it (FRV-51)
         return
     end
@@ -277,6 +287,7 @@ local function Live(key, rows, full, kind)
     end
     if FM.FlipSearched then FM.FlipSearched(key) end
     if FM.SellSearched then FM.SellSearched(key) end -- the Sell tab prices the item from it (FRV-50, ui/Sell.lua)
+    if FM.BuySearched then FM.BuySearched(key) end -- the Buy tab's row and listings (FRV-97, ui/Buy.lua)
     if FM.AuctionsChanged then FM.AuctionsChanged(key) end -- Undercut and Ahead of your auctions of it (FRV-136)
 end
 FM.SearchLive = Live -- for the tests
@@ -588,6 +599,7 @@ local function CaptureItem(itemKey)
                     and FM.GearBonusKey(FM.GearVariant(link)) or nil
                 rows[#rows + 1] = { aid = r.auctionID or i, qty = qty, buyout = r.buyoutAmount * qty, left = left,
                     owner = OwnerTag(r.owners, r.containsOwnerItem), bonus = bonus,
+                    link = (type(link) == "string" and not FM.IsSecret(link)) and link or nil, -- the Buy tab's listing (FRV-97)
                     auctionID = type(r.auctionID) == "number" and not FM.IsSecret(r.auctionID) and r.auctionID or nil }
             end
         end

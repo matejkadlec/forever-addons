@@ -1,0 +1,271 @@
+-- ForeverMarket trade/Buy.lua and ui/Buy.lua: the Buy tab (FRV-97).
+-- Rules:
+--   * Plan: one group per pick of the plan (not the picks out of its scope), its AH purchases with what is still to buy
+--     (FM.PickBuysLeft: bought units go to the plan's picks in their order) and the plan's max price as Up to; a
+--     material two picks share is in both groups, each with its own units
+--   * Flips: the Flip tab's AH flips as it lists them, their units and the price they buy up to; Vendor flips and
+--     ignored items are none of them
+--   * Favorites and Watchlist: no number; a watch's "Drops to" price is Up to
+--   * Search: the items whose name holds the text, any case, sorted by name, then what the browse query of that text
+--     found; a browse answer after another query of anyone else is not ours
+--   * the history: the newest text first, the same text in another case once, at most 30
+--   * the bar: its units take the cheapest listings of others up to its price; what is short is said
+--   * the queue: the selected row first, then the list's order, none checked live within a minute (Refresh: the
+--     selected one at once); the tab keeps two of its own requests in the search queue while it shows at the AH and
+--     takes them out when it hides
+--   * "Only what is left to buy" hides the rows whose Need is 0; a group keeps its rows together under its heading
+-- Whether the client takes the browse query and the searches is the in-game test's job.
+
+local H = require("harness")
+
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "scan/Search.lua",
+    "scan/SearchQueue.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua",
+    "trade/Picks.lua", "trade/Watch.lua", "trade/Buy.lua", "ui/Filters.lua", "ui/Buy.lua" }
+
+local NAMES = { ["2318"] = "Light Leather", ["2319"] = "Medium Leather", ["4234"] = "Heavy Leather",
+    ["2589"] = "Linen Cloth", ["2592"] = "Wool Cloth", ["818"] = "Tigerseye", ["5500"] = "Iridescent Pearl",
+    ["2488"] = "Gladius" }
+
+local function Load()
+    local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
+    FM.InitializeSavedData()
+    env.clock = FM.EPOCH + 400000 * 60
+    local r = FM.R()
+    r.names = r.names or {}
+    for key, name in pairs(NAMES) do r.names[key] = name end
+    FM.GetName = function(key) return NAMES[key] or key end
+    return FM, env
+end
+
+local function Keys(group)
+    local out = {}
+    for i, item in ipairs(group.items) do
+        out[i] = item.key .. "=" .. tostring(item.need) .. "@" .. tostring(item.upTo)
+    end
+    return table.concat(out, " ")
+end
+
+H.test("Plan: a group per pick with what is still to buy and the max price; a shared material in both", function()
+    local FM = Load()
+    local planAt = 5000
+    -- two picks of one plan share Light Leather: 4 for the first, 6 for the second; 5 bought since the plan
+    local p1 = { key = "2319", planAt = planAt, buys = { { key = "2318", ah = 4, top = 120 }, { key = "2589", ah = 10, top = 30 } },
+        purchases = { { key = "2318", ah = 4 }, { key = "2589", ah = 10 } } }
+    local p2 = { key = "4234", planAt = planAt, buys = { { key = "2318", ah = 6, top = 140 } }, purchases = { { key = "2318", ah = 6 } } }
+    local out = { key = "818", extra = true, planAt = planAt, buys = { { key = "2592", ah = 3, top = 50 } } }
+    local hidden = { key = "5500", hiddenNow = true, planAt = planAt, buys = { { key = "2592", ah = 3, top = 50 } } }
+    FM.trade = { picks = { p1, p2, out, hidden } }
+    FM.BoughtSince = function(key, since) return (key == "2318" and since == planAt) and 5 or 0 end
+    local groups = FM.BuyGroups("plan")
+    H.eq(#groups, 2, "the picks of the plan, not the ones out of its scope or hidden")
+    H.same({ groups[1].id, groups[1].title, groups[2].title }, { "pick:2319", "Pick 1: Medium Leather", "Pick 2: Heavy Leather" },
+        "each titled by its place and its item")
+    H.eq(Keys(groups[1]), "2318=0@120 2589=10@30", "the first pick's leather is bought, its linen still to buy")
+    H.eq(Keys(groups[2]), "2318=5@140", "the second pick has 5 left of 6: the 5 bought went to the first pick's 4 first")
+    -- a material listed twice in one pick is one row, its units summed, the higher price
+    p1.buys[3] = { key = "2589", ah = 2, top = 40 }
+    H.eq(Keys(FM.BuyGroups("plan")[1]), "2318=0@120 2589=12@40", "summed in its pick")
+    FM.trade = nil
+    H.same(FM.BuyGroups("plan"), {}, "no plan: no group")
+end)
+
+H.test("Flips: the Flip tab's AH flips with their units and price, no vendor flip, no ignored item", function()
+    local FM = Load()
+    FM.TableTabRows = function(id)
+        H.eq(id, "flips", "the Flip tab's rows")
+        return { { key = "2318", kind = "under", units = 20, top = 90 }, { key = "2589", kind = "vendor", units = 5, top = 10 },
+            { key = "4234", kind = "dip", units = 3, top = 400 }, { key = "2592", kind = "buyout", units = 7, top = 60 } }
+    end
+    FM.GetSettings().excluded = { ["2592"] = true }
+    local groups = FM.BuyGroups("flips")
+    H.eq(#groups, 1, "one group")
+    H.eq(Keys(groups[1]), "2318=20@90 4234=3@400", "the AH flips in the tab's order, vendor and ignored left out")
+    -- without the table (its file not loaded): the pass's AH flips
+    FM.TableTabRows = nil
+    FM.trade = { flips = { { key = "2319", kind = "under", units = 2, top = 70 } } }
+    H.eq(Keys(FM.BuyGroups("flips")[1]), "2319=2@70", "the pass's flips")
+end)
+
+H.test("Favorites and Watchlist: no number, a watch's Drops to as Up to, sorted by name", function()
+    local FM = Load()
+    local s = FM.GetSettings()
+    s.favorites = { ["4234"] = true, ["2318"] = true, ["2592"] = true }
+    s.excluded = { ["2592"] = true }
+    FM.R().watchlist = { ["2318"] = { d = 85 }, ["818"] = { c = 10 } }
+    H.eq(Keys(FM.BuyGroups("favs")[1]), "4234=nil@nil 2318=nil@85", "Heavy before Light, an ignored favorite left out")
+    H.eq(Keys(FM.BuyGroups("watch")[1]), "2318=nil@85 818=nil@nil", "every watch, a Changes by one without a price")
+end)
+
+H.test("Selection: a row's shopping list, a pick's with its units; the same item once", function()
+    local FM = Load()
+    H.same(FM.BuyGroups("selection"), {}, "nothing sent yet")
+    FM.R().watchlist = { ["2592"] = { d = 55 } }
+    H.eq(FM.BuySetSelection("Gladius", { "2318", { key = "2592", name = "Wool Cloth" }, "2318" }), 2, "two items")
+    local g = FM.BuyGroups("selection")[1]
+    H.same({ g.id, g.title }, { "selection", "Gladius" }, "titled after the row")
+    H.eq(Keys(g), "2318=nil@nil 2592=nil@55", "no number without a pick; a watch's price")
+    local pick = { key = "2319", buys = { { key = "2318", ah = 6, top = 120 } } }
+    FM.BuySetSelection("Medium Leather", { "2318", "2589" }, pick)
+    H.eq(Keys(FM.BuyGroups("selection")[1]), "2318=6@120 2589=nil@nil", "a pick's units and max price")
+end)
+
+H.test("Search: names that hold the text in any case, by name; the browse query's finds after them", function()
+    local FM, env = Load()
+    H.same(FM.BuyNameSearch("  "), {}, "an empty text finds nothing")
+    H.eq(table.concat(FM.BuyNameSearch("LEATHER"), " "), "4234 2318 2319", "Heavy, Light, Medium")
+    H.eq(table.concat(FM.BuyNameSearch("cloth"), " "), "2589 2592", "Linen, Wool")
+    -- the browse query at the AH
+    FM.ahOpen = true
+    local sent = {}
+    env.Enum = env.Enum or {}
+    env.Enum.AuctionHouseSortOrder = { Price = 0, Name = 1 }
+    env.C_AuctionHouse = { SendBrowseQuery = function(q) sent[#sent + 1] = q end, GetBrowseResults = function() return {} end }
+    H.same({ FM.BuyBrowse(" Leather ") }, { true }, "it goes out")
+    H.same({ sent[1].searchString, sent[1].sorts[1].sortOrder, sent[1].sorts[2].sortOrder }, { "Leather", 0, 1 },
+        "the text, by price then name")
+    local added = FM.BuyBrowseRows({ { itemKey = { itemID = 4304 }, minPrice = 900, totalQuantity = 40 },
+        { itemKey = { itemID = 4304, itemSuffix = 0 }, minPrice = 800, totalQuantity = 2 },
+        { itemKey = { itemID = 2318 }, minPrice = 50, totalQuantity = 300 } }, true)
+    H.eq(added, 2, "two items")
+    H.same(FM.BuyBrowseOf("4304"), { qty = 42, min = 800 }, "every row of an item ID: its cheapest, all its units")
+    NAMES["4304"] = "Thick Leather"
+    local g = FM.BuyGroups("search", "leather")[1]
+    H.eq(Keys(g), "4234=nil@nil 2318=nil@nil 2319=nil@nil 4304=nil@nil", "the known names first, then the AH's find")
+    H.same(FM.BuyGroups("search", "cloth")[1].items[3], nil, "another text: not this answer's")
+    -- someone else's browse query (Blizzard's search bar): its answer is not ours
+    env.FireEvent("AUCTION_HOUSE_SHOW")
+    env.C_AuctionHouse.SendBrowseQuery({ searchString = "Wool" })
+    H.eq(FM.BuyBrowseRows({ { itemKey = { itemID = 2592 }, minPrice = 10, totalQuantity = 5 } }, true), 0, "ignored")
+    FM.ahOpen = false
+    H.same({ FM.BuyBrowse("Leather") }, { false, "the AH is closed" }, "not while the AH is closed")
+    NAMES["4304"] = nil
+end)
+
+H.test("the history: newest first, a text in another case once, at most 30", function()
+    local FM = Load()
+    H.eq(FM.BuyRemember("  "), false, "an empty text is not kept")
+    FM.BuyRemember("leather")
+    FM.BuyRemember("Linen")
+    FM.BuyRemember("Leather ")
+    H.eq(table.concat(FM.BuyHistory(), ","), "Leather,Linen", "the newest first, the older spelling gone")
+    for i = 1, 40 do FM.BuyRemember("text " .. i) end
+    local list = FM.BuyHistory()
+    H.same({ #list, list[1], list[30] }, { 30, "text 40", "text 11" }, "30 kept")
+    H.eq(FM.GetSettings().buyHistory, list, "saved for the account")
+end)
+
+H.test("the bar: its units take the cheapest listings of others up to its price", function()
+    local FM = Load()
+    local ladder = { { 100, 5 }, { 110, 10 }, { 150, 20 } }
+    H.same(FM.BuyTake(ladder, 8, 120), { units = 8, total = 5 * 100 + 3 * 110, avg = (500 + 330) / 8, levels = 2, last = 110,
+        short = 0 }, "8 units: all of the first level, 3 of the second")
+    local t = FM.BuyTake(ladder, 30, 120)
+    H.same({ t.units, t.total, t.short, t.last }, { 15, 1600, 15, 110 }, "Up to 120 stops before 150: 15 short")
+    t = FM.BuyTake(ladder, 30, nil)
+    H.same({ t.units, t.total, t.short }, { 30, 500 + 1100 + 15 * 150, 0 }, "no price: any")
+    H.same({ FM.BuyTake(ladder, 0, 120).units, FM.BuyTake(nil, 5, 120).short }, { 0, 5 }, "nothing asked; nothing listed")
+    -- the listings panel marks what the take reaches; yours are listed apart
+    local lines = FM.BuyListingLines({ ladder = ladder, ownLevels = { [105] = 4 } }, FM.BuyTake(ladder, 8, 120))
+    local text = {}
+    for i, l in ipairs(lines) do text[i] = l.unit .. "x" .. l.qty .. (l.own and "own" or "") .. ":" .. tostring(l.mark) .. ":" .. l.sum end
+    H.eq(table.concat(text, " "), "100x5:5:5 105x4own:nil:5 110x10:3:15 150x20:nil:35", "cheapest first, the take marked")
+end)
+
+H.test("the queue order: the selected row first, then the list's, none checked within a minute but by Refresh", function()
+    local FM = Load()
+    local rows = { { section = "buy:x" }, { key = "a" }, { key = "b" }, { key = "c" }, { key = "a" } }
+    local at = { b = 100 }
+    local function Checked(key) return at[key] end
+    H.eq(table.concat(FM.BuyQueueOrder(rows, "c", 130, Checked), " "), "c a", "c first; b checked 30 s ago waits; a once")
+    H.eq(table.concat(FM.BuyQueueOrder(rows, nil, 161, Checked), " "), "a b c", "a minute later b again")
+    at.c = 120
+    H.eq(table.concat(FM.BuyQueueOrder(rows, "c", 130, Checked), " "), "a", "the selected one checked 10 s ago waits")
+    H.eq(table.concat(FM.BuyQueueOrder(rows, "c", 130, Checked, true), " "), "c a", "Refresh: at once")
+    H.eq(table.concat(FM.BuyQueueOrder(rows, nil, 200, Checked, false, 2), " "), "a b", "at most max")
+end)
+
+H.test("the tab's rows: groups under headings, Need 0 hidden by Only what is left to buy, sorted within a group", function()
+    local FM = Load()
+    local s = FM.GetSettings()
+    H.same({ s.buyList, s.buyLeftOnly }, { "plan", true }, "Plan and only what is left by default")
+    local planAt = 5000
+    FM.trade = { picks = {
+        { key = "2319", planAt = planAt, buys = { { key = "2318", ah = 4, top = 120 }, { key = "2589", ah = 10, top = 30 } },
+            purchases = { { key = "2318", ah = 4 }, { key = "2589", ah = 10 } } },
+        { key = "4234", planAt = planAt, buys = { { key = "2592", ah = 2, top = 60 }, { key = "2318", ah = 6, top = 140 } },
+            purchases = { { key = "2592", ah = 2 }, { key = "2318", ah = 6 } } } } }
+    FM.BoughtSince = function(key) return key == "2318" and 5 or 0 end
+    local nameSort = { { col = 1 } }
+    local function Shown(rows)
+        local out = {}
+        for _, row in ipairs(rows) do out[#out + 1] = row.section and ("[" .. row.sectionText .. "]") or (row.key .. ":" .. tostring(row.need)) end
+        return table.concat(out, " ")
+    end
+    H.eq(Shown(FM.BuyTabRows(nameSort, FM.BUY_COLUMNS)), "[Pick 1: Medium Leather] 2589:10 [Pick 2: Heavy Leather] 2318:5 2592:2",
+        "the first pick's bought leather hidden; Light before Wool by name")
+    s.buyLeftOnly = false
+    H.eq(Shown(FM.BuyTabRows(nameSort, FM.BUY_COLUMNS)), "[Pick 1: Medium Leather] 2318:0 2589:10 [Pick 2: Heavy Leather] 2318:5 2592:2",
+        "unchecked: every row")
+    H.eq(Shown(FM.BuyTabRows({ { col = 2, desc = true } }, FM.BUY_COLUMNS)),
+        "[Pick 1: Medium Leather] 2589:10 2318:0 [Pick 2: Heavy Leather] 2318:5 2592:2", "by Need, most first, within each pick")
+    H.eq(Shown(FM.BuyTabRows(nameSort, FM.BUY_COLUMNS, true)), "2318:0 2589:10 2318:5 2592:2", "a lookup: no headings")
+    -- a row is one per group and item, priced from the latest snapshot until a search answers
+    local rows = FM.BuyTabRows(nameSort, FM.BUY_COLUMNS, true)
+    H.same({ rows[1].id, rows[3].id, rows[1].live }, { "pick:2319|2318", "pick:4234|2318", false }, "its id; not checked live")
+    -- one group of a list other than Plan: no heading
+    s.favorites = { ["2318"] = true }
+    s.buyList = "favs"
+    H.eq(Shown(FM.BuyTabRows(nameSort, FM.BUY_COLUMNS)):find("[", 1, true), nil, "Favorites: one group, no heading")
+end)
+
+H.test("the tab's rows: a search answer prices the row, the selected row is asked first, the tab's requests leave with it", function()
+    local FM, env = Load()
+    FM.ahOpen = true
+    local s = FM.GetSettings()
+    s.buyList = "favs"
+    s.favorites = { ["2318"] = true, ["2589"] = true, ["2592"] = true }
+    local rows = FM.BuyTabRows({ { col = 1 } }, FM.BUY_COLUMNS)
+    H.eq(#rows, 3, "three favorites")
+    -- a live answer newer than any snapshot: Cheapest and Listed from others
+    FM.live["2318"] = { t = env.clock, ladder = { { 90, 4 } }, qty = 4, own = 2 }
+    rows = FM.BuyTabRows({ { col = 1 } }, FM.BUY_COLUMNS)
+    local light
+    for _, row in ipairs(rows) do if row.key == "2318" then light = row end end
+    H.same({ light.cheapest, light.listed, light.live }, { 90, 4, true }, "priced live")
+    -- the bar: a favorite has no Need and no Up to: 1 unit, up to the cheapest price now
+    local form = FM.BuyForm(light)
+    H.same({ form.units, form.upTo }, { 1, 90 }, "1 unit up to the cheapest")
+    light.cheapest = 85
+    H.eq(FM.BuyForm(light).upTo, 85, "it follows a newer answer while not typed")
+    form.upTo, form.upToSet = 120, true
+    light.cheapest = 80
+    H.eq(FM.BuyForm(light).upTo, 120, "a typed price stays")
+    -- the tab shown at the AH: two of its rows asked in their order, the one checked live waits
+    FM.TableTabShown = function() return "buy" end
+    local asked = {}
+    FM.SearchRequest = function(key, kind, who, lead) asked[#asked + 1] = key .. ":" .. who .. (lead and ":lead" or ""); return true end
+    FM.SearchRequestCount = function() return 0 end
+    FM.SearchRequestState = function() return nil end
+    FM.BuyDrive()
+    H.eq(table.concat(asked, " "), "2589:buy 2592:buy", "Linen and Wool; Light was just checked")
+    -- a click selects a row and asks it first unless it was checked within a minute
+    asked = {}
+    FM.RefreshTable = function() end
+    FM.BuySelect(rows[1])
+    H.eq(FM.BuyIsSelected(rows[1]), true, "selected")
+    H.eq(#asked, 0, "Light was checked live just now: not again")
+    env.clock = env.clock + 61
+    FM.BuySelect(rows[1])
+    H.eq(asked[1], "2318:buy:lead", "a minute later: first in the queue")
+    -- the tab hidden: its requests leave the queue
+    local dropped
+    FM.SearchRequestDrop = function(who) dropped = who end
+    FM.TableTabShown = function() return "picks" end
+    FM.BuyDrive()
+    H.eq(dropped, "buy", "dropped")
+    -- shown again: the dropped ones never went out, so they are asked again at once
+    asked = {}
+    FM.TableTabShown = function() return "buy" end
+    FM.BuyDrive()
+    H.eq(table.concat(asked, " "), "2318:buy 2589:buy", "asked again; Light's answer is a minute old by now")
+end)

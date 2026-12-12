@@ -536,7 +536,7 @@ local function SnipeTargets(row, mode)
     tab, row = RowSource(row)
     -- an Upgrades row is one gear listing: never the commodity sniper (FRV-203; its own buy window, FRV-204); a Sell
     -- row is what you hold (FRV-50), an Auctions row what you list (FRV-136)
-    if not tab or tab.upgrades or tab.sell or tab.auctions then return nil end
+    if not tab or tab.upgrades or tab.sell or tab.buy or tab.auctions then return nil end
     local list, status, perAuction = {}, nil, false
     -- an item sold per auction (stack size 1); one the client has not loaded yet ("unknown", its data asked for) stays
     -- in, the sniper still refuses it safely
@@ -690,6 +690,11 @@ local function RowTooltipLines(tip, tab, row)
         TT = GameTooltip
         return
     end
+    if tab.buy then
+        FM.BuyTooltipLines(tip, row) -- the Buy tab's own lines (FRV-97, ui/Buy.lua)
+        TT = GameTooltip
+        return
+    end
     if tab.auctions then
         FM.AuctionsTooltipLines(tip, row) -- the Auctions tab's own lines (FRV-136, ui/Auctions.lua)
         TT = GameTooltip
@@ -768,6 +773,10 @@ local function RowHints(tab, row)
     end
     if tab.sell then
         FM.SellHints(GameTooltip, row) -- a click selects the row for the post bar (FRV-50)
+        return
+    end
+    if tab.buy then
+        FM.BuyHints(GameTooltip, row) -- a click selects the row for the bar and the listings (FRV-97)
         return
     end
     if tab.auctions then
@@ -887,7 +896,8 @@ local function RowId(tab, row)
         if row.node then return "farm:node:" .. tostring(row.node) .. "@" .. tostring(row.uiMap) end
         return "farm:" .. tostring(row.npc or row.mobName)
     end
-    if tab.upgrades or tab.auctions then return row.id end -- one per item and suffix; one per auction (FRV-136)
+    -- one per item and suffix; one per auction (FRV-136); one per group and item on Buy (FRV-97)
+    if tab.upgrades or tab.auctions or tab.buy then return row.id end
     return row.key
 end
 
