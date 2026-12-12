@@ -512,7 +512,7 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
   its class color with the surname, gold as last recorded, last seen, how old their saved bags, bank and mailbox
   are); `/fm forget <name>` removes a deleted, renamed or moved character: its entry, saved bags, bank, mailbox,
   auction list, inventory reading, last gold, its own settings and scope (FRV-228, FRV-254), its reactions to merchants
-  and its Legacy perk ranks (1.116), its reputation standings (1.142), its recipe cooldowns (1.144), its first held reading and held log, its last mailbox visit, its set and frozen
+  and its Legacy perk ranks (1.116), its reputation standings (1.142), its recipe cooldowns (1.145), its first held reading and held log, its last mailbox visit, its set and frozen
   picks and its sniper budget (1.137, FRV-435), so it counts nowhere any more (its posts, invoices, events,
   purchases and Profit readings, the worth, expected and mailed history of the Profit tab, stay; the logged-in
   character is refused). Each character's bags are saved at
@@ -1946,7 +1946,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   * The plan log (1.40, FRV-103): every plan's picks go to `plans` (Data format), so the order and the plan can be
     measured later against what sold (FRV-125, the `listings` report of tools/fm_analyze.py); since 1.103 each line
     names the plan's Picks formula (FRV-368), so the formulas can be measured on what sold (FRV-372).
-  * **Recipe cooldowns** (1.144, FRV-520, FRV-521; `trade/Cooldowns.lua`, `trade/CooldownData.lua`, `FM.PicksCooldownWhy`
+  * **Recipe cooldowns** (1.145, FRV-520, FRV-521; `trade/Cooldowns.lua`, `trade/CooldownData.lua`, `FM.PicksCooldownWhy`
     and `FM.PicksCooldownChoice` in trade/Picks.lua): a recipe with a cooldown can be crafted once until its cooldown
     ends (Transmute: Arcanite 47 h, Mooncloth 95 h), and the transmutes of Alchemy share one: after any transmute none
     is ready until the cooldown of the one cast ends (10 min after Transmute: Elemental Fire). The cooldowns come from
@@ -2000,7 +2000,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
       Ctrl+click's count and the sniper go by that), the input shows **your** number in **red** (1.48, FRV-187,
       `FM.AmountShown`) and the steps line ends the step it is about with a short red note (`pick.amountNote`): "(no
       more available for flipping)", "(the vendor has no more)", "(no more materials on the AH at a usable price)",
-      "(one craft per cooldown)" (1.144, FRV-520: a recipe with a cooldown, above);
+      "(one craft per cooldown)" (1.145, FRV-520: a recipe with a cooldown, above);
       the input's tooltip has the full reason (`pick.amountWhy`, "Set by you: 2. Only 1 can be bought now: ..."). When
       nothing at all can be made or bought for it, at the edit or at a later plan (its cheap listings gone, no craft of
       it in the numbers now), your number ends, the plan picks the item by its own numbers and a chat line says why
@@ -5108,7 +5108,7 @@ Picks skip).
   oldest first (epoch seconds), one entry each time the character's rank of the perk (`bartering`, `masterChef`,
   `bountifulHarvest`, `diplomat` since 1.142) changed; `FM.LegacyRankAt(char, perk, t)` reads it. `/fm wipe confirm`
   keeps it
-* `cooldowns[char][key]` (1.144, FRV-520, optional, made at the first cast or read): when a recipe cooldown of the
+* `cooldowns[char][key]` (1.145, FRV-520, optional, made at the first cast or read): when a recipe cooldown of the
   character ends (epoch seconds), key `c<spell category>` for a cooldown its recipes share (`c310` the transmutes),
   `s<spell>` for a recipe's own (`s18560` Mooncloth); written by the character's own cast and by each read of its
   profession window, an end in the past dropped at the next write. `/fm forget` drops the character's, `/fm wipe
