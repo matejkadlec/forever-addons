@@ -7,6 +7,8 @@
 --   * with Bountiful Harvest one grey line under the skin names the rank; none without the perk, none on a known skin's
 --     guess (the leather a beast is known for, FRV-300)
 --   * no value changes: the lines read the row as the pass made it
+--   * a herb node's row (FRV-525): its items with their units per node, a Scarce one marked and a rare one "(all zones)",
+--     the gathers behind it and since when, the perk's line naming your gathers
 
 local H = require("harness")
 
@@ -75,4 +77,34 @@ H.test("scarce: a skin of one item names it on the Skin line, marked when it is 
     local _, skin = Find(Lines(FM, row), "Skin:")
     H.eq(skin:find("(Scarce)", 1, true) ~= nil, true, "marked on the Skin line: " .. tostring(skin))
     H.eq(Find(Lines(FM, row), "a skin x"), nil, "no item lines for one item")
+end)
+
+-- A herb node of Elwynn Forest: 20 of your gathers, 60 an hour, Peacebloom and now and then Frilled Lichen and a seed
+local function NodeRow()
+    return { node = "1618", uiMap = 1429, mobName = "Peacebloom", key = "2447", zone = "Elwynn Forest", x = 43.6, y = 70.9,
+        minSkill = 1, kills = 20, first = 1797000000, sure = "yours", paceOwn = true, kph = 60, gph = 24000, perKill = 400,
+        paced = 19, active = 1140, coins = 0, items = 400, loot = 0, skin = 0, dropSource = "your gathers",
+        parts = { { key = "2447", rate = 2, value = 100, per = 200 }, { key = "249399", rate = 0.02, value = 5000, per = 100, pooled = true },
+            { key = "268415", rate = 0.04, value = 2500, per = 100, pooled = true } } }
+end
+
+H.test("scarce: a herb node's tooltip lists its items per node, the gathers since when and the perk's line (FRV-525)", function()
+    local FM = Load(5)
+    local lines = Lines(FM, NodeRow())
+    H.eq(Find(lines, "Herb node, Elwynn Forest (43.6, 70.9), gathered from Herbalism 1") ~= nil, true, "where and from what skill")
+    local herb, herbLine = Find(lines, "2.0 a node x")
+    H.eq(herb ~= nil and herbLine:find("(all zones)", 1, true) == nil, true, "the herb at the zone's own rate: " .. tostring(herbLine))
+    local lichen, lichenLine = Find(lines, "(Scarce)")
+    H.eq(lichen ~= nil and lichenLine:find("0.02 a node (all zones)", 1, true) ~= nil, true, "Frilled Lichen marked, pooled: " .. tostring(lichenLine))
+    local perk = Find(lines, "what it found is in your own gathers above")
+    H.eq(perk ~= nil and perk > lichen, true, "the perk's line under the items, naming your gathers")
+    H.eq(Find(lines, "Nodes per hour:|r  60") ~= nil, true, "the pace")
+    H.eq(Find(lines, "19 gathers in 19 minutes") ~= nil, true, "where the pace comes from")
+    H.eq(Find(lines, "From 20 of your gathers since " .. os.date("%m/%d/%Y", 1797000000)) ~= nil, true, "the gathers behind it and since when")
+    H.eq(Find(Lines(Load(0), NodeRow()), "Bountiful Harvest"), nil, "without the perk: no line")
+    local row = NodeRow()
+    row.noRate, row.kph, row.gph, row.paceOwn, row.sure = true, nil, nil, false, "guess"
+    lines = Lines(FM, row)
+    H.eq(Find(lines, "no pace of yours in this zone yet") ~= nil, true, "a node without a pace: why a guess")
+    H.eq(Find(lines, "Gold per hour"), nil, "and no rate")
 end)

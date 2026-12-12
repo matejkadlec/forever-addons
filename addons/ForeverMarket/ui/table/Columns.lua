@@ -208,23 +208,41 @@ local function FarmLevel(r)
     return string_format("%d-%d", r.minL or 0, r.maxL or 0)
 end
 
+-- Units per node of a herb node row's item (FRV-525): one decimal from 1 up, two under it
+local function PerNode(rate)
+    return string_format(rate >= 1 and "%.1f" or "%.2f", rate or 0)
+end
+
 -- Kills/h and Sure since 1.86 (FRV-299; Sure takes the place of the "*" after Gold/h that marked your average), "elite"
--- after an elite's level (FRV-298); a dungeon row (FRV-303) leaves Gold/h and Kills/h empty: it has no rate
+-- after an elite's level (FRV-298); a dungeon row (FRV-303) leaves Gold/h and Kills/h empty: it has no rate. A herb
+-- node's row (FRV-525): the herb and how many gathers, "skill N" for the lowest Herbalism it was gathered at, its value
+-- per node under Per kill and its nodes per hour under Kills/h
 local FARM_COLUMNS = {
     { title = "Mob", width = 200, align = "LEFT", text = function(r)
+        if r.node then
+            return IconText(r.key) .. WHITE .. Name(r.key) .. "|r" .. GREY .. string_format(" (%d gathered)", r.kills or 0) .. "|r"
+        end
         return WHITE .. (r.mobName or "?") .. "|r" .. ((r.kills or 0) > 0 and (GREY .. string_format(" (%d killed)", r.kills) .. "|r") or "")
     end, sort = function(r) return r.mobName or "" end },
     { title = "Zone", width = 150, align = "LEFT", text = function(r) return GREY .. (r.zone or "?") .. "|r" end,
         sort = function(r) return r.zone or "" end },
-    { title = "Level", width = 80, text = function(r) return FarmLevel(r) .. (r.elite and (GREY .. " elite|r") or "") end,
-        sort = function(r) return r.minL end },
+    { title = "Level", width = 80, text = function(r)
+        if r.node then return GREY .. (r.minSkill and ("skill " .. r.minSkill) or "herb") .. "|r" end
+        return FarmLevel(r) .. (r.elite and (GREY .. " elite|r") or "")
+    end, sort = function(r) return r.minL end },
     { title = "Gold/h", width = 112, text = function(r) return r.noRate and "" or Money(r.gph, GREEN) end,
         sort = function(r) return r.gph end, default = true },
-    { title = "Per kill", width = 96, text = function(r) return Money(r.perKill) end, sort = function(r) return r.perKill end },
-    { title = "Kills/h", tip = "Kills/h: the kills per hour the row counts: yours over 30+ minutes of your farm log, else 60; an elite's yours over 30+ minutes of your elite kills, else 25; at most 12 per spawn point of the mob. The row's tooltip says which.",
+    { title = "Per kill", tip = "Per kill: what one kill brings; on a herb node's row what one node brings.",
+        width = 96, text = function(r) return Money(r.perKill) end, sort = function(r) return r.perKill end },
+    { title = "Kills/h", tip = "Kills/h: the kills per hour the row counts: yours over 30+ minutes of your farm log, else 60; an elite's yours over 30+ minutes of your elite kills, else 25; at most 12 per spawn point of the mob. On a herb node's row the nodes per hour of your own gathering in that zone. The row's tooltip says which.",
         width = 56, text = function(r) return r.noRate and "" or string_format("%.0f", r.kph or 0) end, sort = function(r) return r.kph end },
     { title = "Best drop", width = 182, align = "LEFT", text = function(r)
         local p = r.parts and r.parts[1]
+        -- a herb node's row: the item worth the most per node, with its units per node
+        if r.node then
+            if not p then return GREY .. "-|r" end
+            return IconText(p.key) .. Name(p.key) .. GREY .. " " .. PerNode(p.rate) .. " a node|r"
+        end
         -- skins count too: the skin when it is worth more per kill than the best drop
         if r.skinKey and (r.skinPer or 0) > (p and p.per or 0) then
             return IconText(r.skinKey) .. Name(r.skinKey) .. GREY .. " skin|r"
@@ -232,7 +250,7 @@ local FARM_COLUMNS = {
         if not p then return GREY .. ((r.loot or 0) > (r.coins or 0) and "other loot" or (r.coins or 0) > 0 and "coins" or "-") .. "|r" end
         return IconText(p.key) .. Name(p.key) .. GREY .. string_format(" %.0f%%", p.rate * 100) .. "|r"
     end, sort = function(r) return math_max(r.parts and r.parts[1] and r.parts[1].per or 0, r.skinPer or 0) end },
-    { title = "Sure", tip = "Sure: how much of the row is measured. yours: drops and coins from 20+ of your own kills of this mob. rates: Wowhead's drop rates from Questie, coins and other loot from your average at that level. guess: any part is an estimate (no average of your loot at that level, the default kills per hour, a drop without a buyers figure or one the market's depth cuts, the leather a beast is known for until 5 skins of yours, a dungeon's row without a rate per hour). The row's tooltip says why.",
+    { title = "Sure", tip = "Sure: how much of the row is measured. yours: drops and coins from 20+ of your own kills of this mob; on a herb node's row your own gathers and pace. rates: Wowhead's drop rates from Questie, coins and other loot from your average at that level. guess: any part is an estimate (no average of your loot at that level, the default kills per hour, a drop without a buyers figure or one the market's depth cuts, the leather a beast is known for until 5 skins of yours, a dungeon's row without a rate per hour, a herb node without a pace of yours yet). The row's tooltip says why.",
         width = 56, text = function(r)
             if r.sure == "yours" then return GREEN .. "yours|r" end
             if r.sure == "rates" then return WHITE .. "rates|r" end
@@ -448,4 +466,5 @@ local LEARN_COLUMNS = {
 -- Handed on to the files after this one
 T.LevelFor, T.OnAH, T.Age, T.CRAFT_COLUMNS, T.FLIP_COLUMNS = LevelFor, OnAH, Age, CRAFT_COLUMNS, FLIP_COLUMNS
 T.FarmLevel, T.FARM_COLUMNS, T.KIND_LABEL, T.PickKind = FarmLevel, FARM_COLUMNS, KIND_LABEL, PickKind
+T.PerNode = PerNode
 T.PICK_COLUMNS, T.USE_SHORT, T.FAV_COLUMNS, T.LEARN_COLUMNS = PICK_COLUMNS, USE_SHORT, FAV_COLUMNS, LEARN_COLUMNS

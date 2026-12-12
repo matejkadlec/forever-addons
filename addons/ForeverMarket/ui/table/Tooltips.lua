@@ -257,11 +257,71 @@ local function PickTooltip(pick)
     end
 end
 
+-- Under a Farm part the market's depth cut (FRV-297): what the AH buys a day and what one session brings
+local function DepthNote(p)
+    if p.cut then
+        Note(string_format("      the AH buys about %s a day, %d hours of farming bring %s", Count(p.perDay),
+            FM.FARM_SESSION_HOURS or 2, Count(p.units)))
+    end
+end
+
+-- A herb node's row (FRV-525): how sure it is, one line per item with its units per node (a rare one at its rate over
+-- every zone), which add up to Per node, Bountiful Harvest's grey line; then per node x nodes per hour = gold per hour,
+-- the zone's pace, the value without the market's depth, and how many gathers since when
+local function NodeTooltip(r)
+    TT:AddLine(r.mobName or "?", 1, 0.82, 0)
+    Note(string_format("Herb node, %s%s%s", r.zone or "?", r.x and string_format(" (%.1f, %.1f)", r.x, r.y) or "",
+        r.minSkill and string_format(", gathered from Herbalism %d", r.minSkill) or ""), LABEL)
+    if r.sure == "yours" then
+        Line("Sure", GREEN .. "yours|r" .. GREY .. "  your own gathers and pace|r")
+    else
+        local why = {}
+        if r.noRate then why[#why + 1] = "no pace of yours in this zone yet" end
+        if (r.noBuyers or 0) > 0 then why[#why + 1] = string_format("%d without a buyers figure", r.noBuyers) end
+        if (r.cutParts or 0) > 0 then why[#why + 1] = string_format("%d cut by the market's depth", r.cutParts) end
+        Line("Sure", GREY .. "guess  " .. table.concat(why, ", ") .. "|r")
+    end
+    Header("Per node (values after the 5% cut)")
+    local rest, restN = 0, 0
+    for i, p in ipairs(r.parts or {}) do
+        if i > 10 then
+            rest, restN = rest + p.per, restN + 1
+        else
+            -- a Scarce material (FRV-413) is marked after its name, a rare item's rate over every zone after its units
+            TT:AddLine(string_format("  %s%s%s%s|r  %s%s a node%s x |r%s%s = |r%s", IconText(p.key), WHITE, Name(p.key),
+                FM.IsScarce and FM.IsScarce(p.key) and " (Scarce)" or "", GREY, T.PerNode(p.rate),
+                p.pooled and " (all zones)" or "", Money(p.value), GREY, Money(p.per)), 1, 1, 1, true)
+            DepthNote(p)
+        end
+    end
+    if restN > 0 then TT:AddLine(string_format("  %s%d more items = |r%s", GREY, restN, Money(rest)), 1, 1, 1, true) end
+    -- the Legacy perk Bountiful Harvest (FRV-413): your own gathers hold what it found
+    local harvest = FM.BountifulHarvestText and FM.BountifulHarvestText("gathers")
+    if harvest then Note(harvest) end
+    Line("Per node", Money(r.perKill))
+    if r.noRate then
+        TT:AddLine(" ")
+        Note("No rate per hour yet: your gathers in this zone were each more than 5 minutes apart.")
+    else
+        Header("Per hour")
+        Line("Gold per hour", Money(r.perKill) .. GREY .. string_format(" x %.0f nodes = |r", r.kph or 0) .. Money(r.gph, GREEN))
+        Line("Nodes per hour", string_format("%.0f", r.kph or 0) .. GREY .. string_format(
+            "  your pace in this zone, every herb: %d gathers in %d minutes|r", r.paced or 0, math_floor((r.active or 0) / 60 + 0.5)))
+        if r.paperGph and r.paperGph - (r.gph or 0) >= 0.5 then
+            Line("On paper", Money(r.paperGph) .. GREY .. " per hour, every unit at the AH price|r")
+        end
+    end
+    TT:AddLine(" ")
+    Note(string_format("From %d of your gathers since %s, every character of this realm. An item fewer than 1 gather in %d gave counts at its rate over all your gathers of this node in every zone. Prices: the last deep scan; an AH good counts at its price for a quarter of its buyers a day, the rest of what 2 hours bring at the vendor's price.",
+        r.kills or 0, r.first and date("%m/%d/%Y", r.first) or "?", math_floor(1 / (FM.FARM_NODE_RARE_SHARE or 0.1) + 0.5)))
+end
+
 -- A Farm row (1.86): how sure it is (FRV-299), one line per part of a kill with its source, which add up to Per kill
 -- (each drop as rate x value; a drop the market's depth cuts, FRV-297, says so under it and counts what sells), then
 -- per kill x kills per hour = gold per hour, why that pace (FRV-298) and the value without the depth ("On paper"); a
--- dungeon row (FRV-303) has a grey line in place of the rate
+-- dungeon row (FRV-303) has a grey line in place of the rate; a herb node's row (FRV-525) its own (NodeTooltip)
 local function FarmTooltip(r)
+    if r.node then return NodeTooltip(r) end -- a herb node's row (FRV-525)
     TT:AddLine(r.mobName or "?", 1, 0.82, 0)
     Note(string_format("Level %s%s, %s%s", FarmLevel(r), r.elite and " elite" or "", r.zone or "?",
         r.x and string_format(" (%.1f, %.1f)", r.x, r.y) or r.dungeon and " (dungeon)" or ""), LABEL)
@@ -283,13 +343,6 @@ local function FarmTooltip(r)
         if (r.noBuyers or 0) > 0 then why[#why + 1] = string_format("%d without a buyers figure", r.noBuyers) end
         if (r.cutParts or 0) > 0 then why[#why + 1] = string_format("%d cut by the market's depth", r.cutParts) end
         Line("Sure", GREY .. "guess  " .. table.concat(why, ", ") .. "|r")
-    end
-    -- under a part the depth cut: what the AH buys a day and what one session brings
-    local function DepthNote(p)
-        if p.cut then
-            Note(string_format("      the AH buys about %s a day, %d hours of farming bring %s", Count(p.perDay),
-                FM.FARM_SESSION_HOURS or 2, Count(p.units)))
-        end
     end
     Header("Per kill (values after the 5% cut)")
     if (r.coins or 0) > 0 or r.coinsSource then
@@ -695,9 +748,10 @@ local function RowHints(tab, row)
         local tomtom = _G.TomTom
         if type(tomtom) == "table" and tomtom.AddWaypoint then
             GameTooltip:AddLine(FM.GuideHint("farm.waypoint", row.dungeon and "TomTom arrow to the dungeon's entrance"
-                or "TomTom arrow to the spawns"), HINT_R, HINT_G, HINT_B, true)
+                or row.node and "TomTom arrow to where you gathered it" or "TomTom arrow to the spawns"), HINT_R, HINT_G, HINT_B, true)
         else
             GameTooltip:AddLine(FM.GuideHint("farm.waypoint", row.dungeon and "the dungeon's entrance in the chat (an arrow needs TomTom)"
+                or row.node and "where you gathered it in the chat (an arrow needs TomTom)"
                 or "the spawns' place in the chat (an arrow needs TomTom)"), HINT_R, HINT_G, HINT_B, true)
         end
         GameTooltip:AddLine(FM.GuideHint("row.link", "link the best drop to chat"), HINT_R, HINT_G, HINT_B, true)
@@ -823,9 +877,12 @@ local function RowLines(tab, row)
     return rec.lines
 end
 
--- One sticky window per item (a mob on Farm)
+-- One sticky window per item (a mob on Farm, a herb node of one zone, FRV-525)
 local function RowId(tab, row)
-    if tab.farm then return "farm:" .. tostring(row.npc or row.mobName) end
+    if tab.farm then
+        if row.node then return "farm:node:" .. tostring(row.node) .. "@" .. tostring(row.uiMap) end
+        return "farm:" .. tostring(row.npc or row.mobName)
+    end
     if tab.upgrades or tab.auctions then return row.id end -- one per item and suffix; one per auction (FRV-136)
     return row.key
 end

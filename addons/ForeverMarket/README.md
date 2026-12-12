@@ -54,7 +54,7 @@ Only prices of your own realm and faction are used, and only what the AddOn saw 
 | Auction House | **Sell** | What you hold with a price to list at, posted from the table | Only while the Auction House is open |
 | Auction House | **Auctions** | Your auctions: running, sold and expired, which are undercut and by how much; cancel them from here | Only while the Auction House is open; sold and expired ones stay until you open your mailbox |
 | Character | **Learn** | Every recipe still to learn, what it costs, after how many crafts (and days) it pays back and where to get it; a recipe behind a reputation with the AH turn-ins that buy the standing | With your recipes read and the trainers and vendors you opened once |
-| Character | **Farm** | Mobs to farm, ranked by gold per hour from their drops and your own kills | Needs Questie (TomTom for the arrows) |
+| Character | **Farm** | Mobs to farm, ranked by gold per hour from their drops and your own kills; herb nodes from your own gathers (20 or more of a node in one zone, with your Herbalism) | Needs Questie for the mobs (TomTom for the arrows) |
 | Character | **Upgrades** | Gear on the Auction House that beats what you wear (and the better gear already in your bags and bank) | Needs Pawn |
 | Overview | **Profit** | A graph of your Auction House result: sales after the cut, less what the sold items cost you | With your sales and purchases at the Auction House |
 | Overview | **Items** | Every item with its prices; its dropdown shows your Watchlist, Favorites or Ignored items instead | After the first scan |

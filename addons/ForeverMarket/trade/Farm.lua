@@ -21,9 +21,16 @@ local _, FM = ...
 --   * dungeons (FRV-303): with the Dungeons checkbox the mobs whose every spawn point is in a dungeon too, rank 0 or 1,
 --     with their value per kill and no rate (no Gold/h, no Kills/h: what you kill alone and how a group shares is yours
 --     to judge); sorted by Gold/h they stay below the rows with a rate (FM.FarmGphBefore)
--- Computed when the Farm tab opens after a new scan, and again when its filters change. Everything reads other AddOns
+--   * herb nodes (FRV-525): with the Nodes checkbox (on by default) one row per herb node and zone with 20+ gathers in
+--     the gather log (scan/GatherLog.lua, every character of the realm; the lines the seed log marked a plant's result
+--     are no world node), named by the item most of its gathers gave, for a character whose Herbalism reaches the
+--     lowest skill it was gathered at (FM.FarmNodeListed). Value per node: the units per gather of each item, with the
+--     market's depth as above; an item fewer than 1 in 10 of the node's gathers gave at its rate over every zone
+--     (FM.FarmNodeRates). Nodes per hour: the zone's own active time in the log (FM.FarmNodePace); without one the row
+--     has no rate, as a dungeon row. Nothing on a guess: no node without your own gathers (FRV-301)
+-- Computed when the Farm tab opens after a new scan or a new gather, and again when its filters change. Everything reads other AddOns
 -- through pcall. Without Questie no mob is listed: the farm log learns a mob's level only from Questie
--- (scan/FarmLog.lua) and a candidate without one is dropped, so only skin rows can show; the tab says so (FRV-421).
+-- (scan/FarmLog.lua) and a candidate without one is dropped, so only skin rows and herb nodes (FRV-525) can show; the tab says so (FRV-421).
 
 local type = type
 local pairs = pairs
@@ -63,6 +70,9 @@ local MAX_DUNGEON_ROWS = 60   -- dungeon rows are cut on their own: below the ro
 local FARM_SESSION_HOURS = 2  -- FRV-297: what one session farms ...
 local FARM_BUYER_SHARE = 0.25 -- ... sells at the AH price to at most this share of an item's buyers per day
 FM.FARM_SESSION_HOURS = FARM_SESSION_HOURS -- the row tooltip names it
+local NODE_ROWS_FROM = 20     -- FRV-525: a herb node's row from 20 of your gathers of it in one zone
+local NODE_RARE_SHARE = 0.1   -- ... an item fewer than 1 gather in 10 gave counts at its rate over every zone
+FM.FARM_NODE_RARE_SHARE = NODE_RARE_SHARE -- the row tooltip names it
 
 ---------------------------------------------------------------- the rules (pure functions, FRV-297 to FRV-299)
 
@@ -194,6 +204,47 @@ function FM.FarmGphBefore(a, b)
     if ra ~= rb then return ra end
     if ra then return a.gph > b.gph end
     return (a.perKill or 0) > (b.perKill or 0)
+end
+
+-- Whether a herb node of one zone gets its row (FRV-525): 20+ of your gathers of it there (FM.GatherSums' sum), and a
+-- Herbalism skill of at least the lowest one it was gathered at (any skill above 0 when none was known)
+function FM.FarmNodeListed(sum, skill)
+    skill = tonumber(skill) or 0
+    if type(sum) ~= "table" or (tonumber(sum.gathers) or 0) < NODE_ROWS_FROM or skill <= 0 then return false end
+    return skill >= (tonumber(sum.minSkill) or 0)
+end
+
+-- The units per gather of each item of a herb node in one zone (FRV-525): sum = the node's sum there, total = the same
+-- node's over every zone (FM.GatherSums). An item fewer than 1 in 10 of the node's gathers gave (all zones together: a
+-- seed, a Scarce material) counts at its rate over every zone, pooled = true; the others at the zone's own. Returns
+-- { { key, rate, pooled }, ... }, the most units first
+function FM.FarmNodeRates(sum, total)
+    local out = {}
+    if type(sum) ~= "table" or (tonumber(sum.gathers) or 0) <= 0 then return out end
+    if type(total) ~= "table" or (tonumber(total.gathers) or 0) <= 0 then total = sum end
+    for key, units in pairs(total.items or {}) do
+        local rate, pooled
+        if (total.hauls[key] or 0) / total.gathers < NODE_RARE_SHARE then
+            rate, pooled = units / total.gathers, true
+        else
+            rate, pooled = (sum.items[key] or 0) / sum.gathers, false
+        end
+        if rate > 0 then out[#out + 1] = { key = key, rate = rate, pooled = pooled } end
+    end
+    table.sort(out, function(a, b)
+        if a.rate ~= b.rate then return a.rate > b.rate end
+        return a.key < b.key
+    end)
+    return out
+end
+
+-- Nodes per hour in a zone (FRV-525) from the gather log's own active time there (FM.GatherSums' zone: the gathers
+-- that closed a gap of at most 5 minutes over those gaps); nil while it has none
+function FM.FarmNodePace(zone)
+    local active = type(zone) == "table" and tonumber(zone.active) or 0
+    local paced = type(zone) == "table" and tonumber(zone.paced) or 0
+    if active <= 0 or paced <= 0 then return nil end
+    return paced / (active / 3600)
 end
 
 ---------------------------------------------------------------- other AddOns
@@ -391,12 +442,18 @@ function FM.FarmProgress()
     return state.share or 0, state.since
 end
 
--- The Farm filters now: the Mob level range for this level, whether elites are listed (FRV-298) and whether dungeon
--- mobs are (FRV-303)
+-- The Farm filters now: the Mob level range for this level, whether elites are listed (FRV-298), whether dungeon
+-- mobs are (FRV-303) and whether herb nodes are (FRV-525, on unless unchecked)
 local function FarmFilters(level)
     local set = FM.FilterSet and FM.FilterSet("farm") or {}
     local lo, hi = FM.FarmLevelRange(set, level)
-    return lo, hi, set.farmElites == true, set.farmDungeons == true
+    return lo, hi, set.farmElites == true, set.farmDungeons == true, set.farmNodes ~= false
+end
+
+-- The gather log's newest line: a new gather computes the pass again (FM.EnsureFarm)
+local function GatherHead(r)
+    local lines = type(r.gather) == "table" and r.gather or nil
+    return lines and lines[#lines] or nil
 end
 
 function FM.ComputeFarm(onDone)
@@ -419,8 +476,10 @@ function FM.ComputeFarm(onDone)
     local mobs = farm.mobs or {}
     local level = UnitLevel and UnitLevel("player") or 1
     if FM.IsSecret(level) or type(level) ~= "number" then level = 1 end
-    local lo, hi, elites, dungeons = FarmFilters(level)
+    local lo, hi, elites, dungeons, nodes = FarmFilters(level)
     local skinSkill = FM.SkinningSkill and FM.SkinningSkill() or 0
+    local herbSkill = FM.GatherSkill and FM.GatherSkill(FM.GATHER_HERBALISM) or 0 -- FRV-525: the node rows' gate
+    local gatherHead = GatherHead(r)
     local skinByMob, skinByLevel = SkinLog()
     local knownSkin = skinSkill > 0 and KnownSkins() or {} -- FRV-300: the mobs known for their leather
     local faction = UnitFactionGroup and UnitFactionGroup("player")
@@ -570,6 +629,47 @@ function FM.ComputeFarm(onDone)
         row.sure = FM.FarmSure({ drops = row.dropSource == "your kills" and "yours" or row.dropSource == "Questie" and "rates" or nil,
             average = row.lootKills ~= nil, paceOwn = row.paceOwn, noBuyers = noBuyers, cut = cut,
             knownSkin = row.skinSource == "known skin", noRate = row.noRate })
+    end
+
+    -- the herb node rows (FRV-525): one per node and zone with 20+ gathers in the gather log (every character of the
+    -- realm), for a character whose Herbalism reaches the lowest skill it was gathered at; the items per node at their
+    -- value with the market's depth (a rare one at its rate over every zone), the nodes per hour from the zone's active
+    -- time (none yet: no rate, as a dungeon row). The lines the seed log marked are no world node (FM.GatherSums)
+    local function NodeRows()
+        if not (nodes and herbSkill > 0 and FM.GatherSums) then return end
+        local sums = FM.GatherSums(r.gather, FM.GATHER_HERBALISM)
+        for _, sum in pairs(sums.nodes) do
+            if FM.FarmNodeListed(sum, herbSkill) then
+                local zone = sums.zones[sum.map and tostring(sum.map) or "?"]
+                local pace = FM.FarmNodePace(zone)
+                local row = { node = sum.node, parts = {}, kills = sum.gathers, first = sum.first,
+                    minSkill = sum.minSkill, uiMap = sum.map, x = sum.x, y = sum.y, key = sum.main or "0", kph = pace,
+                    paceOwn = pace ~= nil, noRate = pace == nil or nil, active = zone and zone.active or 0,
+                    paced = zone and zone.paced or 0, dropSource = "your gathers", coins = 0, loot = 0, skin = 0 }
+                row.mobName = FM.GetName and FM.GetName(row.key) or row.key
+                row.zone = (sum.map and FM.MapName and FM.MapName(sum.map)) or (sum.map and ("map " .. sum.map)) or "?"
+                local items, paper, noBuyers, cut = 0, 0, 0, 0
+                for _, rate in ipairs(FM.FarmNodeRates(sum, sums.totals[sum.node])) do
+                    local part = Part(rate.key, rate.rate, pace or 0)
+                    part.pooled = rate.pooled
+                    items, paper = items + part.per, paper + part.paper
+                    if part.noBuyers then noBuyers = noBuyers + 1 end
+                    if part.cut then cut = cut + 1 end
+                    row.parts[#row.parts + 1] = part
+                end
+                table.sort(row.parts, function(a, b)
+                    if a.per ~= b.per then return a.per > b.per end
+                    return a.rate > b.rate
+                end)
+                row.items, row.perKill = items, items
+                row.gph = pace and pace * items or nil
+                row.paperGph = pace and pace * paper or nil
+                row.noBuyers, row.cutParts = noBuyers, cut -- the tooltip says why a row is a guess
+                row.sure = FM.FarmSure({ drops = "yours", paceOwn = row.paceOwn, noBuyers = noBuyers, cut = cut,
+                    noRate = row.noRate })
+                if row.perKill > 0 then rows[#rows + 1] = row end
+            end
+        end
     end
 
     local function Steps()
@@ -771,8 +871,11 @@ function FM.ComputeFarm(onDone)
                         end
                     end
                 end
+                -- the herb nodes (FRV-525), from the gather log alone: Questie is not needed for them
+                local okNodes, errNodes = pcall(NodeRows)
+                if not okNodes and geterrorhandler then geterrorhandler()(errNodes) end
                 -- the best 60 rows with a rate, then the best 60 dungeon rows by their value per kill (FRV-303): each
-                -- kind is cut on its own
+                -- kind is cut on its own (a herb node without a pace yet among the second)
                 table.sort(rows, FM.FarmGphBefore)
                 local kept, rated, unrated = {}, 0, 0
                 for _, row in ipairs(rows) do
@@ -793,6 +896,7 @@ function FM.ComputeFarm(onDone)
                 state.eliteKph, state.eliteOwn = eliteKph, eliteOwn
                 state.level = level
                 state.lo, state.hi, state.elites, state.dungeons = lo, hi, elites, dungeons
+                state.nodes, state.herbSkill, state.gatherHead = nodes, herbSkill, gatherHead
                 state.skinSkill = skinSkill
                 state.busy = false
                 state.ended = GetTime and GetTime() or 0
@@ -810,21 +914,23 @@ function FM.ComputeFarm(onDone)
     end
 end
 
--- The Farm tab wants rows: compute after a new scan, a level-up, a change of its filters, or 10 minutes
+-- The Farm tab wants rows: compute after a new scan, a level-up, a change of its filters, a new gather (FRV-525), or
+-- 10 minutes
 function FM.EnsureFarm()
     local r = FM.R()
     local level = UnitLevel and UnitLevel("player") or 1
     if FM.IsSecret(level) or type(level) ~= "number" then level = 1 end
     if state.busy then return end
-    local lo, hi, elites, dungeons = FarmFilters(level)
+    local lo, hi, elites, dungeons, nodes = FarmFilters(level)
     if not state.rows or state.t ~= (r.last and r.last.t) or state.level ~= level or FM.Now() - (state.at or 0) > 600
-        or state.lo ~= lo or state.hi ~= hi or state.elites ~= elites or state.dungeons ~= dungeons then
+        or state.lo ~= lo or state.hi ~= hi or state.elites ~= elites or state.dungeons ~= dungeons
+        or state.nodes ~= nodes or state.gatherHead ~= GatherHead(r) then
         FM.ComputeFarm()
     end
 end
 
--- A Farm filter changed (ui/table/Render.lua, FRV-298): the pass again with the new range, elites or dungeons (once more after
--- the one that runs)
+-- A Farm filter changed (ui/table/Render.lua, FRV-298): the pass again with the new range, elites, dungeons or nodes
+-- (once more after the one that runs)
 function FM.FarmFiltersChanged()
     FM.ComputeFarm()
 end

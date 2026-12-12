@@ -2817,8 +2817,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   8h, at least 2h covered): units that left the AH before their time ran out, bought or taken down (Forever hides
   sellers, so both look the same). One measured rate shown over both listing durations, so a row says straight away
   whether an 8h or a 24h listing sells. Grey = taken from the 3 day window.
-* **Farm** (trade/Farm.lua, scan/FarmLog.lua) = hostile mobs in the Mob level range of its filters ranked by gold
-  per hour, the best 60. Mobs, spawns and drop rates from Questie (Wowhead data for ~2000 items quests use: cloth,
+* **Farm** (trade/Farm.lua, scan/FarmLog.lua, scan/GatherLog.lua) = hostile mobs in the Mob level range of its
+  filters and, since 1.146 (FRV-525), the herb nodes of your own gathers ranked by gold per hour, the best 60. Mobs, spawns and drop rates from Questie (Wowhead data for ~2000 items quests use: cloth,
   leather, meat), replaced by your own drops after 20 kills; coins from your kills after 5 (else your average at
   that level); skins from ForeverArtisan's skinning log, or your own skins for a mob it has not (also adds beasts
   without notable drops; "Best drop" shows the skin when it is worth more per kill than the best drop); prices
@@ -2842,7 +2842,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     hour until the farm log holds 30 minutes of your elite kills, then yours (`FM.FarmPace`). A change computes the
     pass again; the footer names the range in use ("mobs 45-62 and elites") and both paces, "(yours)" or "(default)"
     (1.98, FRV-27; the Farm tab's tooltip says when your own pace counts). **Dungeons**
-    (`farmDungeons`, 1.93, FRV-303), below
+    (`farmDungeons`, 1.93, FRV-303) and **Nodes** (`farmNodes`, 1.146, FRV-525, on by default), below
   * Market depth (1.86, FRV-297, `FM.FarmDepthValue`): a row's AH goods count at the AH price only for a quarter of
     the item's buyers per day (`FM.Buyers`, as Picks and the flip rule read them), the rest of what one 2 hour session
     brings (kills per hour x 2 x the drop rate) at the vendor price, 0 without one; an item without a buyers figure
@@ -2894,6 +2894,27 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     tie-break); the pass keeps the best 60 of each kind. A click sets a TomTom arrow to the dungeon's entrance where
     Questie knows it (`ZoneDB:GetDungeonLocation`), else prints the dungeon's name (and the entrance's place) in the
     chat
+  * Herb nodes (1.146, FRV-525, the Farm filter **Nodes**, on by default; FRV-301's rule stands: nothing on a guess, a
+    row only from your own gathers): one row per herb node and zone that the gather log (below) holds 20 or more
+    gathers of, from every character of the realm (`FM.FarmNodeListed`), named by the item most of its gathers gave
+    (the herb, its icon in front) with "(n gathered)", the zone of the gathers' map, "skill n" in Level for the lowest
+    Herbalism it was gathered at. A character sees it while its own Herbalism (the client's profession list, else
+    ForeverArtisan's Herbalism data, `FM.GatherSkill`) is at least that skill; a character without Herbalism sees no
+    node rows, and the mob rows are the same either way. Per kill is the value per node: each item's units per gather
+    at what selling it brings, with the market's depth as the mob rows count it (a session's units = nodes per hour x
+    2 x the units per gather); an item that fewer than 1 in 10 of the node's gathers gave, over every zone together
+    (a seed, a Scarce material), counts at its rate over all gathers of that node in every zone, not at the zone's few
+    (`FM.FarmNodeRates`). Kills/h is the nodes per hour from the gather log's own active time in that zone (every herb
+    gathered there, the gaps of up to 5 minutes, `FM.FarmNodePace`), Gold/h = value per node x nodes per hour; a zone
+    with no such gap yet leaves the row without a rate (empty Gold/h and Kills/h, sorted with the dungeon rows). Sure:
+    yours (your gathers and pace), or a guess without a pace or with an item without a buyers figure or cut by the
+    depth. Best drop: the item worth the most per node, "1.8 a node". Tooltip: the zone and place, Sure, one line per
+    item "units a node x value = per node" (a Scarce material marked, a pooled one "(all zones)"), Bountiful Harvest's
+    grey line naming your gathers, Per node, then gold per hour, nodes per hour with the gathers and minutes behind
+    the pace, On paper, and "From n of your gathers since <date>". A click sets a TomTom arrow to the middle of where
+    you gathered it (else the place in the chat). Lines the seed log marked a plant's result (`p`) are no world node and
+    are skipped. The pass runs again when the gather log has a new line (`FM.EnsureFarm`); the footer adds your
+    herbalism. No Questie needed: without it the node rows still show
   * Farm log `R.farm.mobs[npcID] = { n, z, lv, l = corpses looted, k = kills by experience, c = coins, s = skins,
     d = drops, sk = skin loot }`: corpses from the loot window sources (GUID -> NPC ID; the client keeps the
     combat log from AddOns), kills without loot from "X dies, you gain N experience". The pace: `R.farm.active`
@@ -2909,6 +2930,21 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     of the skins were such); the one-time repair of 1.85.10 (`R.farm.skinRepair` = 1) clears every mob's skins (`s`,
     `sk`) and keeps kills, coins and drops, and a chat line says how many went. ForeverArtisan's log keeps the real
     ones.
+  * Gather log (1.146, FRV-524, scan/GatherLog.lua, `R.gather`, format in Data format): every herb pick and ore vein
+    hit of the player's own. A gather is your own cast of a gather spell (`UNIT_SPELLCAST_SUCCEEDED` on a frame of its
+    own for "player"; a secret spell ID is skipped): Herbalism's "Herb Gathering" (1235236, 2366) or Mining's "Mining"
+    (1235230, 2575, 2576, 3564, 10248), or a spell with the client's name of one of them. Its loot comes within 3
+    seconds: from the loot window (`LOOT_READY`; each slot's units per source from `GetLootSourceInfo`; the GameObject
+    source with the most units gives the node, its GUID's object ID, and the mark, the last 6 characters of its spawn
+    part), else, when auto loot skipped the window, from the rise of the bag counts at the next `BAG_UPDATE_DELAYED`
+    (node "i" and the main item: the item of the most units). One cast books one line; a cast without loot and loot
+    without a cast book nothing; a loot window of corpses ends the cast without a line (that is the farm log's loot).
+    The farm log and the item cost pool are not touched: a gathered unit costs nothing. Each hit of an ore vein is a
+    line of its own; the hits of one vein share its mark (`FM.GatherVeins`, FRV-531). Read by `FM.GatherSums` (per
+    node and map, per node over every map, per map with its active time: the gaps of up to 5 minutes between one
+    character's gathers of the skill line, to the map of the gather that closes the gap; a line without a GUID takes
+    the object node whose lines most often had its main item). Which spell ID the live client reports and the loot
+    sources of a node are not yet verified in game
 * Battle.net feed (scan/Feed.lua): `services/forever-market-feed` writes the load-on-demand AddOn
   `ForeverMarket_Feed` (`ForeverMarketFeedData`: per snapshot a string of `itemKey|deep record` lines, the newest
   fingerprints, since 1.55 (FRV-201) its gear variants `last.gear` in the format of a deep scan's, items seen with two
@@ -5094,6 +5130,15 @@ Picks skip).
   (those were priced at the vendor or AH price of that moment, which no log keeps). On his saved variables: 40 lines,
   all from before the repair of 2026-11-22 12:18 (every later line replays to what it recorded), 51g 65s 36c of
   materials became 34g 32s 98c
+* `gather` `t,line,node,mark,map,x,y,char,skill,items,flag` the gather log (1.146, FRV-524, a realm table): one line
+  per gather, newest last, 180 days and 3000 lines at most (`FM.LIMITS.gatherDays`, `gatherMax`). t = `FM.Now()`;
+  line = the skill line (182 Herbalism, 186 Mining); node = the object ID of the loot source's GameObject GUID, or "i"
+  and the main item's ID when no GUID came (the item of the most units, the lower ID on a tie); mark = the last 6
+  characters of the GUID's spawn part ("" without one); map = `C_Map.GetBestMapForUnit("player")`; x, y = the
+  player's place on it in tenths of a percent (`C_Map.GetPlayerMapPosition`); map, x and y "" when unknown; char =
+  the character's name; skill = its rank in the skill line then (0 unknown); items = `key:units` joined by `/`, by
+  item ID; flag = "" or `p`, which the seed log (FRV-526) sets on a plant's result: no world node. Example
+  `1797000000,182,1618,ABCD01,1429,436,709,Name,40,2447:3/268415:1,`. A stray bucket's lines fold into the realm's
 * `hiddenPicks[key] = { t, top, levels }` (1.51, FRV-193, optional, made by the first Hide this pick): a Flip pick you
   hid, `t` when (epoch seconds), `top` its "up to" price and `levels` the prices it bought, cheapest first (copper);
   it counts for 24 hours, then it is dropped at load; a click on the Picks footer's "n hidden" drops them all, the

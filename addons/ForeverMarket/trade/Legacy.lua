@@ -254,13 +254,14 @@ function FM.IsScarce(key)
     return key ~= nil and FM.SCARCE[tostring(key)] == true
 end
 
--- The Farm tooltip's grey line under a skin's items (FRV-413): what Bountiful Harvest does there; nil without the perk.
--- The Farm tab values a skin from your own logged skins, so what the perk found is in them already (no number changes)
-function FM.BountifulHarvestText()
+-- The Farm tooltip's grey line under a skin's items (FRV-413), and under a herb node's with what = "gathers" (FRV-525):
+-- what Bountiful Harvest does there; nil without the perk. The Farm tab values a skin or a node from your own logged
+-- skins or gathers, so what the perk found is in them already (no number changes)
+function FM.BountifulHarvestText(what)
     local rank = FM.LegacyRankNow("bountifulHarvest")
     if not (type(rank) == "number" and rank > 0) then return nil end
     return "Your Legacy perk " .. FM.LegacyPerkText("bountifulHarvest", rank)
-        .. " raises only the chance of Scarce materials; what it found is in your own skins above"
+        .. " raises only the chance of Scarce materials; what it found is in your own " .. (what or "skins") .. " above"
 end
 
 -- /fm status's line (FRV-410): the learned perks ForeverMarket counts, none of them, or not readable yet
