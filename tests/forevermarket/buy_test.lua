@@ -226,12 +226,20 @@ H.test("the tab's rows: a search answer prices the row, the selected row is aske
     s.favorites = { ["2318"] = true, ["2589"] = true, ["2592"] = true }
     local rows = FM.BuyTabRows({ { col = 1 } }, FM.BUY_COLUMNS)
     H.eq(#rows, 3, "three favorites")
-    -- a live answer newer than any snapshot: Cheapest from others, Listed with yours
+    -- a live answer newer than any snapshot: Cheapest and Listed from others
     FM.live["2318"] = { t = env.clock, ladder = { { 90, 4 } }, qty = 4, own = 2 }
     rows = FM.BuyTabRows({ { col = 1 } }, FM.BUY_COLUMNS)
     local light
     for _, row in ipairs(rows) do if row.key == "2318" then light = row end end
-    H.same({ light.cheapest, light.listed, light.live }, { 90, 6, true }, "priced live")
+    H.same({ light.cheapest, light.listed, light.live }, { 90, 4, true }, "priced live")
+    -- the bar: a favorite has no Need and no Up to: 1 unit, up to the cheapest price now
+    local form = FM.BuyForm(light)
+    H.same({ form.units, form.upTo }, { 1, 90 }, "1 unit up to the cheapest")
+    light.cheapest = 85
+    H.eq(FM.BuyForm(light).upTo, 85, "it follows a newer answer while not typed")
+    form.upTo, form.upToSet = 120, true
+    light.cheapest = 80
+    H.eq(FM.BuyForm(light).upTo, 120, "a typed price stays")
     -- the tab shown at the AH: two of its rows asked in their order, the one checked live waits
     FM.TableTabShown = function() return "buy" end
     local asked = {}

@@ -3269,8 +3269,8 @@ branches that call them). No call into `AuctionHouseFrame`: only `C_AuctionHouse
 * **Only what is left to buy** (a checkbox, on by default, `buyLeftOnly`): hides the rows whose Need is 0
 * **Columns:** Item (its quality's color, the watch eye) | Need (the units still to buy; "-" on a list without a number)
   | Up to (the most to pay per unit) | Cheapest (the cheapest unit of others now: green at or under Up to, orange above
-  it; a grey "~" before it while the price is the latest snapshot's, not checked live yet) | Listed (every unit, yours
-  too). Each column sorts; a group stays together under its heading (Plan, and a list of more than one group), its
+  it; a grey "~" before it while the price is the latest snapshot's, not checked live yet) | Listed (the units of others;
+  yours in the row tooltip). Each column sorts; a group stays together under its heading (Plan, and a list of more than one group), its
   rows sorted within it
 * **Live prices:** while the tab shows at the AH, a clock (0.5 s) keeps two of its requests in the search queue
   (`FM.BuyQueueOrder`): the list's rows in their order, none checked live within a minute (`FM.BUY_RECHECK` 60 s); a
@@ -3287,7 +3287,7 @@ branches that call them). No call into `AuctionHouseFrame`: only `C_AuctionHouse
   saved): its name with "of the ..." (the link, its tooltip on hover), its buyout, its time left and the running units.
   The listings the bar's units take up to its price are tinted green
 * **The bar:** the selected row's name, **Units** (its Need by default, 1 without one), **Up to** (gold / silver /
-  copper, the row's Up to by default; empty: any price), **Total** (what the units cost from the cheapest listings of
+  copper, the row's Up to by default, else the cheapest price now; empty: any price), **Total** (what the units cost from the cheapest listings of
   others up to Up to, with the average each, `FM.BuyTake`; "only 12 at or under Up to" when the listings run out) and
   **Open in the AH** (`FM.SearchAH({ key })`: Auctionator's Shopping tab when it is loaded, else Blizzard's Buy list,
   where you buy it). The line under them says whether the price is live, being checked or the snapshot's

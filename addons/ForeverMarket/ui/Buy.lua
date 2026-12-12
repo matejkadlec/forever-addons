@@ -163,11 +163,12 @@ local function Row(group, item)
     local row = { key = key, buy = true, id = group.id .. "|" .. key, group = group.id, groupTitle = group.title,
         need = item.need, upTo = item.upTo, at = at, live = at ~= nil, p = p }
     if p and p.browse then
+        -- a browse answer does not tell yours apart
         row.cheapest, row.listed = p.min, p.qty
     elseif p then
         row.cheapest = p.ladder and p.ladder[1] and p.ladder[1][1] or nil
-        -- a search's qty is others' units, the snapshot's every unit
-        row.listed = (p.qty or 0) + (at and (p.own or 0) or 0)
+        -- the units of others: a search's qty is theirs already, the snapshot's holds yours too
+        row.listed = math_max(0, (p.qty or 0) - (at and 0 or (p.own or 0)))
     end
     return row
 end
@@ -271,15 +272,15 @@ FM.BUY_COLUMNS = {
         width = 95, text = function(r) return Money(r.upTo) end, sort = function(r) return r.upTo end },
     { title = "Cheapest", tip = "Cheapest: the cheapest unit of others now. Green: at or under Up to; orange: above it. \"~\": the latest snapshot's price, not checked live yet: at the AH the tab checks every row in turn, the selected one first.",
         width = 95, text = CheapestText, sort = function(r) return r.cheapest end },
-    { title = "Listed", tip = "Listed: the units on the AH, yours too.", width = 60,
+    { title = "Listed", tip = "Listed: the units of others on the AH (yours are named in the row tooltip).", width = 60,
         text = function(r) return IsNumber(r.listed) and Count(r.listed) or (GREY .. "-|r") end,
         sort = function(r) return r.listed end },
 }
 
 ---------------------------------------------------------------- the bar's numbers and the listings
 
--- The bar's form of the selected row: Need units (1 for a row without a number), its Up to; a value typed keeps until
--- another row is selected
+-- The bar's form of the selected row: Need units (1 for a row without a number), its Up to (else the cheapest price
+-- now); a value typed keeps until another row is selected
 local function Form(row)
     local form = U.form
     if not (form and form.id == row.id) then
@@ -287,9 +288,11 @@ local function Form(row)
         form = { id = row.id, key = row.key, units = units, upTo = row.upTo }
         U.form = form
     end
-    if not form.upToSet then form.upTo = row.upTo end
+    -- not typed: the row's Up to, else the cheapest price now (it follows the live answers)
+    if not form.upToSet then form.upTo = row.upTo or row.cheapest end
     return form
 end
+FM.BuyForm = Form -- for the tests
 
 -- The listings of a price info cheapest first, each { unit, qty, own, left, link, sum (units of others up to it),
 -- cost (their gold), mark (units of it the take reaches) }: a search's every listing (an item's auctions with their
@@ -782,7 +785,7 @@ local function CreateBar(f, geo)
 
     Tip(units, "Units", "How many units to buy: the row's Need by default (1 without one). The listings they take up to Up to are marked on the right.", "shift")
     for _, box in ipairs(FM.MoneyInput and FM.MoneyInput.Boxes(upTo) or {}) do
-        Tip(box, "Up to", "The most to pay per unit: the row's Up to by default; empty, any price.", "shift")
+        Tip(box, "Up to", "The most to pay per unit: the row's Up to by default, else the cheapest price now; empty, any price.", "shift")
     end
     Tip(open, "Open in the AH", "Searches the selected item at the Auction House: in Auctionator's Shopping tab when it is loaded, else in Blizzard's Buy list, where you buy it.", "hover")
     bar:Hide()
