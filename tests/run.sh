@@ -3,8 +3,8 @@
 # test and the parity tests of fm_analyze.py's reader of your listings, of its flip rule and of its
 # share that sells with its batches report (python3) on the shared fixtures in tests/fixtures/, the
 # tests of its reader of the monthly rollups and of merged records, of its waits report, of its holds
-# and levels reports and of its reader of the plan log, and the tests of the issue labeler and the
-# release script (python3).
+# and levels reports and of its reader of the plan log, the tests of the requirements generator
+# (build_requirements.py), and the tests of the issue labeler and the release script (python3).
 # Every part always runs;
 # the exit code is non-zero when any fails.
 # Usage: tests/run.sh (from anywhere in the repository)
@@ -54,6 +54,8 @@ python3 -B tests/tools/test_levels.py || status=1
 echo "== Plan log reader tests"
 python3 -B tests/tools/test_plans.py || status=1
 
+echo "== Requirements generator tests"
+python3 -B tests/tools/test_build_requirements.py || status=1
 echo "== Recipe cooldowns generator tests"
 python3 -B tests/tools/test_build_cooldowns.py || status=1
 

@@ -1338,7 +1338,75 @@ end
 -- ...): an item you place, made by a recipe its Blueprint teaches, that asks for a skill to be placed ("Requires
 -- Leatherworking (300)") and is sold on the AH too. ForeverArtisan names it among a recipe's tools and lists it as a
 -- recipe of its profession in the group "Camping" (FM.BuildSources: craft.stations). A tool without such a recipe (an
--- Enchanting rod, the Black Forge) is no station: Picks keeps its plain check for it (trade/Picks.lua Tools).
+-- Enchanting rod, the Black Forge) is no station: Picks keeps its plain check for it (trade/Picks.lua Tools). A spell
+-- focus that a camp feature of another name serves ("Alchemy Lab": the Alchemy Laboratory, FRV-522) is found by the
+-- recipe's spell in the client's data (trade/RequirementData.lua FM.CRAFT_STATION) and named as that station.
+
+-- A recipe's tools (FM.BuildSources; FRV-362, FRV-522): spell, the recipe's; names, the tool names ForeverArtisan read
+-- for it, in the client's order (the spell focus first, then the tools you carry: "Alchemy Lab, Philosopher's Stone",
+-- "Anvil, Blacksmith Hammer"); camp, the character's stations by name (stationsOf). A tool with a station's name is
+-- that station. Of the others, each role goes to one tool at most (review round 1: a flask that needs both):
+--   * the tool the client's data names by its items (FM.CRAFT_TOOL: a Philosopher's Stone) is the one whose name is one
+--     of those items' names (R.names, else the client's cache), else the last one left once the focus has its own;
+--   * the spell focus a camp feature of another name serves (FM.CRAFT_STATION: "Alchemy Lab") is the first one that
+--     is not that tool, named as that station when the character has its Camping recipe, else left as it is.
+-- Returns the tools' names, their stations and { [name] = items } for the tool named by its items (nil for none)
+function FM.CraftRequirements(spell, names, camp)
+    local items = type(spell) == "number" and FM.CRAFT_TOOL and FM.CRAFT_TOOL[spell] or nil
+    local alias = type(spell) == "number" and FM.CRAFT_STATION and FM.CRAFT_STATION[spell] or nil
+    -- the positions of the tools no station has the name of
+    local rest = {}
+    for i, name in ipairs(names) do
+        if not (camp and camp[name]) then rest[#rest + 1] = i end
+    end
+    -- the tool named by its items: by the name of one of them
+    local toolAt, focusAt
+    if type(items) == "table" then
+        local known = {}
+        for _, id in ipairs(items) do
+            local name = FM.R().names[tostring(id)]
+            if not name and C_Item and C_Item.GetItemNameByID then
+                local ok, cached = pcall(C_Item.GetItemNameByID, id)
+                if ok and type(cached) == "string" and not FM.IsSecret(cached) then name = cached end
+            end
+            if name then known[name] = true end
+        end
+        for _, i in ipairs(rest) do
+            if known[names[i]] then toolAt = i end
+        end
+    end
+    -- the focus a camp feature serves: the first one left
+    if alias then
+        for _, i in ipairs(rest) do
+            if i ~= toolAt then focusAt = i break end
+        end
+    end
+    -- the tool's name not known (you never had one): the last one left
+    if type(items) == "table" and not toolAt then
+        for _, i in ipairs(rest) do
+            if i ~= focusAt then toolAt = i end
+        end
+    end
+    local served
+    if focusAt and camp then
+        for _, s in pairs(camp) do
+            if s.key == tostring(alias) then served = s break end
+        end
+    end
+    local tools, stations, seen, toolItems = {}, {}, {}, nil
+    for i, name in ipairs(names) do
+        local s = camp and camp[name] or (i == focusAt and served) or nil
+        local named = s and s.name or name
+        -- a station named twice (its own name and the focus it serves) is one
+        if not seen[named] then
+            seen[named] = true
+            tools[#tools + 1] = named
+            if s then stations[#stations + 1] = s end
+            if i == toolAt then toolItems = { [named] = items } end
+        end
+    end
+    return tools, stations, toolItems
+end
 
 -- A station's Blueprint (s: a craft's station, FM.BuildSources): the pattern item that teaches the spell of its recipe
 -- (s.spell) in the client's data (FRV-458; of two, the lower item ID), else among the items the AddOn knows by name
@@ -1454,6 +1522,96 @@ function FM.StationsPass(craft, filters, bought, onAH)
         end
     end
     return true, nil, over, none
+end
+
+-- The camp features' shared cooldown left (FRV-523): every camp feature is in the client's spell category 97 with one
+-- cooldown of 1 hour (trade/RequirementData.lua FM.CAMP_ITEMS), read from one you hold in your bags or bank with
+-- C_Container.GetItemCooldown (start, duration, enable; each checked for a secret value). The first held one that
+-- answers speaks for all. Returns the seconds left, or nil when none runs or it is not known (no camp feature held, an
+-- answer secret or missing, a duration of 2 s or less: the global cooldown)
+function FM.CampCooldownLeft()
+    local get = C_Container and C_Container.GetItemCooldown
+    if type(get) ~= "function" or type(FM.CAMP_ITEMS) ~= "table" or not FM.Owned or type(GetTime) ~= "function" then
+        return nil
+    end
+    for id in pairs(FM.CAMP_ITEMS) do
+        if type(id) == "number" and (FM.Owned(tostring(id)) or 0) > 0 then
+            local ok, start, duration, enable = pcall(get, id)
+            if ok and (FM.IsSecret(start) or FM.IsSecret(duration) or FM.IsSecret(enable)) then return nil end
+            if ok and type(start) == "number" and type(duration) == "number" then
+                -- enable 0: a cooldown on hold, not running yet; 2 s or less: the global cooldown after a cast, not
+                -- the camp's (review round 1)
+                if enable == 0 or enable == false or start <= 0 or duration <= 2 then return nil end
+                local left = start + duration - GetTime()
+                return left > 0 and left or nil
+            end
+        end
+    end
+    return nil
+end
+
+-- The notes of a plan's crafting stations about the camp features' shared cooldown (FRV-523): one placed, the next an
+-- hour later, so a plan's picks of different stations cannot all have one of your own at once. list: per pick, in the
+-- plan's order, the names of its stations ({} for none); left: the seconds the cooldown still runs (nil: none, or not
+-- known). The first station is the one you place now; each further, different one is placed an hour after the one
+-- before it. Returns per pick its lines (nil: none): the first station's picks only while the cooldown runs, "Your camp
+-- features are on cooldown for 37 min: use a placed Tanning Rack, or wait."; a further station's picks "Camp features
+-- share a 1 hour cooldown: place a Sewing Machine an hour after a Tanning Rack, or use one someone placed."
+function FM.CampNotes(list, left)
+    local order, before = {}, {}
+    for _, names in ipairs(list) do
+        for _, name in ipairs(names) do
+            if before[name] == nil then
+                before[name] = order[#order] or false
+                order[#order + 1] = name
+            end
+        end
+    end
+    local first, out = order[1], {}
+    for i, names in ipairs(list) do
+        local lines, seen = {}, {}
+        for _, name in ipairs(names) do
+            if not seen[name] then
+                seen[name] = true
+                if name ~= first then
+                    lines[#lines + 1] = string.format("Camp features share a 1 hour cooldown: place %s an hour after %s, or "
+                        .. "use one someone placed.", FM.StationName(name), FM.StationName(before[name]))
+                elseif type(left) == "number" and left > 0 then
+                    lines[#lines + 1] = string.format("Your camp features are on cooldown for %d min: use a placed %s, or wait.",
+                        math.ceil(left / 60), name)
+                end
+            end
+        end
+        out[i] = lines[1] and lines or nil
+    end
+    return out
+end
+
+-- The camp notes on a plan's picks (FM.ComputePicks, after each pick has its row back): the stations of the picks in the
+-- plan that craft (Craft and sell, Craft and wait, a recipe to learn; not a Stock pick, a flip, a resell or a pick out of
+-- scope), in the plan's order. The lines are orange notes marked camp; a pick's earlier ones go first (a frozen pick keeps
+-- its lines, FRV-404)
+function FM.AddCampNotes(picks, left)
+    local list = {}
+    for i, p in ipairs(picks) do
+        local reasons = type(p.reasons) == "table" and p.reasons or {}
+        for k = #reasons, 1, -1 do
+            if type(reasons[k]) == "table" and reasons[k].camp then table.remove(reasons, k) end
+        end
+        local names = {}
+        local craft = type(p.row) == "table" and p.row.craft
+        if not p.extra and (p.kind == "craft" or p.kind == "wait" or p.kind == "learn") and type(craft) == "table" then
+            for _, s in ipairs(type(craft.stations) == "table" and craft.stations or {}) do
+                if type(s) == "table" and type(s.name) == "string" then names[#names + 1] = s.name end
+            end
+        end
+        list[i] = names
+    end
+    for i, lines in pairs(FM.CampNotes(list, left)) do
+        local p = picks[i]
+        p.reasons = type(p.reasons) == "table" and p.reasons or {}
+        for _, text in ipairs(lines) do p.reasons[#p.reasons + 1] = { "n", text, "|cFFFF9933", camp = true } end
+    end
 end
 
 -- The character's specialization as read last ("" none; nil before the first reading); ReadSpec returns it (nil for
@@ -1997,18 +2155,17 @@ function FM.BuildSources()
                         end
                     end
                     if #reagents > 0 then
-                        -- its tools by name, and of them the crafting stations of the character (FRV-362)
-                        local tools, stations = {}, {}
+                        -- its tools by name, of them the crafting stations of the character (FRV-362) and the tool
+                        -- the client's data names by its items (FRV-522, FM.CraftRequirements)
+                        local names = {}
                         for _, tool in ipairs(List(r.tools)) do
-                            if type(tool) == "table" and type(tool.name) == "string" then
-                                tools[#tools + 1] = tool.name
-                                local station = stationsOf[c.key] and stationsOf[c.key][tool.name]
-                                if station then stations[#stations + 1] = station end
-                            end
+                            if type(tool) == "table" and type(tool.name) == "string" then names[#names + 1] = tool.name end
                         end
+                        local tools, stations, toolItems = FM.CraftRequirements(r.id, names, stationsOf[c.key])
                         local craft = {
                             key = product, recipe = r.name or recipeName, prof = prof.short, profName = prof.name, tools = tools,
                             stations = stations[1] and stations or nil,
+                            toolItems = toolItems, -- { [tool name] = items } of a tool never on the AH (FRV-522)
                             makes = (type(r.makes) == "number" and r.makes > 0) and r.makes or 1,
                             -- color and scanSkill: the color the profession window showed and at which skill (FRV-291)
                             learned = learned, color = r.color, scanSkill = r.scanSkill, grayAt = r.grayAt, learn = learn,
