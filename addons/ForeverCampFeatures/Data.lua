@@ -1,9 +1,10 @@
 local _, ns = ...
 
 -- Every camp object of WoW: Forever's camping (client 1.60.1), see docs/forever-api-notes.md, Camping.
--- Names, item IDs and recipe spell IDs: the "Camping" section of each profession window on live Forever (the
--- gathering professions' items have no known IDs yet). Durations: the camping wiki says every object stays
--- 15 minutes (not yet verified in game: /fcf debug objects prints each placement spell's own text).
+-- Names, item IDs and recipe spell IDs: the "Camping" section of each profession window on live Forever; the
+-- gathering professions' from the client's own tables (build 1.60.1.71346, FRV-527). Durations: the camping wiki
+-- says every object stays 15 minutes (not yet verified in game: /fcf debug objects prints each placement spell's
+-- own text).
 --
 -- key: stable short name used in the saved data and in shared messages (never change or reuse one)
 -- name: the English object name (the client's own name comes from the recipe, item and placement spell)
@@ -12,7 +13,8 @@ local _, ns = ...
 -- 140 = 2, 20 = 3; the features a recipe needs nearby are all 300); the campfires: Basic and Journeyman 3, Expert 2
 -- item: the camp item that places the object; recipe: the recipe spell that crafts that item (crafting it is no placement)
 -- kit: the item is a kit named "... Kit", so its item name is not the object's name
--- probes: recipes known to need the object nearby, tried before the profession window was opened once
+-- probes: recipes known to need the object nearby, tried before the profession window was opened once; a probe
+-- that needs one spell focus only finds this object also when that focus has another name (Detect.lua)
 -- worldTwin: a permanent world object has the same name (city anvils), so neither the in-range check nor the hover
 -- can tell them apart: such an object is only found through placements and shared reports
 
@@ -36,7 +38,11 @@ ns.OBJECTS = {
     -- Alchemy
     { key = "manawell", name = "Mana Well", priority = 3, profession = "ALCHEMY", item = 279956, recipe = 1230564 },
     { key = "fermenter", name = "Fermenter", priority = 2, profession = "ALCHEMY", item = 279970, recipe = 1263005 },
-    { key = "alchemylab", name = "Alchemy Laboratory", priority = 1, profession = "ALCHEMY", item = 279990, recipe = 1263078 },
+    -- The flasks and the Alchemist's Stone need the spell focus "Alchemy Lab", which the Laboratory serves (FRV-522;
+    -- the client's SpellCastingRequirements, focus 663, and warcraft.wiki.gg's Camping page; not verified in game)
+    { key = "alchemylab", name = "Alchemy Laboratory", priority = 1, profession = "ALCHEMY", item = 279990, recipe = 1263078,
+        probes = { 17632, 17634, 17635, 17636, 17637, 17638, 1213544, 1213546, 1213548, 1213552, 1293559, 1293560,
+            1293561, 1293562 } },
     -- Blacksmithing: Arcanite Champion, Arcanite Reaper and Azerothium Legplates need the Master Forge
     { key = "sharpeningwheel", name = "Sharpening Wheel", priority = 3, profession = "BLACKSMITHING", item = 279944, recipe = 1230171 },
     { key = "anvil", name = "Anvil", priority = 2, profession = "BLACKSMITHING", item = 279988, recipe = 1263041, worldTwin = true },
@@ -55,23 +61,28 @@ ns.OBJECTS = {
     { key = "firstaidkit", name = "First Aid Kit", priority = 3, profession = "FIRST_AID", item = 279968, recipe = 1230117 },
     { key = "toxinstudy", name = "Toxin Study", priority = 2, profession = "FIRST_AID", item = 279940, recipe = 1262996 },
     { key = "plaguelab", name = "Plague Doctor's Laboratory", priority = 1, profession = "FIRST_AID", item = 279951, recipe = 1263001 },
-    -- Fishing, Herbalism, Mining and Skinning: names from the camping wiki and ForeverArtisan, IDs not known yet
-    { key = "fishbowl", name = "Fish Bowl", priority = 3, profession = "FISHING" },
-    { key = "fishingrack", name = "Fishing Rack", priority = 2, profession = "FISHING" },
-    { key = "fishinghut", name = "Fishing Hut", priority = 1, profession = "FISHING" },
-    { key = "incensecandle", name = "Incense Candle", priority = 3, profession = "HERBALISM" },
-    { key = "greenhouse", name = "Greenhouse", priority = 2, profession = "HERBALISM" },
-    { key = "seedhybridizer", name = "Seed Hybridizer", priority = 1, profession = "HERBALISM" },
+    -- Fishing
+    { key = "fishbowl", name = "Fish Bowl", priority = 3, profession = "FISHING", item = 279967, recipe = 1229745 },
+    { key = "fishingrack", name = "Fishing Rack", priority = 2, profession = "FISHING", item = 279965, recipe = 1262990 },
+    { key = "fishinghut", name = "Fishing Hut", priority = 1, profession = "FISHING", item = 279966, recipe = 1262998 },
+    -- Herbalism
+    { key = "incensecandle", name = "Incense Candle", priority = 3, profession = "HERBALISM", item = 279962, recipe = 1229705 },
+    { key = "greenhouse", name = "Greenhouse", priority = 2, profession = "HERBALISM", item = 279964, recipe = 1262980 },
+    { key = "seedhybridizer", name = "Seed Hybridizer", priority = 1, profession = "HERBALISM", item = 279947, recipe = 1263070 },
     -- Leatherworking
     { key = "camptent", name = "Camp Tent", priority = 3, profession = "LEATHERWORKING", item = 279978, recipe = 1229432 },
     { key = "tanningrack", name = "Tanning Rack", priority = 2, profession = "LEATHERWORKING", item = 279941, recipe = 1263031 },
     { key = "sewingmachine", name = "Sewing Machine", priority = 1, profession = "LEATHERWORKING", item = 279945, recipe = 1263079 },
-    { key = "lodestone", name = "Lodestone", priority = 3, profession = "MINING" },
-    { key = "rockgarden", name = "Rock Garden", priority = 2, profession = "MINING" },
-    { key = "moltenfoundry", name = "Molten Foundry", priority = 1, profession = "MINING" },
-    { key = "campchair", name = "Camp Chair", priority = 3, profession = "SKINNING" },
-    { key = "fieldguide", name = "Field Guide", priority = 2, profession = "SKINNING" },
-    { key = "trapperworkbench", name = "Trapper's Workbench", priority = 1, profession = "SKINNING" },
+    -- Mining: Smelt Heavy Thorium (1306126) needs the Molten Foundry
+    { key = "lodestone", name = "Lodestone", priority = 3, profession = "MINING", item = 279960, recipe = 1230161 },
+    { key = "rockgarden", name = "Rock Garden", priority = 2, profession = "MINING", item = 279948, recipe = 1262975 },
+    { key = "moltenfoundry", name = "Molten Foundry", priority = 1, profession = "MINING", item = 279952, recipe = 1263071,
+        probes = { 1306126 } },
+    -- Skinning
+    { key = "campchair", name = "Camp Chair", priority = 3, profession = "SKINNING", item = 279979, recipe = 1229517 },
+    { key = "fieldguide", name = "Field Guide", priority = 2, profession = "SKINNING", item = 279969, recipe = 1262985 },
+    { key = "trapperworkbench", name = "Trapper's Workbench", priority = 1, profession = "SKINNING", item = 279938,
+        recipe = 1262982 },
     -- Tailoring: each faction has its own banner item; this ID was read on an Alliance character
     { key = "factionbanner", name = "Faction Banner", priority = 3, profession = "TAILORING", item = 279973, recipe = 1263425 },
     { key = "spinningwheel", name = "Spinning Wheel", priority = 2, profession = "TAILORING", item = 279943, recipe = 1263032 },
@@ -81,13 +92,17 @@ ns.OBJECTS = {
 -- The priority an object without one counts as (the lowest)
 ns.LOWEST_PRIORITY = 3
 
--- Lookups by key and by the recipe spells that craft the camp items
+-- Lookups by key, by the recipe spells that craft the camp items and by the probes (recipe -> its object)
 ns.OBJECT_BY_KEY = {}
 ns.RECIPE_SPELLS = {}
+ns.PROBE_OBJECT = {}
 for _, object in ipairs(ns.OBJECTS) do
     object.duration = object.duration or DURATION
     ns.OBJECT_BY_KEY[object.key] = object
     if object.recipe then
         ns.RECIPE_SPELLS[object.recipe] = object
+    end
+    for _, recipeID in ipairs(object.probes or {}) do
+        ns.PROBE_OBJECT[recipeID] = object
     end
 end

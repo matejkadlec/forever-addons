@@ -230,7 +230,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 🔥 Tells you when a camp object of Forever's camping is near (campfires, Cookie's Feast, the Iron Oven, the Tanning Rack, the forges, the loom, every profession's camp features), where it is, and puts a TomTom waypoint on it.
 
 - Several ways to find an object, because the game gives AddOns no list of the objects around you; each reports a find as soon as the game lets the AddOn know (the checks run 4 times a second):
-  - In range: a recipe you know that needs the object nearby ("Requires: Iron Oven") is asked whether that requirement is met; it learns your recipes while a profession window is open (anvils are skipped, a city anvil answers the same)
+  - In range: a recipe you know that needs the object nearby ("Requires: Iron Oven") is asked whether that requirement is met; it learns your recipes while a profession window is open (anvils are skipped, a city anvil answers the same); a flask's "Requires: Alchemy Lab" counts as the Alchemy Laboratory
   - Soft target: the object the game offers you to interact with counts as in range, without pointing at it; the game picks one only while its interact key is switched on (in the game's Controls options) or with a gamepad, and the AddOn changes no game setting
   - Hover: an object's tooltip under your cursor names it (the game gives its name, not its place, so the place shown is where you stood; anvils are skipped here too); a name the game is still loading is read when it arrives, and an object that comes under a cursor you do not move is found too
   - Nameplates: a nameplate that names a camp feature (a feature that is a unit, such as the Engineering bots may be) counts as in sight

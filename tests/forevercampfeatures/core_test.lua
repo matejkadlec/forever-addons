@@ -300,18 +300,43 @@ H.test("every camp object has a unique key, item and recipe, a name, a professio
         H.eq(type(object.name), "string", "name of " .. object.key)
         H.eq(professions[object.profession], true, "profession of " .. object.key)
         H.eq(object.duration, 900, "duration of " .. object.key)
-        if object.item then
-            H.eq(items[object.item], nil, "item used twice: " .. object.item)
-            items[object.item] = true
-        end
-        if object.recipe then
-            H.eq(recipes[object.recipe], nil, "recipe used twice: " .. object.recipe)
-            recipes[object.recipe] = true
-            H.eq(ns.RECIPE_SPELLS[object.recipe], object, "recipe lookup of " .. object.key)
-        end
+        -- every object has its camp item and recipe (FRV-527: the gathering professions' too)
+        H.eq(type(object.item), "number", "item of " .. object.key)
+        H.eq(items[object.item], nil, "item used twice: " .. tostring(object.item))
+        items[object.item] = true
+        H.eq(type(object.recipe), "number", "recipe of " .. object.key)
+        H.eq(recipes[object.recipe], nil, "recipe used twice: " .. tostring(object.recipe))
+        recipes[object.recipe] = true
+        H.eq(ns.RECIPE_SPELLS[object.recipe], object, "recipe lookup of " .. object.key)
         H.eq(ns.OBJECT_BY_KEY[object.key], object, "key lookup of " .. object.key)
     end
     H.eq(#ns.OBJECTS, 38, "objects")
+end)
+
+H.test("a probe belongs to one object and is no camp recipe; the flasks are the Alchemy Laboratory's (FRV-527)", function()
+    local ns = Load()
+    local listed = 0
+    for _, object in ipairs(ns.OBJECTS) do
+        for _, recipeID in ipairs(object.probes or {}) do
+            H.eq(ns.PROBE_OBJECT[recipeID], object, "probe lookup of " .. recipeID)
+            H.eq(ns.RECIPE_SPELLS[recipeID], nil, "a probe is no camp recipe: " .. recipeID)
+            listed = listed + 1
+        end
+    end
+    local count = 0
+    for _ in pairs(ns.PROBE_OBJECT) do count = count + 1 end
+    H.eq(count, listed, "no probe listed twice")
+    -- the 14 recipes that need the spell focus "Alchemy Lab" (the client's SpellCastingRequirements, focus 663)
+    for _, recipeID in ipairs({ 17632, 17634, 17635, 17636, 17637, 17638, 1213544, 1213546, 1213548, 1213552,
+        1293559, 1293560, 1293561, 1293562 }) do
+        H.eq(ns.PROBE_OBJECT[recipeID], ns.OBJECT_BY_KEY.alchemylab, "Alchemy Lab recipe " .. recipeID)
+    end
+    H.eq(#ns.OBJECT_BY_KEY.alchemylab.probes, 14, "the Laboratory's probes")
+    -- spot checks of the gathering professions' IDs from the client's tables
+    H.eq(ns.OBJECT_BY_KEY.greenhouse.item, 279964, "Greenhouse item")
+    H.eq(ns.OBJECT_BY_KEY.greenhouse.recipe, 1262980, "Greenhouse recipe")
+    H.eq(ns.OBJECT_BY_KEY.trapperworkbench.item, 279938, "Trapper's Workbench item")
+    H.eq(ns.OBJECT_BY_KEY.moltenfoundry.probes[1], 1306126, "Smelt Heavy Thorium needs the Molten Foundry")
 end)
 
 --------------------------------------------------------------------------------

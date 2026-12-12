@@ -321,6 +321,67 @@ H.test("in range: an Anvil is never found this way (city anvils answer the same)
     H.eq(#ns.Known(), 0, "no anvil")
 end)
 
+H.test("in range: a flask's \"Alchemy Lab\" finds the Alchemy Laboratory, whose probe it is (FRV-527)", function()
+    local ns, env, seen = Load()
+    local TITANS = 17635
+    env.requirements[TITANS] = { { name = "Alchemy Lab", met = false, type = 0 } }
+    env.tick()
+    H.eq(#ns.Known(), 0, "not met")
+    env.requirements[TITANS][1].met = true
+    env.tick()
+    H.eq(#ns.Known(), 1, "found")
+    H.eq(ns.Known()[1].key, "alchemylab", "the Laboratory")
+    H.eq(seen.sent[1].text, "1,alchemylab,1455,385,736,s,0", "shared like any find in range")
+    -- /fcf debug counts the flask's requirement as a camp object once the window listed the flask
+    env.C_TradeSkillUI.GetFilteredRecipeIDs = function() return { TITANS } end
+    env.FireEvent("TRADE_SKILL_SHOW")
+    env.FlushTimers()
+    env.tick()
+    env.SlashCmdList.FCF("debug")
+    H.eq(#Printed(env, "Requirements of your recipes: Alchemy Lab (?)"), 1, "the debug line")
+    H.eq(#Printed(env, "(no camp object)"), 0, "tracked")
+end)
+
+H.test("in range: a name the client hides still finds the probe's object; a second spell focus or no probe finds nothing", function()
+    local ns, env = Load()
+    local secret = {}
+    env.issecretvalue = function(value) return value == secret end
+    env.requirements[17636] = { { name = secret, met = true, type = 0 } }
+    env.tick()
+    H.eq(#ns.Known(), 1, "found with a hidden name")
+    H.eq(ns.Known()[1].key, "alchemylab", "the probe's object")
+    -- a probe with two spell foci: the name that matches nothing is not taken for its object
+    ns, env = Load()
+    env.requirements[17635] = { { name = "Alchemy Lab", met = true, type = 0 }, { name = "Cooking Fire", met = false, type = 0 } }
+    env.tick()
+    H.eq(#ns.Known(), 0, "two spell foci")
+    -- a recipe of yours that needs "Alchemy Lab" and is no probe adds no probe
+    ns, env = Load()
+    env.requirements[99999] = { { name = "Alchemy Lab", met = true, type = 0 } }
+    env.C_TradeSkillUI.GetFilteredRecipeIDs = function() return { 99999 } end
+    env.FireEvent("TRADE_SKILL_SHOW")
+    env.FlushTimers()
+    env.tick()
+    H.eq(#ns.Known(), 0, "no probe")
+    env.SlashCmdList.FCF("debug")
+    H.eq(#Printed(env, "Alchemy Lab (?) (no camp object)"), 1, "not a camp object to /fcf debug")
+    -- the hover takes no spell focus name: a world object named "Alchemy Lab" is no Laboratory
+    env.cursor = { type = 4, lines = { { leftText = "Alchemy Lab" } } }
+    env.FireEvent("WORLD_CURSOR_TOOLTIP_UPDATE", 0)
+    H.eq(#ns.Known(), 0, "no hover find")
+end)
+
+H.test("placed: a gathering profession's camp object is found by its placement, and crafting it is none (FRV-527)", function()
+    local ns, env = Load()
+    -- the Greenhouse's recipe (1262980) crafts the item; its use (1307248) places the object
+    env.C_Spell.GetSpellName = function(id) return (id == 1262980 or id == 1307248) and "Greenhouse" or nil end
+    env.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", 1262980)
+    H.eq(#ns.Known(), 0, "the recipe places nothing")
+    env.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-2", 1307248)
+    H.eq(#ns.Known(), 1, "the placement")
+    H.eq(ns.Known()[1].key, "greenhouse", "the Greenhouse")
+end)
+
 H.test("hover: a tracked object's world tooltip alerts with a waypoint where you stood and is not shared (FRV-183)", function()
     local ns, env, seen = Load()
     env.cursor = { type = 4, lines = { { leftText = "Tanning Rack" }, { leftText = "Leatherworking" } } }
