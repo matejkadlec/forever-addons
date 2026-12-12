@@ -31,7 +31,7 @@ local _, FM = ...
 --             "Set budget manually [] [g s c]" (FRV-94); hovering the budget row says what it is, what the sniper spent
 --             today and what is left
 -- It opens next to the AH (until it is dragged), hides when the AH closes and comes back with it unless it was closed
--- by hand; away from the AH it is a window for editing the list. The ? shows five lines of help.
+-- by hand; away from the AH it is a window for editing the list. The ? shows six lines of help.
 
 local type = type
 local ipairs = ipairs
