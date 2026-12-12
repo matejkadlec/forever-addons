@@ -29,8 +29,12 @@ local H = require("harness")
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Sources.lua", "scan/FarmLog.lua",
     "scan/GatherLog.lua", "trade/Farm.lua" }
 
-local function Load()
-    local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
+-- with the seed log and the seed's worth (FRV-526, FRV-528): a herb seed at its Best
+local SEED_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Sources.lua", "scan/FarmLog.lua",
+    "scan/GatherLog.lua", "scan/SeedLog.lua", "trade/Seeds.lua", "trade/Farm.lua" }
+
+local function Load(files)
+    local FM, env = H.LoadAddon("addons/ForeverMarket", files or FILES)
     return FM, env
 end
 
@@ -72,11 +76,13 @@ end)
 -- sells for 1g at a vendor (opts.vendor[id] another price, 0 none) and, with opts.ah[id], on the AH at that cheapest
 -- price (54 listed by others) with opts.buyers[id] buyers a day; the character is level 55 (opts.level) with skinning
 -- 300 (opts.skill); opts.filters = the Farm filters; opts.npcDrops[itemId] = QuestieDB's npcDrops of an item;
--- opts.gather = the gather log's lines (FRV-525) and opts.herb the character's Herbalism (none without it)
+-- opts.gather = the gather log's lines (FRV-525) and opts.herb the character's Herbalism (none without it);
+-- opts.seedFiles loads the seed log and the seed's worth too, opts.seeds = the seed log's lines (FRV-526, FRV-528)
 local function Pass(npcs, drops, opts)
     opts = opts or {}
-    local FM, env = Load()
-    env.ForeverMarketDB = { realms = { ["TestRealm-Alliance"] = { farm = opts.farm or {}, gather = opts.gather } } }
+    local FM, env = Load(opts.seedFiles and SEED_FILES)
+    env.ForeverMarketDB = { realms = { ["TestRealm-Alliance"] = { farm = opts.farm or {}, gather = opts.gather,
+        seeds = opts.seeds } } }
     env.UnitGUID = function() return "Player-6842-00CB83C3" end
     env.UnitLevel = function() return opts.level or 55 end
     env.UnitFactionGroup = function() return opts.faction or "Alliance" end
@@ -740,6 +746,37 @@ H.test("farm pass: the lines the seed log marked a plant's result are skipped", 
     local row = NodeRows(FM)["1618@1429"]
     H.eq(row.kills, 20, "20 world gathers: its row")
     H.eq(#row.parts, 1, "the plant's seeds are not in it")
+end)
+
+H.test("farm pass: a herb seed a node gave at its Best, planted or sold, never cut by the market's depth (FRV-528)", function()
+    -- the seed sells for 50c at a vendor, the Commonplace band's herbs for 1s each: planting it is worth 1s
+    local vendor = { [2447] = 100, [765] = 100, [2449] = 100, [268415] = 50 }
+    local _, FM = Pass({}, {}, { gather = TwoZones(), herb = 200, vendor = vendor, seedFiles = true })
+    local seed = NodeRows(FM)["1618@1429"].parts[2]
+    H.same({ seed.key, seed.value, seed.use }, { SEED, 100, "plant" }, "the seed at Plant's guess of 1s, planted")
+    H.eq(NodeRows(FM)["1618@1429"].perKill, 204, "per node: 2 herbs at 1s and 0.04 seeds at 1s")
+    -- without the seed's worth it is the vendor's 50c
+    _, FM = Pass({}, {}, { gather = TwoZones(), herb = 200, vendor = vendor })
+    seed = NodeRows(FM)["1618@1429"].parts[2]
+    H.same({ seed.value, seed.use }, { 50, nil }, "no seed files: its Sell")
+    -- your plants count: 5 plants that each gave 3 Peacebloom weigh like the guess, (5 x 1s + 15s) / 10 = 2s
+    local seeds = {}
+    for i = 1, 5 do seeds[i] = string.format("p,%d,1,Tester,2447:3", T0 + i * 600) end
+    _, FM = Pass({}, {}, { gather = TwoZones(), herb = 200, vendor = vendor, seedFiles = true, seeds = seeds })
+    seed = NodeRows(FM)["1618@1429"].parts[2]
+    H.same({ seed.value, seed.use }, { 200, "plant" }, "your plants with the guess")
+    -- a seed that sells for more than it grows stays at its Sell, and on the AH the market's depth cuts it as before
+    local ah = { [268415] = 5000 }
+    _, FM = Pass({}, {}, { gather = TwoZones(), herb = 200, vendor = vendor, ah = ah, buyers = { [268415] = 0.1 },
+        seedFiles = true })
+    seed = NodeRows(FM)["1618@1429"].parts[2]
+    H.same({ seed.value, seed.use }, { 4999 * 0.95, nil }, "sold on the AH")
+    -- planted, an AH seed with few buyers is not cut: the band's herbs at 1g, the seed's AH price 50c
+    vendor = { [2447] = 10000, [765] = 10000, [2449] = 10000, [268415] = 1 }
+    _, FM = Pass({}, {}, { gather = TwoZones(), herb = 200, vendor = vendor, ah = { [268415] = 50 },
+        buyers = { [268415] = 0.1 }, seedFiles = true })
+    seed = NodeRows(FM)["1618@1429"].parts[2]
+    H.same({ seed.value, seed.use, seed.cut, seed.per }, { 10000, "plant", nil, 400 }, "planted: no depth cut")
 end)
 
 H.test("farm pass: a herb node without a pace has its value per node, no rate, and is a guess", function()

@@ -1,7 +1,8 @@
 local _, FM = ...
 
 -- Gather log (FRV-524): what each herb node and ore vein gives you, recorded by ForeverMarket itself. Read by the Farm
--- tab's node rows (trade/Farm.lua, FRV-525), the seed log (FRV-526) and the measurement of veins (FRV-540).
+-- tab's node rows (trade/Farm.lua, FRV-525), the seed log (scan/SeedLog.lua, FRV-526: each new line is handed to it,
+-- FM.SeedGatherBooked) and the measurement of veins (FRV-540).
 --   * a gather is the player's own cast of a gather spell (UNIT_SPELLCAST_SUCCEEDED on a frame of its own registered
 --     for "player", as scan/FarmLog.lua; a secret spell ID is skipped): GATHER_SPELLS per skill line, Herbalism (182)
 --     "Herb Gathering" 1235236 (the client's table) and 2366 (vanilla's), Mining (186, FRV-531) "Mining" 1235230,
@@ -182,7 +183,11 @@ local function Where()
     return map, math_floor(x * 1000 + 0.5), math_floor(y * 1000 + 0.5)
 end
 
--- One line at the end of the log
+-- Shared with the seed log (scan/SeedLog.lua, FRV-526): where the player stands, saved the same way, and the items text
+FM.GatherWhere = Where
+FM.GatherItemsText = EncodeItems
+
+-- One line at the end of the log; the seed log then looks whether it is a plant's result (FM.SeedGatherBooked)
 local function Book(line, node, mark, items)
     local map, x, y = Where()
     local log = Log()
@@ -190,6 +195,10 @@ local function Book(line, node, mark, items)
         map and tostring(map) or "", x and tostring(x) or "", y and tostring(y) or "", FM.PlayerName(),
         math_floor(FM.GatherSkill(line) or 0), EncodeItems(items))
     Prune()
+    if FM.SeedGatherBooked then
+        local ok, err = pcall(FM.SeedGatherBooked, log, #log)
+        if not ok and geterrorhandler then geterrorhandler()(err) end
+    end
 end
 
 ---------------------------------------------------------------- recording

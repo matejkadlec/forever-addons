@@ -3,7 +3,8 @@ local _, FM = ...
 -- Item tooltip lines: after a blank line, the cost section (FRV-396, FM.CostLines below from trade/Cost.lua's
 -- FM.CostInfo). It answers three questions in this order: what do I have and what did it cost (by origin), what is the
 -- least I should sell it for, what does making one cost today. Every money value names one unit ("each", or a label
--- that names one); totals only with Shift, in grey notes. Lines are added synchronously with AddLine / AddDoubleLine,
+-- that names one); totals only with Shift, in grey notes. A herb seed then gets what it is worth sold, planted or
+-- combined (FRV-528, FM.SeedLines in trade/Seeds.lua). Lines are added synchronously with AddLine / AddDoubleLine,
 -- so they never fight with other tooltip AddOns.
 -- The AH price itself is Auctionator's own "Auction" line at the top of the tooltip, which
 -- scan/Auctionator.lua keeps fed from every refresh of our data; where Auctionator leaves none we
@@ -24,6 +25,7 @@ local LABEL = { 1, 0.82, 0 }
 local ROW = { 0.8, 0.8, 0.8 }
 local NONE = { 0.5, 0.5, 0.5 } -- the grey of a note
 local INDENT = "  " -- rows under a header, like a set's items in Blizzard's item tooltip
+local SEED_LABEL = "|cFFFFD100" -- LABEL's gold as a color code: the labels of the seed section's lines (FRV-528)
 local COST_AGE = 10 -- seconds a cost section stays cached (your bags change)
 local costCache = {}
 
@@ -233,6 +235,20 @@ local function OnItemTooltip(tooltip, data)
     if also then
         if not cost then tooltip:AddLine(" ") end
         tooltip:AddDoubleLine("Also on", also, LABEL[1], LABEL[2], LABEL[3], 1, 1, 1)
+    end
+    -- a herb seed (FRV-528, trade/Seeds.lua): sell it, plant it or combine it, after a blank line; "label: text" lines
+    -- that wrap, the label gold
+    local seed = FM.SeedLines and FM.SeedLines(key)
+    if seed then
+        tooltip:AddLine(" ")
+        for _, line in ipairs(seed) do
+            if line.kind == "head" then
+                tooltip:AddLine(line.text, LABEL[1], LABEL[2], LABEL[3])
+            else
+                local c = line.red and RED or WHITE
+                tooltip:AddLine(INDENT .. SEED_LABEL .. line.label .. ":|r " .. line.text, c[1], c[2], c[3], true)
+            end
+        end
     end
 end
 

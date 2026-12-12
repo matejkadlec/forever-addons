@@ -158,6 +158,7 @@ FM.LIMITS = {
     goldMax = 2000,
     gatherMax = 3000, -- the gather log (scan/GatherLog.lua, FRV-524): lines kept ...
     gatherDays = 180, -- ... and for how long
+    seedMax = 1000, -- the seed log (scan/SeedLog.lua, FRV-526): lines kept
     replicateCooldown = 15 * 60,
     ladderLevels = 12 -- price levels stored for items with full depth (R.depth, FRV-144)
 }
@@ -1230,11 +1231,12 @@ function FM.RealmLabel(key)
 end
 
 local REALM_TABLES = { "scans", "items", "names", "quality", "depth", "posts", "events", "invoices", "invSeen", "owned", "gold",
-    "chars", "farm", "worth", "bank", "mailbox", "bags", "charInfo", "sent", "watchlist", "batches", "expected", "gather" }
+    "chars", "farm", "worth", "bank", "mailbox", "bags", "charInfo", "sent", "watchlist", "batches", "expected", "gather",
+    "seeds" }
 
 -- What a stray bucket must not hold to be dropped: market data and logs that nothing else can bring back
 local STRAY_MARKET = { "items", "scans", "posts", "events", "invoices", "owned", "sent", "mailed", "crafts", "buys",
-    "deposits", "track", "depth", "mailSeen", "watchlist", "vendor", "gather" }
+    "deposits", "track", "depth", "mailSeen", "watchlist", "vendor", "gather", "seeds" }
 
 local function HoldsMarketData(stray)
     for _, name in ipairs(STRAY_MARKET) do
@@ -1276,6 +1278,7 @@ local STRAY_LOGS = {
     crafts = function(line) return tonumber(line:match("^(%d+),")) end,
     vendor = function(line) return tonumber(line:match("^(%d+),")) end, -- FRV-469 (scan/Vendor.lua)
     gather = function(line) return tonumber(line:match("^(%d+),")) end, -- FRV-524 (scan/GatherLog.lua)
+    seeds = function(line) return tonumber(line:match("^%a,(%d+),")) end, -- FRV-526 (scan/SeedLog.lua)
 }
 
 -- The logs of a stray bucket into the realm's, each line at its moment (a line the realm's log holds already is not
