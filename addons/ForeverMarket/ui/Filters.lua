@@ -12,7 +12,8 @@ local _, FM = ...
 -- "Is profitable" first on Craft (checked by default) and Learn (unchecked), "Skill up" (a dropdown, Gray to Orange)
 -- last on Craft, and on Picks Skill up and Exclude stock for crafting indented under Exclude crafting. Since 1.86
 -- (FRV-298) Farm has a set too: "Mob level" from / to (two boxes on one row, grey while they follow your level) and
--- "Elites", since 1.93 "Dungeons" (FRV-303); a change computes the Farm pass again (FM.FarmFiltersChanged). Since 1.89 (FRV-326) a tab's main filters sit
+-- "Elites", since 1.93 "Dungeons" (FRV-303), since 1.146 "Nodes" (FRV-525, checked by default); a change computes the
+-- Farm pass again (FM.FarmFiltersChanged). Since 1.89 (FRV-326) a tab's main filters sit
 -- in the table's filter row instead (FM.FILTER_ROW: Craft's Is profitable and Skill up, Learn's Is profitable, Flip's
 -- Exclude dip / vendor / AH flips), so Flip has no dialog; this file makes and lays out those controls too. Since 1.107
 -- Picks has "Crafting diversity" under Exclude crafting (FRV-364) and "Exclude already listed items" four thresholds
@@ -131,6 +132,9 @@ local OPTIONS = {
     -- FRV-303: dungeon mobs with their value per kill and no rate
     { key = "farmDungeons", label = "Dungeons",
         tip = "Also the mobs of dungeons (ordinary and elite; never rare mobs or bosses), with the dungeon as their zone and their value per kill, but no Gold/h and no Kills/h: what you can kill alone and how a group shares the loot is yours to judge. Sorted by Gold/h they stay below the rows with a rate, among themselves by Per kill (default off)." },
+    -- FRV-525: herb nodes from your own gathers
+    { key = "farmNodes", label = "Nodes",
+        tip = "Also the herb nodes you gathered 20 or more times in one zone (any character of this realm), named by the herb and listed while your Herbalism reaches the lowest skill you gathered them at. Per kill is the value per node: every item your gathers gave (herbs, seeds, Scarce materials), an item fewer than 1 gather in 10 gave at its rate over every zone; Kills/h is your nodes per hour in that zone (default on)." },
 }
 
 local OPTION_BY_KEY = {}

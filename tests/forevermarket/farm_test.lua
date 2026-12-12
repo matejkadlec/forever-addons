@@ -27,7 +27,7 @@
 local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Sources.lua", "scan/FarmLog.lua",
-    "trade/Farm.lua" }
+    "scan/GatherLog.lua", "trade/Farm.lua" }
 
 local function Load()
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
@@ -71,11 +71,12 @@ end)
 -- The pass over a Questie stub: npcs[id] = QuestieDB's NPC, drops[itemId][npcId] = Wowhead's rate in percent; an item
 -- sells for 1g at a vendor (opts.vendor[id] another price, 0 none) and, with opts.ah[id], on the AH at that cheapest
 -- price (54 listed by others) with opts.buyers[id] buyers a day; the character is level 55 (opts.level) with skinning
--- 300 (opts.skill); opts.filters = the Farm filters; opts.npcDrops[itemId] = QuestieDB's npcDrops of an item
+-- 300 (opts.skill); opts.filters = the Farm filters; opts.npcDrops[itemId] = QuestieDB's npcDrops of an item;
+-- opts.gather = the gather log's lines (FRV-525) and opts.herb the character's Herbalism (none without it)
 local function Pass(npcs, drops, opts)
     opts = opts or {}
     local FM, env = Load()
-    env.ForeverMarketDB = { realms = { ["TestRealm-Alliance"] = { farm = opts.farm or {} } } }
+    env.ForeverMarketDB = { realms = { ["TestRealm-Alliance"] = { farm = opts.farm or {}, gather = opts.gather } } }
     env.UnitGUID = function() return "Player-6842-00CB83C3" end
     env.UnitLevel = function() return opts.level or 55 end
     env.UnitFactionGroup = function() return opts.faction or "Alliance" end
@@ -114,6 +115,8 @@ local function Pass(npcs, drops, opts)
         if onDone then onDone() end
     end
     FM.SkinningSkill = function() return opts.skill or 300 end
+    FM.GatherSkill = function(line) return line == FM.GATHER_HERBALISM and opts.herb or 0 end
+    FM.MapName = function(map) return ({ [1429] = "Elwynn Forest", [1436] = "Westfall" })[map] end
     FM.ComputeFarm()
     env.FlushTimers()
     local byName = {}
@@ -603,4 +606,164 @@ H.test("farm table: sorted by Gold/h either way the dungeon rows stay last, the 
     H.eq(Order(), "Rated High, Rated Low, Zealot, Acolyte", "the rated rows by Gold/h, then the dungeon rows by Per kill, not by name")
     FM.TableSortOf("farm").list[1].desc = false
     H.eq(Order(), "Rated Low, Rated High, Zealot, Acolyte", "the least first: the dungeon rows still last")
+end)
+
+---------------------------------------------------------------- herb nodes (FRV-525)
+
+-- Herb nodes: one row per node and zone from 20+ of your gathers (the gather log, every character of the realm), for a
+-- character whose Herbalism reaches the lowest skill it was gathered at; the units per gather of each item at their
+-- value with the market's depth, an item fewer than 1 in 10 of the node's gathers gave (all zones together) at its rate
+-- over every zone; nodes per hour from the zone's active time (gaps up to 5 minutes); the Nodes checkbox (on by
+-- default); the lines the seed log marked a plant's result skipped
+
+-- A gather log line of Herbalism (scan/GatherLog.lua's format): t, node, map, skill, items, flag, char
+local function GatherLine(t, node, map, skill, items, flag, char)
+    return string.format("%d,182,%s,,%d,436,709,%s,%d,%s,%s", t, node, map, char or "Tester", skill, items, flag or "")
+end
+
+-- n gathers of a node, gap seconds apart from t0: the items of gather i by items(i)
+local function Gathers(list, n, t0, gap, node, map, skill, items, char, flag)
+    for i = 1, n do list[#list + 1] = GatherLine(t0 + (i - 1) * gap, node, map, skill, items(i), flag and flag(i), char) end
+    return list
+end
+
+-- The node rows of a pass, by "node@map"
+local function NodeRows(FM)
+    local out = {}
+    for _, row in ipairs(FM.farm.rows or {}) do
+        if row.node then out[row.node .. "@" .. tostring(row.uiMap)] = row end
+    end
+    return out
+end
+
+local T0 = 1797000000
+local HERB, SEED = "2447", "268415"
+local NODE_VENDOR = { [2447] = 100, [268415] = 5000 } -- the herb sells for 1s, its seed for 50s
+
+-- Elwynn: 20 gathers a minute apart, 2 herbs each, a seed in one; Westfall: 30 by another character 90 seconds
+-- apart, 2 herbs each, a seed in one. The seed came in 2 of the node's 50 gathers: 4%, under 1 in 10
+local function TwoZones()
+    local list = {}
+    Gathers(list, 20, T0, 60, "1618", 1429, 150, function(i) return i == 7 and (HERB .. ":2/" .. SEED .. ":1") or (HERB .. ":2") end)
+    Gathers(list, 30, T0 + 86400, 90, "1618", 1436, 160, function(i) return i == 3 and (HERB .. ":2/" .. SEED .. ":1") or (HERB .. ":2") end, "Alt")
+    return list
+end
+
+H.test("farm nodes: the rates per gather, a rare item pooled over every zone", function()
+    local FM = Load()
+    local sums = FM.GatherSums(TwoZones(), 182)
+    local rates = FM.FarmNodeRates(sums.nodes["1618@1429"], sums.totals["1618"])
+    H.same(rates, { { key = HERB, rate = 2, pooled = false }, { key = SEED, rate = 0.04, pooled = true } },
+        "the herb at the zone's 2 a gather, the seed at 2 in 50 gathers, not the zone's 1 in 20")
+    -- an item common over all zones counts at the zone's own rate, also where the zone had none of it
+    local only = { gathers = 20, items = { [HERB] = 40 }, hauls = { [HERB] = 20 } }
+    local total = { gathers = 40, items = { [HERB] = 80, ["2449"] = 20 }, hauls = { [HERB] = 40, ["2449"] = 20 } }
+    H.same(FM.FarmNodeRates(only, total), { { key = HERB, rate = 2, pooled = false } }, "a common item the zone never gave: none")
+    H.same(FM.FarmNodeRates(only, nil), { { key = HERB, rate = 2, pooled = false } }, "no total: the zone's own")
+    H.same(FM.FarmNodeRates(nil, total), {}, "no sum: nothing")
+end)
+
+H.test("farm nodes: the pace from the zone's active time, none without one", function()
+    local FM = Load()
+    H.eq(FM.FarmNodePace({ gathers = 20, paced = 19, active = 1140 }), 60, "19 gathers in 19 minutes: 60 an hour")
+    H.eq(FM.FarmNodePace({ gathers = 20, paced = 0, active = 0 }), nil, "every gap over 5 minutes: none")
+    H.eq(FM.FarmNodePace(nil), nil, "no zone: none")
+end)
+
+H.test("farm nodes: the gate of 20 gathers and the skill gate", function()
+    local FM = Load()
+    local sum = { gathers = 20, minSkill = 150 }
+    H.eq(FM.FarmNodeListed(sum, 150), true, "20 gathers, the skill reached")
+    H.eq(FM.FarmNodeListed(sum, 149), false, "a skill under the lowest one it was gathered at")
+    H.eq(FM.FarmNodeListed(sum, 0), false, "no Herbalism")
+    H.eq(FM.FarmNodeListed({ gathers = 19, minSkill = 150 }, 300), false, "19 gathers")
+    H.eq(FM.FarmNodeListed({ gathers = 20 }, 1), true, "no skill known in the log: any Herbalism")
+end)
+
+H.test("farm pass: a herb node's row per zone, its value per node with a pooled seed and its pace", function()
+    local rows, FM = Pass({}, {}, { gather = TwoZones(), herb = 200, vendor = NODE_VENDOR })
+    local nodes = NodeRows(FM)
+    local elwynn, westfall = nodes["1618@1429"], nodes["1618@1436"]
+    H.eq(elwynn ~= nil and westfall ~= nil, true, "one row in each zone")
+    H.eq(elwynn.key, HERB, "named by the item most gathers gave")
+    H.same({ elwynn.zone, elwynn.kills, elwynn.minSkill, elwynn.first }, { "Elwynn Forest", 20, 150, T0 }, "its zone, gathers, skill and since when")
+    H.same({ elwynn.x, elwynn.y }, { 43.6, 70.9 }, "where you gathered it")
+    H.eq(elwynn.perKill, 400, "per node: 2 herbs at 1s and 0.04 seeds at 50s")
+    H.eq(elwynn.kph, 60, "60 nodes an hour: 19 gathers in 19 minutes")
+    H.eq(elwynn.gph, 24000, "gold per hour = per node x nodes per hour")
+    H.same({ elwynn.parts[1].key, elwynn.parts[2].key, elwynn.parts[2].rate, elwynn.parts[2].pooled }, { HERB, SEED, 0.04, true },
+        "the seed at its rate over every zone")
+    H.eq(westfall.kph, 40, "Westfall's own pace: 29 gathers in 43.5 minutes")
+    H.eq(westfall.gph, 16000, "Westfall: 400 a node x 40")
+    H.eq(elwynn.sure, "yours", "your own gathers and pace, vendor prices")
+    H.eq(rows["Peacebloom"], nil, "nothing by a mob's name")
+    H.same({ FM.farm.nodes, FM.farm.herbSkill }, { true, 200 }, "the pass knows its filter and skill")
+end)
+
+H.test("farm pass: no herb row under 20 gathers of a node in a zone, one at 20", function()
+    local list = Gathers({}, 19, T0, 60, "1618", 1429, 150, function() return HERB .. ":2" end)
+    local _, FM = Pass({}, {}, { gather = list, herb = 200, vendor = NODE_VENDOR })
+    H.eq(NodeRows(FM)["1618@1429"], nil, "19 gathers: no row")
+    list[#list + 1] = GatherLine(T0 + 19 * 60, "1618", 1429, 150, HERB .. ":2")
+    _, FM = Pass({}, {}, { gather = list, herb = 200, vendor = NODE_VENDOR })
+    local row = NodeRows(FM)["1618@1429"]
+    H.eq(row ~= nil, true, "20 gathers: its row")
+    H.same({ row.perKill, row.kph, row.gph }, { 200, 60, 12000 }, "its numbers follow from the log")
+end)
+
+H.test("farm pass: no herb rows without the skill, mob rows unchanged; the Nodes checkbox", function()
+    local world = { [139] = { { 40, 50 } } }
+    local npcs = { [11] = Npc("Scarlet Medic", nil, world) }
+    local drops = { [18401] = { [11] = 4 } }
+    local plain = Pass(npcs, drops)
+    local rows, FM = Pass(npcs, drops, { gather = TwoZones(), herb = 0, vendor = NODE_VENDOR })
+    H.same(NodeRows(FM), {}, "no Herbalism: no node rows")
+    H.eq(rows["Scarlet Medic"].gph, plain["Scarlet Medic"].gph, "the mob's row as without the log")
+    _, FM = Pass(npcs, drops, { gather = TwoZones(), herb = 155, vendor = NODE_VENDOR })
+    local nodes = NodeRows(FM)
+    H.eq(nodes["1618@1429"] ~= nil, true, "Herbalism 155: Elwynn's node, gathered from 150")
+    H.eq(nodes["1618@1436"], nil, "but not Westfall's, gathered from 160")
+    _, FM = Pass(npcs, drops, { gather = TwoZones(), herb = 200, vendor = NODE_VENDOR, filters = { farmNodes = false } })
+    H.same(NodeRows(FM), {}, "Nodes unchecked: none")
+    H.eq(FM.farm.nodes, false, "the pass knows its filter")
+    H.eq(FM.FILTER_DEFAULTS.farmNodes, true, "Nodes is on by default")
+end)
+
+H.test("farm pass: the lines the seed log marked a plant's result are skipped", function()
+    -- 20 gathers, one of them a plant's result (flag "p") with three seeds: 19 world gathers, no row
+    local flagged = Gathers({}, 20, T0, 60, "1618", 1429, 150, function(i) return i == 20 and (HERB .. ":2/" .. SEED .. ":3") or (HERB .. ":2") end,
+        nil, function(i) return i == 20 and "p" or "" end)
+    local _, FM = Pass({}, {}, { gather = flagged, herb = 200, vendor = NODE_VENDOR })
+    H.eq(NodeRows(FM)["1618@1429"], nil, "19 world gathers: no row")
+    flagged[#flagged + 1] = GatherLine(T0 + 20 * 60, "1618", 1429, 150, HERB .. ":2")
+    _, FM = Pass({}, {}, { gather = flagged, herb = 200, vendor = NODE_VENDOR })
+    local row = NodeRows(FM)["1618@1429"]
+    H.eq(row.kills, 20, "20 world gathers: its row")
+    H.eq(#row.parts, 1, "the plant's seeds are not in it")
+end)
+
+H.test("farm pass: a herb node without a pace has its value per node, no rate, and is a guess", function()
+    -- 20 gathers 10 minutes apart: no gap counts
+    local list = Gathers({}, 20, T0, 600, "1618", 1429, 150, function() return HERB .. ":2" end)
+    local _, FM = Pass({}, {}, { gather = list, herb = 200, vendor = NODE_VENDOR })
+    local row = NodeRows(FM)["1618@1429"]
+    H.same({ row.perKill, row.gph, row.kph, row.noRate, row.sure }, { 200, nil, nil, true, "guess" }, "value per node, no rate")
+end)
+
+H.test("farm pass: a new gather computes the pass again when the tab asks (FM.EnsureFarm)", function()
+    local list = Gathers({}, 20, T0, 60, "1618", 1429, 150, function() return HERB .. ":2" end)
+    local _, FM, env = Pass({}, {}, { gather = list, herb = 200, vendor = NODE_VENDOR })
+    local at = FM.farm.at
+    local runs = 0
+    local compute = FM.ComputeFarm
+    FM.ComputeFarm = function(...) runs = runs + 1 return compute(...) end
+    FM.EnsureFarm()
+    H.eq(runs, 0, "nothing new: no pass")
+    local log = FM.R().gather
+    log[#log + 1] = GatherLine(T0 + 20 * 60, "1618", 1429, 150, HERB .. ":2")
+    FM.EnsureFarm()
+    env.FlushTimers()
+    H.eq(runs, 1, "a new gather: the pass again")
+    H.eq(NodeRows(FM)["1618@1429"].kills, 21, "with it")
+    H.eq(at ~= nil, true, "the first pass had run")
 end)

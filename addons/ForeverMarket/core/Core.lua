@@ -156,6 +156,8 @@ FM.LIMITS = {
     eventsMax = 4000,
     invoicesMax = 10000,
     goldMax = 2000,
+    gatherMax = 3000, -- the gather log (scan/GatherLog.lua, FRV-524): lines kept ...
+    gatherDays = 180, -- ... and for how long
     replicateCooldown = 15 * 60,
     ladderLevels = 12 -- price levels stored for items with full depth (R.depth, FRV-144)
 }
@@ -857,6 +859,7 @@ FM.FILTER_DEFAULTS = {
     farmMaxLevel = 0,     -- Mob level to: 0 follows your level (2 above it)
     farmElites = false,   -- Elites (Farm, FRV-298): open-world elites listed too
     farmDungeons = false, -- Dungeons (Farm, FRV-303): dungeon mobs listed with their value per kill and no rate
+    farmNodes = true,     -- Nodes (Farm, FRV-525): herb nodes from your own gathers listed
 }
 FM.FILTER_SETS = { "picks", "latest", "flips", "learn", "farm" }
 
@@ -875,7 +878,7 @@ FM.FILTER_TABS = {
     noStock = { picks = true }, allGold = { picks = true },
     profitable = { latest = true }, learnProfitable = { learn = true }, skillUp = { picks = true, latest = true },
     farmMinLevel = { farm = true }, farmMaxLevel = { farm = true }, farmElites = { farm = true },
-    farmDungeons = { farm = true },
+    farmDungeons = { farm = true }, farmNodes = { farm = true },
 }
 
 -- Whole numbers within each box's range: the caps from 0, the thresholds from 1 (0 or empty becomes 1; the shares are
@@ -1227,11 +1230,11 @@ function FM.RealmLabel(key)
 end
 
 local REALM_TABLES = { "scans", "items", "names", "quality", "depth", "posts", "events", "invoices", "invSeen", "owned", "gold",
-    "chars", "farm", "worth", "bank", "mailbox", "bags", "charInfo", "sent", "watchlist", "batches", "expected" }
+    "chars", "farm", "worth", "bank", "mailbox", "bags", "charInfo", "sent", "watchlist", "batches", "expected", "gather" }
 
 -- What a stray bucket must not hold to be dropped: market data and logs that nothing else can bring back
 local STRAY_MARKET = { "items", "scans", "posts", "events", "invoices", "owned", "sent", "mailed", "crafts", "buys",
-    "deposits", "track", "depth", "mailSeen", "watchlist", "vendor" }
+    "deposits", "track", "depth", "mailSeen", "watchlist", "vendor", "gather" }
 
 local function HoldsMarketData(stray)
     for _, name in ipairs(STRAY_MARKET) do
@@ -1272,6 +1275,7 @@ local STRAY_LOGS = {
     buys = function(line) return tonumber(line:match("^(%d+),")) end,
     crafts = function(line) return tonumber(line:match("^(%d+),")) end,
     vendor = function(line) return tonumber(line:match("^(%d+),")) end, -- FRV-469 (scan/Vendor.lua)
+    gather = function(line) return tonumber(line:match("^(%d+),")) end, -- FRV-524 (scan/GatherLog.lua)
 }
 
 -- The logs of a stray bucket into the realm's, each line at its moment (a line the realm's log holds already is not
