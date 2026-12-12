@@ -909,13 +909,15 @@ end
 -- vendor[key], top[key] = highest AH price paid, crafted[key] = units of an intermediate the plan makes; for one it
 -- buys, why (buyWhy[key], the newest bought run, the dearest: both ladders only climb): { at = what crafting its
 -- units would have cost each, vs = what buying them cost each, secs = the seconds of crafting one unit it saves }
--- or { missing = the material that ran out for crafting them }; for one it crafts, craftWhy[key] of the newest
+-- or { missing = the material that ran out for crafting them } or { cooldown = why its recipe's cooldown gives no
+-- cast, FRV-520 }; for one it crafts, craftWhy[key] of the newest
 -- crafted run: { at, vs } (FRV-69, the line says how much dearer buying was). Trials chain to a parent.
 
 local function NewTrial(parent)
     -- short: the units of used that no listing at or under your max price holds now (FRV-381, Buy)
+    -- cd: the recipe cooldowns it casts (FRV-520, FM.PicksCooldownWhy)
     return { parent = parent, used = {}, stock = {}, made = {}, madeAt = {}, fromMade = {}, vendor = {}, top = {},
-        crafted = {}, buyWhy = {}, craftWhy = {}, short = {} }
+        crafted = {}, buyWhy = {}, craftWhy = {}, short = {}, cd = {} }
 end
 
 local function Sum(trial, field, key)
@@ -938,6 +940,59 @@ local function Merge(dst, src)
     for key, why in pairs(src.buyWhy) do dst.buyWhy[key] = why end
     for key, why in pairs(src.craftWhy) do dst.craftWhy[key] = why end
     for key, u in pairs(src.madeAt) do dst.madeAt[key] = u end
+    for owner, recipe in pairs(src.cd or EMPTY) do
+        if dst.cd and not dst.cd[owner] then dst.cd[owner] = recipe end
+    end
+end
+
+-- Recipe cooldowns in a plan (FRV-520, trade/Cooldowns.lua): a recipe with a cooldown is crafted once while it is
+-- ready, and one cast of a cooldown (a group's, shared by its recipes: the transmutes) serves one pick of the plan.
+-- trial.cd[owner] = the recipe a trial casts it for (owner: FM.CooldownOwner, the character and the cooldown);
+-- P.cooldownUsed[owner] = { key = the pick's item, recipe, set = your set or frozen pick's } once a pick has it
+
+-- Why a craft of a recipe gets no cast in this plan, nil when one is free (or the recipe has no cooldown). trial: the
+-- trial being planned (its chain counts), key: the pick's own item (its cast is no other pick's)
+function FM.PicksCooldownWhy(craft, trial, key)
+    if not FM.CraftCooldown then return nil end
+    local secs, _, left = FM.CraftCooldown(craft, P.now)
+    if not secs then return nil end
+    if left > 0 then return FM.CooldownReadyText(left) end
+    local owner = FM.CooldownOwner(craft)
+    local used = P.cooldownUsed and P.cooldownUsed[owner]
+    if used and used.key ~= key then
+        return string_format(used.set and "its cooldown is kept for your pick of %s (%s)"
+            or "its cooldown is used by the plan's pick of %s (%s)", Name(used.key), tostring(used.recipe))
+    end
+    while trial do
+        local by = trial.cd and trial.cd[owner]
+        if by then return string_format("its cooldown is used by %s in this pick", tostring(by)) end
+        trial = trial.parent
+    end
+    return nil
+end
+
+-- FRV-521: of the ready recipes of one cooldown group whose candidates gave a pick (a craft or wait of the plan's own,
+-- not your set pick), only the one with the most profit per hour of its effective cooldown stays (FM.CooldownChoice:
+-- profit = its Craft row's profit per craft); the others give none (picks[i] = nil) and reasons[i] names the winner.
+-- out[i]: a pick Crafting diversity keeps out (FRV-364), no pick of the plan: it takes no part, so it leaves the cooldown
+-- to the best of the others
+function FM.PicksCooldownChoice(candidates, picks, reasons, out)
+    if not FM.CooldownChoice then return end
+    local entries, index = {}, {}
+    for i, c in ipairs(candidates) do
+        local pick = picks[i]
+        if pick and not (out and out[i]) and c.kind == "craft" and not c.set and not c.stockOnly and (pick.kind == "craft" or pick.kind == "wait")
+            and type(c.row.profit) == "number" and FM.CooldownOwner(c.row.craft) then
+            entries[#entries + 1] = { craft = c.row.craft, profit = c.row.profit }
+            index[#entries] = i
+        end
+    end
+    if #entries < 2 then return end
+    for j, lost in pairs(FM.CooldownChoice(entries, P.now)) do
+        local i = index[j]
+        picks[i] = nil
+        reasons[i] = FM.CooldownLostText(entries[lost.by].craft, lost.rate, lost.best)
+    end
 end
 
 -- The unit cost of the plan's own spare units of a material: the newest run that made some
@@ -1035,6 +1090,9 @@ local function Take(key, n, part, trial, depth)
     if craft and craft.parts then
         -- the units a run makes for sure (FRV-477: a Cooking intermediate with Master Chef buys for its sure yield)
         local makes = craft.sure or craft.makes or 1
+        -- a recipe with a cooldown (FRV-520: a transmute's bar): one run while its cooldown is ready and no other pick
+        -- or run of this one casts it, the rest bought
+        local owner = FM.CooldownOwner and FM.CooldownOwner(craft)
         while n > 0 do
             local units = math_min(n, makes)
             -- one run crafted, against buying the units still needed, per unit: a run's spare units stay as made for
@@ -1042,7 +1100,9 @@ local function Take(key, n, part, trial, depth)
             local run = NewTrial(trial)
             local runValue, runCapital = 0, 0
             local missing
-            for _, sub in ipairs(craft.parts) do
+            local cooldown = owner and FM.PicksCooldownWhy(craft, trial)
+            if cooldown then runValue = nil end
+            for _, sub in ipairs(not cooldown and craft.parts or EMPTY) do
                 local v, c = Take(sub.key, sub.n, sub, run, depth + 1)
                 if not v then
                     runValue, missing = nil, sub.key
@@ -1059,6 +1119,7 @@ local function Take(key, n, part, trial, depth)
                 -- false: nothing left to buy them (no reason in the line, the older run's no longer holds)
                 trial.craftWhy[key] = cost and { at = runValue / makes, vs = cost / units } or false
                 trial.crafted[key] = (trial.crafted[key] or 0) + makes
+                if owner then trial.cd[owner] = craft.recipe or Name(key) end
                 if makes > units then
                     trial.made[key] = (trial.made[key] or 0) + makes - units
                     trial.madeAt[key] = runValue / makes
@@ -1069,7 +1130,9 @@ local function Take(key, n, part, trial, depth)
                 bought.parent = nil
                 Merge(trial, bought)
                 -- why the plan buys: what crafting these units would have cost against buying them, or what ran out
-                trial.buyWhy[key] = runValue and { at = runValue / makes, vs = cost / units, secs = secs } or { missing = missing }
+                -- (or its recipe's cooldown, FRV-520)
+                trial.buyWhy[key] = cooldown and { cooldown = cooldown }
+                    or runValue and { at = runValue / makes, vs = cost / units, secs = secs } or { missing = missing }
                 value, capital = value + cost, capital + cost
             else
                 return nil
@@ -1094,6 +1157,9 @@ local function PlanCraft(row, cap, unitsCap, sellAt, anyMargin)
     local sure = row.craft.makes or 1
     local sellNet = (sellAt or row.sell) * (1 - AH_CUT)
     local trial = NewTrial()
+    -- its recipe's cooldown (FRV-520): this pick casts it, no material run of it again
+    local owner = FM.CooldownOwner and FM.CooldownOwner(row.craft)
+    if owner then trial.cd[owner] = row.craft.recipe or Name(row.key) end
     local plan = { runs = 0, value = 0, capital = 0, profit = 0, trial = trial }
     local maxRuns = math_floor(unitsCap / sure + 1e-9)
     while plan.runs < maxRuns do
@@ -1318,9 +1384,9 @@ end
 -- plan that use your units (FRV-98), ah = units bought on the AH, top = the dearest AH price (your max price for a pick
 -- you added, FRV-381), short = the units of ah not on the AH at or under your max price now,
 -- vendor = units bought at a vendor, vendorUnit, barterPct = your Bartering's discount on it (FRV-477), craft = units
--- crafted, craftWhy = { at, vs } (FRV-69), and for a row material it buys: buyWhy = { at, vs, secs } or { missing = key },
--- noCraft (trade/Calc.lua, FRV-78) }. crafter: another character's recipe (FRV-12): its own units first, as its steps
--- take them, named from your side (FRV-354)
+-- crafted, craftWhy = { at, vs } (FRV-69), and for a row material it buys: buyWhy = { at, vs, secs }, { missing = key } or
+-- { cooldown = why } (FRV-520), noCraft (trade/Calc.lua, FRV-78) }. crafter: another character's recipe (FRV-12): its
+-- own units first, as its steps take them, named from your side (FRV-354)
 local function MaterialPlan(row, trial, crafter)
     local plan = {}
     local function describe(key)
@@ -1938,6 +2004,14 @@ local function EvaluateCraft(c)
     local runsMax = math_floor((batch - held) / makes)
     if carry then runsMax = math_ceil(math_max(0, carry.target - crafted) / makes) end
     if want then runsMax = math_ceil(want / makes) end
+    -- a recipe with a cooldown (FRV-520): one craft while it is ready (also of your amount and a carried pick's rest),
+    -- none while it runs or another pick of the plan has its cast (what you hold is still listed)
+    local cdCapped = false
+    if runsMax >= 1 and FM.CooldownOwner and FM.CooldownOwner(row.craft) then
+        local cdWhy = FM.PicksCooldownWhy(row.craft, nil, row.key)
+        if cdWhy then return OnlyHeld(cdWhy) end
+        cdCapped, runsMax = runsMax > 1, 1
+    end
     local unitsMax = runsMax * makes
     if runsMax < 1 then return OnlyHeld(BatchShort(b, room, makes)) end
     if cap <= 0 then return OnlyHeld(NoGold()) end
@@ -2184,10 +2258,16 @@ local function EvaluateCraft(c)
     end
     pick.toolCost = toolCost
     if c.kind ~= "level" then Track(pick, made) end
+    -- a carried pick's target its one craft (FRV-520): the next plan does not carry the casts its cooldown refused
+    if cdCapped and carry then pick.target = math_min(pick.target, crafted + made) end
     -- fewer than the amount you set: the steps line says what is short in a few words, the input's tooltip in full
     -- (FRV-154, FRV-187). Your minimum profit no longer cuts your number (FRV-188: its status icon warns instead), so
-    -- only the materials can
-    if want and made < want then
+    -- only the materials and its recipe's cooldown (FRV-520) can
+    if want and made < want and cdCapped then
+        pick.amountNote = "one craft per cooldown"
+        pick.amountWhy = string_format("Only %s can be made now: its recipe is crafted once per cooldown (%s)", Count(made),
+            (FM.CooldownLine(row.craft) or ""):lower())
+    elseif want and made < want then
         pick.amountNote = "no more materials on the AH at a usable price"
         pick.amountWhy = string_format("Only %s can be made now: the AH has no more materials at a usable price", Count(made))
     end
@@ -3601,6 +3681,10 @@ local function Commit(pick, rank)
     for _, name in ipairs(pick.stationsMade or EMPTY) do
         if P.stationBuyer[name] == nil then P.stationBuyer[name] = pick.key end
     end
+    -- the recipe cooldowns it casts (FRV-520): no later pick casts them
+    for owner, recipe in pairs(trial.cd or EMPTY) do
+        if not P.cooldownUsed[owner] then P.cooldownUsed[owner] = { key = pick.key, recipe = recipe } end
+    end
 end
 
 -- A pick as the table keeps it: the market numbers of the row it was made from (FRV-67: On AH with yours, C/8h, C/24h:
@@ -4775,6 +4859,7 @@ local function StartPass(ctx)
     P = { view = ctx.view, sources = ctx.sources, now = ctx.now, nowMinutes = ctx.nowMinutes, today = DayOf(ctx.now),
         demand = {}, owned = {}, stockLeft = {}, taken = {}, used = {}, toolsBought = {}, listings = listings,
         stationBuyer = {}, -- the item of the pick that buys each crafting station of the plan (FRV-407, Tools)
+        cooldownUsed = {}, -- the recipe cooldowns the plan's picks cast (FRV-520, FM.PicksCooldownWhy)
         listInfo = listInfo, yours = listed and type(listed.yours) == "table" and listed.yours or {},
         book = FM.ListingsRecord(ctx.nowMinutes), usual = {}, deposits = DepositShares(),
         filters = filters, noStock = filters.noStock and true or false, level = FM.PlayerLevel(), prof = FM.TableProf(s),
@@ -5031,7 +5116,8 @@ function FM.ComputePicks(out, ctx, done)
         for k, list in pairs(P.taken) do counts[k] = #list end
         local d = P.diversity
         return { used = Copy(P.used), stock = Copy(P.stockLeft), tools = Copy(P.toolsBought), buyer = Copy(P.stationBuyer),
-            counts = counts, budget = P.budgetLeft, gold = P.goldLeft, new = d and Copy(d.new), dused = d and d.used }
+            cd = Copy(P.cooldownUsed), counts = counts, budget = P.budgetLeft, gold = P.goldLeft, new = d and Copy(d.new),
+            dused = d and d.used }
     end
     local function Back(snap)
         local function Refill(t, from)
@@ -5042,6 +5128,7 @@ function FM.ComputePicks(out, ctx, done)
         Refill(P.stockLeft, snap.stock)
         Refill(P.toolsBought, snap.tools)
         Refill(P.stationBuyer, snap.buyer)
+        Refill(P.cooldownUsed, snap.cd)
         for k, list in pairs(P.taken) do
             local n = snap.counts[k]
             if n then
@@ -5228,6 +5315,19 @@ function FM.ComputePicks(out, ctx, done)
     for i, c in ipairs(candidates) do
         if setItem[c.row.key] or frozenItem[c.row.key] then taken[i] = true end
     end
+    -- recipe cooldowns (FRV-520): your set picks in the plan and your frozen picks keep the casts of theirs, no pick of
+    -- the plan's own casts them (two of yours in one cooldown: the first keeps it, the other's number ends)
+    for _, c in ipairs(setIn) do
+        local owner = (c.kind == "craft" or c.kind == "learn") and FM.CooldownOwner and FM.CooldownOwner(c.row.craft)
+        if owner and not P.cooldownUsed[owner] then
+            P.cooldownUsed[owner] = { key = c.row.key, recipe = c.row.craft.recipe, set = true }
+        end
+    end
+    for _, p in ipairs(frozenIn) do
+        local craft = (p.kind == "craft" or p.kind == "wait" or p.kind == "learn") and p.row and p.row.craft
+        local owner = craft and FM.CooldownOwner and FM.CooldownOwner(craft)
+        if owner and not P.cooldownUsed[owner] then P.cooldownUsed[owner] = { key = p.key, recipe = craft.recipe, set = true } end
+    end
     -- Crafting diversity (FRV-364): your set picks in the plan that craft an item new keep their places first (your
     -- edit wins: they stay also beyond the limit, and then no other new craft item gets in)
     if P.diversity then
@@ -5256,6 +5356,9 @@ function FM.ComputePicks(out, ctx, done)
         local reading = not judged
         if reading then P.readShare = P.perPick end -- the share the picks out of scope are judged with
         local best
+        -- every candidate judged first: of the recipes that share a cooldown only the best stays (FRV-521,
+        -- FM.PicksCooldownChoice); tried: what each one's materials would cost (P.tried, FRV-133)
+        local picks, reasons, tried, out = {}, {}, {}, {}
         for i, c in ipairs(candidates) do
             if not taken[i] then
                 local ok, pick, reason = pcall(Evaluate, c)
@@ -5265,12 +5368,21 @@ function FM.ComputePicks(out, ctx, done)
                 end
                 -- Crafting diversity (FRV-364): a new craft item with no place free is no pick of the plan; judged on its
                 -- own it is still good ("Also good, but out of scope", its note says why). FRV-453: one your materials
-                -- cover is a pick still, crafting what they cover
+                -- cover is a pick still, crafting what they cover. Judged before the cooldown choice: a pick it keeps
+                -- out leaves a shared cooldown to the others
                 c.keptOut = c.kind ~= "level" and DiversityOut(pick) or nil
                 if c.keptOut then
                     local held = HeldCraft(c, pick)
                     if held then pick, c.keptOut = held, nil end
                 end
+                picks[i], reasons[i], tried[i], out[i] = pick, reason, P.tried, c.keptOut and true or nil
+            end
+        end
+        FM.PicksCooldownChoice(candidates, picks, reasons, out)
+        for i, c in ipairs(candidates) do
+            if not taken[i] then
+                local pick, reason = picks[i], reasons[i]
+                P.tried = tried[i]
                 if c.keptOut then
                     if reading then
                         pick.rate = Rate(pick) -- the order of the picks out of scope
@@ -5325,6 +5437,10 @@ function FM.ComputePicks(out, ctx, done)
     local function SetFailed(c, reason)
         out.pickSetDropped[c.set.key] = reason or "it is no pick now"
         FreeSetPlace(c.set.key)
+        -- the recipe cooldown it kept (FRV-520) is the plan's again
+        for owner, used in pairs(P.cooldownUsed) do
+            if used.set and used.key == c.set.key then P.cooldownUsed[owner] = nil end
+        end
         P.want[c.set.key] = nil
         if c.set.from == "craft" or c.set.from == "learn" then P.carry[c.set.key] = c.carryWas end
         for i, d in ipairs(candidates) do
@@ -5398,19 +5514,31 @@ function FM.ComputePicks(out, ctx, done)
         local free = P.diversity and FreePlaces() or nil
         local limited = false
         local readings, byKey = {}, {}
+        -- judged first: of the recipes that share a cooldown only the best is a pick (FRV-521), of those the limit
+        -- leaves in
+        local picks, places, helds = {}, {}, {}
         for i, c in ipairs(candidates) do
             if not taken[i] and c.kind ~= "level" then
                 local ok, pick = pcall(Evaluate, c)
-                local place = ok and NewCraft(pick)
+                if not ok and geterrorhandler then geterrorhandler()(pick) end
+                pick = ok and pick or nil
+                local place = NewCraft(pick)
                 -- FRV-453: a craft of what you hold is no pick the limit keeps out (r.held: Simulate lets it take a place
                 -- past the free ones)
                 local held = place and pick.fromHeld
                 if place and free <= 0 and not held then
                     held = HeldCraft(c, pick)
                     pick = held
-                    if not held then ok, limited = true, true end
+                    if not held then limited = true end
                 end
-                if ok and pick then
+                picks[i], places[i], helds[i] = pick, place, held
+            end
+        end
+        FM.PicksCooldownChoice(candidates, picks, {})
+        for i, c in ipairs(candidates) do
+            if not taken[i] and c.kind ~= "level" then
+                local pick, place, held = picks[i], places[i], helds[i]
+                if pick then
                     local r = COUNT.Reading(c, pick)
                     r.place = place or nil
                     r.held = held and true or nil
@@ -5421,8 +5549,6 @@ function FM.ComputePicks(out, ctx, done)
                     elseif r.score > readings[at].score then
                         readings[at] = r
                     end
-                elseif not ok and geterrorhandler then
-                    geterrorhandler()(pick)
                 end
             end
         end
@@ -5550,17 +5676,28 @@ function FM.ComputePicks(out, ctx, done)
         end
         P.perPick = all
         local best
+        -- judged first: of the recipes that share a cooldown only the best stays (FRV-521)
+        local picks, oks, tried, out = {}, {}, {}, {}
         for _, i in ipairs(again) do
             local c = candidates[i]
             local ok, pick = pcall(Evaluate, c)
             if not ok and geterrorhandler then geterrorhandler()(pick) end
+            pick = ok and pick or nil
             -- with more gold it may craft an item new (FRV-364): no place free, it is no candidate here (FRV-453: unless
-            -- your materials cover it, crafting what they cover)
-            local kept = ok and pick and DiversityOut(pick)
+            -- your materials cover it, crafting what they cover); judged before the cooldown choice
+            local kept = pick and DiversityOut(pick)
             if kept then
                 local held = HeldCraft(c, pick)
                 if held then pick, kept = held, nil end
             end
+            oks[i], picks[i], tried[i], out[i] = ok, pick, P.tried, kept or nil
+        end
+        local lost = {}
+        FM.PicksCooldownChoice(candidates, picks, lost, out)
+        for _, i in ipairs(again) do
+            local c = candidates[i]
+            local ok, pick, kept = oks[i], picks[i], out[i]
+            P.tried = tried[i]
             if kept then
                 c.keptOut = kept
                 if c.valid then c.drop = { why = kept, after = 0, tried = P.tried, gold = false } end
@@ -5571,7 +5708,7 @@ function FM.ComputePicks(out, ctx, done)
                     cache[i] = pick
                     if not best or pick.rate > cache[best].rate then best = i end
                 end
-            elseif refused[i] and not wide.no[c.row.key] then
+            elseif refused[i] and not lost[i] and not wide.no[c.row.key] then
                 wide.no[c.row.key] = all
             end
         end
