@@ -265,6 +265,9 @@ local function DepthNote(p)
     end
 end
 
+-- A herb seed valued at its best use in a node row (FRV-528), after its name
+local SEED_USE = { plant = " (planted)", combine = " (combined)" }
+
 -- A herb node's row (FRV-525): how sure it is, one line per item with its units per node (a rare one at its rate over
 -- every zone), which add up to Per node, Bountiful Harvest's grey line; then per node x nodes per hour = gold per hour,
 -- the zone's pace, the value without the market's depth, and how many gathers since when
@@ -287,9 +290,10 @@ local function NodeTooltip(r)
         if i > 10 then
             rest, restN = rest + p.per, restN + 1
         else
-            -- a Scarce material (FRV-413) is marked after its name, a rare item's rate over every zone after its units
-            TT:AddLine(string_format("  %s%s%s%s|r  %s%s a node%s x |r%s%s = |r%s", IconText(p.key), WHITE, Name(p.key),
-                FM.IsScarce and FM.IsScarce(p.key) and " (Scarce)" or "", GREY, T.PerNode(p.rate),
+            -- a Scarce material (FRV-413) is marked after its name, a herb seed valued planted or combined (FRV-528)
+            -- too, a rare item's rate over every zone after its units
+            TT:AddLine(string_format("  %s%s%s%s%s|r  %s%s a node%s x |r%s%s = |r%s", IconText(p.key), WHITE, Name(p.key),
+                FM.IsScarce and FM.IsScarce(p.key) and " (Scarce)" or "", p.use and SEED_USE[p.use] or "", GREY, T.PerNode(p.rate),
                 p.pooled and " (all zones)" or "", Money(p.value), GREY, Money(p.per)), 1, 1, 1, true)
             DepthNote(p)
         end
@@ -312,7 +316,7 @@ local function NodeTooltip(r)
         end
     end
     TT:AddLine(" ")
-    Note(string_format("From %d of your gathers since %s, every character of this realm. An item fewer than 1 gather in %d gave counts at its rate over all your gathers of this node in every zone. Prices: the last deep scan; an AH good counts at its price for a quarter of its buyers a day, the rest of what 2 hours bring at the vendor's price.",
+    Note(string_format("From %d of your gathers since %s, every character of this realm. An item fewer than 1 gather in %d gave counts at its rate over all your gathers of this node in every zone; a herb seed at its best use, as its item tooltip shows it. Prices: the last deep scan; an AH good counts at its price for a quarter of its buyers a day, the rest of what 2 hours bring at the vendor's price.",
         r.kills or 0, r.first and date("%m/%d/%Y", r.first) or "?", math_floor(1 / (FM.FARM_NODE_RARE_SHARE or 0.1) + 0.5)))
 end
 

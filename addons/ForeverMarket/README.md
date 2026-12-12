@@ -109,6 +109,8 @@ Add an item by typing its name, by Shift+clicking it in your bags, a chat link o
 
 Every item that can go to the Auction House gets its price (Auctionator's own line when Auctionator is installed, else the same line from Forever Marketplace) and a cost section: how many you have (bags, bank and the Auction House) and what they cost you, the least to sell one for after the Auction House's cut, what crafting one costs today, and which of your other characters hold it. Hold Shift for the details.
 
+A herb seed's tooltip also says what the seed is worth: sold, planted in a Greenhouse (someone else's, or your own less what one costs) and combined two at a time in a Seed Hybridizer, and which of them is best. It starts from a guess and learns from your own plants and combines, which Forever Marketplace logs for you.
+
 ## Price watches
 
 Right-click a row > Watch item price..., or `/fm watch <item>`: get told when an item drops to a price, rises to one, changes by a percent, falls well under its usual price, is the cheapest of the last days, or is listed again. A met watch gives one chat line, a text on the screen and a sound (each can be switched off in Settings > Watchlist). The Items tab's Watchlist lists your watches.

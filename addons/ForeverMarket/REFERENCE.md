@@ -471,6 +471,29 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
     item only another character holds gets the row alone (a blank line before it). The market table's row tooltips
     have the same row under "You have" (not on Picks, whose steps name the characters). Off with "Count my other
     characters" (Settings > Marketplace > Characters)
+  * **What this seed is worth** (1.147, FRV-528, `FM.SeedLines` / `FM.SeedWorth` in trade/Seeds.lua; the rule's
+    insides were decided in FRV-517): on the four herb seeds (Commonplace, Uncommon, Unusual and Scarce Herb Seeds), a
+    section after a blank line at the end of the tooltip, each line "label: text" indented, a loss in red:
+    * **Sell**: what selling one brings, the higher of others' cheapest on the AH less 1c after the AH's 5% cut (the
+      same freshest ladder as the `Auction` line) and what a vendor pays
+    * **Plant**: what one plant gives, the herbs at their Sell: until you planted one, a guess, one herb of the
+      tier's band (the herbs the guides name for it: Commonplace Peacebloom, Silverleaf, Earthroot; Uncommon Mageroyal
+      to Kingsblood; Unusual Liferoot, Fadeleaf, Khadgar's Whisker, Wintersbite; Scarce Goldthorn to Icecap; each herb
+      counted equally, the ones without a price left out), "(a guess: no plant of yours yet)"; then your own plants of
+      the tier in the seed log (below) weigh in, the guess counting like 5 plants: (5 x guess + the value of your
+      plants' herbs) / (5 + your plants), "(your n plants, m gave nothing)", a plant that gave nothing counting as
+      nothing. That is in a Greenhouse someone placed; **With your own Greenhouse (price)** less a Greenhouse's
+      price on the AH, "gains" or "loses" (red), only while the AH has one
+    * **Combine 2** (not on Scarce seeds: the server bars them): one cast of a Seed Hybridizer on two seeds. From 10
+      logged casts of the tier the average value of what came out (each seed at its Sell, Ruined Herb Seeds at the
+      vendor's 1c) less two seeds' Sell, "your n casts: gains/loses x a cast", "(few results)" under 30 casts; with
+      fewer the break-even, which needs no odds: "pays when more than p% of casts give <next seed>" (2 x Sell / the
+      next tier's Sell), or "cannot pay at today's prices" when that is 100% or more
+    * **Best**: the highest of Sell, Plant in a placed Greenhouse and half of what a measured combine gives (a seed's
+      share of one cast), the first of a tie in that order: "sell it", "plant it in a Greenhouse someone placed" or
+      "combine two in a Seed Hybridizer", with ", else <the next best>" when the best is not selling. An unmeasured
+      combine is never Best. Your results count from the newest 200 of each kind and tier within 90 days. Cached per
+      seed for 10 seconds and read again when the data changes. Not yet verified in game
 * Auctionator's price database (`scan/Auctionator.lua`, setting "Feed Auctionator from Forever Marketplace", "Keep
   Auctionator's prices fed from our data" until 1.75):
   every refresh of our data writes the lowest unit price and the quantity per item ID into it the way
@@ -2902,7 +2925,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     ForeverArtisan's Herbalism data, `FM.GatherSkill`) is at least that skill; a character without Herbalism sees no
     node rows, and the mob rows are the same either way. Per kill is the value per node: each item's units per gather
     at what selling it brings, with the market's depth as the mob rows count it (a session's units = nodes per hour x
-    2 x the units per gather); an item that fewer than 1 in 10 of the node's gathers gave, over every zone together
+    2 x the units per gather); a herb seed at its Best (1.147, FRV-528: sold, planted in a Greenhouse someone placed or
+    combined, as its item tooltip says, In game; planted or combined it takes no depth cut and its tooltip line says
+    "(planted)" or "(combined)"); an item that fewer than 1 in 10 of the node's gathers gave, over every zone together
     (a seed, a Scarce material), counts at its rate over all gathers of that node in every zone, not at the zone's few
     (`FM.FarmNodeRates`). Kills/h is the nodes per hour from the gather log's own active time in that zone (every herb
     gathered there, the gaps of up to 5 minutes, `FM.FarmNodePace`), Gold/h = value per node x nodes per hour; a zone
@@ -2945,6 +2970,21 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     character's gathers of the skill line, to the map of the gather that closes the gap; a line without a GUID takes
     the object node whose lines most often had its main item). Which spell ID the live client reports and the loot
     sources of a node are not yet verified in game
+  * Seed log (1.147, FRV-526, scan/SeedLog.lua, `R.seeds` and `R.seedPlants`, format in Data format): what your own
+    herb seed plants and Seed Hybridizer combines gave, read by the seed's worth (In game, What this seed is worth) and
+    Farm's herb node rows. A **plant** is your cast of one of the four seeds' plant spells or their item use spells
+    (1282389, 1282398 Commonplace; 1282731, 1282736 Uncommon; 1282732, 1282737 Unusual; 1282734, 1282738 Scarce, from
+    the client's spell tables; a second within 2 seconds is the same plant), kept open with its map and place. Its
+    result is the first of these 7 to 16 minutes later on the same map within 30 yards (the map's size from
+    `C_Map.GetMapWorldSize`; without one 1% of the map): a Herbalism gather of yours (the gather log books it as ever
+    and marks its line `p`: no world node, so Farm's node rows skip it), or loot from one of the 27 herbs as a creature
+    (the grown herb's other form, once per corpse). Two open plants in reach: the nearest takes it, the newest of a
+    tie; a plant with no result after 16 minutes is booked as one that gave nothing (checked at login, entering the
+    world and every minute). A **combine** is your cast of "Hybridize Seeds" (1282617 Commonplace, 1282618 Uncommon,
+    1282619 Unusual): the counts of the four seeds and Ruined Herb Seeds in your bags when the cast starts against
+    the next bag update within 3 seconds that shows something came out: the change, plus the two seeds that went in.
+    A cast whose bags show no change is never booked, so one that gave back exactly its two seeds is missed. Which
+    spell IDs the live client reports, the grown herb's two forms and the 30 yards are not yet verified in game
 * Battle.net feed (scan/Feed.lua): `services/forever-market-feed` writes the load-on-demand AddOn
   `ForeverMarket_Feed` (`ForeverMarketFeedData`: per snapshot a string of `itemKey|deep record` lines, the newest
   fingerprints, since 1.55 (FRV-201) its gear variants `last.gear` in the format of a deep scan's, items seen with two
@@ -5138,7 +5178,17 @@ Picks skip).
   player's place on it in tenths of a percent (`C_Map.GetPlayerMapPosition`); map, x and y "" when unknown; char =
   the character's name; skill = its rank in the skill line then (0 unknown); items = `key:units` joined by `/`, by
   item ID; flag = "" or `p`, which the seed log (FRV-526) sets on a plant's result: no world node. Example
-  `1797000000,182,1618,ABCD01,1429,436,709,Name,40,2447:3/268415:1,`. A stray bucket's lines fold into the realm's
+  `1797000000,182,1618,ABCD01,1429,436,709,Name,40,2447:3/268415:1,`. A stray bucket's lines fold into the realm's,
+  each at its time
+* `seeds` `kind,t,tier,char,items` the seed log (1.147, FRV-526, a realm table): newest last, at most 1000 lines
+  (`FM.LIMITS.seedMax`). kind = `p` a plant, booked when it closes, or `c` a combine; t = `FM.Now()` of the plant or
+  the cast; tier = 1 Commonplace, 2 Uncommon, 3 Unusual, 4 Scarce; char = the character's name; items = `key:units`
+  joined by `/`, by item ID: a plant's herbs ("" for one that gave nothing), what a combine gave out (seeds and
+  Ruined Herb Seeds, 291874). Example `c,1797000000,1,Name,268416:1/291874:1`. A stray bucket's lines fold into the
+  realm's, each at its time
+* `seedPlants` `t,tier,map,x,y,char` (1.147, FRV-526, optional, made by the first plant): the open plants of the seed
+  log, map and place as the gather log saves them ("" when unknown); each leaves when its result comes or after 16
+  minutes as one that gave nothing
 * `hiddenPicks[key] = { t, top, levels }` (1.51, FRV-193, optional, made by the first Hide this pick): a Flip pick you
   hid, `t` when (epoch seconds), `top` its "up to" price and `levels` the prices it bought, cheapest first (copper);
   it counts for 24 hours, then it is dropped at load; a click on the Picks footer's "n hidden" drops them all, the

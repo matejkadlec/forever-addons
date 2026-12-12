@@ -26,7 +26,8 @@ local _, FM = ...
 --     are no world node), named by the item most of its gathers gave, for a character whose Herbalism reaches the
 --     lowest skill it was gathered at (FM.FarmNodeListed). Value per node: the units per gather of each item, with the
 --     market's depth as above; an item fewer than 1 in 10 of the node's gathers gave at its rate over every zone
---     (FM.FarmNodeRates). Nodes per hour: the zone's own active time in the log (FM.FarmNodePace); without one the row
+--     (FM.FarmNodeRates); a herb seed at its Best (FRV-528, trade/Seeds.lua: sold, planted or combined, no depth cut
+--     when planted or combined). Nodes per hour: the zone's own active time in the log (FM.FarmNodePace); without one the row
 --     has no rate, as a dungeon row. Nothing on a guess: no node without your own gathers (FRV-301)
 -- Computed when the Farm tab opens after a new scan or a new gather, and again when its filters change. Everything reads other AddOns
 -- through pcall. Without Questie no mob is listed: the farm log learns a mob's level only from Questie
@@ -485,9 +486,9 @@ function FM.ComputeFarm(onDone)
     local faction = UnitFactionGroup and UnitFactionGroup("player")
     if FM.IsSecret(faction) then faction = nil end
 
-    -- what one unit of an item is worth to you: the value, where it sells ("AH" or "vendor") and the vendor's price
+    -- what selling one unit of an item brings: the value, where it sells ("AH" or "vendor") and the vendor's price
     local values = {}
-    local function Value(key)
+    local function SellValue(key)
         local v = values[key]
         if v then return v[1], v[2], v[3] end
         local value, src = 0, nil
@@ -508,6 +509,25 @@ function FM.ComputeFarm(onDone)
         return value, src, vendor
     end
 
+    -- what one unit of an item is worth to you: its SellValue; a herb seed its Best (FRV-528, trade/Seeds.lua: sold,
+    -- planted in a Greenhouse someone placed or combined, from the seed log's results), where planting or combining
+    -- names its use ("plant", "combine") in place of where it sells, so the market's depth does not cut it
+    local seedValues = {}
+    local function Value(key)
+        local tier = FM.SeedTier and FM.SeedTier(key)
+        if not (tier and FM.SeedWorth and FM.SeedLogResults) then return SellValue(key) end
+        local v = seedValues[key]
+        if v == nil then
+            local plants, combines = FM.SeedLogResults(tier, now)
+            local w = FM.SeedWorth(tier, function(k) return (SellValue(k)) end, plants, combines, nil)
+            local _, _, vendor = SellValue(key)
+            v = (w.best and w.best ~= "sell") and { w.bestValue, w.best, vendor } or false
+            seedValues[key] = v
+        end
+        if not v then return SellValue(key) end
+        return v[1], v[2], v[3]
+    end
+
     -- buyers of an item per day (FM.Buyers in trade/Calc.lua, as Picks and the flip rule read them), false without a
     -- figure
     local buyers = {}
@@ -526,10 +546,12 @@ function FM.ComputeFarm(onDone)
 
     -- one item of a row (FRV-297): rate = units per kill at kph kills per hour. { key, rate, value (one unit), per (a
     -- kill's worth with the market's depth), paper (without it), noBuyers (an AH good without a buyers figure), cut
-    -- (the depth cut it: perDay, units of a session, sellable = the units sold at the AH price) }
+    -- (the depth cut it: perDay, units of a session, sellable = the units sold at the AH price), use (a herb seed
+    -- valued planted or combined, FRV-528: "plant" or "combine") }
     local function Part(key, rate, kph)
         local value, src, vendor = Value(key)
         local part = { key = key, rate = rate, value = value, per = rate * value, paper = rate * value }
+        if src == "plant" or src == "combine" then part.use = src end
         if src == "AH" and rate > 0 and value > 0 then
             local perDay = Buyers(key)
             if perDay == nil then
