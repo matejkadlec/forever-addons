@@ -10,7 +10,7 @@ The game gives AddOns no list of the objects around you, so the AddOn learns abo
 
 | Way | Range | What it needs | Limits |
 | --- | --- | --- | --- |
-| **In range** | Where you stand | A recipe you know that needs the object nearby ("Requires: Iron Oven") | Only objects a recipe of yours needs; open each profession window once so the AddOn learns your recipes. Anvils are skipped: a city anvil answers the same |
+| **In range** | Where you stand | A recipe you know that needs the object nearby ("Requires: Iron Oven"; a flask's "Requires: Alchemy Lab" counts as the Alchemy Laboratory) | Only objects a recipe of yours needs; open each profession window once so the AddOn learns your recipes (the Iron Oven, the forges, the Alchemy Laboratory and the Molten Foundry are asked by their recipes before that). Anvils are skipped: a city anvil answers the same |
 | **Soft target** | The game's interact range | The game's interact key switched on (in its Controls options), or a gamepad | Only camp features you can interact with, and only the one the game offers you; nothing to point at. The AddOn changes no game setting. Counts as in range |
 | **Hover** | As far as you can see | Point your cursor at the object | The game tells the AddOn the object's name, not where it is, so the place shown, and the TomTom waypoint ("Tanning Rack (seen from here)"), is where you stood; finding the object in range later moves the waypoint to the exact place. A name the game is still loading is read the moment it arrives, and an object that comes under a cursor you do not move (you walk or turn the camera) is found too. Anvils are skipped here too |
 | **Nameplates** | As far as nameplates show | A camp feature that is a unit (the Engineering bots may be), with its kind of nameplates shown | Counts as in sight, like a hover |
@@ -89,7 +89,7 @@ The channel is a temporary one: the game leaves it when you log out, so disablin
 ## Good to know
 
 - Only English texts so far; every text is in `Locale.lua`, ready for translations
-- Object names are read from your game client for every object whose recipe or item the AddOn knows, so hover and in range work in any client language; the Fishing, Herbalism, Mining and Skinning objects are matched by their English names for now
+- Object names are read from your game client from each object's recipe and item, so hover and in range work in any client language
 - The in-range check pauses in combat; whatever the game hides from AddOns (secret values) is skipped, never read
 - The AddOn never changes a game setting: the soft target works only when you switched the interact key on yourself (or play with a gamepad), and the nameplates only for the nameplates you show
 - TomTom is optional

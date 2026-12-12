@@ -92,9 +92,20 @@ local function ReadRequirements(recipeID)
     return list
 end
 
--- The object a requirement can find: tracked, switched on, and not also a permanent world object
-local function RangeObject(name)
+-- The object a recipe's spell focus names: the tracked object of that name; else, for a probe that needs this one
+-- spell focus only, the object the probe belongs to (the flasks' "Alchemy Lab" is the Alchemy Laboratory, FRV-527).
+-- A name the client hides, or gives in another language, so still finds a probe's object
+local function FocusObject(name, recipeID, focusCount)
     local object = ns.MatchName(name)
+    if object == nil and focusCount == 1 then
+        object = ns.PROBE_OBJECT[recipeID]
+    end
+    return object
+end
+
+-- The object a requirement can find: tracked, switched on, and not also a permanent world object
+local function RangeObject(name, recipeID, focusCount)
+    local object = FocusObject(name, recipeID, focusCount)
     if object and not object.worldTwin and ns.IsObjectEnabled(object.key) then
         return object
     end
@@ -178,7 +189,7 @@ function ns.PollRange()
         local requirements = ReadRequirements(recipeID)
         probeState[recipeID] = { at = GetTime(), window = window, requirements = requirements or {}, failed = requirements == nil }
         for _, requirement in ipairs(requirements or {}) do
-            local object = requirement.met == true and RangeObject(requirement.name)
+            local object = requirement.met == true and RangeObject(requirement.name, recipeID, #requirements)
             if object then
                 found[object.key] = true
             end
@@ -239,7 +250,9 @@ function ns.DebugRangeLines()
     -- what your recipes need, tracked or not
     local foci = {}
     for name, recipeID in pairs(ns.CharData().foci) do
-        local object = ns.MatchName(name)
+        -- the count the in-range check saw last (a recipe that is no probe has none)
+        local state = probeState[recipeID]
+        local object = FocusObject(name, recipeID, state and #state.requirements)
         local note = (not object and L.DEBUG_FOCUS_UNTRACKED) or (object.worldTwin and L.DEBUG_FOCUS_WORLD) or ""
         foci[#foci + 1] = string_format("%s (%s)%s", name, RecipeName(recipeID), note)
     end
