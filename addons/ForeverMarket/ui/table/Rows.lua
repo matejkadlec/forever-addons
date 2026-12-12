@@ -250,6 +250,10 @@ local function BuildRows(tab, lookup)
         return FM.DatabaseTabRows(typed ~= "" and string_lower(typed) or nil, SortState(tab).list, tab.columns, lookup,
             not lookup and view.found or nil)
     end
+    -- Buy (FRV-97, ui/Buy.lua): its list's groups, each sorted on its own under its heading; its own search
+    if tab.buy then
+        return FM.BuyTabRows and FM.BuyTabRows(SortState(tab).list, tab.columns, lookup) or {}
+    end
     -- Picks with every kind of pick excluded in its filters (FRV-209): no rows and no sections (also not the plan shown
     -- while the new one is made), Render says why
     if tab.picks and FM.PicksAllExcluded() then return {} end

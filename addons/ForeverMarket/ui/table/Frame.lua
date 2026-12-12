@@ -518,6 +518,11 @@ local function CreateTable()
     if FM.TableViewCreate then FM.TableViewCreate(f) end
     -- Sell: the post bar in the last two rows of the list (FRV-50, ui/Sell.lua)
     if FM.SellCreateBar then FM.SellCreateBar(f, { x = 14, y = TOP - (ROWS - 2) * ROW_H - 2, w = W - 28 }) end
+    -- Buy: Recent, List and Only what is left to buy in the filter row, the listings panel right of the list from the
+    -- header row down, the bar in the last two rows (FRV-97, ui/Buy.lua)
+    if FM.BuyCreate then
+        FM.BuyCreate(f, { listW = FM.BUY_LIST_W, top = TOP + 24, barY = TOP - (ROWS - 2) * ROW_H - 2, w = W - 28 })
+    end
     -- Auctions: Undercut scan and Cancel undercut in the line above its header (FRV-51, ui/AuctionsCancel.lua)
     if FM.AuctionsCreateBar then FM.AuctionsCreateBar(f, { x = 14, y = LINE_Y, w = W - 28 }) end
     FM.TableTipHook(refresh, function(self)

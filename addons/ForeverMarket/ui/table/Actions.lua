@@ -112,7 +112,8 @@ end
 
 -- Right-click menu of a row (FRV-383), in groups with a divider between them (a group without an entry leaves none):
 --   * at the top the entries of the row's context: Buy this listing (an Upgrades row at the AH, FRV-204), Show this pick
---     again (the Ignored list's flip pick you hid, FRV-218)
+--     again (the Ignored list's flip pick you hid, FRV-218), Show on Buy tab (every tab but Buy: the row's shopping
+--     list as the Buy tab's Selection, FRV-97; greyed with why away from the AH or with the Buy tab hidden)
 --   * outside Picks: "Add item to Picks..." in green (Craft, Learn, Flip, an Items row with a craft or flip use; greyed
 --     for an item you ignore, FRV-381) and "Snipe materials..." ("Snipe this item..." on a Flip row, FRV-382): their
 --     dialogs (ui/AddPick.lua); on Picks first "Freeze plan" or, on a frozen pick, "Unfreeze plan" (FRV-404; greyed
@@ -151,6 +152,26 @@ local function ShowRowMenu(button, row)
         -- at the AH: the buy window looks the listing up and buys it on your click (FRV-204); gear you own has none
         if gear and not row.owned and not row.notListed and FM.ahOpen and FM.UpgradeBuyOpen then
             Add("Buy this listing", function() FM.UpgradeBuyOpen(row) end)
+        end
+        -- the row's shopping list on the Buy tab (FRV-97, ui/Buy.lua): what a click searches at the AH, as its Selection
+        -- list; a pick's with what is still to buy and its max prices
+        if not tab.buy and FM.BuyShowSelection then
+            local keys = ShoppingList(row)
+            local srcTab, src = RowSource(row.stepsOf or row)
+            local title = gear and (row.name or Name(key)) or Name(key)
+            local show = Add("Show on Buy tab", function()
+                local ok, why = FM.BuyShowSelection(title, keys, (srcTab and srcTab.picks) and src or nil)
+                if not ok and why == "hidden" then FM.TableHiddenLine("buy") end
+            end)
+            if not keys[1] then
+                Disable(show, "Nothing to buy on the AH", "What it needs comes from a vendor or your bags.")
+            elseif FM.TableTabChecked and not FM.TableTabChecked("buy") then
+                Disable(show, "The Buy tab is hidden", "Settings > Tabs shows it again.")
+            elseif not FM.ahOpen then
+                Disable(show, "Open the Auction House", "The Buy tab shows only while the Auction House is open.")
+            else
+                Tip(show, "Show on Buy tab", "Lists what this row buys at the AH on the Buy tab, with live prices.")
+            end
         end
         -- the Ignored list's row of a flip pick you hid (FRV-218): its hidden entry goes and Picks plans again
         if row.hiddenFlip and FM.UnhideFlipPick then
@@ -356,8 +377,9 @@ local function OnRowClick(button, mouseButton)
         return
     end
     -- Sell (FRV-50): a click selects the row for the post bar (at the AH its price is checked), Shift+click links it,
-    -- right-click the menu; no search, no snipe, no recipe. Auctions (FRV-136): the same, a click searches the item
-    if CurrentTab().sell or CurrentTab().auctions then
+    -- right-click the menu; no search, no snipe, no recipe. Auctions (FRV-136): the same, a click searches the item.
+    -- Buy (FRV-97): the same, a click selects the row for the bar and the listings panel (at the AH it is checked first)
+    if CurrentTab().sell or CurrentTab().auctions or CurrentTab().buy then
         if mouseButton == "RightButton" then -- guide: row.menu
             GameTooltip:Hide()
             ShowRowMenu(button, row)
@@ -366,6 +388,8 @@ local function OnRowClick(button, mouseButton)
             if link and ChatEdit_InsertLink then ChatEdit_InsertLink(link) end
         elseif CurrentTab().auctions then
             SearchAtAH(row)
+        elseif CurrentTab().buy then
+            if FM.BuySelect then FM.BuySelect(row) end -- guide: buy.select
         elseif FM.SellSelect then
             FM.SellSelect(row.key)
         end

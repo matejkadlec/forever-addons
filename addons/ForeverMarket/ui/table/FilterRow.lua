@@ -117,6 +117,8 @@ local function LayoutFilters(f, tab)
     if FM.UpgradesLayoutFilters then FM.UpgradesLayoutFilters(f) end
     -- Database: Level right of Rarities (FRV-77, ui/Database.lua)
     if FM.DatabaseLayoutFilters then FM.DatabaseLayoutFilters(f) end
+    -- Buy: Recent, List and Only what is left to buy right of the search box (FRV-97, ui/Buy.lua)
+    if FM.BuyLayoutFilters then FM.BuyLayoutFilters(f) end
 end
 
 -- The place filter of Vendor and Picks (FRV-99): two of Blizzard's dropdowns, Continent and Zone, on the tab shown.

@@ -42,7 +42,7 @@ local function Elements(rows)
         local row = rows[i]
         local e
         if row.section then
-            e = { section = row.section, h = ROW_H }
+            e = { section = row.section, text = row.sectionText, h = ROW_H } -- Buy's groups name their own (FRV-97)
         elseif row.stepsOf then
             e = { row = row.stepsOf, steps = true, h = 2 * ROW_H } -- a steps line without its pick before it: the pick
         elseif rows[i + 1] and rows[i + 1].stepsOf == row then
@@ -247,7 +247,9 @@ local function FillRow(button, e)
     -- the Sell tab's selected row stays lit (FRV-50: the post bar's row), so does the Items row of the item a
     -- Ctrl+Alt+click found (FRV-77), whose numbers are worked out now when they are older than the data
     if tab.database and row and FM.DatabaseFresh then FM.DatabaseFresh(row) end
-    if (tab.sell and row and FM.SellIsSelected and FM.SellIsSelected(row)) or (tab.database and row and view.found == row.key) then
+    -- the Buy tab's selected row too (FRV-97: the bar's and the listings panel's row)
+    if (tab.sell and row and FM.SellIsSelected and FM.SellIsSelected(row)) or (tab.database and row and view.found == row.key)
+        or (tab.buy and row and FM.BuyIsSelected and FM.BuyIsSelected(row)) then
         button:LockHighlight()
     else
         button:UnlockHighlight()
@@ -264,7 +266,7 @@ local function FillRow(button, e)
         button.wide:ClearAllPoints()
         button.wide:SetPoint("LEFT", button, "TOPLEFT", 4, -ROW_H / 2)
         button.wide:SetPoint("RIGHT", button, "TOPRIGHT", -4, -ROW_H / 2)
-        button.wide:SetText(HEAD .. (SECTION_TEXT[e and e.section] or "") .. "|r")
+        button.wide:SetText(HEAD .. ((e and e.text) or SECTION_TEXT[e and e.section] or "") .. "|r")
         button.wide:Show()
     else
         local shown = ShownCount(tab)
@@ -398,21 +400,22 @@ end
 
 -- From Render: the list where the tab's rows go, its rows (new ones at the tab's place), the frames in view filled
 -- again. The rows run from under the header (Picks: under its budget row and summary; Flip and Upgrades with their age
--- line, Auctions with its bar) to the window's last row line (Sell: above its post bar); the bar right of them, inside
--- the window's inset
+-- line, Auctions with its bar) to the window's last row line (Sell and Buy: above their bar); the bar right of them,
+-- inside the window's inset (Buy: left of its listings panel, FRV-97)
 local function ListUpdate(tab)
     local box = list.box
     if not box then return end
     local top = TOP - ListShift(tab)
-    local bottom = TOP - ROWS * ROW_H + (tab.sell and 2 * ROW_H or 0)
-    if list.top ~= top or list.bottom ~= bottom then
-        list.top, list.bottom = top, bottom
+    local bottom = TOP - ROWS * ROW_H + ((tab.sell or tab.buy) and 2 * ROW_H or 0)
+    local right = (tab.buy and FM.BUY_LIST_W) and (14 + FM.BUY_LIST_W) or (W - 14)
+    if list.top ~= top or list.bottom ~= bottom or list.right ~= right then
+        list.top, list.bottom, list.right = top, bottom, right
         box:ClearAllPoints()
         box:SetPoint("TOPLEFT", T.frame, "TOPLEFT", 14, top)
-        box:SetPoint("BOTTOMRIGHT", T.frame, "TOPLEFT", W - 14, bottom)
+        box:SetPoint("BOTTOMRIGHT", T.frame, "TOPLEFT", right, bottom)
         list.bar:ClearAllPoints()
-        list.bar:SetPoint("TOPLEFT", T.frame, "TOPLEFT", W - 13, top)
-        list.bar:SetPoint("BOTTOMLEFT", T.frame, "TOPLEFT", W - 13, bottom)
+        list.bar:SetPoint("TOPLEFT", T.frame, "TOPLEFT", right + 1, top)
+        list.bar:SetPoint("BOTTOMLEFT", T.frame, "TOPLEFT", right + 1, bottom)
     end
     local rows = T.rowsCache or {}
     if rows == list.rows and list.tab and tab.id == list.tab.id then
@@ -455,12 +458,13 @@ local function ListShow(on)
     if list.holder then list.holder:SetShown(on and true or false) end
 end
 
--- The footer's range of the tab shown: the first, the last and how many (Picks: its picks by their place, listPos);
+-- The footer's range of the tab shown: the first, the last and how many (Picks: its picks by their place, listPos; Buy:
+-- its items, FRV-97);
 -- nil when the list does not hold this tab's rows (Layout.lua counts from the top then)
 local function ListRange(tab)
     if not (list.box and list.tab and list.tab.id == tab.id and list.rows == T.rowsCache) then return nil end
     local first, last = list.first, list.last
-    if tab.picks then
+    if tab.picks or tab.buy then
         local count, a, b = 0, nil, nil
         for i, e in ipairs(list.elements) do
             if e.row and e.row.listPos then

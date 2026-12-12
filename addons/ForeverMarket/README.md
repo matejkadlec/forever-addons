@@ -51,6 +51,7 @@ Only prices of your own realm and faction are used, and only what the AddOn saw 
 | Market | **Picks** | The plan: what to craft, flip, buy from vendors or list from your bags with your budget, step by step | After about two hours of scans, with your recipes read |
 | Market | **Craft** | Every recipe you know (and, if you like, those still to learn) with what a craft earns per hour and per gold | After the first scan, with your recipes read |
 | Market | **Flip** | Items to buy and list again: cheap listings, markets under their usual price, and items vendors sell for less than the Auction House pays | After about a day of prices; vendor flips from the fourth day, from vendors you opened |
+| Auction House | **Buy** | What to buy (the plan's purchases, flips, your Favorites and Watchlist, a search) with live prices that stay while you buy | Only while the Auction House is open |
 | Auction House | **Sell** | What you hold with a price to list at, posted from the table | Only while the Auction House is open |
 | Auction House | **Auctions** | Your auctions: running, sold and expired, which are undercut and by how much; cancel them from here | Only while the Auction House is open; sold and expired ones stay until you open your mailbox |
 | Character | **Learn** | Every recipe still to learn, what it costs, after how many crafts (and days) it pays back and where to get it; a recipe behind a reputation with the AH turn-ins that buy the standing | With your recipes read and the trainers and vendors you opened once |
@@ -65,7 +66,7 @@ A row is a button. Its tooltip explains every number; at the bottom it lists wha
 - **Shift+click:** at the Auction House, snipe it (see The sniper); elsewhere, link the item in the chat
 - **Ctrl+click:** open the profession window on its recipe
 - **Alt+click:** keep the tooltip open as a window of its own
-- **Right-click:** watch its price, add it to Favorites or ignore it, snipe its materials, add it to Picks, track its vendor, its price history and more
+- **Right-click:** watch its price, add it to Favorites or ignore it, snipe its materials, add it to Picks, show what it buys on the Buy tab, track its vendor, its price history and more
 - **Ctrl+Alt+click** any item in the game (bags, bank, a chat link, the Auction House): the Items tab with that item found
 
 The boxes, dropdowns and checkboxes of the window show their tooltips while you hold Shift over them.
@@ -89,6 +90,18 @@ Three strategies, each held up by a backtest on days of saved market data:
 Next to them, **Vendor flips**: items a vendor sells for less than the Auction House pays; the row's tooltip names the vendor and where it is.
 
 The numbers in a Flip row's Backtest section, and the chances that a Dip's or a Craft and wait pick's price comes back, were measured on the author's realm, from November to December 2026. On your realm, with its own players and prices, they are an estimate, not a measurement of your market. Which rows are flips and which picks wait is decided on your own data.
+
+### Buy
+
+At the Auction House, the Buy tab lists what to buy with prices that are checked live while you shop. Its List dropdown picks the list:
+
+- **Plan:** what the plan's picks buy at the Auction House, one group per pick, with what is still to buy and the plan's max price
+- **Flips:** the Flip tab's Auction House flips
+- **Favorites** and **Watchlist:** your lists; a watch's "Drops to" price is the most to pay
+- **Selection:** what you sent from any tab with a row's right-click > Show on Buy tab
+- **Search:** type a name into the search box; Enter also asks the Auction House, and Recent keeps your last 30 searches
+
+Cheapest is green at or under the most to pay, orange above it, and has a grey "~" until it was checked live. Click a row: its listings show on the right, cheapest first, and the bar under them adds up what your units cost. "Open in the AH" searches the item where you buy it (Auctionator's Shopping tab when it is loaded, else Blizzard's Buy list).
 
 ## The sniper
 

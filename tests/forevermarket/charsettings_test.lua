@@ -411,7 +411,9 @@ H.test("scope: every key of FM.CHAR_SETTINGS and of FM.DEFAULTS is one or the ot
         watchLiveCheck = true,
         -- the sniper's max units (FRV-506): its list is the realm's, as its other settings are the account's
         snipeRequireUnits = true, snipeNoPlan = true,
-        tableItemsList = true } -- the list Items shows (FRV-328), like the tab shown (tableTab): the window's state
+        tableItemsList = true, -- the list Items shows (FRV-328), like the tab shown (tableTab): the window's state
+        -- the Buy tab's list, its "Only what is left to buy" and its Recent searches (FRV-97): the window's state too
+        buyList = true, buyLeftOnly = true, buyHistory = true }
     local unsorted = {}
     for key in pairs(FM.DEFAULTS) do
         if not FM.CHAR_SETTINGS[key] and not ACCOUNT[key] then unsorted[#unsorted + 1] = key end

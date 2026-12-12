@@ -1,8 +1,10 @@
--- ForeverMarket scan/SearchQueue.lua: the one search queue of the sniper and the Sell tab (FRV-50).
+-- ForeverMarket scan/SearchQueue.lua: the one search queue of the sniper, the Sell tab and the Buy tab (FRV-50, FRV-97).
 -- Rules:
 --   * one search at a time: the next waits for the answer (its result event), at most 3 seconds, and goes at least
 --     0.65 seconds after the last one of anyone
---   * a Sell tab request goes out at once while the sniper does not snipe; the newest request replaces an older one
+--   * a request goes out at once while the sniper does not snipe; requests wait in a short first-in first-out list,
+--     never an item twice; a lead request (the Sell tab's row, the Buy tab's selected row) goes first and replaces its
+--     asker's older lead request (FRV-97; until 1.147 the newest request replaced any older one)
 --   * while the sniper snipes its searches come first: the request goes in the sniper's slot once the sniper has
 --     nothing to search, or after waiting 2 seconds; the sniper's own tick holds back while the request's search is on
 --     its way or went out less than 0.65 seconds ago
@@ -69,16 +71,44 @@ H.test("search queue: a Sell request goes at once, one search at a time, 0.65 s 
     H.eq(#env.sent, 4, "0.65 s later it goes")
 end)
 
-H.test("search queue: the newest request replaces an older one; an item uses SendSellSearchQuery", function()
+H.test("search queue: requests go first in, first out, never an item twice; an item uses SendSellSearchQuery", function()
     local FM, env = Load()
     env.throttle = false
     FM.SearchRequest("2318", "c")
-    FM.SearchRequest("2488", "i")
+    FM.SearchRequest("2488", "i", "buy")
+    FM.SearchRequest("2318", "c")
     H.eq(#env.sent, 0, "the throttle is not ready")
+    H.same({ FM.SearchRequestCount("sell"), FM.SearchRequestCount("buy") }, { 1, 1 }, "the same item asked twice waits once")
     env.throttle = true
     Tick(env, 0.2)
-    H.same(env.sent, { { "sell", 2488, true } }, "only the newest, as a sell search with your auctions apart")
-    H.eq(FM.SearchRequestState("2318"), nil, "the older one is gone")
+    H.same(env.sent, { { "search", 2318, false } }, "the first asked goes first")
+    H.same({ FM.SearchRequestState("2318"), FM.SearchRequestState("2488") }, { "sent", "queued" }, "the second waits its turn")
+    env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", 2318)
+    Tick(env, 0.7)
+    H.same(env.sent[2], { "sell", 2488, true }, "then the item, as a sell search with your auctions apart")
+    H.eq(FM.SearchRequestWaiting(), false, "the list is empty")
+end)
+
+H.test("search queue: a lead request goes first and replaces its asker's older lead; a full list refuses more", function()
+    local FM, env = Load()
+    env.throttle = false
+    for _, key in ipairs({ "1", "2", "3" }) do FM.SearchRequest(key, "c", "buy") end
+    FM.SearchRequest("10", "c", "sell", true)
+    FM.SearchRequest("20", "c", "buy", true)
+    FM.SearchRequest("21", "c", "buy", true)
+    FM.SearchRequest("2", "c", "buy", true)
+    local keys = {}
+    for i, r in ipairs(FM.searchQueue.requests) do keys[i] = r.key end
+    H.eq(table.concat(keys, " "), "2 10 1 3", "the newest lead first, the older leads of buy gone, the Sell row's kept")
+    FM.SearchRequestDrop("buy")
+    keys = {}
+    for i, r in ipairs(FM.searchQueue.requests) do keys[i] = r.key end
+    H.eq(table.concat(keys, " "), "10", "Drop takes only that asker's requests")
+    for i = 1, 7 do H.eq(FM.SearchRequest(tostring(100 + i), "c", "buy"), true, "room for " .. i) end
+    H.eq(FM.SearchRequest("200", "c", "buy"), false, "eight wait: a plain request is refused")
+    H.eq(FM.SearchRequest("300", "c", "sell", true), true, "a lead request still goes in")
+    H.eq(#FM.searchQueue.requests, 8, "the last one dropped for it")
+    H.eq(FM.searchQueue.requests[1].key, "300", "first")
 end)
 
 H.test("search queue: while the sniper snipes, the request waits for its turn in the sniper's slot", function()
@@ -101,6 +131,21 @@ H.test("search queue: while the sniper snipes, the request waits for its turn in
     FM.SearchRequest("4234", "c")
     H.eq(FM.SearchRequestTurn(true), true, "an idle sniper gives its slot at once")
     H.eq(#env.sent, 2, "sent")
+end)
+
+H.test("search queue: while the sniper snipes, the list and the sniper take turns (FRV-97)", function()
+    local FM, env = Load()
+    env.sniping = true
+    FM.SearchRequest("1", "c", "buy")
+    FM.SearchRequest("2", "c", "buy")
+    env.clock = env.clock + 2.1
+    H.eq(FM.SearchRequestTurn(false), true, "the first waited 2 s: it takes the sniper's slot")
+    env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", 1)
+    env.clock = env.clock + 0.7
+    H.eq(FM.SearchRequestTurn(false), false, "the second waited as long, but the last request just went: the sniper's turn")
+    env.clock = env.clock + 1.4
+    H.eq(FM.SearchRequestTurn(false), true, "2 s after the last request: the list's turn again")
+    H.same(env.sent, { { "search", 1, false }, { "search", 2, false } }, "in their order")
 end)
 
 H.test("search queue: never with the AH closed, in combat, for a deep scan or over Blizzard's pages", function()

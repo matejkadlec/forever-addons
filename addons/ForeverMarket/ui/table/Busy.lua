@@ -69,7 +69,7 @@ end
 -- function giving how far it is (0 to 1, nil: it cannot tell) and the line above the bar }. Progress is read only while
 -- the overlay shows (Pawn's counts every row)
 local function Busy(tab)
-    if type(tab) ~= "table" or tab.graph or tab.sell or tab.auctions or tab.database then return nil end
+    if type(tab) ~= "table" or tab.graph or tab.sell or tab.buy or tab.auctions or tab.database then return nil end
     if tab.upgrades or tab.gearView then
         if not (FM.UpgradesBusy and FM.UpgradesBusy()) then return nil end
         return { since = FM.UpgradesBusySince and FM.UpgradesBusySince() or Now(), Progress = function()
