@@ -2845,8 +2845,10 @@ local function EvaluateFlip(c)
     -- own judgement (FM.FlipLadder, trade/Calc.lua, FRV-390)
     local ladder, live = FM.FlipLadder(row.key, P.view.t, Ladder(row.key))
     -- as of the plan's moment, as your stock is (OwnedOf): what you bought since is back in it and comes off the pick's
-    -- purchase instead (buysAt, FM.PickBuysLeft, FRV-608)
-    ladder = FM.LadderAsOf(ladder, row.key, P.asOf or P.now, live and live.t or P.view.t)
+    -- purchase instead (buysAt, FM.PickBuysLeft, FRV-608). Your number counts from when you set it (ShowSet): what you
+    -- bought before that is gone from the listings it can buy
+    local from = math_max(P.asOf or P.now, c.set and c.set.from == "flip" and c.set.at or 0)
+    ladder = FM.LadderAsOf(ladder, row.key, from, live and live.t or P.view.t)
     -- the listings left for this pick: without the units earlier picks of the plan buy
     local left = LadderAfter(ladder, P.used[row.key] or 0)
     local st = row.st or {}
