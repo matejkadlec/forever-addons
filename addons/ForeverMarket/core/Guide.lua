@@ -115,7 +115,7 @@ GUIDE.clicks = {
         hint = "sort by it next (after the columns already sorted); again to flip it",
         text = "Adds the column as the next sort level, after the columns already sorted; again flips it." },
     { id = "tip.shift", section = "market", where = "The marketplace's boxes, dropdowns and checkboxes", keys = "Shift held",
-        text = "Shows their tooltips (Settings > Marketplace: Input tooltips only while Shift is held)." },
+        text = "Shows their tooltips (Settings > Tooltips: Input tooltips only while Shift is held)." },
     { id = "box.enter", section = "market", where = "Number and money boxes", keys = "Enter, Esc",
         text = "Enter or a click elsewhere applies the value, Esc puts the saved one back." },
     { id = "hidden.show", section = "market", where = "\"N hidden\" in Picks' footer", keys = "Click",
@@ -156,6 +156,9 @@ GUIDE.clicks = {
     { id = "row.recipe", section = "rows", where = "A row whose item this character can craft", keys = "Ctrl+click",
         tabs = { "picks", "latest", "flips", "learn", "database", "watch", "favs", "ignored" },
         text = "Opens the profession window on the recipe, a pick's crafts in the count box." },
+    -- the row tooltip's sections (FRV-546)
+    { id = "row.hover", section = "rows", where = "A row", keys = "Hover",
+        text = "Shows its tooltip: how its numbers were worked out. Settings > Tooltips chooses what each tab's row tooltip shows." },
     { id = "row.sticky", section = "rows", where = "A row", keys = "Alt+click", hint = "make this tooltip sticky",
         text = "Opens the row's tooltip as a window of its own that stays." },
     { id = "row.menu", section = "rows", where = "A row", keys = "Right-click", hint = "for more options",

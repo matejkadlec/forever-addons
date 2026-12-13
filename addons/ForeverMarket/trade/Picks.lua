@@ -630,7 +630,7 @@ end
 -- listing or a first batch), the margin against the deposit, then "C/24h 43, cap 11 (25%), you list 0 -> make 11"
 -- and how "you list" is known
 local function RoomLines(list, row, room, b, verb, n)
-    list[#list + 1] = { "h", "Room on the AH" }
+    list[#list + 1] = { "h", "Room on the AH", "room" } -- its id in Settings > Tooltips (FRV-546)
     local own = b.own
     if b.source == "none" then
         -- an amount you set on an item without sales known (FRV-188): the formula has no batch, your number is the batch
@@ -1673,7 +1673,7 @@ end
 -- The tooltip section "Why wait": the price now against the usual one, the units at the low price, the chance, the
 -- materials now against their usual cost, what listing now would earn, and when the wait ends
 local function WaitLines(list, row, w, costNow, costUsual, sellNow)
-    list[#list + 1] = { "h", "Why wait" }
+    list[#list + 1] = { "h", "Why wait", "wait" }
     list[#list + 1] = { "l", "Price now", M(w.p) .. GREY .. string_format("  %d%% under usual|r", Pct(1 - w.p / w.U)) }
     list[#list + 1] = { "l", "Usual price", M(w.U) .. GREY .. (w.dip and "  the lower of 72h and 7 days|r"
         or "  median daily low, last week|r") }
@@ -1841,7 +1841,7 @@ local function StockPick(c, row, n, heldAll, d, room, b, unitCost, conf, notes, 
         cand = c, trial = NewTrial(), steps = {}, shopping = {} }
     if w then pick.steps[1] = WaitStep(w) end
     local list = {
-        { "h", "One listing" },
+        { "h", "One listing", "listing" },
         { "l", "You hold", string_format("%s in %s%s", Count(heldAll), (StockWhere(heldAll, row.key, true)),
             n < heldAll and string_format(", list %s", Count(n)) or "") },
         { "n", w and "What you hold is the pick: nothing to make or buy, list it once the price is back."
@@ -1865,7 +1865,7 @@ local function StockPick(c, row, n, heldAll, d, room, b, unitCost, conf, notes, 
     pick.demand = { perDay = d.perDay, estimated = d.source == "estimated" or nil, sold72 = b.own.sold72 }
     if c.kind == "flip" then
         -- units of a flip keep the flip's own layout (its row is the Flip tab's)
-        list[#list + 1] = { "h", "Sell" }
+        list[#list + 1] = { "h", "Sell", "sell" }
         list[#list + 1] = { "l", "List at", M(listAt) }
         SellAtLeastNote(list, row.key, n, paidUnit, known, listAt)
         if d.perDay then list[#list + 1] = { "l", "Buyers", string_format("%s per day", Count(d.perDay)) } end
@@ -1881,7 +1881,7 @@ local function StockPick(c, row, n, heldAll, d, room, b, unitCost, conf, notes, 
         Sells()
     end
     RoomLines(list, row, room, b, "list", n)
-    list[#list + 1] = { "h", "Confidence" }
+    list[#list + 1] = { "h", "Confidence", "conf" }
     list[#list + 1] = { "l", "Confidence", string_format("%d%%", Pct(conf)) }
     for _, note in ipairs(notes) do list[#list + 1] = { "n", note, ORANGE } end
     pick.reasons = list
@@ -2171,7 +2171,7 @@ local function EvaluateCraft(c)
     local list = { { "s", "recipe" } }
     -- (a learned recipe to level for, FRV-362, waits only for the skill its station asks for: nothing to learn)
     if c.kind == "learn" or (c.kind == "level" and c.where) then
-        list[#list + 1] = { "h", "Learn it" }
+        list[#list + 1] = { "h", "Learn it", "learn" }
         list[#list + 1] = { "l", "Where", c.where }
         -- a way that needs a standing you lack, taken with "Over reputation level" checked (FRV-325): in red
         if c.repNeed then list[#list + 1] = { "l", "Reputation", "|cFFFF5555" .. FM.RepNeedText(c.repNeed) .. "|r" } end
@@ -2190,7 +2190,7 @@ local function EvaluateCraft(c)
     -- (FRV-407: a station with none on the AH, "With a Sewing Machine, one listing could look like")
     list[#list + 1] = { "h", c.kind == "level" and (c.where and "Once learned, one listing could look like"
         or c.none and string_format("With %s, one listing could look like", FM.StationName(c.none.name))
-        or "With the skill to place the station, one listing could look like") or "One listing" }
+        or "With the skill to place the station, one listing could look like") or "One listing", "listing" }
     if c.kind == "level" then
         list[#list + 1] = { "l", "Make", Count(made) .. (avg and FM.MakeExtraText(makes, yield, plan.runs)
             or makes > 1 and string_format(" (%d crafts)", plan.runs) or "") }
@@ -2235,7 +2235,7 @@ local function EvaluateCraft(c)
     list[#list + 1] = { "s", "market" }
     SellsLine(list, q, share)
     RoomLines(list, row, room, b, "make", made)
-    list[#list + 1] = { "h", "Confidence" }
+    list[#list + 1] = { "h", "Confidence", "conf" }
     list[#list + 1] = { "l", "Confidence", string_format("%d%%", Pct(conf)) }
     for _, note in ipairs(notes) do list[#list + 1] = { "n", note, ORANGE } end
     pick.reasons = list
@@ -2358,7 +2358,7 @@ local function EvaluateVendor(c)
     pick.steps = { string_format("buy %s at %s (%s each%s)", Count(n), ShortWhere(where), M(unit),
         FM.BarterSuffix and FM.BarterSuffix(row.offer) or "") }
     local list = {
-        { "h", "One listing" },
+        { "h", "One listing", "listing" },
         { "l", "Buy", string_format("%s at %s each", Count(n), M(unit)) },
         { "l", "Where", where or "?" },
     }
@@ -2378,7 +2378,7 @@ local function EvaluateVendor(c)
     list[#list + 1] = { "s", "market" }
     SellsLine(list, q, share)
     RoomLines(list, row, room, b, "buy", n)
-    list[#list + 1] = { "h", "Confidence" }
+    list[#list + 1] = { "h", "Confidence", "conf" }
     list[#list + 1] = { "l", "Confidence", string_format("%d%%", Pct(conf)) }
     for _, note in ipairs(notes) do list[#list + 1] = { "n", note, ORANGE } end
     pick.reasons = list
@@ -2674,7 +2674,7 @@ local function EvaluateFlip(c)
     -- row, st its signals, n the units bought, b Picks' batch (what you list), want your number (FRV-188)
     -- (local to EvaluateFlip: the main chunk is at Lua's 200 locals)
     local function SizeLines(list, row, f, st, n, b, want)
-        list[#list + 1] = { "h", "Size" }
+        list[#list + 1] = { "h", "Size", "room" }
         local b8 = (st.buyers or 0) * LISTING_HOURS / 24
         list[#list + 1] = { "n", string_format("One listing sells about %s (%s of the %s buyers of 8h)", Count(f.batch),
             st.commodity and "6%" or "half", Count(b8)), WHITE }
@@ -2939,7 +2939,7 @@ local function EvaluateFlip(c)
         or (buyout and "  the price is under usual: every unit under your price, listed now")
         or "  cheap listings under the price that stays"
     pick.reasons = {
-        { "h", "One listing" },
+        { "h", "One listing", "listing" },
         { "l", "Strategy", FM.FLIP.NAME[f.kind] .. GREY .. strategy .. "|r" },
         { "l", "Buy", string_format("%s up to %s", Count(n), M(trial.top[row.key])) },
     }
@@ -2965,12 +2965,14 @@ local function EvaluateFlip(c)
             math_floor((f.depthHours or 0) + 0.5)))
             or (overOne and string_format("about %d%% of one listing (%s) in 8h", Pct(chance), Count(f.batch))
             or string_format("about %d%% of %s in 8h", Pct(chance), Count(items))) },
-        { "h", "Market" },
+        { "h", "Market", "market" },
         { "l", "Usual price", M(row.usual) .. GREY .. "  the lower of 72h and 7 days|r" },
         { "l", "Profit per item", M(m) .. GREY .. "  at the list price|r" },
         { "l", "Expected per item", M(math_floor(perItem + 0.5)) .. GREY .. "  your minimum profit is checked on it|r" },
         { "l", "Today", d.todayMedian and M(d.todayMedian) or "?" },
         { "l", "Buyers", d.perDay and string_format("%s per day", Count(d.perDay)) or "?" },
+        -- its own section (FRV-546), so Market off does not hide the confidence and the notes on it
+        { "h", "Confidence", "conf" },
         { "l", "Confidence", string_format("%d%%", Pct(conf)) },
     }) do pick.reasons[#pick.reasons + 1] = line end
     -- why it lists under the cheapest listing that stays, and what the AH search says of its buy (FRV-214)

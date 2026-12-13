@@ -68,6 +68,12 @@ local function Note(text, color)
     TT:AddLine((color or GREY) .. text .. "|r", 1, 1, 1, true)
 end
 
+-- The section of Settings > Tooltips the lines after it belong to (FRV-546, ui/RowTips.lua FM.TipSection): called
+-- before the section's heading, so a section that is off drops it and the blank line before it too
+local function Sec(id)
+    FM.TipSection(TT, id)
+end
+
 -- The reputation a recipe still to learn asks for and where you stand (FRV-246): the client's own line ("Requires
 -- Timbermaw Hold - Exalted", ITEM_REQ_REPUTATION) with "(you have Honored)", red while you are below it; nil for none
 -- or not known yet (the pattern item not loaded: the next hover reads it)
@@ -102,6 +108,7 @@ end
 local function VendorTooltip(row)
     local o = row.offer
     local pct = math_floor((row.chance or 0) * 100 + 0.5)
+    Sec("flip")
     Header(row.strategy or "Vendor flip")
     Line("Buy", string_format("%s at %s", Count(row.units or 0), Money(row.top or row.vendorUnit)) .. GREY .. "  from the vendor|r")
     Line("Gold needed", Money(row.cost))
@@ -127,6 +134,7 @@ local function VendorTooltip(row)
     Line("Min. price", Money(row.minSell) .. GREY .. "  break-even|r" .. FM.TipDepNote(row))
     FM.TipSell(TT, row, FM.TipSellText(row) .. GREY .. "  now, 8h|r")
     if row.usual then Line("Usual price", Money(row.usual) .. GREY .. "  median daily low, last week|r") end
+    Sec("why")
     Header("Why")
     Note("As many units as a Vendor pick would buy: one 8h listing of its buyers less what you list, within your share "
         .. "of C/24h (settings), at most 20% of the units others list, none with over 7 days of stock listed by others.")
@@ -145,6 +153,7 @@ local function FlipTooltip(row)
     local dip = row.kind == "dip"
     local pct = function(x) return math_floor((x or 0) * 100 + 0.5) end
     local kind = row.st and row.st.commodity and "commodity" or "item"
+    Sec("flip")
     Header(row.strategy or "Flip")
     Line("Buy", string_format("%s up to %s", Count(row.units), Money(row.top)))
     Line("Gold needed", Money(row.cost))
@@ -171,6 +180,7 @@ local function FlipTooltip(row)
         local capText = FM.FlipCapText and FM.FlipCapText(row)
         if capText then Note(capText) end
     end
+    Sec("why")
     Header("Why")
     Line("Usual price", Money(row.usual) .. GREY .. "  the lower of 72h " .. Money(row.u72) .. GREY .. " and 7 days "
         .. (row.u7d and Money(row.u7d) or "?") .. "|r")
@@ -204,10 +214,12 @@ local function FlipTooltip(row)
     if row.thin then
         -- a thin market's own line (FRV-336), by the strict count alone (FRV-313's until 1.96, FRV-340, FRV-355)
         local t = FM.FLIP.BACKTEST.thin.item
+        Sec("backtest")
         Header(BACKTEST_HEAD)
         Line("Buy-out, thin market", string_format("%d buy-outs, %+d%% by the strict count, %s", t[1], t[2],
             t[3] >= 100 and "every one with a gain" or string_format("%d%% with a gain", t[3])))
     elseif bt then
+        Sec("backtest")
         Header(BACKTEST_HEAD)
         Line(string_format("%s, %s", row.shallow and "Dip over 75% of usual" or row.strategy,
             kind == "commodity" and "commodities" or "items"), string_format(
@@ -229,10 +241,11 @@ local function FlipTooltip(row)
     end
 end
 
--- pick.reasons: { "h", text } heading, { "l", label, value } line, { "n", text, color } note, { "p", label } the Make
--- line of a craft pick, written now from what you crafted since its plan (FRV-104: "20 / 51"), { "s", id } a section
--- every row tooltip shares (FRV-68, ui/RowTips.lua: recipe, materials, result, sell, market), from the pick's row and
--- the data its plan handed over
+-- pick.reasons: { "h", text, section } heading (section: its id in Settings > Tooltips, FRV-546; the lines up to the
+-- next heading or shared section belong to it), { "l", label, value } line, { "n", text, color } note, { "p", label }
+-- the Make line of a craft pick, written now from what you crafted since its plan (FRV-104: "20 / 51"), { "s", id } a
+-- section every row tooltip shares (FRV-68, ui/RowTips.lua: recipe, materials, result, sell, market; each sets its own
+-- section), from the pick's row and the data its plan handed over
 local function PickTooltip(pick)
     Note((KIND_LABEL[PickKind(pick)] or pick.kind) .. GREY .. string_format("  pick #%d", pick.rank or 0) .. "|r", WHITE)
     -- a frozen plan (FRV-404): it stays as you froze it; what the AH can no longer give it in red
@@ -244,6 +257,7 @@ local function PickTooltip(pick)
     end
     for _, r in ipairs(pick.reasons or {}) do
         if r[1] == "h" then
+            Sec(r[3])
             Header(r[2])
         elseif r[1] == "l" then
             Line(r[2], r[3])
@@ -284,6 +298,7 @@ local function NodeTooltip(r)
         if (r.cutParts or 0) > 0 then why[#why + 1] = string_format("%d cut by the market's depth", r.cutParts) end
         Line("Sure", GREY .. "guess  " .. table.concat(why, ", ") .. "|r")
     end
+    Sec("kill")
     Header("Per node (values after the 5% cut)")
     local rest, restN = 0, 0
     for i, p in ipairs(r.parts or {}) do
@@ -303,6 +318,7 @@ local function NodeTooltip(r)
     local harvest = FM.BountifulHarvestText and FM.BountifulHarvestText("gathers")
     if harvest then Note(harvest) end
     Line("Per node", Money(r.perKill))
+    Sec("hour")
     if r.noRate then
         TT:AddLine(" ")
         Note("No rate per hour yet: your gathers in this zone were each more than 5 minutes apart.")
@@ -315,6 +331,7 @@ local function NodeTooltip(r)
             Line("On paper", Money(r.paperGph) .. GREY .. " per hour, every unit at the AH price|r")
         end
     end
+    Sec(nil) -- the footnote: under every tooltip of the tab
     TT:AddLine(" ")
     Note(string_format("From %d of your gathers since %s, every character of this realm. An item fewer than 1 gather in %d gave counts at its rate over all your gathers of this node in every zone; a herb seed at its best use, as its item tooltip shows it. Prices: the last deep scan; an AH good counts at its price for a quarter of its buyers a day, the rest of what 2 hours bring at the vendor's price.",
         r.kills or 0, r.first and date("%m/%d/%Y", r.first) or "?", math_floor(1 / (FM.FARM_NODE_RARE_SHARE or 0.1) + 0.5)))
@@ -348,6 +365,7 @@ local function FarmTooltip(r)
         if (r.cutParts or 0) > 0 then why[#why + 1] = string_format("%d cut by the market's depth", r.cutParts) end
         Line("Sure", GREY .. "guess  " .. table.concat(why, ", ") .. "|r")
     end
+    Sec("kill")
     Header("Per kill (values after the 5% cut)")
     if (r.coins or 0) > 0 or r.coinsSource then
         Line("Coins", Money(r.coins) .. GREY .. "  " .. (r.coinsSource == "your kills" and string_format("your %d kills", r.kills or 0)
@@ -405,10 +423,12 @@ local function FarmTooltip(r)
         if harvest then Note(harvest) end
     end
     Line("Per kill", Money(r.perKill))
+    Sec("hour")
     if r.noRate then
         -- a dungeon row (FRV-303): no kills per hour, so no gold per hour
         TT:AddLine(" ")
         Note("A dungeon row has no rate per hour: what you can kill alone and how a group shares the loot is yours to judge.")
+        Sec(nil) -- the footnote: under every tooltip of the tab
         TT:AddLine(" ")
         Note("Drop rates: Questie (Wowhead data), replaced by your own after 20 kills. Prices: the last deep scan.")
         return
@@ -427,6 +447,7 @@ local function FarmTooltip(r)
     if r.paperGph and r.paperGph - (r.gph or 0) >= 0.5 then
         Line("On paper", Money(r.paperGph) .. GREY .. " per hour, every unit at the AH price|r")
     end
+    Sec(nil) -- the footnote: under every tooltip of the tab
     TT:AddLine(" ")
     Note("Drop rates: Questie (Wowhead data), replaced by your own after 20 kills. Prices: the last deep scan; an AH good counts at its price for a quarter of its buyers a day, the rest of what 2 hours bring at the vendor's price.")
 end
@@ -438,6 +459,7 @@ local function PickStatus(row)
     local rank = trade.pickRank[row.key]
     local reason = trade.pickWhy and trade.pickWhy[row.key]
     if not rank and not reason then return end
+    Sec("picks")
     Header("Picks")
     if row.craft and LevelFor(row.key) then
         -- the green arrow on Learn, on the recipe's own row only (a Flip row of the same item keeps its rank): the
@@ -631,6 +653,7 @@ local function PickSnipeLines(pick)
         end
     end
     if not lines[1] then return end
+    Sec("sniped")
     Header("Sniped for this pick")
     for _, l in ipairs(lines) do
         Line(Name(l[1]), (l[2] > 0 and (FM.FormatCount(l[2]) .. " still to buy") or "all bought")
@@ -669,10 +692,27 @@ local function SnipeRow(targets, row, mode, trace)
     end
 end
 
+-- The switches of Settings > Tooltips a row's tooltip reads (FRV-546, ui/RowTips.lua FM.RowTipView): its tab's; a row
+-- of the Watchlist, Favorites and Ignored lists its best use's tab's (an item in no tab: Items', for its Market lines)
+-- and on the Watchlist the Watchlist's own for its watch (the second value). The third: whether one of their sections
+-- is on (none: no hover tooltip). full: every section on (a sticky window that would be empty)
+local function RowViews(tab, row, full)
+    if tab.favs or tab.watch then
+        local use = RowSource(row, tab)
+        local view = FM.RowTipView(use and use.id or "database", full)
+        local watch = tab.watch and FM.RowTipView("watch", full) or nil
+        return view, watch, view.any or (watch ~= nil and watch.any)
+    end
+    local view = FM.RowTipView(tab.id, full)
+    return view, nil, view.any
+end
+
 -- A row's tooltip lines, the same for the hover tooltip and a sticky window (FRV-80): written into tip (GameTooltip
--- or a recorder); tab = the tab the row is from
-local function RowTooltipLines(tip, tab, row)
-    TT = tip
+-- or a recorder) through a writer that drops the sections switched off (FRV-546); tab = the tab the row is from;
+-- view, watch: RowViews'
+local function RowTooltipLines(tip, tab, row, view, watch)
+    if not view then view, watch = RowViews(tab, row) end
+    TT = FM.RowTipWriter(tip, watch or view)
     if tab.farm then
         FarmTooltip(row)
         TT = GameTooltip
@@ -686,34 +726,40 @@ local function RowTooltipLines(tip, tab, row)
         return
     end
     if tab.sell then
-        FM.SellTooltipLines(tip, row) -- the Sell tab's own lines (FRV-50, ui/Sell.lua)
+        FM.SellTooltipLines(TT, row) -- the Sell tab's own lines (FRV-50, ui/Sell.lua)
         TT = GameTooltip
         return
     end
     if tab.buy then
-        FM.BuyTooltipLines(tip, row) -- the Buy tab's own lines (FRV-97, ui/Buy.lua)
+        FM.BuyTooltipLines(TT, row) -- the Buy tab's own lines (FRV-97, ui/Buy.lua; no sections, FRV-546)
         TT = GameTooltip
         return
     end
     if tab.auctions then
-        FM.AuctionsTooltipLines(tip, row) -- the Auctions tab's own lines (FRV-136, ui/Auctions.lua)
+        FM.AuctionsTooltipLines(TT, row) -- the Auctions tab's own lines (FRV-136, ui/Auctions.lua)
         TT = GameTooltip
         return
     end
     if tab.database then
-        FM.DatabaseTooltipLines(tip, row) -- the Items tab's own lines (FRV-77, ui/Database.lua)
+        FM.DatabaseTooltipLines(TT, row) -- the Items tab's own lines (FRV-77, ui/Database.lua)
         TT = GameTooltip
         return
     end
     TT:AddLine(IconText(row.key) .. QualityColor(row.key) .. Name(row.key) .. "|r")
     local use, src = RowSource(row, tab)
-    -- the Watchlist: the watch first (FRV-146, ui/Watch.lua), then the row as on Favorites
-    if tab.watch and FM.WatchTooltipLines then FM.WatchTooltipLines(row, Header, Line) end
+    -- the Watchlist: the watch first (FRV-146, ui/Watch.lua), then the row as on Favorites, by its best use's switches
+    if tab.watch and FM.WatchTooltipLines then
+        Sec("watch")
+        FM.WatchTooltipLines(row, Header, Line)
+    end
+    FM.TipSetView(TT, view)
+    Sec(nil)
     if tab.favs or tab.watch then
         Note(row.use and ("Best use: " .. USE_SHORT[row.use] .. GREY .. "  (highest PPG of its tabs)|r") or
             "In no tab right now (no profitable craft or flip).", LABEL)
     end
     if not use then
+        Sec("market") -- Items' Market (RowViews)
         Header("Market")
         Line("Cheapest now", Money(row.sell))
         Line("On AH", OnAH(row))
@@ -724,6 +770,7 @@ local function RowTooltipLines(tip, tab, row)
         FM.TipCraft(TT, src) -- the shared sections (ui/RowTips.lua, FRV-68)
     elseif use.id == "learn" then
         FM.TipCraft(TT, src)
+        Sec("week")
         Header("Last 7 days")
         if src.p1g7 then
             Line("Sells for", Money(src.sell7) .. GREY .. "  usual price (median daily low)|r")
@@ -736,6 +783,7 @@ local function RowTooltipLines(tip, tab, row)
         FlipTooltip(src) -- a Vendor flip's too (FRV-327)
     end
     if use and (use.id == "latest" or use.id == "flips" or use.id == "learn") then PickStatus(src) end
+    Sec(nil) -- what you have: under every tooltip of the tab
     local have, sellable = FM.OwnedCount(row.key)
     -- what your other characters hold (FRV-11), under it: the item tooltip's "Also on" row
     local also = not tab.picks and FM.OtherCharsStock and FM.AlsoOnText and FM.AlsoOnText((FM.OtherCharsStock(row.key)))
@@ -847,17 +895,22 @@ local function ShowRowTooltip(button)
     local row = button.row
     if not row then return end
     local tab = CurrentTab()
+    -- Settings > Tooltips (FRV-546): no row tooltip while "Enable row tooltips" is off or every section the row would
+    -- show is off; Click hints off: no hints
+    if not FM.RowTipsOn() then return end
+    local view, watch, any = RowViews(tab, row)
+    if not any then return end
     if tab.upgrades then
         -- the item's own tooltip (Pawn's lines in it), the tab's lines, the hints; the worn item beside it with Shift
-        FM.UpgradeRowTooltip(button, row, function() RowHints(tab, row) end)
+        FM.UpgradeRowTooltip(button, row, view.hints and function() RowHints(tab, row) end or nil)
         return
     end
     -- next to the pointer (FRV-27: right of the row it went half off the window on the wide tabs), kept on the screen
     -- by the tooltip itself (clampedToScreen)
     GameTooltip:SetOwner(button, "ANCHOR_CURSOR_RIGHT", 16, 0)
     FM.RowTipWidth(GameTooltip) -- about a third of what it was (FRV-195)
-    RowTooltipLines(GameTooltip, tab, row)
-    RowHints(tab, row)
+    RowTooltipLines(GameTooltip, tab, row, view, watch)
+    if view.hints then RowHints(tab, row) end
     GameTooltip:Show()
 end
 
@@ -882,9 +935,13 @@ function Recorder:MarkFit()
     if line then line.fit = true end
 end
 
+-- A sticky window's lines: the hover tooltip's (the same switches, FRV-546), also while "Enable row tooltips" is off;
+-- every section when all its tab's are off (a window that would be empty)
 local function RowLines(tab, row)
     local rec = setmetatable({ lines = {} }, Recorder)
-    local ok, err = pcall(RowTooltipLines, rec, tab, row)
+    local view, watch, any = RowViews(tab, row)
+    if not any then view, watch = RowViews(tab, row, true) end
+    local ok, err = pcall(RowTooltipLines, rec, tab, row, view, watch)
     TT = GameTooltip
     if not ok then rec:AddLine(RED .. "Error: " .. tostring(err) .. "|r", 1, 1, 1, true) end
     return rec.lines

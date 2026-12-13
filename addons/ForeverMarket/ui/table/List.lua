@@ -140,7 +140,7 @@ local function BuildRow(b)
         cell:SetWordWrap(false)
         b.cells[c] = cell
     end
-    FM.TableTip(b, ShowRowTooltip, "hover") -- a row: on hover (FRV-186), its Amount input below only with Shift
+    FM.TableTip(b, ShowRowTooltip, "hover") -- a row: on hover (FRV-186), its Amount input below only with Shift; guide: row.hover
     b:SetScript("OnClick", OnRowClick)
     -- a running auction's ban icon (FRV-51, ui/AuctionsCancel.lua), shown on the Auctions tab
     if FM.AuctionsCreateRowButton then FM.AuctionsCreateRowButton(b) end

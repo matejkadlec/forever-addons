@@ -311,6 +311,8 @@ end
 
 H.test("row tooltips: Craft and Picks show one craft in the same sections and order, with the same numbers", function()
     local FM = Load()
+    -- every section on (Settings > Tooltips, FRV-546: Market and Room on the AH are off by default)
+    FM.GetSettings().rowTipSections = { latest = { market = true }, picks = { market = true, room = true } }
     local row = CraftRow()
     FM.trade = { crafts = { row } }
     local craftLines = FM.StickyContent("latest", "800")
@@ -320,9 +322,9 @@ H.test("row tooltips: Craft and Picks show one craft in the same sections and or
         mats = { ["910"] = { craft = 10 }, ["911"] = { ah = 10, top = 1342 }, ["912"] = { vendor = 30, vendorUnit = 45 },
             ["913"] = { ah = 5, top = 500 } },
         demand = { perDay = 20, sold72 = 3 },
-        reasons = { { "s", "recipe" }, { "h", "One listing" }, { "l", "Expected profit", "1g" }, { "s", "materials" },
+        reasons = { { "s", "recipe" }, { "h", "One listing", "listing" }, { "l", "Expected profit", "1g" }, { "s", "materials" },
             { "s", "result" }, { "s", "sell" }, { "s", "market" }, { "l", "Sells", "about 4 of 5 in 8h" },
-            { "h", "Room on the AH" }, { "h", "Confidence" } } }
+            { "h", "Room on the AH", "room" }, { "h", "Confidence", "conf" } } }
     FM.trade = { crafts = { row }, picks = { pick } }
     local pickLines = FM.StickyContent("picks", "800")
     H.same(Headers(pickLines), { "One listing", "Materials per craft (for 5 crafts)", "Result per craft", "Sell", "Market",

@@ -51,8 +51,11 @@ end
 -- A file that always comes right after another in an AddOn's .toc and that the files after it read: loaded with it
 -- unless the list names it itself, and the one that follows it in turn. ForeverMarket's help source (core/Guide.lua,
 -- FRV-448: tables only) follows core/Core.lua, and /fm, the settings page, the sniper's ? and the hint lines read it;
--- the guided tour's tables (core/Tour.lua, FRV-159) follow it, and the UI files register the tour's anchors with it
-local FOLLOWS = { ["addons/ForeverMarket"] = { ["core/Core.lua"] = "core/Guide.lua", ["core/Guide.lua"] = "core/Tour.lua" } }
+-- the guided tour's tables (core/Tour.lua, FRV-159) follow it, and the UI files register the tour's anchors with it;
+-- the row tooltips' shared sections and their switches (ui/RowTips.lua, FRV-546) follow the marketplace window's last
+-- file, and its row tooltips read them
+local FOLLOWS = { ["addons/ForeverMarket"] = { ["core/Core.lua"] = "core/Guide.lua", ["core/Guide.lua"] = "core/Tour.lua",
+    ["ui/table/Frame.lua"] = "ui/RowTips.lua" } }
 
 -- Load AddOn files the way the client does: each file gets (addonName, namespace) as its varargs. An entry of files
 -- that is a list (H.MARKET_TABLE) loads its files in its order; a file of FOLLOWS brings the ones after it.

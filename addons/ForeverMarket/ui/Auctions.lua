@@ -810,7 +810,8 @@ local function SellsInText(row)
     return when
 end
 
--- The row tooltip's lines (also a sticky window's)
+-- The row tooltip's lines (also a sticky window's); its sections Market, Money and If you cancel follow Settings >
+-- Tooltips (FRV-546, FM.TipSection: tip is then the writer of ui/RowTips.lua)
 function FM.AuctionsTooltipLines(tip, row)
     tip:AddLine(QualityName(row.key))
     local now = FM.Now()
@@ -841,6 +842,7 @@ function FM.AuctionsTooltipLines(tip, row)
         Line(tip, "Posted", FM.FormatAge(now - row.post.t) .. " ago" .. GREY .. "  for " .. row.post.hours .. "h|r")
     end
     if row.state == "run" then
+        if FM.TipSection then FM.TipSection(tip, "market") end
         Header(tip, "Market")
         local view = row.view
         if row.variants and row.bonus == nil then
@@ -886,6 +888,7 @@ function FM.AuctionsTooltipLines(tip, row)
                 " ago.|r", 1, 1, 1, true)
         end
     end
+    if FM.TipSection then FM.TipSection(tip, "money") end
     Header(tip, "Money")
     Line(tip, row.state == "sold" and "You get" or "If it sells", Money(row.youGet) .. GREY .. "  after the AH's 5% cut|r")
     if row.cost then
@@ -894,6 +897,7 @@ function FM.AuctionsTooltipLines(tip, row)
     end
     if row.state == "run" then
         -- what a cancel costs (FRV-51): the deposit stays with the AH, a bid on it costs the AH's charge on top
+        if FM.TipSection then FM.TipSection(tip, "cancel") end
         Header(tip, "If you cancel")
         local deposit = DepositOf(row)
         Line(tip, "Deposit", (deposit and Money(deposit) or (GREY .. "not known|r")) .. GREY ..

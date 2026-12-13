@@ -1078,7 +1078,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   dropdowns ...", the others "· hold Shift over the search box for its tip". Since 1.98 (FRV-27) the footer says only
   the state and is never cut short (`FooterText(total, tab)`; until 1.97 a line too long for the window took a shorter
   form). The settings' "Input tooltips
-  only while Shift is held" (Marketplace tab; "Marketplace: tooltips of inputs, dropdowns and checkboxes only while
+  only while Shift is held" (Tooltips tab since 1.149, FRV-546; Marketplace tab until 1.148; "Marketplace: tooltips of inputs, dropdowns and checkboxes only while
   Shift is held" until 1.84) (`tableShiftTips`, on by default) switches
   them to plain hover too (everything on hover, as until 1.46; the footer then has no hint). One helper holds the
   rule, `FM.TableTip(frame, show, kind)` (`FM.TableTipHook` for a frame whose template has scripts of its own) in
@@ -3017,12 +3017,12 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   * **General**: *Parts* "Enable marketplace", "Enable sniper" (`marketEnabled`, `sniperEnabled`; see below);
     *Scanning* "Deep scan when the AH opens" (`autoDeepScan`) and under it "Repeat every 15 min while it stays open"
     (`rescanWhileOpen`, greyed while the first is off, its choice kept; FRV-251: the scan repeats only with both on);
-    *Integration and display* "Feed Auctionator from Forever Marketplace" (`feedAuctionator`), "Show auction house
-    pricing on item tooltips" (`tooltip`), "Chat line after each saved scan" (`chatSummary`); *Windows* "Marketplace
+    *Integration and display* "Feed Auctionator from Forever Marketplace" (`feedAuctionator`), "Chat line after each
+    saved scan" (`chatSummary`; "Show auction house pricing on item tooltips", `tooltip`, here until 1.148); *Windows* "Marketplace
     window priority" (`windowMarket`), "Sniper window priority" (`windowSniper`) with the note "Same priority: the
     window you clicked last is on top.", "Open marketplace" and "Open sniper"
-  * **Marketplace**: *Table* "Hide outliers" (`tableNoOutliers`), "Input tooltips only while Shift is held"
-    (`tableShiftTips`), "Ctrl+Alt+click an item: find it in the Items tab" (`databaseClick`; "... in the Database tab"
+  * **Marketplace**: *Table* "Hide outliers" (`tableNoOutliers`; "Input tooltips only while Shift is held",
+    `tableShiftTips`, here until 1.148), "Ctrl+Alt+click an item: find it in the Items tab" (`databaseClick`; "... in the Database tab"
     until 1.88); *Rows* "Min. profit per item (Craft, Flip)" (`tableMinProfit`; "(Craft, Vendor, Flip)" until 1.88); *Materials* (never greyed: the item tooltips use them too)
     "Material price: average of the last [8] hours" (`tableMatRefHours`, 0 to 24) and "Buy a craftable material up to
     [2] % / s saved" (`tableTimePct`, 0 to 20); *Characters* (1.93, FRV-11, never greyed: the item tooltip uses it
@@ -3031,6 +3031,11 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   * **Tabs** (1.89, FRV-330): one group per group of the market table's tab strip, each with "All <group> tabs" and a
     checkbox per tab (`tableTabs`; see Tabs, Settings > Tabs, at the top of this guide); under them *Tab buttons*
     "Tab size" and "Font size" (`tableTabSize`, `tableTabFont`, 1.91, FRV-332; see Settings > Tabs > Tab buttons)
+  * **Tooltips** (1.149, FRV-546): *Row tooltips* "Enable row tooltips" (`rowTips`), under it "Extended Materials"
+    (`rowTipMaterialNotes`), "Extended Result" (`rowTipResultMore`) and "Click hints" (`rowTipHints`); one group per
+    group of the tab strip with a checkbox per section of each tab's row tooltip (`rowTipSections`); *Other tooltips*
+    "Show auction house pricing on item tooltips" (`tooltip`) and "Input tooltips only while Shift is held"
+    (`tableShiftTips`), moved here with their keys and tips; see Settings > Tooltips
   * **Picks**: *Budget* "Allow a budget over your gold (up to 999%)" (`tablePicksOverGold`) and, under "When % and
     amount are both checked in the Picks row:", "Invest" (`tableInvestLogic`) and "Profit" (`tableProfitLogic`);
     *Thresholds* (1.107, FRV-389) under the caption 'For "Exclude already listed items" in the Picks filters:', four
@@ -3231,6 +3236,28 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   them (a Farm window also every farm pass). A window's refresh button is the table's (`FM.TableRefresh`), so all of them update. A row no longer in its
   tab after a refresh (no longer a pick, or filtered out: the tab's filters, not the name search; ignored, or no longer ignored on Ignored) keeps its last
   content with an orange note at the top. Clicking a window does nothing but raise it.
+* **Settings > Tooltips** (1.149, FRV-546; `FM.ROW_TIP_TABS` in ui/RowTips.lua, the settings page's Tooltips tab):
+  what each tab's row tooltip shows. *Row tooltips*: "Enable row tooltips" (`rowTips`, on; off: no row tooltip on
+  hover on any tab, Alt+click still opens a sticky window, the checkboxes below greyed with their choice kept), under
+  it "Extended Materials" (`rowTipMaterialNotes`, on; off drops the grey notes under the material lines but keeps the
+  red ones and those that say why the dearer way was taken: too few listed, "crafted: too few on the AH for a batch",
+  no units left to craft it, recipe not learned, a cooldown, no price), "Extended Result" (`rowTipResultMore`, off:
+  Result per craft shows Cost, After the 5% AH cut and Profit, with the estimates' note; on adds PPG, Craft time,
+  PPH, Max <main material>, Min. price and Break-even today) and "Click hints" (`rowTipHints`, on). Then one group
+  per group of the tab strip, in its color: per tab its name and a checkbox per section of its tooltip in the
+  tooltip's order, 39 in all, each with a tooltip of what it holds (`rowTipSections`, account-wide like the other
+  tooltip settings, saved as `[tab][section] = true/false` only where it differs from the default; Defaults clears
+  it). Unticked by default: Market on Picks, Craft and Items, Room on the AH on Picks, Backtest on Flip. A section
+  that is off writes no line: its heading, its lines and the blank line before it go (the builders write into
+  `FM.RowTipWriter`, `FM.TipSection(tt, id)` before each heading; a pick's headings carry their section as the third
+  field of `pick.reasons`). The lines outside a section (the name, the recipe under it, a note under the name, You
+  have, Also on) stay while one section of the tab is on; with every section of a tab off its rows show no tooltip
+  (no name, no hints). A sticky window follows the same switches, one that would be empty shows every section. Buy
+  and Upgrades have no sections and follow only the master; Profit has no rows. The Watchlist, Favorites and Ignored
+  lists show a row as the tab of its best use does (an item in no tab: Items'), the Watchlist's Price watch by its
+  own checkbox. `FM.RowTipView(tab, full)` reads every switch in one place (`full`: everything on). "Show auction
+  house pricing on item tooltips" (`tooltip`) and "Input tooltips only while Shift is held" (`tableShiftTips`) moved
+  here from General and Marketplace (*Other tooltips*), their keys and tips unchanged. Not yet verified in game
 
 * No "~" in game texts (1.15.3): it doesn't render well in the game's font; estimates are marked with a grey "*"
   (material prices from short or stored ladders); the Farm tab's estimates show in its Sure column (1.86, FRV-299).
