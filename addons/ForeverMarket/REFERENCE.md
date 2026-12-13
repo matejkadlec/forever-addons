@@ -409,8 +409,9 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
       `buys`), and 1.40.6 (FRV-113) removes the purchases that repair left in it twice.
   * **Craft log** (`trade/Crafts.lua`, `R.crafts`): every craft you make with any profession, from the profession
     window's Create / Create All (`C_TradeSkillUI.CraftRecipe` hooked, so also crafts another AddOn starts through
-    it). The recipe's schematic (`C_TradeSkillUI.GetRecipeSchematic`; ForeverArtisan's recipe of that spell when the
-    schematic has no item product) gives the product and the materials per craft; their counts (bags and every
+    it), and since 1.160 (FRV-544) the use of the Salt Shaker, a batch of one from the start of its cast. The recipe's
+    schematic (`C_TradeSkillUI.GetRecipeSchematic`; ForeverArtisan's recipe of that spell when the schematic has no
+    item product) gives the product and the materials per craft; their counts (bags and every
     bank) are taken before the first cast. Since 1.143 (FRV-507) what the batch did is counted step by step: units
     made = the sum of the product's rises between two looks (after every bag update), crafts done = your own
     successful casts of the recipe (while none with a readable spell ID came, the fewest of a material's falls / its
@@ -870,8 +871,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   objects a recipe needs nearby (Sewing Machine, Tanning Rack, Iron Oven, Loom, Spinning Wheel, ...) are items made
   from a Blueprint you learn, "Requires Leatherworking (300)" to place, and sold on the AH. A tool of a recipe is a
   station when ForeverArtisan lists a recipe of that name under "Camping" in the profession's window, or the one the
-  game's data names for the recipe under another name (a flask's "Alchemy Lab" is the Alchemy Laboratory: Requirements
-  by ID below; Enchanting's rods and the Black Forge are tools, no stations). You **have** a station when you learned its Blueprint (the
+  game's data names for the recipe, under another name (a flask's "Alchemy Lab" is the Alchemy Laboratory) or because
+  ForeverArtisan lists the recipe without tools (Cooking's Iron Oven recipes, 1.160, FRV-545): Requirements by ID below.
+  Enchanting's rods and the Black Forge are tools, no stations. You **have** a station when you learned its Blueprint (the
   station's recipe is learned), or when you hold one (bags, bank or mail) and your skill in its profession reaches
   what placing it needs. That skill comes from the station item's tooltip line "Requires Leatherworking (300)", else
   from its Blueprint's skill in the game's own item data (`trade/SkillUpData.lua`: Blueprint: Sewing Machine 300,
@@ -942,7 +944,14 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   its evidence). The flask's tool is then named "Alchemy Laboratory", and the rules of Crafting stations and One station
   for several picks apply: a plan buys one Laboratory and counts it ("Needs an Alchemy Laboratory: you have none, one
   is in the plan (2g 16s)."), no line when you have one. Without the Camping recipe in ForeverArtisan's data the tool
-  stays "Alchemy Lab", as before. **A tool that can never be bought:** the 19 recipes that need a Philosopher's Stone
+  stays "Alchemy Lab", as before. **A station no tool names** (1.160, FRV-545): the same table holds the station of every
+  recipe whose spell focus a camp feature of its own name serves (379 recipes: Iron Oven, Tanning Rack, Spinning Wheel,
+  Loom, Sewing Machine, Master Forge, Fermenter, Anarchist's Workbench, Molten Foundry and the Laboratory's). It is
+  used where no tool of the recipe is that station: ForeverArtisan lists Cooking's recipes without tools, so the 19
+  recipes of the Iron Oven had no station until 1.159. Now a cook who has not learned its Blueprint sees what a
+  leatherworker sees of a Sewing Machine: Craft leaves the recipe out by default, Picks buys the Oven into the plan,
+  and under Cooking 300 the reason says the skill is short. A recipe whose tools name its station is unchanged.
+  **A tool that can never be bought:** the 19 recipes that need a Philosopher's Stone
   (13 transmutes, Refined Scale of Onyxia and five flasks) are checked by its items, the Philosopher's Stone (9149) and
   the Alchemist's Stone (13503), both bound on pickup and so never on the AH: either one in your bags or bank (or
   mail), no line; neither, a red "Needs a Philosopher's Stone: craft it once." and the confidence a station you lack
@@ -960,7 +969,10 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   Blacksmithing recipes and the Dark Iron Rifle) and the Black Forge (Smelt Dark Iron) stand only in Blackrock
   Depths, the Icebellow Anvil (6 Blacksmithing recipes) only in Naxxramas: the pick has one orange line "Only at the
   Black Anvil (Blackrock Depths)." in place of "could not check", keeps the confidence cut (x 0.8) and buys nothing
-  for it. Camp-only focuses stay crafting stations (Master Forge, Molten Foundry); the Radiant Forge (8
+  for it. Since 1.160 (FRV-545) the Cooking Fire (4: 108 Cooking recipes and one of Tailoring) is free too, since every
+  cook lights one; the Moonwell (Mooncloth), which stands in several zones, and the Crusader's Loom (8 Tailoring
+  recipes) and Crusader's Tanning Rack (16 Leatherworking recipes), which no source places, have the line without a
+  place: "Only at a Moonwell.". Camp-only focuses stay crafting stations (Master Forge, Molten Foundry); the Radiant Forge (8
   Blacksmithing recipes), which no source places, keeps "could not check". The generator lists each world focus with
   its evidence (QuestieDB's Forever data: 193 objects "Anvil" in 36 zones, 70 "Forge" in 33, one "The Black Anvil"
   and one "The Black Forge" in Blackrock Depths). **Tools by their kind:** every tool a recipe needs is checked by
@@ -2146,6 +2158,20 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
       the plan crafts with a cooldown (Arcanite Bars for Arcanite Reaper) is crafted once and the rest bought, its
       material line saying "bought: its cooldown is used by Transmute: Arcanite in this pick" (or "On cooldown:
       ready in ..." while it runs).
+    * **A craft made by using an item** (1.160, FRV-544; `FM.USE_CRAFTS` in `trade/CooldownData.lua`, `UseRecipe` in
+      trade/Sources.lua): the Salt Shaker turns a Deeprock Salt into a Refined Deeprock Salt once in 71 hours, and no
+      profession window lists it. The generator finds such items in the client's tables: the item asks for one of the
+      professions, its use makes an item from reagents and is no recipe, the item stays, and what it makes is not
+      bound and worth something to a vendor; today that is the Salt Shaker alone. A leatherworker of 250 or more has
+      it as a craft of Leatherworking, "Refined Deeprock Salt (Salt Shaker)": a Craft row with its profit and a
+      candidate of Picks, under the rules above (one a cooldown, "On cooldown: ready in 71 h"). Its tool is the Salt
+      Shaker by its ID: one in your bags, bank or mail, no line; none, the plan buys one at the AH's price (Tools by
+      their kind). When the cooldown ends is set by your own use at once, and read from the Salt Shaker you hold in
+      your bags or bank (`C_Container.GetItemCooldown`) 5 s after login and 2 s after the use: a running cooldown
+      replaces the saved end, "none" clears it at login only, and an answer that says nothing (a secret one, the global
+      cooldown) keeps it. It gives no skill-up, Ctrl+click says it is in no profession window, and the craft log has
+      each use as a craft. A Refined Deeprock Salt another recipe needs (Cured Thick Hide) is always priced at the AH:
+      one in 71 hours supplies no batch. Not yet verified in game
     * **Which recipe gets a shared cooldown** (FRV-521). Of the ready recipes of one cooldown (the same character's)
       that would be picks of the plan's own, only the one that earns the most per hour of its **effective
       cooldown** is offered: its Craft row's profit per craft at the prices now divided by the longer of the
@@ -3343,7 +3369,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   Sniper).
   Right-click: the menu above, with Snipe on every row Shift+click snipes from (also away from the AH). Alt+click: the
   row's tooltip as a sticky window (below). Ctrl+click: the row's recipe in its profession window (below).
-* Ctrl+click on a craft row (1.44, FRV-132, `ui/OpenRecipe.lua`): a craft pick ("Craft and sell", "Craft and wait"), a
+* Ctrl+click on a craft row (1.44, FRV-132, `ui/OpenRecipe.lua`; not the Salt Shaker's, which says why): a craft pick ("Craft and sell", "Craft and wait"), a
   Craft row, a favorite or ignored item whose best use is a craft, or a Learn row of a recipe you already know opens
   that recipe's profession window (`C_TradeSkillUI.OpenTradeSkill` with the profession's base skill line, the call
   ForeverCraftQueue opens professions with, verified in game on 2026-11-24; the ticket asked for a secure action
@@ -5662,8 +5688,9 @@ Picks skip).
   keeps it
 * `cooldowns[char][key]` (1.145, FRV-520, optional, made at the first cast or read): when a recipe cooldown of the
   character ends (epoch seconds), key `c<spell category>` for a cooldown its recipes share (`c310` the transmutes),
-  `s<spell>` for a recipe's own (`s18560` Mooncloth); written by the character's own cast and by each read of its
-  profession window, an end in the past dropped at the next write. `/fm forget` drops the character's, `/fm wipe
+  `s<spell>` for a recipe's own (`s18560` Mooncloth, since 1.160 `s19566` the Salt Shaker's use, FRV-544); written by the
+  character's own cast and by each read of its profession window (the Salt Shaker's by each read of the item), an end
+  in the past dropped at the next write. `/fm forget` drops the character's, `/fm wipe
   confirm` keeps it
 * `standings[char][factionID]` (1.142, FRV-509, optional, made at the first read): a character's reputation value with
   each faction of a reputation route (`FM.REP_ROUTES`: 576 Timbermaw Hold, 609 Cenarion Circle, 59 Thorium
@@ -5930,25 +5957,26 @@ python3 tools/build_patterns.py --build 1.60.1.71346   # one build
 python3 tools/build_patterns.py --dir <folder> --build 1.60.1.71346   # the seven tables' CSVs already downloaded
 ```
 
-`tools/build_requirements.py` (1.144, FRV-522, FRV-523, FRV-532; Python 3.8+, standard library only) makes
-`trade/RequirementData.lua`: a recipe's station by an alias of its spell focus (`ALIASES`, each with its evidence:
-focus 663 "Alchemy Lab" is the Alchemy Laboratory), the spell focuses the world provides (`FREE_FOCUSES`: the Anvil
-and the Forge; `PLACE_FOCUSES` with their place: the Black Anvil and Black Forge of Blackrock Depths, the Icebellow
-Anvil of Naxxramas; each with its evidence), every tool's items (crafted when every item is bound on pickup and made
+`tools/build_requirements.py` (1.144, FRV-522, FRV-523, FRV-532, FRV-545; Python 3.8+, standard library only) makes
+`trade/RequirementData.lua`: a recipe's station, the camp feature with the name of its spell focus or the one of an
+alias (`ALIASES`, with its evidence: focus 663 "Alchemy Lab" is the Alchemy Laboratory), the spell focuses the world
+provides, which win over a camp feature of the same name (`FREE_FOCUSES`: the Anvil, the Forge and the Cooking Fire;
+`PLACE_FOCUSES` with their place: the Black Anvil and Black Forge of Blackrock Depths, the Icebellow Anvil of
+Naxxramas, and without one the Moonwell, the Crusader's Loom and the Crusader's Tanning Rack; each with its evidence),
+every tool's items (crafted when every item is bound on pickup and made
 by a recipe: the Philosopher's Stone), the vendor buy prices of the tools' items that are not bound, and the camp
 features with their shared cooldown, from the client's tables on wago.tools (product `wowf`; `SkillLineAbility`,
-`SpellCastingRequirements`, `SpellTotems`, `TotemCategory`, `ItemSparse`, `SpellEffect`, `ItemEffect`,
-`ItemXItemEffect`, `SpellName`; build 1.60.1.71346: 15 stations by alias, 570 recipes of a world focus, 699 recipes
-with tools, 36 camp features). Since 1.150 (FRV-537) it reads Mining too, its recipes only (the spells that make an
-item, not its gathering spells), and focus 2259 "Molten Foundry" is an alias of the camp feature of that name, since
-ForeverArtisan lists no Mining recipe whose tools would name it. It stops when an alias no longer points to a camp feature, when a focus is on two of
+`SpellCastingRequirements`, `SpellFocusObject`, `SpellTotems`, `TotemCategory`, `ItemSparse`, `SpellEffect`,
+`ItemEffect`, `ItemXItemEffect`, `SpellName`; build 1.60.1.71346: 379 recipes with a station, 704 recipes of a world
+focus, 699 recipes with tools, 36 camp features). Since 1.150 (FRV-537) it reads Mining too, its recipes only (the
+spells that make an item, not its gathering spells). It stops when an alias no longer points to a camp feature, when a focus is on two of
 the lists, when no item is a recipe's tool or when the camp cooldown is no longer 1 hour, since the texts say so; run
 it again after a client patch and bump the version:
 
 ```
 python3 tools/build_requirements.py                        # the newest Forever build
 python3 tools/build_requirements.py --build 1.60.1.71346   # one build
-python3 tools/build_requirements.py --dir <folder> --build 1.60.1.71346   # the nine tables' CSVs already downloaded
+python3 tools/build_requirements.py --dir <folder> --build 1.60.1.71346   # the ten tables' CSVs already downloaded
 ```
 
 `tools/build_mining.py` (1.150, FRV-537; Python 3.8+, standard library only) makes `trade/MiningData.lua`: Mining's

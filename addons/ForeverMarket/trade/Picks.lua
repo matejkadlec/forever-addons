@@ -5443,7 +5443,7 @@ function FM.ComputePicks(out, ctx, done)
         local best
         -- every candidate judged first: of the recipes that share a cooldown only the best stays (FRV-521,
         -- FM.PicksCooldownChoice); tried: what each one's materials would cost (P.tried, FRV-133)
-        local picks, reasons, tried, out = {}, {}, {}, {}
+        local picks, reasons, tried, keptOut = {}, {}, {}, {}
         for i, c in ipairs(candidates) do
             if not taken[i] then
                 local ok, pick, reason = pcall(Evaluate, c)
@@ -5460,10 +5460,10 @@ function FM.ComputePicks(out, ctx, done)
                     local held = HeldCraft(c, pick)
                     if held then pick, c.keptOut = held, nil end
                 end
-                picks[i], reasons[i], tried[i], out[i] = pick, reason, P.tried, c.keptOut and true or nil
+                picks[i], reasons[i], tried[i], keptOut[i] = pick, reason, P.tried, c.keptOut and true or nil
             end
         end
-        FM.PicksCooldownChoice(candidates, picks, reasons, out)
+        FM.PicksCooldownChoice(candidates, picks, reasons, keptOut)
         for i, c in ipairs(candidates) do
             if not taken[i] then
                 local pick, reason = picks[i], reasons[i]
@@ -5762,7 +5762,7 @@ function FM.ComputePicks(out, ctx, done)
         P.perPick = all
         local best
         -- judged first: of the recipes that share a cooldown only the best stays (FRV-521)
-        local picks, oks, tried, out = {}, {}, {}, {}
+        local picks, oks, tried, keptOut = {}, {}, {}, {}
         for _, i in ipairs(again) do
             local c = candidates[i]
             local ok, pick = pcall(Evaluate, c)
@@ -5775,13 +5775,13 @@ function FM.ComputePicks(out, ctx, done)
                 local held = HeldCraft(c, pick)
                 if held then pick, kept = held, nil end
             end
-            oks[i], picks[i], tried[i], out[i] = ok, pick, P.tried, kept or nil
+            oks[i], picks[i], tried[i], keptOut[i] = ok, pick, P.tried, kept or nil
         end
         local lost = {}
-        FM.PicksCooldownChoice(candidates, picks, lost, out)
+        FM.PicksCooldownChoice(candidates, picks, lost, keptOut)
         for _, i in ipairs(again) do
             local c = candidates[i]
-            local ok, pick, kept = oks[i], picks[i], out[i]
+            local ok, pick, kept = oks[i], picks[i], keptOut[i]
             P.tried = tried[i]
             if kept then
                 c.keptOut = kept

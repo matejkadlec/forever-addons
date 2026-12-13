@@ -13,6 +13,9 @@ local _, FM = ...
 --     group), replaced whenever ForeverMarket reads the open profession's recipes (trade/Sources.lua ReadWindow:
 --     C_TradeSkillUI.GetRecipeCooldown of the learned ones; it is only known to answer for the open profession, so the
 --     end is saved). An end in the past, or none saved, is ready
+--   * a craft made by using an item (FRV-544, FM.USE_CRAFTS: the Salt Shaker, once in 71 hours) has its cooldown by its
+--     use spell like a recipe with one of its own; no profession window answers for it, so its end is read from the
+--     item, while the character holds one: C_Container.GetItemCooldown a few seconds after login and after its use
 --   * FM.CraftCooldown(craft, now): a craft's cooldown, group and seconds left for its character (craft.char), the one
 --     function trade/Picks.lua (the cap of one cast, FRV-520) and the tooltips (ui/RowTips.lua) read
 --   * which recipe of a group gets the cooldown (FRV-521, a rule's inside decided by measured gold in FRV-517): the one
@@ -23,7 +26,9 @@ local _, FM = ...
 local type = type
 local pairs = pairs
 local ipairs = ipairs
+local pcall = pcall
 local tonumber = tonumber
+local tostring = tostring
 local math_floor = math.floor
 local math_ceil = math.ceil
 local math_max = math.max
@@ -167,6 +172,66 @@ function FM.CooldownWindowRead(ids)
     if any then FM.CooldownRead(reads) end
 end
 
+---------------------------------------------------------------- a craft made by using an item (FRV-544)
+
+local LOGIN_READ = 5          -- seconds after login until the items' cooldowns are read
+local USE_READ = 2            -- seconds after a use until its item's cooldown is read (the cast's global cooldown is over)
+local GLOBAL_COOLDOWN = 2     -- a duration up to this is the global cooldown's, which says nothing
+local CLOCK_WRAP = 4294967.296 -- 2^32 ms: the client's clock starts with the computer, so a cooldown that began before
+                              -- its last start can come as a time ahead of GetTime() by this much
+
+-- The seconds an item's cooldown still runs (C_Container.GetItemCooldown: start, duration, enable; each checked for a
+-- secret value), false when none runs, nil when the answer says nothing (no answer, a secret one, a cooldown on hold,
+-- the global cooldown, times that do not fit each other)
+function FM.ItemCooldownLeft(id)
+    local get = C_Container and C_Container.GetItemCooldown
+    if type(get) ~= "function" or type(GetTime) ~= "function" then return nil end
+    local ok, start, duration, enable = pcall(get, id)
+    if not ok or not IsNumber(start) or not IsNumber(duration) or FM.IsSecret(enable) then return nil end
+    if duration <= 0 then return false end
+    if enable == 0 or enable == false or duration <= GLOBAL_COOLDOWN then return nil end
+    local now = GetTime()
+    local ahead = start > now + 1
+    if ahead then start = start - CLOCK_WRAP end
+    local left = start + duration - now
+    if left > duration + 1 or (ahead and left <= 0) then return nil end
+    return left > 0 and left or false
+end
+
+-- Read the cooldown of each use craft's item the character holds (bags and bank) and save its end like a recipe's.
+-- runningOnly: an answer "none" changes nothing (right after the use, the client may not know the cooldown yet)
+function FM.UseCooldownRead(runningOnly)
+    if type(FM.USE_CRAFTS) ~= "table" or not FM.Owned then return end
+    local reads, any = {}, false
+    for id, d in pairs(FM.USE_CRAFTS) do
+        if FM.RecipeCooldownData(d.spell) and (FM.Owned(tostring(id)) or 0) > 0 then
+            local left = FM.ItemCooldownLeft(id)
+            if left or (left == false and not runningOnly) then
+                reads[d.spell] = left
+                any = true
+            end
+        end
+    end
+    if any then FM.CooldownRead(reads) end
+end
+
+-- Whether a spell is a use craft's
+local function IsUse(spell)
+    for _, d in pairs(type(FM.USE_CRAFTS) == "table" and FM.USE_CRAFTS or {}) do
+        if d.spell == spell then return true end
+    end
+    return false
+end
+
+local function ReadLater(seconds, runningOnly)
+    C_Timer.After(seconds, function()
+        local ok, err = pcall(FM.UseCooldownRead, runningOnly)
+        if not ok and geterrorhandler then geterrorhandler()(err) end
+    end)
+end
+
+FM.On("PLAYER_LOGIN", function() ReadLater(LOGIN_READ, false) end)
+
 -- The player's own casts (UNIT_SPELLCAST_SUCCEEDED, SecretWhenUnitSpellCastRestricted: the spell ID is checked with
 -- issecretvalue first): a frame of its own with the unit filter, as trade/Crafts.lua does
 if CreateFrame then
@@ -176,6 +241,7 @@ if CreateFrame then
         if FM.IsSecret(unit) or unit ~= "player" or not IsNumber(spell) then return end
         local ok, err = pcall(FM.CooldownCast, spell)
         if not ok and geterrorhandler then geterrorhandler()(err) end
+        if IsUse(spell) then ReadLater(USE_READ, true) end
     end)
 end
 

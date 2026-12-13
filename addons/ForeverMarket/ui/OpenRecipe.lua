@@ -82,6 +82,8 @@ function FM.CraftTarget(tab, row)
     if other then
         return nil, string_format("%s %s it: log in on %s", other, craft.learned and "knows" or "can learn", other)
     end
+    -- made by using an item (FRV-544): no profession window lists it
+    if craft.useItem then return nil, string_format("made by using your %s, not in the profession window", craft.useName or "tool") end
     if not craft.learned then return nil, "you don't know this recipe yet" end
     if not IsNumber(craft.spell) then return nil, "its recipe is not known yet: open " .. tostring(craft.profName or "the profession") .. " once" end
     -- a pick's crafts left of its target (FRV-104: what you crafted since its plan is off), else its plan's

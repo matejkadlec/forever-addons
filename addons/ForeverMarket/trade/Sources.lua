@@ -229,6 +229,25 @@ local function DataRecipe(spell)
     return { id = spell, itemId = tostring(d[1]), learned = false, reagents = reagents, makes = d[2] or 1, fromPattern = true }
 end
 
+-- An item's name as the AddOn's own records or the client's cache know it, nil while neither does
+local function KnownName(id)
+    local name = FM.R().names[tostring(id)]
+    if name then return name end
+    if not (C_Item and C_Item.GetItemNameByID) then return nil end
+    local ok, cached = pcall(C_Item.GetItemNameByID, tonumber(id))
+    if ok and type(cached) == "string" and cached ~= "" and not FM.IsSecret(cached) then return cached end
+    return nil
+end
+
+-- A craft made by using an item (FRV-544; id, d: an entry of FM.USE_CRAFTS, trade/CooldownData.lua): "Refined Deeprock
+-- Salt (Salt Shaker)", shaped like ForeverArtisan's recipe (the same loop takes both). Every character whose skill lets it
+-- use the item knows it, and its one tool is the item (useItem), found by its ID
+local function UseRecipe(id, d)
+    local tool = KnownName(id) or d.name
+    return { id = d.spell, itemId = d.product, name = string.format("%s (%s)", KnownName(d.product) or d.productName, tool),
+        learned = true, makes = d.makes, reagents = d.reagents, tools = { { name = tool } }, useItem = id }
+end
+
 -- Whether the client holds an item's data (C_Item.IsItemDataCachedByID): its tooltip is complete then, in any language
 local function ItemCached(id)
     local api = C_Item and C_Item.IsItemDataCachedByID
@@ -1410,8 +1429,9 @@ end
 -- Leatherworking (300)") and is sold on the AH too. ForeverArtisan names it among a recipe's tools and lists it as a
 -- recipe of its profession in the group "Camping" (FM.BuildSources: craft.stations). A tool without such a recipe (an
 -- Enchanting rod, the Black Forge) is no station: Picks keeps its plain check for it (trade/Picks.lua Tools). A spell
--- focus that a camp feature of another name serves ("Alchemy Lab": the Alchemy Laboratory, FRV-522) is found by the
--- recipe's spell in the client's data (trade/RequirementData.lua FM.CRAFT_STATION) and named as that station.
+-- focus that a camp feature of another name serves ("Alchemy Lab": the Alchemy Laboratory, FRV-522), or that
+-- ForeverArtisan names no tool for (Cooking's Iron Oven, FRV-545), is found by the recipe's spell in the client's data
+-- (trade/RequirementData.lua FM.CRAFT_STATION) and named as that station.
 
 -- A recipe's tools (FM.BuildSources; FRV-362, FRV-522, FRV-532): spell, the recipe's; names, the tool names
 -- ForeverArtisan read for it, in the client's order (the spell focus first, then the tools you carry: "Alchemy Lab,
@@ -1424,16 +1444,26 @@ end
 --     leave room for it next to the tools. One the world provides (FM.CRAFT_FOCUS, FRV-532): free (a city's Anvil or
 --     Forge) it is no tool at all, also when a Camping recipe has its name; place-bound (the Black Anvil) a tool that
 --     is no station, with its place. One a camp feature of another name serves (FM.CRAFT_STATION: "Alchemy Lab") is
---     named as that station when the character has its Camping recipe, else left as it is;
+--     named as that station when the character has its Camping recipe, else left as it is. A name that is that
+--     station already (a Sewing Machine) takes no tool's place; when the names leave no room for the station (Cooking's
+--     recipes name no tool, the Iron Oven's included, FRV-545), it is added;
 --   * a tool whose items' names are not known (you never had one) takes a position left, from the last one back.
 -- Returns the tools' names, their stations, { [name] = items } for the tools named by their items (nil for none) and
--- { [name] = place } for a place-bound focus ("" when no place is known; nil for none)
+-- { [name] = place } for a place-bound focus ("" when its place is not named; nil for none)
 function FM.CraftRequirements(spell, names, camp)
     local isSpell = type(spell) == "number"
     local tools = isSpell and FM.CRAFT_TOOL and FM.CRAFT_TOOL[spell] or nil
     if type(tools) ~= "table" then tools = {} end
     local alias = isSpell and FM.CRAFT_STATION and FM.CRAFT_STATION[spell] or nil
     local world = isSpell and FM.CRAFT_FOCUS and FM.CRAFT_FOCUS[spell] or nil
+    -- the character's station that serves the focus, and whether one of the names is it already (FRV-545)
+    local served, named
+    if alias then
+        for _, s in pairs(camp or {}) do
+            if s.key == tostring(alias) then served = s break end
+        end
+        for _, name in ipairs(served and names or {}) do named = named or camp[name] == served end
+    end
     -- the positions of the tools no station has the name of
     local rest = {}
     for i, name in ipairs(names) do
@@ -1444,11 +1474,7 @@ function FM.CraftRequirements(spell, names, camp)
     for t, items in ipairs(tools) do
         local known = {}
         for _, id in ipairs(items) do
-            local name = FM.R().names[tostring(id)]
-            if not name and C_Item and C_Item.GetItemNameByID then
-                local ok, cached = pcall(C_Item.GetItemNameByID, id)
-                if ok and type(cached) == "string" and not FM.IsSecret(cached) then name = cached end
-            end
+            local name = KnownName(id)
             if name then known[name] = true end
         end
         for _, i in ipairs(rest) do
@@ -1460,7 +1486,7 @@ function FM.CraftRequirements(spell, names, camp)
     end
     -- the spell focus: the first one left (a world's focus among all, a station's name too)
     local focusAt
-    if (alias or world ~= nil) and #names > #tools then
+    if (alias or world ~= nil) and #names - (named and 1 or 0) > #tools then
         for i = 1, #names do
             if not at[i] and (world ~= nil or not (camp and camp[names[i]])) then focusAt = i break end
         end
@@ -1473,12 +1499,6 @@ function FM.CraftRequirements(spell, names, camp)
     for t = #tools, 1, -1 do
         if not placed[t] and left[1] then
             at[table.remove(left)] = tools[t]
-        end
-    end
-    local served
-    if alias and focusAt and camp then
-        for _, s in pairs(camp) do
-            if s.key == tostring(alias) then served = s break end
         end
     end
     local list, stations, seen, toolItems, places = {}, {}, {}, nil, nil
@@ -1507,6 +1527,11 @@ function FM.CraftRequirements(spell, names, camp)
                 end
             end
         end
+    end
+    -- the station no name stands for (FRV-545)
+    if served and not named and not focusAt then
+        list[#list + 1] = served.name
+        stations[#stations + 1] = served
     end
     return list, stations, toolItems, places
 end
@@ -2348,6 +2373,8 @@ function FM.BuildSources()
                             if type(tool) == "table" and type(tool.name) == "string" then names[#names + 1] = tool.name end
                         end
                         local tools, stations, toolItems, places = FM.CraftRequirements(r.id, names, stationsOf[c.key])
+                        -- a use craft's tool is its item (FRV-544)
+                        if r.useItem then toolItems = { [names[1]] = { r.useItem } } end
                         local craft = {
                             key = product, recipe = r.name or recipeName, prof = prof.short, profName = prof.name, tools = tools,
                             stations = stations[1] and stations or nil,
@@ -2364,6 +2391,8 @@ function FM.BuildSources()
                             -- the specialization it needs, and specNeed while the character has none (FRV-110)
                             spec = spec, specNeed = spec and not charSpec and spec or nil,
                             fromPattern = r.fromPattern, -- built from its pattern's lines (FRV-199)
+                            -- made by using this item (FRV-544: a Salt Shaker), never in the profession window; its name
+                            useItem = r.useItem and tostring(r.useItem) or nil, useName = r.useItem and names[1] or nil,
                             drop = drop, -- its one way to learn is the kind "drop" (FRV-535)
                             -- a Camping recipe (FRV-454): it makes a crafting station, its Blueprint teaches it
                             camping = r.group == "Camping" or nil,
@@ -2447,6 +2476,13 @@ function FM.BuildSources()
                 if type(recipeID) == "number" then r.id = recipeID end
             end
             Consider(recipeName, r)
+        end
+        -- the crafts made by using an item (FRV-544), for a character whose skill lets it use the item
+        for id, d in pairs(FM.USE_CRAFTS or {}) do
+            if d.line == prof.line and (tonumber(data.skill) or 0) >= d.skill then
+                local r = UseRecipe(id, d)
+                Consider(r.name, r)
+            end
         end
     end
 

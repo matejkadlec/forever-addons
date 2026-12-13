@@ -462,6 +462,9 @@ local function MaterialUnit(key, need, view, depth, crafts)
         end
     end
     local craft = depth < MAX_DEPTH and crafts[key]
+    -- one made by using an item (FRV-544) is never a material's: one use in days does not supply a batch, so a Refined
+    -- Deeprock Salt costs what the AH asks for it
+    if craft and craft.useItem then craft = nil end
     local alt, noCraft
     if craft and craft.learned then
         -- makes: what one craft makes on average (a Legacy perk's extra results, FRV-412: FM.CraftYield), so the unit

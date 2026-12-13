@@ -3,7 +3,8 @@ local _, FM = ...
 -- Recipe cooldowns (FRV-520), from the WoW: Forever client's own tables (build 1.60.1.71346, read through wago.tools,
 -- product wowf): the recipes (SpellEffect Effect 24) of the professions in SkillLineAbility
 -- (Alchemy, Blacksmithing, Cooking, Engineering, First Aid, Leatherworking, Tailoring)
--- whose cooldown (SpellCooldowns: RecoveryTime, or CategoryRecoveryTime) is a minute or more.
+-- whose cooldown (SpellCooldowns: RecoveryTime, or CategoryRecoveryTime) is a minute or more, and the use crafts'
+-- below.
 -- Made by tools/build_cooldowns.py: never edit by hand, run it again after a client patch.
 -- [recipe spell ID] = its cooldown in seconds
 FM.RECIPE_COOLDOWN = {
@@ -19,6 +20,7 @@ FM.RECIPE_COOLDOWN = {
     [17565] = 82800,
     [17566] = 82800,
     [18560] = 342000,
+    [19566] = 255600,
     [22430] = 7200,
     [25146] = 600,
     [1317279] = 169200,
@@ -39,4 +41,15 @@ FM.RECIPE_COOLDOWN_GROUP = {
     [22430] = 310,
     [25146] = 310,
     [1317279] = 310,
+}
+
+-- The crafts made by using an item (FRV-544), which no profession window lists: the items of these professions
+-- whose use makes an item the AH takes from reagents and leaves the item (tools/build_cooldowns.py use_crafts).
+-- trade/Sources.lua makes each a craft of its profession. [item ID] = { name, spell = the use's, line = the skill
+-- line it asks for, skill = the rank, cast = ms, product, productName, makes, reagents }, the names in English;
+-- its cooldown is its spell's in FM.RECIPE_COOLDOWN
+FM.USE_CRAFTS = {
+    [15846] = { name = "Salt Shaker", spell = 19566, line = 165, skill = 250, cast = 25000,
+        product = 15409, productName = "Refined Deeprock Salt", makes = 1,
+        reagents = { { id = 8150, n = 1, name = "Deeprock Salt" } } },
 }
