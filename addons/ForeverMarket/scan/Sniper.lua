@@ -211,6 +211,8 @@ local S = {
     refused = {},    -- [key] = { at = GetTime(), offers = { [unit] = listed units }, one } the offers of its last
                      -- purchase the server refused, one = it held a single offer (FRV-482); while it is there the
                      -- item's hits take one offer at a time
+    stale = {},      -- [key] = true after a purchase the server refused, until the next answer for the item: the results
+                     -- the client holds still show the units it did not have (EvaluateHeld, FRV-608)
     kind = {},       -- [key] = "item" when the AH sells it per auction (not a commodity)
     buy = nil,       -- the purchase in flight, see SnipeBuyClick
     buyId = 0,
@@ -916,10 +918,11 @@ local FollowShift -- defined below
 
 -- Results of an item the client already holds (Blizzard's Buy page, an earlier search): evaluated right away.
 -- An old result is safe: the server's quote is checked against it before any gold leaves.
+-- Not after a purchase the server refused (S.stale): they still show the units it did not have, the next answer decides
 local function EvaluateHeld(key)
     local itemID = FM.ItemIDFromKey(key)
     local ah = C_AuctionHouse
-    if not (S.active and itemID and ah and ah.GetNumCommoditySearchResults) then return end
+    if not (S.active and itemID and not S.stale[key] and ah and ah.GetNumCommoditySearchResults) then return end
     local ok, n = pcall(ah.GetNumCommoditySearchResults, itemID)
     if ok and IsNumber(n) and n > 0 then Evaluate(itemID) end
 end
@@ -1421,10 +1424,10 @@ function FM.SnipeFollowPlan(picks, at, changed)
                 removed[#removed + 1] = Name(key)
             else
                 saved.n = limit
-                S.hits[key] = nil -- a hit was sized for the old limit (a purchase on its way is checked again at its quote)
-                EvaluateHeld(key)
                 local after = Left(key)
                 if after ~= before then
+                    S.hits[key] = nil -- it was sized for the old limit (a purchase on its way is checked again at its quote)
+                    EvaluateHeld(key)
                     changes[#changes + 1] = string_format("%s %s left (was %s)", Name(key), FM.FormatCount(after or 0),
                         FM.FormatCount(before or 0))
                 end
@@ -1855,6 +1858,7 @@ FM.On("COMMODITY_SEARCH_RESULTS_UPDATED", function(itemID)
     -- the answer the client holds for the item now: to the sniper's own search, sent then, or to another's (Blizzard's
     -- pages, another AddOn; FRV-482: its time of sending is not known, so it never makes a ghost)
     S.answer[itemID] = waiting ~= nil and waiting.itemID == itemID and waiting.sent or false
+    S.stale[tostring(itemID)] = nil
     if waiting and waiting.itemID == itemID then S.waiting = nil end
     if S.active then Evaluate(itemID) end
 end)
@@ -2300,6 +2304,7 @@ FM.On("COMMODITY_PURCHASE_FAILED", function()
     S.buy = nil
     S.unanswered = 0
     S.hits[buy.key] = nil
+    S.stale[buy.key] = true -- no hit from the results that show the offer it just refused (FRV-608)
     UncountUnits(buy) -- the server says nothing was bought: give its units and its gold back
     Release(buy.budget, buy.key, buy.reserved, buy.qty)
     S.lastSent = 0

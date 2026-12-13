@@ -11,9 +11,12 @@
 --   * a purchase the sniper confirmed and the server has not answered counts as bought: a click does not add its units
 --     again; when it fails they are back, also for picks the click changed meanwhile, and Bought now, Bought today and
 --     the purchase log stay as before it
+--   * a refused purchase leaves no hit until the next search answers: the results the client holds still list its units;
+--     the other items' hits stay
 --   * a smaller offer counts only its units; a purchase of another character or by hand never raises Bought now
 --   * an amount you raise and a new plan never raise the sniper's units by themselves, the click does
---   * a flip tops up like a craft; what its material's crafts bought is theirs first
+--   * a flip tops up like a craft; what the plan's crafts bought of its item is theirs first, a craft out of scope comes
+--     after the flip
 --   * purchases bought in full since the plan are named in the pick's chat line, as the click leaves them out
 --   * an item removed from the list gets a pick's units as a new one, not the number it had
 -- The plans are made by hand here (pickamount_test.lua has the plan's own picks, snipetrace_test.lua the sniper alone).
@@ -65,7 +68,7 @@ local function World()
     env.C_AuctionHouse = ah
     FM.ahOpen, FM.snipeWindowShown = true, true
     FM.SnipeStart()
-    local w = { FM = FM, env = env }
+    local w = { FM = FM, env = env, ah = ah }
     -- A new plan: the sniper follows it, as after every plan
     function w.Plan(picks)
         env.clock = env.clock + 60
@@ -84,14 +87,17 @@ local function World()
         H.eq(#env.printed, 1, "one chat line for a click")
         return env.printed[1]
     end
-    -- One wheel step on an offer of qty units, its purchase confirmed and not answered; returns the units, 0 for none
-    function w.Confirm(key, qty)
+    -- One wheel step on an offer of qty units, its purchase confirmed and not answered; returns the units, 0 for none.
+    -- keep: no search answered since, so the results the client holds still show the offer
+    function w.Confirm(key, qty, keep)
         local id, before = tonumber(key), #ah.started
         ah.results[id] = { { unitPrice = 4000, quantity = qty, numOwnerItems = 0 } }
         env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", id)
         FM.SnipeBuyClick()
-        ah.results[id] = {}
-        env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", id)
+        if not keep then
+            ah.results[id] = {}
+            env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", id)
+        end
         if #ah.started == before then return 0 end
         local asked = ah.started[#ah.started]
         env.FireEvent("COMMODITY_PRICE_UPDATED", 4000, 4000 * asked)
@@ -320,6 +326,40 @@ H.test("snipe click: units of a purchase that waits for its answer are not added
     -- the same once more, answered well: counted once
     H.eq(w.Buy(THREAD, 20), 11, "all 11")
     H.same({ w.State(THREAD), w.FM.BoughtSince(THREAD, 0) }, { { 11, 11, 0 }, 11 }, "11 / 11, 11 in the log")
+end)
+
+H.test("snipe click: after a refused purchase its old offer is no hit until the next search answers", function()
+    for _, click in ipairs({ false, true }) do
+        local w = World()
+        local picks = w.Plan({ Craft(PANTS, 0, { { THREAD, 6 }, { HIDE, 3 } }), Craft(BREAST, 0, { { THREAD, 5 } }) })
+        w.Click(picks[1])
+        -- an offer of the hide found earlier, at its price
+        w.ah.results[tonumber(HIDE)] = { { unitPrice = 3000, quantity = 3, numOwnerItems = 0 } }
+        w.env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", tonumber(HIDE))
+        local hide = w.FM.SnipeItemState(HIDE).hit
+        H.eq(hide ~= nil, true, "the hide's offer")
+        w.FM.SnipeSetPaused(HIDE, true)
+        H.eq(w.Confirm(THREAD, 6, true), 6, "confirmed, the client still holds the offer")
+        w.FM.SnipeSetPaused(HIDE, false)
+        hide = w.FM.SnipeItemState(HIDE).hit
+        if click then w.Click(picks[2]) end -- its units count the 6 as bought: the failure changes the item's number
+        w.Answer(false)
+        H.same(w.State(THREAD), click and { 0, 11, 11 } or { 0, 6, 6 }, "the units are back")
+        H.eq(w.FM.SnipeItemState(THREAD).hit, nil, "no hit from the offer the server just refused")
+        H.eq(w.FM.SnipeItemState(HIDE).hit, hide, "the other item's offer is the one it was")
+        -- a wheel step now takes the hide, never the thread again
+        w.FM.SnipeSetPaused(HIDE, true)
+        local n = #w.ah.started
+        w.FM.SnipeBuyClick()
+        H.eq(#w.ah.started, n, "nothing to buy")
+        if not click then w.Click(picks[2]) end -- nor does a click make one of it
+        w.FM.SnipeBuyClick()
+        H.eq(#w.ah.started, n, "still nothing")
+        w.env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", tonumber(THREAD))
+        H.eq(w.FM.SnipeItemState(THREAD).hit ~= nil, true, "the next answer still lists it: a hit again")
+        w.FM.SnipeBuyClick()
+        H.eq(#w.ah.started, n + 1, "and bought with the next step")
+    end
 end)
 
 H.test("snipe click: a purchase that fails after its pick needs the item no more is not bought again", function()
