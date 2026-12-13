@@ -733,9 +733,10 @@ outline around what they point at. Everything they say is also on the help page.
   Settings > Tabs the chapter is passed. The tour selects the tab once per step: when you click another tab, its bubble
   waits until Picks is shown again
 * **Buy** (1.156, FRV-495): at the Auction House the tour selects the Buy tab and shows its lists (the plan's purchases,
-  Flips, Favorites, Watchlist, a search) and the listings of the row you click with the bar under them. Away from the
-  Auction House, where the strip has no Buy tab, a bubble says so and waits for you to open it; its **Skip** passes the
-  chapter. Passed too with Buy hidden in Settings > Tabs
+  Flips, Favorites, Watchlist, a search; while the plan has no pick it says to search for an item) and the listings of
+  the row you click with the bar under them. Away from the Auction House, where the strip has no Buy tab, a bubble says
+  so and waits for you to open the Auction House and the marketplace there; its **Skip** passes the chapter. Passed too
+  with Buy hidden in Settings > Tabs
 * **Sniper:** it asks you to open the sniper (**FM: snipe** or its key) and never opens it itself; then the mouse
   wheel's light (it buys while the window is open at the Auction House), the add row and the budget, each bubble beside
   the window: the light's and the add row's right of it, else left of it, level with what they point at (1.133,

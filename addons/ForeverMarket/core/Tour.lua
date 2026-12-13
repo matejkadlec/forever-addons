@@ -143,16 +143,21 @@ FM.TOUR_STEPS = {
 
     -- Buy (FRV-495): the strip shows the tab only at the Auction House, so away from it the first step waits there with a
     -- Skip, which passes the chapter (at the Auction House that step is passed unseen); its need of the marketplace makes
-    -- a Skip on opening the marketplace pass the chapter too. The tour selects the tab, it never buys or searches
+    -- a Skip on opening the marketplace pass the chapter too. The tour selects the tab, it never buys or searches. A new
+    -- player gets here right after the first scan, hours before the plan has a pick: the Plan list is empty then (noPicks)
     { id = "buy-go", chapter = "buy", needs = { "table" }, unless = "buyHidden", advance = "ah",
         title = "Buy, at the Auction House",
-        text = "The marketplace's {tab:buy} tab is your shopping list, with prices checked live, so it shows only while the Auction House is open. Open the Auction House and the tour goes on there by itself; Skip goes on to the sniper." },
+        text = "The marketplace's {tab:buy} tab is your shopping list, with prices checked live, so it shows only while the Auction House is open. Open the Auction House and, there, the marketplace ({key:FOREVERMARKET_TABLE}): the tour goes on by itself. Skip goes on to the sniper." },
     { id = "buy-list", chapter = "buy", needs = { "table", "tab:buy", "idle" }, advance = "next",
         anchor = "table.buyList", sides = { "bottom", "top" }, align = "start",
+        variants = { { when = "noPicks",
+            text = "What to buy now. The first list is the plan's: what its picks need, empty until Picks has one. Until then type an item's name in the search box and press Enter: the list shows what it finds. The prices are checked live, one item after another, and the list stays while you buy." } },
         title = "Buy: your shopping list",
         text = "What to buy now: at first what the plan's picks need, each with the units still to buy and the most to pay. Choose another list here (Flips, Favorites, Watchlist), or type an item's name in the search box. The prices are checked live, one item after another, and the list stays while you buy." },
     { id = "buy-listings", chapter = "buy", needs = { "table", "tab:buy" }, advance = "next",
         anchor = "table.buyPanel", sides = { "right", "left", "bottom" }, align = "start",
+        variants = { { when = "noPicks",
+            text = "{click:buy.select} a row once the list has one, for example from a search: its listings show here, the cheapest first. In the bar below, set how many units you want and the most to pay for one: the listings they come from are marked, and the bar shows the total. {click:buy.open} finds the item at the Auction House, where you buy it." } },
         title = "Its listings, and the bar",
         text = "{click:buy.select} a row: its listings show here, the cheapest first. In the bar below, set how many units you want and the most to pay for one: the listings they come from are marked, and the bar shows the total. {click:buy.open} finds the item at the Auction House, where you buy it." },
 
@@ -170,9 +175,9 @@ FM.TOUR_STEPS = {
     { id = "sniper-add", chapter = "sniper", needs = { "snipe" }, advance = "next",
         anchor = "snipe.addRow", around = "snipe.window", sides = SNIPE_SIDES, align = "center",
         variants = { { when = "noRequireUnits",
-            text = "Type an item's name or drag it here from your bags. Set the most you pay for one and, if you like, how many at most, then click Add. The sniper never pays more than your price. In the marketplace, {click:row.snipe} on a row adds what it buys." } },
+            text = "Type an item's name or drag it here from your bags. Set the most you pay for one and, if you like, how many at most, then click Add. The sniper never pays more than your price. In the marketplace, {click:row.snipe} on a row of {tab:picks}, {tab:latest} or {tab:flips} adds what it buys." } },
         title = "Add an item",
-        text = "Type an item's name or drag it here from your bags. Set the most you pay for one and how many at most (an item without that number buys nothing), then click Add. The sniper never pays more than your price. In the marketplace, {click:row.snipe} on a row adds what it buys." },
+        text = "Type an item's name or drag it here from your bags. Set the most you pay for one and how many at most (an item without that number buys nothing), then click Add. The sniper never pays more than your price. In the marketplace, {click:row.snipe} on a row of {tab:picks}, {tab:latest} or {tab:flips} adds what it buys." },
     -- the budget as scan/Sniper.lua has it: snipeUniversalPct (50) % of your gold when it was last refreshed, refreshed
     -- at every opening of the window while "Automatically refresh budget" (snipeAutoRefresh) is on, else at the daily reset
     { id = "sniper-budget", chapter = "sniper", needs = { "snipe" }, advance = "next",

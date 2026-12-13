@@ -374,6 +374,29 @@ H.test("tour anchors: the texts follow the settings as FM.TourWorld reads them: 
         "Require max units in sniper off: the number is the player's choice")
 end)
 
+H.test("tour anchors: the sniper's add step names tabs whose rows Shift+click snipes; Buy's steps fit an empty plan (FRV-495)", function()
+    local FM, env = Scene({ ah = true, table = "buy", plan = "empty" })
+    H.eq(FM.TourWorld().tab, "buy", "(on Buy, as the tour leaves it)")
+    local view = ViewAt(FM, "buy-list")
+    H.same({ view.anchor, view.text:find("empty until Picks has one", 1, true) ~= nil }, { "table.buyList", true },
+        "a plan without a pick: how to fill the list")
+    view = ViewAt(FM, "buy-listings")
+    H.same({ view.anchor, (view.text:find("Click a row once the list has one", 1, true)) }, { "table.buyPanel", 1 },
+        "its listings")
+    local snipes = {}
+    for _, id in ipairs(FM.GuideClick("row.snipe").tabs) do snipes[id] = true end
+    H.eq(snipes.buy, nil, "(Shift+click on a Buy row links it)")
+    local step, named = FM.TourStep("sniper-add"), 0
+    for _, text in ipairs({ step.text, step.variants[1].text }) do
+        for id in text:gmatch("{tab:(%w+)}") do
+            H.eq(snipes[id], true, "sniper-add: Shift+click snipes on " .. id)
+            named = named + 1
+        end
+    end
+    H.eq(named, 6, "three tabs named in each text")
+    NoErrors(env, "the Buy tab with an empty plan")
+end)
+
 ---------------------------------------------------------------- the walk
 
 H.test("tour anchors: a walk through the whole tour on the built windows shows every step in order, none skipped", function()

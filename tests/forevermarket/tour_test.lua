@@ -536,6 +536,8 @@ H.test("tour: the Buy chapter shows at the AH, waits with Skip away from it, and
     local view = FM.TourView(tour, away)
     H.same({ view.step, view.show, view.anchor, view.button, view.skippable }, { "buy-go", true, nil, nil, true },
         "away from the AH: it says where Buy is")
+    H.eq(view.text:find("Open the Auction House and, there, the marketplace (/fm)", 1, true) ~= nil, true,
+        "both windows the next step needs: a loading screen on the way closes the marketplace")
     -- Skip passes the chapter: the tour does not wait for the AH it was just told about
     FM.TourNext(tour, away)
     H.same({ tour.step, Seen() }, { "sniper-open", { "skipped", "skipped", "skipped" } }, "Skip passes the chapter")
@@ -544,7 +546,7 @@ H.test("tour: the Buy chapter shows at the AH, waits with Skip away from it, and
     view = FM.TourView(tour, { tabs = strip, ahTabs = checked, anchors = {} })
     H.same({ view.step, view.waitsFor, view.show }, { "buy-go", "table", nil }, "the marketplace closed: it waits for it")
     -- at the AH: the first step is passed unseen, the tour selects Buy
-    local ah = On({ ah = true, table = true, tab = "picks", tabs = { picks = true, buy = true }, ahTabs = checked },
+    local ah = On({ ah = true, table = true, picks = 4, tab = "picks", tabs = { picks = true, buy = true }, ahTabs = checked },
         "table.buyList", "table.buyPanel")
     view = FM.TourView(tour, ah)
     H.same({ view.step, view.selectTab, tour.seen["buy-go"] }, { "buy-list", "buy", true }, "at the AH: Buy is selected")
@@ -555,7 +557,13 @@ H.test("tour: the Buy chapter shows at the AH, waits with Skip away from it, and
     view = FM.TourView(tour, ah)
     H.same({ view.step, view.anchor, view.chapterTitle, view.button }, { "buy-list", "table.buyList", "Buy", "Next" },
         "the lists")
+    H.eq(view.text:find("what the plan's picks need", 1, true) ~= nil, true, "the plan has picks")
+    -- a first visit: the scan is saved, the plan has no pick for hours, so the Plan list is empty
+    ah.picks = 0
+    H.eq(FM.TourView(tour, ah).text:find("empty until Picks has one", 1, true) ~= nil, true, "no pick: how to fill the list")
     FM.TourNext(tour, ah)
+    H.eq(FM.TourView(tour, ah).text:find("Click a row once the list has one", 1, true), 1, "no pick: a row from a search")
+    ah.picks = 4
     view = FM.TourView(tour, ah)
     H.same({ view.step, view.anchor, view.sides }, { "buy-listings", "table.buyPanel", { "right", "left", "bottom" } },
         "the listings")
@@ -613,7 +621,7 @@ H.test("tour: the sniper chapter beside its window, the wheel's light or banner;
     view = FM.TourView(tour, w)
     H.same({ view.step, view.anchor, view.around, view.sides }, { "sniper-add", "snipe.addRow", "snipe.window", sides },
         "the add row")
-    H.eq(view.text:find("Shift+click on a row adds what it buys", 1, true) ~= nil, true, "the click from the help source")
+    H.eq(view.text:find("Shift+click on a row of ", 1, true) ~= nil, true, "the click from the help source")
     H.eq(view.text:find("an item without that number buys nothing", 1, true) ~= nil, true, "the number is needed (FRV-506)")
     w.requireUnits = false
     H.eq(FM.TourView(tour, w).text:find("if you like, how many at most", 1, true) ~= nil, true,
