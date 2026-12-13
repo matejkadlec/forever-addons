@@ -307,8 +307,9 @@ local function Search(row)
 end
 
 -- Shift+click on an Upgrades row at the AH, or its menu's "Buy this listing": the window on the row, the listing
--- looked up (not in combat, not while the AH is busy, not after a blocked purchase). A row of gear you own (FRV-206)
--- buys nothing: one chat line says where it is
+-- looked up (not in combat, not while the AH is busy, not after a blocked purchase). Gear you own (a set bundle's piece:
+-- the tab lists no such row since FRV-605, and a bundle offers only its listings) buys nothing: one chat line says where
+-- it is
 function FM.UpgradeBuyOpen(row)
     if type(row) ~= "table" or type(row.itemID) ~= "number" then return end
     if row.owned then

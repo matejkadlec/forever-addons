@@ -7,9 +7,10 @@
 --   * with Set (checked by default, saved): a row's swap (the item in, what it replaces out) counts the bonuses it
 --     reaches and the ones it breaks in its Upgrade, gain and Cost-Benefit; a row Pawn calls none can become an upgrade
 --     and the other way round
---   * set bundles: pieces of one set (on the AH, and with Owned the ones you own) that reach a bonus only together: one
---     row per set and bonus count, the best by Cost-Benefit, names joined with " + ", the slots, the price of the
---     listings (your own pieces cost nothing); BiS shows it in place of the rows of its slots when it beats each
+--   * set bundles: pieces of one set (on the AH, and the ones in your bags and bank) that reach a bonus only together:
+--     one row per set and bonus count, the best by Cost-Benefit, names joined with " + ", the slots, the price of the
+--     listings (your own pieces cost nothing); BCS shows it in place of the rows of its slots when its Cost-Benefit
+--     beats each, BIS when its gain beats theirs summed (FRV-605; upgradesbest_test.lua has the rules on rows of its own)
 --   * Set unchecked: the rows and numbers of before
 -- The real tooltip lines, Pawn's real parsing and the Dressing Room are the in-game test's job.
 
@@ -227,6 +228,7 @@ local function Load(worn, withSets)
     for key, price in pairs(PRICES) do fp[key] = "?:1:" .. FM.Enc(price) .. ":2" end
     FM.R().last = { t = env.clock - 5 * 60, fp = fp, source = "fm", gear = {} } -- gear data, no item with a suffix
     FM.TableSelectTab("upgrades")
+    FM.GetSettings().upgradeBIS = false -- every row (BIS, FRV-605, is on by default)
     return FM, env
 end
 
@@ -266,6 +268,14 @@ end
 local function Ids(rows)
     local ids = {}
     for i, row in ipairs(rows) do ids[i] = row.id end
+    return table.concat(ids, " ")
+end
+
+-- The ids of rows, sorted and joined
+local function SortedIds(rows)
+    local ids = {}
+    for i, row in ipairs(rows) do ids[i] = row.id end
+    table.sort(ids)
     return table.concat(ids, " ")
 end
 
@@ -445,14 +455,15 @@ H.test("upgrade sets: a bundle of pieces that reach a bonus only together beats 
     H.eq(Has(lines, "+ (4) Set: +40 Attack Power.  +20.0 points"), true, "the bonus reached")
     -- the click searches its pieces at the AH, the menu buys each
     H.eq(Ids(FM.UpgradeBundleListings(b)), "16681: 16680:", "the pieces to buy, in the Slot column's order")
-    -- BiS: the bundle in place of the Wrist row (the Waist has none: the Belt alone is no upgrade)
-    FM.GetSettings().upgradeBestPerSlot = true
-    local ids = {}
-    for _, row in ipairs(FM.TableRowsOf("upgrades")) do ids[#ids + 1] = row.id end
-    table.sort(ids)
-    H.eq(table.concat(ids, " "), "15638: 16676: 9001: set:1668:4", "BiS: the bundle, no Bindings row; Hands, Legs, Shoulder")
+    -- BCS and BIS: the bundle in place of the Wrist row (the Waist has none: the Belt alone is no upgrade); BCS: its
+    -- Cost-Benefit beats the Bindings'; BIS: its gain of 20 beats the Bindings' 1 (FRV-605)
+    for _, mode in ipairs({ "bcs", "bis" }) do
+        FM.UpgradesSetBestMode(mode, true)
+        H.eq(SortedIds(FM.TableRowsOf("upgrades")), "15638: 16676: 9001: set:1668:4",
+            mode .. ": the bundle, no Bindings row; Hands, Legs, Shoulder")
+    end
     -- Slots: a bundle shows while each of its slots is checked
-    FM.GetSettings().upgradeBestPerSlot = false
+    FM.UpgradesSetBestMode("bis", false)
     FM.GetSettings().upgradeSlots = { INVTYPE_WAIST = false }
     H.eq(Find(FM.TableRowsOf("upgrades"), "set:1668:4"), nil, "Waist unchecked: no bundle with the belt")
 end)
@@ -471,6 +482,15 @@ H.test("upgrade sets: a bundle with a piece you own costs only its listings", fu
     H.eq(b.price, 5000, "only the Bindings' price")
     H.eq(Has(TipLines(FM, b), "Beaststalker's Gloves  Hands  owned (bags)"), true, "the tooltip: owned")
     H.eq(Ids(FM.UpgradeBundleListings(b)), "16681:", "only the Bindings to buy")
+    for _, row in ipairs(rows) do H.eq(row.owned, nil, "no row of gear you own (FRV-605): " .. row.id) end
+    -- BCS and BIS keep it (FRV-605): BIS's gain of 21.5 against the Bindings' 1 and the listed Gloves' 0.5
+    for _, mode in ipairs({ "bcs", "bis" }) do
+        FM.UpgradesSetBestMode(mode, true)
+        H.eq(SortedIds(FM.TableRowsOf("upgrades")), "15638: 9001: set:1668:4",
+            mode .. ": the bundle with your Gloves, no Bindings or Gloves row")
+        local shown = Find(FM.TableRowsOf("upgrades"), "set:1668:4")
+        H.eq(shown.price, 5000, mode .. ": still only the Bindings' price")
+    end
 end)
 
 -- A piece the buy window bought counts as yours until the next snapshot: the bundle goes on with the piece still to
@@ -521,7 +541,7 @@ H.test("upgrade sets: Set unchecked gives the rows and numbers of before", funct
     end
 end)
 
-H.test("upgrade sets: the checkboxes read BiS and Set, Set checked by default and saved", function()
+H.test("upgrade sets: the checkboxes read BIS, BCS and Set, Set checked by default and saved", function()
     local FM, env = Load(WORN3)
     FM.NumberBox = FM.NumberBox or function() return env.CreateFrame() end
     FM.TableTipHook = FM.TableTipHook or function() end
@@ -529,8 +549,9 @@ H.test("upgrade sets: the checkboxes read BiS and Set, Set checked by default an
     f.search = env.CreateFrame()
     FM.UpgradesCreateFilters(f)
     local w = f.upgradeFilters
-    H.same({ Plain(w.only.label:GetText()), Plain(w.best.label:GetText()), Plain(w.set.label:GetText()),
-        Plain(w.owned.label:GetText()) }, { "Upgrade", "BiS", "Set", "Owned" }, "the checkboxes' labels, in order")
+    H.same({ Plain(w.only.label:GetText()), Plain(w.bis.label:GetText()), Plain(w.bcs.label:GetText()),
+        Plain(w.set.label:GetText()) }, { "Upgrade", "BIS", "BCS", "Set" }, "the checkboxes' labels, in order")
+    H.eq(w.owned, nil, "no Owned (FRV-605)")
     H.eq(FM.UpgradesSetOn(), true, "Set checked by default")
     H.eq(FM.UpgradesFilter().set, true, "in the filter")
     w.set.GetChecked = function() return false end

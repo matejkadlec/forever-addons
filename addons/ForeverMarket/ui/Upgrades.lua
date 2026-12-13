@@ -10,20 +10,19 @@ local _, FM = ...
 --     + 1 again after a /reload or a level-up), Rarities and Slots (dropdowns of checkboxes, saved), Spec (the scales
 --     Pawn shows for this character, only with more than one, saved per character; the spec's name without Pawn's
 --     "<class>: ", FRV-244), Upgrade (FRV-244, checked by default: only Pawn's upgrades; unchecked also the wearable gear
---     that is none, its Upgrade in grey, no Cost-Benefit), BiS (Best in slot, "Best per slot" until 1.78, "BIS" until
---     1.100), Set (FRV-289, checked by default) and Owned ("Owned gear" until 1.78), all saved
+--     that is none, its Upgrade in grey, no Cost-Benefit), BIS and BCS (FRV-605, never both checked: BIS the biggest
+--     upgrade of each slot, checked by default; BCS the best deal of each slot, the "BiS" of 1.100 to 1.153) and Set
+--     (FRV-289, checked by default), all saved
 --   * Cost-Benefit is worked out over the upgrade rows after Level and Rarities, for the chosen scale; Slots, the
---     search, Upgrade and BiS only pick which of them show, so they change no number
+--     search, Upgrade, BIS and BCS only pick which of them show, so they change no number
 --   * Set (FRV-289, trade/UpgradeSets.lua): a row's Upgrade and Cost-Benefit count the item set bonuses its swap reaches
 --     or breaks, and set bundles are listed: pieces of one set that reach a bonus only together, one row with their
---     names ("Beaststalker's Bindings + Gloves + Belt"), slots and summed price (the best per set and bonus count; BiS
---     shows one in place of the rows of its slots when it beats each of them); unchecked, Pawn's own numbers
+--     names ("Beaststalker's Bindings + Gloves + Belt"), slots and summed price (the best per set and bonus count; BIS
+--     and BCS show one in place of the rows of its slots when it beats them); unchecked, Pawn's own numbers
 --   * Red = out of reach now: a price above your gold, a required level above yours
 --   * A row whose listing the buy window found gone (ui/UpgradeBuy.lua, FRV-204) is grey until the next snapshot
---   * Gear you own (FRV-206, "Owned", on by default): rows of the gear in your bags, bank and account bank that
---     beats what you wear, "(bags)" after the name, Price and Cost-Benefit "owned" (above every number, largest
---     first); Cost-Benefit stays the AH upgrade rows' own, BiS picks among the AH upgrade rows only (with Set, a bundle
---     with a piece you own costs only its listings and can be the 100% of Cost-Benefit)
+--   * Gear you own (bags, bank, account bank) is never a row (FRV-605; the "Owned" checkbox of FRV-206 is gone): with
+--     Set it is a piece of a set bundle that costs nothing, so a bundle costs only its listings
 --   * The Gear view of Favorites and Ignored (FRV-207): a dropdown left of Refresh switches those tabs between
 --     "Marketplace" (their market table) and "Gear" (their gear with this tab's columns, FM.GearViewRows), saved per tab
 
@@ -55,7 +54,6 @@ local FAVORITE = " |A:auctionhouse-icon-favorite:13:13|a"
 local STALE_AGE = 3600 -- from this age of the latest snapshot on, a line above the list says its listings are old
 local LEVEL_MIN, LEVEL_MAX = 1, 60
 local EMPTY_SORT = 1e9 -- an empty slot sorts above every %
-local OWNED_SORT = 1e9 -- gear you own sorts above every Cost-Benefit (FRV-206)
 local PLACE_TEXT = { bags = "bags", bank = "bank", account = "account bank" }
 local BAND_TEXT = { [0] = "Short (under 30 minutes)", [1] = "Medium (30 minutes to 2 hours)", [2] = "Long (2 to 12 hours)",
     [3] = "Very long (12 to 48 hours)" }
@@ -308,9 +306,27 @@ function FM.UpgradeSetScale(name)
     if info then info.upgradeScale = name end
 end
 
--- "Owned" (FRV-206, "Owned gear" until 1.78): the gear in your bags and bank is listed too; on unless unchecked (saved)
-function FM.UpgradesOwnedOn()
-    return Settings().upgradeOwned ~= false
+-- "BIS" and "BCS" (FRV-605): which row of each slot the tab shows, "bis" (the biggest upgrade, BIS checked: the
+-- default), "bcs" (the best deal, BCS checked) or nil (both unchecked: every row). Never both: BIS wins a saved pair
+function FM.UpgradesBestMode()
+    local s = Settings()
+    if s.upgradeBIS ~= false then return "bis" end
+    if s.upgradeBCS == true then return "bcs" end
+    return nil
+end
+
+-- A click on BIS ("bis") or BCS ("bcs"), on = checked now: they work as a switch, checking one unchecks the other;
+-- unchecking one leaves both unchecked (saved)
+function FM.UpgradesSetBestMode(mode, on)
+    local s = Settings()
+    on = on and true or false
+    if mode == "bis" then
+        s.upgradeBIS = on
+        if on then s.upgradeBCS = false end
+    elseif mode == "bcs" then
+        s.upgradeBCS = on
+        if on then s.upgradeBIS = false end
+    end
 end
 
 -- "Upgrade" (FRV-244): only Pawn's upgrades for the chosen spec; on unless unchecked (saved)
@@ -323,10 +339,11 @@ function FM.UpgradesSetOn()
     return Settings().upgradeSets ~= false
 end
 
--- The filter of the tab now: { minLevel, maxLevel, quality = { [n] = true }, scale, owned, all, set, keys }
+-- The filter of the tab now: { minLevel, maxLevel, quality = { [n] = true }, scale, all, set, keys }
 -- (FM.EnsureUpgrades, FM.UpgradeRows); all = Upgrade unchecked: the gear that is no upgrade too (FRV-244); set = Set
--- checked (FRV-289); keys = your favorites and ignored items, scored whatever Level and Rarities say for the Gear view
--- of Favorites and Ignored (FRV-207; they pick no row of this tab)
+-- checked (FRV-289; the gear you own is scored only then, as set pieces, FRV-605); keys = your favorites and ignored
+-- items, scored whatever Level and Rarities say for the Gear view of Favorites and Ignored (FRV-207; they pick no row
+-- of this tab)
 function FM.UpgradesFilter()
     local min, max = FM.UpgradesLevelRange()
     local quality = {}
@@ -340,7 +357,7 @@ function FM.UpgradesFilter()
         end
     end
     return { minLevel = min, maxLevel = max, quality = quality, scale = FM.UpgradeScaleChoice(),
-        owned = FM.UpgradesOwnedOn(), all = not FM.UpgradesOnlyOn(), set = FM.UpgradesSetOn(), keys = keys }
+        all = not FM.UpgradesOnlyOn(), set = FM.UpgradesSetOn(), keys = keys }
 end
 
 ---------------------------------------------------------------- the rows
@@ -367,11 +384,9 @@ end
 function FM.UpgradeGone(row) return MarkedNow(gone, row) end
 function FM.UpgradeBought(row) return MarkedNow(bought, row) end
 
--- BiS (Best per slot until 1.78): of each slot the row with the highest Cost-Benefit, of the rings the two best (two ring
--- slots). A listing found gone at the AH ranks below every one still there, so it never hides one you can buy (review
--- round 1). A set bundle (FRV-289) is judged as a whole: it shows when its Cost-Benefit beats the best row of every slot
--- it fills, in place of their rows (a slot one bundle took is not another's); else those slots keep their rows
-local function BestPerSlot(rows, bundles)
+-- The rows by slot name (Chest and Robe are one slot), each slot's list sorted by better, and the names in the order
+-- their first row came
+local function BySlot(rows, better)
     local bySlot, order = {}, {}
     for _, row in ipairs(rows) do
         local name = FM.UpgradeSlotName(row.equipLoc)
@@ -382,18 +397,35 @@ local function BestPerSlot(rows, bundles)
         local list = bySlot[name]
         list[#list + 1] = row
     end
-    local function Better(a, b)
-        local goneA, goneB = FM.UpgradeGone(a), FM.UpgradeGone(b)
-        if goneA ~= goneB then return goneB end
-        if (a.cbRaw or 0) ~= (b.cbRaw or 0) then return (a.cbRaw or 0) > (b.cbRaw or 0) end
-        if (a.price or 0) ~= (b.price or 0) then return (a.price or 0) < (b.price or 0) end
-        return tostring(a.id) < tostring(b.id)
-    end
-    for _, name in ipairs(order) do table_sort(bySlot[name], Better) end
+    for _, name in ipairs(order) do table_sort(bySlot[name], better) end
+    return bySlot, order
+end
+
+-- How many rows of a slot the best of each slot keeps: two for the rings (two ring slots), else one
+local function Places(equipLoc)
+    return equipLoc == "INVTYPE_FINGER" and 2 or 1
+end
+
+-- BCS's order (FRV-605; the order of "BiS" until 1.153): the higher Cost-Benefit, then the lower price, then the id. A
+-- listing found gone at the AH ranks below every one still there, so it never hides one you can buy (review round 1)
+local function BetterDeal(a, b)
+    local goneA, goneB = FM.UpgradeGone(a), FM.UpgradeGone(b)
+    if goneA ~= goneB then return goneB end
+    if (a.cbRaw or 0) ~= (b.cbRaw or 0) then return (a.cbRaw or 0) > (b.cbRaw or 0) end
+    if (a.price or 0) ~= (b.price or 0) then return (a.price or 0) < (b.price or 0) end
+    return tostring(a.id) < tostring(b.id)
+end
+
+-- BCS, best cost-benefit (FRV-605: exactly "BiS" of 1.100 to 1.153, "Best per slot" until 1.78): of each slot the row
+-- with the highest Cost-Benefit, of the rings the two best. A set bundle (FRV-289) is judged as a whole: it shows when
+-- its Cost-Benefit beats the best row of every slot it fills, in place of their rows (a slot one bundle took is not
+-- another's); else those slots keep their rows
+local function BestDealPerSlot(rows, bundles)
+    local bySlot, order = BySlot(rows, BetterDeal)
     local taken, out = {}, {}
     local sorted = {}
     for i, b in ipairs(bundles or {}) do sorted[i] = b end
-    table_sort(sorted, Better)
+    table_sort(sorted, BetterDeal)
     for _, b in ipairs(sorted) do
         local wins = true
         for _, piece in ipairs(b.pieces) do
@@ -409,10 +441,89 @@ local function BestPerSlot(rows, bundles)
     for _, name in ipairs(order) do
         if not taken[name] then
             local list = bySlot[name]
-            local keep = list[1].equipLoc == "INVTYPE_FINGER" and 2 or 1
+            local keep = Places(list[1].equipLoc)
             for i = 1, math_min(keep, #list) do out[#out + 1] = list[i] end
         end
     end
+    return out
+end
+
+-- BIS's order (FRV-605): the biggest upgrade first, the Upgrade column's order: an "empty slot" (no %) above every %,
+-- among those the larger gain (the Pawn points it adds; within one slot a higher % is a larger gain too, against the
+-- same item you wear); then the higher Cost-Benefit, the lower price, the id. A listing found gone at the AH ranks
+-- below every one still there
+local function BetterUpgrade(a, b)
+    local goneA, goneB = FM.UpgradeGone(a), FM.UpgradeGone(b)
+    if goneA ~= goneB then return goneB end
+    local emptyA, emptyB = a.empty and true or false, b.empty and true or false
+    if emptyA ~= emptyB then return emptyA end
+    if emptyA then
+        if (a.gain or 0) ~= (b.gain or 0) then return (a.gain or 0) > (b.gain or 0) end
+    elseif (a.pct or 0) ~= (b.pct or 0) then
+        return (a.pct or 0) > (b.pct or 0)
+    end
+    return BetterDeal(a, b)
+end
+
+-- The order BIS judges set bundles in: the larger gain first, then BCS's order
+local function BiggerBundle(a, b)
+    if (a.gain or 0) ~= (b.gain or 0) then return (a.gain or 0) > (b.gain or 0) end
+    return BetterDeal(a, b)
+end
+
+-- BIS, best in slot (FRV-605): of each slot the biggest upgrade (BetterUpgrade), of the rings the two best, whatever its
+-- price. A set bundle (FRV-289) is judged as a whole against the rows it would take the place of: per slot it fills,
+-- as many of that slot's best rows as it puts pieces there (one ring: the best ring, the second stays), a listing found
+-- gone counting nothing. It shows when its gain beats their gains summed, in place of all of them at once; else those
+-- slots keep their rows. A bundle's gain and a row's are the same measure (Pawn points over what you wear in those
+-- slots, on the chosen scale, the set bonuses counted), so the sum is what buying those rows would give. The bundles
+-- with the larger gain are judged first; a place one bundle took is not another's
+local function BestUpgradePerSlot(rows, bundles)
+    local bySlot, order = BySlot(rows, BetterUpgrade)
+    local taken, out = {}, {} -- slot name -> the places bundles took (from its best row down)
+    local sorted = {}
+    for i, b in ipairs(bundles or {}) do sorted[i] = b end
+    table_sort(sorted, BiggerBundle)
+    for _, b in ipairs(sorted) do
+        local want, places, names = {}, {}, {} -- per slot name: its pieces, its places
+        for _, piece in ipairs(b.pieces) do
+            local name = FM.UpgradeSlotName(piece.equipLoc)
+            if not want[name] then
+                names[#names + 1] = name
+                want[name], places[name] = 0, Places(piece.equipLoc)
+            end
+            want[name] = want[name] + 1
+        end
+        local fits, rivals = true, 0
+        for _, name in ipairs(names) do
+            local from, n = taken[name] or 0, math_min(want[name], places[name])
+            if from + n > places[name] then fits = false end
+            local list = bySlot[name] or {}
+            for i = from + 1, from + n do
+                local row = list[i]
+                if row and not FM.UpgradeGone(row) then rivals = rivals + (row.gain or 0) end
+            end
+        end
+        if fits and (b.gain or 0) > rivals then
+            for _, name in ipairs(names) do taken[name] = (taken[name] or 0) + math_min(want[name], places[name]) end
+            out[#out + 1] = b
+        end
+    end
+    for _, name in ipairs(order) do
+        local list = bySlot[name]
+        for i = (taken[name] or 0) + 1, math_min(Places(list[1].equipLoc), #list) do out[#out + 1] = list[i] end
+    end
+    return out
+end
+
+-- The best of each slot among rows (the AH upgrade rows) and bundles (the set bundles, FRV-289): mode "bis" (BIS),
+-- "bcs" (BCS), else every row and bundle (FRV-605; the tests call it with rows of their own)
+function FM.UpgradeBestPerSlot(rows, bundles, mode)
+    if mode == "bis" then return BestUpgradePerSlot(rows, bundles) end
+    if mode == "bcs" then return BestDealPerSlot(rows, bundles) end
+    local out = {}
+    for _, row in ipairs(rows or {}) do out[#out + 1] = row end
+    for _, row in ipairs(bundles or {}) do out[#out + 1] = row end
     return out
 end
 
@@ -468,14 +579,15 @@ local function RetrySoon()
 end
 
 -- The scored rows inside the filter and the AH upgrade rows among them with their Cost-Benefit (the typical price kept
--- for the row tooltip); gear you own (FRV-206) and gear that is no upgrade (FRV-244) have none. With Set (FRV-289) also
--- the set bundles, made of the set pieces inside the filter that are not ignored and not found gone (a piece the buy
--- window bought stays, as yours), their Cost-Benefit on the same typical price and scale of 100 as the rows'
+-- for the row tooltip); gear that is no upgrade (FRV-244) has none. With Set (FRV-289) also the set bundles, made of the
+-- set pieces inside the filter that are not ignored and not found gone (a piece the buy window bought stays, as yours;
+-- the gear you own is a piece too, never a row: FRV-605), their Cost-Benefit on the same typical price and scale of
+-- 100 as the rows'
 local function ScoredRows(filter)
     local rows, pieces = FM.UpgradeRows(filter)
     local listed = {}
     for _, row in ipairs(rows) do
-        if row.owned or row.noUp then
+        if row.noUp then
             row.cb, row.cbRaw = nil, nil
         else
             listed[#listed + 1] = row
@@ -499,13 +611,14 @@ local function ScoredRows(filter)
     return rows, bundles
 end
 
--- The tab's rows (ui/table/Rows.lua BuildRows): the scored upgrades inside Level and Rarities for the chosen scale (with
--- Upgrade unchecked also the wearable gear that is none, FRV-244), their Cost-Benefit worked out over the AH upgrade
--- rows of them, then only those of the checked slots, not ignored, whose name with its suffix has needle (lower case;
--- nil = every name), and with BiS the best AH upgrade row of each slot. The gear you own (FRV-206) and the gear that is
--- no upgrade have no Cost-Benefit and stay out of the typical price, so neither changes a number of the upgrades. With
--- Set the set bundles (FRV-289) whose every slot is checked and whose name has needle, judged as a whole by BiS.
--- Starts the scoring of what is not scored yet (FM.EnsureUpgrades)
+-- The tab's rows (ui/table/Rows.lua BuildRows): the scored upgrades on the AH inside Level and Rarities for the chosen
+-- scale (with Upgrade unchecked also the wearable gear that is none, FRV-244), their Cost-Benefit worked out over the
+-- upgrade rows of them, then only those of the checked slots, not ignored, whose name with its suffix has needle (lower
+-- case; nil = every name), and with BIS the biggest upgrade of each slot, with BCS the best deal (FRV-605). The gear
+-- that is no upgrade has no Cost-Benefit and stays out of the typical price, so it changes no number of the upgrades;
+-- BIS and BCS leave it listed. The gear you own is never a row (FRV-605). With Set the set bundles (FRV-289) whose every
+-- slot is checked and whose name has needle, judged as a whole by BIS or BCS. Starts the scoring of what is not scored
+-- yet (FM.EnsureUpgrades)
 function FM.UpgradesTabRows(needle)
     local filter = FM.UpgradesFilter()
     local _, why = FM.EnsureUpgrades(filter)
@@ -515,7 +628,7 @@ function FM.UpgradesTabRows(needle)
     for _, row in ipairs(rows) do
         if SlotOn(row.equipLoc) and not (FM.IsExcluded and FM.IsExcluded(row.key))
             and (not needle or string_find(string_lower(row.name or ""), needle, 1, true)) then
-            local list = (row.owned or row.noUp) and rest or ah
+            local list = row.noUp and rest or ah
             list[#list + 1] = row
         end
     end
@@ -527,11 +640,7 @@ function FM.UpgradesTabRows(needle)
         end
         if on then sets[#sets + 1] = row end
     end
-    if Settings().upgradeBestPerSlot == true then
-        ah = BestPerSlot(ah, sets)
-    else
-        for _, row in ipairs(sets) do ah[#ah + 1] = row end
-    end
+    ah = FM.UpgradeBestPerSlot(ah, sets, FM.UpgradesBestMode())
     for _, row in ipairs(rest) do ah[#ah + 1] = row end
     return ah
 end
@@ -544,7 +653,7 @@ local function Shown(row, text)
     return text
 end
 
--- Where an owned row's item is: "bags", "bank", "account bank" (FRV-206)
+-- Where a piece you own is: "bags", "bank", "account bank" (FRV-206; a set bundle's piece, FRV-289)
 function FM.UpgradePlaceText(row)
     return PLACE_TEXT[row.place] or tostring(row.place or "?")
 end
@@ -552,8 +661,7 @@ end
 local function ItemCell(row)
     if row.bundle then return QualityHex(row.quality) .. RowName(row) .. "|r" end -- a set bundle (FRV-289)
     if FM.UpgradeGone(row) then return GREY .. RowName(row) .. " (gone)|r" end
-    local place = row.owned and (" " .. GREY .. "(" .. FM.UpgradePlaceText(row) .. ")|r") or ""
-    return QualityHex(RowQuality(row)) .. RowName(row) .. "|r" .. place
+    return QualityHex(RowQuality(row)) .. RowName(row) .. "|r"
         .. ((FM.IsFavorite and FM.IsFavorite(row.key)) and FAVORITE or "")
         .. (FM.WatchMark and FM.WatchMark(row.key) or "") -- a price watch of the item (FRV-145)
 end
@@ -573,10 +681,9 @@ local function LevelCell(row)
     return Shown(row, text)
 end
 
--- Price: red when it is more than your gold; gear you own: green "owned"; an item of the Gear view not listed in the
--- latest snapshot: grey "not listed" (FRV-207)
+-- Price: red when it is more than your gold; an item of the Gear view not listed in the latest snapshot: grey "not
+-- listed" (FRV-207)
 local function PriceCell(row)
-    if row.owned then return GREEN .. "owned|r" end
     if row.notListed then return GREY .. "not listed|r" end
     local money = PlayerMoney()
     local dear = money and type(row.price) == "number" and row.price > money
@@ -607,23 +714,16 @@ FM.UPGRADE_COLUMNS = {
         sort = function(r) return SLOT_ORDER[r.bundle and r.pieces[1].equipLoc or r.equipLoc] or #SLOTS + 1 end },
     { title = "Lvl", tip = "Lvl: the level the item requires (red: above yours).", width = 50, text = LevelCell,
         sort = function(r) return r.minLevel end },
-    { title = "Price", tip = "Price: the cheapest buyout of this item with this suffix in the latest snapshot (red: more than your gold; \"owned\": in your bags or bank). A set bundle: its pieces' prices together.",
-        width = 150, text = PriceCell, sort = function(r) return r.owned and 0 or r.price end },
+    { title = "Price", tip = "Price: the cheapest buyout of this item with this suffix in the latest snapshot (red: more than your gold). A set bundle: its pieces' prices together, the pieces you own at no price.",
+        width = 150, text = PriceCell, sort = function(r) return r.price end },
     { title = "Upgrade", tip = UPGRADE_TIP, width = 110, text = function(r) return Shown(r, FM.UpgradePctText(r)) end,
         sort = function(r)
             if r.empty then return EMPTY_SORT end
             return r.pct
         end },
     { title = "Cost-Benefit", tip = CB_TIP, width = 142, default = true,
-        text = function(r)
-            -- gear you own that is no upgrade (Upgrade unchecked, FRV-244): no Cost-Benefit, not the free upgrade "owned" says
-            if r.owned and not r.noUp then return GREEN .. "owned|r" end
-            return Shown(r, type(r.cb) == "number" and (r.cb .. "%") or (GREY .. "-|r"))
-        end,
-        sort = function(r)
-            if r.owned and not r.noUp then return OWNED_SORT end
-            return r.cb
-        end },
+        text = function(r) return Shown(r, type(r.cb) == "number" and (r.cb .. "%") or (GREY .. "-|r")) end,
+        sort = function(r) return r.cb end },
 }
 
 ---------------------------------------------------------------- tooltip
@@ -778,15 +878,7 @@ function FM.UpgradeTooltipLines(tip, row, withTitle)
         tip:AddLine((icon and ("|T" .. icon .. ":16:16|t ") or "") .. QualityHex(RowQuality(row)) .. RowName(row) .. "|r")
     end
     tip:AddLine(" ")
-    if row.owned then
-        -- gear you own (FRV-206): where it is, and for a bank when it was seen there last
-        local place = FM.UpgradePlaceText(row)
-        local text = "In your " .. place
-        if row.place ~= "bags" and not row.live and type(row.seenAt) == "number" then
-            text = text .. " (last seen " .. FM.FormatAge(math_max(0, FM.Now() - row.seenAt)) .. " ago)"
-        end
-        tip:AddLine(GREEN .. text .. "|r", 1, 1, 1, true)
-    elseif row.notListed then
+    if row.notListed then
         Line(tip, "Price", GREY .. "not listed in the latest snapshot|r")
     end -- a listed item's price: the Price column's (FRV-551)
     if row.empty then
@@ -820,9 +912,9 @@ function FM.UpgradeTooltipLines(tip, row, withTitle)
         Note(tip, CostBenefitText(row))
     elseif row.gearView and (type(row.pct) == "number" or row.empty) then
         -- an upgrade the Upgrades tab does not list now (FRV-207): its Level or Rarities, or an ignored item
-        Note(tip, "No Cost-Benefit: the Upgrades tab does not list it now (its Level, Rarities, Slots or BiS, a set bonus it breaks, or ignored).")
+        Note(tip, "No Cost-Benefit: the Upgrades tab does not list it now (its Level, Rarities, Slots, BIS or BCS, a set bonus it breaks, or ignored).")
     end
-    local snapshot = not row.owned and FM.GearSnapshot and FM.GearSnapshot()
+    local snapshot = FM.GearSnapshot and FM.GearSnapshot()
     if BAND_TEXT[row.band] and snapshot then
         Line(tip, "Time left when scanned", BAND_TEXT[row.band] .. ", " .. Age(FM.Now() - snapshot) .. " ago")
     end
@@ -830,8 +922,8 @@ function FM.UpgradeTooltipLines(tip, row, withTitle)
     if FM.UpgradeGone(row) then Note(tip, "This listing is gone (sold, cancelled or expired).", ORANGE) end
 end
 
--- The click hints at the bottom of the hover tooltip, one per line (gear you own: nothing to buy, FRV-206; a set
--- bundle, FRV-289: its pieces), each from the help source (FM.GuideHint, FRV-450)
+-- The click hints at the bottom of the hover tooltip, one per line (a set bundle, FRV-289: its pieces), each from the
+-- help source (FM.GuideHint, FRV-450)
 function FM.UpgradeHints(tip, row)
     local atAH = FM.ahOpen and FM.UpgradeBuyOpen
     if type(row) == "table" and row.bundle then
@@ -844,11 +936,10 @@ function FM.UpgradeHints(tip, row)
         return
     end
     tip:AddLine(FM.GuideHint("row.search"), HINT_R, HINT_G, HINT_B, true)
-    local owned, notListed = type(row) == "table" and row.owned, type(row) == "table" and row.notListed
     -- an item of the Gear view that is not listed (FRV-207): no listing to buy, Shift+click links it
-    if notListed then
+    if type(row) == "table" and row.notListed then
         tip:AddLine(FM.GuideHint("row.link"), HINT_R, HINT_G, HINT_B, true)
-    elseif not (atAH and owned) then
+    else
         tip:AddLine(atAH and FM.GuideHint("upgrade.buy") or FM.GuideHint("row.link"), HINT_R, HINT_G, HINT_B, true)
     end
     tip:AddLine(FM.GuideHint("upgrade.tryOn"), HINT_R, HINT_G, HINT_B, true)
@@ -1094,13 +1185,24 @@ function FM.UpgradesCreateFilters(f)
         Changed()
     end)
     Tip(w.only, "Upgrade", "Only gear that is an upgrade for the chosen spec. Uncheck to see the other gear you can wear too.")
-    -- BiS ("Best per slot" until 1.78, "BIS" until 1.100, the same saved key)
-    w.best = FM.TextCheck(f, "BiS")
-    w.best:SetScript("OnClick", function(self)
-        Settings().upgradeBestPerSlot = self:GetChecked() and true or false
-        Changed()
-    end)
-    Tip(w.best, "BiS", "Best in slot: only the best deal of each slot (the two best rings). A set bundle shows in place of the rows of its slots when it is a better deal than each of them.")
+    -- BIS and BCS (FRV-605; "BiS" of 1.100 to 1.153 is BCS now): a switch, checking one unchecks the other, both may be
+    -- unchecked; BIS checked by default
+    w.bis = FM.TextCheck(f, "BIS")
+    w.bcs = FM.TextCheck(f, "BCS")
+    local function Pick(mode)
+        return function(self)
+            FM.UpgradesSetBestMode(mode, self:GetChecked())
+            local now = FM.UpgradesBestMode()
+            w.bis:SetChecked(now == "bis")
+            w.bcs:SetChecked(now == "bcs")
+            Changed()
+        end
+    end
+    w.bis:SetScript("OnClick", Pick("bis"))
+    w.bcs:SetScript("OnClick", Pick("bcs"))
+    local BUNDLE_TIP = " A set bundle shows in place of the rows of its slots when it beats them."
+    Tip(w.bis, "BIS", "Best in slot: only the biggest upgrade of each slot (the two best rings), whatever its price. Excludes BCS." .. BUNDLE_TIP)
+    Tip(w.bcs, "BCS", "Best cost-benefit: only the best deal of each slot (the two best rings). Excludes BIS." .. BUNDLE_TIP)
     -- Set (FRV-289): the item set bonuses, checked by default
     w.set = FM.TextCheck(f, "Set")
     w.set:SetScript("OnClick", function(self)
@@ -1108,19 +1210,13 @@ function FM.UpgradesCreateFilters(f)
         Changed()
     end)
     Tip(w.set, "Set", "Count item set bonuses: the pieces you wear or own, the bonuses a piece adds or a replacement loses, and pieces of one set bought together. Unchecked: each item on its own stats.")
-    -- Owned (FRV-206; "Owned gear" until 1.78, the same saved key): the gear in your bags and bank as rows too
-    w.owned = FM.TextCheck(f, "Owned")
-    w.owned:SetScript("OnClick", function(self)
-        Settings().upgradeOwned = self:GetChecked() and true or false
-        Changed()
-    end)
-    Tip(w.owned, "Owned", "Also list the gear in your bags and bank that beats what you wear.")
     f.upgradeFilters = w
     FM.UpgradesShowFilters(f, false)
 end
 
 -- Places the widgets right of the search box (ui/table/FilterRow.lua LayoutFilters): Level, Rarities, Slots, Spec (only with
--- more than one scale), Upgrade, BiS, Set, Owned (it ends near x 890, before Refresh at 920)
+-- more than one scale), Upgrade, BIS, BCS, Set (BCS in the room "Owned" left, FRV-605: Set ends short of x 890, before
+-- Refresh at 920)
 function FM.UpgradesLayoutFilters(f)
     local w = f.upgradeFilters
     if not w then return end
@@ -1140,12 +1236,12 @@ function FM.UpgradesLayoutFilters(f)
     w.spec:SetPoint("LEFT", w.slots, "RIGHT", 6, 0)
     w.only.label:ClearAllPoints()
     w.only.label:SetPoint("LEFT", w.spec:IsShown() and w.spec or w.slots, "RIGHT", 12, 0)
-    w.best.label:ClearAllPoints()
-    w.best.label:SetPoint("LEFT", w.only, "RIGHT", 10, 0)
+    w.bis.label:ClearAllPoints()
+    w.bis.label:SetPoint("LEFT", w.only, "RIGHT", 10, 0)
+    w.bcs.label:ClearAllPoints()
+    w.bcs.label:SetPoint("LEFT", w.bis, "RIGHT", 10, 0)
     w.set.label:ClearAllPoints()
-    w.set.label:SetPoint("LEFT", w.best, "RIGHT", 10, 0)
-    w.owned.label:ClearAllPoints()
-    w.owned.label:SetPoint("LEFT", w.set, "RIGHT", 10, 0)
+    w.set.label:SetPoint("LEFT", w.bcs, "RIGHT", 10, 0)
 end
 
 -- Whether the Spec dropdown shows: Pawn shows more than one scale for this character
@@ -1158,8 +1254,8 @@ end
 function FM.UpgradesShowFilters(f, on)
     local w = f and f.upgradeFilters
     if not w then return end
-    for _, widget in ipairs({ w.levelLabel, w.dash, w.min, w.max, w.rarity, w.slots, w.only, w.only.label, w.best,
-        w.best.label, w.set, w.set.label, w.owned, w.owned.label }) do
+    for _, widget in ipairs({ w.levelLabel, w.dash, w.min, w.max, w.rarity, w.slots, w.only, w.only.label, w.bis,
+        w.bis.label, w.bcs, w.bcs.label, w.set, w.set.label }) do
         widget:SetShown(on)
     end
     w.spec:SetShown(on and FM.UpgradesSpecShown())
@@ -1168,9 +1264,10 @@ function FM.UpgradesShowFilters(f, on)
     if not w.min:HasFocus() then w.min:SetText(tostring(min)) end
     if not w.max:HasFocus() then w.max:SetText(tostring(max)) end
     w.only:SetChecked(FM.UpgradesOnlyOn())
-    w.best:SetChecked(Settings().upgradeBestPerSlot == true)
+    local best = FM.UpgradesBestMode()
+    w.bis:SetChecked(best == "bis")
+    w.bcs:SetChecked(best == "bcs")
     w.set:SetChecked(FM.UpgradesSetOn())
-    w.owned:SetChecked(FM.UpgradesOwnedOn())
     for _, dd in ipairs({ w.rarity, w.slots, w.spec }) do
         if dd.GenerateMenu then dd:GenerateMenu() end -- the texts now
     end
@@ -1185,9 +1282,9 @@ end)
 -- A dropdown left of Refresh on those two tabs: "Marketplace" (the default, their market table) or "Gear" (their gear
 -- with this tab's columns), saved per tab (settings.favoritesView, settings.ignoredView). The Gear view lists of each
 -- favorite (or ignored) item that is gear (FM.IsGear) one row per variant listed in the latest snapshot, as this tab
--- does, whatever its Level, Rarities, Slots, Upgrade and BiS say: you picked these items. Upgrade is Pawn's % for the
--- chosen spec (without the set bonuses of Set, FRV-289), "-" when it is none; Cost-Benefit the number this tab shows
--- for that row now, "-" where it lists none (its Level, Rarities, Slots or BiS, no upgrade, or ignored); an item not
+-- does, whatever its Level, Rarities, Slots, Upgrade, BIS and BCS say: you picked these items. Upgrade is Pawn's % for
+-- the chosen spec (without the set bonuses of Set, FRV-289), "-" when it is none; Cost-Benefit the number this tab
+-- shows for that row now, "-" where it lists none (its Level, Rarities, Slots, BIS or BCS, no upgrade, or ignored); an item not
 -- listed is one row with "not listed" as its
 -- price. The rows are copies: this tab's own rows keep their numbers. Favorites and Ignore stay per item ID
 
@@ -1305,11 +1402,11 @@ function FM.GearViewRows(set)
     if not scale or not (FM.GearSnapshot and FM.GearSnapshot()) then return out end
     local _, why = FM.EnsureUpgrades(filter)
     if why == "notready" then RetrySoon() end
-    -- the Cost-Benefit this tab shows now: the AH upgrade rows it lists (Level, Rarities, Slots, BiS, not ignored;
-    -- review round 3: a row its Slots or BiS hide has none here either); a set bundle is no item (FRV-289)
+    -- the Cost-Benefit this tab shows now: the AH upgrade rows it lists (Level, Rarities, Slots, BIS or BCS, not
+    -- ignored; review round 3: a row its Slots, BIS or BCS hide has none here either); a set bundle is no item (FRV-289)
     local cbOf = {}
     for _, row in ipairs(FM.UpgradesTabRows(nil)) do
-        if not row.owned and not row.bundle then cbOf[row.id] = row.cb end
+        if not row.bundle then cbOf[row.id] = row.cb end
     end
     local seen = {}
     for _, row in ipairs(FM.UpgradeRowsOf(keys) or {}) do

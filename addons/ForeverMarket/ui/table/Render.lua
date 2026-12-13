@@ -349,7 +349,7 @@ Render = function()
     end
     if T.frame.prof.GenerateMenu then T.frame.prof:GenerateMenu() end -- the selected profession's name
     if tab.picks and T.frame.formula.GenerateMenu then T.frame.formula:GenerateMenu() end -- the formula's name
-    -- Upgrades: Level, Rarities, Slots, Spec, Upgrade, BiS, Set and Owned (ui/Upgrades.lua), only on that tab
+    -- Upgrades: Level, Rarities, Slots, Spec, Upgrade, BIS, BCS and Set (ui/Upgrades.lua), only on that tab
     if FM.UpgradesShowFilters then FM.UpgradesShowFilters(T.frame, (tab.upgrades and not tab.gearView) and true or false) end
     -- Database: its Level boxes right of Rarities (FRV-77, ui/Database.lua)
     if FM.DatabaseShowFilters then FM.DatabaseShowFilters(T.frame, tab.database and true or false) end
