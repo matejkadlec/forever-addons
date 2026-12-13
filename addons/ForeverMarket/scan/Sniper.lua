@@ -1976,6 +1976,7 @@ local function MarkGhosts(key, found)
     FM.Print(Name(key) .. ": ignoring " .. GhostsText(found) .. ":",
         "the server refuses them, but the AH still shows them (a ghost listing)")
     S.hits[key] = nil
+    S.stale[key] = nil -- the results held are good without the ghosts, also after a confirmed purchase that failed
     EvaluateHeld(key)
 end
 
