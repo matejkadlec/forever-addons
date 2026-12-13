@@ -353,8 +353,7 @@ function FM.BuyTooltipLines(tip, row)
     if row.groupTitle and row.group ~= "favs" and row.group ~= "watch" and row.group ~= "search" then
         tip:AddLine(GREY .. row.groupTitle .. "|r", 1, 1, 1, true)
     end
-    if IsNumber(row.need) then Line(tip, "Need", Count(row.need)) end
-    if IsNumber(row.upTo) then Line(tip, "Up to", Money(row.upTo)) end
+    -- Need, Up to and Listed are the columns' (FRV-551): the tooltip holds what no column shows
     tip:AddLine(" ")
     tip:AddLine(HEAD .. "Market|r")
     local p = row.p
@@ -368,7 +367,6 @@ function FM.BuyTooltipLines(tip, row)
     else
         Line(tip, "Others now", GREY .. (row.live and "none listed" or "not seen") .. "|r")
     end
-    if IsNumber(row.listed) then Line(tip, "Listed", Count(row.listed)) end
     if p and IsNumber(p.own) and p.own > 0 then Line(tip, "Yours", Count(p.own)) end
     if ladder and IsNumber(row.upTo) then
         local under = 0
@@ -386,7 +384,7 @@ function FM.BuyHints(tip, row)
     local r, g, b = 0.4, 0.75, 1
     tip:AddLine(FM.GuideHint("buy.select"), r, g, b, true)
     tip:AddLine(FM.GuideHint("row.link"), r, g, b, true)
-    tip:AddLine(FM.GuideHint("row.sticky"), r, g, b, true)
+    tip:AddLine(FM.RowStickyHint(), r, g, b, true)
     tip:AddLine(FM.GuideHint("row.menu", "menu"), r, g, b, true)
 end
 

@@ -718,8 +718,13 @@ local function SetLines(tip, changes, with)
     end
 end
 
+-- Under a row's lines, what its Cost-Benefit is made of: "3.2 Pawn points for 5g" (FRV-551: the number is the column's)
+local function CostBenefitText(row)
+    return string_format("%.1f Pawn points for %s", row.gain or 0, FM.MoneyFull(row.price))
+end
+
 -- A set bundle's lines (FRV-289): the pieces with their slots and prices, the price together, the Upgrade, the set
--- lines, the scale, the Cost-Benefit and the level; always with its name first (it has no item tooltip of its own)
+-- lines, what its Cost-Benefit is made of and the level; always with its name first (it has no item tooltip of its own)
 local function BundleLines(tip, row)
     local icon
     if C_Item and C_Item.GetItemIconByID and row.pieces[1] then
@@ -755,13 +760,8 @@ local function BundleLines(tip, row)
         Line(tip, "Upgrade", Plain(FM.UpgradePctText(row)) .. " over what they replace")
     end
     SetLines(tip, row.changes, "them")
-    local scale = ScaleText()
-    if scale then Line(tip, "Scored with", scale .. " (Pawn)") end
-    if type(row.cb) == "number" then
-        Line(tip, "Cost-Benefit", row.cb .. "%")
-        Note(tip, string_format("gains %.1f Pawn points for %s%s; prices count against the typical %s%s of this list",
-            row.gain or 0, FM.MoneyFull(row.price), GREY, FM.MoneyFull(shown.typical), GREY))
-    end
+    -- the Cost-Benefit column's number: what it is made of (FRV-551; the scale is the tab's Pawn dropdown's)
+    if type(row.cb) == "number" then Note(tip, CostBenefitText(row)) end
     if row.tooHigh then Note(tip, string_format("Requires level %d", row.minLevel or 0), RED) end
 end
 
@@ -788,12 +788,7 @@ function FM.UpgradeTooltipLines(tip, row, withTitle)
         tip:AddLine(GREEN .. text .. "|r", 1, 1, 1, true)
     elseif row.notListed then
         Line(tip, "Price", GREY .. "not listed in the latest snapshot|r")
-    else
-        local money = PlayerMoney()
-        local dear = money and type(row.price) == "number" and row.price > money
-        Line(tip, "Price", FM.MoneyFull(row.price, dear and RED or nil)
-            .. (((row.n or 0) > 1) and (GREY .. string_format("  the cheapest of %s listed", FM.FormatCount(row.n)) .. "|r") or ""))
-    end
+    end -- a listed item's price: the Price column's (FRV-551)
     if row.empty then
         Line(tip, "Upgrade", "fills an empty slot")
     elseif row.notListed then
@@ -820,12 +815,9 @@ function FM.UpgradeTooltipLines(tip, row, withTitle)
         end
         SetLines(tip, info.changes, "it")
     end
-    local scale = ScaleText()
-    if scale and not (row.notListed or row.unscored) then Line(tip, "Scored with", scale .. " (Pawn)") end
+    -- the Cost-Benefit column's number: what it is made of (FRV-551; the scale is the tab's Pawn dropdown's)
     if type(row.cb) == "number" then
-        Line(tip, "Cost-Benefit", row.cb .. "%")
-        Note(tip, string_format("gains %.1f Pawn points for %s%s; prices count against the typical %s%s of this list",
-            row.gain or 0, FM.MoneyFull(row.price), GREY, FM.MoneyFull(shown.typical), GREY))
+        Note(tip, CostBenefitText(row))
     elseif row.gearView and (type(row.pct) == "number" or row.empty) then
         -- an upgrade the Upgrades tab does not list now (FRV-207): its Level or Rarities, or an ignored item
         Note(tip, "No Cost-Benefit: the Upgrades tab does not list it now (its Level, Rarities, Slots or BiS, a set bonus it breaks, or ignored).")
@@ -847,7 +839,7 @@ function FM.UpgradeHints(tip, row)
         tip:AddLine(atAH and FM.GuideHint("upgrade.buy", "find the next piece's listing and buy it")
             or FM.GuideHint("row.link", "link the pieces to chat"), HINT_R, HINT_G, HINT_B, true)
         tip:AddLine(FM.GuideHint("upgrade.tryOn", "try them on"), HINT_R, HINT_G, HINT_B, true)
-        tip:AddLine(FM.GuideHint("row.sticky"), HINT_R, HINT_G, HINT_B, true)
+        tip:AddLine(FM.RowStickyHint(), HINT_R, HINT_G, HINT_B, true)
         tip:AddLine(FM.GuideHint("row.menu"), HINT_R, HINT_G, HINT_B, true)
         return
     end
@@ -860,7 +852,7 @@ function FM.UpgradeHints(tip, row)
         tip:AddLine(atAH and FM.GuideHint("upgrade.buy") or FM.GuideHint("row.link"), HINT_R, HINT_G, HINT_B, true)
     end
     tip:AddLine(FM.GuideHint("upgrade.tryOn"), HINT_R, HINT_G, HINT_B, true)
-    tip:AddLine(FM.GuideHint("row.sticky"), HINT_R, HINT_G, HINT_B, true)
+    tip:AddLine(FM.RowStickyHint(), HINT_R, HINT_G, HINT_B, true)
     tip:AddLine(FM.GuideHint("row.menu"), HINT_R, HINT_G, HINT_B, true)
 end
 
@@ -874,10 +866,9 @@ local function Compare()
     return IsShiftKeyDown and IsShiftKeyDown() and true or false -- guide: upgrade.compare
 end
 
-local hoverTip = {} -- the row whose hover tooltip shows: { button, row, hints }, so Shift can draw it again
-
 -- A row's hover tooltip: the item's own (Pawn adds its lines to it), the tab's lines, the hints (a function that adds
--- them); while Shift is held the worn item next to it (Blizzard's GameTooltip_ShowCompareItem)
+-- them); while Shift is held the worn item next to it (Blizzard's GameTooltip_ShowCompareItem). Shift pressed or
+-- released draws it again through the table's handler (ui/table/Tooltips.lua, FRV-553: one for every tab)
 function FM.UpgradeRowTooltip(button, row, hints)
     GameTooltip:SetOwner(button, "ANCHOR_CURSOR_RIGHT", 16, 0) -- next to the pointer, as every row tooltip (FRV-27)
     local linked = false
@@ -888,21 +879,8 @@ function FM.UpgradeRowTooltip(button, row, hints)
     FM.UpgradeTooltipLines(GameTooltip, row, not linked)
     if hints then hints() end
     GameTooltip:Show()
-    hoverTip.button, hoverTip.row, hoverTip.hints = button, row, hints
     if linked and Compare() and GameTooltip_ShowCompareItem then pcall(GameTooltip_ShowCompareItem, GameTooltip) end
 end
-
--- Shift pressed or released over a row: its tooltip again, with or without the worn item
-FM.On("MODIFIER_STATE_CHANGED", function(key)
-    if key ~= "LSHIFT" and key ~= "RSHIFT" then return end
-    local button, row = hoverTip.button, hoverTip.row
-    if not (button and row and GameTooltip:IsOwned(button) and button.row == row) then
-        hoverTip.button, hoverTip.row, hoverTip.hints = nil, nil, nil
-        return
-    end
-    GameTooltip:Hide() -- the comparison tooltips go with it
-    FM.UpgradeRowTooltip(button, row, hoverTip.hints)
-end)
 
 -- Ctrl+click: the item in the Dressing Room (DressUpLink, Blizzard's call for an item link; it does nothing for an item
 -- you cannot see on a character, a ring or a neck); a set bundle (FRV-289) every piece, one after the other (the

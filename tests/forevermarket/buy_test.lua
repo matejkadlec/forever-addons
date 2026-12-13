@@ -14,6 +14,8 @@
 --     selected one at once); the tab keeps two of its own requests in the search queue while it shows at the AH and
 --     takes them out when it hides
 --   * "Only what is left to buy" hides the rows whose Need is 0; a group keeps its rows together under its heading
+--   * the row tooltip holds what no column shows (FRV-551): the listings of others, yours, the units at or under Up to,
+--     where the prices are from; no Need, Up to or Listed line
 -- Whether the client takes the browse query and the searches is the in-game test's job.
 
 local H = require("harness")
@@ -268,4 +270,21 @@ H.test("the tab's rows: a search answer prices the row, the selected row is aske
     FM.TableTabShown = function() return "buy" end
     FM.BuyDrive()
     H.eq(table.concat(asked, " "), "2318:buy 2589:buy", "asked again; Light's answer is a minute old by now")
+end)
+
+H.test("the row tooltip: what no column shows, no Need, Up to or Listed line (FRV-551)", function()
+    local FM = Load()
+    local lines = {}
+    local tip = { AddLine = function(_, text) lines[#lines + 1] = (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end }
+    FM.BuyTooltipLines(tip, { key = "2318", group = "plan", groupTitle = "For Medium Leather", need = 4, upTo = 120,
+        listed = 30, cheapest = 100, live = true, p = { ladder = { { 100, 10 }, { 130, 20 } }, own = 2 } })
+    local text = table.concat(lines, "\n")
+    for _, gone in ipairs({ "Need:", "Up to:", "Listed:" }) do
+        local found
+        for _, line in ipairs(lines) do if line:sub(1, #gone) == gone then found = line end end
+        H.eq(found, nil, "no " .. gone .. " line: its column shows it")
+    end
+    for _, kept in ipairs({ "Others now:", "Yours:  2", "At or under Up to:  10" }) do
+        H.eq(text:find(kept, 1, true) ~= nil, true, kept .. " stays")
+    end
 end)

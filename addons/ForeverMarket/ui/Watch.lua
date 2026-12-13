@@ -698,23 +698,23 @@ function FM.WatchEmptyText()
     return "No watch matches the search."
 end
 
--- The row tooltip's own section (ui/table/Tooltips.lua passes its Header and Line)
+-- The row tooltip's own section (ui/table/Tooltips.lua passes its Header and Line): what the Watch, State and
+-- Cheapest now columns do not show (FRV-551), its heading only while a line follows
 function FM.WatchTooltipLines(row, Header, Line)
     local w = row.watch
     if type(w) ~= "table" then return end
-    Header("Price watch")
-    Line("Watch", FM.WatchLabel(w))
-    Line("State", row.state or FM.WatchState(w, FM.Now(), row.key))
-    if w.pr ~= nil then
-        Line("Cheapest now", w.pr and FM.WatchMoney(w.pr) or "none listed")
-        if w.ct then
-            Line("Checked", FM.WatchAge(FM.Now() - w.ct) .. GREY .. "  " .. (w.cs == "feed" and "feed" or w.cs == "search" and "search" or "deep scan") .. "|r")
-        end
+    local lines = {}
+    local function Add(label, value) lines[#lines + 1] = { label, value } end
+    if w.pr ~= nil and w.ct then
+        Add("Checked", FM.WatchAge(FM.Now() - w.ct) .. GREY .. "  " .. (w.cs == "feed" and "feed" or w.cs == "search" and "search" or "deep scan") .. "|r")
     end
-    if w.c and tonumber(w.ref) then Line("Changes from", FM.WatchMoney(w.ref)) end
+    if w.c and tonumber(w.ref) then Add("Changes from", FM.WatchMoney(w.ref)) end
     -- the conditions that follow the market (FRV-150): the usual price and the low of the last check
     local dip = FM.WatchDipPrice and FM.WatchDipPrice(w)
-    if w.b and dip then Line("Flip's usual", FM.WatchMoney(w.us) .. GREY .. "  (dip at " .. FM.WatchMoney(dip) .. ")|r") end
-    if w.b and w.dw then Line("No dip", w.dw) end
-    if w.y and tonumber(w.lo) then Line("Low of " .. w.y .. (w.y == 1 and " day" or " days"), FM.WatchMoney(w.lo)) end
+    if w.b and dip then Add("Flip's usual", FM.WatchMoney(w.us) .. GREY .. "  (dip at " .. FM.WatchMoney(dip) .. ")|r") end
+    if w.b and w.dw then Add("No dip", w.dw) end
+    if w.y and tonumber(w.lo) then Add("Low of " .. w.y .. (w.y == 1 and " day" or " days"), FM.WatchMoney(w.lo)) end
+    if #lines == 0 then return end
+    Header("Price watch")
+    for _, l in ipairs(lines) do Line(l[1], l[2]) end
 end

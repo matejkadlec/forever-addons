@@ -4,6 +4,9 @@
 -- updates after every new pass (a new FM.trade). A pass still running (busy) updates nothing. A row no longer in
 -- its tab keeps its last content and is marked gone. One window per item: Alt+click on it again brings the same
 -- window to the front; a closed window is reused.
+-- FRV-553: a window's All switch, off in every window Alt+click opens, asks FM.StickyContent for the full tooltip,
+-- keeps its state through refreshes, and a second click shows the chosen sections again; Shift+Alt+click opens a
+-- window with All on, or switches an open one of the row on with its lines built again; a reused window starts off.
 -- The windows' frames are stubs here: what they look like, their position and Esc are the in-game test's.
 
 local H = require("harness")
@@ -125,4 +128,39 @@ H.test("sticky: a window out of sight with the whole UI (Alt+Z) is still the ite
     local a = FM.StickyOpen("100", "latest", "Craft", Lines("a"))
     a.scripts.OnHide(a) -- the UI hidden: OnHide while the window is still shown
     H.eq(FM.StickyOpen("100", "latest", "Craft", Lines("again")), a, "no second window for the item")
+end)
+
+H.test("sticky: the All switch shows the full tooltip, survives refreshes; Shift+Alt+click opens or switches it on (FRV-553)", function()
+    local FM, env = Setup(true)
+    local asked = {}
+    FM.StickyContent = function(_, _, full)
+        asked[#asked + 1] = full and true or false
+        return Lines(full and "full" or "short")
+    end
+    local w = FM.StickyOpen("100", "picks", "Picks", Lines("short"))
+    H.eq(w.full, false, "Alt+click: All off")
+    w.all.scripts.OnClick(w.all)
+    H.same({ w.full, w.lines[1].text, asked[#asked] }, { true, "full", true }, "All on: the full tooltip asked for")
+    Pass(FM, env, true)
+    H.same({ w.lines[1].text, asked[#asked] }, { "full", true }, "a new plan: still the full tooltip")
+    w.all.scripts.OnClick(w.all)
+    H.same({ w.full, w.lines[1].text }, { false, "short" }, "a second click: the chosen sections again")
+    -- Shift+Alt+click on the open window: All on, its lines built again
+    local again = FM.StickyOpen("100", "picks", "Picks", Lines("full now"), true)
+    H.eq(again, w, "the same window")
+    H.same({ w.full, w.lines[1].text }, { true, "full now" }, "the open window switches to All")
+    -- plain Alt+click on it: to the front as it is
+    FM.StickyOpen("100", "picks", "Picks", Lines("short again"))
+    H.same({ w.full, w.lines[1].text }, { true, "full now" }, "plain Alt+click keeps its All")
+    -- closed and reused by a plain Alt+click: All off; a new one by Shift+Alt+click: on
+    w:Hide()
+    local reused = FM.StickyOpen("200", "latest", "Craft", Lines("b"))
+    H.eq(reused, w, "the closed window is reused")
+    H.eq(reused.full, false, "a reused window starts with All off")
+    local other = FM.StickyOpen("300", "latest", "Craft", Lines("c"), true)
+    H.eq(other.full, true, "Shift+Alt+click: a new window with All on")
+    -- its row gone: the click keeps the content and says so
+    FM.StickyContent = function() return nil end
+    reused.all.scripts.OnClick(reused.all)
+    H.same({ reused.full, reused.lines[1].text, reused.goneAt ~= nil }, { true, "b", true }, "a gone row keeps its content")
 end)

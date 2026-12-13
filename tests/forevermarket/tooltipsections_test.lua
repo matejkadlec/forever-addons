@@ -9,11 +9,24 @@
 --     section (the name, the recipe under it, You have, Also on) stay while one section of the tab is on
 --   * every section of the tab off: no hover tooltip, no hints; a sticky window that would be empty shows every section
 --   * "Enable row tooltips" off: no hover tooltip on any tab; a sticky window still opens; the switches keep their choice
---   * a row of the Watchlist, Favorites and Ignored lists follows its best use's tab (an item in no tab: Items' Market),
---     the Watchlist's watch its own switch
+--   * a row of the Watchlist, Favorites and Ignored lists follows its best use's tab (an item in no tab: Items' switches,
+--     its note alone), the Watchlist's watch its own switch
 --   * Extended Materials off: no grey note under a material line, but the red notes and the ones that explain the
 --     dearer way stay; Extended Result off: Cost, After the 5% AH cut, Profit (and the estimates' note) only
 --   * Click hints off: no hint line and no blank line before them
+--   * FRV-553, the full tooltip: one view (FM.RowTipView's full) with every section, both Extended parts and the hints
+--     on. Shift held on a row with "Show full tooltip while holding Shift" on shows it, also with "Enable row tooltips"
+--     off or every section of the tab off; pressing or releasing Shift draws the tooltip again, once; with the checkbox
+--     off Shift changes nothing (Upgrades still draws again, for the worn item). A shortened tooltip says "Shift held:
+--     full tooltip" in its hints; while Shift is held Alt+click's hint is Shift+Alt+click's. A sticky window's lines
+--     with full are the same full tooltip. The checkbox is clickable while some switch shortens a row tooltip
+--   * FRV-551, no line a column shows: a Farm row's Sure line only for a guess (yours or rates is the Sure column's),
+--     on the Flip tab a flip's Sells line only for a Buy-out (a buy over one listing), never Buy, Gold needed, Expected
+--     profit or Worst case; a flip on Favorites, Ignored or the Watchlist keeps them all (no column of a list shows
+--     them; review round 1 of PR 217). The Watchlist keeps the Best use note (it has no Best use column), Favorites
+--     and Ignored do not; an item in no tab has no Shift hint while its note and the hints show
+--   * the Shift redraw only while the row itself is under the pointer (IsMouseMotionFocus): over the row's Amount input,
+--     an icon of it or a window over it, nothing is drawn (review round 1 of PR 217)
 
 local H = require("harness")
 
@@ -212,7 +225,7 @@ H.test("tooltip sections: Favorites' and Ignored's Gear views follow the master 
     H.eq(shown, 2, "Enable row tooltips off: none")
 end)
 
-H.test("tooltip sections: a favorite or a watch follows its best use's tab, an item in no tab Items' Market", function()
+H.test("tooltip sections: a favorite or a watch follows its best use's tab, an item in no tab only says so", function()
     local FM, env = Load()
     local craft = CraftRow()
     local fav = { key = "800", use = "latest", src = craft }
@@ -223,13 +236,14 @@ H.test("tooltip sections: a favorite or a watch follows its best use's tab, an i
     FM.SetRowTipSection("latest", "market", true)
     tip = Hover(FM, env, "favs", fav)
     H.same(Headers(tip.lines), { "Result per craft", "Sell", "Market" }, "Craft's changed switches")
-    H.eq(Has(tip.lines, "Best use: Craft"), true, "the best use's note stays")
-    -- an item in no tab: Items' Market (off by default)
+    H.eq(Has(tip.lines, "Best use"), false, "no Best use note: the Best use column shows it (FRV-551)")
+    -- an item in no tab: the note alone, its columns show its price and what is listed (FRV-551)
     local none = { key = "800", sell = 900, qty = 3 }
     tip = Hover(FM, env, "favs", none)
-    H.same({ Headers(tip.lines), Has(tip.lines, "In no tab right now") }, { {}, true }, "no tab: its Market lines off with Items'")
+    H.same({ Headers(tip.lines), Has(tip.lines, "In no tab right now") }, { {}, true }, "no tab: the note")
     FM.SetRowTipSection("database", "market", true)
-    H.same(Headers(Hover(FM, env, "favs", none).lines), { "Market" }, "on with Items' Market")
+    tip = Hover(FM, env, "favs", none)
+    H.same({ Headers(tip.lines), Has(tip.lines, "Cheapest now") }, { {}, false }, "no Market lines with Items' Market on either")
     -- every section of its best use's tab off: no tooltip for the favorite
     for _, id in ipairs({ "learn", "result", "sell", "market", "picks" }) do FM.SetRowTipSection("latest", id, false) end
     H.same(#Hover(FM, env, "favs", fav).lines, 0, "every section of Craft off: no tooltip")
@@ -354,4 +368,218 @@ H.test("tooltip sections: a pick's headings carry their section, its shared sect
         "Why wait and Confidence off, Room on")
     NoDoubleBlank(lines, "a pick")
     H.eq(Has(lines, "Price now"), false, "Why wait's lines go")
+end)
+
+-- FRV-553: Shift held, the full tooltip
+local function Shift(env, down)
+    env.shiftDown = down
+    local tip = HoverTip(env)
+    env.FireEvent("MODIFIER_STATE_CHANGED", "LSHIFT", down and 1 or 0)
+    return tip
+end
+
+H.test("full tooltip: Shift held shows every section and both Extended parts, released the short one again", function()
+    local FM, env = Load()
+    env.IsShiftKeyDown = function() return env.shiftDown == true end
+    local row = CraftRow()
+    FM.trade = { crafts = { row } }
+    local tip = Hover(FM, env, "latest", row)
+    H.same(Headers(tip.lines), { "Materials per craft (priced for 5 crafts)", "Result per craft", "Sell" }, "the defaults: no Market")
+    H.same({ Has(tip.lines, "PPG:"), Has(tip.lines, "Shift held: full tooltip"), Has(tip.lines, "Alt+click: make this tooltip sticky") },
+        { false, true, true }, "short: no Extended Result, the Shift hint, Alt+click's")
+    tip = Shift(env, true)
+    H.same(Headers(tip.lines), { "Materials per craft (priced for 5 crafts)", "Result per craft", "Sell", "Market" },
+        "Shift pressed: drawn again with Market")
+    H.same({ Has(tip.lines, "PPG:"), Has(tip.lines, "Shift held: full tooltip"),
+        Has(tip.lines, "Shift+Alt+click: make the full tooltip sticky"), tip.shown },
+        { true, false, true, true }, "full: Extended Result, no Shift hint, Shift+Alt+click's hint")
+    H.same(Headers(FM.StickyContent("latest", "800", true)), Headers(tip.lines), "a sticky window's full lines are the same")
+    tip = Shift(env, false)
+    H.same(Headers(tip.lines), { "Materials per craft (priced for 5 crafts)", "Result per craft", "Sell" }, "released: short again")
+    -- Click hints off: Shift brings them back
+    FM.GetSettings().rowTipHints = false
+    tip = Shift(env, true)
+    H.eq(Has(tip.lines, "Right-click for more options"), true, "full: the hints, Click hints off")
+end)
+
+H.test("full tooltip: the checkbox off, Shift changes nothing; the master or every section off, Shift alone shows it", function()
+    local FM, env = Load()
+    env.IsShiftKeyDown = function() return env.shiftDown == true end
+    local row = CraftRow()
+    FM.trade = { crafts = { row } }
+    FM.GetSettings().rowTipShiftFull = false
+    Hover(FM, env, "latest", row)
+    local tip = Shift(env, true)
+    H.same({ #tip.lines, tip.shown }, { 0, false }, "the checkbox off: not drawn again")
+    tip = Hover(FM, env, "latest", row)
+    H.same({ Headers(tip.lines), Has(tip.lines, "Shift held"), Has(tip.lines, "Alt+click: make this tooltip sticky") },
+        { { "Materials per craft (priced for 5 crafts)", "Result per craft", "Sell" }, false, true },
+        "Shift held, the checkbox off: the short tooltip, no Shift hint, plain Alt+click")
+    -- the master off: a tooltip only while Shift is held
+    FM.GetSettings().rowTipShiftFull = true
+    FM.GetSettings().rowTips = false
+    env.shiftDown = false
+    H.same(#Hover(FM, env, "latest", row).lines, 0, "the master off: no tooltip")
+    tip = Shift(env, true)
+    H.same({ tip.shown, Headers(tip.lines)[4] }, { true, "Market" }, "Shift held: the full one")
+    tip = Shift(env, false)
+    H.same({ #tip.lines, tip.shown }, { 0, false }, "released: none again")
+    -- every section of the tab off
+    FM.GetSettings().rowTips = true
+    for _, id in ipairs({ "learn", "materials", "result", "sell", "picks" }) do FM.SetRowTipSection("latest", id, false) end
+    H.same(#Hover(FM, env, "latest", row).lines, 0, "every section off: no tooltip")
+    H.eq(#Headers(Shift(env, true).lines), 4, "Shift held: the full one")
+end)
+
+H.test("full tooltip: Upgrades draws again once per Shift change, with the checkbox off too", function()
+    local FM, env = Load()
+    env.IsShiftKeyDown = function() return env.shiftDown == true end
+    local shown, withHints = 0, 0
+    FM.UpgradeRowTooltip = function(_, _, hints)
+        shown = shown + 1
+        if hints then withHints = withHints + 1 end
+    end
+    local gear = { key = "900", sell = 5000 }
+    Hover(FM, env, "upgrades", gear)
+    Shift(env, true)
+    H.same({ shown, withHints }, { 2, 2 }, "drawn once more")
+    FM.GetSettings().rowTipShiftFull = false
+    Shift(env, false)
+    H.eq(shown, 3, "the checkbox off: drawn again for the worn item")
+    -- the master off: Shift held with the checkbox brings the whole tooltip, with its hints
+    FM.GetSettings().rowTipShiftFull, FM.GetSettings().rowTips, FM.GetSettings().rowTipHints = true, false, false
+    Shift(env, true)
+    H.same({ shown, withHints }, { 4, 4 }, "the master and Click hints off: Shift shows it with the hints")
+end)
+
+H.test("full tooltip: what shortens a tooltip, and the rule that greys the Shift checkbox", function()
+    local FM = Load()
+    H.eq(FM.RowTipShortened(), true, "the defaults shorten (Market, Room, Backtest, Extended Result off)")
+    H.same({ FM.RowTipView("picks").short, FM.RowTipView("upgrades").short }, { true, false }, "Picks short, Upgrades not")
+    for _, t in ipairs(FM.ROW_TIP_TABS) do
+        for _, sec in ipairs(t.sections or {}) do FM.SetRowTipSection(t.id, sec.id, true) end
+    end
+    H.same({ FM.RowTipShortened(), FM.RowTipView("flips").short, FM.RowTipView("latest").short }, { true, false, true },
+        "every section on, Extended Result off: Craft is short, Flip (no Result per craft) is not")
+    FM.GetSettings().rowTipResultMore = true
+    H.eq(FM.RowTipShortened(), false, "everything on: nothing shortened, the checkbox greyed")
+    for _, key in ipairs({ "rowTips", "rowTipMaterialNotes", "rowTipHints" }) do
+        FM.GetSettings()[key] = false
+        H.eq(FM.RowTipShortened(), true, key .. " off: shortened")
+        FM.GetSettings()[key] = true
+    end
+    FM.SetRowTipSection("watch", "watch", false)
+    H.eq(FM.RowTipShortened(), true, "one section off: shortened")
+    FM.GetSettings().rowTipResultMore = false
+    local full = FM.RowTipView("watch", true)
+    H.same({ full.on.watch, full.hints, full.short }, { true, true, true }, "full: everything on, short still says what is left out")
+    full = FM.RowTipView("picks", true)
+    H.same({ full.materialNotes, full.resultMore }, { true, true }, "full: both Extended parts")
+    H.eq(FM.DEFAULTS.rowTipShiftFull, true, "the checkbox on by default")
+end)
+
+-- FRV-551: a Farm row (as tests/forevermarket/scarce_test.lua's): the Sure line only for a guess
+local function FarmRow(sure)
+    return { mobName = "Ironhide Devilsaur", minL = 50, maxL = 52, zone = "Un'Goro Crater", x = 50, y = 50, sure = sure,
+        dropSource = "your kills", paceOwn = true, kph = 40, gph = 6000, perKill = 150, coins = 0, items = 0, loot = 0,
+        parts = {}, skin = 150, skinSource = "your skins", skinKey = "8170",
+        skinParts = { { key = "8170", rate = 1.4, value = 100, per = 140 } } }
+end
+
+H.test("tooltip sections: a Farm row's Sure line only for a guess; no Per kill total or Gold per hour (FRV-551)", function()
+    local FM = Load()
+    local function Lines(row) return Texts(FM.TableUI.RowLines({ farm = true }, row)) end
+    local function Find(lines, start)
+        for _, line in ipairs(lines) do if line:find(start, 1, true) then return line end end
+    end
+    for _, sure in ipairs({ "yours", "rates" }) do
+        H.eq(Find(Lines(FarmRow(sure)), "Sure"), nil, sure .. ": the Sure column says it")
+    end
+    local guess = Lines(FarmRow("guess"))
+    H.eq(Find(guess, "Sure") ~= nil, true, "a guess keeps its line, it says what is guessed")
+    for _, gone in ipairs({ "Per kill:", "Gold per hour", "Drop rates:" }) do
+        H.eq(Find(guess, gone), nil, "no " .. gone .. " line")
+    end
+end)
+
+H.test("tooltip sections: a flip's Sells line only for a Buy-out; no Buy, Gold needed, Expected profit, Worst case (FRV-551)", function()
+    local FM = Load()
+    local function Flip(kind, units, batch)
+        return { key = "800", kind = kind, strategy = kind == "buyout" and "Buy-out" or "Underpriced", units = units,
+            batch = batch, chance = 0.6, minSell = 6500, sell = 9999, usual = 10000, top = 6000, rp = 6000, wall = 10000,
+            buyers = 20, listed = 30, qty = 60, buy = 30000, profit = 5000, expected = 4000, worst = -500 }
+    end
+    local function Lines(row) return Texts(FM.TableUI.RowLines({ flips = true, id = "flips" }, row)) end
+    local function Find(lines, start)
+        for _, line in ipairs(lines) do if line:find(start, 1, true) then return line end end
+    end
+    local plain = Lines(Flip("under", 5, 6))
+    H.eq(Find(plain, "Sells:"), nil, "a plain flip: the Sells column's share")
+    local buyout = Lines(Flip("buyout", 9, 3))
+    H.eq(Find(buyout, "Sells:") ~= nil, true, "a Buy-out: one listing's share and the rest at half price")
+    for _, gone in ipairs({ "Buy:", "Gold needed", "Expected profit", "Worst case" }) do
+        H.eq(Find(plain, gone) or Find(buyout, gone), nil, "no " .. gone .. " line")
+    end
+    H.eq(Find(plain, "Usual price:"), "Usual price:  1g 00s", "Usual price: the price alone, no parts")
+    H.eq(Find(plain, "Cheap listings go fast: a click searches the AH.") ~= nil, true, "the short orange note")
+end)
+
+-- review round 1 of PR 217: a flip on a list keeps what the Flip tab's columns show and the list's do not
+H.test("tooltip sections: a flip on Favorites, Ignored or the Watchlist keeps Buy, Gold needed, Sells, Expected, Worst", function()
+    local FM, env = Load()
+    local function Flip(kind)
+        return { key = "800", kind = kind, strategy = kind == "vendor" and "Vendor flip" or "Underpriced", units = 5,
+            batch = 6, chance = 0.6, minSell = 6500, sell = 9999, usual = 10000, top = 6000, rp = 6000, wall = 10000,
+            buyers = 20, listed = 30, qty = 60, cost = 30000, expected = 4000, worst = -500, unitProfit = 800,
+            offer = { where = "Stormwind", price = 6000 } }
+    end
+    local function Find(lines, start)
+        for _, line in ipairs(lines) do if Uncolored(line.text or ""):find(start, 1, true) then return true end end
+        return false
+    end
+    for _, kind in ipairs({ "under", "vendor" }) do
+        local flip = Flip(kind)
+        local onTab = Hover(FM, env, "flips", flip).lines
+        for _, tabId in ipairs({ "favs", "ignored", "watch" }) do
+            local lines = Hover(FM, env, tabId, { key = "800", use = "flips", src = flip }).lines
+            for _, label in ipairs({ "Buy:", "Gold needed:", "Sells:", "Expected profit:", "Worst case:" }) do
+                H.same({ Find(lines, label), Find(onTab, label) }, { true, false },
+                    kind .. " on " .. tabId .. ": " .. label .. " on the list, not on the Flip tab")
+            end
+        end
+    end
+end)
+
+H.test("tooltip sections: the Watchlist keeps the Best use note; an item in no tab has no Shift hint (review round 1 of PR 217)", function()
+    local FM, env = Load()
+    FM.WatchTooltipLines = function() end
+    local craft = CraftRow()
+    H.eq(Has(Hover(FM, env, "watch", { key = "800", use = "latest", src = craft, watch = {} }).lines, "Best use: Craft"), true,
+        "the Watchlist: no Best use column, the note stays")
+    H.eq(Has(Hover(FM, env, "favs", { key = "800", use = "latest", src = craft }).lines, "Best use"), false,
+        "Favorites: the Best use column shows it")
+    local tip = Hover(FM, env, "favs", { key = "800", sell = 900, qty = 3 })
+    H.same({ Has(tip.lines, "In no tab right now"), Has(tip.lines, "Shift held: full tooltip") }, { true, false },
+        "in no tab: the note, no Shift hint (Shift would add nothing)")
+end)
+
+H.test("full tooltip: Shift redraws only while the row itself has the pointer, not a child or a window over it", function()
+    local FM, env = Load()
+    env.IsShiftKeyDown = function() return env.shiftDown == true end
+    local row = CraftRow()
+    FM.trade = { crafts = { row } }
+    local focus = true
+    local button = { row = row, IsVisible = function() return true end, IsMouseOver = function() return true end,
+        IsMouseMotionFocus = function() return focus end }
+    HoverTip(env)
+    FM.TableUI.view.tab = "latest"
+    FM.TableUI.ShowRowTooltip(button)
+    local tip = Shift(env, true)
+    H.eq(tip.shown, true, "the row has the pointer: drawn again")
+    focus = false -- the pointer on the row's Amount input, an icon or a sticky window over it (IsMouseOver still true)
+    tip = Shift(env, false)
+    H.same({ #tip.lines, tip.shown }, { 0, false }, "not the row's: nothing drawn")
+    focus = true
+    tip = Shift(env, true)
+    H.eq(tip.shown, false, "the row is forgotten until the pointer enters it again")
 end)

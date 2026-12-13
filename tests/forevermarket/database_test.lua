@@ -202,10 +202,11 @@ H.test("database: every item with data is a row, ignored ones too, found by name
     -- the level and the vendor price in the tooltip only, "Vendor:" (FRV-486)
     local tip = {}
     FM.DatabaseTooltipLines({ AddLine = function(_, text) tip[#tip + 1] = Plain(text) end }, ring)
-    H.same({ tip[4], tip[6] }, { "Required level:  not known yet", "Vendor:  not known yet" }, "the ring: not loaded yet")
+    H.same({ tip[4], tip[5] }, { "Required level:  not known yet", "Vendor:  not known yet" }, "the ring: not loaded yet")
+    H.eq(table.concat(tip, "|"):find("Type:", 1, true), nil, "no Type line: the Type column shows it (FRV-551)")
     tip = {}
     FM.DatabaseTooltipLines({ AddLine = function(_, text) tip[#tip + 1] = Plain(text) end }, vest)
-    H.same({ tip[4], tip[6] }, { "Required level:  25", "Vendor:  18s 40c" }, "the vest: its level and what a vendor pays")
+    H.same({ tip[4], tip[5] }, { "Required level:  25", "Vendor:  18s 40c" }, "the vest: its level and what a vendor pays")
     -- the tooltip's You have names the soulbound units (review round 1 of PR 119: the second value was cut off)
     FM.OwnedCount = function() return 37, 30 end
     local lines = {}

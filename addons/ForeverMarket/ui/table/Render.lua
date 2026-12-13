@@ -472,12 +472,12 @@ function FM.TableRefresh()
 end
 
 -- A sticky window's lines from the data now: its row looked up again in its tab (nil: the row is gone, no longer a
--- pick or filtered out)
-function FM.StickyContent(tabId, id)
+-- pick or filtered out); full: the window's All (FRV-553), the full tooltip
+function FM.StickyContent(tabId, id, full)
     local tab = TAB_BY_ID[tabId]
     if not tab then return nil end
     for _, row in ipairs(BuildRows(tab, true)) do
-        if RowId(tab, row) == id then return RowLines(tab, row) end
+        if RowId(tab, row) == id then return RowLines(tab, row, full) end
     end
     return nil
 end

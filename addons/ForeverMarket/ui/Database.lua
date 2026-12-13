@@ -267,7 +267,7 @@ function FM.DatabaseTooltipLines(tip, row)
     if FM.TipSection then FM.TipSection(tip, "item") end
     Header("Item")
     Line("Required level", type(row.level) == "number" and tostring(row.level) or (GREY .. "not known yet|r"))
-    Line("Type", row.typeFull or (GREY .. "-|r"))
+    -- its type is the Type column's (FRV-551)
     Line("Vendor", type(row.vendor) == "number" and Money(row.vendor) or (GREY .. "not known yet|r")) -- what a vendor pays (FRV-486)
     if FM.TipSection then FM.TipSection(tip, "market") end
     Header("Market")

@@ -34,7 +34,7 @@ GUIDE.tabs = {
         needs = "the Auction House open, and your mailbox for sold and expired ones" },
     learn = { text = "Every recipe still to learn, with what it costs and how it pays back; a recipe behind a reputation with the turn-ins that buy the standing. Its dropdown shows Level up instead.",
         needs = "your recipes read, and the trainers and vendors you opened once" },
-    farm = { text = "Mobs to farm, from Questie's drop data and your own farm log; herb nodes from your own gathers.",
+    farm = { text = "Mobs to farm, from Questie's drop data and your own farm log; herb nodes from your own gathers. Drop rates: Questie (Wowhead data), replaced by your own after 20 kills; a herb node's items from your own gathers, an item fewer than 1 gather in 10 gave at its rate over all your gathers of that node in every zone, a herb seed at its best use. Prices: the last deep scan; an AH good counts at its price for a quarter of its buyers a day, the rest of what 2 hours bring at the vendor's price.",
         needs = "Questie (TomTom for the arrow)" },
     upgrades = { text = "Gear on the AH that beats what you wear, scored by Pawn.",
         needs = "Pawn" },
@@ -165,8 +165,13 @@ GUIDE.clicks = {
     -- the row tooltip's sections (FRV-546)
     { id = "row.hover", section = "rows", where = "A row", keys = "Hover",
         text = "Shows its tooltip: how its numbers were worked out. Settings > Tooltips chooses what each tab's row tooltip shows." },
+    -- the full tooltip on demand (FRV-553)
+    { id = "row.shiftFull", section = "rows", where = "A row", keys = "Shift held", hint = "full tooltip",
+        text = "Shows the row's full tooltip: every section, also those unticked in Settings > Tooltips, and the click hints; with Enable row tooltips off, the only way a row shows its tooltip. Settings > Tooltips: Show full tooltip while holding Shift." },
     { id = "row.sticky", section = "rows", where = "A row", keys = "Alt+click", hint = "make this tooltip sticky",
-        text = "Opens the row's tooltip as a window of its own that stays." },
+        text = "Opens the row's tooltip as a window of its own that stays; its All switch shows every section there, also those unticked in Settings > Tooltips." },
+    { id = "row.stickyFull", section = "rows", where = "A row", keys = "Shift+Alt+click", hint = "make the full tooltip sticky",
+        text = "Opens the row's full tooltip as a window of its own, with All on, whatever Settings > Tooltips says; a window of the row already open switches to All." },
     { id = "row.menu", section = "rows", where = "A row", keys = "Right-click", hint = "for more options",
         tabs = { "picks", "latest", "flips", "buy", "sell", "auctions", "learn", "levelup", "upgrades", "database", "watch", "favs", "ignored" },
         text = "Opens the row's menu: watch its price, add it to Favorites or ignore it, snipe its materials, show it on the Buy tab, its price history and more." },
@@ -351,7 +356,7 @@ GUIDE.words = {
     { id = "dip", word = "Dip",
         text = "the whole market is under its usual price: buy one listing's worth now, list once the price is back" },
     { id = "vendorFlip", word = "Vendor flip",
-        text = "an item a vendor sells, bought from the vendor and listed now (the vendor is in the row's tooltip)" },
+        text = "an item a vendor sells, bought from the vendor and listed now (the vendor is in the row's tooltip); as many units as a Vendor pick would buy: one 8h listing of its buyers less what you list, within your share of C/24h (settings), at most 20% of the units others list, none with over 7 days of stock listed by others" },
 }
 
 ---------------------------------------------------------------- lookups
@@ -376,6 +381,12 @@ function FM.GuideHint(id, text)
     text = text or entry.hint
     if text:sub(1, 4) == "for " then return entry.keys .. " " .. text end
     return entry.keys .. ": " .. text
+end
+
+-- Alt+click's hint of a row tooltip; while Shift held shows the full tooltip (FRV-553, ui/RowTips.lua) Shift+Alt+click's
+function FM.RowStickyHint()
+    if FM.RowTipShiftHeld and FM.RowTipShiftHeld() then return FM.GuideHint("row.stickyFull") end
+    return FM.GuideHint("row.sticky")
 end
 
 -- A word's sentence: with the feed while its AddOn is installed (FRV-432), else the one without it
