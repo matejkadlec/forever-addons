@@ -3064,6 +3064,11 @@ H.test("picks: a recipe paid in items is learned at their price; Merchant's Favo
     local none, why = Plan({ kind = "vendor", req = 0, where = "Stondry Darkhammer, Three Corners", npc = "Stondry Darkhammer",
         gold = 0, costs = { { name = "Merchant's Favor", n = 30 } } })
     H.same({ none, why }, { nil, "its plan costs 30 Merchant's Favor at Stondry Darkhammer" }, "no price: no pick")
+    none, why = Plan({ kind = "vendor", req = 0, where = "Gorhak, Desolace", npc = "Gorhak", gold = 0,
+        repReq = { faction = "Magram Clan Centaur", standing = 6 },
+        costs = { { name = "Carved Centaur Totem", n = 15, key = "254432" } } }, 100)
+    H.same({ none, why }, { nil, "needs Honored with Magram Clan Centaur (you have no standing yet)" },
+        "a standing you lack: no totems bought for it")
     none, why = Plan({ kind = "drop", req = 0, where = "drops from Gilnid (The Deadmines)", npc = "Gilnid",
         sources = { list = { { kind = "npc", name = "Gilnid", zone = "The Deadmines" } }, more = 0 } })
     H.same({ none, why }, { nil, "its plan only drops: Gilnid (The Deadmines)" }, "a drop: no pick")

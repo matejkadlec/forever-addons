@@ -442,7 +442,9 @@ local function RepPattern()
 end
 
 -- The reputation one line asks for: the faction's name and the standing (1 to 8); false and the standing for the
--- merchant's "Requires Friendly with this faction."; nil for another line
+-- merchant's "Requires Friendly with this faction."; nil for another line. A vendor's own condition names the faction in
+-- a sentence, "You must be Honored with the Magram Clan Centaur." (Gorhak's recipes for Carved Centaur Totems, FRV-533):
+-- true as the third value, another vendor of the same pattern may not ask for it
 local function RepOfLine(text)
     if type(text) ~= "string" or FM.IsSecret(text) then return nil end
     local faction, standingText = string_match(text, RepPattern())
@@ -451,11 +453,15 @@ local function RepOfLine(text)
     standingText = string_match(text, "^Requires (.+) with this faction%.?$")
     standing = standingText and StandingOf(standingText)
     if standing then return false, standing end
+    standingText, faction = string_match(text, "^You must be (.+) with (.-)%.?$")
+    standing = standingText and StandingOf(standingText)
+    if standing and faction ~= "" then return (faction:gsub("^the ", "")), standing, true end
     return nil
 end
 
 -- The reputation a pattern's lines ask for, after its "Use: Teaches you how to ..." line when they have one:
--- { faction, standing }, or nil and the standing of a line that names no faction
+-- { faction, standing }, with vendor = true for a vendor's own condition; or nil and the standing of a line that names
+-- no faction
 local function RepOfLines(lines)
     local from = 1
     for i, text in ipairs(lines) do
@@ -466,8 +472,8 @@ local function RepOfLines(lines)
     end
     local unnamed
     for i = from, #lines do
-        local faction, standing = RepOfLine(lines[i])
-        if faction then return { faction = faction, standing = standing } end
+        local faction, standing, vendor = RepOfLine(lines[i])
+        if faction then return { faction = faction, standing = standing, vendor = vendor } end
         if faction == false then unnamed = unnamed or standing end
     end
     return nil, unnamed
@@ -535,15 +541,20 @@ end
 
 -- The reputation a recipe still to learn asks for: { faction, standing } from a vendor pattern's saved lines, else from
 -- the tooltip of any pattern item a way to learn it names (vendor, AH, a vendor not visited yet); nil for none or not
--- known yet, and true as the second value when a vendor's lines say it needs one without naming the faction
+-- known yet, and true as the second value when a vendor's lines say it needs one without naming the faction. A vendor's
+-- own condition (repReq.vendor) is the recipe's only when every way to learn it asks for one
 function FM.CraftRep(craft)
     if type(craft) ~= "table" or craft.learned ~= false then return nil end
     local routes = craft.learnAll or craft.learn or {}
     local unnamed = false
+    local ofVendors, free = nil, false
     for _, route in ipairs(routes) do
-        if route.repReq then return route.repReq end
-        if route.rep then unnamed = true end
+        local rep = route.repReq
+        if rep and not rep.vendor then return rep end
+        if rep then ofVendors = ofVendors or rep else free = true end
+        if route.rep and not rep then unnamed = true end
     end
+    if ofVendors and not free then return ofVendors end
     for _, route in ipairs(routes) do
         local key = route.pattern or (route.kind == "ah" and route.key) or nil
         local rep = key and PatternRep(key)
@@ -948,7 +959,8 @@ local function RouteRep(craft, route)
     if not key then return nil end
     for _, other in ipairs(craft.learnAll or craft.learn or {}) do
         -- the same pattern item on the AH stays locked: the reputation is the item's own, learning it asks for it too
-        if other.repReq and other.pattern == key then return other.repReq end
+        -- (a vendor's own condition is only that vendor's, FRV-533)
+        if other.repReq and not other.repReq.vendor and other.pattern == key then return other.repReq end
     end
     return PatternRep(key) or nil
 end
