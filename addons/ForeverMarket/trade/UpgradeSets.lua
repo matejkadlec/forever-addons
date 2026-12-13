@@ -5,8 +5,8 @@ local _, FM = ...
 -- file adds what wearing an item does to the set bonuses:
 --   * a row's swap (the item in, what it replaces out, as Pawn compares them) changes how many pieces of each set you
 --     wear; the bonuses it reaches count for the row, the ones it breaks count against it (FM.UpgradeSetApply)
---   * pieces of one set that reach a bonus only together (two or more on the AH, with Owned also the ones in your bags
---     and bank) make a bundle row: the best one per set and bonus count (FM.UpgradeSetBundles)
+--   * pieces of one set that reach a bonus only together (two or more on the AH and the ones in your bags and bank,
+--     which cost nothing) make a bundle row: the best one per set and bonus count (FM.UpgradeSetBundles)
 -- Where the numbers come from:
 --   * an item's set: C_Item.GetItemInfo's setID (its 16th return, ItemDocumentation.lua on the forever branch)
 --   * a set's bonuses: its item tooltip (C_TooltipInfo.GetHyperlink): the line "<set> (n/m)", the pieces, then one line
@@ -506,7 +506,7 @@ local function Bundle(pieces, worn, scale, setID)
             price = price + (p.row.price or 0)
         end
     end
-    if listed == 0 then return nil end -- nothing to buy: what you own is listed as its own rows
+    if listed == 0 then return nil end -- nothing to buy: a bundle of what you own already is no purchase (FRV-605)
     local delta, changes, counts = SwapDelta(worn, swaps, scale, { [setID] = pieces[1].row.link })
     return { gain = gain + delta, delta = delta, changes = changes, oldSum = oldSum, price = price,
         count = counts[setID] or 0 }

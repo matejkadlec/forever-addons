@@ -7,9 +7,10 @@
 --     Legendary (saved), Slots all (saved), Spec the scale chosen (saved per character, a scale Pawn no longer shows
 --     gives the first visible one)
 --   * Cost-Benefit is worked out over the rows after Level and Rarities, for the chosen scale: the search (on the name
---     with its suffix), Slots and Best per slot change which rows show, never their numbers; another scale changes them
+--     with its suffix), Slots, BIS and BCS change which rows show, never their numbers; another scale changes them
 --     without a new Pawn pass
---   * Best per slot: the best of each slot, of the rings the two best
+--   * BCS (FRV-605; "BiS" until 1.153, Best per slot until 1.78): the best deal of each slot, of the rings the two best;
+--     BIS (on by default, so Load turns it off: these tests read every row) has its own tests, upgradesbest_test.lua
 --   * an empty list says why (no Pawn, no scale, Pawn starting, no gear data, scoring, nothing in the range); a line
 --     above the list once the snapshot is an hour old; the footer names the scale
 --   * clicks: plain = AH search, Shift = the buy window at the AH (FRV-204) else the suffixed link in the chat, never
@@ -159,6 +160,7 @@ local function Load(visible)
     FM.R().last = { t = env.clock - 5 * 60, fp = fp, source = "fm",
         gear = { ["7542"] = ":1:12733=" .. FM.Enc(9000) .. ":1:2;:1:12724=" .. FM.Enc(9500) .. ":3:2" } }
     FM.TableSelectTab("upgrades")
+    FM.GetSettings().upgradeBIS = false -- every row (BIS, FRV-605, is on by default)
     return FM, env, pawn
 end
 
@@ -311,7 +313,7 @@ H.test("upgrades tab: upgrades only, Cost-Benefit over level and rarities, the s
     H.eq(Sorted(Rows(FM, env)):find("2826:", 1, true), nil, "an ignored item is not listed")
 end)
 
-H.test("upgrades tab: Slots removes rows, Best per slot keeps the best of each and two rings, the numbers stay", function()
+H.test("upgrades tab: Slots removes rows, BCS keeps the best deal of each and two rings, the numbers stay", function()
     local FM, env = Load({ [MM] = true })
     local all = Rows(FM, env)
     local cb = CbOf(all)
@@ -329,13 +331,14 @@ H.test("upgrades tab: Slots removes rows, Best per slot keeps the best of each a
     H.eq(table.concat(names, ", "), "Head, Neck, Shoulder, Back, Chest, Wrist, Hands, Waist, Legs, Feet, Finger, One-Hand, "
         .. "Two-Hand, Main Hand, Off Hand, Held In Off-hand, Ranged, Thrown, Relic",
         "one entry per slot name in the character sheet's order (Chest and Robe, Off Hand and Shield, Ranged's two kinds)")
-    FM.GetSettings().upgradeBestPerSlot = true
+    -- BCS (FRV-605): "BiS" of 1.100 to 1.153 as it was
+    FM.UpgradesSetBestMode("bcs", true)
     rows = FM.TableRowsOf("upgrades")
     local rings, feet = 0, {}
     for _, row in ipairs(rows) do
         if row.equipLoc == "INVTYPE_FINGER" then rings = rings + 1 end
         if row.equipLoc == "INVTYPE_FEET" then feet[#feet + 1] = row.id end
-        H.eq(row.cb, cb[row.id], row.id .. ": unchanged by Best per slot")
+        H.eq(row.cb, cb[row.id], row.id .. ": unchanged by BCS")
     end
     H.eq(rings, 2, "the two best rings")
     H.eq(#rows, 6, "shoulder, feet, two rings, ranged, chest")
@@ -356,6 +359,13 @@ H.test("upgrades tab: Slots removes rows, Best per slot keeps the best of each a
         if row.equipLoc == "INVTYPE_FEET" then feet[#feet + 1] = row.id end
     end
     H.eq(table.concat(feet, " "), other, "a gone listing never hides one you can buy")
+    -- BIS (FRV-605) on the same rows: the biggest Upgrade of each slot, whatever its price; the numbers stay
+    FM.UpgradesSetBestMode("bis", true)
+    rows = FM.TableRowsOf("upgrades")
+    for _, row in ipairs(rows) do H.eq(row.cb, cb[row.id], row.id .. ": unchanged by BIS") end
+    H.eq(best, "7542:12733", "the greaves of 20% were the better deal, found gone above")
+    H.eq(Sorted(rows), "11118: 11120: 15638: 2826: 7542:12724 7543:",
+        "the rings of 50% and 40%, the greaves of 10% (the 20% ones are gone), the empty chest slot")
 end)
 
 -- The Slots dropdown of a filter row made now: its menu's checkboxes by name, { IsSelected, Toggle, tooltip lines }
@@ -721,7 +731,8 @@ end)
 -- until 1.78; unchecked also the wearable gear inside Level, Rarities and Slots that is no upgrade, its Upgrade its % in
 -- grey against what it would replace (the worn item's Pawn value; a ring or a one-hander against the weaker of the two,
 -- the two-hander a one-hander or an off-hand item would replace), no Cost-Benefit and not in the typical price, so
--- checking or unchecking changes no number of the upgrade rows; BiS picks among the upgrades, the others stay listed
+-- checking or unchecking changes no number of the upgrade rows; BIS and BCS pick among the upgrades, the others stay
+-- listed
 H.test("upgrades tab: Upgrade checked lists only upgrades, unchecked also the gear that is none, in grey (FRV-244)", function()
     ITEMS[7544] = { name = "Worn Leggings", quality = 2, minLevel = 41, equipLoc = "INVTYPE_LEGS" }
     local FM, env = Load({ [MM] = true })
@@ -755,11 +766,6 @@ H.test("upgrades tab: Upgrade checked lists only upgrades, unchecked also the ge
     H.same({ legs.noUp, legs.pct, legs.replaces, legs.cb }, { true, -0.25, "[Worn legs]", nil }, "-25% against what you wear, no Cost-Benefit")
     H.eq(Cell(FM, 5, legs), "|cFF9D9D9D-25%|r", "its Upgrade in grey")
     H.eq(Plain(Cell(FM, 6, legs)), "-", "no Cost-Benefit")
-    -- gear you own that is no upgrade: no green "owned" Cost-Benefit, not sorted above the upgrades (review round 4)
-    local ownedNone = { id = "1:own", key = "1", owned = true, noUp = true, pct = -0.1, equipLoc = "INVTYPE_LEGS" }
-    H.same({ Plain(Cell(FM, 6, ownedNone)), FM.UPGRADE_COLUMNS[6].sort(ownedNone) }, { "-", nil }, "owned, no upgrade: \"-\", no sort value")
-    local ownedUp = { id = "2:own", key = "2", owned = true, pct = 0.1, equipLoc = "INVTYPE_LEGS" }
-    H.eq(Plain(Cell(FM, 6, ownedUp)), "owned", "an owned upgrade keeps \"owned\"")
     H.eq(#all, #rows + 1, "every upgrade row is still there")
     H.eq(Plain(FM.TableFooterText(#all)):find(" of " .. #all .. " items", 1, true) ~= nil, true,
         "the footer counts items, not upgrades: " .. Plain(FM.TableFooterText(#all)))
@@ -768,10 +774,12 @@ H.test("upgrades tab: Upgrade checked lists only upgrades, unchecked also the ge
     FM.UpgradeTooltipLines({ AddLine = function(_, text) tip[#tip + 1] = Plain(text) end }, legs)
     H.eq(table.concat(tip, "\n"):find("Upgrade:  none: -25% against [Worn legs]", 1, true) ~= nil, true,
         "the tooltip names it: " .. table.concat(tip, " / "))
-    -- BiS picks among the upgrades; the gear that is none stays listed
-    FM.GetSettings().upgradeBestPerSlot = true
-    H.eq(Find(Rows(FM, env), "7544:") ~= nil, true, "BiS keeps the gear that is no upgrade")
-    FM.GetSettings().upgradeBestPerSlot = false
+    -- BIS and BCS pick among the upgrades; the gear that is none stays listed
+    for _, mode in ipairs({ "bis", "bcs" }) do
+        FM.UpgradesSetBestMode(mode, true)
+        H.eq(Find(Rows(FM, env), "7544:") ~= nil, true, mode .. " keeps the gear that is no upgrade")
+    end
+    FM.UpgradesSetBestMode("bcs", false)
     -- checked again: as before, the saved key
     FM.GetSettings().upgradeOnly = true
     H.eq(Ids(Rows(FM, env)), Ids(rows), "checked again: the upgrades only")
@@ -815,9 +823,9 @@ H.test("upgrades tab: what gear would replace: one slot, the weaker of two, a tw
 end)
 
 -- FRV-244: the Spec dropdown shows the spec without the class: Pawn's "<class>: " prefix goes (the class's names: what
--- UnitClass says and the class's own, C_CreatureInfo); a custom scale without it keeps its full name; the BiS and Owned
--- checkboxes (Best per slot and Owned gear until 1.78, BiS "BIS" until 1.100) keep their saved keys
-H.test("upgrades tab: the Spec dropdown names the spec only, a custom scale in full; BiS and Owned (FRV-244)", function()
+-- UnitClass says and the class's own, C_CreatureInfo); a custom scale without it keeps its full name; the checkboxes
+-- right of it (Upgrade; BIS and BCS since FRV-605, upgradesbest_test.lua; no Owned)
+H.test("upgrades tab: the Spec dropdown names the spec only, a custom scale in full; the checkboxes (FRV-244)", function()
     local FM, env = Load({ [MM] = true })
     H.eq(FM.UpgradeSpecName("Hunter: Marksmanship", { "Hunter" }), "Marksmanship", "the class's prefix goes")
     H.eq(FM.UpgradeSpecName("Hunter: Beast Mastery", { "Hunter" }), "Beast Mastery", "Beast Mastery")
@@ -828,21 +836,20 @@ H.test("upgrades tab: the Spec dropdown names the spec only, a custom scale in f
     env.C_CreatureInfo = { GetClassInfo = function(id) return id == 3 and { className = "Jäger", classFile = "HUNTER", classID = 3 } or nil end }
     H.eq(FM.UpgradeSpecName("Jäger: Treffsicherheit"), "Treffsicherheit", "the class's own name, as Pawn writes it")
     H.eq(FM.UpgradeSpecName("Jägerin: Überleben"), "Überleben", "the name UnitClass gives")
-    -- the widgets: Upgrade, BiS, Owned, the saved keys of before (ui/Filters.lua's number box is not loaded here)
+    -- the widgets: Upgrade, BIS, BCS, no Owned (ui/Filters.lua's number box is not loaded here)
     FM.NumberBox = FM.NumberBox or function() return env.CreateFrame() end
     FM.TableTipHook = FM.TableTipHook or function() end
     local f = env.CreateFrame()
     f.search = env.CreateFrame()
     FM.UpgradesCreateFilters(f)
     local w = f.upgradeFilters
-    H.same({ Plain(w.only.label:GetText()), Plain(w.best.label:GetText()), Plain(w.owned.label:GetText()) }, { "Upgrade", "BiS", "Owned" },
+    H.same({ Plain(w.only.label:GetText()), Plain(w.bis.label:GetText()), Plain(w.bcs.label:GetText()) }, { "Upgrade", "BIS", "BCS" },
         "the checkboxes' labels")
+    H.same({ w.best, w.owned, FM.UpgradesOwnedOn }, {}, "no BiS, no Owned (FRV-605)")
     FM.UpgradesShowFilters(f, true)
     H.eq(FM.UpgradesOnlyOn(), true, "Upgrade checked by default")
     w.only.GetChecked = function() return false end
     w.only.scripts.OnClick(w.only)
     H.eq(FM.GetSettings().upgradeOnly, false, "unchecked: saved")
     H.eq(FM.UpgradesFilter().all, true, "the gear that is none too")
-    FM.GetSettings().upgradeBestPerSlot, FM.GetSettings().upgradeOwned = true, false
-    H.same({ FM.GetSettings().upgradeBestPerSlot, FM.UpgradesOwnedOn() }, { true, false }, "BiS and Owned read the keys of before")
 end)

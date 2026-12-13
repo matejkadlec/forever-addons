@@ -697,7 +697,7 @@ H.test("sniper: after a stop, Try again starts sniping again without closing the
     H.eq(FM.SnipeIsActive(), true, "sniping again")
 end)
 
--- FRV-560 (one switch for both until 1.153, FRV-45): the offer and the purchase sound, each with its switch (off by
+-- FRV-560 (one switch for both until 1.154, FRV-45): the offer and the purchase sound, each with its switch (off by
 -- default), its sound (a key the client no longer has plays its default), its channel and its time between two sounds
 -- of the same item, the offer's and the purchase's counted apart
 H.test("sniper: the offer and purchase sounds, off by default, each its own switch, sound, channel and time per item", function()

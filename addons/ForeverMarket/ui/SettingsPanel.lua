@@ -1122,7 +1122,7 @@ function BUILD.Marketplace(tab)
         tip = "On (the default): Ctrl+Alt+click on an item in your bags, the bank, a chat link, the character window, loot, the Auction House's lists or the profession window (the product and its reagents) opens the marketplace on its Items tab (All items) with that item found. Off: those clicks do only what the game and your other AddOns do." })
     EndGroup(g)
 
-    -- FRV-559 (one amount for both, Min. profit per item, until 1.153): each tab's minimum profit per item
+    -- FRV-559 (one amount for both, Min. profit per item, until 1.154): each tab's minimum profit per item
     g = Group(tab, "Rows")
     MinProfitRows(g, "tableMinCraft", "Min. Craft profit when \"Is profitable\" is checked", "Min. Craft profit")
     MinProfitRows(g, "tableMinFlip", "Min. Flip profit", "Min. Flip profit")
@@ -1313,7 +1313,7 @@ end
 
 function BUILD.Sniper(tab)
     local g = Group(tab, "Purchases")
-    -- the sniper: its offer and purchase sounds (FRV-560; one switch for both until 1.153, FRV-45), and a second wheel
+    -- the sniper: its offer and purchase sounds (FRV-560; one switch for both until 1.154, FRV-45), and a second wheel
     -- step (or Confirm click) for every purchase, which the game may also switch on by itself when it blocks the
     -- automatic confirm
     SniperSoundRows(g, "Offer", "Enable offer sound",

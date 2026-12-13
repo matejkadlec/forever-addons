@@ -238,7 +238,7 @@ local function Name(key)
     return FM.GetName(key)
 end
 
--- The offer and purchase sounds (FRV-560, Settings > Sniper > Purchases; one switch for both until 1.153, FRV-45):
+-- The offer and purchase sounds (FRV-560, Settings > Sniper > Purchases; one switch for both until 1.154, FRV-45):
 -- kind "Offer" (a new offer of an item) or "Purchase" (a purchase of it went through), each with its own switch (off
 -- by default), sound (a missing key plays its default), sound channel and time between two sounds of the same item
 -- (seconds, 0 = no limit; an offer and a purchase counted apart)

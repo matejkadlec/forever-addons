@@ -133,6 +133,7 @@ local function Load(pawn, saved)
     fp["7542"] = "?:1:" .. FM.Enc(9000) .. ":2"
     FM.R().last = { t = env.clock - 5 * 60, fp = fp, source = "fm",
         gear = { ["7542"] = ":1:12733=" .. FM.Enc(9000) .. ":1:2;:1:12724=" .. FM.Enc(9500) .. ":3:2" } }
+    FM.GetSettings().upgradeBIS = false -- every row (BIS, FRV-605, is on by default)
     return FM, env
 end
 

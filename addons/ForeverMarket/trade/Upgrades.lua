@@ -14,7 +14,9 @@ local _, FM = ...
 -- last, the same fields on the row itself (noUp = true when they are a worse entry's).
 -- An owned row (FRV-206: gear in your bags, bank or account bank, one per item and bonus key at the nearest place) has
 -- id "<key>:<bonus>:own", owned = true, place ("bags", "bank", "account"), seenAt (when that place was read; nil for
--- the bags) and live (the bank is open now), no price: it is scored by the same code and kept the same way.
+-- the bags) and live (the bank is open now), no price: it is scored by the same code and kept the same way. Since 1.154
+-- (FRV-605) it is never a row of the tab, only a free piece of a set bundle (trade/UpgradeSets.lua), so it is worked
+-- only while the tab's Set is checked (filter.set).
 
 local pairs = pairs
 local ipairs = ipairs
@@ -499,9 +501,14 @@ local function LoadRow(row, level)
     return true
 end
 
+-- Gear you own is wanted only as a set bundle's piece (FRV-605): with the tab's Set checked
+local function OwnedOff(row, filter)
+    return row.owned and filter and not filter.set or false
+end
+
 local function InFilter(row, filter)
     if not filter then return true end
-    if row.owned and filter.owned == false then return false end -- "Owned gear" unchecked (FRV-206)
+    if OwnedOff(row, filter) then return false end
     if filter.minLevel and row.minLevel < filter.minLevel then return false end
     if filter.maxLevel and row.minLevel > filter.maxLevel then return false end
     if type(filter.quality) == "table" and not filter.quality[row.quality] then return false end
@@ -519,7 +526,7 @@ end
 -- Nothing more to do for this row under this filter
 local function Resolved(row, filter)
     if row.dropped then return true end
-    if row.owned and filter and filter.owned == false then return true end -- not even loaded while unchecked
+    if OwnedOff(row, filter) then return true end -- not even loaded while Set is unchecked
     if not row.link then return false end
     return row.scored == true or not Wanted(row, filter)
 end
@@ -527,7 +534,7 @@ end
 -- One step of a row: "wait" when it waits for the client or Pawn (row.retryAt), else "done"; asked = a load was asked
 local function Process(row, filter, now, level, mayAsk, inUse, visible)
     if row.dropped then return "done" end
-    if row.owned and filter and filter.owned == false then return "done" end
+    if OwnedOff(row, filter) then return "done" end
     if not row.link then
         if (row.retryAt or 0) > now then return "wait" end
         if LoadRow(row, level) then
@@ -587,7 +594,7 @@ local function SameFilter(a, b)
     if a == b then return true end
     if not a or not b then return false end
     if a.minLevel ~= b.minLevel or a.maxLevel ~= b.maxLevel then return false end
-    if (a.owned == false) ~= (b.owned == false) then return false end
+    if (a.set and true or false) ~= (b.set and true or false) then return false end -- the owned rows' work (FRV-605)
     if not SameKeys(a.keys, b.keys) then return false end
     local qa, qb = type(a.quality) == "table" and a.quality or nil, type(b.quality) == "table" and b.quality or nil
     if (qa == nil) ~= (qb == nil) then return false end
@@ -706,7 +713,8 @@ end
 -- Another scale than the last one scores nothing again: the rows are read from the session's results
 -- (FM.upgradesVersion goes up). With filter.set (the tab's Set, FRV-289) each row's numbers count what its swap does to
 -- the set bonuses (FM.UpgradeSetApply: an upgrade can become none and the other way round); second return then: the
--- rows of set pieces inside the filter, upgrades or not, for the bundles (FM.UpgradeSetBundles)
+-- rows of set pieces inside the filter, upgrades or not, for the bundles (FM.UpgradeSetBundles), the gear you own among
+-- them. Gear you own is never in the first return (FRV-605: nothing to buy)
 function FM.UpgradeRows(filter)
     local rows = {}
     local scale = FM.UpgradeScale(filter and filter.scale)
@@ -726,7 +734,7 @@ function FM.UpgradeRows(filter)
                 FM.UpgradeSetApply(row, scale)
                 if FM.UpgradeSetOfItem(row.itemID) then pieces[#pieces + 1] = row end
             end
-            if all or not row.noUp then rows[#rows + 1] = row end
+            if not row.owned and (all or not row.noUp) then rows[#rows + 1] = row end
         end
     end
     return rows, pieces

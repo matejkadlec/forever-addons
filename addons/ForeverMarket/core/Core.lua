@@ -52,7 +52,7 @@ FM.DEFAULTS = {
     watchQuietMin = 60, -- at most one notification per watch in this many minutes (every watch)
     watchLiveCheck = true, -- watched items join the sniper's search round while its window is open at the AH (FRV-151)
     tableNoOutliers = true, -- market table: hide outliers (far off profit per 1g, junk vendor markups)
-    -- Settings > Marketplace > Rows (FRV-559; one amount for both, tableMinProfit, until 1.153): the minimum profit per
+    -- Settings > Marketplace > Rows (FRV-559; one amount for both, tableMinProfit, until 1.154): the minimum profit per
     -- item of Craft (while its Is profitable is checked) and of Flip, each a % of what one item costs (PctOn, Pct) and /
     -- or an amount in copper (AmountOn, Amount); with both checked Logic combines them, "higher" (the higher minimum),
     -- "lower" or "sum" (FM.MIN_LOGIC); neither checked: no minimum. Picks has its own Profit since FRV-126
@@ -113,11 +113,13 @@ FM.DEFAULTS = {
     stockOtherChars = true, -- "Count my other characters" (Settings > Marketplace, FRV-11): what your other characters
                             -- hold shows in the item and row tooltips ("Also on") and counts in Picks (scan/Characters.lua)
     -- Upgrades tab (FRV-203, FRV-205): the rarities listed (item quality -> checked), the slots (an equipLoc set to false
-    -- is not listed: every slot by default), "BiS" ("Best per slot" until 1.78, "BIS" until 1.100, FRV-244)
+    -- is not listed: every slot by default)
     upgradeRarities = { [0] = false, [1] = false, [2] = true, [3] = true, [4] = true, [5] = true },
     upgradeSlots = {},
-    upgradeBestPerSlot = false,
-    upgradeOwned = true, -- Upgrades: "Owned" ("Owned gear" until 1.78), the gear in your bags and bank listed too (FRV-206)
+    -- Upgrades: "BIS" (the biggest upgrade of each slot) and "BCS" (the best deal of each slot, the "BiS" of 1.100 to
+    -- 1.153), never both checked (FRV-605; settings.upgradeBestPerSlot and "Owned" are gone)
+    upgradeBIS = true,
+    upgradeBCS = false,
     upgradeOnly = true, -- Upgrades: "Upgrade" (FRV-244): only real upgrades; unchecked also the gear that is none
     upgradeSets = true, -- Upgrades: "Set" (FRV-289): the item set bonuses count, set bundles listed; unchecked Pawn's own
     -- Rarities of Picks, Craft, Flip, Learn and Items (FRV-278, FRV-290): per tab the qualities unchecked
@@ -146,7 +148,7 @@ FM.DEFAULTS = {
     buyHistory = {},
     snipeUniversalPct = 50, -- sniper: the budget, % of your gold when it was last refreshed that all items may spend together
     snipeConfirmClick = false, -- sniper: confirm purchases with a second wheel step (settings panel; the game may switch it on)
-    -- sniper: Settings > Sniper > Purchases (FRV-560; one switch for both, snipeSound, until 1.153): the sound of a new
+    -- sniper: Settings > Sniper > Purchases (FRV-560; one switch for both, snipeSound, until 1.154): the sound of a new
     -- offer and of a purchase, each with its switch (off), its SOUNDKIT key, its sound channel (FM.SOUND_CHANNELS) and
     -- the seconds between two of the same item (0: no limit)
     snipeOfferSound = false, snipeOfferSoundKit = "MAP_PING", snipeOfferChannel = "SFX", snipeOfferGap = 1,
@@ -452,9 +454,11 @@ function FM.SettingClamp(key, value)
 end
 
 -- Settings of removed features: a tooltip line and the reload offer after the AH that fed price analysis outside the
--- game (FRV-85), the chat alerts for undercuts and buy prices (FRV-87); retired without migration in 1.154: the one
--- minimum profit of Craft and Flip (FRV-559) and the sniper's one sound switch (FRV-560)
-local REMOVED_SETTINGS = { "adviceLine", "reloadPopup", "alerts", "tableMinProfit", "snipeSound" }
+-- game (FRV-85), the chat alerts for undercuts and buy prices (FRV-87), the Upgrades tab's "BiS" and "Owned" (1.154,
+-- FRV-605: BIS and BCS have keys of their own, so everyone starts on their defaults); retired without migration in
+-- 1.155: the one minimum profit of Craft and Flip (FRV-559) and the sniper's one sound switch (FRV-560)
+local REMOVED_SETTINGS = { "adviceLine", "reloadPopup", "alerts", "upgradeBestPerSlot", "upgradeOwned", "tableMinProfit",
+    "snipeSound" }
 
 -- The saved format's version (ForeverMarketDB.version, FRV-437): raised whenever a build changes the saved format in a
 -- way an older build must not touch. A build that loads a higher version than its own (a player who went back to an
@@ -623,14 +627,14 @@ FM.CHAR_SETTINGS = {
     -- the Picks formula, the Picks tab's dropdown (FRV-368, FRV-369)
     tablePicksFormula = true,
     -- the tabs' own filters: Continent and Zone, the profession dropdown, the Rarities of Picks, Craft, Flip, Learn and
-    -- Items (FRV-278), the Upgrades tab's rarities, slots, "Upgrade", "BiS", "Set" (FRV-289) and "Owned" (FRV-244; its
-    -- Level range and scale are the character's already, R.charInfo)
+    -- Items (FRV-278), the Upgrades tab's rarities, slots, "Upgrade" (FRV-244), "BIS", "BCS" (FRV-605) and "Set"
+    -- (FRV-289; its Level range and scale are the character's already, R.charInfo)
     tablePlace = true, tableProf = true, tableRarities = true,
     -- Learn's Level up (FRV-539): its Target skill and Vendor only, the list's own filters like the profession
     levelUpTarget = true, levelUpVendorOnly = true,
     -- Settings > Tabs: which tabs the marketplace shows (FRV-330), their buttons' size and font (FRV-332)
     tableTabs = true, tableTabSize = true, tableTabFont = true,
-    upgradeRarities = true, upgradeSlots = true, upgradeBestPerSlot = true, upgradeOwned = true, upgradeOnly = true,
+    upgradeRarities = true, upgradeSlots = true, upgradeBIS = true, upgradeBCS = true, upgradeOnly = true,
     upgradeSets = true,
     -- the Profit tab's character dropdown (FRV-231), its "Ignore non-profit purchases" (FRV-467) and its Realized /
     -- Expected switch (FRV-474)
