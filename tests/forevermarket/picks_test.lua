@@ -3043,6 +3043,37 @@ H.test("picks: a recipe of a trainer not opened yet is no pick: its price and sk
     H.eq(picks["135"] ~= nil, true, "the learned recipe still is one")
 end)
 
+-- FRV-533, FRV-535: a vendor paid in items counts at the pass's price of them (row.learnPrices) and the pick names
+-- them; one paid in something without a price, and a plan that only drops, are no pick, the reason names them
+H.test("picks: a recipe paid in items is learned at their price; Merchant's Favor and a drop are no pick", function()
+    local function Plan(route, price)
+        local FM, env = Setup({ ["134"] = 27 })
+        WithSources(FM, env)
+        local row = Craft("134", 60)
+        row.learned, row.craft.profName = false, "Blacksmithing"
+        row.craft.learn = { route }
+        row.learnPrices = { [route] = price }
+        local out = { crafts = { row } }
+        return Compute(FM, env, out)["134"], out.pickWhy["134"]
+    end
+    local pick = Plan({ kind = "vendor", req = 0, where = "Gorhak, Desolace", npc = "Gorhak", gold = 0,
+        costs = { { name = "Carved Centaur Totem", n = 15, key = "254432" } } }, 100)
+    H.eq(pick and pick.kind, "learn", "15 totems for 1s: learn and make")
+    H.eq(Uncolored(pick.steps[1]), "learn at Gorhak (15 Carved Centaur Totem, 1s 0c)", "the step names them")
+    H.eq(pick.shopping[1], "254432", "a click searches them first")
+    local none, why = Plan({ kind = "vendor", req = 0, where = "Stondry Darkhammer, Three Corners", npc = "Stondry Darkhammer",
+        gold = 0, costs = { { name = "Merchant's Favor", n = 30 } } })
+    H.same({ none, why }, { nil, "its plan costs 30 Merchant's Favor at Stondry Darkhammer" }, "no price: no pick")
+    none, why = Plan({ kind = "vendor", req = 0, where = "Gorhak, Desolace", npc = "Gorhak", gold = 0,
+        repReq = { faction = "Magram Clan Centaur", standing = 6 },
+        costs = { { name = "Carved Centaur Totem", n = 15, key = "254432" } } }, 100)
+    H.same({ none, why }, { nil, "needs Honored with Magram Clan Centaur (you have no standing yet)" },
+        "a standing you lack: no totems bought for it")
+    none, why = Plan({ kind = "drop", req = 0, where = "drops from Gilnid (The Deadmines)", npc = "Gilnid",
+        sources = { list = { { kind = "npc", name = "Gilnid", zone = "The Deadmines" } }, more = 0 } })
+    H.same({ none, why }, { nil, "its plan only drops: Gilnid (The Deadmines)" }, "a drop: no pick")
+end)
+
 H.test("picks: a recipe your level allows is a pick that learns it", function()
     local FM, env = Setup({ ["134"] = 27 })
     env.UnitLevel = function() return 45 end

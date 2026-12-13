@@ -840,7 +840,10 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   lines ForeverArtisan_Contacts saved, else the game's tooltip of the pattern item (a vendor's, on the AH or one
   QuestieDB names), kept per pattern once read; while the game has not
   loaded the item there is no line (it is asked for, the next hover shows it). At the merchant the game writes
-  "Requires Friendly with this faction." without the faction: the pattern's own tooltip names it. Your standing comes
+  "Requires Friendly with this faction." without the faction: the pattern's own tooltip names it. A vendor's own
+  condition is a sentence, "You must be Honored with the Magram Clan Centaur." (Gorhak's recipes for Carved Centaur
+  Totems), read from the saved lines (1.157, FRV-533; English clients); it is that vendor's alone, so another vendor of
+  the same pattern stays open. Your standing comes
   from your faction list (`C_Reputation.GetNumFactions`, `GetFactionDataByIndex`; a faction seen this session whose
   header is collapsed now by `GetFactionDataByID`), read again after every `UPDATE_FACTION`, so a reputation gain
   shows without a `/reload`. The vendor route's ", needs reputation" (Learn it) stays only where no line names the
@@ -1330,14 +1333,16 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
 * **Learn** = every recipe still to learn, losing ones too (1.18 layout): **Recipe** first (icon, quality color, no
   "learn": every row is one), **Skill** (until 1.17 "Min": the lowest skill of its routes; white when you have it,
   red when not; a grey "*" after it when the skill is estimated, 1.99.6, FRV-359, below), **Cost** (the cheapest route, `row.learnCost`; grey = the last seen price of a pattern that is not
-  on the AH now; with a reputation route the route plus the recipe, below), **Pays back** (crafts until the recipe has
+  on the AH now; with a reputation route the route plus the recipe, below; a vendor paid in items their price on the
+  AH, or "30 Merchant's Favor" when they have none, 1.157, FRV-533, below), **Pays back** (crafts until the recipe has
   paid for itself at the profit per craft now, `row.payback`, and after it in grey the days that takes, "(4 d)",
   `row.paybackDays`, below; "never" without a profit, grey when from a last seen price), **PPH** (1.99.6, FRV-361: Craft's profit
   per hour of crafting, the same column function: the profit of one craft at the prices now x the crafts that fit in
   an hour, each its cast time + 0.5s plus the time to craft the materials it makes itself; grey "?" without a profit
   or a craft time), PPG now (as in Craft; PPG 7d, the usual-price PPG `row.p1g7`, until 1.99.5, still computed for the
-  row tooltip), Where to get (a trainer or vendor beats a pattern on the AH, then the cheapest; a pattern shows
-  "Pattern on the AH", its price is Cost), then **Profession**, only while the dropdown says "All professions", and
+  row tooltip), Where to get (a way with a price now beats one without, then a trainer or vendor beats a pattern on the AH, then the
+  cheapest; a pattern shows "Pattern on the AH", its price is Cost; a pattern that only drops what drops it, 1.157,
+  FRV-535, below), then **Profession**, only while the dropdown says "All professions", and
   **Character** last (1.99, FRV-12, below); Where to get takes the width of the hidden ones. A green arrow marks the recipes the picks would take once you have the
   skill (`FM.trade.pickLevels`, up to 3, the "Level for" rows of Picks until 1.17); its tooltip says why. Default
   sort: PPH, the most first, then the lowest skill (1.99.6, FRV-361; `sortVersion = 1` drops a sort saved before once;
@@ -1440,6 +1445,27 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     per profession: "72 Blacksmithing recipes are taught by trainers you have not opened yet". Until 1.152 such a
     recipe had no row: the maintainer's contacts held one Blacksmithing trainer (22 recipes up to skill 50), so 72 of
     vanilla's 94 Blacksmithing trainer recipes were missing
+  * A vendor's pattern paid in items or in a currency (1.157, FRV-533; ForeverArtisan_Contacts' `cost`, a list of
+    `{ item, amount }`, until then no way to learn at all: Guard's Chain Belt said "not visited yet" next to a vendor
+    already opened) is a way to learn like any other, its costs next to its gold price (`route.costs`, `route.gold`).
+    An item the AH sells counts at the price of buying that many now (15 Carved Centaur Totem at Gorhak, who asks for a
+    standing with the Magram Clan Centaur too): Cost, Pays back and the picks use it, the tooltip says "2g 98s (15 Carved
+    Centaur Totem)", the pick's step "learn at Gorhak (15 Carved Centaur Totem, 2g 98s)", and a row click searches the
+    totems too. A cost without a price (Merchant's Favor; totems of which fewer are on the AH now than asked for, also
+    when an earlier scan had a price) is not turned into gold: Cost reads "30 Merchant's Favor", Pays back "?", and Picks
+    leaves the recipe out ("its plan costs 30 Merchant's Favor at Stondry Darkhammer"). A way with a price, also the
+    pattern on the AH, goes before it. Goods paid that way are still no vendor offer for materials
+  * A pattern that only drops (1.157, FRV-535): a recipe whose pattern item the client's data knows
+    (`FM.PATTERN_SPELL`) and that nothing else teaches (no trainer, no vendor, opened or not, no pattern seen on the AH)
+    gets one way of the kind `drop` from QuestieDB's `npcDrops`, `objectDrops` and `questRewards`: no price (Cost "?"),
+    the pattern's own skill. Where to get "drops from Gilnid (The Deadmines)", "drops from A and B", "drops from A, B and
+    15 more", for a quest "quest: Costly Menace (Hillsbrad Foothills)"; the tooltip lists up to five with their zones;
+    Track leads to the first one's spot ("Drops the recipe of <item>."), none in a dungeon (no spot there); Picks leaves
+    it out ("its plan only drops: Gilnid (The Deadmines)"). The zone is the area with the most of its spawns. Left out: a
+    mob or chest without a spawn in QuestieDB, a quest only the other faction can do, and recipe spells from 100,000 to
+    1,200,000, leftovers of another game version (of the 38 patterns there that only drop, none was ever seen on the
+    AH; 308 of 366 below and 192 of 291 above were, measured 2026-12-13). Of two recipes for one product, the one with
+    another way is the row (Essence of Earth)
   * QuestieDB (`LibQuestieDB`, the database Questie installs, contract 3) is read once per session in slices, the
     first time the marketplace computes; its rows are let go after the read. Without QuestieDB only the patterns of
     vendors you opened are read. Not yet verified in game
@@ -1450,7 +1476,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   * **Candidates:** every recipe of that profession the character knows (nothing to learn) or can learn through a way
     to learn it: a trainer or vendor at its price, a pattern on the AH at its latest price, a trainer not opened yet
     (FRV-534) at no price (its row says so, the footer counts them), each from the skill its way asks. Not a vendor
-    QuestieDB names without a price, a way behind a standing the character lacks, a recipe of a specialization it has
+    QuestieDB names without a price, one paid in items, a pattern that only drops, a way behind a standing the character lacks, a recipe of a specialization it has
     none of, one whose crafting station it lacks, one bound to a place (the Black Anvil), nor one whose materials have
     no price. The cheapest usable way counts, the lower skill on a tie
   * **Chance** of a point at skill s: 1 below the recipe's yellow point, (gray - s) / (gray - yellow) from yellow, 0
@@ -1755,7 +1781,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     <item>." or "Sells <item>." (TomTom arrow to the row's own vendor when it has a known place: a Vendor row's or a
     vendor pick's, 1.36, FRV-99; with a place chosen only a vendor there: the row's own, else the cheapest one there
     with a known spot, else no Track; else the cheapest vendor with a known place that sells it; for a recipe still to
-    learn, to the cheapest trainer or recipe vendor with a known place that teaches it; `FM.TrackTarget`, places from
+    learn, to the cheapest trainer or recipe vendor with a known place that teaches it, or to the first mob or chest
+    that drops its pattern, "Drops the recipe of <item>.", 1.157, FRV-535; `FM.TrackTarget`, places from
     ForeverArtisan_Contacts' `mapID`/`m`, `x`, `y`). Track is only offered where there is such an NPC, and is disabled
     with "Install TomTom to enable NPC tracking" without TomTom. Where there is none and the recipe is only sold as a
     pattern on the AH, its place holds **Recipe on AH** instead (1.16): light blue and unclickable, it only says where

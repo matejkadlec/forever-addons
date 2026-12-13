@@ -1569,7 +1569,8 @@ local function CraftMaterials(parts, add)
 end
 
 -- kind "pick": a pick's row (pick.shopping, the AH purchases of its plan); "craft": a craft or recipe row of the
--- Craft and Learn tabs (the pattern when its cheapest way is the AH, then its AH materials, never the item);
+-- Craft and Learn tabs (the pattern when its cheapest way is the AH, or the items its vendor is paid in, then its AH
+-- materials, never the item);
 -- anything else (Flip, vendor resells, an item without a craft): the item itself. Item keys, each once
 function FM.ShoppingList(kind, row)
     local list, seen = {}, {}
@@ -1583,6 +1584,8 @@ function FM.ShoppingList(kind, row)
         for _, key in ipairs(row.shopping) do add(key) end
     elseif kind == "craft" and row.parts then
         add(row.learned == false and row.learnAH or nil)
+        -- or the items its vendor is paid in (FRV-533: 15 Carved Centaur Totem)
+        for _, c in ipairs(row.learned == false and row.learnItems or EMPTY) do add(c.key) end
         CraftMaterials(row.parts, add)
         -- a material without any price stops the pricing: it and the reagents after it, unless a vendor sells them
         if row.missing and row.craft then
@@ -1623,9 +1626,11 @@ local function BuyStep(trial, tools)
 end
 
 -- Learning a recipe as a step: at a trainer or vendor, or its pattern bought on the AH; a vendor's price with your
--- Bartering names the discount (FRV-477: "learn at Drac Roughcut (90s, -10%)")
+-- Bartering names the discount (FRV-477: "learn at Drac Roughcut (90s, -10%)"), one paid in items names them (FRV-533:
+-- "learn at Muuran (15 Carved Centaur Totem, 44s)")
 local function LearnStep(c)
     if c.ah then return string_format("buy the recipe on the AH (%s), learn it", M(c.learnCost)) end
+    if c.paidIn then return string_format("learn at %s (%s, %s)", ShortWhere(c.where), c.paidIn, M(c.learnCost)) end
     return string_format("learn at %s (%s%s)", ShortWhere(c.where), M(c.learnCost),
         FM.BarterSuffix and FM.BarterSuffix(c) or "")
 end
@@ -2204,7 +2209,8 @@ local function EvaluateCraft(c)
         -- (at a vendor with your Bartering: "(43g, -5%)", FRV-477)
         steps[#steps + 1] = string_format("%s (%s%s), learn it, buy its materials (%s) and craft %s", l.ah
             and string_format("buy %s on the AH", Name(l.pattern)) or string_format("buy Blueprint: %s at %s", bp.name,
-            ShortWhere(l.where)), M(bp.price), not l.ah and FM.BarterSuffix and FM.BarterSuffix(l) or "", M(bp.mats),
+            ShortWhere(l.where)), M(bp.price), l.paidIn and (", " .. l.paidIn) or not l.ah and FM.BarterSuffix
+            and FM.BarterSuffix(l) or "", M(bp.mats),
             FM.StationName(bp.name))
         pick.stationsMade = { bp.name }
     end
@@ -2249,7 +2255,7 @@ local function EvaluateCraft(c)
         list[#list + 1] = { "l", "Where", c.where }
         -- a way that needs a standing you lack, taken with "Over reputation level" checked (FRV-325): in red
         if c.repNeed then list[#list + 1] = { "l", "Reputation", "|cFFFF5555" .. FM.RepNeedText(c.repNeed) .. "|r" } end
-        list[#list + 1] = { "l", "Price", M(c.learnCost) }
+        list[#list + 1] = { "l", "Price", M(c.learnCost) .. (c.paidIn and (" (" .. c.paidIn .. ")") or "") }
         -- another character's recipe (FRV-12): who learns it, at its skill and level
         local who = FM.CraftOtherChar(row.craft)
         if who then list[#list + 1] = { "l", "Who", FM.CraftCharLabel(row.craft) } end
@@ -2320,11 +2326,14 @@ local function EvaluateCraft(c)
     else
         local shopping = {}
         if c.ah and c.pattern then shopping[#shopping + 1] = c.pattern end
+        -- the items the recipe's vendor is paid in (FRV-533)
+        for _, cost in ipairs(c.kind == "learn" and c.costs or EMPTY) do shopping[#shopping + 1] = cost.key end
         for _, buy in ipairs(pick.buys or EMPTY) do shopping[#shopping + 1] = buy.key end
         for _, name in ipairs(toolsToBuy) do shopping[#shopping + 1] = KeyOfName(name) end
         -- the station's Blueprint on the AH and its materials there (FRV-454)
         if bp then
             if bp.learn.ah and bp.learn.pattern then shopping[#shopping + 1] = bp.learn.pattern end
+            for _, cost in ipairs(bp.learn.costs or EMPTY) do shopping[#shopping + 1] = cost.key end
             for _, part in ipairs(bp.row.parts or EMPTY) do
                 if part.src ~= "vendor" then shopping[#shopping + 1] = part.key end
             end
@@ -3085,7 +3094,9 @@ end
 -- that asks for a reputation you do not have (FRV-325) is taken only when no other way fits and "Over reputation
 -- level" is checked (unchecked by default: "needs Honored with Timbermaw Hold (you are Friendly)"), so a recipe that
 -- another vendor or a pattern on the AH teaches without it is learned there. The skill and level are those of the
--- recipe's character (FRV-12: another character's as ForeverArtisan and its last login saved them).
+-- recipe's character (FRV-12: another character's as ForeverArtisan and its last login saved them). A vendor paid in
+-- items counts at their price on the market (FRV-533, row.learnPrices); one paid in something without a price
+-- (Merchant's Favor) and a pattern that only drops (FRV-535) are no way to plan with, the reason names them.
 -- Returns it, or nil and why none fits
 local function Learnable(row)
     local skill = tonumber(row.craft.skillNow) or 0
@@ -3093,19 +3104,22 @@ local function Learnable(row)
     local level = P.level
     if row.craft.other then level = row.craft.charLevel end
     local maxSkill, maxLevel = FM.RecipeLimits(P.filters, skill, level)
-    local now, later, blocked, lockedNow, lockedLater
+    local now, later, blocked, lockedNow, lockedLater, unpriced
     for _, route in ipairs(row.craft.learn or EMPTY) do
-        local price = route.price
+        local price = FM.LearnRoutePrice(row, route)
         if route.kind == "ah" then
             local ladder = Ladder(route.key)
             price = ladder[1] and ladder[1][1]
         end
+        if not price and (route.costs or route.kind == "drop") then unpriced = unpriced or route end
         if price and route.req and not route.est then
             local e = { price = price, req = route.req, level = route.level or 0, ah = route.kind == "ah",
                 pattern = route.kind == "ah" and route.key or nil,
                 where = route.kind == "ah" and "pattern on the AH" or (route.where or "?"),
                 repNeed = FM.RouteRepLocked and FM.RouteRepLocked(row.craft, route) or nil,
-                barter = route.kind == "vendor" and route.barter or nil } -- your Bartering on its price (FRV-477)
+                barter = route.kind == "vendor" and route.barter or nil, -- your Bartering on its price (FRV-477)
+                -- the items it is paid in (FRV-533)
+                costs = route.costs, paidIn = route.costs and FM.RouteCostsText(route) or nil }
             if e.req <= skill and (not level or e.level <= level) then
                 if e.repNeed then
                     if not lockedNow or price < lockedNow.price then lockedNow = e end
@@ -3129,6 +3143,7 @@ local function Learnable(row)
         local locked = lockedNow or lockedLater
         if locked then return nil, "needs " .. FM.RepNeedText(locked.repNeed) end
         if blocked then return nil, LimitReason(blocked, skill, level, FM.CraftOtherChar(row.craft)) end
+        if unpriced then return nil, FM.UnpricedRouteText(row.craft, unpriced) end
         return nil, "recipe price or skill requirement not known yet"
     end
     best.skill, best.charLevel = skill, level
@@ -3377,7 +3392,7 @@ local function Candidates(out, why)
                 list[#list + 1] = { kind = info and "level" or l.kind, row = row, learnCost = l.price, req = l.req,
                     skill = l.skill, level = l.level, charLevel = l.charLevel,
                     where = l.where, ah = l.ah, pattern = l.pattern, repNeed = l.repNeed, barter = l.barter,
-                    station = stationOver,
+                    costs = l.costs, paidIn = l.paidIn, station = stationOver,
                     none = stationNone, buyStation = not info and l.kind ~= "level" and BuyStation(row.craft) or nil,
                     blueprintNone = viaBlueprint }
             else
@@ -4320,7 +4335,8 @@ local function SetCandidate(out, e)
         local l = Learnable(found)
         if l and l.kind == "learn" then
             return { kind = "learn", row = found, learnCost = l.price, req = l.req, skill = l.skill, level = l.level,
-                charLevel = l.charLevel, where = l.where, ah = l.ah, pattern = l.pattern, repNeed = l.repNeed, barter = l.barter }
+                charLevel = l.charLevel, where = l.where, ah = l.ah, pattern = l.pattern, repNeed = l.repNeed, barter = l.barter,
+                costs = l.costs, paidIn = l.paidIn }
         end
     end
     return nil

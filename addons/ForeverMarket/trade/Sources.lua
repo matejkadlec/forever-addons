@@ -442,7 +442,9 @@ local function RepPattern()
 end
 
 -- The reputation one line asks for: the faction's name and the standing (1 to 8); false and the standing for the
--- merchant's "Requires Friendly with this faction."; nil for another line
+-- merchant's "Requires Friendly with this faction."; nil for another line. A vendor's own condition names the faction in
+-- a sentence, "You must be Honored with the Magram Clan Centaur." (Gorhak's recipes for Carved Centaur Totems, FRV-533):
+-- true as the third value, another vendor of the same pattern may not ask for it
 local function RepOfLine(text)
     if type(text) ~= "string" or FM.IsSecret(text) then return nil end
     local faction, standingText = string_match(text, RepPattern())
@@ -451,11 +453,15 @@ local function RepOfLine(text)
     standingText = string_match(text, "^Requires (.+) with this faction%.?$")
     standing = standingText and StandingOf(standingText)
     if standing then return false, standing end
+    standingText, faction = string_match(text, "^You must be (.+) with (.-)%.?$")
+    standing = standingText and StandingOf(standingText)
+    if standing and faction ~= "" then return (faction:gsub("^the ", "")), standing, true end
     return nil
 end
 
 -- The reputation a pattern's lines ask for, after its "Use: Teaches you how to ..." line when they have one:
--- { faction, standing }, or nil and the standing of a line that names no faction
+-- { faction, standing }, with vendor = true for a vendor's own condition; or nil and the standing of a line that names
+-- no faction
 local function RepOfLines(lines)
     local from = 1
     for i, text in ipairs(lines) do
@@ -466,8 +472,8 @@ local function RepOfLines(lines)
     end
     local unnamed
     for i = from, #lines do
-        local faction, standing = RepOfLine(lines[i])
-        if faction then return { faction = faction, standing = standing } end
+        local faction, standing, vendor = RepOfLine(lines[i])
+        if faction then return { faction = faction, standing = standing, vendor = vendor } end
         if faction == false then unnamed = unnamed or standing end
     end
     return nil, unnamed
@@ -535,15 +541,20 @@ end
 
 -- The reputation a recipe still to learn asks for: { faction, standing } from a vendor pattern's saved lines, else from
 -- the tooltip of any pattern item a way to learn it names (vendor, AH, a vendor not visited yet); nil for none or not
--- known yet, and true as the second value when a vendor's lines say it needs one without naming the faction
+-- known yet, and true as the second value when a vendor's lines say it needs one without naming the faction. A vendor's
+-- own condition (repReq.vendor) is the recipe's only when every way to learn it asks for one
 function FM.CraftRep(craft)
     if type(craft) ~= "table" or craft.learned ~= false then return nil end
     local routes = craft.learnAll or craft.learn or {}
     local unnamed = false
+    local ofVendors, free = nil, false
     for _, route in ipairs(routes) do
-        if route.repReq then return route.repReq end
-        if route.rep then unnamed = true end
+        local rep = route.repReq
+        if rep and not rep.vendor then return rep end
+        if rep then ofVendors = ofVendors or rep else free = true end
+        if route.rep and not rep then unnamed = true end
     end
+    if ofVendors and not free then return ofVendors end
     for _, route in ipairs(routes) do
         local key = route.pattern or (route.kind == "ah" and route.key) or nil
         local rep = key and PatternRep(key)
@@ -948,7 +959,8 @@ local function RouteRep(craft, route)
     if not key then return nil end
     for _, other in ipairs(craft.learnAll or craft.learn or {}) do
         -- the same pattern item on the AH stays locked: the reputation is the item's own, learning it asks for it too
-        if other.repReq and other.pattern == key then return other.repReq end
+        -- (a vendor's own condition is only that vendor's, FRV-533)
+        if other.repReq and not other.repReq.vendor and other.pattern == key then return other.repReq end
     end
     return PatternRep(key) or nil
 end
@@ -1101,6 +1113,50 @@ function FM.RoutePriceAt(route, reaction)
     return route.price * pct / route.repPct
 end
 
+-- What a vendor asks for an item besides gold (FRV-533), from ForeverArtisan_Contacts' cost list ({ { item = name,
+-- amount = n } }): { { name, n, key } }, key through keyOf (nil for a name that is no known item); nil when the list
+-- does not say it whole
+function FM.VendorCosts(cost, keyOf)
+    if type(cost) ~= "table" or not cost[1] then return nil end
+    local out = {}
+    for i, c in ipairs(cost) do
+        local name, n = type(c) == "table" and c.item, type(c) == "table" and tonumber(c.amount)
+        if type(name) ~= "string" or name == "" or not n or n <= 0 then return nil end
+        out[i] = { name = name, n = n, key = keyOf and keyOf(name) or nil }
+    end
+    return out
+end
+
+-- What a way to learn is paid in (route.costs, FRV-533), for the texts: "30 Merchant's Favor", "15 Carved Centaur Totem
+-- and 5s"; nil for one paid in gold alone
+function FM.RouteCostsText(route)
+    local costs = type(route) == "table" and route.costs
+    if type(costs) ~= "table" then return nil end
+    local parts = {}
+    for i, c in ipairs(costs) do parts[i] = string.format("%d %s", c.n, c.name) end
+    if (route.gold or 0) > 0 then parts[#parts + 1] = FM.FormatMoney(route.gold) end
+    if not parts[2] then return parts[1] end
+    return table.concat(parts, ", ", 1, #parts - 1) .. " and " .. parts[#parts]
+end
+
+-- What a profession's recipe items are called
+local RECIPE_WORD = { Blacksmithing = "plan", Mining = "plan", Leatherworking = "pattern", Tailoring = "pattern",
+    Engineering = "schematic" }
+
+-- Why Picks leaves a recipe out whose way to learn has no price: "its plan costs 30 Merchant's Favor at Stondry
+-- Darkhammer" (FRV-533), "its plan only drops: Gilnid (The Deadmines)", "its recipe only comes from a quest: Costly
+-- Menace (Alterac Mountains)" (FRV-535)
+function FM.UnpricedRouteText(craft, route)
+    local word = RECIPE_WORD[craft and craft.profName] or "recipe"
+    if route.kind ~= "drop" then
+        return string.format("its %s costs %s at %s", word, FM.RouteCostsText(route), route.npc or "a vendor")
+    end
+    local text = FM.DropText(route.sources, true)
+    local quest = string_match(text, "^quest: (.+)$")
+    if quest then return string.format("its %s only comes from a quest: %s", word, quest) end
+    return string.format("its %s only drops: %s", word, text)
+end
+
 -- Contacts: vendor offers per item and the ways to learn a recipe (trainer / vendor pattern), at any
 -- skill of your professions (BuildSources tells "learnable now" from "at a higher skill"). Each way to learn
 -- carries the level needed to learn it (level, 0 = none, nil = not known yet): a trainer's from ForeverArtisan's
@@ -1112,7 +1168,11 @@ end
 -- Every vendor price (an offer, a vendor pattern's price) is the logged-in character's (VisitFactor, FRV-409, FRV-411):
 -- the visit is seenBy's at lastSeen, with the vendor's reaction to it; an entry without seenBy or reaction keeps its
 -- saved price for that factor. offer.repFrom and offer.barter (route.barter) say what changed it
-local function ReadContacts(profSkill)
+-- A vendor's pattern paid in items or in a currency (it.cost, FRV-533) is a way to learn without a price of its own
+-- (price nil): costs = { { name, n, key } } (key: the item's, nil when the name is none the AddOn knows, as Merchant's
+-- Favor is), gold = the gold asked on top. The pass prices it from the market where every cost has a price (row.learnPrices,
+-- trade/Calc.lua). Vendor offers (the materials) stay the gold-only ones. keyOf(name): an item's key by its name
+local function ReadContacts(profSkill, keyOf)
     local vendors, routes = {}, {}
     local db = _G.ForeverArtisanContactsDB
     local entries = type(db) == "table" and db.entries
@@ -1144,12 +1204,14 @@ local function ReadContacts(profSkill)
             for _, it in ipairs(List(entry.items)) do
                 local id, price = it.itemId, it.priceCopper
                 local hasCurrency = it.cost ~= nil and it.cost ~= "" and it.cost ~= 0
-                if id and type(price) == "number" and price > 0 and not hasCurrency then
-                    local key = tostring(id)
+                local gold = type(price) == "number" and price > 0
+                local paid = gold and not hasCurrency -- for gold alone
+                local key = id and tostring(id) or nil
+                local limited = it.limited
+                if type(limited) ~= "number" or limited <= 0 then limited = nil end
+                if gold then price = price * mul / div end
+                if id and paid then
                     local stack = (type(it.stack) == "number" and it.stack > 0) and it.stack or 1
-                    local limited = it.limited
-                    if type(limited) ~= "number" or limited <= 0 then limited = nil end
-                    price = price * mul / div
                     -- zone: the zone's name, for a vendor without a mapID (the place filter, trade/Places.lua)
                     local offer = { unit = price / stack, price = price, stack = stack, where = Place(entry), limited = limited,
                         npc = entry.name, mapID = entry.mapID or entry.m, x = entry.x, y = entry.y, zone = entry.zone or entry.mapName,
@@ -1166,6 +1228,8 @@ local function ReadContacts(profSkill)
                     if not limited and (not v.unlimited or offer.unit < v.unlimited.unit) then
                         v.unlimited = offer
                     end
+                end
+                if id and (paid or hasCurrency) then
                     -- a recipe to learn; one the visitor knew already, for your other characters (FRV-354). The item's
                     -- kind, "Already known" and the skill it asks for are read in any client language (FRV-433), the
                     -- recipe it teaches by its item ID (FRV-458: its spell, named as ForeverArtisan names it)
@@ -1179,7 +1243,9 @@ local function ReadContacts(profSkill)
                             for prof in pairs(profSkill) do
                                 -- the client's data by item ID first (FRV-359), else its requirement line
                                 local req = (FM.PatternSkill and FM.PatternSkill(key, prof)) or SkillInText(text, prof)
-                                if req then
+                                -- paid in items or a currency (FRV-533): no price here, its gold part apart
+                                local costs = req and hasCurrency and FM.VendorCosts(it.cost, keyOf) or nil
+                                if req and (paid or costs) then
                                     local list = routes[recipe] or {}
                                     routes[recipe] = list
                                     -- prof, pattern and lines: a recipe ForeverArtisan does not list is built from its
@@ -1193,14 +1259,17 @@ local function ReadContacts(profSkill)
                                     -- spec: by the recipe's spell when the data knows it (SPEC_RECIPES), else its lines
                                     local spec
                                     if spell then spec = SPEC_RECIPES[spell] else spec = SpecOfLines(it.requires, it.tooltip) end
-                                    list[#list + 1] = { kind = "vendor", req = req, price = price, where = Place(entry),
+                                    list[#list + 1] = { kind = "vendor", req = req, where = Place(entry),
+                                        price = paid and price or nil, costs = costs, gold = costs and (gold and price or 0) or nil,
                                         limited = limited, repReq = repReq,
                                         rep = (repReq or unnamed or hasRep or string_find(text, "with this faction", 1, true)) and true or nil,
                                         npc = entry.name, mapID = entry.mapID or entry.m, x = entry.x, y = entry.y,
                                         level = tonumber(it.levelReq) or ItemLevelReq(id) or RecipeOwnLevel(List(it.tooltip)),
                                         spec = spec, prof = prof, pattern = key, spell = spell,
-                                        lines = lines, knownTo = knownTo, repFrom = adj and adj.rep, barter = adj and adj.barter,
-                                        repPct = repPct }
+                                        lines = lines, knownTo = knownTo,
+                                        -- what your standing and Bartering changed: the gold only
+                                        repFrom = gold and adj and adj.rep or nil, barter = gold and adj and adj.barter or nil,
+                                        repPct = paid and repPct or nil }
                                 end
                             end
                         end
@@ -1956,13 +2025,39 @@ local function WindowRecipes(create, key)
     return r.windowRecipes[me]
 end
 
+-- Where a pattern drops, in one line (FRV-535; drops: { list, more }, trade/QuestieVendors.lua): "drops from Gilnid (The
+-- Deadmines)", "drops from A and B", "drops from A, B and 12 more"; "quest: Costly Menace (Alterac Mountains)" for a
+-- quest's reward, both joined by "; or ". bare: the mobs and objects without "drops from" (Picks' reason)
+function FM.DropText(drops, bare)
+    local mobs, quests = {}, {}
+    for _, s in ipairs(drops.list) do
+        local into = s.kind == "quest" and quests or mobs
+        into[#into + 1] = s
+    end
+    -- the sources that are only counted are more mobs and objects, unless only quests are listed
+    local more = drops.more or 0
+    local function Names(list, others)
+        local n = #list + others
+        if n == 1 then return list[1].name .. (list[1].zone and (" (" .. list[1].zone .. ")") or "") end
+        if n == 2 and list[2] then return list[1].name .. " and " .. list[2].name end
+        if not list[2] then return string.format("%s and %d more", list[1].name, n - 1) end
+        return string.format("%s, %s and %d more", list[1].name, list[2].name, n - 2)
+    end
+    local parts = {}
+    if mobs[1] then parts[1] = (bare and "" or "drops from ") .. Names(mobs, more) end
+    if quests[1] then parts[#parts + 1] = "quest: " .. Names(quests, mobs[1] and 0 or more) end
+    return table.concat(parts, "; or ")
+end
+
 -- A trainer's recipe of a trainer not opened yet (FRV-534) is one of vanilla's spells: under this ID
 FM.TRAINER_SPELL_BELOW = 100000
 
--- The vendors QuestieDB names for a recipe's pattern (e = { ids, vendors }) as ways to learn it: the skill and level of
--- the first pattern item the client's data or tooltip knows (else an estimate, FM.EstimateLearnSkill, as for a pattern
--- on the AH: no pick takes an estimate), the vendors friendly to your faction, without a price. spell, grayAt: the
--- recipe's spell ID and gray point, product the item it makes, for the estimate
+-- The ways to learn a recipe that only QuestieDB knows (e: its entry of FM.QuestiePatterns), without a price: the
+-- vendors friendly to your faction of its pattern ("not visited yet"), else the one way "drop" with the mobs, objects and
+-- quests its pattern comes from (FRV-535: sources = { list, more }, where = their text; npc, mapID, x and y the first
+-- one's, for Track). The skill and level of the first pattern item the client's data or tooltip knows (else an
+-- estimate, FM.EstimateLearnSkill, as for a pattern on the AH: no pick takes an estimate). spell, grayAt: the recipe's
+-- spell ID and gray point, product the item it makes, for the estimate
 local function UnvisitedRoutes(e, profName, spell, grayAt, product)
     local req, est, key
     for _, id in ipairs(e.ids) do
@@ -1986,6 +2081,12 @@ local function UnvisitedRoutes(e, profName, spell, grayAt, product)
             list[#list + 1] = { kind = "vendor", unvisited = true, req = req, est = est or nil, where = v.where, npc = v.npc,
                 mapID = v.mapID, x = v.x, y = v.y, zone = v.zone, level = level, spec = spec or nil, pattern = key }
         end
+    end
+    if not list[1] and e.drops then
+        local first = e.drops.list[1]
+        list[1] = { kind = "drop", req = req, est = est or nil, sources = e.drops, where = FM.DropText(e.drops),
+            npc = first.name, mapID = first.mapID, x = first.x, y = first.y, zone = first.zone, level = level,
+            spec = spec or nil, pattern = key }
     end
     return list[1] and list or nil
 end
@@ -2086,10 +2187,16 @@ function FM.BuildSources()
         end
     end
     patternCache.artisan = artisan
-    local vendors, contactRoutes = ReadContacts(profNames)
+    local index -- item names to keys (NameIndex), made when a pattern's lines or a vendor's cost are read
+    local function KeyOfName(name)
+        index = index or NameIndex(charRecipes)
+        return index[name]
+    end
+    local vendors, contactRoutes = ReadContacts(profNames, KeyOfName)
     local routesByChar = {} -- each character's ways to learn (RoutesFor)
     local patterns = PatternKeys()
-    -- the patterns vendors sell, from QuestieDB (FRV-199): nil while it is read, false without it. By recipe (FRV-458):
+    -- the patterns vendors sell (FRV-199) or something drops (FRV-535), from QuestieDB: nil while it is read, false
+    -- without it. By recipe (FRV-458):
     -- [profession] = { bySpell, byName }, an entry of a spell named as ForeverArtisan names it (read with ByRecipe)
     local qdb = FM.QuestiePatterns and FM.QuestiePatterns() or nil
     local sold = {}
@@ -2106,7 +2213,6 @@ function FM.BuildSources()
         sold[profName] = t
     end
     local function SoldSpell(e) return e.spell end
-    local index -- item names to keys, made when a pattern's lines are read
 
     -- the crafting stations of each character (FRV-362): ForeverArtisan lists a station as a recipe of its profession in
     -- the group "Camping", learned or not: [char key][name] = { name, key, prof, learned, skill }, learned when its
@@ -2153,6 +2259,19 @@ function FM.BuildSources()
         -- learned by its profession window's list (another character's as saved while it was logged in)
         local windowKnown = WindowRecipes(false, not c.current and c.key or nil) or {}
         local cap = data.skillMax or data.skill or 0
+        -- One row per product: the learned recipe wins over a second way to make it, then a recipe with a way to learn it
+        -- over one whose pattern only drops (FRV-535: Essence of Earth has two transmutes), else the first one stays
+        local function Keep(list, by, craft)
+            local old = by[craft.key]
+            if old then
+                if old.learned or not (craft.learned or (old.drop and not craft.drop)) then return end
+                for i, other in ipairs(list) do
+                    if other == old then table.remove(list, i) break end
+                end
+            end
+            list[#list + 1] = craft
+            by[craft.key] = craft
+        end
         -- One recipe of a profession: ForeverArtisan's, or one built from its pattern (FRV-199), shaped alike
         local function Consider(recipeName, r)
             local product = type(r) == "table" and r.itemId and tostring(r.itemId)
@@ -2162,7 +2281,8 @@ function FM.BuildSources()
                 if SameRecipe(r, route.spell) then mine[#mine + 1] = route end
             end
             local patternKey = product and ByRecipe(patterns, recipeName, r, PatternSpell) or nil
-            -- nothing teaches it: the vendors of its pattern QuestieDB names, "not visited yet" (FRV-199)
+            -- nothing teaches it: the vendors of its pattern QuestieDB names, "not visited yet" (FRV-199), else what
+            -- drops its pattern (FRV-535)
             local unvisited = product and not r.learned and not mine[1] and not patternKey and sold[prof.name]
                 and ByRecipe(sold[prof.name], recipeName, r, SoldSpell)
             unvisited = unvisited and UnvisitedRoutes(unvisited, prof.name, r.id, r.grayAt, product) or nil
@@ -2210,6 +2330,7 @@ function FM.BuildSources()
                     end
                 end
                 local later = not learned and #learn == 0 and #learnAll > 0 -- only at a higher skill
+                local drop = learnAll and learnAll[1] and learnAll[1].kind == "drop" or nil -- its pattern only drops
                 if learned or #learn > 0 or later then
                     local reagents = {}
                     for _, g in ipairs(List(r.reagents)) do
@@ -2243,6 +2364,7 @@ function FM.BuildSources()
                             -- the specialization it needs, and specNeed while the character has none (FRV-110)
                             spec = spec, specNeed = spec and not charSpec and spec or nil,
                             fromPattern = r.fromPattern, -- built from its pattern's lines (FRV-199)
+                            drop = drop, -- its one way to learn is the kind "drop" (FRV-535)
                             -- a Camping recipe (FRV-454): it makes a crafting station, its Blueprint teaches it
                             camping = r.group == "Camping" or nil,
                             -- whose recipe (FRV-12): the character's key, name, class; other = not the logged-in one,
@@ -2261,22 +2383,9 @@ function FM.BuildSources()
                         end
                         if later then
                             -- the Learn tab only: no craft row, no picks
-                            if not laterByKey[product] then
-                                laterByKey[product] = craft
-                                laterList[#laterList + 1] = craft
-                            end
+                            Keep(laterList, laterByKey, craft)
                         else
-                            -- one row per product: the learned recipe wins over a second way to make it
-                            local old = byKey[product]
-                            if not old or (learned and not old.learned) then
-                                if old then
-                                    for i, other in ipairs(crafts) do
-                                        if other == old then table.remove(crafts, i) break end
-                                    end
-                                end
-                                crafts[#crafts + 1] = craft
-                                byKey[product] = craft
-                            end
+                            Keep(crafts, byKey, craft)
                         end
                     end
                 end
@@ -2293,7 +2402,7 @@ function FM.BuildSources()
                     if not extra[recipeName] and route.kind == "vendor" and route.prof == prof.name then
                         extra[recipeName] = route.spell and DataRecipe(route.spell) or nil
                         if not extra[recipeName] and route.lines then
-                            index = index or NameIndex(charRecipes)
+                            KeyOfName("")
                             extra[recipeName] = PatternRecipe(route.lines, index)
                         end
                     end
@@ -2752,23 +2861,26 @@ end
 
 -- Where Track leads for an item: the row's own vendor when it has a known place (a Vendor flip or a vendor pick, the
 -- one in the place filter's place, FRV-99); else the cheapest vendor with a known place that sells it; else, for a
--- recipe you can still learn, the cheapest trainer or recipe vendor with a known place that teaches it.
--- Returns the place ({ npc, mapID, x, y, where }) and "buy" or "learn", or nil.
+-- recipe you can still learn, the cheapest trainer or recipe vendor with a known place that teaches it, or the first
+-- mob or object that drops its pattern (FRV-535).
+-- Returns the place ({ npc, mapID, x, y, where }) and "buy", "learn" or "drop", or nil.
 function FM.TrackTarget(key, own)
     if type(own) == "table" and own.mapID and own.x and own.y then return own, "buy" end
     local offer = FM.VendorWithPlace(key)
     if offer then return offer, "buy" end
-    local best
+    local best, bestPrice
     for _, row in ipairs(FM.trade and (FM.trade.learn or FM.trade.crafts) or {}) do
         if row.key == key and row.learned == false and row.craft then
             for _, route in ipairs(row.craft.learnAll or row.craft.learn or {}) do
-                if route.mapID and route.x and route.y and (not best or (route.price or 0) < (best.price or 0)) then
-                    best = route
+                if route.mapID and route.x and route.y then
+                    -- a way without a price (one paid in Merchant's Favor, FRV-533) comes after the priced ones
+                    local price = FM.LearnRoutePrice and FM.LearnRoutePrice(row, route) or route.price or math.huge
+                    if not best or price < bestPrice then best, bestPrice = route, price end
                 end
             end
         end
     end
-    if best then return best, "learn" end
+    if best then return best, best.kind == "drop" and "drop" or "learn" end
     return nil
 end
 
@@ -2793,17 +2905,20 @@ function FM.TrackVendor(key, own)
         return
     end
     local who = place.npc or (why == "learn" and "the trainer" or "the vendor")
-    local what = why == "learn" and ("learn " .. FM.GetName(key)) or FM.GetName(key)
+    local what = why == "learn" and ("learn " .. FM.GetName(key)) or why == "drop" and ("drops the recipe of " .. FM.GetName(key))
+        or FM.GetName(key)
+    -- a drop's own text names every source: the place of this one (FRV-535)
+    local where = why == "drop" and string.format("%s (%.1f, %.1f)", place.zone or "?", place.x, place.y) or place.where
     local tomtom = _G.TomTom
     if tomtom and tomtom.AddWaypoint then
         local ok = pcall(tomtom.AddWaypoint, tomtom, place.mapID, place.x / 100, place.y / 100,
             { title = who .. ": " .. what, persistent = false })
         if ok then
-            FM.Print("TomTom arrow to " .. who .. " (" .. what .. "):", place.where)
+            FM.Print("TomTom arrow to " .. who .. " (" .. what .. "):", where)
             return
         end
     end
-    FM.Print(who .. " (" .. what .. "):", place.where)
+    FM.Print(who .. " (" .. what .. "):", where)
 end
 
 function FM.ExcludedCount()

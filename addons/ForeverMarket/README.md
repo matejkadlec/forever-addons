@@ -13,7 +13,7 @@ The AddOn's folder is `ForeverMarket` and its command is `/fm` (also `/foreverma
 | --- | --- |
 | [Auctionator](https://www.curseforge.com/wow/addons/auctionator) | Forever Marketplace writes its prices into Auctionator's price database after every scan, so Auctionator's tooltip line and selling tab agree with it (on by default; `/fm auctionator off` stops it). A click on a row searches in Auctionator's Shopping tab instead of the Auction House's Buy list |
 | [Pawn](https://www.curseforge.com/wow/addons/pawn) | The Upgrades tab: gear on the Auction House that beats what you wear, scored by Pawn for your spec |
-| [Questie](https://www.curseforge.com/wow/addons/questie) | The Farm tab (mobs to farm, from Questie's drop data) and, on Learn, the recipes sold by vendors you have not visited yet |
+| [Questie](https://www.curseforge.com/wow/addons/questie) | The Farm tab (mobs to farm, from Questie's drop data) and, on Learn, the recipes sold by vendors you have not visited yet and where the patterns nobody sells drop |
 | [TomTom](https://www.curseforge.com/wow/addons/tomtom) | Arrows to farm spots, dungeon entrances and vendors or trainers ("Track" in a row's menu) |
 
 ## Install

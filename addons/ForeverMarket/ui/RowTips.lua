@@ -589,6 +589,22 @@ function FM.TipRepRoute(tt, row)
     if not route.confirmed then Note(tt, "Turn-in numbers from before Forever, not confirmed here yet") end
 end
 
+-- Where a pattern that only drops comes from (FRV-535, QuestieDB): a line per mob, object or quest with its zone (up to
+-- FM.DROP_SOURCES_SHOWN), the skill and level after the first one, then how many others
+local function TipDrops(tt, craft, route)
+    local high = (route.req or 0) > (craft.skillNow or 0)
+    local drops = route.sources
+    for i, s in ipairs(drops.list) do
+        local text = s.name .. (s.zone and (GREY .. ", " .. s.zone .. "|r") or "")
+        if i == 1 then
+            text = text .. (high and RED or GREY) .. string_format("  skill %d%s", route.req or 0, route.est and " (estimated)" or "")
+                .. "|r" .. RouteLevel(route, craft)
+        end
+        Line(tt, s.kind == "quest" and "Quest" or "Drops from", text)
+    end
+    if (drops.more or 0) > 0 then Note(tt, "and " .. FM.FormatCount(drops.more) .. " more") end
+end
+
 -- Craft's "Learn it": every way to learn the recipe (up to 4), the cheapest and when it pays back. A pick has its own
 -- (the way its plan takes, trade/Picks.lua). Returns true when it wrote the Bartering line (FM.TipCraft, FRV-452)
 function FM.TipLearn(tt, row)
@@ -609,12 +625,18 @@ function FM.TipLearn(tt, row)
             Line(tt, craft.camping and "Blueprint on the AH" or "Pattern on the AH", (price and ("from " .. Money(price)) or "?") ..
                 (route.req and (GREY .. string_format("  skill %d%s", route.req, route.est and " (estimated)" or "") .. "|r") or "")
                 .. RouteLevel(route, craft) .. lockText)
+        elseif route.kind == "drop" then
+            TipDrops(tt, craft, route)
         else
             local high = (route.req or 0) > (craft.skillNow or 0)
+            -- a vendor paid in items or a currency (FRV-533): "44s (15 Carved Centaur Totem)", "30 Merchant's Favor"
+            -- when they have no price
+            local price, paidIn = FM.LearnRoutePrice(row, route), route.costs and FM.RouteCostsText(route) or nil
+            local cost = price and Money(price) or paidIn or (GREY .. "price not known yet|r")
+            if price and paidIn then cost = cost .. GREY .. " (|r" .. paidIn .. GREY .. ")|r" end
             -- a vendor not visited yet (FRV-199) or a trainer not opened yet (FRV-534): no price until you open it, its
             -- skill maybe estimated
-            local text = (route.price and Money(route.price) or (GREY .. "price not known yet|r"))
-                .. GREY .. string_format("  %s, ", route.where or "?") .. "|r"
+            local text = cost .. GREY .. string_format("  %s, ", route.where or "?") .. "|r"
                 .. (high and RED or GREY) .. string_format("skill %d%s", route.req or 0, route.est and " (estimated)" or "") .. "|r"
                 .. RouteLevel(route, craft) .. GREY
             -- a trainer's recipe of a trainer you have not opened yet (FRV-534)

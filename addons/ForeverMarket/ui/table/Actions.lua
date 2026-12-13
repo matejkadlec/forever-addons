@@ -301,6 +301,7 @@ local function ShowRowMenu(button, row)
                     GameTooltip_SetTitle(tooltip, "Track " .. who)
                     if GameTooltip_AddNormalLine then
                         GameTooltip_AddNormalLine(tooltip, why == "learn" and ("Teaches the recipe of " .. Name(key) .. ".")
+                            or why == "drop" and ("Drops the recipe of " .. Name(key) .. ".")
                             or ("Sells " .. Name(key) .. "."), true)
                     end
                     if noTomTom then
