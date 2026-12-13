@@ -1875,7 +1875,9 @@ H.test("wait: units bought for a commodity's shallow Dip pick keep its pair afte
     H.same({ e and e.z, e and e.s }, { 9500, true }, "remembered with its flag")
     -- its 6 bought at 82s; the next scan has the price at 90% of usual, so the item is no Flip row
     Hold(FM, "107", 6)
-    FM.BoughtSince = function(key) return key == "107" and 6 or 0 end
+    local boughtAt = env.clock + 10
+    env.clock = env.clock + 60
+    FM.BoughtSince = function(key, since) return key == "107" and since <= boughtAt and 6 or 0 end
     FM.PaidBasis = function(key, n) if key == "107" then return n, n * 8200 end return 0, 0 end
     local after = View({ ["107"] = { ladder = { { 9000, 50 }, { 10000, 100 } }, qty = 150, own = 0 } })
     out = { flips = {} }

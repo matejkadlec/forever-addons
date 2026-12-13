@@ -2,22 +2,27 @@
 -- Rules:
 --   * a pick sent from the market table (Shift+click, the row menu's Snipe) is remembered per sniped item with its
 --     units and its plan's time; the item's limit is the picks' units plus your own part, as before (FRV-128)
---   * the same pick of the same plan again adds nothing, and the chat line says it is already sniped
+--   * a click on a pick the item is traced for already tops it up (FRV-608): the units sent are what the sniper shall
+--     still buy for it, so what its entry has less is added to its units, its limit and the ceiling, and the chat says how
+--     many; nothing is added, and the chat line says it is already sniped, only when it has them. The count is never
+--     started again: 4 / 4 becomes 4 / 9. (Until 1.157 the plan's time alone decided it: a pick of the plan shown got
+--     nothing more, also when the follow had left it short.) How many units a click sends is the table's job
+--     (pickamount_test.lua)
 --   * a new plan (FM.SnipeFollowPlan) gives every traced pick in it the units its plan buys now, the item's picks
---     together never more than they still had to buy: the sniper's purchases come by mail and a plan counts only your
---     bags and bank, so while the mail is not taken out it asks for them again (review round 1). The limit becomes
---     Bought now + your part + the picks' units, and it never buys more than that. A traced pick in the plan that no
---     longer buys the item needs none; one the plan does not show (another filter, another profession) stays as it
---     was. The price stays
---   * the same pick of a newer plan Shift+clicked replaces its units in the same way, never above what it still had
---   * a Shift+click on a pick of the plan shown, which the follow already gave this plan's units, adds nothing but sets
---     this plan's price when it differs (review round 4)
+--     together never more than they still had to buy: nothing is bought you did not click for, so a pick may stay short
+--     until the next click. Over that each pick keeps what it has left up to what it needs, the rest goes to the others.
+--     The limit becomes Bought now + your part + the picks' units, and it never buys more than that. A traced pick in
+--     the plan that no longer buys the item needs none; one the plan does not show (another filter, another profession)
+--     stays as it was. The price stays
+--   * the same pick of a newer plan Shift+clicked replaces its units with the ones sent
+--   * a Shift+click on a pick with nothing short adds nothing but sets this plan's price when it differs (review round 4)
+--   * units of a purchase the sniper confirmed and the server has not answered (FM.SnipeInFlight) are known to the plan
 --   * a purchase that fails after the trace was written again gives the units it took off the picks back to them, the
 --     rest to your own part; one counted before the item had a trace stays yours; either way later purchases come off the
 --     picks first again (review rounds 4 and 5)
---   * the cap is what the item's picks were sent with less what was bought for them, one ceiling for the item (review
---     round 3: picks cut unevenly never raise it): a plan that asked less once does not lower it for good, and a pick that bought all it may stays traced at 0 while its plan still asks (review round 2), so
---     a later Shift+click of the same plan adds nothing and one of a newer plan nothing either
+--   * the follow's cap is what the item's picks were sent with less what was bought for them, one ceiling for the item
+--     (review round 3: picks cut unevenly never raise it): a plan that asked less once does not lower it for good, and a
+--     pick the cap leaves nothing stays traced at 0 while its plan still asks (review round 2). Only a click raises it
 --   * what was bought since a pick was sent comes off the picks in proportion (what each still has to buy)
 --   * a number set in the window, a reset (Shift+right-click, the window's Refresh) or the item added to the list
 --     again forgets the picks; an item no pick needs, with nothing bought, leaves the list
@@ -28,10 +33,10 @@
 --     A trace saved before 1.46 has no character: it is followed as before and belongs to the character whose plan or
 --     click first changes it. FM.SnipeTrace names the character and says whether the pick is the logged-in one's
 --   * FRV-154: a pick whose amount you set in the table follows within the plan it was sent for (the plan's time is the
---     same): its units become the edited pick's, capped as after a new plan; the item's other picks stay. It stays
---     traced at 0 for an item it has nothing to buy of now, so a click of the same plan adds nothing and its number
---     put back gives the rest back, while the item stays in the list (something was bought of it, or another pick or
---     your own number needs it). An item nothing was bought of and nothing else needs leaves the list; its number put
+--     same): its units become the edited pick's, capped as after a new plan (a higher number waits for your
+--     click, FRV-608); the item's other picks stay. It stays traced at 0 for an item it has nothing to buy of now, so
+--     its number put back gives the rest back, while the item stays in the list (something was bought of it, or another
+--     pick or your own number needs it). An item nothing was bought of and nothing else needs leaves the list; its number put
 --     back does not bring it back, a click on the pick sends it again (review rounds 5 to 7)
 -- The server's answers are faked as in sniper_test.lua.
 
@@ -177,18 +182,16 @@ H.test("snipe trace: the purchases still in your mail are not asked for again by
     H.same(State(FM, LEATHER), { 50, 100, 50 }, "50 / 100: what both picks still need")
     H.eq(Bought(FM, env, ah, LEATHER, 250, 500), 50, "a large offer: only the 50 left")
     H.eq(FM.SnipeItemState(leather).done, true, "100 in all, as the two picks were sent with")
-    -- a Shift+click on the belt from a newer plan that still asks 60 cannot raise it either
-    Send(FM, BELT, 4000, { { key = leather, price = 275, units = 60 } })
-    H.same(State(FM, LEATHER), { 100, 100, 0 }, "still done")
-    H.eq(Trace(FM, LEATHER), CLOAK .. "=0@3000 " .. BELT .. "=0@4000", "both stay traced at 0: all bought, in the mail")
-    -- the same pick again, of the same plan and of a newer one: nothing is added
-    env.printed = {}
-    Send(FM, BELT, 4000, { { key = leather, price = 275, units = 60 } })
-    H.eq(Has(env.printed[1], "Already sniping"), true, "the same plan: already sniped")
+    -- nor does a newer plan raise a done item by itself: both picks stay traced at 0
     FM.SnipeFollowPlan({ { key = BELT, buys = { { key = leather, ah = 60, top = 275 } } },
         { key = CLOAK, buys = { { key = leather, ah = 40, top = 275 } } } }, 5000)
-    Send(FM, BELT, 6000, { { key = leather, price = 275, units = 60 } })
-    H.same(State(FM, LEATHER), { 100, 100, 0 }, "a newer plan and a newer click: still done, nothing bought twice")
+    H.same(State(FM, LEATHER), { 100, 100, 0 }, "still done, nothing bought twice")
+    H.eq(Trace(FM, LEATHER), CLOAK .. "=0@5000 " .. BELT .. "=0@5000", "both stay traced at 0")
+    -- a click on a pick with nothing left to buy adds nothing (the table sends what is left, here 0)
+    env.printed = {}
+    Send(FM, BELT, 5000, { { key = leather, price = 275, units = 0 } })
+    H.same(State(FM, LEATHER), { 100, 100, 0 }, "nothing short, nothing added")
+    H.eq(Has(env.printed[1], "Already sniping"), true, "already sniped: " .. tostring(env.printed[1]))
     -- the mail taken out, the plan asks nothing any more: the picks leave the trace
     FM.SnipeFollowPlan({ { key = BELT, buys = {} }, { key = CLOAK, buys = {} } }, 7000)
     H.eq(FM.SnipeTrace(leather), nil, "no pick needs it")
@@ -353,11 +356,13 @@ H.test("snipe trace: the same pick from a newer plan Shift+clicked replaces its 
     H.eq(Trace(FM, LEATHER), CLOAK .. "=32@1000 " .. BELT .. "=40@2000", "the belt's new units")
     H.eq(FM.SnipeSaved(leather).p, 280, "the click sets its price")
     H.eq(Has(env.printed[1], "updated to the new plan"), true, env.printed[1])
-    -- a newer plan asking more than the belt may still buy (its purchases may wait in the mail): capped at 48, the 60
-    -- it was sent with less its 12 of the 20 bought (the 40 of the plan before is no ceiling)
+    -- a newer plan in which the belt still has to buy 70, more than it was ever sent with: the click gives it the 70
+    -- (FRV-608; until 1.157 it was cut to the 48 it could still buy and a second click said "already added")
+    env.printed = {}
     Send(FM, BELT, 3000, { { key = leather, price = 280, units = 70 } })
-    H.eq(Trace(FM, LEATHER), CLOAK .. "=32@1000 " .. BELT .. "=48@3000", "the belt at 48")
-    H.same(State(FM, LEATHER), { 20, 100, 80 }, "never more than the two picks were sent with")
+    H.eq(Trace(FM, LEATHER), CLOAK .. "=32@1000 " .. BELT .. "=70@3000", "the belt has its 70")
+    H.same(State(FM, LEATHER), { 20, 122, 102 }, "20 bought, the cloak's 32 and the belt's 70")
+    H.eq(Has(env.printed[1], "30 added, updated to the new plan"), true, env.printed[1])
 end)
 
 H.test("snipe trace: Shift+right-click starts the count and the trace again with this pick alone", function()
@@ -507,13 +512,18 @@ H.test("snipe trace: a pick whose amount you set follows within its plan, the ot
     H.same(State(FM, LEATHER), { 0, 70, 70 }, "the cloak's 10 and the belt's 60")
     H.eq(Trace(FM, LEATHER), CLOAK .. "=10@1000 " .. BELT .. "=60@1000", "only the cloak changed, the plan's time stays")
     H.eq(Has(env.printed[1], "Heavy Leather") or Has(env.printed[1], "70 left"), true, tostring(env.printed[1]))
-    -- an amount set above what the pick was sent with never raises what the sniper buys for it
+    -- an amount set above what the pick was sent with does not raise what the sniper buys for it by itself
     FM.SnipeFollowPlan({ { key = CLOAK, buys = { { key = leather, ah = 90, top = 275 } } } }, 1000, CLOAK)
     H.same(State(FM, LEATHER), { 0, 100, 100 }, "back to the 40 it was sent with, not 90")
-    -- the same pick Shift+clicked after that: already sniped for this plan
+    -- the same pick Shift+clicked after that: the 50 it is short of are added (FRV-608), a second click adds nothing
     env.printed = {}
     Send(FM, CLOAK, 1000, { { key = leather, price = 275, units = 90 } })
-    H.same(State(FM, LEATHER), { 0, 100, 100 }, "a click of the same plan adds nothing")
+    H.same(State(FM, LEATHER), { 0, 150, 150 }, "the cloak's 90 and the belt's 60")
+    H.eq(Has(env.printed[1], "50 added"), true, env.printed[1])
+    env.printed = {}
+    Send(FM, CLOAK, 1000, { { key = leather, price = 275, units = 90 } })
+    H.same(State(FM, LEATHER), { 0, 150, 150 }, "nothing more")
+    H.eq(Has(env.printed[1], "Already sniping"), true, env.printed[1])
 end)
 
 -- Review round 4 of pull request 69: an amount lowered under what was already bought. FM.SetPickAmount gives the follow
@@ -530,10 +540,10 @@ H.test("snipe trace: a pick lowered under what was bought for it needs nothing m
     H.eq(FM.SnipeItemState(leather).done, true, "the item is done")
     -- review round 5: the pick still lists the item, so it stays traced with nothing left (as a pick that bought all)
     H.eq(Trace(FM, LEATHER), CLOAK .. "=0@1000", "still sniped for the cloak, 0 left")
-    -- a Shift+click on the row sends the pick's 40 as of its plan: the same plan adds nothing
+    -- a Shift+click on the row with another purchase still to buy: this one has nothing left (0), nothing is added
     env.printed = {}
-    Send(FM, CLOAK, 1000, { { key = leather, price = 275, units = 40 } })
-    H.same(State(FM, LEATHER), { 60, 60, 0 }, "a click of the same plan adds nothing: not 40 more")
+    Send(FM, CLOAK, 1000, { { key = leather, price = 275, units = 0 } })
+    H.same(State(FM, LEATHER), { 60, 60, 0 }, "nothing short: not 40 more")
     H.eq(Has(env.printed[1], "Already sniping"), true, tostring(env.printed[1]))
     -- the plan's number put back: 100 needed, 60 bought, 40 left
     FM.SnipeFollowPlan({ { key = CLOAK, buys = { { key = leather, ah = 40, top = 275 } } } }, 1000, CLOAK)
@@ -544,10 +554,6 @@ H.test("snipe trace: a pick lowered under what was bought for it needs nothing m
     FM.SnipeFollowPlan({ { key = CLOAK, buys = {} } }, 1000, CLOAK)
     H.same(State(FM, LEATHER), { 60, 60, 0 }, "nothing to buy of it now: what was bought is the limit")
     H.eq(Trace(FM, LEATHER), CLOAK .. "=0@1000", "still traced for the cloak, with nothing left")
-    env.printed = {}
-    Send(FM, CLOAK, 1000, { { key = leather, price = 275, units = 70 } })
-    H.same(State(FM, LEATHER), { 60, 60, 0 }, "a click of the same plan adds nothing: not the plan's 70 again")
-    H.eq(Has(env.printed[1], "Already sniping"), true, tostring(env.printed[1]))
     FM.SnipeFollowPlan({ { key = CLOAK, buys = { { key = leather, ah = 20, top = 275 } } } }, 1000, CLOAK)
     H.same(State(FM, LEATHER), { 60, 80, 20 }, "its number put back: the 20 it still has to buy")
     -- a new plan, not an edit, still drops a pick that no longer buys the item
@@ -613,8 +619,8 @@ H.test("snipe trace: purchases by hand within the plan shown come off the traced
     FM.SnipeFollowPlan({ { key = BELT, buys = { { key = leather, ah = 4, top = 275 } } } }, 1000, true)
     H.same(State(FM, LEATHER), { 4, 8, 4 }, "4 left to buy: the sniper's 4 are counted once")
     H.eq(Trace(FM, LEATHER), BELT .. "=4@1000", "the belt's 4, the plan's time kept")
-    -- a click of the same plan adds nothing after it
-    Send(FM, BELT, 1000, { { key = leather, price = 275, units = 11 } })
+    -- a click of the same plan adds nothing after it: the 4 still to buy are all there
+    Send(FM, BELT, 1000, { { key = leather, price = 275, units = 4 } })
     H.same(State(FM, LEATHER), { 4, 8, 4 }, "the same plan's click: nothing added")
     -- your own number of an item (not a pick's) stays yours
     FM.SnipeSet(thick, 500, 5)
@@ -639,4 +645,79 @@ H.test("snipe trace: a frozen pick in a new plan follows with what it still buys
     -- a pick that is not frozen follows its plan's units as before
     FM.SnipeFollowPlan({ { key = BELT, buys = { { key = leather, ah = 30, top = 275 } } } }, 3000)
     H.eq(Trace(FM, LEATHER), BELT .. "=30@3000", "the new plan's 30")
+end)
+
+-- FRV-608: a click on a pick the item is traced for tops it up
+H.test("snipe trace: a pick short after a new plan is filled by the click, once, its count goes on (FRV-608)", function()
+    local FM, env, ah = Load()
+    local leather = tostring(LEATHER)
+    Send(FM, BELT, 1000, { { key = leather, price = 275, units = 4 } })
+    Bought(FM, env, ah, LEATHER, 250, 4)
+    H.same(State(FM, LEATHER), { 4, 4, 0 }, "done")
+    FM.SnipeFollowPlan({ { key = BELT, buys = { { key = leather, ah = 5, top = 275 } } } }, 2000)
+    H.same(State(FM, LEATHER), { 4, 4, 0 }, "the new plan's 5 wait for your click")
+    H.eq(Trace(FM, LEATHER), BELT .. "=0@2000", "traced for this plan with nothing to buy")
+    env.printed = {}
+    Send(FM, BELT, 2000, { { key = leather, price = 275, units = 5 } })
+    H.same(State(FM, LEATHER), { 4, 9, 5 }, "4 / 9")
+    H.eq(Has(env.printed[1], "(4 / 9 bought, 5 added)"), true, env.printed[1])
+    local entry = FM.SnipeTrace(leather)[1]
+    H.same({ entry.left, entry.sent }, { 5, 5 }, "5 sent under this plan")
+    env.printed = {}
+    Send(FM, BELT, 2000, { { key = leather, price = 275, units = 5 } })
+    H.same(State(FM, LEATHER), { 4, 9, 5 }, "a second click adds nothing")
+    H.eq(Has(env.printed[1], "Already sniping"), true, env.printed[1])
+    -- and the ceiling went up with it: a follow keeps the 5
+    FM.SnipeFollowPlan({ { key = BELT, buys = { { key = leather, ah = 5, top = 275 } } } }, 3000)
+    H.same(State(FM, LEATHER), { 4, 9, 5 }, "a newer plan that asks 5 keeps them")
+end)
+
+H.test("snipe trace: a topped up pick keeps what was bought for it, other picks and your own number stay (FRV-608)", function()
+    local FM, env, ah = Load()
+    local leather = tostring(LEATHER)
+    FM.SnipeSet(leather, 275, 3) -- your own 3
+    Send(FM, BELT, 1000, { { key = leather, price = 275, units = 10 } })
+    Send(FM, CLOAK, 1000, { { key = leather, price = 275, units = 10 } })
+    H.eq(Bought(FM, env, ah, LEATHER, 250, 10), 10, "10 bought, 5 for each pick")
+    H.same(State(FM, LEATHER), { 10, 23, 13 }, "10 / 23")
+    Send(FM, BELT, 1000, { { key = leather, price = 275, units = 8 } }) -- its amount was raised: 8 still to buy
+    H.same(State(FM, LEATHER), { 10, 26, 16 }, "3 more")
+    H.eq(Trace(FM, LEATHER), CLOAK .. "=5@1000 " .. BELT .. "=8@1000", "only the belt's units changed")
+    local entry = FM.SnipeTrace(leather)[2]
+    H.eq(entry.sent, 13, "8 to buy and the 5 bought for it under this plan")
+    H.eq(Bought(FM, env, ah, LEATHER, 250, 500), 16, "your 3, the belt's 8 and the cloak's 5: never more")
+end)
+
+H.test("snipe trace: over the ceiling each pick keeps what it has left, what is free goes to the ones short (FRV-608)", function()
+    local FM = Load()
+    local leather = tostring(LEATHER)
+    Send(FM, BELT, 1000, { { key = leather, price = 275, units = 6 } })
+    Send(FM, CLOAK, 1000, { { key = leather, price = 275, units = 6 } })
+    -- the belt needs 12 now, the cloak its 6: 12 in all were sent, the cloak does not pay for the belt
+    FM.SnipeFollowPlan({ { key = BELT, buys = { { key = leather, ah = 12, top = 275 } } },
+        { key = CLOAK, buys = { { key = leather, ah = 6, top = 275 } } } }, 2000)
+    H.eq(Trace(FM, LEATHER), CLOAK .. "=6@2000 " .. BELT .. "=6@2000", "the cloak's 6 stay")
+    -- the cloak needs 2: its 4 free ones go to the belt
+    FM.SnipeFollowPlan({ { key = BELT, buys = { { key = leather, ah = 12, top = 275 } } },
+        { key = CLOAK, buys = { { key = leather, ah = 2, top = 275 } } } }, 3000)
+    H.eq(Trace(FM, LEATHER), CLOAK .. "=2@3000 " .. BELT .. "=10@3000", "12 in all, as you sent")
+end)
+
+H.test("snipe trace: a purchase that waits for its answer is in flight, then bought or given back to its picks (FRV-608)", function()
+    local FM, env, ah = Load()
+    local leather = tostring(LEATHER)
+    Send(FM, BELT, 1000, { { key = leather, price = 275, units = 10 } })
+    Offer(env, ah, LEATHER, 250, 6)
+    H.eq(FM.SnipeInFlight(leather), 0, "nothing on its way")
+    FM.SnipeBuyClick()
+    H.eq(FM.SnipeInFlight(leather), 0, "started, not confirmed yet")
+    env.FireEvent("COMMODITY_PRICE_UPDATED", 250, 1500)
+    H.same({ FM.SnipeInFlight(leather), FM.SnipeInFlight(tostring(THICK)) }, { 6, 0 }, "confirmed: 6, of this item only")
+    -- the pick topped up meanwhile (its trace written again), then the purchase fails
+    Send(FM, BELT, 1000, { { key = leather, price = 275, units = 7 } })
+    H.same(State(FM, LEATHER), { 6, 13, 7 }, "7 still to buy beside the 6")
+    env.FireEvent("COMMODITY_PURCHASE_FAILED")
+    H.eq(FM.SnipeInFlight(leather), 0, "answered")
+    H.same(State(FM, LEATHER), { 0, 13, 13 }, "its 6 to buy again")
+    H.eq(Trace(FM, LEATHER), BELT .. "=13@1000", "for the belt")
 end)

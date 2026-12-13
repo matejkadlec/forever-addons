@@ -1766,8 +1766,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     sniper is disabled" (Enable sniper off), "Nothing left to buy" (its plan's AH purchases were all bought since the
     plan, FRV-185), "Sold per auction" ("Only stackable items (commodities) can be sniped. This one is sold per
     auction.", 1.51, FRV-192), "Nothing to buy at the AH" (its plan buys only from a vendor or your bags) or "Already
-    added to the sniper" (every AH purchase of this plan is in the sniper for this pick at its prices; at other prices
-    the click sets the plan's, so it stays clickable). Until 1.110 the greyed entry read "Add plan to sniper: nothing
+    added to the sniper" (the sniper has all this pick still has to buy at its prices, FRV-608; at other prices the
+    click sets the plan's, so it stays clickable). Until 1.110 the greyed entry read "Add plan to sniper: nothing
     left to buy" or "...: sold per auction". **Add item to Picks...** of an item whose plan is frozen on Picks is
     greyed out ("Its plan is frozen on Picks"). Then **Snipe at 2s 50c** for an item whose price watch has a Drops to (1.82, FRV-149: that price as the
     sniper's buyout, see Price watch; not for an item sold per auction) and **Watch item price...** / **Edit price
@@ -2260,12 +2260,13 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
       follows its columns past the Amount and status columns.
     * The sniper follows the plan made again within it (`FM.SnipeFollowPlan(picks, at, true)`): every traced pick gets
       what it still has to buy (its units less what was bought for it since the plan, `FM.PickBuysLeft`), never more
-      than it was sent with; so a pick lowered under what was already bought for it, or to a number your own stock
-      covers, stops the sniper for it, and it stays traced with nothing left ("all bought" in the tooltips): a
-      Shift+click of the same plan adds nothing, and its number put back gives the rest back. An item nothing was
-      bought of yet, which no other pick and no number of your own needs, leaves the list ("no pick needs ... any
-      more, removed"); a Shift+click on the pick sends it again. A flip's or a vendor resell's number counts from the
-      edit: such a pick has no progress in its steps line, so its units stay whole.
+      than it was sent with: a number you raise waits for your Shift+click on the pick, which adds the rest (1.158,
+      FRV-608). A pick lowered under what was already bought for it, or to a number your own stock covers, stops the
+      sniper for it, and it stays traced with nothing left ("all bought" in the tooltips): its number put back gives
+      the rest back. An item nothing was bought of yet, which no other pick and no number of your own needs, leaves the
+      list ("no pick needs ... any more, removed"); a Shift+click on the pick sends it again. A flip's or a vendor
+      resell's number counts from the edit: such a pick has no progress in its steps line. What you bought of a flip
+      since its plan (or your edit) still comes off what the sniper is given for it (1.158, FRV-608).
     * The plan log gets the plan made again: the set pick's line marked `e` (`xe` out of scope), the picks planned
       around it `r` (`xr`), which `tools/fm_analyze.py listings` leaves out (Data format). Not yet verified in game
   * **The status** (1.57, FRV-188): a column right after Expected without a header label, empty by default; Expected's
@@ -3408,7 +3409,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     in game
 * The click hints at the bottom of a row tooltip (1.28, FRV-81; the tooltip shows on hover, only 1.47 put it behind
   Shift, FRV-155, FRV-186), one per line in light blue: "Click: search at the
-  AH" (1.33, FRV-47; "Click: create shopping list" from 1.28 to 1.32), "Shift+click: link to chat" (at the AH where the row has something to snipe "Shift+click: snipe ... (adds to what it already snipes)", naming the units it sends; on a pick how many AH purchases it sends, "Shift+click: add plan to sniper (3 AH purchases)", "(2 AH purchases still to buy)" for a pick that bought some since the plan (1.151, FRV-547; until 1.150 with every purchase's units), for one that bought all "nothing left to buy at the AH for this pick, adds nothing" (FRV-185), for a row whose AH purchases are all sold per auction a grey "Shift+click: cannot snipe, sold per auction" (1.51, FRV-192), and
+  AH" (1.33, FRV-47; "Click: create shopping list" from 1.28 to 1.32), "Shift+click: link to chat" (at the AH where the row has something to snipe "Shift+click: snipe ... (adds to what it already snipes)", naming the units it sends; on a pick how many AH purchases it sends, "Shift+click: add plan to sniper (3 AH purchases)", "(2 AH purchases still to buy)" for a pick that bought some since the plan (1.151, FRV-547; until 1.150 with every purchase's units), for one the sniper has in part what the click adds, "add plan to sniper (adds 5 Rune Thread)" (1.158, FRV-608), for one it has in full "already sniped for this plan, adds nothing", for one that bought all "nothing left to buy at the AH for this pick, adds nothing" (FRV-185), for a row whose AH purchases are all sold per auction a grey "Shift+click: cannot snipe, sold per auction" (1.51, FRV-192), and
   "Shift+right-click: snipe it with Bought now from 0", 1.43, FRV-128), "Ctrl+click: open in Leatherworking" (1.44,
   FRV-132: the profession's name, only on rows where Ctrl+click works, `FM.CraftHint`),
   "Alt+click: make this tooltip sticky" ("Shift+Alt+click: make the full tooltip sticky" while Shift is held, 1.152,
@@ -4671,8 +4672,8 @@ Watchlist is a list of the Items tab, in Marketplace above).
     the background, for a deep scan left running at the AH (docs/forever-api-notes.md)
 * **The sniper** (1.82, FRV-149): a watch and a snipe hand each other the price
   * **Snipe at 2s 50c** (the row menu of an item whose watch has a Drops to, the dialog's button): the item into the
-    sniper at that buyout, or its buyout set when the sniper has it already, its max. units and what it bought kept
-    (`FM.SnipeFromTable` without units, FRV-128); a snipe paused in the sniper window snipes again once the item is
+    sniper at that buyout, or its buyout set when the sniper's list has it already, its max. units and what it bought
+    kept (`FM.SnipeFromTable` without units, FRV-128; an item cleared from the list has none any more, 1.158, FRV-608); a snipe paused in the sniper window snipes again once the item is
     added. An item without max units is an item without a plan (1.141, FRV-506): with the defaults the Amount dialog
     asks for them first (Esc adds nothing and keeps a pause), or the sniper window opens with its max units focused,
     as Settings > Sniper > Max units says. Not for an item the AH sells per auction (gear, a recipe): no entry, no button
@@ -4822,8 +4823,9 @@ per purchase.
   while required, where it reads as the dialog), with the footnote "*Highly not recommended. ..." under it
   * While required no path adds an item without a number: `FM.SnipeSet` and the add row refuse one, `FM.SnipeFromPlan`
     names a purchase without units ("no max units, not added: ..."), and an item without a plan (a marketplace row
-    that sends no units, a pick without AH purchases, a watch's Snipe at; no units and no number of its own) goes by
-    the choice: the Amount dialog (nothing added until its Enter), or added with the window opened and its max units
+    that sends no units, a pick without AH purchases, a watch's Snipe at; no units and no number of its own: an item
+    that is not in the list has none, 1.158, FRV-608, until then a row bought in full, cleared and sent again came back
+    with its old number and Bought now 0 and was bought a second time) goes by the choice: the Amount dialog (nothing added until its Enter), or added with the window opened and its max units
     box focused (`FM.ShowSnipe(key, "units")`), or, with the requirement off, added as it is
   * The Amount dialog (`ForeverMarketSnipeAmount`): the item's name as its title, "Amount" and a box of up to 5 digits
     with the focus, no buttons; Enter adds the item with that number at the price its path gave (a new item reads
@@ -5035,49 +5037,69 @@ per purchase.
   (commodities) can be sniped. Nothing added."; Shift+right-click too). A pick whose AH
   purchases are all bought adds nothing and says so ("Nothing left to buy at the AH for <pick>: its plan's AH
   purchases were bought since the plan, nothing added."; Shift+right-click too, and the row menu's "Add plan to
-  sniper" is greyed out with the tooltip "Nothing left to buy"). A flip or a vendor resell has no progress (no plan time), so it sends its whole
-  units as before. An item the sniper already buys for another pick of the same plan (review rounds 1 and 2 of PR 73):
-  its count holds the sniper's purchases for that pick, while what is still to buy hands every purchase since the plan
-  to the picks in plan order, so the pick gets back what the plan gave it of those (`TracedBought`: the least of what
-  the plan took off it, what the sniper bought for the traced picks under this plan, and what the plan still gives
-  those picks beyond what the sniper holds for them, in sum: a traced pick that holds more than it needs lowers it,
-  review round 3). Pick 2 of 11 sent first, the sniper bought 8, pick 1's steps
-  line reads "buy 3 more": pick 1 adds 11, 14 left to buy for the two, as their steps lines say 3 + 11. Never more
-  than its plan's units; nothing back for purchases by hand, and none for a traced pick kept under its plan's units by
-  units still in your mail (the sniper bought nothing for it under this plan). A traced pick whose material you bought
-  by hand follows at once since 1.57 (FRV-189, see Purchases by hand below). Craft and Learn: the main material at the max material price (the item keeps its number); Flip:
+  sniper" is greyed out with the tooltip "Nothing left to buy"). A pick with some of its purchases bought in full names them at the
+  end of its chat line ("; bought since the plan: 64 Turtle Scale", 1.158, FRV-608). A flip has no progress in its
+  steps line, but what was bought of it since its plan comes off too (1.158, FRV-608: `buysAt`, its pass's time or your
+  edit's, `FM.FlipBoughtFor`; the plan's crafts that buy the same item are served first, crafts out of scope after it).
+  Craft and Learn: the main material at the max material price (the item keeps its number); Flip:
   its units at the buy up to price; Favorites: as in the tab of its best use. The row tooltip names what it snipes:
   on Picks how many AH purchases ("Shift+click: add plan to sniper (3 AH purchases)", "(2 AH purchases still to buy)"
   once some were bought; 1.151, FRV-547: until 1.150 with every purchase's units, "..., its 3 AH purchases: 31 Heavy
   Leather, 12 Thick Leather and 5 Salt"), on the other tabs with the units ("Shift+click: snipe 144 Heavy Leather up
   to 2s 75c"); the menu's entry is the short "Add plan to sniper", 1.104, FRV-383).
+  * How many units the click adds (1.158, FRV-608, `ClickUnits` in `ui/table/Tooltips.lua`; it replaced FRV-185's
+    `TracedBought` and "the same pick of the same plan adds nothing"): after it the sniper still buys, for the picks of
+    the plan it buys the item for, what those picks still have to buy. The sums are compared, not the pick alone, since
+    the plan hands every purchase to its picks in their order while the sniper's count takes them off in proportion: at
+    most what the picks together are short of, and of that only the clicked pick's part (what it still has to buy
+    beyond what the sniper has for it, and what the plan gave it of the units the sniper bought for the others, which
+    those need again). Pick 2 of 11 sent first, the sniper bought 8, pick 1's steps line reads "buy 3 more": pick 1
+    adds 11, 14 left to buy for the two, as their steps lines say 3 + 11. Nothing comes back for purchases by hand.
+    Where the sniper holds more than the picks need now, it follows the plan shown first (`FM.SnipeFollowShown`)
+  * A purchase the sniper confirmed and the server has not answered yet counts as bought (`FM.SnipeInFlight`, 1.158,
+    FRV-608): it is in the purchase log only with the answer, so a click in that moment added its units again. One that
+    fails gives them back and lets the item's picks follow the plan shown; one whose pick needs the item no more by
+    then (a new plan came) is not bought again. The refused item has no offer until its next search answers: the results
+    the client holds still list the units the server did not have (`S.stale`). A follow leaves the offers of items
+    whose limit it does not change alone.
+  * A plan is one of the moment its pass began (1.158, FRV-608), since the pass takes seconds and the sniper goes on
+    buying: what a pick still has to buy counts the purchases from that moment on, so your stock is read without them
+    (`OwnedOf`), your gold with what you paid for them (`FM.SpentSince`) and a flip's listings with the units you bought
+    since put back at what you paid (`FM.LadderAsOf`; a newer search no longer lists them). Until then the sniper's
+    purchases made while a new plan was computed came off twice and a pick ended short. A plan made again after an edit
+    does the same from its own moment, keeping its budget; a flip whose number you set counts from that edit.
   * Shift-click and the menu's Add plan to sniper add (1.43, FRV-128, the maintainer's rule after review round 2): the units go
     on top of the limit an item already has and what was bought stays counted, so two picks that need the same
     material add up (Heavy Leather 60 and 40: 20/100 when 20 were bought; the chat line says "40 added"); an item
     sniped without a limit gets a limit of its Bought now plus the units (20 bought, a pick of 40: 20/60), so it buys
     no more than the pick at the pick's price; a new item, or one removed and added again, gets the units from 0.
-    Until 1.45 clicking the same pick twice added it twice (below).
+    Until 1.45 clicking the same pick twice added it twice, since then it adds what is short (below).
   * Which picks an item is sniped for (1.45, FRV-143): a pick sent from the table (Shift-click, the menu's Add plan to sniper,
     Shift+right-click) is remembered per item with its units and the time of its plan (`FM.trade.pickAt`, always at
     least a second after the plan before, so two plans of one second stay two). The same
-    pick of the same plan again adds nothing: "Already sniping 2 items for Deviate Scale Belt with this plan, nothing
-    added", and the row's hint reads "Shift+click: already sniped for this plan, adds nothing". Every new plan
+    pick again tops it up (1.158, FRV-608): what its entry is short of what the pick still has to buy is added to its
+    units, its `sent`, the item's ceiling and its limit (`Topped`), the count goes on (4/4 becomes 4/9, "(4 / 9
+    bought, 5 added)"), the hint reads "Shift+click: add plan to sniper (adds 5 Rune Thread)" and the pick's tooltip "5
+    not added yet". Only when nothing is short it adds nothing: "Already sniping 2 items for Deviate Scale Belt with
+    this plan, nothing added", the hint "Shift+click: already sniped for this plan, adds nothing". Until 1.157 the
+    plan's time alone decided it, so a pick the follow below had left short (a done row of 4 from the morning, the
+    evening's plan needing 5 more; an amount you raised; a click while a plan was being made) got nothing from any
+    click. Every new plan
     (Refresh; with Auto-refresh on every automatic plan; `FM.SnipeFollowPlan` from `FM.ComputeTrade`) gives each traced
     pick that is in it (the plan or "Also good") the units its plan buys at the AH now, but the picks of an item
     together never more than they were sent with less what was bought for them (`Capped`, review rounds 1 to 3; one
     ceiling for the item, `tracedMax`, so a plan that once asked less does not lower it for good and picks cut
-    unevenly never raise it): the sniper's
-    purchases come by mail ("Auction won"), and until 1.90 a plan counted only your bags and bank, so until you took
-    the mail out it asked for those units again; since FRV-309 it holds what waits in your mail and asks for fewer,
-    and the ceiling stays as the guard. One pick may get more than before where another needs less; more than the picks were
-    sent with comes only from Shift+right-click. A pick that bought all it may stays traced at 0 while its plan still
-    asks for the item ("all bought" in the tooltips), so a later Shift+click of it adds nothing either. A traced pick in the plan that no longer buys the item at the AH needs none; one the plan
+    unevenly never raise it): the follow buys nothing you did not click for, more comes from a Shift+click on the pick
+    (until 1.90 the ceiling also held back purchases in your mail, which a plan counts since FRV-309). Over the ceiling
+    each pick keeps what it has left up to what it needs, and what is free goes to the picks that are short in
+    proportion (1.158, FRV-608; until then all were cut in proportion). A pick it leaves nothing stays traced at 0 while
+    its plan still asks for the item. A traced pick in the plan that no longer buys the item at the AH needs none; one the plan
     does not show (a filter or profession you only look at) stays as it was ("(older plan)"). The item's limit is then
     Bought now + your own part + the picks' units, so it never buys more than they need: Heavy Leather for two picks
     (60 and 40), 20 bought and taken from the mail, the plan made again with the first needing 40: 20/100, 80 to buy,
-    no Shift+right-click needed; with the 20 still in the mail the plan asks 60 and 40, and it stays at 80. Only the
-    units follow, the price stays the one sniped at. The follow runs before the table shows the new plan, so a
-    Shift-click on a pick of the plan shown adds no units; it sets this plan's "up to" price where that differs
+    no Shift+right-click needed. Only the
+    units follow, the price stays the one sniped at; a Shift-click on a pick with nothing short sets this plan's "up to"
+    price where that differs
     ("this plan's price, no units added", the hint "Shift+click: sniped for this plan, sets this plan's prices (adds
     no units)"; review round 4: before, the click could not change the price at all). A traced pick the follow did not
     reach (its follow did not run, after an error) is updated by the click the same way ("updated to the new plan");
@@ -5603,12 +5625,13 @@ Picks skip).
   when the sniper paused it after 3 failures of one offer; since 1.139 (FRV-482) the first read of the saved data
   clears it with the pause it marked, a pause without it is yours and stays; `picks[id] = { n, at, char, pick, sent }` = the picks of the market
   table the item is sniped for (1.45, FRV-143, optional): `n` units still to buy for it as of `tracedGot` (the item's
-  `got` then; what was bought since comes off the picks in proportion; 0 = all it may bought, its plan still asks),
+  `got` then; what was bought since comes off the picks in proportion; 0 = nothing more to buy for it until a click),
   `at` the time of its plan (`FM.trade.pickAt`), `char` the character that sent it and `pick` its item key (1.46,
   FRV-169: `id` = the pick's key .. "@" .. the character, `FM.PlayerName()`; an entry saved by 1.45 is
   `picks[pickKey] = { n, at }`, the pick's key as its id without `char` and `pick`, and is read as before: it gets
   its `char` when a plan or a click of a character changes it, its id stays; no conversion; `sent`, 1.48, review round
-  2 of PR 73: its units when `at` was set, kept while the trace is written again within that plan, so `sent` less
+  2 of PR 73: its units when `at` was set and what clicks of that plan added since (1.158, FRV-608), kept while the trace
+  is written again within that plan, so `sent` less
   what it still has is what the sniper bought for it under that plan; an entry without it counts as nothing bought,
   no conversion); `tracedMax` the most the item's picks may still buy together as of
   `tracedGot` (what they were sent with less what was bought for them); `traceId` which trace a purchase was counted
