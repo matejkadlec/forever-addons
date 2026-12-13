@@ -29,7 +29,7 @@ end
 local TABLE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "trade/Sources.lua",
     "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/SkillUpData.lua",
     "trade/SkillUp.lua", "trade/Watch.lua", "trade/Buy.lua", "ui/Watch.lua", "ui/Database.lua", "ui/Upgrades.lua",
-    "ui/Buy.lua", "ui/Sell.lua", "ui/Auctions.lua", H.MARKET_TABLE }
+    "ui/Buy.lua", "ui/Sell.lua", "ui/Auctions.lua", "trade/Leveling.lua", "ui/LevelUp.lua", H.MARKET_TABLE }
 
 local function Sorted(set)
     local list = {}
@@ -197,15 +197,24 @@ H.test("guide: every tab and list of Items has its entry, every group its line, 
     H.same(TabProblems(FM.TableTabs, T.TAB_BY_ID, FM.TableTabStrip, FM.GUIDE), {}, "the tabs")
     -- the Gear views of Favorites and Ignored are views of those lists, no lists of their own
     H.eq(FM.GUIDE.tabs.favsGear, nil, "no entry for a Gear view")
-    -- GUIDE.lists, the help page's order of the lists, holds each list of Items once (FRV-449)
-    local lists, listed = {}, {}
+    -- GUIDE.lists, the help page's order of the lists, holds each list of Items once (FRV-449); GUIDE.tabLists each list
+    -- of another tab under its tab (Learn's Level up, FRV-539)
+    local lists, listed, others, otherListed = {}, {}, {}, {}
     for id, t in pairs(T.TAB_BY_ID) do
-        if t.listOf and not t.gearView then lists[#lists + 1] = id end
+        if t.listOf == "database" and not t.gearView then lists[#lists + 1] = id end
+        if t.listOf and t.listOf ~= "database" then others[#others + 1] = t.listOf .. ">" .. id end
     end
     for i, id in ipairs(FM.GUIDE.lists) do listed[i] = id end
+    for tabId, ids in pairs(FM.GUIDE.tabLists) do
+        for _, id in ipairs(ids) do otherListed[#otherListed + 1] = tabId .. ">" .. id end
+    end
     table.sort(lists)
     table.sort(listed)
+    table.sort(others)
+    table.sort(otherListed)
     H.same(listed, lists, "the lists of Items in GUIDE.lists")
+    H.same(otherListed, others, "the lists of the other tabs in GUIDE.tabLists")
+    H.same(others, { "learn>levelup" }, "Learn's Level up")
     -- a tab added without its entry fails, and so do a list of Items and a group
     local tabs = Copy(FM.TableTabs)
     tabs[#tabs + 1] = { id = "invest", group = "market" }

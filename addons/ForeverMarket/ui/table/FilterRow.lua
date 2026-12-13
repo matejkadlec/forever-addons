@@ -52,21 +52,25 @@ function FM.TextCheck(parent, label, font)
     return c
 end
 
--- Filter row of Picks, Craft, Learn and Farm (FRV-298): "Filters" right of the search box (FRV-89) where the tab has
+-- Filter row of Picks, Craft, Learn and Farm (FRV-298): "Filters" right of the search box (FRV-89; on Learn right of its
+-- list dropdown, FRV-539) where the tab has
 -- filters for the dialog, Rarities right of it on Picks, Craft, Flip and Learn (FRV-278, FRV-290; on Flip right of the
 -- search box), then the tab's own row filters (FRV-326, ui/Filters.lua: Craft's Is profitable and Skill up, Learn's Is
 -- profitable, Flip's Exclude dip / vendor / AH flips), then Continent and Zone on Picks and Flip; the profession
 -- dropdown and the other buttons line up from Refresh to the left, so nothing floats in the middle
 local function LayoutFilters(f, tab)
-    f.filtersButton:ClearAllPoints()
-    f.filtersButton:SetPoint("LEFT", f.search, "RIGHT", 12, 0)
-    -- Items: its list's dropdown right of the search box (FRV-328), the rest of the row right of it
+    -- Items and Learn: their list's dropdown right of the search box (FRV-328, FRV-539), the rest of the row right of it
     local left = f.search
-    if f.itemsList then
-        f.itemsList:ClearAllPoints()
-        f.itemsList:SetPoint("LEFT", f.search, "RIGHT", 12, 0)
-        if f.itemsList:IsShown() then left = f.itemsList end
+    for _, name in ipairs({ "itemsList", "learnList" }) do
+        local dd = f[name]
+        if dd then
+            dd:ClearAllPoints()
+            dd:SetPoint("LEFT", f.search, "RIGHT", 12, 0)
+            if dd:IsShown() then left = dd end
+        end
     end
+    f.filtersButton:ClearAllPoints()
+    f.filtersButton:SetPoint("LEFT", left, "RIGHT", 12, 0)
     -- Favorites has no filters: its search button takes their place
     f.searchAll:ClearAllPoints()
     f.searchAll:SetPoint("LEFT", left, "RIGHT", 12, 0)
@@ -119,6 +123,8 @@ local function LayoutFilters(f, tab)
     if FM.DatabaseLayoutFilters then FM.DatabaseLayoutFilters(f) end
     -- Buy: Recent, List and Only what is left to buy right of the search box (FRV-97, ui/Buy.lua)
     if FM.BuyLayoutFilters then FM.BuyLayoutFilters(f) end
+    -- Level up: Target skill and Vendor only right of Learn's list dropdown (FRV-539, ui/LevelUp.lua)
+    if FM.LevelUpLayout then FM.LevelUpLayout(f) end
 end
 
 -- The place filter of Vendor and Picks (FRV-99): two of Blizzard's dropdowns, Continent and Zone, on the tab shown.

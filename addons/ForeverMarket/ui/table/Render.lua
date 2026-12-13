@@ -39,6 +39,7 @@ local function RenderGraph(tab)
     if FM.UpgradesShowFilters then FM.UpgradesShowFilters(T.frame, false) end
     ShowBusy(T.frame, nil) -- no loader over the graph (FRV-406)
     if FM.DatabaseShowFilters then FM.DatabaseShowFilters(T.frame, false) end
+    if FM.LevelUpShow then FM.LevelUpShow(T.frame, nil) end
     if FM.SellShowBar then FM.SellShowBar(T.frame, false) end
     if FM.BuyShow then FM.BuyShow(T.frame, false) end
     if FM.AuctionsShowBar then FM.AuctionsShowBar(T.frame, false) end
@@ -174,6 +175,8 @@ local function EmptyText(tab, total)
     if tab.buy and FM.BuyEmptyText then return FM.BuyEmptyText() end -- FRV-97: why its list shown is empty
     if tab.auctions and FM.AuctionsEmptyText then return FM.AuctionsEmptyText() end -- FRV-136
     if tab.database and FM.DatabaseEmptyText then return FM.DatabaseEmptyText(view.search.database, view.found) end
+    -- Level up (FRV-539): no profession chosen, the route worked out, at Target skill already, a search
+    if tab.levelUp and FM.LevelUpEmptyText then return FM.LevelUpEmptyText(view.search.levelup) end
     -- an empty list of Items (FRV-328): how to add its first item
     if tab.watch and FM.WatchCount and FM.WatchCount() == 0 and FM.WatchEmptyText then return FM.WatchEmptyText() end
     if tab.ignored and FM.IgnoredTabCount() == 0 then return IGNORED_EMPTY end
@@ -262,8 +265,9 @@ Render = function()
     view.stale = FlipStaleText(tab) -- before the layout: the line moves the header and the list down
     local total = #T.rowsCache
     LayoutColumns()
-    -- above the header: the budget row and the plan's summary on Picks, the age of the prices on Flip once they are old
-    T.frame.summary:SetShown((tab.picks or view.stale) and true or false)
+    -- above the header: the budget row and the plan's summary on Picks, the age of the prices on Flip once they are old,
+    -- Level up's route in sum (FRV-539)
+    T.frame.summary:SetShown((tab.picks or view.stale or tab.levelUp) and true or false)
     T.frame.summary:ClearAllPoints()
     T.frame.summary:SetPoint("LEFT", T.frame, "TOPLEFT", 18, tab.picks and SUMMARY_Y or LINE_Y)
     -- never past the edge; Picks' summary has its whole line (FRV-221: both checkboxes sit in the budget row)
@@ -277,6 +281,8 @@ Render = function()
         if width and not FM.IsSecret(width) and type(width) == "number" and width > W - 36 then
             T.frame.summary:SetText(PickSummary(true))
         end
+    elseif tab.levelUp then
+        T.frame.summary:SetText(FM.LevelUpSummary and FM.LevelUpSummary() or "")
     elseif view.stale then
         T.frame.summary:SetText(view.stale)
     end
@@ -290,7 +296,7 @@ Render = function()
     if FM.FiltersDialogSync then FM.FiltersDialogSync(filterTab and tab.id or nil) end
     -- Rarities of Picks, Craft, Flip, Learn and Items (FRV-278, FRV-290): each tab its own selection
     T.frame.rarities:SetShown(FM.RARITY_TABS[tab.id] and true or false)
-    T.frame.prof:SetShown((tab.crafts or tab.picks or tab.learn) and true or false) -- the profession: recipes only
+    T.frame.prof:SetShown((tab.crafts or tab.picks or tab.learn or tab.levelUp) and true or false) -- the profession: recipes only
     T.frame.formula:SetShown(tab.picks and true or false) -- the Picks formula (FRV-369): Picks only
     -- the place filter (FRV-99): on Flip (the Vendor tab's until 1.88, FRV-327) and Picks, only while their vendor flips
     -- are on (greyed out, not hidden)
@@ -347,6 +353,8 @@ Render = function()
     if FM.UpgradesShowFilters then FM.UpgradesShowFilters(T.frame, (tab.upgrades and not tab.gearView) and true or false) end
     -- Database: its Level boxes right of Rarities (FRV-77, ui/Database.lua)
     if FM.DatabaseShowFilters then FM.DatabaseShowFilters(T.frame, tab.database and true or false) end
+    -- Learn: its list dropdown; Level up: Target skill and Vendor only (FRV-539, ui/LevelUp.lua)
+    if FM.LevelUpShow then FM.LevelUpShow(T.frame, tab) end
     -- Sell: the post bar under its list (FRV-50, ui/Sell.lua)
     if FM.SellShowBar then FM.SellShowBar(T.frame, tab.sell) end
     -- Buy: its filter-row controls, the listings panel and the bar (FRV-97, ui/Buy.lua)
@@ -510,6 +518,8 @@ function FM.TableItemsListChanged()
     T.rowsCache = nil
     Render()
 end
+-- Learn's Recipes or Level up (FRV-539) the same way
+FM.TableLearnListChanged = FM.TableItemsListChanged
 
 -- The id of the tab shown, nil while the window is closed (ui/Upgrades.lua: its gold and Pawn follow it); a list of
 -- Items and a Gear view by their list's id ("favs", "watch", "ignored"; FRV-328)

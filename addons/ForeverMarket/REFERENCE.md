@@ -604,8 +604,8 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
 
 ## Legacy perks (1.116, FRV-410, FRV-411: trade/Legacy.lua)
 
-The Legacy system's Professions tree has three perks that change what ForeverMarket computes, and its Progression
-tree (1189) a fourth, Diplomat (1.142); it reads their ranks by itself, there is no setting:
+The Legacy system's Professions tree has four perks that change what ForeverMarket computes (Working Overtime since
+1.153), and its Progression tree (1189) a fifth, Diplomat (1.142); it reads their ranks by itself, there is no setting:
 
 * **Bartering** (2 ranks, 5% off vendor prices each) is counted in every vendor price (1.116, FRV-411): the price
   another character saw is divided by its discount then and multiplied by yours now, `price = seen / (1 - 0.05 x
@@ -653,6 +653,10 @@ tree (1189) a fourth, Diplomat (1.142); it reads their ranks by itself, there is
   setting. The Farm row tooltip marks a Scarce item "(Scarce)" where it lists the skin's items, and with the perk a
   grey line under them: "Your Legacy perk Bountiful Harvest (5/5) raises only the chance of Scarce materials; what it
   found is in your own skins above" (none on a known-skin guess row; 1.128, FRV-413)
+* **Working Overtime** (5 ranks, 4% more chance of a skill point each; tree 1187, node 110290, spell 1225451) is
+  counted in a Level up route's chance (1.153, FRV-539: Learn below), added to it while there is one, at most 1; the
+  footer and the row tooltip mark it as an estimate, what it adds is not seen in game yet. Another character's route
+  takes that character's newest saved rank
 * **Diplomat** (5 ranks, 2% more reputation each; tree 1189, node 110314) is counted in every turn-in of a
   reputation route (1.142, FRV-509: Learn below): a turn-in of 100 reputation gives `floor(100 x (100 + 2 x rank) /
   100)`, 110 at 5/5, so the route needs fewer turn-ins; another character's route takes that character's newest
@@ -663,7 +667,7 @@ its spell in the tree (`FM.LEGACY_PERKS`), at login (again 5 and 30 seconds late
 half a second after the trait events; a changed rank makes the marketplace compute again. Every character's ranks
 are kept with the time they changed (`legacy` in the data), so a price seen earlier is converted with the rank the
 visitor had then (`FM.LegacyRankAt(char, perk, t)`). `/fm status` prints one line: "Legacy perks: Bartering 2/2,
-Master Chef 3/5", "Legacy perks: none of the four FM counts" or "Legacy perks: not available yet" (the tree could not
+Master Chef 3/5", "Legacy perks: none of the perks FM counts" (until 1.152 "none of the four FM counts") or "Legacy perks: not available yet" (the tree could not
 be read, before the Legacy system is open for the character). Not yet verified in game
 ([docs/forever-api-notes.md](../../docs/forever-api-notes.md#legacy-perks-c_traits))
 
@@ -984,9 +988,15 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   class 9 (`FM.PATTERN_SKILL[itemID] = skill line * 1000 + skill`, 1,655 patterns of the same build and tool,
   `FM.PatternSkill(key, profName)`), whether the client has loaded the item or not; else the pattern tooltip's
   "Requires Leatherworking (295)"; only a recipe whose pattern neither knows gets an estimate
-  (`FM.EstimateLearnSkill(spell, grayAt)`): as far under its yellow point as gray is over it (yellow - (gray -
-  yellow)), else 40 under gray, never above 300 (`FM.PROFESSION_MAX_SKILL`) nor under 1; "(estimated)" in the
-  tooltip, a grey "*" in Learn's Skill column, and Picks never plans an estimated one. Until 1.99.5 the estimate was
+  (`FM.EstimateLearnSkill(spell, grayAt, product)`): for gear as far under its yellow point as gray is over it
+  (yellow - (gray - yellow)), for a product that cannot be equipped (stones, keys, rods, buckles, stations: no equip
+  location in `C_Item.GetItemInfoInstant`) its yellow point (1.153, FRV-534; gear's formula until 1.152, which said 25,
+  25 and 10 for Coarse Sharpening Stone, Coarse Weightstone and Coarse Grinding Stone, taught at 40, 40 and 50), a
+  product the client does not know as gear; else 40 under gray, never above 300 (`FM.PROFESSION_MAX_SKILL`) nor under
+  1; "(estimated)" in the tooltip, a grey "*" in Learn's Skill column, and Picks never plans an estimated one. Checked
+  on the 22 recipes of the first Blacksmithing trainer (FRV-531): gear right for 13 of 14 (Copper Chain Pants says
+  10, asks 15), the rest at yellow for 4 of 5 (Rough Grinding Stone says 45, asks 25), Forever's three copper boots 5
+  too high (40, ask 35); the function's comment lists them. Until 1.99.5 the estimate was
   25 under gray with no cap, and the AH patterns whose item was not loaded showed it: Corehound Boots 310 (its pattern
   asks for 295; yellow 315, gray 335), Blood Tiger and Lava Belt 315. Measured against the client's 1,537 patterns
   whose recipe has bands: 2 x yellow - gray is 5.8 off on average (right for 874), 40 under gray 14.7, 25 under gray
@@ -1118,9 +1128,10 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   the sniper window and the settings panel. The footer of every tab with a table ends with the hint of what of that
   tab waits for Shift (the Profit tab's keeps "hover a dot"): Picks "· hold Shift over inputs,
   dropdowns and checkboxes for their tips" (" · hover for why" before it until 1.97), Craft "· hold Shift over the search box, Rarities, Is profitable and Skill
-  up for their tips" and Learn "· hold Shift over the search box, Rarities and Is profitable for their tips" (1.89,
-  FRV-326: their filters in the row; "the search box and Rarities" from 1.78, Learn's since 1.80; "inputs and
-  checkboxes" for Use global filters before), Flip "· hold Shift over inputs, dropdowns and checkboxes for their tips"
+  up for their tips" and Learn "· hold Shift over the search box, the dropdown, Rarities and Is profitable for their
+  tips" (1.89, FRV-326: their filters in the row; "the search box and Rarities" from 1.78, Learn's since 1.80; "the
+  dropdown" since 1.153, FRV-539; "inputs and checkboxes" for Use global filters before), Learn's Level up "· hold
+  Shift over inputs, dropdowns and the checkbox for their tips", Flip "· hold Shift over inputs, dropdowns and checkboxes for their tips"
   (its three checkboxes, Continent and Zone since 1.89; the Vendor tab's "inputs and dropdowns" until 1.88), Items'
   Watchlist "· hold Shift over the search box and the dropdown for their tips", its Favorites and Ignored "... and the
   dropdowns ...", the others "· hold Shift over the search box for its tip". Since 1.98 (FRV-27) the footer says only
@@ -1327,7 +1338,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   PPG now until 1.99.5); a row without PPH sorts last both ways.
   Its filters (Filters below): **Is profitable** first (1.80, FRV-290; unchecked by default, the list until then;
   checked, only the recipes whose craft earns, a PPG of at least 1c at the prices now; unchecked, the footer says
-  "losing ones too", 1.98, FRV-27), then "Over skill level" and "Over character level" with their caps
+  "losing ones too", 1.98, FRV-27; then the recipes of trainers not opened yet, below, 1.153, FRV-534), then "Over skill level" and "Over character level" with their caps
   and "Over reputation level" (checked by default: recipes whose every way needs a standing you do not have are listed,
   their requirement red in Where to get; FRV-325), at the top level (the tab holds only recipes still to learn). **Rarities** right of Filters (1.80, FRV-290), as on
   Craft: by the quality of the item the recipe makes. Hover = the craft tooltip with every route (its skill, and the character level
@@ -1411,9 +1422,65 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     level from the pattern (the client's data, else its tooltip; else estimated, below), and Track to the vendor
     (QuestieDB's spot, Questie's zone table for the map). Picks never plans such a recipe: it needs a known price.
     Once you open the vendor, ForeverArtisan_Contacts' route with its price is the one used
+  * A trainer's recipe of a trainer you have not opened yet (1.153, FRV-534, `Consider` in `FM.BuildSources`): a recipe
+    ForeverArtisan lists as not learned (it lists a profession's unlearned recipes with their materials) that has no
+    way to learn it (no trainer or vendor you opened, no pattern on the AH, no vendor QuestieDB names), that no
+    pattern item teaches (no item of `FM.PATTERN_SPELL` has its spell) and whose spell is one of vanilla's (under
+    `FM.TRAINER_SPELL_BELOW`, 100,000) gets a way of the kind trainer marked `unvisited`: no price, the skill estimated
+    (`est`, above). Where to get "a Blacksmithing trainer, not opened yet", Cost "?", the tooltip "price not known
+    yet ... skill 45 (estimated), not opened yet", no Track (no place); Picks never plans it. Forever's own trainer
+    recipes (spells from 1,200,000) and the other spells from 100,000 get none: the client's data cannot tell them
+    from leftovers of another game version, they show once their trainer was opened. Learn's footer names them once
+    per profession: "72 Blacksmithing recipes are taught by trainers you have not opened yet". Until 1.152 such a
+    recipe had no row: the maintainer's contacts held one Blacksmithing trainer (22 recipes up to skill 50), so 72 of
+    vanilla's 94 Blacksmithing trainer recipes were missing
   * QuestieDB (`LibQuestieDB`, the database Questie installs, contract 3) is read once per session in slices, the
     first time the marketplace computes; its rows are let go after the read. Without QuestieDB only the patterns of
     vendors you opened are read. Not yet verified in game
+* **Level up** (1.153, FRV-539, `trade/Leveling.lua`, `ui/LevelUp.lua`; the rule measured in FRV-531): Learn's second
+  list, chosen in the dropdown right of its search box (Recipes or Level up, account-wide like Items' list). It shows
+  the cheapest route from the skill of the profession and character the profession dropdown names to **Target skill**
+  (a box right of the dropdown, 1 to 300, the profession's cap by default), one row per stretch of one recipe:
+  * **Candidates:** every recipe of that profession the character knows (nothing to learn) or can learn through a way
+    to learn it: a trainer or vendor at its price, a pattern on the AH at its latest price, a trainer not opened yet
+    (FRV-534) at no price (its row says so, the footer counts them), each from the skill its way asks. Not a vendor
+    QuestieDB names without a price, a way behind a standing the character lacks, a recipe of a specialization it has
+    none of, one whose crafting station it lacks, one bound to a place (the Black Anvil), nor one whose materials have
+    no price. The cheapest usable way counts, the lower skill on a tie
+  * **Chance** of a point at skill s: 1 below the recipe's yellow point, (gray - s) / (gray - yellow) from yellow, 0
+    from gray (the client's bands, `FM.SKILL_UP_BANDS`). The Legacy perk Working Overtime adds 4 points per rank (tree
+    1187, node 110290) while there is a chance, at most 1; the footer says "chance with Working Overtime 3/5
+    (estimate)": what it adds is not seen in game yet
+  * **Crafts** of a stretch from a to b: the sum of 1 / chance over the skills a to b - 1, on average
+  * **Cost per craft:** the materials as the recipe's Craft or Learn row prices them (the cheapest of the AH, a vendor
+    and crafting them)
+  * **Comes back:** a product that stacks and has at least 30 units bought a day (`FM.LEVEL_SELL_MIN`) sells on the AH
+    after the 5% cut, when that beats the vendor, for at most half a day's buyers (`FM.LEVEL_AH_SHARE`) per recipe on
+    the route (one recipe's run is one stretch; a recipe that comes back later sells only what is left of its share);
+    the units above that and every other product (gear) go at the vendor's price. **Vendor only** (a checkbox right of
+    Target skill): everything at the vendor
+  * **The recipe's price** counts once, on the first stretch that crafts it
+  * **Choice:** the stretches with the smallest total, materials - comes back + recipes, by dynamic programming over
+    the skill points (two ways kept per skill with different last recipes, each with what its recipes sold on the AH
+    and which it bought): a profit lowers the total, so a dearer recipe whose products pay for it can win; totals
+    within half a copper take fewer crafts, then fewer stretches; two neighbouring stretches never craft one recipe.
+    Only recipes that still give a point at a stretch's start are tried. A skill where no recipe gives a point is a
+    row of its own, "no recipe gives a point here" (a trainer or pattern not seen yet, a quest)
+  * It is worked out in slices (`FM.LEVEL_BUDGET` steps a frame), "Working out the route..." meanwhile, and kept
+    until the marketplace computes again, the recipes, the skill, the rank or the choices change
+  * **Columns:** Skill (from - to; the default sort, the route's order), Recipe (icon, name, then grey where it is
+    learned and its price: "known", "Trainer, Zone 1s", "a Blacksmithing trainer, not opened yet, price not known",
+    "Pattern on the AH 2g"), Crafts, Materials, Comes back (its money and "AH", "vendor" or both), Result (comes back -
+    materials - the recipe, green or red), Time (the crafts' cast time plus half a second each). Above the header one
+    line sums the route: "Blacksmithing 1 - 300: materials ... · comes back ... · recipes ... · result ... · casting
+    time 3.2 h". Footer "1-12 of 12 stretches"
+  * **Row tooltip:** the skill, how it is learned, the chance at the stretch's start and end with the yellow and gray
+    points, the crafts, one craft's materials with their source (AH, vendor, crafted, last seen), where the products go
+    (units on the AH after the cut with the buyers a day, units at the vendor), and the stretch's materials, comes back,
+    recipe, result and time. A row's click, Shift+click, Ctrl+click and right-click act on its recipe as on Learn; the
+    menu's **Add item to Picks...** opens with the stretch's crafts (times what one makes) as its Amount. A row without
+    a recipe has only Alt+click
+  * With no profession chosen (All professions) the list says to choose one; at Target skill already it says so
 * **Filters** (1.29, FRV-89; `ui/Filters.lua`, the values in `core/Core.lua`): Picks, Craft, Flip (1.74, FRV-259),
   Learn and Farm (1.86, FRV-298) each have their own set (`settings.tableFilters.picks` / `.latest` / `.flips` /
   `.learn` / `.farm`); Picks, Craft, Learn and Farm have a **Filters** button (Flip none since 1.89). Changing one tab's set never changes another's (until 1.28 "Not learned" was shared by Craft and
@@ -5397,7 +5464,7 @@ Picks skip).
   character (Legacy perks above). `/fm wipe confirm` keeps it
 * `legacy[char][perk]` (1.116, FRV-410, optional, made at the first read of the Legacy tree): `{ { t, rank }, ... }`
   oldest first (epoch seconds), one entry each time the character's rank of the perk (`bartering`, `masterChef`,
-  `bountifulHarvest`, `diplomat` since 1.142) changed; `FM.LegacyRankAt(char, perk, t)` reads it. `/fm wipe confirm`
+  `bountifulHarvest`, `diplomat` since 1.142, `workingOvertime` since 1.153) changed; `FM.LegacyRankAt(char, perk, t)` reads it. `/fm wipe confirm`
   keeps it
 * `cooldowns[char][key]` (1.145, FRV-520, optional, made at the first cast or read): when a recipe cooldown of the
   character ends (epoch seconds), key `c<spell category>` for a cooldown its recipes share (`c310` the transmutes),

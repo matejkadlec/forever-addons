@@ -65,15 +65,36 @@ function FM.PatternSkill(key, profName)
     return packed % 1000
 end
 
--- The skill a recipe asks for, estimated when nothing tells it: orange starts as far under yellow as gray lies over
--- it (2 x yellow - gray: Corehound Boots, yellow 315, gray 335 -> 295; right for 874 of the 1,537 patterns, 5.8 off on
--- average), else GRAY_ONLY_UNDER under where the profession window says it turns gray; between 1 and
--- FM.PROFESSION_MAX_SKILL, nil when neither is known. spell: the recipe's spell ID, grayAt: ForeverArtisan's gray point
-function FM.EstimateLearnSkill(spell, grayAt)
+-- Whether a recipe's product can be equipped (gear), by its equip location in the client's data (GetItemInfoInstant
+-- needs no loaded item); nil when the client does not know the item
+local function Equippable(product)
+    local id = tonumber(product)
+    local instant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+    if not (id and instant) then return nil end
+    local ok, itemID, _, _, equipLoc = pcall(instant, id)
+    if not (ok and itemID) then return nil end
+    return type(equipLoc) == "string" and equipLoc ~= "" and equipLoc ~= "INVTYPE_NON_EQUIP_IGNORE"
+end
+
+-- The skill a recipe asks for, estimated when nothing tells it (FRV-534): a recipe whose product cannot be equipped
+-- (stones, keys, rods, buckles, stations) is taught at its yellow point; gear as far under yellow as gray lies over it
+-- (2 x yellow - gray: Corehound Boots, yellow 315, gray 335 -> 295; right for 874 of the client's 1,537 patterns, 5.8
+-- off on average), also while the client does not know the product; else GRAY_ONLY_UNDER under where the profession
+-- window says it turns gray; between 1 and FM.PROFESSION_MAX_SKILL, nil when neither is known. Checked on the 22
+-- recipes of the first Blacksmithing trainer (Alphonse Dumas, the maintainer's contacts, FRV-531):
+--   * gear, 13 of 14 right: Copper Mace 15, Copper Axe 20, Copper Chain Boots 20, Copper Shortsword 25, Copper
+--     Claymore 25, Copper Dagger 25, Copper Chain Belt 30, Copper Battle Axe 30, Runed Copper Gauntlets 35, Runed
+--     Copper Pants 35, Heavy Copper Maul 40, Runed Copper Belt 45, Thick War Axe 45; Copper Chain Pants says 10, the
+--     trainer asks 15
+--   * not gear, 4 of 5 right at yellow: Sharpening Wheel 20, Coarse Sharpening Stone 40, Coarse Weightstone 40, Coarse
+--     Grinding Stone 50 (2 x yellow - gray said 25, 25, 10); Rough Grinding Stone says 45, the trainer asks 25
+--   * Forever's Gemmed, Glowing and Strange Copper Boots (yellow and gray both 40) say 40, the trainer asks 35
+-- spell: the recipe's spell ID, grayAt: ForeverArtisan's gray point, product: the item it makes (key or ID)
+function FM.EstimateLearnSkill(spell, grayAt, product)
     local yellow, _, gray = FM.SkillUpBands({ spell = spell, grayAt = grayAt })
     local estimate
     if yellow then
-        estimate = 2 * yellow - gray
+        estimate = Equippable(product) == false and yellow or 2 * yellow - gray
     elseif type(grayAt) == "number" then
         estimate = grayAt - GRAY_ONLY_UNDER
     end

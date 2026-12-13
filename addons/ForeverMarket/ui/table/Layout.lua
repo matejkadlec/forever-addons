@@ -25,10 +25,10 @@ end
 
 -- Picks: its budget row (FRV-95) and its summary line take the header's place, the header and the list move down two
 -- rows (Flip and Upgrades: their age line when the listings are old, view.stale: one row; Auctions: the bar of
--- Undercut scan and Cancel undercut, one row, FRV-51)
+-- Undercut scan and Cancel undercut, one row, FRV-51; Level up: its route's summary line, one row, FRV-539)
 local function ListShift(tab)
     if tab.picks then return 2 * ROW_H end
-    if tab.auctions then return ROW_H end
+    if tab.auctions or tab.levelUp then return ROW_H end -- Level up: its route's summary line (FRV-539)
     return ((tab.id == "flips" or tab.upgrades) and view.stale) and ROW_H or 0
 end
 
@@ -227,7 +227,9 @@ local function ShiftHint(tab)
     if tab.buy then return "  ·  hold Shift over inputs, dropdowns and the checkbox for their tips" end
     -- Craft and Learn: the search box, Rarities (FRV-278; Learn's since 1.80, FRV-290) and their row filters (FRV-326)
     if tab.crafts then return "  ·  hold Shift over the search box, Rarities, Is profitable and Skill up for their tips" end
-    if tab.learn then return "  ·  hold Shift over the search box, Rarities and Is profitable for their tips" end
+    if tab.learn then return "  ·  hold Shift over the search box, the dropdown, Rarities and Is profitable for their tips" end
+    -- Level up: the search box, its list dropdown, Target skill, Vendor only and the profession (FRV-539)
+    if tab.levelUp then return "  ·  hold Shift over inputs, dropdowns and the checkbox for their tips" end
     -- Flip: the search box, Rarities, its three checkboxes (FRV-326), Continent and Zone (FRV-327)
     if tab.id == "flips" then return "  ·  hold Shift over inputs, dropdowns and checkboxes for their tips" end
     if tab.database then return "  ·  hold Shift over inputs and dropdowns for their tips" end
@@ -329,6 +331,30 @@ local function FirstScanText(short)
 end
 FM.TableFirstScanText = FirstScanText -- for the tests
 
+-- Learn's recipes of trainers you have not opened yet (FRV-534), per profession A to Z, among its rows: "72 Blacksmithing
+-- recipes are taught by trainers you have not opened yet"; nil without one
+local function LearnUnseenText(rows)
+    local counts, names = {}, {}
+    for _, row in ipairs(rows or {}) do
+        local route, craft = row.route, row.craft
+        if route and route.unvisited and route.kind == "trainer" and craft and craft.profName then
+            if not counts[craft.profName] then names[#names + 1] = craft.profName end
+            counts[craft.profName] = (counts[craft.profName] or 0) + 1
+        end
+    end
+    if not names[1] then return nil end
+    table.sort(names)
+    local parts, total = {}, 0
+    for i, name in ipairs(names) do
+        parts[i] = counts[name] .. " " .. name
+        total = total + counts[name]
+    end
+    local list = #parts == 1 and parts[1] or (table.concat(parts, ", ", 1, #parts - 1) .. " and " .. parts[#parts])
+    return list .. (total == 1 and " recipe is taught by a trainer you have not opened yet"
+        or " recipes are taught by trainers you have not opened yet")
+end
+FM.TableLearnUnseenText = LearnUnseenText -- for the tests
+
 -- The line at the bottom (FRV-27: state only, never cut short): the rows shown, what is hidden (outliers, the tab's
 -- filters), Farm's level and kills/h, and last the hint how tooltips show (FRV-155, FRV-186: "hold Shift over ... for
 -- their tips", only with the setting on). What each tab is and how its numbers are worked out is its tab button's
@@ -383,6 +409,12 @@ local function FooterText(total, tab)
     elseif tab.learn then
         -- Is profitable unchecked (FRV-290, the default): the losing recipes are listed too
         if not FM.TableFilters("learn").learnProfitable then text = text .. "  ·  losing ones too" end
+        -- the recipes of trainers you have not opened yet among its rows (FRV-534)
+        local unseen = LearnUnseenText(T.rowsCache)
+        if unseen then text = text .. "  ·  " .. unseen end
+    elseif tab.levelUp then
+        -- "1-9 of 9 stretches  ·  chance with Working Overtime 3/5 (estimate)" (FRV-539, ui/LevelUp.lua)
+        text = text .. (count == 1 and " stretch" or " stretches") .. (FM.LevelUpFooterNote and FM.LevelUpFooterNote() or "")
     elseif tab.sell then
         text = text .. (count == 1 and " item" or " items") -- "1-20 of 34 items" (FRV-50)
     elseif tab.buy then

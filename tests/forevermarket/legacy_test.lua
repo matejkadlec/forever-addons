@@ -11,7 +11,7 @@
 --     character never read
 --   * the trait events of one change are collected into one read; a changed rank builds the sources again and starts
 --     a pass of the open table, an unchanged one does not
---   * /fm status: "Legacy perks: Bartering 2/2, Master Chef 3/5" (the learned ones), "none of the four FM counts", or
+--   * /fm status: "Legacy perks: Bartering 2/2, Master Chef 3/5" (the learned ones), "none of the perks FM counts", or
 --     "not available yet" when the tree cannot be read
 -- Whether the client answers like the stubs is the in-game test's job (docs/forever-api-notes.md).
 
@@ -149,7 +149,7 @@ H.test("legacy: the history per character: one entry per perk, a change adds one
     FM.LegacyRead()
     local mine = FM.R().legacy.Tester
     H.same(mine, { bartering = { { t0, 1 } }, masterChef = { { t0, 0 } }, bountifulHarvest = { { t0, 0 } },
-        diplomat = { { t0, 0 } } }, "the first read: one entry per perk")
+        workingOvertime = { { t0, 0 } }, diplomat = { { t0, 0 } } }, "the first read: one entry per perk")
     env.clock = t0 + 3600
     H.eq(FM.LegacyRead(), false, "an unchanged read: no change")
     H.same(mine.bartering, { { t0, 1 } }, "and no entry")
@@ -245,7 +245,7 @@ H.test("legacy: /fm status names the learned perks, none, or not available yet",
     for _, line in ipairs(env2.printed) do
         if Plain(line):find("Legacy perks:", 1, true) then found = Plain(line) end
     end
-    H.eq(found, "[FM] Legacy perks: none of the four FM counts", "none learned")
+    H.eq(found, "[FM] Legacy perks: none of the perks FM counts", "none learned")
     local locked, env3 = Load({ config = false })
     locked.RegisterSlashCommands()
     env3.printed = {}

@@ -141,6 +141,13 @@ function BUILD.tabs(lines)
             if entry.needs then text = text .. " Needs " .. Sentence(entry.needs) end
             if FM.TableTabChecked and not FM.TableTabChecked(tab.id) then text = text .. " (hidden in the settings)" end
             Line(lines, tab.label, text)
+            -- the tab's own lists (Learn's Level up, FRV-539): "Learn > Level up"
+            local byId = FM.TableUI and FM.TableUI.TAB_BY_ID or {}
+            for _, id in ipairs(FM.GUIDE.tabLists and FM.GUIDE.tabLists[tab.id] or {}) do
+                local list = tabs[id] or {}
+                Line(lines, tab.label .. " > " .. (byId[id] and byId[id].label or id),
+                    (list.text or "") .. (list.needs and (" Needs " .. Sentence(list.needs)) or ""))
+            end
         end
     end
     local byId = FM.TableUI and FM.TableUI.TAB_BY_ID or {}

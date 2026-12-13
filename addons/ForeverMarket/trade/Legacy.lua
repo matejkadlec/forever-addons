@@ -1,9 +1,10 @@
 local _, FM = ...
 
 -- Legacy perks (FRV-410): the account's Legacy window holds three trait trees (Constants.LegacyConsts: Professions 1187,
--- Adventure 1188, Resourcefulness 1189). Three perks of the Professions tree change a number ForeverMarket shows
--- (FRV-400): Bartering (vendor prices, FRV-411), Master Chef (what a Cooking craft makes on average, FRV-412) and
--- Bountiful Harvest (only the chance of Scarce skins, a tooltip line, FRV-413); and Diplomat of tree 1189 the reputation
+-- Adventure 1188, Resourcefulness 1189). Four perks of the Professions tree change a number ForeverMarket shows
+-- (FRV-400): Bartering (vendor prices, FRV-411), Master Chef (what a Cooking craft makes on average, FRV-412),
+-- Bountiful Harvest (only the chance of Scarce skins, a tooltip line, FRV-413) and Working Overtime (the chance of a skill
+-- point on a Level up route, FRV-539); and Diplomat of tree 1189 the reputation
 -- a turn-in gives (FM.RepGain, a reputation route's turn-ins, FRV-509). This file reads the logged-in
 -- character's committed ranks of them and keeps their history per character, so a price another character saw can be
 -- read with the rank that character had at the time.
@@ -28,6 +29,8 @@ FM.LEGACY_PERKS = {
     { key = "bartering", name = "Bartering", tree = 1187, node = 110286, spell = 1225459, max = 2 },
     { key = "masterChef", name = "Master Chef", tree = 1187, node = 110289, spell = 1225457, max = 5 },
     { key = "bountifulHarvest", name = "Bountiful Harvest", tree = 1187, node = 110291, spell = 1225435, max = 5 },
+    -- +4% chance of a skill point per rank (FRV-539: a Level up route's chance, trade/Leveling.lua)
+    { key = "workingOvertime", name = "Working Overtime", tree = 1187, node = 110290, spell = 1225451, max = 5 },
     -- +2% reputation per rank (FRV-509: FM.RepGain in trade/Sources.lua)
     { key = "diplomat", name = "Diplomat", tree = 1189, node = 110314, spell = 1225485, max = 5 },
 }
@@ -273,7 +276,7 @@ function FM.LegacyStatusText()
         local rank = FM.LegacyRank(perk.key)
         if rank > 0 then parts[#parts + 1] = string_format("%s %d/%d", perk.name, rank, perk.max) end
     end
-    if not parts[1] then return "none of the four FM counts" end
+    if not parts[1] then return "none of the perks FM counts" end
     return table.concat(parts, ", ")
 end
 

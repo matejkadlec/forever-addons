@@ -428,7 +428,10 @@ H.test("shift tooltips: every other tab's footer ends with what of it waits for 
     local CASES = {
         -- Craft: the search box, Rarities and its filters in the row (FRV-326)
         { "latest", "  ·  hold Shift over the search box, Rarities, Is profitable and Skill up for their tips" },
-        { "learn", "  ·  hold Shift over the search box, Rarities and Is profitable for their tips" }, -- Learn (FRV-290, FRV-326)
+        -- Learn (FRV-290, FRV-326), its list dropdown (FRV-539); Level up: the search box, the dropdowns, Target skill and
+        -- Vendor only
+        { "learn", "  ·  hold Shift over the search box, the dropdown, Rarities and Is profitable for their tips" },
+        { "levelup", "  ·  hold Shift over inputs, dropdowns and the checkbox for their tips" },
         -- Flip: the search box, Rarities, its three checkboxes (FRV-326), Continent and Zone (FRV-327)
         { "flips", "  ·  hold Shift over inputs, dropdowns and checkboxes for their tips" },
         -- Items' lists (FRV-328): the search box and the list's dropdown, Favorites and Ignored also the Marketplace /

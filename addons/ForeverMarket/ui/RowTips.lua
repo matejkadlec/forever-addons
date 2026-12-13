@@ -611,12 +611,16 @@ function FM.TipLearn(tt, row)
                 .. RouteLevel(route, craft) .. lockText)
         else
             local high = (route.req or 0) > (craft.skillNow or 0)
-            -- a vendor not visited yet (FRV-199): no price until you open it, its skill maybe estimated
+            -- a vendor not visited yet (FRV-199) or a trainer not opened yet (FRV-534): no price until you open it, its
+            -- skill maybe estimated
             local text = (route.price and Money(route.price) or (GREY .. "price not known yet|r"))
                 .. GREY .. string_format("  %s, ", route.where or "?") .. "|r"
                 .. (high and RED or GREY) .. string_format("skill %d%s", route.req or 0, route.est and " (estimated)" or "") .. "|r"
                 .. RouteLevel(route, craft) .. GREY
-            if route.unvisited then text = text .. ", not visited yet (QuestieDB)" end
+            -- a trainer's recipe of a trainer you have not opened yet (FRV-534)
+            if route.unvisited then
+                text = text .. (route.kind == "trainer" and ", not opened yet" or ", not visited yet (QuestieDB)")
+            end
             if route.limited then text = text .. ", limited stock" end
             if route.rep and not repShown and not locked then text = text .. ", needs reputation" end
             Line(tt, route.kind == "trainer" and "Trainer" or "Vendor", text .. "|r" .. lockText)

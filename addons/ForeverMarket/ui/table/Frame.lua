@@ -221,6 +221,7 @@ local function CreateTable()
     f.search = search
     -- Items: All items or one of your lists, right of the search box (FRV-328, ui/Database.lua)
     if FM.ItemsListCreate then FM.ItemsListCreate(f) end
+    if FM.LevelUpCreate then FM.LevelUpCreate(f) end -- Learn's list dropdown, Target skill, Vendor only (FRV-539)
 
     -- the filters of Picks, Craft, Flip (FRV-259) and Learn (FRV-89): each tab its own (FRV-277); the button opens the
     -- one dialog (ui/Filters.lua) on the tab's set, a click again closes it
@@ -481,7 +482,7 @@ local function CreateTable()
                 if (ProfFilter() or false) == (value or false) then return end
                 Settings().tableProf = value or nil
                 -- the tabs it filters from their first row (FRV-360)
-                FM.TableFromTop("latest", "learn", "picks")
+                FM.TableFromTop("latest", "learn", "levelup", "picks")
                 FM.PlanPicks() -- the picks plan again: crafts and recipes of that profession only
                 FM.RefreshTable()
             end
@@ -801,7 +802,12 @@ function FM.OpenTable(tab)
         end
     end
     if id then view.tab = id end
-    if list and FM.SetTableItemsList then FM.SetTableItemsList(list) end
+    -- a list of Items, or Learn's Level up (FRV-539)
+    if list and id == "learn" then
+        if FM.SetTableLearnList then FM.SetTableLearnList(list) end
+    elseif list and FM.SetTableItemsList then
+        FM.SetTableItemsList(list)
+    end
     T.frame:Show()
     T.rowsCache = nil
     Render()

@@ -109,9 +109,13 @@ H.test("help: Tabs lists the groups and every tab in the strip's order with what
     local FM = Page()
     local lines = FM.HelpLines("tabs")
     local labels = {}
-    for _, tab in ipairs(FM.TableTabs) do labels[#labels + 1] = tab.label end
+    for _, tab in ipairs(FM.TableTabs) do
+        labels[#labels + 1] = tab.label
+        -- Learn's Level up under Learn (FRV-539)
+        if tab.id == "learn" then labels[#labels + 1] = "Learn > Level up" end
+    end
     labels[#labels + 1], labels[#labels + 2], labels[#labels + 3] = "Watchlist", "Favorites", "Ignored"
-    H.same(Terms(lines), labels, "every tab in the strip's order, then the three lists")
+    H.same(Terms(lines), labels, "every tab in the strip's order, Learn's Level up under Learn, then the three lists")
     local heads = Of(lines, "head")
     H.same(Texts(lines, "head"), { "Market", "Auction House", "Character", "Overview", "The lists of Items" }, "the headings")
     H.same(heads[1].color, { 1, 0.82, 0 }, "a group in its color")
@@ -145,7 +149,7 @@ H.test("help: Clicks and keys lists every click under its section, the keys as t
     -- a row click names its tabs by their labels
     for _, line in ipairs(Of(lines, "line")) do
         if line.term == "Ctrl+click" and line.text:find("profession window", 1, true) then
-            H.eq(line.text:find("On Picks, Craft, Flip, Learn, Items, Watchlist, Favorites and Ignored.", 1, true) ~= nil,
+            H.eq(line.text:find("On Picks, Craft, Flip, Learn, Level up, Items, Watchlist, Favorites and Ignored.", 1, true) ~= nil,
                 true, "Ctrl+click's tabs")
         end
     end

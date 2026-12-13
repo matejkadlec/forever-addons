@@ -106,6 +106,10 @@ TAB_BY_ID.favsGear = { id = "favsGear", gearOf = "favs", label = "Favorites", co
     upgrades = true, gearView = true, listOf = "database", group = "overview" }
 TAB_BY_ID.ignoredGear = { id = "ignoredGear", gearOf = "ignored", label = "Ignored", columns = FM.UPGRADE_COLUMNS,
     favs = true, ignored = true, upgrades = true, gearView = true, listOf = "database", group = "overview" }
+-- Learn's Level up list (FRV-539, ui/LevelUp.lua): the cheapest route to a skill, shown while Learn's dropdown names it;
+-- in the route's order by default
+TAB_BY_ID.levelup = { id = "levelup", label = "Level up", columns = FM.LEVEL_COLUMNS or {}, levelUp = true, listOf = "learn",
+    group = "character", defaultSort = { { 1, false } } }
 
 ---------------------------------------------------------------- which tabs show (Settings > Tabs, FRV-330)
 -- settings.tableTabs[id] = false hides a tab: every tab is on by default, the Settings scope covers it (FM.CHAR_SETTINGS).
@@ -647,8 +651,10 @@ local TAB_TIPS = {
     learn = function()
         local lines = { "Every recipe you can still learn, with what it costs, after how many crafts it pays back and where to get it; a green arrow marks those the picks would take once you can learn them.",
             "Sorted by PPH, the most profit per hour of crafting first. Is profitable lists only the recipes whose craft earns.",
-            -- FRV-424: what a new player has not seen yet
-            "A trainer's or vendor's recipes show after you opened that trainer or vendor once (ForeverArtisan remembers them); patterns on the AH after a scan." }
+            -- FRV-539: the dropdown right of the search box
+            "The dropdown right of the search box shows Level up instead: the cheapest route from your skill in the profession chosen to Target skill, stretch by stretch.",
+            -- FRV-424: what a new player has not seen yet; FRV-534: a trainer's recipes are listed before, without a price
+            "A trainer's or vendor's recipes show their price after you opened that trainer or vendor once (ForeverArtisan remembers them; before that a trainer's are listed with their skill estimated); patterns on the AH after a scan." }
         return lines
     end,
     farm = function()
