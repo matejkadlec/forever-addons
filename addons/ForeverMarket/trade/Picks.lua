@@ -3001,6 +3001,7 @@ local function EvaluateFlip(c)
         snipeDyn = { v = perItem + unitCost, other = 0, div = n },
         worst = worst, chance = chance, waitHours = hours > 0 and hours or nil, shallow = f.shallow, -- a commodity's shallow Dip (FRV-375)
         seenAt = P.view.t, seenSource = P.view.source, unconfirmed = not confirmed or nil, -- the snapshot it came from (FRV-214)
+        buysAt = P.asOf or P.now, -- its purchases count from here (FM.PickBuysLeft, FRV-608), as a craft's planAt
         liveState = confirmed and "confirmed" or nil }
     if want and n < want then
         pick.amountNote = "no more available for flipping"
@@ -4031,16 +4032,19 @@ end
 -- shown take them in their order, each up to what it buys (review round 2: two picks needing one material count each
 -- unit once, pick #1 first, as the plan hands out your stock); a pick not in it (an older plan) all of them. A plan
 -- with a frozen pick in it (FRV-404, its own older plan time), or with picks of different plan times in it (one you
--- unfroze while the plan was held), shares them by FM.FrozenBoughtFor
-local function BoughtFor(pick, key, planAt)
-    local total = FM.BoughtSince and FM.BoughtSince(key, planAt) or 0
+-- unfroze while the plan was held), shares them by FM.FrozenBoughtFor. A purchase the sniper confirmed and the server has
+-- not answered yet counts as bought (FRV-608, FM.SnipeInFlight: not in the log yet, a Shift+click in that moment added
+-- its units again), unless logged: the purchase log alone
+local function BoughtFor(pick, key, planAt, logged)
+    local flight = not logged and FM.SnipeInFlight and FM.SnipeInFlight(key) or 0
+    local total = (FM.BoughtSince and FM.BoughtSince(key, planAt) or 0) + flight
     local picks = FM.trade and FM.trade.picks
     if total <= 0 or type(picks) ~= "table" then return total end
     local first
     for _, p in ipairs(picks) do
         if type(p) == "table" then
             local t = not p.extra and type(p.planAt) == "number" and p.planAt or nil
-            if p.frozen or (t and first and t ~= first) then return FM.FrozenBoughtFor(pick, key, planAt, total, picks) end
+            if p.frozen or (t and first and t ~= first) then return FM.FrozenBoughtFor(pick, key, planAt, total, picks, nil, flight) end
             first = first or t
         end
     end
@@ -4366,8 +4370,9 @@ end
 -- A set pick as the table shows it (FRV-188): your number (amountSet, amountWant), what it reaches (amount: what it did
 -- since you set it and what it makes or buys now; a craft's target the same: its make step "make 30" when the materials
 -- allow only 30 of your 100), and for a set flip in a plan made again as of its moment what you bought of it since (by
--- hand or by the sniper) off what it still buys (review round 1 of PR 90; the sniper follows these units). c = its
--- candidate (c.set, c.left); P is the pass's
+-- hand or by the sniper) off what it still buys (review round 1 of PR 90; the sniper follows these units): buysOff units,
+-- of the purchases since buysAt (FM.PickBuysLeft takes off the later ones, FRV-608). c = its candidate (c.set, c.left);
+-- P is the pass's
 local function ShowSet(p, c)
     p.amountSet, p.amountWant = true, c.set.n
     -- a pick you added with your max prices (FRV-381): the sniper gets them as they are (FRV-558, no threshold)
@@ -4376,10 +4381,14 @@ local function ShowSet(p, c)
     if p.target then p.target = p.amount end
     if P.asOf and c.set.from == "flip" then
         local since = math_max(c.set.at or 0, P.asOf)
+        p.buysAt = since
         local bought = (FM.BoughtSince and FM.BoughtSince(p.key, since) or 0)
             + (FM.ItemBoughtSince and FM.ItemBoughtSince(p.key, since) or 0)
         for _, b in ipairs(bought > 0 and p.buys or EMPTY) do
-            if b.key == p.key then b.ah = math_max(0, (b.ah or 0) - bought) end
+            if b.key == p.key then
+                p.buysOff = (p.buysOff or 0) + math_min(b.ah or 0, bought)
+                b.ah = math_max(0, (b.ah or 0) - bought)
+            end
         end
     end
 end
@@ -4497,8 +4506,9 @@ end
 -- from the purchases since its own plan, the oldest first, up to what it buys (at one plan time and without a frozen
 -- pick that is BoughtFor's sharing). A frozen pick of a plan being made counts as its copy in the plan shown (the same
 -- item, frozen); one frozen before 1.111.1 has no frozenBought and takes the purchases since its plan first. total: the
--- purchases since planAt; upTo: a plan made again as of its moment (P.asOf) counts only the purchases before it
-function FM.FrozenBoughtFor(pick, key, planAt, total, picks, upTo)
+-- purchases since planAt; upTo: a plan made again as of its moment (P.asOf) counts only the purchases before it; flight:
+-- units just bought that the purchase log does not have yet (FRV-608, BoughtFor), the newest purchase
+function FM.FrozenBoughtFor(pick, key, planAt, total, picks, upTo, flight)
     local Since = FM.BoughtSince
     if not Since then return total end
     local order, times, seen = {}, {}, {}
@@ -4530,7 +4540,7 @@ function FM.FrozenBoughtFor(pick, key, planAt, total, picks, upTo)
     -- the purchases from a time on (before upTo), and between one time and the next
     local function From(t)
         if upTo and t >= upTo then return 0 end
-        return math_max(0, (Since(key, t) or 0) - (upTo and Since(key, upTo) or 0))
+        return math_max(0, (Since(key, t) or 0) + (flight or 0) - (upTo and Since(key, upTo) or 0))
     end
     local bucket = {}
     for j, t in ipairs(times) do
@@ -6221,21 +6231,46 @@ function FM.PreviewPick(out, ctx, key, from, n, prices)
 end
 
 -- A pick's AH purchases with what is still to buy of each: its plan's units less what was bought for it since the plan
--- (BoughtFor, as FM.PickBuyStep counts it). A flip or a vendor resell has no plan time and no progress in its steps
--- line: its units stay whole (a set one's are what it still buys of your number, FRV-188), its number counts from the
--- edit (review round 6 of PR 69: counted in BoughtFor's sharing without a step that shows it, a flip took purchases
--- from a craft buying the same item). The sniper follows the plan shown with these (FM.SnipeFollowPlan: after an edit,
--- and after a purchase by hand of an item it buys for a pick, FRV-189)
-function FM.PickBuysLeft(pick)
+-- (BoughtFor, as FM.PickBuyStep counts it). The sniper follows the plan shown with these (FM.SnipeFollowPlan: after an
+-- edit, and after a purchase by hand of an item it buys for a pick, FRV-189), and a Shift+click tops a pick up to them
+-- (FRV-608). An AH flip has no plan time and no progress in its steps line, so its purchases are none of BoughtFor's
+-- sharing (review round 6 of PR 69: a flip took purchases from a craft buying the same item). What the plan's crafts
+-- leave of the purchases since it was planned (buysAt; a set one's since you set it, and what ShowSet took off its buys
+-- already, buysOff) is the flip's (FRV-608: its units stayed whole, so a Shift+click could not tell what the sniper had
+-- bought for it). logged: without a purchase that waits for the server's answer (FM.SnipeInFlight), for what is saved
+function FM.PickBuysLeft(pick, logged)
     local list = {}
+    local function Flight(key)
+        return not logged and FM.SnipeInFlight and FM.SnipeInFlight(key) or 0
+    end
+    -- what the crafts of the plan shown leave a flip of the purchases of its item
+    local function FlipBought(key)
+        local bought = BoughtSince(key, pick.buysAt) + Flight(key)
+        if bought <= 0 then return 0 end
+        local first, crafts = pick.buysAt, 0
+        for _, p in ipairs(FM.trade and type(FM.trade.picks) == "table" and FM.trade.picks or EMPTY) do
+            if type(p) == "table" and p.key ~= pick.key and type(p.planAt) == "number" then
+                for _, b in ipairs(type(p.buys) == "table" and p.buys or EMPTY) do
+                    if b.key == key then
+                        crafts = crafts + math_min(b.ah or 0, BoughtFor(p, key, p.planAt, logged))
+                        first = math_min(first, p.planAt)
+                    end
+                end
+            end
+        end
+        if crafts <= 0 then return bought end
+        return math_max(0, math_min(bought, BoughtSince(key, first) + Flight(key) - crafts))
+    end
     for _, b in ipairs(type(pick) == "table" and pick.buys or EMPTY) do
         local bought = 0
         if type(pick.planAt) == "number" then
-            bought = BoughtFor(pick, b.key, pick.planAt)
+            bought = BoughtFor(pick, b.key, pick.planAt, logged)
         elseif pick.frozen and pick.kind == "flip" and type(pick.seenAt) == "number" and FM.BoughtSince then
             -- a frozen flip (FRV-404) stays after you bought it: what you bought since the scan it came from is its own,
             -- as its live check counts it (FM.FlipLiveState)
-            bought = FM.BoughtSince(b.key, pick.seenAt) or 0
+            bought = (FM.BoughtSince(b.key, pick.seenAt) or 0) + Flight(b.key)
+        elseif type(pick.buysAt) == "number" then
+            bought = math_max(0, FlipBought(b.key) - (pick.buysOff or 0))
         end
         list[#list + 1] = { key = b.key, ah = math_max(0, (b.ah or 0) - bought), top = b.top }
     end

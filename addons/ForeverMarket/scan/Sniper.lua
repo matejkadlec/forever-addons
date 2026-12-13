@@ -76,6 +76,8 @@ local addonName, FM = ...
 -- with the requirement off, added without a number as before. A pick's purchases always carry their units.
 -- A purchase's total and units are counted the moment it is confirmed and only given back when the server
 -- reports that it failed; when no answer comes at all, they stay counted (better too careful than too much spent).
+-- Until its answer the purchase log has no line of it: FM.SnipeInFlight tells the plan (FM.PickBuysLeft, FRV-608), so a
+-- click in that moment does not add its units a second time.
 -- Paused (FRV-101, saved[key].paused, the window's pause button): the item stays in the list with its price, its
 -- "buy at most" and what it bought, but it is not searched, has no hit and is never bought until it is resumed. The
 -- pause is saved, so it outlasts closing the window, a /reload and a relog; an item added to the list starts unpaused.
@@ -87,24 +89,33 @@ local addonName, FM = ...
 -- and saved[key].tracedMax = the most its picks may still buy together (what they were sent with less what was bought
 -- for them), both as of tracedGot (the item's got then); what was bought since is taken off the picks in proportion
 -- (TracedNow). The rest of the limit is yours (a number set in the window, or units of an item sniped before a pick
--- came). The same pick of the same plan again adds nothing; a newer plan (FM.SnipeFollowPlan after every new plan, or
--- Shift+click on the pick) gives each traced pick that is in it the units its plan buys now, but the picks of an item
--- together never more than tracedMax (Capped): a purchase comes by mail ("Auction won", docs/forever-api-notes.md);
--- before FRV-309 a plan counted only your bags and bank, so until you took the mail out it asked for those units
--- again (review rounds 1 to 3). Now a plan holds what waits in your mail (FM.InMail), the cap stays as the guard
--- for a purchase the mailbox reading has not caught up with. A pick at n = 0 bought all it may and stays traced while its plan still asks for the item. A pick
--- in the plan that no longer buys the item needs none; one the plan does not show (another filter, a profession you
--- look at) stays as it was. The limit is then Bought now + your part + the picks' units; more than that comes from
--- Shift+right-click. A number set by hand, a reset or the item added to the list again drops the trace.
+-- came). Two things change a traced pick's units (FRV-608):
+--   * a click on the pick (Shift+click, the menu's "Add plan to sniper") tops it up: the sniper then still buys for it
+--     what the plan shown still has to buy of the item for it (the market table sends that number,
+--     ui/table/Tooltips.lua ClickUnits; Topped below). Its entry, its sent, tracedMax and the limit grow by what was
+--     short, and the chat says how many; nothing short = nothing added ("Already sniping"). Until 1.157 the plan's time
+--     alone decided that, so a pick the follow below had left short could not be filled by any click
+--   * a new plan, an amount you set or a purchase by hand (FM.SnipeFollowPlan): each traced pick that is in the plan
+--     gets the units its plan buys now, but the picks of an item together never more than tracedMax (Capped), so no
+--     gold is spent you did not click for. It may leave a pick short, also at 0 (a done row of an older plan whose pick
+--     the new plan buys for again): the pick stays traced and the next click fills it. The cap was the guard for
+--     purchases in your mail, which no plan counted before FRV-309 (review rounds 1 to 3)
+-- A pick in the plan that no longer buys the item needs none; one the plan does not show (another filter, a profession
+-- you look at) stays as it was. The limit is Bought now + your part + the picks' units, and a done row that gets units
+-- keeps its count (4 / 4 becomes 4 / 9); only Shift+right-click starts it again. A number set by hand, a reset or the
+-- item added to the list again drops the trace. An item that is not in the list is a new one: the number it had when it
+-- was removed is not its number (FRV-608: a cleared item sent without units came back with it and was bought twice);
+-- only the window's form shows it again before you add.
 -- A pick belongs to the character that sent it (FRV-169): the list is the realm's, a plan is one character's (its
 -- bags, bank, gold and recipes), so FM.SnipeFollowPlan follows only the picks of the logged-in character, and the
 -- same pick sent by another character is a pick of its own (its own entry, its units add up like two picks needing
 -- one material). saved[key].picks[id] = { n, at, char, pick, sent }: id = the pick's key .. "@" .. the character; an
 -- entry saved before 1.46 has the pick's key as its id and no character: it is followed as before and becomes the
 -- character's whose plan or click first changes it. sent (1.48, review round 2 of PR 73) = the units the pick was
--- given when its at was set (a click, a follow), kept while the trace is written again within that plan, so sent less
--- what it still has is what the sniper bought for it under that plan (the market table's FM.PickBuysLeft hands those
--- purchases out in plan order, ui/table/Tooltips.lua TracedBought); an entry without it (saved before 1.48) counts as nothing.
+-- given when its at was set (a click, a follow) and what clicks of that plan added since (FRV-608), kept while the trace
+-- is written again within that plan, so sent less what it still has is what the sniper bought for it under that plan
+-- (FM.PickBuysLeft hands those purchases out in plan order, ui/table/Tooltips.lua ClickUnits); an entry without it
+-- (saved before 1.48) counts as nothing.
 --
 -- R.snipe = {
 --   list   = { key, ... }                              sniped items, in the order they were added
@@ -572,50 +583,58 @@ end
 
 -- The units a newer plan gives traced picks (wanted[pick], the plan's AH units), so that the item's picks together never
 -- ask for more than they were sent with less what was bought for them (`ceil` = TracedNow's third value, less what the
--- picks the plan does not change still have): the sniper's purchases are in your mail until you take them out, where
--- no plan sees them (review rounds 1 to 3). One pick may get more than before where another needs less. Over that cap
--- the units are cut in proportion (whole units, the rest one by one in pick order). list = TracedNow's, wanted and the
--- result by the picks' ids
+-- picks the plan does not change still have): what no click asked for is not bought (FRV-608: the next click on a pick it
+-- leaves short adds the rest). One pick may get more than before where another needs less. Over that cap each pick keeps
+-- what it has left, up to what it needs now (FRV-608: cut in proportion, a pick you sent lost units to one you had not
+-- clicked), and the rest goes in proportion to what each lacks (whole units, the remainder one by one in pick order).
+-- list = TracedNow's, wanted and the result by the picks' ids
 local function Capped(list, wanted, ceil)
     local cap, sum = ceil, 0
+    local want = {}
     for _, t in ipairs(list) do
         if wanted[t.id] ~= nil then
-            sum = sum + math_max(0, math_floor(tonumber(wanted[t.id]) or 0))
+            want[t.id] = math_max(0, math_floor(tonumber(wanted[t.id]) or 0))
+            sum = sum + want[t.id]
         else
             cap = cap - t.left
         end
     end
     cap = math_max(0, cap)
     if sum <= cap then return wanted end
-    local out, given = {}, 0
+    local out, rest = {}, cap
     for _, t in ipairs(list) do
-        if wanted[t.id] ~= nil then
-            local w = math_max(0, math_floor(tonumber(wanted[t.id]) or 0))
-            out[t.id] = math_floor(w * cap / sum)
-            given = given + out[t.id]
+        if want[t.id] then
+            out[t.id] = math_min(want[t.id], t.left, rest)
+            rest = rest - out[t.id]
+        end
+    end
+    local lack, share = sum - cap + rest, rest
+    for _, t in ipairs(list) do
+        if want[t.id] and share > 0 then
+            local more = math_floor((want[t.id] - out[t.id]) * share / lack)
+            out[t.id] = out[t.id] + more
+            rest = rest - more
         end
     end
     for _, t in ipairs(list) do
-        if given >= cap then break end
-        local w = wanted[t.id] ~= nil and math_max(0, math_floor(tonumber(wanted[t.id]) or 0))
-        if w and out[t.id] < w then
+        if rest <= 0 then break end
+        if want[t.id] and out[t.id] < want[t.id] then
             out[t.id] = out[t.id] + 1
-            given = given + 1
+            rest = rest - 1
         end
     end
     return out
 end
 
 -- New units for the traced picks of an item from a newer plan: wanted[id] = what the plan asks of the pick with that
--- id (TraceList's), Capped (above). A pick the plan still asks for stays traced also at 0 (review round 2: everything
--- it may buy was bought and waits in your mail; dropped, a later Shift+click would add its units again); one the plan
--- no longer asks for (0) leaves the trace and takes what it still had off the item's ceiling. Your part of the limit
--- and the picks not in wanted stay. A pick in wanted is the logged-in character's from now on (FRV-169: the plan is
--- that character's; only one saved without a character changes hands so). keep[id] = true: a pick whose amount you
--- set in the table stays traced, at 0 when it has nothing to buy of the item now (FRV-154, review rounds 5 and 6): an
--- amount can be taken back within the same plan, so its entry must be there for a click of the same plan to add
--- nothing and for its number put back to give the rest back. Returns the new limit, or 0 when nothing is left to buy
--- and nothing was bought (the item then leaves the list, with a kept entry too: review round 7)
+-- id (TraceList's), Capped (above). A pick the plan still asks for stays traced also at 0 (review round 2: the cap left
+-- it nothing; a click on it fills it, Topped); one the plan no longer asks for (0) leaves the trace and takes what it
+-- still had off the item's ceiling. Your part of the limit and the picks not in wanted stay. A pick in wanted is the
+-- logged-in character's from now on (FRV-169: the plan is that character's; only one saved without a character changes
+-- hands so). keep[id] = true: a pick whose amount you set in the table stays traced, at 0 when it has nothing to buy of
+-- the item now (FRV-154, review rounds 5 and 6): an amount can be taken back within the same plan, so its entry must be
+-- there for its number put back to give the rest back. Returns the new limit, or 0 when nothing is left to buy and
+-- nothing was bought (the item then leaves the list, with a kept entry too: review round 7)
 local function Retrace(saved, wanted, at, keep)
     local list, traced, ceil = TracedNow(saved)
     local shares = Capped(list, wanted, ceil)
@@ -632,7 +651,7 @@ local function Retrace(saved, wanted, at, keep)
             local units = math_max(0, math_floor(tonumber(shares[t.id]) or 0))
             if units >= 1 or math_floor(tonumber(asked) or 0) >= 1 or (keep and keep[t.id]) then
                 -- within the plan it was sent for (an amount you set, a purchase by hand: FRV-188, FRV-189), what the
-                -- sniper bought for it stays in its sent (review round 1 of PR 90: FRV-185's TracedBought reads it)
+                -- sniper bought for it stays in its sent (review round 1 of PR 90: the table's ClickUnits reads it)
                 local sent = units
                 if t.at == at and t.sent then sent = units + math_max(0, t.sent - t.left) end
                 picks[t.id] = TraceEntry(t.id, t.pick, units, at, me or t.char, sent)
@@ -646,9 +665,40 @@ local function Retrace(saved, wanted, at, keep)
     if next(picks) then
         saved.picks, saved.tracedGot, saved.tracedMax = picks, got, math_max(sum, ceil)
     else
+        -- a purchase that waits for its answer was these picks': when it fails, no pick needs its units any more
+        -- (UncountUnits, FRV-608)
+        local buy = S.buy
+        if buy and buy.stage == "confirm" and buy.traceId and buy.traceId == saved.traceId then buy.dropped = true end
         ClearTrace(saved)
     end
     return math_min(MAX_UNITS, got + own + sum)
+end
+
+-- A click on a pick the item is traced for already (FRV-608): its entry (id, TraceList's) has `units` still to buy from
+-- now on, of the plan made at `at`, and what clicks asked for (its sent, the item's ceiling) follows; within the plan it
+-- was sent for, what the sniper bought for it stays in its sent. The other picks and your part of the limit stay, and so
+-- does the count: 4 / 4 becomes 4 / 9. Returns the new limit and the units added (negative: an older plan's number was
+-- higher)
+local function Topped(saved, id, units, at)
+    local list, sum, ceil = TracedNow(saved)
+    local got = math_max(0, math_floor(tonumber(saved.got) or 0))
+    local n = tonumber(saved.n)
+    local own = n and math_max(0, math_floor(n) - got - sum) or 0
+    local me = FM.PlayerName()
+    local picks, left = {}, 0
+    for _, t in ipairs(list) do
+        if t.id == id then
+            left = t.left
+            local bought = t.at == at and t.sent and math_max(0, t.sent - t.left) or 0
+            picks[id] = TraceEntry(id, t.pick, units, at, me or t.char, units + bought)
+        else
+            picks[t.id] = TraceEntry(t.id, t.pick, t.left, t.at, t.char, t.sent)
+        end
+    end
+    local more = units - left
+    saved.picks, saved.tracedGot = picks, got
+    saved.tracedMax = math_max(sum + more, ceil + math_max(0, more))
+    return math_min(MAX_UNITS, got + own + sum + more), more
 end
 
 ---------------------------------------------------------------- gold
@@ -819,6 +869,25 @@ local function UncountUnits(buy)
         local same = buy.traceId and saved.traceId == buy.traceId
         GiveBack(saved, same and math_min(buy.traceQty or 0, shift) or 0, shift)
     end
+    -- its picks needed the item no more while it waited (Retrace, FRV-608): the units are not bought again for nobody;
+    -- an item nothing else is left to buy of leaves the list, as when a plan needs it no more
+    if buy.dropped and tonumber(saved.n) then
+        local n = math_floor(tonumber(saved.n)) - (buy.traceQty or 0)
+        if n >= 1 then saved.n = n else FM.SnipeRemove(buy.key) end
+    end
+end
+
+-- The units of an item in purchases the sniper confirmed and the server has not answered yet (FRV-608): bought as far as
+-- the sniper knows (CountUnits), not in the purchase log until the answer. One without an answer counts as long as its
+-- late answer may still come
+function FM.SnipeInFlight(key)
+    local n = 0
+    if S.buy and S.buy.stage == "confirm" and S.buy.key == key then n = S.buy.qty end
+    local now = GetTime()
+    for _, buy in ipairs(S.orphans) do
+        if buy.key == key and now - buy.orphanedAt <= ORPHAN_KEEP then n = n + buy.qty end
+    end
+    return n
 end
 
 ---------------------------------------------------------------- list
@@ -911,7 +980,10 @@ function FM.SnipeSet(key, price, units, reset)
     if saved and units ~= nil then
         local n = tonumber(units)
         n = (n and n == n and n >= 1) and math_min(MAX_UNITS, math_floor(n)) or nil
-        if n ~= tonumber(saved.n) then ClearTrace(saved) end
+        if n ~= tonumber(saved.n) then
+            ClearTrace(saved)
+            if S.buy and S.buy.key == key then S.buy.dropped = nil end -- a number of yours stays when the purchase fails
+        end
     end
     return Set(key, price, units, reset)
 end
@@ -1021,68 +1093,72 @@ end
 -- units to the limit the item has and keeps what was bought (two picks needing one material sum up); an item in the
 -- list without a limit gets its Bought now plus the units (review round 3: left unlimited it would buy far more than
 -- the pick at the pick's price); mode "restart" (Shift+right-click) sets the limit to the units and starts the count
--- at 0. An item added to the list (again) gets the units and starts at 0 either way. units nil keeps the item's
--- limit. restarted[key] = true once a restart in this call reset it: the same material again adds to it.
+-- at 0. An item added to the list (again) gets the units and starts at 0 either way. units nil keeps the limit of an
+-- item in the list; one that is not has none, also when it was sniped before (FRV-608). restarted[key] = true once a
+-- restart in this call reset it: the same material again adds to it.
 -- trace = { pick = the pick's item key, at = its plan's time } (FRV-143): the pick is remembered with its units and
--- the logged-in character (FRV-169); the same pick of the same plan again adds nothing (true, nil, 0, "again"), the
--- same pick of a newer plan replaces its units with the new ones ("updated"); the same pick of another character is
--- left alone and this one adds as a pick of its own. While max units are required (FRV-506) an item that would be
--- left without a number is refused (false, "units"), unless bare: added for its number to be typed in the window
+-- the logged-in character (FRV-169). For a pick the item is traced for already, units = what the sniper shall still buy
+-- for it (FRV-608, ui/table/Tooltips.lua ClickUnits; 0 = nothing more): what its entry has less is added (Topped; its
+-- units of an older plan are replaced, "updated"), and nothing when it has them (true, nil, 0, "again", or "price" when
+-- only the price is new). The same pick of another character is left alone and this one adds as a pick of its own. While
+-- max units are required (FRV-506) an item that would be left without a number is refused (false, "units"), unless
+-- bare: added for its number to be typed in the window
 local function AddFromTable(key, price, units, mode, restarted, trace, bare)
     price = tonumber(price)
     if type(key) ~= "string" or not price or price < 1 then return false, "price" end
     if Kind(key) == "item" then return false, "auction" end
     units = tonumber(units)
-    if units and (units ~= units or units < 1) then units = nil end
-    if trace and not units then trace = nil end -- a pick without units: nothing to trace
+    if units and units ~= units then units = nil end
+    units = units and math_floor(units)
     local sniped = FM.IsSniped(key)
-    local _, n = Left(key)
+    local n -- the limit it has: only an item in the list has one (FRV-608)
+    if sniped then _, n = Left(key) end
     local reset = mode == "restart" and not (restarted and restarted[key])
     local saved = FM.SnipeSaved(key)
     -- this character's entry of the pick (FRV-169): the same pick sent by another character is a pick of its own
     local me = FM.PlayerName()
-    local traced = trace and sniped and not reset and saved and MyTrace(TraceList(saved), trace.pick, me) or nil
-    if traced and traced.at == trace.at then
-        -- the same pick of the plan shown: FM.SnipeFollowPlan already gave it this plan's units, nothing is added; a
-        -- new "up to" price of the plan is set, the limit, the count and the picks stay (review round 4)
+    local traced = trace and units and sniped and not reset and saved and MyTrace((TracedNow(saved)), trace.pick, me) or nil
+    if traced and traced.at == trace.at and units <= traced.left then
+        -- nothing short (FRV-608): nothing is added; a new "up to" price of the plan is set, the limit, the count and
+        -- the picks stay (review round 4)
         if math_floor(price) ~= Limit(key) then
             if not Set(key, price, nil) then return false, "price" end
             return true, nil, 0, "price"
         end
         return true, nil, 0, "again"
     end
+    if units and units < 1 then units = nil end
+    if trace and not units then trace = nil end -- a pick without units: nothing to trace
     local limit, added, how = units, nil, nil
-    if units and sniped and not reset then
-        local base = n or (saved and math_max(0, math_floor(tonumber(saved.got) or 0)) or 0)
-        if traced then
-            -- this pick from a newer plan: its units replace what it was sent with, never more than it still had to buy
-            -- (Capped: what the sniper bought for it may still be in your mail, which the plan does not count)
-            limit, how = Retrace(saved, { [traced.id] = math_floor(units) }, trace.at), "updated"
-        else
-            limit, added = base + math_floor(units), math_floor(units)
-        end
+    if units and traced then
+        limit, added = Topped(saved, traced.id, units, trace.at)
+        if traced.at ~= trace.at then how = "updated" end
+    elseif units and sniped and not reset then
+        limit, added = (n or (saved and math_max(0, math_floor(tonumber(saved.got) or 0)) or 0)) + units, units
     end
     -- no units and no number of its own: it would buy what the budget allows (FRV-506)
     if not limit and not n and not bare and UnitsRequired() then return false, "units" end
+    -- an item added to the list without units does not get the number it had before (FRV-608)
+    if limit == nil and not sniped then limit = false end
     if not Set(key, price, limit, reset) then return false, "price" end
     if reset and restarted then restarted[key] = true end
     saved = FM.SnipeSaved(key)
-    if trace and saved and how ~= "updated" then
+    if trace and saved and not traced then
         local id = TraceId(trace.pick, me)
         if sniped and not reset then
             -- one more pick: its units are still to buy from now, the picks traced before keep what is left of theirs
             local list, _, ceil = TracedNow(saved)
             local picks = {}
             for _, t in ipairs(list) do picks[t.id] = TraceEntry(t.id, t.pick, t.left, t.at, t.char, t.sent) end
-            picks[id] = TraceEntry(id, trace.pick, math_floor(units), trace.at, me, math_floor(units))
+            picks[id] = TraceEntry(id, trace.pick, units, trace.at, me, units)
             saved.picks, saved.tracedGot = picks, math_max(0, math_floor(tonumber(saved.got) or 0))
-            saved.tracedMax = (list[1] and ceil or 0) + math_floor(units) -- the ceiling grows by what this pick is sent with
+            saved.tracedMax = (list[1] and ceil or 0) + units -- the ceiling grows by what this pick is sent with
             if not list[1] then saved.traceId = NewTraceId() end
         else
             -- a new item, or its count started again: this pick alone (FM.SnipeFromPlan sends a traced pick's
             -- material once, a material listed twice summed up)
-            saved.picks = { [id] = TraceEntry(id, trace.pick, math_floor(units), trace.at, me, math_floor(units)) }
-            saved.tracedGot, saved.tracedMax = math_max(0, math_floor(tonumber(saved.got) or 0)), math_floor(units)
+            saved.picks = { [id] = TraceEntry(id, trace.pick, units, trace.at, me, units) }
+            saved.tracedGot, saved.tracedMax = math_max(0, math_floor(tonumber(saved.got) or 0)), units
             saved.traceId = NewTraceId()
         end
     end
@@ -1122,20 +1198,32 @@ local function OpenAt(key)
     EvaluateHeld(key) -- the window may have started sniping only now, after SnipeSet
 end
 
--- An item sent without a plan (FRV-506): no units, no number of its own, and a key and a price the sniper takes (else
--- AddFromTable says why it cannot)
+-- The end of a pick's chat line (FRV-608): its AH purchases the click left out, bought in full since the plan (trace.bought
+-- = { { key, units }, ... }, ui/table/Tooltips.lua SnipeTargets): "; bought since the plan: 64 Turtle Scale, 8 Heavy
+-- Silken Thread". Without it a click named only the rest, as if the bought ones had never been sent
+local function BoughtText(trace)
+    local list = trace and type(trace.bought) == "table" and trace.bought or nil
+    if not (list and list[1]) then return "" end
+    local parts = {}
+    for i, b in ipairs(list) do parts[i] = FM.FormatCount(b.units) .. " " .. Name(b.key) end
+    return "; bought since the plan: " .. table_concat(parts, ", ")
+end
+
+-- An item sent without a plan (FRV-506): no units, no number of its own (an item that is not in the list has none, also
+-- when it was sniped before: FRV-608), and a key and a price the sniper takes (else AddFromTable says why it cannot)
 local function WithoutPlan(key, price, units)
     local u = tonumber(units)
     if u and u == u and u >= 1 then return false end
     price = tonumber(price)
     if type(key) ~= "string" or not FM.ItemIDFromKey(key) or not price or price < 1 or Kind(key) == "item" then return false end
-    return (Left(key)) == nil
+    return not FM.IsSniped(key) or (Left(key)) == nil
 end
 
 -- The market table (Shift-click, the row menu): snipe this item at the table's price. units = the plan's number
--- ("buy at most"), nil keeps the item's number as it is; mode "add" (default: adds the units to the item's limit,
+-- ("buy at most"), nil keeps the number of an item in the list; mode "add" (default: adds the units to the item's limit,
 -- what was bought stays counted) or "restart" (the limit is the units, the count starts at 0), FRV-128; trace as
--- AddFromTable's (FRV-143: a pick); resume: a snipe of the item paused in the window snipes again once it is added (a
+-- AddFromTable's (FRV-143: a pick, its units what the sniper shall still buy for it: FRV-608), with .name for the chat
+-- and .bought (BoughtText); resume: a snipe of the item paused in the window snipes again once it is added (a
 -- watch's "Snipe at", FRV-149). An item without a plan (FRV-506: no units, no number) goes by FM.SnipeNoPlanMode: the
 -- Amount dialog asks for its number (nothing is added now: false, "ask"; its Enter comes back here with the number),
 -- or it is added and the sniper window opens with its max units focused, or (requirement off) it is added as it is
@@ -1169,9 +1257,10 @@ function FM.SnipeFromTable(key, price, units, mode, trace, resume)
     if resume and Paused(key) then FM.SnipeSetPaused(key, false) end
     if how == "again" then
         FM.Print("Already sniping " .. Describe(key) .. (trace.name and (" for " .. trace.name) or "")
-            .. " with this plan: nothing added (Shift+right-click starts the count again)")
+            .. " with this plan: nothing added (Shift+right-click starts the count again)" .. BoughtText(trace))
     else
-        FM.Print("Sniping " .. Describe(key, added, restarted[key], how) .. (trace and trace.name and (" for " .. trace.name) or ""))
+        FM.Print("Sniping " .. Describe(key, added, restarted[key], how) .. (trace and trace.name and (" for " .. trace.name) or "")
+            .. BoughtText(trace))
     end
     if bare and FM.ShowSnipe then
         -- its number is typed in the window (FRV-506), also away from the AH
@@ -1187,8 +1276,9 @@ end
 -- A pick of the market table (FRV-44): snipe every AH purchase of its plan, each at its "up to" price with its units.
 -- buys = { { key, price, units }, ... }, the biggest spend first; mode as FM.SnipeFromTable (a material listed twice
 -- sums up, also after a restart); one chat line names each item once, the window opens with mainKey loaded (the AH
--- open). trace = { pick = the pick's item key, at = its plan's time } (FRV-143): the picks each item is sniped for are
--- remembered, the same pick of the same plan again adds nothing (its chat line says so)
+-- open). trace = { pick = the pick's item key, at = its plan's time, bought } (FRV-143): the picks each item is sniped
+-- for are remembered; a pick sent again adds what it is short of (AddFromTable, FRV-608), and when that is nothing for
+-- every item its chat line says so. bought: the purchases the line names as bought since the plan (BoughtText)
 function FM.SnipeFromPlan(name, buys, mainKey, mode, trace)
     -- the sniper off (FRV-253): a pick of several materials is refused too, nothing is added (review round 1 of PR 108)
     if FM.SniperEnabled and not FM.SniperEnabled() then
@@ -1210,7 +1300,7 @@ function FM.SnipeFromPlan(name, buys, mainKey, mode, trace)
             end
         end
         buys = merged
-        trace = { pick = trace.pick, at = trace.at, name = name }
+        trace = { pick = trace.pick, at = trace.at, name = name, bought = trace.bought }
     end
     if type(buys) ~= "table" or #buys <= 1 then
         local b = type(buys) == "table" and buys[1]
@@ -1245,7 +1335,7 @@ function FM.SnipeFromPlan(name, buys, mainKey, mode, trace)
         FM.PrintError("Failed to snipe for " .. tostring(name) .. ": " .. (sold or "the plan buys nothing at the AH") .. ".")
         return false
     end
-    -- the same pick of the same plan again: nothing was added (FRV-143)
+    -- the pick is in the sniper already with all it still has to buy: nothing was added (FRV-143, FRV-608)
     local again = true
     for _, key in ipairs(order) do
         if hows[key] ~= "again" then again = false end
@@ -1254,10 +1344,10 @@ function FM.SnipeFromPlan(name, buys, mainKey, mode, trace)
         local list = {}
         for i, key in ipairs(order) do list[i] = Describe(key) end
         FM.Print(string_format("Already sniping %d item%s for %s with this plan, nothing added: %s (Shift+right-click starts "
-            .. "the counts again)", #list, #list == 1 and "" or "s", tostring(name), table_concat(list, ", ")))
+            .. "the counts again)%s", #list, #list == 1 and "" or "s", tostring(name), table_concat(list, ", "), BoughtText(trace)))
     else
         FM.Print(string_format("Sniping %d item%s for %s: %s", #added, #added == 1 and "" or "s", tostring(name),
-            table_concat(added, ", ")) .. (sold and ("; " .. sold) or ""))
+            table_concat(added, ", ")) .. BoughtText(trace) .. (sold and ("; " .. sold) or ""))
     end
     OpenAt(FM.IsSniped(mainKey) and mainKey or first)
     for _, b in ipairs(buys) do
@@ -1267,11 +1357,13 @@ function FM.SnipeFromPlan(name, buys, mainKey, mode, trace)
 end
 
 -- A new Picks plan (trade/Calc.lua, after Refresh or an automatic plan with the lock off; FRV-143): every sniped item
--- traced for a pick of an older plan follows the new one. A pick in it gets the units its plan buys of the item at the
--- AH now, the item's picks together never more than they still had to buy (Capped: purchases wait in your mail, which
--- the plan does not count); a pick in it that no longer buys the item at the AH none. A pick the plan does not show
--- stays as it was, and so does your part of the limit. Only the units follow: the price stays the one you sniped at (a
--- Shift+click on the pick sets the new plan's). picks = the plan's picks (also those out of scope), at = its time.
+-- traced for a pick of an older plan follows the new one. A pick in it gets the units its plan still has to buy of the
+-- item at the AH (FM.PickBuysLeft: less what was bought while the plan was made, FRV-608), the item's picks together
+-- never more than they still had to buy (Capped: the follow buys nothing you did not click for, so it may leave a pick
+-- short; a Shift+click on the pick adds the rest, FRV-608); a pick in it that no longer buys the item at the AH none. A
+-- pick the plan does not show stays as it was, and so does your part of the limit. Only the units follow: the price
+-- stays the one you sniped at (a Shift+click on the pick sets the new plan's). picks = the plan's picks (also those out
+-- of scope), at = its time.
 -- One chat line names the items whose limit changed; an item nothing is left to buy for and nothing was bought of
 -- leaves the list (its saved price and number stay, as after the window's X). Only the picks of the logged-in character
 -- follow (FRV-169: the plan counts its bags, bank, gold and recipes; a pick another character sent keeps its units and
@@ -1294,7 +1386,10 @@ function FM.SnipeFollowPlan(picks, at, changed)
     for _, p in ipairs(type(picks) == "table" and picks or {}) do
         if type(p) == "table" and type(p.key) == "string" then
             local units = {}
-            local buys = p.frozen and FM.PickBuysLeft and FM.PickBuysLeft(p) or p.buys
+            -- a pick of the plan knows when it was planned; the lists of an edit (trade/Calc.lua ShownBuysLeft) hold
+            -- what is still to buy already
+            local planned = p.frozen or type(p.planAt) == "number" or type(p.buysAt) == "number"
+            local buys = planned and FM.PickBuysLeft and FM.PickBuysLeft(p) or p.buys
             for _, b in ipairs(type(buys) == "table" and buys or {}) do
                 if type(b.key) == "string" and IsNumber(b.ah) and b.ah > 0 then units[b.key] = (units[b.key] or 0) + b.ah end
             end
@@ -2211,6 +2306,8 @@ FM.On("COMMODITY_PURCHASE_FAILED", function()
     Failed(buy, WHY.faster, nil, "failed") -- once per offer (FRV-373); a refusal toward a ghost listing (FRV-482)
     Refresh()
     WatchFollows(buy.key) -- its units given back: no longer "done" (FRV-306)
+    -- a click while it waited counted its units as bought (FRV-608): the item's picks follow the plan shown again
+    if FM.SnipeFollowShown then FM.SnipeFollowShown(buy.key) end
 end)
 
 -- The game blocked a purchase call of this AddOn. A blocked automatic confirm switches to confirming with

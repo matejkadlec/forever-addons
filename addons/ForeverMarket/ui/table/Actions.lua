@@ -210,7 +210,18 @@ local function ShowRowMenu(button, row)
             -- always this one label, white (FRV-405); greyed with a tooltip that says why whenever the click would add
             -- nothing
             local snipe = Add("Add plan to sniper", function()
-                if targets then SnipeRow(targets, of, "add", trace) end
+                if not targets then return end
+                -- as of the click (FRV-608): the sniper may have bought, and a new plan come, while the menu was open
+                local shown = row
+                for _, p in ipairs(FM.trade and FM.trade.picks or {}) do
+                    if p.key == pick.key then shown = p end
+                end
+                local now, nowOf, nowTrace, nowStatus = SnipeTargets(shown)
+                if now then
+                    SnipeRow(now, nowOf, "add", nowTrace)
+                elseif nowStatus == "bought" then
+                    NothingLeft(nowOf)
+                end
             end)
             local sniped, repriced
             if targets then sniped, repriced = SnipedForPlan(targets, trace) end
@@ -227,8 +238,8 @@ local function ShowRowMenu(button, row)
                 -- its plan buys nothing at the AH (vendor materials, your bags): nothing to send
                 Disable(snipe, "Nothing to buy at the AH", "Its plan buys nothing at the AH: what it needs comes from a vendor or your bags.")
             elseif sniped and not repriced then
-                -- every purchase is sniped for this pick of this plan already (FRV-143): the click adds nothing; with
-                -- other prices the click sets this plan's, so it stays
+                -- the sniper has all this pick still has to buy (FRV-143, FRV-608): the click adds nothing; with other
+                -- prices the click sets this plan's, so it stays
                 Disable(snipe, "Already added to the sniper",
                     "Every AH purchase of this plan is in the sniper already. Shift+right-click the row to start its counts again.")
             end

@@ -513,65 +513,95 @@ local function RowSource(row, tab)
     return tab, row
 end
 
--- What the plan shown still gives a pick of one item (FM.PickBuysLeft; a material listed twice summed up)
-local function LeftOf(pick, key)
-    local n = 0
-    for _, b in ipairs(FM.PickBuysLeft and FM.PickBuysLeft(pick) or {}) do
-        if b.key == key then n = n + (b.ah or 0) end
+-- What a pick of the plan shown still has to buy of one item (FM.PickBuysLeft; a material listed twice summed up, at its
+-- dearer price), what its plan buys of it in all (buysOff: what a set flip had bought already, trade/Picks.lua ShowSet)
+-- and the price
+local function BuysOf(pick, key)
+    local need, planned, top = 0, 0, nil
+    for _, b in ipairs(FM.PickBuysLeft and FM.PickBuysLeft(pick) or pick.buys or {}) do
+        if b.key == key then
+            need = need + (b.ah or 0)
+            if type(b.top) == "number" and (not top or b.top > top) then top = b.top end
+        end
     end
-    return n
+    for _, b in ipairs(pick.buys or {}) do
+        if b.key == key then planned = planned + (b.ah or 0) end
+    end
+    if key == pick.key then planned = planned + (tonumber(pick.buysOff) or 0) end
+    return need, math_max(need, planned), top
 end
 
--- An item the sniper already buys for other picks of the plan shown (review round 1 of PR 73): its count holds the
--- sniper's purchases for them, and FM.PickBuysLeft hands every purchase since the plan out over the plan's picks in
--- their order, not to the pick the sniper bought it for. So a pick added to such an item gets back what the plan gave
--- it of the sniper's purchases for the traced picks: the least of what the plan gave it (bought: its plan's units
--- less FM.PickBuysLeft), what the sniper bought for the traced picks of this plan (FM.SnipeTrace's sent less left)
--- and what the plan still gives those picks beyond what the sniper holds for them, in sum (LeftOf less left of each,
--- review round 3: a traced pick that holds more than it needs, one that got units back by an earlier click or whose
--- material was bought by hand, lowers the sum, else a third pick got the same units back again). Picks 1 and 2 of 11
--- each, pick 2 sent first and 8 bought by the sniper: the plan gives pick 1 the 8 (3 left), pick 2 its 11; pick 1
--- adds 3 + min(8, 8, 11 - 3) = 11, 14 left to buy for the two, as their steps lines say. Review round 2: never below
--- the pick's own units (a traced pick that holds more than it needs keeps it; a purchase by hand follows at once since
--- FRV-189, FM.SnipeFollowShown), and
--- a trace kept under its plan's units by purchases still in the mail (Capped) gives nothing, since the sniper bought
--- nothing for it under this plan. 0 for an item without a traced pick of this plan of this character, and when this pick is traced
--- already (the sniper's own rules then: nothing added, or its units replaced)
-local function TracedBought(pick, key, at, bought)
-    if bought <= 0 or not (at and FM.SnipeTrace and FM.IsSniped and FM.IsSniped(key)) then return 0 end
-    local trace = FM.SnipeTrace(key)
-    if not trace then return 0 end
-    for _, e in ipairs(trace) do
-        if e.mine and e.pick == pick.key then return 0 end
-    end
+-- The units a Shift+click on a pick gives the sniper of one item (FRV-608; it replaced FRV-185's TracedBought and "the
+-- same plan adds nothing"): afterwards the sniper still buys, for the picks of the plan shown it buys the item for, what
+-- those picks still have to buy by the plan. Returns a table: units it shall still buy for this pick, add = how many of
+-- them the click adds (0: nothing short), need = what the pick still has to buy, planned = what its plan buys of it in
+-- all, top = the price, traced = true when the sniper has the item for this pick and this plan already, over = true when
+-- it buys more for those picks together than they need now (SnipeRow lets it follow the plan first).
+-- The sums over the item's picks are compared, not the pick alone: the plan hands every purchase since it was made out
+-- in its order (FM.PickBuysLeft), the sniper's trace in proportion (FM.SnipeTrace). Picks A and B of 2 each, 2 bought:
+-- the plan says A 0 and B 2, the trace A 1 and B 1, nothing is short. So the click adds at most
+--   * short: what those picks, this one with them, still have to buy less what the sniper still buys for them. Never
+--     more than the plan needs, whatever order the picks are clicked in and whatever was bought in between
+--   * this pick's part of it, so a click never buys for a pick you have not clicked: what this pick still has to buy by
+--     the plan beyond what the sniper buys for it, and what the plan gave this pick of the purchases the sniper made for
+--     the others (lent: what it bought for them under this plan beyond what the plan gave them; those picks need it
+--     again). Picks 1 and 2 of 11 each, pick 2 sent first and 8 bought: the plan gives pick 1 the 8 (3 left), pick 2 its
+--     11; pick 1 adds 3 + 8 = 11, 14 left to buy for the two. A purchase by hand is none of the sniper's, so it is not
+--     bought again
+-- A pick the item is not traced for is sent with what it still has to buy at least. An entry of an older plan (no follow
+-- came yet) is replaced: it counts as none. Only this character's entries count (FRV-169)
+local function ClickUnits(pick, key, at)
+    local need, planned, top = BuysOf(pick, key)
+    local click = { units = need, add = need, need = need, planned = planned, top = top, traced = false, over = false }
+    local trace = at and FM.SnipeTrace and FM.IsSniped and FM.IsSniped(key) and FM.SnipeTrace(key) or nil
+    if not trace then return click end
     local byKey = {}
     for _, p in ipairs(FM.trade and FM.trade.picks or {}) do
         if type(p) == "table" and p.key and not byKey[p.key] then byKey[p.key] = p end
     end
-    local sniper, beyond = 0, 0
+    local left, bought = 0, 0
+    local others, lent = 0, 0 -- others: what the other picks are short of
     for _, e in ipairs(trace) do
-        local q = e.mine and e.at == at and byKey[e.pick]
-        if q then
-            local left = tonumber(e.left) or 0
-            sniper = sniper + math_max(0, (tonumber(e.sent) or left) - left)
-            beyond = beyond + LeftOf(q, key) - left
+        if e.mine and e.pick == pick.key then
+            if e.at == at then
+                left = tonumber(e.left) or need
+                bought = math_max(0, (tonumber(e.sent) or left) - left)
+                click.traced = true
+            end
+        elseif e.mine and byKey[e.pick] then
+            local ofNeed, ofPlanned = BuysOf(byKey[e.pick], key)
+            local ofLeft = tonumber(e.left) or 0
+            local ofBought = e.at == at and math_max(0, (tonumber(e.sent) or ofLeft) - ofLeft) or 0
+            others, lent = others + ofNeed - ofLeft, lent + math_max(0, ofBought - (ofPlanned - ofNeed))
         end
     end
-    return math_max(0, math_min(bought, sniper, beyond))
+    local lacks = need - left + math_min(lent, math_max(0, planned - need - bought))
+    click.over = others + (click.traced and need - left or 0) < 0
+    if click.traced then
+        click.add = math_max(0, math_min(need - left + others, lacks))
+        click.units = left + click.add
+    else
+        -- what the others have too much of goes when they follow the plan, it does not buy for this pick
+        click.add = math_max(need, math_min(need + math_max(0, others), lacks))
+        click.units = click.add
+    end
+    return click
 end
 
 -- What Shift-click and the menu's Snipe entry send to the sniper (FRV-44): a pick every AH purchase of its plan,
--- each at its "up to" price with what is still to buy of it (FRV-185, FM.PickBuysLeft: its plan's units less what was
--- bought for the pick since the plan, by hand or by the sniper, shared with the other picks in plan order as the buy
--- step counts it; a purchase bought in full is left out; vendor purchases stay out), a craft's or recipe's main
--- material at its max buy price, a flip its units at its buy-up-to price. Returns { { key, price, units }, ... } (the
--- biggest spend first), the row it is for, for a pick its trace { pick, at } (FRV-143: the sniper remembers the pick
--- and its plan), and "left" when a pick sends less than its plan's units; nil where there is nothing to snipe, with
+-- each at its "up to" price with what the sniper shall still buy of it for the pick (ClickUnits: what is still to buy,
+-- FRV-185, FM.PickBuysLeft: its plan's units less what was bought for the pick since the plan, by hand or by the sniper,
+-- shared with the other picks in plan order as the buy step counts it; a purchase bought in full is left out; vendor
+-- purchases stay out), a craft's or recipe's main material at its max buy price, a flip its units at its buy-up-to
+-- price. Returns { { key, price, units }, ... } (the biggest spend first; a pick's also add = the units the click adds
+-- and traced, over as ClickUnits has them, FRV-608), the row it is for, for a pick its
+-- trace { pick, at, bought } (FRV-143: the sniper remembers the pick and its plan; bought = { { key, units }, ... } the
+-- purchases left out because they were bought in full since the plan, which the chat line names, FRV-608; nil for none),
+-- and "left" when a pick sends less than its plan's units; nil where there is nothing to snipe, with
 -- the row and "bought" for a pick whose AH purchases were all bought since the plan, with the row and "auction" when
 -- all it would snipe is sold per auction (FRV-192: the sniper takes stackable items only, so such an item is never
--- offered; a pick with both kinds sends its stackable ones). mode: "add" (the default; an item
--- already sniped for other picks of the plan: TracedBought) or "restart" (Shift+right-click: the item's count starts
--- again with this pick alone, so only its own units count). The prices are the ones sent: the table's with the price
+-- offered; a pick with both kinds sends its stackable ones). mode: "add" (the default) or
+-- "restart" (Shift+right-click: the item's count starts again with this pick alone, so only its own units count). The prices are the ones sent: the table's with the price
 -- threshold of the tab the click came from (FRV-558, FM.SnipeThrTargets: applied here once, so the click's hint, its
 -- chat line and the Amount dialog all carry the raised price)
 local function SnipeTargets(row, mode)
@@ -582,7 +612,7 @@ local function SnipeTargets(row, mode)
     -- an Upgrades row is one gear listing: never the commodity sniper (FRV-203; its own buy window, FRV-204); a Sell
     -- row is what you hold (FRV-50), an Auctions row what you list (FRV-136)
     if not tab or tab.upgrades or tab.sell or tab.buy or tab.auctions then return nil end
-    local list, status, perAuction = {}, nil, false
+    local list, done, status, perAuction = {}, {}, nil, false
     -- an item sold per auction (stack size 1); one the client has not loaded yet ("unknown", its data asked for) stays
     -- in, the sniper still refuses it safely
     local function auctioned(key)
@@ -599,29 +629,33 @@ local function SnipeTargets(row, mode)
     if tab.picks then
         if row.buys then
             local at = FM.trade and FM.trade.pickAt
-            local buysLeft = FM.PickBuysLeft and FM.PickBuysLeft(row) or row.buys
-            -- what the plan gave this pick of the purchases since the plan, per item (a material listed twice summed)
-            local boughtOf = {}
-            for i, b in ipairs(buysLeft) do
-                local planned = row.buys[i] and row.buys[i].ah or b.ah or 0
-                boughtOf[b.key] = (boughtOf[b.key] or 0) + math_max(0, planned - (b.ah or 0))
-            end
-            local adjusted = {}
-            -- never a purchase with nothing left: without units the sniper would buy it without a limit; never more
-            -- than the plan's units of an item (TracedBought gives back at most what the plan took off it)
-            for i, b in ipairs(buysLeft) do
-                local planned = row.buys[i] and row.buys[i].ah or b.ah or 0
-                local units = b.ah or 0
-                if mode ~= "restart" and not adjusted[b.key] then
-                    adjusted[b.key] = true
-                    units = units + TracedBought(row, b.key, at, boughtOf[b.key] or 0)
-                end
-                if auctioned(b.key) then
-                    -- never sent (FRV-192): it counts neither as still to buy nor as bought
-                    if units >= 1 then perAuction = true end
-                else
-                    if units < planned then status = "left" end
-                    if units >= 1 then add(b.key, b.top, units) end
+            local seen = {}
+            for _, b in ipairs(row.buys) do
+                if not seen[b.key] then
+                    seen[b.key] = true -- a material listed twice: once, summed up
+                    local click
+                    if mode == "restart" then
+                        local need, planned, top = BuysOf(row, b.key)
+                        click = { units = need, add = need, need = need, planned = planned, top = top }
+                    else
+                        click = ClickUnits(row, b.key, at)
+                    end
+                    if auctioned(b.key) then
+                        -- never sent (FRV-192): it counts neither as still to buy nor as bought
+                        if click.units >= 1 then perAuction = true end
+                    else
+                        if click.units < click.planned then status = "left" end
+                        -- never a purchase with nothing left to buy or add: it was bought since the plan. One still to
+                        -- buy that the sniper has for this pick may have 0 units: nothing short, nothing to add
+                        if click.add >= 1 or click.need >= 1 then
+                            if type(click.top) == "number" and click.top >= 1 then
+                                list[#list + 1] = { key = b.key, price = math_floor(click.top), units = click.units,
+                                    add = click.add, traced = click.traced, over = click.over }
+                            end
+                        elseif click.planned >= 1 then
+                            done[#done + 1] = { key = b.key, units = click.planned }
+                        end
+                    end
                 end
             end
             if perAuction and not list[1] then return nil, row, nil, "auction" end
@@ -640,49 +674,60 @@ local function SnipeTargets(row, mode)
         return nil
     end
     if FM.SnipeThrTargets then FM.SnipeThrTargets(list, clicked and clicked.id, tab.picks and row or nil) end
-    local trace = tab.picks and FM.trade and FM.trade.pickAt and { pick = row.key, at = FM.trade.pickAt } or nil
+    local trace = tab.picks and FM.trade and FM.trade.pickAt and { pick = row.key, at = FM.trade.pickAt, bought = done[1] and done } or nil
     return list, row, trace, status
 end
 
--- Whether every purchase of a pick is already sniped for it with the plan shown (FRV-143): a Shift+click adds nothing;
--- the second value: some of them are sniped at another price than this plan's, which the click sets (review round 4)
+-- Whether the sniper has every purchase of a pick already with all the pick still has to buy (FRV-143; FRV-608: the
+-- units decide, not the plan's time alone; targets = SnipeTargets'): a Shift+click adds nothing; the second value: some
+-- of them are sniped at another price than this plan's, which the click sets (review round 4)
 local function SnipedForPlan(targets, trace)
     if not (trace and FM.SnipeTrace) then return false end
     local repriced = false
     for _, t in ipairs(targets) do
-        if not t.units then return false end
-        local found = false
-        for _, e in ipairs(FM.SnipeTrace(t.key) or {}) do
-            -- only this character's entry of the pick (FRV-169): another character's is a pick of its own
-            if e.mine and e.pick == trace.pick and e.at == trace.at then found = true end
-        end
-        if not found or not FM.IsSniped(t.key) then return false end
+        if not t.traced or (t.add or 0) > 0 then return false end
         local saved = FM.SnipeSaved(t.key)
         if saved and tonumber(saved.p) ~= t.price then repriced = true end
     end
     return true, repriced
 end
 
--- A pick's tooltip, the sniper part (FRV-143): what of its AH purchases the sniper buys for it, still to buy; the same
--- pick sent by another character is its own line with that character's name (FRV-169)
+-- A pick's tooltip, the sniper part (FRV-143): what of its AH purchases the sniper buys for it, still to buy, and what
+-- is short of the plan (FRV-608: a Shift+click adds it); the same pick sent by another character is its own line with
+-- that character's name (FRV-169)
 local function PickSnipeLines(pick)
     if not (FM.SnipeTrace and pick.buys) then return end
     local at = FM.trade and FM.trade.pickAt
-    local lines = {}
+    local lines, seen = {}, {}
     for _, b in ipairs(pick.buys) do
-        for _, e in ipairs(FM.IsSniped(b.key) and FM.SnipeTrace(b.key) or {}) do
+        for _, e in ipairs(not seen[b.key] and FM.IsSniped(b.key) and FM.SnipeTrace(b.key) or {}) do
             if e.pick == pick.key then
-                lines[#lines + 1] = { b.key, e.left, e.mine and e.at ~= at, not e.mine and e.char or nil }
+                local short = 0
+                if e.mine and e.at == at then short = ClickUnits(pick, b.key, at).add end
+                lines[#lines + 1] = { b.key, e.left, e.mine and e.at ~= at, not e.mine and e.char or nil, short }
             end
         end
+        seen[b.key] = true
     end
     if not lines[1] then return end
     Sec("sniped")
     Header("Sniped for this pick")
     for _, l in ipairs(lines) do
-        Line(Name(l[1]), (l[2] > 0 and (FM.FormatCount(l[2]) .. " still to buy") or "all bought")
-            .. (l[3] and (GREY .. "  for an older plan|r") or "") .. (l[4] and (GREY .. "  sent by " .. l[4] .. "|r") or ""))
+        local left = l[2] > 0 and (FM.FormatCount(l[2]) .. " still to buy") or l[5] > 0 and "" or "all bought"
+        if l[5] > 0 then left = left .. (left ~= "" and GREY .. "  " or GREY) .. FM.FormatCount(l[5]) .. " not added yet|r" end
+        Line(Name(l[1]), left .. (l[3] and (GREY .. "  for an older plan|r") or "")
+            .. (l[4] and (GREY .. "  sent by " .. l[4] .. "|r") or ""))
     end
+end
+
+-- "31 Heavy Leather, 12 Thick Leather and 5 Salt": what a Shift+click adds for a pick the sniper has in part (FRV-608)
+local function AddsText(targets)
+    local parts = {}
+    for _, t in ipairs(targets) do
+        if (t.add or 0) > 0 then parts[#parts + 1] = FM.FormatCount(t.add) .. " " .. Name(t.key) end
+    end
+    if #parts < 2 then return parts[1] or "" end
+    return table.concat(parts, ", ", 1, #parts - 1) .. " and " .. parts[#parts]
 end
 
 -- "its 3 AH purchases", "144 Heavy Leather up to 2s 75c"; long (the row tooltip's hint, FRV-185): with the units of
@@ -707,8 +752,19 @@ FM.TableSnipeTargets, FM.TableSnipeLabel = SnipeTargets, SnipeLabel -- for the t
 
 -- mode (FRV-128): "add" (Shift+click, the menu's Snipe) adds the units to what each item already snipes and keeps
 -- what was bought; "restart" (Shift+right-click) sets the limits to the units and starts the counts at 0. trace: a
--- pick and its plan (FRV-143): the sniper remembers it, the same pick of the same plan adds nothing
+-- pick and its plan (FRV-143): the sniper remembers it, and a pick sent again adds only what it is short of (FRV-608).
+-- Where the sniper buys more for a pick of the plan than it needs now (over: a purchase that failed after a click, the
+-- purchases handed out in another order), it follows the plan shown first (FM.SnipeFollowShown), so the units after the
+-- click are the plan's
 local function SnipeRow(targets, row, mode, trace)
+    for _, t in ipairs(trace and mode ~= "restart" and FM.SnipeFollowShown and targets or {}) do
+        if t.over then
+            FM.SnipeFollowShown(t.key) -- every item of the list at once
+            local now, _, nowTrace = SnipeTargets(row, mode)
+            if now then targets, trace = now, nowTrace end
+            break
+        end
+    end
     if #targets > 1 or trace then
         FM.SnipeFromPlan(Name(row.key), targets, row.mainKey, mode, trace)
     else
@@ -880,6 +936,8 @@ local function TabHints(tab, row)
     if FM.ahOpen then targets, _, trace, status = SnipeTargets(row) end
     local sniped, repriced
     if targets then sniped, repriced = SnipedForPlan(targets, trace) end
+    local partly = false -- the sniper has some of a pick's purchases for this plan (FRV-608)
+    for _, t in ipairs(not sniped and targets or {}) do partly = partly or t.traced == true end
     -- a pick's plan goes to the sniper as its row menu's "Add plan to sniper" (FRV-383)
     local verb = tab.picks and "add plan to sniper" or "snipe"
     if status == "bought" then
@@ -891,6 +949,10 @@ local function TabHints(tab, row)
     elseif sniped then
         GameTooltip:AddLine(FM.GuideHint("row.snipe", repriced and "sniped for this plan, sets this plan's prices (adds no units)"
             or "already sniped for this plan, adds nothing"), HINT_R, HINT_G, HINT_B, true)
+        GameTooltip:AddLine(FM.GuideHint("row.snipeRestart", verb .. " with Bought now from 0"), HINT_R, HINT_G, HINT_B, true)
+    elseif partly then
+        -- a pick the sniper has in part (FRV-608): what the click adds
+        GameTooltip:AddLine(FM.GuideHint("row.snipe", verb .. " (adds " .. AddsText(targets) .. ")"), HINT_R, HINT_G, HINT_B, true)
         GameTooltip:AddLine(FM.GuideHint("row.snipeRestart", verb .. " with Bought now from 0"), HINT_R, HINT_G, HINT_B, true)
     elseif targets and tab.picks then
         -- a pick: how many AH purchases it sends (FRV-547; the steps line and Materials list them), what is still to buy

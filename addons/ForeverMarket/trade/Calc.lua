@@ -3136,7 +3136,8 @@ function FM.FreezePick(key)
     -- what its plan had given it of each AH purchase until now (review round 1 of PR 164): it keeps that, so its steps
     -- and the picks before it stay as shown, and the purchases from now on are its own first (FM.FrozenBoughtFor)
     local bought = {}
-    local left = FM.PickBuysLeft and FM.PickBuysLeft(pick) or {}
+    -- (it is saved: only purchases the server answered, FRV-608)
+    local left = FM.PickBuysLeft and FM.PickBuysLeft(pick, true) or {}
     for i, b in ipairs(type(pick.buys) == "table" and pick.buys or {}) do
         if left[i] and left[i].key == b.key then bought[b.key] = math.max(0, (b.ah or 0) - (left[i].ah or 0)) end
     end
@@ -3176,8 +3177,8 @@ end
 -- (FRV-189): the traced picks of the plan shown follow it at once, each with what its steps line still has to buy
 -- (FM.PickBuysLeft: the plan's units less the purchases since the plan, shared over its picks in their order), not only
 -- at the next new plan. The sniper's own purchases are in that count and in its own: the follow starts its trace count
--- again from there (FM.SnipeFollowPlan), so none is counted twice; units it bought that wait in your mail stay under the
--- item's ceiling (Capped). Your own number of the item (not a pick's) stays yours
+-- again from there (FM.SnipeFollowPlan), so none is counted twice, and it never gives a pick more than you sent (Capped:
+-- a click fills a short one, FRV-608). Your own number of the item (not a pick's) stays yours
 function FM.SnipeFollowShown(key)
     local trade = FM.trade
     if not (trade and trade.picks and trade.pickAt and FM.SnipeFollowPlan and FM.PickBuysLeft) then return end

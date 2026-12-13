@@ -611,8 +611,10 @@ local function RowTooltip(self)
             sum = sum + t.left
             -- a pick another character sent is named with it (FRV-169); its plan is not this character's to compare
             local who = not t.mine and t.char and (GREY .. "  (" .. t.char .. ")|r") or ""
+            -- a pick the plan gave more than you sent has nothing here until you click it (FRV-608): not "all bought"
             GameTooltip:AddDoubleLine("  " .. (FM.GetName and FM.GetName(t.pick) or t.pick) .. who,
-                (t.left > 0 and FM.FormatCount(t.left) or "all bought") .. (t.mine and t.at ~= at and "  (older plan)" or ""),
+                (t.left > 0 and FM.FormatCount(t.left) or t.sent == 0 and "none" or "all bought")
+                    .. (t.mine and t.at ~= at and "  (older plan)" or ""),
                 1, 1, 1, 1, 1, 1)
         end
         local own = state.left and math_max(0, state.left - sum) or 0
