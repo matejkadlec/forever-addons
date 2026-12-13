@@ -2711,7 +2711,7 @@ local function EvaluateFlip(c)
     -- row, st its signals, n the units bought, b Picks' batch (what you list), want your number (FRV-188)
     -- (local to EvaluateFlip: the main chunk is at Lua's 200 locals)
     local function SizeLines(list, row, f, st, n, b, want)
-        list[#list + 1] = { "h", "Room on the AH", "room" } -- "Size" until 1.148 (FRV-547: as every pick's)
+        list[#list + 1] = { "h", "Room on the AH", "room" } -- "Size" until 1.150 (FRV-547: as every pick's)
         local b8 = (st.buyers or 0) * LISTING_HOURS / 24
         list[#list + 1] = { "n", string_format("One listing sells about %s (%s of the %s buyers of 8h)", Count(f.batch),
             st.commodity and "6%" or "half", Count(b8)), WHITE }
@@ -3755,7 +3755,7 @@ end
 -- A set pick out of scope (FRV-188), its note under the name (FRV-547: one line)
 FM.PICK_AMOUNT_OUT = "Your amount: outside the plan's gold."
 -- What out of scope means: the tooltip of the heading row "Also good, but out of scope" (FRV-547; under each such
--- pick's name until 1.148)
+-- pick's name until 1.150)
 FM.PICK_OUT_TIP = "Judged on its own with one pick's share of the gold, as if the plan did not exist: it can take the "
     .. "place of a plan pick, not be one more."
 -- The plan is greedy: each next pick is judged after the picks before it took their materials (your stock left, the

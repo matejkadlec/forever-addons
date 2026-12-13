@@ -546,7 +546,7 @@ H.test("flip picks: the Thick War Axe is a Buy-out of all 4, sized by the rule a
     H.eq(Reason(pick, "One listing sells about 2 (half of the 5 buyers of 8h)") ~= nil, true, "the rule's batch")
     H.eq(Reason(pick, "The buy is every unit under your list price: 4 (two listings' worth at most: 4). What one listing "
         .. "does not sell counts at half the list price") ~= nil, true, "the buy")
-    H.eq(Mentions(pick, "Room on the AH") ~= nil, true, "the section is Room on the AH (Size until 1.148, FRV-547)")
+    H.eq(Mentions(pick, "Room on the AH") ~= nil, true, "the section is Room on the AH (Size until 1.150, FRV-547)")
     for _, text in ipairs({ "at least 10 for a first batch", "first batch", "C/24h", "cap " }) do
         H.eq(Mentions(pick, text), nil, "no " .. text .. " for a flip")
     end

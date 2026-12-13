@@ -998,13 +998,13 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   skill-up (`SKILL_LINES_CHANGED`, `CHAT_MSG_SKILL`) that changes it makes the marketplace compute again a second later
   (at most once every 10 seconds while you level by crafting; a held Picks plan stays held), so the colors follow
   your skill. The
-  row tooltip of a craft or recipe says it under the recipe line, short (1.149, FRV-547): the color and where it
+  row tooltip of a craft or recipe says it under the recipe line, short (1.151, FRV-547): the color and where it
   changes next, "Skill up: Yellow (green at 245)" (orange: the yellow point, red: the skill to learn it, "Skill up: Red
-  (learnable at 250)"), and nothing at Gray (until 1.148 also your skill and every later point, "Skill up: Yellow (your
+  (learnable at 250)"), and nothing at Gray (until 1.150 also your skill and every later point, "Skill up: Yellow (your
   skill 230; green at 245, gray at 265)", and a Gray line). No profession goes above 300 (`FM.PROFESSION_MAX_SKILL`),
   though the client's data has points above it (1.106, FRV-380): the line names no point above 300, one past it reads
   "never ...: max skill 300" ("Skill up: Orange (never yellow: max skill 300)"), and at 300 every recipe is Gray, so
-  the line is left out (until 1.148 "Skill up: Gray (your skill 300 is the max: no more skill-ups)"). The **Skill up** filter of Craft and Picks uses it (Filters below). Not yet verified in game
+  the line is left out (until 1.150 "Skill up: Gray (your skill 300 is the max: no more skill-ups)"). The **Skill up** filter of Craft and Picks uses it (Filters below). Not yet verified in game
 * Vendor prices of materials (`FM.VendorUnit`): Trade Contacts' offers first (they know the place); where they have
   none, what a merchant was seen selling the item for (1.33, FRV-48, `R.vendorSeen`, trade/Sources.lua): while a
   merchant window is open (`MERCHANT_SHOW`, a second read 2 s later, `MERCHANT_UPDATE`), every item it sells for gold
@@ -1034,7 +1034,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   take them within minutes (the maintainer's Light Hide at 78c in a scan, 1s 11c cheapest when he came to buy). A
   price that rose counts at what the AH asks now. Craft, Learn, the item tooltip's material cost, the buy or craft
   choice and the costs Picks plans with all follow it; the row tooltip says it under the material line: "8h average;
-  now 78c" (of the cheapest price; "8h average of the cheapest; now 78c" from 1.94 to 1.148, FRV-547; until 1.93 in the line: "Light Hide 1s 10c AH (8h average of the cheapest; now 78c)"). Picks counts every AH unit under the reference at the reference (at most at
+  now 78c" (of the cheapest price; "8h average of the cheapest; now 78c" from 1.94 to 1.150, FRV-547; until 1.93 in the line: "Light Hide 1s 10c AH (8h average of the cheapest; now 78c)"). Picks counts every AH unit under the reference at the reference (at most at
   a vendor's price, and AH units under the vendor's price are still bought from the AH), while its
   buy steps still name what the AH asks ("buy 240 Medium Leather up to 1s 25c"): cheap units still there are bought,
   the plan only does not count on them. "Craft and wait" crafts now only while its materials, at these prices, cost at
@@ -1126,7 +1126,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   dropdowns ...", the others "· hold Shift over the search box for its tip". Since 1.98 (FRV-27) the footer says only
   the state and is never cut short (`FooterText(total, tab)`; until 1.97 a line too long for the window took a shorter
   form). The settings' "Input tooltips
-  only while Shift is held" (Tooltips tab since 1.149, FRV-546; Marketplace tab until 1.148; "Marketplace: tooltips of inputs, dropdowns and checkboxes only while
+  only while Shift is held" (Tooltips tab since 1.151, FRV-546; Marketplace tab until 1.150; "Marketplace: tooltips of inputs, dropdowns and checkboxes only while
   Shift is held" until 1.84) (`tableShiftTips`, on by default) switches
   them to plain hover too (everything on hover, as until 1.46; the footer then has no hint). One helper holds the
   rule, `FM.TableTip(frame, show, kind)` (`FM.TableTipHook` for a frame whose template has scripts of its own) in
@@ -1809,13 +1809,13 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   the footer sentence): **Plan, fitting parameters**, then **Also good, but out of scope** (1.20; "Plan: fits your gold" and
   "Also good, beyond your gold" before, which read as if the second could not be afforded. Each of its picks is
   judged on its own with one pick's share of the plan's gold, as if the plan did not exist, so it can take the place
-  of a plan pick, not be added to it; up to 20 picks together; `pick.extra`; the heading's tooltip says so since 1.149,
-  `FM.PICK_OUT_TIP`, FRV-547: until 1.148 each of its picks' tooltips did, "Out of scope: judged on its own ..."). The plan is greedy: each next pick is
+  of a plan pick, not be added to it; up to 20 picks together; `pick.extra`; the heading's tooltip says so since 1.151,
+  `FM.PICK_OUT_TIP`, FRV-547: until 1.150 each of its picks' tooltips did, "Out of scope: judged on its own ..."). The plan is greedy: each next pick is
   judged after the picks before it took their materials (your stock left, the AH units they buy) and it ends when no
   candidate is a pick any more, slots and gold left or not. So an out of scope pick's tooltip starts with why it is
   not in the plan (1.42, FRV-133, `OutsideNote` in trade/Picks.lua), from the step it dropped out at, in one sentence
-  with the cause and the plan pick it was judged again after (1.149, FRV-547): "Not in the plan: after pick #2 your
-  gold left (48s 32c) does not pay for it." (until 1.148 also what that pick took and the deposit: "Not in the plan:
+  with the cause and the plan pick it was judged again after (1.151, FRV-547): "Not in the plan: after pick #2 your
+  gold left (48s 32c) does not pay for it." (until 1.150 also what that pick took and the deposit: "Not in the plan:
   pick #2 (Turtle Scale Bracers) uses 72 Turtle Scale from your bags and 72 on the AH up to 6s 28c; after that it
   would buy Turtle Scale up to 7s 10c. Judged again then: under your minimum profit per item, 10% = 25s 12c.");
   one that stayed a pick to the end "Not in the plan: its 5 picks earn more per gold put in." (1.103, FRV-368: in the
@@ -1968,7 +1968,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     shows the price now against the usual one ("Price now: 13s 99c, usual 18s 45c (24% under)"), the units at the low
     price, the chance ("Back at 17s 52c: estimated 10h, about 84% within 2 days"; the wait table and `FLIP.WAIT` were
     measured on the maintainer's realm, an estimate on any other, which a grey "measured on the author's realm" said
-    from 1.131 to 1.148, FRV-428, FRV-547), the materials now against their usual cost, what listing now would earn and
+    from 1.131 to 1.150, FRV-428, FRV-547), the materials now against their usual cost, what listing now would earn and
     until when it waits ("Waits until 04:37 tomorrow at the latest, then it is judged again."; a Dip's "A Dip: judged
     again by each plan until the price is back."): a day after the scan that last saw 95% of usual; then the pick is judged again at that moment's price, as Craft and sell or a held stock, and stays no pick
     while that price is under what its units cost. A recipe still to learn never waits. `tools/fm_analyze.py waits`
@@ -2129,7 +2129,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
       picks keep updating with Auto-refresh and Refresh. Nothing is planned again when you freeze it. It is saved per
       character (`frozenPicks` in Data format), so it stays through every new plan and a `/reload`, with "Keep edits"
       on or off. Its steps line starts with "Frozen:" in light blue, its tooltip says under its name "Frozen 12 Dec,
-      14:05 (right-click: Unfreeze plan)" (one line since 1.149, FRV-547) and in red what the AH can no longer give it,
+      14:05 (right-click: Unfreeze plan)" (one line since 1.151, FRV-547) and in red what the AH can no longer give it,
       and its Amount is plain text. In every new plan it keeps its place, its item is
       no choice of the plan's (one pick per item), and it counts against the budget like a set pick: it takes the gold
       it still needs (its Invest less what was bought for it at its prices, and less what the crafts you already made
@@ -2272,7 +2272,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     listings would stay under ...") is judged again with the gold of all the empty places and takes the next place,
     in the order of the Picks formula, when it ranks higher by it than every pick of the plan that could still use that
     gold (else FRV-240 gives the gold to those); `out.pickWide` keeps it for the summary (its
-    tooltip said "One pick's share (...) did not pay for it: it took the gold of the plan's empty places." until 1.148,
+    tooltip said "One pick's share (...) did not pay for it: it took the gold of the plan's empty places." until 1.150,
     FRV-547; Picks 5, budget 27g 31s, the Truesilver Champion flip of
     19g 1s 78c alone: a pick; two crafts held at 1g and the flip: the crafts first, the flip the third place). A plan
     whose places all fill is the plan of before.
@@ -2526,13 +2526,13 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     scans with sales of it yet" still are (its buyers are not known). Units you hold go with the buy and no longer cut
     it (Underpriced, Buy-out: whole price levels; the rule's Expected counts the units beyond one listing at half the
     list price); a Dip's one listing is filled with what you hold first, so a Dip you hold already waits as a Stock,
-    wait. The tooltip's section **Room on the AH** ("Size" until 1.148, FRV-547) has the rule's numbers only, in place of a
+    wait. The tooltip's section **Room on the AH** ("Size" until 1.150, FRV-547) has the rule's numbers only, in place of a
     craft's room lines: "One listing sells
     about 2 (half of the 5 buyers of 8h)" (a commodity "6% of"), then "The buy is every unit under your list price: 4
     (two listings' worth at most: 4). What one listing does not sell counts at half the list price" (Buy-out), "The buy
     is every cheap unit under the listing that stays: 6" (Underpriced) or "The buy is one listing's worth: 18. Under
     your price stay 25 of others: about 6h of buyers" (Dip), then your listings; its Market section added "Expected per
-    item", what the Profit minimum is checked on, until 1.148. Since 1.149 (FRV-547) a flip pick's tooltip is One
+    item", what the Profit minimum is checked on, until 1.150. Since 1.151 (FRV-547) a flip pick's tooltip is One
     listing (Strategy, Buy, You hold, List at, Sells, Worst case, Profit per item), Market (Usual price, Today, Buyers),
     Room on the AH and Confidence. Until
     1.45 it bought what it could and kept the row's list price (Green Dragonscale Leggings: gold for one of the two
@@ -3075,11 +3075,11 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     *Scanning* "Deep scan when the AH opens" (`autoDeepScan`) and under it "Repeat every 15 min while it stays open"
     (`rescanWhileOpen`, greyed while the first is off, its choice kept; FRV-251: the scan repeats only with both on);
     *Integration and display* "Feed Auctionator from Forever Marketplace" (`feedAuctionator`), "Chat line after each
-    saved scan" (`chatSummary`; "Show auction house pricing on item tooltips", `tooltip`, here until 1.148); *Windows* "Marketplace
+    saved scan" (`chatSummary`; "Show auction house pricing on item tooltips", `tooltip`, here until 1.150); *Windows* "Marketplace
     window priority" (`windowMarket`), "Sniper window priority" (`windowSniper`) with the note "Same priority: the
     window you clicked last is on top.", "Open marketplace" and "Open sniper"
   * **Marketplace**: *Table* "Hide outliers" (`tableNoOutliers`; "Input tooltips only while Shift is held",
-    `tableShiftTips`, here until 1.148), "Ctrl+Alt+click an item: find it in the Items tab" (`databaseClick`; "... in the Database tab"
+    `tableShiftTips`, here until 1.150), "Ctrl+Alt+click an item: find it in the Items tab" (`databaseClick`; "... in the Database tab"
     until 1.88); *Rows* "Min. profit per item (Craft, Flip)" (`tableMinProfit`; "(Craft, Vendor, Flip)" until 1.88); *Materials* (never greyed: the item tooltips use them too)
     "Material price: average of the last [8] hours" (`tableMatRefHours`, 0 to 24) and "Buy a craftable material up to
     [2] % / s saved" (`tableTimePct`, 0 to 20); *Characters* (1.93, FRV-11, never greyed: the item tooltip uses it
@@ -3088,7 +3088,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   * **Tabs** (1.89, FRV-330): one group per group of the market table's tab strip, each with "All <group> tabs" and a
     checkbox per tab (`tableTabs`; see Tabs, Settings > Tabs, at the top of this guide); under them *Tab buttons*
     "Tab size" and "Font size" (`tableTabSize`, `tableTabFont`, 1.91, FRV-332; see Settings > Tabs > Tab buttons)
-  * **Tooltips** (1.149, FRV-546): *Row tooltips* "Enable row tooltips" (`rowTips`), under it "Extended Materials"
+  * **Tooltips** (1.151, FRV-546): *Row tooltips* "Enable row tooltips" (`rowTips`), under it "Extended Materials"
     (`rowTipMaterialNotes`), "Extended Result" (`rowTipResultMore`) and "Click hints" (`rowTipHints`); one group per
     group of the tab strip with a checkbox per section of each tab's row tooltip (`rowTipSections`); *Other tooltips*
     "Show auction house pricing on item tooltips" (`tooltip`) and "Input tooltips only while Shift is held"
@@ -3252,19 +3252,19 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   with "..." before). Not yet verified in game
 * One layout for a craft's row tooltip (1.94, FRV-68, ui/RowTips.lua): a craft hovered on Craft, Learn or the Items tab's
   Watchlist, Favorites and Ignored lists (its list of every item keeps its own tooltip) and the same craft as a pick on Picks show the same sections in this order, with the same names
-  and numbers: the recipe line (with the specialization, reputation and skill-up lines; since 1.149, FRV-547, only
+  and numbers: the recipe line (with the specialization, reputation and skill-up lines; since 1.151, FRV-547, only
   when the recipe's name differs from the item's or it makes more than one, and "Also known by" only on Craft and
   Learn), **Learn it** (a recipe still to learn: Craft lists every way, a pick the way its plan takes), on Picks the
   plan (**One listing**: Make once some are crafted, You hold, Deposit "77s 49c  for 8h", Sells "about 58% in 8h",
-  Profit per item for a wait, Worst case per item, Stops there; Gold needed and Expected profit until 1.148, FRV-547;
+  Profit per item for a wait, Worst case per item, Stops there; Gold needed and Expected profit until 1.150, FRV-547;
   **Why wait** for a wait), **Materials per craft** (Craft: priced for 5 crafts; Picks: for the plan's crafts),
   **Result per craft** (Cost, After the 5% AH cut, Profit, on Picks each with the plan's total, the value times its
-  crafts: "Cost:  66s 15c  (4g 63s total)", 1.149, FRV-547; then PPG, Craft time (on Picks "1m 14s  (8m 35s total)"),
+  crafts: "Cost:  66s 15c  (4g 63s total)", 1.151, FRV-547; then PPG, Craft time (on Picks "1m 14s  (8m 35s total)"),
   PPH, Max <main material>, Min. price), **Sell** (List at and how it was worked out, a wait's target; Last 3 days,
-  with its scans until 1.148), **Market** (On AH with yours, C/8h, C/24h, C/24h over 3 days, Buyers, Your sales; on
+  with its scans until 1.150), **Market** (On AH with yours, C/8h, C/24h, C/24h over 3 days, Buyers, Your sales; on
   Picks then "Sells: 58% of one listing (22 units for 30 buyers in 8h, listed 12% over its usual price)"); then Picks'
   Room on the AH and Confidence ("85% of the expected 69s 85c = 59s 37c", then the notes that lower it; left out at
-  100% with no note, 1.149, FRV-547), Craft's picks status.
+  100% with no note, 1.151, FRV-547), Craft's picks status.
   - Each material line has four columns, each starting at one position on every line: the item with its icon ("8x
     Cured Thick Hide"), the price of one unit (right-aligned), where it comes from ("AH", "vendor", "last seen"; a
     material you can craft: its AH price and "(craft price 14s 77c)", the cheaper green) and on Picks what the plan
@@ -3280,7 +3280,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     in game
 * The click hints at the bottom of a row tooltip (1.28, FRV-81; the tooltip shows on hover, only 1.47 put it behind
   Shift, FRV-155, FRV-186), one per line in light blue: "Click: search at the
-  AH" (1.33, FRV-47; "Click: create shopping list" from 1.28 to 1.32), "Shift+click: link to chat" (at the AH where the row has something to snipe "Shift+click: snipe ... (adds to what it already snipes)", naming the units it sends; on a pick how many AH purchases it sends, "Shift+click: add plan to sniper (3 AH purchases)", "(2 AH purchases still to buy)" for a pick that bought some since the plan (1.149, FRV-547; until 1.148 with every purchase's units), for one that bought all "nothing left to buy at the AH for this pick, adds nothing" (FRV-185), for a row whose AH purchases are all sold per auction a grey "Shift+click: cannot snipe, sold per auction" (1.51, FRV-192), and
+  AH" (1.33, FRV-47; "Click: create shopping list" from 1.28 to 1.32), "Shift+click: link to chat" (at the AH where the row has something to snipe "Shift+click: snipe ... (adds to what it already snipes)", naming the units it sends; on a pick how many AH purchases it sends, "Shift+click: add plan to sniper (3 AH purchases)", "(2 AH purchases still to buy)" for a pick that bought some since the plan (1.151, FRV-547; until 1.150 with every purchase's units), for one that bought all "nothing left to buy at the AH for this pick, adds nothing" (FRV-185), for a row whose AH purchases are all sold per auction a grey "Shift+click: cannot snipe, sold per auction" (1.51, FRV-192), and
   "Shift+right-click: snipe it with Bought now from 0", 1.43, FRV-128), "Ctrl+click: open in Leatherworking" (1.44,
   FRV-132: the profession's name, only on rows where Ctrl+click works, `FM.CraftHint`),
   "Alt+click: make this tooltip sticky", "Right-click for more options" (until 1.28 one line "Click: search at the AH
@@ -3300,7 +3300,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   them (a Farm window also every farm pass). A window's refresh button is the table's (`FM.TableRefresh`), so all of them update. A row no longer in its
   tab after a refresh (no longer a pick, or filtered out: the tab's filters, not the name search; ignored, or no longer ignored on Ignored) keeps its last
   content with an orange note at the top. Clicking a window does nothing but raise it.
-* **Settings > Tooltips** (1.149, FRV-546; `FM.ROW_TIP_TABS` in ui/RowTips.lua, the settings page's Tooltips tab):
+* **Settings > Tooltips** (1.151, FRV-546; `FM.ROW_TIP_TABS` in ui/RowTips.lua, the settings page's Tooltips tab):
   what each tab's row tooltip shows. *Row tooltips*: "Enable row tooltips" (`rowTips`, on; off: no row tooltip on
   hover on any tab, Alt+click still opens a sticky window, the checkboxes below greyed with their choice kept), under
   it "Extended Materials" (`rowTipMaterialNotes`, on; off drops the grey notes under the material lines but keeps the
@@ -4829,7 +4829,7 @@ per purchase.
   by hand follows at once since 1.57 (FRV-189, see Purchases by hand below). Craft and Learn: the main material at the max material price (the item keeps its number); Flip:
   its units at the buy up to price; Favorites: as in the tab of its best use. The row tooltip names what it snipes:
   on Picks how many AH purchases ("Shift+click: add plan to sniper (3 AH purchases)", "(2 AH purchases still to buy)"
-  once some were bought; 1.149, FRV-547: until 1.148 with every purchase's units, "..., its 3 AH purchases: 31 Heavy
+  once some were bought; 1.151, FRV-547: until 1.150 with every purchase's units, "..., its 3 AH purchases: 31 Heavy
   Leather, 12 Thick Leather and 5 Salt"), on the other tabs with the units ("Shift+click: snipe 144 Heavy Leather up
   to 2s 75c"); the menu's entry is the short "Add plan to sniper", 1.104, FRV-383).
   * Shift-click and the menu's Add plan to sniper add (1.43, FRV-128, the maintainer's rule after review round 2): the units go

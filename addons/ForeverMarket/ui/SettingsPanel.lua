@@ -1050,7 +1050,7 @@ end
 -- Tooltips (FRV-546): "Enable row tooltips" with its three options under it; one group per group of the marketplace's
 -- tab strip, its header in the group's color (as Tabs), a row per tab: its name and its sections side by side in three
 -- columns, in the tooltip's order (ui/RowTips.lua FM.ROW_TIP_TABS); a tab without sections says why. Under them the two
--- tooltip options that were on General and Marketplace until 1.149, with their keys. The sections are rowTipSections
+-- tooltip options that were on General and Marketplace until 1.150, with their keys. The sections are rowTipSections
 -- (only what you changed); Defaults clears it
 function BUILD.Tooltips(tab)
     local g = Group(tab, "Row tooltips")

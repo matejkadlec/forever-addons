@@ -310,7 +310,7 @@ FM.TipPad = Pad -- for the tests
 ---------------------------------------------------------------- texts shared with Flip's tooltip
 
 -- A material priced at its reference (FRV-196): " (8h average; now 78c)" (of the cheapest price, "8h average of the
--- cheapest" until 1.148), else ""
+-- cheapest" until 1.150), else ""
 function FM.RefNote(m)
     if not (m and m.now and m.refHours) then return "" end
     return string_format(" (%dh average; now %s%s)", math_ceil(m.refHours - 0.01), Money(m.now), GREY)
