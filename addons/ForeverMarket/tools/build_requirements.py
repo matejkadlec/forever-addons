@@ -41,13 +41,18 @@ SKILL_LINES = {
     197: "Tailoring",
     202: "Engineering",
     129: "First Aid",
+    186: "Mining",
 }
 
-# A spell focus a camp feature of another name serves: focus ID -> (the camp feature's item ID, the evidence)
+# A spell focus a camp feature serves that ForeverMarket cannot find by its name: under another name, or for a recipe
+# ForeverArtisan does not list with its tools (Mining's, FRV-537): focus ID -> (the camp feature's item ID, the evidence)
 ALIASES = {
     663: (279990, 'the focus "Alchemy Lab" (SpellFocusObject 663) is served by the camp feature "Alchemy Laboratory" '
                   '(item 279990, made by the Alchemy recipe 1263078): warcraft.wiki.gg, Camping: "crafting station for '
                   'recipes requiring an Alchemy Lab"; not verified in game'),
+    2259: (279952, 'the focus "Molten Foundry" (SpellFocusObject 2259, Smelt Heavy Thorium) is the camp feature of the '
+                   'same name (item 279952, made by the Mining recipe 1263071); FRV-531: no source places a Molten '
+                   'Foundry in the world; not verified in game'),
 }
 
 # Spell focuses the world provides to anyone, wherever a profession is trained (FRV-532): focus ID -> the evidence. A
@@ -72,6 +77,7 @@ PLACE_FOCUSES = {
 }
 
 EFFECT_CREATE_ITEM = 24  # SpellEffect.Effect that creates an item
+MINING = 186             # Mining's skill line (FRV-537)
 BIND_ON_PICKUP = 1       # ItemSparse.Bonding
 CAMP_CATEGORY = 97       # ItemEffect.SpellCategoryID of the camp features ("Camping Feature")
 CAMP_COOLDOWN_MS = 3600000  # their shared cooldown: the texts of FM.CampNotes (trade/Sources.lua) say "1 hour"
@@ -108,8 +114,11 @@ def rows(folder, name, build):
 
 
 def recipe_spells(t):
-    """The spells of the seven professions (SkillLineAbility)."""
-    spells = {int(r["Spell"]) for r in t["SkillLineAbility"] if int(r["SkillLine"]) in SKILL_LINES}
+    """The spells of the professions ForeverMarket reads (SkillLineAbility); of Mining only those that make an item (its
+    smelts and camp features: its gathering spells are no recipes)."""
+    makers = {int(r["SpellID"]) for r in t["SpellEffect"] if int(r["Effect"]) == EFFECT_CREATE_ITEM}
+    spells = {int(r["Spell"]) for r in t["SkillLineAbility"] if int(r["SkillLine"]) in SKILL_LINES
+              and (int(r["SkillLine"]) != MINING or int(r["Spell"]) in makers)}
     if not spells:
         sys.exit("no recipe found: is the CSV SkillLineAbility?")
     return spells
@@ -247,8 +256,9 @@ def render(build, station, tools, camps, spell_names, item_names, world=None, pr
         "-- tables (build %s, read through wago.tools, product wowf), so it holds in any client language." % build,
         "-- Made by tools/build_requirements.py: never edit by hand, run it again after a client patch.",
         "",
-        "-- The camp feature that serves a recipe's spell focus under another name (SpellCastingRequirements; the",
-        "-- generator's aliases), the Camping recipe trade/Sources.lua takes as its station:",
+        "-- The camp feature that serves a recipe's spell focus by ID (SpellCastingRequirements; the generator's aliases: under",
+        "-- another name, or for Mining's recipes, which ForeverArtisan does not list), the Camping recipe trade/Sources.lua",
+        "-- takes as its station:",
     ]
     for focus, (item, source) in sorted(ALIASES.items()):
         text = textwrap.wrap("focus %d -> item %d: %s" % (focus, item, source), 110)

@@ -17,8 +17,8 @@ so the `.toc` declares its core folder as a required dependency (`## Dependencie
 or with it disabled, the game does not load ForeverMarket at all, the sniper and the deep scans included: the AddOn
 list shows ForeverMarket greyed out or in red with the reason (a dependency disabled or missing) and names its
 dependencies in its tooltip. ForeverArtisan's other folders are `## OptionalDeps:` (Trade Contacts, the professions
-ForeverMarket reads: Leatherworking, Cooking, First Aid, Tailoring, Blacksmithing, Alchemy, Engineering, and
-Skinning for Farm): they load before it when they are installed, and one left out or disabled only empties its part,
+ForeverMarket reads: Leatherworking, Cooking, First Aid, Tailoring, Blacksmithing, Alchemy, Engineering, Mining
+(1.150: its skill; its smelts come from the client's data), and Skinning for Farm): they load before it when they are installed, and one left out or disabled only empties its part,
 as before. Copy the `ForeverMarket` folder into `Interface/AddOns` next to ForeverArtisan's folders (the root
 `README.md`, Installation). On CurseForge its file declares ForeverArtisan as a Required Dependency
 (`## X-Curse-Required-Dependencies: foreverartisan`, sent with every upload, [`docs/releasing.md`](../../docs/releasing.md)),
@@ -766,8 +766,9 @@ setting is: automatic scans, "Input tooltips only while Shift is held", "Dynamic
 Refreshes by itself after every deep scan, nothing to maintain by hand:
 
 * Rows come from the ForeverArtisan AddOns of the logged in character: every recipe of its professions that
-  ForeverMarket reads, Alchemy, Blacksmithing, Cooking, Engineering, First Aid, Leatherworking and Tailoring
-  (`PROFESSIONS` in trade/Sources.lua; Enchanting, smelting and the gathering professions have no crafts here),
+  ForeverMarket reads, Alchemy, Blacksmithing, Cooking, Engineering, First Aid, Leatherworking, Mining (its smelts,
+  from the client's own data since 1.150: below) and Tailoring (`PROFESSIONS` in trade/Sources.lua; Enchanting and
+  the other gathering professions have no crafts here),
   learned, plus recipes it can learn now from a trainer, a vendor pattern or a pattern on the AH up to the skill cap,
   and every vendor offer in Trade Contacts. A trainer's and a vendor's recipes and prices are known only after the
   trainer or vendor was opened once (Trade Contacts, `R.vendorSeen`): Learn's empty text, Learn's and Craft's tab
@@ -792,6 +793,29 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   specialization is its spell (10656 / 10658 / 10660, `C_SpellBook.IsSpellKnown`, `FM.LeatherSpec`), read with
   every build of the sources and on `SPELLS_CHANGED`: learning one at the trainer makes a new plan and the tabs
   follow without a `/reload`. ForeverMarket's own item tooltip lists no recipes, so nothing there changes
+* Mining (1.150, FRV-537, trade/Mining.lua): the eighth profession. ForeverArtisan's Mining module saves veins, a
+  skill log and each character's skill, but no recipes, so a miner's recipes come from the client's own data
+  (trade/MiningData.lua, made by `tools/build_mining.py`: the 15 smelts and Mining's three camp features, Lodestone,
+  Rock Garden and Molten Foundry, each with its product and amount, materials, spell focus and cast time) and are taken
+  like any other profession's: a known smelt is a Craft row of "Mining" with cost, price and profit and can be a pick
+  (Smelt Bronze makes 2 bars); one to learn is a Learn row; a bar the character can smelt is a crafted material of its
+  other crafts by the rule of every crafted material (`MaterialUnit`, `FM.CraftBeatsBuying`: a Bronze Bar for Rough
+  Bronze Leggings is smelted when that beats buying it). The skill-up points are the client's (trade/SkillUpData.lua),
+  the spell focus is checked by ID (trade/RequirementData.lua): the Forge stands in every city (no tool), Smelt Dark
+  Iron names the Black Forge in Blackrock Depths, Smelt Heavy Thorium needs Mining's camp feature Molten Foundry (a
+  station, FRV-362). Which smelts a character knows: the logged-in one's from the client (`C_SpellBook.IsSpellKnown`
+  of each recipe's spell), what it learned this session (`NEW_RECIPE_LEARNED`) and what its profession window listed
+  (`R.windowRecipes`); its skill from `GetProfessionInfo` (skill line 186). Each character saves its skill, cap and
+  known smelts at login and logout (`R.charInfo[key].mining`, scan/Characters.lua), read for it while another
+  character is logged in (its skill the higher of that and ForeverArtisan's Mining data); another character whose
+  Mining only ForeverArtisan knows is listed under "Recipes not read yet" until it logs in once. The way to learn a
+  smelt: a Mining trainer that ForeverArtisan's contacts saw, which names a smelt by its bar ("Silver Bar", Mining 75,
+  2s), else the skill of the generator's hand-written list (`TRAINER_SKILL`: the client's tables do not hold it) at
+  "any Mining trainer", without a price (Learn shows it, no pick learns it); Smelt Dark Iron, which that trainer does
+  not teach, Smelt Elementium and the Obsidian-Infused Thorium Bar have no way to learn and are rows only once known;
+  the Rock Garden's and Molten Foundry's Blueprints are patterns like any other (`FM.PATTERN_SPELL`; QuestieDB's
+  vendors of them are found by the client's data, a Blueprint being a "Book" there). A character without Mining has
+  no Mining row and nothing of its other crafts changes. A plan stays one craft level deep
 * Reputation a recipe's pattern asks for (1.80, FRV-246, trade/Sources.lua, `FM.CraftRep`, `FM.RepLine` in
   ui/table/Tooltips.lua): the tooltip of a recipe still to learn (Craft, Learn, Favorites' best use) whose pattern needs a
   standing with a faction says so right under its name, where the specialization line sits, in the game's own words
@@ -952,9 +976,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   (sometimes) from halfway to gray, **Gray** (never) from its gray point; a recipe still to learn that every known way
   to learn asks more skill for than you have is **Red**. Where a recipe turns yellow and gray comes from the WoW:
   Forever client's own table `SkillLineAbility` (`TrivialSkillLineRankLow` and `TrivialSkillLineRankHigh`, build
-  1.60.1.71309 read through wago.tools as product `wowf`; `trade/SkillUpData.lua`, 2,215 recipes of the seven
-  professions, made by `tools/build_skillup.py`: run it again after a client patch); green starts halfway, as in the
-  game.
+  1.60.1.71346 read through wago.tools as product `wowf`; `trade/SkillUpData.lua`, 2,237 spells of the eight
+  professions, Mining's since 1.150, made by `tools/build_skillup.py`: run it again after a client patch); green starts
+  halfway, as in the game.
 * The skill a recipe still to learn asks for (1.99.6, FRV-359, `trade/SkillUp.lua`): a pattern's (or plan's, recipe's,
   formula's, schematic's, manual's) skill is the client's own, `ItemSparse.RequiredSkillRank` of every `Item` of
   class 9 (`FM.PATTERN_SKILL[itemID] = skill line * 1000 + skill`, 1,655 patterns of the same build and tool,
@@ -1146,17 +1170,17 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   "leather"."); filters that hid every row, named ("Everything here is hidden by your filters: Minimum profit, Is
   profitable.", the filters `BuildRows` saw drop a row, `view.dropped`); on Craft and Learn no recipe known
   (`FM.RecipesMissing` in trade/Sources.lua, its texts `FM.RECIPES_MISSING_TEXT`, 1.117, FRV-420), one of three
-  reasons: "artisan" while none of ForeverArtisan's seven profession modules is loaded ("No recipes: none of
+  reasons: "artisan" while none of ForeverArtisan's profession modules of the eight is loaded ("No recipes: none of
   ForeverArtisan's profession modules is loaded. Install or enable the ForeverArtisan_<Profession> AddOn of each
   profession you have ..."; until 1.116 it said ForeverArtisan itself had no data, though it is a required
   dependency), "none" while ForeverArtisan's entries of this character and its account record name no skill in any of
-  the seven ("this character has none of the professions Forever Marketplace reads (...). Its other professions have
-  no crafts here."), "window" while a profession of the seven has a skill and no recipe read (ForeverArtisan makes the
+  the eight ("this character has none of the professions Forever Marketplace reads (...). Its other professions have
+  no crafts here."; a miner always has recipes, 1.150), "window" while a profession of the eight has a skill and no recipe read (ForeverArtisan makes the
   entry at login with an empty recipe list: until 1.116 that case said "Nothing here right now.") or no entry of this
   character exists yet ("No recipes known on this character yet. Forever Marketplace reads Alchemy, Blacksmithing,
-  Cooking, Engineering, First Aid, Leatherworking and Tailoring: open the window of each one you have once, ..."); on
-  Learn while no trainer was seen (1.117, FRV-424, `FM.VisitsKnown` in trade/Sources.lua: a Trade Contacts trainer
-  with a skill that needs one of the seven professions; Trade Contacts keep class trainers as "trainer" too): "Nothing to learn yet: a trainer's recipes show here after you opened that trainer once, a vendor's
+  Cooking, Engineering, First Aid, Leatherworking, Mining and Tailoring: open the window of each one you have once,
+  ..."); on Learn while no trainer was seen (1.117, FRV-424, `FM.VisitsKnown` in trade/Sources.lua: a Trade Contacts
+  trainer with a skill that needs one of the eight professions; Trade Contacts keep class trainers as "trainer" too): "Nothing to learn yet: a trainer's recipes show here after you opened that trainer once, a vendor's
   patterns after you opened that vendor (ForeverArtisan remembers both), and patterns on the AH after a scan." (with
   "ForeverArtisan_Contacts remembers both: install or enable it" while that module is not loaded; also under the first
   scan's text); on Flip what a flip waits for while the data is short (1.117, FRV-419, `FlipEmptyText` in
@@ -3192,7 +3216,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   not in the list is shown in the form all the same. The window is looked at every 0.25 s for 10 s after the click
   (then a chat line). In combat nothing happens but a chat line; rows without a craft you know say why ("not a
   craft", "a Stock pick: nothing to craft", "you don't know this recipe yet"). The skill lines: Leatherworking 165,
-  Cooking 185, First Aid 129, Tailoring 197, Blacksmithing 164, Alchemy 171, Engineering 202, or the one the open
+  Cooking 185, First Aid 129, Tailoring 197, Blacksmithing 164, Alchemy 171, Engineering 202, Mining 186 (1.150,
+  FRV-537: whether it opens a window that lists the smelts is not verified in game; if not, the chat line after 10 s
+  says so), or the one the open
   window reports for the profession (`GetBaseProfessionInfo`). A craft pick keeps its crafts as `pick.runs`
   (trade/Picks.lua). Verified in game on 2026-11-24 (FRV-132's test: opening from every window closed and from another
   profession, the selection, the count, a box greyed out away from a fire, a cleared search, combat, the reasons of a
@@ -5542,7 +5568,8 @@ The saved variables are found automatically (Windows layout `_forever_/WTF`, or 
 `~/mnt/WTF`); `--sv` overrides. Until 1.31 it could also write price notes into the AddOn's `data/` folder.
 
 `tools/build_skillup.py` (1.80, FRV-291; Python 3.8+, standard library only) makes `trade/SkillUpData.lua`, where
-each recipe of the seven professions turns yellow and gray, from the client's `SkillLineAbility` table on wago.tools
+each recipe of the eight professions (Mining's since 1.150, FRV-537) turns yellow and gray, from the client's
+`SkillLineAbility` table on wago.tools
 (product `wowf`), and since 1.99.6 (FRV-359) the skill each pattern asks for, from its `Item` and `ItemSparse`
 tables; run it again after a client patch and bump the version:
 
@@ -5553,10 +5580,10 @@ python3 tools/build_skillup.py --csv SkillLineAbility.csv --item Item.csv --item
 ```
 
 `tools/build_patterns.py` (1.130, FRV-458; Python 3.8+, standard library only) makes `trade/PatternData.lua`: the
-recipe each pattern of the seven professions teaches (`Item` class 9, `ItemXItemEffect` and `ItemEffect` with
+recipe each pattern of the eight professions teaches (Mining's two Blueprints since 1.150; `Item` class 9, `ItemXItemEffect` and `ItemEffect` with
 trigger 6, `SkillLineAbility`), what that recipe makes and needs (`SpellEffect`, `SpellReagents`) and the reputation
 the pattern asks for (`ItemSparse`), from the client's tables on wago.tools (product `wowf`; build 1.60.1.71346:
-1,832 patterns, 1,767 recipes, 168 reputations), so patterns are matched to recipes by item ID in every client
+1,835 patterns, 1,770 recipes, 168 reputations), so patterns are matched to recipes by item ID in every client
 language; run it again after a client patch and bump the version:
 
 ```
@@ -5573,8 +5600,10 @@ Anvil of Naxxramas; each with its evidence), every tool's items (crafted when ev
 by a recipe: the Philosopher's Stone), the vendor buy prices of the tools' items that are not bound, and the camp
 features with their shared cooldown, from the client's tables on wago.tools (product `wowf`; `SkillLineAbility`,
 `SpellCastingRequirements`, `SpellTotems`, `TotemCategory`, `ItemSparse`, `SpellEffect`, `ItemEffect`,
-`ItemXItemEffect`, `SpellName`; build 1.60.1.71346: 14 stations by alias, 556 recipes of a world focus, 699 recipes
-with tools, 36 camp features). It stops when an alias no longer points to a camp feature, when a focus is on two of
+`ItemXItemEffect`, `SpellName`; build 1.60.1.71346: 15 stations by alias, 570 recipes of a world focus, 699 recipes
+with tools, 36 camp features). Since 1.150 (FRV-537) it reads Mining too, its recipes only (the spells that make an
+item, not its gathering spells), and focus 2259 "Molten Foundry" is an alias of the camp feature of that name, since
+ForeverArtisan lists no Mining recipe whose tools would name it. It stops when an alias no longer points to a camp feature, when a focus is on two of
 the lists, when no item is a recipe's tool or when the camp cooldown is no longer 1 hour, since the texts say so; run
 it again after a client patch and bump the version:
 
@@ -5582,6 +5611,22 @@ it again after a client patch and bump the version:
 python3 tools/build_requirements.py                        # the newest Forever build
 python3 tools/build_requirements.py --build 1.60.1.71346   # one build
 python3 tools/build_requirements.py --dir <folder> --build 1.60.1.71346   # the nine tables' CSVs already downloaded
+```
+
+`tools/build_mining.py` (1.150, FRV-537; Python 3.8+, standard library only) makes `trade/MiningData.lua`: Mining's
+recipes by spell (skill line 186 in `SkillLineAbility`, the spells that make an item from materials: `SpellEffect`,
+`SpellReagents`), each with its English name (`SpellName`), cast time (`SpellMisc`, `SpellCastTimes`), spell focus by
+name (`SpellCastingRequirements`, `SpellFocusObject`) and whether it makes a camp feature (`ItemEffect`,
+`ItemXItemEffect`), from the client's tables on wago.tools (product `wowf`; build 1.60.1.71346: 18 recipes, 15 of them
+with a focus, 3 camp features). The skill at which a trainer teaches each smelt is not in those tables: `TRAINER_SKILL`
+in the generator is written by hand with its source (the Mining trainer of ForeverArtisan's contacts, FRV-531); a
+trainer the contacts saw wins in the game. It stops when that list names a spell that is no Mining recipe or a focus
+has no name; run it again after a client patch and bump the version:
+
+```
+python3 tools/build_mining.py                        # the newest Forever build
+python3 tools/build_mining.py --build 1.60.1.71346   # one build
+python3 tools/build_mining.py --dir <folder> --build 1.60.1.71346   # the ten tables' CSVs already downloaded
 ```
 
 `tools/build_itemsets.py` (1.100, FRV-289; Python 3.8+, standard library only) makes `trade/ItemSetData.lua`: how

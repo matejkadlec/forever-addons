@@ -4,11 +4,15 @@ local _, FM = ...
 -- tables (build 1.60.1.71346, read through wago.tools, product wowf), so it holds in any client language.
 -- Made by tools/build_requirements.py: never edit by hand, run it again after a client patch.
 
--- The camp feature that serves a recipe's spell focus under another name (SpellCastingRequirements; the
--- generator's aliases), the Camping recipe trade/Sources.lua takes as its station:
+-- The camp feature that serves a recipe's spell focus by ID (SpellCastingRequirements; the generator's aliases: under
+-- another name, or for Mining's recipes, which ForeverArtisan does not list), the Camping recipe trade/Sources.lua
+-- takes as its station:
 --   focus 663 -> item 279990: the focus "Alchemy Lab" (SpellFocusObject 663) is served by the camp feature
 --     "Alchemy Laboratory" (item 279990, made by the Alchemy recipe 1263078): warcraft.wiki.gg, Camping: "crafting
 --     station for recipes requiring an Alchemy Lab"; not verified in game
+--   focus 2259 -> item 279952: the focus "Molten Foundry" (SpellFocusObject 2259, Smelt Heavy Thorium) is the camp
+--     feature of the same name (item 279952, made by the Mining recipe 1263071); FRV-531: no source places a Molten
+--     Foundry in the world; not verified in game
 -- [recipe spell ID] = the camp feature's item ID
 FM.CRAFT_STATION = {
     [17632] = 279990, -- Alchemist's Stone
@@ -25,6 +29,7 @@ FM.CRAFT_STATION = {
     [1293560] = 279990, -- Flask of Natural Aggression
     [1293561] = 279990, -- Flask of Natural Precision
     [1293562] = 279990, -- Flask of Natural Swiftness
+    [1306126] = 279952, -- Smelt Heavy Thorium
 }
 
 -- The spell focus a recipe needs that the world provides (FRV-532; SpellCastingRequirements and the generator's
@@ -42,6 +47,9 @@ FM.CRAFT_STATION = {
 --     both in Naxxramas (area 3456); not verified in game
 -- [recipe spell ID] = true (free in the world), else the place it stands in ("" when no source names one)
 FM.CRAFT_FOCUS = {
+    [2657] = true, -- Smelt Copper
+    [2658] = true, -- Smelt Silver
+    [2659] = true, -- Smelt Bronze
     [2661] = true, -- Copper Chain Belt
     [2662] = true, -- Copper Chain Pants
     [2663] = true, -- Copper Bracers
@@ -66,6 +74,9 @@ FM.CRAFT_FOCUS = {
     [3295] = true, -- Deadly Bronze Poniard
     [3296] = true, -- Heavy Bronze Mace
     [3297] = true, -- Mighty Iron Hammer
+    [3304] = true, -- Smelt Tin
+    [3307] = true, -- Smelt Iron
+    [3308] = true, -- Smelt Gold
     [3319] = true, -- Copper Chain Boots
     [3321] = true, -- Copper Chain Vest
     [3323] = true, -- Runed Copper Gauntlets
@@ -97,6 +108,7 @@ FM.CRAFT_FOCUS = {
     [3511] = true, -- Golden Scale Cuirass
     [3513] = true, -- Polished Steel Boots
     [3515] = true, -- Golden Scale Boots
+    [3569] = true, -- Smelt Steel
     [3922] = true, -- Handful of Copper Bolts
     [3923] = true, -- Rough Copper Bomb
     [3924] = true, -- Copper Tube
@@ -189,6 +201,8 @@ FM.CRAFT_FOCUS = {
     [10011] = true, -- Blight
     [10013] = true, -- Ebon Shiv
     [10015] = true, -- Truesilver Champion
+    [10097] = true, -- Smelt Mithril
+    [10098] = true, -- Smelt Truesilver
     [11454] = true, -- Inlaid Mithril Cylinder
     [11643] = true, -- Golden Scale Gauntlets
     [12259] = true, -- Silvered Bronze Leggings
@@ -229,6 +243,7 @@ FM.CRAFT_FOCUS = {
     [13240] = true, -- The Mortar: Reloaded
     [14379] = true, -- Golden Rod
     [14380] = true, -- Truesilver Rod
+    [14891] = "Blackrock Depths", -- Smelt Dark Iron
     [15255] = true, -- Mechanical Repair Kit
     [15292] = "Blackrock Depths", -- Dark Iron Pulverizer
     [15293] = "Blackrock Depths", -- Dark Iron Mail
@@ -239,6 +254,7 @@ FM.CRAFT_FOCUS = {
     [15633] = true, -- Lil' Smoky
     [15972] = true, -- Glinting Steel Dagger
     [15973] = true, -- Searing Golden Blade
+    [16153] = true, -- Smelt Thorium
     [16642] = true, -- Thorium Armor
     [16643] = true, -- Thorium Belt
     [16644] = true, -- Thorium Bracers
@@ -313,6 +329,7 @@ FM.CRAFT_FOCUS = {
     [22793] = true, -- Biznicks 247x128 Accurascope
     [22795] = true, -- Core Marksman Rifle
     [22797] = true, -- Force Reactive Disk
+    [22967] = true, -- Smelt Elementium
     [23071] = true, -- Truesilver Transformer
     [23077] = true, -- Gyrofreeze Ice Reflector
     [23081] = true, -- Hyper-Radiant Flame Reflector
@@ -398,6 +415,7 @@ FM.CRAFT_FOCUS = {
     [1213504] = true, -- Obsidian Sageblade
     [1213506] = true, -- Obsidian Defender
     [1213588] = true, -- Tuned Force Reactive Disk
+    [1213638] = true, -- Smelt Obsidian-Infused Thorium Bar
     [1213643] = true, -- Obsidian Grinding Stone
     [1213709] = true, -- Ironvine Belt
     [1213711] = true, -- Ironvine Gloves
@@ -416,6 +434,7 @@ FM.CRAFT_FOCUS = {
     [1223789] = "Naxxramas", -- Icebane Gauntlets
     [1223791] = "Naxxramas", -- Icebane Bracers
     [1245287] = true, -- Copper Rod
+    [1249637] = true, -- Smelt Azerothium
     [1252229] = true, -- Gemmed Copper Boots
     [1252230] = true, -- Strange Copper Boots
     [1252231] = true, -- Glowing Copper Boots

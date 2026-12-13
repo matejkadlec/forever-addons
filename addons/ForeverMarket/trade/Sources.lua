@@ -15,7 +15,8 @@ local tonumber = tonumber
 local string_find = string.find
 local string_match = string.match
 
--- line: the profession's skill line (the IDs of ui/OpenRecipe.lua's SKILL_LINES and FM.PATTERN_SKILL_LINES)
+-- line: the profession's skill line (the IDs of ui/OpenRecipe.lua's SKILL_LINES and FM.PATTERN_SKILL_LINES); smelts:
+-- Mining (FRV-537), whose recipes come from the client's data (trade/Mining.lua: ForeverArtisan saves none)
 local PROFESSIONS = {
     { db = "ForeverArtisanLeatherworkingDB", name = "Leatherworking", short = "LW", line = 165 },
     { db = "ForeverArtisanCookingDB", name = "Cooking", short = "Cook", line = 185 },
@@ -24,13 +25,14 @@ local PROFESSIONS = {
     { db = "ForeverArtisanBlacksmithingDB", name = "Blacksmithing", short = "BS", line = 164 },
     { db = "ForeverArtisanAlchemyDB", name = "Alchemy", short = "Alch", line = 171 },
     { db = "ForeverArtisanEngineeringDB", name = "Engineering", short = "Eng", line = 202 },
+    { db = "ForeverArtisanMiningDB", name = "Mining", short = "Mine", line = 186, smelts = true },
 }
 FM.PROFESSIONS = PROFESSIONS
 
 -- The professions' names in the client's language (FRV-433: Forever's realms have French, German, Spanish, Russian and
 -- Portuguese players), which a trainer's skill requirement (ForeverArtisan Contacts' skillReq, the client's
 -- GetTrainerServiceSkillReq) and a pattern's "Requires Leatherworking (200)" line use: English name -> the client's,
--- from C_TradeSkillUI.GetTradeSkillDisplayName(skill line); kept once all seven answered
+-- from C_TradeSkillUI.GetTradeSkillDisplayName(skill line); kept once all of them answered
 local localNames
 local function LocalNames()
     if localNames then return localNames end
@@ -2038,6 +2040,14 @@ function FM.BuildSources()
         local has = false
         for _, prof in ipairs(PROFESSIONS) do
             local data = CharData(_G[prof.db], c.who)
+            local trade = HasTrade(account, prof.name)
+            -- Mining's recipes from the client's data, with what the character knows (FRV-537, trade/Mining.lua);
+            -- another character whose skill ForeverArtisan knows but whose smelts were never saved: not read yet
+            if prof.smelts then
+                trade = trade or (not c.current and data and (tonumber(data.skill) or 0) > 0) or false
+                data = FM.MiningData and FM.MiningData(c, data, WindowRecipes(false, not c.current and c.key or nil),
+                    c.current and learnedNow or nil) or nil
+            end
             if data and type(data.recipes) == "table" and (data.skill or 0) > 0 then
                 has = true
                 profNames[prof.name] = true
@@ -2045,7 +2055,7 @@ function FM.BuildSources()
                 profs[#profs + 1] = { name = prof.name, short = prof.short, skill = data.skill, max = data.skillMax,
                     char = c.key, class = c.class, current = c.current or nil,
                     value = c.current and prof.short or (prof.short .. "@" .. c.key) }
-            elseif HasTrade(account, prof.name) then
+            elseif trade then
                 unread[#unread + 1] = { char = c.key, class = c.class, current = c.current or nil, prof = prof.name }
             end
         end
@@ -2125,6 +2135,8 @@ function FM.BuildSources()
         local first = c.current and FM.PlayerFirstName() or (c.who and c.who.first) or c.name
         routesByChar[c.key] = routesByChar[c.key] or RoutesFor(contactRoutes, first)
         local routes = routesByChar[c.key]
+        -- a smelt's trainer names it by its bar, or only the skill is known (FRV-537, trade/Mining.lua)
+        if prof.smelts and FM.MiningRoutes then routes = FM.MiningRoutes(routes, data) end
         -- its specialization: the logged-in character's read now, another's as it last saved it ("" none, nil not
         -- known yet: every recipe of a specialization then waits for one, as for a character without one)
         local charSpec
@@ -2364,11 +2376,12 @@ function FM.Sources()
 end
 
 -- Why no recipe is known (the empty text of Craft and Learn, FRV-27; FRV-420): "artisan" while none of ForeverArtisan's
--- seven profession modules (PROFESSIONS) is loaded (none of their saved tables exists); nil while one of them has read
--- recipes of this character; "none" while this character has none of the seven (ForeverArtisan's entries of it and its
--- account record name no skill in them: its professions are ones Forever Marketplace does not read); else "window": a
--- profession of the seven has a skill and no recipe read (ForeverArtisan makes the entry at login, with an empty recipe
--- list until the window is opened), or ForeverArtisan holds no entry of this character yet
+-- profession modules of the professions read (PROFESSIONS) is loaded (none of their saved tables exists); nil while one
+-- of them has read recipes of this character, or it has Mining (FRV-537: its recipes come from the client's data);
+-- "none" while this character has none of them (ForeverArtisan's entries of it and its account record name no skill in
+-- them: its professions are ones Forever Marketplace does not read); else "window": a profession of them has a skill
+-- and no recipe read (ForeverArtisan makes the entry at login, with an empty recipe list until the window is opened),
+-- or ForeverArtisan holds no entry of this character yet
 function FM.RecipesMissing()
     local any, entry, known = false, false, false
     local account = AccountChar()
@@ -2376,6 +2389,8 @@ function FM.RecipesMissing()
         local db = _G[prof.db]
         if type(db) == "table" then any = true end
         local data = CharData(db)
+        -- Mining's recipes come from the client's data (FRV-537): a miner has them without any window
+        if prof.smelts and FM.MiningData and FM.MiningData({ current = true }, data) then return nil end
         local skill = data and tonumber(data.skill) or 0
         if skill > 0 and type(data.recipes) == "table" and next(data.recipes) ~= nil then return nil end
         if data then entry = true end
@@ -2405,7 +2420,7 @@ end
 
 -- What ForeverArtisan's Trade Contacts and your own merchant readings know (FRV-424: the texts that tell a new player
 -- to open trainers and vendors once): { contacts = ForeverArtisan_Contacts is loaded (its saved table exists),
--- trainers = a trainer of the seven professions was seen (one of its skills needs one of them, read as ReadContacts
+-- trainers = a trainer of the professions read was seen (one of its skills needs one of them, read as ReadContacts
 -- reads skillReq: Trade Contacts keep class trainers as kind "trainer" too, review round 1 of PR 174), vendors = a
 -- vendor's goods were seen (Trade Contacts, or R.vendorSeen) }
 function FM.VisitsKnown()
@@ -2446,11 +2461,15 @@ end
 local SKILL_SETTLE, SKILL_GAP = 1, 10
 local skillPending, skillPassAt = false, nil
 
--- The skill ForeverArtisan holds in each profession, in one text
+-- The skill ForeverArtisan holds in each profession, in one text; Mining's as the client tells it (FRV-537)
 function FM.SkillSignature()
     local parts = {}
     for i, prof in ipairs(PROFESSIONS) do
         local data = CharData(_G[prof.db])
+        if prof.smelts and FM.MiningRead then
+            local live = FM.MiningRead()
+            if type(live) == "table" then data = live elseif live == false then data = nil end
+        end
         parts[i] = tostring(data and tonumber(data.skill) or 0)
     end
     return table.concat(parts, ",")
@@ -2497,6 +2516,9 @@ local function LearnedSignature()
         for _, r in pairs(data and type(data.recipes) == "table" and data.recipes or {}) do
             if type(r) == "table" and r.learned then n = n + 1 end
         end
+        -- Mining: the smelts the client says you know (FRV-537)
+        local live = prof.smelts and FM.MiningRead and FM.MiningRead()
+        if type(live) == "table" then n = #live.known end
         parts[i] = n
     end
     return table.concat(parts, ",")

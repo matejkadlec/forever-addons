@@ -1,7 +1,7 @@
 local _, FM = ...
 
 -- The recipe each pattern teaches (FRV-458), from the WoW: Forever client's own tables (build 1.60.1.71346, read
--- through wago.tools, product wowf): the recipe items (Item, ClassID 9) of Alchemy, Blacksmithing, Cooking, Engineering, First Aid, Leatherworking, Tailoring
+-- through wago.tools, product wowf): the recipe items (Item, ClassID 9) of Alchemy, Blacksmithing, Cooking, Engineering, First Aid, Leatherworking, Mining, Tailoring
 -- and the spell each teaches (ItemXItemEffect, ItemEffect TriggerType 6; SkillLineAbility). A pattern is matched
 -- to its recipe by that spell (ForeverArtisan's recipe id), in any client language (trade/Sources.lua).
 -- Made by tools/build_patterns.py: never edit by hand, run it again after a client patch.
@@ -882,6 +882,7 @@ FM.PATTERN_SPELL = {
     [234263] = 1213578,
     [234264] = 1213586,
     [234265] = 1213588,
+    [234278] = 1213638,
     [234279] = 1213643,
     [234280] = 1213646,
     [234289] = 1213709,
@@ -1601,6 +1602,7 @@ FM.PATTERN_SPELL = {
     [273087] = 1283400,
     [273092] = 1263034,
     [273096] = 1263031,
+    [273097] = 1262975,
     [273099] = 1263032,
     [273101] = 1291341,
     [273102] = 1262978,
@@ -1611,6 +1613,7 @@ FM.PATTERN_SPELL = {
     [273117] = 1263083,
     [273118] = 1263001,
     [273121] = 1263079,
+    [273122] = 1263071,
     [273124] = 1263080,
     [273952] = 1292920,
     [273953] = 1292921,
@@ -2702,6 +2705,7 @@ FM.PATTERN_RECIPE = {
     [1213578] = { 233986, 3, 234005, 3, 234007, 1, 234008, 1, 12365, 1 },
     [1213586] = { 233987, 1, 234005, 20, 234012, 30, 234009, 8, 234011, 8, 234010, 8, 234007, 8 },
     [1213588] = { 233988, 1, 18168, 1, 234007, 4, 234003, 8, 234005, 5 },
+    [1213638] = { 234003, 1, 12655, 2, 22203, 2 },
     [1213643] = { 234004, 1, 22202, 5 },
     [1213646] = { 234005, 1, 22202, 2 },
     [1213709] = { 234288, 1, 12655, 8, 12803, 4, 19726, 4 },
@@ -3324,6 +3328,7 @@ FM.PATTERN_RECIPE = {
     [1259345] = { 255719, 3, 7080, 1, 2692, 1, 2594, 1 },
     [1259348] = { 255721, 1, 4304, 2, 4291, 2 },
     [1259349] = { 255722, 1, 8170, 2, 14047, 2, 8343, 2 },
+    [1262975] = { 279948, 1, 2838, 2, 2772, 1, 2842, 1 },
     [1262978] = { 279957, 1, 12037, 2, 12204, 1, 3713, 1 },
     [1262996] = { 279940, 1, 6452, 1, 8544, 2, 4470, 2 },
     [1263001] = { 279951, 1, 4470, 2, 6453, 2, 14530, 5 },
@@ -3333,6 +3338,7 @@ FM.PATTERN_RECIPE = {
     [1263034] = { 279949, 1, 4375, 2, 4371, 1, 4234, 1 },
     [1263041] = { 279988, 1, 2841, 5, 3478, 2, 2319, 2 },
     [1263067] = { 279982, 1, 10284, 10, 159, 5, 3713, 4 },
+    [1263071] = { 279952, 1, 12359, 5, 12365, 2, 6037, 1 },
     [1263073] = { 279955, 1, 273127, 1, 12359, 5, 8170, 2 },
     [1263078] = { 279990, 1, 273125, 1, 8925, 1, 13463, 2 },
     [1263079] = { 279945, 1, 273130, 1, 8170, 5, 14341, 1 },

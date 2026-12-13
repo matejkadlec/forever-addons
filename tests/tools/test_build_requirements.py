@@ -5,7 +5,8 @@ professions' recipes), the focuses the world provides (free: the Anvil; place-bo
 never a camp feature's), every tool's items (by the tool category's type and mask, or the one item required), crafted
 when every item is bound on pickup and made by a recipe (the Philosopher's Stone; never the Blacksmith Hammer, which a
 vendor sells), what a vendor asks for a tool's item that is not bound, the camp features (spell category 97, one
-cooldown of 1 hour), the checks that stop it, and the Lua it writes. Standard library only; run from the repository
+cooldown of 1 hour), Mining's recipes (FRV-537: its smelts and camp features, never its gathering spells; the Molten
+Foundry by its alias), the checks that stop it, and the Lua it writes. Standard library only; run from the repository
 root (tests/run.sh).
 """
 import importlib.util
@@ -45,20 +46,27 @@ def tables():
     recipe (2660, Blacksmithing, the Anvil and a Blacksmith Hammer), Dark Iron Mail (15293, the Black Anvil and a hammer),
     Hammer of the Titans (16988, the Master Forge, a camp feature's focus), a cook's (2538, Flint and Tinder), an
     engineer's (3926, a hammer and an Arclight Spanner), a spell of no read profession with focus 663 and focus 1
-    (99999), and the camp features Alchemy Laboratory and Tanning Rack."""
+    (99999), Mining's Smelt Copper (2657, the Forge), Smelt Heavy Thorium (1306126, the Molten Foundry), the Molten
+    Foundry's recipe (1263071) and a gathering spell (2575, a Mining Pick, makes nothing), and the camp features Alchemy
+    Laboratory, Tanning Rack and Molten Foundry."""
     return {
         "SkillLineAbility": rows({"Spell": 17635, "SkillLine": 171}, {"Spell": 17187, "SkillLine": 171},
                                  {"Spell": 2660, "SkillLine": 164}, {"Spell": 2538, "SkillLine": 185},
                                  {"Spell": 15293, "SkillLine": 164}, {"Spell": 16988, "SkillLine": 164},
-                                 {"Spell": 3926, "SkillLine": 202}, {"Spell": 99999, "SkillLine": 333}),
+                                 {"Spell": 3926, "SkillLine": 202}, {"Spell": 99999, "SkillLine": 333},
+                                 {"Spell": 2657, "SkillLine": 186}, {"Spell": 1306126, "SkillLine": 186},
+                                 {"Spell": 1263071, "SkillLine": 186}, {"Spell": 2575, "SkillLine": 186}),
         "SpellCastingRequirements": rows({"SpellID": 17635, "RequiresSpellFocus": 663},
                                          {"SpellID": 2660, "RequiresSpellFocus": 1},
                                          {"SpellID": 15293, "RequiresSpellFocus": 623},
                                          {"SpellID": 16988, "RequiresSpellFocus": 2261},
                                          {"SpellID": 3926, "RequiresSpellFocus": 1},
-                                         {"SpellID": 99999, "RequiresSpellFocus": 663}),
+                                         {"SpellID": 99999, "RequiresSpellFocus": 663},
+                                         {"SpellID": 2657, "RequiresSpellFocus": 3},
+                                         {"SpellID": 1306126, "RequiresSpellFocus": 2259}),
         "SpellTotems": rows(totems(17187, cat0=12), totems(2660, cat0=162), totems(2538, item0=4471),
-                            totems(15293, cat0=162), totems(3926, cat0=162, cat1=14), totems(99999, cat0=12)),
+                            totems(15293, cat0=162), totems(3926, cat0=162, cat1=14), totems(99999, cat0=12),
+                            totems(2575, cat0=165)),
         "TotemCategory": rows({"ID": 12, "TotemCategoryType": 22, "TotemCategoryMask": 1, "Name_lang": "Philosopher's Stone"},
                               {"ID": 162, "TotemCategoryType": 24, "TotemCategoryMask": 4, "Name_lang": "Blacksmith Hammer"},
                               {"ID": 14, "TotemCategoryType": 24, "TotemCategoryMask": 1, "Name_lang": "Arclight Spanner"},
@@ -67,19 +75,25 @@ def tables():
                            item(5956, 162, 0, "Blacksmith Hammer", 18), item(285281, 162, 1, "Arcanite Blacksmith Hammer", 130932),
                            item(6219, 14, 0, "Arclight Spanner", 721),
                            item(260811, 161, 0, "Gnomish Army Knife"), item(4471, 0, 0, "Flint and Tinder", 135),
-                           item(279990, 0, 0, "Alchemy Laboratory"), item(279941, 0, 0, "Tanning Rack")),
+                           item(279990, 0, 0, "Alchemy Laboratory"), item(279941, 0, 0, "Tanning Rack"),
+                           item(279952, 0, 0, "Molten Foundry")),
         "SpellEffect": rows({"SpellID": 11459, "Effect": 24, "EffectItemType": 9149},
                             {"SpellID": 17632, "Effect": 24, "EffectItemType": 13503},
                             {"SpellID": 1317964, "Effect": 24, "EffectItemType": 285281},
                             {"SpellID": 1263078, "Effect": 24, "EffectItemType": 279990},
-                            {"SpellID": 1263000, "Effect": 6, "EffectItemType": 279941}),
+                            {"SpellID": 1263000, "Effect": 6, "EffectItemType": 279941},
+                            {"SpellID": 2657, "Effect": 24, "EffectItemType": 2840},
+                            {"SpellID": 1306126, "Effect": 24, "EffectItemType": 251291},
+                            {"SpellID": 1263071, "Effect": 24, "EffectItemType": 279952}),
         "ItemEffect": rows({"ID": 1, "SpellCategoryID": 97, "CategoryCoolDownMSec": 3600000},
                            {"ID": 2, "SpellCategoryID": 97, "CategoryCoolDownMSec": 3600000},
-                           {"ID": 3, "SpellCategoryID": 4, "CategoryCoolDownMSec": 120000}),
+                           {"ID": 3, "SpellCategoryID": 4, "CategoryCoolDownMSec": 120000},
+                           {"ID": 4, "SpellCategoryID": 97, "CategoryCoolDownMSec": 3600000}),
         "ItemXItemEffect": rows({"ItemID": 279990, "ItemEffectID": 1}, {"ItemID": 279941, "ItemEffectID": 2},
-                                {"ItemID": 118, "ItemEffectID": 3}),
+                                {"ItemID": 118, "ItemEffectID": 3}, {"ItemID": 279952, "ItemEffectID": 4}),
         "SpellName": rows({"ID": 17635, "Name_lang": "Flask of the Titans"},
-                          {"ID": 17187, "Name_lang": "Transmute: Arcanite"}),
+                          {"ID": 17187, "Name_lang": "Transmute: Arcanite"},
+                          {"ID": 1306126, "Name_lang": "Smelt Heavy Thorium"}),
     }
 
 
@@ -96,8 +110,16 @@ HAMMER, STONE, SPANNER, FLINT = ("category", 162), ("category", 12), ("category"
 class BuildRequirements(unittest.TestCase):
     def test_station_by_alias(self):
         _, _, _, station, _ = build(tables())
-        # the flask: the Laboratory; the smith's Anvil (focus 1) has no alias; a spell of no profession is left out
-        self.assertEqual(station, {17635: 279990})
+        # the flask: the Laboratory; Smelt Heavy Thorium: the Molten Foundry (FRV-537: ForeverArtisan does not list
+        # Mining's recipes, so the camp feature of the focus' own name is found by ID); the smith's Anvil (focus 1) has no
+        # alias; a spell of no profession is left out
+        self.assertEqual(station, {17635: 279990, 1306126: 279952})
+
+    def test_mining_recipes_only(self):
+        # Mining's smelts and camp features are recipes, its gathering spell (it makes nothing) is none (FRV-537)
+        spells = br.recipe_spells(tables())
+        self.assertTrue({2657, 1306126, 1263071} <= spells)
+        self.assertNotIn(2575, spells)
 
     def test_every_tool_by_its_items(self):
         _, _, _, _, (by_spell, tools) = build(tables())
@@ -127,9 +149,9 @@ class BuildRequirements(unittest.TestCase):
     def test_world_focuses(self):
         t = tables()
         spells = br.recipe_spells(t)
-        # the Anvil free, the Black Anvil in Blackrock Depths; the Master Forge (a camp feature), the Alchemy Lab (an
-        # alias) and a spell of no read profession get none
-        self.assertEqual(br.world_focuses(t, spells), {2660: True, 3926: True, 15293: "Blackrock Depths"})
+        # the Anvil and the Forge free, the Black Anvil in Blackrock Depths; the Master Forge (a camp feature), the Alchemy
+        # Lab and the Molten Foundry (aliases) and a spell of no read profession get none
+        self.assertEqual(br.world_focuses(t, spells), {2660: True, 3926: True, 15293: "Blackrock Depths", 2657: True})
 
     def test_vendor_prices_of_the_tools(self):
         _, _, _, _, (_, tools) = build(tables())
@@ -139,7 +161,7 @@ class BuildRequirements(unittest.TestCase):
 
     def test_camp_features(self):
         _, _, camps, _, _ = build(tables())
-        self.assertEqual(camps, {279990, 279941})
+        self.assertEqual(camps, {279990, 279941, 279952})
 
     def test_checks_that_stop_it(self):
         t = tables()
@@ -178,6 +200,7 @@ class BuildRequirements(unittest.TestCase):
         self.assertEqual(lines[0], "local _, FM = ...")
         self.assertIn("FM.CRAFT_STATION = {", lines)
         self.assertIn("    [17635] = 279990, -- Flask of the Titans", lines)
+        self.assertIn("    [1306126] = 279952, -- Smelt Heavy Thorium", lines)
         self.assertIn("local T12 = { 9149, 13503, crafted = true } -- Philosopher's Stone", lines)
         self.assertIn("local T162 = { 5956, 260811, 285281 } -- Blacksmith Hammer", lines)
         self.assertIn("local I4471 = { 4471 } -- Flint and Tinder", lines)
