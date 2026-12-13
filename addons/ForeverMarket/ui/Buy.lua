@@ -589,6 +589,7 @@ local function CreateControls(f)
     Tip(list, "List", "What the tab lists. Plan: what the plan's picks buy at the AH, one group per pick, with what is still to buy and the plan's max price. Flips: the Flip tab's AH flips. Favorites and Watchlist: your lists (a watch's Drops to as Up to). Selection: what a row's menu sent with Show on Buy tab. Search: what the search box found.", "shift")
     list:Hide()
     c.list = list
+    FM.TourAnchor("table.buyList", list)
 
     local leftOnly = FM.TextCheck(f, "Only what is left to buy")
     leftOnly:SetScript("OnClick", function(self)
@@ -709,6 +710,7 @@ local function CreatePanel(f, geo)
     panel.empty:SetPoint("RIGHT", panel, "RIGHT", -4, 0)
     panel.empty:SetWordWrap(true)
     panel:Hide()
+    FM.TourAnchor("table.buyPanel", panel)
     return panel
 end
 

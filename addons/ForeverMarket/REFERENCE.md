@@ -677,7 +677,7 @@ One window with everything that can be listed, read from the help source (`core/
 never lists a tab, click or command the AddOn does not have:
 
 * **Ways in:** the `?` left of the gear in the marketplace's title bar (tooltip "Help" / "Every tab, click, key and
-  command."), a click on the sniper window's `?` (its hover keeps the sniper's six lines and ends in "Click: open the
+  command."), a click on the sniper window's `?` (its hover keeps the sniper's seven lines and ends in "Click: open the
   help page"; it opens on the Sniper section), `/fm help` (it still prints the command list in the chat; a word `/fm`
   does not know prints "Failed to find subcommand 'X'. Use /fm help to see available commands" since 1.123, FRV-427,
   the list until then) and **Open help** on the settings page's About tab. Each of them opens the page or closes it when it is open;
@@ -697,22 +697,22 @@ never lists a tab, click or command the AddOn does not have:
     data: recipes read on this character, a snapshot saved, a plan with a pick (the plan shown now, else the plan log
     of the last 14 days). Step 3 names the key bound now ("Press U") or, with no key, `/fm`
   * **Tabs:** the four groups in their colors with what each is for, one line per tab in the strip's order with what
-    it needs ("Needs Pawn."), "(hidden in the settings)" after a tab hidden in Settings > Tabs, then the lists of
-    Items (Watchlist, Favorites, Ignored)
+    it needs ("Needs Pawn."), "(hidden in the settings)" after a tab hidden in Settings > Tabs, Learn's list Level up
+    under its tab, then the lists of Items (Watchlist, Favorites, Ignored)
   * **Clicks and keys:** every click, modified click, gesture and key, grouped: anywhere in the game, the marketplace,
     its rows (with the tabs where a click works), the sniper, item tooltips and chat. The two keys as they are bound
     now, "not bound" when you cleared one
-  * **Sniper:** the six lines of the sniper's `?`
+  * **Sniper:** the seven lines of the sniper's `?`
   * **Commands:** every `/fm` word, the ones to start with first, then the rest, what is stored and why last
   * **Words:** the terms that stand in several places (Latest snapshot, Deep scan, C/8h, C/24h, Conf., PPG, PPH,
     Expected, List at, Usual, On AH, Min. price, Max mat buy, Sold per auction, Undercut, Ahead, Held from the AH and
     the four Flip strategies), each with the sentence of the tooltip that defines it; those tooltips read the same
     sentence from the help source
 
-## Guided tour (1.127, FRV-159 to FRV-161; its chapters since 1.129, FRV-162, FRV-163, FRV-167: core/Tour.lua, ui/Tour.lua)
+## Guided tour (1.127, FRV-159 to FRV-161; its chapters since 1.129, FRV-162, FRV-163, FRV-167, Buy since 1.156, FRV-495: core/Tour.lua, ui/Tour.lua)
 
 Bubbles that point at the parts of the marketplace and the sniper, one step at a time, with an arrow and a gold
-outline around what they point at. Everything they say is also on the help page. After the welcome come four chapters:
+outline around what they point at. Everything they say is also on the help page. After the welcome come five chapters:
 
 * **Auction House:** with nothing saved yet, "First stop: an Auction House" (also: open each profession window once so
   its recipes are read), hidden by its **OK** until you get there. At the Auction House it shows the three buttons,
@@ -732,6 +732,11 @@ outline around what they point at. Everything they say is also on the help page.
   for now), the budget row (Invest, Profit, Picks as "Dynamic picks count" has it) and Refresh. With Picks hidden in
   Settings > Tabs the chapter is passed. The tour selects the tab once per step: when you click another tab, its bubble
   waits until Picks is shown again
+* **Buy** (1.156, FRV-495): at the Auction House the tour selects the Buy tab and shows its lists (the plan's purchases,
+  Flips, Favorites, Watchlist, a search; while the plan has no pick it says to search for an item) and the listings of
+  the row you click with the bar under them. Away from the Auction House, where the strip has no Buy tab, a bubble says
+  so and waits for you to open the Auction House and the marketplace there; its **Skip** passes the chapter. Passed too
+  with Buy hidden in Settings > Tabs
 * **Sniper:** it asks you to open the sniper (**FM: snipe** or its key) and never opens it itself; then the mouse
   wheel's light (it buys while the window is open at the Auction House), the add row and the budget, each bubble beside
   the window: the light's and the add row's right of it, else left of it, level with what they point at (1.133,
@@ -740,7 +745,8 @@ outline around what they point at. Everything they say is also on the help page.
 
 The last step, "That's the tour", points at the help page's `?` while the marketplace is open (else it sits at the
 top of the screen) and has **Open help** next to **Done**. A step whose text depends on a setting says it the way the
-setting is: automatic scans, "Input tooltips only while Shift is held", "Dynamic picks count", the keys you bound.
+setting is: automatic scans, "Input tooltips only while Shift is held", "Enable row tooltips" (off: Alt+click in place of
+a hover, 1.156), "Dynamic picks count", "Require max units in sniper" (1.156), the keys you bound.
 
 * **When it starts:** on a new install, 6 seconds after the first loading screen and never during a fight, the
   welcome asks once per login until you click **Start the tour** or its X. An account that already used the AddOn gets
