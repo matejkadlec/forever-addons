@@ -87,20 +87,17 @@ end
 
 -- A pick's AH purchases at its dynamic snipe price: { [key] = price } and the uplift k, or nil when there is no room
 -- (k <= 0: the plan's prices stand) or the pick carries no numbers for it (pick.snipeDyn, trade/Picks.lua: its value per
--- item v, other = what the plan counted for all but its AH units, div = the items its cost is spread over). Every AH
--- purchase of its plan (pick.buys: ah units at its "up to", top) goes up by the same factor 1 + k, all its units at
--- that price (the worst case): the cost per item (other + spend x (1 + k)) / div stays at most FM.MaxCostFor(rule, v).
--- A price is rounded down to a whole copper and never under its "up to"
+-- item v, other = what the plan counted for all but its AH units, div = the items its cost is spread over, spend = its
+-- AH purchases at their "up to" prices as the plan made them, FM.PickAHSpend). Every AH purchase of its plan (pick.buys:
+-- its "up to", top) goes up by the same factor 1 + k, all its units at that price (the worst case): the cost per item
+-- (other + spend x (1 + k)) / div stays at most FM.MaxCostFor(rule, v). spend and div are the plan's own units: a set
+-- flip's purchases since its plan come off pick.buys later (ShowSet), never off them (review round 1 of PR 220: the
+-- price rose by its units over the units left). A price is rounded down to a whole copper and never under its "up to"
 function FM.PickSnipePrices(pick, rule)
     local d = type(pick) == "table" and pick.snipeDyn
     if type(d) ~= "table" or type(pick.buys) ~= "table" or type(rule) ~= "table" then return nil end
-    local v, other, div = tonumber(d.v), tonumber(d.other) or 0, tonumber(d.div)
-    if not (v and div and div > 0) then return nil end
-    local spend = 0
-    for _, b in ipairs(pick.buys) do
-        if type(b.ah) == "number" and type(b.top) == "number" and b.ah > 0 then spend = spend + b.ah * b.top end
-    end
-    if not (spend > 0) then return nil end
+    local v, other, div, spend = tonumber(d.v), tonumber(d.other) or 0, tonumber(d.div), tonumber(d.spend)
+    if not (v and div and div > 0 and spend and spend > 0) then return nil end
     local k = (FM.MaxCostFor(rule, v) * div - other) / spend - 1
     if not (k > 0) or k == math.huge then return nil end
     local prices = {}

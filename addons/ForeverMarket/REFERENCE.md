@@ -4801,8 +4801,9 @@ per purchase.
     the plan's Profit minimum (`FM.trade.pickProfit`, the rule the plan shown was made with) when every AH unit it buys
     costs that much: the plan records per pick `snipeDyn` = { v (what one item brings as the Profit check counts it:
     its profit per item plus its cost per item), other (what the plan counted of its cost outside its AH units:
-    materials held or from a vendor), div (the items its cost is spread over) } and its AH spend at the "up to"
-    prices (`trial.ahCost`, `FM.PickAHCounted`); one uplift k for all its AH purchases, (`FM.MaxCostFor`(rule, v) x
+    materials held or from a vendor; `FM.PickAHCounted` takes the AH units' `trial.ahCost` off), div (the items its
+    cost is spread over), spend (its AH purchases at their "up to" prices, `FM.PickAHSpend`, recorded with `pick.buys`
+    before a set flip's units bought since its plan come off them: review round 1 of PR 220) }; one uplift k for all its AH purchases, (`FM.MaxCostFor`(rule, v) x
     div - other) / spend - 1, each price its "up to" x (1 + k) rounded down to a copper. `FM.MaxCostFor`: the % alone
     v / (1 + %), the amount alone v - amount, both "higher" the smaller of the two, "lower" the larger, "sum" (v -
     amount) / (1 + %). A craft pick raises all its AH materials by the same share; a flip pick prices on its Expected

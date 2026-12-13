@@ -1541,6 +1541,16 @@ local function AHBuys(trial)
     return list
 end
 
+-- What a pick's AH purchases cost at their "up to" prices, every unit at its top (FRV-558: the spend of the sniper's
+-- dynamic price, recorded with pick.buys before a set flip's units bought since its plan come off them, ShowSet)
+function FM.PickAHSpend(buys)
+    local n = 0
+    for _, b in ipairs(type(buys) == "table" and buys or EMPTY) do
+        if type(b.ah) == "number" and type(b.top) == "number" and b.ah > 0 then n = n + b.ah * b.top end
+    end
+    return n
+end
+
 ---------------------------------------------------------------- shopping list (FRV-79)
 -- What a row click of the market table searches at the AH: only what you would buy there. One list for every
 -- search (FM.SearchAH in ui/AHButton.lua): Auctionator's shopping list when Auctionator is loaded, else Blizzard's Buy
@@ -2227,6 +2237,7 @@ local function EvaluateCraft(c)
         pick.mainKey = mainKey
         pick.mainTop = plan.trial.top[mainKey]
         pick.buys = AHBuys(plan.trial)
+        pick.snipeDyn.spend = FM.PickAHSpend(pick.buys)
     end
 
     -- the tooltip (FRV-68): the sections it shares with the Craft tab's, { "s", id } (ui/RowTips.lua FM.TipPickSection),
@@ -2997,6 +3008,7 @@ local function EvaluateFlip(c)
     pick.mainTop = trial.top[row.key]
     pick.flipLevels = levels -- the prices it buys at, what "Hide this pick" saves (FRV-193)
     pick.buys = AHBuys(trial)
+    pick.snipeDyn.spend = FM.PickAHSpend(pick.buys)
     local overOne = items > (f.batch or items)
     local strategy = (dip and "  the price is under usual and comes back")
         or (buyout and f.thin and "  a thin market: its units at 40% of usual or under, listed now")
