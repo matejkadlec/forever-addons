@@ -235,6 +235,34 @@ H.test("upgrades best: the checkboxes are a switch, saved, BIS on and BCS off by
     H.eq(FM2.UpgradesBestMode(), "bcs", "after a reload: BCS")
 end)
 
+-- Review round 1: a character on This character whose own table is of before 1.154 (no upgradeBIS, no upgradeBCS) gets
+-- a key from the account only when it is read; unchecking BIS must not bring the account's BCS in
+H.test("upgrades best: This character with a table of before 1.154: unchecking BIS shows every row", function()
+    local FM, env = Load()
+    env.FireEvent("PLAYER_LOGIN")
+    H.eq(FM.SetSettingsScope("char"), true, "This character")
+    local own = FM.CharSettingsOf(FM.PlayerName())
+    own.upgradeBIS, own.upgradeBCS = nil, nil -- its table from before 1.154
+    local account = env.ForeverMarketDB.settings
+    H.eq(FM.UpgradesBestMode(), "bis", "BIS: the account's value, copied as it is read")
+    H.same({ own.upgradeBIS, own.upgradeBCS }, { true }, "only BIS copied")
+    -- another character on All characters checks BCS
+    account.upgradeBIS, account.upgradeBCS = false, true
+    FM.UpgradesSetBestMode("bis", false)
+    H.eq(FM.UpgradesBestMode(), nil, "BIS unchecked: neither, not the account's BCS")
+    H.same({ own.upgradeBIS, own.upgradeBCS }, { false, false }, "both saved in its own table")
+    H.same({ account.upgradeBIS, account.upgradeBCS }, { false, true }, "the account's untouched")
+    Rows(FM, env)
+    H.eq(Sorted(FM.TableRowsOf("upgrades")), "3001: 3002:", "every row")
+    -- a pair of trues edited by hand: unchecking BIS leaves neither
+    own.upgradeBIS, own.upgradeBCS = true, true
+    FM.UpgradesSetBestMode("bis", false)
+    H.eq(FM.UpgradesBestMode(), nil, "a saved pair: BIS unchecked, neither")
+    FM.UpgradesSetBestMode("bcs", true)
+    FM.UpgradesSetBestMode("bcs", false)
+    H.same({ FM.UpgradesBestMode(), own.upgradeBIS, own.upgradeBCS }, { nil, false, false }, "BCS checked and unchecked: neither")
+end)
+
 H.test("upgrades best: the tooltips of BIS and BCS", function()
     local FM, env = Load()
     local w = Filters(FM, env)

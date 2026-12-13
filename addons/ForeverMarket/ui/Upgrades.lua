@@ -316,16 +316,15 @@ function FM.UpgradesBestMode()
 end
 
 -- A click on BIS ("bis") or BCS ("bcs"), on = checked now: they work as a switch, checking one unchecks the other;
--- unchecking one leaves both unchecked (saved)
+-- unchecking one leaves both unchecked (saved). The other key is always written: a character's own settings table of
+-- before 1.154 gets a missing key from the account's value only when it is read, which may be BCS on (review round 1)
 function FM.UpgradesSetBestMode(mode, on)
     local s = Settings()
     on = on and true or false
     if mode == "bis" then
-        s.upgradeBIS = on
-        if on then s.upgradeBCS = false end
+        s.upgradeBIS, s.upgradeBCS = on, false
     elseif mode == "bcs" then
-        s.upgradeBCS = on
-        if on then s.upgradeBIS = false end
+        s.upgradeBIS, s.upgradeBCS = false, on
     end
 end
 
