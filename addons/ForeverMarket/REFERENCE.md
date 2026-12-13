@@ -1742,7 +1742,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   tab of before 1.89. The sections below describe each list.
 * **Favorites** = one row per favorite: its best use among Craft / Flip (its Vendor flips too) / Learn (highest PPG),
   list at, on AH, circulating, and the tabs it is in; tooltip and clicks act on the row of its best use (the tooltip without a "Best use" note since 1.152, FRV-551:
-  the Best use column shows it). Items in no tab show the latest record; their tooltip says only "In no tab right now
+  the Best use column shows it; the Watchlist, which has no such column, keeps it; a flip keeps Buy, Gold needed,
+  Sells, Expected profit and Worst case, which the Flip tab's columns show and the lists' do not). Items in no tab show the latest record; their tooltip says only "In no tab right now
   (no profitable craft or flip)" (its price and what is listed are the columns', two Market lines until 1.151). An item you also ignored shows only in Ignored, with its star. "Search all at the AH" (1.33,
   FRV-47, right of the search box where the other tabs have their filters): one search of every favorite that is
   not ignored, whatever the name filter shows (`FM.SearchAH`, below: Auctionator's Shopping tab when Auctionator is
@@ -2859,7 +2860,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     gain"), the market, and an orange note: "Cheap listings go fast: a click searches the AH.", or "Prices from 14:05: a
     click searches the AH." for a row with old prices. Since 1.152 (FRV-551) the tooltip leaves out what the row's
     columns show: Buy, Gold needed, Expected profit, Worst case and a plain flip's Sells, the deposit note of Min. price,
-    the usual price's two parts and the Dip chance's "measured on the author's realm" (the Backtest header keeps it)
+    the usual price's two parts and the Dip chance's "measured on the author's realm" (the Backtest header keeps it).
+    A flip shown on Favorites, Ignored or the Watchlist keeps Buy, Gold needed, Sells, Expected profit and Worst case
+    (`FlipTooltip(row, onList)`, `VendorTooltip(row, onList)`): no column of those lists shows them
   * **Dip rows are hidden while Exclude dip flips is checked** (1.74, FRV-259, the default; in Flip's filter row since
     1.89, in its Filters dialog until then; the footer says "dip flips hidden"): only the flips that wait for the price; a Buy-out lists now
     and stays (FRV-279). Uncheck it to see all three strategies

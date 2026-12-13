@@ -18,7 +18,7 @@ local table_sort = table.sort
 local GREY, GREEN, RED, ORANGE, LEVEL_ICON, WHITE = T.GREY, T.GREEN, T.RED, T.ORANGE, T.LEVEL_ICON, T.WHITE
 local Money, P1g, Count, IconText, QualityColor, Name = T.Money, T.P1g, T.Count, T.IconText, T.QualityColor, T.Name
 local LevelFor, FarmLevel, KIND_LABEL, PickKind = T.LevelFor, T.FarmLevel, T.KIND_LABEL, T.PickKind
-local TAB_BY_ID = T.TAB_BY_ID
+local TAB_BY_ID, USE_SHORT = T.TAB_BY_ID, T.USE_SHORT
 local CurrentTab, KeptRows = T.CurrentTab, T.KeptRows
 
 ---------------------------------------------------------------- tooltips
@@ -103,12 +103,17 @@ end
 
 -- A Vendor flip's row tooltip (FRV-327; the Vendor tab's rows until 1.88): where to buy, the vendor (its limited stock,
 -- the cheapest one of the place filter), the profit per unit and the break-even; Sell and Market as every row tooltip
--- has them (ui/RowTips.lua, FRV-68). What its columns show (Buy, Gold, Expected, Worst) and why that many units (the
--- help's Vendor flip, core/Guide.lua) are not repeated here (FRV-551)
-local function VendorTooltip(row)
+-- has them (ui/RowTips.lua, FRV-68). What the Flip tab's columns show (Buy, Gold, Sells, Expected, Worst) and why that
+-- many units (the help's Vendor flip, core/Guide.lua) are not repeated there (FRV-551); onList: a row of Favorites,
+-- Ignored or the Watchlist, whose columns show none of them, keeps the buy and the outcome
+local function VendorTooltip(row, onList)
     local o = row.offer
     Sec("flip")
     Header(row.strategy or "Vendor flip")
+    if onList then
+        Line("Buy", string_format("%s at %s", Count(row.units or 0), Money(row.top or row.vendorUnit)) .. GREY .. "  from the vendor|r")
+        Line("Gold needed", Money(row.cost))
+    end
     Line("Where", WHITE .. (o and o.where or "?") .. "|r")
     Line("Vendor price", Money(o and o.price) .. ((o and o.stack or 1) > 1 and string_format(GREY .. "  per %d|r", o.stack) or ""))
     -- the price for you: seen at another standing (FRV-409), your Legacy perk Bartering (FRV-411)
@@ -124,6 +129,11 @@ local function VendorTooltip(row)
     elseif row.offers and #row.offers > 1 then
         Note(string_format("%d vendors sell it", #row.offers))
     end
+    if onList then
+        Line("Sells", string_format("about %d%% in 8h", math_floor((row.chance or 0) * 100 + 0.5)))
+        Line("Expected profit", P1g(row.expected))
+        Line("Worst case", P1g(row.worst) .. GREY .. "  nothing sells in 8h: listed again at 85%|r")
+    end
     Line("Profit per unit", P1g(row.unitProfit))
     Line("Min. price", Money(row.minSell) .. GREY .. "  break-even|r" .. FM.TipDepNote(row))
     FM.TipSell(TT, row, FM.TipSellText(row) .. GREY .. "  now, 8h|r")
@@ -135,17 +145,23 @@ end
 -- one listing sells), the list price (Sell), then why (the usual price, the price now, the ladder's cheap levels and the
 -- wall, what stays under the list price, the buyers and the batch, the units listed), the backtest's line of its
 -- strategy and kind, the market (Sell and Market as every row tooltip has them, ui/RowTips.lua, FRV-68; the buyers are
--- in Why). What its columns show (Buy, Gold, Expected, Worst, a plain flip's share that sells) is not repeated (FRV-551)
+-- in Why). What the Flip tab's columns show (Buy, Gold, Expected, Worst, a plain flip's share that sells) is not
+-- repeated there (FRV-551); onList: a row of Favorites, Ignored or the Watchlist, whose columns show none of them,
+-- keeps them
 -- The Backtest header (FRV-428): its numbers and a Dip's chances were measured on the author's realm, an estimate on
 -- another (FLIP.BACKTEST: tools/fm_analyze.py flips on 25.8 days to 2026-12-10)
 local BACKTEST_HEAD = "Backtest" .. GREY .. "  measured on the author's realm, Nov to Dec 2026|r"
-local function FlipTooltip(row)
-    if row.kind == "vendor" then return VendorTooltip(row) end -- a Vendor flip (FRV-327)
+local function FlipTooltip(row, onList)
+    if row.kind == "vendor" then return VendorTooltip(row, onList) end -- a Vendor flip (FRV-327)
     local dip = row.kind == "dip"
     local pct = function(x) return math_floor((x or 0) * 100 + 0.5) end
     local kind = row.st and row.st.commodity and "commodity" or "item"
     Sec("flip")
     Header(row.strategy or "Flip")
+    if onList then
+        Line("Buy", string_format("%s up to %s", Count(row.units), Money(row.top)))
+        Line("Gold needed", Money(row.cost))
+    end
     if dip then
         Line("Back at it", string_format("about %d%% within 8h, %d%% within a day, %d%% within 2 days", pct(row.p8), pct(row.p24),
             pct(row.p48)))
@@ -154,6 +170,13 @@ local function FlipTooltip(row)
         -- flip's share is the Sells column's alone (FRV-551)
         Line("Sells", string_format("about %d%% of one listing (%s) in 8h; the rest counts at half the list price",
             pct(row.chance), Count(row.batch)))
+    elseif onList then
+        Line("Sells", string_format("about %d%% in 8h", pct(row.chance)))
+    end
+    if onList then
+        Line("Expected profit", P1g(row.expected))
+        Line("Worst case", P1g(row.worst) .. GREY .. (dip and "  the price does not come back: sold near today's"
+            or "  nothing sells in 8h: listed again at 85%") .. "|r")
     end
     Line("Min. price", Money(row.minSell) .. GREY .. "  break-even of your buy|r")
     if dip then
@@ -698,7 +721,10 @@ local function RowViews(tab, row, full)
         local use = RowSource(row, tab)
         local view = FM.RowTipView(use and use.id or "database", full)
         local watch = tab.watch and FM.RowTipView("watch", full) or nil
-        return view, watch, view.any or (watch ~= nil and watch.any), view.short or (watch ~= nil and watch.short)
+        -- an item in no tab shows only its note (FRV-551): Shift adds to it only the hints, or the note itself
+        local short = view.short
+        if not use then short = not (view.hints and view.any) end
+        return view, watch, view.any or (watch ~= nil and watch.any), short or (watch ~= nil and watch.short)
     end
     local view = FM.RowTipView(tab.id, full)
     return view, nil, view.any, view.short
@@ -751,8 +777,13 @@ local function RowTooltipLines(tip, tab, row, view, watch)
     end
     FM.TipSetView(TT, view)
     Sec(nil)
-    -- an item in no tab says so; the best use is the Best use column's, an item in no tab's prices its columns' (FRV-551)
-    if (tab.favs or tab.watch) and not row.use then Note("In no tab right now (no profitable craft or flip).", LABEL) end
+    -- an item in no tab says so; the best use is Favorites' and Ignored's Best use column (FRV-551), the Watchlist has
+    -- none and keeps the note; an item in no tab's prices are its columns'
+    if (tab.favs or tab.watch) and not row.use then
+        Note("In no tab right now (no profitable craft or flip).", LABEL)
+    elseif tab.watch and USE_SHORT[row.use] then
+        Note("Best use: " .. USE_SHORT[row.use] .. GREY .. "  (highest PPG of its tabs)|r", LABEL)
+    end
     if not use then
         -- nothing more: its columns show its price and what is listed
     elseif use.id == "picks" then
@@ -773,7 +804,7 @@ local function RowTooltipLines(tip, tab, row, view, watch)
             Note("Not enough price history yet (3 days of the product and every AH material).")
         end
     elseif use.id == "flips" then
-        FlipTooltip(src) -- a Vendor flip's too (FRV-327)
+        FlipTooltip(src, tab.favs or tab.watch) -- a Vendor flip's too (FRV-327)
     end
     if use and (use.id == "latest" or use.id == "flips" or use.id == "learn") then PickStatus(src) end
     Sec(nil) -- what you have: under every tooltip of the tab

@@ -21,8 +21,10 @@
 --     full tooltip" in its hints; while Shift is held Alt+click's hint is Shift+Alt+click's. A sticky window's lines
 --     with full are the same full tooltip. The checkbox is clickable while some switch shortens a row tooltip
 --   * FRV-551, no line a column shows: a Farm row's Sure line only for a guess (yours or rates is the Sure column's),
---     a flip's Sells line only for a Buy-out (a buy over one listing), never Buy, Gold needed, Expected profit or Worst
---     case
+--     on the Flip tab a flip's Sells line only for a Buy-out (a buy over one listing), never Buy, Gold needed, Expected
+--     profit or Worst case; a flip on Favorites, Ignored or the Watchlist keeps them all (no column of a list shows
+--     them; review round 1 of PR 217). The Watchlist keeps the Best use note (it has no Best use column), Favorites
+--     and Ignored do not; an item in no tab has no Shift hint while its note and the hints show
 
 local H = require("harness")
 
@@ -518,4 +520,43 @@ H.test("tooltip sections: a flip's Sells line only for a Buy-out; no Buy, Gold n
     end
     H.eq(Find(plain, "Usual price:"), "Usual price:  1g 00s", "Usual price: the price alone, no parts")
     H.eq(Find(plain, "Cheap listings go fast: a click searches the AH.") ~= nil, true, "the short orange note")
+end)
+
+-- review round 1 of PR 217: a flip on a list keeps what the Flip tab's columns show and the list's do not
+H.test("tooltip sections: a flip on Favorites, Ignored or the Watchlist keeps Buy, Gold needed, Sells, Expected, Worst", function()
+    local FM, env = Load()
+    local function Flip(kind)
+        return { key = "800", kind = kind, strategy = kind == "vendor" and "Vendor flip" or "Underpriced", units = 5,
+            batch = 6, chance = 0.6, minSell = 6500, sell = 9999, usual = 10000, top = 6000, rp = 6000, wall = 10000,
+            buyers = 20, listed = 30, qty = 60, cost = 30000, expected = 4000, worst = -500, unitProfit = 800,
+            offer = { where = "Stormwind", price = 6000 } }
+    end
+    local function Find(lines, start)
+        for _, line in ipairs(lines) do if Uncolored(line.text or ""):find(start, 1, true) then return true end end
+        return false
+    end
+    for _, kind in ipairs({ "under", "vendor" }) do
+        local flip = Flip(kind)
+        local onTab = Hover(FM, env, "flips", flip).lines
+        for _, tabId in ipairs({ "favs", "ignored", "watch" }) do
+            local lines = Hover(FM, env, tabId, { key = "800", use = "flips", src = flip }).lines
+            for _, label in ipairs({ "Buy:", "Gold needed:", "Sells:", "Expected profit:", "Worst case:" }) do
+                H.same({ Find(lines, label), Find(onTab, label) }, { true, false },
+                    kind .. " on " .. tabId .. ": " .. label .. " on the list, not on the Flip tab")
+            end
+        end
+    end
+end)
+
+H.test("tooltip sections: the Watchlist keeps the Best use note; an item in no tab has no Shift hint (review round 1 of PR 217)", function()
+    local FM, env = Load()
+    FM.WatchTooltipLines = function() end
+    local craft = CraftRow()
+    H.eq(Has(Hover(FM, env, "watch", { key = "800", use = "latest", src = craft, watch = {} }).lines, "Best use: Craft"), true,
+        "the Watchlist: no Best use column, the note stays")
+    H.eq(Has(Hover(FM, env, "favs", { key = "800", use = "latest", src = craft }).lines, "Best use"), false,
+        "Favorites: the Best use column shows it")
+    local tip = Hover(FM, env, "favs", { key = "800", sell = 900, qty = 3 })
+    H.same({ Has(tip.lines, "In no tab right now"), Has(tip.lines, "Shift held: full tooltip") }, { true, false },
+        "in no tab: the note, no Shift hint (Shift would add nothing)")
 end)
