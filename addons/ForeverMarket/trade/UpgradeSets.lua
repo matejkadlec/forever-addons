@@ -7,6 +7,8 @@ local _, FM = ...
 --     wear; the bonuses it reaches count for the row, the ones it breaks count against it (FM.UpgradeSetApply)
 --   * pieces of one set that reach a bonus only together (two or more on the AH and the ones in your bags and bank,
 --     which cost nothing) make a bundle row: the best one per set and bonus count (FM.UpgradeSetBundles)
+--   * next to the two-hander you wield (FRV-609) a row that counts with the other hand you own counts that one's set too;
+--     a bundle's one-hander and off-hand piece take the two-hander out once, for both
 -- Where the numbers come from:
 --   * an item's set: C_Item.GetItemInfo's setID (its 16th return, ItemDocumentation.lua on the forever branch)
 --   * a set's bonuses: its item tooltip (C_TooltipInfo.GetHyperlink): the line "<set> (n/m)", the pieces, then one line
@@ -283,8 +285,10 @@ end
 -- Where an item goes and what it takes out, as Pawn compares it (trade/Upgrades.lua FM.UpgradeReplaced):
 -- { [slot] = the new item, [slot] = false (emptied) }. replaces: the replaced item's link or item string (Pawn's
 -- ExistingItemLink), nil for an empty slot; taken: slots this bundle has filled already (a second ring takes the other
--- ring slot). nil when the item has no slot here or every slot it could go to is taken
-local function Placement(equipLoc, replaces, worn, item, taken)
+-- ring slot), "free" for the main hand an off-hand piece of it emptied (FRV-609: a one-hander of it goes there); dual:
+-- the character can hold a one-hander in the off hand. nil when the item has no slot here or every slot it could go to
+-- is taken
+local function Placement(equipLoc, replaces, worn, item, taken, dual)
     local slots = FM.UPGRADE_REPLACE_SLOTS and FM.UPGRADE_REPLACE_SLOTS[equipLoc]
     if not slots then return nil end
     taken = taken or {}
@@ -298,9 +302,10 @@ local function Placement(equipLoc, replaces, worn, item, taken)
     if FM.UPGRADE_NEXT_TO_TWO_HAND[equipLoc] and mainHand and mainHand.equipLoc == "INVTYPE_2HWEAPON" then
         -- next to a two-hander: the two-hander goes (a one-hander takes its place, an off-hand item the other hand)
         local slot = OFF_HAND_LOCS[equipLoc] and OFF_HAND or MAIN_HAND
-        if taken[slot] or (slot ~= MAIN_HAND and taken[MAIN_HAND]) then return nil end
+        if slot == MAIN_HAND and taken[MAIN_HAND] == true and dual and equipLoc == "INVTYPE_WEAPON" then slot = OFF_HAND end
+        if taken[slot] == true then return nil end
         swaps[slot] = item
-        if slot ~= MAIN_HAND then swaps[MAIN_HAND] = false end
+        if slot ~= MAIN_HAND and not taken[MAIN_HAND] then swaps[MAIN_HAND] = false end
         return swaps
     end
     -- of two slots: the one holding what Pawn compared it with, else an empty one, else the first; one taken by this
@@ -381,6 +386,21 @@ local function SwapDelta(worn, swaps, scale, links)
     return total, changes, now
 end
 
+-- What rows put into slots do to the set bonuses on a scale (FRV-609: both hands): put = { [slot] = row, or false for a
+-- slot left empty }. SwapDelta's value gained and changes; nil while what you wear is not known
+function FM.UpgradeSetSwap(put, scale)
+    local worn, known = Worn()
+    if not known then return nil end
+    local swaps, links = {}, {}
+    for slot, row in pairs(put) do
+        local setID = row and SetOfItem(row.itemID) or nil
+        swaps[slot] = row and { itemID = row.itemID, setID = setID } or false
+        if setID then links[setID] = row.link end
+    end
+    local delta, changes = SwapDelta(worn, swaps, scale, links)
+    return delta, changes
+end
+
 ---------------------------------------------------------------- a row
 
 -- A row's scale entry: Pawn's upgrade, else its worse entry (FRV-244)
@@ -390,6 +410,7 @@ end
 
 -- The value of what an entry's item replaces: 0 for an empty slot, nil when not known
 local function OldValue(entry)
+    if entry.old then return entry.old end -- a weapon's or an off-hand item's (FRV-609)
     if entry.empty then return 0 end
     local pct, value = entry.pct, entry.value
     if type(pct) ~= "number" or type(value) ~= "number" or pct <= -1 then return nil end
@@ -400,28 +421,36 @@ end
 -- the set bonuses. row.setInfo = { delta, changes, pct, gain, noUp (Pawn's own) } once a set's count changes; the
 -- bonuses gained raise its gain and %, the ones lost lower them; a row Pawn calls no upgrade on its stats alone
 -- (under 0.5%) becomes one when the bonuses take it to 0.5%, an upgrade becomes none below it. A row Pawn calls no
--- upgrade for one of its rules (not your best armor type, a one-hander next to a two-hander) stays none
+-- upgrade for one of its rules (not your best armor type, a weapon barred on the scale) stays none. A row that counts
+-- with the other hand you own (row.partner, FRV-609) has the pair's numbers, and both pieces count for their sets
 function FM.UpgradeSetApply(row, scale)
     row.setInfo = nil
     local entry = Entry(row, scale)
     if not entry then return end
     local worn, known = Worn()
     if not known then return end
-    local setID = SetOfItem(row.itemID)
-    local swaps = Placement(row.equipLoc, entry.replaces, worn, { itemID = row.itemID, setID = setID })
-    if not swaps then return end
-    local any = setID ~= nil
-    for slot in pairs(swaps) do
-        if worn[slot] and worn[slot].setID then any = true end
+    local delta, changes
+    if row.partner then
+        local main = row.hand == "main"
+        delta, changes = FM.UpgradeSetSwap({ [MAIN_HAND] = main and row or row.partner, [OFF_HAND] = main and row.partner or row },
+            scale)
+    else
+        local setID = SetOfItem(row.itemID)
+        local swaps = Placement(row.equipLoc, entry.replaces, worn, { itemID = row.itemID, setID = setID })
+        if not swaps then return end
+        local any = setID ~= nil
+        for slot in pairs(swaps) do
+            if worn[slot] and worn[slot].setID then any = true end
+        end
+        if not any then return end
+        delta, changes = SwapDelta(worn, swaps, scale, setID and { [setID] = row.link } or nil)
     end
-    if not any then return end
-    local delta, changes = SwapDelta(worn, swaps, scale, setID and { [setID] = row.link } or nil)
     if #changes == 0 then return end
     row.setInfo = { delta = delta, changes = changes, pct = row.pct, gain = row.gain, noUp = row.noUp }
     if delta == 0 then return end
-    local old = OldValue(entry)
-    local value = entry.value or 0
-    if entry.empty then
+    local old = row.partner and row.old or OldValue(entry)
+    local value = row.value or 0
+    if row.empty then
         row.gain = value + delta
         return
     end
@@ -429,7 +458,7 @@ function FM.UpgradeSetApply(row, scale)
     local pct = (value + delta - old) / old
     row.pct, row.gain = pct, value + delta - old
     if row.noUp then
-        if (entry.pct or 0) < MIN_PCT and pct >= MIN_PCT then row.noUp = nil end
+        if not entry.barred and (row.setInfo.pct or 0) < MIN_PCT and pct >= MIN_PCT then row.noUp = nil end
     elseif pct < MIN_PCT then
         row.noUp = true
     end
@@ -439,7 +468,7 @@ end
 
 -- The pieces a bundle can be made of, per set (Candidates below): one row per item (one you own or bought before a
 -- listing, else the cheapest listing), not worn already, with a known value of what it replaces, and none Pawn rules out for its own reasons (a
--- worse entry above 0.5%: not your best armor type, a one-hander next to a two-hander); at most MAX_PIECES per set, the
+-- worse entry above 0.5%: not your best armor type; a weapon barred on the scale, FRV-609); at most MAX_PIECES per set, the
 -- best by their own gain first
 local function Yours(row)
     -- a piece that costs nothing: gear you own, or a listing the buy window bought this snapshot (ui/Upgrades.lua)
@@ -454,7 +483,7 @@ local function Candidates(rows, scale, worn)
         local setID = SetOfItem(row.itemID)
         local entry = Entry(row, scale)
         local old = entry and OldValue(entry)
-        local ruledOut = entry and not (row.scores and row.scores[scale]) and (entry.pct or 0) >= MIN_PCT
+        local ruledOut = entry and not (row.scores and row.scores[scale]) and (entry.barred or (entry.pct or 0) >= MIN_PCT)
         if setID and old and not ruledOut and not wornIDs[row.itemID] then
             local kept = byItem[row.itemID]
             if not kept then order[#order + 1] = row.itemID end
@@ -484,16 +513,22 @@ end
 -- One combination of pieces: each in its slots (a second ring or one-hander of the set takes the other slot), its own
 -- gain against what leaves those slots (trade/Upgrades.lua's worn values: Pawn's unenchanted value of what you wear),
 -- the set change of them all, the price of the listings (your own pieces cost nothing). nil when two pieces want one
--- slot, nothing in it is to buy or a worn value is not known yet
-local function Bundle(pieces, worn, scale, setID)
+-- slot, nothing in it is to buy or a worn value is not known yet. bothHands = true when a one-hander or an off-hand
+-- piece of it takes out the two-hander you wield (FRV-609)
+local function Bundle(pieces, worn, scale, setID, dual)
     local swaps, taken, gain, oldSum, price, listed = {}, {}, 0, 0, 0, 0
+    local twoHander = worn[MAIN_HAND] and worn[MAIN_HAND].equipLoc == "INVTYPE_2HWEAPON"
+    local bothHands
     for _, p in ipairs(pieces) do
-        local placed = Placement(p.row.equipLoc, p.entry.replaces, worn, { itemID = p.row.itemID, setID = setID }, taken)
+        local nextTo = twoHander and FM.UPGRADE_NEXT_TO_TWO_HAND[p.row.equipLoc]
+        local placed = Placement(p.row.equipLoc, p.entry.replaces, worn, { itemID = p.row.itemID, setID = setID }, taken, dual)
         if not placed then return nil end
+        bothHands = bothHands or nextTo or nil
         local old = 0
         for slot, e in pairs(placed) do
-            swaps[slot], taken[slot] = e, true
-            if worn[slot] then
+            local counted = taken[slot] -- the two-hander an off-hand piece of this bundle took out already
+            swaps[slot], taken[slot] = e, (e or not nextTo) and true or "free"
+            if worn[slot] and not counted then
                 local value = FM.UpgradeWornValue and FM.UpgradeWornValue(slot, scale)
                 if type(value) ~= "number" then return nil end
                 old = old + value
@@ -509,7 +544,7 @@ local function Bundle(pieces, worn, scale, setID)
     if listed == 0 then return nil end -- nothing to buy: a bundle of what you own already is no purchase (FRV-605)
     local delta, changes, counts = SwapDelta(worn, swaps, scale, { [setID] = pieces[1].row.link })
     return { gain = gain + delta, delta = delta, changes = changes, oldSum = oldSum, price = price,
-        count = counts[setID] or 0 }
+        count = counts[setID] or 0, bothHands = bothHands }
 end
 
 -- The bundle rows (FRV-289): for each set, where two or more pieces reach a bonus no single piece does (the pieces you
@@ -528,6 +563,7 @@ function FM.UpgradeSetBundles(rows, scale, typical)
     local worn, known = Worn()
     if not known then return out end
     local wornCounts = Counts(worn)
+    local dual = FM.UpgradeDualWield and FM.UpgradeDualWield(scale) or false
     for setID, cands in pairs(Candidates(rows, scale, worn)) do
         local set = #cands >= 2 and SetData(setID, cands[1].row.link) or nil
         local have = wornCounts[setID] or 0
@@ -548,7 +584,7 @@ function FM.UpgradeSetBundles(rows, scale, typical)
         if reachable then
             local best, chosen = {}, {} -- bonus count -> the best bundle; the pieces of the combination tried
             local function Consider()
-                local b = Bundle(chosen, worn, scale, setID)
+                local b = Bundle(chosen, worn, scale, setID, dual)
                 if not b or b.gain <= 0 then return end
                 local reached = 0
                 for _, bonus in ipairs(set.bonuses) do
@@ -585,7 +621,8 @@ function FM.UpgradeSetBundles(rows, scale, typical)
             for reached, b in pairs(best) do
                 local row = { bundle = true, id = "set:" .. setID .. ":" .. reached, key = "set:" .. setID, setID = setID,
                     setName = set.name, pieces = b.pieces, price = b.price, gain = b.gain, cbRaw = b.cbRaw,
-                    from = have, to = b.count, reached = reached, changes = b.changes, minLevel = 0, quality = 0 }
+                    from = have, to = b.count, reached = reached, changes = b.changes, minLevel = 0, quality = 0,
+                    bothHands = b.bothHands }
                 if b.oldSum > 0 then row.pct = b.gain / b.oldSum else row.empty = true end
                 for _, piece in ipairs(b.pieces) do
                     if (piece.minLevel or 0) > row.minLevel then row.minLevel = piece.minLevel end

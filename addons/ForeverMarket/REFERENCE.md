@@ -3816,8 +3816,9 @@ item's data, which a scan of 100,000 gear auctions cannot wait for. The results 
   class-only item, a weapon skill not trained), or when it is unique and the character wears it. An item above the
   character's level stays (`tooHigh`), the tab's level range decides
 * **Score** (`FM.UpgradeScore`): `PawnGetItemData`, then one `PawnIsItemAnUpgrade` for every visible scale: per scale
-  the upgrade % (a fraction; Pawn handles rings against the weaker one, one- and two-handers, the ranged slot, the
-  armor type by class and level, and calls under 0.5% no upgrade), "empty slot" for an upgrade without a number, the
+  the upgrade % (a fraction; Pawn handles rings against the weaker one, the ranged slot, the
+  armor type by class and level, and calls under 0.5% no upgrade; one- and two-handers against each other are
+  ForeverMarket's own since 1.159, Both hands below), "empty slot" for an upgrade without a number, the
   item it replaces, the item's value on that scale (unenchanted, the one the % is made of) and the gain: the value
   above the replaced item's, `value * pct / (1 + pct)`, or the whole value for an empty slot. No upgrade for any visible
   scale = no row; no item data from Pawn yet = again a second later, up to 5 times
@@ -3839,8 +3840,9 @@ item's data, which a scan of 100,000 gear auctions cannot wait for. The results 
 * **Gear you own** (1.55, FRV-206; never a row since 1.154, FRV-605): the weapons and armor in your bags, your bank and
   the account bank are candidates too, next to the AH listings, one per item and suffix (bonus key) at the nearest
   place: bags, then bank, then account bank. Equipped items are never candidates: Pawn compares against them. Since
-  1.154 they are only a set bundle's free pieces (Set, below): scored by the same code with the same cache and the same
-  staleness rules while Set is checked, never listed as rows of their own (from 1.55 to 1.153 "Owned" listed the ones
+  1.154 they are only a set bundle's free pieces (Set, below) and, since 1.159, the other hand of a weapon while you wield a
+  two-hander (Both hands, below): scored by the same code with the same cache and the same staleness rules while Set is
+  checked (the other hand always), never listed as rows of their own (from 1.55 to 1.153 "Owned" listed the ones
   that are an upgrade, "(bags)" after the name and a green "owned" price). Where they come from (`trade/Sources.lua`,
   `scan/Characters.lua`):
   * the bags: read live, slot by slot (`C_Container.GetContainerItemInfo`'s `hyperlink`), again after every bag change;
@@ -3854,7 +3856,8 @@ item's data, which a scan of 100,000 gear auctions cannot wait for. The results 
     Data format
   * not in scope: gear on your other characters (it has to be mailed first, and soulbound gear cannot move at all)
 * **Gear you own has no price:** Cost-Benefit and its typical price stay the AH rows' own (`FM.CostBenefit` gets the AH
-  rows only), so owning something never changes a number of the listings; with Set (FRV-289) a set bundle with a piece
+  rows only), so owning something never changes a number of the listings, apart from a weapon's other hand (Both hands,
+  below); with Set (FRV-289) a set bundle with a piece
   you own costs only its listings, and when it is the best deal its 100% moves the listings' Cost-Benefit
 
 ### The Upgrades tab (1.54, FRV-203, FRV-205: ui/Upgrades.lua)
@@ -3864,7 +3867,8 @@ The last tab of the group "what next" (Learn, Farm, Upgrades; Profit is the last
 * **Columns:** Item (the name with its suffix, in its quality color), Slot (the game's name of it; sorts in the
   character sheet's order), Lvl (the required level, red above yours), Price (always gold, silver and copper,
   "1g 33s 15c"; red when it is more than your gold), Upgrade (Pawn's %, rounded as Pawn's tooltip shows it, "<1%"
-  under 1, a green "empty slot" where you wear nothing, which sorts above every %), Cost-Benefit (the default sort,
+  under 1, a green "empty slot" where you wear nothing or a weapon worth nothing for your spec, which sorts above
+  every %; a weapon's counts both hands, below), Cost-Benefit (the default sort,
   largest first; the best row of the list is 100%). Header tooltips say what Upgrade and Cost-Benefit are
 * **Filters** right of the search box (their tooltips while Shift is held): **Level** [min] - [max] on the required
   level, your level - 5 to your level + 1 (within 1 to 60) until a `/reload` or a level-up, not saved; **Rarities**
@@ -3898,14 +3902,19 @@ The last tab of the group "what next" (Learn, Farm, Upgrades; Profit is the last
   * **BIS**, best in slot (checked by default): the biggest upgrade, the Upgrade column's order, whatever its price: an
     "empty slot" above every % (among those the larger gain, the Pawn points it adds), else the higher %; a tie goes to
     the higher Cost-Benefit, then the lower price, then the item. Tooltip: "Best in slot: only the biggest upgrade of
-    each slot (the two best rings), whatever its price. Excludes BCS. A set bundle shows in place of the rows of its
-    slots when it beats them."
+    each slot (the two best rings), whatever its price. Excludes BCS. A set bundle or a pair for both hands shows in
+    place of the rows of its slots when it beats them."
   * **BCS**, best cost-benefit (the "BiS" of 1.100 to 1.153, "BIS" 1.78 to 1.99, "Best per slot" before, unchanged):
     the highest Cost-Benefit, then the lower price, then the item. Tooltip: "Best cost-benefit: only the best deal of
-    each slot (the two best rings). Excludes BIS. A set bundle shows in place of the rows of its slots when it beats
-    them."
+    each slot (the two best rings). Excludes BIS. A set bundle or a pair for both hands shows in place of the rows of its
+    slots when it beats them."
   * a set bundle (Set, below): BIS shows it in place of the rows of its slots when its gain beats the gains of those
     rows together, BCS when its Cost-Benefit beats the best row of each slot (details under Set)
+  * a pair for both hands (Both hands, below): next to the two-hander you wield the one-handers and the off-hand items
+    are one place, each of them measured against the whole two-hander, so BIS shows a pair when its gain beats the best
+    single one of them (not their sum), BCS when its Cost-Benefit does, and then none of their rows; else they all
+    stay. One pair at most. Two-Hand is a slot of its own and keeps its best row. A set bundle with a one-hander or an
+    off-hand item is judged the same way, plus the rows of its other slots
   * the old key `settings.upgradeBestPerSlot` is removed at load: everyone starts on BIS
 * **Upgrade** (1.78, FRV-244, the maintainer saw rows that are no upgrade for him on a level 51 Marksmanship hunter):
   checked (the default) the tab lists only what Pawn calls an upgrade for the chosen spec, as until 1.77: Upgrade above
@@ -3915,8 +3924,8 @@ The last tab of the group "what next" (Learn, Farm, Upgrades; Profit is the last
   unenchanted value, as for the upgrades): the item you wear in that slot, of two rings or one-handers the weaker one,
   for a two-hander both hands, for a one-hander or an off-hand item the two-hander you wield (`FM.UpgradeReplaced` in
   `trade/Upgrades.lua`; read once per session per slot and spec, again after an equipment change). Usually 0% or
-  below; above 0% where Pawn's own rules call it none (not your best armor type, a one-hander next to a two-hander,
-  under 0.5%). Such rows have no Cost-Benefit and stay out of its typical price, so checking or unchecking changes no
+  below; above 0% where Pawn's own rules call it none (not your best armor type, weapons its options hide, under
+  0.5%). Such rows have no Cost-Benefit and stay out of its typical price, so checking or unchecking changes no
   number of the upgrades; BIS and BCS pick among the upgrades and leave them listed; their tooltip says "Upgrade: none: -25%
   against [the item]". Its tooltip: "Only gear that is an upgrade for the chosen spec. Uncheck to see the other gear you
   can wear too." With it unchecked an empty list says "No gear you can wear in this level range and these rarities
@@ -3932,7 +3941,8 @@ The last tab of the group "what next" (Learn, Farm, Upgrades; Profit is the last
     for a Hunter by default since 1.109, FRV-358). Upgrade does not change Pawn's answer for these: an empty off-hand
     slot is an empty slot
 * **Gear you own** (1.55 to 1.153, FRV-206): no row since 1.154 (FRV-605), in no combination of the filters: nothing
-  to buy. It counts only as a set bundle's free piece ("owned (bags)" in the bundle's tooltip). The buy window still
+  to buy. It counts only as a set bundle's free piece ("owned (bags)" in the bundle's tooltip) and as a weapon's other
+  hand (Both hands, below). The buy window still
   buys nothing of it: one chat line says "Slayer's Skullcap is yours already: it is in your bank."
 * **Which numbers move:** Cost-Benefit is worked out over the upgrade rows inside Level and Rarities for the chosen
   spec. The search (it matches the name with its suffix), Slots, Upgrade, BIS and BCS only pick which of those rows show, so
@@ -3962,6 +3972,47 @@ The last tab of the group "what next" (Learn, Farm, Upgrades; Profit is the last
   buy window below, away from it links the item with its suffix in the chat; right-click: Buy this listing (at the AH),
   Watch item price..., Add to Favorites, Ignore, Show price history. An Upgrades row never goes to the sniper (it buys commodities only)
 
+### Both hands (1.159, FRV-609: trade/Upgrades.lua, trade/UpgradePairs.lua)
+
+Pawn compares no one-hander and no off-hand item with a two-hander you wield, and no two-hander with two hands: it says
+nothing about either. Until 1.158 the tab then showed none of them as an upgrade, put a sword alone against the whole
+two-hander in the grey rows (half of the hands always loses), and left out every one-hander, shield and off-hand item
+where the two-hander you wield is worth nothing on the scale (the maintainer's paladin with a two-hander on
+"Protection", which marks two-handers as unusable). Now weapons count by what both hands hold after the swap:
+
+* **A two-hander while your hands hold something else:** against the main hand and the off hand together (an empty one
+  counts nothing): an upgrade from Pawn's own 0.5% on, its tooltip "Upgrade: 20% over [sword] and [shield]". Two empty
+  hands stay Pawn's "empty slot"
+* **A one-hander or an off-hand item while you wield a two-hander, and you own the other hand for it:** the item keeps
+  its own row and price, and its Upgrade and Cost-Benefit are those of it and the best other hand you own together
+  against the two-hander; its tooltip: "Counted with [name] in your other hand (bags)." The other hand is gear in your
+  bags, bank or account bank that you can wear now (whatever Set, Level and Rarities say), or a listing the buy window
+  bought since the last scan ("bought")
+* **You own none:** the item alone against the two-hander, an upgrade only when it beats it alone; its tooltip says so
+  ("Counted alone: ...")
+* **A pair to buy:** two listings that beat the two-hander together are one row, whatever Set says: "Iron Sword +
+  Shield" (a shared first word once), the slots of both, the price of both together, the pair's Upgrade and
+  Cost-Benefit, the higher required level. Every one-hander and off-hand item that beats the one you own for that hand
+  gets one pair: with the other hand that gives the most (BIS checked) or the best Cost-Benefit (else), among the slots
+  checked. A pair that is a set bundle too shows once, as the bundle. Its clicks are a set bundle's (below): Shift+click
+  at the AH opens the buy window on its first piece still listed, then on the other one
+* **Worth nothing on the scale:** what you wield then counts like an empty slot: an item (or pair) with any points reads
+  "empty slot", its gain all its points, the tooltip "better than [two-hander], worth nothing for your spec". A weapon
+  that is itself worth nothing is no upgrade, listed with Upgrade unchecked
+* **Never an upgrade** (listed with Upgrade unchecked): what Pawn's options of the scale hide ("show upgrades for"
+  one-handers or two-handers), and an off-hand weapon for a character who cannot wield two (the game's `CanDualWield()`,
+  and a scale that marks off-hand weapons as unusable). Without it a one-hander goes in the main hand only: no pair of
+  two one-handers, and next to a worn one-hander it is compared with the main hand, not with the shield. The same item
+  is never both hands
+* **Set bonuses** (Set checked): a row with its other hand and a pair count the bonuses both pieces reach or break,
+  a bonus once; a set bundle with a weapon takes the two-hander out once and counts its own pieces only
+* **Which numbers move:** no Upgrade of another slot. Cost-Benefit is relative to the list's best deal and typical price,
+  so weapons that are upgrades now can change the other rows' Cost-Benefit; the best pair always takes part in the 100%,
+  shown or not, so Slots, BIS, BCS and the search still change no number. The typical price stays the single rows'
+  (without any, the median price of the pieces)
+* The Gear view of Favorites and Ignored counts a weapon with the other hand you own too; it lists single items, so no
+  pairs. Not yet verified in game
+
 ### Item set bonuses (1.100, FRV-289: trade/UpgradeSets.lua, trade/ItemSetData.lua)
 
 Pawn scores an item's own stats only: it stops reading a tooltip at the set's "Beaststalker Armor (3/8)" line, so a
@@ -3976,7 +4027,7 @@ them; unchecked it shows the rows and numbers of before.
   its Upgrade (against the same item as Pawn's %) move by the bonuses' value, and so its Cost-Benefit. A piece Pawn
   calls no upgrade becomes one when its bonus takes it to Pawn's 0.5%, an upgrade becomes none when a lost bonus takes
   it below (listed only with Upgrade unchecked, its % grey); a row Pawn calls none for its own rules (not your best
-  armor type, a one-hander next to a two-hander) stays none. An empty slot stays "empty slot", its gain with the bonus
+  armor type, weapons its options hide) stays none. An empty slot stays "empty slot", its gain with the bonus
 * **A bundle:** pieces of one set that reach a bonus only together (your pieces of the set + 2 or more): one row with
   their names, the words they share once ("Beaststalker's Bindings + Gloves + Belt", in the Slot column's order), their
   slots ("Wrist, Hands, Waist"), the highest required level and rarity of them, the price of the listings together

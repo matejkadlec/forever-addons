@@ -19,10 +19,14 @@ local _, FM = ...
 --     or breaks, and set bundles are listed: pieces of one set that reach a bonus only together, one row with their
 --     names ("Beaststalker's Bindings + Gloves + Belt"), slots and summed price (the best per set and bonus count; BIS
 --     and BCS show one in place of the rows of its slots when it beats them); unchecked, Pawn's own numbers
+--   * Weapons (FRV-609, trade/UpgradePairs.lua) count by what both hands hold: a two-hander against both of yours; while
+--     you wield a two-hander a one-hander or an off-hand item with the best other hand you own, and two listings that
+--     beat it together are one row ("Sword + Shield"), listed and bought as a set bundle, whatever Set says
 --   * Red = out of reach now: a price above your gold, a required level above yours
 --   * A row whose listing the buy window found gone (ui/UpgradeBuy.lua, FRV-204) is grey until the next snapshot
 --   * Gear you own (bags, bank, account bank) is never a row (FRV-605; the "Owned" checkbox of FRV-206 is gone): with
---     Set it is a piece of a set bundle that costs nothing, so a bundle costs only its listings
+--     Set it is a piece of a set bundle that costs nothing, so a bundle costs only its listings; next to a two-hander
+--     it is a weapon's other hand (FRV-609)
 --   * The Gear view of Favorites and Ignored (FRV-207): a dropdown left of Refresh switches those tabs between
 --     "Marketplace" (their market table) and "Gear" (their gear with this tab's columns, FM.GearViewRows), saved per tab
 
@@ -405,6 +409,15 @@ local function Places(equipLoc)
     return equipLoc == "INVTYPE_FINGER" and 2 or 1
 end
 
+-- The slot names a one-hander or an off-hand item has (FRV-609): next to the two-hander you wield they are one place, a
+-- row of any of them and a pair for both hands (bothHands) exclude each other, each is measured against the whole
+-- two-hander
+local function HandNames()
+    local names = {}
+    for equipLoc in pairs(FM.UPGRADE_NEXT_TO_TWO_HAND) do names[FM.UpgradeSlotName(equipLoc)] = true end
+    return names
+end
+
 -- BCS's order (FRV-605; the order of "BiS" until 1.153): the higher Cost-Benefit, then the lower price, then the id. A
 -- listing found gone at the AH ranks below every one still there, so it never hides one you can buy (review round 1)
 local function BetterDeal(a, b)
@@ -418,7 +431,8 @@ end
 -- BCS, best cost-benefit (FRV-605: exactly "BiS" of 1.100 to 1.153, "Best per slot" until 1.78): of each slot the row
 -- with the highest Cost-Benefit, of the rings the two best. A set bundle (FRV-289) is judged as a whole: it shows when
 -- its Cost-Benefit beats the best row of every slot it fills, in place of their rows (a slot one bundle took is not
--- another's); else those slots keep their rows
+-- another's); else those slots keep their rows. One that takes your two-hander out (FRV-609: a pair for both hands, a
+-- set bundle with a weapon) has to beat the best row of every kind of one-hander and off-hand item
 local function BestDealPerSlot(rows, bundles)
     local bySlot, order = BySlot(rows, BetterDeal)
     local taken, out = {}, {}
@@ -426,14 +440,14 @@ local function BestDealPerSlot(rows, bundles)
     for i, b in ipairs(bundles or {}) do sorted[i] = b end
     table_sort(sorted, BetterDeal)
     for _, b in ipairs(sorted) do
-        local wins = true
-        for _, piece in ipairs(b.pieces) do
-            local name = FM.UpgradeSlotName(piece.equipLoc)
+        local names, wins = b.bothHands and HandNames() or {}, true
+        for _, piece in ipairs(b.pieces) do names[FM.UpgradeSlotName(piece.equipLoc)] = true end
+        for name in pairs(names) do
             local best = bySlot[name] and bySlot[name][1]
             if taken[name] or (best and not FM.UpgradeGone(best) and (best.cbRaw or 0) >= (b.cbRaw or 0)) then wins = false end
         end
         if wins then
-            for _, piece in ipairs(b.pieces) do taken[FM.UpgradeSlotName(piece.equipLoc)] = true end
+            for name in pairs(names) do taken[name] = true end
             out[#out + 1] = b
         end
     end
@@ -476,7 +490,9 @@ end
 -- gone counting nothing. It shows when its gain beats their gains summed, in place of all of them at once; else those
 -- slots keep their rows. A bundle's gain and a row's are the same measure (Pawn points over what you wear in those
 -- slots, on the chosen scale, the set bonuses counted), so the sum is what buying those rows would give. The bundles
--- with the larger gain are judged first; a place one bundle took is not another's
+-- with the larger gain are judged first; a place one bundle took is not another's. Next to the two-hander you wield
+-- (FRV-609) the one-handers and off-hand items are no sum: each is measured against the whole two-hander, so a pair for
+-- both hands has to beat the best single one of them, and takes the place of them all
 local function BestUpgradePerSlot(rows, bundles)
     local bySlot, order = BySlot(rows, BetterUpgrade)
     local taken, out = {}, {} -- slot name -> the places bundles took (from its best row down)
@@ -484,6 +500,7 @@ local function BestUpgradePerSlot(rows, bundles)
     for i, b in ipairs(bundles or {}) do sorted[i] = b end
     table_sort(sorted, BiggerBundle)
     for _, b in ipairs(sorted) do
+        local hands = b.bothHands and HandNames() or nil
         local want, places, names = {}, {}, {} -- per slot name: its pieces, its places
         for _, piece in ipairs(b.pieces) do
             local name = FM.UpgradeSlotName(piece.equipLoc)
@@ -496,15 +513,22 @@ local function BestUpgradePerSlot(rows, bundles)
         local fits, rivals = true, 0
         for _, name in ipairs(names) do
             local from, n = taken[name] or 0, math_min(want[name], places[name])
-            if from + n > places[name] then fits = false end
-            local list = bySlot[name] or {}
+            if from + n > places[name] and not (hands and hands[name]) then fits = false end
+            local list = not (hands and hands[name]) and bySlot[name] or {}
             for i = from + 1, from + n do
                 local row = list[i]
                 if row and not FM.UpgradeGone(row) then rivals = rivals + (row.gain or 0) end
             end
         end
-        if fits and (b.gain or 0) > rivals then
+        local single = 0 -- the best single one-hander or off-hand item
+        for name in pairs(hands or {}) do
+            if (taken[name] or 0) > 0 then fits = false end
+            local row = bySlot[name] and bySlot[name][1]
+            if row and not FM.UpgradeGone(row) and (row.gain or 0) > single then single = row.gain end
+        end
+        if fits and (b.gain or 0) > rivals + single then
             for _, name in ipairs(names) do taken[name] = (taken[name] or 0) + math_min(want[name], places[name]) end
+            for name in pairs(hands or {}) do taken[name] = 1 end
             out[#out + 1] = b
         end
     end
@@ -515,8 +539,9 @@ local function BestUpgradePerSlot(rows, bundles)
     return out
 end
 
--- The best of each slot among rows (the AH upgrade rows) and bundles (the set bundles, FRV-289): mode "bis" (BIS),
--- "bcs" (BCS), else every row and bundle (FRV-605; the tests call it with rows of their own)
+-- The best of each slot among rows (the AH upgrade rows) and bundles (the set bundles, FRV-289, and the pairs for both
+-- hands, FRV-609): mode "bis" (BIS), "bcs" (BCS), else every row and bundle (FRV-605; the tests call it with rows of
+-- their own)
 function FM.UpgradeBestPerSlot(rows, bundles, mode)
     if mode == "bis" then return BestUpgradePerSlot(rows, bundles) end
     if mode == "bcs" then return BestDealPerSlot(rows, bundles) end
@@ -547,7 +572,8 @@ local function BundleName(pieces)
     return table_concat(parts, " + ")
 end
 
--- A bundle row ready for the table (FRV-289): its pieces in the Slot column's order, its name, its first piece's icon
+-- A bundle row ready for the table (FRV-289; a pair for both hands, FRV-609): its pieces in the Slot column's order, its
+-- name, its first piece's icon
 local function PrepareBundle(row)
     table_sort(row.pieces, function(a, b)
         local sa, sb = SLOT_ORDER[a.equipLoc] or #SLOTS + 1, SLOT_ORDER[b.equipLoc] or #SLOTS + 1
@@ -581,9 +607,11 @@ end
 -- for the row tooltip); gear that is no upgrade (FRV-244) has none. With Set (FRV-289) also the set bundles, made of the
 -- set pieces inside the filter that are not ignored and not found gone (a piece the buy window bought stays, as yours;
 -- the gear you own is a piece too, never a row: FRV-605), their Cost-Benefit on the same typical price and scale of
--- 100 as the rows'
+-- 100 as the rows'. While you wield a two-hander also the pairs for both hands (FRV-609, FM.UpgradePairs), made of the
+-- listings not ignored, not found gone and not bought (a bought one is the other hand you own); a pair that is a set
+-- bundle already shows once
 local function ScoredRows(filter)
-    local rows, pieces = FM.UpgradeRows(filter)
+    local rows, pieces, hands = FM.UpgradeRows(filter)
     local listed = {}
     for _, row in ipairs(rows) do
         if row.noUp then
@@ -602,10 +630,30 @@ local function ScoredRows(filter)
             end
         end
         bundles = FM.UpgradeSetBundles(usable, FM.UpgradeScale(filter.scale), shown.typical)
-        if bundles[1] then
-            for _, row in ipairs(bundles) do PrepareBundle(row) end
-            shown.typical = FM.CostBenefit(listed, bundles)
+    end
+    local extra, typical = {}, nil
+    for i, row in ipairs(bundles) do extra[i] = row end
+    if hands and FM.UpgradePairs then
+        local usable, known = {}, {}
+        for _, row in ipairs(hands.rows) do
+            if not (FM.IsExcluded and FM.IsExcluded(row.key)) and not FM.UpgradeGone(row) then usable[#usable + 1] = row end
         end
+        for _, row in ipairs(bundles) do
+            if #row.pieces == 2 then known[FM.UpgradePairId(row.pieces[1], row.pieces[2])] = true end
+        end
+        local weapons, best
+        weapons, best, typical = FM.UpgradePairs(hands, usable, shown.typical, FM.UpgradesBestMode(), SlotOn)
+        for _, row in ipairs(weapons) do
+            if not known[row.id] then
+                bundles[#bundles + 1] = row
+                extra[#extra + 1] = row
+            end
+        end
+        extra[#extra + 1] = best -- the pair with the best Cost-Benefit, shown or not: the list's 100% counts it
+    end
+    if extra[1] then
+        for _, row in ipairs(bundles) do PrepareBundle(row) end
+        shown.typical = FM.CostBenefit(listed, extra, typical)
     end
     return rows, bundles
 end
@@ -615,9 +663,9 @@ end
 -- upgrade rows of them, then only those of the checked slots, not ignored, whose name with its suffix has needle (lower
 -- case; nil = every name), and with BIS the biggest upgrade of each slot, with BCS the best deal (FRV-605). The gear
 -- that is no upgrade has no Cost-Benefit and stays out of the typical price, so it changes no number of the upgrades;
--- BIS and BCS leave it listed. The gear you own is never a row (FRV-605). With Set the set bundles (FRV-289) whose every
--- slot is checked and whose name has needle, judged as a whole by BIS or BCS. Starts the scoring of what is not scored
--- yet (FM.EnsureUpgrades)
+-- BIS and BCS leave it listed. The gear you own is never a row (FRV-605). With Set the set bundles (FRV-289), and the
+-- pairs for both hands (FRV-609), whose every slot is checked and whose name has needle, judged as a whole by BIS or BCS.
+-- Starts the scoring of what is not scored yet (FM.EnsureUpgrades)
 function FM.UpgradesTabRows(needle)
     local filter = FM.UpgradesFilter()
     local _, why = FM.EnsureUpgrades(filter)
@@ -665,7 +713,7 @@ local function ItemCell(row)
         .. (FM.WatchMark and FM.WatchMark(row.key) or "") -- a price watch of the item (FRV-145)
 end
 
--- Slot: where you wear it; a set bundle (FRV-289) its pieces' slots
+-- Slot: where you wear it; a set bundle (FRV-289) or a pair for both hands (FRV-609) its pieces' slots
 local function SlotText(row)
     if not row.bundle then return FM.UpgradeSlotName(row.equipLoc) end
     local names = {}
@@ -702,7 +750,7 @@ function FM.UpgradePctText(row)
     return string_format("%.0f%%", value)
 end
 
-local UPGRADE_TIP = "Upgrade: how much better the item is than the one you wear in that slot, as Pawn scores it for your spec. \"empty slot\": you wear nothing there. Grey (Upgrade unchecked): no upgrade, its % against what it would replace."
+local UPGRADE_TIP = "Upgrade: how much better the item is than the one you wear in that slot, as Pawn scores it for your spec; a weapon by what both your hands hold. \"empty slot\": you wear nothing there, or a weapon worth nothing for your spec. Grey (Upgrade unchecked): no upgrade, its % against what it would replace."
 local CB_TIP = "Cost-Benefit: how much stronger the item makes you for its price, against the best deal in this list (100%). The row tooltip shows the numbers behind it."
 
 -- 932 px (the window's width less its margins); the default sort is Cost-Benefit, largest first
@@ -713,7 +761,7 @@ FM.UPGRADE_COLUMNS = {
         sort = function(r) return SLOT_ORDER[r.bundle and r.pieces[1].equipLoc or r.equipLoc] or #SLOTS + 1 end },
     { title = "Lvl", tip = "Lvl: the level the item requires (red: above yours).", width = 50, text = LevelCell,
         sort = function(r) return r.minLevel end },
-    { title = "Price", tip = "Price: the cheapest buyout of this item with this suffix in the latest snapshot (red: more than your gold). A set bundle: its pieces' prices together, the pieces you own at no price.",
+    { title = "Price", tip = "Price: the cheapest buyout of this item with this suffix in the latest snapshot (red: more than your gold). A set bundle or a pair for both hands: its pieces' prices together, the pieces you own at no price.",
         width = 150, text = PriceCell, sort = function(r) return r.price end },
     { title = "Upgrade", tip = UPGRADE_TIP, width = 110, text = function(r) return Shown(r, FM.UpgradePctText(r)) end,
         sort = function(r)
@@ -817,13 +865,26 @@ local function SetLines(tip, changes, with)
     end
 end
 
+-- What both hands hold now (FRV-609): the item a row or a pair replaces, a two-hander's second one after "and"
+local function ReplacedBy(row)
+    return ReplacedText(row.replaces) .. (row.replaces2 and (" and " .. ReplacedText(row.replaces2)) or "")
+end
+
+-- The Upgrade line's text of a row or a pair with no % (an "empty slot"): what your hands hold when it is worth nothing on
+-- the scale (FRV-609: old, a weapon's or a pair's), else empty
+local function EmptyText(row, empty)
+    if not row.old or type(row.replaces) ~= "string" then return empty end
+    return "better than " .. ReplacedBy(row) .. ", worth nothing for your spec"
+end
+
 -- Under a row's lines, what its Cost-Benefit is made of: "3.2 Pawn points for 5g" (FRV-551: the number is the column's)
 local function CostBenefitText(row)
     return string_format("%.1f Pawn points for %s", row.gain or 0, FM.MoneyFull(row.price))
 end
 
--- A set bundle's lines (FRV-289): the pieces with their slots and prices, the price together, the Upgrade, the set
--- lines, what its Cost-Benefit is made of and the level; always with its name first (it has no item tooltip of its own)
+-- The lines of a set bundle (FRV-289) or a pair for both hands (FRV-609): the pieces with their slots and prices, the
+-- price together, the Upgrade, the set lines, what its Cost-Benefit is made of and the level; always with its name first
+-- (it has no item tooltip of its own)
 local function BundleLines(tip, row)
     local icon
     if C_Item and C_Item.GetItemIconByID and row.pieces[1] then
@@ -832,8 +893,12 @@ local function BundleLines(tip, row)
     end
     tip:AddLine((icon and ("|T" .. icon .. ":16:16|t ") or "") .. QualityHex(row.quality) .. RowName(row) .. "|r")
     tip:AddLine(" ")
-    Note(tip, string_format("A set bundle: these %d pieces of %s reach a set bonus together that none of them reaches alone.",
-        #row.pieces, row.setName or "one set"))
+    if row.pair then
+        Note(tip, "A pair for both hands: together they take the place of your two-hander.")
+    else
+        Note(tip, string_format("A set bundle: these %d pieces of %s reach a set bonus together that none of them reaches alone.",
+            #row.pieces, row.setName or "one set"))
+    end
     local owned = false
     for _, piece in ipairs(row.pieces) do
         local price
@@ -854,9 +919,10 @@ local function BundleLines(tip, row)
     Line(tip, "Price", FM.MoneyFull(row.price, dear and RED or nil) .. GREY .. " together"
         .. (owned and ", the pieces you own cost nothing" or "") .. "|r")
     if row.empty then
-        Line(tip, "Upgrade", "fills empty slots")
+        Line(tip, "Upgrade", EmptyText(row, "fills empty slots"))
     else
-        Line(tip, "Upgrade", Plain(FM.UpgradePctText(row)) .. " over what they replace")
+        Line(tip, "Upgrade", Plain(FM.UpgradePctText(row)) .. " over "
+            .. (row.pair and ReplacedBy(row) or "what they replace"))
     end
     SetLines(tip, row.changes, "them")
     -- the Cost-Benefit column's number: what it is made of (FRV-551; the scale is the tab's Pawn dropdown's)
@@ -881,21 +947,31 @@ function FM.UpgradeTooltipLines(tip, row, withTitle)
         Line(tip, "Price", GREY .. "not listed in the latest snapshot|r")
     end -- a listed item's price: the Price column's (FRV-551)
     if row.empty then
-        Line(tip, "Upgrade", "fills an empty slot")
+        Line(tip, "Upgrade", EmptyText(row, "fills an empty slot"))
     elseif row.notListed then
         Line(tip, "Upgrade", GREY .. "not scored: Pawn scores the listings of the latest snapshot|r")
     elseif row.unscored then
         Line(tip, "Upgrade", GREY .. "not scored: Pawn scores no trinket, shirt or tabard|r")
     elseif row.noUp then
         -- gear that is no upgrade, listed with Upgrade unchecked (FRV-244)
-        Line(tip, "Upgrade", GREY .. "none: " .. Plain(FM.UpgradePctText(row)) .. " against "
-            .. ReplacedText(row.replaces) .. "|r")
+        if type(row.pct) == "number" then
+            Line(tip, "Upgrade", GREY .. "none: " .. Plain(FM.UpgradePctText(row)) .. " against " .. ReplacedBy(row) .. "|r")
+        else
+            Line(tip, "Upgrade", GREY .. "none: Pawn shows no such weapon as an upgrade for your spec|r") -- barred (FRV-609)
+        end
     elseif row.noUpgrade then
         Line(tip, "Upgrade", GREY .. "none: it does not beat what you wear, or your class cannot use it|r")
     elseif row.scoring then
         Line(tip, "Upgrade", GREY .. "not scored yet|r")
     else
-        Line(tip, "Upgrade", Plain(FM.UpgradePctText(row)) .. " over " .. ReplacedText(row.replaces))
+        Line(tip, "Upgrade", Plain(FM.UpgradePctText(row)) .. " over " .. ReplacedBy(row))
+    end
+    -- next to a two-hander (FRV-609): the other hand it counts with, or that it counts with none
+    if row.partner then
+        Note(tip, string_format("Counted with %s in your other hand (%s).", QualityHex(RowQuality(row.partner))
+            .. RowName(row.partner) .. "|r" .. GREY, row.partner.owned and FM.UpgradePlaceText(row.partner) or "bought"))
+    elseif row.alone then
+        Note(tip, "Counted alone: you own nothing you can use in your other hand. Two listings that beat your two-hander together are one row.")
     end
     -- Set (FRV-289): what the swap does to the set bonuses, and Pawn's own % when they change it
     local info = not row.gearView and row.setInfo
@@ -1199,7 +1275,7 @@ function FM.UpgradesCreateFilters(f)
     end
     w.bis:SetScript("OnClick", Pick("bis"))
     w.bcs:SetScript("OnClick", Pick("bcs"))
-    local BUNDLE_TIP = " A set bundle shows in place of the rows of its slots when it beats them."
+    local BUNDLE_TIP = " A set bundle or a pair for both hands shows in place of the rows of its slots when it beats them."
     Tip(w.bis, "BIS", "Best in slot: only the biggest upgrade of each slot (the two best rings), whatever its price. Excludes BCS." .. BUNDLE_TIP)
     Tip(w.bcs, "BCS", "Best cost-benefit: only the best deal of each slot (the two best rings). Excludes BIS." .. BUNDLE_TIP)
     -- Set (FRV-289): the item set bonuses, checked by default
@@ -1306,8 +1382,9 @@ function FM.SetTableView(tabId, value)
     return true
 end
 
--- A Gear view row from one of this tab's rows: its Upgrade for the scale, the Cost-Benefit this tab shows (nil: "-")
-local function GearCopy(row, scale, cb)
+-- A Gear view row from one of this tab's rows: its Upgrade for the scale, the Cost-Benefit this tab shows (nil: "-");
+-- hands (FM.UpgradeHands): next to a two-hander it counts with the other hand you own, as on this tab (FRV-609)
+local function GearCopy(row, scale, cb, hands)
     local copy = {}
     for k, v in pairs(row) do copy[k] = v end
     -- the Gear view shows Pawn's upgrades only: no worse entry of the tab's Upgrade unchecked (FRV-244), no set bonus
@@ -1315,7 +1392,15 @@ local function GearCopy(row, scale, cb)
     copy.offers, copy.scores, copy.worse, copy.noUp, copy.setInfo = nil, nil, nil, nil, nil
     local s = row.scores and row.scores[scale]
     copy.pct, copy.empty, copy.replaces, copy.value, copy.gain = nil, nil, nil, nil, nil
+    copy.replaces2, copy.old, copy.partner, copy.hand, copy.alone = nil, nil, nil, nil, nil
     if s then copy.pct, copy.empty, copy.replaces, copy.value, copy.gain = s.pct, s.empty, s.replaces, s.value, s.gain end
+    if s then copy.replaces2, copy.old = s.replaces2, s.old end
+    local pair = hands and row.scored and not row.dropped and FM.UpgradePartnerEntry(row, scale, hands)
+    if pair and not pair.noUp then
+        s = pair
+        copy.pct, copy.empty, copy.value, copy.gain, copy.partner = pair.pct, pair.empty, pair.value, pair.gain, pair.partner
+        copy.replaces, copy.old = hands.link, hands.old
+    end
     -- scored (or dropped: not wearable, not loaded) and no upgrade for this scale; else still in Pawn's queue
     copy.noUpgrade = (not s and (row.scored or row.dropped)) and true or nil
     copy.scoring = (not s and not copy.noUpgrade) and true or nil
@@ -1408,9 +1493,10 @@ function FM.GearViewRows(set)
         if not row.bundle then cbOf[row.id] = row.cb end
     end
     local seen = {}
+    local hands = FM.UpgradeHands and FM.UpgradeHands(scale) or nil
     for _, row in ipairs(FM.UpgradeRowsOf(keys) or {}) do
         seen[row.key] = true
-        out[#out + 1] = GearCopy(row, scale, cbOf[row.id])
+        out[#out + 1] = GearCopy(row, scale, cbOf[row.id], hands)
     end
     for key in pairs(keys) do
         if not seen[key] then
