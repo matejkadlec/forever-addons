@@ -774,11 +774,12 @@ local bids, itemBuys, bidsHooked = {}, {}, false
 local function HookBids()
     if bidsHooked or not (C_AuctionHouse and C_AuctionHouse.PlaceBid and hooksecurefunc) then return end
     bidsHooked = true
-    hooksecurefunc(C_AuctionHouse, "PlaceBid", function(auctionID)
+    hooksecurefunc(C_AuctionHouse, "PlaceBid", function(auctionID, amount)
         if type(auctionID) ~= "number" or FM.IsSecret(auctionID) then return end
         for key, e in pairs(FM.live) do
             if type(e) == "table" and e.aids and e.aids[auctionID] then
-                bids[auctionID] = { key = key, qty = 1 }
+                local known = type(amount) == "number" and not FM.IsSecret(amount)
+                bids[auctionID] = { key = key, qty = 1, unit = known and amount or nil }
                 return
             end
         end
@@ -791,7 +792,7 @@ FM.On("AUCTION_HOUSE_PURCHASE_COMPLETED", function(auctionID)
     bids[auctionID] = nil
     local list = itemBuys[b.key] or {}
     itemBuys[b.key] = list
-    list[#list + 1] = { t = FM.Now(), qty = b.qty }
+    list[#list + 1] = { t = FM.Now(), qty = b.qty, unit = b.unit }
     -- a buyout for a Dip pick (FRV-248, trade/Picks.lua R.dipWaits): marked in its entry, since this count lasts only
     -- the session (review round 1 of PR 109)
     local dips = FM.R().dipWaits
@@ -807,6 +808,15 @@ function FM.ItemBoughtSince(key, since)
         if b.t >= (since or 0) then n = n + b.qty end
     end
     return n
+end
+
+-- The same from `since` on and before `upTo` as price levels, { price, units } each (FM.BoughtLevels)
+function FM.ItemBoughtLevels(key, since, upTo)
+    local out = {}
+    for _, b in ipairs(itemBuys[key] or {}) do
+        if b.unit and b.t >= since and b.t < upTo then out[#out + 1] = { b.unit, b.qty } end
+    end
+    return out
 end
 
 local function StopCheck()

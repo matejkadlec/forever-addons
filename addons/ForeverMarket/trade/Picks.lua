@@ -708,9 +708,12 @@ local function OwnedOf(key)
         -- a plan made again after an edit (FM.ReplanPicks, P.asOf = its plan's time, FRV-188) reads an item its plan
         -- never asked about: as of the plan too, so without what was bought of it since (those purchases count as the
         -- picks' progress, review round 4 of PR 69); the read stays with the plan (P.owned is the plan's pickOwned then),
-        -- the same at every later edit. The units bought wait in the mail until taken out, then in your bags
-        if P.asOf then
-            local bought = FM.BoughtSince and FM.BoughtSince(key, P.asOf) or 0
+        -- the same at every later edit. A new plan the same, as of its pass's start (P.now, its picks' planAt): what the
+        -- sniper bought while the pass ran was in this stock and came off the picks' purchases again (FRV-608). The units
+        -- bought wait in the mail until taken out, then in your bags
+        local asOf = P.asOf or P.now
+        if asOf then
+            local bought = FM.BoughtSince and FM.BoughtSince(key, asOf) or 0
             if bought > 0 then
                 local fromMail, fromMailSellable = math_min(bought, o[5]), math_min(bought, o[6])
                 o[1], o[2] = math_max(0, o[1] - bought), math_max(0, o[2] - bought)
@@ -2485,6 +2488,25 @@ local function LadderAfter(ladder, skip)
     return out
 end
 
+-- The listings of an item seen at `seen`, with the units you bought from `at` on and before that search or snapshot put
+-- back at what you paid per unit (FRV-608): a plan made after the sniper bought a part of a flip sized it on the rest and
+-- took the purchases off that again
+function FM.LadderAsOf(ladder, key, at, seen)
+    if not (FM.BoughtLevels and type(at) == "number" and type(seen) == "number" and seen > at) then return ladder end
+    local bought = FM.BoughtLevels(key, at, seen)
+    if not bought[1] then return ladder end
+    local units, prices, out = {}, {}, {}
+    for _, list in ipairs({ ladder, bought }) do
+        for _, level in ipairs(list) do
+            if not units[level[1]] then prices[#prices + 1] = level[1] end
+            units[level[1]] = (units[level[1]] or 0) + level[2]
+        end
+    end
+    table_sort(prices)
+    for i, price in ipairs(prices) do out[i] = { price, units[price] } end
+    return out
+end
+
 ---------------------------------------------------------------- flip picks you hid (FRV-193)
 -- "Hide this pick" (the row menu of a Flip pick, for a flip someone else bought first): the item gets no Flip pick while
 -- its flip buys only at prices the hidden one bought (those cheap listings still in the data, until a later scan or the
@@ -2822,6 +2844,9 @@ local function EvaluateFlip(c)
     -- the listings of a search newer than the snapshot when there is one (FRV-214), else the snapshot's: the Flip tab's
     -- own judgement (FM.FlipLadder, trade/Calc.lua, FRV-390)
     local ladder, live = FM.FlipLadder(row.key, P.view.t, Ladder(row.key))
+    -- as of the plan's moment, as your stock is (OwnedOf): what you bought since is back in it and comes off the pick's
+    -- purchase instead (buysAt, FM.PickBuysLeft, FRV-608)
+    ladder = FM.LadderAsOf(ladder, row.key, P.asOf or P.now, live and live.t or P.view.t)
     -- the listings left for this pick: without the units earlier picks of the plan buy
     local left = LadderAfter(ladder, P.used[row.key] or 0)
     local st = row.st or {}
@@ -4380,18 +4405,18 @@ end
 
 -- A set pick as the table shows it (FRV-188): your number (amountSet, amountWant), what it reaches (amount: what it did
 -- since you set it and what it makes or buys now; a craft's target the same: its make step "make 30" when the materials
--- allow only 30 of your 100), and for a set flip in a plan made again as of its moment what you bought of it since (by
--- hand or by the sniper) off what it still buys (review round 1 of PR 90; the sniper follows these units): buysOff units,
--- of the purchases since buysAt (FM.PickBuysLeft takes off the later ones, FRV-608). c = its candidate (c.set, c.left);
--- P is the pass's
+-- allow only 30 of your 100), and for a set flip what you bought of it since the plan's moment (by hand or by the sniper;
+-- a new plan's is its pass's start, FRV-608) off what it still buys (review round 1 of PR 90; the sniper follows these
+-- units): buysOff units, of the purchases since buysAt (FM.PickBuysLeft takes off the later ones, FRV-608). c = its
+-- candidate (c.set, c.left); P is the pass's
 local function ShowSet(p, c)
     p.amountSet, p.amountWant = true, c.set.n
     -- a pick you added with your max prices (FRV-381): the sniper gets them as they are (FRV-558, no threshold)
     p.ownPrices = type(c.set.prices) == "table" or nil
     p.amount = c.set.n - c.left + (p.amount or 0)
     if p.target then p.target = p.amount end
-    if P.asOf and c.set.from == "flip" then
-        local since = math_max(c.set.at or 0, P.asOf)
+    if c.set.from == "flip" then
+        local since = math_max(c.set.at or 0, P.asOf or P.now)
         p.buysAt = since
         local bought = (FM.BoughtSince and FM.BoughtSince(p.key, since) or 0)
             + (FM.ItemBoughtSince and FM.ItemBoughtSince(p.key, since) or 0)
@@ -4620,8 +4645,9 @@ end
 
 -- What the frozen picks of a plan being made still buy, hold back and need (list: all of them, FM.ComputePicks's). What
 -- was bought for each since its plan: the purchases shared among them alone (they take them before the plan's other
--- picks, FM.FrozenBoughtFor), a flip's since the scan it came from (FM.PickBuysLeft); in a plan made again after an edit
--- only those before its moment (P.asOf: its read of your units is as of then, what came after is progress). A craft's
+-- picks, FM.FrozenBoughtFor), a flip's since the scan it came from (FM.PickBuysLeft); only those before the plan's moment
+-- (P.asOf of one made again after an edit, else its pass's start, FRV-608: its read of your units is as of then, OwnedOf,
+-- what came after is progress). A craft's
 -- crafts since its plan (FM.PickProgress less its base, as of P.asOf too) used their share of its materials: it buys
 -- and holds back only what this plan's crafts left to make still need (review round 1 of PR 164: its units used up by its crafts were held back
 -- from the other picks, which bought them again). frozenLeft = per AH purchase { key, ah = units still to buy, now = the
@@ -4630,6 +4656,7 @@ end
 -- for crafts made) at their prices and the vendor materials of the crafts made
 function FM.FrozenNeeds(list)
     local asOf = P and P.asOf or nil
+    local boughtTo = P and (P.asOf or P.now) or nil
     for _, p in ipairs(list) do
         -- the share of this plan's crafts still to make (1: none made, or no craft): a carried or set craft counts its
         -- target and progress from its first plan, but its purchases and your units cover only what this plan makes
@@ -4659,8 +4686,8 @@ function FM.FrozenNeeds(list)
             end
             local planned = math_max(0, math_floor(tonumber(b.ah) or 0))
             local own = math_max(0, math_floor(tonumber(stock[b.key]) or 0))
-            local bought = math_max(0, math_min(planned, Bought(asOf)))
-            local boughtNow = asOf and math_max(0, math_min(planned, Bought(nil))) or bought
+            local bought = math_max(0, math_min(planned, Bought(boughtTo)))
+            local boughtNow = boughtTo and math_max(0, math_min(planned, Bought(nil))) or bought
             local still = Still(planned + own)
             local ah = math_min(planned - bought, still)
             need = need - (planned - ah) * (tonumber(b.top) or 0)
@@ -5342,7 +5369,8 @@ function FM.ComputePicks(out, ctx, done)
     -- it could be neither emptied nor removed): the plan may pick the item by its own numbers
     local setIn, setOut, setItem = {}, {}, {}
     for _, e in ipairs(type(ctx.set) == "table" and ctx.set or EMPTY) do
-        local left, doneSince, unitsSince = FM.SetPickLeft(e, P.asOf)
+        -- (a flip as of a new plan's start too, FRV-608: what it bought since comes off in ShowSet)
+        local left, doneSince, unitsSince = FM.SetPickLeft(e, P.asOf or (e.from == "flip" and P.now or nil))
         if left >= 1 and not setItem[e.key] and not P.removed[e.key] and not frozenItem[e.key] then
             local c = SetCandidate(out, e)
             if not c then out.pickSetDropped[e.key] = "the numbers now have no such pick of it" end
