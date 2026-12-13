@@ -276,7 +276,7 @@ function FM.LegacyStatusText()
         local rank = FM.LegacyRank(perk.key)
         if rank > 0 then parts[#parts + 1] = string_format("%s %d/%d", perk.name, rank, perk.max) end
     end
-    if not parts[1] then return "none of the four FM counts" end
+    if not parts[1] then return "none of the perks FM counts" end
     return table.concat(parts, ", ")
 end
 

@@ -604,8 +604,8 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
 
 ## Legacy perks (1.116, FRV-410, FRV-411: trade/Legacy.lua)
 
-The Legacy system's Professions tree has three perks that change what ForeverMarket computes, and its Progression
-tree (1189) a fourth, Diplomat (1.142); it reads their ranks by itself, there is no setting:
+The Legacy system's Professions tree has four perks that change what ForeverMarket computes (Working Overtime since
+1.153), and its Progression tree (1189) a fifth, Diplomat (1.142); it reads their ranks by itself, there is no setting:
 
 * **Bartering** (2 ranks, 5% off vendor prices each) is counted in every vendor price (1.116, FRV-411): the price
   another character saw is divided by its discount then and multiplied by yours now, `price = seen / (1 - 0.05 x
@@ -667,7 +667,7 @@ its spell in the tree (`FM.LEGACY_PERKS`), at login (again 5 and 30 seconds late
 half a second after the trait events; a changed rank makes the marketplace compute again. Every character's ranks
 are kept with the time they changed (`legacy` in the data), so a price seen earlier is converted with the rank the
 visitor had then (`FM.LegacyRankAt(char, perk, t)`). `/fm status` prints one line: "Legacy perks: Bartering 2/2,
-Master Chef 3/5", "Legacy perks: none of the four FM counts" or "Legacy perks: not available yet" (the tree could not
+Master Chef 3/5", "Legacy perks: none of the perks FM counts" (until 1.152 "none of the four FM counts") or "Legacy perks: not available yet" (the tree could not
 be read, before the Legacy system is open for the character). Not yet verified in game
 ([docs/forever-api-notes.md](../../docs/forever-api-notes.md#legacy-perks-c_traits))
 

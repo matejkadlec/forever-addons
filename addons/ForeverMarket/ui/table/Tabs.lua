@@ -653,8 +653,8 @@ local TAB_TIPS = {
             "Sorted by PPH, the most profit per hour of crafting first. Is profitable lists only the recipes whose craft earns.",
             -- FRV-539: the dropdown right of the search box
             "The dropdown right of the search box shows Level up instead: the cheapest route from your skill in the profession chosen to Target skill, stretch by stretch.",
-            -- FRV-424: what a new player has not seen yet
-            "A trainer's or vendor's recipes show after you opened that trainer or vendor once (ForeverArtisan remembers them); patterns on the AH after a scan." }
+            -- FRV-424: what a new player has not seen yet; FRV-534: a trainer's recipes are listed before, without a price
+            "A trainer's or vendor's recipes show their price after you opened that trainer or vendor once (ForeverArtisan remembers them; before that a trainer's are listed with their skill estimated); patterns on the AH after a scan." }
         return lines
     end,
     farm = function()

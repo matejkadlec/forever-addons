@@ -123,8 +123,9 @@ function FM.LevelCandidate(craft, row, nowMinutes)
     local c = { key = key, craft = craft, row = row, yellow = yellow, gray = gray, learnAt = way.req,
         learnCost = way.cost, way = way, cost = row.cost, makes = makes, vendor = type(vendor) == "number" and vendor or 0,
         vendorKnown = type(vendor) == "number", seconds = FM.CraftSeconds and FM.CraftSeconds(craft) or nil }
-    -- the AH: a stacking product with buyers enough, at its price after the cut, when that beats the vendor
-    local sell = row.capped or row.sell
+    -- the AH: a stacking product with buyers enough, at its price after the cut, when that beats the vendor; the price
+    -- Craft and Picks count (row.sell): one odd listing far above the usual price (row.capped, CapSell) is not it
+    local sell = row.sell
     if type(sell) == "number" and FM.ItemStacks and FM.ItemStacks(key) == true then
         local perDay = row.buyersDay or BuyersDay(key, nowMinutes)
         c.buyersDay = perDay

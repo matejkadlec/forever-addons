@@ -2175,7 +2175,7 @@ function FM.BuildSources()
                 local req = FM.EstimateLearnSkill and FM.EstimateLearnSkill(r.id, r.grayAt, product)
                 if req then
                     unvisited = { { kind = "trainer", unvisited = true, req = req, est = true, prof = prof.name,
-                        where = "a " .. prof.name .. " trainer" } }
+                        where = (string_find(prof.name, "^[AEIOU]") and "an " or "a ") .. prof.name .. " trainer" } }
                 end
             end
             -- a Leatherworking recipe of another specialization than the character's is gone (FRV-110); a learned one
