@@ -417,6 +417,43 @@ H.test("snipe click: a flip tops up like a craft and counts what the sniper boug
     H.same(w.State(HIDE), { 5, 12, 7 }, "nothing more")
 end)
 
+H.test("snipe click: a flip and a craft out of scope buying the same item: each purchase is one pick's", function()
+    local function Case(clicks)
+        local w = World()
+        local out = Craft(PANTS, 0, { { HIDE, 4 } })
+        out.extra = true
+        local picks = { flip = { key = HIDE, kind = "flip", buys = { { key = HIDE, ah = 8, top = 4400 } }, mainKey = HIDE },
+            craft = Craft(BREAST, 0, { { HIDE, 2 } }), out = out }
+        w.Plan({ picks.flip, picks.craft, picks.out })
+        for _, name in ipairs(clicks) do w.Click(picks[name]) end
+        return w, picks, function()
+            local left = {}
+            for i, name in ipairs({ "craft", "flip", "out" }) do left[i] = w.FM.PickBuysLeft(picks[name])[1].ah end
+            return left
+        end
+    end
+    -- the flip alone: its 8 and no more, whatever the craft out of scope would use
+    local w, picks, Left = Case({ "flip", "craft" })
+    H.eq(w.Buy(HIDE, 5), 5, "5 of 10")
+    H.same(Left(), { 0, 5, 4 }, "the plan's craft first, then its flip, the pick out of scope last")
+    H.eq(Has(w.Click(picks.flip), "nothing added"), true, "nothing short")
+    H.eq(w.Buy(HIDE, 20), 5, "the rest")
+    H.same(Left(), { 0, 0, 4 }, "the plan's two have all")
+    H.eq(Has(w.Click(picks.flip), "Nothing left to buy"), true, "no unit more")
+    H.same(w.State(HIDE), { 10, 10, 0 }, "10 bought")
+    H.eq(w.FM.PickBuyStep(picks.out), nil, "the steps line of the pick out of scope has none of them")
+    -- that pick clicked too: all 14 and no more
+    w, picks, Left = Case({ "flip", "out", "craft" })
+    H.same(w.State(HIDE), { 0, 14, 14 }, "8, 4 and 2")
+    for _, n in ipairs({ 3, 8, 2, 9 }) do
+        w.Buy(HIDE, n)
+        for _, p in pairs(picks) do w.Click(p) end
+        local state, left = w.State(HIDE), Left()
+        H.same({ state[2], state[3] }, { 14, left[1] + left[2] + left[3] }, "the sniper has what the three still need")
+    end
+    H.same(Left(), { 0, 0, 0 }, "all bought")
+end)
+
 H.test("snipe click: the chat line names the purchases that were bought in full since the plan", function()
     local w = World()
     local pick = w.Plan({ Craft(PANTS, 0, { { HIDE, 8 }, { THREAD, 4 } }) })[1]

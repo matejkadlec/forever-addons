@@ -4040,6 +4040,17 @@ local function BoughtFor(pick, key, planAt, logged)
     local total = (FM.BoughtSince and FM.BoughtSince(key, planAt) or 0) + flight
     local picks = FM.trade and FM.trade.picks
     if total <= 0 or type(picks) ~= "table" then return total end
+    -- out of scope: what the plan's own flip of the item bought is not this pick's too (FM.FlipBoughtFor)
+    for _, p in ipairs(pick.extra and picks or EMPTY) do
+        if type(p) == "table" and p.key == key and not p.extra and not p.frozen and type(p.buysAt) == "number" then
+            local need = p.buysOff or 0
+            for _, b in ipairs(type(p.buys) == "table" and p.buys or EMPTY) do
+                if b.key == key then need = need + (b.ah or 0) end
+            end
+            local gave = math_min(total, need, FM.FlipBoughtFor(p, key, logged))
+            total, flight = total - gave, flight - gave
+        end
+    end
     local first
     for _, p in ipairs(picks) do
         if type(p) == "table" then
@@ -6230,36 +6241,41 @@ function FM.PreviewPick(out, ctx, key, from, n, prices)
     return res
 end
 
+-- What the crafts of the plan shown leave a flip pick of the purchases of its item since it was planned (buysAt). A craft
+-- out of scope comes after the plan's flip, as after the plan's crafts (BoughtFor), and before a flip out of scope: each
+-- purchase counts for one pick. logged as in FM.PickBuysLeft
+function FM.FlipBoughtFor(pick, key, logged)
+    local flight = not logged and FM.SnipeInFlight and FM.SnipeInFlight(key) or 0
+    local bought = BoughtSince(key, pick.buysAt) + flight
+    if bought <= 0 then return 0 end
+    local first, crafts = pick.buysAt, 0
+    for _, p in ipairs(FM.trade and type(FM.trade.picks) == "table" and FM.trade.picks or EMPTY) do
+        if type(p) == "table" and p.key ~= pick.key and type(p.planAt) == "number" and (pick.extra or not p.extra) then
+            for _, b in ipairs(type(p.buys) == "table" and p.buys or EMPTY) do
+                if b.key == key then
+                    crafts = crafts + math_min(b.ah or 0, BoughtFor(p, key, p.planAt, logged))
+                    first = math_min(first, p.planAt)
+                end
+            end
+        end
+    end
+    if crafts <= 0 then return bought end
+    return math_max(0, math_min(bought, BoughtSince(key, first) + flight - crafts))
+end
+
 -- A pick's AH purchases with what is still to buy of each: its plan's units less what was bought for it since the plan
 -- (BoughtFor, as FM.PickBuyStep counts it). The sniper follows the plan shown with these (FM.SnipeFollowPlan: after an
 -- edit, and after a purchase by hand of an item it buys for a pick, FRV-189), and a Shift+click tops a pick up to them
 -- (FRV-608). An AH flip has no plan time and no progress in its steps line, so its purchases are none of BoughtFor's
 -- sharing (review round 6 of PR 69: a flip took purchases from a craft buying the same item). What the plan's crafts
 -- leave of the purchases since it was planned (buysAt; a set one's since you set it, and what ShowSet took off its buys
--- already, buysOff) is the flip's (FRV-608: its units stayed whole, so a Shift+click could not tell what the sniper had
--- bought for it). logged: without a purchase that waits for the server's answer (FM.SnipeInFlight), for what is saved
+-- already, buysOff) is the flip's (FRV-608, FM.FlipBoughtFor: its units stayed whole, so a Shift+click could not tell
+-- what the sniper had bought for it). logged: without a purchase that waits for the server's answer (FM.SnipeInFlight),
+-- for what is saved
 function FM.PickBuysLeft(pick, logged)
     local list = {}
     local function Flight(key)
         return not logged and FM.SnipeInFlight and FM.SnipeInFlight(key) or 0
-    end
-    -- what the crafts of the plan shown leave a flip of the purchases of its item
-    local function FlipBought(key)
-        local bought = BoughtSince(key, pick.buysAt) + Flight(key)
-        if bought <= 0 then return 0 end
-        local first, crafts = pick.buysAt, 0
-        for _, p in ipairs(FM.trade and type(FM.trade.picks) == "table" and FM.trade.picks or EMPTY) do
-            if type(p) == "table" and p.key ~= pick.key and type(p.planAt) == "number" then
-                for _, b in ipairs(type(p.buys) == "table" and p.buys or EMPTY) do
-                    if b.key == key then
-                        crafts = crafts + math_min(b.ah or 0, BoughtFor(p, key, p.planAt, logged))
-                        first = math_min(first, p.planAt)
-                    end
-                end
-            end
-        end
-        if crafts <= 0 then return bought end
-        return math_max(0, math_min(bought, BoughtSince(key, first) + Flight(key) - crafts))
     end
     for _, b in ipairs(type(pick) == "table" and pick.buys or EMPTY) do
         local bought = 0
@@ -6270,7 +6286,7 @@ function FM.PickBuysLeft(pick, logged)
             -- as its live check counts it (FM.FlipLiveState)
             bought = (FM.BoughtSince(b.key, pick.seenAt) or 0) + Flight(b.key)
         elseif type(pick.buysAt) == "number" then
-            bought = math_max(0, FlipBought(b.key) - (pick.buysOff or 0))
+            bought = math_max(0, FM.FlipBoughtFor(pick, b.key, logged) - (pick.buysOff or 0))
         end
         list[#list + 1] = { key = b.key, ah = math_max(0, (b.ah or 0) - bought), top = b.top }
     end

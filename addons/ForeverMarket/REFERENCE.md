@@ -5040,7 +5040,7 @@ per purchase.
   sniper" is greyed out with the tooltip "Nothing left to buy"). A pick with some of its purchases bought in full names them at the
   end of its chat line ("; bought since the plan: 64 Turtle Scale", 1.158, FRV-608). A flip has no progress in its
   steps line, but what was bought of it since its plan comes off too (1.158, FRV-608: `buysAt`, its pass's time or your
-  edit's; the plan's crafts that buy the same item are served first).
+  edit's, `FM.FlipBoughtFor`; the plan's crafts that buy the same item are served first, crafts out of scope after it).
   Craft and Learn: the main material at the max material price (the item keeps its number); Flip:
   its units at the buy up to price; Favorites: as in the tab of its best use. The row tooltip names what it snipes:
   on Picks how many AH purchases ("Shift+click: add plan to sniper (3 AH purchases)", "(2 AH purchases still to buy)"
