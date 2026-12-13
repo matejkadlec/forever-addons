@@ -1,0 +1,336 @@
+-- ForeverMarket trade/Sources.lua, trade/QuestieVendors.lua, trade/Calc.lua, ui/table, ui/RowTips.lua: a recipe whose
+-- plan a vendor sells for items or a currency (FRV-533), and one whose plan only drops (FRV-535).
+-- Rules:
+--   * a vendor's recipe item with a cost list ({ { item, amount } }) is a way to learn: costs = { { name, n, key } },
+--     key when the name is a known item, its gold part apart (gold), no price of its own; a cost the list does not say
+--     whole makes no way; a gold-only one is as before, and only gold-only goods are vendor offers
+--   * the pass prices it: its gold and each cost item at its price as a material of that number; without a price for one
+--     of them (Merchant's Favor) it has none: Learn's Cost names the cost, no payback
+--   * Learn's way: one your reputation allows, then one with a price now, then a place before the AH, then the cheapest
+--   * a recipe of a pattern item the client's data knows gets a way of the kind drop from QuestieDB (mobs, objects,
+--     quests, each with its zone) only when it has no other way: no price, the skill of the client's data. Not for the
+--     spells from 100,000 to 1,200,000 (another game version's), a mob or an object without a spawn, or a quest of the
+--     other faction; of two recipes for one product the one with another way is the row
+--   * its text: "drops from A (Zone)", "drops from A and B", "drops from A, B and N more", "quest: Name (Zone)"
+--   * Track leads to the first mob's spot; without QuestieDB nothing changes
+
+local H = require("harness")
+
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Ledger.lua",
+    "trade/Sources.lua", "trade/SkillUpData.lua", "trade/PatternData.lua", "trade/SkillUp.lua", "trade/QuestieVendors.lua",
+    "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE }
+local TOTEM = "254432"
+
+local function Plain(text) return text and (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+
+-- The pattern items as ForeverArtisan_Contacts saves them at a vendor
+local function Plans(id, name, skill, cost, copper)
+    return { itemId = id, type = "Recipe", name = "Plans: " .. name, priceCopper = copper or 0, cost = cost,
+        requires = { "Requires Blacksmithing (" .. skill .. ")" },
+        tooltip = { "Plans: " .. name, "Use: Teaches you how to craft " .. name .. ".", "Requires Blacksmithing (" .. skill .. ")" } }
+end
+local FAVOR = { { item = "Merchant's Favor", amount = 30 } }
+local TOTEMS = { { item = "Carved Centaur Totem", amount = 15 } }
+local BELT, BELT_PLANS, BELT_SPELL = "250514", 251366, 1252263 -- Guard's Chain Belt (Copper Bar, ...)
+local CHEST, CHEST_PLANS, CHEST_SPELL = "2864", 2881, 2667 -- Runed Copper Breastplate
+
+-- A blacksmith at 120 (cap 150). opts: goods (Stondry Darkhammer's items), more (another vendor's), recipes (its list
+-- in ForeverArtisan), qdb ({ items, npcs, objects, quests } of a QuestieDB stub), faction, names (more known items)
+local function Load(opts)
+    opts = opts or {}
+    local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
+    FM.InitializeSavedData()
+    FM.SuffixUnknown = function() return false end
+    env.UnitFactionGroup = function() return opts.faction or "Alliance" end
+    env.C_Item = { GetItemInfo = function() return nil end, RequestLoadItemDataByID = function() end }
+    env.C_TooltipInfo = { GetItemByID = function() return nil end }
+    FM.R().names[TOTEM] = "Carved Centaur Totem"
+    for key, name in pairs(opts.names or {}) do FM.R().names[key] = name end
+    env.ForeverArtisanBlacksmithingDB = { chars = { ["Tester-TestRealm-1"] = { skill = 120, skillMax = 150,
+        recipes = opts.recipes or {
+            ["Guard's Chain Belt"] = { id = BELT_SPELL, itemId = 250514, learned = false, grayAt = 125,
+                reagents = { { id = 2840, name = "Copper Bar", n = 12 } } },
+            ["Runed Copper Breastplate"] = { id = CHEST_SPELL, itemId = 2864, learned = false, grayAt = 135,
+                reagents = { { id = 2840, name = "Copper Bar", n = 12 } } } } } } }
+    local entries = {
+        v1 = { kind = "vendor", name = "Stondry Darkhammer", subzone = "Three Corners", zone = "Redridge Mountains",
+            mapID = 1433, x = 10.5, y = 74.5, items = opts.goods or {} },
+        v2 = { kind = "vendor", name = "Gorhak", zone = "Desolace", mapID = 1443, x = 66.2, y = 79.3, items = opts.more or {} },
+    }
+    if opts.trainer then
+        entries.t1 = { kind = "trainer", name = "Smith Argus", zone = "Elwynn Forest", mapID = 1429, x = 41, y = 65,
+            skills = { { name = opts.trainer, skillReq = "Blacksmithing 80", priceCopper = 400, status = "available" } } }
+    end
+    env.ForeverArtisanContactsDB = { entries = entries }
+    local areas = { [1581] = "The Deadmines", [10] = "Duskwood", [40] = "Westfall", [267] = "Hillsbrad Foothills" }
+    env.C_Map = { GetMapInfo = function(map) return areas[map - 5000] and { name = areas[map - 5000] } or nil end,
+        GetAreaInfo = function(area) return areas[area] end }
+    env.QuestieLoader = { ImportModule = function() return {
+        GetUiMapIdByAreaId = function(_, area) return areas[area] and area ~= 1581 and area + 5000 or nil end,
+        GetLocalizedDungeonName = function(_, area) return area == 1585 and "Blackrock Depths" or nil end } end }
+    if opts.qdb then
+        local function Entity(rows)
+            rows = rows or {}
+            local ids = {}
+            for id in pairs(rows) do ids[#ids + 1] = id end
+            table.sort(ids)
+            return setmetatable({ GetAllIds = function() return ids end }, { __index = function(_, field)
+                return function(id) return rows[id] and rows[id][field] end
+            end })
+        end
+        env.LibQuestieDB = { RequireContract = function() return true end, Item = Entity(opts.qdb.items),
+            Npc = Entity(opts.qdb.npcs), Object = Entity(opts.qdb.objects), Quest = Entity(opts.qdb.quests),
+            Enum = { factionRaceMasks = { Alliance = 77, Horde = 178 } } }
+    end
+    return FM, env
+end
+
+local function Sources(FM, env)
+    FM.BuildSources()
+    env.FlushTimers()
+    return FM.BuildSources()
+end
+
+local function Routes(FM, env, product)
+    local sources = Sources(FM, env)
+    local craft = sources.byKey[product]
+    for _, c in ipairs(sources.later) do
+        if not craft and c.key == product then craft = c end
+    end
+    return craft and craft.learnAll or nil, craft
+end
+
+-- The whole pass at these prices ({ [key] = copper }), its Learn row of a product
+local function Pass(FM, env, prices)
+    local B = require("fixtures").Base36
+    local fp = {}
+    -- a snapshot's prices are in hundredths of a copper
+    for key, copper in pairs(prices) do fp[key] = ":" .. B(100) .. ":" .. B(copper * 100) .. ":3" end
+    FM.R().last = { t = env.clock, fp = fp }
+    FM.RunSliced = function(list, _, fn, done)
+        for i, v in ipairs(list) do fn(v, i) end
+        if done then done() end
+    end
+    Sources(FM, env)
+    FM.ComputeTrade(false)
+    env.FlushTimers()
+    H.eq(FM.trade.err, nil, "the pass ran through")
+    local rows = {}
+    for _, row in ipairs(FM.trade.learn or {}) do rows[row.key] = row end
+    return rows
+end
+
+-- The lines of a row's Learn it section
+local function Tip(FM, row)
+    local lines = {}
+    local tt = { AddLine = function(_, l) lines[#lines + 1] = Plain(l) end }
+    FM.TipLearn(tt, row)
+    return table.concat(lines, "\n")
+end
+
+local function Has(text, part, what)
+    H.eq(text:find(part, 1, true) ~= nil, true, what .. ": '" .. part .. "' in\n" .. text)
+end
+
+---------------------------------------------------------------- paid in items or a currency (FRV-533)
+
+H.test("learn routes: a vendor paid in items or a currency is a way to learn, its costs next to its gold", function()
+    local FM, env = Load({ goods = { Plans(BELT_PLANS, "Guard's Chain Belt", 45, FAVOR),
+        Plans(CHEST_PLANS, "Runed Copper Breastplate", 80, TOTEMS, 500) } })
+    local belt = Routes(FM, env, BELT)
+    H.eq(belt and #belt, 1, "Guard's Chain Belt: one way")
+    H.same({ belt[1].kind, belt[1].npc, belt[1].price, belt[1].gold, belt[1].unvisited }, { "vendor", "Stondry Darkhammer", nil, 0, nil },
+        "Stondry Darkhammer, no price, no gold")
+    H.same(belt[1].costs, { { name = "Merchant's Favor", n = 30 } }, "30 Merchant's Favor, no item")
+    H.eq(FM.RouteCostsText(belt[1]), "30 Merchant's Favor", "its text")
+    local chest = Routes(FM, env, CHEST)
+    H.same(chest[1].costs, { { name = "Carved Centaur Totem", n = 15, key = TOTEM } }, "15 totems, an item")
+    H.same({ chest[1].price, chest[1].gold }, { nil, 500 }, "5s of gold on top")
+    H.eq(Plain(FM.RouteCostsText(chest[1])), "15 Carved Centaur Totem and 5s 0c", "the text names both")
+    H.eq(next(FM.BuildSources().vendors), nil, "no vendor offer: only goods for gold alone are")
+end)
+
+H.test("learn routes: a vendor paid in gold alone is as before, an unreadable cost makes no way", function()
+    local FM, env = Load({ goods = { Plans(BELT_PLANS, "Guard's Chain Belt", 45, "30 Favor"),
+        Plans(CHEST_PLANS, "Runed Copper Breastplate", 80, nil, 500) } })
+    local chest = Routes(FM, env, CHEST)
+    H.same({ chest[1].price, chest[1].costs, chest[1].gold }, { 500, nil, nil }, "5s, no costs")
+    H.eq(FM.RouteCostsText(chest[1]), nil, "no text")
+    H.eq(FM.BuildSources().vendors[tostring(CHEST_PLANS)].best.unit, 500, "and a vendor offer")
+    H.eq(Routes(FM, env, BELT), nil, "a cost that is no list: no way, as before")
+    H.eq(FM.VendorCosts({ { item = "Honor Points", amount = 100 }, { amount = 5 } }), nil, "one cost without a name: none at all")
+    H.eq(FM.VendorCosts({ { item = "Honor Points" } }), nil, "without an amount: none")
+end)
+
+H.test("learn routes: the pass prices a plan paid in items, one paid in Merchant's Favor keeps its words", function()
+    local FM, env = Load({ goods = { Plans(BELT_PLANS, "Guard's Chain Belt", 45, FAVOR) },
+        more = { Plans(CHEST_PLANS, "Runed Copper Breastplate", 80, TOTEMS, 500) } })
+    local rows = Pass(FM, env, { ["2840"] = 10, [TOTEM] = 200, [CHEST] = 10000, [BELT] = 10000 })
+    local chest, belt = rows[CHEST], rows[BELT]
+    H.eq(chest.learnCost, 15 * 200 + 500, "15 totems at 2s and 5s of gold")
+    H.eq(Plain(FM.TableLearnCostCell(chest)), "35s 00c", "Learn's Cost")
+    Has(Tip(FM, chest), "35s 00c (15 Carved Centaur Totem and 5s 0c)  Gorhak, Desolace (66.2, 79.3), skill", "the tooltip")
+    H.eq(chest.payback ~= nil, true, "and it pays back")
+    H.same(FM.ShoppingList("craft", chest), { TOTEM, "2840" }, "a click searches the totems, then the materials")
+    H.eq(belt.learnCost, nil, "no price for Merchant's Favor")
+    H.eq(FM.TableLearnCostCell(belt), "30 Merchant's Favor", "Learn's Cost names it")
+    H.eq(Plain(FM.TableWhereCell(belt)), "Stondry Darkhammer, Three Corners, Redridge Mountains", "Where to get, no 'not visited yet'")
+    H.eq(Plain(FM.TablePaybackCell(belt)), "?", "no payback")
+    Has(Tip(FM, belt), "Vendor:  30 Merchant's Favor  Stondry Darkhammer", "the tooltip")
+    -- the totem not on the AH now: the row names the totems
+    rows = Pass(FM, env, { ["2840"] = 10, [CHEST] = 10000, [BELT] = 10000 })
+    H.eq(rows[CHEST].learnCost, nil, "no totem listed: no price")
+    H.eq(Plain(FM.TableLearnCostCell(rows[CHEST])), "15 Carved Centaur Totem and 5s 0c", "its costs")
+end)
+
+H.test("learn routes: a way with a price is Learn's before one paid in Merchant's Favor, also the AH", function()
+    local goods = { Plans(CHEST_PLANS, "Runed Copper Breastplate", 80, FAVOR) }
+    local prices = { ["2840"] = 10, [CHEST] = 10000, [tostring(CHEST_PLANS)] = 900 }
+    local FM, env = Load({ goods = goods, more = { Plans(CHEST_PLANS, "Runed Copper Breastplate", 80, nil, 500) } })
+    local row = Pass(FM, env, prices)[CHEST]
+    H.same({ row.route.npc, row.learnCost }, { "Gorhak", 500 }, "Gorhak's 5s")
+    local place, why = FM.TrackTarget(CHEST)
+    H.same({ place.npc, why }, { "Gorhak", "learn" }, "Track leads there too")
+    FM, env = Load({ goods = goods, names = { [tostring(CHEST_PLANS)] = "Plans: Runed Copper Breastplate" } })
+    row = Pass(FM, env, prices)[CHEST]
+    H.same({ row.route.kind, row.learnCost }, { "ah", 900 }, "the plans on the AH")
+    -- not on the AH now: neither has a price, the vendor is the place to go
+    prices[tostring(CHEST_PLANS)] = nil
+    row = Pass(FM, env, prices)[CHEST]
+    H.same({ row.route.kind, FM.TableLearnCostCell(row) }, { "vendor", "30 Merchant's Favor" }, "the vendor and its cost")
+end)
+
+---------------------------------------------------------------- plans that only drop (FRV-535)
+
+-- QuestieDB's rows: the two plans drop from these NPCs, objects and quests
+local GILNID = { name = "Gilnid", zoneID = 1581, spawns = { [1581] = { { -1, -1 } } } }
+local GHOUL = { name = "Flesh Eater", zoneID = 10, spawns = { [10] = { { 23.5, 35.1 }, { 24, 36 } } } }
+local function Qdb(item, npcs, objects, quests)
+    item.class, item.subClass = 9, 4
+    item.name = item.name or "Plans: Runed Copper Breastplate"
+    return { items = { [item.id or CHEST_PLANS] = item }, npcs = npcs, objects = objects, quests = quests }
+end
+
+H.test("drop routes: a plan nothing teaches names what drops it, at the skill of the client's data", function()
+    local FM, env = Load({ qdb = Qdb({ npcDrops = { 1763 } }, { [1763] = GILNID }) })
+    local routes, craft = Routes(FM, env, CHEST)
+    H.eq(routes and #routes, 1, "one way")
+    H.same({ routes[1].kind, routes[1].price, routes[1].req, routes[1].est, routes[1].where, craft.drop },
+        { "drop", nil, 55, nil, "drops from Gilnid (The Deadmines)", true }, "a drop, no price, skill 55")
+    H.eq(routes[1].mapID, nil, "an instance's spawn has no spot: no Track")
+    local row = Pass(FM, env, { ["2840"] = 10, [CHEST] = 10000 })[CHEST]
+    H.eq(Plain(FM.TableWhereCell(row)), "drops from Gilnid (The Deadmines)", "Where to get")
+    H.eq(Plain(FM.TableLearnCostCell(row)), "?", "Cost")
+    Has(Tip(FM, row), "Drops from:  Gilnid, The Deadmines  skill 55", "the tooltip")
+    H.eq(FM.TrackTarget(CHEST), nil, "nothing to track")
+end)
+
+H.test("drop routes: two sources, more than two, a quest, and both", function()
+    local npcs, many = { [1763] = GILNID, [3] = GHOUL }, {}
+    for id = 100, 139 do
+        many[#many + 1] = id
+        npcs[id] = { name = "Mob " .. id, spawns = { [10] = { { 10, 10 } } } }
+    end
+    local chests = { [1] = { name = "Battered Chest", spawns = { [40] = { { 1, 2 } } } },
+        [2] = { name = "Battered Chest", spawns = { [40] = { { 3, 4 } } } } }
+    local quests = { [564] = { name = "Costly Menace", zoneOrSort = 267, requiredRaces = 77 },
+        [565] = { name = "Horde's Menace", zoneOrSort = 267, requiredRaces = 178 } }
+    local function Route(item)
+        local FM, env = Load({ qdb = Qdb(item, npcs, chests, quests) })
+        local routes = Routes(FM, env, CHEST)
+        return routes and routes[1], FM
+    end
+    H.eq(Route({ npcDrops = { 3, 1763 } }).where, "drops from Flesh Eater and Gilnid", "two")
+    H.eq(Route({ npcDrops = { 3 }, objectDrops = { 1, 2 } }).where, "drops from Flesh Eater and Battered Chest",
+        "two chests of one name in one zone are one")
+    local route, FM = Route({ npcDrops = many })
+    H.eq(route.where, "drops from Mob 100, Mob 101 and 38 more", "40 mobs")
+    H.same({ #route.sources.list, route.sources.more }, { 5, 35 }, "five by name, the rest counted")
+    local tip = Tip(FM, { key = CHEST, craft = { learnAll = { route }, skillNow = 10 } })
+    Has(tip, "Drops from:  Mob 104, Duskwood", "the tooltip lists five")
+    Has(tip, "and 35 more", "and counts the rest")
+    H.eq(Route({ questRewards = { 564 } }).where, "quest: Costly Menace (Hillsbrad Foothills)", "a quest")
+    H.eq(Route({ questRewards = { 565 } }), nil, "the other faction's quest is no way")
+    H.eq(Route({ npcDrops = { 3 }, questRewards = { 564, 565 } }).where,
+        "drops from Flesh Eater (Duskwood); or quest: Costly Menace (Hillsbrad Foothills)", "both")
+end)
+
+H.test("drop routes: none for a mob without a spawn, another game version's spell, or without QuestieDB", function()
+    local npcs = { [1763] = GILNID, [5] = { name = "Grand Crusader Caldoran", zoneID = 16236 },
+        [6] = { name = "Ambassador Flamelash", spawns = { [1585] = { { -1, -1 } } } } }
+    local FM, env = Load({ qdb = Qdb({ npcDrops = { 5 } }, npcs) })
+    H.eq(Routes(FM, env, CHEST), nil, "nowhere in the world: no row")
+    FM, env = Load({ qdb = Qdb({ npcDrops = { 5, 6 } }, npcs) })
+    H.eq(Routes(FM, env, CHEST)[1].where, "drops from Ambassador Flamelash (Blackrock Depths)",
+        "a dungeon the client does not name: Questie's name")
+    local tempest = { ["Tempest Gauntlets"] = { id = 461737, itemId = 227870, learned = false, grayAt = 335,
+        reagents = { { id = 2840, n = 1 } } } }
+    FM, env = Load({ recipes = tempest, qdb = Qdb({ id = 228313, name = "Plans: Tempest Gauntlets", npcDrops = { 1763 } }, npcs) })
+    H.eq(Routes(FM, env, "227870"), nil, "spell 461737: no row")
+    FM, env = Load()
+    H.eq(Routes(FM, env, CHEST), nil, "no QuestieDB: no row, as before")
+end)
+
+H.test("drop routes: only for a recipe without another way; an unlisted recipe is built from the client's data", function()
+    local npcs = { [3] = GHOUL, [7] = { name = "Vendor Vic", friendlyToFaction = "A", spawns = { [40] = { { 5, 6 } } } } }
+    local qdb = Qdb({ npcDrops = { 3 } }, npcs)
+    local function Kinds(opts)
+        opts.qdb = opts.qdb or qdb
+        local FM, env = Load(opts)
+        local out = {}
+        for i, route in ipairs(Routes(FM, env, CHEST) or {}) do out[i] = route.kind .. (route.unvisited and " unvisited" or "") end
+        return table.concat(out, ", ")
+    end
+    H.eq(Kinds({}), "drop", "nothing else")
+    H.eq(Kinds({ trainer = "Runed Copper Breastplate" }), "trainer", "a trainer")
+    H.eq(Kinds({ goods = { Plans(CHEST_PLANS, "Runed Copper Breastplate", 80, nil, 500) } }), "vendor", "a vendor")
+    H.eq(Kinds({ goods = { Plans(CHEST_PLANS, "Runed Copper Breastplate", 80, FAVOR) } }), "vendor", "one paid in Favor")
+    H.eq(Kinds({ names = { [tostring(CHEST_PLANS)] = "Plans: Runed Copper Breastplate" } }), "ah", "its plans seen on the AH")
+    H.eq(Kinds({ qdb = Qdb({ npcDrops = { 3 }, vendors = { 7 } }, npcs) }), "vendor unvisited", "a vendor not visited yet")
+    local FM, env = Load({ recipes = { ["Guard's Chain Belt"] = { id = BELT_SPELL, itemId = 250514, learned = true,
+        reagents = { { id = 2840, n = 12 } } } }, qdb = qdb })
+    local routes, craft = Routes(FM, env, CHEST)
+    H.same({ routes[1].kind, craft.fromPattern, craft.learned, #craft.reagents }, { "drop", true, false, 3 },
+        "not in ForeverArtisan's list: built from the client's data")
+end)
+
+H.test("drop routes: of two recipes for one product the one with another way is the row", function()
+    local function Recipe(spell) return { id = spell, itemId = 2864, learned = false, reagents = { { id = 2840, n = spell == CHEST_SPELL and 12 or 5 } } } end
+    local FM, env = Load({ trainer = "Other Breastplate", qdb = Qdb({ npcDrops = { 3 } }, { [3] = GHOUL }),
+        recipes = { ["Runed Copper Breastplate"] = Recipe(CHEST_SPELL), ["Other Breastplate"] = Recipe(99999) } })
+    local routes, craft = Routes(FM, env, CHEST)
+    H.same({ routes[1].kind, craft.recipe, craft.drop }, { "trainer", "Other Breastplate", nil }, "the trainer's recipe")
+    H.eq(#FM.BuildSources().crafts, 1, "one row")
+end)
+
+H.test("drop routes: Track leads to the first mob's spot and says what it drops", function()
+    local FM, env = Load({ qdb = Qdb({ npcDrops = { 3 } }, { [3] = GHOUL }), names = { [CHEST] = "Runed Copper Breastplate" } })
+    Pass(FM, env, { ["2840"] = 10, [CHEST] = 10000 })
+    local place, why = FM.TrackTarget(CHEST)
+    H.same({ place.npc, place.mapID, place.x, place.y, why }, { "Flesh Eater", 5010, 23.5, 35.1, "drop" }, "Flesh Eater in Duskwood")
+    local arrow, said
+    env.TomTom = { AddWaypoint = function(_, map, x, y, opts)
+        arrow = { map, string.format("%.3f", x), string.format("%.3f", y), opts.title }
+    end }
+    FM.Print = function(text, value) said = Plain(text) .. " " .. Plain(value) end
+    FM.TrackVendor(CHEST)
+    H.same(arrow, { 5010, "0.235", "0.351", "Flesh Eater: drops the recipe of Runed Copper Breastplate" }, "the arrow")
+    H.eq(said, "TomTom arrow to Flesh Eater (drops the recipe of Runed Copper Breastplate): Duskwood (23.5, 35.1)", "the chat line")
+end)
+
+---------------------------------------------------------------- Picks' reasons
+
+H.test("learn routes: why Picks leaves such a recipe out, in the words of its profession", function()
+    local FM = Load()
+    local smith, cook = { profName = "Blacksmithing" }, { profName = "Cooking" }
+    H.eq(FM.UnpricedRouteText(smith, { kind = "vendor", npc = "Stondry Darkhammer", costs = { { name = "Merchant's Favor", n = 30 } } }),
+        "its plan costs 30 Merchant's Favor at Stondry Darkhammer", "Merchant's Favor")
+    local gilnid = { kind = "npc", name = "Gilnid", zone = "The Deadmines" }
+    local quest = { kind = "quest", name = "Costly Menace", zone = "Alterac Mountains" }
+    H.eq(FM.UnpricedRouteText(smith, { kind = "drop", sources = { list = { gilnid }, more = 0 } }),
+        "its plan only drops: Gilnid (The Deadmines)", "a drop")
+    H.eq(FM.UnpricedRouteText(cook, { kind = "drop", sources = { list = { quest }, more = 0 } }),
+        "its recipe only comes from a quest: Costly Menace (Alterac Mountains)", "a quest")
+    H.eq(FM.UnpricedRouteText({ profName = "Tailoring" }, { kind = "drop", sources = { list = { gilnid, quest }, more = 0 } }),
+        "its pattern only drops: Gilnid (The Deadmines); or quest: Costly Menace (Alterac Mountains)", "both")
+end)

@@ -2,16 +2,21 @@ local _, FM = ...
 
 -- Recipe patterns that vendors sell, from QuestieDB (FRV-199): the Learn tab knows a vendor's patterns only once the
 -- character opened that vendor (ForeverArtisan_Contacts), so a recipe sold only by vendors not visited yet had no way
--- to learn it. QuestieDB, the database Questie installs (Questie supports Forever officially), publishes a read API
--- for other AddOns, LibQuestieDB, with a version contract: Item.class / subClass / name / vendors and Npc.name /
--- friendlyToFaction / spawns, one getter per field. Nothing of it is copied into this AddOn; without QuestieDB (or with
+-- to learn it; and where the other patterns come from (FRV-535): a mob or a chest drops them, a quest rewards them.
+-- QuestieDB, the database Questie installs (Questie supports Forever officially), publishes a read API for other
+-- AddOns, LibQuestieDB, with a version contract: Item.class / subClass / name / vendors / npcDrops / objectDrops /
+-- questRewards, Npc.name / friendlyToFaction / spawns / zoneID, Object.name / spawns / zoneID and Quest.name /
+-- zoneOrSort / requiredRaces, one getter per field. Nothing of it is copied into this AddOn; without QuestieDB (or with
 -- a contract this code does not know) everything here returns nothing and the Learn tab stays as before.
---   FM.QuestiePatterns()   [profession name][recipe] = { ids = { pattern item IDs }, vendors = { NPC IDs }, spell, name }:
---                          the recipe items (class 9) a vendor sells, read once per session in slices; nil while the
---                          read runs (it starts with the first call), false without QuestieDB. recipe: the spell the
---                          item teaches by the client's data (FRV-458, FM.PatternSpell: any client language), else for
---                          an item the data does not have the recipe its English name says (QuestieDB's names are
---                          English); name: that English recipe name
+--   FM.QuestiePatterns()   [profession name][recipe] = { ids = { pattern item IDs }, vendors = { NPC IDs }, spell, name,
+--                          drops }: the recipe items (class 9) a vendor sells or something drops, read once per session
+--                          in slices; nil while the read runs (it starts with the first call), false without QuestieDB.
+--                          recipe: the spell the item teaches by the client's data (FRV-458, FM.PatternSpell: any client
+--                          language), else for an item the data does not have the recipe its English name says
+--                          (QuestieDB's names are English); name: that English recipe name. drops (FRV-535): where the
+--                          pattern comes from besides vendors, { list = up to FM.DROP_SOURCES_SHOWN sources, more = how
+--                          many others }, a source { kind = "npc", "object" or "quest", name, zone, mapID, x, y }; nil
+--                          for none. A recipe no vendor sells is in the table only with drops
 --   FM.QuestieVendor(id)   { npc, mapID, x, y, zone, where } of a vendor friendly to your faction, nil else
 --   FM.QuestieSells(key)   whether such a vendor sells an item at all (FRV-233: the flip rule), per item on request
 -- The read ends with FM.sources dropped and the tables computed again, so the new routes show without a /reload.
@@ -26,6 +31,15 @@ local string_format = string.format
 local CONTRACT = 3     -- the LibQuestieDB contract this reader was written against (ForeverArtisan reads the same one)
 local SLICE = 800      -- items read per frame
 local RECIPE_CLASS = 9 -- the item class of recipes; its subclass is the profession
+-- Where a pattern comes from (FRV-535): the sources kept by name per recipe, how many of its source IDs are read for
+-- them (a world drop has over 500 mobs: the rest is only counted), and the recipes whose sources are read per frame
+FM.DROP_SOURCES_SHOWN = 5
+local SOURCES_READ = 30
+local SOURCES_SLICE = 20
+-- Recipe spells from FM.TRAINER_SPELL_BELOW (100,000) up to this ID are leftovers of another game version in both the
+-- client's data and QuestieDB: of their 90 patterns the Auction House never showed one that only drops (0 of 38,
+-- measured 2026-12-13 on the maintainer's saved prices; 308 of 366 below and 192 of 291 above), so they get no drops
+local LEFTOVER_SPELL_BELOW = 1200000
 local PROFESSION_OF = { [1] = "Leatherworking", [2] = "Tailoring", [3] = "Engineering", [4] = "Blacksmithing",
     [5] = "Cooking", [6] = "Alchemy", [7] = "First Aid" }
 
@@ -51,6 +65,30 @@ end
 local patterns -- the finished read; false: no QuestieDB
 local reading = false
 
+-- The first ID of a list field, nil for none
+local function First(ids)
+    return type(ids) == "table" and ids[1] or nil
+end
+
+-- The IDs of a list field added to a list without doubles. Only a recipe with several pattern items has any to look
+-- for: the first item's list is taken as it is
+local function AddIds(list, ids)
+    if not First(ids) then return end
+    local known = {}
+    for _, id in ipairs(list) do known[id] = true end
+    for _, id in ipairs(ids) do
+        if type(id) == "number" and not known[id] then
+            known[id] = true
+            list[#list + 1] = id
+        end
+    end
+end
+
+-- Whether a recipe's spell can have a drop route (FRV-535): the client's data knows it and it is no leftover
+local function DropSpell(spell)
+    return type(spell) == "number" and (spell < FM.TRAINER_SPELL_BELOW or spell >= LEFTOVER_SPELL_BELOW)
+end
+
 -- After the read: the sources are built again with the new patterns, and the open tables follow
 local function ReadDone(result)
     patterns, reading = result, false
@@ -66,6 +104,30 @@ local function StartRead(lib)
     end
     reading = true
     local out, i = {}, 1
+    local dropped, d = {}, 1 -- the recipes with something that drops their pattern, and the next one to read
+
+    -- The sources of the dropped patterns by name, a few recipes per frame, after the items are read
+    local function SourceSlice()
+        local stop = math_min(#dropped, d + SOURCES_SLICE - 1)
+        for k = d, stop do
+            local e = dropped[k]
+            e.drops = FM.QuestieSources(e.npcs, e.objects, e.quests)
+            e.npcs, e.objects, e.quests = nil, nil, nil
+        end
+        d = stop + 1
+        if d <= #dropped then
+            C_Timer.After(0, SourceSlice)
+            return
+        end
+        -- a recipe no vendor sells and whose sources are none of this game's is no entry
+        for _, byRecipe in pairs(out) do
+            for recipe, e in pairs(byRecipe) do
+                if not e.vendors[1] and not e.drops then byRecipe[recipe] = nil end
+            end
+        end
+        ReadDone(out)
+    end
+
     local function Slice()
         local stop = math_min(#ids, i + SLICE - 1)
         for k = i, stop do
@@ -82,7 +144,16 @@ local function StartRead(lib)
                 local name = Field(lib.Item, "name", id)
                 local english = type(name) == "string" and FM.RecipeNameOf and FM.RecipeNameOf(name) or nil
                 local recipe = spell or english
-                if prof and type(vendors) == "table" and vendors[1] and recipe then
+                -- what drops or rewards it (FRV-535), for a recipe the client's data knows
+                local npcs, objects, quests
+                if DropSpell(spell) then
+                    npcs = Field(lib.Item, "npcDrops", id)
+                    objects = Field(lib.Item, "objectDrops", id)
+                    quests = Field(lib.Item, "questRewards", id)
+                end
+                local sold = type(vendors) == "table" and vendors[1]
+                local drops = First(npcs) or First(objects) or First(quests)
+                if prof and (sold or drops) and recipe then
                     -- one recipe can have several pattern items (an ID of another game version teaching it); name: the
                     -- English recipe name, for a spell the client does not name
                     local byRecipe = out[prof] or {}
@@ -90,12 +161,15 @@ local function StartRead(lib)
                     local e = byRecipe[recipe] or { ids = {}, vendors = {}, spell = spell, name = english }
                     byRecipe[recipe] = e
                     e.ids[#e.ids + 1] = id
-                    for _, npc in ipairs(vendors) do
-                        local seen = false
-                        for _, known in ipairs(e.vendors) do
-                            if known == npc then seen = true end
+                    AddIds(e.vendors, vendors)
+                    if drops then
+                        if not e.npcs then
+                            e.npcs, e.objects, e.quests = {}, {}, {}
+                            dropped[#dropped + 1] = e
                         end
-                        if not seen and type(npc) == "number" then e.vendors[#e.vendors + 1] = npc end
+                        AddIds(e.npcs, npcs)
+                        AddIds(e.objects, objects)
+                        AddIds(e.quests, quests)
                     end
                 end
             end
@@ -106,7 +180,7 @@ local function StartRead(lib)
         else
             -- the library keeps every row it decoded: let the read's rows go again, as ForeverArtisan does after its own
             if type(lib.InvalidateCache) == "function" then pcall(lib.InvalidateCache, "Item") end
-            ReadDone(out)
+            SourceSlice()
         end
     end
     Slice()
@@ -127,12 +201,18 @@ end
 
 ---------------------------------------------------------------- vendors
 
--- Questie's own zone table: a QuestieDB area ID to the game's map ID (as the Farm tab reads it)
-local function UiMap(areaId)
+-- Questie's own zone table, nil without Questie
+local function ZoneDB()
     local loader = _G.QuestieLoader
     if type(loader) ~= "table" or type(loader.ImportModule) ~= "function" then return nil end
     local ok, zoneDB = pcall(loader.ImportModule, loader, "ZoneDB")
-    if not (ok and type(zoneDB) == "table" and zoneDB.GetUiMapIdByAreaId) then return nil end
+    return ok and type(zoneDB) == "table" and zoneDB or nil
+end
+
+-- A QuestieDB area ID to the game's map ID (as the Farm tab reads it)
+local function UiMap(areaId)
+    local zoneDB = ZoneDB()
+    if not (zoneDB and zoneDB.GetUiMapIdByAreaId) then return nil end
     local okMap, map = pcall(zoneDB.GetUiMapIdByAreaId, zoneDB, areaId)
     return okMap and type(map) == "number" and map > 0 and map or nil
 end
@@ -190,6 +270,97 @@ function FM.QuestieVendor(npcId)
     return out
 end
 
+---------------------------------------------------------------- where a pattern drops (FRV-535)
+
+-- The name of an area: its map's or the client's, else the one Questie knows a dungeon by (an instance's area the
+-- client does not name); nil when none has one
+local function AreaName(areaId)
+    if type(areaId) ~= "number" or areaId <= 0 then return nil end
+    local map = UiMap(areaId)
+    local name = ZoneName(map, areaId)
+    if name then return name, map end
+    local zoneDB = ZoneDB()
+    if not (zoneDB and zoneDB.GetLocalizedDungeonName) then return nil, map end
+    local ok, dungeon = pcall(zoneDB.GetLocalizedDungeonName, zoneDB, areaId)
+    return ok and type(dungeon) == "string" and dungeon ~= "" and dungeon or nil, map
+end
+
+-- The race mask of the other faction's quests (a quest only it can do gives you nothing); nil while not known
+local function OtherFactionRaces(lib)
+    local mine = MyFaction()
+    local masks = type(lib.Enum) == "table" and lib.Enum.factionRaceMasks
+    if not mine or type(masks) ~= "table" then return nil end
+    return masks[mine == "A" and "Horde" or "Alliance"]
+end
+
+-- One source of a pattern, { kind, name, zone, mapID, x, y }; false for one this game does not have: a mob or an
+-- object without a spawn (QuestieDB keeps other game versions' without one), a quest of the other faction. zone: the
+-- area with the most of its spawns (the lower ID on a tie); mapID, x and y only with a spot on a map (an instance's
+-- spawns have none: -1)
+local sourceCache = {}
+
+local function Source(lib, kind, id)
+    local cacheKey = kind .. id
+    local cached = sourceCache[cacheKey]
+    if cached ~= nil then return cached end
+    sourceCache[cacheKey] = false
+    local entity = (kind == "npc" and lib.Npc) or (kind == "object" and lib.Object) or lib.Quest
+    local name = Field(entity, "name", id)
+    if type(name) ~= "string" or name == "" then return false end
+    local out = { kind = kind, name = name }
+    if kind == "quest" then
+        local races = Field(entity, "requiredRaces", id)
+        if races ~= nil and races == OtherFactionRaces(lib) then return false end
+        out.zone = AreaName(Field(entity, "zoneOrSort", id))
+    else
+        local spawns = Field(entity, "spawns", id)
+        local area, points
+        for areaId, list in pairs(type(spawns) == "table" and spawns or {}) do
+            if type(areaId) == "number" and type(list) == "table" and list[1]
+                and (not points or #list > #points or (#list == #points and areaId < area)) then
+                area, points = areaId, list
+            end
+        end
+        if not points then return false end
+        local map
+        out.zone, map = AreaName(area)
+        if not out.zone then out.zone = AreaName(Field(entity, "zoneID", id)) end
+        local p = points[1]
+        if map and type(p) == "table" and type(p[1]) == "number" and type(p[2]) == "number" and p[1] >= 0 then
+            out.mapID, out.x, out.y = map, p[1], p[2]
+        end
+    end
+    sourceCache[cacheKey] = out
+    return out
+end
+
+-- Where a pattern comes from, by the IDs of the mobs, objects and quests QuestieDB names: { list, more } as
+-- FM.QuestiePatterns describes it, the mobs first, then the objects, then the quests; nil when none is one of this
+-- game's. Sources of one name in one zone (three Battered Chests) are one. Up to SOURCES_READ of each kind are read,
+-- the others of a world drop only counted
+function FM.QuestieSources(npcs, objects, quests)
+    local lib = Lib()
+    if not lib then return nil end
+    local list, seen, more = {}, {}, 0
+    for _, of in ipairs({ { "npc", npcs }, { "object", objects }, { "quest", quests } }) do
+        local kind, ids = of[1], of[2] or {}
+        for i, id in ipairs(ids) do
+            if i > SOURCES_READ then
+                more = more + #ids - SOURCES_READ
+                break
+            end
+            local source = Source(lib, kind, id)
+            local sourceKey = source and (kind .. source.name .. "|" .. (source.zone or ""))
+            if source and not seen[sourceKey] then
+                seen[sourceKey] = true
+                if #list < FM.DROP_SOURCES_SHOWN then list[#list + 1] = source else more = more + 1 end
+            end
+        end
+    end
+    if not list[1] then return nil end
+    return { list = list, more = more }
+end
+
 -- Whether QuestieDB names a vendor friendly to your faction for an item (FRV-233: such an item is no AH flip, also
 -- while nobody opened that vendor). One row of the library per item asked, kept per session; false without QuestieDB,
 -- and not kept while the game does not say your faction yet
@@ -214,9 +385,10 @@ function FM.QuestieSells(key)
     return sells
 end
 
--- For the tests: forget the read and the vendors (a new QuestieDB stub)
+-- For the tests: forget the read, the vendors and the sources (a new QuestieDB stub)
 function FM.QuestieReset()
     patterns, reading = nil, false
+    for k in pairs(sourceCache) do sourceCache[k] = nil end
     for k in pairs(vendorCache) do vendorCache[k] = nil end
     for k in pairs(sellsCache) do sellsCache[k] = nil end
 end

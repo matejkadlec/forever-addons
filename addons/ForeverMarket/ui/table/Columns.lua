@@ -57,6 +57,15 @@ local function LearnCostText(row, withRoute)
     return Money(cost, seen and GREY or nil)
 end
 
+-- Learn's Cost: the cost, else what the way shown in Where to get is paid in (FRV-533: "30 Merchant's Favor"), else "?"
+-- (no price known yet, a pattern that only drops)
+local function LearnCostCell(row)
+    local route = row.route
+    if route and route.costs and not FM.LearnRoutePrice(row, route) then return FM.RouteCostsText(route) end
+    return LearnCostText(row, true) or (GREY .. "?|r")
+end
+FM.TableLearnCostCell = LearnCostCell -- for the tests
+
 -- The Leatherworking specialization a recipe needs while you have none (FRV-110), of a recipe row or a favorite's
 -- best use: nil else
 local function SpecNeed(row)
@@ -393,7 +402,8 @@ local function SkillCell(r)
     return (((r.skillNow or 0) >= r.minSkill) and WHITE or RED) .. r.minSkill .. "|r" .. (r.minSkillEst and (GREY .. "*|r") or "")
 end
 
--- Where to get it: a place without its coordinates (the tooltip has them), or a pattern on the AH (its price is Cost)
+-- Where to get it: a place without its coordinates (the tooltip has them), a pattern on the AH (its price is Cost), or
+-- what drops the pattern (FRV-535: "drops from Gilnid (The Deadmines)")
 local function WhereCell(r)
     local route = r.route
     if not route then return GREY .. "-|r" end
@@ -447,14 +457,15 @@ FM.TablePaybackCell = PaybackCell -- for the tests
 -- (Tabs.lua). Profession and Character last: shown only while the dropdown says "All professions" (ShownCount;
 -- Character also only while more than one of your characters has professions, FRV-12), so the other columns and a
 -- saved sort keep their places; Where to get takes their width then (fill). Pays back is as wide as its longest text
--- with the days, "1,234 crafts (99+ d)" (FRV-510: 32 px more, from Where to get)
+-- with the days, "1,234 crafts (99+ d)" (FRV-510: 32 px more, from Where to get), Cost as wide as "30 Merchant's Favor"
+-- (FRV-533: 28 px more, from Recipe)
 local LEARN_PPH_TIP = "PPH: profit per hour of crafting, once you know the recipe: the profit of one craft at the prices now, times the crafts that fit in an hour (each takes its cast time + 0.5s, plus the time to craft the materials it makes itself). \"?\": not known yet (no price or no craft time); such rows always sort last."
 local LEARN_COLUMNS = {
-    { title = "Recipe", width = 222, align = "LEFT", text = LearnNameCell, sort = function(r) return Name(r.key) end },
+    { title = "Recipe", width = 194, align = "LEFT", text = LearnNameCell, sort = function(r) return Name(r.key) end },
     { title = "Skill", tip = "Skill: the lowest skill any trainer, vendor or pattern asks for (white: you have it, red: not yet; a grey \"*\": estimated, the pattern's skill is not known yet).", width = 50,
         text = SkillCell, sort = function(r) return r.minSkill end, asc = true },
-    { title = "Cost", tip = "Cost: what learning the recipe costs, the cheapest trainer, vendor or pattern on the AH. Grey: a pattern not on the AH now, its last seen price. A recipe behind a reputation whose standing you can buy with turn-ins from the AH (Where to get in orange): the turn-ins and the recipe together.",
-        width = 86, text = function(r) return LearnCostText(r, true) or (GREY .. "?|r") end, sort = function(r) return (LearnCost(r, true)) end, asc = true },
+    { title = "Cost", tip = "Cost: what learning the recipe costs, the cheapest trainer, vendor or pattern on the AH. Grey: a pattern not on the AH now, its last seen price. A recipe behind a reputation whose standing you can buy with turn-ins from the AH (Where to get in orange): the turn-ins and the recipe together. A vendor paid in items: their price on the AH, or the items themselves when they have none (30 Merchant's Favor). \"?\": not known yet, or a pattern that only drops.",
+        width = 114, text = LearnCostCell, sort = function(r) return (LearnCost(r, true)) end, asc = true },
     { title = "Pays back", tip = "Pays back: crafts until the recipe (and the turn-ins of a reputation it needs) has paid for itself, at the profit per craft now (\"never\" without a profit; grey: from a last seen price), and the days its sales take when you sell about 3 of every 8 units the market buys (99+ d above 99 days; no days when the buyers are not known).",
         width = 116, text = PaybackCell, sort = Payback, asc = true },
     { title = "PPH", tip = LEARN_PPH_TIP, width = 94, text = PPHCell, sort = ProfitPerHour },
