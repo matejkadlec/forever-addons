@@ -17,8 +17,7 @@ local table_sort = table.sort
 
 local GREY, GREEN, RED, ORANGE, LEVEL_ICON, WHITE = T.GREY, T.GREEN, T.RED, T.ORANGE, T.LEVEL_ICON, T.WHITE
 local Money, P1g, Count, IconText, QualityColor, Name = T.Money, T.P1g, T.Count, T.IconText, T.QualityColor, T.Name
-local LevelFor, OnAH, FarmLevel, KIND_LABEL, PickKind = T.LevelFor, T.OnAH, T.FarmLevel, T.KIND_LABEL, T.PickKind
-local USE_SHORT = T.USE_SHORT
+local LevelFor, FarmLevel, KIND_LABEL, PickKind = T.LevelFor, T.FarmLevel, T.KIND_LABEL, T.PickKind
 local TAB_BY_ID = T.TAB_BY_ID
 local CurrentTab, KeptRows = T.CurrentTab, T.KeptRows
 
@@ -102,16 +101,14 @@ function FM.RepLine(craft)
     return string_format(fmt, rep.faction, FM.StandingName(rep.standing)) .. " (" .. you .. ")", met
 end
 
--- A Vendor flip's row tooltip (FRV-327; the Vendor tab's rows until 1.88): what to buy where, the vendor (its limited
--- stock, the cheapest one of the place filter), the sale, why that many units; Sell and Market as every row tooltip has
--- them (ui/RowTips.lua, FRV-68)
+-- A Vendor flip's row tooltip (FRV-327; the Vendor tab's rows until 1.88): where to buy, the vendor (its limited stock,
+-- the cheapest one of the place filter), the profit per unit and the break-even; Sell and Market as every row tooltip
+-- has them (ui/RowTips.lua, FRV-68). What its columns show (Buy, Gold, Expected, Worst) and why that many units (the
+-- help's Vendor flip, core/Guide.lua) are not repeated here (FRV-551)
 local function VendorTooltip(row)
     local o = row.offer
-    local pct = math_floor((row.chance or 0) * 100 + 0.5)
     Sec("flip")
     Header(row.strategy or "Vendor flip")
-    Line("Buy", string_format("%s at %s", Count(row.units or 0), Money(row.top or row.vendorUnit)) .. GREY .. "  from the vendor|r")
-    Line("Gold needed", Money(row.cost))
     Line("Where", WHITE .. (o and o.where or "?") .. "|r")
     Line("Vendor price", Money(o and o.price) .. ((o and o.stack or 1) > 1 and string_format(GREY .. "  per %d|r", o.stack) or ""))
     -- the price for you: seen at another standing (FRV-409), your Legacy perk Bartering (FRV-411)
@@ -127,24 +124,18 @@ local function VendorTooltip(row)
     elseif row.offers and #row.offers > 1 then
         Note(string_format("%d vendors sell it", #row.offers))
     end
-    Line("Sells", string_format("about %d%% in 8h", pct))
-    Line("Expected profit", P1g(row.expected))
-    Line("Worst case", P1g(row.worst) .. GREY .. "  nothing sells in 8h: listed again at 85%|r")
     Line("Profit per unit", P1g(row.unitProfit))
     Line("Min. price", Money(row.minSell) .. GREY .. "  break-even|r" .. FM.TipDepNote(row))
     FM.TipSell(TT, row, FM.TipSellText(row) .. GREY .. "  now, 8h|r")
     if row.usual then Line("Usual price", Money(row.usual) .. GREY .. "  median daily low, last week|r") end
-    Sec("why")
-    Header("Why")
-    Note("As many units as a Vendor pick would buy: one 8h listing of its buyers less what you list, within your share "
-        .. "of C/24h (settings), at most 20% of the units others list, none with over 7 days of stock listed by others.")
     FM.TipMarket(TT, row)
 end
 
--- The Flip tab's row tooltip (FRV-135, FRV-279): what to do, the list price (Sell), then why (the usual price and its two
--- parts, the price now, the ladder's cheap levels and the wall, what stays under the list price, the buyers and the
--- batch, the units listed), the backtest's line of its strategy and kind, the market (Sell and Market as every row
--- tooltip has them, ui/RowTips.lua, FRV-68; the buyers are in Why)
+-- The Flip tab's row tooltip (FRV-135, FRV-279): the break-even (a Dip: when the price is back; a Buy-out: how much of
+-- one listing sells), the list price (Sell), then why (the usual price, the price now, the ladder's cheap levels and the
+-- wall, what stays under the list price, the buyers and the batch, the units listed), the backtest's line of its
+-- strategy and kind, the market (Sell and Market as every row tooltip has them, ui/RowTips.lua, FRV-68; the buyers are
+-- in Why). What its columns show (Buy, Gold, Expected, Worst, a plain flip's share that sells) is not repeated (FRV-551)
 -- The Backtest header (FRV-428): its numbers and a Dip's chances were measured on the author's realm, an estimate on
 -- another (FLIP.BACKTEST: tools/fm_analyze.py flips on 25.8 days to 2026-12-10)
 local BACKTEST_HEAD = "Backtest" .. GREY .. "  measured on the author's realm, Nov to Dec 2026|r"
@@ -155,22 +146,16 @@ local function FlipTooltip(row)
     local kind = row.st and row.st.commodity and "commodity" or "item"
     Sec("flip")
     Header(row.strategy or "Flip")
-    Line("Buy", string_format("%s up to %s", Count(row.units), Money(row.top)))
-    Line("Gold needed", Money(row.cost))
     if dip then
         Line("Back at it", string_format("about %d%% within 8h, %d%% within a day, %d%% within 2 days", pct(row.p8), pct(row.p24),
-            pct(row.p48)) .. GREY .. "  measured on the author's realm|r")
+            pct(row.p48)))
     elseif row.batch and row.units > row.batch then
-        -- a buy over one listing (a Buy-out, FRV-279): the share of one listing, the rest at half the list price
+        -- a buy over one listing (a Buy-out, FRV-279): the share of one listing, the rest at half the list price; a plain
+        -- flip's share is the Sells column's alone (FRV-551)
         Line("Sells", string_format("about %d%% of one listing (%s) in 8h; the rest counts at half the list price",
             pct(row.chance), Count(row.batch)))
-    else
-        Line("Sells", string_format("about %d%% in 8h", pct(row.chance)))
     end
-    Line("Expected profit", P1g(row.expected))
-    Line("Worst case", P1g(row.worst) .. GREY .. (dip and "  the price does not come back: sold near today's"
-        or "  nothing sells in 8h: listed again at 85%") .. "|r")
-    Line("Min. price", Money(row.minSell) .. GREY .. "  break-even of your buy|r" .. FM.TipDepNote(row))
+    Line("Min. price", Money(row.minSell) .. GREY .. "  break-even of your buy|r")
     if dip then
         FM.TipSell(TT, row, Money(row.sell) .. GREY .. string_format("  once the price is back (95%% of usual), estimated %dh|r", row.hours or 0))
     else
@@ -182,8 +167,7 @@ local function FlipTooltip(row)
     end
     Sec("why")
     Header("Why")
-    Line("Usual price", Money(row.usual) .. GREY .. "  the lower of 72h " .. Money(row.u72) .. GREY .. " and 7 days "
-        .. (row.u7d and Money(row.u7d) or "?") .. "|r")
+    Line("Usual price", Money(row.usual))
     local inDip = row.kind ~= "under" -- a Buy-out and a Dip: the whole market under its usual price
     local now = inDip and row.rp or row.top
     if now and row.usual and row.usual > 0 then
@@ -233,11 +217,9 @@ local function FlipTooltip(row)
     end
     local stale, _, at = FM.FlipStale(row)
     if stale and at then
-        Note(string_format("Prices from %s: %s. A click searches the AH; a new scan brings the row back.", date("%H:%M", at),
-            dip and "a dip's buy was still there an hour on in half the backtest's rows"
-            or "the cheap units of a flip listed now were gone within the hour in 86% of the backtest's rows"), ORANGE)
+        Note(string_format("Prices from %s: a click searches the AH.", date("%H:%M", at)), ORANGE)
     else
-        Note("Cheap listings go fast: the deep scan saw them minutes ago. A click searches the AH; a Flip pick waits for such a search to confirm it.", ORANGE)
+        Note("Cheap listings go fast: a click searches the AH.", ORANGE)
     end
 end
 
@@ -305,16 +287,15 @@ end
 -- A herb seed valued at its best use in a node row (FRV-528), after its name
 local SEED_USE = { plant = " (planted)", combine = " (combined)" }
 
--- A herb node's row (FRV-525): how sure it is, one line per item with its units per node (a rare one at its rate over
--- every zone), which add up to Per node, Bountiful Harvest's grey line; then per node x nodes per hour = gold per hour,
--- the zone's pace, the value without the market's depth, and how many gathers since when
+-- A herb node's row (FRV-525): a guess says why, one line per item with its units per node (a rare one at its rate over
+-- every zone), which add up to the Per kill column, Bountiful Harvest's grey line; then the zone's pace, the value
+-- without the market's depth, and how many gathers since when. What its columns show (Sure: yours, Per kill, Gold/h)
+-- is not repeated, how it is worked out is the Gold/h column's tooltip and the help's Farm (FRV-551)
 local function NodeTooltip(r)
     TT:AddLine(r.mobName or "?", 1, 0.82, 0)
     Note(string_format("Herb node, %s%s%s", r.zone or "?", r.x and string_format(" (%.1f, %.1f)", r.x, r.y) or "",
         r.minSkill and string_format(", gathered from Herbalism %d", r.minSkill) or ""), LABEL)
-    if r.sure == "yours" then
-        Line("Sure", GREEN .. "yours|r" .. GREY .. "  your own gathers and pace|r")
-    else
+    if r.sure ~= "yours" then
         local why = {}
         if r.noRate then why[#why + 1] = "no pace of yours in this zone yet" end
         if (r.noBuyers or 0) > 0 then why[#why + 1] = string_format("%d without a buyers figure", r.noBuyers) end
@@ -340,14 +321,12 @@ local function NodeTooltip(r)
     -- the Legacy perk Bountiful Harvest (FRV-413): your own gathers hold what it found
     local harvest = FM.BountifulHarvestText and FM.BountifulHarvestText("gathers")
     if harvest then Note(harvest) end
-    Line("Per node", Money(r.perKill))
     Sec("hour")
     if r.noRate then
         TT:AddLine(" ")
         Note("No rate per hour yet: your gathers in this zone were each more than 5 minutes apart.")
     else
         Header("Per hour")
-        Line("Gold per hour", Money(r.perKill) .. GREY .. string_format(" x %.0f nodes = |r", r.kph or 0) .. Money(r.gph, GREEN))
         Line("Nodes per hour", string_format("%.0f", r.kph or 0) .. GREY .. string_format(
             "  your pace in this zone, every herb: %d gathers in %d minutes|r", r.paced or 0, math_floor((r.active or 0) / 60 + 0.5)))
         if r.paperGph and r.paperGph - (r.gph or 0) >= 0.5 then
@@ -356,25 +335,22 @@ local function NodeTooltip(r)
     end
     Sec(nil) -- the footnote: under every tooltip of the tab
     TT:AddLine(" ")
-    Note(string_format("From %d of your gathers since %s, every character of this realm. An item fewer than 1 gather in %d gave counts at its rate over all your gathers of this node in every zone; a herb seed at its best use, as its item tooltip shows it. Prices: the last deep scan; an AH good counts at its price for a quarter of its buyers a day, the rest of what 2 hours bring at the vendor's price.",
-        r.kills or 0, r.first and date("%m/%d/%Y", r.first) or "?", math_floor(1 / (FM.FARM_NODE_RARE_SHARE or 0.1) + 0.5)))
+    Note(string_format("From %d of your gathers since %s.", r.kills or 0, r.first and date("%m/%d/%Y", r.first) or "?"))
 end
 
--- A Farm row (1.86): how sure it is (FRV-299), one line per part of a kill with its source, which add up to Per kill
--- (each drop as rate x value; a drop the market's depth cuts, FRV-297, says so under it and counts what sells), then
--- per kill x kills per hour = gold per hour, why that pace (FRV-298) and the value without the depth ("On paper"); a
--- dungeon row (FRV-303) has a grey line in place of the rate; a herb node's row (FRV-525) its own (NodeTooltip)
+-- A Farm row (1.86): a guess says why (FRV-299), one line per part of a kill with its source, which add up to the Per
+-- kill column (each drop as rate x value; a drop the market's depth cuts, FRV-297, says so under it and counts what
+-- sells), then why that pace (FRV-298) and the value without the depth ("On paper"); a dungeon row (FRV-303) has a grey
+-- line in place of the rate; a herb node's row (FRV-525) its own (NodeTooltip). What its columns show (Sure: yours or
+-- rates, Per kill, Gold/h) is not repeated, where the rates and prices come from is the Gold/h column's tooltip and the
+-- help's Farm (FRV-551)
 local function FarmTooltip(r)
     if r.node then return NodeTooltip(r) end -- a herb node's row (FRV-525)
     TT:AddLine(r.mobName or "?", 1, 0.82, 0)
     Note(string_format("Level %s%s, %s%s", FarmLevel(r), r.elite and " elite" or "", r.zone or "?",
         r.x and string_format(" (%.1f, %.1f)", r.x, r.y) or r.dungeon and " (dungeon)" or ""), LABEL)
-    -- how sure, and for a guess every part that is an estimate
-    if r.sure == "yours" then
-        Line("Sure", GREEN .. "yours|r" .. GREY .. "  drops and coins from 20+ of your own kills|r")
-    elseif r.sure == "rates" then
-        Line("Sure", WHITE .. "rates|r" .. GREY .. "  Wowhead's drop rates (Questie), coins and other loot from your average at this level|r")
-    else
+    -- a guess: every part that is an estimate (yours and rates: the Sure column)
+    if r.sure ~= "yours" and r.sure ~= "rates" then
         local why = {}
         if r.dropSource ~= "your kills" and r.dropSource ~= "Questie" then why[#why + 1] = "no drop rates" end
         if r.dropSource ~= "your kills" and not r.lootKills then why[#why + 1] = "no average of your loot at this level" end
@@ -445,19 +421,14 @@ local function FarmTooltip(r)
         local harvest = r.skinSource ~= "known skin" and FM.BountifulHarvestText and FM.BountifulHarvestText()
         if harvest then Note(harvest) end
     end
-    Line("Per kill", Money(r.perKill))
     Sec("hour")
     if r.noRate then
         -- a dungeon row (FRV-303): no kills per hour, so no gold per hour
         TT:AddLine(" ")
         Note("A dungeon row has no rate per hour: what you can kill alone and how a group shares the loot is yours to judge.")
-        Sec(nil) -- the footnote: under every tooltip of the tab
-        TT:AddLine(" ")
-        Note("Drop rates: Questie (Wowhead data), replaced by your own after 20 kills. Prices: the last deep scan.")
         return
     end
     Header("Per hour")
-    Line("Gold per hour", Money(r.perKill) .. GREY .. string_format(" x %.0f kills = |r", r.kph or 0) .. Money(r.gph, GREEN))
     local pace
     if r.elite then
         pace = r.paceOwn and "your pace on elites" or "an elite's, until 30 minutes of your elite kills"
@@ -470,9 +441,6 @@ local function FarmTooltip(r)
     if r.paperGph and r.paperGph - (r.gph or 0) >= 0.5 then
         Line("On paper", Money(r.paperGph) .. GREY .. " per hour, every unit at the AH price|r")
     end
-    Sec(nil) -- the footnote: under every tooltip of the tab
-    TT:AddLine(" ")
-    Note("Drop rates: Questie (Wowhead data), replaced by your own after 20 kills. Prices: the last deep scan; an AH good counts at its price for a quarter of its buyers a day, the rest of what 2 hours bring at the vendor's price.")
 end
 
 -- Why a row is (not) in the Picks tab
@@ -783,15 +751,10 @@ local function RowTooltipLines(tip, tab, row, view, watch)
     end
     FM.TipSetView(TT, view)
     Sec(nil)
-    if tab.favs or tab.watch then
-        Note(row.use and ("Best use: " .. USE_SHORT[row.use] .. GREY .. "  (highest PPG of its tabs)|r") or
-            "In no tab right now (no profitable craft or flip).", LABEL)
-    end
+    -- an item in no tab says so; the best use is the Best use column's, an item in no tab's prices its columns' (FRV-551)
+    if (tab.favs or tab.watch) and not row.use then Note("In no tab right now (no profitable craft or flip).", LABEL) end
     if not use then
-        Sec("market") -- Items' Market (RowViews)
-        Header("Market")
-        Line("Cheapest now", Money(row.sell))
-        Line("On AH", OnAH(row))
+        -- nothing more: its columns show its price and what is listed
     elseif use.id == "picks" then
         PickTooltip(src)
         PickSnipeLines(src)
@@ -802,8 +765,9 @@ local function RowTooltipLines(tip, tab, row, view, watch)
         Sec("week")
         Header("Last 7 days")
         if src.p1g7 then
-            Line("Sells for", Money(src.sell7) .. GREY .. "  usual price (median daily low)|r")
-            Line("Materials", Money(src.cost7) .. GREY .. "  usual prices, vendor ones at the vendor|r")
+            -- the numbers alone (FRV-551): the section's tip in Settings > Tooltips says what they are
+            Line("Sells for", Money(src.sell7))
+            Line("Materials", Money(src.cost7))
             Line("PPG", P1g(src.p1g7))
         else
             Note("Not enough price history yet (3 days of the product and every AH material).")

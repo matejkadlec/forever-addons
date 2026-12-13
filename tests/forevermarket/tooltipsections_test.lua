@@ -9,8 +9,8 @@
 --     section (the name, the recipe under it, You have, Also on) stay while one section of the tab is on
 --   * every section of the tab off: no hover tooltip, no hints; a sticky window that would be empty shows every section
 --   * "Enable row tooltips" off: no hover tooltip on any tab; a sticky window still opens; the switches keep their choice
---   * a row of the Watchlist, Favorites and Ignored lists follows its best use's tab (an item in no tab: Items' Market),
---     the Watchlist's watch its own switch
+--   * a row of the Watchlist, Favorites and Ignored lists follows its best use's tab (an item in no tab: Items' switches,
+--     its note alone), the Watchlist's watch its own switch
 --   * Extended Materials off: no grey note under a material line, but the red notes and the ones that explain the
 --     dearer way stay; Extended Result off: Cost, After the 5% AH cut, Profit (and the estimates' note) only
 --   * Click hints off: no hint line and no blank line before them
@@ -20,6 +20,9 @@
 --     off Shift changes nothing (Upgrades still draws again, for the worn item). A shortened tooltip says "Shift held:
 --     full tooltip" in its hints; while Shift is held Alt+click's hint is Shift+Alt+click's. A sticky window's lines
 --     with full are the same full tooltip. The checkbox is clickable while some switch shortens a row tooltip
+--   * FRV-551, no line a column shows: a Farm row's Sure line only for a guess (yours or rates is the Sure column's),
+--     a flip's Sells line only for a Buy-out (a buy over one listing), never Buy, Gold needed, Expected profit or Worst
+--     case
 
 local H = require("harness")
 
@@ -218,7 +221,7 @@ H.test("tooltip sections: Favorites' and Ignored's Gear views follow the master 
     H.eq(shown, 2, "Enable row tooltips off: none")
 end)
 
-H.test("tooltip sections: a favorite or a watch follows its best use's tab, an item in no tab Items' Market", function()
+H.test("tooltip sections: a favorite or a watch follows its best use's tab, an item in no tab only says so", function()
     local FM, env = Load()
     local craft = CraftRow()
     local fav = { key = "800", use = "latest", src = craft }
@@ -229,13 +232,14 @@ H.test("tooltip sections: a favorite or a watch follows its best use's tab, an i
     FM.SetRowTipSection("latest", "market", true)
     tip = Hover(FM, env, "favs", fav)
     H.same(Headers(tip.lines), { "Result per craft", "Sell", "Market" }, "Craft's changed switches")
-    H.eq(Has(tip.lines, "Best use: Craft"), true, "the best use's note stays")
-    -- an item in no tab: Items' Market (off by default)
+    H.eq(Has(tip.lines, "Best use"), false, "no Best use note: the Best use column shows it (FRV-551)")
+    -- an item in no tab: the note alone, its columns show its price and what is listed (FRV-551)
     local none = { key = "800", sell = 900, qty = 3 }
     tip = Hover(FM, env, "favs", none)
-    H.same({ Headers(tip.lines), Has(tip.lines, "In no tab right now") }, { {}, true }, "no tab: its Market lines off with Items'")
+    H.same({ Headers(tip.lines), Has(tip.lines, "In no tab right now") }, { {}, true }, "no tab: the note")
     FM.SetRowTipSection("database", "market", true)
-    H.same(Headers(Hover(FM, env, "favs", none).lines), { "Market" }, "on with Items' Market")
+    tip = Hover(FM, env, "favs", none)
+    H.same({ Headers(tip.lines), Has(tip.lines, "Cheapest now") }, { {}, false }, "no Market lines with Items' Market on either")
     -- every section of its best use's tab off: no tooltip for the favorite
     for _, id in ipairs({ "learn", "result", "sell", "market", "picks" }) do FM.SetRowTipSection("latest", id, false) end
     H.same(#Hover(FM, env, "favs", fav).lines, 0, "every section of Craft off: no tooltip")
@@ -468,4 +472,50 @@ H.test("full tooltip: what shortens a tooltip, and the rule that greys the Shift
     full = FM.RowTipView("picks", true)
     H.same({ full.materialNotes, full.resultMore }, { true, true }, "full: both Extended parts")
     H.eq(FM.DEFAULTS.rowTipShiftFull, true, "the checkbox on by default")
+end)
+
+-- FRV-551: a Farm row (as tests/forevermarket/scarce_test.lua's): the Sure line only for a guess
+local function FarmRow(sure)
+    return { mobName = "Ironhide Devilsaur", minL = 50, maxL = 52, zone = "Un'Goro Crater", x = 50, y = 50, sure = sure,
+        dropSource = "your kills", paceOwn = true, kph = 40, gph = 6000, perKill = 150, coins = 0, items = 0, loot = 0,
+        parts = {}, skin = 150, skinSource = "your skins", skinKey = "8170",
+        skinParts = { { key = "8170", rate = 1.4, value = 100, per = 140 } } }
+end
+
+H.test("tooltip sections: a Farm row's Sure line only for a guess; no Per kill total or Gold per hour (FRV-551)", function()
+    local FM = Load()
+    local function Lines(row) return Texts(FM.TableUI.RowLines({ farm = true }, row)) end
+    local function Find(lines, start)
+        for _, line in ipairs(lines) do if line:find(start, 1, true) then return line end end
+    end
+    for _, sure in ipairs({ "yours", "rates" }) do
+        H.eq(Find(Lines(FarmRow(sure)), "Sure"), nil, sure .. ": the Sure column says it")
+    end
+    local guess = Lines(FarmRow("guess"))
+    H.eq(Find(guess, "Sure") ~= nil, true, "a guess keeps its line, it says what is guessed")
+    for _, gone in ipairs({ "Per kill:", "Gold per hour", "Drop rates:" }) do
+        H.eq(Find(guess, gone), nil, "no " .. gone .. " line")
+    end
+end)
+
+H.test("tooltip sections: a flip's Sells line only for a Buy-out; no Buy, Gold needed, Expected profit, Worst case (FRV-551)", function()
+    local FM = Load()
+    local function Flip(kind, units, batch)
+        return { key = "800", kind = kind, strategy = kind == "buyout" and "Buy-out" or "Underpriced", units = units,
+            batch = batch, chance = 0.6, minSell = 6500, sell = 9999, usual = 10000, top = 6000, rp = 6000, wall = 10000,
+            buyers = 20, listed = 30, qty = 60, buy = 30000, profit = 5000, expected = 4000, worst = -500 }
+    end
+    local function Lines(row) return Texts(FM.TableUI.RowLines({ flips = true, id = "flips" }, row)) end
+    local function Find(lines, start)
+        for _, line in ipairs(lines) do if line:find(start, 1, true) then return line end end
+    end
+    local plain = Lines(Flip("under", 5, 6))
+    H.eq(Find(plain, "Sells:"), nil, "a plain flip: the Sells column's share")
+    local buyout = Lines(Flip("buyout", 9, 3))
+    H.eq(Find(buyout, "Sells:") ~= nil, true, "a Buy-out: one listing's share and the rest at half price")
+    for _, gone in ipairs({ "Buy:", "Gold needed", "Expected profit", "Worst case" }) do
+        H.eq(Find(plain, gone) or Find(buyout, gone), nil, "no " .. gone .. " line")
+    end
+    H.eq(Find(plain, "Usual price:"), "Usual price:  1g 00s", "Usual price: the price alone, no parts")
+    H.eq(Find(plain, "Cheap listings go fast: a click searches the AH.") ~= nil, true, "the short orange note")
 end)

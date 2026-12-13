@@ -60,12 +60,13 @@ Only prices of your own realm and faction are used, and only what the AddOn saw 
 | Overview | **Profit** | A graph of your Auction House result: sales after the cut, less what the sold items cost you | With your sales and purchases at the Auction House |
 | Overview | **Items** | Every item with its prices; its dropdown shows your Watchlist, Favorites or Ignored items instead | After the first scan |
 
-A row is a button. Its tooltip explains every number; at the bottom it lists what the clicks do:
+A row is a button. Its tooltip adds what the columns do not show; at the bottom it lists what the clicks do:
 
 - **Click:** search what the row buys at the Auction House
 - **Shift+click:** at the Auction House, snipe it (see The sniper); elsewhere, link the item in the chat
 - **Ctrl+click:** open the profession window on its recipe
-- **Alt+click:** keep the tooltip open as a window of its own
+- **Alt+click:** keep the tooltip open as a window of its own; its **All** checkbox shows the full tooltip there, and **Shift+Alt+click** opens it full
+- **Shift held:** the full tooltip, every section, also those you switched off in Settings > Tooltips (its checkbox "Show full tooltip while holding Shift")
 - **Right-click:** watch its price, add it to Favorites or ignore it, snipe its materials, add it to Picks, show what it buys on the Buy tab, track its vendor, its price history and more
 - **Ctrl+Alt+click** any item in the game (bags, bank, a chat link, the Auction House): the Items tab with that item found
 

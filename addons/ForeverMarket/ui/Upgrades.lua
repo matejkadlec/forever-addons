@@ -718,8 +718,13 @@ local function SetLines(tip, changes, with)
     end
 end
 
+-- Under a row's lines, what its Cost-Benefit is made of: "3.2 Pawn points for 5g" (FRV-551: the number is the column's)
+local function CostBenefitText(row)
+    return string_format("%.1f Pawn points for %s", row.gain or 0, FM.MoneyFull(row.price))
+end
+
 -- A set bundle's lines (FRV-289): the pieces with their slots and prices, the price together, the Upgrade, the set
--- lines, the scale, the Cost-Benefit and the level; always with its name first (it has no item tooltip of its own)
+-- lines, what its Cost-Benefit is made of and the level; always with its name first (it has no item tooltip of its own)
 local function BundleLines(tip, row)
     local icon
     if C_Item and C_Item.GetItemIconByID and row.pieces[1] then
@@ -755,13 +760,8 @@ local function BundleLines(tip, row)
         Line(tip, "Upgrade", Plain(FM.UpgradePctText(row)) .. " over what they replace")
     end
     SetLines(tip, row.changes, "them")
-    local scale = ScaleText()
-    if scale then Line(tip, "Scored with", scale .. " (Pawn)") end
-    if type(row.cb) == "number" then
-        Line(tip, "Cost-Benefit", row.cb .. "%")
-        Note(tip, string_format("gains %.1f Pawn points for %s%s; prices count against the typical %s%s of this list",
-            row.gain or 0, FM.MoneyFull(row.price), GREY, FM.MoneyFull(shown.typical), GREY))
-    end
+    -- the Cost-Benefit column's number: what it is made of (FRV-551; the scale is the tab's Pawn dropdown's)
+    if type(row.cb) == "number" then Note(tip, CostBenefitText(row)) end
     if row.tooHigh then Note(tip, string_format("Requires level %d", row.minLevel or 0), RED) end
 end
 
@@ -788,12 +788,7 @@ function FM.UpgradeTooltipLines(tip, row, withTitle)
         tip:AddLine(GREEN .. text .. "|r", 1, 1, 1, true)
     elseif row.notListed then
         Line(tip, "Price", GREY .. "not listed in the latest snapshot|r")
-    else
-        local money = PlayerMoney()
-        local dear = money and type(row.price) == "number" and row.price > money
-        Line(tip, "Price", FM.MoneyFull(row.price, dear and RED or nil)
-            .. (((row.n or 0) > 1) and (GREY .. string_format("  the cheapest of %s listed", FM.FormatCount(row.n)) .. "|r") or ""))
-    end
+    end -- a listed item's price: the Price column's (FRV-551)
     if row.empty then
         Line(tip, "Upgrade", "fills an empty slot")
     elseif row.notListed then
@@ -820,12 +815,9 @@ function FM.UpgradeTooltipLines(tip, row, withTitle)
         end
         SetLines(tip, info.changes, "it")
     end
-    local scale = ScaleText()
-    if scale and not (row.notListed or row.unscored) then Line(tip, "Scored with", scale .. " (Pawn)") end
+    -- the Cost-Benefit column's number: what it is made of (FRV-551; the scale is the tab's Pawn dropdown's)
     if type(row.cb) == "number" then
-        Line(tip, "Cost-Benefit", row.cb .. "%")
-        Note(tip, string_format("gains %.1f Pawn points for %s%s; prices count against the typical %s%s of this list",
-            row.gain or 0, FM.MoneyFull(row.price), GREY, FM.MoneyFull(shown.typical), GREY))
+        Note(tip, CostBenefitText(row))
     elseif row.gearView and (type(row.pct) == "number" or row.empty) then
         -- an upgrade the Upgrades tab does not list now (FRV-207): its Level or Rarities, or an ignored item
         Note(tip, "No Cost-Benefit: the Upgrades tab does not list it now (its Level, Rarities, Slots or BiS, a set bonus it breaks, or ignored).")

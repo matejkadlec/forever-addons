@@ -33,7 +33,7 @@ GUIDE.tabs = {
         needs = "the Auction House open, and your mailbox for sold and expired ones" },
     learn = { text = "Every recipe still to learn, with what it costs and how it pays back; a recipe behind a reputation with the turn-ins that buy the standing.",
         needs = "your recipes read, and the trainers and vendors you opened once" },
-    farm = { text = "Mobs to farm, from Questie's drop data and your own farm log; herb nodes from your own gathers.",
+    farm = { text = "Mobs to farm, from Questie's drop data and your own farm log; herb nodes from your own gathers. Drop rates: Questie (Wowhead data), replaced by your own after 20 kills; a herb node's items from your own gathers, an item fewer than 1 gather in 10 gave at its rate over all your gathers of that node in every zone, a herb seed at its best use. Prices: the last deep scan; an AH good counts at its price for a quarter of its buyers a day, the rest of what 2 hours bring at the vendor's price.",
         needs = "Questie (TomTom for the arrow)" },
     upgrades = { text = "Gear on the AH that beats what you wear, scored by Pawn.",
         needs = "Pawn" },
@@ -350,7 +350,7 @@ GUIDE.words = {
     { id = "dip", word = "Dip",
         text = "the whole market is under its usual price: buy one listing's worth now, list once the price is back" },
     { id = "vendorFlip", word = "Vendor flip",
-        text = "an item a vendor sells, bought from the vendor and listed now (the vendor is in the row's tooltip)" },
+        text = "an item a vendor sells, bought from the vendor and listed now (the vendor is in the row's tooltip); as many units as a Vendor pick would buy: one 8h listing of its buyers less what you list, within your share of C/24h (settings), at most 20% of the units others list, none with over 7 days of stock listed by others" },
 }
 
 ---------------------------------------------------------------- lookups

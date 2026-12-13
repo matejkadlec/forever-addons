@@ -302,7 +302,7 @@ end
 -- FM.TipSection: tip is then the writer of ui/RowTips.lua)
 function FM.SellTooltipLines(tip, row)
     tip:AddLine(QualityName(row.key))
-    Line(tip, "In your bags", FM.FormatCount(row.units))
+    -- your units in your bags and what you get are the Units and You get columns' (FRV-551); the bank's are not
     if (row.bank or 0) > 0 then
         tip:AddLine(GREY .. "+" .. FM.FormatCount(row.bank) .. " in the bank: they can't be posted from there|r", 1, 1, 1, true)
     end
@@ -344,7 +344,6 @@ function FM.SellTooltipLines(tip, row)
     local batchesLabel, batchesValue
     if FM.OwnBatchesLine then batchesLabel, batchesValue = FM.OwnBatchesLine(row.key) end
     if batchesLabel then Line(tip, batchesLabel, batchesValue) end
-    Line(tip, "You get", Money(row.youGet))
     if row.profit then
         local of = row.knownN < row.units - 0.0005 and (GREY .. string_format("  for the %s of %s units with a known cost (%s)",
             FM.FormatCount(math_floor(row.knownN + 0.5)), FM.FormatCount(row.units), FM.FormatMoney(row.paid)) .. "|r")
