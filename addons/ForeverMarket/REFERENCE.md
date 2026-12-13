@@ -876,8 +876,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   Leatherworking 300 to be placed, you have 297." when your skill is short, and a "Station  -4g 69s  out of Expected"
   line follows its Expected profit; Craft's row tooltip shows a red "Needs a Sewing Machine: you have none (on the AH
   from 4g 69s)." for each station you lack. A tool that is no station and that Picks cannot check stays orange:
-  "Needs Black Forge (could not check if you have one)." (a Philosopher's Stone is checked: Requirements by ID below).
-  Not yet verified in game
+  "Needs Radiant Forge (could not check if you have one)." (tools by their items, a Philosopher's Stone, and the
+  world's anvils and forges are checked: Requirements by ID and World focuses below). Not yet verified in game
 * **One station for several picks** (1.112, FRV-407; `Groups` in trade/Picks.lua `FM.ComputePicks`,
   `FM.PickOnlyWithText`): picks that need the same station you do not have share it, and the plan buys it once. In
   each look the planner also judges, for each such station on the AH, the candidates that need it as if it were
@@ -911,8 +911,31 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   mail), no line; neither, a red "Needs a Philosopher's Stone: craft it once." and the confidence a station you lack
   with none on the AH loses (x 0.8), in place of the orange "could not check". Five flasks need both: the Laboratory
   is their station and the Stone their tool, each checked once (`FM.CraftRequirements` tells the two apart by the
-  Stone's name, else by the client's order, which lists the spell focus first). Tools sold by vendors and on the AH
-  (Blacksmith Hammer, Arclight Spanner, Flint and Tinder) keep the check by name. Not yet verified in game
+  Stone's name, else by the client's order, which lists the spell focus first). Since 1.149 every other tool is
+  checked by its items too (World focuses and tools by their kind, below). Not yet verified in game
+* **World focuses and tools by their kind** (1.149, FRV-532; `FM.CRAFT_FOCUS`, `FM.CRAFT_TOOL` and
+  `FM.CRAFT_TOOL_PRICE` in `trade/RequirementData.lua`, `FM.CraftRequirements` in trade/Sources.lua, `Tools` in
+  trade/Picks.lua). **A focus the world provides:** the Anvil (spell focus 1: 385 Blacksmithing and 141 Engineering
+  recipes) and the Forge (3: Mining's smelts and one Engineering recipe) stand in every city, so a recipe that needs
+  one needs no station and no tool: no line, no cost, no confidence lost, also for a blacksmith with a Camping recipe
+  "Anvil" he has not learned (Forever's camp Anvil, item 279988, stays a craft of its own). His anvil recipes stay on
+  Craft with the default filters, and a pick of one buys no Anvil. **A focus in one place:** the Black Anvil (22
+  Blacksmithing recipes and the Dark Iron Rifle) and the Black Forge (Smelt Dark Iron) stand only in Blackrock
+  Depths, the Icebellow Anvil (6 Blacksmithing recipes) only in Naxxramas: the pick has one orange line "Only at the
+  Black Anvil (Blackrock Depths)." in place of "could not check", keeps the confidence cut (x 0.8) and buys nothing
+  for it. Camp-only focuses stay crafting stations (Master Forge, Molten Foundry); the Radiant Forge (8
+  Blacksmithing recipes), which no source places, keeps "could not check". The generator lists each world focus with
+  its evidence (QuestieDB's Forever data: 193 objects "Anvil" in 36 zones, 70 "Forge" in 33, one "The Black Anvil"
+  and one "The Black Forge" in Blackrock Depths). **Tools by their kind:** every tool a recipe needs is checked by
+  the items of its tool category: a Blacksmith Hammer is any of the vendor's Blacksmith Hammer, the Mithril and
+  Arcanite Blacksmith Hammers and the Gnomish Army Knife (an Arclight Spanner or a Gyromatic Micro-Adjustor the
+  same way; Flint and Tinder is its one item); any of them in your bags, bank or mail, no line. One you lack is
+  bought into the plan at a vendor's price when a vendor sells one of its items (the price ForeverArtisan's contacts
+  saw, else the game's buy price of an item QuestieDB names a vendor for): "Needs a Blacksmith Hammer: you have none,
+  one is in the plan (18c at a vendor)."; else at the AH's lowest of its items; with neither, a red "Needs a
+  Blacksmith Hammer: you have none, and none is on the AH or at a vendor now." and x 0.8. A recipe with two tools
+  (Engineering's hammer and Arclight Spanner) checks both, each by its items' names, else by the client's order. Not
+  yet verified in game
 * **One camp feature at a time** (1.144, FRV-523; `FM.CampNotes`, `FM.CampCooldownLeft` in trade/Sources.lua): every
   camp feature (the 36 items of the game's spell category 97 "Camping Feature": stations, Greenhouse, Seed
   Hybridizer, ...) shares one cooldown of 1 hour. In a plan with picks of different stations, the first station's
@@ -5542,15 +5565,18 @@ python3 tools/build_patterns.py --build 1.60.1.71346   # one build
 python3 tools/build_patterns.py --dir <folder> --build 1.60.1.71346   # the seven tables' CSVs already downloaded
 ```
 
-`tools/build_requirements.py` (1.144, FRV-522, FRV-523; Python 3.8+, standard library only) makes
+`tools/build_requirements.py` (1.144, FRV-522, FRV-523, FRV-532; Python 3.8+, standard library only) makes
 `trade/RequirementData.lua`: a recipe's station by an alias of its spell focus (`ALIASES`, each with its evidence:
-focus 663 "Alchemy Lab" is the Alchemy Laboratory), the items of a tool that can never be bought (bound on pickup,
-made by a recipe: the Philosopher's Stone) and the camp features with their shared cooldown, from the client's tables
-on wago.tools (product `wowf`; `SkillLineAbility`, `SpellCastingRequirements`, `SpellTotems`, `TotemCategory`,
-`ItemSparse`, `SpellEffect`, `ItemEffect`, `ItemXItemEffect`, `SpellName`; build 1.60.1.71346: 14 stations, 19 tools,
-36 camp features). It stops when an alias no longer points to a camp feature, when a recipe needs two such tools or
-when the camp cooldown is no longer 1 hour, since the texts say so; run it again after a client patch and bump the
-version:
+focus 663 "Alchemy Lab" is the Alchemy Laboratory), the spell focuses the world provides (`FREE_FOCUSES`: the Anvil
+and the Forge; `PLACE_FOCUSES` with their place: the Black Anvil and Black Forge of Blackrock Depths, the Icebellow
+Anvil of Naxxramas; each with its evidence), every tool's items (crafted when every item is bound on pickup and made
+by a recipe: the Philosopher's Stone), the vendor buy prices of the tools' items that are not bound, and the camp
+features with their shared cooldown, from the client's tables on wago.tools (product `wowf`; `SkillLineAbility`,
+`SpellCastingRequirements`, `SpellTotems`, `TotemCategory`, `ItemSparse`, `SpellEffect`, `ItemEffect`,
+`ItemXItemEffect`, `SpellName`; build 1.60.1.71346: 14 stations by alias, 556 recipes of a world focus, 699 recipes
+with tools, 36 camp features). It stops when an alias no longer points to a camp feature, when a focus is on two of
+the lists, when no item is a recipe's tool or when the camp cooldown is no longer 1 hour, since the texts say so; run
+it again after a client patch and bump the version:
 
 ```
 python3 tools/build_requirements.py                        # the newest Forever build

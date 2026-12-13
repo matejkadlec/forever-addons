@@ -4,12 +4,21 @@
 --     the character's Camping recipe "Alchemy Laboratory" (item 279990). The tool is then named as that station, and
 --     FRV-362's rules apply unchanged (checked, bought once per plan, counted in the cost). Without that Camping
 --     recipe, or for a recipe the data has no entry for, the tool stays as ForeverArtisan names it
---   * a tool that can never be bought (FM.CRAFT_TOOL: the Philosopher's Stone, items 9149 and 13503, bound on pickup) is
---     checked by its items: any of them held, no line; none, the red line "Needs a Philosopher's Stone: craft it once."
---     and the confidence of a station you lack (x 0.8), also when its name finds one of its items. A recipe without an
---     entry keeps "could not check". A flask that needs both (Flask of Petrification: "Alchemy Lab, Philosopher's
---     Stone") has one station and one tool (FM.CraftRequirements: the Stone by its name, else by the client's order,
---     the spell focus first); without the Camping recipe the Alchemy Lab keeps "could not check" (review round 1)
+--   * a tool that can never be bought (FM.CRAFT_TOOL, crafted: the Philosopher's Stone, items 9149 and 13503, bound on
+--     pickup) is checked by its items: any of them held, no line; none, the red line "Needs a Philosopher's Stone: craft
+--     it once." and the confidence of a station you lack (x 0.8), also when its name finds one of its items. A recipe
+--     without an entry keeps "could not check". A flask that needs both (Flask of Petrification: "Alchemy Lab,
+--     Philosopher's Stone") has one station and one tool (FM.CraftRequirements: the Stone by its name, else by the
+--     client's order, the spell focus first); without the Camping recipe the Alchemy Lab keeps "could not check" (review
+--     round 1)
+--   * FRV-532: a spell focus the world provides (FM.CRAFT_FOCUS by the recipe's spell): free (a city's Anvil, focus 1,
+--     or Forge, 3) it is no station and no tool, no line, no cost, no confidence cut, also when the character has a
+--     Camping recipe "Anvil" he has not learned (the Anvil recipes stay on Craft); place-bound (the Black Anvil and
+--     Black Forge of Blackrock Depths) one orange line "Only at the Black Anvil (Blackrock Depths)." with the confidence
+--     cut, nothing bought. The Master Forge stays a station (FRV-362). Every tool is checked by its items (any
+--     Blacksmith Hammer: a Mithril one held, no line); one you lack is bought at a vendor's price (the contacts', else
+--     the client's buy price of an item QuestieDB says a vendor sells), else at the AH's lowest; none anywhere, a red
+--     line. A recipe with two tools (Engineering's hammer and spanner) has both by their items
 --   * FRV-523: camp features share one cooldown of 1 hour. In a plan, the first station's picks are as before; each
 --     further, different station's picks get the orange note "Camp features share a 1 hour cooldown: place a Sewing
 --     Machine an hour after a Tanning Rack, or use one someone placed." (after the station before it). While the
@@ -79,9 +88,21 @@ H.test("requirements by ID: the client's data names the flasks' Laboratory, the 
     H.eq(FM.CRAFT_STATION[17635], tonumber(LAB), "Flask of the Titans: the Alchemy Laboratory")
     H.eq(FM.CRAFT_STATION[1293562], tonumber(LAB), "Flask of Natural Swiftness: the Alchemy Laboratory")
     H.eq(FM.CRAFT_STATION[17187], nil, "Transmute: Arcanite needs no station")
-    H.same(FM.CRAFT_TOOL[17187], { 9149, 13503 }, "Transmute: Arcanite: a Philosopher's Stone or an Alchemist's Stone")
-    H.same(FM.CRAFT_TOOL[1213548], { 9149, 13503 }, "Flask of the Old Gods: the Stone too")
+    H.same(FM.CRAFT_TOOL[17187], { { 9149, 13503, crafted = true } },
+        "Transmute: Arcanite: a Philosopher's Stone or an Alchemist's Stone, never bought")
+    H.same(FM.CRAFT_TOOL[1213548], { { 9149, 13503, crafted = true } }, "Flask of the Old Gods: the Stone too")
     H.eq(FM.CRAFT_TOOL[17635], nil, "Flask of the Titans needs no Stone")
+    -- FRV-532: the world's focuses and every tool by its items
+    H.eq(FM.CRAFT_FOCUS[3293], true, "Copper Battle Axe: the Anvil, free in the world")
+    H.eq(FM.CRAFT_FOCUS[15293], "Blackrock Depths", "Dark Iron Mail: the Black Anvil, in Blackrock Depths")
+    H.eq(FM.CRAFT_FOCUS[16988], nil, "Hammer of the Titans: the Master Forge, a camp feature")
+    H.eq(FM.CRAFT_FOCUS[17635], nil, "Flask of the Titans: the Alchemy Lab, a camp feature's alias")
+    H.same(FM.CRAFT_TOOL[3293], { { 5956, 260811, 285280, 285281 } },
+        "Copper Battle Axe: any Blacksmith Hammer (the vendor's, the Gnomish Army Knife, Mithril, Arcanite)")
+    H.same(FM.CRAFT_TOOL[3926], { { 5956, 260811, 285280, 285281 }, { 6219, 260811 } },
+        "Copper Modulator: a hammer and an Arclight Spanner, in the client's order")
+    H.eq(FM.CRAFT_TOOL_PRICE[5956], 18, "the vendor's Blacksmith Hammer: 18c")
+    H.eq(FM.CRAFT_TOOL_PRICE[285280], nil, "a bound hammer has no vendor price")
     H.eq(FM.CAMP_ITEMS[tonumber(TANNING)], true, "the Tanning Rack is a camp feature")
     H.eq(FM.CAMP_ITEMS[tonumber(LAB)], true, "the Alchemy Laboratory too")
     local n = 0
@@ -119,7 +140,7 @@ H.test("requirements by ID: a flask that needs the Alchemy Lab and a Stone has o
     Stub(FM, env)
     local lab = { name = "Alchemy Laboratory", key = LAB }
     local camp = { ["Alchemy Laboratory"] = lab }
-    local stones = { 9149, 13503 }
+    local stones = { 9149, 13503, crafted = true }
     -- the client's order, the Stone's name not known: the focus is the first tool, the Stone the last
     local tools, stations, toolItems = FM.CraftRequirements(17634, { "Alchemy Lab", "Philosopher's Stone" }, camp)
     H.same(tools, { "Alchemy Laboratory", "Philosopher's Stone" }, "the Laboratory and the Stone")
@@ -324,6 +345,150 @@ H.test("requirements by ID: Flask of Petrification's plan buys one Laboratory an
         "no Camping recipe: the orange line, as before")
     H.same(Lines(pick, "Philosopher's Stone"), { { "Needs a Philosopher's Stone: craft it once.", RED } },
         "no Camping recipe: the Stone's red line")
+end)
+
+---------------------------------------------------------------- the world's focuses and tools by their items (FRV-532)
+
+local HAMMER, MITHRIL_HAMMER = "5956", "285280"
+local AXE, DARK_IRON_MAIL, TITANS, MODULATOR = 3293, 15293, 16988, 3926
+
+H.test("world focuses: a city's Anvil is no station and no tool, also with a Camping recipe Anvil; the Black Anvil names its place", function()
+    local FM, env = H.LoadAddon("addons/ForeverMarket", SOURCE_FILES)
+    FM.InitializeSavedData()
+    Stub(FM, env)
+    local hammer, spanner = FM.CRAFT_TOOL[MODULATOR][1], FM.CRAFT_TOOL[MODULATOR][2]
+    local anvil = { name = "Anvil", key = "279988", prof = "Blacksmithing", learned = false }
+    -- the hammer's name not known: the focus is the first tool, the hammer the last
+    local tools, stations, toolItems, places = FM.CraftRequirements(AXE, { "Anvil", "Blacksmith Hammer" }, { Anvil = anvil })
+    H.same(tools, { "Blacksmith Hammer" }, "Copper Battle Axe: the Anvil is gone")
+    H.same(stations, {}, "no station, though a Camping recipe is named Anvil")
+    H.same(toolItems, { ["Blacksmith Hammer"] = hammer }, "the hammer by its items")
+    H.eq(places, nil, "no place")
+    -- the hammer's name known: the same
+    FM.R().names[HAMMER] = "Blacksmith Hammer"
+    tools, stations, toolItems = FM.CraftRequirements(AXE, { "Anvil", "Blacksmith Hammer" }, nil)
+    H.same(tools, { "Blacksmith Hammer" }, "the name known: the Anvil is gone")
+    H.same(toolItems, { ["Blacksmith Hammer"] = hammer }, "the name known: the hammer by its items")
+    -- a recipe that needs only the Anvil (the Arcanite Blacksmith Hammer's): no tool at all
+    tools, stations, toolItems = FM.CraftRequirements(1317964, { "Anvil" }, { Anvil = anvil })
+    H.same(tools, {}, "only the Anvil: no tool")
+    H.same(stations, {}, "only the Anvil: no station")
+    H.eq(toolItems, nil, "only the Anvil: no tool by items")
+    -- the Black Anvil: a tool with its place, never a station
+    tools, stations, toolItems, places = FM.CraftRequirements(DARK_IRON_MAIL, { "Black Anvil", "Blacksmith Hammer" }, nil)
+    H.same(tools, { "Black Anvil", "Blacksmith Hammer" }, "Dark Iron Mail: the Black Anvil and the hammer")
+    H.same(stations, {}, "Dark Iron Mail: no station")
+    H.same(places, { ["Black Anvil"] = "Blackrock Depths" }, "the Black Anvil's place")
+    H.same(toolItems, { ["Blacksmith Hammer"] = hammer }, "Dark Iron Mail: the hammer by its items")
+    -- the Master Forge stays a station (FRV-362)
+    local forge = { name = "Master Forge", key = "279955", prof = "Blacksmithing", learned = false }
+    tools, stations, toolItems, places = FM.CraftRequirements(TITANS, { "Master Forge", "Blacksmith Hammer" },
+        { ["Master Forge"] = forge })
+    H.same(tools, { "Master Forge", "Blacksmith Hammer" }, "Hammer of the Titans: the Master Forge and the hammer")
+    H.same(stations, { forge }, "the Master Forge is a station")
+    H.same(toolItems, { ["Blacksmith Hammer"] = hammer }, "Hammer of the Titans: the hammer by its items")
+    H.eq(places, nil, "Hammer of the Titans: no place")
+    -- two tools, their names not known: each by the client's order after the Anvil
+    FM.R().names[HAMMER] = nil
+    tools, stations, toolItems = FM.CraftRequirements(MODULATOR, { "Anvil", "Blacksmith Hammer", "Arclight Spanner" }, nil)
+    H.same(tools, { "Blacksmith Hammer", "Arclight Spanner" }, "Copper Modulator: the hammer and the spanner")
+    H.same(toolItems, { ["Blacksmith Hammer"] = hammer, ["Arclight Spanner"] = spanner }, "both by their items")
+    -- the spanner's name known, listed first: found by its name, the hammer takes the position left
+    FM.R().names["6219"] = "Arclight Spanner"
+    tools, stations, toolItems = FM.CraftRequirements(MODULATOR, { "Anvil", "Arclight Spanner", "Blacksmith Hammer" }, nil)
+    H.same(toolItems, { ["Blacksmith Hammer"] = hammer, ["Arclight Spanner"] = spanner }, "the other order: both right")
+end)
+
+-- A smith at 300 with these recipes (ForeverArtisan's Blacksmithing DB)
+local function Smith(env, recipes)
+    env.ForeverArtisanBlacksmithingDB = { chars = { ["Tester-TestRealm-1"] = { skill = 300, skillMax = 300, recipes = recipes } } }
+end
+
+local function SmithRecipe(id, itemId, tools)
+    local list = {}
+    for i, name in ipairs(tools) do list[i] = { name = name } end
+    return { id = id, itemId = itemId, learned = true, reagents = { { id = 2840, n = 12 } }, tools = list }
+end
+
+-- The camp Anvil's Camping recipe, not learned
+local function CampAnvil()
+    return { id = 1263041, itemId = 279988, learned = false, group = "Camping", name = "Anvil", reagents = { { id = 3575, n = 4 } } }
+end
+
+H.test("world focuses: a smith without the camp Anvil keeps his anvil recipes on Craft; the Black Anvil's recipe its place", function()
+    local FM, env = H.LoadAddon("addons/ForeverMarket", SOURCE_FILES)
+    FM.InitializeSavedData()
+    Stub(FM, env)
+    Smith(env, {
+        ["Copper Battle Axe"] = SmithRecipe(AXE, 3488, { "Anvil", "Blacksmith Hammer" }),
+        ["Dark Iron Mail"] = SmithRecipe(DARK_IRON_MAIL, 11606, { "Black Anvil", "Blacksmith Hammer" }),
+        ["Anvil"] = CampAnvil(),
+    })
+    local byKey = FM.BuildSources().byKey
+    local axe = byKey["3488"]
+    H.eq(axe.stations, nil, "the Copper Battle Axe needs no station")
+    H.same(axe.tools, { "Blacksmith Hammer" }, "only its hammer")
+    H.eq((FM.StationsPass(axe, { stations = false })), true, "it passes Craft's default filters")
+    local mail = byKey["11606"]
+    H.eq(mail.stations, nil, "Dark Iron Mail: no station")
+    H.same(mail.focusPlaces, { ["Black Anvil"] = "Blackrock Depths" }, "Dark Iron Mail: the Black Anvil's place")
+end)
+
+-- A smith's craft as FM.BuildSources makes it (its tools through FM.CraftRequirements)
+local function SmithCraft(FM, spell, names, recipe)
+    local tools, stations, toolItems, places = FM.CraftRequirements(spell, names, nil)
+    return { makes = 1, prof = "BS", recipe = recipe, profName = "Blacksmithing", learned = true, tools = tools,
+        stations = stations[1] and stations or nil, toolItems = toolItems, focusPlaces = places, spell = spell }
+end
+
+H.test("world focuses: a pick of an anvil recipe names no Anvil; any hammer held counts, none is bought at a vendor's price", function()
+    local FM, env, held = SetupPicks()
+    local sells = {}
+    FM.QuestieSells = function(key) return sells[key] or false end
+    local function Plan()
+        local craft = SmithCraft(FM, AXE, { "Anvil", "Blacksmith Hammer" }, "Copper Battle Axe")
+        return PlanRows(FM, env, { Row("3488", craft, 20000) }, "BS")["3488"]
+    end
+    -- a Mithril Blacksmith Hammer held: no line about the Anvil or the hammer, nothing to buy
+    held[MITHRIL_HAMMER] = 1
+    local with = Plan()
+    H.eq(with and with.kind, "craft", "a pick")
+    H.same(Lines(with, "Anvil"), {}, "no Anvil line")
+    H.same(Lines(with, "Hammer"), {}, "a Mithril Blacksmith Hammer is a hammer: no line")
+    H.same(with.toolsToBuy or {}, {}, "nothing to buy")
+    -- none held, a vendor QuestieDB names sells it: the client's buy price
+    held[MITHRIL_HAMMER] = nil
+    sells[HAMMER] = true
+    local pick = Plan()
+    H.same(Lines(pick, "Hammer"), { { "Needs a Blacksmith Hammer: you have none, one is in the plan (18c at a vendor).", ORANGE } },
+        "the vendor's hammer at its buy price")
+    H.same(pick.toolsToBuy, { "Blacksmith Hammer" }, "the plan buys the hammer")
+    H.same(Lines(pick, "Anvil"), {}, "still no Anvil line")
+    H.eq(math.abs(pick.conf - with.conf) < 1e-9, true, "no confidence cut")
+    -- the price ForeverArtisan's contacts saw wins over the client's
+    FM.VendorUnit = function(key) return key == HAMMER and 25 or nil end
+    H.same(Lines(Plan(), "Hammer"), { { "Needs a Blacksmith Hammer: you have none, one is in the plan (25c at a vendor).", ORANGE } },
+        "the contacts' price")
+    -- no vendor known: the AH's lowest of its items
+    FM.VendorUnit = function() return nil end
+    sells[HAMMER] = nil
+    local ah = Lines(Plan(), "Hammer")
+    H.eq(#ah, 1, "one line")
+    H.eq(ah[1] and ah[1][1]:find("at a vendor", 1, true), nil, "on the AH, not at a vendor")
+end)
+
+H.test("world focuses: a pick of the Black Anvil names its place and buys nothing for it", function()
+    local FM, env, held = SetupPicks()
+    held[HAMMER] = 1
+    local free = PlanRows(FM, env, { Row("3488", SmithCraft(FM, AXE, { "Anvil", "Blacksmith Hammer" }, "Copper Battle Axe"),
+        20000) }, "BS")["3488"]
+    local craft = SmithCraft(FM, DARK_IRON_MAIL, { "Black Anvil", "Blacksmith Hammer" }, "Dark Iron Mail")
+    local pick = PlanRows(FM, env, { Row("3488", craft, 20000) }, "BS")["3488"]
+    H.eq(pick and pick.kind, "craft", "a pick")
+    H.same(Lines(pick, "Black Anvil"), { { "Only at the Black Anvil (Blackrock Depths).", ORANGE } }, "its place")
+    H.same(Lines(pick, "could not check"), {}, "no could not check")
+    H.same(pick.toolsToBuy or {}, {}, "nothing to buy")
+    H.eq(math.abs(pick.conf - free.conf * 0.8) < 1e-9, true, "the confidence cut stays")
 end)
 
 ---------------------------------------------------------------- the camp cooldown (FRV-523)

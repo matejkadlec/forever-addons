@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""tools/build_requirements.py (FRV-522, FRV-523) on small client tables: the station of a recipe whose spell focus a
-camp feature of another name serves (focus 663 "Alchemy Lab" -> the Alchemy Laboratory, only the seven professions'
-recipes), the items of a tool that can never be bought (every item of it, by the tool category's type and mask, bound on
-pickup and made by a recipe: the Philosopher's Stone; never the Blacksmith Hammer, which a vendor sells, nor a tool
-item), the camp features (spell category 97, one cooldown of 1 hour), the checks that stop it, and the Lua it writes.
-Standard library only; run from the repository root (tests/run.sh).
+"""tools/build_requirements.py (FRV-522, FRV-523, FRV-532) on small client tables: the station of a recipe whose spell
+focus a camp feature of another name serves (focus 663 "Alchemy Lab" -> the Alchemy Laboratory, only the read
+professions' recipes), the focuses the world provides (free: the Anvil; place-bound: the Black Anvil of Blackrock Depths;
+never a camp feature's), every tool's items (by the tool category's type and mask, or the one item required), crafted
+when every item is bound on pickup and made by a recipe (the Philosopher's Stone; never the Blacksmith Hammer, which a
+vendor sells), what a vendor asks for a tool's item that is not bound, the camp features (spell category 97, one
+cooldown of 1 hour), the checks that stop it, and the Lua it writes. Standard library only; run from the repository
+root (tests/run.sh).
 """
 import importlib.util
 import os
@@ -29,8 +31,8 @@ def rows(*dicts):
     return [{k: str(v) for k, v in d.items()} for d in dicts]
 
 
-def item(i, cat=0, bond=0, name="?"):
-    return {"ID": i, "TotemCategoryID": cat, "Bonding": bond, "Display_lang": name}
+def item(i, cat=0, bond=0, name="?", buy=0):
+    return {"ID": i, "TotemCategoryID": cat, "Bonding": bond, "Display_lang": name, "BuyPrice": buy}
 
 
 def totems(spell, cat0=0, cat1=0, item0=0, item1=0):
@@ -40,23 +42,31 @@ def totems(spell, cat0=0, cat1=0, item0=0, item1=0):
 
 def tables():
     """Flask of the Titans (17635, Alchemy, focus 663), Transmute: Arcanite (17187, a Philosopher's Stone), a smith's
-    recipe (2660, Blacksmithing, the Anvil and a Blacksmith Hammer), a cook's (2538, Flint and Tinder), a spell of no
-    profession with focus 663 (99999), and the camp features Alchemy Laboratory and Tanning Rack."""
+    recipe (2660, Blacksmithing, the Anvil and a Blacksmith Hammer), Dark Iron Mail (15293, the Black Anvil and a hammer),
+    Hammer of the Titans (16988, the Master Forge, a camp feature's focus), a cook's (2538, Flint and Tinder), an
+    engineer's (3926, a hammer and an Arclight Spanner), a spell of no read profession with focus 663 and focus 1
+    (99999), and the camp features Alchemy Laboratory and Tanning Rack."""
     return {
         "SkillLineAbility": rows({"Spell": 17635, "SkillLine": 171}, {"Spell": 17187, "SkillLine": 171},
                                  {"Spell": 2660, "SkillLine": 164}, {"Spell": 2538, "SkillLine": 185},
-                                 {"Spell": 99999, "SkillLine": 333}),
+                                 {"Spell": 15293, "SkillLine": 164}, {"Spell": 16988, "SkillLine": 164},
+                                 {"Spell": 3926, "SkillLine": 202}, {"Spell": 99999, "SkillLine": 333}),
         "SpellCastingRequirements": rows({"SpellID": 17635, "RequiresSpellFocus": 663},
                                          {"SpellID": 2660, "RequiresSpellFocus": 1},
+                                         {"SpellID": 15293, "RequiresSpellFocus": 623},
+                                         {"SpellID": 16988, "RequiresSpellFocus": 2261},
+                                         {"SpellID": 3926, "RequiresSpellFocus": 1},
                                          {"SpellID": 99999, "RequiresSpellFocus": 663}),
         "SpellTotems": rows(totems(17187, cat0=12), totems(2660, cat0=162), totems(2538, item0=4471),
-                            totems(99999, cat0=12)),
-        "TotemCategory": rows({"ID": 12, "TotemCategoryType": 22, "TotemCategoryMask": 1},
-                              {"ID": 162, "TotemCategoryType": 24, "TotemCategoryMask": 4},
-                              {"ID": 161, "TotemCategoryType": 24, "TotemCategoryMask": 7}),
-        "ItemSparse": rows(item(9149, 12, 1, "Philosopher's Stone"), item(13503, 12, 1, "Alchemist's Stone"),
-                           item(5956, 162, 0, "Blacksmith Hammer"), item(285281, 162, 1, "Arcanite Blacksmith Hammer"),
-                           item(260811, 161, 0, "Gnomish Army Knife"), item(4471, 0, 0, "Flint and Tinder"),
+                            totems(15293, cat0=162), totems(3926, cat0=162, cat1=14), totems(99999, cat0=12)),
+        "TotemCategory": rows({"ID": 12, "TotemCategoryType": 22, "TotemCategoryMask": 1, "Name_lang": "Philosopher's Stone"},
+                              {"ID": 162, "TotemCategoryType": 24, "TotemCategoryMask": 4, "Name_lang": "Blacksmith Hammer"},
+                              {"ID": 14, "TotemCategoryType": 24, "TotemCategoryMask": 1, "Name_lang": "Arclight Spanner"},
+                              {"ID": 161, "TotemCategoryType": 24, "TotemCategoryMask": 7, "Name_lang": "Gnomish Army Knife"}),
+        "ItemSparse": rows(item(9149, 12, 1, "Philosopher's Stone", 1000), item(13503, 12, 1, "Alchemist's Stone"),
+                           item(5956, 162, 0, "Blacksmith Hammer", 18), item(285281, 162, 1, "Arcanite Blacksmith Hammer", 130932),
+                           item(6219, 14, 0, "Arclight Spanner", 721),
+                           item(260811, 161, 0, "Gnomish Army Knife"), item(4471, 0, 0, "Flint and Tinder", 135),
                            item(279990, 0, 0, "Alchemy Laboratory"), item(279941, 0, 0, "Tanning Rack")),
         "SpellEffect": rows({"SpellID": 11459, "Effect": 24, "EffectItemType": 9149},
                             {"SpellID": 17632, "Effect": 24, "EffectItemType": 13503},
@@ -80,29 +90,52 @@ def build(t):
     return spells, made, camps, br.stations(t, spells, camps, made), br.tool_items(t, spells, made)
 
 
+HAMMER, STONE, SPANNER, FLINT = ("category", 162), ("category", 12), ("category", 14), ("item", 4471)
+
+
 class BuildRequirements(unittest.TestCase):
     def test_station_by_alias(self):
         _, _, _, station, _ = build(tables())
         # the flask: the Laboratory; the smith's Anvil (focus 1) has no alias; a spell of no profession is left out
         self.assertEqual(station, {17635: 279990})
 
-    def test_tools_that_cannot_be_bought(self):
-        _, _, _, _, tools = build(tables())
-        # the Stone: both items bound on pickup and made by a recipe; the hammer: a vendor's Blacksmith Hammer and the
-        # Gnomish Army Knife (a wider category: its mask holds the hammer's) are not; Flint and Tinder is no such tool
-        self.assertEqual(tools, {17187: [9149, 13503]})
+    def test_every_tool_by_its_items(self):
+        _, _, _, _, (by_spell, tools) = build(tables())
+        # each recipe's tools in the client's order; a spell of no read profession is left out
+        self.assertEqual(by_spell, {17187: [STONE], 2660: [HAMMER], 15293: [HAMMER], 2538: [FLINT],
+                                    3926: [HAMMER, SPANNER]})
+        # the Stone: both items bound on pickup and made by a recipe, so crafted; the hammer: the vendor's, the Gnomish
+        # Army Knife (a wider category: its mask holds the hammer's) and the Arcanite one, buyable; Flint and Tinder:
+        # the one item required
+        self.assertEqual(tools[STONE], ([9149, 13503], True))
+        self.assertEqual(tools[HAMMER], ([5956, 260811, 285281], False))
+        self.assertEqual(tools[SPANNER], ([6219, 260811], False))
+        self.assertEqual(tools[FLINT], ([4471], False))
 
     def test_a_wider_category_counts_as_the_tool(self):
         t = tables()
         # without the vendor's hammer and the Army Knife, the hammer is only the Arcanite one: bound and made
         t["ItemSparse"] = [r for r in t["ItemSparse"] if r["ID"] not in ("5956", "260811")]
-        _, _, _, _, tools = build(t)
-        self.assertEqual(tools, {17187: [9149, 13503], 2660: [285281]})
+        _, _, _, _, (_, tools) = build(t)
+        self.assertEqual(tools[HAMMER], ([285281], True))
         # the Army Knife back, bound and made: it is a hammer too (category 161, mask 7 holds 4)
         t["ItemSparse"] += rows(item(260811, 161, 1, "Gnomish Army Knife"))
         t["SpellEffect"] += rows({"SpellID": 1266924, "Effect": 24, "EffectItemType": 260811})
-        _, _, _, _, tools = build(t)
-        self.assertEqual(tools[2660], [260811, 285281])
+        _, _, _, _, (_, tools) = build(t)
+        self.assertEqual(tools[HAMMER], ([260811, 285281], True))
+
+    def test_world_focuses(self):
+        t = tables()
+        spells = br.recipe_spells(t)
+        # the Anvil free, the Black Anvil in Blackrock Depths; the Master Forge (a camp feature), the Alchemy Lab (an
+        # alias) and a spell of no read profession get none
+        self.assertEqual(br.world_focuses(t, spells), {2660: True, 3926: True, 15293: "Blackrock Depths"})
+
+    def test_vendor_prices_of_the_tools(self):
+        _, _, _, _, (_, tools) = build(tables())
+        # the items that are not bound and have a price; the Stones and the Arcanite hammer are bound, the Army Knife
+        # has no price
+        self.assertEqual(br.tool_prices(tables(), tools), {5956: 18, 6219: 721, 4471: 135})
 
     def test_camp_features(self):
         _, _, camps, _, _ = build(tables())
@@ -122,20 +155,42 @@ class BuildRequirements(unittest.TestCase):
         with self.assertRaises(SystemExit):
             build(t)  # the camp cooldown is no longer 1 hour: the texts would be wrong
         t = tables()
-        t["SpellTotems"] = rows(totems(17187, cat0=12, item1=9149))
+        t["SpellTotems"] = rows(totems(17187, cat0=99))
         with self.assertRaises(SystemExit):
-            build(t)  # two tools that cannot be bought: not supported
+            build(t)  # a tool category no item serves
+        for free, place in (({1: "x"}, {1: ("Here", "y")}), ({663: "x"}, {})):
+            old = br.FREE_FOCUSES, br.PLACE_FOCUSES
+            br.FREE_FOCUSES, br.PLACE_FOCUSES = free, place
+            try:
+                with self.assertRaises(SystemExit):
+                    br.world_focuses(tables(), {2660})  # free and place-bound at once; a camp feature's alias
+            finally:
+                br.FREE_FOCUSES, br.PLACE_FOCUSES = old
 
     def test_lua_it_writes(self):
         t = tables()
-        _, _, camps, station, tools = build(t)
+        spells, _, camps, station, tools = build(t)
         names = {int(r["ID"]): r["Name_lang"] for r in t["SpellName"]}
         items = {int(r["ID"]): r["Display_lang"] for r in t["ItemSparse"]}
-        lines = br.render("1.60.1.71346", station, tools, camps, names, items)
+        cats = {int(r["ID"]): r["Name_lang"] for r in t["TotemCategory"]}
+        world = br.world_focuses(t, spells)
+        lines = br.render("1.60.1.71346", station, tools, camps, names, items, world, br.tool_prices(t, tools[1]), cats)
         self.assertEqual(lines[0], "local _, FM = ...")
         self.assertIn("FM.CRAFT_STATION = {", lines)
         self.assertIn("    [17635] = 279990, -- Flask of the Titans", lines)
-        self.assertIn("    [17187] = { 9149, 13503 }, -- Transmute: Arcanite", lines)
+        self.assertIn("local T12 = { 9149, 13503, crafted = true } -- Philosopher's Stone", lines)
+        self.assertIn("local T162 = { 5956, 260811, 285281 } -- Blacksmith Hammer", lines)
+        self.assertIn("local I4471 = { 4471 } -- Flint and Tinder", lines)
+        self.assertIn("    [17187] = { T12 }, -- Transmute: Arcanite", lines)
+        self.assertIn("    [3926] = { T162, T14 }, -- ?", lines)
+        self.assertIn("FM.CRAFT_FOCUS = {", lines)
+        self.assertIn("    [2660] = true, -- ?", lines)
+        self.assertIn('    [15293] = "Blackrock Depths", -- ?', lines)
+        self.assertIn("    [5956] = 18, -- Blacksmith Hammer", lines)
+        self.assertTrue(any("focus 1, free:" in line for line in lines), "a free focus and its evidence")
+        self.assertTrue(any("focus 623, only in Blackrock Depths:" in line for line in lines), "a place and its evidence")
+        # the tools' tables come before the table that names them
+        self.assertLess(lines.index("local T162 = { 5956, 260811, 285281 } -- Blacksmith Hammer"), lines.index("FM.CRAFT_TOOL = {"))
         self.assertIn("    [279941] = true, -- Tanning Rack", lines)
         self.assertTrue(any("focus 663 -> item 279990" in line for line in lines), "the alias and its evidence")
         self.assertTrue(all(len(line) <= 120 for line in lines), "lines of 120 characters at most")
