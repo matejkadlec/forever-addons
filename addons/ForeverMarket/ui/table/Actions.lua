@@ -367,12 +367,14 @@ end
 local function OnRowClick(button, mouseButton)
     local row = button.row
     if not row then return end
-    -- Alt+click: the row's tooltip as a window of its own (FRV-80), on every tab
+    -- Alt+click: the row's tooltip as a window of its own (FRV-80), on every tab; Shift+Alt+click (FRV-553): its full
+    -- tooltip, the window's All on, whatever Settings > Tooltips says (a window of the row already open switches to All)
     if mouseButton ~= "RightButton" and IsAltKeyDown and IsAltKeyDown() then -- guide: row.sticky
         local tab = CurrentTab()
+        local full = IsShiftKeyDown and IsShiftKeyDown() and true or false -- guide: row.stickyFull
         if FM.StickyOpen then
             GameTooltip:Hide()
-            FM.StickyOpen(RowId(tab, row), tab.id, tab.label, RowLines(tab, row))
+            FM.StickyOpen(RowId(tab, row), tab.id, tab.label, RowLines(tab, row, full), full)
         end
         return
     end

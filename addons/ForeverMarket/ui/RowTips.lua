@@ -118,10 +118,10 @@ FM.ROW_TIP_TABS = {
     } },
     { id = "flips", label = "Flip", group = "market", sections = {
         { id = "flip", label = "The flip", default = true,
-            tip = "What to buy and up to which price, the gold it needs, how much sells, the expected profit and the worst case; a Vendor flip's vendor too." },
+            tip = "The break-even price, a Dip's chances to be back and how much of a Buy-out sells; a Vendor flip's vendor, its price and the profit per unit." },
         { id = "sell", label = "Sell", default = true, tip = TIP_SELL },
         { id = "why", label = "Why", default = true,
-            tip = "Why it is a flip: the usual price against the price now, the buyers and what is listed; a Vendor flip: why that many units." },
+            tip = "Why it is a flip: the usual price against the price now, the buyers and what is listed." },
         { id = "backtest", label = "Backtest", default = false,
             tip = "How the flip's strategy did in the backtest on the author's realm: one line, the same on every row of a strategy." },
         { id = "market", label = "Market", default = true,
@@ -133,13 +133,13 @@ FM.ROW_TIP_TABS = {
         { id = "market", label = "Market", default = true,
             tip = "Others' listings, the usual price, your cheapest and how old the prices are." },
         { id = "listing", label = "Listing", default = true,
-            tip = "The price to list at, the deposits, how long it takes to sell, what you get and your profit." },
+            tip = "The price to list at, the deposits, how long it takes to sell, how your last listings sold and your profit." },
     } },
     { id = "auctions", label = "Auctions", group = "ah", sections = {
         { id = "market", label = "Market", default = true,
-            tip = "A running auction: whether you are undercut, the units ahead of yours, the lowest price and when it sells." },
+            tip = "A running auction: the units of others at your price, the price to list at again, when it sells and how old that view is." },
         { id = "money", label = "Money", default = true,
-            tip = "What you get after the AH's 5% cut, what the units cost you and your profit." },
+            tip = "What you get after the AH's 5% cut and what the units cost you." },
         { id = "cancel", label = "If you cancel", default = true,
             tip = "A running auction: the deposit a cancel loses, and what the AH charges to cancel one with a bid." },
     } },
@@ -158,17 +158,18 @@ FM.ROW_TIP_TABS = {
     { id = "farm", label = "Farm", group = "character", sections = {
         { id = "kill", label = "Per kill", default = true,
             tip = "What one kill brings, part by part: coins, drops, other loot and the skin; a herb node's row: what one node brings." },
-        { id = "hour", label = "Per hour", default = true, tip = "The gold per hour, the kills or nodes per hour and why that pace." },
+        { id = "hour", label = "Per hour", default = true,
+            tip = "The kills or nodes per hour and why that pace, and the gold per hour with no cut by the market's depth." },
     } },
     { id = "upgrades", label = "Upgrades", group = "character", note = "The item's own tooltip with its price and score: no sections." },
     { id = "database", label = "Items", group = "overview", sections = {
-        { id = "item", label = "Item", default = true, tip = "The required level, the type and what a vendor pays." },
+        { id = "item", label = "Item", default = true, tip = "The required level and what a vendor pays for it." },
         { id = "market", label = "Market", default = false,
             tip = "The cheapest now, the usual price and its trend, what is listed and circulates, and when it was last seen." },
     } },
     { id = "watch", label = "Watchlist", group = "overview", sections = {
         { id = "watch", label = "Price watch", default = true,
-            tip = "The watch, its state, the cheapest price at its last check and when that was." },
+            tip = "When the watch was last checked and the prices it compares with: the one it changes from, Flip's usual, the low of its days." },
     } },
 }
 -- What Settings > Tooltips says under the Overview group
@@ -224,24 +225,58 @@ end
 
 -- The one place every row tooltip builder reads its switches from: { tab, on = { [sectionId] = bool }, any (a section
 -- is on; a tab without sections: always), materialNotes (Extended Materials tooltip), resultMore (Extended Result
--- tooltip), hints (Click hints) }. full: every section and both extended parts on (a sticky window that would be empty)
+-- tooltip), hints (Click hints), short (the switches leave something of this tab's tooltip out, whatever full says) }.
+-- full (FRV-553): the full tooltip, every section, both extended parts and the hints on: Shift held on a row, a sticky
+-- window's "All", Shift+Alt+click, and a sticky window that would be empty. Nothing else reads the switches
 function FM.RowTipView(tabId, full)
     local settings = FM.GetSettings()
-    local view = { tab = tabId, on = {}, any = false, full = full and true or false }
+    local view = { tab = tabId, on = {}, any = false, full = full and true or false, short = false }
     local entry = TIP_TAB[tabId]
     if entry and entry.sections then
         for _, s in ipairs(entry.sections) do
-            local on = view.full or FM.RowTipSectionOn(tabId, s.id)
+            local chosen = FM.RowTipSectionOn(tabId, s.id)
+            local on = view.full or chosen
             view.on[s.id] = on
             view.any = view.any or on
+            view.short = view.short or not chosen
         end
     else
         view.any = true -- Upgrades, Buy and the tabs without a registry entry: the master alone
     end
-    view.materialNotes = view.full or settings.rowTipMaterialNotes ~= false
-    view.resultMore = view.full or settings.rowTipResultMore == true
-    view.hints = settings.rowTipHints ~= false
+    local notes, more, hints = settings.rowTipMaterialNotes ~= false, settings.rowTipResultMore == true, settings.rowTipHints ~= false
+    -- the extended parts shorten only a tab whose tooltip has their section
+    local has = TIP_SECTION[tabId] or {}
+    view.short = view.short or not hints or (not notes and has.materials ~= nil) or (not more and has.result ~= nil)
+    view.materialNotes = view.full or notes
+    view.resultMore = view.full or more
+    view.hints = view.full or hints
     return view
+end
+
+-- "Show full tooltip while holding Shift" (FRV-553): on, Shift held on a row shows its full tooltip
+function FM.RowTipShiftOn()
+    return FM.GetSettings().rowTipShiftFull ~= false
+end
+
+-- The full tooltip of the row under the pointer now: the checkbox on and Shift held
+function FM.RowTipShiftHeld()
+    return FM.RowTipShiftOn() and IsShiftKeyDown ~= nil and IsShiftKeyDown() and true or false -- guide: row.shiftFull
+end
+
+-- Whether Settings > Tooltips shortens a row tooltip anywhere (FRV-553: the Shift checkbox is clickable only then):
+-- "Enable row tooltips" off, a section of a tab off, Extended Materials, Extended Result or Click hints off
+function FM.RowTipShortened()
+    local settings = FM.GetSettings()
+    if settings.rowTips == false or settings.rowTipMaterialNotes == false or settings.rowTipResultMore ~= true
+        or settings.rowTipHints == false then
+        return true
+    end
+    for _, t in ipairs(FM.ROW_TIP_TABS) do
+        for _, s in ipairs(t.sections or {}) do
+            if not FM.RowTipSectionOn(t.id, s.id) then return true end
+        end
+    end
+    return false
 end
 
 -- The writer a row tooltip's builders get (ui/table/Tooltips.lua): the lines of a section whose switch is off are

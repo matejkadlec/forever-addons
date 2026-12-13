@@ -836,8 +836,8 @@ function FM.AuctionsTooltipLines(tip, row)
         tip:AddLine(GREY .. "The AH told you it expired, " .. FM.FormatAge(now - row.expiredAt) ..
             " ago: the items wait in your mailbox; the row goes when you open it.|r", 1, 1, 1, true)
     end
-    Line(tip, "Price", Money(row.unit) .. GREY .. (row.bid and "  bid, no buyout|r" or "  per unit|r"))
-    Line(tip, "Units", FM.FormatCount(row.units) .. GREY .. "  of " .. FM.FormatCount(row.total) .. " running of the item|r")
+    -- its price, units, Undercut, Ahead, Lowest and Profit are its columns' (FRV-551); the item's other auctions are not
+    Line(tip, "Running", FM.FormatCount(row.total) .. " of the item")
     if row.post then
         Line(tip, "Posted", FM.FormatAge(now - row.post.t) .. " ago" .. GREY .. "  for " .. row.post.hours .. "h|r")
     end
@@ -859,14 +859,9 @@ function FM.AuctionsTooltipLines(tip, row)
                 .. " ago) is older than this auction.") or "No full view of the AH yet."
             tip:AddLine(GREY .. why .. " A deep scan or the Undercut scan at the AH tells.|r", 1, 1, 1, true)
         else
-            Line(tip, "Undercut", row.undercut and (RED .. "Yes|r") or (GREEN .. "No|r"))
-            Line(tip, "Ahead", (row.aheadPlus and "at least " or "") .. FM.FormatCount(row.ahead) .. " units" ..
-                (row.aheadAuctions and string_format(" in %s auctions", FM.FormatCount(row.aheadAuctions)) or "") ..
-                GREY .. "  of others under your price|r")
             if (row.tied or 0) > 0 then
                 Line(tip, "Tied", FM.FormatCount(row.tied) .. " units" .. GREY .. "  of others at exactly your price (the AH's order among them is not known)|r")
             end
-            Line(tip, "Lowest", row.lowest and Money(row.lowest) or (GREY .. "nobody else lists it|r"))
             if view.variant then
                 tip:AddLine(GREY .. "Of the listings of this auction's \"of the ...\" only" .. (view.source ~= "search" and
                     " (a snapshot keeps the cheapest of each variant and its count)" or "") .. ".|r", 1, 1, 1, true)
@@ -893,7 +888,6 @@ function FM.AuctionsTooltipLines(tip, row)
     Line(tip, row.state == "sold" and "You get" or "If it sells", Money(row.youGet) .. GREY .. "  after the AH's 5% cut|r")
     if row.cost then
         Line(tip, "Cost", Money(math_floor(row.cost + 0.5)) .. GREY .. "  per unit|r")
-        Line(tip, "Profit", Money(row.profit, row.profit < 0 and RED or GREEN))
     end
     if row.state == "run" then
         -- what a cancel costs (FRV-51): the deposit stays with the AH, a bid on it costs the AH's charge on top
@@ -921,7 +915,7 @@ function FM.AuctionsHints(tip, row)
     tip:AddLine(FM.GuideHint("row.search"), r, g, b, true)
     if row.state == "run" then tip:AddLine(FM.GuideHint("auctions.cancel"), r, g, b, true) end
     tip:AddLine(FM.GuideHint("row.link"), r, g, b, true)
-    tip:AddLine(FM.GuideHint("row.sticky"), r, g, b, true)
+    tip:AddLine(FM.RowStickyHint(), r, g, b, true)
     tip:AddLine(FM.GuideHint("row.menu", "menu"), r, g, b, true)
 end
 

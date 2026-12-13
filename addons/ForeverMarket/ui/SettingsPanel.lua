@@ -1047,9 +1047,9 @@ local function SectionCheck(g, t, s, x, y)
     return checkbox
 end
 
--- Tooltips (FRV-546): "Enable row tooltips" with its three options under it; one group per group of the marketplace's
--- tab strip, its header in the group's color (as Tabs), a row per tab: its name and its sections side by side in three
--- columns, in the tooltip's order (ui/RowTips.lua FM.ROW_TIP_TABS); a tab without sections says why. Under them the two
+-- Tooltips (FRV-546): "Enable row tooltips" with its three options under it and "Show full tooltip while holding
+-- Shift" (FRV-553); one group per group of the marketplace's tab strip, its header in the group's color (as Tabs), a
+-- row per tab: its name and its sections side by side in three columns, in the tooltip's order (ui/RowTips.lua FM.ROW_TIP_TABS); a tab without sections says why. Under them the two
 -- tooltip options that were on General and Marketplace until 1.150, with their keys. The sections are rowTipSections
 -- (only what you changed); Defaults clears it
 function BUILD.Tooltips(tab)
@@ -1062,6 +1062,11 @@ function BUILD.Tooltips(tab)
         tip = "Off (the default): Result per craft shows the cost, what it brings after the AH's 5% cut and the profit. On: also the PPG, the craft time, the PPH, the most its main material may cost, the minimum price and today's break-even." }, 2)
     Check(g, { key = "rowTipHints", part = "market", parent = "rowTips", label = "Click hints",
         tip = "On (the default): the blue lines at the bottom of a row tooltip that name what each click does. Off: none." })
+    -- FRV-553: not under the master (with it off, Shift is the only way to a row tooltip); clickable only while a switch
+    -- above shortens a row tooltip (FM.RowTipShortened), else greyed with its choice kept
+    Check(g, { key = "rowTipShiftFull", part = "market", label = "Show full tooltip while holding Shift",
+        needs = function() return FM.RowTipShortened == nil or FM.RowTipShortened() end,
+        tip = "On (the default): while you hold Shift on a row, its tooltip is the full one: every section, also those unticked below, both Extended parts and the click hints. With Enable row tooltips off, a row shows its tooltip only while Shift is held. Greyed while nothing here shortens a row tooltip. Off: Shift changes nothing on a row. Shift+Alt+click opens the full tooltip as a window either way." })
     local note = Text(g, "A tab with every section unticked shows no tooltip.", "GameFontHighlightSmall", TIP_NAME_X + 6)
     dependents[#dependents + 1] = { controls = {}, texts = { note }, part = "market", parent = "rowTips" }
     EndGroup(g)

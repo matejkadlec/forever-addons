@@ -2,7 +2,10 @@ local _, FM = ...
 
 -- Sticky row tooltips of the market table (FRV-80): Alt+click a row and its tooltip stays as a window of its own,
 -- opaque, movable, with an X and a refresh button at the top right and "as of HH:MM". One window per item (a mob
--- on Farm); Alt+click on an item that has one brings it to the front. ui/table/Tooltips.lua builds the lines with the
+-- on Farm); Alt+click on an item that has one brings it to the front. An "All" switch left of the refresh button
+-- (FRV-553), off in every window Alt+click opens: on, the window shows the row's full tooltip (every section, also
+-- those off in Settings > Tooltips); it is the window's own, not saved, and kept through refreshes. Shift+Alt+click
+-- opens a window with it on, or switches an open one of the row on. ui/table/Tooltips.lua builds the lines with the
 -- same builders as its hover tooltip (FM.StickyContent) and calls FM.StickyRefresh after every refresh of its data:
 --   * "Auto-refresh" off (the plan is held; "Lock plan after refresh" on until 1.58): a window updates only with a new plan (Refresh here or in the table, a change
 --     of a Picks input); deep scans, feed imports, posts and auction lists leave it as it is
@@ -58,6 +61,23 @@ local function Due(w)
     if FM.PicksLocked() then return trade.pickAt ~= w.pickAt end
     if w.farm and (FM.farm and FM.farm.rows) ~= w.farmRows then return true end
     return trade ~= w.trade
+end
+
+-- The window's All (FRV-553): its state and its check button
+local function SetAll(w, on)
+    w.full = on and true or false
+    if w.all then w.all:SetChecked(w.full) end
+end
+
+-- The row's lines again with the window's All: nil while the row is gone, which keeps the content and says so
+local function Rebuild(w)
+    local lines = FM.StickyContent and FM.StickyContent(w.tabId, w.id, w.full)
+    if lines then
+        w.lines, w.at, w.goneAt = lines, time(), nil
+    elseif not w.goneAt then
+        w.goneAt = time()
+    end
+    Mark(w)
 end
 
 local function FontAt(w, i)
@@ -187,6 +207,27 @@ local function CreateWindow()
         GameTooltip:Show()
     end)
     refresh:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    -- All (FRV-553): left of the refresh button, its name left of the box
+    local all = CreateFrame("CheckButton", nil, w, "UICheckButtonTemplate")
+    all:SetSize(22, 22)
+    all:SetPoint("RIGHT", refresh, "LEFT", -2, 0)
+    local allName = w:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    allName:SetPoint("RIGHT", all, "LEFT", 0, 1)
+    allName:SetText("All")
+    -- the box flips itself on a click; the window's state flips with it
+    all:SetScript("OnClick", function()
+        SetAll(w, not w.full)
+        Rebuild(w)
+        Layout(w)
+    end)
+    all:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine("All")
+        GameTooltip:AddLine("Every section of this tooltip, also those you switched off in Settings > Tooltips.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    all:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    w.all = all
     w.asOf = w:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     w.asOf:SetPoint("TOPLEFT", w, "TOPLEFT", PAD, -10)
     w.gone = w:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -207,11 +248,19 @@ local function CreateWindow()
     return w
 end
 
--- Alt+click on a row (ui/table/Actions.lua): its window to the front, or a new one with these lines. Returns the window
-function FM.StickyOpen(id, tabId, tabLabel, lines)
+-- Alt+click on a row (ui/table/Actions.lua): its window to the front, or a new one with these lines. full: Shift+Alt+
+-- click (FRV-553), lines are the full tooltip's: a new window opens with All on, an open one switches All on and takes
+-- them. Returns the window
+function FM.StickyOpen(id, tabId, tabLabel, lines, full)
     if type(id) ~= "string" or type(lines) ~= "table" then return end
     local w = byId[id]
     if w and w:IsShown() then
+        if full then
+            SetAll(w, true)
+            w.lines, w.at, w.goneAt = lines, time(), nil
+            Mark(w)
+            Layout(w)
+        end
         -- to the front, and the last of the Marketplace's windows to be raised again (ui/Layers.lua)
         if FM.LayerShown then FM.LayerShown(w) else w:Raise() end
         return w
@@ -226,6 +275,7 @@ function FM.StickyOpen(id, tabId, tabLabel, lines)
     w = w or CreateWindow()
     w.id, w.tabId, w.tabLabel, w.farm = id, tabId, tabLabel, tabId == "farm"
     w.lines, w.at, w.goneAt = lines, time(), nil
+    SetAll(w, full) -- a reused window starts with All off
     Mark(w)
     byId[id] = w
     Layout(w)
@@ -248,13 +298,7 @@ end
 function FM.StickyRefresh()
     for _, w in ipairs(windows) do
         if w:IsShown() and Due(w) then
-            local lines = FM.StickyContent and FM.StickyContent(w.tabId, w.id)
-            if lines then
-                w.lines, w.at, w.goneAt = lines, time(), nil
-            elseif not w.goneAt then
-                w.goneAt = time()
-            end
-            Mark(w)
+            Rebuild(w) -- with the window's All (FRV-553)
             Layout(w)
         end
     end

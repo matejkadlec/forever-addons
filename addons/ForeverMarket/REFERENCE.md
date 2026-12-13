@@ -1741,8 +1741,10 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   Whatever opened one of them opens Items with that list: `/fm watchlist`, the chat line's "Watchlist" link, a saved
   tab of before 1.89. The sections below describe each list.
 * **Favorites** = one row per favorite: its best use among Craft / Flip (its Vendor flips too) / Learn (highest PPG),
-  list at, on AH, circulating, and the tabs it is in; tooltip and clicks act on the row of its best use. Items in no tab show the
-  latest record. An item you also ignored shows only in Ignored, with its star. "Search all at the AH" (1.33,
+  list at, on AH, circulating, and the tabs it is in; tooltip and clicks act on the row of its best use (the tooltip without a "Best use" note since 1.152, FRV-551:
+  the Best use column shows it; the Watchlist, which has no such column, keeps it; a flip keeps Buy, Gold needed,
+  Sells, Expected profit and Worst case, which the Flip tab's columns show and the lists' do not). Items in no tab show the latest record; their tooltip says only "In no tab right now
+  (no profitable craft or flip)" (its price and what is listed are the columns', two Market lines until 1.151). An item you also ignored shows only in Ignored, with its star. "Search all at the AH" (1.33,
   FRV-47, right of the search box where the other tabs have their filters): one search of every favorite that is
   not ignored, whatever the name filter shows (`FM.SearchAH`, below: Auctionator's Shopping tab when Auctionator is
   loaded, else Blizzard's Buy list), with a chat line of how many; the ones on the AH are listed there. Away from the
@@ -1757,8 +1759,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   met, quiet, by how near, none listed, new, sniped or done, paused). Its entry in Items' dropdown counts the watches
   and the met ones ("Watchlist (5, 2 met)", "Watchlist (5)" with none met; until 1.88 the tab's label counted only the
   met ones) and its tooltip says what it is. A row is Favorites' row of the item
-  (`KeptRows`): its tooltip (a "Price watch" section first: the watch, its state, the price, when and from where it
-  was checked, what Changes by counts from), click, Shift+click, Alt+click and the menu act on its best use, the menu
+  (`KeptRows`): its tooltip (a "Price watch" section first: when and from where it was checked, what Changes by counts
+  from, Flip's usual, No dip, Low of N days; the watch, its state and the price that counts now are the columns'
+  since 1.152, FRV-551, and a watch with none of those lines shows no heading), click, Shift+click, Alt+click and the menu act on its best use, the menu
   with **Edit price watch...**. The status line in the title bar: "checked 4 min ago (deep scan)", "(search)", or
   "checked 50 min ago (feed)  ·  /reload reads the feed again"; the footer "5 watched  ·  2 met" (the range first
   when the list is longer than the window; "right-click any row on any tab > Watch item price..." after it until 1.97,
@@ -2622,9 +2625,11 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   20% of what others list), not the plan's gold, budget or minimum profit, as the tab's AH flips have none; an item
   those rules give no units has no row. List at is `row.sell` (the Vendor tab's List at), listed now ("now, 8h");
   Sells, Profit and Worst are `FM.FlipOutcome`'s as for an AH flip. No Vendor column: the vendor, its price, its
-  limited stock and where it is are in the row tooltip (what to buy where, Gold needed, Where, Vendor price, the
-  place, List at, Usual price, Sells, Expected profit, Worst case, Profit per unit, Min. price, Why: how the units
-  were sized, Market), and right-click keeps **Track <NPC>**. The Vendor tab's rules come along: only items that
+  limited stock and where it is are in the row tooltip (Where, Vendor price, the price notes, limited stock, the
+  vendors' note, Profit per unit, Min. price, Sell, Usual price, Market; until 1.151 also Buy, Gold needed, Sells,
+  Expected profit, Worst case and a Why note of how the units were sized, which the columns show or, the sizing, the
+  help's word "Vendor flip" and the Strategy column's tooltip say since 1.152, FRV-551), and right-click keeps
+  **Track <NPC>**. The Vendor tab's rules come along: only items that
   circulated in the last 3 days, sold at most at the usual price (the Flip tab's tooltip says so; its footer until
   1.97), Hide outliers hides one
   listed at 10 times its vendor price or more. Favorites and the Watchlist take a Vendor flip as an item's best use
@@ -2837,11 +2842,11 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     grey "now, 8h" or "wait ~4h"), **Sells** ("75% in 8h", an Underpriced item "55% in 8h" and commodity "80% in 8h",
     a buy over one listing "75% of one listing (6) in 8h", a Dip "85% back in a day"), **Profit** (Expected; the default sort, by
     the profit per 8 hours of the gold tied up, a Dip's wait counted: expected x 8 / (8 + hours)), **Worst**, **Gold**.
-    On AH and the buyers are in the row tooltip: what to do (Buy, Gold needed, List at with what waits above it, "next:
-    16 at 9g 29s" or "79s 99c  next: 1 at 80s, 18 more up to 1g 05s", `FM.FlipNextText`; a Dip's chance within 8h / a
-    day / 2 days, "about 70% within 8h, ..." with a grey "measured on the author's realm" (1.131, FRV-428); nothing of
-    others left above a Buy-out: "nothing of others stays"), Expected and Worst case, then why
-    (the usual price and its two parts, the price now and how far under, the wall, **Under your price**: a Buy-out "none
+    On AH and the buyers are in the row tooltip: what to do (a Dip's chance within 8h / a day / 2 days, "about 70%
+    within 8h, ..."; a Buy-out's Sells, one listing's share and the rest at half the list price; Min. price, "break-even
+    of your buy"; List at with what waits above it, "next: 16 at 9g 29s" or "79s 99c  next: 1 at 80s, 18 more up to
+    1g 05s", `FM.FlipNextText`; nothing of others left above a Buy-out: "nothing of others stays"), then why
+    (the usual price, the price now and how far under, the wall, **Under your price**: a Buy-out "none
     of others: all 4 are bought", a Dip "25 of others (about 6h of buyers)", the buyers and one listing, the units listed
     against 2 days of buyers), the backtest's line of its strategy and kind under the header "Backtest" with a grey
     "measured on the author's realm, Nov to Dec 2026" (1.131, FRV-428: on another realm an estimate, not a measurement
@@ -2852,7 +2857,12 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     +14%, commodities 95%, +31%, 95%, +31%; Buy-out items 98%, +52%, 87%, +49%, commodities 100%, +51%, 92%, +49%;
     Dip items 94%, +23%, 80%, +18%, commodities 88%, +22%, 88%, +20% (the ordinary Dip; a shallow one has its own
     line, 83%, +13%, 81%, +12%; a thin market's Buy-out "25 buy-outs, +209% by the strict count, every one with a
-    gain"), the market
+    gain"), the market, and an orange note: "Cheap listings go fast: a click searches the AH.", or "Prices from 14:05: a
+    click searches the AH." for a row with old prices. Since 1.152 (FRV-551) the tooltip leaves out what the row's
+    columns show: Buy, Gold needed, Expected profit, Worst case and a plain flip's Sells, the deposit note of Min. price,
+    the usual price's two parts and the Dip chance's "measured on the author's realm" (the Backtest header keeps it).
+    A flip shown on Favorites, Ignored or the Watchlist keeps Buy, Gold needed, Sells, Expected profit and Worst case
+    (`FlipTooltip(row, onList)`, `VendorTooltip(row, onList)`): no column of those lists shows them
   * **Dip rows are hidden while Exclude dip flips is checked** (1.74, FRV-259, the default; in Flip's filter row since
     1.89, in its Filters dialog until then; the footer says "dip flips hidden"): only the flips that wait for the price; a Buy-out lists now
     and stays (FRV-279). Uncheck it to see all three strategies
@@ -2940,12 +2950,13 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     replaces the "*" after Gold/h: **yours** = drops and coins from 20+ of your kills of this mob; **rates** =
     Questie's rates, coins and other loot from your average at that level; **guess** = any part is an estimate (no
     drop rates, no average at that level, the default pace, a drop or skin item without a buyers figure or cut by
-    the depth, a known skin, a dungeon row without a rate; 1.93, FRV-300, FRV-303), the tooltip names which. Row tooltip: Sure, then one line per part with its source (Coins, Other
+    the depth, a known skin, a dungeon row without a rate; 1.93, FRV-300, FRV-303), the tooltip names which. Row tooltip: Sure only for a guess (yours and rates are the Sure column's; 1.152,
+    FRV-551), then one line per part with its source (Coins, Other
     loot, each drop as "rate x value = per kill", the rest of the drops past 10 in one line, Skin, with each of a
     skin's items on a line of its own when it has several and a Scarce material marked "(Scarce)", 1.128, FRV-413:
-    Legacy perks, Bountiful Harvest), which add up to
-    Per kill, then "per kill x kills = gold per hour", Kills per hour and why (your pace, the default, an elite's,
-    limited by n spawn points) and On paper
+    Legacy perks, Bountiful Harvest), Kills per hour and why (your pace, the default, an elite's, limited by n spawn
+    points) and On paper. Until 1.151 also the Per kill total, "per kill x kills = gold per hour" and a grey footnote
+    of 3 lines on drop rates and prices: the Gold/h column's tooltip and the help's Farm text say it since 1.152
   * Hostile (1.85.10, FRV-296): Questie's own `friendly` flag is true for a mob hostile to both factions, so until
     1.85.7 the tab dropped every ordinary mob and showed only the beasts of ForeverArtisan's skinning log. A mob is
     hostile when QuestieDB's `friendlyToFaction` is empty (hostile to both) or names only the other faction
@@ -2991,10 +3002,11 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     gathered there, the gaps of up to 5 minutes, `FM.FarmNodePace`), Gold/h = value per node x nodes per hour; a zone
     with no such gap yet leaves the row without a rate (empty Gold/h and Kills/h, sorted with the dungeon rows). Sure:
     yours (your gathers and pace), or a guess without a pace or with an item without a buyers figure or cut by the
-    depth. Best drop: the item worth the most per node, "1.8 a node". Tooltip: the zone and place, Sure, one line per
-    item "units a node x value = per node" (a Scarce material marked, a pooled one "(all zones)"), Bountiful Harvest's
-    grey line naming your gathers, Per node, then gold per hour, nodes per hour with the gathers and minutes behind
-    the pace, On paper, and "From n of your gathers since <date>". A click sets a TomTom arrow to the middle of where
+    depth. Best drop: the item worth the most per node, "1.8 a node". Tooltip: the zone and place, Sure only for a
+    guess, one line per item "units a node x value = per node" (a Scarce material marked, a pooled one "(all zones)"),
+    Bountiful Harvest's grey line naming your gathers, nodes per hour with the gathers and minutes behind the pace,
+    On paper, and "From n of your gathers since <date>." (Per node, gold per hour and the longer footnote until 1.151,
+    FRV-551). A click sets a TomTom arrow to the middle of where
     you gathered it (else the place in the chat). Lines the seed log marked a plant's result (`p`) are no world node and
     are skipped. The pass runs again when the gather log has a new line (`FM.EnsureFarm`); the footer adds your
     herbalism. No Questie needed: without it the node rows still show
@@ -3089,8 +3101,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     checkbox per tab (`tableTabs`; see Tabs, Settings > Tabs, at the top of this guide); under them *Tab buttons*
     "Tab size" and "Font size" (`tableTabSize`, `tableTabFont`, 1.91, FRV-332; see Settings > Tabs > Tab buttons)
   * **Tooltips** (1.151, FRV-546): *Row tooltips* "Enable row tooltips" (`rowTips`), under it "Extended Materials"
-    (`rowTipMaterialNotes`), "Extended Result" (`rowTipResultMore`) and "Click hints" (`rowTipHints`); one group per
-    group of the tab strip with a checkbox per section of each tab's row tooltip (`rowTipSections`); *Other tooltips*
+    (`rowTipMaterialNotes`), "Extended Result" (`rowTipResultMore`), "Click hints" (`rowTipHints`) and "Show full tooltip
+    while holding Shift" (`rowTipShiftFull`, 1.152, FRV-553); one group per group of the tab strip with a checkbox per section of each tab's row tooltip (`rowTipSections`); *Other tooltips*
     "Show auction house pricing on item tooltips" (`tooltip`) and "Input tooltips only while Shift is held"
     (`tableShiftTips`), moved here with their keys and tips; see Settings > Tooltips
   * **Picks**: *Budget* "Allow a budget over your gold (up to 999%)" (`tablePicksOverGold`) and, under "When % and
@@ -3283,8 +3295,10 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   AH" (1.33, FRV-47; "Click: create shopping list" from 1.28 to 1.32), "Shift+click: link to chat" (at the AH where the row has something to snipe "Shift+click: snipe ... (adds to what it already snipes)", naming the units it sends; on a pick how many AH purchases it sends, "Shift+click: add plan to sniper (3 AH purchases)", "(2 AH purchases still to buy)" for a pick that bought some since the plan (1.151, FRV-547; until 1.150 with every purchase's units), for one that bought all "nothing left to buy at the AH for this pick, adds nothing" (FRV-185), for a row whose AH purchases are all sold per auction a grey "Shift+click: cannot snipe, sold per auction" (1.51, FRV-192), and
   "Shift+right-click: snipe it with Bought now from 0", 1.43, FRV-128), "Ctrl+click: open in Leatherworking" (1.44,
   FRV-132: the profession's name, only on rows where Ctrl+click works, `FM.CraftHint`),
-  "Alt+click: make this tooltip sticky", "Right-click for more options" (until 1.28 one line "Click: search at the AH
-  (Auctionator)   Shift-click: link" and "Right-click: " with the menu's entries). Farm: "Click: TomTom arrow to the
+  "Alt+click: make this tooltip sticky" ("Shift+Alt+click: make the full tooltip sticky" while Shift is held, 1.152,
+  FRV-553, `FM.RowStickyHint` in core/Guide.lua), "Right-click for more options" (until 1.28 one line "Click: search at the AH
+  (Auctionator)   Shift-click: link" and "Right-click: " with the menu's entries), and "Shift held: full tooltip" while
+  the tooltip is shortened by a switch of Settings > Tooltips and the Shift checkbox is on (1.152, FRV-553). Farm: "Click: TomTom arrow to the
   spawns", "Shift+click: link the best drop to chat", the Alt+click line; the column headers say "Shift+click" too.
 * Sticky row tooltips (1.28, FRV-80, ui/StickyTooltip.lua): Alt+click a row on any tab and its tooltip becomes a
   window of its own with the same lines (the builders of the hover tooltip write into either, `RowTooltipLines`
@@ -3300,6 +3314,11 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   them (a Farm window also every farm pass). A window's refresh button is the table's (`FM.TableRefresh`), so all of them update. A row no longer in its
   tab after a refresh (no longer a pick, or filtered out: the tab's filters, not the name search; ignored, or no longer ignored on Ignored) keeps its last
   content with an orange note at the top. Clicking a window does nothing but raise it.
+  * **All** (1.152, FRV-553): a checkbox left of the refresh button, off when a window opens, shows the window's full
+    tooltip (`FM.StickyContent(tabId, id, full)`, `RowLines(tab, row, full)`: every section, both Extended parts, as
+    `FM.RowTipView(tab, true)`) and keeps it through the refreshes; per window, not saved. Shift+Alt+click on a row
+    opens its window with All on (`FM.StickyOpen(id, tabId, label, lines, full)`), or turns All on in the item's open
+    window; Alt+click alone never turns it off
 * **Settings > Tooltips** (1.151, FRV-546; `FM.ROW_TIP_TABS` in ui/RowTips.lua, the settings page's Tooltips tab):
   what each tab's row tooltip shows. *Row tooltips*: "Enable row tooltips" (`rowTips`, on; off: no row tooltip on
   hover on any tab, Alt+click still opens a sticky window, the checkboxes below greyed with their choice kept), under
@@ -3307,7 +3326,14 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   red ones and those that say why the dearer way was taken: too few listed, "crafted: too few on the AH for a batch",
   no units left to craft it, recipe not learned, a cooldown, no price), "Extended Result" (`rowTipResultMore`, off:
   Result per craft shows Cost, After the 5% AH cut and Profit, with the estimates' note; on adds PPG, Craft time,
-  PPH, Max <main material>, Min. price and Break-even today) and "Click hints" (`rowTipHints`, on). Then one group
+  PPH, Max <main material>, Min. price and Break-even today), "Click hints" (`rowTipHints`, on) and, not under the
+  master, "Show full tooltip while holding Shift" (`rowTipShiftFull`, on, account-wide; 1.152, FRV-553): while Shift is
+  held over a row its tooltip is the full one (`FM.RowTipView(tab, true)`: every section, both Extended parts and the
+  hints), also with "Enable row tooltips" off or every section of the tab off; a `MODIFIER_STATE_CHANGED` handler of
+  ui/table/Tooltips.lua draws the hovered row's tooltip again once on a press or release of Shift (not while a box of
+  the table has the keyboard, `FM.TableTipWanted`; on Upgrades always, for the worn item beside it). The checkbox is
+  clickable only while a switch leaves something out of some tab's tooltip (`FM.RowTipShortened()`: a section off, the
+  hints off, Extended Materials off on a tab with materials, Extended Result off on a tab with Result per craft). Then one group
   per group of the tab strip, in its color: per tab its name and a checkbox per section of its tooltip in the
   tooltip's order, 39 in all, each with a tooltip of what it holds (`rowTipSections`, account-wide like the other
   tooltip settings, saved as `[tab][section] = true/false` only where it differs from the default; Defaults clears
@@ -3361,7 +3387,9 @@ branches that call them). No call into `AuctionHouseFrame`: only `C_AuctionHouse
 * **Columns:** Item (its quality's color, the watch eye) | Need (the units still to buy; "-" on a list without a number)
   | Up to (the most to pay per unit) | Cheapest (the cheapest unit of others now: green at or under Up to, orange above
   it; a grey "~" before it while the price is the latest snapshot's, not checked live yet) | Listed (the units of others;
-  yours in the row tooltip). Each column sorts; a group stays together under its heading (Plan, and a list of more than one group), its
+  yours in the row tooltip, which holds what no column shows: the listings of others now, yours, the units at or under
+  Up to and where the prices are from; Need, Up to and Listed lines until 1.151, FRV-551; no sections of its own in
+  Settings > Tooltips: one Market block, the master switches it). Each column sorts; a group stays together under its heading (Plan, and a list of more than one group), its
   rows sorted within it
 * **Live prices:** while the tab shows at the AH, a clock (0.5 s) keeps two of its requests in the search queue
   (`FM.BuyQueueOrder`): the list's rows in their order, none checked live within a minute (`FM.BUY_RECHECK` 60 s); a
@@ -3418,11 +3446,11 @@ them).
   * Length = the rule of Min. price (`FM.SellDuration`): 8h when 100+ units circulate in 24h (C/24h), else 24h
   * Deposit: the AH's calculator at the AH (`CalculateCommodityDeposit` for a commodity, `CalculateItemDeposit` of one
     auction times the units for an item sold per auction, FRV-234), else the estimate of `trade/Cost.lua`
-* **Row tooltip:** your units (and the bank's), the price levels of others now, the usual price, your cheapest auction,
+* **Row tooltip:** the bank's units ("+40 in the bank"; the bags' are the Units column's, 1.152, FRV-551), the price levels of others now, the usual price, your cheapest auction,
   the units of others at or under your price, where the prices come from (a search n ago, or the latest snapshot),
   List at and why, the deposit for 8h and 24h, how long the units take to sell at the measured rate ("about 6h at 40
   per 12h"), what your last listings of it sold ("Your last 6 listings: 41 of 60 sold (68%)", 1.124, FRV-442, as in
-  the item tooltip), You get and Profit. Click: select it for the post bar; Shift+click: link to chat; Alt+click: sticky;
+  the item tooltip) and Profit (You get is the column's since 1.152). Click: select it for the post bar; Shift+click: link to chat; Alt+click: sticky;
   right-click: the menu (Watch item price..., Add to Favorites, Ignore, Show price history; no Snipe)
 * **The post bar** (the last two rows of the list): the selected row's name, Units (a box, all by default; at the AH
   at most `GetAvailablePostCount`), Price (gold / silver / copper, List at by default and again after every check of
@@ -3522,12 +3550,13 @@ Blizzard's own Auctions tab is the reference (1.88.1, the maintainer's in-game t
     with when you posted them (else what the units you hold cost, as on the Sell tab); looted units cost nothing
     (1.105, FRV-395), so a looted-only auction's Profit is all it brings; red = a loss, "-" when no cost is known
 * **Tooltip:** time left and where it comes from, the state of an ended auction (when a sold row's money comes, or
-  that it waits in your mailbox; that a sale the AH told of may be a part of a stack), price, units, when it was posted
-  and for how long; Market: Undercut, Ahead (units and auctions), Tied, Lowest and, for an undercut auction of an item
+  that it waits in your mailbox; that a sale the AH told of may be a part of a stack), "Running: 20 of the item" (your
+  running units of it), when it was posted and for how long; Market: Tied and, for an undercut auction of an item
   without variants, **Repost at** (the Sell tab's List at on the same view; "hold" when it would sell under what the
-  units cost you) and **Sells in** (1.88, see Cancelling below), with the view's source and age; Money: what it brings,
-  its cost and profit; for a running auction **If you cancel**: the deposit, which the AH does not return, and what the
-  AH charges to cancel it when someone has bid on it; for an ended one the deposit it lost
+  units cost you) and **Sells in** (1.88, see Cancelling below), with the view's source and age; Money: what it brings
+  and its cost; for a running auction **If you cancel**: the deposit, which the AH does not return, and what the
+  AH charges to cancel it when someone has bid on it; for an ended one the deposit it lost. Price, Units, Undercut,
+  Ahead, Lowest and Profit are the columns' and left the tooltip in 1.152 (FRV-551)
 * **Footer:** "1-20 of 34 auctions", then how many run (their units and value), how many are undercut, sold (the
   money on its way) and expired, when your auctions were last read and how old the latest snapshot is
 * Click: search the item at the AH; Shift+click: link it; Alt+click: a sticky tooltip; right-click: the menu (no
@@ -3606,7 +3635,8 @@ Overview group; its tooltip says what it holds.
   arrow: its text in `GameFontNormal` (Friz Quadrata at 12 px) as the font file's advances give it, taken 20% wider
   for the client's rounding, plus the arrow and its gap (14 px), the header's inset (2) and the button's (4);
   `database_test.lua` checks it with the advances. A long item name ends in "..." (the tooltip has it whole)
-* **Row tooltip:** the item (required level, type in full, "Vendor:" what a vendor pays, `FM.VendorPays`: the
+* **Row tooltip:** the item (required level, "Vendor:" what a vendor pays (the type in full until 1.151: the Type
+  column shows it, FRV-551), `FM.VendorPays`: the
   client's answer, else the one kept for a deposit; "Vendor pays:" until 1.137), the market (cheapest now, usual price, the
   trend with the usual price of 7 days before, On AH, C/8h, C/24h, last seen with its date) and what you have. Click
   searches the item at the AH; Shift+click links it (at the AH it snipes as on Favorites: the item's best use among
@@ -3789,11 +3819,14 @@ The last tab of the group "what next" (Learn, Farm, Upgrades; Profit is the last
   "1-20 of 214 upgrades  ·  scored with Pawn's scale Hunter: Marksmanship" ("1-20 of 530 items" while Upgrade is
   unchecked, 1.78); without a scale (no Pawn, Pawn starting, no scale shown) it names none (until 1.112 it read
   "scored with Pawn's scale nopawn", FRV-422)
-* **Row tooltip:** the item's own tooltip (Pawn adds its lines to it), then the price ("the cheapest of 3 listed"),
+* **Row tooltip:** the item's own tooltip (Pawn adds its lines to it), then
   "Upgrade: 30% over [what you wear]" (the item's link; until 1.78.2 Pawn's raw item string, "item:11913::::...") or
-  "fills an empty slot", the scale, Cost-Benefit with the Pawn points gained and
-  the typical price of the list it counts against, the time left when scanned and the snapshot's age, a red "Requires
-  level 48" above your level. Hold Shift to see the item you wear beside it
+  "fills an empty slot", a grey "1.6 Pawn points for 95s" (what its Cost-Benefit is made of), the time left when
+  scanned and the snapshot's age, a red "Requires
+  level 48" above your level. Hold Shift to see the item you wear beside it. Until 1.151 also the price ("the cheapest
+  of 3 listed"), "Scored with" the scale and the Cost-Benefit number with the typical price of the list: the Price and
+  Cost-Benefit columns, the Spec dropdown and the footer show them (1.152, FRV-551; an item not listed keeps its
+  "not listed" Price line)
 * **Clicks:** a click searches the item at the AH; Alt+click makes the tooltip a sticky window; Ctrl+click tries the
   item on in the Dressing Room (Blizzard's `DressUpLink`; nothing for a ring or a neck); Shift+click at the AH opens the
   buy window below, away from it links the item with its suffix in the chat; right-click: Buy this listing (at the AH),

@@ -494,7 +494,7 @@ H.test("upgrades tab: the Spec dropdown switches Pawn's scale without a new pass
     FM.UpgradeTooltipLines({ AddLine = function(_, text) lines[#lines + 1] = Plain(text) end }, rows[1], false)
     local scored
     for _, l in ipairs(lines) do if l:find("^Scored with") then scored = l end end
-    H.eq(scored, "Scored with:  Hunter: Beast Mastery (Pawn)", "the row tooltip names it")
+    H.eq(scored, nil, "the row tooltip leaves it to the Pawn dropdown and the footer (FRV-551)")
     -- Pawn no longer shows the saved scale: the first visible one
     pawn.scales = Scales({ [MM] = true, [SV] = true })
     H.eq(FM.UpgradeScaleChoice(), BM, "the choice stays saved")
@@ -599,21 +599,16 @@ H.test("upgrades tab: the row tooltip's lines and hints, the worn item with Shif
     local rec = { AddLine = function(_, text) lines[#lines + 1] = Plain(text) end }
     FM.UpgradeTooltipLines(rec, greaves, true)
     H.eq(lines[1], "Champion's Greaves of the Falcon", "a sticky window: the name first")
-    H.eq(lines[3], "Price:  95s 00c  the cheapest of 3 listed", "the price, the listings")
-    H.eq(lines[4], "Upgrade:  10% over [Worn 7542]", "the % and what it replaces")
-    H.eq(lines[5], "Scored with:  Hunter: Marksmanship (Pawn)", "the scale")
-    H.eq(lines[6], "Cost-Benefit:  " .. greaves.cb .. "%", "Cost-Benefit")
-    H.eq(lines[7]:find("^gains 1%.6 Pawn points for 95s 00c; prices count against the typical %d+s %d+c of this list$") ~= nil
-        or lines[7]:find("^gains 1%.6 Pawn points for 95s 00c; prices count against the typical %d+g %d+s %d+c of this list$") ~= nil,
-        true, "the numbers behind it: " .. lines[7])
-    H.eq(lines[8], "Time left when scanned:  Long (2 to 12 hours), 5m ago", "the time band and the snapshot's age")
-    H.eq(#lines, 8, "nothing else for a row of your level")
+    -- FRV-551: no Price, Scored with or Cost-Benefit number, the columns and the Pawn dropdown show them
+    H.eq(lines[3], "Upgrade:  10% over [Worn 7542]", "the % and what it replaces")
+    H.eq(lines[4], "1.6 Pawn points for 95s 00c", "what the Cost-Benefit is made of")
+    H.eq(lines[5], "Time left when scanned:  Long (2 to 12 hours), 5m ago", "the time band and the snapshot's age")
+    H.eq(#lines, 5, "nothing else for a row of your level")
     local helm = { id = "13128:", key = "13128", itemID = 13128, name = "High Bergg Helm", quality = 3, minLevel = 52,
         tooHigh = true, price = 20000, n = 1, band = 3, empty = true, gain = 40, cb = 20 }
     lines = {}
     FM.UpgradeTooltipLines(rec, helm, false)
-    H.eq(lines[2], "Price:  2g 00s 00c", "one listing: no count")
-    H.eq(lines[3], "Upgrade:  fills an empty slot", "an empty slot")
+    H.eq(lines[2], "Upgrade:  fills an empty slot", "an empty slot, no Price line")
     H.eq(lines[#lines], "Requires level 52", "red: above your level")
     -- the hover tooltip: the item's own tooltip, the lines, the hints; the worn item beside it while Shift is held
     local hyperlink, compared, hints = nil, 0, {}
