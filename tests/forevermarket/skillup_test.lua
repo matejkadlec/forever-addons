@@ -194,12 +194,39 @@ H.test("craft: Is profitable is checked by default and lists only what earns; un
     H.eq(Keys(FM, "latest"), "700,701,702", "unchecked: the losing craft and the one without a known profit too")
     local footer = Plain(FM.TableFooterText(3, "latest"))
     H.eq(footer:find("losing crafts too", 1, true) ~= nil, true, "the footer says so: " .. footer)
-    -- the minimum profit of the settings page counts while it is checked
+    -- Min. Craft profit of the settings page (FRV-559) counts while it is checked: the craft costs 10s, earns 5s
     FM.FilterSet("latest").profitable = true
-    FM.GetSettings().tableMinProfit = 600
-    H.eq(Keys(FM, "latest"), "", "5s profit is under a minimum of 6s")
-    FM.GetSettings().tableMinProfit = 0
-    H.eq(Keys(FM, "latest"), "700", "no minimum: still only what earns")
+    local s = FM.GetSettings()
+    footer = Plain(FM.TableFooterText(1, "latest"))
+    H.eq(footer:find("min. profit per item 10%", 1, true) ~= nil, true, "the footer names the minimum: " .. footer)
+    s.tableMinCraftPct = 50
+    H.eq(Keys(FM, "latest"), "700", "50% of 10s = 5s: earned")
+    s.tableMinCraftPct = 51
+    H.eq(Keys(FM, "latest"), "", "51%: under it")
+    s.tableMinCraftPctOn, s.tableMinCraftAmountOn, s.tableMinCraftAmount = false, true, 600
+    H.eq(Keys(FM, "latest"), "", "5s profit is under an amount of 6s")
+    -- both: 40% = 4s and 4s 50c, the higher, the lower or their sum
+    s.tableMinCraftPctOn, s.tableMinCraftPct, s.tableMinCraftAmount = true, 40, 450
+    H.eq(Keys(FM, "latest"), "700", "higher (default): 4s 50c")
+    s.tableMinCraftAmount = 600
+    H.eq(Keys(FM, "latest"), "", "higher: 6s")
+    s.tableMinCraftLogic = "lower"
+    H.eq(Keys(FM, "latest"), "700", "lower: 4s")
+    s.tableMinCraftLogic, s.tableMinCraftAmount = "sum", 100
+    H.eq(Keys(FM, "latest"), "700", "sum: 4s + 1s")
+    s.tableMinCraftAmount = 101
+    H.eq(Keys(FM, "latest"), "", "sum: 4s + 1s 1c")
+    -- neither box checked: no minimum, but a craft still earns at least 1c per item
+    FM.trade.crafts[#FM.trade.crafts + 1] = select(3, LoadTable())("703", 1, 90)
+    s.tableMinCraftPctOn, s.tableMinCraftAmountOn = false, false
+    H.eq(Keys(FM, "latest"), "700,703", "no minimum: the 1c craft too")
+    footer = Plain(FM.TableFooterText(2, "latest"))
+    H.eq(footer:find("min. profit", 1, true), nil, "the footer names none: " .. footer)
+    s.tableMinCraftPctOn = true
+    s.tableMinCraftPct = 10
+    H.eq(Keys(FM, "latest"), "700", "10% of 10s: the 1c craft is under it")
+    FM.FilterSet("latest").profitable = false
+    H.eq(Keys(FM, "latest"), "700,701,702,703", "Is profitable unchecked: no minimum either")
 end)
 
 H.test("craft: a loss shows in red, the minus and its numbers; a profit as before", function()

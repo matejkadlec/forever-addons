@@ -68,7 +68,9 @@ local inputs = {}
 local dropdowns = {}
 local infoText
 local tourButton -- "Start the tour" / "Stop the tour" (FRV-161): its label follows the tour's state
-local soundDropdown -- the sound of a met price watch (FRV-147): its text is set by Refresh, not by the menu
+-- the sound pickers (FRV-147: a met price watch's; FRV-560: the sniper's offer and purchase): { dd, key, default }
+-- each, their text set by Refresh, not by the menu
+local soundPickers = {}
 -- the controls that belong to a part (FRV-253: greyed while it is off) or to a checkbox above them (FRV-251):
 -- { controls, part, part2, parent, label, texts, fade, checkbox }
 local dependents = {}
@@ -167,7 +169,7 @@ end
 -- Settings scope (FRV-254): which values the marketplace's filters, the Picks row and this page's plan and row
 -- settings use on the logged-in character
 local SCOPE_CHOICES = { { value = "all", text = "All characters" }, { value = "char", text = "This character" } }
-local SCOPE_TIP = "All characters (default): this character uses the values every character on All characters shares. This character: its own values. It covers the filters, the Picks row, the tabs' own filters, the tabs shown and their size (Tabs) and this page's minimum profit, Picks, material and logic settings and Count my other characters; the rest of the page is the same on every character."
+local SCOPE_TIP = "All characters (default): this character uses the values every character on All characters shares. This character: its own values. It covers the filters, the Picks row, the tabs' own filters, the tabs shown and their size (Tabs) and this page's Min. Craft profit and Min. Flip profit, Picks, material and logic settings, Count my other characters and the sniper's sounds and price thresholds; the rest of the page is the same on every character."
 local SCOPE_KEPT = "The other scope's values are kept: switching back brings them back."
 
 -- The long explanations of the inputs and sliders (their labels are short, FRV-255); the ranges are FM.SETTING_RANGE in
@@ -175,9 +177,15 @@ local SCOPE_KEPT = "The other scope's values are kept: switching back brings the
 local COIN = { "|cFFFFD700g|r", "|cFFC7C7CFs|r", "|cFFEDA55Fc|r" }
 local COIN_COPPER = { 10000, 100, 1 }
 local INPUT_TIPS = {
-    -- Market table: rows earning less per item are hidden (cheap cooking with a big profit per 1g but a few copper); Picks
-    -- has its own Profit in its row since FRV-126
-    tableMinProfit = "Rows of the Craft and Flip tabs (its Vendor flips too) that earn less per item are hidden, crafts without a known profit too (on Craft while its filter Is profitable is checked: unchecked, it lists every craft). Picks has its own minimum: Profit in its row. 0g 0s 0c: no minimum. Whole numbers, silver and copper 0 to 99 (default 0g 0s 1c).",
+    -- Market table (FRV-559): Craft's and Flip's minimum profit per item, a % of what one item costs and / or an amount;
+    -- Picks has its own Profit in its row since FRV-126
+    tableMinCraftPct = "Craft lists only the crafts that earn at least this % of what one item costs them, per item after the AH cut, while its filter Is profitable is checked (unchecked, it lists every craft). 0 to 999 (default 10, checked).",
+    tableMinCraftAmount = "Craft lists only the crafts that earn at least this much per item after the AH cut, while its filter Is profitable is checked. Silver and copper 0 to 99 (default 0, unchecked).",
+    tableMinFlipPct = "Flip lists only the flips that earn at least this % of what one item costs, per item after the AH cut, its Vendor flips too. Every flip the Flip tab finds already earns its own floor: an AH flip at least 1s in all, a Vendor flip 10c per item. 0 to 999 (default 10, checked).",
+    tableMinFlipAmount = "Flip lists only the flips that earn at least this much per item after the AH cut, its Vendor flips too. Silver and copper 0 to 99 (default 0, unchecked).",
+    -- the sniper's offer and purchase sounds (FRV-560)
+    snipeOfferGap = "At most one offer sound per item in this many seconds: an item whose offers come and go does not ping at every search. 0: no limit. Whole numbers 0 to 60 (default 1).",
+    snipePurchaseGap = "At most one purchase sound per item in this many seconds: a purchase in several steps sounds once. Counted apart from the offer sound. 0: no limit. Whole numbers 0 to 60 (default 1).",
     -- Picks: a pick plans at most this share of what circulates of the item in 24h (C/24h), your listings included
     tableCircPct = "The most of an item's C/24h one pick may add to the AH, your listings on all characters included. 1 to 100 (default 25).",
     -- Picks: a commodity without sales of yours plans a first batch of at most this share of its C/24h (FRV-71)
@@ -195,6 +203,29 @@ local INPUT_TIPS = {
 -- How the % and the amount of the Picks row's Invest and Profit combine with both boxes checked (FRV-126): one dropdown
 -- each, "Either must apply" / "Both must apply"
 local LOGIC_CHOICES = { { value = "either", text = "Either must apply" }, { value = "both", text = "Both must apply" } }
+-- The settings page's own pairs (FRV-558, FRV-559; FM.MIN_LOGIC): "When both are checked:" with the verb of the pair,
+-- "Add higher value" (a price threshold) or "Min. higher value" (a minimum profit)
+local function PairChoices(verb)
+    return { { value = "higher", text = verb .. " higher value" }, { value = "lower", text = verb .. " lower value" },
+        { value = "sum", text = verb .. " sum of values" } }
+end
+local MIN_TIP = "With both boxes checked: Min. higher value (default) keeps only rows that earn both, so the higher of the two is the minimum; Min. lower value keeps rows that earn either; Min. sum of values needs the % and the amount added together."
+local THR_TIP = "With both boxes checked: Add higher value (default) adds the larger of the two, Add lower value the smaller, Add sum of values both."
+-- Price thresholds (FRV-558): the tooltips of a section's controls
+local THR_GLOBAL_TIP = "Checked: snipes from this tab use the Global section's settings; this section's own are greyed and kept."
+local THR_DYNAMIC_TIP = "Checked (the default): each AH purchase of a pick goes to the sniper at the highest price at which the pick still earns your Profit minimum (the Picks row) when every unit it buys costs that much, never under the plan's \"up to\". A craft pick raises all its AH materials by the same share, a flip pick prices on its Expected. A pick you added with your own max prices keeps them. Unchecked: the % and the amount below."
+local THR_PCT_TIP = "Adds this % of the table's price to the price sent to the sniper, rounded up to a whole copper. 0.1 to 999, one decimal."
+local THR_AMOUNT_TIP = "Adds this amount to the price sent to the sniper."
+-- The sections' names, with the lists that use them
+local THR_NAMES = { Global = "Global", Picks = "Picks", Craft = "Craft", Learn = "Learn (Level up too)", Flip = "Flip",
+    Items = "Items (Watchlist, Favorites, Ignored)" }
+local CHANNEL_TIP = "The game's sound channel the sound plays on, with that channel's volume in the game's Sound settings: Sound Effects (default), Music, Ambience, Dialog or Master. A channel you muted stays silent."
+-- the inputs' tooltips of every section
+for _, section in ipairs(FM.SNIPE_THR_SECTIONS) do
+    INPUT_TIPS["snipeThr" .. section.id .. "Pct"] = THR_PCT_TIP
+    INPUT_TIPS["snipeThr" .. section.id .. "Amount"] = THR_AMOUNT_TIP .. " Silver and copper 0 to 99."
+end
+
 local LOGIC_TIPS = {
     tableInvestLogic = "With both boxes of Invest checked in the Picks row (the % of your gold and the amount set). Both must apply (default): the plan stays within both budgets, so the smaller one is the budget. Either must apply: within at least one of them, so the larger one. Allow a budget over your gold still applies to each.",
     tableProfitLogic = "With both boxes of Profit checked in the Picks row (the % of a unit's cost and the amount). Either must apply (default): a pick passes when it earns the % or the amount per item, so the lower of the two is the minimum. Both must apply: it must earn both, so the higher one.",
@@ -224,9 +255,12 @@ local WATCH_KEY = { watchChat = true, watchText = true, watchSound = true, watch
     watchMinUnits = true, watchChangePct = true, watchQuietMin = true, watchLiveCheck = true }
 local WATCH_CHANNELS_NOTE = "Once per check; held back in combat and after a loading screen."
 
--- The filters of the Craft and Flip lists set here (Hide outliers, Min. profit per item): a change starts both at their
--- first row (FRV-360, ui/table/Render.lua FM.TableFromTop)
-local LIST_FILTER_KEY = { tableNoOutliers = true, tableMinProfit = true }
+-- The filters of the Craft and Flip lists set here (Hide outliers, Min. Craft profit and Min. Flip profit, FRV-559): a
+-- change starts both at their first row (FRV-360, ui/table/Render.lua FM.TableFromTop)
+local LIST_FILTER_KEY = { tableNoOutliers = true }
+for _, prefix in ipairs({ "tableMinCraft", "tableMinFlip" }) do
+    for _, field in ipairs({ "PctOn", "Pct", "AmountOn", "Amount", "Logic" }) do LIST_FILTER_KEY[prefix .. field] = true end
+end
 local function ListFilterChanged(settingKey)
     if LIST_FILTER_KEY[settingKey] and FM.TableFromTop then FM.TableFromTop("latest", "flips") end
 end
@@ -269,7 +303,9 @@ local function Changed(settingKey)
         return
     end
     ListFilterChanged(settingKey)
-    if FM.trade and FM.PlanPicks then FM.PlanPicks() end
+    -- no input of the plan: the sniper's settings (its sounds and price thresholds, FRV-558, FRV-560: read when they
+    -- apply) and Craft's and Flip's minimum profit (FRV-559: their lists only)
+    if FM.trade and FM.PlanPicks and not (settingKey:find("^snipe") or LIST_FILTER_KEY[settingKey]) then FM.PlanPicks() end
     if FM.RefreshTable then FM.RefreshTable() end
 end
 
@@ -335,9 +371,11 @@ local function Refresh()
     for _, dd in ipairs(dropdowns) do
         if dd.GenerateMenu then dd:GenerateMenu() end
     end
-    -- the sound list shows the saved choice (FRV-147; not generated again: it holds every sound of the game)
-    if soundDropdown and soundDropdown.OverrideText and FM.WatchSoundName then
-        soundDropdown:OverrideText(FM.WatchSoundName(FM.WatchSoundKit(settings.watchSoundKit)))
+    -- the sound lists show the saved choice (FRV-147, FRV-560; not generated again: each holds every sound of the game)
+    for _, picker in ipairs(soundPickers) do
+        if picker.dd.OverrideText and FM.SoundName then
+            picker.dd:OverrideText(FM.SoundName(FM.SoundKit(settings[picker.key], picker.default)))
+        end
     end
     for _, d in ipairs(dependents) do ShowEnabled(d, settings) end
     for _, c in ipairs(tabChecks) do ShowTabCheck(c) end
@@ -465,14 +503,15 @@ end
 -- A checkbox on the group's next row, or (col 2) right of the one before it. def: key (a setting) or part (a part's
 -- switch, FRV-253), label, tip (a text, or a function that returns it when it shows); part / part2: greyed while that
 -- part is off; parent: indented under that checkbox and greyed while it is off; needs: greyed while it returns false
--- (another AddOn the option works with is not there, FRV-432); replan: an input of the picks plan
+-- (another AddOn the option works with is not there, FRV-432); replan: an input of the picks plan; indent: its x
+-- under the box's edge (else CHILD_INDENT under a parent); title: its tooltip's title when the label is not one
 local function Check(g, def, col)
     local checkbox = CreateFrame("CheckButton", "ForeverMarketSettings_" .. (def.key or def.part), g.box, "UICheckButtonTemplate")
     checkbox:SetSize(26, 26)
     if col == 2 then
         checkbox:SetPoint("TOPLEFT", g.box, "TOPLEFT", COL2_X, g.lastY)
     else
-        checkbox:SetPoint("TOPLEFT", g.box, "TOPLEFT", 10 + (def.parent and CHILD_INDENT or 0), g.y)
+        checkbox:SetPoint("TOPLEFT", g.box, "TOPLEFT", 10 + (def.indent or (def.parent and CHILD_INDENT or 0)), g.y)
         g.lastY = g.y
         g.y = g.y - CHECK_ROW
     end
@@ -518,7 +557,7 @@ local function Check(g, def, col)
         end
         Keep(g, def.key)
     end
-    CheckTip(checkbox, def.label, def.tip)
+    CheckTip(checkbox, def.title or def.label, def.tip)
     checkboxes[#checkboxes + 1] = checkbox
     return checkbox
 end
@@ -592,36 +631,36 @@ local function WireInput(input, Parse)
     return input
 end
 
--- Greyed with its part (FRV-253): the label grey, the boxes and their texts faded
+-- Greyed with its part (FRV-253) and while def.needs returns false (FRV-558 to FRV-560): the label grey, the boxes and
+-- their texts faded
 local function PartOf(def, input, label)
-    if def.part then
+    if def.part or def.needs then
         dependents[#dependents + 1] = { controls = input.controls or input.boxes, label = label, texts = input.texts,
-            part = def.part, fade = true }
+            part = def.part, needs = def.needs, fade = true }
     end
 end
 
--- Gold, silver and copper boxes, like the AH's price inputs: one value in copper
-local function MoneyRow(g, def)
-    local label = RowLabel(g, def.label)
-    local input = { settingKey = def.key, boxes = {}, texts = {} }
+-- Gold, silver and copper boxes, like the AH's price inputs: one value in copper (input.settingKey); Place anchors the
+-- first box; title: the boxes' tooltip title. Returns the last box
+local function MoneyBoxes(g, input, Place, title)
     local prev
     for i = 1, 3 do
         local box = FM.NumberBox(g.box, i == 1 and 3 or 2)
         if prev then
             box:SetPoint("LEFT", prev.coin, "RIGHT", 10, 0)
         else
-            AtControl(g, box)
+            Place(box)
         end
         box.coin = g.box:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
         box.coin:SetPoint("LEFT", box, "RIGHT", 2, 0)
         box.coin:SetText(COIN[i])
-        InputTip(box, def.label, def.key)
+        InputTip(box, title, input.settingKey)
         input.boxes[i] = box
         input.texts[i] = box.coin
         prev = box
     end
     function input.Show()
-        local value = ValueOf(def.key)
+        local value = ValueOf(input.settingKey)
         ShowText(input.boxes[1], tostring(math_floor(value / 10000)))
         ShowText(input.boxes[2], tostring(math_floor(value / 100) % 100))
         ShowText(input.boxes[3], tostring(value % 100))
@@ -636,17 +675,54 @@ local function MoneyRow(g, def)
                 total = total + n * COIN_COPPER[i]
             end
         end
-        return any and FM.SettingClamp(def.key, total) or nil
+        return any and FM.SettingClamp(input.settingKey, total) or nil
     end)
-    PartOf(def, input, label)
-    Keep(g, def.key)
-    g.y = g.y - VALUE_ROW
+    return prev
+end
+
+-- A checkbox with its input on the same row (FRV-558, FRV-559): "[ ] Add [1] % to snipes", "[x] [10] % of what one item
+-- costs", "[ ] Add [g] [s] [c] to snipes". def: key (the checkbox's setting), valueKey (the input's), money (gold,
+-- silver and copper boxes) or a % box with decimals (one decimal place: the box takes a point), label (the text before
+-- the input, "" for none), suffix (after it), title (the tooltips' title), tip (the checkbox's), indent, part,
+-- checkNeeds / inputNeeds (greyed while they return false: FM.SettingPairLive, FM.SnipeThrLive)
+local function PairRow(g, def)
+    local checkbox = Check(g, { key = def.key, part = def.part, needs = def.checkNeeds, label = def.label,
+        title = def.title, tip = def.tip, indent = def.indent })
+    local function Place(box)
+        if def.label ~= "" then
+            box:SetPoint("LEFT", checkbox.Text, "RIGHT", 8, 0)
+        else
+            box:SetPoint("LEFT", checkbox, "RIGHT", 4, 0)
+        end
+    end
+    local input = { settingKey = def.valueKey, boxes = {}, texts = {} }
+    local last
+    if def.money then
+        last = MoneyBoxes(g, input, Place, def.title)
+        last = last.coin
+    else
+        local box = FM.NumberBox(g.box, def.decimals and 5 or 3)
+        if def.decimals then box:SetNumeric(false) end -- "1.5": a point too
+        Place(box)
+        InputTip(box, def.title, def.valueKey)
+        input.boxes[1] = box
+        function input.Show() ShowText(box, tostring(ValueOf(def.valueKey))) end
+        WireInput(input, function() return FM.SettingClamp(def.valueKey, box:GetText()) end)
+        last = box
+    end
+    local suffix = g.box:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    suffix:SetPoint("LEFT", last, "RIGHT", 4, 0)
+    suffix:SetText(def.suffix or "")
+    -- the suffix reads with its checkbox's state, the boxes with the input's
+    dependents[#dependents + 1] = { controls = {}, texts = { suffix }, part = def.part, needs = def.checkNeeds }
+    PartOf({ part = def.part, needs = def.inputNeeds }, input)
+    Keep(g, def.valueKey)
     return input
 end
 
--- One box of whole numbers and the text after it (suffix)
+-- One box of whole numbers and the text after it (suffix); indent: the label's, under a checkbox
 local function BoxRow(g, def)
-    local label = RowLabel(g, def.label)
+    local label = RowLabel(g, def.label, def.indent)
     local box = FM.NumberBox(g.box, 3)
     AtControl(g, box)
     local suffix = g.box:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
@@ -721,7 +797,9 @@ end
 
 -- Blizzard's dropdown (WowStyle1DropdownTemplate, as the market table's) at CONTROL_X. kind "logic": "Either must
 -- apply" / "Both must apply", saved and the picks planned again (FRV-126); kind "priority": a window's layer, applied
--- at once (FRV-219, FM.LayersApply)
+-- at once (FRV-219, FM.LayersApply); kind "pair": a pair's "When both are checked:" (FRV-558, FRV-559) with def.verb
+-- ("Add", "Min."); kind "channel": a sound's channel (FRV-560, FM.SOUND_CHANNELS). def.tip: the tooltip of a "pair" or
+-- "channel"; def.needs: greyed while it returns false
 local function DropdownRow(g, def)
     local label = RowLabel(g, def.label, def.indent)
     local dd = CreateFrame("DropdownButton", nil, g.box, "WowStyle1DropdownTemplate")
@@ -738,18 +816,27 @@ local function DropdownRow(g, def)
                     SaveSetting(def.key, value)
                 end
             end
-            local choices = def.kind == "priority" and (FM.WINDOW_PRIORITIES or {}) or LOGIC_CHOICES
+            local choices = LOGIC_CHOICES
+            if def.kind == "priority" then
+                choices = FM.WINDOW_PRIORITIES or {}
+            elseif def.kind == "pair" then
+                choices = PairChoices(def.verb)
+            elseif def.kind == "channel" then
+                choices = FM.SOUND_CHANNELS
+            end
             for _, choice in ipairs(choices) do root:CreateRadio(choice.text, IsSelected, SetSelected, choice.value) end
         end)
     end
     if def.kind == "priority" then
         HookTip(dd, def.label, PRIORITY_TIPS[def.key] .. "\n\n" .. PRIORITY_CHOICES_TIP, PRIORITY_NOTE)
     else
-        HookTip(dd, def.label, LOGIC_TIPS[def.key])
+        HookTip(dd, def.title or def.label, def.tip or LOGIC_TIPS[def.key])
     end
     dd.settingKey = def.key
     dropdowns[#dropdowns + 1] = dd
-    if def.part then dependents[#dependents + 1] = { controls = { dd }, label = label, part = def.part } end
+    if def.part or def.needs then
+        dependents[#dependents + 1] = { controls = { dd }, label = label, part = def.part, needs = def.needs }
+    end
     Keep(g, def.key)
     g.y = g.y - VALUE_ROW
     return dd
@@ -858,15 +945,20 @@ local function Text(g, text, font, x)
     return fs
 end
 
--- The sound of a met price watch (FRV-147): Blizzard's dropdown of every SOUNDKIT sound A-Z (ui/WatchAlert.lua
--- FM.WatchSoundList, as ForeverCampFeatures' list), scrolling; picking one saves and plays it, resting the mouse on one
--- plays it after a moment; the play button plays the one chosen. Greyed while Sound is off. Its text is the saved
--- choice (a key the client no longer has shows and plays the default)
-local function WatchSoundControls(g, y)
+-- A sound picker (FRV-147: a met price watch's; FRV-560: the sniper's offer and purchase sounds): Blizzard's dropdown of
+-- every SOUNDKIT sound A-Z (ui/WatchAlert.lua FM.SoundList, as ForeverCampFeatures' list), scrolling, centered on y;
+-- picking one saves and plays it, resting the mouse on one plays it after a moment; the play button plays the one
+-- chosen. Each plays on the picker's sound channel. def: key (its SOUNDKIT key setting), default (the key a missing one
+-- plays), channelKey (the channel's setting, nil: the client's default), part, parent (greyed while that switch is
+-- off). Its text is the saved choice (a key the client no longer has shows and plays the default)
+local function SoundPicker(g, def, y)
     local dd = CreateFrame("DropdownButton", nil, g.box, "WowStyle1DropdownTemplate")
     dd:SetWidth(220)
-    dd:SetPoint("LEFT", g.box, "TOPLEFT", CONTROL_X, y - CHECK_ROW / 2)
-    if dd.SetupMenu and FM.WatchSoundList then
+    dd:SetPoint("LEFT", g.box, "TOPLEFT", CONTROL_X, y)
+    local function Preview(key)
+        if FM.PreviewSound then FM.PreviewSound(key, def.default, def.channelKey and FM.GetSettings()[def.channelKey]) end
+    end
+    if dd.SetupMenu and FM.SoundList then
         local hoverTimer
         local function CancelHover()
             if hoverTimer then
@@ -874,12 +966,12 @@ local function WatchSoundControls(g, y)
                 hoverTimer = nil
             end
         end
-        local function IsSelected(key) return FM.WatchSoundKit(FM.GetSettings().watchSoundKit) == key end
+        local function IsSelected(key) return FM.SoundKit(FM.GetSettings()[def.key], def.default) == key end
         local function SetSelected(key)
             CancelHover()
-            FM.GetSettings().watchSoundKit = key
-            FM.WatchPreviewSound(key)
-            if dd.OverrideText then dd:OverrideText(FM.WatchSoundName(key)) end
+            FM.GetSettings()[def.key] = key
+            Preview(key)
+            if dd.OverrideText then dd:OverrideText(FM.SoundName(key)) end
         end
         local function OnEnter(_, description)
             CancelHover()
@@ -887,12 +979,12 @@ local function WatchSoundControls(g, y)
             if C_Timer and C_Timer.NewTimer then
                 hoverTimer = C_Timer.NewTimer(HOVER_PREVIEW_DELAY, function()
                     hoverTimer = nil
-                    FM.WatchPreviewSound(key)
+                    Preview(key)
                 end)
             end
         end
         dd:SetupMenu(function(_, root)
-            for _, sound in ipairs(FM.WatchSoundList()) do
+            for _, sound in ipairs(FM.SoundList()) do
                 local radio = root:CreateRadio(sound.name, IsSelected, SetSelected, sound.key)
                 radio:SetOnEnter(OnEnter)
                 radio:SetOnLeave(CancelHover)
@@ -908,14 +1000,74 @@ local function WatchSoundControls(g, y)
     play:SetPushedTexture("Interface\\Buttons\\UI-SpellbookIcon-NextPage-Down")
     play:SetDisabledTexture("Interface\\Buttons\\UI-SpellbookIcon-NextPage-Disabled")
     play:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
-    play:SetScript("OnClick", function()
-        if FM.WatchPreviewSound then FM.WatchPreviewSound(FM.GetSettings().watchSoundKit) end
-    end)
+    play:SetScript("OnClick", function() Preview(FM.GetSettings()[def.key]) end)
     play:SetScript("OnEnter", function(self) ShowTip(self, nil, "Play the sound") end)
     play:SetScript("OnLeave", HideTip)
-    dependents[#dependents + 1] = { controls = { dd, play }, part = "market", parent = "watchSound" }
-    soundDropdown = dd
-    Keep(g, "watchSoundKit")
+    dependents[#dependents + 1] = { controls = { dd, play }, part = def.part, parent = def.parent }
+    soundPickers[#soundPickers + 1] = { dd = dd, key = def.key, default = def.default }
+    Keep(g, def.key)
+    return dd
+end
+
+-- The sniper's offer or purchase sound (FRV-560, Settings > Sniper > Purchases): "Enable <kind> sound", and indented
+-- under it Sound (the picker), Sound channel and Time between sounds for the same item, greyed while it is off
+local function SniperSoundRows(g, kind, label, tip, default)
+    local prefix = "snipe" .. kind
+    Check(g, { key = prefix .. "Sound", part = "sniper", label = label, tip = tip })
+    local soundLabel = RowLabel(g, "Sound", CHILD_INDENT)
+    dependents[#dependents + 1] = { controls = {}, label = soundLabel, part = "sniper", parent = prefix .. "Sound" }
+    SoundPicker(g, { key = prefix .. "SoundKit", default = default, channelKey = prefix .. "Channel", part = "sniper",
+        parent = prefix .. "Sound" }, g.y - VALUE_ROW / 2)
+    g.y = g.y - VALUE_ROW
+    local on = function() return FM.GetSettings()[prefix .. "Sound"] == true end
+    DropdownRow(g, { key = prefix .. "Channel", kind = "channel", label = "Sound channel", indent = CHILD_INDENT,
+        part = "sniper", needs = on, tip = CHANNEL_TIP })
+    BoxRow(g, { key = prefix .. "Gap", label = "Time between sounds for the same item", suffix = "seconds",
+        indent = CHILD_INDENT, part = "sniper", needs = on })
+end
+
+-- A pair of Min. Craft profit / Min. Flip profit (FRV-559, Settings > Marketplace > Rows): its heading, "[x] [10] % of
+-- what one item costs", "[ ] [g] [s] [c] per item" and "When both are checked:", each input greyed while its box is
+-- unchecked, the dropdown while not both are (FM.SettingPairLive)
+local function MinProfitRows(g, prefix, heading, what)
+    local caption = Text(g, heading, "GameFontHighlight")
+    dependents[#dependents + 1] = { controls = {}, label = caption, part = "market" }
+    local function Live(control) return function() return FM.SettingPairLive(FM.GetSettings(), prefix, control) end end
+    PairRow(g, { key = prefix .. "PctOn", valueKey = prefix .. "Pct", label = "", suffix = "% of what one item costs",
+        title = what .. ": % of what one item costs", indent = CHILD_INDENT, part = "market", inputNeeds = Live("pct"),
+        tip = "Checked: the % of what one item costs is a minimum. With neither box checked there is no minimum." })
+    PairRow(g, { key = prefix .. "AmountOn", valueKey = prefix .. "Amount", money = true, label = "", suffix = "per item",
+        title = what .. ": amount per item", indent = CHILD_INDENT, part = "market", inputNeeds = Live("amount"),
+        tip = "Checked: the amount per item is a minimum. With neither box checked there is no minimum." })
+    DropdownRow(g, { key = prefix .. "Logic", kind = "pair", verb = "Min.", label = "When both are checked:",
+        title = what, indent = CHILD_INDENT, part = "market", needs = Live("logic"), tip = MIN_TIP })
+end
+
+-- One section of Price thresholds (FRV-558, Settings > Sniper): its name, "Use global threshold settings" (all but
+-- Global), "Use dynamic snipe thresholds" (Picks), "[ ] Add [1] % to snipes", "[ ] Add [g] [s] [c] to snipes" and "When
+-- both are checked:", greyed as FM.SnipeThrLive says
+local function ThresholdRows(g, section)
+    local id, prefix = section.id, "snipeThr" .. section.id
+    local name = Text(g, THR_NAMES[id] or id, "GameFontNormal")
+    dependents[#dependents + 1] = { controls = {}, texts = { name }, part = "sniper" }
+    local function Live(control) return function() return FM.SnipeThrLive and FM.SnipeThrLive(id, control) end end
+    if section.global then
+        Check(g, { key = prefix .. "Global", part = "sniper", label = "Use global threshold settings",
+            indent = CHILD_INDENT, needs = Live("global"), tip = THR_GLOBAL_TIP })
+    end
+    if section.dynamic then
+        Check(g, { key = prefix .. "Dynamic", part = "sniper", label = "Use dynamic snipe thresholds",
+            indent = CHILD_INDENT, needs = Live("dynamic"), tip = THR_DYNAMIC_TIP })
+    end
+    local title = (THR_NAMES[id] or id) .. ": "
+    PairRow(g, { key = prefix .. "PctOn", valueKey = prefix .. "Pct", decimals = true, label = "Add", suffix = "% to snipes",
+        title = title .. "% added to snipes", indent = CHILD_INDENT, part = "sniper", checkNeeds = Live("pctOn"),
+        inputNeeds = Live("pct"), tip = THR_PCT_TIP })
+    PairRow(g, { key = prefix .. "AmountOn", valueKey = prefix .. "Amount", money = true, label = "Add",
+        suffix = "to snipes", title = title .. "amount added to snipes", indent = CHILD_INDENT, part = "sniper",
+        checkNeeds = Live("amountOn"), inputNeeds = Live("amount"), tip = THR_AMOUNT_TIP })
+    DropdownRow(g, { key = prefix .. "Logic", kind = "pair", verb = "Add", label = "When both are checked:",
+        title = title .. "both checked", indent = CHILD_INDENT, part = "sniper", needs = Live("logic"), tip = THR_TIP })
 end
 
 ---------------------------------------------------------------- the tabs
@@ -970,8 +1122,10 @@ function BUILD.Marketplace(tab)
         tip = "On (the default): Ctrl+Alt+click on an item in your bags, the bank, a chat link, the character window, loot, the Auction House's lists or the profession window (the product and its reagents) opens the marketplace on its Items tab (All items) with that item found. Off: those clicks do only what the game and your other AddOns do." })
     EndGroup(g)
 
+    -- FRV-559 (one amount for both, Min. profit per item, until 1.153): each tab's minimum profit per item
     g = Group(tab, "Rows")
-    MoneyRow(g, { key = "tableMinProfit", label = "Min. profit per item (Craft, Flip)", part = "market" })
+    MinProfitRows(g, "tableMinCraft", "Min. Craft profit when \"Is profitable\" is checked", "Min. Craft profit")
+    MinProfitRows(g, "tableMinFlip", "Min. Flip profit", "Min. Flip profit")
     EndGroup(g)
 
     -- these two feed the item tooltips' cost too: never greyed
@@ -1159,10 +1313,13 @@ end
 
 function BUILD.Sniper(tab)
     local g = Group(tab, "Purchases")
-    -- the sniper (FRV-45): its two sounds, and a second wheel step (or Confirm click) for every purchase, which the game
-    -- may also switch on by itself when it blocks the automatic confirm
-    Check(g, { key = "snipeSound", part = "sniper", label = "Sounds for an offer and a purchase",
-        tip = "A map ping when the sniper finds an offer at your price, a coin when it bought." })
+    -- the sniper: its offer and purchase sounds (FRV-560; one switch for both until 1.153, FRV-45), and a second wheel
+    -- step (or Confirm click) for every purchase, which the game may also switch on by itself when it blocks the
+    -- automatic confirm
+    SniperSoundRows(g, "Offer", "Enable offer sound",
+        "A sound when the sniper finds a new offer of an item at your price (default off; a map ping).", "MAP_PING")
+    SniperSoundRows(g, "Purchase", "Enable purchase sound",
+        "A sound when the sniper bought (default off; a coin).", "LOOT_WINDOW_COIN_SOUND")
     Check(g, { key = "snipeConfirmClick", part = "sniper", label = "Confirm every purchase with a second wheel step",
         tip = "Off (the default): a wheel step buys at once. On: the first step asks the server for the price, a second step (or Confirm) buys. The game may switch it on by itself when it blocks the automatic confirm; the chat line then names this option." })
     EndGroup(g)
@@ -1173,6 +1330,13 @@ function BUILD.Sniper(tab)
     NoPlanRow(g, { key = "snipeNoPlan", part = "sniper", label = "After adding an item without a plan to the sniper" })
     local note = Text(g, NO_PLAN_NOTE)
     dependents[#dependents + 1] = { controls = {}, texts = { note }, part = "sniper" }
+    EndGroup(g)
+
+    -- FRV-558 (trade/SnipePrice.lua): what a snipe from the marketplace's table adds to the table's price, per tab
+    g = Group(tab, "Price thresholds")
+    local intro = Text(g, "Added to the table's price when you snipe from a tab of the marketplace (Shift+click, the row menu), rounded up to a whole copper. A price watch's Snipe at, the \"Add item to Picks...\" and \"Snipe materials...\" dialogs and the sniper window send your prices as they are.")
+    dependents[#dependents + 1] = { controls = {}, texts = { intro }, part = "sniper" }
+    for _, section in ipairs(FM.SNIPE_THR_SECTIONS) do ThresholdRows(g, section) end
     EndGroup(g)
 end
 
@@ -1187,7 +1351,8 @@ function BUILD.Watchlist(tab)
     local soundY = g.y
     Check(g, { key = "watchSound", part = "market", label = "Sound",
         tip = "One sound per check, however many watches it finds met; pick it in the list, the play button plays it. The default is the game clock's alarm, so it never sounds like the sniper's ping or coin (default on)." })
-    WatchSoundControls(g, soundY)
+    SoundPicker(g, { key = "watchSoundKit", default = FM.DEFAULTS.watchSoundKit, part = "market", parent = "watchSound" },
+        soundY - CHECK_ROW / 2)
     Check(g, { key = "watchFlash", part = "market", label = "Flash the taskbar icon",
         tip = "The game's icon in the taskbar flashes when a watch is met while the game is in the background, for a deep scan you left running at the AH (default off)." })
     BoxRow(g, { key = "watchQuietMin", label = "Quiet time per watch", suffix = "minutes", part = "market" })

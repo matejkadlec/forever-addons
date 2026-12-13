@@ -2860,8 +2860,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     "A Dip's Expected" below) most of them have one: 97 of the 110 on the full ladders and 389 of the 420 on the
     hourly records (Expected +6% and +5% of their gold, strict +10% and +12%), and the tab lists those of 1c per
     item or more with its default settings (89 and 378). The ones without one were mostly bought near 82% of usual
-    behind 8 to 24 hours of buyers (12 of the 13, 23 of the 31); "Min. profit per item" at 0g 0s 0c shows them
-    all. From 1.110 (FRV-375, measured in FRV-357 by the fixed count on 21.8 days) a shallow Dip's listing counts by
+    behind 8 to 24 hours of buyers (12 of the 13, 23 of the 31); "Min. profit per item" at 0g 0s 0c showed them
+    all (since 1.154, FRV-559: Min. Flip profit with neither box checked). From 1.110 (FRV-375, measured in FRV-357 by the fixed count on 21.8 days) a shallow Dip's listing counts by
     a pair of its own, 100% of the target and 0.3 deposits (its rows brought 101% and 0.26): Expected +8% of the gold
     against +13% brought, in both halves of the days and on the hourly records, and the tab lists 124 of the 126
     shallow rows of the full ladders (105 by the commodity pair before). Its row tooltip says that it is a shallow dip
@@ -3159,7 +3159,12 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     window you clicked last is on top.", "Open marketplace" and "Open sniper"
   * **Marketplace**: *Table* "Hide outliers" (`tableNoOutliers`; "Input tooltips only while Shift is held",
     `tableShiftTips`, here until 1.150), "Ctrl+Alt+click an item: find it in the Items tab" (`databaseClick`; "... in the Database tab"
-    until 1.88); *Rows* "Min. profit per item (Craft, Flip)" (`tableMinProfit`; "(Craft, Vendor, Flip)" until 1.88); *Materials* (never greyed: the item tooltips use them too)
+    until 1.88); *Rows* (1.154, FRV-559; one "Min. profit per item (Craft, Flip)", `tableMinProfit`, until 1.153) 'Min. Craft profit
+    when "Is profitable" is checked' and "Min. Flip profit", each "[x] [10] % of what one item costs"
+    (`tableMinCraftPctOn`, `tableMinCraftPct` / `tableMinFlip...`, 0 to 999), "[ ] [g] [s] [c] per item"
+    (`...AmountOn`, `...Amount`) and "When both are checked:" Min. higher value / Min. lower value / Min. sum of values
+    (`...Logic`: `higher`, `lower`, `sum`); an input greyed while its box is unchecked, the dropdown while not both
+    are (`FM.SettingPairLive`); under the Settings scope, no input of the plan; see Outliers and the minimum below; *Materials* (never greyed: the item tooltips use them too)
     "Material price: average of the last [8] hours" (`tableMatRefHours`, 0 to 24) and "Buy a craftable material up to
     [2] % / s saved" (`tableTimePct`, 0 to 20); *Characters* (1.93, FRV-11, never greyed: the item tooltip uses it
     too) "Count my other characters" (`stockOtherChars`, default on, under the Settings scope; see Characters; since 1.99,
@@ -3180,9 +3185,12 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     C/24h" (`tableListedShare24On`, off), each an input of the plan (see Exclude already listed items);
     *Plan size* "Dynamic picks count" (`tablePicksDynamic`), "Share of an item's C/24h per pick" (`tableCircPct`, 1 to
     100) and "First batch without your sales [2] % of C/24h" (`tableFirstPct`, 1 to 10)
-  * **Sniper**: *Purchases* "Sounds for an offer and a purchase" (`snipeSound`), "Confirm every purchase with a second
-    wheel step" (`snipeConfirmClick`); *Max units* (1.141, FRV-506) "Require max units in sniper"
-    (`snipeRequireUnits`), "After adding an item without a plan to the sniper" (`snipeNoPlan`) and its footnote
+  * **Sniper**: *Purchases* "Enable offer sound" and "Enable purchase sound" (1.154, FRV-560; one "Sounds for an offer
+    and a purchase", `snipeSound`, until 1.153), each with Sound, Sound channel and "Time between sounds for the same
+    item" indented under it (see the sniper's Settings), then "Confirm every purchase with a second wheel step"
+    (`snipeConfirmClick`); *Max units* (1.141, FRV-506) "Require max units in sniper" (`snipeRequireUnits`), "After
+    adding an item without a plan to the sniper" (`snipeNoPlan`) and its footnote; *Price thresholds* (1.154,
+    FRV-558; see the sniper's Price thresholds)
   * **Watchlist** (a tab of its own: FRV-145, FRV-147 and FRV-151 came after FRV-255 was written): *Notifications*
     "Chat line when a watch is met" (`watchChat`, on), "Text on the screen" (`watchText`, on), "Sound" (`watchSound`,
     on) with the list of every sound of the game A-Z (`watchSoundKit`, default `ALARM_CLOCK_WARNING_2`, the game
@@ -3210,13 +3218,21 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   tooltips and Auctionator's prices go on, and the sniper's items and budgets are kept, so a part turned on again works
   at once with current data. The login line names a part that is off.
 * Outliers (settings, Marketplace tab, on by default, `tableNoOutliers`) hides rows whose PPG is beyond 3x the
-  interquartile range of the tab (on Flip its AH flips and its Vendor flips each against their own kind, 1.89.1), and vendor items listed at over 10x the vendor price. "Min. profit per item (Craft,
-  Flip)" (`tableMinProfit`, in copper; "Market table: ..." until 1.41, "Craft, Vendor and Flip tabs: minimum
-  profit per item" until 1.84, "(Craft, Vendor, Flip)" until 1.88; on Flip by the expected profit per unit bought,
-  a Vendor flip's too) hides the rows of those tabs
-  that earn less per item, and crafts without a known profit; 0g 0s 0c is no minimum (the old "Any"); on Craft it
-  counts only while its filter Is profitable is checked (1.80, FRV-291), which also hides a craft under 1c with no
-  minimum, and unchecked lists every craft; Picks has its own
+  interquartile range of the tab (on Flip its AH flips and its Vendor flips each against their own kind, 1.89.1), and vendor items listed at over 10x the vendor price. Min. Craft
+  profit and Min. Flip profit (1.154, FRV-559, Settings > Marketplace > Rows; until 1.153 one amount for both, "Min.
+  profit per item (Craft, Flip)", `tableMinProfit`, retired without migration: "Market table: ..." until 1.41, "Craft,
+  Vendor and Flip tabs: minimum profit per item" until 1.84, "(Craft, Vendor, Flip)" until 1.88) hide the rows of
+  their tab that earn less per item: `FM.TableMinProfit` (ui/table/Rows.lua) makes the pair a rule (`FM.SettingRule`,
+  core/Core.lua: the % of what one item costs and / or the amount, with both the higher, the lower or their sum,
+  `FM.PicksMinUnit`) against what one item costs (a craft's cost over what one craft makes, `FM.CraftYield`; a flip's
+  over its units) and the profit per item (on Flip the expected profit per unit bought, a Vendor flip's too); default
+  10%, the amount unchecked; neither box checked: no minimum. On Craft it counts only while its filter Is profitable
+  is checked (1.80, FRV-291), which also hides a craft under 1c and one without a known profit, and unchecked lists
+  every craft; on Flip always (every flip the tab finds already earns its own floor: an AH flip's promised profit at
+  least `FLIP.MIN_PROFIT`, 1s, a Vendor flip `VENDOR_MIN_PROFIT`, 10c per unit). The drop names in the empty table's
+  text are "Min. Craft profit (Settings)" and "Min. Flip profit (Settings)"; the footers of Craft (while Is profitable
+  is checked) and Flip name the minimum ("min. profit per item 10%"), so do Craft's and Flip's tab tooltips and Is
+  profitable's tooltip; a change starts both lists at their first row and plans nothing. Picks has its own
   minimum since 1.42, Profit in its budget row (FRV-126; from 1.17 to 1.41 the plan left such picks out). Below it the Picks' share of an
   item's C/24h one pick may plan (1.19, `tableCircPct`), the first batch of a commodity without your sales (1.31,
   FRV-71, `tableFirstPct`; see Picks, Room on the AH), the buy or craft rate (1.33, FRV-69, `tableTimePct`: "Buy a
@@ -4722,16 +4738,29 @@ per purchase.
     confirmation step like a row's Buy -> Confirm: the first click turns it into "Confirm" for 3 seconds, the second
     click clears and the line under the add row says "Stopped sniping 8 items."; after 3 seconds, or when the window
     closes, it is "Clear all" again. Disabled while the list is empty. An add row that was editing a listed item empties
-  * The `?`: six lines of help (the sixth since 1.141, FRV-506: max units)
+  * The `?`: seven lines of help (the sixth since 1.141, FRV-506: max units; the fifth names the price thresholds and
+    the seventh the sounds since 1.154, FRV-558, FRV-560)
 * Where it opens: a dragged position (`snipePos`, also one saved by an older version: the window is clamped to the
   screen), else at the AH's right edge while the AH is open, else the screen's center. It follows the AH: when the AH
   closes the window hides (a frame later, so an Esc that closes the AH and the window together counts as closed by
   hand: Blizzard's Esc closes the AH before the special frames) and it comes back when the AH opens again in the same
   session (sniping resumes); closed by hand (x, Esc, the key) it stays closed. Opened away from the AH it is a window
   for editing the list
-* Settings (FRV-45; the Sniper tab since 1.85, FRV-255): "Sounds for an offer and a purchase" (`snipeSound`, on) and
-  "Confirm every purchase with a second wheel step" (`snipeConfirmClick`, off; the game may switch it on itself, see
-  below, and the chat line then names this option); the group "Max units" (1.141, FRV-506, below)
+* Settings (FRV-45; the Sniper tab since 1.85, FRV-255): *Purchases* the sounds (1.154, FRV-560; one switch for both,
+  "Sounds for an offer and a purchase", `snipeSound` on, until 1.153, retired without migration): "Enable offer sound"
+  (`snipeOfferSound`, off: a new offer of an item at your price, the moment its hit appears while no purchase runs)
+  and "Enable purchase sound" (`snipePurchaseSound`, off: `COMMODITY_PURCHASE_SUCCEEDED`), each with, indented under
+  it and greyed while it is off, Sound (`snipeOfferSoundKit` default `MAP_PING`, `snipePurchaseSoundKit` default
+  `LOOT_WINDOW_COIN_SOUND`: the Watchlist's picker, every SOUNDKIT sound A-Z, a preview on pick and after a moment's
+  hover, a play button; a key the client no longer has plays the default), Sound channel (`snipeOfferChannel`,
+  `snipePurchaseChannel`: `SFX` "Sound Effects" (default), `Music`, `Ambience`, `Dialog`, `Master`,
+  `FM.SOUND_CHANNELS`; the preview plays on it) and "Time between sounds for the same item [1] seconds"
+  (`snipeOfferGap`, `snipePurchaseGap`, 0 to 60, 0 = no limit; per item, the offer's and the purchase's counted apart,
+  `S.soundAt`); played by `FM.PlaySoundKey` (ui/WatchAlert.lua, shared with the Watchlist: `PlaySound(id, channel)`
+  in a `pcall`, a channel the client refuses with an error plays on the default, a muted channel stays silent; see
+  docs/forever-api-notes.md, Sounds); under the Settings scope. Then "Confirm every purchase with a second wheel step"
+  (`snipeConfirmClick`, off; the game may switch it on itself, see below, and the chat line then names this option);
+  the groups "Max units" (1.141, FRV-506, below) and "Price thresholds" (1.154, FRV-558, below)
 * Max units (1.141, FRV-506; until then an item without a number bought what the budget allowed: one Shift+click on
   Fel Hide bought 10 for 70g each): "Require max units in sniper" (`snipeRequireUnits`, on) and "After adding an item
   without a plan to the sniper" (`snipeNoPlan`): Show "Amount" dialog (`dialog`, the default), Add it and focus "max
@@ -4750,6 +4779,41 @@ per purchase.
     (orange, greyed) with a tooltip line, its Buy page's banner says so, and one chat line names such items at the
     first start of sniping in a session. Switching the requirement (or Defaults) takes effect at once
     (`FM.SnipeUnitsRuleChanged`)
+* Price thresholds (1.154, FRV-558, `trade/SnipePrice.lua`, Settings > Sniper > Price thresholds): a snipe from the
+  market table (Shift+click, Shift+right-click, the row menu's Snipe and Add plan to sniper) goes in over the table's
+  price, so an offer the price moved by a few copper since the scan is still bought
+  * One section per tab the click comes from (`FM.SNIPE_THR_SECTIONS`, core/Core.lua; `FM.SnipeThrSection` by the tab's
+    id): Global, Picks, Craft, Learn (Level up too), Flip, Items (All items, Watchlist, Favorites, Ignored; a row
+    stands for its best use's numbers but the section is the list it was clicked in). Each: "[ ] Add [1] % to snipes"
+    (`snipeThr<S>PctOn`, `snipeThr<S>Pct`, 0.1 to 999, one decimal: `FM.SETTING_RANGE`'s third value), "[ ] Add [g]
+    [s] [c] to snipes" (`...AmountOn`, `...Amount`) and "When both are checked:" Add higher value / Add lower value /
+    Add sum of values (`...Logic`); all but Global "Use global threshold settings" (`snipeThr<S>Global`), Picks "Use
+    dynamic snipe thresholds" (`snipeThrPicksDynamic`). Defaults: Global the % checked at 1; Picks dynamic (global
+    off, its own % and amount unchecked); Craft, Learn, Flip and Items global, their own % checked at 1. Under the
+    Settings scope (`FM.CHAR_SETTINGS`), no input of the plan
+  * Greyed (`FM.SnipeThrLive`; a greyed control keeps its value): with "Use global threshold settings" checked the
+    rest of the section, Picks' dynamic too; with dynamic checked the % and amount rows and the dropdown; an input
+    while its box is unchecked, the dropdown while not both are (`FM.SettingPairLive`)
+  * The price sent (`FM.SnipeThrPrice`): the table's price plus `FM.PicksMinUnit(rule, price)` (the % of the price
+    and / or the amount, both by the logic), rounded up to a whole copper (a float's error never adds one: 1000 x
+    1.1% is 1011); neither box checked adds nothing. Defaults: a Flip row at 13s 69c goes in at 13s 83c
+  * Picks dynamic (`FM.PickSnipePrices`): each AH purchase of the pick at the highest price at which it still earns
+    the plan's Profit minimum (`FM.trade.pickProfit`, the rule the plan shown was made with) when every AH unit it buys
+    costs that much: the plan records per pick `snipeDyn` = { v (what one item brings as the Profit check counts it:
+    its profit per item plus its cost per item), other (what the plan counted of its cost outside its AH units:
+    materials held or from a vendor), div (the items its cost is spread over) } and its AH spend at the "up to"
+    prices (`trial.ahCost`, `FM.PickAHCounted`); one uplift k for all its AH purchases, (`FM.MaxCostFor`(rule, v) x
+    div - other) / spend - 1, each price its "up to" x (1 + k) rounded down to a copper. `FM.MaxCostFor`: the % alone
+    v / (1 + %), the amount alone v - amount, both "higher" the smaller of the two, "lower" the larger, "sum" (v -
+    amount) / (1 + %). A craft pick raises all its AH materials by the same share; a flip pick prices on its Expected
+    per item (`FM.FlipOutcome` falls by one copper per copper of cost). No room (k at or under 0) or no numbers: the
+    plan's prices. A pick added with your max prices ("Add item to Picks...", FRV-381: `ownPrices`) keeps them, with
+    no threshold. With dynamic off or Picks on global, the section's rule as on the other tabs
+  * Applied once, in ui/table/Tooltips.lua `SnipeTargets` (`FM.SnipeThrTargets`): the click's hint
+    (`SnipeLabel`), `SnipedForPlan`'s comparison with the saved price, the chat line ("Sniping ... up to 13s 83c") and
+    the Amount dialog (FRV-506: it keeps the price it was handed and its Enter sends it as it is) all carry the raised
+    price; the plan's steps line keeps the plan's own price. Not raised: a price watch's Snipe at, the "Add item to
+    Picks..." and "Snipe materials..." dialogs (ui/AddPick.lua) and the sniper window's own form
 * Runs only while the window is open at the AH: the sniped items are searched round robin with
   `C_AuctionHouse.SendSearchQuery` through the search queue the Sell tab shares (1.72, FRV-50, `scan/SearchQueue.lua`:
   one search at a time, the sniper's first; a Sell tab search takes the sniper's slot when it has nothing to search or

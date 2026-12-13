@@ -276,18 +276,23 @@ function FM.PicksProfit(s)
     return rule
 end
 
--- The minimum profit of one unit that costs you unitCost (copper)
+-- The minimum profit of one unit that costs you unitCost (copper). The rules of the settings page's pairs use it too
+-- (FRV-558, FRV-559: FM.SettingRule): their logic "higher" is "both" (the higher value), "lower" is "either" (the
+-- lower one), "sum" adds the two; with neither the % nor the amount, 0
 function FM.PicksMinUnit(rule, unitCost)
     local byPct = rule.pct and rule.pct / 100 * math_max(0, unitCost or 0)
     if byPct and rule.amount then
-        return rule.logic == "both" and math_max(byPct, rule.amount) or math_min(byPct, rule.amount)
+        if rule.logic == "sum" then return byPct + rule.amount end
+        local higher = rule.logic == "both" or rule.logic == "higher"
+        return higher and math_max(byPct, rule.amount) or math_min(byPct, rule.amount)
     end
     return byPct or rule.amount or 0
 end
 
 -- The rule in words. The reasons (with a unit's cost): "10% = 8c", "25c", "10% = 33c or 25c, the lower one" ("... and
 -- 25c, the higher one"); style "short" (the summary line): "10%", "10% or 25c, the lower"; style "line" (tooltips):
--- "at least 10% or 25c per item, the lower one"
+-- "at least 10% or 25c per item, the lower one". The settings page's pairs (FM.SettingRule): "higher" reads as "both",
+-- "lower" as "either", "sum" as "10% + 25c"
 function FM.PicksProfitText(rule, unitCost, style)
     local pct
     if rule.pct then
@@ -296,8 +301,10 @@ function FM.PicksProfitText(rule, unitCost, style)
     end
     local amount = rule.amount and M(rule.amount)
     local main, tail = pct or amount or M(0), nil
-    if pct and amount then
-        local both = rule.logic == "both"
+    if pct and amount and rule.logic == "sum" then
+        main = pct .. " + " .. amount
+    elseif pct and amount then
+        local both = rule.logic == "both" or rule.logic == "higher"
         main = pct .. (both and " and " or " or ") .. amount
         tail = both and "the higher" or "the lower"
     end
@@ -916,8 +923,10 @@ end
 local function NewTrial(parent)
     -- short: the units of used that no listing at or under your max price holds now (FRV-381, Buy)
     -- cd: the recipe cooldowns it casts (FRV-520, FM.PicksCooldownWhy)
+    -- ahCost: what its units of used were counted at, in sum by key (Buy: a unit at least at the material's reference
+    -- price, FRV-196), for the sniper's dynamic price (FRV-558, FM.PickAHCounted)
     return { parent = parent, used = {}, stock = {}, made = {}, madeAt = {}, fromMade = {}, vendor = {}, top = {},
-        crafted = {}, buyWhy = {}, craftWhy = {}, short = {}, cd = {} }
+        crafted = {}, buyWhy = {}, craftWhy = {}, short = {}, cd = {}, ahCost = {} }
 end
 
 local function Sum(trial, field, key)
@@ -930,7 +939,7 @@ local function Sum(trial, field, key)
 end
 
 local function Merge(dst, src)
-    for _, field in ipairs({ "used", "stock", "made", "fromMade", "vendor", "crafted", "short" }) do
+    for _, field in ipairs({ "used", "stock", "made", "fromMade", "vendor", "crafted", "short", "ahCost" }) do
         for key, n in pairs(src[field]) do dst[field][key] = (dst[field][key] or 0) + n end
     end
     for key, u in pairs(src.top) do
@@ -1045,6 +1054,7 @@ local function Buy(key, n, trial)
             local take = math_min(q, n)
             cost = cost + take * counted
             trial.used[key] = (trial.used[key] or 0) + take
+            trial.ahCost[key] = (trial.ahCost[key] or 0) + take * counted
             if not trial.top[key] or level[1] > trial.top[key] then trial.top[key] = level[1] end
             n = n - take
             bought = bought + take
@@ -1053,6 +1063,7 @@ local function Buy(key, n, trial)
     if n > 0 and cap and not vendorUnit then
         cost = cost + n * cap
         trial.used[key] = (trial.used[key] or 0) + n
+        trial.ahCost[key] = (trial.ahCost[key] or 0) + n * cap
         trial.short[key] = (trial.short[key] or 0) + n
         bought, n = bought + n, 0
     end
@@ -1510,6 +1521,14 @@ local function Purchases(trial)
         return a.key < b.key
     end)
     return list
+end
+
+-- What a trial's AH units were counted at in the plan's cost, in sum (FRV-558: the rest of a craft pick's cost is what
+-- its dynamic snipe price keeps as the plan counts it)
+function FM.PickAHCounted(trial)
+    local n = 0
+    for _, cost in pairs(type(trial) == "table" and trial.ahCost or EMPTY) do n = n + cost end
+    return n
 end
 
 -- What the sniper gets from a pick (FRV-44, Shift-click and the row menu of the market table): its AH purchases,
@@ -2148,6 +2167,11 @@ local function EvaluateCraft(c)
         learned = row.learned, trial = plan.trial, cand = c, tools = row.craft.tools, held = held, listUnits = items,
         batch = items, runs = plan.runs, -- runs: the crafts of "make N", for Ctrl+click's count box (FRV-132)
         unitCost = costPerItem, sellShare = q, -- for its status (FM.PickStatus, FRV-188)
+        -- the sniper's dynamic price (FRV-558, trade/SnipePrice.lua): v = the value per item its Profit check compares
+        -- the cost per item with (a wait's: the outcome it weighs), other = what the plan counted for all but its AH
+        -- units, div = the items its cost is spread over
+        snipeDyn = { v = (waiting and evu or m) + costPerItem, other = math_max(0, plan.value - FM.PickAHCounted(plan.trial)),
+            div = made + bonus },
         -- another character's recipe (FRV-12): its steps start "on Bankalt:" (FM.PickStepsText)
         char = FM.CraftOtherChar(row.craft), charClass = row.craft.other and row.craft.charClass or nil }
     -- one 8h listing of the crafts and what you hold, at your confidence; a recipe to learn pays its price over 3 days
@@ -2952,6 +2976,9 @@ local function EvaluateFlip(c)
     -- unitProfit: the expected profit per item, what the status checks against your minimum (FM.PickStatus)
     local pick = { key = row.key, kind = "flip", flipKind = f.kind, score = score, conf = conf, listAt = sell, invest = cost,
         unitProfit = perItem, unitCost = unitCost, sellShare = q, cand = c, trial = trial, held = held, listUnits = items, batch = items, expected = expected * conf,
+        -- the sniper's dynamic price (FRV-558): every unit at the buy price x earns perItem + unitCost - x per item (what
+        -- you hold counted at x too, the worst case)
+        snipeDyn = { v = perItem + unitCost, other = 0, div = n },
         worst = worst, chance = chance, waitHours = hours > 0 and hours or nil, shallow = f.shallow, -- a commodity's shallow Dip (FRV-375)
         seenAt = P.view.t, seenSource = P.view.source, unconfirmed = not confirmed or nil, -- the snapshot it came from (FRV-214)
         liveState = confirmed and "confirmed" or nil }
@@ -4315,6 +4342,8 @@ end
 -- candidate (c.set, c.left); P is the pass's
 local function ShowSet(p, c)
     p.amountSet, p.amountWant = true, c.set.n
+    -- a pick you added with your max prices (FRV-381): the sniper gets them as they are (FRV-558, no threshold)
+    p.ownPrices = type(c.set.prices) == "table" or nil
     p.amount = c.set.n - c.left + (p.amount or 0)
     if p.target then p.target = p.amount end
     if P.asOf and c.set.from == "flip" then

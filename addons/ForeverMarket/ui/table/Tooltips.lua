@@ -571,11 +571,14 @@ end
 -- all it would snipe is sold per auction (FRV-192: the sniper takes stackable items only, so such an item is never
 -- offered; a pick with both kinds sends its stackable ones). mode: "add" (the default; an item
 -- already sniped for other picks of the plan: TracedBought) or "restart" (Shift+right-click: the item's count starts
--- again with this pick alone, so only its own units count)
+-- again with this pick alone, so only its own units count). The prices are the ones sent: the table's with the price
+-- threshold of the tab the click came from (FRV-558, FM.SnipeThrTargets: applied here once, so the click's hint, its
+-- chat line and the Amount dialog all carry the raised price)
 local function SnipeTargets(row, mode)
     row = row.stepsOf or row -- a pick's second line (its steps) belongs to the pick above
+    local clicked = CurrentTab() -- its section of the price thresholds, also where a row stands for its best use
     local tab
-    tab, row = RowSource(row)
+    tab, row = RowSource(row, clicked)
     -- an Upgrades row is one gear listing: never the commodity sniper (FRV-203; its own buy window, FRV-204); a Sell
     -- row is what you hold (FRV-50), an Auctions row what you list (FRV-136)
     if not tab or tab.upgrades or tab.sell or tab.buy or tab.auctions then return nil end
@@ -636,6 +639,7 @@ local function SnipeTargets(row, mode)
         if perAuction then return nil, row, nil, "auction" end
         return nil
     end
+    if FM.SnipeThrTargets then FM.SnipeThrTargets(list, clicked and clicked.id, tab.picks and row or nil) end
     local trace = tab.picks and FM.trade and FM.trade.pickAt and { pick = row.key, at = FM.trade.pickAt } or nil
     return list, row, trace, status
 end

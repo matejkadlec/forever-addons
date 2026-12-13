@@ -625,13 +625,17 @@ local TAB_TIPS = {
     latest = function()
         return { "Every recipe of your professions (read from ForeverArtisan) with what its craft earns.",
             string_format("Materials priced for %d crafts, 5%% AH cut; Max mat buy keeps 10%% profit; PPH = profit per craft / (cast time + 0.5s).", FM.TRADE and FM.TRADE.BATCH or 5),
+            -- FRV-559: the minimum Is profitable keeps
+            "Is profitable lists the crafts that earn at least 1c per item and Min. Craft profit (Settings > Marketplace, Rows: a % of what one item costs and / or an amount).",
             -- FRV-424: a new player has no vendor seen yet
             "Vendor materials are priced from the vendors you opened once (ForeverArtisan and Forever Marketplace remember them): one that no AH lists and no opened vendor sells has no price yet." }
     end,
     flips = function()
         local lines = { "Items to buy and list again for more.",
             "Underpriced, Buy-out: bought and relisted now under what stays. Dip: bought in a dip, listed once the price is back.",
-            "Vendor flips: bought from a vendor, only items that circulated in the last 3 days, sold at most at the usual price." }
+            "Vendor flips: bought from a vendor, only items that circulated in the last 3 days, sold at most at the usual price.",
+            -- FRV-559
+            "Min. Flip profit (Settings > Marketplace, Rows) hides the flips that earn less per item than a % of what one costs and / or an amount." }
         -- what a flip waits for (FRV-419), from the rule's constants (trade/Calc.lua)
         local F = FM.FLIP
         if F and FM.LIMITS then

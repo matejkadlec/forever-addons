@@ -147,6 +147,40 @@ H.test("vendor flips: the Flip tab's filters, place, Buy cell, outlier rule and 
     H.eq(Plain(buy.text(AHFlip("900", "under"))):find("3 up to ", 1, true) == 1, true, "an AH flip: N up to its dearest unit")
 end)
 
+-- FRV-559: Min. Flip profit (Settings > Marketplace > Rows) always applies, to the AH and the Vendor flips: a % of what
+-- one item costs and / or an amount per item; neither checked, no minimum. Every flip the tab finds earns its own floor
+-- already (FLIP.MIN_PROFIT, VENDOR_MIN_PROFIT), so these flips earn well over it
+H.test("flip: Min. Flip profit hides the AH and Vendor flips under it, the footer names it", function()
+    local FM, env = Setup()
+    FM.IsExcluded = function() return false end
+    FM.trade = { flips = { AHFlip("900", "under") }, vendor = { VendorRow("500") } }
+    FM.GetSettings().tableNoOutliers = false
+    local s = FM.GetSettings()
+    -- the AH flip: 3 units for 15s, 6s profit, 2s per item on 5s; the Vendor flip: its Expected per unit on 90c
+    local rows = FM.TableRowsOf("flips", "")
+    H.same(Keys(rows), { "500:vendor", "900:under" }, "the default 10%: both")
+    local vendorPer
+    for _, row in ipairs(rows) do
+        if row.kind == "vendor" then vendorPer = math.floor(row.profit / row.units) end
+    end
+    H.eq(vendorPer > 200, true, "the Vendor flip earns more per item than the AH flip: " .. vendorPer)
+    local footer = Plain(FM.TableFooterText(2, "flips"))
+    H.eq(footer:find("min. profit per item 10%", 1, true) ~= nil, true, "the footer names it: " .. footer)
+    s.tableMinFlipPct = 40
+    H.same(Keys(FM.TableRowsOf("flips", "")), { "500:vendor", "900:under" }, "40% of 5s = 2s: earned")
+    s.tableMinFlipPct = 41
+    H.same(Keys(FM.TableRowsOf("flips", "")), { "500:vendor" }, "41%: the AH flip under it")
+    s.tableMinFlipPctOn, s.tableMinFlipAmountOn, s.tableMinFlipAmount = false, true, vendorPer + 1
+    H.same(Keys(FM.TableRowsOf("flips", "")), {}, "1c over the Vendor flip's profit per item: neither")
+    H.eq(FM.TableEmptyText("flips"), "Everything here is hidden by your filters: Min. Flip profit (Settings).", "named")
+    s.tableMinFlipAmount = vendorPer
+    H.same(Keys(FM.TableRowsOf("flips", "")), { "500:vendor" }, "its profit per item: the Vendor flip")
+    s.tableMinFlipAmountOn = false
+    H.same(Keys(FM.TableRowsOf("flips", "")), { "500:vendor", "900:under" }, "neither box checked: no minimum")
+    footer = Plain(FM.TableFooterText(2, "flips"))
+    H.eq(footer:find("min. profit", 1, true), nil, "the footer names none")
+end)
+
 H.test("vendor flips: never sent to the sniper, also as a favorite's best use; an AH flip still is", function()
     local FM = Setup()
     FM.SnipeKind = function() return "commodity" end
@@ -155,7 +189,8 @@ H.test("vendor flips: never sent to the sniper, also as a favorite's best use; a
     FM.TableSelectTab("flips")
     H.eq(FM.TableSnipeTargets(vendor), nil, "a Vendor flip: nothing to snipe")
     local list = FM.TableSnipeTargets(ah)
-    H.same({ list[1].key, list[1].price, list[1].units }, { "900", 500, 3 }, "an AH flip: its units up to its price")
+    H.same({ list[1].key, list[1].price, list[1].units }, { "900", 505, 3 },
+        "an AH flip: its units up to its price, with Flip's price threshold (FRV-558: the Global section's 1% by default)")
     FM.TableSelectTab("favs")
     H.eq(FM.TableSnipeTargets({ key = "500", src = vendor, use = "flips" }), nil, "a favorite whose best use is a Vendor flip")
     H.eq(FM.TableSnipeTargets({ key = "900", src = ah, use = "flips" })[1].key, "900", "a favorite whose best use is an AH flip")

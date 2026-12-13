@@ -331,6 +331,14 @@ local function FirstScanText(short)
 end
 FM.TableFirstScanText = FirstScanText -- for the tests
 
+-- Min. Craft profit or Min. Flip profit in the footer (FRV-559, Settings > Marketplace > Rows): "  ·  min. profit per
+-- item 10%", "  ·  min. profit per item 10% or 25c, the lower"; "" while neither of its boxes is checked
+local function MinProfitNote(prefix)
+    local rule = FM.SettingRule(FM.GetSettings(), prefix)
+    if not (rule.pct or rule.amount) or not FM.PicksProfitText then return "" end
+    return "  ·  min. profit per item " .. FM.PicksProfitText(rule, nil, "short")
+end
+
 -- Learn's recipes of trainers you have not opened yet (FRV-534), per profession A to Z, among its rows: "72 Blacksmithing
 -- recipes are taught by trainers you have not opened yet"; nil without one
 local function LearnUnseenText(rows)
@@ -390,10 +398,16 @@ local function FooterText(total, tab)
         -- "5 watched  ·  2 met" (FRV-146, ui/Watch.lua), with the range first when not all rows show
         text = FM.WatchFooterText(first, last, count)
     elseif tab.crafts then
-        -- Is profitable unchecked (FRV-291): the losing crafts are listed too
-        if FM.TableFilters("latest").profitable == false then text = text .. "  ·  losing crafts too" end
+        -- Is profitable unchecked (FRV-291): the losing crafts are listed too; checked, the minimum it keeps (FRV-559)
+        if FM.TableFilters("latest").profitable == false then
+            text = text .. "  ·  losing crafts too"
+        else
+            text = text .. MinProfitNote("tableMinCraft")
+        end
     elseif tab.id == "flips" then
-        -- the kinds its filters leave out (FRV-259, FRV-327) and the place of the Vendor flips (FRV-99)
+        -- the kinds its filters leave out (FRV-259, FRV-327) and the place of the Vendor flips (FRV-99); the minimum
+        -- profit it keeps (FRV-559)
+        text = text .. MinProfitNote("tableMinFlip")
         local f = FM.TableFilters("flips")
         if f.noFlip == true then
             text = text .. "  ·  AH flips hidden"

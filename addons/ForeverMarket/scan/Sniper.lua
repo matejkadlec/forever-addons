@@ -224,6 +224,7 @@ local S = {
     watchAsked = {},  -- [itemID] = GetTime() of the sniper's last search of it as a watched item (its log, below)
     cheaper = {},     -- [key] = GetTime() of its last quote under the offers shown, refused (FRV-373)
     fails = {},       -- [key] = { why, qty, expected } its last failure, whose chat line was said (FRV-373)
+    soundAt = { Offer = {}, Purchase = {} }, -- [kind][key] = GetTime() of its last sound of that kind (FRV-560)
     shift = nil       -- Shift was held at the last look (FRV-374): the sniper window's list follows a change
 }
 FM.snipeState = S
@@ -237,11 +238,20 @@ local function Name(key)
     return FM.GetName(key)
 end
 
--- The hit and purchase sounds, unless switched off in the settings panel (FRV-45)
-local function PlaySoundKit(name)
-    if not FM.GetSettings().snipeSound then return end
-    local kit = SOUNDKIT and SOUNDKIT[name]
-    if kit and PlaySound then pcall(PlaySound, kit) end
+-- The offer and purchase sounds (FRV-560, Settings > Sniper > Purchases; one switch for both until 1.153, FRV-45):
+-- kind "Offer" (a new offer of an item) or "Purchase" (a purchase of it went through), each with its own switch (off
+-- by default), sound (a missing key plays its default), sound channel and time between two sounds of the same item
+-- (seconds, 0 = no limit; an offer and a purchase counted apart)
+local SOUND_DEFAULT = { Offer = "MAP_PING", Purchase = "LOOT_WINDOW_COIN_SOUND" }
+local function SniperSound(kind, key)
+    local s = FM.GetSettings()
+    local prefix = "snipe" .. kind
+    if s[prefix .. "Sound"] ~= true or not FM.PlaySoundKey then return end
+    local gap, now = tonumber(s[prefix .. "Gap"]) or 1, GetTime()
+    local at = S.soundAt[kind]
+    if gap > 0 and at[key] and now - at[key] < gap then return end
+    at[key] = now
+    FM.PlaySoundKey(s[prefix .. "SoundKit"], SOUND_DEFAULT[kind], s[prefix .. "Channel"])
 end
 
 local function IsNumber(value)
@@ -1727,7 +1737,7 @@ Evaluate = function(itemID)
     local had = S.hits[key] ~= nil
     S.hits[key] = hit
     S.seen[key] = seen
-    if hit and not had and not S.buy then PlaySoundKit("MAP_PING") end
+    if hit and not had and not S.buy then SniperSound("Offer", key) end
     Refresh()
 end
 
@@ -2160,7 +2170,7 @@ FM.On("COMMODITY_PURCHASE_SUCCEEDED", function()
     -- the purchase log (trade/Cost.lua) gets it with the quote this purchase confirmed (FRV-102: its confirm comes
     -- inside this file's handler of the quote, before the log's own handler has seen that quote)
     if FM.LogPurchase and type(buy.reserved) == "number" then FM.LogPurchase(buy.key, buy.qty, buy.reserved) end
-    PlaySoundKit("LOOT_WINDOW_COIN_SOUND")
+    SniperSound("Purchase", buy.key)
     local info = FM.SnipeBudgetInfo()
     local left, n = Left(buy.key)
     FM.Print(string_format("Bought %dx %s for", buy.qty, Name(buy.key)), FM.FormatMoney(buy.reserved or 0)

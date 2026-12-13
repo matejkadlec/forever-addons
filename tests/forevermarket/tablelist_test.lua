@@ -206,17 +206,18 @@ H.test("empty states: a search, the filters by name, recipes missing, the Picks 
     H.eq(FM.TableEmptyText("latest"), "No match for \"zzz\".", "the search says so")
     -- filters that hid every row: named
     FM.TableRowsOf("latest", "")
-    FM.GetSettings().tableMinProfit = 600
+    local s = FM.GetSettings()
+    s.tableMinCraftPctOn, s.tableMinCraftAmountOn, s.tableMinCraftAmount = false, true, 600
     H.eq(#FM.TableRowsOf("latest", ""), 0, "a minimum of 6s hides the 5s craft, Is profitable the others")
     local text = FM.TableEmptyText("latest")
     H.eq(text:find("^Everything here is hidden by your filters: ") ~= nil, true, "the filters say so: " .. text)
-    H.eq(text:find("Is profitable", 1, true) ~= nil and text:find("Minimum profit", 1, true) ~= nil, true,
+    H.eq(text:find("Is profitable", 1, true) ~= nil and text:find("Min. Craft profit (Settings)", 1, true) ~= nil, true,
         "each filter that hid a row named: " .. text)
     -- the filters and a search: the search first, it matched nothing of what the filters left
     FM.TableRowsOf("latest", "Recipe")
-    H.eq(FM.TableEmptyText("latest"), "Everything here is hidden by your filters: Minimum profit, Is profitable.",
+    H.eq(FM.TableEmptyText("latest"), "Everything here is hidden by your filters: Min. Craft profit (Settings), Is profitable.",
         "a search that matched rows the filters hid: the filters")
-    FM.GetSettings().tableMinProfit = 0
+    s.tableMinCraftPctOn, s.tableMinCraftAmountOn = true, false
     FM.TableRowsOf("latest", "")
     -- no recipes (FRV-420): ForeverArtisan's profession modules missing, no entry of this character yet, none of the
     -- eight professions it reads (Mining since FRV-537), a profession with a skill whose window was never opened
