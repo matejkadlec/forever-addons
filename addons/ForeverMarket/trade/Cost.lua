@@ -148,6 +148,25 @@ function FM.BoughtLevels(key, since, upTo)
     return out
 end
 
+-- What this character paid at the AH since `since`: the purchase log and this session's buyouts of items sold per auction
+-- (FM.ItemSpentSince). A new plan adds it back to your gold from its pass's start on (trade/Picks.lua, FRV-608)
+function FM.SpentSince(since)
+    local spent = FM.ItemSpentSince and FM.ItemSpentSince(since) or 0
+    local r = FM.R()
+    local buys = r and type(r.buys) == "table" and r.buys or {}
+    local me = FM.PlayerName()
+    for i = #buys, 1, -1 do
+        local t, total, who = buys[i]:match("^(%d+),[^,]+,%d+,(%d+),?([^,]*)")
+        t = tonumber(t)
+        if t and t < since then break end
+        if t then
+            who = FM.BuyOwner(r, t, who)
+            if who == "" or who == me then spent = spent + (tonumber(total) or 0) end
+        end
+    end
+    return spent
+end
+
 local function Guarded(fn)
     return function(...)
         local ok, err = pcall(fn, ...)

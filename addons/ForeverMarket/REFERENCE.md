@@ -5064,9 +5064,10 @@ per purchase.
     whose limit it does not change alone.
   * A plan is one of the moment its pass began (1.158, FRV-608), since the pass takes seconds and the sniper goes on
     buying: what a pick still has to buy counts the purchases from that moment on, so your stock is read without them
-    (`OwnedOf`) and a flip's listings with the units you bought since put back at what you paid (`FM.LadderAsOf`; a
-    newer search no longer lists them). Until then the sniper's purchases made while a new plan was computed came off
-    twice and a pick ended short. A plan made again after an edit does the same from its own moment.
+    (`OwnedOf`), your gold with what you paid for them (`FM.SpentSince`) and a flip's listings with the units you bought
+    since put back at what you paid (`FM.LadderAsOf`; a newer search no longer lists them). Until then the sniper's
+    purchases made while a new plan was computed came off twice and a pick ended short. A plan made again after an edit
+    does the same from its own moment, keeping its budget; a flip whose number you set counts from that edit.
   * Shift-click and the menu's Add plan to sniper add (1.43, FRV-128, the maintainer's rule after review round 2): the units go
     on top of the limit an item already has and what was bought stays counted, so two picks that need the same
     material add up (Heavy Leather 60 and 40: 20/100 when 20 were bought; the chat line says "40 added"); an item

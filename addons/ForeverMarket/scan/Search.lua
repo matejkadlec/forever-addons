@@ -819,6 +819,17 @@ function FM.ItemBoughtLevels(key, since, upTo)
     return out
 end
 
+-- What those buyouts cost from `since` on (FM.SpentSince)
+function FM.ItemSpentSince(since)
+    local spent = 0
+    for _, list in pairs(itemBuys) do
+        for _, b in ipairs(list) do
+            if b.unit and b.t >= since then spent = spent + b.unit * b.qty end
+        end
+    end
+    return spent
+end
+
 local function StopCheck()
     if check.ticker then
         check.ticker:Cancel()

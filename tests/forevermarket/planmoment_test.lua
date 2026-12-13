@@ -8,6 +8,8 @@
 --     search no longer lists, are back in its listings
 --   * a purchase after that search is still listed in it and comes off once as well
 --   * your number of a flip counts the purchases since you set it once, also those made while the plan was computed
+--   * it counts from when you set it: units bought before that are gone from the listings your number can buy
+--   * your gold is the pass's start's too: what was paid at the AH since is not missing from the budget
 --   * a frozen pick holds back nothing more for a purchase made while the plan was computed
 --   * a buyout of an item sold per auction counts like a commodity's purchase
 
@@ -201,6 +203,55 @@ H.test("plan's moment: your number of a flip counts what you bought since you se
     H.eq(FM.PickBuysLeft(pick)[1].ah, 1, "one more")
 end)
 
+H.test("plan's moment: your number set after a part was bought buys what is listed now", function()
+    local FM, env = Setup()
+    local at = env.clock
+    local out = Plan(FM, env, at, { flips = { Flip() } })
+    env.clock = at + 600
+    FM.LogPurchase(FLIP_KEY, 2, 8000)
+    env.clock = at + 605
+    Search(FM, { { 6000, 3 }, { 10000, 55 } })
+    env.clock = at + 700
+    FM.SaveSetPick(FLIP_KEY, { n = 3, from = "flip", pos = 1, at = env.clock })
+    out = Plan(FM, env, at, { flips = { Flip() } }, { set = FM.SetPickList() }, out)
+    local pick = PickOf(out, FLIP_KEY)
+    H.same({ pick.amount, pick.buys[1].top, pick.amountNote, FM.PickBuysLeft(pick)[1].ah }, { 3, 6000, nil, 3 },
+        "the 3 at 60s, none of the 40s that are gone")
+    -- 1 of them bought, its search, the plan made again once more
+    env.clock = at + 710
+    FM.LogPurchase(FLIP_KEY, 1, 6000)
+    env.clock = at + 715
+    Search(FM, { { 6000, 2 }, { 10000, 55 } })
+    out = Plan(FM, env, at, { flips = { Flip() } }, { set = FM.SetPickList() }, out)
+    pick = PickOf(out, FLIP_KEY)
+    H.same({ pick.amount, FM.PickBuysLeft(pick)[1].ah }, { 3, 2 }, "2 of your 3 left")
+end)
+
+H.test("plan's moment: gold paid while the plan is computed is not asked for twice", function()
+    local FM, env = Setup()
+    local at = env.clock
+    local gold = 20000 -- 2g: the two picks want all of it
+    env.GetMoney = function() return gold end
+    local function Made()
+        local out = Plan(FM, env, at, { crafts = { Craft("201"), Craft("202") } })
+        local shape = {}
+        for _, p in ipairs(out.picks) do shape[#shape + 1] = { p.key, p.extra, p.buys[1].ah } end
+        return { shape, out.pickGold, out.pickFunds.budget, out.pickFunds.chars[1].copper }, out
+    end
+    local before = Made()
+    env.clock = at + 2
+    FM.LogPurchase(MATERIAL, 10, 10000)
+    gold = gold - 10000
+    env.clock = at + 4
+    local after, out = Made()
+    H.same(after, before, "the same picks within the same gold")
+    H.eq(FM.SpentSince(at), 10000, "what was paid since the start")
+    H.eq(FM.SpentSince(at + 3), 0, "nothing later")
+    local left = 0
+    for _, p in ipairs(out.picks) do left = left + (p.extra and 0 or FM.PickBuysLeft(p)[1].ah) end
+    H.eq(left * 1000 <= gold, true, "what is still to buy costs no more than the gold left: " .. left)
+end)
+
 H.test("plan's moment: a purchase while the plan is computed changes nothing beside a frozen pick", function()
     local FM, env = Setup()
     local at = env.clock
@@ -236,6 +287,7 @@ H.test("plan's moment: a buyout of an item sold per auction is back in the listi
     env.C_AuctionHouse.PlaceBid(101, 4000)
     env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 101)
     H.same(FM.BoughtLevels(FLIP_KEY, at + 10, at + 65), { { 4000, 1 } }, "bought at its price")
+    H.eq(FM.SpentSince(at + 10), 4000, "and paid")
     env.clock = at + 65
     table.remove(single, 1)
     Search(FM, single, "i")

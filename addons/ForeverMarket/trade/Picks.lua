@@ -4981,6 +4981,10 @@ local function StartPass(ctx)
         funds = ctx.funds
         gold = tonumber(funds.gold) or gold
     else
+        -- as of the pass's start, as your stock is (OwnedOf): what you paid at the AH since is gold of this plan, whose
+        -- picks buy those units (FRV-608: they cost their gold twice)
+        local spent = FM.SpentSince and FM.SpentSince(P.now) or 0
+        gold, chars[1].copper = gold + spent, chars[1].copper + spent
         funds = FM.PicksBudget(gold, s)
         funds.chars, funds.all = chars, filters.allGold and true or false
     end
