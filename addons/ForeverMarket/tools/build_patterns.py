@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Builds trade/PatternData.lua: the recipe each pattern teaches, what that recipe makes and the reputation the pattern
-asks for, by item ID (FRV-458), so a pattern is matched to its recipe in any client language.
+"""Builds trade/PatternData.lua: the recipe each pattern teaches, what that recipe makes, the reputation the pattern asks
+for (FRV-458) and the specialization it asks for (FRV-536), by item ID, so a pattern is matched to its recipe in any
+client language.
 
 The WoW: Forever client's own tables: Item (ClassID 9: a recipe item) and ItemXItemEffect / ItemEffect (TriggerType 6:
 the spell the item teaches) give the recipe spell of each pattern, plan, recipe, formula, schematic, manual and
 blueprint; SkillLineAbility keeps the spells of the seven professions ForeverMarket reads; SpellEffect (Effect 24:
 create item, EffectItemType and EffectBasePointsF) and SpellReagents give what that recipe makes and needs; ItemSparse
-(MinFactionID, MinReputation) the reputation the pattern asks for. wago.tools serves the client's tables as CSV, its
-builds as product "wowf". Standard library only, Python 3.8+.
+(MinFactionID, MinReputation) the reputation the pattern asks for and (RequiredAbility) the spell its reader must know,
+a profession's specialization ("Armorsmith", "Tribal Leatherworking"). wago.tools serves the client's tables as CSV,
+its builds as product "wowf". Standard library only, Python 3.8+.
 
 Usage (from anywhere; rerun it after a client patch and bump the AddOn's version):
   python3 build_patterns.py                        # the newest wowf build from wago.tools
@@ -130,6 +132,20 @@ def pattern_reps(t, spells):
     return out
 
 
+def pattern_abilities(t, spells):
+    """[pattern item ID] = the spell its reader must know (ItemSparse RequiredAbility), of the patterns that ask for one."""
+    out, of_recipe = {}, {}
+    for r in t["ItemSparse"]:
+        item, ability = int(r["ID"]), int(r["RequiredAbility"])
+        if item in spells and ability > 0:
+            # trade/Sources.lua asks for one specialization per recipe, whichever of its patterns is read
+            spell = spells[item]
+            if of_recipe.setdefault(spell, ability) != ability:
+                sys.exit("recipe %d: its patterns ask for two abilities, %d and %d" % (spell, of_recipe[spell], ability))
+            out[item] = ability
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--build", help="wowf build, e.g. 1.60.1.71309 (default: the newest)")
@@ -140,6 +156,7 @@ def main():
     spells = pattern_spells(t)
     made = recipes(t, spells.values())
     reps = pattern_reps(t, spells)
+    abilities = pattern_abilities(t, spells)
     professions = ", ".join(sorted(SKILL_LINES.values()))
     out = [
         "local _, FM = ...",
@@ -174,10 +191,19 @@ def main():
         faction, standing = reps[item]
         out.append("    [%d] = %d," % (item, faction * 10 + standing))
     out.append("}")
+    out += [
+        "",
+        "-- The specialization a pattern asks for (ItemSparse RequiredAbility; FRV-536): [pattern item ID] = the spell its",
+        "-- reader must know (trade/Sources.lua SPECS names them)",
+        "FM.PATTERN_ABILITY = {",
+    ]
+    for item in sorted(abilities):
+        out.append("    [%d] = %d," % (item, abilities[item]))
+    out.append("}")
     with open(OUT, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(out) + "\n")
-    print("%d patterns, %d recipes, %d reputations of build %s -> %s"
-          % (len(spells), len(made), len(reps), build, os.path.normpath(OUT)))
+    print("%d patterns, %d recipes, %d reputations, %d required abilities of build %s -> %s"
+          % (len(spells), len(made), len(reps), len(abilities), build, os.path.normpath(OUT)))
 
 
 if __name__ == "__main__":

@@ -257,9 +257,10 @@ function FM.IsScarce(key)
     return key ~= nil and FM.SCARCE[tostring(key)] == true
 end
 
--- The Farm tooltip's grey line under a skin's items (FRV-413), and under a herb node's with what = "gathers" (FRV-525):
--- what Bountiful Harvest does there; nil without the perk. The Farm tab values a skin or a node from your own logged
--- skins or gathers, so what the perk found is in them already (no number changes)
+-- The Farm tooltip's grey line under a skin's items (FRV-413), under a herb node's with what = "gathers" (FRV-525) and
+-- under an ore vein's with what = "veins" (FRV-538): what Bountiful Harvest does there; nil without the perk. The Farm
+-- tab values a skin or a node from your own logged skins or gathers, so what the perk found is in them already (no
+-- number changes)
 function FM.BountifulHarvestText(what)
     local rank = FM.LegacyRankNow("bountifulHarvest")
     if not (type(rank) == "number" and rank > 0) then return nil end

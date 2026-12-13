@@ -31,3 +31,51 @@ FM.MINING_RECIPES = {
     [1263071] = { 279952, 1, 12359, 5, 12365, 2, 6037, 1, name = "Molten Foundry", cast = 10000, camp = true },
     [1306126] = { 251291, 1, 248815, 1, name = "Smelt Heavy Thorium", cast = 3000, focus = "Molten Foundry", learn = 300 },
 }
+
+-- The ore veins by object ID (FRV-538), for the Farm tab's vein rows: the Mining skill each asks for is the client's
+-- (Lock), which lock an object has, its ore and its name are written by hand in the generator. kind: the object its
+-- veins are counted under, since several objects share one name. A vein that is not here goes by the lowest skill you
+-- mined one at
+-- [object ID] = { Mining skill, ore item ID, name, kind }
+FM.VEINS = {
+    [324] = { 245, 10620, "Small Thorium Vein" },
+    [1610] = { 65, 3340, "Incendicite Mineral Vein" },
+    [1667] = { 65, 3340, "Incendicite Mineral Vein", kind = 1610 },
+    [1731] = { 1, 2770, "Copper Vein" },
+    [1732] = { 65, 2771, "Tin Vein" },
+    [1733] = { 75, 2775, "Silver Vein" },
+    [1734] = { 155, 2776, "Gold Vein" },
+    [1735] = { 125, 2772, "Iron Deposit" },
+    [2040] = { 175, 3858, "Mithril Deposit" },
+    [2047] = { 230, 7911, "Truesilver Deposit" },
+    [2054] = { 65, 2771, "Tin Vein", kind = 1732 },
+    [2055] = { 1, 2770, "Copper Vein", kind = 1731 },
+    [2653] = { 75, 4278, "Lesser Bloodstone Deposit" },
+    [3763] = { 1, 2770, "Copper Vein", kind = 1731 },
+    [3764] = { 65, 2771, "Tin Vein", kind = 1732 },
+    [19903] = { 150, 5833, "Indurium Mineral Vein" },
+    [73939] = { 125, 2772, "Ooze Covered Iron Deposit" },
+    [73940] = { 75, 2775, "Ooze Covered Silver Vein" },
+    [73941] = { 155, 2776, "Ooze Covered Gold Vein" },
+    [103711] = { 65, 2771, "Tin Vein", kind = 1732 },
+    [103713] = { 1, 2770, "Copper Vein", kind = 1731 },
+    [105569] = { 75, 2775, "Silver Vein", kind = 1733 },
+    [123309] = { 230, 7911, "Ooze Covered Truesilver Deposit" },
+    [123310] = { 175, 3858, "Ooze Covered Mithril Deposit" },
+    [123848] = { 245, 10620, "Ooze Covered Thorium Vein" },
+    [150079] = { 175, 3858, "Mithril Deposit", kind = 2040 },
+    [150080] = { 155, 2776, "Gold Vein", kind = 1734 },
+    [150081] = { 230, 7911, "Truesilver Deposit", kind = 2047 },
+    [150082] = { 245, 10620, "Small Thorium Vein", kind = 324 },
+    [165658] = { 230, 11370, "Dark Iron Deposit" },
+    [175404] = { 275, 10620, "Rich Thorium Vein" },
+    [176643] = { 245, 10620, "Small Thorium Vein", kind = 324 },
+    [176645] = { 175, 3858, "Mithril Deposit", kind = 2040 },
+    [177388] = { 275, 10620, "Ooze Covered Rich Thorium Vein" },
+    [181108] = { 230, 7911, "Truesilver Deposit", kind = 2047 },
+    [181109] = { 155, 2776, "Gold Vein", kind = 1734 },
+    [181248] = { 1, 2770, "Copper Vein", kind = 1731 },
+    [181249] = { 65, 2771, "Tin Vein", kind = 1732 },
+    [562111] = { 1, 2770, "Poor Copper Vein" },
+    [566779] = { 300, 248815, "Heavy Thorium Vein" },
+}

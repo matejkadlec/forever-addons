@@ -65,7 +65,7 @@ local _, FM = ...
 --     of the item, the item tooltip's basis), the rest (looted ones cost nothing, FRV-395) at what one more costs now
 --   * recipes to learn need a known price and a known skill requirement; the price is part of the plan. One you
 --     cannot learn yet (its skill or its character level above yours, within the caps of "Over skill level" and
---     "Over character level", FRV-91) is "Level for" information, never a step of the plan; one of a Leatherworking
+--     "Over character level", FRV-91) is "Level for" information, never a step of the plan; one of a
 --     specialization you have not chosen (FRV-110, craft.specNeed) is neither: its reason names the specialization
 --   * after the plan: further good picks, each judged on its own with one pick's share of the plan's gold ("out
 --     of scope"), so each can take the place of a plan pick; its tooltip says why it is not in the plan (1.42,
@@ -3349,8 +3349,8 @@ local function Candidates(out, why)
             -- unless every kind is excluded: then the plan is empty (review round 5)
             why[row.key] = "crafting is off (Exclude crafting)"
         elseif row.craft.specNeed then
-            -- a recipe of a Leatherworking specialization you have not chosen can't be learned yet (FRV-110)
-            why[row.key] = string_format("needs the %s Leatherworking specialization", row.craft.specNeed)
+            -- a recipe of a specialization you have not chosen can't be learned yet (FRV-110, FRV-536)
+            why[row.key] = string_format("needs the %s specialization", FM.SpecFullName(row.craft.specNeed))
         elseif listedWhy then
             why[row.key] = listedWhy
         elseif not row.sell then

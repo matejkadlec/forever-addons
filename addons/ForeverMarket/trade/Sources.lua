@@ -316,50 +316,62 @@ local function RecipeOwnLevel(lines)
     return own and 0 or nil
 end
 
----------------------------------------------------------------- Leatherworking specializations (FRV-110)
--- Dragonscale, Elemental and Tribal Leatherworking: one per character, learned at a specialization trainer. A recipe
--- still to learn that needs one (craft.spec) is gone for a character with another one, and marked for a character
--- without any (craft.specNeed): Craft and Learn show it with "Requires X specialization", Picks never plans it.
--- Which recipe needs which: its pattern's own line "Requires Tribal Leatherworking" (a vendor pattern's lines that
--- ForeverArtisan saved, a pattern on the AH from its tooltip), else SPEC_RECIPES. ForeverArtisan's recipe data holds
--- no specialization. Which one the character has: the specialization's spell (C_SpellBook.IsSpellKnown, what
--- IsPlayerSpell calls; Questie reads the same spells), read with every build of the sources and on SPELLS_CHANGED
-local LW_SPECS = {
-    { name = "Dragonscale", spell = 10656 },
-    { name = "Elemental", spell = 10658 },
-    { name = "Tribal", spell = 10660 },
+---------------------------------------------------------------- specializations (FRV-110, FRV-536)
+-- Leatherworking's Dragonscale, Elemental or Tribal, and Blacksmithing's Armorsmith or Weaponsmith with, on top of
+-- Weaponsmith, one Master (after: the specialization it is chosen on). A recipe still to learn that needs one
+-- (craft.spec) is gone for a character that chose another one, and marked while the choice is still open
+-- (craft.specNeed, SpecState): Craft and Learn show it with "Requires X specialization", Picks never plans it.
+-- Which recipe needs which, by its spell (ForeverArtisan's recipe id): what its pattern asks for in the client's own data
+-- (FM.PATTERN_ABILITY, ItemSparse RequiredAbility), else TRAINER_SPECS; a pattern the data does not have by its own line
+-- "Requires Tribal Leatherworking" (a vendor pattern's lines that ForeverArtisan saved, a pattern on the AH from its
+-- tooltip). ForeverArtisan's recipe data holds no specialization. Which ones the character has: their spells
+-- (C_SpellBook.IsSpellKnown, what IsPlayerSpell calls; Questie reads the same spells), read with every build of the
+-- sources and on SPELLS_CHANGED. An ability that is none of these (Engineering's two, FRV-549) changes nothing.
+-- name: in the texts; full: the spell's English name where it differs. byName, bySpell, profs, recipes (made by the first
+-- FM.RecipeSpec) and names (SpecSpellName) share the table: the main chunk is near Lua 5.1's 200 locals
+local SPECS = {
+    { name = "Dragonscale", full = "Dragonscale Leatherworking", spell = 10656, prof = "Leatherworking" },
+    { name = "Elemental", full = "Elemental Leatherworking", spell = 10658, prof = "Leatherworking" },
+    { name = "Tribal", full = "Tribal Leatherworking", spell = 10660, prof = "Leatherworking" },
+    { name = "Armorsmith", spell = 9788, prof = "Blacksmithing" },
+    { name = "Weaponsmith", spell = 9787, prof = "Blacksmithing" },
+    { name = "Master Swordsmith", spell = 17039, prof = "Blacksmithing", after = 9787 },
+    { name = "Master Hammersmith", spell = 17040, prof = "Blacksmithing", after = 9787 },
+    { name = "Master Axesmith", spell = 17041, prof = "Blacksmithing", after = 9787 },
+}
+SPECS.byName, SPECS.bySpell, SPECS.profs, SPECS.names = {}, {}, {}, {}
+for _, spec in ipairs(SPECS) do
+    SPECS.byName[spec.name], SPECS.bySpell[spec.spell], SPECS.profs[spec.prof] = spec, spec, true
+end
+
+-- The recipes a specialization's trainer teaches and no pattern does, by recipe spell ID: the client's tables hold no
+-- trainer's list. Leatherworking's four (FRV-110)
+local TRAINER_SPECS = {
+    [10619] = "Dragonscale", -- Dragonscale Gauntlets
+    [10650] = "Dragonscale", -- Dragonscale Breastplate
+    [10632] = "Elemental",   -- Helm of Fire
+    [10647] = "Tribal",      -- Feathered Breastplate
 }
 
--- The recipes (spell IDs = ForeverArtisan's recipe id) of each specialization, from the WoW: Forever client's own data
--- (build 1.60.1.71037, 2026-11-23): every pattern whose RequiredAbility is the specialization's spell and the recipe it
--- teaches (ItemSparse, ItemXItemEffect), and the four the specialization trainers teach without a pattern (Dragonscale
--- Gauntlets, Dragonscale Breastplate, Helm of Fire, Feathered Breastplate). Recipes the client lists but Forever's
--- profession window does not (Season of Discovery ones) change nothing
-local SPEC_RECIPES = {}
-for spec, spells in pairs({
-    Dragonscale = { 10619, 10650, 19050, 19054, 19060, 19077, 19085, 19089, 19094, 19107, 20855, 22926, 23708, 461645,
-        461649, 461653, 461655, 461657, 461659, 461673, 461677, 461720 },
-    Elemental = { 10632, 16661, 16746, 19059, 19061, 19067, 19076, 19078, 19079, 19090, 19095, 19101, 20854, 22928, 23710,
-        26279, 461661, 461663, 461665, 461690 },
-    Tribal = { 10647, 16650, 16728, 19053, 19062, 19063, 19066, 19068, 19073, 19074, 19080, 19081, 19084, 19086, 19087,
-        19097, 19104, 20853, 22927, 23709, 461722, 461724 },
-}) do
-    for _, spell in ipairs(spells) do SPEC_RECIPES[spell] = spec end
+-- A specialization's name in full, as its spell is named in English ("Tribal Leatherworking", "Armorsmith"), by its
+-- short name (craft.spec)
+function FM.SpecFullName(name)
+    local spec = SPECS.byName[name]
+    return spec and spec.full or name
 end
 
 -- A specialization's spell name in the client's language ("Tribal Leatherworking"), read once
-local specSpellNames = {}
 local function SpecSpellName(spec)
-    local name = specSpellNames[spec.spell]
+    local name = SPECS.names[spec.spell]
     if name then return name end
     local api = C_Spell and C_Spell.GetSpellName
     local ok, read = false, nil
     if api then ok, read = pcall(api, spec.spell) end
     if ok and type(read) == "string" and not FM.IsSecret(read) and read ~= "" then
-        specSpellNames[spec.spell] = read
+        SPECS.names[spec.spell] = read
         return read
     end
-    return spec.name .. " Leatherworking"
+    return FM.SpecFullName(spec.name)
 end
 
 -- The specialization one tooltip line of a pattern asks for ("Requires Tribal Leatherworking"; FRV-458: the client's
@@ -374,7 +386,7 @@ local function SpecOfLine(text)
     end
     need = need or string_match(text, "^Requires (.+)$")
     if not need then return nil end
-    for _, spec in ipairs(LW_SPECS) do
+    for _, spec in ipairs(SPECS) do
         if need == SpecSpellName(spec) then return spec.name end
     end
     return nil
@@ -399,17 +411,70 @@ local function KnowsSpell(spell)
     return ok and not FM.IsSecret(known) and known == true
 end
 
--- The logged-in character's Leatherworking specialization ("Dragonscale", "Elemental", "Tribal"), nil without one
-function FM.LeatherSpec()
-    for _, spec in ipairs(LW_SPECS) do
-        if KnowsSpell(spec.spell) then return spec.name end
+-- The specializations the logged-in character has: the set of their spells ({} without one) and the same as a list in
+-- the order of SPECS, which R.charInfo saves (specs, scan/Characters.lua). A Master has Weaponsmith too, whether or not
+-- the client still names that spell as known
+function FM.CharacterSpecs()
+    local set, list = {}, {}
+    for _, spec in ipairs(SPECS) do
+        if KnowsSpell(spec.spell) then
+            set[spec.spell] = true
+            if spec.after then set[spec.after] = true end
+        end
     end
-    return nil
+    for _, spec in ipairs(SPECS) do
+        if set[spec.spell] then list[#list + 1] = spec.spell end
+    end
+    return set, list
 end
 
--- The specialization a recipe needs, nil for none (SPEC_RECIPES by its spell ID; FM.RecipeSpec for the tests)
+-- The specializations another character had at its last login or logout, from its R.charInfo: the same set; nil when
+-- none were ever saved. Until 1.161 only Leatherworking's was saved, by its short name (lwSpec, "" for none): read as
+-- the set while the character was not logged in since
+function FM.SavedSpecs(info)
+    if type(info) ~= "table" then return nil end
+    local set = {}
+    if type(info.specs) == "table" then
+        for _, spell in ipairs(info.specs) do
+            if SPECS.bySpell[spell] then set[spell] = true end
+        end
+        return set
+    end
+    if type(info.lwSpec) ~= "string" then return nil end
+    local spec = SPECS.byName[info.lwSpec]
+    if spec then set[spec.spell] = true end
+    return set
+end
+
+-- The specialization a recipe needs by its spell ID, nil for none: what a pattern that teaches it asks for, else
+-- TRAINER_SPECS
 function FM.RecipeSpec(spell)
-    return SPEC_RECIPES[tonumber(spell) or -1]
+    local recipes = SPECS.recipes
+    if not recipes then
+        recipes = {}
+        for taught, name in pairs(TRAINER_SPECS) do recipes[taught] = name end
+        for id, ability in pairs(FM.PATTERN_ABILITY or {}) do
+            local taught, spec = PatternSpell(id), SPECS.bySpell[ability]
+            if taught and spec then recipes[taught] = spec.name end
+        end
+        SPECS.recipes = recipes
+    end
+    return recipes[tonumber(spell) or -1]
+end
+
+-- Where a character with the specializations `has` (a set of spells; nil: not known yet) stands with the one a recipe
+-- needs (its short name): "own"; "lost": it chose another one of the same choice (Armorsmith against Weaponsmith, one
+-- Master against another, and for a Master's recipe also Armorsmith against the Weaponsmith a Master is); "open": that
+-- choice is not made yet
+local function SpecState(has, name)
+    local spec = SPECS.byName[name]
+    if not (has and spec) then return "open" end
+    if has[spec.spell] then return "own" end
+    for _, other in ipairs(SPECS) do
+        if other ~= spec and other.prof == spec.prof and other.after == spec.after and has[other.spell] then return "lost" end
+    end
+    local before = spec.after and SPECS.bySpell[spec.after]
+    return before and SpecState(has, before.name) == "lost" and "lost" or "open"
 end
 
 ---------------------------------------------------------------- reputation a pattern asks for (FRV-246)
@@ -1275,9 +1340,9 @@ local function ReadContacts(profSkill, keyOf)
                                     local dataRep, hasRep = DataRep(id)
                                     local repReq, unnamed = RepOfLines(lines[1] and lines or List(it.requires))
                                     repReq = dataRep or repReq
-                                    -- spec: by the recipe's spell when the data knows it (SPEC_RECIPES), else its lines
+                                    -- spec: by the recipe's spell when the data knows it (FM.RecipeSpec), else its lines
                                     local spec
-                                    if spell then spec = SPEC_RECIPES[spell] else spec = SpecOfLines(it.requires, it.tooltip) end
+                                    if spell then spec = FM.RecipeSpec(spell) else spec = SpecOfLines(it.requires, it.tooltip) end
                                     list[#list + 1] = { kind = "vendor", req = req, where = Place(entry),
                                         price = paid and price or nil, costs = costs, gold = costs and (gold and price or 0) or nil,
                                         limited = limited, repReq = repReq,
@@ -1381,7 +1446,7 @@ local function PatternLevel(key)
     return RecipeOwnLevel(lines)
 end
 
--- The specialization a pattern on the AH asks for: by the spell its item ID teaches (FRV-458, SPEC_RECIPES), else from
+-- The specialization a pattern on the AH asks for: by the spell its item ID teaches (FRV-458, FM.RecipeSpec), else from
 -- its own tooltip lines (FRV-110): its name, false for none, nil while the client has not loaded the item (none is only
 -- kept once its name is known, so its lines are complete)
 local patternSpecs = {}
@@ -1390,7 +1455,7 @@ local function PatternSpec(key)
     if cached ~= nil then return cached end
     local spell = PatternSpell(key)
     if spell then
-        patternSpecs[key] = SPEC_RECIPES[spell] or false
+        patternSpecs[key] = FM.RecipeSpec(spell) or false
         return patternSpecs[key]
     end
     local api = C_TooltipInfo and C_TooltipInfo.GetItemByID
@@ -1412,15 +1477,15 @@ local function PatternSpec(key)
     return false
 end
 
--- The specialization a Leatherworking recipe still to learn needs (FRV-110), nil for none: what one of its vendor
--- patterns (of its spell, FRV-458) or its pattern on the AH ask for, else SPEC_RECIPES by its spell ID
+-- The specialization a recipe still to learn needs (FRV-110), nil for none: what one of its vendor patterns (of its
+-- spell, FRV-458) or its pattern on the AH ask for, else FM.RecipeSpec by its spell ID
 local function RecipeSpecOf(r, recipeName, routes, patternKey)
     for _, route in ipairs(routes[recipeName] or {}) do
         if route.spec and SameRecipe(r, route.spell) then return route.spec end
     end
     local spec = patternKey and PatternSpec(patternKey)
     if spec then return spec end
-    return SPEC_RECIPES[tonumber(r.id) or -1]
+    return FM.RecipeSpec(r.id)
 end
 
 ---------------------------------------------------------------- crafting stations (FRV-362)
@@ -1748,20 +1813,21 @@ function FM.AddCampNotes(picks, left)
     end
 end
 
--- The character's specialization as read last ("" none; nil before the first reading); ReadSpec returns it (nil for
--- none) and whether it changed since the reading before
+-- The character's specializations as read last, as text ("" none; nil before the first reading); ReadSpecs returns the
+-- set (FM.CharacterSpecs) and whether it changed since the reading before
 local specRead
-local function ReadSpec()
-    local spec = FM.LeatherSpec() or ""
-    local changed = specRead ~= nil and spec ~= specRead
-    specRead = spec
-    return spec ~= "" and spec or nil, changed
+local function ReadSpecs()
+    local set, list = FM.CharacterSpecs()
+    local text = table.concat(list, "/")
+    local changed = specRead ~= nil and text ~= specRead
+    specRead = text
+    return set, changed
 end
 
 -- Learning a specialization at its trainer: the tabs follow without a /reload, with a new Picks plan (what the
 -- character can learn is an input of the plan); SPELLS_CHANGED fires often, only a change of the reading counts
 FM.On("SPELLS_CHANGED", function()
-    local _, changed = ReadSpec()
+    local _, changed = ReadSpecs()
     if changed and FM.trade and not FM.trade.empty and FM.PlanPicks then FM.PlanPicks() end
 end)
 
@@ -2154,7 +2220,7 @@ end
 -- unread }.
 -- FRV-12: the recipes of every character FM.CraftCharacters names (the logged-in one, and your other characters of
 -- this realm and faction while "Count my other characters" is on), each read on its own: its skill and skill cap, its
--- specialization, the recipes its window listed (R.windowRecipes); a craft carries its character (char, charName,
+-- specializations, the recipes its window listed (R.windowRecipes); a craft carries its character (char, charName,
 -- charClass, other, charLevel, scanned: when ForeverArtisan last read that character's recipes). One row per product:
 -- the logged-in character when it knows the recipe, else another character that knows it (the latest seen first),
 -- else the one that can learn it cheapest (the logged-in one at the same price); craft.knownBy names the other
@@ -2165,7 +2231,7 @@ end
 function FM.BuildSources()
     local me = FM.PlayerName()
     local chars = FM.CraftCharacters and FM.CraftCharacters() or { { key = me, name = me, current = true } }
-    local mySpec = ReadSpec()
+    local mySpecs = ReadSpecs()
     local charRecipes, profs, profNames, unread = {}, {}, {}, {}
     local withProfs = 0
     for _, c in ipairs(chars) do
@@ -2277,10 +2343,10 @@ function FM.BuildSources()
         local routes = routesByChar[c.key]
         -- a smelt's trainer names it by its bar, or only the skill is known (FRV-537, trade/Mining.lua)
         if prof.smelts and FM.MiningRoutes then routes = FM.MiningRoutes(routes, data) end
-        -- its specialization: the logged-in character's read now, another's as it last saved it ("" none, nil not
-        -- known yet: every recipe of a specialization then waits for one, as for a character without one)
-        local charSpec
-        if c.current then charSpec = mySpec elseif c.spec ~= "" then charSpec = c.spec end
+        -- its specializations: the logged-in character's read now, another's as it last saved them (nil: not known yet,
+        -- every recipe of a specialization then waits for one, as for a character without one)
+        local charSpecs = c.specs
+        if c.current then charSpecs = mySpecs end
         -- learned by its profession window's list (another character's as saved while it was logged in)
         local windowKnown = WindowRecipes(false, not c.current and c.key or nil) or {}
         local cap = data.skillMax or data.skill or 0
@@ -2323,11 +2389,12 @@ function FM.BuildSources()
                         where = (string_find(prof.name, "^[AEIOU]") and "an " or "a ") .. prof.name .. " trainer" } }
                 end
             end
-            -- a Leatherworking recipe of another specialization than the character's is gone (FRV-110); a learned one
+            -- a recipe of a specialization the character can no longer choose is gone (FRV-110, FRV-536); a learned one
             -- always stays
-            local spec = product and not r.learned and prof.name == "Leatherworking"
+            local spec = product and not r.learned and SPECS.profs[prof.name]
                 and (RecipeSpecOf(r, recipeName, routes, patternKey) or (unvisited and unvisited[1].spec)) or nil
-            if spec and charSpec and spec ~= charSpec then product = nil end
+            local specState = spec and SpecState(charSpecs, spec)
+            if specState == "lost" then product = nil end
             if product then
                 local learned = r.learned and true or false
                 -- every known way to learn it (learnAll), and those open up to the character's skill cap (learn)
@@ -2388,8 +2455,8 @@ function FM.BuildSources()
                             spell = type(r.id) == "number" and r.id or nil, -- the recipe ID is its spell ID
                             reagents = reagents, skillNow = data.skill, later = later or nil,
                             made = CraftsSeen(data, recipeName), -- crafts ForeverArtisan counted (trade/Basis.lua)
-                            -- the specialization it needs, and specNeed while the character has none (FRV-110)
-                            spec = spec, specNeed = spec and not charSpec and spec or nil,
+                            -- the specialization it needs, and specNeed while that choice is open (FRV-110)
+                            spec = spec, specNeed = specState == "open" and spec or nil,
                             fromPattern = r.fromPattern, -- built from its pattern's lines (FRV-199)
                             -- made by using this item (FRV-544: a Salt Shaker), never in the profession window; its name
                             useItem = r.useItem and tostring(r.useItem) or nil, useName = r.useItem and names[1] or nil,
@@ -2536,7 +2603,7 @@ function FM.BuildSources()
     -- skillSig: the skills these sources were built with (FRV-291: a skill-up builds them again, below)
     FM.sources = { crafts = crafts, byKey = byKey, byChar = byChar, later = later, laterByChar = laterByChar,
         vendors = vendors, profs = profs,
-        multi = multi, unread = unread, me = me, built = FM.Now(), spec = mySpec, skillSig = FM.SkillSignature() }
+        multi = multi, unread = unread, me = me, built = FM.Now(), specs = mySpecs, skillSig = FM.SkillSignature() }
     return FM.sources
 end
 

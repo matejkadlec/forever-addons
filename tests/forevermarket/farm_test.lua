@@ -27,7 +27,7 @@
 local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Sources.lua", "scan/FarmLog.lua",
-    "scan/GatherLog.lua", "trade/Farm.lua" }
+    "scan/GatherLog.lua", "trade/MiningData.lua", "trade/Farm.lua" }
 
 -- with the seed log and the seed's worth (FRV-526, FRV-528): a herb seed at its Best
 local SEED_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Sources.lua", "scan/FarmLog.lua",
@@ -76,7 +76,8 @@ end)
 -- sells for 1g at a vendor (opts.vendor[id] another price, 0 none) and, with opts.ah[id], on the AH at that cheapest
 -- price (54 listed by others) with opts.buyers[id] buyers a day; the character is level 55 (opts.level) with skinning
 -- 300 (opts.skill); opts.filters = the Farm filters; opts.npcDrops[itemId] = QuestieDB's npcDrops of an item;
--- opts.gather = the gather log's lines (FRV-525) and opts.herb the character's Herbalism (none without it);
+-- opts.gather = the gather log's lines (FRV-525), opts.herb the character's Herbalism and opts.mine its Mining
+-- (FRV-538; none without them);
 -- opts.seedFiles loads the seed log and the seed's worth too, opts.seeds = the seed log's lines (FRV-526, FRV-528)
 local function Pass(npcs, drops, opts)
     opts = opts or {}
@@ -121,7 +122,9 @@ local function Pass(npcs, drops, opts)
         if onDone then onDone() end
     end
     FM.SkinningSkill = function() return opts.skill or 300 end
-    FM.GatherSkill = function(line) return line == FM.GATHER_HERBALISM and opts.herb or 0 end
+    FM.GatherSkill = function(line)
+        return line == FM.GATHER_HERBALISM and opts.herb or line == FM.GATHER_MINING and opts.mine or 0
+    end
     FM.MapName = function(map) return ({ [1429] = "Elwynn Forest", [1436] = "Westfall" })[map] end
     FM.ComputeFarm()
     env.FlushTimers()
@@ -808,4 +811,85 @@ H.test("farm pass: a new gather computes the pass again when the tab asks (FM.En
     H.eq(runs, 1, "a new gather: the pass again")
     H.eq(NodeRows(FM)["1618@1429"].kills, 21, "with it")
     H.eq(at ~= nil, true, "the first pass had run")
+end)
+
+---------------------------------------------------------------- ore veins (FRV-538)
+
+-- Ore veins: the herb nodes' rules with one vein in place of one gather (its hits are one vein, FM.VeinSums), under the
+-- same Nodes checkbox: one row per kind of vein and zone from 20 veins, named by the vein, for a character whose Mining
+-- reaches the skill the vein asks for (FM.VEINS), whatever it was mined at; an item in fewer than 1 vein in 10 of the
+-- kind (all zones together) at its rate over every zone
+
+local ORE, STONE, GEM = "2770", "2835", "774"
+local VEIN_VENDOR = { [2770] = 100, [2835] = 50, [774] = 10000, [2771] = 100 }
+
+-- n veins of an object, gap seconds from one's first hit to the next one's, each mined in three hits 4 s apart: 2 ore,
+-- 1 ore and 1 stone, 1 ore; the veins gems says give a gem in their last hit
+local function Veins(list, n, t0, gap, node, map, skill, gems, ore)
+    ore = ore or ORE
+    for i = 1, n do
+        local hits = { ore .. ":2", ore .. ":1/" .. STONE .. ":1", (gems or {})[i] and (GEM .. ":1/" .. ore .. ":1") or (ore .. ":1") }
+        for h, items in ipairs(hits) do
+            list[#list + 1] = string.format("%d,186,%s,%s%04d,%d,436,709,Tester,%d,%s,", t0 + (i - 1) * gap + (h - 1) * 4, node,
+                node == "1731" and "AA" or "BB", i, map, skill, items)
+        end
+    end
+    return list
+end
+
+-- Elwynn: 20 veins of copper, one a minute, with one gem; Westfall: 30 of another object of the same name, two a minute,
+-- with one gem: 2 of 50 veins, 4%
+local function TwoVeinZones()
+    return Veins(Veins({}, 20, T0, 60, "1731", 1429, 40, { [7] = true }), 30, T0 + 86400, 30, "2055", 1436, 60, { [3] = true })
+end
+
+H.test("farm pass: an ore vein's row per kind and zone, its value per vein with a pooled gem and its pace (FRV-538)", function()
+    local rows, FM = Pass({}, {}, { gather = TwoVeinZones(), mine = 65, vendor = VEIN_VENDOR })
+    local nodes = NodeRows(FM)
+    local elwynn, westfall = nodes["1731@1429"], nodes["1731@1436"]
+    H.eq(elwynn ~= nil and westfall ~= nil, true, "one row in each zone, the two objects one kind")
+    H.same({ elwynn.mobName, elwynn.key, elwynn.vein }, { "Copper Vein", ORE, true }, "named by the vein, with its ore")
+    H.same({ elwynn.kills, elwynn.hits, elwynn.minSkill, elwynn.first }, { 20, 60, 1, T0 },
+        "20 veins in 60 hits, the skill it asks for, since when")
+    H.eq(elwynn.perKill, 850, "per vein: 4 ore at 1s, 1 stone at 50c and 0.04 gems at 1g")
+    H.same({ elwynn.parts[1].key, elwynn.parts[1].rate, elwynn.parts[1].pooled }, { ORE, 4, false }, "the ore of all three hits")
+    local gem
+    for _, p in ipairs(elwynn.parts) do if p.key == GEM then gem = p end end
+    H.same({ gem.rate, gem.pooled }, { 0.04, true }, "the gem at its rate over every zone, not 1 in 20")
+    -- 19 veins from the last hit before each (52 s) to its own last hit (8 s): 19 in 19 minutes
+    H.eq(elwynn.kph, 60, "60 veins an hour, their own hits' time in it")
+    H.eq(elwynn.gph, 60 * 850, "gold per hour = per vein x veins per hour")
+    H.eq(westfall.kph, 120, "Westfall's own pace")
+    H.eq(elwynn.sure, "yours", "your own veins and pace, vendor prices")
+    H.eq(rows["Copper Vein"] ~= nil, true, "listed under that name")
+    H.same({ FM.farm.nodes, FM.farm.mineSkill, FM.farm.herbSkill }, { true, 65, 0 }, "the pass knows its filter and skills")
+end)
+
+H.test("farm pass: 20 veins, not 20 hits; the skill the vein asks for; the Nodes checkbox (FRV-538)", function()
+    local function Nodes(list, mine, filters)
+        local _, FM = Pass({}, {}, { gather = list, mine = mine, vendor = VEIN_VENDOR, filters = filters })
+        return NodeRows(FM)
+    end
+    H.same(Nodes(Veins({}, 19, T0, 60, "1731", 1429, 40), 300), {}, "19 veins in 57 hits: no row")
+    local tin = Veins({}, 20, T0, 60, "1732", 1436, 150, nil, "2771")
+    H.same(Nodes(tin, 64), {}, "Tin Vein asks for 65: not at 64")
+    H.eq(Nodes(tin, 65)["1732@1436"] ~= nil, true, "at 65 listed, though it was mined at 150")
+    H.same(Nodes(tin, 0), {}, "no Mining: none")
+    H.same(Nodes(tin, 300, { farmNodes = false }), {}, "Nodes unchecked: none")
+    -- an object the table does not know: the lowest skill it was mined at, its item's name
+    local unknown = Veins({}, 20, T0, 60, "999999", 1436, 150, nil, "2771")
+    H.same(Nodes(unknown, 149), {}, "an unknown vein: the lowest skill it was mined at")
+    local row = Nodes(unknown, 150)["999999@1436"]
+    H.same({ row.key, row.minSkill }, { "2771", 150 }, "then its row, by its main item")
+end)
+
+H.test("farm pass: herb rows are the same with and without veins in the log (FRV-538)", function()
+    local list = TwoZones()
+    local _, FM = Pass({}, {}, { gather = list, herb = 200, vendor = NODE_VENDOR })
+    local before = NodeRows(FM)["1618@1429"]
+    local _, FM2 = Pass({}, {}, { gather = Veins(TwoZones(), 20, T0, 60, "1731", 1429, 40), herb = 200, mine = 100, vendor = NODE_VENDOR })
+    local after = NodeRows(FM2)["1618@1429"]
+    H.same({ after.kills, after.perKill, after.kph, after.gph, after.vein }, { before.kills, before.perKill, before.kph, before.gph, nil },
+        "the herb's row")
+    H.eq(NodeRows(FM2)["1731@1429"] ~= nil, true, "next to the vein's")
 end)

@@ -29,9 +29,15 @@ local _, FM = ...
 --     (FM.FarmNodeRates); a herb seed at its Best (FRV-528, trade/Seeds.lua: sold, planted or combined, no depth cut
 --     when planted or combined). Nodes per hour: the zone's own active time in the log (FM.FarmNodePace); without one the row
 --     has no rate, as a dungeon row. Nothing on a guess: no node without your own gathers (FRV-301)
--- Computed when the Farm tab opens after a new scan or a new gather, and again when its filters change. Everything reads other AddOns
--- through pcall. Without Questie no mob is listed: the farm log learns a mob's level only from Questie
--- (scan/FarmLog.lua) and a candidate without one is dropped, so only skin rows and herb nodes (FRV-525) can show; the tab says so (FRV-421).
+--   * ore veins (FRV-538): the same rows, with the same checkbox, per kind of vein and zone with 20+ veins of yours. A
+--     vein takes several hits and the log has a line for each: FM.VeinSums makes one vein of them, so its value is what
+--     all its hits gave, and its time holds them too. Named by the vein (FM.VEINS, trade/MiningData.lua), for a
+--     character whose Mining reaches the skill the vein asks for (a vein the table does not know: the lowest skill you
+--     mined one at)
+-- Computed when the Farm tab opens after a new scan or a new gather, and again when its filters change. Everything
+-- reads other AddOns through pcall. Without Questie no mob is listed: the farm log learns a mob's level only from
+-- Questie (scan/FarmLog.lua) and a candidate without one is dropped, so only skin rows and herb nodes or ore veins
+-- (FRV-525, FRV-538) can show; the tab says so (FRV-421).
 
 local type = type
 local pairs = pairs
@@ -71,8 +77,9 @@ local MAX_DUNGEON_ROWS = 60   -- dungeon rows are cut on their own: below the ro
 local FARM_SESSION_HOURS = 2  -- FRV-297: what one session farms ...
 local FARM_BUYER_SHARE = 0.25 -- ... sells at the AH price to at most this share of an item's buyers per day
 FM.FARM_SESSION_HOURS = FARM_SESSION_HOURS -- the row tooltip names it
-local NODE_ROWS_FROM = 20     -- FRV-525: a herb node's row from 20 of your gathers of it in one zone
-local NODE_RARE_SHARE = 0.1   -- ... an item fewer than 1 gather in 10 gave counts at its rate over every zone
+local NODE_ROWS_FROM = 20     -- FRV-525: a herb node's row from 20 of your gathers of it in one zone, an ore vein's from
+                              -- 20 veins (FRV-538)
+local NODE_RARE_SHARE = 0.1   -- ... an item fewer than 1 gather (vein) in 10 gave counts at its rate over every zone
 FM.FARM_NODE_RARE_SHARE = NODE_RARE_SHARE -- the row tooltip names it
 
 ---------------------------------------------------------------- the rules (pure functions, FRV-297 to FRV-299)
@@ -207,18 +214,19 @@ function FM.FarmGphBefore(a, b)
     return (a.perKill or 0) > (b.perKill or 0)
 end
 
--- Whether a herb node of one zone gets its row (FRV-525): 20+ of your gathers of it there (FM.GatherSums' sum), and a
--- Herbalism skill of at least the lowest one it was gathered at (any skill above 0 when none was known)
-function FM.FarmNodeListed(sum, skill)
+-- Whether a herb node or an ore vein of one zone gets its row (FRV-525, FRV-538): 20+ of your gathers of it there
+-- (FM.GatherSums' sum; FM.VeinSums': veins), and a skill in its profession of at least what it asks for (asks, a vein's
+-- in FM.VEINS), else of the lowest one it was gathered at (any skill above 0 when none was known)
+function FM.FarmNodeListed(sum, skill, asks)
     skill = tonumber(skill) or 0
     if type(sum) ~= "table" or (tonumber(sum.gathers) or 0) < NODE_ROWS_FROM or skill <= 0 then return false end
-    return skill >= (tonumber(sum.minSkill) or 0)
+    return skill >= (tonumber(asks) or tonumber(sum.minSkill) or 0)
 end
 
--- The units per gather of each item of a herb node in one zone (FRV-525): sum = the node's sum there, total = the same
--- node's over every zone (FM.GatherSums). An item fewer than 1 in 10 of the node's gathers gave (all zones together: a
--- seed, a Scarce material) counts at its rate over every zone, pooled = true; the others at the zone's own. Returns
--- { { key, rate, pooled }, ... }, the most units first
+-- The units per gather of each item of a herb node in one zone (FRV-525), or per vein of an ore vein (FRV-538): sum =
+-- the node's sum there, total = the same node's over every zone (FM.GatherSums, FM.VeinSums). An item fewer than 1 in
+-- 10 of the node's gathers gave (all zones together: a seed, a gem, a Scarce material) counts at its rate over every
+-- zone, pooled = true; the others at the zone's own. Returns { { key, rate, pooled }, ... }, the most units first
 function FM.FarmNodeRates(sum, total)
     local out = {}
     if type(sum) ~= "table" or (tonumber(sum.gathers) or 0) <= 0 then return out end
@@ -240,7 +248,8 @@ function FM.FarmNodeRates(sum, total)
 end
 
 -- Nodes per hour in a zone (FRV-525) from the gather log's own active time there (FM.GatherSums' zone: the gathers
--- that closed a gap of at most 5 minutes over those gaps); nil while it has none
+-- that closed a gap of at most 5 minutes over those gaps; FM.VeinSums': the veins, with the time of their own hits);
+-- nil while it has none
 function FM.FarmNodePace(zone)
     local active = type(zone) == "table" and tonumber(zone.active) or 0
     local paced = type(zone) == "table" and tonumber(zone.paced) or 0
@@ -480,6 +489,7 @@ function FM.ComputeFarm(onDone)
     local lo, hi, elites, dungeons, nodes = FarmFilters(level)
     local skinSkill = FM.SkinningSkill and FM.SkinningSkill() or 0
     local herbSkill = FM.GatherSkill and FM.GatherSkill(FM.GATHER_HERBALISM) or 0 -- FRV-525: the node rows' gate
+    local mineSkill = FM.GatherSkill and FM.GatherSkill(FM.GATHER_MINING) or 0    -- FRV-538: the vein rows'
     local gatherHead = GatherHead(r)
     local skinByMob, skinByLevel = SkinLog()
     local knownSkin = skinSkill > 0 and KnownSkins() or {} -- FRV-300: the mobs known for their leather
@@ -656,19 +666,30 @@ function FM.ComputeFarm(onDone)
     -- the herb node rows (FRV-525): one per node and zone with 20+ gathers in the gather log (every character of the
     -- realm), for a character whose Herbalism reaches the lowest skill it was gathered at; the items per node at their
     -- value with the market's depth (a rare one at its rate over every zone), the nodes per hour from the zone's active
-    -- time (none yet: no rate, as a dungeon row). The lines the seed log marked are no world node (FM.GatherSums)
-    local function NodeRows()
-        if not (nodes and herbSkill > 0 and FM.GatherSums) then return end
-        local sums = FM.GatherSums(r.gather, FM.GATHER_HERBALISM)
+    -- time (none yet: no rate, as a dungeon row). The lines the seed log marked are no world node (FM.GatherSums).
+    -- And the ore vein rows (FRV-538, veins = true): the same per kind of vein, one vein in place of one gather
+    -- (FM.VeinSums), for a character whose Mining reaches what the vein asks for (FM.VEINS)
+    local function NodeRows(veins)
+        local skill, Sums = herbSkill, FM.GatherSums
+        if veins then skill, Sums = mineSkill, FM.VeinSums end
+        if not (nodes and skill > 0 and Sums) then return end
+        local sums = Sums(r.gather, veins and FM.GATHER_MINING or FM.GATHER_HERBALISM)
         for _, sum in pairs(sums.nodes) do
-            if FM.FarmNodeListed(sum, herbSkill) then
+            local known = veins and FM.VEINS and FM.VEINS[tonumber(sum.node) or 0] or nil -- { skill, ore, name }
+            if FM.FarmNodeListed(sum, skill, known and known[1]) then
                 local zone = sums.zones[sum.map and tostring(sum.map) or "?"]
                 local pace = FM.FarmNodePace(zone)
                 local row = { node = sum.node, parts = {}, kills = sum.gathers, first = sum.first,
                     minSkill = sum.minSkill, uiMap = sum.map, x = sum.x, y = sum.y, key = sum.main or "0", kph = pace,
                     paceOwn = pace ~= nil, noRate = pace == nil or nil, active = zone and zone.active or 0,
                     paced = zone and zone.paced or 0, dropSource = "your gathers", coins = 0, loot = 0, skin = 0 }
-                row.mobName = FM.GetName and FM.GetName(row.key) or row.key
+                if veins then
+                    row.vein, row.hits = true, sum.hits
+                    -- its ore, not the stone that came as often; the skill it asks for
+                    if known and (sum.items[tostring(known[2])] or 0) > 0 then row.key = tostring(known[2]) end
+                    if known then row.minSkill = known[1] end
+                end
+                row.mobName = known and known[3] or FM.GetName and FM.GetName(row.key) or row.key
                 row.zone = (sum.map and FM.MapName and FM.MapName(sum.map)) or (sum.map and ("map " .. sum.map)) or "?"
                 local items, paper, noBuyers, cut = 0, 0, 0, 0
                 for _, rate in ipairs(FM.FarmNodeRates(sum, sums.totals[sum.node])) do
@@ -894,8 +915,10 @@ function FM.ComputeFarm(onDone)
                     end
                 end
                 -- the herb nodes (FRV-525), from the gather log alone: Questie is not needed for them
-                local okNodes, errNodes = pcall(NodeRows)
-                if not okNodes and geterrorhandler then geterrorhandler()(errNodes) end
+                for _, veins in ipairs({ false, true }) do -- and the ore veins (FRV-538)
+                    local okNodes, errNodes = pcall(NodeRows, veins)
+                    if not okNodes and geterrorhandler then geterrorhandler()(errNodes) end
+                end
                 -- the best 60 rows with a rate, then the best 60 dungeon rows by their value per kill (FRV-303): each
                 -- kind is cut on its own (a herb node without a pace yet among the second)
                 table.sort(rows, FM.FarmGphBefore)
@@ -918,7 +941,7 @@ function FM.ComputeFarm(onDone)
                 state.eliteKph, state.eliteOwn = eliteKph, eliteOwn
                 state.level = level
                 state.lo, state.hi, state.elites, state.dungeons = lo, hi, elites, dungeons
-                state.nodes, state.herbSkill, state.gatherHead = nodes, herbSkill, gatherHead
+                state.nodes, state.herbSkill, state.mineSkill, state.gatherHead = nodes, herbSkill, mineSkill, gatherHead
                 state.skinSkill = skinSkill
                 state.busy = false
                 state.ended = GetTime and GetTime() or 0

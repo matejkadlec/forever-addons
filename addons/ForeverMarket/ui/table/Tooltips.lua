@@ -313,11 +313,14 @@ local SEED_USE = { plant = " (planted)", combine = " (combined)" }
 -- A herb node's row (FRV-525): a guess says why, one line per item with its units per node (a rare one at its rate over
 -- every zone), which add up to the Per kill column, Bountiful Harvest's grey line; then the zone's pace, the value
 -- without the market's depth, and how many gathers since when. What its columns show (Sure: yours, Per kill, Gold/h)
--- is not repeated, how it is worked out is the Gold/h column's tooltip and the help's Farm (FRV-551)
+-- is not repeated, how it is worked out is the Gold/h column's tooltip and the help's Farm (FRV-551).
+-- An ore vein's row (FRV-538) has the same parts per vein, with its hits per vein and each item's share of the value
 local function NodeTooltip(r)
+    local one = r.vein and "vein" or "node"
     TT:AddLine(r.mobName or "?", 1, 0.82, 0)
-    Note(string_format("Herb node, %s%s%s", r.zone or "?", r.x and string_format(" (%.1f, %.1f)", r.x, r.y) or "",
-        r.minSkill and string_format(", gathered from Herbalism %d", r.minSkill) or ""), LABEL)
+    Note(string_format("%s, %s%s%s", r.vein and "Ore vein" or "Herb node", r.zone or "?",
+        r.x and string_format(" (%.1f, %.1f)", r.x, r.y) or "",
+        r.minSkill and string_format(r.vein and ", asks for Mining %d" or ", gathered from Herbalism %d", r.minSkill) or ""), LABEL)
     if r.sure ~= "yours" then
         local why = {}
         if r.noRate then why[#why + 1] = "no pace of yours in this zone yet" end
@@ -326,7 +329,10 @@ local function NodeTooltip(r)
         Line("Sure", GREY .. "guess  " .. table.concat(why, ", ") .. "|r")
     end
     Sec("kill")
-    Header("Per node (values after the 5% cut)")
+    Header("Per " .. one .. " (values after the 5% cut)")
+    if r.vein and (r.kills or 0) > 0 then
+        Line("Hits per vein", string_format("%.1f", (r.hits or 0) / r.kills))
+    end
     local rest, restN = 0, 0
     for i, p in ipairs(r.parts or {}) do
         if i > 10 then
@@ -334,41 +340,46 @@ local function NodeTooltip(r)
         else
             -- a Scarce material (FRV-413) is marked after its name, a herb seed valued planted or combined (FRV-528)
             -- too, a rare item's rate over every zone after its units
-            TT:AddLine(string_format("  %s%s%s%s%s|r  %s%s a node%s x |r%s%s = |r%s", IconText(p.key), WHITE, Name(p.key),
+            TT:AddLine(string_format("  %s%s%s%s%s|r  %s%s a %s%s x |r%s%s = |r%s%s", IconText(p.key), WHITE, Name(p.key),
                 FM.IsScarce and FM.IsScarce(p.key) and " (Scarce)" or "", p.use and SEED_USE[p.use] or "", GREY, T.PerNode(p.rate),
-                p.pooled and " (all zones)" or "", Money(p.value), GREY, Money(p.per)), 1, 1, 1, true)
+                one, p.pooled and " (all zones)" or "", Money(p.value), GREY, Money(p.per),
+                r.vein and (r.perKill or 0) > 0 and string_format("%s  %.0f%%|r", GREY, p.per / r.perKill * 100) or ""), 1, 1, 1, true)
             DepthNote(p)
         end
     end
     if restN > 0 then TT:AddLine(string_format("  %s%d more items = |r%s", GREY, restN, Money(rest)), 1, 1, 1, true) end
     -- the Legacy perk Bountiful Harvest (FRV-413): your own gathers hold what it found
-    local harvest = FM.BountifulHarvestText and FM.BountifulHarvestText("gathers")
+    local harvest = FM.BountifulHarvestText and FM.BountifulHarvestText(r.vein and "veins" or "gathers")
     if harvest then Note(harvest) end
     Sec("hour")
     if r.noRate then
         TT:AddLine(" ")
-        Note("No rate per hour yet: your gathers in this zone were each more than 5 minutes apart.")
+        Note(string_format("No rate per hour yet: your %s in this zone were each more than 5 minutes apart.",
+            r.vein and "veins" or "gathers"))
     else
         Header("Per hour")
-        Line("Nodes per hour", string_format("%.0f", r.kph or 0) .. GREY .. string_format(
-            "  your pace in this zone, every herb: %d gathers in %d minutes|r", r.paced or 0, math_floor((r.active or 0) / 60 + 0.5)))
+        Line(r.vein and "Veins per hour" or "Nodes per hour", string_format("%.0f", r.kph or 0) .. GREY .. string_format(
+            r.vein and "  your pace in this zone, every ore: %d veins in %d minutes|r"
+                or "  your pace in this zone, every herb: %d gathers in %d minutes|r",
+            r.paced or 0, math_floor((r.active or 0) / 60 + 0.5)))
         if r.paperGph and r.paperGph - (r.gph or 0) >= 0.5 then
             Line("On paper", Money(r.paperGph) .. GREY .. " per hour, every unit at the AH price|r")
         end
     end
     Sec(nil) -- the footnote: under every tooltip of the tab
     TT:AddLine(" ")
-    Note(string_format("From %d of your gathers since %s.", r.kills or 0, r.first and date("%m/%d/%Y", r.first) or "?"))
+    Note(string_format("From %d of your %s since %s.", r.kills or 0, r.vein and "veins" or "gathers",
+        r.first and date("%m/%d/%Y", r.first) or "?"))
 end
 
 -- A Farm row (1.86): a guess says why (FRV-299), one line per part of a kill with its source, which add up to the Per
 -- kill column (each drop as rate x value; a drop the market's depth cuts, FRV-297, says so under it and counts what
 -- sells), then why that pace (FRV-298) and the value without the depth ("On paper"); a dungeon row (FRV-303) has a grey
--- line in place of the rate; a herb node's row (FRV-525) its own (NodeTooltip). What its columns show (Sure: yours or
+-- line in place of the rate; a herb node's and an ore vein's row (FRV-525, FRV-538) their own (NodeTooltip). What its columns show (Sure: yours or
 -- rates, Per kill, Gold/h) is not repeated, where the rates and prices come from is the Gold/h column's tooltip and the
 -- help's Farm (FRV-551)
 local function FarmTooltip(r)
-    if r.node then return NodeTooltip(r) end -- a herb node's row (FRV-525)
+    if r.node then return NodeTooltip(r) end -- a herb node's or ore vein's row (FRV-525, FRV-538)
     TT:AddLine(r.mobName or "?", 1, 0.82, 0)
     Note(string_format("Level %s%s, %s%s", FarmLevel(r), r.elite and " elite" or "", r.zone or "?",
         r.x and string_format(" (%.1f, %.1f)", r.x, r.y) or r.dungeon and " (dungeon)" or ""), LABEL)
@@ -899,9 +910,11 @@ local function TabHints(tab, row)
         local tomtom = _G.TomTom
         if type(tomtom) == "table" and tomtom.AddWaypoint then
             GameTooltip:AddLine(FM.GuideHint("farm.waypoint", row.dungeon and "TomTom arrow to the dungeon's entrance"
+                or row.vein and "TomTom arrow to where you mined it"
                 or row.node and "TomTom arrow to where you gathered it" or "TomTom arrow to the spawns"), HINT_R, HINT_G, HINT_B, true)
         else
             GameTooltip:AddLine(FM.GuideHint("farm.waypoint", row.dungeon and "the dungeon's entrance in the chat (an arrow needs TomTom)"
+                or row.vein and "where you mined it in the chat (an arrow needs TomTom)"
                 or row.node and "where you gathered it in the chat (an arrow needs TomTom)"
                 or "the spawns' place in the chat (an arrow needs TomTom)"), HINT_R, HINT_G, HINT_B, true)
         end

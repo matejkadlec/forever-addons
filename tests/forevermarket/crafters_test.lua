@@ -84,7 +84,7 @@ H.test("crafters: the logged-in character first, then the others with a GUID, th
     H.eq(Keys(list), "Tester,Bankalt,Older", "the order")
     H.eq(list[1].current, true, "the logged-in one")
     H.eq(list[2].level, 40, "Bankalt's saved level")
-    H.eq(list[2].spec, "", "Bankalt has no specialization")
+    H.eq(type(list[2].specs) == "table" and next(list[2].specs), nil, "Bankalt has no specialization (an earlier version's lwSpec)")
     H.eq(list[2].class, "MAGE", "its class")
     H.eq(list[2].who.first, "Bankalt", "its first name for ForeverArtisan")
     H.eq(list[2].who.guid, ALT, "its GUID")

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Builds trade/MiningData.lua: Mining's recipes by spell (FRV-537): the smelts and Mining's camp features. ForeverArtisan
-saves no Mining recipes (its Mining module keeps veins and a skill log), so ForeverMarket builds them from this table
-(trade/Sources.lua) and reads which ones a character knows from the client (C_SpellBook.IsSpellKnown).
+"""Builds trade/MiningData.lua: Mining's recipes by spell (FRV-537): the smelts and Mining's camp features, and the ore
+veins by object with the Mining skill each asks for (FRV-538). ForeverArtisan saves no Mining recipes (its Mining module
+keeps veins and a skill log), so ForeverMarket builds them from this table (trade/Sources.lua) and reads which ones a
+character knows from the client (C_SpellBook.IsSpellKnown).
 
 The WoW: Forever client's own tables: SkillLineAbility keeps Mining's spells (skill line 186); SpellEffect (Effect 24:
 create item, EffectItemType and EffectBasePointsF) and SpellReagents what each makes and needs; SpellCastingRequirements
@@ -11,6 +12,8 @@ Feature") whether it makes a camp feature; SpellName its English name. wago.tool
 builds as product "wowf". Standard library only, Python 3.8+.
 
 The skill at which a trainer teaches each smelt is not in the client's tables: TRAINER_SKILL below is written by hand.
+A vein's skill is the client's (Lock: Type 2, a lock a skill opens, Index 3, Mining, with its Skill), but which lock an
+object has is the server's, so VEINS below names each vein's objects, its ore and its lock by hand.
 
 Usage (from anywhere; rerun it after a client patch and bump the AddOn's version):
   python3 build_mining.py                        # the newest wowf build from wago.tools
@@ -53,8 +56,42 @@ TRAINER_SKILL = {
     1230161: 20,    # Lodestone (a camp feature)
 }
 
+LOCK_SKILL = 2           # Lock.Type of a lock that a skill opens
+LOCK_MINING = 3          # Lock.Index of that skill: Mining
+
+# The ore veins by hand: (name, ore item ID, lock ID, object IDs), the first object the one its veins are counted under
+# (several objects share one name). Object IDs and names: QuestieDB's WoW: Forever object data (read 2026-12-13); the
+# locks as vanilla's objects have them, since no client table says it; the skill of each lock is read from the client,
+# and a lock that is no Mining lock stops the generator. Left out because their lock is not known for sure: Hakkari Thorium, the Obsidian
+# chunks, Cold Iron, Fool's Gold, Starsilver, Spectral Iron and Amber (the Farm tab then goes by the lowest skill you
+# mined one at)
+VEINS = (
+    ("Copper Vein", 2770, 38, (1731, 2055, 3763, 103713, 181248)),
+    ("Poor Copper Vein", 2770, 38, (562111,)),
+    ("Tin Vein", 2771, 39, (1732, 2054, 3764, 103711, 181249)),
+    ("Incendicite Mineral Vein", 3340, 39, (1610, 1667)),
+    ("Silver Vein", 2775, 40, (1733, 105569)),
+    ("Ooze Covered Silver Vein", 2775, 40, (73940,)),
+    ("Lesser Bloodstone Deposit", 4278, 40, (2653,)),
+    ("Iron Deposit", 2772, 41, (1735,)),
+    ("Ooze Covered Iron Deposit", 2772, 41, (73939,)),
+    ("Indurium Mineral Vein", 5833, 25, (19903,)),
+    ("Gold Vein", 2776, 42, (1734, 150080, 181109)),
+    ("Ooze Covered Gold Vein", 2776, 42, (73941,)),
+    ("Mithril Deposit", 3858, 379, (2040, 150079, 176645)),
+    ("Ooze Covered Mithril Deposit", 3858, 379, (123310,)),
+    ("Truesilver Deposit", 7911, 380, (2047, 150081, 181108)),
+    ("Ooze Covered Truesilver Deposit", 7911, 380, (123309,)),
+    ("Dark Iron Deposit", 11370, 719, (165658,)),
+    ("Small Thorium Vein", 10620, 400, (324, 150082, 176643)),
+    ("Ooze Covered Thorium Vein", 10620, 400, (123848,)),
+    ("Rich Thorium Vein", 10620, 939, (175404,)),
+    ("Ooze Covered Rich Thorium Vein", 10620, 939, (177388,)),
+    ("Heavy Thorium Vein", 248815, 4170, (566779,)),
+)
+
 TABLES = ("SkillLineAbility", "SpellEffect", "SpellReagents", "SpellCastingRequirements", "SpellFocusObject", "SpellMisc",
-          "SpellCastTimes", "ItemEffect", "ItemXItemEffect", "SpellName")
+          "SpellCastTimes", "ItemEffect", "ItemXItemEffect", "SpellName", "Lock")
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "trade", "MiningData.lua")
 
@@ -155,11 +192,31 @@ def camp_items(t):
     return items
 
 
+def veins(t):
+    """[object ID] = (the Mining skill its lock asks for, ore item ID, name, kind), kind = the first object of the same
+    vein, None for that one itself."""
+    skills = {}
+    for r in t["Lock"]:
+        for i in range(8):
+            if int(r["Type_%d" % i]) == LOCK_SKILL and int(r["_Index_%d" % i]) == LOCK_MINING:
+                skills[int(r["ID"])] = int(r["Skill_%d" % i])
+                break
+    out = {}
+    for name, ore, lock, objects in VEINS:
+        if skills.get(lock, 0) <= 0:
+            sys.exit("%s: lock %d is no Mining lock of the client" % (name, lock))
+        for obj in objects:
+            if obj in out:
+                sys.exit("object %d is in VEINS twice" % obj)
+            out[obj] = (skills[lock], ore, name, None if obj == objects[0] else objects[0])
+    return out
+
+
 def lua_string(text):
     return '"%s"' % text.replace("\\", "\\\\").replace('"', '\\"')
 
 
-def render(build, made, focus, cast, camps, names):
+def render(build, made, focus, cast, camps, names, nodes):
     out = [
         "local _, FM = ...",
         "",
@@ -188,6 +245,19 @@ def render(build, made, focus, cast, camps, names):
         if made[spell][0] in camps:
             fields.append("camp = true")
         out.append("    [%d] = { %s }," % (spell, ", ".join(fields)))
+    out += [
+        "}",
+        "",
+        "-- The ore veins by object ID (FRV-538), for the Farm tab's vein rows: the Mining skill each asks for is the client's",
+        "-- (Lock), which lock an object has, its ore and its name are written by hand in the generator. kind: the object its",
+        "-- veins are counted under, since several objects share one name. A vein that is not here goes by the lowest skill you",
+        "-- mined one at",
+        "-- [object ID] = { Mining skill, ore item ID, name, kind }",
+        "FM.VEINS = {",
+    ]
+    for obj in sorted(nodes):
+        skill, ore, name, kind = nodes[obj]
+        out.append("    [%d] = { %d, %d, %s%s }," % (obj, skill, ore, lua_string(name), ", kind = %d" % kind if kind else ""))
     out.append("}")
     return "\n".join(out) + "\n"
 
@@ -199,7 +269,7 @@ def build_all(t):
     cast = cast_times(t, set(made))
     camps = camp_items(t)
     names = {int(r["ID"]): r["Name_lang"] for r in t["SpellName"] if int(r["ID"]) in made}
-    return made, focus, cast, camps, names
+    return made, focus, cast, camps, names, veins(t)
 
 
 def main():
@@ -209,11 +279,11 @@ def main():
     args = ap.parse_args()
     build = args.build or newest_build()
     t = {name: rows(args.dir, name, build) for name in TABLES}
-    made, focus, cast, camps, names = build_all(t)
+    made, focus, cast, camps, names, nodes = build_all(t)
     with open(OUT, "w", encoding="utf-8", newline="\n") as f:
-        f.write(render(build, made, focus, cast, camps, names))
-    print("%d Mining recipes (%d with a focus, %d camp features, %d taught at a trainer) of build %s -> %s"
-          % (len(made), len(focus), sum(1 for s in made if made[s][0] in camps), len(TRAINER_SKILL), build,
+        f.write(render(build, made, focus, cast, camps, names, nodes))
+    print("%d Mining recipes (%d with a focus, %d camp features, %d taught at a trainer), %d veins of build %s -> %s"
+          % (len(made), len(focus), sum(1 for s in made if made[s][0] in camps), len(TRAINER_SKILL), len(nodes), build,
              os.path.normpath(OUT)))
 
 
