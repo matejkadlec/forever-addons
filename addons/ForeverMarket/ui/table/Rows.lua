@@ -152,6 +152,17 @@ local function ProfitPerItem(row)
     return row.profit / FM.CraftYield(row.craft) -- what one craft makes on average (FRV-412)
 end
 
+-- The minimum profit per item of a Craft or Flip row (FRV-559): section "Craft" or "Flip" of the settings page's Rows
+-- group, against what one item costs (a craft's cost over what it makes, a flip's over its units). 0 = no minimum
+function FM.TableMinProfit(section, row, s)
+    local rule = FM.SettingRule(s or Settings(), "tableMin" .. section)
+    local cost = type(row) == "table" and tonumber(row.cost)
+    if cost then
+        if row.units then cost = cost / math_max(row.units, 1) else cost = cost / FM.CraftYield(row.craft) end
+    end
+    return FM.PicksMinUnit(rule, cost or 0)
+end
+
 -- Outliers: Tukey fences (3x the interquartile range) on profit per 1g within the tab, and vendor items
 -- listed at over 10x the vendor price (anyone can buy them cheaply, such listings hardly sell)
 local VENDOR_MARKUP_MAX = 10
@@ -402,26 +413,26 @@ local function BuildRows(tab, lookup)
                     Drop("Over reputation level (off)")
                 end
             end
-            -- only crafts can lose money: vendor and AH resell rows are profitable by design
-            -- the settings panel's minimum profit per item; 0g 0s 0c is no minimum (FRV-86, the old "Any")
-            local minProfit = s.tableMinProfit
+            -- the settings page's Min. Craft profit and Min. Flip profit (FRV-559, Settings > Marketplace > Rows): a % of
+            -- what one item costs and / or an amount per item (FM.SettingRule, FM.PicksMinUnit); neither checked: no
+            -- minimum. Craft's applies while its Is profitable is checked, Flip's always (its Vendor flips too)
             if keep and tab.crafts then
                 -- Craft's Is profitable (FRV-291, checked by default): a craft earns (at least 1c per item) and at least
-                -- the minimum; unchecked, every craft, losing ones and those without a known profit too
+                -- its minimum; unchecked, every craft, losing ones and those without a known profit too
                 local per = filters.profitable ~= false and ProfitPerItem(row)
                 if per == nil or (per and per < 0.5) then
                     keep = false
                     Drop("Is profitable")
-                elseif per and type(minProfit) == "number" and per < minProfit then
+                elseif per and per < FM.TableMinProfit("Craft", row) then
                     keep = false
-                    Drop("Minimum profit")
+                    Drop("Min. Craft profit (Settings)")
                 end
-            elseif keep and type(minProfit) == "number" and minProfit > 0 and not tab.favs and not tab.learn and not tab.picks
-                and not tab.upgrades and not tab.sell and not tab.watch and not tab.auctions then
-                local per = ProfitPerItem(row)
-                if not per or per < minProfit then
+            elseif keep and tab.id == "flips" then
+                local min = FM.TableMinProfit("Flip", row)
+                local per = min > 0 and ProfitPerItem(row)
+                if min > 0 and (not per or per < min) then
                     keep = false
-                    Drop("Minimum profit")
+                    Drop("Min. Flip profit (Settings)")
                 end
             end
             -- ignored items show only in Items' Ignored list (FRV-83, FRV-328), a favorite too; the Watchlist lists every

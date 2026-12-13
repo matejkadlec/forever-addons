@@ -5,10 +5,19 @@
 --   * every setting of the page before FRV-255 is on one of the tabs with the same saved key and behavior (the list
 --     below), and Defaults resets every one of them (the two parts on again, the Settings scope kept); so does
 --     Settings' "Restore All Defaults" (OnDefault)
---   * minimum profit per item is three boxes (gold, silver, copper) for one value in copper (FRV-86); the shares of
---     C/24h, the buy or craft rate (FRV-69) and the hours of the materials' reference price (FRV-196) are a slider and a
---     box each, in step; Enter or a lost focus applies (out of range clamped, an empty box among the three counts 0,
---     nothing typed at all keeps the saved value), a changed value plans the picks again, Esc shows the saved value
+--   * an amount is three boxes (gold, silver, copper) for one value in copper (FRV-86); the shares of C/24h, the buy or
+--     craft rate (FRV-69) and the hours of the materials' reference price (FRV-196) are a slider and a box each, in
+--     step; Enter or a lost focus applies (out of range clamped, an empty box among the three counts 0, nothing typed at
+--     all keeps the saved value), a changed input of the plan plans the picks again, Esc shows the saved value
+--   * FRV-559: Marketplace > Rows, Min. Craft profit and Min. Flip profit: "[x] [10] % of what one item costs", "[ ] [g]
+--     [s] [c] per item", "When both are checked:" Min. higher / lower / sum of values; an input greyed while its box is
+--     unchecked, the dropdown while not both are; no plan again (Craft's and Flip's lists only)
+--   * FRV-558: Sniper > Price thresholds, one section each of Global, Picks, Craft, Learn, Flip and Items: "Use global
+--     threshold settings" (all but Global) greys the rest of its section, Picks' "Use dynamic snipe thresholds" greys
+--     its % and amount rows and dropdown; "[ ] Add [1] % to snipes" (one decimal), "[ ] Add [g] [s] [c] to snipes",
+--     "When both are checked:" Add higher / lower / sum of values; greyed controls keep their values; no plan again
+--   * FRV-560: Sniper > Purchases: "Enable offer sound" and "Enable purchase sound" (off), each with Sound, Sound channel
+--     and Time between sounds for the same item, greyed while it is off; then "Confirm every purchase ..."
 --   * the two logic dropdowns (FRV-126) save and plan again; the two window priorities (FRV-219) apply at once
 --   * every box shows its value from its start (FRV-251); a dependent option is greyed while its parent is off; a part
 --     that is off greys its controls (FRV-253); the Settings scope (FRV-254) offers All characters and This character
@@ -93,7 +102,8 @@ local TABLE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan
     "ui/Upgrades.lua", "ui/Chart.lua", H.MARKET_TABLE, "ui/Filters.lua", "core/SlashCommands.lua" }
 
 local function Load(saved, withTable, withTour)
-    local files = withTable and TABLE_FILES or { "core/Core.lua", "core/SlashCommands.lua", "ui/Layers.lua", "ui/Filters.lua" }
+    local files = withTable and TABLE_FILES or { "core/Core.lua", "core/SlashCommands.lua", "ui/Layers.lua", "ui/Filters.lua",
+        "trade/SnipePrice.lua" }
     if withTour then
         files = { unpack(files) }
         files[#files + 1] = "core/Tour.lua"
@@ -149,7 +159,7 @@ local function Shown(FM, keys)
     return table.concat(texts, " ")
 end
 
-local MARKET = { "tableMinProfit", "tableCircPct", "tableFirstPct", "tableTimePct", "tableMatRefHours" }
+local MARKET = { "tableMinCraftPct", "tableMinCraftAmount", "tableCircPct", "tableFirstPct", "tableTimePct", "tableMatRefHours" }
 
 -- Click into a box, type, press Enter (or Esc)
 local function Type(box, text, key)
@@ -193,14 +203,13 @@ H.test("settings page: eight tabs, every setting of the page before FRV-255 on o
         rowTipShiftFull = "Tooltips > Row tooltips", -- FRV-553
         windowMarket = "General > Windows", windowSniper = "General > Windows",
         tableNoOutliers = "Marketplace > Table", databaseClick = "Marketplace > Table",
-        tableMinProfit = "Marketplace > Rows",
         tableMatRefHours = "Marketplace > Materials", tableTimePct = "Marketplace > Materials",
         tablePicksOverGold = "Picks > Budget", tableInvestLogic = "Picks > Budget", tableProfitLogic = "Picks > Budget",
         tablePicksDynamic = "Picks > Plan size", tableCircPct = "Picks > Plan size", tableFirstPct = "Picks > Plan size",
         -- FRV-389: the thresholds of Exclude already listed items in use
         tableListedCountOn = "Picks > Thresholds", tableListedValueOn = "Picks > Thresholds",
         tableListedShare8On = "Picks > Thresholds", tableListedShare24On = "Picks > Thresholds",
-        snipeSound = "Sniper > Purchases", snipeConfirmClick = "Sniper > Purchases",
+        snipeConfirmClick = "Sniper > Purchases",
         snipeRequireUnits = "Sniper > Max units", snipeNoPlan = "Sniper > Max units", -- FRV-506
         watchChat = "Watchlist > Notifications", watchText = "Watchlist > Notifications", watchSound = "Watchlist > Notifications",
         watchSoundKit = "Watchlist > Notifications", watchFlash = "Watchlist > Notifications",
@@ -211,6 +220,13 @@ H.test("settings page: eight tabs, every setting of the page before FRV-255 on o
         tableTabSize = "Tabs > Tab buttons", tableTabFont = "Tabs > Tab buttons", -- FRV-332
         stockOtherChars = "Marketplace > Characters", -- FRV-11
     }
+    -- FRV-558 to FRV-560: Min. Craft and Flip profit (in place of tableMinProfit), the sniper's sounds (in place of
+    -- snipeSound) and its price thresholds
+    for key in pairs(FM.DEFAULTS) do
+        if key:find("^tableMinCraft") or key:find("^tableMinFlip") then PLACES[key] = "Marketplace > Rows" end
+        if key:find("^snipeOffer") or key:find("^snipePurchase") then PLACES[key] = "Sniper > Purchases" end
+        if key:find("^snipeThr") then PLACES[key] = "Sniper > Price thresholds" end
+    end
     for key, place in pairs(PLACES) do H.eq(keys[key], place, key) end
     for key in pairs(keys) do H.eq(PLACES[key] ~= nil, true, "no setting the list does not know: " .. key) end
     H.eq(FM.SettingsTab(), "General", "General first")
@@ -225,9 +241,9 @@ H.test("settings page: the tab used last comes back", function()
     H.eq(FM.SettingsTab(), "Picks", "opened again (the gear, /fm options): still Picks")
 end)
 
-H.test("settings page: a new install shows 0g 0s 1c, 25%, 2%, 2% per second and 8 hours", function()
+H.test("settings page: a new install shows 10% and 0g 0s 0c, 25%, 2%, 2% per second and 8 hours", function()
     local FM, made = Load(nil)
-    H.eq(Shown(FM, MARKET), "0 0 1 25 2 2 8", "the defaults")
+    H.eq(Shown(FM, MARKET), "10 0 0 0 25 2 2 8", "the defaults")
     local _, slider = InputOf(FM, "tableCircPct")
     H.same({ slider.value, slider.min, slider.max, slider.steps }, { 25, 1, 100, 99 }, "the slider: 1 to 100, a step per whole number")
     for i, box in ipairs(made.boxes) do H.eq(box.cursor == 0 or box.text == "https://github.com/matejkadlec/forever-addons/issues", true, "box " .. i .. ": the cursor at its start") end
@@ -235,30 +251,32 @@ end)
 
 H.test("settings page: values of the old dropdowns load into the inputs", function()
     local FM = Load({ settings = { tableMinProfit = 2000, tableCircPct = 33, tableFirstPct = 10 } })
-    H.eq(Shown(FM, MARKET), "0 20 0 33 10 2 8", "20s, 33%, 10%, the new rate's and hours' defaults")
+    H.eq(Shown(FM, MARKET), "10 0 0 0 33 10 2 8", "33%, 10%, the new rate's and hours' defaults; the retired 20s gone (FRV-559)")
     local _, slider = InputOf(FM, "tableCircPct")
     H.eq(slider.value, 33, "the slider shows it too")
 end)
 
-H.test("settings page: gold, silver and copper are one value, an empty box counts 0, a change plans again", function()
+H.test("settings page: gold, silver and copper are one value, an empty box counts 0; Craft's minimum plans nothing", function()
     local FM, _, plans = Load(nil)
-    local boxes = InputOf(FM, "tableMinProfit")
+    local refreshed = 0
+    FM.RefreshTable = function() refreshed = refreshed + 1 end
+    local boxes = InputOf(FM, "tableMinCraftAmount")
     boxes[1].focus = true
     boxes[1]:SetText("1")
     boxes[2]:SetText("")
     Type(boxes[3], "5")
-    H.eq(FM.GetSettings().tableMinProfit, 10005, "1g 0s 5c")
-    H.eq(Shown(FM, MARKET), "1 0 5 25 2 2 8", "shown again split")
-    H.eq(plans(), 1, "planned again")
+    H.eq(FM.GetSettings().tableMinCraftAmount, 10005, "1g 0s 5c")
+    H.eq(Shown(FM, MARKET), "10 1 0 5 25 2 2 8", "shown again split")
+    H.same({ plans(), refreshed }, { 0, 1 }, "no plan again (FRV-559: Craft's list only), the table follows")
     Type(boxes[3], "5")
-    H.eq(plans(), 1, "the same value plans nothing")
+    H.eq(refreshed, 1, "the same value changes nothing")
     for _, box in ipairs({ boxes[1], boxes[2] }) do box:SetText("") end
     Type(boxes[3], "")
-    H.eq(FM.GetSettings().tableMinProfit, 10005, "nothing typed keeps the saved value")
+    H.eq(FM.GetSettings().tableMinCraftAmount, 10005, "nothing typed keeps the saved value")
     Type(boxes[1], "0")
     boxes[3]:SetText("0")
     Type(boxes[3], "0")
-    H.eq(FM.GetSettings().tableMinProfit, 0, "0g 0s 0c may be saved")
+    H.eq(FM.GetSettings().tableMinCraftAmount, 0, "0g 0s 0c may be saved")
 end)
 
 H.test("settings page: a slider's box is clamped to its range, empty keeps it; slider and box stay in step", function()
@@ -303,9 +321,9 @@ H.test("settings page: Esc shows the saved value again and saves nothing", funct
     Type(share[1], "40", "OnEscapePressed")
     H.eq(FM.GetSettings().tableCircPct, 25, "still 25%")
     H.eq(share[1]:GetText(), "25", "25 shown again")
-    local money = InputOf(FM, "tableMinProfit")
+    local money = InputOf(FM, "tableMinFlipAmount")
     Type(money[2], "50", "OnEscapePressed")
-    H.eq(FM.GetSettings().tableMinProfit, 1, "still 1c")
+    H.eq(FM.GetSettings().tableMinFlipAmount, 0, "still 0")
     H.eq(plans(), 0, "nothing planned")
 end)
 
@@ -411,16 +429,18 @@ H.test("settings page: Enable marketplace and Enable sniper, each greying its ow
     H.eq(FM.GetSettings().marketEnabled, false, "the marketplace off")
     H.same({ CheckOf(made, "tableNoOutliers").enabled, CheckOf(made, "tablePicksOverGold").enabled, CheckOf(made, "watchChat").enabled },
         { false, false, false }, "its checkboxes greyed, on every tab")
-    local money, share = InputOf(FM, "tableMinProfit"), select(2, InputOf(FM, "tableCircPct"))
+    local money, share = InputOf(FM, "tableMinCraftPct"), select(2, InputOf(FM, "tableCircPct"))
     H.same({ money[1].enabled, share.enabled }, { false, false }, "its inputs and sliders greyed")
     local _, hours = InputOf(FM, "tableMatRefHours")
     H.eq(hours.enabled ~= false, true, "the material sliders, which the item tooltips use too, not")
     H.same({ DropdownOf(made, "windowMarket").enabled, DropdownOf(made, "tableInvestLogic").enabled }, { false, false }, "its dropdowns")
-    H.same({ CheckOf(made, "snipeSound").enabled, DropdownOf(made, "windowSniper").enabled }, { true, true }, "the sniper's stay")
+    H.same({ CheckOf(made, "snipeOfferSound").enabled, DropdownOf(made, "windowSniper").enabled }, { true, true }, "the sniper's stay")
     H.eq(CheckOf(made, "autoDeepScan").enabled, nil, "the scans are no part's")
     sniper.checked = false
     sniper.scripts.OnClick(sniper)
-    H.same({ CheckOf(made, "snipeConfirmClick").enabled, DropdownOf(made, "windowSniper").enabled }, { false, false }, "the sniper off greys its own")
+    H.same({ CheckOf(made, "snipeConfirmClick").enabled, DropdownOf(made, "windowSniper").enabled,
+        CheckOf(made, "snipeThrGlobalPctOn").enabled, InputOf(FM, "snipeThrGlobalPct")[1].enabled },
+        { false, false, false, false }, "the sniper off greys its own, its price thresholds too")
     market.checked = true
     market.scripts.OnClick(market)
     H.same({ CheckOf(made, "tableNoOutliers").enabled, CheckOf(made, "watchLiveCheck").enabled }, { true, false },
@@ -470,7 +490,9 @@ H.test("settings page: the Watchlist tab's defaults, its numbers clamped, nothin
 end)
 
 H.test("settings page: Defaults and Restore All Defaults reset every setting of the page, the scope stays", function()
-    local saved = { settings = { tableMinProfit = 500, tableCircPct = 40, tableMatRefHours = 3, tableInvestLogic = "either",
+    local saved = { settings = { tableMinCraftPct = 50, tableMinFlipAmountOn = true, snipeThrPicksDynamic = false,
+        snipeThrFlipGlobal = false, snipeThrGlobalPct = 2.5, snipeOfferSound = true, snipePurchaseChannel = "Music",
+        snipeOfferSoundKit = "RAID_WARNING", snipePurchaseGap = 9, tableCircPct = 40, tableMatRefHours = 3, tableInvestLogic = "either",
         windowMarket = "anything", tableNoOutliers = false, autoDeepScan = false, watchQuietMin = 5, watchSoundKit = "RAID_WARNING",
         watchLiveCheck = false, databaseClick = false, sniperEnabled = false, tablePicksOverGold = true, tableInvestPct = 300 } }
     local FM, made, plans = Load(saved)
@@ -485,7 +507,7 @@ H.test("settings page: Defaults and Restore All Defaults reset every setting of 
         end
     end
     H.same({ FM.PartEnabled("sniper"), s.tableInvestPct }, { true, 100 }, "the sniper on again, the Picks % back within 100")
-    H.eq(Shown(FM, MARKET), "0 0 1 25 2 2 8", "shown")
+    H.eq(Shown(FM, MARKET), "10 0 0 0 25 2 2 8", "shown")
     H.eq(plans(), 1, "planned once")
     s.tableCircPct = 70
     FM.SettingsPage().OnDefault()
@@ -829,4 +851,121 @@ H.test("settings page: Sniper > Max units: Require max units on, the Amount dial
     sniper.checked = false
     sniper.scripts.OnClick(sniper)
     H.same({ require.enabled, dd.enabled, note.alpha }, { false, false, 0.45 }, "greyed with the sniper, the footnote too")
+end)
+
+-- FRV-559: Marketplace > Rows
+H.test("settings page: Min. Craft profit and Min. Flip profit, a % and an amount each, greyed as their boxes say", function()
+    local FM, made, plans = Load(nil)
+    local s = FM.GetSettings()
+    for _, prefix in ipairs({ "tableMinCraft", "tableMinFlip" }) do
+        local pctOn, amountOn = CheckOf(made, prefix .. "PctOn"), CheckOf(made, prefix .. "AmountOn")
+        H.same({ pctOn.checked, amountOn.checked, pctOn.enabled, amountOn.enabled }, { true, false, true, true },
+            prefix .. ": the % checked, the amount not, both boxes live")
+        H.same({ InputOf(FM, prefix .. "Pct")[1].enabled, InputOf(FM, prefix .. "Amount")[1].enabled,
+            DropdownOf(made, prefix .. "Logic").enabled }, { true, false, false }, prefix .. ": the amount and the dropdown greyed")
+        local logic = Radios(DropdownOf(made, prefix .. "Logic"))
+        H.same({ logic[1].text, logic[2].text, logic[3].text }, { "Min. higher value", "Min. lower value", "Min. sum of values" },
+            prefix .. ": its choices")
+        H.eq(logic[1].IsSelected(logic[1].value), true, prefix .. ": the higher by default")
+        amountOn.checked = true
+        amountOn.scripts.OnClick(amountOn)
+        H.same({ InputOf(FM, prefix .. "Amount")[1].enabled, DropdownOf(made, prefix .. "Logic").enabled }, { true, true },
+            prefix .. ": both checked, the dropdown live")
+        logic[3].SetSelected(logic[3].value)
+        H.eq(s[prefix .. "Logic"], "sum", prefix .. ": saved")
+        pctOn.checked = false
+        pctOn.scripts.OnClick(pctOn)
+        H.same({ InputOf(FM, prefix .. "Pct")[1].enabled, InputOf(FM, prefix .. "Pct")[1]:GetText(),
+            DropdownOf(made, prefix .. "Logic").enabled }, { false, "10", false }, prefix .. ": the % greyed, its value kept")
+    end
+    H.eq(plans(), 0, "no plan again")
+    H.eq(CheckOf(made, "tableMinCraftPctOn").point[4], 10 + 20, "indented under its heading")
+end)
+
+-- FRV-558: Sniper > Price thresholds
+H.test("settings page: Price thresholds, six sections greyed by global and dynamic, a % with one decimal", function()
+    local FM, made, plans = Load(nil)
+    local s = FM.GetSettings()
+    local function Live(id)
+        local p = "snipeThr" .. id
+        return { CheckOf(made, p .. "PctOn").enabled, InputOf(FM, p .. "Pct")[1].enabled,
+            CheckOf(made, p .. "AmountOn").enabled, InputOf(FM, p .. "Amount")[1].enabled, DropdownOf(made, p .. "Logic").enabled }
+    end
+    H.same(Live("Global"), { true, true, true, false, false }, "Global: the % checked and live, the amount unchecked")
+    H.eq(CheckOf(made, "snipeThrGlobalGlobal"), nil, "Global has no global switch")
+    -- Picks: global off, dynamic on: the pair greyed, dynamic live
+    H.same({ CheckOf(made, "snipeThrPicksGlobal").checked, CheckOf(made, "snipeThrPicksDynamic").checked,
+        CheckOf(made, "snipeThrPicksDynamic").enabled }, { false, true, true }, "Picks: dynamic")
+    H.same(Live("Picks"), { false, false, false, false, false }, "Picks: dynamic greys its % and amount rows and dropdown")
+    local dynamic = CheckOf(made, "snipeThrPicksDynamic")
+    dynamic.checked = false
+    dynamic.scripts.OnClick(dynamic)
+    H.same(Live("Picks"), { true, false, true, false, false }, "dynamic off: the boxes live, their inputs as checked")
+    local global = CheckOf(made, "snipeThrPicksGlobal")
+    global.checked = true
+    global.scripts.OnClick(global)
+    H.same({ CheckOf(made, "snipeThrPicksDynamic").enabled, CheckOf(made, "snipeThrPicksGlobal").enabled },
+        { false, true }, "Picks on global: dynamic greyed too, the switch itself live")
+    H.same(Live("Picks"), { false, false, false, false, false }, "and its pair")
+    -- Craft, Learn, Flip, Items: on global by default, their own 1% kept
+    for _, id in ipairs({ "Craft", "Learn", "Flip", "Items" }) do
+        H.same({ CheckOf(made, "snipeThr" .. id .. "Global").checked, CheckOf(made, "snipeThr" .. id .. "PctOn").checked },
+            { true, true }, id .. ": global, its own % checked")
+        H.same(Live(id), { false, false, false, false, false }, id .. ": greyed")
+    end
+    local craft = CheckOf(made, "snipeThrCraftGlobal")
+    craft.checked = false
+    craft.scripts.OnClick(craft)
+    H.same(Live("Craft"), { true, true, true, false, false }, "Craft on its own")
+    H.eq(InputOf(FM, "snipeThrCraftPct")[1]:GetText(), "1", "its 1% shown")
+    -- both checked: the dropdown, with the threshold's words
+    local amount = CheckOf(made, "snipeThrCraftAmountOn")
+    amount.checked = true
+    amount.scripts.OnClick(amount)
+    H.same(Live("Craft"), { true, true, true, true, true }, "both: everything live")
+    local logic = Radios(DropdownOf(made, "snipeThrCraftLogic"))
+    H.same({ logic[1].text, logic[2].text, logic[3].text }, { "Add higher value", "Add lower value", "Add sum of values" },
+        "the choices")
+    -- the % takes one decimal, 0.1 to 999
+    local pct = InputOf(FM, "snipeThrCraftPct")[1]
+    Type(pct, "1.55")
+    H.same({ s.snipeThrCraftPct, pct:GetText() }, { 1.6, "1.6" }, "one decimal")
+    Type(pct, "0")
+    H.eq(s.snipeThrCraftPct, 0.1, "at least 0.1")
+    H.eq(plans(), 0, "no plan again: the sniper reads them when you snipe")
+end)
+
+-- FRV-560: Sniper > Purchases
+H.test("settings page: the offer and purchase sounds, off by default, their rows greyed until on, then Confirm", function()
+    local FM, made, plans = Load(nil)
+    local s = FM.GetSettings()
+    local at = {}
+    for i, f in ipairs(made.checks) do at[f.settingKey or f.part] = i end
+    H.eq(at.snipeOfferSound < at.snipePurchaseSound and at.snipePurchaseSound < at.snipeConfirmClick, true,
+        "offer, purchase, then Confirm every purchase")
+    for _, kind in ipairs({ "Offer", "Purchase" }) do
+        local p = "snipe" .. kind
+        local switch = CheckOf(made, p .. "Sound")
+        H.same({ switch.Text:GetText(), switch.checked }, { "Enable " .. kind:lower() .. " sound", false }, kind .. ": off")
+        H.same({ DropdownOf(made, p .. "Channel").enabled, InputOf(FM, p .. "Gap")[1].enabled }, { false, false },
+            kind .. ": its channel and time greyed")
+        local channels = Radios(DropdownOf(made, p .. "Channel"))
+        local texts = {}
+        for i, c in ipairs(channels) do texts[i] = c.text end
+        H.same(texts, { "Sound Effects", "Music", "Ambience", "Dialog", "Master" }, kind .. ": the channels")
+        H.eq(channels[1].IsSelected(channels[1].value), true, kind .. ": Sound Effects by default")
+        switch.checked = true
+        switch.scripts.OnClick(switch)
+        H.same({ DropdownOf(made, p .. "Channel").enabled, InputOf(FM, p .. "Gap")[1].enabled }, { true, true },
+            kind .. ": on, live")
+        channels[5].SetSelected(channels[5].value)
+        H.eq(s[p .. "Channel"], "Master", kind .. ": saved")
+        local gap = InputOf(FM, p .. "Gap")[1]
+        H.eq(gap:GetText(), "1", kind .. ": 1 s")
+        Type(gap, "90")
+        H.eq(s[p .. "Gap"], 60, kind .. ": at most 60")
+        Type(gap, "0")
+        H.eq(s[p .. "Gap"], 0, kind .. ": 0, no limit")
+    end
+    H.eq(plans(), 0, "no plan again")
 end)

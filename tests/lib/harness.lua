@@ -53,9 +53,10 @@ end
 -- FRV-448: tables only) follows core/Core.lua, and /fm, the settings page, the sniper's ? and the hint lines read it;
 -- the guided tour's tables (core/Tour.lua, FRV-159) follow it, and the UI files register the tour's anchors with it;
 -- the row tooltips' shared sections and their switches (ui/RowTips.lua, FRV-546) follow the marketplace window's last
--- file, and its row tooltips read them
+-- file, and its row tooltips read them; the sniper's price thresholds (trade/SnipePrice.lua, FRV-558) follow the Picks
+-- plan, and the table's snipe targets read them
 local FOLLOWS = { ["addons/ForeverMarket"] = { ["core/Core.lua"] = "core/Guide.lua", ["core/Guide.lua"] = "core/Tour.lua",
-    ["ui/table/Frame.lua"] = "ui/RowTips.lua" } }
+    ["ui/table/Frame.lua"] = "ui/RowTips.lua", ["trade/Picks.lua"] = "trade/SnipePrice.lua" } }
 
 -- Load AddOn files the way the client does: each file gets (addonName, namespace) as its varargs. An entry of files
 -- that is a list (H.MARKET_TABLE) loads its files in its order; a file of FOLLOWS brings the ones after it.

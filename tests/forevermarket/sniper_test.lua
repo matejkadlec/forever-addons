@@ -62,8 +62,15 @@ local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Searc
 local LEATHER, THICK, SWORD = 2318, 4304, 2488 -- two commodities and an item sold per auction
 local GOLD = 1000000 -- 100g, so the default budget (50%) is 50g
 
-local function Load()
-    local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
+-- extra: files loaded after FILES (the sounds' test: ui/WatchAlert.lua, FRV-560)
+local function Load(extra)
+    local files = FILES
+    if extra then
+        files = {}
+        for _, f in ipairs(FILES) do files[#files + 1] = f end
+        for _, f in ipairs(extra) do files[#files + 1] = f end
+    end
+    local FM, env = H.LoadAddon("addons/ForeverMarket", files)
     FM.InitializeSavedData()
     -- the rules before FRV-506 (an item without a number buys what the budget allows) hold with Require max units in
     -- sniper off; the requirement's own tests turn it on
@@ -690,25 +697,76 @@ H.test("sniper: after a stop, Try again starts sniping again without closing the
     H.eq(FM.SnipeIsActive(), true, "sniping again")
 end)
 
--- FRV-45: the two sounds follow their setting
-H.test("sniper: with the sounds off neither the hit nor the purchase plays one", function()
-    local FM, env, ah = Load()
+-- FRV-560 (one switch for both until 1.154, FRV-45): the offer and the purchase sound, each with its switch (off by
+-- default), its sound (a key the client no longer has plays its default), its channel and its time between two sounds
+-- of the same item, the offer's and the purchase's counted apart
+H.test("sniper: the offer and purchase sounds, off by default, each its own switch, sound, channel and time per item", function()
+    local FM, env, ah = Load({ "ui/WatchAlert.lua" })
     local played = {}
-    env.SOUNDKIT = { MAP_PING = 1, LOOT_WINDOW_COIN_SOUND = 2 }
-    env.PlaySound = function(kit) played[#played + 1] = kit end
+    env.SOUNDKIT = { MAP_PING = 1, LOOT_WINDOW_COIN_SOUND = 2, RAID_WARNING = 3, ALARM_CLOCK_WARNING_2 = 4 }
+    env.PlaySound = function(kit, channel) played[#played + 1] = kit .. "@" .. tostring(channel) end
+    local s = FM.GetSettings()
     FM.SnipeSet(tostring(LEATHER), 100)
-    Offer(env, ah, LEATHER, 90, 5)
-    Buy(FM, env, ah, 90)
-    env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
-    H.same(played, { 1, 2 }, "on: a ping for the hit, coins for the purchase")
-    FM.GetSettings().snipeSound = false
+    local function Round()
+        Offer(env, ah, LEATHER, 90, 5)
+        Buy(FM, env, ah, 90)
+        env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
+    end
+    Round()
+    H.same(played, {}, "off by default: none")
+    H.eq(FM.SnipeItemState(tostring(LEATHER)).units, 5, "the purchase is booked all the same")
+    -- both on: a ping for the offer, coins for the purchase, on Sound Effects
+    s.snipeOfferSound, s.snipePurchaseSound = true, true
+    env.clock = env.clock + 10
+    Round()
+    H.same(played, { "1@SFX", "2@SFX" }, "on: the defaults on Sound Effects")
+    -- the same item again within its second: neither; the offer's time is its own, the purchase's its own
     played = {}
-    env.PlaySound = function(kit) played[#played + 1] = kit end
-    Offer(env, ah, LEATHER, 90, 5)
-    Buy(FM, env, ah, 90)
-    env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
-    H.same(played, {}, "off: none")
-    H.eq(FM.SnipeItemState(tostring(LEATHER)).units, 10, "the purchase is booked all the same")
+    Round()
+    H.same(played, {}, "within 1 s of the last sound of each kind: none")
+    env.clock = env.clock + 1
+    Round()
+    H.same(played, { "1@SFX", "2@SFX" }, "1 s later: both again")
+    -- 0: no limit; a sound and a channel of your own; a key the client no longer has plays the default
+    played = {}
+    s.snipeOfferGap, s.snipeOfferSoundKit, s.snipeOfferChannel = 0, "RAID_WARNING", "Master"
+    s.snipePurchaseSoundKit, s.snipePurchaseGap = "GONE_SINCE_THE_PATCH", 60
+    Round()
+    H.same(played, { "3@Master" }, "the offer: no limit, its own sound and channel; the purchase: within its 60 s")
+    env.clock = env.clock + 60
+    played = {}
+    Round()
+    H.same(played, { "3@Master", "2@SFX" }, "a purchase sound the client no longer has: its default")
+    -- a channel the client refuses with an error: the default channel (FM.PlaySoundKey)
+    played = {}
+    env.PlaySound = function(kit, channel)
+        if channel then error("bad channel") end
+        played[#played + 1] = kit .. "@default"
+    end
+    s.snipePurchaseSound = false
+    Round()
+    H.same(played, { "3@default" }, "refused channel: the client's default; the purchase sound off: none")
+end)
+
+H.test("sounds: the shared helpers play a key or its default on a channel, a preview stops the one before", function()
+    local FM, env = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "ui/WatchAlert.lua" })
+    FM.InitializeSavedData()
+    local played, stopped = {}, {}
+    env.SOUNDKIT = { MAP_PING = 1, LOOT_WINDOW_COIN_SOUND = 2, ALARM_CLOCK_WARNING_2 = 4 }
+    env.PlaySound = function(kit, channel)
+        played[#played + 1] = { kit, channel }
+        return true, #played
+    end
+    env.StopSound = function(handle) stopped[#stopped + 1] = handle end
+    H.eq(FM.SoundKit("GONE", "MAP_PING"), "MAP_PING", "a missing key: the default given")
+    H.eq(FM.SoundKit("GONE"), "ALARM_CLOCK_WARNING_2", "no default given: the Watchlist's")
+    H.eq(FM.PlaySoundKey("LOOT_WINDOW_COIN_SOUND", "MAP_PING", "Dialog"), 1, "its handle")
+    H.same(played[1], { 2, "Dialog" }, "on the channel")
+    FM.PlaySoundKey("LOOT_WINDOW_COIN_SOUND")
+    H.same(played[2], { 2 }, "no channel: the client's default")
+    FM.PreviewSound("MAP_PING", nil, "SFX")
+    FM.PreviewSound("MAP_PING", nil, "Music")
+    H.same({ played[4][2], stopped }, { "Music", { 3 } }, "a preview on its channel stops the one still playing")
 end)
 
 -- FRV-101: a paused item stays in the list with its price and limits, but is not searched, has no hit and is not

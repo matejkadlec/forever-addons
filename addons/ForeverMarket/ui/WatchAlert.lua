@@ -9,11 +9,13 @@ local _, FM = ...
 --     place and size (the newest a quarter of the screen above the center, up to three lines and an "and X more" line
 --     under it), so the two never overlap there. It takes no mouse input: clicks go to the world under it
 --   * The sound: one SOUNDKIT sound, the setting watchSoundKit (every key A-Z with a readable name in the settings
---     page's dropdown, FM.WatchSoundList); a key the client no longer has plays the default, the game clock's alarm
+--     page's dropdown, FM.SoundList); a key the client no longer has plays the default, the game clock's alarm
 --     (Blizzard_TimeManager), which is neither the sniper's ping nor its coin
 --   * The flash: FlashClientIcon() (docs/forever-api-notes.md), the taskbar icon flashes while the game is in the
 --     background (a deep scan at the AH can trip a watch then)
 -- Each is a setting of the settings page's Watchlist tab (watchText, watchSound, watchFlash), read when it shows.
+-- The sound helpers are shared (FRV-560): the sniper's offer and purchase sounds (scan/Sniper.lua) and the settings
+-- page's sound pickers use them with their own default and sound channel.
 
 local type = type
 local pairs = pairs
@@ -44,7 +46,7 @@ local ACRONYMS = { UI = true, IG = true, GS = true, PVP = true, LFG = true, NPC 
 
 -- A SOUNDKIT key as a readable name: "ALARM_CLOCK_WARNING_2" -> "Alarm Clock Warning 2", "UI_BNET_TOAST" ->
 -- "UI Bnet Toast"
-function FM.WatchSoundName(key)
+function FM.SoundName(key)
     local words = {}
     for word in tostring(key):gmatch("[^_]+") do
         local upper = string_upper(word)
@@ -56,12 +58,12 @@ end
 -- Every sound of SOUNDKIT as { key, name }, A-Z by its name (the key breaks a tie); made once, SOUNDKIT does not change
 -- while the game runs
 local soundList
-function FM.WatchSoundList()
+function FM.SoundList()
     if soundList then return soundList end
     local list = {}
     for key, id in pairs(type(SOUNDKIT) == "table" and SOUNDKIT or {}) do
         if type(key) == "string" and type(id) == "number" then
-            local name = FM.WatchSoundName(key)
+            local name = FM.SoundName(key)
             list[#list + 1] = { key = key, name = name, sort = string_lower(name) }
         end
     end
@@ -73,25 +75,33 @@ function FM.WatchSoundList()
     return list
 end
 
--- The sound a key plays: the key while the client has it, else the default
-function FM.WatchSoundKit(key)
+-- The sound a key plays: the key while the client has it, else default (a key of SOUNDKIT; the Watchlist's when nil)
+function FM.SoundKit(key, default)
     if type(key) == "string" and type(SOUNDKIT) == "table" and type(SOUNDKIT[key]) == "number" then return key end
-    return FM.DEFAULTS.watchSoundKit
+    return default or FM.DEFAULTS.watchSoundKit
 end
 
--- Play a sound by its key; returns its handle
-local function Play(key)
-    local id = type(SOUNDKIT) == "table" and SOUNDKIT[FM.WatchSoundKit(key)]
+-- Play a sound by its key (FM.SoundKit with default) on a sound channel (FRV-560, FM.SOUND_CHANNELS: "SFX", "Music",
+-- "Ambience", "Dialog", "Master"; nil: the client's default for AddOns, as the Watchlist's sound); returns its handle.
+-- A channel the client refuses with an error plays on the default instead (docs/forever-api-notes.md, Sounds); a
+-- channel it takes but that is muted stays silent, as the player set it
+function FM.PlaySoundKey(key, default, channel)
+    local id = type(SOUNDKIT) == "table" and SOUNDKIT[FM.SoundKit(key, default)]
     if type(id) ~= "number" or not PlaySound then return nil end
+    if type(channel) == "string" then
+        local ok, _, handle = pcall(PlaySound, id, channel)
+        if ok then return handle end
+    end
     local ok, _, handle = pcall(PlaySound, id)
     return ok and handle or nil
 end
 
--- Play a sound once to hear it (the settings' dropdown and its play button): a preview still playing stops first
+-- Play a sound once to hear it (the settings' sound pickers and their play buttons): a preview still playing stops
+-- first
 local previewHandle
-function FM.WatchPreviewSound(key)
+function FM.PreviewSound(key, default, channel)
     if previewHandle and StopSound then pcall(StopSound, previewHandle) end
-    previewHandle = Play(key)
+    previewHandle = FM.PlaySoundKey(key, default, channel)
 end
 
 ---------------------------------------------------------------- the text on the screen
@@ -162,6 +172,6 @@ end
 function FM.WatchAlert(text)
     local s = FM.GetSettings()
     if s.watchText ~= false and type(text) == "string" and text ~= "" then ShowText(text) end
-    if s.watchSound ~= false then Play(s.watchSoundKit) end
+    if s.watchSound ~= false then FM.PlaySoundKey(s.watchSoundKit, FM.DEFAULTS.watchSoundKit) end
     if s.watchFlash == true and FlashClientIcon then pcall(FlashClientIcon) end
 end

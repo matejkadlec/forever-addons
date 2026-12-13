@@ -137,13 +137,13 @@ H.test("watch alert: a sound the client no longer has plays the default; the lis
     FM.WatchSave(LEATHER, { d = 250 }, env.clock)
     Scan(FM, env, { [LEATHER] = { { 210, 3 } } })
     H.same(env.played, { 12867 }, "the alarm")
-    H.eq(FM.WatchSoundKit("GONE_SINCE_THE_PATCH"), "ALARM_CLOCK_WARNING_2", "the default")
-    H.eq(FM.WatchSoundKit("RAID_WARNING"), "RAID_WARNING", "one it has")
+    H.eq(FM.SoundKit("GONE_SINCE_THE_PATCH"), "ALARM_CLOCK_WARNING_2", "the default")
+    H.eq(FM.SoundKit("RAID_WARNING"), "RAID_WARNING", "one it has")
     local names = {}
-    for i, sound in ipairs(FM.WatchSoundList()) do names[i] = sound.name end
+    for i, sound in ipairs(FM.SoundList()) do names[i] = sound.name end
     H.same(names, { "Alarm Clock Warning 2", "IG Quest List Open", "Map Ping", "Raid Warning", "UI Bnet Toast" },
         "every sound A-Z, readable")
-    FM.WatchPreviewSound("MAP_PING")
+    FM.PreviewSound("MAP_PING")
     H.eq(env.played[#env.played], 3175, "a preview plays the one picked")
 end)
 

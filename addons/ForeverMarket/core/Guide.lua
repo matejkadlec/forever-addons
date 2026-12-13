@@ -153,7 +153,7 @@ GUIDE.clicks = {
         text = "Searches what the row buys at the Auction House (in Auctionator's Shopping tab when it is loaded); away from it a line in the chat." },
     { id = "row.snipe", section = "rows", where = "A row, at the Auction House", keys = "Shift+click",
         hint = "snipe", tabs = { "picks", "latest", "flips", "learn", "levelup", "database", "watch", "favs", "ignored" },
-        text = "Snipes what the row buys: a pick every AH purchase of its plan, a Craft, Learn or Level up row its main material." },
+        text = "Snipes what the row buys: a pick every AH purchase of its plan, a Craft, Learn or Level up row its main material. The price sent is the table's plus its tab's price threshold (Settings > Sniper > Price thresholds)." },
     { id = "row.snipeRestart", section = "rows", where = "A row, at the Auction House", keys = "Shift+right-click",
         tabs = { "picks", "latest", "flips", "learn", "levelup", "database", "watch", "favs", "ignored" },
         text = "Snipes the same with Bought now from 0." },
@@ -282,7 +282,8 @@ GUIDE.sniper = {
     "Scroll the mouse wheel anywhere to buy the newest offer at or under your price, or click Buy in its row. Hold Shift to scroll a window instead: Shift + wheel never buys.",
     "Never pays more than your price, the offers you saw or the budget.",
     "Only stackable items; your own auctions are never bought.",
-    "Marketplace: Shift+click a row, or in its right-click menu Snipe materials... (Add plan to sniper on Picks).",
+    "Marketplace: Shift+click a row, or in its right-click menu Snipe materials... (Add plan to sniper on Picks). It goes in a little over the table's price: Settings > Sniper > Price thresholds.",
+    "Sounds for a new offer and for a purchase: Settings > Sniper > Purchases (off by default).",
     "Every item needs its max units (Settings > Sniper: Require max units in sniper): one without them buys nothing and its row says set max units; an item without a plan asks for them in the Amount dialog.",
 }
 

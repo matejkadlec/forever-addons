@@ -612,6 +612,11 @@ H.test("farm table: sorted by Gold/h either way the dungeon rows stay last, the 
     H.eq(Order(), "Rated High, Rated Low, Zealot, Acolyte", "the rated rows by Gold/h, then the dungeon rows by Per kill, not by name")
     FM.TableSortOf("farm").list[1].desc = false
     H.eq(Order(), "Rated Low, Rated High, Zealot, Acolyte", "the least first: the dungeon rows still last")
+    -- Min. Craft profit and Min. Flip profit (FRV-559) are Craft's and Flip's: never Farm's
+    local s = FM.GetSettings()
+    s.tableMinCraftAmountOn, s.tableMinCraftAmount, s.tableMinFlipAmountOn, s.tableMinFlipAmount = true, 99999, true, 99999
+    s.tableMinCraftPct, s.tableMinFlipPct = 999, 999
+    H.eq(Order(), "Rated Low, Rated High, Zealot, Acolyte", "Farm's rows whatever the minimums")
 end)
 
 ---------------------------------------------------------------- herb nodes (FRV-525)

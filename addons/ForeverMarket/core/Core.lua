@@ -52,8 +52,14 @@ FM.DEFAULTS = {
     watchQuietMin = 60, -- at most one notification per watch in this many minutes (every watch)
     watchLiveCheck = true, -- watched items join the sniper's search round while its window is open at the AH (FRV-151)
     tableNoOutliers = true, -- market table: hide outliers (far off profit per 1g, junk vendor markups)
-    tableMinProfit = 1, -- market table: rows earning less per item are hidden, in copper (settings panel; Picks has
-                        -- its own Profit since FRV-126)
+    -- Settings > Marketplace > Rows (FRV-559; one amount for both, tableMinProfit, until 1.154): the minimum profit per
+    -- item of Craft (while its Is profitable is checked) and of Flip, each a % of what one item costs (PctOn, Pct) and /
+    -- or an amount in copper (AmountOn, Amount); with both checked Logic combines them, "higher" (the higher minimum),
+    -- "lower" or "sum" (FM.MIN_LOGIC); neither checked: no minimum. Picks has its own Profit since FRV-126
+    tableMinCraftPctOn = true, tableMinCraftPct = 10, tableMinCraftAmountOn = false, tableMinCraftAmount = 0,
+    tableMinCraftLogic = "higher",
+    tableMinFlipPctOn = true, tableMinFlipPct = 10, tableMinFlipAmountOn = false, tableMinFlipAmount = 0,
+    tableMinFlipLogic = "higher",
     tableInvestPct = 90, -- picks: "[X] %": the share of your gold the whole plan may use, in percent (at most 100 counts
                          -- unless tablePicksOverGold, then 999; at most 90 until 1.75, FRV-250)
     tableInvestPicks = 3, -- picks: "Picks [Y]": the plan has up to this many picks
@@ -142,7 +148,29 @@ FM.DEFAULTS = {
     buyHistory = {},
     snipeUniversalPct = 50, -- sniper: the budget, % of your gold when it was last refreshed that all items may spend together
     snipeConfirmClick = false, -- sniper: confirm purchases with a second wheel step (settings panel; the game may switch it on)
-    snipeSound = true, -- sniper: a sound for an offer and a purchase (settings panel, FRV-45)
+    -- sniper: Settings > Sniper > Purchases (FRV-560; one switch for both, snipeSound, until 1.154): the sound of a new
+    -- offer and of a purchase, each with its switch (off), its SOUNDKIT key, its sound channel (FM.SOUND_CHANNELS) and
+    -- the seconds between two of the same item (0: no limit)
+    snipeOfferSound = false, snipeOfferSoundKit = "MAP_PING", snipeOfferChannel = "SFX", snipeOfferGap = 1,
+    snipePurchaseSound = false, snipePurchaseSoundKit = "LOOT_WINDOW_COIN_SOUND", snipePurchaseChannel = "SFX",
+    snipePurchaseGap = 1,
+    -- sniper: Settings > Sniper > Price thresholds (FRV-558, trade/SnipePrice.lua): what a snipe from the marketplace's
+    -- table adds to the table's price, one section per tab the click comes from (FM.SNIPE_THR_SECTIONS), each a % of
+    -- the price (PctOn, Pct: one decimal) and / or an amount in copper (AmountOn, Amount), with both checked combined by
+    -- Logic ("higher", "lower", "sum": FM.MIN_LOGIC); a section's Global uses the Global section instead, Picks' Dynamic
+    -- the highest price that still earns the pick's Profit
+    snipeThrGlobalPctOn = true, snipeThrGlobalPct = 1, snipeThrGlobalAmountOn = false, snipeThrGlobalAmount = 0,
+    snipeThrGlobalLogic = "higher",
+    snipeThrPicksGlobal = false, snipeThrPicksDynamic = true, snipeThrPicksPctOn = false, snipeThrPicksPct = 1,
+    snipeThrPicksAmountOn = false, snipeThrPicksAmount = 0, snipeThrPicksLogic = "higher",
+    snipeThrCraftGlobal = true, snipeThrCraftPctOn = true, snipeThrCraftPct = 1, snipeThrCraftAmountOn = false,
+    snipeThrCraftAmount = 0, snipeThrCraftLogic = "higher",
+    snipeThrLearnGlobal = true, snipeThrLearnPctOn = true, snipeThrLearnPct = 1, snipeThrLearnAmountOn = false,
+    snipeThrLearnAmount = 0, snipeThrLearnLogic = "higher",
+    snipeThrFlipGlobal = true, snipeThrFlipPctOn = true, snipeThrFlipPct = 1, snipeThrFlipAmountOn = false,
+    snipeThrFlipAmount = 0, snipeThrFlipLogic = "higher",
+    snipeThrItemsGlobal = true, snipeThrItemsPctOn = true, snipeThrItemsPct = 1, snipeThrItemsAmountOn = false,
+    snipeThrItemsAmount = 0, snipeThrItemsLogic = "higher",
     snipeAutoRefresh = true, -- sniper: "Automatically refresh budget" from your gold every time the window opens (FRV-94)
     snipeManual = false, -- sniper: "Set budget manually": the budget is snipeManualAmount instead of the % (FRV-94)
     snipeManualAmount = 0, -- sniper: the manual budget, in copper
@@ -286,11 +314,14 @@ function FM.FormatCount(n)
     return formatted
 end
 
--- The number inputs of the settings panel (FRV-86) and their whole number ranges: the minimum profit per item in
--- copper (0g 0s 0c = no minimum, to 999g 99s 99c), the shares of C/24h in percent (the first batch within the bounds
--- of its old dropdown, 1 to 10)
+-- The number inputs of the settings panel (FRV-86) and their whole number ranges (a third value: the decimals kept,
+-- rounded): the minimum profit per item of Craft and Flip (FRV-559) as a % (3 digits) and in copper (to 999g 99s 99c),
+-- the shares of C/24h in percent (the first batch within the bounds of its old dropdown, 1 to 10)
 FM.SETTING_RANGE = {
-    tableMinProfit = { 0, 999 * 10000 + 9999 },
+    tableMinCraftPct = { 0, 999 },
+    tableMinCraftAmount = { 0, 999 * 10000 + 9999 },
+    tableMinFlipPct = { 0, 999 },
+    tableMinFlipAmount = { 0, 999 * 10000 + 9999 },
     tableCircPct = { 1, 100 },
     tableFirstPct = { 1, 10 },
     tableTimePct = { 0, 20 }, -- 0 = always the cheaper route
@@ -309,7 +340,75 @@ FM.SETTING_RANGE = {
     watchMinUnits = { 1, 999 },
     watchChangePct = { 1, 999 },
     watchQuietMin = { 0, 999 },
+    -- the sniper's sounds (FRV-560): the seconds between two sounds of the same item (0: no limit)
+    snipeOfferGap = { 0, 60 },
+    snipePurchaseGap = { 0, 60 },
+    -- the sniper's price thresholds (FRV-558): a % with one decimal (0.1 to 999) and an amount (to 999g 99s 99c) per
+    -- section
+    snipeThrGlobalPct = { 0.1, 999, 1 }, snipeThrGlobalAmount = { 0, 999 * 10000 + 9999 },
+    snipeThrPicksPct = { 0.1, 999, 1 }, snipeThrPicksAmount = { 0, 999 * 10000 + 9999 },
+    snipeThrCraftPct = { 0.1, 999, 1 }, snipeThrCraftAmount = { 0, 999 * 10000 + 9999 },
+    snipeThrLearnPct = { 0.1, 999, 1 }, snipeThrLearnAmount = { 0, 999 * 10000 + 9999 },
+    snipeThrFlipPct = { 0.1, 999, 1 }, snipeThrFlipAmount = { 0, 999 * 10000 + 9999 },
+    snipeThrItemsPct = { 0.1, 999, 1 }, snipeThrItemsAmount = { 0, 999 * 10000 + 9999 },
 }
+
+-- How the % and the amount of a pair of settings combine with both checked (FRV-558, FRV-559; FM.PicksMinUnit):
+-- "higher" the higher value, "lower" the lower one, "sum" both added
+FM.MIN_LOGIC = { higher = true, lower = true, sum = true }
+-- The sound channels a sound of the sniper plays on (FRV-560): PlaySound's uiSoundSubType, in the dropdown's order;
+-- "SFX" (Sound Effects) is the default and the one Blizzard's own Lua passes
+FM.SOUND_CHANNELS = {
+    { value = "SFX", text = "Sound Effects" },
+    { value = "Music", text = "Music" },
+    { value = "Ambience", text = "Ambience" },
+    { value = "Dialog", text = "Dialog" },
+    { value = "Master", text = "Master" },
+}
+local CHANNEL_SET = {}
+for _, c in ipairs(FM.SOUND_CHANNELS) do CHANNEL_SET[c.value] = true end
+-- The sections of Settings > Sniper > Price thresholds (FRV-558) in their order: id (the keys' snipeThr<id>...),
+-- global (it has "Use global threshold settings"), dynamic (it has "Use dynamic snipe thresholds": Picks)
+FM.SNIPE_THR_SECTIONS = {
+    { id = "Global" },
+    { id = "Picks", global = true, dynamic = true },
+    { id = "Craft", global = true },
+    { id = "Learn", global = true },
+    { id = "Flip", global = true },
+    { id = "Items", global = true },
+}
+-- The settings with a fixed set of choices (FRV-558 to FRV-560): a saved value that is none of them gets the default
+FM.SETTING_CHOICES = {
+    tableMinCraftLogic = FM.MIN_LOGIC, tableMinFlipLogic = FM.MIN_LOGIC,
+    snipeOfferChannel = CHANNEL_SET, snipePurchaseChannel = CHANNEL_SET,
+}
+for _, section in ipairs(FM.SNIPE_THR_SECTIONS) do FM.SETTING_CHOICES["snipeThr" .. section.id .. "Logic"] = FM.MIN_LOGIC end
+
+-- A % and / or amount pair of settings (prefix .. "PctOn", "Pct", "AmountOn", "Amount", "Logic"; FRV-558, FRV-559) as
+-- a rule of FM.PicksMinUnit: { pct, amount, logic }, the % and the amount only where checked, the logic only with
+-- both; neither checked: {} (no minimum, nothing added)
+function FM.SettingRule(s, prefix)
+    local rule = {}
+    if s[prefix .. "PctOn"] == true then
+        rule.pct = tonumber(s[prefix .. "Pct"]) or tonumber(FM.DEFAULTS[prefix .. "Pct"]) or 0
+    end
+    if s[prefix .. "AmountOn"] == true then rule.amount = tonumber(s[prefix .. "Amount"]) or 0 end
+    if rule.pct and rule.amount then
+        local logic = s[prefix .. "Logic"]
+        rule.logic = FM.MIN_LOGIC[logic] and logic or "higher"
+    end
+    return rule
+end
+
+-- Whether a control of such a pair is live on the settings page (not greyed): the % box ("pct") while its checkbox is
+-- checked, the money boxes ("amount") while theirs is, the dropdown ("logic") while both are; the checkboxes
+-- ("pctOn", "amountOn") always. A greyed control keeps its value
+function FM.SettingPairLive(s, prefix, control)
+    if control == "pct" then return s[prefix .. "PctOn"] == true end
+    if control == "amount" then return s[prefix .. "AmountOn"] == true end
+    if control == "logic" then return s[prefix .. "PctOn"] == true and s[prefix .. "AmountOn"] == true end
+    return true
+end
 
 -- The two checkboxes of the Picks row's Invest and Profit (FRV-126): the % and the amount; with both checked, the
 -- logic setting combines them. At least one box of a pair is always checked
@@ -337,12 +436,18 @@ function FM.PicksToggle(s, pairId, side)
     return true
 end
 
--- Such a setting's value: a whole number, clamped to its range; nil when it is no number at all
+-- Such a setting's value: a whole number (or one with its range's decimals, rounded), clamped to its range; nil when
+-- it is no number at all
 function FM.SettingClamp(key, value)
     local range = FM.SETTING_RANGE[key]
     local n = tonumber(value)
     if not range or not n or n ~= n then return nil end
-    n = math_floor(n)
+    if range[3] then
+        local scale = 10 ^ range[3]
+        n = math_floor(n * scale + 0.5) / scale
+    else
+        n = math_floor(n)
+    end
     if n < range[1] then n = range[1] end
     if n > range[2] then n = range[2] end
     return n
@@ -350,8 +455,10 @@ end
 
 -- Settings of removed features: a tooltip line and the reload offer after the AH that fed price analysis outside the
 -- game (FRV-85), the chat alerts for undercuts and buy prices (FRV-87), the Upgrades tab's "BiS" and "Owned" (1.154,
--- FRV-605: BIS and BCS have keys of their own, so everyone starts on their defaults)
-local REMOVED_SETTINGS = { "adviceLine", "reloadPopup", "alerts", "upgradeBestPerSlot", "upgradeOwned" }
+-- FRV-605: BIS and BCS have keys of their own, so everyone starts on their defaults); retired without migration in
+-- 1.155: the one minimum profit of Craft and Flip (FRV-559) and the sniper's one sound switch (FRV-560)
+local REMOVED_SETTINGS = { "adviceLine", "reloadPopup", "alerts", "upgradeBestPerSlot", "upgradeOwned", "tableMinProfit",
+    "snipeSound" }
 
 -- The saved format's version (ForeverMarketDB.version, FRV-437): raised whenever a build changes the saved format in a
 -- way an older build must not touch. A build that loads a higher version than its own (a player who went back to an
@@ -439,6 +546,10 @@ function FM.InitializeSavedData()
     for key in pairs(FM.SETTING_RANGE) do
         db.settings[key] = FM.SettingClamp(key, db.settings[key]) or FM.DEFAULTS[key]
     end
+    -- the settings with fixed choices (FRV-558 to FRV-560): one of them, else the default
+    for key, choices in pairs(FM.SETTING_CHOICES) do
+        if not choices[db.settings[key]] then db.settings[key] = FM.DEFAULTS[key] end
+    end
     -- the Picks pairs (FRV-126): booleans, one box at least checked (the %), a logic of the two choices
     for _, pair in pairs(FM.PICK_PAIRS) do
         local s = db.settings
@@ -482,8 +593,8 @@ end
 -- The settings that decide what a character's marketplace and plan show (FM.CHAR_SETTINGS) have a scope each
 -- character picks on the settings page ("Settings scope"): "All characters" (the default) reads and writes the
 -- account's values, shared by every character on it; "This character" its own. Everything else stays one value for
--- the account (windows and their places, tooltips, the open tab, sort orders, Favorites, Ignored, the sniper, the
--- scans, Enable marketplace / sniper).
+-- the account (windows and their places, tooltips, the open tab, sort orders, Favorites, Ignored, the sniper but its
+-- sounds and price thresholds (FRV-558, FRV-560), the scans, Enable marketplace / sniper).
 --   * R.settings[char] = { [key] = value }: a character's own values, in the realm and faction bucket, by the
 --     character's key (FM.PlayerName); R.settingsScope[char] = { s = "all" | "char", m = SCOPE_RULE } its scope (m: the
 --     rule that chose it for a character of before 1.75, nil when you chose it). The account's values are in
@@ -529,14 +640,29 @@ FM.CHAR_SETTINGS = {
     -- Expected switch (FRV-474)
     perfChar = true, perfOwn = true, perfView = true,
     -- the settings panel's inputs of the plan and of the tabs' rows
-    tableNoOutliers = true, tableMinProfit = true, tablePicksOverGold = true, tablePicksDynamic = true, tableInvestLogic = true,
+    tableNoOutliers = true, tablePicksOverGold = true, tablePicksDynamic = true, tableInvestLogic = true,
     tableProfitLogic = true,
     tableCircPct = true, tableFirstPct = true, tableTimePct = true, tableMatRefHours = true,
+    -- the minimum profit of Craft and Flip (FRV-559)
+    tableMinCraftPctOn = true, tableMinCraftPct = true, tableMinCraftAmountOn = true, tableMinCraftAmount = true,
+    tableMinCraftLogic = true,
+    tableMinFlipPctOn = true, tableMinFlipPct = true, tableMinFlipAmountOn = true, tableMinFlipAmount = true,
+    tableMinFlipLogic = true,
     -- the thresholds of "Exclude already listed items" in use (FRV-389)
     tableListedCountOn = true, tableListedValueOn = true, tableListedShare8On = true, tableListedShare24On = true,
     -- "Count my other characters" (FRV-11): their stock in the tooltips and Picks
     stockOtherChars = true,
+    -- the sniper's sounds (FRV-560)
+    snipeOfferSound = true, snipeOfferSoundKit = true, snipeOfferChannel = true, snipeOfferGap = true,
+    snipePurchaseSound = true, snipePurchaseSoundKit = true, snipePurchaseChannel = true, snipePurchaseGap = true,
 }
+-- and the sniper's price thresholds (FRV-558), every key of every section
+for _, section in ipairs(FM.SNIPE_THR_SECTIONS) do
+    for _, field in ipairs({ "Global", "Dynamic", "PctOn", "Pct", "AmountOn", "Amount", "Logic" }) do
+        local key = "snipeThr" .. section.id .. field
+        if FM.DEFAULTS[key] ~= nil then FM.CHAR_SETTINGS[key] = true end
+    end
+end
 
 -- The keys of a character's settings where nil is a value it chose (or its own state): the profession dropdown's "all",
 -- the Profit tab's character before a choice (FM.PerfWho), no place on any tab (trade/Places.lua), Level up's Target
@@ -578,6 +704,17 @@ local FillFilterSet -- below (the filters section)
 local function NormalizeCharSettings(own)
     for key in pairs(FM.SETTING_RANGE) do
         if FM.CHAR_SETTINGS[key] and own[key] ~= nil then own[key] = FM.SettingClamp(key, own[key]) end
+    end
+    -- the settings with fixed choices (FRV-558 to FRV-560), a sound's SOUNDKIT key a string
+    for key, choices in pairs(FM.SETTING_CHOICES) do
+        if FM.CHAR_SETTINGS[key] and own[key] ~= nil and not choices[own[key]] then own[key] = nil end
+    end
+    for _, key in ipairs({ "snipeOfferSoundKit", "snipePurchaseSoundKit" }) do
+        if own[key] ~= nil and type(own[key]) ~= "string" then own[key] = nil end
+    end
+    -- the retired settings a character's table may still hold (REMOVED_SETTINGS; not on a newer build's data)
+    if not FM.SavedDataNewer() then
+        for _, key in ipairs(REMOVED_SETTINGS) do own[key] = nil end
     end
     for _, pair in pairs(FM.PICK_PAIRS) do
         if own[pair.pct] ~= nil or own[pair.manual] ~= nil then

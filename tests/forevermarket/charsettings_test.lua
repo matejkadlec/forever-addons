@@ -401,7 +401,7 @@ H.test("scope: every key of FM.CHAR_SETTINGS and of FM.DEFAULTS is one or the ot
     -- the account-wide ones by name: a new setting must be put on one side on purpose
     local ACCOUNT = { autoDeepScan = true, rescanWhileOpen = true, feedAuctionator = true, tooltip = true, chatSummary = true,
         tableShiftTips = true, favoritesView = true, ignoredView = true, snipeUniversalPct = true, snipeConfirmClick = true,
-        snipeSound = true, snipeAutoRefresh = true, snipeManual = true, snipeManualAmount = true, windowMarket = true,
+        snipeAutoRefresh = true, snipeManual = true, snipeManualAmount = true, windowMarket = true,
         windowSniper = true, perfMode = true, perfScope = true, priceMode = true, marketEnabled = true, sniperEnabled = true,
         -- the price watch (FRV-145) and how a met one says so (FRV-147)
         watchChat = true, watchMinUnits = true, watchChangePct = true, watchQuietMin = true, watchText = true,
@@ -425,4 +425,23 @@ H.test("scope: every key of FM.CHAR_SETTINGS and of FM.DEFAULTS is one or the ot
     end
     table.sort(unsorted)
     H.same(unsorted, {}, "a setting with a default is the character's or the account's")
+end)
+
+-- FRV-558 to FRV-560: Min. Craft profit and Min. Flip profit, the sniper's sounds and its price thresholds are the
+-- character's settings (the Settings scope covers them), each with its default
+H.test("scope: Min. Craft and Flip profit, the sniper's sounds and price thresholds follow the Settings scope", function()
+    local FM = Session(nil, "Ada", "G-A")
+    local count, missing = 0, {}
+    for _, prefix in ipairs({ "tableMinCraft", "tableMinFlip", "snipeOffer", "snipePurchase", "snipeThr" }) do
+        for key in pairs(FM.DEFAULTS) do
+            if key:sub(1, #prefix) == prefix then
+                count = count + 1
+                if not FM.CHAR_SETTINGS[key] then missing[#missing + 1] = key end
+            end
+        end
+    end
+    table.sort(missing)
+    H.same(missing, {}, "each in FM.CHAR_SETTINGS")
+    -- 5 + 5 of the minimums, 4 + 4 of the sounds, 5 + 5 x 6 + 1 (Picks' Dynamic) of the thresholds
+    H.eq(count, 54, "every one of them")
 end)

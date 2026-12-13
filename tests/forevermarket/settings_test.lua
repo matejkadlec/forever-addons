@@ -40,10 +40,27 @@ H.test("settings: missing settings get their defaults, saved ones stay", functio
     H.eq(s.tableCircPct, 25, "share of C/24h: 25")
     H.eq(s.tableFirstPct, 2, "first batch of a commodity: 2")
     H.eq(s.tableTimePct, 2, "buy or craft rate: 2% per second (FRV-69)")
-    H.eq(s.tableMinProfit, 1, "minimum profit per item: 0g 0s 1c")
-    -- the sniper (FRV-45, FRV-94): sounds on, the second wheel step off, the budget refreshed at every opening, no
-    -- manual amount
-    H.eq(s.snipeSound, true, "sniper sounds: on")
+    -- Min. Craft profit and Min. Flip profit (FRV-559): 10% of what one item costs, the amount unchecked
+    H.same({ s.tableMinCraftPctOn, s.tableMinCraftPct, s.tableMinCraftAmountOn, s.tableMinCraftAmount, s.tableMinCraftLogic },
+        { true, 10, false, 0, "higher" }, "Min. Craft profit: 10%")
+    H.same({ s.tableMinFlipPctOn, s.tableMinFlipPct, s.tableMinFlipAmountOn, s.tableMinFlipAmount, s.tableMinFlipLogic },
+        { true, 10, false, 0, "higher" }, "Min. Flip profit: 10%")
+    -- the sniper (FRV-45, FRV-94): the second wheel step off, the budget refreshed at every opening, no manual amount;
+    -- its sounds off (FRV-560), each with its default sound on Sound Effects and 1 s per item
+    H.same({ s.snipeOfferSound, s.snipeOfferSoundKit, s.snipeOfferChannel, s.snipeOfferGap },
+        { false, "MAP_PING", "SFX", 1 }, "the offer sound")
+    H.same({ s.snipePurchaseSound, s.snipePurchaseSoundKit, s.snipePurchaseChannel, s.snipePurchaseGap },
+        { false, "LOOT_WINDOW_COIN_SOUND", "SFX", 1 }, "the purchase sound")
+    -- the price thresholds (FRV-558): Global 1%; Picks dynamic; Craft, Learn, Flip and Items the Global section
+    H.same({ s.snipeThrGlobalPctOn, s.snipeThrGlobalPct, s.snipeThrGlobalAmountOn, s.snipeThrGlobalAmount,
+        s.snipeThrGlobalLogic }, { true, 1, false, 0, "higher" }, "Global: 1%")
+    H.same({ s.snipeThrPicksGlobal, s.snipeThrPicksDynamic, s.snipeThrPicksPctOn, s.snipeThrPicksPct,
+        s.snipeThrPicksAmountOn, s.snipeThrPicksAmount }, { false, true, false, 1, false, 0 }, "Picks: dynamic")
+    for _, id in ipairs({ "Craft", "Learn", "Flip", "Items" }) do
+        H.same({ s["snipeThr" .. id .. "Global"], s["snipeThr" .. id .. "PctOn"], s["snipeThr" .. id .. "Pct"],
+            s["snipeThr" .. id .. "AmountOn"], s["snipeThr" .. id .. "Amount"], s["snipeThr" .. id .. "Logic"] },
+            { true, true, 1, false, 0, "higher" }, id .. ": the Global section, its own 1% kept")
+    end
     H.eq(s.snipeConfirmClick, false, "second wheel step: off")
     H.eq(s.snipeAutoRefresh, true, "Automatically refresh budget: on")
     H.eq(s.snipeManual, false, "Set budget manually: off")
@@ -153,30 +170,40 @@ H.test("settings: a broken R.watch goes without harm", function()
     H.eq(r.depth, nil, "nothing to move")
 end)
 
--- FRV-86: the dropdowns became inputs; a saved step carries over, the old "Any" (nothing saved) is the default 1c
-H.test("settings: values of the old dropdowns carry over into the inputs", function()
-    local s = Load({ settings = { tableMinProfit = 2000, tableCircPct = 33, tableFirstPct = 10 } }).GetSettings()
-    H.eq(s.tableMinProfit, 2000, "20s stays")
+-- FRV-86: the dropdowns became inputs; a saved step carries over. FRV-559, FRV-560: the one minimum profit of Craft
+-- and Flip (tableMinProfit) and the one switch of the sniper's sounds (snipeSound) are retired without migration
+H.test("settings: values of the old dropdowns carry over into the inputs; the retired minimum and sound switch go", function()
+    local FM = Load({ settings = { tableMinProfit = 2000, snipeSound = true, tableCircPct = 33, tableFirstPct = 10 } })
+    local s = FM.GetSettings()
+    H.same({ s.tableMinProfit, s.snipeSound }, { nil, nil }, "retired: gone")
+    H.same({ s.tableMinCraftAmountOn, s.tableMinCraftPct, s.snipeOfferSound, s.snipePurchaseSound }, { false, 10, false, false },
+        "the new settings start at their defaults, nothing carried over")
     H.eq(s.tableCircPct, 33, "33% stays")
     H.eq(s.tableFirstPct, 10, "10% stays")
-    s = Load({ settings = { tableCircPct = 25 } }).GetSettings()
-    H.eq(s.tableMinProfit, 1, "Any (no value saved) becomes 0g 0s 1c")
 end)
 
 H.test("settings: broken input values load as whole numbers in range or the default", function()
-    local s = Load({ settings = { tableMinProfit = "x", tableCircPct = 150, tableFirstPct = 0 } }).GetSettings()
-    H.eq(s.tableMinProfit, 1, "no number: the default")
+    local s = Load({ settings = { tableMinCraftAmount = "x", tableCircPct = 150, tableFirstPct = 0 } }).GetSettings()
+    H.eq(s.tableMinCraftAmount, 0, "no number: the default")
     H.eq(s.tableCircPct, 100, "over 100%: 100")
     H.eq(s.tableFirstPct, 1, "under 1%: 1")
     H.eq(Load({ settings = { tableFirstPct = 50 } }).GetSettings().tableFirstPct, 10, "first batch over 10%: 10")
-    s = Load({ settings = { tableMinProfit = -5, tableCircPct = 12.7, tableFirstPct = false } }).GetSettings()
-    H.eq(s.tableMinProfit, 0, "negative: 0")
+    s = Load({ settings = { tableMinFlipPct = -5, tableCircPct = 12.7, tableFirstPct = false } }).GetSettings()
+    H.eq(s.tableMinFlipPct, 0, "negative: 0")
     H.eq(s.tableCircPct, 12, "a fraction: the whole number below")
     H.eq(s.tableFirstPct, 2, "false: the default")
     -- FRV-69: the buy or craft rate, 0 to 20
     H.eq(Load({ settings = { tableTimePct = 0 } }).GetSettings().tableTimePct, 0, "rate 0 stays")
     H.eq(Load({ settings = { tableTimePct = 35 } }).GetSettings().tableTimePct, 20, "rate over 20: 20")
     H.eq(Load({ settings = { tableTimePct = -1 } }).GetSettings().tableTimePct, 0, "negative rate: 0")
+    -- FRV-558: a price threshold's % keeps one decimal, 0.1 to 999; FRV-558 to FRV-560: a choice that is none of its
+    -- choices gets the default, the sound gap 0 to 60
+    s = Load({ settings = { snipeThrGlobalPct = 1.25, snipeThrFlipPct = 0, snipeThrCraftPct = 5000, snipeThrPicksLogic = "both",
+        tableMinFlipLogic = 3, snipeOfferChannel = "Bogus", snipePurchaseChannel = "Master", snipeOfferGap = 61 } }).GetSettings()
+    H.same({ s.snipeThrGlobalPct, s.snipeThrFlipPct, s.snipeThrCraftPct }, { 1.3, 0.1, 999 }, "one decimal, 0.1 to 999")
+    H.same({ s.snipeThrPicksLogic, s.tableMinFlipLogic }, { "higher", "higher" }, "no such choice: the default")
+    H.same({ s.snipeOfferChannel, s.snipePurchaseChannel }, { "SFX", "Master" }, "a channel: one of the list")
+    H.eq(s.snipeOfferGap, 60, "over 60 s: 60")
 end)
 
 H.test("settings: what an input saves is clamped, nothing typed is no value", function()
@@ -187,9 +214,12 @@ H.test("settings: what an input saves is clamped, nothing typed is no value", fu
     H.eq(FM.SettingClamp("tableCircPct", ""), nil, "empty: no value")
     H.eq(FM.SettingClamp("tableFirstPct", "abc"), nil, "letters: no value")
     H.eq(FM.SettingClamp("tableFirstPct", "25"), 10, "first batch: at most 10%")
-    H.eq(FM.SettingClamp("tableMinProfit", 0), 0, "0g 0s 0c may be saved")
-    H.eq(FM.SettingClamp("tableMinProfit", 999 * 10000 + 99 * 100 + 99), 9999999, "999g 99s 99c")
-    H.eq(FM.SettingClamp("tableMinProfit", 10000000), 9999999, "over 999g 99s 99c: clamped")
+    H.eq(FM.SettingClamp("tableMinCraftAmount", 0), 0, "0g 0s 0c may be saved")
+    H.eq(FM.SettingClamp("tableMinFlipAmount", 999 * 10000 + 99 * 100 + 99), 9999999, "999g 99s 99c")
+    H.eq(FM.SettingClamp("snipeThrItemsAmount", 10000000), 9999999, "over 999g 99s 99c: clamped")
+    H.eq(FM.SettingClamp("snipeThrPicksPct", "2.45"), 2.5, "a threshold's %: one decimal")
+    H.eq(FM.SettingClamp("snipeThrPicksPct", "0.04"), 0.1, "at least 0.1")
+    H.eq(FM.SettingClamp("tableMinCraftPct", "12.7"), 12, "a minimum's %: whole numbers")
     H.eq(FM.SettingClamp("tableNoOutliers", 5), nil, "no input setting")
 end)
 
@@ -464,4 +494,30 @@ H.test("settings: the last checked box of a pair stays checked, both may be chec
         H.eq(FM.PicksToggle(s, id, "manual"), false, id .. ": the amount is the last one, refused")
         H.same({ s[pair.pct], s[pair.manual] }, { false, true }, id .. ": still the amount alone")
     end
+end)
+
+-- FRV-558, FRV-559: a pair of settings as a rule, and which of its controls the settings page greys
+H.test("settings: a % and amount pair as a rule; its greyed controls", function()
+    local FM = Load(nil)
+    local s = FM.GetSettings()
+    H.same(FM.SettingRule(s, "tableMinCraft"), { pct = 10 }, "the default: 10% alone")
+    s.tableMinCraftAmountOn, s.tableMinCraftAmount = true, 25
+    H.same(FM.SettingRule(s, "tableMinCraft"), { pct = 10, amount = 25, logic = "higher" }, "both: the logic too")
+    s.tableMinCraftPctOn = false
+    H.same(FM.SettingRule(s, "tableMinCraft"), { amount = 25 }, "the amount alone")
+    s.tableMinCraftAmountOn = false
+    H.same(FM.SettingRule(s, "tableMinCraft"), {}, "neither: no minimum")
+    s.tableMinCraftPctOn, s.tableMinCraftAmountOn, s.tableMinCraftLogic = true, true, "sum"
+    H.eq(FM.SettingRule(s, "tableMinCraft").logic, "sum", "its logic")
+    -- the inputs live while their box is checked, the dropdown while both are; the boxes always
+    s.tableMinFlipPctOn, s.tableMinFlipAmountOn = true, false
+    H.same({ FM.SettingPairLive(s, "tableMinFlip", "pctOn"), FM.SettingPairLive(s, "tableMinFlip", "pct"),
+        FM.SettingPairLive(s, "tableMinFlip", "amountOn"), FM.SettingPairLive(s, "tableMinFlip", "amount"),
+        FM.SettingPairLive(s, "tableMinFlip", "logic") }, { true, true, true, false, false }, "the % alone")
+    s.tableMinFlipAmountOn = true
+    H.same({ FM.SettingPairLive(s, "tableMinFlip", "amount"), FM.SettingPairLive(s, "tableMinFlip", "logic") },
+        { true, true }, "both: the dropdown too")
+    s.tableMinFlipPctOn = false
+    H.same({ FM.SettingPairLive(s, "tableMinFlip", "pct"), FM.SettingPairLive(s, "tableMinFlip", "logic") },
+        { false, false }, "the amount alone")
 end)

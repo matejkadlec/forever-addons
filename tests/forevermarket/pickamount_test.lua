@@ -744,6 +744,31 @@ H.test("amount: a flip's units stay whole for the sniper, its number counts from
         "lowered to 2: the sniper is given 2, counted from the edit")
 end)
 
+-- Review round 1 of pull request 220 (FRV-558): a set flip's units bought since its edit come off its purchases when
+-- the plan is made again as of its moment (ShowSet); the sniper's dynamic price stays the one of the plan's own units
+-- (it rose by the units over the units left)
+H.test("amount: a set flip's dynamic snipe price stays its plan's after purchases since the edit", function()
+    local FM, env = Setup({ ["105"] = 27 })
+    local flip = { key = "105", kind = "under", sell = 9999, usual = 10000, top = 6000, units = 5, support = 55, wall = 10000, qty = 60, sold12 = 10, st = { u72 = 10000, buyers = 108, listed72 = 60, swing = 0.2, fresh = true } }
+    local out = { flips = { flip } }
+    Shown(FM, env, out, { ["105"] = { ladder = { { 4000, 2 }, { 6000, 3 }, { 10000, 55 } }, qty = 60, own = 0 } })
+    local editAt = env.clock
+    local _, _, pick = Set(FM, env, "105", 2)
+    H.eq(pick.buys[1].ah, 2, "set to 2: it buys 2")
+    H.eq(pick.snipeDyn.spend, pick.buys[1].ah * pick.buys[1].top, "the plan's spend: its units at their top")
+    local rule = FM.trade.pickProfit
+    local before = FM.PickSnipePrices(pick, rule)
+    H.eq(type(before) == "table" and before["105"] > pick.buys[1].top, true, "a dynamic price over the plan's")
+    -- one unit bought since the edit, then the plan made again as of its moment
+    env.clock = env.clock + 60
+    FM.BoughtSince = function(key, since) return (key == "105" and since <= editAt) and 1 or 0 end
+    FM.ReplanPicks()
+    env.FlushTimers()
+    pick = PickOf(FM.trade, "105")
+    H.eq(pick.buys[1].ah, 1, "the unit bought since comes off what it buys")
+    H.same(FM.PickSnipePrices(pick, rule), before, "the same dynamic price, not twice it")
+end)
+
 H.test("amount: a flip in the plan takes nothing from a craft's purchases of the same item", function()
     -- the plan: a flip of item 900 first, then a craft that buys 11 of it as its material
     local FM, env = Setup({ ["900"] = 27, ["100"] = 27 }, nil, 100000) -- 10g: a small flip is worth a pick
