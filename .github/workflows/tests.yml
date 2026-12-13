@@ -25,6 +25,8 @@ jobs:
 
       - name: Install Lua 5.1
         run: |
+          # Lua comes from Ubuntu's archive: the runner's Microsoft source is dropped, so its outage fails no run
+          grep -rl packages.microsoft.com /etc/apt/sources.list.d | xargs -r sudo rm -f
           sudo apt-get update -q
           sudo apt-get install -y -q lua5.1
 
