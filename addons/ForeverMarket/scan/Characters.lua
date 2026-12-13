@@ -2,10 +2,12 @@ local _, FM = ...
 
 -- Your characters on this realm and faction (FRV-35): who they are, what each one holds where, and one reader for
 -- the stock of the others. Every reading is per character key (FM.PlayerName, core/Core.lua) in the realm bucket:
---   * R.charInfo[key] = { guid, full = "First Surname", class, seen } (the key's character, since 1.23); level and
---     lwSpec (its Leatherworking specialization, "" for none) since 1.99 (FRV-12): what its recipes are read with while
---     another character is logged in; mining (its Mining skill, cap and the smelts it knows: { skill, max, known =
---     { spell, ... }, t }) since 1.150 (FRV-537, trade/Mining.lua), nil for a character without Mining
+--   * R.charInfo[key] = { guid, full = "First Surname", class, seen } (the key's character, since 1.23); level since
+--     1.99 (FRV-12) and specs (the spells of its specializations, { 9787, 17039 }, {} for none) since 1.161 (FRV-536):
+--     what its recipes are read with while another character is logged in. Until 1.161 lwSpec (Leatherworking's alone,
+--     by its short name, "" for none), still read for a character that has not logged in since (FM.SavedSpecs); mining
+--     (its Mining skill, cap and the smelts it knows: { skill, max, known = { spell, ... }, t }) since 1.150 (FRV-537,
+--     trade/Mining.lua), nil for a character without Mining
 --   * R.bags[key] = "t|id:all:free,..." the bags at logout and after bag changes (at most every few minutes)
 --   * R.bank[key], R.mailbox[key] and R.mailboxFull[key] (scan/Worth.lua), R.owned[key] (scan/Ledger.lua), R.goldLast[key]
 --   * R.accountBank = "t|id:all:free,..." the account bank, once per realm bucket, while Blizzard lets you view it, and
@@ -87,9 +89,9 @@ local function Touch()
     local class
     if UnitClass then _, class = UnitClass("player") end
     if not FM.IsSecret(class) and type(class) == "string" then info.class = class end
-    -- its level and Leatherworking specialization, for its recipes while another character is logged in (FRV-12)
+    -- its level and specializations, for its recipes while another character is logged in (FRV-12, FRV-536)
     info.level = FM.PlayerLevel() or info.level
-    if FM.LeatherSpec then info.lwSpec = FM.LeatherSpec() or "" end
+    if FM.CharacterSpecs then info.specs = select(2, FM.CharacterSpecs()) end
     -- its Mining skill and smelts, for its smelts while another character is logged in (FRV-537); kept while the
     -- client does not answer
     if FM.MiningRead then
@@ -565,8 +567,8 @@ end
 -- on, every other character of this realm and faction that has logged in with its GUID known (R.charInfo of this
 -- realm bucket: a character of another realm or faction is in another bucket, one forgotten with /fm forget is gone
 -- from it), the latest seen first. { key, name = its key (the short name the steps use), class, current, level and
--- spec as it last saved them (nil: not known yet), who = { first, guid } for its ForeverArtisan entries (nil for the
--- logged-in one: FM.ArtisanEntries finds its own) }
+-- specs (a set of spells, FM.SavedSpecs) as it last saved them (nil: not known yet), who = { first, guid } for its
+-- ForeverArtisan entries (nil for the logged-in one: FM.ArtisanEntries finds its own) }
 function FM.CraftCharacters()
     local r = FM.R()
     local me = FM.PlayerName()
@@ -583,7 +585,7 @@ function FM.CraftCharacters()
             local full = type(info.full) == "string" and info.full or key
             others[#others + 1] = { key = key, name = key, seen = tonumber(info.seen) or 0,
                 class = type(r.chars[key]) == "string" and r.chars[key] or info.class,
-                level = tonumber(info.level), spec = type(info.lwSpec) == "string" and info.lwSpec or nil,
+                level = tonumber(info.level), specs = FM.SavedSpecs and FM.SavedSpecs(info) or nil,
                 mining = type(info.mining) == "table" and info.mining or nil, -- its Mining (FRV-537)
                 who = { first = full:match("^(%S+)") or key, guid = info.guid } }
         end

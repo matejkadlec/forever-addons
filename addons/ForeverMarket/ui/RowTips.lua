@@ -157,7 +157,7 @@ FM.ROW_TIP_TABS = {
     } },
     { id = "farm", label = "Farm", group = "character", sections = {
         { id = "kill", label = "Per kill", default = true,
-            tip = "What one kill brings, part by part: coins, drops, other loot and the skin; a herb node's row: what one node brings." },
+            tip = "What one kill brings, part by part: coins, drops, other loot and the skin; a herb node's or ore vein's row: what one node brings." },
         { id = "hour", label = "Per hour", default = true,
             tip = "The kills or nodes per hour and why that pace, and the gold per hour with no cut by the market's depth." },
     } },

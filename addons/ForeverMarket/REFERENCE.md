@@ -788,22 +788,26 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   vendor sells it: open one once to read its price." where QuestieDB names one, `FM.QuestieSells`; until 1.116 "(not
   listed, no vendor)") say so.
   Recipes that need a higher skill cap (`FM.sources.later`) only go to the Learn tab.
-* Leatherworking specializations (1.39, FRV-110, trade/Sources.lua): a recipe still to learn that needs Dragonscale,
-  Elemental or Tribal Leatherworking (`craft.spec`) is gone in every tab (Craft, Learn, Picks, Favorites' best use)
-  for a character with another specialization; with its own it is as before. Without a specialization it stays in
-  Craft and Learn with a grey "Tribal" after its name and "Requires Tribal specialization" in red under the name in
-  its tooltip (`craft.specNeed`), and Picks never plans it: its reason is "needs the Tribal Leatherworking
-  specialization". A learned recipe always stays. Which recipe needs which: for a pattern the game's data has (1.130,
-  FRV-458: the recipe its item ID teaches), the table below by that recipe; else a vendor pattern's lines that
-  ForeverArtisan saved or a pattern on the AH from its tooltip ("Requires Tribal Leatherworking", in the client's
-  words when it has them), else that table from the WoW: Forever client's own data (build 1.60.1.71037: every pattern whose `RequiredAbility` is the
-  specialization's spell, and the recipe it teaches): 20 Dragonscale, 19 Elemental and 21 Tribal recipes taught by
-  a pattern, plus the four the specialization trainers teach (Dragonscale Gauntlets and Breastplate, Helm of Fire,
-  Feathered Breastplate); of them ForeverArtisan's Leatherworking list holds 14, 17 and 20 (the rest are Season of
-  Discovery recipes Forever does not show). ForeverArtisan's recipe data holds no specialization. The character's
-  specialization is its spell (10656 / 10658 / 10660, `C_SpellBook.IsSpellKnown`, `FM.LeatherSpec`), read with
-  every build of the sources and on `SPELLS_CHANGED`: learning one at the trainer makes a new plan and the tabs
-  follow without a `/reload`. ForeverMarket's own item tooltip lists no recipes, so nothing there changes
+* Specializations (Leatherworking 1.39, FRV-110; Blacksmithing 1.161, FRV-536; trade/Sources.lua): Leatherworking's
+  Dragonscale, Elemental and Tribal, Blacksmithing's Armorsmith and Weaponsmith, and a Weaponsmith's Master Swordsmith,
+  Master Hammersmith and Master Axesmith. A recipe still to learn that needs one (`craft.spec`) is gone in every tab
+  (Craft, Learn, Picks, Favorites' best use) for a character that chose another one of the same choice: Armorsmith
+  against Weaponsmith (and its Masters), one Master against the others; with its own it is as any recipe. While the
+  choice is open (no specialization, or a Weaponsmith without a Master for the Masters' recipes) it stays in Craft and
+  Learn with a grey "Armorsmith" after its name and "Requires Armorsmith specialization" in red under the name in its
+  tooltip (`craft.specNeed`), and Picks never plans it: its reason is "needs the Armorsmith specialization" ("needs the
+  Tribal Leatherworking specialization"). A learned recipe always stays. Which recipe needs which: what the pattern that
+  teaches it asks for in the client's own data (`ItemSparse` `RequiredAbility`, `FM.PATTERN_ABILITY` in
+  trade/PatternData.lua, build 1.60.1.71346: 61 patterns for a Leatherworking specialization, 54 for a Blacksmithing
+  one), else the four recipes Leatherworking's specialization trainers teach (Dragonscale Gauntlets and Breastplate, Helm
+  of Fire, Feathered Breastplate); a pattern the data does not have by its own line, a vendor pattern's that
+  ForeverArtisan saved or a pattern's on the AH from its tooltip ("Requires Tribal Leatherworking", in the client's words
+  when it has them). ForeverArtisan's recipe data holds no specialization. Engineering's two (Gnomish 20219, Goblin
+  20222) are in the data and change nothing yet (FRV-549). The character's specializations are the spells it knows
+  (10656 / 10658 / 10660, 9788 / 9787, 17039 / 17040 / 17041, `C_SpellBook.IsSpellKnown`, `FM.CharacterSpecs`; a Master
+  counts as a Weaponsmith too), read with every build of the sources and on `SPELLS_CHANGED`: learning one makes a new
+  plan and the tabs follow without a `/reload`. ForeverMarket's own item tooltip lists no recipes, so nothing there
+  changes
 * Mining (1.150, FRV-537, trade/Mining.lua): the eighth profession. ForeverArtisan's Mining module saves veins, a
   skill log and each character's skill, but no recipes, so a miner's recipes come from the client's own data
   (trade/MiningData.lua, made by `tools/build_mining.py`: the 15 smelts and Mining's three camp features, Lodestone,
@@ -1323,8 +1327,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   `LW@Bankalt`; one no longer read falls back to "All professions"); under it, the professions ForeverArtisan knows a
   character has but whose recipes it never read ("Recipes not read yet: open the window once on", "Tailoring:
   Bankalt"). Another character's recipe uses its own skill (skill colors, "learnable now", Over skill level) and level
-  (as its last login saved it, else ForeverArtisan's), and its Leatherworking specialization as its last login saved
-  it; its standing is not read, so a recipe that needs a reputation counts as not allowed ("Bankalt's standing is not
+  (as its last login saved it, else ForeverArtisan's), and its specializations as its last login saved
+  them; its standing is not read, so a recipe that needs a reputation counts as not allowed ("Bankalt's standing is not
   known"). The row tooltip says "Crafted by Bankalt, recipes read 3d ago" ("To learn by ..."), and "Also known by"
   names the other characters that know the recipe. Picks takes their recipes as candidates; such a pick's steps start
   "On Bankalt: buy ...  >  make ...  >  list ..." and name the materials from Bankalt's side: its own are "your bags",
@@ -3036,7 +3040,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   sellers, so both look the same). One measured rate shown over both listing durations, so a row says straight away
   whether an 8h or a 24h listing sells. Grey = taken from the 3 day window.
 * **Farm** (trade/Farm.lua, scan/FarmLog.lua, scan/GatherLog.lua) = hostile mobs in the Mob level range of its
-  filters and, since 1.146 (FRV-525), the herb nodes of your own gathers ranked by gold per hour, the best 60. Mobs, spawns and drop rates from Questie (Wowhead data for ~2000 items quests use: cloth,
+  filters and the herb nodes (since 1.146, FRV-525) and ore veins (since 1.161, FRV-538) of your own gathers, ranked by
+  gold per hour, the best 60. Mobs, spawns and drop rates from Questie (Wowhead data for ~2000 items quests use: cloth,
   leather, meat), replaced by your own drops after 20 kills; coins from your kills after 5 (else your average at
   that level); skins from ForeverArtisan's skinning log, or your own skins for a mob it has not (also adds beasts
   without notable drops; "Best drop" shows the skin when it is worth more per kill than the best drop); prices
@@ -3117,8 +3122,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     row only from your own gathers): one row per herb node and zone that the gather log (below) holds 20 or more
     gathers of, from every character of the realm (`FM.FarmNodeListed`), named by the item most of its gathers gave
     (the herb, its icon in front) with "(n gathered)", the zone of the gathers' map, "skill n" in Level for the lowest
-    Herbalism it was gathered at. A character sees it while its own Herbalism (the client's profession list, else
-    ForeverArtisan's Herbalism data, `FM.GatherSkill`) is at least that skill; a character without Herbalism sees no
+    Herbalism it was gathered at. A character sees it while its own Herbalism (the client's profession list, while it
+    cannot be read ForeverArtisan's Herbalism data, `FM.GatherSkill`) is at least that skill; a character without Herbalism sees no
     node rows, and the mob rows are the same either way. Per kill is the value per node: each item's units per gather
     at what selling it brings, with the market's depth as the mob rows count it (a session's units = nodes per hour x
     2 x the units per gather); a herb seed at its Best (1.147, FRV-528: sold, planted in a Greenhouse someone placed or
@@ -3137,6 +3142,24 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     you gathered it (else the place in the chat). Lines the seed log marked a plant's result (`p`) are no world node and
     are skipped. The pass runs again when the gather log has a new line (`FM.EnsureFarm`); the footer adds your
     herbalism. No Questie needed: without it the node rows still show
+  * Ore veins (1.161, FRV-538, the same Nodes checkbox): one row per kind of vein and zone with 20 or more **veins** in
+    the gather log, from every character of the realm, by the herb nodes' rules with one vein in place of one gather. A
+    vein takes several hits (2 to 4 on the maintainer's log, about 4 s apart) and the log has a line for each: the hits
+    with one mark at one node within 5 minutes are one vein (`FM.VeinSums`, scan/GatherLog.lua), so 20 hits of seven
+    veins make no row, and the value per vein is everything all its hits gave (ore, stone, gems, Scarce materials). Objects
+    of one name (the client has three Copper Veins) are one kind, under the first one's ID. The row is named by the vein
+    ("Tin Vein", its ore's icon in front) with "(n mined)" and "skill n" in Level, the Mining the vein asks for: both
+    from `FM.VEINS` (trade/MiningData.lua: object ID -> skill, ore, name, kind), where the skill is the vein's lock in
+    the client's data. A character sees the row while its own Mining (the client's profession list) reaches that skill,
+    whatever the vein was mined at; a vein the table does not have is named by its main item and asks for the lowest
+    skill it was mined at. An item that came in fewer than 1 in 10 veins of the kind, over every zone together (a gem),
+    counts at its rate over all of them, with "(all zones)" in the tooltip. Kills/h is the veins per hour from the log's
+    active time in that zone, every ore mined there: from the last hit before a vein (at most 5 minutes earlier, on the
+    same character) to the vein's own last hit, so the time its hits take is in it. Tooltip: the zone and place with the
+    skill it asks for, the hits per vein, one line per item "units a vein x value = per vein" and its share of the
+    vein's value in percent, Bountiful Harvest's line naming your veins, veins per hour with the veins and minutes behind
+    them, On paper, and "From n of your veins since <date>." The footer adds your mining; herb rows are the same with and
+    without veins in the log
   * Farm log `R.farm.mobs[npcID] = { n, z, lv, l = corpses looted, k = kills by experience, c = coins, s = skins,
     d = drops, sk = skin loot }`: corpses from the loot window sources (GUID -> NPC ID; the client keeps the
     combat log from AddOns), kills without loot from "X dies, you gain N experience". The pace: `R.farm.active`
@@ -3162,11 +3185,14 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     (node "i" and the main item: the item of the most units). One cast books one line; a cast without loot and loot
     without a cast book nothing; a loot window of corpses ends the cast without a line (that is the farm log's loot).
     The farm log and the item cost pool are not touched: a gathered unit costs nothing. Each hit of an ore vein is a
-    line of its own; the hits of one vein share its mark (`FM.GatherVeins`, FRV-531). Read by `FM.GatherSums` (per
+    line of its own; the hits of one vein share its mark (`FM.GatherVeins`, FRV-531; `FM.VeinSums`, the sums below with
+    one vein as one gather, FRV-538). Read by `FM.GatherSums` (per
     node and map, per node over every map, per map with its active time: the gaps of up to 5 minutes between one
     character's gathers of the skill line, to the map of the gather that closes the gap; a line without a GUID takes
-    the object node whose lines most often had its main item). Which spell ID the live client reports and the loot
-    sources of a node are not yet verified in game
+    the object node whose lines most often had its main item). Your own skill (`FM.GatherSkill`) is the client's
+    profession list's; ForeverArtisan's Herbalism or Mining data answers only while that list cannot be read, so a
+    profession you dropped counts as 0 (1.161, FRV-542). Seen in game for ore veins (the maintainer's log of
+    2026-12-13: 89 hits, every one with its object's ID and mark); a herb node is not yet verified in game
   * Seed log (1.147, FRV-526, scan/SeedLog.lua, `R.seeds` and `R.seedPlants`, format in Data format): what your own
     herb seed plants and Seed Hybridizer combines gave, read by the seed's worth (In game, What this seed is worth) and
     Farm's herb node rows. A **plant** is your cast of one of the four seeds' plant spells or their item use spells
@@ -5511,11 +5537,13 @@ Picks skip).
   no dip (a new price, a flood, a swinging price), `lo` the low of those days (`false` = none), `ag` Listed again saw
   the item gone since its last notification. At most 100
 * `chars[char]` = the class file (`true` before 1.23, which never read it); `charInfo[char]` = `{ guid, full, class,
-  seen, since, bagsEmpty, upgradeScale, level, lwSpec }` the character behind a key (1.23; `since` = when a full-name key began; `bagsEmpty` =
+  seen, since, bagsEmpty, upgradeScale, level, specs, mining }` the character behind a key (1.23; `since` = when a full-name key began; `bagsEmpty` =
   `login,<t>` / `logout,<t>`, the last read of its bags that found nothing and was not saved, 1.31; `upgradeScale` =
-  Pawn's name of the scale chosen in the Upgrades tab's Spec dropdown, 1.54, FRV-205; `level` and `lwSpec` = its level and
-  Leatherworking specialization at its last login and logout, "" for none, for its recipes while another character
-  plays, 1.99, FRV-12); `bags[char]` `t|id:all:free,...` the bags at logout and a few minutes
+  Pawn's name of the scale chosen in the Upgrades tab's Spec dropdown, 1.54, FRV-205; `level` = its level at its last
+  login and logout, for its recipes while another character plays, 1.99, FRV-12; `specs` = the spells of its
+  specializations then, `{ 9787, 17039 }`, `{}` for none, 1.161, FRV-536; from 1.99 to 1.160 `lwSpec`, Leatherworking's
+  alone by its short name, "" for none, still read for a character that has not logged in since; `mining` = its Mining
+  skill, cap and smelts, 1.150, FRV-537); `bags[char]` `t|id:all:free,...` the bags at logout and a few minutes
   after changes (1.23); `accountBank` `t|id:all:free,...` the account bank, once per realm bucket (1.23)
 * `worth[char]` readings `t,gold,held,seen,all,saw[,mark]` (about one per hour, the first that saw something new kept
   apart; `seen` = `h` + `b` bank and / or `m` mailbox + the rule, `c4` = counted at cost (1.38: only readings of the
@@ -5946,9 +5974,9 @@ python3 tools/build_skillup.py --csv SkillLineAbility.csv --item Item.csv --item
 
 `tools/build_patterns.py` (1.130, FRV-458; Python 3.8+, standard library only) makes `trade/PatternData.lua`: the
 recipe each pattern of the eight professions teaches (Mining's two Blueprints since 1.150; `Item` class 9, `ItemXItemEffect` and `ItemEffect` with
-trigger 6, `SkillLineAbility`), what that recipe makes and needs (`SpellEffect`, `SpellReagents`) and the reputation
-the pattern asks for (`ItemSparse`), from the client's tables on wago.tools (product `wowf`; build 1.60.1.71346:
-1,835 patterns, 1,770 recipes, 168 reputations), so patterns are matched to recipes by item ID in every client
+trigger 6, `SkillLineAbility`), what that recipe makes and needs (`SpellEffect`, `SpellReagents`), the reputation the
+pattern asks for and, since 1.161 (FRV-536), the specialization's spell it asks for (`ItemSparse`), from the client's tables on wago.tools (product `wowf`; build 1.60.1.71346:
+1,835 patterns, 1,770 recipes, 168 reputations, 118 specializations), so patterns are matched to recipes by item ID in every client
 language; run it again after a client patch and bump the version:
 
 ```
@@ -5984,15 +6012,17 @@ recipes by spell (skill line 186 in `SkillLineAbility`, the spells that make an 
 `SpellReagents`), each with its English name (`SpellName`), cast time (`SpellMisc`, `SpellCastTimes`), spell focus by
 name (`SpellCastingRequirements`, `SpellFocusObject`) and whether it makes a camp feature (`ItemEffect`,
 `ItemXItemEffect`), from the client's tables on wago.tools (product `wowf`; build 1.60.1.71346: 18 recipes, 15 of them
-with a focus, 3 camp features). The skill at which a trainer teaches each smelt is not in those tables: `TRAINER_SKILL`
+with a focus, 3 camp features). Since 1.161 (FRV-538) also `FM.VEINS`, the Mining skill each ore vein asks for by its
+object ID: the objects and their locks are the hand list `VEINS` (no client table names a world object), the skill is
+read from the lock (`Lock`). The skill at which a trainer teaches each smelt is not in those tables: `TRAINER_SKILL`
 in the generator is written by hand with its source (the Mining trainer of ForeverArtisan's contacts, FRV-531); a
-trainer the contacts saw wins in the game. It stops when that list names a spell that is no Mining recipe or a focus
-has no name; run it again after a client patch and bump the version:
+trainer the contacts saw wins in the game. It stops when that list names a spell that is no Mining recipe, when a focus
+has no name, when a vein's lock is no Mining lock or when an object is listed twice; run it again after a client patch and bump the version:
 
 ```
 python3 tools/build_mining.py                        # the newest Forever build
 python3 tools/build_mining.py --build 1.60.1.71346   # one build
-python3 tools/build_mining.py --dir <folder> --build 1.60.1.71346   # the ten tables' CSVs already downloaded
+python3 tools/build_mining.py --dir <folder> --build 1.60.1.71346   # the eleven tables' CSVs already downloaded
 ```
 
 `tools/build_itemsets.py` (1.100, FRV-289; Python 3.8+, standard library only) makes `trade/ItemSetData.lua`: how

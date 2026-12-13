@@ -79,6 +79,8 @@ At 70 kills per hour unless said, prices after the 5% cut. "Sure" says how much 
 | Rare gear | 2 to 3 measured (greens and blues above), 3 to 5 more on paper for epics | No epic in 2,592 corpses; at vanilla's odds as recalled (about one in 6,000 kills) 0.4 were due. Epics sell for 140 to 750g | Low |
 | Quest turn-ins at 60 | 30 to 40 at 10 to 14 quests, once per quest | 476 world quests of level 48 to 60 with 2.27 million experience: 1,363g at vanilla's 6c per point as recalled. Whether Forever pays it is not verified | Unverified |
 
+Herbs and ore are no longer only a guess: since ForeverMarket 1.146 Farm lists herb nodes (and since 1.161 ore veins) from the gather log, each with your own yield and pace once you gathered it 20 times in one zone. The table's line stays as the estimate of this analysis's date.
+
 Rare elites pay per kill, not per hour: Teremus the Devourer (Flawless Draenethyst Sphere 24g 50s at 96%, 17 buyers a day), Princess Tempestria (about 5g in water goods).
 
 ---
@@ -113,7 +115,9 @@ The rule for the tab (FRV-297): what one session farms (2 hours) sells at the AH
 | FRV-298 | Level range and Elites in a filters dialog, an elite's pace | After FRV-296; done in ForeverMarket 1.86.3 |
 | FRV-299 | Kills/h and Sure columns, the average of all loot, the tooltip | After FRV-296; done in ForeverMarket 1.86.3 |
 | FRV-300 | Skins of beasts not yet skinned: Devilsaurs, Hyjal | After FRV-295, FRV-298 |
-| FRV-301 | Herb and ore rows | Decided: not now, closed |
+| FRV-301 | Herb and ore rows | Decided: not now, closed; built later from your own gathers (the next two rows) |
+| FRV-524, FRV-525 | Gather log; herb node rows from your own gathers | done in ForeverMarket 1.146 |
+| FRV-538 | Ore vein rows from your own veins | done in ForeverMarket 1.161 |
 | FRV-302 | Quest gold at 60, one row per zone | Decided; waits for the rate read at 60 |
 | FRV-303 | Dungeon mobs with their value per kill, no gold per hour | After FRV-298 |
 

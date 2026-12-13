@@ -1,6 +1,6 @@
 -- ForeverMarket scan/GatherLog.lua: which gathers the gather log books (FM.GatherSpellCast, FM.GatherLootReady,
 -- FM.GatherBagUpdate), its limits, and the shared functions its readers use (FM.GatherSums, FM.GatherNewest,
--- FM.GatherVeins). FRV-524, with the ore veins of FRV-531.
+-- FM.GatherVeins, FM.VeinSums). FRV-524, with the ore veins of FRV-531 and their sums of FRV-538.
 -- Rules:
 --   * a gather is the player's own cast of a gather spell (Herbalism 1235236 or 2366, Mining 1235230, 2575, 2576, 3564,
 --     10248, or a spell with the client's name of one of them); a secret spell ID and someone else's cast are none
@@ -14,7 +14,12 @@
 --   * the sums per node and map (gathers, units, the gathers each item came in, the lowest skill, the zone's active
 --     time: gaps of up to 5 minutes, to the map of the gather that closes them) and per node over all maps leave out
 --     the lines the seed log marked; a line without a GUID takes the object node of its main item
---   * a vein: the hits of one mark, node and map within 5 minutes; unmarked hits right after each other within 30 s
+--   * a vein: the hits of one mark, node and map within 5 minutes; unmarked hits right after each other within 30 s;
+--     objects of one name (FM.VEINS' kind) are one kind of vein
+--   * the sums of veins (FRV-538): one vein counts as one gather; a vein whose character hit another node at most 5
+--     minutes before it is paced, and its time runs from that hit to its own last one
+--   * the skill: the client's list; 0 when that was read and does not name the profession (FRV-542); ForeverArtisan's
+--     only when it could not be read
 
 local H = require("harness")
 
@@ -271,6 +276,59 @@ H.test("gather log: the places of a node and the newest gather for the seed log"
     Gather(FM, env, HERB, { { guid = PEACEBLOOM_NODE, item = 2447, qty = 2 } })
     local g = FM.ParseGather(r.gather[4])
     H.same({ g.map, g.x, g.y }, { nil, nil, nil }, "no map: no place")
+end)
+
+H.test("gather log: the sums of veins: hits grouped, items per vein, the clock with the hits' own time (FRV-538)", function()
+    local FM = H.LoadAddon("addons/ForeverMarket", { FILES[1], FILES[2], FILES[3], FILES[4], FILES[5], "trade/MiningData.lua" })
+    local function L(t, node, mark, skill, items, map, char, x)
+        return string.format("%d,186,%s,%s,%d,%s,%s,%s,%d,%s,", t, node, mark, map or 1429, x or "", x and 500 or "", char or "A", skill, items)
+    end
+    local lines = {
+        L(1000, "1731", "AAAAAA", 20, "2770:2", nil, nil, 400), L(1004, "1731", "AAAAAA", 20, "2770:1/2835:1", nil, nil, 400),
+        L(1008, "1731", "AAAAAA", 21, "2770:1/774:1", nil, nil, 400),               -- one vein, three hits, the first of the session
+        L(1068, "2055", "BBBBBB", 22, "2770:3", nil, nil, 600), L(1072, "2055", "BBBBBB", 19, "2835:2", nil, nil, 600), -- another object of the same name
+        L(1100, "1732", "CCCCCC", 65, "2771:2"),                                    -- tin: 28 s
+        L(1700, "1731", "DDDDDD", 30, "2770:2"), L(1705, "1731", "DDDDDD", 30, "2770:2"), -- 10 minutes later: no time known
+        L(1710, "3763", "EEEEEE", 30, "2770:4", 1436),                              -- Westfall: 5 s to it
+        L(1720, "1731", "FFFFFF", 30, "2770:1", nil, "B"),                          -- another character's first
+        "1730,182,1618,GGGGGG,1429,,,A,40,2447:2,",                                 -- a herb
+    }
+    local sums = FM.VeinSums(lines, 186)
+    local copper = sums.nodes["1731@1429"]
+    H.same({ copper.gathers, copper.hits }, { 4, 8 }, "four veins of copper in Elwynn, eight hits")
+    H.same(copper.items, { ["2770"] = 12, ["2835"] = 3, ["774"] = 1 }, "what they gave")
+    H.same(copper.hauls, { ["2770"] = 4, ["2835"] = 2, ["774"] = 1 }, "the veins each item came in")
+    H.same({ copper.minSkill, copper.first, copper.last, copper.main }, { 19, 1000, 1720, "2770" }, "skill, since when, its main item")
+    H.same({ copper.x, copper.y }, { 50, 50 }, "the middle of the veins that know their place, each once")
+    H.eq(sums.nodes["2055@1429"], nil, "the second object of the name is the same kind")
+    H.eq(sums.nodes["1731@1436"].gathers, 1, "a third one in Westfall too")
+    H.same({ sums.totals["1731"].gathers, sums.totals["1731"].hits, sums.totals["1731"].items["2770"] }, { 5, 9, 16 }, "over every zone")
+    -- B: 60 s to its first hit and 4 s of its own; tin 28 s; the first vein, the one 10 minutes later and the other
+    -- character's have no time known, so they count neither as paced nor with their own hits' seconds
+    H.same(sums.zones["1429"], { gathers = 5, paced = 2, active = 92 }, "Elwynn's clock")
+    H.same(sums.zones["1436"], { gathers = 1, paced = 1, active = 5 }, "Westfall's")
+    H.eq(sums.totals["1618"], nil, "no herb")
+    H.same(FM.VeinSums(nil, 186), { nodes = {}, totals = {}, zones = {} }, "no log: nothing")
+    local veins = FM.GatherVeins(lines, 186)["1731@1429"]
+    H.same({ veins.hits, #veins.veins }, { 8, 4 }, "FM.GatherVeins has the same veins")
+end)
+
+H.test("gather log: 0 for a profession you dropped, ForeverArtisan's only when the list cannot be read (FRV-542)", function()
+    local FM, env = Load()
+    local info = env.GetProfessionInfo
+    env.ForeverArtisanHerbalismDB = { chars = { ["Tester--00CB83C3"] = { skill = 42 } } }
+    env.ForeverArtisanMiningDB = { chars = { ["Tester--00CB83C3"] = { skill = 130 } } }
+    env.GetProfessions = function() return 1, nil, nil, nil, nil end
+    H.same({ FM.GatherSkill(182), FM.GatherSkill(186) }, { 40, 0 }, "Herbalism alone in the list: Mining was dropped")
+    env.GetProfessions = function() return nil, nil, nil, nil, nil end
+    H.eq(FM.GatherSkill(186), 130, "no profession in the list (not read yet): ForeverArtisan's")
+    env.GetProfessions = function() error("not now") end
+    H.eq(FM.GatherSkill(186), 130, "the list gives an error")
+    env.GetProfessions = function() return 1, 2, nil, nil, nil end
+    env.GetProfessionInfo = function(index) if index == 2 then error("not now") end return info(index) end
+    H.same({ FM.GatherSkill(182), FM.GatherSkill(186) }, { 40, 130 }, "one entry gives an error: it may be the one")
+    env.GetProfessions = nil
+    H.eq(FM.GatherSkill(186), 130, "no such API")
 end)
 
 H.test("gather log: the skill from the client's list, else ForeverArtisan's", function()

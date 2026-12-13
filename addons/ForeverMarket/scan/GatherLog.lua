@@ -6,8 +6,8 @@ local _, FM = ...
 --   * a gather is the player's own cast of a gather spell (UNIT_SPELLCAST_SUCCEEDED on a frame of its own registered
 --     for "player", as scan/FarmLog.lua; a secret spell ID is skipped): GATHER_SPELLS per skill line, Herbalism (182)
 --     "Herb Gathering" 1235236 (the client's table) and 2366 (vanilla's), Mining (186, FRV-531) "Mining" 1235230,
---     2575, 2576, 3564 and 10248, or a spell with the client's name of either. Which ID the live client reports is
---     not verified in game
+--     2575, 2576, 3564 and 10248, or a spell with the client's name of either. Seen in game
+--     for Mining (FRV-538); a herb's cast not yet
 --   * its loot comes within GATHER_WINDOW seconds of the cast: from the loot window (LOOT_READY: each slot's item and
 --     units per source, GetLootSourceInfo; a GameObject's GUID gives the node, its sixth field the object ID, and the
 --     mark, the end of its spawn part), else, when the window holds no item (auto loot on Forever can skip it), from
@@ -17,7 +17,7 @@ local _, FM = ...
 --     bag counts would hold that loot too. The Farm log's mobs (scan/FarmLog.lua) are not touched, and the item cost
 --     pool is unchanged: a gathered unit costs nothing (trade/Pool.lua, FRV-395)
 --   * each hit of an ore vein is a cast of its own and books its own line; the hits of one vein share its mark, which
---     FM.GatherVeins groups them by
+--     FM.GatherVeins and FM.VeinSums (Farm's vein rows, FRV-538) group them by
 --
 -- R.gather { "t,line,node,mark,map,x,y,char,skill,items,flag", ... }  newest last, at most FM.LIMITS.gatherDays (180)
 --   days and FM.LIMITS.gatherMax (3000) lines
@@ -96,22 +96,31 @@ function FM.GatherSpellLine(spellID)
 end
 
 -- The logged-in character's rank in a skill line: the client's profession list (GetProfessions, GetProfessionInfo:
--- rank and skill line, as Blizzard's Camelot profession book reads them), else the highest of ForeverArtisan's entries
--- of the character in that profession's database (FM.ArtisanEntries); 0 when neither knows
+-- rank and skill line, as Blizzard's Camelot profession book reads them); 0 when that list was read and does not name
+-- the line (a profession you dropped, FRV-542). Only when it could not be read (no API, an error, no profession in it
+-- yet, a value that cannot be read) the highest of ForeverArtisan's entries of the character in that profession's
+-- database (FM.ArtisanEntries); 0 when neither knows
 function FM.GatherSkill(line)
     if GetProfessions and GetProfessionInfo then
         local ok, a, b, c, d, e = pcall(GetProfessions)
         local list = { a, b, c, d, e }
+        local listed, unread = 0, false
         for i = 1, ok and 5 or 0 do
             local index = list[i]
-            if type(index) == "number" and not FM.IsSecret(index) then
+            if FM.IsSecret(index) then
+                unread = true
+            elseif type(index) == "number" then
+                listed = listed + 1
                 local okInfo, _, _, rank, _, _, _, skillLine = pcall(GetProfessionInfo, index)
-                if okInfo and not FM.IsSecret(skillLine) and skillLine == line and type(rank) == "number"
-                    and not FM.IsSecret(rank) then
-                    return rank
+                if not okInfo or FM.IsSecret(skillLine) or type(skillLine) ~= "number" then
+                    unread = true
+                elseif skillLine == line then
+                    if type(rank) == "number" and not FM.IsSecret(rank) then return rank end
+                    unread = true
                 end
             end
         end
+        if listed > 0 and not unread then return 0 end
     end
     local skill = 0
     local db = ARTISAN_DB[line] and _G[ARTISAN_DB[line]]
@@ -426,6 +435,18 @@ local function NewSum(node, map)
     return { node = node, map = map, gathers = 0, items = {}, hauls = {} }
 end
 
+-- The sums of FM.GatherSums and FM.VeinSums, finished: the middle of a node's places (places = { ["node@map"] = { x
+-- sum, y sum, count } } in tenths of a percent) and the item the most gathers gave
+local function Finish(nodes, totals, zones, places)
+    for id, sum in pairs(nodes) do
+        local p = places[id]
+        if p then sum.x, sum.y = p[1] / p[3] / 10, p[2] / p[3] / 10 end
+        sum.main = MainItem(sum.hauls)
+    end
+    for _, sum in pairs(totals) do sum.main = MainItem(sum.hauls) end
+    return { nodes = nodes, totals = totals, zones = zones }
+end
+
 -- The sums of one skill line (FRV-524, point 4; the Farm tab's node rows, FRV-525), without the lines the seed log
 -- marked a plant's result (no world node):
 --   nodes  = { ["node@map"] = { node, map, gathers, items = { [key] = units }, hauls = { [key] = the gathers that gave
@@ -475,13 +496,7 @@ function FM.GatherSums(lines, line)
         end
         lastOf[g.char] = g.t
     end
-    for id, sum in pairs(nodes) do
-        local p = places[id]
-        if p then sum.x, sum.y = p[1] / p[3] / 10, p[2] / p[3] / 10 end
-        sum.main = MainItem(sum.hauls)
-    end
-    for _, sum in pairs(totals) do sum.main = MainItem(sum.hauls) end
-    return { nodes = nodes, totals = totals, zones = zones }
+    return Finish(nodes, totals, zones, places)
 end
 
 -- The newest gather (of one skill line, or of any with line nil), parsed, with index = its place in the log; nil
@@ -498,46 +513,98 @@ function FM.GatherNewest(lines, line)
     return nil
 end
 
--- The veins of one skill line per node and map (FRV-531; Farm's vein rows, FRV-538, and their measurement, FRV-540):
--- { ["node@map"] = { node, map, hits, veins = { { hits, items = { [key] = units }, first, last, mark } } } }, the
--- veins in time order. A hit with a mark joins the vein of the same node, map and mark whose last hit was at most 5
--- minutes before; a hit without one (no GUID came) joins the same character's hit right before it when that one had
--- the same node and map, no mark either, and came at most 30 seconds before; any other hit starts a vein. Lines the
--- seed log marked are left out, as in FM.GatherSums
-function FM.GatherVeins(lines, line)
+-- The veins of one skill line in time order, each { id = "node@map", node, map, hits, items = { [key] = units }, first,
+-- last (times), mark, skill (the lowest known of its hits, nil unknown), x, y (where its first hit was, tenths of a
+-- percent, nil unknown), paced, active }; node = its kind: the client has several objects of one name ("Copper Vein"),
+-- which FM.VEINS (trade/MiningData.lua) joins.
+-- A hit with a mark joins the vein of the same node, map and mark whose last hit was at most 5 minutes before; a hit
+-- without one (no GUID came) joins the same character's hit right before it when that one had the same node and map, no
+-- mark either, and came at most 30 seconds before; any other hit starts a vein. Lines the seed log marked are left
+-- out, as in FM.GatherSums.
+-- paced: the same character's hit before its first one was at most 5 minutes before, so its time is known: active =
+-- the seconds from that hit to its last one (each gap at most 5 minutes; hits of another vein in between keep theirs)
+local function VeinList(lines, line)
     local parsed = Lines(lines, line, true)
     local nodeOf = NodeResolver(parsed)
-    local out = {}
+    local veins = {}
     local open = {}   -- ["node@map@mark"] = the vein of that mark
-    local lastOf = {} -- [char] = { id, vein, t, marked } of its last hit
+    local lastOf = {} -- [char] = { vein, t, marked } of its last hit
     for _, g in ipairs(parsed) do
-        local node, mapKey = nodeOf(g), MapKey(g.map)
-        local id = node .. "@" .. mapKey
-        local entry = out[id]
-        if not entry then
-            entry = { node = node, map = g.map, hits = 0, veins = {} }
-            out[id] = entry
-        end
+        local node = nodeOf(g)
+        local known = FM.VEINS and FM.VEINS[tonumber(node) or 0]
+        if known and known.kind then node = tostring(known.kind) end
+        local id = node .. "@" .. MapKey(g.map)
+        local prev = lastOf[g.char]
+        local gap = prev and g.t - prev.t or nil
         local vein
         if g.mark ~= "" then
             local v = open[id .. "@" .. g.mark]
             if v and g.t - v.last <= VEIN_GAP then vein = v end
-        else
-            local prev = lastOf[g.char]
-            if prev and not prev.marked and prev.id == id and g.t - prev.t <= LOOSE_GAP then vein = prev.vein end
+        elseif prev and not prev.marked and prev.vein.id == id and gap <= LOOSE_GAP then
+            vein = prev.vein
         end
         if not vein then
-            vein = { hits = 0, items = {}, first = g.t, last = g.t, mark = g.mark }
-            entry.veins[#entry.veins + 1] = vein
+            vein = { id = id, node = node, map = g.map, hits = 0, items = {}, first = g.t, last = g.t, mark = g.mark,
+                x = g.x, y = g.y, paced = gap ~= nil and gap <= ACTIVE_GAP, active = 0 }
+            veins[#veins + 1] = vein
             if g.mark ~= "" then open[id .. "@" .. g.mark] = vein end
         end
+        if vein.paced and gap and gap <= ACTIVE_GAP then vein.active = vein.active + gap end
         vein.hits = vein.hits + 1
         vein.last = g.t
+        if g.skill > 0 and (not vein.skill or g.skill < vein.skill) then vein.skill = g.skill end
         for key, n in pairs(g.items) do vein.items[key] = (vein.items[key] or 0) + n end
-        entry.hits = entry.hits + 1
-        lastOf[g.char] = { id = id, vein = vein, t = g.t, marked = g.mark ~= "" }
+        lastOf[g.char] = { vein = vein, t = g.t, marked = g.mark ~= "" }
+    end
+    return veins
+end
+
+-- The veins per kind and map (FRV-531; their measurement, FRV-540): { ["node@map"] = { node, map, hits, veins = { the
+-- veins of VeinList in time order } } }
+function FM.GatherVeins(lines, line)
+    local out = {}
+    for _, vein in ipairs(VeinList(lines, line)) do
+        local entry = out[vein.id]
+        if not entry then
+            entry = { node = vein.node, map = vein.map, hits = 0, veins = {} }
+            out[vein.id] = entry
+        end
+        entry.veins[#entry.veins + 1] = vein
+        entry.hits = entry.hits + vein.hits
     end
     return out
+end
+
+-- The same sums as FM.GatherSums with one vein in the place of one gather (the Farm tab's vein rows, FRV-538): gathers
+-- = the veins, hauls = the veins that gave the item in any of their hits, hits = the hits of them all; a zone's paced =
+-- its veins whose time is known (VeinList) and active = that time, the hits' own included
+function FM.VeinSums(lines, line)
+    local nodes, totals, zones = {}, {}, {}
+    local places = {} -- ["node@map"] = { x sum, y sum, count }
+    for _, vein in ipairs(VeinList(lines, line)) do
+        local sum = nodes[vein.id] or NewSum(vein.node, vein.map)
+        local total = totals[vein.node] or NewSum(vein.node, nil)
+        nodes[vein.id], totals[vein.node] = sum, total
+        for _, s in ipairs({ sum, total }) do
+            AddTo(s, { t = vein.first, items = vein.items, skill = vein.skill or 0 })
+            if vein.last > s.last then s.last = vein.last end
+            s.hits = (s.hits or 0) + vein.hits
+        end
+        if vein.x and vein.y then
+            local p = places[vein.id] or { 0, 0, 0 }
+            places[vein.id] = p
+            p[1], p[2], p[3] = p[1] + vein.x, p[2] + vein.y, p[3] + 1
+        end
+        local mapKey = MapKey(vein.map)
+        local zone = zones[mapKey] or { gathers = 0, paced = 0, active = 0 }
+        zones[mapKey] = zone
+        zone.gathers = zone.gathers + 1
+        if vein.paced then
+            zone.paced = zone.paced + 1
+            zone.active = zone.active + vein.active
+        end
+    end
+    return Finish(nodes, totals, zones, places)
 end
 
 -- For the tests

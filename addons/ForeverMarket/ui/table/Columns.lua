@@ -66,7 +66,7 @@ local function LearnCostCell(row)
 end
 FM.TableLearnCostCell = LearnCostCell -- for the tests
 
--- The Leatherworking specialization a recipe needs while you have none (FRV-110), of a recipe row or a favorite's
+-- The specialization a recipe needs while you have not chosen it (FRV-110, FRV-536), of a recipe row or a favorite's
 -- best use: nil else
 local function SpecNeed(row)
     local craft = row.craft or (row.src and row.src.craft)
@@ -239,10 +239,13 @@ end
 -- Kills/h and Sure since 1.86 (FRV-299; Sure takes the place of the "*" after Gold/h that marked your average), "elite"
 -- after an elite's level (FRV-298); a dungeon row (FRV-303) leaves Gold/h and Kills/h empty: it has no rate. A herb
 -- node's row (FRV-525): the herb and how many gathers, "skill N" for the lowest Herbalism it was gathered at, its value
--- per node under Per kill and its nodes per hour under Kills/h
+-- per node under Per kill and its nodes per hour under Kills/h; an ore vein's (FRV-538) the same with the vein's name,
+-- how many veins, and the Mining it asks for
 local FARM_COLUMNS = {
     { title = "Mob", width = 200, align = "LEFT", text = function(r)
-        if r.node then
+        if r.vein then
+            return IconText(r.key) .. WHITE .. (r.mobName or "?") .. "|r" .. GREY .. string_format(" (%d mined)", r.kills or 0) .. "|r"
+        elseif r.node then
             return IconText(r.key) .. WHITE .. Name(r.key) .. "|r" .. GREY .. string_format(" (%d gathered)", r.kills or 0) .. "|r"
         end
         return WHITE .. (r.mobName or "?") .. "|r" .. ((r.kills or 0) > 0 and (GREY .. string_format(" (%d killed)", r.kills) .. "|r") or "")
@@ -250,23 +253,23 @@ local FARM_COLUMNS = {
     { title = "Zone", width = 150, align = "LEFT", text = function(r) return GREY .. (r.zone or "?") .. "|r" end,
         sort = function(r) return r.zone or "" end },
     { title = "Level", width = 80, text = function(r)
-        if r.node then return GREY .. (r.minSkill and ("skill " .. r.minSkill) or "herb") .. "|r" end
+        if r.node then return GREY .. (r.minSkill and ("skill " .. r.minSkill) or r.vein and "ore" or "herb") .. "|r" end
         return FarmLevel(r) .. (r.elite and (GREY .. " elite|r") or "")
     end, sort = function(r) return r.minL end },
     -- where its numbers come from (FRV-551: the row tooltip's footnote until 1.152)
-    { title = "Gold/h", tip = "Gold/h: per kill x kills per hour; on a herb node's row per node x nodes per hour, empty on a dungeon's. Drop rates: Questie (Wowhead data), replaced by your own after 20 kills; a herb node's items from your own gathers, an item fewer than 1 gather in 10 gave at its rate over all your gathers of that node in every zone, a herb seed at its best use. Prices: the last deep scan; an AH good counts at its price for a quarter of its buyers a day, the rest of what 2 hours bring at the vendor's price.",
+    { title = "Gold/h", tip = "Gold/h: per kill x kills per hour; on a herb node's or ore vein's row per node x nodes per hour, empty on a dungeon's. Drop rates: Questie (Wowhead data), replaced by your own after 20 kills; a herb node's or ore vein's items from your own gathers (a vein with all its hits), an item fewer than 1 in 10 gave at its rate over all you gathered of that node in every zone, a herb seed at its best use. Prices: the last deep scan; an AH good counts at its price for a quarter of its buyers a day, the rest of what 2 hours bring at the vendor's price.",
         width = 112, text = function(r) return r.noRate and "" or Money(r.gph, GREEN) end,
         sort = function(r) return r.gph end, default = true },
-    { title = "Per kill", tip = "Per kill: what one kill brings; on a herb node's row what one node brings.",
+    { title = "Per kill", tip = "Per kill: what one kill brings; on a herb node's or ore vein's row what one node brings.",
         width = 96, text = function(r) return Money(r.perKill) end, sort = function(r) return r.perKill end },
-    { title = "Kills/h", tip = "Kills/h: the kills per hour the row counts: yours over 30+ minutes of your farm log, else 60; an elite's yours over 30+ minutes of your elite kills, else 25; at most 12 per spawn point of the mob. On a herb node's row the nodes per hour of your own gathering in that zone. The row's tooltip says which.",
+    { title = "Kills/h", tip = "Kills/h: the kills per hour the row counts: yours over 30+ minutes of your farm log, else 60; an elite's yours over 30+ minutes of your elite kills, else 25; at most 12 per spawn point of the mob. On a herb node's or ore vein's row the nodes per hour of your own gathering or mining in that zone. The row's tooltip says which.",
         width = 56, text = function(r) return r.noRate and "" or string_format("%.0f", r.kph or 0) end, sort = function(r) return r.kph end },
     { title = "Best drop", width = 182, align = "LEFT", text = function(r)
         local p = r.parts and r.parts[1]
-        -- a herb node's row: the item worth the most per node, with its units per node
+        -- a herb node's or ore vein's row: the item worth the most per node, with its units per node
         if r.node then
             if not p then return GREY .. "-|r" end
-            return IconText(p.key) .. Name(p.key) .. GREY .. " " .. PerNode(p.rate) .. " a node|r"
+            return IconText(p.key) .. Name(p.key) .. GREY .. " " .. PerNode(p.rate) .. (r.vein and " a vein|r" or " a node|r")
         end
         -- skins count too: the skin when it is worth more per kill than the best drop
         if r.skinKey and (r.skinPer or 0) > (p and p.per or 0) then
@@ -275,7 +278,7 @@ local FARM_COLUMNS = {
         if not p then return GREY .. ((r.loot or 0) > (r.coins or 0) and "other loot" or (r.coins or 0) > 0 and "coins" or "-") .. "|r" end
         return IconText(p.key) .. Name(p.key) .. GREY .. string_format(" %.0f%%", p.rate * 100) .. "|r"
     end, sort = function(r) return math_max(r.parts and r.parts[1] and r.parts[1].per or 0, r.skinPer or 0) end },
-    { title = "Sure", tip = "Sure: how much of the row is measured. yours: drops and coins from 20+ of your own kills of this mob; on a herb node's row your own gathers and pace. rates: Wowhead's drop rates from Questie, coins and other loot from your average at that level. guess: any part is an estimate (no average of your loot at that level, the default kills per hour, a drop without a buyers figure or one the market's depth cuts, the leather a beast is known for until 5 skins of yours, a dungeon's row without a rate per hour, a herb node without a pace of yours yet). The row's tooltip says why.",
+    { title = "Sure", tip = "Sure: how much of the row is measured. yours: drops and coins from 20+ of your own kills of this mob; on a herb node's or ore vein's row your own gathers and pace. rates: Wowhead's drop rates from Questie, coins and other loot from your average at that level. guess: any part is an estimate (no average of your loot at that level, the default kills per hour, a drop without a buyers figure or one the market's depth cuts, the leather a beast is known for until 5 skins of yours, a dungeon's row without a rate per hour, a herb node or ore vein without a pace of yours yet). The row's tooltip says why.",
         width = 56, text = function(r)
             if r.sure == "yours" then return GREEN .. "yours|r" end
             if r.sure == "rates" then return WHITE .. "rates|r" end

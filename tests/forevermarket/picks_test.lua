@@ -3665,10 +3665,11 @@ H.test("picks: a pick has the market numbers of its row for On AH, C/8h and C/24
     H.eq(pick.soldWide, true, "from the 3 day window")
 end)
 
--- FRV-110: a recipe of a Leatherworking specialization you have not chosen is never a pick (nor Level for), and the
+-- FRV-110: a recipe of a specialization you have not chosen is never a pick (nor Level for), and the
 -- reason names the specialization; its twin without one is a pick that learns it
 H.test("picks: a recipe of a specialization you have not chosen is no pick, the reason names it", function()
     local FM, env = Setup({ ["730"] = 27, ["731"] = 27 })
+    FM.SpecFullName = function(name) return name .. " Leatherworking" end -- trade/Sources.lua's (specs_test.lua)
     local function Recipe(key, spec)
         local row = Craft(key, 60)
         row.learned = false

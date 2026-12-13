@@ -379,14 +379,15 @@ local function FooterText(total, tab)
         text = text .. string_format("  ·  %d outliers hidden", view.outliers)
     end
     if tab.farm then
-        -- your skinning and herbalism (FRV-525: the herb nodes' gate), the Mob level range in use and elites (its
-        -- filters, FRV-298), the kills per hour: yours, or the default until
-        -- you have farmed 30 minutes (the tab's tooltip says so); without Questie that its mobs need it (FRV-421: only
-        -- skin rows and herb nodes can show then)
+        -- your skinning, herbalism and mining (FRV-525, FRV-538: the nodes' and veins' gates), the Mob level range in
+        -- use and elites (its filters, FRV-298), the kills per hour: yours, or the default until you have farmed 30
+        -- minutes (the tab's tooltip says so); without Questie that its mobs need it (FRV-421: only skin rows, herb
+        -- nodes and ore veins can show then)
         local f = FM.farm or {}
         return GREY .. text .. string_format("  ·  your level %s%s, mobs %s%s  ·  %s kills/h (%s)%s", tostring(f.level or "?"),
             ((f.skinSkill or 0) > 0 and (", skinning " .. f.skinSkill) or "")
-                .. ((f.herbSkill or 0) > 0 and (", herbalism " .. f.herbSkill) or ""), f.lo and string_format("%d-%d", f.lo, f.hi) or "?",
+                .. ((f.herbSkill or 0) > 0 and (", herbalism " .. f.herbSkill) or "")
+                .. ((f.mineSkill or 0) > 0 and (", mining " .. f.mineSkill) or ""), f.lo and string_format("%d-%d", f.lo, f.hi) or "?",
             f.elites and " and elites" or "", f.kph and string_format("%.0f", f.kph) or "?", f.kphOwn and "yours" or "default",
             (f.elites and f.eliteKph) and string_format(", elites %.0f", f.eliteKph) or "")
             .. (f.questie == false and "  ·  mobs need Questie" or "") .. hint .. "|r"

@@ -2,8 +2,9 @@
 """tools/build_mining.py (FRV-537), Mining's recipes read from the client's tables: on small made-up tables, a smelt
 keeps what it makes (and how many: Bronze makes 2), its materials, its spell focus by name, its cast time and the
 trainer's skill of the hand-written list; a camp feature's recipe is marked; Mining's gathering spell (it makes nothing)
-and another skill line's spells are left out; a spell of the trainer list that is no Mining recipe stops it. The file it
-writes is Lua that ForeverMarket loads. Standard library only; run from the repository root (tests/run.sh).
+and another skill line's spells are left out; a spell of the trainer list that is no Mining recipe stops it. The ore
+veins (FRV-538) take the Mining skill of their lock, the objects of one name the first one as their kind; a lock that is
+no Mining lock, or an object named twice, stops it. The file it writes is Lua that ForeverMarket loads. Standard library only; run from the repository root (tests/run.sh).
 """
 import importlib.util
 import os
@@ -39,6 +40,15 @@ def reagents(spell, *pairs):
     return row
 
 
+def lock(lock_id, *slots):
+    """A Lock row: (type, index, skill) of its first slots."""
+    row = {"ID": lock_id}
+    for i in range(8):
+        kind, index, skill = slots[i] if i < len(slots) else (0, 0, 0)
+        row["Type_%d" % i], row["_Index_%d" % i], row["Skill_%d" % i] = kind, index, skill
+    return row
+
+
 def tables():
     """Smelt Bronze (2659: a Copper Bar and a Tin Bar make 2 Bronze Bars at the Forge), Smelt Dark Iron (14891: 8 ore at
     the Black Forge), Lodestone (1230161: a camp feature, no focus, 10 s), the gathering spell Mining (2575: makes
@@ -71,19 +81,23 @@ def tables():
         "ItemXItemEffect": rows({"ItemID": 279960, "ItemEffectID": 1}, {"ItemID": 118, "ItemEffectID": 2}),
         "SpellName": rows({"ID": 2659, "Name_lang": "Smelt Bronze"}, {"ID": 14891, "Name_lang": "Smelt Dark Iron"},
                           {"ID": 1230161, "Name_lang": "Lodestone"}, {"ID": 2660, "Name_lang": "Rough Sharpening Stone"}),
+        # 38: Mining 1 or a key (type 1); 39: the skill in the second place; 29: Herbalism (index 2); 5: a key of item 3
+        "Lock": rows(lock(38, (2, 3, 1), (1, 872, 0)), lock(39, (1, 872, 0), (2, 3, 65)), lock(29, (2, 2, 1)),
+                     lock(5, (1, 3, 9))),
     }
 
 
 class BuildMining(unittest.TestCase):
     def setUp(self):
-        self.trainer = bm.TRAINER_SKILL
+        self.trainer, self.veins = bm.TRAINER_SKILL, bm.VEINS
         bm.TRAINER_SKILL = {2659: 65, 1230161: 20}
+        bm.VEINS = (("Copper Vein", 2770, 38, (1731, 2055)), ("Tin Vein", 2771, 39, (1732,)))
 
     def tearDown(self):
-        bm.TRAINER_SKILL = self.trainer
+        bm.TRAINER_SKILL, bm.VEINS = self.trainer, self.veins
 
     def test_recipes(self):
-        made, focus, cast, camps, names = bm.build_all(tables())
+        made, focus, cast, camps, names, _ = bm.build_all(tables())
         # Mining's recipes that make an item; the gathering spell and the smith's recipe are left out
         self.assertEqual(made, {2659: [2841, 2, 2840, 1, 3576, 1], 14891: [11371, 1, 11370, 8],
                                 1230161: [279960, 1, 2835, 1, 2840, 1]})
@@ -108,6 +122,15 @@ class BuildMining(unittest.TestCase):
         with self.assertRaises(SystemExit):
             bm.build_all(t)  # no Mining spell
 
+    def test_veins(self):
+        self.assertEqual(bm.veins(tables()), {1731: (1, 2770, "Copper Vein", None), 2055: (1, 2770, "Copper Vein", 1731),
+                                              1732: (65, 2771, "Tin Vein", None)})
+        for wrong in ((("Peacebloom", 2447, 29, (1618,)),), (("Chest", 1, 5, (7,)),), (("Gone", 1, 999, (8,)),),
+                      (("Copper Vein", 2770, 38, (1731,)), ("Tin Vein", 2771, 39, (1731,)))):
+            bm.VEINS = wrong  # Herbalism's lock, a key's lock, no such lock, an object twice
+            with self.assertRaises(SystemExit):
+                bm.veins(tables())
+
     def test_lua_it_writes(self):
         text = bm.render("1.60.1.71346", *bm.build_all(tables()))
         lines = text.splitlines()
@@ -119,6 +142,8 @@ class BuildMining(unittest.TestCase):
                       lines)
         self.assertIn('    [1230161] = { 279960, 1, 2835, 1, 2840, 1, name = "Lodestone", cast = 10000, learn = 20, '
                       'camp = true },', lines)
+        self.assertIn('    [1731] = { 1, 2770, "Copper Vein" },', lines)
+        self.assertIn('    [2055] = { 1, 2770, "Copper Vein", kind = 1731 },', lines)
         self.assertTrue(all(len(line) <= 120 for line in lines), "lines of 120 characters at most")
         # Lua 5.1 reads it, when a compiler is installed
         with tempfile.NamedTemporaryFile("w", suffix=".lua", delete=False) as f:

@@ -1020,7 +1020,7 @@ FM.FILTER_DEFAULTS = {
     farmMaxLevel = 0,     -- Mob level to: 0 follows your level (2 above it)
     farmElites = false,   -- Elites (Farm, FRV-298): open-world elites listed too
     farmDungeons = false, -- Dungeons (Farm, FRV-303): dungeon mobs listed with their value per kill and no rate
-    farmNodes = true,     -- Nodes (Farm, FRV-525): herb nodes from your own gathers listed
+    farmNodes = true,     -- Nodes (Farm, FRV-525): herb nodes and ore veins (FRV-538) from your own gathers listed
 }
 FM.FILTER_SETS = { "picks", "latest", "flips", "learn", "farm" }
 
