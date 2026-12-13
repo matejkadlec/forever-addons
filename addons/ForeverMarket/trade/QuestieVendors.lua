@@ -72,7 +72,12 @@ local function StartRead(lib)
             local id = ids[k]
             if Field(lib.Item, "class", id) == RECIPE_CLASS then
                 local vendors = Field(lib.Item, "vendors", id)
-                local prof = PROFESSION_OF[Field(lib.Item, "subClass", id) or -1]
+                -- the profession by the client's data of the pattern (a Mining Blueprint is a "Book", subclass 0:
+                -- FRV-537), else by its subclass
+                local packed = FM.PATTERN_SKILL and FM.PATTERN_SKILL[id]
+                local prof = (type(packed) == "number" and FM.PATTERN_SKILL_LINES
+                    and FM.PATTERN_SKILL_LINES[math.floor(packed / 1000)])
+                    or PROFESSION_OF[Field(lib.Item, "subClass", id) or -1]
                 local spell = FM.PatternSpell and FM.PatternSpell(id) or nil
                 local name = Field(lib.Item, "name", id)
                 local english = type(name) == "string" and FM.RecipeNameOf and FM.RecipeNameOf(name) or nil

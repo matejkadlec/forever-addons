@@ -35,6 +35,7 @@ SKILL_LINES = {
     197: "Tailoring",
     202: "Engineering",
     129: "First Aid",
+    186: "Mining",
 }
 
 RECIPE_CLASS = 9        # Item.ClassID of a recipe item (Enum.ItemClass.Recipe)

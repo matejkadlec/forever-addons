@@ -219,7 +219,7 @@ H.test("empty states: a search, the filters by name, recipes missing, the Picks 
     FM.GetSettings().tableMinProfit = 0
     FM.TableRowsOf("latest", "")
     -- no recipes (FRV-420): ForeverArtisan's profession modules missing, no entry of this character yet, none of the
-    -- seven professions it reads, a profession with a skill whose window was never opened
+    -- eight professions it reads (Mining since FRV-537), a profession with a skill whose window was never opened
     FM.trade = { crafts = {}, learn = {} }
     FM.TableRowsOf("latest", "")
     H.eq(FM.RecipesMissing(), "artisan", "no profession module of ForeverArtisan loaded")
@@ -230,15 +230,15 @@ H.test("empty states: a search, the filters by name, recipes missing, the Picks 
     H.eq(FM.RecipesMissing(), "window", "another character's data only: no entry of this one yet")
     FM.TableRowsOf("learn", "")
     H.eq(FM.TableEmptyText("learn"), "No recipes known on this character yet. Forever Marketplace reads Alchemy, Blacksmithing, "
-        .. "Cooking, Engineering, First Aid, Leatherworking and Tailoring: open the window of each one you have once, so "
-        .. "ForeverArtisan reads its recipes.", "Learn says so, with the seven professions")
-    -- ForeverArtisan's entries of this character (made at login) with no skill in any of the seven: nothing to open
+        .. "Cooking, Engineering, First Aid, Leatherworking, Mining and Tailoring: open the window of each one you have once, "
+        .. "so ForeverArtisan reads its recipes.", "Learn says so, with the eight professions")
+    -- ForeverArtisan's entries of this character (made at login) with no skill in any of the eight: nothing to open
     env.ForeverArtisanLeatherworkingDB.chars["Tester-TestRealm-1"] = { recipes = {} }
     env.ForeverArtisanTailoringDB = { chars = { ["Tester-TestRealm-1"] = { recipes = {} } } }
-    H.eq(FM.RecipesMissing(), "none", "none of the seven professions")
+    H.eq(FM.RecipesMissing(), "none", "none of the eight professions")
     H.eq(FM.TableEmptyText("latest"), "No recipes: this character has none of the professions Forever Marketplace reads "
-        .. "(Alchemy, Blacksmithing, Cooking, Engineering, First Aid, Leatherworking and Tailoring). Its other professions have "
-        .. "no crafts here.", "Craft says that nothing can be done")
+        .. "(Alchemy, Blacksmithing, Cooking, Engineering, First Aid, Leatherworking, Mining and Tailoring). Its other professions "
+        .. "have no crafts here.", "Craft says that nothing can be done")
     -- ForeverArtisan's account record names Tailoring for this character: its window is what is missing
     env.UnitGUID = function() return "Player-1-0000000A" end
     env.ForeverArtisanSettings = { account = { chars = { ["Tester--0000000A"] = { name = "Tester", trades = { tailoring = 75 } } } } }
