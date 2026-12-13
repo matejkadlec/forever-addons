@@ -720,6 +720,11 @@ end
 -- and on the Watchlist the Watchlist's own for its watch (the second value). The third: whether one of their sections
 -- is on (none: no hover tooltip). full: every section on (a sticky window that would be empty)
 local function RowViews(tab, row, full)
+    -- the Gear view of Favorites and Ignored (FRV-207) shows the Upgrades tab's tooltip: the master alone, as there
+    if tab.upgrades then
+        local view = FM.RowTipView("upgrades", full)
+        return view, nil, view.any
+    end
     if tab.favs or tab.watch then
         local use = RowSource(row, tab)
         local view = FM.RowTipView(use and use.id or "database", full)

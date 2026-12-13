@@ -194,6 +194,24 @@ H.test("tooltip sections: Enable row tooltips off hides every row tooltip, a sti
     H.same(Headers(Hover(FM, env, "latest", row).lines), { "Result per craft", "Sell" }, "on again: the choice as it was")
 end)
 
+-- review round 1 of PR 216: the Gear view of Favorites and Ignored is a list with the Upgrades tab's tooltip, so it
+-- follows the master alone, never the Items tab's switches
+H.test("tooltip sections: Favorites' and Ignored's Gear views follow the master alone, as Upgrades", function()
+    local FM, env = Load()
+    local shown = 0
+    FM.UpgradeRowTooltip = function() shown = shown + 1 end
+    FM.SetRowTipSection("database", "item", false)
+    FM.SetRowTipSection("database", "market", false)
+    local gear = { key = "900", sell = 5000 }
+    for _, tabId in ipairs({ "favsGear", "ignoredGear" }) do
+        Hover(FM, env, tabId, gear)
+    end
+    H.eq(shown, 2, "both show the gear tooltip with every Items section off")
+    FM.GetSettings().rowTips = false
+    Hover(FM, env, "favsGear", gear)
+    H.eq(shown, 2, "Enable row tooltips off: none")
+end)
+
 H.test("tooltip sections: a favorite or a watch follows its best use's tab, an item in no tab Items' Market", function()
     local FM, env = Load()
     local craft = CraftRow()
