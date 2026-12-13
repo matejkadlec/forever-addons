@@ -718,21 +718,22 @@ end
 -- The switches of Settings > Tooltips a row's tooltip reads (FRV-546, ui/RowTips.lua FM.RowTipView): its tab's; a row
 -- of the Watchlist, Favorites and Ignored lists its best use's tab's (an item in no tab: Items', for its Market lines)
 -- and on the Watchlist the Watchlist's own for its watch (the second value). The third: whether one of their sections
--- is on (none: no hover tooltip). full: every section on (a sticky window that would be empty)
+-- is on (none: no hover tooltip); the fourth: whether the switches leave something of it out (FRV-553). full: the full
+-- tooltip (Shift held, a sticky window's All, Shift+Alt+click, a sticky window that would be empty)
 local function RowViews(tab, row, full)
     -- the Gear view of Favorites and Ignored (FRV-207) shows the Upgrades tab's tooltip: the master alone, as there
     if tab.upgrades then
         local view = FM.RowTipView("upgrades", full)
-        return view, nil, view.any
+        return view, nil, view.any, view.short
     end
     if tab.favs or tab.watch then
         local use = RowSource(row, tab)
         local view = FM.RowTipView(use and use.id or "database", full)
         local watch = tab.watch and FM.RowTipView("watch", full) or nil
-        return view, watch, view.any or (watch ~= nil and watch.any)
+        return view, watch, view.any or (watch ~= nil and watch.any), view.short or (watch ~= nil and watch.short)
     end
     local view = FM.RowTipView(tab.id, full)
-    return view, nil, view.any
+    return view, nil, view.any, view.short
 end
 
 -- A row's tooltip lines, the same for the hover tooltip and a sticky window (FRV-80): written into tip (GameTooltip
@@ -826,8 +827,7 @@ end
 
 -- The click hints at the bottom of the hover tooltip, one per line (FRV-81), each from the help source (FM.GuideHint,
 -- core/Guide.lua, FRV-450); a sticky window shows none
-local function RowHints(tab, row)
-    GameTooltip:AddLine(" ")
+local function TabHints(tab, row)
     if tab.farm then
         -- the arrow only with TomTom (FRV-421); without it the click prints the place in the chat (FM.FarmWaypoint)
         local tomtom = _G.TomTom
@@ -840,7 +840,7 @@ local function RowHints(tab, row)
                 or "the spawns' place in the chat (an arrow needs TomTom)"), HINT_R, HINT_G, HINT_B, true)
         end
         GameTooltip:AddLine(FM.GuideHint("row.link", "link the best drop to chat"), HINT_R, HINT_G, HINT_B, true)
-        GameTooltip:AddLine(FM.GuideHint("row.sticky"), HINT_R, HINT_G, HINT_B, true)
+        GameTooltip:AddLine(FM.RowStickyHint(), HINT_R, HINT_G, HINT_B, true)
         return
     end
     if tab.upgrades then
@@ -893,8 +893,17 @@ local function RowHints(tab, row)
     -- a row whose recipe you know: Ctrl+click opens its profession window on it (FRV-132)
     local craftHint = FM.CraftHint and FM.CraftHint(RowSource(row.stepsOf or row, tab))
     if craftHint then GameTooltip:AddLine(craftHint, HINT_R, HINT_G, HINT_B, true) end
-    GameTooltip:AddLine(FM.GuideHint("row.sticky"), HINT_R, HINT_G, HINT_B, true)
+    GameTooltip:AddLine(FM.RowStickyHint(), HINT_R, HINT_G, HINT_B, true)
     GameTooltip:AddLine(FM.GuideHint("row.menu"), HINT_R, HINT_G, HINT_B, true)
+end
+
+-- The tab's hints, and while the tooltip is shortened (short: RowViews' fourth) that Shift held shows it in full (FRV-553)
+local function RowHints(tab, row, short)
+    GameTooltip:AddLine(" ")
+    TabHints(tab, row)
+    if short and FM.RowTipShiftOn() and not FM.RowTipShiftHeld() then
+        GameTooltip:AddLine(FM.GuideHint("row.shiftFull"), HINT_R, HINT_G, HINT_B, true)
+    end
 end
 FM.TableRowHints = function(row) RowHints(CurrentTab(), row) end -- for the tests (FRV-192)
 
@@ -924,6 +933,8 @@ FM.IgnoredTabCount = function()
     return n
 end
 
+local hover = {} -- the row the pointer rests on: { button, row }, so Shift can draw its tooltip again (FRV-553)
+
 local function ShowRowTooltip(button)
     local row = button.row
     if not row then
@@ -939,14 +950,18 @@ local function ShowRowTooltip(button)
         return
     end
     local tab = CurrentTab()
+    hover.button, hover.row = button, row -- Shift pressed or released draws it again (FRV-553)
     -- Settings > Tooltips (FRV-546): no row tooltip while "Enable row tooltips" is off or every section the row would
-    -- show is off; Click hints off: no hints
-    if not FM.RowTipsOn() then return end
-    local view, watch, any = RowViews(tab, row)
+    -- show is off; Click hints off: no hints. Shift held with its checkbox on (FRV-553): the full tooltip, whatever
+    -- they say
+    local full = FM.RowTipShiftHeld()
+    if not (full or FM.RowTipsOn()) then return end
+    local view, watch, any, short = RowViews(tab, row, full)
     if not any then return end
+    local hints = view.hints and function() RowHints(tab, row, short) end or nil
     if tab.upgrades then
         -- the item's own tooltip (Pawn's lines in it), the tab's lines, the hints; the worn item beside it with Shift
-        FM.UpgradeRowTooltip(button, row, view.hints and function() RowHints(tab, row) end or nil)
+        FM.UpgradeRowTooltip(button, row, hints)
         return
     end
     -- next to the pointer (FRV-27: right of the row it went half off the window on the wide tabs), kept on the screen
@@ -954,9 +969,26 @@ local function ShowRowTooltip(button)
     GameTooltip:SetOwner(button, "ANCHOR_CURSOR_RIGHT", 16, 0)
     FM.RowTipWidth(GameTooltip) -- about a third of what it was (FRV-195)
     RowTooltipLines(GameTooltip, tab, row, view, watch)
-    if view.hints then RowHints(tab, row) end
+    if hints then hints() end
     GameTooltip:Show()
 end
+
+-- Shift pressed or released while the pointer rests on a row (FRV-553): its tooltip drawn again, full or as the
+-- switches say; with the checkbox off only on Upgrades and its Gear views, for the worn item beside it (one handler for
+-- both, ui/Upgrades.lua has none). Not while you type in the marketplace (a capital letter), as on hover
+FM.On("MODIFIER_STATE_CHANGED", function(key)
+    if key ~= "LSHIFT" and key ~= "RSHIFT" then return end
+    local button, row = hover.button, hover.row
+    if not (button and row) then return end
+    if button.row ~= row or (button.IsVisible and not button:IsVisible()) or (button.IsMouseOver and not button:IsMouseOver()) then
+        hover.button, hover.row = nil, nil
+        return
+    end
+    if not (FM.RowTipShiftOn() or CurrentTab().upgrades) then return end
+    if FM.TableTipWanted and not FM.TableTipWanted("hover") then return end
+    GameTooltip:Hide() -- the worn item's tooltips go with it
+    ShowRowTooltip(button)
+end)
 
 ---------------------------------------------------------------- sticky row tooltips (FRV-80, ui/StickyTooltip.lua)
 
@@ -980,10 +1012,11 @@ function Recorder:MarkFit()
 end
 
 -- A sticky window's lines: the hover tooltip's (the same switches, FRV-546), also while "Enable row tooltips" is off;
--- every section when all its tab's are off (a window that would be empty)
-local function RowLines(tab, row)
+-- every section when all its tab's are off (a window that would be empty). full (FRV-553): the full tooltip, the
+-- window's All (Shift+Alt+click opens it on)
+local function RowLines(tab, row, full)
     local rec = setmetatable({ lines = {} }, Recorder)
-    local view, watch, any = RowViews(tab, row)
+    local view, watch, any = RowViews(tab, row, full)
     if not any then view, watch = RowViews(tab, row, true) end
     local ok, err = pcall(RowTooltipLines, rec, tab, row, view, watch)
     TT = GameTooltip

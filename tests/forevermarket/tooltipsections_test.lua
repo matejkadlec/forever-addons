@@ -14,6 +14,12 @@
 --   * Extended Materials off: no grey note under a material line, but the red notes and the ones that explain the
 --     dearer way stay; Extended Result off: Cost, After the 5% AH cut, Profit (and the estimates' note) only
 --   * Click hints off: no hint line and no blank line before them
+--   * FRV-553, the full tooltip: one view (FM.RowTipView's full) with every section, both Extended parts and the hints
+--     on. Shift held on a row with "Show full tooltip while holding Shift" on shows it, also with "Enable row tooltips"
+--     off or every section of the tab off; pressing or releasing Shift draws the tooltip again, once; with the checkbox
+--     off Shift changes nothing (Upgrades still draws again, for the worn item). A shortened tooltip says "Shift held:
+--     full tooltip" in its hints; while Shift is held Alt+click's hint is Shift+Alt+click's. A sticky window's lines
+--     with full are the same full tooltip. The checkbox is clickable while some switch shortens a row tooltip
 
 local H = require("harness")
 
@@ -354,4 +360,112 @@ H.test("tooltip sections: a pick's headings carry their section, its shared sect
         "Why wait and Confidence off, Room on")
     NoDoubleBlank(lines, "a pick")
     H.eq(Has(lines, "Price now"), false, "Why wait's lines go")
+end)
+
+-- FRV-553: Shift held, the full tooltip
+local function Shift(env, down)
+    env.shiftDown = down
+    local tip = HoverTip(env)
+    env.FireEvent("MODIFIER_STATE_CHANGED", "LSHIFT", down and 1 or 0)
+    return tip
+end
+
+H.test("full tooltip: Shift held shows every section and both Extended parts, released the short one again", function()
+    local FM, env = Load()
+    env.IsShiftKeyDown = function() return env.shiftDown == true end
+    local row = CraftRow()
+    FM.trade = { crafts = { row } }
+    local tip = Hover(FM, env, "latest", row)
+    H.same(Headers(tip.lines), { "Materials per craft (priced for 5 crafts)", "Result per craft", "Sell" }, "the defaults: no Market")
+    H.same({ Has(tip.lines, "PPG:"), Has(tip.lines, "Shift held: full tooltip"), Has(tip.lines, "Alt+click: make this tooltip sticky") },
+        { false, true, true }, "short: no Extended Result, the Shift hint, Alt+click's")
+    tip = Shift(env, true)
+    H.same(Headers(tip.lines), { "Materials per craft (priced for 5 crafts)", "Result per craft", "Sell", "Market" },
+        "Shift pressed: drawn again with Market")
+    H.same({ Has(tip.lines, "PPG:"), Has(tip.lines, "Shift held: full tooltip"),
+        Has(tip.lines, "Shift+Alt+click: make the full tooltip sticky"), tip.shown },
+        { true, false, true, true }, "full: Extended Result, no Shift hint, Shift+Alt+click's hint")
+    H.same(Headers(FM.StickyContent("latest", "800", true)), Headers(tip.lines), "a sticky window's full lines are the same")
+    tip = Shift(env, false)
+    H.same(Headers(tip.lines), { "Materials per craft (priced for 5 crafts)", "Result per craft", "Sell" }, "released: short again")
+    -- Click hints off: Shift brings them back
+    FM.GetSettings().rowTipHints = false
+    tip = Shift(env, true)
+    H.eq(Has(tip.lines, "Right-click for more options"), true, "full: the hints, Click hints off")
+end)
+
+H.test("full tooltip: the checkbox off, Shift changes nothing; the master or every section off, Shift alone shows it", function()
+    local FM, env = Load()
+    env.IsShiftKeyDown = function() return env.shiftDown == true end
+    local row = CraftRow()
+    FM.trade = { crafts = { row } }
+    FM.GetSettings().rowTipShiftFull = false
+    Hover(FM, env, "latest", row)
+    local tip = Shift(env, true)
+    H.same({ #tip.lines, tip.shown }, { 0, false }, "the checkbox off: not drawn again")
+    tip = Hover(FM, env, "latest", row)
+    H.same({ Headers(tip.lines), Has(tip.lines, "Shift held"), Has(tip.lines, "Alt+click: make this tooltip sticky") },
+        { { "Materials per craft (priced for 5 crafts)", "Result per craft", "Sell" }, false, true },
+        "Shift held, the checkbox off: the short tooltip, no Shift hint, plain Alt+click")
+    -- the master off: a tooltip only while Shift is held
+    FM.GetSettings().rowTipShiftFull = true
+    FM.GetSettings().rowTips = false
+    env.shiftDown = false
+    H.same(#Hover(FM, env, "latest", row).lines, 0, "the master off: no tooltip")
+    tip = Shift(env, true)
+    H.same({ tip.shown, Headers(tip.lines)[4] }, { true, "Market" }, "Shift held: the full one")
+    tip = Shift(env, false)
+    H.same({ #tip.lines, tip.shown }, { 0, false }, "released: none again")
+    -- every section of the tab off
+    FM.GetSettings().rowTips = true
+    for _, id in ipairs({ "learn", "materials", "result", "sell", "picks" }) do FM.SetRowTipSection("latest", id, false) end
+    H.same(#Hover(FM, env, "latest", row).lines, 0, "every section off: no tooltip")
+    H.eq(#Headers(Shift(env, true).lines), 4, "Shift held: the full one")
+end)
+
+H.test("full tooltip: Upgrades draws again once per Shift change, with the checkbox off too", function()
+    local FM, env = Load()
+    env.IsShiftKeyDown = function() return env.shiftDown == true end
+    local shown, withHints = 0, 0
+    FM.UpgradeRowTooltip = function(_, _, hints)
+        shown = shown + 1
+        if hints then withHints = withHints + 1 end
+    end
+    local gear = { key = "900", sell = 5000 }
+    Hover(FM, env, "upgrades", gear)
+    Shift(env, true)
+    H.same({ shown, withHints }, { 2, 2 }, "drawn once more")
+    FM.GetSettings().rowTipShiftFull = false
+    Shift(env, false)
+    H.eq(shown, 3, "the checkbox off: drawn again for the worn item")
+    -- the master off: Shift held with the checkbox brings the whole tooltip, with its hints
+    FM.GetSettings().rowTipShiftFull, FM.GetSettings().rowTips, FM.GetSettings().rowTipHints = true, false, false
+    Shift(env, true)
+    H.same({ shown, withHints }, { 4, 4 }, "the master and Click hints off: Shift shows it with the hints")
+end)
+
+H.test("full tooltip: what shortens a tooltip, and the rule that greys the Shift checkbox", function()
+    local FM = Load()
+    H.eq(FM.RowTipShortened(), true, "the defaults shorten (Market, Room, Backtest, Extended Result off)")
+    H.same({ FM.RowTipView("picks").short, FM.RowTipView("upgrades").short }, { true, false }, "Picks short, Upgrades not")
+    for _, t in ipairs(FM.ROW_TIP_TABS) do
+        for _, sec in ipairs(t.sections or {}) do FM.SetRowTipSection(t.id, sec.id, true) end
+    end
+    H.same({ FM.RowTipShortened(), FM.RowTipView("flips").short, FM.RowTipView("latest").short }, { true, false, true },
+        "every section on, Extended Result off: Craft is short, Flip (no Result per craft) is not")
+    FM.GetSettings().rowTipResultMore = true
+    H.eq(FM.RowTipShortened(), false, "everything on: nothing shortened, the checkbox greyed")
+    for _, key in ipairs({ "rowTips", "rowTipMaterialNotes", "rowTipHints" }) do
+        FM.GetSettings()[key] = false
+        H.eq(FM.RowTipShortened(), true, key .. " off: shortened")
+        FM.GetSettings()[key] = true
+    end
+    FM.SetRowTipSection("watch", "watch", false)
+    H.eq(FM.RowTipShortened(), true, "one section off: shortened")
+    FM.GetSettings().rowTipResultMore = false
+    local full = FM.RowTipView("watch", true)
+    H.same({ full.on.watch, full.hints, full.short }, { true, true, true }, "full: everything on, short still says what is left out")
+    full = FM.RowTipView("picks", true)
+    H.same({ full.materialNotes, full.resultMore }, { true, true }, "full: both Extended parts")
+    H.eq(FM.DEFAULTS.rowTipShiftFull, true, "the checkbox on by default")
 end)

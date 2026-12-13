@@ -847,7 +847,7 @@ function FM.UpgradeHints(tip, row)
         tip:AddLine(atAH and FM.GuideHint("upgrade.buy", "find the next piece's listing and buy it")
             or FM.GuideHint("row.link", "link the pieces to chat"), HINT_R, HINT_G, HINT_B, true)
         tip:AddLine(FM.GuideHint("upgrade.tryOn", "try them on"), HINT_R, HINT_G, HINT_B, true)
-        tip:AddLine(FM.GuideHint("row.sticky"), HINT_R, HINT_G, HINT_B, true)
+        tip:AddLine(FM.RowStickyHint(), HINT_R, HINT_G, HINT_B, true)
         tip:AddLine(FM.GuideHint("row.menu"), HINT_R, HINT_G, HINT_B, true)
         return
     end
@@ -860,7 +860,7 @@ function FM.UpgradeHints(tip, row)
         tip:AddLine(atAH and FM.GuideHint("upgrade.buy") or FM.GuideHint("row.link"), HINT_R, HINT_G, HINT_B, true)
     end
     tip:AddLine(FM.GuideHint("upgrade.tryOn"), HINT_R, HINT_G, HINT_B, true)
-    tip:AddLine(FM.GuideHint("row.sticky"), HINT_R, HINT_G, HINT_B, true)
+    tip:AddLine(FM.RowStickyHint(), HINT_R, HINT_G, HINT_B, true)
     tip:AddLine(FM.GuideHint("row.menu"), HINT_R, HINT_G, HINT_B, true)
 end
 
@@ -874,10 +874,9 @@ local function Compare()
     return IsShiftKeyDown and IsShiftKeyDown() and true or false -- guide: upgrade.compare
 end
 
-local hoverTip = {} -- the row whose hover tooltip shows: { button, row, hints }, so Shift can draw it again
-
 -- A row's hover tooltip: the item's own (Pawn adds its lines to it), the tab's lines, the hints (a function that adds
--- them); while Shift is held the worn item next to it (Blizzard's GameTooltip_ShowCompareItem)
+-- them); while Shift is held the worn item next to it (Blizzard's GameTooltip_ShowCompareItem). Shift pressed or
+-- released draws it again through the table's handler (ui/table/Tooltips.lua, FRV-553: one for every tab)
 function FM.UpgradeRowTooltip(button, row, hints)
     GameTooltip:SetOwner(button, "ANCHOR_CURSOR_RIGHT", 16, 0) -- next to the pointer, as every row tooltip (FRV-27)
     local linked = false
@@ -888,21 +887,8 @@ function FM.UpgradeRowTooltip(button, row, hints)
     FM.UpgradeTooltipLines(GameTooltip, row, not linked)
     if hints then hints() end
     GameTooltip:Show()
-    hoverTip.button, hoverTip.row, hoverTip.hints = button, row, hints
     if linked and Compare() and GameTooltip_ShowCompareItem then pcall(GameTooltip_ShowCompareItem, GameTooltip) end
 end
-
--- Shift pressed or released over a row: its tooltip again, with or without the worn item
-FM.On("MODIFIER_STATE_CHANGED", function(key)
-    if key ~= "LSHIFT" and key ~= "RSHIFT" then return end
-    local button, row = hoverTip.button, hoverTip.row
-    if not (button and row and GameTooltip:IsOwned(button) and button.row == row) then
-        hoverTip.button, hoverTip.row, hoverTip.hints = nil, nil, nil
-        return
-    end
-    GameTooltip:Hide() -- the comparison tooltips go with it
-    FM.UpgradeRowTooltip(button, row, hoverTip.hints)
-end)
 
 -- Ctrl+click: the item in the Dressing Room (DressUpLink, Blizzard's call for an item link; it does nothing for an item
 -- you cannot see on a character, a ring or a neck); a set bundle (FRV-289) every piece, one after the other (the

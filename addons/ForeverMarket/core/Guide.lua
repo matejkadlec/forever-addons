@@ -159,8 +159,13 @@ GUIDE.clicks = {
     -- the row tooltip's sections (FRV-546)
     { id = "row.hover", section = "rows", where = "A row", keys = "Hover",
         text = "Shows its tooltip: how its numbers were worked out. Settings > Tooltips chooses what each tab's row tooltip shows." },
+    -- the full tooltip on demand (FRV-553)
+    { id = "row.shiftFull", section = "rows", where = "A row", keys = "Shift held", hint = "full tooltip",
+        text = "Shows the row's full tooltip: every section, also those unticked in Settings > Tooltips, and the click hints; with Enable row tooltips off, the only way a row shows its tooltip. Settings > Tooltips: Show full tooltip while holding Shift." },
     { id = "row.sticky", section = "rows", where = "A row", keys = "Alt+click", hint = "make this tooltip sticky",
-        text = "Opens the row's tooltip as a window of its own that stays." },
+        text = "Opens the row's tooltip as a window of its own that stays; its All switch shows every section there, also those unticked in Settings > Tooltips." },
+    { id = "row.stickyFull", section = "rows", where = "A row", keys = "Shift+Alt+click", hint = "make the full tooltip sticky",
+        text = "Opens the row's full tooltip as a window of its own, with All on, whatever Settings > Tooltips says; a window of the row already open switches to All." },
     { id = "row.menu", section = "rows", where = "A row", keys = "Right-click", hint = "for more options",
         tabs = { "picks", "latest", "flips", "buy", "sell", "auctions", "learn", "upgrades", "database", "watch", "favs", "ignored" },
         text = "Opens the row's menu: watch its price, add it to Favorites or ignore it, snipe its materials, show it on the Buy tab, its price history and more." },
@@ -370,6 +375,12 @@ function FM.GuideHint(id, text)
     text = text or entry.hint
     if text:sub(1, 4) == "for " then return entry.keys .. " " .. text end
     return entry.keys .. ": " .. text
+end
+
+-- Alt+click's hint of a row tooltip; while Shift held shows the full tooltip (FRV-553, ui/RowTips.lua) Shift+Alt+click's
+function FM.RowStickyHint()
+    if FM.RowTipShiftHeld and FM.RowTipShiftHeld() then return FM.GuideHint("row.stickyFull") end
+    return FM.GuideHint("row.sticky")
 end
 
 -- A word's sentence: with the feed while its AddOn is installed (FRV-432), else the one without it

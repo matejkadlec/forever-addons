@@ -228,6 +228,7 @@ local function TipWanted(kind)
     if kind == "hover" then return true end
     return IsShiftKeyDown and IsShiftKeyDown() and true or false -- guide: tip.shift
 end
+FM.TableTipWanted = TipWanted -- a row's Shift redraw asks it too (ui/table/Tooltips.lua, FRV-553)
 
 local function TipEnter(self, show, kind)
     -- a kind chosen when the mouse enters (FRV-268: the Picks input is "hover" while the count is dynamic)

@@ -415,7 +415,8 @@ H.test("scope: every key of FM.CHAR_SETTINGS and of FM.DEFAULTS is one or the ot
         -- the Buy tab's list, its "Only what is left to buy" and its Recent searches (FRV-97): the window's state too
         buyList = true, buyLeftOnly = true, buyHistory = true,
         -- Settings > Tooltips (FRV-546): the row tooltips, account-wide like tooltip and tableShiftTips
-        rowTips = true, rowTipSections = true, rowTipMaterialNotes = true, rowTipResultMore = true, rowTipHints = true }
+        rowTips = true, rowTipSections = true, rowTipMaterialNotes = true, rowTipResultMore = true, rowTipHints = true,
+        rowTipShiftFull = true } -- FRV-553
     local unsorted = {}
     for key in pairs(FM.DEFAULTS) do
         if not FM.CHAR_SETTINGS[key] and not ACCOUNT[key] then unsorted[#unsorted + 1] = key end

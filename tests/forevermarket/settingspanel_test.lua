@@ -190,6 +190,7 @@ H.test("settings page: eight tabs, every setting of the page before FRV-255 on o
         tooltip = "Tooltips > Other tooltips", tableShiftTips = "Tooltips > Other tooltips",
         rowTips = "Tooltips > Row tooltips", rowTipMaterialNotes = "Tooltips > Row tooltips",
         rowTipResultMore = "Tooltips > Row tooltips", rowTipHints = "Tooltips > Row tooltips", rowTipSections = "Tooltips",
+        rowTipShiftFull = "Tooltips > Row tooltips", -- FRV-553
         windowMarket = "General > Windows", windowSniper = "General > Windows",
         tableNoOutliers = "Marketplace > Table", databaseClick = "Marketplace > Table",
         tableMinProfit = "Marketplace > Rows",
@@ -688,6 +689,30 @@ H.test("settings page: Tooltips, a section click saves at once, the master greys
         FM.GetSettings().rowTipResultMore }, { {}, true, false, false }, "Defaults: every section and option at its default")
     Click(SectionOf(made, "flips", "backtest"), true)
     H.same(FM.DEFAULTS.rowTipSections, {}, "the default's own table is never changed")
+end)
+
+-- FRV-553: Show full tooltip while holding Shift, not under the master, clickable while a switch shortens a row tooltip
+H.test("settings page: Tooltips, the Shift checkbox is greyed with its tick kept while nothing is shortened", function()
+    local FM, made = Load(nil, true)
+    local shift = CheckOf(made, "rowTipShiftFull")
+    H.same({ shift.checked, shift.enabled, shift.point[4] }, { true, true, CheckOf(made, "rowTips").point[4] },
+        "the defaults: ticked, clickable, not indented under the master")
+    H.eq(shift.Text:GetText(), "Show full tooltip while holding Shift", "its label")
+    Click(CheckOf(made, "rowTipResultMore"), true)
+    for _, t in ipairs(FM.ROW_TIP_TABS) do
+        for _, sec in ipairs(t.sections or {}) do
+            local c = SectionOf(made, t.id, sec.id)
+            if not c.checked then Click(c, true) end
+        end
+    end
+    H.same({ shift.enabled, shift.checked }, { false, true }, "nothing shortened: greyed, its tick kept")
+    Click(SectionOf(made, "picks", "room"), false)
+    H.eq(shift.enabled, true, "a section off: clickable at once")
+    Click(SectionOf(made, "picks", "room"), true)
+    Click(CheckOf(made, "rowTips"), false)
+    H.eq(shift.enabled, true, "the master off counts as shortened: clickable")
+    Click(shift, false)
+    H.eq(FM.GetSettings().rowTipShiftFull, false, "saved")
 end)
 
 H.test("settings page: Tooltips greys its row tooltip checkboxes while the marketplace is off", function()

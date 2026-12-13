@@ -921,7 +921,7 @@ function FM.AuctionsHints(tip, row)
     tip:AddLine(FM.GuideHint("row.search"), r, g, b, true)
     if row.state == "run" then tip:AddLine(FM.GuideHint("auctions.cancel"), r, g, b, true) end
     tip:AddLine(FM.GuideHint("row.link"), r, g, b, true)
-    tip:AddLine(FM.GuideHint("row.sticky"), r, g, b, true)
+    tip:AddLine(FM.RowStickyHint(), r, g, b, true)
     tip:AddLine(FM.GuideHint("row.menu", "menu"), r, g, b, true)
 end
 

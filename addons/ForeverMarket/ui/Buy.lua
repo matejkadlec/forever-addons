@@ -386,7 +386,7 @@ function FM.BuyHints(tip, row)
     local r, g, b = 0.4, 0.75, 1
     tip:AddLine(FM.GuideHint("buy.select"), r, g, b, true)
     tip:AddLine(FM.GuideHint("row.link"), r, g, b, true)
-    tip:AddLine(FM.GuideHint("row.sticky"), r, g, b, true)
+    tip:AddLine(FM.RowStickyHint(), r, g, b, true)
     tip:AddLine(FM.GuideHint("row.menu", "menu"), r, g, b, true)
 end
 

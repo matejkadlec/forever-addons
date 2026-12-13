@@ -359,7 +359,7 @@ function FM.SellHints(tip, row)
     tip:AddLine(FM.ahOpen and FM.GuideHint("sell.select", "select it for the post bar (its price is checked)")
         or FM.GuideHint("sell.select"), r, g, b, true)
     tip:AddLine(FM.GuideHint("row.link"), r, g, b, true)
-    tip:AddLine(FM.GuideHint("row.sticky"), r, g, b, true)
+    tip:AddLine(FM.RowStickyHint(), r, g, b, true)
     tip:AddLine(FM.GuideHint("row.menu", "menu"), r, g, b, true)
 end
 
