@@ -39,7 +39,9 @@ ns.OBJECTS = {
     { key = "manawell", name = "Mana Well", priority = 3, profession = "ALCHEMY", item = 279956, recipe = 1230564 },
     { key = "fermenter", name = "Fermenter", priority = 2, profession = "ALCHEMY", item = 279970, recipe = 1263005 },
     -- The flasks and the Alchemist's Stone need the spell focus "Alchemy Lab", which the Laboratory serves (FRV-522;
-    -- the client's SpellCastingRequirements, focus 663, and warcraft.wiki.gg's Camping page; not verified in game)
+    -- the client's SpellCastingRequirements, focus 663, and warcraft.wiki.gg's Camping page; not verified in game). The client
+    -- also has focus 2263 "Alchemy Laboratory", which no spell requires: if the Laboratory serves only that one, these
+    -- probes never find it (docs/forever-api-notes.md, Camping; FRV-543)
     { key = "alchemylab", name = "Alchemy Laboratory", priority = 1, profession = "ALCHEMY", item = 279990, recipe = 1263078,
         probes = { 17632, 17634, 17635, 17636, 17637, 17638, 1213544, 1213546, 1213548, 1213552, 1293559, 1293560,
             1293561, 1293562 } },
