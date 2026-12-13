@@ -20,9 +20,9 @@ local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Sources.lua" }
 
--- the German client's names of the seven professions' skill lines
+-- the German client's names of the eight professions' skill lines (Mining since FRV-537)
 local GERMAN = { [165] = "Lederverarbeitung", [185] = "Kochkunst", [129] = "Erste Hilfe", [197] = "Schneiderei",
-    [164] = "Schmiedekunst", [171] = "Alchemie", [202] = "Ingenieurskunst" }
+    [164] = "Schmiedekunst", [171] = "Alchemie", [202] = "Ingenieurskunst", [186] = "Bergbau" }
 
 -- A leatherworker with skill 160 (cap 225) on a German client: recipes by their German names, a trainer and a vendor
 -- as Trade Contacts saved them there. vendorItems: the vendor's goods (default: the bracers' pattern)
@@ -42,7 +42,7 @@ local function Load(vendorItems, seenBy)
         v1 = { kind = "vendor", name = "Händler Bob", zone = "Stadt", seenBy = seenBy, items = vendorItems or { bracers } },
         t1 = { kind = "trainer", name = "Lehrer Tom", zone = "Stadt", skills = {
             { name = "Lehrlingsset", skillReq = "Lederverarbeitung 100", priceCopper = 500, levelReq = 12, status = "available" },
-            -- Enchanting is none of the seven: never a way to learn
+            -- Enchanting is none of the eight: never a way to learn
             { name = "Rune", skillReq = "Verzauberkunst 1", priceCopper = 10, status = "available" } } },
     } }
     -- the item class of the vendor's goods: 9 = Recipe, 7 = Tradeskill
@@ -78,8 +78,9 @@ H.test("client language: the professions' names in the client's language and in 
     local FM = Load()
     H.eq(FM.ProfessionOf("Lederverarbeitung"), "Leatherworking", "German")
     H.eq(FM.ProfessionOf("Erste Hilfe"), "First Aid", "two words")
+    H.eq(FM.ProfessionOf("Bergbau"), "Mining", "Mining: a smelt's trainer names it (FRV-537)")
     H.eq(FM.ProfessionOf("Leatherworking"), "Leatherworking", "English still")
-    H.eq(FM.ProfessionOf("Verzauberkunst"), nil, "Enchanting is none of the seven")
+    H.eq(FM.ProfessionOf("Verzauberkunst"), nil, "Enchanting is none of the eight")
     H.eq(FM.ProfessionOf(nil), nil, "nothing")
     -- a client without the function: the English names alone
     FM = H.LoadAddon("addons/ForeverMarket", FILES)
@@ -92,7 +93,7 @@ H.test("client language: a trainer's recipe whose requirement names the professi
     H.eq(route ~= nil, true, "the trainer's route")
     H.eq(route.req, 100, "its skill")
     H.eq(route.price, 500, "its price")
-    H.eq(Load().VisitsKnown().trainers, true, "a trainer of the seven professions was seen")
+    H.eq(Load().VisitsKnown().trainers, true, "a trainer of the eight professions was seen")
 end)
 
 H.test("client language: a vendor's pattern by its item class, its German requirement line and Bereits bekannt (FRV-433)", function()

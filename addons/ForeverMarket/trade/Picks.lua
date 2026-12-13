@@ -1224,12 +1224,17 @@ end
 -- you lack can come from its Blueprint (FM.PicksBlueprintOf): when none is on the AH, or when the Blueprint over
 -- LEARN_DAYS and one station's materials cost the pick less than one on the AH (never for a group's shared one, nor for
 -- c, a recipe to level for); st.blueprint then, its cost (that charge) out of the profit, the Blueprint and the
--- materials in the gold it needs. FRV-522: a tool that can never be bought (a Philosopher's Stone: bound on pickup,
--- made by a recipe) is checked by its items in the client's data (trade/RequirementData.lua FM.CRAFT_TOOL; the tool
--- they belong to is the one trade/Sources.lua FM.CraftRequirements named, craft.toolItems), not by its name among the
--- items on the AH: any of them you hold, no line; none, a red line "Needs a Philosopher's Stone: craft it once." and the
--- confidence of a station you lack with none on the AH. Returns their cost, a confidence factor, the names of the tools
--- the plan buys and st = { cost, ride, price, name, blueprint }
+-- materials in the gold it needs. FRV-522, FRV-532: a tool the client's data names by its items (trade/RequirementData.lua
+-- FM.CRAFT_TOOL; the tool they belong to is the one trade/Sources.lua FM.CraftRequirements named, craft.toolItems) is
+-- checked by those items, not by its name among the items on the AH: any of them you hold (a Mithril Blacksmith Hammer
+-- is a Blacksmith Hammer), no line. None: one that can never be bought (crafted: a Philosopher's Stone, bound on
+-- pickup, made by a recipe) gets a red line "Needs a Philosopher's Stone: craft it once." and the confidence of a
+-- station you lack with none on the AH; another is bought into the plan at the cheapest vendor price of its items
+-- (FM.VendorUnit: ForeverArtisan's contacts, a merchant seen; else a vendor QuestieDB names at the client's buy price,
+-- FM.CRAFT_TOOL_PRICE), else at the AH's lowest. A spell focus that stands in one place (craft.focusPlaces: the Black
+-- Anvil) gets the orange line "Only at the Black Anvil (Blackrock Depths)." and that confidence; nothing is bought.
+-- Returns their cost, a confidence factor, the names of the tools the plan buys and st = { cost, ride, price, name,
+-- blueprint }
 local function Tools(craft, reasons, c)
     local cost, conf, bought, st = 0, 1, {}, { cost = 0 }
     local stations = {}
@@ -1262,15 +1267,48 @@ local function Tools(craft, reasons, c)
         local sharedText = shared and string_format(", its price shared by the %d picks that need it", group.n) or ""
         -- its part: as much of the price as of the group's profit it brings (review round 1: never a pick at a loss)
         local part = shared and (group.share and group.share[craft] or group.price / group.n)
-        -- a tool that can never be bought (FRV-522): its items, as FM.BuildSources named them for this tool
+        -- a tool by its items (FRV-522, FRV-532), as FM.BuildSources named them for this tool; a focus in one place
         local items = not s and type(craft.toolItems) == "table" and craft.toolItems[name] or nil
+        local place = not s and type(craft.focusPlaces) == "table" and craft.focusPlaces[name] or nil
         local held = false
         for _, id in ipairs(items or EMPTY) do held = held or ItemCount(tostring(id)) > 0 end
-        if items then
+        -- the cheapest of its items at a vendor (the contacts' price, else the client's buy price of one a vendor
+        -- QuestieDB names sells), else on the AH: price, at a vendor
+        local buyAt, atVendor
+        if items and not items.crafted and not held then
+            for _, id in ipairs(items) do
+                local k = tostring(id)
+                local unit = FM.VendorUnit and FM.VendorUnit(k)
+                if not unit and FM.CRAFT_TOOL_PRICE and FM.CRAFT_TOOL_PRICE[id] and FM.QuestieSells and FM.QuestieSells(k) then
+                    unit = FM.CRAFT_TOOL_PRICE[id]
+                end
+                if unit and (not atVendor or unit < buyAt) then buyAt, atVendor = unit, true end
+            end
+            for _, id in ipairs(atVendor and EMPTY or items) do
+                local level = Ladder(tostring(id))[1]
+                if level and (not buyAt or level[1] < buyAt) then buyAt = level[1] end
+            end
+        end
+        if place then
+            conf = conf * 0.8
+            reasons[#reasons + 1] = { "n", place ~= "" and string_format("Only at the %s (%s).", name, place)
+                or string_format("Only at %s.", text), ORANGE }
+        elseif items and items.crafted then
             if not held then
                 conf = conf * 0.8
                 reasons[#reasons + 1] = { "n", string_format("Needs %s: craft it once.", text), "|cFFFF5555" }
             end
+        elseif items and (held or P.toolsBought[name]) then
+            -- you have one, or an earlier pick of the plan buys one
+        elseif items and buyAt then
+            cost = cost + buyAt
+            bought[#bought + 1] = name
+            reasons[#reasons + 1] = { "n", string_format("Needs %s: you have none, one is in the plan (%s%s).", text,
+                M(buyAt), atVendor and " at a vendor" or ""), ORANGE }
+        elseif items then
+            conf = conf * 0.8
+            reasons[#reasons + 1] = { "n", string_format("Needs %s: you have none, and none is on the AH or at a vendor now.",
+                text), "|cFFFF5555" }
         elseif s and s.have then
             -- you have it: its Blueprint learned, or one held at the skill it asks for; or one an earlier pick of the plan
             -- buys (FRV-407): that pick's, this one rides on it (its group's: a share of its price)

@@ -33,10 +33,12 @@ local PENDING = 10  -- seconds a recipe waits for its window to open and list it
 
 -- The base skill line of each profession ForeverMarket knows (FM.PROFESSIONS), what OpenTradeSkill takes: the window
 -- reports its own (GetBaseProfessionInfo().professionID, kept in seen), which wins. 165 and 185 are the IDs
--- ForeverCraftQueue's rows and ForeverFishing use on Forever; the others are vanilla's skill lines
+-- ForeverCraftQueue's rows and ForeverFishing use on Forever; the others are vanilla's skill lines. Mining's (FRV-537):
+-- whether OpenTradeSkill(186) opens a window that lists the smelts is not verified in game; when it does not, the
+-- recipe's wait ends with the chat line of a window that did not list it
 local SKILL_LINES = {
     Leatherworking = 165, Cooking = 185, ["First Aid"] = 129, Tailoring = 197, Blacksmithing = 164, Alchemy = 171,
-    Engineering = 202,
+    Engineering = 202, Mining = 186,
 }
 local seen = {}       -- profession name -> skill line ID the open window reported
 local pending = nil   -- the recipe waiting for its window: { spell, name, runs, profName, skillLine, t, cleared }

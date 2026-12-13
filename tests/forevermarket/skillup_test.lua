@@ -42,7 +42,10 @@ H.test("skill up: the data holds the client's yellow and gray points, green half
         local yellow, gray = math.floor(packed / 1000), packed % 1000
         if not (type(spell) == "number" and yellow <= gray and gray > 0) then H.eq(spell, "a sound entry", "entry " .. tostring(spell)) end
     end
-    H.eq(n > 2000, true, "every recipe of the seven professions: " .. n)
+    H.eq(n > 2000, true, "every recipe of the eight professions: " .. n)
+    -- Mining's smelts (FRV-537): Smelt Bronze yellow at 65, gray at 115; Smelt Heavy Thorium 300 and 315
+    H.same({ FM.SkillUpBands({ spell = 2659 }) }, { 65, 90, 115 }, "Smelt Bronze")
+    H.same({ FM.SkillUpBands({ spell = 1306126 }) }, { 300, 307, 315 }, "Smelt Heavy Thorium")
 end)
 
 H.test("skill up: the color at a skill, the window's gray point checks the data", function()
@@ -294,8 +297,11 @@ H.test("learn skill: a pattern's skill from the client's data, else an estimate 
         local skill = packed % 1000
         if skill < 1 or skill > FM.PROFESSION_MAX_SKILL or not FM.PATTERN_SKILL_LINES[math.floor(packed / 1000)] then out = out + 1 end
     end
-    H.eq(out, 0, "every pattern asks for 1 to 300 of one of the seven professions")
-    H.eq(n > 1500, true, "the patterns of the seven professions: " .. n)
+    H.eq(out, 0, "every pattern asks for 1 to 300 of one of the eight professions")
+    H.eq(n > 1500, true, "the patterns of the eight professions: " .. n)
+    -- Mining's Blueprints (FRV-537): Rock Garden asks for Mining 140, Molten Foundry for 300
+    H.same({ FM.PatternSkill(273097, "Mining"), FM.PatternSkill(273122, "Mining") }, { 140, 300 }, "Mining's Blueprints")
+    H.eq(FM.PATTERN_SKILL_LINES[186], "Mining", "Mining's skill line")
     -- the estimate: as far under yellow as gray is over it
     H.eq(FM.EstimateLearnSkill(20853, 335), 295, "Corehound Boots (yellow 315, gray 335): 295")
     H.eq(FM.EstimateLearnSkill(1292975, 330), 300, "a Forever recipe (yellow 320, gray 330): 310 capped at 300")

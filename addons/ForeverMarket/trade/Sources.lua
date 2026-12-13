@@ -15,7 +15,8 @@ local tonumber = tonumber
 local string_find = string.find
 local string_match = string.match
 
--- line: the profession's skill line (the IDs of ui/OpenRecipe.lua's SKILL_LINES and FM.PATTERN_SKILL_LINES)
+-- line: the profession's skill line (the IDs of ui/OpenRecipe.lua's SKILL_LINES and FM.PATTERN_SKILL_LINES); smelts:
+-- Mining (FRV-537), whose recipes come from the client's data (trade/Mining.lua: ForeverArtisan saves none)
 local PROFESSIONS = {
     { db = "ForeverArtisanLeatherworkingDB", name = "Leatherworking", short = "LW", line = 165 },
     { db = "ForeverArtisanCookingDB", name = "Cooking", short = "Cook", line = 185 },
@@ -24,13 +25,14 @@ local PROFESSIONS = {
     { db = "ForeverArtisanBlacksmithingDB", name = "Blacksmithing", short = "BS", line = 164 },
     { db = "ForeverArtisanAlchemyDB", name = "Alchemy", short = "Alch", line = 171 },
     { db = "ForeverArtisanEngineeringDB", name = "Engineering", short = "Eng", line = 202 },
+    { db = "ForeverArtisanMiningDB", name = "Mining", short = "Mine", line = 186, smelts = true },
 }
 FM.PROFESSIONS = PROFESSIONS
 
 -- The professions' names in the client's language (FRV-433: Forever's realms have French, German, Spanish, Russian and
 -- Portuguese players), which a trainer's skill requirement (ForeverArtisan Contacts' skillReq, the client's
 -- GetTrainerServiceSkillReq) and a pattern's "Requires Leatherworking (200)" line use: English name -> the client's,
--- from C_TradeSkillUI.GetTradeSkillDisplayName(skill line); kept once all seven answered
+-- from C_TradeSkillUI.GetTradeSkillDisplayName(skill line); kept once all of them answered
 local localNames
 local function LocalNames()
     if localNames then return localNames end
@@ -1342,26 +1344,35 @@ end
 -- focus that a camp feature of another name serves ("Alchemy Lab": the Alchemy Laboratory, FRV-522) is found by the
 -- recipe's spell in the client's data (trade/RequirementData.lua FM.CRAFT_STATION) and named as that station.
 
--- A recipe's tools (FM.BuildSources; FRV-362, FRV-522): spell, the recipe's; names, the tool names ForeverArtisan read
--- for it, in the client's order (the spell focus first, then the tools you carry: "Alchemy Lab, Philosopher's Stone",
--- "Anvil, Blacksmith Hammer"); camp, the character's stations by name (stationsOf). A tool with a station's name is
--- that station. Of the others, each role goes to one tool at most (review round 1: a flask that needs both):
---   * the tool the client's data names by its items (FM.CRAFT_TOOL: a Philosopher's Stone) is the one whose name is one
---     of those items' names (R.names, else the client's cache), else the last one left once the focus has its own;
---   * the spell focus a camp feature of another name serves (FM.CRAFT_STATION: "Alchemy Lab") is the first one that
---     is not that tool, named as that station when the character has its Camping recipe, else left as it is.
--- Returns the tools' names, their stations and { [name] = items } for the tool named by its items (nil for none)
+-- A recipe's tools (FM.BuildSources; FRV-362, FRV-522, FRV-532): spell, the recipe's; names, the tool names
+-- ForeverArtisan read for it, in the client's order (the spell focus first, then the tools you carry: "Alchemy Lab,
+-- Philosopher's Stone", "Anvil, Blacksmith Hammer"); camp, the character's stations by name (stationsOf). A tool with a
+-- station's name is that station, unless it is a focus the world provides. Each role goes to one tool at most (review
+-- round 1 of FRV-522: a flask that needs both):
+--   * each tool the client's data names by its items (FM.CRAFT_TOOL: a Blacksmith Hammer, a Philosopher's Stone) is the
+--     one whose name is one of those items' names (R.names, else the client's cache);
+--   * the spell focus (the client lists it first) is the first one that is not such a tool, and only when the names
+--     leave room for it next to the tools. One the world provides (FM.CRAFT_FOCUS, FRV-532): free (a city's Anvil or
+--     Forge) it is no tool at all, also when a Camping recipe has its name; place-bound (the Black Anvil) a tool that
+--     is no station, with its place. One a camp feature of another name serves (FM.CRAFT_STATION: "Alchemy Lab") is
+--     named as that station when the character has its Camping recipe, else left as it is;
+--   * a tool whose items' names are not known (you never had one) takes a position left, from the last one back.
+-- Returns the tools' names, their stations, { [name] = items } for the tools named by their items (nil for none) and
+-- { [name] = place } for a place-bound focus ("" when no place is known; nil for none)
 function FM.CraftRequirements(spell, names, camp)
-    local items = type(spell) == "number" and FM.CRAFT_TOOL and FM.CRAFT_TOOL[spell] or nil
-    local alias = type(spell) == "number" and FM.CRAFT_STATION and FM.CRAFT_STATION[spell] or nil
+    local isSpell = type(spell) == "number"
+    local tools = isSpell and FM.CRAFT_TOOL and FM.CRAFT_TOOL[spell] or nil
+    if type(tools) ~= "table" then tools = {} end
+    local alias = isSpell and FM.CRAFT_STATION and FM.CRAFT_STATION[spell] or nil
+    local world = isSpell and FM.CRAFT_FOCUS and FM.CRAFT_FOCUS[spell] or nil
     -- the positions of the tools no station has the name of
     local rest = {}
     for i, name in ipairs(names) do
         if not (camp and camp[name]) then rest[#rest + 1] = i end
     end
-    -- the tool named by its items: by the name of one of them
-    local toolAt, focusAt
-    if type(items) == "table" then
+    -- each tool named by its items: at the first position left with the name of one of them
+    local at, placed = {}, {}
+    for t, items in ipairs(tools) do
         local known = {}
         for _, id in ipairs(items) do
             local name = FM.R().names[tostring(id)]
@@ -1372,40 +1383,63 @@ function FM.CraftRequirements(spell, names, camp)
             if name then known[name] = true end
         end
         for _, i in ipairs(rest) do
-            if known[names[i]] then toolAt = i end
+            if not at[i] and known[names[i]] then
+                at[i], placed[t] = items, true
+                break
+            end
         end
     end
-    -- the focus a camp feature serves: the first one left
-    if alias then
-        for _, i in ipairs(rest) do
-            if i ~= toolAt then focusAt = i break end
+    -- the spell focus: the first one left (a world's focus among all, a station's name too)
+    local focusAt
+    if (alias or world ~= nil) and #names > #tools then
+        for i = 1, #names do
+            if not at[i] and (world ~= nil or not (camp and camp[names[i]])) then focusAt = i break end
         end
     end
-    -- the tool's name not known (you never had one): the last one left
-    if type(items) == "table" and not toolAt then
-        for _, i in ipairs(rest) do
-            if i ~= focusAt then toolAt = i end
+    -- the tools whose names are not known: the positions left, from the last one back
+    local left = {}
+    for _, i in ipairs(rest) do
+        if not at[i] and i ~= focusAt then left[#left + 1] = i end
+    end
+    for t = #tools, 1, -1 do
+        if not placed[t] and left[1] then
+            at[table.remove(left)] = tools[t]
         end
     end
     local served
-    if focusAt and camp then
+    if alias and focusAt and camp then
         for _, s in pairs(camp) do
             if s.key == tostring(alias) then served = s break end
         end
     end
-    local tools, stations, seen, toolItems = {}, {}, {}, nil
+    local list, stations, seen, toolItems, places = {}, {}, {}, nil, nil
     for i, name in ipairs(names) do
-        local s = camp and camp[name] or (i == focusAt and served) or nil
-        local named = s and s.name or name
-        -- a station named twice (its own name and the focus it serves) is one
-        if not seen[named] then
-            seen[named] = true
-            tools[#tools + 1] = named
-            if s then stations[#stations + 1] = s end
-            if i == toolAt then toolItems = { [named] = items } end
+        if i == focusAt and world == true then
+            -- free in the world (FRV-532): no station, no tool to hold
+        elseif i == focusAt and world ~= nil then
+            -- only in one place (FRV-532): a tool that is no station, named with its place
+            if not seen[name] then
+                seen[name] = true
+                list[#list + 1] = name
+                places = places or {}
+                places[name] = type(world) == "string" and world or ""
+            end
+        else
+            local s = camp and camp[name] or (i == focusAt and served) or nil
+            local named = s and s.name or name
+            -- a station named twice (its own name and the focus it serves) is one
+            if not seen[named] then
+                seen[named] = true
+                list[#list + 1] = named
+                if s then stations[#stations + 1] = s end
+                if at[i] then
+                    toolItems = toolItems or {}
+                    toolItems[named] = at[i]
+                end
+            end
         end
     end
-    return tools, stations, toolItems
+    return list, stations, toolItems, places
 end
 
 -- A station's Blueprint (s: a craft's station, FM.BuildSources): the pattern item that teaches the spell of its recipe
@@ -2006,6 +2040,14 @@ function FM.BuildSources()
         local has = false
         for _, prof in ipairs(PROFESSIONS) do
             local data = CharData(_G[prof.db], c.who)
+            local trade = HasTrade(account, prof.name)
+            -- Mining's recipes from the client's data, with what the character knows (FRV-537, trade/Mining.lua);
+            -- another character whose skill ForeverArtisan knows but whose smelts were never saved: not read yet
+            if prof.smelts then
+                trade = trade or (not c.current and data and (tonumber(data.skill) or 0) > 0) or false
+                data = FM.MiningData and FM.MiningData(c, data, WindowRecipes(false, not c.current and c.key or nil),
+                    c.current and learnedNow or nil) or nil
+            end
             if data and type(data.recipes) == "table" and (data.skill or 0) > 0 then
                 has = true
                 profNames[prof.name] = true
@@ -2013,7 +2055,7 @@ function FM.BuildSources()
                 profs[#profs + 1] = { name = prof.name, short = prof.short, skill = data.skill, max = data.skillMax,
                     char = c.key, class = c.class, current = c.current or nil,
                     value = c.current and prof.short or (prof.short .. "@" .. c.key) }
-            elseif HasTrade(account, prof.name) then
+            elseif trade then
                 unread[#unread + 1] = { char = c.key, class = c.class, current = c.current or nil, prof = prof.name }
             end
         end
@@ -2093,6 +2135,8 @@ function FM.BuildSources()
         local first = c.current and FM.PlayerFirstName() or (c.who and c.who.first) or c.name
         routesByChar[c.key] = routesByChar[c.key] or RoutesFor(contactRoutes, first)
         local routes = routesByChar[c.key]
+        -- a smelt's trainer names it by its bar, or only the skill is known (FRV-537, trade/Mining.lua)
+        if prof.smelts and FM.MiningRoutes then routes = FM.MiningRoutes(routes, data) end
         -- its specialization: the logged-in character's read now, another's as it last saved it ("" none, nil not
         -- known yet: every recipe of a specialization then waits for one, as for a character without one)
         local charSpec
@@ -2161,11 +2205,13 @@ function FM.BuildSources()
                         for _, tool in ipairs(List(r.tools)) do
                             if type(tool) == "table" and type(tool.name) == "string" then names[#names + 1] = tool.name end
                         end
-                        local tools, stations, toolItems = FM.CraftRequirements(r.id, names, stationsOf[c.key])
+                        local tools, stations, toolItems, places = FM.CraftRequirements(r.id, names, stationsOf[c.key])
                         local craft = {
                             key = product, recipe = r.name or recipeName, prof = prof.short, profName = prof.name, tools = tools,
                             stations = stations[1] and stations or nil,
-                            toolItems = toolItems, -- { [tool name] = items } of a tool never on the AH (FRV-522)
+                            -- { [tool name] = items } of the tools the client's data names by their items (FRV-522,
+                            -- FRV-532), { [tool name] = place } of a spell focus that stands in one place (FRV-532)
+                            toolItems = toolItems, focusPlaces = places,
                             makes = (type(r.makes) == "number" and r.makes > 0) and r.makes or 1,
                             -- color and scanSkill: the color the profession window showed and at which skill (FRV-291)
                             learned = learned, color = r.color, scanSkill = r.scanSkill, grayAt = r.grayAt, learn = learn,
@@ -2330,11 +2376,12 @@ function FM.Sources()
 end
 
 -- Why no recipe is known (the empty text of Craft and Learn, FRV-27; FRV-420): "artisan" while none of ForeverArtisan's
--- seven profession modules (PROFESSIONS) is loaded (none of their saved tables exists); nil while one of them has read
--- recipes of this character; "none" while this character has none of the seven (ForeverArtisan's entries of it and its
--- account record name no skill in them: its professions are ones Forever Marketplace does not read); else "window": a
--- profession of the seven has a skill and no recipe read (ForeverArtisan makes the entry at login, with an empty recipe
--- list until the window is opened), or ForeverArtisan holds no entry of this character yet
+-- profession modules of the professions read (PROFESSIONS) is loaded (none of their saved tables exists); nil while one
+-- of them has read recipes of this character, or it has Mining (FRV-537: its recipes come from the client's data);
+-- "none" while this character has none of them (ForeverArtisan's entries of it and its account record name no skill in
+-- them: its professions are ones Forever Marketplace does not read); else "window": a profession of them has a skill
+-- and no recipe read (ForeverArtisan makes the entry at login, with an empty recipe list until the window is opened),
+-- or ForeverArtisan holds no entry of this character yet
 function FM.RecipesMissing()
     local any, entry, known = false, false, false
     local account = AccountChar()
@@ -2342,6 +2389,8 @@ function FM.RecipesMissing()
         local db = _G[prof.db]
         if type(db) == "table" then any = true end
         local data = CharData(db)
+        -- Mining's recipes come from the client's data (FRV-537): a miner has them without any window
+        if prof.smelts and FM.MiningData and FM.MiningData({ current = true }, data) then return nil end
         local skill = data and tonumber(data.skill) or 0
         if skill > 0 and type(data.recipes) == "table" and next(data.recipes) ~= nil then return nil end
         if data then entry = true end
@@ -2371,7 +2420,7 @@ end
 
 -- What ForeverArtisan's Trade Contacts and your own merchant readings know (FRV-424: the texts that tell a new player
 -- to open trainers and vendors once): { contacts = ForeverArtisan_Contacts is loaded (its saved table exists),
--- trainers = a trainer of the seven professions was seen (one of its skills needs one of them, read as ReadContacts
+-- trainers = a trainer of the professions read was seen (one of its skills needs one of them, read as ReadContacts
 -- reads skillReq: Trade Contacts keep class trainers as kind "trainer" too, review round 1 of PR 174), vendors = a
 -- vendor's goods were seen (Trade Contacts, or R.vendorSeen) }
 function FM.VisitsKnown()
@@ -2412,11 +2461,15 @@ end
 local SKILL_SETTLE, SKILL_GAP = 1, 10
 local skillPending, skillPassAt = false, nil
 
--- The skill ForeverArtisan holds in each profession, in one text
+-- The skill ForeverArtisan holds in each profession, in one text; Mining's as the client tells it (FRV-537)
 function FM.SkillSignature()
     local parts = {}
     for i, prof in ipairs(PROFESSIONS) do
         local data = CharData(_G[prof.db])
+        if prof.smelts and FM.MiningRead then
+            local live = FM.MiningRead()
+            if type(live) == "table" then data = live elseif live == false then data = nil end
+        end
         parts[i] = tostring(data and tonumber(data.skill) or 0)
     end
     return table.concat(parts, ",")
@@ -2463,6 +2516,9 @@ local function LearnedSignature()
         for _, r in pairs(data and type(data.recipes) == "table" and data.recipes or {}) do
             if type(r) == "table" and r.learned then n = n + 1 end
         end
+        -- Mining: the smelts the client says you know (FRV-537)
+        local live = prof.smelts and FM.MiningRead and FM.MiningRead()
+        if type(live) == "table" then n = #live.known end
         parts[i] = n
     end
     return table.concat(parts, ",")

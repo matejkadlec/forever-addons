@@ -49,7 +49,7 @@ Only prices of your own realm and faction are used, and only what the AddOn saw 
 | Group | Tab | What it shows | It fills |
 | --- | --- | --- | --- |
 | Market | **Picks** | The plan: what to craft, flip, buy from vendors or list from your bags with your budget, step by step | After about two hours of scans, with your recipes read |
-| Market | **Craft** | Every recipe you know (and, if you like, those still to learn) with what a craft earns per hour and per gold | After the first scan, with your recipes read |
+| Market | **Craft** | Every recipe you know (and, if you like, those still to learn) with what a craft earns per hour and per gold; Mining's smelts too, without opening a window | After the first scan, with your recipes read |
 | Market | **Flip** | Items to buy and list again: cheap listings, markets under their usual price, and items vendors sell for less than the Auction House pays | After about a day of prices; vendor flips from the fourth day, from vendors you opened |
 | Auction House | **Buy** | What to buy (the plan's purchases, flips, your Favorites and Watchlist, a search) with live prices that stay while you buy | Only while the Auction House is open |
 | Auction House | **Sell** | What you hold with a price to list at, posted from the table | Only while the Auction House is open |

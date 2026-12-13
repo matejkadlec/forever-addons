@@ -4,7 +4,8 @@ local _, FM = ...
 -- the stock of the others. Every reading is per character key (FM.PlayerName, core/Core.lua) in the realm bucket:
 --   * R.charInfo[key] = { guid, full = "First Surname", class, seen } (the key's character, since 1.23); level and
 --     lwSpec (its Leatherworking specialization, "" for none) since 1.99 (FRV-12): what its recipes are read with while
---     another character is logged in
+--     another character is logged in; mining (its Mining skill, cap and the smelts it knows: { skill, max, known =
+--     { spell, ... }, t }) since 1.150 (FRV-537, trade/Mining.lua), nil for a character without Mining
 --   * R.bags[key] = "t|id:all:free,..." the bags at logout and after bag changes (at most every few minutes)
 --   * R.bank[key], R.mailbox[key] and R.mailboxFull[key] (scan/Worth.lua), R.owned[key] (scan/Ledger.lua), R.goldLast[key]
 --   * R.accountBank = "t|id:all:free,..." the account bank, once per realm bucket, while Blizzard lets you view it, and
@@ -89,6 +90,12 @@ local function Touch()
     -- its level and Leatherworking specialization, for its recipes while another character is logged in (FRV-12)
     info.level = FM.PlayerLevel() or info.level
     if FM.LeatherSpec then info.lwSpec = FM.LeatherSpec() or "" end
+    -- its Mining skill and smelts, for its smelts while another character is logged in (FRV-537); kept while the
+    -- client does not answer
+    if FM.MiningRead then
+        local mining = FM.MiningRead()
+        if mining ~= nil then info.mining = mining or nil end
+    end
     info.seen = FM.Now()
 end
 
@@ -565,7 +572,8 @@ function FM.CraftCharacters()
     local me = FM.PlayerName()
     local mine = type(r.charInfo[me]) == "table" and r.charInfo[me] or {}
     local list = { { key = me, name = me, current = true,
-        class = type(r.chars[me]) == "string" and r.chars[me] or mine.class } }
+        class = type(r.chars[me]) == "string" and r.chars[me] or mine.class,
+        mining = type(mine.mining) == "table" and mine.mining or nil } }
     if not FM.OtherCharsOn() then return list end
     local myGuid = FM.PlayerGUID()
     local others = {}
@@ -576,6 +584,7 @@ function FM.CraftCharacters()
             others[#others + 1] = { key = key, name = key, seen = tonumber(info.seen) or 0,
                 class = type(r.chars[key]) == "string" and r.chars[key] or info.class,
                 level = tonumber(info.level), spec = type(info.lwSpec) == "string" and info.lwSpec or nil,
+                mining = type(info.mining) == "table" and info.mining or nil, -- its Mining (FRV-537)
                 who = { first = full:match("^(%S+)") or key, guid = info.guid } }
         end
     end

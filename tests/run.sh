@@ -4,7 +4,8 @@
 # share that sells with its batches report (python3) on the shared fixtures in tests/fixtures/, the
 # tests of its reader of the monthly rollups and of merged records, of its waits report, of its holds
 # and levels reports and of its reader of the plan log, the tests of the requirements generator
-# (build_requirements.py), and the tests of the issue labeler and the release script (python3).
+# (build_requirements.py), the recipe cooldowns generator (build_cooldowns.py) and the Mining recipes
+# generator (build_mining.py), and the tests of the issue labeler and the release script (python3).
 # Every part always runs;
 # the exit code is non-zero when any fails.
 # Usage: tests/run.sh (from anywhere in the repository)
@@ -58,6 +59,8 @@ echo "== Requirements generator tests"
 python3 -B tests/tools/test_build_requirements.py || status=1
 echo "== Recipe cooldowns generator tests"
 python3 -B tests/tools/test_build_cooldowns.py || status=1
+echo "== Mining recipes generator tests"
+python3 -B tests/tools/test_build_mining.py || status=1
 
 echo "== Issue labeler tests"
 python3 -B tests/github/test_issue_labels.py || status=1
