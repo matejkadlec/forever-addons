@@ -1,5 +1,5 @@
 -- ForeverMarket ui/SettingsPanel.lua: the settings page (FRV-255: tabs General, Marketplace, Picks, Sniper, Watchlist,
--- About, and Tabs since FRV-330; groups in bordered boxes; short labels with the details in tooltips; sliders for
+-- About, Tabs since FRV-330 and Tooltips since FRV-546; groups in bordered boxes; short labels with the details in tooltips; sliders for
 -- percentages and hours).
 -- Rules:
 --   * every setting of the page before FRV-255 is on one of the tabs with the same saved key and behavior (the list
@@ -174,21 +174,24 @@ local function ButtonOf(made, text)
     return nil
 end
 
-H.test("settings page: seven tabs, every setting of the page before FRV-255 on one of them with the same key", function()
+H.test("settings page: eight tabs, every setting of the page before FRV-255 on one of them with the same key", function()
     local FM, made = Load(nil)
     local names = {}
     for _, tab in ipairs(made.tabs) do names[#names + 1] = tab.text end
-    H.same(names, { "General", "Marketplace", "Tabs", "Picks", "Sniper", "Watchlist", "About" }, "the tabs")
-    H.eq(#made.scrolls, 7, "each tab scrolls on its own")
+    H.same(names, { "General", "Marketplace", "Tabs", "Tooltips", "Picks", "Sniper", "Watchlist", "About" }, "the tabs")
+    H.eq(#made.scrolls, 8, "each tab scrolls on its own")
     local keys = FM.SettingsPageKeys()
     -- every key the page had in 1.81 (FRV-145) to 1.84 (FRV-77), and the new one of FRV-151, and where it is now
     local PLACES = {
         marketEnabled = "General > Parts", sniperEnabled = "General > Parts",
         autoDeepScan = "General > Scanning", rescanWhileOpen = "General > Scanning",
-        feedAuctionator = "General > Integration and display", tooltip = "General > Integration and display",
-        chatSummary = "General > Integration and display",
+        feedAuctionator = "General > Integration and display", chatSummary = "General > Integration and display",
+        -- FRV-546: the two tooltip options moved with their keys, the row tooltips' new ones
+        tooltip = "Tooltips > Other tooltips", tableShiftTips = "Tooltips > Other tooltips",
+        rowTips = "Tooltips > Row tooltips", rowTipMaterialNotes = "Tooltips > Row tooltips",
+        rowTipResultMore = "Tooltips > Row tooltips", rowTipHints = "Tooltips > Row tooltips", rowTipSections = "Tooltips",
         windowMarket = "General > Windows", windowSniper = "General > Windows",
-        tableNoOutliers = "Marketplace > Table", tableShiftTips = "Marketplace > Table", databaseClick = "Marketplace > Table",
+        tableNoOutliers = "Marketplace > Table", databaseClick = "Marketplace > Table",
         tableMinProfit = "Marketplace > Rows",
         tableMatRefHours = "Marketplace > Materials", tableTimePct = "Marketplace > Materials",
         tablePicksOverGold = "Picks > Budget", tableInvestLogic = "Picks > Budget", tableProfitLogic = "Picks > Budget",
@@ -214,9 +217,9 @@ end)
 
 H.test("settings page: the tab used last comes back", function()
     local FM, made = Load(nil)
-    made.tabs[4].scripts.OnClick(made.tabs[4])
+    made.tabs[5].scripts.OnClick(made.tabs[5])
     H.eq(FM.SettingsTab(), "Picks", "Picks shown")
-    H.same({ made.scrolls[1]:IsShown(), made.scrolls[4]:IsShown() }, { false, true }, "its scroll frame alone")
+    H.same({ made.scrolls[1]:IsShown(), made.scrolls[5]:IsShown() }, { false, true }, "its scroll frame alone")
     FM.OpenSettings()
     H.eq(FM.SettingsTab(), "Picks", "opened again (the gear, /fm options): still Picks")
 end)
@@ -623,6 +626,76 @@ H.test("settings page: Tabs greys every checkbox while the marketplace is off", 
     H.same({ TabCheckOf(made, "picks").enabled, TabCheckOf(made, "market", true).enabled }, { false, false }, "greyed")
     Click(CheckOf(made, "market"), true)
     H.same({ TabCheckOf(made, "picks").enabled, TabCheckOf(made, "market", true).enabled }, { true, true }, "clickable again")
+end)
+
+-- Tooltips (FRV-546): the checkbox of a row tooltip section
+local function SectionOf(made, tabId, id)
+    for _, f in ipairs(made.checks) do
+        if f.tipTab == tabId and f.tipSection == id then return f end
+    end
+    return nil
+end
+
+H.test("settings page: Tooltips has the master, its three options, a section checkbox per tab, the two moved options", function()
+    local FM, made, _, env = Load(nil, true)
+    local ids, off = {}, {}
+    for _, f in ipairs(made.checks) do
+        if f.tipTab then
+            ids[#ids + 1] = f.tipTab .. "." .. f.tipSection
+            if not f.checked then off[#off + 1] = f.tipTab .. "." .. f.tipSection end
+            H.eq(f.enabled, true, f.tipTab .. "." .. f.tipSection .. ": clickable")
+        end
+    end
+    H.eq(#ids, 39, "39 section checkboxes")
+    H.eq(table.concat(ids, " ", 1, 4), "picks.listing picks.wait picks.learn picks.materials", "the tooltip's order")
+    H.same(off, { "picks.market", "picks.room", "latest.market", "flips.backtest", "database.market" }, "unticked by default")
+    H.same({ CheckOf(made, "rowTips").checked, CheckOf(made, "rowTipMaterialNotes").checked, CheckOf(made, "rowTipResultMore").checked,
+        CheckOf(made, "rowTipHints").checked }, { true, true, false, true }, "the master and its options")
+    H.same({ CheckOf(made, "rowTipMaterialNotes").point[4], CheckOf(made, "rowTipResultMore").point[4],
+        CheckOf(made, "rowTipResultMore").point[5] }, { 30, 320, CheckOf(made, "rowTipMaterialNotes").point[5] },
+        "Extended Materials indented under the master, Extended Result beside it in the second column")
+    H.eq(TipOf(env, SectionOf(made, "picks", "room")):find("^Picks: Room on the AH | How large one listing is") ~= nil, true,
+        "a section's tooltip: its tab, its name, what it holds")
+    H.same({ CheckOf(made, "tooltip").Text:GetText(), CheckOf(made, "tableShiftTips").Text:GetText() },
+        { "Show auction house pricing on item tooltips", "Input tooltips only while Shift is held" }, "the moved options, their labels")
+    local keys = FM.SettingsPageKeys()
+    H.same({ keys.tooltip, keys.tableShiftTips, keys.rowTips, keys.rowTipSections },
+        { "Tooltips > Other tooltips", "Tooltips > Other tooltips", "Tooltips > Row tooltips", "Tooltips" }, "their places")
+end)
+
+H.test("settings page: Tooltips, a section click saves at once, the master greys the rest and keeps them, Defaults", function()
+    local FM, made = Load(nil, true)
+    local refreshed = 0
+    FM.RefreshTable = function() refreshed = refreshed + 1 end
+    Click(SectionOf(made, "picks", "materials"), false)
+    H.same({ FM.RowTipSectionOn("picks", "materials"), FM.GetSettings().rowTipSections, refreshed },
+        { false, { picks = { materials = false } }, 1 }, "Materials off on Picks, saved, the windows follow")
+    Click(SectionOf(made, "picks", "market"), true)
+    Click(CheckOf(made, "rowTips"), false)
+    for _, f in ipairs(made.checks) do
+        if f.tipTab then H.eq(f.enabled, false, f.tipTab .. "." .. f.tipSection .. ": greyed with the master off") end
+    end
+    H.same({ CheckOf(made, "rowTipHints").enabled, CheckOf(made, "tooltip").enabled ~= false }, { false, true },
+        "its options greyed, the item tooltip's option not")
+    H.same({ SectionOf(made, "picks", "materials").checked, SectionOf(made, "picks", "market").checked }, { false, true },
+        "the choices kept")
+    Click(CheckOf(made, "rowTips"), true)
+    H.same({ SectionOf(made, "picks", "materials").enabled, FM.RowTipSectionOn("picks", "market") }, { true, true },
+        "on again: clickable, every choice as it was")
+    Click(CheckOf(made, "rowTipResultMore"), true)
+    ButtonOf(made, "Defaults").scripts.OnClick()
+    H.same({ FM.GetSettings().rowTipSections, SectionOf(made, "picks", "materials").checked, SectionOf(made, "picks", "market").checked,
+        FM.GetSettings().rowTipResultMore }, { {}, true, false, false }, "Defaults: every section and option at its default")
+    Click(SectionOf(made, "flips", "backtest"), true)
+    H.same(FM.DEFAULTS.rowTipSections, {}, "the default's own table is never changed")
+end)
+
+H.test("settings page: Tooltips greys its row tooltip checkboxes while the marketplace is off", function()
+    local FM, made = Load(nil, true)
+    Click(CheckOf(made, "market"), false)
+    H.same({ CheckOf(made, "rowTips").enabled, SectionOf(made, "learn", "week").enabled }, { false, false }, "greyed")
+    Click(CheckOf(made, "market"), true)
+    H.same({ CheckOf(made, "rowTips").enabled, SectionOf(made, "learn", "week").enabled }, { true, true }, "clickable again")
 end)
 
 -- Tabs > Tab buttons (FRV-332): the radios of a dropdown, each { text, value, enabled, tip (a greyed one's reason),

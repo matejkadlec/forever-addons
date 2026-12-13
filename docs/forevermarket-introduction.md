@@ -287,19 +287,20 @@ Every click, modified click and mouse gesture the AddOn reads, with the hint the
 
 ### Settings a beginner needs
 
-The page "Marketplace" under Options > AddOns > Jim's Forever AddOns (`ui/SettingsPanel.lua`): the gear in the marketplace's title bar, `/fm options`, the minimap button's right-click menu. Seven tabs: General, Marketplace, Tabs, Picks, Sniper, Watchlist, About; above them on every tab "Defaults" and "Settings scope" (All characters / This character). Its tooltips show on plain hover.
+The page "Marketplace" under Options > AddOns > Jim's Forever AddOns (`ui/SettingsPanel.lua`): the gear in the marketplace's title bar, `/fm options`, the minimap button's right-click menu. Eight tabs: General, Marketplace, Tabs, Tooltips, Picks, Sniper, Watchlist, About; above them on every tab "Defaults" and "Settings scope" (All characters / This character). Its tooltips show on plain hover.
 
 | Tab | Setting (default) | Why a beginner meets it |
 | --- | ----------------- | ----------------------- |
 | General | "Enable marketplace", "Enable sniper" (both on) | The two parts can be switched off separately |
 | General | "Deep scan when the AH opens", "Repeat every 15 min while it stays open" (both on) | Why a scan starts without a click |
 | General | "Feed Auctionator from Forever Marketplace" (on) | Auctionator's prices are written by this AddOn |
-| General | "Show auction house pricing on item tooltips" (on) | The lines on every item tooltip |
 | General | "Marketplace window priority", "Sniper window priority" (Standard) | A window hidden under or over another AddOn's |
-| Marketplace | "Input tooltips only while Shift is held" (on) | The Shift rule |
 | Marketplace | "Ctrl+Alt+click an item: find it in the Items tab" (on) | The one click that works on every item in the game |
 | Marketplace | "Count my other characters" (on) | Stock and professions of alts count |
 | Tabs | One checkbox per tab, "Tab size", "Font size" | Hides the tabs he does not use; each checkbox's tooltip is a one-sentence description of its tab (`TAB_TIPS`, `ui/SettingsPanel.lua:201-212`) |
+| Tooltips | "Enable row tooltips" (on), a checkbox per section of each tab's row tooltip | A row tooltip that shows less (or nothing) than another player's |
+| Tooltips | "Show auction house pricing on item tooltips" (on) | The lines on every item tooltip |
+| Tooltips | "Input tooltips only while Shift is held" (on) | The Shift rule |
 | Picks | "Dynamic picks count" (on) | Why the Picks row's number box is grey |
 | Sniper | "Confirm every purchase with a second wheel step" (off), "Sounds for an offer and a purchase" (on) | The safety switch of the wheel |
 | header | "Settings scope" | Filters, the Picks row and the tabs shown can be kept per character (`FM.CHAR_SETTINGS`, `core/Core.lua:421`) |

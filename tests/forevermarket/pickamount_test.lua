@@ -394,7 +394,7 @@ H.test("amount: a pick out of scope stays out of scope, takes nothing and change
     H.same({ pick.extra, pick.rank, pick.amount, pick.invest }, { true, 4, 6, 9000 }, "make 6 at the 15s the material costs now, still out of scope at rank 4")
     H.eq(out.pickNeed, need, "the plan's totals do not count it")
     for i = 1, 3 do H.same({ out.picks[i].key, out.picks[i].amount, out.picks[i].invest }, before[i], "plan pick " .. i .. " is the same") end
-    H.same({ pick.outNotes, Has(pick.reasons[1][2], "Out of scope with the amount you set") }, { 1, true }, "its note says why")
+    H.same({ pick.outNotes, Has(pick.reasons[1][2], "Your amount: outside the plan's gold.") }, { 1, true }, "its note says why")
     H.eq(FM.SetPickEntry("204").extra, true, "saved out of scope")
     local plans = FM.R().plans
     H.eq(#plans, lines + 1, "the plan is not made again: one line, its own (review round 1 of PR 90)")

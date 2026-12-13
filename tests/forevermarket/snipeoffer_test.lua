@@ -156,7 +156,7 @@ H.test("snipe offer: the hint says it cannot snipe; Shift+click and Shift+right-
     H.eq(env.printed[#env.printed]:find("sold per auction", 1, true) ~= nil, true, env.printed[#env.printed])
     -- a commodity flip still snipes on Shift+click, and its hint says so
     lines = Hints(FM, env, Flip("106"))
-    H.eq(HasLine(lines, "Shift+click: add plan to sniper, 1 "), true, "the commodity's hint")
+    H.eq(HasLine(lines, "Shift+click: add plan to sniper (1 AH purchase)"), true, "the commodity's hint (FRV-547)")
     FM.TableRowClick({ row = Flip("106") }, "LeftButton")
     H.eq(#sent, 1, "the commodity is sent")
 end)

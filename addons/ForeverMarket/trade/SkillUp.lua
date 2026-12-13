@@ -123,40 +123,34 @@ function FM.SkillUpPasses(craft, want)
     return level ~= nil and level >= want
 end
 
--- The row tooltip's line: "Skill up: Yellow (your skill 230; green at 245, gray at 265)"; nil without a skill;
--- another character's recipe names that character's skill (FRV-12). Never a point above the highest skill (FRV-380):
--- the first one past it reads "never gray: max skill 300" and the later ones are left out; at the highest skill the
--- line says no more skill-ups come
+-- The row tooltip's line, short (FRV-547): the color and where it changes next, "Skill up: Yellow (green at 245)",
+-- "Skill up: Red (learnable at 250)"; nil without a skill and at Gray (no more skill-ups; at the highest skill too).
+-- Never a point above the highest skill (FRV-380): "Skill up: Green (never gray: max skill 300)"
 function FM.SkillUpText(craft)
     local level, skill, yellow, green, gray, need = FM.SkillUpLevel(craft)
     if not skill then return nil end
-    -- another character's recipe (FRV-12): "(Bankalt's skill 230; ...)"
-    local whose = FM.CraftOtherChar and FM.CraftOtherChar(craft)
-    whose = whose and (whose .. "'s") or "your"
     local max = FM.PROFESSION_MAX_SKILL
-    if skill >= max then
-        return string_format("Skill up: %s (%s skill %d is the max: no more skill-ups)", FM.SkillUpName(level), whose, skill)
-    end
-    local marks, capped = {}, false
-    -- one point: "green at 245", or the first past the highest skill "never gray: max skill 300"
+    if level == FM.SKILL_UP_GRAY or skill >= max then return nil end
+    -- the next point: "green at 245", or past the highest skill "never gray: max skill 300"
     local function Mark(color, at)
-        if capped then return end
-        if at > max then
-            marks[#marks + 1] = string_format("never %s: max skill %d", color, max)
-            capped = true
-        else
-            marks[#marks + 1] = string_format("%s at %d", color, at)
-        end
+        if type(at) ~= "number" then return nil end
+        if at > max then return string_format("never %s: max skill %d", color, max) end
+        return string_format("%s at %d", color, at)
     end
-    if need and need > skill then marks[#marks + 1] = string_format("learnable at %d", need) end
-    if yellow then
-        if level == 3 or level == -1 then Mark("yellow", yellow) end
-        if level >= 2 or level == -1 then Mark("green", green) end
-        Mark("gray", gray)
-    elseif type(gray) == "number" then
-        Mark("gray", gray)
+    local mark
+    if need and need > skill then
+        mark = string_format("learnable at %d", need)
+    elseif yellow then
+        if level == FM.SKILL_UP_ORANGE then
+            mark = Mark("yellow", yellow)
+        elseif level == FM.SKILL_UP_YELLOW then
+            mark = Mark("green", green)
+        else
+            mark = Mark("gray", gray)
+        end
+    else
+        mark = Mark("gray", gray)
     end
     local name = level and FM.SkillUpName(level) or "not known"
-    local tail = #marks > 0 and ("; " .. table.concat(marks, ", ")) or ""
-    return string_format("Skill up: %s (%s skill %d%s)", name, whose, skill, tail)
+    return string_format("Skill up: %s%s", name, mark and (" (" .. mark .. ")") or "")
 end

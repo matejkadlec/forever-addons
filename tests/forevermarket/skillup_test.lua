@@ -98,7 +98,7 @@ H.test("skill up: at least the color chosen, Gray keeps every recipe", function(
     end
 end)
 
-H.test("skill up: the row tooltip's line names the color, your skill and the next points", function()
+H.test("skill up: the row tooltip's line names the color and where it changes next, none at Gray (FRV-547)", function()
     local FM = H.LoadAddon("addons/ForeverMarket", SKILL_FILES)
     -- Turtle Scale Gloves (10509): yellow at 200, gray at 220, green at 210
     local function Text(skill, extra)
@@ -106,13 +106,12 @@ H.test("skill up: the row tooltip's line names the color, your skill and the nex
         for k, v in pairs(extra or {}) do craft[k] = v end
         return Plain(FM.SkillUpText(craft))
     end
-    H.eq(Text(190), "Skill up: Orange (your skill 190; yellow at 200, green at 210, gray at 220)", "orange")
-    H.eq(Text(205), "Skill up: Yellow (your skill 205; green at 210, gray at 220)", "yellow")
-    H.eq(Text(215), "Skill up: Green (your skill 215; gray at 220)", "green")
-    H.eq(Text(225), "Skill up: Gray (your skill 225; gray at 220)", "gray")
-    H.eq(Text(180, { learned = false, learn = { { req = 185 } } }),
-        "Skill up: Red (your skill 180; learnable at 185, yellow at 200, green at 210, gray at 220)", "red")
-    H.eq(Text(205, { spell = 99, grayAt = 230 }), "Skill up: not known (your skill 205; gray at 230)", "not known")
+    H.eq(Text(190), "Skill up: Orange (yellow at 200)", "orange")
+    H.eq(Text(205), "Skill up: Yellow (green at 210)", "yellow")
+    H.eq(Text(215), "Skill up: Green (gray at 220)", "green")
+    H.eq(FM.SkillUpText({ spell = 10509, skillNow = 225, learned = true }), nil, "gray: no line")
+    H.eq(Text(180, { learned = false, learn = { { req = 185 } } }), "Skill up: Red (learnable at 185)", "red")
+    H.eq(Text(205, { spell = 99, grayAt = 230 }), "Skill up: not known (gray at 230)", "not known")
     H.eq(FM.SkillUpText({ spell = 10509 }), nil, "no skill: no line")
 end)
 
@@ -125,19 +124,20 @@ H.test("skill up: no point above 300 in the line, the first past it says never; 
     end
     -- 16657: yellow at 290, gray at 310 in the client's data, so green at 300
     H.same({ FM.SkillUpBands({ spell = 16657 }) }, { 290, 300, 310 }, "the data's points past 300")
-    H.eq(Text(16657, 280), "Skill up: Orange (your skill 280; yellow at 290, green at 300, never gray: max skill 300)", "orange")
-    H.eq(Text(16657, 295), "Skill up: Yellow (your skill 295; green at 300, never gray: max skill 300)", "the ticket's case")
+    -- (FRV-547: only the next point)
+    H.eq(Text(16657, 280), "Skill up: Orange (yellow at 290)", "orange")
+    H.eq(Text(16657, 295), "Skill up: Yellow (green at 300)", "the ticket's case")
     -- Spiritcaller Epaulets (1292975): 320, 325, 330, every point past 300: only the first one, as never
-    H.eq(Text(1292975, 297), "Skill up: Orange (your skill 297; never yellow: max skill 300)", "every point past 300")
-    H.eq(Text(1292975, 280, { learned = false, learn = { { req = 290 } } }),
-        "Skill up: Red (your skill 280; learnable at 290, never yellow: max skill 300)", "a recipe still to learn")
-    H.eq(Text(16657, 300), "Skill up: Gray (your skill 300 is the max: no more skill-ups)", "maxed")
-    H.eq(Text(1292975, 300), "Skill up: Gray (your skill 300 is the max: no more skill-ups)", "maxed, an orange one by its points")
+    H.eq(Text(1292975, 297), "Skill up: Orange (never yellow: max skill 300)", "every point past 300")
+    H.eq(Text(1292975, 280, { learned = false, learn = { { req = 290 } } }), "Skill up: Red (learnable at 290)",
+        "a recipe still to learn")
+    H.eq(FM.SkillUpText({ spell = 16657, skillNow = 300, learned = true }), nil, "maxed: no line")
+    H.eq(FM.SkillUpText({ spell = 1292975, skillNow = 300, learned = true }), nil, "maxed, an orange one by its points: none")
     -- points at or under 300 read as before
-    H.eq(Text(10509, 205), "Skill up: Yellow (your skill 205; green at 210, gray at 220)", "under 300: unchanged")
+    H.eq(Text(10509, 205), "Skill up: Yellow (green at 210)", "under 300: unchanged")
     -- another character's recipe names that character
     FM.CraftOtherChar = function() return "Bankalt" end
-    H.eq(Text(16657, 300), "Skill up: Gray (Bankalt's skill 300 is the max: no more skill-ups)", "another character's")
+    H.eq(FM.SkillUpText({ spell = 16657, skillNow = 300, learned = true }), nil, "another character's, maxed: no line")
 end)
 
 H.test("skill up: at 300 every recipe is gray, so Skill up above Gray leaves it out (FRV-380)", function()
@@ -278,7 +278,7 @@ H.test("skill up: a skill-up builds the sources again in an automatic pass, the 
     H.eq(FM.sources, nil, "the sources are built again in it")
     H.eq(FM.BuildSources().byKey["15407"].skillNow, 231, "at the new skill")
     H.eq(FM.SkillUpText(FM.sources.byKey["15407"]):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""),
-        "Skill up: Green (your skill 231; gray at 235)", "and its color follows")
+        "Skill up: Green (gray at 235)", "and its color follows")
 end)
 
 ---------------------------------------------------------------- the skill a recipe asks for (FRV-359)

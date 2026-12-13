@@ -140,7 +140,7 @@ local function BuildRow(b)
         cell:SetWordWrap(false)
         b.cells[c] = cell
     end
-    FM.TableTip(b, ShowRowTooltip, "hover") -- a row: on hover (FRV-186), its Amount input below only with Shift
+    FM.TableTip(b, ShowRowTooltip, "hover") -- a row: on hover (FRV-186), its Amount input below only with Shift; guide: row.hover
     b:SetScript("OnClick", OnRowClick)
     -- a running auction's ban icon (FRV-51, ui/AuctionsCancel.lua), shown on the Auctions tab
     if FM.AuctionsCreateRowButton then FM.AuctionsCreateRowButton(b) end
@@ -239,7 +239,8 @@ local function FillRow(button, e)
     LayoutRow(button)
     local row = e and e.row
     button.element = e
-    -- a section heading is no row: no tooltip, no click, no highlight; a pick's two lines are its row
+    -- a section heading is no row: no click, no highlight, a tooltip only on "Also good, but out of scope" (FRV-547);
+    -- a pick's two lines are its row
     button.row = row
     button.stripe:SetShown(e ~= nil and e.index % 2 == 0)
     local highlight = button:GetHighlightTexture()

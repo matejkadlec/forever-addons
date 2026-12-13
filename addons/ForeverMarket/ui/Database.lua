@@ -245,7 +245,7 @@ end
 ---------------------------------------------------------------- tooltip
 
 -- The row tooltip's lines (the hover tooltip and a sticky window): the item, the market, what you have; tip =
--- GameTooltip or a recorder
+-- GameTooltip, a recorder or the writer of ui/RowTips.lua, which drops a section Settings > Tooltips has off (FRV-546)
 function FM.DatabaseTooltipLines(tip, row)
     if FM.DatabaseFresh then FM.DatabaseFresh(row) end
     local function Header(text)
@@ -264,10 +264,12 @@ function FM.DatabaseTooltipLines(tip, row)
         if ok and (type(value) == "number" or type(value) == "string") then icon = value end
     end
     tip:AddLine((icon and ("|T" .. icon .. ":16:16|t ") or "") .. QualityHex(row.key) .. (row.name or FM.GetName(row.key)) .. "|r")
+    if FM.TipSection then FM.TipSection(tip, "item") end
     Header("Item")
     Line("Required level", type(row.level) == "number" and tostring(row.level) or (GREY .. "not known yet|r"))
     Line("Type", row.typeFull or (GREY .. "-|r"))
     Line("Vendor", type(row.vendor) == "number" and Money(row.vendor) or (GREY .. "not known yet|r")) -- what a vendor pays (FRV-486)
+    if FM.TipSection then FM.TipSection(tip, "market") end
     Header("Market")
     Line("Cheapest now", type(row.price) == "number" and Money(row.price) or (GREY .. "none listed|r"))
     if type(row.usual) == "number" then
@@ -285,6 +287,7 @@ function FM.DatabaseTooltipLines(tip, row)
     else
         Note("Not seen listed in the last 60 days.")
     end
+    if FM.TipSection then FM.TipSection(tip, nil) end -- what you have: under every tooltip of the tab
     -- both values: inside "and" a call gives only its first one
     local have, sellable
     if FM.OwnedCount then have, sellable = FM.OwnedCount(row.key) end

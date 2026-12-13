@@ -95,6 +95,13 @@ FM.DEFAULTS = {
     tablePicksLockManual = true, -- picks: "Keep edits" ("Lock manual plan changes" until 1.58): a new plan keeps the
     -- amounts you set (FRV-188)
     tableShiftTips = true, -- market table: tooltips of its inputs, dropdowns and checkboxes only while Shift is held (FRV-155, FRV-186; false = all on plain hover)
+    -- Settings > Tooltips (FRV-546): the marketplace's row tooltips, account-wide (ui/RowTips.lua FM.RowTipView)
+    rowTips = true, -- "Enable row tooltips": off, no row tooltip on any tab (Alt+click still opens a sticky window)
+    rowTipSections = {}, -- [tabId][sectionId] = true / false: only the switches you changed; a missing one reads the
+                         -- default of ui/RowTips.lua FM.ROW_TIP_TABS
+    rowTipMaterialNotes = true, -- "Extended Materials tooltip": the grey notes under the material lines
+    rowTipResultMore = false, -- "Extended Result tooltip": PPG, craft time, PPH, the max and min. prices in Result per craft
+    rowTipHints = true, -- "Click hints" at the bottom of a row tooltip
     databaseClick = true, -- Ctrl+Alt+click an item anywhere: the marketplace's Items tab with it found (FRV-77)
     stockOtherChars = true, -- "Count my other characters" (Settings > Marketplace, FRV-11): what your other characters
                             -- hold shows in the item and row tooltips ("Also on") and counts in Picks (scan/Characters.lua)

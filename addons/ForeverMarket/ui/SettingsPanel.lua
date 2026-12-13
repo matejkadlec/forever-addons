@@ -5,9 +5,9 @@ local _, FM = ...
 --
 -- One page with tabs (FRV-255; until then one long column of options): a header on every tab (the title with the
 -- version, the one-line description, Defaults and Settings scope at the top right), Blizzard's top tabs under it
--- (General, Marketplace, Tabs (FRV-330: which tabs the marketplace shows), Picks, Sniper, Watchlist, About; the tab used
--- last comes back for the session), and on each tab groups in thin bordered boxes with a gold header (Tabs: each in
--- its tab group's color). Labels are short, the explanations are the tooltips; an option
+-- (General, Marketplace, Tabs (FRV-330: which tabs the marketplace shows), Tooltips (FRV-546: what each tab's row
+-- tooltip shows), Picks, Sniper, Watchlist, About; the tab used last comes back for the session), and on each tab
+-- groups in thin bordered boxes with a gold header (Tabs and Tooltips: each in its tab group's color). Labels are short, the explanations are the tooltips; an option
 -- that depends on another is indented under it and greyed while it is off, a part that is off (FRV-253) greys its
 -- controls. Percentages and hours are sliders with a value box, money is gold, silver and copper boxes; every control
 -- shows its value. A tab taller than the page scrolls (each tab its own ScrollFrameTemplate).
@@ -76,6 +76,8 @@ local dependents = {}
 local pageKeys = {}
 -- the checkboxes of the Tabs tab (FRV-330): { checkbox, tab = a tab's id } or { checkbox, group = a group's id }
 local tabChecks = {}
+-- the section checkboxes of the Tooltips tab (FRV-546): each with tipTab and tipSection (ui/RowTips.lua FM.ROW_TIP_TABS)
+local sectionChecks = {}
 
 local function GetCategoryID(category)
     if not category then return nil end
@@ -339,6 +341,7 @@ local function Refresh()
     end
     for _, d in ipairs(dependents) do ShowEnabled(d, settings) end
     for _, c in ipairs(tabChecks) do ShowTabCheck(c) end
+    for _, c in ipairs(sectionChecks) do c:SetChecked(FM.RowTipSectionOn(c.tipTab, c.tipSection)) end
     if tourButton and FM.TourButtonLabel then tourButton:SetText(FM.TourButtonLabel()) end
     if infoText and FM.realm then
         local r = FM.realm
@@ -919,8 +922,8 @@ end
 
 -- Every tab with its groups. The grouping is FRV-255's; Watchlist is a tab of its own (FRV-145, FRV-147 and FRV-151
 -- came after the ticket: nine controls that would make the Marketplace tab scroll); Tabs (FRV-330) shows or hides the
--- marketplace's tabs
-local TAB_NAMES = { "General", "Marketplace", "Tabs", "Picks", "Sniper", "Watchlist", "About" }
+-- marketplace's tabs, Tooltips (FRV-546) chooses what their row tooltips show (eight tabs fit the strip, a ninth would not)
+local TAB_NAMES = { "General", "Marketplace", "Tabs", "Tooltips", "Picks", "Sniper", "Watchlist", "About" }
 
 local BUILD = {}
 
@@ -942,8 +945,6 @@ function BUILD.General(tab)
     -- the labels of FRV-251; the old ones are the tooltips
     Check(g, { key = "feedAuctionator", label = "Feed Auctionator from Forever Marketplace", tip = AuctionatorTip,
         needs = FM.AuctionatorInstalled })
-    Check(g, { key = "tooltip", label = "Show auction house pricing on item tooltips",
-        tip = "The AH price, your cost and the sell prices on item tooltips." })
     Check(g, { key = "chatSummary", label = "Chat line after each saved scan",
         tip = "One chat line after each " .. FM.IfFeed("deep scan or feed import", "deep scan") .. " is saved: how many items, what changed." })
     EndGroup(g)
@@ -963,10 +964,6 @@ function BUILD.Marketplace(tab)
     local g = Group(tab, "Table")
     Check(g, { key = "tableNoOutliers", part = "market", label = "Hide outliers",
         tip = "Hides rows whose PPG is far off the rest of their tab, and vendor items listed at 10 times their price or more." })
-    -- FRV-155, FRV-186: on = the tooltips of the table's inputs, dropdowns and checkboxes only while Shift is held (rows,
-    -- headers, tabs and buttons show theirs on hover either way); off = all of them on plain hover, as until 1.46
-    Check(g, { key = "tableShiftTips", part = "market", label = "Input tooltips only while Shift is held",
-        tip = "On (the default): the tooltips of the marketplace's inputs, dropdowns and checkboxes show only while Shift is held; rows, headers, tabs and buttons show theirs on hover either way. Off: all of them on hover." })
     -- the Items tab (FRV-77, "Database" until 1.88, FRV-328): Ctrl+Alt+click on an item in the bags, the bank, a chat
     -- link, the profession window, ...
     Check(g, { key = "databaseClick", part = "market", label = "Ctrl+Alt+click an item: find it in the Items tab",
@@ -1019,6 +1016,103 @@ function BUILD.Tabs(tab)
     local g = Group(tab, "Tab buttons")
     TabSizeRow(g, { key = "tableTabSize", label = "Tab size", tip = TAB_SIZE_TIP })
     TabSizeRow(g, { key = "tableTabFont", label = "Font size", tip = TAB_FONT_TIP })
+    EndGroup(g)
+end
+
+-- Tooltips (FRV-546): the row tooltips' sections, columns of the tab's own
+local TIP_NAME_X = 10 + CHILD_INDENT -- a tab's name, indented under "Enable row tooltips"
+local TIP_SECTION_X = 110            -- its sections' first column
+local TIP_SECTION_W = 160            -- three columns of sections
+local TIP_GROUP_NAMES = { market = "Market", ah = "Auction House", character = "Character", overview = "Overview" }
+
+-- A section's checkbox (FRV-546): checked as the section shows on its tab (your choice, else its default); a click saves
+-- it at once and the open row tooltips and sticky windows follow; greyed while "Enable row tooltips" is off, keeping
+-- its choice
+local function SectionCheck(g, t, s, x, y)
+    local checkbox = CreateFrame("CheckButton", "ForeverMarketSettings_Tip_" .. t.id .. "_" .. s.id, g.box, "UICheckButtonTemplate")
+    checkbox:SetSize(26, 26)
+    checkbox:SetPoint("TOPLEFT", g.box, "TOPLEFT", x, y)
+    checkbox.Text:SetFontObject("GameFontHighlight")
+    checkbox.Text:SetText(s.label)
+    checkbox.tipTab, checkbox.tipSection = t.id, s.id
+    checkbox:SetScript("OnClick", function(self)
+        FM.SetRowTipSection(self.tipTab, self.tipSection, self:GetChecked() and true or false)
+        FM.dataVersion = (FM.dataVersion or 0) + 1
+        if FM.RefreshTable then FM.RefreshTable() end -- the sticky windows follow
+        Refresh()
+    end)
+    CheckTip(checkbox, t.label .. ": " .. s.label, s.tip)
+    dependents[#dependents + 1] = { controls = { checkbox }, part = "market", parent = "rowTips", checkbox = true }
+    sectionChecks[#sectionChecks + 1] = checkbox
+    return checkbox
+end
+
+-- Tooltips (FRV-546): "Enable row tooltips" with its three options under it; one group per group of the marketplace's
+-- tab strip, its header in the group's color (as Tabs), a row per tab: its name and its sections side by side in three
+-- columns, in the tooltip's order (ui/RowTips.lua FM.ROW_TIP_TABS); a tab without sections says why. Under them the two
+-- tooltip options that were on General and Marketplace until 1.150, with their keys. The sections are rowTipSections
+-- (only what you changed); Defaults clears it
+function BUILD.Tooltips(tab)
+    local g = Group(tab, "Row tooltips")
+    Check(g, { key = "rowTips", part = "market", label = "Enable row tooltips",
+        tip = "On (the default): a row of the marketplace shows its tooltip on hover, with the sections ticked below. Off: no row tooltip on any tab; Alt+click still opens a row's sticky window. The choices below are kept." })
+    Check(g, { key = "rowTipMaterialNotes", part = "market", parent = "rowTips", label = "Extended Materials tooltip",
+        tip = "On (the default): the grey notes under a material line (its 8h average price, how much dearer the other way is, a vendor's price). Off: only the red notes and the ones that explain why the dearer way is taken." })
+    Check(g, { key = "rowTipResultMore", part = "market", parent = "rowTips", label = "Extended Result tooltip",
+        tip = "Off (the default): Result per craft shows the cost, what it brings after the AH's 5% cut and the profit. On: also the PPG, the craft time, the PPH, the most its main material may cost, the minimum price and today's break-even." }, 2)
+    Check(g, { key = "rowTipHints", part = "market", parent = "rowTips", label = "Click hints",
+        tip = "On (the default): the blue lines at the bottom of a row tooltip that name what each click does. Off: none." })
+    local note = Text(g, "A tab with every section unticked shows no tooltip.", "GameFontHighlightSmall", TIP_NAME_X + 6)
+    dependents[#dependents + 1] = { controls = {}, texts = { note }, part = "market", parent = "rowTips" }
+    EndGroup(g)
+
+    pageKeys.rowTipSections = tab.name
+    local groups = {}
+    for _, group in ipairs(FM.TableTabGroups and FM.TableTabGroups() or {}) do groups[group.id] = group end
+    local last, box
+    for _, t in ipairs(FM.ROW_TIP_TABS or {}) do
+        if t.group ~= last then
+            if box then EndGroup(box) end
+            last = t.group
+            local group = groups[t.group]
+            box = Group(tab, group and group.name or TIP_GROUP_NAMES[t.group] or t.group)
+            local c = group and group.color
+            if c and box.header.SetTextColor then box.header:SetTextColor(c[1], c[2], c[3]) end
+        end
+        local name = box.box:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+        name:SetPoint("TOPLEFT", box.box, "TOPLEFT", TIP_NAME_X, box.y - 6)
+        name:SetText(t.label)
+        local texts = { name }
+        if t.sections then
+            for i, s in ipairs(t.sections) do
+                SectionCheck(box, t, s, TIP_SECTION_X + ((i - 1) % 3) * TIP_SECTION_W, box.y - math_floor((i - 1) / 3) * CHECK_ROW)
+            end
+            box.y = box.y - math_floor((#t.sections + 2) / 3) * CHECK_ROW
+        else
+            local note = box.box:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+            note:SetPoint("TOPLEFT", box.box, "TOPLEFT", TIP_SECTION_X + 4, box.y - 7)
+            note:SetWidth(CONTENT_W - 2 * GROUP_X - TIP_SECTION_X - 18)
+            note:SetJustifyH("LEFT")
+            note:SetText(t.note or "")
+            texts[2] = note
+            box.y = box.y - CHECK_ROW
+        end
+        dependents[#dependents + 1] = { controls = {}, texts = texts, part = "market", parent = "rowTips" }
+        -- the lists of Items, under the last tab of the Overview group
+        if t.id == "watch" and FM.ROW_TIP_LISTS_NOTE then
+            local lists = Text(box, FM.ROW_TIP_LISTS_NOTE, "GameFontHighlightSmall", TIP_NAME_X + 6)
+            dependents[#dependents + 1] = { controls = {}, texts = { lists }, part = "market", parent = "rowTips" }
+        end
+    end
+    if box then EndGroup(box) end
+
+    g = Group(tab, "Other tooltips")
+    Check(g, { key = "tooltip", label = "Show auction house pricing on item tooltips",
+        tip = "The AH price, your cost and the sell prices on item tooltips." })
+    -- FRV-155, FRV-186: on = the tooltips of the table's inputs, dropdowns and checkboxes only while Shift is held (rows,
+    -- headers, tabs and buttons show theirs on hover either way); off = all of them on plain hover, as until 1.46
+    Check(g, { key = "tableShiftTips", part = "market", label = "Input tooltips only while Shift is held",
+        tip = "On (the default): the tooltips of the marketplace's inputs, dropdowns and checkboxes show only while Shift is held; rows, headers, tabs and buttons show theirs on hover either way. Off: all of them on hover." })
     EndGroup(g)
 end
 

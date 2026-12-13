@@ -607,7 +607,7 @@ H.test("flip picks: a Dip's batch you hold waits for the rule's target as a Stoc
         "its wait step: " .. tostring(pick.steps[1]))
     local note
     for _, r in ipairs(pick.reasons) do
-        if r[1] == "n" and r[2]:find("^A Dip %(the Flip tab's rule%)") then note = r[2] end
+        if r[1] == "n" and r[2] == "A Dip: judged again by each plan until the price is back." then note = r[2] end
     end
     H.eq(note ~= nil, true, "the tooltip says it is the Dip's wait")
     -- 5 held: the Dip buys the 13 its listing still has room for

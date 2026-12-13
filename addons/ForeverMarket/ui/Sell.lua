@@ -298,13 +298,15 @@ local function SellTime(units, rate)
     return when .. string_format(" at %s per 12h", FM.FormatCount(math_floor(rate + 0.5)))
 end
 
--- The row tooltip's lines (also a sticky window's)
+-- The row tooltip's lines (also a sticky window's); its sections Market and Listing follow Settings > Tooltips (FRV-546,
+-- FM.TipSection: tip is then the writer of ui/RowTips.lua)
 function FM.SellTooltipLines(tip, row)
     tip:AddLine(QualityName(row.key))
     Line(tip, "In your bags", FM.FormatCount(row.units))
     if (row.bank or 0) > 0 then
         tip:AddLine(GREY .. "+" .. FM.FormatCount(row.bank) .. " in the bank: they can't be posted from there|r", 1, 1, 1, true)
     end
+    if FM.TipSection then FM.TipSection(tip, "market") end
     Header(tip, "Market")
     local ladder = row.p and row.p.ladder or {}
     if ladder[1] then
@@ -327,6 +329,7 @@ function FM.SellTooltipLines(tip, row)
     end
     tip:AddLine(GREY .. (row.at and ("Prices of a search " .. FM.FormatAge(FM.Now() - row.at) .. " ago.")
         or "Prices of the latest snapshot; at the AH a selected row is searched again.") .. "|r", 1, 1, 1, true)
+    if FM.TipSection then FM.TipSection(tip, "listing") end
     Header(tip, "Listing")
     Line(tip, "List at", Money(row.listAt, row.low and ORANGE or nil) .. (row.src and (GREY .. "  " .. SRC_TEXT[row.src] .. "|r") or ""))
     if row.low then tip:AddLine(ORANGE .. "The cheapest listing is under 80% of the usual price: the market is low today.|r", 1, 1, 1, true) end

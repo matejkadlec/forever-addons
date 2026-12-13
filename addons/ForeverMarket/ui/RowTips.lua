@@ -78,6 +78,209 @@ local function Note(tt, text, color)
     tt:AddLine((color or GREY) .. text .. "|r", 1, 1, 1, true)
 end
 
+---------------------------------------------------------------- the sections and their switches (FRV-546)
+
+-- Every tab's row tooltip sections, in the tooltip's order: the one source of the tooltips and of Settings > Tooltips.
+-- A tab: id (the marketplace tab's), label, group (its group of the tab strip), sections { id, label, default, tip }; a
+-- tab without sections follows only "Enable row tooltips" (note: what Settings > Tooltips says of it). The Watchlist,
+-- Favorites and Ignored lists show a row as the tab of its best use does (ui/table/Tooltips.lua RowViews)
+local TIP_MATERIALS = "Each material per craft with its price and source, and what the plan does with it: your units, what it buys, what it crafts."
+local TIP_RESULT = "One craft's cost, what it brings after the AH's 5% cut and its profit; Extended Result tooltip adds the rest."
+local TIP_SELL = "The price to list at, how it was worked out, and its range in the last 3 days."
+local TIP_MARKET = "What is listed (yours in it), what circulates in 8h and 24h, the buyers a day and your sales."
+local TIP_LEARN = "A recipe you have not learned: every way to learn it, the cheapest, and when it pays back."
+FM.ROW_TIP_TABS = {
+    { id = "picks", label = "Picks", group = "market", sections = {
+        { id = "listing", label = "One listing", default = true,
+            tip = "What the pick makes or buys and lists: the units, what you hold, how much sells, the profit and the worst case." },
+        { id = "wait", label = "Why wait", default = true,
+            tip = "A pick that waits for its price: the price now against the usual one, when it is back, and when the wait ends." },
+        { id = "learn", label = "Learn it", default = true,
+            tip = "A recipe the plan learns first: where, its price, the skill and level it needs, and when it pays back." },
+        { id = "materials", label = "Materials", default = true, tip = TIP_MATERIALS },
+        { id = "result", label = "Result per craft", default = true, tip = TIP_RESULT },
+        { id = "sell", label = "Sell", default = true, tip = TIP_SELL },
+        { id = "market", label = "Market", default = false, tip = TIP_MARKET .. " Also how much of one listing sells." },
+        { id = "room", label = "Room on the AH", default = false,
+            tip = "How large one listing is and why: your proven sales or a first batch, the share of C/24h, what you list already." },
+        { id = "conf", label = "Confidence", default = true, tip = "The pick's confidence and the notes that lower it." },
+        { id = "sniped", label = "Sniped for this pick", default = true,
+            tip = "What the sniper still buys for this pick, once you added its plan to the sniper." },
+    } },
+    { id = "latest", label = "Craft", group = "market", sections = {
+        { id = "learn", label = "Learn it", default = true, tip = TIP_LEARN },
+        { id = "materials", label = "Materials", default = true,
+            tip = "Each material per craft with its price and source, and the crafting stations you lack." },
+        { id = "result", label = "Result per craft", default = true, tip = TIP_RESULT },
+        { id = "sell", label = "Sell", default = true, tip = TIP_SELL },
+        { id = "market", label = "Market", default = false, tip = TIP_MARKET },
+        { id = "picks", label = "Picks", default = true, tip = "Whether the item is in the picks, and why not." },
+    } },
+    { id = "flips", label = "Flip", group = "market", sections = {
+        { id = "flip", label = "The flip", default = true,
+            tip = "What to buy and up to which price, the gold it needs, how much sells, the expected profit and the worst case; a Vendor flip's vendor too." },
+        { id = "sell", label = "Sell", default = true, tip = TIP_SELL },
+        { id = "why", label = "Why", default = true,
+            tip = "Why it is a flip: the usual price against the price now, the buyers and what is listed; a Vendor flip: why that many units." },
+        { id = "backtest", label = "Backtest", default = false,
+            tip = "How the flip's strategy did in the backtest on the author's realm: one line, the same on every row of a strategy." },
+        { id = "market", label = "Market", default = true,
+            tip = "What is listed, what circulates in 8h and 24h, your sales, today's price and how fresh the listings are." },
+        { id = "picks", label = "Picks", default = true, tip = "Whether the item is in the picks, and why not." },
+    } },
+    { id = "buy", label = "Buy", group = "ah", note = "Its listings against the price you buy up to: no sections." },
+    { id = "sell", label = "Sell", group = "ah", sections = {
+        { id = "market", label = "Market", default = true,
+            tip = "Others' listings, the usual price, your cheapest and how old the prices are." },
+        { id = "listing", label = "Listing", default = true,
+            tip = "The price to list at, the deposits, how long it takes to sell, what you get and your profit." },
+    } },
+    { id = "auctions", label = "Auctions", group = "ah", sections = {
+        { id = "market", label = "Market", default = true,
+            tip = "A running auction: whether you are undercut, the units ahead of yours, the lowest price and when it sells." },
+        { id = "money", label = "Money", default = true,
+            tip = "What you get after the AH's 5% cut, what the units cost you and your profit." },
+        { id = "cancel", label = "If you cancel", default = true,
+            tip = "A running auction: the deposit a cancel loses, and what the AH charges to cancel one with a bid." },
+    } },
+    { id = "learn", label = "Learn", group = "character", sections = {
+        { id = "learn", label = "Learn it", default = true, tip = TIP_LEARN },
+        { id = "materials", label = "Materials", default = true,
+            tip = "Each material per craft with its price and source, and the crafting stations you lack." },
+        { id = "result", label = "Result per craft", default = true, tip = TIP_RESULT },
+        { id = "sell", label = "Sell", default = true, tip = TIP_SELL },
+        { id = "market", label = "Market", default = true, tip = TIP_MARKET },
+        { id = "week", label = "Last 7 days", default = true,
+            tip = "The usual sell price, the material cost and the PPG of the last 7 days." },
+        { id = "picks", label = "Picks", default = true,
+            tip = "Whether the recipe is in the picks or one of the best to level for, and why not." },
+    } },
+    { id = "farm", label = "Farm", group = "character", sections = {
+        { id = "kill", label = "Per kill", default = true,
+            tip = "What one kill brings, part by part: coins, drops, other loot and the skin; a herb node's row: what one node brings." },
+        { id = "hour", label = "Per hour", default = true, tip = "The gold per hour, the kills or nodes per hour and why that pace." },
+    } },
+    { id = "upgrades", label = "Upgrades", group = "character", note = "The item's own tooltip with its price and score: no sections." },
+    { id = "database", label = "Items", group = "overview", sections = {
+        { id = "item", label = "Item", default = true, tip = "The required level, the type and what a vendor pays." },
+        { id = "market", label = "Market", default = false,
+            tip = "The cheapest now, the usual price and its trend, what is listed and circulates, and when it was last seen." },
+    } },
+    { id = "watch", label = "Watchlist", group = "overview", sections = {
+        { id = "watch", label = "Price watch", default = true,
+            tip = "The watch, its state, the cheapest price at its last check and when that was." },
+    } },
+}
+-- What Settings > Tooltips says under the Overview group
+FM.ROW_TIP_LISTS_NOTE = "The Watchlist, Favorites and Ignored lists show a row as the tab of its best use does."
+
+local TIP_TAB = {} -- [tabId] = its entry of FM.ROW_TIP_TABS, [tabId][sectionId] = its section in TIP_SECTION
+local TIP_SECTION = {}
+for _, t in ipairs(FM.ROW_TIP_TABS) do
+    TIP_TAB[t.id] = t
+    if t.sections then
+        TIP_SECTION[t.id] = {}
+        for _, s in ipairs(t.sections) do TIP_SECTION[t.id][s.id] = s end
+    end
+end
+
+-- "Enable row tooltips": off, no row tooltip on any tab (a sticky window still opens, Alt+click)
+function FM.RowTipsOn()
+    return FM.GetSettings().rowTips ~= false
+end
+
+-- Whether a section of a tab's row tooltip is on: your choice (rowTipSections, only what you changed), else the
+-- registry's default; false for a section the tab does not have
+function FM.RowTipSectionOn(tabId, sectionId)
+    local s = TIP_SECTION[tabId] and TIP_SECTION[tabId][sectionId]
+    if not s then return false end
+    local saved = FM.GetSettings().rowTipSections
+    local mine = type(saved) == "table" and saved[tabId]
+    if type(mine) == "table" and type(mine[sectionId]) == "boolean" then return mine[sectionId] end
+    return s.default and true or false
+end
+
+-- A section's checkbox clicked: saved only while it differs from the default, so a default can change later
+function FM.SetRowTipSection(tabId, sectionId, on)
+    local s = TIP_SECTION[tabId] and TIP_SECTION[tabId][sectionId]
+    if not s then return end
+    local settings = FM.GetSettings()
+    local saved = settings.rowTipSections
+    if type(saved) ~= "table" then
+        saved = {}
+        settings.rowTipSections = saved
+    end
+    on = on and true or false
+    if on == (s.default and true or false) then
+        if type(saved[tabId]) == "table" then
+            saved[tabId][sectionId] = nil
+            if next(saved[tabId]) == nil then saved[tabId] = nil end
+        end
+        return
+    end
+    if type(saved[tabId]) ~= "table" then saved[tabId] = {} end
+    saved[tabId][sectionId] = on
+end
+
+-- The one place every row tooltip builder reads its switches from: { tab, on = { [sectionId] = bool }, any (a section
+-- is on; a tab without sections: always), materialNotes (Extended Materials tooltip), resultMore (Extended Result
+-- tooltip), hints (Click hints) }. full: every section and both extended parts on (a sticky window that would be empty)
+function FM.RowTipView(tabId, full)
+    local settings = FM.GetSettings()
+    local view = { tab = tabId, on = {}, any = false, full = full and true or false }
+    local entry = TIP_TAB[tabId]
+    if entry and entry.sections then
+        for _, s in ipairs(entry.sections) do
+            local on = view.full or FM.RowTipSectionOn(tabId, s.id)
+            view.on[s.id] = on
+            view.any = view.any or on
+        end
+    else
+        view.any = true -- Upgrades, Buy and the tabs without a registry entry: the master alone
+    end
+    view.materialNotes = view.full or settings.rowTipMaterialNotes ~= false
+    view.resultMore = view.full or settings.rowTipResultMore == true
+    view.hints = settings.rowTipHints ~= false
+    return view
+end
+
+-- The writer a row tooltip's builders get (ui/table/Tooltips.lua): the lines of a section whose switch is off are
+-- dropped, its heading and the blank line before it too (FM.TipSection is called before its heading); every other line
+-- goes on to tip (GameTooltip or a sticky window's recorder). The view's fields are read with rawget: a builder may be
+-- handed GameTooltip itself (tests, the item tooltip), whose fields are never written nor relied on
+local Writer = {}
+Writer.__index = Writer
+
+function Writer:AddLine(...)
+    if not self.hidden then self.tip:AddLine(...) end
+end
+
+function Writer:MarkFit()
+    if not self.hidden and self.tip.MarkFit then self.tip:MarkFit() end
+end
+
+function FM.RowTipWriter(tip, view)
+    return setmetatable({ tip = tip, fmView = view, hidden = false }, Writer)
+end
+
+-- The switches a builder writes with (nil: not a writer of FM.RowTipWriter, everything shows)
+function FM.TipView(tt)
+    return type(tt) == "table" and rawget(tt, "fmView") or nil
+end
+
+-- The section the lines after this call belong to: dropped while the view has it off; nil (or an id the view does not
+-- hold, such as the recipe under a craft's name) = lines every tooltip of the tab shows
+function FM.TipSection(tt, sectionId)
+    local view = FM.TipView(tt)
+    if not view then return end
+    rawset(tt, "hidden", sectionId ~= nil and view.on[sectionId] == false)
+end
+
+-- Another tab's switches from here on (a Watchlist row: its watch by the Watchlist's, the rest by its best use's tab)
+function FM.TipSetView(tt, view)
+    if FM.TipView(tt) and view then rawset(tt, "fmView", view) end
+end
+
 ---------------------------------------------------------------- measuring
 
 -- The width of a text in the font of a tooltip's lines (GameTooltipText: GameTooltip's lines under its title, a sticky
@@ -106,10 +309,11 @@ FM.TipPad = Pad -- for the tests
 
 ---------------------------------------------------------------- texts shared with Flip's tooltip
 
--- A material priced at its reference (FRV-196): " (8h average of the cheapest; now 78c)", else ""
+-- A material priced at its reference (FRV-196): " (8h average; now 78c)" (of the cheapest price, "8h average of the
+-- cheapest" until 1.150), else ""
 function FM.RefNote(m)
     if not (m and m.now and m.refHours) then return "" end
-    return string_format(" (%dh average of the cheapest; now %s%s)", math_ceil(m.refHours - 0.01), Money(m.now), GREY)
+    return string_format(" (%dh average; now %s%s)", math_ceil(m.refHours - 0.01), Money(m.now), GREY)
 end
 
 -- The list price of a row and how it was worked out
@@ -144,14 +348,19 @@ end
 
 -- Under the item: the specialization (FRV-110) and the reputation (FRV-246) a recipe still to learn needs, red while
 -- you lack them; the recipe, its profession and what it makes; its skill-up color at your skill now (FRV-291)
-function FM.TipRecipe(tt, craft)
+function FM.TipRecipe(tt, craft, key, onPick)
     if type(craft) ~= "table" then return end
+    FM.TipSection(tt, nil) -- under the name: no section of its own (FRV-546)
     if craft.specNeed then Note(tt, string_format("Requires %s specialization", craft.specNeed), RED) end
     local repLine, repMet
     if FM.RepLine then repLine, repMet = FM.RepLine(craft) end
     if repLine then Note(tt, repLine, not repMet and RED or nil) end
-    Note(tt, string_format("%s, %s%s", craft.recipe or "?", craft.profName or craft.prof or "?",
-        (craft.makes or 1) > 1 and string_format(", makes %d", craft.makes) or ""), LABEL)
+    -- the recipe, its profession, "makes 2": only when it says more than the item's name above it (FRV-547), a recipe
+    -- named unlike its item or one that makes more than one
+    if (craft.makes or 1) > 1 or not key or craft.recipe ~= Name(key) then
+        Note(tt, string_format("%s, %s%s", craft.recipe or "?", craft.profName or craft.prof or "?",
+            (craft.makes or 1) > 1 and string_format(", makes %d", craft.makes) or ""), LABEL)
+    end
     -- the Legacy perk Master Chef (FRV-412): the average every number of the row is per craft and per unit at
     local chef = FM.MasterChefText and FM.MasterChefText(craft)
     if chef then Note(tt, chef) end
@@ -176,8 +385,8 @@ function FM.TipRecipe(tt, craft)
         Note(tt, string_format("%s by %s%s", craft.learned and "Crafted" or "To learn", FM.CraftCharLabel(craft),
             LABEL .. (age and (", recipes read " .. age) or "")), LABEL)
     end
-    -- the other characters that know it too (FRV-12)
-    if type(craft.knownBy) == "table" and #craft.knownBy > 0 and FM.CharacterLabel then
+    -- the other characters that know it too (FRV-12); a pick has chosen its character (FRV-547: none there)
+    if not onPick and type(craft.knownBy) == "table" and #craft.knownBy > 0 and FM.CharacterLabel then
         local names = {}
         for i, c in ipairs(craft.knownBy) do names[i] = FM.CharacterLabel(c) end
         Note(tt, "Also known by " .. table.concat(names, LABEL .. ", "), LABEL)
@@ -349,6 +558,7 @@ end
 -- (the way its plan takes, trade/Picks.lua). Returns true when it wrote the Bartering line (FM.TipCraft, FRV-452)
 function FM.TipLearn(tt, row)
     local craft = row.craft
+    FM.TipSection(tt, "learn")
     Header(tt, "Learn it")
     -- the reputation line under the name says which faction and standing (FRV-246): no ", needs reputation" then
     local repShown = FM.RepLine and FM.RepLine(craft) ~= nil
@@ -424,15 +634,17 @@ local function PriceCells(m)
 end
 
 -- Craft's notes under a material line: why it is crafted or bought though the other way is cheaper (FRV-69), a price
--- at its reference (FRV-196), too few on the AH for a batch
-local function TableNotes(m, notes)
+-- at its reference (FRV-196), too few on the AH for a batch. extended: Extended Materials tooltip (FRV-546); off, only
+-- the red note and the one that explains the dearer way ("crafted: too few on the AH for a batch")
+local function TableNotes(m, notes, extended)
     local buy = m.src == "craft" and m.buy or m
-    local ref = buy and FM.RefNote(buy) or ""
+    local ref = extended and buy and FM.RefNote(buy) or ""
     if ref ~= "" then notes[#notes + 1] = { (ref:gsub("^ %((.*)%)$", "%1")) } end
     if m.src == "craft" then
-        local why = m.buy and (m.buy.short and "too few on the AH for a batch" or FM.BuyPremiumText(m.unit, m.buy.unit))
+        local why = m.buy and (m.buy.short and "too few on the AH for a batch"
+            or (extended and FM.BuyPremiumText(m.unit, m.buy.unit) or nil))
         if why then notes[#notes + 1] = { "crafted: " .. why } end
-    elseif m.craftAlt then
+    elseif m.craftAlt and extended then
         local alt = m.craftAlt
         local why = FM.BuyPremiumText(alt.unit, m.unit, alt.secs and alt.secs / (alt.makes or 1), true)
         if why then notes[#notes + 1] = { "bought: " .. why } end
@@ -479,16 +691,24 @@ local function PlanParts(e)
 end
 
 -- A pick's notes under a material line: why the plan buys one it could craft (FRV-78, FRV-69), or how much dearer
--- buying what it crafts would have been
-local function PlanNotes(m, e, notes)
+-- buying what it crafts would have been. extended: Extended Materials tooltip (FRV-546); off, only the notes that
+-- explain the dearer way (no units left to craft it, the recipe, its cooldown, no price)
+local function PlanNotes(m, e, notes, extended)
     local buy = m.src == "craft" and m.buy or m
-    local ref = buy and FM.RefNote(buy) or ""
+    local ref = extended and buy and FM.RefNote(buy) or ""
     if ref ~= "" then notes[#notes + 1] = { (ref:gsub("^ %((.*)%)$", "%1")) } end
     if type(e) ~= "table" then return end
     local why = e.buyWhy
     if type(why) == "table" and why.at then
-        local premium = FM.BuyPremiumText(why.at, why.vs, why.secs, true)
-        notes[#notes + 1] = { "bought: crafting costs " .. Money(why.at) .. GREY .. " each" .. (premium and (", " .. premium) or "") }
+        -- not where it only repeats the line's own "(craft price X)" (FRV-547): kept where the units it bought would
+        -- cost another price to craft, or where it adds the crafting time buying saves
+        local craft = m.src == "craft" and m or m.craftAlt
+        local premium = extended and FM.BuyPremiumText(why.at, why.vs, why.secs, true)
+        local saves = premium and type(why.secs) == "number" and why.secs > 0
+        local other = not (craft and type(craft.unit) == "number" and math_floor(craft.unit + 0.5) == math_floor(why.at + 0.5))
+        if extended and (other or saves) then
+            notes[#notes + 1] = { "bought: crafting costs " .. Money(why.at) .. GREY .. " each" .. (premium and (", " .. premium) or "") }
+        end
     elseif type(why) == "table" and why.missing then
         notes[#notes + 1] = { "bought: no " .. Name(why.missing) .. " left to craft it" }
     elseif type(why) == "table" and type(why.cooldown) == "string" then
@@ -500,15 +720,15 @@ local function PlanNotes(m, e, notes)
         notes[#notes + 1] = { "bought: no price for " .. Name(e.noCraft.missing) }
     end
     local made = e.craftWhy
-    local premium = type(made) == "table" and FM.BuyPremiumText(made.at, made.vs)
+    local premium = extended and type(made) == "table" and FM.BuyPremiumText(made.at, made.vs)
     if premium then notes[#notes + 1] = { "crafted: " .. premium } end
 end
 
--- One material line's cells: { depth, icon, name, price, src, plan, notes }
-local function Cells(m, n, depth, plan, e)
+-- One material line's cells: { depth, icon, name, price, src, plan, notes }; extended: its grey notes too (FRV-546)
+local function Cells(m, n, depth, plan, e, extended)
     local price, src = PriceCells(m)
     local notes = {}
-    if plan then PlanNotes(m, e, notes) else TableNotes(m, notes) end
+    if plan then PlanNotes(m, e, notes, extended) else TableNotes(m, notes, extended) end
     local icon = FM.TableItemIcon and FM.TableItemIcon(m.key)
     return { depth = depth, icon = icon, name = WHITE .. Times(n) .. " " .. Name(m.key) .. "|r", price = price, src = src,
         plan = plan and (PlanParts(e) or { GREY .. "-|r" }) or nil, notes = notes }
@@ -603,6 +823,10 @@ end
 -- barterShown: the tooltip's Learn section above already wrote the Bartering line, so this one leaves it out (FRV-452)
 function FM.TipMaterials(tt, row, pick, barterShown)
     local plan = pick and pick.mats
+    -- Extended Materials tooltip (FRV-546): off, no grey notes under the lines and no vendor price notes
+    local view = FM.TipView(tt)
+    local extended = not view or view.materialNotes
+    FM.TipSection(tt, "materials")
     if plan then
         local runs = pick.matRuns or 0
         Header(tt, string_format("Materials per craft (for %s %s)", Count(runs), runs == 1 and "craft" or "crafts"))
@@ -614,7 +838,7 @@ function FM.TipMaterials(tt, row, pick, barterShown)
     -- with the material's name; FRV-411: your Legacy perk Bartering)
     local rep, barter
     local function Vendor(m, e)
-        if (rep and (barter or barterShown)) or not FM.VendorPriceNotes then return end
+        if not extended or (rep and (barter or barterShown)) or not FM.VendorPriceNotes then return end
         local buy = m.src == "craft" and m.buy or m
         local atVendor = (buy and buy.src == "vendor") or (type(e) == "table" and (e.vendor or 0) > 0)
         if not atVendor then return end
@@ -625,14 +849,14 @@ function FM.TipMaterials(tt, row, pick, barterShown)
     end
     for _, m in ipairs(row.parts or {}) do
         local e = plan and plan[m.key]
-        lines[#lines + 1] = Cells(m, m.n or 1, 0, plan, e)
+        lines[#lines + 1] = Cells(m, m.n or 1, 0, plan, e, extended)
         Vendor(m, e)
         local craft = m.src == "craft" and m or m.craftAlt
         local crafted
         if plan then crafted = type(e) == "table" and (e.craft or 0) > 0 else crafted = m.src == "craft" end
         if crafted and craft and craft.parts then
             for _, sub in ipairs(craft.parts) do
-                lines[#lines + 1] = Cells(sub, (sub.n or 1) * (m.n or 1) / (craft.makes or 1), 1, plan, plan and plan[sub.key])
+                lines[#lines + 1] = Cells(sub, (sub.n or 1) * (m.n or 1) / (craft.makes or 1), 1, plan, plan and plan[sub.key], extended)
                 Vendor(sub, plan and plan[sub.key])
             end
         end
@@ -661,17 +885,39 @@ local function Duration(seconds)
 end
 
 -- Result per craft of a Craft row: its cost, what it brings after the cut, the profit, the time, what its main
--- material may cost, the lowest price that pays
-function FM.TipResult(tt, row)
+-- material may cost, the lowest price that pays. Extended Result tooltip off (FRV-546, the default): the cost, after the
+-- cut, the profit and the estimates' note only. pick: a pick's, whose Cost, After the cut, Profit and Craft time carry
+-- the plan's total, the value times its crafts (FRV-547: pick.matRuns, the "for 7 crafts" of Materials); a Craft or
+-- Learn row has no plan and no totals
+function FM.TipResult(tt, row, pick)
+    local view = FM.TipView(tt)
+    local more = not view or view.resultMore
+    local runs = type(pick) == "table" and tonumber(pick.matRuns) or nil
+    if runs and runs <= 0 then runs = nil end
+    -- "  (4g 63s total)"
+    local function Total(value, Format)
+        if not runs then return "" end
+        return GREY .. "  (|r" .. Format(value * runs) .. GREY .. " total)|r"
+    end
+    FM.TipSection(tt, "result")
     Header(tt, "Result per craft")
-    if row.cost then Line(tt, "Cost", Money(row.cost)) end
+    if row.cost then Line(tt, "Cost", Money(row.cost) .. Total(row.cost, Money)) end
     if row.net then
-        Line(tt, "After the 5% AH cut", Money(row.net))
-        Line(tt, "Profit", P1g(row.profit))
-        Line(tt, "PPG", P1g(row.p1g, row.approx))
+        Line(tt, "After the 5% AH cut", Money(row.net) .. Total(row.net, Money))
+        Line(tt, "Profit", P1g(row.profit) .. Total(row.profit, P1g))
+        if more then Line(tt, "PPG", P1g(row.p1g, row.approx)) end
+    end
+    if not more then
+        if row.approx then Note(tt, "* some material prices are estimates (short or stored ladders).") end
+        return
     end
     local seconds, matSeconds = FM.CraftRowSeconds(row)
-    if seconds then
+    if seconds and runs then
+        -- a pick: the time and the plan's (FRV-547), "Craft time: 1m 14s (8m 35s total)"
+        Line(tt, "Craft time", Duration(seconds) .. GREY .. "  (|r" .. Duration(seconds * runs) .. GREY .. " total)|r")
+        local perHour = FM.CraftProfitPerHour and FM.CraftProfitPerHour(row)
+        if perHour then Line(tt, "PPH", P1g(perHour, row.approx) .. GREY .. "  of crafting|r") end
+    elseif seconds then
         local per1g = TimePer1g(row)
         -- the materials it crafts add their crafting time, bought ones none (FRV-69)
         local incl = (matSeconds or 0) > 0 and string_format("  incl. 0.5s between crafts and %.1fs crafting its materials", matSeconds)
@@ -700,10 +946,12 @@ end
 -- Sell: the price to list at and how it was worked out (listText: a tooltip's own, else the row's), the range of the
 -- list price in the last 3 days
 function FM.TipSell(tt, row, listText)
+    FM.TipSection(tt, "sell")
     Header(tt, "Sell")
     Line(tt, "List at", listText or FM.TipSellText(row))
     if row.sellMin and row.sellMax and (row.avgN or 0) > 1 then
-        Line(tt, "Last 3 days", Money(row.sellMin) .. " - " .. Money(row.sellMax) .. GREY .. string_format("  %d scans", row.avgN) .. "|r")
+        -- (without its scans' count since FRV-547)
+        Line(tt, "Last 3 days", Money(row.sellMin) .. " - " .. Money(row.sellMax))
     end
 end
 
@@ -738,6 +986,7 @@ end
 -- Market: what is listed (yours in it), what circulates, the buyers and your sales. facts: { perDay, estimated, sold72 }
 -- (a pick's own, trade/Picks.lua; else FM.TipDemand); noBuyers: a tooltip that names the buyers itself (Flip's Why)
 function FM.TipMarket(tt, row, facts, noBuyers)
+    FM.TipSection(tt, "market")
     Header(tt, "Market")
     Line(tt, "On AH", Count(row.qty) .. ((row.own or 0) > 0 and (GREY .. " (" .. FM.FormatCount(row.own) .. " yours)|r") or ""))
     if row.sold12 then
@@ -790,7 +1039,7 @@ end
 -- A Craft row's tooltip under its item (Craft, Learn, and a favorite, watch or item whose best use is one): the
 -- recipe, Learn it, Materials, the crafting stations you lack, Result per craft, Sell, Market
 function FM.TipCraft(tt, row)
-    FM.TipRecipe(tt, row.craft)
+    FM.TipRecipe(tt, row.craft, row.key)
     -- the Bartering line once per tooltip (FRV-452): under Learn it when it wrote it, else under the materials
     local barterShown = row.learned == false and FM.TipLearn(tt, row)
     FM.TipMaterials(tt, row, nil, barterShown)
@@ -810,11 +1059,11 @@ function FM.TipPickSection(tt, id, pick)
     local row = pick.row or (pick.cand and pick.cand.row)
     if type(row) ~= "table" then return end
     if id == "recipe" then
-        FM.TipRecipe(tt, row.craft)
+        FM.TipRecipe(tt, row.craft, row.key, true)
     elseif id == "materials" then
         FM.TipMaterials(tt, row, pick)
     elseif id == "result" then
-        FM.TipResult(tt, row)
+        FM.TipResult(tt, row, pick)
     elseif id == "sell" then
         -- a wait lists at its target price once the price is back (its Why wait says when)
         local listText

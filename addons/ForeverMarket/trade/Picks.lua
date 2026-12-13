@@ -630,7 +630,7 @@ end
 -- listing or a first batch), the margin against the deposit, then "C/24h 43, cap 11 (25%), you list 0 -> make 11"
 -- and how "you list" is known
 local function RoomLines(list, row, room, b, verb, n)
-    list[#list + 1] = { "h", "Room on the AH" }
+    list[#list + 1] = { "h", "Room on the AH", "room" } -- its id in Settings > Tooltips (FRV-546)
     local own = b.own
     if b.source == "none" then
         -- an amount you set on an item without sales known (FRV-188): the formula has no batch, your number is the batch
@@ -1711,15 +1711,15 @@ end
 -- The tooltip section "Why wait": the price now against the usual one, the units at the low price, the chance, the
 -- materials now against their usual cost, what listing now would earn, and when the wait ends
 local function WaitLines(list, row, w, costNow, costUsual, sellNow)
-    list[#list + 1] = { "h", "Why wait" }
-    list[#list + 1] = { "l", "Price now", M(w.p) .. GREY .. string_format("  %d%% under usual|r", Pct(1 - w.p / w.U)) }
-    list[#list + 1] = { "l", "Usual price", M(w.U) .. GREY .. (w.dip and "  the lower of 72h and 7 days|r"
-        or "  median daily low, last week|r") }
+    list[#list + 1] = { "h", "Why wait", "wait" }
+    -- the price now and the usual one in one line (FRV-547): "Price now: 9s 10c, usual 14s (35% under)"
+    list[#list + 1] = { "l", "Price now", string_format("%s, usual %s (%d%% under)", M(w.p), M(w.U), Pct(1 - w.p / w.U)) }
     list[#list + 1] = { "l", "At the low price", string_format("%s of %s listed%s", Count(NearMin(row.key)),
         Count(OthersListed(row.key)), w.flood and ", more listed than usual" or "") }
-    -- the chance is FM.FLIP.WAIT's or WAIT_TABLE's, measured on the author's realm: an estimate on another (FRV-428)
+    -- the chance is FM.FLIP.WAIT's or WAIT_TABLE's, measured on the author's realm: an estimate on another (FRV-428;
+    -- the help says so, FRV-547 left the grey tail out)
     list[#list + 1] = { "l", "Back at " .. M(w.T), string_format("estimated %dh, about %d%% within 2 days", w.hours,
-        Pct(w.P48)) .. GREY .. "  measured on the author's realm|r" }
+        Pct(w.P48)) }
     if costNow and costUsual and costUsual > 0 then
         list[#list + 1] = { "l", "Materials", string_format("%s now, %s usually (%d%%)", M(costNow), M(costUsual),
             Pct(costNow / costUsual)) }
@@ -1727,14 +1727,13 @@ local function WaitLines(list, row, w, costNow, costUsual, sellNow)
     if sellNow then list[#list + 1] = { "l", "Listing now", Signed(sellNow) .. GREY .. "  at " .. M(row.sell) .. "|r" } end
     -- the units of a Dip (FRV-135): the flip rule's wait
     if w.dip then
-        list[#list + 1] = { "n", string_format("A Dip (the Flip tab's rule): the price was back at 95%% of usual within "
-            .. "2 days in about %d%% of the backtest's dips on the author's realm (an estimate for yours). Each plan "
-            .. "judges it again; once the market is out of the dip the units are yours to list.", Pct(w.P48)), GREY }
+        list[#list + 1] = { "n", "A Dip: judged again by each plan until the price is back.", GREY }
         return
     end
-    list[#list + 1] = { "n", string_format("Waits until %s at the latest: the price was last back at 95%% of usual a day "
-        .. "before. Then the pick is judged again at that moment's price, as Craft and sell or a held stock, and stays "
-        .. "no pick while that price is under what its units cost.", WhenText(w.freshUntil)), GREY }
+    -- when the wait ends (the price was last back at 95% of usual a day before; then the pick is judged again at that
+    -- moment's price, as Craft and sell or a held stock)
+    list[#list + 1] = { "n", string_format("Waits until %s at the latest, then it is judged again.", WhenText(w.freshUntil)),
+        GREY }
 end
 
 ---------------------------------------------------------------- picks
@@ -1879,15 +1878,17 @@ local function StockPick(c, row, n, heldAll, d, room, b, unitCost, conf, notes, 
         cand = c, trial = NewTrial(), steps = {}, shopping = {} }
     if w then pick.steps[1] = WaitStep(w) end
     local list = {
-        { "h", "One listing" },
+        { "h", "One listing", "listing" },
         { "l", "You hold", string_format("%s in %s%s", Count(heldAll), (StockWhere(heldAll, row.key, true)),
             n < heldAll and string_format(", list %s", Count(n)) or "") },
         { "n", w and "What you hold is the pick: nothing to make or buy, list it once the price is back."
             or "What you hold covers the pick: nothing to make or buy, list them.", GREY },
-        { "l", "Expected profit", M(expected) },
-        { "l", "Profit per item", M(m) .. GREY .. "  against " .. M(paidUnit) .. (known > 0 and (": " .. HeldBasisText(n, known))
-            or " for one more now") .. "|r" },
     }
+    -- the share of one listing that sells, short (FRV-547; its long form under Market or Sell): not for a Dip's units,
+    -- which sell once the price is back
+    if not (w and w.dip) then list[#list + 1] = { "l", "Sells", string_format("about %d%% in 8h", Pct(q)) } end
+    list[#list + 1] = { "l", "Profit per item", M(m) .. GREY .. "  against " .. M(paidUnit) .. (known > 0 and (": "
+        .. HeldBasisText(n, known)) or " for one more now") .. "|r" }
     -- (the listing now: its share at the price now)
     if w then WaitLines(list, row, w, nil, nil, (ListingExpected(n, sellNet - paidUnit, b.dep,
         (Share(row, d, n, b.listed, row.sell))))) end
@@ -1903,7 +1904,7 @@ local function StockPick(c, row, n, heldAll, d, room, b, unitCost, conf, notes, 
     pick.demand = { perDay = d.perDay, estimated = d.source == "estimated" or nil, sold72 = b.own.sold72 }
     if c.kind == "flip" then
         -- units of a flip keep the flip's own layout (its row is the Flip tab's)
-        list[#list + 1] = { "h", "Sell" }
+        list[#list + 1] = { "h", "Sell", "sell" }
         list[#list + 1] = { "l", "List at", M(listAt) }
         SellAtLeastNote(list, row.key, n, paidUnit, known, listAt)
         if d.perDay then list[#list + 1] = { "l", "Buyers", string_format("%s per day", Count(d.perDay)) } end
@@ -1919,8 +1920,8 @@ local function StockPick(c, row, n, heldAll, d, room, b, unitCost, conf, notes, 
         Sells()
     end
     RoomLines(list, row, room, b, "list", n)
-    list[#list + 1] = { "h", "Confidence" }
-    list[#list + 1] = { "l", "Confidence", string_format("%d%%", Pct(conf)) }
+    list[#list + 1] = { "h", "Confidence", "conf" }
+    list[#list + 1] = { "c", expected } -- "85% of the expected X = Y" (FRV-547, PickTooltip)
     for _, note in ipairs(notes) do list[#list + 1] = { "n", note, ORANGE } end
     pick.reasons = list
     return pick
@@ -2209,7 +2210,7 @@ local function EvaluateCraft(c)
     local list = { { "s", "recipe" } }
     -- (a learned recipe to level for, FRV-362, waits only for the skill its station asks for: nothing to learn)
     if c.kind == "learn" or (c.kind == "level" and c.where) then
-        list[#list + 1] = { "h", "Learn it" }
+        list[#list + 1] = { "h", "Learn it", "learn" }
         list[#list + 1] = { "l", "Where", c.where }
         -- a way that needs a standing you lack, taken with "Over reputation level" checked (FRV-325): in red
         if c.repNeed then list[#list + 1] = { "l", "Reputation", "|cFFFF5555" .. FM.RepNeedText(c.repNeed) .. "|r" } end
@@ -2228,7 +2229,7 @@ local function EvaluateCraft(c)
     -- (FRV-407: a station with none on the AH, "With a Sewing Machine, one listing could look like")
     list[#list + 1] = { "h", c.kind == "level" and (c.where and "Once learned, one listing could look like"
         or c.none and string_format("With %s, one listing could look like", FM.StationName(c.none.name))
-        or "With the skill to place the station, one listing could look like") or "One listing" }
+        or "With the skill to place the station, one listing could look like") or "One listing", "listing" }
     if c.kind == "level" then
         list[#list + 1] = { "l", "Make", Count(made) .. (avg and FM.MakeExtraText(makes, yield, plan.runs)
             or makes > 1 and string_format(" (%d crafts)", plan.runs) or "") }
@@ -2239,8 +2240,9 @@ local function EvaluateCraft(c)
         list[#list + 1] = { "l", "You hold", string_format("%s in %s, listed with them%s", Count(held), (StockWhere(held, row.key, true)),
             craftedHeld > 0 and string_format(" (%s crafted for this pick)", Count(craftedHeld)) or "") }
     end
-    list[#list + 1] = { "l", "Gold needed", M(pick.invest) }
-    list[#list + 1] = { "l", "Expected profit", M(expected) }
+    -- (Gold needed and Expected profit are the Invest and Expected columns, FRV-547) the share of one listing that
+    -- sells, short: its long form under Market; the deposit goes before it (Evaluate)
+    list[#list + 1] = { "l", "Sells", string_format("about %d%% in 8h", Pct(q)) }
     -- the crafting station it buys comes out of its Expected (FRV-407): the price, or its share in a group
     if stationCost > 0 then
         list[#list + 1] = { "l", "Station", "-" .. M(stationCost) .. GREY .. (bp and "  its Blueprint over 3 days and one's "
@@ -2273,8 +2275,8 @@ local function EvaluateCraft(c)
     list[#list + 1] = { "s", "market" }
     SellsLine(list, q, share)
     RoomLines(list, row, room, b, "make", made)
-    list[#list + 1] = { "h", "Confidence" }
-    list[#list + 1] = { "l", "Confidence", string_format("%d%%", Pct(conf)) }
+    list[#list + 1] = { "h", "Confidence", "conf" }
+    list[#list + 1] = { "c", expected } -- "85% of the expected X = Y" (FRV-547, PickTooltip)
     for _, note in ipairs(notes) do list[#list + 1] = { "n", note, ORANGE } end
     pick.reasons = list
     -- the shopping list of a row click: the plan's AH purchases (FRV-79); a recipe to level for has no plan to buy
@@ -2396,15 +2398,15 @@ local function EvaluateVendor(c)
     pick.steps = { string_format("buy %s at %s (%s each%s)", Count(n), ShortWhere(where), M(unit),
         FM.BarterSuffix and FM.BarterSuffix(row.offer) or "") }
     local list = {
-        { "h", "One listing" },
+        { "h", "One listing", "listing" },
         { "l", "Buy", string_format("%s at %s each", Count(n), M(unit)) },
         { "l", "Where", where or "?" },
     }
     if held > 0 then
         list[#list + 1] = { "l", "You hold", string_format("%s in %s, listed with them", Count(held), (StockWhere(held, row.key, true))) }
     end
-    list[#list + 1] = { "l", "Gold needed", M(pick.invest) }
-    list[#list + 1] = { "l", "Expected profit", M(expected) }
+    -- (Gold needed and Expected profit: the Invest and Expected columns, FRV-547) the share that sells, short
+    list[#list + 1] = { "l", "Sells", string_format("about %d%% in 8h", Pct(q)) }
     HeldLine(list, held, heldKnown, heldUnit, m + unit - heldUnit)
     list[#list + 1] = { "l", "Worst case per item", M(pessProfit) .. GREY .. "  at " .. M(pessSell) .. "|r" }
     if row.offer.limited then list[#list + 1] = { "n", "Limited stock: " .. row.offer.limited .. " at a time.", ORANGE } end
@@ -2416,8 +2418,8 @@ local function EvaluateVendor(c)
     list[#list + 1] = { "s", "market" }
     SellsLine(list, q, share)
     RoomLines(list, row, room, b, "buy", n)
-    list[#list + 1] = { "h", "Confidence" }
-    list[#list + 1] = { "l", "Confidence", string_format("%d%%", Pct(conf)) }
+    list[#list + 1] = { "h", "Confidence", "conf" }
+    list[#list + 1] = { "c", expected } -- "85% of the expected X = Y" (FRV-547, PickTooltip)
     for _, note in ipairs(notes) do list[#list + 1] = { "n", note, ORANGE } end
     pick.reasons = list
     return pick
@@ -2647,10 +2649,7 @@ function FM.FlipSearched(key)
                     pick.score = pick.score / UNCONFIRMED
                     pick.expected = before / UNCONFIRMED
                     pick.unconfirmed = nil
-                    -- its tooltip's Confidence line and the plan's expected follow (review round 1)
-                    for _, line in ipairs(pick.reasons or EMPTY) do
-                        if line[1] == "l" and line[2] == "Confidence" then line[3] = string_format("%d%%", Pct(pick.conf)) end
-                    end
+                    -- the plan's expected follows (review round 1); its tooltip's Confidence line reads pick.conf
                     if not pick.extra and type(trade.pickExpected) == "number" then
                         trade.pickExpected = trade.pickExpected + pick.expected - before
                     end
@@ -2712,7 +2711,7 @@ local function EvaluateFlip(c)
     -- row, st its signals, n the units bought, b Picks' batch (what you list), want your number (FRV-188)
     -- (local to EvaluateFlip: the main chunk is at Lua's 200 locals)
     local function SizeLines(list, row, f, st, n, b, want)
-        list[#list + 1] = { "h", "Size" }
+        list[#list + 1] = { "h", "Room on the AH", "room" } -- "Size" until 1.150 (FRV-547: as every pick's)
         local b8 = (st.buyers or 0) * LISTING_HOURS / 24
         list[#list + 1] = { "n", string_format("One listing sells about %s (%s of the %s buyers of 8h)", Count(f.batch),
             st.commodity and "6%" or "half", Count(b8)), WHITE }
@@ -2977,7 +2976,7 @@ local function EvaluateFlip(c)
         or (buyout and "  the price is under usual: every unit under your price, listed now")
         or "  cheap listings under the price that stays"
     pick.reasons = {
-        { "h", "One listing" },
+        { "h", "One listing", "listing" },
         { "l", "Strategy", FM.FLIP.NAME[f.kind] .. GREY .. strategy .. "|r" },
         { "l", "Buy", string_format("%s up to %s", Count(n), M(trial.top[row.key])) },
     }
@@ -2987,15 +2986,13 @@ local function EvaluateFlip(c)
     end
     HeldLine(pick.reasons, held, heldKnown, heldUnit, m + unitCost - heldUnit)
     SellAtLeastNote(pick.reasons, row.key, held, heldUnit, heldKnown, sell)
+    -- grouped as every pick's (FRV-547): One listing, Market, Room on the AH, Confidence; Gold needed, Expected profit
+    -- and Expected per item are the Invest and Expected columns
     for _, line in ipairs({
-        { "l", "Gold needed", M(cost) },
         -- listed now: the cheapest listing of others that stays after the buy, and the units up to the next real price
         -- level; a Dip: once the price is back
         { "l", "List at", M(sell) .. GREY .. "  " .. (dip and string_format("once the price is back, estimated %dh", hours)
             or FM.FlipNextText(f)) .. "|r" },
-        { "l", "Expected profit", M(expected) },
-        { "l", "Worst case", M(worst) .. GREY .. (dip and "  the price does not come back"
-            or ("  what does not sell, later at 85%" .. (overOne and "; beyond one listing at half" or ""))) .. "|r" },
         -- a Dip's chances to be back come from the backtest on the author's realm: an estimate for yours (FRV-428)
         { "l", "Sells", dip and (string_format("back within 8h about %d%%, a day %d%%, 2 days %d%%", Pct(f.p8), Pct(f.p24),
             Pct(f.p48)) .. GREY .. " (measured on the author's realm)|r"
@@ -3003,20 +3000,23 @@ local function EvaluateFlip(c)
             math_floor((f.depthHours or 0) + 0.5)))
             or (overOne and string_format("about %d%% of one listing (%s) in 8h", Pct(chance), Count(f.batch))
             or string_format("about %d%% of %s in 8h", Pct(chance), Count(items))) },
-        { "h", "Market" },
-        { "l", "Usual price", M(row.usual) .. GREY .. "  the lower of 72h and 7 days|r" },
+        { "l", "Worst case", M(worst) .. GREY .. (dip and "  the price does not come back"
+            or ("  what does not sell, later at 85%" .. (overOne and "; beyond one listing at half" or ""))) .. "|r" },
         { "l", "Profit per item", M(m) .. GREY .. "  at the list price|r" },
-        { "l", "Expected per item", M(math_floor(perItem + 0.5)) .. GREY .. "  your minimum profit is checked on it|r" },
+        { "h", "Market", "market" },
+        { "l", "Usual price", M(row.usual) .. GREY .. "  the lower of 72h and 7 days|r" },
         { "l", "Today", d.todayMedian and M(d.todayMedian) or "?" },
         { "l", "Buyers", d.perDay and string_format("%s per day", Count(d.perDay)) or "?" },
-        { "l", "Confidence", string_format("%d%%", Pct(conf)) },
     }) do pick.reasons[#pick.reasons + 1] = line end
+    SizeLines(pick.reasons, row, f, st, n, b, want)
+    -- its own section (FRV-546), so Market off does not hide the confidence and the notes on it
+    pick.reasons[#pick.reasons + 1] = { "h", "Confidence", "conf" }
+    pick.reasons[#pick.reasons + 1] = { "c", expected } -- "85% of the expected X = Y" (FRV-547, PickTooltip)
     -- why it lists under the cheapest listing that stays, and what the AH search says of its buy (FRV-214)
     local capText = FM.FlipCapText and FM.FlipCapText(f)
     if capText then pick.reasons[#pick.reasons + 1] = { "n", capText, GREY } end
     pick.reasons[#pick.reasons + 1] = LiveNote(pick, confirmed and "confirmed" or nil, live)
     for _, note in ipairs(notes) do pick.reasons[#pick.reasons + 1] = { "n", note, ORANGE } end
-    SizeLines(pick.reasons, row, f, st, n, b, want)
     return pick
 end
 
@@ -3551,16 +3551,15 @@ local function Evaluate(c)
     pick.commodity = Demand(pick.key).commodity
     pick.secsFixed, pick.secsGrow = FM.PickSeconds(pick, c)
     pick.secs = math_max(1, pick.secsFixed + pick.secsGrow)
-    -- its tooltip names the deposit after the gold the pick needs (a Stock pick, which buys nothing: at the end of
-    -- its listing's lines)
+    -- its tooltip names the deposit in One listing, before its Sells line (FRV-547), else at the end of its lines
     if dep > 0 and type(pick.reasons) == "table" then
-        local at
+        local at, inside
         for i, line in ipairs(pick.reasons) do
-            if line[2] == "Gold needed" then at = i + 1 break end
-            if i > 1 and (line[1] == "h" or line[1] == "s") and not at then at = i end
+            if inside and ((line[1] == "l" and line[2] == "Sells") or line[1] == "h" or line[1] == "s") then at = i break end
+            if line[1] == "h" and line[3] == "listing" then inside = true end
         end
-        table.insert(pick.reasons, at or (#pick.reasons + 1),
-            { "l", "Deposit", M(dep) .. GREY .. string_format("  for %dh, paid from your gold|r", LISTING_HOURS) })
+        table.insert(pick.reasons, at or (#pick.reasons + 1), { "l", "Deposit", M(dep) .. GREY .. string_format("  for %dh|r",
+            LISTING_HOURS) })
     end
     -- what the buy step's purchases are, for FM.PickBuyStep (review round 1)
     if pick.buyStep and pick.trial then pick.purchases = Purchases(pick.trial) end
@@ -3753,59 +3752,22 @@ local function Totals(out)
 end
 
 ---------------------------------------------------------------- why a pick is out of scope (FRV-133)
+-- A set pick out of scope (FRV-188), its note under the name (FRV-547: one line)
+FM.PICK_AMOUNT_OUT = "Your amount: outside the plan's gold."
+-- What out of scope means: the tooltip of the heading row "Also good, but out of scope" (FRV-547; under each such
+-- pick's name until 1.150)
+FM.PICK_OUT_TIP = "Judged on its own with one pick's share of the gold, as if the plan did not exist: it can take the "
+    .. "place of a plan pick, not be one more."
 -- The plan is greedy: each next pick is judged after the picks before it took their materials (your stock left, the
 -- AH ladder they bought from), and it ends when no candidate is a pick any more, slots and gold left or not. A pick
 -- "Also good, but out of scope" is judged on its own (with one pick's share of the gold, as if the plan did not
 -- exist): an alternative to a plan pick, not one more. Its tooltip says why it is not in the plan.
 
--- The highest AH price a trial (and the trials it chains to) pays for an item
-local function TopOf(trial, key)
-    local top
-    while trial do
-        local t = trial.top[key]
-        if t and (not top or t > top) then top = t end
-        trial = trial.parent
-    end
-    return top
-end
-
--- What a plan pick takes of an item: "72 Turtle Scale from your bags and 72 on the AH up to 6s 28c", nil for none
-local function TakesText(pick, key)
-    local trial = pick.trial
-    if not trial then return nil end
-    local fromStock = (trial.stock[key] or 0) - (trial.fromMade[key] or 0)
-    local used = trial.used[key] or 0
-    local name = Name(key)
-    -- another character's pick (FRV-12) took its own units first (FRV-354): named from your side
-    local where = fromStock > 0 and (StockWhere(fromStock, key, nil, pick.rank, pick.char, true))
-    if fromStock > 0 and used > 0 then
-        return string_format("%s %s from %s and %s on the AH up to %s", Count(fromStock), name, where, Count(used), M(trial.top[key]))
-    elseif fromStock > 0 then
-        return string_format("%s %s from %s", Count(fromStock), name, where)
-    elseif used > 0 then
-        return string_format("%s %s on the AH up to %s", Count(used), name, M(trial.top[key]))
-    end
-    return nil
-end
-
--- The items a pick's own reading takes from your stock or the AH, sorted
-local function UsedKeys(trial)
-    local keys, seen = {}, {}
-    for key, n in pairs(trial.stock) do
-        if n - (trial.fromMade[key] or 0) > 0 and not seen[key] then seen[key] = true; keys[#keys + 1] = key end
-    end
-    for key, n in pairs(trial.used) do
-        if n > 0 and not seen[key] then seen[key] = true; keys[#keys + 1] = key end
-    end
-    table_sort(keys)
-    return keys
-end
-
--- The first note of a pick out of scope: why it is not in the plan. drop (from Step) = { why, after = the plan picks
--- before the step it dropped out at, tried = what it would buy then }: the plan picks before it that take what it
--- uses, what it would pay for that after them when dearer, and why it was no pick then. Without a drop it was a pick
--- to the end: the plan's picks ranked higher by its Picks formula (they filled the places of the pass, FRV-240; the
--- words of COUNT.EARN: per gold with Maximize PPG), or they used the budget up
+-- The first note of a pick out of scope: why it is not in the plan, one sentence (FRV-547: the cause and at most one
+-- pick by its number). drop (from Step) = { why, after = the plan picks before the step it dropped out at }: "Not in
+-- the plan: after pick #10 your gold left (48s 32c) does not pay for it." Without a drop it was a pick to the end: the
+-- plan's picks ranked higher by its Picks formula (they filled the places of the pass, FRV-240; the words of
+-- COUNT.EARN: per gold with Maximize PPG), or they used the budget up
 local function OutsideNote(p, drop, chosen)
     if not drop then
         if #chosen >= P.places then
@@ -3815,37 +3777,10 @@ local function OutsideNote(p, drop, chosen)
         return "Not in the plan: its picks use up the budget."
     end
     local after = math_min(drop.after or 0, #chosen)
-    local keys = UsedKeys(p.trial)
-    local parts, shared = {}, {}
-    for rank = 1, after do
-        local q = chosen[rank]
-        local bits = {}
-        for _, key in ipairs(keys) do
-            local text = TakesText(q, key)
-            if text then
-                bits[#bits + 1] = text
-                shared[#shared + 1] = key
-            end
-        end
-        -- (its place in the plan shown: your set picks take theirs first, FRV-188)
-        if bits[1] then parts[#parts + 1] = string_format("pick #%d (%s) uses %s", q.rank or rank, Name(q.key), table_concat(bits, ", ")) end
-    end
-    local why = drop.why or "no pick"
-    if not parts[1] then
-        if after < 1 then return "Not in the plan: " .. why .. "." end
-        return string_format("Not in the plan: judged again after pick #%d (%s): %s.", chosen[after].rank or after,
-            Name(chosen[after].key), why)
-    end
-    -- what it would pay after them, where dearer than on its own
-    local dearer, seen = {}, {}
-    for _, key in ipairs(shared) do
-        local top = not seen[key] and drop.tried and TopOf(drop.tried, key)
-        seen[key] = true
-        if top and top > (p.trial.top[key] or 0) then dearer[#dearer + 1] = string_format("%s up to %s", Name(key), M(top)) end
-    end
-    return "Not in the plan: " .. table_concat(parts, "; ")
-        .. (dearer[1] and ("; after that it would buy " .. table_concat(dearer, ", ")) or "")
-        .. ". Judged again then: " .. why .. "."
+    -- (the deposit's own amount is the One listing's Deposit line)
+    local why = (drop.why or "it is no pick"):gsub(" with the deposit of its listing %b()", "")
+    if after < 1 then return "Not in the plan: " .. why .. "." end
+    return string_format("Not in the plan: after pick #%d %s.", chosen[after].rank or after, why)
 end
 
 -- Why the plan has fewer picks than "Picks [Y]" (FRV-133): "budget" (its gold is used up, or every good candidate
@@ -5802,13 +5737,10 @@ function FM.ComputePicks(out, ctx, done)
                 if d.row.key == candidates[best].row.key then taken[i] = true end
             end
             local pick = cache[best]
-            -- one that got the empty places' gold (FRV-243): its tooltip says so, the summary names it
+            -- one that got the empty places' gold (FRV-243): the summary names it (its tooltip's note went with FRV-547)
             if pick.wideShare then
                 wide.got[pick.key], wide.no[pick.key] = pick.wideShare, nil
                 why[pick.key] = nil
-                pick.reasons = pick.reasons or {}
-                table.insert(pick.reasons, 1, { "n", string_format("One pick's share (%s) did not pay for it: it took the "
-                    .. "gold of the plan's empty places.", M(pick.wideShare)), GREY })
             end
             -- one that could not use more keeps its size if the plan is planned again (FRV-240)
             if not CanUseMore(candidates[best], pick) then P.limited[pick.key] = pick.invest or 0 end
@@ -5918,11 +5850,10 @@ function FM.ComputePicks(out, ctx, done)
                 -- why it is not in the plan, and its use step marking your units the plan's picks take (FRV-133)
                 local ok, note = pcall(OutsideNote, p, p.cand and p.cand.drop, chosen)
                 if not ok and geterrorhandler then geterrorhandler()(note) end
+                -- (what out of scope means is the tooltip of the heading row "Also good, but out of scope", FRV-547)
                 p.reasons = p.reasons or {}
                 if ok and note then table.insert(p.reasons, 1, { "n", note, ORANGE }) end
-                table.insert(p.reasons, ok and note and 2 or 1, { "n", "Out of scope: judged on its own with one pick's share "
-                    .. "of the gold, as if the plan did not exist; it can take the place of a plan pick.", GREY })
-                p.outNotes = ok and note and 2 or 1
+                p.outNotes = ok and note and 1 or 0
                 if p.useStep and p.trial and p.steps then p.steps[p.useStep] = UseStep(p.trial, true, nil, p.char) or p.steps[p.useStep] end
                 if p.takeStep and p.trial and p.steps then p.steps[p.takeStep] = UseStep(p.trial, true, true, p.char) or p.steps[p.takeStep] end
             end
@@ -5931,8 +5862,7 @@ function FM.ComputePicks(out, ctx, done)
         for _, p in ipairs(setExtra) do
             p.extra = true
             p.reasons = p.reasons or {}
-            table.insert(p.reasons, 1, { "n", "Out of scope with the amount you set: it takes none of the plan's gold and "
-                .. "does not change the plan.", GREY })
+            table.insert(p.reasons, 1, { "n", FM.PICK_AMOUNT_OUT, GREY })
             p.outNotes = 1
             if p.useStep and p.trial and p.steps then p.steps[p.useStep] = UseStep(p.trial, true, nil, p.char) or p.steps[p.useStep] end
             if p.takeStep and p.trial and p.steps then p.steps[p.takeStep] = UseStep(p.trial, true, true, p.char) or p.steps[p.takeStep] end
@@ -6182,12 +6112,10 @@ function FM.RemakeExtra(out, ctx, key, e)
     end
     pick.reasons = pick.reasons or {}
     if e then
-        table.insert(pick.reasons, 1, { "n", "Out of scope with the amount you set: it takes none of the plan's gold and "
-            .. "does not change the plan.", GREY })
+        table.insert(pick.reasons, 1, { "n", FM.PICK_AMOUNT_OUT, GREY })
         pick.outNotes, pick.ownNotes = 1, own
     else
-        local lines = own or { { "n", "Out of scope: judged on its own with one pick's share of the gold, as if the plan did "
-            .. "not exist; it can take the place of a plan pick.", GREY } }
+        local lines = own or EMPTY
         for i = #lines, 1, -1 do table.insert(pick.reasons, 1, lines[i]) end
         pick.outNotes = #lines
     end

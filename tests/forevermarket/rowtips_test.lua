@@ -17,6 +17,11 @@
 --     leaves "(cheapest now ...)" out when neither is known, never "-" (FRV-343)
 --   * a craft whose material has no price says to open a vendor of it once, "a vendor sells it" where QuestieDB names
 --     one (FRV-424)
+--   * FRV-547: a pick's Cost, After the 5% AH cut and Profit carry the plan's total (the value times pick.matRuns, the
+--     plan's crafts also once some are crafted), its Craft time the plan's time; Craft and the ratios have none; the
+--     Make line shows once some are crafted; the recipe line only when its name differs from the item's or it makes
+--     more than one, Also known by not on a pick; Confidence reads "85% of the expected X = Y" and is left out at 100%
+--     with no note
 -- How wide the client draws each text, and that the columns look aligned there, is the in-game test's job.
 
 local H = require("harness")
@@ -311,6 +316,8 @@ end
 
 H.test("row tooltips: Craft and Picks show one craft in the same sections and order, with the same numbers", function()
     local FM = Load()
+    -- every section on (Settings > Tooltips, FRV-546: Market and Room on the AH are off by default)
+    FM.GetSettings().rowTipSections = { latest = { market = true }, picks = { market = true, room = true } }
     local row = CraftRow()
     FM.trade = { crafts = { row } }
     local craftLines = FM.StickyContent("latest", "800")
@@ -320,20 +327,28 @@ H.test("row tooltips: Craft and Picks show one craft in the same sections and or
         mats = { ["910"] = { craft = 10 }, ["911"] = { ah = 10, top = 1342 }, ["912"] = { vendor = 30, vendorUnit = 45 },
             ["913"] = { ah = 5, top = 500 } },
         demand = { perDay = 20, sold72 = 3 },
-        reasons = { { "s", "recipe" }, { "h", "One listing" }, { "l", "Expected profit", "1g" }, { "s", "materials" },
+        reasons = { { "s", "recipe" }, { "h", "One listing", "listing" }, { "l", "Expected profit", "1g" }, { "s", "materials" },
             { "s", "result" }, { "s", "sell" }, { "s", "market" }, { "l", "Sells", "about 4 of 5 in 8h" },
-            { "h", "Room on the AH" }, { "h", "Confidence" } } }
+            { "h", "Room on the AH", "room" }, { "h", "Confidence", "conf" } } }
     FM.trade = { crafts = { row }, picks = { pick } }
     local pickLines = FM.StickyContent("picks", "800")
     H.same(Headers(pickLines), { "One listing", "Materials per craft (for 5 crafts)", "Result per craft", "Sell", "Market",
         "Room on the AH", "Confidence" }, "Picks: the plan, the same sections, then its own")
+    -- the recipe line: none on either, the recipe is named as its item and makes one (FRV-547)
     local recipe = function(lines)
         for _, line in ipairs(lines) do
             if Uncolored(line.text):find("^Thick Armor Kit, Leatherworking") then return Uncolored(line.text) end
         end
     end
-    H.eq(recipe(pickLines), recipe(craftLines), "the same recipe line")
-    H.same(Section(pickLines, "Result per craft"), Section(craftLines, "Result per craft"), "Result per craft: the same lines")
+    H.same({ recipe(pickLines), recipe(craftLines) }, { nil, nil }, "no recipe line on either")
+    -- Result per craft: the same lines, the pick's with the plan's totals for its 5 crafts (FRV-547)
+    local noTotal = function(lines)
+        local out = {}
+        for i, text in ipairs(lines) do out[i] = (text:gsub("|cFF9D9D9D  %(|r.- total%)|r$", "")) end
+        return out
+    end
+    H.same(noTotal(Section(pickLines, "Result per craft")), Section(craftLines, "Result per craft"),
+        "Result per craft: the same lines")
     H.same(Section(pickLines, "Sell"), Section(craftLines, "Sell"), "Sell: the same lines")
     local market = Section(pickLines, "Market")
     H.eq(Uncolored(market[2]), "On AH:  30 (2 yours)", "On AH with yours")
@@ -375,4 +390,99 @@ H.test("row tooltips: a material without a price says to open a vendor of it onc
     FM.TipCraft(tt, row)
     H.eq(Uncolored(tt.lines[#tt.lines].text),
         "No price for Salt: it is not listed on the AH, and a vendor sells it: open one once to read its price.", "QuestieDB knows one")
+end)
+
+-- FRV-547: a pick's Result per craft carries the plan's total after Cost, After the 5% AH cut and Profit: the value per
+-- craft times the plan's crafts (pick.matRuns), also for a recipe that makes 2 and for a pick partly crafted; the Make
+-- line shows once some are crafted; Craft has no plan and no totals, and no ratio (PPG, PPH) has one
+H.test("row tooltips: a pick's Result per craft carries the plan's totals, Craft none; Make once crafted (FRV-547)", function()
+    local FM = Load()
+    local row = CraftRow()
+    row.craft.makes = 2 -- its values are per craft already (trade/Calc.lua: net = sell x makes x 0.95)
+    local crafted = 0
+    FM.CraftedSince = function() return crafted end
+    local pick = { key = "800", kind = "craft", rank = 1, score = 1, invest = 1000, row = row, made = 14, matRuns = 7,
+        target = 14, since = 0, makes = 2,
+        reasons = { { "s", "recipe" }, { "h", "One listing", "listing" }, { "p", "Make" }, { "l", "You hold", "2" },
+            { "s", "result" } } }
+    FM.trade = { crafts = { row }, picks = { pick } }
+    local function Total(text) return "  (" .. Uncolored(text) .. " total)" end
+    local want = { "Result per craft",
+        "Cost:  " .. Uncolored(FM.MoneyShort(4000)) .. Total(FM.MoneyShort(4000 * 7)),
+        "After the 5% AH cut:  " .. Uncolored(FM.MoneyShort(47500)) .. Total(FM.MoneyShort(47500 * 7)),
+        "Profit:  " .. Uncolored(FM.P1gText(43500)) .. Total(FM.P1gText(43500 * 7)) }
+    local function Plain(lines)
+        local out = {}
+        for i, text in ipairs(lines) do out[i] = Uncolored(text) end
+        return out
+    end
+    local lines = FM.StickyContent("picks", "800")
+    H.same(Plain(Section(lines, "Result per craft")), want, "the plan's 7 crafts of 2")
+    H.same(Plain(Section(lines, "One listing")), { "One listing", "You hold:  2" }, "nothing crafted yet: no Make line")
+    -- partly crafted: the totals stay the plan's, the Make line counts what you crafted
+    crafted = 6
+    lines = FM.StickyContent("picks", "800")
+    H.same(Plain(Section(lines, "Result per craft")), want, "6 of 14 crafted: still the plan's 7 crafts")
+    H.eq(Uncolored(Section(lines, "One listing")[2]):find("^Make:  6 / 14") ~= nil, true, "the Make line once crafted")
+    -- Craft: the same lines, no totals
+    local craft = Plain(Section(FM.StickyContent("latest", "800"), "Result per craft"))
+    for i = 2, 4 do H.eq(craft[i]:find("total", 1, true), nil, "Craft has no total: " .. craft[i]) end
+    -- Extended Result on: the craft time with the plan's, no total on PPG or PPH
+    FM.GetSettings().rowTipResultMore = true
+    row.p1g = 10.9
+    FM.CraftRowSeconds = function() return 74, 0 end
+    FM.CraftProfitPerHour = function() return 300000 end
+    local more = Plain(Section(FM.StickyContent("picks", "800"), "Result per craft"))
+    local seen = {}
+    for _, text in ipairs(more) do
+        local label = text:match("^(.-):  ")
+        if label then seen[label] = text end
+    end
+    H.eq(seen["Craft time"], "Craft time:  1m 14s  (8m 38s total)", "the time and the plan's")
+    H.eq(seen["PPG"] and seen["PPG"]:find("total", 1, true), nil, "no total on PPG")
+    H.eq(seen["PPH"] and seen["PPH"]:find("total", 1, true), nil, "no total on PPH")
+    H.eq(seen["PPH"] ~= nil and seen["PPG"] ~= nil, true, "both shown")
+end)
+
+-- FRV-547: the recipe under the name only when it says more than the item's name, Also known by only off a pick
+H.test("row tooltips: the recipe line only when it says more than the name; Also known by not on a pick (FRV-547)", function()
+    local FM = Load()
+    FM.CharacterLabel = function(c) return c end
+    local function Lines(craft, key, onPick)
+        local tt = Recorder()
+        FM.TipRecipe(tt, craft, key, onPick)
+        local out = {}
+        for i, line in ipairs(tt.lines) do out[i] = Uncolored(line.text) end
+        return out
+    end
+    local same = { makes = 1, recipe = "Thick Armor Kit", profName = "Leatherworking", knownBy = { "Bankalt" } }
+    H.same(Lines(same, "800"), { "Also known by Bankalt" }, "named as its item, makes 1: no recipe line")
+    H.same(Lines(same, "800", true), {}, "on a pick: nothing")
+    local two = { makes = 2, recipe = "Thick Armor Kit", profName = "Leatherworking" }
+    H.same(Lines(two, "800"), { "Thick Armor Kit, Leatherworking, makes 2" }, "makes 2: the recipe line")
+    local other = { makes = 1, recipe = "Smelt Iron", profName = "Mining" }
+    H.same(Lines(other, "800"), { "Smelt Iron, Mining" }, "another name: the recipe line")
+end)
+
+-- FRV-547: Confidence's first line is the sum, "85% of the expected 69s 85c = 59s 37c", written from pick.conf; at 100%
+-- with no note the section is left out, a note keeps it
+H.test("row tooltips: a pick's Confidence is the sum, left out at 100% with no note (FRV-547)", function()
+    local FM = Load()
+    local row = CraftRow()
+    local pick = { key = "800", kind = "craft", rank = 1, score = 1, invest = 1000, row = row, conf = 0.85,
+        reasons = { { "h", "One listing", "listing" }, { "l", "You hold", "2" }, { "h", "Confidence", "conf" }, { "c", 6985 } } }
+    FM.trade = { crafts = { row }, picks = { pick } }
+    local function Conf()
+        local out = {}
+        for i, text in ipairs(Section(FM.StickyContent("picks", "800"), "Confidence")) do out[i] = Uncolored(text) end
+        return out
+    end
+    H.same(Conf(), { "Confidence", "85% of the expected " .. Uncolored(FM.MoneyShort(6985)) .. " = "
+        .. Uncolored(FM.MoneyShort(5937)) }, "85%: the sum")
+    pick.conf = 1
+    H.same(Conf(), {}, "100% and no note: no section")
+    H.same(Headers(FM.StickyContent("picks", "800")), { "One listing" }, "the rest stays")
+    pick.reasons[#pick.reasons + 1] = { "n", "Price swing: the price moved 40% in 3 days.", "|cFFFF9933" }
+    H.same(Conf(), { "Confidence", "100% of the expected " .. Uncolored(FM.MoneyShort(6985)) .. " = "
+        .. Uncolored(FM.MoneyShort(6985)), "Price swing: the price moved 40% in 3 days." }, "100% with a note: shown")
 end)

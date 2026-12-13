@@ -409,6 +409,15 @@ local function LineOf(pick, label)
     return nil
 end
 
+-- The last line of that label: a pick's long Sells line under Market (FRV-547: its short form is in One listing)
+local function LastLineOf(pick, label)
+    local found
+    for _, r in ipairs(pick.reasons) do
+        if r[1] == "l" and r[2] == label then found = Uncolored(r[3]) end
+    end
+    return found
+end
+
 H.test("picks: a flip with gold for one of four cheap units is no pick, the reason names the listings that would stay", function()
     -- the report's Green Dragonscale Leggings at a tenth of their price, with 16 listed above: the row buys the 2 at
     -- 50s and the 2 at 51s and lists under the 1g 05s that stays; 90s of gold buy one unit
@@ -442,7 +451,7 @@ H.test("picks: a flip that can buy only the cheapest level lists under the level
     H.eq(pick.listAt, 7999, "and lists it under the 80s that stays, not at the row's 1g 04s 99c")
     H.eq(pick.steps[1], "buy 1 up to " .. FM.FormatMoney(4000), "its buy step")
     H.eq(LineOf(pick, "List at"), "79s 99c  next: 1 at 80s 0c, 18 more up to 1g 5s 0c", "the tooltip names what waits above")
-    H.eq(LineOf(pick, "Gold needed"), "40s 0c", "the gold of the smaller buy")
+    H.eq(LineOf(pick, "Gold needed"), nil, "the gold of the smaller buy: the Invest column, no line (FRV-547)")
     H.eq(LineOf(pick, "Profit per item"), Uncolored(FM.MoneyShort and FM.MoneyShort(7999 * 0.95 - 4000) or FM.FormatMoney(7999 * 0.95 - 4000))
         .. "  at the list price", "the profit per item at the lower price")
     -- FRV-280: the expected profit per item (before the confidence) is what the Profit minimum and the status check
@@ -537,8 +546,8 @@ H.test("flip picks: the Thick War Axe is a Buy-out of all 4, sized by the rule a
     H.eq(Reason(pick, "One listing sells about 2 (half of the 5 buyers of 8h)") ~= nil, true, "the rule's batch")
     H.eq(Reason(pick, "The buy is every unit under your list price: 4 (two listings' worth at most: 4). What one listing "
         .. "does not sell counts at half the list price") ~= nil, true, "the buy")
-    H.eq(Mentions(pick, "Size") ~= nil, true, "the section is Size")
-    for _, text in ipairs({ "Room on the AH", "at least 10 for a first batch", "first batch", "C/24h", "cap " }) do
+    H.eq(Mentions(pick, "Room on the AH") ~= nil, true, "the section is Room on the AH (Size until 1.150, FRV-547)")
+    for _, text in ipairs({ "at least 10 for a first batch", "first batch", "C/24h", "cap " }) do
         H.eq(Mentions(pick, text), nil, "no " .. text .. " for a flip")
     end
     H.eq(Uncolored(LineOf(pick, "List at")), Uncolored(FM.FormatMoney(2774)) .. "  nothing of others stays", "nothing of others stays")
@@ -1064,8 +1073,7 @@ H.test("picks: a craft one pick's share cannot pay for says so, not that the gol
     local picks = Compute(FM, env, out, dear)
     -- FRV-243: refused for its share with places empty, it is judged again with their 90s: make 2, and it says so
     H.eq(HasStep(picks["201"], "make 2"), true, "a pick of the empty places' gold")
-    H.eq(Uncolored(picks["201"].reasons[1][2]), "One pick's share (30s 0c) did not pay for it: it took the gold of the plan's "
-        .. "empty places.", "the reason names the share")
+    H.eq(Mentions(picks["201"], "One pick's share"), nil, "its tooltip has no note of it (FRV-547): the summary names it")
     H.same({ out.pickWide.got["201"], out.pickWhy["201"] }, { 3000, nil }, "the summary knows, no reason for no pick")
     -- across 1 the share is the plan's 90s: it pays for two crafts
     FM, env = Setup({ ["201"] = 600 }, { tableInvestPicks = 1 }, 10000)
@@ -1554,7 +1562,8 @@ H.test("sell share: a craft pick 25% over its usual price counts 48% of its 20 u
     H.eq(math.abs(pick.sellShare - 0.48) < 1e-9, true, "its share")
     -- 20 x (0.48 x 5s 47c - 0.52 x 2s 05c) = 31s 19c
     H.eq(Raw(pick), 3119, "Expected before the confidence")
-    H.eq(LineOf(pick, "Sells"), "48% of one listing (20 units for 40 buyers in 8h, listed 25% over its usual price)",
+    H.eq(LineOf(pick, "Sells"), "about 48% in 8h", "One listing's short Sells line (FRV-547)")
+    H.eq(LastLineOf(pick, "Sells"), "48% of one listing (20 units for 40 buyers in 8h, listed 25% over its usual price)",
         "the Sells line")
 end)
 
@@ -1569,7 +1578,8 @@ H.test("sell share: a Stock pick of 15 for the 120 buyers of 8h counts 86% of th
     local q = 0.9 / (1 + 15 / 120 / 2.5)
     H.eq(math.abs(pick.sellShare - q) < 1e-9, true, "its share")
     H.eq(Raw(pick), math.floor(15 * (q * 128 - (1 - q) * 205) + 0.5), "Expected before the confidence")
-    H.eq(LineOf(pick, "Sells"), "86% of one listing (15 units for 120 buyers in 8h, listed at its usual price)", "the Sells line")
+    H.eq(LineOf(pick, "Sells"), "about 86% in 8h", "One listing's short Sells line (FRV-547)")
+    H.eq(LastLineOf(pick, "Sells"), "86% of one listing (15 units for 120 buyers in 8h, listed at its usual price)", "the Sells line")
 end)
 
 H.test("sell share: the same Stock pick, whose last 2 listings sold out against 60%, counts 8 points more", function()
@@ -1585,7 +1595,8 @@ H.test("sell share: the same Stock pick, whose last 2 listings sold out against 
     local q = 0.9 / (1 + 15 / 120 / 2.5) + 0.08
     H.eq(math.abs(pick.sellShare - q) < 1e-9, true, "its share")
     H.eq(Raw(pick), math.floor(15 * (q * 128 - (1 - q) * 205) + 0.5), "Expected before the confidence")
-    H.eq(LineOf(pick, "Sells"), "94% of one listing (15 units for 120 buyers in 8h, listed at its usual price; your last 2 "
+    H.eq(LineOf(pick, "Sells"), "about 94% in 8h", "One listing's short Sells line (FRV-547)")
+    H.eq(LastLineOf(pick, "Sells"), "94% of one listing (15 units for 120 buyers in 8h, listed at its usual price; your last 2 "
         .. "listings of it sold better than that: +8%)", "the Sells line")
 end)
 
@@ -1895,7 +1906,8 @@ H.test("wait: a craft's Stock, wait (no Dip) still counts the share of a listing
     local q, paid = 0.9 / (1 + 0.5 / 2.5) * (1845 / 1752) ^ 2, pick.unitCost
     H.eq(Raw(pick), math.floor(20 * (q * (0.84 * 1752 + 0.16 * 0.85 * 1399) * 0.95 - q * paid - (1 - q) * 50) + 0.5),
         "the share's Expected")
-    H.eq(LineOf(pick, "Sells"), "83% of one listing (20 units for 40 buyers in 8h, listed 5% under its usual price)",
+    H.eq(LineOf(pick, "Sells"), "about 83% in 8h", "One listing's short Sells line (FRV-547)")
+    H.eq(LastLineOf(pick, "Sells"), "83% of one listing (20 units for 40 buyers in 8h, listed 5% under its usual price)",
         "the share sold in 8h and why")
 end)
 
@@ -2098,8 +2110,9 @@ H.test("picks: a craftable material the table buys is bought while the AH is che
     H.same(pick.buys, { { key = "911", ah = 20, top = 1342 }, { key = "910", ah = 10, top = 1300 } },
         "the AH buys 20 Hides and the 10 cheap Cured Hides, never the dear ones")
     -- buying the crafted ones at 17s 66c: 19.6% dearer than 14s 77c
-    H.eq(MaterialLine(FM, pick, "910"), "buy 10 up to " .. Coins(1300) .. ", craft 20 | bought: crafting costs " .. Coins(1477)
-        .. " each | crafted: buying 20% dearer", "the line: the split, why the cheap ones are bought and the rest crafted")
+    -- (FRV-547: no "bought: crafting costs 14s 77c each", the line's own craft price says it)
+    H.eq(MaterialLine(FM, pick, "910"), "buy 10 up to " .. Coins(1300) .. ", craft 20 | crafted: buying 20% dearer",
+        "the line: the split, why the rest is crafted")
     H.eq(MaterialLine(FM, pick, "911"), "buy 20 up to " .. Coins(1342), "the Hides under it")
     H.eq(MaterialLine(FM, pick, "912"), "buy 60 at " .. Coins(45), "the Salt under it")
     H.same(FM.ShoppingList("pick", pick), { "911", "910" }, "the shopping list: the plan's AH purchases, no Salt, no product")
@@ -2945,12 +2958,10 @@ H.test("crafting diversity: materials you hold go to the picks by rank, a pick c
     H.same({ picks["602"].extra, picks["602"].made, picks["602"].invest }, { nil, 50, 0 },
         "the next: the 50 left, nothing bought (no double counting)")
     H.eq(picks["603"] and picks["603"].extra, true, "the third: nothing left, out of scope")
-    -- its note: the picks that took your materials, then the limit, which counts the held picks' places
-    local note = Uncolored(picks["603"].reasons[1][2])
-    H.eq(note:find("Not in the plan: pick #1 (item:601) uses 100 item:900 from your bags; pick #2 (item:602) uses 50 "
-        .. "item:900 from your bags", 1, true), 1, "the third: the picks that took your materials")
-    local tail = "Judged again then: you list 8 crafted items and the plan crafts 2 new ones (Crafting diversity 8)."
-    H.eq(note:sub(-#tail), tail, "and the limit")
+    -- its note (FRV-547: one sentence, the cause and the pick it came after): the limit, which counts the held picks'
+    -- places
+    H.eq(Uncolored(picks["603"].reasons[1][2]), "Not in the plan: after pick #2 you list 8 crafted items and the plan crafts "
+        .. "2 new ones (Crafting diversity 8).", "the third: after the two picks, the limit")
     H.eq(picks["604"] and picks["604"].extra, true, "the recipe to learn: out of scope")
     -- one craft's material of a batch of 100: one craft
     FM, env, r = Setup(buyers, { tableInvestPicks = 6 })
@@ -3761,10 +3772,10 @@ H.test("out of scope: a candidate that drops out after an earlier pick took its 
     H.eq(picks["302"].extra, true, "302 is out of scope")
     H.eq(out.pickShort, "earn", "the plan ends: nothing else earns enough after it")
     local n = FM.GetName("900")
-    H.eq(picks["302"].reasons[1][2], "Not in the plan: pick #1 (" .. FM.GetName("301") .. ") uses 10 " .. n
-        .. " from your bags and 8 on the AH up to " .. Mo(FM, 100) .. "; after that it would buy " .. n
-        .. " up to " .. Mo(FM, 2000) .. ". Judged again then: no craft earns your minimum profit per item (10%) with the "
-        .. "materials on the AH now.", "the first line of its tooltip")
+    -- (FRV-547: one sentence, the cause and the pick it came after; the materials pick #1 took are its steps' and
+    -- Materials' "used by pick #1")
+    H.eq(picks["302"].reasons[1][2], "Not in the plan: after pick #1 no craft earns your minimum profit per item (10%) with "
+        .. "the materials on the AH now.", "the first line of its tooltip")
     H.eq(picks["302"].reasons[1][3], ORANGE, "in orange")
     H.eq(HasStep(picks["302"], "use 10 " .. n .. " from your bags (used by pick #1)"), true, Steps(picks["302"]))
     H.eq(HasStep(picks["301"], "use 10 " .. n .. " from your bags"), true, "the plan pick's own step is unmarked")
@@ -3985,9 +3996,7 @@ H.test("empty places' gold: Picks 5, two cheap crafts and the Truesilver flip: t
     H.eq(picks["500"] ~= nil and not picks["500"].extra, true, "the flip is in the plan, not " .. tostring(out.pickWhy["500"]))
     H.same({ picks["500"].rank, picks["500"].invest }, { 3, 190178 }, "the third place, its three units")
     H.eq(out.pickWide.got["500"] ~= nil, true, "it took the empty places' gold")
-    H.eq(Reason(picks["500"], "it took the gold of the plan's empty places") ~= nil
-        or Uncolored(picks["500"].reasons[1][2]):find("it took the gold of the plan's empty places", 1, true) ~= nil, true,
-        "its tooltip says so")
+    H.eq(Mentions(picks["500"], "empty places"), nil, "its tooltip has no note of it (FRV-547): the summary names it")
     H.same({ out.pickPlan, out.pickSlots }, { 3, 5 }, "3 of 5 picks")
     local line = FM.TablePickSummary and FM.TablePickSummary() or nil
     H.eq(line, nil, "the summary is ui/table/PicksRow.lua's (picksrow_test.lua)")

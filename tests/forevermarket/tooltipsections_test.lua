@@ -1,0 +1,357 @@
+-- ForeverMarket Settings > Tooltips (FRV-546): the row tooltips' sections and their switches (ui/RowTips.lua
+-- FM.ROW_TIP_TABS, FM.RowTipView, the writer; ui/table/Tooltips.lua RowViews, ShowRowTooltip, RowLines).
+-- Rules:
+--   * one registry per tab, in the tooltip's order: 39 sections with an id, a label, a default and a tip; Market and
+--     Room on the AH off on Picks, Market off on Craft and Items, Backtest off on Flip, every other section on; Upgrades
+--     and Buy have none and follow only "Enable row tooltips"
+--   * a missing saved switch reads the default; a click saves only what differs from the default
+--   * a section that is off writes no line: its heading and the blank line before it go too; the lines outside a
+--     section (the name, the recipe under it, You have, Also on) stay while one section of the tab is on
+--   * every section of the tab off: no hover tooltip, no hints; a sticky window that would be empty shows every section
+--   * "Enable row tooltips" off: no hover tooltip on any tab; a sticky window still opens; the switches keep their choice
+--   * a row of the Watchlist, Favorites and Ignored lists follows its best use's tab (an item in no tab: Items' Market),
+--     the Watchlist's watch its own switch
+--   * Extended Materials off: no grey note under a material line, but the red notes and the ones that explain the
+--     dearer way stay; Extended Result off: Cost, After the 5% AH cut, Profit (and the estimates' note) only
+--   * Click hints off: no hint line and no blank line before them
+
+local H = require("harness")
+
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua",
+    "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE, "ui/RowTips.lua" }
+
+local function Uncolored(text)
+    return (tostring(text):gsub("|T.-|t", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+end
+
+local function Load()
+    local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
+    FM.InitializeSavedData()
+    FM.IsExcluded = function() return false end -- trade/Sources.lua's, not loaded here
+    FM.TipTextWidth = function(text) return #Uncolored(text) * 7 end
+    local r = FM.R()
+    r.names["800"], r.names["910"], r.names["911"], r.names["912"] = "Thick Armor Kit", "Cured Thick Hide", "Thick Hide", "Salt"
+    r.names["913"], r.names["914"] = "Heavy Leather", "Medium Leather"
+    return FM, env
+end
+
+-- A craft of Thick Armor Kit (as tests/forevermarket/rowtips_test.lua's): Cured Thick Hide crafted (17s 66c on the AH),
+-- Heavy Leather bought (crafting it from Medium Leather costs more), Salt at a vendor
+local function CraftRow()
+    return { key = "800", craft = { makes = 1, prof = "lw", recipe = "Thick Armor Kit", profName = "Leatherworking" },
+        learned = true, sell = 50000, sellSrc = "ah", sellMin = 48000, sellMax = 52000, avgN = 6, cost = 4000, net = 47500,
+        profit = 43500, p1g = 10.9, qty = 30, own = 2, sold12 = 12, sold3d = 10, minSell = 4300, mainKey = "910", maxMat = 9000,
+        parts = {
+            { key = "910", n = 2, unit = 1477, src = "craft", makes = 1, buy = { unit = 1766, src = "ah", now = 1700, refHours = 8 },
+                parts = { { key = "911", n = 1, unit = 1342, src = "ah" }, { key = "912", n = 3, unit = 45, src = "vendor" } } },
+            { key = "913", n = 1, unit = 500, src = "ah", short = true, craftAlt = { unit = 700, src = "craft", makes = 2, parts = {
+                { key = "914", n = 1, unit = 700, src = "ah" } } } },
+        } }
+end
+
+-- The headings of recorded lines in order
+local function Headers(lines)
+    local out = {}
+    for _, line in ipairs(lines) do
+        if (line.text or ""):find("^|cFFFFD100") then out[#out + 1] = Uncolored(line.text) end
+    end
+    return out
+end
+
+local function Texts(lines)
+    local out = {}
+    for i, line in ipairs(lines) do out[i] = Uncolored(line.text or "") end
+    return out
+end
+
+local function Has(lines, start)
+    for _, line in ipairs(lines) do
+        if Uncolored(line.text or ""):find(start, 1, true) then return true end
+    end
+    return false
+end
+
+-- No blank line right before another blank line or at the end: a dropped section leaves no gap
+local function NoDoubleBlank(lines, what)
+    for i, line in ipairs(lines) do
+        if line.text == " " then
+            H.eq(lines[i + 1] ~= nil and lines[i + 1].text ~= " ", true, what .. ": no blank line left alone at " .. i)
+        end
+    end
+end
+
+-- A GameTooltip that records its lines; Shown: whether :Show() came
+local function HoverTip(env)
+    local tip = { lines = {}, shown = false }
+    env.GameTooltip = setmetatable(tip, { __index = function(_, key)
+        if key == "AddLine" then return function(self, text) self.lines[#self.lines + 1] = { text = text } end end
+        if key == "Show" then return function(self) self.shown = true end end
+        return function() end
+    end })
+    return tip
+end
+
+-- The hover tooltip of a row of a tab
+local function Hover(FM, env, tabId, row)
+    local tip = HoverTip(env)
+    FM.TableUI.view.tab = tabId
+    FM.TableUI.ShowRowTooltip({ row = row })
+    return tip
+end
+
+H.test("tooltip sections: 39 sections in each tab's order, their defaults, a tip each; Upgrades and Buy have none", function()
+    local FM = Load()
+    local ids, off, n = {}, {}, 0
+    for _, t in ipairs(FM.ROW_TIP_TABS) do
+        local list = {}
+        for _, s in ipairs(t.sections or {}) do
+            n = n + 1
+            list[#list + 1] = s.id
+            if not s.default then off[#off + 1] = t.id .. "." .. s.id end
+            H.eq(type(s.tip) == "string" and #s.tip > 20 and type(s.label) == "string", true, t.id .. "." .. s.id .. ": a label and a tip")
+        end
+        ids[#ids + 1] = t.id .. ":" .. table.concat(list, ",")
+    end
+    H.eq(n, 39, "39 checkboxes")
+    H.same(ids, { "picks:listing,wait,learn,materials,result,sell,market,room,conf,sniped",
+        "latest:learn,materials,result,sell,market,picks", "flips:flip,sell,why,backtest,market,picks", "buy:", "sell:market,listing",
+        "auctions:market,money,cancel", "learn:learn,materials,result,sell,market,week,picks", "farm:kill,hour", "upgrades:",
+        "database:item,market", "watch:watch" }, "the tabs in the strip's order, the sections in the tooltip's")
+    H.same(off, { "picks.market", "picks.room", "latest.market", "flips.backtest", "database.market" }, "off by default")
+    local view = FM.RowTipView("picks")
+    H.same({ view.on.market, view.on.room, view.on.materials, view.any, view.materialNotes, view.resultMore, view.hints },
+        { false, false, true, true, true, false, true }, "the defaults read with nothing saved")
+    H.same({ FM.RowTipView("upgrades").any, FM.RowTipView("buy").any }, { true, true }, "no sections: the master alone")
+    H.same({ FM.DEFAULTS.rowTips, FM.DEFAULTS.rowTipMaterialNotes, FM.DEFAULTS.rowTipResultMore, FM.DEFAULTS.rowTipHints },
+        { true, true, false, true }, "the saved defaults")
+    local full = FM.RowTipView("picks", true)
+    H.same({ full.on.market, full.on.room, full.resultMore }, { true, true, true }, "full: everything on")
+end)
+
+H.test("tooltip sections: a click saves only what differs from the default", function()
+    local FM = Load()
+    FM.SetRowTipSection("picks", "materials", false)
+    FM.SetRowTipSection("picks", "market", true)
+    H.same(FM.GetSettings().rowTipSections, { picks = { materials = false, market = true } }, "two changes saved")
+    H.same({ FM.RowTipSectionOn("picks", "materials"), FM.RowTipSectionOn("picks", "market") }, { false, true }, "and read")
+    FM.SetRowTipSection("picks", "materials", true)
+    FM.SetRowTipSection("picks", "market", false)
+    H.same(FM.GetSettings().rowTipSections, {}, "back at the defaults: nothing saved")
+    FM.SetRowTipSection("picks", "nosuch", false)
+    H.same({ FM.GetSettings().rowTipSections, FM.RowTipSectionOn("picks", "nosuch") }, { {}, false }, "an unknown section: nothing")
+    H.same(FM.DEFAULTS.rowTipSections, {}, "the default's own table is never changed")
+end)
+
+H.test("tooltip sections: a section off drops its heading, its lines and the blank line before; Craft's defaults", function()
+    local FM, env = Load()
+    local row = CraftRow()
+    row.craft.makes = 2 -- a recipe line under the name (FRV-547: only when it says more than the name)
+    FM.trade = { crafts = { row } }
+    local lines = FM.StickyContent("latest", "800")
+    H.same(Headers(lines), { "Materials per craft (priced for 5 crafts)", "Result per craft", "Sell" },
+        "the defaults: Market hidden on Craft")
+    H.eq(Has(lines, "Thick Armor Kit, Leatherworking, makes 2"), true, "the recipe under the name stays")
+    NoDoubleBlank(lines, "defaults")
+    FM.SetRowTipSection("latest", "materials", false)
+    lines = FM.StickyContent("latest", "800")
+    H.same(Headers(lines), { "Result per craft", "Sell" }, "Materials off")
+    H.eq(Has(lines, "Cured Thick Hide"), false, "none of its lines")
+    H.eq(lines[1].text ~= " " and Texts(lines)[2], "Thick Armor Kit, Leatherworking, makes 2", "the name, the recipe under it")
+    H.eq(lines[3].text, " ", "one blank line before Result per craft")
+    NoDoubleBlank(lines, "Materials off")
+    -- the hover tooltip: the same lines, then the hints
+    local tip = Hover(FM, env, "latest", row)
+    H.same(Headers(tip.lines), { "Result per craft", "Sell" }, "the hover tooltip follows the same switches")
+    H.eq(tip.shown, true, "shown")
+    H.eq(Has(tip.lines, "Alt+click"), true, "with its hints")
+    -- another tab is unchanged
+    H.eq(FM.RowTipSectionOn("learn", "materials"), true, "Learn's Materials stays on")
+end)
+
+H.test("tooltip sections: every section off, no hover tooltip and no hints; a sticky window then shows them all", function()
+    local FM, env = Load()
+    local row = CraftRow()
+    FM.trade = { crafts = { row } }
+    for _, id in ipairs({ "learn", "materials", "result", "sell", "picks" }) do FM.SetRowTipSection("latest", id, false) end
+    local tip = Hover(FM, env, "latest", row)
+    H.same({ #tip.lines, tip.shown }, { 0, false }, "no tooltip at all: no name, no hints")
+    H.same(Headers(FM.StickyContent("latest", "800")), { "Materials per craft (priced for 5 crafts)", "Result per craft", "Sell", "Market" },
+        "a sticky window that would be empty shows every section")
+end)
+
+H.test("tooltip sections: Enable row tooltips off hides every row tooltip, a sticky window still opens, choices kept", function()
+    local FM, env = Load()
+    local row = CraftRow()
+    FM.trade = { crafts = { row } }
+    FM.SetRowTipSection("latest", "materials", false)
+    FM.GetSettings().rowTips = false
+    for _, tabId in ipairs({ "latest", "learn", "upgrades", "database" }) do
+        local tip = Hover(FM, env, tabId, row)
+        H.same({ #tip.lines, tip.shown }, { 0, false }, tabId .. ": no tooltip")
+    end
+    H.same(Headers(FM.StickyContent("latest", "800")), { "Result per craft", "Sell" }, "a sticky window: its switches")
+    FM.GetSettings().rowTips = true
+    H.same(Headers(Hover(FM, env, "latest", row).lines), { "Result per craft", "Sell" }, "on again: the choice as it was")
+end)
+
+-- review round 1 of PR 216: the Gear view of Favorites and Ignored is a list with the Upgrades tab's tooltip, so it
+-- follows the master alone, never the Items tab's switches
+H.test("tooltip sections: Favorites' and Ignored's Gear views follow the master alone, as Upgrades", function()
+    local FM, env = Load()
+    local shown = 0
+    FM.UpgradeRowTooltip = function() shown = shown + 1 end
+    FM.SetRowTipSection("database", "item", false)
+    FM.SetRowTipSection("database", "market", false)
+    local gear = { key = "900", sell = 5000 }
+    for _, tabId in ipairs({ "favsGear", "ignoredGear" }) do
+        Hover(FM, env, tabId, gear)
+    end
+    H.eq(shown, 2, "both show the gear tooltip with every Items section off")
+    FM.GetSettings().rowTips = false
+    Hover(FM, env, "favsGear", gear)
+    H.eq(shown, 2, "Enable row tooltips off: none")
+end)
+
+H.test("tooltip sections: a favorite or a watch follows its best use's tab, an item in no tab Items' Market", function()
+    local FM, env = Load()
+    local craft = CraftRow()
+    local fav = { key = "800", use = "latest", src = craft }
+    -- the defaults: Craft's Market off, Materials on
+    local tip = Hover(FM, env, "favs", fav)
+    H.same(Headers(tip.lines), { "Materials per craft (priced for 5 crafts)", "Result per craft", "Sell" }, "a favorite: Craft's switches")
+    FM.SetRowTipSection("latest", "materials", false)
+    FM.SetRowTipSection("latest", "market", true)
+    tip = Hover(FM, env, "favs", fav)
+    H.same(Headers(tip.lines), { "Result per craft", "Sell", "Market" }, "Craft's changed switches")
+    H.eq(Has(tip.lines, "Best use: Craft"), true, "the best use's note stays")
+    -- an item in no tab: Items' Market (off by default)
+    local none = { key = "800", sell = 900, qty = 3 }
+    tip = Hover(FM, env, "favs", none)
+    H.same({ Headers(tip.lines), Has(tip.lines, "In no tab right now") }, { {}, true }, "no tab: its Market lines off with Items'")
+    FM.SetRowTipSection("database", "market", true)
+    H.same(Headers(Hover(FM, env, "favs", none).lines), { "Market" }, "on with Items' Market")
+    -- every section of its best use's tab off: no tooltip for the favorite
+    for _, id in ipairs({ "learn", "result", "sell", "market", "picks" }) do FM.SetRowTipSection("latest", id, false) end
+    H.same(#Hover(FM, env, "favs", fav).lines, 0, "every section of Craft off: no tooltip")
+    -- a watch: its own section, then the row by its best use's switches; it shows while the watch's section is on
+    FM.WatchTooltipLines = function(_, Header, Line)
+        Header("Price watch")
+        Line("Watch", "Drops to 1g")
+    end
+    local watch = { key = "800", use = "latest", src = craft, watch = {} }
+    tip = Hover(FM, env, "watch", watch)
+    H.same(Headers(tip.lines), { "Price watch" }, "the watch shows, the Craft sections off")
+    FM.SetRowTipSection("watch", "watch", false)
+    H.same(#Hover(FM, env, "watch", watch).lines, 0, "the watch off too: no tooltip")
+    FM.SetRowTipSection("latest", "sell", true)
+    H.same(Headers(Hover(FM, env, "watch", watch).lines), { "Sell" }, "the watch off, Craft's Sell on")
+end)
+
+H.test("tooltip sections: Extended Materials off keeps the red notes and the ones that explain the dearer way", function()
+    local FM = Load()
+    local row = CraftRow()
+    local function Notes(materialNotes)
+        local rec = { lines = {} }
+        function rec:AddLine(text) self.lines[#self.lines + 1] = { text = text } end
+        local view = FM.RowTipView("latest")
+        view.materialNotes = materialNotes
+        FM.TipMaterials(FM.RowTipWriter(rec, view), row)
+        local out = {}
+        for _, line in ipairs(rec.lines) do
+            local text = Uncolored(line.text)
+            -- the notes: every line under the heading that is no material line ("2x Cured Thick Hide ...")
+            if not text:find("^%s*[%d%.]+x ") and not text:find("^Materials per craft") and text ~= " " then
+                out[#out + 1] = (text:gsub("^%s+", ""))
+            end
+        end
+        return out
+    end
+    local on = Notes(true)
+    H.same(on, { "8h average; now " .. Uncolored(FM.MoneyShort(1700)), "crafted: buying 20% dearer",
+        "too few listed for a batch" }, "on: the reference price, how much dearer buying is, the red note")
+    H.same(Notes(false), { "too few listed for a batch" }, "off: only the red note")
+    -- a material crafted because too few are listed: that note explains the dearer way and stays
+    row.parts[1].buy.short = true
+    local off = Notes(false)
+    H.same(off, { "crafted: too few on the AH for a batch", "too few listed for a batch" }, "off: the reason stays")
+    -- a pick: the plan's notes that explain why it buys stay, "bought: crafting costs ..." goes
+    local function PlanTexts(mats)
+        local rec = { lines = {} }
+        function rec:AddLine(text) self.lines[#self.lines + 1] = { text = text } end
+        local view = FM.RowTipView("picks")
+        view.materialNotes = false
+        FM.TipMaterials(FM.RowTipWriter(rec, view), row, { key = "800", row = row, matRuns = 5, mats = mats })
+        return table.concat(Texts(rec.lines), " | ")
+    end
+    local texts = PlanTexts({ ["910"] = { ah = 10, top = 1766, buyWhy = { missing = "911" } },
+        ["913"] = { ah = 5, top = 500, noCraft = "recipe not learned" } })
+    H.eq(texts:find("bought: no Thick Hide left to craft it", 1, true) ~= nil, true, "off: no units left to craft it stays")
+    H.eq(texts:find("bought: recipe not learned", 1, true) ~= nil, true, "off: recipe not learned stays")
+    H.eq(texts:find("average of the cheapest", 1, true), nil, "off: no reference price note")
+    texts = PlanTexts({ ["910"] = { ah = 10, top = 1766, buyWhy = { at = 1477, vs = 1766 } }, ["913"] = { ah = 5, top = 500 } })
+    H.eq(texts:find("bought: crafting costs", 1, true), nil, "off: no \"bought: crafting costs\"")
+end)
+
+H.test("tooltip sections: Extended Result off shows Cost, After the 5% AH cut and Profit; on as before", function()
+    local FM = Load()
+    local row = CraftRow()
+    local function Labels(resultMore)
+        local rec = { lines = {} }
+        function rec:AddLine(text) self.lines[#self.lines + 1] = { text = text } end
+        local view = FM.RowTipView("latest")
+        view.resultMore = resultMore
+        FM.TipResult(FM.RowTipWriter(rec, view), row)
+        local out = {}
+        for _, text in ipairs(Texts(rec.lines)) do
+            local label = text:match("^([^:]+):")
+            if label then out[#out + 1] = label end
+        end
+        return out
+    end
+    H.same(Labels(false), { "Cost", "After the 5% AH cut", "Profit" }, "off (the default)")
+    H.same(Labels(true), { "Cost", "After the 5% AH cut", "Profit", "PPG", "PPH", "Max Cured Thick Hide", "Min. price" },
+        "on: the lines of before")
+    -- a tip that is no writer (the item tooltip, a test's recorder): everything, as before
+    local rec = { lines = {} }
+    function rec:AddLine(text) self.lines[#self.lines + 1] = { text = text } end
+    FM.TipResult(rec, row)
+    H.eq(Has(rec.lines, "PPG:"), true, "no writer: the extended lines")
+end)
+
+H.test("tooltip sections: Click hints off, no hint line and no blank line before them", function()
+    local FM, env = Load()
+    local row = CraftRow()
+    FM.trade = { crafts = { row } }
+    local with = Hover(FM, env, "latest", row)
+    FM.GetSettings().rowTipHints = false
+    local without = Hover(FM, env, "latest", row)
+    H.eq(Has(with.lines, "Alt+click"), true, "on: the hints")
+    H.eq(Has(without.lines, "Alt+click") or Has(without.lines, "Right-click"), false, "off: none")
+    H.eq(#with.lines - #without.lines >= 3, true, "the hints and the blank line before them gone")
+    H.eq(without.lines[#without.lines].text ~= " ", true, "no blank line left at the bottom")
+end)
+
+H.test("tooltip sections: a pick's headings carry their section, its shared sections set theirs", function()
+    local FM, env = Load()
+    local row = CraftRow()
+    local pick = { key = "800", kind = "craft", rank = 1, score = 1, invest = 1000, row = row, made = 5, matRuns = 5,
+        mats = { ["910"] = { craft = 10 }, ["913"] = { ah = 5, top = 500 } }, demand = { perDay = 20 },
+        reasons = { { "n", "Not in the plan: test" }, { "s", "recipe" }, { "h", "One listing", "listing" }, { "l", "You hold", "3" },
+            { "h", "Why wait", "wait" }, { "l", "Price now", "1g" }, { "s", "materials" }, { "s", "result" }, { "s", "sell" },
+            { "s", "market" }, { "l", "Sells", "about 4 of 5 in 8h" }, { "h", "Room on the AH", "room" }, { "n", "A first batch" },
+            { "h", "Confidence", "conf" }, { "l", "Confidence", "90%" } } }
+    FM.trade = { crafts = { row }, picks = { pick } }
+    local lines = FM.StickyContent("picks", "800")
+    H.same(Headers(lines), { "One listing", "Why wait", "Materials per craft (for 5 crafts)", "Result per craft", "Sell", "Confidence" },
+        "the defaults: Market (with its Sells) and Room on the AH hidden")
+    H.eq(Has(lines, "Not in the plan: test"), true, "a note under the name stays")
+    H.eq(Has(lines, "A first batch"), false, "Room's note goes with it")
+    FM.SetRowTipSection("picks", "wait", false)
+    FM.SetRowTipSection("picks", "conf", false)
+    FM.SetRowTipSection("picks", "room", true)
+    lines = FM.StickyContent("picks", "800")
+    H.same(Headers(lines), { "One listing", "Materials per craft (for 5 crafts)", "Result per craft", "Sell", "Room on the AH" },
+        "Why wait and Confidence off, Room on")
+    NoDoubleBlank(lines, "a pick")
+    H.eq(Has(lines, "Price now"), false, "Why wait's lines go")
+end)
