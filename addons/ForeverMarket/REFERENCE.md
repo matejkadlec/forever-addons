@@ -840,7 +840,10 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   lines ForeverArtisan_Contacts saved, else the game's tooltip of the pattern item (a vendor's, on the AH or one
   QuestieDB names), kept per pattern once read; while the game has not
   loaded the item there is no line (it is asked for, the next hover shows it). At the merchant the game writes
-  "Requires Friendly with this faction." without the faction: the pattern's own tooltip names it. Your standing comes
+  "Requires Friendly with this faction." without the faction: the pattern's own tooltip names it. A vendor's own
+  condition is a sentence, "You must be Honored with the Magram Clan Centaur." (Gorhak's recipes for Carved Centaur
+  Totems), read from the saved lines (1.157, FRV-533; English clients); it is that vendor's alone, so another vendor of
+  the same pattern stays open. Your standing comes
   from your faction list (`C_Reputation.GetNumFactions`, `GetFactionDataByIndex`; a faction seen this session whose
   header is collapsed now by `GetFactionDataByID`), read again after every `UPDATE_FACTION`, so a reputation gain
   shows without a `/reload`. The vendor route's ", needs reputation" (Learn it) stays only where no line names the
@@ -1445,13 +1448,13 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   * A vendor's pattern paid in items or in a currency (1.157, FRV-533; ForeverArtisan_Contacts' `cost`, a list of
     `{ item, amount }`, until then no way to learn at all: Guard's Chain Belt said "not visited yet" next to a vendor
     already opened) is a way to learn like any other, its costs next to its gold price (`route.costs`, `route.gold`).
-    An item the AH sells counts at its price as a material of that number is priced (15 Carved Centaur Totem at
-    Gorhak): Cost, Pays back and the picks use it, the tooltip says "2g 98s (15 Carved Centaur Totem)", the pick's
-    step "learn at Gorhak (15 Carved Centaur Totem, 2g 98s)", and a row click searches the totems too. A cost
-    without a price (Merchant's Favor, or a totem not on the AH now) is not turned into gold: Cost reads "30 Merchant's
-    Favor", Pays back "?", and Picks leaves the recipe out ("its plan costs 30 Merchant's Favor at Stondry
-    Darkhammer"). A way with a price, also the pattern on the AH, goes before it. Goods paid that way are still no
-    vendor offer for materials
+    An item the AH sells counts at the price of buying that many now (15 Carved Centaur Totem at Gorhak, who asks for a
+    standing with the Magram Clan Centaur too): Cost, Pays back and the picks use it, the tooltip says "2g 98s (15 Carved
+    Centaur Totem)", the pick's step "learn at Gorhak (15 Carved Centaur Totem, 2g 98s)", and a row click searches the
+    totems too. A cost without a price (Merchant's Favor; totems of which fewer are on the AH now than asked for, also
+    when an earlier scan had a price) is not turned into gold: Cost reads "30 Merchant's Favor", Pays back "?", and Picks
+    leaves the recipe out ("its plan costs 30 Merchant's Favor at Stondry Darkhammer"). A way with a price, also the
+    pattern on the AH, goes before it. Goods paid that way are still no vendor offer for materials
   * A pattern that only drops (1.157, FRV-535): a recipe whose pattern item the client's data knows
     (`FM.PATTERN_SPELL`) and that nothing else teaches (no trainer, no vendor, opened or not, no pattern seen on the AH)
     gets one way of the kind `drop` from QuestieDB's `npcDrops`, `objectDrops` and `questRewards`: no price (Cost "?"),

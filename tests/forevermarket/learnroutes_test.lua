@@ -4,8 +4,11 @@
 --   * a vendor's recipe item with a cost list ({ { item, amount } }) is a way to learn: costs = { { name, n, key } },
 --     key when the name is a known item, its gold part apart (gold), no price of its own; a cost the list does not say
 --     whole makes no way; a gold-only one is as before, and only gold-only goods are vendor offers
---   * the pass prices it: its gold and each cost item at its price as a material of that number; without a price for one
---     of them (Merchant's Favor) it has none: Learn's Cost names the cost, no payback
+--   * the pass prices it: its gold and each cost item bought on the AH in that number; when one of them cannot be bought
+--     now (Merchant's Favor; totems only seen earlier, or too few listed) it has none: Learn's Cost names the cost, no
+--     payback
+--   * the standing its vendor asks for ("You must be Honored with the Magram Clan Centaur.") is the way's reputation: in
+--     Where to get, and no pick while you lack it
 --   * Learn's way: one your reputation allows, then one with a price now, then a place before the AH, then the cheapest
 --   * a recipe of a pattern item the client's data knows gets a way of the kind drop from QuestieDB (mobs, objects,
 --     quests, each with its zone) only when it has no other way: no price, the skill of the client's data. Not for the
@@ -24,10 +27,11 @@ local TOTEM = "254432"
 local function Plain(text) return text and (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
 
 -- The pattern items as ForeverArtisan_Contacts saves them at a vendor
-local function Plans(id, name, skill, cost, copper)
+local function Plans(id, name, skill, cost, copper, rep)
     return { itemId = id, type = "Recipe", name = "Plans: " .. name, priceCopper = copper or 0, cost = cost,
         requires = { "Requires Blacksmithing (" .. skill .. ")" },
-        tooltip = { "Plans: " .. name, "Use: Teaches you how to craft " .. name .. ".", "Requires Blacksmithing (" .. skill .. ")" } }
+        tooltip = { "Plans: " .. name, "Use: Teaches you how to craft " .. name .. ".", "Requires Blacksmithing (" .. skill .. ")",
+            rep } }
 end
 local FAVOR = { { item = "Merchant's Favor", amount = 30 } }
 local TOTEMS = { { item = "Carved Centaur Totem", amount = 15 } }
@@ -100,12 +104,15 @@ local function Routes(FM, env, product)
     return craft and craft.learnAll or nil, craft
 end
 
--- The whole pass at these prices ({ [key] = copper }), its Learn row of a product
+-- The whole pass at these prices ({ [key] = copper }, 100 units each; { copper, units }), its Learn rows by product
 local function Pass(FM, env, prices)
     local B = require("fixtures").Base36
     local fp = {}
-    -- a snapshot's prices are in hundredths of a copper
-    for key, copper in pairs(prices) do fp[key] = ":" .. B(100) .. ":" .. B(copper * 100) .. ":3" end
+    -- a snapshot's entry holds the units listed and their price together
+    for key, v in pairs(prices) do
+        local copper, units = type(v) == "table" and v[1] or v, type(v) == "table" and v[2] or 100
+        fp[key] = ":" .. B(units) .. ":" .. B(copper * units) .. ":3"
+    end
     FM.R().last = { t = env.clock, fp = fp }
     FM.RunSliced = function(list, _, fn, done)
         for i, v in ipairs(list) do fn(v, i) end
@@ -181,6 +188,46 @@ H.test("learn routes: the pass prices a plan paid in items, one paid in Merchant
     rows = Pass(FM, env, { ["2840"] = 10, [CHEST] = 10000, [BELT] = 10000 })
     H.eq(rows[CHEST].learnCost, nil, "no totem listed: no price")
     H.eq(Plain(FM.TableLearnCostCell(rows[CHEST])), "15 Carved Centaur Totem and 5s 0c", "its costs")
+end)
+
+H.test("learn routes: totems only seen earlier, or fewer listed than the vendor asks for, give no price", function()
+    local FM, env = Load({ goods = { Plans(CHEST_PLANS, "Runed Copper Breastplate", 80, TOTEMS) } })
+    local function Row(totem)
+        return Pass(FM, env, { ["2840"] = 10, [TOTEM] = totem, [CHEST] = 10000 })[CHEST]
+    end
+    H.eq(Row({ 200, 15 }).learnCost, 3000, "15 listed: 30s")
+    local few = Row({ 200, 14 })
+    H.same({ few.learnCost, Plain(FM.TableLearnCostCell(few)) }, { nil, "15 Carved Centaur Totem" }, "14 listed: too few")
+    FM.LastPrice = function(key) return key == TOTEM and 200 or nil end -- an earlier scan listed them
+    local old = Row(nil)
+    H.same({ old.learnCost, Plain(FM.TableLearnCostCell(old)) }, { nil, "15 Carved Centaur Totem" }, "none listed now")
+    H.same({ old.learnItems, FM.ShoppingList("craft", old)[1] }, { nil, "2840" }, "no totem to search for")
+end)
+
+H.test("learn routes: the standing Gorhak asks for is the way's reputation, met or not", function()
+    local HONORED = "You must be Honored with the Magram Clan Centaur."
+    local function Row(reaction, more)
+        local FM, env = Load({ more = { Plans(CHEST_PLANS, "Runed Copper Breastplate", 80, TOTEMS, nil, HONORED) },
+            goods = more })
+        env.C_Reputation = { GetNumFactions = function() return 1 end, GetFactionDataByIndex = function()
+            return { name = "Magram Clan Centaur", factionID = 93, reaction = reaction, isHeader = false } end }
+        local row = Pass(FM, env, { ["2840"] = 10, [TOTEM] = 200, [CHEST] = 10000 })[CHEST]
+        return row, FM
+    end
+    local row, FM = Row(4)
+    local asked = { faction = "Magram Clan Centaur", standing = 6, vendor = true }
+    H.same(row.route.repReq, asked, "Honored with the Magram, Gorhak's own condition")
+    H.same(FM.RouteRepLocked(row.craft, row.route), asked, "Neutral: not met")
+    H.same(FM.CraftRep(row.craft), asked, "the recipe's, his is the only way")
+    H.eq(Plain(FM.TableWhereCell(row)), "Gorhak, Desolace, needs Honored with Magram Clan Centaur (you are Neutral)",
+        "Where to get says so")
+    row, FM = Row(6)
+    H.eq(FM.RouteRepLocked(row.craft, row.route), nil, "Honored: met")
+    H.eq(Plain(FM.TableWhereCell(row)), "Gorhak, Desolace", "only the place")
+    -- another vendor of the same plans without it: not locked, and first also at a higher price
+    row, FM = Row(4, { Plans(CHEST_PLANS, "Runed Copper Breastplate", 80, nil, 9000) })
+    H.same({ row.route.npc, row.learnCost }, { "Stondry Darkhammer", 9000 }, "a way you can use beats a cheaper locked one")
+    H.eq(FM.CraftRep(row.craft), nil, "the recipe asks for none")
 end)
 
 H.test("learn routes: a way with a price is Learn's before one paid in Merchant's Favor, also the AH", function()

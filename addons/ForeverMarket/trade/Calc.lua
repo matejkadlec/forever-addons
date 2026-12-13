@@ -515,10 +515,10 @@ FM.MaterialUnit = MaterialUnit
 ---------------------------------------------------------------- crafts
 
 -- What a way to learn a recipe costs at a pass's prices: a pattern on the AH its cheapest listing, a trainer or a
--- vendor its price, a vendor's pattern paid in items (route.costs, FRV-533) its gold plus each item's price as a
--- material of that number is priced (crafts: the recipes that can craft them, as MaterialUnit's); nil for none, also
--- when one of the costs has no price (Merchant's Favor)
-local function RoutePrice(route, view, crafts)
+-- vendor its price, a vendor's pattern paid in items (route.costs, FRV-533) its gold plus each item's price, bought in
+-- that number as a material is (never crafted); nil for none, also when one of the costs cannot be bought now: it has no
+-- price (Merchant's Favor), only a last seen one, or fewer are listed than the vendor asks for
+local function RoutePrice(route, view)
     if route.kind == "ah" then
         local pattern = view.Get(route.key)
         return pattern and pattern.ladder[1] and pattern.ladder[1][1]
@@ -526,8 +526,8 @@ local function RoutePrice(route, view, crafts)
     if not route.costs then return route.price end
     local sum = route.gold or 0
     for _, c in ipairs(route.costs) do
-        local m = c.key and MaterialUnit(c.key, c.n, view, nil, crafts)
-        if not m then return nil end
+        local m = c.key and MaterialUnit(c.key, c.n, view, MAX_DEPTH)
+        if not m or m.src == "last" or m.short then return nil end
         sum = sum + m.unit * c.n
     end
     return sum
@@ -568,7 +568,7 @@ local function CraftRow(craft, view)
         local lockedOnly = true
         -- every way's price now, for Learn's choice and Picks' (FRV-533)
         row.learnPrices = {}
-        for _, route in ipairs(craft.learnAll or routes) do row.learnPrices[route] = RoutePrice(route, view, own) end
+        for _, route in ipairs(craft.learnAll or routes) do row.learnPrices[route] = RoutePrice(route, view) end
         for _, route in ipairs(routes) do
             local price = row.learnPrices[route]
             local locked = price and FM.RouteRepLocked and FM.RouteRepLocked(craft, route) and true or false
