@@ -1,7 +1,7 @@
 -- ForeverMarket's guided tour: core/Tour.lua (FRV-159: the step table, its rules, the placement, the anchor registry
 -- and the saved state) and ui/Tour.lua (FRV-160: the bubble, the world state; FRV-161: the driver, the welcome, the
 -- news line, combat and purchases, the done step); the chapters Auction House (FRV-162), Marketplace and Picks
--- (FRV-163) and Sniper (FRV-167).
+-- (FRV-163), Buy (FRV-495) and Sniper (FRV-167).
 -- Rules:
 --   * every step and variant: a unique id, a known chapter, known predicates and needs, a title of at most 40
 --     characters and a text of at most 400 after its placeholders, every placeholder resolved, none of the words
@@ -15,9 +15,10 @@
 --     run changes nothing
 --   * the chapters on the real steps: nothing saved sends the player to the AH, the first scan with its status line and
 --     its variant, away from the AH with a scan saved the tour goes on at the marketplace, the marketplace's steps and
---     variants, Picks selected and passed while its tab is hidden, the sniper's steps beside its window (the wheel and
---     the add row right or left of it, never below it, FRV-465), the wheel's fallback, Skip on the sniper passes the
---     chapter; {press:} and {Press:}; the groups without a hidden group
+--     variants, Picks selected and passed while its tab is hidden, Buy shown at the AH only (away from it a step that
+--     waits with Skip, which passes the chapter; also passed with its tab hidden or the marketplace declined; FRV-495),
+--     the sniper's steps beside its window (the wheel and the add row right or left of it, never below it, FRV-465), the
+--     wheel's fallback, Skip on the sniper passes the chapter; {press:} and {Press:}; the groups without a hidden group
 --   * FM.TourPlace: each side and alignment, the next side where one does not fit, the push back at a screen edge, the
 --     arrow into the widget, beside a window; FRV-465: off an open sniper window at the Auction House (below the AH on
 --     a large screen, under the button over the AH's list on a small one), the sniper's wheel left of its window on a
@@ -75,7 +76,7 @@ H.test("tour: every step and variant has a known chapter, predicates and needs, 
     FM.InitializeSavedData()
     local chapters = {}
     for _, chapter in ipairs(FM.TOUR_CHAPTERS) do chapters[chapter.id] = true end
-    H.eq(#FM.TOUR_CHAPTERS, 6, "six chapters")
+    H.eq(#FM.TOUR_CHAPTERS, 7, "seven chapters")
     H.eq(#FM.TOUR_STEPS >= 2, true, "the welcome and the done step at least")
     H.eq(FM.TOUR_STEPS[1].id, "welcome", "the welcome first")
     H.eq(FM.TOUR_STEPS[#FM.TOUR_STEPS].id, "done", "the done step last")
@@ -233,7 +234,7 @@ H.test("tour: start, Next to the end; the key as bound; the chapter's index; a r
     H.same({ tour.seen, tour.ack, tour.how }, { {}, {}, nil }, "seen and ack emptied")
     local view = FM.TourView(tour, { keys = { FOREVERMARKET_TABLE = "U" } })
     H.same({ view.step, view.text, view.button, view.skippable, view.chapterIndex, view.chapters, view.chapterTitle },
-        { "a", "Press U.", "Next", false, 1, 6, "Welcome" }, "the first step")
+        { "a", "Press U.", "Next", false, 1, 7, "Welcome" }, "the first step")
     H.eq(view.anchor, nil, "no anchor")
     H.eq(FM.TourView(tour, {}).text, "Press /fm.", "no key bound: the command")
     FM.TourNext(tour, {})
@@ -244,7 +245,7 @@ H.test("tour: start, Next to the end; the key as bound; the chapter's index; a r
     H.eq(FM.TourView(saved, w).step, "b", "after a reload")
     tour.step = "g"
     view = FM.TourView(tour, {})
-    H.same({ view.button, view.chapterIndex }, { "Done", 6 }, "the last step's own button")
+    H.same({ view.button, view.chapterIndex }, { "Done", 7 }, "the last step's own button")
     FM.TourNext(tour, {})
     H.eq(tour.state, "done", "Next on the last step ends the tour")
     H.eq(FM.TourView(tour, {}), nil, "nothing after it")
@@ -467,7 +468,18 @@ H.test("tour: the marketplace chapter: the status, the groups, the rows with the
     H.eq(view.text:find("Click a row at the Auction House", 1, true) == 1, true, "the click from the help source")
     H.eq(view.text:find("while you hold Shift.", 1, true) ~= nil, true, "the tips with Shift")
     w.shiftTips = false
-    H.eq(FM.TourView(tour, w).text:find("show their tips on hover.", 1, true) ~= nil, true, "the tips on plain hover")
+    local text = FM.TourView(tour, w).text
+    H.same({ text:find("show their tips on hover.", 1, true) ~= nil, text:find("Hover it for how", 1, true) ~= nil },
+        { true, true }, "the tips on plain hover")
+    -- "Enable row tooltips" off (FRV-546): a hover shows nothing, Alt+click opens the tooltip as a window
+    w.rowTips = false
+    text = FM.TourView(tour, w).text
+    H.same({ text:find("Hover it", 1, true), text:find("Alt+click it for how", 1, true) ~= nil,
+        text:find("show their tips on hover.", 1, true) ~= nil }, { nil, true, true }, "no row tooltips, tips on plain hover")
+    w.shiftTips = true
+    text = FM.TourView(tour, w).text
+    H.same({ text:find("Hover it", 1, true), text:find("Alt+click it for how", 1, true) ~= nil,
+        text:find("while you hold Shift.", 1, true) ~= nil }, { nil, true, true }, "no row tooltips, tips with Shift")
     view = FM.TourView(tour, { table = true, anchors = {} })
     H.same({ view.step, view.anchor, view.show }, { "rows", nil, true }, "an empty list: it floats")
 end)
@@ -500,13 +512,76 @@ H.test("tour: the Picks chapter selects its tab, waits for idle, floats without 
     H.same({ view.step, view.anchor, view.sides, view.align }, { "picks-refresh", "table.refresh", { "bottom", "left" },
         "end" }, "Refresh")
     FM.TourNext(tour, w)
-    H.eq(tour.step, "sniper-open", "then the sniper")
+    H.eq(tour.step, "buy-go", "then Buy")
     -- Picks hidden in Settings > Tabs: never selected (FM.OpenTable would refuse it), the chapter is passed
     FM.TourStart(tour)
     tour.step = "picks-plan"
     view = FM.TourView(tour, { table = true, tab = "latest", tabs = { latest = true, flips = true } })
     H.same({ tour.seen["picks-plan"], tour.seen["picks-budget"], tour.seen["picks-refresh"], view.step, view.selectTab },
-        { "skipped", "skipped", "skipped", "sniper-open", nil }, "a hidden Picks tab passes the chapter")
+        { "skipped", "skipped", "skipped", "buy-go", nil }, "a hidden Picks tab passes the chapter")
+end)
+
+H.test("tour: the Buy chapter shows at the AH, waits with Skip away from it, and is passed while its tab is hidden (FRV-495)", function()
+    local FM = Core()
+    local tour = {}
+    local function At(step)
+        FM.TourStart(tour)
+        tour.step = step
+    end
+    local function Seen() return { tour.seen["buy-go"], tour.seen["buy-list"], tour.seen["buy-listings"] } end
+    local strip, checked = { picks = true, latest = true }, { buy = true, sell = true, auctions = true }
+    -- away from the AH (the strip has no Buy): a bubble without an arrow says where the tab is, with Skip and no button
+    At("buy-go")
+    local away = { table = true, tab = "picks", tabs = strip, ahTabs = checked, snapshot = true, anchors = {} }
+    local view = FM.TourView(tour, away)
+    H.same({ view.step, view.show, view.anchor, view.button, view.skippable }, { "buy-go", true, nil, nil, true },
+        "away from the AH: it says where Buy is")
+    -- Skip passes the chapter: the tour does not wait for the AH it was just told about
+    FM.TourNext(tour, away)
+    H.same({ tour.step, Seen() }, { "sniper-open", { "skipped", "skipped", "skipped" } }, "Skip passes the chapter")
+    -- the marketplace closed meanwhile: the tour waits for it, as the steps before do
+    At("buy-go")
+    view = FM.TourView(tour, { tabs = strip, ahTabs = checked, anchors = {} })
+    H.same({ view.step, view.waitsFor, view.show }, { "buy-go", "table", nil }, "the marketplace closed: it waits for it")
+    -- at the AH: the first step is passed unseen, the tour selects Buy
+    local ah = On({ ah = true, table = true, tab = "picks", tabs = { picks = true, buy = true }, ahTabs = checked },
+        "table.buyList", "table.buyPanel")
+    view = FM.TourView(tour, ah)
+    H.same({ view.step, view.selectTab, tour.seen["buy-go"] }, { "buy-list", "buy", true }, "at the AH: Buy is selected")
+    ah.tab = "buy"
+    ah.busy = true
+    H.eq(FM.TourView(tour, ah).idle, true, "it waits while the marketplace computes")
+    ah.busy = false
+    view = FM.TourView(tour, ah)
+    H.same({ view.step, view.anchor, view.chapterTitle, view.button }, { "buy-list", "table.buyList", "Buy", "Next" },
+        "the lists")
+    FM.TourNext(tour, ah)
+    view = FM.TourView(tour, ah)
+    H.same({ view.step, view.anchor, view.sides }, { "buy-listings", "table.buyPanel", { "right", "left", "bottom" } },
+        "the listings")
+    H.same({ view.text:find("Click a row: its listings", 1, true), view.text:find("Open in the AH finds", 1, true) ~= nil },
+        { 1, true }, "the clicks from the help source")
+    -- the AH closed in the middle: nothing shows, /fm tour says what it waits for (FRV-464)
+    view = FM.TourView(tour, away)
+    H.same({ view.step, view.waitsFor, view.tab, view.show }, { "buy-listings", "ah", "buy", nil }, "the AH closed: it waits")
+    H.eq(FM.TourViewWait(view, {}), "open the Auction House for the Buy tab", "and says for what")
+    FM.TourNext(tour, ah)
+    H.eq(tour.step, "sniper-open", "then the sniper")
+    -- Buy hidden in Settings > Tabs: passed at the AH and away from it
+    local hidden = { sell = true, auctions = true }
+    At("buy-go")
+    view = FM.TourView(tour, { table = true, tab = "picks", tabs = strip, ahTabs = hidden, anchors = {} })
+    H.same({ view.step, Seen() }, { "sniper-open", { "skipped", "skipped", "skipped" } }, "hidden, away from the AH")
+    At("buy-go")
+    view = FM.TourView(tour, { ah = true, table = true, tab = "picks", tabs = strip, ahTabs = hidden, anchors = {} })
+    H.same({ view.step, tour.seen["buy-list"], tour.seen["buy-listings"], view.selectTab },
+        { "sniper-open", "skipped", "skipped", nil }, "hidden, at the AH")
+    -- Skip on opening the marketplace passes every step that needs it, this chapter too, at the AH and away from it
+    for _, w in ipairs({ { ah = true, ahTabs = checked, anchors = {} }, { ahTabs = checked, anchors = {} } }) do
+        At("open-table")
+        FM.TourNext(tour, w)
+        H.same({ tour.step, Seen() }, { "sniper-open", { "skipped", "skipped", "skipped" } }, "the marketplace declined")
+    end
 end)
 
 H.test("tour: the sniper chapter beside its window, the wheel's light or banner; Skip passes it; nothing while buying", function()
@@ -539,6 +614,10 @@ H.test("tour: the sniper chapter beside its window, the wheel's light or banner;
     H.same({ view.step, view.anchor, view.around, view.sides }, { "sniper-add", "snipe.addRow", "snipe.window", sides },
         "the add row")
     H.eq(view.text:find("Shift+click on a row adds what it buys", 1, true) ~= nil, true, "the click from the help source")
+    H.eq(view.text:find("an item without that number buys nothing", 1, true) ~= nil, true, "the number is needed (FRV-506)")
+    w.requireUnits = false
+    H.eq(FM.TourView(tour, w).text:find("if you like, how many at most", 1, true) ~= nil, true,
+        "\"Require max units in sniper\" off: the number is the player's choice")
     -- the window closed in the middle: nothing shows, the tour waits for it and goes on at the same step
     view = FM.TourView(tour, { ah = true, anchors = {} })
     H.same({ view.step, view.waitsFor, view.show }, { "sniper-add", "snipe", nil }, "closed: it waits for the sniper")

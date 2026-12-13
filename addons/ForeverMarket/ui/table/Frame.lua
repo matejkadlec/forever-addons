@@ -233,7 +233,7 @@ local function CreateTable()
             GameTooltip:Show()
         end, kind)
     end
-    f.filtersButton = Button(f, "Filters", 70, function()
+    f.filtersButton = Button(f, "Filters", 70, function() -- guide: filters.open
         view.filtersOpen = not (view.filtersOpen and FM.FiltersDialogShown and FM.FiltersDialogShown())
         Render()
     end)

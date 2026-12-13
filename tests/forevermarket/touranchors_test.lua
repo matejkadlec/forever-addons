@@ -8,16 +8,20 @@
 --     table, snipe), its anchor, fallback and window are each registered by then, visible (shown, every parent shown)
 --     and on screen for FM.TourWorld (a rectangle), and FM.TourView shows the step at its anchor; a step that needs the
 --     marketplace on no particular tab and never floats has its widget on every tab the strip shows (at the AH: its
---     tabs too); the sniper's steps at the Auction House and away from it
+--     tabs too); a step on a tab of the Auction House group at the Auction House; the sniper's steps at the Auction
+--     House and away from it
 --   * where a step says its widget may be missing, both states: open-table and sniper-open float away from the Auction
 --     House (before the first visit and after it closed), first-scan while another AddOn's window replaces the AH's;
 --     rows floats on Picks with the plan without a pick; done floats with the marketplace closed; sniper-wheel points
 --     at the banner while the light is hidden
+--   * the texts that depend on a setting follow it as FM.TourWorld reads it: rows (Enable row tooltips), sniper-add
+--     (Require max units in sniper)
 --   * a step without an anchor is one of the steps that have none on purpose (NO_ANCHOR), so a step that lost its
 --     anchor fails; every anchor the built windows register is one a step points at (anchor, fallback or window)
 --   * one walk through the whole tour, the world read by FM.TourWorld from these windows and the player doing what each
 --     step asks (Next, OK, opening the AH, the scan saved, a click on FM: table and FM: snipe): every step shows in the
---     order of FM.TOUR_STEPS at its anchor, none is skipped, the tour ends done
+--     order of FM.TOUR_STEPS at its anchor, none is skipped, the tour ends done; only buy-go stays unseen, it waits for
+--     the Auction House, which is open by then (FRV-495)
 -- What stays the in-game test's job: where a bubble ends up on the screen, that it covers nothing it should not, the
 -- mouse wheel and the clicks on the real widgets.
 
@@ -29,7 +33,7 @@ local ADDON = "addons/ForeverMarket"
 local NOW_MINUTES = 400000 -- the test clock, in minutes since the AddOn's epoch
 
 -- The steps that point at no widget on purpose: their bubble sits at the top center
-local NO_ANCHOR = { welcome = true, ["go-to-ah"] = true }
+local NO_ANCHOR = { welcome = true, ["go-to-ah"] = true, ["buy-go"] = true }
 
 -- The AddOn's Lua files in the .toc's order
 local FILES = {}
@@ -171,13 +175,15 @@ local function Scene(spec)
 end
 
 -- The scene a step shows at its anchor in: the windows its needs ask for and its anchor's own window (the id's first
--- part), before the first scan for a step that waits for it
-local function SceneOf(step)
+-- part), the Auction House for a step on one of its tabs (ahOnly: the set of their ids), before the first scan for a
+-- step that waits for it
+local function SceneOf(step, ahOnly)
     local spec = {}
     for _, need in ipairs(step.needs or {}) do
         local tab = need:match("^tab:(.+)$")
         if tab then
             spec.table = tab
+            spec.ah = spec.ah or ahOnly[tab] -- the strip shows Buy, Sell and Auctions at the Auction House only
         elseif need == "table" then
             spec.table = spec.table or true
         elseif need ~= "idle" then
@@ -253,9 +259,11 @@ end)
 H.test("tour anchors: each step's anchor, fallback and window are on screen in the windows it needs, and it shows there", function()
     local FM = Load()
     local checked = 0
+    local ahOnly = {}
+    for _, tab in ipairs(FM.TableUI.TABS) do ahOnly[tab.id] = tab.ahOnly and true or nil end
     for _, step in ipairs(FM.TOUR_STEPS) do
         if step.anchor then
-            local spec = SceneOf(step)
+            local spec = SceneOf(step, ahOnly)
             local anyTab = spec.table == true and step.missing ~= "float"
             if spec.snipe then
                 -- the sniper window at the Auction House and away from it
@@ -354,6 +362,18 @@ H.test("tour anchors: sniper-wheel points at the light, at the banner while the 
         "the light hidden: at the banner, beside the window")
 end)
 
+H.test("tour anchors: the texts follow the settings as FM.TourWorld reads them: row tooltips, max units (FRV-495)", function()
+    local FM = Scene({ ah = true, table = "picks", snipe = true })
+    local function Says(id, text) return ViewAt(FM, id).text:find(text, 1, true) ~= nil end
+    H.same({ Says("rows", "Hover it for how"), Says("sniper-add", "without that number buys nothing") }, { true, true },
+        "as installed")
+    FM.GetSettings().rowTips, FM.GetSettings().snipeRequireUnits = false, false
+    H.same({ Says("rows", "Alt+click it for how"), Says("rows", "Hover it for how") }, { true, false },
+        "Enable row tooltips off: the sticky window instead of a hover")
+    H.same({ Says("sniper-add", "if you like, how many at most"), Says("sniper-add", "buys nothing") }, { true, false },
+        "Require max units in sniper off: the number is the player's choice")
+end)
+
 ---------------------------------------------------------------- the walk
 
 H.test("tour anchors: a walk through the whole tour on the built windows shows every step in order, none skipped", function()
@@ -404,9 +424,12 @@ H.test("tour anchors: a walk through the whole tour on the built windows shows e
         end
     end
     NoErrors(env, "the walk")
+    -- buy-go waits for the Auction House, which is open by then: passed, its bubble never up
     local ids = {}
-    for i, step in ipairs(FM.TOUR_STEPS) do ids[i] = step.id end
-    for _, id in ipairs(ids) do H.eq(tour.seen[id], true, id .. ": seen, not skipped") end
+    for _, step in ipairs(FM.TOUR_STEPS) do
+        H.eq(tour.seen[step.id], true, step.id .. ": seen, not skipped")
+        if step.id ~= "buy-go" then ids[#ids + 1] = step.id end
+    end
     H.same(shown, ids, "the steps shown, in their order")
     H.eq(tour.state, "done", "the tour ends done")
     H.same({ FM.TourWorld().ah, FM.TourWorld().snipe, FM.TourWorld().picks }, { true, true, 2 },

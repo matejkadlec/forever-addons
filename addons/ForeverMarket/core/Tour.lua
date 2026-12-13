@@ -26,6 +26,7 @@ FM.TOUR_CHAPTERS = {
     { id = "ah", title = "Auction House" },
     { id = "table", title = "Marketplace" },
     { id = "picks", title = "Picks" },
+    { id = "buy", title = "Buy" },
     { id = "sniper", title = "Sniper" },
     { id = "finish", title = "Help" },
 }
@@ -110,9 +111,14 @@ FM.TOUR_STEPS = {
         variants = { { when = "groupsHidden", title = "Groups of tabs" } },
         title = "Four groups of tabs",
         text = "{groups}\nHover a tab for what it shows." },
+    -- with "Enable row tooltips" off a hover shows nothing (FRV-546); Alt+click still opens the row's tooltip as a window
     { id = "rows", chapter = "table", needs = { "table", "idle" }, advance = "next",
         anchor = "table.firstRow", missing = "float", sides = { "bottom", "top" }, align = "start",
-        variants = { { when = "noShiftTips",
+        variants = { { when = "noRowOrShiftTips",
+            text = "{click:row.search} a row at the Auction House to search what it needs. {click:row.menu} it for everything else: watch its price, make it a favorite, ignore it, see its price history. {click:row.sticky} it for how its numbers were worked out; boxes and dropdowns show their tips on hover." },
+            { when = "noRowTips",
+            text = "{click:row.search} a row at the Auction House to search what it needs. {click:row.menu} it for everything else: watch its price, make it a favorite, ignore it, see its price history. {click:row.sticky} it for how its numbers were worked out; boxes and dropdowns show their tips while you hold Shift." },
+            { when = "noShiftTips",
             text = "{click:row.search} a row at the Auction House to search what it needs. {click:row.menu} it for everything else: watch its price, make it a favorite, ignore it, see its price history. Hover it for how its numbers were worked out; boxes and dropdowns show their tips on hover." } },
         title = "Rows are buttons",
         text = "{click:row.search} a row at the Auction House to search what it needs. {click:row.menu} it for everything else: watch its price, make it a favorite, ignore it, see its price history. Hover it for how its numbers were worked out; boxes and dropdowns show their tips while you hold Shift." },
@@ -135,6 +141,21 @@ FM.TOUR_STEPS = {
         title = "The plan waits for you",
         text = "A plan stays as it is while you buy, craft and post it, even when new scans come in. Click Refresh for a new one from the prices now; Auto-refresh, in the budget row, makes Picks do that by itself." },
 
+    -- Buy (FRV-495): the strip shows the tab only at the Auction House, so away from it the first step waits there with a
+    -- Skip, which passes the chapter (at the Auction House that step is passed unseen); its need of the marketplace makes
+    -- a Skip on opening the marketplace pass the chapter too. The tour selects the tab, it never buys or searches
+    { id = "buy-go", chapter = "buy", needs = { "table" }, unless = "buyHidden", advance = "ah",
+        title = "Buy, at the Auction House",
+        text = "The marketplace's {tab:buy} tab is your shopping list, with prices checked live, so it shows only while the Auction House is open. Open the Auction House and the tour goes on there by itself; Skip goes on to the sniper." },
+    { id = "buy-list", chapter = "buy", needs = { "table", "tab:buy", "idle" }, advance = "next",
+        anchor = "table.buyList", sides = { "bottom", "top" }, align = "start",
+        title = "Buy: your shopping list",
+        text = "What to buy now: at first what the plan's picks need, each with the units still to buy and the most to pay. Choose another list here (Flips, Favorites, Watchlist), or type an item's name in the search box. The prices are checked live, one item after another, and the list stays while you buy." },
+    { id = "buy-listings", chapter = "buy", needs = { "table", "tab:buy" }, advance = "next",
+        anchor = "table.buyPanel", sides = { "right", "left", "bottom" }, align = "start",
+        title = "Its listings, and the bar",
+        text = "{click:buy.select} a row: its listings show here, the cheapest first. In the bar below, set how many units you want and the most to pay for one: the listings they come from are marked, and the bar shows the total. {click:buy.open} finds the item at the Auction House, where you buy it." },
+
     -- Sniper (FRV-167): the tour never opens its window (at the Auction House that arms the wheel), the player does;
     -- Skip on sniper-open passes the chapter. The bubbles in the window sit beside it, never on its banner, list or a
     -- Buy button
@@ -148,8 +169,10 @@ FM.TOUR_STEPS = {
         text = "While this window is open at the Auction House, every step of your mouse wheel, anywhere on the screen, buys the newest offer at or under your price. This light says when. Hold Shift to scroll or zoom: Shift + wheel never buys. Close the window and the wheel is yours again." },
     { id = "sniper-add", chapter = "sniper", needs = { "snipe" }, advance = "next",
         anchor = "snipe.addRow", around = "snipe.window", sides = SNIPE_SIDES, align = "center",
+        variants = { { when = "noRequireUnits",
+            text = "Type an item's name or drag it here from your bags. Set the most you pay for one and, if you like, how many at most, then click Add. The sniper never pays more than your price. In the marketplace, {click:row.snipe} on a row adds what it buys." } },
         title = "Add an item",
-        text = "Type an item's name or drag it here from your bags. Set the most you pay for one and, if you like, how many at most, then click Add. The sniper never pays more than your price. In the marketplace, {click:row.snipe} on a row adds what it buys." },
+        text = "Type an item's name or drag it here from your bags. Set the most you pay for one and how many at most (an item without that number buys nothing), then click Add. The sniper never pays more than your price. In the marketplace, {click:row.snipe} on a row adds what it buys." },
     -- the budget as scan/Sniper.lua has it: snipeUniversalPct (50) % of your gold when it was last refreshed, refreshed
     -- at every opening of the window while "Automatically refresh budget" (snipeAutoRefresh) is on, else at the daily reset
     { id = "sniper-budget", chapter = "sniper", needs = { "snipe" }, advance = "next",
@@ -173,10 +196,15 @@ FM.TOUR_WHEN = {
     table = function(w) return w.table == true end,
     snipe = function(w) return w.snipe == true end,
     noPicks = function(w) return (w.picks or 0) == 0 end,
+    -- the Buy tab hidden in Settings > Tabs (w.ahTabs has the checked ones)
+    buyHidden = function(w) return type(w.ahTabs) == "table" and not w.ahTabs.buy end,
     -- the settings a text depends on, each with its default when w does not say
     noAutoScan = function(w) return w.autoScan == false end,         -- "Deep scan when the AH opens" off
     noShiftTips = function(w) return w.shiftTips == false end,       -- "Input tooltips only while Shift is held" off
+    noRowTips = function(w) return w.rowTips == false end,           -- "Enable row tooltips" off
+    noRowOrShiftTips = function(w) return w.rowTips == false and w.shiftTips == false end, -- both
     noDynamicPicks = function(w) return w.dynamicPicks == false end, -- "Dynamic picks count" off
+    noRequireUnits = function(w) return w.requireUnits == false end, -- "Require max units in sniper" off
     groupsHidden = function(w) return w.groupsHidden == true end,    -- a group of tabs hidden in Settings > Tabs
 }
 
@@ -192,7 +220,7 @@ local WINDOWS = { ah = true, table = true, snipe = true }
 --   ids checked in Settings > Tabs that the strip shows only while the Auction House is open), busy (the marketplace
 --   computes), snipe, picks (picks in the plan, nil without a plan), combat, buying (the sniper holds an offer or buys,
 --   a buy window or a Blizzard popup is up), anchors (set of anchor ids on screen now), keys = { [binding] = key },
---   autoScan, shiftTips, dynamicPicks (those settings), groupsHidden
+--   autoScan, shiftTips, rowTips, dynamicPicks, requireUnits (those settings), groupsHidden
 
 ---------------------------------------------------------------- lookups
 
