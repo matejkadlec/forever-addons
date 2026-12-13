@@ -269,9 +269,9 @@ H.test("upgrades best: the tooltips of BIS and BCS", function()
     H.same({ Plain(w.only.label:GetText()), Plain(w.bis.label:GetText()), Plain(w.bcs.label:GetText()),
         Plain(w.set.label:GetText()) }, { "Upgrade", "BIS", "BCS", "Set" }, "the labels, in order")
     H.eq(TipText(env, w.bis), "BIS | Best in slot: only the biggest upgrade of each slot (the two best rings), whatever its "
-        .. "price. Excludes BCS. A set bundle shows in place of the rows of its slots when it beats them.", "BIS's tooltip")
+        .. "price. Excludes BCS. A set bundle or a pair for both hands shows in place of the rows of its slots when it beats them.", "BIS's tooltip")
     H.eq(TipText(env, w.bcs), "BCS | Best cost-benefit: only the best deal of each slot (the two best rings). Excludes BIS. "
-        .. "A set bundle shows in place of the rows of its slots when it beats them.", "BCS's tooltip")
+        .. "A set bundle or a pair for both hands shows in place of the rows of its slots when it beats them.", "BCS's tooltip")
     H.same({ w.best, w.owned }, {}, "no BiS, no Owned")
 end)
 

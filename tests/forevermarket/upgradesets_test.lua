@@ -12,13 +12,15 @@
 --     listings (your own pieces cost nothing); BCS shows it in place of the rows of its slots when its Cost-Benefit
 --     beats each, BIS when its gain beats theirs summed (FRV-605; upgradesbest_test.lua has the rules on rows of its own)
 --   * Set unchecked: the rows and numbers of before
+--   * next to a two-hander you wield (FRV-609): both hands' pieces count for their sets, a bonus once for the two of them,
+--     the two-hander leaves once (upgradehands_test.lua has the rules without sets)
 -- The real tooltip lines, Pawn's real parsing and the Dressing Room are the in-game test's job.
 
 local H = require("harness")
 
 local BASE = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua", "scan/Ledger.lua",
     "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/Upgrades.lua" }
-local SETS = { "trade/ItemSetData.lua", "trade/UpgradeSets.lua" }
+local SETS = { "trade/ItemSetData.lua", "trade/UpgradeSets.lua", "trade/UpgradePairs.lua" }
 local UI = { "ui/Upgrades.lua", H.MARKET_TABLE }
 
 local MM = '"Classic":HUNTER2'
@@ -41,14 +43,21 @@ local ITEMS = {
     [7004] = { name = "Worn Boots", equipLoc = "INVTYPE_FEET" },
     [7005] = { name = "Worn Mantle", equipLoc = "INVTYPE_SHOULDER" },
     [7006] = { name = "Worn Pants", equipLoc = "INVTYPE_LEGS" },
+    -- weapons (FRV-609), two of them of the set as no real one is
+    [16690] = { name = "Beaststalker's Axe", equipLoc = "INVTYPE_WEAPONMAINHAND", setID = BEAST },
+    [16691] = { name = "Beaststalker's Ward", equipLoc = "INVTYPE_SHIELD", setID = BEAST },
+    [7010] = { name = "Worn Claymore", equipLoc = "INVTYPE_2HWEAPON" },
+    [7011] = { name = "Plain Sword", equipLoc = "INVTYPE_WEAPON" },
+    [7012] = { name = "Plain Shield", equipLoc = "INVTYPE_SHIELD" },
 }
 for _, item in pairs(ITEMS) do item.quality, item.minLevel = item.setID and 3 or 2, 52 end
 local SLOT_OF = { INVTYPE_HEAD = 1, INVTYPE_SHOULDER = 3, INVTYPE_CHEST = 5, INVTYPE_WAIST = 6, INVTYPE_LEGS = 7,
     INVTYPE_FEET = 8, INVTYPE_WRIST = 9, INVTYPE_HAND = 10 }
+local ONE_HAND = { INVTYPE_WEAPON = true, INVTYPE_WEAPONMAINHAND = true, INVTYPE_SHIELD = true }
 
 -- Pawn's unenchanted value of each item on the Marksmanship scale
 local VALUES = { [16677] = 30, [16674] = 40, [16678] = 35, [16675] = 25, [16681] = 11, [16676] = 12.5, [16680] = 11,
-    [9001] = 38, [15638] = 52, [7001] = 10, [7002] = 12, [7003] = 12, [7004] = 20, [7005] = 40, [7006] = 35 }
+    [16690] = 30, [16691] = 20, [7010] = 60, [7011] = 35, [7012] = 25, [9001] = 38, [15638] = 52, [7001] = 10, [7002] = 12, [7003] = 12, [7004] = 20, [7005] = 40, [7006] = 35 }
 -- the scale's weights of the stats a bonus gives
 local WEIGHTS = { Armor = 0.02, Ap = 0.5, AllResist = 0 }
 
@@ -132,6 +141,7 @@ local function StubPawn(env)
         return { id = id, value = VALUES[id], CanEquip = true }
     end
     env.PawnIsItemAnUpgrade = function(item)
+        if ONE_HAND[ITEMS[item.id].equipLoc] then return nil end -- Pawn's rule next to a two-hander, the only weapon worn here
         local slot = SLOT_OF[ITEMS[item.id].equipLoc]
         local worn = env.worn[slot]
         if worn == item.id then return nil end
@@ -559,4 +569,53 @@ H.test("upgrade sets: the checkboxes read BIS, BCS and Set, Set checked by defau
     H.eq(FM.GetSettings().upgradeSets, false, "unchecked: saved")
     H.eq(FM.UpgradesFilter().set, false, "and off in the filter")
     H.eq(FM.CHAR_SETTINGS.upgradeSets, true, "saved per character, like the other filters")
+end)
+
+-- FRV-609: the weapons of the AH alone, next to the worn two-hander (60 points); worn: the other slots
+local function LoadWeapons(worn, keys)
+    local slots = { [16] = 7010 }
+    for slot, id in pairs(worn) do slots[slot] = id end
+    local FM, env = Load(slots)
+    local fp = {}
+    for _, key in ipairs(keys) do fp[key] = "?:1:" .. FM.Enc(5000) .. ":2" end
+    FM.R().last = { t = env.clock - 5 * 60, fp = fp, source = "fm", gear = {} }
+    return FM, env
+end
+
+H.test("upgrade sets: a pair for both hands counts a bonus of its pieces' set once (FRV-609)", function()
+    -- 3 of 8 worn: one more piece reaches (4), +40 Attack Power, 20 points
+    local FM, env = LoadWeapons(WORN3, { "16690", "16691", "7011", "7012" })
+    local rows = Rows(FM, env)
+    local sword, axe = Find(rows, FM.UpgradePairId({ id = "7011:" }, { id = "16691:" })), Find(rows, FM.UpgradePairId({ id = "16690:" }, { id = "7012:" }))
+    H.eq(#rows, 2, "each set piece with the plain other hand: the two of them reach the bonus no better: " .. Ids(rows))
+    H.same({ sword.gain, axe.gain }, { 15, 15 }, "35 + 20 and 30 + 25, the bonus's 20, less the two-hander's 60")
+    H.same({ sword.changes[1].from, sword.changes[1].to }, { 3, 4 }, "the set's pieces before and after")
+    H.eq(Has(TipLines(FM, sword), "(4) Set: +40 Attack Power"), true, "the tooltip names the bonus")
+    -- the two set pieces alone: the bonus once, not for each
+    FM, env = LoadWeapons(WORN3, { "16690", "16691" })
+    rows = Rows(FM, env)
+    H.same({ #rows, rows[1].gain, rows[1].changes[1].to }, { 1, 10, 5 }, "30 + 20 + 20 - 60, 5 pieces")
+    -- Set unchecked: their own points only
+    FM.GetSettings().upgradeSets = false
+    H.eq(#Rows(FM, env), 0, "30 + 20 do not beat 60")
+end)
+
+H.test("upgrade sets: a bundle of both hands takes the two-hander out once, one row (FRV-609)", function()
+    -- 2 of 8 worn: (4) needs both
+    local FM, env = LoadWeapons(WORN2, { "16690", "16691" })
+    local rows = Rows(FM, env)
+    H.eq(Ids(rows), "set:1668:4", "the set bundle, not the same two as a pair again")
+    H.same({ rows[1].gain, rows[1].price, rows[1].bothHands }, { 10, 10000, true }, "30 + 20 + 20 - 60")
+    H.eq(Near(rows[1].pct, 10 / 60), true, "against the two-hander")
+    H.eq(Has(TipLines(FM, rows[1]), "A set bundle: these 2 pieces of Beaststalker Armor"), true, "its tooltip")
+end)
+
+H.test("upgrade sets: the other hand you own counts for its set (FRV-609)", function()
+    local FM, env = LoadWeapons(WORN3, { "7011" })
+    env.bagGear = { ["16691/"] = true }
+    local sword = Rows(FM, env)[1]
+    H.same({ sword.name, sword.gain, sword.partner.name }, { "Plain Sword", 15, "Beaststalker's Ward" }, "35 + 20 + 20 - 60")
+    H.eq(Near(sword.pct, 0.25), true, "25%")
+    H.eq(Near(sword.setInfo.pct, -5 / 60), true, "without the bonus it would be none")
+    H.eq(sword.noUp, nil, "an upgrade")
 end)
