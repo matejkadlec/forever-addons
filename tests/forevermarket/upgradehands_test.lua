@@ -11,6 +11,8 @@
 --   * a worn weapon the scale gives no points leaves no row out; what has points counts like an empty slot (no %)
 --   * never an upgrade: an item the scale gives no points, what Pawn's options of the scale hide, an off-hand weapon
 --     (or a one-hander in the off hand) for a character who cannot wield two
+--   * one listing is never both hands; two suffixes of a weapon, or a listing and the same one you own, can be, unless
+--     the item is unique
 --   * BIS and BCS: a pair takes the place of every one-hander and off-hand row when it beats the best of them
 --   * the other slots' Upgrade stays as it was; Slots, BIS and BCS change no number
 -- Pawn's real answers and what the window looks like are the in-game test's job.
@@ -156,7 +158,7 @@ local function Load(c)
             if not item then return nil end
             return item.name, Link(id), item.quality, 40, item.minLevel
         end,
-        GetItemUniquenessByID = function() return false end,
+        GetItemUniquenessByID = function(id) return env.unique == id end,
     }
     env.C_PlayerInfo = { CanUseItem = function() return true end }
     env.GameTooltip = setmetatable({}, { __index = function() return function() end end })
@@ -373,6 +375,38 @@ H.test("upgrades hands: two one-handers only for who can wield two, never one it
     c.prices = { [101] = 10000 }
     FM, env = Load(c)
     H.eq(#Rows(FM, env), 0, "the same sword twice is no pair")
+    -- the same sword in your bags is a second one, unless the item is unique
+    c.owned = { [101] = true }
+    FM, env = Load(c)
+    local sword = Rows(FM, env)[1]
+    H.same({ sword.name, sword.gain, sword.partner.id }, { "Iron Sword", 30, "101::own" }, "45 + 45 against 60")
+    FM, env = Load(c)
+    env.unique = 101
+    H.eq(#Rows(FM, env), 0, "a unique one: you cannot wield two")
+end)
+
+H.test("upgrades hands: two suffixes of one weapon are two weapons, a unique one is not (FRV-609)", function()
+    local FM = Load({ worn = { [16] = 1 }, values = { [1] = 60 }, prices = {}, dual = true })
+    local function Sword(id, itemID, value, unique)
+        return { id = id, itemID = itemID, equipLoc = "INVTYPE_WEAPON", price = 10000, unique = unique,
+            scores = { [RET] = { value = value } } }
+    end
+    local function Pairs(unique)
+        local ids = {}
+        for i, row in ipairs((FM.UpgradePairs({ scale = RET, old = 60, dual = true, main = {}, off = {} },
+            { Sword("9:bear", 9, 45, unique), Sword("9:monkey", 9, 44, unique), Sword("8:", 8, 30) }, 10000, "bis"))) do
+            ids[i] = row.id .. " " .. row.gain
+        end
+        return ids
+    end
+    H.same(Pairs(), { "pair:8:+9:bear 15", "pair:9:bear+9:monkey 29" }, "bear and monkey: 89 against 60; the third one with the bear")
+    H.same(Pairs(true), { "pair:8:+9:bear 15", "pair:8:+9:monkey 14" }, "unique: never the two of them")
+    -- the bear's in your bags: the other hand of the monkey's
+    local bear = { row = Sword("9:bear:own", 9, 45), value = 45 }
+    local hands = { scale = RET, old = 60, dual = true, main = { bear }, off = { bear } }
+    H.eq(FM.UpgradePartnerEntry(Sword("9:monkey", 9, 44), RET, hands).gain, 29, "44 + 45 against 60")
+    bear.row.unique = true
+    H.eq(FM.UpgradePartnerEntry(Sword("9:monkey", 9, 44, true), RET, hands), nil, "unique: not")
 end)
 
 H.test("upgrades hands: Pawn's options to hide one- or two-handers hold (FRV-609)", function()
@@ -485,9 +519,9 @@ H.test("upgrades hands: the pairs are each piece's best ones, as trying every co
         local dual, old, typical = round % 2 == 0, round % 5 == 0 and 0 or 60, math.random(0, 3) * 1000
         local rows = {}
         for i = 1, math.random(2, 18) do
-            local itemID = math.random(1, 12) -- a few items in more than one suffix
+            local itemID = math.random(1, 12) -- a few items in more than one suffix, a third of them unique
             local loc = LOCS[itemID % #LOCS + 1]
-            rows[i] = { id = itemID .. ":" .. i, itemID = itemID, equipLoc = loc, price = math.random(1, 8) * 1000,
+            rows[i] = { id = itemID .. ":" .. i, itemID = itemID, unique = itemID % 3 == 0 or nil, equipLoc = loc, price = math.random(1, 8) * 1000,
                 scores = { [RET] = { value = math.random(1, 12) * 5 } } }
         end
         local hands = { scale = RET, old = old, dual = dual, main = {}, off = {} }
@@ -501,7 +535,8 @@ H.test("upgrades hands: the pairs are each piece's best ones, as trying every co
             for _, m in ipairs(rows) do
                 for _, o in ipairs(rows) do
                     local offHand = not MAIN[o.equipLoc] or (dual and o.equipLoc == "INVTYPE_WEAPON")
-                    if MAIN[m.equipLoc] and offHand and m.itemID ~= o.itemID then
+                    local two = m.id ~= o.id and not (m.unique and m.itemID == o.itemID)
+                    if MAIN[m.equipLoc] and offHand and two then
                         local gain = m.scores[RET].value + o.scores[RET].value - old
                         if gain > 0 and (old == 0 or gain / old >= 0.005) then
                             local price = m.price + o.price

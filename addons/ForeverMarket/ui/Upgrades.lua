@@ -344,7 +344,8 @@ end
 
 -- The filter of the tab now: { minLevel, maxLevel, quality = { [n] = true }, scale, all, set, keys }
 -- (FM.EnsureUpgrades, FM.UpgradeRows); all = Upgrade unchecked: the gear that is no upgrade too (FRV-244); set = Set
--- checked (FRV-289; the gear you own is scored only then, as set pieces, FRV-605); keys = your favorites and ignored
+-- checked (FRV-289; the gear you own is scored only then, as set pieces, FRV-605, but the other hands you own always
+-- while you wield a two-hander, FRV-609); keys = your favorites and ignored
 -- items, scored whatever Level and Rarities say for the Gear view of Favorites and Ignored (FRV-207; they pick no row
 -- of this tab)
 function FM.UpgradesFilter()

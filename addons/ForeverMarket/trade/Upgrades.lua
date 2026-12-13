@@ -566,7 +566,8 @@ local function Worn()
 end
 
 -- Whether the character can wear it, by the game: a class-only item or an untrained weapon skill (only for an item
--- of its level or under, what CanUseItem says above it is not known), a unique item it already wears
+-- of its level or under, what CanUseItem says above it is not known), a unique item it already wears. row.unique = the
+-- item is unique: no two of it in both hands (FRV-609)
 local function Wearable(row, level)
     if level and row.minLevel <= level and C_PlayerInfo and C_PlayerInfo.CanUseItem then
         local ok, usable = pcall(C_PlayerInfo.CanUseItem, row.itemID)
@@ -574,7 +575,8 @@ local function Wearable(row, level)
     end
     if C_Item and C_Item.GetItemUniquenessByID then
         local ok, unique = pcall(C_Item.GetItemUniquenessByID, row.itemID)
-        if ok and unique == true and Worn()[row.itemID] then return false end
+        row.unique = ok and unique == true or nil
+        if row.unique and Worn()[row.itemID] then return false end
     end
     return true
 end

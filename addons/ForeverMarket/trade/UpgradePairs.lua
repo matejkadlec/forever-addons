@@ -27,6 +27,12 @@ local function Fits(equipLoc, hand, dual)
     return OFF_LOCS[equipLoc] or (dual and equipLoc == "INVTYPE_WEAPON") or false
 end
 
+-- What can be in one hand only: the row itself (one listing, or one piece you own), of a unique item every row. Two
+-- suffixes of a weapon, or a listing and the one of it you own, are two weapons
+local function OneOf(row)
+    return row.unique and row.itemID or row.id
+end
+
 -- A row's value on a scale when it can count in a pair: scored, worth something, barred by no rule; else nil
 local function ValueOf(row, scale)
     local entry = (row.scores and row.scores[scale]) or (row.worse and row.worse[scale])
@@ -71,7 +77,7 @@ function FM.UpgradePartnerEntry(row, scale, hands)
     for _, own in ipairs({ "main", "off" }) do
         if Fits(row.equipLoc, own, hands.dual) then
             for _, p in ipairs(hands[own == "main" and "off" or "main"]) do
-                if p.row.itemID ~= row.itemID then -- the best one that is another item
+                if OneOf(p.row) ~= OneOf(row) then -- the best one that is not this very item
                     if not best or p.value > best.value then best, hand = p, own end
                     break
                 end
@@ -100,7 +106,7 @@ function FM.UpgradePairId(a, b)
 end
 
 -- The pieces that can be the best other hand of some piece: the ones no cheaper piece matches or beats. One beaten by a
--- single other item stays (that item cannot be its own other hand). A list in the order of the price
+-- single other item (OneOf) stays (that item cannot be its own other hand). A list in the order of the price
 local function Worthwhile(pieces)
     local sorted = {}
     for i, p in ipairs(pieces) do sorted[i] = p end
@@ -112,12 +118,12 @@ local function Worthwhile(pieces)
     local out = {}
     local first, firstID, second = -math_huge, nil, -math_huge -- the best worth so far, its item, the best of another item
     for _, p in ipairs(sorted) do
-        local own = p.row.itemID == firstID
+        local own = OneOf(p.row) == firstID
         if p.worth > (own and first or second) then
             out[#out + 1] = p
             if p.worth > first then
                 if not own then second = first end
-                first, firstID = p.worth, p.row.itemID
+                first, firstID = p.worth, OneOf(p.row)
             else
                 second = p.worth
             end
@@ -139,9 +145,9 @@ local function BySet(pieces)
 end
 
 -- The gain of two pieces over the two-hander, the set bonuses counted with Set checked: each piece's own share, or for
--- two pieces of one set what they do together. nil for one item twice and for what is no upgrade (under 0.5%)
+-- two pieces of one set what they do together. nil for one item twice (OneOf) and for what is no upgrade (under 0.5%)
 local function Gain(main, off, hands, base)
-    if main.row.itemID == off.row.itemID then return nil end
+    if OneOf(main.row) == OneOf(off.row) then return nil end
     local total = main.worth + off.worth + base
     if main.setID and main.setID == off.setID then
         local delta = FM.UpgradeSetSwap({ [MAIN_HAND] = main.row, [OFF_HAND] = off.row }, hands.scale)

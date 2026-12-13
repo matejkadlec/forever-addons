@@ -3995,15 +3995,17 @@ where the two-hander you wield is worth nothing on the scale (the maintainer's p
   Cost-Benefit, the higher required level. Every one-hander and off-hand item that beats the one you own for that hand
   gets one pair: with the other hand that gives the most (BIS checked) or the best Cost-Benefit (else), among the slots
   checked. A pair that is a set bundle too shows once, as the bundle. Its clicks are a set bundle's (below): Shift+click
-  at the AH opens the buy window on its first piece still listed, then on the other one
+  at the AH opens the buy window on its first piece. Once that one is bought the pair row goes and the other piece has
+  its own row, counted with the bought one
 * **Worth nothing on the scale:** what you wield then counts like an empty slot: an item (or pair) with any points reads
   "empty slot", its gain all its points, the tooltip "better than [two-hander], worth nothing for your spec". A weapon
   that is itself worth nothing is no upgrade, listed with Upgrade unchecked
 * **Never an upgrade** (listed with Upgrade unchecked): what Pawn's options of the scale hide ("show upgrades for"
   one-handers or two-handers), and an off-hand weapon for a character who cannot wield two (the game's `CanDualWield()`,
   and a scale that marks off-hand weapons as unusable). Without it a one-hander goes in the main hand only: no pair of
-  two one-handers, and next to a worn one-hander it is compared with the main hand, not with the shield. The same item
-  is never both hands
+  two one-handers, and next to a worn one-hander it is compared with the main hand, not with the shield. One
+  listing is never both hands; two suffixes of one weapon are two weapons, and so are a listing and the same one you
+  own, unless the item is unique
 * **Set bonuses** (Set checked): a row with its other hand and a pair count the bonuses both pieces reach or break,
   a bonus once; a set bundle with a weapon takes the two-hander out once and counts its own pieces only
 * **Which numbers move:** no Upgrade of another slot. Cost-Benefit is relative to the list's best deal and typical price,
