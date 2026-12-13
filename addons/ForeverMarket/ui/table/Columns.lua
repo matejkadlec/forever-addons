@@ -79,9 +79,23 @@ local function SpecMark(row)
     return spec and (" " .. GREY .. spec .. "|r") or ""
 end
 
+-- The craft of a row made by using an item (FRV-544: a Craft row, a craft pick, a favorite's best use), nil for any other
+local function UseCraft(row)
+    if row.kind and row.kind ~= "craft" and row.kind ~= "wait" then return nil end
+    local craft = row.craft or (row.src and row.src.craft) or (type(row.row) == "table" and row.row.craft)
+    return type(craft) == "table" and craft.useItem and craft or nil
+end
+FM.TableUseCraft = UseCraft -- the search (ui/table/Rows.lua)
+
+-- " (Salt Shaker)" in grey after the name of such a row
+local function UseMark(row)
+    local craft = UseCraft(row)
+    return craft and craft.useName and (" " .. GREY .. "(" .. craft.useName .. ")|r") or ""
+end
+
 -- A recipe still to learn (Craft): grey name, a blue "learn" and what learning it costs
 local function NameCell(row)
-    local text = QualityColor(row.key) .. Name(row.key) .. "|r"
+    local text = QualityColor(row.key) .. Name(row.key) .. "|r" .. UseMark(row)
     if row.learned == false then
         local cost = LearnCostText(row)
         text = GREY .. Name(row.key) .. "|r " .. BLUE .. "learn|r" .. (cost and (" " .. cost) or "")

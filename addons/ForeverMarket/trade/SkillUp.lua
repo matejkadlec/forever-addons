@@ -122,6 +122,8 @@ function FM.SkillUpLevel(craft)
     local need = craft.learned == false and LearnSkill(craft) or nil
     local yellow, green, gray = FM.SkillUpBands(craft)
     if not skill then return nil, nil, yellow, green, gray, need end
+    -- made by using an item (FRV-544): no recipe, so no skill-up
+    if craft.useItem then return FM.SKILL_UP_GRAY, skill end
     -- not learnable yet: red, whatever it would be once learned
     if need and need > skill then return FM.SKILL_UP_RED, skill, yellow, green, gray, need end
     if skill >= FM.PROFESSION_MAX_SKILL then return FM.SKILL_UP_GRAY, skill, yellow, green, gray, need end

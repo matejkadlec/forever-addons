@@ -5,6 +5,8 @@ local _, FM = ...
 --   * C_TradeSkillUI.CraftRecipe (Create and Create All, also when another AddOn crafts through it) is hooked:
 --     the recipe's schematic gives the product and the materials per craft (ForeverArtisan's recipe of that spell
 --     when the schematic says nothing), and the counts of both (bags and every bank) are taken before the first cast
+--   * a craft made by using an item (FRV-544: the Salt Shaker) has no Create: the start of its cast
+--     (UNIT_SPELLCAST_START) opens a batch of one, with the product and materials of trade/CooldownData.lua
 --   * what the batch did is counted step by step (1.143, FRV-507), never as the net change since its start, so units
 --     posted, mailed or sold and materials bought or collected while it runs are no part of it:
 --       - crafts done = the player's own cast successes of the recipe (UNIT_SPELLCAST_SUCCEEDED, at most the batch's
@@ -534,6 +536,19 @@ local function Least(n)
     return 1
 end
 
+-- The same as FromSchematic's of a craft made by using an item (FRV-544, FM.USE_CRAFTS: the Salt Shaker), by its use
+-- spell; nil for any other
+local function FromUse(spell)
+    for _, d in pairs(type(FM.USE_CRAFTS) == "table" and FM.USE_CRAFTS or {}) do
+        if d.spell == spell then
+            local reagents = {}
+            for i, g in ipairs(d.reagents) do reagents[i] = { key = tostring(g.id), n = g.n } end
+            return { key = tostring(d.product), reagents = reagents, least = Least(d.makes) }
+        end
+    end
+    return nil
+end
+
 -- Product, basic reagents and the least units per craft (quantityMin) of a recipe from the profession window's
 -- schematic, nil when it has no item product
 local function FromSchematic(spell)
@@ -686,7 +701,7 @@ end
 
 -- Create / Create All: a new batch of `casts` crafts of the recipe
 local function Open(spell, casts)
-    local recipe = IsNumber(spell) and (FromSchematic(spell) or FromSources(spell)) or nil
+    local recipe = IsNumber(spell) and (FromUse(spell) or FromSchematic(spell) or FromSources(spell)) or nil
     -- the batch before ends (FRV-507): at least its crafts x its least units per craft, so a product still on its way
     -- when this craft closed it (ForeverCraftQueue's next row, a quick press) is in its line, and your pool takes it
     -- at the line's copper when it arrives (trade/Pool.lua NewCrafts); not when this craft makes the same item: this
@@ -726,6 +741,13 @@ local function Open(spell, casts)
     C_Timer.After(TICK, function() Tick(b) end)
 end
 
+-- The player starts a cast (UNIT_SPELLCAST_START, SecretWhenUnitSpellCastRestricted: checked as OnCast does): the use of
+-- an item that crafts (FRV-544: the Salt Shaker, no Create button) is a batch of one; every other cast is none
+local function OnStart(unit, _, spell)
+    if FM.IsSecret(unit) or unit ~= "player" or not IsNumber(spell) or not FromUse(spell) then return end
+    Open(spell, 1)
+end
+
 local function HookCrafting()
     local api = C_TradeSkillUI
     if FM.craftingHooked or not (api and api.CraftRecipe) then return end
@@ -743,8 +765,9 @@ FM.On("BAG_UPDATE_DELAYED", function() Update() end)
 -- scan/FarmLog.lua does
 local castFrame = CreateFrame("Frame")
 pcall(castFrame.RegisterUnitEvent, castFrame, "UNIT_SPELLCAST_SUCCEEDED", "player")
-castFrame:SetScript("OnEvent", function(_, _, ...)
-    local ok, err = pcall(OnCast, ...)
+pcall(castFrame.RegisterUnitEvent, castFrame, "UNIT_SPELLCAST_START", "player")
+castFrame:SetScript("OnEvent", function(_, event, ...)
+    local ok, err = pcall(event == "UNIT_SPELLCAST_START" and OnStart or OnCast, ...)
     if not ok and geterrorhandler then geterrorhandler()(err) end
 end)
 
