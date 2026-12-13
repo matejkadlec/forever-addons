@@ -412,6 +412,7 @@ H.test("scope: every key of FM.CHAR_SETTINGS and of FM.DEFAULTS is one or the ot
         -- the sniper's max units (FRV-506): its list is the realm's, as its other settings are the account's
         snipeRequireUnits = true, snipeNoPlan = true,
         tableItemsList = true, -- the list Items shows (FRV-328), like the tab shown (tableTab): the window's state
+        tableLearnList = true, -- the list Learn shows (FRV-539), the same
         -- the Buy tab's list, its "Only what is left to buy" and its Recent searches (FRV-97): the window's state too
         buyList = true, buyLeftOnly = true, buyHistory = true,
         -- Settings > Tooltips (FRV-546): the row tooltips, account-wide like tooltip and tableShiftTips

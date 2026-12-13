@@ -1446,18 +1446,24 @@ end
 -- (s.spell) in the client's data (FRV-458; of two, the lower item ID), else among the items the AddOn knows by name
 -- (R.names) the one named "Blueprint: <the station's name>", read again for each new FM.sources
 local blueprintKeys, blueprintsFor
-local function BlueprintKey(s)
-    if s.spell and FM.PATTERN_SPELL then
-        local teachers = patternCache.teachers
-        if not teachers then
-            teachers = {}
-            for id, spell in pairs(FM.PATTERN_SPELL) do
-                if not teachers[spell] or id < teachers[spell] then teachers[spell] = id end
-            end
-            patternCache.teachers = teachers
+-- The pattern item that teaches a recipe's spell in the client's data (FM.PATTERN_SPELL; of two, the lower item ID),
+-- nil when no item teaches it (a trainer's recipe, FRV-534)
+local function PatternTeacher(spell)
+    if not (spell and FM.PATTERN_SPELL) then return nil end
+    local teachers = patternCache.teachers
+    if not teachers then
+        teachers = {}
+        for id, taught in pairs(FM.PATTERN_SPELL) do
+            if not teachers[taught] or id < teachers[taught] then teachers[taught] = id end
         end
-        if teachers[s.spell] then return tostring(teachers[s.spell]) end
+        patternCache.teachers = teachers
     end
+    return teachers[spell]
+end
+
+local function BlueprintKey(s)
+    local teacher = PatternTeacher(s.spell)
+    if teacher then return tostring(teacher) end
     local name = s.name
     local built = FM.sources and FM.sources.built or true
     if blueprintsFor ~= built then
@@ -1950,11 +1956,14 @@ local function WindowRecipes(create, key)
     return r.windowRecipes[me]
 end
 
+-- A trainer's recipe of a trainer not opened yet (FRV-534) is one of vanilla's spells: under this ID
+FM.TRAINER_SPELL_BELOW = 100000
+
 -- The vendors QuestieDB names for a recipe's pattern (e = { ids, vendors }) as ways to learn it: the skill and level of
 -- the first pattern item the client's data or tooltip knows (else an estimate, FM.EstimateLearnSkill, as for a pattern
 -- on the AH: no pick takes an estimate), the vendors friendly to your faction, without a price. spell, grayAt: the
--- recipe's spell ID and gray point, for the estimate
-local function UnvisitedRoutes(e, profName, spell, grayAt)
+-- recipe's spell ID and gray point, product the item it makes, for the estimate
+local function UnvisitedRoutes(e, profName, spell, grayAt, product)
     local req, est, key
     for _, id in ipairs(e.ids) do
         req = PatternReq(tostring(id), profName)
@@ -1964,7 +1973,7 @@ local function UnvisitedRoutes(e, profName, spell, grayAt)
         end
     end
     if not req and FM.EstimateLearnSkill then
-        req = FM.EstimateLearnSkill(spell, grayAt)
+        req = FM.EstimateLearnSkill(spell, grayAt, product)
         est = req and true or nil
     end
     if not req then return nil end
@@ -2015,7 +2024,7 @@ local function LearnPrice(craft)
     return best
 end
 
--- Builds FM.sources = { crafts = {...}, byKey, byChar, later, vendors = {key -> {best, offers}}, profs = {...}, multi,
+-- Builds FM.sources = { crafts = {...}, byKey, byChar, later, laterByChar, vendors = {key -> {best, offers}}, profs = {...}, multi,
 -- unread }.
 -- FRV-12: the recipes of every character FM.CraftCharacters names (the logged-in one, and your other characters of
 -- this realm and faction while "Count my other characters" is on), each read on its own: its skill and skill cap, its
@@ -2156,7 +2165,19 @@ function FM.BuildSources()
             -- nothing teaches it: the vendors of its pattern QuestieDB names, "not visited yet" (FRV-199)
             local unvisited = product and not r.learned and not mine[1] and not patternKey and sold[prof.name]
                 and ByRecipe(sold[prof.name], recipeName, r, SoldSpell)
-            unvisited = unvisited and UnvisitedRoutes(unvisited, prof.name, r.id, r.grayAt) or nil
+            unvisited = unvisited and UnvisitedRoutes(unvisited, prof.name, r.id, r.grayAt, product) or nil
+            -- nor a vendor: a trainer's recipe of a trainer you have not opened yet (FRV-534), a vanilla spell (under
+            -- FM.TRAINER_SPELL_BELOW) that no pattern item teaches; its skill estimated, no price until you open one.
+            -- Forever's own trainer recipes (spells from 1,200,000) cannot be told from leftovers of another game
+            -- version: they show once their trainer was opened
+            if product and not r.learned and not mine[1] and not patternKey and not unvisited and type(r.id) == "number"
+                and r.id < FM.TRAINER_SPELL_BELOW and not PatternTeacher(r.id) then
+                local req = FM.EstimateLearnSkill and FM.EstimateLearnSkill(r.id, r.grayAt, product)
+                if req then
+                    unvisited = { { kind = "trainer", unvisited = true, req = req, est = true, prof = prof.name,
+                        where = "a " .. prof.name .. " trainer" } }
+                end
+            end
             -- a Leatherworking recipe of another specialization than the character's is gone (FRV-110); a learned one
             -- always stays
             local spec = product and not r.learned and prof.name == "Leatherworking"
@@ -2175,7 +2196,7 @@ function FM.BuildSources()
                         local req = PatternReq(patternKey, prof.name)
                         local est = false
                         if not req and FM.EstimateLearnSkill then
-                            req = FM.EstimateLearnSkill(r.id, r.grayAt)
+                            req = FM.EstimateLearnSkill(r.id, r.grayAt, product)
                             est = req and true or false
                         end
                         if req then
@@ -2356,8 +2377,10 @@ function FM.BuildSources()
     end
     -- a product one of your characters can already make (or learn now) needs no recipe for later; of the recipes for
     -- later the first character's
-    local later, laterSeen = {}, {}
+    local later, laterSeen, laterByChar = {}, {}, {}
     for _, c in ipairs(chars) do
+        -- each character's own recipes for a higher skill, for its Level up route (FRV-539, trade/Leveling.lua)
+        laterByChar[c.key] = perChar[c.key] and perChar[c.key].laterList or nil
         for _, craft in ipairs(perChar[c.key] and perChar[c.key].laterList or {}) do
             if not byKey[craft.key] and not laterSeen[craft.key] then
                 laterSeen[craft.key] = true
@@ -2366,7 +2389,8 @@ function FM.BuildSources()
         end
     end
     -- skillSig: the skills these sources were built with (FRV-291: a skill-up builds them again, below)
-    FM.sources = { crafts = crafts, byKey = byKey, byChar = byChar, later = later, vendors = vendors, profs = profs,
+    FM.sources = { crafts = crafts, byKey = byKey, byChar = byChar, later = later, laterByChar = laterByChar,
+        vendors = vendors, profs = profs,
         multi = multi, unread = unread, me = me, built = FM.Now(), spec = mySpec, skillSig = FM.SkillSignature() }
     return FM.sources
 end

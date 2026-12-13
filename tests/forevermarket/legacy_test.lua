@@ -149,7 +149,7 @@ H.test("legacy: the history per character: one entry per perk, a change adds one
     FM.LegacyRead()
     local mine = FM.R().legacy.Tester
     H.same(mine, { bartering = { { t0, 1 } }, masterChef = { { t0, 0 } }, bountifulHarvest = { { t0, 0 } },
-        diplomat = { { t0, 0 } } }, "the first read: one entry per perk")
+        workingOvertime = { { t0, 0 } }, diplomat = { { t0, 0 } } }, "the first read: one entry per perk")
     env.clock = t0 + 3600
     H.eq(FM.LegacyRead(), false, "an unchanged read: no change")
     H.same(mine.bartering, { { t0, 1 } }, "and no entry")

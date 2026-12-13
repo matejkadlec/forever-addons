@@ -404,8 +404,10 @@ local function WhereCell(r)
         lockText = GREY .. ", |r" .. ORANGE .. "needs " .. FM.RepRouteNeedText(r.repRoute) .. "|r"
     end
     if route.kind == "ah" then return GREY .. "Pattern on the AH|r" .. lockText end
-    -- a vendor QuestieDB names that you have not opened yet (FRV-199): its price comes with your visit
-    return GREY .. NoCoords(route.where) .. (route.unvisited and ", not visited yet" or "") .. "|r" .. lockText
+    -- a vendor QuestieDB names that you have not opened yet (FRV-199), a trainer's recipe of a trainer you have not
+    -- opened yet (FRV-534: "a Blacksmithing trainer, not opened yet"): its price comes with your visit
+    local unseen = route.unvisited and (route.kind == "trainer" and ", not opened yet" or ", not visited yet") or ""
+    return GREY .. NoCoords(route.where) .. unseen .. "|r" .. lockText
 end
 FM.TableWhereCell = WhereCell -- for the tests
 

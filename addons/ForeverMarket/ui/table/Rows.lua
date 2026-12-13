@@ -36,6 +36,8 @@ local function CurrentTab()
         local list = TAB_BY_ID[FM.TableItemsList()]
         if list and list.listOf == "database" then tab = list end
     end
+    -- Learn with its Level up list (FRV-539, ui/LevelUp.lua)
+    if tab.learn and FM.TableLearnList and FM.TableLearnList() == "levelup" then return TAB_BY_ID.levelup end
     -- Favorites or Ignored in their Gear view (FRV-207)
     if tab.favs and FM.TableViewOf and FM.TableViewOf(tab.id) == "gear" then return TAB_BY_ID[tab.id .. "Gear"] end
     return tab
@@ -249,6 +251,12 @@ local function BuildRows(tab, lookup)
         -- the item a Ctrl+Alt+click found is listed whatever Rarities and Level say (review round 1 of PR 119)
         return FM.DatabaseTabRows(typed ~= "" and string_lower(typed) or nil, SortState(tab).list, tab.columns, lookup,
             not lookup and view.found or nil)
+    end
+    -- Level up (FRV-539, ui/LevelUp.lua): the route's stretches, its search (a recipe's name) and sort applied there
+    if tab.levelUp then
+        local typed = not lookup and (view.search.levelup or "") or ""
+        return FM.LevelUpTabRows and FM.LevelUpTabRows(typed ~= "" and string_lower(typed) or nil, SortState(tab).list,
+            tab.columns, lookup) or {}
     end
     -- Buy (FRV-97, ui/Buy.lua): its list's groups, each sorted on its own under its heading; its own search
     if tab.buy then

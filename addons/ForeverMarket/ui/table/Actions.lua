@@ -233,8 +233,10 @@ local function ShowRowMenu(button, row)
             end
         elseif from then
             local frozen = FM.FrozenPickEntry and FM.FrozenPickEntry(key)
+            -- a Level up stretch (FRV-539): its crafts' items as the Amount
+            local amount = tab.levelUp and FM.LevelUpAmount and FM.LevelUpAmount(row) or nil
             local addPick = Add((FM.IsExcluded(key) or frozen) and "Add item to Picks..." or (GREEN .. "Add item to Picks...|r"),
-                function() FM.AddPickOpen(key, from, "pick") end)
+                function() FM.AddPickOpen(key, from, "pick", amount) end)
             if FM.IsExcluded(key) then
                 Disable(addPick, "ignored: Items > Ignored")
             elseif frozen then
@@ -367,6 +369,8 @@ end
 local function OnRowClick(button, mouseButton)
     local row = button.row
     if not row then return end
+    -- a Level up stretch without a recipe (FRV-539): Alt+click (its sticky tooltip) and nothing else
+    local gap = CurrentTab().levelUp and not row.key
     -- Alt+click: the row's tooltip as a window of its own (FRV-80), on every tab
     if mouseButton ~= "RightButton" and IsAltKeyDown and IsAltKeyDown() then -- guide: row.sticky
         local tab = CurrentTab()
@@ -376,6 +380,7 @@ local function OnRowClick(button, mouseButton)
         end
         return
     end
+    if gap then return end
     -- Sell (FRV-50): a click selects the row for the post bar (at the AH its price is checked), Shift+click links it,
     -- right-click the menu; no search, no snipe, no recipe. Auctions (FRV-136): the same, a click searches the item.
     -- Buy (FRV-97): the same, a click selects the row for the bar and the listings panel (at the AH it is checked first)

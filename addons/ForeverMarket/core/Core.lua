@@ -124,6 +124,10 @@ FM.DEFAULTS = {
     tableTabFont = "medium",
     -- Items (FRV-328): the list it shows, "all" (every item with prices), "watch", "favs" or "ignored"
     tableItemsList = "all",
+    -- Learn (FRV-539): the list it shows, "learn" (its recipes) or "levelup" (the cheapest route to a skill, ui/LevelUp.lua);
+    -- Level up's Target skill (levelUpTarget, nil: the profession's cap) and Vendor only (levelUpVendorOnly) are saved
+    -- the same way, nil until set
+    tableLearnList = "learn",
     -- Favorites and Ignored (FRV-207): the view of each, "market" (Marketplace, their market table) or "gear" (Gear, their
     -- gear with the Upgrades tab's columns), the dropdown left of Refresh
     favoritesView = "market",
@@ -511,6 +515,8 @@ FM.CHAR_SETTINGS = {
     -- Items (FRV-278), the Upgrades tab's rarities, slots, "Upgrade", "BiS", "Set" (FRV-289) and "Owned" (FRV-244; its
     -- Level range and scale are the character's already, R.charInfo)
     tablePlace = true, tableProf = true, tableRarities = true,
+    -- Learn's Level up (FRV-539): its Target skill and Vendor only, the list's own filters like the profession
+    levelUpTarget = true, levelUpVendorOnly = true,
     -- Settings > Tabs: which tabs the marketplace shows (FRV-330), their buttons' size and font (FRV-332)
     tableTabs = true, tableTabSize = true, tableTabFont = true,
     upgradeRarities = true, upgradeSlots = true, upgradeBestPerSlot = true, upgradeOwned = true, upgradeOnly = true,
@@ -529,9 +535,10 @@ FM.CHAR_SETTINGS = {
 }
 
 -- The keys of a character's settings where nil is a value it chose (or its own state): the profession dropdown's "all",
--- the Profit tab's character before a choice (FM.PerfWho), no place on any tab (trade/Places.lua). On This character such
--- a key never reads the account's value (review round 4 of PR 108: the account's is written by All characters since 1.75)
-FM.CHAR_NIL = { tableProf = true, perfChar = true, tablePlace = true }
+-- the Profit tab's character before a choice (FM.PerfWho), no place on any tab (trade/Places.lua), Level up's Target
+-- skill at the cap and Vendor only off (FRV-539). On This character such a key never reads the account's value (review
+-- round 4 of PR 108: the account's is written by All characters since 1.75)
+FM.CHAR_NIL = { tableProf = true, perfChar = true, tablePlace = true, levelUpTarget = true, levelUpVendorOnly = true }
 
 -- The two scopes (FRV-254) and the version of the rule that chose one for a character of before 1.75: a later
 -- change of that rule raises it, so a character the earlier rule placed is looked at again

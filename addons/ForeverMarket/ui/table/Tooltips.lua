@@ -513,6 +513,12 @@ local function RowSource(row, tab)
         if best and best.src and best.use then return TAB_BY_ID[best.use], best.src end
         return nil, row
     end
+    -- a Level up stretch (FRV-539): its recipe's row of Craft or Learn, so a click searches its materials, Shift+click
+    -- snipes its main material and Ctrl+click opens its recipe as there; a stretch without a recipe has none
+    if tab.levelUp then
+        if not row.src then return nil, row end
+        return TAB_BY_ID[row.src.learned == false and "learn" or "latest"], row.src
+    end
     return tab, row
 end
 
@@ -773,6 +779,11 @@ local function RowTooltipLines(tip, tab, row, view, watch)
         TT = GameTooltip
         return
     end
+    if tab.levelUp then
+        FM.LevelUpTooltipLines(TT, row) -- a Level up stretch's own lines (FRV-539, ui/LevelUp.lua)
+        TT = GameTooltip
+        return
+    end
     TT:AddLine(IconText(row.key) .. QualityColor(row.key) .. Name(row.key) .. "|r")
     local use, src = RowSource(row, tab)
     -- the Watchlist: the watch first (FRV-146, ui/Watch.lua), then the row as on Favorites, by its best use's switches
@@ -857,6 +868,11 @@ local function RowHints(tab, row)
     end
     if tab.auctions then
         FM.AuctionsHints(GameTooltip, row) -- a click searches the item, no snipe (FRV-136)
+        return
+    end
+    -- a Level up stretch without a recipe (FRV-539): nothing to search, snipe or add
+    if tab.levelUp and not row.key then
+        GameTooltip:AddLine(FM.GuideHint("row.sticky"), HINT_R, HINT_G, HINT_B, true)
         return
     end
     GameTooltip:AddLine(FM.GuideHint("row.search"), HINT_R, HINT_G, HINT_B, true)
@@ -999,6 +1015,7 @@ local function RowId(tab, row)
     end
     -- one per item and suffix; one per auction (FRV-136); one per group and item on Buy (FRV-97)
     if tab.upgrades or tab.auctions or tab.buy then return row.id end
+    if tab.levelUp and FM.LevelUpRowId then return FM.LevelUpRowId(row) end -- one per stretch (FRV-539)
     return row.key
 end
 

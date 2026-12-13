@@ -3029,6 +3029,20 @@ H.test("picks: Over character level with a cap of 2: the level 45 recipe is Leve
     H.eq(out.pickWhy["134"], "needs level 45, you are 43 (Over character level cap is 1)", "over the cap")
 end)
 
+-- FRV-534: a trainer's recipe of a trainer you have not opened yet (an estimated skill, no price) is never a pick, as
+-- no estimated route is
+H.test("picks: a recipe of a trainer not opened yet is no pick: its price and skill are not known yet", function()
+    local FM, env = Setup({ ["134"] = 27, ["135"] = 27 })
+    local row = Craft("134", 60)
+    row.learned = false
+    row.craft.learn = { { kind = "trainer", unvisited = true, req = 1, est = true, where = "a Blacksmithing trainer" } }
+    local out = { crafts = { row, Craft("135", 60) } }
+    local picks = Compute(FM, env, out)
+    H.eq(picks["134"], nil, "no pick")
+    H.eq(out.pickWhy["134"], "recipe price or skill requirement not known yet", "the reason")
+    H.eq(picks["135"] ~= nil, true, "the learned recipe still is one")
+end)
+
 H.test("picks: a recipe your level allows is a pick that learns it", function()
     local FM, env = Setup({ ["134"] = 27 })
     env.UnitLevel = function() return 45 end

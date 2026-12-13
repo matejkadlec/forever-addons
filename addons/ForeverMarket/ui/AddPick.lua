@@ -455,9 +455,10 @@ local function Create()
 end
 
 -- Opens the dialog for an item: mode "pick" ("Add item to Picks...", or "Edit pick..." for a pick you added: its number
--- and max prices) or "snipe" ("Snipe materials...", "Snipe this item..."); from as FM.AddPickFrom gives it. Another item
--- replaces the one shown. Not while the marketplace is off (FRV-253)
-function FM.AddPickOpen(key, from, mode)
+-- and max prices) or "snipe" ("Snipe materials...", "Snipe this item..."); from as FM.AddPickFrom gives it; amount: the
+-- Amount it opens with in place of the plan's own number (a Level up stretch's items, FRV-539). Another item replaces
+-- the one shown. Not while the marketplace is off (FRV-253)
+function FM.AddPickOpen(key, from, mode, amount)
     if FM.MarketEnabled and not FM.MarketEnabled() then
         FM.PrintPartOff("market")
         return
@@ -475,7 +476,8 @@ function FM.AddPickOpen(key, from, mode)
         for k, v in pairs(type(w.edit.prices) == "table" and w.edit.prices or {}) do w.caps[k] = tonumber(v) end
     end
     for _, line in pairs(w.lines) do line.money.Write(nil) end
-    w.amount:SetText(w.edit and tostring(w.edit.n) or "")
+    amount = tonumber(amount)
+    w.amount:SetText(w.edit and tostring(w.edit.n) or (amount and amount >= 1 and tostring(math_floor(amount))) or "")
     Update(w)
     if opening then
         Place(w)

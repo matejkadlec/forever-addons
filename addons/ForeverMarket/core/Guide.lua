@@ -15,9 +15,10 @@ FM.GUIDE = GUIDE
 
 ---------------------------------------------------------------- tabs and groups
 
--- One entry per tab id of FM.TableTabs (ui/table/Tabs.lua) and per list of Items (TAB_BY_ID's listOf entries; the
--- Gear views of Favorites and Ignored are views of those lists, not lists of their own). text: what it is for, one
--- sentence (Settings > Tabs shows it as the checkbox's tooltip); needs: what it shows nothing without (optional)
+-- One entry per tab id of FM.TableTabs (ui/table/Tabs.lua) and per list of a tab (TAB_BY_ID's listOf entries: Items'
+-- lists, Learn's Level up; the Gear views of Favorites and Ignored are views of those lists, not lists of their own).
+-- text: what it is for, one sentence (Settings > Tabs shows it as the checkbox's tooltip); needs: what it shows nothing
+-- without (optional)
 GUIDE.tabs = {
     picks = { text = "The plan: what to craft, flip, buy from vendors or list from your bags with your budget.",
         needs = "scans over about two hours for sales rates, and your recipes read" },
@@ -31,7 +32,7 @@ GUIDE.tabs = {
         needs = "the Auction House open" },
     auctions = { text = "Your auctions on this character: running, sold and ended ones, with Undercut and Ahead.",
         needs = "the Auction House open, and your mailbox for sold and expired ones" },
-    learn = { text = "Every recipe still to learn, with what it costs and how it pays back; a recipe behind a reputation with the turn-ins that buy the standing.",
+    learn = { text = "Every recipe still to learn, with what it costs and how it pays back; a recipe behind a reputation with the turn-ins that buy the standing. Its dropdown shows Level up instead.",
         needs = "your recipes read, and the trainers and vendors you opened once" },
     farm = { text = "Mobs to farm, from Questie's drop data and your own farm log; herb nodes from your own gathers.",
         needs = "Questie (TomTom for the arrow)" },
@@ -45,10 +46,15 @@ GUIDE.tabs = {
     watch = { text = "Your price watches; right-click any row on any tab > Watch item price... adds one." },
     favs = { text = "Your favorite items; right-click any row > Add to Favorites adds one." },
     ignored = { text = "Items hidden from the other tabs and the picks; right-click a row > Stop ignoring this item brings one back." },
+    -- Learn's list (FRV-539)
+    levelup = { text = "The cheapest route from your skill in a profession to a target skill: which recipe to craft from which skill to which, how many crafts, what the materials cost and what comes back.",
+        needs = "a profession chosen in the dropdown left of Refresh, your recipes read, and prices" },
 }
 
 -- The lists of Items in the order of its dropdown, as the help page lists them (FRV-449)
 GUIDE.lists = { "watch", "favs", "ignored" }
+-- The lists of the other tabs, the help page's lines under their tab: Learn's Level up (FRV-539)
+GUIDE.tabLists = { learn = { "levelup" } }
 
 -- One line per group of the tab strip (TAB_STRIP.groups): what the group's tabs are for
 GUIDE.groups = {
@@ -143,18 +149,18 @@ GUIDE.clicks = {
 
     -- the marketplace's rows
     { id = "row.search", section = "rows", where = "A row", keys = "Click", hint = "search at the AH",
-        tabs = { "picks", "latest", "flips", "learn", "upgrades", "auctions", "database", "watch", "favs", "ignored" },
+        tabs = { "picks", "latest", "flips", "learn", "levelup", "upgrades", "auctions", "database", "watch", "favs", "ignored" },
         text = "Searches what the row buys at the Auction House (in Auctionator's Shopping tab when it is loaded); away from it a line in the chat." },
     { id = "row.snipe", section = "rows", where = "A row, at the Auction House", keys = "Shift+click",
-        hint = "snipe", tabs = { "picks", "latest", "flips", "learn", "database", "watch", "favs", "ignored" },
-        text = "Snipes what the row buys: a pick every AH purchase of its plan, a Craft or Learn row its main material." },
+        hint = "snipe", tabs = { "picks", "latest", "flips", "learn", "levelup", "database", "watch", "favs", "ignored" },
+        text = "Snipes what the row buys: a pick every AH purchase of its plan, a Craft, Learn or Level up row its main material." },
     { id = "row.snipeRestart", section = "rows", where = "A row, at the Auction House", keys = "Shift+right-click",
-        tabs = { "picks", "latest", "flips", "learn", "database", "watch", "favs", "ignored" },
+        tabs = { "picks", "latest", "flips", "learn", "levelup", "database", "watch", "favs", "ignored" },
         text = "Snipes the same with Bought now from 0." },
     { id = "row.link", section = "rows", where = "A row", keys = "Shift+click", hint = "link to chat",
         text = "Links the item in the chat box: away from the Auction House or with nothing to snipe; on Buy, Sell and Auctions always; on Farm the best drop." },
     { id = "row.recipe", section = "rows", where = "A row whose item this character can craft", keys = "Ctrl+click",
-        tabs = { "picks", "latest", "flips", "learn", "database", "watch", "favs", "ignored" },
+        tabs = { "picks", "latest", "flips", "learn", "levelup", "database", "watch", "favs", "ignored" },
         text = "Opens the profession window on the recipe, a pick's crafts in the count box." },
     -- the row tooltip's sections (FRV-546)
     { id = "row.hover", section = "rows", where = "A row", keys = "Hover",
@@ -162,7 +168,7 @@ GUIDE.clicks = {
     { id = "row.sticky", section = "rows", where = "A row", keys = "Alt+click", hint = "make this tooltip sticky",
         text = "Opens the row's tooltip as a window of its own that stays." },
     { id = "row.menu", section = "rows", where = "A row", keys = "Right-click", hint = "for more options",
-        tabs = { "picks", "latest", "flips", "buy", "sell", "auctions", "learn", "upgrades", "database", "watch", "favs", "ignored" },
+        tabs = { "picks", "latest", "flips", "buy", "sell", "auctions", "learn", "levelup", "upgrades", "database", "watch", "favs", "ignored" },
         text = "Opens the row's menu: watch its price, add it to Favorites or ignore it, snipe its materials, show it on the Buy tab, its price history and more." },
     { id = "farm.waypoint", section = "rows", where = "A Farm row", keys = "Click", tabs = { "farm" },
         text = "A TomTom arrow to the spawns, the dungeon's entrance or where you gathered a herb node; without TomTom the place in the chat." },
