@@ -241,28 +241,51 @@ local function FlipTooltip(row)
     end
 end
 
+-- A pick's Confidence section with nothing to say (FRV-547): 100% and no note under it, so it is left out. reasons[i]
+-- is its heading
+local function ConfQuiet(pick, reasons, i)
+    if math_floor((pick.conf or 0) * 100 + 0.5) < 100 then return false end
+    for j = i + 1, #reasons do
+        local kind = reasons[j][1]
+        if kind == "h" or kind == "s" then break end
+        if kind ~= "c" then return false end
+    end
+    return true
+end
+
 -- pick.reasons: { "h", text, section } heading (section: its id in Settings > Tooltips, FRV-546; the lines up to the
 -- next heading or shared section belong to it), { "l", label, value } line, { "n", text, color } note, { "p", label }
--- the Make line of a craft pick, written now from what you crafted since its plan (FRV-104: "20 / 51"), { "s", id } a
--- section every row tooltip shares (FRV-68, ui/RowTips.lua: recipe, materials, result, sell, market; each sets its own
--- section), from the pick's row and the data its plan handed over
+-- the Make line of a craft pick, written now from what you crafted since its plan (FRV-104: "20 / 51"; FRV-547: only
+-- once some are crafted), { "c", expected } the Confidence line, written from pick.conf (FRV-547: "85% of the expected
+-- 69s 85c = 59s 37c"; the section is left out at 100% without a note), { "s", id } a section every row tooltip shares
+-- (FRV-68, ui/RowTips.lua: recipe, materials, result, sell, market; each sets its own section), from the pick's row
+-- and the data its plan handed over
 local function PickTooltip(pick)
     Note((KIND_LABEL[PickKind(pick)] or pick.kind) .. GREY .. string_format("  pick #%d", pick.rank or 0) .. "|r", WHITE)
-    -- a frozen plan (FRV-404): it stays as you froze it; what the AH can no longer give it in red
+    -- a frozen plan (FRV-404): it stays as you froze it, one line (FRV-547); what the AH can no longer give it in red
     if pick.frozen then
-        Note("Frozen: this plan no longer updates", FM.COLOR.BLUE)
-        Note((type(pick.frozenAt) == "number" and ("Frozen " .. date("%d %b, %H:%M", pick.frozenAt) .. ". ") or "")
-            .. "Right-click > Unfreeze plan to plan it again.")
+        Note("Frozen" .. (type(pick.frozenAt) == "number" and (" " .. date("%d %b, %H:%M", pick.frozenAt)) or "")
+            .. " (right-click: Unfreeze plan)", FM.COLOR.BLUE)
         for _, line in ipairs(FM.FrozenShortText and FM.FrozenShortText(pick, true) or {}) do Note(line, RED) end
     end
-    for _, r in ipairs(pick.reasons or {}) do
-        if r[1] == "h" then
+    local reasons = pick.reasons or {}
+    local skip = false
+    for i, r in ipairs(reasons) do
+        if r[1] == "h" or r[1] == "s" then skip = r[1] == "h" and r[3] == "conf" and ConfQuiet(pick, reasons, i) end
+        if skip then
+            -- the quiet Confidence section: nothing of it
+        elseif r[1] == "h" then
             Sec(r[3])
             Header(r[2])
         elseif r[1] == "l" then
             Line(r[2], r[3])
         elseif r[1] == "p" then
-            Line(r[2], FM.PickMakeText and FM.PickMakeText(pick) or "?")
+            local crafted = FM.PickProgress and FM.PickProgress(pick)
+            if crafted and crafted > 0 then Line(r[2], FM.PickMakeText(pick)) end
+        elseif r[1] == "c" then
+            local e = tonumber(r[2]) or 0
+            Note(string_format("%d%% of the expected %s = %s", math_floor((pick.conf or 0) * 100 + 0.5), Money(e),
+                Money(math_floor(e * (pick.conf or 0) + 0.5))), WHITE)
         elseif r[1] == "s" then
             FM.TipPickSection(TT, r[2], pick)
         else
@@ -849,10 +872,15 @@ local function RowHints(tab, row)
         GameTooltip:AddLine(FM.GuideHint("row.snipe", repriced and "sniped for this plan, sets this plan's prices (adds no units)"
             or "already sniped for this plan, adds nothing"), HINT_R, HINT_G, HINT_B, true)
         GameTooltip:AddLine(FM.GuideHint("row.snipeRestart", verb .. " with Bought now from 0"), HINT_R, HINT_G, HINT_B, true)
+    elseif targets and tab.picks then
+        -- a pick: how many AH purchases it sends (FRV-547; the steps line and Materials list them), what is still to buy
+        GameTooltip:AddLine(FM.GuideHint("row.snipe", string_format("%s (%d AH purchase%s%s)", verb, #targets,
+            #targets == 1 and "" or "s", status == "left" and " still to buy" or "")), HINT_R, HINT_G, HINT_B, true)
+        GameTooltip:AddLine(FM.GuideHint("row.snipeRestart", verb .. " with Bought now from 0"), HINT_R, HINT_G, HINT_B, true)
     elseif targets then
-        -- the units it sends (FRV-185): a pick what is still to buy
-        GameTooltip:AddLine(FM.GuideHint("row.snipe", verb .. (tab.picks and ", " or " ") .. (status == "left" and "what is still to buy, " or "")
-            .. SnipeLabel(targets, true) .. " (adds to what it already snipes)"), HINT_R, HINT_G, HINT_B, true)
+        -- the units it sends (FRV-185)
+        GameTooltip:AddLine(FM.GuideHint("row.snipe", verb .. " " .. SnipeLabel(targets, true)
+            .. " (adds to what it already snipes)"), HINT_R, HINT_G, HINT_B, true)
         GameTooltip:AddLine(FM.GuideHint("row.snipeRestart", verb .. " with Bought now from 0"), HINT_R, HINT_G, HINT_B, true)
     else
         GameTooltip:AddLine(FM.GuideHint("row.link"), HINT_R, HINT_G, HINT_B, true)
@@ -893,7 +921,18 @@ end
 
 local function ShowRowTooltip(button)
     local row = button.row
-    if not row then return end
+    if not row then
+        -- the heading of the picks out of scope (FRV-547): what out of scope means, once here instead of under each one
+        local e = button.element
+        if e and e.section == "extra" and FM.PICK_OUT_TIP then
+            GameTooltip:SetOwner(button, "ANCHOR_CURSOR_RIGHT", 16, 0)
+            FM.RowTipWidth(GameTooltip)
+            GameTooltip:AddLine(HEAD .. "Also good, but out of scope|r")
+            GameTooltip:AddLine(FM.PICK_OUT_TIP, 1, 1, 1, true)
+            GameTooltip:Show()
+        end
+        return
+    end
     local tab = CurrentTab()
     -- Settings > Tooltips (FRV-546): no row tooltip while "Enable row tooltips" is off or every section the row would
     -- show is off; Click hints off: no hints

@@ -180,11 +180,12 @@ H.test("flip check: the plan shows the answer in place, held or with Auto-refres
     H.eq(pick.unconfirmed, nil, "confirmed")
     H.eq(math.abs(pick.conf - conf / 0.85) < 1e-9, true, "its confidence back from the cut")
     H.eq(Note(pick, "Confirmed by the AH search at") ~= nil, true, "the tooltip says so")
+    -- the tooltip's Confidence line is written from pick.conf (FRV-547: { "c", expected }, PickTooltip)
     local confLine
     for _, r in ipairs(pick.reasons) do
-        if r[1] == "l" and r[2] == "Confidence" then confLine = r[3] end
+        if r[1] == "c" then confLine = r end
     end
-    H.eq(confLine, string.format("%d%%", math.floor(pick.conf * 100 + 0.5)), "the tooltip's Confidence line too")
+    H.eq(confLine ~= nil, true, "the tooltip's Confidence line reads the confidence back")
     H.eq(math.abs(FM.trade.pickExpected - pick.expected) < 1e-6, true, "and the plan's expected")
     -- a search of another item changes nothing
     FM.SearchLive("900", { { aid = 1, qty = 1, buyout = 100, left = 60, owner = "?" } }, true)
@@ -347,7 +348,7 @@ H.test("flip check: an out of scope flip's live note is found by its mark, not i
     H.eq(Note(pick, "Out of scope: pick #1") ~= nil, true, "the out of scope line stays")
     local confLine
     for _, r in ipairs(pick.reasons) do
-        if r[1] == "l" and r[2] == "Confidence" then confLine = r[3] end
+        if r[1] == "c" then confLine = r end
     end
     H.eq(confLine ~= nil, true, "the Confidence line stays")
 end)

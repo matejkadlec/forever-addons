@@ -309,10 +309,11 @@ FM.TipPad = Pad -- for the tests
 
 ---------------------------------------------------------------- texts shared with Flip's tooltip
 
--- A material priced at its reference (FRV-196): " (8h average of the cheapest; now 78c)", else ""
+-- A material priced at its reference (FRV-196): " (8h average; now 78c)" (of the cheapest price, "8h average of the
+-- cheapest" until 1.148), else ""
 function FM.RefNote(m)
     if not (m and m.now and m.refHours) then return "" end
-    return string_format(" (%dh average of the cheapest; now %s%s)", math_ceil(m.refHours - 0.01), Money(m.now), GREY)
+    return string_format(" (%dh average; now %s%s)", math_ceil(m.refHours - 0.01), Money(m.now), GREY)
 end
 
 -- The list price of a row and how it was worked out
@@ -347,15 +348,19 @@ end
 
 -- Under the item: the specialization (FRV-110) and the reputation (FRV-246) a recipe still to learn needs, red while
 -- you lack them; the recipe, its profession and what it makes; its skill-up color at your skill now (FRV-291)
-function FM.TipRecipe(tt, craft)
+function FM.TipRecipe(tt, craft, key, onPick)
     if type(craft) ~= "table" then return end
     FM.TipSection(tt, nil) -- under the name: no section of its own (FRV-546)
     if craft.specNeed then Note(tt, string_format("Requires %s specialization", craft.specNeed), RED) end
     local repLine, repMet
     if FM.RepLine then repLine, repMet = FM.RepLine(craft) end
     if repLine then Note(tt, repLine, not repMet and RED or nil) end
-    Note(tt, string_format("%s, %s%s", craft.recipe or "?", craft.profName or craft.prof or "?",
-        (craft.makes or 1) > 1 and string_format(", makes %d", craft.makes) or ""), LABEL)
+    -- the recipe, its profession, "makes 2": only when it says more than the item's name above it (FRV-547), a recipe
+    -- named unlike its item or one that makes more than one
+    if (craft.makes or 1) > 1 or not key or craft.recipe ~= Name(key) then
+        Note(tt, string_format("%s, %s%s", craft.recipe or "?", craft.profName or craft.prof or "?",
+            (craft.makes or 1) > 1 and string_format(", makes %d", craft.makes) or ""), LABEL)
+    end
     -- the Legacy perk Master Chef (FRV-412): the average every number of the row is per craft and per unit at
     local chef = FM.MasterChefText and FM.MasterChefText(craft)
     if chef then Note(tt, chef) end
@@ -380,8 +385,8 @@ function FM.TipRecipe(tt, craft)
         Note(tt, string_format("%s by %s%s", craft.learned and "Crafted" or "To learn", FM.CraftCharLabel(craft),
             LABEL .. (age and (", recipes read " .. age) or "")), LABEL)
     end
-    -- the other characters that know it too (FRV-12)
-    if type(craft.knownBy) == "table" and #craft.knownBy > 0 and FM.CharacterLabel then
+    -- the other characters that know it too (FRV-12); a pick has chosen its character (FRV-547: none there)
+    if not onPick and type(craft.knownBy) == "table" and #craft.knownBy > 0 and FM.CharacterLabel then
         local names = {}
         for i, c in ipairs(craft.knownBy) do names[i] = FM.CharacterLabel(c) end
         Note(tt, "Also known by " .. table.concat(names, LABEL .. ", "), LABEL)
@@ -695,8 +700,13 @@ local function PlanNotes(m, e, notes, extended)
     if type(e) ~= "table" then return end
     local why = e.buyWhy
     if type(why) == "table" and why.at then
+        -- not where it only repeats the line's own "(craft price X)" (FRV-547): kept where the units it bought would
+        -- cost another price to craft, or where it adds the crafting time buying saves
+        local craft = m.src == "craft" and m or m.craftAlt
         local premium = extended and FM.BuyPremiumText(why.at, why.vs, why.secs, true)
-        if extended then
+        local saves = premium and type(why.secs) == "number" and why.secs > 0
+        local other = not (craft and type(craft.unit) == "number" and math_floor(craft.unit + 0.5) == math_floor(why.at + 0.5))
+        if extended and (other or saves) then
             notes[#notes + 1] = { "bought: crafting costs " .. Money(why.at) .. GREY .. " each" .. (premium and (", " .. premium) or "") }
         end
     elseif type(why) == "table" and why.missing then
@@ -876,16 +886,25 @@ end
 
 -- Result per craft of a Craft row: its cost, what it brings after the cut, the profit, the time, what its main
 -- material may cost, the lowest price that pays. Extended Result tooltip off (FRV-546, the default): the cost, after the
--- cut, the profit and the estimates' note only
-function FM.TipResult(tt, row)
+-- cut, the profit and the estimates' note only. pick: a pick's, whose Cost, After the cut, Profit and Craft time carry
+-- the plan's total, the value times its crafts (FRV-547: pick.matRuns, the "for 7 crafts" of Materials); a Craft or
+-- Learn row has no plan and no totals
+function FM.TipResult(tt, row, pick)
     local view = FM.TipView(tt)
     local more = not view or view.resultMore
+    local runs = type(pick) == "table" and tonumber(pick.matRuns) or nil
+    if runs and runs <= 0 then runs = nil end
+    -- "  (4g 63s total)"
+    local function Total(value, Format)
+        if not runs then return "" end
+        return GREY .. "  (|r" .. Format(value * runs) .. GREY .. " total)|r"
+    end
     FM.TipSection(tt, "result")
     Header(tt, "Result per craft")
-    if row.cost then Line(tt, "Cost", Money(row.cost)) end
+    if row.cost then Line(tt, "Cost", Money(row.cost) .. Total(row.cost, Money)) end
     if row.net then
-        Line(tt, "After the 5% AH cut", Money(row.net))
-        Line(tt, "Profit", P1g(row.profit))
+        Line(tt, "After the 5% AH cut", Money(row.net) .. Total(row.net, Money))
+        Line(tt, "Profit", P1g(row.profit) .. Total(row.profit, P1g))
         if more then Line(tt, "PPG", P1g(row.p1g, row.approx)) end
     end
     if not more then
@@ -893,7 +912,12 @@ function FM.TipResult(tt, row)
         return
     end
     local seconds, matSeconds = FM.CraftRowSeconds(row)
-    if seconds then
+    if seconds and runs then
+        -- a pick: the time and the plan's (FRV-547), "Craft time: 1m 14s (8m 35s total)"
+        Line(tt, "Craft time", Duration(seconds) .. GREY .. "  (|r" .. Duration(seconds * runs) .. GREY .. " total)|r")
+        local perHour = FM.CraftProfitPerHour and FM.CraftProfitPerHour(row)
+        if perHour then Line(tt, "PPH", P1g(perHour, row.approx) .. GREY .. "  of crafting|r") end
+    elseif seconds then
         local per1g = TimePer1g(row)
         -- the materials it crafts add their crafting time, bought ones none (FRV-69)
         local incl = (matSeconds or 0) > 0 and string_format("  incl. 0.5s between crafts and %.1fs crafting its materials", matSeconds)
@@ -926,7 +950,8 @@ function FM.TipSell(tt, row, listText)
     Header(tt, "Sell")
     Line(tt, "List at", listText or FM.TipSellText(row))
     if row.sellMin and row.sellMax and (row.avgN or 0) > 1 then
-        Line(tt, "Last 3 days", Money(row.sellMin) .. " - " .. Money(row.sellMax) .. GREY .. string_format("  %d scans", row.avgN) .. "|r")
+        -- (without its scans' count since FRV-547)
+        Line(tt, "Last 3 days", Money(row.sellMin) .. " - " .. Money(row.sellMax))
     end
 end
 
@@ -1014,7 +1039,7 @@ end
 -- A Craft row's tooltip under its item (Craft, Learn, and a favorite, watch or item whose best use is one): the
 -- recipe, Learn it, Materials, the crafting stations you lack, Result per craft, Sell, Market
 function FM.TipCraft(tt, row)
-    FM.TipRecipe(tt, row.craft)
+    FM.TipRecipe(tt, row.craft, row.key)
     -- the Bartering line once per tooltip (FRV-452): under Learn it when it wrote it, else under the materials
     local barterShown = row.learned == false and FM.TipLearn(tt, row)
     FM.TipMaterials(tt, row, nil, barterShown)
@@ -1034,11 +1059,11 @@ function FM.TipPickSection(tt, id, pick)
     local row = pick.row or (pick.cand and pick.cand.row)
     if type(row) ~= "table" then return end
     if id == "recipe" then
-        FM.TipRecipe(tt, row.craft)
+        FM.TipRecipe(tt, row.craft, row.key, true)
     elseif id == "materials" then
         FM.TipMaterials(tt, row, pick)
     elseif id == "result" then
-        FM.TipResult(tt, row)
+        FM.TipResult(tt, row, pick)
     elseif id == "sell" then
         -- a wait lists at its target price once the price is back (its Why wait says when)
         local listText

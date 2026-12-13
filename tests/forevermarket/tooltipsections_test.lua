@@ -145,17 +145,18 @@ end)
 H.test("tooltip sections: a section off drops its heading, its lines and the blank line before; Craft's defaults", function()
     local FM, env = Load()
     local row = CraftRow()
+    row.craft.makes = 2 -- a recipe line under the name (FRV-547: only when it says more than the name)
     FM.trade = { crafts = { row } }
     local lines = FM.StickyContent("latest", "800")
     H.same(Headers(lines), { "Materials per craft (priced for 5 crafts)", "Result per craft", "Sell" },
         "the defaults: Market hidden on Craft")
-    H.eq(Has(lines, "Thick Armor Kit, Leatherworking"), true, "the recipe under the name stays")
+    H.eq(Has(lines, "Thick Armor Kit, Leatherworking, makes 2"), true, "the recipe under the name stays")
     NoDoubleBlank(lines, "defaults")
     FM.SetRowTipSection("latest", "materials", false)
     lines = FM.StickyContent("latest", "800")
     H.same(Headers(lines), { "Result per craft", "Sell" }, "Materials off")
     H.eq(Has(lines, "Cured Thick Hide"), false, "none of its lines")
-    H.eq(lines[1].text ~= " " and Texts(lines)[2], "Thick Armor Kit, Leatherworking", "the name, the recipe under it")
+    H.eq(lines[1].text ~= " " and Texts(lines)[2], "Thick Armor Kit, Leatherworking, makes 2", "the name, the recipe under it")
     H.eq(lines[3].text, " ", "one blank line before Result per craft")
     NoDoubleBlank(lines, "Materials off")
     -- the hover tooltip: the same lines, then the hints
@@ -248,7 +249,7 @@ H.test("tooltip sections: Extended Materials off keeps the red notes and the one
         return out
     end
     local on = Notes(true)
-    H.same(on, { "8h average of the cheapest; now " .. Uncolored(FM.MoneyShort(1700)), "crafted: buying 20% dearer",
+    H.same(on, { "8h average; now " .. Uncolored(FM.MoneyShort(1700)), "crafted: buying 20% dearer",
         "too few listed for a batch" }, "on: the reference price, how much dearer buying is, the red note")
     H.same(Notes(false), { "too few listed for a batch" }, "off: only the red note")
     -- a material crafted because too few are listed: that note explains the dearer way and stays
