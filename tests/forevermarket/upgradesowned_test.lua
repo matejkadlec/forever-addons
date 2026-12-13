@@ -1,15 +1,13 @@
--- ForeverMarket: gear you own on the Upgrades tab (FRV-206). Rules:
+-- ForeverMarket: gear you own and the Upgrades tab (FRV-206; FRV-605: never a row). Rules:
 --   * the gear in your bags (read live), your bank (read while it is open, saved as it closes from its last reading:
 --     R.gearBank[char]) and the account bank (R.accountGear, saved at each read while the bank is open) is kept as
---     item key and variant ("key/variant"); equipped items are in no reading
---   * each owned item is a row next to the AH listings, one per item and bonus key at the nearest place (bags, bank,
---     account bank), scored by the same code and shown only when it is an upgrade, inside the same Level, Rarities and
---     Slots filters
---   * its Item cell ends in grey "(bags)" / "(bank)" / "(account bank)", Price and Cost-Benefit read green "owned" and
---     it sorts above every Cost-Benefit, largest first; Cost-Benefit and the typical price stay the AH rows' own
---   * its tooltip says where it is ("In your bank (last seen 2d ago)") and has no price, Cost-Benefit or time left
---   * "Owned" ("Owned gear" until 1.78, settings.upgradeOwned, on by default) lists them; unchecked they go
---   * Shift+click at the AH (and the menu) buys nothing: one chat line says where it is
+--     item key and variant ("key/variant"), one candidate per item and bonus key at the nearest place (bags, bank,
+--     account bank); equipped items are in no reading
+--   * since 1.154 (FRV-605, "Owned" gone) gear you own is never a row of the tab, in no filter combination (Upgrade,
+--     BIS, BCS, Set): nothing to buy; it only counts as a set bundle's free piece (upgradesets_test.lua), so it is
+--     scored only while Set is checked
+--   * owning gear changes no number of the AH rows
+--   * Shift+click at the AH on gear you own (a bundle's piece) buys nothing: one chat line says where it is
 
 local H = require("harness")
 
@@ -156,103 +154,76 @@ local function Sorted(rows)
 end
 
 local function Find(rows, id)
-    for _, row in ipairs(rows) do if row.id == id then return row end end
+    for _, row in ipairs(rows or {}) do if row.id == id then return row end end
     return nil
 end
 
-local function Cell(FM, i, row)
-    return FM.UPGRADE_COLUMNS[i].text(row)
+-- A candidate of the tab (FM.UpgradeCandidates: the AH listings and the gear you own) by id
+local function Candidate(FM, id)
+    return Find(FM.UpgradeCandidates(), id)
 end
 
-local function TipLines(FM, row)
-    local lines = {}
-    FM.UpgradeTooltipLines({ AddLine = function(_, text) lines[#lines + 1] = Plain(text) end }, row, false)
-    return lines
-end
-
-H.test("owned gear: an upgrade in your bags is a row with (bags) and owned, above the AH rows", function()
-    -- the skullcap is an upgrade, the dusty cloak is none, linen cloth is no gear
-    local FM, env = Load({ [BAG] = { { 13129 }, { 6600 }, { 2589 } } })
-    local rows = Rows(FM, env)
-    H.eq(Sorted(rows), "11118: 13129::own 15638: 2826:", "the AH rows and the skullcap; no cloak, no cloth")
-    local cap = Find(rows, "13129::own")
-    H.eq(rows[1], cap, "the owned row first: it sorts above every Cost-Benefit")
-    H.eq(Plain(Cell(FM, 1, cap)), "Slayer's Skullcap (bags)", "Item: the name, then where it is")
-    H.eq(Cell(FM, 1, cap):find("|cFF9D9D9D(bags)|r", 1, true) ~= nil, true, "the place in grey")
-    H.eq(Cell(FM, 4, cap), "|cFF33FF66owned|r", "Price: green owned")
-    H.eq(Cell(FM, 6, cap), "|cFF33FF66owned|r", "Cost-Benefit: green owned")
-    H.eq(Cell(FM, 5, cap), "25%", "Upgrade: Pawn's %")
-    H.eq(cap.cb, nil, "no Cost-Benefit number")
-    H.eq(FM.UPGRADE_COLUMNS[4].sort(cap), 0, "Price sorts as nothing to pay")
-    local lines = TipLines(FM, cap)
-    H.eq(lines[2], "In your bags", "the tooltip says where it is")
-    H.eq(lines[3], "Upgrade:  25% over [Worn 13129]", "and what it beats")
-    H.eq(table.concat(lines, "|"):find("Price", 1, true), nil, "no price")
-    H.eq(table.concat(lines, "|"):find("Cost-Benefit", 1, true), nil, "no Cost-Benefit")
-    H.eq(table.concat(lines, "|"):find("Time left", 1, true), nil, "no time left")
-end)
-
-H.test("owned gear: owning an upgrade changes no number of the AH rows; unchecked the owned rows go", function()
+H.test("owned gear: never a row of the tab, in any filter combination; the AH rows' numbers stay", function()
     local FM0, env0 = Load({ [BAG] = {} })
     local before = {}
     for _, row in ipairs(Rows(FM0, env0)) do before[row.id] = row.cb end
-    local FM, env = Load({ [BAG] = { { 13129 }, { 15638, 12733 } } })
-    local rows = Rows(FM, env)
-    H.eq(Sorted(rows), "11118: 13129::own 15638: 15638:12733:own 2826:", "the same item on the AH and in your bags: two rows")
-    for id, cb in pairs(before) do H.eq(Find(rows, id).cb, cb, id .. ": the same Cost-Benefit") end
-    H.eq(FM.UpgradesFilter().owned, true, "Owned is on by default")
-    H.eq(FM.DEFAULTS.upgradeOwned, true, "its default")
-    -- the checkbox in the filter row
-    local f = env.CreateFrame()
-    f.search = env.CreateFrame()
-    FM.UpgradesCreateFilters(f)
-    local box = f.upgradeFilters.owned
-    H.eq(Plain(box.label:GetText()), "Owned", "its label (FRV-244: \"Owned gear\" until 1.78)")
-    FM.UpgradesShowFilters(f, true)
-    box.GetChecked = function() return false end
-    box.scripts.OnClick(box)
-    H.eq(FM.GetSettings().upgradeOwned, false, "unchecked: saved")
-    rows = Rows(FM, env)
-    H.eq(Sorted(rows), "11118: 15638: 2826:", "no owned rows")
-    for id, cb in pairs(before) do H.eq(Find(rows, id).cb, cb, id .. ": still the same Cost-Benefit") end
-    box.GetChecked = function() return true end
-    box.scripts.OnClick(box)
-    H.eq(Sorted(Rows(FM, env)), "11118: 13129::own 15638: 15638:12733:own 2826:", "checked again: back")
-    -- BiS (Best per slot) picks among the AH rows; an owned row stays
-    FM.GetSettings().upgradeBestPerSlot = true
-    H.eq(Find(Rows(FM, env), "13129::own") ~= nil, true, "BiS keeps the owned rows")
+    H.eq(Sorted(Rows(FM0, env0)), "11118: 15638: 2826:", "the AH rows")
+    -- the skullcap is an upgrade, the shoulder pads are on the AH too, the dusty cloak is none, linen cloth is no gear
+    local FM, env = Load({ [BAG] = { { 13129 }, { 15638, 12733 }, { 6600 }, { 2589 } } })
+    H.eq(Candidate(FM, "13129::own") ~= nil, true, "the skullcap is read: a candidate")
+    local s = FM.GetSettings()
+    for _, only in ipairs({ true, false }) do
+        for _, mode in ipairs({ "bis", "bcs", "none" }) do
+            for _, set in ipairs({ true, false }) do
+                s.upgradeOnly, s.upgradeSets = only, set
+                FM.UpgradesSetBestMode("bis", mode == "bis")
+                FM.UpgradesSetBestMode("bcs", mode == "bcs")
+                local what = "Upgrade " .. tostring(only) .. ", " .. mode .. ", Set " .. tostring(set)
+                local rows = Rows(FM, env)
+                for _, row in ipairs(rows) do
+                    H.eq(row.owned, nil, what .. ": not owned: " .. row.id)
+                    H.eq(row.id:find(":own", 1, true), nil, what .. ": no owned id: " .. row.id)
+                end
+                H.eq(Sorted(rows), "11118: 15638: 2826:", what .. ": the AH rows alone")
+                for id, cb in pairs(before) do H.eq(Find(rows, id).cb, cb, what .. ": " .. id .. ": the same Cost-Benefit") end
+            end
+        end
+    end
+    -- the settings of before 1.154 are gone
+    H.same({ FM.DEFAULTS.upgradeOwned, FM.CHAR_SETTINGS.upgradeOwned, FM.UpgradesFilter().owned, FM.UpgradesOwnedOn }, {},
+        "no Owned setting, filter or function")
 end)
 
-H.test("owned gear: the same filters apply; an item for a later level shows once the range takes it in", function()
-    local FM, env = Load({ [BAG] = { { 9414 }, { 4000 } } })
-    H.eq(Find(Rows(FM, env), "9414::own"), nil, "a level 50 belt is outside 39 to 45")
-    H.eq(Find(Rows(FM, env), "4000::own"), nil, "a poor cloak is outside the rarities")
-    FM.UpgradesSetLevelRange(39, 50)
-    local belt = Find(Rows(FM, env), "9414::own")
-    H.eq(belt ~= nil, true, "a range up to 50 lists it")
-    H.eq(belt.tooHigh, true, "above your level")
-    H.eq(Cell(FM, 3, belt), "|cFFFF5555" .. "50|r", "its level in red")
-    FM.GetSettings().upgradeSlots.INVTYPE_WAIST = false
-    H.eq(Find(Rows(FM, env), "9414::own"), nil, "Slots: no waist")
+H.test("owned gear: scored only while Set is checked (a set bundle's free piece)", function()
+    local FM, env = Load({ [BAG] = { { 13129 } } })
+    Rows(FM, env)
+    H.eq(Candidate(FM, "13129::own").scored, true, "Set checked (the default): scored for the bundles")
+    local FM2, env2 = Load({ [BAG] = { { 13129 } } })
+    FM2.GetSettings().upgradeSets = false
+    Rows(FM2, env2)
+    H.eq(Candidate(FM2, "13129::own").scored, nil, "Set unchecked: not even loaded")
+    H.eq(FM2.UpgradesBusy() and true or false, false, "and the work is done")
+    -- Set checked again: the work starts again and scores it
+    FM2.GetSettings().upgradeSets = true
+    Rows(FM2, env2)
+    H.eq(Candidate(FM2, "13129::own").scored, true, "checked again: scored")
 end)
 
-H.test("owned gear: the bank is read while open, saved as it closes and listed after a relog without opening it", function()
+H.test("owned gear: the bank is read while open, saved as it closes and known after a relog without opening it", function()
     local containers = { [BAG] = {}, [BANK_TAB] = { { 13129 }, { 2589 } } }
     local FM, env = Load(containers)
-    H.eq(Find(Rows(FM, env), "13129::own"), nil, "the bank never opened: nothing known of it")
+    H.eq(Candidate(FM, "13129::own"), nil, "the bank never opened: nothing known of it")
     env.FireEvent("BANKFRAME_OPENED")
-    local cap = Find(Rows(FM, env), "13129::own")
-    H.eq(cap ~= nil and cap.place, "bank", "while open: in the bank")
-    H.eq(TipLines(FM, cap)[2], "In your bank", "the bank is open: no age")
+    H.eq(Candidate(FM, "13129::own").place, "bank", "while open: in the bank")
     -- moved into the bags while the bank is open
     containers[BANK_TAB] = { [2] = { 2589 } }
     containers[BAG] = { { 13129 } }
     env.FireEvent("BAG_UPDATE_DELAYED")
-    H.eq(Find(Rows(FM, env), "13129::own").place, "bags", "moved: in the bags now")
+    H.eq(Candidate(FM, "13129::own").place, "bags", "moved: in the bags now")
     containers[BAG] = {}
     containers[BANK_TAB] = { { 13129 } }
     env.FireEvent("BAG_UPDATE_DELAYED")
-    H.eq(Find(Rows(FM, env), "13129::own").place, "bank", "and back")
+    H.eq(Candidate(FM, "13129::own").place, "bank", "and back")
     -- the bank closes: its containers are gone by then, the last reading while open is saved
     containers[BANK_TAB] = nil
     env.FireEvent("BANKFRAME_CLOSED")
@@ -263,10 +234,10 @@ H.test("owned gear: the bank is read while open, saved as it closes and listed a
     local FM2, env2 = Load({ [BAG] = {} }, db)
     env2.clock = env2.clock + 2 * DAY
     FM2.R().last.t = env2.clock - 5 * 60
-    cap = Find(Rows(FM2, env2), "13129::own")
+    local cap = Candidate(FM2, "13129::own")
     H.eq(cap ~= nil and cap.place, "bank", "after the relog: still in the bank")
-    H.eq(Plain(Cell(FM2, 1, cap)), "Slayer's Skullcap (bank)", "(bank)")
-    H.eq(TipLines(FM2, cap)[2], "In your bank (last seen 2d ago)", "when it was seen there")
+    H.eq(cap.live, false, "known from the saved reading: the bank is closed")
+    H.eq(Find(Rows(FM2, env2), "13129::own"), nil, "and no row")
 end)
 
 H.test("owned gear: the account bank, and the nearest place for an item in two", function()
@@ -276,56 +247,25 @@ H.test("owned gear: the account bank, and the nearest place for an item in two",
     env.clock = env.clock + 1
     env.Run() -- the account bank is read a second after the bank opens (scan/Characters.lua)
     H.eq(FM.R().accountGear, FM.Stamp(env.clock) .. "|13129/,15638/:1:12733", "R.accountGear: key and variant")
-    local rows = Rows(FM, env)
-    H.eq(Find(rows, "13129::own").place, "account", "only in the account bank")
-    H.eq(Find(rows, "15638:12733:own").place, "bank", "in the bank and the account bank: the bank")
-    H.eq(Plain(Cell(FM, 1, Find(rows, "13129::own"))), "Slayer's Skullcap (account bank)", "(account bank)")
+    H.eq(Candidate(FM, "13129::own").place, "account", "only in the account bank")
+    H.eq(Candidate(FM, "15638:12733:own").place, "bank", "in the bank and the account bank: the bank")
     env.FireEvent("BANKFRAME_CLOSED")
     env.clock = env.clock + 3 * 3600
-    H.eq(TipLines(FM, Find(Rows(FM, env), "13129::own"))[2], "In your account bank (last seen 3h ago)", "its age")
+    H.eq(Candidate(FM, "13129::own").place, "account", "closed: still known in the account bank")
     -- /fm forget drops another character's bank reading
     FM.R().gearBank.Other = FM.Stamp(env.clock) .. "|13129/"
     FM.ForgetCharacter("Other")
     H.eq(FM.R().gearBank.Other, nil, "forgotten with the character")
 end)
 
-H.test("owned gear: Shift+click at the AH buys nothing and says where it is; the menu offers no purchase", function()
+H.test("owned gear: the buy window buys nothing of gear you own and says where it is", function()
     local FM, env = Load({ [BAG] = { { 13129 } } })
-    local cap = Find(Rows(FM, env), "13129::own")
+    Rows(FM, env)
+    local cap = Candidate(FM, "13129::own")
     FM.ahOpen = true
-    env.IsShiftKeyDown = function() return true end
-    env.IsControlKeyDown = function() return false end
-    env.IsAltKeyDown = function() return false end
     env.printed = {}
-    FM.TableRowClick({ row = cap }, "LeftButton")
+    FM.UpgradeBuyOpen(cap)
     H.eq(Plain(env.printed[#env.printed] or ""):find("Slayer's Skullcap is yours already: it is in your bags.", 1, true) ~= nil,
         true, "one chat line: " .. tostring(env.printed[#env.printed]))
     H.eq(env.ForeverMarketUpgradeBuy == nil or not env.ForeverMarketUpgradeBuy:IsShown(), true, "no buy window")
-    -- the hints: no Shift line at the AH
-    local hints = {}
-    env.GameTooltip = setmetatable({ AddLine = function(_, text) hints[#hints + 1] = Plain(text) end },
-        { __index = function() return function() end end })
-    FM.TableRowHints(cap)
-    H.eq(table.concat(hints, " | "):find("Shift+click", 1, true), nil, "at the AH: no Shift hint for gear you own")
-    -- away from the AH: Shift+click links it as for every row
-    FM.ahOpen = false
-    local linked
-    env.ChatEdit_InsertLink = function(link) linked = link end
-    FM.TableRowClick({ row = cap }, "LeftButton")
-    H.eq(linked, cap.link, "away from the AH: the link in the chat")
-    -- the menu at the AH: no "Buy this listing"
-    FM.ahOpen = true
-    local entries = {}
-    env.MenuUtil = { CreateContextMenu = function(owner, generate)
-        local root = { CreateTitle = function(_, text) entries[#entries + 1] = "title " .. text end }
-        function root:CreateButton(label)
-            entries[#entries + 1] = label
-            return { SetEnabled = function() end, SetTooltip = function() end }
-        end
-        generate(owner, root)
-    end }
-    FM.ShowPriceGraph = function() end
-    env.IsShiftKeyDown = function() return false end
-    FM.TableRowClick({ row = cap }, "RightButton")
-    H.eq(table.concat(entries, " | "):find("Buy this listing", 1, true), nil, "no purchase in the menu")
 end)

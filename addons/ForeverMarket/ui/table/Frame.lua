@@ -511,7 +511,7 @@ local function CreateTable()
     refresh:SetScript("OnClick", FM.TableRefresh)
     f.refresh = refresh -- the shown buttons line up from it to the left (LayoutFilters)
     FM.TourAnchor("table.refresh", refresh) -- the guided tour's picks-refresh step (core/Tour.lua, FRV-163)
-    -- Upgrades: Level, Rarities, Slots, Spec, Upgrade, BiS, Set and Owned (FRV-203, FRV-205, FRV-289; ui/Upgrades.lua)
+    -- Upgrades: Level, Rarities, Slots, Spec, Upgrade, BIS, BCS and Set (FRV-203, FRV-205, FRV-289, FRV-605; ui/Upgrades.lua)
     if FM.UpgradesCreateFilters then FM.UpgradesCreateFilters(f) end
     -- Database: Level (FRV-77; ui/Database.lua)
     if FM.DatabaseCreateFilters then FM.DatabaseCreateFilters(f) end

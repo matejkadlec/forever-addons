@@ -117,7 +117,7 @@ local function LayoutFilters(f, tab)
     end
     f.continent:SetWidth(cw)
     f.zone:SetWidth(zw)
-    -- Upgrades: Level, Rarities, Slots, Spec, Upgrade, BiS, Set, Owned right of the search box (ui/Upgrades.lua)
+    -- Upgrades: Level, Rarities, Slots, Spec, Upgrade, BIS, BCS, Set right of the search box (ui/Upgrades.lua)
     if FM.UpgradesLayoutFilters then FM.UpgradesLayoutFilters(f) end
     -- Database: Level right of Rarities (FRV-77, ui/Database.lua)
     if FM.DatabaseLayoutFilters then FM.DatabaseLayoutFilters(f) end

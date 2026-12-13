@@ -149,7 +149,8 @@ local function ShowRowMenu(button, row)
             if any and root.QueueDivider then root:QueueDivider(true) end
         end
         -- the row's context
-        -- at the AH: the buy window looks the listing up and buys it on your click (FRV-204); gear you own has none
+        -- at the AH: the buy window looks the listing up and buys it on your click (FRV-204); gear you own (FRV-206,
+        -- never a row since FRV-605) has none
         if gear and not row.owned and not row.notListed and FM.ahOpen and FM.UpgradeBuyOpen then
             Add("Buy this listing", function() FM.UpgradeBuyOpen(row) end)
         end
