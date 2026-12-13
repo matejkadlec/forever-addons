@@ -25,6 +25,8 @@
 --     profit or Worst case; a flip on Favorites, Ignored or the Watchlist keeps them all (no column of a list shows
 --     them; review round 1 of PR 217). The Watchlist keeps the Best use note (it has no Best use column), Favorites
 --     and Ignored do not; an item in no tab has no Shift hint while its note and the hints show
+--   * the Shift redraw only while the row itself is under the pointer (IsMouseMotionFocus): over the row's Amount input,
+--     an icon of it or a window over it, nothing is drawn (review round 1 of PR 217)
 
 local H = require("harness")
 
@@ -559,4 +561,25 @@ H.test("tooltip sections: the Watchlist keeps the Best use note; an item in no t
     local tip = Hover(FM, env, "favs", { key = "800", sell = 900, qty = 3 })
     H.same({ Has(tip.lines, "In no tab right now"), Has(tip.lines, "Shift held: full tooltip") }, { true, false },
         "in no tab: the note, no Shift hint (Shift would add nothing)")
+end)
+
+H.test("full tooltip: Shift redraws only while the row itself has the pointer, not a child or a window over it", function()
+    local FM, env = Load()
+    env.IsShiftKeyDown = function() return env.shiftDown == true end
+    local row = CraftRow()
+    FM.trade = { crafts = { row } }
+    local focus = true
+    local button = { row = row, IsVisible = function() return true end, IsMouseOver = function() return true end,
+        IsMouseMotionFocus = function() return focus end }
+    HoverTip(env)
+    FM.TableUI.view.tab = "latest"
+    FM.TableUI.ShowRowTooltip(button)
+    local tip = Shift(env, true)
+    H.eq(tip.shown, true, "the row has the pointer: drawn again")
+    focus = false -- the pointer on the row's Amount input, an icon or a sticky window over it (IsMouseOver still true)
+    tip = Shift(env, false)
+    H.same({ #tip.lines, tip.shown }, { 0, false }, "not the row's: nothing drawn")
+    focus = true
+    tip = Shift(env, true)
+    H.eq(tip.shown, false, "the row is forgotten until the pointer enters it again")
 end)

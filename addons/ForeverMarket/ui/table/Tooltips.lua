@@ -975,7 +975,15 @@ FM.On("MODIFIER_STATE_CHANGED", function(key)
     if key ~= "LSHIFT" and key ~= "RSHIFT" then return end
     local button, row = hover.button, hover.row
     if not (button and row) then return end
-    if button.row ~= row or (button.IsVisible and not button:IsVisible()) or (button.IsMouseOver and not button:IsMouseOver()) then
+    -- the row itself under the pointer: not a child of it (the Amount input, an icon) nor a window over it (a sticky
+    -- window, the menu), which IsMouseOver's rectangle would take in (review round 1 of PR 217)
+    local over = true
+    if button.IsMouseMotionFocus then
+        over = button:IsMouseMotionFocus()
+    elseif button.IsMouseOver then
+        over = button:IsMouseOver()
+    end
+    if button.row ~= row or (button.IsVisible and not button:IsVisible()) or not over then
         hover.button, hover.row = nil, nil
         return
     end
