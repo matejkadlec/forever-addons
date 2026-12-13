@@ -26,6 +26,10 @@ local math_min = math.min
 
 -- A price's rounding to whole copper: the float error of a % never adds a copper (1000 x 1.1% is 11, not 11.0000001)
 local EPSILON = 1e-6
+-- The most a pick's dynamic snipe price goes over its plan's "up to" (FRV-607, decided by the maintainer: at most 1.5
+-- times it), so a mispriced listing of a cheap material is never bought at many times its price when the material is a
+-- small share of the pick's cost
+FM.SNIPE_DYN_MAX_UPLIFT = 0.5
 
 -- The section of the price thresholds a click of a tab uses (by the tab's id: CurrentTab of ui/table/), nil for a tab
 -- that snipes nothing
@@ -92,7 +96,8 @@ end
 -- its "up to", top) goes up by the same factor 1 + k, all its units at that price (the worst case): the cost per item
 -- (other + spend x (1 + k)) / div stays at most FM.MaxCostFor(rule, v). spend and div are the plan's own units: a set
 -- flip's purchases since its plan come off pick.buys later (ShowSet), never off them (review round 1 of PR 220: the
--- price rose by its units over the units left). A price is rounded down to a whole copper and never under its "up to"
+-- price rose by its units over the units left). k is at most FM.SNIPE_DYN_MAX_UPLIFT (FRV-607): a lower k only lowers
+-- the cost, so the pick still earns its minimum. A price is rounded down to a whole copper and never under its "up to"
 function FM.PickSnipePrices(pick, rule)
     local d = type(pick) == "table" and pick.snipeDyn
     if type(d) ~= "table" or type(pick.buys) ~= "table" or type(rule) ~= "table" then return nil end
@@ -100,6 +105,7 @@ function FM.PickSnipePrices(pick, rule)
     if not (v and div and div > 0 and spend and spend > 0) then return nil end
     local k = (FM.MaxCostFor(rule, v) * div - other) / spend - 1
     if not (k > 0) or k == math.huge then return nil end
+    k = math_min(k, FM.SNIPE_DYN_MAX_UPLIFT)
     local prices = {}
     for _, b in ipairs(pick.buys) do
         if type(b.key) == "string" and type(b.top) == "number" then
