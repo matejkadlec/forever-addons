@@ -34,10 +34,13 @@
 --     add row, the table, a pick's buys), and each purchase answer, so its state reads "sniped" / "done" at once
 --   * FRV-612: a quote is confirmed at its own total when that is at most the cap: what the units cost at the dearest
 --     offers at or under your price that the search showed (units those lack at their dearest price), so any mix of them
---     and any cheaper quote goes through at once; above the cap it is refused. A hit is sized so that its cap fits the
+--     and any cheaper quote goes through at once; above the cap FRV-620 decides. A hit is sized so that its cap fits the
 --     budget, and the budget and the number are never passed. Only the purchase's own quote is confirmed: its unit is
 --     its total divided by the units asked, rounded down; a purchase another caller starts while the sniper's waits ends
 --     the sniper's without a confirm or a cancel, and nothing starts until that one is answered, at most 5 s
+--   * FRV-620: above the cap a quote is confirmed when all its units cost one price at or under yours (its total is a
+--     whole multiple of the units); one at mixed prices is refused. The number and the budget hold there too, and a
+--     quote over the budget is no refusal toward a ghost listing
 --   * FRV-373: a failure prints once per item, reason and offer (a purchase forgets it). Every failure and the AH's errors
 --     while sniping are lines of R.snipe.log, the last 100
 --   * FRV-611: every purchase attempt, one that bought too, is a line of R.snipe.times with the time of each of its steps,
@@ -960,13 +963,13 @@ H.test("sniper: the same cancel prints one line, another offer or reason prints 
     for _ = 1, 2 do
         Offer(env, ah, LEATHER, 90, 10)
         FM.SnipeBuyClick()
-        env.FireEvent("COMMODITY_PRICE_UPDATED", 95, 950) -- dearer
+        env.FireEvent("COMMODITY_PRICE_UPDATED", 95, 953) -- dearer, at mixed prices
     end
     H.eq(#ah.started, 2, "two wheel steps, two purchases")
     H.eq(Prints(env, "Snipe of"), 1, "one line")
     Offer(env, ah, LEATHER, 90, 12) -- another offer
     FM.SnipeBuyClick()
-    env.FireEvent("COMMODITY_PRICE_UPDATED", 95, 1140)
+    env.FireEvent("COMMODITY_PRICE_UPDATED", 95, 1143)
     H.eq(Prints(env, "Snipe of"), 2, "another offer: its line")
     Offer(env, ah, LEATHER, 90, 12)
     FM.SnipeBuyClick()
@@ -1219,7 +1222,7 @@ H.test("sniper: nothing pauses an item by itself, however often its purchases fa
     for _ = 1, 10 do
         Offer(env, ah, LEATHER, 90, 10)
         FM.SnipeBuyClick()
-        env.FireEvent("COMMODITY_PRICE_UPDATED", 95, 950) -- dearer
+        env.FireEvent("COMMODITY_PRICE_UPDATED", 95, 953) -- dearer, at mixed prices
     end
     for _ = 1, 3 do
         Offer(env, ah, LEATHER, 90, 10)
@@ -1510,6 +1513,76 @@ H.test("sniper: an offer the budget's room does not pay keeps no cheaper one fro
     H.same(ah.confirmed, { { LEATHER, 1 } }, "the one at 10s is bought")
 end)
 
+-- FRV-620: the AH's list can lag behind the server, which then has only units the search did not show
+H.test("sniper: a quote above the cap is confirmed when all its units cost one price at or under yours (FRV-620)", function()
+    local FM, env, ah = Load()
+    local key = tostring(LEATHER)
+    FM.SnipeSet(key, 1280)
+    Offer(env, ah, LEATHER, 1048, 8)
+    Quote(FM, env, ah, 8 * 1270)
+    H.same(ah.confirmed, { { LEATHER, 8 } }, "8 at 12s 70c each: confirmed")
+    env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
+    H.same({ FM.SnipeItemState(key).got, FM.SnipeBudgetInfo().total }, { 8, 8 * 1270 }, "booked at what it cost")
+    -- which units it took is not known: the list's 8 at 10s 48c are still offered
+    env.clock = env.clock + 0.8
+    Offer(env, ah, LEATHER, 1048, 8)
+    H.eq((Hit(FM, LEATHER)), 8, "no note of units just bought")
+    Quote(FM, env, ah, 10214)
+    H.eq(#ah.confirmed, 1, "8 for 1g 2s 14c, 12s 76c on average: mixed prices, one may be above yours")
+    H.eq(Prints(env, "it got dearer than the offers at your price"), 1, "and said")
+    Offer(env, ah, LEATHER, 1048, 8)
+    Quote(FM, env, ah, 8 * 1280)
+    H.eq(#ah.confirmed, 2, "all at exactly your price")
+    env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
+    Offer(env, ah, LEATHER, 1048, 8)
+    Quote(FM, env, ah, 8 * 1281)
+    H.eq(#ah.confirmed, 2, "all 1c above it: cancelled")
+    local log = FM.SnipeData().log
+    H.eq(#log, 2, "two refusals logged, the mixed one and the one above your price")
+    H.eq(log[2]:find("it got dearer", 1, true) ~= nil, true, "the server's refusal of the offer shown, not \"above your price\"")
+end)
+
+H.test("sniper: one price above the cap still keeps to the buyout, the number and the budget (FRV-620)", function()
+    local FM, env, ah = Load()
+    local key = tostring(LEATHER)
+    -- the row at your price and a dearer one behind it: a unit of that one is never bought
+    FM.SnipeSet(key, 161)
+    for _, total in ipairs({ 82 * 161 + 162, 13 * 161 + 70 * 162, 83 * 162 }) do
+        env.clock = env.clock + LATER
+        FM.SnipeData().ghosts = nil
+        Offers(env, ah, LEATHER, { { 161, 83 }, { 162, 106 } })
+        H.eq((Hit(FM, LEATHER)), 83, "the 83 at 1s 61c")
+        Quote(FM, env, ah, total)
+        H.eq(#ah.confirmed, 0, total .. ": holds a unit at 1s 62c")
+    end
+    -- a number set meanwhile
+    FM.SnipeSet(tostring(THICK), 100)
+    Offer(env, ah, THICK, 50, 10)
+    FM.SnipeBuyRow(tostring(THICK))
+    FM.SnipeSaved(tostring(THICK)).n = 5
+    env.FireEvent("COMMODITY_PRICE_UPDATED", 90, 900)
+    H.eq(#ah.confirmed, 0, "10 at 90c each, 5 to buy: cancelled")
+    H.eq(Prints(env, "more units than it still has to buy"), 1, "and said")
+    FM.SnipeSaved(tostring(THICK)).n = nil
+    -- the budget, 6s: 10 at 50c fit, at 70c they do not. That is no refusal of the server's: no ghost after two
+    env.money = 1200
+    FM.SnipeRefreshBudget()
+    local search = OwnSearches(FM, env, ah)
+    for i = 1, 2 do
+        search(THICK, { { 50, 10 } })
+        FM.SnipeBuyRow(tostring(THICK))
+        H.same(ah.started[#ah.started], { THICK, 10 }, i .. ": 10 asked")
+        env.FireEvent("COMMODITY_PRICE_UPDATED", 70, 700)
+        H.eq(#ah.confirmed, 0, i .. ": 7s, over the budget")
+    end
+    H.eq(Prints(env, "over the budget"), 1, "said once")
+    search(THICK, { { 50, 10 } })
+    H.eq(FM.SnipeGhosts(tostring(THICK)), nil, "no ghost listing")
+    FM.SnipeBuyRow(tostring(THICK))
+    env.FireEvent("COMMODITY_PRICE_UPDATED", 60, 600)
+    H.same(ah.confirmed, { { THICK, 10 } }, "6s, all of the budget: confirmed")
+end)
+
 H.test("sniper: a quote over the budget's room is refused also inside the cap (FRV-612)", function()
     local FM, env, ah = Load()
     FM.SnipeSet(tostring(LEATHER), 100)
@@ -1639,8 +1712,8 @@ H.test("sniper: every purchase attempt is a line of the timing log, with its ste
     env.clock = env.clock + 1
     FM.SnipeBuyClick()
     env.clock = env.clock + 0.25
-    env.FireEvent("COMMODITY_PRICE_UPDATED", 99, 693)
-    H.eq(Line(), "a," .. key .. ",7,100,644,644,99,693,dearer,s,,1000,250,,,,,buy:1,3.0", "refused: no confirm, the last purchase 3 s before")
+    env.FireEvent("COMMODITY_PRICE_UPDATED", 99, 695)
+    H.eq(Line(), "a," .. key .. ",7,100,644,644,99,695,dearer,s,,1000,250,,,,,buy:1,3.0", "refused: no confirm, the last purchase 3 s before")
     H.eq(#FM.SnipeData().log, 1, "in the failures' log too")
     -- no quote at all
     env.clock = env.clock + 60

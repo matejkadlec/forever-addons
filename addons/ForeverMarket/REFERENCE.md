@@ -5028,9 +5028,9 @@ per purchase.
   row's hit (`FM.SnipeBuyRow`), with every check of a wheel step; a click on it is a hardware event like the click the
   binding sends to the hidden button (not yet verified in game). When the game blocks a purchase call from it, the
   buttons go until `/reload`, the chat says so and the wheel buys as before. The quote (`COMMODITY_PRICE_UPDATED`) is confirmed
-  at its own total when that is at most the hit's cap (below), its unit price not above your price, its
-  units not more than the item still has to buy, it is this purchase's quote (below), and it fits the budget and your
-  gold; else it is cancelled. One purchase at a time, a hit is used once.
+  at its own total when that is at most the hit's cap or all its units cost one price (below), its unit price not
+  above your price, its units not more than the item still has to buy, it is this purchase's quote (below), and it fits
+  the budget and your gold; else it is cancelled. One purchase at a time, a hit is used once.
   * The cap (1.162, FRV-612, `FM.SnipeCap(rows, qty)`): the most a hit's units may cost while the server takes them from
     the offers at or under your price that the search showed, whichever of them it takes: the dearest units of those
     offers; units they do not have count at their dearest price. With 15 at 12s 40c, 78 at 12s 43c and 100 at 12s 60c
@@ -5043,6 +5043,15 @@ per purchase.
     quote inside the cap is never refused for the budget it was found with. An offer of which the room does not pay one
     unit counts like one above your price: with 12g left, your price 14g and one at 10g and one at 14g listed, the one
     at 10g is a hit with a cap of 10g
+  * One price above the cap (1.163, FRV-620): the AH's list can lag behind what the server sells, and the units there
+    can all cost more than the offers the search showed and still no more than your price. A quote above the cap is
+    confirmed too when all its units cost one price at or under yours: its total is exactly its unit price times the
+    units (8 at 10s 48c shown, your price 12s 80c: 8 for 1g 1s 60c is 12s 70c each). A total that is no such multiple
+    mixes prices, and a unit of it may cost more than yours, so it is cancelled (8 for 1g 2s 14c). The server tells
+    only the total: a few units at different prices can add up to such a multiple (10s and 14s are two at 12s), never
+    above your price on average. On 2026-12-13, 23:16 to 23:19, the cap alone confirmed 1 of 40 quotes for Rugged
+    Leather (4 units), with this rule 10 (56 units). Such a quote can pass the budget it was found with: cancelled as
+    "over the budget", which is no refusal of the server's (no ghost listing)
   * A quote under what the hit's units cost is confirmed at once, at its own total (the budget, Bought now's gold and
     the purchase log count that total). The server sells units the searches never showed: on 2026-12-06 38 at 39c while
     they showed 49c as the cheapest. From 1.102 to 1.161 (FRV-373) the first such quote of an item was cancelled and
@@ -5126,7 +5135,7 @@ per purchase.
     next units were real. An item it paused that way resumes at the first read of the saved data; your own pauses stay
 * Ghost listings (1.139, FRV-482): the Forever AH can keep listing commodity units the server no longer sells. An
   offer (the units of others at one price, as the search showed them) is a ghost when the server refuses it (a quote
-  over the cap, the offer gone, no valid price, the purchase failed or a confirmed one failed; not a quote that is
+  that got dearer, the offer gone, no valid price, the purchase failed or a confirmed one failed; not a quote that is
   another purchase's, see above, nor your own state: a pause, the budget, another window's purchase, a missed wheel step),
   the sniper's own search sent after that refusal still shows it with the same units, and the server refuses it
   again. Its units are then left out of the item's offers, so the next units at your price are offered at once; one
@@ -5790,8 +5799,8 @@ Picks skip).
   optional): the last 400 lines, oldest first, plain numbers, an empty field = its step did not happen: an attempt
   `t,a,key,qty,price,expected,cap,unit,total,result,from,searchMs,hitMs,quoteMs,confirmMs,answerMs,quoteEvents,answerEvents,requests,sinceBought`
   (`t` epoch seconds when it ended; `price` your price, `expected` what the hit's rows cost, `cap` the most a quote may
-  cost, `unit` and `total` the quote; `result` `bought`, a reason's key (`dearer`, `gone`, `faster`, `noQuote`, `other`,
-  ...: `WHY` in `scan/Sniper.lua`), `noAnswer`, `blocked`, `error` or `stopped`; `from` `s` = a search answer;
+  cost unless all its units cost one price, `unit` and `total` the quote; `result` `bought`, a reason's key (`dearer`,
+  `gone`, `faster`, `noQuote`, `other`, ...: `WHY` in `scan/Sniper.lua`), `noAnswer`, `blocked`, `error` or `stopped`; `from` `s` = a search answer;
   `searchMs` the sniper's own search until its answer, `hitMs` that answer until the start, `quoteMs` start until quote,
   `confirmMs` quote until confirm, `answerMs` confirm until the server's answer; the two event fields `q0/s310/r880` =
   queued, sent, response with their milliseconds, also `d` dropped and `y` system ready; `requests` `search:1/buy:2` =

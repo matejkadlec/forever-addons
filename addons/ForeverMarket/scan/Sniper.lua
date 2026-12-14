@@ -16,7 +16,8 @@ local addonName, FM = ...
 --   2. COMMODITY_PRICE_UPDATED brings the server's quote. It is confirmed at once, at its own total, when that is at
 --      most the hit's cap: what its units cost at the dearest prices at or under yours that the search showed
 --      (FM.SnipeCap, FRV-612: the server may give any mix of those offers, not only the cheapest ones; until 1.161 its
---      total had to be at most the cheapest ones' and a cheaper quote was refused once, FRV-373), its unit price is
+--      total had to be at most the cheapest ones' and a cheaper quote was refused once, FRV-373), or when all its units
+--      cost one price at or under yours (FRV-620: units the search did not show, its list lags at times), its unit price is
 --      not above yours, it is the quote of this purchase (below), and it fits the units left, the budget and your
 --      gold; everything else is cancelled. A hit's units are sized so that their cap fits the budget
 --   3. COMMODITY_PURCHASE_SUCCEEDED / COMMODITY_PURCHASE_FAILED end it
@@ -25,7 +26,7 @@ local addonName, FM = ...
 -- Only a purchase whose quote was what the hit's rows cost says which rows it took; any other leaves no note.
 -- A failure prints its line once per item, reason and offer (FRV-373). Nothing pauses an item by itself (FRV-482, in
 -- place of FRV-373's pause after 3 failures): an offer (the units others list at one price, as the search shows them)
--- that the server refuses (a quote above the cap, the offer gone, no valid price, a purchase that failed), while the
+-- that the server refuses (a quote that got dearer, the offer gone, no valid price, a purchase that failed), while the
 -- sniper's own search sent after that refusal still shows it with the same
 -- units, and that the server then refuses again, is a ghost listing (the Forever AH shows listings that no longer
 -- exist). It is saved (R.snipe.ghosts) and left out of the item's offers until the AH shows another number of units at
@@ -2061,18 +2062,20 @@ end
 
 -- Every check before gold leaves: a real quote, this purchase's (its unit price is its total divided by the units asked,
 -- rounded down), not above the cap of these units (FRV-612: any mix of the offers shown at your price, a cheaper one
--- too), unit price and average not above your price, not more units than the item still has to buy, the same budget as
--- when the hit was found, inside it and inside your gold. No side effects: Confirm asks again
+-- too) unless all its units cost one price at or under yours (FRV-620: the AH's list can lag behind what the server
+-- sells; a total that is no multiple of the units mixes prices, and a unit of it may cost more than yours), unit price
+-- and average not above your price, not more units than the item still has to buy, the same budget as when the hit was
+-- found, inside it and inside your gold. No side effects: Confirm asks again
 local function QuoteOK(buy, total, unit)
     if not IsNumber(total) or total <= 0 or not IsNumber(unit) or unit <= 0 then
         return false, WHY.noValid
     end
     if math_floor(total / buy.qty) ~= math_floor(unit) then return false, WHY.stray end
-    if total > buy.cap then return false, WHY.dearer end
+    local limit = Limit(buy.key)
+    if total > buy.cap and not (limit and unit <= limit and total == unit * buy.qty) then return false, WHY.dearer end
     if BlizzardBuying() then return false, WHY.blizzard end
     if Paused(buy.key) then return false, WHY.paused end
     if NeedsUnits(buy.key) then return false, WHY.noUnits end
-    local limit = Limit(buy.key)
     if not limit or unit > limit or total > limit * buy.qty then return false, WHY.price end
     local left = Left(buy.key)
     if left and buy.qty > left then return false, WHY.left end
