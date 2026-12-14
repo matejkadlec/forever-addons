@@ -19,6 +19,12 @@
 --     Blacksmith Hammer: a Mithril one held, no line); one you lack is bought at a vendor's price (the contacts', else
 --     the client's buy price of an item QuestieDB says a vendor sells), else at the AH's lowest; none anywhere, a red
 --     line. A recipe with two tools (Engineering's hammer and spanner) has both by their items
+--   * FRV-545: the same table names the station of every recipe whose spell focus a camp feature of its own name serves,
+--     for a recipe ForeverArtisan lists without tools: Cooking's Iron Oven recipes (focus 2257) have the station Iron
+--     Oven, learned or not, and a cook under 300 is told he cannot place one. A name that is that station already (a
+--     Sewing Machine) changes nothing, also next to a tool whose name is not known. The Cooking Fire (focus 4) is free:
+--     no station, no tool line. A Moonwell (Mooncloth) and the Crusader's Loom and Tanning Rack stand in certain places
+--     no camp feature serves: "Only at a Moonwell.", nothing bought, never "could not check"
 --   * FRV-523: camp features share one cooldown of 1 hour. In a plan, the first station's picks are as before; each
 --     further, different station's picks get the orange note "Camp features share a 1 hour cooldown: place a Sewing
 --     Machine an hour after a Tanning Rack, or use one someone placed." (after the station before it). While the
@@ -489,6 +495,116 @@ H.test("world focuses: a pick of the Black Anvil names its place and buys nothin
     H.same(Lines(pick, "could not check"), {}, "no could not check")
     H.same(pick.toolsToBuy or {}, {}, "nothing to buy")
     H.eq(math.abs(pick.conf - free.conf * 0.8) < 1e-9, true, "the confidence cut stays")
+end)
+
+---------------------------------------------------------------- the station of a recipe without named tools (FRV-545)
+
+local OVEN, POACHED_SALMON, SPIDER_KABOB, MOONCLOTH = "279982", 18244, 6412, 18560
+
+-- A cook at this skill with Poached Sunscale Salmon (the Iron Oven), Kaldorei Spider Kabob (a Cooking Fire) and the Iron
+-- Oven's Camping recipe, learned or not: ForeverArtisan lists Cooking's recipes without tools
+local function Cook(env, skill, learned)
+    env.ForeverArtisanCookingDB = { chars = { ["Tester-TestRealm-1"] = { skill = skill, skillMax = 300, recipes = {
+        ["Poached Sunscale Salmon"] = Recipe(POACHED_SALMON, 13932),
+        ["Kaldorei Spider Kabob"] = Recipe(SPIDER_KABOB, 5472),
+        ["Iron Oven"] = { id = 1263067, itemId = tonumber(OVEN), learned = learned, group = "Camping", name = "Iron Oven",
+            reagents = { { id = 3575, n = 4 } } },
+    } } } }
+end
+
+-- The Iron Oven's own tooltip: the skill it asks for to be placed
+local function StubOven(env)
+    local old = env.C_TooltipInfo.GetItemByID
+    env.C_TooltipInfo.GetItemByID = function(id)
+        if id == tonumber(OVEN) then return { lines = { { leftText = "Iron Oven" }, { leftText = "Requires Cooking (300)" } } } end
+        return old(id)
+    end
+end
+
+H.test("station without named tools: an Iron Oven recipe has its station, a Cooking Fire recipe none", function()
+    local FM, env = H.LoadAddon("addons/ForeverMarket", SOURCE_FILES)
+    FM.InitializeSavedData()
+    Stub(FM, env)
+    StubOven(env)
+    H.eq(FM.CRAFT_STATION[POACHED_SALMON], tonumber(OVEN), "Poached Sunscale Salmon: the Iron Oven")
+    H.eq(FM.CRAFT_STATION[SPIDER_KABOB], nil, "Kaldorei Spider Kabob: no station")
+    H.eq(FM.CRAFT_FOCUS[SPIDER_KABOB], true, "its Cooking Fire is free")
+    Cook(env, 288, false)
+    local byKey = FM.BuildSources().byKey
+    local salmon, kabob = byKey["13932"], byKey["5472"]
+    H.same(salmon.tools, { "Iron Oven" }, "the salmon's tool")
+    H.same(salmon.stations, { { name = "Iron Oven", key = OVEN, prof = "Cooking", learned = false, skill = 288,
+        spell = 1263067 } }, "the salmon's station")
+    H.same(kabob.tools, {}, "the kabob needs no tool")
+    H.eq(kabob.stations, nil, "the kabob needs no station")
+    -- a cook at 288 cannot place one: he is told so; the kabob passes
+    H.same({ FM.StationsPass(salmon, { stations = true }) }, { false,
+        "needs an Iron Oven (Cooking 300, you have 288; Over skill level for crafting stations is off)" }, "at 288")
+    H.eq((FM.StationsPass(kabob, { stations = false })), true, "the kabob passes Craft's default filters")
+    -- its Blueprint learned: yours
+    Cook(env, 300, true)
+    salmon = FM.BuildSources().byKey["13932"]
+    H.eq(salmon.stations[1].learned, true, "learned")
+    H.eq((FM.StationsPass(salmon, { stations = false })), true, "it passes")
+    -- no Camping recipe of it known: as before, nothing
+    env.ForeverArtisanCookingDB.chars["Tester-TestRealm-1"].recipes["Iron Oven"] = nil
+    salmon = FM.BuildSources().byKey["13932"]
+    H.same(salmon.tools, {}, "no Camping recipe: no tool")
+    H.eq(salmon.stations, nil, "no Camping recipe: no station")
+end)
+
+H.test("station without named tools: the plan of an Iron Oven recipe buys one, none once its Blueprint is learned", function()
+    local FM, env, held = SetupPicks()
+    StubOven(env)
+    local function Plan(learned)
+        Cook(env, 300, learned)
+        return PlanRows(FM, env, { Row("13932", FM.BuildSources().byKey["13932"], 100000) }, "Cook")["13932"]
+    end
+    local pick = Plan(true)
+    H.eq(pick and pick.kind, "craft", "a pick")
+    H.same(Lines(pick, "Iron Oven"), {}, "learned: no line")
+    pick = Plan(false)
+    H.same(pick.toolsToBuy, { "Iron Oven" }, "not learned: the plan buys one")
+    H.eq(#Lines(pick, "Needs an Iron Oven: you have none, one is in the plan"), 1, "its line")
+    held[OVEN] = 1
+    H.same(Lines(Plan(false), "Iron Oven"), {}, "one held: no line")
+end)
+
+H.test("station by the data: a name that is the station already changes nothing, also next to a tool not known by name", function()
+    local FM, env = H.LoadAddon("addons/ForeverMarket", SOURCE_FILES)
+    FM.InitializeSavedData()
+    Stub(FM, env)
+    local forge = { name = "Master Forge", key = "279955" }
+    H.eq(FM.CRAFT_STATION[TITANS], 279955, "Hammer of the Titans: the Master Forge in the data too")
+    -- another name of the hammer (a language the client's cache knows no name of): never renamed to the station
+    local tools, stations, toolItems = FM.CraftRequirements(TITANS, { "Master Forge", "Schmiedehammer" }, { ["Master Forge"] = forge })
+    H.same(tools, { "Master Forge", "Schmiedehammer" }, "both as named")
+    H.same(stations, { forge }, "one station")
+    H.same(toolItems, { Schmiedehammer = FM.CRAFT_TOOL[TITANS][1] }, "the hammer by its items")
+    -- without the Camping recipe the tools stay as named
+    tools, stations = FM.CraftRequirements(TITANS, { "Master Forge", "Blacksmith Hammer" }, nil)
+    H.same(tools, { "Master Forge", "Blacksmith Hammer" }, "no Camping recipe: as named")
+    H.same(stations, {}, "no Camping recipe: no station")
+end)
+
+H.test("certain places: Mooncloth names the Moonwell, a Crusader's recipe its station, nothing bought, never could not check", function()
+    local FM, env = SetupPicks()
+    local function Plan(spell, name)
+        local tools, stations, toolItems, places = FM.CraftRequirements(spell, { name }, nil)
+        H.same(stations, {}, name .. ": no station")
+        local craft = { makes = 1, prof = "Tail", recipe = "?", profName = "Tailoring", learned = true, tools = tools,
+            toolItems = toolItems, focusPlaces = places, spell = spell }
+        return PlanRows(FM, env, { Row("14342", craft, 20000) }, "Tail")["14342"]
+    end
+    for _, case in ipairs({ { MOONCLOTH, "Moonwell", "Only at a Moonwell." },
+        { 1224607, "Crusader's Loom", "Only at a Crusader's Loom." },
+        { 1224615, "Crusader's Tanning Rack", "Only at a Crusader's Tanning Rack." } }) do
+        local pick = Plan(case[1], case[2])
+        H.eq(pick and pick.kind, "craft", case[2] .. ": a pick")
+        H.same(Lines(pick, case[2]), { { case[3], ORANGE } }, case[2] .. ": its line")
+        H.same(Lines(pick, "could not check"), {}, case[2] .. ": no could not check")
+        H.same(pick.toolsToBuy or {}, {}, case[2] .. ": nothing to buy")
+    end
 end)
 
 ---------------------------------------------------------------- the camp cooldown (FRV-523)

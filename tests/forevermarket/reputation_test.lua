@@ -98,6 +98,11 @@ H.test("reputation: a pattern's own line names the faction and the standing, the
     H.eq(unnamed, nil, "named")
     rep, unnamed = FM.RepOfLines({ "Requires Leatherworking (200)", "Requires Friendly with this faction." })
     H.same({ rep, unnamed }, { nil, 5 }, "the merchant's own faction: Friendly (5), no name")
+    -- a vendor's own condition, a sentence (Gorhak's recipes, FRV-533)
+    rep = FM.RepOfLines({ "Recipe: X", "Use: Teaches you how to craft X.", "Requires Alchemy (185)",
+        "You must be Exalted with the Magram Clan Centaur." })
+    H.same(rep, { faction = "Magram Clan Centaur", standing = 8, vendor = true }, "the faction without \"the\", Exalted (8)")
+    H.eq(FM.RepOfLines({ "You must be level 40 with a mount." }), nil, "no standing: another line")
     H.same({ FM.RepOfLines({ "Use: Teaches you how to craft X.", "Requires Leatherworking (200)" }) }, {}, "none")
 end)
 

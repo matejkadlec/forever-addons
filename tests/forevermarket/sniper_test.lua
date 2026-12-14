@@ -1144,11 +1144,12 @@ H.test("sniper: another's search, a cheaper quote and your own state make no gho
     H.eq(Prints(env, "over the budget"), 1, "over the budget, said")
     H.eq(FM.SnipeGhosts(key), nil, "no ghost from either")
     -- a confirmed purchase the server fails is a refusal: the second since its own search, the offer a ghost
-    Search(LEATHER, { { 90, 10 } })
+    Search(LEATHER, { { 90, 10 }, { 95, 5 } })
     H.eq(Buy(FM, env, ah, 90), 10, "confirmed")
     env.FireEvent("COMMODITY_PURCHASE_FAILED")
     H.same(FM.SnipeGhosts(key), { { unit = 90, qty = 10, t = env.clock } }, "a ghost")
-    local state = FM.SnipeItemState(key)
+    local qty, state = Hit(FM, LEATHER)
+    H.same({ qty, state.hit and state.hit.rows[1][1] }, { 5, 95 }, "the next 5 at 95c at once, from the results held (FRV-608)")
     H.same({ state.got, state.paid, FM.SnipeBudgetInfo().total }, { 0, 0, 0 }, "its units and gold given back")
 end)
 

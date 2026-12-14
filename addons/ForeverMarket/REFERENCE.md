@@ -409,8 +409,9 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
       `buys`), and 1.40.6 (FRV-113) removes the purchases that repair left in it twice.
   * **Craft log** (`trade/Crafts.lua`, `R.crafts`): every craft you make with any profession, from the profession
     window's Create / Create All (`C_TradeSkillUI.CraftRecipe` hooked, so also crafts another AddOn starts through
-    it). The recipe's schematic (`C_TradeSkillUI.GetRecipeSchematic`; ForeverArtisan's recipe of that spell when the
-    schematic has no item product) gives the product and the materials per craft; their counts (bags and every
+    it), and since 1.160 (FRV-544) the use of the Salt Shaker, a batch of one from the start of its cast. The recipe's
+    schematic (`C_TradeSkillUI.GetRecipeSchematic`; ForeverArtisan's recipe of that spell when the schematic has no
+    item product) gives the product and the materials per craft; their counts (bags and every
     bank) are taken before the first cast. Since 1.143 (FRV-507) what the batch did is counted step by step: units
     made = the sum of the product's rises between two looks (after every bag update), crafts done = your own
     successful casts of the recipe (while none with a readable spell ID came, the fewest of a material's falls / its
@@ -677,7 +678,7 @@ One window with everything that can be listed, read from the help source (`core/
 never lists a tab, click or command the AddOn does not have:
 
 * **Ways in:** the `?` left of the gear in the marketplace's title bar (tooltip "Help" / "Every tab, click, key and
-  command."), a click on the sniper window's `?` (its hover keeps the sniper's six lines and ends in "Click: open the
+  command."), a click on the sniper window's `?` (its hover keeps the sniper's seven lines and ends in "Click: open the
   help page"; it opens on the Sniper section), `/fm help` (it still prints the command list in the chat; a word `/fm`
   does not know prints "Failed to find subcommand 'X'. Use /fm help to see available commands" since 1.123, FRV-427,
   the list until then) and **Open help** on the settings page's About tab. Each of them opens the page or closes it when it is open;
@@ -697,22 +698,22 @@ never lists a tab, click or command the AddOn does not have:
     data: recipes read on this character, a snapshot saved, a plan with a pick (the plan shown now, else the plan log
     of the last 14 days). Step 3 names the key bound now ("Press U") or, with no key, `/fm`
   * **Tabs:** the four groups in their colors with what each is for, one line per tab in the strip's order with what
-    it needs ("Needs Pawn."), "(hidden in the settings)" after a tab hidden in Settings > Tabs, then the lists of
-    Items (Watchlist, Favorites, Ignored)
+    it needs ("Needs Pawn."), "(hidden in the settings)" after a tab hidden in Settings > Tabs, Learn's list Level up
+    under its tab, then the lists of Items (Watchlist, Favorites, Ignored)
   * **Clicks and keys:** every click, modified click, gesture and key, grouped: anywhere in the game, the marketplace,
     its rows (with the tabs where a click works), the sniper, item tooltips and chat. The two keys as they are bound
     now, "not bound" when you cleared one
-  * **Sniper:** the six lines of the sniper's `?`
+  * **Sniper:** the seven lines of the sniper's `?`
   * **Commands:** every `/fm` word, the ones to start with first, then the rest, what is stored and why last
   * **Words:** the terms that stand in several places (Latest snapshot, Deep scan, C/8h, C/24h, Conf., PPG, PPH,
     Expected, List at, Usual, On AH, Min. price, Max mat buy, Sold per auction, Undercut, Ahead, Held from the AH and
     the four Flip strategies), each with the sentence of the tooltip that defines it; those tooltips read the same
     sentence from the help source
 
-## Guided tour (1.127, FRV-159 to FRV-161; its chapters since 1.129, FRV-162, FRV-163, FRV-167: core/Tour.lua, ui/Tour.lua)
+## Guided tour (1.127, FRV-159 to FRV-161; its chapters since 1.129, FRV-162, FRV-163, FRV-167, Buy since 1.156, FRV-495: core/Tour.lua, ui/Tour.lua)
 
 Bubbles that point at the parts of the marketplace and the sniper, one step at a time, with an arrow and a gold
-outline around what they point at. Everything they say is also on the help page. After the welcome come four chapters:
+outline around what they point at. Everything they say is also on the help page. After the welcome come five chapters:
 
 * **Auction House:** with nothing saved yet, "First stop: an Auction House" (also: open each profession window once so
   its recipes are read), hidden by its **OK** until you get there. At the Auction House it shows the three buttons,
@@ -732,6 +733,11 @@ outline around what they point at. Everything they say is also on the help page.
   for now), the budget row (Invest, Profit, Picks as "Dynamic picks count" has it) and Refresh. With Picks hidden in
   Settings > Tabs the chapter is passed. The tour selects the tab once per step: when you click another tab, its bubble
   waits until Picks is shown again
+* **Buy** (1.156, FRV-495): at the Auction House the tour selects the Buy tab and shows its lists (the plan's purchases,
+  Flips, Favorites, Watchlist, a search; while the plan has no pick it says to search for an item) and the listings of
+  the row you click with the bar under them. Away from the Auction House, where the strip has no Buy tab, a bubble says
+  so and waits for you to open the Auction House and the marketplace there; its **Skip** passes the chapter. Passed too
+  with Buy hidden in Settings > Tabs
 * **Sniper:** it asks you to open the sniper (**FM: snipe** or its key) and never opens it itself; then the mouse
   wheel's light (it buys while the window is open at the Auction House), the add row and the budget, each bubble beside
   the window: the light's and the add row's right of it, else left of it, level with what they point at (1.133,
@@ -740,7 +746,8 @@ outline around what they point at. Everything they say is also on the help page.
 
 The last step, "That's the tour", points at the help page's `?` while the marketplace is open (else it sits at the
 top of the screen) and has **Open help** next to **Done**. A step whose text depends on a setting says it the way the
-setting is: automatic scans, "Input tooltips only while Shift is held", "Dynamic picks count", the keys you bound.
+setting is: automatic scans, "Input tooltips only while Shift is held", "Enable row tooltips" (off: Alt+click in place of
+a hover, 1.156), "Dynamic picks count", "Require max units in sniper" (1.156), the keys you bound.
 
 * **When it starts:** on a new install, 6 seconds after the first loading screen and never during a fight, the
   welcome asks once per login until you click **Start the tour** or its X. An account that already used the AddOn gets
@@ -781,22 +788,26 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   vendor sells it: open one once to read its price." where QuestieDB names one, `FM.QuestieSells`; until 1.116 "(not
   listed, no vendor)") say so.
   Recipes that need a higher skill cap (`FM.sources.later`) only go to the Learn tab.
-* Leatherworking specializations (1.39, FRV-110, trade/Sources.lua): a recipe still to learn that needs Dragonscale,
-  Elemental or Tribal Leatherworking (`craft.spec`) is gone in every tab (Craft, Learn, Picks, Favorites' best use)
-  for a character with another specialization; with its own it is as before. Without a specialization it stays in
-  Craft and Learn with a grey "Tribal" after its name and "Requires Tribal specialization" in red under the name in
-  its tooltip (`craft.specNeed`), and Picks never plans it: its reason is "needs the Tribal Leatherworking
-  specialization". A learned recipe always stays. Which recipe needs which: for a pattern the game's data has (1.130,
-  FRV-458: the recipe its item ID teaches), the table below by that recipe; else a vendor pattern's lines that
-  ForeverArtisan saved or a pattern on the AH from its tooltip ("Requires Tribal Leatherworking", in the client's
-  words when it has them), else that table from the WoW: Forever client's own data (build 1.60.1.71037: every pattern whose `RequiredAbility` is the
-  specialization's spell, and the recipe it teaches): 20 Dragonscale, 19 Elemental and 21 Tribal recipes taught by
-  a pattern, plus the four the specialization trainers teach (Dragonscale Gauntlets and Breastplate, Helm of Fire,
-  Feathered Breastplate); of them ForeverArtisan's Leatherworking list holds 14, 17 and 20 (the rest are Season of
-  Discovery recipes Forever does not show). ForeverArtisan's recipe data holds no specialization. The character's
-  specialization is its spell (10656 / 10658 / 10660, `C_SpellBook.IsSpellKnown`, `FM.LeatherSpec`), read with
-  every build of the sources and on `SPELLS_CHANGED`: learning one at the trainer makes a new plan and the tabs
-  follow without a `/reload`. ForeverMarket's own item tooltip lists no recipes, so nothing there changes
+* Specializations (Leatherworking 1.39, FRV-110; Blacksmithing 1.161, FRV-536; trade/Sources.lua): Leatherworking's
+  Dragonscale, Elemental and Tribal, Blacksmithing's Armorsmith and Weaponsmith, and a Weaponsmith's Master Swordsmith,
+  Master Hammersmith and Master Axesmith. A recipe still to learn that needs one (`craft.spec`) is gone in every tab
+  (Craft, Learn, Picks, Favorites' best use) for a character that chose another one of the same choice: Armorsmith
+  against Weaponsmith (and its Masters), one Master against the others; with its own it is as any recipe. While the
+  choice is open (no specialization, or a Weaponsmith without a Master for the Masters' recipes) it stays in Craft and
+  Learn with a grey "Armorsmith" after its name and "Requires Armorsmith specialization" in red under the name in its
+  tooltip (`craft.specNeed`), and Picks never plans it: its reason is "needs the Armorsmith specialization" ("needs the
+  Tribal Leatherworking specialization"). A learned recipe always stays. Which recipe needs which: what the pattern that
+  teaches it asks for in the client's own data (`ItemSparse` `RequiredAbility`, `FM.PATTERN_ABILITY` in
+  trade/PatternData.lua, build 1.60.1.71346: 61 patterns for a Leatherworking specialization, 54 for a Blacksmithing
+  one), else the four recipes Leatherworking's specialization trainers teach (Dragonscale Gauntlets and Breastplate, Helm
+  of Fire, Feathered Breastplate); a pattern the data does not have by its own line, a vendor pattern's that
+  ForeverArtisan saved or a pattern's on the AH from its tooltip ("Requires Tribal Leatherworking", in the client's words
+  when it has them). ForeverArtisan's recipe data holds no specialization. Engineering's two (Gnomish 20219, Goblin
+  20222) are in the data and change nothing yet (FRV-549). The character's specializations are the spells it knows
+  (10656 / 10658 / 10660, 9788 / 9787, 17039 / 17040 / 17041, `C_SpellBook.IsSpellKnown`, `FM.CharacterSpecs`; a Master
+  counts as a Weaponsmith too), read with every build of the sources and on `SPELLS_CHANGED`: learning one makes a new
+  plan and the tabs follow without a `/reload`. ForeverMarket's own item tooltip lists no recipes, so nothing there
+  changes
 * Mining (1.150, FRV-537, trade/Mining.lua): the eighth profession. ForeverArtisan's Mining module saves veins, a
   skill log and each character's skill, but no recipes, so a miner's recipes come from the client's own data
   (trade/MiningData.lua, made by `tools/build_mining.py`: the 15 smelts and Mining's three camp features, Lodestone,
@@ -834,7 +845,10 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   lines ForeverArtisan_Contacts saved, else the game's tooltip of the pattern item (a vendor's, on the AH or one
   QuestieDB names), kept per pattern once read; while the game has not
   loaded the item there is no line (it is asked for, the next hover shows it). At the merchant the game writes
-  "Requires Friendly with this faction." without the faction: the pattern's own tooltip names it. Your standing comes
+  "Requires Friendly with this faction." without the faction: the pattern's own tooltip names it. A vendor's own
+  condition is a sentence, "You must be Honored with the Magram Clan Centaur." (Gorhak's recipes for Carved Centaur
+  Totems), read from the saved lines (1.157, FRV-533; English clients); it is that vendor's alone, so another vendor of
+  the same pattern stays open. Your standing comes
   from your faction list (`C_Reputation.GetNumFactions`, `GetFactionDataByIndex`; a faction seen this session whose
   header is collapsed now by `GetFactionDataByID`), read again after every `UPDATE_FACTION`, so a reputation gain
   shows without a `/reload`. The vendor route's ", needs reputation" (Learn it) stays only where no line names the
@@ -861,8 +875,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   objects a recipe needs nearby (Sewing Machine, Tanning Rack, Iron Oven, Loom, Spinning Wheel, ...) are items made
   from a Blueprint you learn, "Requires Leatherworking (300)" to place, and sold on the AH. A tool of a recipe is a
   station when ForeverArtisan lists a recipe of that name under "Camping" in the profession's window, or the one the
-  game's data names for the recipe under another name (a flask's "Alchemy Lab" is the Alchemy Laboratory: Requirements
-  by ID below; Enchanting's rods and the Black Forge are tools, no stations). You **have** a station when you learned its Blueprint (the
+  game's data names for the recipe, under another name (a flask's "Alchemy Lab" is the Alchemy Laboratory) or because
+  ForeverArtisan lists the recipe without tools (Cooking's Iron Oven recipes, 1.160, FRV-545): Requirements by ID below.
+  Enchanting's rods and the Black Forge are tools, no stations. You **have** a station when you learned its Blueprint (the
   station's recipe is learned), or when you hold one (bags, bank or mail) and your skill in its profession reaches
   what placing it needs. That skill comes from the station item's tooltip line "Requires Leatherworking (300)", else
   from its Blueprint's skill in the game's own item data (`trade/SkillUpData.lua`: Blueprint: Sewing Machine 300,
@@ -933,7 +948,14 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   its evidence). The flask's tool is then named "Alchemy Laboratory", and the rules of Crafting stations and One station
   for several picks apply: a plan buys one Laboratory and counts it ("Needs an Alchemy Laboratory: you have none, one
   is in the plan (2g 16s)."), no line when you have one. Without the Camping recipe in ForeverArtisan's data the tool
-  stays "Alchemy Lab", as before. **A tool that can never be bought:** the 19 recipes that need a Philosopher's Stone
+  stays "Alchemy Lab", as before. **A station no tool names** (1.160, FRV-545): the same table holds the station of every
+  recipe whose spell focus a camp feature of its own name serves (379 recipes: Iron Oven, Tanning Rack, Spinning Wheel,
+  Loom, Sewing Machine, Master Forge, Fermenter, Anarchist's Workbench, Molten Foundry and the Laboratory's). It is
+  used where no tool of the recipe is that station: ForeverArtisan lists Cooking's recipes without tools, so the 19
+  recipes of the Iron Oven had no station until 1.159. Now a cook who has not learned its Blueprint sees what a
+  leatherworker sees of a Sewing Machine: Craft leaves the recipe out by default, Picks buys the Oven into the plan,
+  and under Cooking 300 the reason says the skill is short. A recipe whose tools name its station is unchanged.
+  **A tool that can never be bought:** the 19 recipes that need a Philosopher's Stone
   (13 transmutes, Refined Scale of Onyxia and five flasks) are checked by its items, the Philosopher's Stone (9149) and
   the Alchemist's Stone (13503), both bound on pickup and so never on the AH: either one in your bags or bank (or
   mail), no line; neither, a red "Needs a Philosopher's Stone: craft it once." and the confidence a station you lack
@@ -951,7 +973,10 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   Blacksmithing recipes and the Dark Iron Rifle) and the Black Forge (Smelt Dark Iron) stand only in Blackrock
   Depths, the Icebellow Anvil (6 Blacksmithing recipes) only in Naxxramas: the pick has one orange line "Only at the
   Black Anvil (Blackrock Depths)." in place of "could not check", keeps the confidence cut (x 0.8) and buys nothing
-  for it. Camp-only focuses stay crafting stations (Master Forge, Molten Foundry); the Radiant Forge (8
+  for it. Since 1.160 (FRV-545) the Cooking Fire (4: 108 Cooking recipes and one of Tailoring) is free too, since every
+  cook lights one; the Moonwell (Mooncloth), which stands in several zones, and the Crusader's Loom (8 Tailoring
+  recipes) and Crusader's Tanning Rack (16 Leatherworking recipes), which no source places, have the line without a
+  place: "Only at a Moonwell.". Camp-only focuses stay crafting stations (Master Forge, Molten Foundry); the Radiant Forge (8
   Blacksmithing recipes), which no source places, keeps "could not check". The generator lists each world focus with
   its evidence (QuestieDB's Forever data: 193 objects "Anvil" in 36 zones, 70 "Forge" in 33, one "The Black Anvil"
   and one "The Black Forge" in Blackrock Depths). **Tools by their kind:** every tool a recipe needs is checked by
@@ -1302,8 +1327,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   `LW@Bankalt`; one no longer read falls back to "All professions"); under it, the professions ForeverArtisan knows a
   character has but whose recipes it never read ("Recipes not read yet: open the window once on", "Tailoring:
   Bankalt"). Another character's recipe uses its own skill (skill colors, "learnable now", Over skill level) and level
-  (as its last login saved it, else ForeverArtisan's), and its Leatherworking specialization as its last login saved
-  it; its standing is not read, so a recipe that needs a reputation counts as not allowed ("Bankalt's standing is not
+  (as its last login saved it, else ForeverArtisan's), and its specializations as its last login saved
+  them; its standing is not read, so a recipe that needs a reputation counts as not allowed ("Bankalt's standing is not
   known"). The row tooltip says "Crafted by Bankalt, recipes read 3d ago" ("To learn by ..."), and "Also known by"
   names the other characters that know the recipe. Picks takes their recipes as candidates; such a pick's steps start
   "On Bankalt: buy ...  >  make ...  >  list ..." and name the materials from Bankalt's side: its own are "your bags",
@@ -1324,14 +1349,16 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
 * **Learn** = every recipe still to learn, losing ones too (1.18 layout): **Recipe** first (icon, quality color, no
   "learn": every row is one), **Skill** (until 1.17 "Min": the lowest skill of its routes; white when you have it,
   red when not; a grey "*" after it when the skill is estimated, 1.99.6, FRV-359, below), **Cost** (the cheapest route, `row.learnCost`; grey = the last seen price of a pattern that is not
-  on the AH now; with a reputation route the route plus the recipe, below), **Pays back** (crafts until the recipe has
+  on the AH now; with a reputation route the route plus the recipe, below; a vendor paid in items their price on the
+  AH, or "30 Merchant's Favor" when they have none, 1.157, FRV-533, below), **Pays back** (crafts until the recipe has
   paid for itself at the profit per craft now, `row.payback`, and after it in grey the days that takes, "(4 d)",
   `row.paybackDays`, below; "never" without a profit, grey when from a last seen price), **PPH** (1.99.6, FRV-361: Craft's profit
   per hour of crafting, the same column function: the profit of one craft at the prices now x the crafts that fit in
   an hour, each its cast time + 0.5s plus the time to craft the materials it makes itself; grey "?" without a profit
   or a craft time), PPG now (as in Craft; PPG 7d, the usual-price PPG `row.p1g7`, until 1.99.5, still computed for the
-  row tooltip), Where to get (a trainer or vendor beats a pattern on the AH, then the cheapest; a pattern shows
-  "Pattern on the AH", its price is Cost), then **Profession**, only while the dropdown says "All professions", and
+  row tooltip), Where to get (a way with a price now beats one without, then a trainer or vendor beats a pattern on the AH, then the
+  cheapest; a pattern shows "Pattern on the AH", its price is Cost; a pattern that only drops what drops it, 1.157,
+  FRV-535, below), then **Profession**, only while the dropdown says "All professions", and
   **Character** last (1.99, FRV-12, below); Where to get takes the width of the hidden ones. A green arrow marks the recipes the picks would take once you have the
   skill (`FM.trade.pickLevels`, up to 3, the "Level for" rows of Picks until 1.17); its tooltip says why. Default
   sort: PPH, the most first, then the lowest skill (1.99.6, FRV-361; `sortVersion = 1` drops a sort saved before once;
@@ -1434,6 +1461,27 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     per profession: "72 Blacksmithing recipes are taught by trainers you have not opened yet". Until 1.152 such a
     recipe had no row: the maintainer's contacts held one Blacksmithing trainer (22 recipes up to skill 50), so 72 of
     vanilla's 94 Blacksmithing trainer recipes were missing
+  * A vendor's pattern paid in items or in a currency (1.157, FRV-533; ForeverArtisan_Contacts' `cost`, a list of
+    `{ item, amount }`, until then no way to learn at all: Guard's Chain Belt said "not visited yet" next to a vendor
+    already opened) is a way to learn like any other, its costs next to its gold price (`route.costs`, `route.gold`).
+    An item the AH sells counts at the price of buying that many now (15 Carved Centaur Totem at Gorhak, who asks for a
+    standing with the Magram Clan Centaur too): Cost, Pays back and the picks use it, the tooltip says "2g 98s (15 Carved
+    Centaur Totem)", the pick's step "learn at Gorhak (15 Carved Centaur Totem, 2g 98s)", and a row click searches the
+    totems too. A cost without a price (Merchant's Favor; totems of which fewer are on the AH now than asked for, also
+    when an earlier scan had a price) is not turned into gold: Cost reads "30 Merchant's Favor", Pays back "?", and Picks
+    leaves the recipe out ("its plan costs 30 Merchant's Favor at Stondry Darkhammer"). A way with a price, also the
+    pattern on the AH, goes before it. Goods paid that way are still no vendor offer for materials
+  * A pattern that only drops (1.157, FRV-535): a recipe whose pattern item the client's data knows
+    (`FM.PATTERN_SPELL`) and that nothing else teaches (no trainer, no vendor, opened or not, no pattern seen on the AH)
+    gets one way of the kind `drop` from QuestieDB's `npcDrops`, `objectDrops` and `questRewards`: no price (Cost "?"),
+    the pattern's own skill. Where to get "drops from Gilnid (The Deadmines)", "drops from A and B", "drops from A, B and
+    15 more", for a quest "quest: Costly Menace (Hillsbrad Foothills)"; the tooltip lists up to five with their zones;
+    Track leads to the first one's spot ("Drops the recipe of <item>."), none in a dungeon (no spot there); Picks leaves
+    it out ("its plan only drops: Gilnid (The Deadmines)"). The zone is the area with the most of its spawns. Left out: a
+    mob or chest without a spawn in QuestieDB, a quest only the other faction can do, and recipe spells from 100,000 to
+    1,200,000, leftovers of another game version (of the 38 patterns there that only drop, none was ever seen on the
+    AH; 308 of 366 below and 192 of 291 above were, measured 2026-12-13). Of two recipes for one product, the one with
+    another way is the row (Essence of Earth)
   * QuestieDB (`LibQuestieDB`, the database Questie installs, contract 3) is read once per session in slices, the
     first time the marketplace computes; its rows are let go after the read. Without QuestieDB only the patterns of
     vendors you opened are read. Not yet verified in game
@@ -1444,7 +1492,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   * **Candidates:** every recipe of that profession the character knows (nothing to learn) or can learn through a way
     to learn it: a trainer or vendor at its price, a pattern on the AH at its latest price, a trainer not opened yet
     (FRV-534) at no price (its row says so, the footer counts them), each from the skill its way asks. Not a vendor
-    QuestieDB names without a price, a way behind a standing the character lacks, a recipe of a specialization it has
+    QuestieDB names without a price, one paid in items, a pattern that only drops, a way behind a standing the character lacks, a recipe of a specialization it has
     none of, one whose crafting station it lacks, one bound to a place (the Black Anvil), nor one whose materials have
     no price. The cheapest usable way counts, the lower skill on a tie
   * **Chance** of a point at skill s: 1 below the recipe's yellow point, (gray - s) / (gray - yellow) from yellow, 0
@@ -1734,8 +1782,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     sniper is disabled" (Enable sniper off), "Nothing left to buy" (its plan's AH purchases were all bought since the
     plan, FRV-185), "Sold per auction" ("Only stackable items (commodities) can be sniped. This one is sold per
     auction.", 1.51, FRV-192), "Nothing to buy at the AH" (its plan buys only from a vendor or your bags) or "Already
-    added to the sniper" (every AH purchase of this plan is in the sniper for this pick at its prices; at other prices
-    the click sets the plan's, so it stays clickable). Until 1.110 the greyed entry read "Add plan to sniper: nothing
+    added to the sniper" (the sniper has all this pick still has to buy at its prices, FRV-608; at other prices the
+    click sets the plan's, so it stays clickable). Until 1.110 the greyed entry read "Add plan to sniper: nothing
     left to buy" or "...: sold per auction". **Add item to Picks...** of an item whose plan is frozen on Picks is
     greyed out ("Its plan is frozen on Picks"). Then **Snipe at 2s 50c** for an item whose price watch has a Drops to (1.82, FRV-149: that price as the
     sniper's buyout, see Price watch; not for an item sold per auction) and **Watch item price...** / **Edit price
@@ -1749,7 +1797,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     <item>." or "Sells <item>." (TomTom arrow to the row's own vendor when it has a known place: a Vendor row's or a
     vendor pick's, 1.36, FRV-99; with a place chosen only a vendor there: the row's own, else the cheapest one there
     with a known spot, else no Track; else the cheapest vendor with a known place that sells it; for a recipe still to
-    learn, to the cheapest trainer or recipe vendor with a known place that teaches it; `FM.TrackTarget`, places from
+    learn, to the cheapest trainer or recipe vendor with a known place that teaches it, or to the first mob or chest
+    that drops its pattern, "Drops the recipe of <item>.", 1.157, FRV-535; `FM.TrackTarget`, places from
     ForeverArtisan_Contacts' `mapID`/`m`, `x`, `y`). Track is only offered where there is such an NPC, and is disabled
     with "Install TomTom to enable NPC tracking" without TomTom. Where there is none and the recipe is only sold as a
     pattern on the AH, its place holds **Recipe on AH** instead (1.16): light blue and unclickable, it only says where
@@ -2113,6 +2162,20 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
       the plan crafts with a cooldown (Arcanite Bars for Arcanite Reaper) is crafted once and the rest bought, its
       material line saying "bought: its cooldown is used by Transmute: Arcanite in this pick" (or "On cooldown:
       ready in ..." while it runs).
+    * **A craft made by using an item** (1.160, FRV-544; `FM.USE_CRAFTS` in `trade/CooldownData.lua`, `UseRecipe` in
+      trade/Sources.lua): the Salt Shaker turns a Deeprock Salt into a Refined Deeprock Salt once in 71 hours, and no
+      profession window lists it. The generator finds such items in the client's tables: the item asks for one of the
+      professions, its use makes an item from reagents and is no recipe, the item stays, and what it makes is not
+      bound and worth something to a vendor; today that is the Salt Shaker alone. A leatherworker of 250 or more has
+      it as a craft of Leatherworking, "Refined Deeprock Salt (Salt Shaker)": a Craft row with its profit and a
+      candidate of Picks, under the rules above (one a cooldown, "On cooldown: ready in 71 h"). Its tool is the Salt
+      Shaker by its ID: one in your bags, bank or mail, no line; none, the plan buys one at the AH's price (Tools by
+      their kind). When the cooldown ends is set by your own use at once, and read from the Salt Shaker you hold in
+      your bags or bank (`C_Container.GetItemCooldown`) 5 s after login and 2 s after the use: a running cooldown
+      replaces the saved end, "none" clears it at login only, and an answer that says nothing (a secret one, the global
+      cooldown) keeps it. It gives no skill-up, Ctrl+click says it is in no profession window, and the craft log has
+      each use as a craft. A Refined Deeprock Salt another recipe needs (Cured Thick Hide) is always priced at the AH:
+      one in 71 hours supplies no batch. Not yet verified in game
     * **Which recipe gets a shared cooldown** (FRV-521). Of the ready recipes of one cooldown (the same character's)
       that would be picks of the plan's own, only the one that earns the most per hour of its **effective
       cooldown** is offered: its Craft row's profit per craft at the prices now divided by the longer of the
@@ -2227,12 +2290,13 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
       follows its columns past the Amount and status columns.
     * The sniper follows the plan made again within it (`FM.SnipeFollowPlan(picks, at, true)`): every traced pick gets
       what it still has to buy (its units less what was bought for it since the plan, `FM.PickBuysLeft`), never more
-      than it was sent with; so a pick lowered under what was already bought for it, or to a number your own stock
-      covers, stops the sniper for it, and it stays traced with nothing left ("all bought" in the tooltips): a
-      Shift+click of the same plan adds nothing, and its number put back gives the rest back. An item nothing was
-      bought of yet, which no other pick and no number of your own needs, leaves the list ("no pick needs ... any
-      more, removed"); a Shift+click on the pick sends it again. A flip's or a vendor resell's number counts from the
-      edit: such a pick has no progress in its steps line, so its units stay whole.
+      than it was sent with: a number you raise waits for your Shift+click on the pick, which adds the rest (1.158,
+      FRV-608). A pick lowered under what was already bought for it, or to a number your own stock covers, stops the
+      sniper for it, and it stays traced with nothing left ("all bought" in the tooltips): its number put back gives
+      the rest back. An item nothing was bought of yet, which no other pick and no number of your own needs, leaves the
+      list ("no pick needs ... any more, removed"); a Shift+click on the pick sends it again. A flip's or a vendor
+      resell's number counts from the edit: such a pick has no progress in its steps line. What you bought of a flip
+      since its plan (or your edit) still comes off what the sniper is given for it (1.158, FRV-608).
     * The plan log gets the plan made again: the set pick's line marked `e` (`xe` out of scope), the picks planned
       around it `r` (`xr`), which `tools/fm_analyze.py listings` leaves out (Data format). Not yet verified in game
   * **The status** (1.57, FRV-188): a column right after Expected without a header label, empty by default; Expected's
@@ -2976,7 +3040,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   sellers, so both look the same). One measured rate shown over both listing durations, so a row says straight away
   whether an 8h or a 24h listing sells. Grey = taken from the 3 day window.
 * **Farm** (trade/Farm.lua, scan/FarmLog.lua, scan/GatherLog.lua) = hostile mobs in the Mob level range of its
-  filters and, since 1.146 (FRV-525), the herb nodes of your own gathers ranked by gold per hour, the best 60. Mobs, spawns and drop rates from Questie (Wowhead data for ~2000 items quests use: cloth,
+  filters and the herb nodes (since 1.146, FRV-525) and ore veins (since 1.161, FRV-538) of your own gathers, ranked by
+  gold per hour, the best 60. Mobs, spawns and drop rates from Questie (Wowhead data for ~2000 items quests use: cloth,
   leather, meat), replaced by your own drops after 20 kills; coins from your kills after 5 (else your average at
   that level); skins from ForeverArtisan's skinning log, or your own skins for a mob it has not (also adds beasts
   without notable drops; "Best drop" shows the skin when it is worth more per kill than the best drop); prices
@@ -3057,8 +3122,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     row only from your own gathers): one row per herb node and zone that the gather log (below) holds 20 or more
     gathers of, from every character of the realm (`FM.FarmNodeListed`), named by the item most of its gathers gave
     (the herb, its icon in front) with "(n gathered)", the zone of the gathers' map, "skill n" in Level for the lowest
-    Herbalism it was gathered at. A character sees it while its own Herbalism (the client's profession list, else
-    ForeverArtisan's Herbalism data, `FM.GatherSkill`) is at least that skill; a character without Herbalism sees no
+    Herbalism it was gathered at. A character sees it while its own Herbalism (the client's profession list, while it
+    cannot be read ForeverArtisan's Herbalism data, `FM.GatherSkill`) is at least that skill; a character without Herbalism sees no
     node rows, and the mob rows are the same either way. Per kill is the value per node: each item's units per gather
     at what selling it brings, with the market's depth as the mob rows count it (a session's units = nodes per hour x
     2 x the units per gather); a herb seed at its Best (1.147, FRV-528: sold, planted in a Greenhouse someone placed or
@@ -3077,6 +3142,24 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     you gathered it (else the place in the chat). Lines the seed log marked a plant's result (`p`) are no world node and
     are skipped. The pass runs again when the gather log has a new line (`FM.EnsureFarm`); the footer adds your
     herbalism. No Questie needed: without it the node rows still show
+  * Ore veins (1.161, FRV-538, the same Nodes checkbox): one row per kind of vein and zone with 20 or more **veins** in
+    the gather log, from every character of the realm, by the herb nodes' rules with one vein in place of one gather. A
+    vein takes several hits (2 to 4 on the maintainer's log, about 4 s apart) and the log has a line for each: the hits
+    with one mark at one node within 5 minutes are one vein (`FM.VeinSums`, scan/GatherLog.lua), so 20 hits of seven
+    veins make no row, and the value per vein is everything all its hits gave (ore, stone, gems, Scarce materials). Objects
+    of one name (the client has three Copper Veins) are one kind, under the first one's ID. The row is named by the vein
+    ("Tin Vein", its ore's icon in front) with "(n mined)" and "skill n" in Level, the Mining the vein asks for: both
+    from `FM.VEINS` (trade/MiningData.lua: object ID -> skill, ore, name, kind), where the skill is the vein's lock in
+    the client's data. A character sees the row while its own Mining (the client's profession list) reaches that skill,
+    whatever the vein was mined at; a vein the table does not have is named by its main item and asks for the lowest
+    skill it was mined at. An item that came in fewer than 1 in 10 veins of the kind, over every zone together (a gem),
+    counts at its rate over all of them, with "(all zones)" in the tooltip. Kills/h is the veins per hour from the log's
+    active time in that zone, every ore mined there: from the last hit before a vein (at most 5 minutes earlier, on the
+    same character) to the vein's own last hit, so the time its hits take is in it. Tooltip: the zone and place with the
+    skill it asks for, the hits per vein, one line per item "units a vein x value = per vein" and its share of the
+    vein's value in percent, Bountiful Harvest's line naming your veins, veins per hour with the veins and minutes behind
+    them, On paper, and "From n of your veins since <date>." The footer adds your mining; herb rows are the same with and
+    without veins in the log
   * Farm log `R.farm.mobs[npcID] = { n, z, lv, l = corpses looted, k = kills by experience, c = coins, s = skins,
     d = drops, sk = skin loot }`: corpses from the loot window sources (GUID -> NPC ID; the client keeps the
     combat log from AddOns), kills without loot from "X dies, you gain N experience". The pace: `R.farm.active`
@@ -3102,11 +3185,14 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     (node "i" and the main item: the item of the most units). One cast books one line; a cast without loot and loot
     without a cast book nothing; a loot window of corpses ends the cast without a line (that is the farm log's loot).
     The farm log and the item cost pool are not touched: a gathered unit costs nothing. Each hit of an ore vein is a
-    line of its own; the hits of one vein share its mark (`FM.GatherVeins`, FRV-531). Read by `FM.GatherSums` (per
+    line of its own; the hits of one vein share its mark (`FM.GatherVeins`, FRV-531; `FM.VeinSums`, the sums below with
+    one vein as one gather, FRV-538). Read by `FM.GatherSums` (per
     node and map, per node over every map, per map with its active time: the gaps of up to 5 minutes between one
     character's gathers of the skill line, to the map of the gather that closes the gap; a line without a GUID takes
-    the object node whose lines most often had its main item). Which spell ID the live client reports and the loot
-    sources of a node are not yet verified in game
+    the object node whose lines most often had its main item). Your own skill (`FM.GatherSkill`) is the client's
+    profession list's; ForeverArtisan's Herbalism or Mining data answers only while that list cannot be read, so a
+    profession you dropped counts as 0 (1.161, FRV-542). Seen in game for ore veins (the maintainer's log of
+    2026-12-13: 89 hits, every one with its object's ID and mark); a herb node is not yet verified in game
   * Seed log (1.147, FRV-526, scan/SeedLog.lua, `R.seeds` and `R.seedPlants`, format in Data format): what your own
     herb seed plants and Seed Hybridizer combines gave, read by the seed's worth (In game, What this seed is worth) and
     Farm's herb node rows. A **plant** is your cast of one of the four seeds' plant spells or their item use spells
@@ -3309,7 +3395,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   Sniper).
   Right-click: the menu above, with Snipe on every row Shift+click snipes from (also away from the AH). Alt+click: the
   row's tooltip as a sticky window (below). Ctrl+click: the row's recipe in its profession window (below).
-* Ctrl+click on a craft row (1.44, FRV-132, `ui/OpenRecipe.lua`): a craft pick ("Craft and sell", "Craft and wait"), a
+* Ctrl+click on a craft row (1.44, FRV-132, `ui/OpenRecipe.lua`; not the Salt Shaker's, which says why): a craft pick ("Craft and sell", "Craft and wait"), a
   Craft row, a favorite or ignored item whose best use is a craft, or a Learn row of a recipe you already know opens
   that recipe's profession window (`C_TradeSkillUI.OpenTradeSkill` with the profession's base skill line, the call
   ForeverCraftQueue opens professions with, verified in game on 2026-11-24; the ticket asked for a secure action
@@ -3375,7 +3461,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     in game
 * The click hints at the bottom of a row tooltip (1.28, FRV-81; the tooltip shows on hover, only 1.47 put it behind
   Shift, FRV-155, FRV-186), one per line in light blue: "Click: search at the
-  AH" (1.33, FRV-47; "Click: create shopping list" from 1.28 to 1.32), "Shift+click: link to chat" (at the AH where the row has something to snipe "Shift+click: snipe ... (adds to what it already snipes)", naming the units it sends; on a pick how many AH purchases it sends, "Shift+click: add plan to sniper (3 AH purchases)", "(2 AH purchases still to buy)" for a pick that bought some since the plan (1.151, FRV-547; until 1.150 with every purchase's units), for one that bought all "nothing left to buy at the AH for this pick, adds nothing" (FRV-185), for a row whose AH purchases are all sold per auction a grey "Shift+click: cannot snipe, sold per auction" (1.51, FRV-192), and
+  AH" (1.33, FRV-47; "Click: create shopping list" from 1.28 to 1.32), "Shift+click: link to chat" (at the AH where the row has something to snipe "Shift+click: snipe ... (adds to what it already snipes)", naming the units it sends; on a pick how many AH purchases it sends, "Shift+click: add plan to sniper (3 AH purchases)", "(2 AH purchases still to buy)" for a pick that bought some since the plan (1.151, FRV-547; until 1.150 with every purchase's units), for one the sniper has in part what the click adds, "add plan to sniper (adds 5 Rune Thread)" (1.158, FRV-608), for one it has in full "already sniped for this plan, adds nothing", for one that bought all "nothing left to buy at the AH for this pick, adds nothing" (FRV-185), for a row whose AH purchases are all sold per auction a grey "Shift+click: cannot snipe, sold per auction" (1.51, FRV-192), and
   "Shift+right-click: snipe it with Bought now from 0", 1.43, FRV-128), "Ctrl+click: open in Leatherworking" (1.44,
   FRV-132: the profession's name, only on rows where Ctrl+click works, `FM.CraftHint`),
   "Alt+click: make this tooltip sticky" ("Shift+Alt+click: make the full tooltip sticky" while Shift is held, 1.152,
@@ -3782,8 +3868,9 @@ item's data, which a scan of 100,000 gear auctions cannot wait for. The results 
   class-only item, a weapon skill not trained), or when it is unique and the character wears it. An item above the
   character's level stays (`tooHigh`), the tab's level range decides
 * **Score** (`FM.UpgradeScore`): `PawnGetItemData`, then one `PawnIsItemAnUpgrade` for every visible scale: per scale
-  the upgrade % (a fraction; Pawn handles rings against the weaker one, one- and two-handers, the ranged slot, the
-  armor type by class and level, and calls under 0.5% no upgrade), "empty slot" for an upgrade without a number, the
+  the upgrade % (a fraction; Pawn handles rings against the weaker one, the ranged slot, the
+  armor type by class and level, and calls under 0.5% no upgrade; one- and two-handers against each other are
+  ForeverMarket's own since 1.159, Both hands below), "empty slot" for an upgrade without a number, the
   item it replaces, the item's value on that scale (unenchanted, the one the % is made of) and the gain: the value
   above the replaced item's, `value * pct / (1 + pct)`, or the whole value for an empty slot. No upgrade for any visible
   scale = no row; no item data from Pawn yet = again a second later, up to 5 times
@@ -3805,8 +3892,9 @@ item's data, which a scan of 100,000 gear auctions cannot wait for. The results 
 * **Gear you own** (1.55, FRV-206; never a row since 1.154, FRV-605): the weapons and armor in your bags, your bank and
   the account bank are candidates too, next to the AH listings, one per item and suffix (bonus key) at the nearest
   place: bags, then bank, then account bank. Equipped items are never candidates: Pawn compares against them. Since
-  1.154 they are only a set bundle's free pieces (Set, below): scored by the same code with the same cache and the same
-  staleness rules while Set is checked, never listed as rows of their own (from 1.55 to 1.153 "Owned" listed the ones
+  1.154 they are only a set bundle's free pieces (Set, below) and, since 1.159, the other hand of a weapon while you wield a
+  two-hander (Both hands, below): scored by the same code with the same cache and the same staleness rules while Set is
+  checked (the other hand always), never listed as rows of their own (from 1.55 to 1.153 "Owned" listed the ones
   that are an upgrade, "(bags)" after the name and a green "owned" price). Where they come from (`trade/Sources.lua`,
   `scan/Characters.lua`):
   * the bags: read live, slot by slot (`C_Container.GetContainerItemInfo`'s `hyperlink`), again after every bag change;
@@ -3820,7 +3908,8 @@ item's data, which a scan of 100,000 gear auctions cannot wait for. The results 
     Data format
   * not in scope: gear on your other characters (it has to be mailed first, and soulbound gear cannot move at all)
 * **Gear you own has no price:** Cost-Benefit and its typical price stay the AH rows' own (`FM.CostBenefit` gets the AH
-  rows only), so owning something never changes a number of the listings; with Set (FRV-289) a set bundle with a piece
+  rows only), so owning something never changes a number of the listings, apart from a weapon's other hand (Both hands,
+  below); with Set (FRV-289) a set bundle with a piece
   you own costs only its listings, and when it is the best deal its 100% moves the listings' Cost-Benefit
 
 ### The Upgrades tab (1.54, FRV-203, FRV-205: ui/Upgrades.lua)
@@ -3830,7 +3919,8 @@ The last tab of the group "what next" (Learn, Farm, Upgrades; Profit is the last
 * **Columns:** Item (the name with its suffix, in its quality color), Slot (the game's name of it; sorts in the
   character sheet's order), Lvl (the required level, red above yours), Price (always gold, silver and copper,
   "1g 33s 15c"; red when it is more than your gold), Upgrade (Pawn's %, rounded as Pawn's tooltip shows it, "<1%"
-  under 1, a green "empty slot" where you wear nothing, which sorts above every %), Cost-Benefit (the default sort,
+  under 1, a green "empty slot" where you wear nothing or a weapon worth nothing for your spec, which sorts above
+  every %; a weapon's counts both hands, below), Cost-Benefit (the default sort,
   largest first; the best row of the list is 100%). Header tooltips say what Upgrade and Cost-Benefit are
 * **Filters** right of the search box (their tooltips while Shift is held): **Level** [min] - [max] on the required
   level, your level - 5 to your level + 1 (within 1 to 60) until a `/reload` or a level-up, not saved; **Rarities**
@@ -3864,14 +3954,19 @@ The last tab of the group "what next" (Learn, Farm, Upgrades; Profit is the last
   * **BIS**, best in slot (checked by default): the biggest upgrade, the Upgrade column's order, whatever its price: an
     "empty slot" above every % (among those the larger gain, the Pawn points it adds), else the higher %; a tie goes to
     the higher Cost-Benefit, then the lower price, then the item. Tooltip: "Best in slot: only the biggest upgrade of
-    each slot (the two best rings), whatever its price. Excludes BCS. A set bundle shows in place of the rows of its
-    slots when it beats them."
+    each slot (the two best rings), whatever its price. Excludes BCS. A set bundle or a pair for both hands shows in
+    place of the rows of its slots when it beats them."
   * **BCS**, best cost-benefit (the "BiS" of 1.100 to 1.153, "BIS" 1.78 to 1.99, "Best per slot" before, unchanged):
     the highest Cost-Benefit, then the lower price, then the item. Tooltip: "Best cost-benefit: only the best deal of
-    each slot (the two best rings). Excludes BIS. A set bundle shows in place of the rows of its slots when it beats
-    them."
+    each slot (the two best rings). Excludes BIS. A set bundle or a pair for both hands shows in place of the rows of its
+    slots when it beats them."
   * a set bundle (Set, below): BIS shows it in place of the rows of its slots when its gain beats the gains of those
     rows together, BCS when its Cost-Benefit beats the best row of each slot (details under Set)
+  * a pair for both hands (Both hands, below): next to the two-hander you wield the one-handers and the off-hand items
+    are one place, each of them measured against the whole two-hander, so BIS shows a pair when its gain beats the best
+    single one of them (not their sum), BCS when its Cost-Benefit does, and then none of their rows; else they all
+    stay. One pair at most. Two-Hand is a slot of its own and keeps its best row. A set bundle with a one-hander or an
+    off-hand item is judged the same way, plus the rows of its other slots
   * the old key `settings.upgradeBestPerSlot` is removed at load: everyone starts on BIS
 * **Upgrade** (1.78, FRV-244, the maintainer saw rows that are no upgrade for him on a level 51 Marksmanship hunter):
   checked (the default) the tab lists only what Pawn calls an upgrade for the chosen spec, as until 1.77: Upgrade above
@@ -3881,8 +3976,8 @@ The last tab of the group "what next" (Learn, Farm, Upgrades; Profit is the last
   unenchanted value, as for the upgrades): the item you wear in that slot, of two rings or one-handers the weaker one,
   for a two-hander both hands, for a one-hander or an off-hand item the two-hander you wield (`FM.UpgradeReplaced` in
   `trade/Upgrades.lua`; read once per session per slot and spec, again after an equipment change). Usually 0% or
-  below; above 0% where Pawn's own rules call it none (not your best armor type, a one-hander next to a two-hander,
-  under 0.5%). Such rows have no Cost-Benefit and stay out of its typical price, so checking or unchecking changes no
+  below; above 0% where Pawn's own rules call it none (not your best armor type, weapons its options hide, under
+  0.5%). Such rows have no Cost-Benefit and stay out of its typical price, so checking or unchecking changes no
   number of the upgrades; BIS and BCS pick among the upgrades and leave them listed; their tooltip says "Upgrade: none: -25%
   against [the item]". Its tooltip: "Only gear that is an upgrade for the chosen spec. Uncheck to see the other gear you
   can wear too." With it unchecked an empty list says "No gear you can wear in this level range and these rarities
@@ -3898,7 +3993,8 @@ The last tab of the group "what next" (Learn, Farm, Upgrades; Profit is the last
     for a Hunter by default since 1.109, FRV-358). Upgrade does not change Pawn's answer for these: an empty off-hand
     slot is an empty slot
 * **Gear you own** (1.55 to 1.153, FRV-206): no row since 1.154 (FRV-605), in no combination of the filters: nothing
-  to buy. It counts only as a set bundle's free piece ("owned (bags)" in the bundle's tooltip). The buy window still
+  to buy. It counts only as a set bundle's free piece ("owned (bags)" in the bundle's tooltip) and as a weapon's other
+  hand (Both hands, below). The buy window still
   buys nothing of it: one chat line says "Slayer's Skullcap is yours already: it is in your bank."
 * **Which numbers move:** Cost-Benefit is worked out over the upgrade rows inside Level and Rarities for the chosen
   spec. The search (it matches the name with its suffix), Slots, Upgrade, BIS and BCS only pick which of those rows show, so
@@ -3928,6 +4024,49 @@ The last tab of the group "what next" (Learn, Farm, Upgrades; Profit is the last
   buy window below, away from it links the item with its suffix in the chat; right-click: Buy this listing (at the AH),
   Watch item price..., Add to Favorites, Ignore, Show price history. An Upgrades row never goes to the sniper (it buys commodities only)
 
+### Both hands (1.159, FRV-609: trade/Upgrades.lua, trade/UpgradePairs.lua)
+
+Pawn compares no one-hander and no off-hand item with a two-hander you wield, and no two-hander with two hands: it says
+nothing about either. Until 1.158 the tab then showed none of them as an upgrade, put a sword alone against the whole
+two-hander in the grey rows (half of the hands always loses), and left out every one-hander, shield and off-hand item
+where the two-hander you wield is worth nothing on the scale (the maintainer's paladin with a two-hander on
+"Protection", which marks two-handers as unusable). Now weapons count by what both hands hold after the swap:
+
+* **A two-hander while your hands hold something else:** against the main hand and the off hand together (an empty one
+  counts nothing): an upgrade from Pawn's own 0.5% on, its tooltip "Upgrade: 20% over [sword] and [shield]". Two empty
+  hands stay Pawn's "empty slot"
+* **A one-hander or an off-hand item while you wield a two-hander, and you own the other hand for it:** the item keeps
+  its own row and price, and its Upgrade and Cost-Benefit are those of it and the best other hand you own together
+  against the two-hander; its tooltip: "Counted with [name] in your other hand (bags)." The other hand is gear in your
+  bags, bank or account bank that you can wear now (whatever Set, Level and Rarities say), or a listing the buy window
+  bought since the last scan ("bought")
+* **You own none:** the item alone against the two-hander, an upgrade only when it beats it alone; its tooltip says so
+  ("Counted alone: ...")
+* **A pair to buy:** two listings that beat the two-hander together are one row, whatever Set says: "Iron Sword +
+  Shield" (a shared first word once), the slots of both, the price of both together, the pair's Upgrade and
+  Cost-Benefit, the higher required level. Every one-hander and off-hand item that beats the one you own for that hand
+  gets one pair: with the other hand that gives the most (BIS checked) or the best Cost-Benefit (else), among the slots
+  checked. A pair that is a set bundle too shows once, as the bundle. Its clicks are a set bundle's (below): Shift+click
+  at the AH opens the buy window on its first piece. Once that one is bought the pair row goes and the other piece has
+  its own row, counted with the bought one
+* **Worth nothing on the scale:** what you wield then counts like an empty slot: an item (or pair) with any points reads
+  "empty slot", its gain all its points, the tooltip "better than [two-hander], worth nothing for your spec". A weapon
+  that is itself worth nothing is no upgrade, listed with Upgrade unchecked
+* **Never an upgrade** (listed with Upgrade unchecked): what Pawn's options of the scale hide ("show upgrades for"
+  one-handers or two-handers), and an off-hand weapon for a character who cannot wield two (the game's `CanDualWield()`,
+  and a scale that marks off-hand weapons as unusable). Without it a one-hander goes in the main hand only: no pair of
+  two one-handers, and next to a worn one-hander it is compared with the main hand, not with the shield. One
+  listing is never both hands; two suffixes of one weapon are two weapons, and so are a listing and the same one you
+  own, unless the item is unique
+* **Set bonuses** (Set checked): a row with its other hand and a pair count the bonuses both pieces reach or break,
+  a bonus once; a set bundle with a weapon takes the two-hander out once and counts its own pieces only
+* **Which numbers move:** no Upgrade of another slot. Cost-Benefit is relative to the list's best deal and typical price,
+  so weapons that are upgrades now can change the other rows' Cost-Benefit; the best pair always takes part in the 100%,
+  shown or not, so Slots, BIS, BCS and the search still change no number. The typical price stays the single rows'
+  (without any, the median price of the pieces)
+* The Gear view of Favorites and Ignored counts a weapon with the other hand you own too; it lists single items, so no
+  pairs. Not yet verified in game
+
 ### Item set bonuses (1.100, FRV-289: trade/UpgradeSets.lua, trade/ItemSetData.lua)
 
 Pawn scores an item's own stats only: it stops reading a tooltip at the set's "Beaststalker Armor (3/8)" line, so a
@@ -3942,7 +4081,7 @@ them; unchecked it shows the rows and numbers of before.
   its Upgrade (against the same item as Pawn's %) move by the bonuses' value, and so its Cost-Benefit. A piece Pawn
   calls no upgrade becomes one when its bonus takes it to Pawn's 0.5%, an upgrade becomes none when a lost bonus takes
   it below (listed only with Upgrade unchecked, its % grey); a row Pawn calls none for its own rules (not your best
-  armor type, a one-hander next to a two-hander) stays none. An empty slot stays "empty slot", its gain with the bonus
+  armor type, weapons its options hide) stays none. An empty slot stays "empty slot", its gain with the bonus
 * **A bundle:** pieces of one set that reach a bonus only together (your pieces of the set + 2 or more): one row with
   their names, the words they share once ("Beaststalker's Bindings + Gloves + Belt", in the Slot column's order), their
   slots ("Wrist, Hands, Waist"), the highest required level and rarity of them, the price of the listings together
@@ -4638,8 +4777,8 @@ Watchlist is a list of the Items tab, in Marketplace above).
     the background, for a deep scan left running at the AH (docs/forever-api-notes.md)
 * **The sniper** (1.82, FRV-149): a watch and a snipe hand each other the price
   * **Snipe at 2s 50c** (the row menu of an item whose watch has a Drops to, the dialog's button): the item into the
-    sniper at that buyout, or its buyout set when the sniper has it already, its max. units and what it bought kept
-    (`FM.SnipeFromTable` without units, FRV-128); a snipe paused in the sniper window snipes again once the item is
+    sniper at that buyout, or its buyout set when the sniper's list has it already, its max. units and what it bought
+    kept (`FM.SnipeFromTable` without units, FRV-128; an item cleared from the list has none any more, 1.158, FRV-608); a snipe paused in the sniper window snipes again once the item is
     added. An item without max units is an item without a plan (1.141, FRV-506): with the defaults the Amount dialog
     asks for them first (Esc adds nothing and keeps a pause), or the sniper window opens with its max units focused,
     as Settings > Sniper > Max units says. Not for an item the AH sells per auction (gear, a recipe): no entry, no button
@@ -4789,8 +4928,9 @@ per purchase.
   while required, where it reads as the dialog), with the footnote "*Highly not recommended. ..." under it
   * While required no path adds an item without a number: `FM.SnipeSet` and the add row refuse one, `FM.SnipeFromPlan`
     names a purchase without units ("no max units, not added: ..."), and an item without a plan (a marketplace row
-    that sends no units, a pick without AH purchases, a watch's Snipe at; no units and no number of its own) goes by
-    the choice: the Amount dialog (nothing added until its Enter), or added with the window opened and its max units
+    that sends no units, a pick without AH purchases, a watch's Snipe at; no units and no number of its own: an item
+    that is not in the list has none, 1.158, FRV-608, until then a row bought in full, cleared and sent again came back
+    with its old number and Bought now 0 and was bought a second time) goes by the choice: the Amount dialog (nothing added until its Enter), or added with the window opened and its max units
     box focused (`FM.ShowSnipe(key, "units")`), or, with the requirement off, added as it is
   * The Amount dialog (`ForeverMarketSnipeAmount`): the item's name as its title, "Amount" and a box of up to 5 digits
     with the focus, no buttons; Enter adds the item with that number at the price its path gave (a new item reads
@@ -4829,7 +4969,7 @@ per purchase.
     v / (1 + %), the amount alone v - amount, both "higher" the smaller of the two, "lower" the larger, "sum" (v -
     amount) / (1 + %). A craft pick raises all its AH materials by the same share; a flip pick prices on its Expected
     per item (`FM.FlipOutcome` falls by one copper per copper of cost). No room (k at or under 0) or no numbers: the
-    plan's prices. At most 1.5 times the "up to" (1.155.1, FRV-607, decided by the maintainer: k at most
+    plan's prices. At most 1.5 times the "up to" (1.161.1, FRV-607, decided by the maintainer: k at most
     `FM.SNIPE_DYN_MAX_UPLIFT`, 0.5): a pick whose AH materials are a small share of its cost could otherwise snipe a
     cheap reagent at many times its price (a 5c reagent of a 1g 90s craft up to 1g 22s 70c); a lower k only lowers the
     cost, so the pick still earns its minimum. A pick added with your max prices ("Add item to Picks...", FRV-381: `ownPrices`) keeps them, with
@@ -5005,49 +5145,69 @@ per purchase.
   (commodities) can be sniped. Nothing added."; Shift+right-click too). A pick whose AH
   purchases are all bought adds nothing and says so ("Nothing left to buy at the AH for <pick>: its plan's AH
   purchases were bought since the plan, nothing added."; Shift+right-click too, and the row menu's "Add plan to
-  sniper" is greyed out with the tooltip "Nothing left to buy"). A flip or a vendor resell has no progress (no plan time), so it sends its whole
-  units as before. An item the sniper already buys for another pick of the same plan (review rounds 1 and 2 of PR 73):
-  its count holds the sniper's purchases for that pick, while what is still to buy hands every purchase since the plan
-  to the picks in plan order, so the pick gets back what the plan gave it of those (`TracedBought`: the least of what
-  the plan took off it, what the sniper bought for the traced picks under this plan, and what the plan still gives
-  those picks beyond what the sniper holds for them, in sum: a traced pick that holds more than it needs lowers it,
-  review round 3). Pick 2 of 11 sent first, the sniper bought 8, pick 1's steps
-  line reads "buy 3 more": pick 1 adds 11, 14 left to buy for the two, as their steps lines say 3 + 11. Never more
-  than its plan's units; nothing back for purchases by hand, and none for a traced pick kept under its plan's units by
-  units still in your mail (the sniper bought nothing for it under this plan). A traced pick whose material you bought
-  by hand follows at once since 1.57 (FRV-189, see Purchases by hand below). Craft and Learn: the main material at the max material price (the item keeps its number); Flip:
+  sniper" is greyed out with the tooltip "Nothing left to buy"). A pick with some of its purchases bought in full names them at the
+  end of its chat line ("; bought since the plan: 64 Turtle Scale", 1.158, FRV-608). A flip has no progress in its
+  steps line, but what was bought of it since its plan comes off too (1.158, FRV-608: `buysAt`, its pass's time or your
+  edit's, `FM.FlipBoughtFor`; the plan's crafts that buy the same item are served first, crafts out of scope after it).
+  Craft and Learn: the main material at the max material price (the item keeps its number); Flip:
   its units at the buy up to price; Favorites: as in the tab of its best use. The row tooltip names what it snipes:
   on Picks how many AH purchases ("Shift+click: add plan to sniper (3 AH purchases)", "(2 AH purchases still to buy)"
   once some were bought; 1.151, FRV-547: until 1.150 with every purchase's units, "..., its 3 AH purchases: 31 Heavy
   Leather, 12 Thick Leather and 5 Salt"), on the other tabs with the units ("Shift+click: snipe 144 Heavy Leather up
   to 2s 75c"); the menu's entry is the short "Add plan to sniper", 1.104, FRV-383).
+  * How many units the click adds (1.158, FRV-608, `ClickUnits` in `ui/table/Tooltips.lua`; it replaced FRV-185's
+    `TracedBought` and "the same pick of the same plan adds nothing"): after it the sniper still buys, for the picks of
+    the plan it buys the item for, what those picks still have to buy. The sums are compared, not the pick alone, since
+    the plan hands every purchase to its picks in their order while the sniper's count takes them off in proportion: at
+    most what the picks together are short of, and of that only the clicked pick's part (what it still has to buy
+    beyond what the sniper has for it, and what the plan gave it of the units the sniper bought for the others, which
+    those need again). Pick 2 of 11 sent first, the sniper bought 8, pick 1's steps line reads "buy 3 more": pick 1
+    adds 11, 14 left to buy for the two, as their steps lines say 3 + 11. Nothing comes back for purchases by hand.
+    Where the sniper holds more than the picks need now, it follows the plan shown first (`FM.SnipeFollowShown`)
+  * A purchase the sniper confirmed and the server has not answered yet counts as bought (`FM.SnipeInFlight`, 1.158,
+    FRV-608): it is in the purchase log only with the answer, so a click in that moment added its units again. One that
+    fails gives them back and lets the item's picks follow the plan shown; one whose pick needs the item no more by
+    then (a new plan came) is not bought again. The refused item has no offer until its next search answers: the results
+    the client holds still list the units the server did not have (`S.stale`). A follow leaves the offers of items
+    whose limit it does not change alone.
+  * A plan is one of the moment its pass began (1.158, FRV-608), since the pass takes seconds and the sniper goes on
+    buying: what a pick still has to buy counts the purchases from that moment on, so your stock is read without them
+    (`OwnedOf`), your gold with what you paid for them (`FM.SpentSince`) and a flip's listings with the units you bought
+    since put back at what you paid (`FM.LadderAsOf`; a newer search no longer lists them). Until then the sniper's
+    purchases made while a new plan was computed came off twice and a pick ended short. A plan made again after an edit
+    does the same from its own moment, keeping its budget; a flip whose number you set counts from that edit.
   * Shift-click and the menu's Add plan to sniper add (1.43, FRV-128, the maintainer's rule after review round 2): the units go
     on top of the limit an item already has and what was bought stays counted, so two picks that need the same
     material add up (Heavy Leather 60 and 40: 20/100 when 20 were bought; the chat line says "40 added"); an item
     sniped without a limit gets a limit of its Bought now plus the units (20 bought, a pick of 40: 20/60), so it buys
     no more than the pick at the pick's price; a new item, or one removed and added again, gets the units from 0.
-    Until 1.45 clicking the same pick twice added it twice (below).
+    Until 1.45 clicking the same pick twice added it twice, since then it adds what is short (below).
   * Which picks an item is sniped for (1.45, FRV-143): a pick sent from the table (Shift-click, the menu's Add plan to sniper,
     Shift+right-click) is remembered per item with its units and the time of its plan (`FM.trade.pickAt`, always at
     least a second after the plan before, so two plans of one second stay two). The same
-    pick of the same plan again adds nothing: "Already sniping 2 items for Deviate Scale Belt with this plan, nothing
-    added", and the row's hint reads "Shift+click: already sniped for this plan, adds nothing". Every new plan
+    pick again tops it up (1.158, FRV-608): what its entry is short of what the pick still has to buy is added to its
+    units, its `sent`, the item's ceiling and its limit (`Topped`), the count goes on (4/4 becomes 4/9, "(4 / 9
+    bought, 5 added)"), the hint reads "Shift+click: add plan to sniper (adds 5 Rune Thread)" and the pick's tooltip "5
+    not added yet". Only when nothing is short it adds nothing: "Already sniping 2 items for Deviate Scale Belt with
+    this plan, nothing added", the hint "Shift+click: already sniped for this plan, adds nothing". Until 1.157 the
+    plan's time alone decided it, so a pick the follow below had left short (a done row of 4 from the morning, the
+    evening's plan needing 5 more; an amount you raised; a click while a plan was being made) got nothing from any
+    click. Every new plan
     (Refresh; with Auto-refresh on every automatic plan; `FM.SnipeFollowPlan` from `FM.ComputeTrade`) gives each traced
     pick that is in it (the plan or "Also good") the units its plan buys at the AH now, but the picks of an item
     together never more than they were sent with less what was bought for them (`Capped`, review rounds 1 to 3; one
     ceiling for the item, `tracedMax`, so a plan that once asked less does not lower it for good and picks cut
-    unevenly never raise it): the sniper's
-    purchases come by mail ("Auction won"), and until 1.90 a plan counted only your bags and bank, so until you took
-    the mail out it asked for those units again; since FRV-309 it holds what waits in your mail and asks for fewer,
-    and the ceiling stays as the guard. One pick may get more than before where another needs less; more than the picks were
-    sent with comes only from Shift+right-click. A pick that bought all it may stays traced at 0 while its plan still
-    asks for the item ("all bought" in the tooltips), so a later Shift+click of it adds nothing either. A traced pick in the plan that no longer buys the item at the AH needs none; one the plan
+    unevenly never raise it): the follow buys nothing you did not click for, more comes from a Shift+click on the pick
+    (until 1.90 the ceiling also held back purchases in your mail, which a plan counts since FRV-309). Over the ceiling
+    each pick keeps what it has left up to what it needs, and what is free goes to the picks that are short in
+    proportion (1.158, FRV-608; until then all were cut in proportion). A pick it leaves nothing stays traced at 0 while
+    its plan still asks for the item. A traced pick in the plan that no longer buys the item at the AH needs none; one the plan
     does not show (a filter or profession you only look at) stays as it was ("(older plan)"). The item's limit is then
     Bought now + your own part + the picks' units, so it never buys more than they need: Heavy Leather for two picks
     (60 and 40), 20 bought and taken from the mail, the plan made again with the first needing 40: 20/100, 80 to buy,
-    no Shift+right-click needed; with the 20 still in the mail the plan asks 60 and 40, and it stays at 80. Only the
-    units follow, the price stays the one sniped at. The follow runs before the table shows the new plan, so a
-    Shift-click on a pick of the plan shown adds no units; it sets this plan's "up to" price where that differs
+    no Shift+right-click needed. Only the
+    units follow, the price stays the one sniped at; a Shift-click on a pick with nothing short sets this plan's "up to"
+    price where that differs
     ("this plan's price, no units added", the hint "Shift+click: sniped for this plan, sets this plan's prices (adds
     no units)"; review round 4: before, the click could not change the price at all). A traced pick the follow did not
     reach (its follow did not run, after an error) is updated by the click the same way ("updated to the new plan");
@@ -5380,11 +5540,13 @@ Picks skip).
   no dip (a new price, a flood, a swinging price), `lo` the low of those days (`false` = none), `ag` Listed again saw
   the item gone since its last notification. At most 100
 * `chars[char]` = the class file (`true` before 1.23, which never read it); `charInfo[char]` = `{ guid, full, class,
-  seen, since, bagsEmpty, upgradeScale, level, lwSpec }` the character behind a key (1.23; `since` = when a full-name key began; `bagsEmpty` =
+  seen, since, bagsEmpty, upgradeScale, level, specs, mining }` the character behind a key (1.23; `since` = when a full-name key began; `bagsEmpty` =
   `login,<t>` / `logout,<t>`, the last read of its bags that found nothing and was not saved, 1.31; `upgradeScale` =
-  Pawn's name of the scale chosen in the Upgrades tab's Spec dropdown, 1.54, FRV-205; `level` and `lwSpec` = its level and
-  Leatherworking specialization at its last login and logout, "" for none, for its recipes while another character
-  plays, 1.99, FRV-12); `bags[char]` `t|id:all:free,...` the bags at logout and a few minutes
+  Pawn's name of the scale chosen in the Upgrades tab's Spec dropdown, 1.54, FRV-205; `level` = its level at its last
+  login and logout, for its recipes while another character plays, 1.99, FRV-12; `specs` = the spells of its
+  specializations then, `{ 9787, 17039 }`, `{}` for none, 1.161, FRV-536; from 1.99 to 1.160 `lwSpec`, Leatherworking's
+  alone by its short name, "" for none, still read for a character that has not logged in since; `mining` = its Mining
+  skill, cap and smelts, 1.150, FRV-537); `bags[char]` `t|id:all:free,...` the bags at logout and a few minutes
   after changes (1.23); `accountBank` `t|id:all:free,...` the account bank, once per realm bucket (1.23)
 * `worth[char]` readings `t,gold,held,seen,all,saw[,mark]` (about one per hour, the first that saw something new kept
   apart; `seen` = `h` + `b` bank and / or `m` mailbox + the rule, `c4` = counted at cost (1.38: only readings of the
@@ -5557,8 +5719,9 @@ Picks skip).
   keeps it
 * `cooldowns[char][key]` (1.145, FRV-520, optional, made at the first cast or read): when a recipe cooldown of the
   character ends (epoch seconds), key `c<spell category>` for a cooldown its recipes share (`c310` the transmutes),
-  `s<spell>` for a recipe's own (`s18560` Mooncloth); written by the character's own cast and by each read of its
-  profession window, an end in the past dropped at the next write. `/fm forget` drops the character's, `/fm wipe
+  `s<spell>` for a recipe's own (`s18560` Mooncloth, since 1.160 `s19566` the Salt Shaker's use, FRV-544); written by the
+  character's own cast and by each read of its profession window (the Salt Shaker's by each read of the item), an end
+  in the past dropped at the next write. `/fm forget` drops the character's, `/fm wipe
   confirm` keeps it
 * `standings[char][factionID]` (1.142, FRV-509, optional, made at the first read): a character's reputation value with
   each faction of a reputation route (`FM.REP_ROUTES`: 576 Timbermaw Hold, 609 Cenarion Circle, 59 Thorium
@@ -5573,12 +5736,13 @@ Picks skip).
   when the sniper paused it after 3 failures of one offer; since 1.139 (FRV-482) the first read of the saved data
   clears it with the pause it marked, a pause without it is yours and stays; `picks[id] = { n, at, char, pick, sent }` = the picks of the market
   table the item is sniped for (1.45, FRV-143, optional): `n` units still to buy for it as of `tracedGot` (the item's
-  `got` then; what was bought since comes off the picks in proportion; 0 = all it may bought, its plan still asks),
+  `got` then; what was bought since comes off the picks in proportion; 0 = nothing more to buy for it until a click),
   `at` the time of its plan (`FM.trade.pickAt`), `char` the character that sent it and `pick` its item key (1.46,
   FRV-169: `id` = the pick's key .. "@" .. the character, `FM.PlayerName()`; an entry saved by 1.45 is
   `picks[pickKey] = { n, at }`, the pick's key as its id without `char` and `pick`, and is read as before: it gets
   its `char` when a plan or a click of a character changes it, its id stays; no conversion; `sent`, 1.48, review round
-  2 of PR 73: its units when `at` was set, kept while the trace is written again within that plan, so `sent` less
+  2 of PR 73: its units when `at` was set and what clicks of that plan added since (1.158, FRV-608), kept while the trace
+  is written again within that plan, so `sent` less
   what it still has is what the sniper bought for it under that plan; an entry without it counts as nothing bought,
   no conversion); `tracedMax` the most the item's picks may still buy together as of
   `tracedGot` (what they were sent with less what was bought for them); `traceId` which trace a purchase was counted
@@ -5813,9 +5977,9 @@ python3 tools/build_skillup.py --csv SkillLineAbility.csv --item Item.csv --item
 
 `tools/build_patterns.py` (1.130, FRV-458; Python 3.8+, standard library only) makes `trade/PatternData.lua`: the
 recipe each pattern of the eight professions teaches (Mining's two Blueprints since 1.150; `Item` class 9, `ItemXItemEffect` and `ItemEffect` with
-trigger 6, `SkillLineAbility`), what that recipe makes and needs (`SpellEffect`, `SpellReagents`) and the reputation
-the pattern asks for (`ItemSparse`), from the client's tables on wago.tools (product `wowf`; build 1.60.1.71346:
-1,835 patterns, 1,770 recipes, 168 reputations), so patterns are matched to recipes by item ID in every client
+trigger 6, `SkillLineAbility`), what that recipe makes and needs (`SpellEffect`, `SpellReagents`), the reputation the
+pattern asks for and, since 1.161 (FRV-536), the specialization's spell it asks for (`ItemSparse`), from the client's tables on wago.tools (product `wowf`; build 1.60.1.71346:
+1,835 patterns, 1,770 recipes, 168 reputations, 118 specializations), so patterns are matched to recipes by item ID in every client
 language; run it again after a client patch and bump the version:
 
 ```
@@ -5824,25 +5988,26 @@ python3 tools/build_patterns.py --build 1.60.1.71346   # one build
 python3 tools/build_patterns.py --dir <folder> --build 1.60.1.71346   # the seven tables' CSVs already downloaded
 ```
 
-`tools/build_requirements.py` (1.144, FRV-522, FRV-523, FRV-532; Python 3.8+, standard library only) makes
-`trade/RequirementData.lua`: a recipe's station by an alias of its spell focus (`ALIASES`, each with its evidence:
-focus 663 "Alchemy Lab" is the Alchemy Laboratory), the spell focuses the world provides (`FREE_FOCUSES`: the Anvil
-and the Forge; `PLACE_FOCUSES` with their place: the Black Anvil and Black Forge of Blackrock Depths, the Icebellow
-Anvil of Naxxramas; each with its evidence), every tool's items (crafted when every item is bound on pickup and made
+`tools/build_requirements.py` (1.144, FRV-522, FRV-523, FRV-532, FRV-545; Python 3.8+, standard library only) makes
+`trade/RequirementData.lua`: a recipe's station, the camp feature with the name of its spell focus or the one of an
+alias (`ALIASES`, with its evidence: focus 663 "Alchemy Lab" is the Alchemy Laboratory), the spell focuses the world
+provides, which win over a camp feature of the same name (`FREE_FOCUSES`: the Anvil, the Forge and the Cooking Fire;
+`PLACE_FOCUSES` with their place: the Black Anvil and Black Forge of Blackrock Depths, the Icebellow Anvil of
+Naxxramas, and without one the Moonwell, the Crusader's Loom and the Crusader's Tanning Rack; each with its evidence),
+every tool's items (crafted when every item is bound on pickup and made
 by a recipe: the Philosopher's Stone), the vendor buy prices of the tools' items that are not bound, and the camp
 features with their shared cooldown, from the client's tables on wago.tools (product `wowf`; `SkillLineAbility`,
-`SpellCastingRequirements`, `SpellTotems`, `TotemCategory`, `ItemSparse`, `SpellEffect`, `ItemEffect`,
-`ItemXItemEffect`, `SpellName`; build 1.60.1.71346: 15 stations by alias, 570 recipes of a world focus, 699 recipes
-with tools, 36 camp features). Since 1.150 (FRV-537) it reads Mining too, its recipes only (the spells that make an
-item, not its gathering spells), and focus 2259 "Molten Foundry" is an alias of the camp feature of that name, since
-ForeverArtisan lists no Mining recipe whose tools would name it. It stops when an alias no longer points to a camp feature, when a focus is on two of
+`SpellCastingRequirements`, `SpellFocusObject`, `SpellTotems`, `TotemCategory`, `ItemSparse`, `SpellEffect`,
+`ItemEffect`, `ItemXItemEffect`, `SpellName`; build 1.60.1.71346: 379 recipes with a station, 704 recipes of a world
+focus, 699 recipes with tools, 36 camp features). Since 1.150 (FRV-537) it reads Mining too, its recipes only (the
+spells that make an item, not its gathering spells). It stops when an alias no longer points to a camp feature, when a focus is on two of
 the lists, when no item is a recipe's tool or when the camp cooldown is no longer 1 hour, since the texts say so; run
 it again after a client patch and bump the version:
 
 ```
 python3 tools/build_requirements.py                        # the newest Forever build
 python3 tools/build_requirements.py --build 1.60.1.71346   # one build
-python3 tools/build_requirements.py --dir <folder> --build 1.60.1.71346   # the nine tables' CSVs already downloaded
+python3 tools/build_requirements.py --dir <folder> --build 1.60.1.71346   # the ten tables' CSVs already downloaded
 ```
 
 `tools/build_mining.py` (1.150, FRV-537; Python 3.8+, standard library only) makes `trade/MiningData.lua`: Mining's
@@ -5850,15 +6015,17 @@ recipes by spell (skill line 186 in `SkillLineAbility`, the spells that make an 
 `SpellReagents`), each with its English name (`SpellName`), cast time (`SpellMisc`, `SpellCastTimes`), spell focus by
 name (`SpellCastingRequirements`, `SpellFocusObject`) and whether it makes a camp feature (`ItemEffect`,
 `ItemXItemEffect`), from the client's tables on wago.tools (product `wowf`; build 1.60.1.71346: 18 recipes, 15 of them
-with a focus, 3 camp features). The skill at which a trainer teaches each smelt is not in those tables: `TRAINER_SKILL`
+with a focus, 3 camp features). Since 1.161 (FRV-538) also `FM.VEINS`, the Mining skill each ore vein asks for by its
+object ID: the objects and their locks are the hand list `VEINS` (no client table names a world object), the skill is
+read from the lock (`Lock`). The skill at which a trainer teaches each smelt is not in those tables: `TRAINER_SKILL`
 in the generator is written by hand with its source (the Mining trainer of ForeverArtisan's contacts, FRV-531); a
-trainer the contacts saw wins in the game. It stops when that list names a spell that is no Mining recipe or a focus
-has no name; run it again after a client patch and bump the version:
+trainer the contacts saw wins in the game. It stops when that list names a spell that is no Mining recipe, when a focus
+has no name, when a vein's lock is no Mining lock or when an object is listed twice; run it again after a client patch and bump the version:
 
 ```
 python3 tools/build_mining.py                        # the newest Forever build
 python3 tools/build_mining.py --build 1.60.1.71346   # one build
-python3 tools/build_mining.py --dir <folder> --build 1.60.1.71346   # the ten tables' CSVs already downloaded
+python3 tools/build_mining.py --dir <folder> --build 1.60.1.71346   # the eleven tables' CSVs already downloaded
 ```
 
 `tools/build_itemsets.py` (1.100, FRV-289; Python 3.8+, standard library only) makes `trade/ItemSetData.lua`: how

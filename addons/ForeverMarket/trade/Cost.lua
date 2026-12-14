@@ -129,6 +129,44 @@ function FM.BoughtSince(key, since)
     return n
 end
 
+-- The same purchases from `since` on and before `upTo` as price levels, { price per unit, units } each, with this
+-- session's buyouts of an item sold per auction (FM.ItemBoughtLevels): what a plan puts back on a flip's listings (FRV-608)
+function FM.BoughtLevels(key, since, upTo)
+    local out = FM.ItemBoughtLevels and FM.ItemBoughtLevels(key, since, upTo) or {}
+    local r = FM.R()
+    local buys = r and type(r.buys) == "table" and r.buys or {}
+    local me = FM.PlayerName()
+    for i = #buys, 1, -1 do
+        local t, k, qty, total, who = buys[i]:match("^(%d+),([^,]+),(%d+),(%d+),?([^,]*)")
+        t, qty, total = tonumber(t), tonumber(qty), tonumber(total)
+        if t and t < since then break end
+        if t and t < upTo and k == key and qty > 0 then
+            who = FM.BuyOwner(r, t, who)
+            if who == "" or who == me then out[#out + 1] = { math_floor(total / qty), qty } end
+        end
+    end
+    return out
+end
+
+-- What this character paid at the AH since `since`: the purchase log and this session's buyouts of items sold per auction
+-- (FM.ItemSpentSince). A new plan adds it back to your gold from its pass's start on (trade/Picks.lua, FRV-608)
+function FM.SpentSince(since)
+    local spent = FM.ItemSpentSince and FM.ItemSpentSince(since) or 0
+    local r = FM.R()
+    local buys = r and type(r.buys) == "table" and r.buys or {}
+    local me = FM.PlayerName()
+    for i = #buys, 1, -1 do
+        local t, total, who = buys[i]:match("^(%d+),[^,]+,%d+,(%d+),?([^,]*)")
+        t = tonumber(t)
+        if t and t < since then break end
+        if t then
+            who = FM.BuyOwner(r, t, who)
+            if who == "" or who == me then spent = spent + (tonumber(total) or 0) end
+        end
+    end
+    return spent
+end
+
 local function Guarded(fn)
     return function(...)
         local ok, err = pcall(fn, ...)

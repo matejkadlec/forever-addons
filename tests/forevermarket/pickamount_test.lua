@@ -36,7 +36,9 @@
 --     number counts from its plan also when an automatic plan had carried the pick; a material the plan never read is
 --     read as of the plan (your units now less what was bought of it since) and the read is kept for later edits
 --   * review rounds 5 and 6: a flip or a vendor resell has no plan time and takes no part in the sharing of purchases
---     (its steps line shows no progress), so its units stay whole for the sniper and its number counts from the edit
+--     (its steps line shows no progress): it takes none from a craft buying the same item, and its number counts from
+--     the edit. What was bought of a flip since its plan comes off what the sniper is given for it (FRV-608; until 1.157
+--     its units stayed whole, so a second Shift+click could not tell what was bought)
 -- What the input looks like in the client is the in-game test's job.
 
 local H = require("harness")
@@ -727,8 +729,8 @@ H.test("amount: a pick you started keeps its purchases when another is set, also
 end)
 
 -- Review rounds 5 and 6 of pull request 69: a flip has no progress in its steps line, so it takes no part in the
--- sharing of purchases and its number counts from the edit
-H.test("amount: a flip's units stay whole for the sniper, its number counts from the edit", function()
+-- sharing of purchases and its number counts from the edit; FRV-608: the sniper is given what is still to buy of it
+H.test("amount: what was bought of a flip since its plan is not sniped again, its number counts from the edit", function()
     local FM, env = Setup({ ["105"] = 27 })
     local flip = { key = "105", kind = "under", sell = 9999, usual = 10000, top = 6000, units = 5, support = 55, wall = 10000, qty = 60, sold12 = 10, st = { u72 = 10000, buyers = 108, listed72 = 60, swing = 0.2, fresh = true } }
     local out = { flips = { flip } }
@@ -737,7 +739,7 @@ H.test("amount: a flip's units stay whole for the sniper, its number counts from
     H.same({ plan.amount, plan.planAt, plan.purchases }, { 5, nil, nil }, "the plan: buy 5; a flip counts no purchases")
     local planAt = env.clock
     FM.BoughtSince = function(key, since) return (key == "105" and since <= planAt) and 3 or 0 end -- 3 bought since the plan
-    H.eq(FM.PickBuysLeft(plan)[1].ah, 5, "its units as planned")
+    H.eq(FM.PickBuysLeft(plan)[1].ah, 2, "2 of its 5 still to buy")
     env.clock = env.clock + 60
     local _, _, pick = Set(FM, env, "105", 2)
     H.same({ pick.amount, FM.PickBuysLeft(pick)[1].key, FM.PickBuysLeft(pick)[1].ah }, { 2, "105", 2 },
@@ -920,7 +922,7 @@ H.test("amount: picks of one material after purchases by hand each send their ow
     state.bought = 11 -- all 11 bought by hand: the plan gives them to pick #1, the sniper still holds 11 for it
     H.same({ Targets(FM, second) }, { { { "900", 11 } } }, "pick #2 sends its own 11, no part of pick #1's 11")
     FM.TableRowClick({ row = second }, "LeftButton")
-    H.eq(SniperLeft(FM), 22, "the sniper adds pick #2's 11 to pick #1's (which a new plan follows down)")
+    H.eq(SniperLeft(FM), 11, "pick #2's 11; the 11 held for pick #1 went first, it needs none (FRV-608)")
     H.same({ Targets(FM, first) }, { {}, "bought" }, "pick #1 itself has nothing left: its click adds nothing")
 end)
 
@@ -968,8 +970,24 @@ H.test("amount: a purchase by hand of a traced pick's material comes off what th
     H.eq(FM.SnipeSaved("777").n, 5, "your own number of another item stays")
 end)
 
+-- FRV-608: the plan made again around an amount you raise leaves the sniper at what you sent, the next click adds the rest
+H.test("amount: a pick sent and then raised gets what it is short of by the next Shift+click, once (FRV-608)", function()
+    local FM, env, out, _, state = SnipedPicks()
+    local first = out.picks[1]
+    FM.TableRowClick({ row = first }, "LeftButton")
+    FM.SnipeSaved("900").got, state.bought = 4, 4 -- the sniper buys 4 of its 11
+    local _, _, pick = Set(FM, env, first.key, 20)
+    H.eq(SniperLeft(FM), 7, "20 set: the sniper still buys the 7 you sent")
+    local list = FM.TableSnipeTargets(pick)
+    H.same({ list[1].units, list[1].add, list[1].traced }, { 16, 9, true }, "16 still to buy, 9 of them short")
+    FM.TableRowClick({ row = pick }, "LeftButton")
+    H.same({ FM.SnipeSaved("900").n, SniperLeft(FM) }, { 20, 16 }, "4 / 20")
+    FM.TableRowClick({ row = pick }, "LeftButton")
+    H.same({ FM.SnipeSaved("900").n, SniperLeft(FM) }, { 20, 16 }, "a second click adds nothing")
+end)
+
 -- Review round 1 of pull request 90: a follow within the plan keeps what the sniper bought for a pick, which a click
--- on another pick of the same material gives back (FRV-185's TracedBought)
+-- on another pick of the same material gives back (the table's ClickUnits)
 H.test("amount: after a purchase by hand the next pick's click still gets back what the sniper bought for the other", function()
     local FM, _, out, _, state = SnipedPicks()
     local first, second = out.picks[1], out.picks[2]

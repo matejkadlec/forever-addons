@@ -12,11 +12,16 @@ local _, FM = ...
 -- gain } for the scales it is an upgrade for, worse[scaleName] = { pct, replaces, value } for the visible scales it is
 -- none for (FRV-244: its % against what it would replace, for the tab's Upgrade unchecked) and, for the scale read
 -- last, the same fields on the row itself (noUp = true when they are a worse entry's).
+-- Weapons and off-hand items (FRV-609) are compared by what both hands hold: Pawn compares no one-hander with a
+-- two-hander and no two-hander with two hands, so those entries are made here (HandEntry: also old = the value of what
+-- leaves your hands, replaces2 = the off hand's link, barred = a rule says never), and a one-hander or an off-hand item
+-- next to the two-hander you wield counts with the best other hand you own (trade/UpgradePairs.lua: row.partner, hand).
 -- An owned row (FRV-206: gear in your bags, bank or account bank, one per item and bonus key at the nearest place) has
 -- id "<key>:<bonus>:own", owned = true, place ("bags", "bank", "account"), seenAt (when that place was read; nil for
 -- the bags) and live (the bank is open now), no price: it is scored by the same code and kept the same way. Since 1.154
--- (FRV-605) it is never a row of the tab, only a free piece of a set bundle (trade/UpgradeSets.lua), so it is worked
--- only while the tab's Set is checked (filter.set).
+-- (FRV-605) it is never a row of the tab, only a free piece of a set bundle (trade/UpgradeSets.lua) or the other hand of
+-- a weapon (trade/UpgradePairs.lua), so it is worked only while the tab's Set is checked (filter.set) or, a one-hander
+-- or an off-hand item, while you wield a two-hander.
 
 local pairs = pairs
 local ipairs = ipairs
@@ -50,9 +55,12 @@ local REPLACE_SLOTS = { INVTYPE_HEAD = { 1 }, INVTYPE_NECK = { 2 }, INVTYPE_SHOU
     INVTYPE_2HWEAPON = { 16, 17 }, INVTYPE_WEAPONMAINHAND = { 16 }, INVTYPE_WEAPONOFFHAND = { 17 }, INVTYPE_SHIELD = { 17 },
     INVTYPE_HOLDABLE = { 17 }, INVTYPE_RANGED = { 18 }, INVTYPE_RANGEDRIGHT = { 18 }, INVTYPE_THROWN = { 18 },
     INVTYPE_RELIC = { 18 } }
-local MAIN_HAND = 16
--- the gear that takes a two-hander's place: a one-hander and every off-hand item
-local NEXT_TO_TWO_HAND = { INVTYPE_WEAPON = true, INVTYPE_WEAPONOFFHAND = true, INVTYPE_SHIELD = true, INVTYPE_HOLDABLE = true }
+local MAIN_HAND, OFF_HAND = 16, 17
+local MIN_PCT = 0.005        -- Pawn calls an item less than 0.5% better no upgrade
+local IGNORED_STAT = -1000000 -- Pawn's PawnIgnoreStatValue: a stat a scale marks as unusable
+-- the gear that takes a two-hander's place: every one-hander and every off-hand item
+local NEXT_TO_TWO_HAND = { INVTYPE_WEAPON = true, INVTYPE_WEAPONMAINHAND = true, INVTYPE_WEAPONOFFHAND = true,
+    INVTYPE_SHIELD = true, INVTYPE_HOLDABLE = true }
 -- the set bonuses (trade/UpgradeSets.lua, FRV-289) place an item in the same slots
 FM.UPGRADE_REPLACE_SLOTS, FM.UPGRADE_NEXT_TO_TWO_HAND = REPLACE_SLOTS, NEXT_TO_TWO_HAND
 
@@ -67,6 +75,7 @@ local U = {
     scale = nil,  -- the scale the rows were read for last
     worn = nil,   -- item IDs the character wears (the unique check)
     wornValue = {}, -- "<slot>|<scale>" -> { value, link }: what the character wears there, on that scale (FRV-244)
+    twoHander = nil, -- whether the main hand holds a two-hander (FRV-609); nil: not read, or an empty main hand
 }
 
 local worker = { running = false, token = 0, index = 1, filter = nil, refreshAt = 0 }
@@ -134,13 +143,12 @@ local function ApplyScale(row, scale, all)
     local s = row.scores and scale and row.scores[scale]
     local w = not s and all and row.worse and scale and row.worse[scale] or nil
     local use = s or w
-    row.scale, row.noUp, row.setInfo = scale, w and true or nil, nil -- the set bonuses come after (FRV-289)
-    if use then
-        row.pct, row.empty, row.replaces, row.value, row.gain = use.pct, use.empty, use.replaces, use.value, use.gain
-    else
-        row.pct, row.empty, row.replaces, row.value, row.gain = nil, nil, nil, nil, nil
-    end
-    return use ~= nil
+    -- the other hand you own (FRV-609) and the set bonuses (FRV-289) come after
+    row.scale, row.noUp, row.setInfo, row.partner, row.hand, row.alone = scale, w and true or nil, nil, nil, nil, nil
+    use = use or {}
+    row.pct, row.empty, row.replaces, row.value, row.gain = use.pct, use.empty, use.replaces, use.value, use.gain
+    row.replaces2, row.old = use.replaces2, use.old
+    return (s or w) ~= nil
 end
 
 -- What the character wears in a slot, on a scale: Pawn's unenchanted value and the item's link (kept for the session);
@@ -203,27 +211,103 @@ local function WornEquipLoc(slot)
     return nil
 end
 
+-- Whether the character wields a two-hander (FRV-609); read once per session, again after an equipment change
+local function WieldsTwoHander()
+    if U.twoHander == nil then
+        local equipLoc = WornEquipLoc(MAIN_HAND)
+        if equipLoc then U.twoHander = equipLoc == "INVTYPE_2HWEAPON" end
+    end
+    return U.twoHander == true
+end
+FM.UpgradeWieldsTwoHander = WieldsTwoHander
+
+-- Pawn's own table of a scale (its weights and its two "show upgrades for" options), nil without it
+local function PawnScale(scale)
+    local common = _G.PawnCommon
+    local scales = type(common) == "table" and common.Scales
+    local s = type(scales) == "table" and scales[scale]
+    return type(s) == "table" and s or nil
+end
+
+-- Pawn's rule for a one-hander in the off hand: not on a scale that marks off-hand weapons as unusable
+local function OffHandWeapons(scale)
+    local s = PawnScale(scale)
+    local weight = s and type(s.Values) == "table" and tonumber(s.Values.IsOffHand)
+    return not (weight and weight <= (tonumber(_G.PawnIgnoreStatValue) or IGNORED_STAT))
+end
+
+-- Whether the character can hold a weapon in each hand (FRV-609): the game's word and the scale's
+function FM.UpgradeDualWield(scale)
+    if type(CanDualWield) ~= "function" then return false end
+    local ok, can = pcall(CanDualWield)
+    return ok and not FM.IsSecret(can) and can == true and OffHandWeapons(scale)
+end
+
 -- What gear of an equip location would replace on a scale (FRV-244): the value of what you wear there and its link.
--- Rings and one-handers: the weaker of the two you wear; a two-hander: both hands (the main hand's link); while you
--- wield a two-hander, a one-hander or an off-hand item replaces it. nil when nothing would be replaced (an empty slot:
--- Pawn calls such gear an upgrade when it values it) or no value is known; wait = true while Pawn reads an item still
+-- Of two rings the weaker one; weapons by what your hands hold (FRV-609): a two-hander takes both hands (their values
+-- together, the off hand's link as the fourth return), while you wield a two-hander a one-hander or an off-hand item
+-- takes it out, else a one-hander goes against the weaker of two hands, or against the main hand where the scale allows
+-- no weapon in the off hand. nil when nothing would be replaced (an empty slot: Pawn calls such gear an upgrade when it
+-- values it) or no value is known; third return: true while Pawn reads an item still
 function FM.UpgradeReplaced(equipLoc, scale)
     local slots = REPLACE_SLOTS[equipLoc]
     if not slots or type(scale) ~= "string" then return nil end
     -- a one-hander or an off-hand item next to a two-hander: the two-hander goes
-    if NEXT_TO_TWO_HAND[equipLoc] and WornEquipLoc(MAIN_HAND) == "INVTYPE_2HWEAPON" then return WornValue(MAIN_HAND, scale) end
+    if NEXT_TO_TWO_HAND[equipLoc] and WieldsTwoHander() then return WornValue(MAIN_HAND, scale) end
     local value1, link1, wait1 = WornValue(slots[1], scale)
     if wait1 then return nil, nil, true end
-    if not slots[2] then return value1, link1 end
+    if not slots[2] or (equipLoc == "INVTYPE_WEAPON" and not OffHandWeapons(scale)) then return value1, link1 end
     local value2, link2, wait2 = WornValue(slots[2], scale)
     if wait2 then return nil, nil, true end
     if equipLoc == "INVTYPE_2HWEAPON" then
-        if not value1 then return nil end
-        return value1 + (value2 or 0), link1
+        if not (value1 or value2) then return nil end
+        return (value1 or 0) + (value2 or 0), link1 or link2, nil, link1 and link2 or nil
     end
     if not (value1 and value2) then return nil end -- one of the two is empty: an upgrade for Pawn
     if value2 < value1 then return value2, link2 end
     return value1, link1
+end
+
+-- Whether gear of an equip location changes how many hands hold a weapon, the swaps Pawn compares with nothing
+-- (FRV-609): a one-hander or an off-hand item while you wield a two-hander, a two-hander while your hands hold
+-- something else
+local function ChangesHands(equipLoc)
+    if NEXT_TO_TWO_HAND[equipLoc] then return WieldsTwoHander() end
+    if equipLoc ~= "INVTYPE_2HWEAPON" or WieldsTwoHander() then return false end
+    return (WornEquipLoc(MAIN_HAND) or WornEquipLoc(OFF_HAND)) ~= nil
+end
+
+-- A weapon or off-hand item that is no upgrade on a scale whatever the numbers say (FRV-609): the scale gives it no
+-- points (a type it marks as unusable is worth 0), Pawn's options of the scale hide its one- or two-handers, or an
+-- off-hand weapon you cannot wield next to another
+local function Barred(equipLoc, scale, value)
+    if value <= 0 then return true end
+    local s = PawnScale(scale)
+    if s and equipLoc == "INVTYPE_2HWEAPON" and s.DoNotShow2HUpgrades then return true end
+    if s and NEXT_TO_TWO_HAND[equipLoc] and s.DoNotShow1HUpgrades then return true end
+    return equipLoc == "INVTYPE_WEAPONOFFHAND" and not FM.UpgradeDualWield(scale)
+end
+
+-- The entry of a weapon or off-hand item on a scale Pawn gives it no upgrade for (FRV-609; old, link, link2:
+-- FM.UpgradeReplaced) and whether it is one after all: Pawn compares nothing across one and two hands, so there its
+-- value against what leaves your hands decides by Pawn's own 0.5%. What you wield worth nothing on the scale (a
+-- two-hander on a scale for a shield) counts like an empty slot: no %, the gain the whole value. Every one of them has
+-- an entry, so none is left out of the list
+local function HandEntry(equipLoc, scale, value, old, link, link2)
+    local e = { value = value, old = old or 0, replaces = link, replaces2 = link2,
+        barred = Barred(equipLoc, scale, value) or nil }
+    if e.old > 0 then
+        e.pct = (value - e.old) / e.old
+    elseif value <= 0 then
+        e.pct = 0
+    end
+    if e.barred or not ChangesHands(equipLoc) or (e.pct and e.pct < MIN_PCT) then return e, false end
+    if e.pct then
+        e.gain = value - e.old
+    else
+        e.empty, e.gain = true, value
+    end
+    return e, true
 end
 
 -- Pawn's score of a loaded row, one PawnIsItemAnUpgrade call for every visible scale: row.scores[scaleName] =
@@ -231,11 +315,12 @@ end
 -- that scale), gain (the value above the replaced item's: value for an empty slot, else value * pct / (1 + pct), as
 -- Pawn's % is (value - old) / old) }; for each visible scale it is no upgrade for row.worse[scaleName] = { pct (its
 -- value against what it would replace, FM.UpgradeReplaced; 0 or below, or above where Pawn's own rules say no: not
--- your best armor type, a one-hander next to a two-hander, under 0.5%), replaces, value } (FRV-244); and the scale in
--- use's fields on the row. Returns true when the item is an upgrade for a visible scale, false when it is none (or the
--- class can never equip it), nil to try again later (Pawn not ready, or no item data yet); second: whether a worse
--- entry was made. inUse: the scale in use when the caller knows it (the worker reads Pawn's scales once per frame),
--- else FM.UpgradeScale(); visible: Pawn's visible scales when the caller has read them
+-- your best armor type, under 0.5%), replaces, value } (FRV-244), a weapon or an off-hand item HandEntry's (FRV-609: an
+-- upgrade across one and two hands goes to row.scores); and the scale in use's fields on the row. Returns true when the
+-- item is an upgrade for a visible scale, false when it is none (or the class can never equip it), nil to try again
+-- later (Pawn not ready, or no item data yet); second: whether a worse entry was made. inUse: the scale in use when the
+-- caller knows it (the worker reads Pawn's scales once per frame), else FM.UpgradeScale(); visible: Pawn's visible
+-- scales when the caller has read them
 function FM.UpgradeScore(row, inUse, visible)
     if type(row) ~= "table" or type(row.link) ~= "string" then return false end
     inUse = inUse or FM.UpgradeScale()
@@ -278,9 +363,16 @@ function FM.UpgradeScore(row, inUse, visible)
         if not scores[s.name] then
             local okValue, _, value = pcall(getValue, item, s.name)
             value = okValue and tonumber(value) or nil
-            local old, link, wait = FM.UpgradeReplaced(row.equipLoc, s.name)
+            local old, link, wait, link2 = FM.UpgradeReplaced(row.equipLoc, s.name)
             if wait then waiting = true end
-            if value and old and old > 0 then
+            if value and not wait and (NEXT_TO_TWO_HAND[row.equipLoc] or row.equipLoc == "INVTYPE_2HWEAPON") then
+                local entry, up = HandEntry(row.equipLoc, s.name, value, old, link, link2)
+                if up then
+                    scores[s.name], any = entry, true
+                else
+                    worse[s.name], other = entry, true
+                end
+            elseif value and old and old > 0 then
                 worse[s.name] = { pct = (value - old) / old, value = value, replaces = link }
                 other = true
             end
@@ -474,7 +566,8 @@ local function Worn()
 end
 
 -- Whether the character can wear it, by the game: a class-only item or an untrained weapon skill (only for an item
--- of its level or under, what CanUseItem says above it is not known), a unique item it already wears
+-- of its level or under, what CanUseItem says above it is not known), a unique item it already wears. row.unique = the
+-- item is unique: no two of it in both hands (FRV-609)
 local function Wearable(row, level)
     if level and row.minLevel <= level and C_PlayerInfo and C_PlayerInfo.CanUseItem then
         local ok, usable = pcall(C_PlayerInfo.CanUseItem, row.itemID)
@@ -482,7 +575,8 @@ local function Wearable(row, level)
     end
     if C_Item and C_Item.GetItemUniquenessByID then
         local ok, unique = pcall(C_Item.GetItemUniquenessByID, row.itemID)
-        if ok and unique == true and Worn()[row.itemID] then return false end
+        row.unique = ok and unique == true or nil
+        if row.unique and Worn()[row.itemID] then return false end
     end
     return true
 end
@@ -501,9 +595,20 @@ local function LoadRow(row, level)
     return true
 end
 
--- Gear you own is wanted only as a set bundle's piece (FRV-605): with the tab's Set checked
+-- Gear you own is a set bundle's piece (FRV-605) only with the tab's Set checked
 local function OwnedOff(row, filter)
     return row.owned and filter and not filter.set or false
+end
+
+-- A one-hander or an off-hand item you own while you wield a two-hander: the other hand of the ones on the AH (FRV-609),
+-- worked whatever Set, Level and Rarities say
+local function OwnedHand(row)
+    return row.owned and NEXT_TO_TWO_HAND[row.equipLoc] and WieldsTwoHander() or false
+end
+
+-- Gear you own that nothing needs now: not even loaded
+local function Unneeded(row, filter)
+    return OwnedOff(row, filter) and not OwnedHand(row)
 end
 
 local function InFilter(row, filter)
@@ -520,13 +625,14 @@ end
 -- Only InFilter picks the Upgrades tab's rows
 local function Wanted(row, filter)
     if filter and type(filter.keys) == "table" and not row.owned and filter.keys[row.key] then return true end
+    if OwnedHand(row) then return true end
     return InFilter(row, filter)
 end
 
 -- Nothing more to do for this row under this filter
 local function Resolved(row, filter)
     if row.dropped then return true end
-    if OwnedOff(row, filter) then return true end -- not even loaded while Set is unchecked
+    if Unneeded(row, filter) then return true end
     if not row.link then return false end
     return row.scored == true or not Wanted(row, filter)
 end
@@ -534,7 +640,7 @@ end
 -- One step of a row: "wait" when it waits for the client or Pawn (row.retryAt), else "done"; asked = a load was asked
 local function Process(row, filter, now, level, mayAsk, inUse, visible)
     if row.dropped then return "done" end
-    if OwnedOff(row, filter) then return "done" end
+    if Unneeded(row, filter) then return "done" end
     if not row.link then
         if (row.retryAt or 0) > now then return "wait" end
         if LoadRow(row, level) then
@@ -714,7 +820,10 @@ end
 -- (FM.upgradesVersion goes up). With filter.set (the tab's Set, FRV-289) each row's numbers count what its swap does to
 -- the set bonuses (FM.UpgradeSetApply: an upgrade can become none and the other way round); second return then: the
 -- rows of set pieces inside the filter, upgrades or not, for the bundles (FM.UpgradeSetBundles), the gear you own among
--- them. Gear you own is never in the first return (FRV-605: nothing to buy)
+-- them. Gear you own is never in the first return (FRV-605: nothing to buy). While you wield a two-hander (FRV-609) a
+-- one-hander or an off-hand item counts with the best other hand you own (FM.UpgradePartnerEntry: row.partner; when you
+-- own none row.alone); third return then: what your hands hold and own (FM.UpgradeHands) with rows = those rows inside the
+-- filter, upgrades or not, for the pairs to buy (FM.UpgradePairs)
 function FM.UpgradeRows(filter)
     local rows = {}
     local scale = FM.UpgradeScale(filter and filter.scale)
@@ -726,10 +835,24 @@ function FM.UpgradeRows(filter)
     local all = filter and filter.all or false
     local sets = (filter and filter.set and FM.UpgradeSetApply and FM.UpgradeSetOfItem) and true or false
     local pieces = sets and {} or nil
+    local hands = FM.UpgradeHands and FM.UpgradeHands(scale) or nil
+    if hands then hands.sets, hands.rows = sets, {} end
     local age = SnapshotAge()
     for _, row in ipairs(U.list) do
+        local hand = hands and not row.owned and NEXT_TO_TWO_HAND[row.equipLoc] or false
         if row.scored and not row.dropped and InFilter(row, filter) and Current(row, age)
-            and ApplyScale(row, scale, all or sets) then
+            and ApplyScale(row, scale, all or sets or hand) then
+            if hand then
+                hands.rows[#hands.rows + 1] = row
+                local pair = FM.UpgradePartnerEntry(row, scale, hands)
+                if pair then
+                    row.pct, row.empty, row.value, row.gain, row.noUp = pair.pct, pair.empty, pair.value, pair.gain, pair.noUp
+                    row.old, row.partner, row.hand = pair.old, pair.partner, pair.hand
+                else
+                    local entry = row.scores[scale] or (row.worse and row.worse[scale])
+                    row.alone = not (entry and entry.barred) or nil -- a barred one counts with no other hand at all
+                end
+            end
             if sets then
                 FM.UpgradeSetApply(row, scale)
                 if FM.UpgradeSetOfItem(row.itemID) then pieces[#pieces + 1] = row end
@@ -737,7 +860,19 @@ function FM.UpgradeRows(filter)
             if not row.owned and (all or not row.noUp) then rows[#rows + 1] = row end
         end
     end
-    return rows, pieces
+    return rows, pieces, hands
+end
+
+-- The scored rows that cost nothing: the gear you own and the listings the buy window bought this snapshot (FRV-609: the
+-- other hand of a weapon, trade/UpgradePairs.lua)
+function FM.UpgradeYours()
+    local rows = {}
+    for _, row in ipairs(U.list or {}) do
+        if row.scored and not row.dropped and (row.owned or (FM.UpgradeBought and FM.UpgradeBought(row))) then
+            rows[#rows + 1] = row
+        end
+    end
+    return rows
 end
 
 -- The AH rows of these items (keys = { [key] = true }; FRV-207, the Gear view of Favorites and Ignored): every
@@ -755,20 +890,8 @@ end
 
 ---------------------------------------------------------------- Cost-Benefit
 
--- Cost-Benefit of rows (each with price in copper and gain, Pawn's value gained): typical = the median price
--- (rounded to whole copper); row.cbRaw = gain / (price + typical); row.cb = cbRaw as a whole % of the largest one
--- (the best row is 100, a row above 0 is at least 1). The typical price added keeps a cheap small upgrade from
--- pushing every other row down: a row far cheaper than usual is ranked by what it gives, a far dearer one by what
--- it gives per gold. The caller passes the rows after the level and rarity filters and before the name search, so
--- the search changes no number. extra (FRV-289: the set bundles, their summed prices): rows worked out with the same
--- typical price, which stays the rows' own (the extra rows' own only when there are no rows), and in the same scale of
--- 100. Returns typical (nil without rows)
-function FM.CostBenefit(rows, extra)
-    local prices = {}
-    for i, row in ipairs(rows or {}) do prices[i] = row.price or 0 end
-    if #prices == 0 then
-        for i, row in ipairs(extra or {}) do prices[i] = row.price or 0 end
-    end
+-- The median of a list of prices, rounded to whole copper; nil for none
+function FM.MedianPrice(prices)
     local count = #prices
     if count == 0 then return nil end
     table_sort(prices)
@@ -778,7 +901,28 @@ function FM.CostBenefit(rows, extra)
     else
         median = (prices[count / 2] + prices[count / 2 + 1]) / 2
     end
-    local typical = math_floor(median + 0.5)
+    return math_floor(median + 0.5)
+end
+
+-- Cost-Benefit of rows (each with price in copper and gain, Pawn's value gained): typical = the median price
+-- (rounded to whole copper); row.cbRaw = gain / (price + typical); row.cb = cbRaw as a whole % of the largest one
+-- (the best row is 100, a row above 0 is at least 1). The typical price added keeps a cheap small upgrade from
+-- pushing every other row down: a row far cheaper than usual is ranked by what it gives, a far dearer one by what
+-- it gives per gold. The caller passes the rows after the level and rarity filters and before the name search, so
+-- the search changes no number. extra (FRV-289: the set bundles, their summed prices): rows worked out with the same
+-- typical price, which stays the rows' own (the extra rows' own only when there are no rows), and in the same scale of
+-- 100. typical (FRV-609): the typical price to use when there are no rows (the pairs' own, FM.UpgradePairs). Returns
+-- typical (nil without rows)
+function FM.CostBenefit(rows, extra, typical)
+    local prices = {}
+    for i, row in ipairs(rows or {}) do prices[i] = row.price or 0 end
+    if #prices > 0 or not typical then
+        if #prices == 0 then
+            for i, row in ipairs(extra or {}) do prices[i] = row.price or 0 end
+        end
+        typical = FM.MedianPrice(prices)
+        if not typical then return nil end
+    end
     local best = 0
     for _, list in ipairs({ rows, extra or {} }) do
         for _, row in ipairs(list) do
@@ -804,6 +948,7 @@ end
 -- The session's results go: the rows are loaded and scored again when the tab asks
 local function Reset()
     U.t, U.ah, U.own, U.ownReadings, U.list, U.byId, U.worn, U.wornValue = nil, nil, nil, nil, nil, {}, nil, {}
+    U.twoHander = nil
     if FM.UpgradeSetsReset then FM.UpgradeSetsReset() end -- what you wear and the sets' bonuses read again (FRV-289)
     worker.token = worker.token + 1
     worker.running = false

@@ -455,6 +455,9 @@ local function BuildRows(tab, lookup)
             if keep and needle then
                 local hay = tab.upgrades and (row.name or "") or Name(row.key)
                 if row.craft and row.craft.camping then hay = hay .. " Blueprint: " .. tostring(row.craft.recipe or "") end
+                -- one made by using an item also by that item's name, as its name shows it (FRV-544)
+                local use = not tab.upgrades and FM.TableUseCraft and FM.TableUseCraft(row)
+                if use then hay = hay .. " " .. tostring(use.useName or "") end
                 if not string_find(string_lower(hay), needle, 1, true) then
                     keep = false
                     dropped.search = dropped.search + 1

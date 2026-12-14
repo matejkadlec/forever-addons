@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""tools/build_cooldowns.py (FRV-520), the recipe cooldowns read from the client's tables: on small made-up tables, a
-profession's recipe keeps its cooldown (its own or its category's, the longer, in seconds), a recipe whose cooldown is
+"""tools/build_cooldowns.py (FRV-520, FRV-544), the recipe cooldowns read from the client's tables: on small made-up
+tables, a profession's recipe keeps its cooldown (its own or its category's, the longer, in seconds), a recipe whose cooldown is
 its category's gets that category as its group, the spells that make no item, the other skill lines and the cooldowns
-under a minute are left out, and the row of difficulty 0 wins. The file it writes is Lua that ForeverMarket loads.
+under a minute are left out, and the row of difficulty 0 wins. The crafts made by using an item: the Salt Shaker, with its
+materials, skill, cast time and the item's cooldown; not an item whose product is bound or worth nothing to a vendor, that
+asks for no profession's skill, whose spell is a recipe of a skill line, that teaches its spell, or that its use takes.
+The file it writes is Lua that ForeverMarket loads.
 Standard library only; run from the repository root (tests/run.sh).
 """
 import contextlib
@@ -56,6 +59,54 @@ def tables():
     return t
 
 
+SHAKER, SALT, REFINED = 15846, 8150, 15409
+
+
+def item(i, name, skill=0, rank=0, bond=0, sell=100):
+    return {"ID": str(i), "Display_lang": name, "RequiredSkill": str(skill), "RequiredSkillRank": str(rank),
+            "Bonding": str(bond), "SellPrice": str(sell)}
+
+
+# tool item -> (its skill, trigger type, charges, use spell, the product); every use takes one Deeprock Salt
+USES = {
+    SHAKER: (165, 0, 0, 19566, REFINED),
+    900: (165, 0, 0, 501, 800),       # its product is bound on pickup
+    901: (202, 0, 0, 502, 801),       # a toy's: no vendor pays for what it makes
+    902: (0, 0, 0, 503, REFINED),     # asks for no skill
+    903: (393, 0, 0, 504, REFINED),   # Skinning: not one of the professions
+    904: (171, 0, 0, 17187, REFINED), # its spell is a recipe of a skill line
+    905: (165, 6, 0, 505, REFINED),   # teaches its spell
+    906: (165, 0, -1, 506, REFINED),  # used up by its charge
+    SALT: (165, 0, 0, 507, REFINED),  # its own reagent
+}
+
+
+def use_tables(t):
+    """The tables with the use crafts' rows added."""
+    t = dict(t)
+    t["SpellEffect"] = [dict(r, EffectBasePointsF="1") for r in t["SpellEffect"]]
+    t["ItemSparse"] = [item(REFINED, "Refined Deeprock Salt", sell=1000), item(800, "Bound", bond=1), item(801, "Snowball", sell=0)]
+    t["ItemEffect"], t["ItemXItemEffect"], t["SpellReagents"], t["SpellMisc"] = [], [], [], []
+    for n, (i, (skill, trigger, charges, spell, product)) in enumerate(USES.items(), 1):
+        t["ItemSparse"].append(item(i, {SHAKER: "Salt Shaker", SALT: "Deeprock Salt"}.get(i, "Tool %d" % i), skill, 250))
+        t["ItemEffect"].append({"ID": str(n), "TriggerType": str(trigger), "Charges": str(charges), "CoolDownMSec": "0",
+                                "CategoryCoolDownMSec": "255600000", "SpellID": str(spell)})
+        t["ItemXItemEffect"].append({"ItemID": str(i), "ItemEffectID": str(n)})
+        t["SpellEffect"].append({"SpellID": str(spell), "Effect": "24", "EffectItemType": str(product),
+                                 "EffectBasePointsF": "0"})
+        t["SpellReagents"].append(dict({"SpellID": str(spell)}, **{
+            k % j: v for j in range(8) for k, v in (("Reagent_%d", str(SALT) if j == 0 else "0"),
+                                                    ("ReagentCount_%d", "1" if j == 0 else "0"))}))
+        t["SpellMisc"].append({"SpellID": str(spell), "DifficultyID": "0", "CastingTimeIndex": "37"})
+    t["SpellCastTimes"] = [{"ID": "37", "Base": "25000"}]
+    return t
+
+
+SALT_CRAFT = {"name": "Salt Shaker", "spell": 19566, "line": 165, "skill": 250, "cooldown": 255600, "cast": 25000,
+              "product": REFINED, "product_name": "Refined Deeprock Salt", "makes": 1,
+              "reagents": [(SALT, 1, "Deeprock Salt")]}
+
+
 def write_csvs(folder, t):
     for name, rows in t.items():
         keys = list(rows[0].keys())
@@ -87,9 +138,25 @@ class CooldownsTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             bc.cooldowns(t)
 
+    def test_use_crafts(self):
+        self.assertEqual(bc.use_crafts(use_tables(tables())), {SHAKER: SALT_CRAFT})
+
+    def test_use_craft_cooldown_is_the_longest(self):
+        t = use_tables(tables())
+        t["SpellCooldowns"] = t["SpellCooldowns"] + [{"SpellID": "19566", "DifficultyID": "0", "RecoveryTime": "300000000",
+                                                      "CategoryRecoveryTime": "0"}]
+        self.assertEqual(bc.use_crafts(t)[SHAKER]["cooldown"], 300000)
+        # under a minute it never limits a plan: no entry among the cooldowns
+        t = use_tables(tables())
+        for r in t["ItemEffect"]:
+            r["CategoryCoolDownMSec"] = "30000"
+        uses = bc.use_crafts(t)
+        self.assertEqual(uses[SHAKER]["cooldown"], 0)
+        self.assertNotIn("[19566] =", bc.lua({}, {}, "1.60.1.71346", uses))
+
     def test_file_from_csvs(self):
         with tempfile.TemporaryDirectory() as folder:
-            write_csvs(folder, tables())
+            write_csvs(folder, use_tables(tables()))
             out = os.path.join(folder, "CooldownData.lua")
             argv = sys.argv
             sys.argv = ["build_cooldowns.py", "--dir", folder, "--build", "1.60.1.71346", "--out", out]
@@ -98,14 +165,18 @@ class CooldownsTest(unittest.TestCase):
                     bc.main()
             finally:
                 sys.argv = argv
-            self.assertIn("5 recipes with a cooldown, 2 of them in a group, of build 1.60.1.71346", said.getvalue())
+            self.assertIn("5 recipes with a cooldown, 2 of them in a group, and 1 crafts made by using an item, of build "
+                          "1.60.1.71346", said.getvalue())
             with open(out, encoding="utf-8") as f:
                 text = f.read()
         self.assertTrue(text.startswith("local _, FM = ...\n"))
         self.assertIn("build 1.60.1.71346", text)
         self.assertIn("FM.RECIPE_COOLDOWN = {\n    [11479] = 3600,\n    [17187] = 169200,\n    [18560] = 342000,\n"
-                      "    [22430] = 7200,\n    [25146] = 600,\n}\n", text)
+                      "    [19566] = 255600,\n    [22430] = 7200,\n    [25146] = 600,\n}\n", text)
         self.assertIn("FM.RECIPE_COOLDOWN_GROUP = {\n    [17187] = 310,\n    [25146] = 310,\n}\n", text)
+        self.assertIn('FM.USE_CRAFTS = {\n    [15846] = { name = "Salt Shaker", spell = 19566, line = 165, skill = 250, '
+                      'cast = 25000,\n        product = 15409, productName = "Refined Deeprock Salt", makes = 1,\n'
+                      '        reagents = { { id = 8150, n = 1, name = "Deeprock Salt" } } },\n}\n', text)
         self.assertTrue(all(len(line) <= 120 for line in text.splitlines()), "no line over 120 characters")
 
 

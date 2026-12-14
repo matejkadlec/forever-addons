@@ -108,3 +108,29 @@ H.test("scarce: a herb node's tooltip lists its items per node, the gathers sinc
     H.eq(Find(lines, "no pace of yours in this zone yet") ~= nil, true, "a node without a pace: why a guess")
     H.eq(Find(lines, "Gold per hour"), nil, "and no rate")
 end)
+
+-- A vein kind of Elwynn Forest (FRV-538): 20 veins in 58 hits, copper, stone and now and then Pyrite
+H.test("scarce: an ore vein's tooltip lists its items per vein with their share, its hits and its pace (FRV-538)", function()
+    local FM = Load(5)
+    local row = { node = "1731", vein = true, hits = 58, uiMap = 1429, mobName = "Copper Vein", key = "2770", zone = "Elwynn Forest",
+        x = 43.6, y = 70.9, minSkill = 1, kills = 20, first = 1797000000, sure = "yours", paceOwn = true, kph = 60, gph = 48000,
+        perKill = 800, paced = 19, active = 1140, coins = 0, items = 800, loot = 0, skin = 0, dropSource = "your gathers",
+        parts = { { key = "2770", rate = 6, value = 100, per = 600 }, { key = "2835", rate = 2, value = 50, per = 100 },
+            { key = "249391", rate = 0.02, value = 5000, per = 100, pooled = true } } }
+    local lines = Lines(FM, row)
+    H.eq(Find(lines, "Copper Vein") ~= nil, true, "the vein's name")
+    H.eq(Find(lines, "Ore vein, Elwynn Forest (43.6, 70.9), asks for Mining 1") ~= nil, true, "where and the skill it asks for")
+    H.eq(Find(lines, "Per vein") ~= nil, true, "the heading")
+    H.eq(Find(lines, "Hits per vein:|r  2.9") ~= nil, true, "58 hits on 20 veins")
+    local _, ore = Find(lines, "6.0 a vein x")
+    H.eq(ore ~= nil and ore:find("75%", 1, true) ~= nil, true, "the ore with its share: " .. tostring(ore))
+    local _, pyrite = Find(lines, "(Scarce)")
+    H.eq(pyrite ~= nil and pyrite:find("0.02 a vein (all zones)", 1, true) ~= nil, true, "Pyrite marked, pooled: " .. tostring(pyrite))
+    H.eq(Find(lines, "what it found is in your own veins above") ~= nil, true, "the perk's line names your veins")
+    H.eq(Find(lines, "Veins per hour:|r  60") ~= nil, true, "the pace")
+    H.eq(Find(lines, "every ore: 19 veins in 19 minutes") ~= nil, true, "where it comes from")
+    H.eq(Find(lines, "From 20 of your veins since " .. os.date("%m/%d/%Y", 1797000000)) ~= nil, true, "the veins behind it")
+    H.eq(Find(Lines(FM, NodeRow()), "75%"), nil, "a herb node's items have no share")
+    row.noRate, row.kph, row.gph, row.paceOwn, row.sure = true, nil, nil, false, "guess"
+    H.eq(Find(Lines(FM, row), "your veins in this zone were each more than 5 minutes apart") ~= nil, true, "without a pace: why")
+end)

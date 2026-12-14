@@ -65,7 +65,7 @@ local _, FM = ...
 --     of the item, the item tooltip's basis), the rest (looted ones cost nothing, FRV-395) at what one more costs now
 --   * recipes to learn need a known price and a known skill requirement; the price is part of the plan. One you
 --     cannot learn yet (its skill or its character level above yours, within the caps of "Over skill level" and
---     "Over character level", FRV-91) is "Level for" information, never a step of the plan; one of a Leatherworking
+--     "Over character level", FRV-91) is "Level for" information, never a step of the plan; one of a
 --     specialization you have not chosen (FRV-110, craft.specNeed) is neither: its reason names the specialization
 --   * after the plan: further good picks, each judged on its own with one pick's share of the plan's gold ("out
 --     of scope"), so each can take the place of a plan pick; its tooltip says why it is not in the plan (1.42,
@@ -708,9 +708,12 @@ local function OwnedOf(key)
         -- a plan made again after an edit (FM.ReplanPicks, P.asOf = its plan's time, FRV-188) reads an item its plan
         -- never asked about: as of the plan too, so without what was bought of it since (those purchases count as the
         -- picks' progress, review round 4 of PR 69); the read stays with the plan (P.owned is the plan's pickOwned then),
-        -- the same at every later edit. The units bought wait in the mail until taken out, then in your bags
-        if P.asOf then
-            local bought = FM.BoughtSince and FM.BoughtSince(key, P.asOf) or 0
+        -- the same at every later edit. A new plan the same, as of its pass's start (P.now, its picks' planAt): what the
+        -- sniper bought while the pass ran was in this stock and came off the picks' purchases again (FRV-608). The units
+        -- bought wait in the mail until taken out, then in your bags
+        local asOf = P.asOf or P.now
+        if asOf then
+            local bought = FM.BoughtSince and FM.BoughtSince(key, asOf) or 0
             if bought > 0 then
                 local fromMail, fromMailSellable = math_min(bought, o[5]), math_min(bought, o[6])
                 o[1], o[2] = math_max(0, o[1] - bought), math_max(0, o[2] - bought)
@@ -1569,7 +1572,8 @@ local function CraftMaterials(parts, add)
 end
 
 -- kind "pick": a pick's row (pick.shopping, the AH purchases of its plan); "craft": a craft or recipe row of the
--- Craft and Learn tabs (the pattern when its cheapest way is the AH, then its AH materials, never the item);
+-- Craft and Learn tabs (the pattern when its cheapest way is the AH, or the items its vendor is paid in, then its AH
+-- materials, never the item);
 -- anything else (Flip, vendor resells, an item without a craft): the item itself. Item keys, each once
 function FM.ShoppingList(kind, row)
     local list, seen = {}, {}
@@ -1583,6 +1587,8 @@ function FM.ShoppingList(kind, row)
         for _, key in ipairs(row.shopping) do add(key) end
     elseif kind == "craft" and row.parts then
         add(row.learned == false and row.learnAH or nil)
+        -- or the items its vendor is paid in (FRV-533: 15 Carved Centaur Totem)
+        for _, c in ipairs(row.learned == false and row.learnItems or EMPTY) do add(c.key) end
         CraftMaterials(row.parts, add)
         -- a material without any price stops the pricing: it and the reagents after it, unless a vendor sells them
         if row.missing and row.craft then
@@ -1623,9 +1629,11 @@ local function BuyStep(trial, tools)
 end
 
 -- Learning a recipe as a step: at a trainer or vendor, or its pattern bought on the AH; a vendor's price with your
--- Bartering names the discount (FRV-477: "learn at Drac Roughcut (90s, -10%)")
+-- Bartering names the discount (FRV-477: "learn at Drac Roughcut (90s, -10%)"), one paid in items names them (FRV-533:
+-- "learn at Muuran (15 Carved Centaur Totem, 44s)")
 local function LearnStep(c)
     if c.ah then return string_format("buy the recipe on the AH (%s), learn it", M(c.learnCost)) end
+    if c.paidIn then return string_format("learn at %s (%s, %s)", ShortWhere(c.where), c.paidIn, M(c.learnCost)) end
     return string_format("learn at %s (%s%s)", ShortWhere(c.where), M(c.learnCost),
         FM.BarterSuffix and FM.BarterSuffix(c) or "")
 end
@@ -2204,7 +2212,8 @@ local function EvaluateCraft(c)
         -- (at a vendor with your Bartering: "(43g, -5%)", FRV-477)
         steps[#steps + 1] = string_format("%s (%s%s), learn it, buy its materials (%s) and craft %s", l.ah
             and string_format("buy %s on the AH", Name(l.pattern)) or string_format("buy Blueprint: %s at %s", bp.name,
-            ShortWhere(l.where)), M(bp.price), not l.ah and FM.BarterSuffix and FM.BarterSuffix(l) or "", M(bp.mats),
+            ShortWhere(l.where)), M(bp.price), l.paidIn and (", " .. l.paidIn) or not l.ah and FM.BarterSuffix
+            and FM.BarterSuffix(l) or "", M(bp.mats),
             FM.StationName(bp.name))
         pick.stationsMade = { bp.name }
     end
@@ -2249,7 +2258,7 @@ local function EvaluateCraft(c)
         list[#list + 1] = { "l", "Where", c.where }
         -- a way that needs a standing you lack, taken with "Over reputation level" checked (FRV-325): in red
         if c.repNeed then list[#list + 1] = { "l", "Reputation", "|cFFFF5555" .. FM.RepNeedText(c.repNeed) .. "|r" } end
-        list[#list + 1] = { "l", "Price", M(c.learnCost) }
+        list[#list + 1] = { "l", "Price", M(c.learnCost) .. (c.paidIn and (" (" .. c.paidIn .. ")") or "") }
         -- another character's recipe (FRV-12): who learns it, at its skill and level
         local who = FM.CraftOtherChar(row.craft)
         if who then list[#list + 1] = { "l", "Who", FM.CraftCharLabel(row.craft) } end
@@ -2320,11 +2329,14 @@ local function EvaluateCraft(c)
     else
         local shopping = {}
         if c.ah and c.pattern then shopping[#shopping + 1] = c.pattern end
+        -- the items the recipe's vendor is paid in (FRV-533)
+        for _, cost in ipairs(c.kind == "learn" and c.costs or EMPTY) do shopping[#shopping + 1] = cost.key end
         for _, buy in ipairs(pick.buys or EMPTY) do shopping[#shopping + 1] = buy.key end
         for _, name in ipairs(toolsToBuy) do shopping[#shopping + 1] = KeyOfName(name) end
         -- the station's Blueprint on the AH and its materials there (FRV-454)
         if bp then
             if bp.learn.ah and bp.learn.pattern then shopping[#shopping + 1] = bp.learn.pattern end
+            for _, cost in ipairs(bp.learn.costs or EMPTY) do shopping[#shopping + 1] = cost.key end
             for _, part in ipairs(bp.row.parts or EMPTY) do
                 if part.src ~= "vendor" then shopping[#shopping + 1] = part.key end
             end
@@ -2473,6 +2485,25 @@ local function LadderAfter(ladder, skip)
             skip = 0
         end
     end
+    return out
+end
+
+-- The listings of an item seen at `seen`, with the units you bought from `at` on and before that search or snapshot put
+-- back at what you paid per unit (FRV-608): a plan made after the sniper bought a part of a flip sized it on the rest and
+-- took the purchases off that again
+function FM.LadderAsOf(ladder, key, at, seen)
+    if not (FM.BoughtLevels and type(at) == "number" and type(seen) == "number" and seen > at) then return ladder end
+    local bought = FM.BoughtLevels(key, at, seen)
+    if not bought[1] then return ladder end
+    local units, prices, out = {}, {}, {}
+    for _, list in ipairs({ ladder, bought }) do
+        for _, level in ipairs(list) do
+            if not units[level[1]] then prices[#prices + 1] = level[1] end
+            units[level[1]] = (units[level[1]] or 0) + level[2]
+        end
+    end
+    table_sort(prices)
+    for i, price in ipairs(prices) do out[i] = { price, units[price] } end
     return out
 end
 
@@ -2813,6 +2844,11 @@ local function EvaluateFlip(c)
     -- the listings of a search newer than the snapshot when there is one (FRV-214), else the snapshot's: the Flip tab's
     -- own judgement (FM.FlipLadder, trade/Calc.lua, FRV-390)
     local ladder, live = FM.FlipLadder(row.key, P.view.t, Ladder(row.key))
+    -- as of the plan's moment, as your stock is (OwnedOf): what you bought since is back in it and comes off the pick's
+    -- purchase instead (buysAt, FM.PickBuysLeft, FRV-608). Your number counts from when you set it (ShowSet): what you
+    -- bought before that is gone from the listings it can buy
+    local from = math_max(P.asOf or P.now, c.set and c.set.from == "flip" and c.set.at or 0)
+    ladder = FM.LadderAsOf(ladder, row.key, from, live and live.t or P.view.t)
     -- the listings left for this pick: without the units earlier picks of the plan buy
     local left = LadderAfter(ladder, P.used[row.key] or 0)
     local st = row.st or {}
@@ -2992,6 +3028,7 @@ local function EvaluateFlip(c)
         snipeDyn = { v = perItem + unitCost, other = 0, div = n },
         worst = worst, chance = chance, waitHours = hours > 0 and hours or nil, shallow = f.shallow, -- a commodity's shallow Dip (FRV-375)
         seenAt = P.view.t, seenSource = P.view.source, unconfirmed = not confirmed or nil, -- the snapshot it came from (FRV-214)
+        buysAt = P.asOf or P.now, -- its purchases count from here (FM.PickBuysLeft, FRV-608), as a craft's planAt
         liveState = confirmed and "confirmed" or nil }
     if want and n < want then
         pick.amountNote = "no more available for flipping"
@@ -3085,7 +3122,9 @@ end
 -- that asks for a reputation you do not have (FRV-325) is taken only when no other way fits and "Over reputation
 -- level" is checked (unchecked by default: "needs Honored with Timbermaw Hold (you are Friendly)"), so a recipe that
 -- another vendor or a pattern on the AH teaches without it is learned there. The skill and level are those of the
--- recipe's character (FRV-12: another character's as ForeverArtisan and its last login saved them).
+-- recipe's character (FRV-12: another character's as ForeverArtisan and its last login saved them). A vendor paid in
+-- items counts at their price on the market (FRV-533, row.learnPrices); one paid in something without a price
+-- (Merchant's Favor) and a pattern that only drops (FRV-535) are no way to plan with, the reason names them.
 -- Returns it, or nil and why none fits
 local function Learnable(row)
     local skill = tonumber(row.craft.skillNow) or 0
@@ -3093,19 +3132,22 @@ local function Learnable(row)
     local level = P.level
     if row.craft.other then level = row.craft.charLevel end
     local maxSkill, maxLevel = FM.RecipeLimits(P.filters, skill, level)
-    local now, later, blocked, lockedNow, lockedLater
+    local now, later, blocked, lockedNow, lockedLater, unpriced
     for _, route in ipairs(row.craft.learn or EMPTY) do
-        local price = route.price
+        local price = FM.LearnRoutePrice(row, route)
         if route.kind == "ah" then
             local ladder = Ladder(route.key)
             price = ladder[1] and ladder[1][1]
         end
+        if not price and (route.costs or route.kind == "drop") then unpriced = unpriced or route end
         if price and route.req and not route.est then
             local e = { price = price, req = route.req, level = route.level or 0, ah = route.kind == "ah",
                 pattern = route.kind == "ah" and route.key or nil,
                 where = route.kind == "ah" and "pattern on the AH" or (route.where or "?"),
                 repNeed = FM.RouteRepLocked and FM.RouteRepLocked(row.craft, route) or nil,
-                barter = route.kind == "vendor" and route.barter or nil } -- your Bartering on its price (FRV-477)
+                barter = route.kind == "vendor" and route.barter or nil, -- your Bartering on its price (FRV-477)
+                -- the items it is paid in (FRV-533)
+                costs = route.costs, paidIn = route.costs and FM.RouteCostsText(route) or nil }
             if e.req <= skill and (not level or e.level <= level) then
                 if e.repNeed then
                     if not lockedNow or price < lockedNow.price then lockedNow = e end
@@ -3129,6 +3171,7 @@ local function Learnable(row)
         local locked = lockedNow or lockedLater
         if locked then return nil, "needs " .. FM.RepNeedText(locked.repNeed) end
         if blocked then return nil, LimitReason(blocked, skill, level, FM.CraftOtherChar(row.craft)) end
+        if unpriced then return nil, FM.UnpricedRouteText(row.craft, unpriced) end
         return nil, "recipe price or skill requirement not known yet"
     end
     best.skill, best.charLevel = skill, level
@@ -3306,8 +3349,8 @@ local function Candidates(out, why)
             -- unless every kind is excluded: then the plan is empty (review round 5)
             why[row.key] = "crafting is off (Exclude crafting)"
         elseif row.craft.specNeed then
-            -- a recipe of a Leatherworking specialization you have not chosen can't be learned yet (FRV-110)
-            why[row.key] = string_format("needs the %s Leatherworking specialization", row.craft.specNeed)
+            -- a recipe of a specialization you have not chosen can't be learned yet (FRV-110, FRV-536)
+            why[row.key] = string_format("needs the %s specialization", FM.SpecFullName(row.craft.specNeed))
         elseif listedWhy then
             why[row.key] = listedWhy
         elseif not row.sell then
@@ -3377,7 +3420,7 @@ local function Candidates(out, why)
                 list[#list + 1] = { kind = info and "level" or l.kind, row = row, learnCost = l.price, req = l.req,
                     skill = l.skill, level = l.level, charLevel = l.charLevel,
                     where = l.where, ah = l.ah, pattern = l.pattern, repNeed = l.repNeed, barter = l.barter,
-                    station = stationOver,
+                    costs = l.costs, paidIn = l.paidIn, station = stationOver,
                     none = stationNone, buyStation = not info and l.kind ~= "level" and BuyStation(row.craft) or nil,
                     blueprintNone = viaBlueprint }
             else
@@ -4016,16 +4059,30 @@ end
 -- shown take them in their order, each up to what it buys (review round 2: two picks needing one material count each
 -- unit once, pick #1 first, as the plan hands out your stock); a pick not in it (an older plan) all of them. A plan
 -- with a frozen pick in it (FRV-404, its own older plan time), or with picks of different plan times in it (one you
--- unfroze while the plan was held), shares them by FM.FrozenBoughtFor
-local function BoughtFor(pick, key, planAt)
-    local total = FM.BoughtSince and FM.BoughtSince(key, planAt) or 0
+-- unfroze while the plan was held), shares them by FM.FrozenBoughtFor. A purchase the sniper confirmed and the server has
+-- not answered yet counts as bought (FRV-608, FM.SnipeInFlight: not in the log yet, a Shift+click in that moment added
+-- its units again), unless logged: the purchase log alone
+local function BoughtFor(pick, key, planAt, logged)
+    local flight = not logged and FM.SnipeInFlight and FM.SnipeInFlight(key) or 0
+    local total = (FM.BoughtSince and FM.BoughtSince(key, planAt) or 0) + flight
     local picks = FM.trade and FM.trade.picks
     if total <= 0 or type(picks) ~= "table" then return total end
+    -- out of scope: what the plan's own flip of the item bought is not this pick's too (FM.FlipBoughtFor)
+    for _, p in ipairs(pick.extra and picks or EMPTY) do
+        if type(p) == "table" and p.key == key and not p.extra and not p.frozen and type(p.buysAt) == "number" then
+            local need = p.buysOff or 0
+            for _, b in ipairs(type(p.buys) == "table" and p.buys or EMPTY) do
+                if b.key == key then need = need + (b.ah or 0) end
+            end
+            local gave = math_min(total, need, FM.FlipBoughtFor(p, key, logged))
+            total, flight = total - gave, flight - gave
+        end
+    end
     local first
     for _, p in ipairs(picks) do
         if type(p) == "table" then
             local t = not p.extra and type(p.planAt) == "number" and p.planAt or nil
-            if p.frozen or (t and first and t ~= first) then return FM.FrozenBoughtFor(pick, key, planAt, total, picks) end
+            if p.frozen or (t and first and t ~= first) then return FM.FrozenBoughtFor(pick, key, planAt, total, picks, nil, flight) end
             first = first or t
         end
     end
@@ -4320,7 +4377,8 @@ local function SetCandidate(out, e)
         local l = Learnable(found)
         if l and l.kind == "learn" then
             return { kind = "learn", row = found, learnCost = l.price, req = l.req, skill = l.skill, level = l.level,
-                charLevel = l.charLevel, where = l.where, ah = l.ah, pattern = l.pattern, repNeed = l.repNeed, barter = l.barter }
+                charLevel = l.charLevel, where = l.where, ah = l.ah, pattern = l.pattern, repNeed = l.repNeed, barter = l.barter,
+                costs = l.costs, paidIn = l.paidIn }
         end
     end
     return nil
@@ -4349,8 +4407,9 @@ end
 
 -- A set pick as the table shows it (FRV-188): your number (amountSet, amountWant), what it reaches (amount: what it did
 -- since you set it and what it makes or buys now; a craft's target the same: its make step "make 30" when the materials
--- allow only 30 of your 100), and for a set flip in a plan made again as of its moment what you bought of it since (by
--- hand or by the sniper) off what it still buys (review round 1 of PR 90; the sniper follows these units). c = its
+-- allow only 30 of your 100), and for a set flip what you bought of it since the plan's moment (by hand or by the sniper;
+-- a new plan's is its pass's start, FRV-608) off what it still buys (review round 1 of PR 90; the sniper follows these
+-- units): buysOff units, of the purchases since buysAt (FM.PickBuysLeft takes off the later ones, FRV-608). c = its
 -- candidate (c.set, c.left); P is the pass's
 local function ShowSet(p, c)
     p.amountSet, p.amountWant = true, c.set.n
@@ -4358,12 +4417,16 @@ local function ShowSet(p, c)
     p.ownPrices = type(c.set.prices) == "table" or nil
     p.amount = c.set.n - c.left + (p.amount or 0)
     if p.target then p.target = p.amount end
-    if P.asOf and c.set.from == "flip" then
-        local since = math_max(c.set.at or 0, P.asOf)
+    if c.set.from == "flip" then
+        local since = math_max(c.set.at or 0, P.asOf or P.now)
+        p.buysAt = since
         local bought = (FM.BoughtSince and FM.BoughtSince(p.key, since) or 0)
             + (FM.ItemBoughtSince and FM.ItemBoughtSince(p.key, since) or 0)
         for _, b in ipairs(bought > 0 and p.buys or EMPTY) do
-            if b.key == p.key then b.ah = math_max(0, (b.ah or 0) - bought) end
+            if b.key == p.key then
+                p.buysOff = (p.buysOff or 0) + math_min(b.ah or 0, bought)
+                b.ah = math_max(0, (b.ah or 0) - bought)
+            end
         end
     end
 end
@@ -4481,8 +4544,9 @@ end
 -- from the purchases since its own plan, the oldest first, up to what it buys (at one plan time and without a frozen
 -- pick that is BoughtFor's sharing). A frozen pick of a plan being made counts as its copy in the plan shown (the same
 -- item, frozen); one frozen before 1.111.1 has no frozenBought and takes the purchases since its plan first. total: the
--- purchases since planAt; upTo: a plan made again as of its moment (P.asOf) counts only the purchases before it
-function FM.FrozenBoughtFor(pick, key, planAt, total, picks, upTo)
+-- purchases since planAt; upTo: a plan made again as of its moment (P.asOf) counts only the purchases before it; flight:
+-- units just bought that the purchase log does not have yet (FRV-608, BoughtFor), the newest purchase
+function FM.FrozenBoughtFor(pick, key, planAt, total, picks, upTo, flight)
     local Since = FM.BoughtSince
     if not Since then return total end
     local order, times, seen = {}, {}, {}
@@ -4514,7 +4578,7 @@ function FM.FrozenBoughtFor(pick, key, planAt, total, picks, upTo)
     -- the purchases from a time on (before upTo), and between one time and the next
     local function From(t)
         if upTo and t >= upTo then return 0 end
-        return math_max(0, (Since(key, t) or 0) - (upTo and Since(key, upTo) or 0))
+        return math_max(0, (Since(key, t) or 0) + (flight or 0) - (upTo and Since(key, upTo) or 0))
     end
     local bucket = {}
     for j, t in ipairs(times) do
@@ -4583,8 +4647,9 @@ end
 
 -- What the frozen picks of a plan being made still buy, hold back and need (list: all of them, FM.ComputePicks's). What
 -- was bought for each since its plan: the purchases shared among them alone (they take them before the plan's other
--- picks, FM.FrozenBoughtFor), a flip's since the scan it came from (FM.PickBuysLeft); in a plan made again after an edit
--- only those before its moment (P.asOf: its read of your units is as of then, what came after is progress). A craft's
+-- picks, FM.FrozenBoughtFor), a flip's since the scan it came from (FM.PickBuysLeft); only those before the plan's moment
+-- (P.asOf of one made again after an edit, else its pass's start, FRV-608: its read of your units is as of then, OwnedOf,
+-- what came after is progress). A craft's
 -- crafts since its plan (FM.PickProgress less its base, as of P.asOf too) used their share of its materials: it buys
 -- and holds back only what this plan's crafts left to make still need (review round 1 of PR 164: its units used up by its crafts were held back
 -- from the other picks, which bought them again). frozenLeft = per AH purchase { key, ah = units still to buy, now = the
@@ -4593,6 +4658,7 @@ end
 -- for crafts made) at their prices and the vendor materials of the crafts made
 function FM.FrozenNeeds(list)
     local asOf = P and P.asOf or nil
+    local boughtTo = P and (P.asOf or P.now) or nil
     for _, p in ipairs(list) do
         -- the share of this plan's crafts still to make (1: none made, or no craft): a carried or set craft counts its
         -- target and progress from its first plan, but its purchases and your units cover only what this plan makes
@@ -4622,8 +4688,8 @@ function FM.FrozenNeeds(list)
             end
             local planned = math_max(0, math_floor(tonumber(b.ah) or 0))
             local own = math_max(0, math_floor(tonumber(stock[b.key]) or 0))
-            local bought = math_max(0, math_min(planned, Bought(asOf)))
-            local boughtNow = asOf and math_max(0, math_min(planned, Bought(nil))) or bought
+            local bought = math_max(0, math_min(planned, Bought(boughtTo)))
+            local boughtNow = boughtTo and math_max(0, math_min(planned, Bought(nil))) or bought
             local still = Still(planned + own)
             local ah = math_min(planned - bought, still)
             need = need - (planned - ah) * (tonumber(b.top) or 0)
@@ -4915,6 +4981,10 @@ local function StartPass(ctx)
         funds = ctx.funds
         gold = tonumber(funds.gold) or gold
     else
+        -- as of the pass's start, as your stock is (OwnedOf): what you paid at the AH since is gold of this plan, whose
+        -- picks buy those units (FRV-608: they cost their gold twice)
+        local spent = FM.SpentSince and FM.SpentSince(P.now) or 0
+        gold, chars[1].copper = gold + spent, chars[1].copper + spent
         funds = FM.PicksBudget(gold, s)
         funds.chars, funds.all = chars, filters.allGold and true or false
     end
@@ -5305,7 +5375,8 @@ function FM.ComputePicks(out, ctx, done)
     -- it could be neither emptied nor removed): the plan may pick the item by its own numbers
     local setIn, setOut, setItem = {}, {}, {}
     for _, e in ipairs(type(ctx.set) == "table" and ctx.set or EMPTY) do
-        local left, doneSince, unitsSince = FM.SetPickLeft(e, P.asOf)
+        -- (a flip as of a new plan's start too, FRV-608: what it bought since comes off in ShowSet)
+        local left, doneSince, unitsSince = FM.SetPickLeft(e, P.asOf or (e.from == "flip" and P.now or nil))
         if left >= 1 and not setItem[e.key] and not P.removed[e.key] and not frozenItem[e.key] then
             local c = SetCandidate(out, e)
             if not c then out.pickSetDropped[e.key] = "the numbers now have no such pick of it" end
@@ -5372,7 +5443,7 @@ function FM.ComputePicks(out, ctx, done)
         local best
         -- every candidate judged first: of the recipes that share a cooldown only the best stays (FRV-521,
         -- FM.PicksCooldownChoice); tried: what each one's materials would cost (P.tried, FRV-133)
-        local picks, reasons, tried, out = {}, {}, {}, {}
+        local picks, reasons, tried, keptOut = {}, {}, {}, {}
         for i, c in ipairs(candidates) do
             if not taken[i] then
                 local ok, pick, reason = pcall(Evaluate, c)
@@ -5389,10 +5460,10 @@ function FM.ComputePicks(out, ctx, done)
                     local held = HeldCraft(c, pick)
                     if held then pick, c.keptOut = held, nil end
                 end
-                picks[i], reasons[i], tried[i], out[i] = pick, reason, P.tried, c.keptOut and true or nil
+                picks[i], reasons[i], tried[i], keptOut[i] = pick, reason, P.tried, c.keptOut and true or nil
             end
         end
-        FM.PicksCooldownChoice(candidates, picks, reasons, out)
+        FM.PicksCooldownChoice(candidates, picks, reasons, keptOut)
         for i, c in ipairs(candidates) do
             if not taken[i] then
                 local pick, reason = picks[i], reasons[i]
@@ -5691,7 +5762,7 @@ function FM.ComputePicks(out, ctx, done)
         P.perPick = all
         local best
         -- judged first: of the recipes that share a cooldown only the best stays (FRV-521)
-        local picks, oks, tried, out = {}, {}, {}, {}
+        local picks, oks, tried, keptOut = {}, {}, {}, {}
         for _, i in ipairs(again) do
             local c = candidates[i]
             local ok, pick = pcall(Evaluate, c)
@@ -5704,13 +5775,13 @@ function FM.ComputePicks(out, ctx, done)
                 local held = HeldCraft(c, pick)
                 if held then pick, kept = held, nil end
             end
-            oks[i], picks[i], tried[i], out[i] = ok, pick, P.tried, kept or nil
+            oks[i], picks[i], tried[i], keptOut[i] = ok, pick, P.tried, kept or nil
         end
         local lost = {}
-        FM.PicksCooldownChoice(candidates, picks, lost, out)
+        FM.PicksCooldownChoice(candidates, picks, lost, keptOut)
         for _, i in ipairs(again) do
             local c = candidates[i]
-            local ok, pick, kept = oks[i], picks[i], out[i]
+            local ok, pick, kept = oks[i], picks[i], keptOut[i]
             P.tried = tried[i]
             if kept then
                 c.keptOut = kept
@@ -6204,22 +6275,52 @@ function FM.PreviewPick(out, ctx, key, from, n, prices)
     return res
 end
 
+-- What the crafts of the plan shown leave a flip pick of the purchases of its item since it was planned (buysAt). A craft
+-- out of scope comes after the plan's flip, as after the plan's crafts (BoughtFor), and before a flip out of scope: each
+-- purchase counts for one pick. logged as in FM.PickBuysLeft
+function FM.FlipBoughtFor(pick, key, logged)
+    local flight = not logged and FM.SnipeInFlight and FM.SnipeInFlight(key) or 0
+    local bought = BoughtSince(key, pick.buysAt) + flight
+    if bought <= 0 then return 0 end
+    local first, crafts = pick.buysAt, 0
+    for _, p in ipairs(FM.trade and type(FM.trade.picks) == "table" and FM.trade.picks or EMPTY) do
+        if type(p) == "table" and p.key ~= pick.key and type(p.planAt) == "number" and (pick.extra or not p.extra) then
+            for _, b in ipairs(type(p.buys) == "table" and p.buys or EMPTY) do
+                if b.key == key then
+                    crafts = crafts + math_min(b.ah or 0, BoughtFor(p, key, p.planAt, logged))
+                    first = math_min(first, p.planAt)
+                end
+            end
+        end
+    end
+    if crafts <= 0 then return bought end
+    return math_max(0, math_min(bought, BoughtSince(key, first) + flight - crafts))
+end
+
 -- A pick's AH purchases with what is still to buy of each: its plan's units less what was bought for it since the plan
--- (BoughtFor, as FM.PickBuyStep counts it). A flip or a vendor resell has no plan time and no progress in its steps
--- line: its units stay whole (a set one's are what it still buys of your number, FRV-188), its number counts from the
--- edit (review round 6 of PR 69: counted in BoughtFor's sharing without a step that shows it, a flip took purchases
--- from a craft buying the same item). The sniper follows the plan shown with these (FM.SnipeFollowPlan: after an edit,
--- and after a purchase by hand of an item it buys for a pick, FRV-189)
-function FM.PickBuysLeft(pick)
+-- (BoughtFor, as FM.PickBuyStep counts it). The sniper follows the plan shown with these (FM.SnipeFollowPlan: after an
+-- edit, and after a purchase by hand of an item it buys for a pick, FRV-189), and a Shift+click tops a pick up to them
+-- (FRV-608). An AH flip has no plan time and no progress in its steps line, so its purchases are none of BoughtFor's
+-- sharing (review round 6 of PR 69: a flip took purchases from a craft buying the same item). What the plan's crafts
+-- leave of the purchases since it was planned (buysAt; a set one's since you set it, and what ShowSet took off its buys
+-- already, buysOff) is the flip's (FRV-608, FM.FlipBoughtFor: its units stayed whole, so a Shift+click could not tell
+-- what the sniper had bought for it). logged: without a purchase that waits for the server's answer (FM.SnipeInFlight),
+-- for what is saved
+function FM.PickBuysLeft(pick, logged)
     local list = {}
+    local function Flight(key)
+        return not logged and FM.SnipeInFlight and FM.SnipeInFlight(key) or 0
+    end
     for _, b in ipairs(type(pick) == "table" and pick.buys or EMPTY) do
         local bought = 0
         if type(pick.planAt) == "number" then
-            bought = BoughtFor(pick, b.key, pick.planAt)
+            bought = BoughtFor(pick, b.key, pick.planAt, logged)
         elseif pick.frozen and pick.kind == "flip" and type(pick.seenAt) == "number" and FM.BoughtSince then
             -- a frozen flip (FRV-404) stays after you bought it: what you bought since the scan it came from is its own,
             -- as its live check counts it (FM.FlipLiveState)
-            bought = FM.BoughtSince(b.key, pick.seenAt) or 0
+            bought = (FM.BoughtSince(b.key, pick.seenAt) or 0) + Flight(b.key)
+        elseif type(pick.buysAt) == "number" then
+            bought = math_max(0, FM.FlipBoughtFor(pick, b.key, logged) - (pick.buysOff or 0))
         end
         list[#list + 1] = { key = b.key, ah = math_max(0, (b.ah or 0) - bought), top = b.top }
     end

@@ -1875,7 +1875,9 @@ H.test("wait: units bought for a commodity's shallow Dip pick keep its pair afte
     H.same({ e and e.z, e and e.s }, { 9500, true }, "remembered with its flag")
     -- its 6 bought at 82s; the next scan has the price at 90% of usual, so the item is no Flip row
     Hold(FM, "107", 6)
-    FM.BoughtSince = function(key) return key == "107" and 6 or 0 end
+    local boughtAt = env.clock + 10
+    env.clock = env.clock + 60
+    FM.BoughtSince = function(key, since) return key == "107" and since <= boughtAt and 6 or 0 end
     FM.PaidBasis = function(key, n) if key == "107" then return n, n * 8200 end return 0, 0 end
     local after = View({ ["107"] = { ladder = { { 9000, 50 }, { 10000, 100 } }, qty = 150, own = 0 } })
     out = { flips = {} }
@@ -3043,6 +3045,37 @@ H.test("picks: a recipe of a trainer not opened yet is no pick: its price and sk
     H.eq(picks["135"] ~= nil, true, "the learned recipe still is one")
 end)
 
+-- FRV-533, FRV-535: a vendor paid in items counts at the pass's price of them (row.learnPrices) and the pick names
+-- them; one paid in something without a price, and a plan that only drops, are no pick, the reason names them
+H.test("picks: a recipe paid in items is learned at their price; Merchant's Favor and a drop are no pick", function()
+    local function Plan(route, price)
+        local FM, env = Setup({ ["134"] = 27 })
+        WithSources(FM, env)
+        local row = Craft("134", 60)
+        row.learned, row.craft.profName = false, "Blacksmithing"
+        row.craft.learn = { route }
+        row.learnPrices = { [route] = price }
+        local out = { crafts = { row } }
+        return Compute(FM, env, out)["134"], out.pickWhy["134"]
+    end
+    local pick = Plan({ kind = "vendor", req = 0, where = "Gorhak, Desolace", npc = "Gorhak", gold = 0,
+        costs = { { name = "Carved Centaur Totem", n = 15, key = "254432" } } }, 100)
+    H.eq(pick and pick.kind, "learn", "15 totems for 1s: learn and make")
+    H.eq(Uncolored(pick.steps[1]), "learn at Gorhak (15 Carved Centaur Totem, 1s 0c)", "the step names them")
+    H.eq(pick.shopping[1], "254432", "a click searches them first")
+    local none, why = Plan({ kind = "vendor", req = 0, where = "Stondry Darkhammer, Three Corners", npc = "Stondry Darkhammer",
+        gold = 0, costs = { { name = "Merchant's Favor", n = 30 } } })
+    H.same({ none, why }, { nil, "its plan costs 30 Merchant's Favor at Stondry Darkhammer" }, "no price: no pick")
+    none, why = Plan({ kind = "vendor", req = 0, where = "Gorhak, Desolace", npc = "Gorhak", gold = 0,
+        repReq = { faction = "Magram Clan Centaur", standing = 6 },
+        costs = { { name = "Carved Centaur Totem", n = 15, key = "254432" } } }, 100)
+    H.same({ none, why }, { nil, "needs Honored with Magram Clan Centaur (you have no standing yet)" },
+        "a standing you lack: no totems bought for it")
+    none, why = Plan({ kind = "drop", req = 0, where = "drops from Gilnid (The Deadmines)", npc = "Gilnid",
+        sources = { list = { { kind = "npc", name = "Gilnid", zone = "The Deadmines" } }, more = 0 } })
+    H.same({ none, why }, { nil, "its plan only drops: Gilnid (The Deadmines)" }, "a drop: no pick")
+end)
+
 H.test("picks: a recipe your level allows is a pick that learns it", function()
     local FM, env = Setup({ ["134"] = 27 })
     env.UnitLevel = function() return 45 end
@@ -3632,10 +3665,11 @@ H.test("picks: a pick has the market numbers of its row for On AH, C/8h and C/24
     H.eq(pick.soldWide, true, "from the 3 day window")
 end)
 
--- FRV-110: a recipe of a Leatherworking specialization you have not chosen is never a pick (nor Level for), and the
+-- FRV-110: a recipe of a specialization you have not chosen is never a pick (nor Level for), and the
 -- reason names the specialization; its twin without one is a pick that learns it
 H.test("picks: a recipe of a specialization you have not chosen is no pick, the reason names it", function()
     local FM, env = Setup({ ["730"] = 27, ["731"] = 27 })
+    FM.SpecFullName = function(name) return name .. " Leatherworking" end -- trade/Sources.lua's (specs_test.lua)
     local function Recipe(key, spec)
         local row = Craft(key, 60)
         row.learned = false

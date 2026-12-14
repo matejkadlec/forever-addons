@@ -14,6 +14,10 @@
 --   * the requirement switched off, such an item snipes again at once; switched on, it loses its hit, and "none" turns
 --     into "dialog"
 --   * a watch's "Snipe at" for an item without max units asks in the dialog too; the dialog's number resumes a pause
+--   * an item that is not in the list has no number, also when it was sniped before (FRV-608): a row bought in full,
+--     cleared (Clear done, the X) and sent again without units is asked for its amount, or goes by the other two
+--     choices; it never comes back with its old number and a count of 0, which bought it a second time. A pick's units
+--     are its number as before
 local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/SearchQueue.lua", "scan/Sniper.lua" }
@@ -289,4 +293,58 @@ H.test("max units: a watch's Snipe at for an item without max units asks; its nu
     FM.WatchSave(key, { d = 240 }, env.clock)
     H.eq(FM.WatchSnipe(key), true, "sniped")
     H.same({ FM.SnipeSaved(key).p, FM.SnipeSaved(key).n, #asked }, { 240, 12, 2 }, "the buyout, the number kept")
+end)
+
+-- FRV-608: an item bought in full, cleared from the list and sent again from a row that has no units
+local function Cleared(all)
+    local FM, env, ah, asked, shown = Load()
+    local key = tostring(LEATHER)
+    FM.SnipeFromTable(key, 7000, 4, "add")
+    Offer(env, ah, LEATHER, 7000, 4)
+    FM.SnipeBuyClick()
+    env.FireEvent("COMMODITY_PRICE_UPDATED", 7000, 28000)
+    env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
+    local state = FM.SnipeItemState(key)
+    H.same({ state.got, state.n, state.done }, { 4, 4, true }, "4 / 4, done")
+    if all then FM.SnipeRemove(key) else FM.SnipeClear("done") end
+    H.eq(FM.IsSniped(key), false, "cleared")
+    return FM, env, ah, asked, shown, key
+end
+
+H.test("max units: an item cleared as done and sent again without units is asked for its amount, not bought again", function()
+    for _, all in ipairs({ false, true }) do
+        local FM, env, ah, asked, _, key = Cleared(all)
+        H.same({ FM.SnipeFromTable(key, 7000, nil, "add") }, { false, "ask" }, "the dialog asks")
+        H.same({ #asked, FM.IsSniped(key) }, { 1, false }, "nothing is added yet")
+        Offer(env, ah, LEATHER, 7000, 10)
+        FM.SnipeBuyClick()
+        H.eq(#ah.started, 1, "nothing more is bought")
+        H.eq(FM.SnipeFromTable(key, 7000, 3, "add"), true, "Enter 3")
+        local state = FM.SnipeItemState(key)
+        H.same({ state.got, state.n }, { 0, 3 }, "0 / 3: the number you typed, not its old 4")
+    end
+end)
+
+H.test("max units: a cleared item goes by the other two choices too, without its old number", function()
+    local FM, env, ah, asked, shown, key = Cleared()
+    FM.GetSettings().snipeNoPlan = "focus"
+    H.eq(FM.SnipeFromTable(key, 7000, nil, "add"), true, "added, the window open on its max units")
+    H.same({ #asked, shown[#shown].focus, FM.SnipeItemState(key).needsUnits }, { 0, "units", true }, "it waits for its number")
+    Offer(env, ah, LEATHER, 7000, 10)
+    H.eq(Hit(FM, LEATHER), 0, "and buys nothing")
+    FM, env, ah, _, _, key = Cleared()
+    FM.GetSettings().snipeRequireUnits, FM.GetSettings().snipeNoPlan = false, "none"
+    FM.SnipeUnitsRuleChanged()
+    H.eq(FM.SnipeFromTable(key, 7000, nil, "add"), true, "the requirement off: added as it is")
+    H.eq(FM.SnipeSaved(key).n, nil, "without max units, not with its old 4")
+end)
+
+H.test("max units: a watch's Snipe at for a cleared item asks, a pick's purchase has its units", function()
+    local FM, _, _, asked, _, key = Cleared()
+    H.eq(FM.SnipeFromPlan("Pick", { { key = key, price = 7000, units = 9 } }, key, "add", { pick = "100", at = 1000 }), true, "a pick")
+    H.same({ FM.SnipeSaved(key).n, FM.SnipeSaved(key).got or 0, #asked }, { 9, 0, 0 }, "0 / 9, no dialog")
+    -- a watch (trade/Watch.lua) sends no units
+    FM.SnipeClear()
+    H.same({ FM.SnipeFromTable(key, 6500, nil, nil, nil, true) }, { false, "ask" }, "Snipe at: asked for its amount")
+    H.same({ asked[1].price, asked[1].resume }, { 6500, true }, "at the watch's price")
 end)

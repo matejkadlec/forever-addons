@@ -462,6 +462,9 @@ local function MaterialUnit(key, need, view, depth, crafts)
         end
     end
     local craft = depth < MAX_DEPTH and crafts[key]
+    -- one made by using an item (FRV-544) is never a material's: one use in days does not supply a batch, so a Refined
+    -- Deeprock Salt costs what the AH asks for it
+    if craft and craft.useItem then craft = nil end
     local alt, noCraft
     if craft and craft.learned then
         -- makes: what one craft makes on average (a Legacy perk's extra results, FRV-412: FM.CraftYield), so the unit
@@ -514,6 +517,25 @@ FM.MaterialUnit = MaterialUnit
 
 ---------------------------------------------------------------- crafts
 
+-- What a way to learn a recipe costs at a pass's prices: a pattern on the AH its cheapest listing, a trainer or a
+-- vendor its price, a vendor's pattern paid in items (route.costs, FRV-533) its gold plus each item's price, bought in
+-- that number as a material is (never crafted); nil for none, also when one of the costs cannot be bought now: it has no
+-- price (Merchant's Favor), only a last seen one, or fewer are listed than the vendor asks for
+local function RoutePrice(route, view)
+    if route.kind == "ah" then
+        local pattern = view.Get(route.key)
+        return pattern and pattern.ladder[1] and pattern.ladder[1][1]
+    end
+    if not route.costs then return route.price end
+    local sum = route.gold or 0
+    for _, c in ipairs(route.costs) do
+        local m = c.key and MaterialUnit(c.key, c.n, view, MAX_DEPTH)
+        if not m or m.src == "last" or m.short then return nil end
+        sum = sum + m.unit * c.n
+    end
+    return sum
+end
+
 local function CraftRow(craft, view)
     local row = { key = craft.key, craft = craft, learned = craft.learned }
     local sell, sellSrc, p, atFloor = SellPrice(craft.key, view)
@@ -547,22 +569,21 @@ local function CraftRow(craft, view)
         local routes = (craft.learn and #craft.learn > 0) and craft.learn or craft.learnAll or {}
         -- a way that needs a reputation you do not have counts only when every way does (FRV-325)
         local lockedOnly = true
+        -- every way's price now, for Learn's choice and Picks' (FRV-533)
+        row.learnPrices = {}
+        for _, route in ipairs(craft.learnAll or routes) do row.learnPrices[route] = RoutePrice(route, view) end
         for _, route in ipairs(routes) do
-            local price
-            if route.kind == "ah" then
-                local pattern = view.Get(route.key)
-                price = pattern and pattern.ladder[1] and pattern.ladder[1][1]
-            else
-                price = route.price
-            end
+            local price = row.learnPrices[route]
             local locked = price and FM.RouteRepLocked and FM.RouteRepLocked(craft, route) and true or false
             if price and lockedOnly and not locked then
-                row.learnCost, row.learnAH, lockedOnly = nil, nil, false -- the first way you can use replaces a locked one
+                -- the first way you can use replaces a locked one
+                row.learnCost, row.learnAH, row.learnItems, lockedOnly = nil, nil, nil, false
             end
             if price and (lockedOnly or not locked) and (not row.learnCost or price < row.learnCost) then
                 row.learnCost = price
                 -- the cheapest way is the pattern on the AH: the shopping list holds it (FRV-79)
                 row.learnAH = route.kind == "ah" and route.key or nil
+                row.learnItems = route.costs -- or the items the vendor is paid in (FRV-533)
             end
         end
     end
@@ -1910,27 +1931,46 @@ function FM.RecipeFits(craft, maxSkill, maxLevel)
     return false
 end
 
+-- What a way to learn a row's recipe costs at the pass's prices (row.learnPrices, CraftRow); a row without them (a
+-- material without a price stops CraftRow before) has the way's own price
+local function LearnRoutePrice(row, route)
+    local prices = row.learnPrices
+    if prices then return prices[route] end
+    return route.price
+end
+FM.LearnRoutePrice = LearnRoutePrice -- trade/Picks.lua, ui/RowTips.lua, ui/table/Columns.lua
+
 -- Learn tab: the lowest skill and character level any known way teaches it at (minSkillEst: that skill is only an
 -- estimate, FRV-359), where to learn it (cheapest place first), and the profit per 1g at last week's usual prices
 -- (median daily lows; vendor materials at the vendor)
 local function LearnInfo(row)
     local craft = row.craft
     local minSkill, minEst, minLevel, route
-    local routeLocked
+    local routeLocked, routePriceless, routePrice
     for _, r in ipairs(craft.learnAll or craft.learn or {}) do
         -- a known skill beats an estimate of the same skill
         if r.req and (not minSkill or r.req < minSkill or (r.req == minSkill and not r.est)) then
             minSkill, minEst = r.req, r.est and true or false
         end
         if not minLevel or (r.level or 0) < minLevel then minLevel = r.level or 0 end
-        -- a way your reputation allows beats one it does not (FRV-325); then a place you can walk to beats an AH
-        -- pattern; among them the cheapest
+        -- a way your reputation allows beats one it does not (FRV-325); then one with a price now beats one without
+        -- (FRV-533: a vendor paid in Merchant's Favor, a pattern not on the AH now); then a place you can walk to beats
+        -- an AH pattern; among them the cheapest
         local locked = FM.RouteRepLocked and FM.RouteRepLocked(craft, r) and true or false
         local placed = r.kind ~= "ah"
-        if not route or (routeLocked and not locked) or (locked == routeLocked and ((placed and route.kind == "ah")
-            or (placed == (route.kind ~= "ah") and (r.price or 0) < (route.price or 0)))) then
-            route, routeLocked = r, locked
+        local price = LearnRoutePrice(row, r)
+        local priceless = not price and (r.costs ~= nil or not placed)
+        local better = not route
+        if route and locked ~= routeLocked then
+            better = routeLocked
+        elseif route and priceless ~= routePriceless then
+            better = routePriceless
+        elseif route and placed ~= (route.kind ~= "ah") then
+            better = placed
+        elseif route then
+            better = (price or 0) < (routePrice or 0)
         end
+        if better then route, routeLocked, routePriceless, routePrice = r, locked, priceless, price end
     end
     row.minSkill, row.minSkillEst, row.minLevel, row.route = minSkill, minEst or nil, minLevel, route
     row.skillNow = craft.skillNow
@@ -3099,7 +3139,8 @@ function FM.FreezePick(key)
     -- what its plan had given it of each AH purchase until now (review round 1 of PR 164): it keeps that, so its steps
     -- and the picks before it stay as shown, and the purchases from now on are its own first (FM.FrozenBoughtFor)
     local bought = {}
-    local left = FM.PickBuysLeft and FM.PickBuysLeft(pick) or {}
+    -- (it is saved: only purchases the server answered, FRV-608)
+    local left = FM.PickBuysLeft and FM.PickBuysLeft(pick, true) or {}
     for i, b in ipairs(type(pick.buys) == "table" and pick.buys or {}) do
         if left[i] and left[i].key == b.key then bought[b.key] = math.max(0, (b.ah or 0) - (left[i].ah or 0)) end
     end
@@ -3139,8 +3180,8 @@ end
 -- (FRV-189): the traced picks of the plan shown follow it at once, each with what its steps line still has to buy
 -- (FM.PickBuysLeft: the plan's units less the purchases since the plan, shared over its picks in their order), not only
 -- at the next new plan. The sniper's own purchases are in that count and in its own: the follow starts its trace count
--- again from there (FM.SnipeFollowPlan), so none is counted twice; units it bought that wait in your mail stay under the
--- item's ceiling (Capped). Your own number of the item (not a pick's) stays yours
+-- again from there (FM.SnipeFollowPlan), so none is counted twice, and it never gives a pick more than you sent (Capped:
+-- a click fills a short one, FRV-608). Your own number of the item (not a pick's) stays yours
 function FM.SnipeFollowShown(key)
     local trade = FM.trade
     if not (trade and trade.picks and trade.pickAt and FM.SnipeFollowPlan and FM.PickBuysLeft) then return end

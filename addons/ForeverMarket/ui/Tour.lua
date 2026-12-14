@@ -480,7 +480,9 @@ function FM.TourWorld()
     local s = FM.GetSettings and FM.GetSettings() or {}
     w.autoScan = s.autoDeepScan and true or false
     w.shiftTips = s.tableShiftTips and true or false
+    w.rowTips = s.rowTips ~= false
     w.dynamicPicks = s.tablePicksDynamic and true or false
+    w.requireUnits = s.snipeRequireUnits ~= false
     w.table = FM.TableShown and FM.TableShown() or false
     w.tab = FM.TableTabShown and FM.TableTabShown() or nil
     w.tabs, w.ahTabs = ShownTabs()

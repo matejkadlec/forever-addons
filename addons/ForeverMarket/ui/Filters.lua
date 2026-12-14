@@ -132,9 +132,9 @@ local OPTIONS = {
     -- FRV-303: dungeon mobs with their value per kill and no rate
     { key = "farmDungeons", label = "Dungeons",
         tip = "Also the mobs of dungeons (ordinary and elite; never rare mobs or bosses), with the dungeon as their zone and their value per kill, but no Gold/h and no Kills/h: what you can kill alone and how a group shares the loot is yours to judge. Sorted by Gold/h they stay below the rows with a rate, among themselves by Per kill (default off)." },
-    -- FRV-525: herb nodes from your own gathers
+    -- FRV-525, FRV-538: herb nodes and ore veins from your own gathers
     { key = "farmNodes", label = "Nodes",
-        tip = "Also the herb nodes you gathered 20 or more times in one zone (any character of this realm), named by the herb and listed while your Herbalism reaches the lowest skill you gathered them at. Per kill is the value per node: every item your gathers gave (herbs, seeds, Scarce materials), an item fewer than 1 gather in 10 gave at its rate over every zone; Kills/h is your nodes per hour in that zone (default on)." },
+        tip = "Also the herb nodes you gathered and the ore veins you mined 20 or more times in one zone (any character of this realm): a herb while your Herbalism reaches the lowest skill you gathered it at, a vein while your Mining reaches the skill it asks for. Per kill is the value per node: every item your gathers gave (herbs, seeds, ore, stone, gems, Scarce materials), a vein with all its hits, an item fewer than 1 in 10 gave at its rate over every zone; Kills/h is your nodes per hour in that zone (default on)." },
 }
 
 local OPTION_BY_KEY = {}

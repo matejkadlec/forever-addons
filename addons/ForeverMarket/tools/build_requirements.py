@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Builds trade/RequirementData.lua: what a recipe needs besides its materials, by ID (FRV-522, FRV-523, FRV-532), so
-it holds in any client language where a match by name cannot.
+"""Builds trade/RequirementData.lua: what a recipe needs besides its materials, by ID (FRV-522, FRV-523, FRV-532,
+FRV-545), so it holds in any client language where a match by name cannot.
 
 The WoW: Forever client's own tables: SkillLineAbility keeps the spells of the professions ForeverMarket reads;
-SpellCastingRequirements (RequiresSpellFocus) the object a recipe must be cast near, ALIASES below the camp feature
-that serves such a focus under another name ("Alchemy Lab" is the Alchemy Laboratory), FREE_FOCUSES and PLACE_FOCUSES
-the focuses the world provides (a city's Anvil or Forge; the Black Anvil of Blackrock Depths); SpellTotems
+SpellCastingRequirements (RequiresSpellFocus) the object a recipe must be cast near, SpellFocusObject its name: the
+camp feature of that name serves it (the Iron Oven, FRV-545), or the one ALIASES names ("Alchemy Lab" is the Alchemy
+Laboratory); FREE_FOCUSES and PLACE_FOCUSES the focuses the world provides (a city's Anvil or Forge; the Black Anvil of
+Blackrock Depths), which win over a camp feature of the same name (a placed Anvil); SpellTotems
 (RequiredTotemCategoryID, Totem) the tools a recipe needs, TotemCategory and ItemSparse (TotemCategoryID, Bonding,
 BuyPrice) the items that are such a tool and what a vendor asks for them, SpellEffect (Effect 24: create item) whether
 a recipe makes them; ItemEffect / ItemXItemEffect (SpellCategoryID 97 "Camping Feature") the camp features, which
@@ -44,15 +45,12 @@ SKILL_LINES = {
     186: "Mining",
 }
 
-# A spell focus a camp feature serves that ForeverMarket cannot find by its name: under another name, or for a recipe
-# ForeverArtisan does not list with its tools (Mining's, FRV-537): focus ID -> (the camp feature's item ID, the evidence)
+# A spell focus a camp feature of another name serves: focus ID -> (the camp feature's item ID, the evidence). One of
+# the same name is found by it (focus_items)
 ALIASES = {
     663: (279990, 'the focus "Alchemy Lab" (SpellFocusObject 663) is served by the camp feature "Alchemy Laboratory" '
                   '(item 279990, made by the Alchemy recipe 1263078): warcraft.wiki.gg, Camping: "crafting station for '
                   'recipes requiring an Alchemy Lab"; not verified in game'),
-    2259: (279952, 'the focus "Molten Foundry" (SpellFocusObject 2259, Smelt Heavy Thorium) is the camp feature of the '
-                   'same name (item 279952, made by the Mining recipe 1263071); FRV-531: no source places a Molten '
-                   'Foundry in the world; not verified in game'),
 }
 
 # Spell focuses the world provides to anyone, wherever a profession is trained (FRV-532): focus ID -> the evidence. A
@@ -62,11 +60,14 @@ FREE_FOCUSES = {
        'objects named "Anvil" in 36 zones (Orgrimmar 5, Loch Modan 20, The Barrens 13); not verified in game',
     3: 'the "Forge" stands in every city: QuestieDB\'s Forever data lists 70 spawns of objects named "Forge" in 33 zones '
        '(Stormwind City 4, Ironforge 3, Orgrimmar 3, Undercity 3); not verified in game',
+    4: 'a "Cooking Fire" is any fire: every cook lights one (Basic Campfire, spell 818, taught with Cooking), and '
+       'fires stand in inns and camps; not verified in game',
 }
 
-# Spell focuses that stand in one place only (FRV-532): focus ID -> (the place, "" when no source names one; the
-# evidence). A recipe that needs one names the place and buys nothing for it. Not listed, so its tool keeps "could not
-# check": 2232 Radiant Forge (8 Blacksmithing recipes), which no source places
+# Spell focuses the world has in certain places only (FRV-532): focus ID -> (the place, "" when it is more than one or
+# no source names it: the line then names the focus alone; the evidence). A recipe that needs one names the place and
+# buys nothing for it. Not listed, so its tool keeps "could not check": 2232 Radiant Forge (8 Blacksmithing recipes),
+# which no source places
 PLACE_FOCUSES = {
     543: ("Blackrock Depths", 'QuestieDB\'s Forever data lists one object "The Black Forge" (174045), in Blackrock '
                               'Depths (area 1585); not verified in game'),
@@ -74,6 +75,12 @@ PLACE_FOCUSES = {
                               'Depths (area 1585); not verified in game'),
     1362: ("Naxxramas", 'QuestieDB\'s Forever data lists the object "Icebellow Anvil" (181234) twice, both in Naxxramas '
                         '(area 3456); not verified in game'),
+    883: ("", 'the "Moonwell" (Mooncloth): QuestieDB\'s Forever data lists moonwells in Moonglade, Ashenvale, Feralas, '
+              'Teldrassil, Stormwind City and Felwood; not verified in game'),
+    2230: ("", 'the "Crusader\'s Loom" (8 Tailoring recipes) is no camp feature, and no source names where it stands; '
+               'not verified in game'),
+    2231: ("", 'the "Crusader\'s Tanning Rack" (16 Leatherworking recipes) is no camp feature, and no source names '
+               'where it stands; not verified in game'),
 }
 
 EFFECT_CREATE_ITEM = 24  # SpellEffect.Effect that creates an item
@@ -82,8 +89,8 @@ BIND_ON_PICKUP = 1       # ItemSparse.Bonding
 CAMP_CATEGORY = 97       # ItemEffect.SpellCategoryID of the camp features ("Camping Feature")
 CAMP_COOLDOWN_MS = 3600000  # their shared cooldown: the texts of FM.CampNotes (trade/Sources.lua) say "1 hour"
 
-TABLES = ("SkillLineAbility", "SpellCastingRequirements", "SpellTotems", "TotemCategory", "ItemSparse", "SpellEffect",
-          "ItemEffect", "ItemXItemEffect", "SpellName")
+TABLES = ("SkillLineAbility", "SpellCastingRequirements", "SpellFocusObject", "SpellTotems", "TotemCategory",
+          "ItemSparse", "SpellEffect", "ItemEffect", "ItemXItemEffect", "SpellName")
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "trade", "RequirementData.lua")
 
@@ -149,18 +156,39 @@ def camp_items(t):
     return items
 
 
-def stations(t, spells, camps, made):
-    """[recipe spell] = the camp feature's item ID, for the recipes whose spell focus an alias serves."""
+def focus_items(t, spells, camps, made):
+    """[focus ID] = the item ID of the camp feature that serves it (FRV-545), for the focuses the recipes need: the one
+    of the focus' own name (SpellFocusObject, ItemSparse: English) that a recipe makes, or the one ALIASES names. None
+    for a focus the world provides: the camp feature "Anvil" is no station a recipe needs."""
     for focus, (item, _) in ALIASES.items():
         if item not in camps:
             sys.exit("alias of focus %d: item %d is no camp feature" % (focus, item))
         if not made.get(item):
             sys.exit("alias of focus %d: no recipe makes item %d" % (focus, item))
+    by_name = {}
+    for r in t["ItemSparse"]:
+        item = int(r["ID"])
+        if item in camps and made.get(item) and r["Display_lang"]:
+            # of two with one name the lower ID, so every run writes the same
+            by_name[r["Display_lang"]] = min(item, by_name.get(r["Display_lang"], item))
+    names = {int(r["ID"]): r["Name_lang"] for r in t["SpellFocusObject"]}
+    needed = {int(r["RequiresSpellFocus"]) for r in t["SpellCastingRequirements"] if int(r["SpellID"]) in spells}
+    out = {}
+    for focus in needed - set(FREE_FOCUSES) - set(PLACE_FOCUSES):
+        if focus in ALIASES:
+            out[focus] = ALIASES[focus][0]
+        elif names.get(focus) in by_name:
+            out[focus] = by_name[names[focus]]
+    return out
+
+
+def stations(t, spells, focuses):
+    """[recipe spell] = the item ID of the camp feature that serves its spell focus (focuses: focus_items)."""
     out = {}
     for r in t["SpellCastingRequirements"]:
         spell, focus = int(r["SpellID"]), int(r["RequiresSpellFocus"])
-        if spell in spells and focus in ALIASES:
-            out[spell] = ALIASES[focus][0]
+        if spell in spells and focus in focuses:
+            out[spell] = focuses[focus]
     return out
 
 
@@ -245,21 +273,28 @@ def tool_local(tool):
     return ("T%d" if tool[0] == "category" else "I%d") % tool[1]
 
 
-def render(build, station, tools, camps, spell_names, item_names, world=None, prices=None, cat_names=None):
-    """The Lua file's lines. tools: (by spell, by tool) as tool_items returns them."""
+def render(build, station, tools, camps, spell_names, item_names, world=None, prices=None, cat_names=None,
+           focuses=None):
+    """The Lua file's lines. tools: (by spell, by tool) as tool_items returns them; focuses: focus_items', listed in the
+    header."""
     by_spell, tool_set = tools
     world, prices, cat_names = world or {}, prices or {}, cat_names or {}
     out = [
         "local _, FM = ...",
         "",
-        "-- What a recipe needs besides its materials, by ID (FRV-522, FRV-523, FRV-532), from the WoW: Forever client's own",
-        "-- tables (build %s, read through wago.tools, product wowf), so it holds in any client language." % build,
+        "-- What a recipe needs besides its materials, by ID (FRV-522, FRV-523, FRV-532, FRV-545), from the WoW: Forever",
+        "-- client's own tables (build %s, read through wago.tools, product wowf), so it holds in any client" % build,
+        "-- language.",
         "-- Made by tools/build_requirements.py: never edit by hand, run it again after a client patch.",
         "",
-        "-- The camp feature that serves a recipe's spell focus by ID (SpellCastingRequirements; the generator's aliases: under",
-        "-- another name, or for Mining's recipes, which ForeverArtisan does not list), the Camping recipe trade/Sources.lua",
-        "-- takes as its station:",
+        "-- The camp feature that serves a recipe's spell focus by ID (SpellCastingRequirements), the Camping recipe",
+        "-- trade/Sources.lua takes as its station when none of the recipe's tools names it (Cooking's recipes list no tool,",
+        "-- FRV-545). A focus is served by the camp feature of its own name:",
     ]
+    for focus, item in sorted((focuses or {}).items()):
+        if focus not in ALIASES:
+            out.append("--   focus %d -> item %d, %s" % (focus, item, item_names.get(item, "?")))
+    out.append("-- or by one of another name (the generator's aliases):")
     for focus, (item, source) in sorted(ALIASES.items()):
         text = textwrap.wrap("focus %d -> item %d: %s" % (focus, item, source), 110)
         out += ["--   " + text[0]] + ["--     " + line for line in text[1:]]
@@ -276,9 +311,9 @@ def render(build, station, tools, camps, spell_names, item_names, world=None, pr
         text = textwrap.wrap("focus %d, free: %s" % (f, source), 110)
         out += ["--   " + text[0]] + ["--     " + line for line in text[1:]]
     for f, (place, source) in sorted(PLACE_FOCUSES.items()):
-        text = textwrap.wrap("focus %d, only in %s: %s" % (f, place or "one place", source), 110)
+        text = textwrap.wrap("focus %d, only in %s: %s" % (f, place or "certain places", source), 110)
         out += ["--   " + text[0]] + ["--     " + line for line in text[1:]]
-    out += ["-- [recipe spell ID] = true (free in the world), else the place it stands in (\"\" when no source names one)",
+    out += ["-- [recipe spell ID] = true (free in the world), else the place it stands in (\"\": not named)",
             "FM.CRAFT_FOCUS = {"]
     for spell in sorted(world):
         value = "true" if world[spell] is True else '"%s"' % world[spell]
@@ -332,17 +367,18 @@ def main():
     spells = recipe_spells(t)
     made = made_by(t)
     camps = camp_items(t)
-    station = stations(t, spells, camps, made)
+    focuses = focus_items(t, spells, camps, made)
+    station = stations(t, spells, focuses)
     tools = tool_items(t, spells, made)
     focus = world_focuses(t, spells)
     prices = tool_prices(t, tools[1])
     spell_names = {int(r["ID"]): r["Name_lang"] for r in t["SpellName"]}
     item_names = {int(r["ID"]): r["Display_lang"] for r in t["ItemSparse"]}
     cat_names = {int(r["ID"]): r["Name_lang"] for r in t["TotemCategory"]}
-    lines = render(build, station, tools, camps, spell_names, item_names, focus, prices, cat_names)
+    lines = render(build, station, tools, camps, spell_names, item_names, focus, prices, cat_names, focuses)
     with open(OUT, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(lines) + "\n")
-    print("%d stations by alias, %d world focuses, %d recipes with tools (%d tools), %d camp features of build %s -> %s"
+    print("%d recipes with a station, %d world focuses, %d recipes with tools (%d tools), %d camp features of build %s -> %s"
           % (len(station), len(focus), len(tools[0]), len(tools[1]), len(camps), build, os.path.normpath(OUT)))
 
 

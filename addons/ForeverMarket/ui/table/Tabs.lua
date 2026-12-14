@@ -662,10 +662,10 @@ local TAB_TIPS = {
         return lines
     end,
     farm = function()
-        return { "Mobs to farm, ranked by gold per hour from their drops and skins; herb nodes from your own gathers.",
+        return { "Mobs to farm, ranked by gold per hour from their drops and skins; herb nodes and ore veins from your own gathers.",
             "Needs the Questie AddOn: it brings the mobs' levels, drops and places.",
             "Kills/h: your own pace once you have farmed 30 minutes, the default until then.",
-            "A herb node shows after 20 of your gathers of it in one zone, with your nodes per hour there." }
+            "A herb node shows after 20 of your gathers of it in one zone, an ore vein after 20 veins, with your nodes per hour there." }
     end,
     upgrades = function()
         return { "Gear on the AH that beats what you wear, scored by Pawn for your spec, at its cheapest listing of the latest deep scan.",

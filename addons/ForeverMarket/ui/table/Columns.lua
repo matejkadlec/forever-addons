@@ -57,7 +57,16 @@ local function LearnCostText(row, withRoute)
     return Money(cost, seen and GREY or nil)
 end
 
--- The Leatherworking specialization a recipe needs while you have none (FRV-110), of a recipe row or a favorite's
+-- Learn's Cost: the cost, else what the way shown in Where to get is paid in (FRV-533: "30 Merchant's Favor"), else "?"
+-- (no price known yet, a pattern that only drops)
+local function LearnCostCell(row)
+    local route = row.route
+    if route and route.costs and not FM.LearnRoutePrice(row, route) then return FM.RouteCostsText(route) end
+    return LearnCostText(row, true) or (GREY .. "?|r")
+end
+FM.TableLearnCostCell = LearnCostCell -- for the tests
+
+-- The specialization a recipe needs while you have not chosen it (FRV-110, FRV-536), of a recipe row or a favorite's
 -- best use: nil else
 local function SpecNeed(row)
     local craft = row.craft or (row.src and row.src.craft)
@@ -70,9 +79,23 @@ local function SpecMark(row)
     return spec and (" " .. GREY .. spec .. "|r") or ""
 end
 
+-- The craft of a row made by using an item (FRV-544: a Craft row, a craft pick, a favorite's best use), nil for any other
+local function UseCraft(row)
+    if row.kind and row.kind ~= "craft" and row.kind ~= "wait" then return nil end
+    local craft = row.craft or (row.src and row.src.craft) or (type(row.row) == "table" and row.row.craft)
+    return type(craft) == "table" and craft.useItem and craft or nil
+end
+FM.TableUseCraft = UseCraft -- the search (ui/table/Rows.lua)
+
+-- " (Salt Shaker)" in grey after the name of such a row
+local function UseMark(row)
+    local craft = UseCraft(row)
+    return craft and craft.useName and (" " .. GREY .. "(" .. craft.useName .. ")|r") or ""
+end
+
 -- A recipe still to learn (Craft): grey name, a blue "learn" and what learning it costs
 local function NameCell(row)
-    local text = QualityColor(row.key) .. Name(row.key) .. "|r"
+    local text = QualityColor(row.key) .. Name(row.key) .. "|r" .. UseMark(row)
     if row.learned == false then
         local cost = LearnCostText(row)
         text = GREY .. Name(row.key) .. "|r " .. BLUE .. "learn|r" .. (cost and (" " .. cost) or "")
@@ -216,10 +239,13 @@ end
 -- Kills/h and Sure since 1.86 (FRV-299; Sure takes the place of the "*" after Gold/h that marked your average), "elite"
 -- after an elite's level (FRV-298); a dungeon row (FRV-303) leaves Gold/h and Kills/h empty: it has no rate. A herb
 -- node's row (FRV-525): the herb and how many gathers, "skill N" for the lowest Herbalism it was gathered at, its value
--- per node under Per kill and its nodes per hour under Kills/h
+-- per node under Per kill and its nodes per hour under Kills/h; an ore vein's (FRV-538) the same with the vein's name,
+-- how many veins, and the Mining it asks for
 local FARM_COLUMNS = {
     { title = "Mob", width = 200, align = "LEFT", text = function(r)
-        if r.node then
+        if r.vein then
+            return IconText(r.key) .. WHITE .. (r.mobName or "?") .. "|r" .. GREY .. string_format(" (%d mined)", r.kills or 0) .. "|r"
+        elseif r.node then
             return IconText(r.key) .. WHITE .. Name(r.key) .. "|r" .. GREY .. string_format(" (%d gathered)", r.kills or 0) .. "|r"
         end
         return WHITE .. (r.mobName or "?") .. "|r" .. ((r.kills or 0) > 0 and (GREY .. string_format(" (%d killed)", r.kills) .. "|r") or "")
@@ -227,23 +253,23 @@ local FARM_COLUMNS = {
     { title = "Zone", width = 150, align = "LEFT", text = function(r) return GREY .. (r.zone or "?") .. "|r" end,
         sort = function(r) return r.zone or "" end },
     { title = "Level", width = 80, text = function(r)
-        if r.node then return GREY .. (r.minSkill and ("skill " .. r.minSkill) or "herb") .. "|r" end
+        if r.node then return GREY .. (r.minSkill and ("skill " .. r.minSkill) or r.vein and "ore" or "herb") .. "|r" end
         return FarmLevel(r) .. (r.elite and (GREY .. " elite|r") or "")
     end, sort = function(r) return r.minL end },
     -- where its numbers come from (FRV-551: the row tooltip's footnote until 1.152)
-    { title = "Gold/h", tip = "Gold/h: per kill x kills per hour; on a herb node's row per node x nodes per hour, empty on a dungeon's. Drop rates: Questie (Wowhead data), replaced by your own after 20 kills; a herb node's items from your own gathers, an item fewer than 1 gather in 10 gave at its rate over all your gathers of that node in every zone, a herb seed at its best use. Prices: the last deep scan; an AH good counts at its price for a quarter of its buyers a day, the rest of what 2 hours bring at the vendor's price.",
+    { title = "Gold/h", tip = "Gold/h: per kill x kills per hour; on a herb node's or ore vein's row per node x nodes per hour, empty on a dungeon's. Drop rates: Questie (Wowhead data), replaced by your own after 20 kills; a herb node's or ore vein's items from your own gathers (a vein with all its hits), an item fewer than 1 in 10 gave at its rate over all you gathered of that node in every zone, a herb seed at its best use. Prices: the last deep scan; an AH good counts at its price for a quarter of its buyers a day, the rest of what 2 hours bring at the vendor's price.",
         width = 112, text = function(r) return r.noRate and "" or Money(r.gph, GREEN) end,
         sort = function(r) return r.gph end, default = true },
-    { title = "Per kill", tip = "Per kill: what one kill brings; on a herb node's row what one node brings.",
+    { title = "Per kill", tip = "Per kill: what one kill brings; on a herb node's or ore vein's row what one node brings.",
         width = 96, text = function(r) return Money(r.perKill) end, sort = function(r) return r.perKill end },
-    { title = "Kills/h", tip = "Kills/h: the kills per hour the row counts: yours over 30+ minutes of your farm log, else 60; an elite's yours over 30+ minutes of your elite kills, else 25; at most 12 per spawn point of the mob. On a herb node's row the nodes per hour of your own gathering in that zone. The row's tooltip says which.",
+    { title = "Kills/h", tip = "Kills/h: the kills per hour the row counts: yours over 30+ minutes of your farm log, else 60; an elite's yours over 30+ minutes of your elite kills, else 25; at most 12 per spawn point of the mob. On a herb node's or ore vein's row the nodes per hour of your own gathering or mining in that zone. The row's tooltip says which.",
         width = 56, text = function(r) return r.noRate and "" or string_format("%.0f", r.kph or 0) end, sort = function(r) return r.kph end },
     { title = "Best drop", width = 182, align = "LEFT", text = function(r)
         local p = r.parts and r.parts[1]
-        -- a herb node's row: the item worth the most per node, with its units per node
+        -- a herb node's or ore vein's row: the item worth the most per node, with its units per node
         if r.node then
             if not p then return GREY .. "-|r" end
-            return IconText(p.key) .. Name(p.key) .. GREY .. " " .. PerNode(p.rate) .. " a node|r"
+            return IconText(p.key) .. Name(p.key) .. GREY .. " " .. PerNode(p.rate) .. (r.vein and " a vein|r" or " a node|r")
         end
         -- skins count too: the skin when it is worth more per kill than the best drop
         if r.skinKey and (r.skinPer or 0) > (p and p.per or 0) then
@@ -252,7 +278,7 @@ local FARM_COLUMNS = {
         if not p then return GREY .. ((r.loot or 0) > (r.coins or 0) and "other loot" or (r.coins or 0) > 0 and "coins" or "-") .. "|r" end
         return IconText(p.key) .. Name(p.key) .. GREY .. string_format(" %.0f%%", p.rate * 100) .. "|r"
     end, sort = function(r) return math_max(r.parts and r.parts[1] and r.parts[1].per or 0, r.skinPer or 0) end },
-    { title = "Sure", tip = "Sure: how much of the row is measured. yours: drops and coins from 20+ of your own kills of this mob; on a herb node's row your own gathers and pace. rates: Wowhead's drop rates from Questie, coins and other loot from your average at that level. guess: any part is an estimate (no average of your loot at that level, the default kills per hour, a drop without a buyers figure or one the market's depth cuts, the leather a beast is known for until 5 skins of yours, a dungeon's row without a rate per hour, a herb node without a pace of yours yet). The row's tooltip says why.",
+    { title = "Sure", tip = "Sure: how much of the row is measured. yours: drops and coins from 20+ of your own kills of this mob; on a herb node's or ore vein's row your own gathers and pace. rates: Wowhead's drop rates from Questie, coins and other loot from your average at that level. guess: any part is an estimate (no average of your loot at that level, the default kills per hour, a drop without a buyers figure or one the market's depth cuts, the leather a beast is known for until 5 skins of yours, a dungeon's row without a rate per hour, a herb node or ore vein without a pace of yours yet). The row's tooltip says why.",
         width = 56, text = function(r)
             if r.sure == "yours" then return GREEN .. "yours|r" end
             if r.sure == "rates" then return WHITE .. "rates|r" end
@@ -393,7 +419,8 @@ local function SkillCell(r)
     return (((r.skillNow or 0) >= r.minSkill) and WHITE or RED) .. r.minSkill .. "|r" .. (r.minSkillEst and (GREY .. "*|r") or "")
 end
 
--- Where to get it: a place without its coordinates (the tooltip has them), or a pattern on the AH (its price is Cost)
+-- Where to get it: a place without its coordinates (the tooltip has them), a pattern on the AH (its price is Cost), or
+-- what drops the pattern (FRV-535: "drops from Gilnid (The Deadmines)")
 local function WhereCell(r)
     local route = r.route
     if not route then return GREY .. "-|r" end
@@ -447,14 +474,15 @@ FM.TablePaybackCell = PaybackCell -- for the tests
 -- (Tabs.lua). Profession and Character last: shown only while the dropdown says "All professions" (ShownCount;
 -- Character also only while more than one of your characters has professions, FRV-12), so the other columns and a
 -- saved sort keep their places; Where to get takes their width then (fill). Pays back is as wide as its longest text
--- with the days, "1,234 crafts (99+ d)" (FRV-510: 32 px more, from Where to get)
+-- with the days, "1,234 crafts (99+ d)" (FRV-510: 32 px more, from Where to get), Cost as wide as "30 Merchant's Favor"
+-- (FRV-533: 28 px more, from Recipe)
 local LEARN_PPH_TIP = "PPH: profit per hour of crafting, once you know the recipe: the profit of one craft at the prices now, times the crafts that fit in an hour (each takes its cast time + 0.5s, plus the time to craft the materials it makes itself). \"?\": not known yet (no price or no craft time); such rows always sort last."
 local LEARN_COLUMNS = {
-    { title = "Recipe", width = 222, align = "LEFT", text = LearnNameCell, sort = function(r) return Name(r.key) end },
+    { title = "Recipe", width = 194, align = "LEFT", text = LearnNameCell, sort = function(r) return Name(r.key) end },
     { title = "Skill", tip = "Skill: the lowest skill any trainer, vendor or pattern asks for (white: you have it, red: not yet; a grey \"*\": estimated, the pattern's skill is not known yet).", width = 50,
         text = SkillCell, sort = function(r) return r.minSkill end, asc = true },
-    { title = "Cost", tip = "Cost: what learning the recipe costs, the cheapest trainer, vendor or pattern on the AH. Grey: a pattern not on the AH now, its last seen price. A recipe behind a reputation whose standing you can buy with turn-ins from the AH (Where to get in orange): the turn-ins and the recipe together.",
-        width = 86, text = function(r) return LearnCostText(r, true) or (GREY .. "?|r") end, sort = function(r) return (LearnCost(r, true)) end, asc = true },
+    { title = "Cost", tip = "Cost: what learning the recipe costs, the cheapest trainer, vendor or pattern on the AH. Grey: a pattern not on the AH now, its last seen price. A recipe behind a reputation whose standing you can buy with turn-ins from the AH (Where to get in orange): the turn-ins and the recipe together. A vendor paid in items: their price on the AH, or the items themselves when they have none (30 Merchant's Favor). \"?\": not known yet, or a pattern that only drops.",
+        width = 114, text = LearnCostCell, sort = function(r) return (LearnCost(r, true)) end, asc = true },
     { title = "Pays back", tip = "Pays back: crafts until the recipe (and the turn-ins of a reputation it needs) has paid for itself, at the profit per craft now (\"never\" without a profit; grey: from a last seen price), and the days its sales take when you sell about 3 of every 8 units the market buys (99+ d above 99 days; no days when the buyers are not known).",
         width = 116, text = PaybackCell, sort = Payback, asc = true },
     { title = "PPH", tip = LEARN_PPH_TIP, width = 94, text = PPHCell, sort = ProfitPerHour },
