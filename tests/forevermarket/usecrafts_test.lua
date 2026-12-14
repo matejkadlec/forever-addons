@@ -21,7 +21,7 @@ local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledge
     "trade/Sources.lua", "trade/RequirementData.lua", "trade/CooldownData.lua", "trade/SkillUpData.lua", "trade/SkillUp.lua",
     "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/Crafts.lua", "trade/Cooldowns.lua",
     "ui/OpenRecipe.lua", H.MARKET_TABLE }
-local SHAKER, SALT, REFINED, HIDE = "15846", "8150", "15409", "8172"
+local SHAKER, SALT, REFINED, HIDE = "15846", "8150", "15409", "15407"
 local USE = 19566
 local H71 = 255600
 local NOW_MINUTES = 400000
@@ -29,7 +29,7 @@ local ORANGE = "|cFFFF9933"
 
 local function Plain(text) return text and (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
 
--- A leatherworker at this skill who knows Cured Thick Hide (4 Thick Hide, 1 Refined Deeprock Salt); held[key]: units you
+-- A leatherworker at this skill who knows Cured Rugged Hide (1 Rugged Hide, 1 Refined Deeprock Salt); held[key]: units you
 -- hold, the Salt Shaker's cooldown answers cooldown ({ start, duration, enable })
 local function Load(skill)
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
@@ -57,8 +57,8 @@ local function Load(skill)
     FM.GetSettings().tablePicksDynamic = false
     FM.GetSettings().tablePicksFormula = "ppg"
     env.ForeverArtisanLeatherworkingDB = { chars = { ["Tester-TestRealm-1"] = { skill = skill, skillMax = 300, recipes = {
-        ["Cured Thick Hide"] = { id = 10482, itemId = tonumber(HIDE), learned = true,
-            reagents = { { id = 8169, n = 1 }, { id = tonumber(REFINED), n = 1 } } } } } } }
+        ["Cured Rugged Hide"] = { id = 19047, itemId = tonumber(HIDE), learned = true,
+            reagents = { { id = 8171, n = 1 }, { id = tonumber(REFINED), n = 1 } } } } } } }
     return FM, env, FM.R()
 end
 
@@ -109,8 +109,8 @@ H.test("use crafts: its Craft row has the profit; as a material the salt costs t
         if done then done() end
     end
     local function Fp(unit) return ":" .. B(1000) .. ":" .. B(1000 * unit) .. ":3" end
-    -- a Deeprock Salt 5s, a Refined one 90s, a Thick Hide 10s, a Cured one 3g
-    FM.R().last = { t = env.clock, fp = { [SALT] = Fp(500), [REFINED] = Fp(9000), ["8169"] = Fp(1000), [HIDE] = Fp(30000) } }
+    -- a Deeprock Salt 5s, a Refined one 90s, a Rugged Hide 10s, a Cured one 3g
+    FM.R().last = { t = env.clock, fp = { [SALT] = Fp(500), [REFINED] = Fp(9000), ["8171"] = Fp(1000), [HIDE] = Fp(30000) } }
     FM.ComputeTrade(false)
     env.FlushTimers()
     H.eq(FM.trade.err, nil, "the pass ran through")
@@ -124,7 +124,7 @@ H.test("use crafts: its Craft row has the profit; as a material the salt costs t
     for _, m in ipairs(rows[HIDE].parts) do if m.key == REFINED then part = m end end
     H.same({ part.src, part.unit, part.craftAlt, part.noCraft }, { "ah", 9000 }, "the hide's salt: bought, no craft of it")
     -- its name on the row names the Salt Shaker, the hide's nothing
-    FM.R().names[REFINED], FM.R().names[HIDE] = "Refined Deeprock Salt", "Cured Thick Hide"
+    FM.R().names[REFINED], FM.R().names[HIDE] = "Refined Deeprock Salt", "Cured Rugged Hide"
     H.eq(Plain(FM.TableNameCell(salt)):find("Refined Deeprock Salt (Salt Shaker)", 1, true), 1, "the row's name")
     H.eq(Plain(FM.TableNameCell(rows[HIDE])):find("(", 1, true), nil, "a recipe's name stays")
     H.eq(Plain(FM.TableNameCell({ key = REFINED, kind = "stock", row = salt })):find("(Salt", 1, true), nil,
