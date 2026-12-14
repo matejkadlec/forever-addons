@@ -18,7 +18,7 @@
 local H = require("harness")
 local F = require("fixtures")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua",
     "trade/Listings.lua", "trade/Picks.lua", "trade/AddPick.lua", H.MARKET_TABLE }
 local B = F.Base36
 local NOW_MINUTES = 400000
@@ -250,6 +250,31 @@ H.test("add pick: an item removed from the plan comes back when you add it (revi
     env.FlushTimers()
     H.eq(out.picks[1].key, key, "back in the plan, first")
     H.eq(out.pickRemoved and out.pickRemoved[key], nil, "no longer removed")
+end)
+
+-- FRV-622 (review round 1 of PR 231): the character chosen has the recipe still to learn, Bankalt knows it: the pick
+-- added is Bankalt's craft, as when the chosen one has no recipe of it at all
+H.test("add pick: another character's craft is added while the chosen one has its recipe unlearned", function()
+    for _, later in ipairs({ false, true }) do
+        local FM, env = Setup()
+        local mine, theirs = Craft("204", 16 * G), Craft("204", 16 * G)
+        mine.learned, mine.craft.later = false, later or nil
+        mine.craft.learn = { { kind = "trainer", req = 300, price = 100, where = "Bob, Town" } }
+        theirs.craft.other, theirs.craft.char, theirs.craft.charName = true, "Bankalt", "Bankalt"
+        mine.variants = { mine, theirs }
+        theirs.variants = mine.variants
+        local out = NewPlan(FM, env, Rows({ theirs }))
+        H.eq(FM.TableChar(), FM.PlayerName(), "the logged-in character is chosen")
+        local preview = Preview(FM, "204", "craft", 2)
+        H.same({ preview and preview.kind, preview and preview.pick.char }, { "craft", "Bankalt" }, "the dialog has it")
+        H.same({ FM.AddSetPick("204", "craft", 2, nil, 0) }, { true }, "added")
+        env.FlushTimers()
+        local pick = PickOf(out, "204")
+        H.same({ pick and pick.char, pick and pick.made }, { "Bankalt", 2 }, "Bankalt's craft in the plan")
+        -- a new plan keeps the number
+        pick = PickOf(NewPlan(FM, env, Rows({ theirs })), "204")
+        H.same({ pick and pick.char, pick and pick.made }, { "Bankalt", 2 }, "kept by the next plan")
+    end
 end)
 
 H.test("add pick: a number typed in its Amount keeps its max prices and Edit pick (review round 1 of PR 155)", function()

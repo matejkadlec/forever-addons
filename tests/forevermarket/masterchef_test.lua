@@ -96,7 +96,7 @@ end)
 
 ---------------------------------------------------------------- per unit and per craft (trade/Calc.lua)
 
-local CALC_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Places.lua", "trade/Legacy.lua", "trade/Calc.lua" }
+local CALC_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Places.lua", "trade/Legacy.lua", "trade/Calc.lua", "trade/Crafters.lua" }
 
 -- A Cooking craft at a rank that sells at 1s from one material of 30c (n of it a craft, default 1) and makes `makes`
 -- (default 1)
@@ -143,7 +143,7 @@ end)
 ---------------------------------------------------------------- the plan (trade/Picks.lua)
 
 local PICK_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
-    "trade/Legacy.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Cost.lua", "trade/Crafts.lua", "trade/Picks.lua",
+    "trade/Legacy.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Cost.lua", "trade/Crafts.lua", "trade/Picks.lua",
     "trade/AddPick.lua", "ui/RowTips.lua" }
 local B = require("fixtures").Base36
 

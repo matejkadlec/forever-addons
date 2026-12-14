@@ -29,7 +29,7 @@ if FM.PICKS_READY then
         inlineIcon = true, defaultSort = { { 1, false } } }
 end
 TABS[#TABS + 1] = { id = "latest", label = "Craft", columns = CRAFT_COLUMNS, data = "crafts", crafts = true, group = "market",
-    defaultSort = { { 2, true } } } -- profit per hour of crafting
+    defaultSort = { { 3, true } } } -- profit per hour of crafting
 TABS[#TABS + 1] = { id = "flips", label = "Flip", columns = FLIP_COLUMNS, data = "flips", group = "market" }
 -- lists and searches with live prices that stay while you buy (FRV-97, ui/Buy.lua; the listings panel right of its
 -- list, the bar under both); its rows sort within their groups
@@ -44,7 +44,7 @@ TABS[#TABS + 1] = { id = "auctions", label = "Auctions", columns = FM.AUCTIONS_C
 -- sorted by PPH, the most profit per hour first, then the lowest skill (FRV-361; PPG until 1.99.5, sortVersion 1 drops a
 -- sort saved before once)
 TABS[#TABS + 1] = { id = "learn", label = "Learn", columns = LEARN_COLUMNS, data = "learn", learn = true, group = "character",
-    defaultSort = { { 5, true }, { 2, false } }, sortVersion = 1 }
+    defaultSort = { { 6, true }, { 3, false } }, sortVersion = 1 }
 TABS[#TABS + 1] = { id = "farm", label = "Farm", columns = FARM_COLUMNS, farm = true, group = "character" }
 -- gear on the AH that beats what you wear, scored by Pawn (FRV-203)
 TABS[#TABS + 1] = { id = "upgrades", label = "Upgrades", columns = FM.UPGRADE_COLUMNS, upgrades = true, group = "character" }

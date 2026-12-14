@@ -730,7 +730,7 @@ outline around what they point at. Everything they say is also on the help page.
   (a group whose tabs are all hidden in Settings > Tabs is left out), the first row (what a click and a right-click
   do; without a row in the list the bubble sits at the top of the screen)
 * **Picks:** the tour selects the Picks tab and waits while it computes: the plan's summary line (or why it is empty
-  for now), the budget row (Invest, Profit, Picks as "Dynamic picks count" has it) and Refresh. With Picks hidden in
+  for now), the budget row (Invest, Profit, Picks as "Let the plan choose the number of picks" has it) and Refresh. With Picks hidden in
   Settings > Tabs the chapter is passed. The tour selects the tab once per step: when you click another tab, its bubble
   waits until Picks is shown again
 * **Buy** (1.156, FRV-495): at the Auction House the tour selects the Buy tab and shows its lists (the plan's purchases,
@@ -747,7 +747,8 @@ outline around what they point at. Everything they say is also on the help page.
 The last step, "That's the tour", points at the help page's `?` while the marketplace is open (else it sits at the
 top of the screen) and has **Open help** next to **Done**. A step whose text depends on a setting says it the way the
 setting is: automatic scans, "Input tooltips only while Shift is held", "Enable row tooltips" (off: Alt+click in place of
-a hover, 1.156), "Dynamic picks count", "Require max units in sniper" (1.156), the keys you bound.
+a hover, 1.156), "Let the plan choose the number of picks", "Every sniped item needs max units" (1.156), the keys you
+bound.
 
 * **When it starts:** on a new install, 6 seconds after the first loading screen and never during a fight, the
   welcome asks once per login until you click **Start the tour** or its X. An account that already used the AddOn gets
@@ -1131,15 +1132,16 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     **Materials** tab (sell a material or craft with it) is gone since 1.18: Craft prices every recipe with its
     materials at the AH price, and Picks plans with what you hold. A table saved on it opens on the default tab, its
     saved sort is dropped at load.
-* At most 11 columns per tab, 932 px (`MAX_COLUMNS`, `W - 28`): Picks has 11 since 1.57 (FRV-188: the status after
-  Expected; 10 since 1.47, FRV-154: Amount; 9 since 1.35, FRV-67), the other tabs up to 8.
-* **Tooltips on hover, inputs with Shift** (1.48, FRV-186; 1.47, FRV-155 put every tooltip behind Shift, the
-  maintainer wanted it only on the boxes): the tooltips of the marketplace and of its Filters dialogs are of two
+* At most 12 columns per tab, 932 px (`MAX_COLUMNS`, `W - 28`): Picks has 12 since 1.164 (FRV-622: Character after
+  Type; 11 since 1.57, FRV-188: the status after Expected; 10 since 1.47, FRV-154: Amount; 9 since 1.35, FRV-67), the other tabs up to 8.
+* **Tooltips on hover, inputs with Shift as an option** (1.48, FRV-186; 1.47, FRV-155 put every tooltip behind Shift,
+  the maintainer wanted it only on the boxes; since 1.164, FRV-604, the option "Input tooltips only while Shift is
+  held" is off by default and everything shows on hover; a saved choice stays). With the option on the tooltips of the marketplace and of its Filters dialogs are of two
   kinds. **On hover**, as until 1.46: the rows (the row's item tooltip with them), the column headers, the Items tab,
   the buttons (Filters, Refresh, Favorites' Search all at the AH), the Profit tab's header (where its
   Held from the AH and Gold come from) and the summary line. **Only while Shift is held** with the mouse over them (FRV-155's rule): the inputs
   (the search box, the budget row's Picks / Invest / Profit boxes and their money boxes, the Amount inputs of the
-  rows, the dialog's boxes), the dropdowns (Rarities, Continent, Zone) and the checkboxes (the budget row's,
+  rows, the dialog's boxes), the dropdowns (Rarities, the profession, the character) and the checkboxes (the budget row's,
   "Auto-refresh", "Keep edits", the dialog's), so a tooltip no longer covers the box you type in; Shift pressed
   over such an element shows its tooltip at once (`MODIFIER_STATE_CHANGED`), Shift released hides it, and moving onto
   it with Shift already held shows it too, while Shift over a row or a header changes nothing. A row's Amount input is
@@ -1151,20 +1153,16 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   tooltip stays until it is closed. Not under the rule: the readout of the Profit graph's dots (the character dropdown
   above it is a dropdown like the others: while Shift is held), the item tooltips in your bags,
   the sniper window and the settings panel. The footer of every tab with a table ends with the hint of what of that
-  tab waits for Shift (the Profit tab's keeps "hover a dot"): Picks "· hold Shift over inputs,
-  dropdowns and checkboxes for their tips" (" · hover for why" before it until 1.97), Craft "· hold Shift over the search box, Rarities, Is profitable and Skill
-  up for their tips" and Learn "· hold Shift over the search box, the dropdown, Rarities and Is profitable for their
-  tips" (1.89, FRV-326: their filters in the row; "the search box and Rarities" from 1.78, Learn's since 1.80; "the
-  dropdown" since 1.153, FRV-539; "inputs and checkboxes" for Use global filters before), Learn's Level up "· hold
-  Shift over inputs, dropdowns and the checkbox for their tips", Flip "· hold Shift over inputs, dropdowns and checkboxes for their tips"
-  (its three checkboxes, Continent and Zone since 1.89; the Vendor tab's "inputs and dropdowns" until 1.88), Items'
+  tab waits for Shift (the Profit tab's keeps "hover a dot"): Picks, Craft,
+  Learn and Flip "· hold Shift over inputs, dropdowns and checkboxes for their tips" (Craft and Learn since 1.164, FRV-622:
+  their two dropdowns), Learn's Level up "· hold Shift over inputs, dropdowns and the checkbox for their tips", Items'
   Watchlist "· hold Shift over the search box and the dropdown for their tips", its Favorites and Ignored "... and the
   dropdowns ...", the others "· hold Shift over the search box for its tip". Since 1.98 (FRV-27) the footer says only
   the state and is never cut short (`FooterText(total, tab)`; until 1.97 a line too long for the window took a shorter
   form). The settings' "Input tooltips
   only while Shift is held" (Tooltips tab since 1.151, FRV-546; Marketplace tab until 1.150; "Marketplace: tooltips of inputs, dropdowns and checkboxes only while
-  Shift is held" until 1.84) (`tableShiftTips`, on by default) switches
-  them to plain hover too (everything on hover, as until 1.46; the footer then has no hint). One helper holds the
+  Shift is held" until 1.84) (`tableShiftTips`, off by default since 1.164, FRV-604; on until then) switches
+  this on (off: everything on hover, and the footer has no hint). One helper holds the
   rule, `FM.TableTip(frame, show, kind)` (`FM.TableTipHook` for a frame whose template has scripts of its own) in
   `ui/Filters.lua`, the kind `"hover"` or `"shift"` named by every call (none is an error, so a new element has to
   choose): apart from the graph's dots no tooltip of the window has an `OnEnter` script of its own. Not yet verified
@@ -1179,7 +1177,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   height): a new pass, a feed import, another tab and back keep the rows where they were, scrolled to that row while it
   is listed, else at the same height; a list at its top stays at its top, whichever row comes first (1.99.6, FRV-360).
   A search typed, a sort (a header click, `FM.TableSortClick`) and a filter change (the Filters dialog, the filter row,
-  Rarities, the profession dropdown, Continent and Zone, the settings page's Minimum profit and outliers option) start
+  Rarities, the profession and character dropdowns, the settings page's Minimum profit and outliers option) start
   the tab at its first row with the bar at its top (1.99.6, FRV-360: `FM.TableFromTop(tab ids)` forgets the place; a
   sort kept the first row in view until then, so "1-22 of 266" became "129-150 of 266"); a Ctrl+Alt+click scrolls Items
   to the item found. Rows are filled for the element they show again on every Render, so frames are
@@ -1276,10 +1274,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   tab's own text. Sticky row tooltips still look their row up without it.
 * Filter row: on Picks, Craft, Flip (1.74, FRV-259) and Learn, right of the search box, **Filters** (1.29, FRV-89; until
   1.78 also **Global filters** and **Use global filters [ ]**, FRV-277); on Picks, Craft, Flip and Learn (1.80, FRV-290)
-  **Rarities** right of Filters, on Vendor right of the search box (1.78, FRV-278, below); on Vendor and Picks the place filter **Continent** /
-  **Zone** right of Rarities (1.36, FRV-99, below); the buttons on the right line up from the refresh icon (Blizzard's
-  `RefreshButtonTemplate`) to the left, only the shown ones (`LayoutFilters`): the profession dropdown (Blizzard's
-  `WowStyle1DropdownTemplate`; Craft, Picks, Learn) and, on Picks only, the **Picks formula** dropdown left of it (1.103,
+  **Rarities** right of Filters, on Vendor right of the search box (1.78, FRV-278, below); the buttons on the right line up from the refresh icon (Blizzard's
+  `RefreshButtonTemplate`) to the left, only the shown ones (`LayoutFilters`): the character and the profession dropdown
+  (Blizzard's `WowStyle1DropdownTemplate`; Craft, Picks, Learn; the character since 1.164, FRV-622, below) and, on Picks only, the **Picks formula** dropdown left of it (1.103,
   FRV-369, below). On Picks "Invest [X] % across [Y] picks" sat left of the
   dropdown from 1.20 to 1.34 ("% to invest" before); since 1.35 (FRV-95) the budget has a row of its own (Picks
   below). Until 1.28 the options sat in the row as checkboxes: "Above current skill" +
@@ -1294,8 +1291,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   "Min item sell"), **On AH** (was "On AH now"); every short header explains itself on hover. The price you list
   at is **List at** in every header and tooltip (1.18; before also "Sell now" on Favorites and "Sell at" in row
   tooltips).
-* **Craft** columns: Item, **PPH** (1.12), PPG, Max mat buy, Min. price, On AH, C/8h, C/24h, **Character** (1.99,
-  FRV-12, below). A recipe still to learn
+* **Craft** columns: Item, **Character** (1.99, FRV-12, below; right of Item since 1.164, the last one until then),
+  **PPH** (1.12), PPG, Max mat buy, Min. price, On AH, C/8h, C/24h. A recipe still to learn
   shows its name grey, a blue "learn" and what learning it costs next to it (1.18; 1.13 to 1.17 a "Recipe cost"
   column, empty for every learned recipe); sorting by that cost is on the Learn tab.
   Recipes still to learn follow the tab's filters (Filters below): "Include not learned recipes", "Over skill level",
@@ -1319,27 +1316,44 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   `FM.BuildSources` in trade/Sources.lua): while "Count my other characters" is on (Settings > Marketplace >
   Characters, default on), Craft, Learn and Picks also list the recipes of your other characters of this realm and
   faction, as ForeverArtisan read them when each opened its profession window (another realm or faction, and a
-  character removed with `/fm forget`, are never read). One row per product: your logged-in character crafts it when
-  it knows the recipe, else another character that knows it, else the character that can learn it cheapest (yours at
-  the same price). Craft and Learn get a **Character** column (the name in its class color) while more than one of
-  your characters has professions; it is hidden, as Learn's Profession is, while the dropdown names a profession. The
-  profession dropdown lists another character's profession once per character ("Tailoring (Bankalt)", saved as
-  `LW@Bankalt`; one no longer read falls back to "All professions"); under it, the professions ForeverArtisan knows a
-  character has but whose recipes it never read ("Recipes not read yet: open the window once on", "Tailoring:
-  Bankalt"). Another character's recipe uses its own skill (skill colors, "learnable now", Over skill level) and level
+  character removed with `/fm forget`, are never read). The professions ForeverArtisan knows a character has but whose
+  recipes it never read stand under the profession dropdown ("Recipes not read yet: open the window once on",
+  "Tailoring: Bankalt"). Which of them count and who is named: the character dropdown, next. Another character's recipe uses its own skill (skill colors, "learnable now", Over skill level) and level
   (as its last login saved it, else ForeverArtisan's), and its specializations as its last login saved
   them; its standing is not read, so a recipe that needs a reputation counts as not allowed ("Bankalt's standing is not
-  known"). The row tooltip says "Crafted by Bankalt, recipes read 3d ago" ("To learn by ..."), and "Also known by"
-  names the other characters that know the recipe. Picks takes their recipes as candidates; such a pick's steps start
+  known"). Picks takes their recipes as candidates; such a pick's steps start
   "On Bankalt: buy ...  >  make ...  >  list ..." and name the materials from Bankalt's side: its own are "your bags",
-  yours and your other characters' a pickup by name ("take 20 Wool Cloth from Elfiehu"; the tooltip's material lines
-  stay your view). Such a pick uses Bankalt's own materials first, then yours and your other characters', and a later
+  with "Stock of all characters" yours and your other characters' a mail ("mail 20 Wool Cloth from Elfiehu to Bankalt"; the
+  tooltip's material lines stay your view). Such a pick uses Bankalt's own materials first, then theirs, and a later
   pick uses what it left: with 50 Wool Cloth on each of you, Bankalt's pick for 30 uses its own and your next pick
   your own (1.99.5, FRV-354). A level not known yet is no limit. Ctrl+click on another character's recipe says to log in on it. The
   materials it uses and crafts are the ones FRV-11 counts; a material it crafts is one of its own recipes. A vendor's
   pattern that the character who opened the vendor already knew ("Already known" in the lines ForeverArtisan saved)
-  stays a way to learn for your other characters (1.99.5, FRV-354; until then it was none for anyone). Off, or with
-  only one character's professions, nothing changes
+  stays a way to learn for your other characters (1.99.5, FRV-354; until then it was none for anyone). Off, only your
+  logged-in character's count
+* **The character dropdown** (1.164, FRV-622, `trade/Crafters.lua`): right of the profession dropdown on Picks, Craft and
+  Learn: **All characters**, then every character of this realm and faction that counts (above), by name in its class
+  color. The default is the character you are logged in with; the choice is saved under the Settings scope
+  (`tableChar`). The profession dropdown left of it lists each profession any of your characters has, once (until 1.163
+  another character's was an entry of its own, "Tailoring (Bankalt)"; such a saved choice reads as the profession).
+  * **One character chosen:** only its recipes and professions count, at its own skill, level, specializations and
+    standing. Craft lists what it knows (and what it could learn), Learn what it can still learn, also when another
+    character knows it already, Picks plans only its crafts; the gold and the purchases stay the logged-in
+    character's. Units it holds of a product only another character makes stay a Stock pick. Vendor
+    resells and flips need no character and stay
+  * **All characters:** a craft or recipe counts when any character passes the tab's filters at its own numbers
+    (`FM.CrafterOut`: Over skill level, Over character level, Over reputation level, Include not learned crafting
+    stations, Skill up); a level not known is no limit, a standing not known counts as not met, as before. One that
+    knows the recipe comes before one that would learn it; Learn leaves out what any of them knows
+  * **Character column:** right of the name on Craft and Learn, right of Type on Picks, always shown, in class colors:
+    "Shapri", "Shapri, Elfiehu", "Shapri and 2 more"; "-" where nobody crafts or learns (flips, vendor resells). The
+    order (`FM.SortCrafters`): the character you play; the better placed one, by the map it was last on (saved as
+    `charInfo[key].map` on a zone change): for a craft, and a recipe whose pattern is on the AH, one in a capital city,
+    for a trainer's or vendor's recipe one in its zone, then on its continent; the higher profession skill; the name.
+    The first one is the one the row and the pick are worked out for (its skill color, cooldowns, stock, "On Bankalt:")
+  * **Row tooltip:** "Can be crafted by" / "Can be learned by" and a line per character, "Elfiehu · level 60 Hunter ·
+    Cooking 300", one character alone on one line; for another character "Recipes read 3d ago" under it
+  * Not yet verified in game
 * Materials in Craft's row tooltip (1.33, FRV-69; laid out as in 1.94, FRV-68, see "One layout for a craft's row
   tooltip"): a material you can craft shows its AH price in the price column and `(craft price 14s 77c)` in the source
   column, the cheaper of the two green, and under its line why the dearer route is taken: `crafted: buying 17% dearer`
@@ -1487,7 +1501,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     vendors you opened are read. Not yet verified in game
 * **Level up** (1.153, FRV-539, `trade/Leveling.lua`, `ui/LevelUp.lua`; the rule measured in FRV-531): Learn's second
   list, chosen in the dropdown right of its search box (Recipes or Level up, account-wide like Items' list). It shows
-  the cheapest route from the skill of the profession and character the profession dropdown names to **Target skill**
+  the cheapest route from the skill of the profession chosen, as the character chosen has it (with All characters the one
+  you play, else the highest skill; 1.164), to **Target skill**
   (a box right of the dropdown, 1 to 300, the profession's cap by default), one row per stretch of one recipe:
   * **Candidates:** every recipe of that profession the character knows (nothing to learn) or can learn through a way
     to learn it: a trainer or vendor at its price, a pattern on the AH at its latest price, a trainer not opened yet
@@ -1528,7 +1543,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     recipe, result and time. A row's click, Shift+click, Ctrl+click and right-click act on its recipe as on Learn; the
     menu's **Add item to Picks...** opens with the stretch's crafts (times what one makes) as its Amount. A row without
     a recipe has only Alt+click
-  * With no profession chosen (All professions) the list says to choose one; at Target skill already it says so
+  * With no profession chosen (All professions), or one the character chosen does not have, the list says so; at Target
+    skill already it says so too
 * **Filters** (1.29, FRV-89; `ui/Filters.lua`, the values in `core/Core.lua`): Picks, Craft, Flip (1.74, FRV-259),
   Learn and Farm (1.86, FRV-298) each have their own set (`settings.tableFilters.picks` / `.latest` / `.flips` /
   `.learn` / `.farm`); Picks, Craft, Learn and Farm have a **Filters** button (Flip none since 1.89). Changing one tab's set never changes another's (until 1.28 "Not learned" was shared by Craft and
@@ -1536,8 +1552,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   * **The filter row** (1.89, FRV-326, `FM.FILTER_ROW` and `FM.FilterRowCreate` in `ui/Filters.lua`): the filters a tab
     is used with most sit in the table's filter row, right of Rarities, in this order, and no longer in its dialog:
     Craft **Is profitable** and **Skill up**, Learn **Is profitable**, Flip **Exclude dip flips**, **Exclude vendor
-    flips** and **Exclude AH flips** (then Continent and Zone, for its Vendor flips). The same keys and sets as the
-    dialog's options, the same tooltips (while Shift is held), each label whole (the row measures them); a change
+    flips** and **Exclude AH flips**. The same keys and sets as the
+    dialog's options, the same tooltips, each label whole (the row measures them); a change
     applies at once. Flip has nothing else to filter, so it has no Filters button or dialog since. Picks keeps all of
     them in its dialog
   * **Restore defaults** (1.136, FRV-385, the maintainer's request): a red button on the dialog's title line, left of
@@ -1548,7 +1564,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     once (Picks plans again once, Farm computes again), none when every value was its default already. A threshold of
     "Exclude already listed items" not in use keeps its stored value (it has no row: `FM.FilterRowPresent`), and the
     other tabs' sets, the settings and the Settings scope stay. No confirmation, as the settings page's Defaults has
-    none; its tooltip shows on hover like the table's other buttons: "Every filter of this tab back to its default."
+    none; its tooltip shows on hover like the table's other buttons: "Every filter in this window and in the tab's
+    filter row back to its default. Rarities, the profession and the character stay."
     A box still being typed in gives up its text first, as a click elsewhere does. Tests `filters_test.lua`
   * **No global filters since 1.78** (FRV-277, the maintainer: almost every option of the global set was "(Picks
     only)", and two sets with a greyed-out button per tab confused more than they helped): until 1.77 one global set
@@ -1571,7 +1588,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     again at once, also while the plan is held; an item of an unchecked quality is no candidate (its reason "Common
     items are hidden (Rarities)"), the plan fills from the others; a pick whose amount you set (Keep edits) stays.
     While a quality is unchecked the tab's footer says so before the Shift hint, "· Common hidden" or "· 2 rarities
-    hidden" (`FM.TableRaritiesNote`). Its tooltip (with Shift): "Which item qualities this tab lists: the crafted,
+    hidden" (`FM.TableRaritiesNote`). Its tooltip: "Which item qualities this tab lists: the crafted,
     resold or listed item, not its materials." and where it is saved ("Saved for this character." or "Saved for all
     characters.", the Settings scope). Not yet verified in game
   * **Settings scope** (1.75, FRV-254; per character since 1.68, FRV-228, the report: an AH character at level 1
@@ -1586,7 +1603,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
       edits
     * the tabs shown (Settings > Tabs, 1.89, FRV-330): a switch of the scope shows the other scope's tabs at once, and
       their size and font (Tab buttons, 1.91, FRV-332)
-    * the tabs' own filters: Continent and Zone, the profession dropdown, the Upgrades tab's Rarities, Slots, Upgrade,
+    * the tabs' own filters: the profession and the character dropdown (Continent and Zone until 1.163), the Upgrades tab's Rarities, Slots, Upgrade,
       BIS, BCS and Set (its Level and scale are the character's own anyway), the Profit tab's character
     * the settings panel's options that feed the plan and the tabs' rows: hide outliers, the minimum profit per item,
       "Allow a budget over your gold", the two logics (Invest, Profit), the shares of C/24h, the crafting time rate
@@ -1689,8 +1706,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
         plan buys every material as if your bags, bank and mail were empty (tools you own still count); unchecked, your
         materials are used first, also those waiting in your mail (Picks below, FRV-309)
     * **Exclude vendor flips** [ ] (Picks; was "Ignore vendor"; Flip since 1.89, FRV-327): the plan buys nothing from
-      vendors to resell; on Flip no Vendor flip row (the footer "vendor flips hidden"; Continent and Zone greyed, their
-      tooltip says why)
+      vendors to resell; on Flip no Vendor flip row (the footer "vendor flips hidden")
     * **Exclude AH flips** [ ] (Picks, 1.56, FRV-209; Flip since 1.89, FRV-327): the plan buys nothing on the AH to list
       again; "Also good, but out of scope" follows, the reason says "AH flips are off (Exclude AH flips)"; on Flip no
       AH flip row (the footer "AH flips hidden")
@@ -1722,7 +1738,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
         x 100 >= X x C/8h. At 15% an item with a C/8h of 40 is left out from 6 units, not with 5
       * **Listed share threshold C/24h** [5] % (`listedShare24`, 1 to 100; not in use by default,
         `tableListedShare24On`): the same against C/24h (sold12 x 2); C/24h is three times C/8h, so 5% equals 15% of
-        C/8h. At or above "Share of an item's C/24h per pick" (25%) it changes nothing: the room cuts there anyway
+        C/8h. At or above "A pick sells at most" (25%) it changes nothing: the room cuts there anyway
       * 0 or empty becomes 1, 0g 0s 0c becomes 1c. A count of 1 and a value of 1c are reached by any listing. A share in
         use is never reached while the item's circulation is not known (no sold12): the room then says "circulation not
         known yet (C/24h)"; a C/8h of 0 is reached by any listing. With no threshold in use any listing excludes the item
@@ -1733,6 +1749,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
         in core/Core.lua): the count stays in use, the value only where its stored threshold is above 1c, the share of C/8h
         only where "Exclude already listed items" was unchecked (a checked filter keeps excluding what it excluded before),
         the share of C/24h never
+    * **Stock of all characters** [ ] (Picks, 1.164, FRV-622, `allStock`): checked, a craft may use what any of your
+      characters holds (Your other characters are stock too, below); unchecked, only what the character that crafts the
+      pick holds. Greyed while "Exclude stock for crafting" is checked: the plan buys every material then
     * **Gold of all characters** [ ] (Picks, 1.35, FRV-36): your gold for the budget is that of all your characters
       of this realm and faction, the logged-in one's now and the others' as last recorded (`R.goldLast` through
       `FM.Characters`, the list `/fm chars` shows; `/fm forget` drops one); the % of the budget row applies to that
@@ -1762,7 +1781,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   line), then a gear
   left of the close X (1.75, FRV-249): a gold gear on Blizzard's grey square button, the X's size and height, over the
   window's edge like it; a click opens the Marketplace settings (`/fm options`; in combat a chat line says they cannot
-  open then; with the window priority Above anything the window closes first, since it would cover them), its tooltip
+  open then; with the window priority Above all windows the window closes first, since it would cover them), its tooltip
   "Settings" on hover.
 * Right-click a row (plain actions since 1.14; in groups since 1.104, FRV-383): the item's name as the title, then
   groups with a divider between them (`root:QueueDivider(true)`, Blizzard's MenuUtil: a divider shows only before an
@@ -1920,8 +1939,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   `pickExpected`; "Plan for your 10g 22s: ..." until 1.34). A plan with fewer picks than "Picks [Y]" says why (1.42,
   FRV-133, `pickShort`): "3 of 5 picks (nothing else earns enough after these)", "(the budget ends here)", "(no other
   candidate)"; a pick that took the gold of the empty places (FRV-243, below) adds "; 1 with the empty places' gold"
-  and the tooltip names it (and up to 3 candidates that are no pick even with that gold). With "Dynamic picks count"
-  (1.76, FRV-268, below) the line reads "N picks (why)" and never "n of Y": "(every good candidate is in)", "(they use
+  and the tooltip names it (and up to 3 candidates that are no pick even with that gold). With "Let the plan choose
+  the number of picks" (1.76, FRV-268, below; "Dynamic picks count" until 1.163) the line reads "N picks (why)" and never "n of Y": "(every good candidate is in)", "(they use
   the budget)" ("it uses" for one pick), "(one more would add under 5%)", "(spread, not all into one pick)", "(the most
   a plan has)", or FRV-133's reasons when the plan itself found fewer than the count it chose (`pickCountWhy`); its
   tooltip says "N picks, chosen dynamically: ..." and why; hovering it shows the budget, whose gold, the minimum profit, the gold the plan needs and its Expected (the line can run past the window's width with both boxes of a pair checked) and that reason in full. The header and the list sit two rows lower on this tab (one until 1.34). Two sections (1.17, they replace the orange "beyond your gold now" and
@@ -1981,14 +2000,17 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     (it counts no stock), the Sell tab (only what is in your bags can be posted), the row tooltips' "You have" (bags
     and bank) and the item tooltip's cost section (its "You have" counts your units on the AH too).
   * Your other characters are stock too (1.93, FRV-11, `FM.OtherCharsStock`, see Characters): while "Count my other
-    characters" is on (Settings > Marketplace > Characters, default on, under the Settings scope), what they hold
-    (bags, bank and mailbox as last read on them, mail sent to them since) counts as yours: a material after your
+    characters" is on (Settings > Marketplace > Characters, default on, under the Settings scope), and, since 1.164
+    (FRV-622), "Stock of all characters" is checked in Picks' filters (off by default; until then always), what they hold
+    (bags, bank and mailbox as last read on them, mail sent to them since) counts too: a material after your
     bags, bank and mail and before anything is bought, the character with the most first, and units of a pick's own
-    item that can go to the AH (their soulbound units never) with yours. The steps name the character: a material
-    only they and your mail hold is a pickup, "take 20 Light Leather from Bankalt" ("from the mailbox and Bankalt"),
-    one partly yours reads "use 34 Heavy Leather from your bags, Bankalt and Miner", the material line's plan column
-    says "from Bankalt 20", and a pick's own units on them are fetched before they are listed ("take 8 Hillman's Cloak
-    from Bankalt"). "Exclude stock for crafting" leaves them out like your own; off, the plan is the one of before. Their
+    item that can go to the AH (their soulbound units never) with yours. Theirs is a step of its own
+    that says who mails it to whom, "mail 25 Heavy Leather from Bankalt and Miner to Shapri" after "use 9 Heavy Leather
+    from your bags" (until 1.163 "take 20 Light Leather from Bankalt"), the material line's plan column says "from
+    Bankalt 20", and a pick's own units on them are mailed before they are listed. Unchecked, each pick uses only the
+    stock of the character that crafts it: another character's pick its own, yours yours; the same material on two
+    characters is then two stocks, and what you buy for another one's craft counts for it once you mailed it. "Exclude
+    stock for crafting" leaves them out like your own. Their
     readings change only while they are logged in, so an old reading still counts
   * The bank (1.35, FRV-98, trade/Sources.lua): while it is open, its slots as read on every item move; closed, the
     client's count (`C_Item.GetItemCount` with - without the bank) when it counts the bank then (some item of the last
@@ -2343,11 +2365,11 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     and "Keep edits" at its right end (1.59, FRV-221; "Lock plan after refresh" alone there from 1.35.5, the
     maintainer's layout after his test; first "Picks: [Y] | [X] % [x] |
     Invest: [g s c] [ ]"). Y (`tableInvestPicks`, default 3, 1 to 12) is how many picks the plan has at most; fewer
-    when fewer good picks exist (the summary says why). With "Dynamic picks count" (1.76, FRV-268, the settings panel,
+    when fewer good picks exist (the summary says why). With "Let the plan choose the number of picks" (1.76, FRV-268, the settings panel,
     `tablePicksDynamic`, per character, **on by default**) the plan chooses Y itself (How many picks, below): the
     input is greyed and disabled (alpha 0.45, focus cleared) and shows the number of picks of the plan shown (empty
-    without a plan); its tooltip shows on hover without Shift, the one exception to the Shift rule: "Picks count is
-    currently set dynamically. / Disable dynamic picks count in settings / to be able to set it manually." (a cover
+    without a plan); its tooltip shows on hover without Shift, also with the Shift rule on: "The plan chooses
+    the number of picks. / To set it yourself, turn off / "Let the plan choose the number of picks" in Settings > Picks." (a cover
     frame over the greyed box carries it: a disabled edit box may get no `OnEnter`; `FM.TableTip`'s kind is a
     function there, "hover" while dynamic, else "shift"). `tableInvestPicks` is never written while dynamic: off,
     the input is yours again with the last number you set. The two checkboxes of Invest and of Profit (1.42, FRV-126; one
@@ -2369,13 +2391,13 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     judged again with that much less, and a pick whose deposit you cannot pay (units
     you hold) is none, "your gold left (2c) does not pay for it with the deposit of its listing (3c)". A pick's tooltip
     names its "Deposit", the summary's tooltip the plan's "Deposits"; Invest and the budget stay what the picks buy. Both checked,
-    the settings' Invest logic decides (Picks tab, `tableInvestLogic`): "Both must apply" (default) = within
-    both budgets, the smaller one, "Either must apply" = within one of them, the larger ("12g 40s (75% and 20g, the
+    the settings' Invest logic decides (Picks tab, `tableInvestLogic`): "The smaller budget" (default) = within
+    both budgets, "The larger budget" = within one of them ("12g 40s (75% and 20g, the
     smaller)" in the summary). **Profit** is the minimum profit per item of a pick, after the AH cut, against what one
     unit costs you (`FM.PicksProfit`, `FM.PicksMinUnit` in trade/Picks.lua): P % of that cost (`tableProfitPct`,
     default 10, checked, 0 to 999) and / or the amount (`tableProfitAmount`, default 10c, unchecked, up to 999g 99s
-    99c; gold box 3 digits); both checked, the settings' Profit logic (Picks tab, `tableProfitLogic`): "Either must apply"
-    (default) = a pick meeting one of them passes, the lower minimum, "Both must apply" = the higher. It replaces the
+    99c; gold box 3 digits); both checked, the settings' Profit logic (Picks tab, `tableProfitLogic`): "One is enough"
+    (default) = a pick meeting one of them passes, the lower minimum, "Both are needed" = the higher. It replaces the
     built-in 10c and 3% and the settings panel's table minimum for picks; it holds for every kind (crafts run by run,
     Stock picks against what you paid, vendor resells, flips), and the reason names it: "under your minimum profit per
     item, 10% = 8c", "10% = 33c or 25c, the lower one". A flip pick is checked on its **expected** profit per item
@@ -2411,7 +2433,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     19g 1s 78c alone: a pick; two crafts held at 1g and the flip: the crafts first, the flip the third place). A plan
     whose places all fill is the plan of before.
     **How many picks** (1.76, FRV-268, `FM.PicksCount` in trade/Picks.lua; the rule, its constants and why are on the
-    formula page, section 6): with "Dynamic picks count" on, a new plan first reads every candidate of its own (not
+    formula page, section 6): with "Let the plan choose the number of picks" on, a new plan first reads every candidate of its own (not
     removed, not an item with an amount you set, not a recipe to level for) on its own with the whole budget your set
     picks leave: what it would invest, its score and the least gold it is a pick with (all of it for an Underpriced
     flip or a Buy-out and a recipe to learn, one craft or unit else, nothing for Stock); one reading per item, its best. Then the
@@ -2424,7 +2446,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     count above, unchanged. Why (`pickCountWhy`): all (one more place would stay empty), gold (under 1% of the budget
     left), small (one more adds under 5%), spread, most, empty (no candidate), time (1.103: one more place would have
     been filled, but it adds more to the plan's time than the formula lets it: "one more would cost more time than it
-    earns"). With "Dynamic picks count" off the count is the number you set and the formula still decides the order. Only a count whose plan fills all its places counts; when none does (1.79, FRV-282: a few small picks,
+    earns"). With that option off the count is the number you set and the formula still decides the order. Only a count whose plan fills all its places counts; when none does (1.79, FRV-282: a few small picks,
     each place's minimum score, 1% of the budget over the places, more than they earn at few places), the count is the
     most places any count fills ("all") and the minimum score is that of the fewest places that fill them
     (`FM.PicksCount`'s third value, `pickMinSlots`, kept by the plan's later passes and edits). The maintainer's plan
@@ -2457,7 +2479,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     the flip rule's since 1.79, FRV-280: the room no longer cuts or refuses it, see Picks' flip paragraph), and it
     is an input of the plan: the gold a smaller pick leaves goes to the next ones. The pick tooltip's "Room on the AH"
     section has the batch lines (above), then "C/24h 43, cap 11 (25%), you list 0 -> make 11" and where "you list"
-    comes from. A commodity's first batch (1.31, FRV-71) is at most the settings' "First batch without your sales"
+    comes from. A commodity's first batch (1.31, FRV-71) is at most the settings' "First pick of an item you never sold"
     share of C/24h (Picks tab) (1 to 10%, default 2, `tableFirstPct`; a dropdown of 1 / 2 / 3 / 5 / 10% in
     1.31): "C/24h 1,000, cap 250 (25%), a first batch at most 2% of C/24h (20), you list 0 -> make 20"; until 1.39
     also what one 8h listing at half the buyers sells.
@@ -2518,11 +2540,11 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     90% of your gold = 15g 95s: ..." (`pickGold`, `pickFunds`, `pickAt`; the time is in the line's tooltip, "Planned at
     14:05: ...", and until 1.58 also in the line as "(locked 14:05)"); Refresh's tooltip says what
     came since ("A newer snapshot, 2 posts and a change in your bags, bank or mail since the plan", `pickT`, `pickListings`,
-    `pickStock`; a recipe you learned, `pickRecipes`; since 1.126, FRV-455, a move of "Where I am", `pickPlace`). The
+    `pickStock`; a recipe you learned, `pickRecipes`). The
     plan is not saved: after a `/reload` or a login the first view plans once. Checked: Picks plans again by itself
     only after new AH data (1.126, FRV-455: a deep scan or a newer Data Feed snapshot, the pass whose snapshot differs
     from the plan's `pickT`), and checking it plans at once (keeping what you crafted of its picks, below). Your posts,
-    newly read auctions, bags, bank, mail, recipes, moves of "Where I am" and an AH search's answer keep the plan then
+    newly read auctions, bags, bank, mail, recipes and an AH search's answer keep the plan then
     too, as with it unchecked, and Refresh's tooltip lists them; its tooltip reads "Checked: Picks makes a new plan by
     itself after every deep scan (new AH data). Your posts, auctions, bags, bank and mail wait for Refresh." From 1.20.3
     to 1.124 a checked Auto-refresh planned again after every one of them too. An amount you set makes the
@@ -2762,45 +2784,14 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   help's word "Vendor flip" and the Strategy column's tooltip say since 1.152, FRV-551), and right-click keeps
   **Track <NPC>**. The Vendor tab's rules come along: only items that
   circulated in the last 3 days, sold at most at the usual price (the Flip tab's tooltip says so; its footer until
-  1.97), Hide outliers hides one
+  1.97), Hide outlier rows hides one
   listed at 10 times its vendor price or more. Favorites and the Watchlist take a Vendor flip as an item's best use
   like any other Flip row. Until 1.88 the Vendor tab's columns were Item, PPG, Vendor price, List at, On AH, C/8h,
   C/24h and Vendor (the NPC and zone, "limited n" in orange first)
-* **Place filter** (1.36, FRV-99, `trade/Places.lua`): **Continent [Any continent v]** and **Zone [Any zone v]**,
-  Blizzard's `WowStyle1DropdownTemplate`, on Flip (for its Vendor flips only, 1.89; on the Vendor tab until 1.88) and
-  Picks (right of Rarities, 1.78; on Picks right of "Use global filters" until then), each tab its own, saved in
-  `settings.tablePlace[tab] = { c = continent map ID, z = zone map ID or "here" }` (nothing saved = Any / Any; Flip's
-  under the Vendor tab's key `vendor`, `FM.PLACE_TABS`, so the place set there stays).
-  * The places come from the game's map hierarchy: a vendor offer's map (ForeverArtisan_Contacts' `mapID`/`m`; one
-    without it by its zone's name, `offer.zone`, among the maps under the continents the other vendors are on:
-    `C_Map.GetMapChildrenInfo(continent, nil, true)`), walked up with `C_Map.GetMapInfo` (`parentMapID`) to its
-    continent (`mapType` `Enum.UIMapType.Continent`). A zone is a map right under its continent, maps inside it sit
-    under it. Continent lists the continents with a vendor of the Vendor flips (`FM.PlaceOptions`), Zone "Where I am
-    (<zone>)", "Any zone" and the zones of the continent shown (with Any continent every zone, under a title per
-    continent), a zone's own maps indented under it (Darnassus under Teldrassil when the game's map puts it there)
-  * A zone holds the maps inside it (Teldrassil: Teldrassil's own map, which holds Dolanaar, and the maps under it); a
-    map inside a zone holds only itself. Zone Any with a continent = everything on it. A zone sets the continent to its
-    own; another continent resets a zone that is not on it; Any continent resets both. A vendor with no known map
-    shows only with Any / Any
-  * **Where I am**: the map you are in (`C_Map.GetBestMapForUnit("player")`, a micro map, dungeon or cave map taken
-    up to its zone), read again on `ZONE_CHANGED_NEW_AREA`, `ZONE_CHANGED`, `ZONE_CHANGED_INDOORS` and
-    `PLAYER_ENTERING_WORLD`: Flip's Vendor flips follow at once; the Picks plan keeps the vendors it was made for
-    until Refresh, whose tooltip names the move (`FM.placeVersion`, `pickPlace`; with "Auto-refresh" on too since
-    1.126, FRV-455: until then it planned again at once, or as the table opened). Choosing the entry already chosen changes nothing (a held plan stays)
-  * Flip: a Vendor flip stays when one of its vendors is in the place, at the cheapest of them there (`FM.VendorRowIn`
-    in trade/Calc.lua: a copy with that offer, its Vendor price, profit, PPG and Min. price worked out again, at least
-    10c of profit, or no row; its units again with that vendor's limited stock); its Buy, row tooltip ("The cheapest
-    of its vendors in Darnassus (1 of 3 vendors that sell it are there).") and Track use that vendor; the footer says
-    where ("vendors in Darnassus"; "Vendor flips in Darnassus: ..." until 1.97). The AH flips are never filtered by place. While "Exclude vendor flips"
-    is checked in Flip's row, both are greyed out and disabled, their tooltip says why. The Vendor flips are made once
-    per pass and place (`trade.vendorFlips`)
-  * Picks: vendor flips only (Type Vendor): a vendor flip plans from the cheapest vendor in the place, its step names
-    that vendor ("buy 9 at <vendor there> ..."), and an item none of whose vendors there pays is no pick ("no vendor
-    in Darnassus sells it with a profit (Continent, Zone)"), except that units of it you hold stay a Stock pick (the
-    place limits only what is bought); crafts and AH flips are not filtered by place, the
-    picks out of scope follow the same rule. A change of either dropdown plans again (also with the plan held).
-    While "Exclude vendor flips" is on in Picks' filters, both stay visible but are
-    greyed out and disabled, and their tooltip says why
+* **No place filter since 1.164** (FRV-622; 1.36, FRV-99): the **Continent** and **Zone** dropdowns of Flip and Picks, which
+  kept only vendor flips from vendors there, are gone: both show every vendor, the cheapest one first. Their saved
+  `settings.tablePlace` is removed at load. `trade/Places.lua` still finds a vendor's and a character's place on the
+  game's map (a vendor without a map by its zone's name) for the order of the characters (the character dropdown, above)
 * **Flip** (1.73, FRV-135; until 1.10 "AH resell"; the Buy-out and the Dip's depth 1.79, FRV-279; the Dip of an item
   over 5g and a commodity's shallow Dip 1.92, FRV-310, FRV-311, FRV-319; a thin market's Buy-out 1.96, FRV-336): the
   flips of
@@ -3236,14 +3227,14 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   silver and copper boxes; every control shows its value from the first look on (1.75, FRV-251: boxes filled at load
   and again a frame after the page or a tab shows). A tab taller than the page scrolls (each its own
   `ScrollFrameTemplate`). The tabs and their groups, with the saved keys (unchanged by FRV-255):
-  * **General**: *Parts* "Enable marketplace", "Enable sniper" (`marketEnabled`, `sniperEnabled`; see below);
+  * **General**: *Marketplace and sniper* (*Parts* until 1.163) "Enable marketplace", "Enable sniper" (`marketEnabled`, `sniperEnabled`; see below);
     *Scanning* "Deep scan when the AH opens" (`autoDeepScan`) and under it "Repeat every 15 min while it stays open"
     (`rescanWhileOpen`, greyed while the first is off, its choice kept; FRV-251: the scan repeats only with both on);
-    *Integration and display* "Feed Auctionator from Forever Marketplace" (`feedAuctionator`), "Chat line after each
-    saved scan" (`chatSummary`; "Show auction house pricing on item tooltips", `tooltip`, here until 1.150); *Windows* "Marketplace
+    *Integration and display* "Feed Auctionator from Forever Marketplace" (`feedAuctionator`), "Chat lines for
+    automatic scans" (`chatSummary`; "Show Forever Marketplace's lines on item tooltips", `tooltip`, here until 1.150); *Windows* "Marketplace
     window priority" (`windowMarket`), "Sniper window priority" (`windowSniper`) with the note "Same priority: the
     window you clicked last is on top.", "Open marketplace" and "Open sniper"
-  * **Marketplace**: *Table* "Hide outliers" (`tableNoOutliers`; "Input tooltips only while Shift is held",
+  * **Marketplace**: *Table* "Hide outlier rows (Craft, Flip)" (`tableNoOutliers`; "Input tooltips only while Shift is held",
     `tableShiftTips`, here until 1.150), "Ctrl+Alt+click an item: find it in the Items tab" (`databaseClick`; "... in the Database tab"
     until 1.88); *Rows* (1.155, FRV-559; one "Min. profit per item (Craft, Flip)", `tableMinProfit`, until 1.154) 'Min. Craft profit
     when "Is profitable" is checked' and "Min. Flip profit", each "[x] [10] % of what one item costs"
@@ -3251,30 +3242,31 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     (`...AmountOn`, `...Amount`) and "When both are checked:" Min. higher value / Min. lower value / Min. sum of values
     (`...Logic`: `higher`, `lower`, `sum`); an input greyed while its box is unchecked, the dropdown while not both
     are (`FM.SettingPairLive`); under the Settings scope, no input of the plan; see Outliers and the minimum below; *Materials* (never greyed: the item tooltips use them too)
-    "Material price: average of the last [8] hours" (`tableMatRefHours`, 0 to 24) and "Buy a craftable material up to
-    [2] % / s saved" (`tableTimePct`, 0 to 20); *Characters* (1.93, FRV-11, never greyed: the item tooltip uses it
+    "Material price: average of the last [8] hours" (`tableMatRefHours`, 0 to 24) and "Buy a material you could craft:
+    up to [2] % dearer per second saved" (`tableTimePct`, 0 to 20); *Characters* (1.93, FRV-11, never greyed: the item tooltip uses it
     too) "Count my other characters" (`stockOtherChars`, default on, under the Settings scope; see Characters; since 1.99,
     FRV-12, also their professions, see Your other characters' professions)
   * **Tabs** (1.89, FRV-330): one group per group of the market table's tab strip, each with "All <group> tabs" and a
     checkbox per tab (`tableTabs`; see Tabs, Settings > Tabs, at the top of this guide); under them *Tab buttons*
     "Tab size" and "Font size" (`tableTabSize`, `tableTabFont`, 1.91, FRV-332; see Settings > Tabs > Tab buttons)
-  * **Tooltips** (1.151, FRV-546): *Row tooltips* "Enable row tooltips" (`rowTips`), under it "Extended Materials"
-    (`rowTipMaterialNotes`), "Extended Result" (`rowTipResultMore`), "Click hints" (`rowTipHints`) and "Show full tooltip
+  * **Tooltips** (1.151, FRV-546): *Row tooltips* "Enable row tooltips" (`rowTips`), under it "Extended Materials tooltip"
+    (`rowTipMaterialNotes`), "Extended Result tooltip" (`rowTipResultMore`), "Click hints" (`rowTipHints`) and "Show full tooltip
     while holding Shift" (`rowTipShiftFull`, 1.152, FRV-553); one group per group of the tab strip with a checkbox per section of each tab's row tooltip (`rowTipSections`); *Other tooltips*
-    "Show auction house pricing on item tooltips" (`tooltip`) and "Input tooltips only while Shift is held"
-    (`tableShiftTips`), moved here with their keys and tips; see Settings > Tooltips
+    "Show Forever Marketplace's lines on item tooltips" (`tooltip`) and "Input tooltips only while Shift is held"
+    (`tableShiftTips`, off by default), moved here with their keys and tips; see Settings > Tooltips
   * **Picks**: *Budget* "Allow a budget over your gold (up to 999%)" (`tablePicksOverGold`) and, under "When % and
     amount are both checked in the Picks row:", "Invest" (`tableInvestLogic`) and "Profit" (`tableProfitLogic`);
     *Thresholds* (1.107, FRV-389) under the caption 'For "Exclude already listed items" in the Picks filters:', four
     checkboxes in one column: "Listed items count threshold" (`tableListedCountOn`, on), "Listed items value threshold"
     (`tableListedValueOn`, off), "Listed share threshold C/8h" (`tableListedShare8On`, on) and "Listed share threshold
     C/24h" (`tableListedShare24On`, off), each an input of the plan (see Exclude already listed items);
-    *Plan size* "Dynamic picks count" (`tablePicksDynamic`), "Share of an item's C/24h per pick" (`tableCircPct`, 1 to
-    100) and "First batch without your sales [2] % of C/24h" (`tableFirstPct`, 1 to 10)
+    *Plan size* "Let the plan choose the number of picks" (`tablePicksDynamic`), "A pick sells at most [25] % of the item's
+    sales in 24 hours (C/24h)" (`tableCircPct`, 1 to 100) and "First pick of an item you never sold: [2] % of its C/24h"
+    (`tableFirstPct`, 1 to 10)
   * **Sniper**: *Purchases* "Enable offer sound" and "Enable purchase sound" (1.155, FRV-560; one "Sounds for an offer
     and a purchase", `snipeSound`, until 1.154), each with Sound, Sound channel and "Time between sounds for the same
     item" indented under it (see the sniper's Settings), then "Confirm every purchase with a second wheel step"
-    (`snipeConfirmClick`); *Max units* (1.141, FRV-506) "Require max units in sniper" (`snipeRequireUnits`), "After
+    (`snipeConfirmClick`); *Max units* (1.141, FRV-506) "Every sniped item needs max units" (`snipeRequireUnits`), "After
     adding an item without a plan to the sniper" (`snipeNoPlan`) and its footnote; *Price thresholds* (1.155,
     FRV-558; see the sniper's Price thresholds)
   * **Watchlist** (a tab of its own: FRV-145, FRV-147 and FRV-151 came after FRV-255 was written): *Notifications*
@@ -3322,17 +3314,17 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   minimum since 1.42, Profit in its budget row (FRV-126; from 1.17 to 1.41 the plan left such picks out). Below it the Picks' share of an
   item's C/24h one pick may plan (1.19, `tableCircPct`), the first batch of a commodity without your sales (1.31,
   FRV-71, `tableFirstPct`; see Picks, Room on the AH), the buy or craft rate (1.33, FRV-69, `tableTimePct`: "Buy a
-  craftable material up to [N] % / s saved", 0 to 20, default 2, 0 = always
+  material you could craft: up to [N] % dearer per second saved", 0 to 20, default 2, 0 = always
   the cheaper route; see Picks, buy or craft) and the materials' reference window (1.50, FRV-196,
   `tableMatRefHours`: "Material price: average of the last [N] hours", 0 to 24, default 8, 0 = the latest scan alone;
   see Material prices); the shares and the hours are sliders with a value box since 1.85 (FRV-255). The Picks tab's
   checkbox "Allow a budget over your gold (up to 999%)" (1.35, FRV-95, `tablePicksOverGold`, off; "Allow picks budget
   over current gold (...)" until 1.84) is the budget row's: see Picks; a click plans again, off brings a % over 100
-  back to 100. Under it "Dynamic picks count" (1.76, FRV-268, `tablePicksDynamic`, per character, on by default; see
+  back to 100. Under it "Let the plan choose the number of picks" (1.76, FRV-268, `tablePicksDynamic`, per character, on by default; see
   Picks, How many picks): a click plans again. Two dropdowns (1.42, FRV-126, Blizzard's `WowStyle1DropdownTemplate`)
   under "When % and amount are both checked in the Picks row:" ("% + manual invest logic" / "% + manual profit
-  logic" until 1.84): "Invest" (`tableInvestLogic`, default "Both must apply") and "Profit" (`tableProfitLogic`,
-  default "Either must apply"), how the budget row's % and amount combine with both boxes checked (see Picks); each
+  logic" until 1.84): "Invest" (`tableInvestLogic`, default "The smaller budget") and "Profit" (`tableProfitLogic`,
+  default "One is enough"), how the budget row's % and amount combine with both boxes checked (see Picks); each
   choice's meaning is in its tooltip, a choice plans again at once.
 * **Window priority** (1.60, FRV-219, `ui/Layers.lua`): on the General tab's Windows group, "Marketplace window
   priority" (`windowMarket`) and "Sniper window priority" (`windowSniper`), each a dropdown of three choices, with the
@@ -3341,14 +3333,14 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   * **Standard** (the default for both): the window behaves like the game's own windows. It sits in their layer (the
     MEDIUM strata, the Auction House frame's) and is toplevel, so the window you click comes to the front: a click
     on the Auction House puts the Marketplace or the Sniper window behind it, a click on them brings them back.
-  * **Above vanilla** (what the Marketplace window did until 1.59): the HIGH strata, always above the game's windows,
+  * **Above the game's windows** (what the Marketplace window did until 1.59): the HIGH strata, always above the game's windows,
     whatever you click.
-  * **Above anything** (what the Sniper window did until 1.59): the DIALOG strata, above everything a window can be
+  * **Above all windows** (what the Sniper window did until 1.59): the DIALOG strata, above everything a window can be
     above; menus (FULLSCREEN_DIALOG) and tooltips (TOOLTIP) still show above it. Only a window with the same setting
     can be above it.
   * Between the Marketplace and the Sniper window the one you clicked last is on top, unless the other one is
-    "Above anything" and it is not. A window clicked under the other one's layer borrows that layer for as long as
-    it is the one clicked last (a Standard Sniper clicked comes above an Above vanilla Marketplace); a click on
+    "Above all windows" and it is not. A window clicked under the other one's layer borrows that layer for as long as
+    it is the one clicked last (a Standard Sniper clicked comes above a Marketplace above the game's windows); a click on
     another window of the game (the Auction House, your bags' window: a toplevel frame) sends it back to its own
     layer, behind that window. A click on the world, an action bar, a menu or a tooltip changes nothing.
   * The Marketplace's other windows (the item history, the sticky row tooltips, the filters dialogs, the upgrade buy
@@ -3434,8 +3426,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
 * One layout for a craft's row tooltip (1.94, FRV-68, ui/RowTips.lua): a craft hovered on Craft, Learn or the Items tab's
   Watchlist, Favorites and Ignored lists (its list of every item keeps its own tooltip) and the same craft as a pick on Picks show the same sections in this order, with the same names
   and numbers: the recipe line (with the specialization, reputation and skill-up lines; since 1.151, FRV-547, only
-  when the recipe's name differs from the item's or it makes more than one, and "Also known by" only on Craft and
-  Learn), **Learn it** (a recipe still to learn: Craft lists every way, a pick the way its plan takes), on Picks the
+  when the recipe's name differs from the item's or it makes more than one, then since 1.164, FRV-622, who can craft or learn it), **Learn it** (a recipe still to learn: Craft lists every way, a pick the way its plan takes), on Picks the
   plan (**One listing**: Make once some are crafted, You hold, Deposit "77s 49c  for 8h", Sells "about 58% in 8h",
   Profit per item for a wait, Worst case per item, Stops there; Gold needed and Expected profit until 1.150, FRV-547;
   **Why wait** for a wait), **Materials per craft** (Craft: priced for 5 crafts; Picks: for the plan's crafts),
@@ -3514,8 +3505,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   (no name, no hints). A sticky window follows the same switches, one that would be empty shows every section. Buy
   and Upgrades have no sections and follow only the master; Profit has no rows. The Watchlist, Favorites and Ignored
   lists show a row as the tab of its best use does (an item in no tab: Items'), the Watchlist's Price watch by its
-  own checkbox. `FM.RowTipView(tab, full)` reads every switch in one place (`full`: everything on). "Show auction
-  house pricing on item tooltips" (`tooltip`) and "Input tooltips only while Shift is held" (`tableShiftTips`) moved
+  own checkbox. `FM.RowTipView(tab, full)` reads every switch in one place (`full`: everything on). "Show Forever
+  Marketplace's lines on item tooltips" (`tooltip`) and "Input tooltips only while Shift is held" (`tableShiftTips`) moved
   here from General and Marketplace (*Other tooltips*), their keys and tips unchanged. Not yet verified in game
 
 * No "~" in game texts (1.15.3): it doesn't render well in the game's font; estimates are marked with a grey "*"
@@ -4157,8 +4148,7 @@ AH money on; weeks start on Monday). Only the AH counts, and since 1.134 the ven
 AH (below): loot, quests, trainers, repairs and flights never move it.
 
 * **Realized / Expected** (1.134, FRV-473, FRV-474; `trade/Expected.lua`): two buttons left of the character dropdown
-  switch the graph, saved in the Settings scope (`perfView`, Realized on a fresh install). Their tooltips (Shift
-  held): Realized "Gold your sales actually brought in, after the cut, costs and lost deposits." Expected "Realized
+  switch the graph, saved in the Settings scope (`perfView`, Realized on a fresh install). Their tooltips: Realized "Gold your sales actually brought in, after the cut, costs and lost deposits." Expected "Realized
   result plus what the items you have for sale should still bring: each by the share of a listing that sells, over
   its next three listings, less the deposits it would lose. An estimate."
   * Expected = Realized + what the items you have for sale should still bring at the end of each dot's period (the
@@ -4922,10 +4912,11 @@ per purchase.
   (`snipeConfirmClick`, off; the game may switch it on itself, see below, and the chat line then names this option);
   the groups "Max units" (1.141, FRV-506, below) and "Price thresholds" (1.155, FRV-558, below)
 * Max units (1.141, FRV-506; until then an item without a number bought what the budget allowed: one Shift+click on
-  Fel Hide bought 10 for 70g each): "Require max units in sniper" (`snipeRequireUnits`, on) and "After adding an item
-  without a plan to the sniper" (`snipeNoPlan`): Show "Amount" dialog (`dialog`, the default), Add it and focus "max
-  units" (`focus`), Add it without "max units"* (`none`, greyed with "Turn off Require max units in sniper first."
-  while required, where it reads as the dialog), with the footnote "*Highly not recommended. ..." under it
+  Fel Hide bought 10 for 70g each): "Every sniped item needs max units" (`snipeRequireUnits`, on) and "After adding an item
+  without a plan to the sniper" (`snipeNoPlan`): Ask for its max units (`dialog`, the default, the Amount dialog), Add
+  it and put the cursor in its max units box (`focus`), Add it without max units* (`none`, greyed with "Turn off "Every
+  sniped item needs max units" first." while required, where it reads as the dialog; since 1.164, FRV-586, a saved choice
+  of it is kept and counts again once they are not required), with the footnote "*Highly not recommended. ..." under it
   * While required no path adds an item without a number: `FM.SnipeSet` and the add row refuse one, `FM.SnipeFromPlan`
     names a purchase without units ("no max units, not added: ..."), and an item without a plan (a marketplace row
     that sends no units, a pick without AH purchases, a watch's Snipe at; no units and no number of its own: an item
@@ -4935,7 +4926,7 @@ per purchase.
   * The Amount dialog (`ForeverMarketSnipeAmount`): the item's name as its title, "Amount" and a box of up to 5 digits
     with the focus, no buttons; Enter adds the item with that number at the price its path gave (a new item reads
     0/2 for 2), an empty box or 0 adds nothing and says so in the chat, Esc closes it; one at a time
-  * An item without a number while required (saved before 1.141, or added by Add it and focus): it stays in the list,
+  * An item without a number while required (saved before 1.141, or added with the cursor in its box): it stays in the list,
     neither paused nor removed, but is not searched, gets no hit and is never bought; its row reads "set max units"
     (orange, greyed) with a tooltip line, its Buy page's banner says so, and one chat line names such items at the
     first start of sniping in a session. Switching the requirement (or Defaults) takes effect at once

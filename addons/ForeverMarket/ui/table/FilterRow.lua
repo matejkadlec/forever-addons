@@ -1,16 +1,15 @@
 local _, FM = ...
 
--- The window's widget helpers (Text, Button, FM.TextCheck), the filter row's layout and the place dropdowns
--- (Continent, Zone)
+-- The window's widget helpers (Text, Button, FM.TextCheck), the filter row's layout and its dropdowns at the right end:
+-- the Picks formula, the profession and the character
 local T = FM.TableUI
 
 local type = type
 local ipairs = ipairs
-local tostring = tostring
+local math_ceil = math.ceil
 local math_floor = math.floor
 local math_max = math.max
 
-local view = T.view
 
 ---------------------------------------------------------------- frame
 
@@ -56,8 +55,8 @@ end
 -- list dropdown, FRV-539) where the tab has
 -- filters for the dialog, Rarities right of it on Picks, Craft, Flip and Learn (FRV-278, FRV-290; on Flip right of the
 -- search box), then the tab's own row filters (FRV-326, ui/Filters.lua: Craft's Is profitable and Skill up, Learn's Is
--- profitable, Flip's Exclude dip / vendor / AH flips), then Continent and Zone on Picks and Flip; the profession
--- dropdown and the other buttons line up from Refresh to the left, so nothing floats in the middle
+-- profitable, Flip's Exclude dip / vendor / AH flips); the dropdowns of the recipe tabs line up from Refresh to the
+-- left: the character, the profession, on Picks the formula (FRV-622)
 local function LayoutFilters(f, tab)
     -- Items and Learn: their list's dropdown right of the search box (FRV-328, FRV-539), the rest of the row right of it
     local left = f.search
@@ -82,41 +81,28 @@ local function LayoutFilters(f, tab)
     end
     -- the tab's row filters right of Rarities (FRV-326)
     local last = FM.FilterRowLayout and FM.FilterRowLayout(f, tab and tab.id, f.rarities:IsShown() and f.rarities or nil)
-    -- Continent and Zone (FRV-99): right of the row filters, else of Rarities, on Picks and Flip
-    f.continent:ClearAllPoints()
-    if last or f.rarities:IsShown() then
-        f.continent:SetPoint("LEFT", last or f.rarities, "RIGHT", 12, 0)
-    else
-        f.continent:SetPoint("LEFT", f.search, "RIGHT", 14, 0)
-    end
-    f.zone:ClearAllPoints()
-    f.zone:SetPoint("LEFT", f.continent, "RIGHT", 6, 0)
-    -- the profession left of Refresh, the Picks formula left of the profession (Picks only, FRV-369)
     local rightmost = f.refresh
-    if f.prof:IsShown() then
-        f.prof:ClearAllPoints()
-        f.prof:SetPoint("RIGHT", f.refresh, "LEFT", -10, 0)
-        rightmost = f.prof
-    end
-    if f.formula and f.formula:IsShown() then
-        f.formula:ClearAllPoints()
-        f.formula:SetPoint("RIGHT", rightmost, "LEFT", -6, 0)
-        rightmost = f.formula
-    end
-    -- Continent and Zone share what the controls left of them (Flip's three checkboxes, Picks' Rarities) leave of the
-    -- row up to the dropdowns right of them (or Refresh), narrower when they must
-    local cw, zw = 120, 130
-    local before = last or (f.rarities:IsShown() and f.rarities or nil)
-    local right, left = before and f.continent:IsShown() and before:GetRight(), rightmost:GetLeft()
-    if type(right) == "number" and type(left) == "number" and not FM.IsSecret(right) and not FM.IsSecret(left) then
-        local room = math_floor(left - right - 12 - 6 - 10)
-        if room < cw + zw then
-            cw = math_max(80, math_floor(room * 120 / 250))
-            zw = math_max(80, room - cw)
+    for k, name in ipairs({ "char", "prof", "formula" }) do
+        local dd = f[name]
+        if dd and dd:IsShown() then
+            dd:ClearAllPoints()
+            dd:SetPoint("RIGHT", rightmost, "LEFT", k == 1 and -10 or -6, 0)
+            dd:SetWidth(dd.fitWidth or 120)
+            rightmost = dd
         end
     end
-    f.continent:SetWidth(cw)
-    f.zone:SetWidth(zw)
+    -- the profession and the character are as wide as their longest entry, narrower where the controls left of them
+    -- (Craft's row filters) need the room
+    local before = last or (f.rarities:IsShown() and f.rarities or nil)
+    local right, left = before and f.prof:IsShown() and f.char:IsShown() and before:GetRight(), rightmost:GetLeft()
+    if type(right) == "number" and type(left) == "number" and not FM.IsSecret(right) and not FM.IsSecret(left) then
+        local over = right + 12 - left
+        if over > 0 then
+            for _, dd in ipairs({ f.char, f.prof }) do
+                dd:SetWidth(math_max(90, math_floor((dd.fitWidth or 120) - over / 2)))
+            end
+        end
+    end
     -- Upgrades: Level, Rarities, Slots, Spec, Upgrade, BIS, BCS, Set right of the search box (ui/Upgrades.lua)
     if FM.UpgradesLayoutFilters then FM.UpgradesLayoutFilters(f) end
     -- Database: Level right of Rarities (FRV-77, ui/Database.lua)
@@ -127,114 +113,103 @@ local function LayoutFilters(f, tab)
     if FM.LevelUpLayout then FM.LevelUpLayout(f) end
 end
 
--- The place filter of Vendor and Picks (FRV-99): two of Blizzard's dropdowns, Continent and Zone, on the tab shown.
--- Their entries are the continents and zones of the vendor resells' vendors (FM.PlaceOptions), a zone's own maps
--- indented under it; Zone starts with "Where I am". A zone sets the continent to its own; another continent resets
--- a zone that is not on it, "Any" continent both. A change on Picks plans again (a Picks input, also when locked)
-local PLACE_INDENT = "    "
+-- A dropdown as wide as the longest of these texts (FRV-622; the template's text starts 8 px in and ends at its arrow),
+-- at least `least`; the width is kept as dd.fitWidth (LayoutFilters)
+local function FitDropdown(dd, texts, least)
+    local measure = dd.measure
+    if not measure then
+        measure = dd:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+        measure:Hide()
+        dd.measure = measure
+    end
+    local width = least
+    for _, text in ipairs(texts) do
+        measure:SetText(text)
+        local w = measure.GetUnboundedStringWidth and measure:GetUnboundedStringWidth() or measure:GetStringWidth()
+        if type(w) == "number" and not FM.IsSecret(w) then width = math_max(width, math_ceil(w) + 42) end
+    end
+    dd.fitWidth = width
+    dd:SetWidth(width)
+end
 
-local function PlaceChange(c, z)
-    local tabId = view.tab
-    local now = FM.PlaceOf(tabId)
-    if now.c == c and now.z == z then return end -- the entry already chosen: nothing changed, a locked plan stays
-    FM.SetPlace(tabId, c, z)
-    FM.TableFromTop(tabId) -- from the first row (FRV-360)
-    if tabId == "picks" then FM.PlanPicks() end
+-- What a change of the profession or the character does: the tabs of recipes from their first row (FRV-360), Picks
+-- planned again (an input of the plan), the table drawn
+local function RecipesChosen()
+    FM.TableFromTop("latest", "learn", "levelup", "picks")
+    FM.PlanPicks()
     FM.RefreshTable()
 end
 
--- The continent a tab's place is on (a zone's own, Where I am's where you are), or nil for "Any"
-local function PlaceContinent(p)
-    if p.z == FM.PLACE_HERE then
-        local zone = FM.PlayerZoneMap()
-        return zone and FM.MapContinent(zone) or nil
-    end
-    if p.z then return FM.MapContinent(p.z) or p.c end
-    return p.c
+local function DropdownTip(dd, title, text)
+    FM.TableTipHook(dd, function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine(title)
+        GameTooltip:AddLine(text, 1, 1, 1, true)
+        GameTooltip:AddLine(FM.SavedForText(), 0.6, 0.6, 0.6, true)
+        GameTooltip:Show()
+    end, "shift") -- a dropdown
 end
 
-local function PlaceDropdowns(f)
-    local function Options()
-        return FM.PlaceOptions(FM.PlaceOffers(FM.trade and FM.trade.vendor))
-    end
-    local function Tip(dd, title, text)
-        FM.TableTipHook(dd, function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            GameTooltip:AddLine(title)
-            GameTooltip:AddLine(text, 1, 1, 1, true)
-            if not self:IsEnabled() then
-                GameTooltip:AddLine("Off while vendor flips are excluded (Exclude vendor flips on this tab): there is no vendor flip to place.", 1, 0.82, 0, true)
+-- The profession dropdown of Picks, Craft, Learn and Level up (FRV-622): "All professions", then every profession any of
+-- your characters has, once (FM.ProfessionChoices); whose recipes count is the character dropdown's choice. Under them
+-- the professions whose recipes ForeverArtisan never read (no window opened on that character yet)
+local function ProfDropdown(f)
+    local dd = CreateFrame("DropdownButton", nil, f, "WowStyle1DropdownTemplate")
+    FitDropdown(dd, { "All professions" }, 130)
+    if dd.SetupMenu then
+        dd:SetupMenu(function(_, root)
+            local function Chosen() return FM.TableProf(FM.GetSettings()) or false end
+            local function IsSelected(value) return Chosen() == value end
+            local function SetSelected(value)
+                if Chosen() == value then return end
+                FM.GetSettings().tableProf = value or nil
+                RecipesChosen()
             end
-            GameTooltip:Show()
-        end, "shift") -- a dropdown
-        if dd.SetMotionScriptsWhileDisabled then dd:SetMotionScriptsWhileDisabled(true) end
-    end
-    local continent = CreateFrame("DropdownButton", nil, f, "WowStyle1DropdownTemplate")
-    continent:SetWidth(120)
-    local zone = CreateFrame("DropdownButton", nil, f, "WowStyle1DropdownTemplate")
-    zone:SetWidth(130)
-    if continent.SetupMenu then
-        continent:SetupMenu(function(_, root)
-            local p = FM.PlaceOf(view.tab)
-            local shown = PlaceContinent(p)
-            local function IsSelected(id) return (shown or false) == id end
-            local function SetSelected(id)
-                if (shown or false) == id then return end -- the continent shown already: nothing changes
-                if not id then return PlaceChange(nil, nil) end -- Any continent: anywhere
-                local z = p.z
-                if z == FM.PLACE_HERE then
-                    local here = FM.PlayerZoneMap()
-                    if not (here and FM.MapContinent(here) == id) then z = nil end
-                elseif z and FM.MapContinent(z) ~= id then
-                    z = nil -- a zone not on it goes back to Any
-                end
-                PlaceChange(id, z)
+            root:CreateRadio("All professions", IsSelected, SetSelected, false)
+            local sources = FM.Sources()
+            local names = { "All professions" }
+            for _, p in ipairs(FM.ProfessionChoices(sources)) do
+                names[#names + 1] = p.name
+                root:CreateRadio(p.name, IsSelected, SetSelected, p.value)
             end
-            root:CreateRadio("Any continent", IsSelected, SetSelected, false)
-            for _, c in ipairs(Options()) do root:CreateRadio(c.name, IsSelected, SetSelected, c.id) end
-        end)
-        continent:SetSelectionText(function()
-            local id = PlaceContinent(FM.PlaceOf(view.tab))
-            return id and (FM.MapName(id) or tostring(id)) or "Any continent"
-        end)
-    end
-    if zone.SetupMenu then
-        zone:SetupMenu(function(_, root)
-            local p = FM.PlaceOf(view.tab)
-            local function IsSelected(id) return (p.z or false) == id end
-            local function SetSelected(id)
-                if not id then return PlaceChange(PlaceContinent(p), nil) end -- Any zone of the continent
-                if id == FM.PLACE_HERE then return PlaceChange(nil, FM.PLACE_HERE) end
-                PlaceChange(FM.MapContinent(id), id)
-            end
-            local here = FM.PlayerZoneMap()
-            root:CreateRadio("Where I am" .. (here and (" (" .. (FM.MapName(here) or "?") .. ")") or ""), IsSelected, SetSelected,
-                FM.PLACE_HERE)
-            root:CreateRadio("Any zone", IsSelected, SetSelected, false)
-            local shown = PlaceContinent(p) -- the zones of the continent shown, every continent's with "Any"
-            local options = Options()
-            for _, c in ipairs(options) do
-                if not shown or c.id == shown then
-                    -- with Continent "Any" every zone, grouped by continent
-                    if not shown then root:CreateTitle(c.name) end
-                    for _, z in ipairs(c.zones) do
-                        root:CreateRadio(string.rep(PLACE_INDENT, z.depth) .. z.name, IsSelected, SetSelected, z.id)
-                    end
+            FitDropdown(dd, names, 130)
+            local unread = sources.unread or {}
+            if unread[1] and root.CreateTitle then
+                root:CreateTitle("Recipes not read yet: open the window once on")
+                for _, u in ipairs(unread) do
+                    local who = u.current and "this character" or FM.CharacterLabel({ name = u.char, class = u.class })
+                    root:CreateTitle(u.prof .. ": " .. who)
                 end
             end
-            if root.SetScrollMode then root:SetScrollMode(400) end
-        end)
-        zone:SetSelectionText(function()
-            local p = FM.PlaceOf(view.tab)
-            if p.z == FM.PLACE_HERE then return "Where I am" end
-            return p.z and (FM.MapName(p.z) or tostring(p.z)) or "Any zone"
         end)
     end
-    Tip(continent, "Continent", "Only what vendors on this continent sell, for the Vendor flips only: on Flip the Vendor flip rows buy at the cheapest vendor there, on Picks the vendor flips buy only there; crafts and AH flips stay as they are. Saved per tab.")
-    Tip(zone, "Zone", "Only what vendors in this zone sell, for the Vendor flips only; a zone holds the maps inside it (Teldrassil holds Dolanaar, and Darnassus when the game's map puts it there). Where I am follows you as you travel. On Flip: the Vendor flip rows buy at the cheapest vendor there, the AH flips stay. On Picks: vendor flips buy only there, and with Auto-refresh off the plan keeps its vendors until Refresh. Saved per tab.")
-    continent:Hide()
-    zone:Hide()
-    return continent, zone
+    DropdownTip(dd, "Profession", "Only crafts and recipes of this profession. Together with the character left of Refresh; vendor flips and AH flips on Picks stay.")
+    return dd
+end
+
+-- The character dropdown left of Refresh (FRV-622, trade/Crafters.lua): "All characters", then each of your characters
+-- of this realm and faction by name, in its class color; the logged-in one by default (nothing saved)
+local function CharDropdown(f)
+    local dd = CreateFrame("DropdownButton", nil, f, "WowStyle1DropdownTemplate")
+    FitDropdown(dd, { "All characters" }, 110)
+    if dd.SetupMenu then
+        dd:SetupMenu(function(_, root)
+            local function IsSelected(value) return FM.TableChar() == value end
+            local function SetSelected(value)
+                if FM.SetTableChar(value) then RecipesChosen() end
+            end
+            root:CreateRadio("All characters", IsSelected, SetSelected, FM.CHAR_ALL)
+            local names = { "All characters" }
+            for _, c in ipairs(FM.CharacterChoices()) do
+                names[#names + 1] = c.name
+                root:CreateRadio(FM.CharacterLabel(c), IsSelected, SetSelected, c.key)
+            end
+            FitDropdown(dd, names, 110)
+        end)
+    end
+    DropdownTip(dd, "Character", "Whose recipes count: one character's with its professions, skill, level and reputations, or All characters, where a craft counts when any of them passes the filters. Default: the character you play.")
+    dd:Hide()
+    return dd
 end
 
 -- The Picks formula (FRV-369; the plan's side is FRV-368, FM.PicksFormula and theta in trade/Picks.lua): Blizzard's
@@ -269,7 +244,9 @@ end
 local function FormulaDropdown(f)
     local UI = FM.PICKS_FORMULA_UI
     local dd = CreateFrame("DropdownButton", nil, f, "WowStyle1DropdownTemplate")
-    dd:SetWidth(130)
+    local names = {}
+    for _, value in ipairs(UI.order) do names[#names + 1] = UI.name[value] end
+    FitDropdown(dd, names, 145) -- "Optimized profit" in full (FRV-622)
     if dd.SetupMenu then
         dd:SetupMenu(function(_, root)
             local function IsSelected(value) return FM.PicksFormula() == value end
@@ -293,4 +270,5 @@ local function FormulaDropdown(f)
 end
 
 -- Handed on to the files after this one
-T.Text, T.Button, T.LayoutFilters, T.PlaceDropdowns, T.FormulaDropdown = Text, Button, LayoutFilters, PlaceDropdowns, FormulaDropdown
+T.Text, T.Button, T.LayoutFilters, T.FormulaDropdown = Text, Button, LayoutFilters, FormulaDropdown
+T.ProfDropdown, T.CharDropdown = ProfDropdown, CharDropdown

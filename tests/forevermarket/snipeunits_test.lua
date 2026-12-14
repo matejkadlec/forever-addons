@@ -1,6 +1,6 @@
--- ForeverMarket scan/Sniper.lua: Require max units in sniper (FRV-506).
+-- ForeverMarket scan/Sniper.lua: Every sniped item needs max units (FRV-506).
 -- Rules:
---   * "Require max units in sniper" is on by default: no way of adding an item leaves it without max units (Buy at
+--   * "Every sniped item needs max units" is on by default: no way of adding an item leaves it without max units (Buy at
 --     most). An item sent without a plan (no units, no number of its own) goes by "After adding an item without a plan
 --     to the sniper": "dialog" (the default) asks for its number in the Amount dialog and adds nothing now; "focus" adds
 --     it and opens the sniper window with its max units focused, and it buys nothing until a number is there; "none"
@@ -141,7 +141,8 @@ H.test("max units: \"Add it without max units\" only with the requirement off, a
     -- switched on again: "none" is no choice, the item waits for its number
     FM.GetSettings().snipeRequireUnits = true
     FM.SnipeUnitsRuleChanged()
-    H.eq(FM.GetSettings().snipeNoPlan, "dialog", "the choice falls back to the dialog")
+    H.same({ FM.GetSettings().snipeNoPlan, FM.SnipeNoPlanMode() }, { "none", "dialog" },
+        "the choice is kept (FRV-586), the dialog in use while the requirement is on")
     H.eq(Hit(FM, LEATHER), 0, "its hit is gone")
 end)
 
@@ -269,7 +270,7 @@ end)
 
 H.test("max units: a watch's Snipe at for an item without max units asks; its number resumes a pause", function()
     local FM, env = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua",
-        "scan/SearchQueue.lua", "scan/Search.lua", "scan/Sniper.lua", "trade/Calc.lua", "trade/Watch.lua" })
+        "scan/SearchQueue.lua", "scan/Search.lua", "scan/Sniper.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Watch.lua" })
     FM.InitializeSavedData()
     env.clock = FM.EPOCH + 400000 * 60
     env.C_Item = { GetItemMaxStackSizeByID = function() return 20 end }

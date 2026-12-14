@@ -298,7 +298,7 @@ H.test("filters dialog: a threshold's row is there only while it is in use", fun
     for i, key in ipairs(keys) do at[key] = i end
     H.same({ at.listedCount, at.listedValue, at.listedShare8, at.listedShare24 },
         { at.noListed + 1, at.noListed + 2, at.noListed + 3, at.noListed + 4 }, "all four in order")
-    H.eq(env.ForeverMarketFilters.h, short + 52, "two rows taller")
+    H.eq(env.ForeverMarketFilters.h, short + 26, "two rows more: one row taller in each of the two columns")
     H.eq(RowOf(env, "listedShare24").box.text, "7", "the stored value back")
     s.tableListedCountOn, s.tableListedShare8On = false, false
     FM.FiltersDialogSync("picks")
@@ -312,6 +312,24 @@ H.test("filters dialog: a threshold's row is there only while it is in use", fun
     H.eq(Enabled(RowOf(env, "listedShare24")), true, "on while it is checked")
     H.eq(FM.FilterRowPresent("latest", "listedShare24"), false, "no row on Craft")
     H.eq(FM.FilterRowPresent("flips", "noDip"), false, "a filter row's option has no dialog row")
+end)
+
+-- FRV-622: whose stock a craft uses, right above whose gold it spends; off while no stock is used at all
+H.test("filters dialog: Stock of all characters above Gold of all characters, off with Exclude stock for crafting", function()
+    local FM, env, view = LoadMeasured()
+    view.open = true
+    FM.FiltersDialogSync("picks")
+    local keys = Shown(env)
+    H.same({ keys[#keys - 1], keys[#keys] }, { "allStock", "allGold" }, "the last two rows")
+    local row = RowOf(env, "allStock")
+    H.same({ row.label:GetText(), Enabled(row), FM.FilterSet("picks").allStock }, { "Stock of all characters", true, false },
+        "unchecked by default")
+    FM.FilterSet("picks").noStock = true
+    FM.FiltersDialogSync("picks")
+    H.eq(Enabled(row), false, "greyed: the plan buys every material")
+    FM.FilterSet("picks").noStock = false
+    FM.FiltersDialogSync("picks")
+    H.eq(Enabled(row), true, "back")
 end)
 
 -- A dropdown whose menu the test can open: its generator and its selection text kept

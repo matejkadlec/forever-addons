@@ -14,7 +14,7 @@
 local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua",
-    "scan/Ledger.lua", "scan/Worth.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua",
+    "scan/Ledger.lua", "scan/Worth.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua",
     "trade/Picks.lua" }
 local LEATHER = 4234 -- Heavy Leather
 local HIDE = 4235 -- Heavy Hide

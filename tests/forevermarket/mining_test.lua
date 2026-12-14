@@ -181,7 +181,7 @@ end)
 
 local CALC = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Characters.lua",
     "trade/Sources.lua", "trade/RequirementData.lua", "trade/SkillUpData.lua", "trade/MiningData.lua", "trade/Mining.lua",
-    "trade/Calc.lua" }
+    "trade/Calc.lua", "trade/Crafters.lua" }
 
 H.test("Mining: a smelt's row has its cost and profit, and a bar it smelts is a crafted material of another craft", function()
     local function Rows(bronzeOnAH)

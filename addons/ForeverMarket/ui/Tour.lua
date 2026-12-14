@@ -413,11 +413,7 @@ end
 
 local combatHold = false -- from PLAYER_REGEN_DISABLED until a second after the fight
 
-local function BoundKey(binding)
-    local key = GetBindingKey and GetBindingKey(binding)
-    if type(key) ~= "string" or key == "" then return nil end
-    return (GetBindingText and GetBindingText(key)) or key
-end
+local BoundKey = FM.BoundKey
 
 -- The picks of the plan shown (FM.trade, trade/Picks.lua), nil without a plan
 local function PlanPicks()

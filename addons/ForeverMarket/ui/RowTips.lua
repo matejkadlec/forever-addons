@@ -382,8 +382,9 @@ end
 ---------------------------------------------------------------- the recipe and Learn it
 
 -- Under the item: the specialization (FRV-110) and the reputation (FRV-246) a recipe still to learn needs, red while
--- you lack them; the recipe, its profession and what it makes; its skill-up color at your skill now (FRV-291)
-function FM.TipRecipe(tt, craft, key, onPick)
+-- you lack them; the recipe, its profession and what it makes; its skill-up color at your skill now (FRV-291); who can
+-- craft or learn it (who: FM.RowCrafters, FRV-622)
+function FM.TipRecipe(tt, craft, key, who)
     if type(craft) ~= "table" then return end
     FM.TipSection(tt, nil) -- under the name: no section of its own (FRV-546)
     if craft.specNeed then Note(tt, string_format("Requires %s specialization", craft.specNeed), RED) end
@@ -413,18 +414,15 @@ function FM.TipRecipe(tt, craft, key, onPick)
         local lost = FM.CooldownLostLine(craft)
         if lost then Note(tt, lost, ORANGE) end
     end
-    -- another character's recipe (FRV-12): who crafts or learns it, and how old ForeverArtisan's reading of its
-    -- recipes is (that character's profession window, opened last at that time)
-    if craft.other and FM.CraftCharLabel then
-        local age = type(craft.scanned) == "number" and FM.ReadingAge and FM.ReadingAge(craft.scanned)
-        Note(tt, string_format("%s by %s%s", craft.learned and "Crafted" or "To learn", FM.CraftCharLabel(craft),
-            LABEL .. (age and (", recipes read " .. age) or "")), LABEL)
-    end
-    -- the other characters that know it too (FRV-12); a pick has chosen its character (FRV-547: none there)
-    if not onPick and type(craft.knownBy) == "table" and #craft.knownBy > 0 and FM.CharacterLabel then
-        local names = {}
-        for i, c in ipairs(craft.knownBy) do names[i] = FM.CharacterLabel(c) end
-        Note(tt, "Also known by " .. table.concat(names, LABEL .. ", "), LABEL)
+    -- who can craft or learn it (FRV-622, trade/Crafters.lua): one line per character, the first the one planned with
+    local crafters = FM.CraftersLines and FM.CraftersLines(who)
+    for i, line in ipairs(crafters or {}) do Note(tt, (i > 1 and "  " or "") .. line, LABEL) end
+    -- another character's recipe (FRV-12): how old ForeverArtisan's reading of its recipes is (that character's
+    -- profession window, opened last at that time)
+    local age = craft.other and type(craft.scanned) == "number" and FM.ReadingAge and FM.ReadingAge(craft.scanned)
+    if age then
+        local name = who and who[2] and FM.CraftCharLabel and FM.CraftCharLabel(craft)
+        Note(tt, name and string_format("%s's recipes read %s", name, age) or ("Recipes read " .. age), LABEL)
     end
 end
 
@@ -449,7 +447,7 @@ function FM.StationUseLines(row)
     local f = FM.LatestRecord and FM.LatestRecord(row.key)
     local ah = f and FM.Dec and FM.Dec(f[2]) or nil
     local n, best = 0, nil
-    for _, r in ipairs(FM.trade and FM.trade.crafts or {}) do
+    FM.EachCrafterRow(FM.trade and FM.trade.crafts, function(r)
         local c = r.craft
         if r.learned and type(c) == "table" and c.char == craft.char and type(c.stations) == "table" then
             for _, s in ipairs(c.stations) do
@@ -460,7 +458,7 @@ function FM.StationUseLines(row)
                 end
             end
         end
-    end
+    end)
     local name = craft.recipe or Name(row.key)
     local lines = { string_format("Lets you craft your own %s instead of buying one (%s). Needed by %s of your recipes%s.",
         name, ah and Money(ah) or "none on the AH now", n > 0 and tostring(n) or "none",
@@ -1099,8 +1097,9 @@ end
 
 -- A Craft row's tooltip under its item (Craft, Learn, and a favorite, watch or item whose best use is one): the
 -- recipe, Learn it, Materials, the crafting stations you lack, Result per craft, Sell, Market
-function FM.TipCraft(tt, row)
-    FM.TipRecipe(tt, row.craft, row.key)
+-- tabId: the tab it is on, for the characters it names there (FRV-622)
+function FM.TipCraft(tt, row, tabId)
+    FM.TipRecipe(tt, row.craft, row.key, FM.RowCrafters and FM.RowCrafters(row, tabId))
     -- the Bartering line once per tooltip (FRV-452): under Learn it when it wrote it, else under the materials
     local barterShown = row.learned == false and FM.TipLearn(tt, row)
     FM.TipMaterials(tt, row, nil, barterShown)
@@ -1120,7 +1119,7 @@ function FM.TipPickSection(tt, id, pick)
     local row = pick.row or (pick.cand and pick.cand.row)
     if type(row) ~= "table" then return end
     if id == "recipe" then
-        FM.TipRecipe(tt, row.craft, row.key, true)
+        FM.TipRecipe(tt, row.craft, row.key, FM.RowCrafters and (FM.RowCrafters(pick, "picks") or FM.RowCrafters(row)))
     elseif id == "materials" then
         FM.TipMaterials(tt, row, pick)
     elseif id == "result" then

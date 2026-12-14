@@ -72,8 +72,8 @@ FM.PICKS_COUNT_UI = {
         -- the Picks formula's count (FRV-368)
         time = "One more pick would add less to the plan's profit than to its time. Optimized profit takes a pick that raises the profit by more than half of what it adds to the time (in percent), Maximize PPH one that raises it by more than all of it. Maximize PPG does not count time.",
     },
-    slotsTip = { "Picks count is currently set dynamically.", "Disable dynamic picks count in settings (Picks tab)",
-        "to be able to set it manually." },
+    slotsTip = { "The plan chooses the number of picks.", "To set it yourself, turn off \"Let the plan choose",
+        "the number of picks\" in Settings > Picks." },
 }
 -- The line's and the tooltip's text for a reason code (nil: none to name)
 function FM.PICKS_COUNT_UI.Text(why, n)
@@ -304,8 +304,8 @@ local function BudgetTooltip(funds, title)
     GameTooltip:AddDoubleLine("Budget", BudgetText(funds), 1, 0.82, 0, 1, 1, 1)
     if funds.mode == "both" then
         -- both boxes checked (FRV-126): the settings' Invest logic (tableInvestLogic) combined them
-        GameTooltip:AddLine(funds.logic == "either" and "Both checked, Either must apply (settings, Picks tab): the plan stays within one of the two budgets, the larger one."
-            or "Both checked, Both must apply (settings, Picks tab): the plan stays within both budgets, the smaller one.", 0.6, 0.6, 0.6, true)
+        GameTooltip:AddLine(funds.logic == "either" and "Both checked, the larger budget (settings, Picks tab): the plan stays within one of the two."
+            or "Both checked, the smaller budget (settings, Picks tab): the plan stays within both.", 0.6, 0.6, 0.6, true)
     end
     if funds.capped then
         GameTooltip:AddLine("The amount set is more than your gold: the plan uses your gold. Allow a budget over your gold (settings, Picks tab) lifts the cap.", 1, 0.6, 0.2, true)
@@ -349,8 +349,6 @@ local function SincePlan()
     if trade.pickStock and (FM.stockVersion or 0) ~= trade.pickStock then bits[#bits + 1] = "a change in your bags, bank or mail" end
     -- a recipe learned since (FRV-208, FM.recipesVersion in trade/Sources.lua)
     if trade.pickRecipes and (FM.recipesVersion or 0) ~= trade.pickRecipes then bits[#bits + 1] = "a recipe you learned" end
-    -- Where I am moved since (FRV-99, FM.placeVersion in trade/Places.lua; FRV-455: no new plan by itself)
-    if trade.pickPlace and (FM.placeVersion or 0) ~= trade.pickPlace then bits[#bits + 1] = "a move of Where I am" end
     if #bits == 0 then return nil end
     local text = #bits == 1 and bits[1] or (table.concat(bits, ", ", 1, #bits - 1) .. " and " .. bits[#bits])
     return string.upper(text:sub(1, 1)) .. text:sub(2)

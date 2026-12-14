@@ -44,7 +44,8 @@ local function SwitchPart(part, arg)
     FM.Print(PART_NAMES[part] .. ":", arg)
 end
 
-local function Toggle(settingKey, arg, label)
+-- idle: what the line adds to "on" while the setting does nothing (false or nil: it does)
+local function Toggle(settingKey, arg, label, idle)
     local settings = FM.GetSettings()
     if arg == "on" then
         settings[settingKey] = true
@@ -52,7 +53,7 @@ local function Toggle(settingKey, arg, label)
         settings[settingKey] = false
     end
     FM.dataVersion = FM.dataVersion + 1
-    FM.Print(label .. ":", settings[settingKey] and "on" or "off")
+    FM.Print(label .. ":", settings[settingKey] and "on" .. (idle or "") or "off")
 end
 
 local function Status()
@@ -258,9 +259,14 @@ local SUBCOMMANDS = {
     forget = { handler = function(_, _, rest) Forget(rest) end },
     item = { handler = function(_, _, rest) ItemSummary(rest) end },
     held = { handler = function() FM.PrintHeld() end },
-    tooltip = { handler = function(_, arg) Toggle("tooltip", arg, "Auction house pricing on item tooltips") end },
+    tooltip = { handler = function(_, arg) Toggle("tooltip", arg, "Forever Marketplace's lines on item tooltips") end },
     autoscan = { handler = function(_, arg) Toggle("autoDeepScan", arg, "Deep scan when the AH opens") end },
-    rescan = { handler = function(_, arg) Toggle("rescanWhileOpen", arg, "Deep scan every 15 min while the AH is open") end },
+    -- its scan repeats only while the first switch is on too (scan/DeepScan.lua): off, the line says so (FRV-586)
+    rescan = { handler = function(_, arg)
+        local settings = FM.GetSettings()
+        Toggle("rescanWhileOpen", arg, "Deep scan every 15 min while the AH is open", settings.autoDeepScan == false
+            and ", but \"Deep scan when the AH opens\" is off, so nothing is scanned")
+    end },
     -- the setting is saved also without Auctionator (it applies once Auctionator is there), and the line says why
     -- nothing is fed until then (FRV-432)
     auctionator = { handler = function(_, arg)

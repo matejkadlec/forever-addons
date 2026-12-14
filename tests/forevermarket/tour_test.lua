@@ -35,7 +35,7 @@ local ADDON = "addons/ForeverMarket"
 
 -- The marketplace's files too, so a {tab:<id>} and {groups} resolve as in the game
 local TABLE_FILES = { "core/Core.lua", "core/Tour.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua",
-    "scan/Snapshot.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua",
+    "scan/Snapshot.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua",
     "trade/Picks.lua", "trade/Upgrades.lua", "ui/Layers.lua", "ui/Upgrades.lua", "ui/Chart.lua", H.MARKET_TABLE,
     "ui/Filters.lua", "core/SlashCommands.lua" }
 
@@ -466,11 +466,13 @@ H.test("tour: the marketplace chapter: the status, the groups, the rows with the
     view = FM.TourView(tour, w)
     H.same({ view.anchor, view.sides, view.align }, { "table.firstRow", { "bottom", "top" }, "start" }, "the first row")
     H.eq(view.text:find("Click a row at the Auction House", 1, true) == 1, true, "the click from the help source")
-    H.eq(view.text:find("while you hold Shift.", 1, true) ~= nil, true, "the tips with Shift")
-    w.shiftTips = false
+    H.eq(view.text:find("show their tips on hover.", 1, true) ~= nil, true, "the tips on plain hover (the default, FRV-604)")
+    w.shiftTips = true
     local text = FM.TourView(tour, w).text
-    H.same({ text:find("show their tips on hover.", 1, true) ~= nil, text:find("Hover it for how", 1, true) ~= nil },
-        { true, true }, "the tips on plain hover")
+    H.same({ text:find("while you hold Shift.", 1, true) ~= nil, text:find("Hover it for how", 1, true) ~= nil },
+        { true, true }, "the tips with Shift")
+    w.shiftTips = false
+    H.eq(FM.TourView(tour, w).text, view.text, "switched off: the default's text")
     -- "Enable row tooltips" off (FRV-546): a hover shows nothing, Alt+click opens the tooltip as a window
     w.rowTips = false
     text = FM.TourView(tour, w).text
@@ -625,7 +627,7 @@ H.test("tour: the sniper chapter beside its window, the wheel's light or banner;
     H.eq(view.text:find("an item without that number buys nothing", 1, true) ~= nil, true, "the number is needed (FRV-506)")
     w.requireUnits = false
     H.eq(FM.TourView(tour, w).text:find("if you like, how many at most", 1, true) ~= nil, true,
-        "\"Require max units in sniper\" off: the number is the player's choice")
+        "\"Every sniped item needs max units\" off: the number is the player's choice")
     -- the window closed in the middle: nothing shows, the tour waits for it and goes on at the same step
     view = FM.TourView(tour, { ah = true, anchors = {} })
     H.same({ view.step, view.waitsFor, view.show }, { "sniper-add", "snipe", nil }, "closed: it waits for the sniper")
@@ -877,11 +879,11 @@ H.test("tour: ui/Tour.lua loads under the stubs; the bubble shows a view and hid
     H.same({ w.ah, w.snapshot, w.table, w.snipe, w.combat, w.buying }, { false, false, false, false, false, false },
         "the world state")
     H.same({ w.autoScan, w.shiftTips, w.dynamicPicks, w.groupsHidden, w.scanText, w.tabs },
-        { true, true, true, false, nil, nil }, "the settings' defaults; no scan text away from the AH, no tab strip")
+        { true, false, true, false, nil, nil }, "the settings' defaults; no scan text away from the AH, no tab strip")
     local s = FM.GetSettings()
-    s.autoDeepScan, s.tableShiftTips, s.tablePicksDynamic = false, false, false
+    s.autoDeepScan, s.tableShiftTips, s.tablePicksDynamic = false, true, false
     w = FM.TourWorld()
-    H.same({ w.autoScan, w.shiftTips, w.dynamicPicks }, { false, false, false }, "the settings off")
+    H.same({ w.autoScan, w.shiftTips, w.dynamicPicks }, { false, true, false }, "the settings changed")
 end)
 
 H.test("tour: at the AH the first scan's bubble shows why no scan starts, refreshed while it is up", function()

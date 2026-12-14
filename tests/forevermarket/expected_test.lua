@@ -22,7 +22,7 @@ local F = require("fixtures")
 local B = F.Base36
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "scan/Snapshot.lua", "scan/Worth.lua",
     "scan/Characters.lua",
-    "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Crafts.lua", "trade/Basis.lua", "trade/Performance.lua",
+    "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Crafts.lua", "trade/Basis.lua", "trade/Performance.lua",
     "trade/Expected.lua" }
 local DAY1 = os.time({ year = 2026, month = 11, day = 21, hour = 0 }) -- local midnight, as the Profit tab's days
 local DAY = 86400

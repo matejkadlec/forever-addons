@@ -28,7 +28,7 @@
 --     every one checked by default; a click shows or hides at once; the last tab on outside the Auction House group and
 --     the group that holds the last ones are greyed and say why; the AH tabs say they show only while the AH is open;
 --     Defaults turns every tab on again (a copy of the default, never the default's own table)
---   * FRV-506: Sniper > Max units: "Require max units in sniper" on, "After adding an item without a plan to the
+--   * FRV-506: Sniper > Max units: "Every sniped item needs max units" on, "After adding an item without a plan to the
 --     sniper" with three choices, the Amount dialog selected, "Add it without max units" greyed with why while the
 --     requirement is on and pickable once it is off (on again, the dialog is the choice shown); the footnote under it;
 --     each switch and Defaults tell the sniper (FM.SnipeUnitsRuleChanged); the sniper off greys all three
@@ -60,6 +60,7 @@ local function Stubs(env)
         if kind == "DropdownButton" then
             function f:SetupMenu(generator) self.generator = generator end
             function f:SetEnabled(on) self.enabled = on and true or false end
+            function f:HookScript(script, fn) self.scripts[script] = fn end -- its tooltip's scripts are hooked
             table.insert(made.dropdowns, f)
         end
         if template == "MinimalSliderWithSteppersTemplate" then
@@ -98,7 +99,7 @@ end
 
 -- withTable: the marketplace's files too (ui/table/*.lua and what it needs), for the Tabs tab
 local TABLE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua", "scan/Ledger.lua",
-    "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/Upgrades.lua", "ui/Layers.lua",
+    "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/Upgrades.lua", "ui/Layers.lua",
     "ui/Upgrades.lua", "ui/Chart.lua", H.MARKET_TABLE, "ui/Filters.lua", "core/SlashCommands.lua" }
 
 local function Load(saved, withTable, withTour)
@@ -193,7 +194,7 @@ H.test("settings page: eight tabs, every setting of the page before FRV-255 on o
     local keys = FM.SettingsPageKeys()
     -- every key the page had in 1.81 (FRV-145) to 1.84 (FRV-77), and the new one of FRV-151, and where it is now
     local PLACES = {
-        marketEnabled = "General > Parts", sniperEnabled = "General > Parts",
+        marketEnabled = "General > Marketplace and sniper", sniperEnabled = "General > Marketplace and sniper",
         autoDeepScan = "General > Scanning", rescanWhileOpen = "General > Scanning",
         feedAuctionator = "General > Integration and display", chatSummary = "General > Integration and display",
         -- FRV-546: the two tooltip options moved with their keys, the row tooltips' new ones
@@ -330,7 +331,8 @@ end)
 H.test("settings page: the two logic dropdowns save their choice and plan the picks again", function()
     local FM, made, plans = Load(nil)
     local invest, profit = Radios(DropdownOf(made, "tableInvestLogic")), Radios(DropdownOf(made, "tableProfitLogic"))
-    H.same({ invest[1].text, invest[2].text }, { "Either must apply", "Both must apply" }, "the choices")
+    H.same({ invest[1].text, invest[2].text }, { "The larger budget", "The smaller budget" }, "Invest's choices")
+    H.same({ profit[1].text, profit[2].text }, { "One is enough", "Both are needed" }, "Profit's choices")
     H.same({ invest[1].IsSelected(invest[1].value), invest[2].IsSelected(invest[2].value) }, { false, true }, "Invest: Both by default")
     H.same({ profit[1].IsSelected(profit[1].value), profit[2].IsSelected(profit[2].value) }, { true, false }, "Profit: Either by default")
     profit[2].SetSelected(profit[2].value)
@@ -345,14 +347,14 @@ H.test("settings page: the two window priority dropdowns save their choice and a
     local applied = 0
     FM.LayersApply = function() applied = applied + 1 end
     local market, sniper = Radios(DropdownOf(made, "windowMarket")), Radios(DropdownOf(made, "windowSniper"))
-    H.same({ market[1].text, market[2].text, market[3].text }, { "Standard", "Above vanilla", "Above anything" }, "the choices")
+    H.same({ market[1].text, market[2].text, market[3].text }, { "Standard", "Above the game's windows", "Above all windows" }, "the choices")
     market[2].SetSelected(market[2].value)
     sniper[3].SetSelected(sniper[3].value)
     H.same({ FM.GetSettings().windowMarket, FM.GetSettings().windowSniper, applied, plans() }, { "vanilla", "anything", 2, 0 },
         "saved, applied at once, no plan")
 end)
 
-H.test("settings page: Allow a budget over your gold turned off brings 300% back to 100; Dynamic picks count", function()
+H.test("settings page: Allow a budget over your gold turned off brings 300% back to 100; the number of picks", function()
     local FM, made, plans = Load({ settings = { tablePicksOverGold = true, tableInvestPct = 300 } })
     FM.PicksPctMax = function(s) return s.tablePicksOverGold == true and 999 or 100 end -- trade/Picks.lua's rule
     local option = CheckOf(made, "tablePicksOverGold")
@@ -360,7 +362,7 @@ H.test("settings page: Allow a budget over your gold turned off brings 300% back
     option.scripts.OnClick(option)
     H.same({ FM.GetSettings().tablePicksOverGold, FM.GetSettings().tableInvestPct, plans() }, { false, 100, 1 }, "off: 300% is 100%, planned")
     local dynamic = CheckOf(made, "tablePicksDynamic")
-    H.same({ dynamic.checked, dynamic.replan }, { true, true }, "Dynamic picks count: on by default, an input of the plan")
+    H.same({ dynamic.checked, dynamic.replan }, { true, true }, "Let the plan choose the number of picks: on by default, an input of the plan")
     dynamic.checked = false
     dynamic.scripts.OnClick(dynamic)
     H.same({ FM.GetSettings().tablePicksDynamic, plans() }, { false, 2 }, "off: saved, planned again")
@@ -401,7 +403,7 @@ end)
 H.test("settings page: short labels, the explanations in the tooltips", function()
     local _, made = Load(nil)
     H.eq(CheckOf(made, "feedAuctionator").Text:GetText(), "Feed Auctionator from Forever Marketplace", "Auctionator's label (FRV-251)")
-    H.eq(CheckOf(made, "tooltip").Text:GetText(), "Show auction house pricing on item tooltips", "the tooltips' label (FRV-251)")
+    H.eq(CheckOf(made, "tooltip").Text:GetText(), "Show Forever Marketplace's lines on item tooltips", "the tooltips' label (FRV-251)")
     H.eq(CheckOf(made, "tablePicksOverGold").Text:GetText(), "Allow a budget over your gold (up to 999%)", "the budget option")
     for _, f in ipairs(made.checks) do
         H.eq(f.scripts.OnEnter ~= nil, true, "a tooltip on " .. tostring(f.settingKey or f.part))
@@ -680,7 +682,7 @@ H.test("settings page: Tooltips has the master, its three options, a section che
     H.eq(TipOf(env, SectionOf(made, "picks", "room")):find("^Picks: Room on the AH | How large one listing is") ~= nil, true,
         "a section's tooltip: its tab, its name, what it holds")
     H.same({ CheckOf(made, "tooltip").Text:GetText(), CheckOf(made, "tableShiftTips").Text:GetText() },
-        { "Show auction house pricing on item tooltips", "Input tooltips only while Shift is held" }, "the moved options, their labels")
+        { "Show Forever Marketplace's lines on item tooltips", "Input tooltips only while Shift is held" }, "the moved options, their labels")
     local keys = FM.SettingsPageKeys()
     H.same({ keys.tooltip, keys.tableShiftTips, keys.rowTips, keys.rowTipSections },
         { "Tooltips > Other tooltips", "Tooltips > Other tooltips", "Tooltips > Row tooltips", "Tooltips" }, "their places")
@@ -817,16 +819,16 @@ H.test("settings page: Sniper > Max units: Require max units on, the Amount dial
     local changed = 0
     FM.SnipeUnitsRuleChanged = function() changed = changed + 1 end
     local require = CheckOf(made, "snipeRequireUnits")
-    H.same({ require ~= nil, require.checked, require.Text:GetText() }, { true, true, "Require max units in sniper" }, "on by default")
+    H.same({ require ~= nil, require.checked, require.Text:GetText() }, { true, true, "Every sniped item needs max units" }, "on by default")
     local dd = DropdownOf(made, "snipeNoPlan")
     H.eq(dd ~= nil, true, "the dropdown")
     local radios = SizeRadios(env, dd)
     local texts = {}
     for i, radio in ipairs(radios) do texts[i] = radio.text end
-    H.same(texts, { 'Show "Amount" dialog', 'Add it and focus "max units"', 'Add it without "max units"*' }, "three choices")
+    H.same(texts, { "Ask for its max units", "Add it and put the cursor in its max units box", "Add it without max units*" }, "three choices")
     H.eq(RadioOf(radios, "dialog").IsSelected("dialog"), true, "the dialog selected")
     local none = RadioOf(radios, "none")
-    H.same({ none.enabled, none.tip }, { false, "Turn off Require max units in sniper first." }, "the third greyed, with why")
+    H.same({ none.enabled, none.tip }, { false, 'Turn off "Every sniped item needs max units" first.' }, "the third greyed, with why")
     H.same({ RadioOf(radios, "focus").enabled, RadioOf(radios, "dialog").enabled }, { true, true }, "the others clickable")
     local note = TextOf(made, "*Highly not recommended. A single item can waste your entire budget unintentionally. Only select if you know what you are doing.")
     H.eq(note ~= nil, true, "the footnote under it")
@@ -840,10 +842,18 @@ H.test("settings page: Sniper > Max units: Require max units on, the Amount dial
     Click(require, true)
     H.eq(changed, 2, "the sniper follows again")
     H.eq(RadioOf(SizeRadios(env, dd), "dialog").IsSelected("dialog"), true, "the dialog shown as the choice")
+    -- the choice is kept through it (FRV-586), the dropdown's tooltip says so
+    H.eq(FM.GetSettings().snipeNoPlan, "none", "the saved choice kept")
+    local kept = 'Your choice "Add it without max units" is kept, but not used while "Every sniped item needs max units" is on.'
+    H.eq(TipOf(env, dd):find(kept, 1, true) ~= nil, true, "its tooltip: " .. TipOf(env, dd))
+    Click(require, false)
+    H.eq(RadioOf(SizeRadios(env, dd), "none").IsSelected("none"), true, "the requirement off again: the choice is back")
+    H.eq(TipOf(env, dd):find(kept, 1, true), nil, "no note while it is in use")
+    Click(require, true)
     -- Defaults
     FM.GetSettings().snipeRequireUnits, FM.GetSettings().snipeNoPlan = false, "focus"
     ButtonOf(made, "Defaults").scripts.OnClick()
-    H.same({ FM.GetSettings().snipeRequireUnits, FM.GetSettings().snipeNoPlan, changed }, { true, "dialog", 3 },
+    H.same({ FM.GetSettings().snipeRequireUnits, FM.GetSettings().snipeNoPlan, changed }, { true, "dialog", 5 },
         "Defaults: required, the dialog, the sniper follows")
     -- the sniper off greys them
     function note:SetAlpha(a) self.alpha = a end

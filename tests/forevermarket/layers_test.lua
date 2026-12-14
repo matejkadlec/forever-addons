@@ -3,8 +3,8 @@
 --   * Standard (the default for both): like the game's own windows, in their layer (MEDIUM, the Auction House
 --     frame's) and toplevel: the window you click comes to the front, so a click on the Auction House puts ours
 --     behind it and a click on ours brings it back
---   * Above vanilla: a layer above the game's windows (HIGH): a click on the Auction House does not put it behind
---   * Above anything: the highest layer a window takes (DIALOG); menus (FULLSCREEN_DIALOG) and tooltips (TOOLTIP)
+--   * Above the game's windows (HIGH): a click on the Auction House does not put it behind
+--   * Above all windows: the highest layer a window takes (DIALOG); menus (FULLSCREEN_DIALOG) and tooltips (TOOLTIP)
 --     still show above it. Only a window with the same setting can be above it
 --   * between the Marketplace and the Sniper window the one clicked last is on top, unless the other one is "Above
 --     anything" and it is not
@@ -74,7 +74,7 @@ H.test("layers: both Standard by default, like the game's windows: the one click
     H.eq(Above(w.market, w.sniper), true, "the Marketplace clicked last: on top of the Sniper")
 end)
 
-H.test("layers: Marketplace Above vanilla, Sniper Standard", function()
+H.test("layers: Marketplace Above the game's windows, Sniper Standard", function()
     local _, w = Setup("vanilla", "standard")
     w.Click(w.ah)
     H.eq(Above(w.market, w.ah), true, "the AH never covers the Marketplace")
@@ -91,7 +91,7 @@ H.test("layers: Marketplace Above vanilla, Sniper Standard", function()
     H.eq(Above(w.market, w.ah), true, "and still not the Marketplace")
 end)
 
-H.test("layers: Sniper Above anything: nothing covers it, only the same setting gets above", function()
+H.test("layers: Sniper Above all windows: nothing covers it, only the same setting gets above", function()
     local FM, w = Setup("standard", "anything")
     w.Click(w.ah)
     H.eq(Above(w.sniper, w.ah), true, "above the AH")
@@ -100,12 +100,12 @@ H.test("layers: Sniper Above anything: nothing covers it, only the same setting 
     FM.GetSettings().windowMarket = "vanilla"
     FM.LayersApply()
     w.Click(w.market)
-    H.eq(Above(w.sniper, w.market), true, "nor on one Above vanilla")
-    -- both Above anything: the one clicked last
+    H.eq(Above(w.sniper, w.market), true, "nor on one Above the game's windows")
+    -- both Above all windows: the one clicked last
     FM.GetSettings().windowMarket = "anything"
     FM.LayersApply()
     w.Click(w.market)
-    H.eq(Above(w.market, w.sniper), true, "both Above anything: the Marketplace clicked last is on top")
+    H.eq(Above(w.market, w.sniper), true, "both Above all windows: the Marketplace clicked last is on top")
     w.Click(w.sniper)
     H.eq(Above(w.sniper, w.market), true, "then the Sniper")
     w.Click(w.ah)
@@ -164,7 +164,7 @@ H.test("layers: the Marketplace's other windows follow its setting and stay abov
         "a change of the setting moves all of them at once")
     w.Click(w.ah)
     H.eq(Above(w.sticky, w.ah) and Above(w.market, w.ah), true, "none of them behind the AH now")
-    -- Standard again, the Sniper Above vanilla: clicked, they borrow its layer together and give it back together
+    -- Standard again, the Sniper Above the game's windows: clicked, they borrow its layer together and give it back together
     FM.GetSettings().windowMarket, FM.GetSettings().windowSniper = "standard", "vanilla"
     FM.LayersApply()
     w.Click(w.market)

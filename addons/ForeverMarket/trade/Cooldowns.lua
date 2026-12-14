@@ -386,13 +386,13 @@ function FM.CooldownLostLine(craft)
     local owner = FM.CooldownOwner(craft)
     if not owner then return nil end
     local entries, mine = {}, nil
-    for _, row in ipairs(FM.trade and FM.trade.crafts or {}) do
+    FM.EachCrafterRow(FM.trade and FM.trade.crafts, function(row)
         local c = row.craft
         if type(c) == "table" and c.learned and IsNumber(row.profit) and FM.CooldownOwner(c) == owner then
             entries[#entries + 1] = { craft = c, profit = row.profit }
             if c == craft or c.spell == craft.spell then mine = #entries end
         end
-    end
+    end)
     local lost = mine and FM.CooldownChoice(entries)[mine]
     if not lost then return nil end
     return FM.CooldownLostText(entries[lost.by].craft, lost.rate, lost.best)

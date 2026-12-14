@@ -27,7 +27,7 @@ end
 
 -- The marketplace's tab tables (ui/table/*.lua) with what their files read
 local TABLE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "trade/Sources.lua",
-    "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/SkillUpData.lua",
+    "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/SkillUpData.lua",
     "trade/SkillUp.lua", "trade/Watch.lua", "trade/Buy.lua", "ui/Watch.lua", "ui/Database.lua", "ui/Upgrades.lua",
     "ui/Buy.lua", "ui/Sell.lua", "ui/Auctions.lua", "trade/Leveling.lua", "ui/LevelUp.lua", H.MARKET_TABLE }
 
@@ -311,7 +311,7 @@ local HELP_BEFORE = {
     { "forget <name>", "Forget a deleted, renamed or moved character (its logs stay)" },
     { "item <item link or ID>", "Market summary of one item (and your crafts of it) and its history window" },
     { "held", "What the Profit tab's \"Held from the AH\" is made of, now and in its last readings, and what it leaves out as your own use" },
-    { "tooltip <on|off>", "Show auction house pricing on item tooltips" },
+    { "tooltip <on|off>", "Show Forever Marketplace's lines on item tooltips" },
     { "autoscan <on|off>", "Deep scan when the AH opens" },
     { "rescan <on|off>", "Deep scan again every 15 min while the AH is open" },
     { "auctionator <on|off>", "Feed Auctionator from Forever Marketplace" },

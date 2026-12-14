@@ -5,12 +5,12 @@ local _, FM = ...
 --   * Standard (the default for both): the window behaves like the game's own. It sits in their layer (the MEDIUM
 --     strata: AuctionHouseFrame is a child of UIParent with toplevel="true" and no strata of its own,
 --     Blizzard_AuctionHouseFrame.xml) and is toplevel, so the client brings whichever window you click to the front
---   * Above vanilla (what the Marketplace window did until 1.59): the HIGH strata, above the game's windows whatever
+--   * Above the game's windows (what the Marketplace window did until 1.59): the HIGH strata, above the game's windows whatever
 --     you click
---   * Above anything (what the Sniper window did until 1.59): the DIALOG strata, the highest one a window of ours
+--   * Above all windows (what the Sniper window did until 1.59): the DIALOG strata, the highest one a window of ours
 --     takes. Menus (FULLSCREEN_DIALOG, Blizzard_Menu/Menu.lua) and tooltips (TOOLTIP, SharedTooltipTemplate) still
 --     show above it
--- Between the two windows the one you clicked last is on top, unless the other one is "Above anything" and it is
+-- Between the two windows the one you clicked last is on top, unless the other one is "Above all windows" and it is
 -- not. A window clicked under the other one's layer borrows that layer for as long as it is the one clicked last;
 -- a click on another window of the game (a toplevel frame) sends it back to its own layer, behind that window. A
 -- click on the world, on a bar, a menu or a tooltip changes nothing.
@@ -40,8 +40,8 @@ local OTHER = { market = "sniper", sniper = "market" }
 -- The choices of both settings, in the dropdowns' order
 FM.WINDOW_PRIORITIES = {
     { value = "standard", text = "Standard" },
-    { value = "vanilla", text = "Above vanilla" },
-    { value = "anything", text = "Above anything" },
+    { value = "vanilla", text = "Above the game's windows" },
+    { value = "anything", text = "Above all windows" },
 }
 
 local main = {} -- group -> its main window
@@ -70,7 +70,7 @@ local function Shown(frame)
 end
 
 -- The layer a group shows in now: its own, or the other window's while it is the one clicked last and that window
--- is shown above it (never "Above anything", which only a window of the same setting gets above)
+-- is shown above it (never "Above all windows", which only a window of the same setting gets above)
 local function Strata(which)
     local own = RANK[FM.WindowPriority(which)]
     local theirs = RANK[FM.WindowPriority(OTHER[which])]
@@ -183,7 +183,7 @@ function FM.LayerHidden(frame)
     if raise then RaiseStack() end
 end
 
--- A shown window of ours opened from Blizzard's settings panel (its HIGH strata covers Standard and Above vanilla,
+-- A shown window of ours opened from Blizzard's settings panel (its HIGH strata covers Standard and Above the game's windows,
 -- Blizzard_SettingsPanel.xml): the help page from the settings page's About tab (FRV-459). It takes the DIALOG strata,
 -- whatever its group's setting, and comes to the front, until it is hidden; then it follows its group's layer again
 function FM.LayerLift(frame)

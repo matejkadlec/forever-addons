@@ -80,6 +80,20 @@ H.test("slash: on / off switches set exactly their setting", function()
     H.eq(settings.chatSummary, true, "other settings untouched")
 end)
 
+-- FRV-586: the repeated scan runs only with the first switch on too
+H.test("slash: /fm rescan on says it does nothing while Deep scan when the AH opens is off", function()
+    local FM, env, slash = Load()
+    local NOTE = ', but "Deep scan when the AH opens" is off, so nothing is scanned'
+    slash("rescan on")
+    H.eq(env.printed[#env.printed]:find(NOTE, 1, true), nil, "the first switch on: just on")
+    slash("autoscan off")
+    slash("rescan on")
+    H.eq(env.printed[#env.printed]:find("on" .. NOTE, 1, true) ~= nil, true, "the first switch off: " .. env.printed[#env.printed])
+    H.eq(FM.GetSettings().rescanWhileOpen, true, "saved all the same")
+    slash("rescan off")
+    H.eq(env.printed[#env.printed]:find(NOTE, 1, true), nil, "off needs no note")
+end)
+
 -- FRV-85, FRV-87: the commands of the removed features are gone, they get the error of any unknown command (FRV-427;
 -- the help until 1.122)
 H.test("slash: save, popup and alerts are gone and are unknown commands", function()

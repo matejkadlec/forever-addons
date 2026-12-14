@@ -52,7 +52,7 @@ local function PlanField(line, i)
     return fields[i]
 end
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua",
     "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE }
 local B = F.Base36
 local NOW_MINUTES = 400000
@@ -500,13 +500,13 @@ H.test("amount: a saved sort of the Picks tab follows its columns past the Amoun
     FM.GetSettings().tableSort = { picks = { sig = "#|Pick|Type|Invest|Expected|On AH|C/8h|C/24h|Conf.",
         list = { { col = 5, desc = true }, { col = 9, desc = false } } } }
     local state = FM.TableSortOf("picks")
-    H.same({ state.list[1].col, state.list[1].desc, state.list[2].col, state.list[2].desc }, { 6, true, 11, false },
-        "Expected is the sixth column now, Conf. the eleventh: the sort is kept")
-    H.eq(state.sig, "#|Pick|Type|Amount|Invest|Expected|Status|On AH|C/8h|C/24h|Conf.", "saved with the eleven columns, the status by its tooltip's title")
+    H.same({ state.list[1].col, state.list[1].desc, state.list[2].col, state.list[2].desc }, { 7, true, 12, false },
+        "Expected is the seventh column now, Conf. the twelfth: the sort is kept")
+    H.eq(state.sig, "#|Pick|Type|Character|Amount|Invest|Expected|Status|On AH|C/8h|C/24h|Conf.", "saved with the twelve columns, the status by its tooltip's title")
     -- and the next column change still finds every column after it (review round 2 of PR 90: an empty part shifted them)
     FM.GetSettings().tableSort = { picks = { sig = "#|Pick|Type|Amount|Invest|Expected|Status|On AH|C/8h|C/24h|Conf.",
         list = { { col = 11, desc = true } } } }
-    H.eq(FM.TableSortOf("picks").list[1].col, 11, "a sort on Conf. saved with the status column stays on Conf.")
+    H.eq(FM.TableSortOf("picks").list[1].col, 12, "a sort on Conf. saved before the Character column (FRV-622) stays on Conf.")
     -- a sort saved with a column that is gone falls back to the default (the rank)
     FM.GetSettings().tableSort = { picks = { sig = "#|Pick|Gone", list = { { col = 3, desc = true } } } }
     state = FM.TableSortOf("picks")
