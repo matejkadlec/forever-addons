@@ -4969,7 +4969,10 @@ per purchase.
     v / (1 + %), the amount alone v - amount, both "higher" the smaller of the two, "lower" the larger, "sum" (v -
     amount) / (1 + %). A craft pick raises all its AH materials by the same share; a flip pick prices on its Expected
     per item (`FM.FlipOutcome` falls by one copper per copper of cost). No room (k at or under 0) or no numbers: the
-    plan's prices. A pick added with your max prices ("Add item to Picks...", FRV-381: `ownPrices`) keeps them, with
+    plan's prices. At most 1.5 times the "up to" (1.161.2, FRV-607, decided by the maintainer: k at most
+    `FM.SNIPE_DYN_MAX_UPLIFT`, 0.5): a pick whose AH materials are a small share of its cost could otherwise snipe a
+    cheap reagent at many times its price (a 5c reagent of a 1g 90s craft up to 1g 22s 70c); a lower k only lowers the
+    cost, so the pick still earns its minimum. A pick added with your max prices ("Add item to Picks...", FRV-381: `ownPrices`) keeps them, with
     no threshold. With dynamic off or Picks on global, the section's rule as on the other tabs
   * Applied once, in ui/table/Tooltips.lua `SnipeTargets` (`FM.SnipeThrTargets`): the click's hint
     (`SnipeLabel`), `SnipedForPlan`'s comparison with the saved price, the chat line ("Sniping ... up to 13s 83c") and

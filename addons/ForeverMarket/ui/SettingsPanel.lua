@@ -213,7 +213,7 @@ local MIN_TIP = "With both boxes checked: Min. higher value (default) keeps only
 local THR_TIP = "With both boxes checked: Add higher value (default) adds the larger of the two, Add lower value the smaller, Add sum of values both."
 -- Price thresholds (FRV-558): the tooltips of a section's controls
 local THR_GLOBAL_TIP = "Checked: snipes from this tab use the Global section's settings; this section's own are greyed and kept."
-local THR_DYNAMIC_TIP = "Checked (the default): each AH purchase of a pick goes to the sniper at the highest price at which the pick still earns your Profit minimum (the Picks row) when every unit it buys costs that much, never under the plan's \"up to\". A craft pick raises all its AH materials by the same share, a flip pick prices on its Expected. A pick you added with your own max prices keeps them. Unchecked: the % and the amount below."
+local THR_DYNAMIC_TIP = "Checked (the default): each AH purchase of a pick goes to the sniper at the highest price at which the pick still earns your Profit minimum (the Picks row) when every unit it buys costs that much, never under the plan's \"up to\" and at most 1.5 times it. A craft pick raises all its AH materials by the same share, a flip pick prices on its Expected. A pick you added with your own max prices keeps them. Unchecked: the % and the amount below."
 local THR_PCT_TIP = "Adds this % of the table's price to the price sent to the sniper, rounded up to a whole copper. 0.1 to 999, one decimal."
 local THR_AMOUNT_TIP = "Adds this amount to the price sent to the sniper."
 -- The sections' names, with the lists that use them
