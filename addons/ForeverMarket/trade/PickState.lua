@@ -11,7 +11,7 @@ local _, FM = ...
 -- completed at its target (FM.PickDone): then it takes no gold and no place of the plan, and leaves at the next new plan
 -- ("Hide completed plans automatically", tablePicksHideDone) or when you hide it (FM.CompletePick).
 -- A frozen pick's own fields: frozen, frozenAt, frozenNo (FM.NextFrozenNo), frozenT (the scan it shows), frozenBought
--- (units bought for it before boughtAt, until 1.165 before frozenAt, by item; boughtIn: in which times; FM.KeepShares,
+-- (units bought for it before boughtAt, until 1.166 before frozenAt, by item; boughtIn: in which times; FM.KeepShares,
 -- FM.SyncPauses), accepted, doneAt (when it was first seen completed), goalBase (an AH flip's and a vendor flip's units done before what its buys now
 -- count), goalStart (when a flip's count began: your number's `at`)
 
@@ -611,7 +611,7 @@ end
 -- "Hide plan from Picks" (the Picks row menu, every kind of pick): the item is no pick until its time is over ("Hide
 -- plan for", tablePicksHideMinutes), its gold goes to the next pick, then the plan is made again with it. A frozen pick
 -- or one with your number waits with its progress. Per realm and faction: R.hiddenPicks[key] = { t = when hidden, till =
--- until when }. Until 1.165 only a flip could be hidden (FRV-193: 24 hours or until its listings changed, { t, top,
+-- until when }. Until 1.166 only a flip could be hidden (FRV-193: 24 hours or until its listings changed, { t, top,
 -- levels }): such an entry counts as hidden for the default time
 
 FM.HIDE_PICK_MINUTES = { 15, 30, 60, 120, 240, 480, 960, 1440 }

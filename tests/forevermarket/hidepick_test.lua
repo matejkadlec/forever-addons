@@ -5,7 +5,7 @@
 --   * the chat line: "<item>: hidden from Picks for 2 hours."
 --   * a frozen pick or one with your number waits meanwhile and comes back as it was; a pick out of scope only leaves the
 --     list
---   * an entry of before 1.166 (FRV-193: a flip, 24 hours or until its listings change) counts for 2 hours
+--   * an entry of before 1.167 (FRV-193: a flip, 24 hours or until its listings change) counts for 2 hours
 --   * the footer counts what is hidden, its click shows every one again; the item is never ignored
 --   * FRV-218: the Ignored list has every hidden pick with "(hidden)" (an item both ignored and hidden once, as ignored),
 --     and its menu's first entry "Show this pick again" brings that one back
@@ -246,7 +246,7 @@ H.test("hide pick: a frozen pick waits and comes back as it was, your number too
     H.same({ FM.HidePick("999") }, { false, "it is not in the plan shown" }, "no such pick")
 end)
 
-H.test("hide pick: an entry of before 1.166 counts for 2 hours; what is over and what is malformed is dropped at load", function()
+H.test("hide pick: an entry of before 1.167 counts for 2 hours; what is over and what is malformed is dropped at load", function()
     local FM, env = Setup()
     local r, now = FM.R(), env.clock
     r.hiddenPicks = { ["105"] = { t = now - HOUR, top = 6000, levels = { 4000, 6000 } }, ["106"] = { t = now - 3 * HOUR, top = 100, levels = { 100 } },

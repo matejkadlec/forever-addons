@@ -4538,7 +4538,7 @@ end
 -- its "up to" price than it still buys (frozenShort) it stays frozen with a red note: you decide, Unfreeze plans it
 -- anew. It ends by "Unfreeze this plan" (FM.UnfreezePick: the plan chooses the item by its own numbers again, a number
 -- you set on it applies again), by Ignore, once it is completed (FRV-626) and by Mark as completed; Hide plan from Picks
--- keeps it away for a time. Since 1.166 its Amount can be set (FM.SetFrozenAmount: your new target, its progress kept);
+-- keeps it away for a time. Since 1.167 its Amount can be set (FM.SetFrozenAmount: your new target, its progress kept);
 -- Edit pick... and Remove from Picks wait until you unfreeze it
 
 -- This character's frozen picks { [key] = entry }; create: make the tables when there are none
@@ -4694,7 +4694,7 @@ function FM.KeepShares()
         if type(p) == "table" and not (p.frozen and FM.FrozenPickEntry(p.key)) then list[#list + 1] = p end
     end
     for _, p in ipairs(list) do
-        -- (a flip frozen before 1.166 has no share, FM.FrozenFlipBought)
+        -- (a flip frozen before 1.167 has no share, FM.FrozenFlipBought)
         if not p.frozen and p.boughtAt or p.frozen and type(p.frozenAt) == "number" and (p.planAt or p.goalBase) then
             local got, spans = FM.ShareNow(p, list, now)
             kept[p.key] = { got = got, at = math_max(now, tonumber(p.boughtAt) or 0), spans = spans } -- (a hidden one is paused: later)
@@ -4824,10 +4824,10 @@ end
 -- one plan time and without a frozen pick that is BoughtFor's sharing). A frozen pick of a plan being made counts as its
 -- copy in the plan shown (the same item, frozen); one frozen before 1.111.1 has no frozenBought and takes the purchases
 -- since its plan first. A frozen AH flip takes its share in the same order (FRV-626: a flip you acted on and a craft of the same item counted the same
--- purchases); one frozen before 1.166 has no goalBase and stays out of it (FM.FrozenFlipBought). total: the
+-- purchases); one frozen before 1.167 has no goalBase and stays out of it (FM.FrozenFlipBought). total: the
 -- purchases since planAt; upTo: a plan made again as of its moment (P.asOf) counts only the purchases before it; flight:
 -- units just bought that the purchase log does not have yet (FRV-608, BoughtFor), the newest purchase. frozenBought is as
--- of the freeze, or as of boughtAt (since 1.166: when the picks that share last changed, FM.KeepShares, FRV-626;
+-- of the freeze, or as of boughtAt (since 1.167: when the picks that share last changed, FM.KeepShares, FRV-626;
 -- boughtIn: in which times they were bought, FM.ShareNow). One you unfroze in a plan held keeps those three: what was
 -- bought for it, and no unit of a pick that left before
 function FM.FrozenBoughtFor(pick, key, planAt, total, picks, upTo, flight)
@@ -4884,7 +4884,7 @@ function FM.FrozenBoughtFor(pick, key, planAt, total, picks, upTo, flight)
         local fa, fb = a.p.frozen and true or false, b.p.frozen and true or false
         if fa ~= fb then return fa end
         if fa then
-            -- (frozenNo tells those of one second apart; one frozen before 1.166 has none and is older)
+            -- (frozenNo tells those of one second apart; one frozen before 1.167 has none and is older)
             local ta, tb = tonumber(a.p.frozenNo) or 0, tonumber(b.p.frozenNo) or 0
             if ta == tb then ta, tb = tonumber(a.p.frozenAt) or 0, tonumber(b.p.frozenAt) or 0 end
             if ta ~= tb then return ta < tb end
@@ -6782,7 +6782,7 @@ end
 -- The units of an item bought for a frozen flip (FRV-404, FRV-626): what its plan had given it when it was frozen
 -- (frozenBought, where the buyouts of an item sold per auction are added too, FM.PickBought: no log keeps those) and its
 -- share of the purchases since (FM.FrozenBoughtFor, with the picks of the plan shown or those given: a craft of the plan
--- can buy the item too); one frozen before 1.166 counts all of them from the scan it came from. upTo: only those before
+-- can buy the item too); one frozen before 1.167 counts all of them from the scan it came from. upTo: only those before
 -- it; flight: units just bought that the purchase log does not have yet
 function FM.FrozenFlipBought(p, key, upTo, picks, flight)
     local Since = FM.BoughtSince
