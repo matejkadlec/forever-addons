@@ -673,18 +673,21 @@ class Market:
             return self._auctionator
         try:
             sv = load_saved_variables(path)
+            # first, so a price database that cannot be read does not cost them
+            self.vendor = {str(k): v for k, v in (sv.get('AUCTIONATOR_VENDOR_PRICE_CACHE') or {}).items()}
             db = sv.get('AUCTIONATOR_PRICE_DATABASE') or {}
-            blobs = [(k, v) for k, v in db.items() if k != '__dbversion' and isinstance(v, str)]
-            if blobs:
-                _, blob = max(blobs, key=lambda kv: len(kv[1]))
-                raw = cbor_loads(blob.encode('latin-1'))
+            realms = [_price_parts(v) for k, v in db.items() if k != '__dbversion']
+            # the realm with the most data
+            for part in max(realms, key=lambda parts: sum(map(len, parts)), default=[]):
+                raw = cbor_loads(part.encode('latin-1')) or {}  # an empty table reads as a list
                 for key, value in raw.items():
                     if isinstance(value, (bytes, bytearray)):
                         value = cbor_loads(bytes(value))  # older per item CBOR format
                     value = _str_keys(value)
                     if isinstance(value, dict):
                         self._auctionator[_text(key)] = value
-            self.vendor = {str(k): v for k, v in (sv.get('AUCTIONATOR_VENDOR_PRICE_CACHE') or {}).items()}
+            if realms and not self._auctionator:
+                print('(Auctionator history not readable: no item found in its price database)')
         except Exception as exc:  # history is optional
             print('(Auctionator history not readable: %s)' % exc)
         return self._auctionator
@@ -692,6 +695,12 @@ class Market:
     def vendor_price(self, key):
         self.auctionator()
         return getattr(self, 'vendor', {}).get(str(key))
+
+
+def _price_parts(entry):
+    """The CBOR strings of a realm's entry in AUCTIONATOR_PRICE_DATABASE: one string, or a table of them (each part
+    holds up to 10,000 items, no item is in two) next to serialized = true; none for any other form."""
+    return [part for part in ([entry] if isinstance(entry, str) else as_list(entry)) if isinstance(part, str)]
 
 
 def _text(value):
