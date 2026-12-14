@@ -18,7 +18,7 @@ local F = require("fixtures")
 
 local B = F.Base36
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua",
-    "scan/Ledger.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua" }
+    "scan/Ledger.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua" }
 local LEATHER = 4234
 local BANK_TAB = 6 -- Enum.BagIndex.CharacterBankTab_1
 
@@ -103,11 +103,9 @@ local function Planned(FM, counter)
     r.last = { t = 1000, fp = {} }
     FM.ComputeTrade = function()
         counter.n = counter.n + 1
-        FM.trade = { t = 1000, listingsVersion = FM.listingsVersion or 0, stockVersion = FM.stockVersion, pickStock = FM.stockVersion,
-            placeVersion = FM.placeVersion }
+        FM.trade = { t = 1000, listingsVersion = FM.listingsVersion or 0, stockVersion = FM.stockVersion, pickStock = FM.stockVersion }
     end
-    FM.trade = { t = 1000, listingsVersion = FM.listingsVersion or 0, stockVersion = FM.stockVersion, pickStock = FM.stockVersion,
-        placeVersion = FM.placeVersion }
+    FM.trade = { t = 1000, listingsVersion = FM.listingsVersion or 0, stockVersion = FM.stockVersion, pickStock = FM.stockVersion }
 end
 
 -- Bag events, then the 2 s timers run out
@@ -185,41 +183,6 @@ H.test("stock: lock on, a change of your bags or bank computes nothing, the plan
     H.eq(computes.n, 0, "the table's tick or opening computes nothing either")
     H.eq(FM.trade.pickStock, planned, "made with the stock before")
     H.eq(FM.stockVersion ~= planned, true, "Refresh's tooltip sees the change")
-end)
-
--- Rule (FRV-99, FRV-455): Picks' "Where I am" is an input of the plan like your bags: a move keeps the plan, with
--- Auto-refresh on too (only new AH data plans by itself); the open table shows it and Refresh's tooltip names the move
-H.test("place: a move of Where I am keeps the plan, Auto-refresh on or off; Refresh's tooltip names it", function()
-    local state = { bags = 5, bank = 0, api = 0 }
-    local FM, env = Load(state)
-    env.maps = { [1414] = { name = "Kalimdor", mapType = 2, parentMapID = 947 },
-        [1438] = { name = "Teldrassil", mapType = 3, parentMapID = 1414 },
-        [1457] = { name = "Darnassus", mapType = 3, parentMapID = 1438 } }
-    env.playerMap = 1438
-    FM.PlaceMoved() -- where you are at login
-    FM.GetSettings().tablePicksLock = false
-    FM.SetPlace("picks", nil, FM.PLACE_HERE)
-    local shown, refreshes = false, 0
-    FM.TableShown = function() return shown end
-    FM.RefreshTable = function() refreshes = refreshes + 1 end
-    local computes = { n = 0 }
-    Planned(FM, computes)
-    FM.trade.pickPlace = FM.placeVersion
-    env.playerMap = 1457 -- into Darnassus with the table closed
-    FM.PlaceMoved()
-    FM.EnsureTrade()
-    H.eq(computes.n, 0, "the table opens: the plan stays")
-    H.eq(FM.trade.pickPlace ~= FM.placeVersion, true, "Refresh's tooltip sees the move")
-    shown = true
-    refreshes = 0
-    env.playerMap = 1438
-    FM.PlaceMoved()
-    H.same({ computes.n, refreshes }, { 0, 1 }, "the table shown: no new plan, shown again")
-    FM.GetSettings().tablePicksLock = true
-    env.playerMap = 1457
-    FM.PlaceMoved()
-    FM.EnsureTrade()
-    H.eq(computes.n, 0, "lock on: the plan keeps its vendors")
 end)
 
 H.test("stock: in combat the look waits for the end of the fight, which counts as one change", function()

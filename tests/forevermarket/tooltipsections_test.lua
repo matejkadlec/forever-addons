@@ -30,7 +30,7 @@
 
 local H = require("harness")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua",
     "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE, "ui/RowTips.lua" }
 
 local function Uncolored(text)
@@ -51,7 +51,7 @@ end
 -- A craft of Thick Armor Kit (as tests/forevermarket/rowtips_test.lua's): Cured Thick Hide crafted (17s 66c on the AH),
 -- Heavy Leather bought (crafting it from Medium Leather costs more), Salt at a vendor
 local function CraftRow()
-    return { key = "800", craft = { makes = 1, prof = "lw", recipe = "Thick Armor Kit", profName = "Leatherworking" },
+    return { key = "800", craft = { makes = 1, prof = "lw", recipe = "Thick Armor Kit", profName = "Leatherworking", learned = true },
         learned = true, sell = 50000, sellSrc = "ah", sellMin = 48000, sellMax = 52000, avgN = 6, cost = 4000, net = 47500,
         profit = 43500, p1g = 10.9, qty = 30, own = 2, sold12 = 12, sold3d = 10, minSell = 4300, mainKey = "910", maxMat = 9000,
         parts = {
@@ -170,7 +170,8 @@ H.test("tooltip sections: a section off drops its heading, its lines and the bla
     H.same(Headers(lines), { "Result per craft", "Sell" }, "Materials off")
     H.eq(Has(lines, "Cured Thick Hide"), false, "none of its lines")
     H.eq(lines[1].text ~= " " and Texts(lines)[2], "Thick Armor Kit, Leatherworking, makes 2", "the name, the recipe under it")
-    H.eq(lines[3].text, " ", "one blank line before Result per craft")
+    H.eq(Texts(lines)[3]:find("Can be crafted by Tester", 1, true) ~= nil, true, "who crafts it (FRV-622): " .. Texts(lines)[3])
+    H.eq(lines[4].text, " ", "one blank line before Result per craft")
     NoDoubleBlank(lines, "Materials off")
     -- the hover tooltip: the same lines, then the hints
     local tip = Hover(FM, env, "latest", row)

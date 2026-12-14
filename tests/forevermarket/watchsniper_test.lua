@@ -18,7 +18,7 @@ local F = require("fixtures")
 local B = F.Base36
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/SearchQueue.lua", "scan/Search.lua",
-    "scan/Sniper.lua", "trade/Calc.lua", "trade/Watch.lua" }
+    "scan/Sniper.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Watch.lua" }
 local LEATHER, CLOTH, SWORD = "2318", "2592", "2488" -- two commodities and an item sold per auction
 
 local function Load()

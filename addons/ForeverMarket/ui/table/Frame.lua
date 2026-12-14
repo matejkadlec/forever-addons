@@ -18,10 +18,10 @@ local FRAME_NAME, W, ROW_H, ROWS, TOP, FILTER_Y = T.FRAME_NAME, T.W, T.ROW_H, T.
 local LINE_Y, SUMMARY_Y, MAX_COLUMNS, H, GREY, view = T.LINE_Y, T.SUMMARY_Y, T.MAX_COLUMNS, T.H, T.GREY, T.view
 local Money, P1g, Count, Name = T.Money, T.P1g, T.Count, T.Name
 local TABS, TAB_STRIP, TAB_BY_ID = T.TABS, T.TAB_STRIP, T.TAB_BY_ID
-local Settings, CurrentTab, ProfFilter = T.Settings, T.CurrentTab, T.ProfFilter
+local Settings, CurrentTab = T.Settings, T.CurrentTab
 local HINT_R, HINT_G, HINT_B, TabTip = T.HINT_R, T.HINT_G, T.HINT_B, T.TabTip
 local SearchFavorites = T.SearchFavorites
-local Text, Button, PlaceDropdowns, FormulaDropdown = T.Text, T.Button, T.PlaceDropdowns, T.FormulaDropdown
+local Text, Button, FormulaDropdown = T.Text, T.Button, T.FormulaDropdown
 local FlipStaleText, StatusText = T.FlipStaleText, T.StatusText
 local SHORT_TEXT, SHORT_TIP, ProfitTooltip, BudgetTooltip = T.SHORT_TEXT, T.SHORT_TIP, T.ProfitTooltip, T.BudgetTooltip
 local SincePlan = T.SincePlan
@@ -247,8 +247,6 @@ local function CreateTable()
     end)
     -- the tab's main filters in this row (FRV-326, ui/Filters.lua), right of Rarities
     if FM.FilterRowCreate then FM.FilterRowCreate(f) end
-    -- Flip and Picks: where the vendors are (FRV-99, trade/Places.lua): Continent and Zone, each tab its own, saved
-    f.continent, f.zone = PlaceDropdowns(f)
     -- Favorites: "Search all at the AH" (FRV-47), every favorite in one search (Auctionator's shopping list, else
     -- Blizzard's Buy list)
     f.searchAll = Button(f, "Search all at the AH", 150, SearchFavorites)
@@ -470,38 +468,8 @@ local function CreateTable()
     budgetZone:SetPoint("TOPLEFT", budget, "TOPLEFT")
     budgetZone:SetPoint("BOTTOMRIGHT", f.profitPair.manualCheck, "BOTTOMRIGHT")
     FM.TourAnchor("table.budget", budgetZone)
-    -- profession filter: Blizzard's dropdown with every profession of this character, and of your other characters
-    -- (FRV-12: "Tailoring (Bankalt)", once per character that has it; the value "LW@Bankalt", FM.CraftInProf). Under
-    -- them the professions whose recipes ForeverArtisan never read (no window opened on that character yet)
-    local prof = CreateFrame("DropdownButton", nil, f, "WowStyle1DropdownTemplate")
-    prof:SetWidth(130)
-    if prof.SetupMenu then
-        prof:SetupMenu(function(_, root)
-            local function IsSelected(value) return (ProfFilter() or false) == value end
-            local function SetSelected(value)
-                if (ProfFilter() or false) == (value or false) then return end
-                Settings().tableProf = value or nil
-                -- the tabs it filters from their first row (FRV-360)
-                FM.TableFromTop("latest", "learn", "levelup", "picks")
-                FM.PlanPicks() -- the picks plan again: crafts and recipes of that profession only
-                FM.RefreshTable()
-            end
-            root:CreateRadio("All professions", IsSelected, SetSelected, false)
-            local sources = FM.Sources()
-            for _, p in ipairs(sources.profs or {}) do
-                root:CreateRadio(p.label or p.name or p.short, IsSelected, SetSelected, p.value or p.short)
-            end
-            local unread = sources.unread or {}
-            if unread[1] and root.CreateTitle then
-                root:CreateTitle("Recipes not read yet: open the window once on")
-                for _, u in ipairs(unread) do
-                    local who = u.current and "this character" or FM.CharacterLabel({ name = u.char, class = u.class })
-                    root:CreateTitle(u.prof .. ": " .. who)
-                end
-            end
-        end)
-    end
-    f.prof = prof
+    -- the profession and the character of the recipe tabs (FRV-622, ui/table/FilterRow.lua)
+    f.prof, f.char = T.ProfDropdown(f), T.CharDropdown(f)
     -- Picks: the Picks formula left of the profession (FRV-369, ui/table/FilterRow.lua)
     f.formula = FormulaDropdown(f)
     -- recompute: Blizzard's round arrow button (the AH has the same one)

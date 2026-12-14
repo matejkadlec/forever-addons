@@ -72,8 +72,8 @@ FM.PICKS_COUNT_UI = {
         -- the Picks formula's count (FRV-368)
         time = "One more pick would add less to the plan's profit than to its time. Optimized profit takes a pick that raises the profit by more than half of what it adds to the time (in percent), Maximize PPH one that raises it by more than all of it. Maximize PPG does not count time.",
     },
-    slotsTip = { "Picks count is currently set dynamically.", "Disable dynamic picks count in settings (Picks tab)",
-        "to be able to set it manually." },
+    slotsTip = { "The plan chooses the number of picks.", "To set it yourself, turn off \"Let the plan choose",
+        "the number of picks\" in Settings > Picks." },
 }
 -- The line's and the tooltip's text for a reason code (nil: none to name)
 function FM.PICKS_COUNT_UI.Text(why, n)
@@ -349,8 +349,6 @@ local function SincePlan()
     if trade.pickStock and (FM.stockVersion or 0) ~= trade.pickStock then bits[#bits + 1] = "a change in your bags, bank or mail" end
     -- a recipe learned since (FRV-208, FM.recipesVersion in trade/Sources.lua)
     if trade.pickRecipes and (FM.recipesVersion or 0) ~= trade.pickRecipes then bits[#bits + 1] = "a recipe you learned" end
-    -- Where I am moved since (FRV-99, FM.placeVersion in trade/Places.lua; FRV-455: no new plan by itself)
-    if trade.pickPlace and (FM.placeVersion or 0) ~= trade.pickPlace then bits[#bits + 1] = "a move of Where I am" end
     if #bits == 0 then return nil end
     local text = #bits == 1 and bits[1] or (table.concat(bits, ", ", 1, #bits - 1) .. " and " .. bits[#bits])
     return string.upper(text:sub(1, 1)) .. text:sub(2)

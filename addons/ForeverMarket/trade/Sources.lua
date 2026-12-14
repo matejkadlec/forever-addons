@@ -1296,7 +1296,7 @@ local function ReadContacts(profSkill, keyOf)
                 if gold then price = price * mul / div end
                 if id and paid then
                     local stack = (type(it.stack) == "number" and it.stack > 0) and it.stack or 1
-                    -- zone: the zone's name, for a vendor without a mapID (the place filter, trade/Places.lua)
+                    -- zone: the zone's name, for a vendor without a mapID (FM.OfferMap, trade/Places.lua)
                     local offer = { unit = price / stack, price = price, stack = stack, where = Place(entry), limited = limited,
                         npc = entry.name, mapID = entry.mapID or entry.m, x = entry.x, y = entry.y, zone = entry.zone or entry.mapName,
                         repFrom = adj and adj.rep, barter = adj and adj.barter }
@@ -2223,22 +2223,20 @@ end
 -- specializations, the recipes its window listed (R.windowRecipes); a craft carries its character (char, charName,
 -- charClass, other, charLevel, scanned: when ForeverArtisan last read that character's recipes). One row per product:
 -- the logged-in character when it knows the recipe, else another character that knows it (the latest seen first),
--- else the one that can learn it cheapest (the logged-in one at the same price); craft.knownBy names the other
--- characters that know it. byChar[key] = that character's own crafts by product (its materials are crafted from its
--- own recipes, trade/Calc.lua). profs: one entry per character and profession (value: the profession dropdown's,
--- label: its text); multi: more than one character has professions (the Character column); unread: professions
--- ForeverArtisan knows a character has but whose recipes it never read (the window never opened on it)
+-- else the one that can learn it cheapest (the logged-in one at the same price). byChar[key] = that character's own crafts by product (its materials are crafted from its
+-- own recipes, trade/Calc.lua). variants[key] = every character's own craft of a product that more than one of them
+-- has, in the characters' order, the recipes for a higher skill too (FRV-622: trade/Calc.lua prices each, the character
+-- dropdown and the filters choose, trade/Crafters.lua). profs: one entry per character and profession (value: the
+-- profession dropdown's, its short name); unread: professions ForeverArtisan knows a character has but whose recipes it never read (the window never opened on it)
 function FM.BuildSources()
     local me = FM.PlayerName()
     local chars = FM.CraftCharacters and FM.CraftCharacters() or { { key = me, name = me, current = true } }
     local mySpecs = ReadSpecs()
     local charRecipes, profs, profNames, unread = {}, {}, {}, {}
-    local withProfs = 0
     for _, c in ipairs(chars) do
         local account = AccountChar(c.who)
         -- another character's level as it last saved it, else ForeverArtisan's
         if not c.current and not c.level and account then c.level = tonumber(account.level) end
-        local has = false
         for _, prof in ipairs(PROFESSIONS) do
             local data = CharData(_G[prof.db], c.who)
             local trade = HasTrade(account, prof.name)
@@ -2250,22 +2248,14 @@ function FM.BuildSources()
                     c.current and learnedNow or nil) or nil
             end
             if data and type(data.recipes) == "table" and (data.skill or 0) > 0 then
-                has = true
                 profNames[prof.name] = true
                 charRecipes[#charRecipes + 1] = { c = c, prof = prof, data = data }
                 profs[#profs + 1] = { name = prof.name, short = prof.short, skill = data.skill, max = data.skillMax,
-                    char = c.key, class = c.class, current = c.current or nil,
-                    value = c.current and prof.short or (prof.short .. "@" .. c.key) }
+                    char = c.key, class = c.class, current = c.current or nil, value = prof.short }
             elseif trade then
                 unread[#unread + 1] = { char = c.key, class = c.class, current = c.current or nil, prof = prof.name }
             end
         end
-        if has then withProfs = withProfs + 1 end
-    end
-    local multi = withProfs > 1
-    for _, p in ipairs(profs) do
-        -- "Tailoring (Bankalt)" for another character's; the logged-in character's as before
-        p.label = (multi and not p.current) and string.format("%s (%s)", p.name, p.char) or p.name
     end
     -- ForeverArtisan's names of the recipe spells (FRV-458): a pattern's recipe is named by them, so it is found under
     -- the name ForeverArtisan keys the recipe by (its recipes' key, in the client's language)
@@ -2572,20 +2562,26 @@ function FM.BuildSources()
     local crafts = {}
     for _, c in ipairs(chars) do
         for _, craft in ipairs(perChar[c.key] and perChar[c.key].crafts or {}) do
-            if byKey[craft.key] == craft then
-                crafts[#crafts + 1] = craft
-                -- the other characters that know it, for the row tooltip
-                local knownBy
-                for _, o in ipairs(chars) do
-                    local theirs = o.key ~= c.key and byChar[o.key] and byChar[o.key][craft.key]
-                    if theirs and theirs.learned then
-                        knownBy = knownBy or {}
-                        knownBy[#knownBy + 1] = { key = o.key, name = o.name, class = o.class }
-                    end
+            if byKey[craft.key] == craft then crafts[#crafts + 1] = craft end
+        end
+    end
+    -- every character's own craft of a product (FRV-622), where more than one has it
+    local variants = {}
+    for _, c in ipairs(chars) do
+        local own = perChar[c.key]
+        for _, list in ipairs(own and { own.crafts, own.laterList } or {}) do
+            for _, craft in ipairs(list) do
+                -- (a recipe for a higher skill of a product the same character has another recipe of: the first counts)
+                if not (craft.later and own.byKey[craft.key]) then
+                    local all = variants[craft.key] or {}
+                    variants[craft.key] = all
+                    all[#all + 1] = craft
                 end
-                craft.knownBy = knownBy
             end
         end
+    end
+    for key, all in pairs(variants) do
+        if #all < 2 then variants[key] = nil end
     end
     -- a product one of your characters can already make (or learn now) needs no recipe for later; of the recipes for
     -- later the first character's
@@ -2602,8 +2598,8 @@ function FM.BuildSources()
     end
     -- skillSig: the skills these sources were built with (FRV-291: a skill-up builds them again, below)
     FM.sources = { crafts = crafts, byKey = byKey, byChar = byChar, later = later, laterByChar = laterByChar,
-        vendors = vendors, profs = profs,
-        multi = multi, unread = unread, me = me, built = FM.Now(), specs = mySpecs, skillSig = FM.SkillSignature() }
+        vendors = vendors, profs = profs, variants = variants,
+        unread = unread, me = me, built = FM.Now(), specs = mySpecs, skillSig = FM.SkillSignature() }
     return FM.sources
 end
 
@@ -2962,8 +2958,17 @@ function FM.VendorWithPlace(key)
     return best
 end
 
--- Where Track leads for an item: the row's own vendor when it has a known place (a Vendor flip or a vendor pick, the
--- one in the place filter's place, FRV-99); else the cheapest vendor with a known place that sells it; else, for a
+-- fn(row) for the rows of an item's recipe that a character can still learn (the Learn rows; a recipe one character
+-- knows and another can learn is in none of them, FRV-622: the Craft rows' other characters too)
+function FM.EachLearnRow(key, fn)
+    for _, list in ipairs({ FM.trade and FM.trade.learn or {}, FM.trade and FM.trade.crafts or {} }) do
+        FM.EachCrafterRow(list, function(row)
+            if row.key == key and row.learned == false and row.craft then fn(row) end
+        end)
+    end
+end
+
+-- Where Track leads for an item: the row's own vendor when it has a known place (a Vendor flip or a vendor pick); else the cheapest vendor with a known place that sells it; else, for a
 -- recipe you can still learn, the cheapest trainer or recipe vendor with a known place that teaches it, or the first
 -- mob or object that drops its pattern (FRV-535).
 -- Returns the place ({ npc, mapID, x, y, where }) and "buy", "learn" or "drop", or nil.
@@ -2972,17 +2977,15 @@ function FM.TrackTarget(key, own)
     local offer = FM.VendorWithPlace(key)
     if offer then return offer, "buy" end
     local best, bestPrice
-    for _, row in ipairs(FM.trade and (FM.trade.learn or FM.trade.crafts) or {}) do
-        if row.key == key and row.learned == false and row.craft then
-            for _, route in ipairs(row.craft.learnAll or row.craft.learn or {}) do
-                if route.mapID and route.x and route.y then
-                    -- a way without a price (one paid in Merchant's Favor, FRV-533) comes after the priced ones
-                    local price = FM.LearnRoutePrice and FM.LearnRoutePrice(row, route) or route.price or math.huge
-                    if not best or price < bestPrice then best, bestPrice = route, price end
-                end
+    FM.EachLearnRow(key, function(row)
+        for _, route in ipairs(row.craft.learnAll or row.craft.learn or {}) do
+            if route.mapID and route.x and route.y then
+                -- a way without a price (one paid in Merchant's Favor, FRV-533) comes after the priced ones
+                local price = FM.LearnRoutePrice and FM.LearnRoutePrice(row, route) or route.price or math.huge
+                if not best or price < bestPrice then best, bestPrice = route, price end
             end
         end
-    end
+    end)
     if best then return best, best.kind == "drop" and "drop" or "learn" end
     return nil
 end
@@ -2990,14 +2993,13 @@ end
 -- True when a recipe you can still learn is sold as a pattern on the AH. The row menu says so where
 -- Track would be, because a pattern on the AH has no NPC to send a TomTom arrow to.
 function FM.RecipeOnAH(key)
-    for _, row in ipairs(FM.trade and (FM.trade.learn or FM.trade.crafts) or {}) do
-        if row.key == key and row.learned == false and row.craft then
-            for _, route in ipairs(row.craft.learnAll or row.craft.learn or {}) do
-                if route.kind == "ah" then return true end
-            end
+    local found = false
+    FM.EachLearnRow(key, function(row)
+        for _, route in ipairs(row.craft.learnAll or row.craft.learn or {}) do
+            if route.kind == "ah" then found = true end
         end
-    end
-    return false
+    end)
+    return found
 end
 
 -- Track: a TomTom arrow to that place (its place in chat without TomTom); own = the row's vendor offer

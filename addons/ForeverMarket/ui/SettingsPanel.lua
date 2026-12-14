@@ -189,7 +189,7 @@ local INPUT_TIPS = {
     -- Picks has its own Profit in its row since FRV-126
     tableMinCraftPct = "Craft lists only the crafts that earn at least this % of what one item costs them, per item after the AH cut, while its filter Is profitable is checked (unchecked, it lists every craft). 0 to 999 (default 10, checked).",
     tableMinCraftAmount = "Craft lists only the crafts that earn at least this much per item after the AH cut, while its filter Is profitable is checked. Silver and copper 0 to 99 (default 0, unchecked).",
-    tableMinFlipPct = "Flip lists only the flips that earn at least this % of what one item costs, per item after the AH cut, Vendor flips too. An AH flip always earns at least 1s in all, a Vendor flip 10c per item. 0 to 999 (default 10, checked).",
+    tableMinFlipPct = "Flip lists only the flips that earn at least this % of what one item costs, per item after the AH cut, Vendor flips too. An AH flip earns at least 1s in all, a Vendor flip 10c per item. 0 to 999 (default 10).",
     tableMinFlipAmount = "Flip lists only the flips that earn at least this much per item after the AH cut, its Vendor flips too. Silver and copper 0 to 99 (default 0, unchecked).",
     -- the sniper's offer and purchase sounds (FRV-560)
     snipeOfferGap = "At most one offer sound per item in this many seconds: an item whose offers come and go does not ping at every search. 0: no limit. Whole numbers 0 to 60 (default 1).",
@@ -209,7 +209,7 @@ local INPUT_TIPS = {
 }
 
 -- How the % and the amount of the Picks row's Invest and Profit combine with both boxes checked (FRV-126): one dropdown
--- each, its choices named by their outcome (FRV-585; "Either must apply" / "Both must apply" until 1.162)
+-- each, its choices named by their outcome (FRV-585; "Either must apply" / "Both must apply" until 1.163)
 local LOGIC_CHOICES = {
     tableInvestLogic = { { value = "either", text = "The larger budget" }, { value = "both", text = "The smaller budget" } },
     tableProfitLogic = { { value = "either", text = "One is enough" }, { value = "both", text = "Both are needed" } },
@@ -1359,7 +1359,7 @@ function BUILD.Sniper(tab)
 
     -- FRV-558 (trade/SnipePrice.lua): what a snipe from the marketplace's table adds to the table's price, per tab
     g = Group(tab, "Price thresholds")
-    local intro = Text(g, "Added to the table's price when you snipe from a tab of the marketplace (Shift+click, the row menu), rounded up to a whole copper. A price watch's Snipe at, the \"Add item to Picks...\" and \"Snipe materials...\" dialogs and the sniper window send your prices as they are.")
+    local intro = Text(g, "Added to the table's price when you snipe from a tab of the marketplace (Shift+click, the row menu). Prices you type yourself are sent as they are: a price watch's Snipe at, the menu's dialogs, the sniper window.")
     dependents[#dependents + 1] = { controls = {}, texts = { intro }, part = "sniper" }
     for _, section in ipairs(FM.SNIPE_THR_SECTIONS) do ThresholdRows(g, section) end
     EndGroup(g)
@@ -1370,7 +1370,7 @@ function BUILD.Watchlist(tab)
     -- how a met watch says so (FRV-147): the chat line of FRV-145, the text on the screen, the sound with its list and
     -- play button, the taskbar flash; each applies at once
     Check(g, { key = "watchChat", part = "market", label = "Chat line when a watch is met",
-        tip = "One chat line when a check (" .. FM.IfFeed("a deep scan, a feed import, a search of the item", "a deep scan or a search of the item") .. ") finds price watches met: the items, their prices and conditions; a click opens the history. Off: Items > Watchlist still shows them met (default on)." })
+        tip = "One chat line when a check (" .. FM.IfFeed("a deep scan, a feed import, a search of the item", "a deep scan or a search of the item") .. ") finds watches met, with their prices; a click opens the history. Off: Items > Watchlist still shows them (default on)." })
     Check(g, { key = "watchText", part = "market", label = "Text on the screen",
         tip = "The chat line's summary in a box in the middle of the screen for about 6 seconds, under Camp Features' alerts; it takes no clicks (default on)." }, 2)
     local soundY = g.y
@@ -1398,7 +1398,7 @@ function BUILD.Watchlist(tab)
     -- FRV-151: watched items join the sniper's search round
     g = Group(tab, "Live checks")
     Check(g, { key = "watchLiveCheck", part = "market", part2 = "sniper", label = "Check watched items while the sniper window is open",
-        tip = "On (the default): while the sniper window is open at the Auction House, your watched items are searched too, after the sniped ones. A met watch is reported within about a minute instead of at the next deep scan. Needs the marketplace and the sniper on." })
+        tip = "Your watched items are searched too, after the sniped ones, so a met watch is reported within about a minute instead of at the next deep scan. Needs the marketplace and the sniper on (default on)." })
     EndGroup(g)
 end
 

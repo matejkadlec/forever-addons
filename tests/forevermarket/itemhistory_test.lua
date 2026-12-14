@@ -134,7 +134,7 @@ end)
 
 -- The window on stub frames: it draws without an error and says what the rules above say
 local UI_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Performance.lua", "trade/PriceHistory.lua",
-    "trade/Calc.lua", "ui/Chart.lua", "ui/PriceGraph.lua" }
+    "trade/Calc.lua", "trade/Crafters.lua", "ui/Chart.lua", "ui/PriceGraph.lua" }
 
 H.test("item history window: the item now, your last posts, sales and purchases, and an item never seen", function()
     local FM, env = H.LoadAddon("addons/ForeverMarket", UI_FILES)

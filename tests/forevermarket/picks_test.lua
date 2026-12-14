@@ -16,7 +16,7 @@
 local H = require("harness")
 local F = require("fixtures")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua",
     "trade/Listings.lua", "trade/Picks.lua", "ui/RowTips.lua" }
 local B = F.Base36
 local NOW_MINUTES = 400000 -- minutes since FM.EPOCH
@@ -740,64 +740,6 @@ H.test("picks: a plan made again after a search keeps the picks whose listings a
     H.eq(third.pickLeft, nil, "made again once more: the line goes")
 end)
 
--- Rule (FRV-99): the place filter of Picks (Continent, Zone) limits vendor flips to the vendors there: a vendor flip is
--- planned from the cheapest vendor in the place at its price, and its step names that vendor; an item none of whose
--- vendors is there is no pick and says so. Crafts and AH flips are not filtered by place.
-H.test("picks: with a place, vendor flips buy only from a vendor there; crafts and AH flips stay as they are", function()
-    local function Market(place)
-        local FM, env = Setup({ ["100"] = 27, ["104"] = 27, ["105"] = 27 })
-        env.maps = {
-            [1414] = { name = "Kalimdor", mapType = 2, parentMapID = 947 },
-            [1415] = { name = "Eastern Kingdoms", mapType = 2, parentMapID = 947 },
-            [1438] = { name = "Teldrassil", mapType = 3, parentMapID = 1414 },
-            [1457] = { name = "Darnassus", mapType = 3, parentMapID = 1438 },
-            [1439] = { name = "Darkshore", mapType = 3, parentMapID = 1414 },
-        }
-        if place then FM.SetPlace("picks", place[1], place[2]) end
-        local cheap = { where = "Darkshore vendor, Darkshore", mapID = 1439, unit = 1000 }
-        local dear = { where = "Darnassus vendor, Darnassus", mapID = 1457, unit = 1500 }
-        local vendor = { key = "104", sell = 10000, usual = 10000, vendorUnit = 1000, offer = cheap, offers = { cheap, dear },
-            qty = 200, own = 0, sold12 = 10 }
-        local flip = { key = "105", kind = "under", sell = 9999, usual = 10000, top = 4000, units = 5, support = 55, wall = 10000, qty = 60,
-            sold12 = 10, st = { u72 = 10000, buyers = 108, listed72 = 60, swing = 0.2, fresh = true } }
-        local view = View({
-            ["104"] = { ladder = { { 10000, 200 } }, qty = 200, own = 0 },
-            ["105"] = { ladder = { { 4000, 5 }, { 10000, 55 } }, qty = 60, own = 0 }
-        })
-        local out = { crafts = { Craft("100", 43) }, vendor = { vendor }, flips = { flip } }
-        return Compute(FM, env, out, view), out
-    end
-    local anywhere = Market(nil)
-    H.eq(anywhere["104"].invest, 5 * 1000, "Any / Any: the cheapest vendor, Darkshore")
-    local picks = Market({ 1414, 1457 })
-    H.eq(picks["104"].invest, 5 * 1500, "Darnassus: its vendor's price")
-    H.eq(picks["104"].offer.where, "Darnassus vendor, Darnassus", "the pick buys there (Track goes there)")
-    H.eq(picks["104"].steps[1]:find("at Darnassus vendor", 1, true) ~= nil, true, "its step names that vendor")
-    H.eq(picks["105"].invest, anywhere["105"].invest, "the AH flip as before")
-    H.eq(picks["100"].invest, anywhere["100"].invest, "the craft as before")
-    local none, out = Market({ 1415, nil })
-    H.eq(none["104"], nil, "Eastern Kingdoms: no vendor there, no vendor flip")
-    H.eq(out.pickWhy["104"], "no vendor on Eastern Kingdoms sells it with a profit (Continent, Zone)", "the reason")
-    H.eq(none["105"] ~= nil and none["100"] ~= nil, true, "the AH flip and the craft stay")
-end)
-
--- The place limits only what a pick buys: a vendor item you hold stays a Stock pick wherever its vendors are
-H.test("picks: with a place where none of its vendors is, a vendor item you hold is still a Stock pick", function()
-    local FM, env = Setup({ ["104"] = 27 })
-    env.maps = { [1414] = { name = "Kalimdor", mapType = 2, parentMapID = 947 },
-        [1415] = { name = "Eastern Kingdoms", mapType = 2, parentMapID = 947 },
-        [1439] = { name = "Darkshore", mapType = 3, parentMapID = 1414 } }
-    FM.Owned = function(key) if key == "104" then return 5, 5, 5, 5 end return 0, 0, 0, 0 end -- you hold 5 of it
-    FM.SetPlace("picks", 1415, nil) -- Eastern Kingdoms: its only vendor is in Darkshore
-    local cheap = { where = "Darkshore vendor, Darkshore", mapID = 1439, unit = 1000 }
-    local vendor = { key = "104", sell = 10000, usual = 10000, vendorUnit = 1000, offer = cheap, offers = { cheap },
-        qty = 200, own = 0, sold12 = 10 }
-    local view = View({ ["104"] = { ladder = { { 10000, 200 } }, qty = 200, own = 0 } })
-    local picks = Compute(FM, env, { vendor = { vendor } }, view)
-    H.eq(picks["104"] ~= nil and picks["104"].kind, "stock", "a Stock pick: list your 5")
-    H.eq(picks["104"].invest, 0, "it buys nothing")
-end)
-
 H.test("picks: the tooltip says when your auctions were never read, or how old the list is", function()
     local FM, env, r = Setup({ ["100"] = 27 })
     local picks = Compute(FM, env, { crafts = { Craft("100", 43) } })
@@ -930,7 +872,7 @@ H.test("picks: five good candidates for Picks 5 make the plan of before, 2g each
 end)
 
 ---------------------------------------------------------------- dynamic picks count (FRV-268)
--- Rule: with "Dynamic picks count" on (the default) a new plan reads every candidate on its own with the whole budget
+-- Rule: with "Let the plan choose the number of picks" on (the default) a new plan reads every candidate on its own with the whole budget
 -- and FM.PicksCount chooses its count (pickscount_test.lua has the rule); the plan is then made with that count in
 -- place of Y. While the count is dynamic a plan that fills every place is planned again too when one of its picks could
 -- not use more and another could: the gold flows to the picks that can use it, wherever they rank. Every craft needs
@@ -2477,9 +2419,11 @@ H.test("picks: Exclude stock for crafting leaves what waits in your mail out too
 end)
 
 -- FRV-11: what your other characters hold (FM.OtherCharsStock, scan/Characters.lua, characters_test.lua: by character,
--- the most first, empty while "Count my other characters" is off) is yours too: their materials are used after your
--- bags, bank and mail and before anything is bought, and the steps name the character to take them from
-local function OnChars(FM, byKey)
+-- the most first, empty while "Count my other characters" is off) is yours too with "Stock of all characters" checked
+-- (FRV-622, Picks' filter allStock, off by default): their materials are used after your bags, bank and mail and before
+-- anything is bought, and a step says who mails what to whom. Unchecked: only the stock of the character that crafts it
+local function OnChars(FM, byKey, own)
+    FM.FilterSet("picks").allStock = not own
     FM.OtherCharsStock = function(key)
         local list, all, free = {}, 0, 0
         for _, c in ipairs(byKey[key] or {}) do
@@ -2497,7 +2441,7 @@ H.test("picks: materials only on your other characters are taken from them, not 
     OnChars(FM, { ["990"] = { { "Bankalt", 20 } } })
     local pick = Compute(FM, env, { crafts = { LeatherCraft("130") } }, Leather())["130"]
     H.eq(HasStep(pick, "make 12"), true, "make 12: 120 Heavy Leather")
-    H.eq(pick.steps[1], "take 20 Heavy Leather from Bankalt", "the pickup names the character")
+    H.eq(pick.steps[1], "mail 20 Heavy Leather from Bankalt to Tester", "who mails them to whom")
     H.eq(StepStarting(pick, "use "), nil, "nothing of this character's")
     H.same(pick.buys, { { key = "990", ah = 100, top = 100 } }, "only the rest is bought")
     H.eq(pick.invest, 100 * 100, "Invest: the 100 bought")
@@ -2511,7 +2455,8 @@ H.test("picks: your own materials first, then your mail, then your other charact
     Own(FM, { ["990"] = { 9, 9, 9, 9 } })
     OnChars(FM, { ["990"] = { { "Bankalt", 20 }, { "Miner", 5 } } })
     local pick = Compute(FM, env, { crafts = { LeatherCraft("130") } }, Leather())["130"]
-    H.eq(pick.steps[1], "use 34 Heavy Leather from your bags, Bankalt and Miner", "one use step names them all")
+    H.eq(pick.steps[1], "use 9 Heavy Leather from your bags", "your own")
+    H.eq(pick.steps[2], "mail 25 Heavy Leather from Bankalt and Miner to Tester", "one mail step for theirs")
     H.same(pick.buys, { { key = "990", ah = 86, top = 100 } }, "the rest bought")
     H.eq(MaterialLine(FM, pick, "990"), "your 9, from Bankalt and Miner 25, buy 86 up to " .. Coins(100), "each named")
     -- more on them than the plan needs: yours and your mail are used up first, then only the character with the most
@@ -2520,14 +2465,15 @@ H.test("picks: your own materials first, then your mail, then your other charact
     InMail(FM, { ["990"] = 90 })
     OnChars(FM, { ["990"] = { { "Bankalt", 200 }, { "Miner", 5 } } })
     pick = Compute(FM, env, { crafts = { LeatherCraft("130") } }, Leather())["130"]
-    H.eq(pick.steps[1], "take 120 Heavy Leather from the mailbox and Bankalt", "the mailbox's 90, then 30 of Bankalt's")
+    H.eq(pick.steps[1], "take 90 Heavy Leather from the mailbox", "the mailbox's 90")
+    H.eq(pick.steps[2], "mail 30 Heavy Leather from Bankalt to Tester", "then 30 of Bankalt's")
     H.eq(StepStarting(pick, "buy "), nil, "nothing bought")
     H.eq(MaterialLine(FM, pick, "990"), "from the mailbox 90, from Bankalt 30", "the tooltip")
 end)
 
--- FRV-12: a pick of another character's recipe is done on that character (its steps "On Bankalt: ..."), so its use and
--- take steps name the places from its side: its own units are "your bags", the logged-in character's are a pickup by
--- its name; the tooltip's material lines stay the logged-in character's view
+-- FRV-12: a pick of another character's recipe is done on that character (its steps "On Bankalt: ..."), so its use
+-- step names the places from its side: its own units are "your bags", the logged-in character's are mailed to it
+-- (FRV-622); the tooltip's material lines stay the logged-in character's view
 H.test("picks: another character's recipe names its materials from that character's side (FRV-12)", function()
     local function AltPick(own, chars)
         local FM, env, r = Setup({ ["130"] = 27 })
@@ -2537,20 +2483,58 @@ H.test("picks: another character's recipe names its materials from that characte
         OnChars(FM, { ["990"] = chars })
         local row = LeatherCraft("130")
         row.craft.other, row.craft.char, row.craft.charName = true, "Bankalt", "Bankalt"
+        FM.GetSettings().tableChar = "all"
         return Compute(FM, env, { crafts = { row } }, Leather())["130"], FM
     end
     local pick, FM = AltPick({ 9, 9, 9, 9 }, { { "Bankalt", 20 }, { "Miner", 5 } })
     local me = FM.PlayerName()
     H.eq(pick.char, "Bankalt", "Bankalt's pick")
-    H.eq(pick.steps[1], "use 34 Heavy Leather from your bags, " .. me .. " and Miner", "Bankalt's own are its bags")
+    H.eq(pick.steps[1], "use 20 Heavy Leather from your bags", "Bankalt's own are its bags")
+    H.eq(pick.steps[2], "mail 14 Heavy Leather from " .. me .. " and Miner to Bankalt", "the others' are mailed to it")
     H.eq(MaterialLine(FM, pick, "990"), "your 9, from Bankalt and Miner 25, buy 86 up to " .. Coins(100),
         "the tooltip as before")
     pick = AltPick({ 9, 9, 9, 9 }, {})
-    H.eq(pick.steps[1], "take 9 Heavy Leather from " .. me, "only the logged-in character's: a pickup from it")
+    H.eq(pick.steps[1], "mail 9 Heavy Leather from " .. me .. " to Bankalt", "only the logged-in character's: mailed to it")
     H.eq(StepStarting(pick, "use "), nil, "nothing of Bankalt's own")
     pick = AltPick(nil, { { "Bankalt", 20 } })
     H.eq(pick.steps[1], "use 20 Heavy Leather from your bags", "only Bankalt's: used where it is")
-    H.eq(StepStarting(pick, "take "), nil, "nothing to take")
+    H.eq(StepStarting(pick, "mail "), nil, "nothing to mail")
+end)
+
+-- FRV-622: "Stock of all characters" unchecked (the default)
+H.test("picks: without Stock of all characters a pick uses only the stock of the character that crafts it", function()
+    local FM, env, r = Setup({ ["130"] = 27 })
+    FM_Money = FM.FormatMoney
+    r.names["990"] = "Heavy Leather"
+    H.eq(FM.FilterSet("picks").allStock, false, "unchecked by default")
+    Own(FM, { ["990"] = { 9, 9, 9, 9 } })
+    OnChars(FM, { ["990"] = { { "Bankalt", 20 }, { "Miner", 5 } } }, true)
+    local pick = Compute(FM, env, { crafts = { LeatherCraft("130") } }, Leather())["130"]
+    H.eq(pick.steps[1], "use 9 Heavy Leather from your bags", "yours")
+    H.eq(StepStarting(pick, "mail "), nil, "nobody mails anything")
+    H.same(pick.buys, { { key = "990", ah = 111, top = 100 } }, "the rest bought")
+    H.eq(MaterialLine(FM, pick, "990"), "your 9, buy 111 up to " .. Coins(100), "the tooltip")
+    -- Bankalt's recipe: Bankalt's 20 alone
+    FM, env, r = Setup({ ["130"] = 27 })
+    r.names["990"] = "Heavy Leather"
+    Own(FM, { ["990"] = { 9, 9, 9, 9 } })
+    OnChars(FM, { ["990"] = { { "Bankalt", 20 }, { "Miner", 5 } } }, true)
+    FM.GetSettings().tableChar = "all"
+    local row = LeatherCraft("130")
+    row.craft.other, row.craft.char, row.craft.charName = true, "Bankalt", "Bankalt"
+    pick = Compute(FM, env, { crafts = { row } }, Leather())["130"]
+    H.eq(pick.steps[1], "use 20 Heavy Leather from your bags", "Bankalt's")
+    H.same(pick.buys, { { key = "990", ah = 100, top = 100 } }, "the rest bought, though you hold 9")
+    H.eq(MaterialLine(FM, pick, "990"), "from Bankalt 20, buy 100 up to " .. Coins(100), "the tooltip")
+end)
+
+H.test("picks: Stock of all characters is off while Exclude stock for crafting is checked", function()
+    local FM, env, r = Setup({ ["132"] = 27 })
+    r.names["132"] = "Hillman's Cloak"
+    OnChars(FM, { ["132"] = { { "Bankalt", 20 } } })
+    FM.FilterSet("picks").noStock = true
+    local pick = Compute(FM, env, { crafts = { Craft("132", 400) } })["132"]
+    H.eq(HasStep(pick, "make 18"), true, "Bankalt's finished units do not count either")
 end)
 
 H.test("picks: Exclude stock for crafting leaves your other characters' materials out too; none counted, as before (FRV-11)", function()
@@ -2643,14 +2627,14 @@ H.test("picks: soulbound units you hold are no stock to sell", function()
     H.eq(HasStep(pick, "make 18"), true, "make 18")
 end)
 
-H.test("picks: units for sale on your other characters count like yours, fetched before they are listed (FRV-11)", function()
+H.test("picks: units for sale on your other characters count like yours, mailed before they are listed (FRV-11)", function()
     local FM, env, r = Setup({ ["132"] = 27 })
     r.names["132"] = "Hillman's Cloak"
     Own(FM, { ["132"] = { 10, 10, 10, 10 } })
     OnChars(FM, { ["132"] = { { "Bankalt", 20 } } })
     local pick = Compute(FM, env, { crafts = { Craft("132", 400) } })["132"]
     H.eq(pick and pick.kind, "stock", "a Stock pick: the 30 cover it")
-    H.eq(pick.steps[1], "take 8 Hillman's Cloak from Bankalt", "your 10 first, 8 of Bankalt's")
+    H.eq(pick.steps[1], "mail 8 Hillman's Cloak from Bankalt to Tester", "your 10 first, 8 of Bankalt's")
     H.eq(pick.steps[2]:sub(1, 16), "list your 18 at ", "then list 18")
 end)
 
@@ -2659,7 +2643,7 @@ H.test("picks: soulbound units on your other characters are no stock to sell (FR
     OnChars(FM, { ["132"] = { { "Bankalt", 20, 0 } } }) -- 20 held, none sellable
     local pick = Compute(FM, env, { crafts = { Craft("132", 400) } })["132"]
     H.eq(HasStep(pick, "make 18"), true, "make 18")
-    H.eq(StepStarting(pick, "take "), nil, "nothing to fetch")
+    H.eq(StepStarting(pick, "mail "), nil, "nothing to mail")
 end)
 
 -- FRV-89: "Exclude already listed items": an item is no pick once your listings reach its thresholds. FRV-389: four
@@ -3109,6 +3093,7 @@ H.test("picks: another character's recipe at an unknown level is not held back b
     env.UnitLevel = function() return 30 end
     local recipe = LevelRecipe("134", 45)
     recipe.craft.other, recipe.craft.char, recipe.craft.charName = true, "Bankalt", "Bankalt"
+    FM.GetSettings().tableChar = "all"
     local out = { crafts = { recipe } }
     local pick = Compute(FM, env, out)["134"]
     H.eq(pick and pick.kind, "learn", "learn and make on Bankalt: your level 30 does not count")
@@ -3123,6 +3108,9 @@ H.test("picks: another character's recipe counts its own level, its pick names t
     local known = Craft("135", 60)
     known.craft.other, known.craft.char, known.craft.charName, known.craft.charClass = true, "Bankalt", "Bankalt", "MAGE"
     local out = { crafts = { recipe, known } }
+    Compute(FM, env, out)
+    H.eq(out.pickWhy["135"], "a recipe of another of your characters (Character)", "the logged-in one chosen: not Bankalt's")
+    FM.GetSettings().tableChar = "all"
     local picks = Compute(FM, env, out)
     H.eq(picks["134"], nil, "Bankalt is 40: no pick, though you are 60")
     H.eq(out.pickWhy["134"], "needs level 45, Bankalt is 40 (Over character level is off)", "the reason names Bankalt")
@@ -3531,7 +3519,7 @@ end)
 -- forgotten with /fm forget does not count.
 H.test("budget: Gold of all characters adds your other characters' last recorded gold, a forgotten one does not count", function()
     local FM, env = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua",
-        "scan/Ledger.lua", "scan/Characters.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua" })
+        "scan/Ledger.lua", "scan/Characters.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua" })
     FM.InitializeSavedData()
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.102 (FRV-368)
@@ -3633,6 +3621,7 @@ H.test("picks: another character's pick uses its own materials first, a later pi
         local first = Craft("133", 20, 1, 50000) -- sells at 5g: pick #1, room for 5 crafts (50 Heavy Leather)
         first.parts = { { key = "990", n = 10, unit = 100, src = "ah" } }
         first.craft.other, first.craft.char, first.craft.charName = true, "Bankalt", "Bankalt"
+        FM.GetSettings().tableChar = "all"
         return Compute(FM, env, { crafts = { first, LeatherCraft("130") } }, Leather()), FM
     end
     local picks, FM = TwoPicks(50)
@@ -3640,17 +3629,18 @@ H.test("picks: another character's pick uses its own materials first, a later pi
     H.eq(picks["133"].char, "Bankalt", "pick #1 is Bankalt's")
     H.eq(picks["133"].rank, 1, "the dearer craft is pick #1")
     H.eq(picks["133"].steps[1], "use 50 Heavy Leather from your bags", "Bankalt uses its own 50")
-    H.eq(StepStarting(picks["133"], "take "), nil, "nothing taken from " .. me)
+    H.eq(StepStarting(picks["133"], "mail "), nil, "nothing mailed by " .. me)
     H.eq(MaterialLine(FM, picks["133"], "990"), "from Bankalt 50", "its tooltip from your side: Bankalt's units")
     H.eq(picks["130"].rank, 2, "pick #2 is yours")
     H.eq(picks["130"].steps[1], "use 50 Heavy Leather from your bags", "you use your own 50")
-    H.eq(StepStarting(picks["130"], "take "), nil, "nothing taken from Bankalt")
+    H.eq(StepStarting(picks["130"], "mail "), nil, "nothing mailed by Bankalt")
     H.eq(MaterialLine(FM, picks["130"], "990"), "your 50 (of your 100, pick #1 uses 50), buy 70 up to " .. Coins(100),
         "its tooltip: your bags' 50")
     -- Bankalt holds more than its pick uses: your pick uses your 50 first, then the rest of Bankalt's
     picks = TwoPicks(80)
     H.eq(picks["133"].steps[1], "use 50 Heavy Leather from your bags", "Bankalt's pick: its own 50 of 80")
-    H.eq(picks["130"].steps[1], "use 80 Heavy Leather from your bags and Bankalt", "yours: your 50, then Bankalt's 30 left")
+    H.eq(picks["130"].steps[1], "use 50 Heavy Leather from your bags", "yours: your 50")
+    H.eq(picks["130"].steps[2], "mail 30 Heavy Leather from Bankalt to " .. me, "then Bankalt's 30 left")
 end)
 
 -- Rule (FRV-67): a pick carries On AH (yours), C/8h and C/24h of the market row it was made from
@@ -3708,12 +3698,12 @@ end
 H.test("profit: 10% and 25c both checked, a pick earning 9% but 30c passes with Either, not with Both", function()
     local both = { tableProfitPctOn = true, tableProfitPct = 10, tableProfitManual = true, tableProfitAmount = 25 }
     local pick, out = NinePercent(both)
-    H.eq(pick ~= nil, true, "Either must apply (the default): 25c is the minimum, a pick")
+    H.eq(pick ~= nil, true, "One is enough (the default): 25c is the minimum, a pick")
     H.same(out.pickProfit, { pct = 10, amount = 25, logic = "either" }, "the plan knows its Profit")
     both.tableProfitLogic = "both"
     local FM
     pick, out, FM = NinePercent(both)
-    H.eq(pick, nil, "Both must apply: 10% = 33c is the minimum, no pick")
+    H.eq(pick, nil, "Both are needed: 10% = 33c is the minimum, no pick")
     H.eq(out.pickWhy["150"], "under your minimum profit per item, 10% = " .. Mo(FM, 33) .. " and " .. Mo(FM, 25)
         .. ", the higher one", "the reason names the Profit value")
     -- the % alone (the default 10%) and the amount alone (25c)
@@ -3744,11 +3734,11 @@ H.test("budget: Invest 90% and 10g both checked: the smaller budget by default, 
     local FM = Setup({})
     local s = { tableInvestPctOn = true, tableInvestPct = 90, tableInvestManual = true, tableInvestAmount = 100000 }
     local b = FM.PicksBudget(1000000, s)
-    H.same({ b.mode, b.logic, b.budget, b.used }, { "both", "both", 100000, "manual" }, "Both must apply: 10g")
+    H.same({ b.mode, b.logic, b.budget, b.used }, { "both", "both", 100000, "manual" }, "The smaller budget: 10g")
     H.same({ b.pctBudget, b.manualBudget }, { 900000, 100000 }, "both budgets known")
     s.tableInvestLogic = "either"
     b = FM.PicksBudget(1000000, s)
-    H.same({ b.mode, b.logic, b.budget, b.used }, { "both", "either", 900000, "pct" }, "Either must apply: 90g")
+    H.same({ b.mode, b.logic, b.budget, b.used }, { "both", "either", 900000, "pct" }, "The larger budget: 90g")
     -- the amount over your gold is capped (at 90% of it until 1.75, FRV-250); the cap says so only while the amount is
     -- the budget
     s.tableInvestAmount, s.tableInvestPct, s.tableInvestLogic = 2000000, 50, "either"
@@ -3763,11 +3753,11 @@ H.test("budget: Invest 90% and 10g both checked: the smaller budget by default, 
         tableInvestAmount = 5000 }, 10000)
     local out = { crafts = FourCrafts() }
     Compute(FM, env, out)
-    H.eq(out.pickNeed, 5000, "90s and 50s, Both must apply: 5 crafts of 10s")
+    H.eq(out.pickNeed, 5000, "90s and 50s, the smaller budget: 5 crafts of 10s")
     FM.GetSettings().tableInvestLogic = "either"
     out = { crafts = FourCrafts() }
     Compute(FM, env, out)
-    H.eq(out.pickNeed, 9000, "Either must apply: 9 crafts")
+    H.eq(out.pickNeed, 9000, "the larger budget: 9 crafts")
 end)
 
 -- Rule: a locked plan (Lock plan after refresh) keeps every field the plan writes through an automatic pass

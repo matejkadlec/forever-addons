@@ -1,22 +1,27 @@
 -- ForeverMarket: the professions of your other characters (FRV-12; scan/Characters.lua FM.CraftCharacters,
--- trade/Sources.lua FM.BuildSources, the craft helpers in core/Core.lua).
+-- trade/Sources.lua FM.BuildSources, the craft helpers in core/Core.lua) and the character choice of Picks, Craft and
+-- Learn (FRV-622; trade/Crafters.lua).
 -- Rules:
 --   * the characters read: the logged-in one first, then, while "Count my other characters" is on, every other one of
 --     this realm and faction that ForeverMarket knows with its GUID (R.charInfo), the latest seen first; a character
 --     of another realm or faction (another bucket) or one forgotten with /fm forget is not read
 --   * a character's recipes are its ForeverArtisan entries by its first name and its GUID's last part
 --   * one row per product: the logged-in character's when it knows the recipe, else another character's that knows
---     it, else the one that can learn it cheapest (the logged-in one at the same price); craft.knownBy names the other
---     characters that know it
---   * the profession dropdown: the logged-in character's professions as before ("LW"), another character's once per
---     character ("Leatherworking (Bankalt)", "LW@Bankalt"); multi only while more than one character has professions;
---     a profession ForeverArtisan knows a character has but whose recipes it never read is listed apart (unread)
+--     it, else the one that can learn it cheapest (the logged-in one at the same price); sources.variants[key] has each
+--     character's own craft of a product two or more of them have
+--   * the profession dropdown: each profession any of your characters has, once ("LW"); a profession ForeverArtisan knows
+--     a character has but whose recipes it never read is listed apart (unread)
+--   * the character dropdown: one character (the logged-in one by default) or all of them. One chosen: only its crafts
+--     and recipes. All: a product is listed when any character passes the tab's filters at its own numbers, named in
+--     order: who knows the recipe before who would learn it, then the logged-in one, the better placed one, the higher
+--     skill, the name
 --   * another character's skill and level count for its recipes (Picks: Learnable), its standing is not known
 --   * Picks' steps of another character's recipe start "On Bankalt: "
 
 local H = require("harness")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Characters.lua", "trade/Sources.lua" }
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Characters.lua", "trade/Sources.lua",
+    "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua" }
 local NOW = 1795100000 -- epoch seconds
 local ME, ALT, STRANGER = "Player-1-0000000A", "Player-1-0000000B", "Player-1-0000000C"
 
@@ -116,8 +121,10 @@ H.test("crafters: one row per product, the logged-in character's when it knows t
     local both = s.byKey["2001"]
     H.eq(both.char, "Tester", "both know Both Belt: the logged-in character crafts it")
     H.eq(both.other, nil, "not another character's")
-    H.eq(both.knownBy and #both.knownBy, 1, "one other knows it")
-    H.eq(both.knownBy[1].name, "Bankalt", "Bankalt knows it too")
+    local variants = s.variants["2001"]
+    H.eq(variants and #variants, 2, "both characters' own crafts of it")
+    H.same({ variants[1].char, variants[2].char }, { "Tester", "Bankalt" }, "in the characters' order")
+    H.eq(s.variants["2002"], nil, "Mine Only: one character")
     H.eq(s.byKey["2002"].char, "Tester", "Mine Only")
     local alt = s.byKey["2004"]
     H.eq(alt.char, "Bankalt", "Alt Only is Bankalt's")
@@ -188,16 +195,15 @@ H.test("crafters: a vendor pattern Already known to the character that opened th
     H.eq(s.byChar.Bankalt["2008"], nil, "nor Lined Vest")
 end)
 
-H.test("crafters: the profession dropdown lists another character's profession once per character", function()
+H.test("crafters: the profession dropdown lists each profession of your characters once", function()
     local FM = Load()
     local s = FM.BuildSources()
-    H.eq(s.multi, true, "two characters have professions")
-    H.eq(#s.profs, 2, "Leatherworking twice")
-    H.eq(s.profs[1].label, "Leatherworking", "the logged-in character's as before")
-    H.eq(s.profs[1].value, "LW", "its value as before")
-    H.eq(s.profs[2].label, "Leatherworking (Bankalt)", "Bankalt's")
-    H.eq(s.profs[2].value, "LW@Bankalt", "its value")
-    H.eq(s.profs[2].skill, 210, "its skill")
+    H.eq(#s.profs, 2, "read per character: Leatherworking twice")
+    H.eq(s.profs[2].skill, 210, "Bankalt's skill")
+    H.same(FM.ProfessionChoices(s), { { value = "LW", name = "Leatherworking" } }, "one entry, without a character")
+    s.profs[3] = { name = "Cooking", short = "Cook", value = "Cook", char = "Bankalt" }
+    H.same(FM.ProfessionChoices(s), { { value = "Cook", name = "Cooking" }, { value = "LW", name = "Leatherworking" } },
+        "one only Bankalt has too, by name")
     H.eq(#s.unread, 1, "one profession not read yet")
     H.eq(s.unread[1].char, "Bankalt", "Bankalt's")
     H.eq(s.unread[1].prof, "Tailoring", "Tailoring")
@@ -207,35 +213,162 @@ H.test("crafters: off, only your data or no ForeverArtisan: nothing of another c
     local FM = Load()
     FM.GetSettings().stockOtherChars = false
     local s = FM.BuildSources()
-    H.eq(s.multi, false, "the setting off: one character")
+    H.eq(#FM.ProfessionChoices(s), 1, "the setting off: one character's")
     H.eq(#s.profs, 1, "the logged-in character's profession")
-    H.eq(s.profs[1].label, "Leatherworking", "as before")
+    H.eq(s.profs[1].name, "Leatherworking", "as before")
     H.eq(s.byKey["2004"], nil, "no recipe of Bankalt")
     H.eq(s.byKey["2005"], nil, "High Skill waits for your skill (Learn only)")
     FM = Load({ mineOnly = true })
     s = FM.BuildSources()
-    H.eq(s.multi, false, "Bankalt has no profession data")
+    H.eq(#s.profs, 1, "Bankalt has no profession data")
     H.eq(s.byKey["2001"].char, "Tester", "your recipes")
     FM = Load({ noArtisan = true })
     s = FM.BuildSources()
     H.eq(#s.crafts, 0, "no crafts without ForeverArtisan")
-    H.eq(s.multi, false, "one character")
+    H.eq(#s.profs, 0, "no profession data")
     H.eq(#s.unread, 0, "nothing unread")
 end)
 
-H.test("crafters: a profession of the dropdown and its fallback when that character is no longer read", function()
+H.test("crafters: a profession of the dropdown; one saved with a character before 1.164 reads as the profession", function()
     local FM = Load()
     local s = FM.BuildSources()
     local mine, alt = s.byKey["2002"], s.byKey["2004"]
     H.eq(FM.CraftInProf(mine, nil), true, "all professions")
     H.eq(FM.CraftInProf(mine, "LW"), true, "your Leatherworking")
-    H.eq(FM.CraftInProf(alt, "LW"), false, "Bankalt's is not yours")
-    H.eq(FM.CraftInProf(alt, "LW@Bankalt"), true, "Bankalt's Leatherworking")
-    H.eq(FM.CraftInProf(mine, "LW@Bankalt"), false, "yours is not Bankalt's")
-    H.eq(FM.CraftInProf(alt, "Tail@Bankalt"), false, "another profession")
-    H.eq(FM.TableProf({ tableProf = "LW@Bankalt" }), "LW@Bankalt", "read: kept")
-    H.eq(FM.TableProf({ tableProf = "LW" }), "LW", "yours")
-    H.eq(FM.TableProf({ tableProf = "LW@Gone" }), nil, "a character no longer read: all professions")
+    H.eq(FM.CraftInProf(alt, "LW"), true, "Bankalt's too")
+    H.eq(FM.CraftInProf(alt, "Tail"), false, "another profession")
+    H.eq(FM.TableProf({ tableProf = "LW" }), "LW", "read: kept")
+    H.eq(FM.TableProf({ tableProf = "LW@Bankalt" }), "LW", "an earlier version's Leatherworking (Bankalt)")
+    H.eq(FM.TableProf({}), nil, "nothing saved: all professions")
+end)
+
+H.test("crafters: the character dropdown: every character by name, the logged-in one by default, the choice kept", function()
+    local FM = Load()
+    FM.R().charInfo.Aaron = { guid = "Player-1-0000000D", class = "ROGUE", seen = NOW - 5000 }
+    local list = FM.CharacterChoices()
+    H.eq(Keys(list), "Aaron,Bankalt,Tester", "by name")
+    H.eq(list[2].class, "MAGE", "with its class")
+    H.eq(FM.TableChar(), "Tester", "nothing saved: the logged-in one")
+    H.eq(FM.SetTableChar("Tester"), false, "chosen already: nothing changes")
+    H.eq(FM.SetTableChar("Bankalt"), true, "Bankalt chosen")
+    H.eq(FM.TableChar(), "Bankalt", "read back")
+    H.eq(FM.SetTableChar("all"), true, "All characters")
+    H.eq(FM.GetSettings().tableChar, "all", "saved")
+    H.eq(FM.SetTableChar("Tester"), true, "back to the logged-in one")
+    H.eq(FM.GetSettings().tableChar, nil, "nothing saved for it: whoever is logged in")
+    FM.GetSettings().tableChar = "Gone"
+    H.eq(FM.TableChar(), "Tester", "a character no longer known: the logged-in one")
+end)
+
+-- The maps of these tests: 1453 Stormwind (a capital) and 1429 Elwynn Forest in the Eastern Kingdoms (1415), 1439
+-- Darkshore in Kalimdor (1414)
+local MAPS = {
+    [1414] = { name = "Kalimdor", mapType = 2, parentMapID = 947 },
+    [1415] = { name = "Eastern Kingdoms", mapType = 2, parentMapID = 947 },
+    [947] = { name = "Azeroth", mapType = 1, parentMapID = 946 },
+    [1439] = { name = "Darkshore", mapType = 3, parentMapID = 1414 },
+    [1429] = { name = "Elwynn Forest", mapType = 3, parentMapID = 1415 },
+    [1436] = { name = "Westfall", mapType = 3, parentMapID = 1415 },
+    [1453] = { name = "Stormwind City", mapType = 3, parentMapID = 1415 },
+}
+
+-- One character's row of a product; o: learned, skill, level, learnAll, route
+local function CharRow(char, o)
+    return { key = "1", learned = o.learned, skillNow = o.skill, learnRoute = o.route, craft = { key = "1", prof = "LW",
+        profName = "Leatherworking", char = char, charName = char, charClass = o.class, other = char ~= "Tester" or nil,
+        learned = o.learned, skillNow = o.skill, charLevel = o.level, learnAll = o.learnAll, learn = o.learnAll,
+        later = o.later } }
+end
+
+local function Chars(FM, env, maps)
+    env.maps = MAPS
+    FM.PlacesReset()
+    for char, map in pairs(maps) do
+        FM.R().charInfo[char] = FM.R().charInfo[char] or {}
+        FM.R().charInfo[char].map = map
+    end
+end
+
+H.test("crafters: their order: the logged-in one, the better placed one, the higher skill, the name", function()
+    local FM, env = Load()
+    local function Order(maps, rows)
+        Chars(FM, env, maps)
+        local _, entries = FM.SortCrafters(rows)
+        local names = {}
+        for i, e in ipairs(entries) do names[i] = e.name end
+        return table.concat(names, ",")
+    end
+    local known = { learned = true, skill = 200 }
+    H.eq(Order({ Bankalt = 1453, Tester = 1429 }, { CharRow("Bankalt", known), CharRow("Tester", known) }), "Tester,Bankalt",
+        "the logged-in one first, wherever it is")
+    H.eq(Order({ Ann = 1429, Bob = 1453 }, { CharRow("Ann", known), CharRow("Bob", { learned = true, skill = 100 }) }), "Bob,Ann",
+        "a craft: the one in a capital city before the higher skill")
+    H.eq(Order({ Ann = 1429, Bob = 1439 }, { CharRow("Ann", { learned = true, skill = 100 }), CharRow("Bob", known) }), "Bob,Ann",
+        "none in a capital: the higher skill")
+    H.eq(Order({ Ann = 1429, Bob = 1439 }, { CharRow("Bob", known), CharRow("Ann", known) }), "Ann,Bob", "the same skill: by name")
+    -- a recipe to learn: at the trainer's zone, then its continent, then the rest
+    local trainer = { kind = "trainer", mapID = 1429, zone = "Elwynn Forest" }
+    local function Learner(char, skill) return CharRow(char, { learned = false, skill = skill, route = trainer }) end
+    H.eq(Order({ Ann = 1439, Bob = 1453, Cid = 1429 }, { Learner("Ann", 300), Learner("Bob", 200), Learner("Cid", 100) }),
+        "Cid,Bob,Ann", "a trainer in Elwynn Forest: there, then the Eastern Kingdoms, then Kalimdor")
+    local ah = { kind = "ah", key = "77" }
+    H.eq(Order({ Ann = 1429, Bob = 1453 }, { CharRow("Ann", { learned = false, skill = 300, route = ah }),
+        CharRow("Bob", { learned = false, skill = 100, route = ah }) }), "Bob,Ann", "a pattern on the AH: the capital city")
+end)
+
+H.test("crafters: All characters: each is judged by the tab's filters at its own skill, level and standing", function()
+    local FM, env = Load()
+    Chars(FM, env, {})
+    local filters = { learn = true, overSkill = true, overSkillCap = 10, overLevel = false, overLevelCap = 5, overRep = false,
+        learnOverRep = false, skillUp = 0 }
+    local function Way(req, level, rep) return { { kind = "trainer", req = req, level = level, price = 100, repReq = rep } } end
+    local function Names(rows, tabId, char, prof)
+        for _, row in ipairs(rows) do row.variants = rows end
+        local row, why = FM.CrafterRow(rows[1], tabId or "learn", filters, char or "all", prof)
+        if not row or why then return nil, why end
+        local names = {}
+        for i, e in ipairs(FM.RowCrafters(row, tabId or "learn")) do names[i] = e.name end
+        return table.concat(names, ",")
+    end
+    local function Ann(o) return CharRow("Ann", o) end
+    local function Bob(o) return CharRow("Bob", o) end
+    local function L(skill, level, ways) return { learned = false, skill = skill, level = level, learnAll = ways } end
+    H.eq(Names({ Ann(L(200, 60, Way(205, 0))), Bob(L(180, 60, Way(205, 0))) }), "Ann", "the skill cap of 10: Bob at 180 is 25 short")
+    H.eq(Names({ Ann(L(200, 40, Way(200, 45))), Bob(L(200, 60, Way(200, 45))) }), "Bob", "level 45: Ann is 40")
+    H.eq(Names({ Ann(L(200, nil, Way(200, 45))), Bob(L(200, 60, Way(200, 45))) }), "Ann,Bob", "a level not known is no limit")
+    local row, why = Names({ Ann(L(100, 60, Way(200, 0))), Bob(L(120, 60, Way(200, 0))) })
+    H.eq(row, nil, "nobody passes")
+    H.eq(why, "Over skill level / Over character level", "the filter that left it out")
+    -- a standing one of them has
+    FM.RepLocked = function(craft) return craft.char == "Ann" end
+    H.eq(Names({ Ann(L(200, 60, Way(200, 0))), Bob(L(200, 60, Way(200, 0))) }), "Bob", "the reputation: Ann lacks it")
+    FM.RepLocked = nil
+    -- Craft: who knows it before who would learn it
+    local knows = { learned = true, skill = 150 }
+    H.eq(Names({ Ann(L(300, 60, Way(200, 0))), Bob(knows) }, "latest"), "Bob", "Craft: Bob knows it")
+    H.eq(Names({ Ann(L(300, 60, Way(200, 0))), Bob(knows) }, "learn"), nil, "Learn: nothing to learn, Bob knows it")
+    H.eq(Names({ Ann(L(300, 60, Way(200, 0))), Bob(knows) }, "learn", "Ann"), "Ann", "Ann chosen: Ann can learn it")
+    H.eq(Names({ Ann(L(300, 60, Way(200, 0))), Bob(knows) }, "latest", "Bob"), "Bob", "Bob chosen: Bob crafts it")
+    H.same({ Names({ Ann(knows), Bob(knows) }, "latest", "Cid") }, { nil, "Character" }, "another one chosen: no row")
+    H.same({ Names({ Ann(knows), Bob(knows) }, "latest", "all", "Tail") }, { nil, "Profession" }, "another profession chosen")
+end)
+
+H.test("crafters: the Character column's text for one, two and more characters, the tooltip's lines", function()
+    local FM, env = Load()
+    env._G = env._G or env
+    env.LOCALIZED_CLASS_NAMES_MALE = { HUNTER = "Hunter", MAGE = "Mage" }
+    local function E(name, class, level, skill, learned)
+        return { name = name, class = class, level = level, prof = "Cooking", skill = skill, learned = learned }
+    end
+    local elf, sha, ret = E("Elfiehu", "HUNTER", 60, 300), E("Shapri", "MAGE", 45, 225), E("Retribae", nil, nil, nil)
+    H.eq(FM.CraftersText({ elf }), "Elfiehu", "one")
+    H.eq(FM.CraftersText({ sha, elf }), "Shapri, Elfiehu", "two")
+    H.eq(FM.CraftersText({ sha, elf, ret }), "Shapri and 2 more", "three")
+    H.eq(FM.CraftersText({}), nil, "none")
+    H.same(FM.CraftersLines({ elf }), { "Can be learned by Elfiehu (level 60 Hunter, Cooking 300)" }, "one character: one line")
+    H.same(FM.CraftersLines({ elf, sha, ret }), { "Can be learned by", "Elfiehu · level 60 Hunter · Cooking 300",
+        "Shapri · level 45 Mage · Cooking 225", "Retribae · Cooking" }, "one line each")
+    H.eq(FM.CraftersLines({ E("Elfiehu", "HUNTER", 60, 300, true), sha })[1], "Can be crafted by", "a recipe known")
 end)
 
 H.test("crafters: another character's level, name and standing", function()
@@ -247,7 +380,6 @@ H.test("crafters: another character's level, name and standing", function()
     H.eq(FM.CraftOtherChar(alt), "Bankalt", "another character's")
     H.eq(FM.CraftOtherChar(mine), nil, "yours")
     H.eq(FM.CraftCharLabel(mine), nil, "no name for yours")
-    H.eq(FM.CraftCharLabel(mine, true), "Tester", "the Character column names yours too")
     local rep = { faction = "Timbermaw Hold", standing = 6 }
     H.eq(FM.RepFor(mine, rep), rep, "your recipe: as it is")
     local theirs = FM.RepFor(alt, rep)
@@ -262,7 +394,7 @@ end)
 ---------------------------------------------------------------- the prices of a craft's materials (trade/Calc.lua)
 
 local CALC_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "trade/Sources.lua",
-    "trade/Calc.lua" }
+    "trade/Calc.lua", "trade/Crafters.lua" }
 
 -- Light Hide ("783") at 10c on the AH; Cured Light Hide ("4231") and Heavy Thread ("4300") at 50s each. Tester knows
 -- the Cured Light Hide recipe, Bankalt the Heavy Thread one (both from one hide); each crafts a product of both:
@@ -316,7 +448,7 @@ end)
 ---------------------------------------------------------------- Picks and the market table
 
 local PICK_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
-    "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE }
+    "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE }
 
 H.test("crafters: Picks' steps of another character's recipe start with that character", function()
     local FM = H.LoadAddon("addons/ForeverMarket", PICK_FILES)
@@ -327,21 +459,45 @@ H.test("crafters: Picks' steps of another character's recipe start with that cha
     H.eq(text:find("Buy 3 Wool Cloth", 1, true), 1, "your own: the first step capitalized")
 end)
 
-H.test("crafters: the Character column only while two characters have professions, hidden with a profession chosen", function()
+H.test("crafters: the Character column right after the name, on Picks after Type, also with one character", function()
     local FM = H.LoadAddon("addons/ForeverMarket", PICK_FILES)
     FM.InitializeSavedData()
     local T = FM.TableUI
-    local craft, learn = T.TAB_BY_ID.latest, T.TAB_BY_ID.learn
-    H.eq(craft.columns[#craft.columns].title, "Character", "Craft's last column")
-    H.eq(learn.columns[#learn.columns].title, "Character", "Learn's last column")
-    FM.sources = { multi = false, profs = {} }
-    H.eq(T.ShownCount(craft), #craft.columns - 1, "one character: no Character column")
-    H.eq(T.ShownCount(learn), #learn.columns - 1, "Learn: its Profession column stays")
-    FM.sources = { multi = true, profs = { { value = "LW" } } }
-    H.eq(T.ShownCount(craft), #craft.columns, "two characters: the Character column")
+    local craft, learn, picks = T.TAB_BY_ID.latest, T.TAB_BY_ID.learn, T.TAB_BY_ID.picks
+    H.eq(craft.columns[2].title, "Character", "Craft")
+    H.eq(learn.columns[2].title, "Character", "Learn")
+    H.same({ picks.columns[3].title, picks.columns[4].title }, { "Type", "Character" }, "Picks")
+    H.eq(T.ShownCount(craft), #craft.columns, "always shown")
     FM.GetSettings().tableProf = "LW"
-    H.eq(T.ShownCount(craft), #craft.columns - 1, "a profession chosen names the character")
-    H.eq(T.ShownCount(learn), #learn.columns - 2, "Learn: Profession and Character hidden")
+    H.eq(T.ShownCount(craft), #craft.columns, "with a profession chosen too")
+    H.eq(T.ShownCount(learn), #learn.columns - 1, "Learn: only Profession hidden then")
+    for _, tab in ipairs({ craft, learn, picks }) do
+        local width = 0
+        for _, col in ipairs(tab.columns) do width = width + col.width end
+        H.eq(width <= 932, true, tab.id .. ": the columns fit the window: " .. width)
+    end
+end)
+
+H.test("crafters: one product of two characters is one row of Craft and Learn, its first character's", function()
+    local FM = H.LoadAddon("addons/ForeverMarket", PICK_FILES)
+    FM.InitializeSavedData()
+    FM.IsExcluded = function() return false end
+    local T = FM.TableUI
+    local function Known(char, skill)
+        local row = CharRow(char, { learned = true, skill = skill })
+        row.key, row.craft.key, row.profit, row.p1g = "5", "5", 100, 10
+        return row
+    end
+    local a, b = Known("Ann", 100), Known("Bob", 200)
+    a.variants = { a, b }
+    b.variants = a.variants
+    FM.trade = { crafts = { a }, learn = {} }
+    H.eq(#T.BuildRows(T.TAB_BY_ID.latest, true), 0, "the logged-in character has no such recipe")
+    FM.GetSettings().tableChar = "all"
+    local rows = T.BuildRows(T.TAB_BY_ID.latest, true)
+    H.eq(#rows, 1, "All characters: one row")
+    H.eq(rows[1], b, "the higher skill's")
+    H.eq(T.TAB_BY_ID.latest.columns[2].text(rows[1]), "Bob, Ann", "both named, in their order")
 end)
 
 H.test("crafters: Learn keeps another character's recipe by that character's level, an unknown one counts as none", function()
@@ -351,6 +507,7 @@ H.test("crafters: Learn keeps another character's recipe by that character's lev
         env.UnitLevel = function() return level end
         FM.IsExcluded = function() return false end
         FM.trade = { learn = rows }
+        FM.GetSettings().tableChar = "all"
         local keys = {}
         for _, row in ipairs(FM.TableUI.BuildRows(FM.TableUI.TAB_BY_ID.learn, true)) do keys[#keys + 1] = row.key end
         table.sort(keys)

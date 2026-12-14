@@ -35,7 +35,7 @@ local ADDON = "addons/ForeverMarket"
 
 -- The marketplace's files too, so a {tab:<id>} and {groups} resolve as in the game
 local TABLE_FILES = { "core/Core.lua", "core/Tour.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua",
-    "scan/Snapshot.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua",
+    "scan/Snapshot.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua",
     "trade/Picks.lua", "trade/Upgrades.lua", "ui/Layers.lua", "ui/Upgrades.lua", "ui/Chart.lua", H.MARKET_TABLE,
     "ui/Filters.lua", "core/SlashCommands.lua" }
 
@@ -627,7 +627,7 @@ H.test("tour: the sniper chapter beside its window, the wheel's light or banner;
     H.eq(view.text:find("an item without that number buys nothing", 1, true) ~= nil, true, "the number is needed (FRV-506)")
     w.requireUnits = false
     H.eq(FM.TourView(tour, w).text:find("if you like, how many at most", 1, true) ~= nil, true,
-        "\"Require max units in sniper\" off: the number is the player's choice")
+        "\"Every sniped item needs max units\" off: the number is the player's choice")
     -- the window closed in the middle: nothing shows, the tour waits for it and goes on at the same step
     view = FM.TourView(tour, { ah = true, anchors = {} })
     H.same({ view.step, view.waitsFor, view.show }, { "sniper-add", "snipe", nil }, "closed: it waits for the sniper")

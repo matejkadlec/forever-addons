@@ -22,7 +22,7 @@ FM.GUIDE = GUIDE
 GUIDE.tabs = {
     picks = { text = "The plan: what to craft, flip, buy from vendors or list from your bags with your budget.",
         needs = "scans over about two hours for sales rates, and your recipes read" },
-    latest = { text = "Every recipe you know (and those to learn while Include not learned recipes is checked) with what a craft earns.",
+    latest = { text = "Every recipe the character chosen left of Refresh knows (and those to learn while Include not learned recipes is checked) with what a craft earns.",
         needs = "your recipes read" },
     flips = { text = "Items to buy and list again: AH flips (Underpriced, Buy-out, Dip) and Vendor flips, items vendors sell for less than the AH pays.",
         needs = "about a day of prices, and for Vendor flips the vendors you opened once" },
@@ -32,7 +32,7 @@ GUIDE.tabs = {
         needs = "the Auction House open" },
     auctions = { text = "Your auctions on this character: running, sold and ended ones, with Undercut and Ahead.",
         needs = "the Auction House open, and your mailbox for sold and expired ones" },
-    learn = { text = "Every recipe still to learn, with what it costs and how it pays back; a recipe behind a reputation with the turn-ins that buy the standing. Its dropdown shows Level up instead.",
+    learn = { text = "Every recipe the character chosen left of Refresh can still learn, with what it costs and how it pays back; a recipe behind a reputation with the turn-ins that buy the standing. Its dropdown shows Level up instead.",
         needs = "your recipes read, and the trainers and vendors you opened once" },
     farm = { text = "Mobs to farm, from Questie's drop data and your own farm log; herb nodes and ore veins from your own gathers. Drop rates: Questie (Wowhead data), replaced by your own after 20 kills; a herb node's or ore vein's items from your own gathers (a vein with all its hits), an item fewer than 1 in 10 gave at its rate over all you gathered of that node in every zone, a herb seed at its best use. Prices: the last deep scan; an AH good counts at its price for a quarter of its buyers a day, the rest of what 2 hours bring at the vendor's price.",
         needs = "Questie (TomTom for the arrow)" },
@@ -48,7 +48,7 @@ GUIDE.tabs = {
     ignored = { text = "Items hidden from the other tabs and the picks; right-click a row > Stop ignoring this item brings one back." },
     -- Learn's list (FRV-539)
     levelup = { text = "The cheapest route from your skill in a profession to a target skill: which recipe to craft from which skill to which, how many crafts, what the materials cost and what comes back.",
-        needs = "a profession chosen in the dropdown left of Refresh, your recipes read, and prices" },
+        needs = "a profession chosen in the profession dropdown, your recipes read, and prices" },
 }
 
 -- The lists of Items in the order of its dropdown, as the help page lists them (FRV-449)
@@ -373,7 +373,7 @@ GUIDE.settings = {
     { name = "Buy a material you could craft (Settings > Marketplace)",
         text = "The time that counts is the cast time plus 0.5 seconds between crafts, per unit. Craft, Picks and the item tooltips follow it. A material whose cast time is not known yet (its recipe not read in the profession window) takes the cheaper way." },
     { name = "Count my other characters (Settings > Marketplace)",
-        text = "What they hold is what their bags, bank and mailbox held when you were last on them; their professions are read from ForeverArtisan. The character dropdown of Picks, Craft and Learn chooses whose recipes count, and Stock of all characters (Picks > Filters) whose materials." },
+        text = "What they hold is what their bags, bank and mailbox held when you were last on them; their professions are read from ForeverArtisan. The character dropdown of Picks, Craft and Learn chooses whose recipes count: the character you play by default, All characters for every recipe any of them can make or learn. Of several the first one is planned with: the one you play, then one in a capital city (for a recipe to learn: near its vendor or trainer), then the higher skill. Stock of all characters (Picks > Filters) chooses whose materials count." },
     { name = "Feed Auctionator (Settings > General)",
         text = "The prices are stored the way Auctionator's own full scan stores them: its tooltip line, its selling tab and its price history use them. Also /fm auctionator on or off." },
     { name = "Show full tooltip while holding Shift (Settings > Tooltips)",

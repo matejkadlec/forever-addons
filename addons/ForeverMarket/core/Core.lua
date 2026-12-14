@@ -101,7 +101,7 @@ FM.DEFAULTS = {
     tablePicksLockManual = true, -- picks: "Keep edits" ("Lock manual plan changes" until 1.58): a new plan keeps the
     -- amounts you set (FRV-188)
     tableShiftTips = false, -- market table: tooltips of its inputs, dropdowns and checkboxes only while Shift is held
-                            -- (FRV-155, FRV-186); false = all on plain hover, the default since FRV-604 (true until 1.162;
+                            -- (FRV-155, FRV-186); false = all on plain hover, the default since FRV-604 (true until 1.163;
                             -- a saved true stays)
     -- Settings > Tooltips (FRV-546): the marketplace's row tooltips, account-wide (ui/RowTips.lua FM.RowTipView)
     rowTips = true, -- "Enable row tooltips": off, no row tooltip on any tab (Alt+click still opens a sticky window)
@@ -458,9 +458,10 @@ end
 -- Settings of removed features: a tooltip line and the reload offer after the AH that fed price analysis outside the
 -- game (FRV-85), the chat alerts for undercuts and buy prices (FRV-87), the Upgrades tab's "BiS" and "Owned" (1.154,
 -- FRV-605: BIS and BCS have keys of their own, so everyone starts on their defaults); retired without migration in
--- 1.155: the one minimum profit of Craft and Flip (FRV-559) and the sniper's one sound switch (FRV-560)
+-- 1.155: the one minimum profit of Craft and Flip (FRV-559) and the sniper's one sound switch (FRV-560); in 1.164 the
+-- Continent and Zone of Picks and Flip (FRV-622: both always show every vendor)
 local REMOVED_SETTINGS = { "adviceLine", "reloadPopup", "alerts", "upgradeBestPerSlot", "upgradeOwned", "tableMinProfit",
-    "snipeSound" }
+    "snipeSound", "tablePlace" }
 
 -- The saved format's version (ForeverMarketDB.version, FRV-437): raised whenever a build changes the saved format in a
 -- way an older build must not touch. A build that loads a higher version than its own (a player who went back to an
@@ -610,7 +611,7 @@ end
 --   * on This character a key its table does not hold (one added by a later version, a broken value dropped at load)
 --     takes the account's value at its first read (the default when the account has none), copied into the character's
 --     table, so neither a later change on All characters reaches it nor the account's table is changed in place. Where
---     nothing is a choice (FM.CHAR_NIL: the profession dropdown's "all", the Profit tab's character, no place) a
+--     nothing is a choice (FM.CHAR_NIL: the profession dropdown's "all", the Profit tab's character) a
 --     character's nothing stays nothing
 --   * FM.GetSettings() is the one way in and out, for every key: it returns a view that reads and writes a key of
 --     FM.CHAR_SETTINGS in the table of the character's scope and every other key in the account's. No file reads
@@ -628,10 +629,10 @@ FM.CHAR_SETTINGS = {
     tablePicksLock = true, tablePicksLockManual = true,
     -- the Picks formula, the Picks tab's dropdown (FRV-368, FRV-369)
     tablePicksFormula = true,
-    -- the tabs' own filters: Continent and Zone, the profession dropdown, the Rarities of Picks, Craft, Flip, Learn and
-    -- Items (FRV-278), the Upgrades tab's rarities, slots, "Upgrade" (FRV-244), "BIS", "BCS" (FRV-605) and "Set"
-    -- (FRV-289; its Level range and scale are the character's already, R.charInfo)
-    tablePlace = true, tableProf = true, tableRarities = true,
+    -- the tabs' own filters: the profession and the character dropdown (FRV-622), the Rarities of Picks, Craft, Flip,
+    -- Learn and Items (FRV-278), the Upgrades tab's rarities, slots, "Upgrade" (FRV-244), "BIS", "BCS" (FRV-605) and
+    -- "Set" (FRV-289; its Level range and scale are the character's already, R.charInfo)
+    tableProf = true, tableChar = true, tableRarities = true,
     -- Learn's Level up (FRV-539): its Target skill and Vendor only, the list's own filters like the profession
     levelUpTarget = true, levelUpVendorOnly = true,
     -- Settings > Tabs: which tabs the marketplace shows (FRV-330), their buttons' size and font (FRV-332)
@@ -667,10 +668,10 @@ for _, section in ipairs(FM.SNIPE_THR_SECTIONS) do
 end
 
 -- The keys of a character's settings where nil is a value it chose (or its own state): the profession dropdown's "all",
--- the Profit tab's character before a choice (FM.PerfWho), no place on any tab (trade/Places.lua), Level up's Target
--- skill at the cap and Vendor only off (FRV-539). On This character such a key never reads the account's value (review
+-- the Profit tab's character before a choice (FM.PerfWho), the character dropdown's logged-in character (FRV-622,
+-- FM.TableChar), Level up's Target skill at the cap and Vendor only off (FRV-539). On This character such a key never reads the account's value (review
 -- round 4 of PR 108: the account's is written by All characters since 1.75)
-FM.CHAR_NIL = { tableProf = true, perfChar = true, tablePlace = true, levelUpTarget = true, levelUpVendorOnly = true }
+FM.CHAR_NIL = { tableProf = true, perfChar = true, tableChar = true, levelUpTarget = true, levelUpVendorOnly = true }
 
 -- The two scopes (FRV-254) and the version of the rule that chose one for a character of before 1.75: a later
 -- change of that rule raises it, so a character the earlier rule placed is looked at again
@@ -725,7 +726,7 @@ local function NormalizeCharSettings(own)
         end
         if own[pair.logic] ~= nil and not FM.PICK_LOGIC[own[pair.logic]] then own[pair.logic] = nil end
     end
-    for _, key in ipairs({ "tableFilters", "tablePlace", "tableRarities", "tableTabs", "upgradeRarities", "upgradeSlots" }) do
+    for _, key in ipairs({ "tableFilters", "tableRarities", "tableTabs", "upgradeRarities", "upgradeSlots" }) do
         if own[key] ~= nil and type(own[key]) ~= "table" then own[key] = nil end
     end
     if own.tableFilters then
@@ -1021,6 +1022,8 @@ FM.FILTER_DEFAULTS = {
     craftDiversity = 12,  -- Crafting diversity (Picks, FRV-364): at most this many different crafted items of yours on the
                           -- AH at once, the plan's new crafts included; 0 = no limit (8 until FRV-453; a saved value stays)
     noStock = false,      -- Exclude stock for crafting (Picks, FRV-90)
+    allStock = false,     -- Stock of all characters (Picks, FRV-622): a pick uses what any of your characters holds,
+                          -- mailed to the one that makes it; unchecked (default) only what that one holds
     allGold = false,      -- Gold of all characters (Picks, FRV-36): the budget counts your other characters' gold too
     profitable = true,    -- Is profitable (Craft, FRV-291): only crafts that earn; unchecked, losing crafts too
     learnProfitable = false, -- Is profitable (Learn, FRV-290): only recipes whose craft earns; unchecked by default
@@ -1046,7 +1049,7 @@ FM.FILTER_TABS = {
     noDip = { picks = true, flips = true },
     noListed = { picks = true }, listedCount = { picks = true }, listedValue = { picks = true },
     listedShare8 = { picks = true }, listedShare24 = { picks = true }, craftDiversity = { picks = true },
-    noStock = { picks = true }, allGold = { picks = true },
+    noStock = { picks = true }, allStock = { picks = true }, allGold = { picks = true },
     profitable = { latest = true }, learnProfitable = { learn = true }, skillUp = { picks = true, latest = true },
     farmMinLevel = { farm = true }, farmMaxLevel = { farm = true }, farmElites = { farm = true },
     farmDungeons = { farm = true }, farmNodes = { farm = true },
@@ -1728,29 +1731,26 @@ end
 
 ---------------------------------------------------------------- the character of a craft (FRV-12, trade/Sources.lua)
 
--- The profession dropdown's value (settings.tableProf): a profession's short name for the logged-in character's ("LW",
--- as before 1.99), "LW@Bankalt" for another character's (FRV-12). Whether a craft is of the profession chosen (nil: all
--- professions); a craft without a character is the logged-in one's
+-- Whether a craft is of a profession (its short name, "LW"; nil: all professions). Whose it is decides the character
+-- dropdown (FRV-622, trade/Crafters.lua)
 function FM.CraftInProf(craft, value)
-    if value == nil then return true end
-    if type(craft) ~= "table" then return false end
-    value = tostring(value)
-    local short, char = value:match("^([^@]*)@(.+)$")
-    local me = FM.PlayerName()
-    return craft.prof == (short or value) and (craft.char or me) == (char or me)
+    return value == nil or (type(craft) == "table" and craft.prof == value)
 end
 
--- The profession chosen in the dropdown (settings.tableProf), nil for all: another character's that is no longer read
--- ("Count my other characters" off, /fm forget, FRV-12) falls back to all professions
+-- fn(row) for every row of a list and every other character's row of the same products (FRV-622: row.variants,
+-- trade/Crafters.lua)
+function FM.EachCrafterRow(rows, fn)
+    for _, row in ipairs(type(rows) == "table" and rows or {}) do
+        for _, v in ipairs(type(row.variants) == "table" and row.variants or { row }) do fn(v) end
+    end
+end
+
+-- The profession chosen in the dropdown (settings.tableProf): its short name, nil for all. Until 1.163 another
+-- character's profession was an entry of its own ("LW@Bankalt", FRV-12): read as the profession (FRV-622)
 function FM.TableProf(settings)
     local value = type(settings) == "table" and settings.tableProf or nil
-    if type(value) ~= "string" or not value:find("@", 1, true) then return value end
-    local profs = FM.sources and FM.sources.profs
-    if not profs then return value end
-    for _, p in ipairs(profs) do
-        if p.value == value then return value end
-    end
-    return nil
+    if type(value) ~= "string" then return nil end
+    return value:match("^([^@]+)")
 end
 
 -- The name of the character whose recipe a craft is when that is not the logged-in one (FRV-12), else nil
@@ -1786,10 +1786,9 @@ function FM.CraftLevel(craft)
     return FM.PlayerLevel()
 end
 
--- A craft's character in its class color ("Bankalt"): another character's, nil for the logged-in one; all: the
--- logged-in one's too (the Character column)
-function FM.CraftCharLabel(craft, all)
-    if type(craft) ~= "table" or not (craft.other or all) then return nil end
+-- A craft's character in its class color ("Bankalt"): another character's, nil for the logged-in one
+function FM.CraftCharLabel(craft)
+    if type(craft) ~= "table" or not craft.other then return nil end
     local name = craft.charName or craft.char
     if not name then return nil end
     return FM.CharacterLabel and FM.CharacterLabel({ name = name, class = craft.charClass }) or name

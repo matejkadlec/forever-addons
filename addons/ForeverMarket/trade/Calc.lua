@@ -577,13 +577,14 @@ local function CraftRow(craft, view)
             local locked = price and FM.RouteRepLocked and FM.RouteRepLocked(craft, route) and true or false
             if price and lockedOnly and not locked then
                 -- the first way you can use replaces a locked one
-                row.learnCost, row.learnAH, row.learnItems, lockedOnly = nil, nil, nil, false
+                row.learnCost, row.learnAH, row.learnItems, row.learnRoute, lockedOnly = nil, nil, nil, nil, false
             end
             if price and (lockedOnly or not locked) and (not row.learnCost or price < row.learnCost) then
                 row.learnCost = price
                 -- the cheapest way is the pattern on the AH: the shopping list holds it (FRV-79)
                 row.learnAH = route.kind == "ah" and route.key or nil
                 row.learnItems = route.costs -- or the items the vendor is paid in (FRV-533)
+                row.learnRoute = route -- where it is (FRV-622: which character is nearest, trade/Crafters.lua)
             end
         end
     end
@@ -2069,7 +2070,7 @@ function FM.RouteAlsoUnlocks(row, rows)
     if not route then return nil end
     local char = RouteChar(row.craft)
     local list = {}
-    for _, other in ipairs(rows or {}) do
+    FM.EachCrafterRow(rows, function(other) -- (another character's rows among them, FRV-622)
         if other ~= row and other.learned == false and type(other.craft) == "table" and RouteChar(other.craft) == char
             and type(other.profit) == "number" and other.profit > 0 then
             local lock = FM.RepLocked and FM.RepLocked(other.craft)
@@ -2077,7 +2078,7 @@ function FM.RouteAlsoUnlocks(row, rows)
                 list[#list + 1] = other
             end
         end
-    end
+    end)
     if not list[1] then return nil end
     local gold, perDay = route.cost + (row.routeRecipe or RecipeAt(row, route.standing) or 0), ProfitPerDay(row)
     for _, other in ipairs(list) do
@@ -2103,39 +2104,7 @@ local function AddDeposit(row)
     if row.breakEven then row.breakEven = row.breakEven + add end
 end
 
--- A Vendor row as it is in a place (the place filter of the Flip and Picks tabs, FRV-99, trade/Places.lua): the
--- cheapest of its vendors there (an unlimited one on a tie, as v.best), its price and profit worked out again the way
--- the row was (the same List at and deposit); nil when no vendor there sells it or the profit there is under the
--- minimum. "Any" / "Any" is the row itself; any other place a copy (the shared row stays as it is) with placeOf = the
--- row, placeText ("in Darnassus"), placeVendors (how many of its vendors are there) and trackOffer (where Track leads:
--- that vendor, else the cheapest vendor there with a spot on the map, nil for none)
-function FM.VendorRowIn(row, place)
-    if not place or place.any then return row end
-    local best, track, n = nil, nil, 0
-    for _, offer in ipairs(row.offers or { row.offer }) do
-        if type(offer) == "table" and type(offer.unit) == "number" and FM.OfferInPlace(offer, place) then
-            n = n + 1
-            if not best or offer.unit < best.unit or (best.limited and not offer.limited and offer.unit <= best.unit) then
-                best = offer
-            end
-            -- Track: the cheapest vendor there with a spot on the map
-            if offer.mapID and offer.x and offer.y and (not track or offer.unit < track.unit) then track = offer end
-        end
-    end
-    if not best or type(row.sell) ~= "number" then return nil end
-    local profit = row.sell * (1 - AH_CUT) - best.unit
-    if profit < VENDOR_MIN_PROFIT then return nil end
-    local copy = {}
-    for k, v in pairs(row) do copy[k] = v end
-    copy.offer, copy.vendorUnit, copy.profit, copy.p1g = best, best.unit, profit, profit / best.unit * 10000
-    copy.minSell = best.unit / (1 - AH_CUT) + (row.depUnit and row.depUnit / (1 - AH_CUT) or 0)
-    copy.placeOf, copy.placeText, copy.placeVendors = row, FM.PlaceText(place), n
-    copy.trackOffer = (best.mapID and best.x and best.y) and best or track -- nil: no vendor there to lead to
-    return copy
-end
-
--- A Vendor flip of the Flip tab (FRV-327: the Vendor tab's rows since 1.89): a vendor row, or its copy at the cheapest
--- vendor of the place filter (FM.VendorRowIn), with the Flip columns' numbers. Buy = its units at the vendor's price
+-- A Vendor flip of the Flip tab (FRV-327: the Vendor tab's rows since 1.89): a vendor row with the Flip columns' numbers. Buy = its units at the vendor's price
 -- (row.flipMax: the demand rules of a vendor pick, FM.VendorFlipSizer in trade/Picks.lua; never more than the vendor's
 -- limited stock), listed now for 8h at the row's List at; Sells, Profit and Worst by FM.FlipOutcome as for the AH
 -- flips (one listing of all of it: its units are one batch at most). Returns a copy (kind "vendor", vendorFlip, profit =
@@ -2162,9 +2131,8 @@ function FM.VendorFlipRow(row)
 end
 
 -- The Flip tab's rows (FRV-327): the pass's AH flips (trade.flips) and its Vendor flips (FM.VendorFlipRow over
--- trade.vendor, each at the cheapest vendor of the place filter when one is set, FM.VendorRowIn). opts = { place (a
--- resolved place, FM.PlaceResolve; nil = anywhere), noVendor, noFlip (the tab's Exclude vendor flips / AH flips) }.
--- The Vendor flips are made once per pass and place (kept on the pass: trade.vendorFlips.rows[place])
+-- trade.vendor, each at the cheapest of its vendors). opts = { noVendor, noFlip (the tab's Exclude vendor flips / AH
+-- flips) }. The Vendor flips are made once per pass (kept on the pass: trade.vendorFlips)
 function FM.FlipTabRows(trade, opts)
     opts = opts or {}
     local out = {}
@@ -2173,25 +2141,13 @@ function FM.FlipTabRows(trade, opts)
         for _, row in ipairs(trade.flips or {}) do out[#out + 1] = row end
     end
     if opts.noVendor then return out end
-    local place = opts.place
-    local sig = (place and not place.any)
-        and (tostring(place.zone) .. ":" .. tostring(place.continent) .. ":" .. tostring(place.here)) or "any"
     local kept = trade.vendorFlips
     if not (type(kept) == "table" and kept.from == trade.vendor) then
         kept = { from = trade.vendor, rows = {} }
+        for _, row in ipairs(trade.vendor or {}) do kept.rows[#kept.rows + 1] = FM.VendorFlipRow(row) end
         trade.vendorFlips = kept
     end
-    local rows = kept.rows[sig]
-    if not rows then
-        rows = {}
-        for _, row in ipairs(trade.vendor or {}) do
-            local r = FM.VendorRowIn(row, place) -- nil: none of its vendors is there
-            r = r and FM.VendorFlipRow(r)
-            if r then rows[#rows + 1] = r end
-        end
-        kept.rows[sig] = rows
-    end
-    for _, row in ipairs(rows) do out[#out + 1] = row end
+    for _, row in ipairs(kept.rows) do out[#out + 1] = row end
     return out
 end
 
@@ -2294,7 +2250,7 @@ end
 -- this one dropped and why, FRV-282; pickFormula: the Picks formula it was made with, FRV-368)
 local PICK_FIELDS = { "picks", "pickLevels", "pickBudget", "pickSlots", "pickWhy", "pickRank", "pickExtra", "pickPlan",
     "pickNeed", "pickDeposits", "pickExpected", "pickGold", "pickFunds", "pickProfit", "pickShort", "pickAt", "pickT", "pickListings",
-    "pickStock", "pickRecipes", "pickPlace", "pickEdit", "pickOwned", "pickHidden", "pickNow", "pickCarry", "pickRemoved", "pickSetDropped", "pickListed",
+    "pickStock", "pickRecipes", "pickEdit", "pickOwned", "pickHidden", "pickNow", "pickCarry", "pickRemoved", "pickSetDropped", "pickListed",
     "pickPlaces", "pickShare", "pickDynamic", "pickCountWhy", "pickWide", "pickMinSlots", "pickLeft", "pickFormula" }
 FM.PICK_FIELDS = PICK_FIELDS
 
@@ -2456,7 +2412,7 @@ function FM.ComputeTrade(record, onDone)
     -- (FRV-98, trade/Sources.lua; FM.EnsureTrade), recipesVersion: the recipes you know (FRV-208, trade/Sources.lua);
     -- nowMinutes: the pass's time, for the buyers a row tooltip counts as Picks does (FM.TipDemand, FRV-68)
     local out = { t = r.last.t, listingsVersion = FM.listingsVersion or 0, stockVersion = FM.stockVersion or 0,
-        placeVersion = FM.placeVersion or 0, recipesVersion = FM.recipesVersion or 0, nowMinutes = nowMinutes }
+        recipesVersion = FM.recipesVersion or 0, nowMinutes = nowMinutes }
     local sources
     local soldCache = {}
     local function Sold(key, window)
@@ -2584,6 +2540,50 @@ function FM.ComputeTrade(record, onDone)
                 if not row.sold12 then row.sold12, row.soldWide = Sold(row.key, WINDOW_12H) end
             end), function()
                 out.learn = rows
+                done()
+            end)
+        end,
+        function(done)
+            -- every other character's own row of these products (FRV-622): priced from its own recipes, with the item's
+            -- market numbers of the row above; row.variants = the product's rows in the characters' order, one list
+            -- shared by all of them (trade/Crafters.lua chooses among them)
+            local baseOf, jobs, bases = {}, {}, {}
+            for _, list in ipairs({ out.crafts, out.learn }) do
+                for _, row in ipairs(list) do baseOf[row.key] = baseOf[row.key] or row end
+            end
+            for key, crafts in pairs(sources.variants or {}) do
+                local base = baseOf[key]
+                if base then
+                    local slots = {}
+                    bases[#bases + 1] = { row = base, slots = slots, n = #crafts }
+                    for i, craft in ipairs(crafts) do
+                        if craft == base.craft then
+                            slots[i] = base
+                        else
+                            jobs[#jobs + 1] = { base = base, craft = craft, slots = slots, i = i }
+                        end
+                    end
+                end
+            end
+            Sliced(jobs, 20, Safe(function(job)
+                local row, base = CraftRow(job.craft, view), job.base
+                CapSell(row)
+                for _, field in ipairs({ "sellMin", "sellMax", "avgN", "rawMin", "rawMax", "avgQty", "sold12", "soldWide", "sold3d" }) do
+                    row[field] = base[field]
+                end
+                if row.learned == false then
+                    LearnInfo(row)
+                    FM.LearnRoute(row, view, nowMinutes)
+                end
+                job.slots[job.i] = row
+            end), function()
+                for _, b in ipairs(bases) do
+                    local all = {}
+                    for i = 1, b.n do
+                        if b.slots[i] then all[#all + 1] = b.slots[i] end
+                    end
+                    for _, row in ipairs(all) do row.variants = all end
+                end
                 done()
             end)
         end,
@@ -2721,13 +2721,13 @@ function FM.ComputeTrade(record, onDone)
             -- (it may well not sell in 8h); measured or estimated by trade/Cost.lua
             local seen = {}
             for _, list in ipairs({ out.crafts, out.vendor, out.flips, out.learn or {}, out.setRows }) do
-                for _, row in ipairs(list) do
+                FM.EachCrafterRow(list, function(row)
                     if not seen[row] then
                         seen[row] = true
                         local ok = pcall(AddDeposit, row)
                         if not ok then row.depUnit = nil end
                     end
-                end
+                end)
             end
             done()
         end,
@@ -2748,7 +2748,7 @@ function FM.ComputeTrade(record, onDone)
                 -- before, also for two plans of the same second
                 local at = math_max(now, ((held and held.pickAt) or 0) + 1)
                 out.pickAt, out.pickT, out.pickListings, out.pickStock = at, out.t, out.listingsVersion, out.stockVersion
-                out.pickRecipes, out.pickPlace = out.recipesVersion, out.placeVersion
+                out.pickRecipes = out.recipesVersion
                 FM.DropFailedSetPicks(out)
                 done()
             end)

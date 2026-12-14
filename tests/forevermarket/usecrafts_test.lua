@@ -19,7 +19,7 @@ local B = require("fixtures").Base36
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "scan/Diff.lua",
     "trade/Sources.lua", "trade/RequirementData.lua", "trade/CooldownData.lua", "trade/SkillUpData.lua", "trade/SkillUp.lua",
-    "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/Crafts.lua", "trade/Cooldowns.lua",
+    "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/Crafts.lua", "trade/Cooldowns.lua",
     "ui/OpenRecipe.lua", H.MARKET_TABLE }
 local SHAKER, SALT, REFINED, HIDE = "15846", "8150", "15409", "15407"
 local USE = 19566

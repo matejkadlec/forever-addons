@@ -3,7 +3,7 @@ local _, FM = ...
 -- Learn's "Level up" list (FRV-539): the cheapest route from a character's skill in the profession chosen to a target
 -- skill (trade/Leveling.lua), one row per stretch of one recipe. Learn's dropdown right of the search box chooses
 -- between its recipes and this list, as Items' dropdown chooses its lists (FRV-328); ui/table/Tabs.lua shows its table
--- (TAB_BY_ID.levelup). The profession and the character are Learn's profession dropdown's; Target skill and Vendor
+-- (TAB_BY_ID.levelup). The profession and the character are Learn's two dropdowns'; Target skill and Vendor
 -- only stand right of the dropdown. Loaded before ui/table/Base.lua (its columns are read by ui/table/Tabs.lua); the
 -- table's helpers (FM.TableUI) are read when a cell is drawn
 
@@ -80,7 +80,7 @@ end
 
 local LIST_TIP = {
     learn = { "Recipes to learn", "Every recipe you can learn, one row each with what it costs and earns." },
-    levelup = { "Level up", "The cheapest route from your skill in the profession chosen (the dropdown left of Refresh) to Target skill: which recipe to craft from which skill to which, how many crafts it takes on average, what the materials cost and what the products bring back. A recipe you know costs nothing to learn; one you would buy counts once." },
+    levelup = { "Level up", "The cheapest route from the skill in the profession chosen (the dropdowns in this row) to Target skill: which recipe to craft from which skill to which, how many crafts it takes on average, what the materials cost and what the products bring back. A recipe you know costs nothing to learn; one you would buy counts once." },
 }
 
 local function ListLabel(list)
@@ -89,15 +89,31 @@ end
 
 ---------------------------------------------------------------- the route of the choices
 
--- The profession chosen (an entry of FM.sources.profs), nil for All professions or one no longer read
+-- The profession chosen as its character has it (an entry of FM.sources.profs): the character dropdown's one, with "All
+-- characters" the first that has it: the logged-in one, then the higher skill, then the name (FRV-622). nil and why:
+-- "prof" (All professions, or one no longer read), "char" (the character chosen does not have it)
 local function ChosenProf()
-    local value = FM.TableProf and FM.TableProf(FM.GetSettings()) or nil
-    if not value then return nil end
+    local settings = FM.GetSettings()
+    local value = FM.TableProf(settings)
+    if not value then return nil, "prof" end
+    local char = FM.TableChar(settings)
     local sources = FM.sources or (FM.Sources and FM.Sources())
+    local best, found
     for _, p in ipairs(sources and sources.profs or {}) do
-        if p.value == value then return p end
+        if p.value == value then
+            found = true
+            if char == FM.CHAR_ALL or p.char == char then
+                local better = not best
+                if best and not best.current then
+                    local a, b = p.skill or 0, best.skill or 0
+                    better = p.current or a > b or (a == b and tostring(p.char) < tostring(best.char))
+                end
+                if better then best = p end
+            end
+        end
     end
-    return nil
+    if best then return best end
+    return nil, found and "char" or "prof"
 end
 FM.LevelUpProf = ChosenProf
 
@@ -112,10 +128,11 @@ function FM.LevelUpVendorOnly()
     return FM.GetSettings().levelUpVendorOnly == true
 end
 
--- The route shown: route, profession entry, why there is none ("prof": no profession chosen, "busy": being worked out)
+-- The route shown: route, profession entry, why there is none ("prof": no profession chosen, "char": the character
+-- chosen does not have it, "busy": being worked out)
 local function Route()
-    local p = ChosenProf()
-    if not p then return nil, nil, "prof" end
+    local p, none = ChosenProf()
+    if not p then return nil, nil, none end
     if not FM.LevelRoute then return nil, p, "busy" end
     local route, why = FM.LevelRoute(p, FM.LevelUpTarget(), FM.LevelUpVendorOnly())
     return route, p, why
@@ -245,6 +262,8 @@ end
 
 ---------------------------------------------------------------- the texts
 
+local NO_PROF = "The character chosen does not have this profession: choose another one in the dropdowns above the list."
+
 -- "Working Overtime 3/5" when the character has it
 local function PerkText(route)
     local rank = route and route.rank or 0
@@ -255,9 +274,10 @@ end
 -- The line above the header: "Blacksmithing 1 - 300: materials 12g, comes back 4g, recipes 2g, result -10g, casting time
 -- 1.2 h"; while it is worked out, or without a profession, what it waits for
 function FM.LevelUpSummary()
-    local route, p = Route()
-    if not p then return GREY .. "Level up: choose a profession in the dropdown left of Refresh.|r" end
-    local who = p.label or p.name
+    local route, p, why = Route()
+    if not p then return GREY .. (why == "char" and NO_PROF or "Level up: choose a profession in the dropdown above the list.") .. "|r" end
+    local who = p.name
+    if not p.current then who = who .. " of " .. FM.CharacterLabel({ name = p.char, class = p.class }) end
     if not route then return GREY .. who .. ": working out the route...|r" end
     local t = route.total
     if not route.stretches[1] then
@@ -274,7 +294,8 @@ end
 function FM.LevelUpEmptyText(search)
     local route, p, why = Route()
     if not p then
-        return "Choose a profession in the dropdown left of Refresh: Level up shows the cheapest way from your skill to Target skill."
+        if why == "char" then return NO_PROF end
+        return "Choose a profession in the dropdown above the list: Level up shows the cheapest way from your skill to Target skill."
     end
     if not route then return why == "busy" and "Working out the route..." or nil end
     if not route.stretches[1] then

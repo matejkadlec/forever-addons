@@ -158,7 +158,7 @@ function Stubs.NewEnvironment()
     env.UnitName = function() return "Tester" end
     env.C_AddOns = { GetAddOnMetadata = function() return "0.0.0-test" end }
 
-    -- C_Map (the place filter, trade/Places.lua): a test fills env.maps[mapID] = { name, mapType, parentMapID } and
+    -- C_Map (trade/Places.lua): a test fills env.maps[mapID] = { name, mapType, parentMapID } and
     -- sets env.playerMap; GetMapChildrenInfo(map, nil, true) lists every map under one, as the client's
     -- allDescendants does
     env.maps = {}

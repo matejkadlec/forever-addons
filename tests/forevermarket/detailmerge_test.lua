@@ -4,7 +4,7 @@
 local H = require("harness")
 
 local SCAN_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua" }
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua",
     "scan/Worth.lua", "trade/Performance.lua", "trade/PriceHistory.lua", "scan/Diff.lua", "trade/Cost.lua" }
 
 local NAMES = { min = 2, qty = 3, n = 4, q5 = 5, q20 = 6, median = 7, own = 8, gap = 9, sold = 10, soldN = 11,

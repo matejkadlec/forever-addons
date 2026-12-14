@@ -290,14 +290,11 @@ local function ShowRowMenu(button, row)
             FM.RefreshTable()
         end)
         Group()
-        -- a Vendor flip or a vendor pick goes to its own vendor; in a place (FRV-99) only to a vendor there
+        -- a Vendor flip or a vendor pick goes to its own vendor
         local own = row.offer
         local place, why
         if gear then
             -- gear from the AH: no vendor or trainer to walk to
-        elseif row.placeOf then
-            own = row.trackOffer
-            if own then place, why = own, "buy" end
         else
             place, why = FM.TrackTarget(key, own)
         end

@@ -875,7 +875,7 @@ end
 
 ---------------------------------------------------------------- budget
 
--- A % outside 1 to 100 becomes the nearest of them, the box shows it and one chat line says so (FRV-586; until 1.162
+-- A % outside 1 to 100 becomes the nearest of them, the box shows it and one chat line says so (FRV-586; until 1.163
 -- it was dropped without a word); an empty box keeps the saved %
 local function SaveBudgetPct()
     local value = tonumber(frame.budgetPct:GetText())

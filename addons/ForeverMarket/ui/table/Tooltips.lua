@@ -101,8 +101,8 @@ function FM.RepLine(craft)
     return string_format(fmt, rep.faction, FM.StandingName(rep.standing)) .. " (" .. you .. ")", met
 end
 
--- A Vendor flip's row tooltip (FRV-327; the Vendor tab's rows until 1.88): where to buy, the vendor (its limited stock,
--- the cheapest one of the place filter), the profit per unit and the break-even; Sell and Market as every row tooltip
+-- A Vendor flip's row tooltip (FRV-327; the Vendor tab's rows until 1.88): where to buy, the vendor (the cheapest one,
+-- its limited stock), the profit per unit and the break-even; Sell and Market as every row tooltip
 -- has them (ui/RowTips.lua, FRV-68). What the Flip tab's columns show (Buy, Gold, Sells, Expected, Worst) and why that
 -- many units (the help's Vendor flip, core/Guide.lua) are not repeated there (FRV-551); onList: a row of Favorites,
 -- Ignored or the Watchlist, whose columns show none of them, keeps the buy and the outcome
@@ -122,11 +122,7 @@ local function VendorTooltip(row, onList)
     if rep then Note(rep) end
     if barter then Note(barter) end
     if o and o.limited then Note("Limited stock: " .. o.limited .. " at a time; the buy is never more.", ORANGE) end
-    if row.placeText then
-        -- the place filter (FRV-99): the cheapest vendor there, its numbers below
-        Note(string_format("The cheapest of its vendors %s (%d of %d vendors that sell it are there).", row.placeText,
-            row.placeVendors or 1, row.offers and #row.offers or 1))
-    elseif row.offers and #row.offers > 1 then
+    if row.offers and #row.offers > 1 then
         Note(string_format("%d vendors sell it", #row.offers))
     end
     if onList then
@@ -872,9 +868,9 @@ local function RowTooltipLines(tip, tab, row, view, watch)
         PickTooltip(src)
         PickSnipeLines(src)
     elseif use.id == "latest" then
-        FM.TipCraft(TT, src) -- the shared sections (ui/RowTips.lua, FRV-68)
+        FM.TipCraft(TT, src, "latest") -- the shared sections (ui/RowTips.lua, FRV-68)
     elseif use.id == "learn" then
-        FM.TipCraft(TT, src)
+        FM.TipCraft(TT, src, "learn")
         Sec("week")
         Header("Last 7 days")
         if src.p1g7 then

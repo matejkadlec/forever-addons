@@ -1072,7 +1072,7 @@ end
 
 -- "Every sniped item needs max units" switched (FRV-506, the settings page and its Defaults): an item that now waits for its
 -- number loses its hit and a purchase of it that is not confirmed yet; one that no longer waits looks at the results the
--- client holds. Switched on, a saved "Add it without max units" stays saved (FRV-586; it was rewritten until 1.162):
+-- client holds. Switched on, a saved "Add it without max units" stays saved (FRV-586; it was rewritten until 1.163):
 -- FM.SnipeNoPlanMode reads it as the Amount dialog while the requirement is on, and switched off it is back
 function FM.SnipeUnitsRuleChanged()
     for _, key in ipairs(FM.SnipeList()) do

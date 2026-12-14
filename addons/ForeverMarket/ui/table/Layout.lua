@@ -48,16 +48,10 @@ local function FlipStaleText(tab)
         or "every row grey, the cheap listings are probably gone|r")
 end
 
--- Columns shown: the last ones a tab hides now are left out. Learn's Profession while a profession is chosen in the
--- dropdown; the Character column of Craft and Learn (FRV-12) then too (the choice names the character) and while only
--- one of your characters has professions (FM.sources.multi)
+-- Columns shown: the last ones a tab hides now are left out: Learn's Profession while a profession is chosen in the
+-- dropdown
 local function Hidden(col)
-    if col.hideWithProf and ProfFilter() then return true end
-    if col.charColumn then
-        local sources = FM.sources
-        return not (sources and sources.multi)
-    end
-    return false
+    return col.hideWithProf and ProfFilter() ~= nil or false
 end
 
 local function ShownCount(tab)
@@ -214,7 +208,7 @@ FM.TableStatusText = StatusText -- for the tests
 
 -- What of a tab waits for Shift (FRV-186): the elements of the "shift" kind it shows (the search box on every tab,
 -- Picks' budget row, Amount inputs and checkboxes, the Rarities dropdown of Picks, Craft, Flip and Learn (FRV-278,
--- FRV-290), the row filters of Craft, Learn and Flip (FRV-326), the place dropdowns of Flip and Picks)
+-- FRV-290), the row filters of Craft, Learn and Flip (FRV-326), the character and profession dropdowns (FRV-622))
 local function ShiftHint(tab)
     -- Upgrades: the search box and the Level boxes, Rarities, Slots and Spec, Upgrade, BIS, BCS and Set (FRV-203, FRV-244, FRV-289, FRV-605)
     -- Items' lists (FRV-328): the search box and the list's dropdown; Favorites and Ignored also the Marketplace / Gear
@@ -225,12 +219,12 @@ local function ShiftHint(tab)
     if tab.sell then return "  ·  hold Shift over inputs and the dropdown for their tips" end -- the post bar (FRV-50)
     -- Buy: the search box, Recent, List, Only what is left to buy and the bar's inputs (FRV-97)
     if tab.buy then return "  ·  hold Shift over inputs, dropdowns and the checkbox for their tips" end
-    -- Craft and Learn: the search box, Rarities (FRV-278; Learn's since 1.80, FRV-290) and their row filters (FRV-326)
-    if tab.crafts then return "  ·  hold Shift over the search box, Rarities, Is profitable and Skill up for their tips" end
-    if tab.learn then return "  ·  hold Shift over the search box, the dropdown, Rarities and Is profitable for their tips" end
+    -- Craft and Learn: the search box, Rarities (FRV-278; Learn's since 1.80, FRV-290), their row filters (FRV-326), the
+    -- profession and the character (FRV-622)
+    if tab.crafts or tab.learn then return "  ·  hold Shift over inputs, dropdowns and checkboxes for their tips" end
     -- Level up: the search box, its list dropdown, Target skill, Vendor only and the profession (FRV-539)
     if tab.levelUp then return "  ·  hold Shift over inputs, dropdowns and the checkbox for their tips" end
-    -- Flip: the search box, Rarities, its three checkboxes (FRV-326), Continent and Zone (FRV-327)
+    -- Flip: the search box, Rarities, its three checkboxes (FRV-326)
     if tab.id == "flips" then return "  ·  hold Shift over inputs, dropdowns and checkboxes for their tips" end
     if tab.database then return "  ·  hold Shift over inputs and dropdowns for their tips" end
     return "  ·  hold Shift over the search box for its tip"
@@ -406,8 +400,7 @@ local function FooterText(total, tab)
             text = text .. MinProfitNote("tableMinCraft")
         end
     elseif tab.id == "flips" then
-        -- the kinds its filters leave out (FRV-259, FRV-327) and the place of the Vendor flips (FRV-99); the minimum
-        -- profit it keeps (FRV-559)
+        -- the kinds its filters leave out (FRV-259, FRV-327); the minimum profit it keeps (FRV-559)
         text = text .. MinProfitNote("tableMinFlip")
         local f = FM.TableFilters("flips")
         if f.noFlip == true then
@@ -415,12 +408,7 @@ local function FooterText(total, tab)
         elseif f.noDip == true then
             text = text .. "  ·  dip flips hidden"
         end
-        if f.noVendor == true then
-            text = text .. "  ·  vendor flips hidden"
-        else
-            local where = FM.PlaceText(FM.PlaceResolve(FM.PlaceOf("flips")))
-            if where then text = text .. "  ·  vendors " .. where end
-        end
+        if f.noVendor == true then text = text .. "  ·  vendor flips hidden" end
     elseif tab.learn then
         -- Is profitable unchecked (FRV-290, the default): the losing recipes are listed too
         if not FM.TableFilters("learn").learnProfitable then text = text .. "  ·  losing ones too" end

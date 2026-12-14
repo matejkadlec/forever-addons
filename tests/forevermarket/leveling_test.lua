@@ -240,7 +240,7 @@ end)
 ---------------------------------------------------------------- Learn's Level up list (ui/LevelUp.lua)
 
 local TABLE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/SkillUpData.lua",
-    "trade/SkillUp.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua",
+    "trade/SkillUp.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua",
     "trade/AddPick.lua", "trade/Leveling.lua", "ui/LevelUp.lua", H.MARKET_TABLE }
 
 local function Plain(text) return text and (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
@@ -251,6 +251,7 @@ local function Table(o)
     o = o or {}
     local FM, env = H.LoadAddon("addons/ForeverMarket", TABLE_FILES)
     FM.InitializeSavedData()
+    FM.PlayerName = function() return "Smith" end
     FM.SKILL_UP_BANDS[990001] = 20040
     FM.SKILL_UP_BANDS[990002] = 50070
     FM.SKILL_UP_BANDS[990003] = 80090
@@ -260,7 +261,7 @@ local function Table(o)
     local boots = { key = "903", spell = 990003, profName = "Blacksmithing", prof = "BS", learned = false, makes = 1,
         learnAll = { { kind = "trainer", unvisited = true, est = true, req = 60, where = "a Blacksmithing trainer" } } }
     FM.sources = { profs = { { name = "Blacksmithing", short = "BS", skill = o.skill or 1, max = 300, char = "Smith",
-        current = true, value = "BS", label = "Blacksmithing" } }, byChar = { Smith = { ["901"] = stone, ["902"] = mace } },
+        current = true, value = "BS" } }, byChar = { Smith = { ["901"] = stone, ["902"] = mace } },
         laterByChar = { Smith = { boots } }, crafts = {}, byKey = {}, built = 1 }
     FM.trade = { t = 5, nowMinutes = 100,
         crafts = { { key = "901", cost = 10, sell = 100, buyersDay = 40, craft = stone, learned = true,
@@ -329,6 +330,28 @@ H.test("level up list: Vendor only, Target skill, no profession, and the route a
     -- the default target is the profession's cap
     FM.GetSettings().levelUpTarget = nil
     H.eq(FM.LevelUpTarget(), 300, "300")
+end)
+
+-- FRV-622: the profession is the one of the character chosen; with All characters the logged-in one's, then the higher
+-- skill
+H.test("level up list: the character chosen decides whose profession it is", function()
+    local FM = Table()
+    local profs = FM.sources.profs
+    profs[2] = { name = "Blacksmithing", short = "BS", skill = 200, max = 300, char = "Alt", value = "BS" }
+    profs[3] = { name = "Tailoring", short = "Tail", skill = 90, max = 300, char = "Alt", value = "Tail" }
+    profs[4] = { name = "Tailoring", short = "Tail", skill = 120, max = 300, char = "Other", value = "Tail" }
+    FM.CraftCharacters = function() return { { key = "Smith", current = true }, { key = "Alt" }, { key = "Other" } } end
+    H.eq(FM.LevelUpProf(), profs[1], "the logged-in one by default")
+    local s = FM.GetSettings()
+    s.tableChar = "Alt"
+    H.eq(FM.LevelUpProf(), profs[2], "Alt chosen: Alt's")
+    s.tableChar = "all"
+    H.eq(FM.LevelUpProf(), profs[1], "All characters: yours first")
+    s.tableProf = "Tail"
+    H.eq(FM.LevelUpProf(), profs[4], "one you do not have: the higher skill")
+    s.tableChar = nil
+    H.same({ FM.LevelUpProf() }, { nil, "char" }, "you chosen: you have no Tailoring")
+    H.eq(FM.TableEmptyText("levelup", 0):find("The character chosen does not have this profession", 1, true), 1, "and it says so")
 end)
 
 H.test("level up list: the route is worked out in slices and the table drawn again when it is ready", function()

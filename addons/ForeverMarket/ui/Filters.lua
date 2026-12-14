@@ -84,7 +84,7 @@ local OPTIONS = {
         tip = "Also recipes you can learn only with a reputation you do not have yet; their requirement is red. Where the AH sells turn-ins that buy the standing, Cost and Pays back count them (default on)." },
     -- FRV-362: recipes that need a crafting station (Sewing Machine, Tanning Rack, Iron Oven, ...) you do not have
     { key = "stations", label = "Include not learned crafting stations", craftOnly = true,
-        tip = "Also recipes that need a crafting station you do not have (a Sewing Machine, an Iron Oven). On Picks the plan may then also learn a station's Blueprint and craft it, when that pays back within 3 days. Unchecked (default): Craft leaves such recipes out." },
+        tip = "Also recipes that need a crafting station you do not have (a Sewing Machine, an Iron Oven). On Picks the plan may then also learn and craft the station, when that pays back within 3 days. Unchecked (default): they are left out." },
     { key = "stationOverSkill", parent = "stations", label = "Over skill level", craftOnly = true,
         tip = "Also a station that needs more skill to be placed than you have (the Sewing Machine: Leatherworking 300), up to the cap below. On Picks such a recipe is information only (\"Level for\"). Unchecked (default): left out." },
     { key = "stationOverSkillCap", parent = "stationOverSkill", label = "Over skill level cap", box = 3, craftOnly = true,
@@ -115,9 +115,13 @@ local OPTIONS = {
     { key = "listedValue", parent = "noListed", label = "Listed items value threshold", money = true,
         tip = "Your auctions of the item are worth at least this much in all, at your listing prices. Next to a share threshold this is a minimum too. Default 1c, which any auction reaches (0g 0s 0c becomes 1c)." },
     { key = "listedShare8", parent = "noListed", label = "Listed share threshold C/8h", box = 3, suffix = "%",
-        tip = "Your auctions of the item are at least this share of its C/8h, the units that leave the AH in about 8 hours. At 15%, an item with a C/8h of 40 is left out from 6 units of yours on. Default 15% (0 or empty becomes 1)." },
+        tip = "Your auctions are at least this share of the item's C/8h, the units that leave the AH in about 8 hours. At 15%, a C/8h of 40 is reached with 6 units. Default 15% (0 or empty becomes 1)." },
     { key = "listedShare24", parent = "noListed", label = "Listed share threshold C/24h", box = 3, suffix = "%",
         tip = "The same against C/24h, the units that leave the AH in about 24 hours. C/24h is three times C/8h, so 5% here is the same as 15% there: use one of the two. Default 5% (0 or empty becomes 1)." },
+    -- FRV-622: whose stock a craft uses (trade/Picks.lua); off while no stock is used at all
+    { key = "allStock", label = "Stock of all characters", offBy = "noStock",
+        offText = "Off while Exclude stock for crafting is checked: the plan buys every material.",
+        tip = "Checked: a craft may use what any of your characters holds; the pick says who mails what to whom. Unchecked (default): only what the character that crafts it holds, so materials you buy for another character count once you mailed them." },
     { key = "allGold", label = "Gold of all characters",
         tip = "Checked: the budget counts the gold of all your characters of this realm and faction, as last recorded. Mail it to this character before you spend it; the plan's summary names who has how much. Unchecked (default): this character's gold only." },
     -- Farm (FRV-298)
@@ -291,6 +295,9 @@ local function Tip(frame, opt, hook)
         if opt.box or opt.money then GameTooltip:AddLine("Enter or click elsewhere to apply.", 0.6, 0.6, 0.6, true) end
         if opt.craftOnly and dialog and dialog.setName == "picks" and FM.FilterSet("picks").noCraft == true then
             GameTooltip:AddLine("Off while Exclude crafting is checked: the plan crafts nothing.", 1, 0.82, 0, true)
+        end
+        if opt.offBy and dialog and FM.FilterSet(dialog.setName)[opt.offBy] == true then
+            GameTooltip:AddLine(opt.offText, 1, 0.82, 0, true)
         end
         GameTooltip:Show()
     end
@@ -506,8 +513,8 @@ local function CreateRow(w, opt)
         row.label = row.check.label
         row.check:SetScript("OnClick", function(self) Apply(opt.key, self:GetChecked() and true or false) end)
         Tip(row.check, opt)
-        -- greyed out by Exclude crafting, its tooltip still says why (FRV-209)
-        if opt.craftOnly and row.check.SetMotionScriptsWhileDisabled then row.check:SetMotionScriptsWhileDisabled(true) end
+        -- greyed out by Exclude crafting (FRV-209) or by the option it names (offBy), its tooltip still says why
+        if (opt.craftOnly or opt.offBy) and row.check.SetMotionScriptsWhileDisabled then row.check:SetMotionScriptsWhileDisabled(true) end
         row.width = 2 + 22
     end
     return row
@@ -728,6 +735,7 @@ local function Refresh(w)
     for _, row in ipairs(w.rows) do
         local key = row.opt.key
         local on = (not row.parent or (enabled[row.parent] and set[row.parent] == true)) and not (craftOff and row.opt.craftOnly)
+            and not (row.opt.offBy and set[row.opt.offBy] == true)
         enabled[key] = on
         if row.check then
             row.check:SetChecked(set[key] == true)

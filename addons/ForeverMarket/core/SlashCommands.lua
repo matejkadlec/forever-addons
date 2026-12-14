@@ -259,7 +259,7 @@ local SUBCOMMANDS = {
     forget = { handler = function(_, _, rest) Forget(rest) end },
     item = { handler = function(_, _, rest) ItemSummary(rest) end },
     held = { handler = function() FM.PrintHeld() end },
-    tooltip = { handler = function(_, arg) Toggle("tooltip", arg, "Auction house pricing on item tooltips") end },
+    tooltip = { handler = function(_, arg) Toggle("tooltip", arg, "Forever Marketplace's lines on item tooltips") end },
     autoscan = { handler = function(_, arg) Toggle("autoDeepScan", arg, "Deep scan when the AH opens") end },
     -- its scan repeats only while the first switch is on too (scan/DeepScan.lua): off, the line says so (FRV-586)
     rescan = { handler = function(_, arg)

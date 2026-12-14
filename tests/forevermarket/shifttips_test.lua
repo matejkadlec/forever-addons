@@ -18,7 +18,7 @@
 local H = require("harness")
 
 -- trade/Picks.lua before the table: the Picks tab exists only with it (FM.PICKS_READY)
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua",
     "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE, "ui/Filters.lua" }
 
 -- saved: the saved settings (nil: the setting on, off by default since FRV-604)
@@ -432,13 +432,13 @@ H.test("shift tooltips: every other tab's footer ends with what of it waits for 
     local FM = Load()
     local function Ends(text, tail) return text:sub(-#tail) == tail end
     local CASES = {
-        -- Craft: the search box, Rarities and its filters in the row (FRV-326)
-        { "latest", "  ·  hold Shift over the search box, Rarities, Is profitable and Skill up for their tips" },
+        -- Craft: the search box, Rarities, its filters in the row (FRV-326) and the two dropdowns (FRV-622)
+        { "latest", "  ·  hold Shift over inputs, dropdowns and checkboxes for their tips" },
         -- Learn (FRV-290, FRV-326), its list dropdown (FRV-539); Level up: the search box, the dropdowns, Target skill and
         -- Vendor only
-        { "learn", "  ·  hold Shift over the search box, the dropdown, Rarities and Is profitable for their tips" },
+        { "learn", "  ·  hold Shift over inputs, dropdowns and checkboxes for their tips" },
         { "levelup", "  ·  hold Shift over inputs, dropdowns and the checkbox for their tips" },
-        -- Flip: the search box, Rarities, its three checkboxes (FRV-326), Continent and Zone (FRV-327)
+        -- Flip: the search box, Rarities, its three checkboxes (FRV-326)
         { "flips", "  ·  hold Shift over inputs, dropdowns and checkboxes for their tips" },
         -- Items' lists (FRV-328): the search box and the list's dropdown, Favorites and Ignored also the Marketplace /
         -- Gear dropdown (FRV-207), in both views (the Watchlist's footer: watchlist_test.lua)

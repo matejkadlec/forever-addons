@@ -5,22 +5,20 @@
 --     strategy "Vendor flip": Buy = its units at the vendor's price, never more than the vendor's limited stock; Sells,
 --     Profit and Worst by FM.FlipOutcome as for the AH flips; none without units or without Expected
 --   * Flip lists the AH flips and the Vendor flips; Exclude vendor flips and Exclude AH flips each leave out one kind,
---     Exclude dip flips the Dips; the place filter (saved under the Vendor tab's key) takes a Vendor flip to the
---     cheapest vendor there and drops one with no vendor there, never an AH flip; the Vendor flips are made once per
---     pass and place
+--     Exclude dip flips the Dips; the Vendor flips are made once per pass
 --   * the Buy cell reads "N at <price>" for a Vendor flip, "N up to <price>" for an AH flip; there is no Vendor column
---   * Hide outliers hides a Vendor flip listed at over 10x the vendor price; its profit per 1g is fenced apart from
+--   * Hide outlier rows hides a Vendor flip listed at over 10x the vendor price; its profit per 1g is fenced apart from
 --     the AH flips' (each kind its own Tukey fences, as each tab had until 1.88; review round 1 of PR 127)
 --   * a Vendor flip is bought from its vendor: it is never sent to the sniper (Shift+click, the menu's Snipe), also
 --     as a favorite's best use; an AH flip still is (review round 1 of PR 127)
 --   * the footer says what of the AH flips and of the Vendor flips is hidden, the Vendor flips' "circulated in the last
---     3 days" note and the place
+--     3 days" note
 -- How the rows look and whether the sizes suit the market is the in-game test's job.
 
 local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua", "scan/Ledger.lua",
-    "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/Upgrades.lua", "ui/Upgrades.lua",
+    "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/Upgrades.lua", "ui/Upgrades.lua",
     "ui/Chart.lua", H.MARKET_TABLE }
 
 -- The maps of these tests (as places_test.lua): Kalimdor with Teldrassil, Darnassus in it, and Darkshore
@@ -87,29 +85,19 @@ H.test("vendor flips: a vendor row with units is a Flip row, its Buy at most the
     H.eq(FM.VendorFlipRow(VendorRow("504", { sell = 95, vendorUnit = 90 })), nil, "no Expected: no row")
 end)
 
-H.test("vendor flips: Flip lists both kinds, each Exclude leaves one out, the place filter only touches Vendor flips", function()
+H.test("vendor flips: Flip lists both kinds, each Exclude leaves one out", function()
     local FM = Setup()
     local trade = { flips = { AHFlip("900", "under"), AHFlip("901", "dip") }, vendor = { VendorRow("500"), VendorRow("501") } }
     H.same(Keys(FM.FlipTabRows(trade)), { "500:vendor", "501:vendor", "900:under", "901:dip" }, "both kinds")
     H.same(Keys(FM.FlipTabRows(trade, { noVendor = true })), { "900:under", "901:dip" }, "Exclude vendor flips")
     H.same(Keys(FM.FlipTabRows(trade, { noFlip = true })), { "500:vendor", "501:vendor" }, "Exclude AH flips")
-    local darnassus = FM.PlaceResolve({ c = 1414, z = 1457 })
-    local there = FM.FlipTabRows(trade, { place = darnassus })
-    H.same(Keys(there), { "500:vendor", "501:vendor", "900:under", "901:dip" }, "a place keeps the AH flips")
-    for _, row in ipairs(there) do
-        if row.kind == "vendor" then
-            H.same({ row.offer, row.vendorUnit, row.units }, { DARNASSUS, 120, 4 }, row.key .. ": at the vendor there, its stock")
-        end
-    end
-    H.same(Keys(FM.FlipTabRows(trade, { place = FM.PlaceResolve({ c = 1415 }) })), { "900:under", "901:dip" },
-        "no vendor there: no Vendor flip")
-    local again = FM.FlipTabRows(trade, { place = darnassus })
-    H.eq(again[#again], there[#there], "made once per pass and place")
+    local again = FM.FlipTabRows(trade)
+    H.eq(again[#again], FM.FlipTabRows(trade, { noFlip = true })[2], "made once per pass")
     trade.vendor = { VendorRow("505") }
     H.same(Keys(FM.FlipTabRows(trade, { noFlip = true })), { "505:vendor" }, "a new pass: made again")
 end)
 
-H.test("vendor flips: the Flip tab's filters, place, Buy cell, outlier rule and footer", function()
+H.test("vendor flips: the Flip tab's filters, Buy cell, outlier rule and footer", function()
     local FM = Setup()
     FM.IsExcluded = function() return false end -- trade/Sources.lua's, not loaded here
     FM.trade = { flips = { AHFlip("900", "under"), AHFlip("901", "dip") },
@@ -121,10 +109,10 @@ H.test("vendor flips: the Flip tab's filters, place, Buy cell, outlier rule and 
     local titles = {}
     for i, col in ipairs(tab.columns) do titles[i] = col.title end
     H.eq(table.concat(titles, ","):find("Vendor", 1, true), nil, "no Vendor column")
-    -- the defaults: Exclude dip flips on, Hide outliers on (the vendor item listed at over 10x its price goes)
+    -- the defaults: Exclude dip flips on, Hide outlier rows on (the vendor item listed at over 10x its price goes)
     H.same(Keys(FM.TableRowsOf("flips", "")), { "500:vendor", "900:under" }, "the Dip and the outlier hidden")
     FM.GetSettings().tableNoOutliers = false
-    H.same(Keys(FM.TableRowsOf("flips", "")), { "500:vendor", "501:vendor", "900:under" }, "Hide outliers off: the outlier too")
+    H.same(Keys(FM.TableRowsOf("flips", "")), { "500:vendor", "501:vendor", "900:under" }, "Hide outlier rows off: the outlier too")
     local f = FM.FilterSet("flips")
     f.noVendor = true
     H.same(Keys(FM.TableRowsOf("flips", "")), { "900:under" }, "Exclude vendor flips")
@@ -134,16 +122,12 @@ H.test("vendor flips: the Flip tab's filters, place, Buy cell, outlier rule and 
     local footer = Plain(FM.TableFooterText(2, "flips"))
     H.eq(footer:find("AH flips hidden", 1, true) ~= nil, true, "the footer: AH flips hidden")
     H.eq(footer:find("circulated", 1, true), nil, "what the Vendor flips are is the tab's tooltip, not the footer (FRV-27)")
-    FM.SetPlace("flips", 1414, 1457)
-    H.same(FM.GetSettings().tablePlace.vendor, { c = 1414, z = 1457 }, "Flip's place saved under the Vendor tab's key")
     local rows = FM.TableRowsOf("flips", "")
-    H.same({ rows[1].offer, rows[1].units }, { DARNASSUS, 4 }, "the Vendor flips at the vendor there")
-    H.eq(Plain(FM.TableFooterText(2, "flips")):find("vendors in Darnassus", 1, true) ~= nil, true, "the footer names it")
     local buy
     for _, col in ipairs(tab.columns) do
         if col.title == "Buy" then buy = col end
     end
-    H.eq(Plain(buy.text(rows[1])):find("4 at ", 1, true) == 1, true, "a Vendor flip: N at the vendor's price")
+    H.eq(Plain(buy.text(rows[1])):find("20 at ", 1, true), 1, "a Vendor flip: N at the vendor's price")
     H.eq(Plain(buy.text(AHFlip("900", "under"))):find("3 up to ", 1, true) == 1, true, "an AH flip: N up to its dearest unit")
 end)
 
@@ -196,7 +180,7 @@ H.test("vendor flips: never sent to the sniper, also as a favorite's best use; a
     H.eq(FM.TableSnipeTargets({ key = "900", src = ah, use = "flips" })[1].key, "900", "a favorite whose best use is an AH flip")
 end)
 
-H.test("vendor flips: Hide outliers fences their profit per 1g apart from the AH flips'", function()
+H.test("vendor flips: Hide outlier rows fences their profit per 1g apart from the AH flips'", function()
     local FM = Setup()
     FM.IsExcluded = function() return false end -- trade/Sources.lua's, not loaded here
     local flips = {}

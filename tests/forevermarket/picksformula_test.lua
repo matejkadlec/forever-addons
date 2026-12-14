@@ -21,7 +21,7 @@
 local H = require("harness")
 local F = require("fixtures")
 
-local PICK_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua",
+local PICK_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua",
     "trade/Listings.lua", "trade/Picks.lua" }
 local B = F.Base36
 local NOW_MINUTES = 400000
@@ -306,7 +306,7 @@ end)
 ---------------------------------------------------------------- a change of the formula plans with it (FRV-480)
 
 local PASS_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua",
-    "scan/Ledger.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua",
+    "scan/Ledger.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua",
     H.MARKET_TABLE }
 
 -- The market of PlanOf in the real pass (the dropdown's Choose, FM.PlanPicks, trade/Calc.lua's pass, FM.ComputePicks):

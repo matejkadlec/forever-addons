@@ -31,7 +31,7 @@
 --     with nothing to remove is disabled and its tooltip says how many items it removes
 --   * FRV-482: a row's tooltip names the ghost listings the sniper ignores, Cheapest now shows the next real units
 --   * FRV-374: while sniping the list and its bar take the wheel only while Shift is held
---   * FRV-506 (Require max units in sniper on): the Amount dialog has the item's name as its title, a focused box, no
+--   * FRV-506 (Every sniped item needs max units on): the Amount dialog has the item's name as its title, a focused box, no
 --     close button, Esc closes it; Enter 2 adds the item at the path's price as 0/2; Esc, an empty box or 0 add nothing
 --     (an empty box or 0 says so in the chat); a second item takes the first one's place. Update with an empty max units
 --     box adds nothing, says why and focuses the box; an item saved without a number reads "set max units" and has no
@@ -717,7 +717,7 @@ H.test("sniper window: while sniping the list takes the wheel only with Shift he
     H.same({ f.scrollBox.mouseWheel, f.scrollBar.mouseWheel }, { false, false }, "released: the wheel buys again")
 end)
 
--- FRV-506: Require max units in sniper (on by default), the Amount dialog, an item that waits for its number
+-- FRV-506: Every sniped item needs max units (on by default), the Amount dialog, an item that waits for its number
 local function Required(FM)
     FM.GetSettings().snipeRequireUnits = true
 end

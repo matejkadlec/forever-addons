@@ -32,9 +32,9 @@ local H = require("harness")
 
 local SOURCE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Sources.lua" }
 local TABLE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Sources.lua",
-    "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE }
+    "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE }
 local PICK_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Sources.lua",
-    "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua" }
+    "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua" }
 
 local SEWING, TANNING, OVEN = "279945", "279941", "279990"
 local RED = "|cFFFF5555"
@@ -589,7 +589,7 @@ H.test("crafting stations: units you hold of a recipe are a Stock pick that shar
     H.eq(Buyers(out), 0, "no station bought")
 end)
 
-H.test("crafting stations: with Dynamic picks count two picks that pay off only together are planned together (review round 1)", function()
+H.test("crafting stations: with Let the plan choose the number of picks two picks that pay off only together are planned together (review round 1)", function()
     local FM, env = SetupPicks()
     local a, b, _, least = FreeScores(FM, env)
     local price = math.floor(math.max(a, b)) + 100

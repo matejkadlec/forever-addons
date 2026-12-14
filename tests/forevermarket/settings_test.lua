@@ -66,7 +66,7 @@ H.test("settings: missing settings get their defaults, saved ones stay", functio
     H.eq(s.snipeManual, false, "Set budget manually: off")
     H.eq(s.snipeManualAmount, 0, "manual amount: 0")
     -- max units (FRV-506): required, an item without a plan asks in the Amount dialog
-    H.eq(s.snipeRequireUnits, true, "Require max units in sniper: on")
+    H.eq(s.snipeRequireUnits, true, "Every sniped item needs max units: on")
     H.eq(s.snipeNoPlan, "dialog", "After adding an item without a plan: the Amount dialog")
     -- the Picks budget row (FRV-95): the % checked, no amount set, the option over your gold off
     H.eq(s.tableInvestManual, false, "Invest (set manually): off, the % is the budget")
@@ -236,6 +236,7 @@ end)
 -- stock" and the new options start at their defaults (Gold of all characters, FRV-36: off); the old keys go
 local DEFAULTS = { learn = true, overLevel = false, overLevelCap = 5, overSkill = true, overSkillCap = 10, noVendor = false,
     noListed = false, listedCount = 1, listedValue = 1, noStock = false, allGold = false,
+    allStock = false, -- Stock of all characters (FRV-622): off
     listedShare8 = 15, listedShare24 = 5, -- the shares of Exclude already listed items (FRV-389)
     craftDiversity = 12, -- Crafting diversity (FRV-364; 12 since FRV-453)
     noCraft = false, noFlip = false, -- Exclude crafting and Exclude AH flips (FRV-209): off
@@ -449,10 +450,10 @@ H.test("settings: Profit and the two logic settings start at their defaults", fu
     H.eq(s.tableProfitPctOn, true, "the % checked")
     H.eq(s.tableProfitAmount, 10, "the amount pre-filled with 10c")
     H.eq(s.tableProfitManual, false, "the amount unchecked")
-    H.eq(s.tableProfitLogic, "either", "% + manual profit logic: Either must apply")
+    H.eq(s.tableProfitLogic, "either", "Profit: one is enough")
     H.eq(s.tableInvestPctOn, true, "Invest %: checked")
     H.eq(s.tableInvestManual, false, "Invest amount: unchecked")
-    H.eq(s.tableInvestLogic, "both", "% + manual invest logic: Both must apply")
+    H.eq(s.tableInvestLogic, "both", "Invest: the smaller budget")
 end)
 
 -- Rule: the Invest pair was one choice before FRV-126 (tableInvestManual alone): that choice stays, the % or the

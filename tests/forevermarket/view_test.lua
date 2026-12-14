@@ -7,7 +7,7 @@
 local H = require("harness")
 local F = require("fixtures")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "trade/Calc.lua" }
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "trade/Calc.lua", "trade/Crafters.lua" }
 
 local function Fps(auctions)
     local list = {}
@@ -40,7 +40,7 @@ H.test("view: the latest scan's view carries its time and its source", function(
 end)
 
 -- Rule (FRV-455): the table computes its numbers again when there are none for the latest scan; a post or a new auction
--- list since (FM.listingsVersion counts both), your bags, bank, mail, recipes and moves do not, with Auto-refresh on too:
+-- list since (FM.listingsVersion counts both), your bags, bank, mail and recipes do not, with Auto-refresh on too:
 -- the plan waits for Refresh, whose tooltip names them
 H.test("trade: only a newer scan makes the table compute again, with Auto-refresh on too", function()
     local FM = H.LoadAddon("addons/ForeverMarket", FILES)
@@ -51,12 +51,12 @@ H.test("trade: only a newer scan makes the table compute again, with Auto-refres
     FM.R().last = { t = 1000, fp = {} }
     local computes = 0
     FM.ComputeTrade = function() computes = computes + 1 end
-    FM.trade = { t = 1000, listingsVersion = 0, stockVersion = 0, placeVersion = 0, recipesVersion = 0 }
+    FM.trade = { t = 1000, listingsVersion = 0, stockVersion = 0, recipesVersion = 0 }
     FM.EnsureTrade()
     H.eq(computes, 0, "numbers of the latest scan")
-    FM.listingsVersion, FM.stockVersion, FM.placeVersion, FM.recipesVersion = 1, 1, 1, 1 -- a post, bags, a move, a recipe
+    FM.listingsVersion, FM.stockVersion, FM.recipesVersion = 1, 1, 1 -- a post, bags, a recipe
     FM.EnsureTrade()
-    H.eq(computes, 0, "a post, a new auction list, bags, a move or a recipe: nothing")
+    H.eq(computes, 0, "a post, a new auction list, bags or a recipe: nothing")
     FM.trade = { t = 900, listingsVersion = 1 }
     FM.EnsureTrade()
     H.eq(computes, 1, "a newer scan computes")
@@ -68,7 +68,7 @@ end)
 -- (Auto-refresh on) a pass plans again only when its AH data is newer than the plan's (a deep scan, a newer feed
 -- snapshot); a pass for anything else keeps the plan, as a held one. A post or a new auction list alone computes nothing.
 local PLAN_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua",
-    "scan/Ledger.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua" }
+    "scan/Ledger.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua" }
 
 local function Pass(FM, env, how)
     if how == "plan" then FM.PlanPicks() else FM.ComputeTrade(how == "scan") end
