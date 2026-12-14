@@ -1831,8 +1831,9 @@ end
 -- one it is in and the share of that one done (Sliced: its entries; the plan: its places, FM.ComputePicks's
 -- ctx.onStep, each planning pass in its own slice, FM.PlanPassShare); since = GetTime() at its start, ended = GetTime()
 -- at the end of the pass before, again = it follows that one in the same frame. Within one pass the share never goes
--- back (FRV-479): a step's share is held at the highest it reached
-local pass = { since = 0, step = 0, steps = 1, part = 0, ended = nil, again = false }
+-- back (FRV-479): a step's share is held at the highest it reached. plan = the moment of the plan it makes
+-- (FM.PlanMoment)
+local pass = { since = 0, step = 0, steps = 1, part = 0, ended = nil, again = false, plan = nil }
 
 -- A pass starts. One that follows the pass before in the same frame (queued, or a plan made again right after) keeps
 -- that one's start, so the loader stays up without a gap; its share starts from 0 again, and the loader says so
@@ -1841,7 +1842,7 @@ local function PassStart()
     local now = GetTime and GetTime() or 0
     pass.again = pass.ended == now
     if not pass.again then pass.since = now end
-    pass.step, pass.steps, pass.part, pass.ended = 0, 1, 0, nil
+    pass.step, pass.steps, pass.part, pass.ended, pass.plan = 0, 1, 0, nil, nil
 end
 
 -- The pass ended: the table draws its new numbers
@@ -2430,6 +2431,7 @@ function FM.ComputeTrade(record, onDone)
     local carry = plan and hasPlan and (not planRequested or planKeep) and FM.PickCarry and FM.PickCarry(held.picks) or nil
     planRequested, planKeep = false, false
     local now = FM.Now()
+    pass.plan = plan and now or nil
     local nowMinutes = Minutes(now)
     local latestMinutes = Minutes(r.last.t)
     local view = FpView(r.last)
@@ -2776,7 +2778,7 @@ function FM.ComputeTrade(record, onDone)
             end
             -- (the completed picks leave first, with the number you set on them, FRV-626)
             local frozen
-            frozen, completed = FM.KeptFrozenPicks()
+            frozen, completed, out.pickSpent = FM.KeptFrozenPicks()
             FM.ComputePicks(out, { view = view, sources = sources, now = now, nowMinutes = nowMinutes, carry = carry,
                 set = FM.KeptSetPicks(), frozen = frozen, onStep = PassPart }, function()
                 -- when, and with which snapshot, listings and stock, this plan was made (the summary line, Refresh's
@@ -2848,6 +2850,12 @@ function FM.EnsureTrade()
 end
 
 FM.TradeBusy = function() return running end
+
+-- The moment of the plan the pass that runs makes: its start (trade.pickNow once it is shown), its picks count the
+-- purchases from there (FM.ShareNow, FRV-626); nil without one, and for a plan made again after an edit (it keeps its own)
+function FM.PlanMoment()
+    return running and pass.plan or nil
+end
 
 -- How far the pass that runs (or the plan made again after an edit) is, from 0 to 1, for the loader over the tables
 -- (FRV-406, ui/table/Busy.lua): its steps done and the share of the step it is in, never lower than before within one

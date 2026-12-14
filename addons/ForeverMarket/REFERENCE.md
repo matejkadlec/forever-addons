@@ -2314,10 +2314,13 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
       * Change amount (or a click on the number) sets its new target, the progress stays; Reset amount gives it the number
         the plan has for it now, on top of what it did; a target it has reached already completes it
         (`FM.SetFrozenAmount`: the pick is made again for what is left, `FM.RemakeFrozen`, then the plan around it). A
-        pick you added with your max prices keeps them for your new number.
+        pick you added with your max prices keeps them for your new number, also with Keep edits off.
       * **What was bought for it stays its own**: the purchases of a material several picks buy go to the accepted one
-        first (Freeze this plan, below), and when it is completed and leaves, is hidden, unfrozen or gets a new target,
-        none of them falls to another pick: the next one still buys all of its own (`FM.KeepShares`, `FM.SpendShare`).
+        first (Freeze this plan, below), the one accepted first before the others, and when it is completed and leaves, is
+        hidden, unfrozen or gets a new target, none of them falls to another pick: the next one still buys all of its own
+        (`FM.KeepShares`, `FM.SpendShare`). A pick you unfreeze with Auto-refresh off keeps its own units and gets none of
+        another's. A hidden one takes nothing until it is back, also when another character of the realm hid it or showed it
+        again (`FM.SyncPauses`). What you buy while a new plan is being made counts once, too.
     * **Freeze this plan** (1.111, FRV-404; "Freeze plan" until 1.165): that one pick stays exactly as it is shown, its amount, Invest, Expected, steps and tooltip, while the other
       picks keep updating with Auto-refresh and Refresh. Nothing is planned again when you freeze it. It is saved per
       character (`frozenPicks` in Data format), so it stays through every new plan and a `/reload`, with "Keep edits"
@@ -5543,10 +5546,12 @@ Picks skip).
   (when you acted on it; nil: frozen by the menu alone), `goalStart` and `goalBase` (from when a flip's units count, and
   those done before that), `doneAt` (when it was first seen completed), and `frozenBought` (1.111.1:
   `{ [material key] = units }`, what its plan had given it of each AH purchase when you froze it; one frozen with
-  1.111.0 has none and counts the purchases since its plan as its own first), since 1.166 also `boughtAt` and `boughtIn`
-  once another frozen pick left, was hidden or got a new target: `frozenBought` is as of `boughtAt` then (a hidden one's
-  is when it comes back), `boughtIn` `{ at, to, n = { [material key] = units } }` how many of them were bought since the
-  plan shown then (`at`) until `to`; `pos` its place in the plan and `at` when
+  1.111.0 has none and counts the purchases since its plan as its own first), since 1.166 also `frozenNo` (the order the frozen picks take
+  purchases in), `boughtAt` (`frozenBought` is as of then, fixed again whenever a pick is accepted, leaves, is hidden,
+  unfrozen or gets a new target; a hidden one's is when it comes back) and `boughtIn`, in which times those units were
+  bought: `{ { at, to, n = { [material key] = units }, skip }, ..., skip = { at, n }, done }` (since the plan shown then,
+  and since the start of a plan being made; `skip` = the units logged in that very second before it; `done`: it was
+  completed), and `ownPrices` (your max prices by material); `pos` its place in the plan and `at` when
   you froze it. An entry goes when you unfreeze it, mark it as completed or ignore its item, a completed one before the
   next plan (Hide completed plans automatically), a flip with nothing left to buy and nothing bought (1.166, FRV-625), a
   malformed one at the next plan; the tables go once empty. Older builds ignore it

@@ -428,7 +428,10 @@ H.test("snipe click: a flip and a craft out of scope buying the same item: each 
         local picks = { flip = { key = HIDE, kind = "flip", buys = { { key = HIDE, ah = 8, top = 4400 } }, mainKey = HIDE },
             craft = Craft(BREAST, 0, { { HIDE, 2 } }), out = out }
         w.Plan({ picks.flip, picks.craft, picks.out })
-        for _, name in ipairs(clicks) do w.Click(picks[name]) end
+        for _, name in ipairs(clicks) do
+            w.Click(picks[name])
+            w.env.clock = w.env.clock + 1
+        end
         return w, picks, function()
             local left = {}
             for i, name in ipairs({ "craft", "flip", "out" }) do left[i] = w.FM.PickBuysLeft(picks[name])[1].ah end

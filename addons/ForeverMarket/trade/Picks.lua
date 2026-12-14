@@ -2612,7 +2612,7 @@ function FM.FlipLiveState(pick)
     if not (live or browse) then return nil end
     local need, have
     local flight = FM.SnipeInFlight and FM.SnipeInFlight(pick.key) or 0
-    if pick.frozen then
+    if pick.frozen or pick.boughtAt then
         need, have = 0, FM.FrozenFlipBought(pick, pick.key, nil, nil, flight)
         for _, b in ipairs(type(pick.buys) == "table" and pick.buys or EMPTY) do
             if b.key == pick.key then need = need + (b.ah or 0) end
@@ -4128,12 +4128,14 @@ end
 local function BoughtFor(pick, key, planAt, logged, upTo)
     local flight = not logged and FM.SnipeInFlight and FM.SnipeInFlight(key) or 0
     local later = upTo and FM.BoughtSince and FM.BoughtSince(key, upTo) or 0
-    local total = (FM.BoughtSince and FM.BoughtSince(key, planAt) or 0) - later + flight
+    local total = math_max(0, (FM.BoughtSince and FM.BoughtSince(key, planAt) or 0) - later) + flight
     local picks = FM.trade and FM.trade.picks
-    if total <= 0 or type(picks) ~= "table" then return total end
+    -- (the buyouts of an item sold per auction are in its frozenBought alone, FM.PickBought)
+    local own = type(pick.frozenBought) == "table" and (tonumber(pick.frozenBought[key]) or 0) > 0
+    if total <= 0 and not own or type(picks) ~= "table" then return total end
     -- out of scope: what the plan's own flip of the item bought is not this pick's too (FM.FlipBoughtFor)
     for _, p in ipairs(pick.extra and picks or EMPTY) do
-        if type(p) == "table" and p.key == key and not p.extra and not p.frozen and type(p.buysAt) == "number" then
+        if type(p) == "table" and p.key == key and not p.extra and not p.frozen and not p.boughtAt and type(p.buysAt) == "number" then
             local need = p.buysOff or 0
             for _, b in ipairs(type(p.buys) == "table" and p.buys or EMPTY) do
                 if b.key == key then need = need + (b.ah or 0) end
@@ -4150,7 +4152,7 @@ local function BoughtFor(pick, key, planAt, logged, upTo)
     for _, p in ipairs(picks) do
         if type(p) == "table" then
             local t = not p.extra and type(p.planAt) == "number" and p.planAt or nil
-            if p.frozen or (t and first and t ~= first) then return FM.FrozenBoughtFor(pick, key, planAt, total, picks, upTo, flight) end
+            if p.frozen or p.boughtAt or (t and first and t ~= first) then return FM.FrozenBoughtFor(pick, key, planAt, total, picks, upTo, flight) end
             first = first or t
         end
     end
@@ -4501,8 +4503,9 @@ end
 -- candidate (c.set, c.left); P is the pass's
 local function ShowSet(p, c)
     p.amountSet, p.amountWant = true, c.set.n
-    -- a pick you added with your max prices (FRV-381): the sniper gets them as they are (FRV-558, no threshold)
-    p.ownPrices = type(c.set.prices) == "table" or nil
+    -- a pick you added with your max prices (FRV-381): the sniper gets them as they are (FRV-558, no threshold), and an
+    -- accepted one has them for a new number also when your number itself is gone (FM.SetFrozenAmount)
+    p.ownPrices = type(c.set.prices) == "table" and FM.FrozenCopy(c.set.prices) or nil
     p.amount = c.set.n - c.left + (p.amount or 0)
     if p.target then p.target = p.amount end
     if c.set.from == "flip" then
@@ -4611,7 +4614,8 @@ end
 
 -- The frozen picks a new plan keeps: one of an item you ignore ends (as a set pick's does), a malformed one goes, and
 -- with "Hide completed plans automatically" (FRV-626, on by default) a completed one leaves with its number. Returns
--- them and the items of the completed ones that left ({ key, ... }, the sniper follows: they buy nothing more)
+-- them and the items of the completed ones that left ({ key, ... }, the sniper follows: they buy nothing more).
+-- Third: what those that left had bought since the new plan's moment (FM.PlanMoment), its trade.pickSpent (nil: nothing)
 function FM.KeptFrozenPicks()
     local mine = FM.FrozenPicksOf(false)
     if not mine then return nil, {} end
@@ -4629,9 +4633,24 @@ function FM.KeptFrozenPicks()
         if not keep[key] then drop[#drop + 1] = key end
     end
     if drop[1] then FM.KeepShares() end
-    for _, key in ipairs(drop) do FM.SaveFrozenPick(key, nil) end
+    local spent, moment = {}, FM.PlanMoment()
+    local shown = type(FM.trade) == "table" and type(FM.trade.picks) == "table" and FM.trade.picks or EMPTY
+    for _, key in ipairs(drop) do
+        local entry = FM.FrozenPickEntry(key)
+        if entry then
+            -- the plan shown until this one is made: it has the pick still, or had it hidden
+            local there = false
+            for _, p in ipairs(shown) do there = there or type(p) == "table" and p.frozen and p.key == key end
+            if not there and shown ~= EMPTY then FM.SpendShare(entry.pick) end
+            local spans = type(entry.pick.boughtIn) == "table" and entry.pick.boughtIn or EMPTY
+            local last, since = spans[#spans], 0
+            for _, n in pairs(last and moment and last.at >= moment and last.n or EMPTY) do since = since + n end
+            if since > 0 then spent[#spent + 1] = FM.SpentPick(entry.pick) end
+        end
+        FM.SaveFrozenPick(key, nil)
+    end
     for _, key in ipairs(done) do FM.SaveSetPick(key, nil) end
-    return FM.FrozenPickList(), done
+    return FM.FrozenPickList(), done, spent[1] and spent or nil
 end
 
 -- The picks the purchases of an item are shared over (FRV-626): those given, your frozen picks that are not among them
@@ -4652,123 +4671,179 @@ function FM.SharingPicks(picks)
     return list
 end
 
--- Before a frozen pick leaves, starts its count again (Change amount), is unfrozen or hidden (FRV-626): each frozen pick
--- keeps what was bought for it until now (frozenBought) and takes purchases from now on (boughtAt). Else the purchases of
--- the one that goes, used up by its crafts, fell to the next: it showed its materials as bought and the sniper stopped
--- buying them. All of them at once, that one too (FM.SpendShare keeps its count): the share of one counted from now beside
--- one that still counts from its freeze mixes their units
+-- The number of a pick that is frozen now, or whose count starts again now: after all the others of this character (the
+-- order they take the purchases in, FM.FrozenBoughtFor)
+function FM.NextFrozenNo()
+    local no = 0
+    for _, e in ipairs(FM.FrozenPickList()) do no = math_max(no, tonumber(e.pick.frozenNo) or 0) end
+    return no + 1
+end
+
+-- Whenever the picks that share the purchases change (one is accepted or frozen, leaves, starts its count again, is
+-- unfrozen or hidden; FRV-626), each frozen pick keeps what was bought for it until now (frozenBought) and takes
+-- purchases from now on (boughtAt). Else the purchases of one that goes, used up by its crafts, fell to the next: it
+-- showed its materials as bought and the sniper stopped buying them. All of them at once, that one too (FM.SpendShare
+-- keeps its count): the share of one counted from now beside one that still counts from earlier mixes their units
 function FM.KeepShares()
     if not FM.BoughtSince then return end
     local now, list, kept = FM.Now(), {}, {}
     for _, e in ipairs(FM.FrozenPickList()) do list[#list + 1] = e.pick end
+    for _, p in ipairs(type(FM.trade) == "table" and type(FM.trade.picks) == "table" and FM.trade.picks or EMPTY) do
+        -- the others of the plan shown: one you unfroze shares with them, and a completed one that the plan being made
+        -- left out already still has its own
+        if type(p) == "table" and not (p.frozen and FM.FrozenPickEntry(p.key)) then list[#list + 1] = p end
+    end
     for _, p in ipairs(list) do
         -- (a flip frozen before 1.166 has no share, FM.FrozenFlipBought)
-        if type(p.frozenAt) == "number" and (p.planAt or p.goalBase) then
-            local got, at, plan = FM.ShareNow(p, list, now)
-            kept[p.key] = { got = got, at = math_max(at, tonumber(p.boughtAt) or 0), plan = plan } -- (a hidden one is paused: later)
+        if not p.frozen and p.boughtAt or p.frozen and type(p.frozenAt) == "number" and (p.planAt or p.goalBase) then
+            local got, spans = FM.ShareNow(p, list, now)
+            kept[p.key] = { got = got, at = math_max(now, tonumber(p.boughtAt) or 0), spans = spans } -- (a hidden one is paused: later)
         end
     end
-    for key, k in pairs(kept) do FM.SetShare(key, k.at, k.got, k.plan) end
+    for key, k in pairs(kept) do FM.SetShare(key, k.at, k.got, k.spans) end
 end
 
--- What was bought for a frozen pick until now, by item ({ [key] = units }, the purchases shared over the frozen picks of
--- list), from when the next purchases count (now, or a second later when one of this very second is shared already) and
--- how many of those units the plan shown saw bought ({ at = its moment, to = until now, n = { [key] = units } }): its
--- other picks count the purchases since that moment, and the units of before it are none of them
+-- What was bought for a pick until now, by item ({ [key] = units }; a frozen one's share among the frozen picks of list,
+-- any other's as its plan counts it), and in which times (boughtIn: { at, to, n = { [key] = units }, skip } each, the
+-- oldest first): since the plan shown, and since the moment of a plan being made (FM.PlanMoment: a pass takes seconds,
+-- and you buy meanwhile). Their other picks count the purchases from there, and the units of before it are none of them.
+-- With skip (FM.ShareSkip) and done (it was completed)
 function FM.ShareNow(p, list, now)
-    local Since = FM.BoughtSince
     local trade = type(FM.trade) == "table" and FM.trade or EMPTY
-    local got, at, plan = {}, now, { at = tonumber(trade.pickNow) or tonumber(trade.pickAt) or now, n = {} }
-    local function Got(key, upTo)
+    local shown = tonumber(trade.pickNow) or tonumber(trade.pickAt) or now
+    local moment = FM.PlanMoment()
+    local got, spans = {}, { { at = shown, n = {} }, skip = FM.ShareSkip(p, now), done = p.doneAt and true or nil }
+    if moment and moment > shown and moment < now then
+        spans[1].to, spans[2] = moment, { at = moment, n = {} }
+    end
+    local function Got(b, upTo)
+        if not p.frozen and not p.boughtAt then return math_min(b.ah or 0, FM.UnitsBought(p, b.key, true, upTo)) end
         if type(p.planAt) == "number" then
-            return FM.FrozenBoughtFor(p, key, p.planAt, Since(key, p.planAt) or 0, list, upTo)
+            return FM.FrozenBoughtFor(p, b.key, p.planAt, FM.BoughtSince(b.key, p.planAt) or 0, list, upTo)
         end
-        return FM.FrozenFlipBought(p, key, upTo, list)
+        return FM.FrozenFlipBought(p, b.key, upTo, list)
     end
     for _, b in ipairs(type(p.buys) == "table" and p.buys or EMPTY) do
-        got[b.key] = Got(b.key)
-        plan.n[b.key] = math_max(0, got[b.key] - Got(b.key, plan.at))
-        if (Since(b.key, now) or 0) > 0 then at = now + 1 end
+        got[b.key] = Got(b)
+        for _, s in ipairs(spans) do
+            s.n[b.key] = math_max(0, (s.to and Got(b, s.to) or got[b.key]) - Got(b, s.at))
+        end
     end
-    plan.to = at
-    return got, at, plan
+    spans[#spans].to, spans[#spans].skip = now, spans.skip.n
+    return got, spans
 end
 
--- A frozen pick takes purchases from `at` on and has got of those before (FM.ShareNow's got and plan; nil: what it had):
--- its saved copy and the one shown
-function FM.SetShare(key, at, got, plan)
+-- The units of a pick's purchases logged this very second until now: shared out already, none of those it takes from now
+-- on (the log counts in seconds)
+function FM.ShareSkip(p, now)
+    local n = {}
+    for _, b in ipairs(FM.BoughtSince and type(p.buys) == "table" and p.buys or EMPTY) do n[b.key] = FM.BoughtSince(b.key, now) end
+    return { at = now, n = n }
+end
+
+-- A frozen pick takes purchases from `at` on and has got of those before (FM.ShareNow's got and spans; nil: what it had,
+-- with skip): its saved copy and the one shown
+function FM.SetShare(key, at, got, spans, skip)
     local entry = FM.FrozenPickEntry(key)
     local list = { entry and entry.pick or nil }
     for _, p in ipairs(type(FM.trade) == "table" and type(FM.trade.picks) == "table" and FM.trade.picks or EMPTY) do
-        if p.frozen and p.key == key then list[#list + 1] = p end
+        if type(p) == "table" and p.key == key and (p.frozen or p.boughtAt) then list[#list + 1] = p end
     end
     for _, p in ipairs(list) do
         p.boughtAt = at
-        if got then p.frozenBought, p.boughtIn = FM.FrozenCopy(got), FM.FrozenCopy(plan) end
+        if got then p.frozenBought, p.boughtIn = FM.FrozenCopy(got), FM.FrozenCopy(spans) end
+        if skip then
+            p.boughtIn = type(p.boughtIn) == "table" and p.boughtIn or {}
+            p.boughtIn.skip = FM.FrozenCopy(skip)
+        end
     end
 end
 
--- A frozen pick you hide (FRV-627) keeps what was bought for it and takes purchases again from `till` on, when it is back:
--- until then they are the plan's; till nil: you show it again now
-function FM.PauseShare(key, till)
-    local entry = FM.FrozenPickEntry(key)
-    local p = entry and entry.pick
-    if not (p and FM.BoughtSince and not p.doneAt and type(p.frozenAt) == "number" and (p.planAt or p.goalBase)) then return end
-    if till then
-        FM.KeepShares()
-        FM.SetShare(key, till)
-    elseif (tonumber(p.boughtAt) or 0) > FM.Now() then
-        local _, at = FM.ShareNow(p, { p }, FM.Now())
-        FM.SetShare(key, at)
+-- A frozen pick you hid (FRV-627) keeps what was bought for it and takes no purchases until it is back: until then they
+-- are the plan's (boughtAt = the end of its time). One shown again before that takes them from now on. Called when you
+-- hide or show one, before each plan (StartPass) and each purchase (FM.PickMark): the hidden picks are the realm's, a
+-- frozen pick is one character's, and another character may have hidden the item or shown it again
+function FM.SyncPauses()
+    if not FM.BoughtSince then return end
+    local hidden, now, pause = FM.HiddenPicks(), FM.Now(), {}
+    for _, e in ipairs(FM.FrozenPickList()) do
+        local p, h = e.pick, hidden[e.key]
+        local at = tonumber(p.boughtAt) or 0
+        if not p.doneAt and type(p.frozenAt) == "number" and (p.planAt or p.goalBase) then
+            if h and at ~= h.till then
+                pause[#pause + 1] = { key = e.key, till = h.till }
+            elseif not h and at > now then
+                FM.SetShare(e.key, now, nil, nil, FM.ShareSkip(p, now))
+            end
+        end
     end
+    if pause[1] then FM.KeepShares() end
+    for _, e in ipairs(pause) do FM.SetShare(e.key, e.till) end
 end
 
 -- A frozen pick leaves the plan shown, or starts its count again (FRV-626, after FM.KeepShares): what was bought for it
 -- until now stays its own for the plan's other picks, which count the purchases since the plan. The next new plan counts
--- from its own moment and needs none of it. moved: units of it that go over to its new target instead ({ [key] = units },
--- FM.SetFrozenAmount). Returns what trade.pickSpent was (to put it back)
+-- from its own moment and needs only what was bought since (FM.KeptFrozenPicks). moved: units of it that go over to its
+-- new target instead ({ [key] = units }, FM.SetFrozenAmount). Returns what trade.pickSpent was (to put it back)
 function FM.SpendShare(pick, moved)
     local trade = FM.trade
     local before = trade.pickSpent
-    if type(pick) ~= "table" or not pick.frozen then return before end
+    if type(pick) ~= "table" or not (pick.frozen or pick.boughtAt) then return before end
     local list = {}
     for i, p in ipairs(type(before) == "table" and before or EMPTY) do list[i] = p end
+    list[#list + 1] = FM.SpentPick(pick, moved)
+    trade.pickSpent = list
+    return before
+end
+
+-- What trade.pickSpent has of a pick (FM.SpendShare): the fields of its share, with the units counted until now
+function FM.SpentPick(pick, moved)
     local spent = { spent = true }
-    for _, field in ipairs({ "key", "kind", "frozen", "frozenAt", "frozenPos", "rank", "boughtAt", "boughtIn", "frozenBought", "planAt", "purchases", "buys",
+    for _, field in ipairs({ "key", "kind", "frozen", "frozenAt", "frozenNo", "boughtAt", "boughtIn", "frozenBought", "planAt", "purchases", "buys",
         "goalBase", "goalStart", "doneAt" }) do
         spent[field] = FM.FrozenCopy(pick[field])
     end
-    -- it takes nothing any more (FM.KeepShares counted until boughtAt)
-    spent.doneAt = tonumber(spent.boughtAt) and spent.boughtAt - 1 or spent.doneAt or FM.Now()
+    -- it takes nothing any more (FM.KeepShares counted until now)
+    spent.doneAt = spent.doneAt or FM.Now()
+    if type(spent.boughtIn) == "table" then spent.boughtIn.done = true end
     for key, n in pairs(moved or EMPTY) do
-        for _, had in ipairs({ spent.frozenBought or EMPTY, spent.boughtIn and spent.boughtIn.n or EMPTY }) do
+        local spans = type(spent.boughtIn) == "table" and spent.boughtIn or EMPTY
+        for _, had in ipairs({ spent.frozenBought or EMPTY, spans[#spans] and spans[#spans].n or EMPTY }) do
             if had[key] then had[key] = math_max(0, had[key] - n) end
         end
     end
-    list[#list + 1] = spent
-    trade.pickSpent = list
-    return before
+    return spent
 end
 
 -- The AH purchases of an item shared over the picks of a plan with a frozen pick in it (FRV-404; BoughtFor), or with
 -- picks of different plan times (one you unfroze in a plan held: review round 1 of PR 164, it and the newer picks
 -- counted the same purchases): a frozen pick keeps what its plan had given it when you froze it (frozenBought, of the
 -- purchases from its plan to the freeze) and takes the purchases since then first (you committed to it), the one frozen
--- first before the others; then the other picks, the oldest plan time first and within one in the plan's order, each
--- from the purchases since its own plan, the oldest first, up to what it buys (at one plan time and without a frozen
--- pick that is BoughtFor's sharing). A frozen pick of a plan being made counts as its copy in the plan shown (the same
--- item, frozen); one frozen before 1.111.1 has no frozenBought and takes the purchases since its plan first. A frozen
--- AH flip takes its share in the same order (FRV-626: a flip you acted on and a craft of the same item counted the same
+-- first before the others; then the other picks, the crafts before a flip you unfroze, the oldest plan time first and
+-- within one in the plan's order, each from the purchases since its own plan, the oldest first, up to what it buys (at
+-- one plan time and without a frozen pick that is BoughtFor's sharing). A frozen pick of a plan being made counts as its
+-- copy in the plan shown (the same item, frozen); one frozen before 1.111.1 has no frozenBought and takes the purchases
+-- since its plan first. A frozen AH flip takes its share in the same order (FRV-626: a flip you acted on and a craft of the same item counted the same
 -- purchases); one frozen before 1.166 has no goalBase and stays out of it (FM.FrozenFlipBought). total: the
 -- purchases since planAt; upTo: a plan made again as of its moment (P.asOf) counts only the purchases before it; flight:
 -- units just bought that the purchase log does not have yet (FRV-608, BoughtFor), the newest purchase. frozenBought is as
--- of the freeze, or as of boughtAt when another frozen pick left since (FM.KeepShares, FRV-626; boughtIn: how many of
--- them the plan of then saw bought, FM.ShareNow)
+-- of the freeze, or as of boughtAt (since 1.166: when the picks that share last changed, FM.KeepShares, FRV-626;
+-- boughtIn: in which times they were bought, FM.ShareNow). One you unfroze in a plan held keeps those three: what was
+-- bought for it, and no unit of a pick that left before
 function FM.FrozenBoughtFor(pick, key, planAt, total, picks, upTo, flight)
     local Since = FM.BoughtSince
     if not Since then return total end
     picks = FM.SharingPicks(picks)
-    local function At(p) return tonumber(p.boughtAt) or p.frozenAt end
+    -- a moment: its second, and as a fraction how many units of the item were logged in that second before it
+    -- (FM.ShareSkip)
+    local function Moment(t, skip)
+        return t + (type(skip) == "table" and math_min(65535, tonumber(skip[key]) or 0) or 0) / 65536
+    end
+    local function At(p)
+        local t = tonumber(p.boughtAt) or p.frozenAt
+        local skip = type(p.boughtIn) == "table" and p.boughtIn.skip
+        return type(skip) == "table" and skip.at == t and Moment(t, skip.n) or t
+    end
     local order, times, seen = {}, {}, {}
     local function Time(t)
         if type(t) == "number" and not seen[t] then
@@ -4776,51 +4851,54 @@ function FM.FrozenBoughtFor(pick, key, planAt, total, picks, upTo, flight)
             times[#times + 1] = t
         end
     end
-    -- the end of what a frozen pick takes: the second it was completed (FRV-626)
+    -- the end of what a pick takes: the second it was completed or left the plan shown (FRV-626); completed when its count
+    -- was fixed, it takes nothing more
     local function End(p)
-        return p.frozen and type(p.doneAt) == "number" and p.doneAt + 1 or nil
-    end
-    -- picks frozen in the same second (one purchase for several of them) go by their places, the same in every list
-    local function Place(p, i)
-        local e = p.frozen and not p.spent and FM.FrozenPickEntry(p.key)
-        return e and tonumber(e.pos) or tonumber(p.frozenPos) or tonumber(p.rank) or i
+        if type(p.doneAt) ~= "number" then return nil end
+        return type(p.boughtIn) == "table" and p.boughtIn.done and At(p) or p.doneAt + 1
     end
     for i, p in ipairs(picks) do
         if type(p) == "table" then
             Time(End(p))
-            if p.frozen and type(p.boughtIn) == "table" then
-                Time(p.boughtIn.at)
-                Time(p.boughtIn.to)
+            for _, s in ipairs(type(p.boughtIn) == "table" and p.boughtIn or EMPTY) do
+                Time(s.at)
+                Time(Moment(s.to, s.skip))
             end
         end
         if type(p) == "table" and type(p.planAt) == "number" and type(p.purchases) == "table" then
-            order[#order + 1] = { p = p, i = i, pos = Place(p, i), planAt = p.planAt, buys = p.purchases }
+            order[#order + 1] = { p = p, i = i, planAt = p.planAt, buys = p.purchases }
             Time(p.planAt)
-            if p.frozen then Time(At(p)) end
-        elseif type(p) == "table" and p.frozen and p.kind == "flip" and p.goalBase and type(p.frozenAt) == "number" and type(p.buys) == "table" then
-            local from = math_min(tonumber(p.goalStart) or p.frozenAt, p.frozenAt)
-            order[#order + 1] = { p = p, i = i, pos = Place(p, i), planAt = from, buys = p.buys, flip = true }
+            Time(At(p))
+        elseif type(p) == "table" and p.kind == "flip" and type(p.buys) == "table"
+            and (p.boughtAt or p.frozen and p.goalBase and type(p.frozenAt) == "number") then
+            local from = math_min(tonumber(p.goalStart) or At(p), tonumber(p.frozenAt) or At(p))
+            order[#order + 1] = { p = p, i = i, planAt = from, buys = p.buys, flip = true }
             Time(from)
             Time(At(p))
         end
     end
     Time(planAt)
+    Time(upTo)
     table_sort(times)
     table_sort(order, function(a, b)
         local fa, fb = a.p.frozen and true or false, b.p.frozen and true or false
         if fa ~= fb then return fa end
         if fa then
-            local ta, tb = tonumber(a.p.frozenAt) or 0, tonumber(b.p.frozenAt) or 0
+            -- (frozenNo tells those of one second apart; one frozen before 1.166 has none and is older)
+            local ta, tb = tonumber(a.p.frozenNo) or 0, tonumber(b.p.frozenNo) or 0
+            if ta == tb then ta, tb = tonumber(a.p.frozenAt) or 0, tonumber(b.p.frozenAt) or 0 end
             if ta ~= tb then return ta < tb end
-            if a.pos ~= b.pos then return a.pos < b.pos end
         end
+        if a.flip ~= b.flip then return b.flip == true end
         if a.planAt ~= b.planAt then return a.planAt < b.planAt end
         return a.i < b.i
     end)
-    -- the purchases from a time on (before upTo), and between one time and the next
+    -- the purchases from a time on, and between one time and the next (one on its way is bought now: none of a hidden
+    -- pick's time, which starts later)
+    local soon = FM.Now() + 1
     local function From(t)
-        if upTo and t >= upTo then return 0 end
-        return math_max(0, (Since(key, t) or 0) + (flight or 0) - (upTo and Since(key, upTo) or 0))
+        local second = math_floor(t)
+        return math_max(0, (Since(key, second) or 0) - (t - second) * 65536) + (t <= soon and flight or 0)
     end
     local bucket = {}
     for j, t in ipairs(times) do
@@ -4850,23 +4928,23 @@ function FM.FrozenBoughtFor(pick, key, planAt, total, picks, upTo, flight)
         local p = o.p
         for _, e in ipairs(o.buys) do
             if e.key == key and (o.flip or (e.ah or 0) > 0) then
-                local part = { p = p, ah = e.ah or 0, planAt = o.planAt, had = 0 }
+                local part = { p = p, ah = e.ah or 0, planAt = o.planAt, later = 0 }
                 local saved = type(p.frozenBought) == "table" and (tonumber(p.frozenBought[key]) or 0) or nil
                 if o.flip then
                     -- (as it was counted then: the buyouts of an item sold per auction are in no log)
                     part.base = math_max(0, saved or 0)
-                elseif p.frozen and type(p.frozenAt) == "number" and saved then
+                elseif saved and (p.boughtAt or p.frozen and type(p.frozenAt) == "number") then
                     part.base = math_min(part.ah, math_max(0, math_floor(saved)))
                 end
                 if part.base then
-                    local plan = type(p.boughtIn) == "table" and p.boughtIn or EMPTY
-                    if type(plan.at) == "number" and type(plan.n) == "table" then
-                        local n = math_max(0, math_min(part.base, tonumber(plan.n[key]) or 0))
-                        Claim(part, part.base - n, o.planAt, plan.at)
-                        Claim(part, n, math_max(plan.at, o.planAt), tonumber(plan.to) or At(p))
-                    else
-                        Claim(part, part.base, o.planAt, At(p))
+                    local spans, rest = type(p.boughtIn) == "table" and p.boughtIn or EMPTY, part.base
+                    for s = #spans, 1, -1 do
+                        local span = spans[s]
+                        local n = math_min(rest, tonumber(type(span.n) == "table" and span.n[key]) or 0)
+                        Claim(part, n, math_max(span.at, o.planAt), Moment(span.to, span.skip))
+                        rest = rest - n
                     end
+                    Claim(part, rest, o.planAt, spans[1] and spans[1].at or At(p))
                 end
                 parts[#parts + 1] = part
             end
@@ -4883,17 +4961,17 @@ function FM.FrozenBoughtFor(pick, key, planAt, total, picks, upTo, flight)
             if not first then break end
             local take = math_min(first.n, bucket[j])
             first.n, bucket[j] = first.n - take, bucket[j] - take
-            first.part.had = first.part.had + take
+            if upTo and t >= upTo then first.part.later = first.part.later + take end
         end
+        if upTo and t >= upTo then bucket[j] = 0 end -- (as of upTo: not bought yet)
     end
     for _, part in ipairs(parts) do
         local p = part.p
         local got
         if part.base then
-            -- what it had, as of a moment before its count was fixed what was bought by then, then the purchases since (a
-            -- completed pick none after it was done, FRV-626)
-            local base = upTo and upTo < At(p) and part.had or part.base
-            got = base + Take(math_max(0, part.ah - base), At(p), End(p))
+            -- what it had (as of upTo: less those of it bought later), then the purchases since (a completed pick none
+            -- after it was done, FRV-626)
+            got = part.base - part.later + Take(math_max(0, part.ah - part.base), At(p), End(p))
         else
             got = Take(part.ah, part.planAt)
         end
@@ -5206,6 +5284,7 @@ end
 -- are progress), ctx.owned (your bags and bank as it read them, out.pickOwned) and ctx.funds (its budget and gold)
 local function StartPass(ctx)
     nameToKey = nil
+    FM.SyncPauses() -- a frozen pick another character hid or showed again (FRV-627)
     local s = FM.GetSettings()
     -- your auctions seen before the latest snapshot are checked against it (Yours)
     local lag = ctx.view.source == "api" and FEED_LAG or SNAPSHOT_LAG
@@ -6538,10 +6617,10 @@ end
 -- A frozen or accepted pick made again for a new target (FRV-626: Change amount, Reset amount): as of now, after the
 -- other frozen picks took what they still need, for what is left of the target: n less what it has done already (done:
 -- the units of its goal so far, 0 for a recipe to learn). n nil: the plan's own number, what the plan would do now on
--- top of it. set: the set pick it has (your max prices of "Add item to Picks..." hold for your new number too). ctx as
+-- top of it. prices: your max prices of "Add item to Picks...", they hold for your new number too. ctx as
 -- FM.ComputePicks takes it (trade/Calc.lua's FM.PicksNow builds it, frozen = all frozen picks).
 -- Returns the pick, its target and whether the number is yours; or nil and why
-function FM.RemakeFrozen(out, ctx, old, done, n, set)
+function FM.RemakeFrozen(out, ctx, old, done, n, prices)
     StartPass(ctx)
     local ok, pick, target = pcall(function()
         FM.PicksCampRows(out) -- a station's Blueprint as the plan judges it (FRV-463)
@@ -6563,7 +6642,7 @@ function FM.RemakeFrozen(out, ctx, old, done, n, set)
         end
         P.perPick = tonumber(out.pickShare) or P.budget / math_max(1, P.slots)
         local e = { key = old.key, from = old.from, n = 1, since = tonumber(old.since) or P.now, at = P.now, held = tonumber(old.heldOwn) or 0,
-            prices = n ~= nil and set and set.prices or nil }
+            prices = n ~= nil and prices or nil }
         local c = SetCandidate(out, e)
         if not c then return nil, "the numbers now have no such pick of it" end
         local yours = n ~= nil
@@ -6641,25 +6720,33 @@ end
 
 -- What the crafts of the plan shown leave a flip pick of the purchases of its item since it was planned (buysAt). A craft
 -- out of scope comes after the plan's flip, as after the plan's crafts (BoughtFor), and before a flip out of scope: each
--- purchase counts for one pick. logged and upTo as in FM.PickBuysLeft
+-- purchase counts for one pick; what a craft of an older plan got before the flip was planned is none of them, nor what
+-- an accepted flip of the item got that left while this plan was made (trade.pickSpent). logged and upTo as in
+-- FM.PickBuysLeft
 function FM.FlipBoughtFor(pick, key, logged, upTo)
     local flight = not logged and FM.SnipeInFlight and FM.SnipeInFlight(key) or 0
     local later = upTo and FM.BoughtSince and FM.BoughtSince(key, upTo) or 0
     local bought = BoughtSince(key, pick.buysAt) - later + flight
     if bought <= 0 then return 0 end
-    local first, crafts = pick.buysAt, 0
+    local crafts = 0
     for _, p in ipairs(FM.SharingPicks(FM.trade and type(FM.trade.picks) == "table" and FM.trade.picks or EMPTY)) do
         if type(p) == "table" and p.key ~= pick.key and type(p.planAt) == "number" and (pick.extra or not p.extra) then
             for _, b in ipairs(type(p.buys) == "table" and p.buys or EMPTY) do
                 if b.key == key then
-                    crafts = crafts + math_min(b.ah or 0, BoughtFor(p, key, p.planAt, logged, upTo))
-                    first = math_min(first, p.planAt)
+                    local n = math_min(b.ah or 0, BoughtFor(p, key, p.planAt, logged, upTo))
+                    if p.planAt < pick.buysAt then
+                        n = n - math_min(b.ah or 0, BoughtFor(p, key, p.planAt, true, pick.buysAt))
+                    end
+                    crafts = crafts + math_max(0, n)
                 end
             end
+        elseif type(p) == "table" and p.spent and p.kind == "flip" and p.key == pick.key then
+            local picks = FM.trade.picks
+            crafts = crafts + math_max(0, FM.FrozenBoughtFor(p, key, pick.buysAt, 0, picks, upTo)
+                - FM.FrozenBoughtFor(p, key, pick.buysAt, 0, picks, pick.buysAt))
         end
     end
-    if crafts <= 0 then return bought end
-    return math_max(0, math_min(bought, BoughtSince(key, first) - later + flight - crafts))
+    return math_max(0, bought - crafts)
 end
 
 -- A pick's AH purchases with what is still to buy of each: its plan's units less what was bought for it since the plan
@@ -6674,23 +6761,22 @@ end
 function FM.PickBuysLeft(pick, logged, upTo)
     local list = {}
     local done = type(pick) == "table" and FM.PickDone(pick) -- a completed pick buys nothing more (FRV-626)
-    local function Flight(key)
-        return not logged and FM.SnipeInFlight and FM.SnipeInFlight(key) or 0
-    end
     for _, b in ipairs(type(pick) == "table" and pick.buys or EMPTY) do
-        local bought = 0
-        if type(pick.planAt) == "number" then
-            bought = BoughtFor(pick, b.key, pick.planAt, logged, upTo)
-        elseif pick.frozen and pick.kind == "flip" then
-            -- a frozen flip (FRV-404) stays after you bought it: what you bought for it is its own, as its live check
-            -- counts it (FM.FlipLiveState)
-            bought = FM.FrozenFlipBought(pick, b.key, upTo, nil, Flight(b.key))
-        elseif type(pick.buysAt) == "number" then
-            bought = math_max(0, FM.FlipBoughtFor(pick, b.key, logged, upTo) - (pick.buysOff or 0))
-        end
-        list[#list + 1] = { key = b.key, ah = done and 0 or math_max(0, (b.ah or 0) - bought), top = b.top }
+        list[#list + 1] = { key = b.key, top = b.top, ah = done and 0 or math_max(0, (b.ah or 0) - FM.UnitsBought(pick, b.key, logged, upTo)) }
     end
     return list
+end
+
+-- What was bought of an item for a pick's AH purchase of it (FM.PickBuysLeft)
+function FM.UnitsBought(pick, key, logged, upTo)
+    if type(pick.planAt) == "number" then return BoughtFor(pick, key, pick.planAt, logged, upTo) end
+    if pick.kind == "flip" and (pick.frozen or pick.boughtAt) then
+        -- a frozen flip (FRV-404) stays after you bought it: what you bought for it is its own, as its live check counts
+        -- it (FM.FlipLiveState); also one you unfroze, in the plan held
+        return FM.FrozenFlipBought(pick, key, upTo, nil, not logged and FM.SnipeInFlight and FM.SnipeInFlight(key) or 0)
+    end
+    if type(pick.buysAt) ~= "number" then return 0 end
+    return math_max(0, FM.FlipBoughtFor(pick, key, logged, upTo) - (pick.buysOff or 0))
 end
 
 -- The units of an item bought for a frozen flip (FRV-404, FRV-626): what its plan had given it when it was frozen
@@ -6702,15 +6788,16 @@ function FM.FrozenFlipBought(p, key, upTo, picks, flight)
     local Since = FM.BoughtSince
     flight = flight or 0
     if not Since then return flight end
-    if type(p.frozenAt) == "number" and p.goalBase then
+    if p.boughtAt or type(p.frozenAt) == "number" and p.goalBase then
+        local from = tonumber(p.frozenAt) or p.boughtAt
         picks = picks or (type(FM.trade) == "table" and FM.trade.picks)
         for _, other in ipairs(type(picks) == "table" and picks or EMPTY) do
-            if type(other) == "table" and other.frozen and other.kind == "flip" and other.key == p.key and other.goalBase
-                and other.frozenAt == p.frozenAt then
-                return FM.FrozenBoughtFor(p, key, p.frozenAt, 0, picks, upTo, flight)
+            if other == p or type(other) == "table" and p.frozen and other.frozen and other.kind == "flip" and other.key == p.key
+                and other.goalBase and other.frozenAt == p.frozenAt then
+                return FM.FrozenBoughtFor(p, key, from, 0, picks, upTo, flight)
             end
         end
-        return FM.FrozenBoughtFor(p, key, p.frozenAt, 0, { p }, upTo, flight) -- not in that plan (yet)
+        return FM.FrozenBoughtFor(p, key, from, 0, { p }, upTo, flight) -- not in that plan (yet)
     end
     local from = tonumber(p.seenAt)
     if not from then return flight end

@@ -1,18 +1,23 @@
--- ForeverMarket trade/Picks.lua, trade/PickState.lua: whose purchases are whose (FRV-626, review round 1 of PR 233). Random
--- plans of picks that buy the same three materials, with purchases, accepted picks and every way one leaves or starts its
--- count again, against a ledger of its own that gives each unit to a pick once, when it is bought:
---   * the accepted (frozen) picks first, in the order accepted, then the plan's others in their order, each up to what it
---     buys; what nobody buys is nobody's
+-- ForeverMarket trade/Picks.lua, trade/PickState.lua: whose purchases are whose (FRV-626, review rounds 1 and 2 of PR
+-- 233). Random plans of crafts that buy the same three materials and of AH flips of those, with purchases, accepted picks
+-- and every way one leaves or starts its count again, against a ledger of its own that gives each unit to a pick once,
+-- when it is bought:
+--   * the accepted (frozen) picks first, in the order accepted, then the plan's other crafts, the oldest plan first, then
+--     its flip, each up to what it buys; what nobody needs is free: the picks of a plan made later that count from before
+--     the purchase have it (a pass takes seconds, and you buy meanwhile), until one is accepted with it
 --   * a unit stays with its pick: when a pick leaves (completed, marked as completed), is hidden, unfrozen or gets a new
---     target, none of its units falls to another pick
---   * a hidden pick takes nothing until it is back; a new plan's own picks start with nothing
+--     target, none of its units falls to another pick, and one you unfreeze gets none of another's, also while a pass runs
+--   * a hidden pick takes nothing until it is back, also when another character of the realm hid it or showed it again; a
+--     new plan's own picks start with nothing
+--   * a purchase the server has not answered yet counts as one that is made (FM.SnipeInFlight)
 -- After every step FM.PickBuysLeft of each pick shown must say what the ledger says. SHARES_RUNS=6000 runs more of them
--- (after a change of FM.FrozenBoughtFor, FM.KeepShares, FM.SpendShare), SHARES_ONE=<seed> one with its steps
+-- (after a change of FM.FrozenBoughtFor, FM.FlipBoughtFor, FM.KeepShares, FM.SpendShare, FM.SyncPauses), SHARES_ONE=<seed>
+-- one with its steps
 local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Cost.lua", "trade/Places.lua",
     "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE }
-local RUNS = tonumber(os.getenv("SHARES_RUNS") or "60")
+local RUNS = tonumber(os.getenv("SHARES_RUNS") or "80")
 local ITEMS = { "900", "901", "902" }
 
 local function Run(seed, trace)
@@ -25,13 +30,18 @@ local function Run(seed, trace)
     FM.IsExcluded = function() return false end
     FM.Owned = function() return 0, 0, 0, 0 end
     FM.PicksLocked = function() return true end
+    local flight = {}
+    FM.SnipeInFlight = function(key) return flight[key] or 0 end
     local steps = {}
-    local function Say(...) steps[#steps + 1] = env.clock % 1000 .. " " .. string.format(...) end
     local serial = 100
 
-    -- what each pick has of each material by the ledger: has[pick key][material], need the same, order = the accepted ones
+    -- what each pick has of each item by the ledger: has[pick key][item], need the same, order = the accepted ones
     local has, need, order, hidden = {}, {}, {}, {}
-    local function Buys(planAt)
+    local free = { ["900"] = {}, ["901"] = {}, ["902"] = {} } -- { { t, units }, ... }: bought and no pick's yet
+    local busy = nil -- the moment of the plan a pass makes
+    FM.TradeBusy = function() return busy ~= nil end
+    FM.PlanMoment = function() return busy end
+    local function Buys()
         local buys = {}
         for _, k in ipairs(ITEMS) do
             if R(4) > 1 then buys[#buys + 1] = { key = k, ah = R(1, 9), top = 1000 } end
@@ -43,13 +53,19 @@ local function Run(seed, trace)
         has[pick.key], need[pick.key] = {}, {}
         for _, b in ipairs(pick.buys) do has[pick.key][b.key], need[pick.key][b.key] = 0, b.ah end
     end
-    local function NewPick()
+    local function NewPick(at)
         serial = serial + 1
         local buys = Buys()
         local p = { key = tostring(serial), kind = "craft", from = "craft", amountEdit = true, amount = 50, buys = buys,
-            purchases = FM.FrozenCopy(buys), planAt = env.clock, steps = {}, reasons = {}, invest = 0 }
+            purchases = FM.FrozenCopy(buys), planAt = at, steps = {}, reasons = {}, invest = 0 }
         Set(p)
         return p
+    end
+    local function NewFlip(key, at)
+        local n = R(1, 9)
+        local p = { key = key, kind = "flip", from = "flip", amountEdit = true, amount = n, buys = { { key = key, ah = n, top = 1000 } },
+            buysAt = at, seenAt = at, steps = { "buy " .. n }, reasons = {}, invest = 0 }
+        return p -- (the ledger has it once its plan is shown: the plan before can have a flip of the item)
     end
     local function Rank(list)
         for i, p in ipairs(list) do p.rank = i end
@@ -63,23 +79,50 @@ local function Run(seed, trace)
         end
         return list
     end
-    local function NewPlan()
-        FM.KeptFrozenPicks()
+    local function Forget(key)
+        for i = #order, 1, -1 do if order[i] == key then table.remove(order, i) end end
+    end
+    -- a new plan: its pass starts, takes the frozen picks and ends; Meanwhile runs twice in between
+    local function NewPlan(Meanwhile)
+        local start = env.clock
+        busy = start
+        if Meanwhile then Meanwhile() end
+        local _, _, spent = FM.KeptFrozenPicks()
+        FM.SyncPauses() -- StartPass does it
         local picks = Frozen()
-        for _ = 1, R(1, 3) do picks[#picks + 1] = NewPick() end
-        FM.trade = { picks = Rank(picks), pickAt = env.clock, pickNow = env.clock, t = env.clock }
+        for i = #order, 1, -1 do if not FM.FrozenPickEntry(order[i]) then Forget(order[i]) end end -- a completed flip left
+        for _ = 1, R(1, 3) do picks[#picks + 1] = NewPick(start) end
+        if R(2) == 1 then
+            local key = ITEMS[R(3)]
+            if not FM.FrozenPickEntry(key) and not FM.HiddenPicks()[key] then table.insert(picks, R(#picks + 1), NewFlip(key, start)) end
+        end
+        if Meanwhile then Meanwhile() end
+        busy = nil
+        FM.trade = { picks = Rank(picks), pickAt = env.clock, pickNow = start, t = env.clock, pickSpent = spent }
+        for _, p in ipairs(picks) do
+            if p.kind == "flip" and not p.frozen and not FM.FrozenPickEntry(p.key) then Set(p) end
+        end
+        FM.PicksSettle(true) -- those accepted meanwhile join it
+        if Meanwhile then FM.ReplanPicks() end
     end
     -- a plan made again in place: the frozen ones from their saved copies, the others as they were
     FM.ReplanPicks = function()
         local picks = Frozen()
         for _, p in ipairs(FM.trade.picks) do
-            if not p.frozen and not (FM.trade.pickRemoved or {})[p.key] and not p.hiddenNow then picks[#picks + 1] = p end
+            if not p.frozen and not FM.FrozenPickEntry(p.key) and not (FM.trade.pickRemoved or {})[p.key] and not p.hiddenNow then
+                picks[#picks + 1] = p
+            end
         end
         FM.trade.picks = Rank(picks)
         return true
     end
     FM.PicksNow = function() return {} end
     FM.RemakeFrozen = function(_, _, old, done, n)
+        if old.kind == "flip" then
+            local more = R(1, 9)
+            return { key = old.key, kind = "flip", from = "flip", amountEdit = true, amount = done + more, steps = { "buy " .. more },
+                buys = { { key = old.key, ah = more, top = 1000 } }, buysAt = env.clock, seenAt = env.clock, reasons = {}, invest = 0 }, n
+        end
         local buys = Buys()
         return { key = old.key, kind = "craft", from = "craft", amountEdit = true, amount = n or done + 50, buys = buys,
             purchases = FM.FrozenCopy(buys), planAt = env.clock, steps = {}, reasons = {}, invest = 0 }, n
@@ -92,70 +135,146 @@ local function Run(seed, trace)
         return list[1] and list[R(#list)] or nil
     end
     local function IsFrozen(p) return p.frozen end
-    local function Forget(key)
-        for i = #order, 1, -1 do if order[i] == key then table.remove(order, i) end end
-    end
     local function Accepted(key)
         for _, k in ipairs(order) do if k == key then return end end
         order[#order + 1] = key
     end
-    local function Buy(k, n)
-        local left, hit = n, {}
-        local function Give(key)
-            local want = math.max(0, (need[key][k] or 0) - (has[key][k] or 0))
-            local take = math.min(left, want)
-            if take > 0 then
-                has[key][k], left = has[key][k] + take, left - take
-                hit[#hit + 1] = key
+    -- the picks shown that are not accepted, in the order they share a purchase (one you unfroze keeps its older plan)
+    local function Plain()
+        local plain = {}
+        for i, p in ipairs(FM.trade.picks) do
+            if not p.frozen then
+                plain[#plain + 1] = { key = p.key, p = p, at = p.planAt or 0, i = i, flip = p.kind == "flip" and 1 or 0 }
             end
         end
-        for _, key in ipairs(order) do if not hidden[key] then Give(key) end end
-        for _, p in ipairs(FM.trade.picks) do if not p.frozen then Give(p.key) end end
-        FM.LogPurchase(k, n, n * 900)
-        for _, key in ipairs(hit) do Accepted(key) end
+        table.sort(plain, function(a, b)
+            if a.flip ~= b.flip then return a.flip < b.flip end
+            if a.at ~= b.at then return a.at < b.at end
+            return a.i < b.i
+        end)
+        return plain
     end
-    local function Check(what)
+    -- the free units of an item the plan's own picks have for now, in that order: { [pick key] = units }
+    local function Fill(k)
+        local n, got = 0, {}
+        for _, e in ipairs(free[k]) do if e[1] >= FM.trade.pickNow then n = n + e[2] end end
+        for _, e in ipairs(Plain()) do
+            if not e.p.boughtAt then
+                got[e.key] = math.min(n, need[e.key][k] or 0)
+                n = n - got[e.key]
+            end
+        end
+        return got
+    end
+    local function Has(p, k)
+        if p.frozen or p.boughtAt then return has[p.key][k] or 0 end
+        return Fill(k)[p.key] or 0
+    end
+    -- the picks accepted at once keep what they have (all of them read before any free unit is taken)
+    local function Keep(picks)
+        local took = {}
+        for _, p in ipairs(picks) do
+            for _, b in ipairs(p.buys) do
+                if not p.frozen and not p.boughtAt then took[#took + 1] = { p.key, b.key, Has(p, b.key) } end
+            end
+        end
+        for _, t in ipairs(took) do
+            local n = t[3]
+            has[t[1]][t[2]] = n
+            for _, e in ipairs(free[t[2]]) do
+                if e[1] >= FM.trade.pickNow then
+                    local take = math.min(n, e[2])
+                    e[2], n = e[2] - take, n - take
+                end
+            end
+        end
+    end
+    -- who gets n units of an item: { [pick key] = units }, and what is left
+    local function Share(k, n)
+        local left, got = n, {}
+        local function Give(key, had)
+            local take = math.min(left, math.max(0, (need[key][k] or 0) - had))
+            if take > 0 then got[key], left = take, left - take end
+        end
+        for _, key in ipairs(order) do if not hidden[key] then Give(key, has[key][k] or 0) end end
+        for _, e in ipairs(Plain()) do Give(e.key, Has(e.p, k)) end
+        return got, left
+    end
+    local function Buy(k, n)
+        local got, left = Share(k, n)
+        -- (several picks by one purchase: accepted in the order of the plan)
+        local picks = {}
+        for _, p in ipairs(FM.trade.picks) do if got[p.key] then picks[#picks + 1] = p end end
+        Keep(picks)
+        for key, take in pairs(got) do has[key][k] = has[key][k] + take end
+        if left > 0 then free[k][#free[k] + 1] = { env.clock, left } end
+        FM.LogPurchase(k, n, n * 900)
+        for _, p in ipairs(picks) do Accepted(p.key) end
+    end
+    local function Accept()
+        local p = Shown()
+        if not p then return nil end
+        Keep({ p })
+        if FM.AcceptPick(p.key) then Accepted(p.key) end -- (not a completed one that left the next plan already)
+        return p
+    end
+    local function Check(what, k, coming)
         if trace then
             local parts = {}
             for _, p in ipairs(FM.trade.picks) do
                 for _, b in ipairs(FM.PickBuysLeft(p)) do
-                    parts[#parts + 1] = p.key .. (p.frozen and "f" or "") .. ":" .. b.key .. "=" .. b.ah .. "/" .. (need[p.key][b.key] - has[p.key][b.key])
+                    parts[#parts + 1] = p.key .. (p.frozen and "f" or p.boughtAt and "u" or "") .. ":" .. b.key .. "=" .. b.ah .. "/"
+                        .. (need[p.key][b.key] - Has(p, b.key) - (b.key == k and coming[p.key] or 0))
                 end
             end
-            what = what .. "   " .. table.concat(parts, " ")
+            steps[#steps + 1] = env.clock % 10000 .. " " .. what .. "   " .. table.concat(parts, " ")
         end
-        Say("%s", what)
         for _, p in ipairs(FM.trade.picks) do
             for _, b in ipairs(FM.PickBuysLeft(p)) do
-                local want = need[p.key][b.key] - has[p.key][b.key]
+                local want = need[p.key][b.key] - Has(p, b.key) - (b.key == k and coming[p.key] or 0)
                 if b.ah ~= want then
                     error(string.format("seed %d, %s: pick %s still buys %d of %s, the ledger says %d\n%s", seed, what, p.key, b.ah, b.key,
-                        want, trace and table.concat(steps, "\n") or ""), 0)
+                        want, table.concat(steps, "\n")), 0)
                 end
             end
         end
     end
+    -- the hidden picks whose time is over or that were shown again are back
+    local function Back()
+        hidden = {}
+        for key in pairs(FM.HiddenPicks()) do hidden[key] = true end
+    end
 
     NewPlan()
-    for _ = 1, R(10, 50) do
-        env.clock = env.clock + R(1, 4)
-        local what = R(12)
+    for _ = 1, R(10, 60) do
+        local what = R(15)
+        -- (several things in one second, too; a plan's own start and a new target count from a second of their own)
+        if R(4) > 1 or what == 7 or what == 9 or what == 14 then env.clock = env.clock + R(1, 4) end
         if what <= 5 then
             local k, n = ITEMS[R(3)], R(1, 8)
             Buy(k, n)
             Check("bought " .. n .. " of " .. k)
         elseif what == 6 then
-            local p = Shown()
-            if p then
-                FM.AcceptPick(p.key)
-                Accepted(p.key)
-                Check("accepted " .. p.key)
-            end
+            local p = Accept()
+            if p then Check("accepted " .. p.key) end
         elseif what == 7 then
-            NewPlan()
+            NewPlan(R(2) == 1 and function()
+                for _ = 1, R(0, 3) do
+                    env.clock = env.clock + R(1, 2)
+                    if R(4) == 1 then
+                        local p = Accept()
+                        if p then Check("a pass runs: accepted " .. p.key) end
+                    else
+                        local k, n = ITEMS[R(3)], R(1, 8)
+                        Buy(k, n)
+                        Check("a pass runs: bought " .. n .. " of " .. k)
+                    end
+                end
+                env.clock = env.clock + 1
+            end or nil)
             Check("a new plan")
         elseif what == 8 then
-            local p = Shown(IsFrozen)
+            local p = Shown(function(p) return p.frozen or p.boughtAt end)
             if p then
                 FM.CompletePick(p.key)
                 Forget(p.key)
@@ -179,7 +298,7 @@ local function Run(seed, trace)
             end
         elseif what == 11 and next(hidden) then
             if R(2) == 1 then FM.ShowHiddenPicks() else env.clock = env.clock + 7200 end
-            hidden = {}
+            Back()
             FM.ReplanPicks()
             Check("the hidden ones are back")
         elseif what == 12 then
@@ -187,9 +306,32 @@ local function Run(seed, trace)
             if p then
                 FM.UnfreezePick(p.key)
                 Forget(p.key)
-                NewPlan() -- its item is the new plan's to choose
                 Check("unfroze " .. p.key)
             end
+        elseif what == 13 then
+            -- the sniper confirmed a purchase, the server has not answered
+            local k, n = ITEMS[R(3)], R(1, 8)
+            flight[k] = n
+            Check("on its way: " .. n .. " of " .. k, k, (Share(k, n)))
+            flight[k] = nil
+            if R(2) == 1 then
+                Buy(k, n)
+                Check("answered: " .. n .. " of " .. k)
+            end
+        elseif what == 14 then
+            -- another character of the realm hides a pick of this one, or shows the hidden ones again
+            local r = FM.R()
+            local p = Shown(IsFrozen)
+            if next(hidden) and R(2) == 1 then
+                r.hiddenPicks = nil
+            elseif p then
+                r.hiddenPicks = r.hiddenPicks or {}
+                r.hiddenPicks[p.key] = { t = env.clock, till = env.clock + 7200 }
+            end
+            env.clock = env.clock + 5
+            Back()
+            NewPlan() -- this one logs in
+            Check("another character was here")
         end
     end
 end
