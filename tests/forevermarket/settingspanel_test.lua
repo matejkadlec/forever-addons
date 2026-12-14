@@ -210,6 +210,7 @@ H.test("settings page: eight tabs, every setting of the page before FRV-255 on o
         -- FRV-389: the thresholds of Exclude already listed items in use
         tableListedCountOn = "Picks > Thresholds", tableListedValueOn = "Picks > Thresholds",
         tableListedShare8On = "Picks > Thresholds", tableListedShare24On = "Picks > Thresholds",
+        tablePicksHideDone = "Picks > Completed and hidden picks", tablePicksHideMinutes = "Picks > Completed and hidden picks", -- FRV-626, FRV-627
         snipeConfirmClick = "Sniper > Purchases",
         snipeRequireUnits = "Sniper > Max units", snipeNoPlan = "Sniper > Max units", -- FRV-506
         watchChat = "Watchlist > Notifications", watchText = "Watchlist > Notifications", watchSound = "Watchlist > Notifications",

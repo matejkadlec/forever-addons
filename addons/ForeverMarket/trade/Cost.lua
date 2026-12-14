@@ -99,11 +99,13 @@ end
 -- A purchase into the log: "t,key,qty,total,char" (the sniper's from its own confirmed quote, FRV-102)
 function FM.LogPurchase(key, qty, total)
     if type(key) ~= "string" or not IsNumber(qty) or qty <= 0 or not IsNumber(total) or total <= 0 then return end
+    local mark = FM.PickMark and FM.PickMark(key) -- what the picks still had to buy of it (FRV-626)
     local buys = Buys()
     buys[#buys + 1] = string.format("%d,%s,%d,%d,%s", FM.Now(), key, qty, math_floor(total + 0.5), FM.PlayerName())
     Prune()
     -- its units enter your pool of the item when they reach your bags (trade/Pool.lua, FRV-88)
     if FM.PoolBought then FM.PoolBought(key, qty, math_floor(total + 0.5), "c") end
+    if FM.PickBought then FM.PickBought(key, mark) end -- the picks it was for are accepted (FRV-626, trade/PickState.lua)
 end
 
 -- Units of an item this character bought on the AH since `since` (time()): what a Picks plan made then has bought of

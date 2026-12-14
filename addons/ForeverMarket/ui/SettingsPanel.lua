@@ -320,8 +320,8 @@ local function Changed(settingKey)
     end
     ListFilterChanged(settingKey)
     -- no input of the plan: the sniper's settings (its sounds and price thresholds, FRV-558, FRV-560: read when they
-    -- apply) and Craft's and Flip's minimum profit (FRV-559: their lists only)
-    if FM.trade and FM.PlanPicks and not (settingKey:find("^snipe") or LIST_FILTER_KEY[settingKey]) then FM.PlanPicks() end
+    -- apply), Craft's and Flip's minimum profit (FRV-559: their lists only) and "Hide plan for" (FRV-627: the next hide)
+    if FM.trade and FM.PlanPicks and not (settingKey:find("^snipe") or settingKey:find("^tablePicksHide") or LIST_FILTER_KEY[settingKey]) then FM.PlanPicks() end
     if FM.RefreshTable then FM.RefreshTable() end
 end
 
@@ -840,6 +840,9 @@ local function DropdownRow(g, def)
                 choices = PairChoices(def.verb)
             elseif def.kind == "channel" then
                 choices = FM.SOUND_CHANNELS
+            elseif def.kind == "hide" then
+                choices = {}
+                for i, m in ipairs(FM.HIDE_PICK_MINUTES or {}) do choices[i] = { value = m, text = FM.HideTimeText(m) } end
             end
             for _, choice in ipairs(choices) do root:CreateRadio(choice.text, IsSelected, SetSelected, choice.value) end
         end)
@@ -1333,6 +1336,14 @@ function BUILD.Picks(tab)
         suffix = "% of the item's sales in 24 hours (C/24h)", x = 150, part = "market" })
     SliderRow(g, { key = "tableFirstPct", label = "First pick of an item you never sold:",
         suffix = "% of its C/24h", x = 250, part = "market" })
+    EndGroup(g)
+
+    -- what leaves the list: completed picks (FRV-626), and how long "Hide plan from Picks" keeps one away (FRV-627)
+    g = Group(tab, "Completed and hidden picks")
+    Check(g, { key = "tablePicksHideDone", part = "market", label = "Hide completed plans automatically",
+        tip = "On (the default): a completed pick (green, \"10/10\") leaves at the next new plan (Refresh, or a deep scan's plan with Auto-refresh). Off: it stays until you Shift+click it or choose Mark as completed in its menu; until then the plan has no other pick of its item (a recipe you learned: none of its crafts)." })
+    DropdownRow(g, { key = "tablePicksHideMinutes", kind = "hide", label = "Hide plan for", part = "market",
+        tip = "How long Hide plan from Picks (a pick's right-click menu) keeps it out of the picks (default 2 hours). Its gold goes to the next pick; then it comes back by itself." })
     EndGroup(g)
 end
 

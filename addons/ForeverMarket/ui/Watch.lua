@@ -4,7 +4,7 @@ local _, FM = ...
 --   * the dialog "Price watch: <item>" (FM.WatchOpen), built like the Filters dialog (ui/Filters.lua): Drops to, Rises
 --     to (each with gold, silver and copper boxes and "usual" / "break-even", which fill them), Changes by (percent,
 --     up or down, "and at least"), Under usual (percent), Cheapest of (days), Listed again (FRV-150: no price to type,
---     each with a grey note of the price it is about now), Min. units, then Save, Remove watch and Pause. One dialog: another item replaces the
+--     each with a light grey note of the price it is about now), Min. units, then Save, Remove watch and Pause. One dialog: another item replaces the
 --     one shown; Esc closes it. Opened from the row menu of every tab ("Watch item price..." / "Edit price watch..."),
 --     the item history's button (FRV-148) and by /fm watch <item>. "Snipe at 2s 50c" at its right end puts the Drops
 --     to price into the sniper (FRV-149, FM.WatchSnipe), as the row menu's entry of the same name does
@@ -28,9 +28,10 @@ local string_format = string.format
 local NAME = "ForeverMarketWatch"
 local PAD = 14
 local BOX_X = 112 -- where the boxes of every row start
-local WIDTH = 500
+local WIDTH = 620 -- 500 until 1.164: the helper texts are as large as the labels since (FRV-628)
 local COIN = { "|cFFFFD700g|r", "|cFFC7C7CFs|r", "|cFFEDA55Fc|r" }
 local GREY, GREEN, RED, WHITE = FM.COLOR.GREY, FM.COLOR.GREEN, "|cFFFF5555", FM.COLOR.WHITE
+local HINT = FM.COLOR.HINT
 local ORANGE, YELLOW = FM.COLOR.ORANGE, FM.COLOR.YELLOW
 
 local dialog
@@ -252,25 +253,25 @@ local function ReadSpec(w)
     return spec
 end
 
--- The grey notes of the conditions without a price (FRV-150): the price each is about now, from the boxes as typed.
+-- The light grey notes of the conditions without a price (FRV-150): the price each is about now, from the boxes as typed.
 -- Under usual names the dip price, not a price that meets it alone: the Flip tab's dip test decides (the price where a
 -- few units wait, a fresh dip, no flood, a steady price), so the last check's reason it saw no dip follows
 local function MarketNotes(w, now)
     local pct = tonumber(w.dip.box:GetText() or "")
     local usual = FM.WatchUsual and FM.WatchUsual(w.key, now)
     if not usual then
-        w.dip.note:SetText("no usual price yet: it needs 24 scans of the item")
+        w.dip.note:SetText(HINT .. "no usual price yet: it needs 24 scans of the item|r")
     elseif pct and pct > 0 and pct < 100 then
         local watch = FM.WatchOf(w.key)
         local why = watch and watch.b and watch.dw
-        w.dip.note:SetText("Flip's usual " .. FM.WatchMoney(usual) .. ": a dip at " .. FM.WatchMoney(usual * (1 - pct / 100))
-            .. " or less where a few units wait" .. (why and (" (now no dip: " .. why .. ")") or ""))
+        w.dip.note:SetText(HINT .. "Flip's usual " .. FM.WatchMoney(usual) .. ": a dip at " .. FM.WatchMoney(usual * (1 - pct / 100))
+            .. " or less where a few units wait" .. (why and (" (now no dip: " .. why .. ")") or "") .. "|r")
     else
-        w.dip.note:SetText("Flip's usual " .. FM.WatchMoney(usual))
+        w.dip.note:SetText(HINT .. "Flip's usual " .. FM.WatchMoney(usual) .. "|r")
     end
     local days = tonumber(w.low.box:GetText() or "")
     local low = days and days >= 1 and FM.WatchLow and FM.WatchLow(w.key, days, now + 60, now) or nil
-    w.low.note:SetText(low and ("their low " .. FM.WatchMoney(low)) or "no prices of those days yet")
+    w.low.note:SetText(HINT .. (low and ("their low " .. FM.WatchMoney(low)) or "no prices of those days yet") .. "|r")
 end
 
 local function Refresh(w)
@@ -289,8 +290,8 @@ local function Refresh(w)
         row.breakEven:SetShown(breakEven ~= nil) -- only where the item has one
     end
     local n = math_max(1, tonumber(w.units:GetText() or "") or 1)
-    w.unitsNote:SetText(n > 1 and string_format("the price of the %s cheapest unit of others", n == 2 and "2nd" or n == 3 and "3rd" or (n .. "th"))
-        or "the price of the cheapest unit of others")
+    w.unitsNote:SetText(HINT .. (n > 1 and string_format("the price of the %s cheapest unit of others", n == 2 and "2nd" or n == 3 and "3rd" or (n .. "th"))
+        or "the price of the cheapest unit of others") .. "|r")
     w.remove:SetEnabled(watch ~= nil)
     w.pause:SetEnabled(watch ~= nil)
     w.pause:SetText(watch and watch.p and "Resume" or "Pause")
@@ -309,9 +310,9 @@ local function Refresh(w)
     elseif w.problem then
         w.note:SetText(RED .. w.problem .. "|r")
     elseif watch then
-        w.note:SetText(GREY .. "Now: " .. FM.WatchState(watch, now, key) .. "|r")
+        w.note:SetText(HINT .. "Now: " .. FM.WatchState(watch, now, key) .. "|r")
     else
-        w.note:SetText(GREY .. "Not watched yet. A watch notifies in the chat after " .. FM.IfFeed("deep scans, feed imports and searches", "deep scans and searches") .. ".|r")
+        w.note:SetText(HINT .. "Not watched yet. A watch notifies in the chat after " .. FM.IfFeed("deep scans, feed imports and searches", "deep scans and searches") .. ".|r")
     end
 end
 
@@ -340,7 +341,7 @@ local function Fill(w)
 end
 
 -- A condition without a price (FRV-150): its checkbox, a box of digits with its unit after it (digits nil: no box) and
--- a grey note right of them
+-- a light grey note right of them, up to three lines in the row's middle (FRV-628)
 local function MarketRow(w, label, y, digits, unit, tip)
     local row = { check = FM.TextCheck(w, label) }
     row.check.label:SetPoint("LEFT", w, "TOPLEFT", PAD, y)
@@ -358,7 +359,7 @@ local function MarketRow(w, label, y, digits, unit, tip)
         row.unit:SetText(unit)
         anchor = row.unit
     end
-    row.note = w:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    row.note = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     row.note:SetPoint("LEFT", anchor, "RIGHT", 12, 0)
     row.note:SetPoint("RIGHT", w, "RIGHT", -PAD, 0)
     row.note:SetJustifyH("LEFT")
@@ -391,7 +392,8 @@ local function Create()
     local w = CreateFrame("Frame", NAME, UIParent, "TooltipBackdropTemplate")
     w:Hide()
     dialog = w
-    w:SetSize(WIDTH, 328) -- 238 until FRV-150's three rows
+    if FM.OpaqueBack then FM.OpaqueBack(w) end
+    w:SetSize(WIDTH, 360) -- 238 until FRV-150's three rows, 328 until FRV-628's larger helper texts
     w:SetMovable(true)
     w:EnableMouse(true)
     w:SetClampedToScreen(true)
@@ -412,7 +414,7 @@ local function Create()
     w.title:SetPoint("TOPLEFT", w, "TOPLEFT", PAD, -11)
     w.title:SetPoint("RIGHT", close, "LEFT", -4, 0)
     w.title:SetJustifyH("LEFT")
-    w.info = w:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    w.info = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     w.info:SetPoint("TOPLEFT", w, "TOPLEFT", PAD, -32)
     w.info:SetPoint("RIGHT", w, "RIGHT", -PAD, 0)
     w.info:SetJustifyH("LEFT")
@@ -467,26 +469,27 @@ local function Create()
     w.change = change
 
     -- Under usual [25] %, Cheapest of [7] days, Listed again (FRV-150), each with what it is met at now
-    w.dip = MarketRow(w, "Under usual", -156, 2, "%", DIP_TIP)
-    w.low = MarketRow(w, "Cheapest of", -186, 2, "days", LOW_TIP)
-    w.again = MarketRow(w, "Listed again", -216, nil, nil, AGAIN_TIP)
-    w.again.note:SetText("when others list it again after none were")
+    -- the note of Under usual is the long one: room for its lines above and below
+    w.dip = MarketRow(w, "Under usual", -162, 2, "%", DIP_TIP)
+    w.low = MarketRow(w, "Cheapest of", -198, 2, "days", LOW_TIP)
+    w.again = MarketRow(w, "Listed again", -228, nil, nil, AGAIN_TIP)
+    w.again.note:SetText(HINT .. "when others list it again after none were|r")
 
     -- Min. units [  1]  the price of the cheapest unit of others
     local unitsLabel = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    unitsLabel:SetPoint("LEFT", w, "TOPLEFT", PAD, -250)
+    unitsLabel:SetPoint("LEFT", w, "TOPLEFT", PAD, -262)
     unitsLabel:SetText("Min. units")
     w.units = FM.NumberBox(w, 3)
-    w.units:SetPoint("LEFT", w, "TOPLEFT", BOX_X, -250)
+    w.units:SetPoint("LEFT", w, "TOPLEFT", BOX_X, -262)
     w.units:SetScript("OnEscapePressed", function() w:Hide() end)
     w.units:HookScript("OnTextChanged", function() Refresh(w) end)
     Tip(w.units, "Min. units", UNITS_TIP)
-    w.unitsNote = w:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    w.unitsNote = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     w.unitsNote:SetPoint("LEFT", w.units, "RIGHT", 10, 0)
 
     -- a missing value, the limit, or the watch's state now
-    w.note = w:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    w.note:SetPoint("TOPLEFT", w, "TOPLEFT", PAD, -272)
+    w.note = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    w.note:SetPoint("TOPLEFT", w, "TOPLEFT", PAD, -284)
     w.note:SetPoint("RIGHT", w, "RIGHT", -PAD, 0)
     w.note:SetJustifyH("LEFT")
 

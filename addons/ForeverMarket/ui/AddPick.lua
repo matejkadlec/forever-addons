@@ -25,12 +25,12 @@ local string_format = string.format
 
 local NAME = "ForeverMarketAddPick"
 local PAD = 14
-local WIDTH = 540
-local LINE_H = 26
-local LINES_Y = -112 -- where the first material line is
+local WIDTH = 660 -- 540 until 1.164: the helper texts are as large as the labels since (FRV-628)
+local LINE_H = 28
+local LINES_Y = -126 -- where the first material line is
 local BOX_X = 268 -- where a material's price boxes start
 local COIN = { "|cFFFFD700g|r", "|cFFC7C7CFs|r", "|cFFEDA55Fc|r" }
-local GREY, WHITE, ORANGE = FM.COLOR.GREY, FM.COLOR.WHITE, FM.COLOR.ORANGE
+local HINT, WHITE, ORANGE = FM.COLOR.HINT, FM.COLOR.WHITE, FM.COLOR.ORANGE
 local RED = "|cFFFF5555"
 local COMPUTING = "the table is computing, try again in a moment" -- FM.PickPreview's reason while a pass runs
 
@@ -155,9 +155,10 @@ local function LineOf(w, key)
         w.caps[key] = line.money.Read()
         Later(w)
     end)
-    line.note = line:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    line.note = line:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     line.note:SetJustifyH("LEFT")
-    line.note:SetWordWrap(false)
+    line.note:SetWordWrap(true)
+    if line.note.SetMaxLines then line.note:SetMaxLines(2) end -- a line's height holds two
     for _, b in ipairs(line.money.boxes) do
         Tip(b, function() return Name(key) .. ": max. price" end, "The most the pick pays for one unit on the AH. Prefilled with "
             .. "the price Picks' plan buys it up to for this amount; its buy step and the sniper go by it. Empty it for the plan's "
@@ -175,7 +176,7 @@ local function PickLine(w, line, l)
         bits[#bits + 1] = string_format("buys %s", Count(l.ah))
         if l.held > 0 then bits[#bits + 1] = string_format("%s yours", Count(l.held)) end
         if (l.vendor or 0) > 0 then bits[#bits + 1] = string_format("%s at a vendor", Count(l.vendor)) end
-        line.note:SetText(GREY .. table.concat(bits, ", ") .. "|r"
+        line.note:SetText(HINT .. table.concat(bits, ", ") .. "|r"
             .. ((l.short or 0) > 0 and (ORANGE .. string_format(", %s not listed at it now", Count(l.short)) .. "|r") or ""))
         return true
     end
@@ -189,20 +190,20 @@ local function PickLine(w, line, l)
         bits[#bits + 1] = own > l.held and string_format("you have %s, uses %s", Count(own), Count(l.held))
             or string_format("you have %s", Count(l.held))
     end
-    line.note:SetText(GREY .. (bits[1] and table.concat(bits, ", ") or "nothing needed") .. "|r")
+    line.note:SetText(HINT .. (bits[1] and table.concat(bits, ", ") or "nothing needed") .. "|r")
     return false
 end
 
 -- A material line of "Snipe materials...": what is missing at its max price, read only
 local function SnipeLine(line, e)
     if e.auction then
-        line.note:SetText(GREY .. "sold per auction: not sniped|r")
+        line.note:SetText(HINT .. "sold per auction: not sniped|r")
     elseif e.flip then
-        line.note:SetText(WHITE .. string_format("buys %s", Count(e.missing)) .. "|r" .. GREY .. ", max. price " .. Money(e.price) .. "|r")
+        line.note:SetText(WHITE .. string_format("buys %s", Count(e.missing)) .. "|r" .. HINT .. ", max. price " .. Money(e.price) .. "|r")
     elseif e.missing <= 0 then
-        line.note:SetText(GREY .. string_format("you hold all %s", Count(e.need)) .. "|r")
+        line.note:SetText(HINT .. string_format("you hold all %s", Count(e.need)) .. "|r")
     else
-        line.note:SetText(WHITE .. string_format("missing %s", Count(e.missing)) .. "|r" .. GREY .. string_format(" of %s (you have %s), "
+        line.note:SetText(WHITE .. string_format("missing %s", Count(e.missing)) .. "|r" .. HINT .. string_format(" of %s (you have %s), "
             .. "max. price %s|r", Count(e.need), Count(e.have), Money(e.price)))
     end
 end
@@ -229,11 +230,11 @@ local function Layout(w)
     local flip = w.from == "flip" or w.from == "vendor"
     w.title:SetText((pickMode and (w.edit and "Edit pick: " or "Add to Picks: ") or (flip and "Snipe this item: " or "Snipe materials: "))
         .. QualityName(w.key))
-    w.amountNote:SetText(GREY .. (flip and (pickMode and "units to buy" or "units to snipe") or "items to make")
+    w.amountNote:SetText(HINT .. (flip and (pickMode and "units to buy" or "units to snipe") or "items to make")
         .. (preview and (preview.own and string_format("  (the plan's own number: %s)", Count(preview.own))
             or "  (the plan picks none of it on its own)") or "") .. "|r")
     local steps = preview and type(preview.pick.steps) == "table" and preview.pick.steps or nil
-    w.info:SetText(steps and steps[1] and (GREY .. "Steps: " .. table.concat(steps, "  >  ") .. "|r") or "")
+    w.info:SetText(steps and steps[1] and (HINT .. "Steps: " .. table.concat(steps, "  >  ") .. "|r") or "")
     w.header:SetText(flip and "Buy" or "Materials")
     local y, shown = LINES_Y, 0
     w.shown = {}
@@ -309,16 +310,16 @@ local function Layout(w)
     elseif not canConfirm then
         w.note:SetText(RED .. "Can't snipe: " .. tostring(why) .. "|r")
     elseif pickMode then
-        w.note:SetText(GREY .. "Confirm sets this number in Picks with your max prices: the plan is made again around it"
+        w.note:SetText(HINT .. "Confirm sets this number in Picks with your max prices: the plan is made again around it"
             .. (w.edit and "." or ", as its first pick.") .. "|r")
     else
-        w.note:SetText(GREY .. "Confirm adds the missing units to what the sniper buys of each, at its max price: it snipes at "
+        w.note:SetText(HINT .. "Confirm adds the missing units to what the sniper buys of each, at its max price: it snipes at "
             .. "once where it runs, else the items wait for it.|r")
     end
     w.confirmWhy = not canConfirm and (why or "it is no pick now") or nil
     w.confirm:SetEnabled(canConfirm)
     -- the live line, a note of up to two lines and the buttons under the lines
-    w:SetHeight(-y + 100)
+    w:SetHeight(-y + 112)
 end
 
 -- The pick judged again with the amount and your max prices in the dialog
@@ -345,7 +346,10 @@ local function Confirm(w)
     if not preview or w.confirmWhy then return end
     if w.mode == "snipe" then
         local buys = w.needs and w.needs.buys or {}
-        if buys[1] and FM.SnipeFromPlan(Name(w.key), buys, buys[1].key, "add", nil) then w:Hide() end
+        if buys[1] and FM.SnipeFromPlan(Name(w.key), buys, buys[1].key, "add", nil) then
+            w:Hide()
+            if FM.AcceptPick then FM.AcceptPick(w.key) end -- its pick of the plan, when it is one, is accepted (FRV-626)
+        end
         return
     end
     -- every AH material's max price as the boxes hold it (prefilled or yours)
@@ -380,6 +384,7 @@ end
 
 local function Create()
     local w = CreateFrame("Frame", NAME, UIParent, "TooltipBackdropTemplate")
+    if FM.OpaqueBack then FM.OpaqueBack(w) end
     w:Hide()
     dialog = w
     w.lines, w.caps, w.shown = {}, {}, {}
@@ -398,18 +403,19 @@ local function Create()
     w.title:SetPoint("RIGHT", close, "LEFT", -4, 0)
     w.title:SetJustifyH("LEFT")
     -- its steps as Picks would show them, with your max prices
-    w.info = w:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    w.info = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     w.info:SetPoint("TOPLEFT", w, "TOPLEFT", PAD, -32)
     w.info:SetPoint("RIGHT", w, "RIGHT", -PAD, 0)
     w.info:SetJustifyH("LEFT")
-    w.info:SetWordWrap(false)
+    w.info:SetWordWrap(true)
+    if w.info.SetMaxLines then w.info:SetMaxLines(2) end
 
     -- Amount [  3]  items to make (the plan's own number: 3)
     local amountLabel = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    amountLabel:SetPoint("LEFT", w, "TOPLEFT", PAD, -62)
+    amountLabel:SetPoint("LEFT", w, "TOPLEFT", PAD, -76)
     amountLabel:SetText("Amount")
     w.amount = FM.NumberBox(w, 5)
-    w.amount:SetPoint("LEFT", w, "TOPLEFT", 80, -62)
+    w.amount:SetPoint("LEFT", w, "TOPLEFT", 80, -76)
     w.amount:SetScript("OnEscapePressed", function() w:Hide() end)
     w.amount:HookScript("OnTextChanged", function(_, userInput) if userInput then Later(w) end end)
     Tip(w.amount, "Amount", function()
@@ -417,18 +423,18 @@ local function Create()
             .. "material lines and their max prices follow it." or "How many to make (a flip: to buy): what is missing of each "
             .. "material for that many goes to the sniper."
     end)
-    w.amountNote = w:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    w.amountNote = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     w.amountNote:SetPoint("LEFT", w.amount, "RIGHT", 10, 0)
     w.amountNote:SetPoint("RIGHT", w, "RIGHT", -PAD, 0)
     w.amountNote:SetJustifyH("LEFT")
 
     w.header = w:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    w.header:SetPoint("TOPLEFT", w, "TOPLEFT", PAD, -88)
+    w.header:SetPoint("TOPLEFT", w, "TOPLEFT", PAD, -102)
 
     -- gold needed and the profit (a snipe: the need and the sniper's budget), then a note
     w.live = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     w.live:SetJustifyH("LEFT")
-    w.note = w:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    w.note = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     w.note:SetJustifyH("LEFT")
 
     w.confirm = CreateFrame("Button", nil, w, "UIPanelButtonTemplate")

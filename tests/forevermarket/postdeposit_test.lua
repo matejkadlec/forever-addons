@@ -81,8 +81,16 @@ end
 
 H.test("post deposit: a commodity post keeps the gold that left and the calculator's answer after its auction ID", function()
     local FM, env, state, r = Session(nil)
+    local told = {} -- a Stock pick hears of a post (FRV-626)
+    FM.PickPosted = function(key) told[#told + 1] = key end
+    local since = env.clock
     env.C_AuctionHouse.PostCommodity(CLOTH_LOC, 2, 20, 450)
     H.eq(#Fields(r.posts[1]), 7, "at the click: the line as before")
+    H.same(told, { tostring(CLOTH) }, "told at the click")
+    H.same({ FM.PostedSince(tostring(CLOTH), since), FM.PostedSince(tostring(CLOTH), since + 1), FM.PostedSince("1", since) }, { 20, 0, 0 },
+        "its progress in the same minute: the units posted from that second on")
+    H.same({ FM.PostedSince(tostring(CLOTH), since - 120), FM.PostedSince(tostring(CLOTH), since - 120, "Other") }, { 20, 0 },
+        "and later, from the log, of this character")
     env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 12345)
     state.Pay(400)
     H.eq(#Fields(r.posts[1]), 8, "the auction ID is in the line, the deposit not yet")

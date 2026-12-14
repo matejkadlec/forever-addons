@@ -1,0 +1,428 @@
+-- ForeverMarket trade/PickState.lua, trade/Picks.lua, ui/table/*.lua: a pick you act on is accepted, its Amount shows the
+-- progress to its goal, a completed one leaves (FRV-626). Rules (the maintainer's ticket, 2026-12-14):
+--   * accepted by: Add plan to sniper (menu, Shift+click with or without the AH open), a click that searches it at the
+--     AH, Show on Buy tab, a purchase of one of its materials, a craft of its product, its recipe learned, a purchase of
+--     its item at the AH (an AH flip) or from a vendor (a vendor flip), a post of its item (a Stock pick)
+--   * accepted = frozen (FRV-404): its target stays while the rest of the plan updates, also over a reload; Unfreeze
+--     gives it back to the plan and keeps its progress
+--   * the Amount: "10" of a pick you did nothing for, "3/10" of an accepted one: crafts of its product, units bought at
+--     the AH (flip) or from the vendor, units listed (Stock), the recipe learned (0/1, 1/1)
+--   * Change amount sets a new target and keeps the progress; Reset amount: the plan's number on top of what is done
+--   * at its target it is completed: it takes no gold and no place; it leaves at the next plan while "Hide completed plans
+--     automatically" is on (the default), else only by Mark as completed or Shift+click
+-- What the row looks like is the in-game test's job.
+local H = require("harness")
+local F = require("fixtures")
+
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Cost.lua", "trade/Places.lua",
+    "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE }
+local B = F.Base36
+local NOW_MINUTES = 400000
+local G = 10000 -- copper in 1g
+local MAT = "900"
+
+local function Records(perInterval)
+    local list = {}
+    for i = 3, 0, -1 do
+        local f = {}
+        for k = 1, 22 do f[k] = "" end
+        f[1] = "r" .. B(NOW_MINUTES - i * 360)
+        f[2], f[3] = B(10000), B(50)
+        f[9] = B(360)
+        f[10], f[11] = B(perInterval), B(3)
+        f[22] = B(perInterval)
+        list[#list + 1] = table.concat(f, ",")
+    end
+    return table.concat(list, ";")
+end
+
+-- A craft of one material at 10s (item 900 from the AH), sold at 1g
+local function Craft(key, recipe)
+    return { key = key, craft = { makes = 1, prof = "lw", recipe = "Recipe " .. key, profName = "Leatherworking", skillNow = 150, learn = recipe },
+        learned = recipe == nil, sell = 10000, usual = 10000, cost = 1000, profit = 10000 * 0.95 - 1000, qty = 50, own = 0,
+        sold12 = 43 / 2, parts = { { key = MAT, n = 1, unit = 1000, src = "ah" } } }
+end
+
+local LADDERS = { ["105"] = { { 4000, 2 }, { 6000, 3 }, { 10000, 55 } }, [MAT] = { { 1000, 100000 } } }
+local VIEW = { t = nil, Get = function(key)
+    local ladder, qty = LADDERS[key] or { { 10000, 50 } }, 0
+    for _, level in ipairs(ladder) do qty = qty + level[2] end
+    return { ladder = ladder, qty = qty, own = 0 }
+end }
+
+-- One pick of each kind shown on Picks: a craft (201), a recipe to learn (205), an AH flip (105: 2 at 40s, 3 at 60s) and
+-- a vendor flip (301, 10s). w.crafted, w.vendor, w.posted: what each log holds, { key, t, n }
+local function World()
+    local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
+    FM.InitializeSavedData()
+    local s = FM.GetSettings()
+    s.tablePicksDynamic, s.tablePicksFormula = false, "ppg"
+    s.tableInvestManual, s.tableInvestPctOn, s.tableInvestAmount, s.tableInvestPicks = true, false, 100 * G, 5
+    env.clock = FM.EPOCH + NOW_MINUTES * 60
+    env.GetMoney = function() return 200 * G end
+    FM.Owned = function() return 0, 0, 0, 0 end
+    FM.VendorUnit = function(key) if key == "301" then return 1000 end return nil end
+    FM.IsExcluded = function() return false end
+    FM.IsFavorite = function() return false end
+    FM.SuffixUnknown = function() return false end
+    for _, key in ipairs({ "105", "201", "202", "205", "301" }) do FM.R().items[key] = { d = Records(27) } end
+    local w = { FM = FM, env = env, crafted = {}, vendor = {}, posted = {}, sent = {} }
+    local function Since(log)
+        return function(key, since)
+            local n = 0
+            for _, e in ipairs(log) do
+                if e.key == key and e.t >= since then n = n + e.n end
+            end
+            return n
+        end
+    end
+    FM.CraftedSince, FM.VendorBoughtSince, FM.PostedSince = Since(w.crafted), Since(w.vendor), Since(w.posted)
+    FM.SnipeFromPlan = function(title) w.sent[#w.sent + 1] = title return true end
+    FM.ShowPriceGraph, FM.WatchOpen, FM.Watched = function() end, function() end, function() return false end
+    FM.TrackTarget = function() return nil end
+    local recipe = Craft("205", { { kind = "trainer", price = 1000, req = 100, where = "Trainer X, Orgrimmar" } })
+    w.rows = { crafts = { Craft("201"), recipe },
+        flips = { { key = "105", kind = "under", sell = 9999, usual = 10000, top = 6000, units = 5, support = 55, wall = 10000, qty = 60,
+            sold12 = 10, st = { u72 = 10000, buyers = 108, listed72 = 60, swing = 0.2, fresh = true } } },
+        vendor = { { key = "301", sell = 9999, vendorUnit = 1000, offer = { where = "Vendor, Zone" }, qty = 50, own = 0, sold12 = 43 / 2 } } }
+    FM.sources = { profs = {}, byKey = { ["205"] = recipe.craft } }
+    FM.Sources = function() return FM.sources end
+    -- a new plan (Refresh or Auto-refresh) with what a new plan keeps
+    function w.Plan()
+        local out = {}
+        for k, v in pairs(w.rows) do out[k] = v end
+        local frozen = FM.KeptFrozenPicks()
+        FM.ComputePicks(out, { view = VIEW, sources = FM.sources, now = env.clock, nowMinutes = math.floor((env.clock - FM.EPOCH) / 60),
+            frozen = frozen, set = FM.KeptSetPicks() }, function() out.done = true end)
+        env.FlushTimers()
+        H.eq(out.done, true, "the pass finished")
+        FM.trade = out
+        out.t, out.pickAt, out.pickT = env.clock, env.clock, env.clock
+        FM.R().last = { t = env.clock, fp = {} }
+        return out
+    end
+    local replan, picksNow = FM.ReplanPicks, FM.PicksNow
+    FM.ReplanPicks = function(edited, v, extra, slots) return replan(edited, v or VIEW, extra, slots) end
+    FM.PicksNow = function(trade, v) return picksNow(trade, v or VIEW) end
+    function w.Pick(key)
+        for _, p in ipairs(FM.trade.picks) do
+            if p.key == key then return p end
+        end
+        return nil
+    end
+    function w.Cell(key)
+        return (FM.AmountCell(w.Pick(key)):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+    end
+    -- What the AH answers of a purchase, by the purchase log
+    function w.Buy(key, n) FM.LogPurchase(key, n, n * 1000) env.FlushTimers() end
+    function w.Craft(key, n) w.crafted[#w.crafted + 1] = { key = key, t = env.clock, n = n } FM.PickCrafted(key) env.FlushTimers() end
+    function w.Vendor(key, n) w.vendor[#w.vendor + 1] = { key = key, t = env.clock, n = n } FM.PickVendorBought(key) env.FlushTimers() end
+    function w.Click(key, shift)
+        env.IsShiftKeyDown = function() return shift and true or false end
+        FM.TableRowClick({ row = w.Pick(key) }, "LeftButton")
+        env.IsShiftKeyDown = function() return false end
+        env.FlushTimers()
+    end
+    function w.Menu(key)
+        local entries = {}
+        env.MenuUtil = { CreateContextMenu = function(owner, generate)
+            local root = { CreateTitle = function() end, QueueDivider = function() end }
+            function root:CreateButton(label, fn)
+                local e = { label = label, fn = function() fn() env.FlushTimers() end, enabled = true }
+                function e:SetEnabled(on) self.enabled = on end
+                function e:SetTooltip() end
+                entries[(label:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))] = e
+                return e
+            end
+            generate(owner, root)
+        end }
+        FM.TableRowClick({ row = w.Pick(key) }, "RightButton")
+        return entries
+    end
+    function w.Keys()
+        local keys = {}
+        for _, p in ipairs(FM.trade.picks) do keys[#keys + 1] = (p.extra and "x" or "") .. p.key end
+        table.sort(keys)
+        return table.concat(keys, " ")
+    end
+    env.GameTooltip = setmetatable({}, { __index = function() return function() end end })
+    env.IsShiftKeyDown = function() return false end
+    FM.TableSelectTab("picks")
+    w.Plan()
+    H.eq(w.Keys(), "105 201 205 301", "a pick of each kind")
+    env.clock = env.clock + 60
+    return w
+end
+
+local function Accepted(w, key, what)
+    local p, entry = w.Pick(key), w.FM.FrozenPickEntry(key)
+    H.same({ p and p.frozen, p and p.accepted ~= nil, entry ~= nil and entry.pick.accepted ~= nil }, { true, true, true }, what .. ": accepted, saved")
+    for _, other in ipairs(w.FM.trade.picks) do
+        if other.key ~= key then H.eq(other.accepted, nil, what .. ": " .. other.key .. " is not") end
+    end
+end
+
+H.test("accept: a plan does not accept its picks; what it looks like before", function()
+    local w = World()
+    for _, p in ipairs(w.FM.trade.picks) do H.same({ p.accepted, p.frozen }, {}, p.key) end
+    H.same({ w.Cell("201"), w.Cell("105"), w.Cell("301"), w.Cell("205") },
+        { tostring(w.Pick("201").amount), "5", tostring(w.Pick("301").amount), "1" }, "the target alone")
+end)
+
+H.test("accept: Shift+click and Add plan to sniper, with or without the AH open (FRV-626)", function()
+    for _, ah in ipairs({ true, false }) do
+        local where = ah and "at the AH" or "away from the AH"
+        local w = World()
+        w.FM.ahOpen = ah
+        w.Click("201", true)
+        H.same(w.sent, { w.FM.GetName("201") }, where .. ": sent to the sniper")
+        Accepted(w, "201", "Shift+click " .. where)
+        w = World()
+        w.FM.ahOpen = ah
+        w.Menu("105")["Add plan to sniper"].fn()
+        H.eq(#w.sent, 1, where .. ": the menu's entry sends it")
+        Accepted(w, "105", "the menu " .. where)
+        -- a vendor flip buys nothing at the AH: the chat says so, it is accepted all the same
+        w = World()
+        w.FM.ahOpen = ah
+        w.Click("301", true)
+        H.eq(#w.sent, 0, "nothing to snipe")
+        Accepted(w, "301", "a vendor flip " .. where)
+    end
+    -- the sniper off: the click does nothing
+    local w = World()
+    w.FM.SniperEnabled = function() return false end
+    w.FM.PrintPartOff = function() end
+    w.Click("201", true)
+    H.same({ #w.sent, w.Pick("201").accepted }, { 0, nil }, "the sniper off: nothing")
+end)
+
+H.test("accept: a click that searches it at the AH, Show on Buy tab (FRV-626)", function()
+    local w = World()
+    w.FM.SearchAH = function(keys) return #keys end
+    w.FM.ahOpen = false
+    w.Click("201")
+    H.eq(w.Pick("201").accepted, nil, "away from the AH a click searches nothing")
+    w.FM.ahOpen = true
+    w.Click("201")
+    Accepted(w, "201", "the search")
+    w = World()
+    w.FM.SearchAH = function() return nil, "busy" end
+    w.FM.ahOpen = true
+    w.Click("201")
+    H.eq(w.Pick("201").accepted, nil, "a search that failed: not accepted")
+    local shown
+    w.FM.BuyShowSelection = function(title) shown = title return true end
+    w.Menu("201")["Show on Buy tab"].fn()
+    H.eq(shown, w.FM.GetName("201"), "shown on the Buy tab")
+    Accepted(w, "201", "Show on Buy tab")
+end)
+
+H.test("accept: a purchase of a material, of a flip's item, from a vendor, a craft, a post, a recipe learned (FRV-626)", function()
+    local w = World()
+    w.Buy(MAT, 3) -- the craft and the recipe to learn both buy it: the plan gives the purchase to the first of them
+    local first = w.Pick("201").rank < w.Pick("205").rank and "201" or "205"
+    Accepted(w, first, "a material bought")
+    H.eq(w.Pick(first).buys[1].ah - w.FM.PickBuysLeft(w.Pick(first))[1].ah, 3, "its purchase counts for it")
+    w.Buy("777", 1)
+    Accepted(w, first, "an item no pick buys changes nothing")
+    w = World()
+    w.Buy("105", 2)
+    Accepted(w, "105", "the flip's item bought")
+    H.eq(w.Cell("105"), "2/5", "2 of 5")
+    w = World()
+    w.FM.PickBought("105", nil, 1) -- a buyout of one auction (no log has it)
+    Accepted(w, "105", "an auction bought out")
+    w = World()
+    w.Vendor("301", 2)
+    Accepted(w, "301", "bought from the vendor")
+    w = World()
+    w.Craft("201", 1)
+    Accepted(w, "201", "a craft")
+    w = World()
+    w.rows.crafts[2].learned, w.FM.sources.byKey["205"].learned = true, true
+    w.FM.PicksLearned()
+    w.env.FlushTimers()
+    Accepted(w, "205", "the recipe learned")
+    H.eq(w.Cell("205"), "1/1", "done")
+    -- a Stock pick: what you hold, listed
+    w = World()
+    local stock = { key = "400", kind = "stock", amount = 4, listUnits = 4, planAt = w.env.clock - 60, goalFrom = w.env.clock - 60, rank = 5, buys = {}, steps = { "list 4" } }
+    table.insert(w.FM.trade.picks, stock)
+    w.posted[1] = { key = "400", t = w.env.clock, n = 1 }
+    w.FM.PickPosted("400")
+    Accepted(w, "400", "a post")
+    H.eq(w.Cell("400"), "1/4", "1 of 4 listed")
+end)
+
+H.test("progress: each kind counts its goal's step (FRV-626)", function()
+    local w = World()
+    local FM, env = w.FM, w.env
+    local t = w.Pick("201").amount
+    w.Craft("201", 1)
+    H.eq(w.Cell("201"), "1/" .. t, "a craft: crafts of its product")
+    env.clock = env.clock + 60
+    w.Craft("201", 2)
+    w.Buy(MAT, 1)
+    H.eq(w.Cell("201"), "3/" .. t, "3 crafted, the material bought counts for no progress")
+    w.Vendor("301", 2)
+    H.eq(w.Cell("301"), "2/" .. w.Pick("301").amount, "a vendor flip: units bought from the vendor")
+    w.Buy("105", 1)
+    w.FM.PickBought("105", nil, 1)
+    H.eq(w.Cell("105"), "2/5", "an AH flip: units bought, a logged purchase and a buyout")
+    w.Click("205", true)
+    H.eq(w.Cell("205"), "0/1", "a recipe to learn: not learned yet")
+    -- over a reload: the saved picks of a new plan show the same (a buyout too, which no log keeps)
+    FM.trade = nil
+    env.clock = env.clock + 600
+    w.Plan()
+    H.same({ w.Cell("201"), w.Cell("301"), w.Cell("105"), w.Cell("205") },
+        { "3/" .. t, "2/" .. w.Pick("301").amount, "2/5", "0/1" }, "the same after a new plan")
+    H.eq(w.Pick("201").accepted ~= nil, true, "accepted still")
+    -- "Level for": its recipe, or for one you know that waits for its station a craft of it
+    H.same({ FM.PickGoal({ key = "205", kind = "level" }) }, { 0, 1 }, "a recipe to level for, not known")
+    H.same({ FM.PickGoal({ key = "201", kind = "level", learned = true, goalFrom = env.clock - 6000 }) }, { 1, 1 }, "known: its craft")
+end)
+
+H.test("accept: it stays as it is while the rest of the plan updates; Unfreeze gives it back with its progress (FRV-626)", function()
+    local w = World()
+    local FM, env = w.FM, w.env
+    w.Craft("201", 2)
+    local before = w.Pick("201")
+    local amount, invest = before.amount, before.invest
+    FM.GetSettings().tableInvestAmount = 4 * G
+    env.clock = env.clock + 600
+    w.Plan()
+    local p = w.Pick("201")
+    H.same({ p.amount, p.invest, p.frozen, p.accepted ~= nil }, { amount, invest, true, true }, "a smaller budget: its plan stays")
+    H.eq(w.Pick("105") == nil or w.Pick("105").invest < 26000 or w.Pick("105").extra, true, "the flip had to give: " .. w.Keys())
+    FM.GetSettings().tableInvestAmount = 100 * G
+    w.Plan()
+    w.Menu("201")["Unfreeze this plan"].fn()
+    H.same({ FM.FrozenPickEntry("201"), w.Pick("201") and w.Pick("201").accepted }, { nil, nil }, "back in the plan's hands")
+    H.eq((FM.PickGoal(w.Pick("201"))), 2, "its 2 crafts still count")
+    H.eq(w.Cell("201"), "2/" .. w.Pick("201").amount, "and show")
+end)
+
+H.test("amount: Change amount on an accepted pick is a new target, its progress stays (FRV-626)", function()
+    local w = World()
+    local FM, env = w.FM, w.env
+    w.Craft("201", 3)
+    env.clock = env.clock + 60
+    H.same({ FM.SetPickAmount("201", 8) }, { true }, "8 crafts")
+    env.FlushTimers()
+    local p = w.Pick("201")
+    H.same({ w.Cell("201"), p.frozen, p.accepted ~= nil, p.amountSet }, { "3/8", true, true, true }, "3 of your 8")
+    H.eq(FM.PickBuysLeft(p)[1].ah, 5, "materials for the 5 left")
+    w.Craft("201", 1)
+    H.eq(w.Cell("201"), "4/8", "and on")
+    -- Reset: the plan's own number now, on top of what is done
+    env.clock = env.clock + 60
+    H.same({ FM.SetPickAmount("201", nil) }, { true }, "reset")
+    env.FlushTimers()
+    p = w.Pick("201")
+    H.same({ (FM.PickGoal(p)), p.amountSet, p.accepted ~= nil, p.amount > 4 }, { 4, nil, true, true }, "4 of the plan's: " .. w.Cell("201"))
+    -- a target already reached completes it
+    H.same({ FM.SetPickAmount("201", 2) }, { true }, "2")
+    env.FlushTimers()
+    H.same({ w.Cell("201"), FM.PickDone(w.Pick("201")) }, { "2/2", true }, "done")
+    -- an AH flip and a vendor flip keep theirs too
+    w = World()
+    FM, env = w.FM, w.env
+    w.Buy("105", 2)
+    w.Vendor("301", 2)
+    env.clock = env.clock + 60
+    FM.SetPickAmount("301", 4)
+    env.FlushTimers()
+    H.eq(w.Cell("301"), "2/4", "a vendor flip: 2 of 4")
+    w.Vendor("301", 1)
+    H.eq(w.Cell("301"), "3/4", "3 of 4")
+    H.eq(w.Cell("105"), "2/5", "the flip meanwhile")
+    -- a number on a pick you did nothing for is a set pick as before, not accepted
+    FM.SetPickAmount("201", 3)
+    env.FlushTimers()
+    H.same({ w.Cell("201"), w.Pick("201").accepted, w.Pick("201").amountSet }, { "3", nil, true }, "a set pick")
+end)
+
+-- The flip bought in full: completed
+local function Done()
+    local w = World()
+    w.Buy("105", 5)
+    H.same({ w.Cell("105"), w.FM.PickDone(w.Pick("105")) }, { "5/5", true }, "completed")
+    w.env.clock = w.env.clock + 60
+    return w
+end
+
+H.test("completed: it takes no gold and no place, and leaves at the next plan by itself (FRV-626)", function()
+    local w = Done()
+    local FM = w.FM
+    H.eq(w.Pick("105") ~= nil, true, "still in the list until the next plan")
+    H.eq(FM.PickStepsText(w.Pick("105")):find("Completed", 1, true) ~= nil, true, "its steps line says so")
+    H.eq(FM.GetSettings().tablePicksHideDone, true, "Hide completed plans automatically: on by default")
+    w.rows.flips = {} -- its listings are bought
+    w.Plan()
+    H.same({ w.Pick("105"), FM.FrozenPickEntry("105") }, { nil, nil }, "the next plan leaves it out")
+    -- off: it stays, the plan's places and gold are for the others
+    w = Done()
+    FM = w.FM
+    FM.GetSettings().tablePicksHideDone = false
+    FM.GetSettings().tableInvestPicks = 3
+    w.rows.flips = {}
+    local out = w.Plan()
+    H.eq(w.Keys(), "105 201 205 301", "it stays, and 3 picks of the 3 places besides it")
+    local need = 0
+    for _, p in ipairs(out.picks) do
+        H.eq(p.extra, nil, p.key .. " in the plan")
+        if p.key ~= "105" then need = need + p.invest end
+    end
+    H.same({ out.pickNeed, out.pickPlan }, { need, 3 }, "its gold is not the plan's")
+    w.Plan()
+    H.eq(w.Pick("105") ~= nil, true, "and over every later plan")
+end)
+
+H.test("completed: Shift+click and Mark as completed hide it at once; a Shift+click sends it nowhere (FRV-626)", function()
+    for _, how in ipairs({ "Shift+click", "menu" }) do
+        local w = Done()
+        local FM = w.FM
+        FM.GetSettings().tablePicksHideDone = false
+        FM.ahOpen = true
+        local at = FM.trade.pickAt
+        local replans = 0
+        local replan = FM.ReplanPicks
+        FM.ReplanPicks = function(...) replans = replans + 1 return replan(...) end
+        if how == "menu" then
+            local entry = w.Menu("105")["Mark as completed"]
+            H.eq(entry.label:find(FM.COLOR.GREEN, 1, true) == 1, true, "green on a completed pick")
+            entry.fn()
+        else
+            w.Click("105", true)
+        end
+        H.same({ w.Pick("105"), FM.FrozenPickEntry("105"), #w.sent }, { nil, nil, 0 }, how .. ": hidden, nothing sent to the sniper")
+        H.same({ w.Keys(), FM.trade.pickAt, replans }, { "201 205 301", at, 0 }, how .. ": the others stay as they are")
+    end
+    -- Mark as completed on a pick that is not: white, it leaves and its gold goes to the others
+    local w = World()
+    local entry = w.Menu("105")["Mark as completed"]
+    H.eq(entry.label, "Mark as completed", "white")
+    entry.fn()
+    H.same({ w.Pick("105"), w.FM.FrozenPickEntry("105") }, { nil, nil }, "out of the plan")
+    H.eq(w.Keys(), "201 205 301", "the others planned again")
+end)
+
+H.test("completed: later purchases of what it bought are other picks' (FRV-626)", function()
+    local w = World()
+    local FM, env = w.FM, w.env
+    local first = w.Pick("201").rank < w.Pick("205").rank and "201" or "205"
+    local other = first == "201" and "205" or "201"
+    FM.GetSettings().tablePicksHideDone = false
+    FM.SetPickAmount("201", 2)
+    env.FlushTimers()
+    w.Click("201", true)
+    env.clock = env.clock + 60
+    w.Craft("201", 2) -- its 2 crafted with material from elsewhere
+    H.eq(FM.PickDone(w.Pick("201")), true, "done without buying: " .. first)
+    env.clock = env.clock + 60
+    local before = FM.PickBuysLeft(w.Pick("205"))[1].ah
+    w.Buy(MAT, 2)
+    H.eq(FM.PickBuysLeft(w.Pick("205"))[1].ah, before - 2, "the other pick's: " .. other)
+end)

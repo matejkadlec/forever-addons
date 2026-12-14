@@ -29,7 +29,7 @@ local LIST_ROWS, LIST_ROW_H = 10, 14
 local PAD_LEFT, PAD_RIGHT = 84, 18
 local AXIS_H = 18
 
-local GREY = "|cFF9D9D9D"
+local GREY, HINT = "|cFF9D9D9D", FM.COLOR.HINT
 local ORANGE = "|cFFFF9933"
 local GREEN_RGB = { 0.2, 1, 0.4 }
 local RED_RGB = { 1, 0.33, 0.33 }
@@ -218,7 +218,7 @@ local function Footer(mode, breakEven, usual, watched)
     if usual then legend[#legend + 1] = "solid = usual price" end
     if watched then legend[#legend + 1] = "dotted = your price watch" end
     legend[#legend + 1] = "hover a dot"
-    return GREY .. table.concat(parts, "  ·  ") .. "|r", GREY .. table.concat(legend, "  ·  ") .. "|r"
+    return HINT .. table.concat(parts, "  ·  ") .. "|r", HINT .. table.concat(legend, "  ·  ") .. "|r"
 end
 
 -- C/8h and C/24h of the item: its row in the market table's pass (the measured rate), else its own records
@@ -389,7 +389,7 @@ local function CreateWindow()
         f = CreateFrame("Frame", FRAME_NAME, UIParent)
         local bg = f:CreateTexture(nil, "BACKGROUND")
         bg:SetAllPoints()
-        bg:SetColorTexture(0, 0, 0, 0.88)
+        bg:SetColorTexture(0, 0, 0, 1)
         local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
         close:SetPoint("TOPRIGHT", 2, 2)
     end
@@ -493,9 +493,9 @@ local function CreateWindow()
         end
         f.rows[i] = row
     end
-    f.listEmpty = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    f.listEmpty = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     f.listEmpty:SetPoint("TOPLEFT", f, "TOPLEFT", 16, LIST_Y - 16)
-    f.listEmpty:SetText("None in the logs: no post, sale or purchase of it by any of your characters.")
+    f.listEmpty:SetText(HINT .. "None in the logs: no post, sale or purchase of it by any of your characters.|r")
 
     -- the footer: two lines, each kept to one line (under the list, which ends above them)
     f.legend = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")

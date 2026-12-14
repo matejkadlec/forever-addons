@@ -15,8 +15,8 @@
 --     the other items' hits stay
 --   * a smaller offer counts only its units; a purchase of another character or by hand never raises Bought now
 --   * an amount you raise and a new plan never raise the sniper's units by themselves, the click does
---   * a flip tops up like a craft; what the plan's crafts bought of its item is theirs first, a craft out of scope comes
---     after the flip
+--   * a click accepts the pick (FRV-626): it takes the purchases from then on first, in the order the picks were clicked;
+--     a flip tops up like a craft and shares them the same way, a craft out of scope comes after the flip
 --   * purchases bought in full since the plan are named in the pick's chat line, as the click leaves them out
 --   * an item removed from the list gets a pick's units as a new one, not the number it had
 -- The plans are made by hand here (pickamount_test.lua has the plan's own picks, snipetrace_test.lua the sniper alone).
@@ -246,8 +246,8 @@ H.test("snipe click: the second pick sent and bought first, then the first one: 
     local w = World()
     local picks = w.Plan({ Craft(PANTS, 0, { { THREAD, 3 } }), Craft(BREAST, 0, { { THREAD, 4 } }) })
     w.Click(picks[2])
-    H.eq(w.Buy(THREAD, 10), 4, "bought for the second pick, the plan's order gives 3 of them to the first")
-    H.same({ w.FM.PickBuysLeft(picks[1])[1].ah, w.FM.PickBuysLeft(picks[2])[1].ah }, { 0, 3 }, "the steps lines")
+    H.eq(w.Buy(THREAD, 10), 4, "bought for the second pick, the one clicked (FRV-626)")
+    H.same({ w.FM.PickBuysLeft(picks[1])[1].ah, w.FM.PickBuysLeft(picks[2])[1].ah }, { 3, 0 }, "the steps lines")
     w.Click(picks[1])
     H.same(w.State(THREAD), { 4, 7, 3 }, "3 left: 7 in all")
     w.Click(picks[2])
@@ -403,14 +403,16 @@ H.test("snipe click: a flip tops up like a craft and counts what the sniper boug
     H.eq(w.Buy(HIDE, 9), 5, "the rest")
     H.eq(Has(w.Click(flip), "Nothing left to buy"), true, "all bought: not its 8 again")
     H.same(w.State(HIDE), { 8, 8, 0 }, "done")
-    -- a craft of the same plan buying the hide too is served first, as its steps line counts it
+    -- a craft of the same plan buying the hide too: the one clicked first is served first (FRV-626)
     local craft = Craft(PANTS, 0, { { HIDE, 4 } })
     local flip2 = { key = HIDE, kind = "flip", buys = { { key = HIDE, ah = 8, top = 4400 } }, mainKey = HIDE }
     w.FM.SnipeClear()
     w.Plan({ flip2, craft })
-    w.Click(flip2)
     w.Click(craft)
-    H.same(w.State(HIDE), { 0, 12, 12 }, "8 and 4")
+    w.env.clock = w.env.clock + 1
+    w.Click(flip2)
+    H.same(w.State(HIDE), { 0, 12, 12 }, "4 and 8")
+    w.env.clock = w.env.clock + 1
     w.Buy(HIDE, 5)
     H.same({ w.FM.PickBuysLeft(craft)[1].ah, w.FM.PickBuysLeft(flip2)[1].ah }, { 0, 7 }, "the craft's 4, then 1 of the flip's")
     for _, p in ipairs({ flip2, craft }) do w.Click(p) end
@@ -435,7 +437,7 @@ H.test("snipe click: a flip and a craft out of scope buying the same item: each 
     -- the flip alone: its 8 and no more, whatever the craft out of scope would use
     local w, picks, Left = Case({ "flip", "craft" })
     H.eq(w.Buy(HIDE, 5), 5, "5 of 10")
-    H.same(Left(), { 0, 5, 4 }, "the plan's craft first, then its flip, the pick out of scope last")
+    H.same(Left(), { 2, 3, 4 }, "the flip clicked first, then the craft, the pick out of scope last")
     H.eq(Has(w.Click(picks.flip), "nothing added"), true, "nothing short")
     H.eq(w.Buy(HIDE, 20), 5, "the rest")
     H.same(Left(), { 0, 0, 4 }, "the plan's two have all")

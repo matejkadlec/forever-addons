@@ -1140,8 +1140,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   kinds. **On hover**, as until 1.46: the rows (the row's item tooltip with them), the column headers, the Items tab,
   the buttons (Filters, Refresh, Favorites' Search all at the AH), the Profit tab's header (where its
   Held from the AH and Gold come from) and the summary line. **Only while Shift is held** with the mouse over them (FRV-155's rule): the inputs
-  (the search box, the budget row's Picks / Invest / Profit boxes and their money boxes, the Amount inputs of the
-  rows, the dialog's boxes), the dropdowns (Rarities, the profession, the character) and the checkboxes (the budget row's,
+  (the search box, the budget row's Picks / Invest / Profit boxes and their money boxes, a pick's Amount while you
+  type in it, the dialog's boxes), the dropdowns (Rarities, the profession, the character) and the checkboxes (the budget row's,
   "Auto-refresh", "Keep edits", the dialog's), so a tooltip no longer covers the box you type in; Shift pressed
   over such an element shows its tooltip at once (`MODIFIER_STATE_CHANGED`), Shift released hides it, and moving onto
   it with Shift already held shows it too, while Shift over a row or a header changes nothing. A row's Amount input is
@@ -1149,7 +1149,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   shows the row's on hover. While an input of the table or of its dialog has the keyboard focus nothing shows at all,
   hover or Shift (Shift types capitals there), so a row tooltip never opens over the box you are typing in; an input of
   another window (the chat, the sniper's item box) does not hold the tooltips back. The clicks are unchanged: Shift+click on a row still snipes at the AH or
-  links the item, Shift+click on a header adds a sort level, Alt+click makes a row's tooltip sticky, and a sticky
+  links the item (a pick: adds its plan to the sniper, 1.165), Shift+click on a header adds a sort level, Alt+click makes a row's tooltip sticky, and a sticky
   tooltip stays until it is closed. Not under the rule: the readout of the Profit graph's dots (the character dropdown
   above it is a dropdown like the others: while Shift is held), the item tooltips in your bags,
   the sniper window and the settings panel. The footer of every tab with a table ends with the hint of what of that
@@ -1787,24 +1787,15 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   groups with a divider between them (`root:QueueDivider(true)`, Blizzard's MenuUtil: a divider shows only before an
   entry that follows it, so a group with no entry leaves none behind):
   * The row's context first: **Buy this listing** (an Upgrades row at the AH, FRV-204), **Show this pick again** (on
-    Items' Ignored list the row of a flip pick you hid, 1.57, FRV-218, see Favorites and Ignored). A set bundle of
+    Items' Ignored list the row of a pick you hid, 1.57, FRV-218, see Favorites and Ignored). A set bundle of
     Upgrades has its own menu (Buy <piece>, Try them on).
   * Outside Picks, on Craft, Learn and Flip rows and on an Items row whose best use is a craft or a flip:
     **Add item to Picks...** in green (1.104, FRV-381, see Add item to Picks; greyed out with the tooltip "ignored:
     Items > Ignored" for an item you ignore), then **Snipe materials...** (**Snipe this item...** on a Flip row; 1.104,
     FRV-382, see Snipe materials; greyed out on a Vendor flip, bought from its vendor, and on a flip sold per auction).
-    Not on Farm, Upgrades, Sell, Auctions or Profit. On Picks instead first **Freeze plan** (1.111, FRV-404, see
-    Picks, Freeze plan; **Unfreeze plan** on a frozen pick; greyed out on a pick out of scope), then **Add plan to
-    sniper** (1.25, FRV-44, "Snipe its 3 AH purchases" until 1.103: every AH purchase of its plan, as Shift-click, at
-    the AH and away from it; see Sniper). Since 1.111 (FRV-405) it always reads exactly "Add plan to sniper", in white
-    (green until then), and is greyed out with a tooltip that says why whenever the click would add nothing: "The
-    sniper is disabled" (Enable sniper off), "Nothing left to buy" (its plan's AH purchases were all bought since the
-    plan, FRV-185), "Sold per auction" ("Only stackable items (commodities) can be sniped. This one is sold per
-    auction.", 1.51, FRV-192), "Nothing to buy at the AH" (its plan buys only from a vendor or your bags) or "Already
-    added to the sniper" (the sniper has all this pick still has to buy at its prices, FRV-608; at other prices the
-    click sets the plan's, so it stays clickable). Until 1.110 the greyed entry read "Add plan to sniper: nothing
-    left to buy" or "...: sold per auction". **Add item to Picks...** of an item whose plan is frozen on Picks is
-    greyed out ("Its plan is frozen on Picks"). Then **Snipe at 2s 50c** for an item whose price watch has a Drops to (1.82, FRV-149: that price as the
+    Not on Farm, Upgrades, Sell, Auctions or Profit, nor on Picks, which has its own menu (below). **Add item to
+    Picks...** of an item whose plan is frozen on Picks is greyed out ("Its plan is frozen on Picks"). Then **Snipe at
+    2s 50c** for an item whose price watch has a Drops to (1.82, FRV-149: that price as the
     sniper's buyout, see Price watch; not for an item sold per auction) and **Watch item price...** / **Edit price
     watch...** for an item with a watch (1.81, FRV-145, on every tab's rows, Sell and Upgrades too: the item's price
     watch dialog, see Price watch).
@@ -1821,15 +1812,32 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     ForeverArtisan_Contacts' `mapID`/`m`, `x`, `y`). Track is only offered where there is such an NPC, and is disabled
     with "Install TomTom to enable NPC tracking" without TomTom. Where there is none and the recipe is only sold as a
     pattern on the AH, its place holds **Recipe on AH** instead (1.16): light blue and unclickable, it only says where
-    the recipe comes from (`FM.RecipeOnAH`, a `kind = "ah"` learn route). On Picks then, where they apply: **Edit
-    pick...** (a pick you added with Add item to Picks: its dialog with your number and max prices), **Remove from
-    Picks** (a pick whose amount you set, 1.57, FRV-188, see Picks, Amount: it leaves the plan and the rest is planned
-    again), **Hide this pick** (a Flip pick, 1.51, FRV-193, see Picks) and **Reset amount** (a pick with an Amount
-    input, also from its steps line; 1.49, FRV-194): the plan's number back and the rest planned again, as emptying
-    the input and pressing Enter does (`FM.SetPickAmount(key, nil)`; a refusal is said in the chat), greyed out while
-    the pick has the plan's number. On a frozen pick these four are greyed out with "Unfreeze the plan first" (1.111,
-    FRV-404). Last, **Show price history** (1.26, FRV-76, "Show price graph" until 1.36, "Show
-    history" until 1.103) on every row of an item (all tabs but Farm and Profit): see Item history.
+    the recipe comes from (`FM.RecipeOnAH`, a `kind = "ah"` learn route). Then **Show price history** (1.26, FRV-76,
+    "Show price graph" until 1.36, "Show history" until 1.103) on every row of an item (all tabs but Farm and Profit):
+    see Item history. Last, **Link item to chat** (1.165, FRV-627): into the chat input you have open, else into a newly
+    opened one (`ChatFrameUtil`; a gear row links its own variant); Shift+click links where it did before.
+  * **A pick's menu** on Picks (1.165, FRV-627; `ShowPickMenu` in ui/table/Actions.lua; also from its steps line and out
+    of scope), in this order with two dividers:
+    * **Mark as completed** (white; green while the pick is completed, see Picks, Accepted picks): the pick leaves the
+      plan shown. A completed one took nothing of it, so the others stay; the gold of one that is not goes to the next
+      pick. A later new plan may choose its item again. **Hide plan from Picks** (see Picks, Hidden picks). **Show on
+      Buy tab** (left out while Settings > Tabs hides the Buy tab; greyed out away from the AH).
+    * **Freeze this plan** / **Unfreeze this plan** (1.111, FRV-404, "Freeze plan" until 1.164; see Picks, Freeze this
+      plan); **Add plan to sniper** (1.25, FRV-44, "Snipe its 3 AH purchases" until 1.103: every AH purchase of its
+      plan, as Shift+click, at the AH and away from it; see Sniper): always exactly this label in white (1.111,
+      FRV-405), greyed out with a tooltip that says why whenever the click would add nothing: "The sniper is disabled"
+      (Enable sniper off), "Nothing left to buy" (its plan's AH purchases were all bought since the plan, FRV-185),
+      "Sold per auction" ("Only stackable items (commodities) can be sniped. This one is sold per auction.", 1.51,
+      FRV-192), "Nothing to buy at the AH" (its plan buys only from a vendor or your bags) or "Already added to the
+      sniper" (the sniper has all this pick still has to buy at its prices, FRV-608; at other prices the click sets the
+      plan's, so it stays clickable). **Change amount** (the number in its row opens as an input, see Picks, Amount) and
+      **Reset amount** (1.49, FRV-194: the plan's number back and the rest planned again, as emptying the input and
+      pressing Enter does, `FM.SetPickAmount(key, nil)`; greyed out while an unfrozen pick has the plan's number); both
+      greyed out on a pick without an amount of its own (Stock, Learn). Then what only some picks have: **Edit
+      pick...** (a pick you added with Add item to Picks: its dialog with your number and max prices) and **Remove from
+      Picks** (a pick whose amount you set, 1.57, FRV-188), both greyed out on a frozen pick ("Unfreeze the plan
+      first"), **Track <NPC>** or **Recipe on AH** and **Snipe at 2s 50c** as above. **Watch item price...**.
+    * **Add to Favorites**, **Ignore this item**, **Show price history**, **Link item to chat**.
   The row tooltip's last hint says "Right-click for more options". Favorite items get a star everywhere, watched
   items an eye (1.81, FRV-145, Blizzard's atlas `socialqueuing-icon-eye`).
 * **Add item to Picks...** (1.104, FRV-381; `ui/AddPick.lua` the dialog, `trade/AddPick.lua` its numbers,
@@ -1906,9 +1914,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   (`KeptRows` in ui/table/Rows.lua makes both), a grey "(ignored)" after each name; its entry in Items' dropdown counts them
   (`FM.IgnoredTabCount`), its tooltip says what it is. Ignored items show in no other tab and never become picks;
   its right-click menu offers "Stop ignoring this item", the other tabs "Ignore this item". Since 1.57 (FRV-218) the
-  flip picks you hid (Hide this pick, below) are listed there too while they count (`FM.HiddenFlips`, 24 hours), with
-  a grey "(hidden)" in place of "(ignored)" (`row.hiddenFlip`); the label counts them, and right-click > **Show this
-  pick again** (the menu's first entry) drops that item's entry and plans Picks again (`FM.UnhideFlipPick`), with a
+  picks you hid (Hide plan from Picks, below) are listed there too until their time is over (`FM.HiddenPicks`), with
+  a grey "(hidden)" in place of "(ignored)" (`row.hiddenPick`); the label counts them, and right-click > **Show this
+  pick again** (the menu's first entry) drops that item's entry and plans Picks again (`FM.UnhidePick`), with a
   chat line. An item both ignored and hidden shows once, as ignored. The Gear view is unchanged.
 * **Marketplace / Gear** (1.56, FRV-207): a dropdown left of Refresh on Favorites and Ignored only switches the list
   between **Marketplace** (the default: the table above, every item, gear included) and **Gear**; each tab keeps its
@@ -2278,14 +2286,39 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
       resell bought): it behaves as any pick once its target is reached ("made 5", then listing what you hold) and the
       next new plan no longer keeps it; by the row menu's **Remove from Picks** (only on a set pick; its first entry until 1.103,
       in the last group since 1.104, FRV-383): the pick leaves the plan at once and the rest is planned again, a later new plan may
-      choose the item again by itself; and by Ignore (out for good) or Hide this pick.
-    * **Freeze plan** (1.111, FRV-404; the row menu's first entry on a pick in the plan, also from its steps line):
-      that one pick stays exactly as it is shown, its amount, Invest, Expected, steps and tooltip, while the other
+      choose the item again by itself; by Mark as completed; and by Ignore (out for good). Hidden from Picks for a
+      time, it waits with your number.
+    * **Accepted picks** (1.165, FRV-626; `trade/PickState.lua`): a pick you act on is accepted: Add plan to sniper (the
+      menu or Shift+click), Snipe materials... of its item, a click on its row that searches it at the AH, Show on Buy
+      tab, a purchase of one of its materials (the sniper's or yours; the plan's sharing of purchases says whose it is,
+      `FM.PickMark` before the log line and `FM.PickBought` after it), a craft of its product, its recipe learned, a flip's
+      item bought at the AH or a vendor flip's from a vendor, a Stock pick's units posted. Accepted = frozen (below) with
+      `pick.accepted`: its target stays while the rest of the plan keeps updating, also over a `/reload`; one out of scope
+      joins the plan. Unfreeze this plan gives it back to the plan with its progress. While a pass runs the plan takes it in
+      at its end (`FM.PicksSettle`).
+      * **Its Amount** reads "3/10": the done part counts the step that is the pick's goal (`FM.PickGoal`): Craft and
+        sell, Craft and wait: crafts of its product since its plan (FRV-104's count); an AH flip: its units bought at the
+        AH; a Vendor flip: its units bought from the vendor (the vendor log); Learn: its recipe learned ("0/1", "1/1"; the
+        crafts it planned come as a craft pick in the next plan); Level for: the same, or for a recipe you know that waits
+        for its station a craft of it; Stock and Stock, wait: the units of it posted since its plan. A pick you did
+        nothing for shows its target alone, "10" (a recipe "1"); one that already has progress without being accepted
+        (carried over by a new plan, or unfrozen) shows it too. AMOUNT's tooltip names what it counts ("3 of 10
+        crafted").
+      * **Completed** ("10/10", `FM.PickDone`): the row and its steps line get a dark green ground, the steps line
+        starts with "Completed (Shift+click hides it):". It takes no gold, no units and no place in the plan any more
+        (`p.done`), and what you buy later of its materials is the other picks' (`doneAt`). It leaves at the next new plan
+        (Refresh, or an automatic one; no deep scan needed) with **Hide completed plans automatically** on (Settings >
+        Picks, `tablePicksHideDone`, on by default), and at once by Mark as completed or a Shift+click on it; there is no
+        timer. Off, only those two hide it, and until then the plan has no other pick of its item.
+      * Change amount (or a click on the number) sets its new target, the progress stays; Reset amount gives it the number
+        the plan has for it now, on top of what it did; a target it has reached already completes it
+        (`FM.SetFrozenAmount`: the pick is made again for what is left, `FM.RemakeFrozen`, then the plan around it).
+    * **Freeze this plan** (1.111, FRV-404; "Freeze plan" until 1.164): that one pick stays exactly as it is shown, its amount, Invest, Expected, steps and tooltip, while the other
       picks keep updating with Auto-refresh and Refresh. Nothing is planned again when you freeze it. It is saved per
       character (`frozenPicks` in Data format), so it stays through every new plan and a `/reload`, with "Keep edits"
       on or off. Its steps line starts with "Frozen:" in light blue, its tooltip says under its name "Frozen 12 Dec,
-      14:05 (right-click: Unfreeze plan)" (one line since 1.151, FRV-547) and in red what the AH can no longer give it,
-      and its Amount is plain text. In every new plan it keeps its place, its item is
+      14:05 (right-click: Unfreeze this plan)" (one line since 1.151, FRV-547) and in red what the AH can no longer give
+      it. In every new plan it keeps its place, its item is
       no choice of the plan's (one pick per item), and it counts against the budget like a set pick: it takes the gold
       it still needs (its Invest less what was bought for it at its prices, and less what the crafts you already made
       no longer need), the AH units it still buys and your units its crafts left to make use first, and the plan's
@@ -2293,27 +2326,33 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
       "buy 1 more ..."): what its plan had given it of your purchases when you froze it stays its own (freezing
       changes no steps line, also not of the picks before it), and what you buy of a material after you froze it is
       its own first, before the plan's other picks get any; a frozen flip counts what you bought of it since the scan
-      it came from. A flip found gone by an AH search shows Gone, with "Unfreeze its plan to plan
-      without it"; a confirmation does not change its confidence or Expected.
-      * Reset amount, Edit pick..., Remove from Picks, Hide this pick and its Amount wait until you unfreeze it (greyed
-        out with "Unfreeze the plan first"; a number you had set on it applies again after Unfreeze); Add item to
-        Picks... of its item is greyed out too.
+      it came from. A flip an AH search shows gone is cut to the units it has and those still listed for it, and ends
+      when nothing is left of either (1.165, FRV-625, see A search shows a flip gone; until then it stayed, with
+      "Unfreeze its plan to plan without it"); a confirmation does not change its confidence or Expected.
+      * **On a pick out of scope** (1.165, FRV-627; greyed out until then) it pulls the pick into the plan, as its last:
+        one pick more while the gold pays for all; when it does not, the weakest of the plan's own picks (the lowest rate
+        of its Picks formula) leaves, then the next, until it fits (`SlotsWith`). Your frozen picks and those with your
+        number stay. Where they alone need more than the budget it joins all the same, and the plan's section ends with
+        "You don't have enough gold for this plan!" in red, above "Also good, but out of scope" (`FM.PlanOverGold`).
+      * Its Amount can be changed and reset (1.165, FRV-626: a new target, its progress kept) and it can be hidden for a
+        time; Edit pick... and Remove from Picks wait until you unfreeze it (greyed out with "Unfreeze the plan first"; a
+        number you had set on it applies again after Unfreeze); Add item to Picks... of its item is greyed out too.
       * A plan that can no longer be carried out as planned, because the AH lists fewer units at its "up to" price
         than it still buys (its listings are gone), stays frozen, as a number you set that the market cannot give stays
         yours: a red note behind its buy step ("only 12 of 40 listed at its price") and in its tooltip ("The AH lists
         only 12 of the 40 Heavy Leather it still buys up to 2s 75c: it can no longer be carried out as planned."). You
         decide: buy what is there, wait, or Unfreeze it for a plan of now. Its status icon reads a newer scan's price, as
         a held plan's does.
-      * **Unfreeze plan** gives it back to the plan: with Auto-refresh on a new plan is made at once (a craft keeps its
+      * **Unfreeze this plan** gives it back to the plan: with Auto-refresh on a new plan is made at once (a craft keeps its
         target and what you crafted of it, as any pick a new plan keeps), with the plan held it stays as shown until you
         refresh. Ignore ends it too. The sniper follows a frozen pick in a new plan with what it still has to buy, never
         its plan's units again. The plan log marks it "e" (set by you) and the picks around it "r".
-    * Stock picks show the units they list and Learn picks "-", neither is an input. A saved sort of the Picks tab
+    * Stock picks show the units they list and Learn picks their 1 recipe ("-" until 1.164), neither can be set. A saved sort of the Picks tab
       follows its columns past the Amount and status columns.
     * The sniper follows the plan made again within it (`FM.SnipeFollowPlan(picks, at, true)`): every traced pick gets
       what it still has to buy (its units less what was bought for it since the plan, `FM.PickBuysLeft`), never more
       than it was sent with: a number you raise waits for your Shift+click on the pick, which adds the rest (1.158,
-      FRV-608). A pick lowered under what was already bought for it, or to a number your own stock covers, stops the
+      FRV-608), also on an accepted one. A pick lowered under what was already bought for it, or to a number your own stock covers, stops the
       sniper for it, and it stays traced with nothing left ("all bought" in the tooltips): its number put back gives
       the rest back. An item nothing was bought of yet, which no other pick and no number of your own needs, leaves the
       list ("no pick needs ... any more, removed"); a Shift+click on the pick sends it again. A flip's or a vendor
@@ -2715,8 +2754,21 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     step says "(not confirmed since 18:52)", and the next plan cuts its confidence again (at the AH each flip pick is
     searched again every 2 minutes). Each new answer reaches the plan
     shown: the pick shows it in place (with "Auto-refresh" on too since 1.126, FRV-455; until then a pass planned
-    again as after a post), confirmed (its confidence back, in its tooltip and the summary too) or gone (its numbers grey, its steps line "Gone: an AH search at 18:52 no longer shows its cheap listings. Refresh
-    plans without it.")
+    again as after a post), confirmed (its confidence back, in its tooltip and the summary too), or it goes:
+  * **A search shows a flip gone** (1.165, FRV-625; `FM.FlipSearched`, `FM.PickGone`, `FM.PicksSettle`): its units are
+    no longer listed at or under its "up to" price, or fewer than it buys. Its steps line turns grey ("Gone: an AH search
+    at 18:52 no longer shows its cheap listings.") and about a second later, so that a purchase of your own has reached
+    the log first, the pick leaves the plan, or shrinks to the units still there at its price when they still make a
+    flip, and its gold goes to the next pick: the plan is made again in place (`FM.ReplanPicks`: its time, budget and
+    count stay). The same way every time: with Auto-refresh on or off, Keep edits on or off, from any search (your click,
+    Blizzard's Buy page, Auctionator, the sniper, the live check), in the plan and out of scope, a pick whose amount you
+    set (what the market still gives toward your number; with nothing left it ends), a frozen or accepted one (cut to
+    what you bought of it and what is still listed; with neither it ends, the chat says so). An answer during a pass is
+    judged at the pass's end. An answer Blizzard gives in parts (the first 100 lines of a long commodity list, the first 50
+    auctions of an item) counts as far up as it reaches: the cheapest lines come first, so everything up to the last line's
+    price is known (`FM.livePartial`). An item search that finds only auctions with a bid counts as none listed. Until 1.164 a
+    search only turned the pick grey until a new plan, which since 1.126 (FRV-455) waited for a deep scan or Refresh; an
+    answer in parts, one during a pass and one with fewer units did not judge it, and a frozen flip stayed
   * Searches that find nothing, browse searches (1.106, FRV-391): an AH search that shows an item has no listings
     makes its flip gone as well ("its listings are gone: the AH search at 18:52 shows none listed", or "only yours
     listed"): a full commodity search with none, a full item search with none when it is a sell search of the item
@@ -2728,25 +2780,17 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     without the item's) or only a part of a name counts for nothing. A browse search's row of an item shows only its
     cheapest listing: it never confirms a flip, and ends one only when that listing is above the flip's "up to" price
     ("its cheap listings are gone: the AH search at 18:52 shows none at or under 60s 00c")
-  * Hide this pick (1.51, FRV-193): an entry of a Flip pick's row menu (the first until 1.103, in the last group above
-    Reset amount since 1.104, FRV-383; in the plan and in "Also good, but out
-    of scope", also on its steps line) for a flip someone else bought first. "[FM] Slayer's Skullcap: flip pick hidden
-    until its listings change.", and the plan is made again without it as after Ignore (`FM.PlanPicks()`), so its gold
-    goes to the next pick. The item is not ignored: its rows on the other tabs, its craft picks, the Flip tab and the
-    sniper are untouched. The hidden flip keeps the prices it bought (`pick.flipLevels`, `FM.HideFlipPick`): the item
-    gets no Flip pick while its flip would buy only at those prices (the same cheap listings, also with some of them
-    gone; its reason "hidden by you (Hide this pick) until its listings change"), and is a pick again once it buys
-    at another price (a new cheaper listing, a level above) or 24 hours after it was hidden. The Picks footer ends
-    with "  ·  2 hidden" in light blue (`f.hiddenPicks`), the hidden flips the plan shown holds back (`pickHidden`; one
-    that is a pick again at another price is not counted, its entry stays until the 24 hours end): its tooltip lists
-    them (item, "up to" price, when hidden),
-    a click shows them all again and plans again (`FM.ShowHiddenFlips`). Every hidden flip that still counts is also
-    listed in Items' Ignored list with "(hidden)", where right-click > Show this pick again brings one back (1.57, FRV-218:
-    the footer counts only what the plan shown holds back, so a flip the plan no longer reached could not be shown
-    again). Saved per realm and faction
-    (`hiddenPicks`, Data format), so they survive a `/reload`; entries 24 hours old are dropped at load
-    (`FM.PruneHiddenFlips` from `FM.R`). The tooltip shows on plain hover like the other buttons (FRV-186: only
-    inputs, dropdowns and checkboxes wait for Shift), so Shift over it lists them too.
+  * **Hidden picks** (1.165, FRV-627, "Hide plan from Picks" on every pick's menu, `FM.HidePick`; FRV-193's Hide this
+    pick, flips only, until 1.164): no pick of the item for the time of Settings > Picks > **Hide plan for**
+    (`tablePicksHideMinutes`: 15 or 30 minutes, 1, 2, 4, 8, 16 or 24 hours; 2 hours by default), then it comes back by
+    itself: the plan is made again at the end of its time (`FM.HideTimer`). "[FM] Slayer's Skullcap: hidden from Picks for
+    2 hours.", and its gold goes to the next pick (`FM.PlanPicks()`). The item is not ignored: its rows on the other tabs
+    and the sniper are untouched. A frozen or accepted pick, or one with your number, waits with its progress and comes
+    back with it. The Picks footer ends with "  ·  2 hidden" in light blue (`f.hiddenPicks`): its tooltip lists them
+    (item, until when), a click shows them all again and plans again (`FM.ShowHiddenPicks`). Every hidden pick is also
+    listed in Items' Ignored list with "(hidden)", where right-click > Show this pick again brings one back (1.57,
+    FRV-218). Saved per realm and faction (`hiddenPicks`, Data format), so they survive a `/reload`. The tooltip shows on
+    plain hover like the other buttons
 * Lowest price of an auction: single (non-stacking) items need at least 1s, Forever's server silently drops
   cheaper posts and the AH hangs ("Creating 0/15", throttled system never ready). Every sell price respects it;
   rows at that floor say so (no undercut possible, you queue behind the others).
@@ -3262,7 +3306,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     C/24h" (`tableListedShare24On`, off), each an input of the plan (see Exclude already listed items);
     *Plan size* "Let the plan choose the number of picks" (`tablePicksDynamic`), "A pick sells at most [25] % of the item's
     sales in 24 hours (C/24h)" (`tableCircPct`, 1 to 100) and "First pick of an item you never sold: [2] % of its C/24h"
-    (`tableFirstPct`, 1 to 10)
+    (`tableFirstPct`, 1 to 10); *Completed and hidden picks* (1.165) "Hide completed plans automatically"
+    (`tablePicksHideDone`, on, FRV-626) and "Hide plan for" (`tablePicksHideMinutes`, 2 hours, FRV-627), neither an
+    input of the plan
   * **Sniper**: *Purchases* "Enable offer sound" and "Enable purchase sound" (1.155, FRV-560; one "Sounds for an offer
     and a purchase", `snipeSound`, until 1.154), each with Sound, Sound channel and "Time between sounds for the same
     item" indented under it (see the sniper's Settings), then "Confirm every purchase with a second wheel step"
@@ -3380,11 +3426,14 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     vendor materials and never the item itself, the pattern first when the cheapest way to learn the recipe is the
     AH; a pick exactly the AH purchases of its plan (`pick.shopping`: the pattern it buys on the AH, `pick.buys`, a
     tool it buys there); Flip, vendor resells and items without a craft the item itself. With nothing to buy on the
-    AH a chat line says so. Before 1.27 it searched the item and its recipe's top-level materials
+    AH a chat line says so. A pick searched this way is accepted (1.165, FRV-626). Before 1.27 it searched the item and
+    its recipe's top-level materials
 
-  Shift+click: link to chat (at the AH: snipe what it buys there, a pick what is still to buy of every AH purchase of
-  its plan, added to what each item already snipes; Shift+right-click at the AH: the same with Bought now from 0; see
-  Sniper).
+  Shift+click: link to chat (at the AH: snipe what it buys there, added to what each item already snipes;
+  Shift+right-click at the AH: the same with Bought now from 0; see Sniper). On a pick since 1.165 (FRV-626) Add plan to
+  sniper, with the AH open or not: what is still to buy of every AH purchase of its plan, and the pick is accepted, also
+  when it has nothing to snipe (the chat says so; with the sniper disabled the click does nothing but say that); on a
+  completed pick it hides it. Linking is Link item to chat in the menu there.
   Right-click: the menu above, with Snipe on every row Shift+click snipes from (also away from the AH). Alt+click: the
   row's tooltip as a sticky window (below). Ctrl+click: the row's recipe in its profession window (below).
 * Ctrl+click on a craft row (1.44, FRV-132, `ui/OpenRecipe.lua`; not the Salt Shaker's, which says why): a craft pick ("Craft and sell", "Craft and wait"), a
@@ -3452,7 +3501,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     in game
 * The click hints at the bottom of a row tooltip (1.28, FRV-81; the tooltip shows on hover, only 1.47 put it behind
   Shift, FRV-155, FRV-186), one per line in light blue: "Click: search at the
-  AH" (1.33, FRV-47; "Click: create shopping list" from 1.28 to 1.32), "Shift+click: link to chat" (at the AH where the row has something to snipe "Shift+click: snipe ... (adds to what it already snipes)", naming the units it sends; on a pick how many AH purchases it sends, "Shift+click: add plan to sniper (3 AH purchases)", "(2 AH purchases still to buy)" for a pick that bought some since the plan (1.151, FRV-547; until 1.150 with every purchase's units), for one the sniper has in part what the click adds, "add plan to sniper (adds 5 Rune Thread)" (1.158, FRV-608), for one it has in full "already sniped for this plan, adds nothing", for one that bought all "nothing left to buy at the AH for this pick, adds nothing" (FRV-185), for a row whose AH purchases are all sold per auction a grey "Shift+click: cannot snipe, sold per auction" (1.51, FRV-192), and
+  AH" (1.33, FRV-47; "Click: create shopping list" from 1.28 to 1.32), "Shift+click: link to chat" (at the AH where the row has something to snipe "Shift+click: snipe ... (adds to what it already snipes)", naming the units it sends; on a pick, since 1.165 also away from the AH and "Shift+click: hide it" on a completed one, how many AH purchases it sends, "Shift+click: add plan to sniper (3 AH purchases)", "(2 AH purchases still to buy)" for a pick that bought some since the plan (1.151, FRV-547; until 1.150 with every purchase's units), for one the sniper has in part what the click adds, "add plan to sniper (adds 5 Rune Thread)" (1.158, FRV-608), for one it has in full "already sniped for this plan, adds nothing", for one that bought all "nothing left to buy at the AH for this pick, adds nothing" (FRV-185), for a row whose AH purchases are all sold per auction a grey "Shift+click: cannot snipe, sold per auction" (1.51, FRV-192), and
   "Shift+right-click: snipe it with Bought now from 0", 1.43, FRV-128), "Ctrl+click: open in Leatherworking" (1.44,
   FRV-132: the profession's name, only on rows where Ctrl+click works, `FM.CraftHint`),
   "Alt+click: make this tooltip sticky" ("Shift+Alt+click: make the full tooltip sticky" while Shift is held, 1.152,
@@ -3462,7 +3511,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   spawns", "Shift+click: link the best drop to chat", the Alt+click line; the column headers say "Shift+click" too.
 * Sticky row tooltips (1.28, FRV-80, ui/StickyTooltip.lua): Alt+click a row on any tab and its tooltip becomes a
   window of its own with the same lines (the builders of the hover tooltip write into either, `RowTooltipLines`
-  in ui/table/Tooltips.lua), without the click hints; opaque (Blizzard's `TooltipBackdropTemplate`), "as of HH:MM" at the
+  in ui/table/Tooltips.lua), without the click hints; opaque (`FM.OpaqueBack`, 1.165, FRV-628: Blizzard's `TooltipBackdropTemplate` lets 24% through), "as of HH:MM" at the
   top left, refresh and X at the top right. One window per item (a mob on Farm): Alt+click on an item that has one
   brings it to the front; as many windows as you like. They are movable; a new one opens where the last one was
   left (`tableStickyPos`, its top left corner; right of the screen's middle the first time), moved down and right
@@ -4711,7 +4760,7 @@ Watchlist is a list of the Items tab, in Marketplace above).
   3 days), then Drops to and Rises to (gold, silver and copper boxes, **usual** fills in the usual price, **break-even**
   the history's dashed line where the item has one), Changes by ([10] %, a dropdown up or down / up / down, "and at
   least" with its boxes), **Under usual** ([25] %), **Cheapest of** ([7] days) and **Listed again** (FRV-150, each
-  off for a new watch, with a grey note of the price each is about now: "Flip's usual 1s 20c: a dip at 90c or less
+  off for a new watch, with a light grey note of the price each is about now: "Flip's usual 1s 20c: a dip at 90c or less
   where a few units wait" (and the last check's reason when it saw no dip), "their low 85c"), Min. units with what it means ("the price of the 20th cheapest unit of others"), a note
   (what is missing, the limit, or the watch's state), then **Save**, **Remove watch**, **Pause** / **Resume** and, at
   the right end, **Snipe at 2s 50c** (1.82, FRV-149: the price in the Drops to boxes, see The sniper below; only for
@@ -5445,16 +5494,19 @@ Picks skip).
   (`gotPlan`); since 1.104 (FRV-381) a pick added with Add item to Picks... has `added = true` and `prices`, your max
   price by AH material (`{ [key] = copper }`, a flip's its own item; older entries have neither), and since 1.110
   (FRV-386) `addedAt`, the time of its last Confirm, an Edit pick... too, which orders the added picks at one place
-  (an added pick saved before has none: its `at` orders it). An entry goes when you empty its Amount, remove it, ignore
-  or hide its item, when it is done (before the next plan), or for every entry of a character at a new plan with Keep edits
+  (an added pick saved before has none: its `at` orders it). An entry goes when you empty its Amount, remove it, mark it
+  as completed or ignore its item, when it is done (before the next plan), or for every entry of a character at a new plan with Keep edits
   off; the tables go once empty
 * `frozenPicks` (1.111, FRV-404) `{ [character] = { [key] = { pick, pos, at } } }`: the picks whose plan you froze, per
   character: `pick` a copy of the pick as it was shown (its numbers, steps, purchases and tooltip lines; plain values
-  only, no row), with `frozen = true`, `frozenAt` (when), `frozenT` (the scan of its plan) and `frozenBought` (1.111.1:
+  only, no row), with `frozen = true`, `frozenAt` (when), `frozenT` (the scan of its plan), since 1.165 (FRV-626) `accepted`
+  (when you acted on it; nil: frozen by the menu alone), `goalStart` and `goalBase` (from when a flip's units count, and
+  those done before that), `doneAt` (when it was first seen completed), and `frozenBought` (1.111.1:
   `{ [material key] = units }`, what its plan had given it of each AH purchase when you froze it; one frozen with
   1.111.0 has none and counts the purchases since its plan as its own first), `pos` its place in the plan and `at` when
-  you froze it. An entry goes when you unfreeze it or ignore its item, a malformed one at the next
-  plan; the tables go once empty. Older builds ignore it
+  you froze it. An entry goes when you unfreeze it, mark it as completed or ignore its item, a completed one before the
+  next plan (Hide completed plans automatically), a flip with nothing left to buy and nothing bought (1.165, FRV-625), a
+  malformed one at the next plan; the tables go once empty. Older builds ignore it
 * `events` `t,char,kind,...`: owned `osold|opart|ocancel|ogone,key,qty,buyout,auctionID,prev` (prev = the list
   before, 1.15.14 on; buyout is the unit price for commodities; an `osold` line written from a sold row before 1.38
   holds the sale's total there, since 1.38 it ends in `,s`: the list showed the sale; without it the auction was
@@ -5691,10 +5743,11 @@ Picks skip).
 * `seedPlants` `t,tier,map,x,y,char` (1.147, FRV-526, optional, made by the first plant): the open plants of the seed
   log, map and place as the gather log saves them ("" when unknown); each leaves when its result comes or after 16
   minutes as one that gave nothing
-* `hiddenPicks[key] = { t, top, levels }` (1.51, FRV-193, optional, made by the first Hide this pick): a Flip pick you
-  hid, `t` when (epoch seconds), `top` its "up to" price and `levels` the prices it bought, cheapest first (copper);
-  it counts for 24 hours, then it is dropped at load; a click on the Picks footer's "n hidden" drops them all, the
-  Ignored list's "Show this pick again" one (FRV-218)
+* `hiddenPicks[key] = { t, till }` (1.165, FRV-627, optional, made by the first Hide plan from Picks): a pick you hid,
+  when and until when (epoch seconds); dropped once its time is over; a click on the Picks footer's "n hidden" drops them
+  all, the Ignored list's "Show this pick again" one (FRV-218). An entry of 1.51 to 1.164 (FRV-193: `{ t, top, levels }`, a
+  flip's, without `till`) counts as hidden for 2 hours from `t`, then it goes; an older build
+  drops an entry of 1.165 at its next load
 * `vendorSeen[key]` `<unit price>,<t>,<npc>,<char>,<reaction>` (1.33, FRV-48, optional; the last two fields 1.116,
   FRV-409): what a merchant was seen selling the item for without limit, for gold; the unit price is plain copper
   (decimals for a stack of several, the one number here that is not base36), t the visit, npc the merchant's name

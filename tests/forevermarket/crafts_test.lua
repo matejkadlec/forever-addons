@@ -82,10 +82,13 @@ H.test("crafts: a Create All batch is one line with its crafts, units and the ma
     r.buys = { (NOW - 3600) .. ",1,10,500,Tester", (NOW - 3600) .. ",2,5,1000,Tester" }
     env.counts = { ["1"] = 10, ["2"] = 5 }
     env.schematics[900] = Schematic(100, { { 1, 2 }, { 2, 1 } })
+    local told = {} -- the Picks plan hears of a craft once it is in the log (FRV-626)
+    FM.PickCrafted = function(key) told[#told + 1] = { key, #r.crafts } end
     env.C_TradeSkillUI.CraftRecipe(900, 3)
     Bags(env, { ["1"] = -2, ["2"] = -1 })
     H.eq(#r.crafts, 0, "materials gone, no product yet: nothing written")
     Bags(env, { ["100"] = 1 })
+    H.same(told, { { "100", 1 } }, "the first craft told")
     H.same(r.crafts, { Line(NOW, "100", 1, 1, 900, "1:2:100:10/2:1:200:5") }, "first craft")
     Bags(env, { ["1"] = -2, ["2"] = -1, ["100"] = 1 })
     Bags(env, { ["1"] = -2, ["2"] = -1, ["100"] = 1 })

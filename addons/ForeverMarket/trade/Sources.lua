@@ -2825,6 +2825,7 @@ local function RecipesChangedSoon(force, window)
         if not (forced or changed) then return end
         FM.recipesVersion = FM.recipesVersion + 1
         FM.sources = nil
+        if FM.PicksLearned then FM.PicksLearned() end -- a pick to learn whose recipe you know now is completed (FRV-626)
         if FM.trade and not FM.trade.empty and FM.ComputeTrade then FM.ComputeTrade(false) end
     end)
 end

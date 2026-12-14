@@ -660,7 +660,10 @@ local function Update(closing)
     b.done, b.units = done, units
     b.touched = GetTime()
     -- the reagents go and the product comes in separate updates: write once both are there
-    if done > 0 and units > 0 then Write(b) end
+    if done > 0 and units > 0 then
+        Write(b)
+        if FM.PickCrafted then FM.PickCrafted(b.key) end -- its craft pick is accepted (FRV-626)
+    end
 end
 
 -- The batch ends; sameProduct: the next craft makes its item, so a unit of it still on its way counts there when it

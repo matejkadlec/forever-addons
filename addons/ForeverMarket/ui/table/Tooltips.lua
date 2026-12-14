@@ -263,10 +263,14 @@ end
 -- and the data its plan handed over
 local function PickTooltip(pick)
     Note((KIND_LABEL[PickKind(pick)] or pick.kind) .. GREY .. string_format("  pick #%d", pick.rank or 0) .. "|r", WHITE)
-    -- a frozen plan (FRV-404): it stays as you froze it, one line (FRV-547); what the AH can no longer give it in red
-    if pick.frozen then
-        Note("Frozen" .. (type(pick.frozenAt) == "number" and (" " .. date("%d %b, %H:%M", pick.frozenAt)) or "")
-            .. " (right-click: Unfreeze plan)", FM.COLOR.BLUE)
+    -- a frozen plan (FRV-404): it stays as you froze it, one line (FRV-547), or as you accepted it (FRV-626); what the
+    -- AH can no longer give it in red
+    if pick.frozen and FM.PickDone and FM.PickDone(pick) then
+        Note("Completed. " .. FM.GuideClick("pick.done").keys .. " hides it.", GREEN)
+    elseif pick.frozen then
+        local at = type(pick.accepted) == "number" and pick.accepted or pick.frozenAt
+        Note((pick.accepted and "Accepted, plan frozen" or "Frozen") .. (type(at) == "number" and (" " .. date("%d %b, %H:%M", at)) or "")
+            .. " (right-click: Unfreeze this plan)", FM.COLOR.BLUE)
         for _, line in ipairs(FM.FrozenShortText and FM.FrozenShortText(pick, true) or {}) do Note(line, RED) end
     end
     local reasons = pick.reasons or {}
@@ -939,33 +943,42 @@ local function TabHints(tab, row)
         GameTooltip:AddLine(FM.RowStickyHint(), HINT_R, HINT_G, HINT_B, true) -- Shift+Alt+click with Shift held (FRV-553)
         return
     end
+    -- a completed pick (FRV-626): nothing to search or snipe, Shift+click hides it
+    if tab.picks and FM.PickDone and FM.PickDone(row.stepsOf or row) then
+        GameTooltip:AddLine(FM.GuideHint("pick.done"), HINT_R, HINT_G, HINT_B, true)
+        GameTooltip:AddLine(FM.RowStickyHint(), HINT_R, HINT_G, HINT_B, true)
+        GameTooltip:AddLine(FM.GuideHint("row.menu"), HINT_R, HINT_G, HINT_B, true)
+        return
+    end
     GameTooltip:AddLine(FM.GuideHint("row.search"), HINT_R, HINT_G, HINT_B, true)
-    -- at the AH, Shift+click snipes what the row buys there (a pick: every AH purchase of its plan)
+    -- at the AH, Shift+click snipes what the row buys there (a pick: every AH purchase of its plan, also away from the
+    -- AH, FRV-626)
     local targets, _, trace, status
-    if FM.ahOpen then targets, _, trace, status = SnipeTargets(row) end
+    if FM.ahOpen or tab.picks then targets, _, trace, status = SnipeTargets(row) end
     local sniped, repriced
     if targets then sniped, repriced = SnipedForPlan(targets, trace) end
     local partly = false -- the sniper has some of a pick's purchases for this plan (FRV-608)
     for _, t in ipairs(not sniped and targets or {}) do partly = partly or t.traced == true end
     -- a pick's plan goes to the sniper as its row menu's "Add plan to sniper" (FRV-383)
     local verb = tab.picks and "add plan to sniper" or "snipe"
+    local snipeId = tab.picks and "pick.snipe" or "row.snipe"
     if status == "bought" then
-        GameTooltip:AddLine(FM.GuideHint("row.snipe", "add plan to sniper, nothing left to buy at the AH, adds nothing"),
+        GameTooltip:AddLine(FM.GuideHint("pick.snipe", "add plan to sniper, nothing left to buy at the AH, adds nothing"),
             HINT_R, HINT_G, HINT_B, true)
     elseif status == "auction" then
         -- all it buys at the AH is sold per auction (FRV-192): the click says so in the chat, grey as a hint that does nothing
-        GameTooltip:AddLine(FM.GuideHint("row.snipe", "cannot " .. verb .. ", sold per auction"), 0.62, 0.62, 0.62, true)
+        GameTooltip:AddLine(FM.GuideHint(snipeId, "cannot " .. verb .. ", sold per auction"), 0.62, 0.62, 0.62, true)
     elseif sniped then
-        GameTooltip:AddLine(FM.GuideHint("row.snipe", repriced and "sniped for this plan, sets this plan's prices (adds no units)"
+        GameTooltip:AddLine(FM.GuideHint("pick.snipe", repriced and "sniped for this plan, sets this plan's prices (adds no units)"
             or "already sniped for this plan, adds nothing"), HINT_R, HINT_G, HINT_B, true)
         GameTooltip:AddLine(FM.GuideHint("row.snipeRestart", verb .. " with Bought now from 0"), HINT_R, HINT_G, HINT_B, true)
     elseif partly then
         -- a pick the sniper has in part (FRV-608): what the click adds
-        GameTooltip:AddLine(FM.GuideHint("row.snipe", verb .. " (adds " .. AddsText(targets) .. ")"), HINT_R, HINT_G, HINT_B, true)
+        GameTooltip:AddLine(FM.GuideHint("pick.snipe", verb .. " (adds " .. AddsText(targets) .. ")"), HINT_R, HINT_G, HINT_B, true)
         GameTooltip:AddLine(FM.GuideHint("row.snipeRestart", verb .. " with Bought now from 0"), HINT_R, HINT_G, HINT_B, true)
     elseif targets and tab.picks then
         -- a pick: how many AH purchases it sends (FRV-547; the steps line and Materials list them), what is still to buy
-        GameTooltip:AddLine(FM.GuideHint("row.snipe", string_format("%s (%d AH purchase%s%s)", verb, #targets,
+        GameTooltip:AddLine(FM.GuideHint("pick.snipe", string_format("%s (%d AH purchase%s%s)", verb, #targets,
             #targets == 1 and "" or "s", status == "left" and " still to buy" or "")), HINT_R, HINT_G, HINT_B, true)
         GameTooltip:AddLine(FM.GuideHint("row.snipeRestart", verb .. " with Bought now from 0"), HINT_R, HINT_G, HINT_B, true)
     elseif targets then
@@ -973,6 +986,8 @@ local function TabHints(tab, row)
         GameTooltip:AddLine(FM.GuideHint("row.snipe", verb .. " " .. SnipeLabel(targets, true)
             .. " (adds to what it already snipes)"), HINT_R, HINT_G, HINT_B, true)
         GameTooltip:AddLine(FM.GuideHint("row.snipeRestart", verb .. " with Bought now from 0"), HINT_R, HINT_G, HINT_B, true)
+    elseif tab.picks then
+        GameTooltip:AddLine(FM.GuideHint("pick.snipe", "accept its plan (it buys nothing at the AH)"), HINT_R, HINT_G, HINT_B, true)
     else
         GameTooltip:AddLine(FM.GuideHint("row.link"), HINT_R, HINT_G, HINT_B, true)
     end
@@ -993,27 +1008,21 @@ local function RowHints(tab, row, short)
 end
 FM.TableRowHints = function(row) RowHints(CurrentTab(), row) end -- for the tests (FRV-192)
 
--- The flip picks you hid that the plan shown holds back (FRV-193, review round 1 of PR 79): the saved entries that still
--- count of the items its pass left out for them (FM.trade.pickHidden) or hidden since it was shown (a pick's hiddenNow);
--- an entry whose flip is a pick again (it buys at another price) is none. { { key, e = entry }, ... } by when hidden.
-FM.TableHiddenFlips = function()
-    local trade = FM.trade or {}
-    local since = {}
-    for _, p in ipairs(trade.picks or {}) do
-        if type(p) == "table" and p.hiddenNow then since[p.key] = true end
-    end
+-- The picks you hid whose time runs (FRV-193, FRV-627): { { key, e = { t, till } }, ... }, the next to come back first
+FM.TableHiddenPicks = function()
     local list = {}
-    for key, e in pairs(FM.HiddenFlips and FM.HiddenFlips() or {}) do
-        if (type(trade.pickHidden) == "table" and trade.pickHidden[key]) or since[key] then list[#list + 1] = { key = key, e = e } end
-    end
-    table_sort(list, function(a, b) return a.e.t < b.e.t end)
+    for key, e in pairs(FM.HiddenPicks and FM.HiddenPicks() or {}) do list[#list + 1] = { key = key, e = e } end
+    table_sort(list, function(a, b)
+        if a.e.till ~= b.e.till then return a.e.till < b.e.till end
+        return a.key < b.key
+    end)
     return list
 end
 
--- The Ignored list's rows (FRV-218): the items you ignored and the flip picks you hid that are not ignored too
+-- The Ignored list's rows (FRV-218): the items you ignored and the picks you hid that are not ignored too
 FM.IgnoredTabCount = function()
     local n = FM.ExcludedCount()
-    for key in pairs(FM.HiddenFlips and FM.HiddenFlips() or {}) do
+    for key in pairs(FM.HiddenPicks and FM.HiddenPicks() or {}) do
         if not FM.IsExcluded(key) then n = n + 1 end
     end
     return n

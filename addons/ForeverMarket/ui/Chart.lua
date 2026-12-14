@@ -132,6 +132,7 @@ function FM.ChartTooltip(name)
     local tip = tooltips[name]
     if not tip then
         tip = CreateFrame("GameTooltip", name, UIParent, "GameTooltipTemplate")
+        if FM.OpaqueBack then FM.OpaqueBack(tip) end
         tip.corner = tip:CreateFontString(nil, "ARTWORK", "GameTooltipTextSmall")
         tip.corner:SetPoint("TOPRIGHT", tip, "TOPRIGHT", -8, -7)
         tip.corner:SetTextColor(0.62, 0.62, 0.62)

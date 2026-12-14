@@ -25,7 +25,8 @@ local W, ROW_H, ROWS, TOP, MAX_COLUMNS = T.W, T.ROW_H, T.ROWS, T.TOP, T.MAX_COLU
 local GREY, RED, view, Icon, Count = T.GREY, T.RED, T.view, T.Icon, T.Count
 local CurrentTab, ListShift, ColumnX, ShownCount = T.CurrentTab, T.ListShift, T.ColumnX, T.ShownCount
 local LayoutRow, FooterText, RowId, HEAD = T.LayoutRow, T.FooterText, T.RowId, T.HEAD
-local ShowRowTooltip, OnRowClick, AmountShow, AmountApply = T.ShowRowTooltip, T.OnRowClick, T.AmountShow, T.AmountApply
+local ShowRowTooltip, OnRowClick = T.ShowRowTooltip, T.OnRowClick
+local AmountShow, AmountApply, AmountOpen = T.AmountShow, T.AmountApply, T.AmountOpen
 local StepsText, SECTION_TEXT = T.StepsText, T.SECTION_TEXT
 
 -- holder (shown with a table, hidden with the Profit graph), box and bar: CreateList; the rows and elements shown, the
@@ -111,11 +112,16 @@ FM.TableListElements, FM.TableListRange, FM.TableListOffset = Elements, Range, O
 
 ---------------------------------------------------------------- row frames
 
-local Scroll
+local Scroll, FillRow
+
+-- The tint of a completed pick (FRV-626), and where the red line under the plan starts (FRV-627): under the numbers of
+-- the # column
+local DONE_TINT = { 0.05, 0.45, 0.05, 0.45 }
+local SHORT_X = 22
 
 -- A row frame's parts, once (the list makes frames as it needs them and reuses them for other rows): its stripe, a
 -- row's tint (FRV-136), the icon, the text across the row (a section's heading, a pick's steps), the cells, the
--- tooltip and the clicks, Auctions' ban icon (FRV-51), Picks' Amount input (FRV-154) and status icon (FRV-188). Where
+-- tooltip and the clicks, Auctions' ban icon (FRV-51), Picks' Amount (FRV-154, FRV-626) and status icon (FRV-188). Where
 -- the cells sit: LayoutRow (ui/table/Layout.lua)
 local function BuildRow(b)
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -144,36 +150,57 @@ local function BuildRow(b)
     b:SetScript("OnClick", OnRowClick)
     -- a running auction's ban icon (FRV-51, ui/AuctionsCancel.lua), shown on the Auctions tab
     if FM.AuctionsCreateRowButton then FM.AuctionsCreateRowButton(b) end
-    -- the Amount input of a pick (FRV-154): the budget row's number box, right-aligned, shown on the picks whose
-    -- amount can be set. It takes its own clicks (the row's click, Shift+click and Ctrl+click stay with the rest of the
-    -- row); the wheel over it still scrolls the list
+    -- the Amount of a pick (FRV-154; its number is text since FRV-626): a click on the number opens the budget row's
+    -- number box in its place, right-aligned; a modified click and a right-click there are the row's. The wheel over
+    -- both still scrolls the list
+    local hit = CreateFrame("Button", nil, b)
+    hit:SetSize(60, 18)
+    hit:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    hit:Hide()
     local amount = FM.NumberBox(b, 5)
     amount:SetSize(52, 18)
     amount:SetJustifyH("RIGHT")
     amount:SetTextInsets(0, 4, 0, 0)
     amount:Hide()
+    hit:SetScript("OnClick", function(_, mouseButton)
+        local modified = (IsShiftKeyDown and IsShiftKeyDown()) or (IsControlKeyDown and IsControlKeyDown()) -- guide: none, the row's
+            or (IsAltKeyDown and IsAltKeyDown()) -- guide: none, the row's
+        if mouseButton == "LeftButton" and not modified and b.row then -- guide: pick.amount
+            GameTooltip:Hide()
+            if AmountOpen(amount, b.row) then FillRow(b, b.element) end
+        else
+            OnRowClick(b, mouseButton)
+        end
+    end)
     amount:HookScript("OnEditFocusGained", function(self) -- guide: pick.amount
         self.editing = true
-        self.key = self.pick and self.pick.key
         self:HighlightText()
     end)
     amount:HookScript("OnEditFocusLost", function(self)
         self.editing = nil
         self:HighlightText(0, 0)
-        AmountApply(self)
+        -- the number back in the cell (a number taken draws the table again)
+        if not AmountApply(self) and b.element then FillRow(b, b.element) end
     end)
-    amount:SetScript("OnEscapePressed", function(self)
-        self.restore = true
+    amount:SetScript("OnEnterPressed", function(self) -- guide: pick.amount
+        self.apply = true
         self:ClearFocus()
     end)
+    amount:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    hit:EnableMouseWheel(true)
+    hit:SetScript("OnMouseWheel", function(_, delta) Scroll(delta) end) -- guide: table.wheel
     amount:EnableMouseWheel(true)
     amount:SetScript("OnMouseWheel", function(_, delta) Scroll(delta) end) -- guide: table.wheel
-    FM.TableTip(amount, function(self)
-        local pick = self.pick
+    FM.TableTip(hit, function(self)
+        local pick = b.row
         if not pick then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine("Amount")
         local shown, how = FM.AmountShown(pick)
+        local done, goal = FM.PickGoal(pick)
+        if done and (pick.accepted or done > 0) then
+            GameTooltip:AddLine(string.format("%s of %s %s.", Count(math_floor(done)), Count(goal), FM.PICK_GOAL_TEXT[pick.kind] or "done"), 1, 1, 1, true)
+        end
         if pick.amountSet and pick.amountNote then
             -- fewer than your number (FRV-187): the full reason, in red like the number
             GameTooltip:AddLine(string.format("Set by you: %s. %s.", Count(pick.amountWant or shown), pick.amountWhy
@@ -184,17 +211,22 @@ local function BuildRow(b)
             GameTooltip:AddLine("Set by you: over what is left of the plan's budget in its place (the picks you set before "
                 .. "it and this one need more than the budget).", 1, 0.33, 0.33, true)
         end
-        if how == "set" or how == "over" or (pick.amountSet and pick.amountNote) then
+        if pick.frozen then
+            -- frozen or accepted (FRV-626): a new target, the progress stays
+            GameTooltip:AddLine("Its plan is frozen: this target stays while the other picks update. Click the number to change it; "
+                .. "what is done already counts on.", 0.4, 0.75, 1, true)
+        elseif how == "set" or how == "over" or (pick.amountSet and pick.amountNote) then
             -- a set pick (FRV-188): the plan was made around it, new plans keep it while Keep edits is on
             GameTooltip:AddLine("Set by you: the rest of the plan was made again around it"
                 .. (FM.PicksLockManual() and ", and new plans keep it (Keep edits)." or ".")
-                .. " Empty it and press Enter for the plan's own number, or right-click > Remove from Picks.", 0.4, 0.75, 1, true)
+                .. " Right-click > Reset amount gives the plan's own number back.", 0.4, 0.75, 1, true)
         else
-            GameTooltip:AddLine("The plan's number. Type yours and press Enter: the pick takes it and the rest of the plan is made again around it.", 1, 1, 1, true)
+            GameTooltip:AddLine("The plan's number. Click it to type yours: the pick takes it and the rest of the plan is made again around it.", 1, 1, 1, true)
         end
-        GameTooltip:AddLine("Enter or click elsewhere to apply, Escape puts the old number back.", 0.6, 0.6, 0.6, true)
+        GameTooltip:AddLine("Enter sets it, Escape or a click elsewhere keeps the old number.", 0.6, 0.6, 0.6, true)
         GameTooltip:Show()
-    end, "shift") -- an input: hovering it shows nothing, so the row's tooltip does not open over it (FRV-186)
+    end, "shift") -- as an input: hovering it shows nothing, so the row's tooltip does not open over it (FRV-186)
+    b.amountHit = hit
     b.amount = amount
     -- the status of a pick (FRV-188): a warning sign or a red cross in the column after Expected, its words on hover (an
     -- icon, no input: FRV-186). The game's own textures: the dialogs' alert, the ready check's cross (its atlas; the
@@ -232,7 +264,7 @@ local function BuildRow(b)
 end
 
 -- A row frame filled for its element (the list's initializer, and every Render for the frames in view)
-local function FillRow(button, e)
+FillRow = function(button, e)
     if not button.cells then BuildRow(button) end
     e = e or (button.GetElementData and button:GetElementData())
     local tab = CurrentTab()
@@ -256,18 +288,22 @@ local function FillRow(button, e)
         button:UnlockHighlight()
     end
     button.wide:Hide()
-    -- a row's own tint (FRV-136: a sold auction green, as Auctionator's Auctions tab)
-    if row and row.tint then button.tint:SetColorTexture(row.tint[1], row.tint[2], row.tint[3], row.tint[4]) end
-    button.tint:SetShown((row and row.tint) and true or false)
-    local amountRow -- the pick whose amount this row's input sets, when it has one
+    -- a row's own tint (FRV-136: a sold auction green, as Auctionator's Auctions tab); a completed pick's dark green,
+    -- over both its lines (FRV-626)
+    local tint = row and (row.tint or (tab.picks and FM.PickDone(row) and DONE_TINT)) or nil
+    if tint then button.tint:SetColorTexture(tint[1], tint[2], tint[3], tint[4]) end
+    button.tint:SetShown(tint ~= nil)
+    local amountRow, amountCell -- the pick whose amount can be set here, and its number's cell
     local statusKind -- the status icon of this row's pick (FRV-188): "warn", "loss" or nil
     if not row then
         button.icon:Hide()
         for _, cell in ipairs(button.cells) do cell:Hide() end
+        -- (the red line of a plan over your gold, FRV-627, starts under the picks' numbers)
+        local short = e and e.section == "short"
         button.wide:ClearAllPoints()
-        button.wide:SetPoint("LEFT", button, "TOPLEFT", 4, -ROW_H / 2)
+        button.wide:SetPoint("LEFT", button, "TOPLEFT", short and SHORT_X or 4, -ROW_H / 2)
         button.wide:SetPoint("RIGHT", button, "TOPRIGHT", -4, -ROW_H / 2)
-        button.wide:SetText(HEAD .. ((e and e.text) or SECTION_TEXT[e and e.section] or "") .. "|r")
+        button.wide:SetText((short and RED or HEAD) .. ((e and e.text) or SECTION_TEXT[e and e.section] or "") .. "|r")
         button.wide:Show()
     else
         local shown = ShownCount(tab)
@@ -286,11 +322,8 @@ local function FillRow(button, e)
                 -- a flip pick found gone (FRV-214), a Flip row with old prices (FRV-135): its numbers grey
                 if ok and (row.gone or (tab.id == "flips" and FM.FlipStale(row))) then text = GREY .. tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") .. "|r" end
                 cell:SetText(ok and text or (RED .. "err|r"))
-                -- an amount that can be set is an input in place of the text (FRV-154); a frozen plan's is text (FRV-404)
-                if col.edit and row.amountEdit and not row.frozen then
-                    cell:Hide()
-                    amountRow = row
-                end
+                -- an amount that can be set: a click on its number opens the input in its place (FRV-154, FRV-626)
+                if col.edit and row.amountEdit then amountRow, amountCell = row, cell end
             end
         end
         -- a pick's steps on its second line, from where its name starts (after its icon)
@@ -303,7 +336,10 @@ local function FillRow(button, e)
             button.wide:Show()
         end
     end
-    AmountShow(button.amount, amountRow)
+    local typing = AmountShow(button.amount, amountRow)
+    if amountCell and typing then amountCell:Hide() end
+    button.amountCell = amountCell
+    button.amountHit:SetShown(amountRow ~= nil and not typing)
     -- a running auction's ban icon (FRV-51, ui/AuctionsCancel.lua), on the Auctions tab only
     if FM.AuctionsShowRowButton then FM.AuctionsShowRowButton(button, tab.auctions and row or nil) end
     local status = button.status
@@ -314,15 +350,12 @@ local function FillRow(button, e)
 end
 
 -- A row frame the list lets go (scrolled out of view, or every frame when new rows arrive: a new data provider never
--- reuses them): an Amount input being typed in ends without applying its number, as when its row showed another pick
--- until 1.97. Hidden with its frame, its focus would go and apply a half-typed number in the middle of the list's update
--- (review round 1 of PR 142); ListUpdate gives the text back to the pick's new frame
+-- reuses them): an Amount input being typed in ends without its number (only Enter applies it); ListUpdate gives the
+-- text back to the pick's new frame. The frame shows nothing more: its focus going must not fill it again
 local function ReleaseRow(button)
+    button.element = nil
     local amount = button.amount
-    if amount and amount.editing then
-        amount.restore = true
-        amount:ClearFocus()
-    end
+    if amount and amount.editing then amount:ClearFocus() end
 end
 FM.TableListRelease = ReleaseRow -- for the tests
 
@@ -442,9 +475,9 @@ local function ListUpdate(tab)
     if edit then
         box:ForEachFrame(function(frame)
             local amount = frame.amount
-            if amount and amount:IsShown() and amount.pick and amount.pick.key == edit.key then
-                amount:SetFocus() -- OnEditFocusGained: editing again, for this pick
-                amount:SetText(edit.text)
+            if amount and frame.amountCell and frame.row and frame.row.key == edit.key and AmountOpen(amount, frame.row) then
+                FillRow(frame, frame.element)
+                amount:SetText(edit.text) -- editing again, for this pick
                 amount:HighlightText(0, 0)
                 amount:SetCursorPosition(edit.cursor)
             end
@@ -503,6 +536,32 @@ local function ListShowKey(key)
     end
     return false
 end
+
+-- The row menu's "Change amount" (FRV-626): the pick's number opened in its row, scrolled into view when it is not.
+-- Returns whether it opened
+local function AmountEditKey(key)
+    local box = list.box
+    if not box then return false end
+    local function Open()
+        local opened = false
+        box:ForEachFrame(function(frame)
+            local row = frame.row
+            if not opened and row and row.key == key and frame.amountCell then
+                opened = AmountOpen(frame.amount, row)
+                if opened then FillRow(frame, frame.element) end
+            end
+        end)
+        return opened
+    end
+    for i, e in ipairs(list.elements) do
+        if e.row and e.row.key == key then
+            if i < (list.first or 1) or i > (list.last or 0) then ListShowKey(key) end
+            break
+        end
+    end
+    return Open()
+end
+T.AmountEditKey = AmountEditKey
 
 -- Handed on to the files after this one
 T.CreateList, T.ListUpdate, T.ListShow, T.ListRange, T.ListForget = CreateList, ListUpdate, ListShow, ListRange, ListForget

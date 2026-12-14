@@ -160,10 +160,12 @@ local function LayoutRow(button)
                 button.status:ClearAllPoints()
                 button.status:SetPoint("CENTER", button, "TOPLEFT", c.x + c.width / 2 - 1, mid)
             end
-            -- the column's input (Picks' Amount, FRV-154) ends where its numbers do
+            -- the column's input and its number's click area (Picks' Amount, FRV-154, FRV-626) end where its numbers do
             if c.edit then
-                button.amount:ClearAllPoints()
-                button.amount:SetPoint("RIGHT", button, "TOPLEFT", c.x + c.width - 4, mid)
+                for _, part in ipairs({ button.amount, button.amountHit }) do
+                    part:ClearAllPoints()
+                    part:SetPoint("RIGHT", button, "TOPLEFT", c.x + c.width - 4, mid)
+                end
             end
         end
     end

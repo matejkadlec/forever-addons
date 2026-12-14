@@ -582,6 +582,7 @@ end
 
 local function Create()
     local w = CreateFrame("Frame", NAME, UIParent, "TooltipBackdropTemplate")
+    if FM.OpaqueBack then FM.OpaqueBack(w) end
     -- a new frame is shown: hidden before its OnHide exists, which would take this for you closing it
     w:Hide()
     dialog = w
