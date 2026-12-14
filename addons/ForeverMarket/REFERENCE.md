@@ -5040,7 +5040,9 @@ per purchase.
     them), units just bought do not (below). Units above your price: with every offer at one price a single one
     of them puts the total over the cap; next to cheaper ones it can fit, but the quote's average never passes your
     price. The hit is sized by the cap too: as many of the cheapest units as their cap fits the budget's room, so a
-    quote inside the cap is never refused for the budget it was found with
+    quote inside the cap is never refused for the budget it was found with. An offer of which the room does not pay one
+    unit counts like one above your price: with 12g left, your price 14g and one at 10g and one at 14g listed, the one
+    at 10g is a hit with a cap of 10g
   * A quote under what the hit's units cost is confirmed at once, at its own total (the budget, Bought now's gold and
     the purchase log count that total). The server sells units the searches never showed: on 2026-12-06 38 at 39c while
     they showed 49c as the cheapest. From 1.102 to 1.161 (FRV-373) the first such quote of an item was cancelled and

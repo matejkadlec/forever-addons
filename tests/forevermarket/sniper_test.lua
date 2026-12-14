@@ -1484,6 +1484,32 @@ H.test("sniper: a hit's units are those whose cap fits the budget, so no quote i
     H.same(ah.started[#ah.started], { THICK, 1 }, "1s 05c left: 1")
 end)
 
+H.test("sniper: an offer the budget's room does not pay keeps no cheaper one from being bought (FRV-612)", function()
+    local FM, env, ah = Load()
+    local key = tostring(LEATHER)
+    env.money = 2400 -- the budget: 12s
+    FM.SnipeRefreshBudget()
+    FM.SnipeSet(key, 1400)
+    local function Sized(rows)
+        Offers(env, ah, LEATHER, rows)
+        local _, state = Hit(FM, LEATHER)
+        return { state.hit and state.hit.qty, state.hit and state.hit.total, state.hit and state.hit.cap, state.seen.short }
+    end
+    H.same(Sized({ { 1000, 1 }, { 1400, 1 } }), { 1, 1000, 1000, false }, "12s left: the one at 10s, the one at 14s is out of reach")
+    H.same(Sized({ { 10, 100 }, { 1400, 1 } }), { 100, 1000, 1000, false }, "all 100 at 10c, not one at a time")
+    H.same(Sized({ { 1300, 5 }, { 1400, 1 } }), { nil, nil, nil, true }, "none is payable: the budget is short")
+    -- with a ghost listing at 10s the offers are the one at 14s only: nothing the room pays
+    FM.SnipeData().ghosts = { [key] = { [1000] = { q = 5, t = env.clock } } }
+    H.same(Sized({ { 1000, 5 }, { 1400, 1 } }), { nil, nil, nil, true }, "a ghost's price pays for nothing")
+    FM.SnipeData().ghosts = nil
+    Sized({ { 1000, 1 }, { 1400, 1 } })
+    Quote(FM, env, ah, 1400)
+    H.eq(#ah.confirmed, 0, "the server has only the one at 14s: not confirmed")
+    Sized({ { 1000, 1 }, { 1400, 1 } })
+    Quote(FM, env, ah, 1000)
+    H.same(ah.confirmed, { { LEATHER, 1 } }, "the one at 10s is bought")
+end)
+
 H.test("sniper: a quote over the budget's room is refused also inside the cap (FRV-612)", function()
     local FM, env, ah = Load()
     FM.SnipeSet(tostring(LEATHER), 100)

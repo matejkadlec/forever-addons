@@ -1817,9 +1817,22 @@ local function CapUnits(rows, room)
     return qty
 end
 
+-- The rows whose units cost at most room copper each
+local function Payable(rows, room)
+    local out = {}
+    for _, row in ipairs(rows) do
+        if row[1] > room then break end
+        out[#out + 1] = row
+    end
+    return out
+end
+
 -- A hit's units: the cheapest of the offers it takes, at most left (nil = no limit), as many as fit the budget's room
--- at their cap, so a quote inside the cap is never over the budget (FRV-612): qty, total, top, taken, cap
+-- at their cap, so a quote inside the cap is never over the budget (FRV-612): qty, total, top, taken, cap. An offer of
+-- which the room does not pay one unit is out of reach like one above your price: it neither counts in the cap nor
+-- keeps the cheaper ones from being bought
 local function SizeHit(offers, shown, room, left)
+    offers, shown = Payable(offers, room), Payable(shown, room)
     local most = CapUnits(shown, room)
     if left then most = math_min(most, left) end
     local qty, total, top, taken = TakeUnits(offers, most)
