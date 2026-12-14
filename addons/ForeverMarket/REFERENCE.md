@@ -1253,7 +1253,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   and Ignored lists the pass of trade/Calc.lua or the plan made again after an edit ("Computing... 43%",
   `FM.TradeProgress`: its steps and the share of the one it is in, `FM.TradeBusySince`); Upgrades and the Gear views
   Pawn's scoring ("Scoring gear with Pawn... 611 / 28,111"); Farm its pass ("Computing farm spots... 43%",
-  `FM.FarmProgress`). A computing that cannot tell how far it is runs a block across the bar. Sell, Auctions and
+  `FM.FarmProgress`); Learn's Level up list its route's search after the pass ("Working out the route... 43%",
+  `FM.LevelBusy`, 1.166, FRV-629). A computing that cannot tell how far it is runs a block across the bar. Sell, Auctions and
   Profit are drawn at once from data no pass computes, so nothing covers them; nor Items' list of every item (1.138,
   FRV-485: its prices pass runs in the background, its rows show at once and the rows on screen are worked out when
   drawn; until 1.137 the loader said "Working out prices... 2,000 / 7,674" over it). The chat's "the table is computing,
@@ -1278,7 +1279,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   **Rarities** right of Filters, on Vendor right of the search box (1.78, FRV-278, below); the buttons on the right line up from the refresh icon (Blizzard's
   `RefreshButtonTemplate`) to the left, only the shown ones (`LayoutFilters`): the character and the profession dropdown
   (Blizzard's `WowStyle1DropdownTemplate`; Craft, Picks, Learn; the character since 1.164, FRV-622, below) and, on Picks only, the **Picks formula** dropdown left of it (1.103,
-  FRV-369, below). On Picks "Invest [X] % across [Y] picks" sat left of the
+  FRV-369, below), on Learn's Level up list the route's **mode** (1.166, FRV-629, Level up below). On Picks "Invest [X] % across [Y] picks" sat left of the
   dropdown from 1.20 to 1.34 ("% to invest" before); since 1.35 (FRV-95) the budget has a row of its own (Picks
   below). Until 1.28 the options sat in the row as checkboxes: "Above current skill" +
   "Max. above current skill" (Craft, Learn), "Not learned" (Craft, Picks; until 1.13 "To learn"), "Ignore vendor" and
@@ -1502,9 +1503,26 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     vendors you opened are read. Not yet verified in game
 * **Level up** (1.153, FRV-539, `trade/Leveling.lua`, `ui/LevelUp.lua`; the rule measured in FRV-531): Learn's second
   list, chosen in the dropdown right of its search box (Recipes or Level up, account-wide like Items' list). It shows
-  the cheapest route from the skill of the profession chosen, as the character chosen has it (with All characters the one
+  a route from the skill of the profession chosen, as the character chosen has it (with All characters the one
   you play, else the highest skill; 1.164), to **Target skill**
-  (a box right of the dropdown, 1 to 300, the profession's cap by default), one row per stretch of one recipe:
+  (a box right of the dropdown, 1 to 300, the profession's cap by default), one row per stretch of one recipe, picked by
+  the **mode** in the dropdown left of the profession's (1.166, FRV-629; the cheapest route only until 1.165):
+  * **Modes** (`settings.levelUpMode`, `FM.LEVEL_MODES`; per character through the Settings scope, Cheapest by default).
+    The total of a route is materials - comes back + recipes:
+    * **Profitable:** only stretches whose result is in plus after the recipe's price, and of those the best total
+      result. The skills none of them covers are rows of their own, "No profitable recipe from 136 to 175", and the
+      line above the list counts their points. A recipe that earns may be missing there because other stretches use up
+      its buyers on the AH
+    * **Cheapest:** the smallest total; equal totals take less crafting time
+    * **Balanced:** between Fastest and Cheapest, with about the same share of both differences given up: x = how much
+      of the time between the two it takes more than Fastest, y = how much of the gold between them it makes less than
+      Cheapest; the smallest of the larger one of x and y wins. Worked out in up to six further runs of the search on
+      total + a price per second, each between the two nearest routes found so far, and last the routes that change
+      over once from one of those two to the other. Measured on 300 random cases: x 0.30 and y 0.30 on average, half of
+      them less than 0.015 apart. Fastest and Cheapest the same route: that one
+    * **Fastest:** the least crafting time; equal times take the better total
+    * A recipe whose cast time is not known counts with the median of the profession's others and is not dropped; its
+      time and the route's have a "~"
   * **Candidates:** every recipe of that profession the character knows (nothing to learn) or can learn through a way
     to learn it: a trainer or vendor at its price, a pattern on the AH at its latest price, a trainer not opened yet
     (FRV-534) at no price (its row says so, the footer counts them), each from the skill its way asks. Not a vendor
@@ -1518,26 +1536,34 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   * **Crafts** of a stretch from a to b: the sum of 1 / chance over the skills a to b - 1, on average
   * **Cost per craft:** the materials as the recipe's Craft or Learn row prices them (the cheapest of the AH, a vendor
     and crafting them)
-  * **Comes back:** a product that stacks and has at least 30 units bought a day (`FM.LEVEL_SELL_MIN`) sells on the AH
-    after the 5% cut, when that beats the vendor, for at most half a day's buyers (`FM.LEVEL_AH_SHARE`) per recipe on
-    the route (one recipe's run is one stretch; a recipe that comes back later sells only what is left of its share);
-    the units above that and every other product (gear) go at the vendor's price. **Vendor only** (a checkbox right of
-    Target skill): everything at the vendor
+  * **Comes back:** a product that really sells on the AH counts at its Craft or Learn row's price (one odd listing far
+    above the usual price is not it) after the 5% cut, when that beats the vendor, for at most half a day's buyers
+    (`FM.LEVEL_AH_SHARE`) per recipe on the route (one recipe's run is one stretch; a recipe that comes back later sells
+    only what is left of its share). It really sells: a product that stacks from 30 units bought a day
+    (`FM.LEVEL_SELL_MIN`), gear from 8 (`FM.LEVEL_GEAR_MIN`, 1.166, FRV-629, whole pieces only; gear always went to the
+    vendor until 1.165). The 8: of the maintainer's own gear listings of at most half a day's buyers, 59 to 77% of the
+    units sold within one 8h listing from 8 bought a day on, 40% at 4 to 8, 4 to 18% under 4; and the next day's
+    buyers took 88 to 91% of such a lot. The units above the share and every other product go at the vendor's price;
+    gear the AH would pay more for but too few buy says so in the row tooltip. **Vendor only** (a checkbox right of
+    Target skill): everything at the vendor, in every mode
   * **The recipe's price** counts once, on the first stretch that crafts it
-  * **Choice:** the stretches with the smallest total, materials - comes back + recipes, by dynamic programming over
-    the skill points (two ways kept per skill with different last recipes, each with what its recipes sold on the AH
-    and which it bought): a profit lowers the total, so a dearer recipe whose products pay for it can win; totals
-    within half a copper take fewer crafts, then fewer stretches; two neighbouring stretches never craft one recipe.
-    Only recipes that still give a point at a stretch's start are tried. A skill where no recipe gives a point is a
-    row of its own, "no recipe gives a point here" (a trainer or pattern not seen yet, a quest)
-  * It is worked out in slices (`FM.LEVEL_BUDGET` steps a frame), "Working out the route..." meanwhile, and kept
-    until the marketplace computes again, the recipes, the skill, the rank or the choices change
+  * **Search:** dynamic programming over the skill points (`FM.LEVEL_KEEP`, four ways kept per skill with different
+    last recipes, each with what its recipes sold on the AH and which it bought), one point of one recipe at a time: of
+    the stretches of one recipe only those that can still become its best one grow on. A profit lowers the total, so a
+    dearer recipe whose products pay for it can win; equal in both total and time, fewer stretches; two neighbouring
+    stretches never craft one recipe. A skill where no recipe gives a point is a row of its own in every mode, "no
+    recipe gives a point here" (a trainer or pattern not seen yet, a quest)
+  * It is worked out in slices (`FM.LEVEL_BUDGET` steps a frame, about 4 ms; Balanced from 1 to 300 up to 140 frames),
+    the loader over the list meanwhile, "Working out the route... 43%", and every mode's route is kept until the
+    marketplace computes again, the recipes, the skill, the rank, Target skill or Vendor only change: a mode looked at
+    before shows at once
   * **Columns:** Skill (from - to; the default sort, the route's order), Recipe (icon, name, then grey where it is
     learned and its price: "known", "Trainer, Zone 1s", "a Blacksmithing trainer, not opened yet, price not known",
     "Pattern on the AH 2g"), Crafts, Materials, Comes back (its money and "AH", "vendor" or both), Result (comes back -
     materials - the recipe, green or red), Time (the crafts' cast time plus half a second each). Above the header one
-    line sums the route: "Blacksmithing 1 - 300: materials ... · comes back ... · recipes ... · result ... · casting
-    time 3.2 h". Footer "1-12 of 12 stretches"
+    line sums the route: "Blacksmithing 1 - 300 (Cheapest): materials ... · comes back ... · recipes ... · result ... ·
+    casting time 3.2 h", on Profitable also "· 129 points without a profitable recipe"; too long for the window, it
+    leaves out the materials, comes back and recipes. Footer "1-12 of 12 stretches"
   * **Row tooltip:** the skill, how it is learned, the chance at the stretch's start and end with the yellow and gray
     points, the crafts, one craft's materials with their source (AH, vendor, crafted, last seen), where the products go
     (units on the AH after the cut with the buyers a day, units at the vendor), and the stretch's materials, comes back,

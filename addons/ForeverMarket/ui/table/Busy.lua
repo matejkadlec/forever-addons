@@ -17,6 +17,8 @@ local _, FM = ...
 --   * Upgrades and the Gear views of Favorites and Ignored: Pawn's scoring (trade/Upgrades.lua), "Scoring gear with
 --     Pawn... 611 / 28,111"
 --   * Farm: its pass (trade/Farm.lua), "Computing farm spots... 43%"
+--   * Learn's Level up list: the route's search once the pass is there (trade/Leveling.lua), "Working out the route...
+--     43%" (FRV-629; Balanced's share can end early, it needs fewer runs than it may)
 --   * Items' list of every item is never covered (FRV-485): its rows show at once, the rows on screen are worked out
 --     when they are drawn (FM.DatabaseFresh), and its prices pass runs in the background after login and after every
 --     new snapshot (trade/Database.lua); the footer says how far it is while it runs ("prices of 2,000 of 7,674 items
@@ -85,8 +87,16 @@ local function Busy(tab)
             return share, Percent("Computing farm spots...", share)
         end }
     end
-    -- Picks, Craft, Flip, Learn, the lists of Items with the marketplace's numbers
-    if not (FM.TradeBusy and FM.TradeBusy()) then return nil end
+    -- Picks, Craft, Flip, Learn, the lists of Items with the marketplace's numbers; Level up's route after them
+    if not (FM.TradeBusy and FM.TradeBusy()) then
+        if not (tab.levelUp and FM.LevelBusy) then return nil end
+        local busy, since = FM.LevelBusy()
+        if not busy or (FM.LevelUpProf and not FM.LevelUpProf()) then return nil end -- no profession chosen: its line shows
+        return { since = since or Now(), Progress = function()
+            local _, _, share = FM.LevelBusy()
+            return share, Percent("Working out the route...", share)
+        end }
+    end
     return { since = FM.TradeBusySince and FM.TradeBusySince() or Now(), Progress = function()
         local share, again
         if FM.TradeProgress then share, again = FM.TradeProgress() end

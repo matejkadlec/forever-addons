@@ -47,7 +47,7 @@ GUIDE.tabs = {
     favs = { text = "Your favorite items; right-click any row > Add to Favorites adds one." },
     ignored = { text = "Items hidden from the other tabs and the picks; right-click a row > Stop ignoring this item brings one back." },
     -- Learn's list (FRV-539)
-    levelup = { text = "The cheapest route from your skill in a profession to a target skill: which recipe to craft from which skill to which, how many crafts, what the materials cost and what comes back.",
+    levelup = { text = "The route from your skill in a profession to a target skill, the most gold or the least time as its dropdown says: which recipe to craft from which skill to which, how many crafts, what the materials cost and what comes back.",
         needs = "a profession chosen in the profession dropdown, your recipes read, and prices" },
 }
 
