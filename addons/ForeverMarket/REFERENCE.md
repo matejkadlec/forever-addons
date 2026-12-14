@@ -5577,7 +5577,8 @@ Picks skip).
   unfrozen or gets a new target; a hidden one's is when it comes back) and `boughtIn`, in which times those units were
   bought: `{ { at, to, n = { [material key] = units }, skip }, ..., skip = { at, n }, done }` (since the plan shown then,
   and since the start of a plan being made; `skip` = the units logged in that very second before it; `done`: it was
-  completed), and `ownPrices` (your max prices by material); `pos` its place in the plan and `at` when
+  completed), `boughtOut` `{ { key, t, n }, ... }` (the auctions bought out for it, of an item sold per auction: no log has
+  them) and `ownPrices` (your max prices by material); `pos` its place in the plan and `at` when
   you froze it. An entry goes when you unfreeze it, mark it as completed or ignore its item, a completed one before the
   next plan (Hide completed plans automatically), a flip with nothing left to buy and nothing bought (1.167, FRV-625), a
   malformed one at the next plan; the tables go once empty. Older builds ignore it

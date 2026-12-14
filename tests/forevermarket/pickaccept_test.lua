@@ -807,6 +807,70 @@ H.test("a plan being made: a flip you bought out meanwhile leaves its units to i
     H.eq(FM.PickBuysLeft(flip)[1].ah, flip.buys[1].ah, "nothing of it is bought yet")
 end)
 
+-- The session's count of units bought out per auction (scan/Search.lua), and one more buyout
+local function Buyouts(w)
+    local log = {}
+    w.FM.ItemBoughtSince = function(key, since)
+        local n = 0
+        for _, b in ipairs(log) do if b.key == key and b.t >= (since or 0) then n = n + b.n end end
+        return n
+    end
+    w.FM.ItemBuyouts = function(key, since)
+        local out = {}
+        for _, b in ipairs(log) do if b.key == key and b.t >= since then out[#out + 1] = { key = key, t = b.t, n = b.n } end end
+        return out
+    end
+    return function(key, n)
+        log[#log + 1] = { key = key, t = w.env.clock, n = n }
+        w.FM.PickBought(key, nil, n)
+        w.env.FlushTimers()
+    end
+end
+
+H.test("accept: a new flip of an item sold per auction counts its first buyout after the old one left (FRV-626, review round 4 of PR 233)", function()
+    local w = World()
+    local FM, env = w.FM, w.env
+    local BuyOut = Buyouts(w)
+    FM.PicksLocked = function() return true end
+    w.Plan()
+    env.clock = env.clock + 60
+    BuyOut("105", 5)
+    H.eq(w.Cell("105"), "5/5", "all bought")
+    env.clock = env.clock + 60
+    w.Click("105", true)
+    H.eq(w.Pick("105"), nil, "hidden by Shift+click")
+    env.clock = env.clock + 60
+    H.same({ FM.AddSetPick("105", "flip", 3, { ["105"] = 10000 }, 0) }, { true }, "added again: 3")
+    env.FlushTimers()
+    env.clock = env.clock + 60
+    BuyOut("105", 1)
+    H.eq(w.Cell("105"), "1/3", "the first one is its own")
+    env.clock = env.clock + 60
+    BuyOut("105", 1)
+    H.eq(w.Cell("105"), "2/3", "and the second")
+end)
+
+H.test("a plan being made: the last auction of a flip bought out meanwhile is not the new flip's, the next one is (FRV-626, review round 4 of PR 233)", function()
+    local w = World()
+    local FM, env = w.FM, w.env
+    local BuyOut = Buyouts(w)
+    w.Plan()
+    env.clock = env.clock + 60
+    BuyOut("105", 4)
+    env.clock = env.clock + 60
+    w.Plan(function()
+        env.clock = env.clock + 2
+        BuyOut("105", 1)
+        H.eq(w.Cell("105"), "5/5", "completed")
+        env.clock = env.clock + 2
+    end)
+    local flip = w.Pick("105")
+    H.same({ flip.frozen, FM.PickBuysLeft(flip)[1].ah }, { nil, flip.buys[1].ah }, "a new flip with nothing bought")
+    env.clock = env.clock + 60
+    BuyOut("105", 1)
+    H.eq(FM.PickBuysLeft(flip)[1].ah, flip.buys[1].ah - 1, "its first one")
+end)
+
 H.test("a plan being made: an out of scope flip you accept and buy out meanwhile is completed (FRV-626, FRV-627)", function()
     local w = World()
     local FM, env = w.FM, w.env

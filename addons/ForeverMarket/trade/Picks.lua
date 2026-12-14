@@ -4801,7 +4801,7 @@ end
 -- What trade.pickSpent has of a pick (FM.SpendShare): the fields of its share, with the units counted until now
 function FM.SpentPick(pick, moved)
     local spent = { spent = true }
-    for _, field in ipairs({ "key", "kind", "frozen", "frozenAt", "frozenNo", "boughtAt", "boughtIn", "frozenBought", "planAt", "purchases", "buys",
+    for _, field in ipairs({ "key", "kind", "frozen", "frozenAt", "frozenNo", "boughtAt", "boughtIn", "boughtOut", "frozenBought", "planAt", "purchases", "buys",
         "goalBase", "goalStart", "doneAt" }) do
         spent[field] = FM.FrozenCopy(pick[field])
     end
@@ -4939,7 +4939,7 @@ function FM.FrozenBoughtFor(pick, key, planAt, total, picks, upTo, flight)
         local p = o.p
         for _, e in ipairs(o.buys) do
             if e.key == key and (o.flip or (e.ah or 0) > 0) then
-                local part = { p = p, ah = (e.ah or 0) + (o.off or 0), planAt = o.planAt, later = 0, flip = o.flip }
+                local part = { p = p, ah = (e.ah or 0) + (o.off or 0), planAt = o.planAt, later = 0 }
                 local saved = type(p.frozenBought) == "table" and (tonumber(p.frozenBought[key]) or 0) or nil
                 if o.flip and not o.off then
                     -- (as it was counted then: the buyouts of an item sold per auction are in no log)
@@ -4980,8 +4980,9 @@ function FM.FrozenBoughtFor(pick, key, planAt, total, picks, upTo, flight)
         local p = part.p
         local got
         if part.base then
-            if upTo and part.flip and FM.ItemBoughtSince then
-                part.later = math_min(part.base, part.later + FM.ItemBoughtSince(key, upTo)) -- (per auction: in no log)
+            -- its auctions bought out since upTo, in no log (FM.PickBought)
+            for _, e in ipairs(upTo and type(p.boughtOut) == "table" and p.boughtOut or EMPTY) do
+                if e.key == key and e.t >= upTo then part.later = math_min(part.base, part.later + e.n) end
             end
             -- what it had (as of upTo: less those of it bought later), then the purchases since (a completed pick none
             -- after it was done, FRV-626)

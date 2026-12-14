@@ -10,17 +10,18 @@ local _, FM = ...
 -- rest of the plan updates) with pick.accepted = when, and its Amount shows its progress, "3/10" (FM.PickGoal). It is
 -- completed at its target (FM.PickDone): then it takes no gold and no place of the plan, and leaves at the next new plan
 -- ("Hide completed plans automatically", tablePicksHideDone) or when you hide it (FM.CompletePick).
--- A frozen pick's own fields: frozen, frozenAt, frozenNo (FM.NextFrozenNo), frozenT (the scan it shows), frozenBought
--- (units bought for it before boughtAt, until 1.166 before frozenAt, by item; boughtIn: in which times; FM.KeepShares,
--- FM.SyncPauses), accepted, doneAt (when it was first seen completed), goalBase (an AH flip's and a vendor flip's units done before what its buys now
--- count), goalStart (when a flip's count began: your number's `at`)
+-- A frozen pick's own fields: frozen, frozenAt, frozenNo (FM.NextFrozenNo), frozenT (the scan it shows),
+-- frozenBought (units bought for it before boughtAt, until 1.166 before frozenAt, by item; boughtIn: in which times;
+-- FM.KeepShares, FM.SyncPauses), boughtOut (the auctions among them, { key, t, n } each: an item sold per auction is
+-- in no purchase log), accepted, doneAt (when it was first seen completed), goalBase (an AH flip's and a vendor
+-- flip's units done before what its buys now count), goalStart (when a flip's count began: your number's `at`)
 
 local type = type
 local pairs = pairs
 local ipairs = ipairs
 local tonumber = tonumber
 local tostring = tostring
-local math_max = math.max
+local math_max, math_min = math.max, math.min
 local math_floor = math.floor
 local table_sort = table.sort
 local table_remove = table.remove
@@ -273,7 +274,7 @@ local function SlotsWith(trade, key, need)
 end
 
 -- The fields freezing sets on a pick
-local FROZEN_FIELDS = { "frozen", "frozenAt", "frozenNo", "frozenT", "frozenBought", "boughtAt", "boughtIn", "accepted", "goalBase", "goalStart", "doneAt" }
+local FROZEN_FIELDS = { "frozen", "frozenAt", "frozenNo", "frozenT", "frozenBought", "boughtAt", "boughtIn", "boughtOut", "accepted", "goalBase", "goalStart", "doneAt" }
 
 -- The saved copy of a pick that is frozen now
 local function FrozenOf(trade, pick, now, accept)
@@ -295,6 +296,20 @@ local function FrozenOf(trade, pick, now, accept)
     if pick.kind == "flip" then
         copy.goalBase = math_max(0, (tonumber(pick.amount) or 0) - own)
         copy.goalStart = pick.goalStart or pick.buysAt or pick.seenAt
+        -- the auctions bought out for it until now, the one that accepts it too: the first ones are an older flip's of the
+        -- item (FM.FlipBoughtFor does not count them) or off its buys already (buysOff), those over its amount nobody's
+        if not pick.boughtAt and FM.ItemBuyouts and type(pick.buysAt) == "number" then
+            local list, left = FM.ItemBuyouts(pick.key, pick.buysAt), type(bought) == "table" and tonumber(bought[pick.key]) or 0
+            local skip = (tonumber(pick.buysOff) or 0) - FM.FlipBoughtFor(pick, pick.key, true)
+            for _, e in ipairs(list) do skip = skip + e.n end
+            for _, e in ipairs(list) do
+                local older = math_max(0, math_min(e.n, skip))
+                skip = skip - older
+                e.n = math_min(e.n - older, left)
+                left = left - e.n
+            end
+            copy.boughtOut = list[1] and list or nil
+        end
     elseif pick.kind == "vendor" then
         copy.goalBase = math_max(0, (tonumber(pick.amount) or 0) - ((tonumber(pick.listUnits) or 0) - (tonumber(pick.held) or 0)))
     end
@@ -369,11 +384,11 @@ function FM.UnfreezePick(key)
     if pick then
         -- in a plan held it keeps what was bought for it (FM.KeepShares has just counted that) and nothing of a pick that
         -- left before
-        local got, at, spans = pick.frozenBought, pick.boughtAt, pick.boughtIn
+        local got, at, spans, out = pick.frozenBought, pick.boughtAt, pick.boughtIn, pick.boughtOut
         for _, field in ipairs(FROZEN_FIELDS) do
             if field ~= "goalStart" then pick[field] = nil end
         end
-        if at then pick.frozenBought, pick.boughtAt, pick.boughtIn = got, at, spans end
+        if at then pick.frozenBought, pick.boughtAt, pick.boughtIn, pick.boughtOut = got, at, spans, out end
         pick.frozenPos, pick.frozenNeed, pick.frozenShort, pick.done = nil, nil, nil, nil
     end
     FM.Print(Name(key) .. ": plan unfrozen, it updates with the plan again.")
@@ -475,6 +490,8 @@ FM.PickBought = Safe(function(key, mark, auction)
         for _, p in ipairs(add and { pick, entry and entry.pick } or EMPTY) do
             p.frozenBought = type(p.frozenBought) == "table" and p.frozenBought or {}
             p.frozenBought[key] = (tonumber(p.frozenBought[key]) or 0) + auction
+            p.boughtOut = type(p.boughtOut) == "table" and p.boughtOut or {}
+            p.boughtOut[#p.boughtOut + 1] = { key = key, t = FM.Now(), n = auction }
         end
         hit[1] = pick
     else

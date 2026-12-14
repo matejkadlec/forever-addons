@@ -839,6 +839,15 @@ function FM.ItemBoughtSince(key, since)
     return n
 end
 
+-- The same, each buyout: { { key, t, n }, ... }, the oldest first (a pick that is accepted keeps its own, FRV-626)
+function FM.ItemBuyouts(key, since)
+    local out = {}
+    for _, b in ipairs(itemBuys[key] or {}) do
+        if b.t >= since then out[#out + 1] = { key = key, t = b.t, n = b.qty } end
+    end
+    return out
+end
+
 -- The same from `since` on and before `upTo` as price levels, { price, units } each (FM.BoughtLevels)
 function FM.ItemBoughtLevels(key, since, upTo)
     local out = {}

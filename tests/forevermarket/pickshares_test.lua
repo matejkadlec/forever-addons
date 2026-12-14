@@ -1,4 +1,4 @@
--- ForeverMarket trade/Picks.lua, trade/PickState.lua: whose purchases are whose (FRV-626, review rounds 1 to 3 of PR
+-- ForeverMarket trade/Picks.lua, trade/PickState.lua: whose purchases are whose (FRV-626, review rounds 1 to 4 of PR
 -- 233). Random plans of crafts that buy the same three materials and of AH flips of those, with purchases, accepted picks
 -- and every way one leaves or starts its count again, against a ledger of its own that gives each unit to a pick once,
 -- when it is bought:
@@ -12,6 +12,9 @@
 --   * a purchase the server has not answered yet counts as one that is made (FM.SnipeInFlight)
 --   * a pick out of scope has what the plan's picks do not need, the crafts before a flip; a purchase accepts only a flip
 --     of the item that no pick of the plan needs; once accepted it is the plan's
+--   * an item sold per auction (AUCTION, only flips buy it) is in no purchase log: a buyout is the flip's that is shown and
+--     not done yet, else free
+--   * as of the plan's own moment an accepted pick has what it had then (a plan made again in place)
 -- After every step FM.PickBuysLeft of each pick shown must say what the ledger says. SHARES_RUNS=6000 runs more of them
 -- (after a change of FM.FrozenBoughtFor, FM.FlipBoughtFor, FM.KeepShares, FM.SpendShare, FM.SyncPauses), SHARES_ONE=<seed>
 -- one with its steps
@@ -21,6 +24,7 @@ local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledge
     "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE }
 local RUNS = tonumber(os.getenv("SHARES_RUNS") or "80")
 local ITEMS = { "900", "901", "902" }
+local AUCTION = "903"
 
 local function Run(seed, trace)
     math.randomseed(seed)
@@ -39,10 +43,23 @@ local function Run(seed, trace)
 
     -- what each pick has of each item by the ledger: has[pick key][item], need the same, order = the accepted ones
     local has, need, order, hidden = {}, {}, {}, {}
-    local free = { ["900"] = {}, ["901"] = {}, ["902"] = {} } -- { { t, units }, ... }: bought and no pick's yet
+    local free = { ["900"] = {}, ["901"] = {}, ["902"] = {}, [AUCTION] = {} } -- { { t, units }, ... }: bought and no pick's yet
+    local asOf = {} -- what each pick had at the moment of the plan shown
+    local Has
+    local buyouts = {}
+    FM.ItemBoughtSince = function(key, since)
+        local n = 0
+        for _, t in ipairs(key == AUCTION and buyouts or {}) do if t >= (since or 0) then n = n + 1 end end
+        return n
+    end
     local busy = nil -- the moment of the plan a pass makes
     FM.TradeBusy = function() return busy ~= nil end
     FM.PlanMoment = function() return busy end
+    FM.ItemBuyouts = function(key, since)
+        local out = {}
+        for _, t in ipairs(key == AUCTION and buyouts or {}) do if t >= since then out[#out + 1] = { key = key, t = t, n = 1 } end end
+        return out
+    end
     local function Buys()
         local buys = {}
         for _, k in ipairs(ITEMS) do
@@ -86,7 +103,12 @@ local function Run(seed, trace)
     end
     -- a new plan: its pass starts, takes the frozen picks and ends; Meanwhile runs twice in between
     local function NewPlan(Meanwhile)
-        local start = env.clock
+        local start, snap = env.clock, {}
+        for key, items in pairs(has) do snap[key] = FM.FrozenCopy(items) end
+        for _, p in ipairs(FM.trade and FM.trade.picks or {}) do
+            snap[p.key] = {}
+            for _, b in ipairs(p.buys) do snap[p.key][b.key] = Has(p, b.key) end
+        end
         busy = start
         if Meanwhile then Meanwhile() end
         local _, _, spent = FM.KeptFrozenPicks()
@@ -97,6 +119,9 @@ local function Run(seed, trace)
         if R(2) == 1 then
             local key = ITEMS[R(3)]
             if not FM.FrozenPickEntry(key) and not FM.HiddenPicks()[key] then table.insert(picks, R(#picks + 1), NewFlip(key, start)) end
+        end
+        if R(2) == 1 and not FM.FrozenPickEntry(AUCTION) and not FM.HiddenPicks()[AUCTION] then
+            picks[#picks + 1] = NewFlip(AUCTION, start)
         end
         for _ = 1, R(0, 2) do
             picks[#picks + 1] = NewPick(start)
@@ -115,7 +140,9 @@ local function Run(seed, trace)
         FM.trade = { picks = Rank(picks), pickAt = env.clock, pickNow = start, t = env.clock, pickSpent = spent }
         for _, p in ipairs(picks) do
             if p.kind == "flip" and not p.frozen and not FM.FrozenPickEntry(p.key) then Set(p) end
+            if not p.frozen and not FM.FrozenPickEntry(p.key) then snap[p.key] = {} end
         end
+        asOf = snap
         FM.PicksSettle(true) -- those accepted meanwhile join it
         if Meanwhile then FM.ReplanPicks() end
     end
@@ -185,7 +212,7 @@ local function Run(seed, trace)
         end
         return got, from
     end
-    local function Has(p, k)
+    function Has(p, k)
         if p.frozen or p.boughtAt then return has[p.key][k] or 0 end
         return Fill(k)[p.key] or 0
     end
@@ -233,6 +260,22 @@ local function Run(seed, trace)
         FM.LogPurchase(k, n, n * 900)
         for _, p in ipairs(picks) do Accepted(p.key) end
     end
+    -- one auction of AUCTION bought out (the game's event: the session's count, then the pick it was for)
+    local function BuyOut()
+        local hit
+        for _, p in ipairs(FM.trade.picks) do
+            if p.key == AUCTION and (not p.frozen or has[AUCTION][AUCTION] < need[AUCTION][AUCTION]) then hit = p end
+        end
+        if hit and (hit.frozen or hit.boughtAt) then
+            has[AUCTION][AUCTION] = math.min(need[AUCTION][AUCTION], has[AUCTION][AUCTION] + 1)
+        else
+            free[AUCTION][#free[AUCTION] + 1] = { env.clock, 1 }
+            if hit then Keep({ hit }) end
+        end
+        buyouts[#buyouts + 1] = env.clock
+        FM.PickBought(AUCTION, nil, 1)
+        if hit then Accepted(AUCTION) end
+    end
     local function Accept()
         local p = Shown()
         if not p then return nil end
@@ -259,6 +302,13 @@ local function Run(seed, trace)
                         want, table.concat(steps, "\n")), 0)
                 end
             end
+            for _, b in ipairs(p.frozen and asOf[p.key] and not FM.PickDone(p) and FM.PickBuysLeft(p, true, FM.trade.pickNow) or {}) do
+                local want = need[p.key][b.key] - (asOf[p.key][b.key] or 0)
+                if b.ah ~= want then
+                    error(string.format("seed %d, %s: pick %s as of the plan still bought %d of %s, the ledger says %d\n%s", seed, what, p.key,
+                        b.ah, b.key, want, table.concat(steps, "\n")), 0)
+                end
+            end
         end
     end
     -- the hidden picks whose time is over or that were shown again are back
@@ -269,7 +319,7 @@ local function Run(seed, trace)
 
     NewPlan()
     for _ = 1, R(10, 60) do
-        local what = R(15)
+        local what = R(17)
         -- (several things in one second, too; a plan's own start and a new target count from a second of their own)
         if R(4) > 1 or what == 7 or what == 9 or what == 14 then env.clock = env.clock + R(1, 4) end
         if what <= 5 then
@@ -284,6 +334,9 @@ local function Run(seed, trace)
                 for _ = 1, R(0, 3) do
                     env.clock = env.clock + R(1, 2)
                     if R(4) == 1 then
+                        BuyOut()
+                        Check("a pass runs: an auction bought out")
+                    elseif R(4) == 1 then
                         local p = Accept()
                         if p then Check("a pass runs: accepted " .. p.key) end
                     else
@@ -309,6 +362,7 @@ local function Run(seed, trace)
                 Forget(p.key)
                 order[#order + 1] = p.key
                 Set(FM.FrozenPickEntry(p.key).pick)
+                asOf[p.key] = nil -- (it counts from now)
                 Check("a new target for " .. p.key)
             end
         elseif what == 10 then
@@ -330,6 +384,9 @@ local function Run(seed, trace)
                 Forget(p.key)
                 Check("unfroze " .. p.key)
             end
+        elseif what >= 16 then
+            BuyOut()
+            Check("an auction bought out")
         elseif what == 13 then
             -- the sniper confirmed a purchase, the server has not answered
             local k, n = ITEMS[R(3)], R(1, 8)
