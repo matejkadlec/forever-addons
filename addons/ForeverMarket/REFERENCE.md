@@ -146,7 +146,8 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
   the AH opens and may go 4 s later (Auctionator may start its own scan then); while it waits past that, and while
   it waits for the server, the query of your auctions and the sniper's searches hold back (`FM.DeepScanWantsAH`),
   so it goes first. A click on "FM: scan" or `/fm scan` that has to wait says why in the chat, the button's tooltip
-  too
+  too. Since 1.162 the sniper uses the same file: it hears of each request as it goes out (`FM.OnAHRequest`) and
+  writes the requests and throttle events of a purchase into its timing log (Sniper, below)
 * **No answer costs minutes, not 15.** The server's 15 minutes (`lastReplicateT`) start with a request it answered.
   No list within 60 s: the chat says so and when it tries again, the same request goes 90 s later, up to 3 times
   (4 tries), and only after the last one the 15 minutes count from it. A list that still comes within 5 minutes of a
@@ -5027,20 +5028,38 @@ per purchase.
   row's hit (`FM.SnipeBuyRow`), with every check of a wheel step; a click on it is a hardware event like the click the
   binding sends to the hidden button (not yet verified in game). When the game blocks a purchase call from it, the
   buttons go until `/reload`, the chat says so and the wheel buys as before. The quote (`COMMODITY_PRICE_UPDATED`) is confirmed
-  only when its total is not above what the search showed for those units, its unit price not above your price, its
-  units not more than the item still has to buy, and it fits the budget and your gold; else it is cancelled. One
-  purchase at a time, a hit is used once.
-  * A quote under what the hit's units cost (1.102, FRV-373): until 1.101 always cancelled as another purchase's
-    quote. On 2026-12-06 it cancelled every wheel step's quote of an item as under the offers its searches showed
-    (49c the cheapest), while another AH window (most likely Blizzard's buy page) bought 38 of it for 14s 82c (39c
-    each) moments later, as its "Auction won" mail confirms: the server sold units the searches never showed. Now the
-    first such quote of an item is cancelled and remembered ("the server's price (38
-    for 14s 82c) is under the offers shown (18s 62c). If it stays, the next wheel step buys at the server's
-    price."); the item's next
-    quote within 60 s that is under them again is the server's real price and is confirmed at its own total (the
-    budget, Bought now's gold and the purchase log count that total), still only within your price, the units and
-    the budget. A quote that is not under them in between, or 60 s, makes the next one a first again; one item's note
-    never confirms another item's quote
+  at its own total when that is at most the hit's cap (below), its unit price not above your price, its
+  units not more than the item still has to buy, it is this purchase's quote (below), and it fits the budget and your
+  gold; else it is cancelled. One purchase at a time, a hit is used once.
+  * The cap (1.162, FRV-612, `FM.SnipeCap(rows, qty)`): the most a hit's units may cost while the server takes them from
+    the offers at or under your price that the search showed, whichever of them it takes: the dearest units of those
+    offers; units they do not have count at their dearest price. With 15 at 12s 40c, 78 at 12s 43c and 100 at 12s 60c
+    shown, your price 12s 80c and 160 asked, the cheapest 160 cost 19g 99s 74c and the cap is 20g 05s 80c. Until 1.161
+    the total had to be at most what the cheapest units cost, so a purchase failed as soon as someone else took a few
+    of them, though the next ones were at your price too. A ghost listing's units count in the cap (the search showed
+    them), units just bought do not (below). Units above your price: with every offer at one price a single one
+    of them puts the total over the cap; next to cheaper ones it can fit, but the quote's average never passes your
+    price. The hit is sized by the cap too: as many of the cheapest units as their cap fits the budget's room, so a
+    quote inside the cap is never refused for the budget it was found with
+  * A quote under what the hit's units cost is confirmed at once, at its own total (the budget, Bought now's gold and
+    the purchase log count that total). The server sells units the searches never showed: on 2026-12-06 38 at 39c while
+    they showed 49c as the cheapest. From 1.102 to 1.161 (FRV-373) the first such quote of an item was cancelled and
+    only its second within 60 s confirmed, and until 1.101 none, in case it was another purchase's quote; that is told
+    apart now (next point)
+  * Whose quote it is (1.162, FRV-612): the events carry no item, so two checks. A purchase of another caller
+    (Blizzard's window, Auctionator) that starts while the sniper's waits for its quote or its confirm step ends the
+    sniper's, without a confirm and without a cancel (the purchase pending at the server is the other one's now; chat
+    "another window started a purchase"), and the sniper starts nothing until that start was answered, at most 5 s
+    (`FM.OnAHRequest` in `scan/AHTraffic.lua`, which follows every `StartCommoditiesPurchase` of the client; a
+    confirmed purchase of the sniper only waits for its answer). And a quote's unit price is its total divided by the
+    units asked, rounded down, as in all 107 quotes of the maintainer's logs: one that is not is never confirmed
+    ("the server's price is not for these units"), and the sniper waits for its own (at most 30 s)
+  * Units just bought (1.162, FRV-613): a search answer that comes right after a purchase can still list the units it
+    took. For 10 s after it, while a price shows exactly the units it showed before the purchase, the units bought there
+    come off that row before a hit is sized, so the same units are not asked for twice; a price with another number, or
+    none, is taken as it is. Cheapest now and the units at your price stay as the AH shows them. Only a purchase whose
+    quote was what its rows cost says which units it took, so any other leaves no note; a new price, a pause and a
+    removal of the item forget them
 * With Shift held the wheel never buys (1.102, FRV-374): Shift + wheel scrolls the window under the cursor, as without
   the sniper. The full-screen frame hides while Shift is down (`MODIFIER_STATE_CHANGED` for either Shift key, checked
   again on every tick for a release the client did not report) and shows again when it is released, only while
@@ -5105,8 +5124,8 @@ per purchase.
     next units were real. An item it paused that way resumes at the first read of the saved data; your own pauses stay
 * Ghost listings (1.139, FRV-482): the Forever AH can keep listing commodity units the server no longer sells. An
   offer (the units of others at one price, as the search showed them) is a ghost when the server refuses it (a quote
-  over the offers shown, the offer gone, no valid price, the purchase failed or a confirmed one failed; a quote under
-  them never counts, see above, nor your own state: a pause, the budget, Blizzard's buy window, a missed wheel step),
+  over the cap, the offer gone, no valid price, the purchase failed or a confirmed one failed; not a quote that is
+  another purchase's, see above, nor your own state: a pause, the budget, another window's purchase, a missed wheel step),
   the sniper's own search sent after that refusal still shows it with the same units, and the server refuses it
   again. Its units are then left out of the item's offers, so the next units at your price are offered at once; one
   chat line names it ("Murloc Eye: ignoring 20 at 1s 5c: the server refuses them, but the AH still shows them (a
@@ -5125,6 +5144,12 @@ per purchase.
 * The log (1.102, FRV-373, `R.snipe.log`): every failure is one line, with the quote's numbers next to what the search
   showed, every ghost found or judged again (1.139, FRV-482), and AH errors while sniping (`AUCTION_HOUSE_BROWSE_FAILURE`, "Internal auction error." on Blizzard's browse
   list; `AUCTION_HOUSE_SHOW_ERROR`); the last 100 lines are kept, for an analysis outside the game (Data format)
+* The timing log (1.162, FRV-611, `R.snipe.times`, the last 400 lines, Data format): one line per purchase attempt, a
+  purchase that went through too: what was asked, the cap, the quote and the result; the milliseconds of each step (the
+  search's answer, the wheel step, the quote, the confirm, the server's answer); the AH's throttle events between start
+  and quote and between confirm and answer; and every AH request that went out meanwhile, also another AddOn's. An AH
+  error while sniping is a line with the kind of the last request before it. It only writes: nothing the sniper does
+  reads it
 * Right-click a row (1.82, FRV-149): a menu with **Watch price instead**: the item paused and its price watched at
   its buyout (see Price watch, The sniper); resume the row to snipe it again.
 * Marketplace: with the AH open, Shift-click a row, or anywhere a pick's right-click menu entry **Add plan to sniper**
@@ -5759,7 +5784,18 @@ Picks skip).
   its unit price and units; shown = the units a search shows at that price now, 0 for none). `ghosts` (1.139, FRV-482,
   optional): `ghosts[key][unit] = { q, t }` = the ghost listings the sniper ignores, `q` units of others at `unit`
   copper, found at `t` (epoch seconds); one goes when a search shows another number at its price or none, or 48 hours
-  after `t` (pruned at the first read of a session and whenever the item's ghosts are read)
+  after `t` (pruned at the first read of a session and whenever the item's ghosts are read). `times` (1.162, FRV-611,
+  optional): the last 400 lines, oldest first, plain numbers, an empty field = its step did not happen: an attempt
+  `t,a,key,qty,price,expected,cap,unit,total,result,from,searchMs,hitMs,quoteMs,confirmMs,answerMs,quoteEvents,answerEvents,requests,sinceBought`
+  (`t` epoch seconds when it ended; `price` your price, `expected` what the hit's rows cost, `cap` the most a quote may
+  cost, `unit` and `total` the quote; `result` `bought`, a reason's key (`dearer`, `gone`, `faster`, `noQuote`, `other`,
+  ...: `WHY` in `scan/Sniper.lua`), `noAnswer`, `blocked`, `error` or `stopped`; `from` `s` = a search answer;
+  `searchMs` the sniper's own search until its answer, `hitMs` that answer until the start, `quoteMs` start until quote,
+  `confirmMs` quote until confirm, `answerMs` confirm until the server's answer; the two event fields `q0/s310/r880` =
+  queued, sent, response with their milliseconds, also `d` dropped and `y` system ready; `requests` `search:1/buy:2` =
+  every caller's requests by kind, the sniper's own start and confirm counted as buy; `sinceBought` seconds since its
+  last purchase of the item, empty beyond 60), and an AH error `t,e,browse,kind,ms` or `t,e,error,<n>,kind,ms` (the
+  kind of the last request before it and the milliseconds since)
 
 ## Analysis outside the game
 

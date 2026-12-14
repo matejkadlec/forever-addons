@@ -8,6 +8,9 @@ local _, FM = ...
 -- its time runs out. ReplicateItems itself is hooked by scan/DeepScan.lua.
 -- FM.AHBusyReason says what keeps the AH busy (nil = free). The AH's throttle events and errors are only counted for
 -- the deep scan's attempt log (/fm scanlog): what they mean for ReplicateItems on Forever is not yet verified in game.
+-- The sniper reads more of them (FRV-611, its timing log): the throttle events and the requests between two marks
+-- (FM.AHTrafficMark, FM.AHTrafficEvents, FM.AHTrafficRequests), the last request (FM.AHTrafficLast); and it hears of
+-- every request as it goes out (FM.OnAHRequest), to know another caller's purchase from its own (FRV-612).
 -- Every function and event here is documented on the forever branch (AuctionHouseDocumentation.lua); hooking the
 -- request functions other than PostItem / PostCommodity is not yet verified in game (docs/forever-api-notes.md).
 
@@ -20,6 +23,7 @@ local table_concat = table.concat
 local QUIET = 1           -- seconds after the last request before the AH counts as free
 local RECENT = 10         -- the attempt log names the requests of this many seconds before a deep scan's request
 local MULTISELL_WAIT = 60 -- a post of several auctions without a step for this long counts as over
+local EVENTS_KEPT = 200   -- the throttle events kept with their time (a purchase of the sniper spans a few of them)
 
 -- Each kind of request: the functions that send it, the events that answer it, how long it may wait for them
 local KINDS = {
@@ -50,13 +54,14 @@ local KINDS = {
     { id = "cancel", label = "a cancel", timeout = 10, calls = { "CancelAuction" }, answers = { "AUCTION_CANCELED" } },
 }
 
--- The AH's throttle events, counted for the attempt log (short names in it)
+-- The AH's throttle events, counted for the attempt log (short names in it); code = its letter in the sniper's timing
+-- log (FRV-611)
 local THROTTLE_EVENTS = {
-    { event = "AUCTION_HOUSE_THROTTLED_MESSAGE_SENT", name = "sent" },
-    { event = "AUCTION_HOUSE_THROTTLED_MESSAGE_QUEUED", name = "queued" },
-    { event = "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED", name = "dropped" },
-    { event = "AUCTION_HOUSE_THROTTLED_MESSAGE_RESPONSE_RECEIVED", name = "response" },
-    { event = "AUCTION_HOUSE_THROTTLED_SYSTEM_READY", name = "ready" },
+    { event = "AUCTION_HOUSE_THROTTLED_MESSAGE_SENT", name = "sent", code = "s" },
+    { event = "AUCTION_HOUSE_THROTTLED_MESSAGE_QUEUED", name = "queued", code = "q" },
+    { event = "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED", name = "dropped", code = "d" },
+    { event = "AUCTION_HOUSE_THROTTLED_MESSAGE_RESPONSE_RECEIVED", name = "response", code = "r" },
+    { event = "AUCTION_HOUSE_THROTTLED_SYSTEM_READY", name = "ready", code = "y" },
 }
 
 -- kind id -> { sent = GetTime of its last request, at = FM.Now of it, answered = GetTime of its last answer,
@@ -64,15 +69,29 @@ local THROTTLE_EVENTS = {
 local state = {}
 for _, kind in ipairs(KINDS) do state[kind.id] = { n = 0 } end
 local throttle = {}  -- throttle event name -> count this session
+local events = {}    -- the last EVENTS_KEPT throttle events, oldest first: { n = its number, at = GetTime(), code }
+local eventCount = 0 -- throttle events this session (the number of the newest)
+local listeners = {} -- functions called after every request (FM.OnAHRequest)
 local errors = {}    -- the AH's errors this session: { at = GetTime(), code }, the last 20
 local lastRequest    -- GetTime of the last request of any kind
+local lastKind       -- and its kind's id
 local multisell      -- { at = GetTime of its last step } while a post of several auctions runs
 
-local function Sent(kind)
+local function Sent(kind, call)
     local now = GetTime()
     local s = state[kind.id]
     s.sent, s.at, s.n = now, FM.Now(), s.n + 1
-    lastRequest = now
+    lastRequest, lastKind = now, kind.id
+    for _, fn in ipairs(listeners) do
+        local ok, err = pcall(fn, kind.id, call)
+        if not ok and geterrorhandler then geterrorhandler()(err) end
+    end
+end
+
+-- fn(kind id, function name) runs right after every followed request, whoever sent it (the sniper: a purchase another
+-- caller starts, FRV-612)
+function FM.OnAHRequest(fn)
+    listeners[#listeners + 1] = fn
 end
 
 local function Answered(kind)
@@ -107,7 +126,12 @@ end)
 FM.On("AUCTION_MULTISELL_FAILURE", function() multisell = nil end)
 
 for _, t in ipairs(THROTTLE_EVENTS) do
-    FM.On(t.event, function() throttle[t.name] = (throttle[t.name] or 0) + 1 end)
+    FM.On(t.event, function()
+        throttle[t.name] = (throttle[t.name] or 0) + 1
+        eventCount = eventCount + 1
+        events[#events + 1] = { n = eventCount, at = GetTime(), code = t.code }
+        if #events > EVENTS_KEPT then table.remove(events, 1) end
+    end)
 end
 
 FM.On("AUCTION_HOUSE_SHOW_ERROR", function(code)
@@ -132,7 +156,7 @@ function FM.HookAHTraffic()
         for _, name in ipairs(kind.calls) do
             if not hooked[name] and type(ah[name]) == "function" then
                 hooked[name] = true
-                hooksecurefunc(ah, name, function() Sent(kind) end)
+                hooksecurefunc(ah, name, function() Sent(kind, name) end)
             end
         end
     end
@@ -185,12 +209,44 @@ function FM.AHTrafficSentAt(id)
     return s and s.at or nil
 end
 
--- What has happened so far, for FM.AHTrafficSince
+-- What has happened so far, for FM.AHTrafficSince, FM.AHTrafficEvents and FM.AHTrafficRequests
 function FM.AHTrafficMark()
-    local counts, events = {}, {}
+    local counts, seen = {}, {}
     for id, s in pairs(state) do counts[id] = s.n end
-    for name, n in pairs(throttle) do events[name] = n end
-    return { counts = counts, throttle = events, errors = #errors, at = GetTime() }
+    for name, n in pairs(throttle) do seen[name] = n end
+    return { counts = counts, throttle = seen, errors = #errors, at = GetTime(), events = eventCount }
+end
+
+-- The throttle events between two marks (to nil = until now) for the sniper's timing log (FRV-611): "q0/s310/r880",
+-- each its letter (THROTTLE_EVENTS) and the milliseconds since the first mark; "" without any. Told by their number,
+-- not by their time: GetTime() is the same for all of one frame
+function FM.AHTrafficEvents(from, to)
+    if type(from) ~= "table" then return "" end
+    local last = to and to.events or eventCount
+    local out = {}
+    for _, e in ipairs(events) do
+        if e.n > from.events and e.n <= last then
+            out[#out + 1] = string_format("%s%d", e.code, math.floor((e.at - from.at) * 1000 + 0.5))
+        end
+    end
+    return table_concat(out, "/")
+end
+
+-- The requests of any caller since a mark, by kind, for the same log: "search:1/buy:2"; "" without any
+function FM.AHTrafficRequests(from)
+    if type(from) ~= "table" then return "" end
+    local out = {}
+    for _, kind in ipairs(KINDS) do
+        local n = state[kind.id].n - (from.counts[kind.id] or 0)
+        if n > 0 then out[#out + 1] = kind.id .. ":" .. n end
+    end
+    return table_concat(out, "/")
+end
+
+-- The kind of the last request of any caller and how many seconds ago it went out, nil before the first
+function FM.AHTrafficLast()
+    if not lastRequest then return nil, nil end
+    return lastKind, GetTime() - lastRequest
 end
 
 -- Since a mark: the requests sent ("search x2, post x1"), the throttle events ("sent 1, response 0") and the AH's

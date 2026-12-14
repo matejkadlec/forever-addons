@@ -282,7 +282,7 @@ end
 GUIDE.sniper = {
     "Runs while this window is open at the Auction House; pauses in combat and during a deep scan.",
     "Scroll the mouse wheel anywhere to buy the newest offer at or under your price, or click Buy in its row. Hold Shift to scroll a window instead: Shift + wheel never buys.",
-    "Never pays more than your price, the offers you saw or the budget.",
+    "Never pays more than your price or the budget: the server's price is checked before any gold leaves.",
     "Only stackable items; your own auctions are never bought.",
     "Marketplace: Shift+click a row, or in its right-click menu Snipe materials... (Add plan to sniper on Picks). It goes in a little over the table's price: Settings > Sniper > Price thresholds.",
     "Sounds for a new offer and for a purchase: Settings > Sniper > Purchases (off by default).",
