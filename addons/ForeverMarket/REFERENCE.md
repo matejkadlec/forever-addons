@@ -961,9 +961,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   mail), no line; neither, a red "Needs a Philosopher's Stone: craft it once." and the confidence a station you lack
   with none on the AH loses (x 0.8), in place of the orange "could not check". Five flasks need both: the Laboratory
   is their station and the Stone their tool, each checked once (`FM.CraftRequirements` tells the two apart by the
-  Stone's name, else by the client's order, which lists the spell focus first). Since 1.149 every other tool is
+  Stone's name, else by the client's order, which lists the spell focus first). Since 1.150 every other tool is
   checked by its items too (World focuses and tools by their kind, below). Not yet verified in game
-* **World focuses and tools by their kind** (1.149, FRV-532; `FM.CRAFT_FOCUS`, `FM.CRAFT_TOOL` and
+* **World focuses and tools by their kind** (1.150, FRV-532; `FM.CRAFT_FOCUS`, `FM.CRAFT_TOOL` and
   `FM.CRAFT_TOOL_PRICE` in `trade/RequirementData.lua`, `FM.CraftRequirements` in trade/Sources.lua, `Tools` in
   trade/Picks.lua). **A focus the world provides:** the Anvil (spell focus 1: 385 Blacksmithing and 141 Engineering
   recipes) and the Forge (3: Mining's smelts and one Engineering recipe) stand in every city, so a recipe that needs
@@ -2174,7 +2174,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
       your bags or bank (`C_Container.GetItemCooldown`) 5 s after login and 2 s after the use: a running cooldown
       replaces the saved end, "none" clears it at login only, and an answer that says nothing (a secret one, the global
       cooldown) keeps it. It gives no skill-up, Ctrl+click says it is in no profession window, and the craft log has
-      each use as a craft. A Refined Deeprock Salt another recipe needs (Cured Thick Hide) is always priced at the AH:
+      each use as a craft. A Refined Deeprock Salt another recipe needs (Cured Rugged Hide) is always priced at the AH:
       one in 71 hours supplies no batch. Not yet verified in game
     * **Which recipe gets a shared cooldown** (FRV-521). Of the ready recipes of one cooldown (the same character's)
       that would be picks of the plan's own, only the one that earns the most per hour of its **effective
