@@ -222,7 +222,8 @@ local function ShiftHint(tab)
     -- Craft and Learn: the search box, Rarities (FRV-278; Learn's since 1.80, FRV-290), their row filters (FRV-326), the
     -- profession and the character (FRV-622)
     if tab.crafts or tab.learn then return "  ·  hold Shift over inputs, dropdowns and checkboxes for their tips" end
-    -- Level up: the search box, its list dropdown, Target skill, Vendor only and the profession (FRV-539)
+    -- Level up: the search box, its list dropdown, Target skill, Vendor only, the mode (FRV-629), the profession and the
+    -- character (FRV-539)
     if tab.levelUp then return "  ·  hold Shift over inputs, dropdowns and the checkbox for their tips" end
     -- Flip: the search box, Rarities, its three checkboxes (FRV-326)
     if tab.id == "flips" then return "  ·  hold Shift over inputs, dropdowns and checkboxes for their tips" end

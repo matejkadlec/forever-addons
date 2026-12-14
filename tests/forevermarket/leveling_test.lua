@@ -1,12 +1,16 @@
--- ForeverMarket trade/Leveling.lua: the Level up route (FRV-539, the rule measured in FRV-531).
+-- ForeverMarket trade/Leveling.lua: the Level up route (FRV-539, the rule measured in FRV-531; its modes FRV-629).
 -- Rules:
 --   * chance of a point at skill s: 1 below yellow, (gray - s) / (gray - yellow) from yellow, 0 from gray; Working
 --     Overtime adds 4 points per rank while there is a chance, at most 1
 --   * crafts of a stretch a to b: the sum of 1 / chance over a to b - 1
---   * what comes back: a stacking product with 30+ units bought a day on the AH after the cut, at most half a day's
---     buyers per stretch, the rest and everything else at the vendor; nothing on the AH with Vendor only
---   * the smallest total (materials - comes back + recipes): a profit lowers it, equal totals take fewer crafts, a
---     recipe's price counted once, two neighbouring stretches never of one recipe, a range without a recipe a gap
+--   * what comes back: a stacking product with 30+ units bought a day, gear with 8+ (FRV-629), on the AH after the cut,
+--     at most half a day's buyers per recipe (gear: whole pieces), the rest and everything else at the vendor; nothing
+--     on the AH with Vendor only
+--   * modes: Cheapest the smallest total (materials - comes back + recipes; a profit lowers it), equal totals take less
+--     time; Fastest the least time, equal times the better total; Profitable only stretches in plus after the recipe's
+--     price, gaps between them; Balanced between Fastest and Cheapest, about the same share of both given up
+--   * a recipe's price counted once, two neighbouring stretches never of one recipe, a range without a recipe a gap, an
+--     unknown cast time the median of the others and marked
 --   * candidates: known recipes cost nothing to learn, a way's price otherwise; a trainer not opened yet at no price; no
 --     vendor without a price, no way behind a standing you lack, no specialization you lack, no unpriced materials, no
 --     recipe bound to one place (the Black Anvil)
@@ -56,7 +60,7 @@ H.test("level up: the chance of a point and the crafts a stretch takes", functio
     H.eq(Near(route.stretches[1].crafts, 1 / 0.63 + 1 / 0.605 + 1 / 0.58 + 1 / 0.555), true, "fewer with Working Overtime")
 end)
 
-H.test("level up: the cheaper of two recipes, and equal totals take fewer crafts", function()
+H.test("level up: the cheaper of two recipes, and equal totals take less time", function()
     local FM = Load()
     local cheap = Cand("1", { yellow = 100, gray = 100, cost = 10 })
     local dear = Cand("2", { yellow = 100, gray = 100, cost = 20 })
@@ -67,7 +71,11 @@ H.test("level up: the cheaper of two recipes, and equal totals take fewer crafts
     local sure = Cand("3", { yellow = 100, gray = 100 })
     local slow = Cand("4", { yellow = 1, gray = 199 })
     route = FM.LevelPlan({ slow, sure }, 1, 11)
-    H.eq(Shape(route), "1-11 3", "the same total: fewer crafts")
+    H.eq(Shape(route), "1-11 3", "the same total: fewer crafts take less time")
+    -- and the one whose crafts are quicker, though it needs more of them
+    sure.seconds, slow.seconds = 60, 5
+    route = FM.LevelPlan({ slow, sure }, 1, 11)
+    H.eq(Shape(route), "1-11 4", "the same total: the quicker one")
 end)
 
 H.test("level up: a recipe's price is counted once, also when the route comes back to it", function()
@@ -141,12 +149,152 @@ H.test("level up: a range no recipe covers is a stretch of its own; the route st
     H.eq(Shape(route), "150-300 T", "from 150")
 end)
 
-H.test("level up: the time of a stretch, and its total only while every craft's time is known", function()
+H.test("level up: the time of a stretch; an unknown cast time counts with the median and is marked", function()
     local FM = Load()
     local route = FM.LevelPlan({ Cand("1", { yellow = 100, gray = 100, seconds = 3.5 }) }, 1, 11)
-    H.same({ route.stretches[1].seconds, route.total.seconds, route.total.secondsKnown }, { 35, 35, true }, "10 x 3.5s")
+    H.same({ route.stretches[1].seconds, route.total.seconds, route.total.secondsEst }, { 35, 35, nil }, "10 x 3.5s")
+    -- unknown: the median of the others (3, 4 and 20 s: 4 s), not dropped; Fastest takes it where it is the quickest
+    local cands = { Cand("1", { yellow = 20, gray = 20, seconds = 3 }), Cand("2", { yellow = 1, gray = 2, seconds = 20 }),
+        Cand("3", { yellow = 1, gray = 2, seconds = 4 }), Cand("4", { yellow = 100, gray = 100, learnAt = 20 }) }
+    route = FM.LevelPlan(cands, 1, 30, { mode = "fastest" })
+    H.eq(Shape(route), "1-20 1, 20-30 4", "the one without a cast time is there")
+    H.same({ route.stretches[1].secondsEst, route.stretches[2].secondsEst, route.stretches[2].seconds },
+        { nil, true, 40 }, "10 crafts of 4 s, an estimate")
+    H.same({ route.total.seconds, route.total.secondsEst }, { 19 * 3 + 40, true }, "so is the total")
+    -- none known: a usual craft
     route = FM.LevelPlan({ Cand("1", { yellow = 100, gray = 100 }) }, 1, 11)
-    H.same({ route.stretches[1].seconds, route.total.secondsKnown }, { nil, false }, "not known")
+    H.same({ route.total.seconds, route.total.secondsEst }, { 10 * FM.LEVEL_SECONDS, true }, "nothing known at all")
+end)
+
+---------------------------------------------------------------- the modes (FRV-629)
+
+-- Six recipes from 1 to 100: quick and dear, slow and cheap, gear that earns on the AH for a while, a plan to buy
+local function Recipes()
+    return {
+        Cand("quick", { yellow = 100, gray = 120, cost = 900, vendor = 100, seconds = 5 }),
+        Cand("middle", { yellow = 80, gray = 120, cost = 420, vendor = 60, seconds = 14 }),
+        Cand("slow", { yellow = 60, gray = 140, cost = 120, vendor = 40, seconds = 60 }),
+        Cand("knife", { yellow = 70, gray = 110, learnAt = 30, cost = 300, vendor = 100, ahNet = 420, cap = 12, seconds = 25 }),
+        Cand("plan", { yellow = 90, gray = 130, learnAt = 40, learnCost = 2000, cost = 100, vendor = 90, seconds = 45 }),
+        Cand("stone", { yellow = 20, gray = 40, cost = 50, vendor = 10, ahNet = 60, cap = 20, seconds = 4 }),
+    }
+end
+
+-- Each mode against the others and against what it promises, over a set of recipes
+local function CheckModes(FM, cands, from, target, label)
+    local r = {}
+    for _, mode in ipairs(FM.LEVEL_MODES) do r[mode] = FM.LevelPlan(cands, from, target, { mode = mode }).total end
+    for mode, t in pairs(r) do
+        H.eq(r.fastest.seconds <= t.seconds + 1e-6 or mode == "profitable", true, label .. ": Fastest is no slower than " .. mode)
+        -- Profitable leaves the points that lose gold out, so only a Profitable route without gaps is comparable
+        H.eq(r.cheapest.result >= t.result - 1 or (mode == "profitable" and t.gaps > 0), true,
+            label .. ": Cheapest leaves no less than " .. mode)
+    end
+    H.same({ r.balanced.seconds <= r.cheapest.seconds + 1e-6, r.balanced.seconds >= r.fastest.seconds - 1e-6,
+        r.balanced.result <= r.cheapest.result + 1, r.balanced.result >= r.fastest.result - 1 }, { true, true, true, true },
+        label .. ": Balanced lies between both")
+    return r
+end
+
+H.test("level up modes: Fastest, Cheapest and Balanced between them", function()
+    local FM = Load()
+    local r = CheckModes(FM, Recipes(), 1, 100, "1 to 100")
+    H.eq(r.cheapest.result > r.fastest.result + 10000, true, "far apart in gold")
+    H.eq(r.cheapest.seconds > 2 * r.fastest.seconds, true, "and in time")
+    H.eq(r.balanced.seconds > r.fastest.seconds and r.balanced.seconds < r.cheapest.seconds, true, "Balanced is neither")
+    local x = (r.balanced.seconds - r.fastest.seconds) / (r.cheapest.seconds - r.fastest.seconds)
+    local y = (r.cheapest.result - r.balanced.result) / (r.cheapest.result - r.fastest.result)
+    H.eq(math.max(x, y) < 0.5, true, string.format("less than half of each given up: %.2f of the time, %.2f of the gold", x, y))
+    H.eq(math.abs(x - y) < 0.15, true, string.format("about the same share: %.2f and %.2f", x, y))
+    H.eq(FM.LevelPlan(Recipes(), 1, 100).total.result, r.cheapest.result, "Cheapest without a mode")
+end)
+
+H.test("level up modes: one route fastest and cheapest is Balanced's too", function()
+    local FM = Load()
+    local best = Cand("1", { yellow = 100, gray = 100, cost = 10, seconds = 5 })
+    local worse = Cand("2", { yellow = 100, gray = 100, cost = 20, seconds = 9 })
+    local route = FM.LevelPlan({ worse, best }, 1, 50, { mode = "balanced" })
+    H.eq(Shape(route), "1-50 1", "the same route at both ends")
+    -- equal times: Fastest takes the better total
+    local same = Cand("3", { yellow = 100, gray = 100, cost = 8, seconds = 5 })
+    H.eq(Shape(FM.LevelPlan({ best, same }, 1, 50, { mode = "fastest" })), "1-50 3", "as quick and cheaper")
+end)
+
+H.test("level up modes: the modes keep their promises over many sets of recipes", function()
+    local FM = Load()
+    local seed = 7
+    local function Rand(lo, hi) -- the same sets on every machine
+        seed = (seed * 16807) % 2147483647
+        return lo + seed % (hi - lo + 1)
+    end
+    for case = 1, 25 do
+        local cands = { Cand("base", { yellow = 60, gray = 160, cost = 40, seconds = 10 }) } -- every point has a recipe
+        for i = 1, 8 do
+            local learnAt = Rand(0, 50)
+            local yellow = learnAt + Rand(0, 30)
+            local cost = Rand(20, 400)
+            local c = { learnAt = learnAt, yellow = yellow, gray = yellow + Rand(5, 40), cost = cost,
+                learnCost = Rand(0, 2) * 300, vendor = math.floor(cost * Rand(0, 60) / 100), seconds = Rand(3, 60) }
+            if Rand(1, 3) == 1 then c.ahNet, c.cap = math.floor(cost * Rand(70, 160) / 100), Rand(4, 30) end
+            if c.ahNet and c.ahNet <= c.vendor then c.ahNet, c.cap = nil, nil end
+            cands[#cands + 1] = Cand("r" .. i, c)
+        end
+        CheckModes(FM, cands, 1, 80, "set " .. case)
+        local route = FM.LevelPlan(cands, 1, 80, { mode = "profitable" })
+        local at, plus = 1, true
+        for _, st in ipairs(route.stretches) do
+            if st.from ~= at or not (st.gap or st.result > 0) then plus = false end
+            at = st.to
+        end
+        H.same({ plus, at }, { true, 80 }, "set " .. case .. ": every stretch of Profitable in plus, the rest gaps")
+    end
+end)
+
+H.test("level up modes: Profitable skips what loses gold, its recipes pay their price", function()
+    local FM = Load()
+    -- gear that earns 20c a craft at the vendor from 10 to 20; a plan that earns 5c a craft and costs 60c pays over 20
+    -- points (40c of it), not over 10; nothing earns from 1 to 10 or from 60
+    local gear = Cand("G", { yellow = 20, gray = 20, learnAt = 10, cost = 10, vendor = 30 })
+    local plan = Cand("P", { yellow = 60, gray = 60, learnAt = 30, cost = 10, vendor = 15, learnCost = 60 })
+    local loss = Cand("L", { yellow = 100, gray = 100, cost = 10, vendor = 4 })
+    local route = FM.LevelPlan({ gear, plan, loss }, 1, 80, { mode = "profitable" })
+    H.eq(Shape(route), "1-10 gap, 10-20 G, 20-30 gap, 30-60 P, 60-80 gap", "the profitable stretches and the gaps")
+    H.same({ route.total.gaps, route.total.result }, { 9 + 10 + 20, 200 + 90 }, "39 points without one, the best total")
+    H.eq(route.stretches[4].result, 30 * 5 - 60, "the plan paid for")
+    plan.gray, plan.yellow = 40, 40
+    route = FM.LevelPlan({ gear, plan, loss }, 1, 80, { mode = "profitable" })
+    H.eq(Shape(route), "1-10 gap, 10-20 G, 20-80 gap", "over 10 points the plan does not pay")
+    -- the AH's buyers used up: a gap rather than a loss
+    local ring = Cand("R", { yellow = 100, gray = 100, cost = 10, vendor = 4, ahNet = 30, cap = 15 })
+    route = FM.LevelPlan({ ring }, 1, 41, { mode = "profitable" })
+    H.eq(route.total.gaps > 0 and route.total.result >= 15 * 20 - 10, true, "it stops where its buyers do: " .. Shape(route))
+    -- everything at the vendor: nothing earns
+    route = FM.LevelPlan({ ring }, 1, 41, { mode = "profitable", vendorOnly = true })
+    H.eq(Shape(route), "1-41 gap", "Vendor only works in every mode")
+end)
+
+-- The ticket's case: at Blacksmithing 87 the old route crafted leggings that only a vendor takes, at a loss, while a
+-- knife and a dagger that sell on the AH earn
+H.test("level up modes: gear that sells on the AH beats a pair of leggings sold to the vendor at a loss", function()
+    local FM = Load()
+    local function Cands()
+        return {
+            Cand("leggings", { yellow = 115, gray = 130, cost = 1753, vendor = 577, seconds = 8.5 }),
+            Cand("knife", { yellow = 110, gray = 140, cost = 2524, vendor = 915, ahNet = 3353, cap = 14, seconds = 25.5 }),
+            Cand("dagger", { yellow = 115, gray = 145, cost = 5126, vendor = 2107, ahNet = 5892, cap = 17, seconds = 25.5 }),
+        }
+    end
+    for _, mode in ipairs({ "cheapest", "profitable" }) do
+        local route = FM.LevelPlan(Cands(), 87, 112, { mode = mode })
+        for _, st in ipairs(route.stretches) do
+            H.eq(st.key == "knife" or st.key == "dagger", true, mode .. ": " .. Shape(route))
+            H.eq(st.result > 0 and st.vendorUnits < 1e-6, true, mode .. ": on the AH, in plus")
+        end
+        H.eq(route.total.gaps, 0, mode .. ": no gap")
+    end
+    H.eq(Shape(FM.LevelPlan(Cands(), 87, 112, { mode = "fastest" })), "87-112 leggings", "Fastest: the quick leggings")
+    -- Vendor only: the leggings lose the least
+    H.eq(Shape(FM.LevelPlan(Cands(), 87, 112, { vendorOnly = true })), "87-112 leggings", "Vendor only: all at the vendor")
 end)
 
 -- The candidates from the sources and the pass's rows (FM.LevelCandidates)
@@ -205,16 +353,34 @@ H.test("level up: the candidates: a known recipe costs nothing to learn, a way's
         got[#got + 1] = string.format("%s:%d@%d%s", c.key, c.learnCost, c.learnAt, c.way.unknown and "?" or "")
     end
     H.eq(table.concat(got, " "), "101:0@0 102:300@15 103:0@40? 109:900@125", "known, trainer, not opened yet, later")
-    -- the AH: 103 stacks with 60 bought a day: 30 per stretch at 2s less the cut; gear goes to the vendor
+    -- the AH: 103 stacks with 60 bought a day: 30 per recipe at 2s less the cut; 101 is gear with 60 bought a day, so it
+    -- counts there too (FRV-629)
     local byKey = {}
-    for _, c in ipairs(cands) do byKey[c.key] = c end
+    local function Read()
+        for _, c in ipairs(FM.LevelCandidates({ char = CHAR, name = "Blacksmithing", skill = 1, current = true })) do
+            byKey[c.key] = c
+        end
+    end
+    Read()
     H.same({ byKey["103"].ahNet, byKey["103"].cap, byKey["103"].vendor }, { 190, 30, 5 }, "a stone on the AH")
-    H.same({ byKey["101"].ahNet, byKey["101"].vendor }, { nil, 25 }, "gear at the vendor")
-    -- under 30 bought a day: the vendor
-    rows[3].buyersDay = 29
-    cands = FM.LevelCandidates({ char = CHAR, name = "Blacksmithing", skill = 1, current = true })
-    for _, c in ipairs(cands) do byKey[c.key] = c end
-    H.eq(byKey["103"].ahNet, nil, "29 a day: the vendor")
+    H.same({ byKey["101"].ahNet, byKey["101"].cap, byKey["101"].vendor }, { 190, 30, 25 }, "gear on the AH")
+    -- a stone under 30 bought a day and gear under 8: the vendor; gear sells whole pieces of half a day's buyers
+    rows[3].buyersDay, rows[1].buyersDay = 29, 7.9
+    Read()
+    H.same({ byKey["103"].ahNet, byKey["101"].ahNet, byKey["101"].buyersDay }, { nil, nil, 7.9 }, "too few: the vendor")
+    rows[1].buyersDay = 29.1
+    Read()
+    H.same({ byKey["101"].ahNet, byKey["101"].cap }, { 190, 14 }, "gear with 29.1 bought a day: 14 pieces")
+    -- gear the vendor pays more for goes there; whether an item stacks is not known yet: the vendor
+    rows[1].sell = 26
+    Read()
+    H.eq(byKey["101"].ahNet, nil, "24.7c after the cut against 25c")
+    rows[1].sell = 200
+    local stacks = FM.ItemStacks
+    FM.ItemStacks = function() return nil end
+    Read()
+    H.eq(byKey["101"].ahNet, nil, "not known: the vendor")
+    FM.ItemStacks = stacks
     -- one odd listing far above the usual price (CapSell: capped the listing, sell the usual): the usual price counts
     rows[3].buyersDay, rows[3].sell, rows[3].capped = 60, 100, 800
     cands = FM.LevelCandidates({ char = CHAR, name = "Blacksmithing", skill = 1, current = true })
@@ -285,14 +451,15 @@ H.test("level up list: Learn's dropdown shows the route of the profession chosen
     local rows = FM.TableTabRows("levelup")
     local shape = {}
     for i, row in ipairs(rows) do shape[i] = row.stretch.from .. "-" .. row.stretch.to .. " " .. (row.key or "gap") end
-    -- the Stone one point past the Mace's 30: two crafts of it at 50% (16c after the vendor) beat one Mace (18c)
-    H.eq(table.concat(shape, ", "), "1-31 901, 31-60 902, 60-80 903", "Stone, Mace, Boots")
+    -- the Stone two points past the Mace's 30: two crafts of it at 50% (16c after the vendor) and 2.2 at 45% (17.8c) beat
+    -- one Mace each (18c)
+    H.eq(table.concat(shape, ", "), "1-32 901, 32-60 902, 60-80 903", "Stone, Mace, Boots")
     H.eq(rows[1].stretch.recipe, 0, "a known recipe costs nothing")
     H.eq(rows[2].stretch.recipe, 100, "the Mace's trainer once")
     H.eq(rows[3].stretch.learnUnknown, true, "the Boots' trainer not opened yet: no price")
     -- the cells
     local cols = FM.LEVEL_COLUMNS
-    H.eq(Plain(cols[1].text(rows[2])), "31 - 60", "Skill")
+    H.eq(Plain(cols[1].text(rows[2])), "32 - 60", "Skill")
     H.eq(Plain(cols[2].text(rows[2])):find("Trainer Bob", 1, true) ~= nil, true, "Recipe: where, without coordinates")
     H.eq(Plain(cols[2].text(rows[2])):find("65.8", 1, true), nil, "no coordinates")
     H.eq(Plain(cols[2].text(rows[3])):find("a Blacksmithing trainer, not opened yet", 1, true) ~= nil, true, "not opened yet")
@@ -301,8 +468,12 @@ H.test("level up list: Learn's dropdown shows the route of the profession chosen
     H.eq(Plain(cols[5].text(rows[2])):find("vendor", 1, true) ~= nil, true, "the Mace at the vendor")
     -- the summary line and the footer
     local summary = Plain(FM.LevelUpSummary())
-    H.eq(summary:find("Blacksmithing 1 - 80:", 1, true) ~= nil, true, "the summary: " .. summary)
+    H.eq(summary:find("Blacksmithing 1 - 80 (Cheapest):", 1, true) ~= nil, true, "the summary: " .. summary)
     H.eq(summary:find("recipes 1s 00c", 1, true) ~= nil, true, "the recipes once")
+    H.eq(summary:find("casting time ~", 1, true) ~= nil, true, "no cast time known: an estimate: " .. summary)
+    H.eq(Plain(cols[7].text(rows[1])):sub(1, 1), "~", "so is the stretch's")
+    local short = Plain(FM.LevelUpSummary(true))
+    H.same({ short:find("materials", 1, true), short:find("result", 1, true) ~= nil }, { nil, true }, "the short line: " .. short)
     local footer = Plain(FM.TableFooterText(#rows, "levelup"))
     H.eq(footer:find("1-3 of 3 stretches", 1, true) ~= nil, true, "the footer: " .. footer)
     H.eq(footer:find("1 recipe from trainers not opened yet, not priced", 1, true) ~= nil, true, "the price not known: " .. footer)
@@ -354,6 +525,61 @@ H.test("level up list: the character chosen decides whose profession it is", fun
     H.eq(FM.TableEmptyText("levelup", 0):find("The character chosen does not have this profession", 1, true), 1, "and it says so")
 end)
 
+H.test("level up list: the mode picks the route, is saved, and a mode looked at before shows at once", function()
+    local FM, env = Table()
+    local s = FM.GetSettings()
+    H.eq(FM.LevelUpMode(), "cheapest", "Cheapest by default")
+    local cheapest = FM.TableTabRows("levelup")[1].stretch
+    H.eq(FM.SetLevelUpMode("profitable"), true, "Profitable chosen")
+    H.eq(s.levelUpMode, "profitable", "saved")
+    H.eq(FM.SetLevelUpMode("profitable"), false, "again: nothing changes")
+    H.eq(FM.SetLevelUpMode("dearest"), false, "no such mode")
+    local rows = FM.TableTabRows("levelup")
+    H.eq(rows[#rows].key, nil, "the Mace and the Boots lose gold: a gap")
+    H.eq(Plain(FM.LEVEL_COLUMNS[2].text(rows[#rows])),
+        string.format("No profitable recipe from %d to 80", rows[#rows].stretch.from), "and the row says so")
+    local summary = Plain(FM.LevelUpSummary())
+    H.eq(summary:find("Blacksmithing 1 - 80 (Profitable):", 1, true), 1, "the summary: " .. summary)
+    H.eq(summary:find(string.format("%d points without a profitable recipe", 80 - rows[#rows].stretch.from), 1, true) ~= nil,
+        true, "with the points it leaves: " .. summary)
+    for _, mode in ipairs({ "fastest", "balanced" }) do
+        FM.SetLevelUpMode(mode)
+        H.eq(#FM.TableTabRows("levelup") > 0, true, mode .. " has a route")
+    end
+    -- back to Cheapest: the route worked out before, with no search
+    FM.LevelSearch = nil
+    FM.SetLevelUpMode("cheapest")
+    H.eq(FM.TableTabRows("levelup")[1].stretch == cheapest, true, "the very same route")
+    -- an unknown saved value reads as Cheapest
+    s.levelUpMode = "dearest"
+    H.eq(FM.LevelUpMode(), "cheapest", "an unknown value")
+    -- every mode has its name and its line
+    for _, mode in ipairs(FM.LEVEL_MODES) do
+        H.same({ type(FM.LEVEL_MODES_UI.name[mode]), type(FM.LEVEL_MODES_UI.line[mode]), FM.SETTING_CHOICES.levelUpMode[mode] },
+            { "string", "string", true }, mode)
+    end
+    H.eq(table.concat(FM.LEVEL_MODES, " "), "profitable cheapest balanced fastest", "in this order")
+end)
+
+H.test("level up list: another mode chosen while a route is worked out takes over", function()
+    local FM, env = Table()
+    FM.LEVEL_BUDGET = 10
+    FM.trade = setmetatable({}, { __index = FM.trade }) -- a new pass
+    FM.RefreshTable = function() end
+    FM.GetSettings().levelUpMode = "balanced"
+    H.eq(#FM.TableTabRows("levelup"), 0, "Balanced is worked out")
+    FM.GetSettings().levelUpMode = "fastest"
+    H.eq(#FM.TableTabRows("levelup"), 0, "then Fastest")
+    env.FlushTimers()
+    H.eq(#FM.TableTabRows("levelup") > 0, true, "Fastest is there")
+    H.eq(FM.LevelBusy(), false, "nothing runs on")
+    FM.GetSettings().levelUpMode = "balanced"
+    FM.TableTabRows("levelup")
+    H.eq(FM.LevelBusy(), true, "Balanced starts again when it is asked for")
+    env.FlushTimers()
+    H.eq(#FM.TableTabRows("levelup") > 0, true, "and is there")
+end)
+
 H.test("level up list: the route is worked out in slices and the table drawn again when it is ready", function()
     local FM, env = Table()
     FM.LEVEL_BUDGET = 10
@@ -363,7 +589,17 @@ H.test("level up list: the route is worked out in slices and the table drawn aga
     H.eq(#FM.TableTabRows("levelup"), 0, "not ready yet")
     H.eq(FM.TableEmptyText("levelup", 0), "Working out the route...", "says so")
     H.eq(FM.LevelBusy(), true, "busy")
+    -- the loader over the list says how far it is (ui/table/Busy.lua)
+    local busy = FM.TableBusyOf("levelup")
+    local share, text = busy.Progress()
+    H.same({ type(busy.since), type(share), (text:find("Working out the route... ", 1, true)) }, { "number", "number", 1 },
+        "the loader: " .. text)
+    H.eq(FM.TableBusyOf("learn"), nil, "not over Learn's recipes")
+    FM.GetSettings().tableProf = nil
+    H.eq(FM.TableBusyOf("levelup"), nil, "not over the line that asks for a profession")
+    FM.GetSettings().tableProf = "BS"
     env.FlushTimers()
+    H.eq(FM.TableBusyOf("levelup"), nil, "gone with the route")
     H.eq(drawn, 1, "drawn again once")
     H.eq(#FM.TableTabRows("levelup"), 3, "the route")
 end)
@@ -379,13 +615,13 @@ H.test("level up list: a row's menu adds the stretch's items to Picks, its click
     H.eq(FM.AddPickFrom(tab, rows[1].src), "craft", "the Stone: a craft")
     H.eq(FM.LevelUpAmount(rows[2]), math.ceil(rows[2].stretch.crafts - 1e-6), "the stretch's crafts")
     -- a sticky window per stretch
-    H.eq(T.RowId(FM.TableUI.TAB_BY_ID.levelup, rows[2]), "levelup:902:31", "its id")
+    H.eq(T.RowId(FM.TableUI.TAB_BY_ID.levelup, rows[2]), "levelup:902:32", "its id")
     -- the tooltip: the chance, one craft's materials, where the products go
     local lines = {}
     local tip = { AddLine = function(_, text) lines[#lines + 1] = Plain(text) end }
     FM.LevelUpTooltipLines(tip, rows[1])
     local text = table.concat(lines, "\n")
-    H.eq(text:find("Chance:  100% at 1, 50% at 30", 1, true) ~= nil, true, "the chance: " .. text)
+    H.eq(text:find("Chance:  100% at 1, 45% at 31", 1, true) ~= nil, true, "the chance: " .. text)
     H.eq(text:find("x 5c  AH", 1, true) ~= nil, true, "a material and its source")
     H.eq(text:find("AH:  20 at 95c after the cut", 1, true) ~= nil, true, "half a day's buyers on the AH")
 end)

@@ -1,7 +1,8 @@
 local _, FM = ...
 
--- Level up (FRV-539, the rule measured in FRV-531): the cheapest recipes from a character's skill in a profession to a
--- target skill, as stretches of one recipe each. Learn's "Level up" list shows it (ui/LevelUp.lua).
+-- Level up (FRV-539, the rule measured in FRV-531): the recipes from a character's skill in a profession to a target
+-- skill, as stretches of one recipe each, chosen by one of four modes (FRV-629). Learn's "Level up" list shows it
+-- (ui/LevelUp.lua).
 --   * Candidates: every recipe of the profession the character knows or can learn through a way to learn it (trainer,
 --     vendor, a pattern on the AH, a trainer not opened yet at no price, FRV-534), from the skill that way asks; not a
 --     vendor QuestieDB names without a price, a way behind a standing the character lacks, a recipe of a
@@ -13,16 +14,25 @@ local _, FM = ...
 --   * Crafts of a stretch a to b with one recipe: the sum of 1 / chance over the skills a to b - 1
 --   * Cost per craft: the materials as the recipe's row prices them (the cheapest of the AH, a vendor and crafting them,
 --     trade/Calc.lua)
---   * Comes back: a product that stacks and has at least FM.LEVEL_SELL_MIN units bought a day sells on the AH (after the
---     cut) for at most FM.LEVEL_AH_SHARE of a day's buyers per stretch; the units above that and every other product
---     (gear) at the vendor's price; nothing on the AH with "Vendor only"
+--   * Comes back: a product that really sells on the AH counts there at its price after the cut (the recipe's row.sell,
+--     capped as Craft caps it), when that beats the vendor, for at most FM.LEVEL_AH_SHARE of a day's buyers per recipe
+--     on the route; the units above that and every other product at the vendor's price; nothing on the AH with "Vendor
+--     only". It sells: a stacking product from FM.LEVEL_SELL_MIN units bought a day, gear (sold unit by unit: whole
+--     units only) from FM.LEVEL_GEAR_MIN (FRV-629)
 --   * The recipe's price: once, the first stretch that uses it (the cheapest usable way to learn it)
---   * Choice: the stretches with the smallest total (materials - comes back + recipes) by dynamic programming over the
---     skill points; a profit lowers the total; equal totals (within half a copper) prefer fewer crafts; two neighbouring
---     stretches never use one recipe (one recipe's run is one stretch, its AH share counted once); a skill where no
---     recipe gives a point is a stretch of its own without a recipe (gap)
---   * Only recipes that still give a point at a stretch's start are tried; the run is sliced (FM.LEVEL_BUDGET steps of
---     work a frame), and its result is kept until the prices, the recipes, the skill or the choices change
+--   * Time: the crafts' cast time plus the gap (FM.CraftSeconds); a recipe whose cast time is not known counts with the
+--     median of the profession's others, and its stretch says that its time is an estimate
+--   * Modes (FM.LEVEL_MODES), each by dynamic programming over the skill points:
+--       cheapest    the smallest total of materials - comes back + recipes (a profit lowers it); equal totals take
+--                   less time
+--       fastest     the least time; equal times take the better result
+--       profitable  only stretches in plus after the recipe's price, the best total result of them; the skills left
+--                   over, where no recipe adds a profit (one's AH buyers may be used up by then), are gaps
+--       balanced    as far from the fastest route's time as from the cheapest one's result (BALANCE below)
+--   * Two neighbouring stretches never use one recipe (one recipe's run is one stretch, its AH share counted once); a
+--     skill where no recipe gives a point is a stretch of its own without a recipe (gap) in every mode
+--   * Only recipes that still give a point at a stretch's start are tried; the search is sliced (FM.LEVEL_BUDGET steps
+--     of work a frame), and each mode's result is kept until the prices, the recipes, the skill or the choices change
 
 local type = type
 local ipairs = ipairs
@@ -31,18 +41,33 @@ local next = next
 local tostring = tostring
 local tonumber = tonumber
 local pcall = pcall
+local math_abs = math.abs
+local math_floor = math.floor
 local math_min = math.min
 local math_max = math.max
 local math_huge = math.huge
 local table_sort = table.sort
 local table_concat = table.concat
 
+-- The modes in the order the dropdown lists them (settings.levelUpMode), the default first used where none is saved
+FM.LEVEL_MODES = { "profitable", "cheapest", "balanced", "fastest" }
 FM.LEVEL_SELL_MIN = 30       -- units bought a day from which a stacking product counts as sold on the AH
-FM.LEVEL_AH_SHARE = 0.5      -- of a day's buyers, the most one stretch sells on the AH
+-- ... and gear. Measured in FRV-629 on the maintainer's own gear listings (319 batches of 73 items, 15.11. to 7.12.2026;
+-- lots of at most half a day's buyers): from 8 bought a day 59 to 77% of the units sold within one 8h listing, at 4 to 8
+-- a day 40%, under 4 a day 4 to 18%. And gear's buyers come again: the next day's took 88 to 91% of such a lot (1,301
+-- item days from 8 a day on)
+FM.LEVEL_GEAR_MIN = 8
+FM.LEVEL_AH_SHARE = 0.5      -- of a day's buyers, the most one recipe sells on the AH on a route
+FM.LEVEL_SECONDS = 10        -- a craft's seconds where no recipe of the profession has a known cast time
 FM.WORKING_OVERTIME_STEP = 0.04 -- Working Overtime's chance per rank (FRV-400: 4, 8, 12, 16, 20%)
-FM.LEVEL_BUDGET = 20000      -- steps of the dynamic program (or recipes read) per frame
+FM.LEVEL_BUDGET = 10000      -- steps of the search per frame
+FM.LEVEL_RECIPE_STEPS = 100  -- what reading one recipe counts as of them
+FM.LEVEL_PART_STEPS = 2      -- ... and one stretch of a route that changes over (Balanced, step 4)
+FM.LEVEL_KEEP = 4            -- ways kept per skill of the dynamic program, each with another last recipe
 local AH_CUT = 0.05
-local TIE = 0.5              -- copper: totals this close are equal, the fewer crafts win
+local TIE = 0.01             -- copper: totals this close are equal
+local PLUS = 0.5             -- copper: a stretch earns from here on (less reads as 0c)
+local EPS = 1e-6             -- seconds (and the second keys): closer than this is equal
 
 ---------------------------------------------------------------- the chance of a point
 
@@ -123,27 +148,32 @@ function FM.LevelCandidate(craft, row, nowMinutes)
     local c = { key = key, craft = craft, row = row, yellow = yellow, gray = gray, learnAt = way.req,
         learnCost = way.cost, way = way, cost = row.cost, makes = makes, vendor = type(vendor) == "number" and vendor or 0,
         vendorKnown = type(vendor) == "number", seconds = FM.CraftSeconds and FM.CraftSeconds(craft) or nil }
-    -- the AH: a stacking product with buyers enough, at its price after the cut, when that beats the vendor; the price
-    -- Craft and Picks count (row.sell): one odd listing far above the usual price (row.capped, CapSell) is not it
+    -- the AH: a product with buyers enough for its kind (a stack, or gear sold unit by unit), at its price after the
+    -- cut, when that beats the vendor; the price Craft and Picks count (row.sell): one odd listing far above the usual
+    -- price (row.capped, CapSell) is not it. Whether it stacks is not known yet: the vendor
     local sell = row.sell
-    if type(sell) == "number" and FM.ItemStacks and FM.ItemStacks(key) == true then
-        local perDay = row.buyersDay or BuyersDay(key, nowMinutes)
-        c.buyersDay = perDay
+    local stacks = FM.ItemStacks and FM.ItemStacks(key)
+    if type(sell) == "number" and type(stacks) == "boolean" then
         local net = sell * (1 - AH_CUT)
-        if type(perDay) == "number" and perDay >= FM.LEVEL_SELL_MIN and net > c.vendor then
-            c.ahNet, c.cap = net, perDay * FM.LEVEL_AH_SHARE
+        if net > c.vendor then
+            local perDay = row.buyersDay or BuyersDay(key, nowMinutes)
+            c.buyersDay = perDay
+            if type(perDay) == "number" and perDay >= (stacks and FM.LEVEL_SELL_MIN or FM.LEVEL_GEAR_MIN) then
+                c.ahNet, c.cap = net, perDay * FM.LEVEL_AH_SHARE
+                if not stacks then c.cap = math_floor(c.cap) end
+            end
         end
     end
     return c
 end
 
--- The candidates of a character's profession (p: an entry of FM.sources.profs): its crafts (learned and learnable now)
--- and its recipes for a higher skill, priced by the marketplace's last pass (FM.trade), in the order of their product's
--- key (a tie keeps the same route from pass to pass)
-function FM.LevelCandidates(p, nowMinutes)
+-- The recipes of a character's profession (p: an entry of FM.sources.profs): its crafts (learned and learnable now) and
+-- its recipes for a higher skill, in the order of their product's key (a tie keeps the same route from pass to pass),
+-- and the rows of the marketplace's last pass (FM.trade) by product, which price them
+local function Recipes(p)
     local sources = FM.sources
     local trade = FM.trade
-    if type(p) ~= "table" or not sources or type(trade) ~= "table" then return {} end
+    if type(p) ~= "table" or not sources or type(trade) ~= "table" then return {}, {} end
     local rows = {}
     for _, list in ipairs({ trade.crafts or {}, trade.learn or {} }) do
         for _, row in ipairs(list) do
@@ -160,10 +190,15 @@ function FM.LevelCandidates(p, nowMinutes)
     for _, craft in pairs(sources.byChar and sources.byChar[p.char] or {}) do add(craft) end
     for _, craft in ipairs(sources.laterByChar and sources.laterByChar[p.char] or {}) do add(craft) end
     table_sort(crafts, function(a, b) return tostring(a.key) < tostring(b.key) end)
+    return crafts, rows
+end
+
+-- The candidates of a character's profession at once (the tests; FM.LevelRoute reads them in slices)
+function FM.LevelCandidates(p, nowMinutes)
+    local crafts, rows = Recipes(p)
     local out = {}
     for _, craft in ipairs(crafts) do
-        local c = FM.LevelCandidate(craft, rows[craft.key], nowMinutes)
-        if c then out[#out + 1] = c end
+        out[#out + 1] = FM.LevelCandidate(craft, rows[craft.key], nowMinutes) -- nil: nothing added
     end
     return out
 end
@@ -181,33 +216,68 @@ local function Net(c, crafts, vendorOnly, left)
 end
 FM.LevelNet = Net -- for the tests
 
--- Whether total t with n crafts in e stretches beats state s: a smaller total, within TIE fewer crafts, then fewer
--- stretches
-local function Better(t, n, e, s)
-    if s == nil then return true end
-    if t < s.t - TIE then return true end
-    if t > s.t + TIE then return false end
-    if n < s.n - 1e-9 then return true end
-    if n > s.n + 1e-9 then return false end
+-- What the dynamic program of each mode makes small: t = loss x its weight + seconds x its weight, totals within tie
+-- equal; then fewer points without a recipe, then the other of the two (u), then fewer stretches. plus: only stretches
+-- whose result is in plus, a gap wherever that is better. Balanced makes its own (BalanceNext)
+local RULES = {
+    cheapest = { loss = 1, seconds = 0, tie = TIE },
+    profitable = { loss = 1, seconds = 0, tie = TIE, plus = true },
+    fastest = { loss = 0, seconds = 1, tie = EPS },
+}
+
+-- The candidates made ready for routes from skill `from` to `target`: each one's chance per skill from where it may
+-- start (its way's skill, the route's start) to gray, the units it makes from a skill on to its end (rest), and the
+-- seconds a craft counts with (timeEst: the profession's median, its cast time is not known)
+local function Ready(cands, from, target, bonus)
+    local known = {}
+    for _, c in ipairs(cands) do
+        if type(c.seconds) == "number" then known[#known + 1] = c.seconds end
+    end
+    table_sort(known)
+    local n = #known
+    local usual = n == 0 and FM.LEVEL_SECONDS or (known[math_floor((n + 1) / 2)] + known[math_floor(n / 2) + 1]) / 2
+    for _, c in ipairs(cands) do
+        c.time, c.timeEst = c.seconds or usual, c.seconds == nil or nil
+        c.lo = math_max(from, c.learnAt or 0)
+        local last = math_min(c.gray, target)
+        c.ch, c.rest = {}, { [last] = 0 }
+        for s = last - 1, c.lo, -1 do
+            local chance = FM.LevelChance(c.yellow, c.gray, s, bonus)
+            c.ch[s] = chance
+            c.rest[s] = c.rest[s + 1] + (chance > 0 and c.makes / chance or 0)
+        end
+    end
+end
+
+-- Whether a way (its total t, points without a recipe, second key u, stretches e) beats state s
+local function Better(tie, t, gaps, u, e, s)
+    if t < s.t - tie then return true end
+    if t > s.t + tie then return false end
+    if gaps ~= s.gaps then return gaps < s.gaps end
+    if u < s.u - EPS then return true end
+    if u > s.u + EPS then return false end
     return e < s.e
 end
 
--- A way to reach skill b: { at = b, t = total, n = crafts, e = stretches, k = its last stretch's candidate (0: a gap), sold =
--- that stretch's units on the AH, pred = the state it continues, used = per candidate the AH units its stretches sold so
--- far (a candidate in it is bought) }. Each skill keeps the best two with different last candidates (s1, s2), so the
--- next stretch never continues with the same recipe
-local function Insert(job, b, t, n, e, k, sold, pred)
-    local s1 = job.s1[b]
-    if s1 and s1.k == k then
-        if Better(t, n, e, s1) then job.s1[b] = { at = b, t = t, n = n, e = e, k = k, sold = sold, pred = pred } end
-        return
+-- A way to reach skill b: { at = b, loss, seconds, gaps = points without a recipe, e = stretches, k = its last stretch's
+-- candidate (0: a gap), sold = that stretch's units on the AH, pred = the state it continues, t and u = its rule's keys,
+-- used = per candidate the AH units its stretches sold so far (a candidate in it is bought) }. Each skill keeps the best
+-- FM.LEVEL_KEEP with different last candidates, best first: the next stretch never continues with the same recipe, and
+-- a way that bought or sold something else than the best one can still win later. Insert is called once per last
+-- candidate and skill
+local function Insert(run, b, t, u, gaps, e, loss, seconds, k, sold, pred)
+    local tie, list = run.rule.tie, run.states[b]
+    local n = #list
+    if n >= FM.LEVEL_KEEP then
+        if not Better(tie, t, gaps, u, e, list[n]) then return end
+        list[n] = nil
+        n = n - 1
     end
-    if Better(t, n, e, s1) then
-        job.s2[b] = s1
-        job.s1[b] = { at = b, t = t, n = n, e = e, k = k, sold = sold, pred = pred }
-    elseif Better(t, n, e, job.s2[b]) then
-        job.s2[b] = { at = b, t = t, n = n, e = e, k = k, sold = sold, pred = pred }
+    while n >= 1 and Better(tie, t, gaps, u, e, list[n]) do
+        list[n + 1] = list[n]
+        n = n - 1
     end
+    list[n + 1] = { at = b, loss = loss, seconds = seconds, gaps = gaps, e = e, k = k, sold = sold, pred = pred, t = t, u = u }
 end
 
 -- A state's AH units and bought recipes along its way: its predecessor's, with its own stretch
@@ -222,164 +292,442 @@ local function Used(s)
     s.used = used
 end
 
--- A new run of the route over candidates from skill `from` to `target`; opts: vendorOnly, bonus (Working Overtime's)
-function FM.LevelJob(cands, from, target, opts)
-    opts = opts or {}
-    from = math_max(1, math.floor(tonumber(from) or 1))
-    target = math.floor(tonumber(target) or FM.PROFESSION_MAX_SKILL)
-    local job = { cands = cands, from = from, target = target, vendorOnly = opts.vendorOnly and true or false,
-        bonus = opts.bonus or 0, b = from + 1, s1 = {}, s2 = {} }
-    job.s1[from] = { at = from, t = 0, n = 0, e = 0, k = -1, sold = 0, used = {} }
-    -- each candidate's chance per skill from where it may start (its way's skill, the route's start) to gray
-    for _, c in ipairs(cands) do
-        c.lo = math_max(from, c.learnAt or 0)
-        c.ch = {}
-        for s = c.lo, math_min(c.gray, target) - 1 do c.ch[s] = FM.LevelChance(c.yellow, c.gray, s, job.bonus) end
-    end
-    return job
+-- One run of the dynamic program with a rule over a search's candidates; open: per candidate the stretches of it that
+-- can still grow by a point; free: the tables of those that cannot, used again
+local function Run(search, rule)
+    return { rule = rule, b = search.from + 1, open = {}, free = {}, states = { [search.from] = { { at = search.from, loss = 0,
+        seconds = 0, gaps = 0, e = 0, k = -1, sold = 0, t = 0, u = 0, used = {} } } } }
 end
 
--- One slice of the run: skills until about budget steps are done; true when the route is complete
-function FM.LevelJobStep(job, budget)
-    budget = budget or math_huge
+-- Whether the open stretch w can never beat `best`, another one of the same candidate: from here on both grow by the
+-- same crafts, so only what w can still sell more on the AH (more: what a unit brings there above the vendor; rest: the
+-- units the candidate can still make) and, in Profitable, a stretch nearer to its profit can make w the better one
+local function Beaten(w, best, rule, rest, more)
+    if rule.plus and best.own > -PLUS and w.own < best.own then return false end
+    local extra = more > 0 and math_max(0, math_min(w.left, rest) - math_min(best.left, rest)) * more or 0
+    local t = w.t - rule.loss * extra
+    if t > best.t + rule.tie then return true end
+    if t < best.t - rule.tie then return false end
+    if rule.loss > 0 then return extra <= TIE end
+    return w.gaps > best.gaps or w.u - extra >= best.u - EPS
+end
+
+-- The stretches of candidate k that end at skill b: those of b - 1 one point longer, and one new from each way kept at
+-- b - 1 whose last recipe is another; the best of them goes into b's ways (Profitable: the best with a profit)
+local function Grow(search, run, b, k, c)
+    local rule, plus = run.rule, run.rule.plus
+    local tie, perLoss, perSecond = rule.tie, rule.loss, rule.seconds
+    local crafts = 1 / c.ch[b - 1]
+    local units, seconds = crafts * c.makes, crafts * c.time
+    local each = crafts * c.cost - units * c.vendor -- the point's loss with everything at the vendor
+    local cap = not search.vendorOnly and c.ahNet and c.cap or 0
+    local more = cap > 0 and c.ahNet - c.vendor or 0 -- what a unit brings more on the AH
+    local free, open = run.free, run.open[k]
+    if not open then
+        open = {}
+        run.open[k] = open
+    end
+    for _, p in ipairs(run.states[b - 1]) do
+        if p.k ~= k then
+            local had = p.used[k]
+            local learn = had and 0 or c.learnCost
+            local w = free[#free] or {}
+            free[#free] = nil
+            w.pred, w.own, w.sold, w.left, w.seconds = p, learn, 0, math_max(0, cap - (had or 0)), p.seconds
+            w.t, w.u, w.gaps, w.e = p.t + perLoss * learn, p.u + (perLoss > 0 and 0 or learn), p.gaps, p.e + 1
+            open[#open + 1] = w
+        end
+    end
+    local best, close
+    for _, w in ipairs(open) do
+        local loss, sold = each, 0
+        if w.left > 0 then
+            sold = math_min(units, w.left)
+            loss = each - sold * more
+            w.left, w.sold = w.left - sold, w.sold + sold
+        end
+        w.own, w.seconds = w.own + loss, w.seconds + seconds
+        w.t = w.t + perLoss * loss + perSecond * seconds
+        w.u = w.u + (perLoss > 0 and seconds or loss)
+        if not best or Better(tie, w.t, w.gaps, w.u, w.e, best) then best = w end
+        if plus and w.own <= -PLUS and (not close or Better(tie, w.t, w.gaps, w.u, w.e, close)) then close = w end
+    end
+    if not plus then close = best end
+    if close then
+        Insert(run, b, close.t, close.u, close.gaps, close.e, close.pred.loss + close.own, close.seconds, k, close.sold, close.pred)
+    end
+    -- only the stretches that can still become the best one grow on
+    local n, rest = #open, c.rest[b]
+    local kept = 0
+    for i = 1, n do
+        local w = open[i]
+        open[i] = nil
+        if w == best or not Beaten(w, best, rule, rest, more) then
+            kept = kept + 1
+            open[kept] = w
+        else
+            free[#free + 1] = w
+        end
+    end
+    return n
+end
+
+-- One slice of a run: skills until about budget steps are done. Returns whether it is complete, and the steps
+local function RunStep(search, run, budget)
     local work = 0
-    local cands, vendorOnly, s1, s2 = job.cands, job.vendorOnly, job.s1, job.s2
-    while job.b <= job.target do
-        local b = job.b
+    local cands, states, plus = search.cands, run.states, run.rule.plus
+    while run.b <= search.target do
+        local b = run.b
+        local list = {}
+        states[b] = list
         local any = false
         for k, c in ipairs(cands) do
-            local last = c.ch[b - 1]
-            if last and last > 0 then
+            local chance = c.ch[b - 1]
+            if chance and chance > 0 then
                 any = true
-                local crafts = 0
-                for a = b - 1, c.lo, -1 do
-                    crafts = crafts + 1 / c.ch[a]
-                    -- from either way kept at a whose last recipe is another: what its recipes already sold and bought
-                    -- makes their totals differ by more than their own
-                    for slot = 1, 2 do
-                        local p = slot == 1 and s1[a] or s2[a]
-                        if p and p.k ~= k then
-                            local had = p.used[k]
-                            local net, _, sold = Net(c, crafts, vendorOnly, c.cap and (c.cap - (had or 0)))
-                            Insert(job, b, p.t + (had and 0 or c.learnCost) + net, p.n + crafts, p.e + 1, k, sold, p)
-                        end
-                    end
-                end
-                work = work + 2 * (b - c.lo)
+                work = work + Grow(search, run, b, k, c)
             end
         end
-        -- no recipe gives a point here: a gap of one point (one stretch with the gap before it)
-        local p = s1[b - 1]
-        if not any and p then Insert(job, b, p.t, p.n, p.e + (p.k == 0 and 0 or 1), 0, 0, p) end
-        if s1[b] then Used(s1[b]) end
-        if s2[b] then Used(s2[b]) end
+        -- no recipe gives a point here (Profitable: or none with a profit): a gap of one point (one stretch with the
+        -- gap before it)
+        local p = states[b - 1][1]
+        if p and (plus or not any) then
+            Insert(run, b, p.t, p.u, p.gaps + 1, p.e + (p.k == 0 and 0 or 1), p.loss, p.seconds, 0, 0, p)
+        end
+        for _, s in ipairs(list) do Used(s) end
         work = work + #cands
-        job.b = b + 1
-        if work >= budget and job.b <= job.target then return false end
+        run.b = b + 1
+        if work >= budget and run.b <= search.target then return false, work end
     end
-    return true
+    return true, work
 end
 
--- The finished route: { from, to, stretches, total = { materials, back, recipes, result, seconds, secondsKnown,
--- crafts }, bonus, vendorOnly }. A stretch: { from, to, gap, cand, key, craft, crafts, materials, back, sold (units on
--- the AH), vendorUnits, recipe (its price, the first stretch of a recipe), learnUnknown, result, seconds, chanceFrom,
--- chanceTo }. No way to the target (a recipe missing below it and no gap to bridge): no stretches
-function FM.LevelJobRoute(job)
-    local list = {}
-    local s = job.s1[job.target]
+-- The stretches of a complete run, in order: { from, to, c = its candidate (nil: a gap) }; none without a way to the
+-- target
+local function RunParts(search, run)
+    local parts = {}
+    local last = run.states[search.target]
+    local s = last and last[1]
     while s and s.pred do
-        local p = s.pred
-        -- a gap's points, one state each, are one stretch
-        if s.k == 0 then
-            while p.k == 0 and p.pred do p = p.pred end
-        end
-        list[#list + 1] = { from = p.at, to = s.at, k = s.k }
-        s = p
+        table.insert(parts, 1, { from = s.pred.at, to = s.at, c = search.cands[s.k] })
+        s = s.pred
     end
+    return parts
+end
+
+-- The route of some stretches in order (neighbours of one recipe, and of gaps, joined): { from, to, mode, stretches,
+-- total = { materials, back, recipes, result, seconds, secondsEst, crafts, gaps }, bonus, vendorOnly }. A stretch: {
+-- from, to, gap, cand, key, craft, crafts, materials, back, sold (units on the AH), vendorUnits, recipe (its price, the
+-- first stretch of a recipe), learnUnknown, result, seconds, secondsEst (an estimate), chanceFrom, chanceTo }
+local function RouteOf(search, parts)
     local stretches = {}
-    for i = #list, 1, -1 do
-        local e = list[i]
-        stretches[#stretches + 1] = { from = e.from, to = e.to, gap = e.k == 0 or nil, cand = job.cands[e.k] }
+    for _, part in ipairs(parts) do
+        local prev = stretches[#stretches]
+        if prev and prev.cand == part.c then
+            prev.to = part.to
+        else
+            stretches[#stretches + 1] = { from = part.from, to = part.to, gap = part.c == nil or nil, cand = part.c }
+        end
     end
-    local total = { materials = 0, back = 0, recipes = 0, result = 0, seconds = 0, secondsKnown = true, crafts = 0 }
+    local total = { materials = 0, back = 0, recipes = 0, result = 0, seconds = 0, crafts = 0, gaps = 0 }
     local sold = {}
     for _, st in ipairs(stretches) do
         local c = st.cand
         if c then
             local crafts = 0
             for x = st.from, st.to - 1 do crafts = crafts + 1 / c.ch[x] end
-            local had = sold[c.key]
-            local net, back, ah = Net(c, crafts, job.vendorOnly, c.cap and (c.cap - (had or 0)))
+            local had = sold[c]
+            local net, back, ah = Net(c, crafts, search.vendorOnly, c.cap and (c.cap - (had or 0)))
             st.key, st.craft, st.crafts = c.key, c.craft, crafts
             st.materials, st.back, st.sold = crafts * c.cost, back, ah
             st.vendorUnits = crafts * c.makes - ah
             st.recipe = had and 0 or c.learnCost
             st.learnUnknown = not had and c.way.unknown or nil
-            sold[c.key] = (had or 0) + ah
+            sold[c] = (had or 0) + ah
             st.result = -net - st.recipe
-            st.seconds = c.seconds and crafts * c.seconds or nil
+            st.seconds, st.secondsEst = crafts * c.time, c.timeEst
             st.chanceFrom, st.chanceTo = c.ch[st.from], c.ch[st.to - 1]
             total.materials = total.materials + st.materials
             total.back = total.back + back
             total.recipes = total.recipes + st.recipe
             total.result = total.result + st.result
             total.crafts = total.crafts + crafts
-            if st.seconds then total.seconds = total.seconds + st.seconds else total.secondsKnown = false end
+            total.seconds = total.seconds + st.seconds
+            total.secondsEst = total.secondsEst or st.secondsEst
+        else
+            total.gaps = total.gaps + st.to - st.from
         end
     end
-    return { from = job.from, to = job.target, stretches = stretches, total = total, bonus = job.bonus,
-        vendorOnly = job.vendorOnly }
+    return { from = search.from, to = search.target, stretches = stretches, total = total, bonus = search.bonus,
+        vendorOnly = search.vendorOnly, parts = parts }
 end
 
--- The whole route at once (the tests; FM.LevelRoute slices it)
+---------------------------------------------------------------- Balanced
+
+-- Balanced (FRV-629): of the routes between the Fastest and the Cheapest one, the one that gives up the same share of
+-- both: x = how much of the time between the two ends it takes more than Fastest, y = how much of the gold between them
+-- it makes less than Cheapest; the smallest max(x, y) wins. The ends are (0, 1) and (1, 0), so both shares of a route
+-- in between are under 1, and about the same.
+--   1. Fastest and Cheapest. Equal time or an equal result: one route is best at both, and Balanced is it
+--   2. The dynamic program on loss + price x seconds, the price of a second being what it is worth between the two ends
+--      (the gold between them / the time between them): its route lies furthest under the line between them
+--   3. Once more between that route and the end on the other side of x = y, until the shares are even (BALANCE.EVEN),
+--      no route is left under the line, or BALANCE.RUNS
+--   4. Where routes of one price jump over the middle (a dear recipe for a long range), a route that changes over once
+--      from one neighbour to the other at some skill often lies nearer: each skill is tried both ways round
+local BALANCE = { RUNS = 6, EVEN = 0.05 }
+FM.LEVEL_BALANCE = BALANCE
+
+-- A route's shares x and y between the ends, and the larger one
+local function Shares(search, loss, seconds)
+    local fast, cheap = search.ends.fastest.total, search.ends.cheapest.total
+    local x = (seconds - fast.seconds) / (cheap.seconds - fast.seconds)
+    local y = (loss + cheap.result) / (cheap.result - fast.result)
+    return x, y, math_max(x, y)
+end
+
+-- A route as a neighbour or the best so far
+local function Point(search, route)
+    local p = { route = route, loss = -route.total.result, seconds = route.total.seconds }
+    p.x, p.y, p.far = Shares(search, p.loss, p.seconds)
+    return p
+end
+
+-- The route that follows `first` to skill `at` and `second` from there on: its stretches (step 4), its loss and seconds
+local function Crossed(search, over, first, second, at)
+    local parts, used, loss, seconds = {}, {}, 0, 0
+    local function Add(from, to, c)
+        if from >= to then return end
+        local prev = parts[#parts]
+        if prev and prev.c == c then
+            prev.to = to
+        else
+            parts[#parts + 1] = { from = from, to = to, c = c }
+        end
+    end
+    for _, part in ipairs(first) do Add(part.from, math_min(part.to, at), part.c) end
+    for _, part in ipairs(second) do Add(math_max(part.from, at), part.to, part.c) end
+    for _, part in ipairs(parts) do
+        local c = part.c
+        if c then
+            -- crafts of a candidate from its first skill to s, so a part of a stretch is one subtraction
+            local sum, had = over.sums[c], used[c]
+            if not sum then
+                sum = { [c.lo] = 0 }
+                for s = c.lo, math_min(c.gray, search.target) - 1 do sum[s + 1] = sum[s] + (c.ch[s] > 0 and 1 / c.ch[s] or 0) end
+                over.sums[c] = sum
+            end
+            local crafts = sum[part.to] - sum[part.from]
+            local net, _, sold = Net(c, crafts, search.vendorOnly, c.cap and (c.cap - (had or 0)))
+            loss, seconds = loss + net + (had and 0 or c.learnCost), seconds + crafts * c.time
+            used[c] = (had or 0) + sold
+        end
+    end
+    return parts, loss, seconds
+end
+
+-- One slice of step 4: the route that changes over once between Balanced's two neighbours and lies nearest to even, when
+-- one is nearer than the best so far. Returns whether every skill was tried, and the steps
+local function OverStep(search, budget)
+    local over, work = search.over, 0
+    local one, two = over.one, over.two
+    while over.at < search.target do
+        for way = 1, 2 do
+            local parts, loss, seconds = Crossed(search, over, way == 1 and one or two, way == 1 and two or one, over.at)
+            local _, _, far = Shares(search, loss, seconds)
+            if far < over.far - EPS then over.parts, over.far = parts, far end
+            work = work + FM.LEVEL_PART_STEPS * (#one + #two)
+        end
+        over.at = over.at + 1
+        if work >= budget then return false, work end
+    end
+    search.route = over.parts and RouteOf(search, over.parts) or search.best and search.best.route or search.ends.cheapest
+    return true, work
+end
+
+-- The next run Balanced needs, or its route (search.route)
+local function BalanceNext(search)
+    local ends = search.ends
+    for _, mode in ipairs({ "fastest", "cheapest" }) do
+        if not ends[mode] then
+            search.run, search.runMode = Run(search, RULES[mode]), mode
+            return
+        end
+    end
+    local fast, cheap = ends.fastest.total, ends.cheapest.total
+    if cheap.seconds - fast.seconds <= EPS or cheap.result - fast.result <= TIE then
+        search.route = ends.cheapest
+        return
+    end
+    if not search.low then search.low, search.high = Point(search, ends.fastest), Point(search, ends.cheapest) end
+    local low, high = search.low, search.high
+    if not search.even and search.runs < BALANCE.RUNS then
+        local price = (low.loss - high.loss) / (high.seconds - low.seconds)
+        search.line = low.loss + price * low.seconds
+        search.run, search.runMode = Run(search, { loss = 1, seconds = price, tie = TIE }), nil
+        search.runs = search.runs + 1
+        return
+    end
+    if search.even then
+        search.route = search.best.route
+    else
+        search.over = { at = search.from + 1, one = low.route.parts, two = high.route.parts, sums = {},
+            far = search.best and search.best.far or 1 }
+    end
+end
+
+-- Balanced's run between its neighbours is complete: a route under their line is the neighbour on its side of x = y
+local function BalanceRan(search, route)
+    local p = Point(search, route)
+    local low, high = search.low, search.high
+    local price = (low.loss - high.loss) / (high.seconds - low.seconds)
+    if p.loss + price * p.seconds >= search.line - TIE or p.seconds <= low.seconds + EPS or p.seconds >= high.seconds - EPS
+        or p.loss >= low.loss or p.loss <= high.loss then
+        search.runs = BALANCE.RUNS -- none in between
+        return
+    end
+    if not search.best or p.far < search.best.far then search.best = p end
+    if math_abs(p.x - p.y) <= BALANCE.EVEN then search.even = true end
+    if p.x < p.y then search.low = p else search.high = p end
+end
+
+---------------------------------------------------------------- the search of a route
+
+-- A search for the route of a mode over candidates from skill `from` to `target`; opts: mode (FM.LEVEL_MODES, Cheapest
+-- by default), vendorOnly, bonus (Working Overtime's), ends (Balanced: the Fastest and Cheapest routes of the same
+-- inputs where known, { fastest, cheapest }; those it works out are added)
+function FM.LevelSearch(cands, from, target, opts)
+    opts = opts or {}
+    from = math_max(1, math_floor(tonumber(from) or 1))
+    target = math_floor(tonumber(target) or FM.PROFESSION_MAX_SKILL)
+    local mode = (RULES[opts.mode] or opts.mode == "balanced") and opts.mode or "cheapest"
+    local search = { cands = cands, from = from, target = target, vendorOnly = opts.vendorOnly and true or false,
+        bonus = opts.bonus or 0, mode = mode, ends = opts.ends or {}, runs = 0, ran = 0 }
+    Ready(cands, from, target, search.bonus)
+    return search
+end
+
+-- One slice of the search, about budget steps of work; true when search.route is there
+function FM.LevelSearchStep(search, budget)
+    budget = budget or math_huge
+    while not search.route do
+        if not search.run and not search.over then
+            if search.mode == "balanced" then
+                BalanceNext(search)
+            else
+                search.run, search.runMode = Run(search, RULES[search.mode]), search.mode
+            end
+        end
+        local run = search.run
+        if search.over then
+            local _, work = OverStep(search, budget)
+            budget = budget - work
+            if budget <= 0 and not search.route then return false end
+        elseif run then
+            local done, work = RunStep(search, run, budget)
+            budget = budget - work
+            if done then
+                local route = RouteOf(search, RunParts(search, run))
+                search.run, search.ran = nil, search.ran + 1
+                if search.mode ~= "balanced" then
+                    search.route = route
+                elseif search.runMode then
+                    search.ends[search.runMode] = route
+                else
+                    BalanceRan(search, route)
+                end
+            end
+            if budget <= 0 and not search.route then return false end
+        end
+    end
+    return true
+end
+
+-- How far a search is, 0 to 1: its run's skills; Balanced counts every run it may need and its change-over, so it can
+-- end early
+function FM.LevelSearchProgress(search)
+    local run, over = search.run, search.over
+    local span = math_max(1, search.target - search.from)
+    if search.mode ~= "balanced" then return run and (run.b - search.from - 1) / span or 0 end
+    local runs = BALANCE.RUNS + 2
+    if over then return math_min(1, (runs + (over.at - search.from - 1) / span) / (runs + 1)) end
+    return (search.ran + (run and (run.b - search.from - 1) / span or 0)) / (runs + 1)
+end
+
+-- The whole route of a mode at once (the tests; FM.LevelRoute slices it)
 function FM.LevelPlan(cands, from, target, opts)
-    local job = FM.LevelJob(cands, from, target, opts)
-    FM.LevelJobStep(job)
-    return FM.LevelJobRoute(job)
+    local search = FM.LevelSearch(cands, from, target, opts)
+    FM.LevelSearchStep(search)
+    return search.route
 end
 
 ---------------------------------------------------------------- the route shown (Learn's Level up list)
 
-local shown = { sig = nil, route = nil, gen = nil }
+-- The inputs the routes kept belong to (sig), the routes by mode, the candidates, the mode asked for last, and the work
+-- that runs: { mode, next = the recipe to read, search, since }
+local shown = { sig = nil, routes = {}, mode = nil, job = nil }
 
--- The route of a character's profession (p: an entry of FM.sources.profs) to a target skill: the route when it is
--- ready, else nil and "busy" while it is worked out in slices (the table is drawn again when it is ready). Kept until
--- the marketplace's pass, the recipes, the skill, Working Overtime's rank or the choices change
-function FM.LevelRoute(p, target, vendorOnly)
+-- The route of a character's profession (p: an entry of FM.sources.profs) to a target skill in a mode (FM.LEVEL_MODES,
+-- Cheapest by default): the route when it is ready, else nil and "busy" while it is worked out in slices (the table is
+-- drawn again when it is ready). Every mode's route is kept until the marketplace's pass, the recipes, the skill,
+-- Working Overtime's rank, Target skill or Vendor only change; Balanced keeps the two it starts from too
+function FM.LevelRoute(p, target, vendorOnly, mode)
     if type(p) ~= "table" then return nil, "none" end
     local trade = FM.trade
     if type(trade) ~= "table" or trade.empty or trade.busy then return nil, "busy" end
+    mode = mode or "cheapest"
     local bonus, rank = FM.LevelBonus(p)
     local sig = table_concat({ tostring(p.char), tostring(p.name), tostring(p.skill), tostring(target),
         vendorOnly and "1" or "0", tostring(trade), tostring(FM.sources and FM.sources.built), tostring(rank) }, "|")
-    if shown.sig == sig then
-        if shown.route then return shown.route end
-        return nil, "busy"
+    if shown.sig ~= sig then
+        shown = { sig = sig, routes = {}, cands = {} }
+        shown.crafts, shown.rows = Recipes(p)
+        shown.next = 1
     end
-    shown.sig, shown.route = sig, nil
-    local gen = {}
-    shown.gen = gen
-    local nowMinutes = trade.nowMinutes -- the pass's time, for the buyers a day
-    local job = FM.LevelJob(FM.LevelCandidates(p, nowMinutes), p.skill, target, { vendorOnly = vendorOnly, bonus = bonus })
-    job.rank = rank
+    shown.mode = mode
+    if shown.routes[mode] then return shown.routes[mode] end
+    if shown.job and shown.job.mode == mode then return nil, "busy" end
+    local state = shown
+    local job = { mode = mode, since = GetTime and GetTime() or 0 }
+    state.job = job
     local inline = true
     local function Step()
-        if shown.gen ~= gen then return end -- a newer route replaced this one
-        if FM.LevelJobStep(job, FM.LEVEL_BUDGET) then
-            shown.route = FM.LevelJobRoute(job)
-            shown.route.rank = rank
-            if not inline and FM.RefreshTable then FM.RefreshTable() end
-        elseif C_Timer and C_Timer.After then
-            C_Timer.After(0, Step)
+        if shown ~= state or state.job ~= job then return end -- other inputs or another mode replaced this one
+        local budget = FM.LEVEL_BUDGET
+        -- the candidates first, once for all modes
+        while state.crafts and budget > 0 do
+            local craft = state.crafts[state.next]
+            if craft then
+                state.cands[#state.cands + 1] = FM.LevelCandidate(craft, state.rows[craft.key], trade.nowMinutes) -- the pass's time
+                state.next = state.next + 1
+                budget = budget - FM.LEVEL_RECIPE_STEPS
+            else
+                state.crafts, state.rows = nil, nil
+            end
         end
+        if not state.crafts and budget > 0 then
+            job.search = job.search or FM.LevelSearch(state.cands, p.skill, target, { mode = mode, vendorOnly = vendorOnly,
+                bonus = bonus, ends = state.routes })
+            if FM.LevelSearchStep(job.search, budget) then
+                state.routes[mode] = job.search.route
+                state.job = nil
+                for _, route in pairs(state.routes) do route.rank = rank end
+                if not inline and state.mode == mode and FM.RefreshTable then FM.RefreshTable() end
+                return
+            end
+        end
+        if C_Timer and C_Timer.After then C_Timer.After(0, Step) end
     end
     Step()
     inline = false
-    if shown.route then return shown.route end
+    if state.routes[mode] then return state.routes[mode] end
     return nil, "busy"
 end
 
--- Whether a route is being worked out now (the loader over the list, ui/table/Busy.lua)
+-- Whether the route asked for last is being worked out now, since when (GetTime()) and how far it is, 0 to 1 (the loader
+-- over the list, ui/table/Busy.lua)
 function FM.LevelBusy()
-    return shown.sig ~= nil and shown.route == nil
+    local job = shown.job
+    if not job or job.mode ~= shown.mode then return false end
+    return true, job.since, job.search and FM.LevelSearchProgress(job.search) or 0
 end

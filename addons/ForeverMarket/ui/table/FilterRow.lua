@@ -56,7 +56,7 @@ end
 -- filters for the dialog, Rarities right of it on Picks, Craft, Flip and Learn (FRV-278, FRV-290; on Flip right of the
 -- search box), then the tab's own row filters (FRV-326, ui/Filters.lua: Craft's Is profitable and Skill up, Learn's Is
 -- profitable, Flip's Exclude dip / vendor / AH flips); the dropdowns of the recipe tabs line up from Refresh to the
--- left: the character, the profession, on Picks the formula (FRV-622)
+-- left: the character, the profession, on Picks the formula (FRV-622), on Level up the route's mode (FRV-629)
 local function LayoutFilters(f, tab)
     -- Items and Learn: their list's dropdown right of the search box (FRV-328, FRV-539), the rest of the row right of it
     local left = f.search
@@ -79,10 +79,12 @@ local function LayoutFilters(f, tab)
     else
         f.rarities:SetPoint("LEFT", left, "RIGHT", 14, 0)
     end
-    -- the tab's row filters right of Rarities (FRV-326)
+    -- the tab's row filters right of Rarities (FRV-326); Level up: Target skill and Vendor only right of Learn's list
+    -- dropdown (FRV-539, ui/LevelUp.lua)
     local last = FM.FilterRowLayout and FM.FilterRowLayout(f, tab and tab.id, f.rarities:IsShown() and f.rarities or nil)
+    last = FM.LevelUpLayout and FM.LevelUpLayout(f) or last
     local rightmost = f.refresh
-    for k, name in ipairs({ "char", "prof", "formula" }) do
+    for k, name in ipairs({ "char", "prof", "formula", "levelMode" }) do
         local dd = f[name]
         if dd and dd:IsShown() then
             dd:ClearAllPoints()
@@ -92,7 +94,7 @@ local function LayoutFilters(f, tab)
         end
     end
     -- the profession and the character are as wide as their longest entry, narrower where the controls left of them
-    -- (Craft's row filters) need the room
+    -- (Craft's row filters, Level up's Vendor only) need the room
     local before = last or (f.rarities:IsShown() and f.rarities or nil)
     local right, left = before and f.prof:IsShown() and f.char:IsShown() and before:GetRight(), rightmost:GetLeft()
     if type(right) == "number" and type(left) == "number" and not FM.IsSecret(right) and not FM.IsSecret(left) then
@@ -109,8 +111,6 @@ local function LayoutFilters(f, tab)
     if FM.DatabaseLayoutFilters then FM.DatabaseLayoutFilters(f) end
     -- Buy: Recent, List and Only what is left to buy right of the search box (FRV-97, ui/Buy.lua)
     if FM.BuyLayoutFilters then FM.BuyLayoutFilters(f) end
-    -- Level up: Target skill and Vendor only right of Learn's list dropdown (FRV-539, ui/LevelUp.lua)
-    if FM.LevelUpLayout then FM.LevelUpLayout(f) end
 end
 
 -- A dropdown as wide as the longest of these texts (FRV-622; the template's text starts 8 px in and ends at its arrow),
@@ -271,4 +271,4 @@ end
 
 -- Handed on to the files after this one
 T.Text, T.Button, T.LayoutFilters, T.FormulaDropdown = Text, Button, LayoutFilters, FormulaDropdown
-T.ProfDropdown, T.CharDropdown = ProfDropdown, CharDropdown
+T.ProfDropdown, T.CharDropdown, T.FitDropdown = ProfDropdown, CharDropdown, FitDropdown
