@@ -335,6 +335,11 @@ function FM.FreezePick(key, accept)
             FM.SaveFrozenPick(key, nil)
             return false, why
         end
+        if busy then
+            -- until the pass that runs is done it stays where it is shown, but takes its purchases already
+            local shown = FM.FrozenCopy(copy)
+            for _, field in ipairs(FROZEN_FIELDS) do pick[field] = shown[field] end
+        end
         FM.Print(Name(key) .. ": in the plan now" .. (accept and ", you acted on it." or ", its plan frozen.")
             .. " Right-click it > Unfreeze this plan gives it back.")
         return true
@@ -474,7 +479,7 @@ FM.PickBought = Safe(function(key, mark, auction)
         hit[1] = pick
     else
         for _, p in ipairs(type(FM.trade) == "table" and type(FM.trade.picks) == "table" and FM.trade.picks or EMPTY) do
-            if not p.extra and mark and mark[p] and (LeftOf(p, key) or 0) < mark[p] then hit[#hit + 1] = p end
+            if (p.frozen or not p.extra) and mark and mark[p] and (LeftOf(p, key) or 0) < mark[p] then hit[#hit + 1] = p end
         end
         if not hit[1] then
             hit[1] = FirstPick(function(p) return p.extra and p.key == key and LeftOf(p, key) ~= nil end)

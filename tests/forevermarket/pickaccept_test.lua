@@ -632,6 +632,36 @@ H.test("shared material: one purchase for a craft and the flip of the item: the 
     H.same({ FM.PickDone(flip), FM.PickBuysLeft(flip)[1].ah }, { true, 0 }, "the flip's last one")
 end)
 
+H.test("shared material: what you buy for a pick you unfroze is none of a craft out of scope (FRV-626, review round 3 of PR 233)", function()
+    local w = World()
+    local FM, env = w.FM, w.env
+    FM.PicksLocked = function() return true end
+    local function Craft(key, n, extra)
+        return { key = key, kind = "craft", from = "craft", amount = n, buys = { { key = MAT, ah = n, top = 1000 } }, extra = extra,
+            purchases = { { key = MAT, ah = n, top = 1000 } }, planAt = env.clock, steps = {}, reasons = {} }
+    end
+    for _, kind in ipairs({ "flip", "craft" }) do
+        local own = kind == "craft" and Craft("201", 8) or { key = MAT, kind = "flip", from = "flip", amount = 8,
+            buys = { { key = MAT, ah = 8, top = 1000 } }, buysAt = env.clock, seenAt = env.clock, steps = {}, reasons = {} }
+        local outside = Craft("202", 8, true)
+        FM.trade = { picks = { own, outside }, pickAt = env.clock, pickNow = env.clock, t = env.clock }
+        env.clock = env.clock + 60
+        H.eq(FM.AcceptPick(own.key), true, kind .. ": accepted")
+        if kind == "craft" then own.planAt, FM.FrozenPickEntry("201").pick.planAt = env.clock, env.clock end -- (as a new target does)
+        env.clock = env.clock + 60
+        FM.UnfreezePick(own.key)
+        env.clock = env.clock + 60
+        w.Buy(MAT, 5)
+        H.same({ own.frozen, FM.PickBuysLeft(own)[1].ah }, { true, 3 }, kind .. ": accepted again, 3 of 8 left to buy")
+        H.same({ outside.frozen, FM.PickBuysLeft(outside)[1].ah }, { nil, 8 }, kind .. ": nothing for the one out of scope")
+        env.clock = env.clock + 60
+        w.Buy(MAT, 5)
+        H.same({ FM.PickBuysLeft(own)[1].ah, FM.PickBuysLeft(outside)[1].ah }, { 0, 6 }, kind .. ": it gets what the plan's pick needs no more")
+        FM.SaveFrozenPick(own.key, nil)
+        env.clock = env.clock + 60
+    end
+end)
+
 -- The hidden picks are the realm's, the accepted ones a character's
 H.test("hidden: another character shows an accepted pick again, or hides it: its purchases follow (FRV-627, review round 2 of PR 233)", function()
     local w = TwoOfOneMaterial()
@@ -714,6 +744,29 @@ H.test("accept: a flip sold per auction keeps the gold of what you bought out fr
     H.same({ w.Cell("105"), w.Pick("105").frozenNeed }, { "3/5", need }, "the flip still needs the gold of 2")
 end)
 
+H.test("accept: what you bought out since the plan is gold that is gone, not free for the other picks (FRV-626, review round 3 of PR 233)", function()
+    local w = World()
+    local FM, env = w.FM, w.env
+    w.Plan()
+    env.clock = env.clock + 60
+    w.Click("105", true)
+    w.Click("201", true)
+    env.clock = env.clock + 60
+    w.Plan()
+    local need = w.Pick("105").frozenNeed
+    env.clock = env.clock + 60
+    local at = env.clock
+    FM.ItemBoughtSince = function(key, since) return key == "105" and since <= at and 3 or 0 end -- (the session's count)
+    FM.PickBought("105", nil, 3)
+    env.clock = env.clock + 60
+    H.same({ FM.SetPickAmount("201", 6) }, { true }, "another accepted pick gets a new amount")
+    env.FlushTimers()
+    H.same({ w.Cell("105"), w.Pick("105").frozenNeed }, { "3/5", need }, "as of the plan's own moment it needed the gold of all 5")
+    env.clock = env.clock + 60
+    w.Plan()
+    H.eq(w.Pick("105").frozenNeed < need, true, "the next plan counts your gold of now, and the flip needs that of 2")
+end)
+
 -- A pass takes seconds and you buy meanwhile: the new plan's picks count the purchases from its start
 H.test("a plan being made: what you buy for a pick that is completed meanwhile is none of the new plan's (FRV-626)", function()
     local w = TwoOfOneMaterial()
@@ -752,6 +805,42 @@ H.test("a plan being made: a flip you bought out meanwhile leaves its units to i
     local flip = w.Pick("105")
     H.eq(flip.frozen, nil, "a new flip of the item")
     H.eq(FM.PickBuysLeft(flip)[1].ah, flip.buys[1].ah, "nothing of it is bought yet")
+end)
+
+H.test("a plan being made: an out of scope flip you accept and buy out meanwhile is completed (FRV-626, FRV-627)", function()
+    local w = World()
+    local FM, env = w.FM, w.env
+    w.Plan()
+    local flip = w.Pick("105")
+    flip.extra = true
+    env.clock = env.clock + 60
+    w.Plan(function()
+        env.clock = env.clock + 2
+        H.eq(FM.AcceptPick("105"), true, "accepted")
+        H.same({ flip.frozen, flip.extra }, { true, true }, "its purchases count at once, it joins the plan when the pass is done")
+        env.clock = env.clock + 2
+        w.Buy("105", flip.buys[1].ah)
+        H.same({ flip.doneAt, FM.FrozenPickEntry("105").pick.doneAt }, { env.clock, env.clock }, "completed")
+        env.clock = env.clock + 2
+    end)
+end)
+
+H.test("a plan being made: a purchase for an out of scope craft you accepted does not accept the flip of the item (FRV-626, FRV-627)", function()
+    local w = World()
+    local FM, env = w.FM, w.env
+    local craft = { key = "201", kind = "craft", from = "craft", amount = 8, buys = { { key = MAT, ah = 8, top = 1000 } }, extra = true,
+        purchases = { { key = MAT, ah = 8, top = 1000 } }, planAt = env.clock, steps = {}, reasons = {} }
+    local flip = { key = MAT, kind = "flip", from = "flip", amount = 5, buys = { { key = MAT, ah = 5, top = 1000 } }, extra = true,
+        buysAt = env.clock, seenAt = env.clock, steps = {}, reasons = {} }
+    FM.trade = { picks = { craft, flip }, pickAt = env.clock, pickNow = env.clock, t = env.clock }
+    local busy = FM.TradeBusy
+    FM.TradeBusy = function() return true end
+    env.clock = env.clock + 60
+    H.eq(FM.AcceptPick("201"), true, "the craft is accepted")
+    env.clock = env.clock + 2
+    w.Buy(MAT, 3)
+    FM.TradeBusy = busy
+    H.same({ FM.PickBuysLeft(craft)[1].ah, flip.frozen, FM.FrozenPickEntry(MAT) }, { 5 }, "bought for the craft, the flip is not accepted")
 end)
 
 H.test("shared material: the pick accepted first goes first, also within one second (FRV-626)", function()
