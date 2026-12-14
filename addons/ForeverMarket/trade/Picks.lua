@@ -3501,11 +3501,12 @@ local function Candidates(out, why)
     -- (FM.SortCrafters) crafts or learns it, the others are named with it (crafters)
     for _, base in ipairs(out.crafts or EMPTY) do
         local rows = FM.CrafterRows(base, P.char)
-        local best, group, byRow, first = nil, {}, {}, nil
+        local best, group, byRow, first, stock = nil, {}, {}, nil, nil
         local function Take(row, foreign)
             local c, notWhy = Judge(row, foreign)
             if c then
                 local tier = c.stockOnly and 3 or (c.kind == "craft" and 1 or c.kind == "learn" and 2 or 4)
+                if tier == 3 then stock = stock or c end
                 if not best or tier < best then best, group = tier, {} end
                 if tier == best then group[#group + 1], byRow[row] = row, c end
             else
@@ -3515,9 +3516,9 @@ local function Candidates(out, why)
         for _, row in ipairs(rows) do
             if not row.craft.later then Take(row, false) end
         end
-        -- the character chosen has no craft of it and can learn none now, but another one knows the recipe: the units it
-        -- holds stay a Stock pick, whether or not it has the recipe still to learn (review round 1 of PR 231)
-        if not best or best == 4 then
+        -- the character chosen has no craft of it, but another one knows the recipe: the units it holds stay a Stock
+        -- pick, whether or not it has the recipe still to learn (review round 1 of PR 231)
+        if best ~= 1 and best ~= 3 then
             local mine, others = {}, not rows[1] and { base } or FM.CrafterRows(base)
             for _, row in ipairs(rows) do mine[row] = true end
             for _, row in ipairs(others) do
@@ -3527,13 +3528,17 @@ local function Candidates(out, why)
                 end
             end
         end
+        local c = byRow[group[1]]
         if group[2] then
             local sorted, entries = FM.SortCrafters(group, function(row) return byRow[row].route end)
-            local c = byRow[sorted[1]]
+            c = byRow[sorted[1]]
             if best ~= 3 then c.crafters = entries end
+        end
+        -- a recipe to learn one of them knows already: when learning it gives no pick (it does not pay back), the units
+        -- held are the pick (EvaluateKind; review round 2 of PR 231)
+        if best == 2 then c.orStock = stock end
+        if c then
             list[#list + 1] = c
-        elseif group[1] then
-            list[#list + 1] = byRow[group[1]]
         else
             why[base.key] = first or OUT_OF_SCOPE
         end
@@ -3616,6 +3621,9 @@ local function Candidates(out, why)
 end
 
 local function EvaluateKind(c)
+    -- the character whose stock it uses (FRV-622): the one that crafts it, or the one whose units a Stock pick lists
+    local craft = c.row and c.row.craft
+    FM.PicksHolder(c.stockOf or (craft and craft.other and craft.char or nil))
     if c.kind == "vendor" then return EvaluateVendor(c) end
     if c.kind == "flip" then return EvaluateFlip(c) end
     -- (FRV-454, review rounds 1 and 2 of PR 180) a station's Blueprint taken over one on the AH (Tools: its charge was
@@ -3641,6 +3649,13 @@ local function EvaluateKind(c)
         c.kind, c.stockOnly, c.stockWhy = kind, nil, nil
         if not ok then error(held, 0) end
         pick, why = held, heldWhy
+    end
+    -- a recipe to learn that gives no pick while another of your characters knows it (FRV-622): its units you hold are
+    -- the pick, as without your own recipe (Candidates); the reason stays the recipe's when they are none either
+    if not pick and c.orStock then
+        c.orStock.of = c -- whose step its note out of scope names
+        FM.PicksHolder(c.orStock.stockOf)
+        pick = EvaluateCraft(c.orStock)
     end
     return pick, why
 end
@@ -3708,9 +3723,7 @@ local function Evaluate(c)
     P.tried = nil
     -- your max prices of a pick you added (FRV-381): Buy and EvaluateFlip read them for this candidate only
     P.caps = c.set and type(c.set.prices) == "table" and c.set.prices or nil
-    -- the character whose stock it uses (FRV-622): the one that crafts it, or the one whose units a Stock pick lists
     local craft = c.row and c.row.craft
-    FM.PicksHolder(c.stockOf or (craft and craft.other and craft.char or nil))
     local pick, reason = EvaluateKind(c)
     if not pick then return pick, reason end
     -- the deposit of its listing (FRV-250): without "Allow a budget over your gold" what a pick buys and its
@@ -6105,7 +6118,7 @@ function FM.ComputePicks(out, ctx, done)
                 p.extra = true
                 outside[#outside + 1] = p
                 -- why it is not in the plan, and its use step marking your units the plan's picks take (FRV-133)
-                local ok, note = pcall(OutsideNote, p, p.cand and p.cand.drop, chosen)
+                local ok, note = pcall(OutsideNote, p, p.cand and (p.cand.of or p.cand).drop, chosen)
                 if not ok and geterrorhandler then geterrorhandler()(note) end
                 -- (what out of scope means is the tooltip of the heading row "Also good, but out of scope", FRV-547)
                 p.reasons = p.reasons or {}

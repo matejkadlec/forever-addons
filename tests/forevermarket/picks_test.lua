@@ -3174,8 +3174,35 @@ H.test("picks: units you hold of another character's craft stay a Stock pick whi
     H.eq(out.pickWhy["136"], "needs skill 295, you have 280 (Over skill level cap is 10)", "the reason")
     pick, out = Run(290, nil, false)
     H.eq(HasLevel(out, "136"), true, "within the cap: Level for")
-    -- one you can learn now is the pick that learns it
+    -- one you can learn now is the pick that learns it; at a price that does not pay back the units are the pick again
+    -- (review round 2), and without units the reason is the recipe's
+    local function Dear(_, mine) mine.craft.learn[1].price = 150000 end
     H.eq(Run(0).kind, "learn", "learned now: learn and make")
+    Stock(Run(0, Dear), "learning it does not pay back")
+    pick, out = Run(0, function(_, mine) mine.craft.learn[1].price = 400000 end, false)
+    H.eq(pick, nil, "over one pick's share, no units: no pick")
+    H.eq(out.pickWhy["136"]:find("^one pick's share %(") ~= nil, true, "the reason is the recipe's: " .. out.pickWhy["136"])
+    -- nobody else knows it: as before, no pick
+    H.eq(Run(0, function(_, mine) Dear(nil, mine) mine.variants[2] = nil end), nil, "no other character knows it")
+end)
+
+-- The same with "All characters": Bankalt knows it but a filter leaves its craft out, you could learn it at a price that
+-- does not pay back (review round 2 of PR 231)
+H.test("picks: All characters, a known craft filtered out and a recipe that does not pay back leave the units a Stock pick", function()
+    local FM, env = Setup({ ["136"] = 27 })
+    local mine, theirs = SkillRecipe("136", 0), Craft("136", 60)
+    mine.craft.learn[1].price = 290000 -- of one pick's 30g: ten crafts' materials are left, three days of theirs bring 25g 50s
+    theirs.craft.other, theirs.craft.char, theirs.craft.charName = true, "Bankalt", "Bankalt"
+    mine.variants = { mine, theirs }
+    theirs.variants = mine.variants
+    FM.GetSettings().tableChar = "all"
+    FM.FilterSet("picks").skillUp = 1
+    FM.SkillUpPasses = function(craft) return craft.char ~= "Bankalt" end
+    FM.SkillUpLevel, FM.SKILL_UP_NAMES = function() return nil end, {}
+    OnChars(FM, { ["136"] = { { "Bankalt", 10 } } }, true)
+    local pick = Compute(FM, env, { crafts = { theirs } }, nil, { profs = { { short = "lw", skill = 280 } } })["136"]
+    H.same({ pick and pick.kind, pick and pick.listUnits, pick and pick.char }, { "stock", 10, "Bankalt" },
+        "Bankalt's units, Bankalt lists them")
 end)
 
 H.test("picks: Include not learned recipes off leaves recipes to learn out", function()
